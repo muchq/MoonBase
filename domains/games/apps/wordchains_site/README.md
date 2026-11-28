@@ -8,6 +8,8 @@ Connect `muchq/MoonBase` to the `wordchains` Worker in the [Cloudflare Workers B
 
 Pull request builds use `npx wrangler preview`. Wrangler requires the empty `[previews]` table in `wrangler.toml` for an assets-only preview. [Cloudflare Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/#wrangler-configuration-file)
 
+Production deploys apply `preview_urls = true` so Cloudflare can publish `workers.dev` links for pull requests. To enable links before that deploy, turn on **Preview** under **Domains → Worker URL** for the `wordchains` Worker. [Cloudflare Preview URLs](https://developers.cloudflare.com/workers/previews/custom-domains/#enable-workersdev-preview-urls)
+
 Run `npx wrangler dev` from this directory to preview the site, or `npx wrangler deploy --dry-run` to check the deployment bundle.
 
 The screenshots are iPhone 17 simulator captures from the [Word Chains iOS UI tests](https://github.com/muchq/MoonBase/actions/runs/46108943635), resized for the web.
