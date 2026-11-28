@@ -2,6 +2,8 @@
 
 The iPhone app’s landing page at [wordchains.uk](https://wordchains.uk). The Worker serves the files in `public/` directly.
 
+The App Store metadata URLs are [Privacy Policy](https://wordchains.uk/privacy) and [Support](https://wordchains.uk/support).
+
 Connect `muchq/MoonBase` to the `wordchains` Worker in the [Cloudflare Workers Builds dashboard](https://developers.cloudflare.com/workers/ci-cd/builds/). Use `main` as the production branch and `domains/games/apps/wordchains_site` as the root directory. Leave the build command empty. Use `npx wrangler deploy` as the deploy command and `domains/games/apps/wordchains_site/*` as the build watch path. The first production deploy attaches the custom domain from `wrangler.toml`.
 
 Run `npx wrangler dev` from this directory to preview the site, or `npx wrangler deploy --dry-run` to check the deployment bundle.
