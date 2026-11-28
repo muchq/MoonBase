@@ -3,5 +3,7 @@ compatibility_date = "2025-08-27"
 workers_dev = false
 routes = [{ pattern = "wordchains.uk", custom_domain = true }]
 
+[previews]
+
 [assets]
 directory = "./public"
