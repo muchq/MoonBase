@@ -1,0 +1,30 @@
+#!/bin/bash
+# Check the workflow-level opt-outs that reach tools and their subprocesses.
+# actionlint validates the YAML itself.
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+failed=0
+
+check_opt_out() {
+  local workflow=$1 key=$2 value=$3
+  if ! awk -v key="$key" -v value="$value" '
+    /^env:[[:space:]]*(#.*)?$/ { in_env = 1; next }
+    /^[^[:space:]#]/ { in_env = 0 }
+    in_env && $0 ~ "^  " key ":[[:space:]]+\"" value "\"[[:space:]]*(#.*)?$" { found = 1 }
+    END { exit !found }
+  ' "$repo/.github/workflows/$workflow.yml"; then
+    echo "$workflow.yml: expected workflow env $key to be \"$value\"" >&2
+    failed=1
+  fi
+}
+
+check_opt_out branch DO_NOT_TRACK 1
+check_opt_out release-wordchains-ios FASTLANE_OPT_OUT_USAGE 1
+check_opt_out semgrep SEMGREP_SEND_METRICS off
+
+for workflow in branch ios-ui-tests release-rust-tool release-wordchains-ios; do
+  check_opt_out "$workflow" HOMEBREW_NO_ANALYTICS 1
+done
+
+exit "$failed"
