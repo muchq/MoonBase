@@ -19,6 +19,10 @@ defaults:
   run:
     shell: bash
 
+env:
+  DO_NOT_TRACK: "1"
+  HOMEBREW_NO_ANALYTICS: "1"
+
 jobs:
   # The image the container jobs below run on: ci-base tagged by this
   # commit's Dockerfile.ci, built first if no image has that tag yet.
@@ -126,6 +130,9 @@ jobs:
 
       - name: Lint workflows
         run: ./scripts/actionlint
+
+      - name: Check CI telemetry opt-outs
+        run: ./scripts/test-ci-telemetry
 
   # deploy_config_test pins the text of the collector config, which can only
   # catch mistakes someone already knew to look for: `match_type: glob` passed

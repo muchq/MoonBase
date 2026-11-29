@@ -3,6 +3,26 @@
 Conventions worth knowing beyond "write tests". Most of this exists because
 something got through.
 
+## CI tool telemetry
+
+Set documented usage-metrics opt-outs in the invoking workflow's top-level
+`env:` so steps and their subprocesses inherit them. A reusable workflow
+declares its own opt-outs because caller workflow environment variables do
+not propagate. Use `DO_NOT_TRACK: "1"` for tools that honor it (such as
+Wrangler), and the tool's own setting otherwise. Keep Bazel's repository
+environment opt-out in `.bazelrc` so it also applies outside GitHub Actions.
+
+| Tool | CI setting |
+| --- | --- |
+| Wrangler and tools that honor Do Not Track | `DO_NOT_TRACK: "1"` in the web build workflow |
+| Homebrew | `HOMEBREW_NO_ANALYTICS: "1"` in workflows with macOS runners, including the reusable Rust release |
+| Fastlane | `FASTLANE_OPT_OUT_USAGE: "1"` in the iOS release workflow |
+| Semgrep | `SEMGREP_SEND_METRICS: "off"` in its scan workflow |
+
+`scripts/test-ci-telemetry` checks these settings. npm dependency audits,
+Semgrep findings, CodeQL results, and release uploads are part of the
+workflows' normal operation. Go keeps its telemetry local by default.
+
 ## Check that tests can fail
 
 A green suite proves the tests ran. It does not prove they would catch

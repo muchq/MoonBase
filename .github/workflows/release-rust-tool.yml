@@ -38,6 +38,9 @@ defaults:
   run:
     shell: bash
 
+env:
+  HOMEBREW_NO_ANALYTICS: "1"
+
 jobs:
   check-and-tag:
     runs-on: ubuntu-latest

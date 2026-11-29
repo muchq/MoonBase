@@ -27,6 +27,9 @@ defaults:
   run:
     shell: bash
 
+env:
+  SEMGREP_SEND_METRICS: "off"
+
 jobs:
   semgrep:
     permissions:
