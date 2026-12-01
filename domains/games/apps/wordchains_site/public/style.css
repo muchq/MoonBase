@@ -85,13 +85,24 @@ h1 {
 
 .intro h1 { margin-block-end: .75rem; }
 
-.intro .availability {
+.app-store-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   margin-block: 1rem 0;
-  padding-inline-start: .75rem;
-  border-inline-start: 2px solid #a5f5cb;
-  color: #fcfaff;
-  font-size: 1rem;
+  padding: .5rem .875rem;
+  border-radius: .5rem;
+  color: #172c24;
+  background: #a5f5cb;
   font-weight: 650;
+  text-decoration: none;
+}
+
+.app-store-link:hover { background: #c0f9dc; }
+
+.app-store-link:focus-visible {
+  outline: 2px solid #fcfaff;
+  outline-offset: 3px;
 }
 
 .example {
