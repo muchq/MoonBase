@@ -43,7 +43,10 @@ filegroup(
 
 filegroup(
     name = "release_entitlements",
-    srcs = glob(["WordChains.entitlements"], allow_empty = True),
+    srcs = glob(
+        ["*.entitlements"],
+        allow_empty = True,
+    ),
 )
 
 # The Apple bundling rules transition to an iOS target platform before
