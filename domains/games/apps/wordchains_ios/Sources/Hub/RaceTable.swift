@@ -90,7 +90,7 @@ struct RaceTable {
 
     /// A previous refusal expires when the race changes or the viewer's
     /// ladder advances or retreats.
-    var draftKey: String { "\(raceKey)#\(ladder.count)" }
+    var noticeKey: String { "\(raceKey)#\(ladder.count)" }
 
     /// No word is longer than the puzzle's.
     func capped(_ typed: String) -> String {

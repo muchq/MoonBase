@@ -70,7 +70,7 @@ struct RaceTableView: View {
             Button("Leave the race", role: .destructive) { session.leaveRoom() }
             Button("Stay", role: .cancel) {}
         }
-        .onChange(of: model.draftKey) { _, _ in
+        .onChange(of: model.noticeKey) { _, _ in
             session.dismissNotice()
         }
         .onChange(of: model.lastLetters, initial: true) { _, last in

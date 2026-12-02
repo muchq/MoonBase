@@ -166,6 +166,37 @@ final class WordEditorUITests: XCTestCase {
         play.tap()
         XCTAssertTrue(rejection.exists)
         XCTAssertFalse(play.isEnabled, "Play clears a refused race word")
+
+        nextWord.tap()
+        nextWord.typeText("cord\n")
+        nextWord.typeText("card")
+        XCTAssertEqual(nextWord.value as? String, "card")
+        XCTAssertFalse(play.isEnabled, "The valid word is still in flight")
+
+        // The fixture holds its reply until the app resumes, so the next
+        // draft is in the field before the rung arrives.
+        resumeRace(in: app)
+        let takeBack = app.buttons["Take back"]
+        XCTAssertTrue(takeBack.isEnabled, "The hub accepted the first rung")
+        XCTAssertEqual(nextWord.value as? String, "card", "A rung arriving preserves type-ahead")
+        XCTAssertFalse(rejection.exists, "A rung arriving dismisses an earlier refusal")
+
+        takeBack.tap()
+        XCTAssertFalse(takeBack.isEnabled)
+        XCTAssertFalse(play.isEnabled, "Taking back a rung clears the draft")
+
+        nextWord.tap()
+        nextWord.typeText("coal")
+        XCTAssertTrue(play.isEnabled)
+        resumeRace(in: app)
+        XCTAssertTrue(app.staticTexts["COOL"].waitForExistence(timeout: 5))
+        XCTAssertFalse(play.isEnabled, "A new race clears the draft even with the same rung count")
+    }
+
+    private func resumeRace(in app: XCUIApplication) {
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+        app.activate()
     }
 
     func testModeSelectionKeepsMenuLayoutStable() {

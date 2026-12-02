@@ -87,16 +87,13 @@ final class RaceTableTests: XCTestCase {
         XCTAssertFalse(table(view(.racing, runners: pair), viewer: "watcher").climbing)
     }
 
-    // The word typed stays through a refusal (the view is unchanged) and
-    // clears when a rung lands or is taken back, or a new race starts.
-    func testTheDraftClearsOnARungOrANewRaceAndNothingElse() {
-        let before = table(view(.racing, runners: pair)).draftKey
-        XCTAssertEqual(table(view(.racing, runners: pair)).draftKey, before)
-        XCTAssertNotEqual(table(view(.racing, runners: [runner("alice", words: 2, ladder: ["cord", "card"]), runner("bob", words: 3)])).draftKey, before)
-        XCTAssertNotEqual(table(view(.racing, runners: [runner("alice"), runner("bob", words: 3)])).draftKey, before)
-        XCTAssertNotEqual(table(view(.racing, startedAtMs: 500_000, runners: pair)).draftKey, before)
-        // Another runner's climb is not the viewer's.
-        XCTAssertEqual(table(view(.racing, runners: [runner("alice", words: 1, ladder: ["cord"]), runner("bob", words: 4)])).draftKey, before)
+    func testTheRefusalNoticeExpiresOnAnOwnRungChangeOrNewRace() {
+        let before = table(view(.racing, runners: pair)).noticeKey
+        XCTAssertEqual(table(view(.racing, runners: pair)).noticeKey, before)
+        XCTAssertNotEqual(table(view(.racing, runners: [runner("alice", words: 2, ladder: ["cord", "card"]), runner("bob", words: 3)])).noticeKey, before)
+        XCTAssertNotEqual(table(view(.racing, runners: [runner("alice"), runner("bob", words: 3)])).noticeKey, before)
+        XCTAssertNotEqual(table(view(.racing, startedAtMs: 500_000, runners: pair)).noticeKey, before)
+        XCTAssertEqual(table(view(.racing, runners: [runner("alice", words: 1, ladder: ["cord"]), runner("bob", words: 4)])).noticeKey, before)
     }
 
     func testOnlyTheViewersRungChangesPlayThumps() {
