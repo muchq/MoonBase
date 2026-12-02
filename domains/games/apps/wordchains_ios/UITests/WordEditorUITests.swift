@@ -249,12 +249,13 @@ final class WordEditorUITests: XCTestCase {
 
         field.typeText("zzzzz\n")
         XCTAssertTrue(app.staticTexts["word-feedback"].waitForExistence(timeout: 5))
-        XCTAssertEqual(field.value as? String, "zzzzz", "One line, no newline")
         settle()
         XCTAssertTrue(keyboard.exists, "Return on a rejected word")
+        XCTAssertFalse(app.buttons["word-submit"].isEnabled, "The rejected word left the field")
+        XCTAssertTrue(app.staticTexts["word-feedback"].exists, "Clearing the field keeps the error visible")
 
         field.typeText("a")
-        XCTAssertEqual(field.value as? String, "zzzzza", "Typing still lands in the field")
+        XCTAssertEqual(field.value as? String, "a", "The field holds only what was typed since")
         XCTAssertFalse(app.staticTexts["word-feedback"].exists, "Typing after a rejected Return clears the error")
     }
 
@@ -296,6 +297,7 @@ final class WordEditorUITests: XCTestCase {
         let before = field.frame
         submit.tap()
         XCTAssertTrue(app.staticTexts["word-feedback"].waitForExistence(timeout: 5))
+        XCTAssertFalse(submit.isEnabled, "The rejected word left the field")
         XCTAssertEqual(field.frame.minY, before.minY, accuracy: 1)
         XCTAssertTrue(field.isHittable)
         XCTAssertTrue(submit.isHittable)
