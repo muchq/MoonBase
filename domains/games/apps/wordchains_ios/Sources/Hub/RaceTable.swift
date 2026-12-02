@@ -88,9 +88,8 @@ struct RaceTable {
     /// Names the race in play, so a ladder shown for one hides at the next.
     var raceKey: String { "\(view.start ?? "")|\(view.target ?? "")|\(view.startedAtMs ?? 0)" }
 
-    /// Changes when the viewer's rung lands or is taken back, or a new race
-    /// starts, and only then: the typed word clears on a change, so a
-    /// refused word stays to be fixed.
+    /// A previous refusal expires when the race changes or the viewer's
+    /// ladder advances or retreats.
     var draftKey: String { "\(raceKey)#\(ladder.count)" }
 
     /// No word is longer than the puzzle's.

@@ -166,10 +166,12 @@ final class RaceSessionTests: XCTestCase {
         MainActor.assumeIsolated {
             let (session, transport) = mount()
             transport.events?.frame(.wordchain(.view(view())))
-            session.play("  Card ")
+            XCTAssertTrue(session.play("  Card "))
             XCTAssertEqual(transport.sent.last, .wordchain(.play("card")))
             XCTAssertTrue(session.state.sending)
-            session.play("   ")
+            XCTAssertFalse(session.play("warm"))
+            transport.events?.frame(.commandRejected("Not in dictionary"))
+            XCTAssertFalse(session.play("   "))
             XCTAssertEqual(transport.sent.count, 1)
         }
     }

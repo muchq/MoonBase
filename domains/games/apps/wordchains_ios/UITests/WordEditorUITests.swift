@@ -149,6 +149,23 @@ final class WordEditorUITests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@", "alex")).firstMatch
         XCTAssertTrue(friend.exists)
         capture("13-race-room-joined")
+
+        app.buttons["Start the race"].tap()
+        let nextWord = app.textFields["Next word"]
+        XCTAssertTrue(nextWord.waitForExistence(timeout: 5))
+        nextWord.tap()
+        nextWord.typeText("zzzz\n")
+        let rejection = app.staticTexts["Not in dictionary"]
+        XCTAssertTrue(rejection.waitForExistence(timeout: 5))
+        let play = app.buttons["Play"]
+        XCTAssertFalse(play.isEnabled, "Return clears a refused race word")
+
+        nextWord.tap()
+        nextWord.typeText("zzzz")
+        XCTAssertTrue(play.isEnabled)
+        play.tap()
+        XCTAssertTrue(rejection.exists)
+        XCTAssertFalse(play.isEnabled, "Play clears a refused race word")
     }
 
     func testModeSelectionKeepsMenuLayoutStable() {

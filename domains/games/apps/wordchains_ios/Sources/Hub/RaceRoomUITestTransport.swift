@@ -8,6 +8,7 @@ final class RaceRoomUITestTransport: HubTransport {
     private let friend = "alex"
     private let roomCode = "AB12"
     private let gameId = "W1"
+    private var seated: [String] = []
 
     func connect() {
         events?.status(.connected)
@@ -27,7 +28,12 @@ final class RaceRoomUITestTransport: HubTransport {
             seat([viewer])
         case let .wordchain(.joinGame(id)) where id == gameId:
             seat([friend, viewer])
+        case .wordchain(.startGame):
+            showTable(phase: .racing)
+        case .wordchain(.play):
+            events?.frame(.commandRejected("Not in dictionary"))
         case .leaveRoom:
+            seated = []
             events?.frame(.roomLeft(roomCode))
         default:
             break
@@ -46,15 +52,21 @@ final class RaceRoomUITestTransport: HubTransport {
     }
 
     private func seat(_ players: [String]) {
-        let runners = players.map {
+        seated = players
+        showTable(phase: .waiting)
+        events?.frame(.roomState(room(seated: seated)))
+    }
+
+    private func showTable(phase: WordchainPhase) {
+        let runners = seated.map {
             WordchainRunner(playerId: $0, words: 0, finishedAtMs: nil, left: false, ladder: [], wins: 0)
         }
+        let racing = phase == .racing
         let view = WordchainView(
-            gameId: gameId, phase: .waiting, start: nil, target: nil, par: nil,
-            startedAtMs: nil, deadlineMs: nil, runners: runners, result: nil
+            gameId: gameId, phase: phase, start: racing ? "cold" : nil, target: racing ? "warm" : nil,
+            par: racing ? 4 : nil, startedAtMs: nil, deadlineMs: nil, runners: runners, result: nil
         )
         events?.frame(.wordchain(.view(view)))
-        events?.frame(.roomState(room(seated: players)))
     }
 }
 #endif
