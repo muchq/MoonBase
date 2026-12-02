@@ -174,6 +174,20 @@ final class RaceSessionTests: XCTestCase {
         }
     }
 
+    func testJoiningBeforeAdmissionWaitsForTheHub() {
+        MainActor.assumeIsolated {
+            let transport = FakeTransport()
+            let session = RaceSession(transport: transport)
+            session.joinRoom("ABC123")
+            XCTAssertTrue(transport.sent.isEmpty)
+
+            transport.events?.status(.connected)
+            XCTAssertTrue(transport.sent.isEmpty)
+            transport.events?.frame(.sessionReady(SessionReady(playerId: "alice", roomId: nil)))
+            XCTAssertEqual(transport.sent, [.joinRoom("ABC123")])
+        }
+    }
+
     func testARoomCodeIsJoinedAsTheWebTypesIt() {
         MainActor.assumeIsolated {
             let (session, transport) = mount()
