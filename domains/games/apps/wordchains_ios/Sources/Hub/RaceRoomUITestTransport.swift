@@ -8,6 +8,10 @@ final class RaceRoomUITestTransport: HubTransport {
     private let friend = "alex"
     private let roomCode = "AB12"
     private let gameId = "W1"
+    private var seated: [String] = []
+    private var start: String?
+    private var ladder: [String] = []
+    private var pendingWord: String?
 
     func connect() {
         events?.status(.connected)
@@ -15,7 +19,18 @@ final class RaceRoomUITestTransport: HubTransport {
     }
 
     func disconnect() { events?.status(.idle) }
-    func resume() {}
+    func resume() {
+        guard start != nil else { return }
+        if let pendingWord {
+            ladder.append(pendingWord)
+            self.pendingWord = nil
+        } else {
+            // The test can advance the server to a new race while the app is backgrounded.
+            start = "cool"
+            ladder = []
+        }
+        showTable(phase: .racing)
+    }
 
     func send(_ command: HubCommand) {
         switch command {
@@ -27,7 +42,21 @@ final class RaceRoomUITestTransport: HubTransport {
             seat([viewer])
         case let .wordchain(.joinGame(id)) where id == gameId:
             seat([friend, viewer])
+        case .wordchain(.startGame):
+            start = "cold"
+            showTable(phase: .racing)
+        case let .wordchain(.play(word)) where word == "cord":
+            pendingWord = word
+        case .wordchain(.play):
+            events?.frame(.commandRejected("Not in dictionary"))
+        case .wordchain(.retract):
+            _ = ladder.popLast()
+            showTable(phase: .racing)
         case .leaveRoom:
+            seated = []
+            start = nil
+            ladder = []
+            pendingWord = nil
             events?.frame(.roomLeft(roomCode))
         default:
             break
@@ -46,15 +75,22 @@ final class RaceRoomUITestTransport: HubTransport {
     }
 
     private func seat(_ players: [String]) {
-        let runners = players.map {
-            WordchainRunner(playerId: $0, words: 0, finishedAtMs: nil, left: false, ladder: [], wins: 0)
+        seated = players
+        showTable(phase: .waiting)
+        events?.frame(.roomState(room(seated: seated)))
+    }
+
+    private func showTable(phase: WordchainPhase) {
+        let runners = seated.map {
+            let words = $0 == viewer ? ladder : []
+            return WordchainRunner(playerId: $0, words: words.count, finishedAtMs: nil, left: false, ladder: words, wins: 0)
         }
+        let racing = phase == .racing
         let view = WordchainView(
-            gameId: gameId, phase: .waiting, start: nil, target: nil, par: nil,
-            startedAtMs: nil, deadlineMs: nil, runners: runners, result: nil
+            gameId: gameId, phase: phase, start: racing ? start : nil, target: racing ? "warm" : nil,
+            par: racing ? 4 : nil, startedAtMs: nil, deadlineMs: nil, runners: runners, result: nil
         )
         events?.frame(.wordchain(.view(view)))
-        events?.frame(.roomState(room(seated: players)))
     }
 }
 #endif

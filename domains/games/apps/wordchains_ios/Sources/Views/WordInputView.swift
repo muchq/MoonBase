@@ -197,10 +197,9 @@ struct WordInputView: View {
 
     // MARK: - Actions
 
-    /// When Return rewrites what was typed (the newline dropped, an accepted
-    /// word cleared), the field must show the rewrite. Set during the field's
-    /// own edit, SwiftUI keeps the text view's old contents and the next
-    /// keystroke lands after the hidden word; set on the next turn, it takes.
+    /// SwiftUI can keep the old contents when Return clears the field during
+    /// its own edit. Apply the rewrite on the next turn so the next keystroke
+    /// starts in the cleared field.
     private func settleField() {
         guard fieldText != entry.text else { return }
         DispatchQueue.main.async { fieldText = entry.text }

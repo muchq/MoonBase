@@ -70,8 +70,7 @@ struct RaceTableView: View {
             Button("Leave the race", role: .destructive) { session.leaveRoom() }
             Button("Stay", role: .cancel) {}
         }
-        .onChange(of: model.draftKey) { _, _ in
-            draft = ""
+        .onChange(of: model.noticeKey) { _, _ in
             session.dismissNotice()
         }
         .onChange(of: model.lastLetters, initial: true) { _, last in
@@ -83,6 +82,8 @@ struct RaceTableView: View {
             if capped != typed { draft = capped }
         }
         .onChange(of: table) { previous, _ in
+            let before = RaceTable(view: previous, viewer: viewer)
+            if model.raceKey != before.raceKey || ladder.count < before.ladder.count { draft = "" }
             if scenePhase == .active { feedback.playSounds(model.sounds(since: previous)) }
         }
         .onChange(of: session.state.wordRefusals) { _, _ in
@@ -148,8 +149,8 @@ struct RaceTableView: View {
                         .submitLabel(.go)
                         .focused($typing)
                         .textFieldStyle(.roundedBorder)
-                        .onSubmit { if able { session.play(draft) } }
-                    Button("Play") { session.play(draft) }
+                        .onSubmit { submitDraft() }
+                    Button("Play", action: submitDraft)
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.primaryFill)
                         .disabled(!able || draft.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -160,6 +161,10 @@ struct RaceTableView: View {
                     .disabled(!able || ladder.isEmpty)
             }
         }
+    }
+
+    private func submitDraft() {
+        if session.play(draft) { draft = "" }
     }
 
     @ViewBuilder

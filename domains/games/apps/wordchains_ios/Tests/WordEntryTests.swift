@@ -96,12 +96,12 @@ final class WordEntryTests: XCTestCase {
         XCTAssertEqual(game.feedbackMessage, "")
     }
 
-    func testAKeystrokeAfterARejectedReturnAppendsWithoutResubmitting() {
+    func testAKeystrokeAfterARejectedReturnStartsTheNextWord() {
         let game = game()
         var entry = WordEntry()
         XCTAssertEqual(entry.change(to: "zzz\n", in: game), .notInDictionary)
         XCTAssertNil(entry.change(to: "zzz\na", in: game))
-        XCTAssertEqual(entry.text, "zzza")
+        XCTAssertEqual(entry.text, "a")
         XCTAssertEqual(game.chain, ["cat"])
         XCTAssertNil(game.lastResult, "Editing clears the error, as typing does")
     }
@@ -115,13 +115,25 @@ final class WordEntryTests: XCTestCase {
         XCTAssertEqual(game.feedbackMessage, "Already in the chain")
     }
 
-    func testReturnOnARejectedWordKeepsTheTextAndTheError() {
+    func testReturnOnARejectedWordClearsTheTextAndKeepsTheError() {
         let game = game()
         var entry = WordEntry()
         entry.change(to: "zzz", in: game)
         XCTAssertEqual(entry.change(to: "zzz\n", in: game), .notInDictionary)
-        XCTAssertEqual(entry.text, "zzz", "A rejected word stays for editing, without the newline")
+        XCTAssertEqual(entry.text, "")
         XCTAssertEqual(game.feedbackMessage, "Not in dictionary")
+        XCTAssertNil(entry.change(to: "zzz\n", in: game), "The field can replay a Return after clearing")
+        XCTAssertEqual(game.feedbackMessage, "Not in dictionary")
+    }
+
+    func testSubmitButtonOnARejectedWordClearsTheTextAndKeepsTheError() {
+        let game = game()
+        var entry = WordEntry()
+        entry.change(to: "zzz", in: game)
+        XCTAssertEqual(entry.submit(in: game), .notInDictionary)
+        XCTAssertEqual(entry.text, "")
+        XCTAssertEqual(game.feedbackMessage, "Not in dictionary")
+        XCTAssertEqual(game.chain, ["cat"])
     }
 
     func testReturnOnAnEmptyFieldDoesNothing() {

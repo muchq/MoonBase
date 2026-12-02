@@ -230,11 +230,13 @@ final class RaceSession {
 
     func start(letters: Int) { transport.send(.wordchain(.startGame(letters: letters))) }
 
-    func play(_ typed: String) {
+    @discardableResult
+    func play(_ typed: String) -> Bool {
         let word = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !word.isEmpty else { return }
+        guard connection == .connected, !state.sending, !word.isEmpty else { return false }
         state.sending = true
         transport.send(.wordchain(.play(word)))
+        return true
     }
 
     func retract() {

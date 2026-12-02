@@ -149,6 +149,55 @@ final class WordEditorUITests: XCTestCase {
             .matching(NSPredicate(format: "label CONTAINS %@", "alex")).firstMatch
         XCTAssertTrue(friend.exists)
         capture("13-race-room-joined")
+
+        app.buttons["Start the race"].tap()
+        let nextWord = app.textFields["Next word"]
+        XCTAssertTrue(nextWord.waitForExistence(timeout: 5))
+        nextWord.tap()
+        nextWord.typeText("zzzz\n")
+        let rejection = app.staticTexts["Not in dictionary"]
+        XCTAssertTrue(rejection.waitForExistence(timeout: 5))
+        let play = app.buttons["Play"]
+        XCTAssertFalse(play.isEnabled, "Return clears a refused race word")
+
+        nextWord.tap()
+        nextWord.typeText("zzzz")
+        XCTAssertTrue(play.isEnabled)
+        play.tap()
+        XCTAssertTrue(rejection.exists)
+        XCTAssertFalse(play.isEnabled, "Play clears a refused race word")
+
+        nextWord.tap()
+        nextWord.typeText("cord\n")
+        nextWord.tap()
+        nextWord.typeText("card")
+        XCTAssertEqual(nextWord.value as? String, "card")
+        XCTAssertFalse(play.isEnabled, "The valid word is still in flight")
+
+        // The fixture holds its reply until the app resumes, so the next
+        // draft is in the field before the rung arrives.
+        resumeRace(in: app)
+        let takeBack = app.buttons["Take back"]
+        XCTAssertTrue(takeBack.isEnabled, "The hub accepted the first rung")
+        XCTAssertEqual(nextWord.value as? String, "card", "A rung arriving preserves type-ahead")
+        XCTAssertFalse(rejection.exists, "A rung arriving dismisses an earlier refusal")
+
+        takeBack.tap()
+        XCTAssertFalse(takeBack.isEnabled)
+        XCTAssertFalse(play.isEnabled, "Taking back a rung clears the draft")
+
+        nextWord.tap()
+        nextWord.typeText("coal")
+        XCTAssertTrue(play.isEnabled)
+        resumeRace(in: app)
+        XCTAssertTrue(app.staticTexts["COOL"].waitForExistence(timeout: 5))
+        XCTAssertFalse(play.isEnabled, "A new race clears the draft even with the same rung count")
+    }
+
+    private func resumeRace(in app: XCUIApplication) {
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+        app.activate()
     }
 
     func testModeSelectionKeepsMenuLayoutStable() {
@@ -249,12 +298,13 @@ final class WordEditorUITests: XCTestCase {
 
         field.typeText("zzzzz\n")
         XCTAssertTrue(app.staticTexts["word-feedback"].waitForExistence(timeout: 5))
-        XCTAssertEqual(field.value as? String, "zzzzz", "One line, no newline")
         settle()
         XCTAssertTrue(keyboard.exists, "Return on a rejected word")
+        XCTAssertFalse(app.buttons["word-submit"].isEnabled, "The rejected word left the field")
+        XCTAssertTrue(app.staticTexts["word-feedback"].exists, "Clearing the field keeps the error visible")
 
         field.typeText("a")
-        XCTAssertEqual(field.value as? String, "zzzzza", "Typing still lands in the field")
+        XCTAssertEqual(field.value as? String, "a", "The field holds only what was typed since")
         XCTAssertFalse(app.staticTexts["word-feedback"].exists, "Typing after a rejected Return clears the error")
     }
 
@@ -296,6 +346,7 @@ final class WordEditorUITests: XCTestCase {
         let before = field.frame
         submit.tap()
         XCTAssertTrue(app.staticTexts["word-feedback"].waitForExistence(timeout: 5))
+        XCTAssertFalse(submit.isEnabled, "The rejected word left the field")
         XCTAssertEqual(field.frame.minY, before.minY, accuracy: 1)
         XCTAssertTrue(field.isHittable)
         XCTAssertTrue(submit.isHittable)
