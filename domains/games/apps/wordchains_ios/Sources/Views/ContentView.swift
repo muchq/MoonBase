@@ -33,7 +33,7 @@ struct ContentView: View {
         }
         #endif
         .tint(Theme.accent)
-        .onOpenURL(acceptInvitation)
+        .onOpenURL(perform: acceptInvitation)
         .onAppear {
             game.loadGraph()
             #if targetEnvironment(simulator)
