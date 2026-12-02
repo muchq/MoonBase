@@ -169,6 +169,7 @@ final class WordEditorUITests: XCTestCase {
 
         nextWord.tap()
         nextWord.typeText("cord\n")
+        nextWord.tap()
         nextWord.typeText("card")
         XCTAssertEqual(nextWord.value as? String, "card")
         XCTAssertFalse(play.isEnabled, "The valid word is still in flight")
