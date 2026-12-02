@@ -2,12 +2,11 @@ import SwiftUI
 
 struct MenuView: View {
     @Bindable var game: GameState
+    @Binding var invitation: RaceInvitation?
     let settings: SettingsView
-    @State private var menuPage: MenuPage?
+    @State private var path: [Destination] = []
     @State private var selectedMode: GameMode = .quickPlay
     @State private var selectedDifficulty: Difficulty = .medium
-    @State private var showGame = false
-    @State private var savedDailyResult: PuzzleResult?
     @State private var today = Date.now
     @State private var animateIn = false
     @Environment(\.gameFeedback.reduceMotion) private var reduceMotion
@@ -15,11 +14,18 @@ struct MenuView: View {
     @Environment(\.scenePhase) private var scenePhase
     private let menuTargetSize: CGFloat = 44
 
+    private enum Destination: Hashable {
+        case menu(MenuPage)
+        case game
+        case dailyResult(PuzzleResult)
+        case race
+    }
+
     private var dailyIsSolved: Bool { game.dailyResult(difficulty: selectedDifficulty, date: today) != nil }
     private var canViewDailyResult: Bool { selectedMode == .dailyChallenge && dailyIsSolved }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: Theme.sectionSpacing) {
                     header
@@ -34,22 +40,25 @@ struct MenuView: View {
                 .padding(.bottom, 40)
             }
             .background(Theme.secondaryBackground.ignoresSafeArea())
-            .navigationDestination(item: $menuPage) { page in
-                Group {
-                    switch page {
-                    case .about: AboutView()
-                    case .settings: settings
-                    case .help: HelpView()
+            .navigationDestination(for: Destination.self) { destination in
+                switch destination {
+                case let .menu(page):
+                    Group {
+                        switch page {
+                        case .about: AboutView()
+                        case .settings: settings
+                        case .help: HelpView()
+                        }
                     }
+                    .navigationTitle(page.rawValue)
+                    .inlineTitle()
+                case .game:
+                    GameView(game: game)
+                case let .dailyResult(result):
+                    ResultsView(result: result, celebrate: false, onMenu: { path.removeAll() })
+                case .race:
+                    RaceLobbyView(invitation: $invitation)
                 }
-                .navigationTitle(page.rawValue)
-                .inlineTitle()
-            }
-            .navigationDestination(isPresented: $showGame) {
-                GameView(game: game)
-            }
-            .navigationDestination(item: $savedDailyResult) { result in
-                ResultsView(result: result, celebrate: false, onMenu: { savedDailyResult = nil })
             }
             .onAppear {
                 today = .now
@@ -62,6 +71,9 @@ struct MenuView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in today = .now }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in today = .now }
+        }
+        .onChange(of: invitation, initial: true) { _, invite in
+            if invite != nil, path.last != .race { path = [.race] }
         }
     }
 
@@ -97,7 +109,7 @@ struct MenuView: View {
     private var menuButton: some View {
         Menu {
             ForEach(MenuPage.allCases) { page in
-                Button { menuPage = page } label: {
+                Button { path.append(.menu(page)) } label: {
                     Label(page.rawValue, systemImage: page.icon)
                 }
             }
@@ -243,9 +255,7 @@ struct MenuView: View {
     // Racing others on the games hub; needs the network, unlike the
     // single-player modes above.
     private var raceButton: some View {
-        NavigationLink {
-            RaceLobbyView()
-        } label: {
+        NavigationLink(value: Destination.race) {
             HStack(spacing: 10) {
                 Image(systemName: "person.3.fill")
                     .font(.system(size: 16))
@@ -270,9 +280,9 @@ struct MenuView: View {
             let date = Date.now
             today = date
             if selectedMode == .dailyChallenge, let result = game.dailyResult(difficulty: selectedDifficulty, date: date) {
-                savedDailyResult = result
+                path.append(.dailyResult(result))
             } else if game.startNewGame(mode: selectedMode, difficulty: selectedDifficulty, date: date) {
-                showGame = true
+                path.append(.game)
             }
         } label: {
             if canViewDailyResult {

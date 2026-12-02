@@ -178,13 +178,61 @@ final class RaceSessionTests: XCTestCase {
         MainActor.assumeIsolated {
             let transport = FakeTransport()
             let session = RaceSession(transport: transport)
-            session.joinRoom("ABC123")
+            session.join(RaceInvitation(roomCode: "ABC123")!)
             XCTAssertTrue(transport.sent.isEmpty)
 
             transport.events?.status(.connected)
             XCTAssertTrue(transport.sent.isEmpty)
             transport.events?.frame(.sessionReady(SessionReady(playerId: "alice", roomId: nil)))
             XCTAssertEqual(transport.sent, [.joinRoom("ABC123")])
+        }
+    }
+
+    func testAnInvitationToTheResumedRoomDoesNotRejoin() {
+        MainActor.assumeIsolated {
+            let transport = FakeTransport()
+            let session = RaceSession(transport: transport)
+            session.join(RaceInvitation(roomCode: "ABC123")!)
+            transport.events?.status(.connected)
+            transport.events?.frame(.sessionReady(SessionReady(playerId: "alice", roomId: "ABC123")))
+            transport.events?.frame(.roomState(room("ABC123")))
+
+            XCTAssertTrue(transport.sent.isEmpty)
+            XCTAssertFalse(session.roomSwitchRequired)
+        }
+    }
+
+    func testSwitchingToAnInvitedRoomWaitsForTheCurrentRoomToBeLeft() {
+        MainActor.assumeIsolated {
+            let (session, transport) = mount()
+            transport.events?.frame(.roomState(room("DEF456")))
+            session.join(RaceInvitation(roomCode: "ABC123")!)
+            XCTAssertTrue(session.roomSwitchRequired)
+            XCTAssertTrue(transport.sent.isEmpty)
+
+            session.leaveRoom()
+            XCTAssertFalse(session.roomSwitchRequired)
+            transport.events?.frame(.roomState(room("DEF456")))
+            XCTAssertEqual(transport.sent, [.leaveRoom])
+            transport.events?.frame(.roomLeft("DEF456"))
+            XCTAssertEqual(transport.sent, [.leaveRoom, .joinRoom("ABC123")])
+
+            transport.events?.frame(.commandRejected("No such room"))
+            XCTAssertEqual(transport.sent, [.leaveRoom, .joinRoom("ABC123")])
+            XCTAssertEqual(session.state.notice, "No such room")
+        }
+    }
+
+    func testCancellingAnInvitationKeepsTheCurrentRoom() {
+        MainActor.assumeIsolated {
+            let (session, transport) = mount()
+            transport.events?.frame(.roomState(room("DEF456")))
+            session.join(RaceInvitation(roomCode: "ABC123")!)
+            session.cancelRoomSwitch()
+
+            XCTAssertFalse(session.roomSwitchRequired)
+            XCTAssertTrue(transport.sent.isEmpty)
+            XCTAssertEqual(session.state.room?.roomId, "DEF456")
         }
     }
 
