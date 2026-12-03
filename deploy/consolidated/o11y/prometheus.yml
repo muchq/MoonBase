@@ -23,9 +23,3 @@ scrape_configs:
       - targets: ['node_exporter:9100']
     scrape_interval: 15s
     metrics_path: /metrics
-
-  # Itself, for prometheus_rule_group_rules: /metrics/v1/alerts reports how
-  # many rules are loaded, so the probe can tell none from none firing.
-  - job_name: 'prometheus'
-    static_configs:
-      - targets: ['localhost:9090']

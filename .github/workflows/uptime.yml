@@ -3,8 +3,9 @@ name: "Uptime"
 # The production probe, from off the host: when the host, its edge or its
 # Prometheus is down, an alert raised on the host goes nowhere. A failed run
 # is the page: GitHub mails it to whoever last changed the schedule below.
-# Scheduled runs can start late under GitHub load; this is minutes, not
-# seconds.
+# Scheduled runs can start late or be dropped under GitHub load; this is
+# minutes, not seconds. Every failed run mails again, with no resolved mail:
+# a condition that persists repeats every 10 minutes until fixed.
 on:
   schedule:
     - cron: '4-59/10 * * * *'

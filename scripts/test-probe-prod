@@ -67,7 +67,7 @@ probe() { # probe [base-url] -> exit code, output in $WORK/out
 }
 
 MINTED='{"playerId":"p","ticket":"t","resumeToken":"r"}'
-QUIET='{"firing":[],"rules":10}'
+QUIET='{"firing":["Watchdog"]}'
 
 echo "all well"
 fixture 200 "$MINTED" 200 "$QUIET"
@@ -75,7 +75,7 @@ probe
 check "passes" test $? -eq 0
 check "mints with POST, tagged as the probe" \
   grep -qx "POST /games/v2/session?client=probe" "$WORK/fix/requests"
-check "reports how many rules it checked" grep -q "none firing of 10 rules" "$WORK/out"
+check "reports the rules are watching" grep -q "ok   alerts: none firing" "$WORK/out"
 
 echo "mint refused"
 fixture 503 '' 200 "$QUIET"
@@ -91,17 +91,17 @@ check "fails" test $? -ne 0
 check "names the mint" grep -q "FAIL session mint" "$WORK/out"
 
 echo "alerts firing"
-fixture 200 "$MINTED" 200 '{"firing":["GamesHubNotServing","HostDiskFilling"],"rules":10}'
+fixture 200 "$MINTED" 200 '{"firing":["GamesHubNotServing","HostDiskFilling","Watchdog"]}'
 probe
 check "fails" test $? -ne 0
-check "names each firing alert" \
-  grep -q "FAIL alerts firing: GamesHubNotServing, HostDiskFilling" "$WORK/out"
+check "names each firing alert but the watchdog" \
+  grep -q "FAIL alerts firing: GamesHubNotServing, HostDiskFilling$" "$WORK/out"
 
-echo "no rules loaded"
-fixture 200 "$MINTED" 200 '{"firing":[],"rules":0}'
+echo "watchdog silent"
+fixture 200 "$MINTED" 200 '{"firing":[]}'
 probe
 check "fails" test $? -ne 0
-check "says nothing is watching" grep -q "no rules loaded" "$WORK/out"
+check "says nothing is watching" grep -q "Watchdog is not firing" "$WORK/out"
 
 echo "alerts unreadable"
 fixture 200 "$MINTED" 502 '{"message":"Bad Gateway"}'

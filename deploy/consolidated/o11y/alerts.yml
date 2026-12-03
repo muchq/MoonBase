@@ -3,6 +3,15 @@
 # api.muchq.com/metrics/v1/alerts and fails its run, and GitHub mails the
 # failure. promtool tests each rule (alerts_test.yml, scripts/promtool).
 groups:
+  # Always firing. The probe fails without it: no Watchdog means Prometheus
+  # is not evaluating these rules, which an empty list would hide.
+  - name: watchdog
+    rules:
+      - alert: Watchdog
+        expr: vector(1)
+        annotations:
+          summary: the alert rules are being evaluated
+
   - name: games_hub
     rules:
       # The container's own healthcheck hits /health every 30s, so silence
@@ -54,16 +63,6 @@ groups:
         for: 10m
         annotations:
           summary: games_hub is above 85% of its memory limit
-
-      # Quick races that end with nobody found: expired or walked away from.
-      # Only once there are enough seeks to mean something.
-      - alert: QuickSeeksGoUnmatched
-        expr: |
-          sum(increase(quick_seeks_total{outcome="matched"}[1h]))
-          / sum(increase(quick_seeks_total[1h])) < 0.5
-          and sum(increase(quick_seeks_total[1h])) >= 10
-        annotations:
-          summary: most quick-race seeks in the last hour found no opponent
 
   - name: host
     rules:
