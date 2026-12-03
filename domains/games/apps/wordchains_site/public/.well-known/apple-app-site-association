@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["7GFCSF3JE2.com.muchq.wordchains"],
+        "components": [{ "/": "/invite/*" }]
+      }
+    ]
+  }
+}

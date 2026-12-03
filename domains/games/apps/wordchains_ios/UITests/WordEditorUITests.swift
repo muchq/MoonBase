@@ -128,7 +128,7 @@ final class WordEditorUITests: XCTestCase {
 
         let code = app.staticTexts["race-room-code"]
         XCTAssertTrue(code.waitForExistence(timeout: 5))
-        XCTAssertEqual(code.label, "AB12")
+        XCTAssertEqual(code.label, "AB12CD")
         XCTAssertTrue(app.buttons["Invite friends"].exists)
         XCTAssertTrue(app.buttons["Practice"].exists)
         XCTAssertFalse(app.buttons["Open a race table"].exists)
@@ -139,11 +139,11 @@ final class WordEditorUITests: XCTestCase {
 
         let field = app.textFields["Room code"]
         field.tap()
-        field.typeText("AB12")
+        field.typeText("AB12CD")
         app.buttons["Join"].tap()
 
         XCTAssertTrue(code.waitForExistence(timeout: 5))
-        XCTAssertEqual(code.label, "AB12")
+        XCTAssertEqual(code.label, "AB12CD")
         XCTAssertTrue(app.buttons["Start the race"].exists)
         let friend = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "alex")).firstMatch
@@ -198,6 +198,18 @@ final class WordEditorUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
         app.activate()
+    }
+
+    func testOpeningAnInvitationAtLaunchJoinsTheFriendsRace() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.wordchains")
+        app.launchArguments = ["-raceRoomUITest"]
+        app.launchEnvironment["WORDCHAINS_TEST_INVITE_URL"] = "https://wordchains.uk/invite/AB12CD"
+        app.launch()
+
+        let code = app.staticTexts["race-room-code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 30))
+        XCTAssertEqual(code.label, "AB12CD")
+        XCTAssertTrue(app.buttons["Start the race"].exists)
     }
 
     func testModeSelectionKeepsMenuLayoutStable() {

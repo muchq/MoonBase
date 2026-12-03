@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var game = GameState(sprintHints: ProcessInfo.processInfo.arguments.contains("-sprintHints"))
+    @State private var invitation: RaceInvitation?
     private var feedbackSettings = GameFeedbackSettings()
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
@@ -16,6 +17,7 @@ struct ContentView: View {
             } else {
                 MenuView(
                     game: game,
+                    invitation: $invitation,
                     settings: SettingsView(
                         soundEffectsEnabled: feedbackSettings.$soundEffectsEnabled,
                         hapticsEnabled: feedbackSettings.$hapticsEnabled,
@@ -31,9 +33,21 @@ struct ContentView: View {
         }
         #endif
         .tint(Theme.accent)
+        .onOpenURL(perform: acceptInvitation)
         .onAppear {
             game.loadGraph()
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-raceRoomUITest"),
+               let link = ProcessInfo.processInfo.environment["WORDCHAINS_TEST_INVITE_URL"],
+               let url = URL(string: link) {
+                acceptInvitation(url)
+            }
+            #endif
         }
+    }
+
+    private func acceptInvitation(_ url: URL) {
+        if let invite = RaceInvitation(url: url) { invitation = invite }
     }
 
     private var loadingView: some View {

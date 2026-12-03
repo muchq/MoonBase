@@ -143,6 +143,8 @@ jobs:
 
           echo "$PROFILE" | base64 --decode \
             > domains/games/apps/wordchains_ios/WordChains.mobileprovision
+          (cd domains/games/apps/wordchains_ios && \
+            security cms -D -i WordChains.mobileprovision | python3 release-entitlements.py > WordChains.entitlements)
           echo "enabled=true" >> "$GITHUB_OUTPUT"
 
       # Device (arm64) build when signing is available — simulator builds are
@@ -185,7 +187,7 @@ jobs:
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/wordchains-signing.keychain-db" 2>/dev/null || true
-          rm -f domains/games/apps/wordchains_ios/WordChains.mobileprovision
+          rm -f domains/games/apps/wordchains_ios/WordChains.{mobileprovision,entitlements}
 
       - uses: actions/upload-artifact@v7
         with:

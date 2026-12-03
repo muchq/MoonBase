@@ -29,3 +29,4 @@ web/build_pal/dist
 .build
 .swiftpm
 *.mobileprovision
+/domains/games/apps/wordchains_ios/WordChains.entitlements

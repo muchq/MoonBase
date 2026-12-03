@@ -3,11 +3,13 @@ import SwiftUI
 /// The friends room and its race share one screen. Quick races use the
 /// separate matchmaking flow.
 struct RaceLobbyView: View {
+    @Binding var invitation: RaceInvitation?
     @State private var session = RaceSession(transport: Self.makeTransport())
     @State private var code = ""
     /// The quick race's letters; nil for any.
     @State private var quickLetters: Int?
     @State private var backgrounded = false
+    @State private var confirmingRoomSwitch = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -25,6 +27,21 @@ struct RaceLobbyView: View {
         .inlineTitle()
         .onAppear { session.connect() }
         .onDisappear { session.disconnect() }
+        .onChange(of: invitation, initial: true) { _, invite in
+            guard let invite else { return }
+            code = invite.roomCode
+            session.join(invite)
+            invitation = nil
+        }
+        .onChange(of: session.roomSwitchRequired, initial: true) { _, required in
+            confirmingRoomSwitch = required
+        }
+        .alert("Switch race rooms?", isPresented: $confirmingRoomSwitch) {
+            Button("Leave and join", role: .destructive) { session.leaveRoom() }
+            Button("Cancel", role: .cancel) { session.cancelRoomSwitch() }
+        } message: {
+            Text("Joining this invitation leaves your current race room.")
+        }
         // A backgrounded app's socket may be dead without having said so;
         // back in the foreground, dial afresh and the resume token takes the
         // seat again. A glance at Control Center only goes inactive.
@@ -153,7 +170,7 @@ struct RaceLobbyView: View {
                     .typedAs(.characters)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { if connected && !busy { session.joinRoom(code) } }
-                Button("Join") { session.joinRoom(code) }
+                Button(session.state.roomRequest == .join ? "Joining…" : "Join") { session.joinRoom(code) }
                     .buttonStyle(.bordered)
                     .disabled(!connected || busy || code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -209,8 +226,8 @@ struct RaceRoomInvite: View {
                     .accessibilityIdentifier("race-room-code")
             }
             Spacer()
-            if canInvite, let link = URL(string: "https://muchq.com/games/room/\(roomCode)") {
-                ShareLink(item: link) { Label("Invite friends", systemImage: "square.and.arrow.up") }
+            if canInvite, let invitation = RaceInvitation(roomCode: roomCode) {
+                ShareLink(item: invitation.url) { Label("Invite friends", systemImage: "square.and.arrow.up") }
                     .buttonStyle(.bordered)
             }
         }

@@ -7,6 +7,7 @@ struct RaceState: Equatable {
     enum RoomRequest: Equatable { case create, join, leave }
     var roomRequest: RoomRequest?
     var playerId: String?
+    private(set) var roomId: String?
     var room: HubRoom?
     var table: WordchainView?
     /// A word or a retract sent and not yet answered.
@@ -42,6 +43,7 @@ struct RaceState: Equatable {
         switch frame {
         case let .sessionReady(ready):
             playerId = ready.playerId
+            roomId = ready.roomId
             roomRequest = nil
             notice = nil
             // A seat that survived the drop comes back as its own
@@ -50,11 +52,13 @@ struct RaceState: Equatable {
             settle()
             if ready.roomId != room?.roomId { room = nil }
         case let .roomState(next):
+            roomId = next.roomId
             room = next
             if roomRequest != .leave { roomRequest = nil }
         case .roomLeft:
             roomRequest = nil
             notice = nil
+            roomId = nil
             room = nil
             table = nil
             settle()
@@ -122,7 +126,18 @@ protocol HubTransport: AnyObject {
 final class RaceSession {
     private(set) var state = RaceState()
     private(set) var connection: HubConnection = .idle
+    private var admitted = false
+    private var pendingInvitation: RaceInvitation?
     private let transport: HubTransport
+
+    var roomSwitchRequired: Bool {
+        guard canJoinInvitation, let pendingInvitation, let roomId = state.roomId else { return false }
+        return roomId != pendingInvitation.roomCode
+    }
+
+    private var canJoinInvitation: Bool {
+        admitted && connection == .connected && state.roomRequest == nil && !state.opening
+    }
 
     init(transport: HubTransport) {
         self.transport = transport
@@ -132,7 +147,10 @@ final class RaceSession {
                 self.connection = status
                 // What was asked for on a stream that dropped never reached
                 // the hub: nothing waits on its answer.
-                if status != .connected { self.resetRequests() }
+                if status != .connected {
+                    self.admitted = false
+                    self.resetRequests()
+                }
             },
             frame: { [weak self] frame in self?.receive(frame) },
             sendFailed: { [weak self] in
@@ -147,7 +165,10 @@ final class RaceSession {
     // status; the state has nothing to do with it.
     private func receive(_ frame: HubFrame) {
         let roomWasCreated = state.roomRequest == .create
+        if case .sessionReady = frame { admitted = true }
+        if case .commandRejected = frame, state.roomRequest == .leave { pendingInvitation = nil }
         state.apply(frame)
+        joinInvitationIfReady()
         // After a failed command, leave retrying to the player. Room
         // broadcasts can arrive before the conditions for joining change.
         if case .roomState = frame, state.table == nil, state.notice == nil {
@@ -178,6 +199,24 @@ final class RaceSession {
             return
         }
         requestRoom(.join, command: .joinRoom(roomId))
+    }
+
+    /// A link can arrive before the transport has connected or resumed a room.
+    func join(_ invitation: RaceInvitation) {
+        pendingInvitation = invitation
+        joinInvitationIfReady()
+    }
+
+    func cancelRoomSwitch() { pendingInvitation = nil }
+
+    private func joinInvitationIfReady() {
+        guard canJoinInvitation, let invitation = pendingInvitation else { return }
+        if let roomId = state.roomId {
+            if roomId == invitation.roomCode { pendingInvitation = nil }
+            return
+        }
+        pendingInvitation = nil
+        requestRoom(.join, command: .joinRoom(invitation.roomCode))
     }
 
     func leaveRoom() { requestRoom(.leave, command: .leaveRoom) }

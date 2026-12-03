@@ -6,7 +6,7 @@ final class RaceRoomUITestTransport: HubTransport {
 
     private let viewer = "rowan"
     private let friend = "alex"
-    private let roomCode = "AB12"
+    private let roomCode = "AB12CD"
     private let gameId = "W1"
     private var seated: [String] = []
     private var start: String?

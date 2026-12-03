@@ -108,6 +108,10 @@ Before submitting to the App Store, verify these scenarios:
   its code, join the iOS-created race from the web, race to the end, then choose Next race; a
   refused word shows the hub's reason; backgrounding and returning keeps the seat;
   alone in the room, **Practice** races with no wins, and a join ends it
+- [ ] **Race invitation** — send an invite through Messages. On a physical iPhone
+  with the signed TestFlight app, open the link with the app closed and again
+  with it running. It should open the same room in both cases. Open the link
+  on a device without the app and verify that it opens the same web room.
 
 ## Build
 
@@ -120,6 +124,8 @@ bazel build //domains/games/apps/wordchains_ios:WordChains \
 # Signed device build for the App Store (what the release workflow does;
 # requires the distribution cert in a keychain and the provisioning profile
 # at domains/games/apps/wordchains_ios/WordChains.mobileprovision):
+(cd domains/games/apps/wordchains_ios && \
+  security cms -D -i WordChains.mobileprovision | python3 release-entitlements.py > WordChains.entitlements)
 bazel build //domains/games/apps/wordchains_ios:WordChains \
   --ios_minimum_os=17.0 \
   --ios_multi_cpus=arm64 \
@@ -176,7 +182,7 @@ This is required for automated uploads from GitHub Actions.
 ### 4. Code Signing
 
 - [x] Create an **iOS Distribution** certificate in the Apple Developer portal
-- [x] Create a provisioning profile for `com.muchq.wordchains` (App Store distribution)
+- [ ] Enable **Associated Domains** for `com.muchq.wordchains` in the Apple Developer portal and regenerate its App Store distribution profile
 - [x] For CI signing, add these additional GitHub Actions secrets:
 
 | Secret Name | Value |
@@ -187,15 +193,17 @@ This is required for automated uploads from GitHub Actions.
 
 The CI wiring already exists: when the secrets are present, the release
 workflow imports the certificate into a throwaway keychain, decodes the
-profile to `domains/games/apps/wordchains_ios/WordChains.mobileprovision`
-(gitignored), and builds a signed device IPA with
+profile to `domains/games/apps/wordchains_ios/WordChains.mobileprovision`,
+and generates `WordChains.entitlements` from it. The generated file preserves
+the profile's existing entitlements and selects `applinks:wordchains.uk` for
+race invitations. Both files are gitignored. CI builds a signed device IPA with
 `--ios_multi_cpus=arm64 --define=ios_release_signing=true`. Until then it
 falls back to an unsigned simulator build and skips the App Store upload.
 
-> **First-release check:** entitlements are derived from the provisioning
-> profile by `rules_apple`. If the first signed build fails codesigning or
-> upload validation, an explicit `entitlements` attribute on the
-> `ios_application` may be needed.
+Replace `IOS_PROVISIONING_PROFILE` with the refreshed profile before the
+next version bump. The site must serve its association file at
+`https://wordchains.uk/.well-known/apple-app-site-association` before testing
+the signed app. [Apple's Associated Domains setup](https://developer.apple.com/documentation/xcode/supporting-associated-domains)
 
 ### 5. App Icon
 
