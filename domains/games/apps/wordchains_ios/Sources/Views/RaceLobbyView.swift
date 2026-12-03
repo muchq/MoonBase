@@ -8,21 +8,48 @@ struct RaceLobbyView: View {
     /// The quick race's letters; nil for any.
     @State private var quickLetters: Int?
     @State private var backgrounded = false
+    @State private var confirmingLeave = false
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        Group {
+        ZStack {
             if session.state.inQuickRace {
                 quickRace
             } else if let table = session.state.table {
-                RaceTableView(session: session, table: table)
+                RaceTableView(session: session, table: table, onBack: backToMenu)
             } else {
                 lobby
             }
         }
+        .disabled(session.exitState != .active)
+        .overlay {
+            if session.exitState == .leaving {
+                ProgressView("Returning to menu…")
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
         .background(Theme.secondaryBackground.ignoresSafeArea())
-        .navigationTitle("Race")
+        .navigationBarBackButtonHidden(true)
         .inlineTitle()
+        .toolbar {
+            ToolbarItem(placement: backPlacement) {
+                Button(action: backToMenu) {
+                    Image(systemName: "chevron.backward")
+                }
+                .accessibilityLabel("Back to menu")
+                .accessibilityIdentifier("race-back")
+                .disabled(session.exitState != .active)
+            }
+        }
+        .confirmationDialog("Leave the race?", isPresented: $confirmingLeave, titleVisibility: .visible) {
+            Button("Leave the race", role: .destructive) { session.leaveForMenu() }
+            Button("Stay", role: .cancel) {}
+        }
+        .onChange(of: session.exitState) { _, exitState in
+            if exitState == .finished { dismiss() }
+        }
         .onAppear { session.connect() }
         .onDisappear { session.disconnect() }
         // A backgrounded app's socket may be dead without having said so;
@@ -30,7 +57,7 @@ struct RaceLobbyView: View {
         // seat again. A glance at Control Center only goes inactive.
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { backgrounded = true }
-            if phase == .active, backgrounded {
+            if phase == .active, backgrounded, session.exitState == .active {
                 backgrounded = false
                 session.resume()
             }
@@ -39,6 +66,23 @@ struct RaceLobbyView: View {
             #if os(iOS)
             if let notice, session.state.table == nil { AccessibilityNotification.Announcement(notice).post() }
             #endif
+        }
+    }
+
+    private var backPlacement: ToolbarItemPlacement {
+        #if os(iOS)
+        .topBarLeading
+        #else
+        .navigation
+        #endif
+    }
+
+    private func backToMenu() {
+        if let table = session.state.table,
+           RaceTable(view: table, viewer: session.state.playerId ?? "").asksBeforeLeaving {
+            confirmingLeave = true
+        } else {
+            session.leaveForMenu()
         }
     }
 
@@ -51,14 +95,11 @@ struct RaceLobbyView: View {
                 if QuickRace(view: table, viewer: session.state.playerId ?? "").waits(nowMs: now) {
                     QuickRaceView(session: session, table: table, nowMs: now)
                 } else {
-                    RaceTableView(session: session, table: table)
+                    RaceTableView(session: session, table: table, onBack: backToMenu)
                 }
             } else {
                 // Between tables: a seek on its way, or the race's end.
-                VStack(spacing: 16) {
-                    ProgressView("Finding a player…")
-                    Button("Stop", role: .cancel) { session.leaveRoom() }
-                }
+                ProgressView("Finding a player…")
             }
         }
     }
@@ -163,9 +204,7 @@ struct RaceLobbyView: View {
 
     private func roomCard(_ room: HubRoom) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            if session.state.roomRequest == .leave {
-                ProgressView("Leaving room…")
-            } else if session.state.opening || session.state.roomSeat?.game == "wordchain" {
+            if session.state.opening || session.state.roomSeat?.game == "wordchain" {
                 ProgressView("Getting the race ready…")
             } else if session.state.roomSeat != nil {
                 Text("Leave your current game before joining the race.")
@@ -185,9 +224,6 @@ struct RaceLobbyView: View {
                     .disabled(!connected)
                 }
             }
-
-            Button("Leave room", role: .destructive) { session.leaveRoom() }
-                .disabled(!connected || session.state.roomRequest != nil)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle()

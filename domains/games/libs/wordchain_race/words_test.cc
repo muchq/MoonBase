@@ -40,7 +40,7 @@ TEST(Words, ListsHoldTheirReviewedSizes) {
     words += Words().wordsOfLength(letters).size();
     common += Common().wordsOfLength(letters).size();
   }
-  EXPECT_EQ(words, 13426U);
+  EXPECT_EQ(words, 13425U);
   EXPECT_EQ(common, 5786U);
 }
 
@@ -79,6 +79,10 @@ TEST(Words, ExcludesReportedMithrilRungs) {
   }
   EXPECT_TRUE(Words().contains("sake"));
   EXPECT_TRUE(Words().contains("sail"));
+}
+
+TEST(Words, ExcludesRungsReportedInMultiplayerPlaytesting) {
+  EXPECT_FALSE(Words().contains("aals"));
 }
 
 }  // namespace

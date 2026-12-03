@@ -7,6 +7,7 @@ struct RaceState: Equatable {
     enum RoomRequest: Equatable { case create, join, leave }
     var roomRequest: RoomRequest?
     var playerId: String?
+    private(set) var roomId: String?
     var room: HubRoom?
     var table: WordchainView?
     /// A word or a retract sent and not yet answered.
@@ -42,6 +43,7 @@ struct RaceState: Equatable {
         switch frame {
         case let .sessionReady(ready):
             playerId = ready.playerId
+            roomId = ready.roomId
             roomRequest = nil
             notice = nil
             // A seat that survived the drop comes back as its own
@@ -50,11 +52,13 @@ struct RaceState: Equatable {
             settle()
             if ready.roomId != room?.roomId { room = nil }
         case let .roomState(next):
+            roomId = next.roomId
             room = next
             if roomRequest != .leave { roomRequest = nil }
         case .roomLeft:
             roomRequest = nil
             notice = nil
+            roomId = nil
             room = nil
             table = nil
             settle()
@@ -120,12 +124,23 @@ protocol HubTransport: AnyObject {
 @MainActor
 @Observable
 final class RaceSession {
+    enum ExitState: Equatable { case active, leaving, finished }
+
+    private static let leaveTimeout: Duration = .seconds(2)
+
     private(set) var state = RaceState()
     private(set) var connection: HubConnection = .idle
+    private(set) var exitState: ExitState = .active
     private let transport: HubTransport
+    private let sleepForLeave: @MainActor (Duration) async throws -> Void
+    @ObservationIgnored private var leaveTimeoutTask: Task<Void, Never>?
 
-    init(transport: HubTransport) {
+    init(
+        transport: HubTransport,
+        sleepForLeave: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
         self.transport = transport
+        self.sleepForLeave = sleepForLeave
         transport.events = HubTransportEvents(
             status: { [weak self] status in
                 guard let self else { return }
@@ -146,6 +161,10 @@ final class RaceSession {
     // A refusal that ends the stream reaches the player as the transport's
     // status; the state has nothing to do with it.
     private func receive(_ frame: HubFrame) {
+        if exitState != .active {
+            if exitState == .leaving { receiveWhileLeaving(frame) }
+            return
+        }
         let roomWasCreated = state.roomRequest == .create
         state.apply(frame)
         // After a failed command, leave retrying to the player. Room
@@ -160,11 +179,61 @@ final class RaceSession {
         state.settle()
     }
 
-    func connect() { transport.connect() }
+    func connect() {
+        if exitState == .finished {
+            state = RaceState()
+            exitState = .active
+        }
+        transport.connect()
+    }
     func disconnect() { transport.disconnect() }
     /// Back in the foreground; see Dialer.resume.
     func resume() { transport.resume() }
     func dismissNotice() { state.notice = nil }
+
+    func leaveForMenu() {
+        guard exitState == .active else { return }
+        guard state.roomId != nil || state.roomRequest != nil || state.opening || state.table != nil else {
+            finishLeaving()
+            return
+        }
+        exitState = .leaving
+        leaveTimeoutTask = Task { [weak self, sleepForLeave] in
+            do {
+                try await sleepForLeave(Self.leaveTimeout)
+                try Task.checkCancellation()
+                self?.finishLeaving()
+            } catch {}
+        }
+        switch connection {
+        case .connected:
+            if state.roomRequest != .leave { transport.send(.leaveRoom) }
+        case .connecting:
+            break
+        case .idle, .lost:
+            transport.connect()
+        }
+    }
+
+    /// Acknowledgement lets navigation tear down the socket after the hub
+    /// releases the seat. The timeout lets Back complete if no reply arrives.
+    private func receiveWhileLeaving(_ frame: HubFrame) {
+        switch frame {
+        case let .sessionReady(ready):
+            if ready.roomId != nil { transport.send(.leaveRoom) } else { finishLeaving() }
+        case .roomLeft:
+            // Keep the race visible while Back animates to the menu.
+            finishLeaving()
+        default:
+            break
+        }
+    }
+
+    private func finishLeaving() {
+        leaveTimeoutTask?.cancel()
+        leaveTimeoutTask = nil
+        exitState = .finished
+    }
 
     // MARK: - The room
 

@@ -68,11 +68,6 @@ final class RaceTableTests: XCTestCase {
         XCTAssertEqual(table(view(.over, practice: true, runners: done)).said(result), "You finished in 4 steps: on par.")
     }
 
-    func testTheTitleNamesPractice() {
-        XCTAssertEqual(table(view(.racing, runners: pair)).title, "Word chains · W1")
-        XCTAssertEqual(table(view(.racing, practice: true, runners: alone)).title, "Practice · W1")
-    }
-
     func testWinsShowOnlyInARealRace() {
         XCTAssertTrue(table(view(.over, runners: pair)).showsWins)
         XCTAssertFalse(table(view(.over, practice: true, runners: alone)).showsWins)
@@ -143,13 +138,6 @@ final class RaceTableTests: XCTestCase {
 
         XCTAssertEqual(table(finished).sounds(since: previous), [.target(1)])
         XCTAssertEqual(table(timedOut).sounds(since: previous), [.timeout])
-    }
-
-    func testNoWordIsLongerThanThePuzzle() {
-        let racing = table(view(.racing, runners: pair))
-        XCTAssertEqual(racing.capped("cards"), "card")
-        XCTAssertEqual(racing.capped("car"), "car")
-        XCTAssertEqual(table(view(.waiting, start: nil, runners: pair)).capped("cards"), "cards")
     }
 
     // Leaving mid-race gives the race up, so it is asked twice; otherwise not.

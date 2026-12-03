@@ -78,6 +78,7 @@ final class HubWireTests: XCTestCase {
         XCTAssertEqual(try frame(#"{"event":"commandRejected","payload":{"reason":"\"cxrd\" is not a word here"}}"#),
                        .commandRejected("\"cxrd\" is not a word here"))
         XCTAssertEqual(try frame(#"{"event":"roomLeft","payload":{"roomId":"AB12"}}"#), .roomLeft("AB12"))
+        XCTAssertEqual(try frame(#"{"event":"roomLeft","payload":{"roomId":""}}"#), .roomLeft(""))
         XCTAssertEqual(try frame(#"{"exception":"TooManySessions","payload":{"message":"slow down"}}"#),
                        .refused(exception: "TooManySessions", message: "slow down"))
         XCTAssertEqual(try frame(#"{"exception":"SeatConflict","payload":{}}"#),

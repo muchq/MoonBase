@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct GameFeedback: Sendable {
     static let hapticsKey = "wordChains.hapticsEnabled"
@@ -33,11 +36,47 @@ struct GameFeedback: Sendable {
     }
 
     @MainActor
-    func playSounds(_ sounds: [GameSound]) {
+    func play(_ sounds: [GameSound]) {
         #if os(iOS)
-        guard !sounds.isEmpty else { return }
+        guard let haptic = GameHaptic.cue(for: sounds) else { return }
         performSound { GameSoundPlayer.shared.play(sounds) }
+        performHaptic {
+            switch haptic {
+            case .step:
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            case .undo:
+                UISelectionFeedbackGenerator().selectionChanged()
+            case .refusal:
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+            case .success:
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            case .timeout:
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            case .raceFinished:
+                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            }
+        }
         #endif
+    }
+}
+
+enum GameHaptic: Equatable {
+    case step, undo, refusal, success, timeout, raceFinished
+
+    static func cue(for sounds: [GameSound]) -> Self? {
+        // A final rung and a race result can arrive together. Play one success cue.
+        if sounds.contains(where: { if case .target = $0 { true } else { false } }) {
+            return .success
+        }
+        switch sounds.last {
+        case .step: return .step
+        case .takeback: return .undo
+        case .refusal: return .refusal
+        case .target, .win, .sharedWin: return .success
+        case .timeout: return .timeout
+        case .raceFinished: return .raceFinished
+        case nil: return nil
+        }
     }
 }
 

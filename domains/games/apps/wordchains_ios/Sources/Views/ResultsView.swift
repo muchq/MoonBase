@@ -43,9 +43,6 @@ struct ResultsView: View {
                     showConfetti = true
                 }
             }
-            #if canImport(UIKit)
-            feedback.performHaptic { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-            #endif
         }
     }
 
@@ -174,11 +171,9 @@ struct ResultsView: View {
 
     private var actionButtons: some View {
         VStack(spacing: 12) {
-            if let shareText = result.shareText {
-                ShareLink(item: shareText) {
-                    Label("Share Result", systemImage: "square.and.arrow.up")
-                }
-                .buttonStyle(PrimaryActionStyle())
+            if let shareText = result.shareText, let title = result.shareTitle {
+                DailyResultShareButton(title: title, text: shareText)
+                    .buttonStyle(PrimaryActionStyle())
             } else if let onNewGame {
                 Button(action: onNewGame) {
                     Label("New Puzzle", systemImage: "arrow.clockwise")

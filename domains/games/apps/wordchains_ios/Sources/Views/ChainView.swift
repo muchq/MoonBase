@@ -3,7 +3,6 @@ import SwiftUI
 struct ChainView: View {
     let chain: [String]
     let target: String
-    let difficulty: Difficulty
     @Environment(\.gameFeedback.reduceMotion) private var reduceMotion
 
     var body: some View {
@@ -28,12 +27,13 @@ struct ChainView: View {
                         connector(at: chain.count)
                         targetTile
                     }
+                    Color.clear.frame(height: 1).accessibilityHidden(true).id("chain-end")
                 }
                 .padding(.vertical, 12)
             }
-            .onChange(of: chain.count) {
+            .onChange(of: chain, initial: true) {
                 withAnimation(reduceMotion ? nil : Theme.springAnimation) {
-                    proxy.scrollTo(chain.count - 1, anchor: .center)
+                    proxy.scrollTo("chain-end", anchor: .bottom)
                 }
             }
         }
@@ -50,7 +50,7 @@ struct ChainView: View {
                 let changed = index > 0 ? isCharChanged(word: word, previous: chain[index - 1], at: charIdx) : false
 
                 Text(String(char).uppercased())
-                    .font(difficulty == .hard ? Theme.smallTileFont : Theme.tileFont)
+                    .font(target.count >= 5 ? Theme.smallTileFont : Theme.tileFont)
                     .frame(width: tileWidth, height: Theme.tileSize)
                     .foregroundStyle(changed ? Theme.accent : .primary)
                     .background(
@@ -69,13 +69,16 @@ struct ChainView: View {
             }
         }
         .padding(.horizontal, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(word.uppercased())
+        .accessibilityIdentifier("chain-word-\(index)")
     }
 
     private var targetTile: some View {
         HStack(spacing: Theme.tileSpacing) {
             ForEach(Array(target.enumerated()), id: \.offset) { _, char in
                 Text(String(char).uppercased())
-                    .font(difficulty == .hard ? Theme.smallTileFont : Theme.tileFont)
+                    .font(target.count >= 5 ? Theme.smallTileFont : Theme.tileFont)
                     .frame(width: tileWidth, height: Theme.tileSize)
                     .foregroundStyle(.secondary)
                     .background(
@@ -86,6 +89,9 @@ struct ChainView: View {
             }
         }
         .padding(.horizontal, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Target: \(target.uppercased())")
+        .accessibilityIdentifier("chain-target")
     }
 
     // MARK: - Connector
@@ -104,7 +110,7 @@ struct ChainView: View {
     // MARK: - Helpers
 
     private var tileWidth: CGFloat {
-        difficulty == .hard ? 40 : Theme.tileSize
+        target.count >= 5 ? 40 : Theme.tileSize
     }
 
     private func isCharChanged(word: String, previous: String, at index: Int) -> Bool {

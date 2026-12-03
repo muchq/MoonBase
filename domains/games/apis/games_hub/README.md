@@ -64,6 +64,9 @@ flattens every namespace into `moonbase::games`, so shape names must be
 unique across the ten files (a collision gets the foreign namespace's
 name appended, which nothing here wants).
 
+`leaveRoom` acknowledges the request with `roomLeft`. Its `roomId` names the
+room the player left, or is empty if the player was already outside a room.
+
 ## The lobby's world
 
 A world per room: a joined player is a position on the room's

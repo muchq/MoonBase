@@ -2,6 +2,48 @@ import XCTest
 @testable import WordChains
 
 final class WordEntryTests: XCTestCase {
+    func testRaceReturnKeepsUnsentDraftAndClearsItOnceSent() {
+        var entry = WordEntry()
+        var sent: [String] = []
+
+        let newDraft: Bool? = entry.change(to: "card", onEdit: {}, send: { _ in nil })
+        XCTAssertNil(newDraft)
+        XCTAssertEqual(entry.text, "card")
+
+        let refused: Bool? = entry.change(to: "card\n", onEdit: {}, send: { _ in nil })
+        XCTAssertNil(refused)
+        XCTAssertEqual(entry.text, "card")
+
+        XCTAssertEqual(entry.submit { word in
+            sent.append(word)
+            return true
+        }, true)
+        XCTAssertEqual(entry.text, "")
+        XCTAssertEqual(sent, ["card"])
+    }
+
+    func testRaceReturnIgnoresAnEchoOfTheWordAlreadySent() {
+        var entry = WordEntry()
+        var sent: [String] = []
+        let send: (String) -> Bool? = { word in
+            sent.append(word)
+            return true
+        }
+        XCTAssertEqual(entry.change(to: "card\n", onEdit: {}, send: send), true)
+        XCTAssertNil(entry.change(to: "card\n", onEdit: {}, send: send))
+        XCTAssertEqual(sent, ["card"])
+    }
+
+    func testPastedReturnSendsTheWholeWordForValidation() {
+        var entry = WordEntry()
+        var sent: [String] = []
+        XCTAssertEqual(entry.change(to: "cards\n", onEdit: {}, send: { word in
+            sent.append(word)
+            return true
+        }), true)
+        XCTAssertEqual(sent, ["cards"])
+    }
+
     private func game() -> GameState {
         let game = GameState(defaults: isolatedDefaults())
         let words = ["cat", "cot", "cog", "dog", "dat", "dot"]

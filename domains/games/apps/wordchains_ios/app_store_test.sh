@@ -68,6 +68,9 @@ if [ -n "$icon_name" ] && [ -f "$icon" ] && is_png "$icon"; then
   # Colour type 2 is RGB. App Store Connect rejects an icon with alpha.
   check "icon has no alpha channel" test "$(be_uint 25 1 "$icon")" = 2
   check "icon has no tRNS transparency" bash -c '! grep -qx tRNS <<<"$1"' _ "$(chunks_before_idat "$icon")"
+  share_iconset=$PKG/Sources/Resources/Assets.xcassets/ShareIcon.imageset
+  share_icon_name=$(jq -r '.images[0].filename // empty' "$share_iconset/Contents.json")
+  check "the daily share preview uses the app icon" cmp -s "$icon" "$share_iconset/$share_icon_name"
 else
   fail "icon is a PNG"
 fi

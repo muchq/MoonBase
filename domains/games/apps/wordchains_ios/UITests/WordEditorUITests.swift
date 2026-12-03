@@ -134,8 +134,11 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Open a race table"].exists)
         capture("12-race-room-created")
 
-        app.navigationBars.buttons["Leave"].tap()
-        XCTAssertTrue(create.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars.buttons["Leave"].exists)
+        app.buttons["race-back"].tap()
+        XCTAssertTrue(race.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !race.isHittable { app.swipeUp() }
+        race.tap()
 
         let field = app.textFields["Room code"]
         field.tap()
@@ -151,13 +154,18 @@ final class WordEditorUITests: XCTestCase {
         capture("13-race-room-joined")
 
         app.buttons["Start the race"].tap()
-        let nextWord = app.textFields["Next word"]
-        XCTAssertTrue(nextWord.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["word-input"].waitForExistence(timeout: 5))
+        let nextWord = wordInput(app)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars.staticTexts["Race room"].exists)
+        XCTAssertFalse(app.navigationBars.buttons["Leave"].exists)
+        assertPuzzleHeading(in: app, back: "race-back")
+        capture("16-race-friends")
         nextWord.tap()
         nextWord.typeText("zzzz\n")
         let rejection = app.staticTexts["Not in dictionary"]
         XCTAssertTrue(rejection.waitForExistence(timeout: 5))
-        let play = app.buttons["Play"]
+        let play = app.buttons["word-submit"]
         XCTAssertFalse(play.isEnabled, "Return clears a refused race word")
 
         nextWord.tap()
@@ -169,7 +177,7 @@ final class WordEditorUITests: XCTestCase {
 
         nextWord.tap()
         nextWord.typeText("cord\n")
-        nextWord.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "Return keeps the race keyboard up")
         nextWord.typeText("card")
         XCTAssertEqual(nextWord.value as? String, "card")
         XCTAssertFalse(play.isEnabled, "The valid word is still in flight")
@@ -177,7 +185,7 @@ final class WordEditorUITests: XCTestCase {
         // The fixture holds its reply until the app resumes, so the next
         // draft is in the field before the rung arrives.
         resumeRace(in: app)
-        let takeBack = app.buttons["Take back"]
+        let takeBack = app.buttons["word-undo"]
         XCTAssertTrue(takeBack.isEnabled, "The hub accepted the first rung")
         XCTAssertEqual(nextWord.value as? String, "card", "A rung arriving preserves type-ahead")
         XCTAssertFalse(rejection.exists, "A rung arriving dismisses an earlier refusal")
@@ -190,8 +198,50 @@ final class WordEditorUITests: XCTestCase {
         nextWord.typeText("coal")
         XCTAssertTrue(play.isEnabled)
         resumeRace(in: app)
-        XCTAssertTrue(app.staticTexts["COOL"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["puzzle-start"].label, "COOL")
         XCTAssertFalse(play.isEnabled, "A new race clears the draft even with the same rung count")
+    }
+
+    func testQuickRaceKeepsTheNewestRungAndInputVisible() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.wordchains")
+        app.launchArguments = ["-raceRoomUITest"]
+        app.launch()
+        let friends = app.buttons["Race friends"]
+        XCTAssertTrue(friends.waitForExistence(timeout: 30))
+        for _ in 0..<4 where !friends.isHittable { app.swipeUp() }
+        friends.tap()
+        let quick = app.buttons["Quick race"]
+        XCTAssertTrue(quick.waitForExistence(timeout: 5))
+        quick.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["word-input"].waitForExistence(timeout: 5))
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        let field = wordInput(app)
+        XCTAssertFalse(app.buttons["word-hint"].exists)
+        for (index, word) in ["cord", "card", "ward", "word", "wore", "worn", "warn"].enumerated() {
+            field.typeText(word + "\n")
+            XCTAssertTrue(app.descendants(matching: .any)["chain-word-\(index + 1)"].waitForExistence(timeout: 5))
+        }
+
+        let latest = app.descendants(matching: .any)["chain-word-7"]
+        let target = app.descendants(matching: .any)["chain-target"]
+        XCTAssertEqual(latest.label, "WARN")
+        XCTAssertTrue(latest.isHittable)
+        XCTAssertTrue(target.isHittable)
+        XCTAssertLessThanOrEqual(target.frame.maxY, field.frame.minY)
+        XCTAssertTrue(field.isHittable)
+        XCTAssertTrue(keyboard.exists)
+        XCTAssertFalse(app.navigationBars.staticTexts["Word chains · W1"].exists)
+        XCTAssertFalse(app.navigationBars.buttons["Leave"].exists)
+        assertPuzzleHeading(in: app, back: "race-back")
+        capture("14-quick-race")
+
+        app.buttons["race-back"].tap()
+        let leave = app.buttons["Leave the race"]
+        XCTAssertTrue(leave.waitForExistence(timeout: 5))
+        leave.tap()
+        XCTAssertTrue(friends.waitForExistence(timeout: 5))
     }
 
     private func resumeRace(in app: XCUIApplication) {
@@ -355,12 +405,37 @@ final class WordEditorUITests: XCTestCase {
 
     func testControlsMeetTheMinimumTapTarget() {
         let app = startPuzzle()
-        for id in ["word-undo", "word-hint", "word-submit"] {
+        for id in ["game-menu", "word-undo", "word-hint", "word-submit"] {
             let frame = app.buttons[id].frame
             // Frames come back as 43.99999…; compare whole points.
             XCTAssertGreaterThanOrEqual(frame.width.rounded(), 44, id)
             XCTAssertGreaterThanOrEqual(frame.height.rounded(), 44, id)
         }
+    }
+
+    func testPuzzleHeadingFitsAtTheLargestTextSize() {
+        let app = startPuzzle(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        assertPuzzleHeading(in: app, back: "game-menu", difficulty: "puzzle-difficulty-compact")
+        let difficulty = app.descendants(matching: .any)["puzzle-difficulty-compact"]
+        XCTAssertEqual(difficulty.label, "Medium")
+        XCTAssertEqual(difficulty.frame.width, 32, accuracy: 1)
+        XCTAssertTrue(wordInput(app).isHittable)
+        capture("17-quick-play-large-type")
+    }
+
+    private func assertPuzzleHeading(
+        in app: XCUIApplication, back identifier: String, difficulty: String = "puzzle-difficulty"
+    ) {
+        let back = app.buttons[identifier]
+        let mode = app.staticTexts["puzzle-mode"]
+        let badge = app.descendants(matching: .any)[difficulty]
+        XCTAssertTrue(back.isHittable)
+        XCTAssertTrue(mode.exists)
+        XCTAssertTrue(badge.exists)
+        XCTAssertEqual(back.frame.midY, mode.frame.midY, accuracy: 3)
+        XCTAssertEqual(badge.frame.midY, mode.frame.midY, accuracy: 3)
+        XCTAssertLessThanOrEqual(back.frame.maxX, mode.frame.minX)
+        XCTAssertLessThanOrEqual(mode.frame.maxX, badge.frame.minX)
     }
 
     // A Time Attack solve advances without leaving the game screen: the
@@ -377,6 +452,7 @@ final class WordEditorUITests: XCTestCase {
         let field = wordInput(app)
         XCTAssertTrue(field.isHittable)
         XCTAssertFalse(app.buttons["word-hint"].exists)
+        assertPuzzleHeading(in: app, back: "game-menu")
         capture("02-daily-challenge")
 
         field.typeText("a")
@@ -442,6 +518,11 @@ final class WordEditorUITests: XCTestCase {
         share.tap()
         let copy = app.descendants(matching: .any)["Copy"].firstMatch
         XCTAssertTrue(copy.waitForExistence(timeout: 15), "Share sheet did not show Copy.\n\(app.debugDescription)")
+        let preview = app.navigationBars
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "Word Chains Daily Challenge")).firstMatch
+        XCTAssertTrue(preview.exists)
+        XCTAssertTrue(preview.images.firstMatch.exists)
+        capture("15-daily-share")
     }
 
     func testQuickPlayResultsCanReturnToTheMenu() {

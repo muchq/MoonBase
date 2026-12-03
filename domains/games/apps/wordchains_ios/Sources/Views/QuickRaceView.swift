@@ -50,7 +50,6 @@ struct QuickRaceView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Theme.cardPadding)
-        .navigationTitle("Quick race")
         .onChange(of: announcement) { _, said in
             #if os(iOS)
             if let said { AccessibilityNotification.Announcement(said).post() }
@@ -78,13 +77,8 @@ struct QuickRaceView: View {
                 }
                 .buttonStyle(PrimaryActionStyle())
                 .disabled(!connected || session.state.opening)
-                Button("Stop", role: .cancel) { session.leaveRoom() }
-                    .disabled(!connected)
             }
-        case .looking:
-            Button("Stop looking", role: .cancel) { session.leaveRoom() }
-                .disabled(!connected)
-        case .starting, .racing:
+        case .looking, .starting, .racing:
             EmptyView()
         }
     }

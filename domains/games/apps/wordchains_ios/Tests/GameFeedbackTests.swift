@@ -2,6 +2,24 @@ import XCTest
 @testable import WordChains
 
 final class GameFeedbackTests: XCTestCase {
+    func testTheFinalRungGetsOneSuccessCueWithAnyRaceResult() {
+        XCTAssertEqual(GameHaptic.cue(for: [.target(4), .win]), .success)
+        XCTAssertEqual(GameHaptic.cue(for: [.target(4), .sharedWin]), .success)
+        XCTAssertEqual(GameHaptic.cue(for: [.target(4), .raceFinished]), .success)
+    }
+
+    func testOrdinaryMovesAndRaceOutcomesHaveDistinctCues() {
+        XCTAssertEqual(GameHaptic.cue(for: [.step(1)]), .step)
+        XCTAssertEqual(GameHaptic.cue(for: [.takeback(steps: 0)]), .undo)
+        XCTAssertEqual(GameHaptic.cue(for: [.refusal]), .refusal)
+        XCTAssertEqual(GameHaptic.cue(for: [.target(4)]), .success)
+        XCTAssertEqual(GameHaptic.cue(for: [.win]), .success)
+        XCTAssertEqual(GameHaptic.cue(for: [.sharedWin]), .success)
+        XCTAssertEqual(GameHaptic.cue(for: [.timeout]), .timeout)
+        XCTAssertEqual(GameHaptic.cue(for: [.raceFinished]), .raceFinished)
+        XCTAssertNil(GameHaptic.cue(for: []))
+    }
+
     func testReduceMotionHonorsEitherPreference() {
         XCTAssertFalse(GameFeedback().reduceMotion)
         XCTAssertTrue(GameFeedback(prefersReducedMotion: true).reduceMotion)
