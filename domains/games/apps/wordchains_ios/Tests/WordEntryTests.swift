@@ -6,11 +6,11 @@ final class WordEntryTests: XCTestCase {
         var entry = WordEntry()
         var sent: [String] = []
 
-        let newDraft: Bool? = entry.change(to: "cards", limit: 4, onEdit: {}, send: { _ in nil })
+        let newDraft: Bool? = entry.change(to: "card", onEdit: {}, send: { _ in nil })
         XCTAssertNil(newDraft)
         XCTAssertEqual(entry.text, "card")
 
-        let refused: Bool? = entry.change(to: "card\n", limit: 4, onEdit: {}, send: { _ in nil })
+        let refused: Bool? = entry.change(to: "card\n", onEdit: {}, send: { _ in nil })
         XCTAssertNil(refused)
         XCTAssertEqual(entry.text, "card")
 
@@ -29,15 +29,15 @@ final class WordEntryTests: XCTestCase {
             sent.append(word)
             return true
         }
-        XCTAssertEqual(entry.change(to: "card\n", limit: 4, onEdit: {}, send: send), true)
-        XCTAssertNil(entry.change(to: "card\n", limit: 4, onEdit: {}, send: send))
+        XCTAssertEqual(entry.change(to: "card\n", onEdit: {}, send: send), true)
+        XCTAssertNil(entry.change(to: "card\n", onEdit: {}, send: send))
         XCTAssertEqual(sent, ["card"])
     }
 
     func testPastedReturnSendsTheWholeWordForValidation() {
         var entry = WordEntry()
         var sent: [String] = []
-        XCTAssertEqual(entry.change(to: "cards\n", limit: 4, onEdit: {}, send: { word in
+        XCTAssertEqual(entry.change(to: "cards\n", onEdit: {}, send: { word in
             sent.append(word)
             return true
         }), true)

@@ -20,7 +20,6 @@ struct WordEntry {
 
     mutating func change<Result>(
         to new: String,
-        limit: Int? = nil,
         onEdit: () -> Void,
         send: (String) -> Result?
     ) -> Result? {
@@ -28,7 +27,7 @@ struct WordEntry {
         if new != text { submitted = nil }
         guard new.contains("\n") else {
             if new != text { onEdit() }
-            text = limit.map { String(new.prefix($0)) } ?? new
+            text = new
             return nil
         }
         // A keystroke can arrive before the field clears. Text after the
@@ -36,17 +35,15 @@ struct WordEntry {
         guard new.hasSuffix("\n") else {
             if let replay, text.isEmpty, new.hasPrefix(replay + "\n") {
                 return change(to: String(new.dropFirst(replay.count + 1)).replacingOccurrences(of: "\n", with: ""),
-                              limit: limit, onEdit: onEdit, send: send)
+                              onEdit: onEdit, send: send)
             }
-            return change(to: new.replacingOccurrences(of: "\n", with: ""), limit: limit, onEdit: onEdit, send: send)
+            return change(to: new.replacingOccurrences(of: "\n", with: ""), onEdit: onEdit, send: send)
         }
         let word = new.replacingOccurrences(of: "\n", with: "")
         if text.isEmpty && word == replay {
             submitted = replay
             return nil
         }
-        // A paste can arrive with Return in one edit. Send it as entered so
-        // validation can report the wrong length instead of playing a prefix.
         text = word
         return submit(send: send)
     }

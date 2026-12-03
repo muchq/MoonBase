@@ -180,7 +180,7 @@ struct RaceTableView: View {
 
     private func edit(_ typed: String) -> String {
         guard typed != entry.text else { return typed }
-        _ = entry.change(to: typed, limit: model.lastLetters, onEdit: session.dismissNotice, send: sendWord)
+        _ = entry.change(to: typed, onEdit: session.dismissNotice, send: sendWord)
         return entry.text
     }
 
