@@ -798,7 +798,10 @@ class GamesHub final {
   /// grace expiry — never a mere close, which only parks the seat) and
   /// stages every notification that implies.
   void LeaveEverywhere(const std::string& player_id, Outbox& outbox, Writes& writes);
-  void LeaveGameLocked(const std::string& player_id, Outbox& outbox, Writes& writes);
+  /// `looking_again`: the leave is a seek giving way to one already open,
+  /// which ends in a match, not a withdrawal.
+  void LeaveGameLocked(const std::string& player_id, Outbox& outbox, Writes& writes,
+                       bool looking_again = false);
   void BroadcastRoom(const std::string& room_id);
 
   /// The bounded label on hub_rejections{kind} (hub_metrics.h).
