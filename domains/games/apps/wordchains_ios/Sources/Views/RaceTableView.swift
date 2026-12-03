@@ -30,7 +30,7 @@ struct RaceTableView: View {
     private var able: Bool { session.connection == .connected && !session.state.sending }
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if racing, let me, let start = table.start, let target = table.target,
                let difficulty = Difficulty(rawValue: start.count) {
                 raceBoard(start: start, target: target, difficulty: difficulty, steps: me.words)

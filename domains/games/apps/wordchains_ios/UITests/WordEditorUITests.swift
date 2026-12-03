@@ -153,6 +153,8 @@ final class WordEditorUITests: XCTestCase {
         app.buttons["Start the race"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["word-input"].waitForExistence(timeout: 5))
         let nextWord = wordInput(app)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        capture("16-race-friends")
         nextWord.tap()
         nextWord.typeText("zzzz\n")
         let rejection = app.staticTexts["Not in dictionary"]
