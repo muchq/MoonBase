@@ -733,6 +733,11 @@ class GamesHub final {
   /// and the command/event flow are counted here. All no-ops when no
   /// recorder is injected.
   void Count(const char* name, const std::map<std::string, std::string>& attributes = {});
+  /// How `seeks` quick-race seeks ended: matched, expired or withdrawn
+  /// (quick_seeks), and the milliseconds they waited (quick_seek_wait_ms),
+  /// declared for matched and withdrawn only: an expiry always waits
+  /// kQuickSeekMs.
+  void CountSeeksEnded(const char* outcome, int seeks, int64_t waited_ms);
 
   /// Declares every series in DeclaredCounterSeries() at construction so
   /// each exports a zero baseline before it counts anything.

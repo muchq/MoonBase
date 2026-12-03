@@ -492,6 +492,135 @@ TEST_F(QuickRaceFixture, LeavingTheRoomCancelsTheSeek) {
   EXPECT_EQ(*bobs, Seeking(bobs->gameId, bob->player_id, std::nullopt, kT0 + kQuickSeekMs));
 }
 
+// MARK: How seeks end
+
+// Every seek ends one of three ways, counted on quick_seeks; the wait of the
+// matched and the withdrawn is summed on quick_seek_wait_ms, so a mean wait
+// is the ratio of the two rates. A match ends two seeks: the one waiting,
+// and the one that found it, which waited not at all.
+class QuickSeekMetricsFixture : public QuickRaceFixture {
+ protected:
+  double Seeks(const char* outcome) {
+    return metrics_->CounterTotal("quick_seeks", {{"outcome", outcome}});
+  }
+  double WaitedMs(const char* outcome) {
+    return metrics_->CounterTotal("quick_seek_wait_ms", {{"outcome", outcome}});
+  }
+  using QuickRaceFixture::Seeks;
+};
+
+TEST_F(QuickSeekMetricsFixture, AMatchCountsBothSeeksAsMatchedWithTheWaitersWait) {
+  auto ann = Ready();
+  auto bob = Ready();
+  ASSERT_TRUE(ann.has_value() && bob.has_value());
+  ASSERT_TRUE(Seeks(*ann).has_value());
+  EXPECT_EQ(Seeks("matched"), 0);
+  now_ms_ += 7000;
+  ASSERT_TRUE(Seeks(*bob).has_value());
+  EXPECT_EQ(Seeks("matched"), 2);
+  EXPECT_EQ(WaitedMs("matched"), 7000);
+  EXPECT_EQ(Seeks("expired"), 0);
+  EXPECT_EQ(Seeks("withdrawn"), 0);
+}
+
+TEST_F(QuickSeekMetricsFixture, AMatchAfterLookingAgainWaitsFromLookingAgain) {
+  auto ann = Ready();
+  auto bob = Ready();
+  ASSERT_TRUE(ann.has_value() && bob.has_value());
+  ASSERT_TRUE(Seeks(*ann).has_value());
+  now_ms_ += kQuickSeekMs;
+  ASSERT_EQ(hub_->SweepSeeksOnce(), 1);
+  ASSERT_TRUE(NextView(*ann).has_value());
+  ASSERT_TRUE(ann->stream.Send(Seek()).ok());
+  ASSERT_TRUE(NextView(*ann).has_value());
+  now_ms_ += 2000;
+  ASSERT_TRUE(Seeks(*bob).has_value());
+  EXPECT_EQ(Seeks("expired"), 1);
+  EXPECT_EQ(Seeks("matched"), 2);
+  EXPECT_EQ(WaitedMs("matched"), 2000);
+}
+
+TEST_F(QuickSeekMetricsFixture, AnUnmatchedSeekCountsAsExpiredOnce) {
+  auto ann = Ready();
+  ASSERT_TRUE(ann.has_value());
+  ASSERT_TRUE(Seeks(*ann).has_value());
+  now_ms_ += kQuickSeekMs - 1;
+  ASSERT_EQ(hub_->SweepSeeksOnce(), 0);
+  EXPECT_EQ(Seeks("expired"), 0);
+  now_ms_ += 1;
+  ASSERT_EQ(hub_->SweepSeeksOnce(), 1);
+  ASSERT_EQ(hub_->SweepSeeksOnce(), 0);
+  EXPECT_EQ(Seeks("expired"), 1);
+  EXPECT_EQ(Seeks("matched"), 0);
+}
+
+TEST_F(QuickSeekMetricsFixture, LeavingTheTableWhileLookingCountsAsWithdrawnWithItsWait) {
+  auto ann = Ready();
+  ASSERT_TRUE(ann.has_value());
+  ASSERT_TRUE(Seeks(*ann).has_value());
+  now_ms_ += 30'000;
+  ASSERT_TRUE(
+      ann->stream.Send(Wordchain(WordchainMove::FromLeavegame(moonbase::games::LeaveGame{}))).ok());
+  ASSERT_TRUE(ReceiveWordchain(ann->stream, "gameLeft").has_value());
+  EXPECT_EQ(Seeks("withdrawn"), 1);
+  EXPECT_EQ(WaitedMs("withdrawn"), 30'000);
+}
+
+TEST_F(QuickSeekMetricsFixture, LeavingThePoolWhileLookingCountsAsWithdrawn) {
+  auto ann = Ready();
+  ASSERT_TRUE(ann.has_value());
+  ASSERT_TRUE(Seeks(*ann).has_value());
+  ASSERT_TRUE(ann->stream.Send(GameCommands::FromLeaveroom(moonbase::games::LeaveRoom{})).ok());
+  ASSERT_TRUE(ReceiveCase(ann->stream, "roomLeft").has_value());
+  EXPECT_EQ(Seeks("withdrawn"), 1);
+}
+
+// An expired seek has already been counted; walking away from it is not a
+// second ending.
+TEST_F(QuickSeekMetricsFixture, LeavingAfterExpiryIsNotWithdrawn) {
+  auto ann = Ready();
+  ASSERT_TRUE(ann.has_value());
+  ASSERT_TRUE(Seeks(*ann).has_value());
+  now_ms_ += kQuickSeekMs;
+  ASSERT_EQ(hub_->SweepSeeksOnce(), 1);
+  ASSERT_TRUE(NextView(*ann).has_value());
+  ASSERT_TRUE(
+      ann->stream.Send(Wordchain(WordchainMove::FromLeavegame(moonbase::games::LeaveGame{}))).ok());
+  ASSERT_TRUE(ReceiveWordchain(ann->stream, "gameLeft").has_value());
+  EXPECT_EQ(Seeks("expired"), 1);
+  EXPECT_EQ(Seeks("withdrawn"), 0);
+}
+
+// A matched table is no longer a seek: leaving it before the countdown ends
+// is not a withdrawal.
+TEST_F(QuickSeekMetricsFixture, LeavingAMatchedTableIsNotWithdrawn) {
+  auto ann = Ready();
+  auto bob = Ready();
+  ASSERT_TRUE(ann.has_value() && bob.has_value());
+  ASSERT_TRUE(Seeks(*ann).has_value());
+  ASSERT_TRUE(Seeks(*bob).has_value());
+  ASSERT_TRUE(
+      bob->stream.Send(Wordchain(WordchainMove::FromLeavegame(moonbase::games::LeaveGame{}))).ok());
+  ASSERT_TRUE(ReceiveWordchain(bob->stream, "gameLeft").has_value());
+  EXPECT_EQ(Seeks("matched"), 2);
+  EXPECT_EQ(Seeks("withdrawn"), 0);
+}
+
+// A table left in a room of one's choosing was never a seek.
+TEST_F(QuickSeekMetricsFixture, LeavingARoomTableIsNoSeek) {
+  auto room = SeatedRoom(1);
+  ASSERT_TRUE(room.has_value());
+  auto& ann = room->seats[0];
+  ASSERT_TRUE(
+      ann.stream.Send(Wordchain(WordchainMove::FromCreategame(moonbase::games::CreateGame{})))
+          .ok());
+  ASSERT_TRUE(ReceiveWordchain(ann.stream, "gameJoined").has_value());
+  ASSERT_TRUE(
+      ann.stream.Send(Wordchain(WordchainMove::FromLeavegame(moonbase::games::LeaveGame{}))).ok());
+  ASSERT_TRUE(ReceiveWordchain(ann.stream, "gameLeft").has_value());
+  EXPECT_EQ(Seeks("withdrawn"), 0);
+}
+
 TEST_F(QuickRaceFixture, ASeekWaitsForAnOpponentAndDoesNotPractise) {
   auto ann = Ready();
   ASSERT_TRUE(ann.has_value());
