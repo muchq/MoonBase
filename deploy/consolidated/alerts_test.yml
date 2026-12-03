@@ -6,6 +6,16 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
+  # Watchdog
+  - name: the watchdog always fires
+    interval: 1m
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_annotations:
+              summary: the alert rules are being evaluated
+
   # GamesHubNotServing
   - name: a hub whose probes stop is not serving
     interval: 1m
@@ -65,6 +75,16 @@ tests:
           - exp_annotations:
               summary: games_hub is answering 5xx
 
+  - name: a few 5xx in ten minutes do not fire
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_failure_total{service_name="games_hub",status_code="503"}'
+        values: '0+0.4x40'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: GamesHubServerErrors
+        exp_alerts: []
+
   - name: client errors are not server errors
     interval: 1m
     input_series:
@@ -111,6 +131,16 @@ tests:
           - exp_annotations:
               summary: games_hub is refusing commands it cannot carry out
 
+  - name: a few unavailable refusals in ten minutes do not fire
+    interval: 1m
+    input_series:
+      - series: 'hub_rejections_total{kind="unavailable"}'
+        values: '0+0.25x40'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: GamesHubUnavailable
+        exp_alerts: []
+
   # GamesHubCpuThrottled
   - name: throttled in half its periods fires, in a tenth does not
     interval: 1m
@@ -150,51 +180,6 @@ tests:
         exp_alerts:
           - exp_annotations:
               summary: games_hub is above 85% of its memory limit
-
-  # QuickSeeksGoUnmatched
-  - name: mostly unmatched seeks fire
-    interval: 1m
-    input_series:
-      - series: 'quick_seeks_total{outcome="matched"}'
-        values: '0+1x60'
-      - series: 'quick_seeks_total{outcome="expired"}'
-        values: '0+1x60'
-      - series: 'quick_seeks_total{outcome="withdrawn"}'
-        values: '0+1x60'
-    alert_rule_test:
-      - eval_time: 60m
-        alertname: QuickSeeksGoUnmatched
-        exp_alerts:
-          - exp_annotations:
-              summary: most quick-race seeks in the last hour found no opponent
-
-  - name: mostly matched seeks do not fire
-    interval: 1m
-    input_series:
-      - series: 'quick_seeks_total{outcome="matched"}'
-        values: '0+4x60'
-      - series: 'quick_seeks_total{outcome="expired"}'
-        values: '0+1x60'
-      - series: 'quick_seeks_total{outcome="withdrawn"}'
-        values: '0+1x60'
-    alert_rule_test:
-      - eval_time: 60m
-        alertname: QuickSeeksGoUnmatched
-        exp_alerts: []
-
-  - name: a few unmatched seeks are too few to fire
-    interval: 1m
-    input_series:
-      - series: 'quick_seeks_total{outcome="matched"}'
-        values: '0x60'
-      - series: 'quick_seeks_total{outcome="expired"}'
-        values: '0x50 0+1x5 5x5'
-      - series: 'quick_seeks_total{outcome="withdrawn"}'
-        values: '0x60'
-    alert_rule_test:
-      - eval_time: 60m
-        alertname: QuickSeeksGoUnmatched
-        exp_alerts: []
 
   # ContainerCrashLooping
   - name: three restarts in an hour while just up fires

@@ -8,10 +8,11 @@
 #   - a session mint, the first call a race makes (DNS, TLS, caddy,
 #     games_hub and its database);
 #   - the alert rules (deploy/consolidated/o11y/alerts.yml), read from
-#     prom_proxy: fails on any firing, and on none loaded.
+#     prom_proxy: fails on any firing, and when Watchdog, which always
+#     fires, does not (the rules are not being evaluated).
 #
-# The mint creates a session and opens no socket, so the hub's session
-# counters do not see the probe.
+# Each run mints once, counted as hub_session_mints{client="other"}, and
+# opens no socket, so no session or game counter sees it.
 set -euo pipefail
 
 BASE=${PROBE_BASE_URL:-https://api.muchq.com}
@@ -31,17 +32,17 @@ fi
 alerts=$(curl -sS --max-time 15 -o - -w '\n%{http_code}' "$BASE/metrics/v1/alerts") || alerts=$'\n000'
 status=${alerts##*$'\n'}
 body=${alerts%$'\n'*}
-if [ "$status" != 200 ] || ! jq -e '(.rules | numbers) and (.firing | arrays)' <<<"$body" >/dev/null 2>&1; then
+if [ "$status" != 200 ] || ! jq -e '.firing | arrays' <<<"$body" >/dev/null 2>&1; then
   echo "FAIL alerts: HTTP $status" >&2
   failed=1
-elif [ "$(jq '.rules' <<<"$body")" -eq 0 ]; then
-  echo "FAIL alerts: Prometheus has no rules loaded" >&2
+elif ! jq -e '.firing | index("Watchdog")' <<<"$body" >/dev/null; then
+  echo "FAIL alerts: Watchdog is not firing; the rules are not being evaluated" >&2
   failed=1
-elif [ "$(jq '.firing | length' <<<"$body")" -gt 0 ]; then
-  echo "FAIL alerts firing: $(jq -r '.firing | join(", ")' <<<"$body")" >&2
+elif [ "$(jq '.firing - ["Watchdog"] | length' <<<"$body")" -gt 0 ]; then
+  echo "FAIL alerts firing: $(jq -r '.firing - ["Watchdog"] | join(", ")' <<<"$body")" >&2
   failed=1
 else
-  echo "ok   alerts: none firing of $(jq '.rules' <<<"$body") rules"
+  echo "ok   alerts: none firing"
 fi
 
 exit $failed

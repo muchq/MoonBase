@@ -25,10 +25,6 @@ func firing(name string) Result {
 	}
 }
 
-func rulesLoaded(n string) *QueryResponse {
-	return vector(Result{Metric: map[string]string{}, Value: []interface{}{float64(0), n}})
-}
-
 func getAlerts(t *testing.T, mock *mockPrometheusClient) (int, AlertsResponse) {
 	t.Helper()
 	w := httptest.NewRecorder()
@@ -43,37 +39,24 @@ func getAlerts(t *testing.T, mock *mockPrometheusClient) (int, AlertsResponse) {
 func TestAlertsNamesEachFiringAlertOnceInOrder(t *testing.T) {
 	// One alert can fire as several series, one per label set.
 	mock := &mockPrometheusClient{queryResponses: map[string]*QueryResponse{
-		firingAlertsQuery: vector(firing("GamesHubNotServing"), firing("HostDiskFilling"), firing("GamesHubNotServing")),
-		rulesLoadedQuery:  rulesLoaded("9"),
+		firingAlertsQuery: vector(firing("Watchdog"), firing("HostDiskFilling"), firing("HostDiskFilling")),
 	}}
 	code, body := getAlerts(t, mock)
 	require.Equal(t, http.StatusOK, code)
-	assert.Equal(t, []string{"GamesHubNotServing", "HostDiskFilling"}, body.Firing)
-	assert.Equal(t, 9, body.Rules)
+	assert.Equal(t, []string{"HostDiskFilling", "Watchdog"}, body.Firing)
 	assert.Empty(t, mock.misses)
 }
 
+// Nothing firing at all, not even the watchdog, is an empty list rather
+// than null: the probe tells it from all clear by the watchdog's absence.
 func TestAlertsWithNothingFiringIsAnEmptyListNotNull(t *testing.T) {
 	mock := &mockPrometheusClient{queryResponses: map[string]*QueryResponse{
 		firingAlertsQuery: vector(),
-		rulesLoadedQuery:  rulesLoaded("9"),
 	}}
 	w := httptest.NewRecorder()
 	NewMetricsHandler(mock).GetAlerts(w, httptest.NewRequest(http.MethodGet, "/metrics/v1/alerts", nil))
 	require.Equal(t, http.StatusOK, w.Code)
-	assert.JSONEq(t, `{"firing":[],"rules":9}`, w.Body.String())
-}
-
-// No rules loaded reads as zero, so a probe can tell "nothing is wrong" from
-// "nothing is watching".
-func TestAlertsReportsZeroRulesWhenNoneAreLoaded(t *testing.T) {
-	mock := &mockPrometheusClient{queryResponses: map[string]*QueryResponse{
-		firingAlertsQuery: vector(),
-		rulesLoadedQuery:  vector(),
-	}}
-	code, body := getAlerts(t, mock)
-	require.Equal(t, http.StatusOK, code)
-	assert.Equal(t, 0, body.Rules)
+	assert.JSONEq(t, `{"firing":[]}`, w.Body.String())
 }
 
 // Unlike the dashboard routes, alerts never degrade to an empty 200: an
