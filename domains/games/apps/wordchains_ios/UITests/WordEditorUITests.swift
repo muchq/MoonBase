@@ -477,6 +477,10 @@ final class WordEditorUITests: XCTestCase {
         share.tap()
         let copy = app.descendants(matching: .any)["Copy"].firstMatch
         XCTAssertTrue(copy.waitForExistence(timeout: 15), "Share sheet did not show Copy.\n\(app.debugDescription)")
+        let preview = app.navigationBars
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "Word Chains Daily Challenge")).firstMatch
+        XCTAssertTrue(preview.exists)
+        XCTAssertTrue(preview.images.firstMatch.exists)
         capture("15-daily-share")
     }
 

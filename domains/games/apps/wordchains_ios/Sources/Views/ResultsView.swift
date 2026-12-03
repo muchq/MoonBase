@@ -172,11 +172,8 @@ struct ResultsView: View {
     private var actionButtons: some View {
         VStack(spacing: 12) {
             if let shareText = result.shareText, let title = result.shareTitle {
-                let artwork = Image("ShareIcon")
-                ShareLink(item: shareText, preview: SharePreview(title, image: artwork, icon: artwork)) {
-                    Label("Share Result", systemImage: "square.and.arrow.up")
-                }
-                .buttonStyle(PrimaryActionStyle())
+                DailyResultShareButton(title: title, text: shareText)
+                    .buttonStyle(PrimaryActionStyle())
             } else if let onNewGame {
                 Button(action: onNewGame) {
                     Label("New Puzzle", systemImage: "arrow.clockwise")
