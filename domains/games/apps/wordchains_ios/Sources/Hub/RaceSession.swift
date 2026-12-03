@@ -171,7 +171,13 @@ final class RaceSession {
         state.settle()
     }
 
-    func connect() { transport.connect() }
+    func connect() {
+        if exitState == .finished {
+            state = RaceState()
+            exitState = .active
+        }
+        transport.connect()
+    }
     func disconnect() { transport.disconnect() }
     /// Back in the foreground; see Dialer.resume.
     func resume() { transport.resume() }
@@ -200,10 +206,8 @@ final class RaceSession {
         switch frame {
         case let .sessionReady(ready):
             if ready.roomId != nil { transport.send(.leaveRoom) } else { finishLeaving() }
-        case .roomLeft:
-            state.apply(frame)
-            finishLeaving()
-        case .commandRejected("not in a room"):
+        case .roomLeft, .commandRejected("not in a room"):
+            // Keep the race visible while Back animates to the menu.
             finishLeaving()
         default:
             break

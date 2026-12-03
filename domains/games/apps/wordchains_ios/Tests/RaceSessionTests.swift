@@ -299,6 +299,11 @@ final class RaceSessionTests: XCTestCase {
             XCTAssertEqual(session.exitState, .leaving)
             transport.events?.frame(.roomLeft(HubEndpoints.quickRoomId))
             XCTAssertEqual(session.exitState, .finished)
+            XCTAssertNotNil(session.state.table, "The race stays on screen during the back transition")
+            session.disconnect()
+            XCTAssertEqual(transport.disconnects, 1)
+            session.connect()
+            XCTAssertEqual(session.exitState, .active)
             XCTAssertNil(session.state.room)
             XCTAssertNil(session.state.table)
         }
