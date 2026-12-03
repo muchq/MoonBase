@@ -59,6 +59,9 @@ check "declares no non-exempt encryption" \
 icon_name=$(jq -r '.images[] | select(.idiom == "universal" and .size == "1024x1024") | .filename // empty' \
   "$ICONSET/Contents.json")
 icon=$ICONSET/$icon_name
+share_iconset=$PKG/Sources/Resources/Assets.xcassets/ShareIcon.imageset
+share_icon_name=$(jq -r '.images[0].filename // empty' "$share_iconset/Contents.json")
+check "the daily share preview uses the app icon" cmp -s "$icon" "$share_iconset/$share_icon_name"
 check "names a 1024x1024 universal icon" test -n "$icon_name"
 check "icon file exists" test -f "$icon"
 if [ -n "$icon_name" ] && [ -f "$icon" ] && is_png "$icon"; then

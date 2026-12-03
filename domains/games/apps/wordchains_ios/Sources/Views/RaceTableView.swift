@@ -9,12 +9,13 @@ struct RaceTableView: View {
     let session: RaceSession
     let table: WordchainView
 
-    @State private var draft = ""
+    @State private var entry = WordEntry()
+    @State private var fieldText = ""
+    @State private var shakeAttempt = 0
     @State private var letters = 4
     @State private var confirmingLeave = false
     /// The race whose shortest ladder the viewer asked to see.
     @State private var solvedRace: String?
-    @FocusState private var typing: Bool
     @Environment(\.gameFeedback) private var feedback
     @Environment(\.scenePhase) private var scenePhase
 
@@ -29,31 +30,13 @@ struct RaceTableView: View {
     private var able: Bool { session.connection == .connected && !session.state.sending }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if let friendRoom, !racing {
-                    RaceRoomInvite(roomCode: friendRoom.roomId, canInvite: table.phase != .closed)
-                        .cardStyle()
-                }
-                if let hint = model.hint {
-                    Text(hint).font(Theme.bodyFont).foregroundStyle(.secondary)
-                }
-                if let result = table.result {
-                    Text(model.said(result))
-                        .font(Theme.headlineFont)
-                        .foregroundStyle(Theme.warningOrange)
-                }
-                puzzle
-                if let solution = model.solution { shortestLadder(solution) }
-                if racing, me != nil { myLadder }
-                if let notice = session.state.notice {
-                    Text(notice).font(Theme.captionFont).foregroundStyle(Theme.errorRed)
-                }
-                runnersCard
-                actions
+        Group {
+            if racing, let me, let start = table.start, let target = table.target,
+               let difficulty = Difficulty(rawValue: start.count) {
+                raceBoard(start: start, target: target, difficulty: difficulty, steps: me.words)
+            } else {
+                roomAndResults
             }
-            .padding(.horizontal, Theme.cardPadding)
-            .padding(.vertical, 16)
         }
         .navigationTitle(friendRoom == nil ? model.title : "Race room")
         .toolbar {
@@ -70,31 +53,138 @@ struct RaceTableView: View {
             Button("Leave the race", role: .destructive) { session.leaveRoom() }
             Button("Stay", role: .cancel) {}
         }
-        .onChange(of: model.noticeKey) { _, _ in
-            session.dismissNotice()
-        }
+        .onChange(of: model.noticeKey) { _, _ in session.dismissNotice() }
         .onChange(of: model.lastLetters, initial: true) { _, last in
             if let last { letters = last }
         }
-        .onChange(of: climbing, initial: true) { _, now in typing = now }
-        .onChange(of: draft) { _, typed in
-            let capped = model.capped(typed)
-            if capped != typed { draft = capped }
+        .onChange(of: fieldText) { _, typed in
+            guard typed != entry.text else { return }
+            _ = entry.change(to: typed, limit: model.lastLetters, onEdit: session.dismissNotice, send: sendWord)
+            if fieldText != entry.text { DispatchQueue.main.async { fieldText = entry.text } }
         }
         .onChange(of: table) { previous, _ in
             let before = RaceTable(view: previous, viewer: viewer)
-            if model.raceKey != before.raceKey || ladder.count < before.ladder.count { draft = "" }
-            if scenePhase == .active { feedback.playSounds(model.sounds(since: previous)) }
+            if model.raceKey != before.raceKey || ladder.count < before.ladder.count {
+                entry.clear()
+                fieldText = entry.text
+            }
+            if scenePhase == .active { feedback.play(model.sounds(since: previous)) }
         }
         .onChange(of: session.state.wordRefusals) { _, _ in
-            if scenePhase == .active { feedback.playSounds([.refusal]) }
+            if scenePhase == .active {
+                feedback.play([.refusal])
+                if !feedback.reduceMotion {
+                    withAnimation(Theme.quickSpring) { shakeAttempt += 1 }
+                }
+            }
         }
-        // What a sighted player reads in passing, VoiceOver says: why a
-        // word was refused, and how the race ended.
         .onChange(of: session.state.notice) { _, notice in announce(notice) }
-        .onChange(of: table.result) { _, result in
-            announce(result.map(model.said))
+        .onChange(of: table.result) { _, result in announce(result.map(model.said)) }
+    }
+
+    private var roomAndResults: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let friendRoom, !racing {
+                    RaceRoomInvite(roomCode: friendRoom.roomId, canInvite: table.phase != .closed)
+                        .cardStyle()
+                }
+                if let hint = model.hint {
+                    Text(hint).font(Theme.bodyFont).foregroundStyle(.secondary)
+                }
+                if let result = table.result {
+                    Text(model.said(result))
+                        .font(Theme.headlineFont)
+                        .foregroundStyle(Theme.warningOrange)
+                }
+                puzzle
+                if let solution = model.solution { shortestLadder(solution) }
+                if let notice = session.state.notice {
+                    Text(notice).font(Theme.captionFont).foregroundStyle(Theme.errorRed)
+                }
+                runnersCard
+                actions
+            }
+            .padding(.horizontal, Theme.cardPadding)
+            .padding(.vertical, 16)
         }
+    }
+
+    private func raceBoard(start: String, target: String, difficulty: Difficulty, steps: Int) -> some View {
+        VStack(spacing: 0) {
+            PuzzleHeader(start: start, target: target, difficulty: difficulty, mode: raceMode, steps: steps)
+            raceProgress
+            Divider()
+            ChainView(chain: [start] + ladder, target: target, difficulty: difficulty)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.secondaryBackground)
+            Divider()
+            if climbing {
+                raceEditor
+            } else if let hint = model.hint {
+                Text(hint)
+                    .font(Theme.bodyFont)
+                    .frame(maxWidth: .infinity)
+                    .padding(Theme.cardPadding)
+                    .background(Theme.cardBackground)
+            }
+        }
+    }
+
+    private var raceMode: String {
+        if table.isPractice { return "Practice" }
+        return session.state.inQuickRace ? "Quick Race" : "Race Friends"
+    }
+
+    private var raceProgress: some View {
+        HStack(spacing: 14) {
+            if let deadline = table.deadlineMs {
+                TimelineView(.periodic(from: .now, by: 0.25)) { context in
+                    let now = Int64(context.date.timeIntervalSince1970 * 1000)
+                    Label("\(RaceText.clock(msLeft: deadline - now)) left", systemImage: "timer")
+                        .monospacedDigit()
+                        .fixedSize()
+                }
+            }
+            ScrollView(.horizontal) {
+                HStack(spacing: 14) {
+                    ForEach(table.runners.filter { $0.playerId != viewer }, id: \.playerId) { runner in
+                        Label("\(runner.playerId) · \(line(runner))", systemImage: "person")
+                    }
+                    if let par = table.par {
+                        Text("Par \(RaceText.steps(RaceText.parSteps(par)))")
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+        .font(Theme.captionFont)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, Theme.cardPadding)
+        .padding(.bottom, 10)
+        .background(Theme.cardBackground)
+    }
+
+    private var raceEditor: some View {
+        let notice = session.state.notice
+        let sending = session.state.sending
+        return WordEditor(
+            text: $fieldText, canUndo: able && !ladder.isEmpty,
+            canSubmit: able && !entry.text.trimmingCharacters(in: .whitespaces).isEmpty,
+            message: notice ?? (sending ? "Sending…" : ""),
+            feedbackIcon: notice == nil ? "hourglass" : "exclamationmark.triangle",
+            messageColor: notice == nil ? .secondary : Theme.errorRed,
+            borderColor: notice == nil ? Theme.accent : Theme.errorRed,
+            shakeAttempt: shakeAttempt, undo: { session.retract() }, submit: {
+                entry.submit(send: sendWord)
+                fieldText = entry.text
+            }
+        )
+    }
+
+    private func sendWord(_ word: String) -> Bool? {
+        session.play(word) ? true : nil
     }
 
     @ViewBuilder
@@ -123,48 +213,6 @@ struct RaceTableView: View {
                 Text("par \(RaceText.steps(RaceText.parSteps(par)))").font(Theme.captionFont).foregroundStyle(.secondary)
             }
         }
-    }
-
-    private var myLadder: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Array(([table.start ?? ""] + ladder).enumerated()), id: \.offset) { _, word in
-                        Text(word.uppercased())
-                            .font(.system(size: 16, weight: .medium, design: .monospaced))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.5)))
-                    }
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Your ladder: \(([table.start ?? ""] + ladder).joined(separator: ", "))")
-
-            if climbing {
-                HStack(spacing: 8) {
-                    TextField("Next word", text: $draft)
-                        .font(.system(size: 20, design: .monospaced))
-                        .typedAs(.lowercase)
-                        .submitLabel(.go)
-                        .focused($typing)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { submitDraft() }
-                    Button("Play", action: submitDraft)
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.primaryFill)
-                        .disabled(!able || draft.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-                .controlSize(.large)
-                Button("Take back") { session.retract() }
-                    .buttonStyle(.bordered)
-                    .disabled(!able || ladder.isEmpty)
-            }
-        }
-    }
-
-    private func submitDraft() {
-        if session.play(draft) { draft = "" }
     }
 
     @ViewBuilder

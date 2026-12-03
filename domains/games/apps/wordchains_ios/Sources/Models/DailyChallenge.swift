@@ -21,8 +21,12 @@ struct PuzzleResult: Codable, Hashable {
     var stepsTaken: Int { max(0, chain.count - 1) }
     var isOptimal: Bool { stepsTaken == optimalSteps }
 
+    var shareTitle: String? {
+        dailyChallenge.map { "Word Chains Daily Challenge · \($0.day) · \($0.difficulty.label)" }
+    }
+
     var shareText: String? {
-        guard let dailyChallenge else { return nil }
+        guard let shareTitle else { return nil }
         let moves = stepsTaken == 1 ? "move" : "moves"
         let tiles = zip(chain, chain.dropFirst()).map { previous, next in
             zip(previous, next).map { before, after in
@@ -30,7 +34,7 @@ struct PuzzleResult: Codable, Hashable {
             }.joined()
         }.joined(separator: "\n")
         return """
-        Word Chains Daily Challenge · \(dailyChallenge.day) · \(dailyChallenge.difficulty.label)
+        \(shareTitle)
         \(stepsTaken) \(moves) · \(score) points
 
         \(tiles)

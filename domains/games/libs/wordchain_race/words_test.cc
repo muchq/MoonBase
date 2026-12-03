@@ -81,5 +81,9 @@ TEST(Words, ExcludesReportedMithrilRungs) {
   EXPECT_TRUE(Words().contains("sail"));
 }
 
+TEST(Words, ExcludesRungsReportedInMultiplayerPlaytesting) {
+  EXPECT_FALSE(Words().contains("aals"));
+}
+
 }  // namespace
 }  // namespace wordchain_race

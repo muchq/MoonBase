@@ -145,13 +145,6 @@ final class RaceTableTests: XCTestCase {
         XCTAssertEqual(table(timedOut).sounds(since: previous), [.timeout])
     }
 
-    func testNoWordIsLongerThanThePuzzle() {
-        let racing = table(view(.racing, runners: pair))
-        XCTAssertEqual(racing.capped("cards"), "card")
-        XCTAssertEqual(racing.capped("car"), "car")
-        XCTAssertEqual(table(view(.waiting, start: nil, runners: pair)).capped("cards"), "cards")
-    }
-
     // Leaving mid-race gives the race up, so it is asked twice; otherwise not.
     func testOnlyLeavingARaceInPlayIsAskedTwice() {
         XCTAssertTrue(table(view(.racing, runners: pair)).asksBeforeLeaving)

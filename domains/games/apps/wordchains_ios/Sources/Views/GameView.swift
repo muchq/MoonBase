@@ -101,7 +101,8 @@ struct GameView: View {
 
     private var gameContent: some View {
         VStack(spacing: 0) {
-            puzzleHeader
+            PuzzleHeader(start: game.currentPuzzle?.start, target: game.currentPuzzle?.target,
+                         difficulty: game.difficulty, mode: game.currentMode.rawValue, steps: game.stepsTaken)
             Divider()
             chainSection
             Divider()
@@ -113,59 +114,6 @@ struct GameView: View {
                 WordInputView(game: game)
             }
         }
-    }
-
-    // MARK: - Puzzle Header
-
-    private var puzzleHeader: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(game.difficulty.label)
-                        .font(Theme.captionFont)
-                        .foregroundStyle(game.difficulty.color)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(game.difficulty.color.opacity(0.12)))
-
-                    Text(game.currentMode.rawValue)
-                        .font(Theme.captionFont)
-                        .foregroundStyle(.secondary)
-                }
-
-                if let puzzle = game.currentPuzzle {
-                    HStack(spacing: 8) {
-                        Text(puzzle.start.uppercased())
-                            .font(.system(size: 18, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Theme.chainStart)
-                            .accessibilityIdentifier("puzzle-start")
-
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.secondary)
-
-                        Text(puzzle.target.uppercased())
-                            .font(.system(size: 18, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Theme.chainEnd)
-                            .accessibilityIdentifier("puzzle-target")
-                    }
-                }
-            }
-
-            Spacer()
-
-            VStack(alignment: .trailing, spacing: 4) {
-                Text("Steps")
-                    .font(Theme.captionFont)
-                    .foregroundStyle(.secondary)
-                Text("\(game.stepsTaken)")
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.accent)
-            }
-        }
-        .padding(.horizontal, Theme.cardPadding)
-        .padding(.vertical, 14)
-        .background(Theme.cardBackground)
     }
 
     // MARK: - Chain
@@ -206,9 +154,6 @@ struct GameView: View {
     private func celebrateSolve() {
         #if os(iOS)
         AccessibilityNotification.Announcement("Solved, plus \(game.score) points").post()
-        #endif
-        #if canImport(UIKit)
-        feedback.performHaptic { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         #endif
     }
 }

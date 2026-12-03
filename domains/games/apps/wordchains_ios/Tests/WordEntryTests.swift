@@ -2,6 +2,28 @@ import XCTest
 @testable import WordChains
 
 final class WordEntryTests: XCTestCase {
+    func testRaceReturnKeepsUnsentDraftAndClearsItOnceSent() {
+        var entry = WordEntry()
+        var sent: [String] = []
+
+        let refused: Bool? = entry.change(to: "cards\n", limit: 4, onEdit: {}, send: { _ in nil })
+        XCTAssertNil(refused)
+        XCTAssertEqual(entry.text, "card")
+
+        XCTAssertEqual(entry.submit { word in
+            sent.append(word)
+            return true
+        }, true)
+        XCTAssertEqual(entry.text, "")
+        XCTAssertEqual(sent, ["card"])
+
+        XCTAssertNil(entry.change(to: "card\n", limit: 4, onEdit: {}, send: { word in
+            sent.append(word)
+            return true
+        }))
+        XCTAssertEqual(sent, ["card"])
+    }
+
     private func game() -> GameState {
         let game = GameState(defaults: isolatedDefaults())
         let words = ["cat", "cot", "cog", "dog", "dat", "dot"]

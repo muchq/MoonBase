@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct GameFeedback: Sendable {
     static let hapticsKey = "wordChains.hapticsEnabled"
@@ -33,10 +36,29 @@ struct GameFeedback: Sendable {
     }
 
     @MainActor
-    func playSounds(_ sounds: [GameSound]) {
+    func play(_ sounds: [GameSound]) {
         #if os(iOS)
-        guard !sounds.isEmpty else { return }
+        guard let latest = sounds.last else { return }
         performSound { GameSoundPlayer.shared.play(sounds) }
+        // A final rung and the race result can come in the same frame.
+        // Give it one success cue even if the finish also has its own sound.
+        let haptic = sounds.first(where: { if case .target = $0 { true } else { false } }) ?? latest
+        performHaptic {
+            switch haptic {
+            case .step:
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            case .takeback:
+                UISelectionFeedbackGenerator().selectionChanged()
+            case .refusal:
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+            case .target, .win, .sharedWin:
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            case .timeout:
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            case .raceFinished:
+                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            }
+        }
         #endif
     }
 }

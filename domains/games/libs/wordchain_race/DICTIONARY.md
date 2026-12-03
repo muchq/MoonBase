@@ -39,6 +39,7 @@ for each spelling or inflection.
 
 | Entry | Evidence |
 | --- | --- |
+| `aals` | Excluded after multiplayer playtesting. Plural of `aal`, a tropical tree grown for dye. [Merriam-Webster](https://www.merriam-webster.com/dictionary/aal) |
 | `odyls` | Plural of the obsolete variant `odyl`, from `odyle`. [Inflection](https://scrabble.merriam.com/finder/odyls) |
 | `sade` | Excluded from play. It has a dialectal verb sense and a spelling of the Hebrew letter `sadhe`. [English Wiktionary](https://en.wiktionary.org/wiki/sade#English) |
 | `sall` | Historical regional form of `shall`. [Yorkshire Historical Dictionary](https://yorkshiredictionary.york.ac.uk/words/sall) |

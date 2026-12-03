@@ -12,40 +12,59 @@ struct WordEntry {
     /// Returns the submit result when the change was a Return, else nil.
     @discardableResult
     mutating func change(to new: String, in game: GameState) -> InputResult? {
+        change(to: new, onEdit: {
+            game.lastResult = nil
+            game.showInvalidShake = false
+        }, send: { game.submitWord($0) })
+    }
+
+    mutating func change<Result>(
+        to new: String,
+        limit: Int? = nil,
+        onEdit: () -> Void,
+        send: (String) -> Result?
+    ) -> Result? {
         let replay = submitted
         if new != text { submitted = nil }
         guard new.contains("\n") else {
-            if new != text {
-                game.lastResult = nil
-                game.showInvalidShake = false
-            }
-            text = new
+            if new != text { onEdit() }
+            text = limit.map { String(new.prefix($0)) } ?? new
             return nil
         }
         // A keystroke can arrive before the field clears. Text after the
         // submitted word and its newline starts the next word.
         guard new.hasSuffix("\n") else {
             if let replay, text.isEmpty, new.hasPrefix(replay + "\n") {
-                return change(to: String(new.dropFirst(replay.count + 1)).replacingOccurrences(of: "\n", with: ""), in: game)
+                return change(to: String(new.dropFirst(replay.count + 1)).replacingOccurrences(of: "\n", with: ""),
+                              limit: limit, onEdit: onEdit, send: send)
             }
-            return change(to: new.replacingOccurrences(of: "\n", with: ""), in: game)
+            return change(to: new.replacingOccurrences(of: "\n", with: ""), limit: limit, onEdit: onEdit, send: send)
         }
         let word = new.replacingOccurrences(of: "\n", with: "")
         if text.isEmpty && word == replay {
             submitted = replay
             return nil
         }
-        text = word
-        return submit(in: game)
+        text = limit.map { String(word.prefix($0)) } ?? word
+        return submit(send: send)
     }
 
     @discardableResult
     mutating func submit(in game: GameState) -> InputResult? {
-        guard !text.isEmpty else { return nil }
-        let word = text
+        submit { game.submitWord($0) }
+    }
+
+    @discardableResult
+    mutating func submit<Result>(send: (String) -> Result?) -> Result? {
+        guard !text.isEmpty, let result = send(text) else { return nil }
+        submitted = text
         text = ""
-        submitted = word
-        return game.submitWord(word)
+        return result
+    }
+
+    mutating func clear() {
+        text = ""
+        submitted = nil
     }
 
     mutating func hint(in game: GameState) {
@@ -54,8 +73,7 @@ struct WordEntry {
     }
 
     mutating func undo(in game: GameState) {
-        submitted = nil
         game.undo()
-        text = ""
+        clear()
     }
 }

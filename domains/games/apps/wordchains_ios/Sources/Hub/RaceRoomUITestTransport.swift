@@ -1,4 +1,6 @@
 #if targetEnvironment(simulator)
+import Foundation
+
 /// Local hub frames for UI screenshots and smoke tests.
 @MainActor
 final class RaceRoomUITestTransport: HubTransport {
@@ -12,6 +14,8 @@ final class RaceRoomUITestTransport: HubTransport {
     private var start: String?
     private var ladder: [String] = []
     private var pendingWord: String?
+    private var quickRaceStart: Int64?
+    private let quickRungs = ["cord", "card", "ward", "word", "wore", "worn", "warn"]
 
     func connect() {
         events?.status(.connected)
@@ -42,9 +46,22 @@ final class RaceRoomUITestTransport: HubTransport {
             seat([viewer])
         case let .wordchain(.joinGame(id)) where id == gameId:
             seat([friend, viewer])
+        case .wordchain(.seek):
+            seated = [friend, viewer]
+            start = "cold"
+            quickRaceStart = Int64(Date.now.timeIntervalSince1970 * 1000) - 1_000
+            events?.frame(.roomState(room(seated: seated)))
+            showTable(phase: .racing)
         case .wordchain(.startGame):
             start = "cold"
             showTable(phase: .racing)
+        case let .wordchain(.play(word)) where quickRaceStart != nil:
+            if quickRungs.dropFirst(ladder.count).first == word {
+                ladder.append(word)
+                showTable(phase: .racing)
+            } else {
+                events?.frame(.commandRejected("Not in dictionary"))
+            }
         case let .wordchain(.play(word)) where word == "cord":
             pendingWord = word
         case .wordchain(.play):
@@ -53,11 +70,13 @@ final class RaceRoomUITestTransport: HubTransport {
             _ = ladder.popLast()
             showTable(phase: .racing)
         case .leaveRoom:
+            let leftRoom = quickRaceStart == nil ? roomCode : HubEndpoints.quickRoomId
             seated = []
             start = nil
             ladder = []
             pendingWord = nil
-            events?.frame(.roomLeft(roomCode))
+            quickRaceStart = nil
+            events?.frame(.roomLeft(leftRoom))
         default:
             break
         }
@@ -71,7 +90,8 @@ final class RaceRoomUITestTransport: HubTransport {
         let games = seated.isEmpty ? [] : [
             HubGameSummary(gameId: gameId, game: "wordchain", status: "waiting", playerCount: seated.count)
         ]
-        return HubRoom(roomId: roomCode, players: players, games: games)
+        return HubRoom(roomId: quickRaceStart == nil ? roomCode : HubEndpoints.quickRoomId,
+                       players: players, games: games)
     }
 
     private func seat(_ players: [String]) {
@@ -88,7 +108,8 @@ final class RaceRoomUITestTransport: HubTransport {
         let racing = phase == .racing
         let view = WordchainView(
             gameId: gameId, phase: phase, start: racing ? start : nil, target: racing ? "warm" : nil,
-            par: racing ? 4 : nil, startedAtMs: nil, deadlineMs: nil, runners: runners, result: nil
+            par: racing ? 4 : nil, startedAtMs: quickRaceStart,
+            deadlineMs: quickRaceStart.map { $0 + 180_000 }, runners: runners, result: nil
         )
         events?.frame(.wordchain(.view(view)))
     }

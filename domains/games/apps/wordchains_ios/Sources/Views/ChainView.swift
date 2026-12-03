@@ -28,12 +28,13 @@ struct ChainView: View {
                         connector(at: chain.count)
                         targetTile
                     }
+                    Color.clear.frame(height: 1).accessibilityHidden(true).id("chain-end")
                 }
                 .padding(.vertical, 12)
             }
-            .onChange(of: chain.count) {
+            .onChange(of: chain, initial: true) {
                 withAnimation(reduceMotion ? nil : Theme.springAnimation) {
-                    proxy.scrollTo(chain.count - 1, anchor: .center)
+                    proxy.scrollTo("chain-end", anchor: .bottom)
                 }
             }
         }
@@ -69,6 +70,9 @@ struct ChainView: View {
             }
         }
         .padding(.horizontal, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(word.uppercased())
+        .accessibilityIdentifier("chain-word-\(index)")
     }
 
     private var targetTile: some View {
@@ -86,6 +90,9 @@ struct ChainView: View {
             }
         }
         .padding(.horizontal, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Target: \(target.uppercased())")
+        .accessibilityIdentifier("chain-target")
     }
 
     // MARK: - Connector

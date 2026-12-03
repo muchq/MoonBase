@@ -92,12 +92,6 @@ struct RaceTable {
     /// ladder advances or retreats.
     var noticeKey: String { "\(raceKey)#\(ladder.count)" }
 
-    /// No word is longer than the puzzle's.
-    func capped(_ typed: String) -> String {
-        guard let length = view.start?.count, typed.count > length else { return typed }
-        return String(typed.prefix(length))
-    }
-
     /// Leaving a race in play gives it up, so it is asked twice.
     var asksBeforeLeaving: Bool { racing && me != nil }
 }

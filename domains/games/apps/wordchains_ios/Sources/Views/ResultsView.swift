@@ -43,9 +43,6 @@ struct ResultsView: View {
                     showConfetti = true
                 }
             }
-            #if canImport(UIKit)
-            feedback.performHaptic { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-            #endif
         }
     }
 
@@ -174,8 +171,9 @@ struct ResultsView: View {
 
     private var actionButtons: some View {
         VStack(spacing: 12) {
-            if let shareText = result.shareText {
-                ShareLink(item: shareText) {
+            if let shareText = result.shareText, let title = result.shareTitle {
+                let artwork = Image("ShareIcon")
+                ShareLink(item: shareText, preview: SharePreview(title, image: artwork, icon: artwork)) {
                     Label("Share Result", systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(PrimaryActionStyle())
