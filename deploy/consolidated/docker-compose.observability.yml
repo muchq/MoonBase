@@ -8,6 +8,7 @@ services:
       - "127.0.0.1:9090:9090"
     volumes:
       - ./o11y/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./o11y/alerts.yml:/etc/prometheus/alerts.yml
       - prometheus_data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'

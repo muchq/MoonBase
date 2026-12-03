@@ -1,0 +1,90 @@
+# Alert rules. Nothing routes them: the off-host probe
+# (.github/workflows/uptime.yml) reads what is firing from
+# api.muchq.com/metrics/v1/alerts and fails its run, and GitHub mails the
+# failure. promtool tests each rule (alerts_test.yml, scripts/promtool).
+groups:
+  - name: games_hub
+    rules:
+      # The container's own healthcheck hits /health every 30s, so silence
+      # means the hub stopped serving, or stopped reporting.
+      - alert: GamesHubNotServing
+        expr: |
+          sum(increase(http_server_requests_total{service_name="games_hub",route="/health"}[5m])) < 1
+          or absent(http_server_requests_total{service_name="games_hub",route="/health"})
+        for: 5m
+        annotations:
+          summary: games_hub has answered no health probe for 10 minutes
+
+      - alert: GamesHubServerErrors
+        expr: |
+          sum(increase(http_server_requests_failure_total{service_name="games_hub",status_code=~"5.."}[10m])) > 5
+        for: 5m
+        annotations:
+          summary: games_hub is answering 5xx
+
+      # The session mint's per-address budget (SessionMintLimits). Players
+      # behind one carrier NAT share an address, so a launch can trip it
+      # without any client misbehaving.
+      - alert: GamesHubMintsRateLimited
+        expr: |
+          sum(increase(http_server_requests_failure_total{service_name="games_hub",status_code="429"}[10m])) > 20
+        for: 5m
+        annotations:
+          summary: games_hub is refusing session mints with 429
+
+      # Storage down or allocation exhausted (RejectKind::kUnavailable).
+      - alert: GamesHubUnavailable
+        expr: sum(increase(hub_rejections_total{kind="unavailable"}[10m])) > 3
+        for: 5m
+        annotations:
+          summary: games_hub is refusing commands it cannot carry out
+
+      - alert: GamesHubCpuThrottled
+        expr: |
+          sum(rate(container_cpu_cfs_throttled_periods_total{name=~".+-games_hub-[0-9]+"}[5m]))
+          / sum(rate(container_cpu_cfs_periods_total{name=~".+-games_hub-[0-9]+"}[5m])) > 0.25
+        for: 10m
+        annotations:
+          summary: games_hub is throttled in over a quarter of CPU periods
+
+      - alert: GamesHubMemoryHigh
+        expr: |
+          max(container_memory_working_set_bytes{name=~".+-games_hub-[0-9]+"})
+          / max(container_spec_memory_limit_bytes{name=~".+-games_hub-[0-9]+"}) > 0.85
+        for: 10m
+        annotations:
+          summary: games_hub is above 85% of its memory limit
+
+      # Quick races that end with nobody found: expired or walked away from.
+      # Only once there are enough seeks to mean something.
+      - alert: QuickSeeksGoUnmatched
+        expr: |
+          sum(increase(quick_seeks_total{outcome="matched"}[1h]))
+          / sum(increase(quick_seeks_total[1h])) < 0.5
+          and sum(increase(quick_seeks_total[1h])) >= 10
+        annotations:
+          summary: most quick-race seeks in the last hour found no opponent
+
+  - name: host
+    rules:
+      # The dashboard's crash-loop rule (prom_proxy isCrashLooping), for
+      # every container.
+      - alert: ContainerCrashLooping
+        expr: |
+          max by (name) (changes(container_start_time_seconds{name!=""}[1h])) >= 3
+          and max by (name) (time() - container_start_time_seconds{name!=""}) < 300
+        annotations:
+          summary: "{{ $labels.name }} has restarted 3 times in an hour"
+
+      - alert: HostOomKill
+        expr: increase(node_vmstat_oom_kill[10m]) > 0
+        annotations:
+          summary: the kernel OOM-killed a process
+
+      - alert: HostDiskFilling
+        expr: |
+          sum by (device, mountpoint) (system_filesystem_usage_bytes{state="free"})
+          / sum by (device, mountpoint) (system_filesystem_usage_bytes) < 0.10
+        for: 15m
+        annotations:
+          summary: "{{ $labels.mountpoint }} is over 90% full"
