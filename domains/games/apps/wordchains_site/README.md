@@ -12,4 +12,4 @@ Production deploys apply `preview_urls = true` so Cloudflare can publish `worker
 
 Run `npx wrangler dev` from this directory to preview the site, or `npx wrangler deploy --dry-run` to check the deployment bundle.
 
-The screenshots are iPhone 17 simulator captures from the [Word Chains iOS UI tests](https://github.com/muchq/MoonBase/actions/runs/46108943635), resized for the web.
+The screenshots are iPhone 17 simulator captures from the [Word Chains 1.0.2 iOS UI tests](https://github.com/muchq/MoonBase/actions/runs/47105150619/artifacts/15720599304), resized for the web.
