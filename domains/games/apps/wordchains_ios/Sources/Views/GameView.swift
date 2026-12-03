@@ -49,6 +49,7 @@ struct GameView: View {
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
             } else {
                 gameContent
+                    .toolbar(.hidden, for: .automatic)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .leading)))
             }
         }
@@ -102,7 +103,8 @@ struct GameView: View {
     private var gameContent: some View {
         VStack(spacing: 0) {
             PuzzleHeader(start: game.currentPuzzle?.start, target: game.currentPuzzle?.target,
-                         difficulty: game.difficulty, mode: game.currentMode.rawValue, steps: game.stepsTaken)
+                         difficulty: game.difficulty, mode: game.currentMode.rawValue, steps: game.stepsTaken,
+                         backIdentifier: "game-menu", onBack: { dismiss() })
             Divider()
             chainSection
             Divider()

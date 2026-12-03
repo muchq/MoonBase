@@ -8,6 +8,7 @@ import SwiftUI
 struct RaceTableView: View {
     let session: RaceSession
     let table: WordchainView
+    let onBack: () -> Void
 
     @State private var entry = WordEntry()
     @State private var fieldText = ""
@@ -32,6 +33,7 @@ struct RaceTableView: View {
         VStack(spacing: 0) {
             if racing, let me, let start = table.start, let target = table.target {
                 raceBoard(start: start, target: target, steps: me.words)
+                    .toolbar(.hidden, for: .automatic)
             } else {
                 roomAndResults
             }
@@ -91,7 +93,7 @@ struct RaceTableView: View {
     private func raceBoard(start: String, target: String, steps: Int) -> some View {
         VStack(spacing: 0) {
             PuzzleHeader(start: start, target: target, difficulty: Difficulty(rawValue: start.count),
-                         mode: raceMode, steps: steps)
+                         mode: raceMode, steps: steps, backIdentifier: "race-back", onBack: onBack)
             raceProgress
             Divider()
             ChainView(chain: [start] + ladder, target: target)

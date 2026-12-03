@@ -159,6 +159,7 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars.staticTexts["Race room"].exists)
         XCTAssertFalse(app.navigationBars.buttons["Leave"].exists)
+        assertPuzzleHeading(in: app, back: "race-back")
         capture("16-race-friends")
         nextWord.tap()
         nextWord.typeText("zzzz\n")
@@ -233,6 +234,7 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(keyboard.exists)
         XCTAssertFalse(app.navigationBars.staticTexts["Word chains · W1"].exists)
         XCTAssertFalse(app.navigationBars.buttons["Leave"].exists)
+        assertPuzzleHeading(in: app, back: "race-back")
         capture("14-quick-race")
 
         app.buttons["race-back"].tap()
@@ -403,12 +405,37 @@ final class WordEditorUITests: XCTestCase {
 
     func testControlsMeetTheMinimumTapTarget() {
         let app = startPuzzle()
-        for id in ["word-undo", "word-hint", "word-submit"] {
+        for id in ["game-menu", "word-undo", "word-hint", "word-submit"] {
             let frame = app.buttons[id].frame
             // Frames come back as 43.99999…; compare whole points.
             XCTAssertGreaterThanOrEqual(frame.width.rounded(), 44, id)
             XCTAssertGreaterThanOrEqual(frame.height.rounded(), 44, id)
         }
+    }
+
+    func testPuzzleHeadingFitsAtTheLargestTextSize() {
+        let app = startPuzzle(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        assertPuzzleHeading(in: app, back: "game-menu", difficulty: "puzzle-difficulty-compact")
+        let difficulty = app.descendants(matching: .any)["puzzle-difficulty-compact"]
+        XCTAssertEqual(difficulty.label, "Medium")
+        XCTAssertEqual(difficulty.frame.width, 32, accuracy: 1)
+        XCTAssertTrue(wordInput(app).isHittable)
+        capture("17-quick-play-large-type")
+    }
+
+    private func assertPuzzleHeading(
+        in app: XCUIApplication, back identifier: String, difficulty: String = "puzzle-difficulty"
+    ) {
+        let back = app.buttons[identifier]
+        let mode = app.staticTexts["puzzle-mode"]
+        let badge = app.descendants(matching: .any)[difficulty]
+        XCTAssertTrue(back.isHittable)
+        XCTAssertTrue(mode.exists)
+        XCTAssertTrue(badge.exists)
+        XCTAssertEqual(back.frame.midY, mode.frame.midY, accuracy: 3)
+        XCTAssertEqual(badge.frame.midY, mode.frame.midY, accuracy: 3)
+        XCTAssertLessThanOrEqual(back.frame.maxX, mode.frame.minX)
+        XCTAssertLessThanOrEqual(mode.frame.maxX, badge.frame.minX)
     }
 
     // A Time Attack solve advances without leaving the game screen: the
@@ -425,6 +452,7 @@ final class WordEditorUITests: XCTestCase {
         let field = wordInput(app)
         XCTAssertTrue(field.isHittable)
         XCTAssertFalse(app.buttons["word-hint"].exists)
+        assertPuzzleHeading(in: app, back: "game-menu")
         capture("02-daily-challenge")
 
         field.typeText("a")

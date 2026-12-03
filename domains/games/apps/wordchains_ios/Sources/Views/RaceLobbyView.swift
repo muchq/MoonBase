@@ -17,7 +17,7 @@ struct RaceLobbyView: View {
             if session.state.inQuickRace {
                 quickRace
             } else if let table = session.state.table {
-                RaceTableView(session: session, table: table)
+                RaceTableView(session: session, table: table, onBack: backToMenu)
             } else {
                 lobby
             }
@@ -35,14 +35,7 @@ struct RaceLobbyView: View {
         .inlineTitle()
         .toolbar {
             ToolbarItem(placement: backPlacement) {
-                Button {
-                    if let table = session.state.table,
-                       RaceTable(view: table, viewer: session.state.playerId ?? "").asksBeforeLeaving {
-                        confirmingLeave = true
-                    } else {
-                        session.leaveForMenu()
-                    }
-                } label: {
+                Button(action: backToMenu) {
                     Image(systemName: "chevron.backward")
                 }
                 .accessibilityLabel("Back to menu")
@@ -92,6 +85,15 @@ struct RaceLobbyView: View {
         #endif
     }
 
+    private func backToMenu() {
+        if let table = session.state.table,
+           RaceTable(view: table, viewer: session.state.playerId ?? "").asksBeforeLeaving {
+            confirmingLeave = true
+        } else {
+            session.leaveForMenu()
+        }
+    }
+
     /// In the pool: the waiting screen until the race's first word, then
     /// the race table.
     private var quickRace: some View {
@@ -101,7 +103,7 @@ struct RaceLobbyView: View {
                 if QuickRace(view: table, viewer: session.state.playerId ?? "").waits(nowMs: now) {
                     QuickRaceView(session: session, table: table, nowMs: now)
                 } else {
-                    RaceTableView(session: session, table: table)
+                    RaceTableView(session: session, table: table, onBack: backToMenu)
                 }
             } else {
                 // Between tables: a seek on its way, or the race's end.
