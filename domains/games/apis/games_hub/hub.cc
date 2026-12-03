@@ -2590,7 +2590,7 @@ void GamesHub::SeekMove(const std::string& player_id, WordchainTerms seek) {
       std::sort(open.begin(), open.end());
       // One's own seek gives way to one already open.
       if (own.has_value() && !open.empty()) {
-        LeaveGameLocked(player_id, outbox, writes);
+        LeaveGameLocked(player_id, outbox, writes, /*looking_again=*/true);
         own.reset();
       }
       bool seated = false;
@@ -3758,7 +3758,8 @@ void GamesHub::LeaveEverywhere(const std::string& player_id, Outbox& outbox, Wri
   StageRoomStateLocked(room_id, outbox);
 }
 
-void GamesHub::LeaveGameLocked(const std::string& player_id, Outbox& outbox, Writes& writes) {
+void GamesHub::LeaveGameLocked(const std::string& player_id, Outbox& outbox, Writes& writes,
+                               bool looking_again) {
   auto ref = FindGameLocked(player_id);
   player_game_.erase(player_id);
   if (!ref.has_value()) return;
@@ -3783,7 +3784,7 @@ void GamesHub::LeaveGameLocked(const std::string& player_id, Outbox& outbox, Wri
                                           [](const std::string& id) { return !IsBotId(id); });
     if (!entry.started() && !players_left) {
       // A seek still looking, given up on.
-      if (ref->room_id == kQuickRoomId && entry.terms.has_value()) {
+      if (!looking_again && ref->room_id == kQuickRoomId && entry.terms.has_value()) {
         if (const auto* seek = std::get_if<WordchainTerms>(&*entry.terms);
             seek != nullptr && !seek->expired) {
           CountSeeksEnded("withdrawn", 1, NowMs() - (seek->deadline_ms - kQuickSeekMs));

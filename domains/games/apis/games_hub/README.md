@@ -720,7 +720,8 @@ Every seek ends once, on `quick_seeks{outcome}`: `matched` (a match ends
 two, the waiter's and the finder's), `expired`, or `withdrawn` (left before
 either). `quick_seek_wait_ms{outcome}` sums the wait of the matched and the
 withdrawn since each last looked, so a mean wait is the ratio of the two
-rates; an expiry always waits 90 s. `QuickSeeksGoUnmatched` alerts on them.
+rates; an expiry always waits 90 s. No alert reads them: in thin traffic
+most seeks going unmatched is the expected state, not an outage.
 
 ## Redaction
 

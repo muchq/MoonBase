@@ -540,6 +540,22 @@ TEST_F(QuickSeekMetricsFixture, AMatchAfterLookingAgainWaitsFromLookingAgain) {
   EXPECT_EQ(WaitedMs("matched"), 2000);
 }
 
+// Looking again is the same seek; giving way to one already open ends it
+// matched, not withdrawn.
+TEST_F(QuickSeekMetricsFixture, LookingAgainIntoAnOpenSeekIsAMatchNotAWithdrawal) {
+  auto ann = Ready();
+  auto bob = Ready();
+  ASSERT_TRUE(ann.has_value() && bob.has_value());
+  ASSERT_TRUE(Seeks(*ann, 5).has_value());
+  ASSERT_TRUE(Seeks(*bob, 4).has_value());
+  now_ms_ += 4000;
+  ASSERT_TRUE(ann->stream.Send(Seek(4)).ok());
+  ASSERT_TRUE(ReceiveWordchain(ann->stream, "gameJoined").has_value());
+  EXPECT_EQ(Seeks("withdrawn"), 0);
+  EXPECT_EQ(Seeks("matched"), 2);
+  EXPECT_EQ(WaitedMs("matched"), 4000);
+}
+
 TEST_F(QuickSeekMetricsFixture, AnUnmatchedSeekCountsAsExpiredOnce) {
   auto ann = Ready();
   ASSERT_TRUE(ann.has_value());
