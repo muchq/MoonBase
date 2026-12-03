@@ -1,0 +1,268 @@
+# promtool test rules, run by scripts/promtool. Each rule fires on the case it
+# names and stays quiet on its near miss.
+rule_files:
+  - o11y/alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  # GamesHubNotServing
+  - name: a hub whose probes stop is not serving
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_total{service_name="games_hub",route="/health"}'
+        values: '0+2x10 20x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GamesHubNotServing
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: GamesHubNotServing
+        exp_alerts:
+          - exp_annotations:
+              summary: games_hub has answered no health probe for 10 minutes
+
+  - name: a hub answering its probes is serving
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_total{service_name="games_hub",route="/health"}'
+        values: '0+2x40'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: GamesHubNotServing
+        exp_alerts: []
+
+  - name: a hub that never reported is not serving
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_total{service_name="mithril",route="/health"}'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GamesHubNotServing
+        exp_alerts:
+          - exp_labels:
+              service_name: games_hub
+              route: /health
+            exp_annotations:
+              summary: games_hub has answered no health probe for 10 minutes
+
+  # GamesHubServerErrors
+  - name: sustained 5xx fire, a handful do not
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_failure_total{service_name="games_hub",status_code="503"}'
+        values: '0+1x30'
+      - series: 'http_server_requests_failure_total{service_name="games_hub",status_code="404"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: GamesHubServerErrors
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: GamesHubServerErrors
+        exp_alerts:
+          - exp_annotations:
+              summary: games_hub is answering 5xx
+
+  - name: client errors are not server errors
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_failure_total{service_name="games_hub",status_code="404"}'
+        values: '0+100x30'
+      - series: 'http_server_requests_failure_total{service_name="mithril",status_code="500"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: GamesHubServerErrors
+        exp_alerts: []
+
+  # GamesHubMintsRateLimited
+  - name: a stream of 429s fires, a trickle does not
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_failure_total{service_name="games_hub",status_code="429"}'
+        values: '0+1x10 10+5x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GamesHubMintsRateLimited
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: GamesHubMintsRateLimited
+        exp_alerts:
+          - exp_annotations:
+              summary: games_hub is refusing session mints with 429
+
+  # GamesHubUnavailable
+  - name: unavailable refusals fire, other refusals do not
+    interval: 1m
+    input_series:
+      - series: 'hub_rejections_total{kind="unavailable"}'
+        values: '0x10 0+1x20'
+      - series: 'hub_rejections_total{kind="rules"}'
+        values: '0+50x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: GamesHubUnavailable
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: GamesHubUnavailable
+        exp_alerts:
+          - exp_annotations:
+              summary: games_hub is refusing commands it cannot carry out
+
+  # GamesHubCpuThrottled
+  - name: throttled in half its periods fires, in a tenth does not
+    interval: 1m
+    input_series:
+      - series: 'container_cpu_cfs_periods_total{name="ubuntu-games_hub-1"}'
+        values: '0+600x40'
+      - series: 'container_cpu_cfs_throttled_periods_total{name="ubuntu-games_hub-1"}'
+        values: '0+60x15 900+300x25'
+      - series: 'container_cpu_cfs_periods_total{name="ubuntu-games_hub_db_init-1"}'
+        values: '0+600x40'
+      - series: 'container_cpu_cfs_throttled_periods_total{name="ubuntu-games_hub_db_init-1"}'
+        values: '0+600x40'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: GamesHubCpuThrottled
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: GamesHubCpuThrottled
+        exp_alerts:
+          - exp_annotations:
+              summary: games_hub is throttled in over a quarter of CPU periods
+
+  # GamesHubMemoryHigh
+  - name: near its memory limit fires, at half does not
+    interval: 1m
+    input_series:
+      - series: 'container_spec_memory_limit_bytes{name="ubuntu-games_hub-1"}'
+        values: '512x40'
+      - series: 'container_memory_working_set_bytes{name="ubuntu-games_hub-1"}'
+        values: '256x15 480x25'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: GamesHubMemoryHigh
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: GamesHubMemoryHigh
+        exp_alerts:
+          - exp_annotations:
+              summary: games_hub is above 85% of its memory limit
+
+  # QuickSeeksGoUnmatched
+  - name: mostly unmatched seeks fire
+    interval: 1m
+    input_series:
+      - series: 'quick_seeks_total{outcome="matched"}'
+        values: '0+1x60'
+      - series: 'quick_seeks_total{outcome="expired"}'
+        values: '0+1x60'
+      - series: 'quick_seeks_total{outcome="withdrawn"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: QuickSeeksGoUnmatched
+        exp_alerts:
+          - exp_annotations:
+              summary: most quick-race seeks in the last hour found no opponent
+
+  - name: mostly matched seeks do not fire
+    interval: 1m
+    input_series:
+      - series: 'quick_seeks_total{outcome="matched"}'
+        values: '0+4x60'
+      - series: 'quick_seeks_total{outcome="expired"}'
+        values: '0+1x60'
+      - series: 'quick_seeks_total{outcome="withdrawn"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: QuickSeeksGoUnmatched
+        exp_alerts: []
+
+  - name: a few unmatched seeks are too few to fire
+    interval: 1m
+    input_series:
+      - series: 'quick_seeks_total{outcome="matched"}'
+        values: '0x60'
+      - series: 'quick_seeks_total{outcome="expired"}'
+        values: '0x50 0+1x5 5x5'
+      - series: 'quick_seeks_total{outcome="withdrawn"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: QuickSeeksGoUnmatched
+        exp_alerts: []
+
+  # ContainerCrashLooping
+  - name: three restarts in an hour while just up fires
+    interval: 1m
+    input_series:
+      - series: 'container_start_time_seconds{name="ubuntu-mithril-1"}'
+        values: '0x9 600x10 1200x10 1800x30'
+      - series: 'container_start_time_seconds{name="ubuntu-caddy-1"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 32m
+        alertname: ContainerCrashLooping
+        exp_alerts:
+          - exp_labels:
+              name: ubuntu-mithril-1
+            exp_annotations:
+              summary: ubuntu-mithril-1 has restarted 3 times in an hour
+
+  - name: a container up for a while after its restarts is not looping
+    interval: 1m
+    input_series:
+      - series: 'container_start_time_seconds{name="ubuntu-mithril-1"}'
+        values: '0x9 600x10 1200x10 1800x30'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: ContainerCrashLooping
+        exp_alerts: []
+
+  # HostOomKill
+  - name: an OOM kill fires, and clears
+    interval: 1m
+    input_series:
+      - series: 'node_vmstat_oom_kill'
+        values: '0x10 1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HostOomKill
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: HostOomKill
+        exp_alerts:
+          - exp_annotations:
+              summary: the kernel OOM-killed a process
+      - eval_time: 30m
+        alertname: HostOomKill
+        exp_alerts: []
+
+  # HostDiskFilling
+  - name: a nearly full disk fires, a roomy one does not
+    interval: 1m
+    input_series:
+      - series: 'system_filesystem_usage_bytes{device="/dev/sda1",mountpoint="/",state="used"}'
+        values: '95x30'
+      - series: 'system_filesystem_usage_bytes{device="/dev/sda1",mountpoint="/",state="free"}'
+        values: '5x30'
+      - series: 'system_filesystem_usage_bytes{device="/dev/sdb1",mountpoint="/data",state="used"}'
+        values: '50x30'
+      - series: 'system_filesystem_usage_bytes{device="/dev/sdb1",mountpoint="/data",state="free"}'
+        values: '50x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HostDiskFilling
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HostDiskFilling
+        exp_alerts:
+          - exp_labels:
+              device: /dev/sda1
+              mountpoint: /
+            exp_annotations:
+              summary: / is over 90% full

@@ -1,0 +1,128 @@
+#!/bin/bash
+# Tests for scripts/probe-prod, against a local server answering from fixture
+# files, with the real curl and jq.
+#
+# Usage: test-probe-prod
+set -uo pipefail
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$(mktemp -d)
+trap 'kill "$SERVER" 2>/dev/null; rm -rf "$WORK"' EXIT
+
+failures=0
+pass() { echo "  ok    $1"; }
+fail() {
+  echo "  FAIL  $1"
+  failures=$((failures + 1))
+}
+check() { # check <description> <condition-as-args>
+  local desc=$1
+  shift
+  if "$@"; then pass "$desc"; else fail "$desc"; fi
+}
+
+# Answers POST /games/v2/session from mint.{status,body} and
+# GET /metrics/v1/alerts from alerts.{status,body}; logs each request line.
+cat >"$WORK/server.py" <<'PY'
+import http.server, os, sys
+fix = sys.argv[1]
+class H(http.server.BaseHTTPRequestHandler):
+    def answer(self, name):
+        with open(os.path.join(fix, "requests"), "a") as log:
+            log.write(f"{self.command} {self.path}\n")
+        status = int(open(os.path.join(fix, name + ".status")).read())
+        body = open(os.path.join(fix, name + ".body"), "rb").read()
+        self.send_response(status)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("content-length", 0)))
+        self.answer("mint" if self.path.startswith("/games/v2/session") else "missing")
+    def do_GET(self):
+        self.answer("alerts" if self.path == "/metrics/v1/alerts" else "missing")
+    def log_message(self, *args):
+        pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+print(s.server_address[1], flush=True)
+s.serve_forever()
+PY
+mkdir -p "$WORK/fix"
+echo 404 >"$WORK/fix/missing.status"
+: >"$WORK/fix/missing.body"
+python3 "$WORK/server.py" "$WORK/fix" >"$WORK/port" &
+SERVER=$!
+for _ in $(seq 50); do [ -s "$WORK/port" ] && break; sleep 0.1; done
+PORT=$(cat "$WORK/port")
+
+fixture() { # fixture <mint-status> <mint-body> <alerts-status> <alerts-body>
+  echo "$1" >"$WORK/fix/mint.status"
+  printf '%s' "$2" >"$WORK/fix/mint.body"
+  echo "$3" >"$WORK/fix/alerts.status"
+  printf '%s' "$4" >"$WORK/fix/alerts.body"
+  : >"$WORK/fix/requests"
+}
+probe() { # probe [base-url] -> exit code, output in $WORK/out
+  PROBE_BASE_URL=${1:-http://127.0.0.1:$PORT} "$REPO/scripts/probe-prod" >"$WORK/out" 2>&1
+}
+
+MINTED='{"playerId":"p","ticket":"t","resumeToken":"r"}'
+QUIET='{"firing":[],"rules":10}'
+
+echo "all well"
+fixture 200 "$MINTED" 200 "$QUIET"
+probe
+check "passes" test $? -eq 0
+check "mints with POST, tagged as the probe" \
+  grep -qx "POST /games/v2/session?client=probe" "$WORK/fix/requests"
+check "reports how many rules it checked" grep -q "none firing of 10 rules" "$WORK/out"
+
+echo "mint refused"
+fixture 503 '' 200 "$QUIET"
+probe
+check "fails" test $? -ne 0
+check "names the mint" grep -q "FAIL session mint: HTTP 503" "$WORK/out"
+check "still checks the alerts" grep -q "ok   alerts" "$WORK/out"
+
+echo "mint answers without a ticket"
+fixture 200 '{"playerId":"p"}' 200 "$QUIET"
+probe
+check "fails" test $? -ne 0
+check "names the mint" grep -q "FAIL session mint" "$WORK/out"
+
+echo "alerts firing"
+fixture 200 "$MINTED" 200 '{"firing":["GamesHubNotServing","HostDiskFilling"],"rules":10}'
+probe
+check "fails" test $? -ne 0
+check "names each firing alert" \
+  grep -q "FAIL alerts firing: GamesHubNotServing, HostDiskFilling" "$WORK/out"
+
+echo "no rules loaded"
+fixture 200 "$MINTED" 200 '{"firing":[],"rules":0}'
+probe
+check "fails" test $? -ne 0
+check "says nothing is watching" grep -q "no rules loaded" "$WORK/out"
+
+echo "alerts unreadable"
+fixture 200 "$MINTED" 502 '{"message":"Bad Gateway"}'
+probe
+check "fails" test $? -ne 0
+check "names the alerts check" grep -q "FAIL alerts: HTTP 502" "$WORK/out"
+
+echo "alerts answer an unexpected shape"
+fixture 200 "$MINTED" 200 '{"status":"ok"}'
+probe
+check "fails" test $? -ne 0
+check "names the alerts check" grep -q "FAIL alerts: HTTP 200" "$WORK/out"
+
+echo "nothing answers"
+probe "http://127.0.0.1:1"
+check "fails" test $? -ne 0
+check "reports both checks" \
+  bash -c 'grep -q "FAIL session mint: HTTP 000" "$0" && grep -q "FAIL alerts: HTTP 000" "$0"' "$WORK/out"
+
+if [ "$failures" -gt 0 ]; then
+  echo "$failures check(s) failed"
+  exit 1
+fi
+echo "all probe-prod checks passed"
