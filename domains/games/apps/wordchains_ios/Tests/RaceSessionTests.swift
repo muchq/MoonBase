@@ -283,6 +283,78 @@ final class RaceSessionTests: XCTestCase {
         }
     }
 
+    func testBackWaitsForTheHubToReleaseTheSeatBeforeNavigation() {
+        MainActor.assumeIsolated {
+            let (session, transport) = mount()
+            transport.events?.frame(.roomState(room(HubEndpoints.quickRoomId)))
+            transport.events?.frame(.wordchain(.view(view())))
+
+            session.leaveForMenu()
+            session.leaveForMenu()
+            XCTAssertEqual(transport.sent, [.leaveRoom])
+            XCTAssertEqual(transport.disconnects, 0)
+            XCTAssertEqual(session.exitState, .leaving)
+
+            transport.events?.frame(.wordchain(.left))
+            XCTAssertEqual(session.exitState, .leaving)
+            transport.events?.frame(.roomLeft(HubEndpoints.quickRoomId))
+            XCTAssertEqual(session.exitState, .finished)
+            XCTAssertNil(session.state.room)
+            XCTAssertNil(session.state.table)
+        }
+    }
+
+    func testBackAlsoLeavesARoomKnownOnlyFromAdmission() {
+        MainActor.assumeIsolated {
+            let (session, transport) = mount()
+            transport.events?.frame(.sessionReady(SessionReady(playerId: "alice", roomId: "AB12")))
+            XCTAssertNil(session.state.room)
+
+            session.leaveForMenu()
+            XCTAssertEqual(transport.sent, [.leaveRoom])
+            XCTAssertEqual(session.exitState, .leaving)
+        }
+    }
+
+    func testBackQueuesLeaveAfterAnInFlightJoin() {
+        MainActor.assumeIsolated {
+            let (session, transport) = mount()
+            session.joinRoom("AB12")
+            session.leaveForMenu()
+            transport.events?.frame(.roomState(room()))
+            XCTAssertEqual(transport.sent, [.joinRoom("AB12"), .leaveRoom])
+            XCTAssertEqual(session.exitState, .leaving)
+            transport.events?.frame(.roomLeft("AB12"))
+            XCTAssertEqual(session.exitState, .finished)
+        }
+    }
+
+    func testBackWithoutARoomCanNavigateImmediately() {
+        MainActor.assumeIsolated {
+            let (session, transport) = mount()
+            session.leaveForMenu()
+            XCTAssertTrue(transport.sent.isEmpty)
+            XCTAssertEqual(session.exitState, .finished)
+        }
+    }
+
+    func testBackDuringReconnectSendsLeaveWhenTheHubRestoresTheRoom() {
+        MainActor.assumeIsolated {
+            let (session, transport) = mount()
+            transport.events?.frame(.roomState(room()))
+            transport.events?.status(.connecting)
+            session.leaveForMenu()
+            XCTAssertTrue(transport.sent.isEmpty)
+            XCTAssertEqual(session.exitState, .leaving)
+
+            transport.events?.status(.connected)
+            transport.events?.frame(.sessionReady(SessionReady(playerId: "alice", roomId: "AB12")))
+            XCTAssertEqual(transport.sent, [.leaveRoom])
+            transport.events?.frame(.roomLeft("AB12"))
+            XCTAssertEqual(session.exitState, .finished)
+        }
+    }
+
     func testPlayAgainSetsUpARaceInTheSameRoom() {
         MainActor.assumeIsolated {
             let (session, transport) = mount()

@@ -13,7 +13,6 @@ struct RaceTableView: View {
     @State private var fieldText = ""
     @State private var shakeAttempt = 0
     @State private var letters = 4
-    @State private var confirmingLeave = false
     /// The race whose shortest ladder the viewer asked to see.
     @State private var solvedRace: String?
     @Environment(\.gameFeedback) private var feedback
@@ -36,21 +35,6 @@ struct RaceTableView: View {
             } else {
                 roomAndResults
             }
-        }
-        .navigationTitle(friendRoom == nil ? model.title : "Race room")
-        .toolbar {
-            if table.phase != .closed || friendRoom != nil {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Leave") {
-                        if model.asksBeforeLeaving { confirmingLeave = true } else { session.leaveRoom() }
-                    }
-                    .disabled(session.connection != .connected || session.state.roomRequest != nil)
-                }
-            }
-        }
-        .confirmationDialog("Leave the race?", isPresented: $confirmingLeave, titleVisibility: .visible) {
-            Button("Leave the race", role: .destructive) { session.leaveRoom() }
-            Button("Stay", role: .cancel) {}
         }
         .onChange(of: model.noticeKey) { _, _ in session.dismissNotice() }
         .onChange(of: model.lastLetters, initial: true) { _, last in
@@ -298,10 +282,6 @@ struct RaceTableView: View {
                 .buttonStyle(PrimaryActionStyle())
                 .disabled(session.connection != .connected || session.state.opening || session.state.roomRequest != nil
                           || (friendRoom != nil && session.state.raceEntryBlocked))
-                if friendRoom == nil {
-                    Button("Stop") { session.leaveRoom() }
-                        .disabled(session.state.opening || session.state.roomRequest != nil)
-                }
             }
         case .racing:
             EmptyView()

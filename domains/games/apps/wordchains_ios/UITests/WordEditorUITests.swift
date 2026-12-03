@@ -134,8 +134,11 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Open a race table"].exists)
         capture("12-race-room-created")
 
-        app.navigationBars.buttons["Leave"].tap()
-        XCTAssertTrue(create.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars.buttons["Leave"].exists)
+        app.buttons["race-back"].tap()
+        XCTAssertTrue(race.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !race.isHittable { app.swipeUp() }
+        race.tap()
 
         let field = app.textFields["Room code"]
         field.tap()
@@ -154,6 +157,8 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["word-input"].waitForExistence(timeout: 5))
         let nextWord = wordInput(app)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars.staticTexts["Race room"].exists)
+        XCTAssertFalse(app.navigationBars.buttons["Leave"].exists)
         capture("16-race-friends")
         nextWord.tap()
         nextWord.typeText("zzzz\n")
@@ -226,7 +231,15 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertLessThanOrEqual(target.frame.maxY, field.frame.minY)
         XCTAssertTrue(field.isHittable)
         XCTAssertTrue(keyboard.exists)
+        XCTAssertFalse(app.navigationBars.staticTexts["Word chains · W1"].exists)
+        XCTAssertFalse(app.navigationBars.buttons["Leave"].exists)
         capture("14-quick-race")
+
+        app.buttons["race-back"].tap()
+        let leave = app.buttons["Leave the race"]
+        XCTAssertTrue(leave.waitForExistence(timeout: 5))
+        leave.tap()
+        XCTAssertTrue(friends.waitForExistence(timeout: 5))
     }
 
     private func resumeRace(in app: XCUIApplication) {

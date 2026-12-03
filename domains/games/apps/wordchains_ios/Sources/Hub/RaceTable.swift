@@ -15,7 +15,6 @@ struct RaceTable {
     /// A seat that left keeps its runner but is no company.
     var seated: Int { view.runners.filter { !$0.left }.count }
 
-    var title: String { view.isPractice ? "Practice · \(view.gameId)" : "Word chains · \(view.gameId)" }
     var showsWins: Bool { !view.isPractice }
 
     /// Alone, a start is practice (#1730); with company, a race.
