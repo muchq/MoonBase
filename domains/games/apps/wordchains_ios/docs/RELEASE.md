@@ -101,13 +101,16 @@ Before submitting to the App Store, verify these scenarios:
 - [ ] **Accessibility** — VoiceOver reads each error; with Reduce Motion on, the field does not shake
 - [ ] **Settings** — turn off Haptics and turn on Reduce Motion from the menu, then relaunch. On an iPhone, verify that incorrect words, solves, and the sprint summary produce no haptics. The field and celebrations stay still. With device Reduce Motion enabled, the app shows Reduce Motion as on.
 - [ ] **Dark mode** — colors remain readable in dark appearance
-- [ ] **Quick race — seek** — choose Any/3/4/5 letters, start looking, verify the waiting ladder and 90-second ring/countdown, then Stop looking and confirm matchmaking ends
-- [ ] **Quick race — expiry** — let the seek expire; verify “Nobody came. Keep looking?”, retry with Keep looking, and exit with Stop
+- [ ] **Quick race — seek** — choose Any/3/4/5 letters, start looking, verify the waiting ladder and 90-second ring/countdown, then tap Back and confirm matchmaking ends
+- [ ] **Quick race — expiry** — let the seek expire, verify “Nobody came. Keep looking?”, retry with Keep looking, and exit with Back
 - [ ] **Quick race — match** — match a second player, verify the opponent announcement and 3–2–1 countdown lead into the race; check VoiceOver and Reduce Motion
 - [ ] **Race friends** — create a room, join it from the web lobby (muchq.com/games) by
   its code, join the iOS-created race from the web, race to the end, then choose Next race; a
   refused word shows the hub's reason; backgrounding and returning keeps the seat;
   alone in the room, **Practice** races with no wins, and a join ends it
+- [ ] **Leaving races** — Back asks for confirmation in an active race. Verify that
+  leaving returns to the menu and releases the seat. To switch friend rooms, return
+  to the menu, open Race friends, and enter the new code.
 
 ## Build
 

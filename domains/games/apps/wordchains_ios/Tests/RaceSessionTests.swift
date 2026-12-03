@@ -1,3 +1,4 @@
+import Observation
 import XCTest
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -154,9 +155,11 @@ final class RaceSessionTests: XCTestCase {
     }
 
     @MainActor
-    private func mount() -> (RaceSession, FakeTransport) {
+    private func mount(
+        sleepForLeave: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) -> (RaceSession, FakeTransport) {
         let transport = FakeTransport()
-        let session = RaceSession(transport: transport)
+        let session = RaceSession(transport: transport, sleepForLeave: sleepForLeave)
         transport.events?.status(.connected)
         transport.events?.frame(.sessionReady(SessionReady(playerId: "alice", roomId: nil)))
         return (session, transport)
@@ -339,6 +342,42 @@ final class RaceSessionTests: XCTestCase {
             let (session, transport) = mount()
             session.leaveForMenu()
             XCTAssertTrue(transport.sent.isEmpty)
+            XCTAssertEqual(session.exitState, .finished)
+        }
+    }
+
+    func testBackCompletesWhenTheHubAcknowledgesNoRoomWasLeft() {
+        MainActor.assumeIsolated {
+            let (session, transport) = mount()
+            transport.events?.frame(.roomState(room()))
+
+            session.leaveForMenu()
+            XCTAssertEqual(transport.sent, [.leaveRoom])
+            XCTAssertEqual(session.exitState, .leaving)
+            transport.events?.frame(.roomLeft(""))
+            XCTAssertEqual(session.exitState, .finished)
+        }
+    }
+
+    func testBackTimesOutWithoutAHubReply() async {
+        let finished = expectation(description: "Back finished")
+        let session = await MainActor.run {
+            let (session, transport) = mount { delay in
+                XCTAssertEqual(delay, .seconds(2))
+            }
+            transport.events?.frame(.roomState(room()))
+            session.leaveForMenu()
+            XCTAssertEqual(session.exitState, .leaving)
+
+            withObservationTracking {
+                _ = session.exitState
+            } onChange: {
+                finished.fulfill()
+            }
+            return session
+        }
+        await fulfillment(of: [finished], timeout: 2)
+        await MainActor.run {
             XCTAssertEqual(session.exitState, .finished)
         }
     }

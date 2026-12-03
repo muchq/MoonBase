@@ -328,6 +328,7 @@ structure GameSummary {
 
 /// Ack for a deliberate leaveRoom; the remaining members see roomState.
 structure RoomLeft {
+    /// The room that was left, or an empty string if already outside a room.
     @required
     roomId: String
 }

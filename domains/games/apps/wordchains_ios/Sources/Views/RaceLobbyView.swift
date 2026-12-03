@@ -50,14 +50,6 @@ struct RaceLobbyView: View {
         .onChange(of: session.exitState) { _, exitState in
             if exitState == .finished { dismiss() }
         }
-        .task(id: session.exitState) {
-            guard session.exitState == .leaving else { return }
-            // A lost connection must not keep the player on this screen.
-            do {
-                try await Task.sleep(for: .seconds(2))
-                session.finishLeaving()
-            } catch {}
-        }
         .onAppear { session.connect() }
         .onDisappear { session.disconnect() }
         // A backgrounded app's socket may be dead without having said so;

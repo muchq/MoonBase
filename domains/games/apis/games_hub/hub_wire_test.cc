@@ -310,9 +310,8 @@ TEST_F(HubWireTest, ResumedSessionReadyCarriesRoomIdOnTheWire) {
 
 // Consumer: the web client's deliberate exit. Only the explicit
 // leaveRoom command carries leave intent (a close parks the seat), and
-// the ack the UI keys its navigation on is the roomLeft event naming the
-// departed room.
-TEST_F(HubWireTest, LeaveRoomAcksWithRoomLeftFrame) {
+// roomLeft acknowledges each request, even if the room is already gone.
+TEST_F(HubWireTest, LeaveRoomAcknowledgesRepeatedRequests) {
   json session;
   auto socket = DialReady(session);
   ASSERT_TRUE(socket->Send(CommandFrame("createRoom", "{}")).ok());
@@ -320,6 +319,8 @@ TEST_F(HubWireTest, LeaveRoomAcksWithRoomLeftFrame) {
 
   ASSERT_TRUE(socket->Send(CommandFrame("leaveRoom", "{}")).ok());
   EXPECT_EQ(EventPayload(NextFrame(*socket), "roomLeft"), R"({"roomId":"room-1"})");
+  ASSERT_TRUE(socket->Send(CommandFrame("leaveRoom", "{}")).ok());
+  EXPECT_EQ(EventPayload(NextFrame(*socket), "roomLeft"), R"({"roomId":""})");
 }
 
 // Consumer: the web client coming back to a seat whose old socket the

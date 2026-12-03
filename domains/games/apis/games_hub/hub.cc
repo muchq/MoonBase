@@ -1455,26 +1455,19 @@ void GamesHub::HandleCommand(const std::string& player_id, const GameCommands& c
   if (command.as_leaveRoom_or_null() != nullptr) {
     Outbox outbox;
     Writes writes;
-    bool left = false;
     {
       const std::lock_guard<std::mutex> lock(mu_);
       const auto it = player_room_.find(player_id);
+      moonbase::games::RoomLeft ack;
       if (it != player_room_.end()) {
-        moonbase::games::RoomLeft ack;
         ack.roomId = it->second;
         LeaveEverywhere(player_id, outbox, writes);
-        // Last: what leaving the table sends the leaver comes first, and
-        // nothing about the room may follow the ack that it is gone.
-        outbox.To(player_id, GameEvents::FromRoomleft(std::move(ack)));
         EnqueueWritesLocked(writes);
-        left = true;
       }
+      // Last: any table departure comes before the room acknowledgement.
+      outbox.To(player_id, GameEvents::FromRoomleft(std::move(ack)));
     }
-    if (left) {
-      Deliver(outbox);
-    } else {
-      Reject(player_id, RejectKind::kState, "not in a room");
-    }
+    Deliver(outbox);
     return;
   }
 
