@@ -12,7 +12,7 @@ too, as libpq URLs, which that pin does not match; prometheus's own scrape
 targets live in `o11y/prometheus.yml`, which it does not read.
 
 Node ids are compose service names wherever a container exists. `ui_*` are
-muchq.com routes; the public names and `S3` are not containers either.
+muchq.com routes. The diagram also shows the iOS app, public names, and S3.
 
 Arrow direction follows the label: `http` and `sql` point the way the call
 goes, `logs`, `metrics` and `events` the way the data moves. `games_hub`
@@ -80,6 +80,10 @@ flowchart LR
     iili_uk["iili.uk"]
     one_d4_net["1d4.net"]
     tty1_uk["tty1.uk"]
+  end
+
+  subgraph ios["iOS apps"]
+    wordchains_ios["Word Chains"]
   end
 
   subgraph ingress["Host ingress"]
@@ -155,6 +159,8 @@ flowchart LR
   ui_stats -->|http| api_muchq
   ui_deja -->|http| api_muchq
   ui_metrics -->|http| api_muchq
+
+  wordchains_ios -->|http| api_muchq
 
   iili_uk -->|http| api_muchq
   iili_uk -->|http| i_iili_uk
@@ -272,6 +278,13 @@ out to `api.muchq.com` and through caddy.
 | `/stats` | stats |
 | `/deja` | deja |
 | `/metrics` | prom_proxy |
+
+## iOS apps
+
+Word Chains uses its bundled word graph for solo play. To race another player,
+it gets a ticket with `POST https://api.muchq.com/games/v2/session` and opens a
+WebSocket at `wss://api.muchq.com/games/v2/play`. Caddy sends both requests to
+`games_hub`. Cloudflare Workers serves the app’s site. [wordchains.uk](https://wordchains.uk)
 
 ## Callers outside this repo
 
