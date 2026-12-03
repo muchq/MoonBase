@@ -3,7 +3,6 @@ import SwiftUI
 struct ChainView: View {
     let chain: [String]
     let target: String
-    let difficulty: Difficulty
     @Environment(\.gameFeedback.reduceMotion) private var reduceMotion
 
     var body: some View {
@@ -51,7 +50,7 @@ struct ChainView: View {
                 let changed = index > 0 ? isCharChanged(word: word, previous: chain[index - 1], at: charIdx) : false
 
                 Text(String(char).uppercased())
-                    .font(difficulty == .hard ? Theme.smallTileFont : Theme.tileFont)
+                    .font(target.count >= 5 ? Theme.smallTileFont : Theme.tileFont)
                     .frame(width: tileWidth, height: Theme.tileSize)
                     .foregroundStyle(changed ? Theme.accent : .primary)
                     .background(
@@ -79,7 +78,7 @@ struct ChainView: View {
         HStack(spacing: Theme.tileSpacing) {
             ForEach(Array(target.enumerated()), id: \.offset) { _, char in
                 Text(String(char).uppercased())
-                    .font(difficulty == .hard ? Theme.smallTileFont : Theme.tileFont)
+                    .font(target.count >= 5 ? Theme.smallTileFont : Theme.tileFont)
                     .frame(width: tileWidth, height: Theme.tileSize)
                     .foregroundStyle(.secondary)
                     .background(
@@ -111,7 +110,7 @@ struct ChainView: View {
     // MARK: - Helpers
 
     private var tileWidth: CGFloat {
-        difficulty == .hard ? 40 : Theme.tileSize
+        target.count >= 5 ? 40 : Theme.tileSize
     }
 
     private func isCharChanged(word: String, previous: String, at index: Int) -> Bool {

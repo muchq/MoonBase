@@ -3,7 +3,7 @@ import SwiftUI
 struct PuzzleHeader: View {
     let start: String?
     let target: String?
-    let difficulty: Difficulty
+    let difficulty: Difficulty?
     let mode: String
     let steps: Int
 
@@ -11,12 +11,14 @@ struct PuzzleHeader: View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(difficulty.label)
-                        .font(Theme.captionFont)
-                        .foregroundStyle(difficulty.color)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(difficulty.color.opacity(0.12)))
+                    if let difficulty {
+                        Text(difficulty.label)
+                            .font(Theme.captionFont)
+                            .foregroundStyle(difficulty.color)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(difficulty.color.opacity(0.12)))
+                    }
 
                     Text(mode)
                         .font(Theme.captionFont)

@@ -31,9 +31,8 @@ struct RaceTableView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if racing, let me, let start = table.start, let target = table.target,
-               let difficulty = Difficulty(rawValue: start.count) {
-                raceBoard(start: start, target: target, difficulty: difficulty, steps: me.words)
+            if racing, let me, let start = table.start, let target = table.target {
+                raceBoard(start: start, target: target, steps: me.words)
             } else {
                 roomAndResults
             }
@@ -56,11 +55,6 @@ struct RaceTableView: View {
         .onChange(of: model.noticeKey) { _, _ in session.dismissNotice() }
         .onChange(of: model.lastLetters, initial: true) { _, last in
             if let last { letters = last }
-        }
-        .onChange(of: fieldText) { _, typed in
-            guard typed != entry.text else { return }
-            _ = entry.change(to: typed, limit: model.lastLetters, onEdit: session.dismissNotice, send: sendWord)
-            if fieldText != entry.text { DispatchQueue.main.async { fieldText = entry.text } }
         }
         .onChange(of: table) { previous, _ in
             let before = RaceTable(view: previous, viewer: viewer)
@@ -110,12 +104,13 @@ struct RaceTableView: View {
         }
     }
 
-    private func raceBoard(start: String, target: String, difficulty: Difficulty, steps: Int) -> some View {
+    private func raceBoard(start: String, target: String, steps: Int) -> some View {
         VStack(spacing: 0) {
-            PuzzleHeader(start: start, target: target, difficulty: difficulty, mode: raceMode, steps: steps)
+            PuzzleHeader(start: start, target: target, difficulty: Difficulty(rawValue: start.count),
+                         mode: raceMode, steps: steps)
             raceProgress
             Divider()
-            ChainView(chain: [start] + ladder, target: target, difficulty: difficulty)
+            ChainView(chain: [start] + ladder, target: target)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.secondaryBackground)
             Divider()
@@ -176,11 +171,17 @@ struct RaceTableView: View {
             feedbackIcon: notice == nil ? "hourglass" : "exclamationmark.triangle",
             messageColor: notice == nil ? .secondary : Theme.errorRed,
             borderColor: notice == nil ? Theme.accent : Theme.errorRed,
-            shakeAttempt: shakeAttempt, undo: { session.retract() }, submit: {
+            shakeAttempt: shakeAttempt, onType: edit, undo: { session.retract() }, submit: {
                 entry.submit(send: sendWord)
                 fieldText = entry.text
             }
         )
+    }
+
+    private func edit(_ typed: String) -> String {
+        guard typed != entry.text else { return typed }
+        _ = entry.change(to: typed, limit: model.lastLetters, onEdit: session.dismissNotice, send: sendWord)
+        return entry.text
     }
 
     private func sendWord(_ word: String) -> Bool? {

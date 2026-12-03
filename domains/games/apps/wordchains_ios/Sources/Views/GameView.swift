@@ -121,11 +121,7 @@ struct GameView: View {
     private var chainSection: some View {
         Group {
             if let puzzle = game.currentPuzzle {
-                ChainView(
-                    chain: game.chain,
-                    target: puzzle.target,
-                    difficulty: game.difficulty
-                )
+                ChainView(chain: game.chain, target: puzzle.target)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

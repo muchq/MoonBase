@@ -45,7 +45,9 @@ struct WordEntry {
             submitted = replay
             return nil
         }
-        text = limit.map { String(word.prefix($0)) } ?? word
+        // A paste can arrive with Return in one edit. Send it as entered so
+        // validation can report the wrong length instead of playing a prefix.
+        text = word
         return submit(send: send)
     }
 
