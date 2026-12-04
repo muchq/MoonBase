@@ -232,7 +232,9 @@ struct RaceLobbyView: View {
 
 struct RaceRoomInvite: View {
     let roomCode: String
-    @State private var copied = false
+    @State private var copiedRoomCode: String?
+
+    private var copied: Bool { copiedRoomCode == roomCode }
 
     var body: some View {
         HStack {
@@ -252,11 +254,15 @@ struct RaceRoomInvite: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(roomCode, forType: .string)
                 #endif
-                copied = true
+                copiedRoomCode = roomCode
+                #if os(iOS)
+                AccessibilityNotification.Announcement("Invite code copied").post()
+                #endif
             } label: {
-                Label(copied ? "Copied" : "Copy invite code", systemImage: copied ? "checkmark" : "doc.on.doc")
+                Label("Copy invite code", systemImage: copied ? "checkmark" : "doc.on.doc")
             }
             .buttonStyle(.bordered)
+            .accessibilityValue(copied ? "Copied" : "")
         }
     }
 }

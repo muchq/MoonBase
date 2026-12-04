@@ -2272,8 +2272,8 @@ std::optional<Refusal> GamesHub::ApplyTableEngineMoveLocked(GameRef ref,
     if (views_to_all) {
       StageGameViewsLocked(ref.game_id, *ref.entry, outbox);
     } else {
-      outbox.To(player_id, StateEventOf(kind, ContextLocked(ref.game_id, *ref.entry), ref.entry->state,
-                                        player_id));
+      outbox.To(player_id, StateEventOf(kind, ContextLocked(ref.game_id, *ref.entry),
+                                       ref.entry->state, player_id));
     }
     if (deal_ended) {
       // The hand is the room's too: its stats moved.
@@ -2828,8 +2828,8 @@ void GamesHub::WatchMove(const std::string& player_id, const std::string& game_i
       } else {
         StopWatchingLocked(player_id);
         entry->watchers.insert(player_id);
-        outbox.To(player_id,
-                  StateEventOf(entry->kind, ContextLocked(game_id, *entry), entry->state, player_id));
+        outbox.To(player_id, StateEventOf(entry->kind, ContextLocked(game_id, *entry),
+                                         entry->state, player_id));
       }
     }
   }
@@ -3169,7 +3169,8 @@ void GamesHub::PlayRoundRobinMove(const std::string& player_id,
       refusal = Refusal{RejectKind::kState, "no such round robin in this room"};
     } else if (RoundRobinKind(held->second) != kind) {
       refusal = Refusal{RejectKind::kState,
-                        absl::StrCat("that round robin plays ", GameKindName(RoundRobinKind(held->second)))};
+                        absl::StrCat("that round robin plays ",
+                                     GameKindName(RoundRobinKind(held->second)))};
     } else {
       const HubStore::ChessEventRow& row = held->second;
       const auto open =
@@ -4162,8 +4163,8 @@ GameEvents GamesHub::JoinedEventLocked(const std::string& game_id, const GameEnt
 void GamesHub::StageGameViewsLocked(const std::string& game_id, const GameEntry& entry,
                                    Outbox& outbox) const {
   Staged staged;
-  entry.games_announced =
-      StageViews(entry.kind, ContextLocked(game_id, entry), entry.state, entry.games_announced, staged);
+  entry.games_announced = StageViews(entry.kind, ContextLocked(game_id, entry), entry.state,
+                                     entry.games_announced, staged);
   for (auto& [recipient, event] : staged) outbox.To(recipient, std::move(event));
   // A pairing's result follows the game's own ending.
   for (const auto& [room_id, round_robin_id] : round_robins_moved_) {
@@ -4204,8 +4205,8 @@ void GamesHub::MirrorStatsLocked(Room& room, const std::vector<HubStore::StatsDe
   }
 }
 
-void GamesHub::FinalizeGameLocked(const std::string& room_id, Room& room, const std::string& game_id,
-                                 Outbox& outbox) {
+void GamesHub::FinalizeGameLocked(const std::string& room_id, Room& room,
+                                 const std::string& game_id, Outbox& outbox) {
   const auto game = room.games.find(game_id);
   if (game == room.games.end() || !game->second.started()) return;
 

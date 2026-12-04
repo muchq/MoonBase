@@ -23,9 +23,10 @@ distributing 1.0.3 through TestFlight or the App Store. Race Friends creates
 its two-player table with the hub's new `createInviteRace` command.
 
 Use a hub build that understands `firstFinishWins` for a rollback after
-heads-up races have run. Older builds can skip a stored result when the first
-player finished over par and the other player was still racing. If a compatible
-rollback build is unavailable, roll forward with a hub fix.
+heads-up races have run. Older builds fail to load the table when the stored
+result shows the first player finished over par while the other player was
+still racing. If a compatible rollback build is unavailable, roll forward
+with a hub fix.
 
 ## Testing Before Publication
 

@@ -134,7 +134,11 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Practice"].exists)
         capture("12-race-room-created")
         copyCode.tap()
-        XCTAssertTrue(app.buttons["Copied"].exists)
+        XCTAssertEqual(copyCode.value as? String, "Copied")
+        capture("20-race-invite-copied")
+        XCTAssertTrue(copyCode.isHittable)
+        copyCode.tap()
+        XCTAssertEqual(copyCode.value as? String, "Copied")
 
         XCTAssertFalse(app.navigationBars.buttons["Leave"].exists)
         app.buttons["race-back"].tap()
