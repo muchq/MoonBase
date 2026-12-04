@@ -475,7 +475,10 @@ final class WordEditorUITests: XCTestCase {
     }
 
     func testFinishedDailyShowsItsSavedChainAndShareSheetAfterRelaunch() throws {
-        let app = startPuzzle(mode: "Daily Challenge", difficulty: "Easy")
+        let app = startPuzzle(
+            mode: "Daily Challenge", difficulty: "Easy",
+            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        )
         let field = wordInput(app)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
 
@@ -499,6 +502,15 @@ final class WordEditorUITests: XCTestCase {
         let daily = app.buttons["Daily Challenge"]
         XCTAssertTrue(daily.waitForExistence(timeout: 30))
         daily.tap()
+        let play = app.buttons["Play"]
+        for _ in 0..<4 where !play.isHittable { app.swipeUp() }
+        XCTAssertTrue(play.isHittable)
+        XCTAssertNotEqual(daily.value as? String, "Solved today")
+        capture("18-daily-unsolved-menu")
+        let timeAttack = app.buttons["Time Attack"]
+        let unsolvedHeight = daily.frame.height
+        let unsolvedSpacing = timeAttack.frame.minY - daily.frame.minY
+
         let easy = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Easy")).firstMatch
         XCTAssertTrue(easy.waitForExistence(timeout: 5))
         for _ in 0..<4 where !easy.isHittable { app.swipeUp() }
@@ -508,6 +520,8 @@ final class WordEditorUITests: XCTestCase {
         for _ in 0..<4 where !viewResult.isHittable { app.swipeUp() }
         XCTAssertTrue(viewResult.isHittable)
         capture("07-daily-solved-menu")
+        XCTAssertEqual(daily.frame.height, unsolvedHeight, accuracy: 1)
+        XCTAssertEqual(timeAttack.frame.minY - daily.frame.minY, unsolvedSpacing, accuracy: 1)
         viewResult.tap()
 
         XCTAssertTrue(chain.waitForExistence(timeout: 5))

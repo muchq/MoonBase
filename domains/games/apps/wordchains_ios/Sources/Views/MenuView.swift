@@ -144,18 +144,23 @@ struct MenuView: View {
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                                         .fill(selectedMode == mode ? Theme.primaryFill : Theme.accent.opacity(0.12))
                                 )
+                                .overlay(alignment: .bottomTrailing) {
+                                    if solved {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 8, weight: .bold))
+                                            .foregroundStyle(Theme.cardBackground)
+                                            .frame(width: 16, height: 16)
+                                            .background(Theme.chainStart, in: Circle())
+                                            .overlay(Circle().strokeBorder(Theme.cardBackground, lineWidth: 1.5))
+                                            .offset(x: 4, y: 4)
+                                    }
+                                }
                                 .accessibilityHidden(true)
 
                             Text(mode.rawValue)
                                 .font(.system(.headline, design: .rounded))
                                 .foregroundStyle(.primary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-
-                            if solved {
-                                Text("Solved")
-                                    .font(Theme.captionFont)
-                                    .foregroundStyle(Theme.chainStart)
-                            }
 
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(Theme.accent)
