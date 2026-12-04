@@ -16,6 +16,17 @@ The iOS release pipeline mirrors the wordchains CLI release process:
    `fastlane pilot` using the App Store Connect API key (skipped with a warning
    until the secrets are configured)
 
+### Multiplayer rollout for 1.0.3
+
+Deploy the updated [games hub](../../../apis/games_hub/README.md) before
+distributing 1.0.3 through TestFlight or the App Store. Race Friends creates
+its two-player table with the hub's new `createInviteRace` command.
+
+Use a hub build that understands `firstFinishWins` for a rollback after
+heads-up races have run. Older builds can skip a stored result when the first
+player finished over par and the other player was still racing. If a compatible
+rollback build is unavailable, roll forward with a hub fix.
+
 ## Testing Before Publication
 
 ### Run unit tests (fastest)
@@ -108,6 +119,9 @@ Before submitting to the App Store, verify these scenarios:
   code on a second device. Both players see the countdown. The first to reach
   the target ends the race for both, and either player can choose Next race.
   A refused word shows the hub's reason, and backgrounding and returning keeps the seat.
+- [ ] **Race Friends on the web** — open [the web lobby](https://muchq.com/games),
+  enter the code from the iOS host, and join its race. Both clients start after
+  the countdown and show the first finisher's result.
 - [ ] **Leaving races** — Back asks for confirmation in an active race. Verify that
   leaving returns to the menu and releases the seat. To switch friend rooms, return
   to the menu, open Race friends, and enter the new code.

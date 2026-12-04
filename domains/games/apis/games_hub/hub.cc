@@ -2068,11 +2068,13 @@ void GamesHub::StartGameMove(const std::string& player_id, typename Adapter<E>::
     const std::lock_guard<std::mutex> lock(mu_);
     auto ref = FindGameLocked(player_id);
     if (!ref.has_value()) {
+      if (matched) return;
       refusal = Refusal{RejectKind::kState, "not in a game"};
     } else {
       bool started = false;
       for (int attempt = 0; attempt < kMaxCommitAttempts && !refusal.has_value(); ++attempt) {
         if (ref->entry->started()) {
+          if (matched) return;
           refusal = Refusal{RejectKind::kState, "game already started"};
           break;
         }
@@ -2081,8 +2083,7 @@ void GamesHub::StartGameMove(const std::string& player_id, typename Adapter<E>::
           refusal = Refusal{RejectKind::kState, "a quick race starts when it is matched"};
           break;
         }
-        if (ref->entry->kind == GameKind::kWordchain && ref->entry->terms.has_value() &&
-            (!matched || ref->entry->roster.size() != SeatsOf(ref->entry->kind, ref->entry->terms))) {
+        if (!matched && ref->entry->kind == GameKind::kWordchain && ref->entry->terms.has_value()) {
           refusal = Refusal{RejectKind::kState, "a race starts when both players are seated"};
           break;
         }
@@ -2090,7 +2091,10 @@ void GamesHub::StartGameMove(const std::string& player_id, typename Adapter<E>::
           if (matched) {
             // Read terms from the live table in case the player changed
             // rooms while the automatic start was queued.
-            if (ref->entry->kind != A::kKind) return;
+            if (ref->entry->kind != A::kKind ||
+                ref->entry->roster.size() != SeatsOf(ref->entry->kind, ref->entry->terms)) {
+              return;
+            }
             auto filled = A::FilledStart(ref->entry->terms, ref->entry->event);
             if (!filled.has_value()) return;
             start = std::move(filled->start);

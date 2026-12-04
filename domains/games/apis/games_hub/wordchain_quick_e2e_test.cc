@@ -244,6 +244,16 @@ TEST_F(QuickRaceFixture, TwoSeeksMeetAndTheRaceStartsByItselfThreeSecondsLater) 
   }
   ASSERT_TRUE(bob->stream.Send(Play((*ladder)[1])).ok());
   EXPECT_EQ(ReasonOf(bob->stream), "between races");
+
+  ASSERT_TRUE(bob->stream.Send(Start()).ok());
+  for (Seat* seat : {&*ann, &*bob}) {
+    auto rematch = NextView(*seat);
+    ASSERT_TRUE(rematch.has_value());
+    EXPECT_EQ(rematch->phase, "racing");
+    EXPECT_EQ(rematch->startedAtMs, now_ms_.load() + kQuickCountdownMs);
+  }
+  ASSERT_TRUE(ann->stream.Send(Play((*ladder)[1])).ok());
+  EXPECT_EQ(ReasonOf(ann->stream), "the race starts in a moment");
 }
 
 TEST_F(QuickRaceFixture, AThirdSeekOpensATableOfItsOwn) {

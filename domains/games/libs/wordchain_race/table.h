@@ -134,7 +134,7 @@ class Race {
   int64_t started_ms_ = 0;
   int64_t deadline_ms_ = 0;
   std::optional<Ending> ending_;
-  bool first_finish_wins_;
+  bool first_finish_wins_ = false;
 };
 
 /// A line of the table's score sheet: how one race ended, and its winners,
