@@ -232,7 +232,6 @@ struct RaceLobbyView: View {
 
 struct RaceRoomInvite: View {
     let roomCode: String
-    var canInvite = true
     @State private var copied = false
 
     var body: some View {
@@ -246,20 +245,18 @@ struct RaceRoomInvite: View {
                     .accessibilityIdentifier("race-room-code")
             }
             Spacer()
-            if canInvite {
-                Button {
-                    #if canImport(UIKit)
-                    UIPasteboard.general.string = roomCode
-                    #elseif canImport(AppKit)
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(roomCode, forType: .string)
-                    #endif
-                    copied = true
-                } label: {
-                    Label(copied ? "Copied" : "Copy invite code", systemImage: copied ? "checkmark" : "doc.on.doc")
-                }
-                .buttonStyle(.bordered)
+            Button {
+                #if canImport(UIKit)
+                UIPasteboard.general.string = roomCode
+                #elseif canImport(AppKit)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(roomCode, forType: .string)
+                #endif
+                copied = true
+            } label: {
+                Label(copied ? "Copied" : "Copy invite code", systemImage: copied ? "checkmark" : "doc.on.doc")
             }
+            .buttonStyle(.bordered)
         }
     }
 }

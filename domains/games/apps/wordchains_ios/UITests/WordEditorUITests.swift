@@ -204,6 +204,8 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(nextRace.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["alex won in 7 steps."].exists)
         XCTAssertFalse(app.descendants(matching: .any)["word-input"].exists)
+        XCTAssertFalse(code.exists)
+        XCTAssertFalse(copyCode.exists)
         capture("19-race-friends-finish")
     }
 

@@ -65,8 +65,8 @@ struct RaceTableView: View {
     private var roomAndResults: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let friendRoom, !racing {
-                    RaceRoomInvite(roomCode: friendRoom.roomId, canInvite: table.phase != .closed)
+                if let friendRoom, table.phase == .waiting {
+                    RaceRoomInvite(roomCode: friendRoom.roomId)
                         .cardStyle()
                 }
                 if let hint = model.hint {
