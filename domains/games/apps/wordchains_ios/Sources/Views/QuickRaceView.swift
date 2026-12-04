@@ -9,11 +9,13 @@ struct QuickRaceView: View {
     let nowMs: Int64
     var roomCode: String? = nil
 
-    @Environment(\.gameFeedback.reduceMotion) private var reduceMotion
+    @Environment(\.gameFeedback) private var feedback
+    @Environment(\.scenePhase) private var scenePhase
 
     private var model: QuickRace { QuickRace(view: table, viewer: session.state.playerId ?? "") }
     private var stage: QuickRace.Stage { model.stage(nowMs: nowMs) }
     private var connected: Bool { session.connection == .connected }
+    private var reduceMotion: Bool { feedback.reduceMotion }
 
     var body: some View {
         VStack(spacing: Theme.sectionSpacing) {
@@ -31,6 +33,9 @@ struct QuickRaceView: View {
                         // Under Reduce Motion, just the number.
                         .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
                         .animation(reduceMotion ? nil : .spring(duration: 0.4), value: count)
+                        .onChange(of: count, initial: true) { _, _ in
+                            if scenePhase == .active { feedback.playHaptic(.countdown) }
+                        }
                 } else {
                     LadderTicker(letters: model.ladderLetters, running: stage != .expired)
                 }

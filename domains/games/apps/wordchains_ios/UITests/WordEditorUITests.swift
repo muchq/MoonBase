@@ -156,10 +156,14 @@ final class WordEditorUITests: XCTestCase {
         assertPuzzleHeading(in: app, back: "race-back")
         capture("16-race-friends")
         nextWord.tap()
+        nextWord.typeText("sailed\n")
+        XCTAssertTrue(app.staticTexts["Must be 4 letters"].waitForExistence(timeout: 5))
+        let play = app.buttons["word-submit"]
+        XCTAssertFalse(play.isEnabled, "Return clears a locally refused race word")
+
         nextWord.typeText("zzzz\n")
         let rejection = app.staticTexts["Not in dictionary"]
         XCTAssertTrue(rejection.waitForExistence(timeout: 5))
-        let play = app.buttons["word-submit"]
         XCTAssertFalse(play.isEnabled, "Return clears a refused race word")
 
         nextWord.tap()

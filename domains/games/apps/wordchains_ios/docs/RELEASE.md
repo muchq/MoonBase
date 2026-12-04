@@ -103,7 +103,7 @@ Before submitting to the App Store, verify these scenarios:
 - [ ] **Dark mode** — colors remain readable in dark appearance
 - [ ] **Quick race — seek** — choose Any/3/4/5 letters, start looking, verify the waiting ladder and 90-second ring/countdown, then tap Back and confirm matchmaking ends
 - [ ] **Quick race — expiry** — let the seek expire, verify “Nobody came. Keep looking?”, retry with Keep looking, and exit with Back
-- [ ] **Quick race — match** — match a second player, verify the opponent announcement and 3–2–1 countdown lead into the race; check VoiceOver and Reduce Motion
+- [ ] **Quick race — match** — match a second player, verify the opponent announcement and 3–2–1 countdown lead into the race. Check VoiceOver and Reduce Motion. On iPhone, feel a light tick at each count and distinct feedback for the winner, the other player, and a timeout. Repeat with Haptics off and verify the phone stays quiet.
 - [ ] **Race friends** — create a room, copy the invite code, and join with that
   code on a second device. Both players see the countdown. The first to reach
   the target ends the race for both, and either player can choose Next race.

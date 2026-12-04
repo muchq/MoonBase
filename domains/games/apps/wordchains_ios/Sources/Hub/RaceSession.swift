@@ -14,7 +14,7 @@ struct RaceState: Equatable {
     var sending = false
     /// A table asked for and not yet arrived.
     var opening = false
-    /// The last thing to tell the player: the hub's reason for a refusal.
+    /// The last thing to tell the player, including the reason for a refusal.
     var notice: String?
     /// Counts refused word actions, even when the reason stays the same.
     private(set) var wordRefusals = 0
@@ -65,10 +65,9 @@ struct RaceState: Equatable {
             table = nil
             settle()
         case let .commandRejected(reason):
-            if sending { wordRefusals += 1 }
+            reject(reason, word: sending)
             roomRequest = nil
             settle()
-            notice = reason
         case let .wordchain(.view(view)):
             // A broadcast about another runner can arrive before the hub
             // answers our word. Keep waiting while our own rung is unchanged.
@@ -92,6 +91,11 @@ struct RaceState: Equatable {
     mutating func settle() {
         sending = false
         opening = false
+    }
+
+    mutating func reject(_ reason: String, word: Bool) {
+        notice = reason
+        if word { wordRefusals += 1 }
     }
 }
 
@@ -306,10 +310,20 @@ final class RaceSession {
 
     func start(letters: Int) { transport.send(.wordchain(.startGame(letters: letters))) }
 
+    /// Whether the submission was handled and the editor can clear it.
     @discardableResult
     func play(_ typed: String) -> Bool {
         let word = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard connection == .connected, !state.sending, !word.isEmpty else { return false }
+        guard connection == .connected, !state.sending, !word.isEmpty,
+              let letters = state.table?.start?.count else { return false }
+        guard word.count == letters else {
+            state.reject("Must be \(letters) letters", word: true)
+            return true
+        }
+        guard word.allSatisfy({ $0.isASCII && $0.isLetter }) else {
+            state.reject("Use letters A–Z", word: true)
+            return true
+        }
         state.sending = true
         transport.send(.wordchain(.play(word)))
         return true

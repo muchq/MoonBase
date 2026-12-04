@@ -6,8 +6,8 @@ import FoundationNetworking
 @testable import WordChains
 
 // What the app does with each frame the hub sends, and what it sends for
-// each thing the player does. The hub is the rules: nothing here checks a
-// word, only what the views and refusals say.
+// each thing the player does. The client validates the input's shape before
+// the hub checks whether it is a legal move.
 
 private func runner(_ id: String, words: Int = 0, ladder: [String]? = nil, finishedAtMs: Int64? = nil, left: Bool = false, wins: Int = 0) -> WordchainRunner {
     WordchainRunner(playerId: id, words: words, finishedAtMs: finishedAtMs, left: left, ladder: ladder, wins: wins)
@@ -176,6 +176,27 @@ final class RaceSessionTests: XCTestCase {
             transport.events?.frame(.commandRejected("Not in dictionary"))
             XCTAssertFalse(session.play("   "))
             XCTAssertEqual(transport.sent.count, 1)
+        }
+    }
+
+    func testWrongLengthAndUnsupportedCharactersAreRejectedLocally() {
+        MainActor.assumeIsolated {
+            let (session, transport) = mount()
+            transport.events?.frame(.wordchain(.view(view())))
+
+            XCTAssertTrue(session.play("  sailed  "), "The editor can clear a locally refused word")
+            XCTAssertEqual(session.state.notice, "Must be 4 letters")
+            XCTAssertEqual(session.state.wordRefusals, 1)
+
+            XCTAssertTrue(session.play("cat"))
+            XCTAssertEqual(session.state.notice, "Must be 4 letters")
+            XCTAssertEqual(session.state.wordRefusals, 2)
+
+            XCTAssertTrue(session.play("café"))
+            XCTAssertEqual(session.state.notice, "Use letters A–Z")
+            XCTAssertEqual(session.state.wordRefusals, 3)
+            XCTAssertFalse(session.state.sending)
+            XCTAssertTrue(transport.sent.isEmpty)
         }
     }
 
