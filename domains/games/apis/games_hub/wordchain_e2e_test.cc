@@ -151,8 +151,7 @@ class WordchainFixture : public GamesHubStreamFixture {
     return *path;
   }
 
-  // A ladder one word longer than par: its first step leaves the climb no
-  // shorter, so finishing on it ends nothing by itself.
+  // Rungs for a ladder one word longer than par.
   static std::vector<std::string> OffParLadder(const WordchainView& view) {
     const auto& words = wordchain_race::EnableLexicon().words;
     const std::size_t par = static_cast<std::size_t>(*view.par);
@@ -267,6 +266,51 @@ TEST_F(WordchainFixture, ARunnerSeesOnlyTheirOwnLadderUntilTheRaceIsOver) {
   const auto& seen_by_bob = RunnerOf(started->views[1], ann.player_id);
   EXPECT_EQ(seen_by_bob.words, 1);
   EXPECT_FALSE(seen_by_bob.ladder.has_value());
+}
+
+TEST_F(WordchainFixture, AnInviteFillsTwoSeatsAndStartsOnAThreeSecondCountdown) {
+  auto room = SeatedRoom(3);
+  ASSERT_TRUE(room.has_value());
+  Seat& host = room->seats[0];
+  Seat& guest = room->seats[1];
+
+  moonbase::games::WordchainInviteRace invite;
+  invite.letters = 5;
+  ASSERT_TRUE(host.stream.Send(Wordchain(WordchainMove::FromCreateinviterace(invite))).ok());
+  auto opened = ReceiveWordchain(host.stream, "gameJoined");
+  ASSERT_TRUE(opened.has_value());
+  const auto& waiting = opened->as_gameJoined_or_null()->view;
+  EXPECT_EQ(waiting.phase, "waiting");
+  EXPECT_EQ(waiting.invite, invite);
+  EXPECT_FALSE(waiting.seek.has_value());
+
+  ASSERT_TRUE(host.stream.Send(Start()).ok());
+  auto refused = ReceiveCase(host.stream, "commandRejected");
+  ASSERT_TRUE(refused.has_value());
+  EXPECT_EQ(refused->as_commandRejected_or_null()->reason,
+            "a race starts when both players are seated");
+
+  moonbase::games::JoinGame join;
+  join.gameId = waiting.gameId;
+  ASSERT_TRUE(guest.stream.Send(Wordchain(WordchainMove::FromJoingame(join))).ok());
+  ASSERT_TRUE(ReceiveWordchain(guest.stream, "gameJoined").has_value());
+  for (Seat* seat : {&host, &guest}) {
+    ASSERT_TRUE(ReceiveWordchain(seat->stream, "gameStarted").has_value());
+    auto update = ReceiveWordchain(seat->stream, "gameState");
+    ASSERT_TRUE(update.has_value());
+    const auto& race = update->as_gameState_or_null()->view;
+    ASSERT_TRUE(race.start.has_value());
+    EXPECT_EQ(race.phase, "racing");
+    EXPECT_EQ(race.start->size(), 5u);
+    EXPECT_EQ(race.runners.size(), 2u);
+    EXPECT_EQ(race.startedAtMs, kT0 + kQuickCountdownMs);
+    EXPECT_EQ(race.deadlineMs, kT0 + kQuickCountdownMs + 180'000);
+    EXPECT_FALSE(race.invite.has_value());
+  }
+
+  Seat& third = room->seats[2];
+  ASSERT_TRUE(third.stream.Send(Wordchain(WordchainMove::FromJoingame(join))).ok());
+  EXPECT_TRUE(ReceiveCase(third.stream, "commandRejected").has_value());
 }
 
 TEST_F(WordchainFixture, AFinishOnParWinsTheRaceAndShowsEveryLadder) {
@@ -387,22 +431,23 @@ TEST_F(WordchainFixture, ALeaveDownToOneClosesTheTable) {
   EXPECT_EQ(ended->as_gameEnded_or_null()->result.ending, "leave");
 }
 
-TEST_F(WordchainFixture, ALeaveThatEndsARaceOnAnOpenTableCreditsIt) {
+TEST_F(WordchainFixture, AnOffParFirstFinishEndsTheRaceAndCreditsIt) {
   CaptureEvents();
   auto started = StartedTable(3);
   ASSERT_TRUE(started.has_value());
-  Climb(*started, {0, 1}, OffParLadder(started->views[0]));
-  ASSERT_EQ(started->views[0].phase, "racing");
-
-  ASSERT_TRUE(started->table.seats[2].stream.Send(Leave()).ok());
-  auto ended = ReceiveWordchain(started->table.seats[0].stream, "gameEnded");
-  ASSERT_TRUE(ended.has_value());
-  EXPECT_EQ(ended->as_gameEnded_or_null()->result.ending, "finished");
-  // The hub's clock stood still, so both finished at the same moment on the
-  // same words: a shared win.
-  EXPECT_EQ(ended->as_gameEnded_or_null()->result.winners,
-            (std::vector<std::string>{started->table.seats[0].player_id,
-                                      started->table.seats[1].player_id}));
+  const auto ladder = OffParLadder(started->views[0]);
+  ASSERT_FALSE(ladder.empty());
+  Climb(*started, {0}, ladder);
+  for (int seat = 0; seat < 3; ++seat) {
+    EXPECT_EQ(started->views[seat].phase, "over");
+    auto ended = ReceiveWordchain(started->table.seats[seat].stream, "gameEnded");
+    ASSERT_TRUE(ended.has_value());
+    EXPECT_EQ(ended->as_gameEnded_or_null()->result.ending, "finished");
+    EXPECT_EQ(ended->as_gameEnded_or_null()->result.winners,
+              (std::vector<std::string>{started->table.seats[0].player_id}));
+  }
+  EXPECT_FALSE(RunnerOf(started->views[1], started->table.seats[1].player_id)
+                   .finishedAtMs.has_value());
 
   const std::vector<std::string> lines = GameLines();
   ASSERT_EQ(lines.size(), 2u);
@@ -416,13 +461,15 @@ TEST_F(WordchainFixture, ALeaveThatEndsARaceOnAnOpenTableCreditsIt) {
     won += member.games_won;
   }
   EXPECT_EQ(played, 3);
-  EXPECT_EQ(won, 2);
+  EXPECT_EQ(won, 1);
 }
 
 TEST_F(WordchainFixture, ALeaveAfterATimeoutLeavesTheTableReadable) {
   auto started = StartedTable(3);
   ASSERT_TRUE(started.has_value());
-  Climb(*started, {0, 1}, OffParLadder(started->views[0]));
+  const auto ladder = OffParLadder(started->views[0]);
+  ASSERT_FALSE(ladder.empty());
+  Climb(*started, {0, 1}, {ladder.front()});
   now_ms_ += 180'000;
   ASSERT_EQ(hub_->SweepClocksOnce(), 1);
   // The sweep's views and gameEnded first, then the view after the leave.

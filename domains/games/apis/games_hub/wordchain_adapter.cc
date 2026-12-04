@@ -112,11 +112,17 @@ moonbase::games::WordchainView Adapter<Table>::ViewOf(const TableContext& contex
     view.phase = "waiting";
     if (context.terms.has_value()) {
       const auto& terms = std::get<WordchainTerms>(*context.terms);
-      moonbase::games::WordchainSeekState seek;
-      if (terms.letters != 0) seek.letters = terms.letters;
-      seek.deadlineMs = terms.deadline_ms;
-      seek.expired = terms.expired;
-      view.seek = std::move(seek);
+      if (terms.deadline_ms == 0) {
+        moonbase::games::WordchainInviteRace invite;
+        if (terms.letters != 0) invite.letters = terms.letters;
+        view.invite = std::move(invite);
+      } else {
+        moonbase::games::WordchainSeekState seek;
+        if (terms.letters != 0) seek.letters = terms.letters;
+        seek.deadlineMs = terms.deadline_ms;
+        seek.expired = terms.expired;
+        view.seek = std::move(seek);
+      }
     }
     view.racesPlayed = 0;
     for (const std::string& id : context.roster) {
@@ -214,6 +220,9 @@ Action<Table, Adapter<Table>::Start> Adapter<Table>::Decode(const Move& move, co
     return Seek{terms};
   }
   if (move.as_createGame_or_null() != nullptr) return CreateTable{};
+  if (const auto* invite = move.as_createInviteRace_or_null()) {
+    return CreateTable{HostedTerms(WordchainTerms{invite->letters.value_or(0), 0, false})};
+  }
   if (const auto* join = move.as_joinGame_or_null()) return JoinTable{join->gameId};
   if (move.as_leaveGame_or_null() != nullptr) return LeaveTable{};
   if (const auto* play = move.as_play_or_null()) {

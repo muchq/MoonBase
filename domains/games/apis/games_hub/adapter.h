@@ -131,7 +131,9 @@ struct HeldRoundRobin {
 /// A move union's case as the hub runs it, from an adapter's Decode. The
 /// lifecycle and the engine moves are every game's; the rest are the
 /// shared machinery a game's union reaches.
-struct CreateTable {};
+struct CreateTable {
+  std::optional<HostedTerms> terms = std::nullopt;
+};
 struct JoinTable {
   std::string game_id;
 };

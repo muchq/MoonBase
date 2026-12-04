@@ -104,10 +104,10 @@ Before submitting to the App Store, verify these scenarios:
 - [ ] **Quick race — seek** — choose Any/3/4/5 letters, start looking, verify the waiting ladder and 90-second ring/countdown, then tap Back and confirm matchmaking ends
 - [ ] **Quick race — expiry** — let the seek expire, verify “Nobody came. Keep looking?”, retry with Keep looking, and exit with Back
 - [ ] **Quick race — match** — match a second player, verify the opponent announcement and 3–2–1 countdown lead into the race; check VoiceOver and Reduce Motion
-- [ ] **Race friends** — create a room, join it from the web lobby (muchq.com/games) by
-  its code, join the iOS-created race from the web, race to the end, then choose Next race; a
-  refused word shows the hub's reason; backgrounding and returning keeps the seat;
-  alone in the room, **Practice** races with no wins, and a join ends it
+- [ ] **Race friends** — create a room, copy the invite code, and join with that
+  code on a second device. Both players see the countdown. The first to reach
+  the target ends the race for both, and either player can choose Next race.
+  A refused word shows the hub's reason, and backgrounding and returning keeps the seat.
 - [ ] **Leaving races** — Back asks for confirmation in an active race. Verify that
   leaving returns to the menu and releases the seat. To switch friend rooms, return
   to the menu, open Race friends, and enter the new code.

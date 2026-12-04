@@ -66,9 +66,8 @@ struct GoTerms {
   bool operator==(const GoTerms&) const = default;
 };
 
-/// A wordchain quick race's seek: the letters it races (0 for any), and
-/// until when the pool offers it. Past that, unmatched, it has expired: the
-/// pool never pairs it again until it seeks anew.
+/// A heads-up wordchain table's letters (0 for any). A public seek has
+/// an expiry deadline; an invite waits in its room with a zero deadline.
 struct WordchainTerms {
   int letters = 0;
   int64_t deadline_ms = 0;

@@ -1763,7 +1763,7 @@ void GamesHub::HandleGameMove(const std::string& player_id,
   std::visit(
       Overloaded{
           [&](Refusal& refusal) { Reject(player_id, std::move(refusal)); },
-          [&](CreateTable&) { CreateGameMove(player_id, kind); },
+          [&](CreateTable& create) { CreateGameMove(player_id, kind, create.terms); },
           [&](JoinTable& join) { JoinGameMove(player_id, join.game_id, kind); },
           [&](LeaveTable&) { LeaveTableMove(player_id, kind); },
           [&](StartGame<typename A::Start>& start) { StartMove<E>(player_id, std::move(start)); },
@@ -1832,7 +1832,8 @@ std::function<void()> GamesHub::FilledStartLocked(const std::string& player_id,
   });
 }
 
-void GamesHub::CreateGameMove(const std::string& player_id, GameKind kind) {
+void GamesHub::CreateGameMove(const std::string& player_id, GameKind kind,
+                              const std::optional<HostedTerms>& terms) {
   Outbox outbox;
   std::optional<Refusal> refusal;
   {
@@ -1841,7 +1842,7 @@ void GamesHub::CreateGameMove(const std::string& player_id, GameKind kind) {
         here != player_room_.end() && here->second == kQuickRoomId) {
       refusal = Refusal{RejectKind::kState, "a quick race is found by seeking"};
     } else {
-      refusal = CreateGameLocked(player_id, kind, std::nullopt, outbox);
+      refusal = CreateGameLocked(player_id, kind, terms, outbox);
     }
   }
   if (refusal.has_value()) {
@@ -2077,6 +2078,11 @@ void GamesHub::StartGameMove(const std::string& player_id, typename Adapter<E>::
         // The pool's races start themselves, on their countdown, once matched.
         if (!matched && ref->room_id == kQuickRoomId) {
           refusal = Refusal{RejectKind::kState, "a quick race starts when it is matched"};
+          break;
+        }
+        if (ref->entry->kind == GameKind::kWordchain && ref->entry->terms.has_value() &&
+            (!matched || ref->entry->roster.size() != SeatsOf(ref->entry->kind, ref->entry->terms))) {
+          refusal = Refusal{RejectKind::kState, "a race starts when both players are seated"};
           break;
         }
         if (const std::size_t seats = MinSeatsOf(ref->entry->kind);
@@ -2699,24 +2705,22 @@ int GamesHub::StartOverdueMatchesOnce() {
   std::vector<std::function<void()>> starts;
   {
     const std::lock_guard<std::mutex> lock(mu_);
-    const auto room = rooms_.find(std::string(kQuickRoomId));
-    if (room == rooms_.end()) {
-      match_seen_at_.clear();
-      return 0;
-    }
     const int64_t now = NowMs();
-    std::map<std::string, int64_t> seen;
-    for (const auto& [game_id, entry] : room->second.games) {
-      if (entry.started() || !entry.terms.has_value() ||
-          entry.roster.size() < SeatsOf(entry.kind, entry.terms)) {
-        continue;
-      }
-      const auto first = match_seen_at_.find(game_id);
-      const int64_t since = first == match_seen_at_.end() ? now : first->second;
-      if (now - since < kQuickStartOverdueMs) {
-        seen.emplace(game_id, since);
-      } else if (auto start = FilledStartLocked(entry.roster.front(), entry)) {
-        starts.push_back(std::move(start));
+    decltype(match_seen_at_) seen;
+    for (const auto& [room_id, room] : rooms_) {
+      for (const auto& [game_id, entry] : room.games) {
+        if (entry.kind != GameKind::kWordchain || entry.started() || !entry.terms.has_value() ||
+            entry.roster.size() < SeatsOf(entry.kind, entry.terms)) {
+          continue;
+        }
+        const auto key = std::pair{room_id, game_id};
+        const auto first = match_seen_at_.find(key);
+        const int64_t since = first == match_seen_at_.end() ? now : first->second;
+        if (now - since < kQuickStartOverdueMs) {
+          seen.emplace(key, since);
+        } else if (auto start = FilledStartLocked(entry.roster.front(), entry)) {
+          starts.push_back(std::move(start));
+        }
       }
     }
     // Only tables still matched and waiting stay remembered.

@@ -51,7 +51,9 @@ bool Holds(const Puzzle& puzzle, const Runner& runner, std::string_view word) {
 // The seats a table stays open with: its one, practising; two otherwise.
 std::size_t SeatsToStay(const Race& race) { return race.practice() ? 1 : 2; }
 
-bool Done(const Runner& runner) { return runner.left || runner.finished_ms.has_value(); }
+bool Finished(const Runner& runner) { return runner.finished_ms.has_value(); }
+
+bool Done(const Runner& runner) { return runner.left || Finished(runner); }
 
 // Finishers before the rest; among finishers fewer words, then the earlier
 // finish; join order otherwise.
@@ -102,12 +104,12 @@ absl::StatusOr<Race> Race::restore(Puzzle puzzle, std::vector<Runner> runners, i
     }
   }
   Race race(std::move(puzzle), std::move(runners), started_ms, deadline_ms, std::nullopt);
-  // Play ends a race as kFinished exactly when it settles, and a race in
-  // play has not. The clock and a close end only one that had not, but a
-  // leave afterwards can settle it still: so a timeout or a leave may sit
-  // beside runners who are all done.
+  // A saved result can come from the first finish or the old settling
+  // rule. An off-par finisher can still appear in a legacy race in play.
   const bool settled = race.settled().has_value();
-  if ((!ending.has_value() && settled) || (ending == Ending::kFinished && !settled)) {
+  const bool has_finisher = std::any_of(race.runners_.begin(), race.runners_.end(), Finished);
+  if ((!ending.has_value() && settled) ||
+      (ending == Ending::kFinished && !settled && !has_finisher)) {
     return absl::InvalidArgumentError("the ending disagrees with the runners");
   }
   race.ending_ = ending;
@@ -166,8 +168,15 @@ absl::StatusOr<Race> Race::play(int seat, std::string_view word, const Dictionar
   Race next = *this;
   Runner& moved = next.runners_[*i];
   moved.ladder.push_back(lower);
-  if (lower == puzzle_.target) moved.finished_ms = now_ms;
-  next.ending_ = next.settled();
+  if (lower == puzzle_.target) {
+    moved.finished_ms = now_ms;
+    // A legacy race with a finisher already waiting keeps its scoring rule.
+    if (std::any_of(runners_.begin(), runners_.end(), Finished)) {
+      next.ending_ = next.settled();
+    } else {
+      next.ending_ = Ending::kFinished;
+    }
+  }
   return next;
 }
 

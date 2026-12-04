@@ -31,8 +31,7 @@ struct Runner {
 
 /// How a race ended.
 enum class Ending {
-  /// Every runner still seated finished, or one finished on par, which
-  /// nobody can beat.
+  /// A runner reached the target, or a legacy race settled.
   kFinished,
   /// The clock ran out.
   kTimeout,
@@ -45,12 +44,9 @@ enum class Ending {
 ///
 ///   - A word is a dictionary word one letter from the runner's last (the
 ///     start, before any), never one their ladder already holds. Reaching
-///     the target finishes the runner.
-///   - A runner may take back their last word until they finish.
-///   - The winner is the finisher with the fewest words, the earlier finish
-///     breaking a tie; finishers level on both share the win. Nobody wins
-///     if nobody finished. A finish on par
-///     (optimal - 1 words) cannot be beaten, so it ends the race.
+///     the target first wins and ends the race.
+///   - A runner may take back their last word while the race is in play.
+///   - A race that ends before anyone finishes has no winner.
 ///
 /// How far before a race's start a word is still taken: instances' clocks
 /// differ by about this much, and a countdown is 3 s.
@@ -93,9 +89,8 @@ class Race {
   /// One runner, racing alone for practice.
   [[nodiscard]] bool practice() const { return runners_.size() == 1; }
   [[nodiscard]] const std::optional<Ending>& ending() const { return ending_; }
-  /// The best finishers, seated or not, once the race is over, in the order
-  /// they joined: one, unless several share the fewest words and the same
-  /// finish; none if nobody finished.
+  /// The first finisher, when there is one. Legacy results can have
+  /// multiple finishers and retain their original scoring.
   [[nodiscard]] std::vector<std::string> winners() const;
   /// Finishers best first (fewest words, then earliest; level ones in the
   /// order they joined), then everyone else in the order they joined.
@@ -123,8 +118,7 @@ class Race {
   /// The runners_ index of `seat`, or -1.
   [[nodiscard]] int runnerOf(int seat) const;
   [[nodiscard]] absl::StatusOr<int> playable(int seat, int64_t now_ms) const;
-  /// The ending play has reached, if any: everyone seated done, or a finish
-  /// on par.
+  /// Legacy settling rule: everyone seated done, or a finish on par.
   [[nodiscard]] std::optional<Ending> settled() const;
 
   Puzzle puzzle_;

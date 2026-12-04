@@ -2118,6 +2118,7 @@ TEST_F(GamesHubStreamFixture, BuildingAHandlerDeclaresEveryCounterSeriesAtZero) 
       {"go_events", {{"event", "roundRobins"}}},
       {"go_events", {{"event", "history"}}},
       {"wordchain_commands", {{"command", "createGame"}}},
+      {"wordchain_commands", {{"command", "createInviteRace"}}},
       {"wordchain_commands", {{"command", "joinGame"}}},
       {"wordchain_commands", {{"command", "startGame"}}},
       {"wordchain_commands", {{"command", "leaveGame"}}},

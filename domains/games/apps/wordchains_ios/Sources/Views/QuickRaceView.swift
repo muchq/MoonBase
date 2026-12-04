@@ -7,6 +7,7 @@ struct QuickRaceView: View {
     let session: RaceSession
     let table: WordchainView
     let nowMs: Int64
+    var roomCode: String? = nil
 
     @Environment(\.gameFeedback.reduceMotion) private var reduceMotion
 
@@ -78,6 +79,8 @@ struct QuickRaceView: View {
                 .buttonStyle(PrimaryActionStyle())
                 .disabled(!connected || session.state.opening)
             }
+        case .inviting:
+            if let roomCode { RaceRoomInvite(roomCode: roomCode).cardStyle() }
         case .looking, .starting, .racing:
             EmptyView()
         }

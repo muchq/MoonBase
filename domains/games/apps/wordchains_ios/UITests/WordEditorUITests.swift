@@ -113,7 +113,7 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(app.buttons["menu-open"].waitForExistence(timeout: 5))
     }
 
-    func testRaceRoomCreationAndJoiningLeadDirectlyToTheLobby() {
+    func testRaceFriendsCopiesTheInviteAndStartsAutomatically() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.wordchains")
         app.launchArguments = ["-raceRoomUITest"]
         app.launch()
@@ -122,17 +122,19 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(race.waitForExistence(timeout: 30))
         for _ in 0..<4 where !race.isHittable { app.swipeUp() }
         race.tap()
-        let create = app.buttons["Create a room"]
+        let create = app.buttons["Create invite code"]
         XCTAssertTrue(create.waitForExistence(timeout: 5))
         create.tap()
 
         let code = app.staticTexts["race-room-code"]
         XCTAssertTrue(code.waitForExistence(timeout: 5))
         XCTAssertEqual(code.label, "AB12")
-        XCTAssertTrue(app.buttons["Invite friends"].exists)
-        XCTAssertTrue(app.buttons["Practice"].exists)
-        XCTAssertFalse(app.buttons["Open a race table"].exists)
+        let copyCode = app.buttons["Copy invite code"]
+        XCTAssertTrue(copyCode.exists)
+        XCTAssertFalse(app.buttons["Practice"].exists)
         capture("12-race-room-created")
+        copyCode.tap()
+        XCTAssertTrue(app.buttons["Copied"].exists)
 
         XCTAssertFalse(app.navigationBars.buttons["Leave"].exists)
         app.buttons["race-back"].tap()
@@ -140,21 +142,13 @@ final class WordEditorUITests: XCTestCase {
         for _ in 0..<4 where !race.isHittable { app.swipeUp() }
         race.tap()
 
-        let field = app.textFields["Room code"]
+        let field = app.textFields["Invite code"]
         field.tap()
         field.typeText("AB12")
         app.buttons["Join"].tap()
 
-        XCTAssertTrue(code.waitForExistence(timeout: 5))
-        XCTAssertEqual(code.label, "AB12")
-        XCTAssertTrue(app.buttons["Start the race"].exists)
-        let friend = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "alex")).firstMatch
-        XCTAssertTrue(friend.exists)
-        capture("13-race-room-joined")
-
-        app.buttons["Start the race"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["word-input"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["word-input"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["Start the race"].exists)
         let nextWord = wordInput(app)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.navigationBars.staticTexts["Race room"].exists)
@@ -200,6 +194,13 @@ final class WordEditorUITests: XCTestCase {
         resumeRace(in: app)
         XCTAssertEqual(app.staticTexts["puzzle-start"].label, "COOL")
         XCTAssertFalse(play.isEnabled, "A new race clears the draft even with the same rung count")
+
+        resumeRace(in: app)
+        let nextRace = app.buttons["Next race"]
+        XCTAssertTrue(nextRace.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["alex won in 7 steps."].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["word-input"].exists)
+        capture("19-race-friends-finish")
     }
 
     func testQuickRaceKeepsTheNewestRungAndInputVisible() {

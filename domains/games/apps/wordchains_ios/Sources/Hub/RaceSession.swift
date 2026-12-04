@@ -20,6 +20,8 @@ struct RaceState: Equatable {
     private(set) var wordRefusals = 0
     /// The letters the last quick race sought; nil for any.
     var seekLetters: Int?
+    /// The letters chosen for a race created in a friend room.
+    var inviteLetters: Int?
 
     /// In the hub's quick race pool, rather than a room of one's own.
     var inQuickRace: Bool { room?.roomId == HubEndpoints.quickRoomId }
@@ -237,7 +239,9 @@ final class RaceSession {
 
     // MARK: - The room
 
-    func createRoom() { requestRoom(.create, command: .createRoom) }
+    func createRoom(letters: Int? = nil) {
+        requestRoom(.create, command: .createRoom, inviteLetters: letters)
+    }
 
     /// Room codes are typed as the web lobby shows them.
     func joinRoom(_ code: String) {
@@ -251,8 +255,11 @@ final class RaceSession {
 
     func leaveRoom() { requestRoom(.leave, command: .leaveRoom) }
 
-    private func requestRoom(_ request: RaceState.RoomRequest, command: HubCommand) {
+    private func requestRoom(
+        _ request: RaceState.RoomRequest, command: HubCommand, inviteLetters: Int? = nil
+    ) {
         guard connection == .connected, state.roomRequest == nil else { return }
+        if request == .create { state.inviteLetters = inviteLetters }
         state.roomRequest = request
         state.notice = nil
         transport.send(command)
@@ -277,7 +284,7 @@ final class RaceSession {
         if let race = state.availableRace {
             command = .joinGame(race.gameId)
         } else if createIfEmpty, state.raceTables.isEmpty {
-            command = .createGame
+            command = .createInviteRace(letters: state.inviteLetters)
         } else {
             return
         }

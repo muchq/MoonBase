@@ -26,17 +26,20 @@ absl::StatusOr<Race> Play(Race race, int seat, const std::vector<std::string>& w
   return race;
 }
 
-// ann finishes, cy leaves, bob is caught by the clock.
+// Cy leaves, Bob starts climbing, and Ann wins off par.
 Table Played() {
   Table table = *Table::open({"ann", "bob", "cy"}, kPuzzle, kT0, 60'000);
   table = *table.removePlayer(2);
   return *table.inRace([](const Race& race) -> absl::StatusOr<Race> {
-    auto r = Play(race, 0, {"cord", "card", "ward", "wart", "warm"});
+    auto r = Play(race, 1, {"cord"});
     if (!r.ok()) return r.status();
-    r = Play(*r, 1, {"cord"});
-    if (!r.ok()) return r.status();
-    return r->expire(kT0 + 60'000);
+    return Play(*r, 0, {"cord", "card", "ward", "wart", "warm"});
   });
+}
+
+Table TimedOut(const std::vector<std::string>& players) {
+  return *Table::open(players, kPuzzle, kT0, 60'000)
+              ->inRace([](const Race& race) { return race.expire(kT0 + 60'000); });
 }
 
 void ExpectSame(const Table& a, const Table& b) {
@@ -87,7 +90,7 @@ TEST(TableSerde, RoundTripsAPracticeTable) {
 // A leave after the clock ended a race leaves every runner done; the row
 // still reads back as the timeout it was.
 TEST(TableSerde, ALeaveAfterATimeoutStillReadsBack) {
-  Table table = Played();
+  Table table = *TimedOut({"ann", "bob", "cy"}).removePlayer(2);
   table = *table.removePlayer(1);
   ASSERT_EQ(table.race().ending(), Ending::kTimeout);
   auto back = deserializeTable(serializeTable(table));
@@ -96,13 +99,7 @@ TEST(TableSerde, ALeaveAfterATimeoutStillReadsBack) {
 }
 
 TEST(TableSerde, ALeaveDownToOneAfterATimeoutStillReadsBack) {
-  Table table = *Table::open({"ann", "bob"}, kPuzzle, kT0, 60'000);
-  table = *table.inRace([](const Race& race) -> absl::StatusOr<Race> {
-    auto r = Play(race, 0, {"cord", "card", "ward", "wart", "warm"});
-    if (!r.ok()) return r.status();
-    return r->expire(kT0 + 60'000);
-  });
-  table = *table.removePlayer(1);
+  Table table = *TimedOut({"ann", "bob"}).removePlayer(1);
   ASSERT_TRUE(table.isOver());
   auto back = deserializeTable(serializeTable(table));
   ASSERT_TRUE(back.ok()) << back.status();
@@ -150,8 +147,8 @@ TEST(TableSerde, WritesTheDocumentedSchema) {
         {{"id", "cy"}, {"ladder", nlohmann::json::array()}, {"left", true}}}},
       {"startedMs", kT0},
       {"deadlineMs", kT0 + 60'000},
-      {"ending", "timeout"},
-      {"scoreSheet", {{{"winners", {"ann"}}, {"ending", "timeout"}}}},
+      {"ending", "finished"},
+      {"scoreSheet", {{{"winners", {"ann"}}, {"ending", "finished"}}}},
       {"closed", false},
       {"endedByClose", false},
   };
