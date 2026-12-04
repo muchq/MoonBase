@@ -2061,6 +2061,7 @@ void GamesHub::StartMove(const std::string& player_id,
 template <typename E>
 void GamesHub::StartGameMove(const std::string& player_id, typename Adapter<E>::Start start,
                              bool matched) {
+  using A = Adapter<E>;
   Outbox outbox;
   std::optional<Refusal> refusal;
   {
@@ -2089,8 +2090,10 @@ void GamesHub::StartGameMove(const std::string& player_id, typename Adapter<E>::
           if (matched) {
             // Read terms from the live table in case the player changed
             // rooms while the automatic start was queued.
-            if (ref->entry->kind != A::kKind || !ref->entry->terms.has_value()) return;
-            start = A::FilledStart(ref->entry->terms, ref->entry->event)->start;
+            if (ref->entry->kind != A::kKind) return;
+            auto filled = A::FilledStart(ref->entry->terms, ref->entry->event);
+            if (!filled.has_value()) return;
+            start = std::move(filled->start);
           }
         }
         if (const std::size_t seats = MinSeatsOf(ref->entry->kind);
