@@ -10,7 +10,7 @@
     "com.fasterxml.jackson.datatype:jackson-datatype-jdk8": 598241176,
     "com.fasterxml.jackson.datatype:jackson-datatype-jsr310": -578085414,
     "com.fasterxml.jackson.module:jackson-module-scala_2.13": 667474392,
-    "com.fasterxml.jackson:jackson-bom": -317755572,
+    "com.fasterxml.jackson:jackson-bom": -317636408,
     "com.github.ben-manes.caffeine:caffeine": 1146040953,
     "com.google.code.findbugs:jsr305": 495355163,
     "com.google.code.gson:gson": 597770368,
@@ -37,7 +37,7 @@
     "io.micronaut:micronaut-jackson-databind": 737705582,
     "io.micronaut:micronaut-runtime": 1900345697,
     "io.modelcontextprotocol.sdk:mcp-core": -2092543430,
-    "io.netty:netty-bom": 102660358,
+    "io.netty:netty-bom": -711723476,
     "io.netty:netty-codec": 403181343,
     "io.netty:netty-common": 1498958496,
     "io.netty:netty-handler": 1278819283,
@@ -58,19 +58,20 @@
     "org.postgresql:postgresql": 1204219156,
     "org.slf4j:slf4j-api": -626942717,
     "org.yaml:snakeyaml": -1448162181,
-    "repositories": -1949687017
+    "repositories": -1949687017,
+    "tools.jackson:jackson-bom": 1663435387
   },
   "__RESOLVED_ARTIFACTS_HASH": {
     "ch.qos.logback:logback-classic": 840209619,
     "ch.qos.logback:logback-core": 459824923,
     "com.ethlo.time:itu": -908980983,
     "com.fasterxml.jackson.core:jackson-annotations": -1589838737,
-    "com.fasterxml.jackson.core:jackson-core": -1244959148,
-    "com.fasterxml.jackson.core:jackson-databind": 1758120702,
-    "com.fasterxml.jackson.datatype:jackson-datatype-guava": -1877669527,
-    "com.fasterxml.jackson.datatype:jackson-datatype-jdk8": -14124535,
-    "com.fasterxml.jackson.datatype:jackson-datatype-jsr310": 1769259864,
-    "com.fasterxml.jackson.module:jackson-module-scala_2.13": 2027950877,
+    "com.fasterxml.jackson.core:jackson-core": -619345704,
+    "com.fasterxml.jackson.core:jackson-databind": -1127711456,
+    "com.fasterxml.jackson.datatype:jackson-datatype-guava": -1346562039,
+    "com.fasterxml.jackson.datatype:jackson-datatype-jdk8": 1770718237,
+    "com.fasterxml.jackson.datatype:jackson-datatype-jsr310": 1854513881,
+    "com.fasterxml.jackson.module:jackson-module-scala_2.13": 1386085667,
     "com.github.ben-manes.caffeine:caffeine": -71104983,
     "com.github.javaparser:javaparser-core": -1165910921,
     "com.github.javaparser:javaparser-symbol-solver-core": -2145359977,
@@ -90,7 +91,7 @@
     "com.google.guava:listenablefuture": 1079558157,
     "com.google.j2objc:j2objc-annotations": -1008747351,
     "com.google.protobuf:protobuf-java": 1838995038,
-    "com.networknt:json-schema-validator": -2111740745,
+    "com.networknt:json-schema-validator": -1949019992,
     "com.thoughtworks.paranamer:paranamer": -1233040102,
     "com.uber.nullaway:nullaway": -89847649,
     "com.zaxxer:HikariCP": -266738634,
@@ -102,10 +103,10 @@
     "io.micronaut.jaxrs:micronaut-jaxrs-server": -762550302,
     "io.micronaut.jsonschema:micronaut-json-schema-annotations": -1012055918,
     "io.micronaut.jsonschema:micronaut-json-schema-utils": 1715729353,
-    "io.micronaut.jsonschema:micronaut-json-schema-validation": 751092542,
+    "io.micronaut.jsonschema:micronaut-json-schema-validation": 2145833441,
     "io.micronaut.mcp:micronaut-mcp": -1364951992,
     "io.micronaut.mcp:micronaut-mcp-annotations": -958696187,
-    "io.micronaut.mcp:micronaut-mcp-server-java-sdk": 512405758,
+    "io.micronaut.mcp:micronaut-mcp-server-java-sdk": -403659804,
     "io.micronaut.reactor:micronaut-reactor": -1221864020,
     "io.micronaut.serde:micronaut-serde-api": -1594985150,
     "io.micronaut.sourcegen:micronaut-sourcegen-bytecode-writer": -1746358137,
@@ -113,7 +114,7 @@
     "io.micronaut.validation:micronaut-validation": 1543750577,
     "io.micronaut.validation:micronaut-validation-processor": 1687970509,
     "io.micronaut:micronaut-aop": 494021136,
-    "io.micronaut:micronaut-buffer-netty": -2017945566,
+    "io.micronaut:micronaut-buffer-netty": 1206197648,
     "io.micronaut:micronaut-context": 460747114,
     "io.micronaut:micronaut-context-propagation": 1634305321,
     "io.micronaut:micronaut-core": -217012123,
@@ -121,37 +122,37 @@
     "io.micronaut:micronaut-core-reactive": 1937654840,
     "io.micronaut:micronaut-discovery-core": 261987820,
     "io.micronaut:micronaut-http": -504342531,
-    "io.micronaut:micronaut-http-client": 250096220,
+    "io.micronaut:micronaut-http-client": -1952194984,
     "io.micronaut:micronaut-http-client-core": -1622503164,
-    "io.micronaut:micronaut-http-netty": -708494427,
+    "io.micronaut:micronaut-http-netty": 893228,
     "io.micronaut:micronaut-http-server": 1617726114,
-    "io.micronaut:micronaut-http-server-netty": 1268761155,
+    "io.micronaut:micronaut-http-server-netty": -1229422085,
     "io.micronaut:micronaut-inject": -1854217144,
     "io.micronaut:micronaut-inject-java": 968011589,
-    "io.micronaut:micronaut-jackson-core": 675436797,
-    "io.micronaut:micronaut-jackson-databind": -733277785,
+    "io.micronaut:micronaut-jackson-core": 509829921,
+    "io.micronaut:micronaut-jackson-databind": -512037277,
     "io.micronaut:micronaut-json-core": -1361333699,
     "io.micronaut:micronaut-retry": -2032979141,
     "io.micronaut:micronaut-router": -2096214534,
     "io.micronaut:micronaut-runtime": 1246127186,
     "io.micronaut:micronaut-websocket": -790793760,
     "io.modelcontextprotocol.sdk:mcp-core": -578783705,
-    "io.netty.contrib:netty-codec-multipart-core": 1927629490,
-    "io.netty:netty-buffer": -2075998888,
-    "io.netty:netty-codec": -510651193,
-    "io.netty:netty-codec-base": 45810061,
-    "io.netty:netty-codec-compression": 1379768791,
-    "io.netty:netty-codec-http": 708426355,
-    "io.netty:netty-codec-http2": -724967326,
-    "io.netty:netty-codec-marshalling": 1236852143,
-    "io.netty:netty-codec-protobuf": 1230072946,
-    "io.netty:netty-codec-socks": 583830394,
-    "io.netty:netty-common": -1403977125,
-    "io.netty:netty-handler": -256212204,
-    "io.netty:netty-handler-proxy": 1458957356,
-    "io.netty:netty-resolver": 147992329,
-    "io.netty:netty-transport": -1075172341,
-    "io.netty:netty-transport-native-unix-common": 81535987,
+    "io.netty.contrib:netty-codec-multipart-core": -978866776,
+    "io.netty:netty-buffer": 1433343781,
+    "io.netty:netty-codec": 74154313,
+    "io.netty:netty-codec-base": 433784173,
+    "io.netty:netty-codec-compression": -840002087,
+    "io.netty:netty-codec-http": 1208996069,
+    "io.netty:netty-codec-http2": 1809052104,
+    "io.netty:netty-codec-marshalling": 1293859882,
+    "io.netty:netty-codec-protobuf": -1069107141,
+    "io.netty:netty-codec-socks": -1779903308,
+    "io.netty:netty-common": -856460753,
+    "io.netty:netty-handler": -261668748,
+    "io.netty:netty-handler-proxy": -1933205540,
+    "io.netty:netty-resolver": -1468649425,
+    "io.netty:netty-transport": 2125068599,
+    "io.netty:netty-transport-native-unix-common": -172220384,
     "io.projectreactor:reactor-core": 1846691143,
     "io.sentry:sentry": 714840663,
     "io.sentry:sentry-logback": -1561393270,
@@ -203,17 +204,17 @@
     "org.slf4j:slf4j-api": -736053657,
     "org.snakeyaml:snakeyaml-engine": -1273354013,
     "org.yaml:snakeyaml": -1766780312,
-    "tools.jackson.core:jackson-core": -435916916,
-    "tools.jackson.core:jackson-databind": -438078306,
-    "tools.jackson.dataformat:jackson-dataformat-yaml": -2130459371
+    "tools.jackson.core:jackson-core": -1756314029,
+    "tools.jackson.core:jackson-databind": 1722675834,
+    "tools.jackson.dataformat:jackson-dataformat-yaml": 1197051822
   },
   "conflict_resolution": {
-    "com.fasterxml.jackson.core:jackson-core": "com.fasterxml.jackson.core:jackson-core:2.22.0",
-    "com.fasterxml.jackson.core:jackson-databind": "com.fasterxml.jackson.core:jackson-databind:2.22.0",
-    "com.fasterxml.jackson.datatype:jackson-datatype-guava": "com.fasterxml.jackson.datatype:jackson-datatype-guava:2.22.0",
-    "com.fasterxml.jackson.datatype:jackson-datatype-jdk8": "com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.22.0",
-    "com.fasterxml.jackson.datatype:jackson-datatype-jsr310": "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.22.0",
-    "com.fasterxml.jackson.module:jackson-module-scala_2.13": "com.fasterxml.jackson.module:jackson-module-scala_2.13:2.22.0",
+    "com.fasterxml.jackson.core:jackson-core": "com.fasterxml.jackson.core:jackson-core:2.22.4",
+    "com.fasterxml.jackson.core:jackson-databind": "com.fasterxml.jackson.core:jackson-databind:2.22.4",
+    "com.fasterxml.jackson.datatype:jackson-datatype-guava": "com.fasterxml.jackson.datatype:jackson-datatype-guava:2.22.4",
+    "com.fasterxml.jackson.datatype:jackson-datatype-jdk8": "com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.22.4",
+    "com.fasterxml.jackson.datatype:jackson-datatype-jsr310": "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.22.4",
+    "com.fasterxml.jackson.module:jackson-module-scala_2.13": "com.fasterxml.jackson.module:jackson-module-scala_2.13:2.22.4",
     "com.google.errorprone:error_prone_annotations:2.5.1": "com.google.errorprone:error_prone_annotations:2.50.0",
     "com.google.j2objc:j2objc-annotations:2.8": "com.google.j2objc:j2objc-annotations:3.1",
     "io.micronaut.jaxrs:micronaut-jaxrs-processor": "io.micronaut.jaxrs:micronaut-jaxrs-processor:5.1.0",
@@ -229,10 +230,10 @@
     "io.micronaut:micronaut-jackson-databind": "io.micronaut:micronaut-jackson-databind:5.1.10",
     "io.micronaut:micronaut-runtime": "io.micronaut:micronaut-runtime:5.1.10",
     "io.modelcontextprotocol.sdk:mcp-core": "io.modelcontextprotocol.sdk:mcp-core:2.0.0",
-    "io.netty:netty-codec": "io.netty:netty-codec:4.2.16.Final",
-    "io.netty:netty-common": "io.netty:netty-common:4.2.16.Final",
-    "io.netty:netty-handler": "io.netty:netty-handler:4.2.16.Final",
-    "io.netty:netty-transport": "io.netty:netty-transport:4.2.16.Final",
+    "io.netty:netty-codec": "io.netty:netty-codec:4.2.21.Final",
+    "io.netty:netty-common": "io.netty:netty-common:4.2.21.Final",
+    "io.netty:netty-handler": "io.netty:netty-handler:4.2.21.Final",
+    "io.netty:netty-transport": "io.netty:netty-transport:4.2.21.Final",
     "org.junit.jupiter:junit-jupiter-api": "org.junit.jupiter:junit-jupiter-api:6.1.1",
     "org.junit.jupiter:junit-jupiter-engine": "org.junit.jupiter:junit-jupiter-engine:6.1.1",
     "org.junit.jupiter:junit-jupiter-params": "org.junit.jupiter:junit-jupiter-params:6.1.1",
@@ -266,39 +267,39 @@
     },
     "com.fasterxml.jackson.core:jackson-core": {
       "shasums": {
-        "jar": "d2e8dd4df1e0f61b786ea06792f5bf4235d8278f158f3be6e997e955931c0c98"
+        "jar": "2d30c375cddea9657a1e1ef97547a2694b663b355facb4de53a097782b312d1a"
       },
-      "version": "2.22.0"
+      "version": "2.22.4"
     },
     "com.fasterxml.jackson.core:jackson-databind": {
       "shasums": {
-        "jar": "3520a0351f294699e3e1b7a37c7a726afd81e1a89ae702ac7d47ff347fd2ecbf"
+        "jar": "d4cbf8947087f305869826801913abdc50735a1fab2074a1993e7bc67ca974a3"
       },
-      "version": "2.22.0"
+      "version": "2.22.4"
     },
     "com.fasterxml.jackson.datatype:jackson-datatype-guava": {
       "shasums": {
-        "jar": "0404fbce485d82f99dca275363f28f9f698a6289950246f97569a047e555710c"
+        "jar": "844d10482f84dc5a423124a766512a5dfe2ba20672343b64e884daf1afa9ee5a"
       },
-      "version": "2.22.0"
+      "version": "2.22.4"
     },
     "com.fasterxml.jackson.datatype:jackson-datatype-jdk8": {
       "shasums": {
-        "jar": "f1051ed0938aa5edb7567ab19c2c7e1fade58f7fbad43d99a74cb506389c1ac5"
+        "jar": "2dea0c4f0a5dafaf1bd8b5e694090fe0043c29ba04367dbd38ec0869aca2bce9"
       },
-      "version": "2.22.0"
+      "version": "2.22.4"
     },
     "com.fasterxml.jackson.datatype:jackson-datatype-jsr310": {
       "shasums": {
-        "jar": "c8b3f56855523ed7eae685ca292d2dbe97ff2205adf2fe91a0759e3ee0754d4c"
+        "jar": "ec961697cbd631935b6fb6f673406861c75243521fb67fec10b59f1412ac50f7"
       },
-      "version": "2.22.0"
+      "version": "2.22.4"
     },
     "com.fasterxml.jackson.module:jackson-module-scala_2.13": {
       "shasums": {
-        "jar": "a5fe1d33beca640b6de62d96471b328a3bad8818271c0e1f70c530c8cbce385a"
+        "jar": "7716175c30e670b354eb07aafd18a8d55756690d63b490ba19c7d63e21b715d5"
       },
-      "version": "2.22.0"
+      "version": "2.22.4"
     },
     "com.github.ben-manes.caffeine:caffeine": {
       "shasums": {
@@ -698,93 +699,93 @@
     },
     "io.netty:netty-buffer": {
       "shasums": {
-        "jar": "cc36ae9fbd0b03fe755eb4eb4424ca53b59cfd297d7fd47d49e5b1059beded6c"
+        "jar": "4b3420b8a0e3928838895749af250fac3454b61ec48a95434345f815e7205b09"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-codec": {
       "shasums": {
-        "jar": "41868bcc428954e707e39a30686ceddc0bd238391d3989d04dfb72d5f0735926"
+        "jar": "d6dd04bc52b1d869e19818c96f859888398cc715a5e8a158ae39a3c10d40c148"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-codec-base": {
       "shasums": {
-        "jar": "feb410225938d9970de6b624a0c031d079804fa5cc5e1ec6e9298f16db5998a7"
+        "jar": "319f70f98ab52c27c3a46c1fd8f0f32746b7bab39bf7e3f126f2c3f2d0ab9b23"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-codec-compression": {
       "shasums": {
-        "jar": "13c8565414dd2115281303ef4ad1f7cc69bd7771d8d12c7d2fb31307dff26d11"
+        "jar": "0c2d4fd7e91aa5f15c5d4e91b6f3bfe8881a16f0260c9e82d1383f5453293974"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-codec-http": {
       "shasums": {
-        "jar": "0d16f981de8d0d304a2ab1a81f0a674892089fbaa8a583100aebb4a5b00456ec"
+        "jar": "fb61bba9877867424d20b188dd6cf77bed14e82e1622a19be05d45886f4124ce"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-codec-http2": {
       "shasums": {
-        "jar": "fe1ffc7ed6bfb40f91c4e265fe76e3be7f9049deef0e8cf5a992420e4f02b542"
+        "jar": "03f9af6c2ef998b55f141fc328c7a3b36032b2bb0ee5941c97abc95bd426f187"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-codec-marshalling": {
       "shasums": {
-        "jar": "9691818c6e59a97e454f8381c86dfe840302168d985098a278dca07781efc75e"
+        "jar": "3dba42f6f8ba38bce439c01a2d87905843f66522d09db71984a591d8f87c4e58"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-codec-protobuf": {
       "shasums": {
-        "jar": "bb66f23ccb543dd842ddda91b6c8e97e222220d2efa5459f6a46a22ade3b2170"
+        "jar": "2cefa67642e09bf7841f022b54d3072e7a8e2a0290e1af8787c147d431ca145d"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-codec-socks": {
       "shasums": {
-        "jar": "e5230b4c467755bb570c846c8e3c0ffadcb1b568c1cd9a3a4ee946734baae54d"
+        "jar": "5c086a22efbfeb4446a79dc85c6585599349a07cf1559928fbc9c2e376c75ee7"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-common": {
       "shasums": {
-        "jar": "9825ee68a0dc4cd2b53e2f532502401b2211bad9b77e8b04882d9e64487283ff"
+        "jar": "7c501587b9496b79cc65822a4cf53b07b5067ebac9533b8484524b94ab182c74"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-handler": {
       "shasums": {
-        "jar": "a259ca496da05ac1981f95cd856211f894a328056a6129e9cd70dbbd5df401f7"
+        "jar": "dc1cf3063224ab6d5468f51ec3a064839e993eb47e324c2de546c79052e5b051"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-handler-proxy": {
       "shasums": {
-        "jar": "c53706ebaffd2fcef17b5f675b81eab4be13a714886cb4b2a7d0b73275cd39fe"
+        "jar": "5846e38e7266a166fd6c276016a9eaa46f0f06697d3f9cb8dda17b5bffe63b92"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-resolver": {
       "shasums": {
-        "jar": "c9eca6a99036485cf1d186b4a6a595b0a54c53808319ee03924270eae04c32bb"
+        "jar": "3ba53c71a41248f10cd49e27d3d969903f327353c8bf218e378ca902b89c6abd"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-transport": {
       "shasums": {
-        "jar": "cfa3f654caff906653385f4b7ddaa539d795b78f5711a622482b17d2b73484c0"
+        "jar": "3bfe0b8feba613aba673b97a865073d57b07fd15aef1380800180ea02cf41ce4"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.netty:netty-transport-native-unix-common": {
       "shasums": {
-        "jar": "41ca8fe192083d17917be7ddcecded4da4fc1db1d1656d03d0bcb14e2f431155"
+        "jar": "47836e5fffa2e4aca994c5e31f992a12df2511a8be697d9bf104ac8c8df51459"
       },
-      "version": "4.2.16.Final"
+      "version": "4.2.21.Final"
     },
     "io.projectreactor:reactor-core": {
       "shasums": {
@@ -1094,21 +1095,21 @@
     },
     "tools.jackson.core:jackson-core": {
       "shasums": {
-        "jar": "9431b7fa2673bbb618c11d865fe15e13222fd182a214ff998cb7e56afd8f35d2"
+        "jar": "dc6e0d853415795ada57874748af9bbe48ac20d402f8d327368569fa1732ddb6"
       },
-      "version": "3.1.5"
+      "version": "3.1.9"
     },
     "tools.jackson.core:jackson-databind": {
       "shasums": {
-        "jar": "3a2338d996fd3056791df8d335fa9ba8a62a706ed4245ecf81b3e583df37d08a"
+        "jar": "925583a256e5be730f9b58b86c76f63ab25f26e1a43ff52544de60418653a229"
       },
-      "version": "3.1.5"
+      "version": "3.1.9"
     },
     "tools.jackson.dataformat:jackson-dataformat-yaml": {
       "shasums": {
-        "jar": "afef22789b0a0915b544c6749c71770788d20821c30d574c1210e2b6cffc91ae"
+        "jar": "53d479fb118880d1adc2c115bcb8443fa519ed1e39997434bbf142045f2687db"
       },
-      "version": "3.1.5"
+      "version": "3.1.9"
     }
   },
   "dependencies": {
@@ -1771,7 +1772,7 @@
       "com.fasterxml.jackson.core.exc",
       "com.fasterxml.jackson.core.filter",
       "com.fasterxml.jackson.core.format",
-      "com.fasterxml.jackson.core.internal.shaded.fdp.v2_22_0",
+      "com.fasterxml.jackson.core.internal.shaded.fdp.v2_22_4",
       "com.fasterxml.jackson.core.io",
       "com.fasterxml.jackson.core.io.schubfach",
       "com.fasterxml.jackson.core.json",
@@ -2638,6 +2639,8 @@
       "io.netty.util.internal.shaded.org.jctools.queues.atomic",
       "io.netty.util.internal.shaded.org.jctools.queues.atomic.unpadded",
       "io.netty.util.internal.shaded.org.jctools.queues.unpadded",
+      "io.netty.util.internal.shaded.org.jctools.queues.varhandle",
+      "io.netty.util.internal.shaded.org.jctools.queues.varhandle.unpadded",
       "io.netty.util.internal.shaded.org.jctools.util",
       "io.netty.util.internal.svm"
     ],
