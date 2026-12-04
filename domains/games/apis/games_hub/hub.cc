@@ -2273,7 +2273,7 @@ std::optional<Refusal> GamesHub::ApplyTableEngineMoveLocked(GameRef ref,
       StageGameViewsLocked(ref.game_id, *ref.entry, outbox);
     } else {
       outbox.To(player_id, StateEventOf(kind, ContextLocked(ref.game_id, *ref.entry),
-                                       ref.entry->state, player_id));
+                                        ref.entry->state, player_id));
     }
     if (deal_ended) {
       // The hand is the room's too: its stats moved.
@@ -2828,8 +2828,8 @@ void GamesHub::WatchMove(const std::string& player_id, const std::string& game_i
       } else {
         StopWatchingLocked(player_id);
         entry->watchers.insert(player_id);
-        outbox.To(player_id, StateEventOf(entry->kind, ContextLocked(game_id, *entry),
-                                         entry->state, player_id));
+        outbox.To(player_id, StateEventOf(entry->kind, ContextLocked(game_id, *entry), entry->state,
+                                          player_id));
       }
     }
   }
@@ -3168,9 +3168,9 @@ void GamesHub::PlayRoundRobinMove(const std::string& player_id,
                held == room->round_robins.end()) {
       refusal = Refusal{RejectKind::kState, "no such round robin in this room"};
     } else if (RoundRobinKind(held->second) != kind) {
-      refusal = Refusal{RejectKind::kState,
-                        absl::StrCat("that round robin plays ",
-                                     GameKindName(RoundRobinKind(held->second)))};
+      refusal = Refusal{
+          RejectKind::kState,
+          absl::StrCat("that round robin plays ", GameKindName(RoundRobinKind(held->second)))};
     } else {
       const HubStore::ChessEventRow& row = held->second;
       const auto open =
@@ -4206,7 +4206,7 @@ void GamesHub::MirrorStatsLocked(Room& room, const std::vector<HubStore::StatsDe
 }
 
 void GamesHub::FinalizeGameLocked(const std::string& room_id, Room& room,
-                                 const std::string& game_id, Outbox& outbox) {
+                                  const std::string& game_id, Outbox& outbox) {
   const auto game = room.games.find(game_id);
   if (game == room.games.end() || !game->second.started()) return;
 
