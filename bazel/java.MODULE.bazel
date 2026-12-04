@@ -23,10 +23,10 @@ maven.install(
         "ch.qos.logback:logback-core:%s" % LOGBACK_VERSION,
         # Versioned explicitly: micronaut-core-bom is listed first and pins annotations
         # to 2.21, while Micronaut 5 does not manage Jackson 2 core/databind at all, so those
-        # fall through to jackson-bom below and land on 2.22.0. databind introspects
+        # fall through to jackson-bom below and land on 2.22.x. databind introspects
         # annotation classes, so leaving the family split across minors is a trap that
         # only bites on some future bump. No patch component: jackson-annotations
-        # dropped it in 2.20, which is why jackson-bom:2.22.0 pins it to plain "2.22".
+        # dropped it in 2.20, which is why jackson-bom:2.22.x pins it to plain "2.22".
         "com.fasterxml.jackson.core:jackson-annotations:2.23",
         "com.fasterxml.jackson.core:jackson-core",
         "com.fasterxml.jackson.core:jackson-databind",
@@ -82,12 +82,14 @@ maven.install(
         "org.yaml:snakeyaml:2.7",
     ],
     boms = [
-        "io.netty:netty-bom:4.2.16.Final",
+        "io.netty:netty-bom:4.2.21.Final",
+        # Ahead of micronaut-core-bom, which would otherwise pin Jackson 3 to its own patch.
+        "tools.jackson:jackson-bom:3.1.9",
         "io.micronaut:micronaut-core-bom:5.1.10",
         "io.micronaut.jaxrs:micronaut-jaxrs-bom:5.1.0",
         "io.micronaut.validation:micronaut-validation-bom:5.1.0",
         "io.micronaut.mcp:micronaut-mcp-bom:2.0.0",
-        "com.fasterxml.jackson:jackson-bom:2.22.0",
+        "com.fasterxml.jackson:jackson-bom:2.22.4",
         "org.junit:junit-bom:6.1.1",
     ],
     generate_compat_repositories = True,
