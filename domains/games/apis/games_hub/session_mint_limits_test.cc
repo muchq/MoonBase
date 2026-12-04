@@ -38,9 +38,16 @@ TEST(SessionMintLimitsTest, ALaunchesNewClientsAreEachAdmitted) {
   EXPECT_EQ(refused, 0);
 }
 
-TEST(SessionMintLimitsTest, OneClientPastTwentyMintsAMinuteIsRefused) {
+// Phones behind a carrier NAT share one address: thirty of them minting
+// twice in a minute (a session and a reconnect) are all admitted.
+TEST(SessionMintLimitsTest, ThirtyPhonesBehindOneAddressEachMintTwiceAMinute) {
   MintLimiter limiter(SessionMintLimits());
-  for (int i = 0; i < 20; ++i) EXPECT_TRUE(limiter.allow("busy")) << i;
+  for (int i = 0; i < 60; ++i) EXPECT_TRUE(limiter.allow("carrier-nat")) << i;
+}
+
+TEST(SessionMintLimitsTest, OneAddressPastSixtyMintsAMinuteIsRefused) {
+  MintLimiter limiter(SessionMintLimits());
+  for (int i = 0; i < 60; ++i) EXPECT_TRUE(limiter.allow("busy")) << i;
   EXPECT_FALSE(limiter.allow("busy"));
 }
 
