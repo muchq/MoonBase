@@ -111,6 +111,8 @@ final class RaceTableTests: XCTestCase {
         let win = view(.over, runners: finished, result: WordchainResult(ending: .finished, winners: ["alice"]))
         XCTAssertEqual(table(win).sounds(since: previous), [.target(2), .win])
         XCTAssertEqual(table(win).sounds(since: win), [])
+        XCTAssertEqual(table(win, viewer: "bob").sounds(since: previous), [.raceFinished])
+        XCTAssertEqual(table(win, viewer: "bob").sounds(since: win), [])
         let shared = view(.over, runners: finished, result: WordchainResult(ending: .finished, winners: ["alice", "bob"]))
         XCTAssertEqual(table(shared).sounds(since: previous), [.target(2), .sharedWin])
         let timedOut = view(.over, runners: pair, result: WordchainResult(ending: .timeout, winners: []))

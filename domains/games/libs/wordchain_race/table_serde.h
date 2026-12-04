@@ -18,6 +18,7 @@ namespace wordchain_race {
 ///    "runners":[{"id":playerId, "ladder":[w...], "finishedMs":n (absent
 ///    until finished), "left":bool}...], "startedMs":n, "deadlineMs":n,
 ///    "ending":"finished"|"timeout"|"leave" (absent in play),
+///    "firstFinishWins":true (heads-up races only),
 ///    "scoreSheet":[{"winners":[playerId...] (empty for nobody), "ending":...}...],
 ///    "closed":bool, "endedByClose":bool}
 [[nodiscard]] std::string serializeTable(const Table& table);

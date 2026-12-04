@@ -681,7 +681,8 @@ class GamesHub final {
   /// speak; start and leave read the table's kind. The room-wide
   /// gameCreated is the one event that crosses: a room hears every table
   /// in that table's own envelope.
-  void CreateGameMove(const std::string& player_id, GameKind kind);
+  void CreateGameMove(const std::string& player_id, GameKind kind,
+                      const std::optional<HostedTerms>& terms);
   void JoinGameMove(const std::string& player_id, const std::string& game_id, GameKind kind);
   /// Out of the player's table, or out of watching one at a kWatchable
   /// game's.
@@ -1012,9 +1013,9 @@ class GamesHub final {
   /// Per (room, game): the epoch ms before which the sweep does not retry
   /// a flag the store refused as unavailable. Guarded by mu_.
   std::map<std::pair<std::string, std::string>, int64_t> flag_retry_at_;
-  /// Per pool table: when the sweep first saw it matched and still
+  /// Per (room, game): when the sweep first saw it matched and still
   /// waiting to start. Guarded by mu_.
-  std::map<std::string, int64_t> match_seen_at_;
+  std::map<std::pair<std::string, std::string>, int64_t> match_seen_at_;
   std::function<absl::Time()> clock_;
   std::mutex clock_mu_;
   std::condition_variable clock_cv_;

@@ -1763,7 +1763,7 @@ void GamesHub::HandleGameMove(const std::string& player_id,
   std::visit(
       Overloaded{
           [&](Refusal& refusal) { Reject(player_id, std::move(refusal)); },
-          [&](CreateTable&) { CreateGameMove(player_id, kind); },
+          [&](CreateTable& create) { CreateGameMove(player_id, kind, create.terms); },
           [&](JoinTable& join) { JoinGameMove(player_id, join.game_id, kind); },
           [&](LeaveTable&) { LeaveTableMove(player_id, kind); },
           [&](StartGame<typename A::Start>& start) { StartMove<E>(player_id, std::move(start)); },
@@ -1832,7 +1832,8 @@ std::function<void()> GamesHub::FilledStartLocked(const std::string& player_id,
   });
 }
 
-void GamesHub::CreateGameMove(const std::string& player_id, GameKind kind) {
+void GamesHub::CreateGameMove(const std::string& player_id, GameKind kind,
+                              const std::optional<HostedTerms>& terms) {
   Outbox outbox;
   std::optional<Refusal> refusal;
   {
@@ -1841,7 +1842,7 @@ void GamesHub::CreateGameMove(const std::string& player_id, GameKind kind) {
         here != player_room_.end() && here->second == kQuickRoomId) {
       refusal = Refusal{RejectKind::kState, "a quick race is found by seeking"};
     } else {
-      refusal = CreateGameLocked(player_id, kind, std::nullopt, outbox);
+      refusal = CreateGameLocked(player_id, kind, terms, outbox);
     }
   }
   if (refusal.has_value()) {
@@ -2060,17 +2061,20 @@ void GamesHub::StartMove(const std::string& player_id,
 template <typename E>
 void GamesHub::StartGameMove(const std::string& player_id, typename Adapter<E>::Start start,
                              bool matched) {
+  using A = Adapter<E>;
   Outbox outbox;
   std::optional<Refusal> refusal;
   {
     const std::lock_guard<std::mutex> lock(mu_);
     auto ref = FindGameLocked(player_id);
     if (!ref.has_value()) {
+      if (matched) return;
       refusal = Refusal{RejectKind::kState, "not in a game"};
     } else {
       bool started = false;
       for (int attempt = 0; attempt < kMaxCommitAttempts && !refusal.has_value(); ++attempt) {
         if (ref->entry->started()) {
+          if (matched) return;
           refusal = Refusal{RejectKind::kState, "game already started"};
           break;
         }
@@ -2078,6 +2082,23 @@ void GamesHub::StartGameMove(const std::string& player_id, typename Adapter<E>::
         if (!matched && ref->room_id == kQuickRoomId) {
           refusal = Refusal{RejectKind::kState, "a quick race starts when it is matched"};
           break;
+        }
+        if (!matched && ref->entry->kind == GameKind::kWordchain && ref->entry->terms.has_value()) {
+          refusal = Refusal{RejectKind::kState, "a race starts when both players are seated"};
+          break;
+        }
+        if constexpr (std::is_same_v<E, wordchain_race::Table>) {
+          if (matched) {
+            // Read terms from the live table in case the player changed
+            // rooms while the automatic start was queued.
+            if (ref->entry->kind != A::kKind ||
+                ref->entry->roster.size() != SeatsOf(ref->entry->kind, ref->entry->terms)) {
+              return;
+            }
+            auto filled = A::FilledStart(ref->entry->terms, ref->entry->event);
+            if (!filled.has_value()) return;
+            start = std::move(filled->start);
+          }
         }
         if (const std::size_t seats = MinSeatsOf(ref->entry->kind);
             ref->entry->roster.size() < seats) {
@@ -2251,8 +2272,8 @@ std::optional<Refusal> GamesHub::ApplyTableEngineMoveLocked(GameRef ref,
     if (views_to_all) {
       StageGameViewsLocked(ref.game_id, *ref.entry, outbox);
     } else {
-      outbox.To(player_id, StateEventOf(kind, ContextLocked(ref.game_id, *ref.entry), ref.entry->state,
-                                        player_id));
+      outbox.To(player_id, StateEventOf(kind, ContextLocked(ref.game_id, *ref.entry),
+                                        ref.entry->state, player_id));
     }
     if (deal_ended) {
       // The hand is the room's too: its stats moved.
@@ -2699,24 +2720,22 @@ int GamesHub::StartOverdueMatchesOnce() {
   std::vector<std::function<void()>> starts;
   {
     const std::lock_guard<std::mutex> lock(mu_);
-    const auto room = rooms_.find(std::string(kQuickRoomId));
-    if (room == rooms_.end()) {
-      match_seen_at_.clear();
-      return 0;
-    }
     const int64_t now = NowMs();
-    std::map<std::string, int64_t> seen;
-    for (const auto& [game_id, entry] : room->second.games) {
-      if (entry.started() || !entry.terms.has_value() ||
-          entry.roster.size() < SeatsOf(entry.kind, entry.terms)) {
-        continue;
-      }
-      const auto first = match_seen_at_.find(game_id);
-      const int64_t since = first == match_seen_at_.end() ? now : first->second;
-      if (now - since < kQuickStartOverdueMs) {
-        seen.emplace(game_id, since);
-      } else if (auto start = FilledStartLocked(entry.roster.front(), entry)) {
-        starts.push_back(std::move(start));
+    decltype(match_seen_at_) seen;
+    for (const auto& [room_id, room] : rooms_) {
+      for (const auto& [game_id, entry] : room.games) {
+        if (entry.kind != GameKind::kWordchain || entry.started() || !entry.terms.has_value() ||
+            entry.roster.size() < SeatsOf(entry.kind, entry.terms)) {
+          continue;
+        }
+        const auto key = std::pair{room_id, game_id};
+        const auto first = match_seen_at_.find(key);
+        const int64_t since = first == match_seen_at_.end() ? now : first->second;
+        if (now - since < kQuickStartOverdueMs) {
+          seen.emplace(key, since);
+        } else if (auto start = FilledStartLocked(entry.roster.front(), entry)) {
+          starts.push_back(std::move(start));
+        }
       }
     }
     // Only tables still matched and waiting stay remembered.
@@ -2809,8 +2828,8 @@ void GamesHub::WatchMove(const std::string& player_id, const std::string& game_i
       } else {
         StopWatchingLocked(player_id);
         entry->watchers.insert(player_id);
-        outbox.To(player_id,
-                  StateEventOf(entry->kind, ContextLocked(game_id, *entry), entry->state, player_id));
+        outbox.To(player_id, StateEventOf(entry->kind, ContextLocked(game_id, *entry), entry->state,
+                                          player_id));
       }
     }
   }
@@ -3149,8 +3168,9 @@ void GamesHub::PlayRoundRobinMove(const std::string& player_id,
                held == room->round_robins.end()) {
       refusal = Refusal{RejectKind::kState, "no such round robin in this room"};
     } else if (RoundRobinKind(held->second) != kind) {
-      refusal = Refusal{RejectKind::kState,
-                        absl::StrCat("that round robin plays ", GameKindName(RoundRobinKind(held->second)))};
+      refusal = Refusal{
+          RejectKind::kState,
+          absl::StrCat("that round robin plays ", GameKindName(RoundRobinKind(held->second)))};
     } else {
       const HubStore::ChessEventRow& row = held->second;
       const auto open =
@@ -4143,8 +4163,8 @@ GameEvents GamesHub::JoinedEventLocked(const std::string& game_id, const GameEnt
 void GamesHub::StageGameViewsLocked(const std::string& game_id, const GameEntry& entry,
                                    Outbox& outbox) const {
   Staged staged;
-  entry.games_announced =
-      StageViews(entry.kind, ContextLocked(game_id, entry), entry.state, entry.games_announced, staged);
+  entry.games_announced = StageViews(entry.kind, ContextLocked(game_id, entry), entry.state,
+                                     entry.games_announced, staged);
   for (auto& [recipient, event] : staged) outbox.To(recipient, std::move(event));
   // A pairing's result follows the game's own ending.
   for (const auto& [room_id, round_robin_id] : round_robins_moved_) {
@@ -4185,8 +4205,8 @@ void GamesHub::MirrorStatsLocked(Room& room, const std::vector<HubStore::StatsDe
   }
 }
 
-void GamesHub::FinalizeGameLocked(const std::string& room_id, Room& room, const std::string& game_id,
-                                 Outbox& outbox) {
+void GamesHub::FinalizeGameLocked(const std::string& room_id, Room& room,
+                                  const std::string& game_id, Outbox& outbox) {
   const auto game = room.games.find(game_id);
   if (game == room.games.end() || !game->second.started()) return;
 

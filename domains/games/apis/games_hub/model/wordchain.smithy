@@ -12,9 +12,9 @@ use moonbase.games#PlayerIds
 
 // Wordchain's vocabulary: a word ladder race. Two to four seats climb the
 // same puzzle, each on their own ladder, against one clock: from the start
-// word to the target, one letter at a time, every rung a word. The fewest
-// words wins, the earlier finish breaking a tie; a finish on par cannot be
-// beaten and ends the race. A table races one puzzle after another until
+// word to the target, one letter at a time, every rung a word. The first
+// runner to reach the target wins a heads-up race. In a regular room, the
+// fewest steps wins and an earlier finish breaks a tie. A table stays open until
 // fewer than two seats remain; a lone seat races alone, for practice. It rides the room's Play stream as one
 // `wordchain` member per direction and reuses the shared lifecycle shapes
 // but startGame, which names the race. Shapes are prefixed `Wordchain`:
@@ -30,12 +30,20 @@ structure WordchainCommand {
 /// over. A lone seat's races are practice.
 union WordchainMove {
     createGame: CreateGame
+    createInviteRace: WordchainInviteRace
     joinGame: JoinGame
     startGame: WordchainStartGame
     leaveGame: LeaveGame
     play: WordchainPlay
     retract: WordchainRetract
     seek: WordchainSeek
+}
+
+/// Open a two-player race in the caller's room. It starts when the second
+/// player joins.
+structure WordchainInviteRace {
+    @range(min: 3, max: 5)
+    letters: Integer
 }
 
 /// The race to run; absent fields take 4 letters and 180 seconds.
@@ -102,14 +110,13 @@ structure WordchainGameEnded {
 
 /// A race's end.
 structure WordchainResult {
-    /// finished | timeout | leave: everyone seated finished or one did on
-    /// par; the clock ran out; too few seats stayed.
+    /// finished | timeout | leave: a runner reached the target, the clock
+    /// ran out, or too few seats stayed.
     @required
     ending: String
 
-    /// The finishers with the fewest words and, among them, the earliest
-    /// finish: more than one when they share both; empty when nobody
-    /// finished.
+    /// The first finisher in a heads-up race. Regular room races may have
+    /// multiple winners. Empty if nobody finished.
     @required
     winners: PlayerIds
 
@@ -165,6 +172,9 @@ structure WordchainView {
 
     /// A quick race's table looking for its second seat; absent elsewhere.
     seek: WordchainSeekState
+
+    /// A race waiting for a friend to join using the room code.
+    invite: WordchainInviteRace
 }
 
 /// A seek as its table shows it.

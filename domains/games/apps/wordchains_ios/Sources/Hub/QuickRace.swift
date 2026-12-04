@@ -13,6 +13,7 @@ struct QuickRace {
 
     enum Stage: Equatable {
         case looking(msLeft: Int64)
+        case inviting
         case expired
         /// Matched: the opponent, and 3, 2, 1 to the start.
         case starting(opponent: String?, count: Int)
@@ -27,6 +28,8 @@ struct QuickRace {
         case .waiting where view.runners.count >= 2:
             // Matched; the hub is about to start it.
             return .starting(opponent: opponent, count: 3)
+        case .waiting where view.invite != nil:
+            return .inviting
         case .waiting:
             guard let seek = view.seek else { return .expired }
             if seek.expired || nowMs >= seek.deadlineMs { return .expired }
@@ -51,6 +54,7 @@ struct QuickRace {
     func status(nowMs: Int64) -> String {
         switch stage(nowMs: nowMs) {
         case let .looking(msLeft): return "Looking for a player… \(RaceText.clock(msLeft: msLeft))"
+        case .inviting: return "Waiting for a friend…"
         case .expired: return "Nobody came. Keep looking?"
         case let .starting(opponent, _): return "Playing \(opponent ?? "someone")"
         case .racing: return ""
@@ -67,11 +71,12 @@ struct QuickRace {
                 .map { "\($0.0) \($0.1)\($0.0 == 1 ? "" : "s")" }
             return "Looking for a player, \(parts.joined(separator: " ")) left"
         case .expired: return "Nobody came"
+        case .inviting: return "Waiting for a friend to join using the room code"
         case let .starting(opponent, _): return "Playing \(opponent ?? "someone"), starting"
         case .racing: return ""
         }
     }
 
     /// The ladder to play while waiting: the seek's letters, or 4 for any.
-    var ladderLetters: Int { view.seek?.letters ?? view.start?.count ?? 4 }
+    var ladderLetters: Int { view.seek?.letters ?? view.invite?.letters ?? view.start?.count ?? 4 }
 }

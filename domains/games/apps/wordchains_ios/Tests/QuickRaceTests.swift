@@ -56,6 +56,15 @@ final class QuickRaceTests: XCTestCase {
         XCTAssertEqual(race(seeking(expired: true)).status(nowMs: t0), "Nobody came. Keep looking?")
     }
 
+    func testAnInviteWaitsWithoutExpiringAndUsesItsChosenLength() {
+        var waiting = seeking()
+        waiting.seek = nil
+        waiting.invite = WordchainInviteRace(letters: 3)
+        let invite = race(waiting)
+        XCTAssertEqual(invite.stage(nowMs: t0 + 200_000), .inviting)
+        XCTAssertEqual(invite.ladderLetters, 3)
+    }
+
     // MARK: - Matched
 
     func testAMatchCountsDownThreeTwoOneFromTheOpponent() {

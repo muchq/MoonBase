@@ -15,6 +15,7 @@ final class RaceRoomUITestTransport: HubTransport {
     private var ladder: [String] = []
     private var pendingWord: String?
     private var quickRaceStart: Int64?
+    private var friendRaceStart: Int64?
     private let quickRungs = ["cord", "card", "ward", "word", "wore", "worn", "warn"]
 
     func connect() {
@@ -28,10 +29,14 @@ final class RaceRoomUITestTransport: HubTransport {
         if let pendingWord {
             ladder.append(pendingWord)
             self.pendingWord = nil
+        } else if start == "cool" {
+            showTable(phase: .over)
+            return
         } else {
             // The test can advance the server to a new race while the app is backgrounded.
             start = "cool"
             ladder = []
+            friendRaceStart = Int64(Date.now.timeIntervalSince1970 * 1000) - 1_000
         }
         showTable(phase: .racing)
     }
@@ -42,10 +47,13 @@ final class RaceRoomUITestTransport: HubTransport {
             events?.frame(.roomState(room(seated: [])))
         case let .joinRoom(code) where code == roomCode:
             events?.frame(.roomState(room(seated: [friend])))
-        case .wordchain(.createGame):
-            seat([viewer])
+        case let .wordchain(.createInviteRace(letters)):
+            seat([viewer], invite: WordchainInviteRace(letters: letters))
         case let .wordchain(.joinGame(id)) where id == gameId:
-            seat([friend, viewer])
+            seat([friend, viewer], invite: WordchainInviteRace(letters: nil))
+            start = "cold"
+            friendRaceStart = Int64(Date.now.timeIntervalSince1970 * 1000) + 3_000
+            showTable(phase: .racing)
         case .wordchain(.seek):
             seated = [friend, viewer]
             start = "cold"
@@ -76,6 +84,7 @@ final class RaceRoomUITestTransport: HubTransport {
             ladder = []
             pendingWord = nil
             quickRaceStart = nil
+            friendRaceStart = nil
             events?.frame(.roomLeft(leftRoom))
         default:
             break
@@ -94,22 +103,28 @@ final class RaceRoomUITestTransport: HubTransport {
                        players: players, games: games)
     }
 
-    private func seat(_ players: [String]) {
+    private func seat(_ players: [String], invite: WordchainInviteRace) {
         seated = players
-        showTable(phase: .waiting)
+        showTable(phase: .waiting, invite: invite)
         events?.frame(.roomState(room(seated: seated)))
     }
 
-    private func showTable(phase: WordchainPhase) {
+    private func showTable(phase: WordchainPhase, invite: WordchainInviteRace? = nil) {
+        let over = phase == .over
+        let started = quickRaceStart ?? friendRaceStart
         let runners = seated.map {
-            let words = $0 == viewer ? ladder : []
-            return WordchainRunner(playerId: $0, words: words.count, finishedAtMs: nil, left: false, ladder: words, wins: 0)
+            let won = over && $0 == friend
+            let words = $0 == viewer ? ladder : won ? ["coal", "coat", "cost", "cast", "cart", "wart", "warm"] : []
+            return WordchainRunner(playerId: $0, words: words.count,
+                                   finishedAtMs: won ? started.map { $0 + 10_000 } : nil,
+                                   left: false, ladder: words, wins: won ? 1 : 0)
         }
-        let racing = phase == .racing
+        let hasPuzzle = phase == .racing || over
         let view = WordchainView(
-            gameId: gameId, phase: phase, start: racing ? start : nil, target: racing ? "warm" : nil,
-            par: racing ? 4 : nil, startedAtMs: quickRaceStart,
-            deadlineMs: quickRaceStart.map { $0 + 180_000 }, runners: runners, result: nil
+            gameId: gameId, phase: phase, start: hasPuzzle ? start : nil, target: hasPuzzle ? "warm" : nil,
+            par: hasPuzzle ? 4 : nil, startedAtMs: started,
+            deadlineMs: started.map { $0 + 180_000 }, runners: runners,
+            result: over ? WordchainResult(ending: .finished, winners: [friend]) : nil, invite: invite
         )
         events?.frame(.wordchain(.view(view)))
     }

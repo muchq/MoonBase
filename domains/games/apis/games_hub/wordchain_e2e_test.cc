@@ -66,6 +66,12 @@ GameCommands Start(std::optional<int> letters = std::nullopt) {
   return Wordchain(WordchainMove::FromStartgame(std::move(start)));
 }
 
+GameCommands InviteRace(std::optional<int> letters = std::nullopt) {
+  moonbase::games::WordchainInviteRace invite;
+  invite.letters = letters;
+  return Wordchain(WordchainMove::FromCreateinviterace(std::move(invite)));
+}
+
 GameCommands Leave() {
   return Wordchain(WordchainMove::FromLeavegame(moonbase::games::LeaveGame{}));
 }
@@ -151,8 +157,7 @@ class WordchainFixture : public GamesHubStreamFixture {
     return *path;
   }
 
-  // A ladder one word longer than par: its first step leaves the climb no
-  // shorter, so finishing on it ends nothing by itself.
+  // Rungs for a ladder one word longer than par.
   static std::vector<std::string> OffParLadder(const WordchainView& view) {
     const auto& words = wordchain_race::EnableLexicon().words;
     const std::size_t par = static_cast<std::size_t>(*view.par);
@@ -267,6 +272,109 @@ TEST_F(WordchainFixture, ARunnerSeesOnlyTheirOwnLadderUntilTheRaceIsOver) {
   const auto& seen_by_bob = RunnerOf(started->views[1], ann.player_id);
   EXPECT_EQ(seen_by_bob.words, 1);
   EXPECT_FALSE(seen_by_bob.ladder.has_value());
+}
+
+TEST_F(WordchainFixture, AnInviteFillsTwoSeatsAndStartsOnAThreeSecondCountdown) {
+  auto room = SeatedRoom(3);
+  ASSERT_TRUE(room.has_value());
+  Seat& host = room->seats[0];
+  Seat& guest = room->seats[1];
+
+  moonbase::games::WordchainInviteRace invite;
+  invite.letters = 5;
+  ASSERT_TRUE(host.stream.Send(InviteRace(5)).ok());
+  auto opened = ReceiveWordchain(host.stream, "gameJoined");
+  ASSERT_TRUE(opened.has_value());
+  const auto& waiting = opened->as_gameJoined_or_null()->view;
+  EXPECT_EQ(waiting.phase, "waiting");
+  EXPECT_EQ(waiting.invite, invite);
+  EXPECT_FALSE(waiting.seek.has_value());
+
+  ASSERT_TRUE(host.stream.Send(Start()).ok());
+  auto refused = ReceiveCase(host.stream, "commandRejected");
+  ASSERT_TRUE(refused.has_value());
+  EXPECT_EQ(refused->as_commandRejected_or_null()->reason,
+            "a race starts when both players are seated");
+
+  moonbase::games::JoinGame join;
+  join.gameId = waiting.gameId;
+  ASSERT_TRUE(guest.stream.Send(Wordchain(WordchainMove::FromJoingame(join))).ok());
+  ASSERT_TRUE(ReceiveWordchain(guest.stream, "gameJoined").has_value());
+  for (Seat* seat : {&host, &guest}) {
+    ASSERT_TRUE(ReceiveWordchain(seat->stream, "gameStarted").has_value());
+    auto update = ReceiveWordchain(seat->stream, "gameState");
+    ASSERT_TRUE(update.has_value());
+    const auto& race = update->as_gameState_or_null()->view;
+    ASSERT_TRUE(race.start.has_value());
+    EXPECT_EQ(race.phase, "racing");
+    EXPECT_EQ(race.start->size(), 5u);
+    EXPECT_EQ(race.runners.size(), 2u);
+    EXPECT_EQ(race.startedAtMs, kT0 + kQuickCountdownMs);
+    EXPECT_EQ(race.deadlineMs, kT0 + kQuickCountdownMs + 180'000);
+    EXPECT_FALSE(race.invite.has_value());
+  }
+  auto row = store_->LoadGame(room->room_id, waiting.gameId);
+  ASSERT_TRUE(row.ok() && row->has_value() && (*row)->state.has_value());
+  EXPECT_TRUE(std::get<wordchain_race::Table>(*(*row)->state).race().firstFinishWins());
+
+  Seat& third = room->seats[2];
+  ASSERT_TRUE(third.stream.Send(Wordchain(WordchainMove::FromJoingame(join))).ok());
+  EXPECT_TRUE(ReceiveCase(third.stream, "commandRejected").has_value());
+}
+
+TEST_F(WordchainFixture, AnInviteRefusesAnOutOfRangeDifficultyBeforeCreatingATable) {
+  auto room = SeatedRoom(1);
+  ASSERT_TRUE(room.has_value());
+  Seat& host = room->seats[0];
+  for (const int letters : {0, 2, 6, 9}) {
+    ASSERT_TRUE(host.stream.Send(InviteRace(letters)).ok());
+    ASSERT_TRUE(ReceiveCase(host.stream, "commandRejected").has_value()) << letters;
+  }
+  const auto stored = store_->LoadRoom(room->room_id);
+  ASSERT_TRUE(stored.ok());
+  EXPECT_TRUE(stored->games.empty());
+
+  ASSERT_TRUE(host.stream.Send(InviteRace()).ok());
+  auto opened = ReceiveWordchain(host.stream, "gameJoined");
+  ASSERT_TRUE(opened.has_value());
+  const auto& waiting = opened->as_gameJoined_or_null()->view;
+  ASSERT_TRUE(waiting.invite.has_value());
+  EXPECT_FALSE(waiting.invite->letters.has_value());
+}
+
+TEST_F(WordchainFixture, AnInviteMatchedElsewhereStartsOnTheOverdueSweep) {
+  auto room = SeatedRoom(2);
+  ASSERT_TRUE(room.has_value());
+  Seat& host = room->seats[0];
+  ASSERT_TRUE(host.stream.Send(InviteRace(3)).ok());
+  auto opened = ReceiveWordchain(host.stream, "gameJoined");
+  ASSERT_TRUE(opened.has_value());
+  const auto& waiting = opened->as_gameJoined_or_null()->view;
+  auto saved = store_->LoadGame(room->room_id, waiting.gameId);
+  ASSERT_TRUE(saved.ok() && saved->has_value());
+
+  HubStore::GameRow matched = **saved;
+  matched.roster.push_back(room->seats[1].player_id);
+  ++matched.version;
+  const auto landed = store_->CommitGameSave(matched, "elsewhere");
+  ASSERT_TRUE(landed.ok() && *landed);
+  hub_->OnNotify(RoomChannel(room->room_id), "elsewhere");
+  auto waiting_update = ReceiveWordchain(host.stream, "gameState");
+  ASSERT_TRUE(waiting_update.has_value());
+  const auto& waiting_view = waiting_update->as_gameState_or_null()->view;
+  EXPECT_EQ(waiting_view.phase, "waiting");
+  EXPECT_EQ(waiting_view.runners.size(), 2u);
+
+  hub_->SweepClocksOnce();
+  now_ms_ += kQuickStartOverdueMs;
+  hub_->SweepClocksOnce();
+  ASSERT_TRUE(ReceiveWordchain(host.stream, "gameStarted").has_value());
+  auto update = ReceiveWordchain(host.stream, "gameState");
+  ASSERT_TRUE(update.has_value());
+  const auto& race = update->as_gameState_or_null()->view;
+  ASSERT_TRUE(race.start.has_value());
+  EXPECT_EQ(race.start->size(), 3u);
+  EXPECT_EQ(race.startedAtMs, kT0 + kQuickStartOverdueMs + kQuickCountdownMs);
 }
 
 TEST_F(WordchainFixture, AFinishOnParWinsTheRaceAndShowsEveryLadder) {

@@ -131,6 +131,19 @@ TEST(RaceEnd, AFinishOnParEndsTheRaceAtOnce) {
   EXPECT_FALSE(race.play(0, "cord", Dict(), kT0 + 2000).ok());
 }
 
+TEST(RaceEnd, HeadsUpFirstFinishWinsEvenWithTheOpponentOnPar) {
+  auto opened = Race::open({"ann", "bob"}, kPuzzle, kT0, kMinute, 0, /*first_finish_wins=*/true);
+  ASSERT_TRUE(opened.ok());
+  Race race = Play(*opened, 1, {"cord", "card", "ward"});
+  race = Play(race, 0, kLong, kT0 + 5000);
+  EXPECT_EQ(race.ending(), Ending::kFinished);
+  EXPECT_EQ(race.winners(), (Words{"ann"}));
+  EXPECT_EQ(race.players(), (Words{"ann", "bob"}));
+  EXPECT_EQ(race.runners()[1].ladder, (Words{"cord", "card", "ward"}));
+  EXPECT_FALSE(race.play(1, "warm", Dict(), kT0 + 5000).ok());
+  EXPECT_FALSE(race.retract(1, kT0 + 5000).ok());
+}
+
 TEST(RaceEnd, EndsWhenEveryoneFinishesFewestWordsWins) {
   Race race = Play(Open(), 0, kLong, kT0 + 1000);
   EXPECT_FALSE(race.isOver());

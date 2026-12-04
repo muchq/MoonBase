@@ -57,6 +57,16 @@ absl::StatusOr<wordchain_race::Puzzle> PickFor(const Adapter<Table>::Start& star
   return puzzle;
 }
 
+std::optional<Refusal> RaceLengthRefusal(std::optional<int> letters) {
+  if (!letters.has_value() ||
+      (*letters >= wordchain_race::kMinLetters && *letters <= wordchain_race::kMaxLetters)) {
+    return std::nullopt;
+  }
+  return Refusal{RejectKind::kInvalid,
+                 absl::StrCat("a race is ", wordchain_race::kMinLetters, " to ",
+                              wordchain_race::kMaxLetters, " letters")};
+}
+
 // The races `player_id` has won at the table.
 int WinsOf(const Table& table, const std::string& player_id) {
   return static_cast<int>(std::count_if(
@@ -112,11 +122,17 @@ moonbase::games::WordchainView Adapter<Table>::ViewOf(const TableContext& contex
     view.phase = "waiting";
     if (context.terms.has_value()) {
       const auto& terms = std::get<WordchainTerms>(*context.terms);
-      moonbase::games::WordchainSeekState seek;
-      if (terms.letters != 0) seek.letters = terms.letters;
-      seek.deadlineMs = terms.deadline_ms;
-      seek.expired = terms.expired;
-      view.seek = std::move(seek);
+      if (terms.deadline_ms == 0) {
+        moonbase::games::WordchainInviteRace invite;
+        if (terms.letters != 0) invite.letters = terms.letters;
+        view.invite = std::move(invite);
+      } else {
+        moonbase::games::WordchainSeekState seek;
+        if (terms.letters != 0) seek.letters = terms.letters;
+        seek.deadlineMs = terms.deadline_ms;
+        seek.expired = terms.expired;
+        view.seek = std::move(seek);
+      }
     }
     view.racesPlayed = 0;
     for (const std::string& id : context.roster) {
@@ -186,34 +202,24 @@ std::vector<moonbase::games::GameEvents> Adapter<Table>::GamesEnded(const Table&
 Action<Table, Adapter<Table>::Start> Adapter<Table>::Decode(const Move& move, const std::string&) {
   using RaceTransition = Transition<Table>;
   if (const auto* start = move.as_startGame_or_null()) {
+    if (auto refusal = RaceLengthRefusal(start->letters)) return *std::move(refusal);
     Start named;
     if (start->letters.has_value()) named.letters = *start->letters;
     if (start->seconds.has_value()) named.duration_ms = int64_t{*start->seconds} * 1000;
-    if (named.letters < wordchain_race::kMinLetters ||
-        named.letters > wordchain_race::kMaxLetters) {
-      return Refusal{RejectKind::kInvalid, absl::StrCat("a race is ", wordchain_race::kMinLetters,
-                                                        " to ", wordchain_race::kMaxLetters,
-                                                        " letters")};
-    }
     if (named.duration_ms < 60'000 || named.duration_ms > 600'000) {
       return Refusal{RejectKind::kInvalid, "a race runs 60 to 600 seconds"};
     }
     return StartGame<Start>{named, /*next_game=*/true};
   }
   if (const auto* seek = move.as_seek_or_null()) {
-    WordchainTerms terms;
-    if (seek->letters.has_value()) {
-      if (*seek->letters < wordchain_race::kMinLetters ||
-          *seek->letters > wordchain_race::kMaxLetters) {
-        return Refusal{RejectKind::kInvalid,
-                       absl::StrCat("a race is ", wordchain_race::kMinLetters, " to ",
-                                    wordchain_race::kMaxLetters, " letters")};
-      }
-      terms.letters = *seek->letters;
-    }
-    return Seek{terms};
+    if (auto refusal = RaceLengthRefusal(seek->letters)) return *std::move(refusal);
+    return Seek{WordchainTerms{.letters = seek->letters.value_or(0)}};
   }
   if (move.as_createGame_or_null() != nullptr) return CreateTable{};
+  if (const auto* invite = move.as_createInviteRace_or_null()) {
+    if (auto refusal = RaceLengthRefusal(invite->letters)) return *std::move(refusal);
+    return CreateTable{HostedTerms(WordchainTerms{.letters = invite->letters.value_or(0)})};
+  }
   if (const auto* join = move.as_joinGame_or_null()) return JoinTable{join->gameId};
   if (move.as_leaveGame_or_null() != nullptr) return LeaveTable{};
   if (const auto* play = move.as_play_or_null()) {
@@ -237,7 +243,7 @@ absl::StatusOr<Table> Adapter<Table>::Open(const OpenContext& context, const Sta
   auto puzzle = PickFor(start, WordchainSeed(deck));
   if (!puzzle.ok()) return puzzle.status();
   return Table::open(context.roster, *std::move(puzzle), context.now_ms, start.duration_ms,
-                     start.start_delay_ms);
+                     start.start_delay_ms, start.first_finish_wins);
 }
 
 std::optional<StartGame<Adapter<Table>::Start>> Adapter<Table>::FilledStart(
@@ -245,6 +251,7 @@ std::optional<StartGame<Adapter<Table>::Start>> Adapter<Table>::FilledStart(
   if (!terms.has_value()) return std::nullopt;
   Start start;
   start.start_delay_ms = kQuickCountdownMs;
+  start.first_finish_wins = true;
   if (const int letters = std::get<WordchainTerms>(*terms).letters; letters != 0) {
     start.letters = letters;
   }
@@ -280,7 +287,8 @@ absl::StatusOr<Table> Adapter<Table>::Next(const Table& table, const Start& star
                                            const MoveContext& context) {
   auto puzzle = PickFor(start, WordchainSeed(context.deck()));
   if (!puzzle.ok()) return puzzle.status();
-  return table.next(*std::move(puzzle), context.now_ms, start.duration_ms, start.start_delay_ms);
+  const int64_t delay = table.race().firstFinishWins() ? kQuickCountdownMs : start.start_delay_ms;
+  return table.next(*std::move(puzzle), context.now_ms, start.duration_ms, delay);
 }
 
 std::string Adapter<Table>::Serialize(const Table& engine) {

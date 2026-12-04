@@ -40,9 +40,16 @@ struct GameFeedback: Sendable {
         #if os(iOS)
         guard let haptic = GameHaptic.cue(for: sounds) else { return }
         performSound { GameSoundPlayer.shared.play(sounds) }
+        playHaptic(haptic)
+        #endif
+    }
+
+    @MainActor
+    func playHaptic(_ haptic: GameHaptic) {
+        #if os(iOS)
         performHaptic {
             switch haptic {
-            case .step:
+            case .step, .countdown:
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             case .undo:
                 UISelectionFeedbackGenerator().selectionChanged()
@@ -61,7 +68,7 @@ struct GameFeedback: Sendable {
 }
 
 enum GameHaptic: Equatable {
-    case step, undo, refusal, success, timeout, raceFinished
+    case step, undo, refusal, success, timeout, raceFinished, countdown
 
     static func cue(for sounds: [GameSound]) -> Self? {
         // A final rung and a race result can arrive together. Play one success cue.

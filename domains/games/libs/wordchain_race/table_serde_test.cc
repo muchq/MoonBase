@@ -45,6 +45,7 @@ void ExpectSame(const Table& a, const Table& b) {
   EXPECT_EQ(a.race().startedMs(), b.race().startedMs());
   EXPECT_EQ(a.race().deadlineMs(), b.race().deadlineMs());
   EXPECT_EQ(a.race().ending(), b.race().ending());
+  EXPECT_EQ(a.race().firstFinishWins(), b.race().firstFinishWins());
   EXPECT_EQ(a.scoreSheet(), b.scoreSheet());
   EXPECT_EQ(a.isOver(), b.isOver());
   EXPECT_EQ(a.endedByClose(), b.endedByClose());
@@ -63,6 +64,22 @@ TEST(TableSerde, RoundTripsAScoredRaceWithItsFinishesAndLeaver) {
   ASSERT_TRUE(back.ok()) << back.status();
   ExpectSame(*back, table);
   EXPECT_EQ(back->race().winners(), (std::vector<std::string>{"ann"}));
+}
+
+TEST(TableSerde, HeadsUpResultsAndRematchesKeepTheFirstFinishRule) {
+  auto table = Table::open({"ann", "bob"}, kPuzzle, kT0, 60'000, 0, /*first_finish_wins=*/true);
+  ASSERT_TRUE(table.ok());
+  auto over = table->inRace([](const Race& race) {
+    return Play(race, 0, {"cord", "card", "ward", "wart", "warm"});
+  });
+  ASSERT_TRUE(over.ok());
+  EXPECT_EQ(over->race().ending(), Ending::kFinished);
+  auto back = deserializeTable(serializeTable(*over));
+  ASSERT_TRUE(back.ok()) << back.status();
+  ExpectSame(*back, *over);
+  auto rematch = back->next(kPuzzle, kT0 + 60'000, 60'000);
+  ASSERT_TRUE(rematch.ok());
+  EXPECT_TRUE(rematch->race().firstFinishWins());
 }
 
 TEST(TableSerde, RoundTripsATableClosedByLeave) {

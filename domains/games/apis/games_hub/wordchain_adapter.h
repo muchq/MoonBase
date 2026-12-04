@@ -16,13 +16,14 @@ struct Adapter<wordchain_race::Table> {
   using Move = moonbase::games::WordchainMove;
   using Update = moonbase::games::WordchainUpdate;
   using View = moonbase::games::WordchainView;
-  /// A quick race's seek.
+  /// A heads-up race's seek or invite.
   using Terms = WordchainTerms;
   /// The race a startGame names; a quick race's counts down first.
   struct Start {
     int letters = 4;
     int64_t duration_ms = 180'000;
     int64_t start_delay_ms = 0;
+    bool first_finish_wins = false;
   };
   static constexpr GameKind kKind = GameKind::kWordchain;
   static constexpr std::string_view kName = "wordchain";
@@ -33,8 +34,9 @@ struct Adapter<wordchain_race::Table> {
   static constexpr bool kOpenStartsAGame = true;
 
   static constexpr std::string_view kCommandSeries = "wordchain_commands";
-  static constexpr std::array<std::string_view, 7> kCommands = {
-      "createGame", "joinGame", "startGame", "leaveGame", "play", "retract", "seek"};
+  static constexpr std::array<std::string_view, 8> kCommands = {
+      "createGame", "createInviteRace", "joinGame", "startGame", "leaveGame", "play", "retract",
+      "seek"};
   static constexpr std::string_view kEventSeries = "wordchain_events";
   static constexpr std::array<std::string_view, 6> kEvents = {
       "gameJoined", "gameState", "gameCreated", "gameStarted", "gameEnded", "gameLeft"};
@@ -99,11 +101,11 @@ struct Adapter<wordchain_race::Table> {
   static absl::StatusOr<wordchain_race::Table> Open(const OpenContext& context,
                                                     const Start& start,
                                                     std::deque<cards::Card> deck);
-  /// A seek's table starts once its second seat fills, on its letters,
+  /// A heads-up table starts once its second seat fills, on its letters,
   /// after a 3 s countdown.
   static std::optional<StartGame<Start>> FilledStart(const std::optional<HostedTerms>& terms,
                                                      const std::optional<EventTag>&);
-  /// A seek's table is heads-up.
+  /// A seek or invite seats two players.
   static std::size_t SeatsFor(const std::optional<HostedTerms>& terms) {
     return terms.has_value() ? 2 : kMaxSeats;
   }

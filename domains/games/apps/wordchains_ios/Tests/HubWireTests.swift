@@ -23,7 +23,8 @@ final class HubWireTests: XCTestCase {
     }
 
     func testWordchainMovesRideTheirEnvelope() {
-        XCTAssertEqual(text(.wordchain(.createGame)), #"{"event":"wordchain","payload":{"move":{"createGame":{}}}}"#)
+        XCTAssertEqual(text(.wordchain(.createInviteRace(letters: nil))), #"{"event":"wordchain","payload":{"move":{"createInviteRace":{}}}}"#)
+        XCTAssertEqual(text(.wordchain(.createInviteRace(letters: 5))), #"{"event":"wordchain","payload":{"move":{"createInviteRace":{"letters":5}}}}"#)
         XCTAssertEqual(text(.wordchain(.joinGame("W1"))), #"{"event":"wordchain","payload":{"move":{"joinGame":{"gameId":"W1"}}}}"#)
         XCTAssertEqual(text(.wordchain(.startGame(letters: 5))), #"{"event":"wordchain","payload":{"move":{"startGame":{"letters":5}}}}"#)
         XCTAssertEqual(text(.wordchain(.leaveGame)), #"{"event":"wordchain","payload":{"move":{"leaveGame":{}}}}"#)

@@ -69,7 +69,7 @@ enum HubEndpoints {
 // MARK: - Commands
 
 enum WordchainMove: Equatable {
-    case createGame
+    case createInviteRace(letters: Int?)
     case joinGame(String)
     /// The first race once two are seated, and each next once one is over;
     /// the hub's default clock (180 s).
@@ -106,7 +106,8 @@ enum HubCommand: Equatable {
 
     private static func move(_ move: WordchainMove) -> [String: Any] {
         switch move {
-        case .createGame: return ["createGame": [String: Any]()]
+        case let .createInviteRace(letters):
+            return ["createInviteRace": letters.map { ["letters": $0] } ?? [String: Any]()]
         case let .joinGame(gameId): return ["joinGame": ["gameId": gameId]]
         case let .startGame(letters): return ["startGame": ["letters": letters]]
         case .leaveGame: return ["leaveGame": [String: Any]()]
@@ -159,15 +160,14 @@ enum WordchainPhase: String, Decodable, Equatable {
 }
 
 enum WordchainEnding: String, Decodable, Equatable {
-    /// finished: everyone seated finished, or one did on par; timeout:
+    /// finished: a runner reached the target; timeout:
     /// the clock ran out; leave: too few seats stayed.
     case finished, timeout, leave
 }
 
 struct WordchainResult: Decodable, Equatable {
     let ending: WordchainEnding
-    /// The fewest words, then the earliest finish; several share a win,
-    /// none when nobody finished.
+    /// The first finisher in a heads-up race. Regular room races can share a win.
     let winners: [String]
 }
 
@@ -215,8 +215,13 @@ struct WordchainView: Decodable, Equatable {
     var solution: [String]? = nil
     /// A quick race's table looking for its second seat.
     var seek: WordchainSeek? = nil
+    var invite: WordchainInviteRace? = nil
 
     var isPractice: Bool { practice == true }
+}
+
+struct WordchainInviteRace: Decodable, Equatable {
+    let letters: Int?
 }
 
 /// A wordchain update, as much of it as the app acts on.

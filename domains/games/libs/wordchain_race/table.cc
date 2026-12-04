@@ -65,7 +65,7 @@ bool Ahead(const Runner& a, const Runner& b) {
 }  // namespace
 
 absl::StatusOr<Race> Race::open(std::vector<std::string> players, Puzzle puzzle, int64_t now_ms,
-                                int64_t duration_ms, int64_t start_delay_ms) {
+                                int64_t duration_ms, int64_t start_delay_ms, bool first_finish_wins) {
   if (absl::Status s = CheckIds(players, 1); !s.ok()) return s;
   if (absl::Status s = CheckPuzzle(puzzle); !s.ok()) return s;
   if (duration_ms <= 0) return absl::InvalidArgumentError("a race needs a clock");
@@ -74,11 +74,12 @@ absl::StatusOr<Race> Race::open(std::vector<std::string> players, Puzzle puzzle,
   std::vector<Runner> runners;
   for (std::string& id : players) runners.push_back(Runner{std::move(id), {}, std::nullopt, false});
   return Race(std::move(puzzle), std::move(runners), started_ms, started_ms + duration_ms,
-              std::nullopt);
+              std::nullopt, first_finish_wins);
 }
 
 absl::StatusOr<Race> Race::restore(Puzzle puzzle, std::vector<Runner> runners, int64_t started_ms,
-                                   int64_t deadline_ms, std::optional<Ending> ending) {
+                                   int64_t deadline_ms, std::optional<Ending> ending,
+                                   bool first_finish_wins) {
   if (absl::Status s = CheckPuzzle(puzzle); !s.ok()) return s;
   std::vector<std::string> ids;
   for (const Runner& runner : runners) ids.push_back(runner.player_id);
@@ -101,7 +102,8 @@ absl::StatusOr<Race> Race::restore(Puzzle puzzle, std::vector<Runner> runners, i
       return absl::InvalidArgumentError(absl::StrCat(runner.player_id, "'s finish disagrees"));
     }
   }
-  Race race(std::move(puzzle), std::move(runners), started_ms, deadline_ms, std::nullopt);
+  Race race(std::move(puzzle), std::move(runners), started_ms, deadline_ms, std::nullopt,
+            first_finish_wins);
   // Play ends a race as kFinished exactly when it settles, and a race in
   // play has not. The clock and a close end only one that had not, but a
   // leave afterwards can settle it still: so a timeout or a leave may sit
@@ -123,10 +125,13 @@ int Race::runnerOf(int seat) const {
 }
 
 std::optional<Ending> Race::settled() const {
-  const bool on_par = std::any_of(runners_.begin(), runners_.end(), [&](const Runner& r) {
-    return r.finished_ms.has_value() && static_cast<int>(r.ladder.size()) <= puzzle_.optimal - 1;
+  const bool winning_finish = std::any_of(runners_.begin(), runners_.end(), [&](const Runner& r) {
+    return r.finished_ms.has_value() &&
+           (first_finish_wins_ || static_cast<int>(r.ladder.size()) <= puzzle_.optimal - 1);
   });
-  if (on_par || std::all_of(runners_.begin(), runners_.end(), Done)) return Ending::kFinished;
+  if (winning_finish || std::all_of(runners_.begin(), runners_.end(), Done)) {
+    return Ending::kFinished;
+  }
   return std::nullopt;
 }
 
@@ -247,9 +252,10 @@ RaceScore ScoreOf(const Race& finished) {
 }
 
 absl::StatusOr<Table> Table::open(std::vector<std::string> players, Puzzle puzzle, int64_t now_ms,
-                                  int64_t duration_ms, int64_t start_delay_ms) {
-  auto race =
-      Race::open(std::move(players), std::move(puzzle), now_ms, duration_ms, start_delay_ms);
+                                  int64_t duration_ms, int64_t start_delay_ms,
+                                  bool first_finish_wins) {
+  auto race = Race::open(std::move(players), std::move(puzzle), now_ms, duration_ms, start_delay_ms,
+                         first_finish_wins);
   if (!race.ok()) return race.status();
   return Table(*std::move(race), {}, false, false);
 }
@@ -288,7 +294,8 @@ absl::StatusOr<Table> Table::next(Puzzle puzzle, int64_t now_ms, int64_t duratio
                                   int64_t start_delay_ms) const {
   if (closed_) return absl::FailedPreconditionError("the table is closed");
   if (!race_.isOver()) return absl::FailedPreconditionError("a race is in play");
-  auto race = Race::open(race_.players(), std::move(puzzle), now_ms, duration_ms, start_delay_ms);
+  auto race = Race::open(race_.players(), std::move(puzzle), now_ms, duration_ms, start_delay_ms,
+                         race_.firstFinishWins());
   if (!race.ok()) return race.status();
   return Table(*std::move(race), score_sheet_, false, false);
 }

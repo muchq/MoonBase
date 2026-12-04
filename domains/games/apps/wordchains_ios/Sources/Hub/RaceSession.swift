@@ -14,12 +14,14 @@ struct RaceState: Equatable {
     var sending = false
     /// A table asked for and not yet arrived.
     var opening = false
-    /// The last thing to tell the player: the hub's reason for a refusal.
+    /// The last thing to tell the player, including the reason for a refusal.
     var notice: String?
     /// Counts refused word actions, even when the reason stays the same.
     private(set) var wordRefusals = 0
     /// The letters the last quick race sought; nil for any.
     var seekLetters: Int?
+    /// The letters chosen for a race created in a friend room.
+    var inviteLetters: Int?
 
     /// In the hub's quick race pool, rather than a room of one's own.
     var inQuickRace: Bool { room?.roomId == HubEndpoints.quickRoomId }
@@ -63,10 +65,9 @@ struct RaceState: Equatable {
             table = nil
             settle()
         case let .commandRejected(reason):
-            if sending { wordRefusals += 1 }
+            reject(reason, word: sending)
             roomRequest = nil
             settle()
-            notice = reason
         case let .wordchain(.view(view)):
             // A broadcast about another runner can arrive before the hub
             // answers our word. Keep waiting while our own rung is unchanged.
@@ -90,6 +91,11 @@ struct RaceState: Equatable {
     mutating func settle() {
         sending = false
         opening = false
+    }
+
+    mutating func reject(_ reason: String, word: Bool) {
+        notice = reason
+        if word { wordRefusals += 1 }
     }
 }
 
@@ -237,7 +243,9 @@ final class RaceSession {
 
     // MARK: - The room
 
-    func createRoom() { requestRoom(.create, command: .createRoom) }
+    func createRoom(letters: Int? = nil) {
+        requestRoom(.create, command: .createRoom, inviteLetters: letters)
+    }
 
     /// Room codes are typed as the web lobby shows them.
     func joinRoom(_ code: String) {
@@ -251,8 +259,11 @@ final class RaceSession {
 
     func leaveRoom() { requestRoom(.leave, command: .leaveRoom) }
 
-    private func requestRoom(_ request: RaceState.RoomRequest, command: HubCommand) {
+    private func requestRoom(
+        _ request: RaceState.RoomRequest, command: HubCommand, inviteLetters: Int? = nil
+    ) {
         guard connection == .connected, state.roomRequest == nil else { return }
+        if request == .create { state.inviteLetters = inviteLetters }
         state.roomRequest = request
         state.notice = nil
         transport.send(command)
@@ -277,7 +288,7 @@ final class RaceSession {
         if let race = state.availableRace {
             command = .joinGame(race.gameId)
         } else if createIfEmpty, state.raceTables.isEmpty {
-            command = .createGame
+            command = .createInviteRace(letters: state.inviteLetters)
         } else {
             return
         }
@@ -299,10 +310,20 @@ final class RaceSession {
 
     func start(letters: Int) { transport.send(.wordchain(.startGame(letters: letters))) }
 
+    /// Whether the submission was handled and the editor can clear it.
     @discardableResult
     func play(_ typed: String) -> Bool {
         let word = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard connection == .connected, !state.sending, !word.isEmpty else { return false }
+        guard connection == .connected, !state.sending, !word.isEmpty,
+              let letters = state.table?.start?.count else { return false }
+        guard word.count == letters else {
+            state.reject("Must be \(letters) letters", word: true)
+            return true
+        }
+        guard word.allSatisfy({ $0.isASCII && $0.isLetter }) else {
+            state.reject("Use letters A–Z", word: true)
+            return true
+        }
         state.sending = true
         transport.send(.wordchain(.play(word)))
         return true

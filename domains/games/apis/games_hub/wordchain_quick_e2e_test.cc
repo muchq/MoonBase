@@ -223,6 +223,37 @@ TEST_F(QuickRaceFixture, TwoSeeksMeetAndTheRaceStartsByItselfThreeSecondsLater) 
   ASSERT_EQ(lines.size(), 1u);
   EXPECT_NE(lines[0].find(R"("event":"game_started")"), std::string::npos) << lines[0];
   EXPECT_NE(lines[0].find(R"("variant":"wordchain","players":2)"), std::string::npos) << lines[0];
+
+  auto row = store_->LoadGame(std::string(kQuickRoomId), anns->gameId);
+  ASSERT_TRUE(row.ok() && row->has_value() && (*row)->state.has_value());
+  EXPECT_TRUE(std::get<wordchain_race::Table>(*(*row)->state).race().firstFinishWins());
+  ASSERT_TRUE(NextView(*bob).has_value());
+  for (std::size_t i = 2; i < ladder->size(); ++i) {
+    ASSERT_TRUE(ann->stream.Send(Play((*ladder)[i])).ok());
+    played = NextView(*ann);
+    ASSERT_TRUE(played.has_value());
+    auto opponent = NextView(*bob);
+    ASSERT_TRUE(opponent.has_value());
+    if (i + 1 == ladder->size()) EXPECT_EQ(opponent->phase, "over");
+  }
+  for (Seat* seat : {&*ann, &*bob}) {
+    auto ended = ReceiveWordchain(seat->stream, "gameEnded");
+    ASSERT_TRUE(ended.has_value());
+    EXPECT_EQ(ended->as_gameEnded_or_null()->result.winners,
+              (std::vector<std::string>{ann->player_id}));
+  }
+  ASSERT_TRUE(bob->stream.Send(Play((*ladder)[1])).ok());
+  EXPECT_EQ(ReasonOf(bob->stream), "between races");
+
+  ASSERT_TRUE(bob->stream.Send(Start()).ok());
+  for (Seat* seat : {&*ann, &*bob}) {
+    auto rematch = NextView(*seat);
+    ASSERT_TRUE(rematch.has_value());
+    EXPECT_EQ(rematch->phase, "racing");
+    EXPECT_EQ(rematch->startedAtMs, now_ms_.load() + kQuickCountdownMs);
+  }
+  ASSERT_TRUE(ann->stream.Send(Play((*ladder)[1])).ok());
+  EXPECT_EQ(ReasonOf(ann->stream), "the race starts in a moment");
 }
 
 TEST_F(QuickRaceFixture, AThirdSeekOpensATableOfItsOwn) {

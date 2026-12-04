@@ -6,8 +6,8 @@ import FoundationNetworking
 @testable import WordChains
 
 // What the app does with each frame the hub sends, and what it sends for
-// each thing the player does. The hub is the rules: nothing here checks a
-// word, only what the views and refusals say.
+// each thing the player does. The client validates the input's shape before
+// the hub checks whether it is a legal move.
 
 private func runner(_ id: String, words: Int = 0, ladder: [String]? = nil, finishedAtMs: Int64? = nil, left: Bool = false, wins: Int = 0) -> WordchainRunner {
     WordchainRunner(playerId: id, words: words, finishedAtMs: finishedAtMs, left: left, ladder: ladder, wins: wins)
@@ -179,6 +179,27 @@ final class RaceSessionTests: XCTestCase {
         }
     }
 
+    func testWrongLengthAndUnsupportedCharactersAreRejectedLocally() {
+        MainActor.assumeIsolated {
+            let (session, transport) = mount()
+            transport.events?.frame(.wordchain(.view(view())))
+
+            XCTAssertTrue(session.play("  sailed  "), "The editor can clear a locally refused word")
+            XCTAssertEqual(session.state.notice, "Must be 4 letters")
+            XCTAssertEqual(session.state.wordRefusals, 1)
+
+            XCTAssertTrue(session.play("cat"))
+            XCTAssertEqual(session.state.notice, "Must be 4 letters")
+            XCTAssertEqual(session.state.wordRefusals, 2)
+
+            XCTAssertTrue(session.play("café"))
+            XCTAssertEqual(session.state.notice, "Use letters A–Z")
+            XCTAssertEqual(session.state.wordRefusals, 3)
+            XCTAssertFalse(session.state.sending)
+            XCTAssertTrue(transport.sent.isEmpty)
+        }
+    }
+
     func testARoomCodeIsJoinedAsTheWebTypesIt() {
         MainActor.assumeIsolated {
             let (session, transport) = mount()
@@ -193,13 +214,13 @@ final class RaceSessionTests: XCTestCase {
     func testCreatingARoomPreparesItsRaceExactlyOnce() {
         MainActor.assumeIsolated {
             let (session, transport) = mount()
-            session.createRoom()
-            session.createRoom()
+            session.createRoom(letters: 5)
+            session.createRoom(letters: 3)
             XCTAssertEqual(transport.sent, [.createRoom])
 
             transport.events?.frame(.roomState(room()))
             transport.events?.frame(.roomState(room()))
-            XCTAssertEqual(transport.sent, [.createRoom, .wordchain(.createGame)])
+            XCTAssertEqual(transport.sent, [.createRoom, .wordchain(.createInviteRace(letters: 5))])
             XCTAssertTrue(session.state.opening)
 
             transport.events?.frame(.wordchain(.view(view(.waiting))))
@@ -241,16 +262,16 @@ final class RaceSessionTests: XCTestCase {
             session.prepareRace()
             transport.events?.frame(.commandRejected("Try again"))
             transport.events?.frame(.roomState(room()))
-            XCTAssertEqual(transport.sent, [.joinRoom("AB12"), .wordchain(.createGame)])
+            XCTAssertEqual(transport.sent, [.joinRoom("AB12"), .wordchain(.createInviteRace(letters: nil))])
             XCTAssertFalse(session.state.opening)
             session.prepareRace()
-            XCTAssertEqual(transport.sent.last, .wordchain(.createGame))
+            XCTAssertEqual(transport.sent.last, .wordchain(.createInviteRace(letters: nil)))
             XCTAssertTrue(session.state.opening)
 
             transport.events?.frame(.commandRejected("Try again"))
             let race = HubGameSummary(gameId: "W1", game: "wordchain", status: "waiting", playerCount: 1)
             transport.events?.frame(.roomState(room(games: [race])))
-            XCTAssertEqual(transport.sent, [.joinRoom("AB12"), .wordchain(.createGame), .wordchain(.createGame)])
+            XCTAssertEqual(transport.sent, [.joinRoom("AB12"), .wordchain(.createInviteRace(letters: nil)), .wordchain(.createInviteRace(letters: nil))])
             session.prepareRace()
             XCTAssertEqual(transport.sent.last, .wordchain(.joinGame("W1")))
             XCTAssertNil(session.state.notice)
@@ -405,7 +426,7 @@ final class RaceSessionTests: XCTestCase {
             transport.events?.frame(.roomState(room()))
             transport.events?.frame(.wordchain(.view(view(.closed))))
             session.prepareRace()
-            XCTAssertEqual(transport.sent, [.wordchain(.createGame)])
+            XCTAssertEqual(transport.sent, [.wordchain(.createInviteRace(letters: nil))])
             XCTAssertTrue(session.state.opening)
             XCTAssertEqual(session.state.room?.roomId, "AB12")
         }

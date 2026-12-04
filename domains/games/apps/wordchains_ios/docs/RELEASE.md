@@ -16,6 +16,18 @@ The iOS release pipeline mirrors the wordchains CLI release process:
    `fastlane pilot` using the App Store Connect API key (skipped with a warning
    until the secrets are configured)
 
+### Multiplayer rollout for 1.0.3
+
+Deploy the updated [games hub](../../../apis/games_hub/README.md) before
+distributing 1.0.3 through TestFlight or the App Store. Race Friends creates
+its two-player table with the hub's new `createInviteRace` command.
+
+Use a hub build that understands `firstFinishWins` for a rollback after
+heads-up races have run. Older builds fail to load the table when the stored
+result shows the first player finished over par while the other player was
+still racing. If a compatible rollback build is unavailable, roll forward
+with a hub fix.
+
 ## Testing Before Publication
 
 ### Run unit tests (fastest)
@@ -103,11 +115,14 @@ Before submitting to the App Store, verify these scenarios:
 - [ ] **Dark mode** — colors remain readable in dark appearance
 - [ ] **Quick race — seek** — choose Any/3/4/5 letters, start looking, verify the waiting ladder and 90-second ring/countdown, then tap Back and confirm matchmaking ends
 - [ ] **Quick race — expiry** — let the seek expire, verify “Nobody came. Keep looking?”, retry with Keep looking, and exit with Back
-- [ ] **Quick race — match** — match a second player, verify the opponent announcement and 3–2–1 countdown lead into the race; check VoiceOver and Reduce Motion
-- [ ] **Race friends** — create a room, join it from the web lobby (muchq.com/games) by
-  its code, join the iOS-created race from the web, race to the end, then choose Next race; a
-  refused word shows the hub's reason; backgrounding and returning keeps the seat;
-  alone in the room, **Practice** races with no wins, and a join ends it
+- [ ] **Quick race — match** — match a second player, verify the opponent announcement and 3–2–1 countdown lead into the race. Check VoiceOver and Reduce Motion. On iPhone, feel a light tick at each count and distinct feedback for the winner, the other player, and a timeout. Repeat with Haptics off and verify the phone stays quiet.
+- [ ] **Race friends** — create a room, copy the invite code, and join with that
+  code on a second device. Both players see the countdown. The first to reach
+  the target ends the race for both, and either player can choose Next race.
+  A refused word shows the hub's reason, and backgrounding and returning keeps the seat.
+- [ ] **Race Friends on the web** — open [the web lobby](https://muchq.com/games),
+  enter the code from the iOS host, and join its race. Both clients start after
+  the countdown and show the first finisher's result.
 - [ ] **Leaving races** — Back asks for confirmation in an active race. Verify that
   leaving returns to the menu and releases the seat. To switch friend rooms, return
   to the menu, open Race friends, and enter the new code.

@@ -1,12 +1,17 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// The friends room and its race share one screen. Quick races use the
 /// separate matchmaking flow.
 struct RaceLobbyView: View {
     @State private var session = RaceSession(transport: Self.makeTransport())
     @State private var code = ""
-    /// The quick race's letters; nil for any.
-    @State private var quickLetters: Int?
+    /// The race's letters; nil for any.
+    @State private var letters: Int?
     @State private var backgrounded = false
     @State private var confirmingLeave = false
     @Environment(\.dismiss) private var dismiss
@@ -14,10 +19,10 @@ struct RaceLobbyView: View {
 
     var body: some View {
         ZStack {
-            if session.state.inQuickRace {
-                quickRace
-            } else if let table = session.state.table {
-                RaceTableView(session: session, table: table, onBack: backToMenu)
+            if let table = session.state.table {
+                race(table)
+            } else if session.state.inQuickRace {
+                ProgressView("Finding a player…")
             } else {
                 lobby
             }
@@ -86,20 +91,15 @@ struct RaceLobbyView: View {
         }
     }
 
-    /// In the pool: the waiting screen until the race's first word, then
-    /// the race table.
-    private var quickRace: some View {
+    private func race(_ table: WordchainView) -> some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { context in
             let now = Int64(context.date.timeIntervalSince1970 * 1000)
-            if let table = session.state.table {
-                if QuickRace(view: table, viewer: session.state.playerId ?? "").waits(nowMs: now) {
-                    QuickRaceView(session: session, table: table, nowMs: now)
-                } else {
-                    RaceTableView(session: session, table: table, onBack: backToMenu)
-                }
+            let waiting = session.state.inQuickRace || table.invite != nil || table.phase == .racing
+            if waiting, QuickRace(view: table, viewer: session.state.playerId ?? "").waits(nowMs: now) {
+                QuickRaceView(session: session, table: table, nowMs: now,
+                              roomCode: session.state.room?.roomId)
             } else {
-                // Between tables: a seek on its way, or the race's end.
-                ProgressView("Finding a player…")
+                RaceTableView(session: session, table: table, onBack: backToMenu)
             }
         }
     }
@@ -159,9 +159,7 @@ struct RaceLobbyView: View {
 
     private var noRoomCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Race someone new, heads-up: the hub finds you a player.")
-                .font(Theme.bodyFont)
-            Picker("Letters", selection: $quickLetters) {
+            Picker("Letters", selection: $letters) {
                 Text("Any").tag(Int?.none)
                 Text("3").tag(Int?.some(3))
                 Text("4").tag(Int?.some(4))
@@ -169,8 +167,10 @@ struct RaceLobbyView: View {
             }
             .pickerStyle(.segmented)
             .accessibilityLabel("Letters")
+            Text("Race a player found through matchmaking.")
+                .font(Theme.bodyFont)
             Button {
-                session.seek(letters: quickLetters)
+                session.seek(letters: letters)
             } label: {
                 Text("Quick race").frame(maxWidth: .infinity)
             }
@@ -178,19 +178,19 @@ struct RaceLobbyView: View {
             .disabled(!connected || busy)
 
             Divider()
-            Text("Create a room to race friends on the same ladder, or join with a room code.")
+            Text("Create an invite code to race a friend, or enter a code to join.")
                 .font(Theme.bodyFont)
             Button {
-                session.createRoom()
+                session.createRoom(letters: letters)
             } label: {
-                Text(session.state.roomRequest == .create ? "Creating room…" : "Create a room")
+                Text(session.state.roomRequest == .create ? "Creating code…" : "Create invite code")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
             .disabled(!connected || busy)
 
             HStack {
-                TextField("Room code", text: $code)
+                TextField("Invite code", text: $code)
                     .typedAs(.characters)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { if connected && !busy { session.joinRoom(code) } }
@@ -232,12 +232,14 @@ struct RaceLobbyView: View {
 
 struct RaceRoomInvite: View {
     let roomCode: String
-    var canInvite = true
+    @State private var copyExpiresAt: ContinuousClock.Instant?
+
+    private var copied: Bool { copyExpiresAt != nil }
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Room code").font(Theme.captionFont).foregroundStyle(.secondary)
+                Text("Invite code").font(Theme.captionFont).foregroundStyle(.secondary)
                 Text(roomCode)
                     .font(.system(.title2, design: .monospaced).weight(.bold))
                     .lineLimit(1)
@@ -245,10 +247,36 @@ struct RaceRoomInvite: View {
                     .accessibilityIdentifier("race-room-code")
             }
             Spacer()
-            if canInvite, let link = URL(string: "https://muchq.com/games/room/\(roomCode)") {
-                ShareLink(item: link) { Label("Invite friends", systemImage: "square.and.arrow.up") }
-                    .buttonStyle(.bordered)
+            Button {
+                #if canImport(UIKit)
+                UIPasteboard.general.string = roomCode
+                #elseif canImport(AppKit)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(roomCode, forType: .string)
+                #endif
+                copyExpiresAt = ContinuousClock.now.advanced(by: .seconds(3))
+                #if os(iOS)
+                AccessibilityNotification.Announcement("Invite code copied").post()
+                #endif
+            } label: {
+                Label {
+                    Text("Copy invite code")
+                } icon: {
+                    Image(systemName: "doc.on.doc")
+                        .opacity(copied ? 0 : 1)
+                        .overlay {
+                            if copied { Image(systemName: "checkmark") }
+                        }
+                }
             }
+            .buttonStyle(.bordered)
+            .accessibilityValue(copied ? "Copied" : "")
+        }
+        .onChange(of: roomCode) { _, _ in copyExpiresAt = nil }
+        .task(id: copyExpiresAt) {
+            guard let expiresAt = copyExpiresAt else { return }
+            try? await ContinuousClock().sleep(until: expiresAt, tolerance: nil)
+            if !Task.isCancelled, copyExpiresAt == expiresAt { copyExpiresAt = nil }
         }
     }
 }
