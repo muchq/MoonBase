@@ -251,3 +251,35 @@ tests:
               mountpoint: /
             exp_annotations:
               summary: / is over 90% full
+
+  # HostCpuStolen
+  - name: a fifth of the CPU stolen fires
+    interval: 1m
+    input_series:
+      - series: 'system_cpu_time_seconds_total{cpu="cpu0",state="steal"}'
+        values: '0+3x15 45+12x25'
+      - series: 'system_cpu_time_seconds_total{cpu="cpu1",state="steal"}'
+        values: '0+3x15 45+12x25'
+      - series: 'system_cpu_time_seconds_total{cpu="cpu0",state="idle"}'
+        values: '0+57x40'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HostCpuStolen
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: HostCpuStolen
+        exp_alerts:
+          - exp_annotations:
+              summary: the hypervisor is withholding over 10% of the host's CPU
+
+  - name: a steady twelfth of the CPU stolen does not fire
+    interval: 1m
+    input_series:
+      - series: 'system_cpu_time_seconds_total{cpu="cpu0",state="steal"}'
+        values: '0+5x60'
+      - series: 'system_cpu_time_seconds_total{cpu="cpu1",state="steal"}'
+        values: '0+5x60'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: HostCpuStolen
+        exp_alerts: []
