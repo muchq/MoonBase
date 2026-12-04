@@ -1,0 +1,24 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# Pairs of (source, shipped copy) that must stay identical.
+sh_test(
+    name = "word_lists_test",
+    size = "small",
+    srcs = ["word_lists_test.sh"],
+    args = [
+        "$(rootpath //domains/games/libs/wordchain_race:race_words)",
+        "$(rootpath public/play/words.txt)",
+        "$(rootpath //domains/games/libs/wordchain_race:common_words.txt)",
+        "$(rootpath public/play/common_words.txt)",
+        "$(rootpath //domains/games/libs/wordchain_race:SCOWL_COPYRIGHT)",
+        "$(rootpath public/play/SCOWL_COPYRIGHT)",
+    ],
+    data = [
+        "public/play/SCOWL_COPYRIGHT",
+        "public/play/common_words.txt",
+        "public/play/words.txt",
+        "//domains/games/libs/wordchain_race:SCOWL_COPYRIGHT",
+        "//domains/games/libs/wordchain_race:common_words.txt",
+        "//domains/games/libs/wordchain_race:race_words",
+    ],
+)

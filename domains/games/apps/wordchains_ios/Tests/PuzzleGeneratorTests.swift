@@ -40,4 +40,26 @@ final class PuzzleGeneratorTests: XCTestCase {
         XCTAssertTrue(ends.contains(puzzle.start), puzzle.start)
         XCTAssertTrue(ends.contains(puzzle.target), puzzle.target)
     }
+
+    // wordchains.uk/play deals the same daily puzzle; these vectors are
+    // DAILY_VECTORS in wordchains_site/test/game.test.mjs. Tokyo and London
+    // are where a naive local-day count would differ.
+    func testTheDailyPuzzleMatchesTheWebVersion() throws {
+        let generator = PuzzleGenerator(graph: graph)
+        let vectors: [(at: TimeInterval, zone: String, day: String, start: String, target: String)] = [
+            (1_700_000_000, "UTC", "2023-11-14", "hat", "dog"),
+            (1_700_000_000, "Asia/Tokyo", "2023-11-15", "hat", "dog"),
+            (1_700_017_200, "America/Los_Angeles", "2023-11-14", "hat", "dog"),
+            (1_796_385_600, "Europe/London", "2026-12-04", "bat", "cog"),
+            (1_796_385_600, "UTC", "2026-12-04", "cat", "dog"),
+        ]
+        for vector in vectors {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = try XCTUnwrap(TimeZone(identifier: vector.zone))
+            let date = Date(timeIntervalSince1970: vector.at)
+            let puzzle = try XCTUnwrap(generator.dailyPuzzle(difficulty: .easy, date: date, calendar: calendar))
+            XCTAssertEqual([puzzle.start, puzzle.target], [vector.start, vector.target], vector.zone)
+            XCTAssertEqual(DailyChallenge(date: date, difficulty: .easy, calendar: calendar).day, vector.day, vector.zone)
+        }
+    }
 }
