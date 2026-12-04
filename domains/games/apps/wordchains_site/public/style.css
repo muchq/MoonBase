@@ -180,6 +180,18 @@ h2 {
   font-weight: 650;
 }
 
+.origin {
+  max-width: 42rem;
+  padding-block: 0 clamp(2rem, 6vw, 4rem);
+}
+
+.origin p { margin-block: .5rem 1rem; }
+
+.origin a {
+  color: #3c2a71;
+  text-underline-offset: .2em;
+}
+
 .information {
   max-width: 42rem;
   padding-block: clamp(2rem, 6vw, 4rem);
