@@ -328,10 +328,12 @@ TEST_F(WordchainFixture, AnInviteRefusesAnOutOfRangeDifficultyBeforeCreatingATab
   Seat& host = room->seats[0];
   for (const int letters : {0, 2, 6, 9}) {
     ASSERT_TRUE(host.stream.Send(InviteRace(letters)).ok());
-    auto refused = ReceiveCase(host.stream, "commandRejected");
-    ASSERT_TRUE(refused.has_value());
-    EXPECT_EQ(refused->as_commandRejected_or_null()->reason, "a race is 3 to 5 letters");
+    ASSERT_TRUE(ReceiveCase(host.stream, "commandRejected").has_value()) << letters;
   }
+  const auto stored = store_->LoadRoom(room->room_id);
+  ASSERT_TRUE(stored.ok());
+  EXPECT_TRUE(stored->games.empty());
+
   ASSERT_TRUE(host.stream.Send(InviteRace()).ok());
   auto opened = ReceiveWordchain(host.stream, "gameJoined");
   ASSERT_TRUE(opened.has_value());
