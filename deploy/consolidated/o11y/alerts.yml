@@ -80,6 +80,15 @@ groups:
         annotations:
           summary: the kernel OOM-killed a process
 
+      # Time the hypervisor ran something else while this host had work: a
+      # burstable instance out of credits, or a noisy neighbour. No container
+      # throttle counter sees it; everything just gets slower.
+      - alert: HostCpuStolen
+        expr: avg(rate(system_cpu_time_seconds_total{state="steal"}[5m])) > 0.10
+        for: 10m
+        annotations:
+          summary: the hypervisor is withholding over 10% of the host's CPU
+
       - alert: HostDiskFilling
         expr: |
           sum by (device, mountpoint) (system_filesystem_usage_bytes{state="free"})
