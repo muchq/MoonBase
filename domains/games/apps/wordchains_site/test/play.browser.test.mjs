@@ -20,6 +20,7 @@ before(async () => {
   // Like the Worker's assets: /play/ serves play/index.html.
   server = createServer((req, res) => {
     let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    if (path === '/play') return res.writeHead(307, { location: '/play/' }).end();
     if (path.endsWith('/')) path += 'index.html';
     readFile(join(root, path), (err, body) => {
       if (err) return res.writeHead(404).end();
@@ -36,16 +37,19 @@ after(async () => {
   server?.close();
 });
 
+const SCOWL_TYPE = 'text/plain';
+
 const SIZES = { phone: devices['iPhone 13'], desktop: { viewport: { width: 1280, height: 800 } } };
 
-async function open(size, t) {
+async function open(size, t, { at } = {}) {
   const context = await browser.newContext(SIZES[size]);
+  if (at) await context.clock.setFixedTime(at);
   t.after(() => context.close());
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
-  await page.goto(`${base}/play/`);
+  await page.goto(`${base}/play`);
   await page.locator('#play').waitFor();
   return page;
 }
@@ -83,10 +87,17 @@ for (const size of Object.keys(SIZES)) {
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('.feedback').textContent(), 'Must be 3 letters');
 
-    for (let i = 0; i < 10 && !(await page.locator('.big-title').count()); i++) {
+    const firstRung = await page.locator('.rung').first().elementHandle();
+    await input.fill('ab');
+    assert.ok(await firstRung.evaluate((el) => el.isConnected), 'typing leaves the chain alone');
+    await input.fill('');
+
+    for (let i = 0; i < 10 && await page.locator('.word-editor').isVisible(); i++) {
       await page.click('.hint');
       await page.keyboard.press('Enter');
     }
+    assert.equal(await page.locator('.big-title').count(), 0, 'the solved chain shows before the results');
+    assert.ok(await page.locator('.word-editor').isHidden(), 'the input goes once the puzzle is solved');
     await page.locator('.big-title').waitFor();
     assert.equal(await page.locator('.big-title').textContent(), 'Optimal!');
     assert.ok(await noSideScroll(page));
@@ -112,7 +123,7 @@ for (const size of Object.keys(SIZES)) {
 }
 
 test('the daily challenge has no hint, and once solved shows its result instead of replaying', async (t) => {
-  const page = await open('phone', t);
+  const page = await open('phone', t, { at: new Date('2026-12-04T12:00:00') });
   await page.click('[data-mode=dailyChallenge]');
   await page.click('#play');
   await page.locator('.word-input').waitFor();
@@ -134,16 +145,35 @@ test('time attack deals the next puzzle after a solve', async (t) => {
   await page.click('#play');
   await page.locator('.time-bar').waitFor();
   assert.equal(await page.locator('.hint').count(), 0);
-  const first = await page.locator('.ends').textContent();
   await solve(page);
   assert.equal(await page.locator('.solved').textContent(), '1');
-  await page.waitForFunction((was) => document.querySelector('.ends').textContent !== was
-    || document.querySelectorAll('.rung:not(.target)').length === 1, first);
+  // Typing on through the celebration carries into the next puzzle.
+  await page.locator('.word-input').fill('ab');
+  await page.locator('.solved-pill').waitFor({ state: 'detached' });
   assert.equal(await page.locator('.rung:not(.target)').count(), 1);
+  assert.equal(await page.locator('.word-input').inputValue(), 'ab');
 });
 
-test('the landing page links to /play', async (t) => {
+test('About links the SCOWL notice as a page, not a download', async (t) => {
   const page = await open('phone', t);
+  await page.click('#menu-open');
+  await page.click('[data-page=About]');
+  const href = await page.locator('a', { hasText: 'copyright notice' }).getAttribute('href');
+  const response = await page.request.get(`${base}${href}`);
+  assert.equal(response.headers()['content-type'], SCOWL_TYPE);
+  assert.match(await response.text(), /SCOWL/);
+});
+
+test('the site links to /play/, the URL the Worker serves without a redirect', async (t) => {
+  const page = await open('phone', t);
+  for (const path of ['/', '/support.html', '/privacy.html']) {
+    await page.goto(`${base}${path}`);
+    for (const href of await page.locator('a[href^="/play"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')))) {
+      assert.equal(href, '/play/', path);
+    }
+  }
   await page.goto(`${base}/`);
-  assert.equal(await page.locator('a.play-link').getAttribute('href'), '/play');
+  assert.equal(await page.locator('a.play-link').getAttribute('href'), '/play/');
+  await page.goto(`${base}/play/`);
+  assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), 'https://wordchains.uk/play/');
 });

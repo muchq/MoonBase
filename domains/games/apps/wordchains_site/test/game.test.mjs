@@ -50,6 +50,14 @@ test('the daily puzzle matches the iOS app', () => {
   }
 });
 
+test('the iOS test pins the same daily vectors', () => {
+  const swift = readFileSync(new URL('../../wordchains_ios/Tests/PuzzleGeneratorTests.swift', import.meta.url), 'utf8');
+  const rows = [...swift.matchAll(/\(([\d_]+), "([^"]+)", "([^"]+)", "([a-z]+)", "([a-z]+)"\)/g)].map((m) => ({
+    at: Number(m[1].replaceAll('_', '')), timeZone: m[2], day: m[3], start: m[4], target: m[5],
+  }));
+  assert.deepEqual(rows, DAILY_VECTORS);
+});
+
 test('graph neighbors are in ascending word order, as the generated graph sorts them', () => {
   const g = ring();
   assert.deepEqual(g.nodes, [...RING].sort());
@@ -113,6 +121,31 @@ test('solving records stats, and a streak runs across puzzles', () => {
   const saved = JSON.parse(storage.getItem('wordChains.soloStats'));
   assert.deepEqual([saved.puzzlesSolved, saved.optimalSolves, saved.bestStreak, saved.totalScore], [2, 2, 2, 300]);
   assert.equal(game({ storage }).stats.puzzlesSolved, 2);
+});
+
+test('a solve in another tab is kept, not overwritten', () => {
+  const storage = new MemoryStorage();
+  const today = new Date(1_700_000_000_000);
+  const a = game({ storage });
+  const b = game({ storage });
+  a.start('dailyChallenge', 3, today);
+  a.graph.shortestPath(a.puzzle.start, a.puzzle.target).slice(1).forEach((w) => a.submit(w));
+  b.start('quickPlay', 3);
+  b.graph.shortestPath(b.puzzle.start, b.puzzle.target).slice(1).forEach((w) => b.submit(w));
+  const reloaded = game({ storage });
+  assert.equal(reloaded.stats.puzzlesSolved, 2);
+  assert.ok(reloaded.dailyResult(3, today));
+  assert.equal(b.start('dailyChallenge', 3, today), false);
+});
+
+test('malformed saved stats fall back field by field', () => {
+  const storage = new MemoryStorage();
+  storage.setItem('wordChains.soloStats', '{"dailyResults":null,"puzzlesSolved":"x","totalScore":40}');
+  const g = game({ storage });
+  assert.equal(g.dailyResult(3, new Date()), null);
+  assert.deepEqual([g.stats.puzzlesSolved, g.stats.totalScore], [0, 40]);
+  storage.setItem('wordChains.soloStats', '{not json');
+  assert.equal(game({ storage }).stats.puzzlesSolved, 0);
 });
 
 test('hints only in Quick Play, never reusing a chain word, with a message when none is left', () => {

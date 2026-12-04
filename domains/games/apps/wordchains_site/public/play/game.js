@@ -21,7 +21,7 @@ export function parseWords(text) {
   return text.split(/\r?\n/).map((w) => w.trim().toLowerCase()).filter(Boolean);
 }
 
-export function isOneLetterAway(a, b) {
+function isOneLetterAway(a, b) {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
@@ -93,7 +93,7 @@ export class WordGraph {
 /// Whole days from 1970-01-01 to `date`'s local day, counted the way
 /// Foundation's Calendar.dateComponents([.day], from: epoch, to: startOfDay)
 /// does: complete days of wall-clock time in `timeZone`.
-export function daysSinceEpoch(date, timeZone) {
+function daysSinceEpoch(date, timeZone) {
   const today = wallClock(date, timeZone);
   const epoch = wallClock(new Date(0), timeZone);
   const midnight = Date.UTC(today.year, today.month - 1, today.day);
@@ -191,7 +191,7 @@ export const CELEBRATION_MS = 800;
 /// Whole seconds as the clock reads them: 0 only once time is up.
 export const clockSeconds = (ms) => Math.max(0, Math.ceil(ms / 1000));
 
-export const FEEDBACK = {
+const FEEDBACK = {
   notInDictionary: 'Not in dictionary',
   notOneLetterAway: 'Change exactly one letter',
   alreadyUsed: 'Already in the chain',
@@ -204,17 +204,29 @@ export const REFUSALS = new Set(['notInDictionary', 'notOneLetterAway', 'already
 
 const STATS_KEY = 'wordChains.soloStats';
 
-function readJSON(storage, key, fallback) {
+const NEW_STATS = () => ({ puzzlesSolved: 0, optimalSolves: 0, bestStreak: 0, totalScore: 0, dailyResults: {} });
+
+/// Saved stats, each field kept only if it has the right type.
+function readStats(storage) {
+  const stats = NEW_STATS();
+  let saved;
   try {
-    const raw = storage.getItem(key);
-    return raw ? { ...fallback, ...JSON.parse(raw) } : fallback;
+    saved = JSON.parse(storage.getItem(STATS_KEY));
   } catch {
-    return fallback;
+    return stats;
   }
+  for (const key of Object.keys(stats)) {
+    const value = saved?.[key];
+    const ok = key === 'dailyResults'
+      ? value && typeof value === 'object' && !Array.isArray(value)
+      : Number.isFinite(value);
+    if (ok) stats[key] = value;
+  }
+  return stats;
 }
 
 /// Personal bests, one per word length and sprint length.
-export class TimeAttackBests {
+class TimeAttackBests {
   constructor(storage) {
     this.storage = storage;
   }
@@ -244,9 +256,7 @@ export class Game {
     this.graph = generator.graph;
     this.now = now;
     this.timeZone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-    this.stats = readJSON(storage, STATS_KEY, {
-      puzzlesSolved: 0, optimalSolves: 0, bestStreak: 0, totalScore: 0, dailyResults: {},
-    });
+    this.stats = readStats(storage);
     this.bests = new TimeAttackBests(storage);
     this.mode = 'quickPlay';
     this.letters = 4;
@@ -356,7 +366,8 @@ export class Game {
     this.isComplete = true;
     this.score = scoreFor(wordsUsed, this.puzzle.optimalLength);
     this.streak += 1;
-    const s = this.stats;
+    // Another tab may have saved since this one loaded.
+    const s = (this.stats = readStats(this.storage));
     s.puzzlesSolved += 1;
     if (optimal) s.optimalSolves += 1;
     s.bestStreak = Math.max(s.bestStreak, this.streak);
@@ -421,7 +432,7 @@ export function shareText(result) {
 
 // MARK: - Sound, synthesized exactly as GameSoundWaveform does on iOS.
 
-export const pitchFor = (steps) => 150 + 110 * (1 - Math.exp(-Math.max(0, steps) / 18));
+const pitchFor = (steps) => 150 + 110 * (1 - Math.exp(-Math.max(0, steps) / 18));
 
 const note = (pitch, o = {}) => ({ pitch, bend: 0, volume: 0.2, duration: 0.1, brightness: 0.48, ...o });
 
@@ -438,10 +449,6 @@ export function soundNotes(cue, steps = 0) {
       note(p, { volume: 0.19, duration: 0.075 }),
       note(p * 1.5, { volume: 0.17, duration: 0.085, brightness: 0.7 }),
       note(p * 2, { volume: 0.16, duration: 0.14, brightness: 0.85 }),
-    ];
-    case 'timeout': return [
-      note(165, { volume: 0.15, duration: 0.1, brightness: 0.28 }),
-      note(123, { bend: 12, volume: 0.12, duration: 0.13, brightness: 0.16 }),
     ];
     default: return [];
   }

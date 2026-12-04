@@ -11,10 +11,10 @@ sh_test(
         "$(rootpath //domains/games/libs/wordchain_race:common_words.txt)",
         "$(rootpath public/play/common_words.txt)",
         "$(rootpath //domains/games/libs/wordchain_race:SCOWL_COPYRIGHT)",
-        "$(rootpath public/play/SCOWL_COPYRIGHT)",
+        "$(rootpath public/play/SCOWL_COPYRIGHT.txt)",
     ],
     data = [
-        "public/play/SCOWL_COPYRIGHT",
+        "public/play/SCOWL_COPYRIGHT.txt",
         "public/play/common_words.txt",
         "public/play/words.txt",
         "//domains/games/libs/wordchain_race:SCOWL_COPYRIGHT",

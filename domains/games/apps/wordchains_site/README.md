@@ -2,9 +2,9 @@
 
 The iPhone app’s landing page at [wordchains.uk](https://wordchains.uk). The Worker serves the files in `public/` directly.
 
-[/play](https://wordchains.uk/play) is the iOS app's single-player game for the browser: Quick Play, the Daily Challenge, and Time Attack, with the same screens, scoring, and sounds. Races stay in the app. `public/play/game.js` ports the rules from `wordchains_ios/Sources/Models`; `app.js` draws the screens. It deals the same daily puzzle as the app, which `test/game.test.mjs` and the iOS `PuzzleGeneratorTests` pin with shared vectors. Stats and settings live in `localStorage`.
+[/play](https://wordchains.uk/play/) is the iOS app's single-player game for the browser: Quick Play, the Daily Challenge, and Time Attack, with the same screens, scoring, and sounds. Races stay in the app. `public/play/game.js` ports the rules from `wordchains_ios/Sources/Models`; `app.js` draws the screens. It deals the same daily puzzle as the app, which `test/game.test.mjs` and the iOS `PuzzleGeneratorTests` pin with shared vectors. Stats and settings live in `localStorage`.
 
-The Worker serves `public/` without a build, so `public/play` carries copies of its word lists: `words.txt` is `//domains/games/libs/wordchain_race:race_words`, and `common_words.txt` and `SCOWL_COPYRIGHT` come from the same package. `bazel test :word_lists_test` fails when a copy drifts from its source.
+The Worker serves `public/` without a build, so `public/play` carries copies of its word lists: `words.txt` is `//domains/games/libs/wordchain_race:race_words`, `common_words.txt` and `SCOWL_COPYRIGHT.txt` copy `common_words.txt` and `SCOWL_COPYRIGHT` from the same package. `bazel test :word_lists_test` fails when a copy drifts from its source.
 
 Run the tests from `test/` with `npm ci`, then `npm test` for the rules and `npm run test:browser` for the pages in Chromium at phone and desktop sizes. CI runs both in the `test-wordchains-web` job.
 

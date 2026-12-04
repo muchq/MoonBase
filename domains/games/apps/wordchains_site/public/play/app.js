@@ -1,6 +1,6 @@
 // The iOS app's single-player screens, for the browser. Rules live in game.js.
 import {
-  CELEBRATION_MS, DIFFICULTIES, Game, MODES, PuzzleGenerator, REFUSALS, TIME_ATTACK_SECONDS, WordGraph, cueFor,
+  DIFFICULTIES, Game, MODES, PuzzleGenerator, REFUSALS, TIME_ATTACK_SECONDS, WordGraph, cueFor,
   difficultyLabel, modeLabel, parseWords, renderNotes, shareText, shareTitle, soundNotes,
 } from '/play/game.js';
 
@@ -99,7 +99,7 @@ function play(cue, steps) {
     }
   }
   if (canVibrate && setting('haptics', true)) {
-    const pattern = { step: 8, takeback: 5, refusal: [20, 40, 20], target: [10, 30, 25], timeout: [30, 50, 30] }[cue];
+    const pattern = { step: 8, takeback: 5, refusal: [20, 40, 20], target: [10, 30, 25] }[cue];
     if (pattern) navigator.vibrate(pattern);
   }
 }
@@ -293,7 +293,7 @@ function renderAbout() {
         <p class="secondary" style="font-size:13px;font-weight:500">Web version</p>
       </div>
       <p class="body secondary">Play a quick puzzle, solve the Daily Challenge, or race the clock in Time Attack. To race friends online, get <a href="${APP_STORE}">Word Chains for iPhone</a>.</p>
-      <p class="body secondary">Puzzle words come from SCOWL (<a href="/play/SCOWL_COPYRIGHT">copyright notice</a>). Your stats stay in this browser.</p>
+      <p class="body secondary">Puzzle words come from SCOWL (<a href="/play/SCOWL_COPYRIGHT.txt">copyright notice</a>). Your stats stay in this browser.</p>
       <p class="body"><a href="/">wordchains.uk</a></p>
     </section>`);
 }
@@ -372,6 +372,15 @@ function renderGame() {
     $('.steps strong').textContent = game.stepsTaken;
     $('.steps').setAttribute('aria-label', `${game.stepsTaken} steps`);
     drawChain(arrived);
+    $('.chain-area .solved-pill')?.remove();
+    if (game.mode === 'timeAttack' && game.isComplete && !game.summary) {
+      $('.chain-area').insertAdjacentHTML('beforeend', `<div class="solved-pill" aria-hidden="true">Solved! +${game.score}</div>`);
+    }
+    updateControls();
+  }
+
+  /// The feedback, field and buttons: all a keystroke changes.
+  function updateControls() {
     const message = game.feedback;
     const slot = $('.feedback-slot');
     slot.innerHTML = message && game.lastResult !== 'timeUp'
@@ -381,10 +390,6 @@ function renderGame() {
     $('.undo').disabled = !game.canUndo;
     $('.submit').disabled = !input.value.trim();
     form.hidden = game.isComplete && game.mode !== 'timeAttack';
-    $('.chain-area .solved-pill')?.remove();
-    if (game.mode === 'timeAttack' && game.isComplete && !game.summary) {
-      $('.chain-area').insertAdjacentHTML('beforeend', `<div class="solved-pill" aria-hidden="true">Solved! +${game.score}</div>`);
-    }
     updateBar();
   }
 
@@ -451,7 +456,7 @@ function renderGame() {
   input.addEventListener('input', () => {
     if (game.lastResult && game.lastResult !== 'timeUp') game.lastResult = null;
     input.classList.remove('shake');
-    update();
+    updateControls();
   });
 
   $('.undo').addEventListener('click', () => {
@@ -479,7 +484,6 @@ function renderGame() {
       game.tick();
       if (game.summary) return showSummary();
       if (wasComplete && !game.isComplete) {
-        input.value = '';
         update();
       } else {
         updateBar();
@@ -489,7 +493,6 @@ function renderGame() {
 
   function showSummary() {
     clearInterval(ticker);
-    play('timeout');
     renderSummary();
   }
 
