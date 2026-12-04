@@ -177,3 +177,31 @@ test('the site links to /play/, the URL the Worker serves without a redirect', a
   await page.goto(`${base}/play/`);
   assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), 'https://wordchains.uk/play/');
 });
+
+// iOS Safari opens the keyboard by shrinking the visual viewport and scrolling
+// it down inside the page. The game follows it, so the header and input stay
+// on screen. This stands in a fake visualViewport for the keyboard.
+test('the game stays in the visible viewport when an on-screen keyboard opens', async (t) => {
+  const context = await browser.newContext(SIZES.phone);
+  t.after(() => context.close());
+  await context.addInitScript(() => {
+    const vv = new EventTarget();
+    Object.assign(vv, { width: innerWidth, height: innerHeight, offsetTop: 0, offsetLeft: 0, scale: 1 });
+    Object.defineProperty(window, 'visualViewport', { value: vv });
+    window.openKeyboard = (height, offsetTop) => {
+      Object.assign(vv, { height, offsetTop });
+      vv.dispatchEvent(new Event('resize'));
+      vv.dispatchEvent(new Event('scroll'));
+    };
+  });
+  const page = await context.newPage();
+  await page.goto(`${base}/play/`);
+  await page.click('#play');
+  await page.locator('.word-input').waitFor();
+  await page.evaluate(() => window.openKeyboard(400, 250));
+  const box = (s) => page.locator(s).boundingBox();
+  const header = await box('.puzzle-header');
+  const editor = await box('.word-editor');
+  assert.equal(header.y, 250, 'the header sits at the top of the visible area');
+  assert.equal(editor.y + editor.height, 650, 'the input sits just above the keyboard');
+});

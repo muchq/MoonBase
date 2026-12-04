@@ -120,6 +120,7 @@ let cleanup = () => {};
 function show(html, after) {
   cleanup();
   cleanup = () => {};
+  document.documentElement.classList.remove('in-game');
   app.innerHTML = html;
   window.scrollTo(0, 0);
   after?.();
@@ -354,6 +355,7 @@ function renderGame() {
         </div>
       </form>
     </main>`);
+  document.documentElement.classList.add('in-game');
 
   const $ = (s) => app.querySelector(s);
   const form = $('.word-editor');
@@ -652,8 +654,12 @@ function drawFractal(canvas) {
 function trackViewport() {
   const vv = window.visualViewport;
   if (!vv) return;
-  const set = () => document.documentElement.style.setProperty('--vvh', `${vv.height}px`);
+  const set = () => {
+    document.documentElement.style.setProperty('--vvh', `${vv.height}px`);
+    document.documentElement.style.setProperty('--vvtop', `${vv.offsetTop}px`);
+  };
   vv.addEventListener('resize', set);
+  vv.addEventListener('scroll', set);
   set();
 }
 
