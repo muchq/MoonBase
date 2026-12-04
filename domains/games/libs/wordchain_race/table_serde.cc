@@ -122,6 +122,7 @@ std::string serializeTable(const Table& table) {
       {"endedByClose", table.endedByClose()},
   };
   if (race.ending().has_value()) row["ending"] = EndingName(*race.ending());
+  if (race.firstFinishWins()) row["firstFinishWins"] = true;
   if (!puzzle.ladder.empty()) row["puzzle"]["ladder"] = puzzle.ladder;
   return row.dump();
 }
@@ -206,9 +207,15 @@ absl::StatusOr<Table> deserializeTable(const std::string& serialized) {
     if (!ending.ok()) return ending.status();
     race_ending = *ending;
   }
+  bool first_finish_wins = false;
+  if (j.contains("firstFinishWins")) {
+    auto first = Boolean(j, "firstFinishWins");
+    if (!first.ok()) return first.status();
+    first_finish_wins = *first;
+  }
   auto race = Race::restore(Puzzle{*std::move(start), *std::move(target), static_cast<int>(*optimal),
                                    *std::move(lexicon), std::move(ladder)},
-                            std::move(runners), *started, *deadline, race_ending);
+                            std::move(runners), *started, *deadline, race_ending, first_finish_wins);
   if (!race.ok()) return race.status();
   return Table::restore(*std::move(race), std::move(sheet), *closed, *ended_by_close);
 }

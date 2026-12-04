@@ -672,10 +672,11 @@ refused in band unless its word is in the race dictionary, differs by one
 letter from the runner's last word, and is new to their ladder. `retract`
 takes the last word back until the runner finishes. The race dictionary and
 the common words are built into the binary with SCOWL's copyright
-(`wordchain_race:lexicon`). In quick races and friend rooms, the first
+(`wordchain_race:lexicon`). In matchmaking and invite races, the first
 runner to reach the target wins immediately, regardless of their step count.
 Both players can see the result and start another race with the same seats.
-The clock is
+In a regular room race, the fewest steps wins, the earlier finish breaks a
+tie, and a finish on par ends the race at once. The clock is
 the sweep's like any clocked game's, but a race has nobody to move: the
 flag falls on its first seat, which `Flag` ignores. `startGame` between
 races starts the next. A leave keeps the leaver's ladder and finish in the

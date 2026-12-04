@@ -224,6 +224,9 @@ TEST_F(QuickRaceFixture, TwoSeeksMeetAndTheRaceStartsByItselfThreeSecondsLater) 
   EXPECT_NE(lines[0].find(R"("event":"game_started")"), std::string::npos) << lines[0];
   EXPECT_NE(lines[0].find(R"("variant":"wordchain","players":2)"), std::string::npos) << lines[0];
 
+  auto row = store_->LoadGame(std::string(kQuickRoomId), anns->gameId);
+  ASSERT_TRUE(row.ok() && row->has_value() && (*row)->state.has_value());
+  EXPECT_TRUE(std::get<wordchain_race::Table>(*(*row)->state).race().firstFinishWins());
   ASSERT_TRUE(NextView(*bob).has_value());
   for (std::size_t i = 2; i < ladder->size(); ++i) {
     ASSERT_TRUE(ann->stream.Send(Play((*ladder)[i])).ok());

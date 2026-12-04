@@ -167,7 +167,7 @@ enum WordchainEnding: String, Decodable, Equatable {
 
 struct WordchainResult: Decodable, Equatable {
     let ending: WordchainEnding
-    /// The first finisher. Legacy races can have shared wins.
+    /// The first finisher in a heads-up race. Regular room races can share a win.
     let winners: [String]
 }
 

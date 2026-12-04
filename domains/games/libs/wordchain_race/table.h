@@ -31,7 +31,7 @@ struct Runner {
 
 /// How a race ended.
 enum class Ending {
-  /// A runner reached the target, or a legacy race settled.
+  /// A heads-up racer finished, or a regular room race settled.
   kFinished,
   /// The clock ran out.
   kTimeout,
@@ -44,9 +44,12 @@ enum class Ending {
 ///
 ///   - A word is a dictionary word one letter from the runner's last (the
 ///     start, before any), never one their ladder already holds. Reaching
-///     the target first wins and ends the race.
-///   - A runner may take back their last word while the race is in play.
-///   - A race that ends before anyone finishes has no winner.
+///     the target finishes the runner and ends a heads-up race.
+///   - A runner may take back their last word until they finish.
+///   - In a regular room race, the winner is the finisher with the fewest words, the earlier finish
+///     breaking a tie; finishers level on both share the win. Nobody wins
+///     if nobody finished. A finish on par
+///     (optimal - 1 words) cannot be beaten, so it ends the race.
 ///
 /// How far before a race's start a word is still taken: instances' clocks
 /// differ by about this much, and a countdown is 3 s.
@@ -61,14 +64,16 @@ class Race {
   /// before it.
   [[nodiscard]] static absl::StatusOr<Race> open(std::vector<std::string> players, Puzzle puzzle,
                                                  int64_t now_ms, int64_t duration_ms,
-                                                 int64_t start_delay_ms = 0);
+                                                 int64_t start_delay_ms = 0,
+                                                 bool first_finish_wins = false);
   /// The full truth, for a stored row: refused unless every ladder is a
   /// chain from the start that finishes exactly when it reaches the target,
   /// and `ending` is set exactly when the race is over. The dictionary is
   /// not consulted; play already was.
   [[nodiscard]] static absl::StatusOr<Race> restore(Puzzle puzzle, std::vector<Runner> runners,
                                                     int64_t started_ms, int64_t deadline_ms,
-                                                    std::optional<Ending> ending);
+                                                    std::optional<Ending> ending,
+                                                    bool first_finish_wins = false);
 
   [[nodiscard]] absl::StatusOr<Race> play(int seat, std::string_view word,
                                           const Dictionary& dictionary, int64_t now_ms) const;
@@ -86,11 +91,13 @@ class Race {
   [[nodiscard]] Race endByLeave() const;
 
   [[nodiscard]] bool isOver() const { return ending_.has_value(); }
+  [[nodiscard]] bool firstFinishWins() const { return first_finish_wins_; }
   /// One runner, racing alone for practice.
   [[nodiscard]] bool practice() const { return runners_.size() == 1; }
   [[nodiscard]] const std::optional<Ending>& ending() const { return ending_; }
-  /// The first finisher, when there is one. Legacy results can have
-  /// multiple finishers and retain their original scoring.
+  /// The best finishers, seated or not, once the race is over, in the order
+  /// they joined: one, unless several share the fewest words and the same
+  /// finish; none if nobody finished.
   [[nodiscard]] std::vector<std::string> winners() const;
   /// Finishers best first (fewest words, then earliest; level ones in the
   /// order they joined), then everyone else in the order they joined.
@@ -108,17 +115,18 @@ class Race {
 
  private:
   Race(Puzzle puzzle, std::vector<Runner> runners, int64_t started_ms, int64_t deadline_ms,
-       std::optional<Ending> ending)
+       std::optional<Ending> ending, bool first_finish_wins)
       : puzzle_(std::move(puzzle)),
         runners_(std::move(runners)),
         started_ms_(started_ms),
         deadline_ms_(deadline_ms),
-        ending_(ending) {}
+        ending_(ending),
+        first_finish_wins_(first_finish_wins) {}
 
   /// The runners_ index of `seat`, or -1.
   [[nodiscard]] int runnerOf(int seat) const;
   [[nodiscard]] absl::StatusOr<int> playable(int seat, int64_t now_ms) const;
-  /// Legacy settling rule: everyone seated done, or a finish on par.
+  /// The ending play has reached, if any, under the race's finish rule.
   [[nodiscard]] std::optional<Ending> settled() const;
 
   Puzzle puzzle_;
@@ -126,6 +134,7 @@ class Race {
   int64_t started_ms_ = 0;
   int64_t deadline_ms_ = 0;
   std::optional<Ending> ending_;
+  bool first_finish_wins_;
 };
 
 /// A line of the table's score sheet: how one race ended, and its winners,
@@ -151,7 +160,8 @@ class Table {
  public:
   [[nodiscard]] static absl::StatusOr<Table> open(std::vector<std::string> players, Puzzle puzzle,
                                                   int64_t now_ms, int64_t duration_ms,
-                                                  int64_t start_delay_ms = 0);
+                                                  int64_t start_delay_ms = 0,
+                                                  bool first_finish_wins = false);
   /// The full truth, for a stored row: refused unless a finished race's
   /// line ends the sheet, the table is closed exactly when fewer seats
   /// remain than it stays open with, its race over then, and only a closed table's close

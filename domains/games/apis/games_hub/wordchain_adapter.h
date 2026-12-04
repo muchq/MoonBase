@@ -23,6 +23,7 @@ struct Adapter<wordchain_race::Table> {
     int letters = 4;
     int64_t duration_ms = 180'000;
     int64_t start_delay_ms = 0;
+    bool first_finish_wins = false;
   };
   static constexpr GameKind kKind = GameKind::kWordchain;
   static constexpr std::string_view kName = "wordchain";

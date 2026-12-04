@@ -2085,6 +2085,14 @@ void GamesHub::StartGameMove(const std::string& player_id, typename Adapter<E>::
           refusal = Refusal{RejectKind::kState, "a race starts when both players are seated"};
           break;
         }
+        if constexpr (std::is_same_v<E, wordchain_race::Table>) {
+          if (matched) {
+            // Read terms from the live table in case the player changed
+            // rooms while the automatic start was queued.
+            if (ref->entry->kind != A::kKind || !ref->entry->terms.has_value()) return;
+            start = A::FilledStart(ref->entry->terms, ref->entry->event)->start;
+          }
+        }
         if (const std::size_t seats = MinSeatsOf(ref->entry->kind);
             ref->entry->roster.size() < seats) {
           refusal = Refusal{RejectKind::kState,

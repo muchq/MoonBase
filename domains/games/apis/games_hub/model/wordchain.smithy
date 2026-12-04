@@ -13,7 +13,8 @@ use moonbase.games#PlayerIds
 // Wordchain's vocabulary: a word ladder race. Two to four seats climb the
 // same puzzle, each on their own ladder, against one clock: from the start
 // word to the target, one letter at a time, every rung a word. The first
-// runner to reach the target wins and ends the race. A table races one puzzle after another until
+// runner to reach the target wins a heads-up race. In a regular room, the
+// fewest steps wins and an earlier finish breaks a tie. A table stays open until
 // fewer than two seats remain; a lone seat races alone, for practice. It rides the room's Play stream as one
 // `wordchain` member per direction and reuses the shared lifecycle shapes
 // but startGame, which names the race. Shapes are prefixed `Wordchain`:
@@ -114,8 +115,8 @@ structure WordchainResult {
     @required
     ending: String
 
-    /// The first finisher, or empty if nobody finished. Legacy results
-    /// may have multiple winners.
+    /// The first finisher in a heads-up race. Regular room races may have
+    /// multiple winners. Empty if nobody finished.
     @required
     winners: PlayerIds
 

@@ -246,7 +246,7 @@ absl::StatusOr<Table> Adapter<Table>::Open(const OpenContext& context, const Sta
   auto puzzle = PickFor(start, WordchainSeed(deck));
   if (!puzzle.ok()) return puzzle.status();
   return Table::open(context.roster, *std::move(puzzle), context.now_ms, start.duration_ms,
-                     start.start_delay_ms);
+                     start.start_delay_ms, start.first_finish_wins);
 }
 
 std::optional<StartGame<Adapter<Table>::Start>> Adapter<Table>::FilledStart(
@@ -254,6 +254,7 @@ std::optional<StartGame<Adapter<Table>::Start>> Adapter<Table>::FilledStart(
   if (!terms.has_value()) return std::nullopt;
   Start start;
   start.start_delay_ms = kQuickCountdownMs;
+  start.first_finish_wins = true;
   if (const int letters = std::get<WordchainTerms>(*terms).letters; letters != 0) {
     start.letters = letters;
   }
@@ -289,7 +290,8 @@ absl::StatusOr<Table> Adapter<Table>::Next(const Table& table, const Start& star
                                            const MoveContext& context) {
   auto puzzle = PickFor(start, WordchainSeed(context.deck()));
   if (!puzzle.ok()) return puzzle.status();
-  return table.next(*std::move(puzzle), context.now_ms, start.duration_ms, start.start_delay_ms);
+  const int64_t delay = table.race().firstFinishWins() ? kQuickCountdownMs : start.start_delay_ms;
+  return table.next(*std::move(puzzle), context.now_ms, start.duration_ms, delay);
 }
 
 std::string Adapter<Table>::Serialize(const Table& engine) {

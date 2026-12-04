@@ -41,12 +41,6 @@ Race Play(Race race, int seat, const Words& words, int64_t at = kT0 + 1000) {
   return race;
 }
 
-// Legacy races could have an off-par finisher before an ending was recorded.
-Race LegacyWaiting(const Race& finished) {
-  return *Race::restore(finished.puzzle(), finished.runners(), finished.startedMs(),
-                        finished.deadlineMs(), std::nullopt);
-}
-
 TEST(RaceOpen, NeedsOneToFourDistinctRunnersAndATime) {
   EXPECT_FALSE(Race::open({}, kPuzzle, kT0, kMinute).ok());
   EXPECT_TRUE(Race::open({"ann"}, kPuzzle, kT0, kMinute).ok());
@@ -111,16 +105,12 @@ TEST(RacePlay, RefusesASeatOutOfRange) {
   EXPECT_FALSE(Open().play(-1, "cord", Dict(), kT0).ok());
 }
 
-TEST(RacePlay, TheFirstFinishWinsEvenWhenTheOpponentIsOnPar) {
-  Race race = Play(Open(), 1, {"cord", "card", "ward"});
-  race = Play(race, 0, kLong, kT0 + 5000);
+TEST(RacePlay, ReachingTheTargetFinishesTheRunnerWhoThenCannotPlay) {
+  Race race = Play(Open(), 0, kMid, kT0 + 5000);
   EXPECT_EQ(race.runners()[0].finished_ms, kT0 + 5000);
-  EXPECT_EQ(race.ending(), Ending::kFinished);
-  EXPECT_EQ(race.winners(), (Words{"ann"}));
-  EXPECT_EQ(race.players(), (Words{"ann", "bob"}));
-  EXPECT_EQ(race.runners()[1].ladder, (Words{"cord", "card", "ward"}));
-  EXPECT_FALSE(race.play(1, "warm", Dict(), kT0 + 5000).ok());
-  EXPECT_FALSE(race.retract(1, kT0 + 5000).ok());
+  EXPECT_FALSE(race.isOver());
+  EXPECT_FALSE(race.play(0, "worm", Dict(), kT0 + 6000).ok());
+  EXPECT_FALSE(race.retract(0, kT0 + 6000).ok());
 }
 
 TEST(RacePlay, RefusesOnceTheClockHasRun) {
@@ -141,8 +131,21 @@ TEST(RaceEnd, AFinishOnParEndsTheRaceAtOnce) {
   EXPECT_FALSE(race.play(0, "cord", Dict(), kT0 + 2000).ok());
 }
 
-TEST(LegacyRaceEnd, EndsWhenEveryoneFinishesFewestWordsWins) {
-  Race race = LegacyWaiting(Play(Open(), 0, kLong, kT0 + 1000));
+TEST(RaceEnd, HeadsUpFirstFinishWinsEvenWithTheOpponentOnPar) {
+  auto opened = Race::open({"ann", "bob"}, kPuzzle, kT0, kMinute, 0, /*first_finish_wins=*/true);
+  ASSERT_TRUE(opened.ok());
+  Race race = Play(*opened, 1, {"cord", "card", "ward"});
+  race = Play(race, 0, kLong, kT0 + 5000);
+  EXPECT_EQ(race.ending(), Ending::kFinished);
+  EXPECT_EQ(race.winners(), (Words{"ann"}));
+  EXPECT_EQ(race.players(), (Words{"ann", "bob"}));
+  EXPECT_EQ(race.runners()[1].ladder, (Words{"cord", "card", "ward"}));
+  EXPECT_FALSE(race.play(1, "warm", Dict(), kT0 + 5000).ok());
+  EXPECT_FALSE(race.retract(1, kT0 + 5000).ok());
+}
+
+TEST(RaceEnd, EndsWhenEveryoneFinishesFewestWordsWins) {
+  Race race = Play(Open(), 0, kLong, kT0 + 1000);
   EXPECT_FALSE(race.isOver());
   race = Play(race, 1, kMid, kT0 + 9000);
   EXPECT_EQ(race.ending(), Ending::kFinished);
@@ -150,22 +153,22 @@ TEST(LegacyRaceEnd, EndsWhenEveryoneFinishesFewestWordsWins) {
   EXPECT_EQ(race.standings(), (Words{"bob", "ann"}));
 }
 
-TEST(LegacyRaceEnd, EarlierFinishBreaksATie) {
-  Race race = LegacyWaiting(Play(Open(), 1, kMid, kT0 + 1000));
+TEST(RaceEnd, EarlierFinishBreaksATie) {
+  Race race = Play(Open(), 1, kMid, kT0 + 1000);
   race = Play(race, 0, kMid, kT0 + 2000);
   EXPECT_EQ(race.winners(), (Words{"bob"}));
 }
 
-TEST(LegacyRaceEnd, TheSameWordsAtTheSameMomentIsASharedWin) {
-  Race race = LegacyWaiting(Play(Open({"ann", "bob", "cy"}), 1, kMid, kT0 + 1000));
+TEST(RaceEnd, TheSameWordsAtTheSameMomentIsASharedWin) {
+  Race race = Play(Open({"ann", "bob", "cy"}), 1, kMid, kT0 + 1000);
   race = Play(race, 0, kMid, kT0 + 1000);
   race = *race.leave(2);
   EXPECT_EQ(race.winners(), (Words{"ann", "bob"}));
   EXPECT_EQ(ScoreOf(race), (RaceScore{{"ann", "bob"}, Ending::kFinished}));
 }
 
-TEST(LegacyRaceEnd, TheSameWordsAMillisecondApartIsNot) {
-  Race race = LegacyWaiting(Play(Open({"ann", "bob", "cy"}), 1, kMid, kT0 + 1000));
+TEST(RaceEnd, TheSameWordsAMillisecondApartIsNot) {
+  Race race = Play(Open({"ann", "bob", "cy"}), 1, kMid, kT0 + 1000);
   race = Play(race, 0, kMid, kT0 + 1001);
   race = *race.leave(2);
   EXPECT_EQ(race.winners(), (Words{"bob"}));
@@ -178,8 +181,8 @@ TEST(RaceEnd, ExpireRefusesBeforeTheDeadlineOrOnceOver) {
   EXPECT_FALSE(over.expire(kT0 + 4 * kMinute).ok());
 }
 
-TEST(LegacyRaceEnd, OnTheClockFinishersBeatTheRestAndNobodyWinsIfNoneFinished) {
-  Race race = LegacyWaiting(Play(Open({"ann", "bob", "cy"}), 2, kMid));
+TEST(RaceEnd, OnTheClockFinishersBeatTheRestAndNobodyWinsIfNoneFinished) {
+  Race race = Play(Open({"ann", "bob", "cy"}), 2, kMid);
   race = Play(race, 0, {"cord"});
   EXPECT_TRUE(race.timeUp(kT0 + 3 * kMinute));
   race = *race.expire(kT0 + 3 * kMinute);
@@ -202,8 +205,8 @@ TEST(RaceLeave, SeatsCountOnlyTheRunnersStillSeated) {
   EXPECT_FALSE(race.leave(2).ok());
 }
 
-TEST(LegacyRaceLeave, ALeaverKeepsTheirFinishAndCanStillWin) {
-  Race race = LegacyWaiting(Play(Open({"ann", "bob", "cy"}), 0, kMid, kT0 + 1000));
+TEST(RaceLeave, ALeaverKeepsTheirFinishAndCanStillWin) {
+  Race race = Play(Open({"ann", "bob", "cy"}), 0, kMid, kT0 + 1000);
   race = *race.leave(0);
   race = Play(race, 0, kLong, kT0 + 2000);
   race = Play(race, 1, kLong, kT0 + 3000);
@@ -211,8 +214,8 @@ TEST(LegacyRaceLeave, ALeaverKeepsTheirFinishAndCanStillWin) {
   EXPECT_EQ(race.winners(), (Words{"ann"}));
 }
 
-TEST(LegacyRaceLeave, TheLastUnfinishedRunnerLeavingEndsTheRace) {
-  Race race = LegacyWaiting(Play(Open({"ann", "bob", "cy"}), 0, kMid));
+TEST(RaceLeave, TheLastUnfinishedRunnerLeavingEndsTheRace) {
+  Race race = Play(Open({"ann", "bob", "cy"}), 0, kMid);
   race = Play(race, 2, kLong);
   race = *race.leave(1);
   EXPECT_EQ(race.ending(), Ending::kFinished);
@@ -223,7 +226,6 @@ TEST(RaceRestore, RefusesALadderThatIsNotAChainOrMisstatesItsFinish) {
   Race race = Play(Open(), 0, kMid, kT0 + 5000);
   auto runners = race.runners();
   EXPECT_TRUE(Race::restore(kPuzzle, runners, kT0, race.deadlineMs(), std::nullopt).ok());
-  EXPECT_TRUE(Race::restore(kPuzzle, runners, kT0, race.deadlineMs(), Ending::kFinished).ok());
 
   auto broken = runners;
   broken[0].ladder = {"card"};
@@ -271,6 +273,8 @@ TEST(Table, ScoresEachRaceAndStartsTheNextOnlyBetweenRaces) {
   Table table = OpenTable();
   EXPECT_FALSE(table.next(kPuzzle, kT0, kMinute).ok());
   table = InRace(table, 0, kMid);
+  EXPECT_TRUE(table.scoreSheet().empty());
+  table = InRace(table, 1, kLong);
   EXPECT_EQ(table.scoreSheet(), (Sheet{{{"ann"}, Ending::kFinished}}));
   EXPECT_FALSE(table.inRace([](const Race& race) { return race; }).ok());
 
@@ -296,17 +300,15 @@ TEST(Table, ALeaveKeepsTheRaceWhileTwoRemain) {
   EXPECT_FALSE(table.race().isOver());
 }
 
-TEST(Table, ALeaveThatEndsALegacyRaceScoresIt) {
-  Race race = LegacyWaiting(Play(Open({"ann", "bob", "cy"}), 0, kMid));
-  Table table = InRace(*Table::restore(race, {}, false, false), 2, kLong);
+TEST(Table, ALeaveThatEndsTheRaceScoresIt) {
+  Table table = InRace(InRace(OpenTable({"ann", "bob", "cy"}), 0, kMid), 2, kLong);
   table = *table.removePlayer(1);
   EXPECT_FALSE(table.isOver());
   EXPECT_EQ(table.scoreSheet(), (Sheet{{{"ann"}, Ending::kFinished}}));
 }
 
-TEST(Table, ALeaveDownToOneCreditsALegacyFinisherWhoStayed) {
-  Race race = LegacyWaiting(Play(Open(), 0, kMid));
-  Table table = *Table::restore(race, {}, false, false)->removePlayer(1);
+TEST(Table, ALeaveDownToOneCreditsAFinisherWhoStayed) {
+  Table table = *InRace(OpenTable(), 0, kMid).removePlayer(1);
   EXPECT_TRUE(table.isOver());
   EXPECT_TRUE(table.endedByClose());
   EXPECT_EQ(table.scoreSheet(), (Sheet{{{"ann"}, Ending::kFinished}}));
@@ -329,20 +331,21 @@ TEST(Table, AClosedTableSaysWhetherTheCloseEndedARace) {
 }
 
 TEST(Table, AFinishedRaceKeepsItsWinnerWhenTheyLeave) {
-  Table table = InRace(OpenTable({"ann", "bob", "cy"}), 0, kMid);
+  Table table = InRace(InRace(OpenTable({"ann", "bob", "cy"}), 0, kMid), 1, kLong);
+  table = InRace(table, 2, kLong);
   table = *table.removePlayer(0);
   EXPECT_EQ(table.race().winners(), (Words{"ann"}));
   EXPECT_EQ(table.scoreSheet().size(), 1U);
   EXPECT_TRUE(Table::restore(table.race(), table.scoreSheet(), false, false).ok());
 
-  Table two = *InRace(OpenTable(), 0, kMid).removePlayer(0);
+  Table two = *InRace(InRace(OpenTable(), 0, kMid), 1, kLong).removePlayer(0);
   EXPECT_TRUE(two.isOver());
   EXPECT_EQ(two.race().winners(), (Words{"ann"}));
   EXPECT_TRUE(Table::restore(two.race(), two.scoreSheet(), true, false).ok());
 }
 
 TEST(TableRestore, RefusesAFinishedRaceTheSheetDoesNotEndWith) {
-  Table table = InRace(OpenTable(), 0, kMid);
+  Table table = InRace(InRace(OpenTable(), 0, kMid), 1, kMid);
   EXPECT_TRUE(Table::restore(table.race(), table.scoreSheet(), false, false).ok());
   EXPECT_FALSE(Table::restore(table.race(), {}, false, false).ok());
   EXPECT_FALSE(Table::restore(table.race(), {{{"bob"}, Ending::kFinished}}, false, false).ok());

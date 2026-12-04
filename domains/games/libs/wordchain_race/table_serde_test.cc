@@ -26,20 +26,17 @@ absl::StatusOr<Race> Play(Race race, int seat, const std::vector<std::string>& w
   return race;
 }
 
-// Cy leaves, Bob starts climbing, and Ann wins off par.
+// ann finishes, cy leaves, bob is caught by the clock.
 Table Played() {
   Table table = *Table::open({"ann", "bob", "cy"}, kPuzzle, kT0, 60'000);
   table = *table.removePlayer(2);
   return *table.inRace([](const Race& race) -> absl::StatusOr<Race> {
-    auto r = Play(race, 1, {"cord"});
+    auto r = Play(race, 0, {"cord", "card", "ward", "wart", "warm"});
     if (!r.ok()) return r.status();
-    return Play(*r, 0, {"cord", "card", "ward", "wart", "warm"});
+    r = Play(*r, 1, {"cord"});
+    if (!r.ok()) return r.status();
+    return r->expire(kT0 + 60'000);
   });
-}
-
-Table TimedOut(const std::vector<std::string>& players) {
-  return *Table::open(players, kPuzzle, kT0, 60'000)
-              ->inRace([](const Race& race) { return race.expire(kT0 + 60'000); });
 }
 
 void ExpectSame(const Table& a, const Table& b) {
@@ -48,6 +45,7 @@ void ExpectSame(const Table& a, const Table& b) {
   EXPECT_EQ(a.race().startedMs(), b.race().startedMs());
   EXPECT_EQ(a.race().deadlineMs(), b.race().deadlineMs());
   EXPECT_EQ(a.race().ending(), b.race().ending());
+  EXPECT_EQ(a.race().firstFinishWins(), b.race().firstFinishWins());
   EXPECT_EQ(a.scoreSheet(), b.scoreSheet());
   EXPECT_EQ(a.isOver(), b.isOver());
   EXPECT_EQ(a.endedByClose(), b.endedByClose());
@@ -66,6 +64,22 @@ TEST(TableSerde, RoundTripsAScoredRaceWithItsFinishesAndLeaver) {
   ASSERT_TRUE(back.ok()) << back.status();
   ExpectSame(*back, table);
   EXPECT_EQ(back->race().winners(), (std::vector<std::string>{"ann"}));
+}
+
+TEST(TableSerde, HeadsUpResultsAndRematchesKeepTheFirstFinishRule) {
+  auto table = Table::open({"ann", "bob"}, kPuzzle, kT0, 60'000, 0, /*first_finish_wins=*/true);
+  ASSERT_TRUE(table.ok());
+  auto over = table->inRace([](const Race& race) {
+    return Play(race, 0, {"cord", "card", "ward", "wart", "warm"});
+  });
+  ASSERT_TRUE(over.ok());
+  EXPECT_EQ(over->race().ending(), Ending::kFinished);
+  auto back = deserializeTable(serializeTable(*over));
+  ASSERT_TRUE(back.ok()) << back.status();
+  ExpectSame(*back, *over);
+  auto rematch = back->next(kPuzzle, kT0 + 60'000, 60'000);
+  ASSERT_TRUE(rematch.ok());
+  EXPECT_TRUE(rematch->race().firstFinishWins());
 }
 
 TEST(TableSerde, RoundTripsATableClosedByLeave) {
@@ -90,7 +104,7 @@ TEST(TableSerde, RoundTripsAPracticeTable) {
 // A leave after the clock ended a race leaves every runner done; the row
 // still reads back as the timeout it was.
 TEST(TableSerde, ALeaveAfterATimeoutStillReadsBack) {
-  Table table = *TimedOut({"ann", "bob", "cy"}).removePlayer(2);
+  Table table = Played();
   table = *table.removePlayer(1);
   ASSERT_EQ(table.race().ending(), Ending::kTimeout);
   auto back = deserializeTable(serializeTable(table));
@@ -99,7 +113,13 @@ TEST(TableSerde, ALeaveAfterATimeoutStillReadsBack) {
 }
 
 TEST(TableSerde, ALeaveDownToOneAfterATimeoutStillReadsBack) {
-  Table table = *TimedOut({"ann", "bob"}).removePlayer(1);
+  Table table = *Table::open({"ann", "bob"}, kPuzzle, kT0, 60'000);
+  table = *table.inRace([](const Race& race) -> absl::StatusOr<Race> {
+    auto r = Play(race, 0, {"cord", "card", "ward", "wart", "warm"});
+    if (!r.ok()) return r.status();
+    return r->expire(kT0 + 60'000);
+  });
+  table = *table.removePlayer(1);
   ASSERT_TRUE(table.isOver());
   auto back = deserializeTable(serializeTable(table));
   ASSERT_TRUE(back.ok()) << back.status();
@@ -147,8 +167,8 @@ TEST(TableSerde, WritesTheDocumentedSchema) {
         {{"id", "cy"}, {"ladder", nlohmann::json::array()}, {"left", true}}}},
       {"startedMs", kT0},
       {"deadlineMs", kT0 + 60'000},
-      {"ending", "finished"},
-      {"scoreSheet", {{{"winners", {"ann"}}, {"ending", "finished"}}}},
+      {"ending", "timeout"},
+      {"scoreSheet", {{{"winners", {"ann"}}, {"ending", "timeout"}}}},
       {"closed", false},
       {"endedByClose", false},
   };
