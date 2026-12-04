@@ -133,9 +133,15 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(copyCode.exists)
         XCTAssertFalse(app.buttons["Practice"].exists)
         capture("12-race-room-created")
+        let copyButtonWidth = copyCode.frame.width
         copyCode.tap()
         XCTAssertEqual(copyCode.value as? String, "Copied")
+        XCTAssertEqual(copyCode.frame.width, copyButtonWidth, accuracy: 1)
         capture("20-race-invite-copied")
+        let reset = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value != %@", "Copied"), object: copyCode
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [reset], timeout: 6), .completed)
         XCTAssertTrue(copyCode.isHittable)
         copyCode.tap()
         XCTAssertEqual(copyCode.value as? String, "Copied")

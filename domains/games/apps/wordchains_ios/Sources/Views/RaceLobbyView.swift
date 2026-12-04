@@ -232,9 +232,9 @@ struct RaceLobbyView: View {
 
 struct RaceRoomInvite: View {
     let roomCode: String
-    @State private var copiedRoomCode: String?
+    @State private var copyExpiresAt: ContinuousClock.Instant?
 
-    private var copied: Bool { copiedRoomCode == roomCode }
+    private var copied: Bool { copyExpiresAt != nil }
 
     var body: some View {
         HStack {
@@ -254,15 +254,29 @@ struct RaceRoomInvite: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(roomCode, forType: .string)
                 #endif
-                copiedRoomCode = roomCode
+                copyExpiresAt = ContinuousClock.now.advanced(by: .seconds(3))
                 #if os(iOS)
                 AccessibilityNotification.Announcement("Invite code copied").post()
                 #endif
             } label: {
-                Label("Copy invite code", systemImage: copied ? "checkmark" : "doc.on.doc")
+                Label {
+                    Text("Copy invite code")
+                } icon: {
+                    Image(systemName: "doc.on.doc")
+                        .opacity(copied ? 0 : 1)
+                        .overlay {
+                            if copied { Image(systemName: "checkmark") }
+                        }
+                }
             }
             .buttonStyle(.bordered)
             .accessibilityValue(copied ? "Copied" : "")
+        }
+        .onChange(of: roomCode) { _, _ in copyExpiresAt = nil }
+        .task(id: copyExpiresAt) {
+            guard let expiresAt = copyExpiresAt else { return }
+            try? await ContinuousClock().sleep(until: expiresAt, tolerance: nil)
+            if !Task.isCancelled, copyExpiresAt == expiresAt { copyExpiresAt = nil }
         }
     }
 }
