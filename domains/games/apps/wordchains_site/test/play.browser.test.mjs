@@ -205,3 +205,31 @@ test('the game stays in the visible viewport when an on-screen keyboard opens', 
   assert.equal(header.y, 250, 'the header sits at the top of the visible area');
   assert.equal(editor.y + editor.height, 650, 'the input sits just above the keyboard');
 });
+
+// iOS Safari closes the keyboard when Return submits a form, and when the
+// field loses focus. Return is handled before the form sees it, and the field
+// takes focus back after every submit, so the keyboard stays up.
+test('submitting keeps the keyboard up', async (t) => {
+  const page = await open('phone', t);
+  await page.click('[data-letters="3"]');
+  await page.click('#play');
+  const input = page.locator('.word-input');
+  await input.waitFor();
+  const [start, target] = (await page.locator('.ends span').allTextContents()).map((w) => w.toLowerCase());
+  const [first, second] = graph.shortestPath(start, target).slice(1);
+
+  await input.fill(first);
+  const returnHandled = await input.evaluate((el) => {
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    el.dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  assert.ok(returnHandled, 'Return never reaches the form as an implicit submit');
+  assert.equal(await page.locator('.rung:not(.target)').count(), 2, 'Return still plays the word');
+
+  // Stand in for Safari dropping focus as the form submits.
+  await page.evaluate(() => document.addEventListener('submit', () => document.activeElement.blur(), true));
+  await input.fill(second ?? 'zz');
+  await page.tap('.submit');
+  assert.ok(await input.evaluate((el) => el === document.activeElement), 'the field has focus after a submit');
+});

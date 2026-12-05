@@ -366,6 +366,13 @@ function renderGame() {
 
   // Buttons keep the keyboard up: they act without taking focus from the field.
   form.querySelectorAll('button').forEach((b) => b.addEventListener('pointerdown', (e) => e.preventDefault()));
+  // iOS Safari closes the keyboard on a form's implicit submit, so Return
+  // submits here instead.
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    form.requestSubmit();
+  });
 
   function update({ arrived = false } = {}) {
     const p = game.puzzle;
@@ -442,6 +449,7 @@ function renderGame() {
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
+    input.focus({ preventScroll: true });
     const word = input.value;
     if (!word.trim()) return;
     const result = game.submit(word);
