@@ -8,3 +8,5 @@ routes = [{ pattern = "wordchains.uk", custom_domain = true }]
 
 [assets]
 directory = "./public"
+# /play/index.html is served at /play/; /play redirects there.
+html_handling = "auto-trailing-slash"

@@ -284,7 +284,9 @@ out to `api.muchq.com` and through caddy.
 Word Chains uses its bundled word graph for solo play. To race another player,
 it gets a ticket with `POST https://api.muchq.com/games/v2/session` and opens a
 WebSocket at `wss://api.muchq.com/games/v2/play`. Caddy sends both requests to
-`games_hub`. Cloudflare Workers serves the app’s site. [wordchains.uk](https://wordchains.uk)
+`games_hub`. Cloudflare Workers serves the app’s site, [wordchains.uk](https://wordchains.uk),
+and its single-player web version at [/play](https://wordchains.uk/play), which runs
+entirely in the browser on word lists served beside it.
 
 ## Callers outside this repo
 

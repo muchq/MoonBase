@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="description" content="Play Word Chains in your browser. Change one letter at a time: Quick Play, the Daily Challenge, or Time Attack.">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://wordchains.uk/play/">
+  <link rel="icon" href="/icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <link rel="stylesheet" href="/play/play.css">
+  <link rel="modulepreload" href="/play/game.js">
+  <link rel="preload" href="/play/words.txt" as="fetch" crossorigin>
+  <link rel="preload" href="/play/common_words.txt" as="fetch" crossorigin>
+  <title>Play Word Chains</title>
+</head>
+<body>
+  <div id="app" aria-live="off">
+    <div class="loading"><canvas class="fractal" width="104" height="104" aria-hidden="true"></canvas></div>
+  </div>
+  <div id="announcer" class="visually-hidden" aria-live="polite"></div>
+  <noscript>Word Chains needs JavaScript. <a href="/">Back to wordchains.uk</a></noscript>
+  <script type="module" src="/play/app.js"></script>
+</body>
+</html>

@@ -379,6 +379,7 @@ Run these, and don't report success on a step that didn't run.
 | Scala formatting | `scripts/format-scala` | **no** — script only |
 | Affected build + test | `scripts/diff-build origin/main` | yes — `build-and-test` |
 | Web app | `npm run typecheck && npm test && npm run build` in the app dir | yes — `test-1d4-web`, `test-iili-web`, `test-ast-lol`, on every PR |
+| wordchains.uk/play | `npm test && npm run test:browser` in `wordchains_site/test` | yes — `test-wordchains-web`, on every PR |
 | Deploy scripts | `scripts/test-deploy` | yes — `test-deploy`, `test-deploy-macos` |
 | diff-build decision and wiring | `scripts/test-diff-build` | yes — `test-deploy` |
 | mutation-check harness | `scripts/test-mutation-check` | yes — `test-deploy` |
