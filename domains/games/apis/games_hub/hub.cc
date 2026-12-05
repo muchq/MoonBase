@@ -329,6 +329,12 @@ const std::vector<GamesHub::CounterSeries>& GamesHub::DeclaredCounterSeries() {
       {"bot_requests", {{"bot", "mithril"}, {"result", "rate_limited"}}},
       {"bot_requests", {{"bot", "mithril"}, {"result", "unreachable"}}},
       {"bot_requests", {{"bot", "mithril"}, {"result", "error"}}},
+      // How quick-race seeks end (CountSeeksEnded).
+      {"quick_seeks", {{"outcome", "matched"}}},
+      {"quick_seeks", {{"outcome", "expired"}}},
+      {"quick_seeks", {{"outcome", "withdrawn"}}},
+      {"quick_seek_wait_ms", {{"outcome", "matched"}}},
+      {"quick_seek_wait_ms", {{"outcome", "withdrawn"}}},
     });
     return series;
   }();
@@ -2584,13 +2590,16 @@ void GamesHub::SeekMove(const std::string& player_id, WordchainTerms seek) {
       std::sort(open.begin(), open.end());
       // One's own seek gives way to one already open.
       if (own.has_value() && !open.empty()) {
-        LeaveGameLocked(player_id, outbox, writes);
+        LeaveGameLocked(player_id, outbox, writes, /*looking_again=*/true);
         own.reset();
       }
       bool seated = false;
       for (const auto& [deadline, game_id] : open) {
         refusal = TakeSeekLocked(player_id, game_id, seek, outbox, filled);
         seated = !refusal.has_value();
+        // Two seeks end in a match: the one waiting since it last looked,
+        // and this one, at once.
+        if (seated) CountSeeksEnded("matched", 2, now - (deadline - kQuickSeekMs));
         // Taken from under us: the next one. An outage is the answer.
         if (seated || refusal->kind == RejectKind::kUnavailable) break;
       }
@@ -2784,7 +2793,10 @@ int GamesHub::SweepSeeksOnce() {
             return seek;
           },
           outbox);
-      if (!refusal.has_value()) ++expired;
+      if (!refusal.has_value()) {
+        ++expired;
+        CountSeeksEnded("expired", 1, 0);
+      }
     }
     Deliver(outbox);
   }
@@ -3746,7 +3758,8 @@ void GamesHub::LeaveEverywhere(const std::string& player_id, Outbox& outbox, Wri
   StageRoomStateLocked(room_id, outbox);
 }
 
-void GamesHub::LeaveGameLocked(const std::string& player_id, Outbox& outbox, Writes& writes) {
+void GamesHub::LeaveGameLocked(const std::string& player_id, Outbox& outbox, Writes& writes,
+                               bool looking_again) {
   auto ref = FindGameLocked(player_id);
   player_game_.erase(player_id);
   if (!ref.has_value()) return;
@@ -3770,6 +3783,13 @@ void GamesHub::LeaveGameLocked(const std::string& player_id, Outbox& outbox, Wri
     const bool players_left = std::any_of(roster.begin(), roster.end(),
                                           [](const std::string& id) { return !IsBotId(id); });
     if (!entry.started() && !players_left) {
+      // A seek still looking, given up on.
+      if (!looking_again && ref->room_id == kQuickRoomId && entry.terms.has_value()) {
+        if (const auto* seek = std::get_if<WordchainTerms>(&*entry.terms);
+            seek != nullptr && !seek->expired) {
+          CountSeeksEnded("withdrawn", 1, NowMs() - (seek->deadline_ms - kQuickSeekMs));
+        }
+      }
       DropWatchersLocked(ref->game_id, entry, outbox);
       for (const std::string& bot : roster) player_game_.erase(bot);
       const std::optional<EventTag> event = entry.event;
@@ -4029,6 +4049,14 @@ void GamesHub::SendChatHistory(const std::string& room_id, const std::string& pl
 
 void GamesHub::Count(const char* name, const std::map<std::string, std::string>& attributes) {
   if (metrics_) metrics_->RecordCounter(name, 1, attributes);
+}
+
+void GamesHub::CountSeeksEnded(const char* outcome, int seeks, int64_t waited_ms) {
+  if (!metrics_) return;
+  metrics_->RecordCounter("quick_seeks", seeks, {{"outcome", outcome}});
+  if (waited_ms > 0) {
+    metrics_->RecordCounter("quick_seek_wait_ms", waited_ms, {{"outcome", outcome}});
+  }
 }
 
 void GamesHub::TrackActive(int delta) {

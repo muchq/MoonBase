@@ -733,6 +733,11 @@ class GamesHub final {
   /// and the command/event flow are counted here. All no-ops when no
   /// recorder is injected.
   void Count(const char* name, const std::map<std::string, std::string>& attributes = {});
+  /// How `seeks` quick-race seeks ended: matched, expired or withdrawn
+  /// (quick_seeks), and the milliseconds they waited (quick_seek_wait_ms),
+  /// declared for matched and withdrawn only: an expiry always waits
+  /// kQuickSeekMs.
+  void CountSeeksEnded(const char* outcome, int seeks, int64_t waited_ms);
 
   /// Declares every series in DeclaredCounterSeries() at construction so
   /// each exports a zero baseline before it counts anything.
@@ -793,7 +798,10 @@ class GamesHub final {
   /// grace expiry — never a mere close, which only parks the seat) and
   /// stages every notification that implies.
   void LeaveEverywhere(const std::string& player_id, Outbox& outbox, Writes& writes);
-  void LeaveGameLocked(const std::string& player_id, Outbox& outbox, Writes& writes);
+  /// `looking_again`: the leave is a seek giving way to one already open,
+  /// which ends in a match, not a withdrawal.
+  void LeaveGameLocked(const std::string& player_id, Outbox& outbox, Writes& writes,
+                       bool looking_again = false);
   void BroadcastRoom(const std::string& room_id);
 
   /// The bounded label on hub_rejections{kind} (hub_metrics.h).

@@ -29,7 +29,12 @@ individually targetable.
   - SPA lives on Cloudflare at `iili.uk` (not this host)
 
 - **Observability Stack**
-  - Prometheus (port 9090, bound to the host's loopback: `ssh -L 9090:127.0.0.1:9090`)
+  - Prometheus (port 9090, bound to the host's loopback: `ssh -L 9090:127.0.0.1:9090`),
+    evaluating [`o11y/alerts.yml`](o11y/alerts.yml). Nothing on the host routes
+    an alert: the scheduled [`uptime`](../../.github/workflows/uptime.yml)
+    workflow reads them from `api.muchq.com/metrics/v1/alerts`, mints a
+    session, and fails its run on either, which GitHub mails.
+    `scripts/promtool` tests the rules.
   - OpenTelemetry Collector (ports 4318, 8889 internal)
   - cAdvisor (port 8080 internal)
 

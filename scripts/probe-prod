@@ -1,0 +1,48 @@
+#!/bin/bash
+# Production probe, run off the host by .github/workflows/uptime.yml, which
+# fails when this does; GitHub mails the failure.
+#
+# Usage: probe-prod
+#
+# Two checks, both through the public edge:
+#   - a session mint, the first call a race makes (DNS, TLS, caddy,
+#     games_hub and its database);
+#   - the alert rules (deploy/consolidated/o11y/alerts.yml), read from
+#     prom_proxy: fails on any firing, and when Watchdog, which always
+#     fires, does not (the rules are not being evaluated).
+#
+# Each run mints once, counted as hub_session_mints{client="other"}, and
+# opens no socket, so no session or game counter sees it.
+set -euo pipefail
+
+BASE=${PROBE_BASE_URL:-https://api.muchq.com}
+failed=0
+
+mint=$(curl -sS --max-time 15 -o - -w '\n%{http_code}' -X POST \
+  -H 'content-type: application/json' -d '{}' \
+  "$BASE/games/v2/session?client=probe") || mint=$'\n000'
+status=${mint##*$'\n'}
+if [ "$status" != 200 ] || ! jq -e '.ticket | strings | length > 0' <<<"${mint%$'\n'*}" >/dev/null 2>&1; then
+  echo "FAIL session mint: HTTP $status" >&2
+  failed=1
+else
+  echo "ok   session mint"
+fi
+
+alerts=$(curl -sS --max-time 15 -o - -w '\n%{http_code}' "$BASE/metrics/v1/alerts") || alerts=$'\n000'
+status=${alerts##*$'\n'}
+body=${alerts%$'\n'*}
+if [ "$status" != 200 ] || ! jq -e '.firing | arrays' <<<"$body" >/dev/null 2>&1; then
+  echo "FAIL alerts: HTTP $status" >&2
+  failed=1
+elif ! jq -e '.firing | index("Watchdog")' <<<"$body" >/dev/null; then
+  echo "FAIL alerts: Watchdog is not firing; the rules are not being evaluated" >&2
+  failed=1
+elif [ "$(jq '.firing - ["Watchdog"] | length' <<<"$body")" -gt 0 ]; then
+  echo "FAIL alerts firing: $(jq -r '.firing - ["Watchdog"] | join(", ")' <<<"$body")" >&2
+  failed=1
+else
+  echo "ok   alerts: none firing"
+fi
+
+exit $failed
