@@ -454,7 +454,7 @@ function renderGame() {
     if (!word.trim()) return;
     const result = game.submit(word);
     if (result === 'timeUp') return showSummary();
-    if (result === 'valid' || result === 'reachedTarget') input.value = '';
+    input.value = '';
     react(result);
     update({ arrived: true });
     if (result === 'reachedTarget') {

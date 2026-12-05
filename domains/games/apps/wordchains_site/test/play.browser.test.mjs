@@ -86,6 +86,7 @@ for (const size of Object.keys(SIZES)) {
     await input.fill('zz');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('.feedback').textContent(), 'Must be 3 letters');
+    assert.equal(await input.inputValue(), '', 'a refused word clears, as on iOS');
 
     const firstRung = await page.locator('.rung').first().elementHandle();
     await input.fill('ab');
@@ -215,21 +216,19 @@ test('submitting keeps the keyboard up', async (t) => {
   await page.click('#play');
   const input = page.locator('.word-input');
   await input.waitFor();
-  const [start, target] = (await page.locator('.ends span').allTextContents()).map((w) => w.toLowerCase());
-  const [first, second] = graph.shortestPath(start, target).slice(1);
-
-  await input.fill(first);
+  // Refused words, so no submit can finish the puzzle and take the field away.
+  await input.fill('zz');
   const returnHandled = await input.evaluate((el) => {
     const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     el.dispatchEvent(e);
     return e.defaultPrevented;
   });
   assert.ok(returnHandled, 'Return never reaches the form as an implicit submit');
-  assert.equal(await page.locator('.rung:not(.target)').count(), 2, 'Return still plays the word');
+  assert.equal(await page.locator('.feedback').textContent(), 'Must be 3 letters', 'Return still submits');
 
   // Stand in for Safari dropping focus as the form submits.
   await page.evaluate(() => document.addEventListener('submit', () => document.activeElement.blur(), true));
-  await input.fill(second ?? 'zz');
+  await input.fill('zzz');
   await page.tap('.submit');
   assert.ok(await input.evaluate((el) => el === document.activeElement), 'the field has focus after a submit');
 });
