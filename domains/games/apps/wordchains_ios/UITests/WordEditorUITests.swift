@@ -217,6 +217,15 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertFalse(code.exists)
         XCTAssertFalse(copyCode.exists)
         capture("19-race-friends-finish")
+
+        let word = app.buttons["define-coal"].firstMatch
+        XCTAssertTrue(word.exists)
+        word.tap()
+        let entry = app.navigationBars["coal"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), app.debugDescription)
+        resumeRace(in: app)
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5), "A rematch's countdown closes the definition")
+        XCTAssertTrue(app.descendants(matching: .any)["word-input"].waitForExistence(timeout: 10))
     }
 
     func testQuickRaceKeepsTheNewestRungAndInputVisible() {

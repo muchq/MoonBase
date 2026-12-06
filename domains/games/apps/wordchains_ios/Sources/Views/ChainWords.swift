@@ -63,17 +63,23 @@ enum WordDefinition {
         top?.present(UIReferenceLibraryViewController(term: word.lowercased()), animated: true)
     }
 
-    /// Puts away an open definition, so what is behind it can't change unseen.
+    /// Puts away an open definition, and anything it presented in turn, so
+    /// what is behind it can't change unseen.
     static func dismiss() {
-        if let top = top as? UIReferenceLibraryViewController { top.dismiss(animated: true) }
+        guard let definition = presented.first(where: { $0 is UIReferenceLibraryViewController }) else { return }
+        definition.presentingViewController?.dismiss(animated: true)
     }
 
-    private static var top: UIViewController? {
+    private static var top: UIViewController? { presented.last }
+
+    /// The root view controller and each one presented over it, bottom up.
+    private static var presented: [UIViewController] {
         let scene = UIApplication.shared.connectedScenes
             .first { $0.activationState == .foregroundActive } as? UIWindowScene
-        guard var top = scene?.keyWindow?.rootViewController ?? scene?.windows.first?.rootViewController else { return nil }
-        while let presented = top.presentedViewController { top = presented }
-        return top
+        guard var top = scene?.keyWindow?.rootViewController ?? scene?.windows.first?.rootViewController else { return [] }
+        var chain = [top]
+        while let next = top.presentedViewController { chain.append(next); top = next }
+        return chain
     }
 }
 #endif

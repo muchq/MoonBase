@@ -59,10 +59,6 @@ struct RaceTableView: View {
             }
         }
         .onChange(of: session.state.notice) { _, notice in announce(notice) }
-        #if os(iOS)
-        // A friend can start the next race while a definition is open.
-        .onChange(of: table.phase) { _, phase in if phase == .racing { WordDefinition.dismiss() } }
-        #endif
         .onChange(of: table.result) { _, result in announce(result.map(model.said)) }
     }
 
