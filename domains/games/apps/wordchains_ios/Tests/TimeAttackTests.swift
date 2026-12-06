@@ -211,6 +211,73 @@ final class TimeAttackTests: XCTestCase {
         XCTAssertEqual(game.timeAttackSummary, TimeAttackSummary(solved: 1, score: 150, best: 150, isNewBest: true))
     }
 
+    // MARK: - Skipping
+
+    func testASkipCostsFiftyPointsAndDealsTheNextPuzzleAtOnce() {
+        let game = sprint()
+        solve(game, at: 10)
+        game.tick(now: at(10.8))
+        let skipped = game.currentPuzzle?.id
+        XCTAssertTrue(game.canSkip)
+        XCTAssertTrue(game.skip(now: at(12)))
+        XCTAssertNotEqual(game.currentPuzzle?.id, skipped)
+        XCTAssertEqual(game.chain, [game.currentPuzzle?.start].compactMap { $0 })
+        XCTAssertFalse(game.isComplete)
+        XCTAssertEqual(game.timeAttack?.score, 100)
+        XCTAssertEqual(game.timeAttack?.solved, 1, "A skip is not a solve")
+        XCTAssertEqual(game.timeAttack?.chains.count, 1, "Nor is its chain listed")
+        XCTAssertEqual(game.lastResult, .skipped(cost: 50))
+        XCTAssertEqual(game.feedbackMessage, "Skipped, −50 points")
+    }
+
+    func testASkipNeverTakesTheScoreBelowZero() {
+        let game = sprint()
+        XCTAssertTrue(game.skip(now: at(1)))
+        XCTAssertEqual(game.timeAttack?.score, 0)
+        XCTAssertEqual(game.lastResult, .skipped(cost: 0))
+        XCTAssertEqual(game.feedbackMessage, "Skipped")
+    }
+
+    func testNoSkipWhileASolveIsCelebrated() {
+        let game = sprint()
+        solve(game, at: 10)
+        let solved = game.currentPuzzle?.id
+        XCTAssertFalse(game.canSkip)
+        XCTAssertFalse(game.skip(now: at(10.2)))
+        XCTAssertEqual(game.currentPuzzle?.id, solved)
+        XCTAssertEqual(game.timeAttack?.score, 150)
+    }
+
+    func testASkipPastTheDeadlineEndsTheSprintInstead() {
+        let game = sprint()
+        solve(game, at: 10)
+        game.tick(now: at(10.8))
+        XCTAssertFalse(game.skip(now: at(120)))
+        XCTAssertEqual(game.timeAttackSummary, TimeAttackSummary(solved: 1, score: 150, best: 150, isNewBest: true))
+    }
+
+    func testWithNoPuzzleToDealASkipCostsNothing() {
+        let empty = PuzzleGenerator(graph: WordGraph(nodes: [], edges: []))
+        let game = GameState(defaults: defaults, generator: empty)
+        game.currentMode = .timeAttack
+        game.difficulty = .easy
+        game.timeAttack = TimeAttack(startingAt: t0, difficulty: .easy)
+        deal(game)
+        game.timeAttack?.solve(chain: ["cat", "dog"], points: 150, at: t0)
+        game.timeAttack?.advanced()
+        XCTAssertFalse(game.skip(now: at(1)))
+        XCTAssertEqual(game.timeAttack?.score, 150)
+        XCTAssertEqual(game.currentPuzzle?.start, "cat")
+    }
+
+    func testOnlyASprintCanBeSkipped() {
+        let game = sprint()
+        game.startNewGame(mode: .quickPlay, difficulty: .easy, now: at(0))
+        let puzzle = game.currentPuzzle?.id
+        XCTAssertFalse(game.skip(now: at(1)))
+        XCTAssertEqual(game.currentPuzzle?.id, puzzle)
+    }
+
     // MARK: - The summary and the best
 
     func testTheSummaryIsRecordedOnceAndKeepsTheBest() {

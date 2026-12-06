@@ -55,7 +55,7 @@ struct Puzzle: Identifiable {
     var optimalSteps: Int { optimalLength - 1 }
 }
 
-enum InputResult {
+enum InputResult: Equatable {
     case valid
     case notInDictionary
     case notOneLetterAway
@@ -65,6 +65,8 @@ enum InputResult {
     case gameComplete
     case noRoute
     case timeUp
+    /// A Time Attack puzzle passed over, and the points it cost.
+    case skipped(cost: Int)
 }
 
 private struct SoloStats: Codable {
@@ -335,9 +337,32 @@ final class GameState {
         }
     }
 
+    var canSkip: Bool { timeAttack != nil && timeAttackSummary == nil && !isComplete }
+
+    /// Passes over the sprint's puzzle in play for the next one, at a cost.
+    /// Not while a solve is celebrated, nor once time is up, nor when there
+    /// is no next puzzle to deal.
+    @discardableResult
+    func skip(now: ContinuousClock.Instant = .now) -> Bool {
+        guard canSkip, let sprint = timeAttack else { return false }
+        if sprint.isOver(at: now) {
+            finishTimeAttack()
+            return false
+        }
+        guard let puzzle = generator?.randomPuzzle(difficulty: difficulty) else { return false }
+        let cost = timeAttack?.skip() ?? 0
+        deal(puzzle)
+        lastResult = .skipped(cost: cost)
+        return true
+    }
+
     private func nextTimeAttackPuzzle() {
         timeAttack?.advanced()
         guard let puzzle = generator?.randomPuzzle(difficulty: difficulty) else { return }
+        deal(puzzle)
+    }
+
+    private func deal(_ puzzle: Puzzle) {
         currentPuzzle = puzzle
         chain = [puzzle.start]
         isComplete = false
@@ -372,6 +397,7 @@ final class GameState {
         case .gameComplete: return "Puzzle complete"
         case .noRoute: return "No unused route. Undo to try another path."
         case .timeUp: return "Time's up"
+        case .skipped(let cost): return cost > 0 ? "Skipped, −\(cost) points" : "Skipped"
         case .valid, .reachedTarget, .none: return ""
         }
     }

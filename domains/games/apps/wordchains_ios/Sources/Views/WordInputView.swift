@@ -13,7 +13,8 @@ struct WordInputView: View {
         WordEditor(
             text: $fieldText, canUndo: game.canUndo, canSubmit: !entry.text.isEmpty,
             message: game.feedbackMessage, feedbackIcon: feedbackIcon, borderColor: borderColor,
-            shakeAttempt: shakeAttempt, onType: edit, undo: undo, submit: submit, hint: game.hintsAllowed ? hint : nil
+            shakeAttempt: shakeAttempt, onType: edit, undo: undo, submit: submit, hint: game.hintsAllowed ? hint : nil,
+            skip: game.currentMode == .timeAttack ? skip : nil, canSkip: game.canSkip
         )
         .onChange(of: game.feedbackMessage) { _, message in
             #if os(iOS)
@@ -47,6 +48,13 @@ struct WordInputView: View {
         fieldText = entry.text
     }
 
+    private func skip() {
+        withAnimation(motion) {
+            if game.skip() { entry = WordEntry() }
+        }
+        fieldText = entry.text
+    }
+
     private func react(to result: InputResult?) {
         guard let cue = GameSound.cue(for: result, steps: game.stepsTaken) else { return }
         feedback.play([cue])
@@ -73,6 +81,7 @@ struct WordInputView: View {
         case .alreadyUsed: return "arrow.uturn.backward"
         case .wrongLength: return "ruler"
         case .noRoute: return "lightbulb.slash"
+        case .skipped: return "forward.end"
         default: return "exclamationmark.triangle"
         }
     }

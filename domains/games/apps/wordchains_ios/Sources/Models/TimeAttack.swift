@@ -46,6 +46,16 @@ struct TimeAttack {
         advanceAt = now + Self.celebration
     }
 
+    /// Points a skip costs, at most: it never takes the score below zero.
+    static let skipPenalty = 50
+
+    /// Takes the skip's cost off the score and says what it cost.
+    mutating func skip() -> Int {
+        let cost = min(score, Self.skipPenalty)
+        score -= cost
+        return cost
+    }
+
     mutating func advanced() { advanceAt = nil }
 }
 

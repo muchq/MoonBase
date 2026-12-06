@@ -17,6 +17,8 @@ struct WordEditor: View {
     let undo: () -> Void
     let submit: () -> Void
     var hint: (() -> Void)? = nil
+    var skip: (() -> Void)? = nil
+    var canSkip = true
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -36,6 +38,11 @@ struct WordEditor: View {
                 if let hint {
                     control("lightbulb.fill", label: "Hint", id: "word-hint", enabled: true,
                             foreground: Theme.hintBlue, background: Theme.hintBlue.opacity(0.12), action: hint)
+                }
+                if let skip {
+                    control("forward.end.fill", label: "Skip, \(TimeAttack.skipPenalty) points", id: "word-skip",
+                            enabled: canSkip, foreground: Theme.warningOrange,
+                            background: Theme.warningOrange.opacity(0.12), action: skip)
                 }
             }
         }
