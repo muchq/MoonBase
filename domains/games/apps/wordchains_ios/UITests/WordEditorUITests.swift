@@ -512,10 +512,10 @@ final class WordEditorUITests: XCTestCase {
             field.typeText(word + "\n")
         }
 
-        let chain = app.staticTexts[words.joined(separator: " → ")]
+        let chain = words.map { app.buttons["define-\($0)"] }
         let share = app.buttons["Share Result"]
         XCTAssertTrue(share.waitForExistence(timeout: 5))
-        XCTAssertTrue(chain.exists)
+        XCTAssertTrue(chain.allSatisfy(\.exists), "Every word of the chain is shown")
         XCTAssertFalse(app.buttons["Play Again"].exists)
 
         app.terminate()
@@ -545,7 +545,8 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertEqual(timeAttack.frame.minY - daily.frame.minY, unsolvedSpacing, accuracy: 1)
         viewResult.tap()
 
-        XCTAssertTrue(chain.waitForExistence(timeout: 5))
+        XCTAssertTrue(chain[0].waitForExistence(timeout: 5))
+        XCTAssertTrue(chain.allSatisfy(\.exists), "Every word of the saved chain is shown")
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         capture("08-saved-daily-result")
         for _ in 0..<4 where !share.isHittable { app.swipeUp() }
@@ -575,18 +576,22 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(newPuzzle.waitForExistence(timeout: 5))
         capture("04-puzzle-results")
 
-        let done = app.buttons["Done"]
-        XCTAssertFalse(done.exists)
         let word = definableWords(in: app).firstMatch
         XCTAssertTrue(word.waitForExistence(timeout: 5), "Each word in the chain is a button")
+        XCTAssertTrue(word.isHittable)
         XCTAssertGreaterThanOrEqual(word.frame.width.rounded(), 44)
         XCTAssertGreaterThanOrEqual(word.frame.height.rounded(), 44)
         word.tap()
-        XCTAssertTrue(done.waitForExistence(timeout: 10), "The dictionary opens over the results")
+        // The dictionary is system UI: rely on it covering the results, not on its labels.
+        let covered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == false"), object: word)
+        XCTAssertEqual(XCTWaiter.wait(for: [covered], timeout: 10), .completed,
+                       "The dictionary opens over the results.\n\(app.debugDescription)")
         capture("21-word-definition")
-        done.tap()
-        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(word.isHittable, "Done returns to the results")
+        let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "Close"])).firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "The dictionary can be closed.\n\(app.debugDescription)")
+        close.tap()
+        let uncovered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: word)
+        XCTAssertEqual(XCTWaiter.wait(for: [uncovered], timeout: 5), .completed, "Closing it returns to the results")
 
         let back = app.buttons["Back to Menu"]
         for _ in 0..<4 where !back.isHittable { app.swipeUp() }
