@@ -16,7 +16,7 @@ final class GameSoundTests: XCTestCase {
     }
 
     func testOnlyAnActualSubmissionOrTakebackPlaysASoloCue() {
-        let silentResults: [InputResult?] = [nil, .noRoute, .timeUp, .gameComplete]
+        let silentResults: [InputResult?] = [nil, .noRoute, .timeUp, .gameComplete, .skipped]
         for result in silentResults {
             XCTAssertNil(GameSound.cue(for: result, steps: 3))
         }

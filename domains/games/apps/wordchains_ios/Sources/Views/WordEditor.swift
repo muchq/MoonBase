@@ -40,7 +40,7 @@ struct WordEditor: View {
                             foreground: Theme.hintBlue, background: Theme.hintBlue.opacity(0.12), action: hint)
                 }
                 if let skip {
-                    control("forward.end.fill", label: "Skip, \(TimeAttack.skipPenalty) points", id: "word-skip",
+                    control("forward.end.fill", label: "Skip, costs \(TimeAttack.skipPenalty) points", id: "word-skip",
                             enabled: canSkip, foreground: Theme.warningOrange,
                             background: Theme.warningOrange.opacity(0.12), action: skip)
                 }
