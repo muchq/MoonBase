@@ -581,17 +581,15 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(word.isHittable)
         XCTAssertGreaterThanOrEqual(word.frame.width.rounded(), 44)
         XCTAssertGreaterThanOrEqual(word.frame.height.rounded(), 44)
+        let entry = app.navigationBars[word.label]
+        XCTAssertFalse(entry.exists)
         word.tap()
-        // The dictionary is system UI: rely on it covering the results, not on its labels.
-        let covered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == false"), object: word)
-        XCTAssertEqual(XCTWaiter.wait(for: [covered], timeout: 10), .completed,
-                       "The dictionary opens over the results.\n\(app.debugDescription)")
+        // The system dictionary titles its entry with the word; its only bar button closes it.
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), "The dictionary opens on the tapped word.\n\(app.debugDescription)")
         capture("21-word-definition")
-        let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "Close"])).firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "The dictionary can be closed.\n\(app.debugDescription)")
-        close.tap()
-        let uncovered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: word)
-        XCTAssertEqual(XCTWaiter.wait(for: [uncovered], timeout: 5), .completed, "Closing it returns to the results")
+        entry.buttons.firstMatch.tap()
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(word.isHittable, "Closing it returns to the results")
 
         let back = app.buttons["Back to Menu"]
         for _ in 0..<4 where !back.isHittable { app.swipeUp() }
