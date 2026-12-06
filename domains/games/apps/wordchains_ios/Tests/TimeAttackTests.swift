@@ -168,6 +168,25 @@ final class TimeAttackTests: XCTestCase {
         XCTAssertEqual(game.timeAttack?.score, 300)
     }
 
+    // The summary lists them, each word a link to its definition.
+    func testTheSprintKeepsEverySolvedChainInOrderPastTheDeadline() {
+        let game = sprint()
+        XCTAssertEqual(game.timeAttack?.chains, [])
+        solve(game, at: 10)
+        game.tick(now: at(10.8))
+        game.currentPuzzle = Puzzle(start: "dog", target: "cat", optimalLength: 4, difficulty: .easy)
+        game.chain = ["dog"]
+        XCTAssertEqual(game.submitWord("dot", now: at(20)), .valid)
+        XCTAssertEqual(game.submitWord("cot", now: at(20)), .valid)
+        XCTAssertEqual(game.submitWord("cat", now: at(20)), .reachedTarget)
+        game.tick(now: at(20.8))
+        XCTAssertFalse(game.isComplete, "The puzzle in play when time runs out is not listed")
+
+        game.tick(now: at(120))
+        XCTAssertNotNil(game.timeAttackSummary)
+        XCTAssertEqual(game.timeAttack?.chains, [["cat", "cot", "cog", "dog"], ["dog", "dot", "cot", "cat"]])
+    }
+
     func testTheDeadlineCancelsAPendingAdvance() {
         let game = sprint()
         solve(game, at: 119.5)

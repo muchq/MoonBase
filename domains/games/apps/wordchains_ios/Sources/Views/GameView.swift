@@ -27,6 +27,7 @@ struct GameView: View {
                 TimeAttackSummaryView(
                     summary: summary,
                     difficulty: game.difficulty,
+                    chains: game.timeAttack?.chains ?? [],
                     onReplay: { game.startNewGame(mode: .timeAttack, difficulty: game.difficulty) },
                     onMenu: { dismiss() }
                 )

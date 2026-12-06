@@ -18,6 +18,8 @@ struct TimeAttack {
     let deadline: ContinuousClock.Instant
     private(set) var solved = 0
     private(set) var score = 0
+    /// Each solved puzzle's chain, in the order they were solved.
+    private(set) var chains: [[String]] = []
     /// When the solved puzzle gives way to the next; nil while one is in play.
     private(set) var advanceAt: ContinuousClock.Instant?
 
@@ -37,9 +39,10 @@ struct TimeAttack {
         return Int(seconds) + (attoseconds > 0 ? 1 : 0)
     }
 
-    mutating func solve(points: Int, at now: ContinuousClock.Instant) {
+    mutating func solve(chain: [String], points: Int, at now: ContinuousClock.Instant) {
         solved += 1
         score += points
+        chains.append(chain)
         advanceAt = now + Self.celebration
     }
 

@@ -313,7 +313,7 @@ final class GameState {
             defaults.set(data, forKey: Self.soloStatsKey)
         }
 
-        timeAttack?.solve(points: score, at: now)
+        timeAttack?.solve(chain: chain, points: score, at: now)
     }
 
     // MARK: - Time Attack

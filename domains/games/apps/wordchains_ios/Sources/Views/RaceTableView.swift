@@ -88,6 +88,7 @@ struct RaceTableView: View {
             .padding(.horizontal, Theme.cardPadding)
             .padding(.vertical, 16)
         }
+        .definesChainWords()
     }
 
     private func raceBoard(start: String, target: String, steps: Int) -> some View {
@@ -206,7 +207,7 @@ struct RaceTableView: View {
     private func shortestLadder(_ solution: [String]) -> some View {
         if solvedRace == model.raceKey {
             VStack(alignment: .leading, spacing: 8) {
-                Text(solution.map { $0.uppercased() }.joined(separator: " → "))
+                Text(DefinitionLink.chain(solution.map { $0.uppercased() }))
                     .font(.system(size: 15, design: .monospaced))
                     .accessibilityLabel("A shortest ladder: \(solution.joined(separator: ", "))")
                 Button("Hide the ladder") { solvedRace = nil }
@@ -229,7 +230,7 @@ struct RaceTableView: View {
                             .foregroundStyle(runner.playerId == viewer ? Theme.accent : .primary)
                         Text(line(runner)).font(Theme.captionFont).foregroundStyle(.secondary)
                         if !racing, let rungs = runner.ladder, !rungs.isEmpty {
-                            Text(([table.start ?? ""] + rungs).joined(separator: " → "))
+                            Text(DefinitionLink.chain([table.start ?? ""] + rungs))
                                 .font(.system(size: 13, design: .monospaced))
                                 .foregroundStyle(.secondary)
                         }

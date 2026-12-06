@@ -90,7 +90,7 @@ bazel test //domains/games/apps/wordchains_ios:WordChainsTests \
 > your Xcode SDK version. If you see "No simulator runtime version available",
 > install the matching runtime: **Xcode > Settings > Platforms > + (iOS)**.
 
-`WordChainsUITests` covers only what needs a simulator: the keyboard staying up on Return, submitted words clearing in solo play and races, error layout over the keyboard, and 44pt tap targets. Input logic (Return submits, stale errors clear, hints, Undo) is in `WordEntryTests`, which `swift test` runs. Set `--ios_simulator_version` to an installed runtime for local runs.
+`WordChainsUITests` covers only what needs a simulator: the keyboard staying up on Return, submitted words clearing in solo play and races, error layout over the keyboard, 44pt tap targets, and a results word opening its dictionary entry. Input logic (Return submits, stale errors clear, hints, Undo) is in `WordEntryTests`, which `swift test` runs. Set `--ios_simulator_version` to an installed runtime for local runs.
 Simulator tests cannot validate physical haptic feel; check that on an iPhone.
 The iOS UI tests workflow runs separately from `test-ios`. On PRs and pushes
 to main, `scripts/ios-ui-needed` checks for changes to the app, its word list,

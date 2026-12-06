@@ -4,6 +4,8 @@ import SwiftUI
 struct TimeAttackSummaryView: View {
     let summary: TimeAttackSummary
     let difficulty: Difficulty
+    /// The sprint's solved chains, in order.
+    let chains: [[String]]
     let onReplay: () -> Void
     let onMenu: () -> Void
 
@@ -59,11 +61,14 @@ struct TimeAttackSummaryView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                 }
+
+                if !chains.isEmpty { chainList }
             }
             .frame(maxWidth: .infinity)
             .padding(Theme.cardPadding)
         }
         .background(Theme.secondaryBackground.ignoresSafeArea())
+        .definesChainWords()
         .opacity(animateIn ? 1 : 0)
         .scaleEffect(animateIn || feedback.reduceMotion ? 1 : 0.95)
         .onAppear {
@@ -82,6 +87,22 @@ struct TimeAttackSummaryView: View {
     private var spoken: String {
         "Time's up. \(summary.solved) solved, \(summary.score) points"
             + (summary.isNewBest ? ". New personal best." : ", best \(summary.best).")
+    }
+
+    private var chainList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Your Chains")
+                .font(Theme.captionFont)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+                .tracking(1)
+            ForEach(Array(chains.enumerated()), id: \.offset) { _, chain in
+                Text(DefinitionLink.chain(chain))
+                    .font(.system(size: 15, weight: .medium, design: .monospaced))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
     }
 
     private func stat(value: String, label: String) -> some View {

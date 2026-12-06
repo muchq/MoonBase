@@ -571,6 +571,17 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(newPuzzle.waitForExistence(timeout: 5))
         capture("04-puzzle-results")
 
+        let done = app.buttons["Done"]
+        XCTAssertFalse(done.exists)
+        let word = app.links.firstMatch
+        XCTAssertTrue(word.waitForExistence(timeout: 5), "Each word in the chain is a link")
+        word.tap()
+        XCTAssertTrue(done.waitForExistence(timeout: 10), "The dictionary opens over the results")
+        capture("21-word-definition")
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(newPuzzle.isHittable, "Done returns to the results")
+
         let back = app.buttons["Back to Menu"]
         for _ in 0..<4 where !back.isHittable { app.swipeUp() }
         XCTAssertTrue(back.isHittable)
