@@ -16,6 +16,7 @@ final class RaceRoomUITestTransport: HubTransport {
     private var pendingWord: String?
     private var quickRaceStart: Int64?
     private var friendRaceStart: Int64?
+    private var finished = false
     private let quickRungs = ["cord", "card", "ward", "word", "wore", "worn", "warn"]
 
     func connect() {
@@ -29,9 +30,16 @@ final class RaceRoomUITestTransport: HubTransport {
         if let pendingWord {
             ladder.append(pendingWord)
             self.pendingWord = nil
-        } else if start == "cool" {
+        } else if start == "cool", !finished {
+            finished = true
             showTable(phase: .over)
             return
+        } else if finished {
+            // A friend starts the rematch, behind a countdown.
+            finished = false
+            start = "cold"
+            ladder = []
+            friendRaceStart = Int64(Date.now.timeIntervalSince1970 * 1000) + 3_000
         } else {
             // The test can advance the server to a new race while the app is backgrounded.
             start = "cool"
@@ -83,6 +91,7 @@ final class RaceRoomUITestTransport: HubTransport {
             start = nil
             ladder = []
             pendingWord = nil
+            finished = false
             quickRaceStart = nil
             friendRaceStart = nil
             events?.frame(.roomLeft(leftRoom))
