@@ -26,7 +26,6 @@ struct ResultsView: View {
             .padding(Theme.cardPadding)
         }
         .background(Theme.secondaryBackground.ignoresSafeArea())
-        .definesChainWords()
         .overlay(alignment: .top) {
             if showConfetti && !reduceMotion {
                 ConfettiView()
@@ -157,10 +156,7 @@ struct ResultsView: View {
                 .textCase(.uppercase)
                 .tracking(1)
 
-            Text(DefinitionLink.chain(result.chain))
-                .font(.system(size: 15, weight: .medium, design: .monospaced))
-                .foregroundStyle(.primary)
-                .lineLimit(nil)
+            ChainWords(words: result.chain)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle()

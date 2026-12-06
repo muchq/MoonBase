@@ -59,6 +59,10 @@ struct RaceTableView: View {
             }
         }
         .onChange(of: session.state.notice) { _, notice in announce(notice) }
+        #if os(iOS)
+        // A friend can start the next race while a definition is open.
+        .onChange(of: table.phase) { _, phase in if phase == .racing { WordDefinition.dismiss() } }
+        #endif
         .onChange(of: table.result) { _, result in announce(result.map(model.said)) }
     }
 
@@ -88,7 +92,6 @@ struct RaceTableView: View {
             .padding(.horizontal, Theme.cardPadding)
             .padding(.vertical, 16)
         }
-        .definesChainWords()
     }
 
     private func raceBoard(start: String, target: String, steps: Int) -> some View {
@@ -207,9 +210,9 @@ struct RaceTableView: View {
     private func shortestLadder(_ solution: [String]) -> some View {
         if solvedRace == model.raceKey {
             VStack(alignment: .leading, spacing: 8) {
-                Text(DefinitionLink.chain(solution.map { $0.uppercased() }))
-                    .font(.system(size: 15, design: .monospaced))
-                    .accessibilityLabel("A shortest ladder: \(solution.joined(separator: ", "))")
+                ChainWords(words: solution.map { $0.uppercased() }, font: .system(.subheadline, design: .monospaced))
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("A shortest ladder")
                 Button("Hide the ladder") { solvedRace = nil }
             }
         } else {
@@ -223,24 +226,25 @@ struct RaceTableView: View {
                 Text("Runners").font(Theme.headlineFont).accessibilityAddTraits(.isHeader)
             }
             ForEach(table.runners, id: \.playerId) { runner in
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(RaceText.you(runner.playerId, viewer: viewer))
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
-                            .foregroundStyle(runner.playerId == viewer ? Theme.accent : .primary)
-                        Text(line(runner)).font(Theme.captionFont).foregroundStyle(.secondary)
-                        if !racing, let rungs = runner.ladder, !rungs.isEmpty {
-                            Text(DefinitionLink.chain([table.start ?? ""] + rungs))
-                                .font(.system(size: 13, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(RaceText.you(runner.playerId, viewer: viewer))
+                                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                                .foregroundStyle(runner.playerId == viewer ? Theme.accent : .primary)
+                            Text(line(runner)).font(Theme.captionFont).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if model.showsWins {
+                            Text("\(runner.wins) \(runner.wins == 1 ? "win" : "wins")").font(Theme.captionFont)
                         }
                     }
-                    Spacer()
-                    if model.showsWins {
-                        Text("\(runner.wins) \(runner.wins == 1 ? "win" : "wins")").font(Theme.captionFont)
+                    .accessibilityElement(children: .combine)
+                    if !racing, let rungs = runner.ladder, !rungs.isEmpty {
+                        ChainWords(words: (table.start.map { [$0] } ?? []) + rungs,
+                                   font: .system(.footnote, design: .monospaced))
                     }
                 }
-                .accessibilityElement(children: .combine)
             }
         }
         .cardStyle()

@@ -68,7 +68,6 @@ struct TimeAttackSummaryView: View {
             .padding(Theme.cardPadding)
         }
         .background(Theme.secondaryBackground.ignoresSafeArea())
-        .definesChainWords()
         .opacity(animateIn ? 1 : 0)
         .scaleEffect(animateIn || feedback.reduceMotion ? 1 : 0.95)
         .onAppear {
@@ -97,8 +96,7 @@ struct TimeAttackSummaryView: View {
                 .textCase(.uppercase)
                 .tracking(1)
             ForEach(Array(chains.enumerated()), id: \.offset) { _, chain in
-                Text(DefinitionLink.chain(chain))
-                    .font(.system(size: 15, weight: .medium, design: .monospaced))
+                ChainWords(words: chain)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

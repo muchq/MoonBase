@@ -1,0 +1,79 @@
+import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
+
+/// A finished chain that wraps across rows. Each word is a 44pt button that
+/// opens its dictionary entry; Done comes back.
+struct ChainWords: View {
+    let words: [String]
+    var font: Font = .system(.subheadline, design: .monospaced).weight(.medium)
+
+    var body: some View {
+        FlowLayout {
+            ForEach(Array(words.enumerated()), id: \.offset) { index, word in
+                HStack(spacing: 2) {
+                    if index > 0 {
+                        Text("→").foregroundStyle(.secondary).accessibilityHidden(true)
+                    }
+                    Button {
+                        #if os(iOS)
+                        WordDefinition.show(word)
+                        #endif
+                    } label: {
+                        Text(word)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("define-\(word.lowercased())")
+                    .accessibilityHint("Shows its definition")
+                }
+            }
+        }
+        .font(font)
+    }
+}
+
+private struct FlowLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        frames(subviews, width: proposal.width ?? .infinity).reduce(.zero) {
+            CGSize(width: max($0.width, $1.maxX), height: max($0.height, $1.maxY))
+        }
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, frames(subviews, width: bounds.width)) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                          proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    private func frames(_ subviews: Subviews, width: CGFloat) -> [CGRect] {
+        FlowRows.frames(for: subviews.map { $0.sizeThatFits(.unspecified) }, width: width, spacing: 0)
+    }
+}
+
+#if os(iOS)
+/// The system dictionary, presented by UIKit rather than a SwiftUI sheet: it
+/// dismisses itself on Done, which would leave a sheet's binding stale.
+@MainActor
+enum WordDefinition {
+    static func show(_ word: String) {
+        top?.present(UIReferenceLibraryViewController(term: word.lowercased()), animated: true)
+    }
+
+    /// Puts away an open definition, so what is behind it can't change unseen.
+    static func dismiss() {
+        if let top = top as? UIReferenceLibraryViewController { top.dismiss(animated: true) }
+    }
+
+    private static var top: UIViewController? {
+        let scene = UIApplication.shared.connectedScenes
+            .first { $0.activationState == .foregroundActive } as? UIWindowScene
+        guard var top = scene?.keyWindow?.rootViewController ?? scene?.windows.first?.rootViewController else { return nil }
+        while let presented = top.presentedViewController { top = presented }
+        return top
+    }
+}
+#endif
