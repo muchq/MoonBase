@@ -1,0 +1,33 @@
+# podcasts_ios
+
+iPhone podcast player. Plan and milestones: #1816.
+
+- `Sources/PodcastKit` — Foundation-only core: RSS and OPML parsing, the
+  SQLite library (system SQLite, versioned migrations in `Library.migrations`),
+  feed refresh with conditional GET, and the player's state behind
+  `AudioEngine`.
+- `Sources/PodcastKit/Directory.swift` — search: Apple's public directory
+  (iTunes Search API, no key, ~20 requests/minute). The search box also takes
+  a feed URL or a `podcasts.apple.com` link.
+- `Sources/App` — SwiftUI, `AVPlayer`, Now Playing and remote commands.
+  iOS only.
+
+## Testing
+
+```bash
+swift test                        # PodcastKit, on macOS or Linux (needs libsqlite3-dev)
+bazel test //domains/media/apps/podcasts_ios:PodcastKitTests   # macOS: simulator
+bazel build //domains/media/apps/podcasts_ios:Podcasts         # macOS
+```
+
+`test-ios` in `branch.yml` runs all three on macOS when this directory
+changes. No CI job runs `swift test` on Linux, so the `CSQLite` module map is
+checked only locally.
+
+`Info.plist` allows arbitrary loads: feeds and enclosures are still served over
+plain `http` (one in the author's own subscriptions), and App Review will ask
+why.
+
+`Tests/PodcastKitTests/FixtureFeeds.swift` is a frozen excerpt of five real
+feeds. To check a full OPML export without committing it:
+`PODCASTS_LOCAL_OPML=/path/to/export.opml swift test --filter OPMLTests`.

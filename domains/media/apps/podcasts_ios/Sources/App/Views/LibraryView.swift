@@ -1,0 +1,103 @@
+import PodcastKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct LibraryView: View {
+    @Environment(AppModel.self) private var model
+    @State private var searching = false
+    @State private var importing = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(model.podcasts) { podcast in
+                    NavigationLink(value: podcast.id) {
+                        PodcastRow(podcast: podcast)
+                    }
+                    .swipeActions {
+                        Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .overlay {
+                if model.podcasts.isEmpty {
+                    ContentUnavailableView {
+                        Label("No podcasts", systemImage: "antenna.radiowaves.left.and.right")
+                    } description: {
+                        Text("Search, paste a feed URL, or import an OPML export from your old app.")
+                    } actions: {
+                        Button("Search") { searching = true }
+                        Button("Import OPML") { importing = true }
+                    }
+                }
+            }
+            .navigationTitle("Podcasts")
+            .navigationDestination(for: Int64.self) { id in
+                if let podcast = model.podcast(id: id) { PodcastView(podcast: podcast) }
+            }
+            .navigationDestination(isPresented: $searching) { SearchView() }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if model.isRefreshing { ProgressView() }
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("Search", systemImage: "magnifyingglass") { searching = true }
+                    Menu {
+                        Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+            .refreshable { await model.refreshAll() }
+            .safeAreaInset(edge: .bottom) { MiniPlayer() }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: Self.opmlTypes) { result in
+            if case .success(let url) = result {
+                Task { await model.importOPML(from: url) }
+            }
+        }
+        .alert("Something went wrong", isPresented: Binding(
+            get: { model.errorMessage != nil },
+            set: { if !$0 { model.errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
+    }
+
+    static let opmlTypes: [UTType] = [UTType(filenameExtension: "opml"), .xml, .data].compactMap { $0 }
+}
+
+struct PodcastRow: View {
+    let podcast: Podcast
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Artwork(url: podcast.artworkURL, size: 56)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(podcast.title).font(.headline).lineLimit(2)
+                if let author = podcast.author {
+                    Text(author).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+    }
+}
+
+struct Artwork: View {
+    let url: URL?
+    let size: CGFloat
+
+    var body: some View {
+        AsyncImage(url: url) { image in
+            image.resizable().scaledToFill()
+        } placeholder: {
+            Rectangle().fill(.quaternary).overlay(Image(systemName: "waveform").foregroundStyle(.secondary))
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size / 8))
+    }
+}
