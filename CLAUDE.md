@@ -63,8 +63,8 @@ Bazel formatting do.
   what CI will say" is not a reason: CI will say it. If you run it anyway,
   commit first — and note that wanting a green run before committing is exactly
   the impulse that loses the tree.
-- **`BUILD.bazel` `srcs` are listed by name**, with two globbing exceptions
-  (`yochat_lib`, `wordchains_ios`). Elsewhere a new file not listed doesn't
+- **`BUILD.bazel` `srcs` are listed by name**, with three globbing exceptions
+  (`yochat_lib`, `wordchains_ios`, `podcasts_ios`). Elsewhere a new file not listed doesn't
   compile under Bazel and its tests don't run — while `go test ./...` or
   `npm test` still passes locally, because neither reads `BUILD.bazel`.
 - **Postgres-gated suites skip silently** without `PG_TEST_DB_URL` /
