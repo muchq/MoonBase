@@ -85,6 +85,14 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(f.episodes.map(\.guid), ["b"])
     }
 
+    func testNonWebEnclosureIsNotAnEpisode() throws {
+        let f = try parse(feed(items: """
+            <item><guid>a</guid><enclosure url="ftp://x.test/a.mp3"/></item>
+            <item><guid>b</guid><enclosure url="https://x.test/b.mp3"/></item>
+            """))
+        XCTAssertEqual(f.episodes.map(\.guid), ["b"])
+    }
+
     func testMissingGuidFallsBackToEnclosureURL() throws {
         let f = try parse(feed(items: """
             <item><title>No guid</title><enclosure url="https://x.test/a.mp3"/></item>

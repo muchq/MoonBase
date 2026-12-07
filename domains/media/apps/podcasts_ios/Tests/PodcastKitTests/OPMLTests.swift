@@ -22,7 +22,7 @@ final class OPMLTests: XCTestCase {
     }
 
     func testSkipsNonHTTPURLs() throws {
-        let opml = #"<opml><body><outline xmlUrl="javascript:alert(1)"/><outline xmlUrl="feed.xml"/><outline xmlUrl="http://ok.test/f"/></body></opml>"#
+        let opml = #"<opml><body><outline xmlUrl="javascript:alert(1)"/><outline xmlUrl="feed.xml"/><outline xmlUrl="ftp://files.test/f"/><outline xmlUrl="http://ok.test/f"/></body></opml>"#
         XCTAssertEqual(try OPML.parse(Data(opml.utf8)).map(\.feedURL.absoluteString), ["http://ok.test/f"])
     }
 
