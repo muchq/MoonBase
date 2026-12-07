@@ -77,10 +77,14 @@ public final class Database: @unchecked Sendable {
 
     private func unlockedQuery(_ sql: String, _ params: [SQLValue]) throws -> [Row] {
         var statement: OpaquePointer?
-        var tail: UnsafePointer<CChar>?
-        try check(sqlite3_prepare_v2(handle, sql, -1, &statement, &tail))
+        // The tail points into the C string, so read it before that is freed.
+        let rest = try sql.withCString { cSQL -> String in
+            var tail: UnsafePointer<CChar>?
+            try check(sqlite3_prepare_v2(handle, cSQL, -1, &statement, &tail))
+            return tail.map { String(cString: $0) } ?? ""
+        }
         defer { sqlite3_finalize(statement) }
-        if let tail, !String(cString: tail).allSatisfy(\.isWhitespace) {
+        guard rest.allSatisfy(\.isWhitespace) else {
             throw DatabaseError.sqlite(code: SQLITE_MISUSE, message: "one statement per query; use execute for scripts")
         }
 
