@@ -77,8 +77,12 @@ public final class Database: @unchecked Sendable {
 
     private func unlockedQuery(_ sql: String, _ params: [SQLValue]) throws -> [Row] {
         var statement: OpaquePointer?
-        try check(sqlite3_prepare_v2(handle, sql, -1, &statement, nil))
+        var tail: UnsafePointer<CChar>?
+        try check(sqlite3_prepare_v2(handle, sql, -1, &statement, &tail))
         defer { sqlite3_finalize(statement) }
+        if let tail, !String(cString: tail).allSatisfy(\.isWhitespace) {
+            throw DatabaseError.sqlite(code: SQLITE_MISUSE, message: "one statement per query; use execute for scripts")
+        }
 
         let expected = Int(sqlite3_bind_parameter_count(statement))
         guard expected == params.count else {
@@ -136,13 +140,24 @@ public final class Database: @unchecked Sendable {
 
     /// Applies `steps[userVersion...]`, each in its own transaction with the
     /// version bump, so a failed step leaves the database at the last good one.
+    /// Foreign keys are off while steps run, so rebuilding a parent table does
+    /// not cascade into its children; a step that leaves a dangling reference
+    /// fails instead.
     public func migrate(_ steps: [String]) throws {
-        let current = try userVersion()
-        guard current <= steps.count else { throw DatabaseError.newerSchema(found: current, known: steps.count) }
-        for (index, sql) in steps.enumerated().dropFirst(current) {
-            try transaction {
-                try execute(sql)
-                try execute("PRAGMA user_version = \(index + 1)")
+        try lock.withLock {
+            let current = try userVersion()
+            guard current <= steps.count else { throw DatabaseError.newerSchema(found: current, known: steps.count) }
+            try execute("PRAGMA foreign_keys = OFF")
+            defer { try? execute("PRAGMA foreign_keys = ON") }
+            for (index, sql) in steps.enumerated().dropFirst(current) {
+                try transaction {
+                    try execute(sql)
+                    if let violation = try query("PRAGMA foreign_key_check").first {
+                        throw DatabaseError.sqlite(code: SQLITE_CONSTRAINT,
+                                                   message: "migration \(index + 1) leaves a dangling reference in \(violation.string("table") ?? "?")")
+                    }
+                    try execute("PRAGMA user_version = \(index + 1)")
+                }
             }
         }
     }

@@ -91,6 +91,43 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(try db.query("SELECT count(*) AS n FROM sqlite_master")[0]["n"], .int(1))
     }
 
+    func testRebuildingAParentTableKeepsItsChildren() throws {
+        let db = try Database(path: ":memory:")
+        let v1 = """
+            CREATE TABLE p(id INTEGER PRIMARY KEY);
+            CREATE TABLE c(p INTEGER REFERENCES p(id) ON DELETE CASCADE);
+            INSERT INTO p VALUES (1); INSERT INTO c VALUES (1);
+            """
+        let rebuild = """
+            CREATE TABLE p_new(id INTEGER PRIMARY KEY, extra TEXT);
+            INSERT INTO p_new(id) SELECT id FROM p;
+            DROP TABLE p;
+            ALTER TABLE p_new RENAME TO p;
+            """
+        try db.migrate([v1, rebuild])
+        XCTAssertEqual(try db.query("SELECT count(*) AS n FROM c")[0]["n"], .int(1))
+        XCTAssertThrowsError(try db.run("INSERT INTO c VALUES (99)"), "foreign keys are back on")
+    }
+
+    func testMigrationLeavingDanglingReferencesIsRolledBack() throws {
+        let db = try Database(path: ":memory:")
+        let v1 = """
+            CREATE TABLE p(id INTEGER PRIMARY KEY);
+            CREATE TABLE c(p INTEGER REFERENCES p(id));
+            INSERT INTO p VALUES (1); INSERT INTO c VALUES (1);
+            """
+        XCTAssertThrowsError(try db.migrate([v1, "DELETE FROM p"]))
+        XCTAssertEqual(try db.userVersion(), 1)
+        XCTAssertEqual(try db.query("SELECT count(*) AS n FROM p")[0]["n"], .int(1))
+    }
+
+    func testQueryRefusesASecondStatement() throws {
+        let db = try Database(path: ":memory:")
+        try db.execute("CREATE TABLE t(a)")
+        XCTAssertThrowsError(try db.run("INSERT INTO t VALUES (1); INSERT INTO t VALUES (2)"))
+        XCTAssertNoThrow(try db.run("INSERT INTO t VALUES (3);  \n"))
+    }
+
     func testDatabaseFromNewerAppIsRefused() throws {
         let db = try Database(path: ":memory:")
         try db.migrate(["CREATE TABLE a(x)", "CREATE TABLE b(x)"])
