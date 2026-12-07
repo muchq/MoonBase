@@ -484,6 +484,7 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(feedback.waitForExistence(timeout: 5))
         XCTAssertEqual(feedback.label, "Skipped, −50 points")
         XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard stays up for the next puzzle")
+        capture("22-time-attack-skip")
     }
 
     func testDailyChallengeHasNoHintsAndCanReturnToMenu() {
