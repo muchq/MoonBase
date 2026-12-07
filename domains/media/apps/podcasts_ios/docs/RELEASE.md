@@ -10,7 +10,11 @@ build. If `Info.plist`'s `CFBundleShortVersionString` has no
 4. Uploads the IPA to TestFlight with `fastlane pilot`.
 
 Ship a new version by bumping `CFBundleShortVersionString`. A tag is consumed
-even by an unsigned fallback build. To retry a version, delete its tag.
+even by an unsigned fallback build or a failed upload. If a release fails, fix
+it and bump the version, and the fix's merge releases the new one. Re-running
+the failed run replays its own copy of the workflow, broken step included. A
+deleted tag is only picked up by the next green `main`, from whatever commit
+that is.
 
 ## One-time setup
 
@@ -40,8 +44,10 @@ This app needs these, too:
 4. **App record.** Create it in App Store Connect with bundle ID
    `com.muchq.podcasts`. The name must be unique on the store.
 
-Set the secret before the first merge that reaches `main`. Without it, the
-workflow builds unsigned, tags the version anyway, and skips the upload.
+**Merging the PR that adds this workflow releases 0.1.0.** Finish all four
+steps first. Without the secret, the workflow builds unsigned and skips the
+upload. Without the app record, the upload fails. Either way, 0.1.0 is tagged
+and a bump is needed.
 
 ## Checks before release
 

@@ -77,11 +77,14 @@ else
 fi
 
 # iPhone only: an iPad build needs iPad screenshots, review and layout.
-check "the app targets iPhone only" build_has 'families=["iphone"]'
+check "the app targets iPhone only" \
+  bash -c 'tr -d " \n" <"$1" | grep -qE "families=\[\"iphone\",?\]"' _ "$PKG/BUILD.bazel"
 check "the plist names no iPad orientations" bash -c '! grep -q "~ipad" "$1"' _ "$PLIST"
 
 # The release workflow signs with --define=ios_release_signing=true and
 # decodes the profile into this package; nothing else connects the two.
+check "release signing is the flag the release passes" \
+  build_has 'define_values={"ios_release_signing":"true"}'
 check "release signing selects the decoded profile" \
   build_has '":release_signing":":provisioning_profile"'
 
