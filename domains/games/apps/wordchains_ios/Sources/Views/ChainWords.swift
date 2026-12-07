@@ -1,10 +1,7 @@
 import SwiftUI
-#if os(iOS)
-import UIKit
-#endif
 
 /// A finished chain that wraps across rows. Each word is a 44pt button that
-/// opens its dictionary entry; Done comes back.
+/// shows its definition in a popover.
 struct ChainWords: View {
     let words: [String]
     var font: Font = .system(.subheadline, design: .monospaced).weight(.medium)
@@ -12,20 +9,8 @@ struct ChainWords: View {
     var body: some View {
         FlowLayout {
             ForEach(Array(ChainLinks.of(words).enumerated()), id: \.offset) { _, link in
-                let word = link.word
                 HStack(spacing: 2) {
-                    Button {
-                        #if os(iOS)
-                        WordDefinition.show(word)
-                        #endif
-                    } label: {
-                        Text(word)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityIdentifier("define-\(word.lowercased())")
-                    .accessibilityHint("Shows its definition")
+                    ChainWord(word: link.word)
                     if link.arrow {
                         Text("→").foregroundStyle(.secondary).accessibilityHidden(true)
                     }
@@ -33,6 +18,60 @@ struct ChainWords: View {
             }
         }
         .font(font)
+    }
+}
+
+private struct ChainWord: View {
+    let word: String
+    @State private var card: Definitions.Card?
+
+    var body: some View {
+        Button {
+            var rng = SystemRandomNumberGenerator()
+            card = Definitions.card(for: word, in: Definitions.bundled) { Definitions.quip(using: &rng) }
+        } label: {
+            Text(word)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("define-\(word.lowercased())")
+        .accessibilityHint("Shows its definition")
+        // The ladders a word sits in are gone once a race starts, and with
+        // them any popover anchored there.
+        .popover(item: $card) { DefinitionCard(card: $0) }
+    }
+}
+
+extension Definitions {
+    /// Read on the first tap, not at launch.
+    static let bundled: [String: Entry] = load(from: .main) ?? [:]
+}
+
+extension Definitions.Card: Identifiable {
+    var id: String { word }
+}
+
+private struct DefinitionCard: View {
+    let card: Definitions.Card
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(card.word).font(.headline)
+            if let note = card.note {
+                Text(note).font(.caption).italic().foregroundStyle(.secondary)
+            }
+            Text(card.text)
+                .font(.subheadline)
+                .foregroundStyle(card.known ? .primary : .secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding()
+        .frame(width: 280, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("word-definition")
+        // A small popover on iPhone too, not a full sheet.
+        .presentationCompactAdaptation(.popover)
     }
 }
 
@@ -54,65 +93,3 @@ private struct FlowLayout: Layout {
         FlowRows.frames(for: subviews.map { $0.sizeThatFits(.unspecified) }, width: width, spacing: 0)
     }
 }
-
-#if os(iOS)
-/// The system dictionary, presented by UIKit rather than a SwiftUI sheet: it
-/// dismisses itself on Done, which would leave a sheet's binding stale.
-@MainActor
-enum WordDefinition {
-    static func show(_ word: String) {
-        top?.present(entry(for: word.lowercased()), animated: true)
-    }
-
-    private static func entry(for term: String) -> UIViewController {
-        #if targetEnvironment(simulator)
-        // UI tests can't rely on the system dictionary's remote view reaching
-        // the accessibility tree; they open this stand-in instead.
-        if ProcessInfo.processInfo.arguments.contains("-definitionStandIn") { return DefinitionStandIn(term: term) }
-        #endif
-        return UIReferenceLibraryViewController(term: term)
-    }
-
-    private static func isEntry(_ controller: UIViewController) -> Bool {
-        #if targetEnvironment(simulator)
-        if controller is DefinitionStandIn { return true }
-        #endif
-        return controller is UIReferenceLibraryViewController
-    }
-
-    /// Puts away an open definition, and anything it presented in turn, so
-    /// what is behind it can't change unseen.
-    static func dismiss() {
-        guard let definition = presented.first(where: isEntry) else { return }
-        definition.presentingViewController?.dismiss(animated: true)
-    }
-
-    private static var top: UIViewController? { presented.last }
-
-    /// The root view controller and each one presented over it, bottom up.
-    private static var presented: [UIViewController] {
-        let scene = UIApplication.shared.connectedScenes
-            .first { $0.activationState == .foregroundActive } as? UIWindowScene
-        guard var top = scene?.keyWindow?.rootViewController ?? scene?.windows.first?.rootViewController else { return [] }
-        var chain = [top]
-        while let next = top.presentedViewController { chain.append(next); top = next }
-        return chain
-    }
-}
-#endif
-
-#if os(iOS) && targetEnvironment(simulator)
-/// A titled screen with a close button, standing in for the system
-/// dictionary under `-definitionStandIn`.
-private final class DefinitionStandIn: UINavigationController {
-    convenience init(term: String) {
-        let page = UIViewController()
-        page.view.backgroundColor = .systemBackground
-        page.title = term
-        self.init(rootViewController: page)
-        page.navigationItem.rightBarButtonItem = UIBarButtonItem(
-            systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) }
-        )
-    }
-}
-#endif

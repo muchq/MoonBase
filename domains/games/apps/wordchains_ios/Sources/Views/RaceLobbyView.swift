@@ -72,13 +72,6 @@ struct RaceLobbyView: View {
             if let notice, session.state.table == nil { AccessibilityNotification.Announcement(notice).post() }
             #endif
         }
-        #if os(iOS)
-        // A friend can start the next race while a definition is open. The
-        // lobby watches, not the table: a countdown replaces the table view.
-        .onChange(of: session.state.table?.phase) { _, phase in
-            if phase == .racing { WordDefinition.dismiss() }
-        }
-        #endif
     }
 
     private var backPlacement: ToolbarItemPlacement {

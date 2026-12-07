@@ -1,0 +1,23 @@
+load("@io_bazel_rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "wordnet",
+    srcs = ["wordnet.go"],
+    importpath = "github.com/muchq/moonbase/domains/games/libs/wordnet",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "wordnet_test",
+    size = "small",
+    srcs = ["wordnet_test.go"],
+    embed = [":wordnet"],
+)
+
+# glosses -dict DIR -words FILE -out JSON -license FILE
+go_binary(
+    name = "glosses",
+    srcs = ["cmd/glosses/main.go"],
+    visibility = ["//visibility:public"],
+    deps = [":wordnet"],
+)
