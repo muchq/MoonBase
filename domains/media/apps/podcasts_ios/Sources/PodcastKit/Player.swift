@@ -1,0 +1,155 @@
+import Foundation
+import Observation
+
+/// The platform player. Positions are seconds from the start of the media.
+public protocol AudioEngine: AnyObject {
+    func load(_ url: URL, at position: TimeInterval)
+    func play(rate: Float)
+    func pause()
+    func seek(to position: TimeInterval)
+    var currentTime: TimeInterval { get }
+    /// Nil until the media reports one.
+    var duration: TimeInterval? { get }
+}
+
+public enum PlaybackRules {
+    public static let speeds: [Float] = [0.8, 1.0, 1.2, 1.5, 1.8, 2.0, 2.5, 3.0]
+
+    /// Within 30 seconds of the end, or 5% for short episodes: outros and ads
+    /// should not leave an episode unplayed.
+    public static func isFinished(position: TimeInterval, duration: TimeInterval?) -> Bool {
+        guard let duration, duration > 0 else { return false }
+        return duration - position <= min(30, duration * 0.05)
+    }
+
+    public static func nextSpeed(after speed: Float) -> Float {
+        speeds.first { $0 > speed } ?? speeds[0]
+    }
+}
+
+/// What is playing, and the listening state it writes back to the library.
+@Observable
+public final class Player {
+    public private(set) var current: Episode?
+    public private(set) var isPlaying = false
+    public private(set) var speed: Float = 1.0
+
+    @ObservationIgnored private let library: Library
+    @ObservationIgnored private let engine: AudioEngine
+    @ObservationIgnored private let now: () -> Date
+
+    public init(library: Library, engine: AudioEngine, now: @escaping () -> Date = Date.init) {
+        self.library = library
+        self.engine = engine
+        self.now = now
+    }
+
+    public var position: TimeInterval { engine.currentTime }
+    public var duration: TimeInterval? { engine.duration ?? current?.duration }
+
+    /// Resumes from the stored position. A played episode starts over and
+    /// becomes unplayed, so its progress is tracked again.
+    public func play(_ episode: Episode) throws {
+        if let current, current.id == episode.id, !current.isPlayed {
+            resume()
+            return
+        }
+        savePosition()
+        var fresh = try library.episode(id: episode.id) ?? episode
+        if fresh.isPlayed {
+            try library.setPlayed(at: nil, episodeID: fresh.id)
+            fresh.playedAt = nil
+            fresh.position = 0
+        }
+        current = fresh
+        engine.load(fresh.audioURL, at: fresh.position)
+        resume()
+    }
+
+    /// Marks any episode played or unplayed, keeping the current one in step
+    /// so `tick` neither overwrites nor ignores the change.
+    public func setPlayed(_ played: Bool, episodeID: Int64) throws {
+        let date = played ? now() : nil
+        try library.setPlayed(at: date, episodeID: episodeID)
+        guard var episode = current, episode.id == episodeID else { return }
+        episode.playedAt = date
+        if played { episode.position = 0 }
+        current = episode
+    }
+
+    /// Saves progress and forgets the episode, e.g. when its podcast is removed.
+    public func unload() {
+        pause()
+        current = nil
+    }
+
+    public func pause() {
+        engine.pause()
+        isPlaying = false
+        savePosition()
+    }
+
+    /// After the end, play starts the episode over.
+    public func togglePlayPause() {
+        guard let current else { return }
+        if isPlaying {
+            pause()
+        } else if current.isPlayed {
+            try? play(current)
+        } else {
+            resume()
+        }
+    }
+
+    public func skip(by seconds: TimeInterval) {
+        guard current != nil else { return }
+        var target = max(0, engine.currentTime + seconds)
+        if let duration { target = min(target, duration) }
+        engine.seek(to: target)
+    }
+
+    public func seek(to position: TimeInterval) {
+        skip(by: position - engine.currentTime)
+    }
+
+    public func setSpeed(_ speed: Float) {
+        self.speed = speed
+        if isPlaying { engine.play(rate: speed) }
+    }
+
+    /// Call periodically while playing: persists progress and marks the
+    /// episode played once it is finished.
+    public func tick() {
+        guard var episode = current, !episode.isPlayed else { return }
+        if PlaybackRules.isFinished(position: engine.currentTime, duration: duration) {
+            let date = now()
+            try? library.setPlayed(at: date, episodeID: episode.id)
+            episode.playedAt = date
+            current = episode
+        } else {
+            savePosition()
+        }
+    }
+
+    /// The engine reached the end of the media.
+    public func didFinish() {
+        isPlaying = false
+        guard var episode = current else { return }
+        let date = now()
+        try? library.setPlayed(at: date, episodeID: episode.id)
+        episode.playedAt = date
+        episode.position = 0
+        current = episode
+    }
+
+    private func resume() {
+        engine.play(rate: speed)
+        isPlaying = true
+    }
+
+    /// Best effort: a failed write costs a few seconds of progress, not playback.
+    private func savePosition() {
+        guard let episode = current, !episode.isPlayed else { return }
+        try? library.savePosition(engine.currentTime, episodeID: episode.id)
+    }
+}

@@ -69,7 +69,10 @@ jobs:
       - name: Run iOS UI tests with bazel
         run: |
           # Allow for a cold simulator boot, test execution, and result collection.
+          # A cached pass would otherwise leave the xcresult the export step
+          # copies on the remote cache.
           bazel test //domains/games/apps/wordchains_ios:WordChainsUITests \
+            --remote_download_outputs=toplevel \
             --test_timeout=1800 \
             --ios_minimum_os=17.0 \
             --ios_simulator_device="iPhone 17" \
