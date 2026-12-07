@@ -90,7 +90,7 @@ bazel test //domains/games/apps/wordchains_ios:WordChainsTests \
 > your Xcode SDK version. If you see "No simulator runtime version available",
 > install the matching runtime: **Xcode > Settings > Platforms > + (iOS)**.
 
-`WordChainsUITests` covers only what needs a simulator: the keyboard staying up on Return, submitted words clearing in solo play and races, error layout over the keyboard, 44pt tap targets, and a results word opening its dictionary entry (a stand-in under `-definitionStandIn`: the system dictionary's remote view doesn't reliably reach the accessibility tree, so the real sheet is checked by hand). Input logic (Return submits, stale errors clear, hints, Undo) is in `WordEntryTests`, which `swift test` runs. Set `--ios_simulator_version` to an installed runtime for local runs.
+`WordChainsUITests` covers only what needs a simulator: the keyboard staying up on Return, submitted words clearing in solo play and races, error layout over the keyboard, 44pt tap targets, and a results word opening its definition popover (WordNet's gloss for COAL in a race result shows `definitions.json` shipped). Input logic (Return submits, stale errors clear, hints, Undo) is in `WordEntryTests`, which `swift test` runs. Set `--ios_simulator_version` to an installed runtime for local runs.
 Simulator tests cannot validate physical haptic feel; check that on an iPhone.
 The iOS UI tests workflow runs separately from `test-ios`. On PRs and pushes
 to main, `scripts/ios-ui-needed` checks for changes to the app, its word list,
@@ -105,7 +105,7 @@ Before submitting to the App Store, verify these scenarios:
 - [ ] **Daily Challenge** — solve today's puzzle and relaunch. The menu marks that difficulty as Solved and offers View Result. The saved chain and score are visible. Share Result shows the move count, score, and a tile grid that highlights each changed position while hiding the letters. Another difficulty or day has its own puzzle.
 - [ ] **Time Attack** — the bar above the input counts down from 120 seconds (3 letters), 150 (4), or 210 (5); a solve shows "Solved!" and the next puzzle follows with the keyboard still up; at 0 moves stop and one summary shows solved, points and best; "Beat your best" starts a fresh sprint. Backgrounded past the deadline, returning shows the summary. VoiceOver reads the bar and announces each solve and the summary; with Reduce Motion on, nothing scales. On a compact iPhone the input row never moves.
 - [ ] **Input validation** — wrong length, not in dictionary, not one-letter-away, already used
-- [ ] **Definitions** — tap a word in a finished chain (Quick Play results, Time Attack summary, a race result): the system dictionary opens on that word, and its close button returns to the same screen. With no dictionary downloaded, iOS offers to manage dictionaries.
+- [ ] **Definitions** — tap a word in a finished chain (Quick Play results, Time Attack summary, a race result): a small popover gives its WordNet definition, or a quip for a word WordNet lacks; tapping outside closes it.
 - [ ] **Hint system** — in Quick Play the lightbulb fills the next word without submitting and at a dead end asks the player to undo. Daily Challenge and Time Attack hide the lightbulb.
 - [ ] **Scoring** — optimal solve gives 150 pts (100 base + 50 bonus), extra steps reduce score
 - [ ] **Solo stats** — solve puzzles in two modes, quit, and relaunch. Solved, Optimal, Best Streak, and Score stay in the menu. The next solve starts a new session streak.
@@ -294,7 +294,9 @@ The iOS app reuses the `wordchains` Rust library indirectly:
   following the exact same algorithm structure as `graph.rs` in the Rust lib
 - **Same dictionary** — filtered ENABLE (`wordchain_race:filtered_enable_words`), the list
   races accept with archaic-only variants excluded. Puzzles start and end on SCOWL's
-  common words (`wordchain_race:common_words.txt`, bundled with its notice).
+  common words (`wordchain_race:common_words.txt`, bundled with its notice). A tapped
+  word's definition is WordNet 3.1's (`:definitions`, built by `libs/wordnet` and
+  bundled with `WORDNET_LICENSE`); about a quarter of ENABLE's words have none.
 
 ```
 wordchains (Rust lib)

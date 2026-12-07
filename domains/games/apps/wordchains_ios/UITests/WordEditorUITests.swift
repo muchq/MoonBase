@@ -115,7 +115,7 @@ final class WordEditorUITests: XCTestCase {
 
     func testRaceFriendsCopiesTheInviteAndStartsAutomatically() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.wordchains")
-        app.launchArguments = ["-raceRoomUITest", "-definitionStandIn"]
+        app.launchArguments = ["-raceRoomUITest"]
         app.launch()
 
         let race = app.buttons["Race friends"]
@@ -221,8 +221,9 @@ final class WordEditorUITests: XCTestCase {
         let word = app.buttons["define-coal"].firstMatch
         XCTAssertTrue(word.exists)
         word.tap()
-        let entry = app.navigationBars["coal"]
+        let entry = app.descendants(matching: .any)["word-definition"]
         XCTAssertTrue(entry.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(entry.label.contains("fossil fuel"), "WordNet's gloss ships in the bundle: \(entry.label)")
         resumeRace(in: app)
         XCTAssertTrue(entry.waitForNonExistence(timeout: 5), "A rematch's countdown closes the definition")
         XCTAssertTrue(app.descendants(matching: .any)["word-input"].waitForExistence(timeout: 10))
@@ -571,7 +572,7 @@ final class WordEditorUITests: XCTestCase {
     }
 
     func testQuickPlayResultsCanReturnToTheMenu() {
-        let app = startPuzzle(arguments: ["-definitionStandIn"])
+        let app = startPuzzle()
         let hint = app.buttons["word-hint"]
         let submit = app.buttons["word-submit"]
         XCTAssertTrue(hint.waitForExistence(timeout: 5))
@@ -590,13 +591,13 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(word.isHittable)
         XCTAssertGreaterThanOrEqual(word.frame.width.rounded(), 44)
         XCTAssertGreaterThanOrEqual(word.frame.height.rounded(), 44)
-        let entry = app.navigationBars[word.label]
+        let entry = app.descendants(matching: .any)["word-definition"]
         XCTAssertFalse(entry.exists)
         word.tap()
-        // The stand-in for the system dictionary titles its entry with the word; its only bar button closes it.
-        XCTAssertTrue(entry.waitForExistence(timeout: 10), "The dictionary opens on the tapped word.\n\(app.debugDescription)")
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), "A popover defines the tapped word.\n\(app.debugDescription)")
+        XCTAssertTrue(entry.label.lowercased().hasPrefix(word.label.lowercased()), entry.label)
         capture("21-word-definition")
-        entry.buttons.firstMatch.tap()
+        app.otherElements["PopoverDismissRegion"].tap()
         XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
         XCTAssertTrue(word.isHittable, "Closing it returns to the results")
 
