@@ -47,17 +47,40 @@ public final class Player {
     public var position: TimeInterval { engine.currentTime }
     public var duration: TimeInterval? { engine.duration ?? current?.duration }
 
-    /// Resumes from the stored position; a played episode starts over.
+    /// Resumes from the stored position. A played episode starts over and
+    /// becomes unplayed, so its progress is tracked again.
     public func play(_ episode: Episode) throws {
         if let current, current.id == episode.id, !current.isPlayed {
             resume()
             return
         }
         savePosition()
-        let fresh = try library.episode(id: episode.id) ?? episode
+        var fresh = try library.episode(id: episode.id) ?? episode
+        if fresh.isPlayed {
+            try library.setPlayed(at: nil, episodeID: fresh.id)
+            fresh.playedAt = nil
+            fresh.position = 0
+        }
         current = fresh
-        engine.load(fresh.audioURL, at: fresh.isPlayed ? 0 : fresh.position)
+        engine.load(fresh.audioURL, at: fresh.position)
         resume()
+    }
+
+    /// Marks any episode played or unplayed, keeping the current one in step
+    /// so `tick` neither overwrites nor ignores the change.
+    public func setPlayed(_ played: Bool, episodeID: Int64) throws {
+        let date = played ? now() : nil
+        try library.setPlayed(at: date, episodeID: episodeID)
+        guard var episode = current, episode.id == episodeID else { return }
+        episode.playedAt = date
+        if played { episode.position = 0 }
+        current = episode
+    }
+
+    /// Saves progress and forgets the episode, e.g. when its podcast is removed.
+    public func unload() {
+        pause()
+        current = nil
     }
 
     public func pause() {
@@ -66,8 +89,16 @@ public final class Player {
         savePosition()
     }
 
+    /// After the end, play starts the episode over.
     public func togglePlayPause() {
-        if isPlaying { pause() } else if current != nil { resume() }
+        guard let current else { return }
+        if isPlaying {
+            pause()
+        } else if current.isPlayed {
+            try? play(current)
+        } else {
+            resume()
+        }
     }
 
     public func skip(by seconds: TimeInterval) {

@@ -17,7 +17,13 @@ bazel test //domains/media/apps/podcasts_ios:PodcastKitTests   # macOS: simulato
 bazel build //domains/media/apps/podcasts_ios:Podcasts         # macOS
 ```
 
-`test-ios` in `branch.yml` runs all three when this directory changes.
+`test-ios` in `branch.yml` runs all three on macOS when this directory
+changes. No CI job runs `swift test` on Linux, so the `CSQLite` module map is
+checked only locally.
+
+`Info.plist` allows arbitrary loads: feeds and enclosures are still served over
+plain `http` (one in the author's own subscriptions), and App Review will ask
+why.
 
 `Tests/PodcastKitTests/FixtureFeeds.swift` is a frozen excerpt of five real
 feeds. To check a full OPML export without committing it:

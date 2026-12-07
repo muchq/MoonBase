@@ -25,6 +25,8 @@ enum FeedValues {
     }
 
     private static func iso8601(_ text: String) -> Date? {
+        var text = text
+        if text.range(of: #"(Z|[+-]\d{2}:?\d{2})$"#, options: .regularExpression) == nil { text += "Z" }
         let formatter = ISO8601DateFormatter()
         if let date = formatter.date(from: text) { return date }
         formatter.formatOptions.insert(.withFractionalSeconds)
@@ -67,7 +69,8 @@ enum FeedValues {
     /// malformed numeric offset is an error.
     private static func zoneOffset(_ zone: String) -> Int? {
         if let sign = zone.first, sign == "+" || sign == "-" {
-            let digits = zone.dropFirst()
+            var digits = zone.dropFirst()
+            if digits.count == 5, digits.dropFirst(2).first == ":" { digits.remove(at: digits.index(digits.startIndex, offsetBy: 2)) }
             guard digits.count == 4, let hhmm = Int(digits) else { return nil }
             let seconds = (hhmm / 100) * 3600 + (hhmm % 100) * 60
             return sign == "-" ? -seconds : seconds

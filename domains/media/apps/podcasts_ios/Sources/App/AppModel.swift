@@ -11,7 +11,7 @@ final class AppModel {
     let player: Player
     private(set) var podcasts: [Podcast] = []
     private(set) var isRefreshing = false
-    /// Bumped after every library write; views that read the library key off it.
+    /// Bumped after library writes; views that query the library read it.
     private(set) var revision = 0
     var errorMessage: String?
 
@@ -66,6 +66,10 @@ final class AppModel {
     func importOPML(from file: URL) async {
         let scoped = file.startAccessingSecurityScopedResource()
         defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+        guard !isRefreshing else {
+            errorMessage = "A refresh is running. Try the import again when it finishes."
+            return
+        }
         do {
             let data = try Data(contentsOf: file)
             isRefreshing = true
@@ -90,13 +94,16 @@ final class AppModel {
     }
 
     func unsubscribe(_ podcast: Podcast) {
-        if player.current?.podcastID == podcast.id { player.pause() }
+        if player.current?.podcastID == podcast.id {
+            player.unload()
+            nowPlaying?.update()
+        }
         try? library.remove(podcastID: podcast.id)
         reload()
     }
 
     func setPlayed(_ played: Bool, _ episode: Episode) {
-        try? library.setPlayed(at: played ? Date() : nil, episodeID: episode.id)
+        try? player.setPlayed(played, episodeID: episode.id)
         revision += 1
     }
 
@@ -111,33 +118,33 @@ final class AppModel {
         } catch {
             errorMessage = "Couldn't play: \(error.localizedDescription)"
         }
-        changed()
+        libraryChanged()
     }
 
     func togglePlayPause() {
         if !player.isPlaying { try? AudioSession.activate() }
         player.togglePlayPause()
-        changed()
+        libraryChanged()
     }
 
     func pause() {
         player.pause()
-        changed()
+        libraryChanged()
     }
 
     func skip(by seconds: TimeInterval) {
         player.skip(by: seconds)
-        changed()
+        nowPlaying?.update()
     }
 
     func seek(to position: TimeInterval) {
         player.seek(to: position)
-        changed()
+        nowPlaying?.update()
     }
 
     func cycleSpeed() {
         player.setSpeed(PlaybackRules.nextSpeed(after: player.speed))
-        changed()
+        nowPlaying?.update()
     }
 
     func saveProgress() {
@@ -153,10 +160,11 @@ final class AppModel {
 
     private func didFinish() {
         player.didFinish()
-        changed()
+        libraryChanged()
     }
 
-    private func changed() {
+    /// For actions that write progress or played state.
+    private func libraryChanged() {
         revision += 1
         nowPlaying?.update()
     }

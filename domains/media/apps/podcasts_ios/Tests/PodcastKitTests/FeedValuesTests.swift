@@ -40,6 +40,8 @@ final class FeedValuesTests: XCTestCase {
         XCTAssertEqual(FeedValues.date("Tue, 05 Mar 2024 10:00:00"), utc(2024, 3, 5, 10, 0, 0))
         XCTAssertEqual(FeedValues.date("2024-03-05T10:00:00Z"), utc(2024, 3, 5, 10, 0, 0))
         XCTAssertEqual(FeedValues.date("2024-03-05T10:00:00+02:00"), utc(2024, 3, 5, 8, 0, 0))
+        XCTAssertEqual(FeedValues.date("2024-03-05T10:00:00"), utc(2024, 3, 5, 10, 0, 0))
+        XCTAssertEqual(FeedValues.date("Tue, 05 Mar 2024 10:00:00 +05:30"), utc(2024, 3, 5, 4, 30, 0))
     }
 
     func testDateRejectsGarbage() {
@@ -48,5 +50,6 @@ final class FeedValuesTests: XCTestCase {
         XCTAssertNil(FeedValues.date("Tue, 05 Foo 2024 10:00:00 GMT"))
         XCTAssertNil(FeedValues.date("Tue, 32 Mar 2024 10:00:00 GMT"))
         XCTAssertNil(FeedValues.date("Tue, 05 Mar 2024 25:00:00 GMT"))
+        XCTAssertNil(FeedValues.date("Tue, 05 Mar 2024 10:00:00 +5"))
     }
 }

@@ -101,6 +101,12 @@ final class RefresherTests: XCTestCase {
         XCTAssertEqual(try library.podcast(id: id)?.lastRefreshedAt, now)
     }
 
+    func testRefreshOfAnUnknownPodcastFetchesNothing() async throws {
+        let added = try await refresher.refresh(podcastID: 404)
+        XCTAssertEqual(added, 0)
+        XCTAssertEqual(http.requests, [])
+    }
+
     // MARK: subscribe
 
     func testSubscribeFetchesTheFeed() async throws {

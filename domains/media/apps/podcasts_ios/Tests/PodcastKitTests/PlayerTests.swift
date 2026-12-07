@@ -136,6 +136,35 @@ final class PlayerTests: XCTestCase {
         XCTAssertEqual(engine.currentTime, 3600)
     }
 
+    func testSeekGoesToAnAbsolutePositionWithinTheEpisode() throws {
+        engine.duration = 3600
+        try player.play(a)
+        engine.currentTime = 1000
+        player.seek(to: 200)
+        XCTAssertEqual(engine.currentTime, 200)
+        player.seek(to: 9999)
+        XCTAssertEqual(engine.currentTime, 3600)
+        player.seek(to: -5)
+        XCTAssertEqual(engine.currentTime, 0)
+    }
+
+    func testSeekWithNothingLoadedDoesNothing() {
+        engine.currentTime = 10
+        player.seek(to: 100)
+        XCTAssertEqual(engine.currentTime, 10)
+    }
+
+    func testTickOnAPlayedEpisodeLeavesItAlone() throws {
+        try player.play(a)
+        engine.currentTime = 3600
+        player.didFinish()
+        engine.currentTime = 1234
+        player.tick()
+        let stored = try XCTUnwrap(library.episode(id: a.id))
+        XCTAssertEqual(stored.position, 0)
+        XCTAssertEqual(stored.playedAt, now)
+    }
+
     func testTickSavesPositionAndMarksPlayedNearTheEnd() throws {
         try player.play(a)
         engine.currentTime = 1000
@@ -164,6 +193,63 @@ final class PlayerTests: XCTestCase {
         try player.play(a)
         XCTAssertEqual(engine.loaded?.1, 0)
         XCTAssertTrue(player.isPlaying)
+    }
+
+    func testReplayingAPlayedEpisodeTracksProgressAgain() throws {
+        try library.setPlayed(at: now, episodeID: a.id)
+        try player.play(a)
+        engine.currentTime = 2400
+        player.pause()
+        let stored = try XCTUnwrap(library.episode(id: a.id))
+        XCTAssertNil(stored.playedAt)
+        XCTAssertEqual(stored.position, 2400)
+    }
+
+    func testPlayAfterTheEndStartsOver() throws {
+        try player.play(a)
+        engine.currentTime = 3600
+        player.didFinish()
+        engine.loaded = nil
+        player.togglePlayPause()
+        XCTAssertEqual(engine.loaded?.1, 0)
+        XCTAssertTrue(player.isPlaying)
+    }
+
+    func testMarkingTheCurrentEpisodePlayedStopsTickFromOverwritingIt() throws {
+        try player.play(a)
+        engine.currentTime = 1000
+        try player.setPlayed(true, episodeID: a.id)
+        player.tick()
+        let stored = try XCTUnwrap(library.episode(id: a.id))
+        XCTAssertEqual(stored.position, 0)
+        XCTAssertEqual(stored.playedAt, now)
+    }
+
+    func testMarkingTheCurrentEpisodeUnplayedResumesTracking() throws {
+        try player.play(a)
+        engine.currentTime = 3600
+        player.didFinish()
+        try player.setPlayed(false, episodeID: a.id)
+        engine.currentTime = 50
+        player.tick()
+        XCTAssertEqual(try library.episode(id: a.id)?.position, 50)
+    }
+
+    func testMarkingAnotherEpisodeLeavesTheCurrentOneAlone() throws {
+        try player.play(a)
+        try player.setPlayed(true, episodeID: b.id)
+        XCTAssertFalse(player.current!.isPlayed)
+        XCTAssertNotNil(try library.episode(id: b.id)?.playedAt)
+    }
+
+    func testUnloadSavesAndForgetsTheEpisode() throws {
+        try player.play(a)
+        engine.currentTime = 99
+        player.unload()
+        XCTAssertNil(player.current)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertNil(engine.playingRate)
+        XCTAssertEqual(try library.episode(id: a.id)?.position, 99)
     }
 
     func testSpeedAppliesNowAndCarriesToTheNextEpisode() throws {

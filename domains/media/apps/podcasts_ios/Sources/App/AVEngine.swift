@@ -9,6 +9,9 @@ final class AVEngine: AudioEngine {
     private let player = AVPlayer()
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
+    /// Seeks land asynchronously; until one does, report its target so a save
+    /// in the meantime doesn't overwrite the resume point with zero.
+    private var pendingSeek: TimeInterval?
 
     init() {
         timeObserver = player.addPeriodicTimeObserver(
@@ -32,9 +35,8 @@ final class AVEngine: AudioEngine {
             self?.onFinish?()
         }
         player.replaceCurrentItem(with: item)
-        if position > 0 {
-            player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
-        }
+        pendingSeek = nil
+        if position > 0 { seek(to: position) }
     }
 
     func play(rate: Float) {
@@ -47,10 +49,17 @@ final class AVEngine: AudioEngine {
     }
 
     func seek(to position: TimeInterval) {
-        player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
+        pendingSeek = position
+        player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) { [weak self] finished in
+            guard finished else { return }
+            DispatchQueue.main.async {
+                if self?.pendingSeek == position { self?.pendingSeek = nil }
+            }
+        }
     }
 
     var currentTime: TimeInterval {
+        if let pendingSeek { return pendingSeek }
         let seconds = player.currentTime().seconds
         return seconds.isFinite ? seconds : 0
     }
