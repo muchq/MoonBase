@@ -21,3 +21,11 @@ enum FlowRows {
         return frames
     }
 }
+
+/// A chain's words, each with whether an arrow follows it. The arrow trails
+/// its word, so a wrapped row ends with one and never starts with one.
+enum ChainLinks {
+    static func of(_ words: [String]) -> [(word: String, arrow: Bool)] {
+        words.indices.map { (words[$0], $0 < words.count - 1) }
+    }
+}

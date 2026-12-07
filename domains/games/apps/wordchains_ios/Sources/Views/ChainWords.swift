@@ -11,11 +11,9 @@ struct ChainWords: View {
 
     var body: some View {
         FlowLayout {
-            ForEach(Array(words.enumerated()), id: \.offset) { index, word in
+            ForEach(Array(ChainLinks.of(words).enumerated()), id: \.offset) { _, link in
+                let word = link.word
                 HStack(spacing: 2) {
-                    if index > 0 {
-                        Text("→").foregroundStyle(.secondary).accessibilityHidden(true)
-                    }
                     Button {
                         #if os(iOS)
                         WordDefinition.show(word)
@@ -28,6 +26,9 @@ struct ChainWords: View {
                     .buttonStyle(.borderless)
                     .accessibilityIdentifier("define-\(word.lowercased())")
                     .accessibilityHint("Shows its definition")
+                    if link.arrow {
+                        Text("→").foregroundStyle(.secondary).accessibilityHidden(true)
+                    }
                 }
             }
         }
