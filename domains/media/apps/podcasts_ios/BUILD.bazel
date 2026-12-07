@@ -1,4 +1,5 @@
 load("@rules_apple//apple:ios.bzl", "ios_application", "ios_ui_test", "ios_unit_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_swift//swift:swift.bzl", "swift_library")
 
 # Foundation-only core: feeds, OPML, the SQLite library, playback rules.
@@ -19,7 +20,23 @@ swift_library(
     deps = [":PodcastKit"],
 )
 
-# Unsigned until a release workflow exists; see the tracking issue.
+# App Store signing: --define=ios_release_signing=true with the distribution
+# profile at Podcasts.mobileprovision in this package (the release workflow
+# decodes it from IOS_PODCASTS_PROVISIONING_PROFILE; gitignored). Default
+# builds stay unsigned.
+config_setting(
+    name = "release_signing",
+    define_values = {"ios_release_signing": "true"},
+)
+
+filegroup(
+    name = "provisioning_profile",
+    srcs = glob(
+        ["*.mobileprovision"],
+        allow_empty = True,
+    ),
+)
+
 # Manual for the reason wordchains_ios gives: Linux analysis can't skip the
 # Apple bundling rules.
 ios_application(
@@ -28,6 +45,10 @@ ios_application(
     families = ["iphone"],
     infoplists = [":Info.plist"],
     minimum_os_version = "26.0",
+    provisioning_profile = select({
+        ":release_signing": ":provisioning_profile",
+        "//conditions:default": None,
+    }),
     resources = glob(["Sources/Resources/**"]),
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:ios"],
@@ -69,4 +90,17 @@ ios_ui_test(
     target_compatible_with = ["@platforms//os:macos"],
     test_host = ":Podcasts",
     deps = [":PodcastsUITestLib"],
+)
+
+# Runs on Linux: the plist and icon rules App Store Connect enforces, so they
+# fail a PR rather than the first signed upload.
+sh_test(
+    name = "app_store_test",
+    size = "small",
+    srcs = ["app_store_test.sh"],
+    # The sources too: what the code calls decides what the manifest declares.
+    data = [
+        "BUILD.bazel",
+        "Info.plist",
+    ] + glob(["Sources/**"]),
 )

@@ -50,3 +50,7 @@ why.
 `Tests/PodcastKitTests/FixtureFeeds.swift` is a frozen excerpt of five real
 feeds. To check a full OPML export without committing it:
 `PODCASTS_LOCAL_OPML=/path/to/export.opml swift test --filter OPMLTests`.
+
+## Release
+
+TestFlight via `release-podcasts-ios.yml`; setup in [`docs/RELEASE.md`](docs/RELEASE.md).
