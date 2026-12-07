@@ -55,6 +55,39 @@ for path in README.md domains/games/other.cc bazel/oci.MODULE.bazel \
   expect false "$path keeps iOS tests off"
 done
 
+echo 'Per-app filters'
+expect_app() {
+  local app=$1 expected=$2 actual
+  actual=$("$DECIDE" "$BASE" "$app")
+  if [ "$actual" != "$expected" ]; then
+    echo "FAIL: $app: $3: expected $expected, got $actual" >&2
+    exit 1
+  fi
+  echo "ok: $app: $3"
+}
+git checkout -q "$BASE"
+commit_file domains/media/apps/podcasts_ios/Sources/App.swift
+expect_app podcasts true 'own sources'
+expect_app wordchains false 'podcasts sources'
+expect false 'default app is wordchains'
+git checkout -q "$BASE"
+commit_file domains/games/apps/wordchains_ios/Sources/App.swift
+expect_app podcasts false 'wordchains sources'
+git checkout -q "$BASE"
+commit_file .github/workflows/ios-ui-tests.yml
+expect_app podcasts false 'wordchains UI workflow'
+for path in bazel/apple.MODULE.bazel MODULE.bazel .bazelrc .github/workflows/branch.yml \
+  scripts/ios-ui-needed scripts/require-ios-sdk; do
+  git checkout -q "$BASE"
+  commit_file "$path"
+  expect_app podcasts true "$path"
+done
+if "$DECIDE" "$BASE" nonesuch > "$WORK/out" 2> "$WORK/err"; then
+  echo 'FAIL: unknown app passed' >&2; exit 1
+fi
+[ ! -s "$WORK/out" ]
+echo 'ok: unknown app fails without printing'
+
 echo 'History and removed paths'
 git checkout -q "$BASE"
 commit_file domains/games/apps/wordchains_ios/App.swift
@@ -122,4 +155,37 @@ done
 EVENT_NAME=workflow_dispatch BASE_REVISION='' GITHUB_OUTPUT=$WORK/output \
   bash -e "$WORK/filter"
 [ "$(cat "$WORK/output")" = needed=true ]
+echo 'UI test outputs are downloaded for the steps that read them'
+# A cached pass leaves test.outputs remote under --remote_download_outputs=minimal.
+awk '/bazel test \/\/domains\/games\/apps\/wordchains_ios:WordChainsUITests/{cmd=1} cmd{print} cmd && !/\\$/{exit}' \
+  "$REPO/.github/workflows/ios-ui-tests.yml" > "$WORK/ui-cmd"
+[ -s "$WORK/ui-cmd" ]
+if ! grep -q -- '--remote_download_outputs=toplevel' "$WORK/ui-cmd"; then
+  echo 'FAIL: WordChainsUITests must download toplevel outputs; the xcresult export reads them' >&2
+  exit 1
+fi
+echo 'ok: UI test outputs are downloaded'
+
+echo 'Filter outputs are set by the job that reads them'
+for workflow in "$REPO"/.github/workflows/branch.yml "$REPO"/.github/workflows/ios-ui-tests.yml; do
+  unset_outputs=$(awk '
+    /^  [A-Za-z0-9_-]+:$/ { job = substr($1, 1, length($1) - 1); step = ""; next }
+    /^      - / { step = "" }
+    /^        id: / { step = $2 }
+    { line = $0
+      while (match(line, /steps\.filter\.outputs\.[A-Za-z0-9_]+/)) {
+        read[job ":" substr(line, RSTART + 21, RLENGTH - 21)] = 1
+        line = substr(line, RSTART + RLENGTH) } }
+    step == "filter" { line = $0
+      while (match(line, /echo "[A-Za-z0-9_]+=/)) {
+        set[job ":" substr(line, RSTART + 6, RLENGTH - 7)] = 1
+        line = substr(line, RSTART + RLENGTH) } }
+    END { for (k in read) if (!(k in set)) print k }
+  ' "$workflow")
+  if [ -n "$unset_outputs" ]; then
+    echo "FAIL: $workflow reads filter outputs its job never sets: $unset_outputs" >&2
+    exit 1
+  fi
+done
+echo 'ok: every filter output read is set in the same job'
 echo 'all iOS gate checks passed'

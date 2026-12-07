@@ -605,7 +605,11 @@ final class WordEditorUITests: XCTestCase {
         let entry = app.descendants(matching: .any)["word-definition"]
         XCTAssertFalse(entry.exists)
         word.tap()
-        XCTAssertTrue(entry.waitForExistence(timeout: 10), "A popover defines the tapped word.\n\(app.debugDescription)")
+        if !entry.waitForExistence(timeout: 10) {
+            // An assertion message is cut to its first line in the log.
+            print(app.debugDescription)
+            XCTFail("A popover defines the tapped word")
+        }
         XCTAssertTrue(entry.label.lowercased().hasPrefix(word.label.lowercased()), entry.label)
         capture("21-word-definition")
         // Outside the popover: the dismiss region's centre can sit under it.
