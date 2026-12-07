@@ -61,13 +61,29 @@ private struct FlowLayout: Layout {
 @MainActor
 enum WordDefinition {
     static func show(_ word: String) {
-        top?.present(UIReferenceLibraryViewController(term: word.lowercased()), animated: true)
+        top?.present(entry(for: word.lowercased()), animated: true)
+    }
+
+    private static func entry(for term: String) -> UIViewController {
+        #if targetEnvironment(simulator)
+        // UI tests can't rely on the system dictionary's remote view reaching
+        // the accessibility tree; they open this stand-in instead.
+        if ProcessInfo.processInfo.arguments.contains("-definitionStandIn") { return DefinitionStandIn(term: term) }
+        #endif
+        return UIReferenceLibraryViewController(term: term)
+    }
+
+    private static func isEntry(_ controller: UIViewController) -> Bool {
+        #if targetEnvironment(simulator)
+        if controller is DefinitionStandIn { return true }
+        #endif
+        return controller is UIReferenceLibraryViewController
     }
 
     /// Puts away an open definition, and anything it presented in turn, so
     /// what is behind it can't change unseen.
     static func dismiss() {
-        guard let definition = presented.first(where: { $0 is UIReferenceLibraryViewController }) else { return }
+        guard let definition = presented.first(where: isEntry) else { return }
         definition.presentingViewController?.dismiss(animated: true)
     }
 
@@ -81,6 +97,22 @@ enum WordDefinition {
         var chain = [top]
         while let next = top.presentedViewController { chain.append(next); top = next }
         return chain
+    }
+}
+#endif
+
+#if os(iOS) && targetEnvironment(simulator)
+/// A titled screen with a close button, standing in for the system
+/// dictionary under `-definitionStandIn`.
+private final class DefinitionStandIn: UINavigationController {
+    convenience init(term: String) {
+        let page = UIViewController()
+        page.view.backgroundColor = .systemBackground
+        page.title = term
+        self.init(rootViewController: page)
+        page.navigationItem.rightBarButtonItem = UIBarButtonItem(
+            systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) }
+        )
     }
 }
 #endif
