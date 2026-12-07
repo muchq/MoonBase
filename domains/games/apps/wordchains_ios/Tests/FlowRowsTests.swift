@@ -32,4 +32,11 @@ final class FlowRowsTests: XCTestCase {
         let sizes = [CGSize(width: 40, height: 44), CGSize(width: 70, height: 50)]
         XCTAssertEqual(FlowRows.frames(for: sizes, width: 100, spacing: 0).map(\.size), sizes)
     }
+
+    func testEachArrowTrailsItsWordSoNoRowStartsWithOne() {
+        let links = ChainLinks.of(["cool", "coal", "warm"])
+        XCTAssertEqual(links.map(\.word), ["cool", "coal", "warm"])
+        XCTAssertEqual(links.map(\.arrow), [true, true, false])
+        XCTAssertTrue(ChainLinks.of([]).isEmpty)
+    }
 }
