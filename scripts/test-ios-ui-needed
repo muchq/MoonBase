@@ -154,6 +154,17 @@ done
 EVENT_NAME=workflow_dispatch BASE_REVISION='' GITHUB_OUTPUT=$WORK/output \
   bash -e "$WORK/filter"
 [ "$(cat "$WORK/output")" = needed=true ]
+echo 'UI test outputs are downloaded for the steps that read them'
+# A cached pass leaves test.outputs remote under --remote_download_outputs=minimal.
+awk '/bazel test \/\/domains\/games\/apps\/wordchains_ios:WordChainsUITests/{cmd=1} cmd{print} cmd && !/\\$/{exit}' \
+  "$REPO/.github/workflows/ios-ui-tests.yml" > "$WORK/ui-cmd"
+[ -s "$WORK/ui-cmd" ]
+if ! grep -q -- '--remote_download_outputs=toplevel' "$WORK/ui-cmd"; then
+  echo 'FAIL: WordChainsUITests must download toplevel outputs; the xcresult export reads them' >&2
+  exit 1
+fi
+echo 'ok: UI test outputs are downloaded'
+
 echo 'Filter outputs are set by the job that reads them'
 for workflow in "$REPO"/.github/workflows/branch.yml "$REPO"/.github/workflows/ios-ui-tests.yml; do
   unset_outputs=$(awk '
