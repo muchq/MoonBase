@@ -33,6 +33,11 @@ final class SearchInputTests: XCTestCase {
                        .feed(URL(string: "https://podcasts.apple.com/us/charts")!))
     }
 
+    func testIDPathOffApplesSiteIsAFeed() {
+        XCTAssertEqual(SearchInput("https://example.com/shows/id123"),
+                       .feed(URL(string: "https://example.com/shows/id123")!))
+    }
+
     func testNonWebURLIsSearchedAsWords() {
         XCTAssertEqual(SearchInput("ftp://x.test/feed"), .terms("ftp://x.test/feed"))
     }
@@ -84,6 +89,13 @@ final class DirectoryTests: XCTestCase {
         http.serve(searchURL("x"), body: body)
         let results = try await directory.search("x")
         XCTAssertEqual(results, [])
+    }
+
+    func testArtworkFallsBackToTheSmallerImage() async throws {
+        let body = #"{"resultCount":1,"results":[{"collectionId":1,"collectionName":"S","feedUrl":"https://x.test/f","artworkUrl100":"https://x.test/100.jpg"}]}"#
+        http.serve(searchURL("x"), body: body)
+        let results = try await directory.search("x")
+        XCTAssertEqual(results.first?.artworkURL?.absoluteString, "https://x.test/100.jpg")
     }
 
     func testHTTPErrorIsAnError() async {

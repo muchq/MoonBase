@@ -6,6 +6,9 @@ iPhone podcast player. Plan and milestones: #1816.
   SQLite library (system SQLite, versioned migrations in `Library.migrations`),
   feed refresh with conditional GET, and the player's state behind
   `AudioEngine`.
+- `Sources/PodcastKit/Directory.swift` — search: Apple's public directory
+  (iTunes Search API, no key, ~20 requests/minute). The search box also takes
+  a feed URL or a `podcasts.apple.com` link.
 - `Sources/App` — SwiftUI, `AVPlayer`, Now Playing and remote commands.
   iOS only.
 
