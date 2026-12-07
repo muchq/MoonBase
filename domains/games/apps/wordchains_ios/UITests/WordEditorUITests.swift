@@ -597,7 +597,8 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 10), "A popover defines the tapped word.\n\(app.debugDescription)")
         XCTAssertTrue(entry.label.lowercased().hasPrefix(word.label.lowercased()), entry.label)
         capture("21-word-definition")
-        app.otherElements["PopoverDismissRegion"].tap()
+        // Outside the popover: the dismiss region's centre can sit under it.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
         XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
         XCTAssertTrue(word.isHittable, "Closing it returns to the results")
 
