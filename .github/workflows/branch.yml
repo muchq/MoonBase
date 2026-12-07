@@ -434,13 +434,8 @@ jobs:
           rm -rf "$AGENT_TOOLSDIRECTORY"
           df -h
 
-      - name: Run podcasts-ios tests
-        if: steps.filter.outputs.podcasts == 'true'
-        working-directory: domains/media/apps/podcasts_ios
-        run: swift test
-
       - uses: bazel-contrib/setup-bazel@0.19.2
-        if: steps.filter.outputs.any == 'true'
+        if: steps.filter.outputs.changed == 'true'
         with:
           bazelisk-cache: true
           # A key per sanitizer. Separate from build-and-test's because these
@@ -660,8 +655,13 @@ jobs:
         working-directory: domains/games/apps/wordchains_ios
         run: swift test
 
+      - name: Run podcasts-ios tests
+        if: steps.filter.outputs.podcasts == 'true'
+        working-directory: domains/media/apps/podcasts_ios
+        run: swift test
+
       - uses: bazel-contrib/setup-bazel@0.19.2
-        if: steps.filter.outputs.changed == 'true'
+        if: steps.filter.outputs.any == 'true'
         with:
           bazelisk-cache: true
           disk-cache: test-ios

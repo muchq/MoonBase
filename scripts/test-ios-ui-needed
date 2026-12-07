@@ -154,4 +154,26 @@ done
 EVENT_NAME=workflow_dispatch BASE_REVISION='' GITHUB_OUTPUT=$WORK/output \
   bash -e "$WORK/filter"
 [ "$(cat "$WORK/output")" = needed=true ]
+echo 'Filter outputs are set by the job that reads them'
+for workflow in "$REPO"/.github/workflows/branch.yml "$REPO"/.github/workflows/ios-ui-tests.yml; do
+  unset_outputs=$(awk '
+    /^  [A-Za-z0-9_-]+:$/ { job = substr($1, 1, length($1) - 1); step = ""; next }
+    /^      - / { step = "" }
+    /^        id: / { step = $2 }
+    { line = $0
+      while (match(line, /steps\.filter\.outputs\.[A-Za-z0-9_]+/)) {
+        read[job ":" substr(line, RSTART + 21, RLENGTH - 21)] = 1
+        line = substr(line, RSTART + RLENGTH) } }
+    step == "filter" { line = $0
+      while (match(line, /echo "[A-Za-z0-9_]+=/)) {
+        set[job ":" substr(line, RSTART + 6, RLENGTH - 7)] = 1
+        line = substr(line, RSTART + RLENGTH) } }
+    END { for (k in read) if (!(k in set)) print k }
+  ' "$workflow")
+  if [ -n "$unset_outputs" ]; then
+    echo "FAIL: $workflow reads filter outputs its job never sets: $unset_outputs" >&2
+    exit 1
+  fi
+done
+echo 'ok: every filter output read is set in the same job'
 echo 'all iOS gate checks passed'
