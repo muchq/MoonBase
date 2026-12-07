@@ -9,6 +9,7 @@ final class FakeHTTP: HTTPClient, @unchecked Sendable {
     private var inFlight = 0
     private(set) var maxInFlight = 0
     var delay: UInt64 = 0
+    var delays: [URL: UInt64] = [:]
 
     func serve(_ url: URL, status: Int = 200, headers: [String: String] = [:], body: String = "") {
         lock.withLock { responses[url] = .success(HTTPResponse(status: status, headers: headers, body: Data(body.utf8))) }
@@ -23,7 +24,8 @@ final class FakeHTTP: HTTPClient, @unchecked Sendable {
             maxInFlight = max(maxInFlight, inFlight)
             return responses[request.url]
         }
-        if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
+        let wait = lock.withLock { delays[request.url] ?? delay }
+        if wait > 0 { try? await Task.sleep(nanoseconds: wait) }
         lock.withLock { inFlight -= 1 }
         guard let response else { throw URLError(.cannotFindHost) }
         return try response.get()

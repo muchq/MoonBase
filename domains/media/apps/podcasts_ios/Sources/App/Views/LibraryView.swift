@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
-    @State private var addingURL = false
+    @State private var searching = false
     @State private var importing = false
 
     var body: some View {
@@ -25,10 +25,10 @@ struct LibraryView: View {
                     ContentUnavailableView {
                         Label("No podcasts", systemImage: "antenna.radiowaves.left.and.right")
                     } description: {
-                        Text("Add a feed by URL, or import an OPML export from your old app.")
+                        Text("Search, paste a feed URL, or import an OPML export from your old app.")
                     } actions: {
+                        Button("Search") { searching = true }
                         Button("Import OPML") { importing = true }
-                        Button("Add by URL") { addingURL = true }
                     }
                 }
             }
@@ -36,23 +36,23 @@ struct LibraryView: View {
             .navigationDestination(for: Int64.self) { id in
                 if let podcast = model.podcast(id: id) { PodcastView(podcast: podcast) }
             }
+            .navigationDestination(isPresented: $searching) { SearchView() }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if model.isRefreshing { ProgressView() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("Search", systemImage: "magnifyingglass") { searching = true }
                     Menu {
-                        Button("Add by URL", systemImage: "link") { addingURL = true }
                         Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }
                     } label: {
-                        Image(systemName: "plus")
+                        Image(systemName: "ellipsis.circle")
                     }
                 }
             }
             .refreshable { await model.refreshAll() }
             .safeAreaInset(edge: .bottom) { MiniPlayer() }
         }
-        .sheet(isPresented: $addingURL) { AddFeedView() }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.opmlTypes) { result in
             if case .success(let url) = result {
                 Task { await model.importOPML(from: url) }
@@ -99,44 +99,5 @@ struct Artwork: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size / 8))
-    }
-}
-
-struct AddFeedView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-    @State private var loading = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("https://example.com/feed.xml", text: $text)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            }
-            .navigationTitle("Add by URL")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if loading {
-                        ProgressView()
-                    } else {
-                        Button("Add") {
-                            loading = true
-                            Task {
-                                let ok = await model.subscribe(to: text)
-                                loading = false
-                                if ok { dismiss() }
-                            }
-                        }
-                        .disabled(text.isEmpty)
-                    }
-                }
-            }
-        }
-        .presentationDetents([.medium])
     }
 }

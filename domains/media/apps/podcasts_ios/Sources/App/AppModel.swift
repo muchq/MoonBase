@@ -9,6 +9,7 @@ import PodcastKit
 final class AppModel {
     let library: Library
     let player: Player
+    let search: Search
     private(set) var podcasts: [Podcast] = []
     private(set) var isRefreshing = false
     /// Bumped after library writes; views that query the library read it.
@@ -16,6 +17,7 @@ final class AppModel {
     var errorMessage: String?
 
     @ObservationIgnored private let refresher: Refresher
+    @ObservationIgnored private let fetcher: FeedFetcher
     @ObservationIgnored private let engine = AVEngine()
     @ObservationIgnored private var nowPlaying: NowPlaying?
 
@@ -28,7 +30,10 @@ final class AppModel {
             fatalError("Cannot open the library: \(error)")
         }
         player = Player(library: library, engine: engine)
-        refresher = Refresher(library: library, client: URLSessionClient())
+        let client = URLSessionClient()
+        refresher = Refresher(library: library, client: client)
+        fetcher = FeedFetcher(client: client)
+        search = Search(directory: PodcastDirectory(client: client))
         // AVEngine delivers both on the main queue.
         engine.onTick = { [weak self] in MainActor.assumeIsolated { self?.tick() } }
         engine.onFinish = { [weak self] in MainActor.assumeIsolated { self?.didFinish() } }
@@ -47,12 +52,19 @@ final class AppModel {
         (try? library.episodes(podcastID: podcast.id)) ?? []
     }
 
-    func subscribe(to text: String) async -> Bool {
-        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              url.scheme == "https" || url.scheme == "http" else {
-            errorMessage = "That isn't a feed URL."
-            return false
+    func isSubscribed(_ feedURL: URL) -> Bool {
+        podcasts.contains { $0.feedURL == feedURL }
+    }
+
+    /// Loads a feed for preview without subscribing.
+    func preview(_ feedURL: URL) async throws -> ParsedFeed {
+        guard case .updated(let feed, _) = try await fetcher.fetch(feedURL, validators: Validators()) else {
+            throw FeedError.notAFeed
         }
+        return feed
+    }
+
+    func subscribe(to url: URL) async -> Bool {
         do {
             _ = try await refresher.subscribe(feedURL: url)
             reload()
