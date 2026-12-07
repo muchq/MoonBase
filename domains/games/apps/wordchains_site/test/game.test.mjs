@@ -30,23 +30,26 @@ function game({ storage = new MemoryStorage(), clock = { t: 0 }, random = altern
 }
 
 // Daily vectors shared with PuzzleGeneratorTests.testTheDailyPuzzleMatchesTheWebVersion
-// on iOS: the web and the app must deal the same daily puzzle. Tokyo and
-// London are where a naive local-day count would differ.
+// on iOS. These cover local dates near midnight and a trip from New York to Lisbon.
 const DAILY_VECTORS = [
   { at: 1_700_000_000, timeZone: 'UTC', day: '2023-11-14', start: 'hat', target: 'dog' },
-  { at: 1_700_000_000, timeZone: 'Asia/Tokyo', day: '2023-11-15', start: 'hat', target: 'dog' },
+  { at: 1_700_000_000, timeZone: 'Asia/Tokyo', day: '2023-11-15', start: 'cat', target: 'cog' },
   { at: 1_700_017_200, timeZone: 'America/Los_Angeles', day: '2023-11-14', start: 'hat', target: 'dog' },
-  { at: 1_796_385_600, timeZone: 'Europe/London', day: '2026-12-04', start: 'bat', target: 'cog' },
+  { at: 1_796_385_600, timeZone: 'Europe/London', day: '2026-12-04', start: 'cat', target: 'dog' },
   { at: 1_796_385_600, timeZone: 'UTC', day: '2026-12-04', start: 'cat', target: 'dog' },
+  { at: 1_796_558_400, timeZone: 'America/New_York', day: '2026-12-06', start: 'bat', target: 'cog' },
+  { at: 1_796_644_800, timeZone: 'Europe/Lisbon', day: '2026-12-07', start: 'cog', target: 'dot' },
+  { at: 1_796_644_800, timeZone: 'America/New_York', day: '2026-12-07', start: 'cog', target: 'dot' },
 ];
 
 test('the daily puzzle matches the iOS app', () => {
   const generator = new PuzzleGenerator(ring(), null, () => assert.fail('daily fell back to random'));
   for (const v of DAILY_VECTORS) {
     const date = new Date(v.at * 1000);
-    const puzzle = generator.dailyPuzzle(3, date, v.timeZone);
+    const day = dayString(date, v.timeZone);
+    const puzzle = generator.dailyPuzzle({ day, letters: 3 });
     assert.deepEqual([puzzle.start, puzzle.target], [v.start, v.target], `${v.timeZone} ${v.at}`);
-    assert.equal(dayString(date, v.timeZone), v.day);
+    assert.equal(day, v.day);
   }
 });
 
@@ -76,7 +79,7 @@ test('the shipped word lists build puzzles from common words only', () => {
   const ends = new Set(parseWords(read('common_words.txt')));
   const generator = new PuzzleGenerator(graph, ends);
   for (const letters of [3, 4, 5]) {
-    const daily = generator.dailyPuzzle(letters, new Date(1_796_385_600_000), 'UTC');
+    const daily = generator.dailyPuzzle({ day: '2026-12-04', letters });
     for (const p of [daily, generator.randomPuzzle(letters)]) {
       assert.ok(ends.has(p.start) && ends.has(p.target), `${p.start} ${p.target}`);
       assert.equal(p.start.length, letters);
@@ -84,6 +87,29 @@ test('the shipped word lists build puzzles from common words only', () => {
       assert.equal(graph.shortestPath(p.start, p.target).length, p.optimalLength);
     }
   }
+});
+
+test('the daily fallback also uses the saved day and difficulty', () => {
+  const graph = new WordGraph(['cat', 'cot']);
+  const generator = new PuzzleGenerator(graph, null, () => assert.fail('daily used random selection'));
+  const daily = { day: '2026-12-07', letters: 3 };
+  const puzzle = generator.dailyPuzzle(daily);
+  assert.equal(puzzle.optimalLength, 2);
+  assert.deepEqual(generator.dailyPuzzle(daily), puzzle);
+});
+
+test('the Medium daily advances while traveling from New York to Lisbon', () => {
+  const graph = new WordGraph(parseWords(read('words.txt')));
+  const generator = new PuzzleGenerator(graph, new Set(parseWords(read('common_words.txt'))));
+  const newYork = new Game({ storage: new MemoryStorage(), generator, timeZone: 'America/New_York' });
+  const lisbon = new Game({ storage: new MemoryStorage(), generator, timeZone: 'Europe/Lisbon' });
+  assert.ok(newYork.start('dailyChallenge', 4, new Date('2026-12-06T12:00:00Z')));
+  assert.deepEqual([newYork.puzzle.start, newYork.puzzle.target], ['vile', 'swap']);
+  const nextDay = new Date('2026-12-07T12:00:00Z');
+  assert.ok(newYork.start('dailyChallenge', 4, nextDay));
+  assert.ok(lisbon.start('dailyChallenge', 4, nextDay));
+  assert.notDeepEqual([lisbon.puzzle.start, lisbon.puzzle.target], ['vile', 'swap']);
+  assert.deepEqual(lisbon.puzzle, newYork.puzzle);
 });
 
 test('scoring rewards the final chain: 150 optimal, 10 off per extra word, at least 10', () => {

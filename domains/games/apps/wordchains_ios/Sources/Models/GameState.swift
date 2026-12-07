@@ -184,7 +184,7 @@ final class GameState {
             let daily = DailyChallenge(date: date, difficulty: difficulty, calendar: calendar)
             guard soloStats.dailyResults[daily.storageKey] == nil else { return false }
             challenge = daily
-            puzzle = generator.dailyPuzzle(difficulty: difficulty, date: date, calendar: calendar)
+            puzzle = generator.dailyPuzzle(for: daily)
         case .quickPlay, .timeAttack:
             challenge = nil
             puzzle = generator.randomPuzzle(difficulty: difficulty)

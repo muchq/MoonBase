@@ -34,7 +34,9 @@ final class PuzzleGeneratorTests: XCTestCase {
 
     func testTheDailyPuzzleStartsAndEndsOnPuzzleWords() {
         let ends: Set<String> = ["cat", "dog", "hat"]
-        guard let puzzle = PuzzleGenerator(graph: graph, ends: ends).dailyPuzzle(difficulty: .easy) else {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let daily = DailyChallenge(date: date, difficulty: .easy, calendar: .current)
+        guard let puzzle = PuzzleGenerator(graph: graph, ends: ends).dailyPuzzle(for: daily) else {
             return XCTFail("no puzzle")
         }
         XCTAssertTrue(ends.contains(puzzle.start), puzzle.start)
@@ -42,24 +44,28 @@ final class PuzzleGeneratorTests: XCTestCase {
     }
 
     // wordchains.uk/play deals the same daily puzzle; these vectors are
-    // DAILY_VECTORS in wordchains_site/test/game.test.mjs. Tokyo and London
-    // are where a naive local-day count would differ.
+    // DAILY_VECTORS in wordchains_site/test/game.test.mjs. These cover local
+    // dates near midnight and a trip from New York to Lisbon.
     func testTheDailyPuzzleMatchesTheWebVersion() throws {
         let generator = PuzzleGenerator(graph: graph)
         let vectors: [(at: TimeInterval, zone: String, day: String, start: String, target: String)] = [
             (1_700_000_000, "UTC", "2023-11-14", "hat", "dog"),
-            (1_700_000_000, "Asia/Tokyo", "2023-11-15", "hat", "dog"),
+            (1_700_000_000, "Asia/Tokyo", "2023-11-15", "cat", "cog"),
             (1_700_017_200, "America/Los_Angeles", "2023-11-14", "hat", "dog"),
-            (1_796_385_600, "Europe/London", "2026-12-04", "bat", "cog"),
+            (1_796_385_600, "Europe/London", "2026-12-04", "cat", "dog"),
             (1_796_385_600, "UTC", "2026-12-04", "cat", "dog"),
+            (1_796_558_400, "America/New_York", "2026-12-06", "bat", "cog"),
+            (1_796_644_800, "Europe/Lisbon", "2026-12-07", "cog", "dot"),
+            (1_796_644_800, "America/New_York", "2026-12-07", "cog", "dot"),
         ]
         for vector in vectors {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = try XCTUnwrap(TimeZone(identifier: vector.zone))
             let date = Date(timeIntervalSince1970: vector.at)
-            let puzzle = try XCTUnwrap(generator.dailyPuzzle(difficulty: .easy, date: date, calendar: calendar))
+            let daily = DailyChallenge(date: date, difficulty: .easy, calendar: calendar)
+            let puzzle = try XCTUnwrap(generator.dailyPuzzle(for: daily))
             XCTAssertEqual([puzzle.start, puzzle.target], [vector.start, vector.target], vector.zone)
-            XCTAssertEqual(DailyChallenge(date: date, difficulty: .easy, calendar: calendar).day, vector.day, vector.zone)
+            XCTAssertEqual(daily.storageKey, "\(vector.day).3", vector.zone)
         }
     }
 }
