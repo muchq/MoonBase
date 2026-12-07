@@ -4,24 +4,27 @@ package wordnet
 
 import (
 	"bufio"
+	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 )
 
-// Entry is a word's most common sense. Base is the lemma an inflected word was
-// defined through, empty when the word is a lemma itself.
+// Entry is a word's most common sense. Base is the lemma an inflected word is
+// defined through, empty when the word is defined as itself.
 type Entry struct {
 	POS   string
 	Gloss string
 	Base  string
 }
 
-type pos struct{ file, name string }
+type pos struct{ file, name, senseType string }
 
-// Tie order: the most frequent part of speech overall comes first.
-var parts = []pos{{"noun", "noun"}, {"verb", "verb"}, {"adj", "adjective"}, {"adv", "adverb"}}
+// Tie order: the most frequent part of speech overall comes first. senseType
+// is the digit index.sense keys use; adjective satellites (5) count as 3.
+var parts = []pos{{"noun", "noun", "1"}, {"verb", "verb", "2"}, {"adj", "adjective", "3"}, {"adv", "adverb", "4"}}
 
 // Morphy's detachment rules, per part of speech.
 var suffixes = map[string][][2]string{
@@ -30,10 +33,9 @@ var suffixes = map[string][][2]string{
 	"adj":  {{"er", ""}, {"est", ""}, {"er", "e"}, {"est", "e"}},
 }
 
-type sense struct {
-	tagged int
-	gloss  string
-}
+// A sense WordNet itself labels a slur or an obscenity defines nothing a word
+// game should show.
+var labelledOffensive = regexp.MustCompile(`(?i)ethnic slur|\b(offensive|obscene|derogatory|disparaging)( and insulting)? (term|name|word)s?\b`)
 
 // A synset's gloss, and the words it lists in lower case: a capitalized word
 // is a proper name, which defines nothing in a word game.
@@ -55,7 +57,7 @@ func parseSynset(head, gloss string) synset {
 	}
 	for i := 0; i < int(n) && 5+2*i <= len(f); i++ {
 		w := f[4+2*i]
-		if j := strings.IndexByte(w, '('); j >= 0 { // adjective markers: "warm(a)"
+		if j := strings.IndexByte(w, '('); j >= 0 { // adjective markers: "galore(ip)"
 			w = w[:j]
 		}
 		if w == strings.ToLower(w) {
@@ -66,12 +68,13 @@ func parseSynset(head, gloss string) synset {
 }
 
 type WordNet struct {
-	senses     map[string]map[string]sense // part -> lemma -> first sense
-	exceptions map[string]map[string][]string
+	glosses    map[string]map[string]string // part -> lemma -> first fit sense's gloss
+	seen       map[string]map[string]int    // part -> lemma -> tagged occurrences
+	exceptions map[string][]string          // inflected -> bases, any part
 }
 
 func Load(dir string) (*WordNet, error) {
-	w := &WordNet{senses: map[string]map[string]sense{}, exceptions: map[string]map[string][]string{}}
+	w := &WordNet{glosses: map[string]map[string]string{}, seen: map[string]map[string]int{}, exceptions: map[string][]string{}}
 	for _, p := range parts {
 		synsets := map[string]synset{}
 		if err := eachLine(filepath.Join(dir, "data."+p.file), func(line string) {
@@ -81,7 +84,7 @@ func Load(dir string) (*WordNet, error) {
 		}); err != nil {
 			return nil, err
 		}
-		senses := map[string]sense{}
+		glosses := map[string]string{}
 		if err := eachLine(filepath.Join(dir, "index."+p.file), func(line string) {
 			f := strings.Fields(line)
 			// lemma pos synset_cnt p_cnt [ptr...] sense_cnt tagsense_cnt offset...
@@ -92,39 +95,63 @@ func Load(dir string) (*WordNet, error) {
 			if err != nil || len(f) < 7+ptrs {
 				return
 			}
-			tagged, _ := strconv.Atoi(f[5+ptrs])
+			// Offsets come most frequent sense first.
 			for _, offset := range f[6+ptrs:] {
-				if ss := synsets[offset]; ss.common[f[0]] {
-					senses[f[0]] = sense{tagged, ss.gloss}
+				if ss := synsets[offset]; ss.common[f[0]] && ss.gloss != "" && !labelledOffensive.MatchString(ss.gloss) {
+					glosses[f[0]] = ss.gloss
 					return
 				}
 			}
 		}); err != nil {
 			return nil, err
 		}
-		w.senses[p.file] = senses
-		exc := map[string][]string{}
+		w.glosses[p.file] = glosses
+		w.seen[p.file] = map[string]int{}
 		if err := eachLine(filepath.Join(dir, p.file+".exc"), func(line string) {
 			if f := strings.Fields(line); len(f) >= 2 {
-				exc[f[0]] = append(exc[f[0]], f[1:]...)
+				w.exceptions[f[0]] = append(w.exceptions[f[0]], f[1:]...)
 			}
 		}); err != nil {
 			return nil, err
 		}
-		w.exceptions[p.file] = exc
+	}
+	// sense_key synset_offset sense_number tag_cnt, where sense_key is
+	// lemma%ss_type:lex_filenum:lex_id:head_word:head_id.
+	if err := eachLine(filepath.Join(dir, "index.sense"), func(line string) {
+		f := strings.Fields(line)
+		if len(f) < 4 {
+			return
+		}
+		i := strings.IndexByte(f[0], '%')
+		if i < 0 || i+1 >= len(f[0]) {
+			return
+		}
+		ssType := f[0][i+1 : i+2]
+		if ssType == "5" {
+			ssType = "3"
+		}
+		n, _ := strconv.Atoi(f[3])
+		for _, p := range parts {
+			if p.senseType == ssType {
+				w.seen[p.file][f[0][:i]] += n
+			}
+		}
+	}); err != nil {
+		return nil, err
 	}
 	return w, nil
 }
 
-// Define gives a word's sense from the part of speech it is most often tagged
-// with in WordNet's corpus. A word that is no lemma is defined through its
-// base form, found as WordNet's own morphy does: exception list, then suffixes.
+// Define gives a word's sense from whichever reading of it WordNet's corpus
+// tagged most often: the word itself or an irregular form's base (men is
+// mostly man), in any part of speech. A word that is neither is defined
+// through a regular base, found by morphy's suffix rules.
 func (w *WordNet) Define(word string) (Entry, bool) {
-	if e, ok := w.best(false, func(p pos) []string { return []string{word} }); ok {
+	if e, ok := w.best(word, append([]string{word}, w.exceptions[word]...), nil); ok {
 		return e, true
 	}
-	return w.best(true, func(p pos) []string {
-		bases := append([]string{}, w.exceptions[p.file][word]...)
+	return w.best(word, nil, func(p pos) []string {
+		var bases []string
 		for _, s := range suffixes[p.file] {
 			if strings.HasSuffix(word, s[0]) && len(word) > len(s[0]) {
 				bases = append(bases, strings.TrimSuffix(word, s[0])+s[1])
@@ -134,23 +161,48 @@ func (w *WordNet) Define(word string) (Entry, bool) {
 	})
 }
 
-func (w *WordNet) best(inflected bool, candidates func(pos) []string) (Entry, bool) {
+// best picks the candidate lemma and part of speech seen most often, the
+// earliest candidate and part on a tie. Candidates are the same for every part
+// unless perPart gives them.
+func (w *WordNet) best(word string, candidates []string, perPart func(pos) []string) (Entry, bool) {
 	var best Entry
 	most := -1
 	for _, p := range parts {
-		for _, lemma := range candidates(p) {
-			s, ok := w.senses[p.file][lemma]
-			if !ok || s.gloss == "" || s.tagged <= most {
+		lemmas := candidates
+		if perPart != nil {
+			lemmas = perPart(p)
+		}
+		for _, lemma := range lemmas {
+			gloss, ok := w.glosses[p.file][lemma]
+			if !ok || w.seen[p.file][lemma] <= most {
 				continue
 			}
-			most = s.tagged
-			best = Entry{POS: p.name, Gloss: s.gloss}
-			if inflected {
+			most = w.seen[p.file][lemma]
+			best = Entry{POS: p.name, Gloss: gloss}
+			if lemma != word {
 				best.Base = lemma
 			}
 		}
 	}
 	return best, most >= 0
+}
+
+// Glosses defines each word of a list, one per line, as a definitions.json
+// row: [part of speech, gloss] or [part of speech, gloss, base]. Words
+// WordNet lacks are left out.
+func (w *WordNet) Glosses(words io.Reader) (map[string][]string, error) {
+	defs := map[string][]string{}
+	s := bufio.NewScanner(words)
+	for s.Scan() {
+		word := strings.ToLower(strings.TrimSpace(s.Text()))
+		if e, ok := w.Define(word); ok {
+			defs[word] = []string{e.POS, e.Gloss}
+			if e.Base != "" {
+				defs[word] = append(defs[word], e.Base)
+			}
+		}
+	}
+	return defs, s.Err()
 }
 
 // License is the notice WordNet's data files open with, one line per line.
@@ -171,10 +223,14 @@ func License(dir string) (string, error) {
 	return b.String(), err
 }
 
+// trimGloss keeps a gloss's definition, dropping the quoted examples that
+// follow "; " or ": ".
 func trimGloss(g string) string {
 	g = strings.TrimSpace(g)
-	if i := strings.Index(g, `; "`); i > 0 {
-		g = g[:i]
+	for _, sep := range []string{`; "`, `: "`} {
+		if i := strings.Index(g, sep); i > 0 {
+			g = g[:i]
+		}
 	}
 	return strings.TrimSpace(strings.TrimSuffix(g, ";"))
 }
