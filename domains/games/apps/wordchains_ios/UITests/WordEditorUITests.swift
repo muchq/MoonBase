@@ -115,7 +115,7 @@ final class WordEditorUITests: XCTestCase {
 
     func testRaceFriendsCopiesTheInviteAndStartsAutomatically() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.wordchains")
-        app.launchArguments = ["-raceRoomUITest"]
+        app.launchArguments = ["-raceRoomUITest", "-definitionStandIn"]
         app.launch()
 
         let race = app.buttons["Race friends"]
@@ -582,7 +582,7 @@ final class WordEditorUITests: XCTestCase {
     }
 
     func testQuickPlayResultsCanReturnToTheMenu() {
-        let app = startPuzzle()
+        let app = startPuzzle(arguments: ["-definitionStandIn"])
         let hint = app.buttons["word-hint"]
         let submit = app.buttons["word-submit"]
         XCTAssertTrue(hint.waitForExistence(timeout: 5))
@@ -604,7 +604,7 @@ final class WordEditorUITests: XCTestCase {
         let entry = app.navigationBars[word.label]
         XCTAssertFalse(entry.exists)
         word.tap()
-        // The system dictionary titles its entry with the word; its only bar button closes it.
+        // The stand-in for the system dictionary titles its entry with the word; its only bar button closes it.
         XCTAssertTrue(entry.waitForExistence(timeout: 10), "The dictionary opens on the tapped word.\n\(app.debugDescription)")
         capture("21-word-definition")
         entry.buttons.firstMatch.tap()
