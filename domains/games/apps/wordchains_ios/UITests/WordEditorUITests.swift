@@ -601,8 +601,11 @@ final class WordEditorUITests: XCTestCase {
         }
         XCTAssertTrue(entry.label.lowercased().hasPrefix(word.label.lowercased()), entry.label)
         capture("21-word-definition")
-        // Outside the popover: the dismiss region's centre can sit under it.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+        // Outside the popover, clear of the status bar: the dismiss region's
+        // centre can sit under it.
+        let screen = app.windows.firstMatch.frame
+        let away = entry.frame.midY > screen.midY ? 0.15 : 0.85
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: away)).tap()
         XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
         XCTAssertTrue(word.isHittable, "Closing it returns to the results")
 
