@@ -18,6 +18,8 @@ struct ChainWords: View {
             }
         }
         .font(font)
+        // Decode the bundled definitions off the main thread before a tap needs them.
+        .task { await Task.detached(priority: .utility) { _ = Definitions.bundled }.value }
     }
 }
 
@@ -44,7 +46,7 @@ private struct ChainWord: View {
 }
 
 extension Definitions {
-    /// Read on the first tap, not at launch.
+    /// Read when a chain first shows, not at launch.
     static let bundled: [String: Entry] = load(from: .main) ?? [:]
 }
 
@@ -56,6 +58,16 @@ private struct DefinitionCard: View {
     let card: Definitions.Card
 
     var body: some View {
+        // At the largest text sizes a long gloss outgrows the screen; it scrolls.
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
+        }
+        // A small popover on iPhone too, not a full sheet.
+        .presentationCompactAdaptation(.popover)
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(card.word).font(.headline)
             if let note = card.note {
@@ -70,8 +82,6 @@ private struct DefinitionCard: View {
         .frame(width: 280, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("word-definition")
-        // A small popover on iPhone too, not a full sheet.
-        .presentationCompactAdaptation(.popover)
     }
 }
 

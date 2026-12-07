@@ -4,12 +4,10 @@
 package main
 
 import (
-	"bufio"
 	"encoding/json"
 	"flag"
 	"log"
 	"os"
-	"strings"
 
 	"github.com/muchq/moonbase/domains/games/libs/wordnet"
 )
@@ -29,18 +27,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defs := map[string][]string{}
-	s := bufio.NewScanner(in)
-	for s.Scan() {
-		w := strings.ToLower(strings.TrimSpace(s.Text()))
-		if e, ok := wn.Define(w); ok {
-			defs[w] = []string{e.POS, e.Gloss}
-			if e.Base != "" {
-				defs[w] = append(defs[w], e.Base)
-			}
-		}
-	}
-	if err := s.Err(); err != nil {
+	defs, err := wn.Glosses(in)
+	if err != nil {
 		log.Fatal(err)
 	}
 	j, err := json.Marshal(defs)

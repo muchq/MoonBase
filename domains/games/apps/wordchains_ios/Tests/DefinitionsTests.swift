@@ -23,6 +23,11 @@ final class DefinitionsTests: XCTestCase {
         XCTAssertEqual(try entries()["ran"]?.base, "run")
     }
 
+    func testARowWithoutAGlossIsSkipped() throws {
+        let entries = try XCTUnwrap(Definitions.parse(Data(#"{"coal": ["noun"], "ran": ["verb", "move fast"]}"#.utf8)))
+        XCTAssertEqual(Array(entries.keys), ["ran"])
+    }
+
     func testMalformedJSONHasNoEntries() {
         XCTAssertNil(Definitions.parse(Data("[".utf8)))
     }
