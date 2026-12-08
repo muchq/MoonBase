@@ -318,6 +318,13 @@ public final class Library: @unchecked Sendable {
 
     private static func last(_ table: String) -> String { "(SELECT COALESCE(MAX(position), 0) + 1 FROM \(table))" }
 
+    /// Another folder already has this name, as uniqueness compares names.
+    public func isFolderNameTaken(_ name: String, except id: Int64? = nil) throws -> Bool {
+        guard let name = try? Self.folderName(name) else { return false }
+        return try !db.query("SELECT 1 FROM folder WHERE key = ? AND id IS NOT ?",
+                             [.text(Self.folderKey(name)), id.map(SQLValue.int) ?? .null]).isEmpty
+    }
+
     private static func folderName(_ raw: String) throws -> String {
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw FolderError.emptyName }

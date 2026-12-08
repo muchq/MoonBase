@@ -39,6 +39,16 @@ final class FolderTests: XCTestCase {
         XCTAssertEqual(try library.folders().map(\.name), ["News", "tech"], "a folder may change its own case")
     }
 
+    /// The name alert disables Save rather than failing after it closes.
+    func testATakenNameIsKnownBeforeSaving() throws {
+        let news = try library.createFolder(named: "News")
+        XCTAssertTrue(try library.isFolderNameTaken(" news "))
+        XCTAssertTrue(try library.isFolderNameTaken("NEWS", except: 999))
+        XCTAssertFalse(try library.isFolderNameTaken("NEWS", except: news), "renaming to its own name in another case")
+        XCTAssertFalse(try library.isFolderNameTaken("Tech"))
+        XCTAssertFalse(try library.isFolderNameTaken("   "))
+    }
+
     func testNonASCIINamesAreUniqueIgnoringCase() throws {
         try library.createFolder(named: "Ünterhaltung")
         XCTAssertThrowsError(try library.createFolder(named: "ünterhaltung")) {

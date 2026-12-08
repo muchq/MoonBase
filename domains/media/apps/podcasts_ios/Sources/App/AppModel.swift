@@ -165,6 +165,10 @@ final class AppModel {
         podcastForNewFolder = nil
     }
 
+    func isFolderNameTaken(_ name: String, except id: Int64?) -> Bool {
+        (try? library.isFolderNameTaken(name, except: id)) ?? false
+    }
+
     /// Returns the new folder, or nil with `errorMessage` set.
     @discardableResult
     func createFolder(named name: String) -> Int64? {

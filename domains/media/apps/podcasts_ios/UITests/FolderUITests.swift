@@ -44,6 +44,25 @@ final class FolderUITests: XCTestCase {
         capture("05-delete-folder")
     }
 
+    func testATakenFolderNameCannotBeSaved() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo"]
+        app.launch()
+
+        XCTAssertTrue(text("News", in: app).waitForExistence(timeout: 10))
+        app.buttons["library-menu"].tap()
+        app.buttons["New Folder"].tap()
+        let alert = app.alerts["New Folder"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.textFields.firstMatch.typeText("news")
+        XCTAssertFalse(alert.buttons["Save"].isEnabled)
+        capture("06-name-taken")
+        alert.textFields.firstMatch.typeText(" 2")
+        XCTAssertTrue(alert.buttons["Save"].isEnabled)
+        alert.buttons["Save"].tap()
+        XCTAssertTrue(text("news 2", in: app).waitForExistence(timeout: 5))
+    }
+
     func testReorderingFolders() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo"]
@@ -56,7 +75,7 @@ final class FolderUITests: XCTestCase {
             .buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder")).firstMatch
         XCTAssertTrue(handle.waitForExistence(timeout: 5))
         handle.press(forDuration: 0.5, thenDragTo: text("News", in: app), withVelocity: .slow, thenHoldForDuration: 0.5)
-        capture("06-reorder")
+        capture("07-reorder")
         app.buttons["Done"].tap()
         XCTAssertLessThan(text("Comedy", in: app).frame.minY, text("News", in: app).frame.minY)
     }
