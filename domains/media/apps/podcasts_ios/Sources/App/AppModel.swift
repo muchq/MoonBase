@@ -199,8 +199,7 @@ final class AppModel {
         reload()
     }
 
-    /// `ids` is one list in its new order: the folders, a folder's podcasts,
-    /// or the unfiled ones.
+    /// `ids`: every folder, in its new order.
     func reorderFolders(_ ids: [Int64]) {
         do {
             try library.reorderFolders(ids)
@@ -210,6 +209,7 @@ final class AppModel {
         reload()
     }
 
+    /// `ids`: one list, a folder's podcasts or the unfiled ones, in its new order.
     func reorderPodcasts(_ ids: [Int64]) {
         do {
             try library.reorderPodcasts(ids)
