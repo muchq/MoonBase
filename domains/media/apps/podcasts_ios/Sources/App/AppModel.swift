@@ -195,6 +195,26 @@ final class AppModel {
         reload()
     }
 
+    /// `ids` is one list in its new order: the folders, a folder's podcasts,
+    /// or the unfiled ones.
+    func reorderFolders(_ ids: [Int64]) {
+        do {
+            try library.reorderFolders(ids)
+        } catch {
+            errorMessage = "Couldn't reorder: \(error.localizedDescription)"
+        }
+        reload()
+    }
+
+    func reorderPodcasts(_ ids: [Int64]) {
+        do {
+            try library.reorderPodcasts(ids)
+        } catch {
+            errorMessage = "Couldn't reorder: \(error.localizedDescription)"
+        }
+        reload()
+    }
+
     func move(_ podcast: Podcast, to folderID: Int64?) {
         move([podcast.id], to: folderID)
     }

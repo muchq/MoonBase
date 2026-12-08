@@ -44,6 +44,7 @@ struct FolderView: View {
                         Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
                     }
             }
+            .onMove { model.reorderPodcasts((entry?.podcasts ?? []).map(\.id).moving($0, to: $1)) }
         }
         .listStyle(.plain)
         .overlay {
@@ -57,6 +58,7 @@ struct FolderView: View {
         }
         .navigationTitle(entry?.folder.name ?? "")
         .toolbar {
+            EditButton()
             if let folder = entry?.folder {
                 Menu {
                     Button("Add Podcasts…", systemImage: "plus") { adding = true }
@@ -130,6 +132,15 @@ struct MoveToFolderMenu: View {
                 Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
             }
         }
+    }
+}
+
+extension Array {
+    /// SwiftUI's `onMove` arithmetic, as a value.
+    func moving(_ offsets: IndexSet, to destination: Int) -> Self {
+        var copy = self
+        copy.move(fromOffsets: offsets, toOffset: destination)
+        return copy
     }
 }
 

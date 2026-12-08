@@ -172,7 +172,7 @@ final class RefresherTests: XCTestCase {
         """
         http.serve(feedURL, body: rss(["a"], title: "Up for real"))
         let report = try await refresher.importOPML(Data(opml.utf8))
-        XCTAssertEqual(try library.podcasts().map(\.title), ["Down", "Up for real"])
+        XCTAssertEqual(try library.podcasts().map(\.title), ["Up for real", "Down"], "in the export's order")
         XCTAssertEqual(report.failed.count, 1)
     }
 }

@@ -13,7 +13,9 @@ iPhone podcast player. Plan and milestones: #1816.
   library so they survive a relaunch; `sync()` reconciles the library, the
   files and the transport; a storage cap evicts played, then oldest.
 - `Sources/PodcastKit/Shelf.swift` — the library screen's layout: folders
-  (one level; a podcast is in at most one), then unfiled podcasts.
+  (one level; a podcast is in at most one), then unfiled podcasts. Order is manual:
+  podcasts share one `position`, so reordering a list trades positions among
+  its members; filing a podcast puts it last in its new list.
 - `Sources/App` — SwiftUI, `AVPlayer`, Now Playing and remote commands, and the
   background `URLSession` that moves download bytes.
   iOS only.

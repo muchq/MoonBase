@@ -97,11 +97,13 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(try library.episodes(podcastID: id).map(\.guid), ["new", "mid", "old", "undated"])
     }
 
-    func testPodcastsSortCaseInsensitively() throws {
+    func testPodcastsKeepTheOrderTheyWereAddedIn() throws {
         try library.addPodcast(feedURL: URL(string: "https://a.test/1")!, title: "banana")
         try library.addPodcast(feedURL: URL(string: "https://a.test/2")!, title: "Apple")
         try library.addPodcast(feedURL: URL(string: "https://a.test/3")!, title: "cherry")
-        XCTAssertEqual(try library.podcasts().map(\.title), ["Apple", "banana", "cherry"])
+        try library.addPodcast(feedURL: URL(string: "https://a.test/1")!, title: "banana again")
+        XCTAssertEqual(try library.podcasts().map(\.title), ["banana", "Apple", "cherry"],
+                       "re-adding a subscription leaves it where it was")
     }
 
     func testMarkPlayedResetsPositionAndUnplayedClearsIt() throws {

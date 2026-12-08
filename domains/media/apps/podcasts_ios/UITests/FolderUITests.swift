@@ -44,6 +44,23 @@ final class FolderUITests: XCTestCase {
         capture("05-delete-folder")
     }
 
+    func testReorderingFolders() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo"]
+        app.launch()
+
+        XCTAssertTrue(text("Comedy", in: app).waitForExistence(timeout: 10))
+        XCTAssertLessThan(text("News", in: app).frame.minY, text("Comedy", in: app).frame.minY, "seeded order")
+        app.buttons["Edit"].tap()
+        let handle = app.cells.containing(NSPredicate(format: "label BEGINSWITH %@", "Comedy")).firstMatch
+            .buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder")).firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 5))
+        handle.press(forDuration: 0.5, thenDragTo: text("News", in: app))
+        capture("06-reorder")
+        app.buttons["Done"].tap()
+        XCTAssertLessThan(text("Comedy", in: app).frame.minY, text("News", in: app).frame.minY)
+    }
+
     /// A row's text, alone or as the start of the row's combined label.
     private func text(_ label: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)

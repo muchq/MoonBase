@@ -21,6 +21,7 @@ struct LibraryView: View {
                         Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
                     }
                 }
+                .onMove { model.reorderFolders(shelf.folders.map(\.id).moving($0, to: $1)) }
                 ForEach(shelf.unfiled) { podcast in
                     NavigationLink(value: podcast.id) {
                         PodcastRow(podcast: podcast)
@@ -30,6 +31,7 @@ struct LibraryView: View {
                         Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
                     }
                 }
+                .onMove { model.reorderPodcasts(shelf.unfiled.map(\.id).moving($0, to: $1)) }
             }
             .listStyle(.plain)
             .overlay {
@@ -52,7 +54,8 @@ struct LibraryView: View {
             .navigationDestination(isPresented: $searching) { SearchView() }
             .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    EditButton()
                     if model.isRefreshing { ProgressView() }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {

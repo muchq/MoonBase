@@ -111,8 +111,8 @@ public final class Refresher {
         return report
     }
 
-    /// Subscribes to everything in an OPML export, then refreshes. Feeds that
-    /// fail to load stay subscribed under their OPML title.
+    /// Subscribes to everything in an OPML export, in its order, then
+    /// refreshes. Feeds that fail to load stay subscribed under their OPML title.
     public func importOPML(_ data: Data, maxConcurrent: Int = 8) async throws -> RefreshReport {
         for entry in try OPML.parse(data) {
             try library.addPodcast(feedURL: entry.feedURL, title: entry.title)
