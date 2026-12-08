@@ -36,7 +36,7 @@ struct FolderView: View {
         List {
             ForEach(entry?.podcasts ?? []) { podcast in
                 NavigationLink(value: podcast.id) { PodcastRow(podcast: podcast) }
-                    .contextMenu { MoveToFolderMenu(podcast: podcast) }
+                    .contextMenu { PodcastActions(podcast: podcast) }
                     .swipeActions {
                         Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
                     }
@@ -58,7 +58,6 @@ struct FolderView: View {
         }
         .navigationTitle(entry?.folder.name ?? "")
         .toolbar {
-            if entry?.podcasts.isEmpty == false { EditButton() }
             if let folder = entry?.folder {
                 Menu {
                     Button("Add Podcasts…", systemImage: "plus") { adding = true }
@@ -118,6 +117,29 @@ struct AddPodcastsSheet: View {
                 }
             }
         }
+    }
+}
+
+/// A podcast row's long-press menu.
+struct PodcastActions: View {
+    @Environment(AppModel.self) private var model
+    let podcast: Podcast
+
+    var body: some View {
+        MoveToFolderMenu(podcast: podcast)
+        Button("Unsubscribe", systemImage: "trash", role: .destructive) { model.unsubscribe(podcast) }
+    }
+}
+
+/// A dragged podcast row, as text a folder row accepts. The prefix keeps a
+/// stray text drop from filing whatever podcast its digits name.
+enum PodcastDrag {
+    static func provider(_ id: Int64) -> NSItemProvider {
+        NSItemProvider(object: "podcast:\(id)" as NSString)
+    }
+
+    static func id(_ text: String) -> Int64? {
+        text.hasPrefix("podcast:") ? Int64(text.dropFirst("podcast:".count)) : nil
     }
 }
 

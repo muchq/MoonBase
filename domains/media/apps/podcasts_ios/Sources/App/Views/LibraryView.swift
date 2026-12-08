@@ -8,6 +8,8 @@ struct LibraryView: View {
     @State private var importing = false
     @State private var showingDownloads = false
     @State private var folderToDelete: Folder?
+    @State private var renaming = false
+    @State private var folderToRename: Folder?
 
     var body: some View {
         NavigationStack {
@@ -17,8 +19,20 @@ struct LibraryView: View {
                     NavigationLink(value: FolderRoute(id: entry.id)) {
                         FolderRow(entry: entry)
                     }
+                    .contextMenu {
+                        Button("Rename", systemImage: "pencil") {
+                            folderToRename = entry.folder
+                            renaming = true
+                        }
+                        Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = entry.folder }
+                    }
                     .swipeActions(allowsFullSwipe: false) {
                         Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
+                    }
+                    .dropDestination(for: String.self) { items, _ in
+                        let ids = items.compactMap(PodcastDrag.id)
+                        model.move(ids, to: entry.id)
+                        return !ids.isEmpty
                     }
                 }
                 .onMove { model.reorderFolders(shelf.folders.map(\.id).moving($0, to: $1)) }
@@ -26,7 +40,8 @@ struct LibraryView: View {
                     NavigationLink(value: podcast.id) {
                         PodcastRow(podcast: podcast)
                     }
-                    .contextMenu { MoveToFolderMenu(podcast: podcast) }
+                    .contextMenu { PodcastActions(podcast: podcast) }
+                    .itemProvider { PodcastDrag.provider(podcast.id) }
                     .swipeActions {
                         Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
                     }
@@ -55,7 +70,6 @@ struct LibraryView: View {
             .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
-                    if !shelf.folders.isEmpty || !shelf.unfiled.isEmpty { EditButton() }
                     if model.isRefreshing { ProgressView() }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -75,6 +89,9 @@ struct LibraryView: View {
                 }
             }
             .deleteFolderConfirmation($folderToDelete)
+            .folderNameAlert("Rename Folder", isPresented: $renaming, initial: folderToRename?.name ?? "", renaming: folderToRename?.id) { name in
+                if let folder = folderToRename { model.renameFolder(folder, to: name) }
+            }
             .refreshable { await model.refreshAll() }
             .safeAreaInset(edge: .bottom) { MiniPlayer() }
         }
