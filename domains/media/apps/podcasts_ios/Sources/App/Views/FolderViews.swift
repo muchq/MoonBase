@@ -58,10 +58,11 @@ struct FolderView: View {
         }
         .navigationTitle(entry?.folder.name ?? "")
         .toolbar {
-            EditButton()
+            if entry?.podcasts.isEmpty == false { EditButton() }
             if let folder = entry?.folder {
                 Menu {
                     Button("Add Podcasts…", systemImage: "plus") { adding = true }
+                    Button("Sort A–Z", systemImage: "arrow.up.arrow.down") { model.sortPodcastsAlphabetically(in: folder.id) }
                     Button("Rename", systemImage: "pencil") { renaming = true }
                     Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = folder }
                 } label: {
@@ -85,11 +86,16 @@ struct AddPodcastsSheet: View {
     @Environment(\.dismiss) private var dismiss
     let folderID: Int64
     @State private var selection = Set<Int64>()
+    @State private var query = ""
 
     var body: some View {
         let names = Dictionary(uniqueKeysWithValues: model.folders.map { ($0.id, $0.name) })
         NavigationStack {
-            List(model.podcasts.filter { $0.folderID != folderID }, selection: $selection) { podcast in
+            // A picker, not an arrangement: A–Z, searchable.
+            let candidates = model.podcasts
+                .filter { $0.folderID != folderID && (query.isEmpty || $0.title.localizedStandardContains(query)) }
+                .sorted { Library.alphabetical($0.title, $1.title) }
+            List(candidates, selection: $selection) { podcast in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(podcast.title).lineLimit(2)
                     if let name = podcast.folderID.flatMap({ names[$0] }) {
@@ -98,6 +104,7 @@ struct AddPodcastsSheet: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
+            .searchable(text: $query)
             .navigationTitle("Add Podcasts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -55,7 +55,7 @@ final class FolderUITests: XCTestCase {
         let handle = app.cells.containing(NSPredicate(format: "label BEGINSWITH %@", "Comedy")).firstMatch
             .buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder")).firstMatch
         XCTAssertTrue(handle.waitForExistence(timeout: 5))
-        handle.press(forDuration: 0.5, thenDragTo: text("News", in: app))
+        handle.press(forDuration: 0.5, thenDragTo: text("News", in: app), withVelocity: .slow, thenHoldForDuration: 0.5)
         capture("06-reorder")
         app.buttons["Done"].tap()
         XCTAssertLessThan(text("Comedy", in: app).frame.minY, text("News", in: app).frame.minY)

@@ -215,6 +215,25 @@ final class AppModel {
         reload()
     }
 
+    /// A one-time sort: the folders, or one list of podcasts (nil: unfiled).
+    func sortFoldersAlphabetically() {
+        do {
+            try library.sortFoldersAlphabetically()
+        } catch {
+            errorMessage = "Couldn't sort: \(error.localizedDescription)"
+        }
+        reload()
+    }
+
+    func sortPodcastsAlphabetically(in folderID: Int64?) {
+        do {
+            try library.sortPodcastsAlphabetically(in: folderID)
+        } catch {
+            errorMessage = "Couldn't sort: \(error.localizedDescription)"
+        }
+        reload()
+    }
+
     func move(_ podcast: Podcast, to folderID: Int64?) {
         move([podcast.id], to: folderID)
     }

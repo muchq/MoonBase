@@ -54,6 +54,16 @@ final class OrderTests: XCTestCase {
         XCTAssertEqual(try titles(in: nil), ["c", "a"], "unfiling also goes last")
     }
 
+    /// A list drawn before an unsubscribe can name a podcast that is gone.
+    func testReorderingWithAStaleOrRepeatedIDStillWorks() throws {
+        let a = try podcast("a"), b = try podcast("b"), gone = try podcast("gone")
+        try library.remove(podcastID: gone)
+        try library.reorderPodcasts([b, gone, b, a])
+        XCTAssertEqual(try titles(in: nil), ["b", "a"])
+        try library.reorderPodcasts([a, b])
+        XCTAssertEqual(try titles(in: nil), ["a", "b"], "positions stay distinct")
+    }
+
     func testNewSubscriptionsGoLast() throws {
         let a = try podcast("a"), b = try podcast("b")
         try library.reorderPodcasts([b, a])
@@ -77,5 +87,58 @@ final class OrderTests: XCTestCase {
         try upgraded.reorderFolders([2, 1])
         XCTAssertEqual(try upgraded.podcasts().map(\.title), ["A", "Z", "M"], "upgraded rows can be reordered")
         XCTAssertEqual(try upgraded.folders().map(\.name), ["Ay", "Zed"])
+    }
+}
+
+final class AlphabeticalTests: XCTestCase {
+    private var library: Library!
+
+    override func setUpWithError() throws {
+        library = try Library(database: Database(path: ":memory:"))
+    }
+
+    private func podcast(_ name: String) throws -> Int64 {
+        try library.addPodcast(feedURL: URL(string: "https://x.test/\(name.hashValue)")!, title: name)
+    }
+
+    private func titles(in folder: Int64?) throws -> [String] {
+        try library.podcasts().filter { $0.folderID == folder }.map(\.title)
+    }
+
+    func testSortingAListAlphabeticallyLeavesTheOthers() throws {
+        let news = try library.createFolder(named: "News")
+        try podcast("Zeitgeist"); try podcast("Ärzte"); try podcast("Show 10"); try podcast("show 9")
+        let n2 = try podcast("n2"), n1 = try podcast("n1")
+        try library.move(podcastIDs: [n2, n1], to: news)
+        try library.sortPodcastsAlphabetically(in: nil)
+        XCTAssertEqual(try titles(in: nil), ["Ärzte", "show 9", "Show 10", "Zeitgeist"])
+        XCTAssertEqual(try titles(in: news), ["n2", "n1"])
+        try library.sortPodcastsAlphabetically(in: news)
+        XCTAssertEqual(try titles(in: news), ["n1", "n2"])
+    }
+
+    func testSortingFoldersAlphabetically() throws {
+        try library.createFolder(named: "Folder 10")
+        try library.createFolder(named: "Zeitgeist")
+        try library.createFolder(named: "Ärzte")
+        try library.createFolder(named: "folder 9")
+        try library.sortFoldersAlphabetically()
+        XCTAssertEqual(try library.folders().map(\.name), ["Ärzte", "folder 9", "Folder 10", "Zeitgeist"])
+    }
+
+    func testAlphabeticalOrderForPickers() {
+        let names = ["b", "Äpfel", "a 10", "A 9"]
+        XCTAssertEqual(names.sorted(by: Library.alphabetical), ["A 9", "a 10", "Äpfel", "b"])
+    }
+
+    func testDeletingAFolderPutsItsPodcastsLastInTheirOrder() throws {
+        let news = try library.createFolder(named: "News")
+        try podcast("a")
+        let n1 = try podcast("n1"), n2 = try podcast("n2")
+        try library.move(podcastIDs: [n2], to: news)
+        try library.move(podcastIDs: [n1], to: news)
+        try podcast("d")
+        try library.deleteFolder(news)
+        XCTAssertEqual(try titles(in: nil), ["a", "d", "n2", "n1"])
     }
 }

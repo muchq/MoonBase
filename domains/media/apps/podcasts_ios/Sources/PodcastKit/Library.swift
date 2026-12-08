@@ -244,9 +244,13 @@ public final class Library: @unchecked Sendable {
         }
     }
 
-    /// Its podcasts stay subscribed, unfiled.
+    /// Its podcasts stay subscribed, unfiled: last, in the folder's order.
     public func deleteFolder(_ id: Int64) throws {
-        try db.run("DELETE FROM folder WHERE id = ?", [.int(id)])
+        try db.transaction {
+            let members = try db.query("SELECT id FROM podcast WHERE folder_id = ?", [.int(id)]).map { $0.int("id")! }
+            try file(members, in: nil)
+            try db.run("DELETE FROM folder WHERE id = ?", [.int(id)])
+        }
     }
 
     /// Nil unfiles.
@@ -256,11 +260,13 @@ public final class Library: @unchecked Sendable {
 
     /// They go last in their new list, keeping the order they had.
     public func move(podcastIDs: [Int64], to folderID: Int64?) throws {
-        try db.transaction {
-            for id in try inOrder(podcastIDs, table: "podcast") {
-                try db.run("UPDATE podcast SET folder_id = ?, position = \(Self.last("podcast")) WHERE id = ?",
-                           [folderID.map(SQLValue.int) ?? .null, .int(id)])
-            }
+        try db.transaction { try file(podcastIDs, in: folderID) }
+    }
+
+    private func file(_ podcastIDs: [Int64], in folderID: Int64?) throws {
+        for id in try inOrder(podcastIDs, table: "podcast") {
+            try db.run("UPDATE podcast SET folder_id = ?, position = \(Self.last("podcast")) WHERE id = ?",
+                       [folderID.map(SQLValue.int) ?? .null, .int(id)])
         }
     }
 
@@ -274,11 +280,30 @@ public final class Library: @unchecked Sendable {
         try reorder(ids, table: "podcast")
     }
 
+    /// A one-time sort of one list, as a starting point for manual order.
+    public func sortPodcastsAlphabetically(in folderID: Int64?) throws {
+        try reorderPodcasts(podcasts().filter { $0.folderID == folderID }
+            .sorted { Self.alphabetical($0.title, $1.title) }.map(\.id))
+    }
+
+    public func sortFoldersAlphabetically() throws {
+        try reorderFolders(folders().sorted { Self.alphabetical($0.name, $1.name) }.map(\.id))
+    }
+
+    /// As Finder sorts: case, accents and numbers as a person reads them.
+    public static func alphabetical(_ a: String, _ b: String) -> Bool {
+        a.localizedStandardCompare(b) == .orderedAscending
+    }
+
+    /// Ids that are gone or repeated are skipped: a list can be stale.
     private func reorder(_ ids: [Int64], table: String) throws {
         try db.transaction {
-            let slots = try db.query("SELECT position FROM \(table) WHERE id IN (\(Self.list(ids))) ORDER BY position",
-                                     ids.map(SQLValue.int)).map { $0.int("position")! }
-            for (id, slot) in zip(ids, slots) {
+            let rows = try db.query("SELECT id, position FROM \(table) WHERE id IN (\(Self.list(ids))) ORDER BY position",
+                                    ids.map(SQLValue.int))
+            let known = Set(rows.map { $0.int("id")! })
+            var seen = Set<Int64>()
+            let order = ids.filter { known.contains($0) && seen.insert($0).inserted }
+            for (id, slot) in zip(order, rows.map { $0.int("position")! }) {
                 try db.run("UPDATE \(table) SET position = ? WHERE id = ?", [.int(slot), .int(id)])
             }
         }

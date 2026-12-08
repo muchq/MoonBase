@@ -55,7 +55,7 @@ struct LibraryView: View {
             .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
-                    EditButton()
+                    if !shelf.folders.isEmpty || !shelf.unfiled.isEmpty { EditButton() }
                     if model.isRefreshing { ProgressView() }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -63,6 +63,10 @@ struct LibraryView: View {
                     Menu {
                         Button("Downloads", systemImage: "arrow.down.circle") { showingDownloads = true }
                         Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
+                        Button("Sort Folders A–Z", systemImage: "arrow.up.arrow.down") { model.sortFoldersAlphabetically() }
+                        Button("Sort Podcasts A–Z", systemImage: "arrow.up.arrow.down") {
+                            model.sortPodcastsAlphabetically(in: nil)
+                        }
                         Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")
