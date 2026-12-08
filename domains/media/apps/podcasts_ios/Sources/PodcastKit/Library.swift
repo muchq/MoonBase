@@ -21,6 +21,18 @@ public struct Podcast: Identifiable, Equatable, Sendable {
     public var lastRefreshedAt: Date?
     /// Episodes that arrive in a refresh are queued for download.
     public var autoDownload: Bool
+    /// Nil is unfiled; a podcast is in at most one folder.
+    public var folderID: Int64?
+}
+
+public struct Folder: Identifiable, Hashable, Sendable {
+    public var id: Int64
+    public var name: String
+}
+
+public enum FolderError: Error, Equatable {
+    case emptyName
+    case nameTaken
 }
 
 /// A finished download. `file` is relative to the downloads directory, whose
@@ -95,6 +107,10 @@ public final class Library: @unchecked Sendable {
         ALTER TABLE episode ADD COLUMN download_bytes INTEGER;
         ALTER TABLE episode ADD COLUMN downloaded_at REAL;
         CREATE TABLE setting(key TEXT PRIMARY KEY, value);
+        """,
+        """
+        CREATE TABLE folder(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
+        ALTER TABLE podcast ADD COLUMN folder_id INTEGER REFERENCES folder(id) ON DELETE SET NULL;
         """,
     ]
 
@@ -197,6 +213,52 @@ public final class Library: @unchecked Sendable {
         }
     }
 
+    // MARK: folders
+
+    /// By name, ignoring case: the column collates NOCASE.
+    public func folders() throws -> [Folder] {
+        try db.query("SELECT id, name FROM folder ORDER BY name, id").map {
+            Folder(id: $0.int("id")!, name: $0.string("name")!)
+        }
+    }
+
+    /// Names are trimmed, required, and unique ignoring case.
+    @discardableResult
+    public func createFolder(named name: String) throws -> Int64 {
+        let name = try Self.folderName(name)
+        try uniqueName { try db.run("INSERT INTO folder(name) VALUES (?)", [.text(name)]) }
+        return try db.query("SELECT id FROM folder WHERE name = ?", [.text(name)])[0].int("id")!
+    }
+
+    public func renameFolder(_ id: Int64, to name: String) throws {
+        let name = try Self.folderName(name)
+        try uniqueName { try db.run("UPDATE folder SET name = ? WHERE id = ?", [.text(name), .int(id)]) }
+    }
+
+    /// Its podcasts stay subscribed, unfiled.
+    public func deleteFolder(_ id: Int64) throws {
+        try db.run("DELETE FROM folder WHERE id = ?", [.int(id)])
+    }
+
+    /// Nil unfiles.
+    public func move(podcastID: Int64, to folderID: Int64?) throws {
+        try db.run("UPDATE podcast SET folder_id = ? WHERE id = ?", [folderID.map(SQLValue.int) ?? .null, .int(podcastID)])
+    }
+
+    private static func folderName(_ raw: String) throws -> String {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw FolderError.emptyName }
+        return name
+    }
+
+    private func uniqueName(_ write: () throws -> Void) throws {
+        do {
+            try write()
+        } catch let error as DatabaseError where error.isConstraintViolation {
+            throw FolderError.nameTaken
+        }
+    }
+
     // MARK: downloads
 
     public func setAutoDownload(_ on: Bool, podcastID: Int64) throws {
@@ -273,7 +335,8 @@ public final class Library: @unchecked Sendable {
             artworkURL: row.string("artwork_url").flatMap(URL.init(string:)),
             validators: Validators(etag: row.string("etag"), lastModified: row.string("last_modified")),
             lastRefreshedAt: date(row, "last_refreshed_at"),
-            autoDownload: row.int("auto_download") == 1
+            autoDownload: row.int("auto_download") == 1,
+            folderID: row.int("folder_id")
         )
     }
 

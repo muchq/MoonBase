@@ -12,6 +12,7 @@ final class AppModel {
     let search: Search
     let downloads: Downloads
     private(set) var podcasts: [Podcast] = []
+    private(set) var folders: [Folder] = []
     private(set) var isRefreshing = false
     /// Bumped after library writes; views that query the library read it.
     private(set) var revision = 0
@@ -57,8 +58,11 @@ final class AppModel {
 
     func reload() {
         podcasts = (try? library.podcasts()) ?? []
+        folders = (try? library.folders()) ?? []
         revision += 1
     }
+
+    var shelf: Shelf { Shelf(folders: folders, podcasts: podcasts) }
 
     func episodes(of podcast: Podcast) -> [Episode] {
         (try? library.episodes(podcastID: podcast.id)) ?? []
@@ -137,6 +141,67 @@ final class AppModel {
     }
 
     func podcast(id: Int64) -> Podcast? { podcasts.first { $0.id == id } }
+
+    // MARK: folders
+
+    /// Asks the library screen for a new folder's name; the podcast, if any,
+    /// is filed in it. Menus can't host the alert: they're gone by then.
+    var isNamingFolder = false
+    var podcastForNewFolder: Podcast?
+
+    func requestNewFolder(for podcast: Podcast? = nil) {
+        podcastForNewFolder = podcast
+        isNamingFolder = true
+    }
+
+    func saveNewFolder(named name: String) {
+        guard let id = createFolder(named: name) else { return }
+        if let podcast = podcastForNewFolder { move(podcast, to: id) }
+        podcastForNewFolder = nil
+    }
+
+    /// Returns the new folder, or nil with `errorMessage` set.
+    @discardableResult
+    func createFolder(named name: String) -> Int64? {
+        defer { reload() }
+        do {
+            return try library.createFolder(named: name)
+        } catch {
+            errorMessage = Self.folderMessage(error)
+            return nil
+        }
+    }
+
+    func renameFolder(_ folder: Folder, to name: String) {
+        do {
+            try library.renameFolder(folder.id, to: name)
+        } catch {
+            errorMessage = Self.folderMessage(error)
+        }
+        reload()
+    }
+
+    func deleteFolder(_ folder: Folder) {
+        try? library.deleteFolder(folder.id)
+        reload()
+    }
+
+    func move(_ podcast: Podcast, to folderID: Int64?) {
+        do {
+            try library.move(podcastID: podcast.id, to: folderID)
+        } catch {
+            errorMessage = "Couldn't move it: \(error.localizedDescription)"
+        }
+        reload()
+    }
+
+    private static func folderMessage(_ error: Error) -> String {
+        switch error as? FolderError {
+        case .emptyName: "A folder needs a name."
+        case .nameTaken: "There's already a folder with that name."
+        case nil: "Couldn't save the folder: \(error.localizedDescription)"
+        }
+    }
 
     // MARK: downloads
 

@@ -30,6 +30,7 @@ struct PodcastView: View {
                     get: { latest.autoDownload },
                     set: { model.setAutoDownload($0, latest) }
                 ))
+                MoveToFolderMenu(podcast: latest)
             } label: {
                 Image(systemName: "ellipsis.circle")
             }

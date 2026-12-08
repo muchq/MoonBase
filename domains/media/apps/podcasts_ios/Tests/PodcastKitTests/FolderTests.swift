@@ -1,0 +1,107 @@
+import XCTest
+@testable import PodcastKit
+
+final class FolderTests: XCTestCase {
+    private var library: Library!
+
+    override func setUpWithError() throws {
+        library = try Library(database: Database(path: ":memory:"))
+    }
+
+    private func podcast(_ name: String) throws -> Int64 {
+        try library.addPodcast(feedURL: URL(string: "https://x.test/\(name)")!, title: name)
+    }
+
+    func testFoldersAreListedByName() throws {
+        try library.createFolder(named: "News")
+        try library.createFolder(named: "comedy")
+        XCTAssertEqual(try library.folders().map(\.name), ["comedy", "News"])
+    }
+
+    func testFolderNamesAreTrimmedAndRequired() throws {
+        let id = try library.createFolder(named: "  Tech \n")
+        XCTAssertEqual(try library.folders().first { $0.id == id }?.name, "Tech")
+        XCTAssertThrowsError(try library.createFolder(named: "   ")) {
+            XCTAssertEqual($0 as? FolderError, .emptyName)
+        }
+    }
+
+    func testFolderNamesAreUniqueIgnoringCase() throws {
+        try library.createFolder(named: "News")
+        XCTAssertThrowsError(try library.createFolder(named: "news")) {
+            XCTAssertEqual($0 as? FolderError, .nameTaken)
+        }
+        let other = try library.createFolder(named: "Tech")
+        XCTAssertThrowsError(try library.renameFolder(other, to: "NEWS")) {
+            XCTAssertEqual($0 as? FolderError, .nameTaken)
+        }
+        try library.renameFolder(other, to: "tech")
+        XCTAssertEqual(try library.folders().map(\.name), ["News", "tech"], "a folder may change its own case")
+    }
+
+    func testAPodcastIsInAtMostOneFolder() throws {
+        let news = try library.createFolder(named: "News")
+        let tech = try library.createFolder(named: "Tech")
+        let p = try podcast("p")
+        XCTAssertNil(try library.podcast(id: p)?.folderID, "new podcasts are unfiled")
+        try library.move(podcastID: p, to: news)
+        XCTAssertEqual(try library.podcast(id: p)?.folderID, news)
+        try library.move(podcastID: p, to: tech)
+        XCTAssertEqual(try library.podcast(id: p)?.folderID, tech)
+        try library.move(podcastID: p, to: nil)
+        XCTAssertNil(try library.podcast(id: p)?.folderID)
+    }
+
+    func testDeletingAFolderUnfilesItsPodcasts() throws {
+        let news = try library.createFolder(named: "News")
+        let p = try podcast("p")
+        try library.move(podcastID: p, to: news)
+        try library.deleteFolder(news)
+        XCTAssertEqual(try library.folders(), [])
+        XCTAssertNotNil(try library.podcast(id: p), "the podcast stays subscribed")
+        XCTAssertNil(try library.podcast(id: p)?.folderID)
+    }
+
+    func testMovingIntoAMissingFolderFails() throws {
+        let p = try podcast("p")
+        XCTAssertThrowsError(try library.move(podcastID: p, to: 999))
+        XCTAssertNil(try library.podcast(id: p)?.folderID)
+    }
+
+    func testUpgradingAVersionTwoLibraryLeavesEverythingUnfiled() throws {
+        let path = NSTemporaryDirectory() + "folders-\(UUID().uuidString).sqlite"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let old = try Database(path: path)
+        try old.migrate(Array(Library.migrations.prefix(2)))
+        try old.run("INSERT INTO podcast(id, feed_url, title) VALUES (1, 'https://x.test/f', 'S')")
+        let upgraded = try Library(database: Database(path: path))
+        XCTAssertNil(try upgraded.podcast(id: 1)?.folderID)
+        XCTAssertEqual(try upgraded.folders(), [])
+    }
+}
+
+final class ShelfTests: XCTestCase {
+    private func podcast(_ id: Int64, _ title: String, in folder: Int64? = nil) -> Podcast {
+        Podcast(id: id, feedURL: URL(string: "https://x.test/\(id)")!, title: title, author: nil, summary: nil,
+                artworkURL: nil, validators: Validators(), lastRefreshedAt: nil, autoDownload: false, folderID: folder)
+    }
+
+    func testFoldersComeFirstThenUnfiledPodcasts() {
+        let folders = [Folder(id: 1, name: "News"), Folder(id: 2, name: "Tech")]
+        let podcasts = [podcast(10, "A"), podcast(11, "B", in: 2), podcast(12, "C", in: 1), podcast(13, "D", in: 1)]
+        let shelf = Shelf(folders: folders, podcasts: podcasts)
+        XCTAssertEqual(shelf.folders.map(\.folder.name), ["News", "Tech"])
+        XCTAssertEqual(shelf.folders.map { $0.podcasts.map(\.title) }, [["C", "D"], ["B"]])
+        XCTAssertEqual(shelf.unfiled.map(\.title), ["A"])
+    }
+
+    func testEmptyFoldersAreKept() {
+        let shelf = Shelf(folders: [Folder(id: 1, name: "New")], podcasts: [podcast(10, "A")])
+        XCTAssertEqual(shelf.folders.map(\.podcasts.count), [0], "a folder just made is shown so it can be filled")
+    }
+
+    func testAPodcastInAFolderThatIsGoneIsUnfiled() {
+        let shelf = Shelf(folders: [], podcasts: [podcast(10, "A", in: 7)])
+        XCTAssertEqual(shelf.unfiled.map(\.title), ["A"], "never hidden")
+    }
+}
