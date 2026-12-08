@@ -110,7 +110,8 @@ struct DownloadBadge: View {
 
     var body: some View {
         if let progress = model.downloads.progress[episode.id] {
-            Label("\(Int(progress * 100))%", systemImage: "arrow.down.circle")
+            // Zero until the size is known, which a server may never say.
+            Label(progress > 0 ? "\(Int(progress * 100))%" : "Downloading", systemImage: "arrow.down.circle")
                 .font(.caption).foregroundStyle(.secondary)
         } else if model.downloads.failures[episode.id] != nil {
             Label("Download failed", systemImage: "exclamationmark.circle")

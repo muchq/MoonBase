@@ -13,6 +13,9 @@ final class BackgroundTransport: NSObject, DownloadTransport {
 
     private weak var downloads: Downloads?
     private var session: URLSession!
+    /// So a cancel takes effect now, not after a later getAllTasks lands and
+    /// catches the replacement download too.
+    private var tasks: [Int64: URLSessionTask] = [:]
 
     /// Opens the session, which starts delivering events, including those
     /// that finished while the app wasn't running.
@@ -21,27 +24,34 @@ final class BackgroundTransport: NSObject, DownloadTransport {
         let config = URLSessionConfiguration.background(withIdentifier: Self.identifier)
         config.sessionSendsLaunchEvents = true
         config.isDiscretionary = false
-        // Main, so delegate callbacks can reach `Downloads` synchronously:
-        // the finished file must be moved before the callback returns.
+        // Main, so the delegate callbacks can assume main-actor isolation.
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
     }
 
     func start(_ episodeID: Int64, from url: URL) {
         let task = session.downloadTask(with: url)
         task.taskDescription = String(episodeID)
+        tasks[episodeID]?.cancel()
+        tasks[episodeID] = task
         task.resume()
     }
 
     func cancel(_ episodeID: Int64) {
-        session.getAllTasks { tasks in
-            tasks.filter { $0.taskDescription == String(episodeID) }.forEach { $0.cancel() }
-        }
+        tasks.removeValue(forKey: episodeID)?.cancel()
     }
 
+    /// Every task the session holds, in any state: a completed one may not
+    /// have been delivered yet. Adopts tasks from before a relaunch.
     func activeIDs() async -> Set<Int64> {
-        Set(await session.allTasks
-            .filter { $0.state == .running || $0.state == .suspended }
-            .compactMap { $0.taskDescription.flatMap(Int64.init) })
+        for task in await session.allTasks {
+            guard let id = task.taskDescription.flatMap(Int64.init), tasks[id] == nil else { continue }
+            tasks[id] = task
+        }
+        return Set(tasks.keys)
+    }
+
+    private func forget(_ task: URLSessionTask, _ id: Int64) {
+        if tasks[id] === task { tasks[id] = nil }
     }
 }
 
@@ -52,11 +62,16 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
         // The temporary file is deleted when this returns.
         let staged = FileManager.default.temporaryDirectory.appending(path: "download-\(UUID().uuidString)")
-        let moved = (200..<300).contains(status) && (try? FileManager.default.moveItem(at: location, to: staged)) != nil
+        let ok = (200..<300).contains(status)
+        let moved = ok && (try? FileManager.default.moveItem(at: location, to: staged)) != nil
         MainActor.assumeIsolated {
-            guard let downloads else { return }
+            forget(downloadTask, id)
+            guard let downloads else {
+                try? FileManager.default.removeItem(at: staged)
+                return
+            }
             guard moved else {
-                downloads.didFail(id, message: status == 0 ? "Couldn't save the file" : "HTTP \(status)")
+                downloads.didFail(id, message: ok ? "Couldn't save the file" : "HTTP \(status)")
                 return
             }
             do {
@@ -77,9 +92,12 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
     /// Errors only: success arrives through didFinishDownloadingTo.
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         guard let error, let id = task.taskDescription.flatMap(Int64.init) else { return }
-        if (error as? URLError)?.code == .cancelled { return }
+        let cancelled = (error as? URLError)?.code == .cancelled
         let message = error.localizedDescription
-        MainActor.assumeIsolated { downloads?.didFail(id, message: message) }
+        MainActor.assumeIsolated {
+            forget(task, id)
+            if !cancelled { downloads?.didFail(id, message: message) }
+        }
     }
 
     nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {

@@ -25,7 +25,8 @@ public enum StoragePolicy {
 public protocol DownloadTransport: AnyObject {
     func start(_ episodeID: Int64, from url: URL)
     func cancel(_ episodeID: Int64)
-    /// Transfers still running, including ones from before a relaunch.
+    /// Transfers the transport holds, including ones from before a relaunch
+    /// and ones finished but not yet handed over.
     func activeIDs() async -> Set<Int64>
 }
 
@@ -113,16 +114,18 @@ public final class Downloads {
         for name in try files.contentsOfDirectory(atPath: directory.path) where !kept.contains(name) {
             removeFile(name)
         }
-        let pending = try library.pendingDownloads()
+        // Callbacks and taps can run while this waits, so the library is
+        // read after it; an id with progress was started meanwhile.
         let active = await transport.activeIDs()
-        for episode in pending {
-            progress[episode.id] = progress[episode.id] ?? 0
+        let pending = try library.pendingDownloads()
+        for episode in pending where progress[episode.id] == nil {
+            progress[episode.id] = 0
+            failures[episode.id] = nil
             if !active.contains(episode.id) { transport.start(episode.id, from: episode.audioURL) }
         }
         let wanted = Set(pending.map(\.id))
         for id in active where !wanted.contains(id) {
             transport.cancel(id)
-            progress[id] = nil
         }
     }
 
@@ -138,11 +141,12 @@ public final class Downloads {
     }
 
     /// Takes ownership of `file`. A transfer that finishes after its request
-    /// was deleted is discarded.
+    /// was deleted, or after another already finished, is discarded.
     public func didFinish(_ episodeID: Int64, file: URL) throws {
         progress[episodeID] = nil
+        failures[episodeID] = nil
         defer { try? files.removeItem(at: file) }
-        guard let episode = try library.episode(id: episodeID), episode.wantsDownload else { return }
+        guard let episode = try library.episode(id: episodeID), episode.wantsDownload, episode.download == nil else { return }
         let name = "\(episodeID).\(Self.fileExtension(of: episode.audioURL))"
         let destination = directory.appendingPathComponent(name)
         try? files.removeItem(at: destination)
