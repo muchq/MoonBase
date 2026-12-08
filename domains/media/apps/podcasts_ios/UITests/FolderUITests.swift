@@ -63,21 +63,62 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("news 2", in: app).waitForExistence(timeout: 5))
     }
 
-    func testReorderingFolders() {
+    func testReorderingFoldersByDraggingWithoutEditMode() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo"]
         app.launch()
 
         XCTAssertTrue(text("Comedy", in: app).waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Edit"].exists, "no edit mode: rows drag directly")
         XCTAssertLessThan(text("News", in: app).frame.minY, text("Comedy", in: app).frame.minY, "seeded order")
-        app.buttons["Edit"].tap()
-        let handle = app.cells.containing(NSPredicate(format: "label BEGINSWITH %@", "Comedy")).firstMatch
-            .buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder")).firstMatch
-        XCTAssertTrue(handle.waitForExistence(timeout: 5))
-        handle.press(forDuration: 0.5, thenDragTo: text("News", in: app), withVelocity: .slow, thenHoldForDuration: 0.5)
+        drag(text("Comedy", in: app), onto: text("News", in: app))
         capture("07-reorder")
-        app.buttons["Done"].tap()
         XCTAssertLessThan(text("Comedy", in: app).frame.minY, text("News", in: app).frame.minY)
+    }
+
+    func testDraggingAPodcastOntoAFolderFilesIt() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo"]
+        app.launch()
+
+        XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(text("Comedy, 1 podcast", in: app).exists, "seeded")
+        drag(text("Night Sky", in: app), onto: text("Comedy", in: app))
+        XCTAssertTrue(text("Comedy, 2 podcasts", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(text("Night Sky", in: app).exists, "filed podcasts leave the unfiled list")
+    }
+
+    func testLongPressingAPodcastOffersItsActions() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo"]
+        app.launch()
+
+        XCTAssertTrue(text("Slow Cooking", in: app).waitForExistence(timeout: 10))
+        text("Slow Cooking", in: app).press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Unsubscribe"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Move to Folder"].exists)
+        capture("08-podcast-menu")
+        app.buttons["Unsubscribe"].tap()
+        XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(text("Slow Cooking", in: app).exists)
+    }
+
+    func testLongPressingAFolderOffersItsActions() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo"]
+        app.launch()
+
+        XCTAssertTrue(text("News", in: app).waitForExistence(timeout: 10))
+        text("News", in: app).press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Rename"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Delete Folder"].exists)
+        app.buttons["Delete Folder"].tap()
+        XCTAssertTrue(text("Its podcasts stay in your library, unfiled.", in: app).waitForExistence(timeout: 5))
+    }
+
+    /// Long-press, then drag: how a list row is picked up outside edit mode.
+    private func drag(_ element: XCUIElement, onto target: XCUIElement) {
+        element.press(forDuration: 1.0, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
     }
 
     /// A row's text, alone or as the start of the row's combined label.
