@@ -5,7 +5,7 @@ set -uo pipefail
 
 PKG=domains/media/apps/podcasts_ios
 PLIST=$PKG/Info.plist
-ICONSET=$PKG/Sources/Resources/Assets.xcassets/AppIcon.appiconset
+ICON=$PKG/Sources/AppIcon.icon
 
 FAILURES=0
 pass() { echo "  ok    $1"; }
@@ -31,24 +31,12 @@ value_of() {
 
 # Big-endian unsigned int of $2 bytes at offset $1 in file $3.
 be_uint() { od -An -tu1 -j "$1" -N "$2" "$3" | awk '{ for (i = 1; i <= NF; i++) n = n * 256 + $i } END { print n }'; }
-# Chunk types before the image data. tRNS there makes an RGB image transparent.
-chunks_before_idat() {
-  local offset=8 size len type
-  size=$(wc -c <"$1")
-  while [ "$offset" -lt "$size" ]; do
-    len=$(be_uint "$offset" 4 "$1")
-    type=$(od -An -c -j $((offset + 4)) -N 4 "$1" | tr -d ' \n')
-    [ "$type" = IDAT ] && return
-    echo "$type"
-    offset=$((offset + 12 + len))
-  done
-}
 is_png() { [ "$(od -An -tx1 -N 8 "$1" | tr -d ' \n')" = 89504e470d0a1a0a ]; }
 build_has() { tr -d ' \n' <"$PKG/BUILD.bazel" | grep -qF "$1"; }
 
 echo "podcasts_ios app store"
 
-command -v jq >/dev/null || fail "jq is installed (reads Contents.json)"
+command -v jq >/dev/null || fail "jq is installed (reads icon.json)"
 
 # The release builds arm64 only; a capability the binary lacks fails validation.
 check "requires arm64, not armv7" \
@@ -60,21 +48,25 @@ check "declares no non-exempt encryption" \
 check "plays audio in the background" \
   test "$(value_of UIBackgroundModes)" = "<array><string>audio</string></array>"
 
-icon_name=$(jq -r '.images[] | select(.idiom == "universal" and .size == "1024x1024") | .filename // empty' \
-  "$ICONSET/Contents.json" 2>/dev/null)
-icon=$ICONSET/$icon_name
-check "names a 1024x1024 universal icon" test -n "$icon_name"
-check "icon file exists" test -f "$icon"
-if [ -n "$icon_name" ] && [ -f "$icon" ] && is_png "$icon"; then
-  pass "icon is a PNG"
-  check "icon is 1024 wide" test "$(be_uint 16 4 "$icon")" = 1024
-  check "icon is 1024 tall" test "$(be_uint 20 4 "$icon")" = 1024
-  # Colour type 2 is RGB. App Store Connect rejects an icon with alpha.
-  check "icon has no alpha channel" test "$(be_uint 25 1 "$icon")" = 2
-  check "icon has no tRNS transparency" bash -c '! grep -qx tRNS <<<"$1"' _ "$(chunks_before_idat "$icon")"
-else
-  fail "icon is a PNG"
-fi
+# iOS 26 takes an Icon Composer .icon bundle; rules_apple refuses a legacy
+# .appiconset at this minimum OS. The bundle is named for the app's
+# CFBundleIconName, which test-ios checks in the IPA.
+check "no legacy .appiconset" bash -c '[ -z "$(find "$1" -name "*.appiconset")" ]' _ "$PKG/Sources"
+check "BUILD passes the .icon bundle as app_icons" build_has 'app_icons=glob(["Sources/AppIcon.icon/**"])'
+check "icon.json parses" bash -c 'jq -e . "$1" >/dev/null 2>&1' _ "$ICON/icon.json"
+check "icon.json sets a background fill" bash -c 'jq -e .fill "$1" >/dev/null 2>&1' _ "$ICON/icon.json"
+layers=$(jq -r '.groups[].layers[]."image-name"' "$ICON/icon.json" 2>/dev/null)
+check "icon.json names at least one layer image" test -n "$layers"
+for layer in $layers; do
+  image=$ICON/Assets/$layer
+  if [ -f "$image" ] && is_png "$image"; then
+    pass "layer $layer is a PNG"
+    check "layer $layer is 1024 wide" test "$(be_uint 16 4 "$image")" = 1024
+    check "layer $layer is 1024 tall" test "$(be_uint 20 4 "$image")" = 1024
+  else
+    fail "layer $layer is a PNG in Assets/"
+  fi
+done
 
 # iPhone only: an iPad build needs iPad screenshots, review and layout.
 check "the app targets iPhone only" \

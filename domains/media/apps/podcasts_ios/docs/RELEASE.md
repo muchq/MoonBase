@@ -52,10 +52,11 @@ and a bump is needed.
 ## Checks before release
 
 - `//domains/media/apps/podcasts_ios:app_store_test` runs on Linux. It checks
-  the plist keys, the icon (1024², RGB, no alpha), iPhone-only targeting, the
-  signing wiring and the privacy manifest.
+  the plist keys, the Icon Composer bundle, iPhone-only targeting, the signing
+  wiring and the privacy manifest.
 - `test-ios` builds the IPA. It checks that the icon, privacy manifest, device
   family and background audio made it into the bundle.
 
-The icon is generated art. Replace `icon-1024.png` with a real one any time;
-`app_store_test` checks its format.
+The icon is a placeholder: `Sources/AppIcon.icon`, an Icon Composer bundle (iOS
+26 refuses a legacy `.appiconset`). Replace it with one made in Icon Composer,
+keeping the name; `app_store_test` checks its shape.
