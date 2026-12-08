@@ -14,7 +14,7 @@ public struct Shelf {
 
     public init(folders: [Folder], podcasts: [Podcast]) {
         let known = Set(folders.map(\.id))
-        let filed = Dictionary(grouping: podcasts.filter { $0.folderID.map(known.contains) ?? false }) { $0.folderID! }
+        let filed = Dictionary(grouping: podcasts.filter { $0.folderID != nil }) { $0.folderID! }
         self.folders = folders.map { Entry(folder: $0, podcasts: filed[$0.id] ?? []) }
         // A podcast whose folder is gone is never hidden.
         unfiled = podcasts.filter { !($0.folderID.map(known.contains) ?? false) }

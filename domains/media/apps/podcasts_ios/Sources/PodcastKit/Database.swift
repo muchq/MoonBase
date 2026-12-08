@@ -43,7 +43,7 @@ public enum DatabaseError: Error, Equatable {
 
     /// A UNIQUE, NOT NULL, CHECK or foreign key constraint refused a write.
     public var isConstraintViolation: Bool {
-        if case .sqlite(let code, _) = self { return code & 0xff == SQLITE_CONSTRAINT }
+        if case .sqlite(let code, _) = self { return code == SQLITE_CONSTRAINT }
         return false
     }
 }

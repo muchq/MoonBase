@@ -182,13 +182,21 @@ final class AppModel {
     }
 
     func deleteFolder(_ folder: Folder) {
-        try? library.deleteFolder(folder.id)
+        do {
+            try library.deleteFolder(folder.id)
+        } catch {
+            errorMessage = "Couldn't delete it: \(error.localizedDescription)"
+        }
         reload()
     }
 
     func move(_ podcast: Podcast, to folderID: Int64?) {
+        move([podcast.id], to: folderID)
+    }
+
+    func move(_ podcastIDs: [Int64], to folderID: Int64?) {
         do {
-            try library.move(podcastID: podcast.id, to: folderID)
+            try library.move(podcastIDs: podcastIDs, to: folderID)
         } catch {
             errorMessage = "Couldn't move it: \(error.localizedDescription)"
         }

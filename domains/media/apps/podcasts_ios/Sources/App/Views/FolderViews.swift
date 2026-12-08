@@ -28,6 +28,8 @@ struct FolderView: View {
     @Environment(\.dismiss) private var dismiss
     let folderID: Int64
     @State private var renaming = false
+    @State private var adding = false
+    @State private var folderToDelete: Folder?
 
     var body: some View {
         let entry = model.shelf.folders.first { $0.id == folderID }
@@ -38,24 +40,28 @@ struct FolderView: View {
                     .swipeActions {
                         Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
                     }
+                    .swipeActions(edge: .leading) {
+                        Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
+                    }
             }
         }
         .listStyle(.plain)
         .overlay {
             if entry?.podcasts.isEmpty ?? false {
-                ContentUnavailableView("Empty Folder", systemImage: "folder",
-                                       description: Text("Touch and hold a podcast in your library to move it here."))
+                ContentUnavailableView {
+                    Label("Empty Folder", systemImage: "folder")
+                } actions: {
+                    Button("Add Podcasts") { adding = true }
+                }
             }
         }
         .navigationTitle(entry?.folder.name ?? "")
         .toolbar {
             if let folder = entry?.folder {
                 Menu {
+                    Button("Add Podcasts…", systemImage: "plus") { adding = true }
                     Button("Rename", systemImage: "pencil") { renaming = true }
-                    Button("Delete Folder", systemImage: "trash", role: .destructive) {
-                        model.deleteFolder(folder)
-                        dismiss()
-                    }
+                    Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = folder }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -64,7 +70,44 @@ struct FolderView: View {
         .folderNameAlert("Rename Folder", isPresented: $renaming, initial: entry?.folder.name ?? "") { name in
             if let folder = entry?.folder { model.renameFolder(folder, to: name) }
         }
+        .deleteFolderConfirmation($folderToDelete) { dismiss() }
+        .sheet(isPresented: $adding) { AddPodcastsSheet(folderID: folderID) }
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
+    }
+}
+
+/// Files many podcasts at once: an OPML import arrives unfiled.
+struct AddPodcastsSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let folderID: Int64
+    @State private var selection = Set<Int64>()
+
+    var body: some View {
+        let names = Dictionary(uniqueKeysWithValues: model.folders.map { ($0.id, $0.name) })
+        NavigationStack {
+            List(model.podcasts.filter { $0.folderID != folderID }, selection: $selection) { podcast in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(podcast.title).lineLimit(2)
+                    if let name = podcast.folderID.flatMap({ names[$0] }) {
+                        Label(name, systemImage: "folder").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Add Podcasts")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(selection.isEmpty ? "Add" : "Add \(selection.count)") {
+                        model.move(Array(selection), to: folderID)
+                        dismiss()
+                    }
+                    .disabled(selection.isEmpty)
+                }
+            }
+        }
     }
 }
 
@@ -90,10 +133,37 @@ struct MoveToFolderMenu: View {
 }
 
 extension View {
+    /// Asks before deleting: a folder holds filing work that can't be undone.
+    func deleteFolderConfirmation(_ folder: Binding<Folder?>, onDelete: @escaping () -> Void = {}) -> some View {
+        modifier(DeleteFolderConfirmation(folder: folder, onDelete: onDelete))
+    }
+
     /// An alert with a name field, for creating or renaming a folder.
     func folderNameAlert(_ title: String, isPresented: Binding<Bool>, initial: String = "",
                          onSave: @escaping (String) -> Void) -> some View {
         modifier(FolderNameAlert(title: title, isPresented: isPresented, initial: initial, onSave: onSave))
+    }
+}
+
+private struct DeleteFolderConfirmation: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var folder: Folder?
+    let onDelete: () -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            "Delete \u{201C}\(folder?.name ?? "")\u{201D}?",
+            isPresented: Binding(get: { folder != nil }, set: { if !$0 { folder = nil } }),
+            titleVisibility: .visible,
+            presenting: folder
+        ) { folder in
+            Button("Delete Folder", role: .destructive) {
+                model.deleteFolder(folder)
+                onDelete()
+            }
+        } message: { _ in
+            Text("Its podcasts stay in your library, unfiled.")
+        }
     }
 }
 
@@ -109,6 +179,7 @@ private struct FolderNameAlert: ViewModifier {
             .alert(title, isPresented: $isPresented) {
                 TextField("Name", text: $name)
                 Button("Save") { onSave(name) }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Cancel", role: .cancel) {}
             }
             .onChange(of: isPresented) { _, shown in

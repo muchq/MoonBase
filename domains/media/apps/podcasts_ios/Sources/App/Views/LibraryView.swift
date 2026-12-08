@@ -7,6 +7,7 @@ struct LibraryView: View {
     @State private var searching = false
     @State private var importing = false
     @State private var showingDownloads = false
+    @State private var folderToDelete: Folder?
 
     var body: some View {
         NavigationStack {
@@ -16,9 +17,8 @@ struct LibraryView: View {
                     NavigationLink(value: FolderRoute(id: entry.id)) {
                         FolderRow(entry: entry)
                     }
-                    .swipeActions {
-                        // Its podcasts stay subscribed, unfiled.
-                        Button("Delete Folder", role: .destructive) { model.deleteFolder(entry.folder) }
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
                     }
                 }
                 ForEach(shelf.unfiled) { podcast in
@@ -66,6 +66,7 @@ struct LibraryView: View {
                     }
                 }
             }
+            .deleteFolderConfirmation($folderToDelete)
             .refreshable { await model.refreshAll() }
             .safeAreaInset(edge: .bottom) { MiniPlayer() }
         }

@@ -109,7 +109,7 @@ public final class Library: @unchecked Sendable {
         CREATE TABLE setting(key TEXT PRIMARY KEY, value);
         """,
         """
-        CREATE TABLE folder(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
+        CREATE TABLE folder(id INTEGER PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE);
         ALTER TABLE podcast ADD COLUMN folder_id INTEGER REFERENCES folder(id) ON DELETE SET NULL;
         """,
     ]
@@ -215,24 +215,27 @@ public final class Library: @unchecked Sendable {
 
     // MARK: folders
 
-    /// By name, ignoring case: the column collates NOCASE.
+    /// By name, as Finder sorts: SQLite's collations only know ASCII.
     public func folders() throws -> [Folder] {
-        try db.query("SELECT id, name FROM folder ORDER BY name, id").map {
+        try db.query("SELECT id, name FROM folder").map {
             Folder(id: $0.int("id")!, name: $0.string("name")!)
-        }
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// Names are trimmed, required, and unique ignoring case.
+    /// Names are trimmed, required, and unique ignoring case and Unicode form.
     @discardableResult
     public func createFolder(named name: String) throws -> Int64 {
         let name = try Self.folderName(name)
-        try uniqueName { try db.run("INSERT INTO folder(name) VALUES (?)", [.text(name)]) }
-        return try db.query("SELECT id FROM folder WHERE name = ?", [.text(name)])[0].int("id")!
+        let key = Self.folderKey(name)
+        try uniqueName { try db.run("INSERT INTO folder(name, key) VALUES (?, ?)", [.text(name), .text(key)]) }
+        return try db.query("SELECT id FROM folder WHERE key = ?", [.text(key)])[0].int("id")!
     }
 
     public func renameFolder(_ id: Int64, to name: String) throws {
         let name = try Self.folderName(name)
-        try uniqueName { try db.run("UPDATE folder SET name = ? WHERE id = ?", [.text(name), .int(id)]) }
+        try uniqueName {
+            try db.run("UPDATE folder SET name = ?, key = ? WHERE id = ?", [.text(name), .text(Self.folderKey(name)), .int(id)])
+        }
     }
 
     /// Its podcasts stay subscribed, unfiled.
@@ -242,13 +245,27 @@ public final class Library: @unchecked Sendable {
 
     /// Nil unfiles.
     public func move(podcastID: Int64, to folderID: Int64?) throws {
-        try db.run("UPDATE podcast SET folder_id = ? WHERE id = ?", [folderID.map(SQLValue.int) ?? .null, .int(podcastID)])
+        try move(podcastIDs: [podcastID], to: folderID)
+    }
+
+    /// One commit, for filing many at once.
+    public func move(podcastIDs: [Int64], to folderID: Int64?) throws {
+        try db.transaction {
+            for id in podcastIDs {
+                try db.run("UPDATE podcast SET folder_id = ? WHERE id = ?", [folderID.map(SQLValue.int) ?? .null, .int(id)])
+            }
+        }
     }
 
     private static func folderName(_ raw: String) throws -> String {
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw FolderError.emptyName }
         return name
+    }
+
+    /// Names that look alike share a key: case folded, canonically composed.
+    private static func folderKey(_ name: String) -> String {
+        name.folding(options: .caseInsensitive, locale: nil).precomposedStringWithCanonicalMapping
     }
 
     private func uniqueName(_ write: () throws -> Void) throws {
