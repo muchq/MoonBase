@@ -1,0 +1,565 @@
+import XCTest
+@testable import PodcastKit
+
+private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+private func episode(_ guid: String, published: TimeInterval = 0, audio: String? = nil) -> ParsedEpisode {
+    ParsedEpisode(guid: guid, title: guid, summary: nil,
+                  audioURL: URL(string: audio ?? "https://x.test/\(guid).mp3")!, audioType: nil, audioLength: nil,
+                  duration: 600, publishedAt: t0.addingTimeInterval(published), artworkURL: nil, transcripts: [])
+}
+
+final class LibraryDownloadTests: XCTestCase {
+    private var library: Library!
+    private var podcastID: Int64!
+
+    override func setUpWithError() throws {
+        library = try Library(database: Database(path: ":memory:"))
+        podcastID = try library.addPodcast(feedURL: URL(string: "https://x.test/feed")!, title: nil)
+    }
+
+    private func apply(_ guids: [String]) throws {
+        try library.apply(ParsedFeed(title: "S", episodes: guids.enumerated().map { episode($1, published: Double($0)) }),
+                          to: podcastID, validators: Validators(), at: t0)
+    }
+
+    private func id(_ guid: String) throws -> Int64 {
+        try library.episodes(podcastID: podcastID).first { $0.guid == guid }!.id
+    }
+
+    func testAutoDownloadIsOffByDefault() throws {
+        try apply(["a"])
+        XCTAssertEqual(try library.podcast(id: podcastID)?.autoDownload, false)
+        XCTAssertEqual(try library.pendingDownloads(), [])
+    }
+
+    func testAutoDownloadQueuesOnlyEpisodesThatArriveAfterward() throws {
+        try apply(["old"])
+        try library.setAutoDownload(true, podcastID: podcastID)
+        XCTAssertEqual(try library.podcast(id: podcastID)?.autoDownload, true)
+        try apply(["old", "new"])
+        XCTAssertEqual(try library.pendingDownloads().map(\.guid), ["new"])
+    }
+
+    func testARefreshDoesNotRequeueADeletedDownload() throws {
+        try library.setAutoDownload(true, podcastID: podcastID)
+        try apply(["a"])
+        _ = try library.removeDownload(episodeID: id("a"))
+        try apply(["a"])
+        XCTAssertEqual(try library.pendingDownloads(), [])
+    }
+
+    func testRequestedDownloadsArePendingUntilRecorded() throws {
+        try apply(["a", "b"])
+        try library.requestDownload(episodeID: id("a"))
+        try library.requestDownload(episodeID: id("b"))
+        XCTAssertEqual(try library.pendingDownloads().map(\.guid), ["b", "a"], "newest first")
+        try library.recordDownload(episodeID: id("b"), file: "2.mp3", bytes: 1000, at: t0)
+        XCTAssertEqual(try library.pendingDownloads().map(\.guid), ["a"])
+        try library.recordDownload(episodeID: id("a"), file: "1.mp3", bytes: 10, at: t0.addingTimeInterval(-1))
+        XCTAssertEqual(try library.downloads().map(\.guid), ["b", "a"], "most recently downloaded first")
+        try library.removeDownload(episodeID: id("a"))
+        let b = try library.episode(id: id("b"))!
+        XCTAssertEqual(b.download, DownloadRecord(file: "2.mp3", bytes: 1000, downloadedAt: t0))
+        XCTAssertTrue(b.wantsDownload)
+        XCTAssertEqual(try library.downloads().map(\.guid), ["b"])
+    }
+
+    func testRemoveDownloadForgetsTheRequestAndReturnsTheFile() throws {
+        try apply(["a"])
+        try library.requestDownload(episodeID: id("a"))
+        try library.recordDownload(episodeID: id("a"), file: "1.mp3", bytes: 10, at: t0)
+        XCTAssertEqual(try library.removeDownload(episodeID: id("a")), "1.mp3")
+        let a = try library.episode(id: id("a"))!
+        XCTAssertNil(a.download)
+        XCTAssertFalse(a.wantsDownload)
+        XCTAssertNil(try library.removeDownload(episodeID: id("a")))
+    }
+
+    func testRemovingAPodcastReturnsItsDownloadedFiles() throws {
+        try apply(["a", "b"])
+        try library.recordDownload(episodeID: id("a"), file: "1.mp3", bytes: 10, at: t0)
+        XCTAssertEqual(try library.remove(podcastID: podcastID), ["1.mp3"])
+        XCTAssertEqual(try library.downloads(), [])
+    }
+
+    func testStorageCapDefaultsToNoneAndPersists() throws {
+        XCTAssertNil(try library.storageCap())
+        try library.setStorageCap(5_000_000_000)
+        XCTAssertEqual(try library.storageCap(), 5_000_000_000)
+        try library.setStorageCap(nil)
+        XCTAssertNil(try library.storageCap())
+    }
+
+    func testUpgradingAVersionOneLibraryKeepsItsEpisodes() throws {
+        let path = NSTemporaryDirectory() + "upgrade-\(UUID().uuidString).sqlite"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let old = try Database(path: path)
+        try old.migrate(Array(Library.migrations.prefix(1)))
+        try old.run("INSERT INTO podcast(id, feed_url, title) VALUES (1, 'https://x.test/f', 'S')")
+        try old.run("INSERT INTO episode(podcast_id, guid, title, audio_url) VALUES (1, 'g', 'T', 'https://x.test/g.mp3')")
+        let upgraded = try Library(database: Database(path: path))
+        let e = try upgraded.episodes(podcastID: 1)
+        XCTAssertEqual(e.map(\.guid), ["g"])
+        XCTAssertNil(e[0].download)
+        XCTAssertFalse(e[0].wantsDownload)
+        XCTAssertEqual(try upgraded.podcast(id: 1)?.autoDownload, false)
+    }
+}
+
+final class StoragePolicyTests: XCTestCase {
+    private func download(_ id: Int64, bytes: Int64, at: TimeInterval, played: Bool = false) -> Episode {
+        Episode(id: id, podcastID: 1, guid: "\(id)", title: "", summary: nil, audioURL: URL(string: "https://x.test")!,
+                duration: nil, publishedAt: nil, artworkURL: nil, transcripts: [], position: 0,
+                playedAt: played ? t0 : nil, wantsDownload: true,
+                download: DownloadRecord(file: "\(id).mp3", bytes: bytes, downloadedAt: t0.addingTimeInterval(at)))
+    }
+
+    func testNothingIsEvictedUnderTheCap() {
+        let all = [download(1, bytes: 50, at: 0), download(2, bytes: 50, at: 1)]
+        XCTAssertEqual(StoragePolicy.evictions(all, cap: 100, keeping: []), [])
+    }
+
+    func testPlayedGoFirstThenTheOldest() {
+        let all = [
+            download(1, bytes: 50, at: 0),
+            download(2, bytes: 50, at: 1, played: true),
+            download(3, bytes: 50, at: 2),
+            download(4, bytes: 50, at: 3, played: true),
+        ]
+        XCTAssertEqual(StoragePolicy.evictions(all, cap: 100, keeping: []), [2, 4])
+        XCTAssertEqual(StoragePolicy.evictions(all, cap: 50, keeping: []), [2, 4, 1])
+    }
+
+    func testKeptEpisodesAreNeverEvictedEvenOverTheCap() {
+        let all = [download(1, bytes: 300, at: 0), download(2, bytes: 50, at: 1)]
+        XCTAssertEqual(StoragePolicy.evictions(all, cap: 100, keeping: [1]), [2])
+    }
+}
+
+@MainActor
+final class FakeTransport: DownloadTransport {
+    var started: [Int64: URL] = [:]
+    var cancelled: [Int64] = []
+    var running: Set<Int64> = []
+    /// Runs while `activeIDs` is awaited, as a delegate callback can.
+    var duringQuery: (() -> Void)?
+
+    func start(_ episodeID: Int64, from url: URL) {
+        started[episodeID] = url
+        running.insert(episodeID)
+    }
+    func cancel(_ episodeID: Int64) {
+        cancelled.append(episodeID)
+        running.remove(episodeID)
+    }
+    /// Answers as of the end of the query.
+    func activeIDs() async -> Set<Int64> {
+        duringQuery?()
+        return running
+    }
+}
+
+@MainActor
+final class DownloadsTests: XCTestCase {
+    private var library: Library!
+    private var transport: FakeTransport!
+    private var directory: URL!
+    private var downloads: Downloads!
+    private var podcastID: Int64!
+    private var clock = t0
+
+    override func setUp() async throws {
+        library = try Library(database: Database(path: ":memory:"))
+        transport = FakeTransport()
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("downloads-\(UUID().uuidString)")
+        downloads = try Downloads(library: library, transport: transport, directory: directory, now: { [unowned self] in self.clock })
+        podcastID = try library.addPodcast(feedURL: URL(string: "https://x.test/feed")!, title: nil)
+        try library.apply(ParsedFeed(title: "S", episodes: [
+            episode("a", published: 0),
+            episode("b", published: 1, audio: "https://cdn.test/b.m4a?token=1"),
+            episode("c", published: 2, audio: "https://cdn.test/stream"),
+        ]), to: podcastID, validators: Validators(), at: t0)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func ep(_ guid: String) throws -> Episode {
+        try library.episodes(podcastID: podcastID).first { $0.guid == guid }!
+    }
+
+    /// A finished transfer as the transport hands it over: a file outside the
+    /// downloads directory.
+    private func staged(_ bytes: Int = 100) throws -> URL {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("staged-\(UUID().uuidString)")
+        try Data(count: bytes).write(to: file)
+        return file
+    }
+
+    private func finish(_ guid: String, bytes: Int = 100) throws {
+        try downloads.download(ep(guid))
+        try downloads.didFinish(ep(guid).id, file: staged(bytes))
+    }
+
+    func testDownloadRequestsAndStarts() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        XCTAssertEqual(transport.started[a.id], a.audioURL)
+        XCTAssertEqual(downloads.progress[a.id], 0)
+        XCTAssertTrue(try ep("a").wantsDownload)
+    }
+
+    func testFinishedFileMovesIntoTheDirectoryKeepingTheExtension() async throws {
+        try finish("a", bytes: 123)
+        try finish("b")
+        try finish("c")
+        let a = try ep("a")
+        XCTAssertEqual(a.download?.file, "\(a.id).mp3")
+        XCTAssertEqual(a.download?.bytes, 123)
+        XCTAssertEqual(a.download?.downloadedAt, t0)
+        XCTAssertEqual(try ep("b").download?.file, "\(try ep("b").id).m4a", "the query string is not the extension")
+        XCTAssertEqual(try ep("c").download?.file, "\(try ep("c").id).mp3",
+                       "AVPlayer needs an extension to play a local file")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent(a.download!.file).path))
+        XCTAssertNil(downloads.progress[a.id])
+    }
+
+    func testPlayableURLIsTheFileOnceDownloadedElseTheStream() async throws {
+        let a = try ep("a")
+        XCTAssertEqual(downloads.playableURL(for: a), a.audioURL)
+        try finish("a")
+        let local = downloads.playableURL(for: try ep("a"))
+        XCTAssertTrue(local.isFileURL)
+        XCTAssertEqual(local.lastPathComponent, "\(a.id).mp3")
+    }
+
+    func testPlayableURLStreamsWhenTheFileIsMissing() async throws {
+        try finish("a")
+        let a = try ep("a")
+        try FileManager.default.removeItem(at: directory.appendingPathComponent(a.download!.file))
+        XCTAssertEqual(downloads.playableURL(for: a), a.audioURL)
+    }
+
+    func testDeleteCancelsForgetsAndRemovesTheFile() async throws {
+        try finish("a")
+        let a = try ep("a")
+        let file = directory.appendingPathComponent(a.download!.file)
+        try downloads.delete(a.id)
+        XCTAssertEqual(transport.cancelled, [a.id])
+        XCTAssertNil(try ep("a").download)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testAFinishForADeletedRequestIsDiscarded() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        try downloads.delete(a.id)
+        let file = try staged()
+        try downloads.didFinish(a.id, file: file)
+        XCTAssertNil(try ep("a").download)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [])
+    }
+
+    func testFailureIsReportedAndTheRequestKept() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        downloads.didFail(a.id, message: "HTTP 404")
+        XCTAssertEqual(downloads.failures[a.id], "HTTP 404")
+        XCTAssertNil(downloads.progress[a.id])
+        XCTAssertEqual(try library.pendingDownloads().map(\.id), [a.id])
+        try downloads.download(a)
+        XCTAssertNil(downloads.failures[a.id], "a retry clears the failure")
+    }
+
+    func testProgressIsTracked() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        downloads.didProgress(a.id, fraction: 0.5)
+        XCTAssertEqual(downloads.progress[a.id], 0.5)
+    }
+
+    func testFinishingOverTheCapEvictsButNeverTheProtectedOrNewest() async throws {
+        try library.setStorageCap(250)
+        try finish("a")
+        try library.setPlayed(at: t0, episodeID: ep("a").id)
+        try finish("b")
+        downloads.protected = { [try! self.ep("b").id] }
+        try finish("c")
+        XCTAssertNil(try ep("a").download, "played goes first")
+        XCTAssertNotNil(try ep("b").download)
+        XCTAssertNotNil(try ep("c").download)
+        try library.setStorageCap(100)
+        try finish("a")
+        XCTAssertNotNil(try ep("a").download, "the download that just finished stays")
+        XCTAssertNotNil(try ep("b").download, "protected")
+        XCTAssertNil(try ep("c").download)
+    }
+
+    func testLoweringTheCapEvictsNowButNotTheProtected() async throws {
+        for (i, guid) in ["a", "b", "c"].enumerated() {
+            clock = t0.addingTimeInterval(Double(i))
+            try finish(guid)
+        }
+        downloads.protected = { [try! self.ep("a").id] }
+        let before = downloads.changes
+        try downloads.setStorageCap(200)
+        XCTAssertEqual(try library.storageCap(), 200)
+        XCTAssertNotNil(try ep("a").download)
+        XCTAssertNil(try ep("b").download, "oldest unprotected first")
+        XCTAssertNotNil(try ep("c").download)
+        XCTAssertGreaterThan(downloads.changes, before)
+        try downloads.setStorageCap(nil)
+        XCTAssertNil(try library.storageCap())
+    }
+
+    func testAnyCapChangeCountsAsAChange() async throws {
+        let before = downloads.changes
+        try downloads.setStorageCap(1_000_000_000)
+        XCTAssertGreaterThan(downloads.changes, before, "the picker re-reads the cap through changes")
+    }
+
+    func testSyncStartsPendingAndCancelsUnwanted() async throws {
+        let a = try ep("a"), b = try ep("b")
+        try library.requestDownload(episodeID: a.id)
+        transport.running = [b.id]
+        try await downloads.sync()
+        XCTAssertEqual(transport.started.keys.sorted(), [a.id])
+        XCTAssertEqual(transport.cancelled, [b.id])
+    }
+
+    func testSyncDoesNotRestartADownloadThatFinishesWhileItAsks() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        transport.running = []
+        transport.started = [:]
+        let file = try staged()
+        transport.duringQuery = { try! self.downloads.didFinish(a.id, file: file) }
+        try await downloads.sync()
+        XCTAssertEqual(transport.started, [:])
+        XCTAssertNil(downloads.progress[a.id])
+    }
+
+    func testSyncDoesNotRestartADownloadDeletedWhileItAsks() async throws {
+        let a = try ep("a")
+        try library.requestDownload(episodeID: a.id)
+        transport.duringQuery = { try! self.downloads.delete(a.id) }
+        try await downloads.sync()
+        XCTAssertEqual(transport.started, [:])
+        XCTAssertNil(downloads.progress[a.id])
+    }
+
+    func testSyncDoesNotCancelADownloadStartedWhileItAsks() async throws {
+        let a = try ep("a")
+        transport.duringQuery = { try! self.downloads.download(a) }
+        try await downloads.sync()
+        XCTAssertEqual(transport.cancelled, [])
+        XCTAssertEqual(transport.started.keys.sorted(), [a.id], "started once")
+        XCTAssertNotNil(downloads.progress[a.id])
+    }
+
+    func testARetryThatSucceedsClearsTheFailure() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        downloads.didFail(a.id, message: "HTTP 500")
+        transport.running = []
+        try await downloads.sync()
+        try downloads.didFinish(a.id, file: staged())
+        XCTAssertNil(downloads.failures[a.id])
+    }
+
+    func testASecondFinishDoesNotReplaceTheFile() async throws {
+        try finish("a", bytes: 10)
+        let a = try ep("a")
+        try downloads.didFinish(a.id, file: staged(20))
+        XCTAssertEqual(try ep("a").download?.bytes, 10, "the file a player may hold is left alone")
+    }
+
+    func testSyncDoesNotRestartARunningDownload() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        transport.started = [:]
+        try await downloads.sync()
+        XCTAssertEqual(transport.started, [:])
+        XCTAssertEqual(transport.cancelled, [])
+    }
+
+    func testSyncForgetsMissingFilesAndDeletesOrphans() async throws {
+        try finish("a")
+        try finish("b")
+        let a = try ep("a")
+        try FileManager.default.removeItem(at: directory.appendingPathComponent(a.download!.file))
+        let orphan = directory.appendingPathComponent("999.mp3")
+        try Data().write(to: orphan)
+        try await downloads.sync()
+        XCTAssertNil(try ep("a").download)
+        XCTAssertFalse(try ep("a").wantsDownload, "not fetched again behind the user's back")
+        XCTAssertNotNil(try ep("b").download)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphan.path))
+    }
+
+    func testUnsubscribingDeletesTheFiles() async throws {
+        try finish("a")
+        let file = directory.appendingPathComponent(try ep("a").download!.file)
+        try downloads.removePodcast(podcastID)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertNil(try library.podcast(id: podcastID))
+    }
+
+    func testChangesCountsEveryLibraryWrite() async throws {
+        let a = try ep("a")
+        var last = downloads.changes
+        func bumped() -> Bool { defer { last = downloads.changes }; return downloads.changes > last }
+        try downloads.download(a)
+        XCTAssertTrue(bumped(), "download")
+        try downloads.didFinish(a.id, file: staged())
+        XCTAssertTrue(bumped(), "finish")
+        try downloads.delete(a.id)
+        XCTAssertTrue(bumped(), "delete")
+        try await downloads.sync()
+        XCTAssertTrue(bumped(), "sync")
+        downloads.didProgress(a.id, fraction: 0.5)
+        XCTAssertFalse(bumped(), "progress writes nothing")
+    }
+
+    func testDeletingAnInFlightOrFailedDownloadClearsItsState() async throws {
+        let a = try ep("a"), b = try ep("b")
+        try downloads.download(a)
+        downloads.didProgress(a.id, fraction: 0.4)
+        try downloads.download(b)
+        downloads.didFail(b.id, message: "HTTP 500")
+        try downloads.delete(a.id)
+        try downloads.delete(b.id)
+        XCTAssertNil(downloads.progress[a.id])
+        XCTAssertNil(downloads.failures[b.id])
+    }
+
+    func testProgressAfterDeleteIsIgnored() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        try downloads.delete(a.id)
+        downloads.didProgress(a.id, fraction: 0.6)
+        XCTAssertNil(downloads.progress[a.id], "a callback queued before the cancel")
+    }
+
+    func testAfterARelaunchSyncTracksTransfersStillRunning() async throws {
+        let a = try ep("a")
+        try library.requestDownload(episodeID: a.id)
+        transport.running = [a.id]
+        let relaunched = try Downloads(library: library, transport: transport, directory: directory)
+        try await relaunched.sync()
+        XCTAssertEqual(relaunched.progress[a.id], 0)
+        relaunched.didProgress(a.id, fraction: 0.3)
+        XCTAssertEqual(relaunched.progress[a.id], 0.3)
+        XCTAssertEqual(transport.started, [:])
+    }
+
+    func testUnsubscribingMidTransferCancelsIt() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        let before = downloads.changes
+        try downloads.removePodcast(podcastID)
+        XCTAssertEqual(transport.cancelled, [a.id])
+        XCTAssertNil(downloads.progress[a.id])
+        XCTAssertGreaterThan(downloads.changes, before)
+    }
+
+    func testAStrayFileWhereTheDownloadGoesIsReplaced() async throws {
+        let a = try ep("a")
+        try Data(count: 5).write(to: directory.appendingPathComponent("\(a.id).mp3"))
+        try finish("a", bytes: 50)
+        XCTAssertEqual(try ep("a").download?.bytes, 50)
+    }
+
+    func testFileExtensionRules() {
+        XCTAssertEqual(Downloads.fileExtension(of: URL(string: "https://x.test/a.MP3")!), "mp3")
+        XCTAssertEqual(Downloads.fileExtension(of: URL(string: "https://x.test/a.aac")!), "aac")
+        XCTAssertEqual(Downloads.fileExtension(of: URL(string: "https://x.test/a.flac")!), "flac")
+        XCTAssertEqual(Downloads.fileExtension(of: URL(string: "https://x.test/a.toolong")!), "mp3")
+        XCTAssertEqual(Downloads.fileExtension(of: URL(string: "https://x.test/a.m-4")!), "mp3")
+    }
+
+    func testSyncEnforcesTheCapOnceThePlayingEpisodeIsReleased() async throws {
+        try finish("a")
+        try finish("b")
+        let a = try ep("a")
+        downloads.protected = { [a.id] }
+        try library.setStorageCap(100)
+        try await downloads.sync()
+        XCTAssertNotNil(try ep("a").download, "still playing")
+        downloads.protected = { [] }
+        try await downloads.sync()
+        XCTAssertEqual(try downloads.totalBytes(), 100, "back under the cap")
+    }
+
+    func testUnsubscribingAfterARelaunchCancelsPendingTransfers() async throws {
+        let a = try ep("a")
+        try library.requestDownload(episodeID: a.id)
+        let relaunched = try Downloads(library: library, transport: transport, directory: directory)
+        try relaunched.removePodcast(podcastID)
+        XCTAssertEqual(transport.cancelled, [a.id], "progress is empty before the first sync")
+    }
+
+    func testUnsubscribingClearsFailures() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        downloads.didFail(a.id, message: "HTTP 500")
+        try downloads.removePodcast(podcastID)
+        XCTAssertNil(downloads.failures[a.id], "a reused episode id would inherit it")
+    }
+
+    func testAPermanentFailureIsNotRetried() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        downloads.didFail(a.id, message: "HTTP 404", retry: false)
+        XCTAssertEqual(downloads.failures[a.id], "HTTP 404")
+        XCTAssertFalse(try ep("a").wantsDownload)
+        transport.running = []
+        transport.started = [:]
+        try await downloads.sync()
+        XCTAssertEqual(transport.started, [:])
+        XCTAssertEqual(downloads.failures[a.id], "HTTP 404", "still shown until the user retries")
+    }
+
+    func testAFailureAfterTheFileIsRecordedIsIgnored() async throws {
+        try finish("a")
+        downloads.didFail(try ep("a").id, message: "eviction failed")
+        XCTAssertNil(downloads.failures[try ep("a").id])
+    }
+
+    func testTotalBytes() async throws {
+        try finish("a", bytes: 100)
+        try finish("b", bytes: 50)
+        XCTAssertEqual(try downloads.totalBytes(), 150)
+    }
+}
+
+final class BackgroundEventsTests: XCTestCase {
+    func testTheHandlerRunsWhenEventsFinishAfterIt() {
+        let latch = BackgroundEvents()
+        var calls = 0
+        latch.handlerArrived { calls += 1 }
+        XCTAssertEqual(calls, 0)
+        latch.eventsFinished()
+        XCTAssertEqual(calls, 1)
+    }
+
+    func testTheHandlerRunsWhenEventsFinishedBeforeItArrived() {
+        let latch = BackgroundEvents()
+        var calls = 0
+        latch.eventsFinished()
+        latch.handlerArrived { calls += 1 }
+        XCTAssertEqual(calls, 1, "the session was reopened before the app delegate ran")
+    }
+
+    func testTheHandlerRunsOnce() {
+        let latch = BackgroundEvents()
+        var calls = 0
+        latch.handlerArrived { calls += 1 }
+        latch.eventsFinished()
+        latch.eventsFinished()
+        XCTAssertEqual(calls, 1)
+    }
+}
