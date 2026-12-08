@@ -6,32 +6,62 @@ struct PodcastView: View {
     let podcast: Podcast
 
     var body: some View {
-        // Reading revision re-runs the query after any library write.
+        // Reading these re-runs the query after any library write.
         let _ = model.revision
+        let _ = model.downloads.changes
         let episodes = model.episodes(of: podcast)
+        let latest = model.podcast(id: podcast.id) ?? podcast
         List {
             Section {
                 PodcastRow(podcast: podcast)
             }
             Section {
                 ForEach(episodes) { episode in
-                    Button { model.play(episode) } label: { EpisodeRow(episode: episode) }
-                        .buttonStyle(.plain)
-                        .swipeActions(edge: .leading) {
-                            if episode.isPlayed {
-                                Button("Unplayed", systemImage: "circle") { model.setPlayed(false, episode) }
-                            } else {
-                                Button("Played", systemImage: "checkmark.circle") { model.setPlayed(true, episode) }
-                                    .tint(.green)
-                            }
-                        }
+                    EpisodeButton(episode: episode)
                 }
             }
         }
         .listStyle(.plain)
         .navigationTitle(podcast.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Menu {
+                Toggle("Download New Episodes", systemImage: "arrow.down.circle", isOn: Binding(
+                    get: { latest.autoDownload },
+                    set: { model.setAutoDownload($0, latest) }
+                ))
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+        }
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
+    }
+}
+
+/// An episode row that plays on tap, with swipes for played state and download.
+struct EpisodeButton: View {
+    @Environment(AppModel.self) private var model
+    let episode: Episode
+
+    var body: some View {
+        Button { model.play(episode) } label: { EpisodeRow(episode: episode) }
+            .buttonStyle(.plain)
+            .swipeActions(edge: .leading) {
+                if episode.isPlayed {
+                    Button("Unplayed", systemImage: "circle") { model.setPlayed(false, episode) }
+                } else {
+                    Button("Played", systemImage: "checkmark.circle") { model.setPlayed(true, episode) }
+                        .tint(.green)
+                }
+            }
+            .swipeActions(edge: .trailing) {
+                if episode.download != nil || model.downloads.progress[episode.id] != nil {
+                    Button("Remove Download", systemImage: "trash", role: .destructive) { model.deleteDownload(episode) }
+                } else {
+                    Button("Download", systemImage: "arrow.down.circle") { model.download(episode) }
+                        .tint(.blue)
+                }
+            }
     }
 }
 
@@ -55,6 +85,7 @@ struct EpisodeRow: View {
                     Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint)
                 }
                 Text(status).font(.caption).foregroundStyle(.secondary)
+                DownloadBadge(episode: episode)
             }
         }
         .padding(.vertical, 4)
@@ -68,5 +99,24 @@ struct EpisodeRow: View {
             return left
         }
         return episode.duration.map(Clock.format) ?? ""
+    }
+}
+
+struct DownloadBadge: View {
+    @Environment(AppModel.self) private var model
+    let episode: Episode
+
+    var body: some View {
+        if let progress = model.downloads.progress[episode.id] {
+            Label("\(Int(progress * 100))%", systemImage: "arrow.down.circle")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if model.downloads.failures[episode.id] != nil {
+            Label("Download failed", systemImage: "exclamationmark.circle")
+                .font(.caption).foregroundStyle(.red)
+        } else if episode.download != nil {
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.caption).foregroundStyle(.secondary)
+                .accessibilityLabel("Downloaded")
+        }
     }
 }

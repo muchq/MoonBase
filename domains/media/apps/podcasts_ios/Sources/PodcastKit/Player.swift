@@ -34,6 +34,8 @@ public final class Player {
     public private(set) var isPlaying = false
     public private(set) var speed: Float = 1.0
 
+    /// Where an episode's audio is loaded from: its download, or the stream.
+    @ObservationIgnored public var source: (Episode) -> URL = { $0.audioURL }
     @ObservationIgnored private let library: Library
     @ObservationIgnored private let engine: AudioEngine
     @ObservationIgnored private let now: () -> Date
@@ -62,7 +64,7 @@ public final class Player {
             fresh.position = 0
         }
         current = fresh
-        engine.load(fresh.audioURL, at: fresh.position)
+        engine.load(source(fresh), at: fresh.position)
         resume()
     }
 
@@ -75,6 +77,14 @@ public final class Player {
         episode.playedAt = date
         if played { episode.position = 0 }
         current = episode
+    }
+
+    /// Loads the current episode again from `source`, where it is, as it was:
+    /// for when its download arrives or is deleted.
+    public func reloadSource() {
+        guard let current else { return }
+        engine.load(source(current), at: engine.currentTime)
+        if isPlaying { engine.play(rate: speed) }
     }
 
     /// Saves progress and forgets the episode, e.g. when its podcast is removed.

@@ -72,6 +72,35 @@ final class PlayerTests: XCTestCase {
         XCTAssertEqual(player.current?.id, a.id)
     }
 
+    func testPlayLoadsWhatTheSourceResolves() throws {
+        let local = URL(fileURLWithPath: "/downloads/1.mp3")
+        player.source = { _ in local }
+        try player.play(a)
+        XCTAssertEqual(engine.loaded?.0, local)
+    }
+
+    func testReloadSourceKeepsPositionAndPlayState() throws {
+        try player.play(a)
+        engine.currentTime = 321
+        let local = URL(fileURLWithPath: "/downloads/1.mp3")
+        player.source = { _ in local }
+        player.reloadSource()
+        XCTAssertEqual(engine.loaded?.0, local)
+        XCTAssertEqual(engine.loaded?.1, 321)
+        XCTAssertEqual(engine.playingRate, 1.0)
+
+        player.pause()
+        player.source = { $0.audioURL }
+        player.reloadSource()
+        XCTAssertEqual(engine.loaded?.0, a.audioURL)
+        XCTAssertNil(engine.playingRate, "a paused episode stays paused")
+    }
+
+    func testReloadSourceWithNothingLoadedDoesNothing() {
+        player.reloadSource()
+        XCTAssertNil(engine.loaded)
+    }
+
     func testPlayUsesTheStoredPositionNotTheCallersCopy() throws {
         let stale = a!
         try library.savePosition(300, episodeID: a.id)

@@ -79,9 +79,9 @@ public final class Refresher {
         let id = try existing?.id ?? library.addPodcast(feedURL: feedURL, title: nil)
         do {
             // Fetch unconditionally: the point is to load it now.
-            try store(await fetcher.fetch(feedURL, validators: Validators()), id)
+            _ = try store(await fetcher.fetch(feedURL, validators: Validators()), id)
         } catch {
-            if existing == nil { try? library.remove(podcastID: id) }
+            if existing == nil { _ = try? library.remove(podcastID: id) }
             throw error
         }
         return id

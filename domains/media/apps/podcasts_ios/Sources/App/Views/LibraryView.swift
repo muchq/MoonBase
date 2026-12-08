@@ -6,6 +6,7 @@ struct LibraryView: View {
     @Environment(AppModel.self) private var model
     @State private var searching = false
     @State private var importing = false
+    @State private var showingDownloads = false
 
     var body: some View {
         NavigationStack {
@@ -37,6 +38,7 @@ struct LibraryView: View {
                 if let podcast = model.podcast(id: id) { PodcastView(podcast: podcast) }
             }
             .navigationDestination(isPresented: $searching) { SearchView() }
+            .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if model.isRefreshing { ProgressView() }
@@ -44,6 +46,7 @@ struct LibraryView: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Search", systemImage: "magnifyingglass") { searching = true }
                     Menu {
+                        Button("Downloads", systemImage: "arrow.down.circle") { showingDownloads = true }
                         Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")

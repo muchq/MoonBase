@@ -10,6 +10,7 @@ final class AppModel {
     let library: Library
     let player: Player
     let search: Search
+    let downloads: Downloads
     private(set) var podcasts: [Podcast] = []
     private(set) var isRefreshing = false
     /// Bumped after library writes; views that query the library read it.
@@ -19,16 +20,23 @@ final class AppModel {
     @ObservationIgnored private let refresher: Refresher
     @ObservationIgnored private let fetcher: FeedFetcher
     @ObservationIgnored private let engine = AVEngine()
+    @ObservationIgnored private let transport = BackgroundTransport()
     @ObservationIgnored private var nowPlaying: NowPlaying?
 
     init() {
         let directory = URL.applicationSupportDirectory
+        var downloadsDirectory = directory.appending(path: "Downloads")
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             library = try Library(database: Database(path: directory.appending(path: "library.sqlite").path))
+            downloads = try Downloads(library: library, transport: transport, directory: downloadsDirectory)
         } catch {
             fatalError("Cannot open the library: \(error)")
         }
+        // Episodes can be downloaded again; they don't belong in a backup.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? downloadsDirectory.setResourceValues(values)
         player = Player(library: library, engine: engine)
         let client = URLSessionClient()
         refresher = Refresher(library: library, client: client)
@@ -37,8 +45,12 @@ final class AppModel {
         // AVEngine delivers both on the main queue.
         engine.onTick = { [weak self] in MainActor.assumeIsolated { self?.tick() } }
         engine.onFinish = { [weak self] in MainActor.assumeIsolated { self?.didFinish() } }
+        player.source = { [downloads] in downloads.playableURL(for: $0) }
+        downloads.protected = { [player] in Set([player.current?.id].compactMap { $0 }) }
+        transport.attach(downloads)
         nowPlaying = NowPlaying(model: self)
         reload()
+        Task { await syncDownloads() }
     }
 
     // MARK: library
@@ -103,6 +115,7 @@ final class AppModel {
         _ = await refresher.refreshAll()
         isRefreshing = false
         reload()
+        await syncDownloads()
     }
 
     func unsubscribe(_ podcast: Podcast) {
@@ -110,7 +123,11 @@ final class AppModel {
             player.unload()
             nowPlaying?.update()
         }
-        try? library.remove(podcastID: podcast.id)
+        do {
+            try downloads.removePodcast(podcast.id)
+        } catch {
+            errorMessage = "Couldn't unsubscribe: \(error.localizedDescription)"
+        }
         reload()
     }
 
@@ -120,6 +137,57 @@ final class AppModel {
     }
 
     func podcast(id: Int64) -> Podcast? { podcasts.first { $0.id == id } }
+
+    // MARK: downloads
+
+    func download(_ episode: Episode) {
+        do {
+            try downloads.download(episode)
+        } catch {
+            errorMessage = "Couldn't download: \(error.localizedDescription)"
+        }
+    }
+
+    /// The current episode switches to streaming where it is.
+    func deleteDownload(_ episode: Episode) {
+        do {
+            try downloads.delete(episode.id)
+        } catch {
+            errorMessage = "Couldn't remove the download: \(error.localizedDescription)"
+        }
+        if player.current?.id == episode.id { player.reloadSource() }
+    }
+
+    func setAutoDownload(_ on: Bool, _ podcast: Podcast) {
+        try? library.setAutoDownload(on, podcastID: podcast.id)
+        reload()
+    }
+
+    func downloadedEpisodes() -> [Episode] { (try? library.downloads()) ?? [] }
+    func pendingDownloads() -> [Episode] { (try? library.pendingDownloads()) ?? [] }
+    func downloadBytes() -> Int64 { (try? downloads.totalBytes()) ?? 0 }
+
+    var storageCap: Int64? {
+        get {
+            _ = downloads.changes
+            return try? library.storageCap()
+        }
+        set {
+            do {
+                try downloads.setStorageCap(newValue)
+            } catch {
+                errorMessage = "Couldn't change the limit: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func syncDownloads() async {
+        do {
+            try await downloads.sync()
+        } catch {
+            errorMessage = "Couldn't check downloads: \(error.localizedDescription)"
+        }
+    }
 
     // MARK: playback
 

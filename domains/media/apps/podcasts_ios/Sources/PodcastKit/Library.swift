@@ -19,6 +19,16 @@ public struct Podcast: Identifiable, Equatable, Sendable {
     public var artworkURL: URL?
     public var validators: Validators
     public var lastRefreshedAt: Date?
+    /// Episodes that arrive in a refresh are queued for download.
+    public var autoDownload: Bool
+}
+
+/// A finished download. `file` is relative to the downloads directory, whose
+/// absolute path changes across app updates.
+public struct DownloadRecord: Equatable, Sendable {
+    public var file: String
+    public var bytes: Int64
+    public var downloadedAt: Date
 }
 
 public struct Episode: Identifiable, Equatable, Sendable {
@@ -34,6 +44,9 @@ public struct Episode: Identifiable, Equatable, Sendable {
     public var transcripts: [TranscriptLink]
     public var position: TimeInterval
     public var playedAt: Date?
+    /// Requested, by the user or auto-download; pending until `download` is set.
+    public var wantsDownload: Bool
+    public var download: DownloadRecord?
 
     public var isPlayed: Bool { playedAt != nil }
 }
@@ -75,6 +88,14 @@ public final class Library: @unchecked Sendable {
         );
         CREATE INDEX episode_by_date ON episode(podcast_id, published_at DESC);
         """,
+        """
+        ALTER TABLE podcast ADD COLUMN auto_download INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE episode ADD COLUMN download_wanted INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE episode ADD COLUMN download_file TEXT;
+        ALTER TABLE episode ADD COLUMN download_bytes INTEGER;
+        ALTER TABLE episode ADD COLUMN downloaded_at REAL;
+        CREATE TABLE setting(key TEXT PRIMARY KEY, value);
+        """,
     ]
 
     public init(database: Database) throws {
@@ -99,7 +120,8 @@ public final class Library: @unchecked Sendable {
     }
 
     /// Stores a fetched feed. Returns how many episodes were new. Listening
-    /// state survives; the first occurrence of a repeated guid wins.
+    /// state survives; the first occurrence of a repeated guid wins. New
+    /// episodes of an auto-download podcast are queued.
     @discardableResult
     public func apply(_ feed: ParsedFeed, to podcastID: Int64, validators: Validators, at now: Date) throws -> Int {
         try db.transaction {
@@ -108,6 +130,7 @@ public final class Library: @unchecked Sendable {
                     etag = ?, last_modified = ?, last_refreshed_at = ? WHERE id = ?
                 """, [.text(feed.title), text(feed.author), text(feed.summary), text(feed.artworkURL?.absoluteString),
                       text(validators.etag), text(validators.lastModified), .double(now.timeIntervalSince1970), .int(podcastID)])
+            let wanted = try db.query("SELECT auto_download FROM podcast WHERE id = ?", [.int(podcastID)]).first?.int("auto_download") ?? 0
             var seen = Set<String>()
             var added = 0
             for e in feed.episodes where seen.insert(e.guid).inserted {
@@ -123,8 +146,8 @@ public final class Library: @unchecked Sendable {
                 if db.changes == 0 {
                     try db.run("""
                         INSERT INTO episode(title, summary, audio_url, duration, published_at, artwork_url, transcripts,
-                            podcast_id, guid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """, fields + [.int(podcastID), .text(e.guid)])
+                            podcast_id, guid, download_wanted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """, fields + [.int(podcastID), .text(e.guid), .int(wanted)])
                     added += 1
                 }
             }
@@ -163,8 +186,72 @@ public final class Library: @unchecked Sendable {
         }
     }
 
-    public func remove(podcastID: Int64) throws {
-        try db.run("DELETE FROM podcast WHERE id = ?", [.int(podcastID)])
+    /// Returns the podcast's downloaded files, which the caller deletes.
+    @discardableResult
+    public func remove(podcastID: Int64) throws -> [String] {
+        try db.transaction {
+            let files = try db.query("SELECT download_file FROM episode WHERE podcast_id = ? AND download_file IS NOT NULL",
+                                     [.int(podcastID)]).compactMap { $0.string("download_file") }
+            try db.run("DELETE FROM podcast WHERE id = ?", [.int(podcastID)])
+            return files
+        }
+    }
+
+    // MARK: downloads
+
+    public func setAutoDownload(_ on: Bool, podcastID: Int64) throws {
+        try db.run("UPDATE podcast SET auto_download = ? WHERE id = ?", [.int(on ? 1 : 0), .int(podcastID)])
+    }
+
+    public func requestDownload(episodeID: Int64) throws {
+        try db.run("UPDATE episode SET download_wanted = 1 WHERE id = ?", [.int(episodeID)])
+    }
+
+    /// Requested and not yet downloaded, newest first.
+    public func pendingDownloads() throws -> [Episode] {
+        try db.query("""
+            SELECT * FROM episode WHERE download_wanted = 1 AND download_file IS NULL
+            ORDER BY published_at IS NULL, published_at DESC, id
+            """).map(Self.episode)
+    }
+
+    public func recordDownload(episodeID: Int64, file: String, bytes: Int64, at date: Date) throws {
+        try db.run("UPDATE episode SET download_file = ?, download_bytes = ?, downloaded_at = ? WHERE id = ?",
+                   [.text(file), .int(bytes), .double(date.timeIntervalSince1970), .int(episodeID)])
+    }
+
+    /// Forgets the download and the request for it, so nothing fetches it
+    /// again. Returns the file, if there was one, for the caller to delete.
+    @discardableResult
+    public func removeDownload(episodeID: Int64) throws -> String? {
+        try db.transaction {
+            let file = try db.query("SELECT download_file FROM episode WHERE id = ?", [.int(episodeID)]).first?.string("download_file")
+            try db.run("""
+                UPDATE episode SET download_wanted = 0, download_file = NULL, download_bytes = NULL, downloaded_at = NULL
+                WHERE id = ?
+                """, [.int(episodeID)])
+            return file
+        }
+    }
+
+    /// Most recently downloaded first.
+    public func downloads() throws -> [Episode] {
+        try db.query("SELECT * FROM episode WHERE download_file IS NOT NULL ORDER BY downloaded_at DESC, id")
+            .map(Self.episode)
+    }
+
+    /// Bytes of downloads to keep; nil is unlimited.
+    public func storageCap() throws -> Int64? {
+        try db.query("SELECT value FROM setting WHERE key = 'storage_cap'").first?.int("value")
+    }
+
+    public func setStorageCap(_ bytes: Int64?) throws {
+        if let bytes {
+            try db.run("INSERT INTO setting(key, value) VALUES ('storage_cap', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                       [.int(bytes)])
+        } else {
+            try db.run("DELETE FROM setting WHERE key = 'storage_cap'")
+        }
     }
 
     // MARK: rows
@@ -185,7 +272,8 @@ public final class Library: @unchecked Sendable {
             summary: row.string("summary"),
             artworkURL: row.string("artwork_url").flatMap(URL.init(string:)),
             validators: Validators(etag: row.string("etag"), lastModified: row.string("last_modified")),
-            lastRefreshedAt: date(row, "last_refreshed_at")
+            lastRefreshedAt: date(row, "last_refreshed_at"),
+            autoDownload: row.int("auto_download") == 1
         )
     }
 
@@ -205,7 +293,12 @@ public final class Library: @unchecked Sendable {
             artworkURL: row.string("artwork_url").flatMap(URL.init(string:)),
             transcripts: transcripts ?? [],
             position: row.double("position") ?? 0,
-            playedAt: date(row, "played_at")
+            playedAt: date(row, "played_at"),
+            wantsDownload: row.int("download_wanted") == 1,
+            download: row.string("download_file").map {
+                DownloadRecord(file: $0, bytes: row.int("download_bytes") ?? 0,
+                               downloadedAt: date(row, "downloaded_at") ?? Date(timeIntervalSince1970: 0))
+            }
         )
     }
 }

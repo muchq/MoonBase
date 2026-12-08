@@ -1,0 +1,180 @@
+import Foundation
+import Observation
+
+/// Which downloads to delete to get back under a storage cap: played ones
+/// first, then the oldest. Kept episodes stay even if the cap can't be met.
+public enum StoragePolicy {
+    public static func evictions(_ downloads: [Episode], cap: Int64, keeping: Set<Int64>) -> [Int64] {
+        var total = downloads.reduce(0) { $0 + ($1.download?.bytes ?? 0) }
+        let candidates = downloads
+            .filter { $0.download != nil && !keeping.contains($0.id) }
+            .sorted { ($0.isPlayed ? 0 : 1, $0.download!.downloadedAt) < ($1.isPlayed ? 0 : 1, $1.download!.downloadedAt) }
+        var evicted: [Int64] = []
+        for episode in candidates where total > cap {
+            total -= episode.download!.bytes
+            evicted.append(episode.id)
+        }
+        return evicted
+    }
+}
+
+/// Moves bytes for `Downloads`; on iOS, a background `URLSession`. Called on
+/// the main actor. A finished transfer is handed over as a file outside the
+/// downloads directory, through `Downloads.didFinish`.
+@MainActor
+public protocol DownloadTransport: AnyObject {
+    func start(_ episodeID: Int64, from url: URL)
+    func cancel(_ episodeID: Int64)
+    /// Transfers still running, including ones from before a relaunch.
+    func activeIDs() async -> Set<Int64>
+}
+
+/// Downloaded episodes: requests live in the library, so they survive a
+/// relaunch; files live in `directory`, named by episode id.
+@MainActor
+@Observable
+public final class Downloads {
+    /// In flight, 0...1.
+    public private(set) var progress: [Int64: Double] = [:]
+    public private(set) var failures: [Int64: String] = [:]
+    /// Bumped by every write to the library's download state; views that
+    /// query the library read it.
+    public private(set) var changes = 0
+    /// Never evicted for space, e.g. the episode that is playing.
+    @ObservationIgnored public var protected: () -> Set<Int64> = { [] }
+
+    @ObservationIgnored private let library: Library
+    @ObservationIgnored private let transport: DownloadTransport
+    @ObservationIgnored private let directory: URL
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let files = FileManager.default
+
+    public init(library: Library, transport: DownloadTransport, directory: URL, now: @escaping () -> Date = Date.init) throws {
+        self.library = library
+        self.transport = transport
+        self.directory = directory
+        self.now = now
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    public func download(_ episode: Episode) throws {
+        try library.requestDownload(episodeID: episode.id)
+        failures[episode.id] = nil
+        progress[episode.id] = 0
+        transport.start(episode.id, from: episode.audioURL)
+        changes += 1
+    }
+
+    /// Cancels or deletes, and forgets the request.
+    public func delete(_ episodeID: Int64) throws {
+        transport.cancel(episodeID)
+        progress[episodeID] = nil
+        failures[episodeID] = nil
+        if let file = try library.removeDownload(episodeID: episodeID) { removeFile(file) }
+        changes += 1
+    }
+
+    /// Unsubscribes, deleting the podcast's downloads.
+    public func removePodcast(_ podcastID: Int64) throws {
+        for episode in try library.episodes(podcastID: podcastID) where progress[episode.id] != nil {
+            transport.cancel(episode.id)
+            progress[episode.id] = nil
+        }
+        try library.remove(podcastID: podcastID).forEach(removeFile)
+        changes += 1
+    }
+
+    /// The local file when there is one, else the stream. Nonisolated: the
+    /// player resolves through it.
+    nonisolated public func playableURL(for episode: Episode) -> URL {
+        guard let download = episode.download else { return episode.audioURL }
+        let file = directory.appendingPathComponent(download.file)
+        return files.fileExists(atPath: file.path) ? file : episode.audioURL
+    }
+
+    public func totalBytes() throws -> Int64 {
+        try library.downloads().reduce(0) { $0 + ($1.download?.bytes ?? 0) }
+    }
+
+    /// Reconciles the library, the directory and the transport, after a
+    /// launch or a refresh: forgets downloads whose file is gone, deletes
+    /// files nothing records, starts pending requests and cancels the rest.
+    public func sync() async throws {
+        defer { changes += 1 }
+        var kept = Set<String>()
+        for episode in try library.downloads() {
+            guard let file = episode.download?.file else { continue }
+            if files.fileExists(atPath: directory.appendingPathComponent(file).path) {
+                kept.insert(file)
+            } else {
+                try library.removeDownload(episodeID: episode.id)
+            }
+        }
+        for name in try files.contentsOfDirectory(atPath: directory.path) where !kept.contains(name) {
+            removeFile(name)
+        }
+        let pending = try library.pendingDownloads()
+        let active = await transport.activeIDs()
+        for episode in pending {
+            progress[episode.id] = progress[episode.id] ?? 0
+            if !active.contains(episode.id) { transport.start(episode.id, from: episode.audioURL) }
+        }
+        let wanted = Set(pending.map(\.id))
+        for id in active where !wanted.contains(id) {
+            transport.cancel(id)
+            progress[id] = nil
+        }
+    }
+
+    public func didProgress(_ episodeID: Int64, fraction: Double) {
+        guard progress[episodeID] != nil else { return }
+        progress[episodeID] = fraction
+    }
+
+    /// The request stays, so the next sync retries it.
+    public func didFail(_ episodeID: Int64, message: String) {
+        progress[episodeID] = nil
+        failures[episodeID] = message
+    }
+
+    /// Takes ownership of `file`. A transfer that finishes after its request
+    /// was deleted is discarded.
+    public func didFinish(_ episodeID: Int64, file: URL) throws {
+        progress[episodeID] = nil
+        defer { try? files.removeItem(at: file) }
+        guard let episode = try library.episode(id: episodeID), episode.wantsDownload else { return }
+        let name = "\(episodeID).\(Self.fileExtension(of: episode.audioURL))"
+        let destination = directory.appendingPathComponent(name)
+        try? files.removeItem(at: destination)
+        try files.moveItem(at: file, to: destination)
+        let bytes = (try files.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0
+        try library.recordDownload(episodeID: episodeID, file: name, bytes: bytes, at: now())
+        changes += 1
+        try enforceCap(keeping: protected().union([episodeID]))
+    }
+
+    /// Nil is unlimited. A lower cap applies at once.
+    public func setStorageCap(_ bytes: Int64?) throws {
+        try library.setStorageCap(bytes)
+        try enforceCap(keeping: protected())
+    }
+
+    private func enforceCap(keeping: Set<Int64>) throws {
+        guard let cap = try library.storageCap() else { return }
+        for id in StoragePolicy.evictions(try library.downloads(), cap: cap, keeping: keeping) {
+            if let file = try library.removeDownload(episodeID: id) { removeFile(file) }
+            changes += 1
+        }
+    }
+
+    private func removeFile(_ name: String) {
+        try? files.removeItem(at: directory.appendingPathComponent(name))
+    }
+
+    /// AVPlayer picks a local file's decoder by its extension; feeds often
+    /// serve audio from extensionless URLs.
+    static func fileExtension(of url: URL) -> String {
+        let ext = url.pathExtension.lowercased()
+        return (1...5).contains(ext.count) && ext.allSatisfy { $0.isLetter || $0.isNumber } ? ext : "mp3"
+    }
+}
