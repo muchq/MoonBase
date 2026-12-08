@@ -4,6 +4,8 @@ import SwiftUI
 struct TimeAttackSummaryView: View {
     let summary: TimeAttackSummary
     let difficulty: Difficulty
+    /// The sprint's solved chains, in order.
+    let chains: [[String]]
     let onReplay: () -> Void
     let onMenu: () -> Void
 
@@ -59,6 +61,8 @@ struct TimeAttackSummaryView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                 }
+
+                if !chains.isEmpty { chainList }
             }
             .frame(maxWidth: .infinity)
             .padding(Theme.cardPadding)
@@ -82,6 +86,21 @@ struct TimeAttackSummaryView: View {
     private var spoken: String {
         "Time's up. \(summary.solved) solved, \(summary.score) points"
             + (summary.isNewBest ? ". New personal best." : ", best \(summary.best).")
+    }
+
+    private var chainList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Your Chains")
+                .font(Theme.captionFont)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+                .tracking(1)
+            ForEach(Array(chains.enumerated()), id: \.offset) { _, chain in
+                ChainWords(words: chain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
     }
 
     private func stat(value: String, label: String) -> some View {

@@ -16,6 +16,27 @@ alias(
     actual = "//domains/games/apps/wordchains:generate_graph_json",
 )
 
+# What a tapped chain word shows (Definitions.swift): WordNet's gloss for each
+# word a race or puzzle accepts, with the notice WordNet's license asks travel
+# with it.
+genrule(
+    name = "definitions",
+    srcs = [
+        "//domains/games/libs/wordchain_race:race_words",
+        "@wordnet//:data.noun",
+        "@wordnet//:dict",
+    ],
+    outs = [
+        "definitions.json",
+        "WORDNET_LICENSE",
+    ],
+    cmd = "$(execpath //domains/games/libs/wordnet:glosses) " +
+          "-dict $$(dirname $(execpath @wordnet//:data.noun)) " +
+          "-words $(execpath //domains/games/libs/wordchain_race:race_words) " +
+          "-out $(execpath definitions.json) -license $(execpath WORDNET_LICENSE)",
+    tools = ["//domains/games/libs/wordnet:glosses"],
+)
+
 swift_library(
     name = "WordChainsLib",
     srcs = glob(["Sources/**/*.swift"]),
@@ -61,8 +82,10 @@ ios_application(
         ":release_signing": ":provisioning_profile",
         "//conditions:default": None,
     }),
-    # The puzzle words travel with SCOWL's notice, as its license asks.
+    # The puzzle words travel with SCOWL's notice, and the definitions with
+    # WordNet's, as their licenses ask.
     resources = [
+        ":definitions",
         ":word_graph_json",
         "//domains/games/libs/wordchain_race:SCOWL_COPYRIGHT",
         "//domains/games/libs/wordchain_race:common_words.txt",

@@ -217,6 +217,16 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertFalse(code.exists)
         XCTAssertFalse(copyCode.exists)
         capture("19-race-friends-finish")
+
+        let word = app.buttons["define-coal"].firstMatch
+        XCTAssertTrue(word.exists)
+        word.tap()
+        let entry = app.descendants(matching: .any)["word-definition"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(entry.label.contains("fossil fuel"), "WordNet's gloss ships in the bundle: \(entry.label)")
+        resumeRace(in: app)
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5), "A rematch's countdown closes the definition")
+        XCTAssertTrue(app.descendants(matching: .any)["word-input"].waitForExistence(timeout: 10))
     }
 
     func testQuickRaceKeepsTheNewestRungAndInputVisible() {
@@ -333,6 +343,10 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["word-input"].waitForExistence(timeout: 5))
         print("Word Chains timing: \(mode ?? "Quick Play") Play to word input took \(playStarted.duration(to: .now))")
         return app
+    }
+
+    private func definableWords(in app: XCUIApplication) -> XCUIElementQuery {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "define-"))
     }
 
     private func capture(_ screen: String) {
@@ -508,10 +522,10 @@ final class WordEditorUITests: XCTestCase {
             field.typeText(word + "\n")
         }
 
-        let chain = app.staticTexts[words.joined(separator: " → ")]
+        let chain = words.map { app.buttons["define-\($0)"] }
         let share = app.buttons["Share Result"]
         XCTAssertTrue(share.waitForExistence(timeout: 5))
-        XCTAssertTrue(chain.exists)
+        XCTAssertTrue(chain.allSatisfy(\.exists), "Every word of the chain is shown")
         XCTAssertFalse(app.buttons["Play Again"].exists)
 
         app.terminate()
@@ -541,7 +555,8 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertEqual(timeAttack.frame.minY - daily.frame.minY, unsolvedSpacing, accuracy: 1)
         viewResult.tap()
 
-        XCTAssertTrue(chain.waitForExistence(timeout: 5))
+        XCTAssertTrue(chain[0].waitForExistence(timeout: 5))
+        XCTAssertTrue(chain.allSatisfy(\.exists), "Every word of the saved chain is shown")
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         capture("08-saved-daily-result")
         for _ in 0..<4 where !share.isHittable { app.swipeUp() }
@@ -571,6 +586,29 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(newPuzzle.waitForExistence(timeout: 5))
         capture("04-puzzle-results")
 
+        let word = definableWords(in: app).firstMatch
+        XCTAssertTrue(word.waitForExistence(timeout: 5), "Each word in the chain is a button")
+        XCTAssertTrue(word.isHittable)
+        XCTAssertGreaterThanOrEqual(word.frame.width.rounded(), 44)
+        XCTAssertGreaterThanOrEqual(word.frame.height.rounded(), 44)
+        let entry = app.descendants(matching: .any)["word-definition"]
+        XCTAssertFalse(entry.exists)
+        word.tap()
+        if !entry.waitForExistence(timeout: 10) {
+            // An assertion message is cut to its first line in the log.
+            print(app.debugDescription)
+            XCTFail("A popover defines the tapped word")
+        }
+        XCTAssertTrue(entry.label.lowercased().hasPrefix(word.label.lowercased()), entry.label)
+        capture("21-word-definition")
+        // Outside the popover, clear of the status bar: the dismiss region's
+        // centre can sit under it.
+        let screen = app.windows.firstMatch.frame
+        let away = entry.frame.midY > screen.midY ? 0.15 : 0.85
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: away)).tap()
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(word.isHittable, "Closing it returns to the results")
+
         let back = app.buttons["Back to Menu"]
         for _ in 0..<4 where !back.isHittable { app.swipeUp() }
         XCTAssertTrue(back.isHittable)
@@ -578,9 +616,16 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
     }
 
+    // Players get no hints in a sprint; this test turns them on to solve one.
     func testTimeAttackSummaryOffersReplayAndMenu() {
-        let app = startPuzzle(mode: "Time Attack", difficulty: "Easy", arguments: ["-expireSprintInBackground"])
-        XCTAssertTrue(app.descendants(matching: .any)["time-attack-bar"].waitForExistence(timeout: 5))
+        let app = startPuzzle(mode: "Time Attack", difficulty: "Easy", arguments: ["-expireSprintInBackground", "-sprintHints"])
+        let bar = app.descendants(matching: .any)["time-attack-bar"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        for _ in 0..<8 where !bar.label.contains("1 solved") {
+            app.buttons["word-hint"].tap()
+            app.buttons["word-submit"].tap()
+        }
+        XCTAssertTrue(bar.label.contains("1 solved"), bar.label)
 
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
@@ -589,6 +634,7 @@ final class WordEditorUITests: XCTestCase {
         let replay = app.buttons["time-attack-replay"]
         XCTAssertTrue(replay.waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Easy · 120 seconds"].exists)
+        XCTAssertTrue(definableWords(in: app).firstMatch.exists, "The solved chain is listed")
         for _ in 0..<4 where !replay.isHittable { app.swipeUp() }
         XCTAssertTrue(replay.isHittable)
         capture("05-time-attack-results")
