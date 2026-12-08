@@ -23,11 +23,12 @@ struct PodcastsApp: App {
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
-    /// iOS relaunched the app to deliver finished downloads; AppModel's
-    /// transport reopens the session, and the handler says it's done.
+    /// iOS relaunched the app to deliver finished downloads. AppModel's
+    /// transport has already reopened the session; the handler runs once its
+    /// events are delivered, which may already have happened.
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
         guard identifier == BackgroundTransport.identifier else { return completionHandler() }
-        MainActor.assumeIsolated { BackgroundTransport.eventsHandled = completionHandler }
+        MainActor.assumeIsolated { BackgroundTransport.events.handlerArrived(completionHandler) }
     }
 }

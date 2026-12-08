@@ -77,9 +77,11 @@ public final class Downloads {
 
     /// Unsubscribes, deleting the podcast's downloads.
     public func removePodcast(_ podcastID: Int64) throws {
-        for episode in try library.episodes(podcastID: podcastID) where progress[episode.id] != nil {
-            transport.cancel(episode.id)
+        for episode in try library.episodes(podcastID: podcastID) {
+            // Before the first sync after a relaunch, progress is empty.
+            if episode.wantsDownload || progress[episode.id] != nil { transport.cancel(episode.id) }
             progress[episode.id] = nil
+            failures[episode.id] = nil
         }
         try library.remove(podcastID: podcastID).forEach(removeFile)
         changes += 1
@@ -127,6 +129,8 @@ public final class Downloads {
         for id in active where !wanted.contains(id) {
             transport.cancel(id)
         }
+        // What was protected, e.g. the episode that was playing, may not be now.
+        try enforceCap(keeping: protected())
     }
 
     public func didProgress(_ episodeID: Int64, fraction: Double) {
@@ -134,10 +138,17 @@ public final class Downloads {
         progress[episodeID] = fraction
     }
 
-    /// The request stays, so the next sync retries it.
-    public func didFail(_ episodeID: Int64, message: String) {
+    /// With `retry`, the request stays and the next sync retries it;
+    /// without, it is dropped until the user asks again. A failure reported
+    /// after the file was recorded, e.g. from eviction, is not the download's.
+    public func didFail(_ episodeID: Int64, message: String, retry: Bool = true) {
         progress[episodeID] = nil
+        guard (try? library.episode(id: episodeID))??.download == nil else { return }
         failures[episodeID] = message
+        if !retry {
+            _ = try? library.removeDownload(episodeID: episodeID)
+            changes += 1
+        }
     }
 
     /// Takes ownership of `file`. A transfer that finishes after its request
@@ -181,5 +192,34 @@ public final class Downloads {
     static func fileExtension(of url: URL) -> String {
         let ext = url.pathExtension.lowercased()
         return (1...5).contains(ext.count) && ext.allSatisfy { $0.isLetter || $0.isNumber } ? ext : "mp3"
+    }
+}
+
+/// Pairs iOS's background-session completion handler with the session's
+/// "events finished", in either order: the session is reopened at launch,
+/// before the app delegate is handed the handler, so its events can finish
+/// first. The handler runs once.
+public final class BackgroundEvents {
+    private var handler: (() -> Void)?
+    private var finished = false
+
+    public init() {}
+
+    public func handlerArrived(_ handler: @escaping () -> Void) {
+        if finished {
+            finished = false
+            handler()
+        } else {
+            self.handler = handler
+        }
+    }
+
+    public func eventsFinished() {
+        if let handler {
+            self.handler = nil
+            handler()
+        } else {
+            finished = true
+        }
     }
 }

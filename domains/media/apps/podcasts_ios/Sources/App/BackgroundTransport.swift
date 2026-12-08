@@ -7,9 +7,9 @@ import PodcastKit
 @MainActor
 final class BackgroundTransport: NSObject, DownloadTransport {
     static let identifier = "com.muchq.podcasts.downloads"
-    /// Set by the app delegate when iOS relaunches the app for this session;
-    /// called once every event has been delivered.
-    static var eventsHandled: (() -> Void)?
+    /// iOS's completion handler for a background relaunch, released once
+    /// every event has been delivered.
+    static let events = BackgroundEvents()
 
     private weak var downloads: Downloads?
     private var session: URLSession!
@@ -33,11 +33,28 @@ final class BackgroundTransport: NSObject, DownloadTransport {
         task.taskDescription = String(episodeID)
         tasks[episodeID]?.cancel()
         tasks[episodeID] = task
+        cancelUnadopted(episodeID)
         task.resume()
     }
 
     func cancel(_ episodeID: Int64) {
         tasks.removeValue(forKey: episodeID)?.cancel()
+        cancelUnadopted(episodeID)
+    }
+
+    /// Tasks from before a relaunch aren't in `tasks` until `activeIDs` adopts
+    /// them. Whatever the map holds when the list arrives is spared, so a
+    /// download started meanwhile survives.
+    private func cancelUnadopted(_ episodeID: Int64) {
+        session.getAllTasks { all in
+            let matching = all.filter { $0.taskDescription == String(episodeID) }
+            guard !matching.isEmpty else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    matching.filter { $0 !== self.tasks[episodeID] }.forEach { $0.cancel() }
+                }
+            }
+        }
     }
 
     /// Every task the session holds, in any state: a completed one may not
@@ -71,7 +88,9 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
                 return
             }
             guard moved else {
-                downloads.didFail(id, message: ok ? "Couldn't save the file" : "HTTP \(status)")
+                // A client error won't fix itself; anything else may.
+                let permanent = (400..<500).contains(status) && status != 408 && status != 429
+                downloads.didFail(id, message: ok ? "Couldn't save the file" : "HTTP \(status)", retry: !permanent)
                 return
             }
             do {
@@ -101,9 +120,6 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
     }
 
     nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-        MainActor.assumeIsolated {
-            Self.eventsHandled?()
-            Self.eventsHandled = nil
-        }
+        MainActor.assumeIsolated { Self.events.eventsFinished() }
     }
 }

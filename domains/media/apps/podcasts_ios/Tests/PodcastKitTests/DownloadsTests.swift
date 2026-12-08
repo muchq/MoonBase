@@ -481,9 +481,85 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(Downloads.fileExtension(of: URL(string: "https://x.test/a.m-4")!), "mp3")
     }
 
+    func testSyncEnforcesTheCapOnceThePlayingEpisodeIsReleased() async throws {
+        try finish("a")
+        try finish("b")
+        let a = try ep("a")
+        downloads.protected = { [a.id] }
+        try library.setStorageCap(100)
+        try await downloads.sync()
+        XCTAssertNotNil(try ep("a").download, "still playing")
+        downloads.protected = { [] }
+        try await downloads.sync()
+        XCTAssertEqual(try downloads.totalBytes(), 100, "back under the cap")
+    }
+
+    func testUnsubscribingAfterARelaunchCancelsPendingTransfers() async throws {
+        let a = try ep("a")
+        try library.requestDownload(episodeID: a.id)
+        let relaunched = try Downloads(library: library, transport: transport, directory: directory)
+        try relaunched.removePodcast(podcastID)
+        XCTAssertEqual(transport.cancelled, [a.id], "progress is empty before the first sync")
+    }
+
+    func testUnsubscribingClearsFailures() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        downloads.didFail(a.id, message: "HTTP 500")
+        try downloads.removePodcast(podcastID)
+        XCTAssertNil(downloads.failures[a.id], "a reused episode id would inherit it")
+    }
+
+    func testAPermanentFailureIsNotRetried() async throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        downloads.didFail(a.id, message: "HTTP 404", retry: false)
+        XCTAssertEqual(downloads.failures[a.id], "HTTP 404")
+        XCTAssertFalse(try ep("a").wantsDownload)
+        transport.running = []
+        transport.started = [:]
+        try await downloads.sync()
+        XCTAssertEqual(transport.started, [:])
+        XCTAssertEqual(downloads.failures[a.id], "HTTP 404", "still shown until the user retries")
+    }
+
+    func testAFailureAfterTheFileIsRecordedIsIgnored() async throws {
+        try finish("a")
+        downloads.didFail(try ep("a").id, message: "eviction failed")
+        XCTAssertNil(downloads.failures[try ep("a").id])
+    }
+
     func testTotalBytes() async throws {
         try finish("a", bytes: 100)
         try finish("b", bytes: 50)
         XCTAssertEqual(try downloads.totalBytes(), 150)
+    }
+}
+
+final class BackgroundEventsTests: XCTestCase {
+    func testTheHandlerRunsWhenEventsFinishAfterIt() {
+        let latch = BackgroundEvents()
+        var calls = 0
+        latch.handlerArrived { calls += 1 }
+        XCTAssertEqual(calls, 0)
+        latch.eventsFinished()
+        XCTAssertEqual(calls, 1)
+    }
+
+    func testTheHandlerRunsWhenEventsFinishedBeforeItArrived() {
+        let latch = BackgroundEvents()
+        var calls = 0
+        latch.eventsFinished()
+        latch.handlerArrived { calls += 1 }
+        XCTAssertEqual(calls, 1, "the session was reopened before the app delegate ran")
+    }
+
+    func testTheHandlerRunsOnce() {
+        let latch = BackgroundEvents()
+        var calls = 0
+        latch.handlerArrived { calls += 1 }
+        latch.eventsFinished()
+        latch.eventsFinished()
+        XCTAssertEqual(calls, 1)
     }
 }

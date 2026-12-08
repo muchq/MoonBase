@@ -9,7 +9,11 @@ iPhone podcast player. Plan and milestones: #1816.
 - `Sources/PodcastKit/Directory.swift` — search: Apple's public directory
   (iTunes Search API, no key, ~20 requests/minute). The search box also takes
   a feed URL or a `podcasts.apple.com` link.
-- `Sources/App` — SwiftUI, `AVPlayer`, Now Playing and remote commands.
+- `Sources/PodcastKit/Downloads.swift` — downloads: requests live in the
+  library so they survive a relaunch; `sync()` reconciles the library, the
+  files and the transport; a storage cap evicts played, then oldest.
+- `Sources/App` — SwiftUI, `AVPlayer`, Now Playing and remote commands, and the
+  background `URLSession` that moves download bytes.
   iOS only.
 
 ## Testing
