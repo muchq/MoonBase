@@ -64,6 +64,7 @@ struct LibraryView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityIdentifier("library-menu")
                 }
             }
             .deleteFolderConfirmation($folderToDelete)

@@ -68,7 +68,7 @@ struct FolderView: View {
                 .accessibilityIdentifier("folder-menu")
             }
         }
-        .folderNameAlert("Rename Folder", isPresented: $renaming, initial: entry?.folder.name ?? "") { name in
+        .folderNameAlert("Rename Folder", isPresented: $renaming, initial: entry?.folder.name ?? "", renaming: folderID) { name in
             if let folder = entry?.folder { model.renameFolder(folder, to: name) }
         }
         .deleteFolderConfirmation($folderToDelete) { dismiss() }
@@ -140,9 +140,12 @@ extension View {
     }
 
     /// An alert with a name field, for creating or renaming a folder.
-    func folderNameAlert(_ title: String, isPresented: Binding<Bool>, initial: String = "",
+    /// Save is disabled while the name is empty or taken, so a clash never
+    /// surfaces as an error alert racing this one's dismissal.
+    func folderNameAlert(_ title: String, isPresented: Binding<Bool>, initial: String = "", renaming: Int64? = nil,
                          onSave: @escaping (String) -> Void) -> some View {
-        modifier(FolderNameAlert(title: title, isPresented: isPresented, initial: initial, onSave: onSave))
+        modifier(FolderNameAlert(title: title, isPresented: isPresented, initial: initial, renaming: renaming,
+                                 onSave: onSave))
     }
 }
 
@@ -169,9 +172,11 @@ private struct DeleteFolderConfirmation: ViewModifier {
 }
 
 private struct FolderNameAlert: ViewModifier {
+    @Environment(AppModel.self) private var model
     let title: String
     @Binding var isPresented: Bool
     let initial: String
+    let renaming: Int64?
     let onSave: (String) -> Void
     @State private var name = ""
 
@@ -180,11 +185,15 @@ private struct FolderNameAlert: ViewModifier {
             .alert(title, isPresented: $isPresented) {
                 TextField("Name", text: $name)
                 Button("Save") { onSave(name) }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || taken)
                 Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(taken ? "There's already a folder with that name." : "")
             }
             .onChange(of: isPresented) { _, shown in
                 if shown { name = initial }
             }
     }
+
+    private var taken: Bool { model.isFolderNameTaken(name, except: renaming) }
 }
