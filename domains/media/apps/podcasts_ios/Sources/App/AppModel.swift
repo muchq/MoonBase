@@ -17,6 +17,9 @@ final class AppModel {
     /// Bumped after library writes; views that query the library read it.
     private(set) var revision = 0
     var errorMessage: String?
+    /// `-demo`: a throwaway seeded library that never touches the network,
+    /// for UI tests and screenshots.
+    let isDemo: Bool
 
     @ObservationIgnored private let refresher: Refresher
     @ObservationIgnored private let fetcher: FeedFetcher
@@ -24,13 +27,15 @@ final class AppModel {
     @ObservationIgnored private let transport = BackgroundTransport()
     @ObservationIgnored private var nowPlaying: NowPlaying?
 
-    init() {
-        let directory = URL.applicationSupportDirectory
+    init(demo: Bool = ProcessInfo.processInfo.arguments.contains("-demo")) {
+        isDemo = demo
+        let directory = demo ? URL.temporaryDirectory.appending(path: "demo-\(UUID())") : URL.applicationSupportDirectory
         var downloadsDirectory = directory.appending(path: "Downloads")
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             library = try Library(database: Database(path: directory.appending(path: "library.sqlite").path))
             downloads = try Downloads(library: library, transport: transport, directory: downloadsDirectory)
+            if demo { try DemoLibrary.seed(library, now: .now) }
         } catch {
             fatalError("Cannot open the library: \(error)")
         }
@@ -114,7 +119,7 @@ final class AppModel {
     }
 
     func refreshAll() async {
-        guard !isRefreshing else { return }
+        guard !isDemo, !isRefreshing else { return }
         isRefreshing = true
         _ = await refresher.refreshAll()
         isRefreshing = false

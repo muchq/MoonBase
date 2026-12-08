@@ -27,7 +27,9 @@ bazel build //domains/media/apps/podcasts_ios:Podcasts         # macOS
 ```
 
 `test-ios` in `branch.yml` runs all three on macOS when this directory
-changes. No CI job runs `swift test` on Linux, so the `CSQLite` module map is
+changes. `PodcastsUITests` (`podcasts-ios-ui.yml`) launches the app with
+`-demo` — a throwaway library seeded by `DemoLibrary`, no network — and
+uploads its screenshots as the `podcasts-ios-screenshots` artifact. No CI job runs `swift test` on Linux, so the `CSQLite` module map is
 checked only locally.
 
 `Info.plist` allows arbitrary loads: feeds and enclosures are still served over

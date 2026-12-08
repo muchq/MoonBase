@@ -1,4 +1,4 @@
-load("@rules_apple//apple:ios.bzl", "ios_application", "ios_unit_test")
+load("@rules_apple//apple:ios.bzl", "ios_application", "ios_ui_test", "ios_unit_test")
 load("@rules_swift//swift:swift.bzl", "swift_library")
 
 # Foundation-only core: feeds, OPML, the SQLite library, playback rules.
@@ -49,4 +49,24 @@ ios_unit_test(
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
     deps = [":PodcastKitTestLib"],
+)
+
+swift_library(
+    name = "PodcastsUITestLib",
+    testonly = True,
+    srcs = glob(["UITests/**/*.swift"]),
+    target_compatible_with = ["@platforms//os:ios"],
+)
+
+# Launches the app with -demo; its screenshots go to the PR, see
+# .github/workflows/podcasts-ios-ui.yml.
+ios_ui_test(
+    name = "PodcastsUITests",
+    timeout = "long",
+    env = {"CREATE_XCRESULT_BUNDLE": "1"},
+    minimum_os_version = "26.0",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+    test_host = ":Podcasts",
+    deps = [":PodcastsUITestLib"],
 )

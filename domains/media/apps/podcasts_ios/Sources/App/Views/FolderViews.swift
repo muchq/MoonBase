@@ -65,6 +65,7 @@ struct FolderView: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
+                .accessibilityIdentifier("folder-menu")
             }
         }
         .folderNameAlert("Rename Folder", isPresented: $renaming, initial: entry?.folder.name ?? "") { name in
