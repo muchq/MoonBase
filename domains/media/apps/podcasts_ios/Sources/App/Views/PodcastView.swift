@@ -54,9 +54,11 @@ struct EpisodeButton: View {
                         .tint(.green)
                 }
             }
-            .swipeActions(edge: .trailing) {
-                if episode.download != nil || model.downloads.progress[episode.id] != nil {
-                    Button("Remove Download", systemImage: "trash", role: .destructive) { model.deleteDownload(episode) }
+            // Not destructive: the row stays. No full swipe: a download can be large.
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if episode.wantsDownload || episode.download != nil || model.downloads.progress[episode.id] != nil {
+                    Button("Remove Download", systemImage: "trash") { model.deleteDownload(episode) }
+                        .tint(.red)
                 } else {
                     Button("Download", systemImage: "arrow.down.circle") { model.download(episode) }
                         .tint(.blue)

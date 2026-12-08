@@ -96,6 +96,13 @@ final class PlayerTests: XCTestCase {
         XCTAssertNil(engine.playingRate, "a paused episode stays paused")
     }
 
+    func testReloadSourceIsANoOpWhenTheSourceIsUnchanged() throws {
+        try player.play(a)
+        engine.loaded = nil
+        player.reloadSource()
+        XCTAssertNil(engine.loaded, "a streaming episode is not rebuffered")
+    }
+
     func testReloadSourceWithNothingLoadedDoesNothing() {
         player.reloadSource()
         XCTAssertNil(engine.loaded)

@@ -155,7 +155,10 @@ final class AppModel {
         } catch {
             errorMessage = "Couldn't remove the download: \(error.localizedDescription)"
         }
-        if player.current?.id == episode.id { player.reloadSource() }
+        if player.current?.id == episode.id {
+            player.reloadSource()
+            nowPlaying?.update()
+        }
     }
 
     func setAutoDownload(_ on: Bool, _ podcast: Podcast) {

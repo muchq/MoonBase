@@ -306,6 +306,12 @@ final class DownloadsTests: XCTestCase {
         XCTAssertNil(try library.storageCap())
     }
 
+    func testAnyCapChangeCountsAsAChange() async throws {
+        let before = downloads.changes
+        try downloads.setStorageCap(1_000_000_000)
+        XCTAssertGreaterThan(downloads.changes, before, "the picker re-reads the cap through changes")
+    }
+
     func testSyncStartsPendingAndCancelsUnwanted() async throws {
         let a = try ep("a"), b = try ep("b")
         try library.requestDownload(episodeID: a.id)

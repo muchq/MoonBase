@@ -155,6 +155,7 @@ public final class Downloads {
 
     /// Nil is unlimited. A lower cap applies at once.
     public func setStorageCap(_ bytes: Int64?) throws {
+        defer { changes += 1 }
         try library.setStorageCap(bytes)
         try enforceCap(keeping: protected())
     }
