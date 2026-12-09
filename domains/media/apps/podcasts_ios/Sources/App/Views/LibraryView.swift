@@ -72,7 +72,7 @@ struct LibraryView: View {
                         Button("Downloads", systemImage: "arrow.down.circle") { showingDownloads = true }
                         Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
                         Button("Sort Folders A–Z", systemImage: "arrow.up.arrow.down") { model.sortFoldersAlphabetically() }
-                        Button("Sort Podcasts A–Z", systemImage: "arrow.up.arrow.down") {
+                        Button("Sort Unfiled A–Z", systemImage: "arrow.up.arrow.down") {
                             model.sortPodcastsAlphabetically(in: nil)
                         }
                         Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }
