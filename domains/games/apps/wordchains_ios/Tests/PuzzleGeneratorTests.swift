@@ -57,6 +57,20 @@ final class PuzzleGeneratorTests: XCTestCase {
         XCTAssertEqual([again.start, again.target], [puzzle.start, puzzle.target])
     }
 
+    // A saved day is read back from storage; one that is not a date deals nothing.
+    func testTheDailyPuzzleRejectsAMalformedSavedDay() throws {
+        let generator = PuzzleGenerator(graph: graph)
+        for day in ["", "not-a-day", "2026-13-40", "12/07/2026"] {
+            XCTAssertNil(generator.dailyPuzzle(for: try saved(day: day)), day)
+        }
+        XCTAssertNotNil(generator.dailyPuzzle(for: try saved(day: "2026-12-07")))
+    }
+
+    private func saved(day: String) throws -> DailyChallenge {
+        let json = try JSONSerialization.data(withJSONObject: ["day": day, "difficulty": Difficulty.easy.rawValue])
+        return try JSONDecoder().decode(DailyChallenge.self, from: json)
+    }
+
     // wordchains.uk/play deals the same daily puzzle; these vectors are
     // DAILY_VECTORS in wordchains_site/test/game.test.mjs. These cover local
     // dates near midnight and a trip from New York to Lisbon.

@@ -98,6 +98,14 @@ test('the daily fallback also uses the saved day and difficulty', () => {
   assert.deepEqual(generator.dailyPuzzle(daily), puzzle);
 });
 
+test('the daily puzzle rejects a malformed saved day', () => {
+  const generator = new PuzzleGenerator(ring(), null, () => assert.fail('daily used random selection'));
+  for (const day of ['', 'not-a-day', '2026-13-40', '12/07/2026']) {
+    assert.equal(generator.dailyPuzzle({ day, letters: 3 }), null, day);
+  }
+  assert.ok(generator.dailyPuzzle({ day: '2026-12-07', letters: 3 }));
+});
+
 test('the Medium daily advances while traveling from New York to Lisbon', () => {
   const graph = new WordGraph(parseWords(read('words.txt')));
   const generator = new PuzzleGenerator(graph, new Set(parseWords(read('common_words.txt'))));
