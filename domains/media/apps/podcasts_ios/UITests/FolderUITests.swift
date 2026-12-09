@@ -151,9 +151,14 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Its podcasts stay in your library, unfiled.", in: app).waitForExistence(timeout: 5))
     }
 
-    /// Long-press, then drag: how a list row is picked up outside edit mode.
+    /// Long-press, then drag into `target`'s slot. The drop lands past the
+    /// target's midpoint in the direction of travel, as a hand would; its
+    /// exact center is where the rows trade, and either outcome is possible.
     private func drag(_ element: XCUIElement, onto target: XCUIElement) {
-        element.press(forDuration: 1.0, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
+        let up = target.frame.midY < element.frame.midY
+        let to = target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.2 : 0.8))
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.5)
     }
 
     /// Rows appear top to bottom in this order.

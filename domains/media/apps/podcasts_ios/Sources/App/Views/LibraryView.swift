@@ -15,38 +15,32 @@ struct LibraryView: View {
         NavigationStack {
             let shelf = model.shelf
             List {
-                // A section each, so the top of the unfiled list is a slot of
-                // its own and not the end of the folders.
-                Section {
-                    ForEach(shelf.folders) { entry in
-                        NavigationLink(value: FolderRoute(id: entry.id)) {
-                            FolderRow(entry: entry)
-                        }
-                        .contextMenu {
-                            Button("Rename", systemImage: "pencil") {
-                                folderToRename = entry.folder
-                                renaming = true
-                            }
-                            Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = entry.folder }
-                        }
-                        .swipeActions(allowsFullSwipe: false) {
-                            Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
-                        }
+                ForEach(shelf.folders) { entry in
+                    NavigationLink(value: FolderRoute(id: entry.id)) {
+                        FolderRow(entry: entry)
                     }
-                    .onMove { model.reorderFolders(shelf.folders.map(\.id).moving($0, to: $1)) }
-                }
-                Section {
-                    ForEach(shelf.unfiled) { podcast in
-                        NavigationLink(value: podcast.id) {
-                            PodcastRow(podcast: podcast)
+                    .contextMenu {
+                        Button("Rename", systemImage: "pencil") {
+                            folderToRename = entry.folder
+                            renaming = true
                         }
-                        .contextMenu { PodcastActions(podcast: podcast) }
-                        .swipeActions {
-                            Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
-                        }
+                        Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = entry.folder }
                     }
-                    .onMove { model.reorderPodcasts(shelf.unfiled.map(\.id).moving($0, to: $1)) }
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
+                    }
                 }
+                .onMove { model.reorderFolders(shelf.folders.map(\.id).moving($0, to: $1)) }
+                ForEach(shelf.unfiled) { podcast in
+                    NavigationLink(value: podcast.id) {
+                        PodcastRow(podcast: podcast)
+                    }
+                    .contextMenu { PodcastActions(podcast: podcast) }
+                    .swipeActions {
+                        Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                    }
+                }
+                .onMove { model.reorderPodcasts(shelf.unfiled.map(\.id).moving($0, to: $1)) }
             }
             .listStyle(.plain)
             .overlay {
