@@ -10,7 +10,7 @@ final class TranscriptUITests: XCTestCase {
 
     /// One launch, paused before it ends: XCUITest failed to terminate an
     /// app left playing when the next test launched.
-    func testSearchingPlaysTheHitAndItsTranscriptFollows() {
+    func testSearchingPlaysTheHitAndOpensItsTranscript() {
         let app = launch()
 
         XCTAssertTrue(containing("News", in: app).waitForExistence(timeout: 10))

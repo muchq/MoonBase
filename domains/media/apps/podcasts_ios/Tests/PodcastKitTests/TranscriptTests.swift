@@ -57,6 +57,15 @@ final class TranscriptParserTests: XCTestCase {
                        "a bare number is an index only after a cue's text")
     }
 
+    func testAnUnnumberedCueKeepsATrailingNumber() {
+        XCTAssertEqual(cues("00:01.000 --> 00:02.000\nThe answer is\n42\n00:03.000 --> 00:04.000\nnext\n")?.map(\.text),
+                       ["The answer is 42", "next"])
+        XCTAssertEqual(cues("00:01.000 --> 00:02.000\nThe answer\nis\n42\n00:03.000 --> 00:04.000\nnext\n")?.map(\.text),
+                       ["The answer is 42", "next"], "however many lines come first")
+        XCTAssertEqual(cues("1\n00:01.000 --> 00:02.000\n7\n00:03.000 --> 00:04.000\nnext\n")?.map(\.text),
+                       ["7", "next"], "a numbered cue's only line is its text")
+    }
+
     func testTabsAroundTheArrow() {
         XCTAssertEqual(cues("WEBVTT\n\n00:01.000\t-->\t00:02.000\tline:0\nOne\n")?.map(\.end), [2])
     }
@@ -388,6 +397,35 @@ final class TranscriptsTests: XCTestCase {
         let again = try await transcripts.load(episode)
         XCTAssertEqual(again, loaded)
         XCTAssertEqual(http.requests.count, 1)
+    }
+
+    /// The episode open in the player predates the refresh that added its
+    /// transcript link.
+    func testLoadReadsTheEpisodesCurrentLinks() async throws {
+        let stale = try episodes(["a": nil])[0]
+        let podcast = stale.podcastID
+        let link = TranscriptLink(url: URL(string: "https://x.test/a.vtt")!, type: "text/vtt", language: nil)
+        try library.apply(ParsedFeed(title: "Show", author: nil, episodes: [
+            ParsedEpisode(guid: "a", title: "a", summary: nil, audioURL: stale.audioURL, audioType: nil, audioLength: nil,
+                          duration: nil, publishedAt: now, artworkURL: nil, transcripts: [link]),
+        ]), to: podcast, validators: Validators(), at: now)
+        http.serve(link.url, body: vtt)
+        let loaded = try await transcripts.load(stale)
+        XCTAssertEqual(loaded?.cues.count, 2)
+    }
+
+    func testPrefetchStopsWhenCancelled() async throws {
+        let all = try episodes(["a": "a.vtt", "b": "b.vtt"])
+        let transcripts = self.transcripts!
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            try await transcripts.prefetch(all)
+        }
+        do {
+            try await task.value
+            XCTFail("expected cancellation")
+        } catch is CancellationError {}
+        XCTAssertTrue(http.requests.isEmpty)
     }
 
     func testNoPublisherTranscriptIsNil() async throws {

@@ -66,10 +66,10 @@ public enum TranscriptParser {
                 continue
             }
             // SRT written without blank lines: a timing line ends the cue
-            // before it, and a bare number after that cue's text is the
-            // next one's index.
+            // before it. In a numbered file, a bare number after that cue's
+            // text is the next one's index.
             if timing(line) != nil, let at = block.prefix(2).firstIndex(where: { timing($0) != nil }) {
-                if block.count > at + 2, block.last!.allSatisfy(\.isNumber) { block.removeLast() }
+                if at == 1, block.count > 3, block.last!.allSatisfy(\.isNumber) { block.removeLast() }
                 if let cue = cue(block) { cues.append(cue) }
                 block = []
             }
@@ -203,9 +203,12 @@ public struct Transcripts: Sendable {
         fetcher = TranscriptFetcher(client: client)
     }
 
+    /// Links come from the library, not `episode`, which can predate the
+    /// refresh that added them.
     public func load(_ episode: Episode) async throws -> Transcript? {
         if let stored = try library.transcript(episodeID: episode.id) { return stored }
-        guard let cues = try await fetcher.fetch(episode.transcripts) else { return nil }
+        let links = try library.episode(id: episode.id)?.transcripts ?? episode.transcripts
+        guard let cues = try await fetcher.fetch(links) else { return nil }
         try library.saveTranscript(cues, episodeID: episode.id, source: .publisher)
         return try library.transcript(episodeID: episode.id)
     }
@@ -220,6 +223,8 @@ public struct Transcripts: Sendable {
                 _ = try await load(episode)
             } catch let error as URLError where error.code == .notConnectedToInternet {
                 throw error
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {}
         }
     }
