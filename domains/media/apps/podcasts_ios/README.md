@@ -13,9 +13,14 @@ iPhone podcast player. Plan and milestones: #1816.
   library so they survive a relaunch; `sync()` reconciles the library, the
   files and the transport; a storage cap evicts played, then oldest.
 - `Sources/PodcastKit/Shelf.swift` — the library screen's layout: folders
-  (one level; a podcast is in at most one), then unfiled podcasts.
+  (one level; a podcast is in at most one), then unfiled podcasts. Order is manual:
+  podcasts share one `position`, so reordering a list trades positions among
+  its members; filing a podcast puts it last in its new list. "Sort A–Z" is a
+  one-time sort of one list, as a starting point.
 - `Sources/App` — SwiftUI, `AVPlayer`, Now Playing and remote commands, and the
   background `URLSession` that moves download bytes.
+  No edit mode: rows drag to reorder, and a long press opens a row's actions
+  (Move to Folder, Unsubscribe; Rename, Delete for a folder).
   iOS only.
 
 ## Testing
@@ -29,7 +34,7 @@ bazel build //domains/media/apps/podcasts_ios:Podcasts         # macOS
 `test-ios` in `branch.yml` runs all three on macOS when this directory
 changes. `PodcastsUITests` (`podcasts-ios-ui.yml`) launches the app with
 `-demo` — a throwaway library seeded by `DemoLibrary`, no network — and
-uploads its screenshots as the `podcasts-ios-screenshots` artifact. No CI job runs `swift test` on Linux, so the `CSQLite` module map is
+`-noAnimations`, and uploads its screenshots as the `podcasts-ios-screenshots` artifact. No CI job runs `swift test` on Linux, so the `CSQLite` module map is
 checked only locally.
 
 `Info.plist` allows arbitrary loads: feeds and enclosures are still served over

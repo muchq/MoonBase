@@ -23,6 +23,14 @@ struct PodcastsApp: App {
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    /// `-noAnimations`: UI tests act on settled screens instead of racing
+    /// transitions on a slow simulator.
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        if ProcessInfo.processInfo.arguments.contains("-noAnimations") { UIView.setAnimationsEnabled(false) }
+        return true
+    }
+
     /// iOS relaunched the app to deliver finished downloads. AppModel's
     /// transport has already reopened the session; the handler runs once its
     /// events are delivered, which may already have happened.

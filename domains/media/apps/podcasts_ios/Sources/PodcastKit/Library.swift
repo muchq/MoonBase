@@ -112,6 +112,12 @@ public final class Library: @unchecked Sendable {
         CREATE TABLE folder(id INTEGER PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE);
         ALTER TABLE podcast ADD COLUMN folder_id INTEGER REFERENCES folder(id) ON DELETE SET NULL;
         """,
+        """
+        ALTER TABLE podcast ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+        UPDATE podcast SET position = id;
+        ALTER TABLE folder ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+        UPDATE folder SET position = id;
+        """,
     ]
 
     public init(database: Database) throws {
@@ -122,7 +128,7 @@ public final class Library: @unchecked Sendable {
     @discardableResult
     public func addPodcast(feedURL: URL, title: String?) throws -> Int64 {
         let name = title ?? feedURL.host ?? feedURL.absoluteString
-        try db.run("INSERT INTO podcast(feed_url, title) VALUES (?, ?) ON CONFLICT(feed_url) DO NOTHING",
+        try db.run("INSERT INTO podcast(feed_url, title, position) VALUES (?, ?, \(Self.last("podcast"))) ON CONFLICT(feed_url) DO NOTHING",
                    [.text(feedURL.absoluteString), .text(name)])
         return try db.query("SELECT id FROM podcast WHERE feed_url = ?", [.text(feedURL.absoluteString)])[0].int("id")!
     }
@@ -132,7 +138,7 @@ public final class Library: @unchecked Sendable {
     }
 
     public func podcasts() throws -> [Podcast] {
-        try db.query("SELECT * FROM podcast ORDER BY title COLLATE NOCASE, id").map(Self.podcast)
+        try db.query("SELECT * FROM podcast ORDER BY position, id").map(Self.podcast)
     }
 
     /// Stores a fetched feed. Returns how many episodes were new. Listening
@@ -215,11 +221,11 @@ public final class Library: @unchecked Sendable {
 
     // MARK: folders
 
-    /// By name, as Finder sorts: SQLite's collations only know ASCII.
+    /// In the user's order; new folders go last.
     public func folders() throws -> [Folder] {
-        try db.query("SELECT id, name FROM folder").map {
+        try db.query("SELECT id, name FROM folder ORDER BY position, id").map {
             Folder(id: $0.int("id")!, name: $0.string("name")!)
-        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
     }
 
     /// Names are trimmed, required, and unique ignoring case and Unicode form.
@@ -227,7 +233,7 @@ public final class Library: @unchecked Sendable {
     public func createFolder(named name: String) throws -> Int64 {
         let name = try Self.folderName(name)
         let key = Self.folderKey(name)
-        try uniqueName { try db.run("INSERT INTO folder(name, key) VALUES (?, ?)", [.text(name), .text(key)]) }
+        try uniqueName { try db.run("INSERT INTO folder(name, key, position) VALUES (?, ?, \(Self.last("folder")))", [.text(name), .text(key)]) }
         return try db.query("SELECT id FROM folder WHERE key = ?", [.text(key)])[0].int("id")!
     }
 
@@ -238,9 +244,13 @@ public final class Library: @unchecked Sendable {
         }
     }
 
-    /// Its podcasts stay subscribed, unfiled.
+    /// Its podcasts stay subscribed, unfiled: last, in the folder's order.
     public func deleteFolder(_ id: Int64) throws {
-        try db.run("DELETE FROM folder WHERE id = ?", [.int(id)])
+        try db.transaction {
+            let members = try db.query("SELECT id FROM podcast WHERE folder_id = ?", [.int(id)]).map { $0.int("id")! }
+            try file(members, in: nil)
+            try db.run("DELETE FROM folder WHERE id = ?", [.int(id)])
+        }
     }
 
     /// Nil unfiles.
@@ -248,14 +258,65 @@ public final class Library: @unchecked Sendable {
         try move(podcastIDs: [podcastID], to: folderID)
     }
 
-    /// One commit, for filing many at once.
+    /// They go last in their new list, keeping the order they had.
     public func move(podcastIDs: [Int64], to folderID: Int64?) throws {
+        try db.transaction { try file(podcastIDs, in: folderID) }
+    }
+
+    private func file(_ podcastIDs: [Int64], in folderID: Int64?) throws {
+        for id in try inOrder(podcastIDs, table: "podcast") {
+            try db.run("UPDATE podcast SET folder_id = ?, position = \(Self.last("podcast")) WHERE id = ?",
+                       [folderID.map(SQLValue.int) ?? .null, .int(id)])
+        }
+    }
+
+    public func reorderFolders(_ ids: [Int64]) throws {
+        try reorder(ids, table: "folder")
+    }
+
+    /// One list at a time: the folder's podcasts, or the unfiled ones. They
+    /// trade positions among themselves, so other lists keep their order.
+    public func reorderPodcasts(_ ids: [Int64]) throws {
+        try reorder(ids, table: "podcast")
+    }
+
+    /// A one-time sort of one list, as a starting point for manual order.
+    public func sortPodcastsAlphabetically(in folderID: Int64?) throws {
+        try reorderPodcasts(podcasts().filter { $0.folderID == folderID }
+            .sorted { Self.alphabetical($0.title, $1.title) }.map(\.id))
+    }
+
+    public func sortFoldersAlphabetically() throws {
+        try reorderFolders(folders().sorted { Self.alphabetical($0.name, $1.name) }.map(\.id))
+    }
+
+    /// As Finder sorts: case, accents and numbers as a person reads them.
+    public static func alphabetical(_ a: String, _ b: String) -> Bool {
+        a.localizedStandardCompare(b) == .orderedAscending
+    }
+
+    /// Ids that are gone or repeated are skipped: a list can be stale.
+    private func reorder(_ ids: [Int64], table: String) throws {
         try db.transaction {
-            for id in podcastIDs {
-                try db.run("UPDATE podcast SET folder_id = ? WHERE id = ?", [folderID.map(SQLValue.int) ?? .null, .int(id)])
+            let rows = try db.query("SELECT id, position FROM \(table) WHERE id IN (\(Self.list(ids))) ORDER BY position",
+                                    ids.map(SQLValue.int))
+            let known = Set(rows.map { $0.int("id")! })
+            var seen = Set<Int64>()
+            let order = ids.filter { known.contains($0) && seen.insert($0).inserted }
+            for (id, slot) in zip(order, rows.map { $0.int("position")! }) {
+                try db.run("UPDATE \(table) SET position = ? WHERE id = ?", [.int(slot), .int(id)])
             }
         }
     }
+
+    private func inOrder(_ ids: [Int64], table: String) throws -> [Int64] {
+        try db.query("SELECT id FROM \(table) WHERE id IN (\(Self.list(ids))) ORDER BY position", ids.map(SQLValue.int))
+            .map { $0.int("id")! }
+    }
+
+    private static func list(_ ids: [Int64]) -> String { ids.map { _ in "?" }.joined(separator: ", ") }
+
+    private static func last(_ table: String) -> String { "(SELECT COALESCE(MAX(position), 0) + 1 FROM \(table))" }
 
     /// Another folder already has this name, as uniqueness compares names.
     public func isFolderNameTaken(_ name: String, except id: Int64? = nil) throws -> Bool {

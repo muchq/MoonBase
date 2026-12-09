@@ -36,7 +36,7 @@ struct FolderView: View {
         List {
             ForEach(entry?.podcasts ?? []) { podcast in
                 NavigationLink(value: podcast.id) { PodcastRow(podcast: podcast) }
-                    .contextMenu { MoveToFolderMenu(podcast: podcast) }
+                    .contextMenu { PodcastActions(podcast: podcast) }
                     .swipeActions {
                         Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
                     }
@@ -44,6 +44,7 @@ struct FolderView: View {
                         Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
                     }
             }
+            .onMove { model.reorderPodcasts((entry?.podcasts ?? []).map(\.id).moving($0, to: $1)) }
         }
         .listStyle(.plain)
         .overlay {
@@ -60,6 +61,7 @@ struct FolderView: View {
             if let folder = entry?.folder {
                 Menu {
                     Button("Add Podcasts…", systemImage: "plus") { adding = true }
+                    Button("Sort A–Z", systemImage: "arrow.up.arrow.down") { model.sortPodcastsAlphabetically(in: folder.id) }
                     Button("Rename", systemImage: "pencil") { renaming = true }
                     Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = folder }
                 } label: {
@@ -83,11 +85,16 @@ struct AddPodcastsSheet: View {
     @Environment(\.dismiss) private var dismiss
     let folderID: Int64
     @State private var selection = Set<Int64>()
+    @State private var query = ""
 
     var body: some View {
         let names = Dictionary(uniqueKeysWithValues: model.folders.map { ($0.id, $0.name) })
         NavigationStack {
-            List(model.podcasts.filter { $0.folderID != folderID }, selection: $selection) { podcast in
+            // A picker, not an arrangement: A–Z, searchable.
+            let candidates = model.podcasts
+                .filter { $0.folderID != folderID && (query.isEmpty || $0.title.localizedStandardContains(query)) }
+                .sorted { Library.alphabetical($0.title, $1.title) }
+            List(candidates, selection: $selection) { podcast in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(podcast.title).lineLimit(2)
                     if let name = podcast.folderID.flatMap({ names[$0] }) {
@@ -96,6 +103,7 @@ struct AddPodcastsSheet: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
+            .searchable(text: $query)
             .navigationTitle("Add Podcasts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -109,6 +117,17 @@ struct AddPodcastsSheet: View {
                 }
             }
         }
+    }
+}
+
+/// A podcast row's long-press menu.
+struct PodcastActions: View {
+    @Environment(AppModel.self) private var model
+    let podcast: Podcast
+
+    var body: some View {
+        MoveToFolderMenu(podcast: podcast)
+        Button("Unsubscribe", systemImage: "trash", role: .destructive) { model.unsubscribe(podcast) }
     }
 }
 

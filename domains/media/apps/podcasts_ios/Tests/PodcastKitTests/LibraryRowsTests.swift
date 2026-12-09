@@ -1,0 +1,66 @@
+import XCTest
+@testable import PodcastKit
+
+/// The library is one list, folders then unfiled podcasts, and one drag
+/// reorders it: SwiftUI fires only the first of two `onMove`s in a List.
+final class LibraryRowsTests: XCTestCase {
+    private var library: Library!
+    private var shelf: Shelf { Shelf(folders: try! library.folders(), podcasts: try! library.podcasts()) }
+
+    override func setUpWithError() throws {
+        library = try Library(database: Database(path: ":memory:"))
+        for name in ["A", "B"] { try library.createFolder(named: name) }
+        for name in ["x", "y", "z"] { try library.addPodcast(feedURL: URL(string: "https://x.test/\(name)")!, title: name) }
+    }
+
+    /// Applies a drag the way the library screen does.
+    private func drag(_ offsets: IndexSet, to destination: Int) throws {
+        let order = shelf.moving(offsets, to: destination)
+        try library.reorderFolders(order.folders)
+        try library.reorderPodcasts(order.unfiled)
+    }
+
+    private var names: [String] {
+        shelf.rows.map {
+            switch $0 {
+            case .folder(let entry): entry.folder.name
+            case .podcast(let podcast): podcast.title
+            }
+        }
+    }
+
+    func testRowsAreFoldersThenUnfiledPodcasts() {
+        XCTAssertEqual(names, ["A", "B", "x", "y", "z"])
+        XCTAssertEqual(Set(shelf.rows.map(\.id)).count, 5, "a folder and a podcast may share a numeric id")
+    }
+
+    func testDraggingAnUnfiledPodcast() throws {
+        try drag([4], to: 2)
+        XCTAssertEqual(names, ["A", "B", "z", "x", "y"])
+        try drag([2], to: 5)
+        XCTAssertEqual(names, ["A", "B", "x", "y", "z"])
+    }
+
+    func testDraggingAFolder() throws {
+        try drag([1], to: 0)
+        XCTAssertEqual(names, ["B", "A", "x", "y", "z"])
+    }
+
+    func testAPodcastDroppedAmongFoldersGoesFirstInUnfiled() throws {
+        try drag([3], to: 0)
+        XCTAssertEqual(names, ["A", "B", "y", "x", "z"])
+    }
+
+    func testAFolderDroppedAmongPodcastsGoesLastInFolders() throws {
+        try drag([0], to: 5)
+        XCTAssertEqual(names, ["B", "A", "x", "y", "z"])
+    }
+
+    func testMovingFollowsOnMoveArithmetic() {
+        XCTAssertEqual(["a", "b", "c"].moving([0], to: 2), ["b", "a", "c"])
+        XCTAssertEqual(["a", "b", "c"].moving([0], to: 3), ["b", "c", "a"])
+        XCTAssertEqual(["a", "b", "c"].moving([2], to: 0), ["c", "a", "b"])
+        XCTAssertEqual(["a", "b", "c", "d"].moving([0, 2], to: 4), ["b", "d", "a", "c"])
+        XCTAssertEqual(["a", "b", "c", "d"].moving([1, 3], to: 0), ["b", "d", "a", "c"])
+    }
+}

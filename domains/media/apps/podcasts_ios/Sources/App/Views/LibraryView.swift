@@ -8,28 +8,41 @@ struct LibraryView: View {
     @State private var importing = false
     @State private var showingDownloads = false
     @State private var folderToDelete: Folder?
+    @State private var renaming = false
+    @State private var folderToRename: Folder?
 
     var body: some View {
         NavigationStack {
             let shelf = model.shelf
             List {
-                ForEach(shelf.folders) { entry in
-                    NavigationLink(value: FolderRoute(id: entry.id)) {
-                        FolderRow(entry: entry)
-                    }
-                    .swipeActions(allowsFullSwipe: false) {
-                        Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
+                // One ForEach: a List fires only the first of several onMoves.
+                ForEach(shelf.rows) { row in
+                    switch row {
+                    case .folder(let entry):
+                        NavigationLink(value: FolderRoute(id: entry.id)) {
+                            FolderRow(entry: entry)
+                        }
+                        .contextMenu {
+                            Button("Rename", systemImage: "pencil") {
+                                folderToRename = entry.folder
+                                renaming = true
+                            }
+                            Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = entry.folder }
+                        }
+                        .swipeActions(allowsFullSwipe: false) {
+                            Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
+                        }
+                    case .podcast(let podcast):
+                        NavigationLink(value: podcast.id) {
+                            PodcastRow(podcast: podcast)
+                        }
+                        .contextMenu { PodcastActions(podcast: podcast) }
+                        .swipeActions {
+                            Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                        }
                     }
                 }
-                ForEach(shelf.unfiled) { podcast in
-                    NavigationLink(value: podcast.id) {
-                        PodcastRow(podcast: podcast)
-                    }
-                    .contextMenu { MoveToFolderMenu(podcast: podcast) }
-                    .swipeActions {
-                        Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
-                    }
-                }
+                .onMove { model.reorder(shelf.moving($0, to: $1)) }
             }
             .listStyle(.plain)
             .overlay {
@@ -52,7 +65,7 @@ struct LibraryView: View {
             .navigationDestination(isPresented: $searching) { SearchView() }
             .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .topBarLeading) {
                     if model.isRefreshing { ProgressView() }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -60,6 +73,10 @@ struct LibraryView: View {
                     Menu {
                         Button("Downloads", systemImage: "arrow.down.circle") { showingDownloads = true }
                         Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
+                        Button("Sort Folders A–Z", systemImage: "arrow.up.arrow.down") { model.sortFoldersAlphabetically() }
+                        Button("Sort Unfiled A–Z", systemImage: "arrow.up.arrow.down") {
+                            model.sortPodcastsAlphabetically(in: nil)
+                        }
                         Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")
@@ -68,6 +85,9 @@ struct LibraryView: View {
                 }
             }
             .deleteFolderConfirmation($folderToDelete)
+            .folderNameAlert("Rename Folder", isPresented: $renaming, initial: folderToRename?.name ?? "", renaming: folderToRename?.id) { name in
+                if let folder = folderToRename { model.renameFolder(folder, to: name) }
+            }
             .refreshable { await model.refreshAll() }
             .safeAreaInset(edge: .bottom) { MiniPlayer() }
         }

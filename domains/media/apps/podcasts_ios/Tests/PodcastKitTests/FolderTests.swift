@@ -12,10 +12,10 @@ final class FolderTests: XCTestCase {
         try library.addPodcast(feedURL: URL(string: "https://x.test/\(name)")!, title: name)
     }
 
-    func testFoldersAreListedByName() throws {
+    func testFoldersKeepTheOrderTheyWereMadeIn() throws {
         try library.createFolder(named: "News")
         try library.createFolder(named: "comedy")
-        XCTAssertEqual(try library.folders().map(\.name), ["comedy", "News"])
+        XCTAssertEqual(try library.folders().map(\.name), ["News", "comedy"])
     }
 
     func testFolderNamesAreTrimmedAndRequired() throws {
@@ -61,14 +61,6 @@ final class FolderTests: XCTestCase {
         XCTAssertThrowsError(try library.createFolder(named: "Cafe\u{301}")) {
             XCTAssertEqual($0 as? FolderError, .nameTaken)
         }
-    }
-
-    func testNonASCIINamesSortAlphabetically() throws {
-        try library.createFolder(named: "Zeitgeist")
-        try library.createFolder(named: "Ärzte")
-        try library.createFolder(named: "Folder 10")
-        try library.createFolder(named: "Folder 9")
-        XCTAssertEqual(try library.folders().map(\.name), ["Ärzte", "Folder 9", "Folder 10", "Zeitgeist"])
     }
 
     func testMovingSeveralPodcastsFilesThemAll() throws {
