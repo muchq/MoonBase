@@ -83,12 +83,32 @@ final class FolderUITests: XCTestCase {
 
         XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 10))
         drag(text("Night Sky", in: app), onto: text("Slow Cooking", in: app))
+        capture("09-unfiled-drag")
         assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
         drag(text("Trail Miles", in: app), onto: text("Night Sky", in: app))
         assertOrder(["Trail Miles", "Night Sky", "Slow Cooking"], in: app)
 
         app.buttons["library-menu"].tap()
         app.buttons["Sort Unfiled A–Z"].tap()
+        assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
+    }
+
+    func testDiagnosticUnfiledDragVariants() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo"]
+        app.launch()
+
+        XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 10))
+        continueAfterFailure = true
+        let source = text("Night Sky", in: app)
+        let target = text("Slow Cooking", in: app)
+        NSLog("diag source=\(source.elementType.rawValue) \(source.frame) label=\(source.label)")
+        NSLog("diag comedy=\(text("Comedy", in: app).elementType.rawValue) \(text("Comedy", in: app).frame)")
+        NSLog("diag tree=\(app.debugDescription)")
+        source.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+            .press(forDuration: 0.6, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.1)),
+                   withVelocity: .default, thenHoldForDuration: 1.0)
+        capture("11-variant-drag")
         assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
     }
 
