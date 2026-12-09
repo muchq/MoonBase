@@ -72,6 +72,24 @@ final class PlayerTests: XCTestCase {
         XCTAssertEqual(player.current?.id, a.id)
     }
 
+    /// A transcript or search hit: play there, without reloading what is
+    /// already current.
+    func testPlayFromAPosition() throws {
+        try player.play(a, from: 300)
+        XCTAssertEqual(engine.loaded?.0, a.audioURL)
+        XCTAssertEqual(engine.currentTime, 300)
+        player.pause()
+        engine.loaded = nil
+        try player.play(a, from: 30)
+        XCTAssertNil(engine.loaded, "no reload")
+        XCTAssertEqual(engine.currentTime, 30)
+        XCTAssertTrue(player.isPlaying)
+        try player.setPlayed(true, episodeID: b.id)
+        try player.play(b, from: 50)
+        XCTAssertEqual(engine.loaded?.0, b.audioURL)
+        XCTAssertEqual(engine.currentTime, 50, "a played episode starts where asked, not over")
+    }
+
     func testPlayLoadsWhatTheSourceResolves() throws {
         let local = URL(fileURLWithPath: "/downloads/1.mp3")
         player.source = { _ in local }

@@ -10,6 +10,7 @@ final class DemoLibraryTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(shelf.folders.count, 2)
         XCTAssertTrue(shelf.folders.allSatisfy { !$0.podcasts.isEmpty })
         XCTAssertFalse(shelf.unfiled.isEmpty, "the Add Podcasts sheet needs candidates")
+        XCTAssertFalse(try library.searchTranscripts("telescope").isEmpty, "transcript search has something to find")
         for podcast in try library.podcasts() {
             XCTAssertFalse(try library.episodes(podcastID: podcast.id).isEmpty, podcast.title)
         }

@@ -20,6 +20,9 @@ iPhone podcast player. Plan and milestones: #1816.
 - `Sources/PodcastKit/Transcript.swift` — transcripts: VTT and SRT cues
   (read by content, not by declared type), stored per episode and searched
   through FTS5; a fetcher tries an episode's publisher links, VTT first.
+  Opening a transcript fetches it if needed; downloaded episodes get theirs
+  ahead, on refresh. Search matches every word, the last as a prefix from
+  three characters.
 - `Sources/App` — SwiftUI, `AVPlayer`, Now Playing and remote commands, and the
   background `URLSession` that moves download bytes.
   No edit mode: rows drag to reorder, and a long press opens a row's actions

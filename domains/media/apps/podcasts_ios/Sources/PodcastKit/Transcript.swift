@@ -176,3 +176,30 @@ public struct TranscriptFetcher: Sendable {
         return nil
     }
 }
+
+/// What the app opens: the stored transcript, else the publisher's, stored
+/// once fetched.
+public struct Transcripts: Sendable {
+    private let library: Library
+    private let fetcher: TranscriptFetcher
+
+    public init(library: Library, client: HTTPClient) {
+        self.library = library
+        fetcher = TranscriptFetcher(client: client)
+    }
+
+    public func load(_ episode: Episode) async throws -> Transcript? {
+        if let stored = try library.transcript(episodeID: episode.id) { return stored }
+        guard let cues = try await fetcher.fetch(episode.transcripts) else { return nil }
+        try library.saveTranscript(cues, episodeID: episode.id, source: .publisher)
+        return try library.transcript(episodeID: episode.id)
+    }
+
+    /// Ahead of opening, so downloaded episodes have theirs offline. Stops
+    /// at the first network failure.
+    public func prefetch(_ episodes: [Episode]) async throws {
+        for episode in episodes {
+            _ = try await load(episode)
+        }
+    }
+}

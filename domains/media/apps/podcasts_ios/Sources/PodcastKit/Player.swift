@@ -69,6 +69,12 @@ public final class Player {
         resume()
     }
 
+    /// From a transcript or search hit: `play`, then there.
+    public func play(_ episode: Episode, from position: TimeInterval) throws {
+        try play(episode)
+        seek(to: position)
+    }
+
     /// Marks any episode played or unplayed, keeping the current one in step
     /// so `tick` neither overwrites nor ignores the change.
     public func setPlayed(_ played: Bool, episodeID: Int64) throws {

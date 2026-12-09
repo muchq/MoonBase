@@ -10,6 +10,7 @@ struct MiniPlayer: View {
             HStack(spacing: 12) {
                 Artwork(url: episode.artworkURL ?? model.podcast(id: episode.podcastID)?.artworkURL, size: 44)
                 Text(episode.title).font(.subheadline).lineLimit(2)
+                    .accessibilityIdentifier("mini-player-title")
                 Spacer()
                 Button { model.togglePlayPause() } label: {
                     Image(systemName: model.player.isPlaying ? "pause.fill" : "play.fill").font(.title2)
@@ -29,6 +30,7 @@ struct MiniPlayer: View {
 struct PlayerView: View {
     @Environment(AppModel.self) private var model
     @State private var scrubbing: TimeInterval?
+    @State private var showingTranscript = false
 
     var body: some View {
         if let episode = model.player.current {
@@ -55,14 +57,21 @@ struct PlayerView: View {
                         Image(systemName: "goforward.30").font(.title)
                     }
                 }
-                Button { model.cycleSpeed() } label: {
-                    Text(model.player.speed.formatted(.number.precision(.fractionLength(0...1))) + "×")
-                        .font(.headline.monospacedDigit())
+                HStack(spacing: 16) {
+                    Button { model.cycleSpeed() } label: {
+                        Text(model.player.speed.formatted(.number.precision(.fractionLength(0...1))) + "×")
+                            .font(.headline.monospacedDigit())
+                    }
+                    Button("Transcript", systemImage: "text.quote") { showingTranscript = true }
                 }
                 .buttonStyle(.bordered)
             }
             .padding()
             .presentationDragIndicator(.visible)
+            .sheet(isPresented: $showingTranscript) {
+                NavigationStack { TranscriptView(episode: episode) }
+                    .presentationDragIndicator(.visible)
+            }
         }
     }
 

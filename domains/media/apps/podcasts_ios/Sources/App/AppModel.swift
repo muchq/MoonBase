@@ -11,6 +11,7 @@ final class AppModel {
     let player: Player
     let search: Search
     let downloads: Downloads
+    let transcripts: Transcripts
     private(set) var podcasts: [Podcast] = []
     private(set) var folders: [Folder] = []
     private(set) var isRefreshing = false
@@ -48,6 +49,7 @@ final class AppModel {
         refresher = Refresher(library: library, client: client)
         fetcher = FeedFetcher(client: client)
         search = Search(directory: PodcastDirectory(client: client))
+        transcripts = Transcripts(library: library, client: client)
         // AVEngine delivers both on the main queue.
         engine.onTick = { [weak self] in MainActor.assumeIsolated { self?.tick() } }
         engine.onFinish = { [weak self] in MainActor.assumeIsolated { self?.didFinish() } }
@@ -56,7 +58,10 @@ final class AppModel {
         transport.attach(downloads)
         nowPlaying = NowPlaying(model: self)
         reload()
-        Task { await syncDownloads() }
+        Task {
+            await syncDownloads()
+            await prefetchTranscripts()
+        }
     }
 
     // MARK: library
@@ -125,6 +130,7 @@ final class AppModel {
         isRefreshing = false
         reload()
         await syncDownloads()
+        await prefetchTranscripts()
     }
 
     func unsubscribe(_ podcast: Podcast) {
@@ -314,6 +320,18 @@ final class AppModel {
         }
     }
 
+    // MARK: transcripts
+
+    func searchTranscripts(_ query: String) -> [TranscriptHit] {
+        (try? library.searchTranscripts(query)) ?? []
+    }
+
+    /// Offline is fine: what's missing is fetched on the next refresh, or
+    /// when the transcript is opened.
+    private func prefetchTranscripts() async {
+        try? await transcripts.prefetch(downloadedEpisodes())
+    }
+
     // MARK: playback
 
     func play(_ episode: Episode) {
@@ -324,6 +342,22 @@ final class AppModel {
             errorMessage = "Couldn't play: \(error.localizedDescription)"
         }
         libraryChanged()
+    }
+
+    /// From a transcript line or search hit.
+    func play(_ episode: Episode, from position: TimeInterval) {
+        do {
+            try AudioSession.activate()
+            try player.play(episode, from: position)
+        } catch {
+            errorMessage = "Couldn't play: \(error.localizedDescription)"
+        }
+        libraryChanged()
+    }
+
+    func play(_ hit: TranscriptHit) {
+        guard let episode = try? library.episode(id: hit.episodeID) else { return }
+        play(episode, from: hit.start)
     }
 
     func togglePlayPause() {

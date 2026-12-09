@@ -315,3 +315,68 @@ final class TranscriptFetcherTests: XCTestCase {
         XCTAssertTrue(http.requests.isEmpty)
     }
 }
+
+/// What the app opens: a stored transcript, else the publisher's.
+final class TranscriptsTests: XCTestCase {
+    private let http = FakeHTTP()
+    private var library: Library!
+    private var transcripts: Transcripts!
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let vtt = "WEBVTT\n\n00:05.000 --> 00:06.000\nsecond\n\n00:01.000 --> 00:02.000\nfirst\n"
+
+    override func setUpWithError() throws {
+        library = try Library(database: Database(path: ":memory:"))
+        transcripts = Transcripts(library: library, client: http)
+    }
+
+    private func episodes(_ links: [String: String?]) throws -> [Episode] {
+        let podcast = try library.addPodcast(feedURL: URL(string: "https://x.test/feed.xml")!, title: "Show")
+        let parsed = links.keys.sorted().map { guid in
+            ParsedEpisode(guid: guid, title: guid, summary: nil, audioURL: URL(string: "https://x.test/\(guid).mp3")!,
+                          audioType: nil, audioLength: nil, duration: nil, publishedAt: now, artworkURL: nil,
+                          transcripts: links[guid]!.map { [TranscriptLink(url: URL(string: "https://x.test/\($0)")!, type: "text/vtt", language: nil)] } ?? [])
+        }
+        try library.apply(ParsedFeed(title: "Show", author: nil, episodes: parsed), to: podcast, validators: Validators(), at: now)
+        return try library.episodes(podcastID: podcast).sorted { $0.guid < $1.guid }
+    }
+
+    func testAStoredTranscriptNeedsNoNetwork() async throws {
+        let episode = try episodes(["a": "a.vtt"])[0]
+        try library.saveTranscript([Cue(start: 0, end: 1, text: "mine")], episodeID: episode.id, source: .onDevice)
+        let loaded = try await transcripts.load(episode)
+        XCTAssertEqual(loaded?.cues.map(\.text), ["mine"])
+        XCTAssertTrue(http.requests.isEmpty)
+    }
+
+    func testThePublishersIsFetchedOnceAndKeptInTimeOrder() async throws {
+        let episode = try episodes(["a": "a.vtt"])[0]
+        http.serve(URL(string: "https://x.test/a.vtt")!, body: vtt)
+        let loaded = try await transcripts.load(episode)
+        XCTAssertEqual(loaded?.source, .publisher)
+        XCTAssertEqual(loaded?.cues.map(\.text), ["first", "second"])
+        let again = try await transcripts.load(episode)
+        XCTAssertEqual(again, loaded)
+        XCTAssertEqual(http.requests.count, 1)
+    }
+
+    func testNoPublisherTranscriptIsNil() async throws {
+        let episode = try episodes(["a": nil])[0]
+        let loaded = try await transcripts.load(episode)
+        XCTAssertNil(loaded)
+        XCTAssertNil(try library.transcriptSource(episodeID: episode.id))
+    }
+
+    func testPrefetchSkipsWhatIsStoredAndStopsWhenOffline() async throws {
+        let all = try episodes(["a": "a.vtt", "b": "b.vtt", "c": "c.vtt", "d": "d.vtt"])
+        try library.saveTranscript([Cue(start: 0, end: 1, text: "kept")], episodeID: all[0].id, source: .onDevice)
+        http.serve(URL(string: "https://x.test/b.vtt")!, body: vtt)
+        http.fail(URL(string: "https://x.test/c.vtt")!, URLError(.notConnectedToInternet))
+        do {
+            try await transcripts.prefetch(all)
+            XCTFail("expected a throw")
+        } catch {}
+        XCTAssertEqual(http.requests.map(\.url.lastPathComponent), ["b.vtt", "c.vtt"])
+        XCTAssertEqual(try library.transcript(episodeID: all[0].id)?.cues.map(\.text), ["kept"])
+        XCTAssertEqual(try library.transcriptSource(episodeID: all[1].id), .publisher)
+    }
+}
