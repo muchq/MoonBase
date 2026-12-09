@@ -8,9 +8,7 @@ final class FolderUITests: XCTestCase {
     }
 
     func testFilingPodcastsInAFolder() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo"]
-        app.launch()
+        let app = launch()
 
         XCTAssertTrue(text("Tech", in: app).waitForExistence(timeout: 10))
         XCTAssertTrue(text("Slow Cooking", in: app).exists, "unfiled podcasts follow the folders")
@@ -45,9 +43,7 @@ final class FolderUITests: XCTestCase {
     }
 
     func testATakenFolderNameCannotBeSaved() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo"]
-        app.launch()
+        let app = launch()
 
         XCTAssertTrue(text("News", in: app).waitForExistence(timeout: 10))
         app.buttons["library-menu"].tap()
@@ -64,9 +60,7 @@ final class FolderUITests: XCTestCase {
     }
 
     func testReorderingFoldersByDraggingWithoutEditMode() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo"]
-        app.launch()
+        let app = launch()
 
         XCTAssertTrue(text("Comedy", in: app).waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Edit"].exists, "no edit mode: rows drag directly")
@@ -80,9 +74,7 @@ final class FolderUITests: XCTestCase {
     /// share one ForEach and one onMove, and LibraryRowsTests covers how a
     /// drag splits into each kind's order.
     func testSortingUnfiledPodcasts() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo"]
-        app.launch()
+        let app = launch()
 
         XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 10))
         assertOrder(["Slow Cooking", "Trail Miles", "Night Sky"], in: app)
@@ -92,9 +84,7 @@ final class FolderUITests: XCTestCase {
     }
 
     func testDraggingPodcastsInsideAFolder() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo"]
-        app.launch()
+        let app = launch()
 
         XCTAssertTrue(text("News", in: app).waitForExistence(timeout: 10))
         text("News", in: app).tap()
@@ -105,9 +95,7 @@ final class FolderUITests: XCTestCase {
     }
 
     func testAddPodcastsListsAlphabeticallyAndSearches() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo"]
-        app.launch()
+        let app = launch()
 
         XCTAssertTrue(text("Tech", in: app).waitForExistence(timeout: 10))
         text("Tech", in: app).tap()
@@ -123,9 +111,7 @@ final class FolderUITests: XCTestCase {
     }
 
     func testLongPressingAPodcastOffersItsActions() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo"]
-        app.launch()
+        let app = launch()
 
         XCTAssertTrue(text("Slow Cooking", in: app).waitForExistence(timeout: 10))
         text("Slow Cooking", in: app).press(forDuration: 1.0)
@@ -138,9 +124,7 @@ final class FolderUITests: XCTestCase {
     }
 
     func testLongPressingAFolderOffersItsActions() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo"]
-        app.launch()
+        let app = launch()
 
         XCTAssertTrue(text("News", in: app).waitForExistence(timeout: 10))
         text("News", in: app).press(forDuration: 1.0)
@@ -168,6 +152,14 @@ final class FolderUITests: XCTestCase {
     }
 
     /// A row's text, alone or as the start of the row's combined label.
+    /// The seeded demo library, animations off.
+    private func launch() -> XCUIApplication {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launch()
+        return app
+    }
+
     private func text(_ label: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", label, label + ","))
