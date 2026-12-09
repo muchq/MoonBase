@@ -19,8 +19,8 @@ iPhone podcast player. Plan and milestones: #1816.
   one-time sort of one list, as a starting point.
 - `Sources/App` — SwiftUI, `AVPlayer`, Now Playing and remote commands, and the
   background `URLSession` that moves download bytes.
-  No edit mode: rows drag to reorder, a podcast drags onto a folder to file
-  it, and a long press opens a row's actions.
+  No edit mode: rows drag to reorder, and a long press opens a row's actions
+  (Move to Folder, Unsubscribe; Rename, Delete for a folder).
   iOS only.
 
 ## Testing

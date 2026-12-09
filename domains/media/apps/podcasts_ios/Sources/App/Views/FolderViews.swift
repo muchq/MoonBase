@@ -131,18 +131,6 @@ struct PodcastActions: View {
     }
 }
 
-/// A dragged podcast row, as text a folder row accepts. The prefix keeps a
-/// stray text drop from filing whatever podcast its digits name.
-enum PodcastDrag {
-    static func provider(_ id: Int64) -> NSItemProvider {
-        NSItemProvider(object: "podcast:\(id)" as NSString)
-    }
-
-    static func id(_ text: String) -> Int64? {
-        text.hasPrefix("podcast:") ? Int64(text.dropFirst("podcast:".count)) : nil
-    }
-}
-
 /// Files a podcast in one folder, a new one, or none.
 struct MoveToFolderMenu: View {
     @Environment(AppModel.self) private var model

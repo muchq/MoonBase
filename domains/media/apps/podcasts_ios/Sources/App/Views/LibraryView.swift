@@ -29,11 +29,6 @@ struct LibraryView: View {
                     .swipeActions(allowsFullSwipe: false) {
                         Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
                     }
-                    .dropDestination(for: String.self) { items, _ in
-                        let ids = items.compactMap(PodcastDrag.id)
-                        model.move(ids, to: entry.id)
-                        return !ids.isEmpty
-                    }
                 }
                 .onMove { model.reorderFolders(shelf.folders.map(\.id).moving($0, to: $1)) }
                 ForEach(shelf.unfiled) { podcast in
@@ -41,7 +36,6 @@ struct LibraryView: View {
                         PodcastRow(podcast: podcast)
                     }
                     .contextMenu { PodcastActions(podcast: podcast) }
-                    .itemProvider { PodcastDrag.provider(podcast.id) }
                     .swipeActions {
                         Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
                     }

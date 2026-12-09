@@ -76,18 +76,6 @@ final class FolderUITests: XCTestCase {
         XCTAssertLessThan(text("Comedy", in: app).frame.minY, text("News", in: app).frame.minY)
     }
 
-    func testDraggingAPodcastOntoAFolderFilesIt() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo"]
-        app.launch()
-
-        XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 10))
-        XCTAssertTrue(text("Comedy, 1 podcast", in: app).exists, "seeded")
-        drag(text("Night Sky", in: app), onto: text("Comedy", in: app))
-        XCTAssertTrue(text("Comedy, 2 podcasts", in: app).waitForExistence(timeout: 5))
-        XCTAssertFalse(text("Night Sky", in: app).exists, "filed podcasts leave the unfiled list")
-    }
-
     func testLongPressingAPodcastOffersItsActions() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo"]
