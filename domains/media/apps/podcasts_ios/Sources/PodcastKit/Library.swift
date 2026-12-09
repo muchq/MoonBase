@@ -67,7 +67,7 @@ public struct Episode: Identifiable, Equatable, Sendable {
 /// `Database`; it holds no other state. Episodes are keyed by
 /// (podcast, guid); a feed dropping an episode does not delete it.
 public final class Library: @unchecked Sendable {
-    private let db: Database
+    let db: Database
 
     /// Append-only: a shipped step is never edited.
     static let migrations = [
@@ -117,6 +117,29 @@ public final class Library: @unchecked Sendable {
         UPDATE podcast SET position = id;
         ALTER TABLE folder ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
         UPDATE folder SET position = id;
+        """,
+        """
+        CREATE TABLE transcript(
+            episode_id INTEGER PRIMARY KEY REFERENCES episode(id) ON DELETE CASCADE,
+            source TEXT NOT NULL,
+            created_at REAL NOT NULL
+        );
+        CREATE TABLE cue(
+            id INTEGER PRIMARY KEY,
+            episode_id INTEGER NOT NULL REFERENCES transcript(episode_id) ON DELETE CASCADE,
+            start REAL NOT NULL,
+            end REAL NOT NULL,
+            speaker TEXT,
+            text TEXT NOT NULL
+        );
+        CREATE INDEX cue_by_episode ON cue(episode_id, start);
+        CREATE VIRTUAL TABLE cue_text USING fts5(text, content = 'cue', content_rowid = 'id');
+        CREATE TRIGGER cue_added AFTER INSERT ON cue BEGIN
+            INSERT INTO cue_text(rowid, text) VALUES (new.id, new.text);
+        END;
+        CREATE TRIGGER cue_removed AFTER DELETE ON cue BEGIN
+            INSERT INTO cue_text(cue_text, rowid, text) VALUES ('delete', old.id, old.text);
+        END;
         """,
     ]
 
