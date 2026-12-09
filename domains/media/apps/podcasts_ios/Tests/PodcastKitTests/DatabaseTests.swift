@@ -67,6 +67,18 @@ final class DatabaseTests: XCTestCase {
 
     // MARK: migrations
 
+    func testConstraintViolationsAreRecognised() throws {
+        let db = try Database(path: ":memory:")
+        try db.execute("CREATE TABLE t(x TEXT UNIQUE)")
+        try db.run("INSERT INTO t VALUES ('a')")
+        XCTAssertThrowsError(try db.run("INSERT INTO t VALUES ('a')")) {
+            XCTAssertEqual(($0 as? DatabaseError)?.isConstraintViolation, true)
+        }
+        XCTAssertThrowsError(try db.run("INSERT INTO missing VALUES (1)")) {
+            XCTAssertEqual(($0 as? DatabaseError)?.isConstraintViolation, false)
+        }
+    }
+
     private func tempPath() -> String {
         FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite").path
     }

@@ -1,0 +1,199 @@
+import PodcastKit
+import SwiftUI
+
+struct FolderRoute: Hashable {
+    let id: Int64
+}
+
+struct FolderRow: View {
+    let entry: Shelf.Entry
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "folder.fill")
+                .font(.title2).foregroundStyle(.tint)
+                .frame(width: 56, height: 56)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.folder.name).font(.headline).lineLimit(2)
+                Text(entry.podcasts.count == 1 ? "1 podcast" : "\(entry.podcasts.count) podcasts")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct FolderView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let folderID: Int64
+    @State private var renaming = false
+    @State private var adding = false
+    @State private var folderToDelete: Folder?
+
+    var body: some View {
+        let entry = model.shelf.folders.first { $0.id == folderID }
+        List {
+            ForEach(entry?.podcasts ?? []) { podcast in
+                NavigationLink(value: podcast.id) { PodcastRow(podcast: podcast) }
+                    .contextMenu { MoveToFolderMenu(podcast: podcast) }
+                    .swipeActions {
+                        Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                    }
+                    .swipeActions(edge: .leading) {
+                        Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
+                    }
+            }
+        }
+        .listStyle(.plain)
+        .overlay {
+            if entry?.podcasts.isEmpty ?? false {
+                ContentUnavailableView {
+                    Label("Empty Folder", systemImage: "folder")
+                } actions: {
+                    Button("Add Podcasts") { adding = true }
+                }
+            }
+        }
+        .navigationTitle(entry?.folder.name ?? "")
+        .toolbar {
+            if let folder = entry?.folder {
+                Menu {
+                    Button("Add Podcasts…", systemImage: "plus") { adding = true }
+                    Button("Rename", systemImage: "pencil") { renaming = true }
+                    Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = folder }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityIdentifier("folder-menu")
+            }
+        }
+        .folderNameAlert("Rename Folder", isPresented: $renaming, initial: entry?.folder.name ?? "", renaming: folderID) { name in
+            if let folder = entry?.folder { model.renameFolder(folder, to: name) }
+        }
+        .deleteFolderConfirmation($folderToDelete) { dismiss() }
+        .sheet(isPresented: $adding) { AddPodcastsSheet(folderID: folderID) }
+        .safeAreaInset(edge: .bottom) { MiniPlayer() }
+    }
+}
+
+/// Files many podcasts at once: an OPML import arrives unfiled.
+struct AddPodcastsSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let folderID: Int64
+    @State private var selection = Set<Int64>()
+
+    var body: some View {
+        let names = Dictionary(uniqueKeysWithValues: model.folders.map { ($0.id, $0.name) })
+        NavigationStack {
+            List(model.podcasts.filter { $0.folderID != folderID }, selection: $selection) { podcast in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(podcast.title).lineLimit(2)
+                    if let name = podcast.folderID.flatMap({ names[$0] }) {
+                        Label(name, systemImage: "folder").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Add Podcasts")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(selection.isEmpty ? "Add" : "Add \(selection.count)") {
+                        model.move(Array(selection), to: folderID)
+                        dismiss()
+                    }
+                    .disabled(selection.isEmpty)
+                }
+            }
+        }
+    }
+}
+
+/// Files a podcast in one folder, a new one, or none.
+struct MoveToFolderMenu: View {
+    @Environment(AppModel.self) private var model
+    let podcast: Podcast
+
+    var body: some View {
+        Menu("Move to Folder", systemImage: "folder") {
+            ForEach(model.folders) { folder in
+                Button(folder.name, systemImage: podcast.folderID == folder.id ? "checkmark" : "folder") {
+                    model.move(podcast, to: folder.id)
+                }
+                .disabled(podcast.folderID == folder.id)
+            }
+            Button("New Folder…", systemImage: "folder.badge.plus") { model.requestNewFolder(for: podcast) }
+            if podcast.folderID != nil {
+                Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
+            }
+        }
+    }
+}
+
+extension View {
+    /// Asks before deleting: a folder holds filing work that can't be undone.
+    func deleteFolderConfirmation(_ folder: Binding<Folder?>, onDelete: @escaping () -> Void = {}) -> some View {
+        modifier(DeleteFolderConfirmation(folder: folder, onDelete: onDelete))
+    }
+
+    /// An alert with a name field, for creating or renaming a folder.
+    /// Save is disabled while the name is empty or taken, so a clash never
+    /// surfaces as an error alert racing this one's dismissal.
+    func folderNameAlert(_ title: String, isPresented: Binding<Bool>, initial: String = "", renaming: Int64? = nil,
+                         onSave: @escaping (String) -> Void) -> some View {
+        modifier(FolderNameAlert(title: title, isPresented: isPresented, initial: initial, renaming: renaming,
+                                 onSave: onSave))
+    }
+}
+
+private struct DeleteFolderConfirmation: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var folder: Folder?
+    let onDelete: () -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            "Delete \u{201C}\(folder?.name ?? "")\u{201D}?",
+            isPresented: Binding(get: { folder != nil }, set: { if !$0 { folder = nil } }),
+            titleVisibility: .visible,
+            presenting: folder
+        ) { folder in
+            Button("Delete Folder", role: .destructive) {
+                model.deleteFolder(folder)
+                onDelete()
+            }
+        } message: { _ in
+            Text("Its podcasts stay in your library, unfiled.")
+        }
+    }
+}
+
+private struct FolderNameAlert: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let title: String
+    @Binding var isPresented: Bool
+    let initial: String
+    let renaming: Int64?
+    let onSave: (String) -> Void
+    @State private var name = ""
+
+    func body(content: Content) -> some View {
+        content
+            .alert(title, isPresented: $isPresented) {
+                TextField("Name", text: $name)
+                Button("Save") { onSave(name) }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || taken)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(taken ? "There's already a folder with that name." : "")
+            }
+            .onChange(of: isPresented) { _, shown in
+                if shown { name = initial }
+            }
+    }
+
+    private var taken: Bool { model.isFolderNameTaken(name, except: renaming) }
+}

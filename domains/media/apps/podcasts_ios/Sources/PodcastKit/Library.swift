@@ -21,6 +21,18 @@ public struct Podcast: Identifiable, Equatable, Sendable {
     public var lastRefreshedAt: Date?
     /// Episodes that arrive in a refresh are queued for download.
     public var autoDownload: Bool
+    /// Nil is unfiled; a podcast is in at most one folder.
+    public var folderID: Int64?
+}
+
+public struct Folder: Identifiable, Hashable, Sendable {
+    public var id: Int64
+    public var name: String
+}
+
+public enum FolderError: Error, Equatable {
+    case emptyName
+    case nameTaken
 }
 
 /// A finished download. `file` is relative to the downloads directory, whose
@@ -95,6 +107,10 @@ public final class Library: @unchecked Sendable {
         ALTER TABLE episode ADD COLUMN download_bytes INTEGER;
         ALTER TABLE episode ADD COLUMN downloaded_at REAL;
         CREATE TABLE setting(key TEXT PRIMARY KEY, value);
+        """,
+        """
+        CREATE TABLE folder(id INTEGER PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE);
+        ALTER TABLE podcast ADD COLUMN folder_id INTEGER REFERENCES folder(id) ON DELETE SET NULL;
         """,
     ]
 
@@ -197,6 +213,76 @@ public final class Library: @unchecked Sendable {
         }
     }
 
+    // MARK: folders
+
+    /// By name, as Finder sorts: SQLite's collations only know ASCII.
+    public func folders() throws -> [Folder] {
+        try db.query("SELECT id, name FROM folder").map {
+            Folder(id: $0.int("id")!, name: $0.string("name")!)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Names are trimmed, required, and unique ignoring case and Unicode form.
+    @discardableResult
+    public func createFolder(named name: String) throws -> Int64 {
+        let name = try Self.folderName(name)
+        let key = Self.folderKey(name)
+        try uniqueName { try db.run("INSERT INTO folder(name, key) VALUES (?, ?)", [.text(name), .text(key)]) }
+        return try db.query("SELECT id FROM folder WHERE key = ?", [.text(key)])[0].int("id")!
+    }
+
+    public func renameFolder(_ id: Int64, to name: String) throws {
+        let name = try Self.folderName(name)
+        try uniqueName {
+            try db.run("UPDATE folder SET name = ?, key = ? WHERE id = ?", [.text(name), .text(Self.folderKey(name)), .int(id)])
+        }
+    }
+
+    /// Its podcasts stay subscribed, unfiled.
+    public func deleteFolder(_ id: Int64) throws {
+        try db.run("DELETE FROM folder WHERE id = ?", [.int(id)])
+    }
+
+    /// Nil unfiles.
+    public func move(podcastID: Int64, to folderID: Int64?) throws {
+        try move(podcastIDs: [podcastID], to: folderID)
+    }
+
+    /// One commit, for filing many at once.
+    public func move(podcastIDs: [Int64], to folderID: Int64?) throws {
+        try db.transaction {
+            for id in podcastIDs {
+                try db.run("UPDATE podcast SET folder_id = ? WHERE id = ?", [folderID.map(SQLValue.int) ?? .null, .int(id)])
+            }
+        }
+    }
+
+    /// Another folder already has this name, as uniqueness compares names.
+    public func isFolderNameTaken(_ name: String, except id: Int64? = nil) throws -> Bool {
+        guard let name = try? Self.folderName(name) else { return false }
+        return try !db.query("SELECT 1 FROM folder WHERE key = ? AND id IS NOT ?",
+                             [.text(Self.folderKey(name)), id.map(SQLValue.int) ?? .null]).isEmpty
+    }
+
+    private static func folderName(_ raw: String) throws -> String {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw FolderError.emptyName }
+        return name
+    }
+
+    /// Names that look alike share a key: case folded, canonically composed.
+    private static func folderKey(_ name: String) -> String {
+        name.folding(options: .caseInsensitive, locale: nil).precomposedStringWithCanonicalMapping
+    }
+
+    private func uniqueName(_ write: () throws -> Void) throws {
+        do {
+            try write()
+        } catch let error as DatabaseError where error.isConstraintViolation {
+            throw FolderError.nameTaken
+        }
+    }
+
     // MARK: downloads
 
     public func setAutoDownload(_ on: Bool, podcastID: Int64) throws {
@@ -273,7 +359,8 @@ public final class Library: @unchecked Sendable {
             artworkURL: row.string("artwork_url").flatMap(URL.init(string:)),
             validators: Validators(etag: row.string("etag"), lastModified: row.string("last_modified")),
             lastRefreshedAt: date(row, "last_refreshed_at"),
-            autoDownload: row.int("auto_download") == 1
+            autoDownload: row.int("auto_download") == 1,
+            folderID: row.int("folder_id")
         )
     }
 

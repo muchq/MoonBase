@@ -40,6 +40,12 @@ public struct Row {
 public enum DatabaseError: Error, Equatable {
     case sqlite(code: Int32, message: String)
     case newerSchema(found: Int, known: Int)
+
+    /// A UNIQUE, NOT NULL, CHECK or foreign key constraint refused a write.
+    public var isConstraintViolation: Bool {
+        if case .sqlite(let code, _) = self { return code == SQLITE_CONSTRAINT }
+        return false
+    }
 }
 
 /// One SQLite connection, usable from any thread. A transaction holds the
