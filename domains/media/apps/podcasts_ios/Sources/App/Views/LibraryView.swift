@@ -7,6 +7,7 @@ struct LibraryView: View {
     @State private var searching = false
     @State private var importing = false
     @State private var showingDownloads = false
+    @State private var searchingTranscripts = false
     @State private var folderToDelete: Folder?
     @State private var renaming = false
     @State private var folderToRename: Folder?
@@ -64,6 +65,7 @@ struct LibraryView: View {
             .navigationDestination(for: FolderRoute.self) { FolderView(folderID: $0.id) }
             .navigationDestination(isPresented: $searching) { SearchView() }
             .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
+            .navigationDestination(isPresented: $searchingTranscripts) { TranscriptSearchView() }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     if model.isRefreshing { ProgressView() }
@@ -72,6 +74,7 @@ struct LibraryView: View {
                     Button("Search", systemImage: "magnifyingglass") { searching = true }
                     Menu {
                         Button("Downloads", systemImage: "arrow.down.circle") { showingDownloads = true }
+                        Button("Search Transcripts", systemImage: "text.magnifyingglass") { searchingTranscripts = true }
                         Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
                         Button("Sort Folders A–Z", systemImage: "arrow.up.arrow.down") { model.sortFoldersAlphabetically() }
                         Button("Sort Unfiled A–Z", systemImage: "arrow.up.arrow.down") {

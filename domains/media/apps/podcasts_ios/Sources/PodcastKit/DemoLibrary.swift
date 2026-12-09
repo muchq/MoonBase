@@ -28,12 +28,37 @@ public enum DemoLibrary {
             }
             try library.apply(ParsedFeed(title: show.title, author: show.author, episodes: episodes),
                               to: id, validators: Validators(), at: now)
+            if let lines = transcripts[show.title],
+               let latest = try library.episodes(podcastID: id).first(where: { $0.guid == "\(slug)-1" }) {
+                try library.saveTranscript(lines.enumerated().map { n, line in
+                    Cue(start: Double(n * 9 + 4), end: Double(n * 9 + 12), text: line.text, speaker: line.speaker)
+                }, episodeID: latest.id, source: .publisher)
+            }
             if let name = show.folder {
                 if folders[name] == nil { folders[name] = try library.createFolder(named: name) }
                 try library.move(podcastID: id, to: folders[name])
             }
         }
     }
+
+    private static let transcripts: [String: [(speaker: String?, text: String)]] = [
+        "Night Sky": [
+            ("Maya", "Welcome back to Night Sky. Tonight is all about your first telescope."),
+            ("Sam", "And the first rule is: don't buy the one in the toy aisle."),
+            ("Maya", "Right. Aperture matters more than magnification. Ignore the 600x on the box."),
+            ("Sam", "A six-inch Dobsonian is where most of us would start."),
+            ("Maya", "It's simple to set up, it holds still, and it gathers a lot of light."),
+            ("Sam", "Binoculars are underrated, too. Ten by fifty will show you Jupiter's moons."),
+            ("Maya", "Let your eyes adjust for twenty minutes. No phone screens."),
+            ("Sam", "Red flashlight only. Your night vision is worth protecting."),
+            ("Maya", "Next week, the Moon: why a half Moon beats a full one for viewing."),
+        ],
+        "Compile Time": [
+            (nil, "This week a listener asked why their build feels like looking through a telescope backwards."),
+            (nil, "Everything is tiny, far away, and takes forever to come into focus."),
+            (nil, "The answer, as usual, is caching."),
+        ],
+    ]
 
     private static let topics = [
         "Where the Week Went", "Small Wins", "The Quiet Part", "Notes from the Road",

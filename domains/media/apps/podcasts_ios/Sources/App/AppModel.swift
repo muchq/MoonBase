@@ -11,6 +11,7 @@ final class AppModel {
     let player: Player
     let search: Search
     let downloads: Downloads
+    let transcripts: Transcripts
     private(set) var podcasts: [Podcast] = []
     private(set) var folders: [Folder] = []
     private(set) var isRefreshing = false
@@ -48,6 +49,7 @@ final class AppModel {
         refresher = Refresher(library: library, client: client)
         fetcher = FeedFetcher(client: client)
         search = Search(directory: PodcastDirectory(client: client))
+        transcripts = Transcripts(library: library, client: client)
         // AVEngine delivers both on the main queue.
         engine.onTick = { [weak self] in MainActor.assumeIsolated { self?.tick() } }
         engine.onFinish = { [weak self] in MainActor.assumeIsolated { self?.didFinish() } }
@@ -56,7 +58,10 @@ final class AppModel {
         transport.attach(downloads)
         nowPlaying = NowPlaying(model: self)
         reload()
-        Task { await syncDownloads() }
+        Task {
+            await syncDownloads()
+            await prefetchTranscripts()
+        }
     }
 
     // MARK: library
@@ -125,6 +130,7 @@ final class AppModel {
         isRefreshing = false
         reload()
         await syncDownloads()
+        await prefetchTranscripts()
     }
 
     func unsubscribe(_ podcast: Podcast) {
@@ -314,12 +320,39 @@ final class AppModel {
         }
     }
 
+    // MARK: transcripts
+
+    /// Off the main actor: a common word across many transcripts takes a
+    /// noticeable fraction of a second.
+    func searchTranscripts(_ query: String) async -> [TranscriptHit] {
+        let library = library
+        return await Task.detached { (try? library.searchTranscripts(query)) ?? [] }.value
+    }
+
+    /// Queued downloads too: the transcript doesn't wait for the audio.
+    /// Offline is fine: what's missing is fetched on the next refresh, or
+    /// when the transcript is opened.
+    private func prefetchTranscripts() async {
+        try? await transcripts.prefetch(downloadedEpisodes() + pendingDownloads())
+    }
+
     // MARK: playback
 
-    func play(_ episode: Episode) {
+    /// From `position` for a transcript line; otherwise where it was left.
+    func play(_ episode: Episode, from position: TimeInterval? = nil) {
+        startPlaying {
+            if let position { try player.play(episode, from: position) } else { try player.play(episode) }
+        }
+    }
+
+    func play(_ hit: TranscriptHit) {
+        startPlaying { try player.play(hit) }
+    }
+
+    private func startPlaying(_ start: () throws -> Void) {
         do {
             try AudioSession.activate()
-            try player.play(episode)
+            try start()
         } catch {
             errorMessage = "Couldn't play: \(error.localizedDescription)"
         }

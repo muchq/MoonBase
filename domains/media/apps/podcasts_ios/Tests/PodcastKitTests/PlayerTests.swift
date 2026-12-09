@@ -72,6 +72,48 @@ final class PlayerTests: XCTestCase {
         XCTAssertEqual(player.current?.id, a.id)
     }
 
+    /// A transcript or search hit: play there, without reloading what is
+    /// already current.
+    func testPlayFromAPosition() throws {
+        try player.play(a, from: 300)
+        XCTAssertEqual(engine.loaded?.0, a.audioURL)
+        XCTAssertEqual(engine.currentTime, 300)
+        player.pause()
+        engine.loaded = nil
+        try player.play(a, from: 30)
+        XCTAssertNil(engine.loaded, "no reload")
+        XCTAssertEqual(engine.currentTime, 30)
+        XCTAssertTrue(player.isPlaying)
+        try player.setPlayed(true, episodeID: b.id)
+        try player.play(b, from: 50)
+        XCTAssertEqual(engine.loaded?.0, b.audioURL)
+        XCTAssertEqual(engine.currentTime, 50, "a played episode starts where asked, not over")
+        try library.savePosition(300, episodeID: a.id)
+        try player.play(a, from: 0)
+        XCTAssertEqual(engine.currentTime, 0, "the first line is at the start, not where it was left")
+    }
+
+    func testPlayingATranscriptSearchHit() throws {
+        let hit = TranscriptHit(episodeID: b.id, podcastID: b.podcastID, episodeTitle: "b", podcastTitle: "S", start: 42, text: "x")
+        try player.play(hit)
+        XCTAssertEqual(player.current?.id, b.id)
+        XCTAssertEqual(engine.currentTime, 42)
+        let gone = TranscriptHit(episodeID: 999, podcastID: 1, episodeTitle: "", podcastTitle: "", start: 1, text: "")
+        try player.play(gone)
+        XCTAssertEqual(player.current?.id, b.id, "a hit whose episode is gone plays nothing")
+    }
+
+    /// A transcript highlights only while its own episode is the current one.
+    func testTheCurrentCueIsOnlyForTheCurrentEpisode() throws {
+        let transcript = Transcript(episodeID: a.id, source: .publisher,
+                                    cues: [Cue(start: 0, end: 5, text: "x"), Cue(start: 10, end: 15, text: "y")])
+        XCTAssertNil(player.cueIndex(in: transcript), "nothing playing")
+        try player.play(a, from: 12)
+        XCTAssertEqual(player.cueIndex(in: transcript), 1)
+        try player.play(b)
+        XCTAssertNil(player.cueIndex(in: transcript))
+    }
+
     func testPlayLoadsWhatTheSourceResolves() throws {
         let local = URL(fileURLWithPath: "/downloads/1.mp3")
         player.source = { _ in local }

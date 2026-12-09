@@ -118,6 +118,28 @@ public final class Library: @unchecked Sendable {
         ALTER TABLE folder ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
         UPDATE folder SET position = id;
         """,
+        """
+        CREATE TABLE transcript(
+            episode_id INTEGER PRIMARY KEY REFERENCES episode(id) ON DELETE CASCADE,
+            source TEXT NOT NULL
+        );
+        CREATE TABLE cue(
+            id INTEGER PRIMARY KEY,
+            episode_id INTEGER NOT NULL REFERENCES transcript(episode_id) ON DELETE CASCADE,
+            start REAL NOT NULL,
+            end REAL NOT NULL,
+            speaker TEXT,
+            text TEXT NOT NULL
+        );
+        CREATE INDEX cue_by_episode ON cue(episode_id, start);
+        CREATE VIRTUAL TABLE cue_text USING fts5(text, content = 'cue', content_rowid = 'id');
+        CREATE TRIGGER cue_added AFTER INSERT ON cue BEGIN
+            INSERT INTO cue_text(rowid, text) VALUES (new.id, new.text);
+        END;
+        CREATE TRIGGER cue_removed AFTER DELETE ON cue BEGIN
+            INSERT INTO cue_text(cue_text, rowid, text) VALUES ('delete', old.id, old.text);
+        END;
+        """,
     ]
 
     public init(database: Database) throws {
@@ -399,6 +421,61 @@ public final class Library: @unchecked Sendable {
         } else {
             try db.run("DELETE FROM setting WHERE key = 'storage_cap'")
         }
+    }
+
+    // MARK: transcripts
+
+    /// Replaces whatever the episode had.
+    public func saveTranscript(_ cues: [Cue], episodeID: Int64, source: TranscriptSource) throws {
+        try db.transaction {
+            try db.run("DELETE FROM transcript WHERE episode_id = ?", [.int(episodeID)])
+            try db.run("INSERT INTO transcript(episode_id, source) VALUES (?, ?)", [.int(episodeID), .text(source.rawValue)])
+            for cue in cues {
+                try db.run("INSERT INTO cue(episode_id, start, end, speaker, text) VALUES (?, ?, ?, ?, ?)",
+                           [.int(episodeID), .double(cue.start), .double(cue.end), text(cue.speaker), .text(cue.text)])
+            }
+        }
+    }
+
+    public func transcript(episodeID: Int64) throws -> Transcript? {
+        try db.transaction {
+            guard let source = try transcriptSource(episodeID: episodeID) else { return nil }
+            let cues = try db.query("SELECT * FROM cue WHERE episode_id = ? ORDER BY start, id", [.int(episodeID)]).map {
+                Cue(start: $0.double("start")!, end: $0.double("end")!, text: $0.string("text")!, speaker: $0.string("speaker"))
+            }
+            return Transcript(episodeID: episodeID, source: source, cues: cues)
+        }
+    }
+
+    public func transcriptSource(episodeID: Int64) throws -> TranscriptSource? {
+        try db.query("SELECT source FROM transcript WHERE episode_id = ?", [.int(episodeID)]).first?
+            .string("source").flatMap(TranscriptSource.init)
+    }
+
+    /// Every word must appear, the last as a prefix once it has three
+    /// characters, so results narrow as someone types without a two-letter
+    /// prefix ranking half the index. Best matches first.
+    public func searchTranscripts(_ query: String, limit: Int = 50) throws -> [TranscriptHit] {
+        guard let match = Self.matchExpression(query) else { return [] }
+        return try db.query("""
+            SELECT cue.episode_id, episode.podcast_id, episode.title AS episode_title, podcast.title AS podcast_title,
+                   cue.start, cue.text
+            FROM cue_text JOIN cue ON cue.id = cue_text.rowid
+            JOIN episode ON episode.id = cue.episode_id JOIN podcast ON podcast.id = episode.podcast_id
+            WHERE cue_text MATCH ? ORDER BY rank LIMIT ?
+            """, [.text(match), .int(Int64(limit))]).map {
+            TranscriptHit(episodeID: $0.int("episode_id")!, podcastID: $0.int("podcast_id")!,
+                          episodeTitle: $0.string("episode_title")!, podcastTitle: $0.string("podcast_title")!,
+                          start: $0.double("start")!, text: $0.string("text")!)
+        }
+    }
+
+    /// Letters and digits only, each word quoted, so FTS5 syntax in a query
+    /// is only text. Nil when nothing searchable is left.
+    static func matchExpression(_ query: String) -> String? {
+        let words = String(query.map { $0.isLetter || $0.isNumber ? $0 : " " }).split(separator: " ")
+        guard let last = words.last else { return nil }
+        return words.map { "\"\($0)\"" }.joined(separator: " ") + (last.count >= 3 ? "*" : "")
     }
 
     // MARK: rows

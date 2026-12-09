@@ -1,0 +1,174 @@
+import PodcastKit
+import SwiftUI
+
+/// An episode's transcript, following playback while it's the current
+/// episode. Tapping a line plays from there.
+struct TranscriptView: View {
+    @Environment(AppModel.self) private var model
+    let episode: Episode
+    @State private var state = LoadState.loading
+
+    private enum LoadState {
+        case loading, missing, failed(String), loaded(Transcript)
+    }
+
+    var body: some View {
+        // A ZStack, not a Group: a Group would hand `.task` to each case and
+        // load again on every change of state.
+        ZStack {
+            switch state {
+            case .loading:
+                ProgressView()
+            case .missing:
+                ContentUnavailableView("No Transcript", systemImage: "text.quote",
+                                       description: Text("The publisher doesn't provide one for this episode."))
+            case .failed(let message):
+                ContentUnavailableView("Couldn't Load the Transcript", systemImage: "wifi.exclamationmark",
+                                       description: Text(message))
+            case .loaded(let transcript):
+                // Position isn't observable; ticking is how the highlight
+                // moves, and only while this episode plays.
+                let playing = model.player.isPlaying && model.player.current?.id == episode.id
+                TimelineView(.animation(minimumInterval: 0.5, paused: !playing)) { _ in
+                    CueList(transcript: transcript, current: model.player.cueIndex(in: transcript)) {
+                        model.play(episode, from: $0.start)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Transcript")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            do {
+                state = try await model.transcripts.load(episode).map(LoadState.loaded) ?? .missing
+            } catch {
+                state = .failed(error.localizedDescription)
+            }
+        }
+    }
+}
+
+/// Keeps the current line in view until the reader scrolls away; tapping a
+/// line or Follow Along picks it up again.
+private struct CueList: View {
+    let transcript: Transcript
+    let current: Int?
+    let play: (Cue) -> Void
+    @State private var following = true
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            List(transcript.cues.indices, id: \.self) { index in
+                let cue = transcript.cues[index]
+                Button {
+                    following = true
+                    play(cue)
+                } label: {
+                    CueRow(cue: cue, isCurrent: index == current)
+                }
+                .buttonStyle(.plain)
+                .listRowBackground(index == current ? Color.accentColor.opacity(0.12) : Color.clear)
+            }
+            .listStyle(.plain)
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { following = false }
+            }
+            // Initial too: opened mid-episode, it starts at the current line.
+            .onChange(of: current, initial: true) { old, index in
+                guard following, let index else { return }
+                if old == index {
+                    proxy.scrollTo(index, anchor: .center)
+                } else {
+                    withAnimation { proxy.scrollTo(index, anchor: .center) }
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if !following, let current {
+                    Button("Follow Along", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                        following = true
+                        withAnimation { proxy.scrollTo(current, anchor: .center) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .padding()
+                }
+            }
+        }
+    }
+}
+
+private struct CueRow: View {
+    let cue: Cue
+    let isCurrent: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(Clock.format(cue.start))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                if let speaker = cue.speaker {
+                    Text(speaker).font(.caption.bold()).foregroundStyle(.secondary)
+                }
+                Text(cue.text).fontWeight(isCurrent ? .semibold : .regular)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
+
+/// What was said, across every stored transcript. A hit plays from its line.
+struct TranscriptSearchView: View {
+    @Environment(AppModel.self) private var model
+    @State private var query = ""
+    @State private var hits: [TranscriptHit] = []
+    /// What `hits` answers. Until it catches up, the last results stay.
+    @State private var searched = ""
+
+    var body: some View {
+        List {
+            if query.isEmpty {
+                Text("Search what was said in episodes with transcripts.").foregroundStyle(.secondary)
+            } else if hits.isEmpty && searched == query {
+                Text("No matches.").foregroundStyle(.secondary)
+            }
+            ForEach(query.isEmpty ? [] : hits, id: \.self) { hit in
+                Button { model.play(hit) } label: { TranscriptHitRow(hit: hit) }
+                    .buttonStyle(.plain)
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle("Transcripts")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Words from an episode")
+        .autocorrectionDisabled()
+        .task(id: query) {
+            // Typing cancels the previous task, so this is the debounce.
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            let found = await model.searchTranscripts(query)
+            guard !Task.isCancelled else { return }
+            hits = found
+            searched = query
+        }
+        .safeAreaInset(edge: .bottom) { MiniPlayer() }
+    }
+}
+
+private struct TranscriptHitRow: View {
+    @Environment(AppModel.self) private var model
+    let hit: TranscriptHit
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Artwork(url: model.podcast(id: hit.podcastID)?.artworkURL, size: 44)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(hit.text).lineLimit(3)
+                Text("\(hit.podcastTitle) · \(hit.episodeTitle) · \(Clock.format(hit.start))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
