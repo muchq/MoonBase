@@ -8,23 +8,9 @@ final class TranscriptUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testReadingAnEpisodesTranscript() {
-        let app = launch()
-
-        XCTAssertTrue(containing("Night Sky", in: app).waitForExistence(timeout: 10))
-        containing("Night Sky", in: app).tap()
-        XCTAssertTrue(containing("Episode 6", in: app).waitForExistence(timeout: 5))
-        containing("Episode 6", in: app).tap()
-        XCTAssertTrue(app.staticTexts["mini-player-title"].waitForExistence(timeout: 5))
-        app.staticTexts["mini-player-title"].tap()
-        XCTAssertTrue(app.buttons["Transcript"].waitForExistence(timeout: 5))
-        app.buttons["Transcript"].tap()
-        XCTAssertTrue(containing("your first telescope", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(containing("Maya", in: app).exists, "speakers are shown")
-        capture("07-transcript")
-    }
-
-    func testSearchingTranscriptsPlaysTheHit() {
+    /// One launch, paused before it ends: XCUITest failed to terminate an
+    /// app left playing when the next test launched.
+    func testSearchingPlaysTheHitAndItsTranscriptFollows() {
         let app = launch()
 
         XCTAssertTrue(containing("News", in: app).waitForExistence(timeout: 10))
@@ -36,11 +22,20 @@ final class TranscriptUITests: XCTestCase {
         field.typeText("telescope")
         XCTAssertTrue(containing("your first telescope", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(containing("looking through a telescope backwards", in: app).exists, "across podcasts")
-        capture("08-transcript-search")
+        capture("09-transcript-search")
+
         containing("your first telescope", in: app).tap()
         let playing = app.staticTexts["mini-player-title"]
         XCTAssertTrue(playing.waitForExistence(timeout: 5), "the hit plays")
         XCTAssertTrue(playing.label.hasPrefix("Episode 6"), "the hit's episode: \(playing.label)")
+        app.buttons["Pause"].tap()
+
+        playing.tap()
+        XCTAssertTrue(app.buttons["Transcript"].waitForExistence(timeout: 5))
+        app.buttons["Transcript"].tap()
+        XCTAssertTrue(containing("A six-inch Dobsonian", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(containing("Maya", in: app).exists, "speakers are shown")
+        capture("10-transcript")
     }
 
     /// The seeded demo library, animations off.
