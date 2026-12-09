@@ -15,7 +15,7 @@ enum GameSound: Equatable {
         case .valid: return .step(steps)
         case .reachedTarget: return .target(steps)
         case .notInDictionary, .notOneLetterAway, .alreadyUsed, .wrongLength: return .refusal
-        case nil, .gameComplete, .noRoute, .timeUp: return nil
+        case nil, .gameComplete, .noRoute, .timeUp, .skipped: return nil
         }
     }
 
