@@ -76,6 +76,54 @@ final class FolderUITests: XCTestCase {
         XCTAssertLessThan(text("Comedy", in: app).frame.minY, text("News", in: app).frame.minY)
     }
 
+    func testDraggingAndSortingUnfiledPodcasts() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo"]
+        app.launch()
+
+        XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 10))
+        drag(text("Night Sky", in: app), onto: text("Slow Cooking", in: app))
+        assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
+        drag(text("Slow Cooking", in: app), onto: text("Trail Miles", in: app))
+        assertOrder(["Night Sky", "Trail Miles", "Slow Cooking"], in: app)
+
+        app.buttons["library-menu"].tap()
+        app.buttons["Sort Unfiled A–Z"].tap()
+        assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
+    }
+
+    func testDraggingPodcastsInsideAFolder() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo"]
+        app.launch()
+
+        XCTAssertTrue(text("News", in: app).waitForExistence(timeout: 10))
+        text("News", in: app).tap()
+        XCTAssertTrue(text("World in Ten", in: app).waitForExistence(timeout: 5))
+        assertOrder(["Morning Brief", "The Long Read", "World in Ten"], in: app)
+        drag(text("World in Ten", in: app), onto: text("Morning Brief", in: app))
+        assertOrder(["World in Ten", "Morning Brief", "The Long Read"], in: app)
+    }
+
+    func testAddPodcastsListsAlphabeticallyAndSearches() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo"]
+        app.launch()
+
+        XCTAssertTrue(text("Tech", in: app).waitForExistence(timeout: 10))
+        text("Tech", in: app).tap()
+        app.buttons["folder-menu"].tap()
+        app.buttons["Add Podcasts…"].tap()
+        XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 5))
+        assertOrder(["Dad Joke Theory", "Morning Brief", "Night Sky", "Slow Cooking"], in: app)
+        XCTAssertFalse(text("Compile Time", in: app).exists, "already in this folder")
+
+        app.searchFields.firstMatch.tap()
+        app.searchFields.firstMatch.typeText("sky")
+        XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(text("Slow Cooking", in: app).exists)
+    }
+
     func testLongPressingAPodcastOffersItsActions() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo"]
@@ -107,6 +155,13 @@ final class FolderUITests: XCTestCase {
     /// Long-press, then drag: how a list row is picked up outside edit mode.
     private func drag(_ element: XCUIElement, onto target: XCUIElement) {
         element.press(forDuration: 1.0, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
+    }
+
+    /// Rows appear top to bottom in this order.
+    private func assertOrder(_ labels: [String], in app: XCUIApplication, line: UInt = #line) {
+        XCTAssertTrue(text(labels[0], in: app).waitForExistence(timeout: 5), line: line)
+        let tops = labels.map { text($0, in: app).frame.minY }
+        XCTAssertEqual(tops, tops.sorted(), "\(labels)", line: line)
     }
 
     /// A row's text, alone or as the start of the row's combined label.
