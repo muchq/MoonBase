@@ -82,14 +82,10 @@ final class FolderUITests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 10))
-        continueAfterFailure = true
-        drag(text("Slow Cooking", in: app), onto: text("Trail Miles", in: app))
-        capture("09-unfiled-drag-down")
-        assertOrder(["Trail Miles", "Slow Cooking", "Night Sky"], in: app)
-        drag(text("Night Sky", in: app), onto: text("Trail Miles", in: app))
-        capture("10-unfiled-drag-up")
-        assertOrder(["Night Sky", "Trail Miles", "Slow Cooking"], in: app)
-        continueAfterFailure = false
+        drag(text("Night Sky", in: app), onto: text("Slow Cooking", in: app))
+        assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
+        drag(text("Trail Miles", in: app), onto: text("Night Sky", in: app))
+        assertOrder(["Trail Miles", "Night Sky", "Slow Cooking"], in: app)
 
         app.buttons["library-menu"].tap()
         app.buttons["Sort Unfiled A–Z"].tap()
