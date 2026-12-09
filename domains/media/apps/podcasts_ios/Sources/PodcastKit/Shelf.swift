@@ -20,3 +20,38 @@ public struct Shelf {
         unfiled = podcasts.filter { !($0.folderID.map(known.contains) ?? false) }
     }
 }
+
+extension Shelf {
+    public enum Row: Identifiable {
+        case folder(Entry)
+        case podcast(Podcast)
+
+        public var id: String {
+            switch self {
+            case .folder(let entry): "folder-\(entry.id)"
+            case .podcast(let podcast): "podcast-\(podcast.id)"
+            }
+        }
+    }
+
+    /// The library screen's one list.
+    public var rows: [Row] { folders.map(Row.folder) + unfiled.map(Row.podcast) }
+
+    /// A drag in `rows`, as each kind's new order. Kinds keep their own
+    /// order, so a row dropped among the other kind lands at its nearest end.
+    public func moving(_ offsets: IndexSet, to destination: Int) -> (folders: [Int64], unfiled: [Int64]) {
+        let moved = rows.moving(offsets, to: destination)
+        return (moved.compactMap { if case .folder(let e) = $0 { e.id } else { nil } },
+                moved.compactMap { if case .podcast(let p) = $0 { p.id } else { nil } })
+    }
+}
+
+extension Array {
+    /// SwiftUI's `onMove` arithmetic, as a value.
+    public func moving(_ offsets: IndexSet, to destination: Int) -> Self {
+        let picked = offsets.map { self[$0] }
+        var rest = enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+        rest.insert(contentsOf: picked, at: destination - offsets.count(in: 0..<destination))
+        return rest
+    }
+}

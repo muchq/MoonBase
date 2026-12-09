@@ -199,20 +199,21 @@ final class AppModel {
         reload()
     }
 
-    /// `ids`: every folder, in its new order.
-    func reorderFolders(_ ids: [Int64]) {
+    /// `ids`: one list, a folder's podcasts or the unfiled ones, in its new order.
+    func reorderPodcasts(_ ids: [Int64]) {
         do {
-            try library.reorderFolders(ids)
+            try library.reorderPodcasts(ids)
         } catch {
             errorMessage = "Couldn't reorder: \(error.localizedDescription)"
         }
         reload()
     }
 
-    /// `ids`: one list, a folder's podcasts or the unfiled ones, in its new order.
-    func reorderPodcasts(_ ids: [Int64]) {
+    /// A drag in the library's one list.
+    func reorder(_ order: (folders: [Int64], unfiled: [Int64])) {
         do {
-            try library.reorderPodcasts(ids)
+            try library.reorderFolders(order.folders)
+            try library.reorderPodcasts(order.unfiled)
         } catch {
             errorMessage = "Couldn't reorder: \(error.localizedDescription)"
         }

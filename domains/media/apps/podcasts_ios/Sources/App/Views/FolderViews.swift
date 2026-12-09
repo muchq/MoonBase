@@ -152,15 +152,6 @@ struct MoveToFolderMenu: View {
     }
 }
 
-extension Array {
-    /// SwiftUI's `onMove` arithmetic, as a value.
-    func moving(_ offsets: IndexSet, to destination: Int) -> Self {
-        var copy = self
-        copy.move(fromOffsets: offsets, toOffset: destination)
-        return copy
-    }
-}
-
 extension View {
     /// Asks before deleting: a folder holds filing work that can't be undone.
     func deleteFolderConfirmation(_ folder: Binding<Folder?>, onDelete: @escaping () -> Void = {}) -> some View {
