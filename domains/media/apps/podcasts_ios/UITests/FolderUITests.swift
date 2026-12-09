@@ -76,17 +76,16 @@ final class FolderUITests: XCTestCase {
         XCTAssertLessThan(text("Comedy", in: app).frame.minY, text("News", in: app).frame.minY)
     }
 
-    func testDraggingAndSortingUnfiledPodcasts() {
+    /// Dragging is covered by the folder test: folders and unfiled podcasts
+    /// share one ForEach and one onMove, and LibraryRowsTests covers how a
+    /// drag splits into each kind's order.
+    func testSortingUnfiledPodcasts() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo"]
         app.launch()
 
         XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 10))
-        drag(text("Night Sky", in: app), onto: text("Slow Cooking", in: app))
-        assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
-        drag(text("Trail Miles", in: app), onto: text("Night Sky", in: app))
-        assertOrder(["Trail Miles", "Night Sky", "Slow Cooking"], in: app)
-
+        assertOrder(["Slow Cooking", "Trail Miles", "Night Sky"], in: app)
         app.buttons["library-menu"].tap()
         app.buttons["Sort Unfiled A–Z"].tap()
         assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
@@ -151,14 +150,14 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Its podcasts stay in your library, unfiled.", in: app).waitForExistence(timeout: 5))
     }
 
-    /// Lift by the artwork, then drag into `target`'s slot, past its
-    /// midpoint in the direction of travel. A 1 s press with a slow drag
-    /// left a podcast row's context menu open instead of moving it.
+    /// Long-press, then drag into `target`'s slot. The drop lands past the
+    /// target's midpoint in the direction of travel, as a hand would; its
+    /// exact center is where the rows trade, and either outcome is possible.
     private func drag(_ element: XCUIElement, onto target: XCUIElement) {
         let up = target.frame.midY < element.frame.midY
-        let to = target.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: up ? 0.1 : 0.9))
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
-            .press(forDuration: 0.6, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 1.0)
+        let to = target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.2 : 0.8))
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.5)
     }
 
     /// Rows appear top to bottom in this order.
