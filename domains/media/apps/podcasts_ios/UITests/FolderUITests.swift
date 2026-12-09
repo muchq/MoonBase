@@ -83,32 +83,12 @@ final class FolderUITests: XCTestCase {
 
         XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 10))
         drag(text("Night Sky", in: app), onto: text("Slow Cooking", in: app))
-        capture("09-unfiled-drag")
         assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
         drag(text("Trail Miles", in: app), onto: text("Night Sky", in: app))
         assertOrder(["Trail Miles", "Night Sky", "Slow Cooking"], in: app)
 
         app.buttons["library-menu"].tap()
         app.buttons["Sort Unfiled A–Z"].tap()
-        assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
-    }
-
-    func testDiagnosticUnfiledDragVariants() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo"]
-        app.launch()
-
-        XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 10))
-        continueAfterFailure = true
-        let source = text("Night Sky", in: app)
-        let target = text("Slow Cooking", in: app)
-        NSLog("diag source=\(source.elementType.rawValue) \(source.frame) label=\(source.label)")
-        NSLog("diag comedy=\(text("Comedy", in: app).elementType.rawValue) \(text("Comedy", in: app).frame)")
-        NSLog("diag tree=\(app.debugDescription)")
-        source.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
-            .press(forDuration: 0.6, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.1)),
-                   withVelocity: .default, thenHoldForDuration: 1.0)
-        capture("11-variant-drag")
         assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
     }
 
@@ -171,14 +151,14 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Its podcasts stay in your library, unfiled.", in: app).waitForExistence(timeout: 5))
     }
 
-    /// Long-press, then drag into `target`'s slot. The drop lands past the
-    /// target's midpoint in the direction of travel, as a hand would; its
-    /// exact center is where the rows trade, and either outcome is possible.
+    /// Lift by the artwork, then drag into `target`'s slot, past its
+    /// midpoint in the direction of travel. A 1 s press with a slow drag
+    /// left a podcast row's context menu open instead of moving it.
     private func drag(_ element: XCUIElement, onto target: XCUIElement) {
         let up = target.frame.midY < element.frame.midY
-        let to = target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.2 : 0.8))
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.5)
+        let to = target.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: up ? 0.1 : 0.9))
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+            .press(forDuration: 0.6, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 1.0)
     }
 
     /// Rows appear top to bottom in this order.
