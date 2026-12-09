@@ -90,41 +90,21 @@ export class WordGraph {
   }
 }
 
-/// Whole days from 1970-01-01 to `date`'s local day, counted the way
-/// Foundation's Calendar.dateComponents([.day], from: epoch, to: startOfDay)
-/// does: complete days of wall-clock time in `timeZone`.
-function daysSinceEpoch(date, timeZone) {
-  const today = wallClock(date, timeZone);
-  const epoch = wallClock(new Date(0), timeZone);
-  const midnight = Date.UTC(today.year, today.month - 1, today.day);
-  const epochWall = Date.UTC(epoch.year, epoch.month - 1, epoch.day, epoch.hour, epoch.minute, epoch.second);
-  return Math.floor((midnight - epochWall) / 86_400_000);
-}
-
 /// The local day, as the iOS app names it: 2026-12-04.
 export function dayString(date, timeZone) {
-  const { year, month, day } = wallClock(date, timeZone);
-  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-const formatters = new Map();
-
-function wallClock(date, timeZone) {
-  let format = formatters.get(timeZone);
+  let format = dayFormatters.get(timeZone);
   if (!format) {
     format = new Intl.DateTimeFormat('en-US', {
-      timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
-      hour: 'numeric', minute: 'numeric', second: 'numeric',
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
     });
-    formatters.set(timeZone, format);
+    dayFormatters.set(timeZone, format);
   }
-  const parts = Object.fromEntries(format.formatToParts(date).map((p) => [p.type, p.value]));
-  return {
-    year: Number(parts.year), month: Number(parts.month), day: Number(parts.day),
-    hour: Number(parts.hour), minute: Number(parts.minute), second: Number(parts.second),
-  };
+  const { year, month, day } = Object.fromEntries(format.formatToParts(date).map((p) => [p.type, p.value]));
+  return `${year.padStart(4, '0')}-${month}-${day}`;
 }
 
+const dayFormatters = new Map();
+const dailyKey = ({ day, letters }) => `${day}.${letters}`;
 const U64 = (v) => BigInt.asUintN(64, v);
 const lcg = (seed) => U64(seed * 6364136223846793005n + 1442695040888963407n);
 
@@ -151,15 +131,17 @@ export class PuzzleGenerator {
     return null;
   }
 
-  /// Same puzzle for everyone on the same local day, and the same one the
-  /// iOS app deals.
-  dailyPuzzle(letters, date, timeZone) {
+  /// Use the same local date and difficulty that identify the saved result.
+  dailyPuzzle({ day, letters }) {
     const candidates = this.candidates.get(letters);
     if (!candidates || candidates.length < 2) return null;
-    const days = BigInt(daysSinceEpoch(date, timeZone));
-    let seed = U64(days * 2654435761n + BigInt(letters * 7919));
+    const midnight = Date.parse(`${day}T00:00:00Z`);
+    if (!Number.isFinite(midnight)) return null;
+    const daysSinceEpoch = BigInt(midnight / 86_400_000);
+    let seed = U64(daysSinceEpoch * 2654435761n + BigInt(letters * 7919));
     const count = BigInt(candidates.length);
-    for (let i = 0; i < 100; i++) {
+    // Keep the fallback seeded too. Only the last 50 tries accept any connected pair.
+    for (let attempt = 0; attempt < 250; attempt++) {
       seed = lcg(seed);
       const startIdx = Number((seed >> 33n) % count);
       seed = lcg(seed);
@@ -168,9 +150,11 @@ export class PuzzleGenerator {
       const start = candidates[startIdx];
       const target = candidates[targetIdx];
       const path = this.graph.shortestPath(start, target);
-      if (path && path.length >= 3 && path.length <= 8) return puzzle(start, target, path.length, letters);
+      if (path && (attempt >= 200 || (path.length >= 3 && path.length <= 8))) {
+        return puzzle(start, target, path.length, letters);
+      }
     }
-    return this.randomPuzzle(letters);
+    return null;
   }
 }
 
@@ -275,12 +259,8 @@ export class Game {
     return this.chain.length - 1;
   }
 
-  dailyKey(letters, date) {
-    return `${dayString(date, this.timeZone)}.${letters}`;
-  }
-
   dailyResult(letters, date = new Date()) {
-    return this.stats.dailyResults[this.dailyKey(letters, date)] ?? null;
+    return this.stats.dailyResults[dailyKey({ day: dayString(date, this.timeZone), letters })] ?? null;
   }
 
   get result() {
@@ -296,9 +276,9 @@ export class Game {
     let puzzle;
     let daily = null;
     if (mode === 'dailyChallenge') {
-      if (this.dailyResult(letters, date)) return false;
       daily = { day: dayString(date, this.timeZone), letters };
-      puzzle = this.generator.dailyPuzzle(letters, date, this.timeZone);
+      if (this.stats.dailyResults[dailyKey(daily)]) return false;
+      puzzle = this.generator.dailyPuzzle(daily);
     } else {
       puzzle = this.generator.randomPuzzle(letters);
     }
@@ -372,7 +352,7 @@ export class Game {
     if (optimal) s.optimalSolves += 1;
     s.bestStreak = Math.max(s.bestStreak, this.streak);
     s.totalScore += this.score;
-    if (this.daily) s.dailyResults[`${this.daily.day}.${this.daily.letters}`] = this.result;
+    if (this.daily) s.dailyResults[dailyKey(this.daily)] = this.result;
     this.storage.setItem(STATS_KEY, JSON.stringify(s));
     if (this.sprint) {
       this.sprint.solved += 1;
