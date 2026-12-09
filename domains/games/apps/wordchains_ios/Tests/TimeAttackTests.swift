@@ -303,12 +303,33 @@ final class TimeAttackTests: XCTestCase {
         XCTAssertNil(game.lastResult)
     }
 
+    func testASkipDoesNotResetTheClock() {
+        let game = sprint()
+        game.tick(now: at(30))
+        XCTAssertTrue(game.skip(now: at(30)))
+        game.tick(now: at(30))
+        XCTAssertEqual(game.timeAttackSeconds, 90)
+        game.tick(now: at(120))
+        XCTAssertNotNil(game.timeAttackSummary)
+    }
+
     func testOnlyASprintCanBeSkipped() {
         let game = sprint()
         game.startNewGame(mode: .quickPlay, difficulty: .easy, now: at(0))
         let puzzle = game.currentPuzzle?.id
+        XCTAssertFalse(game.canSkip)
         XCTAssertFalse(game.skip(now: at(1)))
         XCTAssertEqual(game.currentPuzzle?.id, puzzle)
+    }
+
+    func testDailyChallengeCannotBeSkipped() {
+        let game = sprint()
+        XCTAssertTrue(game.startNewGame(mode: .dailyChallenge, difficulty: .easy, now: at(0)))
+        deal(game)
+        XCTAssertFalse(game.canSkip)
+        XCTAssertFalse(game.skip(now: at(1)))
+        XCTAssertEqual(game.currentPuzzle?.start, "cat")
+        XCTAssertEqual(game.chain, ["cat"])
     }
 
     // MARK: - The summary and the best

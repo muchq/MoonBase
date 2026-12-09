@@ -479,6 +479,7 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(skip.isHittable)
         XCTAssertGreaterThanOrEqual(skip.frame.width.rounded(), 44)
         XCTAssertGreaterThanOrEqual(skip.frame.height.rounded(), 44)
+        XCTAssertEqual(skip.label, "Skip, costs 50 points")
         XCTAssertFalse(app.staticTexts["word-feedback"].exists)
         skip.tap()
         let feedback = app.staticTexts["word-feedback"]
