@@ -48,7 +48,7 @@ struct HelpView: View {
                     control("Submit", icon: "arrow.up", description: "Type the next word, then tap Submit or press Return.")
                     control("Undo", icon: "arrow.uturn.backward", description: "Take back your last word and try a different route.")
                     control("Hint", icon: "lightbulb.fill", description: "In Quick Play, fill in a suggested next word. Submit it when you’re ready.")
-                    control("Skip", icon: "forward.end.fill", description: "In Time Attack, pass over a puzzle for the next one. It costs 50 points, even below zero.")
+                    control("Skip", icon: "forward.end.fill", description: "In Time Attack, pass over a puzzle for the next one. It costs 50 points, even below zero, and a sprint has two.")
                 }
                 .cardStyle()
             }

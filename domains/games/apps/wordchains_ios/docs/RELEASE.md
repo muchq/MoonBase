@@ -107,7 +107,7 @@ Before submitting to the App Store, verify these scenarios:
 - [ ] **Input validation** — wrong length, not in dictionary, not one-letter-away, already used
 - [ ] **Definitions** — tap a word in a finished chain (Quick Play results, Time Attack summary, a race result): a small popover gives its WordNet definition, or a quip for a word WordNet lacks; tapping outside closes it.
 - [ ] **Hint system** — in Quick Play the lightbulb fills the next word without submitting and at a dead end asks the player to undo. Daily Challenge and Time Attack hide the lightbulb.
-- [ ] **Skip** — in Time Attack only, the orange skip button deals the next puzzle with the keyboard still up and costs 50 points every time, below zero too; it is disabled while a solve is celebrated. VoiceOver announces every skip, including back-to-back ones.
+- [ ] **Skip** — in Time Attack only, the orange skip button deals the next puzzle with the keyboard still up and costs 50 points every time, below zero too; the banner says how many of the sprint's two skips are left, and the button is disabled once both are spent or while a solve is celebrated. VoiceOver announces every skip, including back-to-back ones.
 - [ ] **Scoring** — optimal solve gives 150 pts (100 base + 50 bonus), extra steps reduce score
 - [ ] **Solo stats** — solve puzzles in two modes, quit, and relaunch. Solved, Optimal, Best Streak, and Score stay in the menu. The next solve starts a new session streak.
 - [ ] **Free Undo** — in every solo mode, explore a detour, undo it, then finish optimally: the final chain still earns 150 points. Undo intentionally carries no score penalty and encourages experimentation.

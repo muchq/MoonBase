@@ -483,7 +483,7 @@ final class WordEditorUITests: XCTestCase {
         skip.tap()
         let feedback = app.staticTexts["word-feedback"]
         XCTAssertTrue(feedback.waitForExistence(timeout: 5))
-        XCTAssertEqual(feedback.label, "Skipped, −50 points")
+        XCTAssertEqual(feedback.label, "Skipped, −50 points. 1 skip left")
         XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard stays up for the next puzzle")
         capture("22-time-attack-skip")
     }

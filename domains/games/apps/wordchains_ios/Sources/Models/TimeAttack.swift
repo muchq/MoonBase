@@ -49,8 +49,15 @@ struct TimeAttack {
     /// Points a skip costs, even below zero: a free skip would let a sprint
     /// reroll for an easy puzzle.
     static let skipPenalty = 50
+    /// Skips a sprint gets: a way past one bad puzzle or two, not a reroll.
+    static let skipLimit = 2
+    private(set) var skips = 0
+    var skipsLeft: Int { max(0, Self.skipLimit - skips) }
 
-    mutating func skip() { score -= Self.skipPenalty }
+    mutating func skip() {
+        skips += 1
+        score -= Self.skipPenalty
+    }
 
     mutating func advanced() { advanceAt = nil }
 }

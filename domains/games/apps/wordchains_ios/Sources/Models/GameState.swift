@@ -337,11 +337,11 @@ final class GameState {
         }
     }
 
-    var canSkip: Bool { timeAttack != nil && !isComplete }
+    var canSkip: Bool { (timeAttack?.skipsLeft ?? 0) > 0 && !isComplete }
 
     /// Passes over the sprint's puzzle in play for the next one, at a cost.
-    /// Not while a solve is celebrated, nor once time is up, nor when there
-    /// is no next puzzle to deal.
+    /// Not while a solve is celebrated, nor once time is up or the sprint's
+    /// skips are spent, nor when there is no next puzzle to deal.
     @discardableResult
     func skip(now: ContinuousClock.Instant = .now) -> Bool {
         guard canSkip, let sprint = timeAttack else { return false }
@@ -397,7 +397,10 @@ final class GameState {
         case .gameComplete: return "Puzzle complete"
         case .noRoute: return "No unused route. Undo to try another path."
         case .timeUp: return "Time's up"
-        case .skipped: return "Skipped, −\(TimeAttack.skipPenalty) points"
+        case .skipped:
+            let left = timeAttack?.skipsLeft ?? 0
+            let remaining = left == 0 ? "No skips left" : left == 1 ? "1 skip left" : "\(left) skips left"
+            return "Skipped, −\(TimeAttack.skipPenalty) points. \(remaining)"
         case .valid, .reachedTarget, .none: return ""
         }
     }
