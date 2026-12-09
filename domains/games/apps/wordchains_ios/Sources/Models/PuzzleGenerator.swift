@@ -61,17 +61,21 @@ struct PuzzleGenerator {
         return nil
     }
 
-    /// Deterministic daily puzzle — same puzzle for everyone on the same day.
-    func dailyPuzzle(difficulty: Difficulty, date: Date = .now, calendar: Calendar = .current) -> Puzzle? {
+    /// Use the same local date and difficulty that identify the saved result.
+    func dailyPuzzle(for challenge: DailyChallenge) -> Puzzle? {
+        let difficulty = challenge.difficulty
         guard let candidates = candidatesByDifficulty[difficulty], candidates.count >= 2 else { return nil }
 
-        let today = calendar.startOfDay(for: date)
-        let daysSinceEpoch = calendar.dateComponents([.day], from: Date(timeIntervalSince1970: 0), to: today).day ?? 0
+        // Read the date at UTC midnight so the device's time zone cannot shift the seed.
+        let format = Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day()
+        guard let day = try? format.parse(challenge.day) else { return nil }
+        let daysSinceEpoch = Int(day.timeIntervalSince1970 / 86_400)
 
         // Use day as seed for deterministic selection
         var seed = UInt64(bitPattern: Int64(daysSinceEpoch &* 2654435761 &+ difficulty.rawValue &* 7919))
 
-        for _ in 0..<100 {
+        // Keep the fallback seeded too. Only the last 50 tries accept any connected pair.
+        for attempt in 0..<250 {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407 // LCG
             let startIdx = Int(seed >> 33) % candidates.count
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
@@ -82,7 +86,8 @@ struct PuzzleGenerator {
             let start = candidates[startIdx]
             let target = candidates[targetIdx]
 
-            if let path = graph.shortestPath(from: start, to: target), path.count >= 3, path.count <= 8 {
+            if let path = graph.shortestPath(from: start, to: target),
+               attempt >= 200 || (3...8).contains(path.count) {
                 return Puzzle(
                     start: start,
                     target: target,
@@ -92,6 +97,6 @@ struct PuzzleGenerator {
             }
         }
 
-        return randomPuzzle(difficulty: difficulty)
+        return nil
     }
 }

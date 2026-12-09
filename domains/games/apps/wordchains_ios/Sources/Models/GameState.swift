@@ -65,6 +65,8 @@ enum InputResult {
     case gameComplete
     case noRoute
     case timeUp
+    /// A Time Attack puzzle passed over for the next, at a cost.
+    case skipped
 }
 
 private struct SoloStats: Codable {
@@ -182,7 +184,7 @@ final class GameState {
             let daily = DailyChallenge(date: date, difficulty: difficulty, calendar: calendar)
             guard soloStats.dailyResults[daily.storageKey] == nil else { return false }
             challenge = daily
-            puzzle = generator.dailyPuzzle(difficulty: difficulty, date: date, calendar: calendar)
+            puzzle = generator.dailyPuzzle(for: daily)
         case .quickPlay, .timeAttack:
             challenge = nil
             puzzle = generator.randomPuzzle(difficulty: difficulty)
@@ -335,9 +337,32 @@ final class GameState {
         }
     }
 
+    var canSkip: Bool { (timeAttack?.skipsLeft ?? 0) > 0 && !isComplete }
+
+    /// Passes over the sprint's puzzle in play for the next one, at a cost.
+    /// Not while a solve is celebrated, nor once time is up or the sprint's
+    /// skips are spent, nor when there is no next puzzle to deal.
+    @discardableResult
+    func skip(now: ContinuousClock.Instant = .now) -> Bool {
+        guard canSkip, let sprint = timeAttack else { return false }
+        if sprint.isOver(at: now) {
+            finishTimeAttack()
+            return false
+        }
+        guard let puzzle = generator?.randomPuzzle(difficulty: difficulty) else { return false }
+        timeAttack?.skip()
+        deal(puzzle)
+        lastResult = .skipped
+        return true
+    }
+
     private func nextTimeAttackPuzzle() {
         timeAttack?.advanced()
         guard let puzzle = generator?.randomPuzzle(difficulty: difficulty) else { return }
+        deal(puzzle)
+    }
+
+    private func deal(_ puzzle: Puzzle) {
         currentPuzzle = puzzle
         chain = [puzzle.start]
         isComplete = false
@@ -372,6 +397,10 @@ final class GameState {
         case .gameComplete: return "Puzzle complete"
         case .noRoute: return "No unused route. Undo to try another path."
         case .timeUp: return "Time's up"
+        case .skipped:
+            let left = timeAttack?.skipsLeft ?? 0
+            let remaining = left == 0 ? "No skips left" : left == 1 ? "1 skip left" : "\(left) skips left"
+            return "Skipped, −\(TimeAttack.skipPenalty) points. \(remaining)"
         case .valid, .reachedTarget, .none: return ""
         }
     }

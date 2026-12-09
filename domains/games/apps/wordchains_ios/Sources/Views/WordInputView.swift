@@ -12,14 +12,12 @@ struct WordInputView: View {
     var body: some View {
         WordEditor(
             text: $fieldText, canUndo: game.canUndo, canSubmit: !entry.text.isEmpty,
-            message: game.feedbackMessage, feedbackIcon: feedbackIcon, borderColor: borderColor,
-            shakeAttempt: shakeAttempt, onType: edit, undo: undo, submit: submit, hint: game.hintsAllowed ? hint : nil
+            message: game.feedbackMessage, feedbackIcon: feedbackIcon,
+            messageColor: game.lastResult == .skipped ? Theme.warningOrange : Theme.errorRed, borderColor: borderColor,
+            shakeAttempt: shakeAttempt, onType: edit, undo: undo, submit: submit, hint: game.hintsAllowed ? hint : nil,
+            skip: game.currentMode == .timeAttack ? skip : nil, canSkip: game.canSkip
         )
-        .onChange(of: game.feedbackMessage) { _, message in
-            #if os(iOS)
-            if !message.isEmpty { AccessibilityNotification.Announcement(message).post() }
-            #endif
-        }
+        .onChange(of: game.feedbackMessage) { _, message in announce(message) }
     }
 
     private func edit(_ typed: String) -> String {
@@ -45,6 +43,24 @@ struct WordInputView: View {
     private func hint() {
         withAnimation(motion) { entry.hint(in: game) }
         fieldText = entry.text
+    }
+
+    private func skip() {
+        let before = game.feedbackMessage
+        var skipped = false
+        withAnimation(motion) {
+            skipped = game.skip()
+            if skipped { entry = WordEntry() }
+        }
+        fieldText = entry.text
+        // A second skip in a row leaves the message as it was, unannounced.
+        if skipped && game.feedbackMessage == before { announce(before) }
+    }
+
+    private func announce(_ message: String) {
+        #if os(iOS)
+        if !message.isEmpty { AccessibilityNotification.Announcement(message).post() }
+        #endif
     }
 
     private func react(to result: InputResult?) {
@@ -73,6 +89,7 @@ struct WordInputView: View {
         case .alreadyUsed: return "arrow.uturn.backward"
         case .wrongLength: return "ruler"
         case .noRoute: return "lightbulb.slash"
+        case .skipped: return "forward.end"
         default: return "exclamationmark.triangle"
         }
     }

@@ -469,12 +469,24 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertLessThanOrEqual(mode.frame.maxX, badge.frame.minX)
     }
 
-    // A Time Attack solve advances without leaving the game screen: the
-    // keyboard and the input row stay put through the celebration.
-    func testTimeAttackHasNoHintButton() {
+    func testTimeAttackHasNoHintButOffersASkip() {
         let app = startPuzzle(mode: "Time Attack")
         XCTAssertTrue(app.descendants(matching: .any)["time-attack-bar"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["word-hint"].exists)
+
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let skip = app.buttons["word-skip"]
+        XCTAssertTrue(skip.isHittable)
+        XCTAssertGreaterThanOrEqual(skip.frame.width.rounded(), 44)
+        XCTAssertGreaterThanOrEqual(skip.frame.height.rounded(), 44)
+        XCTAssertEqual(skip.label, "Skip, costs 50 points")
+        XCTAssertFalse(app.staticTexts["word-feedback"].exists)
+        skip.tap()
+        let feedback = app.staticTexts["word-feedback"]
+        XCTAssertTrue(feedback.waitForExistence(timeout: 5))
+        XCTAssertEqual(feedback.label, "Skipped, −50 points. 1 skip left")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard stays up for the next puzzle")
+        capture("22-time-attack-skip")
     }
 
     func testDailyChallengeHasNoHintsAndCanReturnToMenu() {
