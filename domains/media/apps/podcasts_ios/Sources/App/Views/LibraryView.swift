@@ -7,14 +7,25 @@ struct LibraryView: View {
     @State private var searching = false
     @State private var importing = false
     @State private var showingDownloads = false
+    @State private var folderToDelete: Folder?
 
     var body: some View {
         NavigationStack {
+            let shelf = model.shelf
             List {
-                ForEach(model.podcasts) { podcast in
+                ForEach(shelf.folders) { entry in
+                    NavigationLink(value: FolderRoute(id: entry.id)) {
+                        FolderRow(entry: entry)
+                    }
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
+                    }
+                }
+                ForEach(shelf.unfiled) { podcast in
                     NavigationLink(value: podcast.id) {
                         PodcastRow(podcast: podcast)
                     }
+                    .contextMenu { MoveToFolderMenu(podcast: podcast) }
                     .swipeActions {
                         Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
                     }
@@ -22,7 +33,7 @@ struct LibraryView: View {
             }
             .listStyle(.plain)
             .overlay {
-                if model.podcasts.isEmpty {
+                if model.podcasts.isEmpty && model.folders.isEmpty {
                     ContentUnavailableView {
                         Label("No podcasts", systemImage: "antenna.radiowaves.left.and.right")
                     } description: {
@@ -37,6 +48,7 @@ struct LibraryView: View {
             .navigationDestination(for: Int64.self) { id in
                 if let podcast = model.podcast(id: id) { PodcastView(podcast: podcast) }
             }
+            .navigationDestination(for: FolderRoute.self) { FolderView(folderID: $0.id) }
             .navigationDestination(isPresented: $searching) { SearchView() }
             .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
             .toolbar {
@@ -47,12 +59,15 @@ struct LibraryView: View {
                     Button("Search", systemImage: "magnifyingglass") { searching = true }
                     Menu {
                         Button("Downloads", systemImage: "arrow.down.circle") { showingDownloads = true }
+                        Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
                         Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityIdentifier("library-menu")
                 }
             }
+            .deleteFolderConfirmation($folderToDelete)
             .refreshable { await model.refreshAll() }
             .safeAreaInset(edge: .bottom) { MiniPlayer() }
         }
@@ -61,6 +76,10 @@ struct LibraryView: View {
                 Task { await model.importOPML(from: url) }
             }
         }
+        .folderNameAlert("New Folder", isPresented: Binding(
+            get: { model.isNamingFolder },
+            set: { model.isNamingFolder = $0 }
+        )) { model.saveNewFolder(named: $0) }
         .alert("Something went wrong", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }

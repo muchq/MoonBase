@@ -12,10 +12,14 @@ final class AppModel {
     let search: Search
     let downloads: Downloads
     private(set) var podcasts: [Podcast] = []
+    private(set) var folders: [Folder] = []
     private(set) var isRefreshing = false
     /// Bumped after library writes; views that query the library read it.
     private(set) var revision = 0
     var errorMessage: String?
+    /// `-demo`: a throwaway seeded library that never touches the network,
+    /// for UI tests and screenshots.
+    let isDemo: Bool
 
     @ObservationIgnored private let refresher: Refresher
     @ObservationIgnored private let fetcher: FeedFetcher
@@ -23,13 +27,15 @@ final class AppModel {
     @ObservationIgnored private let transport = BackgroundTransport()
     @ObservationIgnored private var nowPlaying: NowPlaying?
 
-    init() {
-        let directory = URL.applicationSupportDirectory
+    init(demo: Bool = ProcessInfo.processInfo.arguments.contains("-demo")) {
+        isDemo = demo
+        let directory = demo ? URL.temporaryDirectory.appending(path: "demo-\(UUID())") : URL.applicationSupportDirectory
         var downloadsDirectory = directory.appending(path: "Downloads")
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             library = try Library(database: Database(path: directory.appending(path: "library.sqlite").path))
             downloads = try Downloads(library: library, transport: transport, directory: downloadsDirectory)
+            if demo { try DemoLibrary.seed(library, now: .now) }
         } catch {
             fatalError("Cannot open the library: \(error)")
         }
@@ -57,8 +63,11 @@ final class AppModel {
 
     func reload() {
         podcasts = (try? library.podcasts()) ?? []
+        folders = (try? library.folders()) ?? []
         revision += 1
     }
+
+    var shelf: Shelf { Shelf(folders: folders, podcasts: podcasts) }
 
     func episodes(of podcast: Podcast) -> [Episode] {
         (try? library.episodes(podcastID: podcast.id)) ?? []
@@ -110,7 +119,7 @@ final class AppModel {
     }
 
     func refreshAll() async {
-        guard !isRefreshing else { return }
+        guard !isDemo, !isRefreshing else { return }
         isRefreshing = true
         _ = await refresher.refreshAll()
         isRefreshing = false
@@ -137,6 +146,79 @@ final class AppModel {
     }
 
     func podcast(id: Int64) -> Podcast? { podcasts.first { $0.id == id } }
+
+    // MARK: folders
+
+    /// Asks the library screen for a new folder's name; the podcast, if any,
+    /// is filed in it. Menus can't host the alert: they're gone by then.
+    var isNamingFolder = false
+    var podcastForNewFolder: Podcast?
+
+    func requestNewFolder(for podcast: Podcast? = nil) {
+        podcastForNewFolder = podcast
+        isNamingFolder = true
+    }
+
+    func saveNewFolder(named name: String) {
+        guard let id = createFolder(named: name) else { return }
+        if let podcast = podcastForNewFolder { move(podcast, to: id) }
+        podcastForNewFolder = nil
+    }
+
+    func isFolderNameTaken(_ name: String, except id: Int64?) -> Bool {
+        (try? library.isFolderNameTaken(name, except: id)) ?? false
+    }
+
+    /// Returns the new folder, or nil with `errorMessage` set.
+    @discardableResult
+    func createFolder(named name: String) -> Int64? {
+        defer { reload() }
+        do {
+            return try library.createFolder(named: name)
+        } catch {
+            errorMessage = Self.folderMessage(error)
+            return nil
+        }
+    }
+
+    func renameFolder(_ folder: Folder, to name: String) {
+        do {
+            try library.renameFolder(folder.id, to: name)
+        } catch {
+            errorMessage = Self.folderMessage(error)
+        }
+        reload()
+    }
+
+    func deleteFolder(_ folder: Folder) {
+        do {
+            try library.deleteFolder(folder.id)
+        } catch {
+            errorMessage = "Couldn't delete it: \(error.localizedDescription)"
+        }
+        reload()
+    }
+
+    func move(_ podcast: Podcast, to folderID: Int64?) {
+        move([podcast.id], to: folderID)
+    }
+
+    func move(_ podcastIDs: [Int64], to folderID: Int64?) {
+        do {
+            try library.move(podcastIDs: podcastIDs, to: folderID)
+        } catch {
+            errorMessage = "Couldn't move it: \(error.localizedDescription)"
+        }
+        reload()
+    }
+
+    private static func folderMessage(_ error: Error) -> String {
+        switch error as? FolderError {
+        case .emptyName: "A folder needs a name."
+        case .nameTaken: "There's already a folder with that name."
+        case nil: "Couldn't save the folder: \(error.localizedDescription)"
+        }
+    }
 
     // MARK: downloads
 

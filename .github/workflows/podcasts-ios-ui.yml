@@ -1,0 +1,79 @@
+name: Podcasts iOS UI
+
+# Drives the app's -demo library in a simulator and keeps its screenshots as
+# an artifact for the PR description. Not a required check.
+on:
+  pull_request:
+    paths:
+      - domains/media/apps/podcasts_ios/**
+      - .github/workflows/podcasts-ios-ui.yml
+  workflow_dispatch:
+
+concurrency:
+  group: podcasts-ios-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Every workflow declares its shell; see branch.yml.
+defaults:
+  run:
+    shell: bash
+
+env:
+  HOMEBREW_NO_ANALYTICS: "1"
+
+jobs:
+  podcasts-ui:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+
+      # As test-ios: pinned Xcode and the iOS 27.0 runtime.
+      - name: Select Xcode 27
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.app
+          xcodebuild -version
+          scripts/require-ios-sdk 27
+
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: test-ios
+          repository-cache: true
+
+      # toplevel: a cached pass would otherwise leave the xcresult remote.
+      - name: Run podcasts UI tests with bazel
+        run: |
+          bazel test //domains/media/apps/podcasts_ios:PodcastsUITests \
+            --remote_download_outputs=toplevel \
+            --test_timeout=1800 \
+            --ios_minimum_os=26.0 \
+            --ios_simulator_device="iPhone 17" \
+            --ios_simulator_version=27.0
+
+      - name: Export simulator screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          bundle="bazel-testlogs/domains/media/apps/podcasts_ios/PodcastsUITests/test.outputs/tests.xcresult"
+          attachments="$RUNNER_TEMP/podcasts-attachments"
+          screenshots="$RUNNER_TEMP/podcasts-screenshots"
+          writable_bundle="$RUNNER_TEMP/podcasts-tests.xcresult"
+          # xcresulttool may migrate the database in place. Bazel outputs are read-only.
+          cp -R "$bundle" "$writable_bundle"
+          chmod -R u+w "$writable_bundle"
+          mkdir -p "$attachments" "$screenshots"
+          xcrun xcresulttool export attachments --path "$writable_bundle" --output-path "$attachments"
+          jq -r '.[] | .attachments[]? | select(.suggestedHumanReadableName | contains("Podcasts-")) |
+              [.exportedFileName, (.suggestedHumanReadableName | capture("(?<name>Podcasts-[0-9]+-[a-z-]+)").name)] | @tsv' \
+            "$attachments/manifest.json" | while IFS=$'\t' read -r file name; do
+              cp "$attachments/$file" "$screenshots/$name.png"
+            done
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: podcasts-ios-screenshots
+          path: ${{ runner.temp }}/podcasts-screenshots/*.png
+          if-no-files-found: error

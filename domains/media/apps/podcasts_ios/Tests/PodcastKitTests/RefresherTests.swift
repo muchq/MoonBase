@@ -175,4 +175,16 @@ final class RefresherTests: XCTestCase {
         XCTAssertEqual(try library.podcasts().map(\.title), ["Down", "Up for real"])
         XCTAssertEqual(report.failed.count, 1)
     }
+
+    func testImportingGroupedOPMLCreatesNoFolders() async throws {
+        let opml = """
+        <opml><body><outline text="News">
+        <outline text="Up" xmlUrl="https://x.test/feed.xml"/>
+        </outline></body></opml>
+        """
+        http.serve(feedURL, body: rss(["a"], title: "Up"))
+        _ = try await refresher.importOPML(Data(opml.utf8))
+        XCTAssertEqual(try library.podcasts().map(\.folderID), [nil])
+        XCTAssertEqual(try library.folders(), [])
+    }
 }
