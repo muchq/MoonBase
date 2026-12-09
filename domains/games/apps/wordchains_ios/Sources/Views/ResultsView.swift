@@ -156,10 +156,7 @@ struct ResultsView: View {
                 .textCase(.uppercase)
                 .tracking(1)
 
-            Text(result.chain.joined(separator: " → "))
-                .font(.system(size: 15, weight: .medium, design: .monospaced))
-                .foregroundStyle(.primary)
-                .lineLimit(nil)
+            ChainWords(words: result.chain)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle()

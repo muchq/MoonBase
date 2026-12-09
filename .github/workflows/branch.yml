@@ -698,6 +698,9 @@ jobs:
           # any graph word may, and SCOWL's license asks its notice ship too.
           unzip -l "$ipa" | grep -q 'Payload/WordChains.app/common_words.txt$'
           unzip -l "$ipa" | grep -q 'Payload/WordChains.app/SCOWL_COPYRIGHT$'
+          # A tapped chain word's definition, and WordNet's notice with it.
+          unzip -l "$ipa" | grep -q 'Payload/WordChains.app/definitions.json$'
+          unzip -l "$ipa" | grep -q 'Payload/WordChains.app/WORDNET_LICENSE$'
           # iPhone only (1): an iPad family (2) asks App Review for iPad.
           [ "$(plutil -extract UIDeviceFamily json -o - "$plist")" = "[1]" ]
 

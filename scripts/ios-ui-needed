@@ -21,6 +21,7 @@ case "$APP" in
       domains/games/libs/wordchain_race/archaic_variants.txt
       domains/games/libs/wordchain_race/reviewed_variants.txt
       domains/games/libs/wordchain_race/BUILD.bazel
+      domains/games/libs/wordnet/
       .github/workflows/ios-ui-tests.yml
     )
     ;;
