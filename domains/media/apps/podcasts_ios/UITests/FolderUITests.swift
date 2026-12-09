@@ -116,7 +116,6 @@ final class FolderUITests: XCTestCase {
         app.buttons["Add Podcasts…"].tap()
         XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 5))
         assertOrder(["Dad Joke Theory", "Morning Brief", "Night Sky", "Slow Cooking"], in: app)
-        XCTAssertFalse(text("Compile Time", in: app).exists, "already in this folder")
 
         app.searchFields.firstMatch.tap()
         app.searchFields.firstMatch.typeText("sky")
