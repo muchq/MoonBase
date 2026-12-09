@@ -43,6 +43,20 @@ final class PuzzleGeneratorTests: XCTestCase {
         XCTAssertTrue(ends.contains(puzzle.target), puzzle.target)
     }
 
+    // With no pair 3–8 words apart, the last tries take any connected pair,
+    // still from the saved day's seed: no random draw.
+    func testTheDailyFallbackAlsoUsesTheSavedDayAndDifficulty() throws {
+        let pair = WordGraph(nodes: ["cat", "cot"], edges: [[1], [0]])
+        let generator = PuzzleGenerator(graph: pair)
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        let daily = DailyChallenge(date: Date(timeIntervalSince1970: 1_796_644_800), difficulty: .easy, calendar: utc)
+        let puzzle = try XCTUnwrap(generator.dailyPuzzle(for: daily))
+        XCTAssertEqual(puzzle.optimalLength, 2)
+        let again = try XCTUnwrap(generator.dailyPuzzle(for: daily))
+        XCTAssertEqual([again.start, again.target], [puzzle.start, puzzle.target])
+    }
+
     // wordchains.uk/play deals the same daily puzzle; these vectors are
     // DAILY_VECTORS in wordchains_site/test/game.test.mjs. These cover local
     // dates near midnight and a trip from New York to Lisbon.
