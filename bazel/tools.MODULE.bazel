@@ -105,3 +105,22 @@ genrule(
     strip_prefix = "stockfish",
     urls = ["https://github.com/official-stockfish/Stockfish/releases/download/sf_18/stockfish-ubuntu-x86-64-sse41-popcnt.tar"],
 )
+
+# Princeton WordNet 3.1, for the definitions wordchains_ios shows when a chain
+# word is tapped (//domains/games/libs/wordnet). Its license asks that the
+# notice travel with every copy; the data files open with it.
+http_archive(
+    name = "wordnet",
+    build_file_content = """
+filegroup(
+    name = "dict",
+    srcs = glob(["index.*", "data.*", "*.exc"]),
+    visibility = ["//visibility:public"],
+)
+
+exports_files(["data.noun"], visibility = ["//visibility:public"])
+""",
+    sha256 = "3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a",
+    strip_prefix = "dict",
+    urls = ["https://wordnetcode.princeton.edu/wn3.1.dict.tar.gz"],
+)

@@ -88,6 +88,11 @@ check "the plist names no iPad orientations" bash -c '! grep -q "~ipad" "$1"' _ 
 check "BUILD bundles the puzzle words and SCOWL's notice" \
   bash -c 'grep -q "wordchain_race:common_words.txt\"" "$1" && grep -q "wordchain_race:SCOWL_COPYRIGHT\"" "$1"' _ "$PKG/BUILD.bazel"
 
+# A tapped chain word is defined from definitions.json, which :definitions
+# writes alongside WordNet's notice; test-ios checks both reach the IPA.
+check "BUILD bundles the definitions and WordNet's notice" \
+  bash -c 'tr -d " \n" <"$1" | grep -q "resources=\[\":definitions\","' _ "$PKG/BUILD.bazel"
+
 # Apple rejects an upload (ITMS-91053) whose code calls a required-reason
 # API its privacy manifest doesn't declare. CA92.1 covers this app's settings,
 # solo stats, Time Attack bests, and resume token migration in UserDefaults.
