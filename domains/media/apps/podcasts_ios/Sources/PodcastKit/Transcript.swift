@@ -7,7 +7,7 @@ public struct Cue: Equatable, Hashable, Sendable {
     public var text: String
     public var speaker: String?
 
-    public init(start: TimeInterval, end: TimeInterval, text: String, speaker: String?) {
+    public init(start: TimeInterval, end: TimeInterval, text: String, speaker: String? = nil) {
         self.start = start
         self.end = end
         self.text = text
@@ -24,10 +24,30 @@ public struct Transcript: Equatable, Sendable {
     public var episodeID: Int64
     public var source: TranscriptSource
     public var cues: [Cue]
+
+    public init(episodeID: Int64, source: TranscriptSource, cues: [Cue]) {
+        self.episodeID = episodeID
+        self.source = source
+        self.cues = cues
+    }
+
+    /// The cue playback is in: the last to have started by `time`, so a
+    /// gap keeps the previous line. Cues are in start order.
+    public func cueIndex(at time: TimeInterval) -> Int? {
+        var low = 0, high = cues.count
+        while low < high {
+            let mid = (low + high) / 2
+            if cues[mid].start <= time { low = mid + 1 } else { high = mid }
+        }
+        return low == 0 ? nil : low - 1
+    }
 }
 
 public struct TranscriptHit: Equatable, Hashable, Sendable {
     public var episodeID: Int64
+    public var podcastID: Int64
+    public var episodeTitle: String
+    public var podcastTitle: String
     public var start: TimeInterval
     public var text: String
 }
@@ -37,26 +57,38 @@ public struct TranscriptHit: Equatable, Hashable, Sendable {
 public enum TranscriptParser {
     /// Nil for any other format, or a file with no cues.
     public static func cues(from data: Data) -> [Cue]? {
-        var text = String(decoding: data, as: UTF8.self)
-        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
-        text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        var cues: [Cue] = []
-        for block in text.components(separatedBy: "\n\n") {
-            let lines = block.split(separator: "\n").map(String.init)
-            // A cue's timing line follows at most an identifier (VTT) or index (SRT).
-            guard let at = lines.prefix(2).firstIndex(where: { $0.contains("-->") }),
-                  let (start, end) = timing(lines[at]) else { continue }
-            let (body, speaker) = clean(lines[(at + 1)...].joined(separator: " "))
-            if !body.isEmpty { cues.append(Cue(start: start, end: end, text: body, speaker: speaker)) }
+        let text = decode(data).replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        var cues: [Cue] = [], block: [String] = []
+        for line in text.components(separatedBy: "\n") + [""] {
+            guard line.allSatisfy(\.isWhitespace) else { block.append(line); continue }
+            if let cue = cue(block) { cues.append(cue) }
+            block = []
         }
         return cues.isEmpty ? nil : cues
+    }
+
+    /// UTF-16 only with a byte order mark; anything else is read as UTF-8.
+    private static func decode(_ data: Data) -> String {
+        if data.starts(with: [0xFF, 0xFE]) { return String(data: data.dropFirst(2), encoding: .utf16LittleEndian) ?? "" }
+        if data.starts(with: [0xFE, 0xFF]) { return String(data: data.dropFirst(2), encoding: .utf16BigEndian) ?? "" }
+        var text = String(decoding: data, as: UTF8.self)
+        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        return text
+    }
+
+    private static func cue(_ lines: [String]) -> Cue? {
+        // A cue's timing line follows at most an identifier (VTT) or index (SRT).
+        guard let at = lines.prefix(2).firstIndex(where: { $0.contains("-->") }),
+              let (start, end) = timing(lines[at]) else { return nil }
+        let (body, speaker) = clean(lines[(at + 1)...].joined(separator: " "))
+        return body.isEmpty ? nil : Cue(start: start, end: end, text: body, speaker: speaker)
     }
 
     private static func timing(_ line: String) -> (TimeInterval, TimeInterval)? {
         let sides = line.components(separatedBy: "-->")
         guard sides.count == 2,
               let start = seconds(sides[0].trimmingCharacters(in: .whitespaces)),
-              let endField = sides[1].split(separator: " ").first,
+              let endField = sides[1].split(whereSeparator: \.isWhitespace).first,
               let end = seconds(String(endField)) else { return nil }
         return (start, end)
     }
@@ -65,110 +97,82 @@ public enum TranscriptParser {
     private static func seconds(_ stamp: String) -> TimeInterval? {
         let parts = stamp.replacingOccurrences(of: ",", with: ".").split(separator: ":")
         guard (2...3).contains(parts.count) else { return nil }
-        let numbers = parts.compactMap { Double($0) }
+        let numbers = parts.compactMap { $0.allSatisfy { $0.isNumber || $0 == "." } ? Double($0) : nil }
         guard numbers.count == parts.count else { return nil }
         return numbers.reduce(0) { $0 * 60 + $1 }
     }
 
     private static let speakerTag = try! NSRegularExpression(pattern: #"<v(?:\.[^ >]*)? +([^>]+)>"#)
-    private static let markup = try! NSRegularExpression(pattern: #"<[^>]*>|\{\\[^}]*\}"#)
-    private static let entities = ["&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'",
-                                   "&apos;": "'", "&nbsp;": " ", "&lrm;": "", "&rlm;": ""]
+    /// Tags, timestamps and SSA overrides; a bare `<` in text is not markup.
+    private static let markup = try! NSRegularExpression(pattern: #"<(?:/?[A-Za-z][^<>]*|\d[\d:.]*)>|\{\\[^}]*\}"#)
+    private static let entity = try! NSRegularExpression(pattern: "&(#[0-9]+|#[xX][0-9A-Fa-f]+|[A-Za-z]+);")
+    private static let named = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "lrm": "", "rlm": ""]
 
-    /// Tags out, entities decoded, whitespace collapsed; a VTT `<v>` names the speaker.
+    /// Tags out, entities decoded, whitespace collapsed. A VTT `<v>` names
+    /// the speaker, unless the cue has several.
     private static func clean(_ raw: String) -> (String, String?) {
         let whole = NSRange(raw.startIndex..., in: raw)
-        let speaker = speakerTag.firstMatch(in: raw, range: whole).flatMap { Range($0.range(at: 1), in: raw) }
-            .map { raw[$0].trimmingCharacters(in: .whitespaces) }
-        var text = markup.stringByReplacingMatches(in: raw, range: whole, withTemplate: "")
-        for (entity, character) in entities { text = text.replacingOccurrences(of: entity, with: character) }
-        return (text.split(whereSeparator: \.isWhitespace).joined(separator: " "), speaker)
+        let speakers = Set(speakerTag.matches(in: raw, range: whole).compactMap { Range($0.range(at: 1), in: raw) }
+            .map { raw[$0].trimmingCharacters(in: .whitespaces) })
+        let text = decodeEntities(markup.stringByReplacingMatches(in: raw, range: whole, withTemplate: ""))
+        return (text.split(whereSeparator: \.isWhitespace).joined(separator: " "), speakers.count == 1 ? speakers.first : nil)
+    }
+
+    /// One pass, so `&amp;lt;` is `&lt;`. Unknown entities stay as written.
+    private static func decodeEntities(_ text: String) -> String {
+        var out = "", rest = text.startIndex
+        for match in entity.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            let range = Range(match.range, in: text)!, name = text[Range(match.range(at: 1), in: text)!]
+            out += text[rest..<range.lowerBound]
+            out += character(name) ?? String(text[range])
+            rest = range.upperBound
+        }
+        return out + text[rest...]
+    }
+
+    private static func character(_ name: Substring) -> String? {
+        guard name.hasPrefix("#") else { return named[String(name)] }
+        let hex = name.dropFirst().first.map { $0 == "x" || $0 == "X" } ?? false
+        return UInt32(hex ? name.dropFirst(2) : name.dropFirst(), radix: hex ? 16 : 10)
+            .flatMap(Unicode.Scalar.init).map { String(Character($0)) }
     }
 }
 
-extension Library {
-    /// Replaces whatever the episode had.
-    public func saveTranscript(_ cues: [Cue], episodeID: Int64, source: TranscriptSource, at now: Date) throws {
-        try db.transaction {
-            try db.run("DELETE FROM transcript WHERE episode_id = ?", [.int(episodeID)])
-            try db.run("INSERT INTO transcript(episode_id, source, created_at) VALUES (?, ?, ?)",
-                       [.int(episodeID), .text(source.rawValue), .double(now.timeIntervalSince1970)])
-            for cue in cues {
-                try db.run("INSERT INTO cue(episode_id, start, end, speaker, text) VALUES (?, ?, ?, ?, ?)",
-                           [.int(episodeID), .double(cue.start), .double(cue.end),
-                            cue.speaker.map(SQLValue.text) ?? .null, .text(cue.text)])
-            }
-        }
-    }
-
-    public func transcript(episodeID: Int64) throws -> Transcript? {
-        try db.transaction {
-            guard let row = try db.query("SELECT source FROM transcript WHERE episode_id = ?", [.int(episodeID)]).first,
-                  let source = row.string("source").flatMap(TranscriptSource.init) else { return nil }
-            let cues = try db.query("SELECT * FROM cue WHERE episode_id = ? ORDER BY start, id", [.int(episodeID)]).map {
-                Cue(start: $0.double("start") ?? 0, end: $0.double("end") ?? 0,
-                    text: $0.string("text") ?? "", speaker: $0.string("speaker"))
-            }
-            return Transcript(episodeID: episodeID, source: source, cues: cues)
-        }
-    }
-
-    /// Every word must appear, the last as a prefix, so results narrow as
-    /// someone types. Best matches first.
-    public func searchTranscripts(_ query: String, limit: Int = 50) throws -> [TranscriptHit] {
-        guard let match = Self.matchExpression(query) else { return [] }
-        return try db.query("""
-            SELECT cue.episode_id, cue.start, cue.text FROM cue_text JOIN cue ON cue.id = cue_text.rowid
-            WHERE cue_text MATCH ? ORDER BY rank LIMIT ?
-            """, [.text(match), .int(Int64(limit))]).map {
-            TranscriptHit(episodeID: $0.int("episode_id") ?? 0, start: $0.double("start") ?? 0, text: $0.string("text") ?? "")
-        }
-    }
-
-    /// Each word quoted, so FTS5 operators and punctuation in a query are
-    /// only text. Nil when nothing searchable is left.
-    static func matchExpression(_ query: String) -> String? {
-        let words = query.split(whereSeparator: \.isWhitespace)
-            .map { $0.replacingOccurrences(of: "\"", with: "") }
-            .filter { $0.contains { $0.isLetter || $0.isNumber } }
-        guard !words.isEmpty else { return nil }
-        return words.map { "\"\($0)\"" }.joined(separator: " ") + "*"
-    }
-}
-
-/// Fetches an episode's published transcript.
+/// Fetches a published transcript. Storing it is the caller's.
 public struct TranscriptFetcher: Sendable {
-    private let library: Library
     private let client: HTTPClient
-    private let now: @Sendable () -> Date
 
     /// Declared types worth trying, best first. The file's content still
     /// decides how it is read.
     static let readable = ["text/vtt", "application/x-subrip", "application/srt", "text/srt"]
 
-    public init(library: Library, client: HTTPClient, now: @escaping @Sendable () -> Date = Date.init) {
-        self.library = library
-        self.client = client
-        self.now = now
-    }
+    public init(client: HTTPClient) { self.client = client }
 
-    /// Whether a transcript was stored. A link that fails or does not parse
+    /// The first readable link's cues. A link that fails or does not parse
     /// gives way to the next.
-    public func fetch(_ episode: Episode) async throws -> Bool {
+    /// Throws a transport failure when no link worked, since offline is not
+    /// the same as having no transcript.
+    public func fetch(_ transcripts: [TranscriptLink]) async throws -> [Cue]? {
         let rank = { (link: TranscriptLink) in
-            Self.readable.firstIndex(of: link.type.split(separator: ";")[0].trimmingCharacters(in: .whitespaces).lowercased())
+            link.type.split(separator: ";").first
+                .flatMap { Self.readable.firstIndex(of: $0.trimmingCharacters(in: .whitespaces).lowercased()) }
         }
-        let links = episode.transcripts.enumerated()
+        let links = transcripts.enumerated()
             .compactMap { offset, link in rank(link).map { (rank: $0, offset: offset, link: link) } }
             .sorted { ($0.rank, $0.offset) < ($1.rank, $1.offset) }
             .map(\.link)
+        var failure: Error?
         for link in links {
-            guard let response = try? await client.send(HTTPRequest(url: link.url, headers: [:])),
-                  (200..<300).contains(response.status),
-                  let cues = TranscriptParser.cues(from: response.body) else { continue }
-            try library.saveTranscript(cues, episodeID: episode.id, source: .publisher, at: now())
-            return true
+            try Task.checkCancellation()
+            let response: HTTPResponse
+            do { response = try await client.send(HTTPRequest(url: link.url, headers: [:])) } catch {
+                failure = error
+                continue
+            }
+            guard (200..<300).contains(response.status), let cues = TranscriptParser.cues(from: response.body) else { continue }
+            return cues
         }
-        return false
+        if let failure { throw failure }
+        return nil
     }
 }

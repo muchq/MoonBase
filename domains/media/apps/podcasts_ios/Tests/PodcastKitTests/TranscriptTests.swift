@@ -1,10 +1,11 @@
 import XCTest
 @testable import PodcastKit
 
-/// Reading VTT and SRT. A link's declared type is not trusted: the file's
-/// own header decides.
+/// Reading VTT and SRT: blocks of a timing line and text. Headers, notes and
+/// styles have no timing line, so nothing tells the two formats apart.
 final class TranscriptParserTests: XCTestCase {
     private func cues(_ text: String) -> [Cue]? { TranscriptParser.cues(from: Data(text.utf8)) }
+    private func text(_ cueText: String) -> String? { cues("00:01.000 --> 00:02.000\n\(cueText)\n")?.first?.text }
 
     func testWebVTT() {
         let vtt = """
@@ -25,26 +26,72 @@ final class TranscriptParserTests: XCTestCase {
         """
         XCTAssertEqual(cues(vtt), [
             Cue(start: 1, end: 4.5, text: "Hello & welcome to the show.", speaker: "Alice"),
-            Cue(start: 62.25, end: 63, text: "Short stamps", speaker: nil),
+            Cue(start: 62.25, end: 63, text: "Short stamps"),
         ])
     }
 
     func testSubRip() {
         let srt = "1\r\n00:00:01,000 --> 00:00:02,000\r\n<i>First</i>\r\nline\r\n\r\n"
-            + "2\r\n01:00:00,500 --> 01:00:01,000\r\nSecond\r\n"
-        XCTAssertEqual(cues(srt), [
-            Cue(start: 1, end: 2, text: "First line", speaker: nil),
-            Cue(start: 3600.5, end: 3601, text: "Second", speaker: nil),
-        ])
+            + "2\r\n01:00:00,500 --> 01:00:01,000\r\n{\\an8}Second\r\n"
+        XCTAssertEqual(cues(srt), [Cue(start: 1, end: 2, text: "First line"), Cue(start: 3600.5, end: 3601, text: "Second")])
     }
 
     func testSubRipWithoutIndexesOrWithDots() {
-        XCTAssertEqual(cues("00:00:01.000 --> 00:00:02.000\nNo index\n"),
-                       [Cue(start: 1, end: 2, text: "No index", speaker: nil)])
+        XCTAssertEqual(cues("00:00:01.000 --> 00:00:02.000\nNo index\n"), [Cue(start: 1, end: 2, text: "No index")])
+    }
+
+    func testABlankLineHoldingSpacesStillEndsACue() {
+        XCTAssertEqual(cues("WEBVTT\n\n00:01.000 --> 00:02.000\nOne\n \t\n00:03.000 --> 00:04.000\nTwo\n")?.map(\.text),
+                       ["One", "Two"])
+    }
+
+    func testTabsAroundTheArrow() {
+        XCTAssertEqual(cues("WEBVTT\n\n00:01.000\t-->\t00:02.000\tline:0\nOne\n")?.map(\.end), [2])
+    }
+
+    func testOnlyTheFirstTwoLinesOfABlockCanBeItsTiming() {
+        XCTAssertNil(cues("a\nb\n00:01.000 --> 00:02.000\nx\n"))
+    }
+
+    func testTimestampsMustBeNumbers() {
+        XCTAssertNil(cues("nan:00 --> inf:00\nx\n"))
+        XCTAssertNil(cues("1:2:3:4.000 --> 00:02.000\nx\n"))
+    }
+
+    func testEntitiesAreDecodedOnce() {
+        XCTAssertEqual(text("It&#8217;s &#x2019;ok &#X2019;"), "It’s ’ok ’")
+        XCTAssertEqual(text("a&nbsp;b &lt;c&gt; &quot;d&quot; &#39;e&apos;"), "a b <c> \"d\" 'e'")
+        XCTAssertEqual(text("write &amp;lt;b&amp;gt;"), "write &lt;b&gt;")
+        XCTAssertEqual(text("left&lrm;to&rlm;right"), "lefttoright", "direction marks are invisible")
+        XCTAssertEqual(text("&bogus; &#xZZ; &#1114112;"), "&bogus; &#xZZ; &#1114112;")
+    }
+
+    func testOnlyTagsAreStripped() {
+        XCTAssertEqual(text("if x < 5 and y > 3"), "if x < 5 and y > 3")
+        XCTAssertEqual(text("<b>bold</b> <i.x>it</i> <ruby>a<rt>b</rt></ruby>"), "bold it ab")
+    }
+
+    func testWhitespaceIsCollapsed() {
+        XCTAssertEqual(text("  a\t  b "), "a b")
+    }
+
+    func testSpeakers() {
+        XCTAssertEqual(cues("00:01.000 --> 00:02.000\n<v.host Alice >Hi\n")?.first?.speaker, "Alice")
+        XCTAssertEqual(cues("00:01.000 --> 00:02.000\n<v Alice>Hi</v>\n<v Alice>again</v>\n")?.first?.speaker, "Alice")
+        let two = cues("00:01.000 --> 00:02.000\n<v Alice>Hi</v>\n<v Bob>Hey</v>\n")?.first
+        XCTAssertEqual(two, Cue(start: 1, end: 2, text: "Hi Hey"), "nobody is credited with another's words")
     }
 
     func testAByteOrderMarkBeforeTheFirstCueIsIgnored() {
         XCTAssertEqual(cues("\u{FEFF}00:00:01,000 --> 00:00:02,000\nHi\n")?.map(\.text), ["Hi"])
+    }
+
+    func testUTF16WithAByteOrderMark() {
+        let srt = "1\r\n00:00:01,000 --> 00:00:02,000\r\nWide\r\n"
+        let little = Data([0xFF, 0xFE]) + srt.data(using: .utf16LittleEndian)!
+        let big = Data([0xFE, 0xFF]) + srt.data(using: .utf16BigEndian)!
+        XCTAssertEqual(TranscriptParser.cues(from: little)?.map(\.text), ["Wide"])
+        XCTAssertEqual(TranscriptParser.cues(from: big)?.map(\.text), ["Wide"])
     }
 
     func testCuesWithNoTextAreDropped() {
@@ -54,9 +101,26 @@ final class TranscriptParserTests: XCTestCase {
 
     func testFilesWeCannotReadAreNil() {
         XCTAssertNil(cues(#"{"segments": []}"#), "JSON")
-        XCTAssertNil(cues("<html><body>Transcript</body></html>"))
+        XCTAssertNil(cues("<html><body>Transcript <!-- note --> here</body></html>"))
         XCTAssertNil(cues("WEBVTT\n\n"), "a header with no cues")
         XCTAssertNil(TranscriptParser.cues(from: Data([0xFF, 0xFE, 0x00])))
+    }
+}
+
+/// Finding the cue that playback is in.
+final class CueAtTimeTests: XCTestCase {
+    func testTheLatestCueToHaveStartedIsCurrent() {
+        let transcript = Transcript(episodeID: 1, source: .publisher, cues: [
+            Cue(start: 1, end: 2, text: "a"), Cue(start: 4, end: 6, text: "b"), Cue(start: 5, end: 7, text: "c"),
+            Cue(start: 9, end: 10, text: "d"),
+        ])
+        XCTAssertNil(transcript.cueIndex(at: 0.5), "before the first")
+        XCTAssertEqual(transcript.cueIndex(at: 1), 0)
+        XCTAssertEqual(transcript.cueIndex(at: 3), 0, "a gap keeps the last cue")
+        XCTAssertEqual(transcript.cueIndex(at: 4), 1)
+        XCTAssertEqual(transcript.cueIndex(at: 5.5), 2, "an overlap moves on")
+        XCTAssertEqual(transcript.cueIndex(at: 100), 3)
+        XCTAssertNil(Transcript(episodeID: 1, source: .publisher, cues: []).cueIndex(at: 1))
     }
 }
 
@@ -71,144 +135,183 @@ final class TranscriptStoreTests: XCTestCase {
         podcast = try library.addPodcast(feedURL: URL(string: "https://x.test/feed.xml")!, title: "Show")
     }
 
-    @discardableResult
-    private func episode(_ guid: String, links: [TranscriptLink] = []) throws -> Int64 {
-        let episode = ParsedEpisode(guid: guid, title: guid, summary: nil, audioURL: URL(string: "https://x.test/\(guid).mp3")!,
-                                    audioType: nil, audioLength: nil, duration: nil, publishedAt: now, artworkURL: nil,
-                                    transcripts: links)
+    private func episode(_ guid: String) throws -> Int64 {
+        let episode = ParsedEpisode(guid: guid, title: "Episode \(guid)", summary: nil,
+                                    audioURL: URL(string: "https://x.test/\(guid).mp3")!, audioType: nil, audioLength: nil,
+                                    duration: nil, publishedAt: now, artworkURL: nil, transcripts: [])
         try library.apply(ParsedFeed(title: "Show", author: nil, episodes: [episode]), to: podcast,
                           validators: Validators(), at: now)
         return try library.episodes(podcastID: podcast).first { $0.guid == guid }!.id
     }
 
+    private func save(_ texts: [String], to id: Int64, source: TranscriptSource = .publisher) throws {
+        try library.saveTranscript(texts.enumerated().map { Cue(start: Double($0), end: Double($0) + 1, text: $1) },
+                                   episodeID: id, source: source)
+    }
+
     func testATranscriptIsStoredInTimeOrderAndReplacedWhole() throws {
         let id = try episode("a")
         XCTAssertNil(try library.transcript(episodeID: id))
-        try library.saveTranscript([Cue(start: 5, end: 6, text: "later", speaker: nil),
-                                    Cue(start: 1, end: 2, text: "first", speaker: "Bo")],
-                                   episodeID: id, source: .publisher, at: now)
+        XCTAssertNil(try library.transcriptSource(episodeID: id))
+        try library.saveTranscript([Cue(start: 5, end: 6, text: "later"), Cue(start: 1, end: 2, text: "first", speaker: "Bo")],
+                                   episodeID: id, source: .publisher)
         XCTAssertEqual(try library.transcript(episodeID: id),
-                       Transcript(episodeID: id, source: .publisher, cues: [
-                           Cue(start: 1, end: 2, text: "first", speaker: "Bo"),
-                           Cue(start: 5, end: 6, text: "later", speaker: nil),
-                       ]))
-        try library.saveTranscript([Cue(start: 0, end: 1, text: "redone", speaker: nil)],
-                                   episodeID: id, source: .onDevice, at: now)
+                       Transcript(episodeID: id, source: .publisher,
+                                  cues: [Cue(start: 1, end: 2, text: "first", speaker: "Bo"), Cue(start: 5, end: 6, text: "later")]))
+        XCTAssertEqual(try library.transcriptSource(episodeID: id), .publisher)
+        try save(["redone"], to: id, source: .onDevice)
         XCTAssertEqual(try library.transcript(episodeID: id)?.cues.map(\.text), ["redone"])
-        XCTAssertEqual(try library.transcript(episodeID: id)?.source, .onDevice)
+        XCTAssertEqual(try library.transcriptSource(episodeID: id), .onDevice)
         XCTAssertEqual(try library.searchTranscripts("later"), [], "the old cues left the index")
     }
 
-    func testSearchFindsCuesAcrossEpisodes() throws {
+    func testSearchFindsCuesAcrossEpisodesWithTheirTitles() throws {
         let a = try episode("a"), b = try episode("b")
-        try library.saveTranscript([Cue(start: 10, end: 12, text: "The telescope arrived", speaker: nil)],
-                                   episodeID: a, source: .publisher, at: now)
-        try library.saveTranscript([Cue(start: 3, end: 4, text: "Telescopes for beginners", speaker: nil),
-                                    Cue(start: 9, end: 9.5, text: "Nothing here", speaker: nil)],
-                                   episodeID: b, source: .onDevice, at: now)
+        try library.saveTranscript([Cue(start: 10, end: 12, text: "The telescope arrived")], episodeID: a, source: .publisher)
+        try library.saveTranscript([Cue(start: 3, end: 4, text: "Telescopes for beginners"), Cue(start: 9, end: 9.5, text: "Nothing")],
+                                   episodeID: b, source: .onDevice)
         let hits = try library.searchTranscripts("telescope")
-        XCTAssertEqual(Set(hits), [TranscriptHit(episodeID: a, start: 10, text: "The telescope arrived"),
-                                   TranscriptHit(episodeID: b, start: 3, text: "Telescopes for beginners")],
-                       "the last word matches as a prefix")
+        XCTAssertEqual(Set(hits), [
+            TranscriptHit(episodeID: a, podcastID: podcast, episodeTitle: "Episode a", podcastTitle: "Show", start: 10,
+                          text: "The telescope arrived"),
+            TranscriptHit(episodeID: b, podcastID: podcast, episodeTitle: "Episode b", podcastTitle: "Show", start: 3,
+                          text: "Telescopes for beginners"),
+        ], "the last word matches as a prefix")
+        XCTAssertEqual(hits.count, 2)
         XCTAssertEqual(try library.searchTranscripts("TELESCOPE arrived").map(\.episodeID), [a], "every word must match")
+        XCTAssertEqual(try library.searchTranscripts("telescope", limit: 1).count, 1)
+    }
+
+    func testTheBestMatchComesFirst() throws {
+        try save(["a long line that mentions the telescope only once among very many other words", "telescope telescope"],
+                 to: try episode("a"))
+        XCTAssertEqual(try library.searchTranscripts("telescope").first?.text, "telescope telescope")
+    }
+
+    func testShortLastWordsMatchWholeWordsOnly() throws {
+        try save(["a theory of tea", "ab"], to: try episode("a"))
+        XCTAssertEqual(try library.searchTranscripts("th").count, 0, "two letters do not scan every word starting th")
+        XCTAssertEqual(try library.searchTranscripts("ab").count, 1)
+        XCTAssertEqual(try library.searchTranscripts("the").count, 1, "three do")
+        XCTAssertEqual(try library.searchTranscripts("theo").count, 1)
+    }
+
+    func testNumbersAreSearchable() throws {
+        try save(["42 tips"], to: try episode("a"))
+        XCTAssertEqual(try library.searchTranscripts("42").count, 1)
     }
 
     func testSearchIgnoresAccentsAndCase() throws {
-        let id = try episode("a")
-        try library.saveTranscript([Cue(start: 0, end: 1, text: "Café culture", speaker: nil)],
-                                   episodeID: id, source: .publisher, at: now)
-        XCTAssertEqual(try library.searchTranscripts("cafe").count, 1)
+        try save(["Café culture"], to: try episode("a"))
+        XCTAssertEqual(try library.searchTranscripts("CAFE").count, 1)
     }
 
-    func testSearchTreatsQuerySyntaxAsText() throws {
-        let id = try episode("a")
-        try library.saveTranscript([Cue(start: 0, end: 1, text: "rock AND roll \"live\" NOT dead", speaker: nil)],
-                                   episodeID: id, source: .publisher, at: now)
-        for query in ["\"live", "AND", "NOT dead", "roll*", "(rock", "live)", "col:umn", "^rock", "-", "rock -roll"] {
-            XCTAssertNoThrow(try library.searchTranscripts(query), query)
+    func testQuerySyntaxIsOnlyText() throws {
+        try save(["rock AND roll live NOT dead"], to: try episode("a"))
+        let expected = ["\"live": 1, "AND": 1, "NOT dead": 1, "roll*": 1, "(rock": 1, "live)": 1, "rock -roll": 1, "^rock": 1,
+                        "col:umn": 0, "NEAR(rock": 0, "-": 0, "": 0, "  \" ": 0, "hello\u{0}x": 0, "rock\u{0}": 1]
+        for (query, count) in expected {
+            XCTAssertEqual(try library.searchTranscripts(query).count, count, query.debugDescription)
         }
-        XCTAssertEqual(try library.searchTranscripts("NOT dead").count, 1, "NOT is a word, not an operator")
-        XCTAssertEqual(try library.searchTranscripts("").count, 0)
-        XCTAssertEqual(try library.searchTranscripts("  \" ").count, 0)
     }
 
     func testUnsubscribingRemovesTranscriptsFromSearch() throws {
-        let id = try episode("a")
-        try library.saveTranscript([Cue(start: 0, end: 1, text: "orphan words", speaker: nil)],
-                                   episodeID: id, source: .publisher, at: now)
+        try save(["orphan words"], to: try episode("a"))
         XCTAssertEqual(try library.searchTranscripts("orphan").count, 1)
-        try library.remove(podcastID: podcast)
+        _ = try library.remove(podcastID: podcast)
         XCTAssertEqual(try library.searchTranscripts("orphan"), [])
     }
 }
 
-/// Fetching a publisher transcript for one episode.
+/// Fetching a publisher transcript. The declared type picks which links to
+/// try and in what order; the file's content decides how it is read.
 final class TranscriptFetcherTests: XCTestCase {
-    private var http: FakeHTTP!
-    private var library: Library!
-    private var fetcher: TranscriptFetcher!
-    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let http = FakeHTTP()
+    private var fetcher: TranscriptFetcher { TranscriptFetcher(client: http) }
     private let vtt = "WEBVTT\n\n00:01.000 --> 00:02.000\nfrom vtt\n"
     private let srt = "1\n00:00:01,000 --> 00:00:02,000\nfrom srt\n"
-
-    override func setUpWithError() throws {
-        http = FakeHTTP()
-        library = try Library(database: Database(path: ":memory:"))
-        let now = self.now
-        fetcher = TranscriptFetcher(library: library, client: http, now: { now })
-    }
 
     private func link(_ name: String, _ type: String) -> TranscriptLink {
         TranscriptLink(url: URL(string: "https://x.test/\(name)")!, type: type, language: nil)
     }
 
-    private func episode(_ links: [TranscriptLink]) throws -> Episode {
-        let podcast = try library.addPodcast(feedURL: URL(string: "https://x.test/feed.xml")!, title: "Show")
-        let parsed = ParsedEpisode(guid: "e", title: "e", summary: nil, audioURL: URL(string: "https://x.test/e.mp3")!,
-                                   audioType: nil, audioLength: nil, duration: nil, publishedAt: now, artworkURL: nil,
-                                   transcripts: links)
-        try library.apply(ParsedFeed(title: "Show", author: nil, episodes: [parsed]), to: podcast,
-                          validators: Validators(), at: now)
-        return try library.episodes(podcastID: podcast)[0]
+    private func serve(_ name: String, status: Int = 200, _ body: String) {
+        http.serve(URL(string: "https://x.test/\(name)")!, status: status, body: body)
     }
 
     func testPrefersVTTThenSRTAndSkipsTypesItCannotRead() async throws {
-        let episode = try episode([link("t.json", "application/json"), link("t.srt", "application/x-subrip"),
-                                   link("t.html", "text/html"), link("t.vtt", "text/vtt")])
-        http.serve(URL(string: "https://x.test/t.vtt")!, body: vtt)
-        http.serve(URL(string: "https://x.test/t.srt")!, body: srt)
-        let fetched = try await fetcher.fetch(episode)
-        XCTAssertTrue(fetched)
+        serve("t.vtt", vtt)
+        serve("t.srt", srt)
+        serve("t.json", vtt)
+        let cues = try await fetcher.fetch([link("t.json", "application/json"), link("t.srt", "application/x-subrip"),
+                                            link("t.html", "text/html"), link("t.vtt", "text/vtt")])
+        XCTAssertEqual(cues, [Cue(start: 1, end: 2, text: "from vtt")])
         XCTAssertEqual(http.requests.map(\.url.lastPathComponent), ["t.vtt"])
-        XCTAssertEqual(try library.transcript(episodeID: episode.id),
-                       Transcript(episodeID: episode.id, source: .publisher,
-                                  cues: [Cue(start: 1, end: 2, text: "from vtt", speaker: nil)]))
+    }
+
+    func testTypesAreMatchedWithoutCaseOrParameters() async throws {
+        serve("a.vtt", vtt)
+        serve("b.vtt", vtt)
+        let first = try await fetcher.fetch([link("a.vtt", "Text/VTT")])
+        let second = try await fetcher.fetch([link("b.vtt", " text/vtt ; charset=utf-8")])
+        XCTAssertNotNil(first)
+        XCTAssertNotNil(second)
+    }
+
+    func testAnEmptyTypeIsSkipped() async throws {
+        let cues = try await fetcher.fetch([link("a", ""), link("b", ";")])
+        XCTAssertNil(cues)
+        XCTAssertTrue(http.requests.isEmpty)
     }
 
     func testFallsBackWhenALinkFailsOrDoesNotParse() async throws {
-        let episode = try episode([link("gone.vtt", "text/vtt"), link("lying.vtt", "text/vtt"), link("t.srt", "application/srt")])
-        http.serve(URL(string: "https://x.test/gone.vtt")!, status: 404, body: vtt)
-        http.serve(URL(string: "https://x.test/lying.vtt")!, body: "<html>not really</html>")
-        http.serve(URL(string: "https://x.test/t.srt")!, body: srt)
-        let fetched = try await fetcher.fetch(episode)
-        XCTAssertTrue(fetched)
-        XCTAssertEqual(try library.transcript(episodeID: episode.id)?.cues.map(\.text), ["from srt"])
+        serve("gone.vtt", status: 404, vtt)
+        serve("lying.vtt", "<html>not really</html>")
+        serve("t.srt", srt)
+        let cues = try await fetcher.fetch([link("gone.vtt", "text/vtt"), link("lying.vtt", "text/vtt"),
+                                            link("t.srt", "application/srt")])
+        XCTAssertEqual(cues?.map(\.text), ["from srt"])
     }
 
     func testTheDeclaredTypeIsNotTrusted() async throws {
-        let episode = try episode([link("t.txt", "application/srt")])
-        http.serve(URL(string: "https://x.test/t.txt")!, body: vtt)
-        let fetched = try await fetcher.fetch(episode)
-        XCTAssertTrue(fetched)
-        XCTAssertEqual(try library.transcript(episodeID: episode.id)?.cues.map(\.text), ["from vtt"])
+        serve("t.txt", vtt)
+        let cues = try await fetcher.fetch([link("t.txt", "application/srt")])
+        XCTAssertEqual(cues?.map(\.text), ["from vtt"])
     }
 
-    func testNothingUsableStoresNothing() async throws {
-        let episode = try episode([link("t.json", "application/json"), link("gone.vtt", "text/vtt")])
-        http.fail(URL(string: "https://x.test/gone.vtt")!, URLError(.timedOut))
-        let fetched = try await fetcher.fetch(episode)
-        XCTAssertFalse(fetched)
-        XCTAssertNil(try library.transcript(episodeID: episode.id))
-        XCTAssertEqual(http.requests.map(\.url.lastPathComponent), ["gone.vtt"])
+    func testNothingReadableIsNil() async throws {
+        serve("t.vtt", status: 410, "")
+        let cues = try await fetcher.fetch([link("t.json", "application/json"), link("t.vtt", "text/vtt")])
+        XCTAssertNil(cues)
+    }
+
+    /// Offline is not "no transcript": the caller would otherwise transcribe
+    /// on the device what the publisher has.
+    func testANetworkFailureThrowsWhenNothingElseWorked() async throws {
+        http.fail(URL(string: "https://x.test/a.vtt")!, URLError(.notConnectedToInternet))
+        serve("b.vtt", status: 404, "")
+        do {
+            _ = try await fetcher.fetch([link("a.vtt", "text/vtt"), link("b.vtt", "text/vtt")])
+            XCTFail("expected a throw")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet)
+        }
+        serve("b.vtt", vtt)
+        let cues = try await fetcher.fetch([link("a.vtt", "text/vtt"), link("b.vtt", "text/vtt")])
+        XCTAssertEqual(cues?.map(\.text), ["from vtt"], "another link that works wins")
+    }
+
+    func testCancellationStopsTrying() async throws {
+        serve("a.vtt", vtt)
+        let fetcher = self.fetcher, links = [link("a.vtt", "text/vtt")]
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await fetcher.fetch(links)
+        }
+        do {
+            _ = try await task.value
+            XCTFail("expected cancellation")
+        } catch is CancellationError {}
+        XCTAssertTrue(http.requests.isEmpty)
     }
 }
