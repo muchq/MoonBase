@@ -322,42 +322,41 @@ final class AppModel {
 
     // MARK: transcripts
 
-    func searchTranscripts(_ query: String) -> [TranscriptHit] {
-        (try? library.searchTranscripts(query)) ?? []
+    /// Off the main actor: a common word across many transcripts takes a
+    /// noticeable fraction of a second.
+    func searchTranscripts(_ query: String) async -> [TranscriptHit] {
+        let library = library
+        return await Task.detached { (try? library.searchTranscripts(query)) ?? [] }.value
     }
 
+    /// Queued downloads too: the transcript doesn't wait for the audio.
     /// Offline is fine: what's missing is fetched on the next refresh, or
     /// when the transcript is opened.
     private func prefetchTranscripts() async {
-        try? await transcripts.prefetch(downloadedEpisodes())
+        try? await transcripts.prefetch(downloadedEpisodes() + pendingDownloads())
     }
 
     // MARK: playback
 
-    func play(_ episode: Episode) {
-        do {
-            try AudioSession.activate()
-            try player.play(episode)
-        } catch {
-            errorMessage = "Couldn't play: \(error.localizedDescription)"
+    /// From `position` for a transcript line; otherwise where it was left.
+    func play(_ episode: Episode, from position: TimeInterval? = nil) {
+        startPlaying {
+            if let position { try player.play(episode, from: position) } else { try player.play(episode) }
         }
-        libraryChanged()
-    }
-
-    /// From a transcript line or search hit.
-    func play(_ episode: Episode, from position: TimeInterval) {
-        do {
-            try AudioSession.activate()
-            try player.play(episode, from: position)
-        } catch {
-            errorMessage = "Couldn't play: \(error.localizedDescription)"
-        }
-        libraryChanged()
     }
 
     func play(_ hit: TranscriptHit) {
-        guard let episode = try? library.episode(id: hit.episodeID) else { return }
-        play(episode, from: hit.start)
+        startPlaying { try player.play(hit) }
+    }
+
+    private func startPlaying(_ start: () throws -> Void) {
+        do {
+            try AudioSession.activate()
+            try start()
+        } catch {
+            errorMessage = "Couldn't play: \(error.localizedDescription)"
+        }
+        libraryChanged()
     }
 
     func togglePlayPause() {

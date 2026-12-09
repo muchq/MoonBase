@@ -26,8 +26,11 @@ struct TranscriptView: View {
                 ContentUnavailableView("Couldn't Load the Transcript", systemImage: "wifi.exclamationmark",
                                        description: Text(message))
             case .loaded(let transcript):
-                TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                    CueList(transcript: transcript, current: currentCue(in: transcript)) {
+                // Position isn't observable; ticking is how the highlight
+                // moves, and only while this episode plays.
+                let playing = model.player.isPlaying && model.player.current?.id == episode.id
+                TimelineView(.animation(minimumInterval: 0.5, paused: !playing)) { _ in
+                    CueList(transcript: transcript, current: model.player.cueIndex(in: transcript)) {
                         model.play(episode, from: $0.start)
                     }
                 }
@@ -43,29 +46,51 @@ struct TranscriptView: View {
             }
         }
     }
-
-    private func currentCue(in transcript: Transcript) -> Int? {
-        model.player.current?.id == episode.id ? transcript.cueIndex(at: model.player.position) : nil
-    }
 }
 
+/// Keeps the current line in view until the reader scrolls away; tapping a
+/// line or Follow Along picks it up again.
 private struct CueList: View {
     let transcript: Transcript
     let current: Int?
     let play: (Cue) -> Void
+    @State private var following = true
 
     var body: some View {
         ScrollViewReader { proxy in
             List(transcript.cues.indices, id: \.self) { index in
                 let cue = transcript.cues[index]
-                Button { play(cue) } label: { CueRow(cue: cue, isCurrent: index == current) }
-                    .buttonStyle(.plain)
-                    .listRowBackground(index == current ? Color.accentColor.opacity(0.12) : Color.clear)
+                Button {
+                    following = true
+                    play(cue)
+                } label: {
+                    CueRow(cue: cue, isCurrent: index == current)
+                }
+                .buttonStyle(.plain)
+                .listRowBackground(index == current ? Color.accentColor.opacity(0.12) : Color.clear)
             }
             .listStyle(.plain)
-            .onChange(of: current) { _, index in
-                guard let index else { return }
-                withAnimation { proxy.scrollTo(index, anchor: .center) }
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { following = false }
+            }
+            // Initial too: opened mid-episode, it starts at the current line.
+            .onChange(of: current, initial: true) { old, index in
+                guard following, let index else { return }
+                if old == index {
+                    proxy.scrollTo(index, anchor: .center)
+                } else {
+                    withAnimation { proxy.scrollTo(index, anchor: .center) }
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if !following, let current {
+                    Button("Follow Along", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                        following = true
+                        withAnimation { proxy.scrollTo(current, anchor: .center) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .padding()
+                }
             }
         }
     }
@@ -97,14 +122,17 @@ struct TranscriptSearchView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var hits: [TranscriptHit] = []
+    /// What `hits` answers. Until it catches up, the last results stay.
+    @State private var searched = ""
 
     var body: some View {
         List {
-            if hits.isEmpty {
-                Text(query.isEmpty ? "Search what was said in episodes with transcripts." : "No matches.")
-                    .foregroundStyle(.secondary)
+            if query.isEmpty {
+                Text("Search what was said in episodes with transcripts.").foregroundStyle(.secondary)
+            } else if hits.isEmpty && searched == query {
+                Text("No matches.").foregroundStyle(.secondary)
             }
-            ForEach(hits, id: \.self) { hit in
+            ForEach(query.isEmpty ? [] : hits, id: \.self) { hit in
                 Button { model.play(hit) } label: { TranscriptHitRow(hit: hit) }
                     .buttonStyle(.plain)
             }
@@ -116,7 +144,10 @@ struct TranscriptSearchView: View {
         .task(id: query) {
             // Typing cancels the previous task, so this is the debounce.
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
-            hits = model.searchTranscripts(query)
+            let found = await model.searchTranscripts(query)
+            guard !Task.isCancelled else { return }
+            hits = found
+            searched = query
         }
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
     }

@@ -75,6 +75,17 @@ public final class Player {
         seek(to: position)
     }
 
+    /// Nothing, if its episode has gone.
+    public func play(_ hit: TranscriptHit) throws {
+        guard let episode = try library.episode(id: hit.episodeID) else { return }
+        try play(episode, from: hit.start)
+    }
+
+    /// The line being played, if the transcript is the current episode's.
+    public func cueIndex(in transcript: Transcript) -> Int? {
+        current?.id == transcript.episodeID ? transcript.cueIndex(at: position) : nil
+    }
+
     /// Marks any episode played or unplayed, keeping the current one in step
     /// so `tick` neither overwrites nor ignores the change.
     public func setPlayed(_ played: Bool, episodeID: Int64) throws {

@@ -88,6 +88,30 @@ final class PlayerTests: XCTestCase {
         try player.play(b, from: 50)
         XCTAssertEqual(engine.loaded?.0, b.audioURL)
         XCTAssertEqual(engine.currentTime, 50, "a played episode starts where asked, not over")
+        try library.savePosition(300, episodeID: a.id)
+        try player.play(a, from: 0)
+        XCTAssertEqual(engine.currentTime, 0, "the first line is at the start, not where it was left")
+    }
+
+    func testPlayingATranscriptSearchHit() throws {
+        let hit = TranscriptHit(episodeID: b.id, podcastID: b.podcastID, episodeTitle: "b", podcastTitle: "S", start: 42, text: "x")
+        try player.play(hit)
+        XCTAssertEqual(player.current?.id, b.id)
+        XCTAssertEqual(engine.currentTime, 42)
+        let gone = TranscriptHit(episodeID: 999, podcastID: 1, episodeTitle: "", podcastTitle: "", start: 1, text: "")
+        try player.play(gone)
+        XCTAssertEqual(player.current?.id, b.id, "a hit whose episode is gone plays nothing")
+    }
+
+    /// A transcript highlights only while its own episode is the current one.
+    func testTheCurrentCueIsOnlyForTheCurrentEpisode() throws {
+        let transcript = Transcript(episodeID: a.id, source: .publisher,
+                                    cues: [Cue(start: 0, end: 5, text: "x"), Cue(start: 10, end: 15, text: "y")])
+        XCTAssertNil(player.cueIndex(in: transcript), "nothing playing")
+        try player.play(a, from: 12)
+        XCTAssertEqual(player.cueIndex(in: transcript), 1)
+        try player.play(b)
+        XCTAssertNil(player.cueIndex(in: transcript))
     }
 
     func testPlayLoadsWhatTheSourceResolves() throws {

@@ -11,6 +11,12 @@ final class DemoLibraryTests: XCTestCase {
         XCTAssertTrue(shelf.folders.allSatisfy { !$0.podcasts.isEmpty })
         XCTAssertFalse(shelf.unfiled.isEmpty, "the Add Podcasts sheet needs candidates")
         XCTAssertFalse(try library.searchTranscripts("telescope").isEmpty, "transcript search has something to find")
+        let nightSky = try library.podcasts().first { $0.title == "Night Sky" }!
+        let newest = try library.episodes(podcastID: nightSky.id).max { $0.publishedAt! < $1.publishedAt! }!
+        let transcript = try XCTUnwrap(try library.transcript(episodeID: newest.id), "the UI test opens the newest episode's")
+        XCTAssertTrue(transcript.cues.allSatisfy { $0.speaker != nil })
+        XCTAssertEqual(transcript.cues.map(\.start), transcript.cues.map(\.start).sorted())
+        XCTAssertEqual(Set(transcript.cues.map(\.start)).count, transcript.cues.count)
         for podcast in try library.podcasts() {
             XCTAssertFalse(try library.episodes(podcastID: podcast.id).isEmpty, podcast.title)
         }

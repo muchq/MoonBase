@@ -38,7 +38,9 @@ final class TranscriptUITests: XCTestCase {
         XCTAssertTrue(containing("looking through a telescope backwards", in: app).exists, "across podcasts")
         capture("08-transcript-search")
         containing("your first telescope", in: app).tap()
-        XCTAssertTrue(app.staticTexts["mini-player-title"].waitForExistence(timeout: 5), "the hit plays")
+        let playing = app.staticTexts["mini-player-title"]
+        XCTAssertTrue(playing.waitForExistence(timeout: 5), "the hit plays")
+        XCTAssertTrue(playing.label.hasPrefix("Episode 6"), "the hit's episode: \(playing.label)")
     }
 
     /// The seeded demo library, animations off.

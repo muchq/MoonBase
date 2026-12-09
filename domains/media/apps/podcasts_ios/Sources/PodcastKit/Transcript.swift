@@ -60,9 +60,20 @@ public enum TranscriptParser {
         let text = decode(data).replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         var cues: [Cue] = [], block: [String] = []
         for line in text.components(separatedBy: "\n") + [""] {
-            guard line.allSatisfy(\.isWhitespace) else { block.append(line); continue }
-            if let cue = cue(block) { cues.append(cue) }
-            block = []
+            if line.allSatisfy(\.isWhitespace) {
+                if let cue = cue(block) { cues.append(cue) }
+                block = []
+                continue
+            }
+            // SRT written without blank lines: a timing line ends the cue
+            // before it, and a bare number after that cue's text is the
+            // next one's index.
+            if timing(line) != nil, let at = block.prefix(2).firstIndex(where: { timing($0) != nil }) {
+                if block.count > at + 2, block.last!.allSatisfy(\.isNumber) { block.removeLast() }
+                if let cue = cue(block) { cues.append(cue) }
+                block = []
+            }
+            block.append(line)
         }
         return cues.isEmpty ? nil : cues
     }
@@ -103,8 +114,10 @@ public enum TranscriptParser {
     }
 
     private static let speakerTag = try! NSRegularExpression(pattern: #"<v(?:\.[^ >]*)? +([^>]+)>"#)
-    /// Tags, timestamps and SSA overrides; a bare `<` in text is not markup.
-    private static let markup = try! NSRegularExpression(pattern: #"<(?:/?[A-Za-z][^<>]*|\d[\d:.]*)>|\{\\[^}]*\}"#)
+    /// VTT and SRT tags, timestamps and SSA overrides. Only tags these
+    /// formats have: SRT text can hold a bare `a<b`.
+    private static let markup = try! NSRegularExpression(pattern:
+        #"</?(?:[biuc]|ruby|rt)(?:\.[^\s<>]*)?>|</?(?:v|lang|font)(?:[.\s][^<>]*)?>|<\d[\d:.]*>|\{\\[^}]*\}"#)
     private static let entity = try! NSRegularExpression(pattern: "&(#[0-9]+|#[xX][0-9A-Fa-f]+|[A-Za-z]+);")
     private static let named = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "lrm": "", "rlm": ""]
 
@@ -113,13 +126,14 @@ public enum TranscriptParser {
     private static func clean(_ raw: String) -> (String, String?) {
         let whole = NSRange(raw.startIndex..., in: raw)
         let speakers = Set(speakerTag.matches(in: raw, range: whole).compactMap { Range($0.range(at: 1), in: raw) }
-            .map { raw[$0].trimmingCharacters(in: .whitespaces) })
+            .map { decodeEntities(raw[$0].trimmingCharacters(in: .whitespaces)) })
         let text = decodeEntities(markup.stringByReplacingMatches(in: raw, range: whole, withTemplate: ""))
         return (text.split(whereSeparator: \.isWhitespace).joined(separator: " "), speakers.count == 1 ? speakers.first : nil)
     }
 
     /// One pass, so `&amp;lt;` is `&lt;`. Unknown entities stay as written.
-    private static func decodeEntities(_ text: String) -> String {
+    private static func decodeEntities<S: StringProtocol>(_ text: S) -> String {
+        let text = String(text)
         var out = "", rest = text.startIndex
         for match in entity.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             let range = Range(match.range, in: text)!, name = text[Range(match.range(at: 1), in: text)!]
@@ -134,7 +148,8 @@ public enum TranscriptParser {
         guard name.hasPrefix("#") else { return named[String(name)] }
         let hex = name.dropFirst().first.map { $0 == "x" || $0 == "X" } ?? false
         return UInt32(hex ? name.dropFirst(2) : name.dropFirst(), radix: hex ? 16 : 10)
-            .flatMap(Unicode.Scalar.init).map { String(Character($0)) }
+            .flatMap(Unicode.Scalar.init)
+            .flatMap { $0.properties.generalCategory == .control ? nil : String(Character($0)) }
     }
 }
 
@@ -195,11 +210,17 @@ public struct Transcripts: Sendable {
         return try library.transcript(episodeID: episode.id)
     }
 
-    /// Ahead of opening, so downloaded episodes have theirs offline. Stops
-    /// at the first network failure.
+    /// Ahead of opening, so downloaded episodes have theirs offline. An
+    /// episode that fails is tried again next time; being offline stops
+    /// the lot.
     public func prefetch(_ episodes: [Episode]) async throws {
         for episode in episodes {
-            _ = try await load(episode)
+            do {
+                guard try library.transcriptSource(episodeID: episode.id) == nil else { continue }
+                _ = try await load(episode)
+            } catch let error as URLError where error.code == .notConnectedToInternet {
+                throw error
+            } catch {}
         }
     }
 }
