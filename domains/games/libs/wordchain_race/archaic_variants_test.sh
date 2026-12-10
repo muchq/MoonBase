@@ -14,7 +14,13 @@ for list in "$1" "$2"; do
 done
 sort -m "$1" "$2" > "$work/excluded"
 sort -cu "$work/excluded"
-tr -d '\r' < "$3" | sort -u > "$work/enable"
+# ENABLE is vendored byte for byte; words leave it through the lists above.
+enable_sha=$( (sha256sum "$3" 2>/dev/null || shasum -a 256 "$3") | cut -d' ' -f1)
+if [ "$enable_sha" != 61ba1392a5b6199dd161fae7b483cd262fb8a88c0d49bd2c9ecb6753e755697f ]; then
+  echo "$3 differs from ENABLE as published; exclude words through the lists instead." >&2
+  exit 1
+fi
+sort -u "$3" > "$work/enable"
 sort -u "$4" > "$work/common"
 
 missing=$(comm -23 "$work/excluded" "$work/enable")
