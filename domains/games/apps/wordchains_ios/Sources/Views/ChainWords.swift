@@ -15,6 +15,9 @@ struct ChainWords: View {
                         Text("→").foregroundStyle(.secondary).accessibilityHidden(true)
                     }
                 }
+                // Whole words always: a narrower placement than measured
+                // (seen with Bold Text and Show Borders) wraps, never truncates.
+                .fixedSize()
             }
         }
         .font(font)
