@@ -76,6 +76,10 @@ expect_app podcasts false 'wordchains sources'
 git checkout -q "$BASE"
 commit_file .github/workflows/ios-ui-tests.yml
 expect_app podcasts false 'wordchains UI workflow'
+git checkout -q "$BASE"
+commit_file .github/workflows/podcasts-ios-ui.yml
+expect_app podcasts true 'own UI workflow'
+expect_app wordchains false 'podcasts UI workflow'
 for path in bazel/apple.MODULE.bazel MODULE.bazel .bazelrc .github/workflows/branch.yml \
   scripts/ios-ui-needed scripts/require-ios-sdk; do
   git checkout -q "$BASE"
@@ -116,9 +120,17 @@ fi
 [ -s "$WORK/err" ]
 echo 'ok: invalid base fails without printing false'
 
-echo 'Required summary check'
-awk '/^  ios-ui:/{gate=1} gate && /^        run: \|/{body=1; next} body {sub(/^          /, ""); print}' \
-  "$REPO/.github/workflows/ios-ui-tests.yml" > "$WORK/gate"
+# The required check of each UI workflow: workflow file, gate job, simulator job, app.
+UI_WORKFLOWS=(
+  "ios-ui-tests.yml ios-ui ios-ui-tests wordchains"
+  "podcasts-ios-ui.yml podcasts-ui podcasts-ui-tests podcasts"
+)
+for spec in "${UI_WORKFLOWS[@]}"; do
+read -r workflow gate_job test_job app <<< "$spec"
+echo "Required summary check: $gate_job"
+awk -v job="  $gate_job:" '$0 == job {gate=1; next} gate && /^  [A-Za-z0-9_-]+:$/ {exit}
+  gate && /^        run: \|/{body=1; next} body {sub(/^          /, ""); print}' \
+  "$REPO/.github/workflows/$workflow" > "$WORK/gate"
 [ -s "$WORK/gate" ]
 for changes in success failure cancelled skipped; do
   for needed in true false ''; do
@@ -131,17 +143,22 @@ for changes in success failure cancelled skipped; do
       CHANGES_RESULT=$changes NEEDED=$needed TEST_RESULT=$result \
         bash -e "$WORK/gate" > "$WORK/gate-out" 2>&1 || actual=$?
       if [ "$actual" -ne "$expected" ]; then
-        echo "FAIL: gate $changes/$needed/$result: expected $expected, got $actual" >&2
+        echo "FAIL: $gate_job gate $changes/$needed/$result: expected $expected, got $actual" >&2
         exit 1
       fi
     done
   done
 done
 
-echo 'Workflow filter failure and manual override'
-awk '/^  changes:/{filter=1} /^  ios-ui-tests:/{exit} filter && /^        run: \|/{body=1; next} body {sub(/^          /, ""); print}' \
-  "$REPO/.github/workflows/ios-ui-tests.yml" > "$WORK/filter"
+echo "Workflow filter failure and manual override: $workflow"
+awk '/^  changes:/{filter=1; next} filter && /^  [A-Za-z0-9_-]+:$/ {exit}
+  filter && /^        run: \|/{body=1; next} body {sub(/^          /, ""); print}' \
+  "$REPO/.github/workflows/$workflow" > "$WORK/filter"
 [ -s "$WORK/filter" ]
+called_app=$(sed -n 's/.*ios-ui-needed "$BASE_REVISION" *\([a-z]*\)).*/\1/p' "$WORK/filter")
+if [ "${called_app:-wordchains}" != "$app" ]; then
+  echo "FAIL: $workflow does not filter on $app changes" >&2; exit 1
+fi
 mkdir -p scripts
 cp "$DECIDE" scripts/ios-ui-needed
 for event in pull_request push; do
@@ -155,19 +172,48 @@ done
 EVENT_NAME=workflow_dispatch BASE_REVISION='' GITHUB_OUTPUT=$WORK/output \
   bash -e "$WORK/filter"
 [ "$(cat "$WORK/output")" = needed=true ]
+
+echo "$gate_job reports on every pull request"
+# A path-filtered trigger never reports, and a required check that never
+# reports blocks every PR outside those paths.
+if awk '/^on:/{on=1; next} on && /^[^ ]/{exit} on' "$REPO/.github/workflows/$workflow" | grep -q 'paths'; then
+  echo "FAIL: $workflow filters its trigger by path; filter in the changes job instead" >&2; exit 1
+fi
+for job in changes "$test_job"; do
+  grep -q "^  $job:$" "$REPO/.github/workflows/$workflow" ||
+    { echo "FAIL: $workflow has no $job job" >&2; exit 1; }
+done
+awk -v job="  $test_job:" '$0 == job {j=1; next} j && /^  [A-Za-z0-9_-]+:$/ {exit} j' \
+  "$REPO/.github/workflows/$workflow" | grep -q "if: needs.changes.outputs.needed == 'true'" ||
+  { echo "FAIL: $test_job does not wait for the filter" >&2; exit 1; }
+awk -v job="  $gate_job:" '$0 == job {j=1; next} j && /^  [A-Za-z0-9_-]+:$/ {exit} j' \
+  "$REPO/.github/workflows/$workflow" > "$WORK/gate-job"
+# Job-level keys only: a step-level `if: always()` still lets a skipped
+# dependency skip the whole gate.
+grep -qx "    needs: \[changes, $test_job\]" "$WORK/gate-job" && grep -qx '    if: always()' "$WORK/gate-job" ||
+  { echo "FAIL: $gate_job must always run after changes and $test_job" >&2; exit 1; }
+for binding in "CHANGES_RESULT: \${{ needs.changes.result }}" \
+  "NEEDED: \${{ needs.changes.outputs.needed }}" "TEST_RESULT: \${{ needs.$test_job.result }}"; do
+  grep -qxF "          $binding" "$WORK/gate-job" ||
+    { echo "FAIL: $gate_job does not bind $binding" >&2; exit 1; }
+done
+echo "ok: $gate_job always reports"
+
 echo 'UI test outputs are downloaded for the steps that read them'
 # A cached pass leaves test.outputs remote under --remote_download_outputs=minimal.
-awk '/bazel test \/\/domains\/games\/apps\/wordchains_ios:WordChainsUITests/{cmd=1} cmd{print} cmd && !/\\$/{exit}' \
-  "$REPO/.github/workflows/ios-ui-tests.yml" > "$WORK/ui-cmd"
+awk '/bazel test \/\/domains\/.*UITests/{cmd=1} cmd{print} cmd && !/\\$/{exit}' \
+  "$REPO/.github/workflows/$workflow" > "$WORK/ui-cmd"
 [ -s "$WORK/ui-cmd" ]
 if ! grep -q -- '--remote_download_outputs=toplevel' "$WORK/ui-cmd"; then
-  echo 'FAIL: WordChainsUITests must download toplevel outputs; the xcresult export reads them' >&2
+  echo "FAIL: $workflow UI tests must download toplevel outputs; the xcresult export reads them" >&2
   exit 1
 fi
 echo 'ok: UI test outputs are downloaded'
+done
 
 echo 'Filter outputs are set by the job that reads them'
-for workflow in "$REPO"/.github/workflows/branch.yml "$REPO"/.github/workflows/ios-ui-tests.yml; do
+for workflow in "$REPO"/.github/workflows/branch.yml "$REPO"/.github/workflows/ios-ui-tests.yml \
+  "$REPO"/.github/workflows/podcasts-ios-ui.yml; do
   unset_outputs=$(awk '
     /^  [A-Za-z0-9_-]+:$/ { job = substr($1, 1, length($1) - 1); step = ""; next }
     /^      - / { step = "" }
