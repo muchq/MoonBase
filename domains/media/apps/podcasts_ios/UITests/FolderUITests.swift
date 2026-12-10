@@ -91,6 +91,7 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("World in Ten", in: app).waitForExistence(timeout: 5))
         assertOrder(["Morning Brief", "The Long Read", "World in Ten"], in: app)
         drag(text("World in Ten", in: app), onto: text("Morning Brief", in: app))
+        capture("08-folder-drag")
         assertOrder(["World in Ten", "Morning Brief", "The Long Read"], in: app)
     }
 
