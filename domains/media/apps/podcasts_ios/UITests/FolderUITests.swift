@@ -137,18 +137,35 @@ final class FolderUITests: XCTestCase {
     /// Long-press, then drag into `target`'s slot. The drop lands past the
     /// target's midpoint in the direction of travel, as a hand would; its
     /// exact center is where the rows trade, and either outcome is possible.
+    /// Waits for both rows to take touches: a press that lands while the
+    /// list is still settling after a push never starts the drag.
     private func drag(_ element: XCUIElement, onto target: XCUIElement) {
+        XCTAssertTrue(waitUntil { element.isHittable && target.isHittable }, "rows never became hittable")
         let up = target.frame.midY < element.frame.midY
         let to = target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.2 : 0.8))
         element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.5)
     }
 
-    /// Rows appear top to bottom in this order.
+    /// Rows appear top to bottom in this order, within a few seconds: a
+    /// dropped row lands after the gesture returns.
     private func assertOrder(_ labels: [String], in app: XCUIApplication, line: UInt = #line) {
         XCTAssertTrue(text(labels[0], in: app).waitForExistence(timeout: 5), line: line)
-        let tops = labels.map { text($0, in: app).frame.minY }
+        var tops: [CGFloat] = []
+        _ = waitUntil {
+            tops = labels.map { text($0, in: app).frame.minY }
+            return tops == tops.sorted()
+        }
         XCTAssertEqual(tops, tops.sorted(), "\(labels)", line: line)
+    }
+
+    private func waitUntil(timeout: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            if Date() > deadline { return false }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return true
     }
 
     /// A row's text, alone or as the start of the row's combined label.
