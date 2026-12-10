@@ -583,6 +583,21 @@ final class WordEditorUITests: XCTestCase {
         capture("15-daily-share")
     }
 
+    // Bold Text widens every glyph; the results chain still shows whole words.
+    func testResultsChainWithBoldText() {
+        let app = startPuzzle(arguments: ["-boldText"])
+        let hint = app.buttons["word-hint"]
+        let submit = app.buttons["word-submit"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 5))
+        for _ in 0..<8 where hint.exists {
+            hint.tap()
+            submit.tap()
+        }
+        XCTAssertTrue(app.buttons["New Puzzle"].waitForExistence(timeout: 5))
+        XCTAssertTrue(definableWords(in: app).firstMatch.waitForExistence(timeout: 5))
+        capture("23-results-bold-text")
+    }
+
     func testQuickPlayResultsCanReturnToTheMenu() {
         let app = startPuzzle()
         let hint = app.buttons["word-hint"]

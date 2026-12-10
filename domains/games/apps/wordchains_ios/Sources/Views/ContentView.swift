@@ -25,6 +25,7 @@ struct ContentView: View {
             }
         }
         .environment(\.gameFeedback, feedback)
+        .modifier(BoldTextForUITests())
         #if os(iOS)
         .onChange(of: feedback.soundEffectsEnabled) { _, _ in
             feedback.stopSoundIfDisabled { GameSoundPlayer.shared.stop() }
@@ -114,6 +115,17 @@ private struct LoadingFractal: View {
 
         for (a, b) in [(start, first), (first, peak), (peak, last), (last, end)] {
             appendEdge(from: a, to: b, depth: depth, levels: levels - 1, to: &path)
+        }
+    }
+}
+
+/// `-boldText` stands in for the Bold Text setting, which a UI test cannot turn on.
+private struct BoldTextForUITests: ViewModifier {
+    func body(content: Content) -> some View {
+        if ProcessInfo.processInfo.arguments.contains("-boldText") {
+            content.environment(\.legibilityWeight, .bold)
+        } else {
+            content
         }
     }
 }
