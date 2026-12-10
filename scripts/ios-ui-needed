@@ -25,7 +25,7 @@ case "$APP" in
       .github/workflows/ios-ui-tests.yml
     )
     ;;
-  podcasts) PATHS=(domains/media/apps/podcasts_ios/) ;;
+  podcasts) PATHS=(domains/media/apps/podcasts_ios/ .github/workflows/podcasts-ios-ui.yml) ;;
   *)
     echo "ios-ui-needed: unknown app: $APP" >&2
     exit 2

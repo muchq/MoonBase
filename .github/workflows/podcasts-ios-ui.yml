@@ -1,12 +1,10 @@
 name: Podcasts iOS UI
 
 # Drives the app's -demo library in a simulator and keeps its screenshots as
-# an artifact for the PR description. Not a required check.
+# an artifact for the PR description. Always reports podcasts-ui; only
+# allocates the simulator runner for podcasts changes.
 on:
   pull_request:
-    paths:
-      - domains/media/apps/podcasts_ios/**
-      - .github/workflows/podcasts-ios-ui.yml
   workflow_dispatch:
 
 concurrency:
@@ -25,7 +23,31 @@ env:
   HOMEBREW_NO_ANALYTICS: "1"
 
 jobs:
-  podcasts-ui:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      needed: ${{ steps.filter.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check for podcasts changes
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REVISION: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            needed=true
+          else
+            needed=$(./scripts/ios-ui-needed "$BASE_REVISION" podcasts)
+          fi
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+
+  podcasts-ui-tests:
+    needs: changes
+    if: needs.changes.outputs.needed == 'true'
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
@@ -77,3 +99,22 @@ jobs:
           name: podcasts-ios-screenshots
           path: ${{ runner.temp }}/podcasts-screenshots/*.png
           if-no-files-found: error
+
+  # Required in branch protection. A failed filter must never turn into a
+  # passing check just because its dependent simulator job was skipped.
+  podcasts-ui:
+    runs-on: ubuntu-latest
+    needs: [changes, podcasts-ui-tests]
+    if: always()
+    steps:
+      - name: Require successful podcasts UI tests when needed
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          NEEDED: ${{ needs.changes.outputs.needed }}
+          TEST_RESULT: ${{ needs.podcasts-ui-tests.result }}
+        run: |
+          [ "$CHANGES_RESULT" = success ]
+          case "$NEEDED:$TEST_RESULT" in
+            true:success|false:skipped) ;;
+            *) echo "Unexpected podcasts UI result: needed=$NEEDED, result=$TEST_RESULT" >&2; exit 1 ;;
+          esac
