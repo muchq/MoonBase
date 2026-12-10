@@ -65,6 +65,11 @@ jobs:
           disk-cache: test-ios
           repository-cache: true
 
+      # rules_apple's runner reuses this booted device instead of creating and
+      # booting its own, whose first boot can die in data migration.
+      - name: Boot the test simulator
+        run: scripts/boot-ios-simulator "iPhone 17" 27.0
+
       # toplevel: a cached pass would otherwise leave the xcresult remote.
       - name: Run podcasts UI tests with bazel
         run: |
