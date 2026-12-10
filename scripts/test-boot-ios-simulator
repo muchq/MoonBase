@@ -1,0 +1,136 @@
+#!/bin/bash
+# boot-ios-simulator against a fake simctl, plus its wiring into each
+# workflow that runs iOS tests on a simulator.
+set -euo pipefail
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+BOOT=${BOOT:-$REPO/scripts/boot-ios-simulator}
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+# State: devices.tsv holds udid<TAB>name<TAB>runtime<TAB>state; boot-failures
+# holds how many more bootstatus calls die; calls.log records every call.
+cat > "$WORK/simctl" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+S=$FAKE_STATE
+echo "$*" >> "$S/calls.log"
+case "$1 ${2:-}" in
+  "list runtimes")
+    cat <<'JSON'
+{"runtimes": [
+  {"platform": "iOS", "isAvailable": true, "version": "27.1", "identifier": "rt.iOS-27-1"},
+  {"platform": "iOS", "isAvailable": true, "version": "27.0", "identifier": "rt.iOS-27-0"},
+  {"platform": "watchOS", "isAvailable": true, "version": "27.0", "identifier": "rt.watchOS-27-0"}
+]}
+JSON
+    ;;
+  "list devices")
+    jq -Rn '[inputs | split("\t") | {rt: .[2], d: {udid: .[0], name: .[1], state: .[3]}}]
+      | {devices: (group_by(.rt) | map({key: .[0].rt, value: map(.d)}) | from_entries)}' "$S/devices.tsv"
+    ;;
+  create*)
+    udid="UDID-$(wc -l < "$S/devices.tsv" | tr -d ' ')-$RANDOM"
+    printf '%s\t%s\t%s\tShutdown\n' "$udid" "$2" "$4" >> "$S/devices.tsv"
+    echo "$udid"
+    ;;
+  bootstatus*)
+    # As the real one: a booted device can't be booted again.
+    if awk -F'\t' -v id="$2" '$1 == id && $4 == "Booted" {found = 1} END {exit !found}' "$S/devices.tsv"; then
+      echo "Unable to boot device in current state: Booted" >&2
+      exit 149
+    fi
+    left=$(cat "$S/boot-failures")
+    if [ "$left" -gt 0 ]; then
+      echo $((left - 1)) > "$S/boot-failures"
+      echo "Waiting on Data Migration"
+      echo "Bad or unknown session: $2" >&2
+      exit 149
+    fi
+    awk -F'\t' -v OFS='\t' -v id="$2" '$1 == id {$4 = "Booted"} 1' "$S/devices.tsv" > "$S/d" && mv "$S/d" "$S/devices.tsv"
+    ;;
+  shutdown*) ;;
+  delete*)
+    awk -F'\t' -v id="$2" '$1 != id' "$S/devices.tsv" > "$S/d" && mv "$S/d" "$S/devices.tsv"
+    ;;
+  *) echo "fake simctl: unexpected $*" >&2; exit 2 ;;
+esac
+EOF
+chmod +x "$WORK/simctl"
+export SIMCTL=$WORK/simctl FAKE_STATE=$WORK/state BOOT_RETRY_DELAY=0
+
+reset() {
+  rm -rf "$FAKE_STATE"; mkdir -p "$FAKE_STATE"
+  : > "$FAKE_STATE/devices.tsv"; : > "$FAKE_STATE/calls.log"
+  echo "${1:-0}" > "$FAKE_STATE/boot-failures"
+}
+fail() { echo "FAIL: $*" >&2; exit 1; }
+booted_device() {
+  awk -F'\t' '$4 == "Booted" {print $2 "|" $3}' "$FAKE_STATE/devices.tsv"
+}
+NAME='BAZEL_TEST_iPhone 17_27.0'
+
+echo 'Fresh runner: creates the device the test runner reuses, and boots it'
+reset
+"$BOOT" "iPhone 17" 27.0 > /dev/null 2>&1 || fail 'fresh boot failed'
+[ "$(booted_device)" = "$NAME|rt.iOS-27-0" ] || fail "booted: $(booted_device)"
+echo 'ok: booted under the exact 27.0 runtime, with the name rules_apple reuses'
+
+echo 'A boot that dies in data migration is retried on a fresh device'
+reset 2
+BOOT_ATTEMPTS=3 "$BOOT" "iPhone 17" 27.0 > /dev/null 2>&1 || fail 'retry did not recover'
+[ "$(booted_device)" = "$NAME|rt.iOS-27-0" ] || fail "booted after retry: $(booted_device)"
+[ "$(grep -c '^create ' "$FAKE_STATE/calls.log")" = 3 ] || fail 'expected a new device per attempt'
+[ "$(grep -c '^delete ' "$FAKE_STATE/calls.log")" = 2 ] || fail 'expected each dead device deleted'
+[ "$(wc -l < "$FAKE_STATE/devices.tsv" | tr -d ' ')" = 1 ] || fail 'dead devices left behind'
+echo 'ok: recovered on the third attempt, one device left'
+
+echo 'Every attempt dying fails the step'
+reset 5
+if BOOT_ATTEMPTS=3 "$BOOT" "iPhone 17" 27.0 > /dev/null 2>&1; then fail 'passed with no booted device'; fi
+[ "$(grep -c '^bootstatus ' "$FAKE_STATE/calls.log")" = 3 ] || fail 'expected exactly 3 boot attempts'
+echo 'ok: fails after BOOT_ATTEMPTS'
+
+echo 'An already-booted device is reused as is'
+reset
+printf 'UDID-X\t%s\trt.iOS-27-0\tBooted\n' "$NAME" > "$FAKE_STATE/devices.tsv"
+"$BOOT" "iPhone 17" 27.0 > /dev/null 2>&1 || fail 'booted device rejected'
+! grep -qE '^(create|delete) ' "$FAKE_STATE/calls.log" || fail 'touched a booted device'
+echo 'ok: no create or delete'
+
+echo 'A shut-down device of that name is booted rather than duplicated'
+reset
+printf 'UDID-Y\t%s\trt.iOS-27-0\tShutdown\n' "$NAME" > "$FAKE_STATE/devices.tsv"
+"$BOOT" "iPhone 17" 27.0 > /dev/null 2>&1 || fail 'shut-down device not booted'
+[ "$(awk -F'\t' '{print $1 "|" $4}' "$FAKE_STATE/devices.tsv")" = 'UDID-Y|Booted' ] || fail 'device duplicated or not booted'
+echo 'ok: booted the existing device'
+
+echo 'An unknown runtime fails without creating anything'
+reset
+if "$BOOT" "iPhone 17" 26.9 > /dev/null 2>&1; then fail 'unknown runtime passed'; fi
+! grep -q '^create ' "$FAKE_STATE/calls.log" || fail 'created a device anyway'
+echo 'ok: unknown runtime fails'
+
+echo 'Each simulator test step boots its device first'
+for workflow in branch.yml ios-ui-tests.yml podcasts-ios-ui.yml; do
+  # Steps start "      - "; a boot line must come in a step before each
+  # simulator test step, for the same device and runtime.
+  awk -v wf="$workflow" '
+    /^      - / { flush() }
+    { step = step "\n" $0 }
+    function flush(   d, v) {
+      if (match(step, /boot-ios-simulator "[^"]+" [0-9.]+/)) {
+        b = substr(step, RSTART, RLENGTH); sub(/boot-ios-simulator /, "", b); gsub(/"/, "", b); booted[b] = 1
+      }
+      if (step ~ /bazel test/ && match(step, /--ios_simulator_device="[^"]+"/)) {
+        d = substr(step, RSTART + 24, RLENGTH - 25)
+        match(step, /--ios_simulator_version=[0-9.]+/); v = substr(step, RSTART + 24, RLENGTH - 24)
+        tests++
+        if (!((d " " v) in booted)) { print wf ": no boot-ios-simulator " d " " v " before a test step"; bad = 1 }
+      }
+      step = ""
+    }
+    END { flush(); if (!tests) { print wf ": no simulator test step"; bad = 1 } exit bad }
+  ' "$REPO/.github/workflows/$workflow" >&2 || fail "$workflow"
+  echo "ok: $workflow"
+done
+echo 'all boot-ios-simulator checks passed'
