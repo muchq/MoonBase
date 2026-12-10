@@ -188,8 +188,15 @@ awk -v job="  $test_job:" '$0 == job {j=1; next} j && /^  [A-Za-z0-9_-]+:$/ {exi
   { echo "FAIL: $test_job does not wait for the filter" >&2; exit 1; }
 awk -v job="  $gate_job:" '$0 == job {j=1; next} j && /^  [A-Za-z0-9_-]+:$/ {exit} j' \
   "$REPO/.github/workflows/$workflow" > "$WORK/gate-job"
-grep -q "needs: \[changes, $test_job\]" "$WORK/gate-job" && grep -q 'if: always()' "$WORK/gate-job" ||
+# Job-level keys only: a step-level `if: always()` still lets a skipped
+# dependency skip the whole gate.
+grep -qx "    needs: \[changes, $test_job\]" "$WORK/gate-job" && grep -qx '    if: always()' "$WORK/gate-job" ||
   { echo "FAIL: $gate_job must always run after changes and $test_job" >&2; exit 1; }
+for binding in "CHANGES_RESULT: \${{ needs.changes.result }}" \
+  "NEEDED: \${{ needs.changes.outputs.needed }}" "TEST_RESULT: \${{ needs.$test_job.result }}"; do
+  grep -qxF "          $binding" "$WORK/gate-job" ||
+    { echo "FAIL: $gate_job does not bind $binding" >&2; exit 1; }
+done
 echo "ok: $gate_job always reports"
 
 echo 'UI test outputs are downloaded for the steps that read them'
