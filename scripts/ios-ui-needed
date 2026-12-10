@@ -11,6 +11,7 @@ SHARED=(
   MODULE.bazel .bazelrc .bazelversion
   .github/workflows/branch.yml
   scripts/ios-ui-needed scripts/test-ios-ui-needed scripts/require-ios-sdk
+  scripts/boot-ios-simulator
 )
 case "$APP" in
   wordchains)

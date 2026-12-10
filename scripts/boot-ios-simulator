@@ -1,0 +1,53 @@
+#!/bin/bash
+# Boots the simulator rules_apple's test runner reuses before bazel test runs.
+#
+# The runner reuses a device named BAZEL_TEST_<device>_<os> and skips booting
+# one that is already booted. On a cold runner a freshly created device's first
+# boot can die in "Waiting on Data Migration" (bootstatus exit 149, "Bad or
+# unknown session"), which fails the test with no test run. Here a boot that
+# dies deletes the device and tries a new one, up to BOOT_ATTEMPTS times.
+set -euo pipefail
+
+DEVICE=${1:?usage: boot-ios-simulator <device-type> <os-version>}
+OS_VERSION=${2:?usage: boot-ios-simulator <device-type> <os-version>}
+ATTEMPTS=${BOOT_ATTEMPTS:-3}
+RETRY_DELAY=${BOOT_RETRY_DELAY:-10}
+read -r -a SIMCTL <<< "${SIMCTL:-xcrun simctl}"
+NAME="BAZEL_TEST_${DEVICE}_${OS_VERSION}"
+
+# The runner matches the runtime version exactly; so does this.
+RUNTIME=$("${SIMCTL[@]}" list runtimes -j | jq -r --arg v "$OS_VERSION" \
+  'first(.runtimes[] | select(.platform == "iOS" and .isAvailable and .version == $v) | .identifier) // empty')
+if [ -z "$RUNTIME" ]; then
+  echo "boot-ios-simulator: no available iOS $OS_VERSION runtime" >&2
+  exit 1
+fi
+
+# Prints "<udid> <state>" for the device the runner would reuse, if any.
+existing() {
+  "${SIMCTL[@]}" list devices -j | jq -r --arg rt "$RUNTIME" --arg name "$NAME" \
+    'first((.devices[$rt] // [])[] | select(.name == $name) | "\(.udid) \(.state)") // empty'
+}
+
+for attempt in $(seq 1 "$ATTEMPTS"); do
+  read -r udid state <<< "$(existing)" || true
+  if [ "${state:-}" = Booted ]; then
+    echo "$NAME ($udid) is booted"
+    exit 0
+  fi
+  if [ -z "${udid:-}" ]; then
+    udid=$("${SIMCTL[@]}" create "$NAME" "$DEVICE" "$RUNTIME")
+  fi
+  echo "Booting $NAME ($udid), attempt $attempt of $ATTEMPTS"
+  if "${SIMCTL[@]}" bootstatus "$udid" -b; then
+    echo "$NAME ($udid) is booted"
+    exit 0
+  fi
+  echo "Boot of $udid failed; deleting it" >&2
+  "${SIMCTL[@]}" shutdown "$udid" || true
+  "${SIMCTL[@]}" delete "$udid" || true
+  udid='' state=''
+  [ "$attempt" -lt "$ATTEMPTS" ] && sleep "$RETRY_DELAY"
+done
+echo "boot-ios-simulator: $NAME did not boot in $ATTEMPTS attempts" >&2
+exit 1
