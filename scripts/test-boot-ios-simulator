@@ -34,6 +34,8 @@ JSON
     echo "$udid"
     ;;
   bootstatus*)
+    # Without -b, bootstatus only reports; it neither boots nor waits.
+    [ "${3:-}" = -b ] || { echo "fake simctl: bootstatus without -b" >&2; exit 2; }
     # As the real one: a booted device can't be booted again.
     if awk -F'\t' -v id="$2" '$1 == id && $4 == "Booted" {found = 1} END {exit !found}' "$S/devices.tsv"; then
       echo "Unable to boot device in current state: Booted" >&2
@@ -112,10 +114,13 @@ echo 'ok: unknown runtime fails'
 
 echo 'Each simulator test step boots its device first'
 for workflow in branch.yml ios-ui-tests.yml podcasts-ios-ui.yml; do
-  # Steps start "      - "; a boot line must come in a step before each
-  # simulator test step, for the same device and runtime.
+  # Steps start "      - "; a boot line must come in an earlier step of the
+  # same job as each simulator test step, for the same device and runtime.
+  # Comment lines are not steps.
   awk -v wf="$workflow" '
+    /^  [A-Za-z0-9_-]+:$/ { flush(); split("", booted) }
     /^      - / { flush() }
+    /^ *#/ { next }
     { step = step "\n" $0 }
     function flush(   d, v) {
       if (match(step, /boot-ios-simulator "[^"]+" [0-9.]+/)) {
