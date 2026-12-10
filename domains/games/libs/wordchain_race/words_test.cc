@@ -40,7 +40,7 @@ TEST(Words, ListsHoldTheirReviewedSizes) {
     words += Words().wordsOfLength(letters).size();
     common += Common().wordsOfLength(letters).size();
   }
-  EXPECT_EQ(words, 13425U);
+  EXPECT_EQ(words, 13423U);
   EXPECT_EQ(common, 5786U);
 }
 
@@ -83,6 +83,13 @@ TEST(Words, ExcludesReportedMithrilRungs) {
 
 TEST(Words, ExcludesRungsReportedInMultiplayerPlaytesting) {
   EXPECT_FALSE(Words().contains("aals"));
+}
+
+TEST(Words, ExcludesSlurs) {
+  for (const char* word : {"wog", "wogs"}) {
+    EXPECT_FALSE(Words().contains(word)) << word;
+  }
+  EXPECT_TRUE(Words().contains("bog"));
 }
 
 }  // namespace

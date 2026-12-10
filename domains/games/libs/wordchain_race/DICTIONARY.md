@@ -50,4 +50,6 @@ for each spelling or inflection.
 | `strown` | Past participle of the archaic variant `strow`, from `strew`. [Collins](https://www.collinsdictionary.com/dictionary/english/strow) |
 | `swinneys` | Plural of the archaic variant `swinney`, from `sweeny`. [Inflection](https://scrabble.merriam.com/finder/swinneys) |
 | `woalds` | Plural of the obsolete variant `woald`, from the pigment sense of `weld`. [Inflection](https://scrabble.merriam.com/finder/woalds) |
+| `wog` | Excluded from play: an ethnic slur. [Merriam-Webster](https://www.merriam-webster.com/dictionary/wog) |
+| `wogs` | Plural of `wog`. [Inflection](https://scrabble.merriam.com/finder/wogs) |
 | `yonkers` | Lowercase plural of `yonker`, an obsolete form of `younker`. [English Wiktionary](https://en.wiktionary.org/wiki/yonkers#English) |
