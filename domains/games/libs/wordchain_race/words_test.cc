@@ -40,7 +40,7 @@ TEST(Words, ListsHoldTheirReviewedSizes) {
     words += Words().wordsOfLength(letters).size();
     common += Common().wordsOfLength(letters).size();
   }
-  EXPECT_EQ(words, 13425U);
+  EXPECT_EQ(words, 13423U);
   EXPECT_EQ(common, 5786U);
 }
 
