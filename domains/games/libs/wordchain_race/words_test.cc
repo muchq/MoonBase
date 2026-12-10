@@ -85,5 +85,12 @@ TEST(Words, ExcludesRungsReportedInMultiplayerPlaytesting) {
   EXPECT_FALSE(Words().contains("aals"));
 }
 
+TEST(Words, ExcludesSlurs) {
+  for (const char* word : {"wog", "wogs"}) {
+    EXPECT_FALSE(Words().contains(word)) << word;
+  }
+  EXPECT_TRUE(Words().contains("bog"));
+}
+
 }  // namespace
 }  // namespace wordchain_race
