@@ -3,9 +3,13 @@
 `filtered_enable_words` supplies race validation and the graph shared by
 single-player and both Mithril APIs.
 The build subtracts exact lines from `archaic_variants.txt` and
-`reviewed_variants.txt` from the pinned ENABLE list. `archaic_variants_test`
-checks that both lists are sorted, unique, present in ENABLE, and disjoint
-from SCOWL's puzzle endpoints.
+`reviewed_variants.txt` from `enable1.txt`: ENABLE, the public-domain word
+list (2000), vendored byte for byte from
+[Peter Norvig's copy](https://norvig.com/ngrams/enable1.txt) (SHA-256
+`61ba1392a5b6199dd161fae7b483cd262fb8a88c0d49bd2c9ecb6753e755697f`). Words
+leave it through the lists, never by editing it. `archaic_variants_test`
+checks that ENABLE still matches that hash, and that both lists are sorted,
+unique, present in ENABLE, and disjoint from SCOWL's puzzle endpoints.
 
 ## Bulk exclusions
 
@@ -46,4 +50,6 @@ for each spelling or inflection.
 | `strown` | Past participle of the archaic variant `strow`, from `strew`. [Collins](https://www.collinsdictionary.com/dictionary/english/strow) |
 | `swinneys` | Plural of the archaic variant `swinney`, from `sweeny`. [Inflection](https://scrabble.merriam.com/finder/swinneys) |
 | `woalds` | Plural of the obsolete variant `woald`, from the pigment sense of `weld`. [Inflection](https://scrabble.merriam.com/finder/woalds) |
+| `wog` | Excluded from play: an ethnic slur. [Merriam-Webster](https://www.merriam-webster.com/dictionary/wog) |
+| `wogs` | Plural of `wog`. [Inflection](https://scrabble.merriam.com/finder/wogs) |
 | `yonkers` | Lowercase plural of `yonker`, an obsolete form of `younker`. [English Wiktionary](https://en.wiktionary.org/wiki/yonkers#English) |
