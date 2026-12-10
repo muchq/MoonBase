@@ -168,7 +168,6 @@ final class FolderUITests: XCTestCase {
         return true
     }
 
-    /// A row's text, alone or as the start of the row's combined label.
     /// The seeded demo library, animations off.
     private func launch() -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
@@ -177,6 +176,7 @@ final class FolderUITests: XCTestCase {
         return app
     }
 
+    /// A row's text, alone or as the start of the row's combined label.
     private func text(_ label: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", label, label + ","))
