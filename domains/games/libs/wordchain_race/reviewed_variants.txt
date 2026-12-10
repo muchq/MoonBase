@@ -5,4 +5,6 @@ sall
 strown
 swinneys
 woalds
+wog
+wogs
 yonkers
