@@ -1,6 +1,7 @@
 // glosses writes the WordNet definition of each word in a list, as JSON:
 // word -> [part of speech, gloss] or [part of speech, gloss, base form].
-// Words WordNet lacks are left out.
+// An overrides file's rows replace WordNet's; words neither defines are
+// left out.
 package main
 
 import (
@@ -17,6 +18,7 @@ func main() {
 	words := flag.String("words", "", "word list, one per line")
 	out := flag.String("out", "", "definitions JSON to write")
 	license := flag.String("license", "", "WordNet license to write")
+	overridesPath := flag.String("overrides", "", "optional TSV of rows that replace WordNet's")
 	flag.Parse()
 
 	wn, err := wordnet.Load(*dict)
@@ -27,7 +29,19 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defs, err := wn.Glosses(in)
+	var overrides map[string][]string
+	if *overridesPath != "" {
+		f, err := os.Open(*overridesPath)
+		if err != nil {
+			log.Fatal(err)
+		}
+		overrides, err = wordnet.ReadOverrides(f)
+		f.Close()
+		if err != nil {
+			log.Fatal(err)
+		}
+	}
+	defs, err := wn.Glosses(in, overrides)
 	if err != nil {
 		log.Fatal(err)
 	}

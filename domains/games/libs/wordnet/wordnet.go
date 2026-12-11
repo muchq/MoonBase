@@ -4,6 +4,7 @@ package wordnet
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -188,14 +189,16 @@ func (w *WordNet) best(word string, candidates []string, perPart func(pos) []str
 }
 
 // Glosses defines each word of a list, one per line, as a definitions.json
-// row: [part of speech, gloss] or [part of speech, gloss, base]. Words
-// WordNet lacks are left out.
-func (w *WordNet) Glosses(words io.Reader) (map[string][]string, error) {
+// row: [part of speech, gloss] or [part of speech, gloss, base]. A word's
+// override row wins over WordNet; words neither defines are left out.
+func (w *WordNet) Glosses(words io.Reader, overrides map[string][]string) (map[string][]string, error) {
 	defs := map[string][]string{}
 	s := bufio.NewScanner(words)
 	for s.Scan() {
 		word := strings.ToLower(strings.TrimSpace(s.Text()))
-		if e, ok := w.Define(word); ok {
+		if row, ok := overrides[word]; ok {
+			defs[word] = row
+		} else if e, ok := w.Define(word); ok {
 			defs[word] = []string{e.POS, e.Gloss}
 			if e.Base != "" {
 				defs[word] = append(defs[word], e.Base)
@@ -203,6 +206,37 @@ func (w *WordNet) Glosses(words io.Reader) (map[string][]string, error) {
 		}
 	}
 	return defs, s.Err()
+}
+
+// ReadOverrides reads rows that replace WordNet's, for words whose everyday
+// sense it lacks: "word<TAB>part of speech<TAB>gloss[<TAB>base]", skipping
+// blank lines and # comments.
+func ReadOverrides(r io.Reader) (map[string][]string, error) {
+	names := map[string]bool{}
+	for _, p := range parts {
+		names[p.name] = true
+	}
+	rows := map[string][]string{}
+	s := bufio.NewScanner(r)
+	for n := 1; s.Scan(); n++ {
+		line := s.Text()
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(line, "\t")
+		switch {
+		case len(f) < 3 || len(f) > 4 || f[2] == "":
+			return nil, fmt.Errorf("override line %d: want word, part of speech, gloss and an optional base", n)
+		case f[0] != strings.ToLower(f[0]) || f[0] == "":
+			return nil, fmt.Errorf("override line %d: %q is not a lowercase word", n, f[0])
+		case !names[f[1]]:
+			return nil, fmt.Errorf("override line %d: unknown part of speech %q", n, f[1])
+		case rows[f[0]] != nil:
+			return nil, fmt.Errorf("override line %d: %q overridden twice", n, f[0])
+		}
+		rows[f[0]] = f[1:]
+	}
+	return rows, s.Err()
 }
 
 // License is the notice WordNet's data files open with, one line per line.

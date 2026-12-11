@@ -14,7 +14,7 @@ go_test(
     embed = [":wordnet"],
 )
 
-# glosses -dict DIR -words FILE -out JSON -license FILE
+# glosses -dict DIR -words FILE -out JSON -license FILE [-overrides TSV]
 go_binary(
     name = "glosses",
     srcs = ["cmd/glosses/main.go"],

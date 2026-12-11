@@ -1,0 +1,4 @@
+# word	part of speech	gloss	base (optional)
+# Rows replacing WordNet's gloss for words whose everyday sense it lacks.
+max	noun	the largest possible quantity
+maxes	noun	the largest possible quantity	max

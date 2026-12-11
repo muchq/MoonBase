@@ -156,7 +156,7 @@ func TestAnExceptionWithSeveralBasesTriesEach(t *testing.T) {
 
 // definitions.json rows, as Definitions.swift reads them.
 func TestGlossesAreRowsOfPartOfSpeechGlossAndBase(t *testing.T) {
-	got, err := load(t).Glosses(strings.NewReader("Coal\njig\ngeese\nzzz\n"))
+	got, err := load(t).Glosses(strings.NewReader("Coal\njig\ngeese\nzzz\n"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,6 +166,50 @@ func TestGlossesAreRowsOfPartOfSpeechGlossAndBase(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Glosses = %v, want %v", got, want)
+	}
+}
+
+// WordNet's only "max" is street slang for GHB; the checked-in overrides
+// give such words their everyday sense, and define words WordNet lacks.
+func TestAnOverrideReplacesWordNetsRow(t *testing.T) {
+	overrides := map[string][]string{
+		"jig":      {"noun", "a dance"},
+		"zzz":      {"noun", "sleep", "zz"},
+		"unlisted": {"noun", "not in the word list"},
+	}
+	got, err := load(t).Glosses(strings.NewReader("jig\ngeese\nzzz\n"), overrides)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{
+		"jig":   {"noun", "a dance"},
+		"geese": {"noun", "web-footed water bird", "goose"},
+		"zzz":   {"noun", "sleep", "zz"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Glosses = %v, want %v", got, want)
+	}
+}
+
+func TestOverridesAreTabSeparatedRows(t *testing.T) {
+	got, err := ReadOverrides(strings.NewReader("# word\tpart\tgloss\tbase\n\nmax\tnoun\tthe largest possible quantity\nmaxes\tnoun\tthe largest possible quantity\tmax\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{
+		"max":   {"noun", "the largest possible quantity"},
+		"maxes": {"noun", "the largest possible quantity", "max"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ReadOverrides = %v, want %v", got, want)
+	}
+}
+
+func TestAMalformedOverrideIsAnError(t *testing.T) {
+	for _, row := range []string{"max\n", "max\tnoun\n", "max\tnoun\tgloss\tbase\textra\n", "max\tnoun\t\n", "max\tpronoun\tgloss\n", "Max\tnoun\tgloss\n", "max\tnoun\ta\nmax\tnoun\tb\n"} {
+		if _, err := ReadOverrides(strings.NewReader(row)); err == nil {
+			t.Errorf("ReadOverrides(%q) succeeded", row)
+		}
 	}
 }
 

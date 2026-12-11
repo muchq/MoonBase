@@ -17,11 +17,13 @@ alias(
 )
 
 # What a tapped chain word shows (Definitions.swift): WordNet's gloss for each
-# word a race or puzzle accepts, with the notice WordNet's license asks travel
+# word a race or puzzle accepts, or definition_overrides.tsv's where WordNet's
+# misses the everyday sense, with the notice WordNet's license asks travel
 # with it.
 genrule(
     name = "definitions",
     srcs = [
+        "definition_overrides.tsv",
         "//domains/games/libs/wordchain_race:race_words",
         "@wordnet//:data.noun",
         "@wordnet//:dict",
@@ -33,6 +35,7 @@ genrule(
     cmd = "$(execpath //domains/games/libs/wordnet:glosses) " +
           "-dict $$(dirname $(execpath @wordnet//:data.noun)) " +
           "-words $(execpath //domains/games/libs/wordchain_race:race_words) " +
+          "-overrides $(execpath definition_overrides.tsv) " +
           "-out $(execpath definitions.json) -license $(execpath WORDNET_LICENSE)",
     tools = ["//domains/games/libs/wordnet:glosses"],
 )
@@ -139,6 +142,14 @@ ios_ui_test(
 
 # Runs on Linux: the plist and icon rules App Store Connect enforces, so they
 # fail a PR rather than the first signed upload.
+sh_test(
+    name = "definitions_test",
+    size = "small",
+    srcs = ["definitions_test.sh"],
+    args = ["$(rootpath definitions.json)"],
+    data = ["definitions.json"],
+)
+
 sh_test(
     name = "app_store_test",
     size = "small",

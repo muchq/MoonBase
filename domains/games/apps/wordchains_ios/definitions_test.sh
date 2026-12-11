@@ -1,0 +1,13 @@
+#!/bin/bash
+# definitions.json gives a word its everyday sense where WordNet's is wrong.
+set -euo pipefail
+
+defs=$1
+for row in \
+  '"max":["noun","the largest possible quantity"]' \
+  '"maxes":["noun","the largest possible quantity","max"]'; do
+  if ! grep -qF "$row" "$defs"; then
+    echo "definitions.json lacks $row" >&2
+    exit 1
+  fi
+done
