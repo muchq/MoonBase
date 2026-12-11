@@ -85,9 +85,17 @@ check "release signing selects the decoded profile" \
 MANIFEST=$PKG/Sources/Resources/PrivacyInfo.xcprivacy
 check "a privacy manifest ships in the bundle's resources" test -f "$MANIFEST"
 # -R: runfiles are symlinks, which -r skips.
+# declares CATEGORY REASON: the manifest lists the category with that reason.
+declares() {
+  tr -d " \t\n" <"$MANIFEST" |
+    grep -q "<string>NSPrivacyAccessedAPICategory$1</string><key>NSPrivacyAccessedAPITypeReasons</key><array><string>$2</string></array>"
+}
 if grep -Rqw UserDefaults "$PKG/Sources"; then
-  check "the manifest declares UserDefaults, for this app's own use (CA92.1)" \
-    bash -c 'tr -d " \t\n" <"$1" | grep -q "<string>NSPrivacyAccessedAPICategoryUserDefaults</string><key>NSPrivacyAccessedAPITypeReasons</key><array><string>CA92.1</string></array>"' _ "$MANIFEST"
+  check "the manifest declares UserDefaults, for this app's own use (CA92.1)" declares UserDefaults CA92.1
+fi
+# FileManager's attributes carry timestamps whichever key is read.
+if grep -RqE 'attributesOfItem|creationDate|modificationDate|\bstat\(' "$PKG/Sources"; then
+  check "the manifest declares file timestamps, for files in the app container (C617.1)" declares FileTimestamp C617.1
 fi
 
 if [ "$FAILURES" -ne 0 ]; then
