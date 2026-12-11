@@ -42,21 +42,19 @@ This app needs these, too:
    ```
 
 4. **App record.** Create it in App Store Connect with bundle ID
-   `com.muchq.podcasts`, named TippyCasts. The bundle's `CFBundleName` and
-   `CFBundleDisplayName` must be a name no other app holds, so they match the
-   record; "Podcasts" is Apple's (ITMS-90129).
+   `com.muchq.podcasts`, named TippyCasts.
 
-Without the secret, the workflow builds unsigned and skips the upload. Without
-the app record, the upload fails. Either way, the version is tagged and a bump
-is needed.
+`CFBundleDisplayName` and `CFBundleName` (`bundle_name` in BUILD) are
+TippyCasts too: App Store Connect refuses an Apple app's name (ITMS-90129), and
+"Podcasts" is one.
 
 ## Checks before release
 
 - `//domains/media/apps/podcasts_ios:app_store_test` runs on Linux. It checks
-  the app names, the plist keys, the Icon Composer bundle, iPhone-only targeting, the signing
-  wiring and the privacy manifest.
-- `test-ios` builds the IPA. It checks that the names, icon, privacy manifest, device
-  family and background audio made it into the bundle.
+  the app names, the plist keys, the Icon Composer bundle, iPhone-only
+  targeting, the signing wiring and the privacy manifest.
+- `test-ios` builds the IPA. It checks that the names, icon, privacy manifest,
+  device family and background audio made it into the bundle.
 
 The icon is a placeholder: `Sources/AppIcon.icon`, an Icon Composer bundle (iOS
 26 refuses a legacy `.appiconset`). Replace it with one made in Icon Composer,

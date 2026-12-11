@@ -38,10 +38,11 @@ echo "podcasts_ios app store"
 
 command -v jq >/dev/null || fail "jq is installed (reads icon.json)"
 
-# App Store Connect refuses a name another app holds (ITMS-90129); "Podcasts"
-# is Apple's. Both names match the App Store Connect record.
-check "display name is the App Store name" test "$(value_of CFBundleDisplayName)" = "<string>TippyCasts</string>"
-check "bundle name is the App Store name" build_has 'bundle_name="TippyCasts"'
+# App Store Connect refuses an Apple app's name (ITMS-90129); "Podcasts" is.
+# CFBundleName is PRODUCT_NAME, which rules_apple takes from bundle_name.
+check "display name is TippyCasts" test "$(value_of CFBundleDisplayName)" = "<string>TippyCasts</string>"
+check "CFBundleName comes from bundle_name" test "$(value_of CFBundleName)" = '<string>$(PRODUCT_NAME)</string>'
+check "bundle name is TippyCasts" build_has 'bundle_name="TippyCasts"'
 
 # The release builds arm64 only; a capability the binary lacks fails validation.
 check "requires arm64, not armv7" \
