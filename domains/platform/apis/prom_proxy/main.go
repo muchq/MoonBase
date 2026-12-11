@@ -48,7 +48,7 @@ func main() {
 	router.HandleFunc("GET /metrics/v1/container/{name}/timeseries/{range}", metricsHandler.GetContainerTimeSeries)
 	router.HandleFunc("GET /metrics/v1/service/{name}", metricsHandler.GetServiceMetrics)
 	router.HandleFunc("GET /metrics/v1/service/{name}/timeseries/{range}", metricsHandler.GetServiceMetricsTimeSeries)
-	// Firing alerts and loaded rules, for the off-host probe: Prometheus
+	// The names of firing alerts, for the off-host probe: Prometheus
 	// itself is loopback-only.
 	router.HandleFunc("GET /metrics/v1/alerts", metricsHandler.GetAlerts)
 
