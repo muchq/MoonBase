@@ -44,6 +44,7 @@ ios_application(
     # An Icon Composer bundle: rules_apple refuses .appiconset at iOS 26+.
     app_icons = glob(["Sources/AppIcon.icon/**"]),
     bundle_id = "com.muchq.podcasts",
+    bundle_name = "TippyCasts",
     families = ["iphone"],
     infoplists = [":Info.plist"],
     minimum_os_version = "26.0",

@@ -42,19 +42,20 @@ This app needs these, too:
    ```
 
 4. **App record.** Create it in App Store Connect with bundle ID
-   `com.muchq.podcasts`. The name must be unique on the store.
+   `com.muchq.podcasts`, named TippyCasts. The bundle's `CFBundleName` and
+   `CFBundleDisplayName` must be a name no other app holds, so they match the
+   record; "Podcasts" is Apple's (ITMS-90129).
 
-**Merging the PR that adds this workflow releases 0.1.0.** Finish all four
-steps first. Without the secret, the workflow builds unsigned and skips the
-upload. Without the app record, the upload fails. Either way, 0.1.0 is tagged
-and a bump is needed.
+Without the secret, the workflow builds unsigned and skips the upload. Without
+the app record, the upload fails. Either way, the version is tagged and a bump
+is needed.
 
 ## Checks before release
 
 - `//domains/media/apps/podcasts_ios:app_store_test` runs on Linux. It checks
-  the plist keys, the Icon Composer bundle, iPhone-only targeting, the signing
+  the app names, the plist keys, the Icon Composer bundle, iPhone-only targeting, the signing
   wiring and the privacy manifest.
-- `test-ios` builds the IPA. It checks that the icon, privacy manifest, device
+- `test-ios` builds the IPA. It checks that the names, icon, privacy manifest, device
   family and background audio made it into the bundle.
 
 The icon is a placeholder: `Sources/AppIcon.icon`, an Icon Composer bundle (iOS
