@@ -4,9 +4,11 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -589,6 +591,28 @@ TEST_F(QuickSeekMetricsFixture, LeavingThePoolWhileLookingCountsAsWithdrawn) {
   ASSERT_TRUE(ann->stream.Send(GameCommands::FromLeaveroom(moonbase::games::LeaveRoom{})).ok());
   ASSERT_TRUE(ReceiveCase(ann->stream, "roomLeft").has_value());
   EXPECT_EQ(Seeks("withdrawn"), 1);
+}
+
+// A dropped socket parks the seat (ADR-0020) and leaves the seek standing: it
+// ends as expired, well inside the grace a reap would need.
+TEST_F(QuickSeekMetricsFixture, ADisconnectWhileLookingCountsAsExpired) {
+  auto ann = Ready();
+  ASSERT_TRUE(ann.has_value());
+  ASSERT_TRUE(Seeks(*ann).has_value());
+  ann->stream.Close();
+  auto disconnects = [&] {
+    return metrics_->CounterTotal("hub_disconnects", {{"kind", "clean"}}) +
+           metrics_->CounterTotal("hub_disconnects", {{"kind", "abrupt"}});
+  };
+  for (int i = 0; i < 500 && disconnects() == 0; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  ASSERT_EQ(disconnects(), 1);
+  EXPECT_EQ(Seeks("withdrawn"), 0);
+  now_ms_ += kQuickSeekMs;
+  ASSERT_EQ(hub_->SweepSeeksOnce(), 1);
+  EXPECT_EQ(Seeks("expired"), 1);
+  EXPECT_EQ(Seeks("withdrawn"), 0);
 }
 
 // An expired seek has already been counted; walking away from it is not a
