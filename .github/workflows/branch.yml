@@ -110,7 +110,7 @@ jobs:
       - name: Test ci-image-tag
         run: ./scripts/test-ci-image-tag
 
-      # The wordchains-ios release reads its version on Linux; an unreadable
+      # The iOS releases read their version on Linux; an unreadable
       # one must fail, not compare equal to the last unreadable one.
       - name: Test plist-string
         run: ./scripts/test-plist-string
@@ -624,8 +624,8 @@ jobs:
   # iOS targets can't build on Ubuntu; run Swift tests on macOS when relevant
   # files change, including the Apple rules, Bazel and its config.
   # Xcode 27 (the iOS 27 SDK App Store Connect requires from April 2027,
-  # ITMS-90725) is on the xcode-27 image only; release-wordchains-ios
-  # builds on the same one.
+  # ITMS-90725) is on the xcode-27 image only; the iOS releases
+  # build on the same one.
   test-ios:
     runs-on: xcode-27
     steps:
@@ -730,12 +730,28 @@ jobs:
             --ios_simulator_device="iPhone 17" \
             --ios_simulator_version=27.0
 
+      # Toplevel for the reason given above: the IPA is read next.
       - name: Build podcasts iOS app with bazel
         if: steps.filter.outputs.podcasts == 'true'
         run: |
           bazel build //domains/media/apps/podcasts_ios:Podcasts \
+            --remote_download_outputs=toplevel \
             --ios_minimum_os=26.0 \
             --apple_platform_type=ios
+
+      # What app_store_test checks in the source, checked in the bundle.
+      - name: Check the podcasts app icon, privacy manifest and background audio
+        if: steps.filter.outputs.podcasts == 'true'
+        run: |
+          ipa=bazel-bin/domains/media/apps/podcasts_ios/Podcasts.ipa
+          plist="$RUNNER_TEMP/Podcasts.Info.plist"
+          unzip -p "$ipa" Payload/Podcasts.app/Info.plist > "$plist"
+          plutil -p "$plist"
+          [ "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$plist")" = AppIcon ]
+          unzip -l "$ipa" | grep -q 'Payload/Podcasts.app/Assets.car$'
+          unzip -l "$ipa" | grep -q 'Payload/Podcasts.app/PrivacyInfo.xcprivacy$'
+          [ "$(plutil -extract UIDeviceFamily json -o - "$plist")" = "[1]" ]
+          [ "$(plutil -extract UIBackgroundModes json -o - "$plist")" = '["audio"]' ]
 
       # Device and runtime pinned for the reasons given above.
       - name: Run podcasts iOS unit tests with bazel
