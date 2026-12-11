@@ -740,16 +740,18 @@ jobs:
             --apple_platform_type=ios
 
       # What app_store_test checks in the source, checked in the bundle.
-      - name: Check the podcasts app icon, privacy manifest and background audio
+      - name: Check the podcasts app names, icon, privacy manifest and background audio
         if: steps.filter.outputs.podcasts == 'true'
         run: |
           ipa=bazel-bin/domains/media/apps/podcasts_ios/Podcasts.ipa
           plist="$RUNNER_TEMP/Podcasts.Info.plist"
-          unzip -p "$ipa" Payload/Podcasts.app/Info.plist > "$plist"
+          unzip -p "$ipa" Payload/TippyCasts.app/Info.plist > "$plist"
           plutil -p "$plist"
+          [ "$(plutil -extract CFBundleName raw "$plist")" = TippyCasts ]
+          [ "$(plutil -extract CFBundleDisplayName raw "$plist")" = TippyCasts ]
           [ "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$plist")" = AppIcon ]
-          unzip -l "$ipa" | grep -q 'Payload/Podcasts.app/Assets.car$'
-          unzip -l "$ipa" | grep -q 'Payload/Podcasts.app/PrivacyInfo.xcprivacy$'
+          unzip -l "$ipa" | grep -q 'Payload/TippyCasts.app/Assets.car$'
+          unzip -l "$ipa" | grep -q 'Payload/TippyCasts.app/PrivacyInfo.xcprivacy$'
           [ "$(plutil -extract UIDeviceFamily json -o - "$plist")" = "[1]" ]
           [ "$(plutil -extract UIBackgroundModes json -o - "$plist")" = '["audio"]' ]
 
