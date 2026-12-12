@@ -75,7 +75,7 @@ jobs:
     needs: [check-and-tag]
     if: needs.check-and-tag.outputs.should_release == 'true'
     # Xcode 27: App Store Connect requires the iOS 27 SDK from April 2027
-    # (ITMS-90725). branch.yml's test-ios builds on the same image.
+    # (ITMS-90725). ios.yml's test-ios builds on the same image.
     runs-on: xcode-27
     outputs:
       signed: ${{ steps.signing.outputs.enabled }}

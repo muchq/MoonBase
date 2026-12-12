@@ -42,7 +42,7 @@ for path in \
   domains/games/libs/wordnet/wordnet.go \
   bazel/apple.MODULE.bazel bazel/tools.MODULE.bazel \
   MODULE.bazel .bazelrc .bazelversion \
-  .github/workflows/ios-ui-tests.yml .github/workflows/branch.yml \
+  .github/workflows/ios-ui-tests.yml .github/workflows/ios.yml \
   scripts/ios-ui-needed scripts/test-ios-ui-needed scripts/require-ios-sdk \
   scripts/boot-ios-simulator; do
   git checkout -q "$BASE"
@@ -50,6 +50,7 @@ for path in \
   expect true "$path starts iOS tests"
 done
 for path in README.md domains/games/other.cc bazel/oci.MODULE.bazel \
+  .github/workflows/branch.yml \
   domains/games/apps/wordchains_other/file.swift; do
   git checkout -q "$BASE"
   commit_file "$path"
@@ -81,7 +82,17 @@ git checkout -q "$BASE"
 commit_file .github/workflows/podcasts-ios-ui.yml
 expect_app podcasts true 'own UI workflow'
 expect_app wordchains false 'podcasts UI workflow'
-for path in bazel/apple.MODULE.bazel MODULE.bazel .bazelrc .github/workflows/branch.yml \
+# Every other job lives in branch.yml; editing one must not build iOS.
+git checkout -q "$BASE"
+commit_file .github/workflows/branch.yml
+expect_app podcasts false 'branch.yml'
+git checkout -q "$BASE"
+commit_file domains/games/apps/wordchains_ios/ci.sh
+expect_app podcasts false 'wordchains ci.sh'
+git checkout -q "$BASE"
+commit_file domains/media/apps/podcasts_ios/ci.sh
+expect_app wordchains false 'podcasts ci.sh'
+for path in bazel/apple.MODULE.bazel MODULE.bazel .bazelrc .github/workflows/ios.yml \
   scripts/ios-ui-needed scripts/require-ios-sdk scripts/boot-ios-simulator; do
   git checkout -q "$BASE"
   commit_file "$path"
@@ -212,8 +223,14 @@ fi
 echo 'ok: UI test outputs are downloaded'
 done
 
+echo 'test-ios reports on every pull request'
+if awk '/^on:/{on=1; next} on && /^[^ ]/{exit} on' "$REPO/.github/workflows/ios.yml" | grep -q 'paths'; then
+  echo "FAIL: ios.yml filters its trigger by path; test-ios is required" >&2; exit 1
+fi
+echo 'ok: test-ios always reports'
+
 echo 'Filter outputs are set by the job that reads them'
-for workflow in "$REPO"/.github/workflows/branch.yml "$REPO"/.github/workflows/ios-ui-tests.yml \
+for workflow in "$REPO"/.github/workflows/ios.yml "$REPO"/.github/workflows/ios-ui-tests.yml \
   "$REPO"/.github/workflows/podcasts-ios-ui.yml; do
   unset_outputs=$(awk '
     /^  [A-Za-z0-9_-]+:$/ { job = substr($1, 1, length($1) - 1); step = ""; next }

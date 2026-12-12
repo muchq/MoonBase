@@ -113,9 +113,10 @@ if "$BOOT" "iPhone 17" 26.9 > /dev/null 2>&1; then fail 'unknown runtime passed'
 echo 'ok: unknown runtime fails'
 
 echo 'Each simulator test step boots its device first'
-for workflow in branch.yml ios-ui-tests.yml podcasts-ios-ui.yml; do
+for workflow in ios.yml ios-ui-tests.yml podcasts-ios-ui.yml; do
   # Steps start "      - "; a boot line must come in an earlier step of the
   # same job as each simulator test step, for the same device and runtime.
+  # An app'"'"'s ci.sh runs its tests on the device and runtime it is passed.
   # Comment lines are not steps.
   awk -v wf="$workflow" '
     /^  [A-Za-z0-9_-]+:$/ { flush(); split("", booted) }
@@ -131,6 +132,11 @@ for workflow in branch.yml ios-ui-tests.yml podcasts-ios-ui.yml; do
         match(step, /--ios_simulator_version=[0-9.]+/); v = substr(step, RSTART + 24, RLENGTH - 24)
         tests++
         if (!((d " " v) in booted)) { print wf ": no boot-ios-simulator " d " " v " before a test step"; bad = 1 }
+      }
+      if (match(step, /ci\.sh "[^"]+" [0-9.]+/)) {
+        d = substr(step, RSTART, RLENGTH); sub(/ci\.sh /, "", d); gsub(/"/, "", d)
+        tests++
+        if (!(d in booted)) { print wf ": no boot-ios-simulator " d " before a ci.sh step"; bad = 1 }
       }
       step = ""
     }
