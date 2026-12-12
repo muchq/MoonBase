@@ -163,6 +163,8 @@ final class AppModel {
 
     func podcast(id: Int64) -> Podcast? { podcasts.first { $0.id == id } }
 
+    func episode(id: Int64) -> Episode? { try? library.episode(id: id) }
+
     // MARK: folders
 
     /// Asks the library screen for a new folder's name; the podcast, if any,

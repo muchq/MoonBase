@@ -22,7 +22,7 @@ public enum DemoLibrary {
             let id = try library.addPodcast(feedURL: URL(string: "https://demo.invalid/\(slug)")!, title: show.title)
             let episodes = (1...6).map { n in
                 ParsedEpisode(guid: "\(slug)-\(n)", title: "Episode \(7 - n): \(topics[(n + Int(id)) % topics.count])",
-                              summary: nil, audioURL: URL(string: "https://demo.invalid/\(slug)/\(n).mp3")!,
+                              summary: notes(show: show.title, host: show.author), audioURL: URL(string: "https://demo.invalid/\(slug)/\(n).mp3")!,
                               audioType: "audio/mpeg", audioLength: nil, duration: TimeInterval(1200 + n * 420),
                               publishedAt: now.addingTimeInterval(-Double(n) * 86_400 * 3), artworkURL: nil, transcripts: [])
             }
@@ -39,6 +39,15 @@ public enum DemoLibrary {
                 try library.move(podcastID: id, to: folders[name])
             }
         }
+    }
+
+    /// HTML, as feeds send it: paragraphs, a list, a link, entities.
+    static func notes(show: String, host: String) -> String {
+        """
+        <p>This week on <strong>\(show)</strong>, \(host) takes listener questions &amp; follow-ups.</p>
+        <ul><li>What we got wrong last time</li><li>Your mail</li></ul>
+        <p>Show notes and links at <a href="https://demo.invalid/notes">demo.invalid/notes</a>.</p>
+        """
     }
 
     private static let transcripts: [String: [(speaker: String?, text: String)]] = [

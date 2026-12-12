@@ -1,0 +1,135 @@
+import PodcastKit
+import SwiftUI
+
+/// An episode's details: what it is, its show notes, and what you can do
+/// with it. Opening it doesn't play it.
+struct EpisodeSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let id: Int64
+
+    var body: some View {
+        // Reading these re-reads the episode after any library or download change.
+        let _ = model.revision
+        let _ = model.downloads.changes
+        NavigationStack {
+            if let episode = model.episode(id: id) {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        header(episode)
+                        EpisodePlayButton(episode: episode, size: 64)
+                        actions(episode)
+                        DownloadBadge(episode: episode)
+                        if let summary = episode.summary {
+                            Divider()
+                            ShowNotesText(html: summary)
+                        }
+                    }
+                    .padding()
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("episode-sheet")
+                }
+            }
+        }
+    }
+
+    private func header(_ episode: Episode) -> some View {
+        let podcast = model.podcast(id: episode.podcastID)
+        return VStack(spacing: 8) {
+            Artwork(url: episode.artworkURL ?? podcast?.artworkURL, size: 160)
+            Text(subtitle(episode)).font(.subheadline).foregroundStyle(.secondary)
+            Text(episode.title)
+                .font(.title3.bold())
+                .multilineTextAlignment(.center)
+            if let podcast {
+                Text(podcast.title).font(.subheadline).foregroundStyle(.tint)
+            }
+        }
+    }
+
+    private func subtitle(_ episode: Episode) -> String {
+        [episode.publishedAt?.formatted(date: .long, time: .omitted), episode.duration.map(Clock.format)]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
+    private func actions(_ episode: Episode) -> some View {
+        HStack(alignment: .top) {
+            if episode.isDownloadingOrDownloaded(in: model) {
+                action("Remove Download", "trash") { model.deleteDownload(episode) }
+            } else {
+                action("Download", "arrow.down.circle") { model.download(episode) }
+            }
+            if episode.isPlayed {
+                action("Mark Unplayed", "circle") { model.setPlayed(false, episode) }
+            } else {
+                action("Mark Played", "checkmark.circle") { model.setPlayed(true, episode) }
+            }
+            NavigationLink { TranscriptView(episode: episode) } label: {
+                actionLabel("Transcript", "text.quote")
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.tint)
+    }
+
+    private func action(_ title: String, _ image: String, _ perform: @escaping () -> Void) -> some View {
+        Button(action: perform) { actionLabel(title, image) }
+    }
+
+    private func actionLabel(_ title: String, _ image: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: image).font(.title2)
+            Text(title).font(.caption)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// Plays the episode, or pauses it if it's the one playing.
+struct EpisodePlayButton: View {
+    @Environment(AppModel.self) private var model
+    let episode: Episode
+    let size: CGFloat
+    /// A list has one per row, so a row's says which episode it plays.
+    var namesEpisode = false
+
+    var body: some View {
+        let playing = model.player.current?.id == episode.id && model.player.isPlaying
+        Button {
+            if model.player.current?.id == episode.id { model.togglePlayPause() } else { model.play(episode) }
+        } label: {
+            Image(systemName: playing ? "pause.circle.fill" : "play.circle.fill")
+                .resizable()
+                .frame(width: size, height: size)
+                .foregroundStyle(.tint)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel((playing ? "Pause" : "Play") + (namesEpisode ? " \(episode.title)" : ""))
+    }
+}
+
+/// A feed's HTML description, with its paragraphs, lists and links.
+struct ShowNotesText: View {
+    let html: String
+
+    var body: some View {
+        let markdown = ShowNotes.markdown(fromHTML: html)
+        let text = (try? AttributedString(
+            markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        )) ?? AttributedString(markdown)
+        Text(text)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
+    }
+}
+
+extension Episode {
+    @MainActor func isDownloadingOrDownloaded(in model: AppModel) -> Bool {
+        wantsDownload || download != nil || model.downloads.progress[id] != nil
+    }
+}

@@ -39,32 +39,42 @@ struct PodcastView: View {
     }
 }
 
-/// An episode row that plays on tap, with swipes for played state and download.
+/// An episode row: tapping it opens the episode, its button plays it, and
+/// swipes set played state and download.
 struct EpisodeButton: View {
     @Environment(AppModel.self) private var model
     let episode: Episode
+    @State private var showingDetails = false
 
     var body: some View {
-        Button { model.play(episode) } label: { EpisodeRow(episode: episode) }
-            .buttonStyle(.plain)
-            .swipeActions(edge: .leading) {
-                if episode.isPlayed {
-                    Button("Unplayed", systemImage: "circle") { model.setPlayed(false, episode) }
-                } else {
-                    Button("Played", systemImage: "checkmark.circle") { model.setPlayed(true, episode) }
-                        .tint(.green)
-                }
+        HStack(spacing: 12) {
+            Button { showingDetails = true } label: { EpisodeRow(episode: episode) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("episode-row")
+            EpisodePlayButton(episode: episode, size: 32, namesEpisode: true)
+        }
+        .swipeActions(edge: .leading) {
+            if episode.isPlayed {
+                Button("Unplayed", systemImage: "circle") { model.setPlayed(false, episode) }
+            } else {
+                Button("Played", systemImage: "checkmark.circle") { model.setPlayed(true, episode) }
+                    .tint(.green)
             }
-            // Not destructive: the row stays. No full swipe: a download can be large.
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                if episode.wantsDownload || episode.download != nil || model.downloads.progress[episode.id] != nil {
-                    Button("Remove Download", systemImage: "trash") { model.deleteDownload(episode) }
-                        .tint(.red)
-                } else {
-                    Button("Download", systemImage: "arrow.down.circle") { model.download(episode) }
-                        .tint(.blue)
-                }
+        }
+        // Not destructive: the row stays. No full swipe: a download can be large.
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if episode.isDownloadingOrDownloaded(in: model) {
+                Button("Remove Download", systemImage: "trash") { model.deleteDownload(episode) }
+                    .tint(.red)
+            } else {
+                Button("Download", systemImage: "arrow.down.circle") { model.download(episode) }
+                    .tint(.blue)
             }
+        }
+        .sheet(isPresented: $showingDetails) {
+            EpisodeSheet(id: episode.id)
+                .presentationDragIndicator(.visible)
+        }
     }
 }
 
