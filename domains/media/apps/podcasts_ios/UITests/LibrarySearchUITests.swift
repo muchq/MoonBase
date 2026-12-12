@@ -1,0 +1,40 @@
+import XCTest
+
+/// The library's own search field: your podcasts first, then the directory,
+/// which needs the network and is not asserted here. Matching is in
+/// PodcastKitTests.
+final class LibrarySearchUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    func testTheSearchFieldFindsYourPodcastsFirst() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launch()
+
+        let field = app.searchFields["Search podcasts or add RSS URL"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the field shows without pulling down")
+        field.tap()
+        field.typeText("sky")
+        XCTAssertTrue(app.staticTexts["Your Podcasts"].waitForExistence(timeout: 5))
+        XCTAssertTrue(containing("Night Sky", in: app).exists)
+        XCTAssertFalse(containing("Slow Cooking", in: app).exists, "non-matches are hidden")
+        capture("11-library-search")
+
+        containing("Night Sky", in: app).tap()
+        XCTAssertTrue(app.navigationBars["Night Sky"].waitForExistence(timeout: 5), "a match opens its podcast")
+    }
+
+    private func containing(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    private func capture(_ screen: String) {
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "settle")], timeout: 1)
+        let attachment = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
+        attachment.name = "Podcasts-\(screen)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

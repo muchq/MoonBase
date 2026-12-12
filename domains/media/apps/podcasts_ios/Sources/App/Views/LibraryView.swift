@@ -4,7 +4,9 @@ import UniformTypeIdentifiers
 
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
-    @State private var searching = false
+    @State private var query = ""
+    @FocusState private var searchFocused: Bool
+    @State private var opened: URL?
     @State private var importing = false
     @State private var showingDownloads = false
     @State private var searchingTranscripts = false
@@ -15,45 +17,61 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             let shelf = model.shelf
+            let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
             List {
-                // One ForEach: a List fires only the first of several onMoves.
-                ForEach(shelf.rows) { row in
-                    switch row {
-                    case .folder(let entry):
-                        NavigationLink(value: FolderRoute(id: entry.id)) {
-                            FolderRow(entry: entry)
-                        }
-                        .contextMenu {
-                            Button("Rename", systemImage: "pencil") {
-                                folderToRename = entry.folder
-                                renaming = true
+                if searching {
+                    SearchResults(query: query)
+                } else {
+                    // One ForEach: a List fires only the first of several onMoves.
+                    ForEach(shelf.rows) { row in
+                        switch row {
+                        case .folder(let entry):
+                            NavigationLink(value: FolderRoute(id: entry.id)) {
+                                FolderRow(entry: entry)
                             }
-                            Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = entry.folder }
-                        }
-                        .swipeActions(allowsFullSwipe: false) {
-                            Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
-                        }
-                    case .podcast(let podcast):
-                        NavigationLink(value: podcast.id) {
-                            PodcastRow(podcast: podcast)
-                        }
-                        .contextMenu { PodcastActions(podcast: podcast) }
-                        .swipeActions {
-                            Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                            .contextMenu {
+                                Button("Rename", systemImage: "pencil") {
+                                    folderToRename = entry.folder
+                                    renaming = true
+                                }
+                                Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = entry.folder }
+                            }
+                            .swipeActions(allowsFullSwipe: false) {
+                                Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
+                            }
+                        case .podcast(let podcast):
+                            NavigationLink(value: podcast.id) {
+                                PodcastRow(podcast: podcast)
+                            }
+                            .contextMenu { PodcastActions(podcast: podcast) }
+                            .swipeActions {
+                                Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                            }
                         }
                     }
+                    .onMove { model.reorder(shelf.moving($0, to: $1)) }
                 }
-                .onMove { model.reorder(shelf.moving($0, to: $1)) }
             }
             .listStyle(.plain)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "Search podcasts or add RSS URL")
+            .searchFocused($searchFocused)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .task(id: query) {
+                // Typing cancels the previous task, so this is the debounce.
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                await model.search.run(query)
+                if case .openFeed(let url) = model.search.state { opened = url }
+            }
             .overlay {
-                if model.podcasts.isEmpty && model.folders.isEmpty {
+                if !searching && model.podcasts.isEmpty && model.folders.isEmpty {
                     ContentUnavailableView {
                         Label("No podcasts", systemImage: "antenna.radiowaves.left.and.right")
                     } description: {
                         Text("Search, paste a feed URL, or import an OPML export from your old app.")
                     } actions: {
-                        Button("Search") { searching = true }
+                        Button("Search") { searchFocused = true }
                         Button("Import OPML") { importing = true }
                     }
                 }
@@ -63,7 +81,8 @@ struct LibraryView: View {
                 if let podcast = model.podcast(id: id) { PodcastView(podcast: podcast) }
             }
             .navigationDestination(for: FolderRoute.self) { FolderView(folderID: $0.id) }
-            .navigationDestination(isPresented: $searching) { SearchView() }
+            .navigationDestination(for: URL.self) { FeedPreviewView(feedURL: $0) }
+            .navigationDestination(item: $opened) { FeedPreviewView(feedURL: $0) }
             .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
             .navigationDestination(isPresented: $searchingTranscripts) { TranscriptSearchView() }
             .toolbar {
@@ -71,7 +90,6 @@ struct LibraryView: View {
                     if model.isRefreshing { ProgressView() }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Search", systemImage: "magnifyingglass") { searching = true }
                     Menu {
                         Button("Downloads", systemImage: "arrow.down.circle") { showingDownloads = true }
                         Button("Search Transcripts", systemImage: "text.magnifyingglass") { searchingTranscripts = true }

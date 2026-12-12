@@ -29,6 +29,8 @@ final class TranscriptUITests: XCTestCase {
         XCTAssertTrue(playing.waitForExistence(timeout: 5), "the hit plays")
         XCTAssertTrue(playing.label.hasPrefix("Episode 6"), "the hit's episode: \(playing.label)")
         app.buttons["Pause"].tap()
+        XCTAssertTrue(app.buttons["Skip Back"].exists && app.buttons["Skip Forward"].exists, "the mini-player skips")
+        capture("12-mini-player")
 
         playing.tap()
         XCTAssertTrue(app.buttons["Transcript"].waitForExistence(timeout: 5))

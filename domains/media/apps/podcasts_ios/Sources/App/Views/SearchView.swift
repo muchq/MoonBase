@@ -1,18 +1,24 @@
 import PodcastKit
 import SwiftUI
 
-struct SearchView: View {
+/// The library's search: your podcasts that match, then Apple's directory.
+/// A pasted feed URL or Apple link opens through `LibraryView`.
+struct SearchResults: View {
     @Environment(AppModel.self) private var model
-    @State private var query = ""
-    @State private var opened: URL?
+    let query: String
 
     var body: some View {
-        List {
+        let mine = Podcast.matching(query, in: model.podcasts)
+        if !mine.isEmpty {
+            Section("Your Podcasts") {
+                ForEach(mine) { podcast in
+                    NavigationLink(value: podcast.id) { PodcastRow(podcast: podcast) }
+                }
+            }
+        }
+        Section("Directory") {
             switch model.search.state {
-            case .idle:
-                Text("Search Apple's podcast directory, or paste a feed URL or an Apple Podcasts link.")
-                    .foregroundStyle(.secondary)
-            case .searching:
+            case .idle, .searching:
                 HStack { Spacer(); ProgressView(); Spacer() }
             case .results(let results) where results.isEmpty:
                 Text("No podcasts found.").foregroundStyle(.secondary)
@@ -26,21 +32,6 @@ struct SearchView: View {
                 Text(message).foregroundStyle(.secondary)
             }
         }
-        .listStyle(.plain)
-        .navigationTitle("Search")
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "Podcasts, feed URL or Apple link")
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .task(id: query) {
-            // Typing cancels the previous task, so this is the debounce.
-            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-            await model.search.run(query)
-            if case .openFeed(let url) = model.search.state { opened = url }
-        }
-        .navigationDestination(for: URL.self) { FeedPreviewView(feedURL: $0) }
-        .navigationDestination(item: $opened) { FeedPreviewView(feedURL: $0) }
-        .safeAreaInset(edge: .bottom) { MiniPlayer() }
     }
 }
 
