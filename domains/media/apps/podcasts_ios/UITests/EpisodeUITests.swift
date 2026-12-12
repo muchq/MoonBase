@@ -43,13 +43,16 @@ final class EpisodeUITests: XCTestCase {
         app.buttons["Pause"].firstMatch.tap()
     }
 
-    /// No dead gutter between the episode's text and its play button.
+    /// The play button sits at the row's trailing edge and the open target
+    /// reaches it, so no part of a short-titled row is dead.
     func testTheWholeRowUpToThePlayButtonOpensTheEpisode() {
         let app = openNightSky()
 
         let open = row("Episode 6", in: app)
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 5))
+        let edge = app.windows.firstMatch.frame.maxX
+        XCTAssertGreaterThan(play.frame.maxX, edge - 40, "play: \(play.frame) window edge: \(edge)")
         XCTAssertGreaterThanOrEqual(open.frame.maxX, play.frame.minX - 16, "open: \(open.frame) play: \(play.frame)")
     }
 
