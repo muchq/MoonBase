@@ -96,6 +96,13 @@ final class ShowNotesTests: XCTestCase {
         XCTAssertEqual(notes(#"a<a href="https://x.com"></a>b"#), "ab")
     }
 
+    /// As in HTML parsing, a new `<a>` closes the one still open.
+    func testALinkOpenedInsideALinkClosesTheFirst() {
+        XCTAssertEqual(
+            notes(#"<a href="https://a.com">one <a href="https://b.com">two</a>"#),
+            "[one](https://a.com) [two](https://b.com)")
+    }
+
     func testAnUnclosedLinkKeepsItsText() {
         XCTAssertEqual(notes(#"Read <a href="https://x.com">this"#), "Read this")
     }

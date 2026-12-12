@@ -43,6 +43,16 @@ final class EpisodeUITests: XCTestCase {
         app.buttons["Pause"].firstMatch.tap()
     }
 
+    /// No dead gutter between the episode's text and its play button.
+    func testTheWholeRowUpToThePlayButtonOpensTheEpisode() {
+        let app = openNightSky()
+
+        let open = row("Episode 6", in: app)
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(open.frame.maxX, play.frame.minX - 16, "open: \(open.frame) play: \(play.frame)")
+    }
+
     /// In Downloads a row moves or goes as its download changes; the sheet
     /// stays put while it does.
     func testRemovingADownloadFromDownloadsKeepsTheSheetOpen() {

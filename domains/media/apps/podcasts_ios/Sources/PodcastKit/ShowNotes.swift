@@ -15,6 +15,17 @@ public enum ShowNotes {
             if link != nil { link!.text += markdown } else { out += markdown }
         }
 
+        func closeLink() {
+            defer { link = nil }
+            guard let (href, text) = link else { return }
+            guard let href else { return out += text }
+            // Whitespace inside the anchor belongs outside the brackets.
+            let lead = text.prefix { $0.isWhitespace }
+            let trail = text.reversed().prefix { $0.isWhitespace }
+            let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            out += words.isEmpty ? String(lead) : "\(lead)[\(words)](\(href))\(String(trail.reversed()))"
+        }
+
         while let open = tagStart(in: rest) {
             emitText(rest[..<open], linked: link != nil, into: emit)
             guard let close = tagEnd(in: rest[open...]) else {
@@ -29,13 +40,9 @@ public enum ShowNotes {
             case "br": emit("\n")
             case "li": if !closing { emit("\n• ") }
             case "p", "div", "ul", "ol", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6": emit("\n\n")
-            case "a" where !closing:
-                link = (webURL(fromAttributes: tag), "")
             case "a":
-                if let (href, text) = link {
-                    out += href.map { text.isEmpty ? "" : "[\(text)](\($0))" } ?? text
-                }
-                link = nil
+                closeLink()
+                if !closing { link = (webURL(fromAttributes: tag), "") }
             default: break
             }
         }
