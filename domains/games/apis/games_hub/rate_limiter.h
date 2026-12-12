@@ -45,8 +45,10 @@ struct RateLimits {
 
 /// The unary budget on `POST /games/v2/session`, keyed by the ADR-0012
 /// client address: every mint writes a ticket row, which a reconnect loop or
-/// a script would otherwise run for free. 20/min absorbs a client's whole
-/// reconnect cycle (ten attempts) with headroom.
+/// a script would otherwise run for free. The key is an address, not a
+/// player: phones behind a carrier NAT share one. 60/min admits thirty of
+/// them minting twice a minute, or a client's whole reconnect cycle (ten
+/// attempts) six times over.
 ///
 /// A full key table refuses every client it has not seen, so the table is
 /// sized for arrivals, not for abuse: a key is dropped once two idle windows
@@ -54,7 +56,7 @@ struct RateLimits {
 /// clients a second indefinitely in a few tens of MB. Only an address spray
 /// reaches it.
 inline futility::rate_limiter::SlidingWindowRateLimiterConfig SessionMintLimits() {
-  return {.max_requests_per_key = 20,
+  return {.max_requests_per_key = 60,
           .window_size = std::chrono::seconds(60),
           .ttl = std::chrono::minutes(2),
           .cleanup_interval = std::chrono::seconds(30),

@@ -142,6 +142,12 @@ case "$*" in
       exit 1
     fi
     ;;
+  *"kill -s SIGHUP prometheus")
+    if [ -n "${FAKE_NO_PROMETHEUS:-}" ]; then
+      echo 'no such service: prometheus' >&2
+      exit 1
+    fi
+    ;;
 esac
 # Records what compose would have been invoked with, including the pin
 # variables visible in its environment — that's how a stale exported pin
@@ -326,6 +332,9 @@ check "pins DEPLOY_SHA to the target commit" host_env_has "DEPLOY_SHA=$SHA"
 check "keeps secrets" host_env_has "ONE_D4_DB_PASSWORD=supersecret"
 check "pulls and ups every service" \
   grep -q -- "up -d --remove-orphans" "$DOCKER_LOG"
+# A bind-mounted config change reaches a running Prometheus only on a reload.
+check "has Prometheus reread its config and rules" \
+  grep -q -- "kill -s SIGHUP prometheus" "$DOCKER_LOG"
 check "keeps .env at mode 600" \
   test "$(stat -c '%a' "$HOSTDIR/.env" 2>/dev/null || stat -f '%Lp' "$HOSTDIR/.env")" = 600
 check "does not ask sudo to preserve the environment" \
@@ -400,6 +409,13 @@ rc=$?
 check "fails the deploy" test $rc -ne 0
 check "gives up after a bounded number of attempts" test "$(reloads)" -lt 1000
 check "says the reload did not run" grep -q "reload did not run" "$WORK/out.txt"
+
+echo "prometheus not running"
+reset_host "DEPLOY_SHA=$SHA"
+FAKE_NO_PROMETHEUS=1 deploy -y
+rc=$?
+check "still deploys" test $rc -eq 0
+check "says the reload failed" grep -q "Prometheus reload failed" "$WORK/out.txt"
 
 echo "unpublished commit"
 reset_host "DEPLOY_SHA=stackwidesha"

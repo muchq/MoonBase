@@ -29,7 +29,14 @@ individually targetable.
   - SPA lives on Cloudflare at `iili.uk` (not this host)
 
 - **Observability Stack**
-  - Prometheus (port 9090, bound to the host's loopback: `ssh -L 9090:127.0.0.1:9090`)
+  - Prometheus (port 9090, bound to the host's loopback: `ssh -L 9090:127.0.0.1:9090`),
+    evaluating [`o11y/alerts.yml`](o11y/alerts.yml). Nothing on the host routes
+    an alert: the scheduled [`uptime`](../../.github/workflows/uptime.yml)
+    workflow reads them from `api.muchq.com/metrics/v1/alerts`, mints a
+    session, and fails its run on either, which GitHub mails.
+    `scripts/promtool` tests the rules. Every deploy, targeted or full,
+    SIGHUPs Prometheus to reload them; a reload rereads files but adds no
+    mount, so a change to Prometheus's mounts needs a full deploy.
   - OpenTelemetry Collector (ports 4318, 8889 internal)
   - cAdvisor (port 8080 internal)
 
@@ -147,9 +154,11 @@ A targeted deploy pins **only** that service, recorded as its own variable
 stack to a new revision. A full deploy clears every per-service pin, so the
 stack converges back on a single revision.
 
-Only the named container is recreated, but config files are still synced and
-Caddy is still reloaded, exactly as in a full deploy — "targeted" refers to the
-container, not to everything the script touches.
+Only the named container is recreated, but config files are still synced,
+Caddy is still reloaded and Prometheus is still sent SIGHUP, exactly as in a
+full deploy — "targeted" refers to the container, not to everything the script
+touches. A new mount on a container that is not the target waits for a full
+deploy.
 
 ### Checking what's actually running
 
