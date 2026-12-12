@@ -11,7 +11,7 @@ public enum Clock {
 
     /// How far through, 0 to 1; 0 while the length is unknown.
     public static func progress(position: TimeInterval, duration: TimeInterval?) -> Double {
-        guard let duration, duration.isFinite, duration > 0, position.isFinite else { return 0 }
+        guard let duration, duration > 0, position.isFinite else { return 0 }
         return min(max(position / duration, 0), 1)
     }
 

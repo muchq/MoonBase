@@ -30,6 +30,7 @@ final class PodcastMatchTests: XCTestCase {
     func testEveryWordMustMatchSomewhere() {
         XCTAssertEqual(ids("hoop windhorst"), [1])
         XCTAssertEqual(ids("hoop clijsters"), [])
+        XCTAssertEqual(ids("allkim"), [], "a word does not run from the title into the author")
     }
 
     func testKeepsTheShelfOrder() {
