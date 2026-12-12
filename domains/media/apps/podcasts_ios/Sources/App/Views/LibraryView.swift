@@ -4,7 +4,12 @@ import UniformTypeIdentifiers
 
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
-    @State private var searching = false
+    @State private var query = ""
+    @FocusState private var searchFocused: Bool
+    @State private var opened: URL?
+    /// The query last sent to the directory. Returning to this screen
+    /// restarts `.task`; an unchanged query is neither searched nor opened again.
+    @State private var lastRun: String?
     @State private var importing = false
     @State private var showingDownloads = false
     @State private var searchingTranscripts = false
@@ -15,45 +20,75 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             let shelf = model.shelf
-            List {
-                // One ForEach: a List fires only the first of several onMoves.
-                ForEach(shelf.rows) { row in
-                    switch row {
-                    case .folder(let entry):
-                        NavigationLink(value: FolderRoute(id: entry.id)) {
-                            FolderRow(entry: entry)
-                        }
-                        .contextMenu {
-                            Button("Rename", systemImage: "pencil") {
-                                folderToRename = entry.folder
-                                renaming = true
+            let layout = model.libraryLayout
+            let searching = SearchInput(query) != nil
+            Group {
+                if layout == .grid && !searching {
+                    ScrollView {
+                        ShelfGrid(rows: shelf.rows, rename: { folder in
+                            folderToRename = folder
+                            renaming = true
+                        }, delete: { folderToDelete = $0 })
+                    }
+                } else {
+                    List {
+                        if searching {
+                            SearchResults(query: query, current: lastRun == query)
+                        } else {
+                            // One ForEach: a List fires only the first of several onMoves.
+                            ForEach(shelf.rows) { row in
+                                switch row {
+                                case .folder(let entry):
+                                    NavigationLink(value: FolderRoute(id: entry.id)) {
+                                        FolderRow(entry: entry)
+                                    }
+                                    .contextMenu {
+                                        Button("Rename", systemImage: "pencil") {
+                                            folderToRename = entry.folder
+                                            renaming = true
+                                        }
+                                        Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = entry.folder }
+                                    }
+                                    .swipeActions(allowsFullSwipe: false) {
+                                        Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
+                                    }
+                                case .podcast(let podcast):
+                                    NavigationLink(value: podcast.id) {
+                                        PodcastRow(podcast: podcast)
+                                    }
+                                    .contextMenu { PodcastActions(podcast: podcast) }
+                                    .swipeActions {
+                                        Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                                    }
+                                }
                             }
-                            Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = entry.folder }
-                        }
-                        .swipeActions(allowsFullSwipe: false) {
-                            Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
-                        }
-                    case .podcast(let podcast):
-                        NavigationLink(value: podcast.id) {
-                            PodcastRow(podcast: podcast)
-                        }
-                        .contextMenu { PodcastActions(podcast: podcast) }
-                        .swipeActions {
-                            Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                            .onMove { model.reorder(shelf.moving($0, to: $1)) }
                         }
                     }
+                    .listStyle(.plain)
                 }
-                .onMove { model.reorder(shelf.moving($0, to: $1)) }
             }
-            .listStyle(.plain)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "Search podcasts or add RSS URL")
+            .searchFocused($searchFocused)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .task(id: query) {
+                // Typing cancels the previous task, so this is the debounce.
+                guard query != lastRun else { return }
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                lastRun = query
+                await model.search.run(query)
+                if case .openFeed(let url) = model.search.state { opened = url }
+            }
             .overlay {
-                if model.podcasts.isEmpty && model.folders.isEmpty {
+                if !searching && model.podcasts.isEmpty && model.folders.isEmpty {
                     ContentUnavailableView {
                         Label("No podcasts", systemImage: "antenna.radiowaves.left.and.right")
                     } description: {
                         Text("Search, paste a feed URL, or import an OPML export from your old app.")
                     } actions: {
-                        Button("Search") { searching = true }
+                        Button("Search") { searchFocused = true }
                         Button("Import OPML") { importing = true }
                     }
                 }
@@ -63,7 +98,8 @@ struct LibraryView: View {
                 if let podcast = model.podcast(id: id) { PodcastView(podcast: podcast) }
             }
             .navigationDestination(for: FolderRoute.self) { FolderView(folderID: $0.id) }
-            .navigationDestination(isPresented: $searching) { SearchView() }
+            .navigationDestination(for: URL.self) { FeedPreviewView(feedURL: $0) }
+            .navigationDestination(item: $opened) { FeedPreviewView(feedURL: $0) }
             .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
             .navigationDestination(isPresented: $searchingTranscripts) { TranscriptSearchView() }
             .toolbar {
@@ -71,8 +107,11 @@ struct LibraryView: View {
                     if model.isRefreshing { ProgressView() }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Search", systemImage: "magnifyingglass") { searching = true }
                     Menu {
+                        Button(layout == .grid ? "View as List" : "View as Grid",
+                               systemImage: layout == .grid ? "list.bullet" : "square.grid.3x3") {
+                            model.libraryLayout = layout == .grid ? .list : .grid
+                        }
                         Button("Downloads", systemImage: "arrow.down.circle") { showingDownloads = true }
                         Button("Search Transcripts", systemImage: "text.magnifyingglass") { searchingTranscripts = true }
                         Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
@@ -92,7 +131,10 @@ struct LibraryView: View {
                 if let folder = folderToRename { model.renameFolder(folder, to: name) }
             }
             .refreshable { await model.refreshAll() }
-            .safeAreaInset(edge: .bottom) { MiniPlayer() }
+            .safeAreaInset(edge: .bottom) {
+                // Typing needs the room above the keyboard more.
+                if !searchFocused { MiniPlayer() }
+            }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.opmlTypes) { result in
             if case .success(let url) = result {
@@ -132,17 +174,22 @@ struct PodcastRow: View {
     }
 }
 
+/// Square cover art: `size` points, or the width it is offered.
 struct Artwork: View {
     let url: URL?
-    let size: CGFloat
+    var size: CGFloat?
 
     var body: some View {
-        AsyncImage(url: url) { image in
-            image.resizable().scaledToFill()
-        } placeholder: {
-            Rectangle().fill(.quaternary).overlay(Image(systemName: "waveform").foregroundStyle(.secondary))
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size / 8))
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .frame(width: size, height: size)
+            .overlay {
+                AsyncImage(url: url) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    Rectangle().fill(.quaternary).overlay(Image(systemName: "waveform").foregroundStyle(.secondary))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: (size ?? 96) / 8))
     }
 }

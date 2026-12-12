@@ -22,4 +22,19 @@ final class ClockTests: XCTestCase {
         XCTAssertNil(Clock.remaining(position: 0, duration: nil))
         XCTAssertNil(Clock.remaining(position: 3600, duration: 3600))
     }
+
+    func testProgressIsTheFractionPlayed() {
+        XCTAssertEqual(Clock.progress(position: 0, duration: 100), 0)
+        XCTAssertEqual(Clock.progress(position: 25, duration: 100), 0.25)
+        XCTAssertEqual(Clock.progress(position: 100, duration: 100), 1)
+    }
+
+    func testProgressClampsWhatTheMediaCanReport() {
+        XCTAssertEqual(Clock.progress(position: 150, duration: 100), 1)
+        XCTAssertEqual(Clock.progress(position: -5, duration: 100), 0)
+        XCTAssertEqual(Clock.progress(position: 10, duration: nil), 0)
+        XCTAssertEqual(Clock.progress(position: 10, duration: 0), 0)
+        XCTAssertEqual(Clock.progress(position: .nan, duration: 100), 0)
+        XCTAssertEqual(Clock.progress(position: 10, duration: .infinity), 0)
+    }
 }

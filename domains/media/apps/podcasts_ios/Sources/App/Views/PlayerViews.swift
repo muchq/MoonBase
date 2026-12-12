@@ -1,29 +1,68 @@
 import PodcastKit
 import SwiftUI
 
+/// A capsule over the bottom of the screens that inset it, while an
+/// episode is loaded.
 struct MiniPlayer: View {
     @Environment(AppModel.self) private var model
     @State private var expanded = false
+    /// Play stays the biggest control as text grows.
+    @ScaledMetric(relativeTo: .title3) private var playSize: CGFloat = 40
 
     var body: some View {
         if let episode = model.player.current {
             HStack(spacing: 12) {
                 Artwork(url: episode.artworkURL ?? model.podcast(id: episode.podcastID)?.artworkURL, size: 44)
-                Text(episode.title).font(.subheadline).lineLimit(2)
-                    .accessibilityIdentifier("mini-player-title")
-                Spacer()
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(episode.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        .accessibilityIdentifier("mini-player-title")
+                    // Position isn't observable; ticking is how the bar moves.
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in progress }
+                }
+                Spacer(minLength: 0)
+                Button { model.skip(by: -NowPlaying.skipBack) } label: {
+                    Image(systemName: "gobackward.15").font(.title3)
+                }
+                .accessibilityLabel("Skip Back")
                 Button { model.togglePlayPause() } label: {
-                    Image(systemName: model.player.isPlaying ? "pause.fill" : "play.fill").font(.title2)
+                    Image(systemName: model.player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: playSize))
                 }
                 .accessibilityLabel(model.player.isPlaying ? "Pause" : "Play")
+                Button { model.skip(by: NowPlaying.skipForward) } label: {
+                    Image(systemName: "goforward.30").font(.title3)
+                }
+                .accessibilityLabel("Skip Forward")
             }
-            .padding(.horizontal)
+            .buttonStyle(.plain)
+            .padding(.leading, 8)
+            .padding(.trailing, 12)
             .padding(.vertical, 8)
-            .background(.bar)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
             .onTapGesture { expanded = true }
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .padding(.horizontal)
+            .padding(.bottom, 4)
             .sheet(isPresented: $expanded) { PlayerView() }
         }
+    }
+
+    @ViewBuilder private var progress: some View {
+        let position = model.player.position
+        let duration = model.player.duration
+        HStack(spacing: 8) {
+            ProgressView(value: Clock.progress(position: position, duration: duration))
+                .frame(maxWidth: 120)
+            if let duration {
+                Text("-" + Clock.format(duration - position))
+                    .font(.caption.monospacedDigit())
+                    .lineLimit(1)
+                    .fixedSize()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Clock.remaining(position: position, duration: duration) ?? "")
     }
 }
 

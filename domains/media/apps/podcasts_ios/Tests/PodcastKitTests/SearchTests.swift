@@ -74,4 +74,19 @@ final class SearchTests: XCTestCase {
         await slow
         XCTAssertEqual(search.state.results?.map(\.title), ["New"])
     }
+
+    /// Typing cancels the search before it; that is not a failure to show.
+    func testACancelledSearchIsNotReportedAsFailing() async {
+        for error in [CancellationError() as Error, URLError(.cancelled)] {
+            http.fail(PodcastDirectory.searchURL(term: "x", limit: 25), error)
+            await search.run("x")
+            XCTAssertEqual(search.state, .searching, "\(error)")
+        }
+    }
+
+    func testACancelledLookupIsNotReportedAsFailing() async {
+        http.fail(URL(string: "https://itunes.apple.com/lookup?entity=podcast&id=290783428")!, URLError(.cancelled))
+        await search.run("https://podcasts.apple.com/us/podcast/x/id290783428")
+        XCTAssertEqual(search.state, .searching)
+    }
 }

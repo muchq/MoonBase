@@ -65,6 +65,7 @@ public final class Player {
             fresh.position = 0
         }
         current = fresh
+        try library.setSetting(Self.nowPlayingKey, to: String(fresh.id))
         load(fresh, at: fresh.position)
         resume()
     }
@@ -112,10 +113,24 @@ public final class Player {
         engine.load(url, at: position)
     }
 
+    /// The episode playing when the app last quit, loaded paused where it was.
+    /// One that has since finished or gone is forgotten.
+    public func restore() throws {
+        guard let id = try library.setting(Self.nowPlayingKey).flatMap(Int64.init) else { return }
+        guard let episode = try library.episode(id: id), !episode.isPlayed else {
+            return try library.setSetting(Self.nowPlayingKey, to: nil)
+        }
+        current = episode
+        load(episode, at: episode.position)
+    }
+
+    private static let nowPlayingKey = "now_playing"
+
     /// Saves progress and forgets the episode, e.g. when its podcast is removed.
     public func unload() {
         pause()
         current = nil
+        try? library.setSetting(Self.nowPlayingKey, to: nil)
     }
 
     public func pause() {

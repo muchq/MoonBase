@@ -25,6 +25,18 @@ public struct Podcast: Identifiable, Equatable, Sendable {
     public var folderID: Int64?
 }
 
+extension Podcast {
+    /// Podcasts in which every word of `query` is in the title or author,
+    /// ignoring case and accents, in the order given. A blank query matches all.
+    public static func matching(_ query: String, in podcasts: some Sequence<Podcast>) -> [Podcast] {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        return podcasts.filter { podcast in
+            let haystack = [podcast.title, podcast.author ?? ""].joined(separator: "\n")
+            return words.allSatisfy { haystack.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }
+    }
+}
+
 public struct Folder: Identifiable, Hashable, Sendable {
     public var id: Int64
     public var name: String
@@ -420,6 +432,22 @@ public final class Library: @unchecked Sendable {
                        [.int(bytes)])
         } else {
             try db.run("DELETE FROM setting WHERE key = 'storage_cap'")
+        }
+    }
+
+    // MARK: settings
+
+    public func setting(_ key: String) throws -> String? {
+        try db.query("SELECT value FROM setting WHERE key = ?", [.text(key)]).first?.string("value")
+    }
+
+    /// Nil removes it.
+    public func setSetting(_ key: String, to value: String?) throws {
+        if let value {
+            try db.run("INSERT INTO setting(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                       [.text(key), .text(value)])
+        } else {
+            try db.run("DELETE FROM setting WHERE key = ?", [.text(key)])
         }
     }
 

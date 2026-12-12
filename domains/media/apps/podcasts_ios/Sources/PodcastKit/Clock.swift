@@ -9,6 +9,12 @@ public enum Clock {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 
+    /// How far through, 0 to 1; 0 while the length is unknown.
+    public static func progress(position: TimeInterval, duration: TimeInterval?) -> Double {
+        guard let duration, duration > 0, position.isFinite else { return 0 }
+        return min(max(position / duration, 0), 1)
+    }
+
     /// "1 hr 5 min left", or nil when unknown or done.
     public static func remaining(position: TimeInterval, duration: TimeInterval?) -> String? {
         guard let duration, duration > position else { return nil }

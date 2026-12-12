@@ -21,6 +21,12 @@ final class AppModel {
     /// `-demo`: a throwaway seeded library that never touches the network,
     /// for UI tests and screenshots.
     let isDemo: Bool
+    /// List or artwork grid, for the library and its folders. Kept in the
+    /// library, so the demo's throwaway one always starts from the list.
+    var libraryLayout: LibraryLayout = .list {
+        didSet { try? library.setSetting(Self.layoutKey, to: libraryLayout.rawValue) }
+    }
+    private static let layoutKey = "library_layout"
 
     @ObservationIgnored private let refresher: Refresher
     @ObservationIgnored private let fetcher: FeedFetcher
@@ -56,8 +62,12 @@ final class AppModel {
         player.source = { [downloads] in downloads.playableURL(for: $0) }
         downloads.protected = { [player] in Set([player.current?.id].compactMap { $0 }) }
         transport.attach(downloads)
+        // Where the last session left off, paused.
+        try? player.restore()
+        libraryLayout = (try? library.setting(Self.layoutKey)).flatMap { LibraryLayout(rawValue: $0) } ?? .list
         nowPlaying = NowPlaying(model: self)
         reload()
+        nowPlaying?.update()
         Task {
             await syncDownloads()
             await prefetchTranscripts()

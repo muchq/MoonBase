@@ -33,20 +33,26 @@ struct FolderView: View {
 
     var body: some View {
         let entry = model.shelf.folders.first { $0.id == folderID }
-        List {
-            ForEach(entry?.podcasts ?? []) { podcast in
-                NavigationLink(value: podcast.id) { PodcastRow(podcast: podcast) }
-                    .contextMenu { PodcastActions(podcast: podcast) }
-                    .swipeActions {
-                        Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+        Group {
+            if model.libraryLayout == .grid {
+                ScrollView { ShelfGrid(rows: (entry?.podcasts ?? []).map(Shelf.Row.podcast)) }
+            } else {
+                List {
+                    ForEach(entry?.podcasts ?? []) { podcast in
+                        NavigationLink(value: podcast.id) { PodcastRow(podcast: podcast) }
+                            .contextMenu { PodcastActions(podcast: podcast) }
+                            .swipeActions {
+                                Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                            }
+                            .swipeActions(edge: .leading) {
+                                Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
+                            }
                     }
-                    .swipeActions(edge: .leading) {
-                        Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
-                    }
+                    .onMove { model.reorderPodcasts((entry?.podcasts ?? []).map(\.id).moving($0, to: $1)) }
+                }
+                .listStyle(.plain)
             }
-            .onMove { model.reorderPodcasts((entry?.podcasts ?? []).map(\.id).moving($0, to: $1)) }
         }
-        .listStyle(.plain)
         .overlay {
             if entry?.podcasts.isEmpty ?? false {
                 ContentUnavailableView {
@@ -91,8 +97,7 @@ struct AddPodcastsSheet: View {
         let names = Dictionary(uniqueKeysWithValues: model.folders.map { ($0.id, $0.name) })
         NavigationStack {
             // A picker, not an arrangement: A–Z, searchable.
-            let candidates = model.podcasts
-                .filter { $0.folderID != folderID && (query.isEmpty || $0.title.localizedStandardContains(query)) }
+            let candidates = Podcast.matching(query, in: model.podcasts.filter { $0.folderID != folderID })
                 .sorted { Library.alphabetical($0.title, $1.title) }
             List(candidates, selection: $selection) { podcast in
                 VStack(alignment: .leading, spacing: 2) {
@@ -103,7 +108,7 @@ struct AddPodcastsSheet: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .searchable(text: $query)
+            .searchable(text: $query, prompt: "Find a podcast")
             .navigationTitle("Add Podcasts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
