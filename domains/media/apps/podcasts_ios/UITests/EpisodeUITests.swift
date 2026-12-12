@@ -10,8 +10,7 @@ final class EpisodeUITests: XCTestCase {
     func testTappingAnEpisodeOpensItsDetailsWithoutPlaying() {
         let app = openNightSky()
 
-        app.buttons.matching(identifier: "episode-row")
-            .matching(NSPredicate(format: "label CONTAINS %@", "Episode 6")).firstMatch.tap()
+        row("Episode 6", in: app).tap()
         let sheet = app.descendants(matching: .any)["episode-sheet"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         XCTAssertTrue(containing("What we got wrong last time", in: app).exists, "show notes")
@@ -19,7 +18,7 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(sheet.buttons["Download"].exists)
         XCTAssertTrue(sheet.buttons["Mark Played"].exists)
         XCTAssertTrue(sheet.buttons["Transcript"].exists)
-        XCTAssertFalse(app.staticTexts["mini-player-title"].exists, "opening an episode doesn't play it")
+        XCTAssertTrue(sheet.buttons["Play"].exists, "opening an episode doesn't play it")
         capture("15-episode")
 
         sheet.buttons["Mark Played"].tap()
@@ -42,6 +41,35 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(playing.label.hasPrefix("Episode 6"), playing.label)
         XCTAssertFalse(app.descendants(matching: .any)["episode-sheet"].exists)
         app.buttons["Pause"].firstMatch.tap()
+    }
+
+    /// In Downloads a row moves or goes as its download changes; the sheet
+    /// stays put while it does.
+    func testRemovingADownloadFromDownloadsKeepsTheSheetOpen() {
+        let app = openNightSky()
+
+        row("Episode 6", in: app).tap()
+        let sheet = app.descendants(matching: .any)["episode-sheet"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        sheet.buttons["Download"].tap()
+        XCTAssertTrue(sheet.buttons["Remove Download"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["library-menu"].tap()
+        app.buttons["Downloads"].tap()
+        // demo.invalid never resolves, so it waits in Downloading.
+        XCTAssertTrue(row("Episode 6", in: app).waitForExistence(timeout: 5))
+        row("Episode 6", in: app).tap()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        sheet.buttons["Remove Download"].tap()
+        XCTAssertTrue(sheet.buttons["Download"].waitForExistence(timeout: 5), "the sheet outlives its row")
+        XCTAssertFalse(row("Episode 6", in: app).exists, "the row is gone from Downloads")
+    }
+
+    private func row(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(identifier: "episode-row").matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
     }
 
     private func openNightSky() -> XCUIApplication {

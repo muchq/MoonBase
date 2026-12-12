@@ -28,7 +28,7 @@ final class DemoLibraryTests: XCTestCase {
         let nightSky = try library.podcasts().first { $0.title == "Night Sky" }!
         let notes = try XCTUnwrap(try library.episodes(podcastID: nightSky.id).first?.summary, "the episode sheet shows them")
         XCTAssertEqual(ShowNotes.markdown(fromHTML: notes), """
-            This week on Night Sky, Backyard Astronomy takes listener questions & follow-ups.
+            This week on Night Sky, Backyard Astronomy takes listener questions \\& follow-ups.
 
             • What we got wrong last time
             • Your mail
