@@ -21,4 +21,19 @@ final class DemoLibraryTests: XCTestCase {
             XCTAssertFalse(try library.episodes(podcastID: podcast.id).isEmpty, podcast.title)
         }
     }
+
+    func testDemoEpisodesHaveShowNotesWithALink() throws {
+        let library = try Library(database: Database(path: ":memory:"))
+        try DemoLibrary.seed(library, now: Date(timeIntervalSince1970: 1_800_000_000))
+        let nightSky = try library.podcasts().first { $0.title == "Night Sky" }!
+        let notes = try XCTUnwrap(try library.episodes(podcastID: nightSky.id).first?.summary, "the episode sheet shows them")
+        XCTAssertEqual(ShowNotes.markdown(fromHTML: notes), """
+            This week on Night Sky, Backyard Astronomy takes listener questions \\& follow-ups.
+
+            • What we got wrong last time
+            • Your mail
+
+            Show notes and links at [demo.invalid/notes](https://demo.invalid/notes).
+            """)
+    }
 }

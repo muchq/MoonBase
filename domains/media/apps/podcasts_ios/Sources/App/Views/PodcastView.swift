@@ -4,6 +4,7 @@ import SwiftUI
 struct PodcastView: View {
     @Environment(AppModel.self) private var model
     let podcast: Podcast
+    @State private var opened: Episode?
 
     var body: some View {
         // Reading these re-runs the query after any library write.
@@ -17,11 +18,12 @@ struct PodcastView: View {
             }
             Section {
                 ForEach(episodes) { episode in
-                    EpisodeButton(episode: episode)
+                    EpisodeButton(episode: episode) { opened = episode }
                 }
             }
         }
         .listStyle(.plain)
+        .episodeSheet($opened)
         .navigationTitle(podcast.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -39,32 +41,38 @@ struct PodcastView: View {
     }
 }
 
-/// An episode row that plays on tap, with swipes for played state and download.
+/// An episode row: tapping it opens the episode, its button plays it, and
+/// swipes set played state and download.
 struct EpisodeButton: View {
     @Environment(AppModel.self) private var model
     let episode: Episode
+    let open: () -> Void
 
     var body: some View {
-        Button { model.play(episode) } label: { EpisodeRow(episode: episode) }
-            .buttonStyle(.plain)
-            .swipeActions(edge: .leading) {
-                if episode.isPlayed {
-                    Button("Unplayed", systemImage: "circle") { model.setPlayed(false, episode) }
-                } else {
-                    Button("Played", systemImage: "checkmark.circle") { model.setPlayed(true, episode) }
-                        .tint(.green)
-                }
+        HStack(spacing: 12) {
+            Button(action: open) { EpisodeRow(episode: episode) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("episode-row")
+            EpisodePlayButton(episode: episode, size: 32, namesEpisode: true)
+        }
+        .swipeActions(edge: .leading) {
+            if episode.isPlayed {
+                Button("Unplayed", systemImage: "circle") { model.setPlayed(false, episode) }
+            } else {
+                Button("Played", systemImage: "checkmark.circle") { model.setPlayed(true, episode) }
+                    .tint(.green)
             }
-            // Not destructive: the row stays. No full swipe: a download can be large.
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                if episode.wantsDownload || episode.download != nil || model.downloads.progress[episode.id] != nil {
-                    Button("Remove Download", systemImage: "trash") { model.deleteDownload(episode) }
-                        .tint(.red)
-                } else {
-                    Button("Download", systemImage: "arrow.down.circle") { model.download(episode) }
-                        .tint(.blue)
-                }
+        }
+        // Not destructive: the row stays. No full swipe: a download can be large.
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if model.hasDownload(episode) {
+                Button("Remove Download", systemImage: "trash") { model.deleteDownload(episode) }
+                    .tint(.red)
+            } else {
+                Button("Download", systemImage: "arrow.down.circle") { model.download(episode) }
+                    .tint(.blue)
             }
+        }
     }
 }
 
@@ -93,6 +101,7 @@ struct EpisodeRow: View {
         }
         .padding(.vertical, 4)
         .opacity(episode.isPlayed ? 0.5 : 1)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 

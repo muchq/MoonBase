@@ -163,6 +163,8 @@ final class AppModel {
 
     func podcast(id: Int64) -> Podcast? { podcasts.first { $0.id == id } }
 
+    func episode(id: Int64) -> Episode? { try? library.episode(id: id) }
+
     // MARK: folders
 
     /// Asks the library screen for a new folder's name; the podcast, if any,
@@ -284,6 +286,11 @@ final class AppModel {
         } catch {
             errorMessage = "Couldn't download: \(error.localizedDescription)"
         }
+    }
+
+    /// Downloaded, downloading, or waiting to.
+    func hasDownload(_ episode: Episode) -> Bool {
+        episode.wantsDownload || episode.download != nil || downloads.progress[episode.id] != nil
     }
 
     /// The current episode switches to streaming where it is.
