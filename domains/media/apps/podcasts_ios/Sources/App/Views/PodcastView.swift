@@ -101,6 +101,7 @@ struct EpisodeRow: View {
         }
         .padding(.vertical, 4)
         .opacity(episode.isPlayed ? 0.5 : 1)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
