@@ -1,10 +1,13 @@
 import PodcastKit
 import SwiftUI
 
-/// Floats over the bottom of every screen while an episode is loaded.
+/// A capsule over the bottom of the screens that inset it, while an
+/// episode is loaded.
 struct MiniPlayer: View {
     @Environment(AppModel.self) private var model
     @State private var expanded = false
+    /// Play stays the biggest control as text grows.
+    @ScaledMetric(relativeTo: .title3) private var playSize: CGFloat = 40
 
     var body: some View {
         if let episode = model.player.current {
@@ -23,7 +26,7 @@ struct MiniPlayer: View {
                 .accessibilityLabel("Skip Back")
                 Button { model.togglePlayPause() } label: {
                     Image(systemName: model.player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 40))
+                        .font(.system(size: playSize))
                 }
                 .accessibilityLabel(model.player.isPlaying ? "Pause" : "Play")
                 Button { model.skip(by: NowPlaying.skipForward) } label: {
@@ -53,6 +56,8 @@ struct MiniPlayer: View {
             if let duration {
                 Text("-" + Clock.format(duration - position))
                     .font(.caption.monospacedDigit())
+                    .lineLimit(1)
+                    .fixedSize()
                     .foregroundStyle(.secondary)
             }
         }

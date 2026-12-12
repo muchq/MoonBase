@@ -7,6 +7,9 @@ struct LibraryView: View {
     @State private var query = ""
     @FocusState private var searchFocused: Bool
     @State private var opened: URL?
+    /// The query last sent to the directory. Returning to this screen
+    /// restarts `.task`; an unchanged query is neither searched nor opened again.
+    @State private var lastRun: String?
     @State private var importing = false
     @State private var showingDownloads = false
     @State private var searchingTranscripts = false
@@ -18,7 +21,7 @@ struct LibraryView: View {
         NavigationStack {
             let shelf = model.shelf
             let layout = model.libraryLayout
-            let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+            let searching = SearchInput(query) != nil
             Group {
                 if layout == .grid && !searching {
                     ScrollView {
@@ -30,7 +33,7 @@ struct LibraryView: View {
                 } else {
                     List {
                         if searching {
-                            SearchResults(query: query)
+                            SearchResults(query: query, current: lastRun == query)
                         } else {
                             // One ForEach: a List fires only the first of several onMoves.
                             ForEach(shelf.rows) { row in
@@ -72,7 +75,9 @@ struct LibraryView: View {
             .autocorrectionDisabled()
             .task(id: query) {
                 // Typing cancels the previous task, so this is the debounce.
+                guard query != lastRun else { return }
                 do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                lastRun = query
                 await model.search.run(query)
                 if case .openFeed(let url) = model.search.state { opened = url }
             }
@@ -126,7 +131,10 @@ struct LibraryView: View {
                 if let folder = folderToRename { model.renameFolder(folder, to: name) }
             }
             .refreshable { await model.refreshAll() }
-            .safeAreaInset(edge: .bottom) { MiniPlayer() }
+            .safeAreaInset(edge: .bottom) {
+                // Typing needs the room above the keyboard more.
+                if !searchFocused { MiniPlayer() }
+            }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.opmlTypes) { result in
             if case .success(let url) = result {

@@ -97,8 +97,7 @@ struct AddPodcastsSheet: View {
         let names = Dictionary(uniqueKeysWithValues: model.folders.map { ($0.id, $0.name) })
         NavigationStack {
             // A picker, not an arrangement: A–Z, searchable.
-            let candidates = model.podcasts
-                .filter { $0.folderID != folderID && (query.isEmpty || $0.title.localizedStandardContains(query)) }
+            let candidates = Podcast.matching(query, in: model.podcasts.filter { $0.folderID != folderID })
                 .sorted { Library.alphabetical($0.title, $1.title) }
             List(candidates, selection: $selection) { podcast in
                 VStack(alignment: .leading, spacing: 2) {

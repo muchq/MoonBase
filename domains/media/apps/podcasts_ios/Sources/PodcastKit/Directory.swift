@@ -84,7 +84,7 @@ public struct PodcastDirectory: Sendable {
     }
 }
 
-/// The search screen's state. Each run supersedes the last: a slower earlier
+/// The directory search's state. Each run supersedes the last: a slower earlier
 /// response never replaces a later one.
 @MainActor
 @Observable

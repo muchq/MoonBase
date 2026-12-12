@@ -1,7 +1,8 @@
 import XCTest
 @testable import PodcastKit
 
-/// The library's search field finds your own podcasts before the directory.
+/// Filtering your podcasts by what is typed: the library's search and the
+/// folder picker.
 final class PodcastMatchTests: XCTestCase {
     private func podcast(_ id: Int64, _ title: String, author: String? = nil) -> Podcast {
         Podcast(id: id, feedURL: URL(string: "https://x.test/\(id)")!, title: title, author: author, summary: nil,
@@ -35,8 +36,8 @@ final class PodcastMatchTests: XCTestCase {
         XCTAssertEqual(Podcast.matching("o", in: shelf.reversed()).map(\.id), [4, 3, 2, 1])
     }
 
-    func testABlankQueryMatchesNothing() {
-        XCTAssertEqual(ids(""), [])
-        XCTAssertEqual(ids("  "), [])
+    func testABlankQueryMatchesEverything() {
+        XCTAssertEqual(ids(""), [1, 2, 3, 4])
+        XCTAssertEqual(ids("  "), [1, 2, 3, 4])
     }
 }

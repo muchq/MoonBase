@@ -27,10 +27,9 @@ public struct Podcast: Identifiable, Equatable, Sendable {
 
 extension Podcast {
     /// Podcasts in which every word of `query` is in the title or author,
-    /// ignoring case and accents, in the order given. A blank query matches none.
+    /// ignoring case and accents, in the order given. A blank query matches all.
     public static func matching(_ query: String, in podcasts: some Sequence<Podcast>) -> [Podcast] {
         let words = query.split(whereSeparator: \.isWhitespace)
-        guard !words.isEmpty else { return [] }
         return podcasts.filter { podcast in
             let haystack = [podcast.title, podcast.author ?? ""].joined(separator: "\n")
             return words.allSatisfy { haystack.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }

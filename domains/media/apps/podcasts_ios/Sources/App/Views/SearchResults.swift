@@ -6,6 +6,8 @@ import SwiftUI
 struct SearchResults: View {
     @Environment(AppModel.self) private var model
     let query: String
+    /// Whether the directory's state is for `query`, not one typed earlier.
+    let current: Bool
 
     var body: some View {
         let mine = Podcast.matching(query, in: model.podcasts)
@@ -13,11 +15,15 @@ struct SearchResults: View {
             Section("Your Podcasts") {
                 ForEach(mine) { podcast in
                     NavigationLink(value: podcast.id) { PodcastRow(podcast: podcast) }
+                        .contextMenu { PodcastActions(podcast: podcast) }
+                        .swipeActions {
+                            Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                        }
                 }
             }
         }
         Section("Directory") {
-            switch model.search.state {
+            switch current ? model.search.state : .searching {
             case .idle, .searching:
                 HStack { Spacer(); ProgressView(); Spacer() }
             case .results(let results) where results.isEmpty:
@@ -102,6 +108,7 @@ struct FeedPreviewView: View {
         }
         .navigationTitle(feed?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) { MiniPlayer() }
         .task(id: feedURL) {
             do { feed = try await model.preview(feedURL) }
             catch { failure = "Couldn't load this feed: \(error.localizedDescription)" }
