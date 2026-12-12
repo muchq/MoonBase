@@ -1,8 +1,11 @@
 #!/bin/bash
 # What .github/workflows/ios.yml runs for this app, from the repo root, with
-# Xcode selected and the test simulator booted. Kept here so editing it builds
-# this app only.
+# Xcode selected and the simulator it names booted. Kept here so editing it
+# builds this app only.
+# usage: ci.sh <simulator device> <simulator runtime>
 set -euo pipefail
+DEVICE=${1:?usage: ci.sh <simulator device> <simulator runtime>}
+RUNTIME=${2:?usage: ci.sh <simulator device> <simulator runtime>}
 
 (cd domains/games/apps/wordchains_ios && swift test)
 
@@ -39,13 +42,8 @@ unzip -l "$ipa" | grep -q 'Payload/WordChains.app/WORDNET_LICENSE$'
 
 # swift.enable_testing is needed for @testable imports because the repo
 # builds -c opt, where rules_swift disables testability by default.
-# Without an explicit simulator device the test runner pairs an ancient
-# device type (iPhone 6s Plus) with the latest iOS runtime and the
-# simulator fails to boot. The runtime is pinned too: the xcode-27
-# image's iOS 27.1 and 27.2 runtimes create no iPhone 17 (simctl exits
-# 147), and 27.0's does.
 bazel test //domains/games/apps/wordchains_ios:WordChainsTests \
   --ios_minimum_os=17.0 \
   --features=swift.enable_testing \
-  --ios_simulator_device="iPhone 17" \
-  --ios_simulator_version=27.0
+  --ios_simulator_device="$DEVICE" \
+  --ios_simulator_version="$RUNTIME"

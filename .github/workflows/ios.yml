@@ -1,8 +1,8 @@
 name: iOS
 
-# Out of branch.yml so editing any other job builds no iOS app. Each app's
-# build, IPA checks and tests live in its own ci.sh, so editing one builds
-# that app only.
+# Its own workflow, so editing branch.yml builds no iOS app. Each app's build,
+# IPA checks and tests live in its own ci.sh, so editing one builds that app
+# only.
 on:
   pull_request:
     branches: [ "main" ]
@@ -63,15 +63,21 @@ jobs:
           repository-cache: true
 
       # rules_apple's runner reuses this booted device instead of creating and
-      # booting its own, whose first boot can die in data migration.
+      # booting its own, whose first boot can die in data migration. Each
+      # ci.sh tests on the device and runtime it is passed: unnamed, the runner
+      # pairs an ancient device type (iPhone 6s Plus) with the latest runtime
+      # and the simulator fails to boot; and the xcode-27 image's iOS 27.1 and
+      # 27.2 runtimes create no iPhone 17 (simctl exits 147), while 27.0's does.
       - name: Boot the test simulator
         if: steps.filter.outputs.any == 'true'
         run: scripts/boot-ios-simulator "iPhone 17" 27.0
 
       - name: WordChains
+        id: wordchains
         if: steps.filter.outputs.wordchains == 'true'
-        run: domains/games/apps/wordchains_ios/ci.sh
+        run: domains/games/apps/wordchains_ios/ci.sh "iPhone 17" 27.0
 
+      # Runs whether or not WordChains failed, so each app reports its own result.
       - name: Podcasts
-        if: steps.filter.outputs.podcasts == 'true'
-        run: domains/media/apps/podcasts_ios/ci.sh
+        if: (success() || steps.wordchains.outcome == 'failure') && steps.filter.outputs.podcasts == 'true'
+        run: domains/media/apps/podcasts_ios/ci.sh "iPhone 17" 27.0

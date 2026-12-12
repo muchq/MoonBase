@@ -1,8 +1,11 @@
 #!/bin/bash
 # What .github/workflows/ios.yml runs for this app, from the repo root, with
-# Xcode selected and the test simulator booted. Kept here so editing it builds
-# this app only.
+# Xcode selected and the simulator it names booted. Kept here so editing it
+# builds this app only.
+# usage: ci.sh <simulator device> <simulator runtime>
 set -euo pipefail
+DEVICE=${1:?usage: ci.sh <simulator device> <simulator runtime>}
+RUNTIME=${2:?usage: ci.sh <simulator device> <simulator runtime>}
 
 (cd domains/media/apps/podcasts_ios && swift test)
 
@@ -25,9 +28,10 @@ unzip -l "$ipa" | grep -q 'Payload/TippyCasts.app/PrivacyInfo.xcprivacy$'
 [ "$(plutil -extract UIDeviceFamily json -o - "$plist")" = "[1]" ]
 [ "$(plutil -extract UIBackgroundModes json -o - "$plist")" = '["audio"]' ]
 
-# Device and runtime pinned for the reasons in wordchains_ios/ci.sh.
+# swift.enable_testing is needed for @testable imports because the repo
+# builds -c opt, where rules_swift disables testability by default.
 bazel test //domains/media/apps/podcasts_ios:PodcastKitTests \
   --ios_minimum_os=26.0 \
   --features=swift.enable_testing \
-  --ios_simulator_device="iPhone 17" \
-  --ios_simulator_version=27.0
+  --ios_simulator_device="$DEVICE" \
+  --ios_simulator_version="$RUNTIME"
