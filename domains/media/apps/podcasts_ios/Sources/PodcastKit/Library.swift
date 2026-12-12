@@ -435,6 +435,22 @@ public final class Library: @unchecked Sendable {
         }
     }
 
+    // MARK: settings
+
+    public func setting(_ key: String) throws -> String? {
+        try db.query("SELECT value FROM setting WHERE key = ?", [.text(key)]).first?.string("value")
+    }
+
+    /// Nil removes it.
+    public func setSetting(_ key: String, to value: String?) throws {
+        if let value {
+            try db.run("INSERT INTO setting(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                       [.text(key), .text(value)])
+        } else {
+            try db.run("DELETE FROM setting WHERE key = ?", [.text(key)])
+        }
+    }
+
     // MARK: transcripts
 
     /// Replaces whatever the episode had.
