@@ -131,7 +131,7 @@ struct RaceLobbyView: View {
         case .idle, .connecting:
             HStack(spacing: 8) {
                 ProgressView()
-                Text("Connecting to the games hub…").font(Theme.captionFont).foregroundStyle(.secondary)
+                Text("Connecting…").font(Theme.captionFont).foregroundStyle(.secondary)
             }
         case .connected:
             if let playerId = session.state.playerId {

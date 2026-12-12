@@ -39,7 +39,9 @@ including `benzole`, `lentando`, `oscule`, and `pistache`.
 ## Individual exclusions
 
 `reviewed_variants.txt` records entries reviewed individually, with a source
-for each spelling or inflection.
+for each spelling or inflection. It also lists slurs, which get no row
+here: a word leaves play when a slur is its everyday sense, and a spelling
+with a common sense of its own stays.
 
 | Entry | Evidence |
 | --- | --- |
@@ -50,6 +52,4 @@ for each spelling or inflection.
 | `strown` | Past participle of the archaic variant `strow`, from `strew`. [Collins](https://www.collinsdictionary.com/dictionary/english/strow) |
 | `swinneys` | Plural of the archaic variant `swinney`, from `sweeny`. [Inflection](https://scrabble.merriam.com/finder/swinneys) |
 | `woalds` | Plural of the obsolete variant `woald`, from the pigment sense of `weld`. [Inflection](https://scrabble.merriam.com/finder/woalds) |
-| `wog` | Excluded from play: an ethnic slur. [Merriam-Webster](https://www.merriam-webster.com/dictionary/wog) |
-| `wogs` | Plural of `wog`. [Inflection](https://scrabble.merriam.com/finder/wogs) |
 | `yonkers` | Lowercase plural of `yonker`, an obsolete form of `younker`. [English Wiktionary](https://en.wiktionary.org/wiki/yonkers#English) |

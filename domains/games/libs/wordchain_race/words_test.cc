@@ -40,7 +40,7 @@ TEST(Words, ListsHoldTheirReviewedSizes) {
     words += Words().wordsOfLength(letters).size();
     common += Common().wordsOfLength(letters).size();
   }
-  EXPECT_EQ(words, 13423U);
+  EXPECT_EQ(words, 13371U);
   EXPECT_EQ(common, 5786U);
 }
 
@@ -86,10 +86,22 @@ TEST(Words, ExcludesRungsReportedInMultiplayerPlaytesting) {
 }
 
 TEST(Words, ExcludesSlurs) {
-  for (const char* word : {"wog", "wogs"}) {
+  for (const char* word :
+       {"abo",   "abos",  "bint",  "bints", "cholo", "cooly", "coon",  "coons", "cunt",
+        "cunts", "dago",  "dagos", "darky", "dyke",  "dykes", "fag",   "faggy", "fags",
+        "gook",  "gooks", "gyp",   "gyps",  "homo",  "homos", "honky", "jew",   "jewed",
+        "jews",  "kafir", "kike",  "kikes", "lez",   "lezzy", "mick",  "micks", "nancy",
+        "ofay",  "ofays", "pommy", "sambo", "spaz",  "spic",  "spics", "spik",  "spiks",
+        "squaw", "twat",  "twats", "wog",   "wogs",  "wop",   "wops",  "yid",   "yids"}) {
     EXPECT_FALSE(Words().contains(word)) << word;
   }
-  EXPECT_TRUE(Words().contains("bog"));
+}
+
+// Spellings whose everyday sense isn't the slur's stay playable.
+TEST(Words, KeepsHomographsOfSlurs) {
+  for (const char* word : {"chink", "dike", "fagot", "gypsy", "pom", "spick"}) {
+    EXPECT_TRUE(Words().contains(word)) << word;
+  }
 }
 
 }  // namespace

@@ -34,14 +34,12 @@ abler
 ables
 ably
 abmho
-abo
 abode
 abohm
 aboil
 aboma
 aboon
 abort
-abos
 about
 above
 abri
@@ -1111,8 +1109,6 @@ binge
 bingo
 binit
 bins
-bint
-bints
 bio
 biome
 biont
@@ -1969,7 +1965,6 @@ chock
 choir
 choke
 choky
-cholo
 chomp
 chon
 chook
@@ -2257,10 +2252,7 @@ cooks
 cooky
 cool
 cools
-cooly
 coomb
-coon
-coons
 coop
 coops
 coopt
@@ -2489,8 +2481,6 @@ culti
 cults
 cum
 cumin
-cunt
-cunts
 cup
 cupel
 cupid
@@ -2590,8 +2580,6 @@ daffy
 daft
 dag
 dagga
-dago
-dagos
 dags
 dah
 dahl
@@ -2635,7 +2623,6 @@ dares
 daric
 dark
 darks
-darky
 darn
 darns
 dart
@@ -3296,9 +3283,7 @@ dyer
 dyers
 dyes
 dying
-dyke
 dyked
-dykes
 dykey
 dyne
 dynel
@@ -3652,11 +3637,8 @@ fados
 fads
 faena
 faery
-fag
-faggy
 fagin
 fagot
-fags
 fail
 fails
 fain
@@ -4712,8 +4694,6 @@ gooey
 goof
 goofs
 goofy
-gook
-gooks
 gooky
 goon
 goons
@@ -4928,8 +4908,6 @@ gybed
 gybes
 gym
 gyms
-gyp
-gyps
 gypsy
 gyral
 gyre
@@ -5337,8 +5315,6 @@ homed
 homer
 homes
 homey
-homo
-homos
 homy
 hon
 honan
@@ -5352,7 +5328,6 @@ hong
 hongs
 honk
 honks
-honky
 honor
 hons
 hooch
@@ -5801,10 +5776,7 @@ jets
 jetty
 jeu
 jeux
-jew
-jewed
 jewel
-jews
 jiao
 jib
 jibe
@@ -5954,7 +5926,6 @@ kadis
 kae
 kaes
 kaf
-kafir
 kafs
 kagu
 kagus
@@ -6121,8 +6092,6 @@ kier
 kiers
 kif
 kifs
-kike
-kikes
 kilim
 kill
 kills
@@ -6554,8 +6523,6 @@ lexes
 lexis
 ley
 leys
-lez
-lezzy
 liana
 liane
 liang
@@ -7243,8 +7210,6 @@ mica
 micas
 mice
 miche
-mick
-micks
 micra
 micro
 mid
@@ -7670,7 +7635,6 @@ nan
 nana
 nanas
 nance
-nancy
 nanny
 nans
 naoi
@@ -8044,8 +8008,6 @@ odour
 ods
 odyle
 oes
-ofay
-ofays
 off
 offal
 offed
@@ -8869,7 +8831,6 @@ polys
 pom
 pome
 pomes
-pommy
 pomp
 pomps
 poms
@@ -9978,7 +9939,6 @@ salty
 salve
 salvo
 samba
-sambo
 same
 samek
 samp
@@ -10934,7 +10894,6 @@ spats
 spawn
 spay
 spays
-spaz
 speak
 spean
 spear
@@ -10954,20 +10913,16 @@ spent
 sperm
 spew
 spews
-spic
 spica
 spice
 spick
-spics
 spicy
 spied
 spiel
 spier
 spies
 spiff
-spik
 spike
-spiks
 spiky
 spile
 spill
@@ -11028,7 +10983,6 @@ spy
 squab
 squad
 squat
-squaw
 squeg
 squib
 squid
@@ -12151,8 +12105,6 @@ twaes
 twain
 twang
 twas
-twat
-twats
 tweak
 twee
 tweed
@@ -13051,8 +13003,6 @@ woops
 woos
 woosh
 woozy
-wop
-wops
 word
 words
 wordy
@@ -13231,8 +13181,6 @@ yeuks
 yeuky
 yew
 yews
-yid
-yids
 yield
 yikes
 yill
