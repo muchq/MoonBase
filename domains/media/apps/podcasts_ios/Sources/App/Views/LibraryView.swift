@@ -17,42 +17,54 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             let shelf = model.shelf
+            let layout = model.libraryLayout
             let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
-            List {
-                if searching {
-                    SearchResults(query: query)
+            Group {
+                if layout == .grid && !searching {
+                    ScrollView {
+                        ShelfGrid(rows: shelf.rows, rename: { folder in
+                            folderToRename = folder
+                            renaming = true
+                        }, delete: { folderToDelete = $0 })
+                    }
                 } else {
-                    // One ForEach: a List fires only the first of several onMoves.
-                    ForEach(shelf.rows) { row in
-                        switch row {
-                        case .folder(let entry):
-                            NavigationLink(value: FolderRoute(id: entry.id)) {
-                                FolderRow(entry: entry)
-                            }
-                            .contextMenu {
-                                Button("Rename", systemImage: "pencil") {
-                                    folderToRename = entry.folder
-                                    renaming = true
+                    List {
+                        if searching {
+                            SearchResults(query: query)
+                        } else {
+                            // One ForEach: a List fires only the first of several onMoves.
+                            ForEach(shelf.rows) { row in
+                                switch row {
+                                case .folder(let entry):
+                                    NavigationLink(value: FolderRoute(id: entry.id)) {
+                                        FolderRow(entry: entry)
+                                    }
+                                    .contextMenu {
+                                        Button("Rename", systemImage: "pencil") {
+                                            folderToRename = entry.folder
+                                            renaming = true
+                                        }
+                                        Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = entry.folder }
+                                    }
+                                    .swipeActions(allowsFullSwipe: false) {
+                                        Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
+                                    }
+                                case .podcast(let podcast):
+                                    NavigationLink(value: podcast.id) {
+                                        PodcastRow(podcast: podcast)
+                                    }
+                                    .contextMenu { PodcastActions(podcast: podcast) }
+                                    .swipeActions {
+                                        Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                                    }
                                 }
-                                Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = entry.folder }
                             }
-                            .swipeActions(allowsFullSwipe: false) {
-                                Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
-                            }
-                        case .podcast(let podcast):
-                            NavigationLink(value: podcast.id) {
-                                PodcastRow(podcast: podcast)
-                            }
-                            .contextMenu { PodcastActions(podcast: podcast) }
-                            .swipeActions {
-                                Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
-                            }
+                            .onMove { model.reorder(shelf.moving($0, to: $1)) }
                         }
                     }
-                    .onMove { model.reorder(shelf.moving($0, to: $1)) }
+                    .listStyle(.plain)
                 }
             }
-            .listStyle(.plain)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search podcasts or add RSS URL")
             .searchFocused($searchFocused)
@@ -91,6 +103,10 @@ struct LibraryView: View {
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Menu {
+                        Button(layout == .grid ? "View as List" : "View as Grid",
+                               systemImage: layout == .grid ? "list.bullet" : "square.grid.3x3") {
+                            model.libraryLayout = layout == .grid ? .list : .grid
+                        }
                         Button("Downloads", systemImage: "arrow.down.circle") { showingDownloads = true }
                         Button("Search Transcripts", systemImage: "text.magnifyingglass") { searchingTranscripts = true }
                         Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
@@ -150,17 +166,22 @@ struct PodcastRow: View {
     }
 }
 
+/// Square cover art: `size` points, or the width it is offered.
 struct Artwork: View {
     let url: URL?
-    let size: CGFloat
+    var size: CGFloat?
 
     var body: some View {
-        AsyncImage(url: url) { image in
-            image.resizable().scaledToFill()
-        } placeholder: {
-            Rectangle().fill(.quaternary).overlay(Image(systemName: "waveform").foregroundStyle(.secondary))
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size / 8))
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .frame(width: size, height: size)
+            .overlay {
+                AsyncImage(url: url) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    Rectangle().fill(.quaternary).overlay(Image(systemName: "waveform").foregroundStyle(.secondary))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: (size ?? 96) / 8))
     }
 }

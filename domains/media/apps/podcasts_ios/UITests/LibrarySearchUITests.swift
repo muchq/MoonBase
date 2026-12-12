@@ -26,6 +26,22 @@ final class LibrarySearchUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Night Sky"].waitForExistence(timeout: 5), "a match opens its podcast")
     }
 
+    func testBackFromAPastedFeedStaysOnTheLibrary() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launch()
+
+        let field = app.searchFields["Search podcasts or add RSS URL"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("https://demo.invalid/feed.xml")
+        let back = app.navigationBars.buttons["Podcasts"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "a pasted feed opens its preview")
+        back.tap()
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "past the debounce")], timeout: 2)
+        XCTAssertFalse(back.exists, "the preview does not open again")
+    }
+
     private func containing(_ text: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }

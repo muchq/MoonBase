@@ -33,20 +33,26 @@ struct FolderView: View {
 
     var body: some View {
         let entry = model.shelf.folders.first { $0.id == folderID }
-        List {
-            ForEach(entry?.podcasts ?? []) { podcast in
-                NavigationLink(value: podcast.id) { PodcastRow(podcast: podcast) }
-                    .contextMenu { PodcastActions(podcast: podcast) }
-                    .swipeActions {
-                        Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+        Group {
+            if model.libraryLayout == .grid {
+                ScrollView { ShelfGrid(rows: (entry?.podcasts ?? []).map(Shelf.Row.podcast)) }
+            } else {
+                List {
+                    ForEach(entry?.podcasts ?? []) { podcast in
+                        NavigationLink(value: podcast.id) { PodcastRow(podcast: podcast) }
+                            .contextMenu { PodcastActions(podcast: podcast) }
+                            .swipeActions {
+                                Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                            }
+                            .swipeActions(edge: .leading) {
+                                Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
+                            }
                     }
-                    .swipeActions(edge: .leading) {
-                        Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
-                    }
+                    .onMove { model.reorderPodcasts((entry?.podcasts ?? []).map(\.id).moving($0, to: $1)) }
+                }
+                .listStyle(.plain)
             }
-            .onMove { model.reorderPodcasts((entry?.podcasts ?? []).map(\.id).moving($0, to: $1)) }
         }
-        .listStyle(.plain)
         .overlay {
             if entry?.podcasts.isEmpty ?? false {
                 ContentUnavailableView {

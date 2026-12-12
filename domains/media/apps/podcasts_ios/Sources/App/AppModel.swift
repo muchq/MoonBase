@@ -21,6 +21,12 @@ final class AppModel {
     /// `-demo`: a throwaway seeded library that never touches the network,
     /// for UI tests and screenshots.
     let isDemo: Bool
+    /// List or artwork grid, for the library and its folders. Kept between
+    /// launches, except in the demo, so UI tests start from the list.
+    var libraryLayout: LibraryLayout {
+        didSet { if !isDemo { UserDefaults.standard.set(libraryLayout.rawValue, forKey: Self.layoutKey) } }
+    }
+    private static let layoutKey = "libraryLayout"
 
     @ObservationIgnored private let refresher: Refresher
     @ObservationIgnored private let fetcher: FeedFetcher
@@ -30,6 +36,8 @@ final class AppModel {
 
     init(demo: Bool = ProcessInfo.processInfo.arguments.contains("-demo")) {
         isDemo = demo
+        libraryLayout = demo ? .list
+            : UserDefaults.standard.string(forKey: Self.layoutKey).flatMap(LibraryLayout.init) ?? .list
         let directory = demo ? URL.temporaryDirectory.appending(path: "demo-\(UUID())") : URL.applicationSupportDirectory
         var downloadsDirectory = directory.appending(path: "Downloads")
         do {

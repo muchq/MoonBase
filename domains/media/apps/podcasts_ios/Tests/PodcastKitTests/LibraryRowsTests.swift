@@ -63,4 +63,13 @@ final class LibraryRowsTests: XCTestCase {
         XCTAssertEqual(["a", "b", "c", "d"].moving([0, 2], to: 4), ["b", "d", "a", "c"])
         XCTAssertEqual(["a", "b", "c", "d"].moving([1, 3], to: 0), ["b", "d", "a", "c"])
     }
+
+    func testAFolderTileShowsItsFirstFourPodcasts() throws {
+        let folder = try library.folders()[0].id
+        let ids = try ["p", "q", "r", "s", "t"].map { try library.addPodcast(feedURL: URL(string: "https://x.test/\($0)")!, title: $0) }
+        try library.move(podcastIDs: ids.reversed(), to: folder)
+        try library.reorderPodcasts(ids.reversed())
+        XCTAssertEqual(shelf.folders[0].cover.map(\.title), ["t", "s", "r", "q"], "in the folder's order")
+        XCTAssertEqual(shelf.folders[1].cover.map(\.title), [], "an empty folder has none")
+    }
 }

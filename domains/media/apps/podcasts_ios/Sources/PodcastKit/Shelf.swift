@@ -7,6 +7,8 @@ public struct Shelf {
         public var folder: Folder
         public var podcasts: [Podcast]
         public var id: Int64 { folder.id }
+        /// The podcasts whose artwork a folder's grid tile shows.
+        public var cover: [Podcast] { Array(podcasts.prefix(4)) }
     }
 
     public var folders: [Entry]
