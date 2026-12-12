@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DownloadsView: View {
     @Environment(AppModel.self) private var model
+    @State private var opened: Episode?
 
     static let caps: [Int64] = [1, 2, 5, 10, 20].map { $0 * 1_000_000_000 }
 
@@ -26,11 +27,11 @@ struct DownloadsView: View {
             }
             if !pending.isEmpty {
                 Section("Downloading") {
-                    ForEach(pending) { EpisodeButton(episode: $0) }
+                    ForEach(pending) { episode in EpisodeButton(episode: episode) { opened = episode } }
                 }
             }
             Section("Downloaded") {
-                ForEach(downloaded) { EpisodeButton(episode: $0) }
+                ForEach(downloaded) { episode in EpisodeButton(episode: episode) { opened = episode } }
             }
         }
         .overlay {
@@ -39,6 +40,7 @@ struct DownloadsView: View {
                                        description: Text("Swipe left on an episode to download it."))
             }
         }
+        .episodeSheet($opened)
         .navigationTitle("Downloads")
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
     }

@@ -4,6 +4,7 @@ import SwiftUI
 struct PodcastView: View {
     @Environment(AppModel.self) private var model
     let podcast: Podcast
+    @State private var opened: Episode?
 
     var body: some View {
         // Reading these re-runs the query after any library write.
@@ -17,11 +18,12 @@ struct PodcastView: View {
             }
             Section {
                 ForEach(episodes) { episode in
-                    EpisodeButton(episode: episode)
+                    EpisodeButton(episode: episode) { opened = episode }
                 }
             }
         }
         .listStyle(.plain)
+        .episodeSheet($opened)
         .navigationTitle(podcast.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -44,11 +46,11 @@ struct PodcastView: View {
 struct EpisodeButton: View {
     @Environment(AppModel.self) private var model
     let episode: Episode
-    @State private var showingDetails = false
+    let open: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
-            Button { showingDetails = true } label: { EpisodeRow(episode: episode) }
+            Button(action: open) { EpisodeRow(episode: episode) }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("episode-row")
             EpisodePlayButton(episode: episode, size: 32, namesEpisode: true)
@@ -63,17 +65,13 @@ struct EpisodeButton: View {
         }
         // Not destructive: the row stays. No full swipe: a download can be large.
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if episode.isDownloadingOrDownloaded(in: model) {
+            if model.hasDownload(episode) {
                 Button("Remove Download", systemImage: "trash") { model.deleteDownload(episode) }
                     .tint(.red)
             } else {
                 Button("Download", systemImage: "arrow.down.circle") { model.download(episode) }
                     .tint(.blue)
             }
-        }
-        .sheet(isPresented: $showingDetails) {
-            EpisodeSheet(id: episode.id)
-                .presentationDragIndicator(.visible)
         }
     }
 }

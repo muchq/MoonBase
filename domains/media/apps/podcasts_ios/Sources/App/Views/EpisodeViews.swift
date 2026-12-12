@@ -29,6 +29,10 @@ struct EpisodeSheet: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("episode-sheet")
                 }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
             }
         }
     }
@@ -55,7 +59,7 @@ struct EpisodeSheet: View {
 
     private func actions(_ episode: Episode) -> some View {
         HStack(alignment: .top) {
-            if episode.isDownloadingOrDownloaded(in: model) {
+            if model.hasDownload(episode) {
                 action("Remove Download", "trash") { model.deleteDownload(episode) }
             } else {
                 action("Download", "arrow.down.circle") { model.download(episode) }
@@ -97,6 +101,8 @@ struct EpisodePlayButton: View {
     let size: CGFloat
     /// A list has one per row, so a row's says which episode it plays.
     var namesEpisode = false
+    /// Grows with Dynamic Type, as the text beside it does.
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     var body: some View {
         let playing = model.player.current?.id == episode.id && model.player.isPlaying
@@ -105,7 +111,7 @@ struct EpisodePlayButton: View {
         } label: {
             Image(systemName: playing ? "pause.circle.fill" : "play.circle.fill")
                 .resizable()
-                .frame(width: size, height: size)
+                .frame(width: size * scale, height: size * scale)
                 .foregroundStyle(.tint)
         }
         .buttonStyle(.plain)
@@ -128,8 +134,10 @@ struct ShowNotesText: View {
     }
 }
 
-extension Episode {
-    @MainActor func isDownloadingOrDownloaded(in model: AppModel) -> Bool {
-        wantsDownload || download != nil || model.downloads.progress[id] != nil
+extension View {
+    /// Presented by the list, not the row: in Downloads a row moves between
+    /// sections or goes as its download changes, and a row's sheet would go too.
+    func episodeSheet(_ opened: Binding<Episode?>) -> some View {
+        sheet(item: opened) { EpisodeSheet(id: $0.id).presentationDragIndicator(.visible) }
     }
 }

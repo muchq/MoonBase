@@ -288,6 +288,11 @@ final class AppModel {
         }
     }
 
+    /// Downloaded, downloading, or waiting to.
+    func hasDownload(_ episode: Episode) -> Bool {
+        episode.wantsDownload || episode.download != nil || downloads.progress[episode.id] != nil
+    }
+
     /// The current episode switches to streaming where it is.
     func deleteDownload(_ episode: Episode) {
         do {

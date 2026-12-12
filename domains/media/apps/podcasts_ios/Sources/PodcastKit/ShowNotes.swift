@@ -15,9 +15,9 @@ public enum ShowNotes {
             if link != nil { link!.text += markdown } else { out += markdown }
         }
 
-        while let open = rest.firstIndex(of: "<") {
+        while let open = tagStart(in: rest) {
             emitText(rest[..<open], linked: link != nil, into: emit)
-            guard let close = rest[open...].firstIndex(of: ">") else {
+            guard let close = tagEnd(in: rest[open...]) else {
                 rest = rest[open...]
                 break
             }
@@ -44,6 +44,41 @@ public enum ShowNotes {
         return tidy(out)
     }
 
+    // MARK: tags
+
+    /// A `<` opens a tag only before `!`, or before a name (after an optional
+    /// `/`) that ends at whitespace, `/` or `>`. So `x < y`, `<3` and
+    /// `<host@show.com>` are text.
+    private static func tagStart(in html: Substring) -> Substring.Index? {
+        var from = html.startIndex
+        while let open = html[from...].firstIndex(of: "<") {
+            var rest = html[html.index(after: open)...]
+            if rest.first == "!" { return open }
+            if rest.first == "/" { rest = rest.dropFirst() }
+            let name = rest.prefix { $0.isLetter || $0.isNumber }
+            let after = rest.dropFirst(name.count).first
+            if name.first?.isLetter == true, after == nil || after!.isWhitespace || after == "/" || after == ">" {
+                return open
+            }
+            from = html.index(after: open)
+        }
+        return nil
+    }
+
+    /// The `>` that ends the tag, skipping any inside a quoted attribute value.
+    private static func tagEnd(in tag: Substring) -> Substring.Index? {
+        var quote: Character?
+        for i in tag.indices {
+            switch (tag[i], quote) {
+            case (">", nil): return i
+            case ("\"", nil), ("'", nil): quote = tag[i]
+            case (let c, let q?) where c == q: quote = nil
+            default: break
+            }
+        }
+        return nil
+    }
+
     // MARK: text
 
     private static func emitText(_ html: Substring, linked: Bool, into emit: (String) -> Void) {
@@ -54,7 +89,8 @@ public enum ShowNotes {
         var last = text.startIndex
         for match in text.matches(of: bareURL) {
             var url = match.range
-            while let end = text[url].last, ".,;:!?)".contains(end) {
+            while let end = text[url].last,
+                  ".,;:!?]'\"".contains(end) || (end == ")" && unbalanced(text[url])) {
                 url = url.lowerBound..<text.index(before: url.upperBound)
             }
             markdown += escape(String(text[last..<url.lowerBound]))
@@ -64,18 +100,36 @@ public enum ShowNotes {
         emit(markdown + escape(String(text[last...])))
     }
 
-    /// Backslash-escapes what inline Markdown would otherwise read as syntax.
+    /// A closing paren with no opening one ends the sentence, not the address.
+    private static func unbalanced(_ url: Substring) -> Bool {
+        url.filter { $0 == ")" }.count > url.filter { $0 == "(" }.count
+    }
+
+    /// Backslash-escapes what inline Markdown would otherwise read as syntax,
+    /// entities and inline HTML included.
     private static func escape(_ text: String) -> String {
         var out = ""
         for c in text {
-            if "\\*_[]`".contains(c) { out.append("\\") }
+            if "\\*_[]`~<&".contains(c) { out.append("\\") }
             out.append(c)
         }
         return out
     }
 
     private static func destination(_ url: String) -> String {
-        url.replacing(" ", with: "%20").replacing("(", with: "%28").replacing(")", with: "%29")
+        var out = ""
+        for c in url {
+            switch c {
+            case " ": out += "%20"
+            case "(": out += "%28"
+            case ")": out += "%29"
+            case "\\": out += "%5C"
+            case "<": out += "%3C"
+            case ">": out += "%3E"
+            default: out.append(c)
+            }
+        }
+        return out
     }
 
     private static func webURL(fromAttributes tag: Substring) -> String? {
@@ -128,5 +182,5 @@ public enum ShowNotes {
     nonisolated(unsafe) private static let bareURL = try! Regex(#"(?i)https?://[^\s<>"]+"#)
     nonisolated(unsafe) private static let entity = try! Regex(#"&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);"#, as: (Substring, Substring).self)
     nonisolated(unsafe) private static let href = try! Regex(
-        #"(?i)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#, as: (Substring, Substring?, Substring?, Substring?).self)
+        #"(?i)(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#, as: (Substring, Substring?, Substring?, Substring?).self)
 }
