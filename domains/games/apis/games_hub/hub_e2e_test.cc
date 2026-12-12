@@ -2237,6 +2237,7 @@ TEST_F(GamesHubStreamFixture, BuildingAHandlerDeclaresEveryCounterSeriesAtZero) 
       {"hub_session_mints", {{"client", "ios"}, {"version", "1.0.5"}}},
       {"hub_session_mints", {{"client", "ios"}, {"version", "1.0.6"}}},
       {"hub_session_mints", {{"client", "ios"}, {"version", "1.0.7"}}},
+      {"hub_session_mints", {{"client", "ios"}, {"version", "1.0.8"}}},
       {"hub_session_mints", {{"client", "ios"}, {"version", "other"}}},
       {"hub_session_mints", {{"client", "other"}, {"version", "none"}}},
       {"bot_requests", {{"bot", "microgpt"}, {"result", "ok"}}},
