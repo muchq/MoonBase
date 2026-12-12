@@ -1,0 +1,77 @@
+name: iOS
+
+# Out of branch.yml so editing any other job builds no iOS app. Each app's
+# build, IPA checks and tests live in its own ci.sh, so editing one builds
+# that app only.
+on:
+  pull_request:
+    branches: [ "main" ]
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Every workflow declares its shell; see branch.yml.
+defaults:
+  run:
+    shell: bash
+
+env:
+  DO_NOT_TRACK: "1"
+  HOMEBREW_NO_ANALYTICS: "1"
+
+jobs:
+  # Xcode 27 (the iOS 27 SDK App Store Connect requires from April 2027,
+  # ITMS-90725) is on the xcode-27 image only; the iOS releases build on
+  # the same one.
+  test-ios:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check for iOS changes
+        id: filter
+        run: |
+          wordchains=$(./scripts/ios-ui-needed origin/main wordchains)
+          podcasts=$(./scripts/ios-ui-needed origin/main podcasts)
+          echo "wordchains=$wordchains" >> "$GITHUB_OUTPUT"
+          echo "podcasts=$podcasts" >> "$GITHUB_OUTPUT"
+          if [ "$wordchains" = true ] || [ "$podcasts" = true ]; then
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "any=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Pinned, so the image moving its default Xcode can't move the build.
+      - name: Select Xcode 27
+        if: steps.filter.outputs.any == 'true'
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.app
+          xcodebuild -version
+          scripts/require-ios-sdk 27
+
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        if: steps.filter.outputs.any == 'true'
+        with:
+          bazelisk-cache: true
+          disk-cache: test-ios
+          repository-cache: true
+
+      # rules_apple's runner reuses this booted device instead of creating and
+      # booting its own, whose first boot can die in data migration.
+      - name: Boot the test simulator
+        if: steps.filter.outputs.any == 'true'
+        run: scripts/boot-ios-simulator "iPhone 17" 27.0
+
+      - name: WordChains
+        if: steps.filter.outputs.wordchains == 'true'
+        run: domains/games/apps/wordchains_ios/ci.sh
+
+      - name: Podcasts
+        if: steps.filter.outputs.podcasts == 'true'
+        run: domains/media/apps/podcasts_ios/ci.sh

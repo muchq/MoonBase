@@ -9,7 +9,7 @@ APP=${2:-wordchains}
 SHARED=(
   bazel/apple.MODULE.bazel bazel/tools.MODULE.bazel
   MODULE.bazel .bazelrc .bazelversion
-  .github/workflows/branch.yml
+  .github/workflows/ios.yml
   scripts/ios-ui-needed scripts/test-ios-ui-needed scripts/require-ios-sdk
   scripts/boot-ios-simulator
 )
