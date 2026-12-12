@@ -67,6 +67,7 @@ final class AppModel {
         libraryLayout = (try? library.setting(Self.layoutKey)).flatMap { LibraryLayout(rawValue: $0) } ?? .list
         nowPlaying = NowPlaying(model: self)
         reload()
+        nowPlaying?.update()
         Task {
             await syncDownloads()
             await prefetchTranscripts()

@@ -16,7 +16,7 @@ final class TranscriptUITests: XCTestCase {
         XCTAssertTrue(containing("News", in: app).waitForExistence(timeout: 10))
         app.buttons["library-menu"].tap()
         app.buttons["Search Transcripts"].tap()
-        let field = app.searchFields.firstMatch
+        let field = app.searchFields["Words from an episode"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("telescope")

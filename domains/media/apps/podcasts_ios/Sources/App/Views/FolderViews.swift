@@ -108,7 +108,7 @@ struct AddPodcastsSheet: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .searchable(text: $query)
+            .searchable(text: $query, prompt: "Find a podcast")
             .navigationTitle("Add Podcasts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

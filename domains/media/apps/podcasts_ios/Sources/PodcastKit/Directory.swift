@@ -125,16 +125,24 @@ public final class Search {
         case .terms(let terms):
             state = .searching
             do { next = .results(try await directory.search(terms)) }
+            catch where Self.isCancellation(error) { return }
             catch { next = .failed("Search isn't working right now.") }
         case .applePodcast(let id):
             state = .searching
             do {
                 next = try await directory.lookup(id: id).map { .openFeed($0.feedURL) }
                     ?? .failed("That show isn't in Apple's directory, or has no public feed.")
+            } catch where Self.isCancellation(error) {
+                return
             } catch {
                 next = .failed("Search isn't working right now.")
             }
         }
         if mine == generation { state = next }
+    }
+
+    /// A newer keystroke cancelled this search; the newer one owns the state.
+    private static func isCancellation(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 }

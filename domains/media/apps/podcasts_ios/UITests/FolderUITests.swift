@@ -105,8 +105,8 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 5))
         assertOrder(["Dad Joke Theory", "Morning Brief", "Night Sky", "Slow Cooking"], in: app)
 
-        app.searchFields.firstMatch.tap()
-        app.searchFields.firstMatch.typeText("sky")
+        app.searchFields["Find a podcast"].tap()
+        app.searchFields["Find a podcast"].typeText("sky")
         XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
     }
