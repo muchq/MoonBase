@@ -3,6 +3,11 @@ import Foundation
 public struct OPMLEntry: Equatable, Sendable {
     public var feedURL: URL
     public var title: String?
+
+    public init(feedURL: URL, title: String?) {
+        self.feedURL = feedURL
+        self.title = title
+    }
 }
 
 /// Reads the feed subscriptions out of an OPML export, at any depth, in
