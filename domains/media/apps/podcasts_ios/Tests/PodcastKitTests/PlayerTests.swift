@@ -346,4 +346,17 @@ final class PlayerTests: XCTestCase {
         player.togglePlayPause()
         XCTAssertEqual(engine.playingRate, 2)
     }
+
+    func testSpeedIsRememberedAcrossLaunches() throws {
+        player.setSpeed(1.5)
+        let relaunched = Player(library: library, engine: FakeEngine())
+        XCTAssertEqual(relaunched.speed, 1.5)
+    }
+
+    func testAStoredSpeedOffTheListStartsAtOne() throws {
+        for stored in ["7", "-1", "fast", "0"] {
+            try library.setSetting("speed", to: stored)
+            XCTAssertEqual(Player(library: library, engine: FakeEngine()).speed, 1.0, stored)
+        }
+    }
 }

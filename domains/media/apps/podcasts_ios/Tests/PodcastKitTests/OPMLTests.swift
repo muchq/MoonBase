@@ -21,6 +21,31 @@ final class OPMLTests: XCTestCase {
         ])
     }
 
+    func testAnExportReadsBackInOrder() throws {
+        let entries = [
+            OPMLEntry(feedURL: URL(string: "https://b.test/feed?x=1&y=2")!, title: "Tom & Jerry's \"<Show>\""),
+            OPMLEntry(feedURL: URL(string: "http://a.test/f")!, title: "Ça va"),
+        ]
+        XCTAssertEqual(try OPML.parse(OPML.export(entries)), entries)
+    }
+
+    /// OPML requires `text`; an untitled feed is named by its URL.
+    func testAnUntitledFeedIsNamedByItsURL() throws {
+        let url = URL(string: "https://c.test/f")!
+        XCTAssertEqual(try OPML.parse(OPML.export([OPMLEntry(feedURL: url, title: nil)])),
+                       [OPMLEntry(feedURL: url, title: url.absoluteString)])
+    }
+
+    /// Readers that ignore `title` name the feed by `text`.
+    func testAnExportNamesEachFeedInText() throws {
+        let opml = String(decoding: OPML.export([OPMLEntry(feedURL: URL(string: "https://a.test/f")!, title: "A & B")]), as: UTF8.self)
+        XCTAssertTrue(opml.contains(#"text="A &amp; B""#), opml)
+    }
+
+    func testAnExportOfNothingIsStillOPML() throws {
+        XCTAssertEqual(try OPML.parse(OPML.export([])), [])
+    }
+
     func testSkipsNonHTTPURLs() throws {
         let opml = #"<opml><body><outline xmlUrl="javascript:alert(1)"/><outline xmlUrl="feed.xml"/><outline xmlUrl="ftp://files.test/f"/><outline xmlUrl="http://ok.test/f"/></body></opml>"#
         XCTAssertEqual(try OPML.parse(Data(opml.utf8)).map(\.feedURL.absoluteString), ["http://ok.test/f"])

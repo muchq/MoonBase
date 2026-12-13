@@ -162,8 +162,10 @@ public final class Library: @unchecked Sendable {
     @discardableResult
     public func addPodcast(feedURL: URL, title: String?) throws -> Int64 {
         let name = title ?? feedURL.host ?? feedURL.absoluteString
-        try db.run("INSERT INTO podcast(feed_url, title, position) VALUES (?, ?, \(Self.last("podcast"))) ON CONFLICT(feed_url) DO NOTHING",
-                   [.text(feedURL.absoluteString), .text(name)])
+        try db.run("""
+            INSERT INTO podcast(feed_url, title, auto_download, position) VALUES (?, ?, ?, \(Self.last("podcast")))
+            ON CONFLICT(feed_url) DO NOTHING
+            """, [.text(feedURL.absoluteString), .text(name), .int(try autoDownloadsNewPodcasts() ? 1 : 0)])
         return try db.query("SELECT id FROM podcast WHERE feed_url = ?", [.text(feedURL.absoluteString)])[0].int("id")!
     }
 
@@ -177,16 +179,19 @@ public final class Library: @unchecked Sendable {
 
     /// Stores a fetched feed. Returns how many episodes were new. Listening
     /// state survives; the first occurrence of a repeated guid wins. New
-    /// episodes of an auto-download podcast are queued.
+    /// episodes of an auto-download podcast are queued; while it has none
+    /// stored, when the whole back catalog is new, only the latest.
     @discardableResult
     public func apply(_ feed: ParsedFeed, to podcastID: Int64, validators: Validators, at now: Date) throws -> Int {
         try db.transaction {
+            let autoDownload = try db.query("SELECT auto_download FROM podcast WHERE id = ?", [.int(podcastID)]).first?.int("auto_download") == 1
+            let firstFetch = try db.query("SELECT 1 FROM episode WHERE podcast_id = ? LIMIT 1", [.int(podcastID)]).isEmpty
+            let latest = feed.episodes.max { ($0.publishedAt ?? .distantPast) < ($1.publishedAt ?? .distantPast) }?.guid
             try db.run("""
                 UPDATE podcast SET title = ?, author = ?, summary = ?, artwork_url = ?,
                     etag = ?, last_modified = ?, last_refreshed_at = ? WHERE id = ?
                 """, [.text(feed.title), text(feed.author), text(feed.summary), text(feed.artworkURL?.absoluteString),
                       text(validators.etag), text(validators.lastModified), .double(now.timeIntervalSince1970), .int(podcastID)])
-            let wanted = try db.query("SELECT auto_download FROM podcast WHERE id = ?", [.int(podcastID)]).first?.int("auto_download") ?? 0
             var seen = Set<String>()
             var added = 0
             for e in feed.episodes where seen.insert(e.guid).inserted {
@@ -203,7 +208,7 @@ public final class Library: @unchecked Sendable {
                     try db.run("""
                         INSERT INTO episode(title, summary, audio_url, duration, published_at, artwork_url, transcripts,
                             podcast_id, guid, download_wanted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """, fields + [.int(podcastID), .text(e.guid), .int(wanted)])
+                        """, fields + [.int(podcastID), .text(e.guid), .int(autoDownload && (!firstFetch || e.guid == latest) ? 1 : 0)])
                     added += 1
                 }
             }
@@ -434,6 +439,20 @@ public final class Library: @unchecked Sendable {
             try db.run("DELETE FROM setting WHERE key = 'storage_cap'")
         }
     }
+
+    /// Whether a podcast added from now on starts with auto-download on.
+    public func autoDownloadsNewPodcasts() throws -> Bool { try flag(Self.autoDownloadNewKey) }
+    public func setAutoDownloadsNewPodcasts(_ on: Bool) throws { try setFlag(Self.autoDownloadNewKey, on) }
+
+    /// Whether `Downloads` deletes an episode's file once it's played.
+    public func deletesPlayedDownloads() throws -> Bool { try flag(Self.deletePlayedKey) }
+    public func setDeletesPlayedDownloads(_ on: Bool) throws { try setFlag(Self.deletePlayedKey, on) }
+
+    private static let autoDownloadNewKey = "auto_download_new"
+    private static let deletePlayedKey = "delete_played"
+
+    private func flag(_ key: String) throws -> Bool { try setting(key) == "1" }
+    private func setFlag(_ key: String, _ on: Bool) throws { try setSetting(key, to: on ? "1" : nil) }
 
     // MARK: settings
 

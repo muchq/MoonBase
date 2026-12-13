@@ -104,6 +104,7 @@ final class AppModel {
         do {
             _ = try await refresher.subscribe(feedURL: url)
             reload()
+            await syncDownloads()
             return true
         } catch {
             errorMessage = "Couldn't load that feed: \(error.localizedDescription)"
@@ -124,6 +125,7 @@ final class AppModel {
             let report = try await refresher.importOPML(data)
             isRefreshing = false
             reload()
+            await syncDownloads()
             if !report.failed.isEmpty {
                 errorMessage = "\(report.failed.count) feeds didn't load. They're kept and will retry on the next refresh."
             }
@@ -159,6 +161,7 @@ final class AppModel {
     func setPlayed(_ played: Bool, _ episode: Episode) {
         try? player.setPlayed(played, episodeID: episode.id)
         revision += 1
+        cleanUpDownloads()
     }
 
     func podcast(id: Int64) -> Podcast? { podcasts.first { $0.id == id } }
@@ -306,6 +309,52 @@ final class AppModel {
         }
     }
 
+    /// Settings: podcasts added from now on start with auto-download on.
+    var autoDownloadsNewPodcasts: Bool {
+        get {
+            _ = revision
+            return (try? library.autoDownloadsNewPodcasts()) ?? false
+        }
+        set {
+            try? library.setAutoDownloadsNewPodcasts(newValue)
+            revision += 1
+        }
+    }
+
+    /// Settings: a played episode's download is deleted once it's no longer
+    /// the current episode.
+    var deletesPlayedDownloads: Bool {
+        get {
+            _ = downloads.changes
+            return (try? library.deletesPlayedDownloads()) ?? false
+        }
+        set {
+            do {
+                try downloads.setDeletesPlayed(newValue)
+            } catch {
+                errorMessage = "Couldn't change that: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Played state or the current episode changed.
+    private func cleanUpDownloads() {
+        try? downloads.cleanUp()
+    }
+
+    /// The subscriptions as an OPML file to share, in library order.
+    func exportOPML() -> URL? {
+        let entries = podcasts.map { OPMLEntry(feedURL: $0.feedURL, title: $0.title) }
+        let file = URL.temporaryDirectory.appending(path: "TippyCasts.opml")
+        do {
+            try OPML.export(entries).write(to: file, options: .atomic)
+            return file
+        } catch {
+            errorMessage = "Couldn't export: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
     func setAutoDownload(_ on: Bool, _ podcast: Podcast) {
         try? library.setAutoDownload(on, podcastID: podcast.id)
         reload()
@@ -398,7 +447,11 @@ final class AppModel {
     }
 
     func cycleSpeed() {
-        player.setSpeed(PlaybackRules.nextSpeed(after: player.speed))
+        setSpeed(PlaybackRules.nextSpeed(after: player.speed))
+    }
+
+    func setSpeed(_ speed: Float) {
+        player.setSpeed(speed)
         nowPlaying?.update()
     }
 
@@ -421,6 +474,7 @@ final class AppModel {
     /// For actions that write progress or played state.
     private func libraryChanged() {
         revision += 1
+        cleanUpDownloads()
         nowPlaying?.update()
     }
 }

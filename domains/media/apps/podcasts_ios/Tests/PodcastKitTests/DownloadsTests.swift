@@ -91,6 +91,50 @@ final class LibraryDownloadTests: XCTestCase {
         XCTAssertNil(try library.storageCap())
     }
 
+    func testNewPodcastsAutoDownloadOnlyOnceAskedTo() throws {
+        XCTAssertFalse(try library.autoDownloadsNewPodcasts())
+        try library.setAutoDownloadsNewPodcasts(true)
+        XCTAssertTrue(try library.autoDownloadsNewPodcasts())
+        let added = try library.addPodcast(feedURL: URL(string: "https://x.test/new")!, title: nil)
+        XCTAssertEqual(try library.podcast(id: added)?.autoDownload, true)
+        XCTAssertEqual(try library.podcast(id: podcastID)?.autoDownload, false, "existing podcasts keep their choice")
+        try library.addPodcast(feedURL: URL(string: "https://x.test/feed")!, title: nil)
+        XCTAssertEqual(try library.podcast(id: podcastID)?.autoDownload, false, "re-adding is not adding")
+        try library.setAutoDownloadsNewPodcasts(false)
+        let later = try library.addPodcast(feedURL: URL(string: "https://x.test/later")!, title: nil)
+        XCTAssertEqual(try library.podcast(id: later)?.autoDownload, false)
+    }
+
+    /// A new podcast's back catalog is new on its first fetch; only its
+    /// latest episode is queued then, and everything that arrives after.
+    func testAFirstFetchQueuesOnlyTheLatestEpisode() throws {
+        try library.setAutoDownloadsNewPodcasts(true)
+        podcastID = try library.addPodcast(feedURL: URL(string: "https://x.test/new")!, title: nil)
+        try apply(["old", "older", "latest"])
+        XCTAssertEqual(try library.pendingDownloads().map(\.guid), ["latest"])
+        try apply(["old", "older", "latest", "next", "after"])
+        XCTAssertEqual(Set(try library.pendingDownloads().map(\.guid)), ["latest", "next", "after"])
+    }
+
+    /// A feed that first arrives with nothing usable still has its whole
+    /// catalog to come.
+    func testTheFirstFetchWithEpisodesQueuesOnlyTheLatest() throws {
+        try library.setAutoDownloadsNewPodcasts(true)
+        podcastID = try library.addPodcast(feedURL: URL(string: "https://x.test/new")!, title: nil)
+        try apply([])
+        try library.markRefreshed(podcastID: podcastID, at: t0)
+        try apply(["old", "older", "latest"])
+        XCTAssertEqual(try library.pendingDownloads().map(\.guid), ["latest"])
+    }
+
+    func testDeletingPlayedDownloadsIsOffByDefaultAndPersists() throws {
+        XCTAssertFalse(try library.deletesPlayedDownloads())
+        try library.setDeletesPlayedDownloads(true)
+        XCTAssertTrue(try library.deletesPlayedDownloads())
+        try library.setDeletesPlayedDownloads(false)
+        XCTAssertFalse(try library.deletesPlayedDownloads())
+    }
+
     func testUpgradingAVersionOneLibraryKeepsItsEpisodes() throws {
         let path = NSTemporaryDirectory() + "upgrade-\(UUID().uuidString).sqlite"
         defer { try? FileManager.default.removeItem(atPath: path) }
@@ -310,7 +354,7 @@ final class DownloadsTests: XCTestCase {
         XCTAssertNotNil(try ep("a").download)
         XCTAssertNil(try ep("b").download, "oldest unprotected first")
         XCTAssertNotNil(try ep("c").download)
-        XCTAssertGreaterThan(downloads.changes, before)
+        XCTAssertGreaterThan(downloads.changes, before, "views see the deletion")
         try downloads.setStorageCap(nil)
         XCTAssertNil(try library.storageCap())
     }
@@ -463,7 +507,7 @@ final class DownloadsTests: XCTestCase {
         try downloads.removePodcast(podcastID)
         XCTAssertEqual(transport.cancelled, [a.id])
         XCTAssertNil(downloads.progress[a.id])
-        XCTAssertGreaterThan(downloads.changes, before)
+        XCTAssertGreaterThan(downloads.changes, before, "views see the deletion")
     }
 
     func testAStrayFileWhereTheDownloadGoesIsReplaced() async throws {
@@ -492,6 +536,65 @@ final class DownloadsTests: XCTestCase {
         downloads.protected = { [] }
         try await downloads.sync()
         XCTAssertEqual(try downloads.totalBytes(), 100, "back under the cap")
+    }
+
+    func testPlayedDownloadsStayUnlessAskedToGo() async throws {
+        try finish("a")
+        try library.setPlayed(at: t0, episodeID: ep("a").id)
+        try downloads.cleanUp()
+        XCTAssertNotNil(try ep("a").download)
+    }
+
+    func testTurningOnDeleteAfterPlayedDeletesPlayedDownloadsButNotThePlaying() async throws {
+        try finish("a")
+        try finish("b")
+        try finish("c")
+        let (a, b) = (try ep("a"), try ep("b"))
+        try library.setPlayed(at: t0, episodeID: a.id)
+        try library.setPlayed(at: t0, episodeID: b.id)
+        downloads.protected = { [b.id] }
+        try library.setDeletesPlayedDownloads(true)
+        let before = downloads.changes
+        try downloads.cleanUp()
+        XCTAssertNil(try ep("a").download)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("\(a.id).mp3").path))
+        XCTAssertNotNil(try ep("b").download, "still the current episode")
+        XCTAssertNotNil(try ep("c").download, "unplayed")
+        XCTAssertGreaterThan(downloads.changes, before, "views see the deletion")
+        downloads.protected = { [] }
+        try downloads.cleanUp()
+        XCTAssertNil(try ep("b").download, "gone once released")
+    }
+
+    func testOnceOnAnEpisodePlayedLaterIsDeletedOnCleanUp() async throws {
+        try downloads.setDeletesPlayed(true)
+        try finish("a")
+        try downloads.cleanUp()
+        XCTAssertNotNil(try ep("a").download, "unplayed")
+        try library.setPlayed(at: t0, episodeID: ep("a").id)
+        try downloads.cleanUp()
+        XCTAssertNil(try ep("a").download)
+    }
+
+    /// Downloading an episode you've already played is asking to keep it.
+    func testAPlayedEpisodeDownloadedAgainIsKept() async throws {
+        try downloads.setDeletesPlayed(true)
+        try library.setPlayed(at: t0, episodeID: ep("a").id)
+        clock = t0.addingTimeInterval(60)
+        try finish("a")
+        try downloads.cleanUp()
+        XCTAssertNotNil(try ep("a").download)
+        try library.setPlayed(at: clock.addingTimeInterval(60), episodeID: ep("a").id)
+        try downloads.cleanUp()
+        XCTAssertNil(try ep("a").download, "played again after the download")
+    }
+
+    func testSyncDeletesPlayedDownloadsWhenOn() async throws {
+        try finish("a")
+        try library.setPlayed(at: t0, episodeID: ep("a").id)
+        try library.setDeletesPlayedDownloads(true)
+        try await downloads.sync()
+        XCTAssertNil(try ep("a").download)
     }
 
     func testUnsubscribingAfterARelaunchCancelsPendingTransfers() async throws {
