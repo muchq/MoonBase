@@ -18,16 +18,10 @@ public enum Julia {
         let scale = 3.2 / Double(max(width, height))
         for y in 0..<height {
             // Sample pixel centres, so the frame stays symmetric through its middle.
-            let im0 = (Double(y) + 0.5 - Double(height) / 2) * scale
+            let im = (Double(y) + 0.5 - Double(height) / 2) * scale
             for x in 0..<width {
-                var re = (Double(x) + 0.5 - Double(width) / 2) * scale
-                var im = im0
-                var n = 0
-                while n < iterations, re * re + im * im < 16 {
-                    (re, im) = (re * re - im * im + c.re, 2 * re * im + c.im)
-                    n += 1
-                }
-                let t = Double(n) / Double(iterations)
+                let re = (Double(x) + 0.5 - Double(width) / 2) * scale
+                let t = escape(re: re, im: im, c: c, iterations: iterations) / Double(iterations)
                 let i = (y * width + x) * 4
                 pixels[i] = UInt8(min(255, 20 + 235 * t * t))
                 pixels[i + 1] = UInt8(min(255, 10 + 160 * t * t * t))
@@ -35,6 +29,20 @@ public enum Julia {
             }
         }
         return pixels
+    }
+
+    /// Iterations before the point escapes, counted smoothly (`n + 1 - log2 ln|z|`)
+    /// so neighbouring points differ by a fraction, not a whole step;
+    /// `iterations` if it never escapes.
+    public static func escape(re: Double, im: Double, c: (re: Double, im: Double), iterations: Int) -> Double {
+        var (re, im) = (re, im)
+        var n = 0
+        while n < iterations, re * re + im * im < 256 {
+            (re, im) = (re * re - im * im + c.re, 2 * re * im + c.im)
+            n += 1
+        }
+        guard n < iterations else { return Double(iterations) }
+        return min(Double(iterations), max(0, Double(n) + 1 - log2(0.5 * log(re * re + im * im))))
     }
 }
 

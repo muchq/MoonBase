@@ -99,10 +99,10 @@ private struct PhotoBackground: View {
     }
 }
 
-/// A small Julia frame, scaled up smooth; the shape drifts too slowly to need more than 15 fps.
+/// A small Julia frame, scaled up and softened; the shape drifts too slowly to need more than 15 fps.
 private struct FractalBackground: View {
     let still: Bool
-    nonisolated private static let columns = 72
+    nonisolated private static let columns = 120
 
     var body: some View {
         GeometryReader { geometry in
@@ -112,7 +112,7 @@ private struct FractalBackground: View {
                 let rows = max(1, Int((Double(Self.columns) * size.height / max(size.width, 1)).rounded()))
                 if let frame = Self.image(Julia.render(width: Self.columns, height: rows, c: Julia.parameter(at: t)),
                                           width: Self.columns, height: rows) {
-                    Image(decorative: frame, scale: 1).resizable().interpolation(.high)
+                    Image(decorative: frame, scale: 1).resizable().interpolation(.high).blur(radius: 3)
                 } else {
                     Color.black
                 }

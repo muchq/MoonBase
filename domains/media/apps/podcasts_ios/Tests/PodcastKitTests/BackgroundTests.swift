@@ -92,6 +92,22 @@ final class BackgroundArtTests: XCTestCase {
         }
     }
 
+    /// Escape time counted smoothly, so colour bands blend instead of stepping.
+    func testJuliaEscapeTimeIsContinuousOutsideTheSet() {
+        let c = Julia.parameter(at: 0)
+        var last = Julia.escape(re: -3, im: 0, c: c, iterations: 48)
+        for step in 1...6_000 {
+            let x = -3 + Double(step) * 0.001
+            let next = Julia.escape(re: x, im: 0, c: c, iterations: 48)
+            XCTAssertLessThan(abs(next - last), 0.05, "at \(x)")
+            last = next
+        }
+    }
+
+    func testPointsThatNeverEscapeCountEveryIteration() {
+        XCTAssertEqual(Julia.escape(re: 0, im: 0, c: (0, 0), iterations: 48), 48)
+    }
+
     func testAJuliaFrameIsNotOneFlatColour() {
         let frame = Julia.render(width: 32, height: 32, c: Julia.parameter(at: 0))
         let colours = Set(stride(from: 0, to: frame.count, by: 4).map { Array(frame[$0..<$0 + 3]) })
