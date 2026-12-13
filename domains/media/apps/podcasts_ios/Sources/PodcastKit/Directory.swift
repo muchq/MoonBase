@@ -24,21 +24,6 @@ public enum SearchInput: Equatable, Sendable {
     }
 }
 
-extension SearchInput {
-    /// Whether an edit to the search field opens a link at once: a paste
-    /// does. A typed link is valid long before it's finished, so a keystroke
-    /// or a deletion doesn't; Return opens it.
-    public static func opensAsEdited(from old: String, to new: String) -> Bool {
-        switch SearchInput(new) {
-        case .feed, .applePodcast:
-            let keystroke = new.count == old.count + 1 && new.hasPrefix(old)
-            return !keystroke && !old.hasPrefix(new)
-        case .terms, nil:
-            return false
-        }
-    }
-}
-
 public struct SearchResult: Identifiable, Equatable, Sendable {
     public var id: Int64
     public var title: String
@@ -108,7 +93,7 @@ public final class Search {
         case idle
         case searching
         case results([SearchResult])
-        /// Go straight to this feed: it was pasted, or an Apple link named it.
+        /// This feed was entered as a URL, or an Apple link named it.
         case openFeed(URL)
         case failed(String)
 

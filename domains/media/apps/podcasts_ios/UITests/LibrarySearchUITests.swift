@@ -26,7 +26,7 @@ final class LibrarySearchUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Night Sky"].waitForExistence(timeout: 5), "a match opens its podcast")
     }
 
-    func testATypedFeedURLOpensOnReturnNotWhileTyping() {
+    func testAFeedURLOpensOnReturnNotAsTyped() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo", "-noAnimations"]
         app.launch()
@@ -34,11 +34,11 @@ final class LibrarySearchUITests: XCTestCase {
         let field = app.searchFields["Search podcasts or add RSS URL"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
-        field.typeText("https://demo.invalid/fe")
+        field.typeText("https://demo.invalid/feed.xml")
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "past the debounce")], timeout: 2)
         let back = app.navigationBars.buttons["Podcasts"]
-        XCTAssertFalse(back.exists, "a half-typed URL does not open")
-        field.typeText("ed.xml\n")
+        XCTAssertFalse(back.exists, "a URL does not open as it's typed")
+        field.typeText("\n")
         XCTAssertTrue(back.waitForExistence(timeout: 5), "Return opens the feed")
     }
 
