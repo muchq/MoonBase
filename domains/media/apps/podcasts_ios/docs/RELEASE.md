@@ -56,6 +56,7 @@ TippyCasts too: App Store Connect refuses an Apple app's name (ITMS-90129), and
 - `test-ios` builds the IPA. It checks that the names, icon, privacy manifest,
   device family and background audio made it into the bundle.
 
-The icon is a placeholder: `Sources/AppIcon.icon`, an Icon Composer bundle (iOS
-26 refuses a legacy `.appiconset`). Replace it with one made in Icon Composer,
-keeping the name; `app_store_test` checks its shape.
+The icon is `Sources/AppIcon.icon`, an Icon Composer bundle (iOS 26 refuses a
+legacy `.appiconset`): one opaque photo layer, glass and translucency off. A
+replacement keeps the name; `app_store_test` checks its shape, and that the
+layer has no alpha.

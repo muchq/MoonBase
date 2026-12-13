@@ -24,7 +24,7 @@ struct PodcastView: View {
         }
         .listStyle(.plain)
         .episodeSheet($opened)
-        .navigationTitle(podcast.title)
+        .navigationTitle(latest.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu {
