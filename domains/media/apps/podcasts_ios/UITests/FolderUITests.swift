@@ -95,6 +95,12 @@ final class FolderUITests: XCTestCase {
         assertOrder(["World in Ten", "Morning Brief", "The Long Read"], in: app)
     }
 
+    /// #1837: a long press right after opening a folder sometimes opened the
+    /// row's context menu instead of lifting it.
+    func testDraggingRightAfterOpeningAFolderRepeatedly() {
+        for _ in 0..<10 { testDraggingPodcastsInsideAFolder() }
+    }
+
     func testAddPodcastsListsAlphabeticallyAndSearches() {
         let app = launch()
 
