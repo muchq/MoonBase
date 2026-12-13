@@ -113,6 +113,17 @@ struct AboutView: View {
                 Text("Play a quick puzzle, solve the Daily Challenge, race the clock in Time Attack, or race friends online.")
                     .font(Theme.bodyFont)
                     .foregroundStyle(.secondary)
+                // The listing is where players rate, review and update.
+                Link(destination: AppStore.page) {
+                    Label("Rate or update in the App Store", systemImage: "star")
+                }
+                .font(Theme.bodyFont)
+                .accessibilityIdentifier("about-app-store")
+                ShareLink(item: AppStore.page) {
+                    Label("Share Word Chains", systemImage: "square.and.arrow.up")
+                }
+                .font(Theme.bodyFont)
+                .accessibilityIdentifier("about-share")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardStyle()
