@@ -65,7 +65,7 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Comedy", in: app).waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Edit"].exists, "no edit mode: rows drag directly")
         XCTAssertLessThan(text("News", in: app).frame.minY, text("Comedy", in: app).frame.minY, "seeded order")
-        drag(text("Comedy", in: app), onto: text("News", in: app))
+        drag(text("Comedy", in: app), onto: text("News", in: app), in: app)
         capture("07-reorder")
         XCTAssertLessThan(text("Comedy", in: app).frame.minY, text("News", in: app).frame.minY)
     }
@@ -90,7 +90,7 @@ final class FolderUITests: XCTestCase {
         text("News", in: app).tap()
         XCTAssertTrue(text("World in Ten", in: app).waitForExistence(timeout: 5))
         assertOrder(["Morning Brief", "The Long Read", "World in Ten"], in: app)
-        drag(text("World in Ten", in: app), onto: text("Morning Brief", in: app))
+        drag(text("World in Ten", in: app), onto: text("Morning Brief", in: app), in: app)
         capture("08-folder-drag")
         assertOrder(["World in Ten", "Morning Brief", "The Long Read"], in: app)
     }
@@ -148,14 +148,22 @@ final class FolderUITests: XCTestCase {
     /// Long-press, then drag into `target`'s slot. The drop lands past the
     /// target's midpoint in the direction of travel, as a hand would; its
     /// exact center is where the rows trade, and either outcome is possible.
-    /// Waits for both rows to take touches: a press that lands while the
-    /// list is still settling after a push never starts the drag.
-    private func drag(_ element: XCUIElement, onto target: XCUIElement) {
+    /// Soon after a push the press can open the row's context menu instead of
+    /// lifting it (#1837), as it would for a hand: close the menu and press
+    /// again.
+    private func drag(_ element: XCUIElement, onto target: XCUIElement, in app: XCUIApplication) {
         XCTAssertTrue(waitUntil { element.isHittable && target.isHittable }, "rows never became hittable")
         let up = target.frame.midY < element.frame.midY
         let to = target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.2 : 0.8))
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.5)
+        let from = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        for _ in 0..<3 {
+            from.press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.5)
+            let menu = app.buttons["Unsubscribe"].exists || app.buttons["Delete Folder"].exists
+            guard menu else { return }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+            XCTAssertTrue(waitUntil { element.isHittable }, "the context menu never closed")
+        }
+        XCTFail("every press opened the context menu")
     }
 
     /// Rows appear top to bottom in this order, within a few seconds: a
