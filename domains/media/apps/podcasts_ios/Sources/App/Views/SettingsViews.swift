@@ -77,8 +77,8 @@ struct SettingsView: View {
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: LibraryView.opmlTypes) { result in
                 guard case .success(let url) = result else { return }
-                dismiss()
                 Task { await model.importOPML(from: url) }
+                dismiss()
             }
         }
     }

@@ -179,14 +179,13 @@ public final class Library: @unchecked Sendable {
 
     /// Stores a fetched feed. Returns how many episodes were new. Listening
     /// state survives; the first occurrence of a repeated guid wins. New
-    /// episodes of an auto-download podcast are queued; on its first fetch,
-    /// when the whole back catalog is new, only the latest.
+    /// episodes of an auto-download podcast are queued; while it has none
+    /// stored, when the whole back catalog is new, only the latest.
     @discardableResult
     public func apply(_ feed: ParsedFeed, to podcastID: Int64, validators: Validators, at now: Date) throws -> Int {
         try db.transaction {
-            let stored = try db.query("SELECT auto_download, last_refreshed_at FROM podcast WHERE id = ?", [.int(podcastID)]).first
-            let autoDownload = stored?.int("auto_download") == 1
-            let firstFetch = stored?.double("last_refreshed_at") == nil
+            let autoDownload = try db.query("SELECT auto_download FROM podcast WHERE id = ?", [.int(podcastID)]).first?.int("auto_download") == 1
+            let firstFetch = try db.query("SELECT 1 FROM episode WHERE podcast_id = ? LIMIT 1", [.int(podcastID)]).isEmpty
             let latest = feed.episodes.max { ($0.publishedAt ?? .distantPast) < ($1.publishedAt ?? .distantPast) }?.guid
             try db.run("""
                 UPDATE podcast SET title = ?, author = ?, summary = ?, artwork_url = ?,

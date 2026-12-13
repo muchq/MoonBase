@@ -104,6 +104,7 @@ final class AppModel {
         do {
             _ = try await refresher.subscribe(feedURL: url)
             reload()
+            await syncDownloads()
             return true
         } catch {
             errorMessage = "Couldn't load that feed: \(error.localizedDescription)"
@@ -124,6 +125,7 @@ final class AppModel {
             let report = try await refresher.importOPML(data)
             isRefreshing = false
             reload()
+            await syncDownloads()
             if !report.failed.isEmpty {
                 errorMessage = "\(report.failed.count) feeds didn't load. They're kept and will retry on the next refresh."
             }

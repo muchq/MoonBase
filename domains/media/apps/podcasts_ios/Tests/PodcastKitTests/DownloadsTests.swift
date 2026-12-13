@@ -116,6 +116,17 @@ final class LibraryDownloadTests: XCTestCase {
         XCTAssertEqual(Set(try library.pendingDownloads().map(\.guid)), ["latest", "next", "after"])
     }
 
+    /// A feed that first arrives with nothing usable still has its whole
+    /// catalog to come.
+    func testTheFirstFetchWithEpisodesQueuesOnlyTheLatest() throws {
+        try library.setAutoDownloadsNewPodcasts(true)
+        podcastID = try library.addPodcast(feedURL: URL(string: "https://x.test/new")!, title: nil)
+        try apply([])
+        try library.markRefreshed(podcastID: podcastID, at: t0)
+        try apply(["old", "older", "latest"])
+        XCTAssertEqual(try library.pendingDownloads().map(\.guid), ["latest"])
+    }
+
     func testDeletingPlayedDownloadsIsOffByDefaultAndPersists() throws {
         XCTAssertFalse(try library.deletesPlayedDownloads())
         try library.setDeletesPlayedDownloads(true)
