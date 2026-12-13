@@ -174,22 +174,4 @@ struct PodcastRow: View {
     }
 }
 
-/// Square cover art: `size` points, or the width it is offered.
-struct Artwork: View {
-    let url: URL?
-    var size: CGFloat?
-
-    var body: some View {
-        Color.clear
-            .aspectRatio(1, contentMode: .fit)
-            .frame(width: size, height: size)
-            .overlay {
-                AsyncImage(url: url) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Rectangle().fill(.quaternary).overlay(Image(systemName: "waveform").foregroundStyle(.secondary))
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: (size ?? 96) / 8))
-    }
 }

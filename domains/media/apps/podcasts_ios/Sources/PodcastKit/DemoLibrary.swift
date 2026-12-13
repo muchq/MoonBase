@@ -15,9 +15,23 @@ public enum DemoLibrary {
         ("Night Sky", "Backyard Astronomy", nil),
     ]
 
+    /// One-pixel PNGs, one colour per show, as data URLs: artwork that loads
+    /// without the network.
+    static let covers = [
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4kOMDAAPIAZlMwaRKAAAAAElFTkSuQmCC",
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPQz+8HAAH+AS4cYDowAAAAAElFTkSuQmCC",
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOwmlsFAAJmAVJ8Mfc/AAAAAElFTkSuQmCC",
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOI9t4OAAJiAV7QyvFgAAAAAElFTkSuQmCC",
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQ13IBAAD5AI5H1AQBAAAAAElFTkSuQmCC",
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4tNEEAARwAdgiEKp9AAAAAElFTkSuQmCC",
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPY6qUHAALlAS70kz1SAAAAAElFTkSuQmCC",
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwq7UCAAIiAQa+y/rYAAAAAElFTkSuQmCC",
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQkbMBAAC4AG8CTG4CAAAAAElFTkSuQmCC",
+    ].map { URL(string: "data:image/png;base64,\($0)")! }
+
     public static func seed(_ library: Library, now: Date) throws {
         var folders: [String: Int64] = [:]
-        for show in shows {
+        for (show, cover) in zip(shows, covers) {
             let slug = show.title.lowercased().replacingOccurrences(of: " ", with: "-")
             let id = try library.addPodcast(feedURL: URL(string: "https://demo.invalid/\(slug)")!, title: show.title)
             let episodes = (1...6).map { n in
@@ -26,7 +40,7 @@ public enum DemoLibrary {
                               audioType: "audio/mpeg", audioLength: nil, duration: TimeInterval(1200 + n * 420),
                               publishedAt: now.addingTimeInterval(-Double(n) * 86_400 * 3), artworkURL: nil, transcripts: [])
             }
-            try library.apply(ParsedFeed(title: show.title, author: show.author, episodes: episodes),
+            try library.apply(ParsedFeed(title: show.title, author: show.author, artworkURL: cover, episodes: episodes),
                               to: id, validators: Validators(), at: now)
             if let lines = transcripts[show.title],
                let latest = try library.episodes(podcastID: id).first(where: { $0.guid == "\(slug)-1" }) {
