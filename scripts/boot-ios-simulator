@@ -6,6 +6,9 @@
 # boot can die in "Waiting on Data Migration" (bootstatus exit 149, "Bad or
 # unknown session"), which fails the test with no test run. Here a boot that
 # dies deletes the device and tries a new one, up to BOOT_ATTEMPTS times.
+# The image's own device of that type, if it has one, is renamed and booted
+# before any is created: a new device's first boot migrates data for minutes
+# after bootstatus returns, slowing everything beside it.
 set -euo pipefail
 
 DEVICE=${1:?usage: boot-ios-simulator <device-type> <os-version>}
@@ -23,20 +26,26 @@ if [ -z "$RUNTIME" ]; then
   exit 1
 fi
 
-# Prints "<udid> <state>" for the device the runner would reuse, if any.
-existing() {
-  "${SIMCTL[@]}" list devices -j | jq -r --arg rt "$RUNTIME" --arg name "$NAME" \
+# Prints "<udid> <state>" for the device named $1 on the runtime, if any.
+named() {
+  "${SIMCTL[@]}" list devices -j | jq -r --arg rt "$RUNTIME" --arg name "$1" \
     'first((.devices[$rt] // [])[] | select(.name == $name) | "\(.udid) \(.state)") // empty'
 }
 
 for attempt in $(seq 1 "$ATTEMPTS"); do
-  read -r udid state <<< "$(existing)" || true
+  read -r udid state <<< "$(named "$NAME")" || true
   if [ "${state:-}" = Booted ]; then
     echo "$NAME ($udid) is booted"
     exit 0
   fi
   if [ -z "${udid:-}" ]; then
-    udid=$("${SIMCTL[@]}" create "$NAME" "$DEVICE" "$RUNTIME")
+    read -r udid _ <<< "$(named "$DEVICE")" || true
+    if [ -n "${udid:-}" ]; then
+      echo "Reusing the image's $DEVICE ($udid)"
+      "${SIMCTL[@]}" rename "$udid" "$NAME"
+    else
+      udid=$("${SIMCTL[@]}" create "$NAME" "$DEVICE" "$RUNTIME")
+    fi
   fi
   echo "Booting $NAME ($udid), attempt $attempt of $ATTEMPTS"
   if "${SIMCTL[@]}" bootstatus "$udid" -b; then
