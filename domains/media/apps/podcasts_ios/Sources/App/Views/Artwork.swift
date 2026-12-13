@@ -12,8 +12,10 @@ struct Artwork: View {
     @Environment(\.displayScale) private var scale
     @State private var image: UIImage?
 
-    /// Unsized artwork fills grid tiles, which are at most this wide.
-    private static let tileWidth: CGFloat = 200
+    /// Unsized artwork fills grid tiles: three across, at most this wide.
+    private static let tileWidth: CGFloat = 130
+    /// Bigger images are refused before decoding.
+    private static let maxSide = 12_000
 
     var body: some View {
         Color.clear
@@ -29,19 +31,34 @@ struct Artwork: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: (size ?? 96) / 8))
             .task(id: url) {
-                guard let url else { return image = nil }
-                image = await Self.cache.image(url, pixels: Int(((size ?? Self.tileWidth) * scale).rounded(.up)))?.image
+                image = nil
+                guard let url else { return }
+                let pixels = Int(((size ?? Self.tileWidth) * scale).rounded(.up))
+                // A failed load is tried again while the artwork stays on screen.
+                for wait in [0, 2, 10, 30] {
+                    try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
+                    let loaded = await Self.cache.image(url, pixels: pixels)
+                    // A cancelled ask's load still finishes; its image is for an older url.
+                    guard !Task.isCancelled else { return }
+                    if let loaded { return image = loaded.image }
+                }
             }
     }
 
     struct Loaded: @unchecked Sendable {
         let image: UIImage
+        var bytes: Int { image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0 }
     }
 
-    static let cache = ArtworkCache<Loaded> { key in
+    /// Decoded covers kept in memory, by bytes.
+    static let cache = ArtworkCache<Loaded>(budget: 64 << 20, cost: { $0.bytes }) { key in
         guard let (data, response) = try? await URLSession.shared.data(from: key.url),
               (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
               let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              max(width, height) <= Artwork.maxSide,
               let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                   kCGImageSourceCreateThumbnailFromImageAlways: true,
                   kCGImageSourceCreateThumbnailWithTransform: true,
