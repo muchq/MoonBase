@@ -106,9 +106,11 @@ struct LibraryView: View {
                     }
                 }
             }
-            // Shown collapsed and on the back button; the large title is the item below.
+            // Names the back button. The bar shows the leading title item below
+            // instead: the system's large title is drawn on some devices and not
+            // others, and a second title beside ours is the bug this avoids.
             .navigationTitle("TippyCasts")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: Int64.self) { id in
                 if let podcast = model.podcast(id: id) { PodcastView(podcast: podcast) }
             }
@@ -118,16 +120,17 @@ struct LibraryView: View {
             .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
             .navigationDestination(isPresented: $searchingTranscripts) { TranscriptSearchView() }
             .toolbar {
-                ToolbarItem(placement: .largeTitle) {
+                ToolbarItem(placement: .principal) { Color.clear.frame(width: 0, height: 0) }
+                ToolbarItem(placement: .topBarLeading) {
                     HStack(spacing: 10) {
                         AppIconImage(size: 34)
-                        Text("TippyCasts").font(.largeTitle.bold())
+                        Text("TippyCasts").font(.largeTitle.bold()).fixedSize()
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("library-title")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItemGroup(placement: .topBarLeading) {
                     if model.isRefreshing { ProgressView() }
                 }

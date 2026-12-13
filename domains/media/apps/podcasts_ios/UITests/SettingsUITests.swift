@@ -17,7 +17,7 @@ final class SettingsUITests: XCTestCase {
         capture("18-library-title")
     }
 
-    /// One title, large and leading, below the bar: nothing titled in the bar above it.
+    /// One title, large and leading, level with the menu: no system title, large or inline, beside it.
     func testTheLibraryTitleAppearsOnceAtTheLeadingEdge() {
         let app = launch()
         let title = app.descendants(matching: .any)["library-title"]
@@ -26,7 +26,7 @@ final class SettingsUITests: XCTestCase {
         let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'TippyCasts'"))
         XCTAssertLessThan(title.frame.minX, width / 4, "title at \(title.frame)")
         let menu = app.buttons["library-menu"].frame
-        XCTAssertGreaterThanOrEqual(title.frame.minY, menu.maxY - 1, "title at \(title.frame), menu at \(menu)")
+        XCTAssertEqual(title.frame.midY, menu.midY, accuracy: 8, "title at \(title.frame), menu at \(menu)")
         let around = title.frame.insetBy(dx: -4, dy: -4)
         for i in 0..<named.count {
             let frame = named.element(boundBy: i).frame
