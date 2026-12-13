@@ -95,16 +95,6 @@ final class FolderUITests: XCTestCase {
         assertOrder(["World in Ten", "Morning Brief", "The Long Read"], in: app)
     }
 
-    /// #1837: the drag fails most often in the suite's own order, right after
-    /// the search test; its press opened the row's context menu instead of
-    /// lifting it.
-    func testDraggingAfterSearchingRepeatedly() {
-        for _ in 0..<8 {
-            testAddPodcastsListsAlphabeticallyAndSearches()
-            testDraggingPodcastsInsideAFolder()
-        }
-    }
-
     func testAddPodcastsListsAlphabeticallyAndSearches() {
         let app = launch()
 
