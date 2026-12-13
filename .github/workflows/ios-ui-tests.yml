@@ -66,22 +66,26 @@ jobs:
           disk-cache: test-ios
           repository-cache: true
 
-      # rules_apple's runner reuses this booted device instead of creating and
-      # booting its own, whose first boot can die in data migration.
-      - name: Boot the test simulator
-        run: scripts/boot-ios-simulator "iPhone 17" 27.0
-
       - name: Run iOS UI tests with bazel
         run: |
-          # Allow for a cold simulator boot, test execution, and result collection.
-          # A cached pass would otherwise leave the xcresult the export step
-          # copies on the remote cache.
-          bazel test //domains/games/apps/wordchains_ios:WordChainsUITests \
-            --remote_download_outputs=toplevel \
-            --test_timeout=1800 \
-            --ios_minimum_os=17.0 \
-            --ios_simulator_device="iPhone 17" \
+          flags=(
+            # A cached pass would otherwise leave the xcresult the export step
+            # copies on the remote cache.
+            --remote_download_outputs=toplevel
+            --ios_minimum_os=17.0
+            --ios_simulator_device="iPhone 17"
             --ios_simulator_version=27.0
+          )
+          target=//domains/games/apps/wordchains_ios:WordChainsUITests
+          # Built before the simulator boots: a fresh simulator keeps the runner
+          # busy for minutes after bootstatus returns, and a build beside it
+          # runs at half speed.
+          bazel build "$target" "${flags[@]}"
+          # rules_apple's runner reuses this booted device instead of creating
+          # and booting its own, whose first boot can die in data migration.
+          scripts/boot-ios-simulator "iPhone 17" 27.0
+          # Allow for test execution and result collection.
+          bazel test "$target" "${flags[@]}" --test_timeout=1800
 
       - name: Report simulator timings
         if: always()
