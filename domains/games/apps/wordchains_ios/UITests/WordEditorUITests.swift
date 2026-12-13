@@ -89,6 +89,8 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["About"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Version ")).firstMatch.exists)
         XCTAssertFalse(app.descendants(matching: .any)["Source code"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["about-app-store"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["about-share"].exists)
         capture("11-about")
         returnFromMenuPage("About", in: app)
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
