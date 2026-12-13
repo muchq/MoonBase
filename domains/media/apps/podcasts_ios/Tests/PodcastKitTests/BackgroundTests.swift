@@ -10,7 +10,8 @@ final class BackgroundTests: XCTestCase {
 
     func testTheChosenBackgroundIsKept() throws {
         let library = try library()
-        for choice in Background.allCases {
+        // Ends on None, so clearing a choice is covered too.
+        for choice in Background.allCases.reversed() {
             try library.setBackground(choice)
             XCTAssertEqual(try library.background(), choice)
         }
@@ -27,10 +28,18 @@ final class BackgroundTests: XCTestCase {
     }
 
     func testAnimationRunsOnlyWhenSeenOnFullPowerWithMotionWelcome() {
-        XCTAssertFalse(Background.isStill(active: true, lowPower: false, reduceMotion: false))
-        XCTAssertTrue(Background.isStill(active: false, lowPower: false, reduceMotion: false))
-        XCTAssertTrue(Background.isStill(active: true, lowPower: true, reduceMotion: false))
-        XCTAssertTrue(Background.isStill(active: true, lowPower: false, reduceMotion: true))
+        XCTAssertFalse(Background.isStill(seen: true, lowPower: false, reduceMotion: false))
+        XCTAssertTrue(Background.isStill(seen: false, lowPower: false, reduceMotion: false))
+        XCTAssertTrue(Background.isStill(seen: true, lowPower: true, reduceMotion: false))
+        XCTAssertTrue(Background.isStill(seen: true, lowPower: false, reduceMotion: true))
+    }
+
+    /// The app in front with nothing over the library: no sheet, no pushed screen.
+    func testTheLibraryIsSeenOnlyWhenNothingCoversIt() {
+        XCTAssertTrue(Background.isSeen(active: true, onScreen: true, sheets: 0))
+        XCTAssertFalse(Background.isSeen(active: false, onScreen: true, sheets: 0))
+        XCTAssertFalse(Background.isSeen(active: true, onScreen: false, sheets: 0))
+        XCTAssertFalse(Background.isSeen(active: true, onScreen: true, sheets: 1))
     }
 
     // MARK: photo
@@ -50,14 +59,6 @@ final class BackgroundTests: XCTestCase {
         XCTAssertEqual(photo.load(), Data([1, 2, 3]))
         try photo.save(Data([4]))
         XCTAssertEqual(photo.load(), Data([4]))
-    }
-
-    func testARemovedPhotoIsGone() throws {
-        let photo = try photo()
-        try photo.save(Data([1]))
-        photo.remove()
-        XCTAssertNil(photo.load())
-        XCTAssertFalse(photo.exists)
     }
 }
 

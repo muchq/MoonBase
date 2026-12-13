@@ -9,12 +9,16 @@ struct LibraryBackground: View {
     let choice: Background
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppModel.self) private var model
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    /// False while a pushed screen covers the library.
+    @State private var onScreen = true
     /// `-reduceMotion`: UI tests can't switch the system setting.
     private static let forcedStill = ProcessInfo.processInfo.arguments.contains("-reduceMotion")
 
     private var still: Bool {
-        Background.isStill(active: scenePhase == .active, lowPower: lowPower, reduceMotion: reduceMotion || Self.forcedStill)
+        Background.isStill(seen: Background.isSeen(active: scenePhase == .active, onScreen: onScreen, sheets: model.sheets),
+                           lowPower: lowPower, reduceMotion: reduceMotion || Self.forcedStill)
     }
 
     var body: some View {
@@ -29,6 +33,8 @@ struct LibraryBackground: View {
             if choice != .none { Color.black.opacity(0.45) }
         }
         .ignoresSafeArea()
+        .onAppear { onScreen = true }
+        .onDisappear { onScreen = false }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
             .receive(on: DispatchQueue.main)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -37,6 +43,21 @@ struct LibraryBackground: View {
         .accessibilityLabel("Background")
         .accessibilityValue(choice.isAnimated && still ? "\(choice.rawValue), still" : choice.rawValue)
         .accessibilityIdentifier("library-background")
+    }
+}
+
+extension View {
+    /// Holds the library's animation still while this sheet is up.
+    func coversLibrary() -> some View { modifier(CoversLibrary()) }
+}
+
+private struct CoversLibrary: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { model.sheets += 1 }
+            .onDisappear { model.sheets -= 1 }
     }
 }
 
@@ -117,6 +138,7 @@ private struct LandscapeBackground: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { context in
             let t = still ? 0 : seconds(context.date)
             Canvas { canvas, size in
+                guard size.width > 0 else { return }
                 let frame = CGRect(origin: .zero, size: size)
                 canvas.fill(Path(frame), with: .linearGradient(
                     Gradient(colors: [Color(red: 0.16, green: 0.12, blue: 0.32), Color(red: 0.93, green: 0.55, blue: 0.42)]),

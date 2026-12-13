@@ -22,10 +22,16 @@ public enum Background: String, CaseIterable, Sendable {
         }
     }
 
-    /// An animation holds a still frame unless the app is in front, Low Power
-    /// Mode is off, and Reduce Motion is off.
-    public static func isStill(active: Bool, lowPower: Bool, reduceMotion: Bool) -> Bool {
-        !active || lowPower || reduceMotion
+    /// An animation holds a still frame unless it is seen, Low Power Mode is
+    /// off, and Reduce Motion is off.
+    public static func isStill(seen: Bool, lowPower: Bool, reduceMotion: Bool) -> Bool {
+        !seen || lowPower || reduceMotion
+    }
+
+    /// The library is seen when the app is in front, the library is the top
+    /// screen, and no sheet covers it.
+    public static func isSeen(active: Bool, onScreen: Bool, sheets: Int) -> Bool {
+        active && onScreen && sheets == 0
     }
 }
 
@@ -58,6 +64,4 @@ public struct BackgroundPhoto: Sendable {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: file, options: .atomic)
     }
-
-    public func remove() { try? FileManager.default.removeItem(at: file) }
 }

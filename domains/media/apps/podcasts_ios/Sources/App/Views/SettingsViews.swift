@@ -59,7 +59,10 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings-speed")
                 }
                 Section("Appearance") {
-                    Picker("Background", selection: $model.background) {
+                    // Photo takes effect once a photo is kept, so cancelling the picker changes nothing.
+                    Picker("Background", selection: Binding(get: { model.background }, set: { choice in
+                        if choice == .photo && !model.backgroundPhoto.exists { choosingPhoto = true } else { model.background = choice }
+                    })) {
                         ForEach(Background.allCases, id: \.self) { Text($0.name).tag($0) }
                     }
                     .accessibilityIdentifier("settings-background")
@@ -83,14 +86,15 @@ struct SettingsView: View {
                 }
             }
             .task { export = model.exportOPML() }
-            .onChange(of: model.background) { _, background in
-                if background == .photo && !model.backgroundPhoto.exists { choosingPhoto = true }
-            }
             .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
             .onChange(of: photo) { _, item in
                 guard let item else { return }
                 Task {
-                    if let data = try? await item.loadTransferable(type: Data.self) { model.setBackgroundPhoto(data) }
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        model.setBackgroundPhoto(data)
+                    } else {
+                        model.errorMessage = "Couldn't load that photo."
+                    }
                     photo = nil
                 }
             }

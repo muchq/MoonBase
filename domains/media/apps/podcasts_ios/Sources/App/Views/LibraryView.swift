@@ -172,8 +172,8 @@ struct LibraryView: View {
         }
         // Light text reads on any photo or animation under the scrim.
         .preferredColorScheme(model.background == .none ? nil : .dark)
-        .sheet(isPresented: $showingSettings) { SettingsView() }
-        .sheet(isPresented: $showingAbout) { AboutView() }
+        .sheet(isPresented: $showingSettings) { SettingsView().coversLibrary() }
+        .sheet(isPresented: $showingAbout) { AboutView().coversLibrary() }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.opmlTypes) { result in
             if case .success(let url) = result {
                 Task { await model.importOPML(from: url) }

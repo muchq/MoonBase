@@ -32,6 +32,8 @@ final class AppModel {
     let backgroundPhoto: BackgroundPhoto
     /// Bumped when the photo is replaced, so the background reads it again.
     private(set) var photoRevision = 0
+    /// Sheets up over the library; its animation holds still while any is.
+    var sheets = 0
 
     @ObservationIgnored private let refresher: Refresher
     @ObservationIgnored private let fetcher: FeedFetcher

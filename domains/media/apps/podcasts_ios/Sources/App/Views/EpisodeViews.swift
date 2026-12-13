@@ -138,6 +138,6 @@ extension View {
     /// Presented by the list, not the row: in Downloads a row moves between
     /// sections or goes as its download changes, and a row's sheet would go too.
     func episodeSheet(_ opened: Binding<Episode?>) -> some View {
-        sheet(item: opened) { EpisodeSheet(id: $0.id).presentationDragIndicator(.visible) }
+        sheet(item: opened) { EpisodeSheet(id: $0.id).presentationDragIndicator(.visible).coversLibrary() }
     }
 }

@@ -70,8 +70,9 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(app.switches["Auto-download new podcasts"].value as? String, "1")
     }
 
-    /// Each background shows behind the library; the demo has a photo already chosen.
-    func testEachBackgroundShowsBehindTheLibrary() {
+    /// Each choice reaches the library, animating once Settings closes; the
+    /// demo has a photo already chosen. The screenshots show what's drawn.
+    func testEachBackgroundChoiceReachesTheLibrary() {
         let app = launch()
         let background = app.descendants(matching: .any)["library-background"]
         XCTAssertTrue(background.waitForExistence(timeout: 10))
@@ -79,7 +80,8 @@ final class SettingsUITests: XCTestCase {
         for (name, kind, shot) in [("Photo", "photo", "19-background-photo"), ("Fractals", "fractal", "20-background-fractal"),
                                    ("Landscape", "landscape", "21-background-landscape"), ("Deep Space", "space", "22-background-space")] {
             chooseBackground(app, name)
-            XCTAssertEqual(background.value as? String, kind)
+            // Settings' sheet held it still until gone.
+            wait(for: [expectation(for: NSPredicate(format: "value == %@", kind), evaluatedWith: background)], timeout: 5)
             capture(shot)
         }
         chooseBackground(app, "None")
