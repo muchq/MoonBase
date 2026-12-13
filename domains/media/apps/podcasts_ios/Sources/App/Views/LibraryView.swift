@@ -116,12 +116,11 @@ struct LibraryView: View {
             .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
             .navigationDestination(isPresented: $searchingTranscripts) { TranscriptSearchView() }
             .toolbar {
-                ToolbarItem(placement: .largeTitle) {
-                    HStack(spacing: 10) {
-                        AppIconImage(size: 34)
-                        Text("TippyCasts").font(.largeTitle.bold())
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 8) {
+                        AppIconImage(size: 24)
+                        Text("TippyCasts").font(.headline)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("library-title")

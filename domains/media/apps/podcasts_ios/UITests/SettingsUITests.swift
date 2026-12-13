@@ -33,7 +33,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Import OPML"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Export OPML"].waitForExistence(timeout: 5))
 
-        app.buttons["Speed"].tap()
+        app.buttons["settings-speed"].tap()
         app.buttons["1.5×"].tap()
         let deletes = app.switches["Delete downloads once played"]
         let autoDownloads = app.switches["Auto-download new podcasts"]
@@ -45,7 +45,7 @@ final class SettingsUITests: XCTestCase {
         app.buttons["Done"].tap()
 
         openMenu(app, "Settings")
-        let speed = app.buttons["Speed"]
+        let speed = app.buttons["settings-speed"]
         XCTAssertTrue(speed.waitForExistence(timeout: 5))
         let shown = "\(speed.label) \(speed.value as? String ?? "")"
         XCTAssertTrue(shown.contains("1.5×"), shown)

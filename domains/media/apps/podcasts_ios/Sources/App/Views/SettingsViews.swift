@@ -53,6 +53,7 @@ struct SettingsView: View {
                             Text(speed.formatted(.number.precision(.fractionLength(0...1))) + "×").tag(speed)
                         }
                     }
+                    .accessibilityIdentifier("settings-speed")
                 }
                 Section {
                     Toggle("Auto-download new podcasts", isOn: $model.autoDownloadsNewPodcasts)
