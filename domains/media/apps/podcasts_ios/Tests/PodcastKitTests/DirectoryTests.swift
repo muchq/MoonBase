@@ -41,6 +41,36 @@ final class SearchInputTests: XCTestCase {
     func testNonWebURLIsSearchedAsWords() {
         XCTAssertEqual(SearchInput("ftp://x.test/feed"), .terms("ftp://x.test/feed"))
     }
+
+    // A typed URL is a valid link long before it's finished, so only a paste
+    // opens at once; a typed one opens on Return.
+    func testTypingALinkOneKeyAtATimeNeverOpensIt() {
+        let url = "https://feeds.npr.org/510289/podcast.xml"
+        for end in url.indices {
+            let old = String(url[..<end])
+            let new = String(url[...end])
+            XCTAssertFalse(SearchInput.opensAsEdited(from: old, to: new), new)
+        }
+    }
+
+    func testPastingALinkOpensIt() {
+        XCTAssertTrue(SearchInput.opensAsEdited(from: "", to: "https://feeds.npr.org/510289/podcast.xml"))
+        XCTAssertTrue(SearchInput.opensAsEdited(from: "", to: "https://podcasts.apple.com/us/podcast/x/id290783428"))
+    }
+
+    func testPastingALinkOverAQueryOpensIt() {
+        XCTAssertTrue(SearchInput.opensAsEdited(from: "planet money", to: "https://feeds.npr.org/510289/podcast.xml"))
+        XCTAssertTrue(SearchInput.opensAsEdited(from: "https://a.test/one/long/feed.xml", to: "https://b.test/f"))
+    }
+
+    func testDeletingBackToALinkDoesNotOpenIt() {
+        XCTAssertFalse(SearchInput.opensAsEdited(from: "https://a.test/feed.xmlx", to: "https://a.test/feed.xml"))
+        XCTAssertFalse(SearchInput.opensAsEdited(from: "https://a.test/feed.xml extra", to: "https://a.test/feed.xml"))
+    }
+
+    func testPastingWordsDoesNotOpen() {
+        XCTAssertFalse(SearchInput.opensAsEdited(from: "", to: "planet money"))
+    }
 }
 
 final class DirectoryTests: XCTestCase {

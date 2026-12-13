@@ -10,12 +10,20 @@ struct LibraryView: View {
     /// The query last sent to the directory. Returning to this screen
     /// restarts `.task`; an unchanged query is neither searched nor opened again.
     @State private var lastRun: String?
+    /// The last edit was a pasted link, which opens without Return.
+    @State private var pasted = false
     @State private var importing = false
     @State private var showingDownloads = false
     @State private var searchingTranscripts = false
     @State private var folderToDelete: Folder?
     @State private var renaming = false
     @State private var folderToRename: Folder?
+
+    private func search(opening: Bool) async {
+        lastRun = query
+        await model.search.run(query)
+        if opening, case .openFeed(let url) = model.search.state { opened = url }
+    }
 
     var body: some View {
         NavigationStack {
@@ -73,14 +81,14 @@ struct LibraryView: View {
             .searchFocused($searchFocused)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .onChange(of: query) { old, new in pasted = SearchInput.opensAsEdited(from: old, to: new) }
             .task(id: query) {
                 // Typing cancels the previous task, so this is the debounce.
                 guard query != lastRun else { return }
                 do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-                lastRun = query
-                await model.search.run(query)
-                if case .openFeed(let url) = model.search.state { opened = url }
+                await search(opening: pasted)
             }
+            .onSubmit(of: .search) { Task { await search(opening: true) } }
             .overlay {
                 if !searching && model.podcasts.isEmpty && model.folders.isEmpty {
                     ContentUnavailableView {
