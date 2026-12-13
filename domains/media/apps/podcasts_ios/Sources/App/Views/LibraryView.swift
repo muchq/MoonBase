@@ -106,9 +106,9 @@ struct LibraryView: View {
                     }
                 }
             }
-            // The title names the back button; the leading item below is what shows.
+            // Shown collapsed and on the back button; the large title is the item below.
             .navigationTitle("TippyCasts")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .navigationDestination(for: Int64.self) { id in
                 if let podcast = model.podcast(id: id) { PodcastView(podcast: podcast) }
             }
@@ -118,17 +118,16 @@ struct LibraryView: View {
             .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
             .navigationDestination(isPresented: $searchingTranscripts) { TranscriptSearchView() }
             .toolbar {
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 0, height: 0) }
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .largeTitle) {
                     HStack(spacing: 10) {
-                        AppIconImage(size: 32)
-                        Text("TippyCasts").font(.title.bold()).fixedSize()
+                        AppIconImage(size: 34)
+                        Text("TippyCasts").font(.largeTitle.bold())
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("library-title")
                 }
-                .sharedBackgroundVisibility(.hidden)
                 ToolbarItemGroup(placement: .topBarLeading) {
                     if model.isRefreshing { ProgressView() }
                 }
