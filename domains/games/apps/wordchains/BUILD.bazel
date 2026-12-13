@@ -11,6 +11,7 @@ rust_binary(
         "src/main.rs",
     ],
     crate_name = "wordchains_gen",
+    visibility = ["//domains/games/apps/wordchains_ios:__pkg__"],
     deps = all_crate_deps(cargo_only = True) + ["//domains/games/libs/wordchains"],
 )
 
@@ -25,7 +26,6 @@ genrule(
     visibility = [
         "//domains/games/apis/mithril:__pkg__",
         "//domains/games/apis/mithril_v2:__pkg__",
-        "//domains/games/apps/wordchains_ios:__pkg__",
     ],
 )
 
