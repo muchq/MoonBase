@@ -36,4 +36,20 @@ final class DemoLibraryTests: XCTestCase {
             Show notes and links at [demo.invalid/notes](https://demo.invalid/notes).
             """)
     }
+
+    /// Data URLs, so screenshots and the artwork UI test need no network.
+    func testEveryDemoPodcastHasItsOwnArtwork() throws {
+        let library = try Library(database: Database(path: ":memory:"))
+        try DemoLibrary.seed(library, now: Date(timeIntervalSince1970: 1_800_000_000))
+        let podcasts = try library.podcasts()
+        XCTAssertEqual(podcasts.count, DemoLibrary.shows.count, "every show is seeded")
+        let art = podcasts.compactMap(\.artworkURL)
+        XCTAssertEqual(art.count, podcasts.count)
+        XCTAssertEqual(Set(art).count, art.count)
+        for url in art {
+            XCTAssertEqual(url.scheme, "data")
+            let png = try XCTUnwrap(Data(base64Encoded: String(url.absoluteString.split(separator: ",")[1])))
+            XCTAssertEqual(png.prefix(4), Data([0x89, 0x50, 0x4E, 0x47]))
+        }
+    }
 }
