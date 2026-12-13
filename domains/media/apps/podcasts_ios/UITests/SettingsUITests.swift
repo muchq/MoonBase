@@ -1,0 +1,86 @@
+import XCTest
+
+/// The library's title, and About and Settings from its menu. That settings
+/// persist across launches is in PodcastKitTests; the demo library is new
+/// on every launch.
+final class SettingsUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    func testTheLibraryIsTitledWithTheAppsNameAndIcon() {
+        let app = launch()
+        let title = app.descendants(matching: .any)["library-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.label, "TippyCasts")
+        XCTAssertFalse(app.staticTexts["Podcasts"].exists)
+        capture("18-library-title")
+    }
+
+    func testAboutShowsTheVersion() throws {
+        let app = launch()
+        openMenu(app, "About")
+        let version = app.staticTexts["about-version"]
+        XCTAssertTrue(version.waitForExistence(timeout: 5))
+        XCTAssertNotNil(version.label.wholeMatch(of: /Version \d+(\.\d+)+ \(\d+\)/), version.label)
+        XCTAssertTrue(app.staticTexts["TippyCasts"].exists)
+        capture("16-about")
+    }
+
+    func testSettingsKeepWhatYouChoose() {
+        let app = launch()
+        openMenu(app, "Settings")
+        XCTAssertTrue(app.buttons["Import OPML"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Export OPML"].waitForExistence(timeout: 5))
+
+        app.buttons["Speed"].tap()
+        app.buttons["1.5×"].tap()
+        let deletes = app.switches["Delete downloads once played"]
+        let autoDownloads = app.switches["Auto-download new podcasts"]
+        XCTAssertEqual(deletes.value as? String, "0")
+        XCTAssertEqual(autoDownloads.value as? String, "0")
+        deletes.switches.firstMatch.tap()
+        autoDownloads.switches.firstMatch.tap()
+        capture("17-settings")
+        app.buttons["Done"].tap()
+
+        openMenu(app, "Settings")
+        let speed = app.buttons["Speed"]
+        XCTAssertTrue(speed.waitForExistence(timeout: 5))
+        let shown = "\(speed.label) \(speed.value as? String ?? "")"
+        XCTAssertTrue(shown.contains("1.5×"), shown)
+        XCTAssertEqual(app.switches["Delete downloads once played"].value as? String, "1")
+        XCTAssertEqual(app.switches["Auto-download new podcasts"].value as? String, "1")
+    }
+
+    func testImportingMovedFromTheMenuToSettings() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        app.buttons["library-menu"].tap()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Import OPML"].exists)
+    }
+
+    private func openMenu(_ app: XCUIApplication, _ item: String) {
+        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        app.buttons["library-menu"].tap()
+        XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 5))
+        app.buttons[item].tap()
+    }
+
+    /// The seeded demo library, animations off.
+    private func launch() -> XCUIApplication {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launch()
+        return app
+    }
+
+    private func capture(_ screen: String) {
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "settle")], timeout: 1)
+        let attachment = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
+        attachment.name = "Podcasts-\(screen)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

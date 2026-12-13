@@ -36,7 +36,7 @@ final class LibrarySearchUITests: XCTestCase {
         field.tap()
         field.typeText("https://demo.invalid/feed.xml")
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "past the debounce")], timeout: 2)
-        let back = app.navigationBars.buttons["Podcasts"]
+        let back = app.navigationBars.buttons["TippyCasts"]
         XCTAssertFalse(back.exists, "a URL does not open as it's typed")
         field.typeText("\n")
         XCTAssertTrue(back.waitForExistence(timeout: 5), "Return opens the feed")
@@ -51,7 +51,7 @@ final class LibrarySearchUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText("https://demo.invalid/feed.xml\n")
-        let back = app.navigationBars.buttons["Podcasts"]
+        let back = app.navigationBars.buttons["TippyCasts"]
         XCTAssertTrue(back.waitForExistence(timeout: 5), "the feed opens its preview")
         back.tap()
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "past the debounce")], timeout: 2)

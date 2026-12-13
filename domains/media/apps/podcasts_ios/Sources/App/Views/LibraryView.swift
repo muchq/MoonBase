@@ -16,6 +16,8 @@ struct LibraryView: View {
     @State private var folderToDelete: Folder?
     @State private var renaming = false
     @State private var folderToRename: Folder?
+    @State private var showingSettings = false
+    @State private var showingAbout = false
 
     private func search() async {
         lastRun = query
@@ -104,7 +106,7 @@ struct LibraryView: View {
                     }
                 }
             }
-            .navigationTitle("Podcasts")
+            .navigationTitle("TippyCasts")
             .navigationDestination(for: Int64.self) { id in
                 if let podcast = model.podcast(id: id) { PodcastView(podcast: podcast) }
             }
@@ -114,6 +116,16 @@ struct LibraryView: View {
             .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
             .navigationDestination(isPresented: $searchingTranscripts) { TranscriptSearchView() }
             .toolbar {
+                ToolbarItem(placement: .largeTitle) {
+                    HStack(spacing: 10) {
+                        AppIconImage(size: 34)
+                        Text("TippyCasts").font(.largeTitle.bold())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("library-title")
+                }
                 ToolbarItemGroup(placement: .topBarLeading) {
                     if model.isRefreshing { ProgressView() }
                 }
@@ -130,7 +142,9 @@ struct LibraryView: View {
                         Button("Sort Unfiled A–Z", systemImage: "arrow.up.arrow.down") {
                             model.sortPodcastsAlphabetically(in: nil)
                         }
-                        Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }
+                        Divider()
+                        Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                        Button("About", systemImage: "info.circle") { showingAbout = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -147,6 +161,8 @@ struct LibraryView: View {
                 if !searchFocused { MiniPlayer() }
             }
         }
+        .sheet(isPresented: $showingSettings) { SettingsView() }
+        .sheet(isPresented: $showingAbout) { AboutView() }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.opmlTypes) { result in
             if case .success(let url) = result {
                 Task { await model.importOPML(from: url) }
