@@ -32,6 +32,18 @@ value_of() {
 # Big-endian unsigned int of $2 bytes at offset $1 in file $3.
 be_uint() { od -An -tu1 -j "$1" -N "$2" "$3" | awk '{ for (i = 1; i <= NF; i++) n = n * 256 + $i } END { print n }'; }
 is_png() { [ "$(od -An -tx1 -N 8 "$1" | tr -d ' \n')" = 89504e470d0a1a0a ]; }
+# Chunk types before the image data. tRNS there makes an RGB image transparent.
+chunks_before_idat() {
+  local offset=8 size len type
+  size=$(wc -c <"$1")
+  while [ "$offset" -lt "$size" ]; do
+    len=$(be_uint "$offset" 4 "$1")
+    type=$(od -An -c -j $((offset + 4)) -N 4 "$1" | tr -d ' \n')
+    [ "$type" = IDAT ] && return
+    echo "$type"
+    offset=$((offset + 12 + len))
+  done
+}
 build_has() { tr -d ' \n' <"$PKG/BUILD.bazel" | grep -qF "$1"; }
 
 echo "podcasts_ios app store"
@@ -69,6 +81,9 @@ for layer in $layers; do
     pass "layer $layer is a PNG"
     check "layer $layer is 1024 wide" test "$(be_uint 16 4 "$image")" = 1024
     check "layer $layer is 1024 tall" test "$(be_uint 20 4 "$image")" = 1024
+    # The icon is a full-bleed photo: an opaque layer, colour type 2 (RGB).
+    check "layer $layer has no alpha channel" test "$(be_uint 25 1 "$image")" = 2
+    check "layer $layer has no tRNS transparency" bash -c '! grep -qx tRNS <<<"$1"' _ "$(chunks_before_idat "$image")"
   else
     fail "layer $layer is a PNG in Assets/"
   fi

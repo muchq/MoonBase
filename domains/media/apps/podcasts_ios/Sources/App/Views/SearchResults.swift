@@ -2,7 +2,7 @@ import PodcastKit
 import SwiftUI
 
 /// The library's search: your podcasts that match, then Apple's directory.
-/// A pasted feed URL or Apple link opens through `LibraryView`.
+/// A feed URL or Apple link opens on Return, through `LibraryView`, or from its row.
 struct SearchResults: View {
     @Environment(AppModel.self) private var model
     let query: String

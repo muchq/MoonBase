@@ -17,6 +17,11 @@ struct LibraryView: View {
     @State private var renaming = false
     @State private var folderToRename: Folder?
 
+    private func search() async {
+        lastRun = query
+        await model.search.run(query)
+    }
+
     var body: some View {
         NavigationStack {
             let shelf = model.shelf
@@ -77,9 +82,15 @@ struct LibraryView: View {
                 // Typing cancels the previous task, so this is the debounce.
                 guard query != lastRun else { return }
                 do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-                lastRun = query
-                await model.search.run(query)
-                if case .openFeed(let url) = model.search.state { opened = url }
+                await search()
+            }
+            // A link is valid long before it's fully typed, so it opens on
+            // Return or from its row in the results, never as you type.
+            .onSubmit(of: .search) {
+                Task {
+                    await search()
+                    if case .openFeed(let url) = model.search.state { opened = url }
+                }
             }
             .overlay {
                 if !searching && model.podcasts.isEmpty && model.folders.isEmpty {
@@ -171,25 +182,5 @@ struct PodcastRow: View {
                 }
             }
         }
-    }
-}
-
-/// Square cover art: `size` points, or the width it is offered.
-struct Artwork: View {
-    let url: URL?
-    var size: CGFloat?
-
-    var body: some View {
-        Color.clear
-            .aspectRatio(1, contentMode: .fit)
-            .frame(width: size, height: size)
-            .overlay {
-                AsyncImage(url: url) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Rectangle().fill(.quaternary).overlay(Image(systemName: "waveform").foregroundStyle(.secondary))
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: (size ?? 96) / 8))
     }
 }

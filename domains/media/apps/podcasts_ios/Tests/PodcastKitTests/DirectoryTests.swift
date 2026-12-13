@@ -41,6 +41,7 @@ final class SearchInputTests: XCTestCase {
     func testNonWebURLIsSearchedAsWords() {
         XCTAssertEqual(SearchInput("ftp://x.test/feed"), .terms("ftp://x.test/feed"))
     }
+
 }
 
 final class DirectoryTests: XCTestCase {

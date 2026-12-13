@@ -93,7 +93,7 @@ public final class Search {
         case idle
         case searching
         case results([SearchResult])
-        /// Go straight to this feed: it was pasted, or an Apple link named it.
+        /// This feed was entered as a URL, or an Apple link named it.
         case openFeed(URL)
         case failed(String)
 

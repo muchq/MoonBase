@@ -14,7 +14,7 @@ struct PodcastView: View {
         let latest = model.podcast(id: podcast.id) ?? podcast
         List {
             Section {
-                PodcastRow(podcast: podcast)
+                PodcastRow(podcast: latest)
             }
             Section {
                 ForEach(episodes) { episode in
@@ -24,7 +24,7 @@ struct PodcastView: View {
         }
         .listStyle(.plain)
         .episodeSheet($opened)
-        .navigationTitle(podcast.title)
+        .navigationTitle(latest.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu {

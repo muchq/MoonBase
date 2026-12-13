@@ -1,0 +1,75 @@
+import ImageIO
+import PodcastKit
+import SwiftUI
+import UIKit
+
+/// Square cover art: `size` points, or the width it is offered. Images come
+/// from a shared cache, scaled down to the pixels shown: feeds send 3000px
+/// covers, and the same cover appears on several screens at once.
+struct Artwork: View {
+    let url: URL?
+    var size: CGFloat?
+    @Environment(\.displayScale) private var scale
+    @State private var image: UIImage?
+
+    /// Unsized artwork fills grid tiles: three across, at most this wide.
+    private static let tileWidth: CGFloat = 130
+    /// Bigger images are refused before decoding.
+    private static let maxSide = 12_000
+    /// Bigger downloads are dropped as they arrive.
+    private static let maxBytes = 20 << 20
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .frame(width: size, height: size)
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .accessibilityIdentifier("artwork")
+                } else {
+                    Rectangle().fill(.quaternary).overlay(Image(systemName: "waveform").foregroundStyle(.secondary))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: (size ?? 96) / 8))
+            .task(id: url) {
+                image = nil
+                guard let url else { return }
+                let pixels = Int(((size ?? Self.tileWidth) * scale).rounded(.up))
+                // A failed load is tried again while the artwork stays on screen.
+                for wait in [0, 2, 10, 30] {
+                    do { try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000) } catch { return }
+                    let loaded = await Self.cache.image(url, pixels: pixels)
+                    // A cancelled ask's load still finishes; its image is for an older url.
+                    guard !Task.isCancelled else { return }
+                    if let loaded { return image = loaded.image }
+                }
+            }
+    }
+
+    struct Loaded: @unchecked Sendable {
+        let image: UIImage
+        var bytes: Int { image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0 }
+    }
+
+    /// Decoded covers kept in memory, by bytes.
+    static let cache = ArtworkCache<Loaded>(budget: 64 << 20, cost: { $0.bytes }) { key in
+        guard let (bytes, response) = try? await URLSession.shared.bytes(from: key.url),
+              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+              response.expectedContentLength <= Artwork.maxBytes,
+              let data = try? await CappedBytes.collect(bytes, limit: Artwork.maxBytes),
+              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+              max(width, height) <= Artwork.maxSide,
+              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceShouldCacheImmediately: true,
+                  kCGImageSourceThumbnailMaxPixelSize: key.pixels,
+              ] as CFDictionary)
+        else { return nil }
+        return Loaded(image: UIImage(cgImage: thumbnail))
+    }
+}

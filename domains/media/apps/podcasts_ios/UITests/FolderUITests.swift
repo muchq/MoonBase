@@ -65,7 +65,9 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Comedy", in: app).waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Edit"].exists, "no edit mode: rows drag directly")
         XCTAssertLessThan(text("News", in: app).frame.minY, text("Comedy", in: app).frame.minY, "seeded order")
-        drag(text("Comedy", in: app), onto: text("News", in: app))
+        drag(text("Comedy", in: app), onto: text("News", in: app), in: app) {
+            text("Comedy", in: app).frame.minY < text("News", in: app).frame.minY
+        }
         capture("07-reorder")
         XCTAssertLessThan(text("Comedy", in: app).frame.minY, text("News", in: app).frame.minY)
     }
@@ -90,7 +92,9 @@ final class FolderUITests: XCTestCase {
         text("News", in: app).tap()
         XCTAssertTrue(text("World in Ten", in: app).waitForExistence(timeout: 5))
         assertOrder(["Morning Brief", "The Long Read", "World in Ten"], in: app)
-        drag(text("World in Ten", in: app), onto: text("Morning Brief", in: app))
+        drag(text("World in Ten", in: app), onto: text("Morning Brief", in: app), in: app) {
+            inOrder(["World in Ten", "Morning Brief", "The Long Read"], in: app)
+        }
         capture("08-folder-drag")
         assertOrder(["World in Ten", "Morning Brief", "The Long Read"], in: app)
     }
@@ -135,28 +139,46 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Its podcasts stay in your library, unfiled.", in: app).waitForExistence(timeout: 5))
     }
 
-    /// Long-press, then drag into `target`'s slot. The drop lands past the
-    /// target's midpoint in the direction of travel, as a hand would; its
-    /// exact center is where the rows trade, and either outcome is possible.
-    /// Waits for both rows to take touches: a press that lands while the
-    /// list is still settling after a push never starts the drag.
-    private func drag(_ element: XCUIElement, onto target: XCUIElement) {
+    /// Long-press `element`, then drag it into `target`'s slot, until
+    /// `moved`. The drop lands past the target's midpoint in the direction of
+    /// travel, as a hand would; its exact center is where the rows trade.
+    /// A synthesized press sometimes neither lifts the row nor opens its
+    /// menu, and sometimes opens the menu instead (#1837): each miss is
+    /// recorded with a screenshot and the press repeated. A row that can't
+    /// be dragged misses every time.
+    private func drag(_ element: XCUIElement, onto target: XCUIElement, in app: XCUIApplication,
+                      until moved: () -> Bool) {
         XCTAssertTrue(waitUntil { element.isHittable && target.isHittable }, "rows never became hittable")
-        let up = target.frame.midY < element.frame.midY
-        let to = target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.2 : 0.8))
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.5)
+        for attempt in 1...3 {
+            let up = target.frame.midY < element.frame.midY
+            let to = target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.2 : 0.8))
+            let from = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.5)
+            if waitUntil(moved) { return }
+            let menu = app.buttons["Unsubscribe"].exists || app.buttons["Delete Folder"].exists
+            let miss = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            miss.name = "Podcasts-9\(attempt)-drag-missed-\(menu ? "menu" : "lift")"
+            miss.lifetime = .keepAlways
+            add(miss)
+            if menu {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+                XCTAssertTrue(waitUntil { element.isHittable }, "the context menu never closed")
+            }
+        }
+        XCTFail("the row never moved in three drags")
+    }
+
+    private func inOrder(_ labels: [String], in app: XCUIApplication) -> Bool {
+        let tops = labels.map { text($0, in: app).frame.minY }
+        return tops == tops.sorted()
     }
 
     /// Rows appear top to bottom in this order, within a few seconds: a
     /// dropped row lands after the gesture returns.
     private func assertOrder(_ labels: [String], in app: XCUIApplication, line: UInt = #line) {
         XCTAssertTrue(text(labels[0], in: app).waitForExistence(timeout: 5), line: line)
-        var tops: [CGFloat] = []
-        _ = waitUntil {
-            tops = labels.map { text($0, in: app).frame.minY }
-            return tops == tops.sorted()
-        }
+        _ = waitUntil { inOrder(labels, in: app) }
+        let tops = labels.map { text($0, in: app).frame.minY }
         XCTAssertEqual(tops, tops.sorted(), "\(labels)", line: line)
     }
 
