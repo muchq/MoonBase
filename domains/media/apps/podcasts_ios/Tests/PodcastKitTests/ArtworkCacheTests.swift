@@ -2,7 +2,7 @@ import PodcastKit
 import XCTest
 
 final class ArtworkCacheTests: XCTestCase {
-    private let art = URL(string: "https://cdn.example/art.jpg")!
+    fileprivate let art = URL(string: "https://cdn.example/art.jpg")!
 
     func testAnImageLoadsOncePerSize() async {
         let loads = Loads()
@@ -59,6 +59,40 @@ final class ArtworkCacheTests: XCTestCase {
         XCTAssertNil(failed)
         let retried = await cache.image(art, pixels: 132)
         XCTAssertEqual(retried, "art.jpg@132")
+    }
+}
+
+extension ArtworkCacheTests {
+    /// Covers are kept up to a byte budget; past it, the least recently shown go.
+    func testPastItsBudgetTheLeastRecentlyShownImageGoes() async {
+        let loads = Loads()
+        let cache = ArtworkCache<String>(budget: 2, cost: { _ in 1 }) { await loads.record($0) }
+        let a = URL(string: "https://cdn.example/a.jpg")!, b = URL(string: "https://cdn.example/b.jpg")!
+        let c = URL(string: "https://cdn.example/c.jpg")!
+
+        _ = await cache.image(a, pixels: 132)
+        _ = await cache.image(b, pixels: 132)
+        _ = await cache.image(a, pixels: 132) // a is now the more recent
+        _ = await cache.image(c, pixels: 132) // over budget: b goes
+        let before = await loads.count
+        _ = await cache.image(a, pixels: 132)
+        _ = await cache.image(c, pixels: 132)
+        let kept = await loads.count
+        XCTAssertEqual(kept, before, "a and c stayed")
+        _ = await cache.image(b, pixels: 132)
+        let reloaded = await loads.count
+        XCTAssertEqual(reloaded, before + 1, "b was dropped")
+    }
+
+    func testAnImageBiggerThanTheBudgetIsShownButNotKept() async {
+        let loads = Loads()
+        let cache = ArtworkCache<String>(budget: 2, cost: { _ in 3 }) { await loads.record($0) }
+
+        let shown = await cache.image(art, pixels: 132)
+        XCTAssertEqual(shown, "art.jpg@132")
+        _ = await cache.image(art, pixels: 132)
+        let count = await loads.count
+        XCTAssertEqual(count, 2)
     }
 }
 
