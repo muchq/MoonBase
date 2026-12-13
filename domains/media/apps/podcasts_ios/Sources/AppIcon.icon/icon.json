@@ -1,23 +1,23 @@
 {
   "fill" : {
-    "automatic-gradient" : "extended-srgb:0.42353,0.23137,0.54902,1.00000"
+    "solid" : "extended-srgb:0.00000,0.00000,0.00000,1.00000"
   },
   "groups" : [
     {
       "layers" : [
         {
-          "glass" : true,
-          "image-name" : "broadcast.png",
-          "name" : "broadcast"
+          "glass" : false,
+          "image-name" : "cat.png",
+          "name" : "cat"
         }
       ],
       "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
+        "kind" : "none",
+        "opacity" : 0
       },
       "translucency" : {
-        "enabled" : true,
-        "value" : 0.5
+        "enabled" : false,
+        "value" : 0
       }
     }
   ],
