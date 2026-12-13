@@ -127,6 +127,15 @@ jobs:
           path: ${{ runner.temp }}/wordchains-screenshots/*.png
           if-no-files-found: error
 
+      # XCTest's step timings (t = …s) and the per-test launch times, which a
+      # passing run otherwise keeps only in the job summary.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: wordchains-ios-test-log
+          path: bazel-testlogs/domains/games/apps/wordchains_ios/WordChainsUITests/test.log
+          if-no-files-found: ignore
+
   # Require this check in branch protection. A failed filter must never turn
   # into a passing check just because its dependent simulator job was skipped.
   ios-ui:
