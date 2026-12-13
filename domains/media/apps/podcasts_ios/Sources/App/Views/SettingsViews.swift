@@ -60,7 +60,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Downloads")
                 } footer: {
-                    Text("Each podcast's own auto-download switch stays as it is. The episode you're listening to keeps its download until you move on.")
+                    Text("A podcast you add downloads its latest episode, then each new one; podcasts you have keep their own switch. Played downloads go once you move on, unless you downloaded them after playing.")
                 }
                 Section("Library") {
                     Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }

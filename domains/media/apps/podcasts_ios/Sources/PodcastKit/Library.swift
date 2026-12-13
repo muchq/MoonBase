@@ -179,16 +179,20 @@ public final class Library: @unchecked Sendable {
 
     /// Stores a fetched feed. Returns how many episodes were new. Listening
     /// state survives; the first occurrence of a repeated guid wins. New
-    /// episodes of an auto-download podcast are queued.
+    /// episodes of an auto-download podcast are queued; on its first fetch,
+    /// when the whole back catalog is new, only the latest.
     @discardableResult
     public func apply(_ feed: ParsedFeed, to podcastID: Int64, validators: Validators, at now: Date) throws -> Int {
         try db.transaction {
+            let stored = try db.query("SELECT auto_download, last_refreshed_at FROM podcast WHERE id = ?", [.int(podcastID)]).first
+            let autoDownload = stored?.int("auto_download") == 1
+            let firstFetch = stored?.double("last_refreshed_at") == nil
+            let latest = feed.episodes.max { ($0.publishedAt ?? .distantPast) < ($1.publishedAt ?? .distantPast) }?.guid
             try db.run("""
                 UPDATE podcast SET title = ?, author = ?, summary = ?, artwork_url = ?,
                     etag = ?, last_modified = ?, last_refreshed_at = ? WHERE id = ?
                 """, [.text(feed.title), text(feed.author), text(feed.summary), text(feed.artworkURL?.absoluteString),
                       text(validators.etag), text(validators.lastModified), .double(now.timeIntervalSince1970), .int(podcastID)])
-            let wanted = try db.query("SELECT auto_download FROM podcast WHERE id = ?", [.int(podcastID)]).first?.int("auto_download") ?? 0
             var seen = Set<String>()
             var added = 0
             for e in feed.episodes where seen.insert(e.guid).inserted {
@@ -205,7 +209,7 @@ public final class Library: @unchecked Sendable {
                     try db.run("""
                         INSERT INTO episode(title, summary, audio_url, duration, published_at, artwork_url, transcripts,
                             podcast_id, guid, download_wanted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """, fields + [.int(podcastID), .text(e.guid), .int(wanted)])
+                        """, fields + [.int(podcastID), .text(e.guid), .int(autoDownload && (!firstFetch || e.guid == latest) ? 1 : 0)])
                     added += 1
                 }
             }

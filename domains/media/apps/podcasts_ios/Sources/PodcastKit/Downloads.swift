@@ -190,7 +190,9 @@ public final class Downloads {
 
     private func enforcePolicy(keeping: Set<Int64>) throws {
         if try library.deletesPlayedDownloads() {
-            for episode in try library.downloads() where episode.isPlayed && !keeping.contains(episode.id) {
+            // Downloading an episode already played is asking to keep it.
+            for episode in try library.downloads() where !keeping.contains(episode.id) {
+                guard let played = episode.playedAt, let downloaded = episode.download?.downloadedAt, played >= downloaded else { continue }
                 if let file = try library.removeDownload(episodeID: episode.id) { removeFile(file) }
                 changes += 1
             }

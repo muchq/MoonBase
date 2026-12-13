@@ -460,10 +460,7 @@ final class AppModel {
     private func tick() {
         let wasPlayed = player.current?.isPlayed
         player.tick()
-        if player.current?.isPlayed != wasPlayed {
-            revision += 1
-            cleanUpDownloads()
-        }
+        if player.current?.isPlayed != wasPlayed { revision += 1 }
         nowPlaying?.update()
     }
 

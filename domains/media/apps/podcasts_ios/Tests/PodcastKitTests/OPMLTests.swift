@@ -36,6 +36,12 @@ final class OPMLTests: XCTestCase {
                        [OPMLEntry(feedURL: url, title: url.absoluteString)])
     }
 
+    /// Readers that ignore `title` name the feed by `text`.
+    func testAnExportNamesEachFeedInText() throws {
+        let opml = String(decoding: OPML.export([OPMLEntry(feedURL: URL(string: "https://a.test/f")!, title: "A & B")]), as: UTF8.self)
+        XCTAssertTrue(opml.contains(#"text="A &amp; B""#), opml)
+    }
+
     func testAnExportOfNothingIsStillOPML() throws {
         XCTAssertEqual(try OPML.parse(OPML.export([])), [])
     }

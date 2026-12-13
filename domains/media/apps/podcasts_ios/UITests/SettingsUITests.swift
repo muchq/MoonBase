@@ -39,8 +39,8 @@ final class SettingsUITests: XCTestCase {
         let autoDownloads = app.switches["Auto-download new podcasts"]
         XCTAssertEqual(deletes.value as? String, "0")
         XCTAssertEqual(autoDownloads.value as? String, "0")
-        deletes.switches.firstMatch.tap()
-        autoDownloads.switches.firstMatch.tap()
+        flip(deletes)
+        flip(autoDownloads)
         capture("17-settings")
         app.buttons["Done"].tap()
 
@@ -53,12 +53,17 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(app.switches["Auto-download new podcasts"].value as? String, "1")
     }
 
-    func testImportingMovedFromTheMenuToSettings() {
+    func testTheMenuOffersSettingsNotImport() {
         let app = launch()
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
         app.buttons["library-menu"].tap()
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Import OPML"].exists)
+    }
+
+    /// The switch sits at the row's trailing edge; the label doesn't toggle it.
+    private func flip(_ toggle: XCUIElement) {
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
     }
 
     private func openMenu(_ app: XCUIApplication, _ item: String) {
