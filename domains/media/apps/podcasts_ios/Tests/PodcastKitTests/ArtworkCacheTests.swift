@@ -22,11 +22,13 @@ final class ArtworkCacheTests: XCTestCase {
         let loads = Loads(gated: true)
         let cache = ArtworkCache<String> { await loads.record($0) }
 
-        async let a = cache.image(art, pixels: 132)
-        async let b = cache.image(art, pixels: 132)
+        let a = Task { await cache.image(art, pixels: 132) }
         await loads.waitForStart()
+        let b = Task { await cache.image(art, pixels: 132) }
+        // Let the second asker join the load before it finishes.
+        try? await Task.sleep(nanoseconds: 50_000_000)
         await loads.open()
-        let results = await [a, b]
+        let results = [await a.value, await b.value]
         XCTAssertEqual(results, ["art.jpg@132", "art.jpg@132"])
         let count = await loads.count
         XCTAssertEqual(count, 1)

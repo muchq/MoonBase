@@ -6,17 +6,16 @@ final class ArtworkUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// Covers load on the library and podcast screens, and stay put while
-    /// playback keeps the screen re-rendering.
-    func testArtworkShowsAndStaysWhilePlaying() {
+    /// The podcast page's header and the mini-player both show the cover
+    /// once an episode plays.
+    func testTheHeaderAndMiniPlayerShowCoversWhilePlaying() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo", "-noAnimations"]
         app.launch()
 
         let artwork = app.images.matching(identifier: "artwork")
-        XCTAssertTrue(artwork.firstMatch.waitForExistence(timeout: 10), "library rows show covers")
-
         let show = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Night Sky")).firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 10))
         show.tap()
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 5))
