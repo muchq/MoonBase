@@ -70,6 +70,38 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(app.switches["Auto-download new podcasts"].value as? String, "1")
     }
 
+    /// Each background shows behind the library; the demo has a photo already chosen.
+    func testEachBackgroundShowsBehindTheLibrary() {
+        let app = launch()
+        let background = app.descendants(matching: .any)["library-background"]
+        XCTAssertTrue(background.waitForExistence(timeout: 10))
+        XCTAssertEqual(background.value as? String, "none")
+        for (name, kind, shot) in [("Photo", "photo", "19-background-photo"), ("Fractals", "fractal", "20-background-fractal"),
+                                   ("Landscape", "landscape", "21-background-landscape"), ("Deep Space", "space", "22-background-space")] {
+            chooseBackground(app, name)
+            XCTAssertEqual(background.value as? String, kind)
+            capture(shot)
+        }
+        chooseBackground(app, "None")
+        XCTAssertEqual(background.value as? String, "none")
+    }
+
+    func testReduceMotionHoldsAnimationsStill() {
+        let app = launch(["-reduceMotion"])
+        chooseBackground(app, "Deep Space")
+        XCTAssertEqual(app.descendants(matching: .any)["library-background"].value as? String, "space, still")
+    }
+
+    private func chooseBackground(_ app: XCUIApplication, _ name: String) {
+        openMenu(app, "Settings")
+        let picker = app.buttons["settings-background"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.tap()
+        XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 5))
+        app.buttons[name].tap()
+        app.buttons["Done"].tap()
+    }
+
     func testTheMenuOffersSettingsNotImport() {
         let app = launch()
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
@@ -91,9 +123,9 @@ final class SettingsUITests: XCTestCase {
     }
 
     /// The seeded demo library, animations off.
-    private func launch() -> XCUIApplication {
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launchArguments = ["-demo", "-noAnimations"] + extra
         app.launch()
         return app
     }
