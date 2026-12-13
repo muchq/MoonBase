@@ -151,6 +151,20 @@ sh_test(
 )
 
 sh_test(
+    name = "word_graph_test",
+    size = "small",
+    srcs = ["word_graph_test.sh"],
+    args = [
+        "$(rootpath :word_graph_json)",
+        "$(rootpath //domains/games/libs/wordchain_race:race_words)",
+    ],
+    data = [
+        ":word_graph_json",
+        "//domains/games/libs/wordchain_race:race_words",
+    ],
+)
+
+sh_test(
     name = "app_store_test",
     size = "small",
     srcs = ["app_store_test.sh"],
