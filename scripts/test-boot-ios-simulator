@@ -50,6 +50,9 @@ JSON
     fi
     awk -F'\t' -v OFS='\t' -v id="$2" '$1 == id {$4 = "Booted"} 1' "$S/devices.tsv" > "$S/d" && mv "$S/d" "$S/devices.tsv"
     ;;
+  rename*)
+    awk -F'\t' -v OFS='\t' -v id="$2" -v name="$3" '$1 == id {$2 = name} 1' "$S/devices.tsv" > "$S/d" && mv "$S/d" "$S/devices.tsv"
+    ;;
   shutdown*) ;;
   delete*)
     awk -F'\t' -v id="$2" '$1 != id' "$S/devices.tsv" > "$S/d" && mv "$S/d" "$S/devices.tsv"
@@ -105,6 +108,17 @@ printf 'UDID-Y\t%s\trt.iOS-27-0\tShutdown\n' "$NAME" > "$FAKE_STATE/devices.tsv"
 "$BOOT" "iPhone 17" 27.0 > /dev/null 2>&1 || fail 'shut-down device not booted'
 [ "$(awk -F'\t' '{print $1 "|" $4}' "$FAKE_STATE/devices.tsv")" = 'UDID-Y|Booted' ] || fail 'device duplicated or not booted'
 echo 'ok: booted the existing device'
+
+echo "The image's own device of that type is renamed and booted, not created"
+reset
+printf 'UDID-I\tiPhone 17\trt.iOS-27-1\tShutdown\n' > "$FAKE_STATE/devices.tsv"
+printf 'UDID-P\tiPhone 17 Pro\trt.iOS-27-0\tShutdown\n' >> "$FAKE_STATE/devices.tsv"
+printf 'UDID-Z\tiPhone 17\trt.iOS-27-0\tShutdown\n' >> "$FAKE_STATE/devices.tsv"
+"$BOOT" "iPhone 17" 27.0 > /dev/null 2>&1 || fail 'image device not booted'
+! grep -q '^create ' "$FAKE_STATE/calls.log" || fail 'created a device beside the image one'
+[ "$(awk -F'\t' '$4 == "Booted" {print $1 "|" $2}' "$FAKE_STATE/devices.tsv")" = "UDID-Z|$NAME" ] ||
+  fail "booted: $(awk -F'\t' '$4 == "Booted"' "$FAKE_STATE/devices.tsv")"
+echo 'ok: renamed the iPhone 17 on 27.0, left other types and runtimes alone'
 
 echo 'An unknown runtime fails without creating anything'
 reset
