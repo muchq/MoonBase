@@ -1,4 +1,6 @@
 # word	part of speech	gloss	base (optional)
-# Rows replacing WordNet's gloss for words whose everyday sense it lacks.
+# Rows replacing WordNet's gloss where it lacks a word's everyday sense or
+# doesn't rank it first.
 max	noun	the largest possible quantity
 maxes	noun	the largest possible quantity	max
+bunny	noun	a rabbit, especially a young one

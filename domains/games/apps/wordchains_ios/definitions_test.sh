@@ -5,7 +5,8 @@ set -euo pipefail
 defs=$1
 for row in \
   '"max":["noun","the largest possible quantity"]' \
-  '"maxes":["noun","the largest possible quantity","max"]'; do
+  '"maxes":["noun","the largest possible quantity","max"]' \
+  '"bunny":["noun","a rabbit, especially a young one"]'; do
   if ! grep -qF "$row" "$defs"; then
     echo "definitions.json lacks $row" >&2
     exit 1

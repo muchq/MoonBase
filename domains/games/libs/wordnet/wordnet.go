@@ -209,8 +209,8 @@ func (w *WordNet) Glosses(words io.Reader, overrides map[string][]string) (map[s
 }
 
 // ReadOverrides reads rows that replace WordNet's, for words whose everyday
-// sense it lacks: "word<TAB>part of speech<TAB>gloss[<TAB>base]", skipping
-// blank lines and # comments.
+// sense it lacks or doesn't rank first: "word<TAB>part of speech<TAB>gloss
+// [<TAB>base]", skipping blank lines and # comments.
 func ReadOverrides(r io.Reader) (map[string][]string, error) {
 	names := map[string]bool{}
 	for _, p := range parts {

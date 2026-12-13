@@ -24,10 +24,10 @@ struct ClientTag {
 
 /// The app versions a mint may be counted under. An app release adds its
 /// version here; client_tag_test holds the app's Info.plist to it.
-inline constexpr std::array<std::string_view, 24> kIosVersions = {
-    "0.1.9",  "0.1.10", "0.1.11", "0.1.12", "0.1.13", "0.1.14", "0.1.15", "0.1.16",
-    "0.1.17", "0.1.18", "0.1.19", "0.1.20", "0.1.21", "0.1.22", "0.1.23", "0.1.24",
-    "1.0.0",  "1.0.1",  "1.0.2",  "1.0.3",  "1.0.4",  "1.0.5",  "1.0.6",  "1.0.7"};
+inline constexpr std::array<std::string_view, 25> kIosVersions = {
+    "0.1.9",  "0.1.10", "0.1.11", "0.1.12", "0.1.13", "0.1.14", "0.1.15", "0.1.16", "0.1.17",
+    "0.1.18", "0.1.19", "0.1.20", "0.1.21", "0.1.22", "0.1.23", "0.1.24", "1.0.0",  "1.0.1",
+    "1.0.2",  "1.0.3",  "1.0.4",  "1.0.5",  "1.0.6",  "1.0.7",  "1.0.8"};
 
 ClientTag ClientTagOf(const std::optional<std::string>& sent);
 
