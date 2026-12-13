@@ -45,6 +45,8 @@ public final class Player {
         self.library = library
         self.engine = engine
         self.now = now
+        let stored = (try? library.setting(Self.speedKey)).flatMap(Float.init)
+        speed = stored.flatMap { PlaybackRules.speeds.contains($0) ? $0 : nil } ?? 1.0
     }
 
     public var position: TimeInterval { engine.currentTime }
@@ -125,6 +127,7 @@ public final class Player {
     }
 
     private static let nowPlayingKey = "now_playing"
+    private static let speedKey = "speed"
 
     /// Saves progress and forgets the episode, e.g. when its podcast is removed.
     public func unload() {
@@ -162,8 +165,10 @@ public final class Player {
         skip(by: position - engine.currentTime)
     }
 
+    /// Remembered across launches.
     public func setSpeed(_ speed: Float) {
         self.speed = speed
+        try? library.setSetting(Self.speedKey, to: String(speed))
         if isPlaying { engine.play(rate: speed) }
     }
 

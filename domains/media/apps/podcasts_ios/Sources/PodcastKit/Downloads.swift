@@ -130,7 +130,7 @@ public final class Downloads {
             transport.cancel(id)
         }
         // What was protected, e.g. the episode that was playing, may not be now.
-        try enforceCap(keeping: protected())
+        try enforcePolicy(keeping: protected())
     }
 
     public func didProgress(_ episodeID: Int64, fraction: Double) {
@@ -165,17 +165,36 @@ public final class Downloads {
         let bytes = (try files.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0
         try library.recordDownload(episodeID: episodeID, file: name, bytes: bytes, at: now())
         changes += 1
-        try enforceCap(keeping: protected().union([episodeID]))
+        try enforcePolicy(keeping: protected().union([episodeID]))
     }
 
     /// Nil is unlimited. A lower cap applies at once.
     public func setStorageCap(_ bytes: Int64?) throws {
         defer { changes += 1 }
         try library.setStorageCap(bytes)
-        try enforceCap(keeping: protected())
+        try cleanUp()
     }
 
-    private func enforceCap(keeping: Set<Int64>) throws {
+    /// Turning it on deletes what's already played, except `protected`.
+    public func setDeletesPlayed(_ on: Bool) throws {
+        defer { changes += 1 }
+        try library.setDeletesPlayedDownloads(on)
+        try cleanUp()
+    }
+
+    /// Applies the delete-after-played setting and the cap, e.g. after an
+    /// episode is played or stops being `protected`.
+    public func cleanUp() throws {
+        try enforcePolicy(keeping: protected())
+    }
+
+    private func enforcePolicy(keeping: Set<Int64>) throws {
+        if try library.deletesPlayedDownloads() {
+            for episode in try library.downloads() where episode.isPlayed && !keeping.contains(episode.id) {
+                if let file = try library.removeDownload(episodeID: episode.id) { removeFile(file) }
+                changes += 1
+            }
+        }
         guard let cap = try library.storageCap() else { return }
         for id in StoragePolicy.evictions(try library.downloads(), cap: cap, keeping: keeping) {
             if let file = try library.removeDownload(episodeID: id) { removeFile(file) }

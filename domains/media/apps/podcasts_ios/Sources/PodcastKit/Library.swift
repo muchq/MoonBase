@@ -162,8 +162,10 @@ public final class Library: @unchecked Sendable {
     @discardableResult
     public func addPodcast(feedURL: URL, title: String?) throws -> Int64 {
         let name = title ?? feedURL.host ?? feedURL.absoluteString
-        try db.run("INSERT INTO podcast(feed_url, title, position) VALUES (?, ?, \(Self.last("podcast"))) ON CONFLICT(feed_url) DO NOTHING",
-                   [.text(feedURL.absoluteString), .text(name)])
+        try db.run("""
+            INSERT INTO podcast(feed_url, title, auto_download, position) VALUES (?, ?, ?, \(Self.last("podcast")))
+            ON CONFLICT(feed_url) DO NOTHING
+            """, [.text(feedURL.absoluteString), .text(name), .int(try autoDownloadsNewPodcasts() ? 1 : 0)])
         return try db.query("SELECT id FROM podcast WHERE feed_url = ?", [.text(feedURL.absoluteString)])[0].int("id")!
     }
 
@@ -434,6 +436,20 @@ public final class Library: @unchecked Sendable {
             try db.run("DELETE FROM setting WHERE key = 'storage_cap'")
         }
     }
+
+    /// Whether a podcast added from now on starts with auto-download on.
+    public func autoDownloadsNewPodcasts() throws -> Bool { try flag(Self.autoDownloadNewKey) }
+    public func setAutoDownloadsNewPodcasts(_ on: Bool) throws { try setFlag(Self.autoDownloadNewKey, on) }
+
+    /// Whether `Downloads` deletes an episode's file once it's played.
+    public func deletesPlayedDownloads() throws -> Bool { try flag(Self.deletePlayedKey) }
+    public func setDeletesPlayedDownloads(_ on: Bool) throws { try setFlag(Self.deletePlayedKey, on) }
+
+    private static let autoDownloadNewKey = "auto_download_new"
+    private static let deletePlayedKey = "delete_played"
+
+    private func flag(_ key: String) throws -> Bool { try setting(key) == "1" }
+    private func setFlag(_ key: String, _ on: Bool) throws { try setSetting(key, to: on ? "1" : nil) }
 
     // MARK: settings
 
