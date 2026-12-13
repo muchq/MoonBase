@@ -17,6 +17,23 @@ final class SettingsUITests: XCTestCase {
         capture("18-library-title")
     }
 
+    /// One title, large and leading, level with the menu: no system title, large or inline, beside it.
+    func testTheLibraryTitleAppearsOnceAtTheLeadingEdge() {
+        let app = launch()
+        let title = app.descendants(matching: .any)["library-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        let width = app.windows.firstMatch.frame.width
+        let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'TippyCasts'"))
+        XCTAssertLessThan(title.frame.minX, width / 4, "title at \(title.frame)")
+        let menu = app.buttons["library-menu"].frame
+        XCTAssertEqual(title.frame.midY, menu.midY, accuracy: 8, "title at \(title.frame), menu at \(menu)")
+        let around = title.frame.insetBy(dx: -4, dy: -4)
+        for i in 0..<named.count {
+            let frame = named.element(boundBy: i).frame
+            XCTAssertTrue(around.contains(frame), "a second TippyCasts at \(frame), title at \(title.frame)")
+        }
+    }
+
     func testAboutShowsTheVersion() throws {
         let app = launch()
         openMenu(app, "About")

@@ -1,5 +1,6 @@
 import MediaPlayer
 import PodcastKit
+import UIKit
 
 /// Lock screen, Control Center and headphone controls.
 @MainActor
@@ -8,6 +9,11 @@ final class NowPlaying {
     static let skipBack: TimeInterval = 15
 
     private weak var model: AppModel?
+    private let cover = NowPlayingCover<MPMediaItemArtwork> { url in
+        await Artwork.cache.image(url, pixels: NowPlaying.coverPixels).map { NowPlaying.artwork($0.image) }
+    }
+    /// Big enough for the lock screen's full-width art.
+    private static let coverPixels = 1024
 
     init(model: AppModel) {
         self.model = model
@@ -58,6 +64,12 @@ final class NowPlaying {
         }
     }
 
+    /// MediaPlayer asks for the image off the main thread, so the handler
+    /// must not inherit main-actor isolation.
+    nonisolated private static func artwork(_ image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }
+
     func update() {
         guard let model, let episode = model.player.current else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -70,9 +82,14 @@ final class NowPlaying {
             MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(model.player.speed),
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
-        if let podcast = model.podcast(id: episode.podcastID) {
+        let podcast = model.podcast(id: episode.podcastID)
+        if let podcast {
             info[MPMediaItemPropertyArtist] = podcast.title
             info[MPMediaItemPropertyAlbumTitle] = podcast.title
+        }
+        cover.show(episode.artworkURL ?? podcast?.artworkURL) { [weak self] in self?.update() }
+        if let artwork = cover.image {
+            info[MPMediaItemPropertyArtwork] = artwork
         }
         if let duration = model.player.duration {
             info[MPMediaItemPropertyPlaybackDuration] = duration
