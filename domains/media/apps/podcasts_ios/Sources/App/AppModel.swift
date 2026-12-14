@@ -18,6 +18,8 @@ final class AppModel {
     /// Bumped after library writes; views that query the library read it.
     private(set) var revision = 0
     var errorMessage: String?
+    /// Asked to unsubscribe from, awaiting confirmation.
+    var unsubscribing: Podcast?
     /// `-demo`: a throwaway seeded library that never touches the network,
     /// for UI tests and screenshots.
     let isDemo: Bool

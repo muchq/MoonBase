@@ -124,8 +124,33 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Move to Folder"].exists)
         capture("08-podcast-menu")
         app.buttons["Unsubscribe"].tap()
+        XCTAssertTrue(text("Its episodes, downloads and listening history go too.", in: app).waitForExistence(timeout: 5),
+                      "asks first")
+        XCTAssertTrue(text("Slow Cooking", in: app).exists, "not gone until confirmed")
+        capture("30-unsubscribe")
+        app.buttons["Unsubscribe"].tap()
         XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
+    }
+
+    /// A swipe asks, like the menu; the row isn't swept away before the answer.
+    func testCancellingAnUnsubscribeKeepsThePodcast() {
+        let app = launch()
+
+        XCTAssertTrue(text("Slow Cooking", in: app).waitForExistence(timeout: 10))
+        text("Slow Cooking", in: app).swipeLeft()
+        app.buttons["Unsubscribe"].tap()
+        XCTAssertTrue(text("Its episodes, downloads and listening history go too.", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(text("Slow Cooking", in: app).exists, "not swept away while asking")
+        // iOS anchors the dialog as a popover with no Cancel button; a tap on the empty
+        // space below the list dismisses it (one on the status bar does not).
+        if app.buttons["Cancel"].exists {
+            app.buttons["Cancel"].tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+        }
+        XCTAssertTrue(waitUntil { !text("Its episodes, downloads and listening history go too.", in: app).exists })
+        XCTAssertTrue(text("Slow Cooking", in: app).isHittable)
     }
 
     func testLongPressingAFolderOffersItsActions() {
