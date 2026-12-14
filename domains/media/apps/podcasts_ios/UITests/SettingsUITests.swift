@@ -17,6 +17,20 @@ final class SettingsUITests: XCTestCase {
         capture("18-library-title")
     }
 
+    /// A refresh, as at every launch outside the demo, leaves the bar as it was.
+    func testTheTitleAndMenuStayWhileRefreshing() {
+        let app = launch()
+        let title = app.descendants(matching: .any)["library-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+            .press(forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        XCTAssertTrue(app.descendants(matching: .any)["library-refreshing"].waitForExistence(timeout: 5), "refreshing")
+        capture("31-refreshing")
+        XCTAssertTrue(title.isHittable, "title folded away while refreshing")
+        XCTAssertTrue(app.buttons["library-menu"].isHittable, "menu folded away while refreshing")
+    }
+
     /// One title, large and leading, level with the menu: no system title, large or inline, beside it.
     func testTheLibraryTitleAppearsOnceAtTheLeadingEdge() {
         let app = launch()

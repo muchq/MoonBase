@@ -136,7 +136,7 @@ struct LibraryView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItemGroup(placement: .topBarLeading) {
-                    if model.isRefreshing { ProgressView() }
+                    if model.isRefreshing { ProgressView().accessibilityIdentifier("library-refreshing") }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Menu {
