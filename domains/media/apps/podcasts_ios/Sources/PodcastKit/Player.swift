@@ -228,9 +228,11 @@ public final class Player {
         resumeAfterInterruption = true
     }
 
-    /// iOS says whether to carry on. What was paused by hand stays paused.
+    /// iOS says whether to carry on. What was paused by hand, or whose sleep
+    /// timer ran out meanwhile, stays paused.
     public func interruptionEnded(shouldResume: Bool) {
-        if shouldResume, resumeAfterInterruption { resume() }
+        if sleepRemaining == 0 { sleepTimer = nil }
+        else if shouldResume, resumeAfterInterruption { resume() }
         resumeAfterInterruption = false
     }
 
@@ -322,6 +324,7 @@ public final class Player {
     }
 
     private func resume() {
+        resumeAfterInterruption = false
         if sleepRemaining == 0 { sleepTimer = nil }
         engine.play(rate: speed)
         isPlaying = true

@@ -66,4 +66,27 @@ final class InterruptionTests: PlayerFixture {
         player.interruptionEnded(shouldResume: true)
         XCTAssertFalse(player.isPlaying)
     }
+
+    /// Asleep before the call ended: the call doesn't wake it.
+    func testATimerThatRanOutDuringTheCallKeepsItAsleep() throws {
+        try player.play(a)
+        player.setSleepTimer(minutes: 5)
+        player.interruptionBegan()
+        now += 6 * 60
+        player.interruptionEnded(shouldResume: true)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertNil(engine.playingRate)
+        XCTAssertNil(player.sleepTimer)
+    }
+
+    func testAnEpisodeThatEndsDuringTheCallIsNotResumed() throws {
+        try player.play(a)
+        player.interruptionBegan()
+        try player.play(b)
+        player.didFinish()
+        engine.playingRate = nil
+        player.interruptionEnded(shouldResume: true)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertNil(engine.playingRate)
+    }
 }
