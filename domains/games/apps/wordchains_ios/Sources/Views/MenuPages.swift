@@ -124,6 +124,23 @@ struct AboutView: View {
                 }
                 .font(Theme.bodyFont)
                 .accessibilityIdentifier("about-share")
+                Text("What's new")
+                    .font(Theme.headlineFont)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 8)
+                ForEach(Changelog.releases, id: \.version) { release in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(release.version)
+                            .font(Theme.captionFont)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("changelog-\(release.version)")
+                        ForEach(release.notes, id: \.self) { note in
+                            Text(note)
+                                .font(Theme.bodyFont)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardStyle()
