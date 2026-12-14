@@ -72,6 +72,9 @@ jobs:
 
       # rules_apple's runner reuses this booted device instead of creating and
       # booting its own, whose first boot can die in data migration.
+      - name: Runner hardware
+        run: sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+
       - name: Boot the test simulator
         run: scripts/boot-ios-simulator "iPhone 17" 27.0
 
@@ -89,6 +92,11 @@ jobs:
           fi
           bazel test //domains/media/apps/podcasts_ios:PodcastsUITests \
             --test_filter="$filter" \
+            --swiftcopt=-Rmodule-interface-rebuild \
+            --swiftcopt=-Xcc --swiftcopt=-Rmodule-build \
+            --swiftcopt=-driver-time-compilation \
+            --swiftcopt=-Xfrontend --swiftcopt=-warn-long-function-bodies=500 \
+            --swiftcopt=-Xfrontend --swiftcopt=-warn-long-expression-type-checking=500 \
             --remote_download_outputs=toplevel \
             --test_timeout=1800 \
             --ios_minimum_os=26.0 \
