@@ -32,6 +32,14 @@ final class AppModel {
     let backgroundPhoto: BackgroundPhoto
     /// Bumped when the photo is replaced, so the background reads it again.
     private(set) var photoRevision = 0
+    /// How far the background is held back behind the rows.
+    var backgroundLook = BackgroundLook() {
+        didSet { try? library.setBackgroundLook(backgroundLook) }
+    }
+    /// Which part of the photo shows.
+    var photoFraming = PhotoFraming() {
+        didSet { try? library.setPhotoFraming(photoFraming) }
+    }
     /// Sheets up over the library; its animation holds still while any is.
     var sheets = 0
 
@@ -61,6 +69,8 @@ final class AppModel {
         } catch {
             fatalError("Cannot open the library: \(error)")
         }
+        backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
+        photoFraming = (try? library.photoFraming()) ?? PhotoFraming()
         // Episodes can be downloaded again; they don't belong in a backup.
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
@@ -368,6 +378,7 @@ final class AppModel {
     func setBackgroundPhoto(_ data: Data) {
         do {
             try backgroundPhoto.save(data)
+            photoFraming = PhotoFraming()
             photoRevision += 1
             background = .photo
         } catch {

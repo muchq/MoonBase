@@ -94,6 +94,35 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any)["library-background"].value as? String, "space, still")
     }
 
+    /// Dim and blur hold the photo back; a drag and a pinch frame it, and the framing is kept.
+    func testThePhotoCanBeFramedDimmedAndBlurred() {
+        let app = launch()
+        chooseBackground(app, "Photo")
+        openMenu(app, "Settings")
+        let dim = app.sliders["settings-dim"]
+        XCTAssertTrue(dim.waitForExistence(timeout: 5))
+        dim.adjust(toNormalizedSliderPosition: 1)
+        app.sliders["settings-blur"].adjust(toNormalizedSliderPosition: 0.25)
+        capture("23-background-controls")
+        app.buttons["Position Photo"].tap()
+        let framer = app.descendants(matching: .any)["photo-framer"]
+        XCTAssertTrue(framer.waitForExistence(timeout: 5))
+        XCTAssertEqual(framer.value as? String, "zoom 1.0, x 0.00, y 0.00")
+        framer.pinch(withScale: 2.5, velocity: 2)
+        framer.swipeLeft()
+        let framed = framer.value as? String ?? ""
+        XCTAssertFalse(framed.hasPrefix("zoom 1.0"), "pinched: \(framed)")
+        XCTAssertFalse(framed.contains("x 0.00"), "dragged: \(framed)")
+        capture("24-photo-framing")
+        app.buttons["framer-done"].tap()
+        app.buttons["Done"].tap()
+        capture("25-photo-framed")
+        openMenu(app, "Settings")
+        app.buttons["Position Photo"].tap()
+        XCTAssertTrue(framer.waitForExistence(timeout: 5))
+        XCTAssertEqual(framer.value as? String, framed, "kept")
+    }
+
     private func chooseBackground(_ app: XCUIApplication, _ name: String) {
         openMenu(app, "Settings")
         let picker = app.buttons["settings-background"]

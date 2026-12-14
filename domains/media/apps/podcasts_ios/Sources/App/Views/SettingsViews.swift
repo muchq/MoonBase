@@ -45,6 +45,7 @@ struct SettingsView: View {
     @State private var export: URL?
     @State private var choosingPhoto = false
     @State private var photo: PhotosPickerItem?
+    @State private var framingPhoto = false
 
     var body: some View {
         @Bindable var model = model
@@ -68,6 +69,23 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings-background")
                     if model.background == .photo {
                         Button("Choose Photo", systemImage: "photo") { choosingPhoto = true }
+                        Button("Position Photo", systemImage: "crop") { framingPhoto = true }
+                    }
+                    if model.background != .none {
+                        LabeledContent("Dim") {
+                            Slider(value: Binding(get: { model.backgroundLook.dim },
+                                                  set: { model.backgroundLook = BackgroundLook(dim: $0, blur: model.backgroundLook.blur) }),
+                                   in: BackgroundLook.dims)
+                                .accessibilityIdentifier("settings-dim")
+                        }
+                    }
+                    if model.background == .photo {
+                        LabeledContent("Blur") {
+                            Slider(value: Binding(get: { model.backgroundLook.blur },
+                                                  set: { model.backgroundLook = BackgroundLook(dim: model.backgroundLook.dim, blur: $0) }),
+                                   in: BackgroundLook.blurs)
+                                .accessibilityIdentifier("settings-blur")
+                        }
                     }
                 }
                 Section {
@@ -86,6 +104,7 @@ struct SettingsView: View {
                 }
             }
             .task { export = model.exportOPML() }
+            .fullScreenCover(isPresented: $framingPhoto) { PhotoFramer() }
             .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
             .onChange(of: photo) { _, item in
                 guard let item else { return }
