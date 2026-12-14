@@ -77,7 +77,8 @@ jobs:
 
       # toplevel: a cached pass would otherwise leave the xcresult remote.
       # Functional runs build unoptimized, which compiles minutes faster, and
-      # skip the cost tests, which assert nothing; a measure run is the reverse.
+      # skip the cost tests, whose flow SettingsUITests already covers; a measure
+      # run is the reverse.
       - name: Run podcasts UI tests with bazel
         env:
           MEASURE: ${{ inputs.measure }}
@@ -125,6 +126,8 @@ jobs:
           chmod -R u+w "$writable_bundle"
           mkdir -p "$attachments" "$screenshots"
           xcrun xcresulttool export attachments --path "$writable_bundle" --output-path "$attachments"
+          # A passing measure run attaches nothing.
+          [ -f "$attachments/manifest.json" ] || exit 0
           jq -r '.[] | .attachments[]? | select(.suggestedHumanReadableName | contains("Podcasts-")) |
               [.exportedFileName, (.suggestedHumanReadableName | capture("(?<name>Podcasts-[0-9]+-[a-z-]+)").name)] | @tsv' \
             "$attachments/manifest.json" | while IFS=$'\t' read -r file name; do
