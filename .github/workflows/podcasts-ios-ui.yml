@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       measure:
-        description: Run only BackgroundCostUITests, optimized, and report their CPU
+        description: Run only BackgroundCostUITests and report their CPU
         type: boolean
         default: false
 
@@ -76,20 +76,19 @@ jobs:
         run: scripts/boot-ios-simulator "iPhone 17" 27.0
 
       # toplevel: a cached pass would otherwise leave the xcresult remote.
-      # Functional runs build unoptimized, which compiles minutes faster, and
-      # skip the cost tests, whose flow SettingsUITests already covers; a measure
-      # run is the reverse.
+      # Functional runs skip the cost tests, whose flow SettingsUITests already
+      # covers; a measure run runs only them.
       - name: Run podcasts UI tests with bazel
         env:
           MEASURE: ${{ inputs.measure }}
         run: |
           if [ "$MEASURE" = true ]; then
-            mode=(--compilation_mode=opt --test_filter=BackgroundCostUITests)
+            filter=BackgroundCostUITests
           else
-            mode=(--compilation_mode=fastbuild --test_filter=-BackgroundCostUITests)
+            filter=-BackgroundCostUITests
           fi
           bazel test //domains/media/apps/podcasts_ios:PodcastsUITests \
-            "${mode[@]}" \
+            --test_filter="$filter" \
             --remote_download_outputs=toplevel \
             --test_timeout=1800 \
             --ios_minimum_os=26.0 \

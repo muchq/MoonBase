@@ -3,7 +3,7 @@ import XCTest
 /// The CPU time each background costs the app process over 5 s on the
 /// library, in the simulator. Compositing (the scrim, any blur) happens in the
 /// render server and isn't counted. Only a "measure" dispatch of the podcasts
-/// workflow runs these, optimized, and prints the numbers; nothing gates on
+/// workflow runs these and prints the numbers; nothing gates on
 /// them. A device's energy number needs Instruments on hardware.
 final class BackgroundCostUITests: XCTestCase {
     override func setUpWithError() throws {
