@@ -10,6 +10,7 @@ public enum Changelog {
         Release(version: "0.1.15", notes: [
             "The library title and menu stay put while refreshing.",
             "Folder covers fit inside their tiles.",
+            "Long-press a podcast to file it in one tap.",
         ]),
         Release(version: "0.1.14", notes: ["Unsubscribing asks first."]),
         Release(version: "0.1.13", notes: [

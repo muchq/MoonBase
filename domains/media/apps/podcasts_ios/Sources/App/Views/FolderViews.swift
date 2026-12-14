@@ -131,28 +131,37 @@ struct PodcastActions: View {
     let podcast: Podcast
 
     var body: some View {
-        MoveToFolderMenu(podcast: podcast)
+        // The folders sit in the menu itself: a submenu's first tap can be dropped
+        // while a long-press menu is still appearing.
+        Section("Move to Folder") { FolderChoices(podcast: podcast) }
         Button("Unsubscribe", systemImage: "trash", role: .destructive) { model.unsubscribing = podcast }
     }
 }
 
-/// Files a podcast in one folder, a new one, or none.
+/// Files a podcast in one folder, a new one, or none, as a submenu.
 struct MoveToFolderMenu: View {
+    let podcast: Podcast
+
+    var body: some View {
+        Menu("Move to Folder", systemImage: "folder") { FolderChoices(podcast: podcast) }
+    }
+}
+
+/// One button per folder, then New Folder and, for a filed podcast, Remove.
+private struct FolderChoices: View {
     @Environment(AppModel.self) private var model
     let podcast: Podcast
 
     var body: some View {
-        Menu("Move to Folder", systemImage: "folder") {
-            ForEach(model.folders) { folder in
-                Button(folder.name, systemImage: podcast.folderID == folder.id ? "checkmark" : "folder") {
-                    model.move(podcast, to: folder.id)
-                }
-                .disabled(podcast.folderID == folder.id)
+        ForEach(model.folders) { folder in
+            Button(folder.name, systemImage: podcast.folderID == folder.id ? "checkmark" : "folder") {
+                model.move(podcast, to: folder.id)
             }
-            Button("New Folder…", systemImage: "folder.badge.plus") { model.requestNewFolder(for: podcast) }
-            if podcast.folderID != nil {
-                Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
-            }
+            .disabled(podcast.folderID == folder.id)
+        }
+        Button("New Folder…", systemImage: "folder.badge.plus") { model.requestNewFolder(for: podcast) }
+        if podcast.folderID != nil {
+            Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
         }
     }
 }
