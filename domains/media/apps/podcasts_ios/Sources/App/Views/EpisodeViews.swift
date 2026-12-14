@@ -70,7 +70,7 @@ struct EpisodeSheet: View {
                 action("Mark Played", "checkmark.circle") { model.setPlayed(true, episode) }
             }
             if model.player.upNext.contains(episode.id) {
-                action("In Up Next", "text.badge.checkmark") { model.player.removeFromUpNext(episode.id) }
+                action("Remove from Up Next", "text.badge.minus") { model.player.removeFromUpNext(episode.id) }
             } else if model.player.current?.id != episode.id {
                 action("Play Next", "text.line.first.and.arrowtriangle.forward") { model.player.playNext(episode) }
             }

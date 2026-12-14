@@ -27,6 +27,15 @@ class PlayerFixture: XCTestCase {
         player = makePlayer()
     }
 
+    /// One episode in a podcast of its own.
+    func addPodcast(episode title: String) throws -> Episode {
+        let id = try library.addPodcast(feedURL: URL(string: "https://x.test/\(title)")!, title: nil)
+        let episode = ParsedEpisode(guid: title, title: title, summary: nil, audioURL: URL(string: "https://x.test/\(title).mp3")!,
+                                    audioType: nil, audioLength: nil, duration: 3600, publishedAt: nil, artworkURL: nil, transcripts: [])
+        try library.apply(ParsedFeed(title: title, episodes: [episode]), to: id, validators: Validators(), at: now)
+        return try library.episodes(podcastID: id)[0]
+    }
+
     /// Another launch over the same library.
     func makePlayer() -> Player {
         Player(library: library, engine: engine, now: { [unowned self] in now })
@@ -57,6 +66,7 @@ final class UpNextTests: PlayerFixture {
     func testTheCurrentEpisodeIsNotQueuedBehindItself() throws {
         try player.play(a)
         player.playNext(a)
+        player.playLast(a)
         XCTAssertEqual(try upNextTitles(), [])
     }
 
@@ -65,6 +75,8 @@ final class UpNextTests: PlayerFixture {
         player.playLast(b)
         try player.play(b)
         XCTAssertEqual(try upNextTitles(), ["a"])
+        player = makePlayer()
+        XCTAssertEqual(try upNextTitles(), ["a"], "and stays off it")
     }
 
     func testFinishingPlaysTheNextEpisodeFromWhereItWasLeft() throws {
@@ -109,6 +121,8 @@ final class UpNextTests: PlayerFixture {
         XCTAssertEqual(try upNextTitles(), ["a", "c", "b"], "SwiftUI counts the destination before the move")
         player.removeFromUpNext(a.id)
         XCTAssertEqual(try upNextTitles(), ["c", "b"])
+        player = makePlayer()
+        XCTAssertEqual(try upNextTitles(), ["c", "b"], "kept across launches")
     }
 
     func testTheQueueIsKeptAcrossLaunches() throws {
@@ -124,5 +138,44 @@ final class UpNextTests: PlayerFixture {
         player.playLast(b)
         _ = try library.remove(podcastID: a.podcastID)
         XCTAssertEqual(try upNextTitles(), [])
+    }
+
+    /// The list's rows are what `onMove` counts.
+    func testReorderingAfterAQueuedEpisodeHasGone() throws {
+        let gone = try addPodcast(episode: "gone")
+        player.playLast(gone)
+        player.playLast(a)
+        player.playLast(b)
+        _ = try library.remove(podcastID: gone.podcastID)
+        XCTAssertEqual(try upNextTitles(), ["a", "b"])
+        player.moveUpNext(from: IndexSet(integer: 1), to: 0)
+        XCTAssertEqual(try upNextTitles(), ["b", "a"])
+    }
+
+    /// Episode ids are reused, so a removed podcast's would come back as
+    /// another podcast's episodes.
+    func testRemovingAPodcastTakesItsEpisodesOffTheQueue() throws {
+        let gone = try addPodcast(episode: "gone")
+        player.playLast(gone)
+        player.playLast(a)
+        try player.play(gone)
+        try player.forgetPodcast(gone.podcastID)
+        _ = try library.remove(podcastID: gone.podcastID)
+        XCTAssertNil(player.current, "nor is it playing")
+        let newcomer = try addPodcast(episode: "newcomer")
+        XCTAssertEqual(newcomer.id, gone.id, "the premise: SQLite reuses the id")
+        XCTAssertEqual(try upNextTitles(), ["a"])
+    }
+
+    /// Play after the end moves on rather than starting the finished one over.
+    func testPlayingAfterSleepingAtTheEndPlaysWhatIsNext() throws {
+        try player.play(a)
+        player.playLast(b)
+        player.sleepAtEndOfEpisode()
+        player.didFinish()
+        player.togglePlayPause()
+        XCTAssertEqual(player.current?.id, b.id)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertTrue(try library.episode(id: a.id)!.isPlayed)
     }
 }

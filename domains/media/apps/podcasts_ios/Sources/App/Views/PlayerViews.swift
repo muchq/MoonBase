@@ -165,7 +165,7 @@ struct SleepTimerMenu: View {
         } label: {
             switch timer {
             case .at(let deadline):
-                Label { Text(deadline, style: .timer).monospacedDigit() } icon: { Image(systemName: "moon.zzz.fill") }
+                Label { Text(timerInterval: Date.now...max(deadline, .now), countsDown: true).monospacedDigit() } icon: { Image(systemName: "moon.zzz.fill") }
             case .endOfEpisode:
                 Label("End", systemImage: "moon.zzz.fill")
             case nil:

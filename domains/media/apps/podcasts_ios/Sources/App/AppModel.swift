@@ -84,7 +84,8 @@ final class AppModel {
         engine.onTick = { [weak self] in MainActor.assumeIsolated { self?.tick() } }
         engine.onFinish = { [weak self] in MainActor.assumeIsolated { self?.didFinish() } }
         player.source = { [downloads] in downloads.playableURL(for: $0) }
-        downloads.protected = { [player] in Set([player.current?.id].compactMap { $0 }) }
+        // Queued episodes are kept for listening offline.
+        downloads.protected = { [player] in Set([player.current?.id].compactMap { $0 } + player.upNext) }
         transport.attach(downloads)
         // Where the last session left off, paused.
         try? player.restore()
@@ -170,11 +171,9 @@ final class AppModel {
     }
 
     func unsubscribe(_ podcast: Podcast) {
-        if player.current?.podcastID == podcast.id {
-            player.unload()
-            nowPlaying?.update()
-        }
         do {
+            try player.forgetPodcast(podcast.id)
+            nowPlaying?.update()
             try downloads.removePodcast(podcast.id)
         } catch {
             errorMessage = "Couldn't unsubscribe: \(error.localizedDescription)"

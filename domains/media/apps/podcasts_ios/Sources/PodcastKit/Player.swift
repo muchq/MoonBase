@@ -155,6 +155,14 @@ public final class Player {
         setUpNext(upNext.filter { $0 != episode.id } + [episode.id])
     }
 
+    /// Before its podcast is removed: episode ids are reused, so its queued
+    /// ids would come back as another podcast's episodes.
+    public func forgetPodcast(_ podcastID: Int64) throws {
+        if current?.podcastID == podcastID { unload() }
+        let ids = Set(try library.episodes(podcastID: podcastID).map(\.id))
+        setUpNext(upNext.filter { !ids.contains($0) })
+    }
+
     public func removeFromUpNext(_ id: Int64) {
         setUpNext(upNext.filter { $0 != id })
     }
@@ -169,9 +177,12 @@ public final class Player {
         setUpNext(rest)
     }
 
-    /// The queue's episodes that still exist.
+    /// The queue's episodes that still exist; those that don't are dropped,
+    /// so these are the rows `moveUpNext` counts.
     public func upNextEpisodes() throws -> [Episode] {
-        try upNext.compactMap { try library.episode(id: $0) }
+        let episodes = try upNext.compactMap { try library.episode(id: $0) }
+        if episodes.count != upNext.count { setUpNext(episodes.map(\.id)) }
+        return episodes
     }
 
     private func setUpNext(_ ids: [Int64]) {
@@ -205,18 +216,21 @@ public final class Player {
     }
 
     public func pause() {
+        if sleepRemaining == 0 { sleepTimer = nil }
         engine.pause()
         isPlaying = false
         savePosition()
     }
 
-    /// After the end, play starts the episode over.
+    /// After the end, play moves on to what is queued, or else starts the
+    /// episode over.
     public func togglePlayPause() {
         guard let current else { return }
         if isPlaying {
             pause()
         } else if current.isPlayed {
-            try? play(current)
+            playNextQueued()
+            if self.current?.id == current.id { try? play(current) }
         } else {
             resume()
         }

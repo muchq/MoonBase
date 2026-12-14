@@ -73,4 +73,23 @@ final class SleepTimerTests: PlayerFixture {
         player.tick()
         XCTAssertFalse(player.isPlaying)
     }
+
+    func testATimedSleepStillPlaysWhatIsNext() throws {
+        try player.play(a)
+        player.playLast(b)
+        player.setSleepTimer(minutes: 15)
+        player.didFinish()
+        XCTAssertEqual(player.current?.id, b.id)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertNotNil(player.sleepRemaining)
+    }
+
+    /// No tick comes while paused, so pausing is when a spent timer goes.
+    func testPausingAfterTheTimeForgetsTheTimer() throws {
+        try player.play(a)
+        player.setSleepTimer(minutes: 5)
+        now += 301
+        player.pause()
+        XCTAssertNil(player.sleepTimer)
+    }
 }
