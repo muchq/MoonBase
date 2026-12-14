@@ -77,18 +77,23 @@ jobs:
 
       # toplevel: a cached pass would otherwise leave the xcresult remote.
       # Functional runs skip the cost tests, whose flow SettingsUITests already
-      # covers; a measure run runs only them.
+      # covers, and split the suite across two simulator clones: each test pays
+      # about 17 s to launch and attach before its first tap. A measure run runs
+      # only the cost tests, on one simulator so nothing competes for the CPU.
       - name: Run podcasts UI tests with bazel
         env:
           MEASURE: ${{ inputs.measure }}
         run: |
           if [ "$MEASURE" = true ]; then
             filter=BackgroundCostUITests
+            parallel=()
           else
             filter=-BackgroundCostUITests
+            parallel=(-parallel-testing-enabled YES -parallel-testing-worker-count 2)
           fi
           bazel test //domains/media/apps/podcasts_ios:PodcastsUITests \
             --test_filter="$filter" \
+            "${parallel[@]/#/--test_arg=--xcodebuild_args=}" \
             --remote_download_outputs=toplevel \
             --test_timeout=1800 \
             --ios_minimum_os=26.0 \
@@ -108,7 +113,7 @@ jobs:
             echo
             echo '```text'
             awk '/Test Suite .All tests. (started|passed|failed) at/ ||
-                 /Test Case .* (passed|failed) \(/ ||
+                 /Test [Cc]ase .* (passed|failed) / ||
                  /Test timed out/' "$log"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
