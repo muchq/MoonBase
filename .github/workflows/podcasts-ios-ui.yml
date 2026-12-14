@@ -92,11 +92,11 @@ jobs:
           fi
           bazel test //domains/media/apps/podcasts_ios:PodcastsUITests \
             --test_filter="$filter" \
-            --swiftcopt=-Rmodule-interface-rebuild \
-            --swiftcopt=-Xcc --swiftcopt=-Rmodule-build \
-            --swiftcopt=-driver-time-compilation \
-            --swiftcopt=-Xfrontend --swiftcopt=-warn-long-function-bodies=500 \
-            --swiftcopt=-Xfrontend --swiftcopt=-warn-long-expression-type-checking=500 \
+            --@rules_swift//swift:copt=-Rmodule-interface-rebuild \
+            --@rules_swift//swift:copt=-Xcc --@rules_swift//swift:copt=-Rmodule-build \
+            --@rules_swift//swift:copt=-driver-time-compilation \
+            --@rules_swift//swift:copt=-Xfrontend --@rules_swift//swift:copt=-warn-long-function-bodies=500 \
+            --@rules_swift//swift:copt=-Xfrontend --@rules_swift//swift:copt=-warn-long-expression-type-checking=500 \
             --remote_download_outputs=toplevel \
             --test_timeout=1800 \
             --ios_minimum_os=26.0 \
