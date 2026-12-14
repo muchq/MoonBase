@@ -168,11 +168,12 @@ final class AppModel {
     }
 
     func refreshAll() async {
+        // The demo is offline; `-demoRefresh` shows a refresh as long as a real one can take, for UI tests.
+        if isDemo && !ProcessInfo.processInfo.arguments.contains("-demoRefresh") { return }
         guard !isRefreshing else { return }
         isRefreshing = true
         if isDemo {
-            // Offline. `-demoRefresh` shows one as long as a real refresh can take, for UI tests.
-            if ProcessInfo.processInfo.arguments.contains("-demoRefresh") { try? await Task.sleep(for: .seconds(8)) }
+            try? await Task.sleep(for: .seconds(8))
             isRefreshing = false
             return
         }
