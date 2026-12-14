@@ -171,8 +171,8 @@ final class AppModel {
         guard !isRefreshing else { return }
         isRefreshing = true
         if isDemo {
-            // Offline, but shown as a refresh is, so UI tests see one.
-            try? await Task.sleep(for: .seconds(3))
+            // Offline. `-demoRefresh` shows one as long as a real refresh can take, for UI tests.
+            if ProcessInfo.processInfo.arguments.contains("-demoRefresh") { try? await Task.sleep(for: .seconds(8)) }
             isRefreshing = false
             return
         }
