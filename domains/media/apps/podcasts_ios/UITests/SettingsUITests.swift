@@ -119,10 +119,11 @@ final class SettingsUITests: XCTestCase {
         capture("25-photo-framed")
         openMenu(app, "Settings")
         XCTAssertTrue(dim.waitForExistence(timeout: 5))
-        XCTAssertEqual(dim.value as? String, "100%", "dim kept")
         // A slider drag lands near, not exactly on, the position asked for.
-        let blur = Int((app.sliders["settings-blur"].value as? String ?? "").dropLast()) ?? -1
-        XCTAssertTrue((20...30).contains(blur), "blur kept: \(blur)%")
+        let dimmed = Int((dim.value as? String ?? "").dropLast()) ?? -1
+        XCTAssertTrue((84...85).contains(dimmed), "dim kept: \(dimmed)%")
+        let blur = Int((app.sliders["settings-blur"].value as? String ?? "").split(separator: " ").first ?? "") ?? -1
+        XCTAssertTrue((4...8).contains(blur), "blur kept: \(blur) points")
         app.buttons["Position Photo"].tap()
         XCTAssertTrue(framer.waitForExistence(timeout: 5))
         XCTAssertEqual(framer.value as? String, framed, "kept")

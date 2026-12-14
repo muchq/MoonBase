@@ -77,6 +77,7 @@ struct SettingsView: View {
                                                   set: { model.backgroundLook = BackgroundLook(dim: $0, blur: model.backgroundLook.blur) }),
                                    in: BackgroundLook.dims) { editing in if !editing { model.keepBackgroundLook() } }
                                 .accessibilityIdentifier("settings-dim")
+                                .accessibilityValue("\(Int((model.backgroundLook.dim * 100).rounded()))%")
                         }
                     }
                     if model.background == .photo {
@@ -85,6 +86,7 @@ struct SettingsView: View {
                                                   set: { model.backgroundLook = BackgroundLook(dim: model.backgroundLook.dim, blur: $0) }),
                                    in: BackgroundLook.blurs) { editing in if !editing { model.keepBackgroundLook() } }
                                 .accessibilityIdentifier("settings-blur")
+                                .accessibilityValue("\(Int(model.backgroundLook.blur.rounded())) points")
                         }
                     }
                 }
