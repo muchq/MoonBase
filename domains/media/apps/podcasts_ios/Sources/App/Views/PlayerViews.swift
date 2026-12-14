@@ -102,7 +102,7 @@ struct PlayerView: View {
                         Text(model.player.speed.formatted(.number.precision(.fractionLength(0...1))) + "×")
                             .font(.headline.monospacedDigit())
                     }
-                    SleepTimerMenu()
+                    SleepTimerButton()
                     Button("Transcript", systemImage: "text.quote") { showingTranscript = true }
                         .labelStyle(.iconOnly)
                     Button("Up Next", systemImage: "list.bullet") { showingUpNext = true }
@@ -149,7 +149,7 @@ struct PlayerView: View {
 }
 
 /// Off, a few minutes, or the end of the episode. Shows the time left.
-struct SleepTimerMenu: View {
+struct SleepTimerButton: View {
     @Environment(AppModel.self) private var model
 
     @State private var choosing = false
