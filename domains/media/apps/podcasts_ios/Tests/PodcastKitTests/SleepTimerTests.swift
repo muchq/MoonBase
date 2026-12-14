@@ -92,4 +92,55 @@ final class SleepTimerTests: PlayerFixture {
         player.pause()
         XCTAssertNil(player.sleepTimer)
     }
+
+    /// The timer and the end of the media can land together: the end does not
+    /// wake what the timer put to sleep.
+    func testTheEndArrivingJustAfterATimedSleepStaysAsleep() throws {
+        try player.play(a)
+        player.playLast(b)
+        player.setSleepTimer(minutes: 5)
+        now += 300
+        engine.currentTime = 3600
+        player.tick()
+        player.didFinish()
+        XCTAssertEqual(player.current?.id, a.id)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(try upNextTitles(), ["b"])
+    }
+
+    /// Marked played in its last seconds, but not over: play carries on.
+    func testPlayInAnEpisodesLastSecondsResumesIt() throws {
+        try player.play(a)
+        player.playLast(b)
+        player.sleepAtEndOfEpisode()
+        engine.currentTime = 3590
+        player.tick()
+        player.pause()
+        engine.loaded = nil
+        player.togglePlayPause()
+        XCTAssertEqual(player.current?.id, a.id)
+        XCTAssertNil(engine.loaded, "not reloaded from the start")
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.sleepTimer, .endOfEpisode)
+        XCTAssertEqual(try upNextTitles(), ["b"])
+    }
+
+    func testTheNextEpisodesLastSecondsAreNotTakenForTheEnd() throws {
+        try player.play(a)
+        player.didFinish()
+        try player.play(b)
+        player.playLast(c)
+        engine.currentTime = 3590
+        player.tick()
+        player.pause()
+        player.togglePlayPause()
+        XCTAssertEqual(player.current?.id, b.id)
+    }
+
+    func testUnloadingCancelsTheTimer() throws {
+        try player.play(a)
+        player.setSleepTimer(minutes: 30)
+        player.unload()
+        XCTAssertNil(player.sleepTimer)
+    }
 }

@@ -48,6 +48,9 @@ public final class Player {
     /// Where an episode's audio is loaded from: its download, or the stream.
     @ObservationIgnored public var source: (Episode) -> URL = { $0.audioURL }
     @ObservationIgnored private var loadedURL: URL?
+    /// The media ran out. `tick` marks an episode played in its last seconds,
+    /// before this.
+    @ObservationIgnored private var reachedEnd = false
     @ObservationIgnored private let library: Library
     @ObservationIgnored private let engine: AudioEngine
     @ObservationIgnored private let now: () -> Date
@@ -80,6 +83,7 @@ public final class Player {
             fresh.playedAt = nil
             fresh.position = 0
         }
+        reachedEnd = false
         current = fresh
         try library.setSetting(Self.nowPlayingKey, to: String(fresh.id))
         load(fresh, at: fresh.position)
@@ -211,6 +215,7 @@ public final class Player {
     /// Saves progress and forgets the episode, e.g. when its podcast is removed.
     public func unload() {
         pause()
+        sleepTimer = nil
         current = nil
         try? library.setSetting(Self.nowPlayingKey, to: nil)
     }
@@ -228,7 +233,7 @@ public final class Player {
         guard let current else { return }
         if isPlaying {
             pause()
-        } else if current.isPlayed {
+        } else if reachedEnd {
             playNextQueued()
             if self.current?.id == current.id { try? play(current) }
         } else {
@@ -273,9 +278,12 @@ public final class Player {
     }
 
     /// The engine reached the end of the media.
+    /// Not playing by then, a sleep timer stopped it: that holds.
     public func didFinish() {
+        let wasPlaying = isPlaying
         isPlaying = false
         guard var episode = current else { return }
+        reachedEnd = true
         let date = now()
         try? library.setPlayed(at: date, episodeID: episode.id)
         episode.playedAt = date
@@ -285,7 +293,7 @@ public final class Player {
             sleepTimer = nil
             return
         }
-        playNextQueued()
+        if wasPlaying { playNextQueued() }
     }
 
     /// Drops what has gone or been played meanwhile.
