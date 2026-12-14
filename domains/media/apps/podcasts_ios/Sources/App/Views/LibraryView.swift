@@ -127,7 +127,14 @@ struct LibraryView: View {
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 0, height: 0) }
                 ToolbarItem(placement: .topBarLeading) {
                     HStack(spacing: 10) {
+                        // On the icon, not beside the title: a wider bar
+                        // folds the title and menu into an overflow button.
                         AppIconImage(size: 34)
+                            .overlay {
+                                if model.isRefreshing {
+                                    ProgressView().accessibilityIdentifier("library-refreshing")
+                                }
+                            }
                         Text("TippyCasts").font(.largeTitle.bold()).fixedSize()
                     }
                     .accessibilityElement(children: .combine)
@@ -135,9 +142,6 @@ struct LibraryView: View {
                     .accessibilityIdentifier("library-title")
                 }
                 .sharedBackgroundVisibility(.hidden)
-                ToolbarItemGroup(placement: .topBarLeading) {
-                    if model.isRefreshing { ProgressView() }
-                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Menu {
                         Button(layout == .grid ? "View as List" : "View as Grid",

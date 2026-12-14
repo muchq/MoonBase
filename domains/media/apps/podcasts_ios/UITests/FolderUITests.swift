@@ -121,7 +121,7 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Slow Cooking", in: app).waitForExistence(timeout: 10))
         text("Slow Cooking", in: app).press(forDuration: 1.0)
         XCTAssertTrue(app.buttons["Unsubscribe"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Move to Folder"].exists)
+        XCTAssertTrue(app.buttons["New Folder…"].exists)
         capture("08-podcast-menu")
         app.buttons["Unsubscribe"].tap()
         XCTAssertTrue(text("Its episodes, downloads and listening history go too.", in: app).waitForExistence(timeout: 5),
@@ -131,6 +131,18 @@ final class FolderUITests: XCTestCase {
         app.buttons["Unsubscribe"].tap()
         XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
+    }
+
+    /// The long-press menu lists the folders: no submenu, whose first tap iOS can drop
+    /// while the menu is still appearing.
+    func testTheLongPressMenuFilesAPodcastInOneTap() {
+        let app = launch()
+
+        XCTAssertTrue(text("Slow Cooking", in: app).waitForExistence(timeout: 10))
+        text("Slow Cooking", in: app).press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), "folders are in the menu itself")
+        app.buttons["Tech"].tap()
+        XCTAssertTrue(text("Slow Cooking", in: app).waitForNonExistence(timeout: 5), "filed podcasts leave the unfiled list")
     }
 
     /// A swipe asks, like the menu; the row isn't swept away before the answer.
@@ -186,7 +198,8 @@ final class FolderUITests: XCTestCase {
             miss.lifetime = .keepAlways
             add(miss)
             if menu {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+                // A tap on the status bar doesn't close it; one below the list does.
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
                 XCTAssertTrue(waitUntil { element.isHittable }, "the context menu never closed")
             }
         }

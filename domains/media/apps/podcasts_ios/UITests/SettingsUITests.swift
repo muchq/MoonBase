@@ -17,6 +17,31 @@ final class SettingsUITests: XCTestCase {
         capture("18-library-title")
     }
 
+    /// The refresh at every launch leaves the bar's shape alone. It passed with the spinner
+    /// beside the title too: it pins the shape, not the device-only fold.
+    func testTheTitleAndMenuStayWhileRefreshing() {
+        let app = launch(["-demoRefresh"])
+        let title = app.descendants(matching: .any)["library-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["library-refreshing"].waitForExistence(timeout: 5), "refreshing")
+        capture("31-refreshing")
+        XCTAssertTrue(title.isHittable, "title folded away while refreshing")
+        XCTAssertTrue(app.buttons["library-menu"].isHittable, "menu folded away while refreshing")
+    }
+
+    /// The refresh at every launch can end with the menu open; the menu still works.
+    func testTheMenuStillWorksWhenARefreshEndsUnderIt() {
+        let app = launch(["-demoRefresh"])
+        let refreshing = app.descendants(matching: .any)["library-refreshing"]
+        XCTAssertTrue(refreshing.waitForExistence(timeout: 10), "the launch refresh")
+        app.buttons["library-menu"].tap()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(refreshing.waitForNonExistence(timeout: 15), "the refresh never ended")
+        XCTAssertTrue(app.buttons["Settings"].isHittable, "the menu broke when the refresh ended")
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["Import OPML"].waitForExistence(timeout: 5), "Settings didn't open")
+    }
+
     /// One title, large and leading, level with the menu: no system title, large or inline, beside it.
     func testTheLibraryTitleAppearsOnceAtTheLeadingEdge() {
         let app = launch()
@@ -163,6 +188,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 5))
         app.buttons[item].tap()
     }
+
 
     /// The seeded demo library, animations off.
     private func launch(_ extra: [String] = []) -> XCUIApplication {

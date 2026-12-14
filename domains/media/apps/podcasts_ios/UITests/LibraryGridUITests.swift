@@ -24,6 +24,61 @@ final class LibraryGridUITests: XCTestCase {
         capture("14-folder-grid")
     }
 
+    /// A folder's covers and name fit inside its tile: the strip just inside the
+    /// tile's top edge is bare tile, and the covers start below it.
+    func testAFoldersCoversFitInsideItsTile() throws {
+        let app = launchGrid()
+
+        let tile = app.buttons["News, folder, 3 podcasts"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
+        let image = tile.screenshot().image
+        XCTAssertGreaterThan(try colouredPixels(in: image, atY: image.size.height * 0.25), 0, "no covers to see")
+        XCTAssertEqual(try colouredPixels(in: image, atY: 4), 0, "a cover reaches the tile's top edge")
+    }
+
+    /// A cover's long-press menu files it in one tap, as a row's does.
+    func testTheLongPressMenuFilesAPodcastInOneTap() {
+        let app = launchGrid()
+
+        app.buttons["Night Sky"].press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), "folders are in the menu itself")
+        app.buttons["Tech"].tap()
+        XCTAssertTrue(app.buttons["Night Sky"].waitForNonExistence(timeout: 5), "filed podcasts leave the unfiled grid")
+        XCTAssertTrue(app.buttons["Tech, folder, 3 podcasts"].exists)
+    }
+
+    private func launchGrid() -> XCUIApplication {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launch()
+        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        app.buttons["library-menu"].tap()
+        app.buttons["View as Grid"].tap()
+        XCTAssertTrue(app.buttons["Night Sky"].waitForExistence(timeout: 5))
+        return app
+    }
+
+    /// Pixels on one row, clear of the rounded corners, that are colour rather than grey.
+    private func colouredPixels(in image: UIImage, atY y: CGFloat) throws -> Int {
+        let cg = try XCTUnwrap(image.cgImage)
+        let (width, height) = (cg.width, cg.height)
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        let scale = CGFloat(width) / image.size.width
+        let row = Int(y * scale)
+        let inset = Int(16 * scale)
+        return (inset..<(width - inset)).filter { x in
+            let i = (row * width + x) * 4
+            let channels = bytes[i..<i + 3].map(Int.init)
+            return channels.max()! - channels.min()! > 40
+        }.count
+    }
+
     private func capture(_ screen: String) {
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "settle")], timeout: 1)
         let attachment = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")

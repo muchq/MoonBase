@@ -40,28 +40,32 @@ struct ShelfGrid: View {
 struct FolderTile: View {
     let entry: Shelf.Entry
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 2)
-
     var body: some View {
         RoundedRectangle(cornerRadius: 12)
             .fill(.quaternary)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 VStack(spacing: 6) {
-                    LazyVGrid(columns: columns, spacing: 6) {
-                        ForEach(0..<4, id: \.self) { slot in
-                            if slot < entry.cover.count {
-                                Artwork(url: entry.cover[slot].artworkURL)
-                            } else {
-                                Color.clear.aspectRatio(1, contentMode: .fit)
-                            }
-                        }
+                    // The covers take a square of what the name leaves, so all of it fits the tile.
+                    Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                        GridRow { cover(0); cover(1) }
+                        GridRow { cover(2); cover(3) }
                     }
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     Text(entry.folder.name).font(.caption.weight(.semibold)).lineLimit(1)
                 }
                 .padding(10)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(entry.folder.name), folder, \(entry.podcasts.count) podcasts")
+    }
+
+    @ViewBuilder private func cover(_ slot: Int) -> some View {
+        if slot < entry.cover.count {
+            Artwork(url: entry.cover[slot].artworkURL)
+        } else {
+            Color.clear.aspectRatio(1, contentMode: .fit)
+        }
     }
 }
