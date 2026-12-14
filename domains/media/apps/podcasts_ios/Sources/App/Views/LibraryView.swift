@@ -66,7 +66,7 @@ struct LibraryView: View {
                                     }
                                     .contextMenu { PodcastActions(podcast: podcast) }
                                     .swipeActions {
-                                        Button("Unsubscribe", role: .destructive) { model.unsubscribing = podcast }
+                                        Button("Unsubscribe") { model.unsubscribing = podcast }.tint(.red)
                                     }
                                 }
                             }

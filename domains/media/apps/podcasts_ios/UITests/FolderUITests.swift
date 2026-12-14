@@ -133,6 +133,24 @@ final class FolderUITests: XCTestCase {
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
     }
 
+    /// A swipe asks, like the menu; the row isn't swept away before the answer.
+    func testCancellingAnUnsubscribeKeepsThePodcast() {
+        let app = launch()
+
+        XCTAssertTrue(text("Slow Cooking", in: app).waitForExistence(timeout: 10))
+        text("Slow Cooking", in: app).swipeLeft()
+        app.buttons["Unsubscribe"].tap()
+        XCTAssertTrue(text("Its episodes, downloads and listening history go too.", in: app).waitForExistence(timeout: 5))
+        // iOS may anchor the dialog without a Cancel button; a tap outside cancels it too.
+        if app.buttons["Cancel"].exists {
+            app.buttons["Cancel"].tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+        }
+        XCTAssertTrue(waitUntil { !text("Its episodes, downloads and listening history go too.", in: app).exists })
+        XCTAssertTrue(text("Slow Cooking", in: app).isHittable)
+    }
+
     func testLongPressingAFolderOffersItsActions() {
         let app = launch()
 
