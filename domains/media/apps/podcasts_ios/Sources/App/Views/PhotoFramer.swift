@@ -8,9 +8,12 @@ struct PhotoFramer: View {
     @Environment(\.dismiss) private var dismiss
     @State private var image: UIImage?
     @State private var framing = PhotoFraming()
-    /// The gestures report totals; the framing moves by each step.
+    /// The gestures report totals; the framing moves by each step. A gesture
+    /// the system cancels never ends, so a new start point resets the totals.
     @State private var dragged = CGSize.zero
+    @State private var dragStart: CGPoint?
     @State private var pinched = 1.0
+    @State private var pinchStart: CGPoint?
 
     var body: some View {
         NavigationStack {
@@ -27,19 +30,21 @@ struct PhotoFramer: View {
                 .gesture(DragGesture()
                     .onChanged { value in
                         guard let image else { return }
+                        if value.startLocation != dragStart { (dragStart, dragged) = (value.startLocation, .zero) }
                         let step = (dx: Double(value.translation.width - dragged.width),
                                     dy: Double(value.translation.height - dragged.height))
                         framing = framing.dragged(by: step, image: (Double(image.size.width), Double(image.size.height)),
                                                   in: (Double(geometry.size.width), Double(geometry.size.height)))
                         dragged = value.translation
                     }
-                    .onEnded { _ in dragged = .zero })
+                    .onEnded { _ in dragStart = nil })
                 .simultaneousGesture(MagnifyGesture()
                     .onChanged { value in
+                        if value.startLocation != pinchStart { (pinchStart, pinched) = (value.startLocation, 1) }
                         framing = framing.zoomed(by: value.magnification / pinched)
                         pinched = value.magnification
                     }
-                    .onEnded { _ in pinched = 1 })
+                    .onEnded { _ in pinchStart = nil })
             }
             .ignoresSafeArea()
             .accessibilityElement()
