@@ -58,10 +58,13 @@ struct Artwork: View {
 
     /// Decoded covers kept in memory, by bytes; on a miss, from disk, else the feed.
     static let cache = ArtworkCache<Loaded>(budget: 64 << 20, cost: { $0.bytes }) { key in
-        if let data = store.data(key.url, pixels: key.pixels),
-           let image = await UIImage(data: data)?.byPreparingForDisplay() {
-            return Loaded(image: image)
-        }
+        await store.image(key.url, pixels: key.pixels,
+                          decode: { await UIImage(data: $0)?.byPreparingForDisplay().map { Loaded(image: $0) } },
+                          fetch: { await fetch(key) })
+    }
+
+    /// Scaled to `key.pixels`, with bytes to keep: JPEG, or PNG if it has transparency.
+    nonisolated private static func fetch(_ key: ArtworkCache<Loaded>.Key) async -> (image: Loaded, data: Data?)? {
         guard let (bytes, response) = try? await URLSession.shared.bytes(from: key.url),
               (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
               response.expectedContentLength <= Artwork.maxBytes,
@@ -79,9 +82,7 @@ struct Artwork: View {
               ] as CFDictionary)
         else { return nil }
         let image = UIImage(cgImage: thumbnail)
-        if let jpeg = image.jpegData(compressionQuality: 0.85) {
-            store.store(jpeg, key.url, pixels: key.pixels)
-        }
-        return Loaded(image: image)
+        let opaque = [CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(thumbnail.alphaInfo)
+        return (Loaded(image: image), opaque ? image.jpegData(compressionQuality: 0.85) : image.pngData())
     }
 }
