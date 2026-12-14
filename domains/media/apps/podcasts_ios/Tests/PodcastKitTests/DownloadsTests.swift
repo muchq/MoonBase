@@ -279,6 +279,20 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(local.lastPathComponent, "\(a.id).mp3")
     }
 
+    /// Wired as the app wires it. Streaming glitches end once the file lands.
+    func testThePlayingEpisodeSwitchesToItsDownloadWhereItIs() async throws {
+        let engine = FakeEngine()
+        let player = Player(library: library, engine: engine)
+        player.source = { [downloads] in downloads!.playableURL(for: $0) }
+        downloads.finished = { _ in player.reloadSource() }
+        try player.play(ep("a"))
+        engine.currentTime = 321
+        try finish("a")
+        XCTAssertEqual(engine.loaded?.0, directory.appendingPathComponent("\(try ep("a").id).mp3"))
+        XCTAssertEqual(engine.loaded?.1, 321)
+        XCTAssertEqual(engine.playingRate, 1.0)
+    }
+
     func testPlayableURLStreamsWhenTheFileIsMissing() async throws {
         try finish("a")
         let a = try ep("a")

@@ -120,11 +120,14 @@ public final class Player {
     }
 
     /// Switches the current episode to where `source` now says, keeping its
-    /// position and play state; e.g. to the stream when its download is
-    /// deleted. Unchanged, nothing reloads.
+    /// position and play state: to its download once it lands, or to the
+    /// stream when it's deleted. Unchanged, nothing reloads.
     public func reloadSource() {
-        guard let current, source(current) != loadedURL else { return }
-        load(current, at: engine.currentTime)
+        guard var episode = current else { return }
+        episode.download = (try? library.episode(id: episode.id))?.download
+        current = episode
+        guard source(episode) != loadedURL else { return }
+        load(episode, at: engine.currentTime)
         if isPlaying { engine.play(rate: speed) }
     }
 
