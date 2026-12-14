@@ -70,6 +70,23 @@ jobs:
           disk-cache: test-ios
           repository-cache: true
 
+      # Each cold Swift compile builds ~80 SDK modules (SwiftUI, UIKit,
+      # AVFoundation...) into this cache: ~5 min of the build. Clang revalidates
+      # every module against its headers, so an older image's cache is safe to
+      # restore. Cache scope: a PR's first run is cold, its later pushes warm.
+      - name: Key the Swift module cache
+        id: swift-modules
+        run: |
+          xcode=$(xcodebuild -version | tr -s ' \n' '-')
+          echo "prefix=swift-modules-$xcode" >> "$GITHUB_OUTPUT"
+          echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bazel/execroot/_main/bazel-out/*/bin/_swift_module_cache
+          key: ${{ steps.swift-modules.outputs.prefix }}${{ steps.swift-modules.outputs.image }}
+          restore-keys: ${{ steps.swift-modules.outputs.prefix }}
+
       # rules_apple's runner reuses this booted device instead of creating and
       # booting its own, whose first boot can die in data migration.
       - name: Boot the test simulator
