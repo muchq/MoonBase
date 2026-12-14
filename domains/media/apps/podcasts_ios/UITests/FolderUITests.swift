@@ -142,11 +142,12 @@ final class FolderUITests: XCTestCase {
         app.buttons["Unsubscribe"].tap()
         XCTAssertTrue(text("Its episodes, downloads and listening history go too.", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(text("Slow Cooking", in: app).exists, "not swept away while asking")
-        // iOS may anchor the dialog without a Cancel button; a tap outside cancels it too.
+        // iOS anchors the dialog as a popover with no Cancel button; a tap on the empty
+        // space below the list dismisses it (one on the status bar does not).
         if app.buttons["Cancel"].exists {
             app.buttons["Cancel"].tap()
         } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
         }
         XCTAssertTrue(waitUntil { !text("Its episodes, downloads and listening history go too.", in: app).exists })
         XCTAssertTrue(text("Slow Cooking", in: app).isHittable)
@@ -185,7 +186,7 @@ final class FolderUITests: XCTestCase {
             miss.lifetime = .keepAlways
             add(miss)
             if menu {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
                 XCTAssertTrue(waitUntil { element.isHittable }, "the context menu never closed")
             }
         }
