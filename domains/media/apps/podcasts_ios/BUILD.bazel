@@ -7,6 +7,9 @@ load("@rules_swift//swift:swift.bzl", "swift_library")
 swift_library(
     name = "PodcastKit",
     srcs = glob(["Sources/PodcastKit/**/*.swift"]),
+    # Swift 6 concurrency diagnostics are warnings in Swift 5 mode; this keeps
+    # them from piling up before the switch.
+    copts = ["-warnings-as-errors"],
     linkopts = ["-lsqlite3"],
     module_name = "PodcastKit",
     target_compatible_with = ["@platforms//os:ios"],
@@ -15,6 +18,7 @@ swift_library(
 swift_library(
     name = "PodcastsAppLib",
     srcs = glob(["Sources/App/**/*.swift"]),
+    copts = ["-warnings-as-errors"],
     module_name = "PodcastsApp",
     target_compatible_with = ["@platforms//os:ios"],
     deps = [":PodcastKit"],
@@ -79,6 +83,7 @@ swift_library(
     name = "PodcastsUITestLib",
     testonly = True,
     srcs = glob(["UITests/**/*.swift"]),
+    copts = ["-warnings-as-errors"],
     target_compatible_with = ["@platforms//os:ios"],
 )
 
