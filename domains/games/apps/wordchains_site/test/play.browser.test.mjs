@@ -174,9 +174,17 @@ test('the site links to /play/, the URL the Worker serves without a redirect', a
     }
   }
   await page.goto(`${base}/`);
-  assert.equal(await page.locator('a.play-link').getAttribute('href'), '/play/');
+  assert.equal(await page.locator('nav a[href="/play/"]').count(), 1);
   await page.goto(`${base}/play/`);
   assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), 'https://wordchains.uk/play/');
+});
+
+test('the home page hero offers the App Store alone; Play stays in the nav', async (t) => {
+  const page = await open('phone', t);
+  await page.goto(`${base}/`);
+  const actions = page.locator('.hero-actions a');
+  assert.deepEqual(await actions.evaluateAll((as) => as.map((a) => a.className)), ['app-store-link']);
+  assert.equal(await page.locator('nav a', { hasText: 'Play' }).getAttribute('href'), '/play/');
 });
 
 // iOS Safari opens the keyboard by shrinking the visual viewport and scrolling

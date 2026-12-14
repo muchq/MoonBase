@@ -92,7 +92,7 @@ h1 {
   margin-block-start: 1rem;
 }
 
-.app-store-link, .play-link {
+.app-store-link {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
@@ -106,15 +106,7 @@ h1 {
 
 .app-store-link:hover { background: #c0f9dc; }
 
-.play-link {
-  color: #a5f5cb;
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px #a5f5cb;
-}
-
-.play-link:hover { color: #172c24; background: #a5f5cb; }
-
-:is(.app-store-link, .play-link):focus-visible {
+.app-store-link:focus-visible {
   outline: 2px solid #fcfaff;
   outline-offset: 3px;
 }

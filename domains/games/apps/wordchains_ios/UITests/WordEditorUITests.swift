@@ -91,6 +91,11 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["Source code"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["about-app-store"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["about-share"].exists)
+        // A version bump adds its entry to Changelog.
+        let version = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Version ")).firstMatch
+        let installed = String(version.label.dropFirst("Version ".count))
+        let entry = app.staticTexts["changelog-\(installed)"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "no changelog entry for \(installed)")
         capture("11-about")
         returnFromMenuPage("About", in: app)
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
