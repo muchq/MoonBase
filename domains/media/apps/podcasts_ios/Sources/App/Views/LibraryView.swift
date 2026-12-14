@@ -66,7 +66,7 @@ struct LibraryView: View {
                                     }
                                     .contextMenu { PodcastActions(podcast: podcast) }
                                     .swipeActions {
-                                        Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                                        Button("Unsubscribe", role: .destructive) { model.unsubscribing = podcast }
                                     }
                                 }
                             }
@@ -183,6 +183,16 @@ struct LibraryView: View {
             get: { model.isNamingFolder },
             set: { model.isNamingFolder = $0 }
         )) { model.saveNewFolder(named: $0) }
+        .confirmationDialog(
+            "Unsubscribe from \u{201C}\(model.unsubscribing?.title ?? "")\u{201D}?",
+            isPresented: Binding(get: { model.unsubscribing != nil }, set: { if !$0 { model.unsubscribing = nil } }),
+            titleVisibility: .visible,
+            presenting: model.unsubscribing
+        ) { podcast in
+            Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+        } message: { _ in
+            Text("Its episodes, downloads and listening history go too.")
+        }
         .alert("Something went wrong", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }

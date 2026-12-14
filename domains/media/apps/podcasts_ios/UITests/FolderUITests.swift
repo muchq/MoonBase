@@ -124,6 +124,11 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Move to Folder"].exists)
         capture("08-podcast-menu")
         app.buttons["Unsubscribe"].tap()
+        XCTAssertTrue(text("Its episodes, downloads and listening history go too.", in: app).waitForExistence(timeout: 5),
+                      "asks first")
+        XCTAssertTrue(text("Slow Cooking", in: app).exists, "not gone until confirmed")
+        capture("30-unsubscribe")
+        app.buttons["Unsubscribe"].tap()
         XCTAssertTrue(text("Night Sky", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
     }

@@ -17,7 +17,7 @@ struct SearchResults: View {
                     NavigationLink(value: podcast.id) { PodcastRow(podcast: podcast) }
                         .contextMenu { PodcastActions(podcast: podcast) }
                         .swipeActions {
-                            Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                            Button("Unsubscribe", role: .destructive) { model.unsubscribing = podcast }
                         }
                 }
             }
