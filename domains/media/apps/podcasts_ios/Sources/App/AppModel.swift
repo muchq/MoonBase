@@ -80,9 +80,10 @@ final class AppModel {
         fetcher = FeedFetcher(client: client)
         search = Search(directory: PodcastDirectory(client: client))
         transcripts = Transcripts(library: library, client: client)
-        // AVEngine delivers both on the main queue.
+        // AVEngine delivers these on the main queue.
         engine.onTick = { [weak self] in MainActor.assumeIsolated { self?.tick() } }
         engine.onFinish = { [weak self] in MainActor.assumeIsolated { self?.didFinish() } }
+        engine.onInterruption = { [weak self] event in MainActor.assumeIsolated { self?.interrupted(event) } }
         player.source = { [downloads] in downloads.playableURL(for: $0) }
         // Queued episodes are kept for listening offline.
         downloads.protected = { [player] in Set([player.current?.id].compactMap { $0 } + player.upNext) }
@@ -512,6 +513,17 @@ final class AppModel {
         let wasPlayed = player.current?.isPlayed
         player.tick()
         if player.current?.isPlayed != wasPlayed { revision += 1 }
+        nowPlaying?.update()
+    }
+
+    private func interrupted(_ event: AVEngine.Interruption) {
+        switch event {
+        case .began:
+            player.interruptionBegan()
+        case .ended(let shouldResume):
+            // Without the session there'd be no sound, so stay paused.
+            player.interruptionEnded(shouldResume: shouldResume && (try? AudioSession.activate()) != nil)
+        }
         nowPlaying?.update()
     }
 
