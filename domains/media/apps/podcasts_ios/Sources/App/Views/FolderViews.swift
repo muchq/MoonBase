@@ -42,7 +42,7 @@ struct FolderView: View {
                         NavigationLink(value: podcast.id) { PodcastRow(podcast: podcast) }
                             .contextMenu { PodcastActions(podcast: podcast) }
                             .swipeActions {
-                                Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
+                                Button("Unsubscribe") { model.unsubscribing = podcast }.tint(.red)
                             }
                             .swipeActions(edge: .leading) {
                                 Button("Remove from Folder", systemImage: "folder.badge.minus") { model.move(podcast, to: nil) }
@@ -132,7 +132,7 @@ struct PodcastActions: View {
 
     var body: some View {
         MoveToFolderMenu(podcast: podcast)
-        Button("Unsubscribe", systemImage: "trash", role: .destructive) { model.unsubscribe(podcast) }
+        Button("Unsubscribe", systemImage: "trash", role: .destructive) { model.unsubscribing = podcast }
     }
 }
 
