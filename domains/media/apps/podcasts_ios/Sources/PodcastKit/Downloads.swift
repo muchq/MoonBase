@@ -48,8 +48,7 @@ public final class Downloads {
     @ObservationIgnored private let transport: DownloadTransport
     @ObservationIgnored private let directory: URL
     @ObservationIgnored private let now: () -> Date
-    /// Not stored: `playableURL` reads it off the main actor.
-    nonisolated private var files: FileManager { .default }
+    @ObservationIgnored private let files = FileManager.default
 
     public init(library: Library, transport: DownloadTransport, directory: URL, now: @escaping () -> Date = Date.init) throws {
         self.library = library
