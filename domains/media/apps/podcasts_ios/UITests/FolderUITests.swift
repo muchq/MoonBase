@@ -133,6 +133,19 @@ final class FolderUITests: XCTestCase {
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
     }
 
+    /// The long-press menu's submenu opens on the first tap, with the menu's own animation.
+    func testOneTapOnMoveToFolderOpensTheFolders() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo"]
+        app.launch()
+
+        XCTAssertTrue(text("Slow Cooking", in: app).waitForExistence(timeout: 10))
+        text("Slow Cooking", in: app).press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Move to Folder"].waitForExistence(timeout: 5))
+        app.buttons["Move to Folder"].tap()
+        XCTAssertTrue(app.buttons["New Folder…"].waitForExistence(timeout: 3), "the first tap opened nothing")
+    }
+
     /// A swipe asks, like the menu; the row isn't swept away before the answer.
     func testCancellingAnUnsubscribeKeepsThePodcast() {
         let app = launch()
