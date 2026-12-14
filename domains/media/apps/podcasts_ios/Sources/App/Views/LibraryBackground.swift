@@ -25,12 +25,12 @@ struct LibraryBackground: View {
         ZStack {
             switch choice {
             case .none: Color.clear
-            case .photo: PhotoBackground()
+            case .photo: PhotoBackground(framing: model.photoFraming, blur: model.backgroundLook.blur)
             case .fractal: FractalBackground(still: still)
             case .landscape: LandscapeBackground(still: still)
             case .space: SpaceBackground(still: still)
             }
-            if choice != .none { Color.black.opacity(0.45) }
+            if choice != .none { Color.black.opacity(model.backgroundLook.dim) }
         }
         .ignoresSafeArea()
         .onAppear { onScreen = true }
@@ -67,15 +67,15 @@ private func seconds(_ date: Date) -> Double {
 }
 
 struct PhotoBackground: View {
+    let framing: PhotoFraming
+    let blur: Double
     @Environment(AppModel.self) private var model
     @State private var image: UIImage?
 
     var body: some View {
         GeometryReader { geometry in
             if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
+                FramedPhoto(image: image, framing: framing, blur: blur, size: geometry.size)
             } else {
                 Color.black
             }
@@ -83,7 +83,7 @@ struct PhotoBackground: View {
         .task(id: model.photoRevision) { image = await Self.load(model.backgroundPhoto) }
     }
 
-    private static func load(_ photo: BackgroundPhoto) async -> UIImage? {
+    static func load(_ photo: BackgroundPhoto) async -> UIImage? {
         await Task.detached(priority: .userInitiated) {
             photo.load().flatMap(screenSized).map(UIImage.init(cgImage:))
         }.value
@@ -105,6 +105,25 @@ struct PhotoBackground: View {
         await Task.detached(priority: .userInitiated) {
             screenSized(data).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) }
         }.value
+    }
+}
+
+/// The photo as framed, filling `size`.
+struct FramedPhoto: View {
+    let image: UIImage
+    let framing: PhotoFraming
+    let blur: Double
+    let size: CGSize
+
+    var body: some View {
+        let layout = framing.layout(image: (Double(image.size.width), Double(image.size.height)),
+                                    in: (Double(size.width), Double(size.height)))
+        Image(uiImage: image).resizable()
+            .frame(width: layout.width, height: layout.height)
+            .offset(x: layout.dx, y: layout.dy)
+            .frame(width: size.width, height: size.height)
+            .clipped()
+            .blur(radius: blur, opaque: true)
     }
 }
 

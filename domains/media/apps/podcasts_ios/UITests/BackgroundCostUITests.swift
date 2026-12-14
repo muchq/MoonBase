@@ -1,0 +1,40 @@
+import XCTest
+
+/// The CPU time each background costs the app process over 5 s on the
+/// library, in the simulator. Compositing (the scrim, any blur) happens in the
+/// render server and isn't counted. The workflow prints the numbers; they are
+/// reported, not gated. A device's energy number needs Instruments on hardware.
+final class BackgroundCostUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    func testCostWithNoBackground() { cost(of: "None", kind: "none") }
+    func testCostOfFractals() { cost(of: "Fractals", kind: "fractal") }
+    func testCostOfLandscape() { cost(of: "Landscape", kind: "landscape") }
+    func testCostOfDeepSpace() { cost(of: "Deep Space", kind: "space") }
+
+    private func cost(of name: String, kind: String) {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launch()
+        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        app.buttons["library-menu"].tap()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
+        app.buttons["Settings"].tap()
+        let picker = app.buttons["settings-background"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.tap()
+        XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 5))
+        app.buttons[name].tap()
+        app.buttons["Done"].tap()
+        // Chosen and running, not held still: otherwise the number measures nothing.
+        let background = app.descendants(matching: .any)["library-background"]
+        wait(for: [expectation(for: NSPredicate(format: "value == %@", kind), evaluatedWith: background)], timeout: 5)
+        let options = XCTMeasureOptions()
+        options.iterationCount = 3
+        measure(metrics: [XCTCPUMetric(application: app)], options: options) {
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "on the library")], timeout: 5)
+        }
+    }
+}

@@ -98,6 +98,19 @@ jobs:
               cp "$attachments/$file" "$screenshots/$name.png"
             done
 
+      # BackgroundCostUITests measure; the PR reports these, nothing gates on them.
+      - name: Report measured metrics
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          xcrun xcresulttool get test-results metrics --path "$RUNNER_TEMP/podcasts-tests.xcresult" \
+            | tee "$RUNNER_TEMP/podcasts-metrics.json"
+          {
+            echo '```json'
+            cat "$RUNNER_TEMP/podcasts-metrics.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
