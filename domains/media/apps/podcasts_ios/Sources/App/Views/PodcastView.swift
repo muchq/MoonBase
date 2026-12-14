@@ -127,7 +127,9 @@ struct DownloadBadge: View {
     let episode: Episode
 
     var body: some View {
-        if let progress = model.downloads.progress[episode.id] {
+        // The playing episode's cache isn't the user's download to badge.
+        if episode.downloadIsCache {
+        } else if let progress = model.downloads.progress[episode.id] {
             // Zero until the size is known, which a server may never say.
             Label(progress > 0 ? "\(Int(progress * 100))%" : "Downloading", systemImage: "arrow.down.circle")
                 .font(.caption).foregroundStyle(.secondary)

@@ -389,6 +389,7 @@ final class DownloadsTests: XCTestCase {
         try player.play(ep("b"))
         try downloads.didFinish(ep("b").id, file: staged())
         XCTAssertNotNil(try ep("a").download)
+        downloads.protected = { [] }
         try finish("c")
         XCTAssertNotNil(try ep("b").download, "nor is one evicted")
     }
@@ -429,6 +430,31 @@ final class DownloadsTests: XCTestCase {
         XCTAssertNotNil(transport.started[try ep("c").id], "no longer a cache")
         XCTAssertTrue(downloads.isKept(try ep("a")))
         XCTAssertTrue(downloads.isKept(try ep("b")))
+    }
+
+    /// Downloading an episode already played is asking to keep it.
+    func testKeepingAPlayedCacheSurvivesDeleteAfterPlayed() async throws {
+        let (player, _) = wiredPlayer()
+        try library.setDeletesPlayedDownloads(true)
+        try player.play(ep("a"))
+        try downloads.didFinish(ep("a").id, file: staged())
+        try library.setPlayed(at: t0.addingTimeInterval(60), episodeID: ep("a").id)
+        clock = t0.addingTimeInterval(120)
+        try downloads.download(ep("a"))
+        try player.play(ep("b"))
+        try downloads.cleanUp()
+        XCTAssertNotNil(try ep("a").download)
+    }
+
+    func testKeepingACacheAppliesTheCap() async throws {
+        let (player, _) = wiredPlayer()
+        try library.setStorageCap(100)
+        try finish("a")
+        try player.play(ep("b"))
+        try downloads.didFinish(ep("b").id, file: staged())
+        try downloads.download(ep("b"))
+        XCTAssertNil(try ep("a").download, "oldest goes")
+        XCTAssertEqual(try downloads.totalBytes(), 100)
     }
 
     func testRetryingAFailedCacheRefetches() async throws {

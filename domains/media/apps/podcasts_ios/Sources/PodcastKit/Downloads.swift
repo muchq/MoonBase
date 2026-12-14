@@ -63,9 +63,16 @@ public final class Downloads {
 
     /// Keeps a cache of it as it is, landed or in flight, unless it failed.
     public func download(_ episode: Episode) throws {
-        let cached = try library.episode(id: episode.id)?.downloadIsCache == true
+        let stored = try library.episode(id: episode.id)
+        let cached = stored?.downloadIsCache == true
         try library.requestDownload(episodeID: episode.id)
         changes += 1
+        if cached, let landed = stored?.download {
+            // Kept as of now, as if it had just landed.
+            try library.recordDownload(episodeID: episode.id, file: landed.file, bytes: landed.bytes, at: now())
+            try cleanUp()
+            return
+        }
         guard !cached || failures[episode.id] != nil else { return }
         start(episode)
     }
