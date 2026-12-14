@@ -315,6 +315,54 @@ final class DownloadsTests: XCTestCase {
         XCTAssertNil(engine.loaded, "still on \(file.lastPathComponent)")
     }
 
+    /// The player and downloads, wired as AppModel wires them.
+    private func wiredPlayer() -> (Player, FakeEngine) {
+        let engine = FakeEngine()
+        let player = Player(library: library, engine: engine)
+        player.source = { [downloads] in downloads!.playableURL(for: $0) }
+        player.played = { [downloads] in try? downloads!.downloadIfMissing($0) }
+        downloads.finished = { _ in player.reloadSource() }
+        return (player, engine)
+    }
+
+    /// Once the file lands the player moves onto it, off a flaky stream.
+    func testStreamingAnEpisodeDownloadsIt() async throws {
+        let (player, _) = wiredPlayer()
+        let a = try ep("a")
+        try player.play(a)
+        XCTAssertEqual(transport.started[a.id], a.audioURL)
+    }
+
+    func testPlayingItAgainDoesNotRestartItsDownload() async throws {
+        let (player, _) = wiredPlayer()
+        try player.play(ep("a"))
+        try player.play(ep("b"))
+        transport.started = [:]
+        try player.play(ep("a"))
+        XCTAssertEqual(transport.started, [:])
+    }
+
+    func testADownloadedEpisodeIsNotFetchedAgain() async throws {
+        let (player, engine) = wiredPlayer()
+        try finish("a")
+        transport.started = [:]
+        try player.play(ep("a"))
+        XCTAssertTrue(try XCTUnwrap(engine.loaded?.0).isFileURL)
+        XCTAssertEqual(transport.started, [:])
+    }
+
+    /// Back to the stream, as asked; not straight back to a download.
+    func testDeletingThePlayingDownloadDoesNotFetchItAgain() async throws {
+        let (player, engine) = wiredPlayer()
+        try player.play(ep("a"))
+        try downloads.didFinish(ep("a").id, file: staged(100))
+        transport.started = [:]
+        try downloads.delete(ep("a").id)
+        player.reloadSource()
+        XCTAssertEqual(engine.loaded?.0, try ep("a").audioURL)
+        XCTAssertEqual(transport.started, [:])
+    }
+
     func testPlayableURLStreamsWhenTheFileIsMissing() async throws {
         try finish("a")
         let a = try ep("a")

@@ -49,6 +49,8 @@ public final class Player {
     /// Where an episode's audio is loaded from: its download, or the stream.
     @ObservationIgnored public var source: (Episode) -> URL = { $0.audioURL }
     @ObservationIgnored private var loadedURL: URL?
+    /// Started by `play`, e.g. to download it while it streams.
+    @ObservationIgnored public var played: (Episode) -> Void = { _ in }
     /// The media ran out. `tick` marks an episode played in its last seconds,
     /// before this.
     @ObservationIgnored private var reachedEnd = false
@@ -90,6 +92,7 @@ public final class Player {
         try library.setSetting(Self.nowPlayingKey, to: String(fresh.id))
         load(fresh, at: fresh.position)
         resume()
+        played(fresh)
     }
 
     /// From a transcript or search hit: `play`, then there.

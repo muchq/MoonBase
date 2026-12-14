@@ -55,6 +55,8 @@ final class AVEngine: AudioEngine {
     func load(_ url: URL, at position: TimeInterval) {
         player.pause()
         let item = AVPlayerItem(url: url)
+        // Rides out a weak signal; the system default buffers far less.
+        item.preferredForwardBufferDuration = 120
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main

@@ -69,6 +69,12 @@ public final class Downloads {
         changes += 1
     }
 
+    /// Unless it's downloaded, downloading, or waiting to: all want it.
+    public func downloadIfMissing(_ episode: Episode) throws {
+        guard !episode.wantsDownload else { return }
+        try download(episode)
+    }
+
     /// Cancels or deletes, and forgets the request.
     public func delete(_ episodeID: Int64) throws {
         transport.cancel(episodeID)
