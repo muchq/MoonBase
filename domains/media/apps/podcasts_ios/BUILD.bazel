@@ -7,8 +7,9 @@ load("@rules_swift//swift:swift.bzl", "swift_library")
 swift_library(
     name = "PodcastKit",
     srcs = glob(["Sources/PodcastKit/**/*.swift"]),
-    # Swift 6 concurrency diagnostics are warnings in Swift 5 mode; this keeps
-    # them from piling up before the switch.
+    # Every podcasts Swift target treats warnings as errors, so Swift 6
+    # isolation diagnostics can't accumulate. An Xcode bump that adds a
+    # deprecation fails here too: fix it, don't drop the flag.
     copts = ["-warnings-as-errors"],
     linkopts = ["-lsqlite3"],
     module_name = "PodcastKit",
@@ -66,6 +67,7 @@ swift_library(
     name = "PodcastKitTestLib",
     testonly = True,
     srcs = glob(["Tests/**/*.swift"]),
+    copts = ["-warnings-as-errors"],
     target_compatible_with = ["@platforms//os:ios"],
     deps = [":PodcastKit"],
 )
