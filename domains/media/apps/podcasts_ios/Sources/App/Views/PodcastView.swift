@@ -41,8 +41,8 @@ struct PodcastView: View {
     }
 }
 
-/// An episode row: tapping it opens the episode, its button plays it, and
-/// swipes set played state and download.
+/// An episode row: tapping it opens the episode, its button plays it,
+/// swipes set played state and download, and holding it queues it.
 struct EpisodeButton: View {
     @Environment(AppModel.self) private var model
     let episode: Episode
@@ -54,6 +54,14 @@ struct EpisodeButton: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("episode-row")
             EpisodePlayButton(episode: episode, size: 32, namesEpisode: true)
+        }
+        .contextMenu {
+            if model.player.upNext.contains(episode.id) {
+                Button("Remove from Up Next", systemImage: "minus.circle") { model.player.removeFromUpNext(episode.id) }
+            } else if model.player.current?.id != episode.id {
+                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { model.player.playNext(episode) }
+                Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { model.player.playLast(episode) }
+            }
         }
         .swipeActions(edge: .leading) {
             if episode.isPlayed {

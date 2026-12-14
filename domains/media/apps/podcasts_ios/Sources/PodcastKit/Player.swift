@@ -27,12 +27,23 @@ public enum PlaybackRules {
     }
 }
 
+/// When playback stops by itself.
+public enum SleepTimer: Equatable {
+    case at(Date)
+    case endOfEpisode
+
+    public static let minutes = [5, 15, 30]
+}
+
 /// What is playing, and the listening state it writes back to the library.
 @Observable
 public final class Player {
     public private(set) var current: Episode?
     public private(set) var isPlaying = false
     public private(set) var speed: Float = 1.0
+    /// Episode ids to play after the current one, in order.
+    public private(set) var upNext: [Int64] = []
+    public private(set) var sleepTimer: SleepTimer?
 
     /// Where an episode's audio is loaded from: its download, or the stream.
     @ObservationIgnored public var source: (Episode) -> URL = { $0.audioURL }
@@ -47,6 +58,8 @@ public final class Player {
         self.now = now
         let stored = (try? library.setting(Self.speedKey)).flatMap(Float.init)
         speed = stored.flatMap { PlaybackRules.speeds.contains($0) ? $0 : nil } ?? 1.0
+        upNext = ((try? library.setting(Self.upNextKey)) ?? nil)?
+            .split(separator: ",").compactMap { Int64($0) } ?? []
     }
 
     public var position: TimeInterval { engine.currentTime }
@@ -60,6 +73,7 @@ public final class Player {
             return
         }
         savePosition()
+        setUpNext(upNext.filter { $0 != episode.id })
         var fresh = try library.episode(id: episode.id) ?? episode
         if fresh.isPlayed {
             try library.setPlayed(at: nil, episodeID: fresh.id)
@@ -128,6 +142,60 @@ public final class Player {
 
     private static let nowPlayingKey = "now_playing"
     private static let speedKey = "speed"
+    private static let upNextKey = "up_next"
+
+    /// Plays after the current episode, ahead of the rest of the queue.
+    public func playNext(_ episode: Episode) {
+        guard episode.id != current?.id else { return }
+        setUpNext([episode.id] + upNext.filter { $0 != episode.id })
+    }
+
+    public func playLast(_ episode: Episode) {
+        guard episode.id != current?.id else { return }
+        setUpNext(upNext.filter { $0 != episode.id } + [episode.id])
+    }
+
+    public func removeFromUpNext(_ id: Int64) {
+        setUpNext(upNext.filter { $0 != id })
+    }
+
+    /// As SwiftUI's `onMove` reports it.
+    public func moveUpNext(from source: IndexSet, to destination: Int) {
+        let moving = source.map { upNext[$0] }
+        var rest = upNext
+        for index in source.reversed() { rest.remove(at: index) }
+        let at = destination - source.count { $0 < destination }
+        rest.insert(contentsOf: moving, at: at)
+        setUpNext(rest)
+    }
+
+    /// The queue's episodes that still exist.
+    public func upNextEpisodes() throws -> [Episode] {
+        try upNext.compactMap { try library.episode(id: $0) }
+    }
+
+    private func setUpNext(_ ids: [Int64]) {
+        upNext = ids
+        try? library.setSetting(Self.upNextKey, to: ids.isEmpty ? nil : ids.map(String.init).joined(separator: ","))
+    }
+
+    public func setSleepTimer(minutes: Int) {
+        sleepTimer = .at(now().addingTimeInterval(TimeInterval(minutes * 60)))
+    }
+
+    public func sleepAtEndOfEpisode() {
+        sleepTimer = .endOfEpisode
+    }
+
+    public func cancelSleepTimer() {
+        sleepTimer = nil
+    }
+
+    /// Seconds left on a timed sleep; nil for none or the episode's end.
+    public var sleepRemaining: TimeInterval? {
+        guard case .at(let deadline) = sleepTimer else { return nil }
+        return max(0, deadline.timeIntervalSince(now()))
+    }
 
     /// Saves progress and forgets the episode, e.g. when its podcast is removed.
     public func unload() {
@@ -175,6 +243,10 @@ public final class Player {
     /// Call periodically while playing: persists progress and marks the
     /// episode played once it is finished.
     public func tick() {
+        if sleepRemaining == 0 {
+            sleepTimer = nil
+            return pause()
+        }
         guard var episode = current, !episode.isPlayed else { return }
         if PlaybackRules.isFinished(position: engine.currentTime, duration: duration) {
             let date = now()
@@ -195,9 +267,25 @@ public final class Player {
         episode.playedAt = date
         episode.position = 0
         current = episode
+        if sleepTimer == .endOfEpisode {
+            sleepTimer = nil
+            return
+        }
+        playNextQueued()
+    }
+
+    /// Drops what has gone or been played meanwhile.
+    private func playNextQueued() {
+        while let id = upNext.first {
+            setUpNext(Array(upNext.dropFirst()))
+            guard let next = try? library.episode(id: id), !next.isPlayed else { continue }
+            try? play(next)
+            return
+        }
     }
 
     private func resume() {
+        if sleepRemaining == 0 { sleepTimer = nil }
         engine.play(rate: speed)
         isPlaying = true
     }

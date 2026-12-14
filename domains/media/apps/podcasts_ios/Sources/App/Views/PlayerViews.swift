@@ -70,6 +70,7 @@ struct PlayerView: View {
     @Environment(AppModel.self) private var model
     @State private var scrubbing: TimeInterval?
     @State private var showingTranscript = false
+    @State private var showingUpNext = false
 
     var body: some View {
         if let episode = model.player.current {
@@ -96,12 +97,16 @@ struct PlayerView: View {
                         Image(systemName: "goforward.30").font(.title)
                     }
                 }
-                HStack(spacing: 16) {
+                HStack(spacing: 12) {
                     Button { model.cycleSpeed() } label: {
                         Text(model.player.speed.formatted(.number.precision(.fractionLength(0...1))) + "×")
                             .font(.headline.monospacedDigit())
                     }
+                    SleepTimerMenu()
                     Button("Transcript", systemImage: "text.quote") { showingTranscript = true }
+                        .labelStyle(.iconOnly)
+                    Button("Up Next", systemImage: "list.bullet") { showingUpNext = true }
+                        .labelStyle(.iconOnly)
                 }
                 .buttonStyle(.bordered)
             }
@@ -109,6 +114,10 @@ struct PlayerView: View {
             .presentationDragIndicator(.visible)
             .sheet(isPresented: $showingTranscript) {
                 NavigationStack { TranscriptView(episode: episode) }
+                    .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showingUpNext) {
+                NavigationStack { UpNextView() }
                     .presentationDragIndicator(.visible)
             }
         }
@@ -135,6 +144,89 @@ struct PlayerView: View {
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Off, a few minutes, or the end of the episode. Shows the time left.
+struct SleepTimerMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let timer = model.player.sleepTimer
+        Menu {
+            ForEach(SleepTimer.minutes, id: \.self) { minutes in
+                Button("\(minutes) Minutes") { model.player.setSleepTimer(minutes: minutes) }
+            }
+            Button("End of Episode") { model.player.sleepAtEndOfEpisode() }
+            if timer != nil {
+                Button("Off", role: .destructive) { model.player.cancelSleepTimer() }
+            }
+        } label: {
+            switch timer {
+            case .at(let deadline):
+                Label { Text(deadline, style: .timer).monospacedDigit() } icon: { Image(systemName: "moon.zzz.fill") }
+            case .endOfEpisode:
+                Label("End", systemImage: "moon.zzz.fill")
+            case nil:
+                Label("Sleep", systemImage: "moon.zzz").labelStyle(.iconOnly)
+            }
+        }
+        .accessibilityIdentifier("sleep-timer")
+        .accessibilityLabel("Sleep Timer")
+        .accessibilityValue(Self.describe(timer))
+    }
+
+    private static func describe(_ timer: SleepTimer?) -> String {
+        switch timer {
+        case .at: "On"
+        case .endOfEpisode: "End of Episode"
+        case nil: "Off"
+        }
+    }
+}
+
+/// What plays after the current episode. Tap to play now; swipe to remove;
+/// drag to reorder.
+struct UpNextView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let _ = model.revision
+        let episodes = (try? model.player.upNextEpisodes()) ?? []
+        List {
+            ForEach(episodes) { episode in
+                Button {
+                    model.play(episode)
+                    dismiss()
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(episode.title).font(.body).lineLimit(2)
+                        if let podcast = model.podcast(id: episode.podcastID) {
+                            Text(podcast.title).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .tint(.primary)
+                .accessibilityIdentifier("up-next-row")
+            }
+            .onDelete { offsets in
+                for index in offsets { model.player.removeFromUpNext(episodes[index].id) }
+            }
+            .onMove { model.player.moveUpNext(from: $0, to: $1) }
+        }
+        .overlay {
+            if episodes.isEmpty {
+                ContentUnavailableView("Nothing Up Next", systemImage: "list.bullet",
+                                       description: Text("Touch and hold an episode to play it next."))
+            }
+        }
+        .navigationTitle("Up Next")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            if !episodes.isEmpty { ToolbarItem(placement: .topBarLeading) { EditButton() } }
         }
     }
 }
