@@ -252,4 +252,16 @@ for workflow in "$REPO"/.github/workflows/ios.yml "$REPO"/.github/workflows/ios-
   fi
 done
 echo 'ok: every filter output read is set in the same job'
+
+echo 'Podcasts UI test filters name real test classes'
+filters=$(grep -oE -- '^ +filter=-?[A-Za-z0-9_]+$' "$REPO/.github/workflows/podcasts-ios-ui.yml" |
+  sed -E 's/^ +filter=-?//')
+[ -n "$filters" ] || { echo 'FAIL: podcasts-ios-ui.yml sets no test filter' >&2; exit 1; }
+for class in $filters; do
+  if ! grep -qE "class $class: XCTestCase" "$REPO"/domains/media/apps/podcasts_ios/UITests/*.swift; then
+    echo "FAIL: podcasts-ios-ui.yml filters on $class, which no UI test class is named" >&2
+    exit 1
+  fi
+done
+echo 'ok: podcasts UI test filters match test classes'
 echo 'all iOS gate checks passed'

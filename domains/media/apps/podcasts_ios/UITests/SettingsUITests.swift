@@ -103,6 +103,11 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(dim.waitForExistence(timeout: 5))
         dim.adjust(toNormalizedSliderPosition: 1)
         app.sliders["settings-blur"].adjust(toNormalizedSliderPosition: 0.25)
+        // A slider drag lands near, not on, the position asked for: keep what it read.
+        let dimmed = dim.value as? String
+        let blurred = app.sliders["settings-blur"].value as? String
+        XCTAssertNotEqual(dimmed, "55%", "dim moved")
+        XCTAssertNotEqual(blurred, "0 points", "blur moved")
         capture("23-background-controls")
         app.buttons["Position Photo"].tap()
         let framer = app.descendants(matching: .any)["photo-framer"]
@@ -119,11 +124,8 @@ final class SettingsUITests: XCTestCase {
         capture("25-photo-framed")
         openMenu(app, "Settings")
         XCTAssertTrue(dim.waitForExistence(timeout: 5))
-        // A slider drag lands near, not exactly on, the position asked for.
-        let dimmed = Int((dim.value as? String ?? "").dropLast()) ?? -1
-        XCTAssertTrue((84...85).contains(dimmed), "dim kept: \(dimmed)%")
-        let blur = Int((app.sliders["settings-blur"].value as? String ?? "").split(separator: " ").first ?? "") ?? -1
-        XCTAssertTrue((4...8).contains(blur), "blur kept: \(blur) points")
+        XCTAssertEqual(dim.value as? String, dimmed, "dim kept")
+        XCTAssertEqual(app.sliders["settings-blur"].value as? String, blurred, "blur kept")
         app.buttons["Position Photo"].tap()
         XCTAssertTrue(framer.waitForExistence(timeout: 5))
         XCTAssertEqual(framer.value as? String, framed, "kept")

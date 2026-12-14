@@ -6,6 +6,11 @@ name: Podcasts iOS UI
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      measure:
+        description: Run only BackgroundCostUITests and report their CPU
+        type: boolean
+        default: false
 
 concurrency:
   group: podcasts-ios-ui-${{ github.ref }}
@@ -71,14 +76,42 @@ jobs:
         run: scripts/boot-ios-simulator "iPhone 17" 27.0
 
       # toplevel: a cached pass would otherwise leave the xcresult remote.
+      # Functional runs skip the cost tests, whose flow SettingsUITests already
+      # covers; a measure run runs only them.
       - name: Run podcasts UI tests with bazel
+        env:
+          MEASURE: ${{ inputs.measure }}
         run: |
+          if [ "$MEASURE" = true ]; then
+            filter=BackgroundCostUITests
+          else
+            filter=-BackgroundCostUITests
+          fi
           bazel test //domains/media/apps/podcasts_ios:PodcastsUITests \
+            --test_filter="$filter" \
             --remote_download_outputs=toplevel \
             --test_timeout=1800 \
             --ios_minimum_os=26.0 \
             --ios_simulator_device="iPhone 17" \
             --ios_simulator_version=27.0
+
+      # Per test: wall time, and XCTest's launch and step timings in the log artifact.
+      - name: Report simulator timings
+        if: ${{ !cancelled() }}
+        run: |
+          log="bazel-testlogs/domains/media/apps/podcasts_ios/PodcastsUITests/test.log"
+          if [ ! -s "$log" ]; then
+            exit 0
+          fi
+          {
+            echo '### Podcasts simulator timings'
+            echo
+            echo '```text'
+            awk '/Test Suite .All tests. (started|passed|failed) at/ ||
+                 /Test Case .* (passed|failed) \(/ ||
+                 /Test timed out/' "$log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Export simulator screenshots
         if: ${{ !cancelled() }}
@@ -92,15 +125,16 @@ jobs:
           chmod -R u+w "$writable_bundle"
           mkdir -p "$attachments" "$screenshots"
           xcrun xcresulttool export attachments --path "$writable_bundle" --output-path "$attachments"
+          # A passing measure run attaches nothing.
+          [ -f "$attachments/manifest.json" ] || exit 0
           jq -r '.[] | .attachments[]? | select(.suggestedHumanReadableName | contains("Podcasts-")) |
               [.exportedFileName, (.suggestedHumanReadableName | capture("(?<name>Podcasts-[0-9]+-[a-z-]+)").name)] | @tsv' \
             "$attachments/manifest.json" | while IFS=$'\t' read -r file name; do
               cp "$attachments/$file" "$screenshots/$name.png"
             done
 
-      # BackgroundCostUITests measure; the PR reports these, nothing gates on them.
       - name: Report measured metrics
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.measure }}
         continue-on-error: true
         run: |
           xcrun xcresulttool get test-results metrics --path "$RUNNER_TEMP/podcasts-tests.xcresult" \
@@ -116,7 +150,14 @@ jobs:
         with:
           name: podcasts-ios-screenshots
           path: ${{ runner.temp }}/podcasts-screenshots/*.png
-          if-no-files-found: error
+          if-no-files-found: ${{ inputs.measure && 'ignore' || 'error' }}
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: podcasts-ios-test-log
+          path: bazel-testlogs/domains/media/apps/podcasts_ios/PodcastsUITests/test.log
+          if-no-files-found: ignore
 
   # Required in branch protection. A failed filter must never turn into a
   # passing check just because its dependent simulator job was skipped.
