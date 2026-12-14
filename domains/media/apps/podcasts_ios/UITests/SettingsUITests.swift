@@ -17,7 +17,8 @@ final class SettingsUITests: XCTestCase {
         capture("18-library-title")
     }
 
-    /// The refresh at every launch leaves the bar as it was.
+    /// The refresh at every launch leaves the bar's shape alone. It passed with the spinner
+    /// beside the title too: it pins the shape, not the device-only fold.
     func testTheTitleAndMenuStayWhileRefreshing() {
         let app = launch(["-demoRefresh"])
         let title = app.descendants(matching: .any)["library-title"]
@@ -35,7 +36,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(refreshing.waitForExistence(timeout: 10), "the launch refresh")
         app.buttons["library-menu"].tap()
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
-        XCTAssertTrue(waitUntil(timeout: 15) { !refreshing.exists }, "the refresh never ended")
+        XCTAssertTrue(refreshing.waitForNonExistence(timeout: 15), "the refresh never ended")
         XCTAssertTrue(app.buttons["Settings"].isHittable, "the menu broke when the refresh ended")
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.buttons["Import OPML"].waitForExistence(timeout: 5), "Settings didn't open")
@@ -188,14 +189,6 @@ final class SettingsUITests: XCTestCase {
         app.buttons[item].tap()
     }
 
-    private func waitUntil(timeout: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            if Date() > deadline { return false }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-        }
-        return true
-    }
 
     /// The seeded demo library, animations off.
     private func launch(_ extra: [String] = []) -> XCUIApplication {
