@@ -66,7 +66,9 @@ final class LibraryRowsTests: XCTestCase {
 
     func testAFolderTileShowsItsFirstFourPodcasts() throws {
         let folder = try library.folders()[0].id
-        let ids = try ["p", "q", "r", "s", "t"].map { try library.addPodcast(feedURL: URL(string: "https://x.test/\($0)")!, title: $0) }
+        let ids = try ["p", "q", "r", "s", "t"].map { (name: String) in
+            try library.addPodcast(feedURL: URL(string: "https://x.test/\(name)")!, title: name)
+        }
         try library.move(podcastIDs: ids.reversed(), to: folder)
         try library.reorderPodcasts(ids.reversed())
         XCTAssertEqual(shelf.folders[0].cover.map(\.title), ["t", "s", "r", "q"], "in the folder's order")
