@@ -51,7 +51,9 @@ final class AVEngine: AudioEngine {
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
     }
 
+    /// Loads paused, so a switch mid-play isn't heard from 0 before its seek.
     func load(_ url: URL, at position: TimeInterval) {
+        player.pause()
         let item = AVPlayerItem(url: url)
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(

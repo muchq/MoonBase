@@ -43,6 +43,8 @@ public final class Downloads {
     public private(set) var changes = 0
     /// Never evicted for space, e.g. the episode that is playing.
     @ObservationIgnored public var protected: () -> Set<Int64> = { [] }
+    /// A download landed, e.g. for the playing episode to switch to it.
+    @ObservationIgnored public var finished: (Int64) -> Void = { _ in }
 
     @ObservationIgnored private let library: Library
     @ObservationIgnored private let transport: DownloadTransport
@@ -166,6 +168,7 @@ public final class Downloads {
         let bytes = (try files.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0
         try library.recordDownload(episodeID: episodeID, file: name, bytes: bytes, at: now())
         changes += 1
+        finished(episodeID)
         try enforcePolicy(keeping: protected().union([episodeID]))
     }
 

@@ -87,6 +87,8 @@ final class AppModel {
         player.source = { [downloads] in downloads.playableURL(for: $0) }
         // Queued episodes are kept for listening offline.
         downloads.protected = { [player] in Set([player.current?.id].compactMap { $0 } + player.upNext) }
+        // The playing episode moves off the stream once its file lands.
+        downloads.finished = { [player] _ in player.reloadSource() }
         transport.attach(downloads)
         // Where the last session left off, paused.
         try? player.restore()

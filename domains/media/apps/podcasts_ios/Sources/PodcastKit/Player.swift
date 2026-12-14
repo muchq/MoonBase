@@ -3,6 +3,7 @@ import Observation
 
 /// The platform player. Positions are seconds from the start of the media.
 public protocol AudioEngine: AnyObject {
+    /// Leaves the engine paused; `play` follows if it should sound.
     func load(_ url: URL, at position: TimeInterval)
     func play(rate: Float)
     func pause()
@@ -120,11 +121,16 @@ public final class Player {
     }
 
     /// Switches the current episode to where `source` now says, keeping its
-    /// position and play state; e.g. to the stream when its download is
-    /// deleted. Unchanged, nothing reloads.
+    /// position and play state: to its download once it lands, or to the
+    /// stream when it's deleted. Unchanged, nothing reloads.
     public func reloadSource() {
-        guard let current, source(current) != loadedURL else { return }
-        load(current, at: engine.currentTime)
+        guard var episode = current, let stored = try? library.episode(id: episode.id) else { return }
+        if episode.download != stored.download {
+            episode.download = stored.download
+            current = episode
+        }
+        guard source(episode) != loadedURL else { return }
+        load(episode, at: engine.currentTime)
         if isPlaying { engine.play(rate: speed) }
     }
 
