@@ -71,20 +71,24 @@ jobs:
           repository-cache: true
 
       # Each cold Swift compile builds ~80 SDK modules (SwiftUI, UIKit,
-      # AVFoundation...) into this cache: ~5 min of the build. Clang revalidates
-      # every module against its headers, so an older image's cache is safe to
-      # restore. Cache scope: a PR's first run is cold, its later pushes warm.
+      # AVFoundation...) into this cache: ~3 min of the build. Keyed on the
+      # Xcode build, which pins the SDK they come from, so another image with
+      # the same Xcode restores safely. A PR's first run is cold.
       - name: Key the Swift module cache
         id: swift-modules
         run: |
           xcode=$(xcodebuild -version | tr -s ' \n' '-')
-          echo "prefix=swift-modules-$xcode" >> "$GITHUB_OUTPUT"
-          echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+          {
+            echo "prefix=swift-modules-$xcode"
+            echo "key=swift-modules-$xcode$ImageOS-$ImageVersion"
+            echo "path=$(bazel info execution_root)/bazel-out/*/bin/_swift_module_cache"
+          } >> "$GITHUB_OUTPUT"
 
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v5
+        id: swift-cache
         with:
-          path: ~/.bazel/execroot/_main/bazel-out/*/bin/_swift_module_cache
-          key: ${{ steps.swift-modules.outputs.prefix }}${{ steps.swift-modules.outputs.image }}
+          path: ${{ steps.swift-modules.outputs.path }}
+          key: ${{ steps.swift-modules.outputs.key }}
           restore-keys: ${{ steps.swift-modules.outputs.prefix }}
 
       # rules_apple's runner reuses this booted device instead of creating and
@@ -111,6 +115,14 @@ jobs:
             --ios_minimum_os=26.0 \
             --ios_simulator_device="iPhone 17" \
             --ios_simulator_version=27.0
+
+      # Saved even when tests fail: the first run is the one most likely to,
+      # and clang writes each module atomically.
+      - uses: actions/cache/save@v5
+        if: ${{ !cancelled() && steps.swift-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: ${{ steps.swift-modules.outputs.path }}
+          key: ${{ steps.swift-modules.outputs.key }}
 
       # Per test: wall time, and XCTest's launch and step timings in the log artifact.
       - name: Report simulator timings
