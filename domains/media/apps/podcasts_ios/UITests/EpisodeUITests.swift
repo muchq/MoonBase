@@ -81,6 +81,45 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertFalse(row("Episode 6", in: app).exists, "the row is gone from Downloads")
     }
 
+    func testQueueingEpisodesAndSettingASleepTimer() {
+        let app = openNightSky()
+
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch.tap()
+        row("Episode 5", in: app).press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Play Next"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Play Last"].exists)
+        capture("26-play-next")
+        app.buttons["Play Next"].tap()
+        row("Episode 4", in: app).press(forDuration: 1)
+        app.buttons["Play Last"].tap()
+        row("Episode 3", in: app).press(forDuration: 1)
+        app.buttons["Play Next"].tap()
+
+        app.staticTexts["mini-player-title"].tap()
+        XCTAssertTrue(app.buttons["Up Next"].waitForExistence(timeout: 5))
+        app.buttons["Up Next"].tap()
+        let queued = app.buttons.matching(identifier: "up-next-row")
+        XCTAssertTrue(queued.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual((0..<queued.count).map { String(queued.element(boundBy: $0).label.prefix(9)) },
+                       ["Episode 3", "Episode 5", "Episode 4"], "next goes first, last goes last")
+        capture("27-up-next")
+        app.buttons["Done"].tap()
+
+        let sleep = app.buttons["sleep-timer"]
+        XCTAssertEqual(sleep.value as? String, "Off")
+        sleep.tap()
+        for option in ["5 Minutes", "15 Minutes", "30 Minutes", "End of Episode"] {
+            XCTAssertTrue(app.buttons[option].waitForExistence(timeout: 5), option)
+        }
+        capture("28-sleep-timer")
+        app.buttons["15 Minutes"].tap()
+        XCTAssertEqual(sleep.value as? String, "On")
+        capture("29-player")
+        sleep.tap()
+        app.buttons["End of Episode"].tap()
+        XCTAssertEqual(sleep.value as? String, "End of Episode")
+    }
+
     private func row(_ title: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(identifier: "episode-row").matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
     }
