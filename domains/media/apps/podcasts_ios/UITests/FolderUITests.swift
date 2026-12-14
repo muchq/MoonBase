@@ -141,6 +141,7 @@ final class FolderUITests: XCTestCase {
         text("Slow Cooking", in: app).swipeLeft()
         app.buttons["Unsubscribe"].tap()
         XCTAssertTrue(text("Its episodes, downloads and listening history go too.", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(text("Slow Cooking", in: app).exists, "not swept away while asking")
         // iOS may anchor the dialog without a Cancel button; a tap outside cancels it too.
         if app.buttons["Cancel"].exists {
             app.buttons["Cancel"].tap()
