@@ -1,0 +1,213 @@
+import Combine
+import ImageIO
+import PodcastKit
+import SwiftUI
+import UIKit
+
+/// What the library sits on, under a scrim so rows stay readable.
+struct LibraryBackground: View {
+    let choice: Background
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppModel.self) private var model
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    /// False while a pushed screen covers the library.
+    @State private var onScreen = true
+    /// `-reduceMotion`: UI tests can't switch the system setting.
+    private static let forcedStill = ProcessInfo.processInfo.arguments.contains("-reduceMotion")
+
+    private var still: Bool {
+        Background.isStill(seen: Background.isSeen(active: scenePhase == .active, onScreen: onScreen, sheets: model.sheets),
+                           lowPower: lowPower, reduceMotion: reduceMotion || Self.forcedStill)
+    }
+
+    var body: some View {
+        ZStack {
+            switch choice {
+            case .none: Color.clear
+            case .photo: PhotoBackground()
+            case .fractal: FractalBackground(still: still)
+            case .landscape: LandscapeBackground(still: still)
+            case .space: SpaceBackground(still: still)
+            }
+            if choice != .none { Color.black.opacity(0.45) }
+        }
+        .ignoresSafeArea()
+        .onAppear { onScreen = true }
+        .onDisappear { onScreen = false }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+            .receive(on: DispatchQueue.main)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Background")
+        .accessibilityValue(choice.isAnimated && still ? "\(choice.rawValue), still" : choice.rawValue)
+        .accessibilityIdentifier("library-background")
+    }
+}
+
+extension View {
+    /// Holds the library's animation still while this sheet is up.
+    func coversLibrary() -> some View { modifier(CoversLibrary()) }
+}
+
+private struct CoversLibrary: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { model.sheets += 1 }
+            .onDisappear { model.sheets = max(0, model.sheets - 1) }
+    }
+}
+
+/// Seconds on a clock that wraps daily, so the art's inputs stay small.
+private func seconds(_ date: Date) -> Double {
+    date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 86_400)
+}
+
+struct PhotoBackground: View {
+    @Environment(AppModel.self) private var model
+    @State private var image: UIImage?
+
+    var body: some View {
+        GeometryReader { geometry in
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
+            } else {
+                Color.black
+            }
+        }
+        .task(id: model.photoRevision) { image = await Self.load(model.backgroundPhoto) }
+    }
+
+    private static func load(_ photo: BackgroundPhoto) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) {
+            photo.load().flatMap(screenSized).map(UIImage.init(cgImage:))
+        }.value
+    }
+
+    /// No bigger than the screen needs; camera photos run to 48 MP.
+    nonisolated static func screenSized(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 2048,
+        ] as CFDictionary)
+    }
+
+    /// The copy worth keeping: screen-sized JPEG, without the original's
+    /// metadata (location included).
+    nonisolated static func keepable(_ data: Data) async -> Data? {
+        await Task.detached(priority: .userInitiated) {
+            screenSized(data).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) }
+        }.value
+    }
+}
+
+/// A small Julia frame, scaled up and softened; the shape drifts too slowly to need more than 15 fps.
+private struct FractalBackground: View {
+    let still: Bool
+    nonisolated private static let columns = 120
+
+    var body: some View {
+        GeometryReader { geometry in
+            TimelineView(.animation(minimumInterval: 1.0 / 15, paused: still)) { context in
+                let t = seconds(context.date)
+                let size = geometry.size
+                let rows = max(1, Int((Double(Self.columns) * size.height / max(size.width, 1)).rounded()))
+                if let frame = Self.image(Julia.render(width: Self.columns, height: rows, c: Julia.parameter(at: t)),
+                                          width: Self.columns, height: rows) {
+                    Image(decorative: frame, scale: 1).resizable().interpolation(.high).blur(radius: 3)
+                } else {
+                    Color.black
+                }
+            }
+        }
+    }
+
+    private static func image(_ pixels: [UInt8], width: Int, height: Int) -> CGImage? {
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                       space: CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+}
+
+/// Ridgelines scrolling past at speeds by depth, under a dusk sky.
+private struct LandscapeBackground: View {
+    let still: Bool
+    nonisolated private static let layers = 6
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { context in
+            let t = seconds(context.date)
+            Canvas { canvas, size in
+                guard size.width > 0 else { return }
+                let frame = CGRect(origin: .zero, size: size)
+                canvas.fill(Path(frame), with: .linearGradient(
+                    Gradient(colors: [Color(red: 0.16, green: 0.12, blue: 0.32), Color(red: 0.93, green: 0.55, blue: 0.42)]),
+                    startPoint: CGPoint(x: size.width / 2, y: 0), endPoint: CGPoint(x: size.width / 2, y: size.height * 0.6)))
+                let sun = CGPoint(x: size.width * 0.68, y: size.height * 0.42)
+                canvas.fill(Path(ellipseIn: CGRect(x: sun.x - 40, y: sun.y - 40, width: 80, height: 80)),
+                            with: .color(Color(red: 1, green: 0.85, blue: 0.6).opacity(0.85)))
+                for layer in 0..<Self.layers {
+                    let depth = Double(layer) / Double(Self.layers - 1)
+                    let speed = 0.015 + 0.12 * depth * depth
+                    let span = 2.4 - 1.4 * depth
+                    let base = size.height * (0.5 + 0.38 * depth)
+                    let rise = size.height * (0.1 + 0.16 * depth)
+                    var ridge = Path()
+                    ridge.move(to: CGPoint(x: 0, y: size.height))
+                    for x in stride(from: 0.0, through: Double(size.width) + 4, by: 4) {
+                        let u = x / Double(size.width) * span + t * speed
+                        ridge.addLine(to: CGPoint(x: x, y: base - rise * Ridge.height(at: u, seed: layer)))
+                    }
+                    ridge.addLine(to: CGPoint(x: size.width, y: size.height))
+                    ridge.closeSubpath()
+                    let shade = 0.55 * (1 - depth)
+                    canvas.fill(ridge, with: .color(Color(red: 0.08 + 0.5 * shade, green: 0.06 + 0.32 * shade, blue: 0.14 + 0.42 * shade)))
+                }
+            }
+        }
+    }
+}
+
+/// Stars turning slowly about the centre, with nebulae drifting behind them.
+private struct SpaceBackground: View {
+    let still: Bool
+    nonisolated private static let stars = StarField.stars(count: 260, seed: 1843)
+    nonisolated private static let nebulae = [Color(red: 0.45, green: 0.2, blue: 0.75), Color(red: 0.1, green: 0.45, blue: 0.6),
+                                  Color(red: 0.75, green: 0.2, blue: 0.45)]
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { context in
+            let t = seconds(context.date)
+            Canvas { canvas, size in
+                canvas.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
+                    Gradient(colors: [.black, Color(red: 0.03, green: 0.04, blue: 0.12)]),
+                    startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
+                let side = max(size.width, size.height)
+                for (i, colour) in Self.nebulae.enumerated() {
+                    let a = t / 240 + Double(i) * 2.1
+                    let centre = CGPoint(x: size.width * (0.5 + 0.3 * cos(a)), y: size.height * (0.5 + 0.25 * sin(a * 1.3)))
+                    let r = side * 0.4
+                    canvas.fill(Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r)),
+                                with: .radialGradient(Gradient(colors: [colour.opacity(0.35), .clear]),
+                                                      center: centre, startRadius: 0, endRadius: r))
+                }
+                for star in Self.stars {
+                    let p = star.position(at: t)
+                    let x = size.width / 2 + (p.x - 0.5) * side, y = size.height / 2 + (p.y - 0.5) * side
+                    guard (0...size.width).contains(x), (0...size.height).contains(y) else { continue }
+                    canvas.fill(Path(ellipseIn: CGRect(x: x - star.size / 2, y: y - star.size / 2, width: star.size, height: star.size)),
+                                with: .color(.white.opacity(star.brightness(at: t))))
+                }
+            }
+        }
+    }
+}

@@ -43,7 +43,7 @@ struct MiniPlayer: View {
             .glassEffect(.regular.interactive(), in: .capsule)
             .padding(.horizontal)
             .padding(.bottom, 4)
-            .sheet(isPresented: $expanded) { PlayerView() }
+            .sheet(isPresented: $expanded) { PlayerView().coversLibrary() }
         }
     }
 

@@ -28,6 +28,13 @@ final class AppModel {
     }
     private static let layoutKey = "library_layout"
 
+    /// The background's photo, when it has one.
+    let backgroundPhoto: BackgroundPhoto
+    /// Bumped when the photo is replaced, so the background reads it again.
+    private(set) var photoRevision = 0
+    /// Sheets up over the library; its animation holds still while any is.
+    var sheets = 0
+
     @ObservationIgnored private let refresher: Refresher
     @ObservationIgnored private let fetcher: FeedFetcher
     @ObservationIgnored private let engine = AVEngine()
@@ -38,11 +45,19 @@ final class AppModel {
         isDemo = demo
         let directory = demo ? URL.temporaryDirectory.appending(path: "demo-\(UUID())") : URL.applicationSupportDirectory
         var downloadsDirectory = directory.appending(path: "Downloads")
+        let photo = BackgroundPhoto(directory: directory)
+        backgroundPhoto = photo
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             library = try Library(database: Database(path: directory.appending(path: "library.sqlite").path))
             downloads = try Downloads(library: library, transport: transport, directory: downloadsDirectory)
-            if demo { try DemoLibrary.seed(library, now: .now) }
+            if demo {
+                try DemoLibrary.seed(library, now: .now)
+                // A photo already chosen, so the UI tests can show the Photo background.
+                if let icon = Bundle.main.url(forResource: "AppIconSmall", withExtension: "png") {
+                    try photo.save(Data(contentsOf: icon))
+                }
+            }
         } catch {
             fatalError("Cannot open the library: \(error)")
         }
@@ -334,6 +349,29 @@ final class AppModel {
             } catch {
                 errorMessage = "Couldn't change that: \(error.localizedDescription)"
             }
+        }
+    }
+
+    /// Settings: what the library sits on.
+    var background: Background {
+        get {
+            _ = revision
+            return (try? library.background()) ?? .none
+        }
+        set {
+            try? library.setBackground(newValue)
+            revision += 1
+        }
+    }
+
+    /// Keeps the app's own copy of a photo from the photo library and shows it.
+    func setBackgroundPhoto(_ data: Data) {
+        do {
+            try backgroundPhoto.save(data)
+            photoRevision += 1
+            background = .photo
+        } catch {
+            errorMessage = "Couldn't keep that photo: \(error.localizedDescription)"
         }
     }
 

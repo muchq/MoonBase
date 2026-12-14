@@ -29,6 +29,7 @@ struct LibraryView: View {
             let shelf = model.shelf
             let layout = model.libraryLayout
             let searching = SearchInput(query) != nil
+            let background = model.background
             Group {
                 if layout == .grid && !searching {
                     ScrollView {
@@ -70,11 +71,14 @@ struct LibraryView: View {
                                 }
                             }
                             .onMove { model.reorder(shelf.moving($0, to: $1)) }
+                            .listRowBackground(background == .none ? nil : Color.clear)
                         }
                     }
                     .listStyle(.plain)
                 }
             }
+            .scrollContentBackground(background == .none ? .automatic : .hidden)
+            .background { LibraryBackground(choice: background) }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search podcasts or add RSS URL")
             .searchFocused($searchFocused)
@@ -166,8 +170,10 @@ struct LibraryView: View {
                 if !searchFocused { MiniPlayer() }
             }
         }
-        .sheet(isPresented: $showingSettings) { SettingsView() }
-        .sheet(isPresented: $showingAbout) { AboutView() }
+        // Light text reads on any photo or animation under the scrim.
+        .preferredColorScheme(model.background == .none ? nil : .dark)
+        .sheet(isPresented: $showingSettings) { SettingsView().coversLibrary() }
+        .sheet(isPresented: $showingAbout) { AboutView().coversLibrary() }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.opmlTypes) { result in
             if case .success(let url) = result {
                 Task { await model.importOPML(from: url) }

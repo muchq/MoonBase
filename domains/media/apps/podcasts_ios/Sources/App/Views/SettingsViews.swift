@@ -1,3 +1,4 @@
+import PhotosUI
 import PodcastKit
 import SwiftUI
 import UIKit
@@ -42,6 +43,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var importing = false
     @State private var export: URL?
+    @State private var choosingPhoto = false
+    @State private var photo: PhotosPickerItem?
 
     var body: some View {
         @Bindable var model = model
@@ -54,6 +57,18 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("settings-speed")
+                }
+                Section("Appearance") {
+                    // Photo takes effect once a photo is kept, so cancelling the picker changes nothing.
+                    Picker("Background", selection: Binding(get: { model.background }, set: { choice in
+                        if choice == .photo && !model.backgroundPhoto.exists { choosingPhoto = true } else { model.background = choice }
+                    })) {
+                        ForEach(Background.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                    .accessibilityIdentifier("settings-background")
+                    if model.background == .photo {
+                        Button("Choose Photo", systemImage: "photo") { choosingPhoto = true }
+                    }
                 }
                 Section {
                     Toggle("Auto-download new podcasts", isOn: $model.autoDownloadsNewPodcasts)
@@ -71,6 +86,19 @@ struct SettingsView: View {
                 }
             }
             .task { export = model.exportOPML() }
+            .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
+            .onChange(of: photo) { _, item in
+                guard let item else { return }
+                Task {
+                    if let picked = try? await item.loadTransferable(type: Data.self),
+                       let data = await PhotoBackground.keepable(picked) {
+                        model.setBackgroundPhoto(data)
+                    } else {
+                        model.errorMessage = "Couldn't load that photo."
+                    }
+                    photo = nil
+                }
+            }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
