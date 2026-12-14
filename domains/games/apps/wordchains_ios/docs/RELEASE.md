@@ -246,7 +246,9 @@ To release a new version:
    The hub counts each session mint under its app version; a version missing
    there counts as `ios/other`, and `client_tag_test` fails until it's added.
    `hub_e2e_test` pins every counter series, so add the version's
-   `hub_session_mints` line there too.
+   `hub_session_mints` line there too. Add the version's entry, with what
+   changed for players, to the top of `Sources/Models/Changelog.swift`; About
+   shows it, and `WordChainsUITests` fails without it.
 2. Merge to `main`
 3. Once `main` is green, CI tags `wordchains-ios-v<VERSION>` and builds a signed device IPA
 4. IPA uploads to App Store Connect / TestFlight via `fastlane pilot`
