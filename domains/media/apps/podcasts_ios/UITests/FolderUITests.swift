@@ -186,7 +186,7 @@ final class FolderUITests: XCTestCase {
             miss.lifetime = .keepAlways
             add(miss)
             if menu {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
                 XCTAssertTrue(waitUntil { element.isHittable }, "the context menu never closed")
             }
         }
