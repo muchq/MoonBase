@@ -152,17 +152,12 @@ struct PlayerView: View {
 struct SleepTimerMenu: View {
     @Environment(AppModel.self) private var model
 
+    @State private var choosing = false
+
+    // A Button, not a Menu: a Menu ignores the bordered style its row sets.
     var body: some View {
         let timer = model.player.sleepTimer
-        Menu {
-            ForEach(SleepTimer.minutes, id: \.self) { minutes in
-                Button("\(minutes) Minutes") { model.player.setSleepTimer(minutes: minutes) }
-            }
-            Button("End of Episode") { model.player.sleepAtEndOfEpisode() }
-            if timer != nil {
-                Button("Off", role: .destructive) { model.player.cancelSleepTimer() }
-            }
-        } label: {
+        Button { choosing = true } label: {
             switch timer {
             case .at(let deadline):
                 Label { Text(timerInterval: Date.now...max(deadline, .now), countsDown: true).monospacedDigit() } icon: { Image(systemName: "moon.zzz.fill") }
@@ -172,9 +167,15 @@ struct SleepTimerMenu: View {
                 Label("Sleep", systemImage: "moon.zzz").labelStyle(.iconOnly)
             }
         }
-        // A Menu ignores the bordered style its row sets until it renders as a button.
-        .menuStyle(.button)
-        .buttonStyle(.bordered)
+        .confirmationDialog("Sleep Timer", isPresented: $choosing) {
+            ForEach(SleepTimer.minutes, id: \.self) { minutes in
+                Button("\(minutes) Minutes") { model.player.setSleepTimer(minutes: minutes) }
+            }
+            Button("End of Episode") { model.player.sleepAtEndOfEpisode() }
+            if timer != nil {
+                Button("Off", role: .destructive) { model.player.cancelSleepTimer() }
+            }
+        }
         .accessibilityIdentifier("sleep-timer")
         .accessibilityLabel("Sleep Timer")
         .accessibilityValue(Self.describe(timer))
