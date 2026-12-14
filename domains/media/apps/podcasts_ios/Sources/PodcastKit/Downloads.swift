@@ -61,18 +61,30 @@ public final class Downloads {
         try files.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
+    /// Keeps a cache of it as it is, landed or in flight, unless it failed.
     public func download(_ episode: Episode) throws {
+        let cached = try library.episode(id: episode.id)?.downloadIsCache == true
         try library.requestDownload(episodeID: episode.id)
+        changes += 1
+        guard !cached || failures[episode.id] != nil else { return }
+        start(episode)
+    }
+
+    /// Fetches the playing episode, so a flaky stream can move onto the
+    /// file, unless it's wanted already. Drops any other cache: one goes
+    /// when another episode plays, or once it's played.
+    public func cache(_ episode: Episode) throws {
+        for id in try library.caches() where id != episode.id { try delete(id) }
+        guard !episode.wantsDownload else { return }
+        try library.requestDownload(episodeID: episode.id, cache: true)
+        changes += 1
+        start(episode)
+    }
+
+    private func start(_ episode: Episode) {
         failures[episode.id] = nil
         progress[episode.id] = 0
         transport.start(episode.id, from: episode.audioURL)
-        changes += 1
-    }
-
-    /// Unless it's downloaded, downloading, or waiting to: all want it.
-    public func downloadIfMissing(_ episode: Episode) throws {
-        guard !episode.wantsDownload else { return }
-        try download(episode)
     }
 
     /// Cancels or deletes, and forgets the request.
@@ -104,8 +116,19 @@ public final class Downloads {
         return files.fileExists(atPath: file.path) ? file : episode.audioURL
     }
 
+    /// The user's downloads, most recent first; caches aren't theirs.
+    public func kept() throws -> [Episode] { try library.downloads().filter { !$0.downloadIsCache } }
+
+    /// The user's requests not yet downloaded, newest first.
+    public func waiting() throws -> [Episode] { try library.pendingDownloads().filter { !$0.downloadIsCache } }
+
+    /// Downloaded, downloading or waiting to, as the user asked.
+    public func isKept(_ episode: Episode) -> Bool {
+        !episode.downloadIsCache && (episode.wantsDownload || episode.download != nil || progress[episode.id] != nil)
+    }
+
     public func totalBytes() throws -> Int64 {
-        try library.downloads().reduce(0) { $0 + ($1.download?.bytes ?? 0) }
+        try kept().reduce(0) { $0 + ($1.download?.bytes ?? 0) }
     }
 
     /// Reconciles the library, the directory and the transport, after a
@@ -199,16 +222,17 @@ public final class Downloads {
     }
 
     private func enforcePolicy(keeping: Set<Int64>) throws {
-        if try library.deletesPlayedDownloads() {
+        let deletesPlayed = try library.deletesPlayedDownloads()
+        for episode in try library.downloads() where !keeping.contains(episode.id) {
+            guard let played = episode.playedAt, let downloaded = episode.download?.downloadedAt else { continue }
             // Downloading an episode already played is asking to keep it.
-            for episode in try library.downloads() where !keeping.contains(episode.id) {
-                guard let played = episode.playedAt, let downloaded = episode.download?.downloadedAt, played >= downloaded else { continue }
-                if let file = try library.removeDownload(episodeID: episode.id) { removeFile(file) }
-                changes += 1
-            }
+            guard episode.downloadIsCache || (deletesPlayed && played >= downloaded) else { continue }
+            if let file = try library.removeDownload(episodeID: episode.id) { removeFile(file) }
+            changes += 1
         }
         guard let cap = try library.storageCap() else { return }
-        for id in StoragePolicy.evictions(try library.downloads(), cap: cap, keeping: keeping) {
+        // A cache neither counts toward the cap nor goes for it.
+        for id in StoragePolicy.evictions(try kept(), cap: cap, keeping: keeping) {
             if let file = try library.removeDownload(episodeID: id) { removeFile(file) }
             changes += 1
         }

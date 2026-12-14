@@ -320,8 +320,9 @@ final class DownloadsTests: XCTestCase {
         let engine = FakeEngine()
         let player = Player(library: library, engine: engine)
         player.source = { [downloads] in downloads!.playableURL(for: $0) }
-        player.played = { [downloads] in try? downloads!.downloadIfMissing($0) }
+        player.played = { [downloads] in try? downloads!.cache($0) }
         downloads.finished = { _ in player.reloadSource() }
+        downloads.protected = { Set([player.current?.id].compactMap { $0 }) }
         return (player, engine)
     }
 
@@ -336,10 +337,12 @@ final class DownloadsTests: XCTestCase {
     func testPlayingItAgainDoesNotRestartItsDownload() async throws {
         let (player, _) = wiredPlayer()
         try player.play(ep("a"))
-        try player.play(ep("b"))
+        try downloads.didFinish(ep("a").id, file: staged())
+        try player.setPlayed(true, episodeID: ep("a").id)
         transport.started = [:]
         try player.play(ep("a"))
         XCTAssertEqual(transport.started, [:])
+        XCTAssertNotNil(try ep("a").download)
     }
 
     func testADownloadedEpisodeIsNotFetchedAgain() async throws {
@@ -351,16 +354,90 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(transport.started, [:])
     }
 
-    /// Back to the stream, as asked; not straight back to a download.
-    func testDeletingThePlayingDownloadDoesNotFetchItAgain() async throws {
-        let (player, engine) = wiredPlayer()
+    /// Streaming downloads a cache of the playing episode only, not one of
+    /// the user's downloads.
+    func testSwitchingEpisodesDropsThePreviousCache() async throws {
+        let (player, _) = wiredPlayer()
         try player.play(ep("a"))
-        try downloads.didFinish(ep("a").id, file: staged(100))
-        transport.started = [:]
+        try downloads.didFinish(ep("a").id, file: staged())
+        try player.play(ep("b"))
+        try player.play(ep("c"))
+        XCTAssertNil(try ep("a").download)
+        XCTAssertFalse(try ep("a").wantsDownload)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("\(try ep("a").id).mp3").path))
+        XCTAssertTrue(transport.cancelled.contains(try ep("b").id), "still in flight")
+        XCTAssertFalse(try ep("b").wantsDownload)
+        XCTAssertTrue(try ep("c").wantsDownload)
+    }
+
+    func testAPlayedCacheGoesOnceNothingPlaysIt() async throws {
+        let (player, _) = wiredPlayer()
+        try player.play(ep("a"))
+        try downloads.didFinish(ep("a").id, file: staged())
+        try library.setPlayed(at: t0, episodeID: ep("a").id)
+        try downloads.cleanUp()
+        XCTAssertNotNil(try ep("a").download, "still playing")
+        downloads.protected = { [] }
+        try downloads.cleanUp()
+        XCTAssertNil(try ep("a").download, "even with delete-after-played off")
+    }
+
+    func testACacheNeverEvictsTheUsersDownloads() async throws {
+        let (player, _) = wiredPlayer()
+        try library.setStorageCap(100)
+        try finish("a")
+        try player.play(ep("b"))
+        try downloads.didFinish(ep("b").id, file: staged())
+        XCTAssertNotNil(try ep("a").download)
+        try finish("c")
+        XCTAssertNotNil(try ep("b").download, "nor is one evicted")
+    }
+
+    func testCachesAreNotListedAsDownloads() async throws {
+        let (player, _) = wiredPlayer()
+        try finish("a")
+        try player.play(ep("b"))
+        try downloads.didFinish(ep("b").id, file: staged())
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["a"])
+        XCTAssertEqual(try downloads.totalBytes(), 100)
+        XCTAssertFalse(downloads.isKept(try ep("b")))
+        XCTAssertTrue(downloads.isKept(try ep("a")))
+        try player.play(ep("c"))
         try downloads.delete(ep("a").id)
-        player.reloadSource()
-        XCTAssertEqual(engine.loaded?.0, try ep("a").audioURL)
-        XCTAssertEqual(transport.started, [:])
+        try downloads.download(ep("a"))
+        XCTAssertEqual(try downloads.waiting().map(\.guid), ["a"])
+        XCTAssertFalse(downloads.isKept(try ep("c")), "in flight")
+    }
+
+    func testDownloadingTheCachedEpisodeKeepsItWithoutRefetching() async throws {
+        let (player, _) = wiredPlayer()
+        try player.play(ep("a"))
+        try downloads.didFinish(ep("a").id, file: staged())
+        transport.started = [:]
+        try downloads.download(ep("a"))
+        XCTAssertEqual(transport.started, [:], "already landed")
+        try player.play(ep("b"))
+        transport.started = [:]
+        try downloads.download(ep("b"))
+        XCTAssertEqual(transport.started, [:], "already in flight")
+        try player.play(ep("c"))
+        XCTAssertNotNil(try ep("a").download)
+        XCTAssertTrue(try ep("b").wantsDownload)
+        try downloads.delete(ep("c").id)
+        transport.started = [:]
+        try downloads.download(ep("c"))
+        XCTAssertNotNil(transport.started[try ep("c").id], "no longer a cache")
+        XCTAssertTrue(downloads.isKept(try ep("a")))
+        XCTAssertTrue(downloads.isKept(try ep("b")))
+    }
+
+    func testRetryingAFailedCacheRefetches() async throws {
+        let (player, _) = wiredPlayer()
+        try player.play(ep("a"))
+        downloads.didFail(try ep("a").id, message: "offline")
+        transport.started = [:]
+        try downloads.download(ep("a"))
+        XCTAssertNotNil(transport.started[try ep("a").id])
     }
 
     func testPlayableURLStreamsWhenTheFileIsMissing() async throws {

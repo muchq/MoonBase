@@ -71,6 +71,8 @@ public struct Episode: Identifiable, Equatable, Sendable {
     /// Requested, by the user or auto-download; pending until `download` is set.
     public var wantsDownload: Bool
     public var download: DownloadRecord?
+    /// Fetched only because it played; not one of the user's downloads.
+    public var downloadIsCache = false
 
     public var isPlayed: Bool { playedAt != nil }
 }
@@ -152,6 +154,7 @@ public final class Library: @unchecked Sendable {
             INSERT INTO cue_text(cue_text, rowid, text) VALUES ('delete', old.id, old.text);
         END;
         """,
+        "ALTER TABLE episode ADD COLUMN download_cache INTEGER NOT NULL DEFAULT 0;",
     ]
 
     public init(database: Database) throws {
@@ -389,8 +392,14 @@ public final class Library: @unchecked Sendable {
         try db.run("UPDATE podcast SET auto_download = ? WHERE id = ?", [.int(on ? 1 : 0), .int(podcastID)])
     }
 
-    public func requestDownload(episodeID: Int64) throws {
-        try db.run("UPDATE episode SET download_wanted = 1 WHERE id = ?", [.int(episodeID)])
+    /// A user request turns a cache into one of the user's downloads.
+    public func requestDownload(episodeID: Int64, cache: Bool = false) throws {
+        try db.run("UPDATE episode SET download_wanted = 1, download_cache = ? WHERE id = ?",
+                   [.int(cache ? 1 : 0), .int(episodeID)])
+    }
+
+    public func caches() throws -> [Int64] {
+        try db.query("SELECT id FROM episode WHERE download_cache = 1").compactMap { $0.int("id") }
     }
 
     /// Requested and not yet downloaded, newest first.
@@ -413,7 +422,8 @@ public final class Library: @unchecked Sendable {
         try db.transaction {
             let file = try db.query("SELECT download_file FROM episode WHERE id = ?", [.int(episodeID)]).first?.string("download_file")
             try db.run("""
-                UPDATE episode SET download_wanted = 0, download_file = NULL, download_bytes = NULL, downloaded_at = NULL
+                UPDATE episode SET download_wanted = 0, download_cache = 0,
+                    download_file = NULL, download_bytes = NULL, downloaded_at = NULL
                 WHERE id = ?
                 """, [.int(episodeID)])
             return file
@@ -570,7 +580,8 @@ public final class Library: @unchecked Sendable {
             download: row.string("download_file").map {
                 DownloadRecord(file: $0, bytes: row.int("download_bytes") ?? 0,
                                downloadedAt: date(row, "downloaded_at") ?? Date(timeIntervalSince1970: 0))
-            }
+            },
+            downloadIsCache: row.int("download_cache") == 1
         )
     }
 }
