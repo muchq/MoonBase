@@ -82,7 +82,6 @@ final class InterruptionTests: PlayerFixture {
     func testAnEpisodeThatEndsDuringTheCallIsNotResumed() throws {
         try player.play(a)
         player.interruptionBegan()
-        try player.play(b)
         player.didFinish()
         engine.playingRate = nil
         player.interruptionEnded(shouldResume: true)

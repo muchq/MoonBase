@@ -299,6 +299,7 @@ public final class Player {
     public func didFinish() {
         let wasPlaying = isPlaying
         isPlaying = false
+        resumeAfterInterruption = false
         guard var episode = current else { return }
         reachedEnd = true
         let date = now()
