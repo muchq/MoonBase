@@ -10,6 +10,7 @@ final class OrderTests: XCTestCase {
         library = try Library(database: Database(path: ":memory:"))
     }
 
+    @discardableResult
     private func podcast(_ name: String) throws -> Int64 {
         try library.addPodcast(feedURL: URL(string: "https://x.test/\(name)")!, title: name)
     }
@@ -101,6 +102,7 @@ final class AlphabeticalTests: XCTestCase {
         library = try Library(database: Database(path: ":memory:"))
     }
 
+    @discardableResult
     private func podcast(_ name: String) throws -> Int64 {
         try library.addPodcast(feedURL: URL(string: "https://x.test/\(name.hashValue)")!, title: name)
     }

@@ -14,10 +14,11 @@ struct Artwork: View {
 
     /// Unsized artwork fills grid tiles: three across, at most this wide.
     private static let tileWidth: CGFloat = 130
-    /// Bigger images are refused before decoding.
-    private static let maxSide = 12_000
+    /// Bigger images are refused before decoding. Read by the cache off the
+    /// main actor.
+    nonisolated private static let maxSide = 12_000
     /// Bigger downloads are dropped as they arrive.
-    private static let maxBytes = 20 << 20
+    nonisolated private static let maxBytes = 20 << 20
 
     var body: some View {
         Color.clear
