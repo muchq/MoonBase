@@ -2,15 +2,24 @@ import Foundation
 
 /// How hard the background is held back behind the rows.
 public struct BackgroundLook: Equatable, Sendable {
-    /// Black over the background: below 0.2 rows stop being readable on a busy photo.
-    public static let dims: ClosedRange<Double> = 0.2...0.8
+    /// Black over the background. From 0.55 up, white text on even a white
+    /// photo reaches WCAG AA (4.5:1).
+    public static let dims: ClosedRange<Double> = 0.55...0.85
     /// Blur radius in points, for photos.
     public static let blurs: ClosedRange<Double> = 0...24
+
+    /// WCAG contrast of white text over a white photo under `dim` black,
+    /// composited in sRGB as SwiftUI draws it.
+    public static func textContrastOnWhite(dim: Double) -> Double {
+        let c = 1 - dim
+        let luminance = c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        return 1.05 / (luminance + 0.05)
+    }
 
     public let dim: Double
     public let blur: Double
 
-    public init(dim: Double = 0.45, blur: Double = 0) {
+    public init(dim: Double = 0.55, blur: Double = 0) {
         self.dim = dim.clamped(to: Self.dims)
         self.blur = blur.clamped(to: Self.blurs)
     }

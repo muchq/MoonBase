@@ -32,10 +32,9 @@ final class AppModel {
     let backgroundPhoto: BackgroundPhoto
     /// Bumped when the photo is replaced, so the background reads it again.
     private(set) var photoRevision = 0
-    /// How far the background is held back behind the rows.
-    var backgroundLook = BackgroundLook() {
-        didSet { try? library.setBackgroundLook(backgroundLook) }
-    }
+    /// How far the background is held back behind the rows. Live while a
+    /// slider moves; `keepBackgroundLook` saves it.
+    var backgroundLook = BackgroundLook()
     /// Which part of the photo shows.
     var photoFraming = PhotoFraming() {
         didSet { try? library.setPhotoFraming(photoFraming) }
@@ -373,6 +372,8 @@ final class AppModel {
             revision += 1
         }
     }
+
+    func keepBackgroundLook() { try? library.setBackgroundLook(backgroundLook) }
 
     /// Keeps the app's own copy of a photo from the photo library and shows it.
     func setBackgroundPhoto(_ data: Data) {

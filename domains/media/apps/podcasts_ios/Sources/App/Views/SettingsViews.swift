@@ -75,7 +75,7 @@ struct SettingsView: View {
                         LabeledContent("Dim") {
                             Slider(value: Binding(get: { model.backgroundLook.dim },
                                                   set: { model.backgroundLook = BackgroundLook(dim: $0, blur: model.backgroundLook.blur) }),
-                                   in: BackgroundLook.dims)
+                                   in: BackgroundLook.dims) { editing in if !editing { model.keepBackgroundLook() } }
                                 .accessibilityIdentifier("settings-dim")
                         }
                     }
@@ -83,7 +83,7 @@ struct SettingsView: View {
                         LabeledContent("Blur") {
                             Slider(value: Binding(get: { model.backgroundLook.blur },
                                                   set: { model.backgroundLook = BackgroundLook(dim: model.backgroundLook.dim, blur: $0) }),
-                                   in: BackgroundLook.blurs)
+                                   in: BackgroundLook.blurs) { editing in if !editing { model.keepBackgroundLook() } }
                                 .accessibilityIdentifier("settings-blur")
                         }
                     }

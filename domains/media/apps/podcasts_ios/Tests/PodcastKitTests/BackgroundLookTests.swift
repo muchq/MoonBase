@@ -5,7 +5,7 @@ final class BackgroundLookTests: XCTestCase {
     private func library() throws -> Library { try Library(database: Database(path: ":memory:")) }
 
     func testTheLookStartsReadable() throws {
-        XCTAssertEqual(try library().backgroundLook(), BackgroundLook(dim: 0.45, blur: 0))
+        XCTAssertEqual(try library().backgroundLook(), BackgroundLook(dim: 0.55, blur: 0))
     }
 
     func testTheChosenLookIsKept() throws {
@@ -18,6 +18,19 @@ final class BackgroundLookTests: XCTestCase {
     func testDimAndBlurStayInRange() {
         XCTAssertEqual(BackgroundLook(dim: 0, blur: -3), BackgroundLook(dim: BackgroundLook.dims.lowerBound, blur: 0))
         XCTAssertEqual(BackgroundLook(dim: 1, blur: 99), BackgroundLook(dim: BackgroundLook.dims.upperBound, blur: BackgroundLook.blurs.upperBound))
+    }
+
+    /// The worst photo is plain white. Even there, at the least dim allowed,
+    /// white row text clears WCAG AA for body text.
+    func testRowsStayReadableOnAWhitePhotoAtTheLeastDim() {
+        XCTAssertGreaterThanOrEqual(BackgroundLook.textContrastOnWhite(dim: BackgroundLook.dims.lowerBound), 4.5)
+        XCTAssertGreaterThanOrEqual(BackgroundLook.textContrastOnWhite(dim: BackgroundLook().dim), 4.5)
+    }
+
+    func testContrastIsMeasuredTheWCAGWay() {
+        XCTAssertEqual(BackgroundLook.textContrastOnWhite(dim: 0), 1, accuracy: 1e-9, "white on white")
+        XCTAssertEqual(BackgroundLook.textContrastOnWhite(dim: 1), 21, accuracy: 1e-9, "white on black")
+        XCTAssertEqual(BackgroundLook.textContrastOnWhite(dim: 0.5), 3.98, accuracy: 0.01, "mid grey, sRGB 0.5")
     }
 
     func testAGarbledLookReadsAsTheDefault() throws {
@@ -75,6 +88,20 @@ final class PhotoFramingTests: XCTestCase {
         let edge = far.layout(image: landscape, in: screen)
         XCTAssertEqual(edge.dx - edge.width / 2, -screen.width / 2, accuracy: 1e-9, "left edge meets the screen's")
         XCTAssertEqual(edge.dy, 0, accuracy: 1e-9, "no slack vertically at zoom 1")
+    }
+
+    func testZoomScalesThePhotoPastFilling() {
+        let l = PhotoFraming(zoom: 2).layout(image: landscape, in: screen)
+        XCTAssertEqual(l.width, 2400, accuracy: 1e-9)
+        XCTAssertEqual(l.height, 1600, accuracy: 1e-9)
+    }
+
+    func testATallPhotoFollowsTheFingerUpAndDown() {
+        let portrait = (width: 1000.0, height: 3000.0)
+        let moved = PhotoFraming().dragged(by: (dx: 0, dy: 100), image: portrait, in: screen)
+        XCTAssertEqual(moved.layout(image: portrait, in: screen).dy, 100, accuracy: 1e-9)
+        let far = PhotoFraming().dragged(by: (dx: 0, dy: -10_000), image: portrait, in: screen).layout(image: portrait, in: screen)
+        XCTAssertEqual(far.dy + far.height / 2, screen.height / 2, accuracy: 1e-9, "bottom edge meets the screen's")
     }
 
     func testZoomStaysBetweenFillingAndFourTimes() {

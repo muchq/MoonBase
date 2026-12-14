@@ -122,8 +122,8 @@ struct FramedPhoto: View {
             .frame(width: layout.width, height: layout.height)
             .offset(x: layout.dx, y: layout.dy)
             .frame(width: size.width, height: size.height)
-            .blur(radius: blur, opaque: true)
             .clipped()
+            .blur(radius: blur, opaque: true)
     }
 }
 
