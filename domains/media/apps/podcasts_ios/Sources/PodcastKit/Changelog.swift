@@ -1,0 +1,29 @@
+/// What each release changed, newest first, for About. The newest entry is
+/// the app's version: a release adds its line here.
+public enum Changelog {
+    public struct Release: Sendable {
+        public let version: String
+        public let notes: [String]
+    }
+
+    public static let releases: [Release] = [
+        Release(version: "0.1.13", notes: [
+            "Streamed episodes download as they play, so a weak signal glitches for seconds, not the whole episode.",
+            "Buffers two minutes ahead.",
+            "What's new, here in About.",
+        ]),
+        Release(version: "0.1.12", notes: ["The playing episode moves onto its download once it lands."]),
+        Release(version: "0.1.11", notes: ["Pauses for calls and resumes when they end."]),
+        Release(version: "0.1.10", notes: ["Cover art stays cached across updates.", "Bordered sleep timer button."]),
+        Release(version: "0.1.9", notes: ["Up Next queue.", "Sleep timer."]),
+        Release(version: "0.1.8", notes: ["Position, dim and blur library backgrounds."]),
+        Release(version: "0.1.7", notes: ["Custom library backgrounds."]),
+        Release(version: "0.1.6", notes: ["One library title.", "Cover art on the lock screen."]),
+        Release(version: "0.1.5", notes: ["TippyCasts title, About and Settings."]),
+        Release(version: "0.1.4", notes: ["Cached artwork.", "Cat app icon."]),
+        Release(version: "0.1.3", notes: ["Episode sheet with show notes."]),
+        Release(version: "0.1.2", notes: ["Mini-player, library search and grid.", "Resumes where you were after a relaunch."]),
+        Release(version: "0.1.1", notes: ["Named TippyCasts."]),
+        Release(version: "0.1.0", notes: ["Subscriptions, folders, downloads and transcripts."]),
+    ]
+}

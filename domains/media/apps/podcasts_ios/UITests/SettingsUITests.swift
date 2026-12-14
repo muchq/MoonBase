@@ -41,6 +41,9 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(version.waitForExistence(timeout: 5))
         XCTAssertNotNil(version.label.wholeMatch(of: /Version \d+(\.\d+)+ \(\d+\)/), version.label)
         XCTAssertTrue(app.staticTexts["TippyCasts"].exists)
+        // A version bump adds its line to Changelog.
+        let installed = try XCTUnwrap(version.label.firstMatch(of: /Version (\S+) /)).1
+        XCTAssertTrue(app.staticTexts[String(installed)].exists, "no changelog entry for \(installed)")
         capture("16-about")
     }
 

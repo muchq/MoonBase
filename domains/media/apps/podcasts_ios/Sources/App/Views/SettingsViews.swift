@@ -21,14 +21,22 @@ struct AboutView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                AppIconImage(size: 96)
-                Text("TippyCasts").font(.title.bold())
-                Text(AppInfo.version(Bundle.main.infoDictionary ?? [:]))
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("about-version")
+            List {
+                VStack(spacing: 12) {
+                    AppIconImage(size: 96)
+                    Text("TippyCasts").font(.title.bold())
+                    Text(AppInfo.version(Bundle.main.infoDictionary ?? [:]))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("about-version")
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+                ForEach(Changelog.releases, id: \.version) { release in
+                    Section(release.version) {
+                        ForEach(release.notes, id: \.self) { Text($0) }
+                    }
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle("About")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
