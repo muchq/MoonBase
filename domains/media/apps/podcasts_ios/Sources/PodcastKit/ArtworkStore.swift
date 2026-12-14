@@ -19,25 +19,36 @@ public final class ArtworkStore: Sendable {
         self.now = now
     }
 
-    /// From disk if it decodes, else `fetch`, whose bytes are kept. Only web
-    /// covers are kept: a data: URL costs nothing to load.
+    /// From disk if it decodes, else `fetch`, whose bytes are kept; if that
+    /// fails, an expired cover still beats none. Only web covers are kept: a
+    /// data: URL costs nothing to load.
     public func image<Image>(_ url: URL, pixels: Int, decode: (Data) async -> Image?,
                              fetch: () async -> (image: Image, data: Data?)?) async -> Image? {
         let web = url.scheme == "https" || url.scheme == "http"
-        if let data = data(url, pixels: pixels), let image = await decode(data) {
+        let stored = read(url, pixels: pixels)
+        if let stored, stored.fresh, let image = await decode(stored.data) {
             return image
         }
-        guard let fetched = await fetch() else { return nil }
+        guard let fetched = await fetch() else {
+            guard let stored else { return nil }
+            return await decode(stored.data)
+        }
         if web, let data = fetched.data { store(data, url, pixels: pixels) }
         return fetched.image
     }
 
+    /// Nil once older than `maxAge`.
     public func data(_ url: URL, pixels: Int) -> Data? {
+        guard let stored = read(url, pixels: pixels), stored.fresh else { return nil }
+        return stored.data
+    }
+
+    private func read(_ url: URL, pixels: Int) -> (data: Data, fresh: Bool)? {
         let file = file(url, pixels: pixels)
         guard let stored = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-              now().timeIntervalSince(stored) <= maxAge
+              let data = try? Data(contentsOf: file)
         else { return nil }
-        return try? Data(contentsOf: file)
+        return (data, now().timeIntervalSince(stored) <= maxAge)
     }
 
     public func store(_ data: Data, _ url: URL, pixels: Int) {

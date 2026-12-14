@@ -68,6 +68,15 @@ final class ArtworkStoreTests: XCTestCase {
         XCTAssertEqual(store.data(art, pixels: 390), Data("new".utf8), "and kept again")
     }
 
+    /// Offline, an old cover beats a blank tile.
+    func testACoverOlderThanAMonthIsShownWhenTheFetchFails() async {
+        let store = store()
+        store.store(Data("old".utf8), art, pixels: 390)
+        clock.advance(days: 31)
+        let image = await store.image(art, pixels: 390, decode: decode, fetch: { nil })
+        XCTAssertEqual(image, "old")
+    }
+
     func testACoverOnDiskSkipsTheNetwork() async {
         let store = store()
         store.store(Data("disk".utf8), art, pixels: 390)
