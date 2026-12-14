@@ -279,7 +279,8 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(local.lastPathComponent, "\(a.id).mp3")
     }
 
-    /// Wired as the app wires it. Streaming glitches end once the file lands.
+    /// `downloads.finished` wired as AppModel wires it. Streaming glitches end
+    /// once the file lands.
     func testThePlayingEpisodeSwitchesToItsDownloadWhereItIs() async throws {
         let engine = FakeEngine()
         let player = Player(library: library, engine: engine)
@@ -291,6 +292,27 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(engine.loaded?.0, directory.appendingPathComponent("\(try ep("a").id).mp3"))
         XCTAssertEqual(engine.loaded?.1, 321)
         XCTAssertEqual(engine.playingRate, 1.0)
+    }
+
+    /// Every landing reloads; one the player can't look up leaves it be.
+    func testAnotherLandingKeepsThePlayingEpisodeOnItsFile() async throws {
+        let engine = FakeEngine()
+        let player = Player(library: library, engine: engine)
+        player.source = { [downloads] in downloads!.playableURL(for: $0) }
+        downloads.finished = { _ in player.reloadSource() }
+        try finish("a")
+        try player.play(ep("a"))
+        let file = try XCTUnwrap(engine.loaded?.0)
+        XCTAssertTrue(file.isFileURL)
+        let other = try library.addPodcast(feedURL: URL(string: "https://y.test/feed")!, title: nil)
+        try library.apply(ParsedFeed(title: "T", episodes: [episode("z")]), to: other,
+                          validators: Validators(), at: t0)
+        _ = try library.remove(podcastID: podcastID)
+        engine.loaded = nil
+        let z = try XCTUnwrap(library.episodes(podcastID: other).first)
+        try downloads.download(z)
+        try downloads.didFinish(z.id, file: staged(100))
+        XCTAssertNil(engine.loaded, "still on \(file.lastPathComponent)")
     }
 
     func testPlayableURLStreamsWhenTheFileIsMissing() async throws {
