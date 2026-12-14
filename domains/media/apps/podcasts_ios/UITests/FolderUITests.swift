@@ -121,7 +121,7 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Slow Cooking", in: app).waitForExistence(timeout: 10))
         text("Slow Cooking", in: app).press(forDuration: 1.0)
         XCTAssertTrue(app.buttons["Unsubscribe"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Move to Folder"].exists)
+        XCTAssertTrue(app.buttons["New Folder…"].exists)
         capture("08-podcast-menu")
         app.buttons["Unsubscribe"].tap()
         XCTAssertTrue(text("Its episodes, downloads and listening history go too.", in: app).waitForExistence(timeout: 5),
@@ -133,17 +133,16 @@ final class FolderUITests: XCTestCase {
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
     }
 
-    /// The long-press menu's submenu opens on the first tap, with the menu's own animation.
-    func testOneTapOnMoveToFolderOpensTheFolders() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo"]
-        app.launch()
+    /// The long-press menu lists the folders: no submenu, whose first tap iOS can drop
+    /// while the menu is still appearing.
+    func testTheLongPressMenuFilesAPodcastInOneTap() {
+        let app = launch()
 
         XCTAssertTrue(text("Slow Cooking", in: app).waitForExistence(timeout: 10))
         text("Slow Cooking", in: app).press(forDuration: 1.0)
-        XCTAssertTrue(app.buttons["Move to Folder"].waitForExistence(timeout: 5))
-        app.buttons["Move to Folder"].tap()
-        XCTAssertTrue(app.buttons["New Folder…"].waitForExistence(timeout: 3), "the first tap opened nothing")
+        XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), "folders are in the menu itself")
+        app.buttons["Tech"].tap()
+        XCTAssertTrue(text("Slow Cooking", in: app).waitForNonExistence(timeout: 5), "filed podcasts leave the unfiled list")
     }
 
     /// A swipe asks, like the menu; the row isn't swept away before the answer.

@@ -36,19 +36,20 @@ final class LibraryGridUITests: XCTestCase {
         XCTAssertEqual(try colouredPixels(in: image, atY: 4), 0, "a cover reaches the tile's top edge")
     }
 
-    /// In the grid too, the long-press submenu opens on the first tap.
-    func testOneTapOnMoveToFolderOpensTheFoldersInTheGrid() {
-        let app = launchGrid(animated: true)
+    /// A cover's long-press menu files it in one tap, as a row's does.
+    func testTheLongPressMenuFilesAPodcastInOneTap() {
+        let app = launchGrid()
 
         app.buttons["Night Sky"].press(forDuration: 1.0)
-        XCTAssertTrue(app.buttons["Move to Folder"].waitForExistence(timeout: 5))
-        app.buttons["Move to Folder"].tap()
-        XCTAssertTrue(app.buttons["New Folder…"].waitForExistence(timeout: 3), "the first tap opened nothing")
+        XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), "folders are in the menu itself")
+        app.buttons["Tech"].tap()
+        XCTAssertTrue(app.buttons["Night Sky"].waitForNonExistence(timeout: 5), "filed podcasts leave the unfiled grid")
+        XCTAssertTrue(app.buttons["Tech, folder, 3 podcasts"].exists)
     }
 
-    private func launchGrid(animated: Bool = false) -> XCUIApplication {
+    private func launchGrid() -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = animated ? ["-demo"] : ["-demo", "-noAnimations"]
+        app.launchArguments = ["-demo", "-noAnimations"]
         app.launch()
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
         app.buttons["library-menu"].tap()
