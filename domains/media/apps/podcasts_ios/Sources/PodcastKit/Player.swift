@@ -51,6 +51,7 @@ public final class Player {
     /// The media ran out. `tick` marks an episode played in its last seconds,
     /// before this.
     @ObservationIgnored private var reachedEnd = false
+    @ObservationIgnored private var resumeAfterInterruption = false
     @ObservationIgnored private let library: Library
     @ObservationIgnored private let engine: AudioEngine
     @ObservationIgnored private let now: () -> Date
@@ -220,7 +221,21 @@ public final class Player {
         try? library.setSetting(Self.nowPlayingKey, to: nil)
     }
 
+    /// iOS stopped the audio for a call, Siri or an alarm.
+    public func interruptionBegan() {
+        guard isPlaying else { return }
+        pause()
+        resumeAfterInterruption = true
+    }
+
+    /// iOS says whether to carry on. What was paused by hand stays paused.
+    public func interruptionEnded(shouldResume: Bool) {
+        if shouldResume, resumeAfterInterruption { resume() }
+        resumeAfterInterruption = false
+    }
+
     public func pause() {
+        resumeAfterInterruption = false
         if sleepRemaining == 0 { sleepTimer = nil }
         engine.pause()
         isPlaying = false
