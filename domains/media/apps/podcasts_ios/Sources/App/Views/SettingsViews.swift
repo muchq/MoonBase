@@ -90,7 +90,8 @@ struct SettingsView: View {
             .onChange(of: photo) { _, item in
                 guard let item else { return }
                 Task {
-                    if let data = try? await item.loadTransferable(type: Data.self) {
+                    if let picked = try? await item.loadTransferable(type: Data.self),
+                       let data = await PhotoBackground.keepable(picked) {
                         model.setBackgroundPhoto(data)
                     } else {
                         model.errorMessage = "Couldn't load that photo."

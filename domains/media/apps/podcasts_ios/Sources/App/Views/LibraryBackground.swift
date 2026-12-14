@@ -57,7 +57,7 @@ private struct CoversLibrary: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { model.sheets += 1 }
-            .onDisappear { model.sheets -= 1 }
+            .onDisappear { model.sheets = max(0, model.sheets - 1) }
     }
 }
 
@@ -66,7 +66,7 @@ private func seconds(_ date: Date) -> Double {
     date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 86_400)
 }
 
-private struct PhotoBackground: View {
+struct PhotoBackground: View {
     @Environment(AppModel.self) private var model
     @State private var image: UIImage?
 
@@ -83,18 +83,27 @@ private struct PhotoBackground: View {
         .task(id: model.photoRevision) { image = await Self.load(model.backgroundPhoto) }
     }
 
-    /// Decoded no bigger than the screen needs; camera photos run to 48 MP.
     private static func load(_ photo: BackgroundPhoto) async -> UIImage? {
         await Task.detached(priority: .userInitiated) {
-            guard let data = photo.load(),
-                  let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                      kCGImageSourceCreateThumbnailFromImageAlways: true,
-                      kCGImageSourceCreateThumbnailWithTransform: true,
-                      kCGImageSourceThumbnailMaxPixelSize: 2048,
-                  ] as CFDictionary)
-            else { return nil }
-            return UIImage(cgImage: image)
+            photo.load().flatMap(screenSized).map(UIImage.init(cgImage:))
+        }.value
+    }
+
+    /// No bigger than the screen needs; camera photos run to 48 MP.
+    nonisolated static func screenSized(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 2048,
+        ] as CFDictionary)
+    }
+
+    /// The copy worth keeping: screen-sized JPEG, without the original's
+    /// metadata (location included).
+    nonisolated static func keepable(_ data: Data) async -> Data? {
+        await Task.detached(priority: .userInitiated) {
+            screenSized(data).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) }
         }.value
     }
 }
@@ -107,7 +116,7 @@ private struct FractalBackground: View {
     var body: some View {
         GeometryReader { geometry in
             TimelineView(.animation(minimumInterval: 1.0 / 15, paused: still)) { context in
-                let t = still ? 90 : seconds(context.date)
+                let t = seconds(context.date)
                 let size = geometry.size
                 let rows = max(1, Int((Double(Self.columns) * size.height / max(size.width, 1)).rounded()))
                 if let frame = Self.image(Julia.render(width: Self.columns, height: rows, c: Julia.parameter(at: t)),
@@ -136,7 +145,7 @@ private struct LandscapeBackground: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { context in
-            let t = still ? 0 : seconds(context.date)
+            let t = seconds(context.date)
             Canvas { canvas, size in
                 guard size.width > 0 else { return }
                 let frame = CGRect(origin: .zero, size: size)
@@ -177,7 +186,7 @@ private struct SpaceBackground: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { context in
-            let t = still ? 0 : seconds(context.date)
+            let t = seconds(context.date)
             Canvas { canvas, size in
                 canvas.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
                     Gradient(colors: [.black, Color(red: 0.03, green: 0.04, blue: 0.12)]),
