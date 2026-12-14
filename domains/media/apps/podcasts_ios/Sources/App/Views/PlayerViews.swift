@@ -172,6 +172,9 @@ struct SleepTimerMenu: View {
                 Label("Sleep", systemImage: "moon.zzz").labelStyle(.iconOnly)
             }
         }
+        // A Menu ignores the bordered style its row sets until it renders as a button.
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
         .accessibilityIdentifier("sleep-timer")
         .accessibilityLabel("Sleep Timer")
         .accessibilityValue(Self.describe(timer))
