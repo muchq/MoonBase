@@ -68,7 +68,8 @@ struct PodcastHeader: View {
 
 /// What a show is about, folded to three lines. More and Less are their own
 /// button, shown only when the text doesn't fit: a tap on the text itself
-/// would swallow its links.
+/// would swallow its links. Both heights come from hidden copies, so folding
+/// and unfolding never move what they are compared against.
 private struct PodcastSummary: View {
     let text: AttributedString
     @State private var unfolded = false
@@ -80,15 +81,19 @@ private struct PodcastSummary: View {
             Text(text)
                 .lineLimit(unfolded ? nil : 3)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !unfolded { foldedHeight = $0 } }
                 .background(alignment: .top) {
-                    Text(text)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .hidden()
-                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { fullHeight = $0 }
+                    ZStack(alignment: .top) {
+                        Text(text)
+                            .lineLimit(3)
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { foldedHeight = $0 }
+                        Text(text)
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { fullHeight = $0 }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .hidden()
                 }
                 .accessibilityIdentifier("podcast-summary")
-            if fullHeight > foldedHeight + 1 {
+            if foldedHeight > 0, fullHeight > foldedHeight + 1 {
                 Button(unfolded ? "Less" : "More") { withAnimation { unfolded.toggle() } }
                     .fontWeight(.semibold)
                     .buttonStyle(.borderless)

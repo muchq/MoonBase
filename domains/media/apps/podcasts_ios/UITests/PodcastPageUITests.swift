@@ -28,6 +28,7 @@ final class PodcastPageUITests: XCTestCase {
 
         toggle.tap()
         XCTAssertTrue(waitUntil { abs(summary.frame.height - folded) < 2 }, "Less folds it again")
+        XCTAssertEqual(toggle.label, "More", "folding again keeps the way back open")
     }
 
     func testAShortSummaryHasNothingToUnfold() {
