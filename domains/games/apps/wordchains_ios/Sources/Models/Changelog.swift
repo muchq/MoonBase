@@ -7,11 +7,12 @@ enum Changelog {
     }
 
     static let releases: [Release] = [
+        Release(version: "1.0.12", notes: ["Clearer notes here in What's new."]),
         Release(version: "1.0.11", notes: ["What's new, here in About."]),
         Release(version: "1.0.10", notes: ["Hood means a head covering.", "Opens faster."]),
         Release(version: "1.0.9", notes: ["Rate, update or share Word Chains from About."]),
         Release(version: "1.0.8", notes: ["Bunny means a rabbit."]),
-        Release(version: "1.0.7", notes: ["Slurs are no longer playable words.", "Max means the largest possible quantity.", "Race lobby says \"Connecting…\"."]),
+        Release(version: "1.0.7", notes: ["Max means the largest possible quantity.", "Race lobby says \"Connecting…\"."]),
         Release(version: "1.0.6", notes: ["Words in a finished chain no longer get cut off with Bold Text on."]),
         Release(version: "1.0.5", notes: ["Each date's Daily Challenge is the same in every time zone."]),
         Release(version: "1.0.4", notes: ["Skip a Time Attack puzzle for 50 points.", "Tap a word to see what it means."]),
