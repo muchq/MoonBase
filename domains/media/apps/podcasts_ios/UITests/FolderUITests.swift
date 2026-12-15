@@ -199,10 +199,11 @@ final class FolderUITests: XCTestCase {
         let shelf = app.buttons["Shelf 3"]
         // A synthesized drag sometimes closes the menu instead; that is setup, not the
         // behavior under test, so it is retried.
-        let home = app.navigationBars.firstMatch.identifier
+        let episode = app.buttons["episode-row"].firstMatch
         for _ in 0..<3 where !shelf.exists {
-            // A missed drag can lift as a tap and open the podcast; come back.
-            if !home.isEmpty, !app.navigationBars[home].exists { app.navigationBars.buttons.firstMatch.tap() }
+            // A missed drag can lift as a tap and open the podcast, whose page
+            // lists episodes; come back.
+            if episode.exists { app.navigationBars.buttons.firstMatch.tap() }
             // Below a long list of folders, the row is off screen until scrolled to,
             // and a missed drag can scroll it away again.
             for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
