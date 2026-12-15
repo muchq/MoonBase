@@ -283,14 +283,15 @@ final class PlayerTests: XCTestCase {
         XCTAssertEqual(stored.position, 2400)
     }
 
-    func testPlayAfterTheEndStartsOver() throws {
+    /// The mini-player shows while an episode is loaded: a finished one would
+    /// stay up with nothing to clear it.
+    func testAFinishedEpisodeLeavesThePlayer() throws {
         try player.play(a)
         engine.currentTime = 3600
         player.didFinish()
-        engine.loaded = nil
+        XCTAssertNil(player.current)
         player.togglePlayPause()
-        XCTAssertEqual(engine.loaded?.1, 0)
-        XCTAssertTrue(player.isPlaying)
+        XCTAssertFalse(player.isPlaying)
     }
 
     func testMarkingTheCurrentEpisodePlayedStopsTickFromOverwritingIt() throws {

@@ -96,7 +96,7 @@ final class UpNextTests: PlayerFixture {
     func testFinishingWithNothingQueuedStops() throws {
         try player.play(a)
         player.didFinish()
-        XCTAssertEqual(player.current?.id, a.id)
+        XCTAssertNil(player.current)
         XCTAssertFalse(player.isPlaying)
     }
 
