@@ -132,7 +132,6 @@ struct PodcastActions: View {
     let podcast: Podcast
 
     var body: some View {
-        let _ = model.redraws
         // The folders sit in the menu itself: a submenu's first tap can be dropped
         // while a long-press menu is still appearing.
         Section("Move to Folder") { FolderChoices(podcast: podcast) }

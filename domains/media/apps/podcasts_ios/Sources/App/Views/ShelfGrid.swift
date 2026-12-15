@@ -22,6 +22,7 @@ struct ShelfGrid: View {
     @State private var shown: Set<String> = []
 
     var body: some View {
+        let _ = model.redraws
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(rows) { row in
                 tile(row)
