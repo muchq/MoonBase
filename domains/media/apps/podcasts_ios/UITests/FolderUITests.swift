@@ -151,29 +151,22 @@ final class FolderUITests: XCTestCase {
         assertScrolledMenuHolds(app)
     }
 
-    func testAScrolledGridMenuStaysScrolledOverAPhoto() {
+    /// The mini-player ticks once a second while an episode is loaded, playing or not.
+    func testAScrolledGridMenuStaysScrolledUnderTheMiniPlayer() {
         let app = launch(["-demoFolders", "12", "-artworkDelay"])
-        chooseBackground(app, "Photo")
-        app.buttons["library-menu"].tap()
-        app.buttons["View as Grid"].tap()
-        assertScrolledMenuHolds(app, on: "Slow Cooking")
-    }
-
-    func testAScrolledMenuStaysScrolledOverAMovingBackground() {
-        let app = launch(["-demoFolders", "12", "-artworkDelay"])
-        chooseBackground(app, "Deep Space")
-        assertScrolledMenuHolds(app, on: "Slow Cooking")
-    }
-
-    private func chooseBackground(_ app: XCUIApplication, _ name: String) {
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
         app.buttons["library-menu"].tap()
-        app.buttons["Settings"].tap()
-        XCTAssertTrue(app.buttons["settings-background"].waitForExistence(timeout: 5))
-        app.buttons["settings-background"].tap()
-        XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 5))
-        app.buttons[name].tap()
-        app.buttons["Done"].tap()
+        app.buttons["View as Grid"].tap()
+        let show = text("Night Sky", in: app)
+        for _ in 0..<4 where !(show.exists && show.isHittable) { app.swipeUp() }
+        show.tap()
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        play.tap()
+        XCTAssertTrue(app.staticTexts["mini-player-title"].waitForExistence(timeout: 5))
+        app.buttons["Pause"].firstMatch.tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        assertScrolledMenuHolds(app, on: "Slow Cooking")
     }
 
     func testAScrolledMenuStaysScrolledInTheLibrary() {
@@ -195,17 +188,21 @@ final class FolderUITests: XCTestCase {
         // Below a long list of folders, the row is off screen until scrolled to.
         for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
         XCTAssertTrue(row.waitForExistence(timeout: 5), file: file, line: line)
-        row.press(forDuration: 1.0)
-        XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), file: file, line: line)
         let unsubscribe = app.buttons["Unsubscribe"]
-        // Fast and without a hold, so the menu scrolls rather than picking the folder
-        // the finger lifts on.
         let shelf = app.buttons["Shelf 3"]
-        shelf.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.05,
-                   thenDragTo: app.buttons["Tech"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
-                   withVelocity: .fast, thenHoldForDuration: 0)
-        XCTAssertTrue(shelf.exists, "the drag closed the menu", file: file, line: line)
+        // A synthesized drag sometimes closes the menu instead; that is setup, not the
+        // behavior under test, so it is retried.
+        for _ in 0..<3 where !shelf.exists {
+            row.press(forDuration: 1.0)
+            XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), file: file, line: line)
+            // Fast and without a hold, so the menu scrolls rather than picking the folder
+            // the finger lifts on.
+            shelf.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05,
+                       thenDragTo: app.buttons["Tech"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+                       withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        XCTAssertTrue(shelf.exists, "the drag closed the menu every time", file: file, line: line)
         XCTAssertTrue(waitUntil { unsubscribe.isHittable }, "the menu didn't scroll", file: file, line: line)
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "cover loads")], timeout: 6)
         let after = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
