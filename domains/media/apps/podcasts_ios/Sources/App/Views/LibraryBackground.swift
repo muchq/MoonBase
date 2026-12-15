@@ -84,7 +84,9 @@ struct PhotoBackground: View {
     }
 
     static func load(_ photo: BackgroundPhoto) async -> UIImage? {
-        await Task.detached(priority: .userInitiated) {
+        // `-artworkDelay`: as slow as a camera photo decoding on a phone, for UI tests.
+        if ProcessInfo.processInfo.arguments.contains("-artworkDelay") { try? await Task.sleep(for: .seconds(2)) }
+        return await Task.detached(priority: .userInitiated) {
             photo.load().flatMap(screenSized).map(UIImage.init(cgImage:))
         }.value
     }
