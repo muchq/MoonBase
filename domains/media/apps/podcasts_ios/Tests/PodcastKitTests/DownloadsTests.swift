@@ -1,3 +1,4 @@
+import Observation
 import XCTest
 @testable import PodcastKit
 
@@ -255,6 +256,39 @@ final class DownloadsTests: XCTestCase {
         XCTAssertTrue(try ep("a").wantsDownload)
     }
 
+    /// Observers hear of progress only as the whole percent a badge shows
+    /// changes: each chunk would redraw every episode row, and rebuild a
+    /// long-press menu open on one.
+    func testProgressChangesOnlyWithTheWholePercent() throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        downloads.didProgress(a.id, fraction: 0.371)
+        XCTAssertFalse(changes { downloads.didProgress(a.id, fraction: 0.374) }, "same percent")
+        XCTAssertTrue(changes { downloads.didProgress(a.id, fraction: 0.38) }, "next percent")
+        XCTAssertEqual(downloads.progress[a.id], 38)
+    }
+
+    /// Progress is the percent the badge shows, exactly: a fraction like 0.29
+    /// is 28.999… times 100, and truncating it would skip 29%.
+    func testProgressIsEveryWholePercent() throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        let shown = (1...100).map { k -> Int in
+            downloads.didProgress(a.id, fraction: Double(k) / 100)
+            return Int(downloads.progress[a.id] ?? -1)
+        }
+        XCTAssertEqual(shown, Array(1...100))
+    }
+
+    private final class Flag: @unchecked Sendable { var raised = false }
+
+    private func changes(_ act: () -> Void) -> Bool {
+        let flag = Flag()
+        withObservationTracking { _ = downloads.progress } onChange: { flag.raised = true }
+        act()
+        return flag.raised
+    }
+
     func testFinishedFileMovesIntoTheDirectoryKeepingTheExtension() async throws {
         try finish("a", bytes: 123)
         try finish("b")
@@ -509,7 +543,7 @@ final class DownloadsTests: XCTestCase {
         let a = try ep("a")
         try downloads.download(a)
         downloads.didProgress(a.id, fraction: 0.5)
-        XCTAssertEqual(downloads.progress[a.id], 0.5)
+        XCTAssertEqual(downloads.progress[a.id], 50)
     }
 
     func testFinishingOverTheCapEvictsButNeverTheProtectedOrNewest() async throws {
@@ -683,7 +717,7 @@ final class DownloadsTests: XCTestCase {
         try await relaunched.sync()
         XCTAssertEqual(relaunched.progress[a.id], 0)
         relaunched.didProgress(a.id, fraction: 0.3)
-        XCTAssertEqual(relaunched.progress[a.id], 0.3)
+        XCTAssertEqual(relaunched.progress[a.id], 30)
         XCTAssertEqual(transport.started, [:])
     }
 

@@ -133,6 +133,86 @@ final class FolderUITests: XCTestCase {
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
     }
 
+    /// A long-press menu holds still while it is open: scrolled down its
+    /// folders, it stays there, in a list or a grid, over a photo or a moving
+    /// background (a pushed folder holds the background still).
+    func testAScrolledLongPressMenuStaysScrolled() {
+        let app = launch(["-demoFolders", "12", "-artworkDelay"])
+        openNews(app)
+        assertScrolledMenuHolds(app)
+    }
+
+    func testAScrolledGridMenuStaysScrolled() {
+        let app = launch(["-demoFolders", "12", "-artworkDelay"])
+        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        app.buttons["library-menu"].tap()
+        app.buttons["View as Grid"].tap()
+        openNews(app)
+        assertScrolledMenuHolds(app)
+    }
+
+    /// The mini-player ticks once a second while an episode is loaded, playing or not.
+    func testAScrolledGridMenuStaysScrolledUnderTheMiniPlayer() {
+        let app = launch(["-demoFolders", "12", "-artworkDelay"])
+        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        app.buttons["library-menu"].tap()
+        app.buttons["View as Grid"].tap()
+        let show = text("Night Sky", in: app)
+        for _ in 0..<4 where !(show.exists && show.isHittable) { app.swipeUp() }
+        show.tap()
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        play.tap()
+        XCTAssertTrue(app.staticTexts["mini-player-title"].waitForExistence(timeout: 5))
+        app.buttons["Pause"].firstMatch.tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        assertScrolledMenuHolds(app, on: "Slow Cooking")
+    }
+
+    func testAScrolledMenuStaysScrolledInTheLibrary() {
+        let app = launch(["-demoFolders", "12", "-artworkDelay"])
+        assertScrolledMenuHolds(app, on: "Slow Cooking")
+    }
+
+    private func openNews(_ app: XCUIApplication) {
+        XCTAssertTrue(text("News", in: app).waitForExistence(timeout: 10))
+        text("News", in: app).tap()
+        XCTAssertTrue(text("Morning Brief", in: app).waitForExistence(timeout: 5))
+    }
+
+    /// Long-presses a podcast, scrolls its menu to Unsubscribe, and checks it
+    /// is still there once anything slow has landed.
+    private func assertScrolledMenuHolds(_ app: XCUIApplication, on podcast: String = "Morning Brief",
+                                         test: String = #function, file: StaticString = #filePath, line: UInt = #line) {
+        let row = text(podcast, in: app)
+        let unsubscribe = app.buttons["Unsubscribe"]
+        let shelf = app.buttons["Shelf 3"]
+        // A synthesized drag sometimes closes the menu instead; that is setup, not the
+        // behavior under test, so it is retried.
+        for _ in 0..<3 where !shelf.exists {
+            // Below a long list of folders, the row is off screen until scrolled to,
+            // and a missed drag can scroll it away again.
+            for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: 5), file: file, line: line)
+            row.press(forDuration: 1.0)
+            XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), file: file, line: line)
+            // Fast and without a hold, so the menu scrolls rather than picking the folder
+            // the finger lifts on.
+            shelf.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05,
+                       thenDragTo: app.buttons["Tech"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+                       withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        XCTAssertTrue(shelf.exists, "the drag closed the menu every time", file: file, line: line)
+        XCTAssertTrue(waitUntil { unsubscribe.isHittable }, "the menu didn't scroll", file: file, line: line)
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "cover loads")], timeout: 6)
+        let after = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        after.name = "Podcasts-menu-\(test.replacingOccurrences(of: "()", with: ""))"
+        after.lifetime = .keepAlways
+        add(after)
+        XCTAssertTrue(unsubscribe.isHittable, "the menu was rebuilt and jumped back to its top", file: file, line: line)
+    }
+
     /// The long-press menu lists the folders: no submenu, whose first tap iOS can drop
     /// while the menu is still appearing.
     func testTheLongPressMenuFilesAPodcastInOneTap() {
@@ -230,9 +310,9 @@ final class FolderUITests: XCTestCase {
     }
 
     /// The seeded demo library, animations off.
-    private func launch() -> XCUIApplication {
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launchArguments = ["-demo", "-noAnimations"] + extra
         app.launch()
         return app
     }

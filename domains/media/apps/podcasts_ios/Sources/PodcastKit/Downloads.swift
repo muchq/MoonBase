@@ -35,8 +35,8 @@ public protocol DownloadTransport: AnyObject {
 @MainActor
 @Observable
 public final class Downloads {
-    /// In flight, 0...1.
-    public private(set) var progress: [Int64: Double] = [:]
+    /// In flight, as the whole percent a badge shows.
+    public private(set) var progress: [Int64: Int] = [:]
     public private(set) var failures: [Int64: String] = [:]
     /// Bumped by every write to the library's download state; views that
     /// query the library read it.
@@ -172,9 +172,13 @@ public final class Downloads {
         try enforcePolicy(keeping: protected())
     }
 
+    /// Writes only when the whole percent changes: each write redraws every
+    /// row that reads progress. The nudge makes 0.29, which is 28.999… times
+    /// 100, read 29; nothing shows 100% before it is done.
     public func didProgress(_ episodeID: Int64, fraction: Double) {
-        guard progress[episodeID] != nil else { return }
-        progress[episodeID] = fraction
+        let shown = Int((fraction * 100 + 1e-9).rounded(.down))
+        guard let old = progress[episodeID], old != shown else { return }
+        progress[episodeID] = shown
     }
 
     /// With `retry`, the request stays and the next sync retries it;
