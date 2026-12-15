@@ -24,6 +24,12 @@ struct Artwork: View {
     private static let shown = {
         let shown = NSCache<NSString, UIImage>()
         shown.totalCostLimit = 32 << 20
+        // `-artworkShownLimit N`: a cache full of a big library's covers, for UI tests.
+        let arguments = ProcessInfo.processInfo.arguments
+        if let flag = arguments.firstIndex(of: "-artworkShownLimit"), flag + 1 < arguments.count,
+           let limit = Int(arguments[flag + 1]) {
+            shown.countLimit = limit
+        }
         return shown
     }()
 
