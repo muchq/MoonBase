@@ -16,18 +16,22 @@ struct ShelfGrid: View {
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
 
+    /// Every tile's last frame, and which tiles are on screen: a pushed page
+    /// takes every tile off screen without moving one.
     @State private var frames: [String: CGRect] = [:]
+    @State private var shown: Set<String> = []
 
     var body: some View {
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(rows) { row in
                 tile(row)
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ShelfMenus.space)) }) { frames[row.id] = $0 }
-                    .onDisappear { frames[row.id] = nil }
+                    .onAppear { shown.insert(row.id) }
+                    .onDisappear { shown.remove(row.id) }
             }
         }
         .coordinateSpace(.named(ShelfMenus.space))
-        .background { ShelfMenus(frames: frames, menu: { menu(for: $0) }) }
+        .background { ShelfMenus(frames: frames.filter { shown.contains($0.key) }, menu: { menu(for: $0) }) }
         .buttonStyle(.plain)
         .padding(.horizontal)
     }
