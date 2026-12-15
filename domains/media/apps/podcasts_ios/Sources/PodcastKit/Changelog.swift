@@ -7,6 +7,7 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.16", notes: ["A long-press menu holds still once open."]),
         Release(version: "0.1.15", notes: [
             "The library title and menu stay put while refreshing.",
             "Folder covers fit inside their tiles.",
