@@ -172,9 +172,12 @@ public final class Downloads {
         try enforcePolicy(keeping: protected())
     }
 
+    /// Kept to the whole percent a badge shows: each write redraws every row
+    /// that reads progress.
     public func didProgress(_ episodeID: Int64, fraction: Double) {
-        guard progress[episodeID] != nil else { return }
-        progress[episodeID] = fraction
+        let shown = (fraction * 100).rounded(.down) / 100
+        guard let old = progress[episodeID], old != shown else { return }
+        progress[episodeID] = shown
     }
 
     /// With `retry`, the request stays and the next sync retries it;
