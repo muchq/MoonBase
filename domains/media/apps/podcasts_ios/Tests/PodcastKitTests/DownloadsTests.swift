@@ -1,3 +1,4 @@
+import Observation
 import XCTest
 @testable import PodcastKit
 
@@ -253,6 +254,27 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(transport.started[a.id], a.audioURL)
         XCTAssertEqual(downloads.progress[a.id], 0)
         XCTAssertTrue(try ep("a").wantsDownload)
+    }
+
+    /// Observers hear of progress only as the whole percent a badge shows
+    /// changes: each chunk would redraw every episode row, and rebuild a
+    /// long-press menu open on one.
+    func testProgressChangesOnlyWithTheWholePercent() throws {
+        let a = try ep("a")
+        try downloads.download(a)
+        downloads.didProgress(a.id, fraction: 0.371)
+        XCTAssertFalse(changes { downloads.didProgress(a.id, fraction: 0.374) }, "same percent")
+        XCTAssertTrue(changes { downloads.didProgress(a.id, fraction: 0.38) }, "next percent")
+        XCTAssertEqual(downloads.progress[a.id], 0.38)
+    }
+
+    private final class Flag: @unchecked Sendable { var raised = false }
+
+    private func changes(_ act: () -> Void) -> Bool {
+        let flag = Flag()
+        withObservationTracking { _ = downloads.progress } onChange: { flag.raised = true }
+        act()
+        return flag.raised
     }
 
     func testFinishedFileMovesIntoTheDirectoryKeepingTheExtension() async throws {
