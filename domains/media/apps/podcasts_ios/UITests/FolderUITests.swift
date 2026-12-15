@@ -185,14 +185,15 @@ final class FolderUITests: XCTestCase {
     private func assertScrolledMenuHolds(_ app: XCUIApplication, on podcast: String = "Morning Brief",
                                          test: String = #function, file: StaticString = #filePath, line: UInt = #line) {
         let row = text(podcast, in: app)
-        // Below a long list of folders, the row is off screen until scrolled to.
-        for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
-        XCTAssertTrue(row.waitForExistence(timeout: 5), file: file, line: line)
         let unsubscribe = app.buttons["Unsubscribe"]
         let shelf = app.buttons["Shelf 3"]
         // A synthesized drag sometimes closes the menu instead; that is setup, not the
         // behavior under test, so it is retried.
         for _ in 0..<3 where !shelf.exists {
+            // Below a long list of folders, the row is off screen until scrolled to,
+            // and a missed drag can scroll it away again.
+            for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
+            XCTAssertTrue(row.waitForExistence(timeout: 5), file: file, line: line)
             row.press(forDuration: 1.0)
             XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), file: file, line: line)
             // Fast and without a hold, so the menu scrolls rather than picking the folder
