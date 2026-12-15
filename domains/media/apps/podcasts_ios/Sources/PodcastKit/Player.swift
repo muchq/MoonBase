@@ -49,7 +49,7 @@ public final class Player {
     /// Where an episode's audio is loaded from: its download, or the stream.
     @ObservationIgnored public var source: (Episode) -> URL = { $0.audioURL }
     @ObservationIgnored private var loadedURL: URL?
-    /// Started by `play`, e.g. to download it while it streams.
+    /// Each episode loaded to play, now or next, e.g. to keep it offline.
     @ObservationIgnored public var played: (Episode) -> Void = { _ in }
     @ObservationIgnored private var resumeAfterInterruption = false
     @ObservationIgnored private let library: Library
@@ -76,11 +76,13 @@ public final class Player {
             resume()
             return
         }
-        resume(after: try cue(episode))
+        try cue(episode)
+        resume()
     }
 
-    /// Loads an episode paused, taking it off the queue.
-    private func cue(_ episode: Episode) throws -> Episode {
+    /// Loads an episode paused, taking it off the queue, and hands it to
+    /// `played`: paused till morning, it is still the one to keep offline.
+    private func cue(_ episode: Episode) throws {
         savePosition()
         setUpNext(upNext.filter { $0 != episode.id })
         var fresh = try library.episode(id: episode.id) ?? episode
@@ -92,12 +94,7 @@ public final class Player {
         current = fresh
         try library.setSetting(Self.nowPlayingKey, to: String(fresh.id))
         load(fresh, at: fresh.position)
-        return fresh
-    }
-
-    private func resume(after cued: Episode) {
-        resume()
-        played(cued)
+        played(fresh)
     }
 
     /// From a transcript or search hit: `play`, then there.
@@ -310,12 +307,11 @@ public final class Player {
         let date = now()
         try? library.setPlayed(at: date, episodeID: episode.id)
         episode.playedAt = date
-        episode.position = 0
         current = episode
         let sleeping = sleepTimer == .endOfEpisode
         if sleeping { sleepTimer = nil }
-        guard let next = nextQueued(), let cued = try? cue(next) else { return unload() }
-        if wasPlaying && !sleeping { resume(after: cued) }
+        guard let next = nextQueued(), (try? cue(next)) != nil else { return unload() }
+        if wasPlaying && !sleeping { resume() }
     }
 
     /// Drops what has gone or been played meanwhile.
