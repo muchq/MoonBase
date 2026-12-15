@@ -1,5 +1,6 @@
 import PodcastKit
 import SwiftUI
+import UIKit
 
 enum LibraryLayout: String {
     case list, grid
@@ -8,31 +9,69 @@ enum LibraryLayout: String {
 /// The library or a folder as cover art, three across. Reordering is the
 /// list's; a grid is for finding a show at a glance.
 struct ShelfGrid: View {
+    @Environment(AppModel.self) private var model
     let rows: [Shelf.Row]
     var rename: (Folder) -> Void = { _ in }
     var delete: (Folder) -> Void = { _ in }
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
 
+    @State private var frames: [String: CGRect] = [:]
+
     var body: some View {
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(rows) { row in
-                switch row {
-                case .folder(let entry):
-                    NavigationLink(value: FolderRoute(id: entry.id)) { FolderTile(entry: entry) }
-                        .contextMenu {
-                            Button("Rename", systemImage: "pencil") { rename(entry.folder) }
-                            Button("Delete Folder", systemImage: "trash", role: .destructive) { delete(entry.folder) }
-                        }
-                case .podcast(let podcast):
-                    NavigationLink(value: podcast.id) { Artwork(url: podcast.artworkURL) }
-                        .accessibilityLabel(podcast.title)
-                        .contextMenu { PodcastActions(podcast: podcast) }
-                }
+                tile(row)
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ShelfMenus.space)) }) { frames[row.id] = $0 }
+                    .onDisappear { frames[row.id] = nil }
             }
         }
+        .coordinateSpace(.named(ShelfMenus.space))
+        .background { ShelfMenus(frames: frames, menu: { menu(for: $0) }) }
         .buttonStyle(.plain)
         .padding(.horizontal)
+    }
+
+    /// The long-press menu's actions are VoiceOver's too: UIKit's menu on the
+    /// scroll view isn't on the tile.
+    @ViewBuilder private func tile(_ row: Shelf.Row) -> some View {
+        switch row {
+        case .folder(let entry):
+            NavigationLink(value: FolderRoute(id: entry.id)) { FolderTile(entry: entry) }
+                .accessibilityActions {
+                    Button("Rename") { rename(entry.folder) }
+                    Button("Delete Folder") { delete(entry.folder) }
+                }
+        case .podcast(let podcast):
+            NavigationLink(value: podcast.id) { Artwork(url: podcast.artworkURL) }
+                .accessibilityLabel(podcast.title)
+                .accessibilityActions {
+                    ForEach(model.folders.filter { $0.id != podcast.folderID }) { folder in
+                        Button("Move to \(folder.name)") { model.move(podcast, to: folder.id) }
+                    }
+                    Button("New Folder…") { model.requestNewFolder(for: podcast) }
+                    if podcast.folderID != nil {
+                        Button("Remove from Folder") { model.move(podcast, to: nil) }
+                    }
+                    Button("Unsubscribe") { model.unsubscribing = podcast }
+                }
+        }
+    }
+
+    private func menu(for id: String) -> UIMenu? {
+        switch rows.first(where: { $0.id == id }) {
+        case .folder(let entry):
+            UIMenu(children: [
+                UIAction(title: "Rename", image: UIImage(systemName: "pencil")) { _ in rename(entry.folder) },
+                UIAction(title: "Delete Folder", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in
+                    delete(entry.folder)
+                },
+            ])
+        case .podcast(let podcast):
+            PodcastActions.menu(for: podcast, model: model)
+        case nil:
+            nil
+        }
     }
 }
 

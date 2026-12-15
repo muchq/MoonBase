@@ -7,6 +7,7 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.19", notes: ["A cover's long-press menu in the grid holds still while you scroll it."]),
         Release(version: "0.1.18", notes: ["A podcast's page opens with its cover and what the show is about."]),
         Release(version: "0.1.17", notes: ["A finished episode leaves the player, unless Up Next has another."]),
         Release(version: "0.1.16", notes: ["A long-press menu holds still once its covers have loaded."]),
