@@ -44,6 +44,17 @@ final class SleepTimerTests: PlayerFixture {
         XCTAssertEqual(try upNextTitles(), [])
     }
 
+    /// Waiting paused, it is still the one to keep offline.
+    func testWhatWaitsForTheMorningIsHandedOnAsPlayed() throws {
+        var handed: [Int64] = []
+        player.played = { handed.append($0.id) }
+        try player.play(a)
+        player.playLast(b)
+        player.sleepAtEndOfEpisode()
+        player.didFinish()
+        XCTAssertEqual(handed, [a.id, b.id])
+    }
+
     func testEndOfEpisodeDoesNotStopMidEpisode() throws {
         try player.play(a)
         player.sleepAtEndOfEpisode()
