@@ -43,8 +43,8 @@ final class AppModel {
     }
     /// Sheets up over the library; its animation holds still while any is.
     var sheets = 0
-    /// `-demoRedraw`: bumped twice a second, so the shelf redraws as often as
-    /// it does on a phone while covers load and episodes download. For UI tests.
+    /// `-demoRedraw`: bumped twice a second and read by a podcast's menu, so an
+    /// open menu is rebuilt as it is when the library reloads. For UI tests.
     private(set) var redraws = 0
 
     @ObservationIgnored private let refresher: Refresher
