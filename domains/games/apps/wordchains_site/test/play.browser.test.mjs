@@ -123,6 +123,17 @@ for (const size of Object.keys(SIZES)) {
   });
 }
 
+for (const size of Object.keys(SIZES)) {
+  test(`${size}: the chain starts at the top of the board, as on iOS`, async (t) => {
+    const page = await open(size, t);
+    await page.click('#play');
+    await page.locator('.word-input').waitFor();
+    const gap = await page.locator('.chain').evaluate((chain) =>
+      chain.firstElementChild.getBoundingClientRect().top - chain.getBoundingClientRect().top);
+    assert.ok(gap <= 24, `first rung ${gap}px below the board's top`);
+  });
+}
+
 test('the daily challenge has no hint, and once solved shows its result instead of replaying', async (t) => {
   const page = await open('phone', t, { at: new Date('2026-12-04T12:00:00') });
   await page.click('[data-mode=dailyChallenge]');
