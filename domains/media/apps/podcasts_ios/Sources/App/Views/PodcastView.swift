@@ -14,7 +14,8 @@ struct PodcastView: View {
         let latest = model.podcast(id: podcast.id) ?? podcast
         List {
             Section {
-                PodcastRow(podcast: latest)
+                PodcastHeader(podcast: latest)
+                    .listRowSeparator(.hidden)
             }
             Section {
                 ForEach(episodes) { episode in
@@ -38,6 +39,39 @@ struct PodcastView: View {
             }
         }
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
+    }
+}
+
+/// A podcast page's top: the show's cover, name and host, then what it's
+/// about, folded to a few lines until tapped.
+struct PodcastHeader: View {
+    let podcast: Podcast
+    @State private var unfolded = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Artwork(url: podcast.artworkURL, size: 180)
+            VStack(spacing: 4) {
+                Text(podcast.title).font(.title2.bold())
+                if let author = podcast.author {
+                    Text(author).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .multilineTextAlignment(.center)
+            if let summary = podcast.summary, !summary.isEmpty {
+                Text(ShowNotesText.attributed(summary))
+                    .font(.callout)
+                    .lineLimit(unfolded ? nil : 3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation { unfolded.toggle() } }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(unfolded ? "Shows less" : "Shows all")
+                    .accessibilityIdentifier("podcast-summary")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
     }
 }
 
