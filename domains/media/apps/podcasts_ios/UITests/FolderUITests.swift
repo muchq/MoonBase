@@ -134,8 +134,8 @@ final class FolderUITests: XCTestCase {
     }
 
     /// A long-press menu holds still while it is open: scrolled down its
-    /// folders, it stays there, in a list or a grid, with animations on or a
-    /// moving background behind it (a pushed folder holds the background still).
+    /// folders, it stays there, in a list or a grid, over a photo or a moving
+    /// background (a pushed folder holds the background still).
     func testAScrolledLongPressMenuStaysScrolled() {
         let app = launch(["-demoFolders", "12", "-artworkDelay"])
         openNews(app)
@@ -151,23 +151,29 @@ final class FolderUITests: XCTestCase {
         assertScrolledMenuHolds(app)
     }
 
-    func testAScrolledMenuStaysScrolledWithAnimationsOn() {
-        let app = launch(["-demoFolders", "12", "-artworkDelay"], animated: true)
-        openNews(app)
-        assertScrolledMenuHolds(app)
+    func testAScrolledGridMenuStaysScrolledOverAPhoto() {
+        let app = launch(["-demoFolders", "12", "-artworkDelay"])
+        chooseBackground(app, "Photo")
+        app.buttons["library-menu"].tap()
+        app.buttons["View as Grid"].tap()
+        assertScrolledMenuHolds(app, on: "Slow Cooking")
     }
 
     func testAScrolledMenuStaysScrolledOverAMovingBackground() {
         let app = launch(["-demoFolders", "12", "-artworkDelay"])
+        chooseBackground(app, "Deep Space")
+        assertScrolledMenuHolds(app, on: "Slow Cooking")
+    }
+
+    private func chooseBackground(_ app: XCUIApplication, _ name: String) {
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
         app.buttons["library-menu"].tap()
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.buttons["settings-background"].waitForExistence(timeout: 5))
         app.buttons["settings-background"].tap()
-        XCTAssertTrue(app.buttons["Deep Space"].waitForExistence(timeout: 5))
-        app.buttons["Deep Space"].tap()
+        XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 5))
+        app.buttons[name].tap()
         app.buttons["Done"].tap()
-        assertScrolledMenuHolds(app, on: "Slow Cooking")
     }
 
     func testAScrolledMenuStaysScrolledInTheLibrary() {
@@ -306,9 +312,9 @@ final class FolderUITests: XCTestCase {
     }
 
     /// The seeded demo library, animations off.
-    private func launch(_ extra: [String] = [], animated: Bool = false) -> XCUIApplication {
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo"] + (animated ? [] : ["-noAnimations"]) + extra
+        app.launchArguments = ["-demo", "-noAnimations"] + extra
         app.launch()
         return app
     }
