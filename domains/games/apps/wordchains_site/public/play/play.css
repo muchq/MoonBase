@@ -327,7 +327,6 @@ svg { display: block; flex: none; }
   scrollbar-width: none;
 }
 .chain::-webkit-scrollbar { display: none; }
-.chain > :first-child { margin-top: auto; }
 .rung { display: flex; gap: 6px; padding: 0 4px; animation: rung .5s var(--spring) both; }
 .rung:first-child, .rung.target { animation: none; }
 @keyframes rung { from { opacity: 0; transform: translateY(20px) scale(.5); } }
