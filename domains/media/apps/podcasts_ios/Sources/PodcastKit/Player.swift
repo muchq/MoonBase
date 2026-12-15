@@ -82,17 +82,18 @@ public final class Player {
 
     /// Loads an episode paused, taking it off the queue, and hands it to
     /// `played`: paused till morning, it is still the one to keep offline.
+    /// What can fail comes first, so a failure leaves the queue as it was.
     private func cue(_ episode: Episode) throws {
         savePosition()
-        setUpNext(upNext.filter { $0 != episode.id })
         var fresh = try library.episode(id: episode.id) ?? episode
         if fresh.isPlayed {
             try library.setPlayed(at: nil, episodeID: fresh.id)
             fresh.playedAt = nil
             fresh.position = 0
         }
-        current = fresh
         try library.setSetting(Self.nowPlayingKey, to: String(fresh.id))
+        setUpNext(upNext.filter { $0 != episode.id })
+        current = fresh
         load(fresh, at: fresh.position)
         played(fresh)
     }
