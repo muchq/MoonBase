@@ -26,9 +26,17 @@ public struct Podcast: Identifiable, Equatable, Sendable {
 }
 
 extension Podcast {
-    /// The same podcasts, in the same order, as the library shows them.
+    /// The same podcasts, in the same order, as the library shows them:
+    /// refresh bookkeeping aside.
     public static func listsTheSame(_ a: [Podcast], _ b: [Podcast]) -> Bool {
-        a == b
+        a.map(\.listed) == b.map(\.listed)
+    }
+
+    private var listed: Podcast {
+        var podcast = self
+        podcast.validators = Validators()
+        podcast.lastRefreshedAt = nil
+        return podcast
     }
 
     /// Podcasts in which every word of `query` is in the title or author,

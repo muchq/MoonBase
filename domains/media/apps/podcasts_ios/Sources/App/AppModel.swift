@@ -109,8 +109,12 @@ final class AppModel {
     // MARK: library
 
     func reload() {
-        podcasts = (try? library.podcasts()) ?? []
-        folders = (try? library.folders()) ?? []
+        // Assigning redraws every row, closing a menu open on one; a refresh
+        // alone changes nothing the library shows.
+        let listed = (try? library.podcasts()) ?? []
+        if !Podcast.listsTheSame(podcasts, listed) { podcasts = listed }
+        let shelved = (try? library.folders()) ?? []
+        if shelved != folders { folders = shelved }
         revision += 1
     }
 
