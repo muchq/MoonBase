@@ -129,13 +129,16 @@ struct ShowNotesText: View {
     let html: String
 
     var body: some View {
-        let markdown = ShowNotes.markdown(fromHTML: html)
-        let text = (try? AttributedString(
-            markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        )) ?? AttributedString(markdown)
-        Text(text)
+        Text(Self.attributed(html))
             .frame(maxWidth: .infinity, alignment: .leading)
             .textSelection(.enabled)
+    }
+
+    static func attributed(_ html: String) -> AttributedString {
+        let markdown = ShowNotes.markdown(fromHTML: html)
+        return (try? AttributedString(
+            markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        )) ?? AttributedString(markdown)
     }
 }
 

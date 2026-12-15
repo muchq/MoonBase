@@ -14,7 +14,8 @@ struct PodcastView: View {
         let latest = model.podcast(id: podcast.id) ?? podcast
         List {
             Section {
-                PodcastRow(podcast: latest)
+                PodcastHeader(podcast: latest)
+                    .listRowSeparator(.hidden)
             }
             Section {
                 ForEach(episodes) { episode in
@@ -38,6 +39,68 @@ struct PodcastView: View {
             }
         }
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
+    }
+}
+
+/// A podcast page's top: the show's cover, name and host, then what it's
+/// about.
+struct PodcastHeader: View {
+    let podcast: Podcast
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Artwork(url: podcast.artworkURL, size: 180)
+            VStack(spacing: 4) {
+                Text(podcast.title).font(.title2.bold())
+                if let author = podcast.author {
+                    Text(author).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .multilineTextAlignment(.center)
+            if let summary = podcast.summary.map(ShowNotesText.attributed), !summary.characters.isEmpty {
+                PodcastSummary(text: summary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+    }
+}
+
+/// What a show is about, folded to three lines. More and Less are their own
+/// button, shown only when the text doesn't fit: a tap on the text itself
+/// would swallow its links. Both heights come from hidden copies, so folding
+/// and unfolding never move what they are compared against.
+private struct PodcastSummary: View {
+    let text: AttributedString
+    @State private var unfolded = false
+    @State private var foldedHeight: CGFloat = 0
+    @State private var fullHeight: CGFloat = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(text)
+                .lineLimit(unfolded ? nil : 3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(alignment: .top) {
+                    ZStack(alignment: .top) {
+                        Text(text)
+                            .lineLimit(3)
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { foldedHeight = $0 }
+                        Text(text)
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { fullHeight = $0 }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .hidden()
+                }
+                .accessibilityIdentifier("podcast-summary")
+            if foldedHeight > 0, fullHeight > foldedHeight + 1 {
+                Button(unfolded ? "Less" : "More") { withAnimation { unfolded.toggle() } }
+                    .fontWeight(.semibold)
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("podcast-summary-toggle")
+            }
+        }
+        .font(.callout)
     }
 }
 

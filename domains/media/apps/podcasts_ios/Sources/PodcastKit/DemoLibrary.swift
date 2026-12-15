@@ -40,7 +40,8 @@ public enum DemoLibrary {
                               audioType: "audio/mpeg", audioLength: nil, duration: TimeInterval(1200 + n * 420),
                               publishedAt: now.addingTimeInterval(-Double(n) * 86_400 * 3), artworkURL: nil, transcripts: [])
             }
-            try library.apply(ParsedFeed(title: show.title, author: show.author, artworkURL: cover, episodes: episodes),
+            try library.apply(ParsedFeed(title: show.title, author: show.author, summary: about(show: show.title, host: show.author),
+                                         artworkURL: cover, episodes: episodes),
                               to: id, validators: Validators(), at: now)
             if let lines = transcripts[show.title],
                let latest = try library.episodes(podcastID: id).first(where: { $0.guid == "\(slug)-1" }) {
@@ -53,6 +54,18 @@ public enum DemoLibrary {
                 try library.move(podcastID: id, to: folders[name])
             }
         }
+    }
+
+    /// What a show is about: long enough to fold, with a link, except one show's
+    /// line short enough to have nothing to unfold.
+    static func about(show: String, host: String) -> String {
+        if show == "Slow Cooking" { return "<p>Recipes that take all afternoon.</p>" }
+        return """
+        <p>\(show) is a weekly conversation from \(host). Each episode takes one question and follows it \
+        wherever it goes, with guests who have spent years on it &amp; listeners who wrote in.</p>
+        <p>New episodes every week. Find past seasons, transcripts and corrections on \
+        <a href="https://demo.invalid/about">our site</a>.</p>
+        """
     }
 
     /// HTML, as feeds send it: paragraphs, a list, a link, entities.
