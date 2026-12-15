@@ -133,8 +133,6 @@ final class FolderUITests: XCTestCase {
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
     }
 
-    /// The long-press menu lists the folders: no submenu, whose first tap iOS can drop
-    /// while the menu is still appearing.
     /// A long-press menu holds still while its cover loads, as it does on a
     /// slow phone: scrolled down its folders, it stays there.
     func testAScrolledLongPressMenuStaysScrolled() {
@@ -146,12 +144,25 @@ final class FolderUITests: XCTestCase {
         text("Morning Brief", in: app).press(forDuration: 1.0)
         XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5))
         let unsubscribe = app.buttons["Unsubscribe"]
-        app.buttons["Tech"].swipeUp()
+        // Fast and without a hold, so the menu scrolls rather than picking the folder
+        // the finger lifts on.
+        let shelf = app.buttons["Shelf 3"]
+        shelf.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05,
+                   thenDragTo: app.buttons["Tech"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+                   withVelocity: .fast, thenHoldForDuration: 0)
+        let scrolled = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        scrolled.name = "Podcasts-33-menu-scrolled"
+        scrolled.lifetime = .keepAlways
+        add(scrolled)
+        XCTAssertTrue(shelf.exists, "the drag closed the menu")
         XCTAssertTrue(waitUntil { unsubscribe.isHittable }, "the menu didn't scroll")
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "cover loads")], timeout: 6)
         XCTAssertTrue(unsubscribe.isHittable, "the menu was rebuilt and jumped back to its top")
     }
 
+    /// The long-press menu lists the folders: no submenu, whose first tap iOS can drop
+    /// while the menu is still appearing.
     func testTheLongPressMenuFilesAPodcastInOneTap() {
         let app = launch()
 
