@@ -49,11 +49,8 @@ public final class Player {
     /// Where an episode's audio is loaded from: its download, or the stream.
     @ObservationIgnored public var source: (Episode) -> URL = { $0.audioURL }
     @ObservationIgnored private var loadedURL: URL?
-    /// Started by `play`, e.g. to download it while it streams.
+    /// Each episode loaded to play, now or next, e.g. to keep it offline.
     @ObservationIgnored public var played: (Episode) -> Void = { _ in }
-    /// The media ran out. `tick` marks an episode played in its last seconds,
-    /// before this.
-    @ObservationIgnored private var reachedEnd = false
     @ObservationIgnored private var resumeAfterInterruption = false
     @ObservationIgnored private let library: Library
     @ObservationIgnored private let engine: AudioEngine
@@ -79,19 +76,25 @@ public final class Player {
             resume()
             return
         }
+        try cue(episode)
+        resume()
+    }
+
+    /// Loads an episode paused, taking it off the queue, and hands it to
+    /// `played`: paused till morning, it is still the one to keep offline.
+    /// What can fail comes first, so a failure leaves the queue as it was.
+    private func cue(_ episode: Episode) throws {
         savePosition()
-        setUpNext(upNext.filter { $0 != episode.id })
         var fresh = try library.episode(id: episode.id) ?? episode
         if fresh.isPlayed {
             try library.setPlayed(at: nil, episodeID: fresh.id)
             fresh.playedAt = nil
             fresh.position = 0
         }
-        reachedEnd = false
-        current = fresh
         try library.setSetting(Self.nowPlayingKey, to: String(fresh.id))
+        setUpNext(upNext.filter { $0 != episode.id })
+        current = fresh
         load(fresh, at: fresh.position)
-        resume()
         played(fresh)
     }
 
@@ -253,18 +256,9 @@ public final class Player {
         savePosition()
     }
 
-    /// After the end, play moves on to what is queued, or else starts the
-    /// episode over.
     public func togglePlayPause() {
-        guard let current else { return }
-        if isPlaying {
-            pause()
-        } else if reachedEnd {
-            playNextQueued()
-            if self.current?.id == current.id { try? play(current) }
-        } else {
-            resume()
-        }
+        guard current != nil else { return }
+        if isPlaying { pause() } else { resume() }
     }
 
     public func skip(by seconds: TimeInterval) {
@@ -303,34 +297,34 @@ public final class Player {
         }
     }
 
-    /// The engine reached the end of the media.
-    /// Not playing by then, a sleep timer stopped it: that holds.
+    /// The engine reached the end of the media: the next queued episode
+    /// takes its place, or the player empties. Not playing by then, or asleep
+    /// at the end, the next one waits paused.
     public func didFinish() {
         let wasPlaying = isPlaying
         isPlaying = false
         resumeAfterInterruption = false
         guard var episode = current else { return }
-        reachedEnd = true
         let date = now()
         try? library.setPlayed(at: date, episodeID: episode.id)
         episode.playedAt = date
-        episode.position = 0
         current = episode
-        if sleepTimer == .endOfEpisode {
-            sleepTimer = nil
-            return
-        }
-        if wasPlaying { playNextQueued() }
+        let sleeping = sleepTimer == .endOfEpisode
+        if sleeping { sleepTimer = nil }
+        guard let next = nextQueued(), (try? cue(next)) != nil else { return unload() }
+        if wasPlaying && !sleeping { resume() }
     }
 
     /// Drops what has gone or been played meanwhile.
-    private func playNextQueued() {
+    private func nextQueued() -> Episode? {
         while let id = upNext.first {
-            setUpNext(Array(upNext.dropFirst()))
-            guard let next = try? library.episode(id: id), !next.isPlayed else { continue }
-            try? play(next)
-            return
+            guard let next = try? library.episode(id: id), !next.isPlayed else {
+                setUpNext(Array(upNext.dropFirst()))
+                continue
+            }
+            return next
         }
+        return nil
     }
 
     private func resume() {

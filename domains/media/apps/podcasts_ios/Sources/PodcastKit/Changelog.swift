@@ -7,6 +7,7 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.17", notes: ["A finished episode leaves the player, unless Up Next has another."]),
         Release(version: "0.1.16", notes: ["A long-press menu holds still once its covers have loaded."]),
         Release(version: "0.1.15", notes: [
             "The library title and menu stay put while refreshing.",

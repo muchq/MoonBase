@@ -10,9 +10,11 @@ class PlayerFixture: XCTestCase {
     var b: Episode!
     var c: Episode!
     var now = Date(timeIntervalSince1970: 1_800_000_000)
+    /// On disk, so a test can open a second connection to break it.
+    let path = NSTemporaryDirectory() + "player-\(UUID().uuidString).sqlite"
 
     override func setUpWithError() throws {
-        library = try Library(database: Database(path: ":memory:"))
+        library = try Library(database: Database(path: path))
         let id = try library.addPodcast(feedURL: URL(string: "https://x.test/f")!, title: nil)
         let eps = ["a", "b", "c"].map {
             ParsedEpisode(guid: $0, title: $0, summary: nil, audioURL: URL(string: "https://x.test/\($0).mp3")!,
@@ -25,6 +27,10 @@ class PlayerFixture: XCTestCase {
         c = stored.first { $0.guid == "c" }
         engine = FakeEngine()
         player = makePlayer()
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(atPath: path)
     }
 
     /// One episode in a podcast of its own.
@@ -96,8 +102,20 @@ final class UpNextTests: PlayerFixture {
     func testFinishingWithNothingQueuedStops() throws {
         try player.play(a)
         player.didFinish()
-        XCTAssertEqual(player.current?.id, a.id)
+        XCTAssertNil(player.current)
         XCTAssertFalse(player.isPlaying)
+    }
+
+    func testFinishingKeepsTheNextQueuedWhenItCannotBeLoaded() throws {
+        try player.play(a)
+        player.playLast(b)
+        try Database(path: path).execute("""
+            CREATE TRIGGER no_now_playing BEFORE UPDATE ON setting WHEN NEW.key = 'now_playing'
+            BEGIN SELECT RAISE(ABORT, 'disk full'); END
+            """)
+        player.didFinish()
+        XCTAssertEqual(try upNextTitles(), ["b"])
+        XCTAssertEqual(try makePlayer().upNextEpisodes().map(\.title), ["b"], "still queued after a relaunch")
     }
 
     /// Marked played while it waited: playing it would start it over.

@@ -232,17 +232,6 @@ final class PlayerTests: XCTestCase {
         XCTAssertEqual(engine.currentTime, 10)
     }
 
-    func testTickOnAPlayedEpisodeLeavesItAlone() throws {
-        try player.play(a)
-        engine.currentTime = 3600
-        player.didFinish()
-        engine.currentTime = 1234
-        player.tick()
-        let stored = try XCTUnwrap(library.episode(id: a.id))
-        XCTAssertEqual(stored.position, 0)
-        XCTAssertEqual(stored.playedAt, now)
-    }
-
     func testTickSavesPositionAndMarksPlayedNearTheEnd() throws {
         try player.play(a)
         engine.currentTime = 1000
@@ -263,10 +252,12 @@ final class PlayerTests: XCTestCase {
         XCTAssertFalse(player.isPlaying)
     }
 
+    /// Marked played in its last seconds but still loaded: play starts it over.
     func testPlayingAFinishedCurrentEpisodeStartsOver() throws {
         try player.play(a)
-        engine.currentTime = 3600
-        player.didFinish()
+        engine.currentTime = 3590
+        player.tick()
+        player.pause()
         engine.loaded = nil
         try player.play(a)
         XCTAssertEqual(engine.loaded?.1, 0)
@@ -283,14 +274,15 @@ final class PlayerTests: XCTestCase {
         XCTAssertEqual(stored.position, 2400)
     }
 
-    func testPlayAfterTheEndStartsOver() throws {
+    /// The mini-player shows while an episode is loaded: a finished one would
+    /// stay up with nothing to clear it.
+    func testAFinishedEpisodeLeavesThePlayer() throws {
         try player.play(a)
         engine.currentTime = 3600
         player.didFinish()
-        engine.loaded = nil
+        XCTAssertNil(player.current)
         player.togglePlayPause()
-        XCTAssertEqual(engine.loaded?.1, 0)
-        XCTAssertTrue(player.isPlaying)
+        XCTAssertFalse(player.isPlaying)
     }
 
     func testMarkingTheCurrentEpisodePlayedStopsTickFromOverwritingIt() throws {
@@ -305,8 +297,7 @@ final class PlayerTests: XCTestCase {
 
     func testMarkingTheCurrentEpisodeUnplayedResumesTracking() throws {
         try player.play(a)
-        engine.currentTime = 3600
-        player.didFinish()
+        try player.setPlayed(true, episodeID: a.id)
         try player.setPlayed(false, episodeID: a.id)
         engine.currentTime = 50
         player.tick()

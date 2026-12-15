@@ -38,10 +38,21 @@ final class SleepTimerTests: PlayerFixture {
         player.playLast(b)
         player.sleepAtEndOfEpisode()
         player.didFinish()
-        XCTAssertEqual(player.current?.id, a.id)
+        XCTAssertEqual(player.current?.id, b.id, "what's next waits in the player for the morning")
         XCTAssertFalse(player.isPlaying)
         XCTAssertNil(player.sleepTimer)
-        XCTAssertEqual(try upNextTitles(), ["b"], "the queue waits for the morning")
+        XCTAssertEqual(try upNextTitles(), [])
+    }
+
+    /// Waiting paused, it is still the one to keep offline.
+    func testWhatWaitsForTheMorningIsHandedOnAsPlayed() throws {
+        var handed: [Int64] = []
+        player.played = { handed.append($0.id) }
+        try player.play(a)
+        player.playLast(b)
+        player.sleepAtEndOfEpisode()
+        player.didFinish()
+        XCTAssertEqual(handed, [a.id, b.id])
     }
 
     func testEndOfEpisodeDoesNotStopMidEpisode() throws {
@@ -103,9 +114,9 @@ final class SleepTimerTests: PlayerFixture {
         engine.currentTime = 3600
         player.tick()
         player.didFinish()
-        XCTAssertEqual(player.current?.id, a.id)
+        XCTAssertEqual(player.current?.id, b.id)
         XCTAssertFalse(player.isPlaying)
-        XCTAssertEqual(try upNextTitles(), ["b"])
+        XCTAssertEqual(try upNextTitles(), [])
     }
 
     /// Marked played in its last seconds, but not over: play carries on.
