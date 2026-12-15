@@ -17,6 +17,7 @@ struct Artwork: View {
     /// Bigger images are refused before decoding. Read by the cache off the
     /// main actor.
     nonisolated private static let maxSide = 12_000
+    private static let delayed = ProcessInfo.processInfo.arguments.contains("-artworkDelay")
     /// Bigger downloads are dropped as they arrive.
     nonisolated private static let maxBytes = 20 << 20
 
@@ -36,6 +37,8 @@ struct Artwork: View {
             .task(id: url) {
                 image = nil
                 guard let url else { return }
+                // `-artworkDelay`: covers arrive as late as on a slow phone, for UI tests.
+                if Self.delayed { do { try await Task.sleep(for: .seconds(4)) } catch { return } }
                 let pixels = Int(((size ?? Self.tileWidth) * scale).rounded(.up))
                 // A failed load is tried again while the artwork stays on screen.
                 for wait in [0, 2, 10, 30] {

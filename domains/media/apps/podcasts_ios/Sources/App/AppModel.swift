@@ -62,6 +62,12 @@ final class AppModel {
             downloads = try Downloads(library: library, transport: transport, directory: downloadsDirectory)
             if demo {
                 try DemoLibrary.seed(library, now: .now)
+                // `-demoFolders N`: empty folders enough to scroll a long-press menu.
+                let arguments = ProcessInfo.processInfo.arguments
+                if let flag = arguments.firstIndex(of: "-demoFolders"), flag + 1 < arguments.count,
+                   let count = Int(arguments[flag + 1]), count > 0 {
+                    for n in 1...count { _ = try library.createFolder(named: "Shelf \(n)") }
+                }
                 // A photo already chosen, so the UI tests can show the Photo background.
                 if let icon = Bundle.main.url(forResource: "AppIconSmall", withExtension: "png") {
                     try photo.save(Data(contentsOf: icon))

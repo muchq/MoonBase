@@ -135,6 +135,23 @@ final class FolderUITests: XCTestCase {
 
     /// The long-press menu lists the folders: no submenu, whose first tap iOS can drop
     /// while the menu is still appearing.
+    /// A long-press menu holds still while its cover loads, as it does on a
+    /// slow phone: scrolled down its folders, it stays there.
+    func testAScrolledLongPressMenuStaysScrolled() {
+        let app = launch(["-demoFolders", "12", "-artworkDelay"])
+
+        XCTAssertTrue(text("News", in: app).waitForExistence(timeout: 10))
+        text("News", in: app).tap()
+        XCTAssertTrue(text("Morning Brief", in: app).waitForExistence(timeout: 5))
+        text("Morning Brief", in: app).press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5))
+        let unsubscribe = app.buttons["Unsubscribe"]
+        app.buttons["Tech"].swipeUp()
+        XCTAssertTrue(waitUntil { unsubscribe.isHittable }, "the menu didn't scroll")
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "cover loads")], timeout: 6)
+        XCTAssertTrue(unsubscribe.isHittable, "the menu was rebuilt and jumped back to its top")
+    }
+
     func testTheLongPressMenuFilesAPodcastInOneTap() {
         let app = launch()
 
@@ -230,9 +247,9 @@ final class FolderUITests: XCTestCase {
     }
 
     /// The seeded demo library, animations off.
-    private func launch() -> XCUIApplication {
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launchArguments = ["-demo", "-noAnimations"] + extra
         app.launch()
         return app
     }
