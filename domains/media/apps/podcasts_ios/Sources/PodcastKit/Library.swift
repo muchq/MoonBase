@@ -26,6 +26,11 @@ public struct Podcast: Identifiable, Equatable, Sendable {
 }
 
 extension Podcast {
+    /// The same podcasts, in the same order, as the library shows them.
+    public static func listsTheSame(_ a: [Podcast], _ b: [Podcast]) -> Bool {
+        a == b
+    }
+
     /// Podcasts in which every word of `query` is in the title or author,
     /// ignoring case and accents, in the order given. A blank query matches all.
     public static func matching(_ query: String, in podcasts: some Sequence<Podcast>) -> [Podcast] {
