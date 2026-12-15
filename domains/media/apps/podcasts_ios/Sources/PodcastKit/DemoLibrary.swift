@@ -56,12 +56,15 @@ public enum DemoLibrary {
         }
     }
 
-    /// A show's description, long enough to fold.
+    /// What a show is about: long enough to fold, with a link, except one show's
+    /// line short enough to have nothing to unfold.
     static func about(show: String, host: String) -> String {
-        """
+        if show == "Slow Cooking" { return "<p>Recipes that take all afternoon.</p>" }
+        return """
         <p>\(show) is a weekly conversation from \(host). Each episode takes one question and follows it \
         wherever it goes, with guests who have spent years on it &amp; listeners who wrote in.</p>
-        <p>New episodes every week. Find past seasons, transcripts and corrections on our site.</p>
+        <p>New episodes every week. Find past seasons, transcripts and corrections on \
+        <a href="https://demo.invalid/about">our site</a>.</p>
         """
     }
 
