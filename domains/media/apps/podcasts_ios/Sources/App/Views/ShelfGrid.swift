@@ -8,6 +8,7 @@ enum LibraryLayout: String {
 /// The library or a folder as cover art, three across. Reordering is the
 /// list's; a grid is for finding a show at a glance.
 struct ShelfGrid: View {
+    @Environment(AppModel.self) private var model
     let rows: [Shelf.Row]
     var rename: (Folder) -> Void = { _ in }
     var delete: (Folder) -> Void = { _ in }
@@ -15,6 +16,7 @@ struct ShelfGrid: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
 
     var body: some View {
+        let _ = model.redraws
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(rows) { row in
                 switch row {

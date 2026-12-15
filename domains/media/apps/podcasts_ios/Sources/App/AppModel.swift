@@ -43,6 +43,9 @@ final class AppModel {
     }
     /// Sheets up over the library; its animation holds still while any is.
     var sheets = 0
+    /// `-demoRedraw`: bumped twice a second, so the shelf redraws as often as
+    /// it does on a phone while covers load and episodes download. For UI tests.
+    private(set) var redraws = 0
 
     @ObservationIgnored private let refresher: Refresher
     @ObservationIgnored private let fetcher: FeedFetcher
@@ -106,6 +109,11 @@ final class AppModel {
         nowPlaying = NowPlaying(model: self)
         reload()
         nowPlaying?.update()
+        if demo && ProcessInfo.processInfo.arguments.contains("-demoRedraw") {
+            Task { [weak self] in
+                while (try? await Task.sleep(for: .milliseconds(500))) != nil { self?.redraws += 1 }
+            }
+        }
         Task {
             await syncDownloads()
             await prefetchTranscripts()

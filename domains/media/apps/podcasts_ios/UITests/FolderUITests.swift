@@ -151,15 +151,13 @@ final class FolderUITests: XCTestCase {
         assertScrolledMenuHolds(app)
     }
 
-    /// More covers than the cache holds: the menu's copy of the pressed cover
-    /// must still start with its image.
-    func testAScrolledGridMenuStaysScrolledInABigLibrary() {
-        let app = launch(["-demoFolders", "12", "-artworkDelay", "-artworkShownLimit", "1"])
+    /// A phone redraws the shelf as covers load and episodes download; an open
+    /// menu stays put through it.
+    func testAScrolledGridMenuStaysScrolledWhileTheShelfRedraws() {
+        let app = launch(["-demoFolders", "12", "-demoRedraw"])
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
         app.buttons["library-menu"].tap()
         app.buttons["View as Grid"].tap()
-        // Every cover drawn, so only the cache's misses are late.
-        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "covers load")], timeout: 6)
         assertScrolledMenuHolds(app, on: "Slow Cooking")
     }
 
