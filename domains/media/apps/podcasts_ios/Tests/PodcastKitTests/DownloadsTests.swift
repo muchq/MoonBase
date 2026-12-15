@@ -543,7 +543,7 @@ final class DownloadsTests: XCTestCase {
         let a = try ep("a")
         try downloads.download(a)
         downloads.didProgress(a.id, fraction: 0.5)
-        XCTAssertEqual(downloads.progress[a.id], 0.5)
+        XCTAssertEqual(downloads.progress[a.id], 50)
     }
 
     func testFinishingOverTheCapEvictsButNeverTheProtectedOrNewest() async throws {
@@ -717,7 +717,7 @@ final class DownloadsTests: XCTestCase {
         try await relaunched.sync()
         XCTAssertEqual(relaunched.progress[a.id], 0)
         relaunched.didProgress(a.id, fraction: 0.3)
-        XCTAssertEqual(relaunched.progress[a.id], 0.3)
+        XCTAssertEqual(relaunched.progress[a.id], 30)
         XCTAssertEqual(transport.started, [:])
     }
 
