@@ -84,7 +84,7 @@ struct PhotoBackground: View {
     }
 
     static func load(_ photo: BackgroundPhoto) async -> UIImage? {
-        return await Task.detached(priority: .userInitiated) {
+        await Task.detached(priority: .userInitiated) {
             photo.load().flatMap(screenSized).map(UIImage.init(cgImage:))
         }.value
     }
