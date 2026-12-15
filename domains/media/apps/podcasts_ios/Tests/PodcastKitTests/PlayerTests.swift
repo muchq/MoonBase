@@ -306,8 +306,7 @@ final class PlayerTests: XCTestCase {
 
     func testMarkingTheCurrentEpisodeUnplayedResumesTracking() throws {
         try player.play(a)
-        engine.currentTime = 3600
-        player.didFinish()
+        try player.setPlayed(true, episodeID: a.id)
         try player.setPlayed(false, episodeID: a.id)
         engine.currentTime = 50
         player.tick()
