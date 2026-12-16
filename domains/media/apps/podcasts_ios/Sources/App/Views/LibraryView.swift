@@ -29,7 +29,6 @@ struct LibraryView: View {
             let shelf = model.shelf
             let layout = model.libraryLayout
             let searching = SearchInput(query) != nil
-            let background = model.background
             Group {
                 if layout == .grid && !searching {
                     ScrollView {
@@ -73,14 +72,13 @@ struct LibraryView: View {
                                 }
                             }
                             .onMove { model.reorder(shelf.moving($0, to: $1)) }
-                            .listRowBackground(background == .none ? nil : Color.clear)
+                            .rowsOverBackground()
                         }
                     }
                     .listStyle(.plain)
                 }
             }
-            .scrollContentBackground(background == .none ? .automatic : .hidden)
-            .background { LibraryBackground(choice: background) }
+            .tabBackground()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search podcasts or add RSS URL")
             .searchFocused($searchFocused)

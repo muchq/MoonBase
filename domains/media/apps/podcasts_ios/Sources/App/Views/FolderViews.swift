@@ -60,10 +60,12 @@ struct FolderView: View {
                             }
                     }
                     .onMove { model.reorderPodcasts((entry?.podcasts ?? []).map(\.id).moving($0, to: $1)) }
+                    .rowsOverBackground()
                 }
                 .listStyle(.plain)
             }
         }
+        .tabBackground()
         .overlay {
             if entry?.podcasts.isEmpty ?? false {
                 ContentUnavailableView {

@@ -47,8 +47,34 @@ struct LibraryBackground: View {
 }
 
 extension View {
+    /// The background chosen in Settings, behind a tab's list. Each tab has
+    /// its own, held still while another tab shows.
+    func tabBackground() -> some View { modifier(TabBackground()) }
+
+    /// List rows, clear over a background so it shows through; the scrim keeps them readable.
+    func rowsOverBackground() -> some View { modifier(RowsOverBackground()) }
+
     /// Holds the library's animation still while this sheet is up.
     func coversLibrary() -> some View { modifier(CoversLibrary()) }
+}
+
+private struct TabBackground: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        let choice = model.background
+        content
+            .scrollContentBackground(choice == .none ? .automatic : .hidden)
+            .background { LibraryBackground(choice: choice) }
+    }
+}
+
+private struct RowsOverBackground: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.listRowBackground(model.background == .none ? nil : Color.clear)
+    }
 }
 
 private struct CoversLibrary: ViewModifier {
@@ -80,8 +106,19 @@ struct PhotoBackground: View {
                 Color.black
             }
         }
-        .task(id: model.photoRevision) { image = await Self.load(model.backgroundPhoto) }
+        .task(id: model.photoRevision) {
+            let revision = model.photoRevision
+            if let decoded = Self.decoded, decoded.revision == revision {
+                image = decoded.image
+            } else {
+                image = await Self.load(model.backgroundPhoto)
+                if let image { Self.decoded = (revision, image) }
+            }
+        }
     }
+
+    /// One decoded copy for every tab: each is tens of megabytes.
+    @MainActor private static var decoded: (revision: Int, image: UIImage)?
 
     static func load(_ photo: BackgroundPhoto) async -> UIImage? {
         await Task.detached(priority: .userInitiated) {

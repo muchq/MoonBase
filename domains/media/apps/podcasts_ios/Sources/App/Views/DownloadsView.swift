@@ -25,14 +25,17 @@ struct DownloadsView: View {
             } footer: {
                 Text("Over the limit, played episodes are removed first, then the oldest. The episode that's playing is kept.")
             }
+            .rowsOverBackground()
             if !pending.isEmpty {
                 Section("Downloading") {
                     ForEach(pending) { episode in EpisodeButton(episode: episode) { opened = episode } }
                 }
+                .rowsOverBackground()
             }
             Section("Downloaded") {
                 ForEach(downloaded) { episode in EpisodeButton(episode: episode) { opened = episode } }
             }
+            .rowsOverBackground()
         }
         .overlay {
             if pending.isEmpty && downloaded.isEmpty {
@@ -40,6 +43,7 @@ struct DownloadsView: View {
                                        description: Text("Swipe left on an episode to download it."))
             }
         }
+        .tabBackground()
         .episodeSheet($opened)
         .navigationTitle("Downloads")
         .safeAreaInset(edge: .bottom) { MiniPlayer() }

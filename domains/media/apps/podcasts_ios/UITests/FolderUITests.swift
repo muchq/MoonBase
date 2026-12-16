@@ -135,7 +135,7 @@ final class FolderUITests: XCTestCase {
 
     /// A long-press menu holds still while it is open: scrolled down its
     /// folders, it stays there, in a list or a grid, over a photo or a moving
-    /// background (a pushed folder holds the background still).
+    /// background.
     func testAScrolledLongPressMenuStaysScrolled() {
         let app = launch(["-demoFolders", "12", "-artworkDelay"])
         openNews(app)

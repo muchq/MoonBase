@@ -25,7 +25,7 @@ struct AppTabs: View {
     @ViewBuilder private func screen(_ tab: AppTab) -> some View {
         switch tab {
         case .podcasts: LibraryView()
-        case .upNext: NavigationStack { UpNextView(inTab: true) }
+        case .upNext: NavigationStack { UpNextView(inTab: true).tabBackground() }
         case .downloads: NavigationStack { DownloadsView() }
         case .transcripts: NavigationStack { TranscriptSearchView() }
         case .sound: NavigationStack { SoundView() }
