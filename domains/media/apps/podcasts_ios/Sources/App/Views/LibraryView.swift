@@ -36,7 +36,9 @@ struct LibraryView: View {
                         ShelfGrid(rows: shelf.rows, move: { if let order = model.shelf.moving($0, onto: $1) { model.reorder(order) } }, rename: { folder in
                             folderToRename = folder
                             renaming = true
-                        }, delete: { folderToDelete = $0 })
+                        }, delete: { folderToDelete = $0 }, file: { id, target in
+                            model.shelf.filing(id, into: target).map { filed in { model.move(filed.podcast, to: filed.folderID) } }
+                        })
                     }
                 } else {
                     List {

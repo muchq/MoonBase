@@ -71,6 +71,18 @@ final class LibraryGridUITests: XCTestCase {
         capture("33-grid-reordered")
     }
 
+    /// #1887: a podcast held over a folder a moment, then let go, goes in.
+    func testDroppingAPodcastOnAFolderFilesIt() {
+        let app = launchGrid()
+        let night = app.buttons["Night Sky"], news = app.buttons["News, folder, 3 podcasts"]
+        XCTAssertTrue(news.waitForExistence(timeout: 5))
+
+        night.press(forDuration: 1.0, thenDragTo: news, withVelocity: .slow, thenHoldForDuration: 1.5)
+        XCTAssertTrue(night.waitForNonExistence(timeout: 5), "filed podcasts leave the unfiled grid")
+        XCTAssertTrue(app.buttons["News, folder, 4 podcasts"].exists)
+        XCTAssertFalse(app.buttons["Unsubscribe"].exists, "the drag, not the menu, won")
+    }
+
     /// A folder tile's long-press menu renames it.
     func testAFolderTilesMenuRenamesIt() {
         let app = launchGrid()
