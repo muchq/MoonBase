@@ -26,6 +26,7 @@ struct AppTabs: View {
         case .upNext: NavigationStack { UpNextView(inTab: true) }
         case .downloads: NavigationStack { DownloadsView() }
         case .transcripts: NavigationStack { TranscriptSearchView() }
+        case .sound: NavigationStack { SoundView() }
         }
     }
 }

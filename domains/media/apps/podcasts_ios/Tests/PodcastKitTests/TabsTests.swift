@@ -9,14 +9,14 @@ final class TabsTests: XCTestCase {
         library = try Library(database: Database(path: ":memory:"))
     }
 
-    func testTheBarStartsWithPodcastsUpNextAndDownloads() throws {
-        XCTAssertEqual(try library.tabs(), [.podcasts, .upNext, .downloads])
+    func testTheBarStartsWithPodcastsUpNextDownloadsAndSound() throws {
+        XCTAssertEqual(try library.tabs(), [.podcasts, .upNext, .downloads, .sound])
     }
 
     func testAChosenTabIsKept() throws {
         try library.setTab(.transcripts, shown: true)
         try library.setTab(.upNext, shown: false)
-        XCTAssertEqual(try library.tabs(), [.podcasts, .downloads, .transcripts])
+        XCTAssertEqual(try library.tabs(), [.podcasts, .downloads, .transcripts, .sound])
     }
 
     func testPodcastsCanNotBeHidden() throws {
@@ -34,12 +34,12 @@ final class TabsTests: XCTestCase {
         try library.setTab(.upNext, shown: false)
         try library.setTab(.transcripts, shown: true)
         try library.setTab(.upNext, shown: true)
-        XCTAssertEqual(try library.tabs(), [.podcasts, .upNext, .downloads, .transcripts])
+        XCTAssertEqual(try library.tabs(), [.podcasts, .upNext, .downloads, .transcripts, .sound])
     }
 
     /// A tab saved by a newer version, then gone after a downgrade.
     func testAnUnknownTabIsSkipped() throws {
-        try library.setSetting("tabs", to: "podcasts,sound,downloads")
+        try library.setSetting("tabs", to: "podcasts,radio,downloads")
         XCTAssertEqual(try library.tabs(), [.podcasts, .downloads])
     }
 }

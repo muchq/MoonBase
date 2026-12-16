@@ -4,6 +4,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
     case upNext = "up_next"
     case downloads
     case transcripts
+    case sound
 
     public var id: Self { self }
 
@@ -13,6 +14,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
         case .upNext: "Up Next"
         case .downloads: "Downloads"
         case .transcripts: "Transcripts"
+        case .sound: "Sound"
         }
     }
 
@@ -22,13 +24,14 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
         case .upNext: "list.bullet"
         case .downloads: "arrow.down.circle"
         case .transcripts: "text.magnifyingglass"
+        case .sound: "waveform"
         }
     }
 
     /// The library can't be hidden: every other screen is also reachable from it.
     public var isOptional: Bool { self != .podcasts }
 
-    public static let defaults: [AppTab] = [.podcasts, .upNext, .downloads]
+    public static let defaults: [AppTab] = [.podcasts, .upNext, .downloads, .sound]
 }
 
 extension Library {
