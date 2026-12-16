@@ -9,7 +9,7 @@ struct PodcastsApp: App {
 
     var body: some Scene {
         WindowGroup {
-            LibraryView()
+            AppTabs()
                 .environment(model)
         }
         .onChange(of: scenePhase) { _, phase in

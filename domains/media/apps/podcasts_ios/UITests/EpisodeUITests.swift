@@ -70,8 +70,7 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.buttons["library-menu"].tap()
-        app.buttons["Downloads"].tap()
+        app.tabBars.buttons["Downloads"].tap()
         // demo.invalid never resolves, so it waits in Downloading.
         XCTAssertTrue(row("Episode 6", in: app).waitForExistence(timeout: 5))
         row("Episode 6", in: app).tap()
@@ -96,8 +95,9 @@ final class EpisodeUITests: XCTestCase {
         app.buttons["Play Next"].tap()
 
         app.staticTexts["mini-player-title"].tap()
-        XCTAssertTrue(app.buttons["Up Next"].waitForExistence(timeout: 5))
-        app.buttons["Up Next"].tap()
+        // The player's, not the tab bar's.
+        XCTAssertTrue(app.buttons["player-up-next"].waitForExistence(timeout: 5))
+        app.buttons["player-up-next"].tap()
         let queued = app.buttons.matching(identifier: "up-next-row")
         XCTAssertTrue(queued.firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual((0..<queued.count).map { String(queued.element(boundBy: $0).label.prefix(9)) },
@@ -118,6 +118,19 @@ final class EpisodeUITests: XCTestCase {
         sleep.tap()
         app.buttons["End of Episode"].tap()
         XCTAssertEqual(sleep.value as? String, "End of Episode")
+    }
+
+    /// Each tab keeps its place: a podcast left open is open on return, and the
+    /// mini player shows on the other tab meanwhile.
+    func testSwitchingTabsKeepsThePodcastOpenAndThePlayer() {
+        let app = openNightSky()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["mini-player-title"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Downloads"].tap()
+        XCTAssertTrue(app.navigationBars["Downloads"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["mini-player-title"].exists, "no mini player on another tab")
+        app.tabBars.buttons["Podcasts"].tap()
+        XCTAssertTrue(row("Episode 6", in: app).waitForExistence(timeout: 5), "the podcast closed")
     }
 
     private func row(_ title: String, in app: XCUIApplication) -> XCUIElement {

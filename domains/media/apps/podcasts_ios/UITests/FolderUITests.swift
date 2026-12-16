@@ -167,8 +167,8 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
         app.buttons["library-menu"].tap()
         app.buttons["View as Grid"].tap()
-        let show = text("Night Sky", in: app)
-        for _ in 0..<4 where !(show.exists && show.isHittable) { app.swipeUp() }
+        for _ in 0..<4 where stillOnScreen("Night Sky", in: app) == nil { app.swipeUp() }
+        guard let show = stillOnScreen("Night Sky", in: app) else { return XCTFail("no Night Sky on screen") }
         show.tap()
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 5))
@@ -194,13 +194,8 @@ final class FolderUITests: XCTestCase {
     /// is still there once anything slow has landed.
     private func assertScrolledMenuHolds(_ app: XCUIApplication, on podcast: String = "Morning Brief",
                                          test: String = #function, file: StaticString = #filePath, line: UInt = #line) {
-        // The row's button: other elements carrying its name, such as its title, may
-        // have no point to press, and asking whether they are hittable fails the test.
-        // A button can match with an empty frame too, so the one pressed is on screen.
         let rows = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", podcast, podcast + ","))
-        let onScreen = { () -> XCUIElement? in
-            rows.allElementsBoundByIndex.first { !$0.frame.isEmpty && app.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
-        }
+        let onScreen = { self.onScreen(podcast, in: app) }
         let unsubscribe = app.buttons["Unsubscribe"]
         let shelf = app.buttons["Shelf 3"]
         // A menu scrolled out of view of Shelf 3 is still open: only its own items say so.
@@ -271,10 +266,11 @@ final class FolderUITests: XCTestCase {
         if app.buttons["Cancel"].exists {
             app.buttons["Cancel"].tap()
         } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+            // On the title: low down, the tab bar takes the tap and switches tabs.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
         }
         XCTAssertTrue(waitUntil { !text("Its episodes, downloads and listening history go too.", in: app).exists })
-        XCTAssertTrue(text("Slow Cooking", in: app).isHittable)
+        XCTAssertNotNil(stillOnScreen("Slow Cooking", in: app))
     }
 
     func testLongPressingAFolderOffersItsActions() {
@@ -311,7 +307,8 @@ final class FolderUITests: XCTestCase {
             add(miss)
             if menu {
                 // A tap on the status bar doesn't close it; one below the list does.
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+                // Above the tab bar, which a tap there would switch away from the list.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82)).tap()
                 XCTAssertTrue(waitUntil { element.isHittable }, "the context menu never closed")
             }
         }
@@ -350,6 +347,34 @@ final class FolderUITests: XCTestCase {
     }
 
     /// A row's text, alone or as the start of the row's combined label.
+    /// A podcast's button with its middle on screen, clear of the tab bar and the
+    /// mini player. Other elements carrying its name may have no point to press,
+    /// and asking whether they are hittable fails the test; a button can match
+    /// with an empty frame.
+    private func onScreen(_ podcast: String, in app: XCUIApplication) -> XCUIElement? {
+        let bar = app.tabBars.firstMatch, mini = app.staticTexts["mini-player-title"]
+        var bottom = bar.exists ? bar.frame.minY : app.frame.maxY
+        // The title sits about 15pt below the capsule's top edge.
+        if mini.exists { bottom = min(bottom, mini.frame.minY - 20) }
+        return app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", podcast, podcast + ","))
+            .allElementsBoundByIndex.first {
+                !$0.frame.isEmpty && app.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) && $0.frame.midY < bottom
+            }
+    }
+
+    /// `onScreen` once the list has stopped moving: a swipe coasts on, so a
+    /// button seen mid-scroll can have slid under the tab bar by the time it's pressed.
+    private func stillOnScreen(_ podcast: String, in app: XCUIApplication) -> XCUIElement? {
+        var last: CGRect?
+        for _ in 0..<12 {
+            let found = onScreen(podcast, in: app)
+            if let found, found.frame == last { return found }
+            last = found?.frame
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return nil
+    }
+
     private func text(_ label: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", label, label + ","))

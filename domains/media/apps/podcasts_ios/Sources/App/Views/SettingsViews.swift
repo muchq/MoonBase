@@ -120,6 +120,19 @@ struct SettingsView: View {
                         ShareLink(item: file) { Label("Export OPML", systemImage: "square.and.arrow.up") }
                     }
                 }
+                Section {
+                    ForEach(AppTab.allCases.filter(\.isOptional)) { tab in
+                        Toggle(tab.title, systemImage: tab.systemImage, isOn: Binding(
+                            get: { model.tabs.contains(tab) },
+                            set: { model.setTab(tab, shown: $0) }
+                        ))
+                        .accessibilityIdentifier("settings-tab-\(tab.rawValue)")
+                    }
+                } header: {
+                    Text("Tab Bar")
+                } footer: {
+                    Text("Podcasts is always there. With nothing else picked, the tab bar goes away.")
+                }
             }
             .task { export = model.exportOPML() }
             .fullScreenCover(isPresented: $framingPhoto) { PhotoFramer() }

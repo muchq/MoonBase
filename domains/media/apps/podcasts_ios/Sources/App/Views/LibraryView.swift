@@ -150,8 +150,14 @@ struct LibraryView: View {
                                systemImage: layout == .grid ? "list.bullet" : "square.grid.3x3") {
                             model.libraryLayout = layout == .grid ? .list : .grid
                         }
-                        Button("Downloads", systemImage: "arrow.down.circle") { showingDownloads = true }
-                        Button("Search Transcripts", systemImage: "text.magnifyingglass") { searchingTranscripts = true }
+                        // What the tab bar holds isn't repeated here.
+                        let tabs = model.tabs
+                        if !tabs.contains(.downloads) {
+                            Button("Downloads", systemImage: "arrow.down.circle") { showingDownloads = true }
+                        }
+                        if !tabs.contains(.transcripts) {
+                            Button("Search Transcripts", systemImage: "text.magnifyingglass") { searchingTranscripts = true }
+                        }
                         Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
                         Button("Sort Folders A–Z", systemImage: "arrow.up.arrow.down") { model.sortFoldersAlphabetically() }
                         Button("Sort Unfiled A–Z", systemImage: "arrow.up.arrow.down") {
