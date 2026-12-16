@@ -15,21 +15,15 @@ struct Artwork: View {
     init(url: URL?, size: CGFloat? = nil) {
         self.url = url
         self.size = size
-        _image = State(initialValue: url.flatMap { Self.shown.object(forKey: Self.key($0, size)) })
+        _image = State(initialValue: url.flatMap { Self.drawn.image($0, side: Self.side(size)) }?.image)
     }
 
-    /// Covers already drawn, by URL and size. A second copy of one, such as a
-    /// long-press menu's preview, starts with its image: one that loads in
-    /// later rebuilds the open menu.
-    private static let shown = {
-        let shown = NSCache<NSString, UIImage>()
-        shown.totalCostLimit = 32 << 20
-        return shown
-    }()
+    /// Covers already drawn. A second copy of one, such as a long-press
+    /// menu's preview, starts with its image: one that loads in later
+    /// rebuilds the open menu. A new size starts with another size's.
+    private static let drawn = DrawnArtwork<UIImage>(budget: 32 << 20)
 
-    private static func key(_ url: URL, _ size: CGFloat?) -> NSString {
-        "\(size ?? tileWidth) \(url.absoluteString)" as NSString
-    }
+    private static func side(_ size: CGFloat?) -> Int { Int((size ?? tileWidth).rounded(.up)) }
 
     /// Unsized artwork fills grid tiles: three across, at most this wide.
     private static let tileWidth: CGFloat = 130
@@ -55,12 +49,10 @@ struct Artwork: View {
             .clipShape(RoundedRectangle(cornerRadius: (size ?? 96) / 8))
             .task(id: url) {
                 guard let url else { return image = nil }
-                let key = Self.key(url, size)
-                if let shown = Self.shown.object(forKey: key) {
-                    if image !== shown { image = shown }
-                    return
-                }
-                image = nil
+                let side = Self.side(size)
+                let drawn = Self.drawn.image(url, side: side)
+                if image !== drawn?.image { image = drawn?.image }
+                if drawn?.exact == true { return }
                 // `-artworkDelay`: covers arrive as late as on a slow phone, for UI tests.
                 if Self.delayed { do { try await Task.sleep(for: .seconds(4)) } catch { return } }
                 let pixels = Int(((size ?? Self.tileWidth) * scale).rounded(.up))
@@ -71,7 +63,7 @@ struct Artwork: View {
                     // A cancelled ask's load still finishes; its image is for an older url.
                     guard !Task.isCancelled else { return }
                     if let loaded {
-                        Self.shown.setObject(loaded.image, forKey: key, cost: loaded.bytes)
+                        Self.drawn.keep(loaded.image, url, side: side, cost: loaded.bytes)
                         return image = loaded.image
                     }
                 }

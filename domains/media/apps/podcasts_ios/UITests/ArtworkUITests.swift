@@ -30,4 +30,29 @@ final class ArtworkUITests: XCTestCase {
         XCTAssertTrue(shown.contains { $0.midY > screen.maxY - 150 }, "the mini-player shows the cover: \(shown)")
         app.buttons["Pause"].firstMatch.tap()
     }
+
+    /// A podcast opened from the grid starts with the grid's cover: under
+    /// `-artworkDelay` its header's own load takes four seconds.
+    func testAPodcastOpenedFromTheGridStartsWithItsCover() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo", "-noAnimations", "-artworkDelay"]
+        app.launch()
+
+        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        app.buttons["library-menu"].tap()
+        app.buttons["View as Grid"].tap()
+        XCTAssertTrue(app.buttons["Night Sky"].waitForExistence(timeout: 5))
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the grid's covers load")], timeout: 7)
+        app.buttons["Night Sky"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode")).firstMatch.waitForExistence(timeout: 2))
+
+        let screen = app.windows.firstMatch.frame
+        let deadline = Date().addingTimeInterval(1.5)
+        var header = false
+        while !header && Date() < deadline {
+            header = app.images.matching(identifier: "artwork").allElementsBoundByIndex
+                .contains { $0.frame.width > 150 && screen.intersects($0.frame) }
+        }
+        XCTAssertTrue(header, "the header shows the grid's cover before its own loads")
+    }
 }
