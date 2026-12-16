@@ -51,6 +51,40 @@ final class LibraryRowsTests: XCTestCase {
         XCTAssertEqual(names, ["A", "B", "y", "x", "z"])
     }
 
+    /// The grid's drag: a tile held over another takes its place.
+    private func drag(_ name: String, onto target: String) throws {
+        let id = { (name: String) in self.shelf.rows[self.names.firstIndex(of: name)!].id }
+        let order = try XCTUnwrap(shelf.moving(id(name), onto: id(target)))
+        try library.reorderFolders(order.folders)
+        try library.reorderPodcasts(order.unfiled)
+    }
+
+    func testATileDraggedForwardOntoAnotherTakesItsPlace() throws {
+        try drag("x", onto: "z")
+        XCTAssertEqual(names, ["A", "B", "y", "z", "x"])
+    }
+
+    func testATileDraggedBackOntoAnotherTakesItsPlace() throws {
+        try drag("z", onto: "x")
+        XCTAssertEqual(names, ["A", "B", "z", "x", "y"])
+    }
+
+    func testAFolderDraggedOntoAPodcastGoesLastInFolders() throws {
+        try drag("A", onto: "y")
+        XCTAssertEqual(names, ["B", "A", "x", "y", "z"])
+    }
+
+    func testATileGoneMidDragMovesNothing() {
+        XCTAssertNil(shelf.moving("podcast-999", onto: shelf.rows[0].id))
+        XCTAssertNil(shelf.moving(shelf.rows[0].id, onto: "podcast-999"))
+    }
+
+    func testAnArrayElementDroppedOntoAnother() {
+        XCTAssertEqual(["a", "b", "c"].moving(0, onto: 2), ["b", "c", "a"])
+        XCTAssertEqual(["a", "b", "c"].moving(2, onto: 0), ["c", "a", "b"])
+        XCTAssertEqual(["a", "b", "c"].moving(1, onto: 1), ["a", "b", "c"])
+    }
+
     func testAFolderDroppedAmongPodcastsGoesLastInFolders() throws {
         try drag([0], to: 5)
         XCTAssertEqual(names, ["B", "A", "x", "y", "z"])

@@ -36,7 +36,15 @@ struct FolderView: View {
         let entry = model.shelf.folders.first { $0.id == folderID }
         Group {
             if model.libraryLayout == .grid {
-                ScrollView { ShelfGrid(rows: (entry?.podcasts ?? []).map(Shelf.Row.podcast)) }
+                ScrollView {
+                    ShelfGrid(rows: (entry?.podcasts ?? []).map(Shelf.Row.podcast), move: { id, target in
+                        // Read now: a move held for a closing menu runs after redraws.
+                        let podcasts = model.shelf.folders.first { $0.id == folderID }?.podcasts ?? []
+                        let rows = podcasts.map { Shelf.Row.podcast($0).id }
+                        guard let from = rows.firstIndex(of: id), let to = rows.firstIndex(of: target) else { return }
+                        model.reorderPodcasts(podcasts.map(\.id).moving(from, onto: to))
+                    })
+                }
             } else {
                 List {
                     ForEach(entry?.podcasts ?? []) { podcast in

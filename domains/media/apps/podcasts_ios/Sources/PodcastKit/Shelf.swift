@@ -48,6 +48,16 @@ extension Shelf {
     }
 }
 
+extension Shelf {
+    /// The grid's drag: the row `id` takes `target`'s place. Nil when either
+    /// row is gone.
+    public func moving(_ id: String, onto target: String) -> (folders: [Int64], unfiled: [Int64])? {
+        guard let from = rows.firstIndex(where: { $0.id == id }),
+              let to = rows.firstIndex(where: { $0.id == target }) else { return nil }
+        return moving([from], to: to > from ? to + 1 : to)
+    }
+}
+
 extension Array {
     /// SwiftUI's `onMove` arithmetic, as a value.
     public func moving(_ offsets: IndexSet, to destination: Int) -> Self {
@@ -56,4 +66,9 @@ extension Array {
         rest.insert(contentsOf: picked, at: destination - offsets.count(in: 0..<destination))
         return rest
     }
+}
+
+extension Array {
+    /// The element at `from` takes the place of the one at `to`.
+    public func moving(_ from: Int, onto to: Int) -> Self { moving([from], to: to > from ? to + 1 : to) }
 }

@@ -6,11 +6,13 @@ enum LibraryLayout: String {
     case list, grid
 }
 
-/// The library or a folder as cover art, three across. Reordering is the
-/// list's; a grid is for finding a show at a glance.
+/// The library or a folder as cover art, three across. A lifted tile drags
+/// to a new place; VoiceOver moves it a place at a time.
 struct ShelfGrid: View {
     @Environment(AppModel.self) private var model
     let rows: [Shelf.Row]
+    /// The first row takes the second's place.
+    let move: (String, String) -> Void
     var rename: (Folder) -> Void = { _ in }
     var delete: (Folder) -> Void = { _ in }
 
@@ -26,13 +28,14 @@ struct ShelfGrid: View {
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(rows) { row in
                 tile(row)
+                    .accessibilityActions { moves(row) }
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ShelfMenus.space)) }) { frames[row.id] = $0 }
                     .onAppear { shown.insert(row.id) }
                     .onDisappear { shown.remove(row.id) }
             }
         }
         .coordinateSpace(.named(ShelfMenus.space))
-        .background { ShelfMenus(frames: frames.filter { shown.contains($0.key) }, menu: { menu(for: $0, later: $1) }) }
+        .background { ShelfMenus(frames: frames.filter { shown.contains($0.key) }, menu: { menu(for: $0, later: $1) }, move: move) }
         .buttonStyle(.plain)
         .padding(.horizontal)
     }
@@ -60,6 +63,17 @@ struct ShelfGrid: View {
                     }
                     Button("Unsubscribe") { model.unsubscribing = podcast }
                 }
+        }
+    }
+
+    @ViewBuilder private func moves(_ row: Shelf.Row) -> some View {
+        if let index = rows.firstIndex(where: { $0.id == row.id }) {
+            if index > rows.startIndex {
+                Button("Move Earlier") { move(row.id, rows[index - 1].id) }
+            }
+            if index + 1 < rows.endIndex {
+                Button("Move Later") { move(row.id, rows[index + 1].id) }
+            }
         }
     }
 
