@@ -139,24 +139,26 @@ struct PodcastActions: View {
     }
 
     /// The same actions, for a menu UIKit owns.
-    static func menu(for podcast: Podcast, model: AppModel) -> UIMenu {
+    static func menu(for podcast: Podcast, model: AppModel, later: @escaping ShelfMenus.Later) -> UIMenu {
         var filing: [UIMenuElement] = model.folders.map { folder in
             let here = podcast.folderID == folder.id
             return UIAction(title: folder.name, image: UIImage(systemName: here ? "checkmark" : "folder"),
-                            attributes: here ? .disabled : []) { _ in model.move(podcast, to: folder.id) }
+                            attributes: here ? .disabled : []) { _ in
+                later { model.move(podcast, to: folder.id) }
+            }
         }
         filing.append(UIAction(title: "New Folder…", image: UIImage(systemName: "folder.badge.plus")) { _ in
-            model.requestNewFolder(for: podcast)
+            later { model.requestNewFolder(for: podcast) }
         })
         if podcast.folderID != nil {
             filing.append(UIAction(title: "Remove from Folder", image: UIImage(systemName: "folder.badge.minus")) { _ in
-                model.move(podcast, to: nil)
+                later { model.move(podcast, to: nil) }
             })
         }
         return UIMenu(children: [
             UIMenu(title: "Move to Folder", options: .displayInline, children: filing),
             UIAction(title: "Unsubscribe", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in
-                model.unsubscribing = podcast
+                later { model.unsubscribing = podcast }
             },
         ])
     }
