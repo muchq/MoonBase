@@ -485,8 +485,9 @@ final class AppModel {
         return TranscribeOffer(speech: SpeechTranscription.isAvailable, file: url.isFileURL ? url : nil)
     }
 
-    func transcribe(_ episode: Episode, file: URL) async throws -> Transcript? {
-        try await transcripts.transcribe(episode, file: file, with: SpeechTranscription())
+    func transcribe(_ episode: Episode, file: URL,
+                    progress: @escaping @Sendable (TranscribeProgress) -> Void) async throws -> Transcript? {
+        try await transcripts.transcribe(episode, file: file, with: SpeechTranscription(), progress: progress)
     }
 
     // MARK: playback

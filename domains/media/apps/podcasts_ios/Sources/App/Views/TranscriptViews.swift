@@ -9,6 +9,7 @@ struct TranscriptView: View {
     @State private var state = LoadState.loading
     /// The download being transcribed; leaving the screen cancels the run.
     @State private var transcribing: URL?
+    @State private var progress: TranscribeProgress?
 
     private enum LoadState {
         case loading, missing, transcribing, failed(String), loaded(Transcript)
@@ -27,7 +28,12 @@ struct TranscriptView: View {
                     state = .transcribing
                 }
             case .transcribing:
-                ProgressView("Transcribing…")
+                if let fraction = progress?.fraction {
+                    ProgressView(value: fraction) { Text(progress?.title ?? "") }
+                        .padding(.horizontal, 40)
+                } else {
+                    ProgressView(progress?.title ?? "Transcribing…")
+                }
             case .failed(let message):
                 ContentUnavailableView("Couldn't Load the Transcript", systemImage: "wifi.exclamationmark",
                                        description: Text(message))
@@ -58,8 +64,18 @@ struct TranscriptView: View {
         }
         .task(id: transcribing) {
             guard let file = transcribing else { return }
+            progress = nil
+            // Reports come from wherever the speech framework runs; the stream
+            // brings them here, and ends with the run.
+            let (reports, report) = AsyncStream.makeStream(of: TranscribeProgress.self, bufferingPolicy: .bufferingNewest(1))
+            let shown = Task { for await next in reports { progress = .advancing(progress, to: next) } }
+            defer {
+                report.finish()
+                shown.cancel()
+            }
             do {
-                state = try await model.transcribe(episode, file: file).map(LoadState.loaded) ?? .failed("No speech was heard.")
+                state = try await model.transcribe(episode, file: file) { report.yield($0) }
+                    .map(LoadState.loaded) ?? .failed("No speech was heard.")
             } catch is CancellationError {
             } catch {
                 state = .failed(error.localizedDescription)
