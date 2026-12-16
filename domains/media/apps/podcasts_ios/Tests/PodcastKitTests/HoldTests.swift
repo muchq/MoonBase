@@ -54,4 +54,17 @@ final class HoldTests: XCTestCase {
         hold.end()
         XCTAssertTrue(ran)
     }
+
+    /// A menu torn down without closing must not hold every later action.
+    func testReleasingRunsWhatIsHeldAndHoldsNothingMore() async {
+        let hold = Hold()
+        var ran: [Int] = []
+        hold.begin()
+        hold.begin()
+        hold.run { ran.append(1) }
+        hold.release()
+        XCTAssertEqual(ran, [1])
+        hold.run { ran.append(2) }
+        XCTAssertEqual(ran, [1, 2])
+    }
 }

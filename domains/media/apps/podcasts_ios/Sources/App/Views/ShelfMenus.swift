@@ -65,9 +65,11 @@ struct ShelfMenus: UIViewRepresentable {
             scrollView = found
         }
 
+        /// A menu taken down with its interaction may never say it ended.
         func detach() {
             scrollView?.removeInteraction(interaction)
             scrollView = nil
+            hold.release()
         }
 
         func contextMenuInteraction(_ interaction: UIContextMenuInteraction,

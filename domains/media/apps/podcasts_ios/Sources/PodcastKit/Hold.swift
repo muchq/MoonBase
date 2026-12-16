@@ -15,7 +15,16 @@
 
     public func end() {
         holds = max(0, holds - 1)
-        guard holds == 0 else { return }
+        if holds == 0 { flush() }
+    }
+
+    /// Ends every hold at once, for when whatever held them is gone.
+    public func release() {
+        holds = 0
+        flush()
+    }
+
+    private func flush() {
         let actions = pending
         pending = []
         actions.forEach { $0() }
