@@ -167,8 +167,8 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
         app.buttons["library-menu"].tap()
         app.buttons["View as Grid"].tap()
-        for _ in 0..<4 where onScreen("Night Sky", in: app) == nil { app.swipeUp() }
-        guard let show = onScreen("Night Sky", in: app) else { return XCTFail("no Night Sky on screen") }
+        for _ in 0..<4 where stillOnScreen("Night Sky", in: app) == nil { app.swipeUp() }
+        guard let show = stillOnScreen("Night Sky", in: app) else { return XCTFail("no Night Sky on screen") }
         show.tap()
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 5))
@@ -266,10 +266,11 @@ final class FolderUITests: XCTestCase {
         if app.buttons["Cancel"].exists {
             app.buttons["Cancel"].tap()
         } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+            // On the title: low down, the tab bar takes the tap and switches tabs.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
         }
         XCTAssertTrue(waitUntil { !text("Its episodes, downloads and listening history go too.", in: app).exists })
-        XCTAssertNotNil(onScreen("Slow Cooking", in: app))
+        XCTAssertNotNil(stillOnScreen("Slow Cooking", in: app))
     }
 
     func testLongPressingAFolderOffersItsActions() {
@@ -359,6 +360,19 @@ final class FolderUITests: XCTestCase {
             .allElementsBoundByIndex.first {
                 !$0.frame.isEmpty && app.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) && $0.frame.midY < bottom
             }
+    }
+
+    /// `onScreen` once the list has stopped moving: a swipe coasts on, so a
+    /// button seen mid-scroll can have slid under the tab bar by the time it's pressed.
+    private func stillOnScreen(_ podcast: String, in app: XCUIApplication) -> XCUIElement? {
+        var last: CGRect?
+        for _ in 0..<12 {
+            let found = onScreen(podcast, in: app)
+            if let found, found.frame == last { return found }
+            last = found?.frame
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        return nil
     }
 
     private func text(_ label: String, in app: XCUIApplication) -> XCUIElement {
