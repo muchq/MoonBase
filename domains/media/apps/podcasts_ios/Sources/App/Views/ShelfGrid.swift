@@ -32,7 +32,7 @@ struct ShelfGrid: View {
             }
         }
         .coordinateSpace(.named(ShelfMenus.space))
-        .background { ShelfMenus(frames: frames.filter { shown.contains($0.key) }, menu: { menu(for: $0) }) }
+        .background { ShelfMenus(frames: frames.filter { shown.contains($0.key) }, menu: { menu(for: $0, later: $1) }) }
         .buttonStyle(.plain)
         .padding(.horizontal)
     }
@@ -63,17 +63,17 @@ struct ShelfGrid: View {
         }
     }
 
-    private func menu(for id: String) -> UIMenu? {
+    private func menu(for id: String, later: @escaping ShelfMenus.Later) -> UIMenu? {
         switch rows.first(where: { $0.id == id }) {
         case .folder(let entry):
             UIMenu(children: [
-                UIAction(title: "Rename", image: UIImage(systemName: "pencil")) { _ in rename(entry.folder) },
+                UIAction(title: "Rename", image: UIImage(systemName: "pencil")) { _ in later { rename(entry.folder) } },
                 UIAction(title: "Delete Folder", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in
-                    delete(entry.folder)
+                    later { delete(entry.folder) }
                 },
             ])
         case .podcast(let podcast):
-            PodcastActions.menu(for: podcast, model: model)
+            PodcastActions.menu(for: podcast, model: model, later: later)
         case nil:
             nil
         }
