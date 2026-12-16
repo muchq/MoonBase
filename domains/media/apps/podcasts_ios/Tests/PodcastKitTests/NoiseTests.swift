@@ -32,7 +32,8 @@ final class NoiseTests: XCTestCase {
     func testEveryColorIsAudibleAndInRange() {
         for color in NoiseColor.allCases {
             let x = samples(color)
-            XCTAssertTrue(x.allSatisfy { (-1...1).contains($0) }, "\(color) clips")
+            // Output is clamped, so a clipped sample reads as exactly ±1.
+            XCTAssertFalse(x.contains { abs($0) >= 1 }, "\(color) clips")
             XCTAssertGreaterThan(rms(x), 0.05, "\(color) is near silent")
             XCTAssertLessThan(rms(x), 0.5, "\(color) is too hot to mix")
         }
@@ -72,6 +73,15 @@ final class SoundMixTests: XCTestCase {
         XCTAssertEqual(kept.level(.brown), 0.25)
         XCTAssertEqual(kept.level(.white), 0)
         XCTAssertFalse(kept.isSilent)
+    }
+
+    func testALevelThatIsNotFiniteIsOff() {
+        var mix = SoundMix()
+        mix.set(.white, to: .nan)
+        mix.set(.pink, to: .infinity)
+        XCTAssertEqual(mix.level(.white), 0)
+        XCTAssertEqual(mix.level(.pink), 0)
+        XCTAssertTrue(mix.isSilent)
     }
 
     func testLevelsStayBetweenOffAndFull() {

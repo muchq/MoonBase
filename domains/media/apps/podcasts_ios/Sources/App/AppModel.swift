@@ -591,9 +591,12 @@ final class AppModel {
         switch event {
         case .began:
             player.interruptionBegan()
+            sound.interruptionBegan()
         case .ended(let shouldResume):
             // Without the session there'd be no sound, so stay paused.
-            player.interruptionEnded(shouldResume: shouldResume && (try? AudioSession.activate()) != nil)
+            let resume = shouldResume && (try? AudioSession.activate()) != nil
+            player.interruptionEnded(shouldResume: resume)
+            sound.interruptionEnded(shouldResume: resume)
         }
         nowPlaying?.update()
     }

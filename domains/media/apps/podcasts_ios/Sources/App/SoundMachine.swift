@@ -5,7 +5,8 @@ import PodcastKit
 /// in the mix. It plays under an episode instead of stopping it.
 @MainActor @Observable
 final class SoundMachine {
-    private(set) var isPlaying = false
+    private var playback = SoundPlayback()
+    var isPlaying: Bool { playback.isPlaying }
     var mix: SoundMix { didSet { applyLevels() } }
 
     @ObservationIgnored private let engine = AVAudioEngine()
@@ -28,24 +29,39 @@ final class SoundMachine {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.isPlaying else { return }
-                self.play()
+                self.run()
             }
         }
     }
 
     func play() {
-        do {
-            try AudioSession.activate()
-            try engine.start()
-            isPlaying = true
-        } catch {
-            isPlaying = false
-        }
+        playback.play()
+        run()
     }
 
     func stop() {
+        playback.stop()
         engine.pause()
-        isPlaying = false
+    }
+
+    func interruptionBegan() {
+        guard isPlaying else { return }
+        playback.interruptionBegan()
+        engine.pause()
+    }
+
+    func interruptionEnded(shouldResume: Bool) {
+        playback.interruptionEnded(shouldResume: shouldResume)
+        if isPlaying { run() }
+    }
+
+    private func run() {
+        do {
+            try AudioSession.activate()
+            try engine.start()
+        } catch {
+            playback.stop()
+        }
     }
 
     private func applyLevels() {

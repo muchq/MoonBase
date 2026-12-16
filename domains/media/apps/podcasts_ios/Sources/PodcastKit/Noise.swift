@@ -66,7 +66,8 @@ public struct SoundMix: Equatable, Sendable {
     public func level(_ color: NoiseColor) -> Float { levels[color] ?? 0 }
 
     public mutating func set(_ color: NoiseColor, to level: Float) {
-        levels[color] = min(max(level, Self.levels.lowerBound), Self.levels.upperBound)
+        // A level read back from a damaged setting can be NaN, which min/max pass through.
+        levels[color] = level.isFinite ? min(max(level, Self.levels.lowerBound), Self.levels.upperBound) : 0
     }
 
     public var isSilent: Bool { NoiseColor.allCases.allSatisfy { level($0) == 0 } }
@@ -92,4 +93,31 @@ extension Library {
     }
 
     private static let soundMixKey = "sound_mix"
+}
+
+/// Whether the sound machine plays, across a call, Siri or an alarm. Like an
+/// episode: what was playing comes back if iOS says so; what was stopped stays stopped.
+public struct SoundPlayback: Equatable, Sendable {
+    public private(set) var isPlaying = false
+    private var resumeAfterInterruption = false
+
+    public init() {}
+
+    public mutating func play() { isPlaying = true }
+
+    public mutating func stop() {
+        isPlaying = false
+        resumeAfterInterruption = false
+    }
+
+    public mutating func interruptionBegan() {
+        guard isPlaying else { return }
+        isPlaying = false
+        resumeAfterInterruption = true
+    }
+
+    public mutating func interruptionEnded(shouldResume: Bool) {
+        if shouldResume, resumeAfterInterruption { isPlaying = true }
+        resumeAfterInterruption = false
+    }
 }
