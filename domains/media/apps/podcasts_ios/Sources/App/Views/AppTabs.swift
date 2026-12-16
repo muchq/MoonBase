@@ -11,10 +11,12 @@ struct AppTabs: View {
         let tabs = model.tabs
         TabView(selection: $selection) {
             ForEach(tabs) { tab in
-                Tab(tab.title, systemImage: tab.systemImage, value: tab) { screen(tab) }
+                Tab(tab.title, systemImage: tab.systemImage, value: tab) {
+                    // Read from the tab's content; on the TabView itself it does nothing.
+                    screen(tab).toolbarVisibility(tabs.count > 1 ? .visible : .hidden, for: .tabBar)
+                }
             }
         }
-        .toolbarVisibility(tabs.count > 1 ? .visible : .hidden, for: .tabBar)
         .onChange(of: tabs) { _, shown in
             if !shown.contains(selection) { selection = .podcasts }
         }
