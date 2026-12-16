@@ -7,6 +7,7 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.25", notes: ["A cover dragged in the grid stays visible under your finger."]),
         Release(version: "0.1.24", notes: [
             "Transcribing on your iPhone shows how far along it is, and keeps going if you leave the transcript.",
             "Settings sets how solid folders look.",

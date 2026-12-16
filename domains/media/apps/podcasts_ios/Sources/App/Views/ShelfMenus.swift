@@ -140,13 +140,24 @@ struct ShelfMenus: UIViewRepresentable {
             }
         }
 
-        /// A picture of the pressed tile, lifted from where it sits.
-        private func snapshot<Parameters: UIPreviewParameters>(_ id: String, _ parameters: Parameters)
+        /// A picture of the pressed tile, lifted from where it sits. A drag's
+        /// is `still`: a snapshot view draws later, after the drag has hidden
+        /// the tile, and would carry an empty slot.
+        private func snapshot<Parameters: UIPreviewParameters>(_ id: String, _ parameters: Parameters, still: Bool = false)
             -> (view: UIView, parameters: Parameters, target: UIPreviewTarget)? {
             guard let anchor, let scrollView, let frame = frames[id] else { return nil }
             let rect = anchor.convert(frame, to: scrollView)
-            guard let snapshot = scrollView.resizableSnapshotView(from: rect, afterScreenUpdates: false,
-                                                                   withCapInsets: .zero) else { return nil }
+            let snapshot: UIView
+            if still {
+                let image = UIGraphicsImageRenderer(bounds: rect).image { _ in
+                    _ = scrollView.drawHierarchy(in: scrollView.bounds, afterScreenUpdates: false)
+                }
+                snapshot = UIImageView(image: image)
+            } else {
+                guard let view = scrollView.resizableSnapshotView(from: rect, afterScreenUpdates: false,
+                                                                  withCapInsets: .zero) else { return nil }
+                snapshot = view
+            }
             parameters.visiblePath = UIBezierPath(roundedRect: snapshot.bounds, cornerRadius: 12)
             parameters.backgroundColor = .clear
             return (snapshot, parameters, UIPreviewTarget(container: scrollView, center: CGPoint(x: rect.midX, y: rect.midY)))
@@ -177,7 +188,7 @@ struct ShelfMenus: UIViewRepresentable {
 
         func dragInteraction(_ interaction: UIDragInteraction, previewForLifting item: UIDragItem,
                              session: any UIDragSession) -> UITargetedDragPreview? {
-            (item.localObject as? String).flatMap { snapshot($0, UIDragPreviewParameters()) }.map {
+            (item.localObject as? String).flatMap { snapshot($0, UIDragPreviewParameters(), still: true) }.map {
                 UITargetedDragPreview(view: $0.view, parameters: $0.parameters, target: $0.target)
             }
         }
