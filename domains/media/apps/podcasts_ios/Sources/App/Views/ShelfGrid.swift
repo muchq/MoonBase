@@ -22,12 +22,15 @@ struct ShelfGrid: View {
     /// takes every tile off screen without moving one.
     @State private var frames: [String: CGRect] = [:]
     @State private var shown: Set<String> = []
+    /// The tile a drag carries; its place in the grid stays empty.
+    @State private var lifted: String?
 
     var body: some View {
         let _ = model.redraws
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(rows) { row in
                 tile(row)
+                    .opacity(row.id == lifted ? 0 : 1)
                     .accessibilityActions { moves(row) }
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ShelfMenus.space)) }) { frames[row.id] = $0 }
                     .onAppear { shown.insert(row.id) }
@@ -35,7 +38,9 @@ struct ShelfGrid: View {
             }
         }
         .coordinateSpace(.named(ShelfMenus.space))
-        .background { ShelfMenus(frames: frames.filter { shown.contains($0.key) }, menu: { menu(for: $0, later: $1) }, move: move) }
+        .background { ShelfMenus(frames: frames.filter { shown.contains($0.key) }, menu: { menu(for: $0, later: $1) },
+                                          move: { id, target in withAnimation { move(id, target) } },
+                                          lifted: { lifted = $0 }) }
         .buttonStyle(.plain)
         .padding(.horizontal)
     }
@@ -67,13 +72,12 @@ struct ShelfGrid: View {
     }
 
     @ViewBuilder private func moves(_ row: Shelf.Row) -> some View {
-        if let index = rows.firstIndex(where: { $0.id == row.id }) {
-            if index > rows.startIndex {
-                Button("Move Earlier") { move(row.id, rows[index - 1].id) }
-            }
-            if index + 1 < rows.endIndex {
-                Button("Move Later") { move(row.id, rows[index + 1].id) }
-            }
+        let neighbours = rows.neighbours(of: row.id)
+        if let earlier = neighbours.earlier {
+            Button("Move Earlier") { move(row.id, earlier) }
+        }
+        if let later = neighbours.later {
+            Button("Move Later") { move(row.id, later) }
         }
     }
 

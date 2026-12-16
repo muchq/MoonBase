@@ -28,6 +28,10 @@ extension Shelf {
         case folder(Entry)
         case podcast(Podcast)
 
+        var isFolder: Bool {
+            if case .folder = self { true } else { false }
+        }
+
         public var id: String {
             switch self {
             case .folder(let entry): "folder-\(entry.id)"
@@ -68,7 +72,14 @@ extension Array {
     }
 }
 
-extension Array {
-    /// The element at `from` takes the place of the one at `to`.
-    public func moving(_ from: Int, onto to: Int) -> Self { moving([from], to: to > from ? to + 1 : to) }
+extension [Shelf.Row] {
+    /// The rows VoiceOver can move `id` past: its neighbours of the same kind.
+    public func neighbours(of id: String) -> (earlier: String?, later: String?) {
+        guard let index = firstIndex(where: { $0.id == id }) else { return (nil, nil) }
+        let kin = { (other: Int) -> String? in
+            guard indices.contains(other), self[other].isFolder == self[index].isFolder else { return nil }
+            return self[other].id
+        }
+        return (kin(index - 1), kin(index + 1))
+    }
 }

@@ -79,12 +79,6 @@ final class LibraryRowsTests: XCTestCase {
         XCTAssertNil(shelf.moving(shelf.rows[0].id, onto: "podcast-999"))
     }
 
-    func testAnArrayElementDroppedOntoAnother() {
-        XCTAssertEqual(["a", "b", "c"].moving(0, onto: 2), ["b", "c", "a"])
-        XCTAssertEqual(["a", "b", "c"].moving(2, onto: 0), ["c", "a", "b"])
-        XCTAssertEqual(["a", "b", "c"].moving(1, onto: 1), ["a", "b", "c"])
-    }
-
     func testAFolderDroppedAmongPodcastsGoesLastInFolders() throws {
         try drag([0], to: 5)
         XCTAssertEqual(names, ["B", "A", "x", "y", "z"])

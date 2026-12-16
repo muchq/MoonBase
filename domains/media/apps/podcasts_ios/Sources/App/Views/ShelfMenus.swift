@@ -2,10 +2,11 @@ import PodcastKit
 import SwiftUI
 import UIKit
 
-/// The shelf grid's long-press menus and drag to reorder, owned by UIKit. SwiftUI gives a scroll
-/// view's `.contextMenu`s one shared interaction and pushes each redraw into
-/// the menu that is open, which scrolls it back to its top; this builds each
-/// menu once, at the press, from the tile under the finger.
+/// The shelf grid's long-press menus and drag to reorder, owned by UIKit.
+/// SwiftUI gives a scroll view's `.contextMenu`s one shared interaction and
+/// pushes each redraw into the menu that is open, which scrolls it back to its
+/// top; this builds each menu once, at the press, from the tile under the
+/// finger.
 ///
 /// A menu's actions go through `later`, which holds them until the menu has
 /// animated shut: the closing menu flies a picture of the tile back to where
@@ -13,7 +14,8 @@ import UIKit
 ///
 /// Moving a lifted tile drags it instead: the menu goes, and each tile it is
 /// held over gives up its place, through `move`, so the grid reorders under
-/// the finger. A press that doesn't move still opens the menu.
+/// the finger; held near the top or bottom, the grid scrolls. A press that
+/// doesn't move still opens the menu.
 struct ShelfMenus: UIViewRepresentable {
     typealias Later = (@escaping () -> Void) -> Void
 
@@ -22,6 +24,8 @@ struct ShelfMenus: UIViewRepresentable {
     let menu: (String, @escaping Later) -> UIMenu?
     /// The first tile takes the second's place.
     let move: (String, String) -> Void
+    /// The tile being dragged, for the grid to hide: the finger carries it.
+    let lifted: (String?) -> Void
 
     static let space = "shelf-menus"
 
@@ -37,6 +41,7 @@ struct ShelfMenus: UIViewRepresentable {
         context.coordinator.frames = frames
         context.coordinator.menu = menu
         context.coordinator.move = move
+        context.coordinator.lifted = lifted
     }
 
     static func dismantleUIView(_ anchor: Anchor, coordinator: Coordinator) {
@@ -59,6 +64,7 @@ struct ShelfMenus: UIViewRepresentable {
         var frames: [String: CGRect] = [:]
         var menu: (String, @escaping Later) -> UIMenu? = { _, _ in nil }
         var move: (String, String) -> Void = { _, _ in }
+        var lifted: (String?) -> Void = { _ in }
         private let hold = Hold()
         private weak var anchor: UIView?
         private weak var scrollView: UIScrollView?
@@ -70,10 +76,10 @@ struct ShelfMenus: UIViewRepresentable {
             return drag
         }()
         private lazy var drop = UIDropInteraction(delegate: self)
-        /// The tile being dragged, and the last it was held over: a held
-        /// finger reports many times, a move is made once per tile.
-        private var dragging: String?
-        private var heldOver: String?
+        private var drag = GridDrag()
+        /// Where the finger is, in the scroll view, while it is over it.
+        private var finger: CGPoint?
+        private var edgeScroll: CADisplayLink?
 
         func attach(to anchor: UIView) {
             self.anchor = anchor
@@ -89,7 +95,7 @@ struct ShelfMenus: UIViewRepresentable {
         func detach() {
             for added in [interaction, drag, drop] as [any UIInteraction] { scrollView?.removeInteraction(added) }
             scrollView = nil
-            dragging = nil
+            endDrag()
             hold.release()
         }
 
@@ -129,13 +135,13 @@ struct ShelfMenus: UIViewRepresentable {
         }
 
         private func preview(of configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
-            (configuration.identifier as? String).flatMap { lifted($0, UIPreviewParameters()) }.map {
+            (configuration.identifier as? String).flatMap { snapshot($0, UIPreviewParameters()) }.map {
                 UITargetedPreview(view: $0.view, parameters: $0.parameters, target: $0.target)
             }
         }
 
         /// A picture of the pressed tile, lifted from where it sits.
-        private func lifted<Parameters: UIPreviewParameters>(_ id: String, _ parameters: Parameters)
+        private func snapshot<Parameters: UIPreviewParameters>(_ id: String, _ parameters: Parameters)
             -> (view: UIView, parameters: Parameters, target: UIPreviewTarget)? {
             guard let anchor, let scrollView, let frame = frames[id] else { return nil }
             let rect = anchor.convert(frame, to: scrollView)
@@ -150,14 +156,28 @@ struct ShelfMenus: UIViewRepresentable {
             guard let anchor, let id = tile(at: session.location(in: anchor)) else { return [] }
             let item = UIDragItem(itemProvider: NSItemProvider())
             item.localObject = id
-            dragging = id
-            heldOver = id
             return [item]
+        }
+
+        /// A lift that never moves opens the menu, and no drag begins.
+        func dragInteraction(_ interaction: UIDragInteraction, sessionWillBegin session: any UIDragSession) {
+            guard let id = session.items.first?.localObject as? String else { return }
+            drag.begin(id)
+            lifted(id)
+            let link = CADisplayLink(target: self, selector: #selector(scrollAtEdge))
+            link.add(to: .main, forMode: .common)
+            edgeScroll = link
+        }
+
+        /// Sent back where the tile sits now: it may have moved since the lift.
+        func dragInteraction(_ interaction: UIDragInteraction, previewForCancelling item: UIDragItem,
+                             withDefault defaultPreview: UITargetedDragPreview) -> UITargetedDragPreview? {
+            settled(item, defaultPreview)
         }
 
         func dragInteraction(_ interaction: UIDragInteraction, previewForLifting item: UIDragItem,
                              session: any UIDragSession) -> UITargetedDragPreview? {
-            (item.localObject as? String).flatMap { lifted($0, UIDragPreviewParameters()) }.map {
+            (item.localObject as? String).flatMap { snapshot($0, UIDragPreviewParameters()) }.map {
                 UITargetedDragPreview(view: $0.view, parameters: $0.parameters, target: $0.target)
             }
         }
@@ -167,25 +187,68 @@ struct ShelfMenus: UIViewRepresentable {
         }
 
         func dragInteraction(_ interaction: UIDragInteraction, session: any UIDragSession, didEndWith operation: UIDropOperation) {
-            dragging = nil
+            endDrag()
+        }
+
+        private func endDrag() {
+            edgeScroll?.invalidate()
+            edgeScroll = nil
+            finger = nil
+            if drag.dragging != nil { lifted(nil) }
+            drag.end()
         }
 
         func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
-            session.localDragSession != nil && dragging != nil
+            session.localDragSession != nil && drag.dragging != nil
         }
 
-        /// Moves go through the hold too: a drag that starts from an open
-        /// menu lands while that menu animates shut.
         func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: any UIDropSession) -> UIDropProposal {
-            guard let anchor, let dragging else { return UIDropProposal(operation: .cancel) }
-            if let target = tile(at: session.location(in: anchor)), target != heldOver {
-                heldOver = target
-                if target != dragging { hold.run { [move] in move(dragging, target) } }
-            }
+            guard drag.dragging != nil, let scrollView else { return UIDropProposal(operation: .cancel) }
+            finger = session.location(in: scrollView)
+            follow()
             return UIDropProposal(operation: .move)
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: any UIDropSession) {
+            finger = nil
         }
 
         /// The grid already moved under the finger; the drop is where it ends.
         func dropInteraction(_ interaction: UIDropInteraction, performDrop session: any UIDropSession) {}
+
+        func dropInteraction(_ interaction: UIDropInteraction, previewForDropping item: UIDragItem,
+                             withDefault defaultPreview: UITargetedDragPreview) -> UITargetedDragPreview? {
+            settled(item, defaultPreview)
+        }
+
+        /// Moves go through the hold too: a drag that starts from an open
+        /// menu lands while that menu animates shut.
+        private func follow() {
+            guard let anchor, let scrollView, let finger,
+                  let next = drag.over(tile(at: anchor.convert(finger, from: scrollView))) else { return }
+            hold.run { [move] in move(next.id, next.target) }
+        }
+
+        /// The finger stays put on screen while the grid scrolls under it.
+        @objc private func scrollAtEdge() {
+            guard let scrollView, let point = finger else { return }
+            let visible = scrollView.bounds
+            let step = EdgeScroll.step(y: point.y, top: visible.minY, bottom: visible.maxY)
+            guard step != 0 else { return }
+            let insets = scrollView.adjustedContentInset
+            let top = -insets.top
+            let bottom = max(top, scrollView.contentSize.height + insets.bottom - visible.height)
+            let y = min(max(visible.minY + step, top), bottom)
+            guard y != visible.minY else { return }
+            scrollView.contentOffset.y = y
+            finger = CGPoint(x: point.x, y: point.y + y - visible.minY)
+            follow()
+        }
+
+        private func settled(_ item: UIDragItem, _ preview: UITargetedDragPreview) -> UITargetedDragPreview? {
+            guard let anchor, let scrollView, let id = item.localObject as? String, let frame = frames[id] else { return nil }
+            let rect = anchor.convert(frame, to: scrollView)
+            return preview.retargetedPreview(with: UIDragPreviewTarget(container: scrollView, center: CGPoint(x: rect.midX, y: rect.midY)))
+        }
     }
 }

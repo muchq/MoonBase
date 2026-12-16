@@ -55,8 +55,9 @@ final class LibraryGridUITests: XCTestCase {
         XCTAssertTrue(slow.waitForExistence(timeout: 5))
         XCTAssertLessThan(slow.frame.minX, night.frame.minX)
 
-        night.press(forDuration: 0.6, thenDragTo: slow, withVelocity: .slow, thenHoldForDuration: 0.6)
-        let moved = NSPredicate { _, _ in night.frame.minX < slow.frame.minX }
+        // Long enough to lift past the menu's threshold, as the menu tests press.
+        night.press(forDuration: 1.0, thenDragTo: slow, withVelocity: .slow, thenHoldForDuration: 0.6)
+        let moved = NSPredicate { _, _ in night.exists && slow.exists && night.frame.minX < slow.frame.minX }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 5), .completed,
                        "Night Sky took Slow Cooking's place")
         XCTAssertFalse(app.buttons["Unsubscribe"].exists, "the drag, not the menu, won")
