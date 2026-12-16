@@ -52,7 +52,7 @@ struct Artwork: View {
                 let side = Self.side(size)
                 let drawn = Self.drawn.image(url, side: side)
                 if image !== drawn?.image { image = drawn?.image }
-                if drawn?.exact == true { return }
+                if drawn?.enough == true { return }
                 // `-artworkDelay`: covers arrive as late as on a slow phone, for UI tests.
                 if Self.delayed { do { try await Task.sleep(for: .seconds(4)) } catch { return } }
                 let pixels = Int(((size ?? Self.tileWidth) * scale).rounded(.up))

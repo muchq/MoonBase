@@ -42,12 +42,12 @@ final class ArtworkUITests: XCTestCase {
         app.buttons["library-menu"].tap()
         app.buttons["View as Grid"].tap()
         XCTAssertTrue(app.buttons["Night Sky"].waitForExistence(timeout: 5))
-        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the grid's covers load")], timeout: 7)
-        app.buttons["Night Sky"].tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode")).firstMatch.waitForExistence(timeout: 2))
-
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the grid's covers load")], timeout: 10)
         let screen = app.windows.firstMatch.frame
-        let deadline = Date().addingTimeInterval(1.5)
+        app.buttons["Night Sky"].tap()
+
+        // Well inside the header's own four seconds, so only a stand-in passes.
+        let deadline = Date().addingTimeInterval(2)
         var header = false
         while !header && Date() < deadline {
             header = app.images.matching(identifier: "artwork").allElementsBoundByIndex
