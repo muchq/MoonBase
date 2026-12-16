@@ -19,7 +19,7 @@ import UIKit
 struct ShelfMenus: UIViewRepresentable {
     typealias Later = (@escaping () -> Void) -> Void
 
-    /// Each tile's frame, in `space`.
+    /// Each on-screen tile's frame, in `space`.
     let frames: [String: CGRect]
     let menu: (String, @escaping Later) -> UIMenu?
     /// The first tile takes the second's place.
@@ -245,10 +245,13 @@ struct ShelfMenus: UIViewRepresentable {
             follow()
         }
 
+        /// To the tile's slot when it is on screen; otherwise it settles under the
+        /// finger, since the lift's origin is no longer where the tile is.
         private func settled(_ item: UIDragItem, _ preview: UITargetedDragPreview) -> UITargetedDragPreview? {
-            guard let anchor, let scrollView, let id = item.localObject as? String, let frame = frames[id] else { return nil }
-            let rect = anchor.convert(frame, to: scrollView)
-            return preview.retargetedPreview(with: UIDragPreviewTarget(container: scrollView, center: CGPoint(x: rect.midX, y: rect.midY)))
+            guard let anchor, let scrollView, let id = item.localObject as? String else { return nil }
+            let center = frames[id].map { anchor.convert($0, to: scrollView) }.map { CGPoint(x: $0.midX, y: $0.midY) } ?? finger
+            guard let center else { return nil }
+            return preview.retargetedPreview(with: UIDragPreviewTarget(container: scrollView, center: center))
         }
     }
 }

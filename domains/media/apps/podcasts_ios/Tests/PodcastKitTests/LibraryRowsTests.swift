@@ -69,9 +69,12 @@ final class LibraryRowsTests: XCTestCase {
         XCTAssertEqual(names, ["A", "B", "z", "x", "y"])
     }
 
-    func testAFolderDraggedOntoAPodcastGoesLastInFolders() throws {
-        try drag("A", onto: "y")
-        XCTAssertEqual(names, ["B", "A", "x", "y", "z"])
+    /// Folders always come first, so a drag passing over the other kind is
+    /// passing by, not aiming.
+    func testATileDraggedOntoTheOtherKindMovesNothing() {
+        let id = { (name: String) in self.shelf.rows[self.names.firstIndex(of: name)!].id }
+        XCTAssertNil(shelf.moving(id("A"), onto: id("y")))
+        XCTAssertNil(shelf.moving(id("y"), onto: id("B")))
     }
 
     func testATileGoneMidDragMovesNothing() {

@@ -54,10 +54,11 @@ extension Shelf {
 
 extension Shelf {
     /// The grid's drag: the row `id` takes `target`'s place. Nil when either
-    /// row is gone.
+    /// row is gone or they differ in kind, since folders always come first.
     public func moving(_ id: String, onto target: String) -> (folders: [Int64], unfiled: [Int64])? {
         guard let from = rows.firstIndex(where: { $0.id == id }),
-              let to = rows.firstIndex(where: { $0.id == target }) else { return nil }
+              let to = rows.firstIndex(where: { $0.id == target }),
+              rows[from].isFolder == rows[to].isFolder else { return nil }
         return moving([from], to: to > from ? to + 1 : to)
     }
 }
