@@ -529,6 +529,42 @@ final class TranscriptsTests: XCTestCase {
         XCTAssertEqual(try library.transcript(episodeID: episode.id), made)
     }
 
+    func testTranscribingPassesOnTheTranscribersProgress() async throws {
+        let episode = try episodes(["a": nil])[0]
+        let transcriber = FakeTranscriber(cues: [Cue(start: 0, end: 2, text: "heard")],
+                                          reports: [.preparing(0.5), .transcribing(0.25), .transcribing(1)])
+        let seen = Reports()
+        _ = try await transcripts.transcribe(episode, file: file, with: transcriber) { seen.add($0) }
+        XCTAssertEqual(seen.all, [.preparing(0.5), .transcribing(0.25), .transcribing(1)])
+    }
+
+    /// With transcripts deleted along with downloads, one finished after its
+    /// download was deleted would undo that deletion.
+    func testATranscriptFinishedAfterItsDownloadWasDeletedIsDropped() async throws {
+        let episode = try episodes(["a": nil])[0]
+        try library.setDeletesTranscriptsWithDownloads(true)
+        try library.recordDownload(episodeID: episode.id, file: "a.mp3", bytes: 1, at: Date())
+        let library = library!
+        let transcriber = FakeTranscriber(cues: [Cue(start: 0, end: 2, text: "heard")]) {
+            _ = try library.removeDownload(episodeID: episode.id)
+        }
+        let made = try await transcripts.transcribe(episode, file: file, with: transcriber)
+        XCTAssertNil(made)
+        XCTAssertNil(try library.transcriptSource(episodeID: episode.id))
+    }
+
+    /// Keeping transcripts means keeping one finished after its download went.
+    func testWithTranscriptsKeptOneFinishedAfterItsDownloadWentIsKept() async throws {
+        let episode = try episodes(["a": nil])[0]
+        try library.recordDownload(episodeID: episode.id, file: "a.mp3", bytes: 1, at: Date())
+        let library = library!
+        let transcriber = FakeTranscriber(cues: [Cue(start: 0, end: 2, text: "heard")]) {
+            _ = try library.removeDownload(episodeID: episode.id)
+        }
+        let made = try await transcripts.transcribe(episode, file: file, with: transcriber)
+        XCTAssertEqual(made?.source, .onDevice)
+    }
+
     /// An episode that's all music: nothing to keep, so asking again is
     /// still possible.
     func testHearingNothingStoresNothing() async throws {
@@ -591,22 +627,32 @@ final class FakeTranscriber: Transcriber, @unchecked Sendable {
     private let cues: [Cue]
     private let failing: Set<URL>
     private let during: () throws -> Void
+    private let reports: [TranscribeProgress]
     private var heard: [URL] = []
 
-    init(cues: [Cue], failing: Set<URL> = [], during: @escaping () throws -> Void = {}) {
+    init(cues: [Cue], failing: Set<URL> = [], reports: [TranscribeProgress] = [], during: @escaping () throws -> Void = {}) {
         self.cues = cues
         self.failing = failing
+        self.reports = reports
         self.during = during
     }
 
     var files: [URL] { lock.withLock { heard } }
 
-    func cues(for file: URL) async throws -> [Cue] {
+    func cues(for file: URL, progress: @escaping @Sendable (TranscribeProgress) async -> Void) async throws -> [Cue] {
         lock.withLock { heard.append(file) }
+        for report in reports { await progress(report) }
         try during()
         if failing.contains(file) { throw URLError(.cannotDecodeContentData) }
         return cues
     }
+}
+
+final class Reports: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seen: [TranscribeProgress] = []
+    func add(_ report: TranscribeProgress) { lock.withLock { seen.append(report) } }
+    var all: [TranscribeProgress] { lock.withLock { seen } }
 }
 
 /// What the No Transcript screen offers.

@@ -83,6 +83,19 @@ extension Library {
         try setSetting(Self.framingKey, to: "\(framing.zoom),\(framing.x),\(framing.y)")
     }
 
+    /// How solid a folder's tile is, from clear to the system fill.
+    public static let folderOpacities: ClosedRange<Double> = 0...1
+
+    public func folderOpacity() throws -> Double {
+        try setting(Self.folderOpacityKey).flatMap(Double.init) ?? 1
+    }
+
+    public func setFolderOpacity(_ value: Double) throws {
+        try setSetting(Self.folderOpacityKey, to: "\(value.clamped(to: Self.folderOpacities))")
+    }
+
+    private static let folderOpacityKey = "folder_opacity"
+
     private func numbers(_ key: String, count: Int) throws -> [Double]? {
         let values = try setting(key)?.split(separator: ",").compactMap { Double($0) }
         return values?.count == count ? values : nil

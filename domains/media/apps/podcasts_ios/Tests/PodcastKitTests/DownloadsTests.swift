@@ -665,6 +665,19 @@ final class DownloadsTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: orphan.path))
     }
 
+    /// A restored backup has the library but not the files: a file found
+    /// missing wasn't deleted by the user, so its transcript stays.
+    func testSyncKeepsTheTranscriptOfAFileFoundMissing() async throws {
+        try library.setDeletesTranscriptsWithDownloads(true)
+        try finish("a")
+        let a = try ep("a")
+        try library.saveTranscript([Cue(start: 0, end: 1, text: "heard")], episodeID: a.id, source: .onDevice)
+        try FileManager.default.removeItem(at: directory.appendingPathComponent(a.download!.file))
+        try await downloads.sync()
+        XCTAssertNil(try ep("a").download)
+        XCTAssertNotNil(try library.transcript(episodeID: a.id))
+    }
+
     func testUnsubscribingDeletesTheFiles() async throws {
         try finish("a")
         let file = directory.appendingPathComponent(try ep("a").download!.file)

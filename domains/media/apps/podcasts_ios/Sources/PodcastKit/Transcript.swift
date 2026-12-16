@@ -203,7 +203,7 @@ public struct TranscriptFetcher: Sendable {
 
 /// Speech to cues, from an audio file on the device.
 public protocol Transcriber: Sendable {
-    func cues(for file: URL) async throws -> [Cue]
+    func cues(for file: URL, progress: @escaping @Sendable (TranscribeProgress) async -> Void) async throws -> [Cue]
 }
 
 /// What the app opens: the publisher's transcript, stored once fetched,
@@ -258,11 +258,14 @@ public struct Transcripts: Sendable {
     /// Nil when nothing was heard, which stores nothing, as does a cancelled
     /// run. A publisher's
     /// transcript that landed meanwhile is kept and returned instead.
-    public func transcribe(_ episode: Episode, file: URL, with transcriber: some Transcriber) async throws -> Transcript? {
-        let heard = try await transcriber.cues(for: file)
+    public func transcribe(_ episode: Episode, file: URL, with transcriber: some Transcriber,
+                           progress: @escaping @Sendable (TranscribeProgress) async -> Void = { _ in }) async throws -> Transcript? {
+        let heard = try await transcriber.cues(for: file, progress: progress)
         // Cancelled, what was heard is partial.
         try Task.checkCancellation()
         guard !heard.isEmpty else { return nil }
+        // Its download deleted meanwhile, saving it would undo that deletion.
+        if try library.deletesTranscriptsWithDownloads(), try library.episode(id: episode.id)?.download == nil { return nil }
         try library.saveTranscript(heard, episodeID: episode.id, source: .onDevice)
         return try library.transcript(episodeID: episode.id)
     }
