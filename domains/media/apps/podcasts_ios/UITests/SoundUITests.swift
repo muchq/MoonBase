@@ -27,6 +27,34 @@ final class SoundUITests: XCTestCase {
         XCTAssertEqual(play.label, "Play")
     }
 
+    /// A timer counts down from what's picked; Stop ends it.
+    func testTheTimerCountsDownAndStopEndsIt() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launch()
+        let tab = app.tabBars.buttons["Sound"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        tab.tap()
+        let timer = app.buttons["sound-timer"]
+        XCTAssertTrue(timer.waitForExistence(timeout: 5))
+        XCTAssertTrue(shown(timer).contains("Off"), shown(timer))
+
+        app.sliders["sound-level-pink"].adjust(toNormalizedSliderPosition: 0.6)
+        app.buttons["sound-play"].tap()
+        timer.tap()
+        XCTAssertTrue(app.buttons["15 Minutes"].waitForExistence(timeout: 5))
+        app.buttons["15 Minutes"].tap()
+        XCTAssertNotNil(shown(timer).range(of: #"1[45]:\d\d"#, options: .regularExpression), shown(timer))
+        capture("37-sound-timer")
+
+        app.buttons["sound-play"].tap()
+        XCTAssertTrue(shown(timer).contains("Off"), "stopped by hand: \(shown(timer))")
+    }
+
+    private func shown(_ element: XCUIElement) -> String {
+        "\(element.label) \(element.value as? String ?? "")"
+    }
+
     private func capture(_ screen: String) {
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "settle")], timeout: 1)
         let attachment = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")

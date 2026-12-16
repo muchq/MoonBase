@@ -188,17 +188,22 @@ struct TranscriptSearchView: View {
 
     var body: some View {
         List {
-            if query.isEmpty {
-                Text("Search what was said in episodes with transcripts.").foregroundStyle(.secondary)
-            } else if hits.isEmpty && searched == query {
-                Text("No matches.").foregroundStyle(.secondary)
+            Group {
+                if query.isEmpty {
+                    Text("Search what was said in episodes with transcripts.").foregroundStyle(.secondary)
+                } else if hits.isEmpty && searched == query {
+                    Text("No matches.").foregroundStyle(.secondary)
+                }
+                ForEach(query.isEmpty ? [] : hits, id: \.self) { hit in
+                    Button { model.play(hit) } label: { TranscriptHitRow(hit: hit) }
+                        .buttonStyle(.plain)
+                }
             }
-            ForEach(query.isEmpty ? [] : hits, id: \.self) { hit in
-                Button { model.play(hit) } label: { TranscriptHitRow(hit: hit) }
-                    .buttonStyle(.plain)
-            }
+            // Plain rows are opaque; clear, like the library's, over a background.
+            .listRowBackground(model.background == .none ? nil : Color.clear)
         }
         .listStyle(.plain)
+        .tabBackground()
         .navigationTitle("Transcripts")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Words from an episode")
         .autocorrectionDisabled()

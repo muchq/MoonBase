@@ -7,6 +7,10 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.29", notes: [
+            "Sound has a timer, fading out over its last minute.",
+            "The background you pick shows behind every tab.",
+        ]),
         Release(version: "0.1.28", notes: ["A Sound tab: mix white, pink and brown noise, under an episode or on its own."]),
         Release(version: "0.1.27", notes: ["A tab bar along the bottom: Podcasts, Up Next and Downloads. Pick its tabs in Settings."]),
         Release(version: "0.1.26", notes: ["In grid view, hold a cover over a folder for a moment and let go to put it in."]),

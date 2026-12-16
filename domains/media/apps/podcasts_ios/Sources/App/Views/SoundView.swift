@@ -22,6 +22,7 @@ struct SoundView: View {
                 Text("Plays under an episode, so you can hear both.")
             }
             Section {
+                SoundTimerMenu()
                 Button {
                     sound.isPlaying ? sound.stop() : sound.play()
                 } label: {
@@ -33,9 +34,33 @@ struct SoundView: View {
                 .accessibilityIdentifier("sound-play")
             }
         }
+        .tabBackground()
         .navigationTitle("Sound")
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
     }
 
     private static let sounds: [NoiseColor: String] = [.white: "Hiss", .pink: "Rain", .brown: "Surf"]
+}
+
+/// Stops the sound after a while, fading over the last minute. Stop ends it too.
+private struct SoundTimerMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let sound = model.sound
+        Menu {
+            ForEach(SoundTimer.minutes, id: \.self) { minutes in
+                Button("\(minutes) Minutes") { sound.setTimer(minutes: minutes) }
+            }
+            if sound.timer != nil {
+                Button("Off", role: .destructive) { sound.setTimer(minutes: nil) }
+            }
+        } label: {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                LabeledContent("Timer", value: sound.timer.map { Clock.format($0.remaining(at: context.date)) } ?? "Off")
+            }
+        }
+        .tint(.primary)
+        .accessibilityIdentifier("sound-timer")
+    }
 }

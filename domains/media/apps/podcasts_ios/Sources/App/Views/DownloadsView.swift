@@ -40,6 +40,7 @@ struct DownloadsView: View {
                                        description: Text("Swipe left on an episode to download it."))
             }
         }
+        .tabBackground()
         .episodeSheet($opened)
         .navigationTitle("Downloads")
         .safeAreaInset(edge: .bottom) { MiniPlayer() }

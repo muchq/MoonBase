@@ -1,3 +1,5 @@
+import Foundation
+
 /// A color of noise, by how its power falls off with pitch.
 public enum NoiseColor: String, CaseIterable, Identifiable, Sendable {
     /// Even at every pitch: hiss.
@@ -99,15 +101,18 @@ extension Library {
 /// episode: what was playing comes back if iOS says so; what was stopped stays stopped.
 public struct SoundPlayback: Equatable, Sendable {
     public private(set) var isPlaying = false
+    public private(set) var timer: SoundTimer?
     private var resumeAfterInterruption = false
 
     public init() {}
 
     public mutating func play() { isPlaying = true }
 
+    /// Also ends the timer: stopped by hand, there's nothing left for it to stop.
     public mutating func stop() {
         isPlaying = false
         resumeAfterInterruption = false
+        timer = nil
     }
 
     public mutating func interruptionBegan() {
@@ -119,5 +124,41 @@ public struct SoundPlayback: Equatable, Sendable {
     public mutating func interruptionEnded(shouldResume: Bool) {
         if shouldResume, resumeAfterInterruption { isPlaying = true }
         resumeAfterInterruption = false
+    }
+
+    /// A timer from now, or none.
+    public mutating func setTimer(minutes: Int?, now: Date) {
+        timer = minutes.map { SoundTimer(minutes: $0, from: now) }
+    }
+
+    /// The volume for now: the timer's fade, or full without one. Once the
+    /// timer runs out, the sound stops.
+    public mutating func gain(at now: Date) -> Float {
+        guard let timer else { return 1 }
+        if timer.remaining(at: now) == 0 { stop() }
+        return timer.gain(at: now)
+    }
+}
+
+/// Stops the sound machine after a while, fading out over the last minute.
+public struct SoundTimer: Equatable, Sendable {
+    public static let minutes = [15, 30, 45, 60, 90]
+    public let deadline: Date
+
+    static let fade: TimeInterval = 60
+
+    public init(minutes: Int, from now: Date) {
+        deadline = now.addingTimeInterval(TimeInterval(minutes * 60))
+    }
+
+    /// Full until the last minute, then down to silence. Squared, since a
+    /// straight line in amplitude sounds like it drops off at the end.
+    public func gain(at now: Date) -> Float {
+        let left = min(remaining(at: now) / Self.fade, 1)
+        return Float(left * left)
+    }
+
+    public func remaining(at now: Date) -> TimeInterval {
+        max(0, deadline.timeIntervalSince(now))
     }
 }

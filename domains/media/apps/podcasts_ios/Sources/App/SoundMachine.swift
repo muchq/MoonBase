@@ -7,11 +7,14 @@ import PodcastKit
 final class SoundMachine {
     private var playback = SoundPlayback()
     var isPlaying: Bool { playback.isPlaying }
+    var timer: SoundTimer? { playback.timer }
     var mix: SoundMix { didSet { applyLevels() } }
 
     @ObservationIgnored private let engine = AVAudioEngine()
     @ObservationIgnored private var nodes: [NoiseColor: AVAudioSourceNode] = [:]
     @ObservationIgnored private var configurationObserver: NSObjectProtocol?
+    /// Runs while there's a timer, fading and then stopping the sound.
+    @ObservationIgnored private var ticking: Task<Void, Never>?
 
     init(mix: SoundMix) {
         self.mix = mix
@@ -42,6 +45,29 @@ final class SoundMachine {
     func stop() {
         playback.stop()
         engine.pause()
+        step()
+    }
+
+    func setTimer(minutes: Int?) {
+        playback.setTimer(minutes: minutes, now: .now)
+        step()
+        guard timer != nil, ticking == nil else { return }
+        ticking = Task { [weak self] in
+            while (try? await Task.sleep(for: .milliseconds(250))) != nil { self?.step() }
+        }
+    }
+
+    /// Brings the volume to the timer's fade, and stops at its end.
+    private func step() {
+        let gain = playback.gain(at: .now)
+        if !isPlaying { engine.pause() }
+        guard timer == nil else {
+            engine.mainMixerNode.outputVolume = gain
+            return
+        }
+        engine.mainMixerNode.outputVolume = 1
+        ticking?.cancel()
+        ticking = nil
     }
 
     func interruptionBegan() {

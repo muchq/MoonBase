@@ -117,6 +117,23 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(background.value as? String, "none")
     }
 
+    /// Every tab sits on the background, and only the tab showing animates it.
+    func testTheBackgroundIsBehindEveryTab() {
+        let app = launch()
+        chooseBackground(app, "Landscape")
+        let backgrounds = app.descendants(matching: .any).matching(identifier: "library-background")
+        let moving = NSPredicate(format: "value == %@", "landscape")
+        for tab in ["Up Next", "Downloads", "Sound", "Podcasts"] {
+            app.tabBars.buttons[tab].tap()
+            wait(for: [expectation(for: NSPredicate(format: "count == 1"), evaluatedWith: backgrounds.matching(moving))],
+                 timeout: 5)
+            let values = backgrounds.allElementsBoundByIndex.map { $0.value as? String ?? "" }
+            XCTAssertEqual(values.filter { $0 == "landscape" }.count, 1, "\(tab): \(values)")
+            XCTAssertTrue(values.allSatisfy { $0.hasPrefix("landscape") }, "\(tab): \(values)")
+            if tab == "Sound" { capture("38-sound-background") }
+        }
+    }
+
     func testReduceMotionHoldsAnimationsStill() {
         let app = launch(["-reduceMotion"])
         chooseBackground(app, "Deep Space")

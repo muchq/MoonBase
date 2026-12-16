@@ -1,0 +1,97 @@
+import Foundation
+import PodcastKit
+import XCTest
+
+/// The sound machine's timer: full volume, then a minute's fade to silence, then stop.
+final class SoundTimerTests: XCTestCase {
+    private let start = Date(timeIntervalSinceReferenceDate: 1_000_000)
+
+    private func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
+
+    func testFullVolumeUntilTheLastMinute() {
+        let timer = SoundTimer(minutes: 15, from: start)
+        XCTAssertEqual(timer.gain(at: start), 1)
+        XCTAssertEqual(timer.gain(at: at(14 * 60)), 1)
+    }
+
+    func testItFadesOverTheLastMinuteToSilence() {
+        let timer = SoundTimer(minutes: 15, from: start)
+        let fade = (0...60).map { timer.gain(at: at(14 * 60 + Double($0))) }
+        XCTAssertEqual(fade.first, 1)
+        XCTAssertEqual(fade.last, 0)
+        XCTAssertEqual(fade, fade.sorted(by: >), "only ever quieter")
+        XCTAssertGreaterThan(fade[30], 0)
+        XCTAssertLessThan(fade[30], 1)
+        XCTAssertEqual(timer.gain(at: at(60 * 60)), 0, "silent after")
+    }
+
+    /// Halfway through the fade is a quarter: a straight line sounds like it drops off at the end.
+    func testTheFadeFollowsACurveNotALine() {
+        let timer = SoundTimer(minutes: 15, from: start)
+        XCTAssertEqual(timer.gain(at: at(14 * 60 + 30)), 0.25, accuracy: 0.001)
+    }
+
+    func testRemainingCountsDown() {
+        let timer = SoundTimer(minutes: 30, from: start)
+        XCTAssertEqual(timer.remaining(at: at(60)), 29 * 60)
+        XCTAssertEqual(timer.remaining(at: at(31 * 60)), 0)
+    }
+
+    func testTheSoundStopsAtTheTimersEnd() {
+        var sound = SoundPlayback()
+        sound.play()
+        sound.setTimer(minutes: 15, now: start)
+        XCTAssertEqual(sound.gain(at: at(60)), 1)
+        XCTAssertTrue(sound.isPlaying)
+        XCTAssertEqual(sound.gain(at: at(15 * 60)), 0)
+        XCTAssertFalse(sound.isPlaying)
+        XCTAssertNil(sound.timer)
+    }
+
+    /// Suspended past the end, the first look stops it.
+    func testALateLookStillStopsIt() {
+        var sound = SoundPlayback()
+        sound.play()
+        sound.setTimer(minutes: 15, now: start)
+        XCTAssertEqual(sound.gain(at: at(3 * 60 * 60)), 0)
+        XCTAssertFalse(sound.isPlaying)
+    }
+
+    func testStoppingByHandCancelsTheTimer() {
+        var sound = SoundPlayback()
+        sound.play()
+        sound.setTimer(minutes: 15, now: start)
+        sound.stop()
+        XCTAssertNil(sound.timer)
+        sound.play()
+        XCTAssertEqual(sound.gain(at: at(15 * 60)), 1, "no timer left to end it")
+        XCTAssertTrue(sound.isPlaying)
+    }
+
+    func testAnInterruptionKeepsTheTimer() {
+        var sound = SoundPlayback()
+        sound.play()
+        sound.setTimer(minutes: 15, now: start)
+        sound.interruptionBegan()
+        sound.interruptionEnded(shouldResume: true)
+        XCTAssertEqual(sound.timer, SoundTimer(minutes: 15, from: start))
+    }
+
+    func testTurningTheTimerOffMidFadeRestoresFullVolume() {
+        var sound = SoundPlayback()
+        sound.play()
+        sound.setTimer(minutes: 15, now: start)
+        XCTAssertLessThan(sound.gain(at: at(14 * 60 + 30)), 1)
+        sound.setTimer(minutes: nil, now: at(14 * 60 + 30))
+        XCTAssertEqual(sound.gain(at: at(14 * 60 + 31)), 1)
+        XCTAssertEqual(sound.gain(at: at(15 * 60)), 1)
+        XCTAssertTrue(sound.isPlaying)
+    }
+
+    func testWithoutATimerItPlaysOnAtFullVolume() {
+        var sound = SoundPlayback()
+        sound.play()
+        XCTAssertEqual(sound.gain(at: at(24 * 60 * 60)), 1)
+        XCTAssertTrue(sound.isPlaying)
+    }
+}

@@ -79,8 +79,7 @@ struct LibraryView: View {
                     .listStyle(.plain)
                 }
             }
-            .scrollContentBackground(background == .none ? .automatic : .hidden)
-            .background { LibraryBackground(choice: background) }
+            .tabBackground()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search podcasts or add RSS URL")
             .searchFocused($searchFocused)
