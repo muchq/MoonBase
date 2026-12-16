@@ -31,7 +31,6 @@ struct ShelfGrid: View {
             ForEach(rows) { row in
                 tile(row)
                     .opacity(row.id == lifted ? 0 : 1)
-                    .accessibilityActions { moves(row) }
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ShelfMenus.space)) }) { frames[row.id] = $0 }
                     .onAppear { shown.insert(row.id) }
                     .onDisappear { shown.remove(row.id) }
@@ -54,6 +53,7 @@ struct ShelfGrid: View {
                 .accessibilityActions {
                     Button("Rename") { rename(entry.folder) }
                     Button("Delete Folder") { delete(entry.folder) }
+                    moves(row)
                 }
         case .podcast(let podcast):
             NavigationLink(value: podcast.id) { Artwork(url: podcast.artworkURL) }
@@ -67,6 +67,7 @@ struct ShelfGrid: View {
                         Button("Remove from Folder") { model.move(podcast, to: nil) }
                     }
                     Button("Unsubscribe") { model.unsubscribing = podcast }
+                    moves(row)
                 }
         }
     }
