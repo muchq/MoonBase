@@ -232,7 +232,7 @@ struct ShelfMenus: UIViewRepresentable {
 
         func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: any UIDropSession) {
             finger = nil
-            if drag.hover(nil, into: false, at: CACurrentMediaTime()) { filing(nil) }
+            if drag.hover(nil, at: CACurrentMediaTime()) { _ in false } { filing(nil) }
         }
 
         /// The grid already moved under the finger; the drop is where it ends,
@@ -253,8 +253,7 @@ struct ShelfMenus: UIViewRepresentable {
         private func follow() {
             guard let anchor, let scrollView, let finger, let dragging = drag.dragging else { return }
             let target = tile(at: anchor.convert(finger, from: scrollView))
-            let into = target.map { file(dragging, $0) != nil } ?? false
-            if drag.hover(target, into: into, at: CACurrentMediaTime()) { filing(drag.filing) }
+            if drag.hover(target, at: CACurrentMediaTime(), into: { file(dragging, $0) != nil }) { filing(drag.filing) }
             guard let next = drag.over(target) else { return }
             hold.run { [move] in move(next.id, next.target) }
         }

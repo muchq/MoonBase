@@ -53,52 +53,61 @@ final class GridDragFilingTests: XCTestCase {
     }
 
     func testHeldOverAFolderForTheDwellHighlightsIt() {
-        XCTAssertFalse(drag.hover("f", into: true, at: 0))
-        XCTAssertFalse(drag.hover("f", into: true, at: GridDrag.dwell / 2))
+        XCTAssertFalse(drag.hover("f", at: 0) { _ in true })
+        XCTAssertFalse(drag.hover("f", at: GridDrag.dwell / 2) { _ in true })
         XCTAssertNil(drag.filing)
-        XCTAssertTrue(drag.hover("f", into: true, at: GridDrag.dwell))
+        XCTAssertTrue(drag.hover("f", at: GridDrag.dwell) { _ in true })
         XCTAssertEqual(drag.filing, "f")
-        XCTAssertFalse(drag.hover("f", into: true, at: GridDrag.dwell * 2), "a held finger reports many times")
+        XCTAssertFalse(drag.hover("f", at: GridDrag.dwell * 2) { _ in true }, "a held finger reports many times")
         XCTAssertEqual(drag.filing, "f")
     }
 
     /// A drag across the grid files nothing by accident.
     func testPassingOverAFolderFilesNothing() {
-        _ = drag.hover("f", into: true, at: 0)
-        _ = drag.hover("b", into: false, at: GridDrag.dwell / 2)
-        XCTAssertFalse(drag.hover("b", into: false, at: GridDrag.dwell * 3))
+        _ = drag.hover("f", at: 0) { _ in true }
+        _ = drag.hover("b", at: GridDrag.dwell / 2) { _ in false }
+        XCTAssertFalse(drag.hover("b", at: GridDrag.dwell * 3) { _ in false })
         XCTAssertNil(drag.filing)
     }
 
     func testLeavingAFolderUnhighlightsIt() {
-        _ = drag.hover("f", into: true, at: 0)
-        _ = drag.hover("f", into: true, at: GridDrag.dwell)
-        XCTAssertTrue(drag.hover(nil, into: false, at: GridDrag.dwell + 0.1))
+        _ = drag.hover("f", at: 0) { _ in true }
+        _ = drag.hover("f", at: GridDrag.dwell) { _ in true }
+        XCTAssertTrue(drag.hover(nil, at: GridDrag.dwell + 0.1) { _ in false })
         XCTAssertNil(drag.filing)
     }
 
     func testAnotherFolderStartsTheWaitAgain() {
-        _ = drag.hover("f", into: true, at: 0)
-        _ = drag.hover("f", into: true, at: GridDrag.dwell)
-        XCTAssertTrue(drag.hover("g", into: true, at: 2))
+        _ = drag.hover("f", at: 0) { _ in true }
+        _ = drag.hover("f", at: GridDrag.dwell) { _ in true }
+        XCTAssertTrue(drag.hover("g", at: 2) { _ in true })
         XCTAssertNil(drag.filing)
-        XCTAssertFalse(drag.hover("g", into: true, at: 2 + GridDrag.dwell / 2))
-        XCTAssertTrue(drag.hover("g", into: true, at: 2 + GridDrag.dwell))
+        XCTAssertFalse(drag.hover("g", at: 2 + GridDrag.dwell / 2) { _ in true })
+        XCTAssertTrue(drag.hover("g", at: 2 + GridDrag.dwell) { _ in true })
         XCTAssertEqual(drag.filing, "g")
     }
 
     func testATileItCantGoIntoIsNeverHighlighted() {
-        _ = drag.hover("b", into: false, at: 0)
-        XCTAssertFalse(drag.hover("b", into: false, at: 10))
+        _ = drag.hover("b", at: 0) { _ in false }
+        XCTAssertFalse(drag.hover("b", at: 10) { _ in false })
+        XCTAssertNil(drag.filing)
+    }
+
+    /// Asked once per tile, not once per frame: answering means scanning the library.
+    func testWhetherATileCanBeFiledIntoIsAskedOncePerTile() {
+        var asked: [String] = []
+        for frame in 0..<60 { _ = drag.hover("f", at: Double(frame) / 60) { asked.append($0); return true } }
+        for frame in 0..<60 { _ = drag.hover("b", at: 1 + Double(frame) / 60) { asked.append($0); return false } }
+        XCTAssertEqual(asked, ["f", "b"])
         XCTAssertNil(drag.filing)
     }
 
     func testEndingForgetsTheHighlight() {
-        _ = drag.hover("f", into: true, at: 0)
-        _ = drag.hover("f", into: true, at: GridDrag.dwell)
+        _ = drag.hover("f", at: 0) { _ in true }
+        _ = drag.hover("f", at: GridDrag.dwell) { _ in true }
         drag.end()
         XCTAssertNil(drag.filing)
-        XCTAssertFalse(drag.hover("f", into: true, at: 10), "no drag, nothing to file")
+        XCTAssertFalse(drag.hover("f", at: 10) { _ in true }, "no drag, nothing to file")
         XCTAssertNil(drag.filing)
     }
 }
