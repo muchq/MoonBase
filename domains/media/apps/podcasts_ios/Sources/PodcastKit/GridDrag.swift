@@ -21,9 +21,35 @@ public struct GridDrag: Sendable {
         return target == dragging ? nil : (dragging, target)
     }
 
+    /// How long a tile is held over one it can go into before that one is
+    /// highlighted; passing over doesn't count.
+    public static let dwell = 0.5
+    /// The tile a drop now would put the dragged one into.
+    public private(set) var filing: String?
+
+    /// Each moment the finger is over `target`, which the dragged tile can go
+    /// `into` or not. True when `filing` changes.
+    public mutating func hover(_ target: String?, into: Bool, at now: Double) -> Bool {
+        let was = filing
+        if dragging == nil || !into || target == nil {
+            waiting = nil
+            filing = nil
+        } else if let target, waiting?.target != target {
+            waiting = (target, now)
+            filing = nil
+        } else if let waiting, now - waiting.since >= Self.dwell {
+            filing = waiting.target
+        }
+        return filing != was
+    }
+
+    private var waiting: (target: String, since: Double)?
+
     public mutating func end() {
         dragging = nil
         heldOver = nil
+        waiting = nil
+        filing = nil
     }
 }
 

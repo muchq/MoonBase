@@ -14,8 +14,9 @@ import UIKit
 ///
 /// Moving a lifted tile drags it instead: the menu goes, and each tile it is
 /// held over gives up its place, through `move`, so the grid reorders under
-/// the finger; held near the top or bottom, the grid scrolls. A press that
-/// doesn't move still opens the menu.
+/// the finger; held near the top or bottom, the grid scrolls. Held a moment
+/// over a tile it can go into, that tile lights up, and letting go there puts
+/// it in, through `file`. A press that doesn't move still opens the menu.
 struct ShelfMenus: UIViewRepresentable {
     typealias Later = (@escaping () -> Void) -> Void
 
@@ -26,6 +27,10 @@ struct ShelfMenus: UIViewRepresentable {
     let move: (String, String) -> Void
     /// The tile being dragged, for the grid to hide: the finger carries it.
     let lifted: (String?) -> Void
+    /// What dropping the first tile on the second does, if it can go in.
+    let file: (String, String) -> (() -> Void)?
+    /// The tile a drop now would put the dragged one into, for the grid to light up.
+    let filing: (String?) -> Void
 
     static let space = "shelf-menus"
 
@@ -42,6 +47,8 @@ struct ShelfMenus: UIViewRepresentable {
         context.coordinator.menu = menu
         context.coordinator.move = move
         context.coordinator.lifted = lifted
+        context.coordinator.file = file
+        context.coordinator.filing = filing
     }
 
     static func dismantleUIView(_ anchor: Anchor, coordinator: Coordinator) {
@@ -65,6 +72,10 @@ struct ShelfMenus: UIViewRepresentable {
         var menu: (String, @escaping Later) -> UIMenu? = { _, _ in nil }
         var move: (String, String) -> Void = { _, _ in }
         var lifted: (String?) -> Void = { _ in }
+        var file: (String, String) -> (() -> Void)? = { _, _ in nil }
+        var filing: (String?) -> Void = { _ in }
+        /// Where the dropped tile went in, for its picture to fly to.
+        private var filedInto: String?
         private let hold = Hold()
         private weak var anchor: UIView?
         private weak var scrollView: UIScrollView?
@@ -172,7 +183,7 @@ struct ShelfMenus: UIViewRepresentable {
             guard let id = session.items.first?.localObject as? String else { return }
             drag.begin(id)
             lifted(id)
-            let link = CADisplayLink(target: self, selector: #selector(scrollAtEdge))
+            let link = CADisplayLink(target: self, selector: #selector(tick))
             link.add(to: .main, forMode: .common)
             edgeScroll = link
         }
@@ -203,6 +214,8 @@ struct ShelfMenus: UIViewRepresentable {
             edgeScroll = nil
             finger = nil
             if drag.dragging != nil { lifted(nil) }
+            if drag.filing != nil { filing(nil) }
+            filedInto = nil
             drag.end()
         }
 
@@ -219,10 +232,16 @@ struct ShelfMenus: UIViewRepresentable {
 
         func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: any UIDropSession) {
             finger = nil
+            if drag.hover(nil, into: false, at: CACurrentMediaTime()) { filing(nil) }
         }
 
-        /// The grid already moved under the finger; the drop is where it ends.
-        func dropInteraction(_ interaction: UIDropInteraction, performDrop session: any UIDropSession) {}
+        /// The grid already moved under the finger; the drop is where it ends,
+        /// unless it is into the lit tile.
+        func dropInteraction(_ interaction: UIDropInteraction, performDrop session: any UIDropSession) {
+            guard let dragging = drag.dragging, let into = drag.filing, let action = file(dragging, into) else { return }
+            filedInto = into
+            hold.run(action)
+        }
 
         func dropInteraction(_ interaction: UIDropInteraction, previewForDropping item: UIDragItem,
                              withDefault defaultPreview: UITargetedDragPreview) -> UITargetedDragPreview? {
@@ -232,14 +251,19 @@ struct ShelfMenus: UIViewRepresentable {
         /// Moves go through the hold too: a drag that starts from an open
         /// menu lands while that menu animates shut.
         private func follow() {
-            guard let anchor, let scrollView, let finger,
-                  let next = drag.over(tile(at: anchor.convert(finger, from: scrollView))) else { return }
+            guard let anchor, let scrollView, let finger, let dragging = drag.dragging else { return }
+            let target = tile(at: anchor.convert(finger, from: scrollView))
+            let into = target.map { file(dragging, $0) != nil } ?? false
+            if drag.hover(target, into: into, at: CACurrentMediaTime()) { filing(drag.filing) }
+            guard let next = drag.over(target) else { return }
             hold.run { [move] in move(next.id, next.target) }
         }
 
-        /// The finger stays put on screen while the grid scrolls under it.
-        @objc private func scrollAtEdge() {
+        /// Each frame: a finger held still waits out its time over a tile, and
+        /// near an edge the grid scrolls, the finger staying put on screen.
+        @objc private func tick() {
             guard let scrollView, let point = finger else { return }
+            defer { follow() }
             let visible = scrollView.bounds
             let step = EdgeScroll.step(y: point.y, top: visible.minY, bottom: visible.maxY)
             guard step != 0 else { return }
@@ -250,13 +274,18 @@ struct ShelfMenus: UIViewRepresentable {
             guard y != visible.minY else { return }
             scrollView.contentOffset.y = y
             finger = CGPoint(x: point.x, y: point.y + y - visible.minY)
-            follow()
         }
 
         /// To the tile's slot when it is on screen; otherwise it settles under the
         /// finger, since the lift's origin is no longer where the tile is.
         private func settled(_ item: UIDragItem, _ preview: UITargetedDragPreview) -> UITargetedDragPreview? {
             guard let anchor, let scrollView, let id = item.localObject as? String else { return nil }
+            if let into = filedInto, let frame = frames[into] {
+                let rect = anchor.convert(frame, to: scrollView)
+                return preview.retargetedPreview(with: UIDragPreviewTarget(
+                    container: scrollView, center: CGPoint(x: rect.midX, y: rect.midY),
+                    transform: CGAffineTransform(scaleX: 0.3, y: 0.3)))
+            }
             let center = frames[id].map { anchor.convert($0, to: scrollView) }.map { CGPoint(x: $0.midX, y: $0.midY) } ?? finger
             guard let center else { return nil }
             return preview.retargetedPreview(with: UIDragPreviewTarget(container: scrollView, center: center))

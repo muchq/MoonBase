@@ -15,6 +15,8 @@ struct ShelfGrid: View {
     let move: (String, String) -> Void
     var rename: (Folder) -> Void = { _ in }
     var delete: (Folder) -> Void = { _ in }
+    /// What dropping the first row on the second does, if it can go in.
+    var file: (String, String) -> (() -> Void)? = { _, _ in nil }
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
 
@@ -24,6 +26,8 @@ struct ShelfGrid: View {
     @State private var shown: Set<String> = []
     /// The tile a drag carries; its place in the grid stays empty.
     @State private var lifted: String?
+    /// The tile a drop now would put the dragged one into.
+    @State private var filing: String?
 
     var body: some View {
         let _ = model.redraws
@@ -31,6 +35,8 @@ struct ShelfGrid: View {
             ForEach(rows) { row in
                 tile(row)
                     .opacity(row.id == lifted ? 0 : 1)
+                    .scaleEffect(row.id == filing ? 1.1 : 1)
+                    .animation(.snappy, value: filing)
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ShelfMenus.space)) }) { frames[row.id] = $0 }
                     .onAppear { shown.insert(row.id) }
                     .onDisappear { shown.remove(row.id) }
@@ -39,7 +45,7 @@ struct ShelfGrid: View {
         .coordinateSpace(.named(ShelfMenus.space))
         .background { ShelfMenus(frames: frames.filter { shown.contains($0.key) }, menu: { menu(for: $0, later: $1) },
                                           move: { id, target in withAnimation { move(id, target) } },
-                                          lifted: { lifted = $0 }) }
+                                          lifted: { lifted = $0 }, file: file, filing: { filing = $0 }) }
         .buttonStyle(.plain)
         .padding(.horizontal)
     }

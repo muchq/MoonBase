@@ -44,6 +44,98 @@ final class GridDragTests: XCTestCase {
     }
 }
 
+/// #1887: a podcast held over a folder for a moment is dropped into it.
+final class GridDragFilingTests: XCTestCase {
+    private var drag = GridDrag()
+
+    override func setUp() {
+        drag.begin("a")
+    }
+
+    func testHeldOverAFolderForTheDwellHighlightsIt() {
+        XCTAssertFalse(drag.hover("f", into: true, at: 0))
+        XCTAssertFalse(drag.hover("f", into: true, at: GridDrag.dwell / 2))
+        XCTAssertNil(drag.filing)
+        XCTAssertTrue(drag.hover("f", into: true, at: GridDrag.dwell))
+        XCTAssertEqual(drag.filing, "f")
+        XCTAssertFalse(drag.hover("f", into: true, at: GridDrag.dwell * 2), "a held finger reports many times")
+        XCTAssertEqual(drag.filing, "f")
+    }
+
+    /// A drag across the grid files nothing by accident.
+    func testPassingOverAFolderFilesNothing() {
+        _ = drag.hover("f", into: true, at: 0)
+        _ = drag.hover("b", into: false, at: GridDrag.dwell / 2)
+        XCTAssertFalse(drag.hover("b", into: false, at: GridDrag.dwell * 3))
+        XCTAssertNil(drag.filing)
+    }
+
+    func testLeavingAFolderUnhighlightsIt() {
+        _ = drag.hover("f", into: true, at: 0)
+        _ = drag.hover("f", into: true, at: GridDrag.dwell)
+        XCTAssertTrue(drag.hover(nil, into: false, at: GridDrag.dwell + 0.1))
+        XCTAssertNil(drag.filing)
+    }
+
+    func testAnotherFolderStartsTheWaitAgain() {
+        _ = drag.hover("f", into: true, at: 0)
+        _ = drag.hover("f", into: true, at: GridDrag.dwell)
+        XCTAssertTrue(drag.hover("g", into: true, at: 2))
+        XCTAssertNil(drag.filing)
+        XCTAssertFalse(drag.hover("g", into: true, at: 2 + GridDrag.dwell / 2))
+        XCTAssertTrue(drag.hover("g", into: true, at: 2 + GridDrag.dwell))
+        XCTAssertEqual(drag.filing, "g")
+    }
+
+    func testATileItCantGoIntoIsNeverHighlighted() {
+        _ = drag.hover("b", into: false, at: 0)
+        XCTAssertFalse(drag.hover("b", into: false, at: 10))
+        XCTAssertNil(drag.filing)
+    }
+
+    func testEndingForgetsTheHighlight() {
+        _ = drag.hover("f", into: true, at: 0)
+        _ = drag.hover("f", into: true, at: GridDrag.dwell)
+        drag.end()
+        XCTAssertNil(drag.filing)
+        XCTAssertFalse(drag.hover("f", into: true, at: 10), "no drag, nothing to file")
+        XCTAssertNil(drag.filing)
+    }
+}
+
+/// Which grid drops file a podcast: only a podcast, only onto a folder.
+final class ShelfFilingTests: XCTestCase {
+    private var shelf: Shelf!
+    private var ids: [String: String] = [:]
+
+    override func setUpWithError() throws {
+        let library = try Library(database: Database(path: ":memory:"))
+        for name in ["A", "B"] { try library.createFolder(named: name) }
+        for name in ["x", "y"] { try library.addPodcast(feedURL: URL(string: "https://x.test/\(name)")!, title: name) }
+        shelf = Shelf(folders: try library.folders(), podcasts: try library.podcasts())
+        for row in shelf.rows {
+            switch row {
+            case .folder(let entry): ids[entry.folder.name] = row.id
+            case .podcast(let podcast): ids[podcast.title] = row.id
+            }
+        }
+    }
+
+    func testAPodcastOntoAFolderIsFiledThere() throws {
+        let filed = try XCTUnwrap(shelf.filing(ids["x"]!, into: ids["B"]!))
+        XCTAssertEqual(filed.podcast.title, "x")
+        XCTAssertEqual(filed.folderID, shelf.folders[1].id)
+    }
+
+    func testNothingElseFiles() {
+        XCTAssertNil(shelf.filing(ids["A"]!, into: ids["B"]!), "folders don't nest")
+        XCTAssertNil(shelf.filing(ids["x"]!, into: ids["y"]!))
+        XCTAssertNil(shelf.filing(ids["A"]!, into: ids["x"]!))
+        XCTAssertNil(shelf.filing("podcast-999", into: ids["A"]!))
+        XCTAssertNil(shelf.filing(ids["x"]!, into: "folder-999"))
+    }
+}
+
 /// Where VoiceOver can move a tile: past a neighbour of its own kind only,
 /// since folders always come first.
 final class ShelfNeighboursTests: XCTestCase {

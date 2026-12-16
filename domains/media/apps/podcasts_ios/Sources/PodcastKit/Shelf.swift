@@ -63,6 +63,15 @@ extension Shelf {
     }
 }
 
+extension Shelf {
+    /// The grid's drop: podcast row `id` let go on folder row `target` files it there.
+    public func filing(_ id: String, into target: String) -> (podcast: Podcast, folderID: Int64)? {
+        guard case .podcast(let podcast)? = rows.first(where: { $0.id == id }),
+              case .folder(let entry)? = rows.first(where: { $0.id == target }) else { return nil }
+        return (podcast, entry.id)
+    }
+}
+
 extension Array {
     /// SwiftUI's `onMove` arithmetic, as a value.
     public func moving(_ offsets: IndexSet, to destination: Int) -> Self {
