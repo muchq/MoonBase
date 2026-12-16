@@ -176,7 +176,7 @@ final class SettingsUITests: XCTestCase {
         let app = launch()
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 10))
-        XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Up Next", "Downloads"])
+        XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Up Next", "Downloads", "Sound"])
         bar.buttons["Up Next"].tap()
         XCTAssertTrue(app.staticTexts["Nothing Up Next"].waitForExistence(timeout: 5))
         capture("34-tab-bar")
@@ -196,7 +196,7 @@ final class SettingsUITests: XCTestCase {
         flip(toggle("transcripts"))
         app.buttons["Done"].tap()
         XCTAssertTrue(bar.buttons["Transcripts"].waitForExistence(timeout: 5))
-        XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Downloads", "Transcripts"])
+        XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Downloads", "Transcripts", "Sound"])
         app.buttons["library-menu"].tap()
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
         XCTAssertEqual(downloads.count, 1)
@@ -204,8 +204,10 @@ final class SettingsUITests: XCTestCase {
         app.buttons["Settings"].tap()
 
         for _ in 0..<6 where !toggle("transcripts").isHittable { app.swipeUp() }
+        for _ in 0..<6 where !toggle("sound").isHittable { app.swipeUp() }
         flip(toggle("downloads"))
         flip(toggle("transcripts"))
+        flip(toggle("sound"))
         app.buttons["Done"].tap()
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "a bar with only Podcasts")
         app.buttons["library-menu"].tap()

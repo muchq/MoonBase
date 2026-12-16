@@ -13,6 +13,7 @@ final class AppModel {
     let downloads: Downloads
     let transcripts: Transcripts
     let transcriptions: Transcriptions
+    let sound: SoundMachine
     private(set) var podcasts: [Podcast] = []
     private(set) var folders: [Folder] = []
     private(set) var isRefreshing = false
@@ -85,6 +86,7 @@ final class AppModel {
         backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
         folderOpacity = (try? library.folderOpacity()) ?? 1
         photoFraming = (try? library.photoFraming()) ?? PhotoFraming()
+        sound = SoundMachine(mix: (try? library.soundMix()) ?? SoundMix())
         // Episodes can be downloaded again; they don't belong in a backup.
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
@@ -409,6 +411,8 @@ final class AppModel {
 
     func keepFolderOpacity() { try? library.setFolderOpacity(folderOpacity) }
 
+    func keepSoundMix() { try? library.setSoundMix(sound.mix) }
+
     /// Settings: the screens the tab bar holds.
     var tabs: [AppTab] {
         _ = revision
@@ -587,9 +591,12 @@ final class AppModel {
         switch event {
         case .began:
             player.interruptionBegan()
+            sound.interruptionBegan()
         case .ended(let shouldResume):
             // Without the session there'd be no sound, so stay paused.
-            player.interruptionEnded(shouldResume: shouldResume && (try? AudioSession.activate()) != nil)
+            let resume = shouldResume && (try? AudioSession.activate()) != nil
+            player.interruptionEnded(shouldResume: resume)
+            sound.interruptionEnded(shouldResume: resume)
         }
         nowPlaying?.update()
     }
