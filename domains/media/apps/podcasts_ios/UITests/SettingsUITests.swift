@@ -182,7 +182,13 @@ final class SettingsUITests: XCTestCase {
         capture("34-tab-bar")
         bar.buttons["Podcasts"].tap()
 
-        openMenu(app, "Settings")
+        // The menu leaves out what has a tab; the tab bar's own Downloads is the one left.
+        let downloads = app.buttons.matching(NSPredicate(format: "label == %@", "Downloads"))
+        app.buttons["library-menu"].tap()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
+        XCTAssertEqual(downloads.count, 1, "Downloads is in the menu and the bar")
+        XCTAssertTrue(app.buttons["Search Transcripts"].exists, "no tab, so it's in the menu")
+        app.buttons["Settings"].tap()
         let toggle = { (tab: String) in app.switches["settings-tab-\(tab)"] }
         for _ in 0..<6 where !toggle("transcripts").isHittable { app.swipeUp() }
         capture("35-tab-settings")
@@ -191,8 +197,12 @@ final class SettingsUITests: XCTestCase {
         app.buttons["Done"].tap()
         XCTAssertTrue(bar.buttons["Transcripts"].waitForExistence(timeout: 5))
         XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Downloads", "Transcripts"])
+        app.buttons["library-menu"].tap()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
+        XCTAssertEqual(downloads.count, 1)
+        XCTAssertFalse(app.buttons["Search Transcripts"].exists, "Transcripts has a tab now")
+        app.buttons["Settings"].tap()
 
-        openMenu(app, "Settings")
         for _ in 0..<6 where !toggle("transcripts").isHittable { app.swipeUp() }
         flip(toggle("downloads"))
         flip(toggle("transcripts"))

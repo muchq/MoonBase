@@ -34,16 +34,22 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
 extension Library {
     /// The tabs to show, in the bar's order.
     public func tabs() throws -> [AppTab] {
-        guard let saved = try setting(Self.tabsKey) else { return AppTab.defaults }
-        let chosen = Set(saved.split(separator: ",").compactMap { AppTab(rawValue: String($0)) })
+        let chosen = Set(try savedTabs().compactMap(AppTab.init(rawValue:)))
         return AppTab.allCases.filter { !$0.isOptional || chosen.contains($0) }
     }
 
+    /// Changes only this tab, keeping any a newer version saved.
     public func setTab(_ tab: AppTab, shown: Bool) throws {
-        var chosen = try tabs()
-        chosen.removeAll { $0 == tab && $0.isOptional }
-        if shown && !chosen.contains(tab) { chosen.append(tab) }
-        try setSetting(Self.tabsKey, to: chosen.map(\.rawValue).joined(separator: ","))
+        guard tab.isOptional else { return }
+        var saved = try savedTabs()
+        saved.removeAll { $0 == tab.rawValue }
+        if shown { saved.append(tab.rawValue) }
+        try setSetting(Self.tabsKey, to: saved.joined(separator: ","))
+    }
+
+    private func savedTabs() throws -> [String] {
+        guard let saved = try setting(Self.tabsKey) else { return AppTab.defaults.map(\.rawValue) }
+        return saved.split(separator: ",").map(String.init)
     }
 
     private static let tabsKey = "tabs"
