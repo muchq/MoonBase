@@ -210,12 +210,16 @@ final class FolderUITests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 5), file: file, line: line)
             row.press(forDuration: 1.0)
             XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), file: file, line: line)
-            // Fast and without a hold, so the menu scrolls rather than picking the folder
-            // the finger lifts on.
+            // A finger that lifts on a menu item picks it, filing the podcast away;
+            // this one lifts beside the menu, level with Tech, so it only scrolls.
+            let menu = shelf.frame, screen = app.frame
+            let x = menu.minX > screen.maxX - menu.maxX ? menu.minX / 2 : (menu.maxX + screen.maxX) / 2
+            let origin = app.coordinate(withNormalizedOffset: .zero)
             shelf.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
                 .press(forDuration: 0.05,
-                       thenDragTo: app.buttons["Tech"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+                       thenDragTo: origin.withOffset(CGVector(dx: x, dy: app.buttons["Tech"].frame.midY)),
                        withVelocity: .fast, thenHoldForDuration: 0)
+            XCTAssertTrue(row.exists || shelf.exists, "the drag picked a folder", file: file, line: line)
         }
         XCTAssertTrue(shelf.exists, "the drag closed the menu every time", file: file, line: line)
         XCTAssertTrue(waitUntil { unsubscribe.isHittable }, "the menu didn't scroll", file: file, line: line)
