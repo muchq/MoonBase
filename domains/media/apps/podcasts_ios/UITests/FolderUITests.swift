@@ -197,19 +197,24 @@ final class FolderUITests: XCTestCase {
         let row = text(podcast, in: app)
         let unsubscribe = app.buttons["Unsubscribe"]
         let shelf = app.buttons["Shelf 3"]
+        // A menu scrolled out of view of Shelf 3 is still open: only its own items say so.
+        let menuOpen = { shelf.exists || app.buttons["Tech"].exists || unsubscribe.exists }
         // A synthesized drag sometimes closes the menu instead; that is setup, not the
         // behavior under test, so it is retried.
         let episode = app.buttons["episode-row"].firstMatch
-        for _ in 0..<3 where !shelf.exists {
-            // A missed drag can lift as a tap and open the podcast, whose page
-            // lists episodes; come back.
-            if episode.exists { app.navigationBars.buttons.firstMatch.tap() }
-            // Below a long list of folders, the row is off screen until scrolled to,
-            // and a missed drag can scroll it away again.
-            for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
-            XCTAssertTrue(row.waitForExistence(timeout: 5), file: file, line: line)
-            row.press(forDuration: 1.0)
-            XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), file: file, line: line)
+        for _ in 0..<3 where !unsubscribe.isHittable {
+            if !menuOpen() {
+                // A missed drag can lift as a tap and open the podcast, whose page
+                // lists episodes; come back.
+                if episode.exists { app.navigationBars.buttons.firstMatch.tap() }
+                // Below a long list of folders, the row is off screen until scrolled to,
+                // and a missed drag can scroll it away again.
+                for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
+                XCTAssertTrue(row.waitForExistence(timeout: 5), file: file, line: line)
+                row.press(forDuration: 1.0)
+                XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), file: file, line: line)
+            }
+            guard shelf.exists else { continue }
             // A finger that lifts on a menu item picks it, filing the podcast away;
             // this one lifts beside the menu, level with Tech, so it only scrolls.
             let menu = shelf.frame, screen = app.frame
@@ -219,9 +224,8 @@ final class FolderUITests: XCTestCase {
                 .press(forDuration: 0.05,
                        thenDragTo: origin.withOffset(CGVector(dx: x, dy: app.buttons["Tech"].frame.midY)),
                        withVelocity: .fast, thenHoldForDuration: 0)
-            XCTAssertTrue(row.exists || shelf.exists, "the drag picked a folder", file: file, line: line)
+            XCTAssertTrue(row.exists || menuOpen(), "the drag picked a folder", file: file, line: line)
         }
-        XCTAssertTrue(shelf.exists, "the drag closed the menu every time", file: file, line: line)
         XCTAssertTrue(waitUntil { unsubscribe.isHittable }, "the menu didn't scroll", file: file, line: line)
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "cover loads")], timeout: 6)
         let after = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
