@@ -232,7 +232,7 @@ struct ShelfMenus: UIViewRepresentable {
 
         func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: any UIDropSession) {
             finger = nil
-            if drag.hover(nil, at: CACurrentMediaTime()) { _ in false } { filing(nil) }
+            if drag.hover(nil, at: CACurrentMediaTime(), into: { _ in false }) { filing(nil) }
         }
 
         /// The grid already moved under the finger; the drop is where it ends,
