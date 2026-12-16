@@ -7,6 +7,7 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.21", notes: ["A downloaded episode without a publisher transcript can be transcribed on your iPhone. The publisher's replaces it if one appears."]),
         Release(version: "0.1.20", notes: ["Picking from a cover's menu in the grid no longer leaves a ghost of the cover behind."]),
         Release(version: "0.1.19", notes: ["A cover's long-press menu in the grid holds still while you scroll it."]),
         Release(version: "0.1.18", notes: ["A podcast's page opens with its cover and what the show is about."]),

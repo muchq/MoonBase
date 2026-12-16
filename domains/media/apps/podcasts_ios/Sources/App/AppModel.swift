@@ -479,6 +479,16 @@ final class AppModel {
         try? await transcripts.prefetch(downloadedEpisodes() + pendingDownloads())
     }
 
+    /// Read fresh: a download can finish while the transcript screen is up.
+    func transcribeOffer(for episode: Episode) -> TranscribeOffer {
+        let url = downloads.playableURL(for: self.episode(id: episode.id) ?? episode)
+        return TranscribeOffer(speech: SpeechTranscription.isAvailable, file: url.isFileURL ? url : nil)
+    }
+
+    func transcribe(_ episode: Episode, file: URL) async throws -> Transcript? {
+        try await transcripts.transcribe(episode, file: file, with: SpeechTranscription())
+    }
+
     // MARK: playback
 
     /// From `position` for a transcript line; otherwise where it was left.

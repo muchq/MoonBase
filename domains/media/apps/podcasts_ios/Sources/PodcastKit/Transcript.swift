@@ -15,6 +15,15 @@ public struct Cue: Equatable, Hashable, Sendable {
     }
 }
 
+extension Cue {
+    /// A speech recognizer's result as a line: only final ones, trimmed.
+    public init?(heard text: String, start: TimeInterval, end: TimeInterval, isFinal: Bool) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isFinal, !text.isEmpty else { return nil }
+        self.init(start: start, end: end, text: text)
+    }
+}
+
 public enum TranscriptSource: String, Sendable {
     case publisher
     case onDevice = "on_device"
@@ -192,8 +201,13 @@ public struct TranscriptFetcher: Sendable {
     }
 }
 
-/// What the app opens: the stored transcript, else the publisher's, stored
-/// once fetched.
+/// Speech to cues, from an audio file on the device.
+public protocol Transcriber: Sendable {
+    func cues(for file: URL) async throws -> [Cue]
+}
+
+/// What the app opens: the publisher's transcript, stored once fetched,
+/// else one made on the device. The publisher's always wins.
 public struct Transcripts: Sendable {
     private let library: Library
     private let fetcher: TranscriptFetcher
@@ -204,13 +218,24 @@ public struct Transcripts: Sendable {
     }
 
     /// Links come from the library, not `episode`, which can predate the
-    /// refresh that added them.
+    /// refresh that added them. An on-device transcript opens offline, and
+    /// gives way once the publisher's can be fetched.
     public func load(_ episode: Episode) async throws -> Transcript? {
-        if let stored = try library.transcript(episodeID: episode.id) { return stored }
-        let links = try library.episode(id: episode.id)?.transcripts ?? episode.transcripts
-        guard let cues = try await fetcher.fetch(links) else { return nil }
+        let stored = try library.transcript(episodeID: episode.id)
+        if stored?.source == .publisher { return stored }
+        let cues: [Cue]?
+        do {
+            cues = try await fetcher.fetch(links(episode))
+        } catch let error where stored != nil && !(error is CancellationError) {
+            return stored
+        }
+        guard let cues else { return stored }
         try library.saveTranscript(cues, episodeID: episode.id, source: .publisher)
         return try library.transcript(episodeID: episode.id)
+    }
+
+    private func links(_ episode: Episode) throws -> [TranscriptLink] {
+        try library.episode(id: episode.id)?.transcripts ?? episode.transcripts
     }
 
     /// Ahead of opening, so downloaded episodes have theirs offline. An
@@ -219,7 +244,7 @@ public struct Transcripts: Sendable {
     public func prefetch(_ episodes: [Episode]) async throws {
         for episode in episodes {
             do {
-                guard try library.transcriptSource(episodeID: episode.id) == nil else { continue }
+                guard try library.transcriptSource(episodeID: episode.id) != .publisher else { continue }
                 _ = try await load(episode)
             } catch let error as URLError where error.code == .notConnectedToInternet {
                 throw error
@@ -227,5 +252,29 @@ public struct Transcripts: Sendable {
                 throw CancellationError()
             } catch {}
         }
+    }
+
+    /// A downloaded episode, transcribed on the device because someone asked.
+    /// Nil when nothing was heard, which stores nothing, as does a cancelled
+    /// run. A publisher's
+    /// transcript that landed meanwhile is kept and returned instead.
+    public func transcribe(_ episode: Episode, file: URL, with transcriber: some Transcriber) async throws -> Transcript? {
+        let heard = try await transcriber.cues(for: file)
+        // Cancelled, what was heard is partial.
+        try Task.checkCancellation()
+        guard !heard.isEmpty else { return nil }
+        try library.saveTranscript(heard, episodeID: episode.id, source: .onDevice)
+        return try library.transcript(episodeID: episode.id)
+    }
+}
+
+/// What an episode without a publisher transcript can offer.
+public enum TranscribeOffer: Equatable, Sendable {
+    case none, download, transcribe(URL)
+
+    /// Without speech recognition a download wouldn't help, so nothing is offered.
+    public init(speech: Bool, file: URL?) {
+        guard speech else { self = .none; return }
+        self = file.map(Self.transcribe) ?? .download
     }
 }

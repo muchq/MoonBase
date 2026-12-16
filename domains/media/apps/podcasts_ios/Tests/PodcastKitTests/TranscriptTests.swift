@@ -181,15 +181,24 @@ final class TranscriptStoreTests: XCTestCase {
         XCTAssertNil(try library.transcript(episodeID: id))
         XCTAssertNil(try library.transcriptSource(episodeID: id))
         try library.saveTranscript([Cue(start: 5, end: 6, text: "later"), Cue(start: 1, end: 2, text: "first", speaker: "Bo")],
-                                   episodeID: id, source: .publisher)
+                                   episodeID: id, source: .onDevice)
         XCTAssertEqual(try library.transcript(episodeID: id),
-                       Transcript(episodeID: id, source: .publisher,
+                       Transcript(episodeID: id, source: .onDevice,
                                   cues: [Cue(start: 1, end: 2, text: "first", speaker: "Bo"), Cue(start: 5, end: 6, text: "later")]))
-        XCTAssertEqual(try library.transcriptSource(episodeID: id), .publisher)
-        try save(["redone"], to: id, source: .onDevice)
-        XCTAssertEqual(try library.transcript(episodeID: id)?.cues.map(\.text), ["redone"])
         XCTAssertEqual(try library.transcriptSource(episodeID: id), .onDevice)
+        try save(["redone"], to: id, source: .publisher)
+        XCTAssertEqual(try library.transcript(episodeID: id)?.cues.map(\.text), ["redone"])
+        XCTAssertEqual(try library.transcriptSource(episodeID: id), .publisher)
         XCTAssertEqual(try library.searchTranscripts("later"), [], "the old cues left the index")
+    }
+
+    func testATranscriptReplacesOneFromTheSameSource() throws {
+        let id = try episode("a")
+        for source in [TranscriptSource.publisher, .onDevice] {
+            try save(["old"], to: id, source: source)
+            try save(["new"], to: id, source: source)
+            XCTAssertEqual(try library.transcript(episodeID: id)?.cues.map(\.text), ["new"], "\(source)")
+        }
     }
 
     func testSearchFindsCuesAcrossEpisodesWithTheirTitles() throws {
@@ -380,9 +389,9 @@ final class TranscriptsTests: XCTestCase {
         return try library.episodes(podcastID: podcast).sorted { $0.guid < $1.guid }
     }
 
-    func testAStoredTranscriptNeedsNoNetwork() async throws {
+    func testAStoredPublisherTranscriptNeedsNoNetwork() async throws {
         let episode = try episodes(["a": "a.vtt"])[0]
-        try library.saveTranscript([Cue(start: 0, end: 1, text: "mine")], episodeID: episode.id, source: .onDevice)
+        try library.saveTranscript([Cue(start: 0, end: 1, text: "mine")], episodeID: episode.id, source: .publisher)
         let loaded = try await transcripts.load(episode)
         XCTAssertEqual(loaded?.cues.map(\.text), ["mine"])
         XCTAssertTrue(http.requests.isEmpty)
@@ -437,7 +446,7 @@ final class TranscriptsTests: XCTestCase {
 
     func testPrefetchSkipsWhatIsStoredAndStopsWhenOffline() async throws {
         let all = try episodes(["a": "a.vtt", "b": "b.vtt", "c": "c.vtt", "d": "d.vtt", "e": "e.vtt"])
-        try library.saveTranscript([Cue(start: 0, end: 1, text: "kept")], episodeID: all[0].id, source: .onDevice)
+        try library.saveTranscript([Cue(start: 0, end: 1, text: "kept")], episodeID: all[0].id, source: .publisher)
         http.serve(URL(string: "https://x.test/b.vtt")!, body: vtt)
         http.fail(URL(string: "https://x.test/c.vtt")!, URLError(.cannotFindHost))
         http.fail(URL(string: "https://x.test/d.vtt")!, URLError(.notConnectedToInternet))
@@ -451,5 +460,170 @@ final class TranscriptsTests: XCTestCase {
                        "one dead host doesn't hold up the rest")
         XCTAssertEqual(try library.transcript(episodeID: all[0].id)?.cues.map(\.text), ["kept"])
         XCTAssertEqual(try library.transcriptSource(episodeID: all[1].id), .publisher)
+    }
+
+    // MARK: publisher wins
+
+    func testAPublishersTranscriptReplacesOneMadeOnDevice() async throws {
+        let episode = try episodes(["a": "a.vtt"])[0]
+        try library.saveTranscript([Cue(start: 0, end: 1, text: "heard")], episodeID: episode.id, source: .onDevice)
+        http.serve(URL(string: "https://x.test/a.vtt")!, body: vtt)
+        let loaded = try await transcripts.load(episode)
+        XCTAssertEqual(loaded?.source, .publisher)
+        XCTAssertEqual(loaded?.cues.map(\.text), ["first", "second"])
+    }
+
+    func testOfflineAnOnDeviceTranscriptStillOpens() async throws {
+        let episode = try episodes(["a": "a.vtt"])[0]
+        try library.saveTranscript([Cue(start: 0, end: 1, text: "heard")], episodeID: episode.id, source: .onDevice)
+        http.fail(URL(string: "https://x.test/a.vtt")!, URLError(.notConnectedToInternet))
+        let loaded = try await transcripts.load(episode)
+        XCTAssertEqual(loaded?.source, .onDevice)
+        XCTAssertEqual(loaded?.cues.map(\.text), ["heard"])
+    }
+
+    func testCancelledWhileFetchingTheOnDeviceTranscriptIsNotReturned() async throws {
+        let episode = try episodes(["a": "a.vtt"])[0]
+        try library.saveTranscript([Cue(start: 0, end: 1, text: "heard")], episodeID: episode.id, source: .onDevice)
+        http.fail(URL(string: "https://x.test/a.vtt")!, CancellationError())
+        do {
+            _ = try await transcripts.load(episode)
+            XCTFail("expected cancellation")
+        } catch is CancellationError {}
+    }
+
+    func testWithNoPublisherLinkAnOnDeviceTranscriptNeedsNoNetwork() async throws {
+        let episode = try episodes(["a": nil])[0]
+        try library.saveTranscript([Cue(start: 0, end: 1, text: "heard")], episodeID: episode.id, source: .onDevice)
+        let loaded = try await transcripts.load(episode)
+        XCTAssertEqual(loaded?.source, .onDevice)
+        XCTAssertTrue(http.requests.isEmpty)
+    }
+
+    func testPrefetchReplacesOnDeviceTranscriptsWithThePublishers() async throws {
+        let episode = try episodes(["a": "a.vtt"])[0]
+        try library.saveTranscript([Cue(start: 0, end: 1, text: "heard")], episodeID: episode.id, source: .onDevice)
+        http.serve(URL(string: "https://x.test/a.vtt")!, body: vtt)
+        try await transcripts.prefetch([episode])
+        XCTAssertEqual(try library.transcriptSource(episodeID: episode.id), .publisher)
+    }
+
+    func testAnOnDeviceTranscriptNeverReplacesThePublishers() throws {
+        let episode = try episodes(["a": "a.vtt"])[0]
+        try library.saveTranscript([Cue(start: 0, end: 1, text: "theirs")], episodeID: episode.id, source: .publisher)
+        try library.saveTranscript([Cue(start: 0, end: 1, text: "heard")], episodeID: episode.id, source: .onDevice)
+        XCTAssertEqual(try library.transcript(episodeID: episode.id)?.cues.map(\.text), ["theirs"])
+    }
+
+    // MARK: on device, on request
+
+    private let file = URL(fileURLWithPath: "/downloads/a.mp3")
+
+    func testTranscribingStoresWhatWasHeard() async throws {
+        let episode = try episodes(["a": nil])[0]
+        let transcriber = FakeTranscriber(cues: [Cue(start: 0, end: 2, text: "heard")])
+        let made = try await transcripts.transcribe(episode, file: file, with: transcriber)
+        XCTAssertEqual(transcriber.files, [file])
+        XCTAssertEqual(made?.source, .onDevice)
+        XCTAssertEqual(made?.cues.map(\.text), ["heard"])
+        XCTAssertEqual(try library.transcript(episodeID: episode.id), made)
+    }
+
+    /// An episode that's all music: nothing to keep, so asking again is
+    /// still possible.
+    func testHearingNothingStoresNothing() async throws {
+        let episode = try episodes(["a": nil])[0]
+        let made = try await transcripts.transcribe(episode, file: file, with: FakeTranscriber(cues: []))
+        XCTAssertNil(made)
+        XCTAssertNil(try library.transcriptSource(episodeID: episode.id))
+    }
+
+    func testAFailedTranscriptionStoresNothing() async throws {
+        let episode = try episodes(["a": nil])[0]
+        do {
+            _ = try await transcripts.transcribe(episode, file: file, with: FakeTranscriber(cues: [], failing: [file]))
+            XCTFail("expected a throw")
+        } catch {}
+        XCTAssertNil(try library.transcriptSource(episodeID: episode.id))
+    }
+
+    /// Leaving the transcript stops the run; what was heard so far is partial.
+    func testACancelledTranscriptionStoresNothing() async throws {
+        let episode = try episodes(["a": nil])[0]
+        let transcriber = FakeTranscriber(cues: [Cue(start: 0, end: 2, text: "half")]) {
+            withUnsafeCurrentTask { $0?.cancel() }
+        }
+        do {
+            _ = try await transcripts.transcribe(episode, file: file, with: transcriber)
+            XCTFail("expected a throw")
+        } catch is CancellationError {}
+        XCTAssertNil(try library.transcriptSource(episodeID: episode.id))
+    }
+
+    /// Speech that ends after the publisher's arrived gives way to it.
+    func testAPublisherTranscriptThatLandsMidTranscriptionWins() async throws {
+        let episode = try episodes(["a": nil])[0]
+        let library = self.library!
+        let transcriber = FakeTranscriber(cues: [Cue(start: 0, end: 2, text: "heard")]) {
+            try library.saveTranscript([Cue(start: 0, end: 1, text: "theirs")], episodeID: episode.id, source: .publisher)
+        }
+        let made = try await transcripts.transcribe(episode, file: file, with: transcriber)
+        XCTAssertEqual(made?.source, .publisher)
+        XCTAssertEqual(made?.cues.map(\.text), ["theirs"])
+    }
+}
+
+/// A speech result as a transcript line.
+final class HeardCueTests: XCTestCase {
+    func testAFinalPhraseIsALineTrimmed() {
+        XCTAssertEqual(Cue(heard: " Hello there. \n", start: 1, end: 2.5, isFinal: true),
+                       Cue(start: 1, end: 2.5, text: "Hello there."))
+    }
+
+    func testVolatileAndBlankResultsAreNotLines() {
+        XCTAssertNil(Cue(heard: "Hello", start: 1, end: 2, isFinal: false))
+        XCTAssertNil(Cue(heard: "  ", start: 1, end: 2, isFinal: true))
+    }
+}
+
+final class FakeTranscriber: Transcriber, @unchecked Sendable {
+    private let lock = NSLock()
+    private let cues: [Cue]
+    private let failing: Set<URL>
+    private let during: () throws -> Void
+    private var heard: [URL] = []
+
+    init(cues: [Cue], failing: Set<URL> = [], during: @escaping () throws -> Void = {}) {
+        self.cues = cues
+        self.failing = failing
+        self.during = during
+    }
+
+    var files: [URL] { lock.withLock { heard } }
+
+    func cues(for file: URL) async throws -> [Cue] {
+        lock.withLock { heard.append(file) }
+        try during()
+        if failing.contains(file) { throw URLError(.cannotDecodeContentData) }
+        return cues
+    }
+}
+
+/// What the No Transcript screen offers.
+final class TranscribeOfferTests: XCTestCase {
+    private let file = URL(fileURLWithPath: "/tmp/episode.mp3")
+
+    func testADownloadedEpisodeCanBeTranscribed() {
+        XCTAssertEqual(TranscribeOffer(speech: true, file: file), .transcribe(file))
+    }
+
+    func testAnEpisodeNotDownloadedAsksForTheDownload() {
+        XCTAssertEqual(TranscribeOffer(speech: true, file: nil), .download)
+    }
+
+    /// No download fixes a phone without speech recognition.
+    func testWithoutSpeechNothingIsOffered() {
+        XCTAssertEqual(TranscribeOffer(speech: false, file: file), .none)
+        XCTAssertEqual(TranscribeOffer(speech: false, file: nil), .none)
     }
 }

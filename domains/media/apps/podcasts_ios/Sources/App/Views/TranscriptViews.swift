@@ -7,9 +7,11 @@ struct TranscriptView: View {
     @Environment(AppModel.self) private var model
     let episode: Episode
     @State private var state = LoadState.loading
+    /// The download being transcribed; leaving the screen cancels the run.
+    @State private var transcribing: URL?
 
     private enum LoadState {
-        case loading, missing, failed(String), loaded(Transcript)
+        case loading, missing, transcribing, failed(String), loaded(Transcript)
     }
 
     var body: some View {
@@ -20,8 +22,12 @@ struct TranscriptView: View {
             case .loading:
                 ProgressView()
             case .missing:
-                ContentUnavailableView("No Transcript", systemImage: "text.quote",
-                                       description: Text("The publisher doesn't provide one for this episode."))
+                Missing(offer: model.transcribeOffer(for: episode)) { file in
+                    transcribing = file
+                    state = .transcribing
+                }
+            case .transcribing:
+                ProgressView("Transcribing…")
             case .failed(let message):
                 ContentUnavailableView("Couldn't Load the Transcript", systemImage: "wifi.exclamationmark",
                                        description: Text(message))
@@ -34,6 +40,11 @@ struct TranscriptView: View {
                         model.play(episode, from: $0.start)
                     }
                 }
+                .safeAreaInset(edge: .bottom) {
+                    if transcript.source == .onDevice {
+                        Text("Transcribed on this iPhone").font(.footnote).foregroundStyle(.secondary).padding(8)
+                    }
+                }
             }
         }
         .navigationTitle("Transcript")
@@ -43,6 +54,35 @@ struct TranscriptView: View {
                 state = try await model.transcripts.load(episode).map(LoadState.loaded) ?? .missing
             } catch {
                 state = .failed(error.localizedDescription)
+            }
+        }
+        .task(id: transcribing) {
+            guard let file = transcribing else { return }
+            do {
+                state = try await model.transcribe(episode, file: file).map(LoadState.loaded) ?? .failed("No speech was heard.")
+            } catch is CancellationError {
+            } catch {
+                state = .failed(error.localizedDescription)
+            }
+        }
+    }
+}
+
+/// No publisher transcript: one can be made on this iPhone from the
+/// download, only when asked, since most are never read.
+private struct Missing: View {
+    let offer: TranscribeOffer
+    let transcribe: (URL) -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("No Transcript", systemImage: "text.quote")
+        } description: {
+            Text(offer == .download ? "The publisher doesn't provide one. Download the episode to transcribe it on this iPhone."
+                                    : "The publisher doesn't provide one.")
+        } actions: {
+            if case .transcribe(let file) = offer {
+                Button("Transcribe on This iPhone") { transcribe(file) }.buttonStyle(.borderedProminent)
             }
         }
     }

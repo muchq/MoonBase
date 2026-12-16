@@ -22,7 +22,8 @@ iPhone podcast player. Plan and milestones: #1816.
   through FTS5; a fetcher tries an episode's publisher links, VTT first.
   Opening a transcript fetches it if needed; downloaded episodes get theirs
   ahead, on refresh. Search matches every word, the last as a prefix from
-  three characters.
+  three characters. Without one, a downloaded episode can be transcribed on
+  the phone (SpeechAnalyzer) when asked; the publisher's always replaces it.
 - `Sources/App` — SwiftUI, `AVPlayer`, Now Playing and remote commands, and the
   background `URLSession` that moves download bytes.
   No edit mode: rows drag to reorder, and a long press opens a row's actions
