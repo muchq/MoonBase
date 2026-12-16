@@ -13,7 +13,8 @@ final class SettingsUITests: XCTestCase {
         let title = app.descendants(matching: .any)["library-title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.label, "TippyCasts")
-        XCTAssertFalse(app.staticTexts["Podcasts"].exists)
+        // No system title beside ours; the tab bar's Podcasts doesn't count.
+        XCTAssertFalse(app.navigationBars.staticTexts["Podcasts"].exists)
         capture("18-library-title")
     }
 
@@ -167,6 +168,39 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 5))
         app.buttons[name].tap()
         app.buttons["Done"].tap()
+    }
+
+    /// The tab bar holds what Settings picks. With only Podcasts, it goes away
+    /// and the menu offers the rest.
+    func testSettingsPicksTheTabs() {
+        let app = launch()
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 10))
+        XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Up Next", "Downloads"])
+        bar.buttons["Up Next"].tap()
+        XCTAssertTrue(app.staticTexts["Nothing Up Next"].waitForExistence(timeout: 5))
+        capture("34-tab-bar")
+        bar.buttons["Podcasts"].tap()
+
+        openMenu(app, "Settings")
+        let toggle = { (tab: String) in app.switches["settings-tab-\(tab)"] }
+        for _ in 0..<6 where !toggle("transcripts").isHittable { app.swipeUp() }
+        capture("35-tab-settings")
+        flip(toggle("up_next"))
+        flip(toggle("transcripts"))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(bar.buttons["Transcripts"].waitForExistence(timeout: 5))
+        XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Downloads", "Transcripts"])
+
+        openMenu(app, "Settings")
+        for _ in 0..<6 where !toggle("transcripts").isHittable { app.swipeUp() }
+        flip(toggle("downloads"))
+        flip(toggle("transcripts"))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "a bar with only Podcasts")
+        app.buttons["library-menu"].tap()
+        XCTAssertTrue(app.buttons["Downloads"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Search Transcripts"].exists)
     }
 
     func testTheMenuOffersSettingsNotImport() {

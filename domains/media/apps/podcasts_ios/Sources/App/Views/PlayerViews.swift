@@ -106,6 +106,7 @@ struct PlayerView: View {
                     Button("Transcript", systemImage: "text.quote") { showingTranscript = true }
                         .labelStyle(.iconOnly)
                     Button("Up Next", systemImage: "list.bullet") { showingUpNext = true }
+                        .accessibilityIdentifier("player-up-next")
                         .labelStyle(.iconOnly)
                 }
                 .buttonStyle(.bordered)
@@ -195,6 +196,8 @@ struct SleepTimerButton: View {
 struct UpNextView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    /// A tab, rather than a sheet over the player.
+    var inTab = false
 
     var body: some View {
         let _ = model.revision
@@ -229,8 +232,10 @@ struct UpNextView: View {
         .navigationTitle("Up Next")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            if !inTab { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             if !episodes.isEmpty { ToolbarItem(placement: .topBarLeading) { EditButton() } }
         }
+        // Over the player, it's the player that's showing.
+        .safeAreaInset(edge: .bottom) { if inTab { MiniPlayer() } }
     }
 }

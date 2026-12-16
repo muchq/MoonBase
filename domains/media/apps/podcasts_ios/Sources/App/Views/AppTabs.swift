@@ -1,0 +1,31 @@
+import PodcastKit
+import SwiftUI
+
+/// The tab bar along the bottom, within reach on a big phone. Settings picks
+/// its tabs; with only Podcasts left, the bar goes away.
+struct AppTabs: View {
+    @Environment(AppModel.self) private var model
+    @State private var selection = AppTab.podcasts
+
+    var body: some View {
+        let tabs = model.tabs
+        TabView(selection: $selection) {
+            ForEach(tabs) { tab in
+                Tab(tab.title, systemImage: tab.systemImage, value: tab) { screen(tab) }
+            }
+        }
+        .toolbarVisibility(tabs.count > 1 ? .visible : .hidden, for: .tabBar)
+        .onChange(of: tabs) { _, shown in
+            if !shown.contains(selection) { selection = .podcasts }
+        }
+    }
+
+    @ViewBuilder private func screen(_ tab: AppTab) -> some View {
+        switch tab {
+        case .podcasts: LibraryView()
+        case .upNext: NavigationStack { UpNextView(inTab: true) }
+        case .downloads: NavigationStack { DownloadsView() }
+        case .transcripts: NavigationStack { TranscriptSearchView() }
+        }
+    }
+}

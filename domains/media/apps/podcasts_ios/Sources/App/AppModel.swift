@@ -409,6 +409,17 @@ final class AppModel {
 
     func keepFolderOpacity() { try? library.setFolderOpacity(folderOpacity) }
 
+    /// Settings: the screens the tab bar holds.
+    var tabs: [AppTab] {
+        _ = revision
+        return (try? library.tabs()) ?? AppTab.defaults
+    }
+
+    func setTab(_ tab: AppTab, shown: Bool) {
+        try? library.setTab(tab, shown: shown)
+        revision += 1
+    }
+
     /// Settings: deleting a download deletes its episode's transcript too.
     var deletesTranscriptsWithDownloads: Bool {
         get {
