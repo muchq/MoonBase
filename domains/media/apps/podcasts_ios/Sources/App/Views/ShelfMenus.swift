@@ -149,10 +149,7 @@ struct ShelfMenus: UIViewRepresentable {
             let rect = anchor.convert(frame, to: scrollView)
             let snapshot: UIView
             if still {
-                let image = UIGraphicsImageRenderer(bounds: rect).image { _ in
-                    _ = scrollView.drawHierarchy(in: scrollView.bounds, afterScreenUpdates: false)
-                }
-                snapshot = UIImageView(image: image)
+                snapshot = UIImageView(image: stillPicture(of: rect, in: scrollView))
             } else {
                 guard let view = scrollView.resizableSnapshotView(from: rect, afterScreenUpdates: false,
                                                                   withCapInsets: .zero) else { return nil }
