@@ -6,11 +6,13 @@ enum LibraryLayout: String {
     case list, grid
 }
 
-/// The library or a folder as cover art, three across. Reordering is the
-/// list's; a grid is for finding a show at a glance.
+/// The library or a folder as cover art, three across. A lifted tile drags
+/// to a new place; VoiceOver moves it a place at a time.
 struct ShelfGrid: View {
     @Environment(AppModel.self) private var model
     let rows: [Shelf.Row]
+    /// The first row takes the second's place.
+    let move: (String, String) -> Void
     var rename: (Folder) -> Void = { _ in }
     var delete: (Folder) -> Void = { _ in }
 
@@ -20,19 +22,24 @@ struct ShelfGrid: View {
     /// takes every tile off screen without moving one.
     @State private var frames: [String: CGRect] = [:]
     @State private var shown: Set<String> = []
+    /// The tile a drag carries; its place in the grid stays empty.
+    @State private var lifted: String?
 
     var body: some View {
         let _ = model.redraws
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(rows) { row in
                 tile(row)
+                    .opacity(row.id == lifted ? 0 : 1)
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ShelfMenus.space)) }) { frames[row.id] = $0 }
                     .onAppear { shown.insert(row.id) }
                     .onDisappear { shown.remove(row.id) }
             }
         }
         .coordinateSpace(.named(ShelfMenus.space))
-        .background { ShelfMenus(frames: frames.filter { shown.contains($0.key) }, menu: { menu(for: $0, later: $1) }) }
+        .background { ShelfMenus(frames: frames.filter { shown.contains($0.key) }, menu: { menu(for: $0, later: $1) },
+                                          move: { id, target in withAnimation { move(id, target) } },
+                                          lifted: { lifted = $0 }) }
         .buttonStyle(.plain)
         .padding(.horizontal)
     }
@@ -46,6 +53,7 @@ struct ShelfGrid: View {
                 .accessibilityActions {
                     Button("Rename") { rename(entry.folder) }
                     Button("Delete Folder") { delete(entry.folder) }
+                    moves(row)
                 }
         case .podcast(let podcast):
             NavigationLink(value: podcast.id) { Artwork(url: podcast.artworkURL) }
@@ -59,7 +67,18 @@ struct ShelfGrid: View {
                         Button("Remove from Folder") { model.move(podcast, to: nil) }
                     }
                     Button("Unsubscribe") { model.unsubscribing = podcast }
+                    moves(row)
                 }
+        }
+    }
+
+    @ViewBuilder private func moves(_ row: Shelf.Row) -> some View {
+        let neighbours = rows.neighbours(of: row.id)
+        if let earlier = neighbours.earlier {
+            Button("Move Earlier") { move(row.id, earlier) }
+        }
+        if let later = neighbours.later {
+            Button("Move Later") { move(row.id, later) }
         }
     }
 

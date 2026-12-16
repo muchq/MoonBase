@@ -47,6 +47,30 @@ final class LibraryGridUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Tech, folder, 3 podcasts"].exists)
     }
 
+    /// A tile lifted and dragged onto another takes its place, and the list
+    /// keeps the new order. A press that doesn't move opens the menu, above.
+    func testDraggingATileReordersTheGrid() {
+        let app = launchGrid()
+        let night = app.buttons["Night Sky"], slow = app.buttons["Slow Cooking"]
+        XCTAssertTrue(slow.waitForExistence(timeout: 5))
+        XCTAssertLessThan(slow.frame.minX, night.frame.minX)
+
+        // Long enough to lift past the menu's threshold, as the menu tests press.
+        night.press(forDuration: 1.0, thenDragTo: slow, withVelocity: .slow, thenHoldForDuration: 0.6)
+        let moved = NSPredicate { _, _ in night.exists && slow.exists && night.frame.minX < slow.frame.minX }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 5), .completed,
+                       "Night Sky took Slow Cooking's place")
+        XCTAssertFalse(app.buttons["Unsubscribe"].exists, "the drag, not the menu, won")
+
+        app.buttons["library-menu"].tap()
+        app.buttons["View as List"].tap()
+        let rowNight = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Night Sky")).firstMatch
+        let rowSlow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Slow Cooking")).firstMatch
+        XCTAssertTrue(rowNight.waitForExistence(timeout: 5))
+        XCTAssertLessThan(rowNight.frame.minY, rowSlow.frame.minY, "the list keeps the grid's order")
+        capture("33-grid-reordered")
+    }
+
     /// A folder tile's long-press menu renames it.
     func testAFolderTilesMenuRenamesIt() {
         let app = launchGrid()

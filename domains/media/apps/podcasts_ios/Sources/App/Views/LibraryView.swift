@@ -33,7 +33,7 @@ struct LibraryView: View {
             Group {
                 if layout == .grid && !searching {
                     ScrollView {
-                        ShelfGrid(rows: shelf.rows, rename: { folder in
+                        ShelfGrid(rows: shelf.rows, move: { if let order = model.shelf.moving($0, onto: $1) { model.reorder(order) } }, rename: { folder in
                             folderToRename = folder
                             renaming = true
                         }, delete: { folderToDelete = $0 })

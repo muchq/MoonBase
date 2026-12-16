@@ -51,6 +51,37 @@ final class LibraryRowsTests: XCTestCase {
         XCTAssertEqual(names, ["A", "B", "y", "x", "z"])
     }
 
+    /// The grid's drag: a tile held over another takes its place.
+    private func drag(_ name: String, onto target: String) throws {
+        let id = { (name: String) in self.shelf.rows[self.names.firstIndex(of: name)!].id }
+        let order = try XCTUnwrap(shelf.moving(id(name), onto: id(target)))
+        try library.reorderFolders(order.folders)
+        try library.reorderPodcasts(order.unfiled)
+    }
+
+    func testATileDraggedForwardOntoAnotherTakesItsPlace() throws {
+        try drag("x", onto: "z")
+        XCTAssertEqual(names, ["A", "B", "y", "z", "x"])
+    }
+
+    func testATileDraggedBackOntoAnotherTakesItsPlace() throws {
+        try drag("z", onto: "x")
+        XCTAssertEqual(names, ["A", "B", "z", "x", "y"])
+    }
+
+    /// Folders always come first, so a drag passing over the other kind is
+    /// passing by, not aiming.
+    func testATileDraggedOntoTheOtherKindMovesNothing() {
+        let id = { (name: String) in self.shelf.rows[self.names.firstIndex(of: name)!].id }
+        XCTAssertNil(shelf.moving(id("A"), onto: id("y")))
+        XCTAssertNil(shelf.moving(id("y"), onto: id("B")))
+    }
+
+    func testATileGoneMidDragMovesNothing() {
+        XCTAssertNil(shelf.moving("podcast-999", onto: shelf.rows[0].id))
+        XCTAssertNil(shelf.moving(shelf.rows[0].id, onto: "podcast-999"))
+    }
+
     func testAFolderDroppedAmongPodcastsGoesLastInFolders() throws {
         try drag([0], to: 5)
         XCTAssertEqual(names, ["B", "A", "x", "y", "z"])

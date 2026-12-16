@@ -196,8 +196,11 @@ final class FolderUITests: XCTestCase {
                                          test: String = #function, file: StaticString = #filePath, line: UInt = #line) {
         // The row's button: other elements carrying its name, such as its title, may
         // have no point to press, and asking whether they are hittable fails the test.
-        let row = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", podcast, podcast + ","))
-            .firstMatch
+        // A button can match with an empty frame too, so the one pressed is on screen.
+        let rows = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", podcast, podcast + ","))
+        let onScreen = { () -> XCUIElement? in
+            rows.allElementsBoundByIndex.first { !$0.frame.isEmpty && app.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        }
         let unsubscribe = app.buttons["Unsubscribe"]
         let shelf = app.buttons["Shelf 3"]
         // A menu scrolled out of view of Shelf 3 is still open: only its own items say so.
@@ -212,8 +215,12 @@ final class FolderUITests: XCTestCase {
                 if episode.exists { app.navigationBars.buttons.firstMatch.tap() }
                 // Below a long list of folders, the row is off screen until scrolled to,
                 // and a missed drag can scroll it away again.
-                for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
-                XCTAssertTrue(row.waitForExistence(timeout: 5), file: file, line: line)
+                _ = waitUntil(timeout: 2) { onScreen() != nil }
+                for _ in 0..<4 where onScreen() == nil { app.swipeUp() }
+                guard let row = onScreen() else {
+                    XCTFail("no \(podcast) on screen: \(rows.debugDescription)", file: file, line: line)
+                    return
+                }
                 row.press(forDuration: 1.0)
                 XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), file: file, line: line)
             }
@@ -227,7 +234,7 @@ final class FolderUITests: XCTestCase {
                 .press(forDuration: 0.05,
                        thenDragTo: origin.withOffset(CGVector(dx: x, dy: app.buttons["Tech"].frame.midY)),
                        withVelocity: .fast, thenHoldForDuration: 0)
-            XCTAssertTrue(row.exists || menuOpen(), "the drag picked a folder", file: file, line: line)
+            XCTAssertTrue(rows.firstMatch.exists || menuOpen(), "the drag picked a folder", file: file, line: line)
         }
         XCTAssertTrue(waitUntil { unsubscribe.isHittable }, "the menu didn't scroll", file: file, line: line)
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "cover loads")], timeout: 6)

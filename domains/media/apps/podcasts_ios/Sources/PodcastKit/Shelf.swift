@@ -28,6 +28,10 @@ extension Shelf {
         case folder(Entry)
         case podcast(Podcast)
 
+        var isFolder: Bool {
+            if case .folder = self { true } else { false }
+        }
+
         public var id: String {
             switch self {
             case .folder(let entry): "folder-\(entry.id)"
@@ -48,6 +52,17 @@ extension Shelf {
     }
 }
 
+extension Shelf {
+    /// The grid's drag: the row `id` takes `target`'s place. Nil when either
+    /// row is gone or they differ in kind, since folders always come first.
+    public func moving(_ id: String, onto target: String) -> (folders: [Int64], unfiled: [Int64])? {
+        guard let from = rows.firstIndex(where: { $0.id == id }),
+              let to = rows.firstIndex(where: { $0.id == target }),
+              rows[from].isFolder == rows[to].isFolder else { return nil }
+        return moving([from], to: to > from ? to + 1 : to)
+    }
+}
+
 extension Array {
     /// SwiftUI's `onMove` arithmetic, as a value.
     public func moving(_ offsets: IndexSet, to destination: Int) -> Self {
@@ -55,5 +70,17 @@ extension Array {
         var rest = enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
         rest.insert(contentsOf: picked, at: destination - offsets.count(in: 0..<destination))
         return rest
+    }
+}
+
+extension [Shelf.Row] {
+    /// The rows VoiceOver can move `id` past: its neighbours of the same kind.
+    public func neighbours(of id: String) -> (earlier: String?, later: String?) {
+        guard let index = firstIndex(where: { $0.id == id }) else { return (nil, nil) }
+        let kin = { (other: Int) -> String? in
+            guard indices.contains(other), self[other].isFolder == self[index].isFolder else { return nil }
+            return self[other].id
+        }
+        return (kin(index - 1), kin(index + 1))
     }
 }
