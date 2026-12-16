@@ -21,6 +21,7 @@ struct SoundView: View {
             } footer: {
                 Text("Plays under an episode, so you can hear both.")
             }
+            .rowsOverBackground()
             Section {
                 SoundTimerMenu()
                 Button {
@@ -33,6 +34,7 @@ struct SoundView: View {
                 .disabled(!sound.isPlaying && sound.mix.isSilent)
                 .accessibilityIdentifier("sound-play")
             }
+            .rowsOverBackground()
         }
         .tabBackground()
         .navigationTitle("Sound")

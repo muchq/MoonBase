@@ -60,7 +60,7 @@ struct FolderView: View {
                             }
                     }
                     .onMove { model.reorderPodcasts((entry?.podcasts ?? []).map(\.id).moving($0, to: $1)) }
-                    .listRowBackground(model.background == .none ? nil : Color.clear)
+                    .rowsOverBackground()
                 }
                 .listStyle(.plain)
             }

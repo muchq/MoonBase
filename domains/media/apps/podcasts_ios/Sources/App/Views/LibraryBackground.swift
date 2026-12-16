@@ -51,6 +51,9 @@ extension View {
     /// its own, held still while another tab shows.
     func tabBackground() -> some View { modifier(TabBackground()) }
 
+    /// List rows, clear over a background so it shows through; the scrim keeps them readable.
+    func rowsOverBackground() -> some View { modifier(RowsOverBackground()) }
+
     /// Holds the library's animation still while this sheet is up.
     func coversLibrary() -> some View { modifier(CoversLibrary()) }
 }
@@ -63,6 +66,14 @@ private struct TabBackground: ViewModifier {
         content
             .scrollContentBackground(choice == .none ? .automatic : .hidden)
             .background { LibraryBackground(choice: choice) }
+    }
+}
+
+private struct RowsOverBackground: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.listRowBackground(model.background == .none ? nil : Color.clear)
     }
 }
 

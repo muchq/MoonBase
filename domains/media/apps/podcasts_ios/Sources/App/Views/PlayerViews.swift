@@ -222,6 +222,7 @@ struct UpNextView: View {
                 for index in offsets { model.player.removeFromUpNext(episodes[index].id) }
             }
             .onMove { model.player.moveUpNext(from: $0, to: $1) }
+            .rowsOverBackground()
         }
         .overlay {
             if episodes.isEmpty {

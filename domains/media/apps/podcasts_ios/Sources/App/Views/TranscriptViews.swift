@@ -199,8 +199,7 @@ struct TranscriptSearchView: View {
                         .buttonStyle(.plain)
                 }
             }
-            // Plain rows are opaque; clear, like the library's, over a background.
-            .listRowBackground(model.background == .none ? nil : Color.clear)
+            .rowsOverBackground()
         }
         .listStyle(.plain)
         .tabBackground()
