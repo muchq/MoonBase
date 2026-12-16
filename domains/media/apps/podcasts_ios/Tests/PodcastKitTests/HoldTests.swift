@@ -32,4 +32,26 @@ final class HoldTests: XCTestCase {
         hold.run { runs += 1 }
         XCTAssertEqual(runs, 2)
     }
+
+    /// A menu that opens while the last one is still closing holds its own actions.
+    func testAHoldBegunTwiceWaitsForBothEnds() async {
+        let hold = Hold()
+        var ran = false
+        hold.begin()
+        hold.begin()
+        hold.end()
+        hold.run { ran = true }
+        XCTAssertFalse(ran)
+        hold.end()
+        XCTAssertTrue(ran)
+    }
+
+    func testAnActionRunByAHeldActionRunsInTheSameEnd() async {
+        let hold = Hold()
+        var ran = false
+        hold.begin()
+        hold.run { hold.run { ran = true } }
+        hold.end()
+        XCTAssertTrue(ran)
+    }
 }
