@@ -266,11 +266,10 @@ final class FolderUITests: XCTestCase {
         if app.buttons["Cancel"].exists {
             app.buttons["Cancel"].tap()
         } else {
-            // Above the tab bar, which a tap there would switch away from the list.
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82)).tap()
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
         }
         XCTAssertTrue(waitUntil { !text("Its episodes, downloads and listening history go too.", in: app).exists })
-        XCTAssertTrue(text("Slow Cooking", in: app).isHittable)
+        XCTAssertNotNil(onScreen("Slow Cooking", in: app))
     }
 
     func testLongPressingAFolderOffersItsActions() {
@@ -347,12 +346,15 @@ final class FolderUITests: XCTestCase {
     }
 
     /// A row's text, alone or as the start of the row's combined label.
-    /// A podcast's button with its middle on screen and clear of the tab bar. Other
-    /// elements carrying its name may have no point to press, and asking whether
-    /// they are hittable fails the test; a button can match with an empty frame.
+    /// A podcast's button with its middle on screen, clear of the tab bar and the
+    /// mini player. Other elements carrying its name may have no point to press,
+    /// and asking whether they are hittable fails the test; a button can match
+    /// with an empty frame.
     private func onScreen(_ podcast: String, in app: XCUIApplication) -> XCUIElement? {
-        let bar = app.tabBars.firstMatch
-        let bottom = bar.exists ? bar.frame.minY : app.frame.maxY
+        let bar = app.tabBars.firstMatch, mini = app.staticTexts["mini-player-title"]
+        var bottom = bar.exists ? bar.frame.minY : app.frame.maxY
+        // The title sits about 15pt below the capsule's top edge.
+        if mini.exists { bottom = min(bottom, mini.frame.minY - 20) }
         return app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", podcast, podcast + ","))
             .allElementsBoundByIndex.first {
                 !$0.frame.isEmpty && app.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) && $0.frame.midY < bottom
