@@ -479,11 +479,10 @@ final class AppModel {
         try? await transcripts.prefetch(downloadedEpisodes() + pendingDownloads())
     }
 
-    /// The episode's downloaded file, when this phone can transcribe it.
-    func transcribableFile(for episode: Episode) -> URL? {
-        guard SpeechTranscription.isAvailable else { return nil }
-        let url = downloads.playableURL(for: episode)
-        return url.isFileURL ? url : nil
+    /// Read fresh: a download can finish while the transcript screen is up.
+    func transcribeOffer(for episode: Episode) -> TranscribeOffer {
+        let url = downloads.playableURL(for: self.episode(id: episode.id) ?? episode)
+        return TranscribeOffer(speech: SpeechTranscription.isAvailable, file: url.isFileURL ? url : nil)
     }
 
     func transcribe(_ episode: Episode, file: URL) async throws -> Transcript? {

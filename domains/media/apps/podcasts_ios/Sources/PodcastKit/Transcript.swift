@@ -255,12 +255,26 @@ public struct Transcripts: Sendable {
     }
 
     /// A downloaded episode, transcribed on the device because someone asked.
-    /// Nil when nothing was heard, which stores nothing. A publisher's
+    /// Nil when nothing was heard, which stores nothing, as does a cancelled
+    /// run. A publisher's
     /// transcript that landed meanwhile is kept and returned instead.
     public func transcribe(_ episode: Episode, file: URL, with transcriber: some Transcriber) async throws -> Transcript? {
         let heard = try await transcriber.cues(for: file)
+        // Cancelled, what was heard is partial.
+        try Task.checkCancellation()
         guard !heard.isEmpty else { return nil }
         try library.saveTranscript(heard, episodeID: episode.id, source: .onDevice)
         return try library.transcript(episodeID: episode.id)
+    }
+}
+
+/// What an episode without a publisher transcript can offer.
+public enum TranscribeOffer: Equatable, Sendable {
+    case none, download, transcribe(URL)
+
+    /// Without speech recognition a download wouldn't help, so nothing is offered.
+    public init(speech: Bool, file: URL?) {
+        guard speech else { self = .none; return }
+        self = file.map(Self.transcribe) ?? .download
     }
 }

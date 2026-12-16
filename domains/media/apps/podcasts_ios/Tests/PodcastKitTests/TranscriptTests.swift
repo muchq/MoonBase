@@ -547,6 +547,19 @@ final class TranscriptsTests: XCTestCase {
         XCTAssertNil(try library.transcriptSource(episodeID: episode.id))
     }
 
+    /// Leaving the transcript stops the run; what was heard so far is partial.
+    func testACancelledTranscriptionStoresNothing() async throws {
+        let episode = try episodes(["a": nil])[0]
+        let transcriber = FakeTranscriber(cues: [Cue(start: 0, end: 2, text: "half")]) {
+            withUnsafeCurrentTask { $0?.cancel() }
+        }
+        do {
+            _ = try await transcripts.transcribe(episode, file: file, with: transcriber)
+            XCTFail("expected a throw")
+        } catch is CancellationError {}
+        XCTAssertNil(try library.transcriptSource(episodeID: episode.id))
+    }
+
     /// Speech that ends after the publisher's arrived gives way to it.
     func testAPublisherTranscriptThatLandsMidTranscriptionWins() async throws {
         let episode = try episodes(["a": nil])[0]
@@ -593,5 +606,24 @@ final class FakeTranscriber: Transcriber, @unchecked Sendable {
         try during()
         if failing.contains(file) { throw URLError(.cannotDecodeContentData) }
         return cues
+    }
+}
+
+/// What the No Transcript screen offers.
+final class TranscribeOfferTests: XCTestCase {
+    private let file = URL(fileURLWithPath: "/tmp/episode.mp3")
+
+    func testADownloadedEpisodeCanBeTranscribed() {
+        XCTAssertEqual(TranscribeOffer(speech: true, file: file), .transcribe(file))
+    }
+
+    func testAnEpisodeNotDownloadedAsksForTheDownload() {
+        XCTAssertEqual(TranscribeOffer(speech: true, file: nil), .download)
+    }
+
+    /// No download fixes a phone without speech recognition.
+    func testWithoutSpeechNothingIsOffered() {
+        XCTAssertEqual(TranscribeOffer(speech: false, file: file), .none)
+        XCTAssertEqual(TranscribeOffer(speech: false, file: nil), .none)
     }
 }

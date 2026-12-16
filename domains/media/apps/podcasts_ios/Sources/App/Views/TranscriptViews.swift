@@ -7,6 +7,8 @@ struct TranscriptView: View {
     @Environment(AppModel.self) private var model
     let episode: Episode
     @State private var state = LoadState.loading
+    /// The download being transcribed; leaving the screen cancels the run.
+    @State private var transcribing: URL?
 
     private enum LoadState {
         case loading, missing, transcribing, failed(String), loaded(Transcript)
@@ -20,15 +22,9 @@ struct TranscriptView: View {
             case .loading:
                 ProgressView()
             case .missing:
-                Missing(file: model.transcribableFile(for: episode)) { file in
+                Missing(offer: model.transcribeOffer(for: episode)) { file in
+                    transcribing = file
                     state = .transcribing
-                    Task {
-                        do {
-                            state = try await model.transcribe(episode, file: file).map(LoadState.loaded) ?? .failed("No speech was heard.")
-                        } catch {
-                            state = .failed(error.localizedDescription)
-                        }
-                    }
                 }
             case .transcribing:
                 ProgressView("Transcribing…")
@@ -60,23 +56,32 @@ struct TranscriptView: View {
                 state = .failed(error.localizedDescription)
             }
         }
+        .task(id: transcribing) {
+            guard let file = transcribing else { return }
+            do {
+                state = try await model.transcribe(episode, file: file).map(LoadState.loaded) ?? .failed("No speech was heard.")
+            } catch is CancellationError {
+            } catch {
+                state = .failed(error.localizedDescription)
+            }
+        }
     }
 }
 
 /// No publisher transcript: one can be made on this iPhone from the
 /// download, only when asked, since most are never read.
 private struct Missing: View {
-    let file: URL?
+    let offer: TranscribeOffer
     let transcribe: (URL) -> Void
 
     var body: some View {
         ContentUnavailableView {
             Label("No Transcript", systemImage: "text.quote")
         } description: {
-            Text(file == nil ? "The publisher doesn't provide one. Download the episode to transcribe it on this iPhone."
-                             : "The publisher doesn't provide one.")
+            Text(offer == .download ? "The publisher doesn't provide one. Download the episode to transcribe it on this iPhone."
+                                    : "The publisher doesn't provide one.")
         } actions: {
-            if let file {
+            if case .transcribe(let file) = offer {
                 Button("Transcribe on This iPhone") { transcribe(file) }.buttonStyle(.borderedProminent)
             }
         }
