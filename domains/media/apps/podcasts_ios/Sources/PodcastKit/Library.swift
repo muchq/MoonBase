@@ -482,9 +482,11 @@ public final class Library: @unchecked Sendable {
 
     // MARK: transcripts
 
-    /// Replaces whatever the episode had.
+    /// Replaces whatever the episode had, except that an on-device
+    /// transcript never replaces the publisher's.
     public func saveTranscript(_ cues: [Cue], episodeID: Int64, source: TranscriptSource) throws {
         try db.transaction {
+            if source == .onDevice, try transcriptSource(episodeID: episodeID) == .publisher { return }
             try db.run("DELETE FROM transcript WHERE episode_id = ?", [.int(episodeID)])
             try db.run("INSERT INTO transcript(episode_id, source) VALUES (?, ?)", [.int(episodeID), .text(source.rawValue)])
             for cue in cues {

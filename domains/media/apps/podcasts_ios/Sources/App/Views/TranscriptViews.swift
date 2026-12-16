@@ -21,7 +21,7 @@ struct TranscriptView: View {
                 ProgressView()
             case .missing:
                 ContentUnavailableView("No Transcript", systemImage: "text.quote",
-                                       description: Text("The publisher doesn't provide one for this episode."))
+                                       description: Text("The publisher doesn't provide one. Downloaded episodes are transcribed on this iPhone."))
             case .failed(let message):
                 ContentUnavailableView("Couldn't Load the Transcript", systemImage: "wifi.exclamationmark",
                                        description: Text(message))
@@ -32,6 +32,11 @@ struct TranscriptView: View {
                 TimelineView(.animation(minimumInterval: 0.5, paused: !playing)) { _ in
                     CueList(transcript: transcript, current: model.player.cueIndex(in: transcript)) {
                         model.play(episode, from: $0.start)
+                    }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    if transcript.source == .onDevice {
+                        Text("Transcribed on this iPhone").font(.footnote).foregroundStyle(.secondary).padding(8)
                     }
                 }
             }

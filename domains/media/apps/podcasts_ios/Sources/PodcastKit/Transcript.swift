@@ -192,8 +192,13 @@ public struct TranscriptFetcher: Sendable {
     }
 }
 
-/// What the app opens: the stored transcript, else the publisher's, stored
-/// once fetched.
+/// Speech to cues, from an audio file on the device.
+public protocol Transcriber: Sendable {
+    func cues(for file: URL) async throws -> [Cue]
+}
+
+/// What the app opens: the publisher's transcript, stored once fetched,
+/// else one made on the device. The publisher's always wins.
 public struct Transcripts: Sendable {
     private let library: Library
     private let fetcher: TranscriptFetcher
@@ -204,13 +209,25 @@ public struct Transcripts: Sendable {
     }
 
     /// Links come from the library, not `episode`, which can predate the
-    /// refresh that added them.
+    /// refresh that added them. An on-device transcript opens offline, and
+    /// gives way once the publisher's can be fetched. One that heard nothing
+    /// opens as none.
     public func load(_ episode: Episode) async throws -> Transcript? {
-        if let stored = try library.transcript(episodeID: episode.id) { return stored }
-        let links = try library.episode(id: episode.id)?.transcripts ?? episode.transcripts
-        guard let cues = try await fetcher.fetch(links) else { return nil }
+        let stored = try library.transcript(episodeID: episode.id).flatMap { $0.cues.isEmpty ? nil : $0 }
+        if stored?.source == .publisher { return stored }
+        let cues: [Cue]?
+        do {
+            cues = try await fetcher.fetch(links(episode))
+        } catch let error where stored != nil && !(error is CancellationError) {
+            return stored
+        }
+        guard let cues else { return stored }
         try library.saveTranscript(cues, episodeID: episode.id, source: .publisher)
         return try library.transcript(episodeID: episode.id)
+    }
+
+    private func links(_ episode: Episode) throws -> [TranscriptLink] {
+        try library.episode(id: episode.id)?.transcripts ?? episode.transcripts
     }
 
     /// Ahead of opening, so downloaded episodes have theirs offline. An
@@ -219,13 +236,37 @@ public struct Transcripts: Sendable {
     public func prefetch(_ episodes: [Episode]) async throws {
         for episode in episodes {
             do {
-                guard try library.transcriptSource(episodeID: episode.id) == nil else { continue }
+                guard try library.transcriptSource(episodeID: episode.id) != .publisher else { continue }
                 _ = try await load(episode)
             } catch let error as URLError where error.code == .notConnectedToInternet {
                 throw error
             } catch is CancellationError {
                 throw CancellationError()
             } catch {}
+        }
+    }
+
+    /// Downloaded episodes the publisher has no transcript for, transcribed
+    /// on the device one at a time, in the order given. Episodes without a
+    /// file are skipped. One whose publisher can't be reached waits, since
+    /// theirs would replace this; one that fails is tried again next time.
+    public func transcribe(_ episodes: [Episode], files: (Episode) -> URL?, with transcriber: some Transcriber) async throws {
+        for episode in episodes {
+            try Task.checkCancellation()
+            guard let file = files(episode), try library.transcriptSource(episodeID: episode.id) == nil else { continue }
+            let published: [Cue]?
+            do { published = try await fetcher.fetch(links(episode)) } catch is CancellationError { throw CancellationError() } catch {
+                continue
+            }
+            if let published {
+                try library.saveTranscript(published, episodeID: episode.id, source: .publisher)
+                continue
+            }
+            let heard: [Cue]
+            do { heard = try await transcriber.cues(for: file) } catch is CancellationError { throw CancellationError() } catch {
+                continue
+            }
+            try library.saveTranscript(heard, episodeID: episode.id, source: .onDevice)
         }
     }
 }
