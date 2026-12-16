@@ -45,6 +45,7 @@ final class DrawnArtworkTests: XCTestCase {
 
         XCTAssertNil(drawn.image(art, side: 280))
         XCTAssertNotNil(drawn.image(art, side: 88))
+        XCTAssertNil(drawn.image(art, side: 89))
     }
 
     @MainActor func testTheLargestDrawnIsKept() async {
