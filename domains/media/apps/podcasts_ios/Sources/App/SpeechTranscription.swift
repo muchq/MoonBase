@@ -9,7 +9,7 @@ struct SpeechTranscription: Transcriber {
     /// Some older phones have no model at all.
     static var isAvailable: Bool { SpeechTranscriber.isAvailable }
 
-    func cues(for file: URL, progress: @escaping @Sendable (TranscribeProgress) -> Void) async throws -> [Cue] {
+    func cues(for file: URL, progress: @escaping @Sendable (TranscribeProgress) async -> Void) async throws -> [Cue] {
         let audio = try AVAudioFile(forReading: file)
         let duration = Double(audio.length) / audio.processingFormat.sampleRate
         let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current) ?? Locale(identifier: "en_US")
@@ -19,21 +19,24 @@ struct SpeechTranscription: Transcriber {
             let download = install.progress
             let watch = Task {
                 while !Task.isCancelled {
-                    progress(.preparing(download.fractionCompleted))
+                    await progress(.preparing(download.fractionCompleted))
                     try? await Task.sleep(for: .milliseconds(250))
                 }
             }
             defer { watch.cancel() }
             try await install.downloadAndInstall()
+            // Finished before transcribing reports, so the stages arrive in order.
+            watch.cancel()
+            await watch.value
         }
-        progress(.transcribing(duration > 0 ? 0 : nil))
+        await progress(.heard(through: 0, of: duration))
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         // Each final result is a phrase, with the stretch of audio it covers.
         async let heard = transcriber.results.reduce(into: [Cue]()) { cues, result in
             if let cue = Cue(heard: String(result.text.characters), start: result.range.start.seconds,
                              end: result.range.end.seconds, isFinal: result.isFinal) {
                 cues.append(cue)
-                progress(.heard(through: cue.end, of: duration))
+                await progress(.heard(through: cue.end, of: duration))
             }
         }
         do {

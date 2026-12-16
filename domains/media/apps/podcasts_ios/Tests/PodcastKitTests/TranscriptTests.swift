@@ -612,9 +612,9 @@ final class FakeTranscriber: Transcriber, @unchecked Sendable {
 
     var files: [URL] { lock.withLock { heard } }
 
-    func cues(for file: URL, progress: @escaping @Sendable (TranscribeProgress) -> Void) async throws -> [Cue] {
+    func cues(for file: URL, progress: @escaping @Sendable (TranscribeProgress) async -> Void) async throws -> [Cue] {
         lock.withLock { heard.append(file) }
-        reports.forEach(progress)
+        for report in reports { await progress(report) }
         try during()
         if failing.contains(file) { throw URLError(.cannotDecodeContentData) }
         return cues

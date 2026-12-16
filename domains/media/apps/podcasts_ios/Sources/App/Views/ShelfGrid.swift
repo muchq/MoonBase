@@ -101,11 +101,12 @@ struct ShelfGrid: View {
 
 /// A folder's first four covers, two by two, over its name.
 struct FolderTile: View {
+    @Environment(AppModel.self) private var model
     let entry: Shelf.Entry
 
     var body: some View {
         RoundedRectangle(cornerRadius: 12)
-            .fill(.quaternary)
+            .fill(.quaternary.opacity(model.folderOpacity))
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 VStack(spacing: 6) {

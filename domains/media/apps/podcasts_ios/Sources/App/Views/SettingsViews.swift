@@ -88,6 +88,13 @@ struct SettingsView: View {
                                 .accessibilityValue("\(Int((model.backgroundLook.dim * 100).rounded()))%")
                         }
                     }
+                    LabeledContent("Folders") {
+                        Slider(value: $model.folderOpacity, in: Library.folderOpacities) { editing in
+                            if !editing { model.keepFolderOpacity() }
+                        }
+                        .accessibilityIdentifier("settings-folder-opacity")
+                        .accessibilityValue("\(Int((model.folderOpacity * 100).rounded()))% opaque")
+                    }
                     if model.background == .photo {
                         LabeledContent("Blur") {
                             Slider(value: Binding(get: { model.backgroundLook.blur },
@@ -101,10 +108,11 @@ struct SettingsView: View {
                 Section {
                     Toggle("Auto-download new podcasts", isOn: $model.autoDownloadsNewPodcasts)
                     Toggle("Delete downloads once played", isOn: $model.deletesPlayedDownloads)
+                    Toggle("Delete transcripts with downloads", isOn: $model.deletesTranscriptsWithDownloads)
                 } header: {
                     Text("Downloads")
                 } footer: {
-                    Text("A podcast you add downloads its latest episode, then each new one; podcasts you have keep their own switch. Played downloads go once you move on, unless you downloaded them after playing.")
+                    Text("A podcast you add downloads its latest episode, then each new one; podcasts you have keep their own switch. Played downloads go once you move on, unless you downloaded them after playing. Transcripts made on your iPhone can't be made again without the download.")
                 }
                 Section("Library") {
                     Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }

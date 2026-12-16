@@ -7,9 +7,9 @@ struct TranscriptView: View {
     @Environment(AppModel.self) private var model
     let episode: Episode
     @State private var state = LoadState.loading
-    /// The download being transcribed; leaving the screen cancels the run.
+    /// The download being transcribed. The run is the app's: leaving the
+    /// screen stops only the waiting.
     @State private var transcribing: URL?
-    @State private var progress: TranscribeProgress?
 
     private enum LoadState {
         case loading, missing, transcribing, failed(String), loaded(Transcript)
@@ -28,11 +28,16 @@ struct TranscriptView: View {
                     state = .transcribing
                 }
             case .transcribing:
-                if let fraction = progress?.fraction {
-                    ProgressView(value: fraction) { Text(progress?.title ?? "") }
-                        .padding(.horizontal, 40)
+                let progress = model.transcriptions.progress[episode.id] ?? .transcribing(nil)
+                if let fraction = progress.fraction, let percent = progress.percent {
+                    ProgressView(value: fraction) {
+                        Text(progress.label)
+                    } currentValueLabel: {
+                        Text(percent)
+                    }
+                    .padding(.horizontal, 40)
                 } else {
-                    ProgressView(progress?.title ?? "Transcribing…")
+                    ProgressView(progress.label)
                 }
             case .failed(let message):
                 ContentUnavailableView("Couldn't Load the Transcript", systemImage: "wifi.exclamationmark",
@@ -56,6 +61,12 @@ struct TranscriptView: View {
         .navigationTitle("Transcript")
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            // Left mid-run and come back: the run is still going.
+            if let run = model.transcriptions.run(for: episode.id) {
+                state = .transcribing
+                await finish(run)
+                return
+            }
             do {
                 state = try await model.transcripts.load(episode).map(LoadState.loaded) ?? .missing
             } catch {
@@ -64,22 +75,16 @@ struct TranscriptView: View {
         }
         .task(id: transcribing) {
             guard let file = transcribing else { return }
-            progress = nil
-            // Reports come from wherever the speech framework runs; the stream
-            // brings them here, and ends with the run.
-            let (reports, report) = AsyncStream.makeStream(of: TranscribeProgress.self, bufferingPolicy: .bufferingNewest(1))
-            let shown = Task { for await next in reports { progress = .advancing(progress, to: next) } }
-            defer {
-                report.finish()
-                shown.cancel()
-            }
-            do {
-                state = try await model.transcribe(episode, file: file) { report.yield($0) }
-                    .map(LoadState.loaded) ?? .failed("No speech was heard.")
-            } catch is CancellationError {
-            } catch {
-                state = .failed(error.localizedDescription)
-            }
+            await finish(model.transcribe(episode, file: file))
+        }
+    }
+
+    private func finish(_ run: Task<Transcript?, Error>) async {
+        do {
+            state = try await run.value.map(LoadState.loaded) ?? .failed("No speech was heard.")
+        } catch is CancellationError {
+        } catch {
+            state = .failed(error.localizedDescription)
         }
     }
 }

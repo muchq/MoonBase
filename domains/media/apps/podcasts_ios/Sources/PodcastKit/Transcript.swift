@@ -203,7 +203,7 @@ public struct TranscriptFetcher: Sendable {
 
 /// Speech to cues, from an audio file on the device.
 public protocol Transcriber: Sendable {
-    func cues(for file: URL, progress: @escaping @Sendable (TranscribeProgress) -> Void) async throws -> [Cue]
+    func cues(for file: URL, progress: @escaping @Sendable (TranscribeProgress) async -> Void) async throws -> [Cue]
 }
 
 /// What the app opens: the publisher's transcript, stored once fetched,
@@ -259,7 +259,7 @@ public struct Transcripts: Sendable {
     /// run. A publisher's
     /// transcript that landed meanwhile is kept and returned instead.
     public func transcribe(_ episode: Episode, file: URL, with transcriber: some Transcriber,
-                           progress: @escaping @Sendable (TranscribeProgress) -> Void = { _ in }) async throws -> Transcript? {
+                           progress: @escaping @Sendable (TranscribeProgress) async -> Void = { _ in }) async throws -> Transcript? {
         let heard = try await transcriber.cues(for: file, progress: progress)
         // Cancelled, what was heard is partial.
         try Task.checkCancellation()

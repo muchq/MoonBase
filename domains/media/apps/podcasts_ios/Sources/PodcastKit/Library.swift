@@ -416,7 +416,8 @@ public final class Library: @unchecked Sendable {
     }
 
     /// Forgets the download and the request for it, so nothing fetches it
-    /// again. Returns the file, if there was one, for the caller to delete.
+    /// again, and the transcript too where Settings says so. Returns the
+    /// file, if there was one, for the caller to delete.
     @discardableResult
     public func removeDownload(episodeID: Int64) throws -> String? {
         try db.transaction {
@@ -426,6 +427,9 @@ public final class Library: @unchecked Sendable {
                     download_file = NULL, download_bytes = NULL, downloaded_at = NULL
                 WHERE id = ?
                 """, [.int(episodeID)])
+            if file != nil, try setting(Self.transcriptsWithDownloadsKey) == "1" {
+                try db.run("DELETE FROM transcript WHERE episode_id = ?", [.int(episodeID)])
+            }
             return file
         }
     }

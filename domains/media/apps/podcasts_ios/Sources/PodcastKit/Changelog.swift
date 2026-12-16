@@ -7,7 +7,11 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
-        Release(version: "0.1.24", notes: ["Transcribing on your iPhone shows how far along it is."]),
+        Release(version: "0.1.24", notes: [
+            "Transcribing on your iPhone shows how far along it is, and keeps going if you leave the transcript.",
+            "Settings sets how solid folders look.",
+            "Settings can delete an episode's transcript along with its download.",
+        ]),
         Release(version: "0.1.23", notes: ["In grid view, press and drag a cover or folder to reorder it."]),
         Release(version: "0.1.22", notes: ["A podcast opened from the grid shows its cover right away."]),
         Release(version: "0.1.21", notes: ["A downloaded episode without a publisher transcript can be transcribed on your iPhone. The publisher's replaces it if one appears."]),

@@ -12,6 +12,7 @@ final class AppModel {
     let search: Search
     let downloads: Downloads
     let transcripts: Transcripts
+    let transcriptions: Transcriptions
     private(set) var podcasts: [Podcast] = []
     private(set) var folders: [Folder] = []
     private(set) var isRefreshing = false
@@ -37,6 +38,8 @@ final class AppModel {
     /// How far the background is held back behind the rows. Live while a
     /// slider moves; `keepBackgroundLook` saves it.
     var backgroundLook = BackgroundLook()
+    /// Settings: how solid folder tiles are. Kept once the slider lets go.
+    var folderOpacity = 1.0
     /// Which part of the photo shows.
     var photoFraming = PhotoFraming() {
         didSet { try? library.setPhotoFraming(photoFraming) }
@@ -80,6 +83,7 @@ final class AppModel {
             fatalError("Cannot open the library: \(error)")
         }
         backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
+        folderOpacity = (try? library.folderOpacity()) ?? 1
         photoFraming = (try? library.photoFraming()) ?? PhotoFraming()
         // Episodes can be downloaded again; they don't belong in a backup.
         var values = URLResourceValues()
@@ -91,6 +95,7 @@ final class AppModel {
         fetcher = FeedFetcher(client: client)
         search = Search(directory: PodcastDirectory(client: client))
         transcripts = Transcripts(library: library, client: client)
+        transcriptions = Transcriptions(transcripts: transcripts, transcriber: SpeechTranscription())
         // AVEngine delivers these on the main queue.
         engine.onTick = { [weak self] in MainActor.assumeIsolated { self?.tick() } }
         engine.onFinish = { [weak self] in MainActor.assumeIsolated { self?.didFinish() } }
@@ -402,6 +407,20 @@ final class AppModel {
 
     func keepBackgroundLook() { try? library.setBackgroundLook(backgroundLook) }
 
+    func keepFolderOpacity() { try? library.setFolderOpacity(folderOpacity) }
+
+    /// Settings: deleting a download deletes its episode's transcript too.
+    var deletesTranscriptsWithDownloads: Bool {
+        get {
+            _ = revision
+            return (try? library.deletesTranscriptsWithDownloads()) ?? false
+        }
+        set {
+            try? library.setDeletesTranscriptsWithDownloads(newValue)
+            revision += 1
+        }
+    }
+
     /// Keeps the app's own copy of a photo from the photo library and shows it.
     func setBackgroundPhoto(_ data: Data) {
         do {
@@ -485,9 +504,8 @@ final class AppModel {
         return TranscribeOffer(speech: SpeechTranscription.isAvailable, file: url.isFileURL ? url : nil)
     }
 
-    func transcribe(_ episode: Episode, file: URL,
-                    progress: @escaping @Sendable (TranscribeProgress) -> Void) async throws -> Transcript? {
-        try await transcripts.transcribe(episode, file: file, with: SpeechTranscription(), progress: progress)
+    func transcribe(_ episode: Episode, file: URL) -> Task<Transcript?, Error> {
+        transcriptions.start(episode, file: file)
     }
 
     // MARK: playback
