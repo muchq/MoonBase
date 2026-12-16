@@ -47,6 +47,29 @@ final class LibraryGridUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Tech, folder, 3 podcasts"].exists)
     }
 
+    /// A folder tile's long-press menu renames it.
+    func testAFolderTilesMenuRenamesIt() {
+        let app = launchGrid()
+
+        app.buttons["News, folder, 3 podcasts"].press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Delete Folder"].waitForExistence(timeout: 5))
+        app.buttons["Rename"].tap()
+        XCTAssertTrue(app.alerts["Rename Folder"].waitForExistence(timeout: 5))
+    }
+
+    /// Visiting a podcast takes every tile off screen and back without moving
+    /// one; their menus still open.
+    func testAGridMenuOpensAfterVisitingAPodcast() {
+        let app = launchGrid()
+
+        app.buttons["Night Sky"].tap()
+        XCTAssertTrue(app.navigationBars["Night Sky"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Night Sky"].waitForExistence(timeout: 5))
+        app.buttons["Night Sky"].press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Unsubscribe"].waitForExistence(timeout: 5))
+    }
+
     private func launchGrid() -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo", "-noAnimations"]

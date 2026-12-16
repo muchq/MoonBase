@@ -151,6 +151,16 @@ final class FolderUITests: XCTestCase {
         assertScrolledMenuHolds(app)
     }
 
+    /// A phone redraws the shelf as covers load and episodes download; an open
+    /// menu stays put through it.
+    func testAScrolledGridMenuStaysScrolledWhileTheShelfRedraws() {
+        let app = launch(["-demoFolders", "12", "-demoRedraw"])
+        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        app.buttons["library-menu"].tap()
+        app.buttons["View as Grid"].tap()
+        assertScrolledMenuHolds(app, on: "Slow Cooking")
+    }
+
     /// The mini-player ticks once a second while an episode is loaded, playing or not.
     func testAScrolledGridMenuStaysScrolledUnderTheMiniPlayer() {
         let app = launch(["-demoFolders", "12", "-artworkDelay"])
@@ -189,7 +199,11 @@ final class FolderUITests: XCTestCase {
         let shelf = app.buttons["Shelf 3"]
         // A synthesized drag sometimes closes the menu instead; that is setup, not the
         // behavior under test, so it is retried.
+        let episode = app.buttons["episode-row"].firstMatch
         for _ in 0..<3 where !shelf.exists {
+            // A missed drag can lift as a tap and open the podcast, whose page
+            // lists episodes; come back.
+            if episode.exists { app.navigationBars.buttons.firstMatch.tap() }
             // Below a long list of folders, the row is off screen until scrolled to,
             // and a missed drag can scroll it away again.
             for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
