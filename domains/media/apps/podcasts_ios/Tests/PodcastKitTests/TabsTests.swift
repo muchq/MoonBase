@@ -42,4 +42,14 @@ final class TabsTests: XCTestCase {
         try library.setSetting("tabs", to: "podcasts,radio,downloads")
         XCTAssertEqual(try library.tabs(), [.podcasts, .downloads])
     }
+
+    /// A tab from a newer version survives a change made by this one, so it's
+    /// still there after upgrading again.
+    func testAnUnknownTabSurvivesAChange() throws {
+        try library.setSetting("tabs", to: "podcasts,radio,downloads")
+        try library.setTab(.transcripts, shown: true)
+        try library.setTab(.downloads, shown: false)
+        let saved = try XCTUnwrap(library.setting("tabs")).split(separator: ",").map(String.init)
+        XCTAssertEqual(Set(saved), ["podcasts", "radio", "transcripts"])
+    }
 }
