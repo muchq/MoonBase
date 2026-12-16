@@ -69,11 +69,11 @@ struct ShelfMenus: UIViewRepresentable {
         private weak var anchor: UIView?
         private weak var scrollView: UIScrollView?
         private lazy var interaction = UIContextMenuInteraction(delegate: self)
-        private lazy var drag = {
-            let drag = UIDragInteraction(delegate: self)
+        private lazy var lift = {
+            let lift = UIDragInteraction(delegate: self)
             // Off by default on iPhone.
-            drag.isEnabled = true
-            return drag
+            lift.isEnabled = true
+            return lift
         }()
         private lazy var drop = UIDropInteraction(delegate: self)
         private var drag = GridDrag()
@@ -87,13 +87,13 @@ struct ShelfMenus: UIViewRepresentable {
             while let next = view, !(next is UIScrollView) { view = next.superview }
             guard let found = view as? UIScrollView, found !== scrollView else { return }
             detach()
-            for added in [interaction, drag, drop] as [any UIInteraction] { found.addInteraction(added) }
+            for added in [interaction, lift, drop] as [any UIInteraction] { found.addInteraction(added) }
             scrollView = found
         }
 
         /// A menu taken down with its interaction may never say it ended.
         func detach() {
-            for added in [interaction, drag, drop] as [any UIInteraction] { scrollView?.removeInteraction(added) }
+            for added in [interaction, lift, drop] as [any UIInteraction] { scrollView?.removeInteraction(added) }
             scrollView = nil
             endDrag()
             hold.release()
