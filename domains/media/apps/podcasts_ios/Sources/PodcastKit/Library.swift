@@ -416,10 +416,11 @@ public final class Library: @unchecked Sendable {
     }
 
     /// Forgets the download and the request for it, so nothing fetches it
-    /// again, and the transcript too where Settings says so. Returns the
-    /// file, if there was one, for the caller to delete.
+    /// again, and the transcript too where Settings says so, unless
+    /// `keepingTranscript`: a file found missing wasn't deleted by the user.
+    /// Returns the file, if there was one, for the caller to delete.
     @discardableResult
-    public func removeDownload(episodeID: Int64) throws -> String? {
+    public func removeDownload(episodeID: Int64, keepingTranscript: Bool = false) throws -> String? {
         try db.transaction {
             let file = try db.query("SELECT download_file FROM episode WHERE id = ?", [.int(episodeID)]).first?.string("download_file")
             try db.run("""
@@ -427,7 +428,7 @@ public final class Library: @unchecked Sendable {
                     download_file = NULL, download_bytes = NULL, downloaded_at = NULL
                 WHERE id = ?
                 """, [.int(episodeID)])
-            if file != nil, try setting(Self.transcriptsWithDownloadsKey) == "1" {
+            if file != nil, !keepingTranscript, try deletesTranscriptsWithDownloads() {
                 try db.run("DELETE FROM transcript WHERE episode_id = ?", [.int(episodeID)])
             }
             return file
@@ -462,6 +463,11 @@ public final class Library: @unchecked Sendable {
     public func deletesPlayedDownloads() throws -> Bool { try flag(Self.deletePlayedKey) }
     public func setDeletesPlayedDownloads(_ on: Bool) throws { try setFlag(Self.deletePlayedKey, on) }
 
+    /// Whether deleting a download deletes the episode's stored transcript too.
+    public func deletesTranscriptsWithDownloads() throws -> Bool { try flag(Self.transcriptsWithDownloadsKey) }
+    public func setDeletesTranscriptsWithDownloads(_ on: Bool) throws { try setFlag(Self.transcriptsWithDownloadsKey, on) }
+
+    private static let transcriptsWithDownloadsKey = "transcripts_with_downloads"
     private static let autoDownloadNewKey = "auto_download_new"
     private static let deletePlayedKey = "delete_played"
 

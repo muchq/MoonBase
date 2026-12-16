@@ -37,6 +37,29 @@ final class TranscribeProgressTests: XCTestCase {
     }
 }
 
+/// #1888: the bar never moves back.
+final class TranscribeProgressOrderTests: XCTestCase {
+    func testALowerShareInTheSameStageKeepsTheHigher() {
+        XCTAssertEqual(TranscribeProgress.transcribing(0.4).after(.transcribing(0.5)), .transcribing(0.5))
+        XCTAssertEqual(TranscribeProgress.preparing(0.2).after(.preparing(0.3)), .preparing(0.3))
+        XCTAssertEqual(TranscribeProgress.transcribing(0.6).after(.transcribing(0.5)), .transcribing(0.6))
+    }
+
+    func testTranscribingFollowsPreparingFromZero() {
+        XCTAssertEqual(TranscribeProgress.transcribing(0).after(.preparing(0.9)), .transcribing(0))
+        XCTAssertEqual(TranscribeProgress.transcribing(0.1).after(nil), .transcribing(0.1))
+    }
+
+    func testPreparingNeverFollowsTranscribing() {
+        XCTAssertEqual(TranscribeProgress.preparing(0.9).after(.transcribing(0.2)), .transcribing(0.2))
+    }
+
+    func testAnUnknownShareKeepsAKnownOne() {
+        XCTAssertEqual(TranscribeProgress.transcribing(nil).after(.transcribing(0.5)), .transcribing(0.5))
+        XCTAssertEqual(TranscribeProgress.transcribing(0.5).after(.transcribing(nil)), .transcribing(0.5))
+    }
+}
+
 /// Runs owned by the app, not the screen that asked for them.
 @MainActor
 final class TranscriptionsTests: XCTestCase {

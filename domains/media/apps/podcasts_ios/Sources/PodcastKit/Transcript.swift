@@ -264,6 +264,8 @@ public struct Transcripts: Sendable {
         // Cancelled, what was heard is partial.
         try Task.checkCancellation()
         guard !heard.isEmpty else { return nil }
+        // Its download deleted meanwhile, saving it would undo that deletion.
+        if try library.deletesTranscriptsWithDownloads(), try library.episode(id: episode.id)?.download == nil { return nil }
         try library.saveTranscript(heard, episodeID: episode.id, source: .onDevice)
         return try library.transcript(episodeID: episode.id)
     }

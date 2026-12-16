@@ -538,6 +538,33 @@ final class TranscriptsTests: XCTestCase {
         XCTAssertEqual(seen.all, [.preparing(0.5), .transcribing(0.25), .transcribing(1)])
     }
 
+    /// With transcripts deleted along with downloads, one finished after its
+    /// download was deleted would undo that deletion.
+    func testATranscriptFinishedAfterItsDownloadWasDeletedIsDropped() async throws {
+        let episode = try episodes(["a": nil])[0]
+        try library.setDeletesTranscriptsWithDownloads(true)
+        try library.recordDownload(episodeID: episode.id, file: "a.mp3", bytes: 1, at: Date())
+        let library = library!
+        let transcriber = FakeTranscriber(cues: [Cue(start: 0, end: 2, text: "heard")]) {
+            _ = try library.removeDownload(episodeID: episode.id)
+        }
+        let made = try await transcripts.transcribe(episode, file: file, with: transcriber)
+        XCTAssertNil(made)
+        XCTAssertNil(try library.transcriptSource(episodeID: episode.id))
+    }
+
+    /// Keeping transcripts means keeping one finished after its download went.
+    func testWithTranscriptsKeptOneFinishedAfterItsDownloadWentIsKept() async throws {
+        let episode = try episodes(["a": nil])[0]
+        try library.recordDownload(episodeID: episode.id, file: "a.mp3", bytes: 1, at: Date())
+        let library = library!
+        let transcriber = FakeTranscriber(cues: [Cue(start: 0, end: 2, text: "heard")]) {
+            _ = try library.removeDownload(episodeID: episode.id)
+        }
+        let made = try await transcripts.transcribe(episode, file: file, with: transcriber)
+        XCTAssertEqual(made?.source, .onDevice)
+    }
+
     /// An episode that's all music: nothing to keep, so asking again is
     /// still possible.
     func testHearingNothingStoresNothing() async throws {

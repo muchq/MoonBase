@@ -24,6 +24,17 @@ public enum TranscribeProgress: Equatable, Sendable {
         fraction.map { "\(Int(($0 * 100).rounded(.down)))%" }
     }
 
+    /// This report as shown after `previous`: within a stage the share only
+    /// grows, and preparing never follows transcribing.
+    public func after(_ previous: Self?) -> Self {
+        switch (previous, self) {
+        case (.transcribing?, .preparing): previous!
+        case (.preparing(let old)?, .preparing(let new)), (.transcribing(let old)?, .transcribing(let new)):
+            if let old, new.map({ $0 < old }) ?? true { previous! } else { self }
+        default: self
+        }
+    }
+
     /// Speech heard up to `through` seconds of an episode `duration` long.
     public static func heard(through: TimeInterval, of duration: TimeInterval) -> Self {
         guard duration.isFinite, duration > 0, through.isFinite else { return .transcribing(nil) }
@@ -69,29 +80,6 @@ public final class Transcriptions {
     }
 
     private func report(_ report: TranscribeProgress, for id: Int64) {
-        if runs[id] != nil { progress[id] = report }
+        if runs[id] != nil { progress[id] = report.after(progress[id]) }
     }
-}
-
-extension Library {
-    /// How solid a folder's tile is, from clear to the system fill.
-    public static let folderOpacities: ClosedRange<Double> = 0...1
-
-    public func folderOpacity() throws -> Double {
-        try setting(Self.folderOpacityKey).flatMap(Double.init) ?? 1
-    }
-
-    public func setFolderOpacity(_ value: Double) throws {
-        try setSetting(Self.folderOpacityKey, to: "\(value.clamped(to: Self.folderOpacities))")
-    }
-
-    /// Whether deleting a download deletes the episode's stored transcript too.
-    public func deletesTranscriptsWithDownloads() throws -> Bool { try setting(Self.transcriptsWithDownloadsKey) == "1" }
-
-    public func setDeletesTranscriptsWithDownloads(_ on: Bool) throws {
-        try setSetting(Self.transcriptsWithDownloadsKey, to: on ? "1" : nil)
-    }
-
-    private static let folderOpacityKey = "folder_opacity"
-    static let transcriptsWithDownloadsKey = "transcripts_with_downloads"
 }

@@ -149,7 +149,7 @@ public final class Downloads {
             if files.fileExists(atPath: directory.appendingPathComponent(file).path) {
                 kept.insert(file)
             } else {
-                try library.removeDownload(episodeID: episode.id)
+                try library.removeDownload(episodeID: episode.id, keepingTranscript: true)
             }
         }
         for name in try files.contentsOfDirectory(atPath: directory.path) where !kept.contains(name) {
