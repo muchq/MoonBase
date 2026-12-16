@@ -71,8 +71,8 @@ public final class Transcriptions {
                 runs[id] = nil
                 progress[id] = nil
             }
-            return try await transcripts.transcribe(episode, file: file, with: transcriber) { [weak self] report in
-                await self?.report(report, for: id)
+            return try await transcripts.transcribe(episode, file: file, with: transcriber) { report in
+                await self.report(report, for: id)
             }
         }
         runs[id] = run
