@@ -194,7 +194,10 @@ final class FolderUITests: XCTestCase {
     /// is still there once anything slow has landed.
     private func assertScrolledMenuHolds(_ app: XCUIApplication, on podcast: String = "Morning Brief",
                                          test: String = #function, file: StaticString = #filePath, line: UInt = #line) {
-        let row = text(podcast, in: app)
+        // The row's button: other elements carrying its name, such as its title, may
+        // have no point to press, and asking whether they are hittable fails the test.
+        let row = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", podcast, podcast + ","))
+            .firstMatch
         let unsubscribe = app.buttons["Unsubscribe"]
         let shelf = app.buttons["Shelf 3"]
         // A menu scrolled out of view of Shelf 3 is still open: only its own items say so.
