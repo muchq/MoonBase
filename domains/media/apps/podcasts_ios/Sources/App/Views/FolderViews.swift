@@ -16,6 +16,7 @@ struct FolderRow: View {
                 .font(.title2).foregroundStyle(.tint)
                 .frame(width: 56, height: 56)
                 .background(.quaternary.opacity(model.folderOpacity), in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.secondary, lineWidth: 1))
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.folder.name).font(.headline).lineLimit(2)
                 Text(entry.podcasts.count == 1 ? "1 podcast" : "\(entry.podcasts.count) podcasts")

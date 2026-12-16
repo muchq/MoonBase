@@ -107,6 +107,8 @@ struct FolderTile: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 12)
             .fill(.quaternary.opacity(model.folderOpacity))
+            // The outline stays however clear the fill, so the grid keeps its shape.
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.secondary, lineWidth: 1))
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 VStack(spacing: 6) {
