@@ -15,6 +15,15 @@ public struct Cue: Equatable, Hashable, Sendable {
     }
 }
 
+extension Cue {
+    /// A speech recognizer's result as a line: only final ones, trimmed.
+    public init?(heard text: String, start: TimeInterval, end: TimeInterval, isFinal: Bool) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isFinal, !text.isEmpty else { return nil }
+        self.init(start: start, end: end, text: text)
+    }
+}
+
 public enum TranscriptSource: String, Sendable {
     case publisher
     case onDevice = "on_device"
@@ -210,10 +219,9 @@ public struct Transcripts: Sendable {
 
     /// Links come from the library, not `episode`, which can predate the
     /// refresh that added them. An on-device transcript opens offline, and
-    /// gives way once the publisher's can be fetched. One that heard nothing
-    /// opens as none.
+    /// gives way once the publisher's can be fetched.
     public func load(_ episode: Episode) async throws -> Transcript? {
-        let stored = try library.transcript(episodeID: episode.id).flatMap { $0.cues.isEmpty ? nil : $0 }
+        let stored = try library.transcript(episodeID: episode.id)
         if stored?.source == .publisher { return stored }
         let cues: [Cue]?
         do {
@@ -246,27 +254,13 @@ public struct Transcripts: Sendable {
         }
     }
 
-    /// Downloaded episodes the publisher has no transcript for, transcribed
-    /// on the device one at a time, in the order given. Episodes without a
-    /// file are skipped. One whose publisher can't be reached waits, since
-    /// theirs would replace this; one that fails is tried again next time.
-    public func transcribe(_ episodes: [Episode], files: (Episode) -> URL?, with transcriber: some Transcriber) async throws {
-        for episode in episodes {
-            try Task.checkCancellation()
-            guard let file = files(episode), try library.transcriptSource(episodeID: episode.id) == nil else { continue }
-            let published: [Cue]?
-            do { published = try await fetcher.fetch(links(episode)) } catch is CancellationError { throw CancellationError() } catch {
-                continue
-            }
-            if let published {
-                try library.saveTranscript(published, episodeID: episode.id, source: .publisher)
-                continue
-            }
-            let heard: [Cue]
-            do { heard = try await transcriber.cues(for: file) } catch is CancellationError { throw CancellationError() } catch {
-                continue
-            }
-            try library.saveTranscript(heard, episodeID: episode.id, source: .onDevice)
-        }
+    /// A downloaded episode, transcribed on the device because someone asked.
+    /// Nil when nothing was heard, which stores nothing. A publisher's
+    /// transcript that landed meanwhile is kept and returned instead.
+    public func transcribe(_ episode: Episode, file: URL, with transcriber: some Transcriber) async throws -> Transcript? {
+        let heard = try await transcriber.cues(for: file)
+        guard !heard.isEmpty else { return nil }
+        try library.saveTranscript(heard, episodeID: episode.id, source: .onDevice)
+        return try library.transcript(episodeID: episode.id)
     }
 }

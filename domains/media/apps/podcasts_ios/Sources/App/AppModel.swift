@@ -477,27 +477,17 @@ final class AppModel {
     /// when the transcript is opened.
     private func prefetchTranscripts() async {
         try? await transcripts.prefetch(downloadedEpisodes() + pendingDownloads())
-        transcribeDownloads()
     }
 
-    private var transcribing = false
+    /// The episode's downloaded file, when this phone can transcribe it.
+    func transcribableFile(for episode: Episode) -> URL? {
+        guard SpeechTranscription.isAvailable else { return nil }
+        let url = downloads.playableURL(for: episode)
+        return url.isFileURL ? url : nil
+    }
 
-    /// Downloads the publisher has no transcript for, newest first, one run
-    /// at a time and off the main actor. Never in the demo: UI tests have no
-    /// speech model to download.
-    private func transcribeDownloads() {
-        guard !isDemo, !transcribing, SpeechTranscription.isAvailable else { return }
-        let episodes = downloadedEpisodes()
-        let files = Dictionary(uniqueKeysWithValues: episodes.compactMap { episode in
-            let url = downloads.playableURL(for: episode)
-            return url.isFileURL ? (episode.id, url) : nil
-        })
-        let transcripts = transcripts
-        transcribing = true
-        Task.detached(priority: .utility) { [weak self] in
-            try? await transcripts.transcribe(episodes, files: { files[$0.id] }, with: SpeechTranscription())
-            await MainActor.run { self?.transcribing = false }
-        }
+    func transcribe(_ episode: Episode, file: URL) async throws -> Transcript? {
+        try await transcripts.transcribe(episode, file: file, with: SpeechTranscription())
     }
 
     // MARK: playback

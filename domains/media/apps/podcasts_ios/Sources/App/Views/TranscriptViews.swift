@@ -9,7 +9,7 @@ struct TranscriptView: View {
     @State private var state = LoadState.loading
 
     private enum LoadState {
-        case loading, missing, failed(String), loaded(Transcript)
+        case loading, missing, transcribing, failed(String), loaded(Transcript)
     }
 
     var body: some View {
@@ -20,8 +20,18 @@ struct TranscriptView: View {
             case .loading:
                 ProgressView()
             case .missing:
-                ContentUnavailableView("No Transcript", systemImage: "text.quote",
-                                       description: Text("The publisher doesn't provide one. Downloaded episodes are transcribed on this iPhone."))
+                Missing(file: model.transcribableFile(for: episode)) { file in
+                    state = .transcribing
+                    Task {
+                        do {
+                            state = try await model.transcribe(episode, file: file).map(LoadState.loaded) ?? .failed("No speech was heard.")
+                        } catch {
+                            state = .failed(error.localizedDescription)
+                        }
+                    }
+                }
+            case .transcribing:
+                ProgressView("Transcribing…")
             case .failed(let message):
                 ContentUnavailableView("Couldn't Load the Transcript", systemImage: "wifi.exclamationmark",
                                        description: Text(message))
@@ -48,6 +58,26 @@ struct TranscriptView: View {
                 state = try await model.transcripts.load(episode).map(LoadState.loaded) ?? .missing
             } catch {
                 state = .failed(error.localizedDescription)
+            }
+        }
+    }
+}
+
+/// No publisher transcript: one can be made on this iPhone from the
+/// download, only when asked, since most are never read.
+private struct Missing: View {
+    let file: URL?
+    let transcribe: (URL) -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("No Transcript", systemImage: "text.quote")
+        } description: {
+            Text(file == nil ? "The publisher doesn't provide one. Download the episode to transcribe it on this iPhone."
+                             : "The publisher doesn't provide one.")
+        } actions: {
+            if let file {
+                Button("Transcribe on This iPhone") { transcribe(file) }.buttonStyle(.borderedProminent)
             }
         }
     }

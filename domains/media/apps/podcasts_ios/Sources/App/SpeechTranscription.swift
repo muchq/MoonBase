@@ -19,9 +19,8 @@ struct SpeechTranscription: Transcriber {
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         // Each final result is a phrase, with the stretch of audio it covers.
         async let heard = transcriber.results.reduce(into: [Cue]()) { cues, result in
-            let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard result.isFinal, !text.isEmpty else { return }
-            cues.append(Cue(start: result.range.start.seconds, end: result.range.end.seconds, text: text))
+            if let cue = Cue(heard: String(result.text.characters), start: result.range.start.seconds,
+                             end: result.range.end.seconds, isFinal: result.isFinal) { cues.append(cue) }
         }
         do {
             if let end = try await analyzer.analyzeSequence(from: audio) {
