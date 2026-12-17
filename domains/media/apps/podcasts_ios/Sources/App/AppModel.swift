@@ -14,6 +14,8 @@ final class AppModel {
     let transcripts: Transcripts
     let transcriptions: Transcriptions
     let sound: SoundMachine
+    /// Counts steps for the Steps tab.
+    @ObservationIgnored let pedometer: any Pedometer
     private(set) var podcasts: [Podcast] = []
     private(set) var folders: [Folder] = []
     private(set) var isRefreshing = false
@@ -59,6 +61,7 @@ final class AppModel {
 
     init(demo: Bool = ProcessInfo.processInfo.arguments.contains("-demo")) {
         isDemo = demo
+        pedometer = demo ? DemoPedometer() : CorePedometer()
         let directory = demo ? URL.temporaryDirectory.appending(path: "demo-\(UUID())") : URL.applicationSupportDirectory
         var downloadsDirectory = directory.appending(path: "Downloads")
         let photo = BackgroundPhoto(directory: directory)
@@ -417,6 +420,17 @@ final class AppModel {
     var tabs: [AppTab] {
         _ = revision
         return (try? library.tabs()) ?? AppTab.defaults
+    }
+
+    /// Every tab, shown or not, in Settings' order.
+    var tabOrder: [AppTab] {
+        _ = revision
+        return (try? library.tabOrder()) ?? AppTab.allCases
+    }
+
+    func moveTabs(_ offsets: IndexSet, to destination: Int) {
+        try? library.setTabOrder(tabOrder.moving(offsets, to: destination))
+        revision += 1
     }
 
     func setTab(_ tab: AppTab, shown: Bool) {

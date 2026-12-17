@@ -52,4 +52,41 @@ final class TabsTests: XCTestCase {
         let saved = try XCTUnwrap(library.setting("tabs")).split(separator: ",").map(String.init)
         XCTAssertEqual(Set(saved), ["podcasts", "radio", "transcripts"])
     }
+
+    func testTheOrderStartsAsTheBarsAndListsHiddenTabsToo() throws {
+        XCTAssertEqual(try library.tabOrder(), AppTab.allCases)
+    }
+
+    func testTabsCanBeReordered() throws {
+        try library.setTabOrder([.sound, .podcasts, .downloads, .upNext, .transcripts, .steps])
+        XCTAssertEqual(try library.tabs(), [.sound, .podcasts, .downloads, .upNext])
+    }
+
+    /// A hidden tab keeps its place, so switching it on puts it where it was dragged.
+    func testATabSwitchedOnTakesItsPlaceInTheOrder() throws {
+        try library.setTabOrder([.transcripts, .podcasts, .upNext, .downloads, .sound, .steps])
+        try library.setTab(.transcripts, shown: true)
+        XCTAssertEqual(try library.tabs().first, .transcripts)
+    }
+
+    /// A tab from an update joins the end of an order saved before it.
+    func testATabMissingFromTheOrderJoinsTheEnd() throws {
+        try library.setSetting("tab_order", to: "sound,podcasts")
+        XCTAssertEqual(try library.tabOrder(), [.sound, .podcasts, .upNext, .downloads, .transcripts, .steps])
+    }
+
+    /// As with the shown tabs: a newer version's tab is still there after upgrading again.
+    func testAnUnknownTabSurvivesAReorder() throws {
+        try library.setSetting("tab_order", to: "radio,sound,podcasts")
+        XCTAssertEqual(try library.tabOrder().first, .sound)
+        try library.setTabOrder([.podcasts, .sound, .upNext, .downloads, .transcripts, .steps])
+        let saved = try XCTUnwrap(library.setting("tab_order")).split(separator: ",").map(String.init)
+        XCTAssertTrue(saved.contains("radio"), "\(saved)")
+        XCTAssertEqual(try library.tabOrder().first, .podcasts)
+    }
+
+    func testStepsIsOptionalAndOffAtFirst() {
+        XCTAssertTrue(AppTab.steps.isOptional)
+        XCTAssertFalse(AppTab.defaults.contains(.steps))
+    }
 }
