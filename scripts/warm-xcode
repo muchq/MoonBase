@@ -1,9 +1,13 @@
 #!/bin/bash
-# Runs the Xcode probes Bazel is about to run, once, before it does: on a fresh
-# runner image the first xcodebuild of an Xcode, or SDK lookup, can outlast
-# xcode_configure's and rules_swift's timeouts and abort analysis. Probes
-# every installed Xcode because Bazel does. Prints each probe's time; never
-# fails, since Bazel decides whether a broken Xcode matters.
+# Touches what Bazel is about to read from Xcode, before it does. On a fresh
+# runner the first read of each Xcode file is slow: one at a time, as Bazel's
+# probes and compiles read them, they outlast xcode_configure's and
+# rules_swift's timeouts and stretch a module compile from a minute to most of
+# an hour. Read in bulk and in parallel, they are paid for once.
+#
+# Probes every installed Xcode because Bazel does, and reads the selected
+# one's toolchain and SDKs. Prints each step's time and size; never fails,
+# since Bazel decides whether a broken Xcode matters.
 set -uo pipefail
 
 XCODE_APPS=${XCODE_APPS:-/Applications}
@@ -25,5 +29,20 @@ for app in "$XCODE_APPS"/Xcode*.app; do
 done
 for sdk in macosx iphoneos iphonesimulator; do
   probe "xcrun --sdk $sdk" xcrun --sdk "$sdk" --show-sdk-path
+done
+# Prints the bytes read, so the log shows throughput and the test can see the
+# files were read rather than listed.
+read_all() {
+  find "$1" -type f -print0 | xargs -0 -n 64 -P 16 cat | wc -c
+}
+developer=$(xcode-select -p)
+for dir in "$developer"/Toolchains "$developer"/Platforms/{iPhoneSimulator,iPhoneOS,MacOSX}.platform/Developer/SDKs; do
+  if [ ! -d "$dir" ]; then
+    echo "warm-xcode: no $dir"
+    continue
+  fi
+  start=$SECONDS
+  bytes=$(read_all "$dir")
+  echo "warm-xcode: read $((bytes / 1048576)) MB in $((SECONDS - start))s $dir"
 done
 exit 0
