@@ -3,11 +3,11 @@ import XCTest
 /// The demo app, shared across tests. A launch costs about 10 s (automation
 /// session, idle, terminating the last process); a reset swaps in a freshly
 /// seeded model in the running one. Other arguments relaunch.
-@MainActor
 enum DemoApp {
     static let reset = URL(string: "tippycasts-demo://reset")!
     static let arguments = ["-demo", "-noAnimations"]
-    private static var running: (app: XCUIApplication, extra: [String])?
+    /// XCTest runs one test at a time.
+    nonisolated(unsafe) private static var running: (app: XCUIApplication, extra: [String])?
 
     static func launch(_ extra: [String] = []) -> XCUIApplication {
         if let running, running.extra == extra, running.app.state == .runningForeground {
