@@ -249,8 +249,9 @@ final class SettingsUITests: XCTestCase {
         XCTAssertLessThan(upNext.frame.minY, sound.frame.minY, "the bar's order")
         let handle = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder' AND label CONTAINS 'Sound'")).firstMatch
         XCTAssertTrue(handle.waitForExistence(timeout: 5), "a handle per row")
-        handle.press(forDuration: 0.3, thenDragTo: upNext.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)),
-                     withVelocity: .slow, thenHoldForDuration: 0.3)
+        let grip = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        grip.press(forDuration: 0.3, thenDragTo: upNext.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)),
+                   withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(waitUntil { sound.frame.minY < upNext.frame.minY }, "dragged above Up Next")
         capture("41-tab-order")
         app.buttons["Done"].tap()
