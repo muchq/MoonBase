@@ -240,6 +240,48 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Search Transcripts"].exists)
     }
 
+    /// Dragging a row in Settings moves its tab along the bar.
+    func testDraggingATabInSettingsReordersTheBar() {
+        let app = launch()
+        openMenu(app, "Settings")
+        let sound = app.switches["settings-tab-sound"], upNext = app.switches["settings-tab-up_next"]
+        for _ in 0..<6 where !sound.isHittable { app.swipeUp() }
+        XCTAssertLessThan(upNext.frame.minY, sound.frame.minY, "the bar's order")
+        for _ in 1...3 where sound.frame.minY > upNext.frame.minY {
+            // On the label: the switch itself would flip.
+            sound.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+                .press(forDuration: 1.0, thenDragTo: upNext.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)),
+                       withVelocity: .slow, thenHoldForDuration: 0.5)
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "drop")], timeout: 1)
+        }
+        XCTAssertLessThan(sound.frame.minY, upNext.frame.minY, "dragged above Up Next")
+        capture("41-tab-order")
+        app.buttons["Done"].tap()
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Sound", "Up Next", "Downloads"])
+    }
+
+    /// Off at first; switched on, it shows today's steps and the six days before.
+    func testTheStepsTabShowsTheWeek() {
+        let app = launch()
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 10))
+        XCTAssertFalse(bar.buttons["Steps"].exists)
+        openMenu(app, "Settings")
+        let steps = app.switches["settings-tab-steps"]
+        for _ in 0..<6 where !steps.isHittable { app.swipeUp() }
+        flip(steps)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(bar.buttons["Steps"].waitForExistence(timeout: 5))
+        bar.buttons["Steps"].tap()
+        let today = app.staticTexts["steps-today"]
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        XCTAssertEqual(today.label, "4,212")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "steps-day").count, 6)
+        capture("40-steps")
+    }
+
     func testTheMenuOffersSettingsNotImport() {
         let app = launch()
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))

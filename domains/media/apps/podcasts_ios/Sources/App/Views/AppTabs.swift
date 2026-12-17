@@ -29,6 +29,7 @@ struct AppTabs: View {
         case .downloads: NavigationStack { DownloadsView() }
         case .transcripts: NavigationStack { TranscriptSearchView() }
         case .sound: NavigationStack { SoundView() }
+        case .steps: NavigationStack { StepsView() }
         }
     }
 }

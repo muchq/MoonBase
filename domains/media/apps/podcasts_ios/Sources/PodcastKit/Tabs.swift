@@ -5,6 +5,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
     case downloads
     case transcripts
     case sound
+    case steps
 
     public var id: Self { self }
 
@@ -15,6 +16,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
         case .downloads: "Downloads"
         case .transcripts: "Transcripts"
         case .sound: "Sound"
+        case .steps: "Steps"
         }
     }
 
@@ -25,6 +27,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
         case .downloads: "arrow.down.circle"
         case .transcripts: "text.magnifyingglass"
         case .sound: "waveform"
+        case .steps: "figure.walk"
         }
     }
 
@@ -38,7 +41,7 @@ extension Library {
     /// The tabs to show, in the bar's order.
     public func tabs() throws -> [AppTab] {
         let chosen = Set(try savedTabs().compactMap(AppTab.init(rawValue:)))
-        return AppTab.allCases.filter { !$0.isOptional || chosen.contains($0) }
+        return try tabOrder().filter { !$0.isOptional || chosen.contains($0) }
     }
 
     /// Changes only this tab, keeping any a newer version saved.
@@ -54,6 +57,25 @@ extension Library {
         guard let saved = try setting(Self.tabsKey) else { return AppTab.defaults.map(\.rawValue) }
         return saved.split(separator: ",").map(String.init)
     }
+
+    /// Every tab, shown or not, in the order Settings arranged them. A tab
+    /// the saved order doesn't know yet goes at the end.
+    public func tabOrder() throws -> [AppTab] {
+        let saved = try savedOrder().compactMap(AppTab.init(rawValue:))
+        return saved + AppTab.allCases.filter { !saved.contains($0) }
+    }
+
+    /// Keeps tabs saved by a newer version, after these.
+    public func setTabOrder(_ order: [AppTab]) throws {
+        let unknown = try savedOrder().filter { AppTab(rawValue: $0) == nil }
+        try setSetting(Self.orderKey, to: (order.map(\.rawValue) + unknown).joined(separator: ","))
+    }
+
+    private func savedOrder() throws -> [String] {
+        (try setting(Self.orderKey))?.split(separator: ",").map(String.init) ?? []
+    }
+
+    private static let orderKey = "tab_order"
 
     private static let tabsKey = "tabs"
 }

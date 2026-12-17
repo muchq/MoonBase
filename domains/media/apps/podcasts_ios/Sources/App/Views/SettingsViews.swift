@@ -121,17 +121,24 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    ForEach(AppTab.allCases.filter(\.isOptional)) { tab in
-                        Toggle(tab.title, systemImage: tab.systemImage, isOn: Binding(
-                            get: { model.tabs.contains(tab) },
-                            set: { model.setTab(tab, shown: $0) }
-                        ))
+                    ForEach(model.tabOrder) { tab in
+                        Group {
+                            if tab.isOptional {
+                                Toggle(tab.title, systemImage: tab.systemImage, isOn: Binding(
+                                    get: { model.tabs.contains(tab) },
+                                    set: { model.setTab(tab, shown: $0) }
+                                ))
+                            } else {
+                                Label(tab.title, systemImage: tab.systemImage)
+                            }
+                        }
                         .accessibilityIdentifier("settings-tab-\(tab.rawValue)")
                     }
+                    .onMove { model.moveTabs($0, to: $1) }
                 } header: {
                     Text("Tab Bar")
                 } footer: {
-                    Text("Podcasts is always there. With nothing else picked, the tab bar goes away.")
+                    Text("Drag to reorder. Podcasts is always there; with nothing else picked, the tab bar goes away.")
                 }
             }
             .task { export = model.exportOPML() }

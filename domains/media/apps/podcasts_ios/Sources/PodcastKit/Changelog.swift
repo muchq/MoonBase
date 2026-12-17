@@ -7,6 +7,10 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.30", notes: [
+            "An optional Steps tab: today's steps and the past week's, counted by your iPhone.",
+            "Drag tabs into the order you like in Settings.",
+        ]),
         Release(version: "0.1.29", notes: [
             "Sound has a timer, fading out over its last minute.",
             "The background you pick shows behind every tab and inside folders.",
