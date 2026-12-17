@@ -49,13 +49,20 @@ jobs:
         run: |
           start=$SECONDS
           bazel test //domains/media/apps/podcasts_ios:PodcastsUITests \
-            --test_filter=-BackgroundCostUITests --remote_download_outputs=toplevel \
-            --test_timeout=1800 --test_output=errors \
+            --test_filter=ZTitleDiagUITests,SettingsUITests/testTheLibraryIsTitledWithTheAppsNameAndIcon,SettingsUITests/testTheLibraryTitleAppearsOnceAtTheLeadingEdge,SettingsUITests/testTheTitleAndMenuStayWhileRefreshing --remote_download_outputs=toplevel \
+            --test_timeout=1800 --test_output=all \
             --ios_minimum_os=26.0 --ios_simulator_device="iPhone 17" --ios_simulator_version=26.5 \
             || { echo "test exit $? after $((SECONDS - start))s"; exit 1; }
           echo "tests took $((SECONDS - start))s"
-      - name: Timings
+      - name: Screenshots
         if: ${{ !cancelled() }}
         run: |
-          grep -E 'Test Case .* (passed|failed) \(|Executed' \
-            bazel-testlogs/domains/media/apps/podcasts_ios/PodcastsUITests/test.log | tail -60 || true
+          cp -R bazel-testlogs/domains/media/apps/podcasts_ios/PodcastsUITests/test.outputs/tests.xcresult "$RUNNER_TEMP/r.xcresult"
+          chmod -R u+w "$RUNNER_TEMP/r.xcresult"
+          mkdir -p "$RUNNER_TEMP/att"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/r.xcresult" --output-path "$RUNNER_TEMP/att"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: title-diag
+          path: ${{ runner.temp }}/att
