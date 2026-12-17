@@ -217,8 +217,8 @@ final class SettingsUITests: XCTestCase {
         openTabBar(app)
         let toggle = { (tab: String) in app.switches["settings-tab-\(tab)"] }
         capture("35-tab-settings")
-        flip(toggle("up_next"))
-        flip(toggle("transcripts"))
+        flipTab(toggle("up_next"))
+        flipTab(toggle("transcripts"))
         app.buttons["Done"].tap()
         XCTAssertTrue(bar.buttons["Transcripts"].waitForExistence(timeout: 5))
         XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Downloads", "Transcripts", "Sound"])
@@ -228,9 +228,9 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Search Transcripts"].exists, "Transcripts has a tab now")
         app.buttons["Settings"].tap()
         openTabBar(app)
-        flip(toggle("downloads"))
-        flip(toggle("transcripts"))
-        flip(toggle("sound"))
+        flipTab(toggle("downloads"))
+        flipTab(toggle("transcripts"))
+        flipTab(toggle("sound"))
         app.buttons["Done"].tap()
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "a bar with only Podcasts")
         app.buttons["library-menu"].tap()
@@ -275,7 +275,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(bar.buttons["Steps"].exists)
         openMenu(app, "Settings")
         openTabBar(app)
-        flip(app.switches["settings-tab-steps"])
+        flipTab(app.switches["settings-tab-steps"])
         app.buttons["Done"].tap()
         XCTAssertTrue(bar.buttons["Steps"].waitForExistence(timeout: 5))
         bar.buttons["Steps"].tap()
@@ -312,9 +312,14 @@ final class SettingsUITests: XCTestCase {
     }
 
     /// The switch sits at the row's trailing edge; the label doesn't toggle it.
-    private func flip(_ toggle: XCUIElement) {
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    /// On the Tab Bar screen a drag handle takes that edge, so its switch is further in.
+    private func flip(_ toggle: XCUIElement, at dx: CGFloat = 0.93) {
+        let before = toggle.value as? String
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: 0.5)).tap()
+        XCTAssertNotEqual(toggle.value as? String, before, "\(toggle.identifier) flipped")
     }
+
+    private func flipTab(_ toggle: XCUIElement) { flip(toggle, at: 0.79) }
 
     private func openMenu(_ app: XCUIApplication, _ item: String) {
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
