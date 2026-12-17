@@ -25,6 +25,15 @@ check() {
 # Stubs log each call with the DEVELOPER_DIR it ran under; a stub fails when
 # its arguments match $BROKEN.
 mkdir -p "$WORK/bin" "$WORK/apps/Xcode_27.1.app" "$WORK/apps/Xcode_27.2.app" "$WORK/apps/Other.app"
+# The selected Xcode, as xcode-select -p reports it: a toolchain and two SDKs,
+# 1 MiB and 2 MiB of files, and no MacOSX platform.
+DEV="$WORK/selected/Contents/Developer"
+mkdir -p "$DEV/Toolchains/X.xctoolchain/usr/bin" "$DEV/Platforms/iPhoneSimulator.platform/Developer/SDKs/S.sdk"
+head -c 1048576 /dev/zero >"$DEV/Toolchains/X.xctoolchain/usr/bin/swift-frontend"
+head -c 1048576 /dev/zero >"$DEV/Platforms/iPhoneSimulator.platform/Developer/SDKs/S.sdk/a"
+head -c 1048576 /dev/zero >"$DEV/Platforms/iPhoneSimulator.platform/Developer/SDKs/S.sdk/b"
+printf '#!/bin/bash\necho "%s"\n' "$DEV" >"$WORK/bin/xcode-select"
+chmod +x "$WORK/bin/xcode-select"
 for tool in xcodebuild xcrun; do
   cat >"$WORK/bin/$tool" <<STUB
 #!/bin/bash
@@ -40,6 +49,7 @@ run() {
 }
 called() { grep -qxF -- "$1" "$WORK/calls"; }
 not_called() { ! grep -qF -- "$1" "$WORK/calls"; }
+not_grep() { ! grep -q -- "$1" "$WORK/out"; }
 
 echo "warm-xcode"
 check "succeeds" run
@@ -50,6 +60,11 @@ check "probes only Xcodes" not_called Other.app
 for sdk in macosx iphoneos iphonesimulator; do
   check "resolves the selected $sdk SDK" called "selected xcrun --sdk $sdk --show-sdk-path"
 done
+# Bazel's compiles read the toolchain and SDKs; on a fresh runner image their
+# first reads are the slow ones, so the job pays for them up front, in bulk.
+check "reads the whole toolchain" grep -q "read 1 MB .*Toolchains" "$WORK/out"
+check "reads each SDK" grep -q "read 2 MB .*iPhoneSimulator.platform" "$WORK/out"
+check "skips a platform that isn't installed" not_grep "MacOSX.platform.*FAILED"
 check "times each probe" grep -q "Xcode_27.2.app.*[0-9]s" "$WORK/out"
 # A broken Xcode the build doesn't use must not fail the job; Bazel says
 # whether it matters.
