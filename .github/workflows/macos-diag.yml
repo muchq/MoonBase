@@ -38,10 +38,18 @@ jobs:
           time cat "$f" >/dev/null
           time cat "$f" >/dev/null
           sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
-          time (find "$sdk" -type f -print0 | xargs -0 -n 64 -P 16 cat | wc -c)
+          time (find -L "$sdk" -type f -print0 | xargs -0 -n 64 -P 16 cat | wc -c)
+      - name: Load over time
+        run: |
+          for _ in 1 2 3 4 5 6; do
+            uptime
+            top -l 1 -o cpu -n 8 -stats pid,command,cpu,mem | tail -9
+            sleep 30
+          done
+          top -l 1 -o mem -n 8 -stats pid,command,cpu,mem | tail -9
       - name: CPU
         run: |
-          time (yes | head -c 2000000000 | shasum >/dev/null)
+          time (head -c 1000000000 /dev/zero | shasum >/dev/null)
       - name: Swift
         run: |
           mkdir -p /tmp/s && cd /tmp/s
