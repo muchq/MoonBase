@@ -121,24 +121,12 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    ForEach(model.tabOrder) { tab in
-                        Group {
-                            if tab.isOptional {
-                                Toggle(tab.title, systemImage: tab.systemImage, isOn: Binding(
-                                    get: { model.tabs.contains(tab) },
-                                    set: { model.setTab(tab, shown: $0) }
-                                ))
-                            } else {
-                                Label(tab.title, systemImage: tab.systemImage)
-                            }
-                        }
-                        .accessibilityIdentifier("settings-tab-\(tab.rawValue)")
+                    NavigationLink {
+                        TabBarSettings { dismiss() }
+                    } label: {
+                        LabeledContent("Tab Bar", value: model.tabs.map(\.title).formatted(.list(type: .and, width: .narrow)))
                     }
-                    .onMove { model.moveTabs($0, to: $1) }
-                } header: {
-                    Text("Tab Bar")
-                } footer: {
-                    Text("Drag to reorder. Podcasts is always there; with nothing else picked, the tab bar goes away.")
+                    .accessibilityIdentifier("settings-tab-bar")
                 }
             }
             .task { export = model.exportOPML() }
@@ -167,5 +155,39 @@ struct SettingsView: View {
                 dismiss()
             }
         }
+    }
+}
+
+/// Which tabs the bar holds, and their order. Always editing, so each row
+/// has a handle to drag by and its switch still flips.
+struct TabBarSettings: View {
+    @Environment(AppModel.self) private var model
+    /// Closes Settings, not just this screen.
+    let done: () -> Void
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(model.tabOrder) { tab in
+                    Group {
+                        if tab.isOptional {
+                            Toggle(tab.title, systemImage: tab.systemImage, isOn: Binding(
+                                get: { model.tabs.contains(tab) },
+                                set: { model.setTab(tab, shown: $0) }
+                            ))
+                        } else {
+                            Label(tab.title, systemImage: tab.systemImage)
+                        }
+                    }
+                    .accessibilityIdentifier("settings-tab-\(tab.rawValue)")
+                }
+                .onMove { model.moveTabs($0, to: $1) }
+            } footer: {
+                Text("Drag a handle to reorder. Podcasts is always there; with nothing else picked, the tab bar goes away.")
+            }
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("Tab Bar")
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
     }
 }

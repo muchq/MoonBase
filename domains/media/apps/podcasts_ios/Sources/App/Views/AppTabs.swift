@@ -8,6 +8,7 @@ struct AppTabs: View {
     @State private var selection = AppTab.podcasts
 
     var body: some View {
+        @Bindable var model = model
         let tabs = model.tabs
         TabView(selection: $selection) {
             ForEach(tabs) { tab in
@@ -17,9 +18,13 @@ struct AppTabs: View {
                 }
             }
         }
+        // Rebuilt when the tabs change: reordered in place, a tab kept the
+        // icon and screen of the one before it.
+        .id(tabs)
         .onChange(of: tabs) { _, shown in
             if !shown.contains(selection) { selection = .podcasts }
         }
+        .sheet(isPresented: $model.showingSettings) { SettingsView().coversLibrary() }
     }
 
     @ViewBuilder private func screen(_ tab: AppTab) -> some View {

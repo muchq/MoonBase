@@ -16,7 +16,6 @@ struct LibraryView: View {
     @State private var folderToDelete: Folder?
     @State private var renaming = false
     @State private var folderToRename: Folder?
-    @State private var showingSettings = false
     @State private var showingAbout = false
 
     private func search() async {
@@ -162,7 +161,7 @@ struct LibraryView: View {
                             model.sortPodcastsAlphabetically(in: nil)
                         }
                         Divider()
-                        Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                        Button("Settings", systemImage: "gearshape") { model.showingSettings = true }
                         Button("About", systemImage: "info.circle") { showingAbout = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")
@@ -182,7 +181,6 @@ struct LibraryView: View {
         }
         // Light text reads on any photo or animation under the scrim.
         .preferredColorScheme(model.background == .none ? nil : .dark)
-        .sheet(isPresented: $showingSettings) { SettingsView().coversLibrary() }
         .sheet(isPresented: $showingAbout) { AboutView().coversLibrary() }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.opmlTypes) { result in
             if case .success(let url) = result {
