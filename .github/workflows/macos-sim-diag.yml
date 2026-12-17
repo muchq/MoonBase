@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runtime: ['27.0', '26.2']
+        runtime: ['27.0', '27.1', '27.2']
     steps:
       - uses: actions/checkout@v7
       - name: Select Xcode 27
@@ -28,19 +28,26 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_27.1.app
           sysctl -n hw.ncpu hw.memsize
           xcrun simctl list runtimes
+          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' /Library/Developer/PrivateFrameworks/CoreSimulator.framework/Resources/Info.plist
+          ls /Applications | grep -i xcode
       - name: Boot
         run: |
           start=$SECONDS
           scripts/boot-ios-simulator "iPhone 17" "${{ matrix.runtime }}" | tail -3
           echo "boot took $((SECONDS - start))s"
-      - name: Sample for 15 minutes
+      - name: Sample for 10 minutes
         run: |
-          end=$((SECONDS + 900))
+          end=$((SECONDS + 600))
           while [ $SECONDS -lt $end ]; do
-            echo "== $(date +%T) $(sysctl -n vm.loadavg)"
-            top -l 1 -o cpu -n 8 -stats command,cpu | tail -8
-            t=$SECONDS
-            xcrun xcdevice list --timeout 120 2>&1 | grep -c '"identifier"' || true
-            echo "xcdevice list took $((SECONDS - t))s"
-            sleep 30
+            echo "== $(date +%T) load $(sysctl -n vm.loadavg) procs $(ps -A | wc -l)"
+            top -l 2 -s 3 -o cpu -n 10 -stats command,cpu,state | tail -10
+            echo "-- most common processes"
+            ps -A -o comm= | sed 's|.*/||' | sort | uniq -c | sort -rn | head -5
+            sleep 45
           done
+      - name: Device lookup
+        run: |
+          t=$SECONDS
+          xcrun xcdevice list --timeout 60 2>&1 | grep -c '"identifier"' || true
+          echo "xcdevice list took $((SECONDS - t))s"
+
