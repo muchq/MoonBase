@@ -15,17 +15,20 @@ defaults:
 
 jobs:
   diag:
-    runs-on: xcode-27
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        runtime: ['27.0', '27.1', '27.2']
+        include:
+          - {os: macos-26, xcode: Xcode_26.6, runtime: '26.5'}
+          - {os: macos-26, xcode: Xcode_26.6, runtime: '26.2'}
     steps:
       - uses: actions/checkout@v7
-      - name: Select Xcode 27
+      - name: Select Xcode
         run: |
-          sudo xcode-select -s /Applications/Xcode_27.1.app
+          sudo xcode-select -s /Applications/${{ matrix.xcode }}.app
+          sw_vers
           sysctl -n hw.ncpu hw.memsize
           xcrun simctl list runtimes
           /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' /Library/Developer/PrivateFrameworks/CoreSimulator.framework/Resources/Info.plist
