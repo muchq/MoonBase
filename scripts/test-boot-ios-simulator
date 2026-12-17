@@ -58,13 +58,28 @@ JSON
 esac
 EOF
 chmod +x "$WORK/simctl"
-export SIMCTL=$WORK/simctl FAKE_STATE=$WORK/state BOOT_RETRY_DELAY=0
+
+# Prints sysctl's vm.loadavg shape; each call takes the next 1-minute value
+# from loads (the last repeats) and is counted in load-calls.
+cat > "$WORK/loadavg" <<'EOF'
+#!/bin/bash
+set -euo pipefail
+S=$FAKE_STATE
+echo x >> "$S/load-calls"
+load=$(head -1 "$S/loads")
+if [ "$(wc -l < "$S/loads")" -gt 1 ]; then tail -n +2 "$S/loads" > "$S/l" && mv "$S/l" "$S/loads"; fi
+echo "{ $load 1.00 1.00 }"
+EOF
+chmod +x "$WORK/loadavg"
+export SIMCTL=$WORK/simctl LOADAVG=$WORK/loadavg FAKE_STATE=$WORK/state BOOT_RETRY_DELAY=0 SETTLE_INTERVAL=0
 
 reset() {
   rm -rf "$FAKE_STATE"; mkdir -p "$FAKE_STATE"
   : > "$FAKE_STATE/devices.tsv"; : > "$FAKE_STATE/calls.log"
   echo "${1:-0}" > "$FAKE_STATE/boot-failures"
+  echo 2.00 > "$FAKE_STATE/loads"; : > "$FAKE_STATE/load-calls"
 }
+load_calls() { wc -l < "$FAKE_STATE/load-calls" | tr -d ' '; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 booted_device() {
   awk -F'\t' '$4 == "Booted" {print $2 "|" $3}' "$FAKE_STATE/devices.tsv"
@@ -111,6 +126,33 @@ reset
 if "$BOOT" "iPhone 17" 26.9 > /dev/null 2>&1; then fail 'unknown runtime passed'; fi
 ! grep -q '^create ' "$FAKE_STATE/calls.log" || fail 'created a device anyway'
 echo 'ok: unknown runtime fails'
+
+echo 'After booting, waits for the load average to settle'
+# A freshly booted simulator holds a 3-core runner at load 400-600 for
+# minutes; xcodebuild started meanwhile can spend 14 min failing to find the
+# device. On macos-26 it settles within ~10 min.
+reset
+printf '%s\n' 480.5 210.0 75.2 59.9 > "$FAKE_STATE/loads"
+SETTLE_LOAD=60 "$BOOT" "iPhone 17" 27.0 > /dev/null 2>&1 || fail 'settling failed'
+[ "$(load_calls)" = 4 ] || fail "expected 4 load checks, got $(load_calls)"
+echo 'ok: returned at the first check under SETTLE_LOAD'
+
+echo 'A reused booted device settles too'
+reset
+printf 'UDID-X\t%s\trt.iOS-27-0\tBooted\n' "$NAME" > "$FAKE_STATE/devices.tsv"
+printf '%s\n' 300 40 > "$FAKE_STATE/loads"
+SETTLE_LOAD=60 "$BOOT" "iPhone 17" 27.0 > /dev/null 2>&1 || fail 'settling failed'
+[ "$(load_calls)" = 2 ] || fail "expected 2 load checks, got $(load_calls)"
+echo 'ok: waited for the already-booted device'
+
+echo 'A load that never settles fails the step'
+# As on the xcode-27 image (runner-images#15553): still 400+ after 20 min.
+reset
+echo 434.48 > "$FAKE_STATE/loads"
+if out=$(SETTLE_LOAD=60 SETTLE_CHECKS=5 "$BOOT" "iPhone 17" 27.0 2>&1); then fail 'passed with the load at 434'; fi
+[ "$(load_calls)" = 5 ] || fail "expected 5 load checks, got $(load_calls)"
+grep -q 'load average 434' <<< "$out" || fail "no load in the error: $out"
+echo 'ok: fails after SETTLE_CHECKS, naming the load'
 
 echo 'Each simulator test step boots its device first, after building'
 # A booted simulator saturates a 3-core runner for minutes (load average
