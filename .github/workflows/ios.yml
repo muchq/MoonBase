@@ -46,14 +46,17 @@ jobs:
           else
             infra=false
           fi
-          echo "wordchains=$wordchains" >> "$GITHUB_OUTPUT"
-          echo "podcasts=$podcasts" >> "$GITHUB_OUTPUT"
-          echo "infra=$infra" >> "$GITHUB_OUTPUT"
           if [ "$wordchains" = true ] || [ "$podcasts" = true ] || [ "$infra" = true ]; then
-            echo "any=true" >> "$GITHUB_OUTPUT"
+            any=true
           else
-            echo "any=false" >> "$GITHUB_OUTPUT"
+            any=false
           fi
+          {
+            echo "wordchains=$wordchains"
+            echo "podcasts=$podcasts"
+            echo "infra=$infra"
+            echo "any=$any"
+          } >> "$GITHUB_OUTPUT"
 
       # Pinned, so the image moving its default Xcode can't move the build.
       - name: Select Xcode 27
