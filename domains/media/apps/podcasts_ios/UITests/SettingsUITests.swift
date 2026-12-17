@@ -214,8 +214,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(downloads.count, 1, "Downloads is in the menu and the bar")
         XCTAssertTrue(app.buttons["Search Transcripts"].exists, "no tab, so it's in the menu")
         app.buttons["Settings"].tap()
+        openTabBar(app)
         let toggle = { (tab: String) in app.switches["settings-tab-\(tab)"] }
-        for _ in 0..<6 where !toggle("transcripts").isHittable { app.swipeUp() }
         capture("35-tab-settings")
         flip(toggle("up_next"))
         flip(toggle("transcripts"))
@@ -227,9 +227,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(downloads.count, 1)
         XCTAssertFalse(app.buttons["Search Transcripts"].exists, "Transcripts has a tab now")
         app.buttons["Settings"].tap()
-
-        for _ in 0..<6 where !toggle("transcripts").isHittable { app.swipeUp() }
-        for _ in 0..<6 where !toggle("sound").isHittable { app.swipeUp() }
+        openTabBar(app)
         flip(toggle("downloads"))
         flip(toggle("transcripts"))
         flip(toggle("sound"))
@@ -240,26 +238,25 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Search Transcripts"].exists)
     }
 
-    /// Dragging a row in Settings moves its tab along the bar.
-    func testDraggingATabInSettingsReordersTheBar() {
+    /// A row's handle drags its tab along the bar; its switch still flips.
+    func testDraggingATabsHandleReordersTheBar() {
         let app = launch()
         openMenu(app, "Settings")
+        openTabBar(app)
         let sound = app.switches["settings-tab-sound"], upNext = app.switches["settings-tab-up_next"]
-        for _ in 0..<6 where !sound.isHittable { app.swipeUp() }
         XCTAssertLessThan(upNext.frame.minY, sound.frame.minY, "the bar's order")
-        for _ in 1...3 where sound.frame.minY > upNext.frame.minY {
-            // On the label: the switch itself would flip.
-            sound.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-                .press(forDuration: 1.0, thenDragTo: upNext.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)),
-                       withVelocity: .slow, thenHoldForDuration: 0.5)
-            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "drop")], timeout: 1)
-        }
-        XCTAssertLessThan(sound.frame.minY, upNext.frame.minY, "dragged above Up Next")
+        let handle = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder' AND label CONTAINS 'Sound'")).firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 5), "a handle per row")
+        handle.press(forDuration: 0.3, thenDragTo: upNext.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)),
+                     withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(waitUntil { sound.frame.minY < upNext.frame.minY }, "dragged above Up Next")
+        flip(app.switches["settings-tab-transcripts"])
+        XCTAssertEqual(app.switches["settings-tab-transcripts"].value as? String, "1", "switches still flip")
         capture("41-tab-order")
         app.buttons["Done"].tap()
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 5))
-        XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Sound", "Up Next", "Downloads"])
+        XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Sound", "Up Next", "Downloads", "Transcripts"])
     }
 
     /// Off at first; switched on, it shows today's steps and the six days before.
@@ -269,9 +266,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(bar.waitForExistence(timeout: 10))
         XCTAssertFalse(bar.buttons["Steps"].exists)
         openMenu(app, "Settings")
-        let steps = app.switches["settings-tab-steps"]
-        for _ in 0..<6 where !steps.isHittable { app.swipeUp() }
-        flip(steps)
+        openTabBar(app)
+        flip(app.switches["settings-tab-steps"])
         app.buttons["Done"].tap()
         XCTAssertTrue(bar.buttons["Steps"].waitForExistence(timeout: 5))
         bar.buttons["Steps"].tap()
@@ -288,6 +284,23 @@ final class SettingsUITests: XCTestCase {
         app.buttons["library-menu"].tap()
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Import OPML"].exists)
+    }
+
+    /// Settings' Tab Bar screen, from Settings.
+    private func openTabBar(_ app: XCUIApplication) {
+        let link = app.buttons["settings-tab-bar"]
+        for _ in 0..<6 where !link.isHittable { app.swipeUp() }
+        link.tap()
+        XCTAssertTrue(app.switches["settings-tab-sound"].waitForExistence(timeout: 5))
+    }
+
+    private func waitUntil(timeout: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
+        let end = Date.now.addingTimeInterval(timeout)
+        while Date.now < end {
+            if condition() { return true }
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "poll")], timeout: 0.25)
+        }
+        return condition()
     }
 
     /// The switch sits at the row's trailing edge; the label doesn't toggle it.
