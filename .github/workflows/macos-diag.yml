@@ -1,0 +1,60 @@
+name: macOS runner diagnostics
+
+# Temporary (#1909): measures the xcode-27 runner without Bazel, so a slow
+# image shows up in minutes rather than as a hung build.
+on:
+  pull_request:
+    paths: [.github/workflows/macos-diag.yml]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  diag:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Machine
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          memory_pressure | tail -3
+          vm_stat | head -8
+          sysctl vm.swapusage
+          df -h / /Applications
+          uptime
+      - name: Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.app
+          time xcodebuild -version
+          time xcrun --sdk iphonesimulator --show-sdk-path
+      - name: Disk
+        run: |
+          f=$(xcrun --find swift-frontend)
+          ls -l "$f"
+          time cat "$f" >/dev/null
+          time cat "$f" >/dev/null
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          time (find "$sdk" -type f -print0 | xargs -0 -n 64 -P 16 cat | wc -c)
+      - name: CPU
+        run: |
+          time (yes | head -c 2000000000 | shasum >/dev/null)
+      - name: Swift
+        run: |
+          mkdir -p /tmp/s && cd /tmp/s
+          printf 'import Foundation\nprint(Date())\n' >a.swift
+          printf 'import SwiftUI\nstruct V: View { var body: some View { Text("x") } }\n' >b.swift
+          time xcrun swiftc -module-cache-path /tmp/s/mc a.swift -o a
+          time xcrun swiftc -module-cache-path /tmp/s/mc a.swift -o a
+          sim=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          time xcrun swiftc -module-cache-path /tmp/s/mc -sdk "$sim" -target arm64-apple-ios26.0-simulator -typecheck b.swift
+          time xcrun swiftc -module-cache-path /tmp/s/mc -sdk "$sim" -target arm64-apple-ios26.0-simulator -typecheck b.swift
+      - name: After
+        if: always()
+        run: |
+          memory_pressure | tail -3
+          sysctl vm.swapusage
+          uptime
