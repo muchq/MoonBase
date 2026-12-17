@@ -1,0 +1,29 @@
+#!/bin/bash
+# Runs the Xcode probes Bazel is about to run, once, before it does: on a fresh
+# runner image the first xcodebuild of an Xcode, or SDK lookup, can outlast
+# xcode_configure's and rules_swift's timeouts and abort analysis. Probes
+# every installed Xcode because Bazel does. Prints each probe's time; never
+# fails, since Bazel decides whether a broken Xcode matters.
+set -uo pipefail
+
+XCODE_APPS=${XCODE_APPS:-/Applications}
+
+probe() {
+  local label=$1 start
+  shift
+  start=$SECONDS
+  if "$@" >/dev/null 2>&1; then
+    echo "warm-xcode: $label $((SECONDS - start))s"
+  else
+    echo "warm-xcode: FAILED (exit $?) $label $((SECONDS - start))s"
+  fi
+}
+
+for app in "$XCODE_APPS"/Xcode*.app; do
+  [ -d "$app" ] || continue
+  probe "$app xcodebuild -version" env DEVELOPER_DIR="$app/Contents/Developer" xcodebuild -version
+done
+for sdk in macosx iphoneos iphonesimulator; do
+  probe "xcrun --sdk $sdk" xcrun --sdk "$sdk" --show-sdk-path
+done
+exit 0

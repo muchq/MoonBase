@@ -63,6 +63,7 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_27.1.app
           xcodebuild -version
           scripts/require-ios-sdk 27
+          scripts/warm-xcode
 
       - uses: bazel-contrib/setup-bazel@0.19.2
         with:
