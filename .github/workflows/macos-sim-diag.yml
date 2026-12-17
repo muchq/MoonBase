@@ -1,7 +1,7 @@
 name: macOS simulator diagnostics
 
-# Temporary: load on the xcode-27 runner after an iOS simulator boots, and how
-# long device discovery (what xcodebuild waits on) takes meanwhile.
+# Temporary: the podcasts UI tests end to end on macos-26 (Xcode 26.6, iOS
+# 26.5), waiting for the booted simulator's load to settle before testing.
 on:
   push:
     branches: [claude/macos-sim-diag]
@@ -15,42 +15,47 @@ defaults:
 
 jobs:
   diag:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {os: macos-26, xcode: Xcode_26.6, runtime: '26.5'}
-          - {os: macos-26, xcode: Xcode_26.6, runtime: '26.2'}
+    runs-on: macos-26
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - name: Select Xcode
         run: |
-          sudo xcode-select -s /Applications/${{ matrix.xcode }}.app
-          sw_vers
-          sysctl -n hw.ncpu hw.memsize
-          xcrun simctl list runtimes
-          /usr/libexec/PlistBuddy -c 'Print CFBundleVersion' /Library/Developer/PrivateFrameworks/CoreSimulator.framework/Resources/Info.plist
-          ls /Applications | grep -i xcode
-      - name: Boot
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          xcodebuild -version
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: podcasts-macos-26
+          repository-cache: true
+      - name: Build
         run: |
           start=$SECONDS
-          scripts/boot-ios-simulator "iPhone 17" "${{ matrix.runtime }}" | tail -3
-          echo "boot took $((SECONDS - start))s"
-      - name: Sample for 10 minutes
+          bazel build //domains/media/apps/podcasts_ios:PodcastsUITests \
+            --ios_minimum_os=26.0 --ios_simulator_device="iPhone 17" --ios_simulator_version=26.5
+          echo "build took $((SECONDS - start))s"
+      - name: Boot
+        run: scripts/boot-ios-simulator "iPhone 17" 26.5
+      - name: Settle
         run: |
-          end=$((SECONDS + 600))
-          while [ $SECONDS -lt $end ]; do
-            echo "== $(date +%T) load $(sysctl -n vm.loadavg) procs $(ps -A | wc -l)"
-            top -l 2 -s 3 -o cpu -n 10 -stats command,cpu,state | tail -10
-            echo "-- most common processes"
-            ps -A -o comm= | sed 's|.*/||' | sort | uniq -c | sort -rn | head -5
-            sleep 45
+          start=$SECONDS
+          while [ $((SECONDS - start)) -lt 900 ]; do
+            load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
+            echo "$((SECONDS - start))s load $load"
+            [ "$load" -lt 60 ] && break
+            sleep 30
           done
-      - name: Device lookup
+      - name: Test
         run: |
-          t=$SECONDS
-          xcrun xcdevice list --timeout 60 2>&1 | grep -c '"identifier"' || true
-          echo "xcdevice list took $((SECONDS - t))s"
-
+          start=$SECONDS
+          bazel test //domains/media/apps/podcasts_ios:PodcastsUITests \
+            --test_filter=-BackgroundCostUITests --remote_download_outputs=toplevel \
+            --test_timeout=1800 --test_output=errors \
+            --ios_minimum_os=26.0 --ios_simulator_device="iPhone 17" --ios_simulator_version=26.5 \
+            || { echo "test exit $? after $((SECONDS - start))s"; exit 1; }
+          echo "tests took $((SECONDS - start))s"
+      - name: Timings
+        if: ${{ !cancelled() }}
+        run: |
+          grep -E 'Test Case .* (passed|failed) \(|Executed' \
+            bazel-testlogs/domains/media/apps/podcasts_ios/PodcastsUITests/test.log | tail -60 || true
