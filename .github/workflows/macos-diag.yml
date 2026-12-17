@@ -46,7 +46,7 @@ jobs:
           startup=()
           [ -n "$CAPS" ] && startup=(--host_jvm_args=-Xmx1g)
           # shellcheck disable=SC2086
-          timeout 2100 bazel "${startup[@]}" build //domains/media/apps/podcasts_ios:PodcastsUITests \
+          bazel "${startup[@]}" build //domains/media/apps/podcasts_ios:PodcastsUITests \
             --ios_minimum_os=26.0 $CAPS || echo "build exit $?"
           echo "build took $((SECONDS - start))s"
           kill "$sampler"
