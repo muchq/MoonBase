@@ -1,0 +1,46 @@
+name: macOS simulator diagnostics
+
+# Temporary: load on the xcode-27 runner after an iOS simulator boots, and how
+# long device discovery (what xcodebuild waits on) takes meanwhile.
+on:
+  push:
+    branches: [claude/macos-sim-diag]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  diag:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: ['27.0', '26.2']
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select Xcode 27
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.app
+          sysctl -n hw.ncpu hw.memsize
+          xcrun simctl list runtimes
+      - name: Boot
+        run: |
+          start=$SECONDS
+          scripts/boot-ios-simulator "iPhone 17" "${{ matrix.runtime }}" | tail -3
+          echo "boot took $((SECONDS - start))s"
+      - name: Sample for 15 minutes
+        run: |
+          end=$((SECONDS + 900))
+          while [ $SECONDS -lt $end ]; do
+            echo "== $(date +%T) $(sysctl -n vm.loadavg)"
+            top -l 1 -o cpu -n 8 -stats command,cpu | tail -8
+            t=$SECONDS
+            xcrun xcdevice list --timeout 120 2>&1 | grep -c '"identifier"' || true
+            echo "xcdevice list took $((SECONDS - t))s"
+            sleep 30
+          done
