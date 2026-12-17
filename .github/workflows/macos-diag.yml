@@ -1,7 +1,7 @@
 name: macOS runner diagnostics
 
-# Temporary (#1909): measures the xcode-27 runner without Bazel, so a slow
-# image shows up in minutes rather than as a hung build.
+# Temporary (#1909): the podcasts UI build on the xcode-27 runner, with and
+# without Bazel's resources capped, sampling memory as it goes.
 on:
   pull_request:
     paths: [.github/workflows/macos-diag.yml]
@@ -16,53 +16,37 @@ defaults:
 jobs:
   diag:
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        caps: ["", "--jobs=2 --local_resources=memory=HOST_RAM*.4 --worker_max_instances=1"]
     steps:
-      - name: Machine
-        run: |
-          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
-          memory_pressure | tail -3
-          vm_stat | head -8
-          sysctl vm.swapusage
-          df -h / /Applications
-          uptime
-      - name: Xcode
+      - uses: actions/checkout@v7
+      - name: Select Xcode 27
         run: |
           sudo xcode-select -s /Applications/Xcode_27.1.app
-          time xcodebuild -version
-          time xcrun --sdk iphonesimulator --show-sdk-path
-      - name: Disk
+          sysctl -n hw.ncpu hw.memsize
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: test-ios
+          repository-cache: true
+      - name: Build with memory samples
+        env:
+          CAPS: ${{ matrix.caps }}
         run: |
-          f=$(xcrun --find swift-frontend)
-          ls -l "$f"
-          time cat "$f" >/dev/null
-          time cat "$f" >/dev/null
-          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
-          time (find -L "$sdk" -type f -print0 | xargs -0 -n 64 -P 16 cat | wc -c)
-      - name: Load over time
-        run: |
-          for _ in 1 2 3 4 5 6; do
-            uptime
-            top -l 1 -o cpu -n 8 -stats pid,command,cpu,mem | tail -9
-            sleep 30
-          done
-          top -l 1 -o mem -n 8 -stats pid,command,cpu,mem | tail -9
-      - name: CPU
-        run: |
-          time (head -c 1000000000 /dev/zero | shasum >/dev/null)
-      - name: Swift
-        run: |
-          mkdir -p /tmp/s && cd /tmp/s
-          printf 'import Foundation\nprint(Date())\n' >a.swift
-          printf 'import SwiftUI\nstruct V: View { var body: some View { Text("x") } }\n' >b.swift
-          time xcrun swiftc -module-cache-path /tmp/s/mc a.swift -o a
-          time xcrun swiftc -module-cache-path /tmp/s/mc a.swift -o a
-          sim=$(xcrun --sdk iphonesimulator --show-sdk-path)
-          time xcrun swiftc -module-cache-path /tmp/s/mc -sdk "$sim" -target arm64-apple-ios26.0-simulator -typecheck b.swift
-          time xcrun swiftc -module-cache-path /tmp/s/mc -sdk "$sim" -target arm64-apple-ios26.0-simulator -typecheck b.swift
-      - name: After
-        if: always()
-        run: |
-          memory_pressure | tail -3
-          sysctl vm.swapusage
-          uptime
+          (while sleep 30; do
+            echo "== $(date +%T) $(uptime | sed 's/.*load/load/')"
+            memory_pressure | tail -1
+            top -l 1 -o mem -n 6 -stats command,cpu,mem | tail -6
+          done) &
+          sampler=$!
+          start=$SECONDS
+          startup=()
+          [ -n "$CAPS" ] && startup=(--host_jvm_args=-Xmx1g)
+          # shellcheck disable=SC2086
+          timeout 2100 bazel "${startup[@]}" build //domains/media/apps/podcasts_ios:PodcastsUITests \
+            --ios_minimum_os=26.0 $CAPS || echo "build exit $?"
+          echo "build took $((SECONDS - start))s"
+          kill "$sampler"
