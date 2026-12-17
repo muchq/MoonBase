@@ -1,7 +1,7 @@
 name: macOS runner diagnostics
 
 # Temporary (#1909): the podcasts UI build on the xcode-27 runner, with and
-# without Bazel's resources capped, sampling memory as it goes.
+# without the test simulator booted first, sampling load as it goes.
 on:
   pull_request:
     paths: [.github/workflows/macos-diag.yml]
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        caps: ["", "--jobs=2 --local_resources=memory=HOST_RAM*.4 --worker_max_instances=1"]
+        boot: [before, none]
     steps:
       - uses: actions/checkout@v7
       - name: Select Xcode 27
@@ -32,21 +32,19 @@ jobs:
           bazelisk-cache: true
           disk-cache: test-ios
           repository-cache: true
-      - name: Build with memory samples
-        env:
-          CAPS: ${{ matrix.caps }}
+      - name: Boot the test simulator
+        if: matrix.boot == 'before'
+        run: scripts/boot-ios-simulator "iPhone 17" 27.0
+      - name: Build with load samples
         run: |
           (while sleep 30; do
             echo "== $(date +%T) $(uptime | sed 's/.*load/load/')"
             memory_pressure | tail -1
-            top -l 1 -o mem -n 6 -stats command,cpu,mem | tail -6
+            top -l 1 -o cpu -n 6 -stats command,cpu,mem | tail -6
           done) &
           sampler=$!
           start=$SECONDS
-          startup=()
-          [ -n "$CAPS" ] && startup=(--host_jvm_args=-Xmx1g)
-          # shellcheck disable=SC2086
-          bazel "${startup[@]}" build //domains/media/apps/podcasts_ios:PodcastsUITests \
-            --ios_minimum_os=26.0 $CAPS || echo "build exit $?"
+          bazel build //domains/media/apps/podcasts_ios:PodcastsUITests \
+            --ios_minimum_os=26.0 || echo "build exit $?"
           echo "build took $((SECONDS - start))s"
           kill "$sampler"
