@@ -44,7 +44,7 @@ for path in \
   MODULE.bazel .bazelrc .bazelversion \
   .github/workflows/ios-ui-tests.yml .github/workflows/ios.yml \
   scripts/ios-ui-needed scripts/test-ios-ui-needed scripts/require-ios-sdk \
-  scripts/boot-ios-simulator; do
+  scripts/boot-ios-simulator scripts/warm-xcode; do
   git checkout -q "$BASE"
   commit_file "$path"
   expect true "$path starts iOS tests"
@@ -93,7 +93,7 @@ git checkout -q "$BASE"
 commit_file domains/media/apps/podcasts_ios/ci.sh
 expect_app wordchains false 'podcasts ci.sh'
 for path in bazel/apple.MODULE.bazel MODULE.bazel .bazelrc .github/workflows/ios.yml \
-  scripts/ios-ui-needed scripts/require-ios-sdk scripts/boot-ios-simulator; do
+  scripts/ios-ui-needed scripts/require-ios-sdk scripts/boot-ios-simulator scripts/warm-xcode; do
   git checkout -q "$BASE"
   commit_file "$path"
   expect_app podcasts true "$path"
