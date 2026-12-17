@@ -47,6 +47,9 @@ final class AppModel {
     var photoFraming = PhotoFraming() {
         didSet { try? library.setPhotoFraming(photoFraming) }
     }
+    /// Settings is up. Presented over the tab bar, not from the library inside
+    /// it, so the bar can be rebuilt under it.
+    var showingSettings = false
     /// Sheets up over the library; its animation holds still while any is.
     var sheets = 0
     /// `-demoRedraw`: bumped twice a second and read by the shelf grid, so it

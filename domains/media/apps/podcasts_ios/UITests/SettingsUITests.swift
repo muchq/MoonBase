@@ -257,6 +257,13 @@ final class SettingsUITests: XCTestCase {
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 5))
         XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Sound", "Up Next", "Downloads", "Transcripts"])
+        // Each tab opens its own screen, not the one that used to sit there.
+        bar.buttons["Sound"].tap()
+        XCTAssertTrue(app.buttons["sound-play"].waitForExistence(timeout: 5), "Sound's tab shows Sound")
+        bar.buttons["Up Next"].tap()
+        XCTAssertTrue(app.staticTexts["Nothing Up Next"].waitForExistence(timeout: 5), "Up Next's tab shows Up Next")
+        bar.buttons["Downloads"].tap()
+        XCTAssertTrue(app.navigationBars["Downloads"].waitForExistence(timeout: 5), "Downloads' tab shows Downloads")
     }
 
     /// Off at first; switched on, it shows today's steps and the six days before.
