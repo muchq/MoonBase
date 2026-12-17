@@ -24,11 +24,12 @@ env:
   HOMEBREW_NO_ANALYTICS: "1"
 
 jobs:
-  # Xcode 27 (the iOS 27 SDK App Store Connect requires from April 2027,
-  # ITMS-90725) is on the xcode-27 image only; the iOS releases build on
-  # the same one.
+  # On macos-26 (Xcode 26.6, iOS 26.5) until actions/runner-images#15553 is
+  # fixed: on the xcode-27 image a booted simulator holds the runner at load
+  # 400+ and never settles. The iOS releases still build on xcode-27, for the
+  # iOS 27 SDK App Store Connect requires from April 2027 (ITMS-90725).
   test-ios:
-    runs-on: xcode-27
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v7
         with:
@@ -59,12 +60,12 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # Pinned, so the image moving its default Xcode can't move the build.
-      - name: Select Xcode 27
+      - name: Select Xcode 26
         if: steps.filter.outputs.any == 'true'
         run: |
-          sudo xcode-select -s /Applications/Xcode_27.1.app
+          sudo xcode-select -s /Applications/Xcode_26.6.app
           xcodebuild -version
-          scripts/require-ios-sdk 27
+          scripts/require-ios-sdk 26
           scripts/warm-xcode
 
       - uses: bazel-contrib/setup-bazel@0.19.2
@@ -76,15 +77,13 @@ jobs:
 
       # Each ci.sh builds, then boots the simulator it is passed and tests on
       # it: unnamed, the runner pairs an ancient device type (iPhone 6s Plus)
-      # with the latest runtime and the simulator fails to boot; and the
-      # xcode-27 image's iOS 27.1 and 27.2 runtimes create no iPhone 17
-      # (simctl exits 147), while 27.0's does.
+      # with the latest runtime and the simulator fails to boot.
       - name: WordChains
         id: wordchains
         if: steps.filter.outputs.wordchains == 'true'
-        run: domains/games/apps/wordchains_ios/ci.sh "iPhone 17" 27.0
+        run: domains/games/apps/wordchains_ios/ci.sh "iPhone 17" 26.5
 
       # Runs whether or not WordChains failed, so each app reports its own result.
       - name: Podcasts
         if: (success() || steps.wordchains.outcome == 'failure') && steps.filter.outputs.podcasts == 'true'
-        run: domains/media/apps/podcasts_ios/ci.sh "iPhone 17" 27.0
+        run: domains/media/apps/podcasts_ios/ci.sh "iPhone 17" 26.5
