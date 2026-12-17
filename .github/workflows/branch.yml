@@ -116,6 +116,8 @@ jobs:
         run: ./scripts/test-plist-string
       - name: Test require-ios-sdk
         run: ./scripts/test-require-ios-sdk
+      - name: Test warm-xcode
+        run: ./scripts/test-warm-xcode
 
   # The workflows themselves (#1061): actionlint, with shellcheck over every
   # run block in the shell the workflow declares. Its own job so it never

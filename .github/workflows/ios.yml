@@ -39,13 +39,24 @@ jobs:
         run: |
           wordchains=$(./scripts/ios-ui-needed origin/main wordchains)
           podcasts=$(./scripts/ios-ui-needed origin/main podcasts)
-          echo "wordchains=$wordchains" >> "$GITHUB_OUTPUT"
-          echo "podcasts=$podcasts" >> "$GITHUB_OUTPUT"
-          if [ "$wordchains" = true ] || [ "$podcasts" = true ]; then
-            echo "any=true" >> "$GITHUB_OUTPUT"
+          if git diff --name-only --no-renames origin/main...HEAD -- \
+            .github/workflows/ios.yml scripts/warm-xcode scripts/test-warm-xcode \
+            | grep -q .; then
+            infra=true
           else
-            echo "any=false" >> "$GITHUB_OUTPUT"
+            infra=false
           fi
+          if [ "$wordchains" = true ] || [ "$podcasts" = true ] || [ "$infra" = true ]; then
+            any=true
+          else
+            any=false
+          fi
+          {
+            echo "wordchains=$wordchains"
+            echo "podcasts=$podcasts"
+            echo "infra=$infra"
+            echo "any=$any"
+          } >> "$GITHUB_OUTPUT"
 
       # Pinned, so the image moving its default Xcode can't move the build.
       - name: Select Xcode 27
@@ -54,6 +65,7 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_27.1.app
           xcodebuild -version
           scripts/require-ios-sdk 27
+          scripts/warm-xcode
 
       - uses: bazel-contrib/setup-bazel@0.19.2
         if: steps.filter.outputs.any == 'true'
