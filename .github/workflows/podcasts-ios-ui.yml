@@ -100,6 +100,8 @@ jobs:
       # Functional runs skip the cost tests, whose flow SettingsUITests already
       # covers; a measure run runs only them.
       - name: Run podcasts UI tests with bazel
+        # A green run takes ~45 min; a hang otherwise holds the runner for hours.
+        timeout-minutes: 60
         env:
           MEASURE: ${{ inputs.measure }}
         run: |
