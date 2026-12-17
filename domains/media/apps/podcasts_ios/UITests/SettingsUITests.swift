@@ -238,7 +238,9 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Search Transcripts"].exists)
     }
 
-    /// A row's handle drags its tab along the bar; its switch still flips.
+    /// A row's handle drags its tab along the bar, and each moved tab opens its
+    /// own screen. Reorder only: switching a tab on or off would rebuild the bar anyway.
+    /// The switches on this screen are `testSettingsPicksTheTabs`'.
     func testDraggingATabsHandleReordersTheBar() {
         let app = launch()
         openMenu(app, "Settings")
@@ -250,13 +252,11 @@ final class SettingsUITests: XCTestCase {
         handle.press(forDuration: 0.3, thenDragTo: upNext.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)),
                      withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(waitUntil { sound.frame.minY < upNext.frame.minY }, "dragged above Up Next")
-        flip(app.switches["settings-tab-transcripts"])
-        XCTAssertEqual(app.switches["settings-tab-transcripts"].value as? String, "1", "switches still flip")
         capture("41-tab-order")
         app.buttons["Done"].tap()
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 5))
-        XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Sound", "Up Next", "Downloads", "Transcripts"])
+        XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Sound", "Up Next", "Downloads"])
         // Each tab opens its own screen, not the one that used to sit there.
         bar.buttons["Sound"].tap()
         XCTAssertTrue(app.buttons["sound-play"].waitForExistence(timeout: 5), "Sound's tab shows Sound")
