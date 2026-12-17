@@ -62,16 +62,11 @@ jobs:
           disk-cache: test-ios
           repository-cache: true
 
-      # rules_apple's runner reuses this booted device instead of creating and
-      # booting its own, whose first boot can die in data migration. Each
-      # ci.sh tests on the device and runtime it is passed: unnamed, the runner
-      # pairs an ancient device type (iPhone 6s Plus) with the latest runtime
-      # and the simulator fails to boot; and the xcode-27 image's iOS 27.1 and
-      # 27.2 runtimes create no iPhone 17 (simctl exits 147), while 27.0's does.
-      - name: Boot the test simulator
-        if: steps.filter.outputs.any == 'true'
-        run: scripts/boot-ios-simulator "iPhone 17" 27.0
-
+      # Each ci.sh builds, then boots the simulator it is passed and tests on
+      # it: unnamed, the runner pairs an ancient device type (iPhone 6s Plus)
+      # with the latest runtime and the simulator fails to boot; and the
+      # xcode-27 image's iOS 27.1 and 27.2 runtimes create no iPhone 17
+      # (simctl exits 147), while 27.0's does.
       - name: WordChains
         id: wordchains
         if: steps.filter.outputs.wordchains == 'true'

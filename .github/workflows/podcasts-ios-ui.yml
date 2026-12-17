@@ -91,6 +91,16 @@ jobs:
           key: ${{ steps.swift-modules.outputs.key }}
           restore-keys: ${{ steps.swift-modules.outputs.prefix }}
 
+      # Built before the simulator boots: a booted simulator saturates the
+      # 3-core runner for minutes, and a compile sharing it runs ten times
+      # slower. The test step then only runs tests.
+      - name: Build podcasts UI tests with bazel
+        run: |
+          bazel build //domains/media/apps/podcasts_ios:PodcastsUITests \
+            --ios_minimum_os=26.0 \
+            --ios_simulator_device="iPhone 17" \
+            --ios_simulator_version=27.0
+
       # rules_apple's runner reuses this booted device instead of creating and
       # booting its own, whose first boot can die in data migration.
       - name: Boot the test simulator
