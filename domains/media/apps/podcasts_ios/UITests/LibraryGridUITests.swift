@@ -8,9 +8,7 @@ final class LibraryGridUITests: XCTestCase {
     }
 
     func testTheGridShowsFoldersAndPodcastsAndOpensThem() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
-        app.launch()
+        let app = DemoApp.launch()
 
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
         app.buttons["library-menu"].tap()
@@ -107,9 +105,7 @@ final class LibraryGridUITests: XCTestCase {
     }
 
     private func launchGrid() -> XCUIApplication {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
-        app.launch()
+        let app = DemoApp.launch()
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
         app.buttons["library-menu"].tap()
         app.buttons["View as Grid"].tap()

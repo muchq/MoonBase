@@ -9,9 +9,7 @@ final class ArtworkUITests: XCTestCase {
     /// The podcast page's header and the mini-player both show the cover
     /// once an episode plays.
     func testTheHeaderAndMiniPlayerShowCoversWhilePlaying() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
-        app.launch()
+        let app = DemoApp.launch()
 
         let artwork = app.images.matching(identifier: "artwork")
         let show = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Night Sky")).firstMatch
@@ -34,9 +32,7 @@ final class ArtworkUITests: XCTestCase {
     /// A podcast opened from the grid starts with the grid's cover: under
     /// `-artworkDelay` its header's own load takes four seconds.
     func testAPodcastOpenedFromTheGridStartsWithItsCover() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations", "-artworkDelay"]
-        app.launch()
+        let app = DemoApp.launch(["-artworkDelay"])
 
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
         app.buttons["library-menu"].tap()

@@ -17,11 +17,19 @@ final class BackgroundTransport: NSObject, DownloadTransport {
     /// catches the replacement download too.
     private var tasks: [Int64: URLSessionTask] = [:]
 
+    /// The demo's own, so a reset's new model can open one while the old one
+    /// is still being invalidated.
+    private let identifier: String
+
+    init(demo: Bool) {
+        identifier = demo ? "\(Self.identifier).demo.\(UUID())" : Self.identifier
+    }
+
     /// Opens the session, which starts delivering events, including those
     /// that finished while the app wasn't running.
     func attach(_ downloads: Downloads) {
         self.downloads = downloads
-        let config = URLSessionConfiguration.background(withIdentifier: Self.identifier)
+        let config = URLSessionConfiguration.background(withIdentifier: identifier)
         config.sessionSendsLaunchEvents = true
         config.isDiscretionary = false
         // Main, so the delegate callbacks can assume main-actor isolation.
@@ -35,6 +43,11 @@ final class BackgroundTransport: NSObject, DownloadTransport {
         tasks[episodeID] = task
         cancelUnadopted(episodeID)
         task.resume()
+    }
+
+    /// Cancels every transfer and closes the session.
+    func close() {
+        session.invalidateAndCancel()
     }
 
     func cancel(_ episodeID: Int64) {

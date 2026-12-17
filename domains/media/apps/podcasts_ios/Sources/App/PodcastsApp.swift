@@ -10,7 +10,17 @@ struct PodcastsApp: App {
     var body: some Scene {
         WindowGroup {
             AppTabs()
+                // A reset's new model rebuilds everything: tabs, sheets, navigation.
+                .id(ObjectIdentifier(model))
                 .environment(model)
+                .onOpenURL { url in
+                    // UI tests share one demo process; a launch costs ~10 s, a reset ~1 s.
+                    guard model.isDemo, url == AppModel.demoReset else { return }
+                    model.retire()
+                    model = AppModel(demo: true)
+                    // As at launch.
+                    Task { [model] in await model.refreshAll() }
+                }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

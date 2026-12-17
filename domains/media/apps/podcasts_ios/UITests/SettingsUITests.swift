@@ -331,9 +331,7 @@ final class SettingsUITests: XCTestCase {
 
     /// The seeded demo library, animations off.
     private func launch(_ extra: [String] = []) -> XCUIApplication {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"] + extra
-        app.launch()
+        let app = DemoApp.launch(extra)
         return app
     }
 

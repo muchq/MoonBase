@@ -59,11 +59,15 @@ final class AppModel {
     @ObservationIgnored private let refresher: Refresher
     @ObservationIgnored private let fetcher: FeedFetcher
     @ObservationIgnored private let engine = AVEngine()
-    @ObservationIgnored private let transport = BackgroundTransport()
+    @ObservationIgnored private let transport: BackgroundTransport
     @ObservationIgnored private var nowPlaying: NowPlaying?
+
+    /// Opened by the UI tests to start the next test from a freshly seeded demo.
+    static let demoReset = URL(string: "tippycasts-demo://reset")!
 
     init(demo: Bool = ProcessInfo.processInfo.arguments.contains("-demo")) {
         isDemo = demo
+        transport = BackgroundTransport(demo: demo)
         pedometer = demo ? DemoPedometer() : CorePedometer()
         let directory = demo ? URL.temporaryDirectory.appending(path: "demo-\(UUID())") : URL.applicationSupportDirectory
         var downloadsDirectory = directory.appending(path: "Downloads")
@@ -124,7 +128,7 @@ final class AppModel {
         nowPlaying?.update()
         if demo && ProcessInfo.processInfo.arguments.contains("-demoRedraw") {
             Task { [weak self] in
-                while (try? await Task.sleep(for: .milliseconds(500))) != nil { self?.redraws += 1 }
+                while (try? await Task.sleep(for: .milliseconds(500))) != nil, let self { self.redraws += 1 }
             }
         }
         Task {
@@ -572,6 +576,14 @@ final class AppModel {
     func pause() {
         player.pause()
         libraryChanged()
+    }
+
+    /// Stops what outlives the model on its own: playback, sound, transfers.
+    /// The demo's reset replaces this model with a fresh one.
+    func retire() {
+        player.pause()
+        sound.stop()
+        transport.close()
     }
 
     func skip(by seconds: TimeInterval) {

@@ -138,9 +138,7 @@ final class EpisodeUITests: XCTestCase {
     }
 
     private func openNightSky() -> XCUIApplication {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
-        app.launch()
+        let app = DemoApp.launch()
         XCTAssertTrue(containing("Night Sky", in: app).waitForExistence(timeout: 10))
         containing("Night Sky", in: app).tap()
         XCTAssertTrue(containing("Episode 6", in: app).waitForExistence(timeout: 5))

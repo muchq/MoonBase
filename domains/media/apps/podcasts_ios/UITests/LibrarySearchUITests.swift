@@ -9,9 +9,7 @@ final class LibrarySearchUITests: XCTestCase {
     }
 
     func testTheSearchFieldFindsYourPodcastsFirst() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
-        app.launch()
+        let app = DemoApp.launch()
 
         let field = app.searchFields["Search podcasts or add RSS URL"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the field shows without pulling down")
@@ -27,9 +25,7 @@ final class LibrarySearchUITests: XCTestCase {
     }
 
     func testAFeedURLOpensOnReturnNotAsTyped() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
-        app.launch()
+        let app = DemoApp.launch()
 
         let field = app.searchFields["Search podcasts or add RSS URL"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
@@ -43,9 +39,7 @@ final class LibrarySearchUITests: XCTestCase {
     }
 
     func testBackFromAnOpenedFeedStaysOnTheLibrary() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
-        app.launch()
+        let app = DemoApp.launch()
 
         let field = app.searchFields["Search podcasts or add RSS URL"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))

@@ -40,9 +40,7 @@ final class PodcastPageUITests: XCTestCase {
     }
 
     private func open(_ show: String) -> XCUIApplication {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
-        app.launch()
+        let app = DemoApp.launch()
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", show, show + ",")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))

@@ -7,9 +7,7 @@ final class SoundUITests: XCTestCase {
     }
 
     func testTheSoundTabPlaysAMix() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
-        app.launch()
+        let app = DemoApp.launch()
         let tab = app.tabBars.buttons["Sound"]
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
         tab.tap()
@@ -29,9 +27,7 @@ final class SoundUITests: XCTestCase {
 
     /// A timer counts down from what's picked; Stop ends it.
     func testTheTimerCountsDownAndStopEndsIt() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
-        app.launch()
+        let app = DemoApp.launch()
         let tab = app.tabBars.buttons["Sound"]
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
         tab.tap()

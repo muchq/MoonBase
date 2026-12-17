@@ -8,9 +8,7 @@ final class DemoResetUITests: XCTestCase {
     }
 
     func testAResetStartsFromTheSeededLibraryWithNothingOpen() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
-        app.launch()
+        let app = DemoApp.launch()
         let menu = app.buttons["library-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
         // Leave a saved setting and an open sheet behind.
