@@ -102,6 +102,7 @@ struct PlayerView: View {
                         Text(model.player.speed.speedLabel)
                             .font(.headline.monospacedDigit())
                     }
+                    .accessibilityIdentifier("player-speed")
                     SleepTimerButton()
                     Button("Transcript", systemImage: "text.quote") { showingTranscript = true }
                         .labelStyle(.iconOnly)
