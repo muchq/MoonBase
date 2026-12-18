@@ -41,7 +41,10 @@ public enum SleepTimer: Equatable {
 public final class Player {
     public private(set) var current: Episode?
     public private(set) var isPlaying = false
+    /// The rate playing now: the current show's own speed, or the default.
     public private(set) var speed: Float = 1.0
+    /// For shows without their own speed; remembered across launches.
+    public private(set) var defaultSpeed: Float = 1.0
     /// Episode ids to play after the current one, in order.
     public private(set) var upNext: [Int64] = []
     public private(set) var sleepTimer: SleepTimer?
@@ -61,7 +64,8 @@ public final class Player {
         self.engine = engine
         self.now = now
         let stored = (try? library.setting(Self.speedKey)).flatMap(Float.init)
-        speed = stored.flatMap { PlaybackRules.speeds.contains($0) ? $0 : nil } ?? 1.0
+        defaultSpeed = stored.flatMap(Self.listed) ?? 1.0
+        speed = defaultSpeed
         upNext = ((try? library.setting(Self.upNextKey)) ?? nil)?
             .split(separator: ",").compactMap { Int64($0) } ?? []
     }
@@ -94,6 +98,7 @@ public final class Player {
         try library.setSetting(Self.nowPlayingKey, to: String(fresh.id))
         setUpNext(upNext.filter { $0 != episode.id })
         current = fresh
+        speed = showSpeed(fresh) ?? defaultSpeed
         load(fresh, at: fresh.position)
         played(fresh)
     }
@@ -154,6 +159,7 @@ public final class Player {
             return try library.setSetting(Self.nowPlayingKey, to: nil)
         }
         current = episode
+        speed = showSpeed(episode) ?? defaultSpeed
         load(episode, at: episode.position)
     }
 
@@ -272,11 +278,46 @@ public final class Player {
         skip(by: position - engine.currentTime)
     }
 
-    /// Remembered across launches.
+    /// The player's own control: changes whichever speed is playing, the
+    /// current show's or the default.
     public func setSpeed(_ speed: Float) {
-        self.speed = speed
+        if let current, showSpeed(current) != nil {
+            try? library.setSpeed(speed, podcastID: current.podcastID)
+        } else {
+            setDefault(speed)
+        }
+        apply(speed)
+    }
+
+    /// Settings: leaves a show with its own speed as it is.
+    public func setDefaultSpeed(_ speed: Float) {
+        setDefault(speed)
+        if current.map(showSpeed) ?? nil == nil { apply(speed) }
+    }
+
+    /// A show's own speed; nil follows the default.
+    public func setSpeed(_ speed: Float?, podcastID: Int64) throws {
+        try library.setSpeed(speed, podcastID: podcastID)
+        guard let current, current.podcastID == podcastID else { return }
+        apply(showSpeed(current) ?? defaultSpeed)
+    }
+
+    private func setDefault(_ speed: Float) {
+        defaultSpeed = speed
         try? library.setSetting(Self.speedKey, to: String(speed))
+    }
+
+    private func apply(_ speed: Float) {
+        self.speed = speed
         if isPlaying { engine.play(rate: speed) }
+    }
+
+    private func showSpeed(_ episode: Episode) -> Float? {
+        ((try? library.podcast(id: episode.podcastID)) ?? nil)?.speed.flatMap(Self.listed)
+    }
+
+    private static func listed(_ speed: Float) -> Float? {
+        PlaybackRules.speeds.contains(speed) ? speed : nil
     }
 
     /// Call periodically while playing: persists progress and marks the

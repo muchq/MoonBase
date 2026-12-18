@@ -226,6 +226,13 @@ public final class Downloads {
         try cleanUp()
     }
 
+    /// For one show; nil follows Settings. Always deletes what it's already played.
+    public func setDeletesPlayed(_ on: Bool?, podcastID: Int64) throws {
+        defer { changes += 1 }
+        try library.setDeletesPlayed(on, podcastID: podcastID)
+        try cleanUp()
+    }
+
     /// Applies the delete-after-played setting and the cap, e.g. after an
     /// episode is played or stops being `protected`.
     public func cleanUp() throws {
@@ -233,9 +240,12 @@ public final class Downloads {
     }
 
     private func enforcePolicy(keeping: Set<Int64>) throws {
-        let deletesPlayed = try library.deletesPlayedDownloads()
+        let global = try library.deletesPlayedDownloads()
+        var shows: [Int64: Bool?] = [:]
         for episode in try library.downloads() where !keeping.contains(episode.id) {
             guard let played = episode.playedAt, let downloaded = episode.download?.downloadedAt else { continue }
+            if shows[episode.podcastID] == nil { shows[episode.podcastID] = try library.podcast(id: episode.podcastID)?.deletesPlayed }
+            let deletesPlayed = shows[episode.podcastID].flatMap { $0 } ?? global
             // Downloading an episode already played is asking to keep it.
             guard episode.downloadIsCache || (deletesPlayed && played >= downloaded) else { continue }
             if let file = try library.removeDownload(episodeID: episode.id) { removeFile(file) }
