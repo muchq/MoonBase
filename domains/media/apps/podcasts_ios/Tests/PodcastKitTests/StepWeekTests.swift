@@ -43,10 +43,19 @@ final class StepWeekTests: XCTestCase {
 
     func testAWeekWithoutStepsStillHasAnAxis() {
         XCTAssertEqual(StepAxis(fitting: 0), StepAxis(top: 1_000, step: 500))
-        XCTAssertEqual(week([0, 0, 0, 0, 0, 0, 0]).axis, StepAxis(top: 1_000, step: 500))
     }
 
-    func testTheAxisFitsTheWeeksBusiestDay() {
+    func testTheTargetIsTenThousandSteps() {
+        XCTAssertEqual(StepWeek.target, 10_000)
+    }
+
+    /// The target line is always on the chart, however quiet the week.
+    func testTheAxisReachesTheTarget() {
+        XCTAssertEqual(week([0, 0, 0, 0, 0, 0, 0]).axis, StepAxis(top: 10_000, step: 5_000))
+        XCTAssertEqual(week([4_212, 5_000, 6_000, 0, 0, 0, 0]).axis.top, 10_000)
+    }
+
+    func testTheAxisFitsABusierDayThanTheTarget() {
         XCTAssertEqual(week([100, 13_400, 9_000, 0, 0, 0, 0]).axis.top, 15_000)
     }
 
