@@ -350,4 +350,101 @@ final class PlayerTests: XCTestCase {
             XCTAssertEqual(Player(library: library, engine: FakeEngine()).speed, 1.0, stored)
         }
     }
+
+    // MARK: a show's own speed
+
+    func testStartingAnEpisodePlaysAtItsShowsSpeed() throws {
+        player.setDefaultSpeed(1.2)
+        try library.setSpeed(2, podcastID: a.podcastID)
+        try player.play(a)
+        XCTAssertEqual(player.speed, 2)
+        XCTAssertEqual(engine.playingRate, 2)
+    }
+
+    func testAnEpisodeOfAShowWithoutItsOwnSpeedPlaysAtTheDefault() throws {
+        let other = try otherShowsEpisode()
+        try library.setSpeed(2, podcastID: a.podcastID)
+        player.setDefaultSpeed(1.2)
+        try player.play(a)
+        try player.play(other)
+        XCTAssertEqual(engine.playingRate, 1.2)
+    }
+
+    func testChangingTheDefaultSpeedLeavesAShowWithItsOwnSpeed() throws {
+        try library.setSpeed(2, podcastID: a.podcastID)
+        try player.play(a)
+        player.setDefaultSpeed(1.5)
+        XCTAssertEqual(engine.playingRate, 2, "playing now")
+        try player.play(b)
+        XCTAssertEqual(engine.playingRate, 2, "the show's next episode")
+        XCTAssertEqual(try library.podcast(id: a.podcastID)?.speed, 2)
+        XCTAssertEqual(player.defaultSpeed, 1.5)
+    }
+
+    func testChangingTheDefaultSpeedAppliesToAnEpisodeFollowingIt() throws {
+        try player.play(a)
+        player.setDefaultSpeed(1.5)
+        XCTAssertEqual(engine.playingRate, 1.5)
+    }
+
+    /// The player's speed button speaks for whatever set the speed playing
+    /// now: the show's own, or the default.
+    func testThePlayersSpeedChangesTheShowsOwnSpeedNotTheDefault() throws {
+        player.setDefaultSpeed(1.2)
+        try library.setSpeed(2, podcastID: a.podcastID)
+        try player.play(a)
+        player.setSpeed(2.5)
+        XCTAssertEqual(engine.playingRate, 2.5)
+        XCTAssertEqual(try library.podcast(id: a.podcastID)?.speed, 2.5)
+        XCTAssertEqual(player.defaultSpeed, 1.2)
+        XCTAssertEqual(Player(library: library, engine: FakeEngine()).defaultSpeed, 1.2, "nor the remembered one")
+    }
+
+    func testThePlayersSpeedChangesTheDefaultForAShowWithoutItsOwn() throws {
+        try player.play(a)
+        player.setSpeed(1.8)
+        XCTAssertEqual(player.defaultSpeed, 1.8)
+        XCTAssertNil(try library.podcast(id: a.podcastID)?.speed)
+    }
+
+    func testGivingAShowASpeedAppliesToItsEpisodePlayingNow() throws {
+        try player.play(a)
+        try player.setSpeed(2, podcastID: a.podcastID)
+        XCTAssertEqual(engine.playingRate, 2)
+        try player.setSpeed(nil, podcastID: a.podcastID)
+        XCTAssertEqual(engine.playingRate, 1.0, "back to the default")
+        XCTAssertNil(try library.podcast(id: a.podcastID)?.speed)
+    }
+
+    func testGivingAnotherShowASpeedLeavesWhatIsPlaying() throws {
+        let other = try otherShowsEpisode()
+        try player.play(a)
+        try player.setSpeed(2, podcastID: other.podcastID)
+        XCTAssertEqual(engine.playingRate, 1.0)
+        XCTAssertEqual(try library.podcast(id: other.podcastID)?.speed, 2)
+    }
+
+    func testARestoredEpisodeIsCuedAtItsShowsSpeed() throws {
+        try player.play(a)
+        player.pause()
+        try library.setSpeed(2, podcastID: a.podcastID)
+        let relaunched = Player(library: library, engine: FakeEngine())
+        XCTAssertEqual(relaunched.speed, 1.0)
+        try relaunched.restore()
+        XCTAssertEqual(relaunched.speed, 2)
+    }
+
+    func testAShowSpeedOffTheListIsIgnored() throws {
+        try library.setSpeed(7, podcastID: a.podcastID)
+        try player.play(a)
+        XCTAssertEqual(engine.playingRate, 1.0)
+    }
+
+    private func otherShowsEpisode() throws -> Episode {
+        let id = try library.addPodcast(feedURL: URL(string: "https://x.test/other")!, title: nil)
+        let ep = ParsedEpisode(guid: "o", title: "o", summary: nil, audioURL: URL(string: "https://x.test/o.mp3")!,
+                               audioType: nil, audioLength: nil, duration: 3600, publishedAt: nil, artworkURL: nil, transcripts: [])
+        try library.apply(ParsedFeed(title: "O", episodes: [ep]), to: id, validators: Validators(), at: now)
+        return try library.episodes(podcastID: id)[0]
+    }
 }
