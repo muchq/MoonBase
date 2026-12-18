@@ -598,8 +598,10 @@ final class AppModel {
         setSpeed(PlaybackRules.nextSpeed(after: player.speed))
     }
 
+    /// May write the playing show's own speed, which its settings sheet reads.
     func setSpeed(_ speed: Float) {
         player.setSpeed(speed)
+        reload()
         nowPlaying?.update()
     }
 
