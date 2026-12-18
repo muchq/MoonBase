@@ -267,7 +267,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Downloads"].waitForExistence(timeout: 5), "Downloads' tab shows Downloads")
     }
 
-    /// Off at first; switched on, it shows today's steps and the six days before.
+    /// Off at first; switched on, it charts the week with today selected, and
+    /// a tap on a bar selects that day.
     func testTheStepsTabShowsTheWeek() {
         let app = launch()
         let bar = app.tabBars.firstMatch
@@ -279,11 +280,20 @@ final class SettingsUITests: XCTestCase {
         app.buttons["Done"].tap()
         XCTAssertTrue(bar.buttons["Steps"].waitForExistence(timeout: 5))
         bar.buttons["Steps"].tap()
-        let today = app.staticTexts["steps-today"]
-        XCTAssertTrue(today.waitForExistence(timeout: 5))
-        XCTAssertEqual(today.label, "4,212")
-        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "steps-day").count, 6)
+        let total = app.staticTexts["steps-selected"]
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        XCTAssertEqual(total.label, "4,212", "today first")
+        let day = app.staticTexts["steps-selected-day"]
+        XCTAssertTrue(day.label.hasPrefix("Today"), day.label)
+        let chart = app.descendants(matching: .any)["steps-chart"]
+        let bars = chart.descendants(matching: .any).matching(NSPredicate(format: "value ENDSWITH ' steps'"))
+        XCTAssertEqual(bars.count, 7)
         capture("40-steps")
+        // The leftmost bar: six days ago.
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5)).tap()
+        XCTAssertTrue(waitUntil { !day.label.hasPrefix("Today") }, day.label)
+        XCTAssertNotEqual(total.label, "4,212")
+        capture("43-steps-selected")
     }
 
     func testTheMenuOffersSettingsNotImport() {

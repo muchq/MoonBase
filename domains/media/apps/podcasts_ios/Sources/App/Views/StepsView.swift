@@ -1,10 +1,14 @@
+import Charts
 import PodcastKit
 import SwiftUI
 
-/// Today's steps and the six days before, counted again while the tab shows.
+/// The week's steps as a bar chart, today last, counted again while the tab
+/// shows. Today is selected until a touch on the chart picks another day.
 struct StepsView: View {
     @Environment(AppModel.self) private var model
     @State private var report: StepsReport?
+    /// Where the chart was last touched; nil is today.
+    @State private var selection: Date?
 
     var body: some View {
         Group {
@@ -32,37 +36,80 @@ struct StepsView: View {
     }
 
     private func week(_ days: [StepDay]) -> some View {
-        List {
-            if let today = days.first {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(today.count.steps.formatted())
-                            .font(.system(size: 56, weight: .bold, design: .rounded))
+        let week = StepWeek(days: days)
+        let day = week.day(at: selection)
+        return List {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("TOTAL").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(day.count.steps.formatted())
+                            .font(.system(size: 40, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .accessibilityIdentifier("steps-today")
-                        Text(Self.today(today.count)).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("steps-selected")
+                        Text("steps").foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 8)
+                    Text(Self.caption(day, isToday: day == week.today))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("steps-selected-day")
+                    chart(week, selected: day)
+                        .padding(.top, 8)
                 }
-                .rowsOverBackground()
-            }
-            Section("Past Week") {
-                ForEach(days.dropFirst()) { day in
-                    LabeledContent {
-                        Text(day.count.steps.formatted()).monospacedDigit()
-                    } label: {
-                        Text(day.interval.start, format: .dateTime.weekday(.wide))
-                    }
-                    .accessibilityIdentifier("steps-day")
-                }
+                .padding(.vertical, 8)
+            } footer: {
+                Text("You averaged \(week.average.formatted()) steps a day over the last 7 days.")
+                    .accessibilityIdentifier("steps-average")
             }
             .rowsOverBackground()
         }
     }
 
-    private static func today(_ count: StepCount) -> String {
-        guard let meters = count.meters else { return "steps today" }
+    /// One bar a day, oldest on the left; touching the chart selects the day
+    /// under the finger, and the selection stays when the finger lifts.
+    private func chart(_ week: StepWeek, selected day: StepDay) -> some View {
+        Chart {
+            ForEach(week.bars) { bar in
+                BarMark(x: .value("Day", bar.interval.start, unit: .day),
+                        y: .value("Steps", bar.count.steps))
+                    .foregroundStyle(Color.accentColor.opacity(bar == day ? 1 : 0.4))
+                    .accessibilityLabel(Text(bar.interval.start, format: .dateTime.weekday(.wide)))
+                    .accessibilityValue("\(bar.count.steps) steps")
+            }
+            if selection != nil {
+                RuleMark(x: .value("Day", day.interval.start, unit: .day),
+                         yStart: .value("Steps", day.count.steps), yEnd: .value("Steps", week.axis.top))
+                    .foregroundStyle(.secondary)
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+            }
+        }
+        .chartYScale(domain: 0...week.axis.top)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: .stride(by: Double(week.axis.step)))
+        }
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .day)) { _ in
+                AxisValueLabel(format: .dateTime.weekday(.abbreviated), centered: true)
+            }
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                Rectangle().fill(.clear).contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                        guard let plot = proxy.plotFrame else { return }
+                        let x = drag.location.x - geometry[plot].origin.x
+                        if let date: Date = proxy.value(atX: x) { selection = date }
+                    })
+            }
+        }
+        .frame(height: 220)
+        .accessibilityIdentifier("steps-chart")
+    }
+
+    /// "Today" or the day's date, then how far, where the phone can tell.
+    private static func caption(_ day: StepDay, isToday: Bool) -> String {
+        let when = isToday ? "Today" : day.interval.start.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+        guard let meters = day.count.meters else { return when }
         let distance = Measurement(value: meters, unit: UnitLength.meters)
-        return "steps today · \(distance.formatted(.measurement(width: .abbreviated, usage: .road)))"
+        return "\(when) · \(distance.formatted(.measurement(width: .abbreviated, usage: .road)))"
     }
 }
