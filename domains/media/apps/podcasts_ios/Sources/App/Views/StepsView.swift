@@ -9,6 +9,8 @@ struct StepsView: View {
     @State private var report: StepsReport?
     /// Where the chart was last touched; nil is today.
     @State private var selection: Date?
+    /// Counting starts over when the date changes.
+    @State private var day = Calendar.current.startOfDay(for: .now)
 
     var body: some View {
         Group {
@@ -28,10 +30,14 @@ struct StepsView: View {
         .tabBackground()
         .navigationTitle("Steps")
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
-        .task {
-            repeat {
-                report = await StepsReport.make(from: model.pedometer, until: .now, calendar: .current)
-            } while (try? await Task.sleep(for: .seconds(10))) != nil
+        .task(id: day) {
+            selection = nil
+            for await next in StepsReport.live(from: model.pedometer, until: .now, calendar: .current) {
+                report = next
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in
+            day = Calendar.current.startOfDay(for: .now)
         }
     }
 
@@ -75,6 +81,22 @@ struct StepsView: View {
                     .accessibilityLabel(Text(bar.interval.start, format: .dateTime.weekday(.wide)))
                     .accessibilityValue("\(bar.count.steps) steps")
             }
+            RuleMark(y: .value("Steps", StepWeek.target))
+                .foregroundStyle(.green)
+                .lineStyle(StrokeStyle(lineWidth: 1))
+                .annotation(position: .top, alignment: .leading) {
+                    Text("Goal").font(.caption2).foregroundStyle(.green)
+                }
+                .accessibilityLabel("Goal")
+                .accessibilityValue(StepWeek.target.formatted())
+            RuleMark(y: .value("Steps", week.average))
+                .foregroundStyle(.secondary)
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .annotation(position: .top, alignment: .leading) {
+                    Text("Avg").font(.caption2).foregroundStyle(.secondary)
+                }
+                .accessibilityLabel("Average")
+                .accessibilityValue(week.average.formatted())
             if selection != nil {
                 RuleMark(x: .value("Day", day.interval.start, unit: .day),
                          yStart: .value("Steps", day.count.steps), yEnd: .value("Steps", week.axis.top))

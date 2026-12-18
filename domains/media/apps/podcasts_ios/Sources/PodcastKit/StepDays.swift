@@ -35,6 +35,8 @@ public protocol Pedometer: Sendable {
     /// Motion & Fitness switched off for the app, or not allowed at all.
     var isDenied: Bool { get }
     func count(_ interval: DateInterval) async throws -> StepCount
+    /// The running count since `start`, each time it changes.
+    func updates(from start: Date) -> AsyncStream<StepCount>
 }
 
 public struct StepDay: Equatable, Sendable, Identifiable {
@@ -60,12 +62,16 @@ public struct StepWeek: Equatable, Sendable {
 
     public var today: StepDay { bars[bars.count - 1] }
 
+    /// Steps a day to aim for, drawn across the chart.
+    public static let target = 10_000
+
     /// Steps a day, to the nearest step; today so far counts as a day.
     public var average: Int {
         Int((Double(bars.reduce(0) { $0 + $1.count.steps }) / Double(bars.count)).rounded())
     }
 
-    public var axis: StepAxis { StepAxis(fitting: bars.map(\.count.steps).max() ?? 0) }
+    /// Tall enough for the busiest day and the target line.
+    public var axis: StepAxis { StepAxis(fitting: max(bars.map(\.count.steps).max() ?? 0, Self.target)) }
 
     /// The day a selection at `date` picks: the one holding it, or the
     /// nearest end. Nothing selected is today.
@@ -128,5 +134,23 @@ public enum StepsReport: Equatable, Sendable {
             }
         }
         return .week(days)
+    }
+
+    /// The week once, then again each time today's count changes; nothing
+    /// else changes before midnight.
+    public static func live(from pedometer: Pedometer, until now: Date, calendar: Calendar) -> AsyncStream<StepsReport> {
+        AsyncStream { continuation in
+            let task = Task {
+                let report = await make(from: pedometer, until: now, calendar: calendar)
+                continuation.yield(report)
+                guard case .week(var days) = report, let today = days.first else { return continuation.finish() }
+                for await count in pedometer.updates(from: today.interval.start) {
+                    days[0] = StepDay(interval: today.interval, count: count)
+                    continuation.yield(.week(days))
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 }

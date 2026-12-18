@@ -288,6 +288,8 @@ final class SettingsUITests: XCTestCase {
         let chart = app.descendants(matching: .any)["steps-chart"]
         let bars = chart.descendants(matching: .any).matching(NSPredicate(format: "value ENDSWITH ' steps'"))
         XCTAssertEqual(bars.count, 7)
+        XCTAssertTrue(chart.descendants(matching: .any)["Goal"].exists, "the 10,000-step line")
+        XCTAssertTrue(chart.descendants(matching: .any)["Average"].exists, "the average line")
         capture("40-steps")
         // The leftmost bar: six days ago.
         chart.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5)).tap()
