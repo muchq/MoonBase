@@ -41,6 +41,69 @@ public struct StepDay: Equatable, Sendable, Identifiable {
     public let interval: DateInterval
     public let count: StepCount
     public var id: Date { interval.start }
+
+    public init(interval: DateInterval, count: StepCount) {
+        self.interval = interval
+        self.count = count
+    }
+}
+
+/// The Steps tab's chart of a week.
+public struct StepWeek: Equatable, Sendable {
+    /// Oldest first, today last: left to right.
+    public let bars: [StepDay]
+
+    /// Newest first, as `StepsReport` gives them; never empty.
+    public init(days: [StepDay]) {
+        bars = days.reversed()
+    }
+
+    public var today: StepDay { bars[bars.count - 1] }
+
+    /// Steps a day, to the nearest step; today so far counts as a day.
+    public var average: Int {
+        Int((Double(bars.reduce(0) { $0 + $1.count.steps }) / Double(bars.count)).rounded())
+    }
+
+    public var axis: StepAxis { StepAxis(fitting: bars.map(\.count.steps).max() ?? 0) }
+
+    /// The day a selection at `date` picks: the one holding it, or the
+    /// nearest end. Nothing selected is today.
+    public func day(at date: Date?) -> StepDay {
+        guard let date else { return today }
+        // Half-open: midnight belongs to the day it starts.
+        if let day = bars.first(where: { $0.interval.start <= date && date < $0.interval.end }) { return day }
+        return date < bars[0].interval.start ? bars[0] : today
+    }
+}
+
+/// A steps axis: gridlines every `step`, ending at `top`.
+public struct StepAxis: Equatable, Sendable {
+    public let top: Int
+    public let step: Int
+
+    public init(top: Int, step: Int) {
+        self.top = top
+        self.step = step
+    }
+
+    /// The smallest 1, 2 or 5 times a power of ten that reaches `steps` in
+    /// at most four gridlines, so 13,400 ends at 15,000. At least 1,000.
+    public init(fitting steps: Int) {
+        let target = max(steps, 1000)
+        var scale = 1
+        while true {
+            for unit in [1, 2, 5] {
+                let step = unit * scale
+                let lines = (target + step - 1) / step
+                if lines <= 4 {
+                    self.init(top: lines * step, step: step)
+                    return
+                }
+            }
+            scale *= 10
+        }
+    }
 }
 
 /// What the Steps tab shows.
