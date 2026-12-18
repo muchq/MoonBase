@@ -136,6 +136,23 @@ final class LibraryDownloadTests: XCTestCase {
         XCTAssertFalse(try library.deletesPlayedDownloads())
     }
 
+    /// Nil follows Settings; set, it overrides Settings for that show alone.
+    func testAShowsOverridesStartUnsetAndPersist() throws {
+        let other = try library.addPodcast(feedURL: URL(string: "https://x.test/other")!, title: nil)
+        XCTAssertNil(try library.podcast(id: podcastID)?.deletesPlayed)
+        XCTAssertNil(try library.podcast(id: podcastID)?.speed)
+        try library.setDeletesPlayed(false, podcastID: podcastID)
+        try library.setSpeed(1.5, podcastID: podcastID)
+        XCTAssertEqual(try library.podcast(id: podcastID)?.deletesPlayed, false)
+        XCTAssertEqual(try library.podcast(id: podcastID)?.speed, 1.5)
+        XCTAssertNil(try library.podcast(id: other)?.deletesPlayed)
+        XCTAssertNil(try library.podcast(id: other)?.speed)
+        try library.setDeletesPlayed(nil, podcastID: podcastID)
+        try library.setSpeed(nil, podcastID: podcastID)
+        XCTAssertNil(try library.podcast(id: podcastID)?.deletesPlayed)
+        XCTAssertNil(try library.podcast(id: podcastID)?.speed)
+    }
+
     func testUpgradingAVersionOneLibraryKeepsItsEpisodes() throws {
         let path = NSTemporaryDirectory() + "upgrade-\(UUID().uuidString).sqlite"
         defer { try? FileManager.default.removeItem(atPath: path) }
@@ -829,6 +846,54 @@ final class DownloadsTests: XCTestCase {
         try library.setDeletesPlayedDownloads(true)
         try await downloads.sync()
         XCTAssertNil(try ep("a").download)
+    }
+
+    /// A played download of `podcastID`'s and one of another show's, with
+    /// Settings as `global` and the first show set to `override`: which survive.
+    private func keptAfterPlaying(global: Bool, override: Bool?) throws -> (show: Bool, other: Bool) {
+        let otherID = try library.addPodcast(feedURL: URL(string: "https://x.test/other")!, title: nil)
+        try library.apply(ParsedFeed(title: "O", episodes: [episode("o")]), to: otherID, validators: Validators(), at: t0)
+        let o = try library.episodes(podcastID: otherID)[0]
+        try finish("a")
+        try downloads.download(o)
+        try downloads.didFinish(o.id, file: staged())
+        try library.setPlayed(at: t0, episodeID: ep("a").id)
+        try library.setPlayed(at: t0, episodeID: o.id)
+        try library.setDeletesPlayedDownloads(global)
+        try library.setDeletesPlayed(override, podcastID: podcastID)
+        try downloads.cleanUp()
+        return (try ep("a").download != nil, try library.episode(id: o.id)?.download != nil)
+    }
+
+    func testAShowSetToAlwaysDeletesPlayedDownloadsWhileSettingsKeepsThem() async throws {
+        let kept = try keptAfterPlaying(global: false, override: true)
+        XCTAssertFalse(kept.show)
+        XCTAssertTrue(kept.other, "the rest follow Settings")
+    }
+
+    func testAShowSetToNeverKeepsPlayedDownloadsWhileSettingsDeletesThem() async throws {
+        let kept = try keptAfterPlaying(global: true, override: false)
+        XCTAssertTrue(kept.show)
+        XCTAssertFalse(kept.other, "the rest follow Settings")
+    }
+
+    func testAShowOnDefaultDeletesPlayedDownloadsWhenSettingsDoes() async throws {
+        XCTAssertFalse(try keptAfterPlaying(global: true, override: nil).show)
+    }
+
+    func testAShowOnDefaultKeepsPlayedDownloadsWhenSettingsDoes() async throws {
+        XCTAssertTrue(try keptAfterPlaying(global: false, override: nil).show)
+    }
+
+    /// As turning it on in Settings does: what's already played goes.
+    func testSettingAShowToAlwaysDeletesWhatItHasPlayed() async throws {
+        try finish("a")
+        try library.setPlayed(at: t0, episodeID: ep("a").id)
+        let before = downloads.changes
+        try downloads.setDeletesPlayed(true, podcastID: podcastID)
+        XCTAssertNil(try ep("a").download)
+        XCTAssertGreaterThan(downloads.changes, before, "views see the change")
+        XCTAssertEqual(try library.podcast(id: podcastID)?.deletesPlayed, true)
     }
 
     func testUnsubscribingAfterARelaunchCancelsPendingTransfers() async throws {
