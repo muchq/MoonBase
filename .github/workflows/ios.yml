@@ -30,6 +30,7 @@ jobs:
   # iOS 27 SDK App Store Connect requires from April 2027 (ITMS-90725).
   test-ios:
     runs-on: macos-26
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
         with:
