@@ -106,7 +106,8 @@ jobs:
       # rules_apple's runner reuses this booted device instead of creating and
       # booting its own, whose first boot can die in data migration.
       - name: Boot the test simulator
-        run: scripts/boot-ios-simulator "iPhone 17" 26.5
+        # Trial: no settle wait (threshold no load reaches).
+        run: SETTLE_LOAD=100000 scripts/boot-ios-simulator "iPhone 17" 26.5
 
       # toplevel: a cached pass would otherwise leave the xcresult remote.
       # Functional runs skip the cost tests, whose flow SettingsUITests already
