@@ -488,6 +488,16 @@ final class AppModel {
         reload()
     }
 
+    /// A show's own delete-once-played; nil follows Settings.
+    func setDeletesPlayed(_ on: Bool?, _ podcast: Podcast) {
+        do {
+            try downloads.setDeletesPlayed(on, podcastID: podcast.id)
+        } catch {
+            errorMessage = "Couldn't change that: \(error.localizedDescription)"
+        }
+        reload()
+    }
+
     func downloadedEpisodes() -> [Episode] { (try? downloads.kept()) ?? [] }
     func pendingDownloads() -> [Episode] { (try? downloads.waiting()) ?? [] }
     func downloadBytes() -> Int64 { (try? downloads.totalBytes()) ?? 0 }
@@ -588,8 +598,26 @@ final class AppModel {
         setSpeed(PlaybackRules.nextSpeed(after: player.speed))
     }
 
+    /// May write the playing show's own speed, which its settings sheet reads.
     func setSpeed(_ speed: Float) {
         player.setSpeed(speed)
+        reload()
+        nowPlaying?.update()
+    }
+
+    func setDefaultSpeed(_ speed: Float) {
+        player.setDefaultSpeed(speed)
+        nowPlaying?.update()
+    }
+
+    /// A show's own speed; nil follows the default.
+    func setSpeed(_ speed: Float?, _ podcast: Podcast) {
+        do {
+            try player.setSpeed(speed, podcastID: podcast.id)
+        } catch {
+            errorMessage = "Couldn't change that: \(error.localizedDescription)"
+        }
+        reload()
         nowPlaying?.update()
     }
 

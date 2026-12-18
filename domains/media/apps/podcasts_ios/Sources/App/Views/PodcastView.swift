@@ -5,6 +5,7 @@ struct PodcastView: View {
     @Environment(AppModel.self) private var model
     let podcast: Podcast
     @State private var opened: Episode?
+    @State private var settingsOpen = false
 
     var body: some View {
         // Reading these re-runs the query after any library write.
@@ -29,17 +30,73 @@ struct PodcastView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu {
-                Toggle("Download New Episodes", systemImage: "arrow.down.circle", isOn: Binding(
-                    get: { latest.autoDownload },
-                    set: { model.setAutoDownload($0, latest) }
-                ))
+                Button("Podcast Settings…", systemImage: "slider.horizontal.3") { settingsOpen = true }
                 MoveToFolderMenu(podcast: latest)
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
+            .accessibilityIdentifier("podcast-menu")
         }
+        .sheet(isPresented: $settingsOpen) { PodcastSettingsView(podcast: latest) }
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
     }
+}
+
+/// One show's settings. Default follows Settings, and names what that is.
+struct PodcastSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let podcast: Podcast
+
+    var body: some View {
+        let _ = model.revision
+        let latest = model.podcast(id: podcast.id) ?? podcast
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Download New Episodes", isOn: Binding(
+                        get: { latest.autoDownload },
+                        set: { model.setAutoDownload($0, latest) }
+                    ))
+                    Picker("Delete Played Downloads", selection: Binding(
+                        get: { latest.deletesPlayed },
+                        set: { model.setDeletesPlayed($0, latest) }
+                    )) {
+                        Text("Default (\(model.deletesPlayedDownloads ? "On" : "Off"))").tag(Bool?.none)
+                        Text("Always").tag(Bool?.some(true))
+                        Text("Never").tag(Bool?.some(false))
+                    }
+                    .accessibilityIdentifier("podcast-delete-played")
+                } header: {
+                    Text("Downloads")
+                }
+                Section {
+                    Picker("Speed", selection: Binding(
+                        get: { latest.speed.flatMap { PlaybackRules.speeds.contains($0) ? $0 : nil } },
+                        set: { model.setSpeed($0, latest) }
+                    )) {
+                        Text("Default (\(model.player.defaultSpeed.speedLabel))").tag(Float?.none)
+                        ForEach(PlaybackRules.speeds, id: \.self) { Text($0.speedLabel).tag(Float?.some($0)) }
+                    }
+                    .accessibilityIdentifier("podcast-speed")
+                } header: {
+                    Text("Playback")
+                } footer: {
+                    Text("Default follows Settings. Changing the speed while this show plays changes its own speed, if it has one.")
+                }
+            }
+            .navigationTitle(latest.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+}
+
+extension Float {
+    /// As the player shows a speed: "1.5×", "2×".
+    var speedLabel: String { formatted(.number.precision(.fractionLength(0...1))) + "×" }
 }
 
 /// A podcast page's top: the show's cover, name and host, then what it's

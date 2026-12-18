@@ -59,13 +59,15 @@ struct SettingsView: View {
         @Bindable var model = model
         NavigationStack {
             Form {
-                Section("Playback") {
-                    Picker("Speed", selection: Binding(get: { model.player.speed }, set: { model.setSpeed($0) })) {
-                        ForEach(PlaybackRules.speeds, id: \.self) { speed in
-                            Text(speed.formatted(.number.precision(.fractionLength(0...1))) + "×").tag(speed)
-                        }
+                Section {
+                    Picker("Speed", selection: Binding(get: { model.player.defaultSpeed }, set: { model.setDefaultSpeed($0) })) {
+                        ForEach(PlaybackRules.speeds, id: \.self) { Text($0.speedLabel).tag($0) }
                     }
                     .accessibilityIdentifier("settings-speed")
+                } header: {
+                    Text("Playback")
+                } footer: {
+                    Text("A podcast can have its own speed, in its Podcast Settings.")
                 }
                 Section("Appearance") {
                     // Photo takes effect once a photo is kept, so cancelling the picker changes nothing.
@@ -112,7 +114,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Downloads")
                 } footer: {
-                    Text("A podcast you add downloads its latest episode, then each new one; podcasts you have keep their own switch. Played downloads go once you move on, unless you downloaded them after playing. Transcripts made on your iPhone can't be made again without the download.")
+                    Text("A podcast you add downloads its latest episode, then each new one; podcasts you have keep their own switch. Played downloads go once you move on, unless you downloaded them after playing; a podcast can choose otherwise in its Podcast Settings. Transcripts made on your iPhone can't be made again without the download.")
                 }
                 Section("Library") {
                     Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }

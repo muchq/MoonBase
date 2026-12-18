@@ -99,9 +99,10 @@ struct PlayerView: View {
                 }
                 HStack(spacing: 12) {
                     Button { model.cycleSpeed() } label: {
-                        Text(model.player.speed.formatted(.number.precision(.fractionLength(0...1))) + "×")
+                        Text(model.player.speed.speedLabel)
                             .font(.headline.monospacedDigit())
                     }
+                    .accessibilityIdentifier("player-speed")
                     SleepTimerButton()
                     Button("Transcript", systemImage: "text.quote") { showingTranscript = true }
                         .labelStyle(.iconOnly)
