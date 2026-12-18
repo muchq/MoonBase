@@ -6,13 +6,24 @@
 # boot can die in "Waiting on Data Migration" (bootstatus exit 149, "Bad or
 # unknown session"), which fails the test with no test run. Here a boot that
 # dies deletes the device and tries a new one, up to BOOT_ATTEMPTS times.
+#
+# Once booted, the simulator holds a 3-core runner at load average 400-600
+# for minutes, and xcodebuild started meanwhile can spend 14 min failing to
+# find the device. So this returns only once the 1-minute load average is
+# under SETTLE_LOAD, checking SETTLE_CHECKS times SETTLE_INTERVAL seconds
+# apart, and fails if it never gets there (as on the xcode-27 image,
+# actions/runner-images#15553).
 set -euo pipefail
 
 DEVICE=${1:?usage: boot-ios-simulator <device-type> <os-version>}
 OS_VERSION=${2:?usage: boot-ios-simulator <device-type> <os-version>}
 ATTEMPTS=${BOOT_ATTEMPTS:-3}
 RETRY_DELAY=${BOOT_RETRY_DELAY:-10}
+SETTLE_LOAD=${SETTLE_LOAD:-60}
+SETTLE_CHECKS=${SETTLE_CHECKS:-40}
+SETTLE_INTERVAL=${SETTLE_INTERVAL:-30}
 read -r -a SIMCTL <<< "${SIMCTL:-xcrun simctl}"
+read -r -a LOADAVG <<< "${LOADAVG:-sysctl -n vm.loadavg}"
 NAME="BAZEL_TEST_${DEVICE}_${OS_VERSION}"
 
 # The runner matches the runtime version exactly; so does this.
@@ -29,10 +40,26 @@ existing() {
     'first((.devices[$rt] // [])[] | select(.name == $name) | "\(.udid) \(.state)") // empty'
 }
 
+# Prints "{ 1m 5m 15m }" as sysctl does; compares the 1-minute average.
+settle() {
+  local load
+  for check in $(seq 1 "$SETTLE_CHECKS"); do
+    load=$("${LOADAVG[@]}" | awk '{print $2}')
+    echo "load average $load (check $check of $SETTLE_CHECKS)"
+    if awk -v l="$load" -v max="$SETTLE_LOAD" 'BEGIN {exit !(l < max)}'; then
+      return 0
+    fi
+    [ "$check" -lt "$SETTLE_CHECKS" ] && sleep "$SETTLE_INTERVAL"
+  done
+  echo "boot-ios-simulator: load average $load still not under $SETTLE_LOAD" >&2
+  return 1
+}
+
 for attempt in $(seq 1 "$ATTEMPTS"); do
   read -r udid state <<< "$(existing)" || true
   if [ "${state:-}" = Booted ]; then
     echo "$NAME ($udid) is booted"
+    settle
     exit 0
   fi
   if [ -z "${udid:-}" ]; then
@@ -41,6 +68,7 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   echo "Booting $NAME ($udid), attempt $attempt of $ATTEMPTS"
   if "${SIMCTL[@]}" bootstatus "$udid" -b; then
     echo "$NAME ($udid) is booted"
+    settle
     exit 0
   fi
   echo "Boot of $udid failed; deleting it" >&2

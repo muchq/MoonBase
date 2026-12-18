@@ -48,17 +48,17 @@ jobs:
   ios-ui-tests:
     needs: changes
     if: needs.changes.outputs.needed == 'true'
-    runs-on: xcode-27
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v7
 
-      # As test-ios: pinned Xcode, and the iOS 27.0 runtime, the one whose
-      # simulator list holds an iPhone 17.
-      - name: Select Xcode 27
+      # As test-ios: pinned Xcode and runtime, on macos-26 until
+      # actions/runner-images#15553 is fixed.
+      - name: Select Xcode 26
         run: |
-          sudo xcode-select -s /Applications/Xcode_27.1.app
+          sudo xcode-select -s /Applications/Xcode_26.6.app
           xcodebuild -version
-          scripts/require-ios-sdk 27
+          scripts/require-ios-sdk 26
 
       - uses: bazel-contrib/setup-bazel@0.19.2
         with:
@@ -66,10 +66,20 @@ jobs:
           disk-cache: test-ios
           repository-cache: true
 
+      # Built before the simulator boots: a booted simulator saturates the
+      # 3-core runner for minutes, and a compile sharing it runs ten times
+      # slower. The test step then only runs tests.
+      - name: Build iOS UI tests with bazel
+        run: |
+          bazel build //domains/games/apps/wordchains_ios:WordChainsUITests \
+            --ios_minimum_os=17.0 \
+            --ios_simulator_device="iPhone 17" \
+            --ios_simulator_version=26.5
+
       # rules_apple's runner reuses this booted device instead of creating and
       # booting its own, whose first boot can die in data migration.
       - name: Boot the test simulator
-        run: scripts/boot-ios-simulator "iPhone 17" 27.0
+        run: scripts/boot-ios-simulator "iPhone 17" 26.5
 
       - name: Run iOS UI tests with bazel
         run: |
@@ -81,7 +91,7 @@ jobs:
             --test_timeout=1800 \
             --ios_minimum_os=17.0 \
             --ios_simulator_device="iPhone 17" \
-            --ios_simulator_version=27.0
+            --ios_simulator_version=26.5
 
       - name: Report simulator timings
         if: always()
