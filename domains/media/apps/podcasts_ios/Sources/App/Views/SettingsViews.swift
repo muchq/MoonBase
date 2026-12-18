@@ -185,7 +185,7 @@ struct TabBarSettings: View {
                 }
                 .onMove { model.moveTabs($0, to: $1) }
             } footer: {
-                Text("Drag a handle to reorder. Podcasts is always there; with nothing else picked, the tab bar goes away.")
+                Text("Drag to reorder. Hidden tabs are in the Podcasts menu. Keep only Podcasts to hide the tab bar.")
             }
         }
         .environment(\.editMode, .constant(.active))

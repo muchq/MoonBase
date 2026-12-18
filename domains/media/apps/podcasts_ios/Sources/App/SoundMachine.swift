@@ -5,6 +5,7 @@ import PodcastKit
 /// in the mix. It plays under an episode instead of stopping it.
 @MainActor @Observable
 final class SoundMachine {
+    private(set) var failure: String?
     private var playback = SoundPlayback()
     var isPlaying: Bool { playback.isPlaying }
     var timer: SoundTimer? { playback.timer }
@@ -82,11 +83,16 @@ final class SoundMachine {
     }
 
     private func run() {
+        // A call can outlast the timer while iOS suspends the app.
+        step()
+        guard isPlaying else { return }
+        failure = nil
         do {
             try AudioSession.activate()
             try engine.start()
         } catch {
-            playback.stop()
+            stop()
+            failure = "Couldn’t start audio. Check your audio output and press Play to try again."
         }
     }
 

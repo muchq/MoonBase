@@ -19,6 +19,10 @@ struct PodcastView: View {
                     .listRowSeparator(.hidden)
             }
             Section {
+                if episodes.isEmpty {
+                    ContentUnavailableView("No Episodes", systemImage: "headphones",
+                                           description: Text("This feed has no playable episodes."))
+                }
                 ForEach(episodes) { episode in
                     EpisodeButton(episode: episode) { opened = episode }
                 }
@@ -35,6 +39,7 @@ struct PodcastView: View {
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
+            .accessibilityLabel("Podcast Options")
             .accessibilityIdentifier("podcast-menu")
         }
         .sheet(isPresented: $settingsOpen) { PodcastSettingsView(podcast: latest) }
@@ -173,6 +178,7 @@ struct EpisodeButton: View {
             Button(action: open) { EpisodeRow(episode: episode) }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("episode-row")
+                .accessibilityHint("Opens episode details")
             EpisodePlayButton(episode: episode, size: 32, namesEpisode: true)
         }
         .contextMenu {
@@ -222,13 +228,14 @@ struct EpisodeRow: View {
             HStack(spacing: 6) {
                 if isCurrent && model.player.isPlaying {
                     Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint)
+                        .accessibilityLabel("Now Playing")
                 }
                 Text(status).font(.caption).foregroundStyle(.secondary)
                 DownloadBadge(episode: episode)
             }
         }
         .padding(.vertical, 4)
-        .opacity(episode.isPlayed ? 0.5 : 1)
+        .foregroundStyle(episode.isPlayed && !isCurrent ? Color.secondary : Color.primary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }

@@ -6,6 +6,7 @@ import SwiftUI
 struct TranscriptView: View {
     @Environment(AppModel.self) private var model
     let episode: Episode
+    @State private var attempt = 0
     @State private var state = LoadState.loading
     /// The download being transcribed. The run is the app's: leaving the
     /// screen stops only the waiting.
@@ -21,7 +22,7 @@ struct TranscriptView: View {
         ZStack {
             switch state {
             case .loading:
-                ProgressView()
+                ProgressView("Loading transcript…")
             case .missing:
                 Missing(offer: model.transcribeOffer(for: episode)) { file in
                     transcribing = file
@@ -40,8 +41,16 @@ struct TranscriptView: View {
                     ProgressView(progress.label)
                 }
             case .failed(let message):
-                ContentUnavailableView("Couldn't Load the Transcript", systemImage: "wifi.exclamationmark",
-                                       description: Text(message))
+                ContentUnavailableView {
+                    Label("Couldn't Load the Transcript", systemImage: "exclamationmark.circle")
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button("Try Again") {
+                        transcribing = nil
+                        attempt += 1
+                    }
+                }
             case .loaded(let transcript):
                 // Position isn't observable; ticking is how the highlight
                 // moves, and only while this episode plays.
@@ -60,7 +69,8 @@ struct TranscriptView: View {
         }
         .navigationTitle("Transcript")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
+        .task(id: attempt) {
+            state = .loading
             // Left mid-run and come back: the run is still going.
             if let run = model.transcriptions.run(for: episode.id) {
                 state = .transcribing
@@ -183,7 +193,7 @@ struct TranscriptSearchView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var hits: [TranscriptHit] = []
-    /// What `hits` answers. Until it catches up, the last results stay.
+    /// Never let a tap start playback from a previous query.
     @State private var searched = ""
 
     var body: some View {
@@ -191,12 +201,15 @@ struct TranscriptSearchView: View {
             Group {
                 if query.isEmpty {
                     Text("Search what was said in episodes with transcripts.").foregroundStyle(.secondary)
-                } else if hits.isEmpty && searched == query {
+                } else if searched != query {
+                    ProgressView("Searching transcripts…")
+                } else if hits.isEmpty {
                     Text("No matches.").foregroundStyle(.secondary)
                 }
-                ForEach(query.isEmpty ? [] : hits, id: \.self) { hit in
+                ForEach(query.isEmpty || searched != query ? [] : hits, id: \.self) { hit in
                     Button { model.play(hit) } label: { TranscriptHitRow(hit: hit) }
                         .buttonStyle(.plain)
+                        .accessibilityHint("Plays from this line")
                 }
             }
             .rowsOverBackground()

@@ -21,6 +21,7 @@ struct SearchResults: View {
                         }
                 }
             }
+            .rowsOverBackground()
         }
         Section("Directory") {
             switch current ? model.search.state : .searching {
@@ -35,9 +36,13 @@ struct SearchResults: View {
             case .openFeed(let url):
                 NavigationLink(value: url) { Label(url.absoluteString, systemImage: "link") }
             case .failed(let message):
-                Text(message).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(message).foregroundStyle(.secondary)
+                    Button("Try Again") { Task { await model.search.run(query) } }
+                }
             }
         }
+        .rowsOverBackground()
     }
 }
 
@@ -72,6 +77,7 @@ struct FeedPreviewView: View {
     let feedURL: URL
     @State private var feed: ParsedFeed?
     @State private var failure: String?
+    @State private var attempt = 0
     @State private var subscribing = false
 
     var body: some View {
@@ -101,7 +107,13 @@ struct FeedPreviewView: View {
                     }
                 }
             } else if let failure {
-                Text(failure).foregroundStyle(.secondary)
+                ContentUnavailableView {
+                    Label("Couldn’t Load Feed", systemImage: "exclamationmark.circle")
+                } description: {
+                    Text(failure)
+                } actions: {
+                    Button("Try Again") { attempt += 1 }
+                }
             } else {
                 HStack { Spacer(); ProgressView(); Spacer() }
             }
@@ -109,10 +121,21 @@ struct FeedPreviewView: View {
         .navigationTitle(feed?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
-        .task(id: feedURL) {
-            do { feed = try await model.preview(feedURL) }
-            catch { failure = "Couldn't load this feed: \(error.localizedDescription)" }
+        .task(id: LoadRequest(url: feedURL, attempt: attempt)) {
+            feed = nil
+            failure = nil
+            do {
+                let loaded = try await model.preview(feedURL)
+                if !Task.isCancelled { feed = loaded }
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
         }
+    }
+
+    private struct LoadRequest: Equatable {
+        let url: URL
+        let attempt: Int
     }
 
     @ViewBuilder private var subscribeButton: some View {

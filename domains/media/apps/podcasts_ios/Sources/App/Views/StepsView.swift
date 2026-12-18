@@ -1,11 +1,13 @@
 import Charts
 import PodcastKit
 import SwiftUI
+import UIKit
 
 /// The week's steps as a bar chart, today last, counted again while the tab
 /// shows. Today is selected until a touch on the chart picks another day.
 struct StepsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var phase
     @State private var report: StepsReport?
     /// Where the chart was last touched; nil is today.
     @State private var selection: Date?
@@ -16,13 +18,20 @@ struct StepsView: View {
         Group {
             switch report {
             case nil:
-                ProgressView()
+                ProgressView("Loading steps…")
             case .unavailable?:
                 ContentUnavailableView("No Step Counting", systemImage: "figure.walk",
                                        description: Text("This iPhone can't count steps."))
             case .denied?:
-                ContentUnavailableView("Motion & Fitness Is Off", systemImage: "figure.walk",
-                                       description: Text("Turn it on for TippyCasts in Settings, under Privacy & Security."))
+                ContentUnavailableView {
+                    Label("Motion & Fitness Is Off", systemImage: "figure.walk")
+                } description: {
+                    Text("Allow Motion & Fitness for TippyCasts to see your steps.")
+                } actions: {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        Link("Open Settings", destination: url)
+                    }
+                }
             case .week(let days)?:
                 week(days)
             }
@@ -30,8 +39,9 @@ struct StepsView: View {
         .tabBackground()
         .navigationTitle("Steps")
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
-        .task(id: day) {
-            selection = nil
+        .onChange(of: day) { selection = nil }
+        .task(id: phase == .active ? day : nil) {
+            guard phase == .active else { return }
             for await next in StepsReport.live(from: model.pedometer, until: .now, calendar: .current) {
                 report = next
             }

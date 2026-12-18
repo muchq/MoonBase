@@ -68,6 +68,17 @@ final class SoundTimerTests: XCTestCase {
         XCTAssertTrue(sound.isPlaying)
     }
 
+    func testExpiredTimerPreventsPlaybackAfterALongInterruption() {
+        var sound = SoundPlayback()
+        sound.play()
+        sound.setTimer(minutes: 15, now: start)
+        sound.interruptionBegan()
+        sound.interruptionEnded(shouldResume: true)
+        XCTAssertEqual(sound.gain(at: at(16 * 60)), 0)
+        XCTAssertFalse(sound.isPlaying)
+        XCTAssertNil(sound.timer)
+    }
+
     func testAnInterruptionKeepsTheTimer() {
         var sound = SoundPlayback()
         sound.play()

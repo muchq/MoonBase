@@ -11,8 +11,7 @@ struct LibraryView: View {
     /// restarts `.task`; an unchanged query is neither searched nor opened again.
     @State private var lastRun: String?
     @State private var importing = false
-    @State private var showingDownloads = false
-    @State private var searchingTranscripts = false
+    @State private var shortcut: AppTab?
     @State private var folderToDelete: Folder?
     @State private var renaming = false
     @State private var folderToRename: Folder?
@@ -120,8 +119,7 @@ struct LibraryView: View {
             .navigationDestination(for: FolderRoute.self) { FolderView(folderID: $0.id) }
             .navigationDestination(for: URL.self) { FeedPreviewView(feedURL: $0) }
             .navigationDestination(item: $opened) { FeedPreviewView(feedURL: $0) }
-            .navigationDestination(isPresented: $showingDownloads) { DownloadsView() }
-            .navigationDestination(isPresented: $searchingTranscripts) { TranscriptSearchView() }
+            .navigationDestination(item: $shortcut) { TabDestination(tab: $0) }
             .toolbar {
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 0, height: 0) }
                 ToolbarItem(placement: .topBarLeading) {
@@ -134,7 +132,8 @@ struct LibraryView: View {
                                     ProgressView().accessibilityIdentifier("library-refreshing")
                                 }
                             }
-                        Text("TippyCasts").font(.largeTitle.bold()).fixedSize()
+                        Text("TippyCasts").font(.largeTitle.bold()).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .lineLimit(1).minimumScaleFactor(0.65)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
@@ -149,11 +148,9 @@ struct LibraryView: View {
                         }
                         // What the tab bar holds isn't repeated here.
                         let tabs = model.tabs
-                        if !tabs.contains(.downloads) {
-                            Button("Downloads", systemImage: "arrow.down.circle") { showingDownloads = true }
-                        }
-                        if !tabs.contains(.transcripts) {
-                            Button("Search Transcripts", systemImage: "text.magnifyingglass") { searchingTranscripts = true }
+                        ForEach(model.tabOrder.filter { !tabs.contains($0) }) { tab in
+                            Button(tab == .transcripts ? "Search Transcripts" : tab.title,
+                                   systemImage: tab.systemImage) { shortcut = tab }
                         }
                         Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
                         Button("Sort Folders A–Z", systemImage: "arrow.up.arrow.down") { model.sortFoldersAlphabetically() }
@@ -166,6 +163,7 @@ struct LibraryView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityLabel("Library Menu")
                     .accessibilityIdentifier("library-menu")
                 }
             }
@@ -179,8 +177,6 @@ struct LibraryView: View {
                 if !searchFocused { MiniPlayer() }
             }
         }
-        // Light text reads on any photo or animation under the scrim.
-        .preferredColorScheme(model.background == .none ? nil : .dark)
         .sheet(isPresented: $showingAbout) { AboutView().coversLibrary() }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.opmlTypes) { result in
             if case .success(let url) = result {
@@ -200,14 +196,6 @@ struct LibraryView: View {
             Button("Unsubscribe", role: .destructive) { model.unsubscribe(podcast) }
         } message: { _ in
             Text("Its episodes, downloads and listening history go too.")
-        }
-        .alert("Something went wrong", isPresented: Binding(
-            get: { model.errorMessage != nil },
-            set: { if !$0 { model.errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(model.errorMessage ?? "")
         }
     }
 
