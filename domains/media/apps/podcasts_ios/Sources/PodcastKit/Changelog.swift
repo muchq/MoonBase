@@ -7,6 +7,7 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.33", notes: ["Steps charts your week as bars, with your average and a 10,000-step goal. Touch a day to see its total."]),
         Release(version: "0.1.32", notes: [
             "Each podcast has its own settings, under its ⋯ menu: new-episode downloads, deleting played downloads, and its own speed.",
         ]),

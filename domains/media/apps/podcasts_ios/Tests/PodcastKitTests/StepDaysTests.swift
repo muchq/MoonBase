@@ -50,12 +50,59 @@ final class StepDaysTests: XCTestCase {
         var failing: Error?
         var failingDay: Date?
         var steps: @Sendable (DateInterval) -> Int = { _ in 1000 }
+        /// Today's running count as Core Motion would push it.
+        var live: [Int] = []
+        var liveStarts: Recorder?
 
         func count(_ interval: DateInterval) async throws -> StepCount {
             if let failing { throw failing }
             if interval.start == failingDay { throw PedometerError.other }
             return StepCount(steps: steps(interval), meters: Double(steps(interval)) * 0.7)
         }
+
+        func updates(from start: Date) -> AsyncStream<StepCount> {
+            liveStarts?.record(start)
+            return AsyncStream { continuation in
+                for steps in live { continuation.yield(StepCount(steps: steps, meters: nil)) }
+                continuation.finish()
+            }
+        }
+    }
+
+    final class Recorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var dates: [Date] = []
+        func record(_ date: Date) { lock.withLock { dates.append(date) } }
+        var recorded: [Date] { lock.withLock { dates } }
+    }
+
+    private func reports(_ pedometer: FakePedometer, until now: Date, calendar: Calendar) async -> [StepsReport] {
+        var all: [StepsReport] = []
+        for await report in StepsReport.live(from: pedometer, until: now, calendar: calendar) { all.append(report) }
+        return all
+    }
+
+    /// The week is counted once; after that only today's bar moves, as
+    /// Core Motion reports steps, counted from today's midnight.
+    func testTheWeekIsCountedOnceThenTodayFollowsTheLiveCount() async {
+        let cal = calendar("UTC")
+        let now = date("2026-12-16 15:30", in: cal)
+        let starts = Recorder()
+        let pedometer = FakePedometer(steps: { _ in 1000 }, live: [1200, 1350], liveStarts: starts)
+        let all = await reports(pedometer, until: now, calendar: cal)
+        XCTAssertEqual(all.count, 3)
+        guard case .week(let first) = all[0], case .week(let last) = all[2] else { return XCTFail("no week") }
+        XCTAssertEqual(first.map(\.count.steps), Array(repeating: 1000, count: 7))
+        XCTAssertEqual(last.map(\.count.steps), [1350] + Array(repeating: 1000, count: 6))
+        XCTAssertEqual(last.map(\.interval), first.map(\.interval))
+        XCTAssertEqual(starts.recorded, [date("2026-12-16 00:00", in: cal)])
+    }
+
+    func testNoLiveCountWithoutAWeek() async {
+        let starts = Recorder()
+        let all = await reports(FakePedometer(isDenied: true, live: [5], liveStarts: starts), until: .now, calendar: calendar("UTC"))
+        XCTAssertEqual(all, [.denied])
+        XCTAssertEqual(starts.recorded, [], "never asks Core Motion for updates")
     }
 
     func testNoStepCountingSaysSo() async {

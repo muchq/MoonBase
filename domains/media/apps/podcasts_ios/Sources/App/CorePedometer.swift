@@ -24,6 +24,26 @@ final class CorePedometer: Pedometer, @unchecked Sendable {
     }
 }
 
+extension CorePedometer {
+    /// Each stream has its own counter, so stopping one (at midnight, say)
+    /// never stops the one that replaces it.
+    func updates(from start: Date) -> AsyncStream<StepCount> {
+        AsyncStream { continuation in
+            let live = LiveCounter()
+            live.pedometer.startUpdates(from: start) { data, _ in
+                guard let data else { return }
+                continuation.yield(StepCount(steps: data.numberOfSteps.intValue, meters: data.distance?.doubleValue))
+            }
+            continuation.onTermination = { _ in live.pedometer.stopUpdates() }
+        }
+    }
+}
+
+/// CMPedometer is thread-safe but not marked Sendable.
+private final class LiveCounter: @unchecked Sendable {
+    let pedometer = CMPedometer()
+}
+
 /// `-demo`: the simulator counts no steps, so a made-up week for UI tests and screenshots.
 struct DemoPedometer: Pedometer {
     let isAvailable = true
@@ -33,5 +53,10 @@ struct DemoPedometer: Pedometer {
         let day = Int(interval.start.timeIntervalSinceReferenceDate / 86_400)
         let steps = interval.end > .now.addingTimeInterval(-60) ? 4212 : 5000 + day % 7 * 731
         return StepCount(steps: steps, meters: Double(steps) * 0.72)
+    }
+
+    /// Nothing walks in the simulator.
+    func updates(from start: Date) -> AsyncStream<StepCount> {
+        AsyncStream { _ in }
     }
 }
