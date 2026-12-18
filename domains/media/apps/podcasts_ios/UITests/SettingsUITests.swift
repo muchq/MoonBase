@@ -10,7 +10,7 @@ final class SettingsUITests: XCTestCase {
 
     func testTheLibraryIsTitledWithTheAppsNameAndIcon() {
         let app = launch()
-        let title = app.descendants(matching: .any)["library-title"]
+        let title = libraryTitle(app)
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.label, "TippyCasts")
         // No system title beside ours; the tab bar's Podcasts doesn't count.
@@ -22,7 +22,7 @@ final class SettingsUITests: XCTestCase {
     /// beside the title too: it pins the shape, not the device-only fold.
     func testTheTitleAndMenuStayWhileRefreshing() {
         let app = launch(["-demoRefresh"])
-        let title = app.descendants(matching: .any)["library-title"]
+        let title = libraryTitle(app)
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["library-refreshing"].waitForExistence(timeout: 5), "refreshing")
         capture("31-refreshing")
@@ -46,7 +46,7 @@ final class SettingsUITests: XCTestCase {
     /// One title, large and leading, level with the menu: no system title, large or inline, beside it.
     func testTheLibraryTitleAppearsOnceAtTheLeadingEdge() {
         let app = launch()
-        let title = app.descendants(matching: .any)["library-title"]
+        let title = libraryTitle(app)
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         let width = app.windows.firstMatch.frame.width
         let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'TippyCasts'"))
@@ -328,6 +328,14 @@ final class SettingsUITests: XCTestCase {
         app.buttons[item].tap()
     }
 
+
+    /// The library's title. iOS 26 also tags the toolbar item that holds it
+    /// with its identifier: two elements, one frame and label, one title on
+    /// screen. testTheLibraryTitleAppearsOnceAtTheLeadingEdge checks that
+    /// every TippyCasts sits inside this one.
+    private func libraryTitle(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "library-title").firstMatch
+    }
 
     /// The seeded demo library, animations off.
     private func launch(_ extra: [String] = []) -> XCUIApplication {

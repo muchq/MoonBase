@@ -1,7 +1,6 @@
 #!/bin/bash
 # What .github/workflows/ios.yml runs for this app, from the repo root, with
-# Xcode selected and the simulator it names booted. Kept here so editing it
-# builds this app only.
+# Xcode selected. Kept here so editing it builds this app only.
 # usage: ci.sh <simulator device> <simulator runtime>
 set -euo pipefail
 DEVICE=${1:?usage: ci.sh <simulator device> <simulator runtime>}
@@ -42,8 +41,18 @@ unzip -l "$ipa" | grep -q 'Payload/WordChains.app/WORDNET_LICENSE$'
 
 # swift.enable_testing is needed for @testable imports because the repo
 # builds -c opt, where rules_swift disables testability by default.
-bazel test //domains/games/apps/wordchains_ios:WordChainsTests \
-  --ios_minimum_os=17.0 \
-  --features=swift.enable_testing \
-  --ios_simulator_device="$DEVICE" \
+test_flags=(
+  --ios_minimum_os=17.0
+  --features=swift.enable_testing
+  --ios_simulator_device="$DEVICE"
   --ios_simulator_version="$RUNTIME"
+)
+bazel build //domains/games/apps/wordchains_ios:WordChainsTests "${test_flags[@]}"
+
+# Booted only once everything is built: a booted simulator saturates a
+# 3-core runner for minutes, and a compile sharing the machine with it runs
+# ten times slower. Shut down after, so the next app's build doesn't share
+# it either. rules_apple's runner reuses this device; see boot-ios-simulator.
+scripts/boot-ios-simulator "$DEVICE" "$RUNTIME"
+trap 'xcrun simctl shutdown all >/dev/null 2>&1 || true' EXIT
+bazel test //domains/games/apps/wordchains_ios:WordChainsTests "${test_flags[@]}"
