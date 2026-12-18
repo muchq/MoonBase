@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.32", notes: [
+            "Each podcast has its own settings, under its ⋯ menu: new-episode downloads, deleting played downloads, and its own speed.",
+        ]),
         Release(version: "0.1.31", notes: [
             "Tabs have their own screen in Settings, and each has a handle to drag it into place.",
             "A reordered tab shows its own icon and screen.",

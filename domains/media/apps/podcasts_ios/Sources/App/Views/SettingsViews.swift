@@ -60,10 +60,8 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section("Playback") {
-                    Picker("Speed", selection: Binding(get: { model.player.speed }, set: { model.setSpeed($0) })) {
-                        ForEach(PlaybackRules.speeds, id: \.self) { speed in
-                            Text(speed.formatted(.number.precision(.fractionLength(0...1))) + "×").tag(speed)
-                        }
+                    Picker("Speed", selection: Binding(get: { model.player.defaultSpeed }, set: { model.setDefaultSpeed($0) })) {
+                        ForEach(PlaybackRules.speeds, id: \.self) { Text($0.speedLabel).tag($0) }
                     }
                     .accessibilityIdentifier("settings-speed")
                 }
