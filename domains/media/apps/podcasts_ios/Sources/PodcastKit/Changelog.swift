@@ -7,6 +7,7 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.36", notes: ["Music Library Diagnostic is now always visible in About for this test build."]),
         Release(version: "0.1.35", notes: ["Internal testing update. No changes to podcast playback."]),
         Release(version: "0.1.34", notes: [
             "Sound shows the volume of each layer and checks the timer before resuming after a call.",
