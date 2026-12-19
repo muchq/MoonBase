@@ -48,9 +48,16 @@ final class MusicPlayer {
     func restoreIfNeeded() {
         pendingQueue = library.savedMusicQueue()
         // Warm a previously used index even when the user starts on Podcasts.
-        if pendingQueue != nil || (try? library.setting("music_opened")) == "1" {
-            refresh()
+        if pendingQueue != nil ||
+            (try? library.tabs().contains(.music)) == true || (try? library.setting("music_opened")) == "1" {
+            prepare()
         }
+    }
+
+    /// Enabling the tab can warm an authorized library without prompting.
+    func prepare() {
+        guard catalog == nil, !loading else { return }
+        refresh()
     }
 
     func yieldToPodcast() {

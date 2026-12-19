@@ -59,7 +59,8 @@ TestFlight via `release-podcasts-ios.yml`; setup in [`docs/RELEASE.md`](docs/REL
 ## Local music
 
 Open **Podcasts → ⋯ → Music** or pin Music in **Settings → Tab Bar**.
-Grant access when ready. Only unprotected songs with asset URLs appear.
+Enabling the tab starts indexing immediately if authorized. Otherwise,
+open Music and grant access when ready. Only unprotected songs with asset URLs appear.
 Download missing tracks in Apple's Music app and pull to refresh. Library
 changes also refresh the catalog. Some downloads may still be inaccessible.
 

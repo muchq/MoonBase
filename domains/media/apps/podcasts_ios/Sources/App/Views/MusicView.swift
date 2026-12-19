@@ -36,7 +36,7 @@ struct MusicView: View {
         .navigationTitle("Music")
         .tabBackground()
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
-        .onAppear { if music.catalog == nil && !music.loading { music.refresh() } }
+        .onAppear { music.prepare() }
     }
 
     private var access: some View {

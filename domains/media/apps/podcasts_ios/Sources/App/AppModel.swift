@@ -456,6 +456,7 @@ final class AppModel {
     func setTab(_ tab: AppTab, shown: Bool) {
         try? library.setTab(tab, shown: shown)
         revision += 1
+        if tab == .music && shown { music.prepare() }
     }
 
     /// Settings: deleting a download deletes its episode's transcript too.
