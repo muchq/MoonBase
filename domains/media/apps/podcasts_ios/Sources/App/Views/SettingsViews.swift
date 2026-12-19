@@ -31,6 +31,10 @@ struct AboutView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
+                #if MUSIC_LIBRARY_PROBE
+                NavigationLink("Music Library Diagnostic") { MusicLibraryProbeView() }
+                    .accessibilityIdentifier("music-probe")
+                #endif
                 ForEach(Changelog.releases, id: \.version) { release in
                     Section(release.version) {
                         ForEach(release.notes, id: \.self) { Text($0) }

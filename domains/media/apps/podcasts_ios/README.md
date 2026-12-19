@@ -55,3 +55,36 @@ feeds. To check a full OPML export without committing it:
 ## Release
 
 TestFlight via `release-podcasts-ios.yml`; setup in [`docs/RELEASE.md`](docs/RELEASE.md).
+
+## Music library diagnostic (#1895)
+
+The normal app and TestFlight release omit the diagnostic and its permission
+description. To measure a real library, use a Mac with a development signing
+identity and a matching profile for `com.muchq.podcasts` that includes the
+iPhone. Put the development profile at `Podcasts.mobileprovision` in this
+directory (gitignored). The existing signing flag selects that profile.
+From the repository root, run:
+
+```bash
+bazel build //domains/media/apps/podcasts_ios:Podcasts \
+  --remote_download_outputs=toplevel --ios_minimum_os=26.0 \
+  --ios_multi_cpus=arm64 --define=ios_release_signing=true \
+  --define=podcasts_music_probe=true
+```
+
+Install the signed app from the resulting IPA on the iPhone. Launch without
+`-demo`, then open **Podcasts → ⋯ → About → Music Library Diagnostic → Check
+Songs**. Allow access when prompted. The scan checks the songs visible to
+`MPMediaQuery.songs()` without playing or queuing them. The UI test uses
+labeled sample counts with `-demo` and never requests permission.
+
+Record only aggregate results on [#1895](https://github.com/muchq/MoonBase/issues/1895).
+Report total songs, with and without an asset URL, and the breakdown of songs
+with URLs (playable, protected, unplayable, check failed). A missing URL alone
+doesn't establish DRM. An AVFoundation playability check isn't a listening test.
+If checks fail, retry before deciding. If useful, download a cloud song and
+repeat to see whether availability changes.
+
+Choose local playback if the songs you want are playable directly. If coverage
+is poor and you host the music, evaluate Subsonic/Navidrome. Otherwise defer
+music. Record the decision and rationale with the counts before closing #1895.
