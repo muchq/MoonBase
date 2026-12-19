@@ -142,6 +142,9 @@ struct LibraryView: View {
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Menu {
+                        Button("Settings", systemImage: "gearshape") { model.showingSettings = true }
+                        Button("About", systemImage: "info.circle") { showingAbout = true }
+                        Divider()
                         Button(layout == .grid ? "View as List" : "View as Grid",
                                systemImage: layout == .grid ? "list.bullet" : "square.grid.3x3") {
                             model.libraryLayout = layout == .grid ? .list : .grid
@@ -157,9 +160,6 @@ struct LibraryView: View {
                         Button("Sort Unfiled A–Z", systemImage: "arrow.up.arrow.down") {
                             model.sortPodcastsAlphabetically(in: nil)
                         }
-                        Divider()
-                        Button("Settings", systemImage: "gearshape") { model.showingSettings = true }
-                        Button("About", systemImage: "info.circle") { showingAbout = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }

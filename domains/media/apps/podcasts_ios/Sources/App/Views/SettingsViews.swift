@@ -49,6 +49,7 @@ struct AboutView: View {
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var showingAbout = false
     @State private var importing = false
     @State private var export: URL?
     @State private var choosingPhoto = false
@@ -149,8 +150,12 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("About") { showingAbout = true }
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+            .sheet(isPresented: $showingAbout) { AboutView() }
             .fileImporter(isPresented: $importing, allowedContentTypes: LibraryView.opmlTypes) { result in
                 guard case .success(let url) = result else { return }
                 Task { await model.importOPML(from: url) }

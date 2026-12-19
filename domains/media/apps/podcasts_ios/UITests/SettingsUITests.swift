@@ -73,6 +73,18 @@ final class SettingsUITests: XCTestCase {
         capture("16-about")
     }
 
+    func testAboutFromSettingsReturnsToSettings() {
+        let app = launch()
+        openMenu(app, "Settings")
+        let about = app.navigationBars["Settings"].buttons["About"]
+        XCTAssertTrue(about.waitForExistence(timeout: 5))
+        capture("48-settings-about")
+        about.tap()
+        XCTAssertTrue(app.staticTexts["about-version"].waitForExistence(timeout: 5))
+        app.navigationBars["About"].buttons["Done"].tap()
+        XCTAssertTrue(about.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    }
+
     func testLocalMusicPlayback() {
         let app = launch()
         openMenu(app, "Music")
@@ -268,7 +280,13 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Search Transcripts"].exists)
         XCTAssertTrue(app.buttons["Steps"].exists)
         XCTAssertTrue(app.buttons["Up Next"].exists)
-        app.buttons["Sound"].tap()
+        XCTAssertTrue(app.buttons["Music"].exists)
+        XCTAssertTrue(app.buttons["About"].isHittable)
+        capture("47-library-menu")
+        app.buttons["About"].tap()
+        XCTAssertTrue(app.staticTexts["about-version"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        openMenu(app, "Sound")
         XCTAssertTrue(app.buttons["sound-play"].waitForExistence(timeout: 5))
     }
 
