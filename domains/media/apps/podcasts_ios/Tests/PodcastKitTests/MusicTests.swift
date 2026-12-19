@@ -2,6 +2,18 @@
 import XCTest
 
 final class MusicTests: XCTestCase {
+    func testReturningFromSettingsAfterDenialRechecksAccessAndStartsObservingOnce() {
+        var access = MusicAccess()
+        XCTAssertFalse(access.opened)
+        XCTAssertEqual(access.checked(authorized: false), .none)
+        XCTAssertTrue(access.opened)
+        XCTAssertEqual(access.checked(authorized: true), .begin)
+        XCTAssertEqual(access.checked(authorized: true), .none)
+        XCTAssertEqual(access.checked(authorized: false), .end)
+        XCTAssertTrue(access.opened)
+        XCTAssertEqual(access.checked(authorized: true), .begin)
+    }
+
     func testAlbumsFollowDiscAndTrackWhilePlaylistsKeepTheirOrderAndDuplicates() {
         func track(_ id: UInt64, _ title: String, _ disc: Int, _ number: Int) -> Song {
             Song(id: id, url: URL(fileURLWithPath: "/song"), title: title, artist: "Björk", album: "Live",

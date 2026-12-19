@@ -104,3 +104,20 @@ public struct MusicQueue: Sendable {
         ids.removeAll { !available.contains($0) }
     }
 }
+
+/// Opening Music opts into foreground checks even if the first request was denied.
+/// Library notifications, in contrast, require authorization.
+public struct MusicAccess: Sendable {
+    public enum ObservationChange { case begin, end, none }
+    public private(set) var opened = false
+    private var observing = false
+
+    public init() {}
+
+    public mutating func checked(authorized: Bool) -> ObservationChange {
+        opened = true
+        guard authorized != observing else { return .none }
+        observing = authorized
+        return authorized ? .begin : .end
+    }
+}

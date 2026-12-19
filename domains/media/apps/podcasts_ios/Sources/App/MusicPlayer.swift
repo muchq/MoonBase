@@ -29,7 +29,7 @@ final class MusicPlayer {
     @ObservationIgnored private var coverTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var resumeAfterCall = false
-    @ObservationIgnored private var watching = false
+    @ObservationIgnored private var libraryAccess = MusicAccess()
 
     init(demo: Bool) {
         self.demo = demo
@@ -37,21 +37,25 @@ final class MusicPlayer {
     }
 
     func refresh(ifOpened: Bool = false) {
-        if ifOpened && !watching { return }
+        if ifOpened && !libraryAccess.opened { return }
         refreshTask?.cancel()
         access = demo ? .authorized : MPMediaLibrary.authorizationStatus()
+        let observation = libraryAccess.checked(authorized: access == .authorized)
+        if !demo {
+            switch observation {
+            case .begin: MPMediaLibrary.default().beginGeneratingLibraryChangeNotifications()
+            case .end: MPMediaLibrary.default().endGeneratingLibraryChangeNotifications()
+            case .none: break
+            }
+        }
+        readFailed = false
         guard access == .authorized else {
             loading = false
             if current != nil { stop() }
             catalog = nil
             return
         }
-        if !watching {
-            watching = true
-            if !demo { MPMediaLibrary.default().beginGeneratingLibraryChangeNotifications() }
-        }
         loading = true
-        readFailed = false
         refreshTask = Task {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
