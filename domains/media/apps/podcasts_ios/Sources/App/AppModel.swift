@@ -10,6 +10,9 @@ final class AppModel {
     let library: Library
     let player: Player
     let music: MusicPlayer
+    var musicSection: MusicSection {
+        didSet { try? library.setSetting("music_section", to: musicSection.rawValue) }
+    }
     var selectedTab: AppTab {
         didSet { library.selectTab(selectedTab) }
     }
@@ -97,6 +100,7 @@ final class AppModel {
         } catch {
             fatalError("Cannot open the library: \(error)")
         }
+        musicSection = (try? library.setting("music_section")).flatMap(MusicSection.init(rawValue:)) ?? .albums
         selectedTab = library.lastTab()
         music = MusicPlayer(demo: demo, library: library)
         backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()

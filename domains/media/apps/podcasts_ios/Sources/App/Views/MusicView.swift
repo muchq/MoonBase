@@ -4,7 +4,7 @@ import SwiftUI
 
 struct MusicView: View {
     @Environment(AppModel.self) private var model
-    @State private var section = MusicSection.songs
+    private var section: MusicSection { model.musicSection }
     @State private var search = ""
     @State private var showProgress = false
     private var music: MusicPlayer { model.music }
@@ -55,9 +55,10 @@ struct MusicView: View {
     }
 
     private func browser(_ catalog: MusicCatalog) -> some View {
-        List {
+        @Bindable var model = model
+        return List {
             Section {
-                Picker("Browse", selection: $section) {
+                Picker("Browse", selection: $model.musicSection) {
                     ForEach(MusicSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -112,9 +113,7 @@ private func songCount(_ count: Int) -> String {
     count == 1 ? "1 song" : "\(count.formatted()) songs"
 }
 
-private enum MusicSection: String, CaseIterable {
-    case songs = "Songs", albums = "Albums", artists = "Artists", playlists = "Playlists"
-
+private extension MusicSection {
     func groups(_ catalog: MusicCatalog) -> [SongGroup] {
         switch self {
         case .albums: catalog.albums

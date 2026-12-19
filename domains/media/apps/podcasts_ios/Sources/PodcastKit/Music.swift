@@ -1,5 +1,9 @@
 import Foundation
 
+public enum MusicSection: String, CaseIterable, Sendable {
+    case albums = "Albums", artists = "Artists", songs = "Songs", playlists = "Playlists"
+}
+
 public struct Song: Identifiable, Sendable, Equatable, Codable {
     public let id: UInt64
     public let url: URL

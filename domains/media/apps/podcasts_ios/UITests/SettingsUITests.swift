@@ -104,6 +104,9 @@ final class SettingsUITests: XCTestCase {
         let music = app.tabBars.buttons["Music"]
         XCTAssertTrue(music.waitForExistence(timeout: 5))
         music.tap()
+        let songs = app.buttons["Songs"].firstMatch
+        XCTAssertTrue(songs.waitForExistence(timeout: 10))
+        songs.tap()
         let song = app.buttons["song-2"]
         XCTAssertTrue(song.waitForExistence(timeout: 10))
         song.tap()
@@ -123,6 +126,7 @@ final class SettingsUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(bar.waitForExistence(timeout: 12))
         XCTAssertTrue(music.isSelected)
+        XCTAssertTrue(song.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Play Music"].exists)
         capture("49-restored-music")
         bar.tap()
@@ -136,11 +140,9 @@ final class SettingsUITests: XCTestCase {
         let app = launch()
         openMenu(app, "Music")
         let first = app.buttons["song-1"]
-        XCTAssertTrue(first.waitForExistence(timeout: 15))
-        capture("44-music")
-        app.buttons["Albums"].firstMatch.tap()
         let album = app.buttons["music-group-1"].firstMatch
-        XCTAssertTrue(album.waitForExistence(timeout: 5))
+        XCTAssertTrue(album.waitForExistence(timeout: 15))
+        capture("44-music")
         album.tap()
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         capture("45-album")

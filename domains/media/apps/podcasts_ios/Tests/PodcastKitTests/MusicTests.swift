@@ -111,6 +111,10 @@ extension MusicTests {
         XCTAssertEqual(reopened.musicPosition(for: track), 0)
     }
 
+    func testMusicSectionOrder() {
+        XCTAssertEqual(MusicSection.allCases, [.albums, .artists, .songs, .playlists])
+    }
+
     func testReopenLastVisibleTabOnly() throws {
         let library = try Library(database: Database(path: ":memory:"))
         XCTAssertEqual(library.lastTab(), .podcasts)
