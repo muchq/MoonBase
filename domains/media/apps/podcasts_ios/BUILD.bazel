@@ -16,20 +16,10 @@ swift_library(
     target_compatible_with = ["@platforms//os:ios"],
 )
 
-# Enabled for the 0.1.36 TestFlight experiment and its simulator test.
-config_setting(
-    name = "music_probe",
-    define_values = {"podcasts_music_probe": "true"},
-)
-
 swift_library(
     name = "PodcastsAppLib",
     srcs = glob(["Sources/App/**/*.swift"]),
     copts = ["-warnings-as-errors"],
-    defines = select({
-        ":music_probe": ["MUSIC_LIBRARY_PROBE"],
-        "//conditions:default": [],
-    }),
     module_name = "PodcastsApp",
     target_compatible_with = ["@platforms//os:ios"],
     deps = [":PodcastKit"],
@@ -61,10 +51,7 @@ ios_application(
     bundle_id = "com.muchq.podcasts",
     bundle_name = "TippyCasts",
     families = ["iphone"],
-    infoplists = [":Info.plist"] + select({
-        ":music_probe": [":MusicProbe.plist"],
-        "//conditions:default": [],
-    }),
+    infoplists = [":Info.plist"],
     minimum_os_version = "26.0",
     provisioning_profile = select({
         ":release_signing": ":provisioning_profile",
@@ -99,10 +86,6 @@ swift_library(
     testonly = True,
     srcs = glob(["UITests/**/*.swift"]),
     copts = ["-warnings-as-errors"],
-    defines = select({
-        ":music_probe": ["MUSIC_LIBRARY_PROBE"],
-        "//conditions:default": [],
-    }),
     target_compatible_with = ["@platforms//os:ios"],
 )
 

@@ -100,9 +100,9 @@ final class AVEngine: AudioEngine {
 }
 
 enum AudioSession {
-    static func activate() throws {
+    static func activate(music: Bool = false) throws {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
+        try session.setCategory(.playback, mode: music ? .default : .spokenAudio, policy: .longFormAudio)
         try session.setActive(true)
     }
 }

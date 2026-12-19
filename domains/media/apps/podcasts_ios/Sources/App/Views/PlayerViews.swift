@@ -11,7 +11,9 @@ struct MiniPlayer: View {
     @ScaledMetric(relativeTo: .title3) private var playSize: CGFloat = 40
 
     var body: some View {
-        if let episode = model.player.current {
+        if let song = model.music.current {
+            MusicBar(music: model.music, song: song)
+        } else if let episode = model.player.current {
             HStack(spacing: 4) {
                 if !typeSize.isAccessibilitySize {
                     Artwork(url: episode.artworkURL ?? model.podcast(id: episode.podcastID)?.artworkURL, size: 44)

@@ -56,29 +56,18 @@ feeds. To check a full OPML export without committing it:
 
 TestFlight via `release-podcasts-ios.yml`; setup in [`docs/RELEASE.md`](docs/RELEASE.md).
 
-## Music library diagnostic (#1895)
+## Local music
 
-Install **0.1.36 from TestFlight**. Open **Podcasts → ⋯ → About → Music
-Library Diagnostic → Check Songs**. Allow access when prompted.
+Open **Podcasts → ⋯ → Music** or pin Music in **Settings → Tab Bar**.
+Grant access when ready. Only unprotected songs with asset URLs appear.
+Download missing tracks in Apple's Music app and pull to refresh. Library
+changes also refresh the catalog. Some downloads may still be inaccessible.
 
-Keep 0.1.36 on TestFlight. Every install of this signed build shows the link
-without a StoreKit check. The release workflow omits the diagnostic and
-music usage description in later versions.
+Tap a song to start there or shuffle a collection. Hold a song to queue it.
+Tap the mini-player to seek, repeat, edit Up Next or return to podcasts.
+The music queue lasts for this session, separate from saved episodes.
+Library metadata and artwork stay on the device.
 
-The UI test builds with `--define=podcasts_music_probe=true`
-and uses `-demo` on the simulator for labeled sample counts without requesting
-permission.
-
-The scan checks the songs visible to `MPMediaQuery.songs()` without playing
-or queuing them.
-
-Record only aggregate results on [#1895](https://github.com/muchq/MoonBase/issues/1895).
-Report total songs, with and without an asset URL, and the breakdown of songs
-with URLs (playable, protected, unplayable, check failed). A missing URL alone
-doesn't establish DRM. An AVFoundation playability check isn't a listening test.
-If checks fail, retry before deciding. If useful, download a cloud song and
-repeat to see whether availability changes.
-
-Choose local playback if the songs you want are playable directly. If coverage
-is poor and you host the music, evaluate Subsonic/Navidrome. Otherwise defer
-music. Record the decision and rationale with the counts before closing #1895.
+On a phone, check a downloaded album with the screen locked, skip from
+Control Center, and return to a paused episode. Simulator demo mode uses
+generated audio and illustrations without reading a personal library.

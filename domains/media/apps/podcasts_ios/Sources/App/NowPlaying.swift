@@ -19,15 +19,23 @@ final class NowPlaying {
         self.model = model
         let center = MPRemoteCommandCenter.shared()
         handle(center.playCommand) { model, _ in
+            if model.music.current != nil {
+                if !model.music.playing { model.music.resume() }
+                return .success
+            }
             guard model.player.current != nil else { return .noActionableNowPlayingItem }
             if !model.player.isPlaying { model.togglePlayPause() }
             return .success
         }
         handle(center.pauseCommand) { model, _ in
-            model.pause()
+            if model.music.current != nil { model.music.pause() } else { model.pause() }
             return .success
         }
         handle(center.togglePlayPauseCommand) { model, _ in
+            if model.music.current != nil {
+                if model.music.playing { model.music.pause() } else { model.music.resume() }
+                return .success
+            }
             guard model.player.current != nil else { return .noActionableNowPlayingItem }
             model.togglePlayPause()
             return .success
@@ -44,11 +52,18 @@ final class NowPlaying {
         }
         handle(center.changePlaybackPositionCommand) { model, event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-            model.seek(to: event.positionTime)
+            if model.music.current != nil { model.music.seek(event.positionTime) }
+            else { model.seek(to: event.positionTime) }
             return .success
         }
-        center.nextTrackCommand.isEnabled = false
-        center.previousTrackCommand.isEnabled = false
+        handle(center.nextTrackCommand) { model, _ in
+            model.music.next()
+            return .success
+        }
+        handle(center.previousTrackCommand) { model, _ in
+            model.music.previous()
+            return .success
+        }
     }
 
     /// MediaPlayer calls handlers on the main thread.
@@ -71,7 +86,28 @@ final class NowPlaying {
     }
 
     func update() {
-        guard let model, let episode = model.player.current else {
+        guard let model else { return }
+        let music = model.music
+        let center = MPRemoteCommandCenter.shared()
+        center.nextTrackCommand.isEnabled = music.current != nil
+        center.previousTrackCommand.isEnabled = music.current != nil
+        center.skipForwardCommand.isEnabled = music.current == nil
+        center.skipBackwardCommand.isEnabled = music.current == nil
+        if let song = music.current {
+            var info: [String: Any] = [
+                MPMediaItemPropertyTitle: song.title,
+                MPMediaItemPropertyArtist: song.artist,
+                MPMediaItemPropertyAlbumTitle: song.album,
+                MPMediaItemPropertyPlaybackDuration: song.duration,
+                MPNowPlayingInfoPropertyElapsedPlaybackTime: music.position,
+                MPNowPlayingInfoPropertyPlaybackRate: music.playing ? 1.0 : 0.0,
+                MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            ]
+            if let image = music.artwork { info[MPMediaItemPropertyArtwork] = Self.artwork(image) }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            return
+        }
+        guard let episode = model.player.current else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             return
         }

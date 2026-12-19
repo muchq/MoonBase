@@ -73,36 +73,32 @@ final class SettingsUITests: XCTestCase {
         capture("16-about")
     }
 
-    #if MUSIC_LIBRARY_PROBE
-    func testMusicProbeOpensWithoutDemoMode() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launch()
-        openMenu(app, "About")
-        let probe = app.buttons["music-probe"]
-        XCTAssertTrue(probe.waitForExistence(timeout: 5))
-        probe.tap()
-        XCTAssertTrue(app.buttons["check-songs"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Demo counts only. No music library access."].exists)
-    }
-
-    func testMusicProbeShowsOnlyDemoCounts() {
+    func testLocalMusicPlayback() {
         let app = launch()
-        openMenu(app, "About")
-        let probe = app.buttons["music-probe"]
-        XCTAssertTrue(probe.waitForExistence(timeout: 5))
-        probe.tap()
-        let check = app.buttons["check-songs"]
-        XCTAssertTrue(check.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Demo counts only. No music library access."].exists)
-        check.tap()
-        for (label, expected) in [("Total", "4"), ("With asset URL", "3"), ("Without asset URL", "1"), ("Playable", "2")] {
-            let row = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 5), label)
-            XCTAssertEqual(row.value as? String, expected, label)
-        }
-        capture("44-music-probe-demo")
+        openMenu(app, "Music")
+        let first = app.buttons["song-1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 15))
+        capture("44-music")
+        app.buttons["Albums"].firstMatch.tap()
+        let album = app.staticTexts["Slow Orbit"].firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 5))
+        album.tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        capture("45-album")
+        first.tap()
+        let bar = app.buttons["music-player"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 8))
+        bar.tap()
+        let pause = app.buttons["Pause Music"].firstMatch
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        pause.tap()
+        XCTAssertTrue(app.buttons["Play Music"].firstMatch.waitForExistence(timeout: 5))
+        capture("46-music-player")
+        app.buttons["Next Song"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Golden Hour"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Stop Music"].tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
     }
-    #endif
 
     func testSettingsKeepWhatYouChoose() {
         let app = launch()

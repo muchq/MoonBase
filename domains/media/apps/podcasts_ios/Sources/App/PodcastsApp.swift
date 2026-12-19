@@ -1,3 +1,5 @@
+import Combine
+import MediaPlayer
 import SwiftUI
 import UIKit
 
@@ -12,9 +14,14 @@ struct PodcastsApp: App {
             AppTabs()
                 .environment(model)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .MPMediaLibraryDidChange).receive(on: DispatchQueue.main)) { _ in
+            model.music.refresh(ifOpened: true)
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: Task { await model.refreshAll() }
+            case .active:
+                model.music.refresh(ifOpened: true)
+                Task { await model.refreshAll() }
             case .background: model.saveProgress()
             default: break
             }
