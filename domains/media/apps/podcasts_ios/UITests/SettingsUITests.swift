@@ -89,12 +89,14 @@ final class SettingsUITests: XCTestCase {
         let bar = app.buttons["music-player"]
         XCTAssertTrue(bar.waitForExistence(timeout: 8))
         bar.tap()
-        let pause = app.buttons["Pause Music"].firstMatch
-        XCTAssertTrue(pause.waitForExistence(timeout: 5))
-        pause.tap()
-        XCTAssertTrue(app.buttons["Play Music"].firstMatch.waitForExistence(timeout: 5))
+        let toggle = app.buttons["music-detail-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         capture("46-music-player")
-        app.buttons["Next Song"].firstMatch.tap()
+        XCTAssertTrue(toggle.isHittable)
+        XCTAssertEqual(toggle.label, "Pause Music")
+        toggle.tap()
+        XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Play Music", timeout: 5))
+        app.buttons["music-detail-next"].tap()
         let title = app.staticTexts["playing-song"]
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Golden Hour", timeout: 5))
         app.buttons["Stop Music"].tap()

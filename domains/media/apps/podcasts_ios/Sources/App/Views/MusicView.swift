@@ -294,7 +294,7 @@ private struct MusicDetails: View {
             List {
                 if let song = music.current {
                     VStack(spacing: 10) {
-                        CoverImage(image: music.artwork).frame(maxWidth: 264)
+                        CoverImage(image: music.artwork).frame(maxWidth: 248, maxHeight: 248)
                             .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
                         Text(song.title).font(.title2.bold()).accessibilityIdentifier("playing-song")
                         Text("\(song.artist) · \(song.album)").foregroundStyle(.secondary)
@@ -369,8 +369,10 @@ private struct MusicDetails: View {
             Button { music.previous() } label: { Image(systemName: "backward.fill").frame(width: 44, height: 44) }
                 .accessibilityLabel("Previous Song")
             MusicToggle(music: music)
+                .accessibilityIdentifier("music-detail-toggle")
             Button { music.next() } label: { Image(systemName: "forward.fill").frame(width: 44, height: 44) }
                 .accessibilityLabel("Next Song")
+                .accessibilityIdentifier("music-detail-next")
             Spacer()
             Button { music.seek(0) } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44) }
                 .accessibilityLabel("Restart Song")
