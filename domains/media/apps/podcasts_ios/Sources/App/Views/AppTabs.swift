@@ -59,6 +59,7 @@ struct TabDestination: View {
         case .transcripts: TranscriptSearchView()
         case .sound: SoundView()
         case .steps: StepsView()
+        case .music: MusicView()
         }
     }
 }

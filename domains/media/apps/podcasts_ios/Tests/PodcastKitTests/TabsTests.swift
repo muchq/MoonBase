@@ -72,7 +72,7 @@ final class TabsTests: XCTestCase {
     /// A tab from an update joins the end of an order saved before it.
     func testATabMissingFromTheOrderJoinsTheEnd() throws {
         try library.setSetting("tab_order", to: "sound,podcasts")
-        XCTAssertEqual(try library.tabOrder(), [.sound, .podcasts, .upNext, .downloads, .transcripts, .steps])
+        XCTAssertEqual(try library.tabOrder(), [.sound, .podcasts, .upNext, .downloads, .transcripts, .steps, .music])
     }
 
     /// As with the shown tabs: a newer version's tab is still there after upgrading again.

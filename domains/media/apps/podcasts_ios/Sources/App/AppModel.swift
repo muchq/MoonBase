@@ -9,6 +9,7 @@ import PodcastKit
 final class AppModel {
     let library: Library
     let player: Player
+    let music: MusicPlayer
     let search: Search
     let downloads: Downloads
     let transcripts: Transcripts
@@ -64,6 +65,7 @@ final class AppModel {
 
     init(demo: Bool = ProcessInfo.processInfo.arguments.contains("-demo")) {
         isDemo = demo
+        music = MusicPlayer(demo: demo)
         pedometer = demo ? DemoPedometer() : CorePedometer()
         let directory = demo ? URL.temporaryDirectory.appending(path: "demo-\(UUID())") : URL.applicationSupportDirectory
         var downloadsDirectory = directory.appending(path: "Downloads")
@@ -120,6 +122,12 @@ final class AppModel {
         try? player.restore()
         libraryLayout = (try? library.setting(Self.layoutKey)).flatMap { LibraryLayout(rawValue: $0) } ?? .list
         nowPlaying = NowPlaying(model: self)
+        music.beforePlay = { [weak self] in
+            guard let self else { return }
+            if self.player.isPlaying { self.pause() }
+            else { self.player.pause() }
+        }
+        music.changed = { [weak self] in self?.nowPlaying?.update() }
         reload()
         nowPlaying?.update()
         if demo && ProcessInfo.processInfo.arguments.contains("-demoRedraw") {
@@ -565,6 +573,7 @@ final class AppModel {
 
     private func startPlaying(_ start: () throws -> Void) {
         do {
+            if music.current != nil { music.stop() }
             try AudioSession.activate()
             try start()
         } catch {
@@ -574,6 +583,7 @@ final class AppModel {
     }
 
     func togglePlayPause() {
+        if music.current != nil { music.stop() }
         if !player.isPlaying { try? AudioSession.activate() }
         player.togglePlayPause()
         libraryChanged()
@@ -635,11 +645,13 @@ final class AppModel {
     private func interrupted(_ event: AVEngine.Interruption) {
         switch event {
         case .began:
+            music.interrupted()
             player.interruptionBegan()
             sound.interruptionBegan()
         case .ended(let shouldResume):
             // Without the session there'd be no sound, so stay paused.
-            let resume = shouldResume && (try? AudioSession.activate()) != nil
+            let resume = shouldResume && (try? AudioSession.activate(music: music.current != nil)) != nil
+            music.ended(shouldResume: resume)
             player.interruptionEnded(shouldResume: resume)
             sound.interruptionEnded(shouldResume: resume)
         }
@@ -647,6 +659,7 @@ final class AppModel {
     }
 
     private func didFinish() {
+        guard music.current == nil else { return }
         player.didFinish()
         libraryChanged()
     }

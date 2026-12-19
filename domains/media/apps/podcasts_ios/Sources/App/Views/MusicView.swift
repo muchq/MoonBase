@@ -1,0 +1,383 @@
+import MediaPlayer
+import PodcastKit
+import SwiftUI
+
+struct MusicView: View {
+    @Environment(AppModel.self) private var model
+    @State private var section = MusicSection.songs
+    @State private var search = ""
+    private var music: MusicPlayer { model.music }
+
+    var body: some View {
+        Group {
+            if let catalog = music.catalog {
+                browser(catalog)
+            } else if music.loading {
+                ProgressView("Reading music…")
+            } else if music.readFailed {
+                ContentUnavailableView {
+                    Label("Couldn’t Read Music", systemImage: "music.note")
+                } actions: {
+                    Button("Try Again") { music.refresh() }
+                }
+            } else {
+                access
+            }
+        }
+        .navigationTitle("Music")
+        .tabBackground()
+        .safeAreaInset(edge: .bottom) { MiniPlayer() }
+        .onAppear { if music.catalog == nil { music.refresh() } }
+    }
+
+    private var access: some View {
+        ContentUnavailableView {
+            Label("Music on This iPhone", systemImage: "music.note.list")
+        } description: {
+            Text(music.access == .restricted ? "Music access is restricted on this iPhone." :
+                 "Allow access to browse your library and play available songs. Your library stays on this iPhone.")
+        } actions: {
+            if music.access == .denied, let url = URL(string: UIApplication.openSettingsURLString) {
+                Link("Open Settings", destination: url)
+            } else if music.access == .notDetermined {
+                Button("Allow Music Access") { Task { await music.request() } }.buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private func browser(_ catalog: MusicCatalog) -> some View {
+        List {
+            Section {
+                Picker("Browse", selection: $section) {
+                    ForEach(MusicSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                if music.readFailed {
+                    Button("Refresh failed. Try again") { music.refresh() }
+                }
+            }
+            if section == .songs {
+                let tracks = search.isEmpty ? catalog.songs : catalog.songs.filter { $0.matches(search) }
+                if tracks.isEmpty { empty }
+                else { MusicTracks(music: music, songs: tracks) }
+            } else {
+                let groups = section.groups(catalog).filter { search.isEmpty || $0.name.localizedStandardContains(search) }
+                if groups.isEmpty { empty }
+                ForEach(groups) { group in
+                    NavigationLink {
+                        MusicCollection(music: music, section: section, id: group.id)
+                    } label: {
+                        HStack(spacing: 12) {
+                            if let first = group.songs.first { SongCover(song: first, size: 60) }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(group.name).font(.headline)
+                                if section == .albums, let first = group.songs.first {
+                                    Text(first.artist).lineLimit(1).foregroundStyle(.secondary)
+                                }
+                                Text(songCount(group.songs.count)).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("music-group-\(group.id)")
+                }
+                .rowsOverBackground()
+            }
+        }
+        .searchable(text: $search, prompt: "Search \(section.rawValue.lowercased())")
+        .refreshable { music.refresh() }
+    }
+
+    private var empty: some View {
+        ContentUnavailableView {
+            Label(search.isEmpty ? "No Available \(section.rawValue)" : "No Matches", systemImage: "music.note")
+        } description: {
+            Text(search.isEmpty ? "Try downloading songs in Music. Some downloads can only play in Apple Music." : "Try a different search.")
+        }
+        .listRowBackground(Color.clear)
+    }
+}
+
+private func songCount(_ count: Int) -> String {
+    count == 1 ? "1 song" : "\(count.formatted()) songs"
+}
+
+private enum MusicSection: String, CaseIterable {
+    case songs = "Songs", albums = "Albums", artists = "Artists", playlists = "Playlists"
+
+    func groups(_ catalog: MusicCatalog) -> [SongGroup] {
+        switch self {
+        case .albums: catalog.albums
+        case .artists: catalog.artists
+        case .playlists: catalog.playlists
+        case .songs: []
+        }
+    }
+}
+
+private struct MusicCollection: View {
+    let music: MusicPlayer
+    let section: MusicSection
+    let id: UInt64
+
+    var body: some View {
+        Group {
+            if let catalog = music.catalog, let group = section.groups(catalog).first(where: { $0.id == id }) {
+                List {
+                    if let song = group.songs.first {
+                        VStack(spacing: 12) {
+                            SongCover(song: song, size: 196)
+                            Text(group.name).font(.title2.bold())
+                            if section == .albums { Text(song.artist).foregroundStyle(.secondary) }
+                        }
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
+                    }
+                    MusicTracks(music: music, songs: group.songs)
+                }
+            } else {
+                ContentUnavailableView("No Longer Available", systemImage: "music.note")
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .tabBackground()
+        .safeAreaInset(edge: .bottom) { MiniPlayer() }
+    }
+}
+
+private struct MusicTracks: View {
+    let music: MusicPlayer
+    let songs: [Song]
+
+    var body: some View {
+        Section {
+            ForEach(songs.indices, id: \.self) { index in
+                let song = songs[index]
+                Button { music.play(songs, at: index) } label: {
+                    HStack(spacing: 12) {
+                        SongCover(song: song, size: 48)
+                        SongTitle(song: song)
+                        if music.current?.id == song.id {
+                            Image(systemName: "waveform").foregroundStyle(.tint)
+                        }
+                        Text(Clock.format(song.duration)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("song-\(song.id)")
+                .contextMenu {
+                    Button("Play", systemImage: "play.fill") { music.play(songs, at: index) }
+                    if music.current != nil {
+                        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                            music.enqueue(song, next: true)
+                        }
+                        Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") {
+                            music.enqueue(song, next: false)
+                        }
+                    }
+                }
+            }
+            .rowsOverBackground()
+        } header: {
+            HStack {
+                Text(songCount(songs.count))
+                Spacer()
+                Button("Shuffle", systemImage: "shuffle") { music.play(songs, shuffled: true) }
+                    .buttonStyle(.bordered)
+            }
+            .textCase(nil)
+        }
+    }
+}
+
+private struct SongTitle: View {
+    let song: Song
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(song.title).font(.subheadline.weight(.semibold))
+            Text(song.artist).font(.caption).foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct SongCover: View {
+    @Environment(AppModel.self) private var model
+    let song: Song
+    let size: CGFloat
+    @State private var image: UIImage?
+
+    var body: some View {
+        CoverImage(image: image)
+            .frame(width: size, height: size)
+            .task(id: song.id) {
+                image = nil
+                let result = await model.music.source.cover(song.id, pixels: size > 64 ? 640 : 160)
+                if !Task.isCancelled { image = result }
+            }
+    }
+}
+
+private struct CoverImage: View {
+    let image: UIImage?
+
+    var body: some View {
+        ZStack {
+            Color.secondary.opacity(0.14)
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: "music.note").foregroundStyle(.secondary)
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .accessibilityHidden(true)
+    }
+}
+
+struct MusicBar: View {
+    let music: MusicPlayer
+    let song: Song
+    @State private var expanded = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { expanded = true } label: {
+                HStack(spacing: 10) {
+                    CoverImage(image: music.artwork).frame(width: 44, height: 44)
+                    SongTitle(song: song)
+                }
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("music-player")
+            MusicToggle(music: music)
+            Button { music.next() } label: {
+                Image(systemName: "forward.fill").font(.title2).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Next Song")
+        }
+        .buttonStyle(.plain)
+        .padding(10)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .padding(.horizontal)
+        .padding(.bottom, 4)
+        .sheet(isPresented: $expanded) { MusicDetails(music: music).coversLibrary() }
+        .onChange(of: music.problem) { if music.problem != nil { expanded = true } }
+    }
+}
+
+private struct MusicToggle: View {
+    let music: MusicPlayer
+    var body: some View {
+        Button {
+            if music.playing { music.pause() } else { music.resume() }
+        } label: {
+            Image(systemName: music.playing ? "pause.circle.fill" : "play.circle.fill")
+                .font(.system(size: 42)).frame(width: 48, height: 48)
+        }
+        .accessibilityLabel(music.playing ? "Pause Music" : "Play Music")
+    }
+}
+
+private struct MusicDetails: View {
+    @Environment(\.dismiss) private var dismiss
+    let music: MusicPlayer
+    @State private var dragging: Double?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let song = music.current {
+                    VStack(spacing: 10) {
+                        CoverImage(image: music.artwork).frame(maxWidth: 248, maxHeight: 248)
+                            .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
+                        Text(song.title).font(.title2.bold()).accessibilityIdentifier("playing-song")
+                        Text("\(song.artist) · \(song.album)").foregroundStyle(.secondary)
+                        if let problem = music.problem { Text(problem).foregroundStyle(.red) }
+                        timeline(song)
+                        transport
+                    }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .id(song.id)
+                }
+                let upcoming = music.queue.upcoming
+                Section("Up Next") {
+                    if upcoming.isEmpty { Text("End of Queue").foregroundStyle(.secondary) }
+                    ForEach(upcoming.indices, id: \.self) { index in
+                        if let song = music.catalog?.byID[upcoming[index]] {
+                            Button { music.select(index) } label: {
+                                HStack {
+                                    SongCover(song: song, size: 44)
+                                    SongTitle(song: song)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .onDelete { offsets in
+                        let start = music.queue.index + 1
+                        for offset in offsets.reversed() { music.remove(start + offset) }
+                    }
+                }
+            }
+            .navigationTitle("Now Playing")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Stop Music") { music.stop(); dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+
+    private func timeline(_ song: Song) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let duration = max(1, song.duration)
+            let elapsed = min(duration, dragging ?? music.position)
+            Slider(value: Binding(get: { elapsed }, set: { dragging = $0 }), in: 0...duration) { editing in
+                if !editing, let target = dragging { music.seek(target); dragging = nil }
+            }
+            .accessibilityLabel("Song Position")
+            HStack {
+                Text(Clock.format(elapsed))
+                Spacer()
+                Text(Clock.format(duration))
+            }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var transport: some View {
+        HStack(spacing: 4) {
+            Button { music.cycleRepeat() } label: {
+                Image(systemName: music.queue.repeatMode == .one ? "repeat.1" : "repeat")
+                    .foregroundStyle(music.queue.repeatMode == .off ? Color.secondary : Color.accentColor)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Repeat")
+            .accessibilityValue(String(describing: music.queue.repeatMode))
+            Spacer()
+            Button { music.previous() } label: { Image(systemName: "backward.fill").frame(width: 44, height: 44) }
+                .accessibilityLabel("Previous Song")
+            MusicToggle(music: music)
+                .accessibilityIdentifier("music-detail-toggle")
+            Button { music.next() } label: { Image(systemName: "forward.fill").frame(width: 44, height: 44) }
+                .accessibilityLabel("Next Song")
+                .accessibilityIdentifier("music-detail-next")
+            Spacer()
+            Button { music.seek(0) } label: { Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44) }
+                .accessibilityLabel("Restart Song")
+        }
+        .font(.title2)
+        .buttonStyle(.plain)
+    }
+}

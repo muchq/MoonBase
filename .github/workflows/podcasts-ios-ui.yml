@@ -99,7 +99,6 @@ jobs:
       - name: Build podcasts UI tests with bazel
         run: |
           bazel build //domains/media/apps/podcasts_ios:PodcastsUITests \
-            --define=podcasts_music_probe=true \
             --ios_minimum_os=26.0 \
             --ios_simulator_device="iPhone 17" \
             --ios_simulator_version=26.5
@@ -122,7 +121,6 @@ jobs:
             filter=-BackgroundCostUITests
           fi
           bazel test //domains/media/apps/podcasts_ios:PodcastsUITests \
-            --define=podcasts_music_probe=true \
             --test_filter="$filter" \
             --remote_download_outputs=toplevel \
             --test_timeout=1800 \
