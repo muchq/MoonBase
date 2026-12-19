@@ -16,7 +16,7 @@ swift_library(
     target_compatible_with = ["@platforms//os:ios"],
 )
 
-# Enabled for the 0.1.35 TestFlight experiment and its simulator test.
+# Enabled for the 0.1.36 TestFlight experiment and its simulator test.
 config_setting(
     name = "music_probe",
     define_values = {"podcasts_music_probe": "true"},

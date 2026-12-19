@@ -74,6 +74,17 @@ final class SettingsUITests: XCTestCase {
     }
 
     #if MUSIC_LIBRARY_PROBE
+    func testMusicProbeOpensWithoutDemoMode() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launch()
+        openMenu(app, "About")
+        let probe = app.buttons["music-probe"]
+        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        probe.tap()
+        XCTAssertTrue(app.buttons["check-songs"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Demo counts only. No music library access."].exists)
+    }
+
     func testMusicProbeShowsOnlyDemoCounts() {
         let app = launch()
         openMenu(app, "About")

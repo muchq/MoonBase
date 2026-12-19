@@ -58,15 +58,14 @@ TestFlight via `release-podcasts-ios.yml`; setup in [`docs/RELEASE.md`](docs/REL
 
 ## Music library diagnostic (#1895)
 
-Install **0.1.35 from TestFlight**. Open **Podcasts → ⋯ → About → Music
-Library Diagnostic → Check Songs**. Allow access when prompted. If the link
-is missing, check that you installed the TestFlight build, connect to the
-internet and reopen About so StoreKit can verify the installation.
+Install **0.1.36 from TestFlight**. Open **Podcasts → ⋯ → About → Music
+Library Diagnostic → Check Songs**. Allow access when prompted.
 
-The signed 0.1.35 build includes the diagnostic and the music usage description.
-The link stays hidden on production App Store installs and when StoreKit cannot
-verify a sandbox transaction. The release workflow omits the experiment in
-later versions. The UI test builds with `--define=podcasts_music_probe=true`
+Keep 0.1.36 on TestFlight. Every install of this signed build shows the link
+without a StoreKit check. The release workflow omits the diagnostic and
+music usage description in later versions.
+
+The UI test builds with `--define=podcasts_music_probe=true`
 and uses `-demo` on the simulator for labeled sample counts without requesting
 permission.
 
