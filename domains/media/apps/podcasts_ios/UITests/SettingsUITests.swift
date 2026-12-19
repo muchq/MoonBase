@@ -106,15 +106,28 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(song.waitForExistence(timeout: 10))
         song.tap()
         XCTAssertTrue(app.buttons["Pause Music"].waitForExistence(timeout: 5))
+        let bar = app.buttons["music-player"]
+        bar.tap()
+        let pause = app.buttons["music-detail-toggle"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        pause.tap()
+        XCTAssertTrue(pause.wait(for: \.label, toEqual: "Play Music", timeout: 5))
+        let slider = app.sliders["Song Position"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        XCTAssertTrue(waitUntil { slider.normalizedSliderPosition > 0.35 })
+        let saved = slider.normalizedSliderPosition
         app.terminate()
         app.launch()
-        let bar = app.buttons["music-player"]
         XCTAssertTrue(bar.waitForExistence(timeout: 12))
         XCTAssertTrue(music.isSelected)
         XCTAssertTrue(app.buttons["Play Music"].exists)
         capture("49-restored-music")
         bar.tap()
         XCTAssertTrue(app.staticTexts["playing-song"].wait(for: \.label, toEqual: "Golden Hour", timeout: 5))
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitUntil { abs(slider.normalizedSliderPosition - saved) < 0.05 })
+        capture("50-restored-position")
     }
 
     func testLocalMusicPlayback() {
