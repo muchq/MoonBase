@@ -10,6 +10,12 @@ final class AppModel {
     let library: Library
     let player: Player
     let music: MusicPlayer
+    var musicSection: MusicSection {
+        didSet { try? library.setSetting("music_section", to: musicSection.rawValue) }
+    }
+    var selectedTab: AppTab {
+        didSet { library.selectTab(selectedTab) }
+    }
     let search: Search
     let downloads: Downloads
     let transcripts: Transcripts
@@ -65,17 +71,20 @@ final class AppModel {
 
     init(demo: Bool = ProcessInfo.processInfo.arguments.contains("-demo")) {
         isDemo = demo
-        music = MusicPlayer(demo: demo)
         pedometer = demo ? DemoPedometer() : CorePedometer()
-        let directory = demo ? URL.temporaryDirectory.appending(path: "demo-\(UUID())") : URL.applicationSupportDirectory
+        // A UI test can reuse its own throwaway library across two launches.
+        let demoID = ProcessInfo.processInfo.environment["DEMO_LIBRARY_ID"].flatMap(UUID.init(uuidString:)) ?? UUID()
+        let directory = demo ? URL.temporaryDirectory.appending(path: "demo-\(demoID)") : URL.applicationSupportDirectory
         var downloadsDirectory = directory.appending(path: "Downloads")
         let photo = BackgroundPhoto(directory: directory)
         backgroundPhoto = photo
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            library = try Library(database: Database(path: directory.appending(path: "library.sqlite").path))
+            let path = directory.appending(path: "library.sqlite").path
+            let seed = demo && !FileManager.default.fileExists(atPath: path)
+            library = try Library(database: Database(path: path))
             downloads = try Downloads(library: library, transport: transport, directory: downloadsDirectory)
-            if demo {
+            if seed {
                 try DemoLibrary.seed(library, now: .now)
                 // `-demoFolders N`: empty folders enough to scroll a long-press menu.
                 let arguments = ProcessInfo.processInfo.arguments
@@ -91,6 +100,9 @@ final class AppModel {
         } catch {
             fatalError("Cannot open the library: \(error)")
         }
+        musicSection = (try? library.setting("music_section")).flatMap(MusicSection.init(rawValue:)) ?? .albums
+        selectedTab = library.lastTab()
+        music = MusicPlayer(demo: demo, library: library)
         backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
         folderOpacity = (try? library.folderOpacity()) ?? 1
         photoFraming = (try? library.photoFraming()) ?? PhotoFraming()
@@ -128,6 +140,7 @@ final class AppModel {
             else { self.player.pause() }
         }
         music.changed = { [weak self] in self?.nowPlaying?.update() }
+        music.restoreIfNeeded()
         reload()
         nowPlaying?.update()
         if demo && ProcessInfo.processInfo.arguments.contains("-demoRedraw") {
@@ -447,6 +460,7 @@ final class AppModel {
     func setTab(_ tab: AppTab, shown: Bool) {
         try? library.setTab(tab, shown: shown)
         revision += 1
+        if tab == .music && shown { music.prepare() }
     }
 
     /// Settings: deleting a download deletes its episode's transcript too.
@@ -573,7 +587,7 @@ final class AppModel {
 
     private func startPlaying(_ start: () throws -> Void) {
         do {
-            if music.current != nil { music.stop() }
+            music.yieldToPodcast()
             try AudioSession.activate()
             try start()
         } catch {
@@ -583,7 +597,7 @@ final class AppModel {
     }
 
     func togglePlayPause() {
-        if music.current != nil { music.stop() }
+        music.yieldToPodcast()
         if !player.isPlaying { try? AudioSession.activate() }
         player.togglePlayPause()
         libraryChanged()
@@ -632,6 +646,7 @@ final class AppModel {
     }
 
     func saveProgress() {
+        music.saveProgress()
         player.tick()
     }
 

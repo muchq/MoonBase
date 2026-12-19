@@ -4,8 +4,9 @@ import SwiftUI
 
 struct MusicView: View {
     @Environment(AppModel.self) private var model
-    @State private var section = MusicSection.songs
+    private var section: MusicSection { model.musicSection }
     @State private var search = ""
+    @State private var showProgress = false
     private var music: MusicPlayer { model.music }
 
     var body: some View {
@@ -13,7 +14,14 @@ struct MusicView: View {
             if let catalog = music.catalog {
                 browser(catalog)
             } else if music.loading {
+                // Avoid flashing the progress indicator while opening a cached index.
                 ProgressView("Reading music…")
+                    .opacity(showProgress ? 1 : 0)
+                    .task {
+                        showProgress = false
+                        try? await Task.sleep(for: .milliseconds(250))
+                        if !Task.isCancelled { showProgress = true }
+                    }
             } else if music.readFailed {
                 ContentUnavailableView {
                     Label("Couldn’t Read Music", systemImage: "music.note")
@@ -24,10 +32,11 @@ struct MusicView: View {
                 access
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle("Music")
         .tabBackground()
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
-        .onAppear { if music.catalog == nil { music.refresh() } }
+        .onAppear { music.prepare() }
     }
 
     private var access: some View {
@@ -46,9 +55,10 @@ struct MusicView: View {
     }
 
     private func browser(_ catalog: MusicCatalog) -> some View {
-        List {
+        @Bindable var model = model
+        return List {
             Section {
-                Picker("Browse", selection: $section) {
+                Picker("Browse", selection: $model.musicSection) {
                     ForEach(MusicSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -86,7 +96,7 @@ struct MusicView: View {
             }
         }
         .searchable(text: $search, prompt: "Search \(section.rawValue.lowercased())")
-        .refreshable { music.refresh() }
+        .refreshable { await music.rescan() }
     }
 
     private var empty: some View {
@@ -103,9 +113,7 @@ private func songCount(_ count: Int) -> String {
     count == 1 ? "1 song" : "\(count.formatted()) songs"
 }
 
-private enum MusicSection: String, CaseIterable {
-    case songs = "Songs", albums = "Albums", artists = "Artists", playlists = "Playlists"
-
+private extension MusicSection {
     func groups(_ catalog: MusicCatalog) -> [SongGroup] {
         switch self {
         case .albums: catalog.albums

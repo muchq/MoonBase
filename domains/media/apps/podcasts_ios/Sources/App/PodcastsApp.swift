@@ -15,7 +15,7 @@ struct PodcastsApp: App {
                 .environment(model)
                 .onReceive(NotificationCenter.default.publisher(for: .MPMediaLibraryDidChange)
                     .receive(on: DispatchQueue.main)) { _ in
-                    model.music.refresh(ifOpened: true)
+                    model.music.refresh(ifOpened: true, force: true)
                 }
         }
         .onChange(of: scenePhase) { _, phase in

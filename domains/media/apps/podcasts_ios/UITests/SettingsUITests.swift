@@ -73,15 +73,76 @@ final class SettingsUITests: XCTestCase {
         capture("16-about")
     }
 
+    func testAboutFromSettingsReturnsToSettings() {
+        let app = launch()
+        openMenu(app, "Settings")
+        let about = app.navigationBars["Settings"].buttons["About"]
+        XCTAssertTrue(about.waitForExistence(timeout: 5))
+        capture("48-settings-about")
+        about.tap()
+        XCTAssertTrue(app.staticTexts["about-version"].waitForExistence(timeout: 5))
+        app.navigationBars["About"].buttons["Done"].tap()
+        XCTAssertTrue(about.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    }
+
+    func testRelaunchRestoresMusicPaused() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launchEnvironment["DEMO_LIBRARY_ID"] = UUID().uuidString
+        app.launch()
+        openMenu(app, "Settings")
+        openTabBar(app)
+        let toggle = app.switches["settings-tab-music"]
+        if !toggle.isHittable { app.swipeUp() }
+        flipTab(toggle)
+        app.swipeUp()
+        let count = app.descendants(matching: .any).matching(identifier: "settings-music-count").firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 10))
+        XCTAssertEqual(count.label, "6 songs available")
+        capture("51-enabled-music")
+        app.buttons["Done"].tap()
+        let music = app.tabBars.buttons["Music"]
+        XCTAssertTrue(music.waitForExistence(timeout: 5))
+        music.tap()
+        let songs = app.buttons["Songs"].firstMatch
+        XCTAssertTrue(songs.waitForExistence(timeout: 10))
+        songs.tap()
+        let song = app.buttons["song-2"]
+        XCTAssertTrue(song.waitForExistence(timeout: 10))
+        song.tap()
+        XCTAssertTrue(app.buttons["Pause Music"].waitForExistence(timeout: 5))
+        let bar = app.buttons["music-player"]
+        bar.tap()
+        let pause = app.buttons["music-detail-toggle"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        pause.tap()
+        XCTAssertTrue(pause.wait(for: \.label, toEqual: "Play Music", timeout: 5))
+        let slider = app.sliders["Song Position"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        XCTAssertTrue(waitUntil { slider.normalizedSliderPosition > 0.35 })
+        let saved = slider.normalizedSliderPosition
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(bar.waitForExistence(timeout: 12))
+        XCTAssertTrue(music.isSelected)
+        XCTAssertTrue(song.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Play Music"].exists)
+        capture("49-restored-music")
+        bar.tap()
+        XCTAssertTrue(app.staticTexts["playing-song"].wait(for: \.label, toEqual: "Golden Hour", timeout: 5))
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitUntil { abs(slider.normalizedSliderPosition - saved) < 0.05 })
+        capture("50-restored-position")
+    }
+
     func testLocalMusicPlayback() {
         let app = launch()
         openMenu(app, "Music")
         let first = app.buttons["song-1"]
-        XCTAssertTrue(first.waitForExistence(timeout: 15))
-        capture("44-music")
-        app.buttons["Albums"].firstMatch.tap()
         let album = app.buttons["music-group-1"].firstMatch
-        XCTAssertTrue(album.waitForExistence(timeout: 5))
+        XCTAssertTrue(album.waitForExistence(timeout: 15))
+        capture("44-music")
         album.tap()
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         capture("45-album")
@@ -268,7 +329,13 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Search Transcripts"].exists)
         XCTAssertTrue(app.buttons["Steps"].exists)
         XCTAssertTrue(app.buttons["Up Next"].exists)
-        app.buttons["Sound"].tap()
+        XCTAssertTrue(app.buttons["Music"].exists)
+        XCTAssertTrue(app.buttons["About"].isHittable)
+        capture("47-library-menu")
+        app.buttons["About"].tap()
+        XCTAssertTrue(app.staticTexts["about-version"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        openMenu(app, "Sound")
         XCTAssertTrue(app.buttons["sound-play"].waitForExistence(timeout: 5))
     }
 

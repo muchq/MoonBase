@@ -4,16 +4,39 @@ import PodcastKit
 import UIKit
 
 protocol MusicSource: Sendable {
-    func read() async throws -> MusicCatalog
+    func read(force: Bool) async throws -> MusicCatalog
     func cover(_ id: UInt64, pixels: Int) async -> UIImage?
+    func discard() async
 }
 
 /// MediaPlayer objects stay on this actor. Only value snapshots reach the UI.
 actor DeviceMusic: MusicSource {
     private var items: [UInt64: MPMediaItem] = [:]
     private let images = NSCache<NSString, UIImage>()
+    private let file = URL.cachesDirectory.appending(path: "music-index-v1.json")
+    private var latest: (date: Date, catalog: MusicCatalog)?
 
-    func read() async throws -> MusicCatalog {
+    init() {
+        images.countLimit = 160
+        images.totalCostLimit = 32 * 1024 * 1024
+    }
+
+    func discard() {
+        items.removeAll()
+        images.removeAllObjects()
+        latest = nil
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    func read(force: Bool) async throws -> MusicCatalog {
+        let modified = MPMediaLibrary.default().lastModifiedDate
+        if !force {
+            if let latest, latest.date == modified { return latest.catalog }
+            if latest == nil, let cached = MusicCatalog(indexAt: file, modified: modified) {
+                latest = (modified, cached)
+                return cached
+            }
+        }
         guard let library = MPMediaQuery.songs().items else { throw CocoaError(.fileReadUnknown) }
         var songs: [Song] = []
         var accessible: [UInt64: MPMediaItem] = [:]
@@ -31,18 +54,27 @@ actor DeviceMusic: MusicSource {
             try Task.checkCancellation()
             lists.append((list.persistentID, list.name ?? "Playlist", list.items.map(\.persistentID)))
         }
+        let catalog = MusicCatalog(songs: songs, playlists: lists)
+        try Task.checkCancellation()
         items = accessible
-        images.countLimit = 160
-        images.totalCostLimit = 32 * 1024 * 1024
         images.removeAllObjects()
-        return MusicCatalog(songs: songs, playlists: lists)
+        latest = (modified, catalog)
+        try? catalog.saveIndex(to: file, modified: modified)
+        return catalog
     }
 
     func cover(_ id: UInt64, pixels: Int) -> UIImage? {
-        guard !Task.isCancelled, let item = items[id] else { return nil }
-        let album = item.albumPersistentID
+        guard !Task.isCancelled, let album = latest?.catalog.byID[id]?.albumID else { return nil }
         let key = "\(album == 0 ? id : album)-\(pixels)" as NSString
         if let cached = images.object(forKey: key) { return cached }
+        // A disk cache hit has no live MediaPlayer objects. Fetch only visible covers.
+        if items[id] == nil {
+            let query = MPMediaQuery.songs()
+            query.addFilterPredicate(MPMediaPropertyPredicate(value: NSNumber(value: id),
+                                                              forProperty: MPMediaItemPropertyPersistentID))
+            items[id] = query.items?.first
+        }
+        guard let item = items[id] else { return nil }
         let size = CGSize(width: pixels, height: pixels)
         guard let image = item.artwork?.image(at: size) else { return nil }
         images.setObject(image, forKey: key, cost: pixels * pixels * 4)
@@ -52,7 +84,9 @@ actor DeviceMusic: MusicSource {
 
 /// Simulator only. Short generated chords exercise AVPlayer without a device library.
 struct DemoMusic: MusicSource {
-    func read() async throws -> MusicCatalog {
+    func discard() {}
+
+    func read(force: Bool) async throws -> MusicCatalog {
         let url = URL.temporaryDirectory.appending(path: "music-demo.caf")
         if !FileManager.default.fileExists(atPath: url.path) {
             let format = AVAudioFormat(standardFormatWithSampleRate: 22050, channels: 1)!

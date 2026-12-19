@@ -49,6 +49,7 @@ struct AboutView: View {
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var showingAbout = false
     @State private var importing = false
     @State private var export: URL?
     @State private var choosingPhoto = false
@@ -149,8 +150,12 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("About") { showingAbout = true }
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+            .sheet(isPresented: $showingAbout) { AboutView() }
             .fileImporter(isPresented: $importing, allowedContentTypes: LibraryView.opmlTypes) { result in
                 guard case .success(let url) = result else { return }
                 Task { await model.importOPML(from: url) }
@@ -186,6 +191,20 @@ struct TabBarSettings: View {
                 .onMove { model.moveTabs($0, to: $1) }
             } footer: {
                 Text("Drag to reorder. Hidden tabs are in the Podcasts menu. Keep only Podcasts to hide the tab bar.")
+            }
+            if model.tabs.contains(.music) {
+                Section("Music") {
+                    if let catalog = model.music.catalog {
+                        Text(catalog.songs.count == 1 ? "1 song available" : "\(catalog.songs.count.formatted()) songs available")
+                            .accessibilityIdentifier("settings-music-count")
+                    } else if model.music.loading {
+                        Text("Reading music…")
+                    } else if model.music.readFailed {
+                        Text("Open Music to retry loading your library.")
+                    } else {
+                        Text("Open Music to allow library access.")
+                    }
+                }
             }
         }
         .environment(\.editMode, .constant(.active))

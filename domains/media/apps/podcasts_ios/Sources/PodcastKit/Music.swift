@@ -1,6 +1,10 @@
 import Foundation
 
-public struct Song: Identifiable, Sendable, Equatable {
+public enum MusicSection: String, CaseIterable, Sendable {
+    case albums = "Albums", artists = "Artists", songs = "Songs", playlists = "Playlists"
+}
+
+public struct Song: Identifiable, Sendable, Equatable, Codable {
     public let id: UInt64
     public let url: URL
     public let title, artist, album: String
@@ -62,8 +66,8 @@ public struct MusicCatalog: Sendable {
 }
 
 /// Queue positions distinguish repeated occurrences of a song in a playlist.
-public struct MusicQueue: Sendable {
-    public enum RepeatMode: Sendable { case off, all, one }
+public struct MusicQueue: Sendable, Codable, Equatable {
+    public enum RepeatMode: String, Sendable, Codable { case off, all, one }
     public var repeatMode = RepeatMode.off
     public private(set) var ids: [UInt64] = []
     public private(set) var index = 0
@@ -119,5 +123,90 @@ public struct MusicAccess: Sendable {
         guard authorized != observing else { return .none }
         observing = authorized
         return authorized ? .begin : .end
+    }
+}
+
+/// Keep the sorted index in Caches. Album, artist and playlist rows reference
+/// the same tracks, so only encode each song once.
+extension MusicCatalog {
+    private struct Snapshot: Codable {
+        struct Group: Codable {
+            let id: UInt64
+            let name: String
+            let ids: [UInt64]
+            init(_ group: SongGroup) {
+                id = group.id
+                name = group.name
+                ids = group.songs.map(\.id)
+            }
+
+            func expand(_ index: [UInt64: Song]) -> SongGroup {
+                SongGroup(id: id, name: name, songs: ids.compactMap { index[$0] })
+            }
+        }
+
+        let modified: Date
+        let songs: [Song]
+        let albums, artists, playlists: [Group]
+    }
+
+    public func saveIndex(to url: URL, modified: Date) throws {
+        let snapshot = Snapshot(modified: modified, songs: songs, albums: albums.map(Snapshot.Group.init),
+                                artists: artists.map(Snapshot.Group.init), playlists: playlists.map(Snapshot.Group.init))
+        let data = try JSONEncoder().encode(snapshot)
+        try Task.checkCancellation()
+        try data.write(to: url, options: .atomic)
+    }
+
+    public init?(indexAt url: URL, modified: Date) {
+        guard let data = try? Data(contentsOf: url),
+              let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data),
+              snapshot.modified == modified else { return nil }
+        songs = snapshot.songs
+        let index = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        byID = index
+        albums = snapshot.albums.map { $0.expand(index) }
+        artists = snapshot.artists.map { $0.expand(index) }
+        playlists = snapshot.playlists.map { $0.expand(index) }
+    }
+}
+
+extension Library {
+    public func lastTab() -> AppTab {
+        guard let raw = try? setting("selected_tab"), let tab = AppTab(rawValue: raw),
+              (try? tabs().contains(tab)) == true else { return .podcasts }
+        return tab
+    }
+
+    public func selectTab(_ tab: AppTab) {
+        try? setSetting("selected_tab", to: tab.rawValue)
+    }
+
+    public func savedMusicQueue() -> MusicQueue? {
+        guard let raw = try? setting("music_queue"),
+              let queue = try? JSONDecoder().decode(MusicQueue.self, from: Data(raw.utf8)),
+              queue.current != nil else { return nil }
+        return queue
+    }
+
+    /// Position writes should stay small even when the queue is the whole library.
+    public func saveMusicQueue(_ queue: MusicQueue) {
+        if queue.current != nil, let data = try? JSONEncoder().encode(queue) {
+            try? setSetting("music_queue", to: String(decoding: data, as: UTF8.self))
+        } else {
+            try? setSetting("music_queue", to: nil)
+            try? setSetting("music_position", to: nil)
+        }
+    }
+
+    public func saveMusicPosition(_ position: Double, songID: UInt64) {
+        try? setSetting("music_position", to: "\(songID):\(position)")
+    }
+
+    public func musicPosition(for song: Song) -> Double {
+        guard let raw = try? setting("music_position"),
+              raw.hasPrefix("\(song.id):"), let seconds = Double(raw.split(separator: ":").last ?? ""),
+              seconds.isFinite, seconds > 0, song.duration <= 0 || seconds < song.duration else { return 0 }
+        return seconds
     }
 }
