@@ -306,10 +306,11 @@ private struct MusicDetails: View {
                     .listRowBackground(Color.clear)
                     .id(song.id)
                 }
+                let upcoming = music.queue.upcoming
                 Section("Up Next") {
-                    if music.queue.upcoming.isEmpty { Text("End of Queue").foregroundStyle(.secondary) }
-                    ForEach(music.queue.upcoming.indices, id: \.self) { index in
-                        if let song = music.catalog?.byID[music.queue.ids[index]] {
+                    if upcoming.isEmpty { Text("End of Queue").foregroundStyle(.secondary) }
+                    ForEach(upcoming.indices, id: \.self) { index in
+                        if let song = music.catalog?.byID[upcoming[index]] {
                             Button { music.select(index) } label: {
                                 HStack {
                                     SongCover(song: song, size: 44)

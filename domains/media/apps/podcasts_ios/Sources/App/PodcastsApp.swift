@@ -13,9 +13,10 @@ struct PodcastsApp: App {
         WindowGroup {
             AppTabs()
                 .environment(model)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .MPMediaLibraryDidChange).receive(on: DispatchQueue.main)) { _ in
-            model.music.refresh(ifOpened: true)
+                .onReceive(NotificationCenter.default.publisher(for: .MPMediaLibraryDidChange)
+                    .receive(on: DispatchQueue.main)) { _ in
+                    model.music.refresh(ifOpened: true)
+                }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
