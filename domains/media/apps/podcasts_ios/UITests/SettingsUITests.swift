@@ -73,6 +73,26 @@ final class SettingsUITests: XCTestCase {
         capture("16-about")
     }
 
+    #if MUSIC_LIBRARY_PROBE
+    func testMusicProbeShowsOnlyDemoCounts() {
+        let app = launch()
+        openMenu(app, "About")
+        let probe = app.buttons["music-probe"]
+        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        probe.tap()
+        let check = app.buttons["check-songs"]
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Demo counts only. No music library access."].exists)
+        check.tap()
+        for (label, expected) in [("Total", "4"), ("With asset URL", "3"), ("Without asset URL", "1"), ("Playable", "2")] {
+            let row = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 5), label)
+            XCTAssertEqual(row.value as? String, expected, label)
+        }
+        capture("44-music-probe-demo")
+    }
+    #endif
+
     func testSettingsKeepWhatYouChoose() {
         let app = launch()
         openMenu(app, "Settings")

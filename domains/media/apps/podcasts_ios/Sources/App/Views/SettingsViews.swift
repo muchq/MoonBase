@@ -17,6 +17,9 @@ struct AppIconImage: View {
 }
 
 struct AboutView: View {
+    #if MUSIC_LIBRARY_PROBE
+    @State private var showMusicProbe = false
+    #endif
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -31,12 +34,21 @@ struct AboutView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
+                #if MUSIC_LIBRARY_PROBE
+                if showMusicProbe {
+                    NavigationLink("Music Library Diagnostic") { MusicLibraryProbeView() }
+                        .accessibilityIdentifier("music-probe")
+                }
+                #endif
                 ForEach(Changelog.releases, id: \.version) { release in
                     Section(release.version) {
                         ForEach(release.notes, id: \.self) { Text($0) }
                     }
                 }
             }
+            #if MUSIC_LIBRARY_PROBE
+            .task { showMusicProbe = await MusicLibraryProbeView.isAvailable() }
+            #endif
             .navigationTitle("About")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -55,3 +55,31 @@ feeds. To check a full OPML export without committing it:
 ## Release
 
 TestFlight via `release-podcasts-ios.yml`; setup in [`docs/RELEASE.md`](docs/RELEASE.md).
+
+## Music library diagnostic (#1895)
+
+Install **0.1.35 from TestFlight**. Open **Podcasts → ⋯ → About → Music
+Library Diagnostic → Check Songs**. Allow access when prompted. If the link
+is missing, check that you installed the TestFlight build, connect to the
+internet and reopen About so StoreKit can verify the installation.
+
+The signed 0.1.35 build includes the diagnostic and the music usage description.
+The link stays hidden on production App Store installs and when StoreKit cannot
+verify a sandbox transaction. The release workflow omits the experiment in
+later versions. The UI test builds with `--define=podcasts_music_probe=true`
+and uses `-demo` on the simulator for labeled sample counts without requesting
+permission.
+
+The scan checks the songs visible to `MPMediaQuery.songs()` without playing
+or queuing them.
+
+Record only aggregate results on [#1895](https://github.com/muchq/MoonBase/issues/1895).
+Report total songs, with and without an asset URL, and the breakdown of songs
+with URLs (playable, protected, unplayable, check failed). A missing URL alone
+doesn't establish DRM. An AVFoundation playability check isn't a listening test.
+If checks fail, retry before deciding. If useful, download a cloud song and
+repeat to see whether availability changes.
+
+Choose local playback if the songs you want are playable directly. If coverage
+is poor and you host the music, evaluate Subsonic/Navidrome. Otherwise defer
+music. Record the decision and rationale with the counts before closing #1895.

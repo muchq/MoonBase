@@ -27,6 +27,12 @@ unzip -l "$ipa" | grep -q 'Payload/TippyCasts.app/PrivacyInfo.xcprivacy$'
 [ "$(plutil -extract UIDeviceFamily json -o - "$plist")" = "[1]" ]
 [ "$(plutil -extract UIBackgroundModes json -o - "$plist")" = '["audio"]' ]
 
+# Only the opt-in diagnostic build should ask for music library access.
+if plutil -extract NSAppleMusicUsageDescription raw "$plist" >/dev/null 2>&1; then
+  echo "Unexpected music library permission in the default build" >&2
+  exit 1
+fi
+
 # swift.enable_testing is needed for @testable imports because the repo
 # builds -c opt, where rules_swift disables testability by default.
 test_flags=(
