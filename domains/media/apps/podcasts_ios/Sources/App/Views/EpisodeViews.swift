@@ -6,6 +6,7 @@ import SwiftUI
 struct EpisodeSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     let id: Int64
 
     var body: some View {
@@ -20,6 +21,10 @@ struct EpisodeSheet: View {
                         EpisodePlayButton(episode: episode, size: 64)
                         actions(episode)
                         DownloadBadge(episode: episode)
+                        if model.hasDownload(episode), model.downloads.failures[id] != nil {
+                            Button("Retry Download") { model.download(episode) }
+                                .buttonStyle(.bordered)
+                        }
                         if let summary = episode.summary {
                             Divider()
                             ShowNotesText(html: summary)
@@ -58,7 +63,8 @@ struct EpisodeSheet: View {
     }
 
     private func actions(_ episode: Episode) -> some View {
-        HStack(alignment: .top) {
+        let columns = typeSize.isAccessibilitySize ? 1 : (typeSize >= .xxLarge ? 2 : 4)
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: columns), spacing: 16) {
             if model.hasDownload(episode) {
                 action("Remove Download", "trash") { model.deleteDownload(episode) }
             } else {
@@ -91,7 +97,7 @@ struct EpisodeSheet: View {
             Image(systemName: image).font(.title2)
             Text(title).font(.caption)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -118,6 +124,8 @@ struct EpisodePlayButton: View {
                 .resizable()
                 .frame(width: size * scale, height: size * scale)
                 .foregroundStyle(.tint)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel((playing ? "Pause" : "Play") + (namesEpisode ? " \(episode.title)" : ""))

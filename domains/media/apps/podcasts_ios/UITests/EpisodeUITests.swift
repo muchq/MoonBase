@@ -97,6 +97,9 @@ final class EpisodeUITests: XCTestCase {
         app.staticTexts["mini-player-title"].tap()
         // The player's, not the tab bar's.
         XCTAssertTrue(app.buttons["player-up-next"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Skip Back 15 Seconds"].exists)
+        XCTAssertTrue(app.buttons["Skip Forward 30 Seconds"].exists)
+        XCTAssertTrue(app.sliders["Playback Position"].exists)
         app.buttons["player-up-next"].tap()
         let queued = app.buttons.matching(identifier: "up-next-row")
         XCTAssertTrue(queued.firstMatch.waitForExistence(timeout: 5))
@@ -131,6 +134,23 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["mini-player-title"].exists, "no mini player on another tab")
         app.tabBars.buttons["Podcasts"].tap()
         XCTAssertTrue(row("Episode 6", in: app).waitForExistence(timeout: 5), "the podcast closed")
+    }
+
+    func testSoundLeavesTheEpisodePlaying() {
+        let app = openNightSky()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["mini-player-title"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Sound"].tap()
+        let white = app.sliders["sound-level-white"]
+        XCTAssertTrue(white.waitForExistence(timeout: 5))
+        white.adjust(toNormalizedSliderPosition: 0.2)
+        let play = app.buttons["sound-play"]
+        play.tap()
+        XCTAssertEqual(play.label, "Stop")
+        XCTAssertTrue(app.buttons["Pause"].exists, "the episode keeps playing under Sound")
+        play.tap()
+        XCTAssertEqual(play.label, "Play")
+        XCTAssertTrue(app.buttons["Pause"].exists, "stopping Sound leaves the episode alone")
     }
 
     private func row(_ title: String, in app: XCUIApplication) -> XCUIElement {

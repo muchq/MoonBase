@@ -11,15 +11,26 @@ struct SoundView: View {
             Section {
                 ForEach(NoiseColor.allCases) { color in
                     VStack(alignment: .leading, spacing: 4) {
-                        LabeledContent(color.name, value: Self.sounds[color] ?? "")
+                        let level = sound.mix.level(color)
+                        LabeledContent {
+                            Text(level, format: .percent.precision(.fractionLength(0)))
+                                .monospacedDigit()
+                        } label: {
+                            Text(color.name).fontWeight(.medium)
+                            Text(Self.sounds[color] ?? "").font(.caption)
+                        }
+                        .accessibilityHidden(true)
                         Slider(value: Binding(get: { sound.mix.level(color) }, set: { sound.mix.set(color, to: $0) }),
                                in: SoundMix.levels) { editing in if !editing { model.keepSoundMix() } }
                             .accessibilityLabel(color.name)
+                            .accessibilityValue(Text(level, format: .percent.precision(.fractionLength(0))))
                             .accessibilityIdentifier("sound-level-\(color.rawValue)")
                     }
                 }
             } footer: {
-                Text("Plays under an episode, so you can hear both.")
+                Text(sound.mix.isSilent
+                     ? "Raise a slider to hear that sound when you press Play."
+                     : "Your mix is saved. It can play alongside a podcast.")
             }
             .rowsOverBackground()
             Section {
@@ -33,6 +44,12 @@ struct SoundView: View {
                 }
                 .disabled(!sound.isPlaying && sound.mix.isSilent)
                 .accessibilityIdentifier("sound-play")
+            } footer: {
+                if let failure = sound.failure {
+                    Label(failure, systemImage: "exclamationmark.circle")
+                } else {
+                    Text("The timer fades out the mix over the last minute. Podcasts keep playing.")
+                }
             }
             .rowsOverBackground()
         }
@@ -58,8 +75,13 @@ private struct SoundTimerMenu: View {
                 Button("Off", role: .destructive) { sound.setTimer(minutes: nil) }
             }
         } label: {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                LabeledContent("Timer", value: sound.timer.map { Clock.format($0.remaining(at: context.date)) } ?? "Off")
+            if let timer = sound.timer {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    LabeledContent("Timer", value: Clock.format(timer.remaining(at: context.date).rounded(.up)))
+                        .monospacedDigit()
+                }
+            } else {
+                LabeledContent("Timer", value: "Off")
             }
         }
         .tint(.primary)

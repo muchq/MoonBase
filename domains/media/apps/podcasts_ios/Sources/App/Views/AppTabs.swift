@@ -14,13 +14,24 @@ struct AppTabs: View {
             ForEach(tabs) { tab in
                 Tab(tab.title, systemImage: tab.systemImage, value: tab) {
                     // Read from the tab's content; on the TabView itself it does nothing.
-                    screen(tab).toolbarVisibility(tabs.count > 1 ? .visible : .hidden, for: .tabBar)
+                    screen(tab)
+                        .environment(\.tabIsSelected, selection == tab)
+                        .toolbarVisibility(tabs.count > 1 ? .visible : .hidden, for: .tabBar)
                 }
             }
         }
         // Rebuilt when the tabs change: reordered in place, a tab kept the
         // icon and screen of the one before it.
         .id(tabs)
+        .preferredColorScheme(model.background == .none ? nil : .dark)
+        .alert("Something went wrong", isPresented: Binding(
+            get: { model.errorMessage != nil },
+            set: { if !$0 { model.errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
         .onChange(of: tabs) { _, shown in
             if !shown.contains(selection) { selection = .podcasts }
         }
@@ -28,13 +39,26 @@ struct AppTabs: View {
     }
 
     @ViewBuilder private func screen(_ tab: AppTab) -> some View {
+        if tab == .podcasts {
+            LibraryView()
+        } else {
+            NavigationStack { TabDestination(tab: tab) }
+        }
+    }
+}
+
+/// Optional screens use the same content when opened from the library menu.
+struct TabDestination: View {
+    let tab: AppTab
+
+    var body: some View {
         switch tab {
-        case .podcasts: LibraryView()
-        case .upNext: NavigationStack { UpNextView(inTab: true).tabBackground() }
-        case .downloads: NavigationStack { DownloadsView() }
-        case .transcripts: NavigationStack { TranscriptSearchView() }
-        case .sound: NavigationStack { SoundView() }
-        case .steps: NavigationStack { StepsView() }
+        case .podcasts: EmptyView()
+        case .upNext: UpNextView(inTab: true).tabBackground()
+        case .downloads: DownloadsView()
+        case .transcripts: TranscriptSearchView()
+        case .sound: SoundView()
+        case .steps: StepsView()
         }
     }
 }

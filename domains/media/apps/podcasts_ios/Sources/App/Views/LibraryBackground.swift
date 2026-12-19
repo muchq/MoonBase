@@ -4,9 +4,14 @@ import PodcastKit
 import SwiftUI
 import UIKit
 
+extension EnvironmentValues {
+    @Entry var tabIsSelected = true
+}
+
 /// What the library sits on, under a scrim so rows stay readable.
 struct LibraryBackground: View {
     let choice: Background
+    @Environment(\.tabIsSelected) private var tabIsSelected
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
@@ -17,7 +22,7 @@ struct LibraryBackground: View {
     private static let forcedStill = ProcessInfo.processInfo.arguments.contains("-reduceMotion")
 
     private var still: Bool {
-        Background.isStill(seen: Background.isSeen(active: scenePhase == .active, onScreen: onScreen, sheets: model.sheets),
+        Background.isStill(seen: Background.isSeen(active: scenePhase == .active, onScreen: onScreen && tabIsSelected, sheets: model.sheets),
                            lowPower: lowPower, reduceMotion: reduceMotion || Self.forcedStill)
     }
 

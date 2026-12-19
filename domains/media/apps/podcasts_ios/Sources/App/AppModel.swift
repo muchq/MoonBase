@@ -92,7 +92,7 @@ final class AppModel {
         backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
         folderOpacity = (try? library.folderOpacity()) ?? 1
         photoFraming = (try? library.photoFraming()) ?? PhotoFraming()
-        sound = SoundMachine(mix: (try? library.soundMix()) ?? SoundMix())
+        sound = SoundMachine(mix: (try? library.soundMix()) ?? SoundMix(), output: AVSoundOutput())
         // Episodes can be downloaded again; they don't belong in a backup.
         var values = URLResourceValues()
         values.isExcludedFromBackup = true

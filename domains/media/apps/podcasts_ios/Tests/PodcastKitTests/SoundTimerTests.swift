@@ -68,6 +68,30 @@ final class SoundTimerTests: XCTestCase {
         XCTAssertTrue(sound.isPlaying)
     }
 
+    @MainActor
+    func testResumeChecksTheTimerBeforeStartingTheEngine() async {
+        let output = RecordingOutput()
+        var now = start
+        let sound = SoundMachine(mix: SoundMix([.pink: 0.5]), output: output, now: { now })
+        sound.play()
+        sound.setTimer(minutes: 15)
+        XCTAssertEqual(output.starts, [1])
+
+        // No timer ticks while suspended. A short call resumes mid-fade.
+        sound.interruptionBegan()
+        now = at(14 * 60 + 30)
+        sound.interruptionEnded(shouldResume: true)
+        XCTAssertEqual(output.starts, [1, 0.25])
+
+        // A second call ends past the deadline. Even a brief restart is a bug.
+        sound.interruptionBegan()
+        now = at(16 * 60)
+        sound.interruptionEnded(shouldResume: true)
+        XCTAssertEqual(output.starts.count, 2)
+        XCTAssertFalse(sound.isPlaying)
+        XCTAssertNil(sound.timer)
+    }
+
     func testAnInterruptionKeepsTheTimer() {
         var sound = SoundPlayback()
         sound.play()
@@ -94,4 +118,16 @@ final class SoundTimerTests: XCTestCase {
         XCTAssertEqual(sound.gain(at: at(24 * 60 * 60)), 1)
         XCTAssertTrue(sound.isPlaying)
     }
+}
+
+@MainActor
+private final class RecordingOutput: SoundOutput {
+    var configurationChanged: (() -> Void)?
+    private var gain: Float = 1
+    private(set) var starts: [Float] = []
+
+    func apply(_ mix: SoundMix) {}
+    func setGain(_ gain: Float) { self.gain = gain }
+    func start() { starts.append(gain) }
+    func pause() {}
 }

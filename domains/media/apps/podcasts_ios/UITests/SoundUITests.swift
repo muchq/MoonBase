@@ -22,6 +22,13 @@ final class SoundUITests: XCTestCase {
         XCTAssertTrue(play.isEnabled)
         play.tap()
         XCTAssertEqual(play.label, "Stop")
+        let level = app.sliders["sound-level-pink"].value as? String
+        XCTAssertNotNil(level)
+        app.tabBars.buttons["Podcasts"].tap()
+        tab.tap()
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        XCTAssertEqual(play.label, "Stop")
+        XCTAssertEqual(app.sliders["sound-level-pink"].value as? String, level)
         capture("36-sound")
         play.tap()
         XCTAssertEqual(play.label, "Play")

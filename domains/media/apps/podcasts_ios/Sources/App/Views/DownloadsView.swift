@@ -32,15 +32,15 @@ struct DownloadsView: View {
                 }
                 .rowsOverBackground()
             }
-            Section("Downloaded") {
-                ForEach(downloaded) { episode in EpisodeButton(episode: episode) { opened = episode } }
-            }
-            .rowsOverBackground()
-        }
-        .overlay {
-            if pending.isEmpty && downloaded.isEmpty {
+            if !downloaded.isEmpty {
+                Section("Downloaded") {
+                    ForEach(downloaded) { episode in EpisodeButton(episode: episode) { opened = episode } }
+                }
+                .rowsOverBackground()
+            } else if pending.isEmpty {
                 ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle",
-                                       description: Text("Swipe left on an episode to download it."))
+                                       description: Text("Open an episode and tap Download to listen offline."))
+                    .rowsOverBackground()
             }
         }
         .tabBackground()

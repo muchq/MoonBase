@@ -236,6 +236,10 @@ final class SettingsUITests: XCTestCase {
         app.buttons["library-menu"].tap()
         XCTAssertTrue(app.buttons["Downloads"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Search Transcripts"].exists)
+        XCTAssertTrue(app.buttons["Steps"].exists)
+        XCTAssertTrue(app.buttons["Up Next"].exists)
+        app.buttons["Sound"].tap()
+        XCTAssertTrue(app.buttons["sound-play"].waitForExistence(timeout: 5))
     }
 
     /// A row's handle drags its tab along the bar, and each moved tab opens its
