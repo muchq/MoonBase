@@ -8,6 +8,7 @@ exports_files(["registry.go"])
 go_library(
     name = "prom_proxy_lib",
     srcs = [
+        "alerts_handler.go",
         "cache.go",
         "container_handlers.go",
         "fanout.go",
@@ -31,6 +32,7 @@ go_test(
     name = "prom_proxy_test",
     size = "small",
     srcs = [
+        "alerts_handler_test.go",
         "cache_test.go",
         "container_handlers_test.go",
         "fanout_test.go",

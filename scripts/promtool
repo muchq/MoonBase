@@ -1,0 +1,54 @@
+#!/bin/bash
+# Check the Prometheus config and unit-test its alert rules with promtool,
+# pinned to the version the observability stack runs
+# (deploy/consolidated/docker-compose.observability.yml).
+#
+# Usage: promtool
+#
+# Fetched once per machine into a cache and verified on every run.
+set -euo pipefail
+
+REPO=${PROMTOOL_REPO:-$(cd "$(dirname "$0")/.." && pwd)}
+VERSION=3.16.0
+CACHE=${PROMTOOL_CACHE:-/tmp/promtool-$VERSION-$(uname -s)-$(uname -m)}
+
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64)
+    ASSET=prometheus-$VERSION.linux-amd64.tar.gz
+    SHA256=68727009472a2c02e1ff7f062fd5b3e637285bffc8fc2d340c76fb449d6e0f34
+    ;;
+  Darwin-arm64)
+    ASSET=prometheus-$VERSION.darwin-arm64.tar.gz
+    SHA256=f7c71b553316f822bdd860a3ea527ebefb2f8e944e5b7dfd419ae2653cf3ba01
+    ;;
+  *)
+    echo "ERROR: no pinned promtool for $(uname -s)-$(uname -m)" >&2
+    exit 1
+    ;;
+esac
+
+# The stack and this script name one version; a bump to one alone fails here.
+if ! grep -q "image: prom/prometheus:v$VERSION@" \
+  "$REPO/deploy/consolidated/docker-compose.observability.yml"; then
+  echo "ERROR: promtool $VERSION is not the version docker-compose.observability.yml runs" >&2
+  exit 1
+fi
+
+mkdir -p "$CACHE"
+if [ ! -f "$CACHE/$ASSET" ]; then
+  curl -fsSL -o "$CACHE/$ASSET.part" \
+    "https://github.com/prometheus/prometheus/releases/download/v$VERSION/$ASSET"
+  mv "$CACHE/$ASSET.part" "$CACHE/$ASSET"
+fi
+echo "$SHA256  $CACHE/$ASSET" | shasum -a 256 -c - >/dev/null || {
+  rm -f "$CACHE/$ASSET"
+  echo "ERROR: checksum mismatch for $ASSET" >&2
+  exit 1
+}
+# Extracted from the verified tarball every run, so what runs is what was
+# checked, not whatever sits at the cache path.
+tar -xzf "$CACHE/$ASSET" -C "$CACHE" --strip-components=1 "${ASSET%.tar.gz}/promtool"
+
+cd "$REPO/deploy/consolidated"
+"$CACHE/promtool" check config o11y/prometheus.yml
+"$CACHE/promtool" test rules alerts_test.yml

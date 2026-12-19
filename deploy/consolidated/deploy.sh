@@ -558,6 +558,13 @@ ssh "$HOST" << EOF
     fi
     sleep 1
   done
+
+  # Prometheus rereads prometheus.yml and alerts.yml on SIGHUP; without it a
+  # changed bind-mounted file waits for the container to be recreated. A
+  # missed reload leaves the old rules running, which is no reason to fail an
+  # app deploy.
+  sudo docker compose -f compose.yaml -f docker-compose.observability.yml kill -s SIGHUP prometheus \
+    || echo "warning: Prometheus reload failed; it runs its previous config" >&2
 EOF
 
 # Reap images no container holds, once the new stack is serving. `docker image

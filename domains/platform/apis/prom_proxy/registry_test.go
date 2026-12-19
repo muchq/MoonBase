@@ -518,7 +518,7 @@ var promSeriesToken = regexp.MustCompile(`\b[a-z][a-z0-9_]*_(?:total|gauge|sum|c
 // shared artifact to pin them together (that is #1308's scope). What these
 // audits do close, on their own side: every tile reads only names in this
 // set, and every name in this set is read by some tile.
-var gamesHubSelectorPattern = regexp.MustCompile(`\b((?:hub_|games_|golf_|chat_|castle_|rummy_|chess_|pong_|spades_|go_|wordchain_|lobby_)[a-z_]*)(\{[^}]*\})?`)
+var gamesHubSelectorPattern = regexp.MustCompile(`\b((?:hub_|games_|golf_|chat_|castle_|rummy_|chess_|pong_|spades_|go_|wordchain_|lobby_|quick_)[a-z_]*)(\{[^}]*\})?`)
 
 var gamesHubExportedNames = map[string]bool{
 	// The castle envelope (#77), from GamesHub::DeclaredCounterSeries().
@@ -561,6 +561,9 @@ var gamesHubExportedNames = map[string]bool{
 	// Games played (#1670), by game and outcome.
 	"games_started_total":  true,
 	"games_finished_total": true,
+	// Quick-race seeks by how they ended.
+	"quick_seeks_total":        true,
+	"quick_seek_wait_ms_total": true,
 }
 
 // The one_d4 audit's shape (see TestOneD4QueriesNameRealInstrumentsAndScopeThem
@@ -618,10 +621,23 @@ func TestGamesHubQueriesNameRealInstruments(t *testing.T) {
 		assert.Contains(t, []string{"stored", "rejected", "unavailable"}, match[1],
 			"games_hub declares no chat_appends result=%q", match[1])
 	}
-	for _, match := range regexp.MustCompile(`outcome="([^"]*)"`).FindAllStringSubmatch(joined, -1) {
+	for _, match := range regexp.MustCompile(`games_finished_total\{outcome="([^"]*)"`).FindAllStringSubmatch(joined, -1) {
 		assert.Contains(t, []string{"completed", "abandoned"}, match[1],
 			"games_hub declares no games_finished outcome=%q", match[1])
 	}
+	for _, match := range regexp.MustCompile(`quick_seeks_total\{outcome="([^"]*)"`).FindAllStringSubmatch(joined, -1) {
+		assert.Contains(t, []string{"matched", "expired", "withdrawn"}, match[1],
+			"games_hub declares no quick_seeks outcome=%q", match[1])
+	}
+	for _, match := range regexp.MustCompile(`quick_seek_wait_ms_total\{outcome="([^"]*)"`).FindAllStringSubmatch(joined, -1) {
+		assert.Contains(t, []string{"matched", "withdrawn"}, match[1],
+			"games_hub declares no quick_seek_wait_ms outcome=%q", match[1])
+	}
+	assert.Equal(t, strings.Count(joined, `outcome="`),
+		strings.Count(joined, `games_finished_total{outcome="`)+
+			strings.Count(joined, `quick_seeks_total{outcome="`)+
+			strings.Count(joined, `quick_seek_wait_ms_total{outcome="`),
+		"an outcome label on a series the checks above do not cover")
 	for _, match := range regexp.MustCompile(`client="([^"]*)"`).FindAllStringSubmatch(joined, -1) {
 		assert.Contains(t, []string{"web", "ios", "other"}, match[1],
 			"games_hub declares no hub_session_mints client=%q", match[1])
@@ -1382,14 +1398,14 @@ func TestRegistry_BothViewsShareOneSelector(t *testing.T) {
 }
 
 // The budget a registry entry spends on Prometheus. Not a record of today's
-// worst case — games_hub sits at 31 instant and 38 range — but a ceiling, so
+// worst case — games_hub sits at 53 instant and 38 range — but a ceiling, so
 // that adding twenty tiles to an entry fails here rather than quietly costing
 // another second on the 7d page, where every query is ~34ms and (measured, see
 // maxConcurrentQueries) fanning them out does not make them cheaper.
 //
 // Raising it is a legitimate change; doing it deliberately, with the latency
 // in view, is the point.
-const maxQueriesPerServicePage = 48
+const maxQueriesPerServicePage = 56
 
 func TestRegistry_NoServicePageExceedsItsQueryBudget(t *testing.T) {
 	// Counts are range-independent — a toggleable chart expands to two keys at
