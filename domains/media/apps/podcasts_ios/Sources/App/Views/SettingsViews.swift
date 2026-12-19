@@ -191,7 +191,9 @@ struct TabBarSettings: View {
                 .onMove { model.moveTabs($0, to: $1) }
             } footer: {
                 Text("Drag to reorder. Hidden tabs are in the Podcasts menu. Keep only Podcasts to hide the tab bar.")
-                if model.tabs.contains(.music) {
+            }
+            if model.tabs.contains(.music) {
+                Section("Music") {
                     if let catalog = model.music.catalog {
                         Text(catalog.songs.count == 1 ? "1 song available" : "\(catalog.songs.count.formatted()) songs available")
                             .accessibilityIdentifier("settings-music-count")

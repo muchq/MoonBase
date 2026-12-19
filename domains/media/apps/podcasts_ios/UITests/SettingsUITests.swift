@@ -95,9 +95,11 @@ final class SettingsUITests: XCTestCase {
         let toggle = app.switches["settings-tab-music"]
         if !toggle.isHittable { app.swipeUp() }
         flipTab(toggle)
-        let count = app.staticTexts["settings-music-count"]
+        app.swipeUp()
+        let count = app.descendants(matching: .any).matching(identifier: "settings-music-count").firstMatch
         XCTAssertTrue(count.waitForExistence(timeout: 10))
         XCTAssertEqual(count.label, "6 songs available")
+        capture("51-enabled-music")
         app.buttons["Done"].tap()
         let music = app.tabBars.buttons["Music"]
         XCTAssertTrue(music.waitForExistence(timeout: 5))
