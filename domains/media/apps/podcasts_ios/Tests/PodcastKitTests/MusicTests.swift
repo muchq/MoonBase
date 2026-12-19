@@ -69,3 +69,55 @@ final class MusicTests: XCTestCase {
         XCTAssertFalse(q.advance(automatic: true))
     }
 }
+
+extension MusicTests {
+    private var track: Song {
+        Song(id: UInt64.max, url: URL(string: "ipod-library://item/item.mp3?id=42")!,
+             title: "Home", artist: "Mira", album: "Road", albumID: 7, disc: 1, track: 3, duration: 180)
+    }
+
+    func testCachedIndexRequiresMatchingLibraryDateAndKeepsPlaylistDuplicates() throws {
+        let url = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let date = Date()
+        let source = MusicCatalog(songs: [track], playlists: [(42, "Test", [track.id, track.id])])
+        try source.saveIndex(to: url, modified: date)
+        let cached = try XCTUnwrap(MusicCatalog(indexAt: url, modified: date))
+        XCTAssertEqual(cached.songs, [track])
+        XCTAssertEqual(cached.artists.first?.songs, [track])
+        XCTAssertEqual(cached.albums.first?.songs, [track])
+        XCTAssertEqual(cached.playlists.first?.songs, [track, track])
+        XCTAssertEqual(cached.byID[track.id], track)
+        XCTAssertNil(MusicCatalog(indexAt: url, modified: date.addingTimeInterval(1)))
+        try Data("bad index".utf8).write(to: url)
+        XCTAssertNil(MusicCatalog(indexAt: url, modified: date))
+    }
+
+    func testReopenMusicKeepsQueuePositionAndRepeatAndStopClearsThem() throws {
+        let db = try Database(path: ":memory:")
+        let library = try Library(database: db)
+        var q = MusicQueue()
+        q.start([7, track.id, 9, track.id], at: 1)
+        q.repeatMode = .all
+        library.saveMusicQueue(q)
+        library.saveMusicPosition(13, songID: 7)
+        XCTAssertEqual(library.musicPosition(for: track), 0)
+        library.saveMusicPosition(23.5, songID: track.id)
+        let reopened = try Library(database: db)
+        XCTAssertEqual(reopened.savedMusicQueue(), q)
+        XCTAssertEqual(reopened.musicPosition(for: track), 23.5)
+        reopened.saveMusicQueue(MusicQueue())
+        XCTAssertNil(reopened.savedMusicQueue())
+        XCTAssertEqual(reopened.musicPosition(for: track), 0)
+    }
+
+    func testReopenLastVisibleTabOnly() throws {
+        let library = try Library(database: Database(path: ":memory:"))
+        XCTAssertEqual(library.lastTab(), .podcasts)
+        try library.setTab(.music, shown: true)
+        library.selectTab(.music)
+        XCTAssertEqual(library.lastTab(), .music)
+        try library.setTab(.music, shown: false)
+        XCTAssertEqual(library.lastTab(), .podcasts)
+    }
+}

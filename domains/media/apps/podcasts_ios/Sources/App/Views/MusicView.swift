@@ -6,6 +6,7 @@ struct MusicView: View {
     @Environment(AppModel.self) private var model
     @State private var section = MusicSection.songs
     @State private var search = ""
+    @State private var showProgress = false
     private var music: MusicPlayer { model.music }
 
     var body: some View {
@@ -13,7 +14,14 @@ struct MusicView: View {
             if let catalog = music.catalog {
                 browser(catalog)
             } else if music.loading {
+                // Avoid flashing the progress indicator while opening a cached index.
                 ProgressView("Reading music…")
+                    .opacity(showProgress ? 1 : 0)
+                    .task {
+                        showProgress = false
+                        try? await Task.sleep(for: .milliseconds(250))
+                        if !Task.isCancelled { showProgress = true }
+                    }
             } else if music.readFailed {
                 ContentUnavailableView {
                     Label("Couldn’t Read Music", systemImage: "music.note")
@@ -24,10 +32,11 @@ struct MusicView: View {
                 access
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle("Music")
         .tabBackground()
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
-        .onAppear { if music.catalog == nil { music.refresh() } }
+        .onAppear { if music.catalog == nil && !music.loading { music.refresh() } }
     }
 
     private var access: some View {
@@ -86,7 +95,7 @@ struct MusicView: View {
             }
         }
         .searchable(text: $search, prompt: "Search \(section.rawValue.lowercased())")
-        .refreshable { music.refresh() }
+        .refreshable { await music.rescan() }
     }
 
     private var empty: some View {

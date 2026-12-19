@@ -85,6 +85,35 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(about.wait(for: \.isHittable, toEqual: true, timeout: 5))
     }
 
+    func testRelaunchRestoresMusicPaused() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launchEnvironment["DEMO_LIBRARY_ID"] = UUID().uuidString
+        app.launch()
+        openMenu(app, "Settings")
+        openTabBar(app)
+        let toggle = app.switches["settings-tab-music"]
+        if !toggle.isHittable { app.swipeUp() }
+        flipTab(toggle)
+        app.buttons["Done"].tap()
+        let music = app.tabBars.buttons["Music"]
+        XCTAssertTrue(music.waitForExistence(timeout: 5))
+        music.tap()
+        let song = app.buttons["song-2"]
+        XCTAssertTrue(song.waitForExistence(timeout: 10))
+        song.tap()
+        XCTAssertTrue(app.buttons["Pause Music"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        let bar = app.buttons["music-player"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 12))
+        XCTAssertTrue(music.isSelected)
+        XCTAssertTrue(app.buttons["Play Music"].exists)
+        capture("49-restored-music")
+        bar.tap()
+        XCTAssertTrue(app.staticTexts["playing-song"].wait(for: \.label, toEqual: "Golden Hour", timeout: 5))
+    }
+
     func testLocalMusicPlayback() {
         let app = launch()
         openMenu(app, "Music")

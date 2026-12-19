@@ -8,16 +8,24 @@ import UIKit
 final class MusicPlayer {
     let source: any MusicSource
     private let demo: Bool
+    private let library: Library
+    @ObservationIgnored private var pendingQueue: MusicQueue?
+    @ObservationIgnored private var pendingSeek: Double?
+    @ObservationIgnored private var progressObserver: Any?
+    @ObservationIgnored private var forcePending = false
     private(set) var catalog: MusicCatalog?
     private(set) var access = MPMediaLibraryAuthorizationStatus.notDetermined
     private(set) var loading = false
     private(set) var readFailed = false
-    private(set) var queue = MusicQueue()
+    private(set) var queue = MusicQueue() {
+        didSet { if oldValue != queue { library.saveMusicQueue(queue) } }
+    }
     private(set) var playing = false
     private(set) var artwork: UIImage?
     var problem: String?
     var current: Song? { queue.current.flatMap { catalog?.byID[$0] } }
     var position: Double {
+        if let pendingSeek { return pendingSeek }
         let time = player.currentTime().seconds
         return time.isFinite ? max(0, time) : 0
     }
@@ -31,13 +39,38 @@ final class MusicPlayer {
     @ObservationIgnored private var resumeAfterCall = false
     @ObservationIgnored private var libraryAccess = MusicAccess()
 
-    init(demo: Bool) {
+    init(demo: Bool, library: Library) {
+        self.library = library
         self.demo = demo
         source = demo ? DemoMusic() : DeviceMusic()
     }
 
-    func refresh(ifOpened: Bool = false) {
+    func restoreIfNeeded() {
+        pendingQueue = library.savedMusicQueue()
+        // Warm a previously used index even when the user starts on Podcasts.
+        if pendingQueue != nil || (try? library.setting("music_opened")) == "1" {
+            refresh()
+        }
+    }
+
+    func yieldToPodcast() {
+        // A slow first scan must never take over after a new podcast starts.
+        if pendingQueue != nil || current != nil { stop() }
+    }
+
+    func saveProgress() {
+        guard let song = current else { return }
+        library.saveMusicPosition(position, songID: song.id)
+    }
+
+    func rescan() async {
+        refresh(force: true)
+        await refreshTask?.value
+    }
+
+    func refresh(ifOpened: Bool = false, force: Bool = false) {
         if ifOpened && !libraryAccess.opened { return }
+        forcePending = forcePending || force
         refreshTask?.cancel()
         access = demo ? .authorized : MPMediaLibrary.authorizationStatus()
         let observation = libraryAccess.checked(authorized: access == .authorized)
@@ -51,21 +84,37 @@ final class MusicPlayer {
         readFailed = false
         guard access == .authorized else {
             loading = false
-            if current != nil { stop() }
+            yieldToPodcast()
+            try? library.setSetting("music_opened", to: nil)
+            Task { await source.discard() }
             catalog = nil
             return
         }
+        if observation == .begin { try? library.setSetting("music_opened", to: "1") }
         loading = true
         refreshTask = Task {
-            try? await Task.sleep(for: .milliseconds(250))
+            if forcePending { try? await Task.sleep(for: .milliseconds(250)) }
             guard !Task.isCancelled else { return }
             defer { if !Task.isCancelled { loading = false } }
             do {
-                let result = try await source.read()
+                let result = try await source.read(force: forcePending)
                 guard !Task.isCancelled else { return }
+                forcePending = false
                 if let song = current, result.byID[song.id]?.url != song.url { stop() }
-                queue.retainAvailable(Set(result.byID.keys))
                 catalog = result
+                let available = Set(result.byID.keys)
+                if var saved = pendingQueue {
+                    pendingQueue = nil
+                    saved.retainAvailable(available)
+                    queue = saved
+                    if let song = current {
+                        load(restoring: library.musicPosition(for: song))
+                    } else {
+                        library.saveMusicQueue(MusicQueue())
+                    }
+                } else {
+                    queue.retainAvailable(available)
+                }
                 changed?()
             } catch {
                 if !Task.isCancelled { readFailed = true }
@@ -112,6 +161,9 @@ final class MusicPlayer {
     }
 
     private func clearItem() {
+        if let progressObserver { player.removeTimeObserver(progressObserver) }
+        progressObserver = nil
+        pendingSeek = nil
         status = nil
         coverTask?.cancel()
         artwork = nil
@@ -123,12 +175,16 @@ final class MusicPlayer {
     }
 
     func stop() {
+        if pendingQueue != nil {
+            pendingQueue = nil
+            library.saveMusicQueue(MusicQueue())
+        }
         clearItem()
         queue = MusicQueue()
         changed?()
     }
 
-    private func load() {
+    private func load(restoring seconds: Double? = nil) {
         clearItem()
         guard let song = current else { stop(); return }
         problem = nil
@@ -152,13 +208,25 @@ final class MusicPlayer {
             }
         }
         player.replaceCurrentItem(with: item)
+        progressObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 5, preferredTimescale: 1), queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if self?.playing == true { self?.saveProgress() }
+            }
+        }
         coverTask = Task {
             let image = await source.cover(song.id, pixels: 1024)
             guard !Task.isCancelled else { return }
             artwork = image
             changed?()
         }
-        resume()
+        if let seconds {
+            if seconds > 0 { seek(seconds) }
+        } else {
+            library.saveMusicPosition(0, songID: song.id)
+            resume()
+        }
     }
 
     private func failed(_ song: Song) {
@@ -186,13 +254,22 @@ final class MusicPlayer {
     func pause() {
         resumeAfterCall = false
         player.pause()
+        saveProgress()
         playing = false
         changed?()
     }
 
     func seek(_ seconds: Double) {
-        player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600)) { [weak self] _ in
-            Task { @MainActor in self?.changed?() }
+        guard let item = player.currentItem else { return }
+        pendingSeek = max(0, seconds)
+        saveProgress()
+        player.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600)) { [weak self, weak item] finished in
+            guard finished else { return }
+            Task { @MainActor in
+                guard let self, let item, self.player.currentItem === item else { return }
+                self.pendingSeek = nil
+                self.changed?()
+            }
         }
     }
 

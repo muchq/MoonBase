@@ -65,8 +65,11 @@ changes also refresh the catalog. Some downloads may still be inaccessible.
 
 Tap a song to start there or shuffle a collection. Hold a song to queue it.
 Tap the mini-player to seek, repeat, edit Up Next or return to podcasts.
-The music queue lasts for this session, separate from saved episodes.
-Library metadata and artwork stay on the device.
+On relaunch the last visible tab returns. Songs resume paused with the saved
+position, repeat mode and queue, separate from saved episodes. Stop Music
+clears the saved song queue. A local index in Caches is reused while the
+library modification date matches. Pull to refresh to force a full scan.
+Revoking access clears the music index and queue on the next access check.
 
 On a phone, check a downloaded album with the screen locked, skip from
 Control Center, and return to a paused episode. Simulator demo mode uses

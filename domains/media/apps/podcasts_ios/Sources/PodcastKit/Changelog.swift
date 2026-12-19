@@ -8,6 +8,7 @@ public enum Changelog {
 
     public static let releases: [Release] = [
         Release(version: "0.1.38", notes: [
+            "Music caches the library on this device. Reopen your last tab with your song and queue paused where you left off.",
             "Find About at the top of the Podcasts menu or in Settings to see the version and release notes.",
         ]),
         Release(version: "0.1.37", notes: [

@@ -5,17 +5,16 @@ import SwiftUI
 /// its tabs; with only Podcasts left, the bar goes away.
 struct AppTabs: View {
     @Environment(AppModel.self) private var model
-    @State private var selection = AppTab.podcasts
 
     var body: some View {
         @Bindable var model = model
         let tabs = model.tabs
-        TabView(selection: $selection) {
+        TabView(selection: $model.selectedTab) {
             ForEach(tabs) { tab in
                 Tab(tab.title, systemImage: tab.systemImage, value: tab) {
                     // Read from the tab's content; on the TabView itself it does nothing.
                     screen(tab)
-                        .environment(\.tabIsSelected, selection == tab)
+                        .environment(\.tabIsSelected, model.selectedTab == tab)
                         .toolbarVisibility(tabs.count > 1 ? .visible : .hidden, for: .tabBar)
                 }
             }
@@ -33,7 +32,7 @@ struct AppTabs: View {
             Text(model.errorMessage ?? "")
         }
         .onChange(of: tabs) { _, shown in
-            if !shown.contains(selection) { selection = .podcasts }
+            if !shown.contains(model.selectedTab) { model.selectedTab = .podcasts }
         }
         .sheet(isPresented: $model.showingSettings) { SettingsView().coversLibrary() }
     }
