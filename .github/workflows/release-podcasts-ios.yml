@@ -152,13 +152,22 @@ jobs:
       # .bazelrc downloads no outputs; the IPA is staged below, and a cache
       # hit would otherwise leave it unmaterialized.
       - name: Build iOS app
+        env:
+          # One TestFlight experiment. Later releases omit the code and usage string.
+          MUSIC_PROBE: ${{ needs.check-and-tag.outputs.version == '0.1.35' }}
         run: |
           if [ "${{ steps.signing.outputs.enabled }}" = "true" ]; then
             bazel build //domains/media/apps/podcasts_ios:Podcasts \
               --remote_download_outputs=toplevel \
               --ios_minimum_os=26.0 \
               --ios_multi_cpus=arm64 \
-              --define=ios_release_signing=true
+              --define=ios_release_signing=true \
+              --define=podcasts_music_probe="$MUSIC_PROBE"
+            if [ "$MUSIC_PROBE" = true ]; then
+              plist="$RUNNER_TEMP/Podcasts.Info.plist"
+              unzip -p bazel-bin/domains/media/apps/podcasts_ios/Podcasts.ipa Payload/TippyCasts.app/Info.plist > "$plist"
+              plutil -extract NSAppleMusicUsageDescription raw "$plist" | grep -q .
+            fi
           else
             bazel build //domains/media/apps/podcasts_ios:Podcasts \
               --remote_download_outputs=toplevel \

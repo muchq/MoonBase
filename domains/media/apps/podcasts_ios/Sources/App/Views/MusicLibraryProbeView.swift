@@ -2,11 +2,29 @@
 import AVFoundation
 import MediaPlayer
 import PodcastKit
+import StoreKit
 import SwiftUI
 
 /// Opt-in experiment for #1895. Never enqueue a song or change the audio session.
 struct MusicLibraryProbeView: View {
-    private let demo = ProcessInfo.processInfo.arguments.contains("-demo")
+    // App Store Connect can distribute the very same binary in production.
+    // Only a verified sandbox install or the simulator fixture gets the link.
+    static func isAvailable() async -> Bool {
+        if demo { return true }
+        do {
+            guard case .verified(let transaction) = try await AppTransaction.shared else { return false }
+            return transaction.environment == .sandbox
+        } catch {
+            return false
+        }
+    }
+
+    #if targetEnvironment(simulator)
+    private static let demo = ProcessInfo.processInfo.arguments.contains("-demo")
+    #else
+    private static let demo = false
+    #endif
+
     @State private var scanning = false
     @State private var counts: MusicLibraryCounts?
     @State private var problem: String?
@@ -22,7 +40,7 @@ struct MusicLibraryProbeView: View {
                         .accessibilityIdentifier("check-songs")
                 }
             } footer: {
-                Text(demo ? "Demo counts only. No music library access."
+                Text(Self.demo ? "Demo counts only. No music library access."
                           : "Checks songs on this iPhone without playing them. Only totals are shown. Nothing is saved or shared.")
             }
             if let problem {
@@ -57,7 +75,7 @@ struct MusicLibraryProbeView: View {
             counts = nil
             problem = nil
             defer { if !Task.isCancelled { scanning = false } }
-            if demo {
+            if Self.demo {
                 var sample = MusicLibraryCounts()
                 for result in [MusicLibraryCounts.Result.playable, .playable, .missingURL, .unknown] {
                     sample.record(result)

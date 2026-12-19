@@ -58,25 +58,20 @@ TestFlight via `release-podcasts-ios.yml`; setup in [`docs/RELEASE.md`](docs/REL
 
 ## Music library diagnostic (#1895)
 
-The normal app and TestFlight release omit the diagnostic and its permission
-description. To measure a real library, use a Mac with a development signing
-identity and a matching profile for `com.muchq.podcasts` that includes the
-iPhone. Put the development profile at `Podcasts.mobileprovision` in this
-directory (gitignored). The existing signing flag selects that profile.
-From the repository root, run:
+Install **0.1.35 from TestFlight**. Open **Podcasts → ⋯ → About → Music
+Library Diagnostic → Check Songs**. Allow access when prompted. If the link
+is missing, check that you installed the TestFlight build, connect to the
+internet and reopen About so StoreKit can verify the installation.
 
-```bash
-bazel build //domains/media/apps/podcasts_ios:Podcasts \
-  --remote_download_outputs=toplevel --ios_minimum_os=26.0 \
-  --ios_multi_cpus=arm64 --define=ios_release_signing=true \
-  --define=podcasts_music_probe=true
-```
+The signed 0.1.35 build includes the diagnostic and the music usage description.
+The link stays hidden on production App Store installs and when StoreKit cannot
+verify a sandbox transaction. The release workflow omits the experiment in
+later versions. The UI test builds with `--define=podcasts_music_probe=true`
+and uses `-demo` on the simulator for labeled sample counts without requesting
+permission.
 
-Install the signed app from the resulting IPA on the iPhone. Launch without
-`-demo`, then open **Podcasts → ⋯ → About → Music Library Diagnostic → Check
-Songs**. Allow access when prompted. The scan checks the songs visible to
-`MPMediaQuery.songs()` without playing or queuing them. The UI test uses
-labeled sample counts with `-demo` and never requests permission.
+The scan checks the songs visible to `MPMediaQuery.songs()` without playing
+or queuing them.
 
 Record only aggregate results on [#1895](https://github.com/muchq/MoonBase/issues/1895).
 Report total songs, with and without an asset URL, and the breakdown of songs
