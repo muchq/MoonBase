@@ -154,7 +154,7 @@ jobs:
       - name: Build iOS app
         env:
           # One TestFlight experiment. Later releases omit the code and usage string.
-          MUSIC_PROBE: ${{ needs.check-and-tag.outputs.version == '0.1.35' }}
+          MUSIC_PROBE: ${{ needs.check-and-tag.outputs.version == '0.1.36' }}
         run: |
           if [ "${{ steps.signing.outputs.enabled }}" = "true" ]; then
             bazel build //domains/media/apps/podcasts_ios:Podcasts \

@@ -2,23 +2,10 @@
 import AVFoundation
 import MediaPlayer
 import PodcastKit
-import StoreKit
 import SwiftUI
 
 /// Opt-in experiment for #1895. Never enqueue a song or change the audio session.
 struct MusicLibraryProbeView: View {
-    // App Store Connect can distribute the very same binary in production.
-    // Only a verified sandbox install or the simulator fixture gets the link.
-    static func isAvailable() async -> Bool {
-        if demo { return true }
-        do {
-            guard case .verified(let transaction) = try await AppTransaction.shared else { return false }
-            return transaction.environment == .sandbox
-        } catch {
-            return false
-        }
-    }
-
     #if targetEnvironment(simulator)
     private static let demo = ProcessInfo.processInfo.arguments.contains("-demo")
     #else
