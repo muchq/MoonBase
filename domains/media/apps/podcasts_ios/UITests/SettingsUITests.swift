@@ -80,7 +80,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 15))
         capture("44-music")
         app.buttons["Albums"].firstMatch.tap()
-        let album = app.staticTexts["Slow Orbit"].firstMatch
+        let album = app.buttons["music-group-1"].firstMatch
         XCTAssertTrue(album.waitForExistence(timeout: 5))
         album.tap()
         XCTAssertTrue(first.waitForExistence(timeout: 5))
@@ -95,7 +95,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Play Music"].firstMatch.waitForExistence(timeout: 5))
         capture("46-music-player")
         app.buttons["Next Song"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Golden Hour"].firstMatch.waitForExistence(timeout: 5))
+        let title = app.staticTexts["playing-song"]
+        XCTAssertTrue(title.wait(for: \.label, toEqual: "Golden Hour", timeout: 5))
         app.buttons["Stop Music"].tap()
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
     }

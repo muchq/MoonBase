@@ -80,6 +80,7 @@ struct MusicView: View {
                             }
                         }
                     }
+                    .accessibilityIdentifier("music-group-\(group.id)")
                 }
                 .rowsOverBackground()
             }
@@ -295,7 +296,7 @@ private struct MusicDetails: View {
                     VStack(spacing: 10) {
                         CoverImage(image: music.artwork).frame(maxWidth: 264)
                             .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
-                        Text(song.title).font(.title2.bold())
+                        Text(song.title).font(.title2.bold()).accessibilityIdentifier("playing-song")
                         Text("\(song.artist) · \(song.album)").foregroundStyle(.secondary)
                         if let problem = music.problem { Text(problem).foregroundStyle(.red) }
                         timeline(song)
