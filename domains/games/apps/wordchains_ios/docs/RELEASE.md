@@ -100,9 +100,9 @@ and shared build inputs.
 
 Before submitting to the App Store, verify these scenarios:
 
-- [ ] **Quick Play** — launch the app and tap Play. The puzzle slides in before the keyboard opens. Type valid words and reach the target word. Return submits each word once.
+- [ ] **Quick Play** — select Quick Play, then tap Play. The puzzle slides in before the keyboard opens. Type valid words and reach the target word. Return submits each word once.
 - [ ] **Undo** — removes the last move and clears the field/error; disabled at the start and unavailable after completion
-- [ ] **Daily Challenge** — solve today's puzzle and relaunch. The menu marks that difficulty as Solved and offers View Result. The saved chain and score are visible. Share Result shows the move count, score, and a tile grid that highlights each changed position while hiding the letters. Another difficulty or day has its own puzzle.
+- [ ] **Daily Challenge** — launch the app and check that Daily Challenge is selected. Solve today's Medium puzzle and relaunch. Check that Daily Challenge is still selected. The menu marks that difficulty as Solved and offers View Result. The saved chain and score are visible. Share Result shows the move count, score, and a tile grid that highlights each changed position while hiding the letters. Another difficulty or day has its own puzzle.
 - [ ] **Time Attack** — the bar above the input counts down from 120 seconds (3 letters), 150 (4), or 210 (5); a solve shows "Solved!" and the next puzzle follows with the keyboard still up; at 0 moves stop and one summary shows solved, points and best; "Beat your best" starts a fresh sprint. Backgrounded past the deadline, returning shows the summary. VoiceOver reads the bar and announces each solve and the summary; with Reduce Motion on, nothing scales. On a compact iPhone the input row never moves.
 - [ ] **Input validation** — wrong length, not in dictionary, not one-letter-away, already used
 - [ ] **Definitions** — tap a word in a finished chain (Quick Play results, Time Attack summary, a race result): a small popover gives its WordNet definition, or a quip for a word WordNet lacks; tapping outside closes it.
