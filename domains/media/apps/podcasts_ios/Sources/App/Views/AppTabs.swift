@@ -59,6 +59,10 @@ struct TabDestination: View {
         case .sound: SoundView()
         case .steps: StepsView()
         case .music: MusicView()
+        case .playlists:
+            PlaylistLibrary()
+                .tabBackground()
+                .safeAreaInset(edge: .bottom) { MiniPlayer() }
         }
     }
 }

@@ -271,9 +271,16 @@ struct UpNextView: View {
             }
         }
         .sheet(isPresented: $showingPlaylists) {
-            PlaylistLibrary {
-                showingPlaylists = false
-                if !inTab { dismiss() }
+            NavigationStack {
+                PlaylistLibrary {
+                    showingPlaylists = false
+                    if !inTab { dismiss() }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showingPlaylists = false }
+                    }
+                }
             }
         }
         .navigationTitle("Up Next")
@@ -281,10 +288,14 @@ struct UpNextView: View {
         .toolbar {
             if !inTab { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             ToolbarItem(placement: .topBarTrailing) {
-                QueueOptionsMenu {
-                    Button("Playlists", systemImage: "music.note.list") { showingPlaylists = true }
+                Button("Playlists", systemImage: "music.note.list") { showingPlaylists = true }
+                    .accessibilityIdentifier("mixed-playlists")
+            }
+            if !empty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    QueueOptionsMenu { EmptyView() }
+                        .accessibilityIdentifier("up-next-options")
                 }
-                .accessibilityIdentifier("up-next-options")
             }
             if !empty { ToolbarItem(placement: .topBarLeading) { EditButton() } }
         }

@@ -116,8 +116,7 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(rows.element(boundBy: 2).label.contains("Pink Noise"))
         capture("53-mixed-up-next")
         let options = app.buttons["up-next-options"].firstMatch
-        options.tap()
-        let playlists = app.buttons["Playlists"].firstMatch
+        let playlists = app.buttons["mixed-playlists"].firstMatch
         XCTAssertTrue(playlists.waitForExistence(timeout: 5))
         playlists.tap()
         let save = app.buttons["save-up-next"]
@@ -152,9 +151,8 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Nothing Up Next"].waitForExistence(timeout: 5))
 
         // Play must restore the saved copy even after clearing the live queue.
-        options.tap()
+        XCTAssertTrue(options.waitForNonExistence(timeout: 5))
         XCTAssertTrue(playlists.waitForExistence(timeout: 5))
-        XCTAssertFalse(clear.exists)
         playlists.tap()
         XCTAssertTrue(play.waitForExistence(timeout: 5))
         play.tap()

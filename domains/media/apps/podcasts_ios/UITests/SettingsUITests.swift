@@ -197,6 +197,8 @@ final class SettingsUITests: XCTestCase {
         app.buttons["music-detail-next"].tap()
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Afterglow", timeout: 5))
         app.buttons["music-detail-toggle"].tap()
+        let playingOptions = app.buttons["playing-queue-options"].firstMatch
+        XCTAssertTrue(playingOptions.waitForExistence(timeout: 5))
         let repeatMode = app.buttons["Repeat"]
         repeatMode.tap()
         XCTAssertTrue(waitUntil { repeatMode.value as? String == "all" })
@@ -212,6 +214,7 @@ final class SettingsUITests: XCTestCase {
         app.buttons["music-player"].tap()
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Afterglow", timeout: 5))
         XCTAssertTrue(app.staticTexts["End of Queue"].waitForExistence(timeout: 5))
+        XCTAssertFalse(playingOptions.exists)
         XCTAssertEqual(repeatMode.value as? String, "all")
         app.buttons["Restart Song"].tap()
         app.buttons["Previous Song"].tap()
@@ -366,6 +369,50 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 5))
         app.buttons[name].tap()
         app.buttons["Done"].tap()
+    }
+
+    func testPinPlaylistsFromThePodcastsMenu() {
+        let app = launch()
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 10))
+        XCTAssertFalse(bar.buttons["Playlists"].exists)
+        bar.buttons["Sound"].tap()
+        let pink = app.sliders["sound-level-pink"]
+        XCTAssertTrue(pink.waitForExistence(timeout: 5))
+        pink.adjust(toNormalizedSliderPosition: 0.6)
+        let last = app.buttons["sound-last"]
+        if !last.isHittable { app.swipeUp() }
+        last.tap()
+
+        bar.buttons["Podcasts"].tap()
+        openMenu(app, "Playlists")
+        let save = app.buttons["save-up-next"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        let field = app.textFields["playlist-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Wind Down")
+        app.buttons["playlist-save"].tap()
+        let play = app.buttons["Play Wind Down"]
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        openMenu(app, "Settings")
+        openTabBar(app)
+        let toggle = app.switches["settings-tab-playlists"]
+        if !toggle.isHittable { app.swipeUp() }
+        flipTab(toggle)
+        capture("65-pin-playlists")
+        app.buttons["Done"].tap()
+        let tab = bar.buttons["Playlists"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 5))
+        tab.tap()
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        capture("66-playlists-tab")
+        play.tap()
+        XCTAssertTrue(app.buttons["queued-sound-toggle"].waitForExistence(timeout: 5))
+        XCTAssertTrue(tab.isSelected)
     }
 
     /// The tab bar holds what Settings picks. With only Podcasts, it goes away

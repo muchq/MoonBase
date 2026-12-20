@@ -58,7 +58,10 @@ TestFlight via `release-podcasts-ios.yml`; setup in [`docs/RELEASE.md`](docs/REL
 
 ## Saved playlists
 
-Queue episodes, songs and timed mixes, then open **Up Next → Queue Options → Playlists →
+Open **Podcasts → ⋯ → Playlists** or pin Playlists in **Settings → Tab Bar**.
+The music-list button in Up Next also opens the same saved playlists.
+
+Queue episodes, songs and timed mixes, then open **Up Next → Playlists →
 Save Up Next**. This saves the upcoming items on this device, excluding the
 current item. Tap a playlist to rename it, reorder or remove entries, or
 append the current Up Next list. Swipe a playlist to delete it.

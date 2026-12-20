@@ -7,6 +7,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
     case sound
     case steps
     case music
+    case playlists
 
     public var id: Self { self }
 
@@ -19,6 +20,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
         case .sound: "Sound"
         case .steps: "Steps"
         case .music: "Music"
+        case .playlists: "Playlists"
         }
     }
 
@@ -31,6 +33,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
         case .sound: "waveform"
         case .steps: "figure.walk"
         case .music: "music.note"
+        case .playlists: "music.note.list"
         }
     }
 
