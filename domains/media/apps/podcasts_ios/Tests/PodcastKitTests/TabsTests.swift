@@ -13,6 +13,18 @@ final class TabsTests: XCTestCase {
         XCTAssertEqual(try library.tabs(), [.podcasts, .upNext, .downloads, .sound])
     }
 
+    func testPlaylistsCanBePinnedReorderedAndHiddenIndependentlyOfUpNext() throws {
+        XCTAssertFalse(try library.tabs().contains(.playlists))
+        try library.setTabOrder([.podcasts, .playlists, .upNext])
+        try library.setTab(.playlists, shown: true)
+        XCTAssertEqual(try library.tabs(), [.podcasts, .playlists, .upNext, .downloads, .sound])
+        library.selectTab(.playlists)
+        XCTAssertEqual(library.lastTab(), .playlists)
+        try library.setTab(.playlists, shown: false)
+        XCTAssertEqual(library.lastTab(), .podcasts)
+        XCTAssertEqual(try library.tabs(), AppTab.defaults)
+    }
+
     func testAChosenTabIsKept() throws {
         try library.setTab(.transcripts, shown: true)
         try library.setTab(.upNext, shown: false)
@@ -72,7 +84,7 @@ final class TabsTests: XCTestCase {
     /// A tab from an update joins the end of an order saved before it.
     func testATabMissingFromTheOrderJoinsTheEnd() throws {
         try library.setSetting("tab_order", to: "sound,podcasts")
-        XCTAssertEqual(try library.tabOrder(), [.sound, .podcasts, .upNext, .downloads, .transcripts, .steps, .music])
+        XCTAssertEqual(try library.tabOrder(), [.sound, .podcasts, .upNext, .downloads, .transcripts, .steps, .music, .playlists])
     }
 
     /// As with the shown tabs: a newer version's tab is still there after upgrading again.

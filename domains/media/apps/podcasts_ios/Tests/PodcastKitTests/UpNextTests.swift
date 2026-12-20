@@ -53,6 +53,25 @@ class PlayerFixture: XCTestCase {
 }
 
 final class UpNextTests: PlayerFixture {
+    func testClearUpNextPersistsWithoutStoppingPlaybackOrEditingPlaylist() throws {
+        try player.play(a)
+        let mix = try XCTUnwrap(TimedMix(SoundMix([.pink: 0.5]), duration: 120))
+        let list = MixedPlaylist(name: "Evening", items: [.episode(b.id), .song(7), .sound(mix)])
+        try library.savePlaylist(list)
+        player.loadPlaylist(list)
+        player.playLast(c)
+        XCTAssertEqual(makePlayer().pending.count, 4)
+
+        player.seek(to: 42)
+        player.clearUpNext()
+        XCTAssertEqual(player.position, 42)
+        XCTAssertTrue(player.pending.isEmpty)
+        XCTAssertEqual(player.current?.id, a.id)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertTrue(makePlayer().pending.isEmpty)
+        XCTAssertEqual(try library.mixedPlaylists(), [list])
+    }
+
     func testPlayNextGoesFirstAndPlayLastGoesLast() throws {
         try player.play(a)
         player.playLast(b)

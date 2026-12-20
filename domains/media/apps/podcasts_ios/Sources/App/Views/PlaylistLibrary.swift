@@ -3,72 +3,66 @@ import SwiftUI
 
 struct PlaylistLibrary: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     @State private var playlists: [MixedPlaylist] = []
     @State private var draft: MixedPlaylist?
     @State private var problem: String?
-    let onPlay: () -> Void
+    var onPlay: () -> Void = {}
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Button("Save Up Next", systemImage: "plus") {
-                        draft = MixedPlaylist(name: "", items: model.upcomingItems)
-                    }
-                    .disabled(model.upcomingItems.isEmpty)
-                    .accessibilityIdentifier("save-up-next")
-                } footer: {
-                    Text("Save upcoming episodes, songs and timed mixes on this device. Playing a playlist replaces Up Next.")
+        List {
+            Section {
+                Button("Save Up Next", systemImage: "plus") {
+                    draft = MixedPlaylist(name: "", items: model.upcomingItems)
                 }
-                Section {
-                    ForEach(playlists) { list in
-                        HStack {
-                            Button { draft = list } label: {
-                                VStack(alignment: .leading) {
-                                    Text(list.name).font(.headline)
-                                    if list.items.isEmpty {
-                                        Text("Empty · Tap to append Up Next").font(.caption).foregroundStyle(.secondary)
-                                    } else {
-                                        Text(list.items.count == 1 ? "1 item" : "\(list.items.count) items")
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
+                .disabled(model.upcomingItems.isEmpty)
+                .accessibilityIdentifier("save-up-next")
+            } footer: {
+                Text("Save upcoming episodes, songs and timed mixes on this device. Playing a playlist replaces Up Next.")
+            }
+            Section {
+                ForEach(playlists) { list in
+                    HStack {
+                        Button { draft = list } label: {
+                            VStack(alignment: .leading) {
+                                Text(list.name).font(.headline)
+                                if list.items.isEmpty {
+                                    Text("Empty · Tap to append Up Next").font(.caption).foregroundStyle(.secondary)
+                                } else {
+                                    Text(list.items.count == 1 ? "1 item" : "\(list.items.count) items")
+                                        .font(.caption).foregroundStyle(.secondary)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
-                            Button {
-                                onPlay()
-                                model.playPlaylist(list)
-                            } label: {
-                                Image(systemName: "play.circle.fill").font(.title).frame(width: 44, height: 44)
-                            }
-                            .buttonStyle(.borderless)
-                            .disabled(list.items.isEmpty)
-                            .accessibilityLabel("Play \(list.name)")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                        .swipeActions {
-                            Button("Delete", systemImage: "trash", role: .destructive) {
-                                do {
-                                    try model.library.deletePlaylist(id: list.id)
-                                    reload()
-                                } catch { problem = error.localizedDescription }
-                            }
+                        .buttonStyle(.plain)
+                        Button {
+                            onPlay()
+                            model.playPlaylist(list)
+                        } label: {
+                            Image(systemName: "play.circle.fill").font(.title).frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(list.items.isEmpty)
+                        .accessibilityLabel("Play \(list.name)")
+                    }
+                    .swipeActions {
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            do {
+                                try model.library.deletePlaylist(id: list.id)
+                                reload()
+                            } catch { problem = error.localizedDescription }
                         }
                     }
-                } footer: {
-                    if let problem { Text(problem).foregroundStyle(.red) }
                 }
+            } footer: {
+                if let problem { Text(problem).foregroundStyle(.red) }
             }
-            .navigationTitle("Playlists")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-            .onAppear { reload() }
-            .sheet(item: $draft, onDismiss: reload) { list in
-                PlaylistEditor(draft: list, isNew: !playlists.contains { $0.id == list.id })
-            }
+        }
+        .navigationTitle("Playlists")
+        .onAppear { reload() }
+        .sheet(item: $draft, onDismiss: reload) { list in
+            PlaylistEditor(draft: list, isNew: !playlists.contains { $0.id == list.id })
         }
     }
 

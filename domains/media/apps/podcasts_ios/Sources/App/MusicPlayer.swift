@@ -167,6 +167,10 @@ final class MusicPlayer {
         }
     }
 
+    func clearUpcoming() {
+        library.clearUpcomingMusic(in: &queue, restoring: &pendingQueue)
+    }
+
     func remove(_ index: Int) { queue.remove(at: index) }
     func select(_ index: Int) {
         queue.select(index)

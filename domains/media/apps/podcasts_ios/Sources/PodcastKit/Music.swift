@@ -244,6 +244,17 @@ extension Library {
         return queue
     }
 
+    /// The live queue persists edits through MusicPlayer's property observer.
+    /// While the catalog loads, also trim and persist the snapshot it will restore.
+    public func clearUpcomingMusic(in live: inout MusicQueue, restoring pending: inout MusicQueue?) {
+        if var saved = pending {
+            saved.keepThroughCurrent()
+            pending = saved
+            saveMusicQueue(saved)
+        }
+        live.keepThroughCurrent()
+    }
+
     /// Position writes should stay small even when the queue is the whole library.
     public func saveMusicQueue(_ queue: MusicQueue) {
         if queue.current != nil, let data = try? JSONEncoder().encode(queue) {

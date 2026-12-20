@@ -102,6 +102,46 @@ extension MusicTests {
         XCTAssertNil(MusicCatalog(indexAt: url, modified: date))
     }
 
+    func testClearDuringCatalogLoadTrimsBothRestoreSnapshotAndDisk() throws {
+        let db = try Database(path: ":memory:")
+        let library = try Library(database: db)
+        var saved = MusicQueue()
+        saved.start([7, track.id, track.id, 9], at: 1)
+        saved.repeatMode = .all
+        library.saveMusicQueue(saved)
+        library.saveMusicPosition(23.5, songID: track.id)
+        var pending = library.savedMusicQueue()
+        var live = MusicQueue()
+
+        library.clearUpcomingMusic(in: &live, restoring: &pending)
+
+        XCTAssertNil(live.current)
+        let trimmed = try XCTUnwrap(pending)
+        XCTAssertEqual(trimmed.ids, [7, track.id])
+        XCTAssertEqual(trimmed.current, track.id)
+        XCTAssertEqual(trimmed.repeatMode, .all)
+        let reopened = try Library(database: db)
+        XCTAssertEqual(reopened.savedMusicQueue(), trimmed)
+        XCTAssertEqual(reopened.musicPosition(for: track), 23.5)
+    }
+
+    func testClearLiveAlbumKeepsHistoryCurrentRepeatAndPosition() throws {
+        let library = try Library(database: Database(path: ":memory:"))
+        var live = MusicQueue()
+        live.start([7, track.id, 9], at: 1)
+        live.repeatMode = .one
+        library.saveMusicPosition(23.5, songID: track.id)
+        var pending: MusicQueue?
+
+        library.clearUpcomingMusic(in: &live, restoring: &pending)
+
+        XCTAssertNil(pending)
+        XCTAssertEqual(live.ids, [7, track.id])
+        XCTAssertEqual(live.current, track.id)
+        XCTAssertEqual(live.repeatMode, .one)
+        XCTAssertEqual(library.musicPosition(for: track), 23.5)
+    }
+
     func testReopenMusicKeepsQueuePositionAndRepeatAndStopClearsThem() throws {
         let db = try Database(path: ":memory:")
         let library = try Library(database: db)
