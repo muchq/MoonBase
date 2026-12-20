@@ -141,7 +141,7 @@ final class AppModel {
         }
         music.changed = { [weak self] in self?.nowPlaying?.update() }
         music.continueQueue = { [weak self] in
-            guard let self, self.player.nextQueued(music: self.music.playbackCatalog) != nil else { return false }
+            guard let self, self.player.nextQueued(music: self.music.catalog) != nil else { return false }
             self.playQueued(at: 0)
             return true
         }
@@ -699,7 +699,7 @@ final class AppModel {
 
     private func didFinish() {
         guard music.current == nil else { return }
-        if let song = player.didFinish(music: music.playbackCatalog) { music.play([song]) }
+        if let song = player.didFinish(music: music.catalog) { music.play([song]) }
         libraryChanged()
     }
 

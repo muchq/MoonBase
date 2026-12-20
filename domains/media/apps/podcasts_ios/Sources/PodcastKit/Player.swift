@@ -391,7 +391,7 @@ public final class Player {
         return song
     }
 
-    /// A nil catalog can still be loading. Only prune songs after a scan.
+    /// A nil catalog means loading or no permission. Only prune songs after a scan.
     public func nextQueued(music: (any SongLookup)?) -> PlayableItem? {
         let skipped = pending.prefix { item in
             switch item {

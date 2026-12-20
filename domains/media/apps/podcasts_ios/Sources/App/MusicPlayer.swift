@@ -48,12 +48,6 @@ final class MusicPlayer {
         source = demo ? DemoMusic() : DeviceMusic()
     }
 
-    /// Denied access makes songs unavailable. A scan in flight is inconclusive.
-    var playbackCatalog: MusicCatalog? {
-        if access == .denied || access == .restricted { return MusicCatalog(songs: [], playlists: []) }
-        return catalog
-    }
-
     func restoreIfNeeded() {
         pendingQueue = library.savedMusicQueue()
         // Warm a previously used index even when the user starts on Podcasts.
@@ -103,6 +97,7 @@ final class MusicPlayer {
             yieldToPodcast()
             try? library.setSetting("music_opened", to: nil)
             Task { await source.discard() }
+            // An unreadable library cannot confirm that queued songs were deleted.
             catalog = nil
             return
         }
@@ -193,7 +188,7 @@ final class MusicPlayer {
     }
 
     func next(automatic: Bool = false) {
-        if automatic && (!playing || sleepExpired()) { return }
+        if sleepExpired() || (automatic && !playing) { return }
         if queue.advance(automatic: automatic) { load() }
         else if continueQueue?() == true { return }
         else { pause(); seek(0) }
@@ -255,7 +250,7 @@ final class MusicPlayer {
         }
         player.replaceCurrentItem(with: item)
         progressObserver = player.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 5, preferredTimescale: 1), queue: .main
+            forInterval: CMTime(seconds: episodes.sleepTimer == nil ? 5 : 1, preferredTimescale: 1), queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 if let self, self.playing, !self.sleepExpired() { self.saveProgress() }

@@ -254,6 +254,17 @@ final class SharedUpNextTests: PlayerFixture {
         XCTAssertEqual(makePlayer().pending, [.song(7)])
     }
 
+    func testUnavailableCatalogKeepsSongsAcrossRelaunchUntilAccessReturns() throws {
+        try player.play(a)
+        player.enqueueSongs([7, 7], next: false)
+        player.playLast(b)
+        XCTAssertNil(player.didFinish(music: nil))
+        player = makePlayer()
+        XCTAssertNil(player.nextQueued(music: nil))
+        XCTAssertEqual(player.pending, [.song(7), .song(7), .episode(b.id)])
+        XCTAssertEqual(makePlayer().nextQueued(music: Catalog()), .song(7))
+    }
+
     func testLibraryStillLoadingPreservesSongsAndMissingSongsAreSkippedAfterScan() throws {
         try player.play(a)
         player.enqueueSongs([9], next: false)
