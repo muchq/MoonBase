@@ -320,7 +320,7 @@ struct QueueOptionsMenu<Actions: View>: View {
                 }
             }
         }
-        .confirmationDialog("Clear Up Next?", isPresented: $confirmingClear, titleVisibility: .visible) {
+        .alert("Clear Up Next?", isPresented: $confirmingClear) {
             Button("Clear All", role: .destructive) { model.clearUpNext() }
             Button("Cancel", role: .cancel) {}
         } message: {
