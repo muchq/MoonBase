@@ -168,13 +168,7 @@ final class MusicPlayer {
     }
 
     func clearUpcoming() {
-        // A library scan may still be restoring the previous session.
-        if var saved = pendingQueue {
-            saved.keepThroughCurrent()
-            pendingQueue = saved
-            library.saveMusicQueue(saved)
-        }
-        queue.keepThroughCurrent()
+        library.clearUpcomingMusic(in: &queue, restoring: &pendingQueue)
     }
 
     func remove(_ index: Int) { queue.remove(at: index) }

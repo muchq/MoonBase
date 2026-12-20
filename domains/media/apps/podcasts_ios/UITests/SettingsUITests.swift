@@ -196,6 +196,10 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Golden Hour", timeout: 5))
         app.buttons["music-detail-next"].tap()
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Afterglow", timeout: 5))
+        app.buttons["music-detail-toggle"].tap()
+        let repeatMode = app.buttons["Repeat"]
+        repeatMode.tap()
+        XCTAssertTrue(waitUntil { repeatMode.value as? String == "all" })
         app.buttons["Done"].tap()
         XCTAssertTrue(options.waitForExistence(timeout: 5))
         options.tap()
@@ -208,6 +212,10 @@ final class SettingsUITests: XCTestCase {
         app.buttons["music-player"].tap()
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Afterglow", timeout: 5))
         XCTAssertTrue(app.staticTexts["End of Queue"].waitForExistence(timeout: 5))
+        XCTAssertEqual(repeatMode.value as? String, "all")
+        app.buttons["Restart Song"].tap()
+        app.buttons["Previous Song"].tap()
+        XCTAssertTrue(title.wait(for: \.label, toEqual: "Golden Hour", timeout: 5))
     }
 
     func testLocalMusicPlayback() {
