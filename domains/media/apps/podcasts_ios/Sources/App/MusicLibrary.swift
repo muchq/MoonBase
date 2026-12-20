@@ -47,7 +47,7 @@ actor DeviceMusic: MusicSource {
             songs.append(Song(id: item.persistentID, url: url, title: item.title ?? "Untitled",
                               artist: item.artist ?? "Unknown Artist", album: item.albumTitle ?? "Unknown Album",
                               albumID: item.albumPersistentID, disc: item.discNumber, track: item.albumTrackNumber,
-                              duration: item.playbackDuration))
+                              duration: item.playbackDuration, dateAdded: item.dateAdded, albumArtist: item.albumArtist))
         }
         var lists: [(UInt64, String, [UInt64])] = []
         for case let list as MPMediaPlaylist in MPMediaQuery.playlists().collections ?? [] {
@@ -107,7 +107,8 @@ struct DemoMusic: MusicSource {
         let tracks = titles.enumerated().map { i, title in
             Song(id: UInt64(i + 1), url: url, title: title, artist: i < 3 ? "June Vale" : "West Harbor",
                  album: i < 3 ? "Slow Orbit" : "Daybreak", albumID: i < 3 ? 1 : 2,
-                 disc: 1, track: i % 3 + 1, duration: 60)
+                 disc: 1, track: i % 3 + 1, duration: 60,
+                 dateAdded: Date(timeIntervalSince1970: Double(i == 1 ? 7 : 6 - i) * 86400))
         }
         return MusicCatalog(songs: tracks, playlists: [(1, "Evening Walk", [2, 6, 1])])
     }

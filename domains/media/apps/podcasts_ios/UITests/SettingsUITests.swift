@@ -136,6 +136,37 @@ final class SettingsUITests: XCTestCase {
         capture("50-restored-position")
     }
 
+    func testMusicSortKeepsPlayingOrder() {
+        let app = launch()
+        openMenu(app, "Music")
+        let songs = app.buttons["Songs"].firstMatch
+        XCTAssertTrue(songs.waitForExistence(timeout: 15))
+        songs.tap()
+        let afterglow = app.buttons["song-1"]
+        let golden = app.buttons["song-2"]
+        XCTAssertTrue(afterglow.waitForExistence(timeout: 5))
+        XCTAssertLessThan(afterglow.frame.minY, golden.frame.minY)
+        let sort = app.buttons["music-sort"].firstMatch
+        sort.tap()
+        let recent = app.buttons["Recently Added"].firstMatch
+        XCTAssertTrue(recent.waitForExistence(timeout: 5))
+        capture("55-sort-music")
+        recent.tap()
+        XCTAssertTrue(waitUntil { golden.exists && afterglow.exists && golden.frame.minY < afterglow.frame.minY })
+        capture("56-recent-songs")
+        golden.tap()
+        XCTAssertTrue(app.buttons["music-player"].waitForExistence(timeout: 8))
+        sort.tap()
+        XCTAssertTrue(app.buttons["Name"].waitForExistence(timeout: 5))
+        app.buttons["Name"].tap()
+        XCTAssertTrue(waitUntil { afterglow.exists && golden.exists && afterglow.frame.minY < golden.frame.minY })
+        app.buttons["music-player"].tap()
+        let next = app.buttons["music-detail-next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        next.tap()
+        XCTAssertTrue(app.staticTexts["playing-song"].wait(for: \.label, toEqual: "Afterglow", timeout: 5))
+    }
+
     func testQueueAlbumNext() {
         let app = launch()
         openMenu(app, "Music")

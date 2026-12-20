@@ -6,6 +6,26 @@ struct MusicView: View {
     @Environment(AppModel.self) private var model
     private var section: MusicSection { model.musicSection }
     @State private var search = ""
+    @State private var listing: Listing?
+
+    private struct Order: Equatable, Sendable {
+        let catalogID: UUID
+        let section: MusicSection
+        let sort: MusicSort
+    }
+
+    private struct Listing: Sendable {
+        let order: Order
+        let songs: [Song]
+        let groups: [SongGroup]
+
+        init(_ catalog: MusicCatalog, order: Order) {
+            self.order = order
+            songs = order.section == .songs ? catalog.songs(sortedBy: order.sort) : []
+            groups = catalog.groups(in: order.section, sortedBy: order.sort)
+        }
+    }
+
     @State private var showProgress = false
     private var music: MusicPlayer { model.music }
 
@@ -56,6 +76,10 @@ struct MusicView: View {
 
     private func browser(_ catalog: MusicCatalog) -> some View {
         @Bindable var model = model
+        let order = Order(catalogID: catalog.id, section: section, sort: model.musicSort)
+        // The index already has name order. Other sorts run once per change,
+        // independently of search text, artwork and player updates.
+        let rows = order.sort == .name ? Listing(catalog, order: order) : listing
         return List {
             Section {
                 Picker("Browse", selection: $model.musicSection) {
@@ -68,39 +92,67 @@ struct MusicView: View {
                     Button("Refresh failed. Try again") { music.refresh() }
                 }
             }
-            if section == .songs {
-                let tracks = search.isEmpty ? catalog.songs : catalog.songs.filter { $0.matches(search) }
-                if tracks.isEmpty { empty }
-                else { MusicTracks(music: music, songs: tracks) }
+            if let rows, rows.order == order {
+                results(rows)
             } else {
-                let groups = section.groups(catalog).filter { search.isEmpty || $0.name.localizedStandardContains(search) }
-                if groups.isEmpty { empty }
-                ForEach(groups) { group in
-                    NavigationLink {
-                        MusicCollection(music: music, section: section, id: group.id)
-                    } label: {
-                        HStack(spacing: 12) {
-                            if let first = group.songs.first { SongCover(song: first, size: 60) }
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(group.name).font(.headline)
-                                if section == .albums, let first = group.songs.first {
-                                    Text(first.artist).lineLimit(1).foregroundStyle(.secondary)
-                                }
-                                Text(songCount(group.songs.count)).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .accessibilityIdentifier("music-group-\(group.id)")
-                    .contextMenu {
-                        Button("Play", systemImage: "play.fill") { music.play(group.songs) }
-                        QueueActions(music: music, songs: group.songs)
+                ProgressView("Sorting music…").listRowBackground(Color.clear)
+            }
+        }
+        .toolbar {
+            Menu("Sort Music", systemImage: "arrow.up.arrow.down") {
+                Picker("Sort by", selection: $model.musicSort) {
+                    ForEach(section.sorts, id: \.self) { sort in
+                        Text(sort.rawValue).tag(sort)
                     }
                 }
-                .rowsOverBackground()
+                .pickerStyle(.inline)
             }
+            .accessibilityValue(model.musicSort.rawValue)
+            .accessibilityIdentifier("music-sort")
+        }
+        .task(id: order) {
+            guard order.sort != .name else { listing = nil; return }
+            let result = await Task.detached(priority: .userInitiated) {
+                Listing(catalog, order: order)
+            }.value
+            guard !Task.isCancelled else { return }
+            listing = result
         }
         .searchable(text: $search, prompt: "Search \(section.rawValue.lowercased())")
         .refreshable { await music.rescan() }
+    }
+
+    @ViewBuilder private func results(_ rows: Listing) -> some View {
+        if section == .songs {
+            let tracks = search.isEmpty ? rows.songs : rows.songs.filter { $0.matches(search) }
+            if tracks.isEmpty { empty }
+            else { MusicTracks(music: music, songs: tracks) }
+        } else {
+            let groups = search.isEmpty ? rows.groups : rows.groups.filter { $0.name.localizedStandardContains(search) }
+            if groups.isEmpty { empty }
+            ForEach(groups) { group in
+                NavigationLink {
+                    MusicCollection(music: music, section: section, id: group.id)
+                } label: {
+                    HStack(spacing: 12) {
+                        if let first = group.songs.first { SongCover(song: first, size: 60) }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(group.name).font(.headline)
+                            if section == .albums {
+                                Text(group.albumArtist).lineLimit(1).foregroundStyle(.secondary)
+                            }
+                            Text(songCount(group.songs.count)).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("music-group-\(group.id)")
+                .contextMenu {
+                    Button("Play", systemImage: "play.fill") { music.play(group.songs) }
+                    QueueActions(music: music, songs: group.songs)
+                }
+            }
+            .rowsOverBackground()
+        }
     }
 
     private var empty: some View {
@@ -117,17 +169,6 @@ private func songCount(_ count: Int) -> String {
     count == 1 ? "1 song" : "\(count.formatted()) songs"
 }
 
-private extension MusicSection {
-    func groups(_ catalog: MusicCatalog) -> [SongGroup] {
-        switch self {
-        case .albums: catalog.albums
-        case .artists: catalog.artists
-        case .playlists: catalog.playlists
-        case .songs: []
-        }
-    }
-}
-
 private struct MusicCollection: View {
     let music: MusicPlayer
     let section: MusicSection
@@ -135,13 +176,13 @@ private struct MusicCollection: View {
 
     var body: some View {
         Group {
-            if let catalog = music.catalog, let group = section.groups(catalog).first(where: { $0.id == id }) {
+            if let catalog = music.catalog, let group = catalog.groups(in: section).first(where: { $0.id == id }) {
                 List {
                     if let song = group.songs.first {
                         VStack(spacing: 12) {
                             SongCover(song: song, size: 196)
                             Text(group.name).font(.title2.bold())
-                            if section == .albums { Text(song.artist).foregroundStyle(.secondary) }
+                            if section == .albums { Text(group.albumArtist).foregroundStyle(.secondary) }
                         }
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)

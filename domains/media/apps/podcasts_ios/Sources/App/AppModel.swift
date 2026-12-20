@@ -13,6 +13,14 @@ final class AppModel {
     var musicSection: MusicSection {
         didSet { try? library.setSetting("music_section", to: musicSection.rawValue) }
     }
+    private var musicSorts: [MusicSection: MusicSort] = [:]
+    var musicSort: MusicSort {
+        get { musicSorts[musicSection] ?? .name }
+        set {
+            musicSorts[musicSection] = newValue
+            library.setMusicSort(newValue, for: musicSection)
+        }
+    }
     var selectedTab: AppTab {
         didSet { library.selectTab(selectedTab) }
     }
@@ -134,6 +142,7 @@ final class AppModel {
         try? player.restore()
         libraryLayout = (try? library.setting(Self.layoutKey)).flatMap { LibraryLayout(rawValue: $0) } ?? .list
         nowPlaying = NowPlaying(model: self)
+        for section in MusicSection.allCases { musicSorts[section] = library.musicSort(for: section) }
         music.beforePlay = { [weak self] in
             guard let self else { return }
             if self.player.isPlaying { self.pause() }

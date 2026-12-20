@@ -64,6 +64,12 @@ open Music and grant access when ready. Only unprotected songs with asset URLs a
 Download missing tracks in Apple's Music app and pull to refresh. Library
 changes also refresh the catalog. Some downloads may still be inaccessible.
 
+Use the sort menu in Music to choose **Name** or **Recently Added**.
+Albums and Songs also offer **Artist**. Artists and Playlists offer **Most Songs**.
+Each section remembers its choice. Recently Added uses the date a song joined
+your music library, with collections ranked by their newest available song.
+Sorting leaves album tracks, playlist entries and the current queue in place.
+
 Tap a song to start there or shuffle a collection. Hold a song, album,
 artist or playlist to play it next or last, even while listening to a podcast.
 Use **Up Next** to play, reorder or remove queued episodes and songs.

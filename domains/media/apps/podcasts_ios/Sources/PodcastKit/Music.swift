@@ -1,7 +1,23 @@
 import Foundation
 
+public enum MusicSort: String, Sendable {
+    case name = "Name"
+    case recent = "Recently Added"
+    case artist = "Artist"
+    case count = "Most Songs"
+}
+
 public enum MusicSection: String, CaseIterable, Sendable {
     case albums = "Albums", artists = "Artists", songs = "Songs", playlists = "Playlists"
+
+    public var sorts: [MusicSort] {
+        switch self {
+        case .albums, .songs: [.name, .recent, .artist]
+        case .artists, .playlists: [.name, .recent, .count]
+        }
+    }
+
+    fileprivate var sortKey: String { "music_sort_" + rawValue.lowercased() }
 }
 
 public struct Song: Identifiable, Sendable, Equatable, Codable {
@@ -11,9 +27,12 @@ public struct Song: Identifiable, Sendable, Equatable, Codable {
     public let albumID: UInt64
     public let disc, track: Int
     public let duration: TimeInterval
+    public let dateAdded: Date
+    public let albumArtist: String?
 
     public init(id: UInt64, url: URL, title: String, artist: String, album: String,
-                albumID: UInt64, disc: Int, track: Int, duration: TimeInterval) {
+                albumID: UInt64, disc: Int, track: Int, duration: TimeInterval,
+                dateAdded: Date = .distantPast, albumArtist: String? = nil) {
         self.id = id
         self.url = url
         self.title = title
@@ -23,6 +42,8 @@ public struct Song: Identifiable, Sendable, Equatable, Codable {
         self.disc = disc
         self.track = track
         self.duration = duration
+        self.dateAdded = dateAdded
+        self.albumArtist = albumArtist
     }
 
     public func matches(_ query: String) -> Bool {
@@ -35,14 +56,20 @@ public struct SongGroup: Identifiable, Sendable {
     public let name: String
     public let songs: [Song]
 
+    public let newestAddition: Date
+    public var albumArtist: String { songs.first?.albumArtist ?? songs.first?.artist ?? "" }
+
     public init(id: UInt64, name: String, songs: [Song]) {
         self.id = id
         self.name = name
         self.songs = songs
+        newestAddition = songs.lazy.map(\.dateAdded).max() ?? .distantPast
     }
 }
 
 public struct MusicCatalog: Sendable {
+    /// Identifies this immutable scan for views doing background sorts.
+    public let id = UUID()
     public let songs: [Song]
     public let albums, artists, playlists: [SongGroup]
     public let byID: [UInt64: Song]
@@ -50,17 +77,49 @@ public struct MusicCatalog: Sendable {
     public init(songs: [Song], playlists: [(UInt64, String, [UInt64])]) {
         let index = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         byID = index
-        self.songs = index.values.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        self.songs = index.values.sorted {
+            let order = $0.title.localizedStandardCompare($1.title)
+            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+        }
         let ordered = self.songs.sorted { ($0.album, $0.disc, $0.track) < ($1.album, $1.disc, $1.track) }
         albums = Dictionary(grouping: ordered, by: \.albumID).map { id, tracks in
             SongGroup(id: id, name: tracks[0].album, songs: tracks)
-        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }.sorted(by: Self.byName)
         artists = Dictionary(grouping: ordered, by: \.artist).map { name, tracks in
             SongGroup(id: tracks[0].id, name: name, songs: tracks)
-        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }.sorted(by: Self.byName)
         self.playlists = playlists.compactMap { id, name, ids in
             let tracks = ids.compactMap { index[$0] }
             return tracks.isEmpty ? nil : SongGroup(id: id, name: name, songs: tracks)
+        }.sorted(by: Self.byName)
+    }
+
+    private static func byName(_ lhs: SongGroup, _ rhs: SongGroup) -> Bool {
+        let order = lhs.name.localizedStandardCompare(rhs.name)
+        return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
+    }
+
+    // Stable sorts retain the index's localized name order for equal keys.
+    public func songs(sortedBy sort: MusicSort) -> [Song] {
+        switch sort {
+        case .recent: songs.sorted { $0.dateAdded > $1.dateAdded }
+        case .artist: songs.sorted { $0.artist.localizedStandardCompare($1.artist) == .orderedAscending }
+        case .name, .count: songs
+        }
+    }
+
+    public func groups(in section: MusicSection, sortedBy sort: MusicSort = .name) -> [SongGroup] {
+        let groups = switch section {
+        case .albums: albums
+        case .artists: artists
+        case .playlists: playlists
+        case .songs: [SongGroup]()
+        }
+        switch sort {
+        case .name: return groups
+        case .recent: return groups.sorted { $0.newestAddition > $1.newestAddition }
+        case .artist: return groups.sorted { $0.albumArtist.localizedStandardCompare($1.albumArtist) == .orderedAscending }
+        case .count: return groups.sorted { $0.songs.count > $1.songs.count }
         }
     }
 }
@@ -128,6 +187,17 @@ extension MusicCatalog {
 }
 
 extension Library {
+    public func musicSort(for section: MusicSection) -> MusicSort {
+        guard let raw = try? setting(section.sortKey), let sort = MusicSort(rawValue: raw),
+              section.sorts.contains(sort) else { return .name }
+        return sort
+    }
+
+    public func setMusicSort(_ sort: MusicSort, for section: MusicSection) {
+        guard section.sorts.contains(sort) else { return }
+        try? setSetting(section.sortKey, to: sort.rawValue)
+    }
+
     public func lastTab() -> AppTab {
         guard let raw = try? setting("selected_tab"), let tab = AppTab(rawValue: raw),
               (try? tabs().contains(tab)) == true else { return .podcasts }
