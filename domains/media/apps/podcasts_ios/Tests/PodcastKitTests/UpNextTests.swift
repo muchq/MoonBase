@@ -53,6 +53,37 @@ class PlayerFixture: XCTestCase {
 }
 
 final class UpNextTests: PlayerFixture {
+    func testClearUpNextPersistsWithoutStoppingPlaybackOrEditingPlaylist() throws {
+        try player.play(a)
+        let mix = try XCTUnwrap(TimedMix(SoundMix([.pink: 0.5]), duration: 120))
+        let list = MixedPlaylist(name: "Evening", items: [.episode(b.id), .song(7), .sound(mix)])
+        try library.savePlaylist(list)
+        player.loadPlaylist(list)
+        player.playLast(c)
+        XCTAssertEqual(makePlayer().pending.count, 4)
+
+        player.clearUpNext()
+        XCTAssertTrue(player.pending.isEmpty)
+        XCTAssertEqual(player.current?.id, a.id)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertTrue(makePlayer().pending.isEmpty)
+        XCTAssertEqual(try library.mixedPlaylists(), [list])
+    }
+
+    func testClearAlbumTailPreservesHistoryCurrentAndRepeatAfterReopening() throws {
+        var queue = MusicQueue()
+        queue.start([1, 2, 2, 3], at: 1)
+        queue.repeatMode = .all
+        library.saveMusicQueue(queue)
+        queue.keepThroughCurrent()
+        library.saveMusicQueue(queue)
+        let restored = try XCTUnwrap(library.savedMusicQueue())
+        XCTAssertEqual(restored.ids, [1, 2])
+        XCTAssertEqual(restored.current, 2)
+        XCTAssertTrue(restored.upcoming.isEmpty)
+        XCTAssertEqual(restored.repeatMode, .all)
+    }
+
     func testPlayNextGoesFirstAndPlayLastGoesLast() throws {
         try player.play(a)
         player.playLast(b)

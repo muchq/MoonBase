@@ -115,7 +115,11 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(rows.element(boundBy: 1).label.contains("Episode 5"))
         XCTAssertTrue(rows.element(boundBy: 2).label.contains("Pink Noise"))
         capture("53-mixed-up-next")
-        app.buttons["mixed-playlists"].firstMatch.tap()
+        let options = app.buttons["up-next-options"].firstMatch
+        options.tap()
+        let playlists = app.buttons["Playlists"].firstMatch
+        XCTAssertTrue(playlists.waitForExistence(timeout: 5))
+        playlists.tap()
         let save = app.buttons["save-up-next"]
         XCTAssertTrue(save.waitForExistence(timeout: 5))
         save.tap()
@@ -128,6 +132,31 @@ final class EpisodeUITests: XCTestCase {
         let play = app.buttons["Play Evening"]
         XCTAssertTrue(play.waitForExistence(timeout: 5))
         capture("62-playlists")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        options.tap()
+        let clear = app.buttons["Clear Up Next"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        capture("63-queue-options")
+        clear.tap()
+        let confirm = app.buttons["Clear All"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        capture("64-clear-up-next")
+        app.buttons["Cancel"].tap()
+        XCTAssertEqual(rows.count, 3)
+        options.tap()
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        clear.tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["Nothing Up Next"].waitForExistence(timeout: 5))
+
+        // Play must restore the saved copy even after clearing the live queue.
+        options.tap()
+        XCTAssertTrue(playlists.waitForExistence(timeout: 5))
+        XCTAssertFalse(clear.exists)
+        playlists.tap()
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
         play.tap()
         let next = app.buttons["Next Song"]
         XCTAssertTrue(next.waitForExistence(timeout: 8))

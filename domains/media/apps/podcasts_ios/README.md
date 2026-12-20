@@ -58,7 +58,7 @@ TestFlight via `release-podcasts-ios.yml`; setup in [`docs/RELEASE.md`](docs/REL
 
 ## Saved playlists
 
-Queue episodes, songs and timed mixes, then open **Up Next → Playlists →
+Queue episodes, songs and timed mixes, then open **Up Next → Queue Options → Playlists →
 Save Up Next**. This saves the upcoming items on this device, excluding the
 current item. Tap a playlist to rename it, reorder or remove entries, or
 append the current Up Next list. Swipe a playlist to delete it.
@@ -96,7 +96,9 @@ Sorting leaves album tracks, playlist entries and the current queue in place.
 
 Tap a song to start there or shuffle a collection. Hold a song, album,
 artist or playlist to play it next or last, even while listening to a podcast.
-Use **Up Next** to play, reorder or remove queued episodes and songs.
+Use **Up Next** to play, reorder or remove queued items. Choose **Queue
+Options (…) → Clear Up Next → Clear All** to remove everything upcoming.
+This keeps the current item, music history, repeat setting and saved playlists.
 Adding an episode during an album keeps the remaining tracks in order.
 Music repeat turns off when the queue becomes mixed.
 

@@ -200,7 +200,7 @@ private struct MusicCollection: View {
                     MusicTracks(music: music, songs: group.songs)
                 }
                 .toolbar {
-                    Menu("Queue Options", systemImage: "ellipsis.circle") {
+                    QueueOptionsMenu {
                         QueueActions(music: music, songs: group.songs)
                     }
                     .accessibilityIdentifier("music-queue-options")
@@ -383,13 +383,23 @@ private struct MusicDetails: View {
                     .listRowBackground(Color.clear)
                     .id(song.id)
                 }
-                Section("Up Next") {
+                Section {
                     if !music.queue.upcoming.isEmpty {
                         UpcomingTracks(music: music)
                     } else if !model.player.pending.isEmpty {
                         PendingRows()
                     } else {
                         Text("End of Queue").foregroundStyle(.secondary)
+                    }
+                } header: {
+                    HStack {
+                        Text("Up Next")
+                        Spacer()
+                        if model.hasUpcomingItems {
+                            QueueOptionsMenu { EmptyView() }
+                                .labelStyle(.iconOnly)
+                                .accessibilityIdentifier("playing-queue-options")
+                        }
                     }
                 }
             }

@@ -196,6 +196,18 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Golden Hour", timeout: 5))
         app.buttons["music-detail-next"].tap()
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Afterglow", timeout: 5))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(options.waitForExistence(timeout: 5))
+        options.tap()
+        let clear = app.buttons["Clear Up Next"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        clear.tap()
+        let confirm = app.buttons["Clear All"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        app.buttons["music-player"].tap()
+        XCTAssertTrue(title.wait(for: \.label, toEqual: "Afterglow", timeout: 5))
+        XCTAssertTrue(app.staticTexts["End of Queue"].waitForExistence(timeout: 5))
     }
 
     func testLocalMusicPlayback() {

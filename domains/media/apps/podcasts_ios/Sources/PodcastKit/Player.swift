@@ -218,6 +218,10 @@ public final class Player {
         setUpNext(next ? songs + pending : pending + songs)
     }
 
+    public func clearUpNext() {
+        setUpNext([])
+    }
+
     public func removeQueued(at offsets: IndexSet) {
         var rest = pending
         for index in offsets.reversed() where rest.indices.contains(index) { rest.remove(at: index) }

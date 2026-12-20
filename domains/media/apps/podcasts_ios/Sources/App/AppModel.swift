@@ -622,6 +622,15 @@ final class AppModel {
         music.queue.upcoming.map(PlayableItem.song) + player.pending
     }
 
+    var hasUpcomingItems: Bool {
+        !music.queue.upcoming.isEmpty || !player.pending.isEmpty
+    }
+
+    func clearUpNext() {
+        music.clearUpcoming()
+        player.clearUpNext()
+    }
+
     func playPlaylist(_ playlist: MixedPlaylist) {
         guard !playlist.items.isEmpty else { return }
         music.stop()

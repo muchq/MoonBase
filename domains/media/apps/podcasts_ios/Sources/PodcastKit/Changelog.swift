@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.45", notes: [
+            "Clear Up Next from Queue Options without interrupting playback or changing saved playlists.",
+        ]),
         Release(version: "0.1.44", notes: [
             "Save Up Next as a playlist of episodes, songs and timed mixes. Rename, reorder and replay it from Up Next.",
         ]),

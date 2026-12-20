@@ -254,7 +254,7 @@ struct UpNextView: View {
 
     var body: some View {
         let _ = model.revision
-        let empty = model.player.pending.isEmpty && model.music.queue.upcoming.isEmpty
+        let empty = !model.hasUpcomingItems
         List {
             if !model.music.queue.upcoming.isEmpty {
                 UpcomingTracks(music: model.music)
@@ -281,13 +281,40 @@ struct UpNextView: View {
         .toolbar {
             if !inTab { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Playlists", systemImage: "music.note.list") { showingPlaylists = true }
-                    .accessibilityIdentifier("mixed-playlists")
+                QueueOptionsMenu {
+                    Button("Playlists", systemImage: "music.note.list") { showingPlaylists = true }
+                }
+                .accessibilityIdentifier("up-next-options")
             }
             if !empty { ToolbarItem(placement: .topBarLeading) { EditButton() } }
         }
         // Over the player, it's the player that's showing.
         .safeAreaInset(edge: .bottom) { if inTab { MiniPlayer() } }
+    }
+}
+
+struct QueueOptionsMenu<Actions: View>: View {
+    @Environment(AppModel.self) private var model
+    @State private var confirmingClear = false
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        Menu("Queue Options", systemImage: "ellipsis.circle") {
+            actions
+            if model.hasUpcomingItems {
+                Section {
+                    Button("Clear Up Next", systemImage: "trash", role: .destructive) {
+                        confirmingClear = true
+                    }
+                }
+            }
+        }
+        .confirmationDialog("Clear Up Next?", isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("Clear All", role: .destructive) { model.clearUpNext() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes all upcoming items. Current playback and saved playlists stay unchanged.")
+        }
     }
 }
 
