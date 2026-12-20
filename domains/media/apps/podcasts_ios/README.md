@@ -66,7 +66,9 @@ append the current Up Next list. Swipe a playlist to delete it.
 Play replaces Up Next with a separate copy, so changing the queue leaves
 the original intact. Previously finished episodes play again. Songs and
 mixes can repeat. Removing a podcast also removes its episodes from saved
-playlists. These lists are separate from Apple's Music library.
+playlists. If this leaves a list empty, its name stays available so you can
+append Up Next or swipe to delete it. These lists are separate from Apple's
+Music library.
 
 ## Timed mixes
 

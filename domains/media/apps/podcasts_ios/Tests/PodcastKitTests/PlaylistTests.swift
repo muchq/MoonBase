@@ -46,6 +46,19 @@ final class PlaylistTests: PlayerFixture {
         XCTAssertEqual(try library.mixedPlaylists().first?.items, [.song(UInt64(gone.id)), .episode(a.id)])
     }
 
+    func testEmptyPlaylistAfterUnsubscribeCanBeRefilledWithoutLosingItsName() throws {
+        let list = MixedPlaylist(name: "Commute", items: [.episode(a.id)])
+        try library.savePlaylist(list)
+        _ = try library.remove(podcastID: a.podcastID)
+        var empty = try XCTUnwrap(library.mixedPlaylists().first)
+        XCTAssertEqual(empty.id, list.id)
+        XCTAssertEqual(empty.name, "Commute")
+        XCTAssertTrue(empty.items.isEmpty)
+        empty.append([.song(7)])
+        try library.savePlaylist(empty)
+        XCTAssertEqual(try library.mixedPlaylists(), [empty])
+    }
+
     func testRejectsEmptyDuplicateOrMissingEntriesWithoutOverwriting() throws {
         let saved = MixedPlaylist(name: "Walk", items: [.song(7)])
         try library.savePlaylist(saved)

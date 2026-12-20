@@ -27,8 +27,12 @@ struct PlaylistLibrary: View {
                             Button { draft = list } label: {
                                 VStack(alignment: .leading) {
                                     Text(list.name).font(.headline)
-                                    Text(list.items.count == 1 ? "1 item" : "\(list.items.count) items")
-                                        .font(.caption).foregroundStyle(.secondary)
+                                    if list.items.isEmpty {
+                                        Text("Empty · Tap to append Up Next").font(.caption).foregroundStyle(.secondary)
+                                    } else {
+                                        Text(list.items.count == 1 ? "1 item" : "\(list.items.count) items")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
