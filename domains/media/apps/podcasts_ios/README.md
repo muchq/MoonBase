@@ -56,6 +56,20 @@ feeds. To check a full OPML export without committing it:
 
 TestFlight via `release-podcasts-ios.yml`; setup in [`docs/RELEASE.md`](docs/RELEASE.md).
 
+## Saved playlists
+
+Queue episodes, songs and timed mixes, then open **Up Next → Playlists →
+Save Up Next**. This saves the upcoming items on this device, excluding the
+current item. Tap a playlist to rename it, reorder or remove entries, or
+append the current Up Next list. Swipe a playlist to delete it.
+
+Play replaces Up Next with a separate copy, so changing the queue leaves
+the original intact. Previously finished episodes play again. Songs and
+mixes can repeat. Removing a podcast also removes its episodes from saved
+playlists. If this leaves a list empty, its name stays available so you can
+append Up Next or swipe to delete it. These lists are separate from Apple's
+Music library.
+
 ## Timed mixes
 
 In Sound, raise a slider, choose a duration under **Add to Up Next**, then

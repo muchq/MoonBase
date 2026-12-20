@@ -43,11 +43,15 @@ public struct TimedMix: Equatable, Sendable, Codable {
 
 public enum PlayableItem: Equatable, Sendable, Codable {
     var episodeID: Int64? {
-        if case let .episode(id) = self { return id }
-        return nil
+        switch self {
+        case let .episode(id), let .replayEpisode(id): id
+        case .song, .sound: nil
+        }
     }
 
     case episode(Int64)
+    /// A saved playlist explicitly asks to play even a finished episode.
+    case replayEpisode(Int64)
     case song(UInt64)
     case sound(TimedMix)
 }
