@@ -250,6 +250,7 @@ struct UpNextView: View {
     @Environment(\.dismiss) private var dismiss
     /// A tab, rather than a sheet over the player.
     var inTab = false
+    @State private var showingPlaylists = false
 
     var body: some View {
         let _ = model.revision
@@ -269,10 +270,20 @@ struct UpNextView: View {
                                        description: Text("Hold an episode, song or album, or queue a mix from Sound."))
             }
         }
+        .sheet(isPresented: $showingPlaylists) {
+            PlaylistLibrary {
+                showingPlaylists = false
+                if !inTab { dismiss() }
+            }
+        }
         .navigationTitle("Up Next")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !inTab { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Playlists", systemImage: "music.note.list") { showingPlaylists = true }
+                    .accessibilityIdentifier("mixed-playlists")
+            }
             if !empty { ToolbarItem(placement: .topBarLeading) { EditButton() } }
         }
         // Over the player, it's the player that's showing.
@@ -293,30 +304,7 @@ struct PendingRows: View {
                 model.playQueued(at: index)
                 selected()
             } label: {
-                switch item {
-                case let .episode(id):
-                    if let episode = model.episode(id: id) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(episode.title).font(.body).lineLimit(2)
-                            if let podcast = model.podcast(id: episode.podcastID) {
-                                Text(podcast.title).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    } else { Text("Episode unavailable") }
-                case let .song(id):
-                    if let song = model.music.catalog?.song(id: id) {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(song.title).lineLimit(2)
-                                Text(song.artist).font(.caption).foregroundStyle(.secondary)
-                            }
-                        } icon: { Image(systemName: "music.note") }
-                    } else {
-                        Text(model.music.loading ? "Loading song…" : "Song unavailable")
-                    }
-                case let .sound(item):
-                    Label("\(item.title) · \(Clock.format(item.duration))", systemImage: "waveform")
-                }
+                PlayableLabel(item: item)
             }
             .tint(.primary)
             .accessibilityIdentifier("up-next-row")
@@ -360,5 +348,37 @@ private struct QueuedSoundBar: View {
         .glassEffect(.regular.interactive(), in: .capsule)
         .padding(.horizontal)
         .padding(.bottom, 4)
+    }
+}
+
+struct PlayableLabel: View {
+    @Environment(AppModel.self) private var model
+    let item: PlayableItem
+
+    var body: some View {
+        switch item {
+        case let .episode(id), let .replayEpisode(id):
+            if let episode = model.episode(id: id) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(episode.title).font(.body).lineLimit(2)
+                    if let podcast = model.podcast(id: episode.podcastID) {
+                        Text(podcast.title).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } else { Text("Episode unavailable") }
+        case let .song(id):
+            if let song = model.music.catalog?.song(id: id) {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(song.title).lineLimit(2)
+                        Text(song.artist).font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: { Image(systemName: "music.note") }
+            } else {
+                Text(model.music.loading ? "Loading song…" : "Song unavailable")
+            }
+        case let .sound(item):
+            Label("\(item.title) · \(Clock.format(item.duration))", systemImage: "waveform")
+        }
     }
 }

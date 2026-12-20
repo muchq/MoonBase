@@ -618,6 +618,27 @@ final class AppModel {
 
     // MARK: playback
 
+    var upcomingItems: [PlayableItem] {
+        music.queue.upcoming.map(PlayableItem.song) + player.pending
+    }
+
+    func playPlaylist(_ playlist: MixedPlaylist) {
+        guard !playlist.items.isEmpty else { return }
+        music.stop()
+        queuedSound.stop()
+        player.unload()
+        player.loadPlaylist(playlist)
+        if player.hasQueuedSongs { music.prepare() }
+        if player.nextQueued(music: music.catalog) != nil {
+            playQueued(at: 0)
+        } else if player.pending.isEmpty {
+            errorMessage = "No items in this playlist are currently available."
+        } else {
+            errorMessage = "The playlist is in Up Next. Open Music to check access, then tap the first song."
+        }
+        libraryChanged()
+    }
+
     func enqueueSound(minutes: Int, next: Bool) {
         guard let item = TimedMix(sound.mix, duration: Double(minutes) * 60) else { return }
         music.shareUpcoming()
@@ -639,7 +660,7 @@ final class AppModel {
     func playQueued(at index: Int) {
         guard player.pending.indices.contains(index) else { return }
         switch player.pending[index] {
-        case let .episode(id):
+        case let .episode(id), let .replayEpisode(id):
             if let episode = try? library.episode(id: id) { play(episode) }
         case let .song(id):
             guard let song = music.catalog?.song(id: id) else { return }

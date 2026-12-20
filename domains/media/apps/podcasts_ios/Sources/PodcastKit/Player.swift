@@ -181,12 +181,12 @@ public final class Player {
     /// Plays after the current episode, ahead of the rest of the queue.
     public func playNext(_ episode: Episode) {
         guard episode.id != current?.id else { return }
-        setUpNext([.episode(episode.id)] + pending.filter { $0 != .episode(episode.id) })
+        setUpNext([.episode(episode.id)] + pending.filter { $0.episodeID != episode.id })
     }
 
     public func playLast(_ episode: Episode) {
         guard episode.id != current?.id else { return }
-        setUpNext(pending.filter { $0 != .episode(episode.id) } + [.episode(episode.id)])
+        setUpNext(pending.filter { $0.episodeID != episode.id } + [.episode(episode.id)])
     }
 
     /// Before its podcast is removed: episode ids are reused, so its queued
@@ -198,7 +198,15 @@ public final class Player {
     }
 
     public func removeFromUpNext(_ id: Int64) {
-        setUpNext(pending.filter { $0 != .episode(id) })
+        setUpNext(pending.filter { $0.episodeID != id })
+    }
+
+    /// A playback copy keeps queue edits separate from the saved playlist.
+    public func loadPlaylist(_ playlist: MixedPlaylist) {
+        setUpNext(playlist.items.map { item in
+            if let id = item.episodeID { return .replayEpisode(id) }
+            return item
+        })
     }
 
     public func enqueueSound(_ preset: TimedMix, next: Bool) {
@@ -382,7 +390,7 @@ public final class Player {
         episode.playedAt = date
         current = episode
         if sleepTimer == .endOfEpisode || sleepRemaining == 0 { sleepTimer = nil }
-        if let next = nextQueued(music: music), case let .episode(id) = next,
+        if let next = nextQueued(music: music), let id = next.episodeID,
            let episode = try? library.episode(id: id), (try? cue(episode)) != nil {
             if shouldPlay { resume() }
             return nil
@@ -405,6 +413,8 @@ public final class Player {
     public func nextQueued(music: (any SongLookup)?) -> PlayableItem? {
         let skipped = pending.prefix { item in
             switch item {
+            case let .replayEpisode(id):
+                return (try? library.episode(id: id)) == nil
             case let .episode(id):
                 guard let episode = try? library.episode(id: id) else { return true }
                 return episode.isPlayed

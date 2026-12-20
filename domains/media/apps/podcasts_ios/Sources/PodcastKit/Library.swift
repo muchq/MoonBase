@@ -264,6 +264,17 @@ public final class Library: @unchecked Sendable {
         try db.transaction {
             let files = try db.query("SELECT download_file FROM episode WHERE podcast_id = ? AND download_file IS NOT NULL",
                                      [.int(podcastID)]).compactMap { $0.string("download_file") }
+            // SQLite may reuse episode IDs after a subscription is deleted.
+            // Prune references in the same transaction as the deletion.
+            var playlists = try mixedPlaylists()
+            if !playlists.isEmpty {
+                let ids = Set(try db.query("SELECT id FROM episode WHERE podcast_id = ?", [.int(podcastID)])
+                    .compactMap { $0.int("id") })
+                for index in playlists.indices {
+                    playlists[index].items.removeAll { $0.episodeID.map(ids.contains) ?? false }
+                }
+                try storePlaylists(playlists)
+            }
             try db.run("DELETE FROM podcast WHERE id = ?", [.int(podcastID)])
             return files
         }
@@ -615,5 +626,86 @@ public final class Library: @unchecked Sendable {
             },
             downloadIsCache: row.int("download_cache") == 1
         )
+    }
+}
+
+/// A local playlist is independent of the device's read-only Music playlists.
+public struct MixedPlaylist: Codable, Equatable, Identifiable, Sendable {
+    public let id: UUID
+    public var name: String
+    public var items: [PlayableItem]
+
+    public init(name: String, items: [PlayableItem]) {
+        id = UUID()
+        self.name = name
+        self.items = items
+    }
+
+    public var containsSongs: Bool {
+        items.contains {
+            if case .song = $0 { return true }
+            return false
+        }
+    }
+
+    /// Match Up Next's one-entry-per-episode rule. Songs and sounds can repeat.
+    public mutating func append(_ additions: [PlayableItem]) {
+        var episodes = Set(items.compactMap(\.episodeID))
+        for item in additions {
+            if let id = item.episodeID {
+                if episodes.insert(id).inserted { items.append(.episode(id)) }
+            } else {
+                items.append(item)
+            }
+        }
+    }
+}
+
+public enum PlaylistError: LocalizedError {
+    case emptyName, nameTaken, noItems, missingEpisode
+
+    public var errorDescription: String? {
+        switch self {
+        case .emptyName: "Enter a playlist name."
+        case .nameTaken: "A playlist already has that name."
+        case .noItems: "Add at least one item to the playlist."
+        case .missingEpisode: "An episode was removed. Reopen the playlist and try again."
+        }
+    }
+}
+
+extension Library {
+    public func mixedPlaylists() throws -> [MixedPlaylist] {
+        guard let raw = try setting("mixed_playlists") else { return [] }
+        return try JSONDecoder().decode([MixedPlaylist].self, from: Data(raw.utf8))
+    }
+
+    private func storePlaylists(_ lists: [MixedPlaylist]) throws {
+        let data = try JSONEncoder().encode(lists)
+        try setSetting("mixed_playlists", to: lists.isEmpty ? nil : String(decoding: data, as: UTF8.self))
+    }
+
+    public func savePlaylist(_ draft: MixedPlaylist) throws {
+        var list = draft
+        list.name = list.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !list.name.isEmpty else { throw PlaylistError.emptyName }
+        guard !list.items.isEmpty else { throw PlaylistError.noItems }
+        list.items = []
+        list.append(draft.items)
+        try db.transaction {
+            var lists = try mixedPlaylists().filter { $0.id != list.id }
+            guard !lists.contains(where: { $0.name.localizedCaseInsensitiveCompare(list.name) == .orderedSame }) else {
+                throw PlaylistError.nameTaken
+            }
+            for id in list.items.compactMap(\.episodeID) {
+                guard try episode(id: id) != nil else { throw PlaylistError.missingEpisode }
+            }
+            lists.append(list)
+            try storePlaylists(lists.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
+        }
+    }
+
+    public func deletePlaylist(id: UUID) throws {
+        try db.transaction { try storePlaylists(mixedPlaylists().filter { $0.id != id }) }
     }
 }

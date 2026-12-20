@@ -100,13 +100,35 @@ final class EpisodeUITests: XCTestCase {
         capture("52-song-actions")
         app.buttons["Play Next"].tap()
 
+        app.tabBars.buttons["Sound"].tap()
+        let pink = app.sliders["sound-level-pink"]
+        XCTAssertTrue(pink.waitForExistence(timeout: 5))
+        pink.adjust(toNormalizedSliderPosition: 0.6)
+        let last = app.buttons["sound-last"]
+        if !last.isHittable { app.swipeUp() }
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        last.tap()
         app.tabBars.buttons["Up Next"].tap()
         let rows = app.buttons.matching(identifier: "up-next-row")
         XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 5))
         XCTAssertTrue(rows.firstMatch.label.contains("Golden Hour"))
         XCTAssertTrue(rows.element(boundBy: 1).label.contains("Episode 5"))
+        XCTAssertTrue(rows.element(boundBy: 2).label.contains("Pink Noise"))
         capture("53-mixed-up-next")
-        rows.firstMatch.tap()
+        app.buttons["mixed-playlists"].firstMatch.tap()
+        let save = app.buttons["save-up-next"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        let field = app.textFields["playlist-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Evening")
+        capture("61-new-playlist")
+        app.buttons["playlist-save"].tap()
+        let play = app.buttons["Play Evening"]
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        capture("62-playlists")
+        play.tap()
         let next = app.buttons["Next Song"]
         XCTAssertTrue(next.waitForExistence(timeout: 8))
         capture("54-song-before-episode")
