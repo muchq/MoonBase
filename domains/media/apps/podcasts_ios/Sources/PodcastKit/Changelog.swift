@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.41", notes: [
+            "Sort Music by name or recently added, by artist for albums and songs, or by song count for artists and playlists. Each section remembers its order.",
+        ]),
         Release(version: "0.1.40", notes: [
             "Queue songs and albums alongside podcast episodes. Open Up Next to change their order.",
         ]),
