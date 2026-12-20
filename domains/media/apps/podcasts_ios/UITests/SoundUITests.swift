@@ -77,6 +77,7 @@ final class SoundUITests: XCTestCase {
         let row = app.buttons["up-next-row"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("Pink Noise"))
+        XCTAssertTrue(row.label.contains("15:00"), "picker minutes become a TimedMix duration")
         row.tap()
         let toggle = app.buttons["queued-sound-toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))

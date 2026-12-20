@@ -667,8 +667,10 @@ final class AppModel {
             music.play([song])
             if music.current?.id == id { player.removeQueued(at: IndexSet(integer: index)) }
         case let .sound(item):
-            player.removeQueued(at: IndexSet(integer: index))
+            // Establish queued_sound before dropping the Up Next row, so a
+            // failed write or kill cannot lose the mix from both places.
             playSound(item)
+            player.removeQueued(at: IndexSet(integer: index))
         }
     }
 

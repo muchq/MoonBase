@@ -377,8 +377,9 @@ public final class Player {
         }
     }
 
-    /// A song is handed back to the music engine. A sleeping player leaves
-    /// it queued, just as it cues the next episode without starting it.
+    /// A song is handed back to the music engine; a mix is started via
+    /// `playSound`. A sleeping player leaves either queued, just as it cues
+    /// the next episode without starting it.
     @discardableResult
     public func didFinish(music: (any SongLookup)? = nil, playSound: ((TimedMix) -> Void)? = nil) -> Song? {
         let shouldPlay = isPlaying && sleepTimer != .endOfEpisode && sleepRemaining != 0
@@ -399,8 +400,10 @@ public final class Player {
         unload()
         if shouldPlay, case let .sound(item) = pending.first, let playSound {
             sleepTimer = timer
-            removeQueued(at: [0])
+            // Start the mix before removing it from Up Next — same order as
+            // cueing an episode — so a failed write cannot drop the item.
             playSound(item)
+            removeQueued(at: [0])
             return nil
         }
         guard shouldPlay, case let .song(id) = pending.first, let song = music?.song(id: id) else { return nil }
