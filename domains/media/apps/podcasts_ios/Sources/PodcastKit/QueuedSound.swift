@@ -19,6 +19,7 @@ public final class QueuedSound {
     private let library: Library
     private let now: () -> Date
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var lastSave: Date?
     @ObservationIgnored public var finished: () -> Void = {}
     @ObservationIgnored public var changed: () -> Void = {}
     @ObservationIgnored public var sleepExpired: () -> Bool = { false }
@@ -60,10 +61,13 @@ public final class QueuedSound {
     public func resume() {
         guard let current, !isPlaying else { return }
         interrupted = false
+        // Manual Play after the sleep deadline starts a new listening session.
+        _ = sleepExpired()
         machine.mix = current.mix
         machine.play()
         if machine.isPlaying {
             deadline = now().addingTimeInterval(frozen)
+            lastSave = now()
             task = Task { [weak self] in
                 while (try? await Task.sleep(for: .milliseconds(250))) != nil {
                     guard let self else { return }
@@ -111,6 +115,10 @@ public final class QueuedSound {
         guard isPlaying else { return }
         if sleepExpired() || !machine.isPlaying { pause() }
         else if remaining == 0 { next() }
+        else if now().timeIntervalSince(lastSave ?? .distantPast) >= 5 {
+            lastSave = now()
+            save()
+        }
     }
 
     public func interruptionBegan() {
