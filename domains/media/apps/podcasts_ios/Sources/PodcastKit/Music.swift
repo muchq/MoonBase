@@ -65,50 +65,6 @@ public struct MusicCatalog: Sendable {
     }
 }
 
-/// Queue positions distinguish repeated occurrences of a song in a playlist.
-public struct MusicQueue: Sendable, Codable, Equatable {
-    public enum RepeatMode: String, Sendable, Codable { case off, all, one }
-    public var repeatMode = RepeatMode.off
-    public private(set) var ids: [UInt64] = []
-    public private(set) var index = 0
-    public var current: UInt64? { ids.indices.contains(index) ? ids[index] : nil }
-    public var upcoming: ArraySlice<UInt64> { ids.dropFirst(index + 1) }
-
-    public init() {}
-
-    public mutating func start(_ songs: [UInt64], at offset: Int) {
-        guard songs.indices.contains(offset) else { return }
-        ids = songs
-        index = offset
-    }
-
-    public mutating func enqueue(_ id: UInt64, next: Bool) {
-        ids.insert(id, at: next ? min(index + 1, ids.count) : ids.count)
-    }
-
-    public mutating func remove(at offset: Int) {
-        if upcoming.indices.contains(offset) { ids.remove(at: offset) }
-    }
-
-    public mutating func select(_ offset: Int) {
-        if ids.indices.contains(offset) { index = offset }
-    }
-
-    public mutating func advance(automatic: Bool) -> Bool {
-        guard current != nil else { return false }
-        if automatic && repeatMode == .one { return true }
-        if index + 1 < ids.count { index += 1; return true }
-        if repeatMode == .all { index = 0; return true }
-        return false
-    }
-
-    public mutating func retainAvailable(_ available: Set<UInt64>) {
-        guard let current, available.contains(current) else { self = MusicQueue(); return }
-        index = ids.prefix(index).filter { available.contains($0) }.count
-        ids.removeAll { !available.contains($0) }
-    }
-}
-
 /// Opening Music opts into foreground checks even if the first request was denied.
 /// Library notifications, in contrast, require authorization.
 public struct MusicAccess: Sendable {

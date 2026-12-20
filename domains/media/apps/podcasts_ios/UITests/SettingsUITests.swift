@@ -136,6 +136,27 @@ final class SettingsUITests: XCTestCase {
         capture("50-restored-position")
     }
 
+    func testQueueAlbumNext() {
+        let app = launch()
+        openMenu(app, "Music")
+        let album = app.buttons["music-group-1"].firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 15))
+        album.tap()
+        let second = app.buttons["song-2"]
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        second.tap()
+        let options = app.buttons["music-queue-options"]
+        XCTAssertTrue(options.waitForExistence(timeout: 8))
+        options.tap()
+        XCTAssertTrue(app.buttons["Play Next"].waitForExistence(timeout: 5))
+        app.buttons["Play Next"].tap()
+        app.buttons["music-player"].tap()
+        let title = app.staticTexts["playing-song"]
+        XCTAssertTrue(title.wait(for: \.label, toEqual: "Golden Hour", timeout: 5))
+        app.buttons["music-detail-next"].tap()
+        XCTAssertTrue(title.wait(for: \.label, toEqual: "Afterglow", timeout: 5))
+    }
+
     func testLocalMusicPlayback() {
         let app = launch()
         openMenu(app, "Music")
