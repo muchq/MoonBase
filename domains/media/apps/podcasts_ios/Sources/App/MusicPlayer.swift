@@ -277,6 +277,8 @@ final class MusicPlayer {
 
     func resume() {
         guard current != nil else { return }
+        // A manual Play after the sleep deadline starts a new listening session.
+        if episodes.sleepRemaining == 0 { episodes.cancelSleepTimer() }
         if player.currentItem?.status == .failed { load(); return }
         do {
             try AudioSession.activate(music: true)
@@ -315,13 +317,14 @@ final class MusicPlayer {
     }
 
     func interrupted() {
-        guard playing else { return }
+        guard playing, !sleepExpired() else { return }
         pause()
         resumeAfterCall = true
     }
 
     func ended(shouldResume: Bool) {
-        if resumeAfterCall && shouldResume { resume() }
+        // An interruption ending is not an explicit Play.
+        if resumeAfterCall && shouldResume && !sleepExpired() { resume() }
         resumeAfterCall = false
     }
 }
