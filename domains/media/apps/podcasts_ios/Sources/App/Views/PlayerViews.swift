@@ -251,42 +251,75 @@ struct UpNextView: View {
 
     var body: some View {
         let _ = model.revision
-        let episodes = (try? model.player.upNextEpisodes()) ?? []
+        let empty = model.player.pending.isEmpty && model.music.queue.upcoming.isEmpty
         List {
-            ForEach(episodes) { episode in
-                Button {
-                    model.play(episode)
+            if !model.music.queue.upcoming.isEmpty {
+                UpcomingTracks(music: model.music)
+            } else {
+                PendingRows {
                     if !inTab { dismiss() }
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(episode.title).font(.body).lineLimit(2)
-                        if let podcast = model.podcast(id: episode.podcastID) {
-                            Text(podcast.title).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
                 }
-                .tint(.primary)
-                .accessibilityIdentifier("up-next-row")
             }
-            .onDelete { offsets in
-                for index in offsets { model.player.removeFromUpNext(episodes[index].id) }
-            }
-            .onMove { model.player.moveUpNext(from: $0, to: $1) }
-            .rowsOverBackground()
         }
         .overlay {
-            if episodes.isEmpty {
+            if empty {
                 ContentUnavailableView("Nothing Up Next", systemImage: "list.bullet",
-                                       description: Text("Touch and hold an episode to play it next."))
+                                       description: Text("Touch and hold an episode, song or album to queue it."))
             }
         }
         .navigationTitle("Up Next")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !inTab { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            if !episodes.isEmpty { ToolbarItem(placement: .topBarLeading) { EditButton() } }
+            if !empty { ToolbarItem(placement: .topBarLeading) { EditButton() } }
         }
         // Over the player, it's the player that's showing.
         .safeAreaInset(edge: .bottom) { if inTab { MiniPlayer() } }
+    }
+}
+
+struct PendingRows: View {
+    @Environment(AppModel.self) private var model
+    var selected: () -> Void = {}
+
+    var body: some View {
+        let _ = model.revision
+        let items = model.player.pending
+        ForEach(items.indices, id: \.self) { index in
+            let item = items[index]
+            Button {
+                model.playQueued(at: index)
+                selected()
+            } label: {
+                switch item {
+                case let .episode(id):
+                    if let episode = model.episode(id: id) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(episode.title).font(.body).lineLimit(2)
+                            if let podcast = model.podcast(id: episode.podcastID) {
+                                Text(podcast.title).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    } else { Text("Episode unavailable") }
+                case let .song(id):
+                    if let song = model.music.catalog?.song(id: id) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(song.title).lineLimit(2)
+                                Text(song.artist).font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: { Image(systemName: "music.note") }
+                    } else {
+                        Text(model.music.loading ? "Loading song…" : "Song unavailable")
+                    }
+                case .sound: Text("Sound")
+                }
+            }
+            .tint(.primary)
+            .accessibilityIdentifier("up-next-row")
+        }
+        .onDelete { model.player.removeQueued(at: $0) }
+        .onMove { model.player.moveUpNext(from: $0, to: $1) }
+        .rowsOverBackground()
     }
 }

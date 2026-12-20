@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.40", notes: [
+            "Queue songs and albums alongside podcast episodes. Open Up Next to change their order.",
+        ]),
         Release(version: "0.1.39", notes: [
             "While playing music, hold an album, artist or playlist to play all its songs next or last.",
         ]),

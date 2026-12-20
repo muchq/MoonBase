@@ -45,8 +45,16 @@ public final class Player {
     public private(set) var speed: Float = 1.0
     /// For shows without their own speed; remembered across launches.
     public private(set) var defaultSpeed: Float = 1.0
-    /// Episode ids to play after the current one, in order.
-    public private(set) var upNext: [Int64] = []
+    public private(set) var pending: [PlayableItem] = []
+    public var hasQueuedSongs: Bool {
+        pending.contains {
+            if case .song = $0 { return true }
+            return false
+        }
+    }
+
+    /// Episode-only projection for download protection and episode menus.
+    public var upNext: [Int64] { pending.compactMap(\.episodeID) }
     public private(set) var sleepTimer: SleepTimer?
 
     /// Where an episode's audio is loaded from: its download, or the stream.
@@ -66,8 +74,11 @@ public final class Player {
         let stored = (try? library.setting(Self.speedKey)).flatMap(Float.init)
         defaultSpeed = stored.flatMap(Self.listed) ?? 1.0
         speed = defaultSpeed
-        upNext = ((try? library.setting(Self.upNextKey)) ?? nil)?
-            .split(separator: ",").compactMap { Int64($0) } ?? []
+        if let saved = try? library.setting(Self.upNextKey) {
+            // Earlier versions stored comma-separated episode IDs.
+            pending = (try? JSONDecoder().decode([PlayableItem].self, from: Data(saved.utf8)))
+                ?? saved.split(separator: ",").compactMap { Int64($0).map(PlayableItem.episode) }
+        }
     }
 
     public var position: TimeInterval { engine.currentTime }
@@ -96,7 +107,7 @@ public final class Player {
             fresh.position = 0
         }
         try library.setSetting(Self.nowPlayingKey, to: String(fresh.id))
-        setUpNext(upNext.filter { $0 != episode.id })
+        removeFromUpNext(episode.id)
         current = fresh
         speed = showSpeed(fresh) ?? defaultSpeed
         load(fresh, at: fresh.position)
@@ -170,12 +181,12 @@ public final class Player {
     /// Plays after the current episode, ahead of the rest of the queue.
     public func playNext(_ episode: Episode) {
         guard episode.id != current?.id else { return }
-        setUpNext([episode.id] + upNext.filter { $0 != episode.id })
+        setUpNext([.episode(episode.id)] + pending.filter { $0 != .episode(episode.id) })
     }
 
     public func playLast(_ episode: Episode) {
         guard episode.id != current?.id else { return }
-        setUpNext(upNext.filter { $0 != episode.id } + [episode.id])
+        setUpNext(pending.filter { $0 != .episode(episode.id) } + [.episode(episode.id)])
     }
 
     /// Before its podcast is removed: episode ids are reused, so its queued
@@ -183,17 +194,29 @@ public final class Player {
     public func forgetPodcast(_ podcastID: Int64) throws {
         if current?.podcastID == podcastID { unload() }
         let ids = Set(try library.episodes(podcastID: podcastID).map(\.id))
-        setUpNext(upNext.filter { !ids.contains($0) })
+        setUpNext(pending.filter { !($0.episodeID.map(ids.contains) ?? false) })
     }
 
     public func removeFromUpNext(_ id: Int64) {
-        setUpNext(upNext.filter { $0 != id })
+        setUpNext(pending.filter { $0 != .episode(id) })
+    }
+
+    public func enqueueSongs(_ ids: [UInt64], next: Bool) {
+        let songs = ids.map(PlayableItem.song)
+        setUpNext(next ? songs + pending : pending + songs)
+    }
+
+    public func removeQueued(at offsets: IndexSet) {
+        var rest = pending
+        for index in offsets.reversed() where rest.indices.contains(index) { rest.remove(at: index) }
+        setUpNext(rest)
     }
 
     /// As SwiftUI's `onMove` reports it.
     public func moveUpNext(from source: IndexSet, to destination: Int) {
-        let moving = source.map { upNext[$0] }
-        var rest = upNext
+        guard (0...pending.count).contains(destination), source.allSatisfy(pending.indices.contains) else { return }
+        let moving = source.map { pending[$0] }
+        var rest = pending
         for index in source.reversed() { rest.remove(at: index) }
         let at = destination - source.count { $0 < destination }
         rest.insert(contentsOf: moving, at: at)
@@ -204,13 +227,17 @@ public final class Player {
     /// so these are the rows `moveUpNext` counts.
     public func upNextEpisodes() throws -> [Episode] {
         let episodes = try upNext.compactMap { try library.episode(id: $0) }
-        if episodes.count != upNext.count { setUpNext(episodes.map(\.id)) }
+        if episodes.count != upNext.count {
+            let valid = Set(episodes.map(\.id))
+            setUpNext(pending.filter { $0.episodeID.map(valid.contains) ?? true })
+        }
         return episodes
     }
 
-    private func setUpNext(_ ids: [Int64]) {
-        upNext = ids
-        try? library.setSetting(Self.upNextKey, to: ids.isEmpty ? nil : ids.map(String.init).joined(separator: ","))
+    private func setUpNext(_ items: [PlayableItem]) {
+        guard pending != items, let data = try? JSONEncoder().encode(items) else { return }
+        pending = items
+        try? library.setSetting(Self.upNextKey, to: items.isEmpty ? nil : String(decoding: data, as: UTF8.self))
     }
 
     public func setSleepTimer(minutes: Int) {
@@ -338,34 +365,48 @@ public final class Player {
         }
     }
 
-    /// The engine reached the end of the media: the next queued episode
-    /// takes its place, or the player empties. Not playing by then, or asleep
-    /// at the end, the next one waits paused.
-    public func didFinish() {
-        let wasPlaying = isPlaying
+    /// A song is handed back to the music engine. A sleeping player leaves
+    /// it queued, just as it cues the next episode without starting it.
+    @discardableResult
+    public func didFinish(music: (any SongLookup)? = nil) -> Song? {
+        let shouldPlay = isPlaying && sleepTimer != .endOfEpisode && sleepRemaining != 0
         isPlaying = false
         resumeAfterInterruption = false
-        guard var episode = current else { return }
+        guard var episode = current else { return nil }
         let date = now()
         try? library.setPlayed(at: date, episodeID: episode.id)
         episode.playedAt = date
         current = episode
-        let sleeping = sleepTimer == .endOfEpisode
-        if sleeping { sleepTimer = nil }
-        guard let next = nextQueued(), (try? cue(next)) != nil else { return unload() }
-        if wasPlaying && !sleeping { resume() }
+        if sleepTimer == .endOfEpisode || sleepRemaining == 0 { sleepTimer = nil }
+        if let next = nextQueued(music: music), case let .episode(id) = next,
+           let episode = try? library.episode(id: id), (try? cue(episode)) != nil {
+            if shouldPlay { resume() }
+            return nil
+        }
+        let timer = sleepTimer
+        unload()
+        guard shouldPlay, case let .song(id) = pending.first, let song = music?.song(id: id) else { return nil }
+        sleepTimer = timer
+        removeQueued(at: [0])
+        return song
     }
 
-    /// Drops what has gone or been played meanwhile.
-    private func nextQueued() -> Episode? {
-        while let id = upNext.first {
-            guard let next = try? library.episode(id: id), !next.isPlayed else {
-                setUpNext(Array(upNext.dropFirst()))
-                continue
+    /// A nil catalog can still be loading. Only prune songs after a scan.
+    public func nextQueued(music: (any SongLookup)?) -> PlayableItem? {
+        let skipped = pending.prefix { item in
+            switch item {
+            case let .episode(id):
+                guard let episode = try? library.episode(id: id) else { return true }
+                return episode.isPlayed
+            case let .song(id):
+                guard let music else { return false }
+                return music.song(id: id) == nil
+            case .sound: return false
             }
-            return next
         }
-        return nil
+        if !skipped.isEmpty { setUpNext(Array(pending.dropFirst(skipped.count))) }
+        if case .song = pending.first, music == nil { return nil }
+        return pending.first
     }
 
     private func resume() {

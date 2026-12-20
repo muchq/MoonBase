@@ -80,6 +80,42 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertFalse(row("Episode 6", in: app).exists, "the row is gone from Downloads")
     }
 
+    func testSongAndEpisodeShareUpNext() {
+        let app = openNightSky()
+        row("Episode 5", in: app).press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Play Last"].waitForExistence(timeout: 5))
+        app.buttons["Play Last"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 5))
+        app.buttons["library-menu"].tap()
+        XCTAssertTrue(app.buttons["Music"].waitForExistence(timeout: 5))
+        app.buttons["Music"].tap()
+        let album = app.buttons["music-group-1"].firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 15))
+        album.tap()
+        let song = app.buttons["song-2"]
+        XCTAssertTrue(song.waitForExistence(timeout: 5))
+        song.press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Play Next"].waitForExistence(timeout: 5))
+        capture("52-song-actions")
+        app.buttons["Play Next"].tap()
+
+        app.tabBars.buttons["Up Next"].tap()
+        let rows = app.buttons.matching(identifier: "up-next-row")
+        XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 5))
+        XCTAssertTrue(rows.firstMatch.label.contains("Golden Hour"))
+        XCTAssertTrue(rows.element(boundBy: 1).label.contains("Episode 5"))
+        capture("53-mixed-up-next")
+        rows.firstMatch.tap()
+        let next = app.buttons["Next Song"]
+        XCTAssertTrue(next.waitForExistence(timeout: 8))
+        capture("54-song-before-episode")
+        next.tap()
+        let title = app.staticTexts["mini-player-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        XCTAssertTrue(title.label.hasPrefix("Episode 5"))
+    }
+
     func testQueueingEpisodesAndSettingASleepTimer() {
         let app = openNightSky()
 

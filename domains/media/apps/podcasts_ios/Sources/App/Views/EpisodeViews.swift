@@ -78,7 +78,7 @@ struct EpisodeSheet: View {
             if model.player.upNext.contains(episode.id) {
                 action("Remove from Up Next", "text.badge.minus") { model.player.removeFromUpNext(episode.id) }
             } else if model.player.current?.id != episode.id {
-                action("Play Next", "text.line.first.and.arrowtriangle.forward") { model.player.playNext(episode) }
+                action("Play Next", "text.line.first.and.arrowtriangle.forward") { model.enqueue(episode, next: true) }
             }
             NavigationLink { TranscriptView(episode: episode) } label: {
                 actionLabel("Transcript", "text.quote")

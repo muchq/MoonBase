@@ -185,8 +185,8 @@ struct EpisodeButton: View {
             if model.player.upNext.contains(episode.id) {
                 Button("Remove from Up Next", systemImage: "minus.circle") { model.player.removeFromUpNext(episode.id) }
             } else if model.player.current?.id != episode.id {
-                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { model.player.playNext(episode) }
-                Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { model.player.playLast(episode) }
+                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { model.enqueue(episode, next: true) }
+                Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { model.enqueue(episode, next: false) }
             }
         }
         .swipeActions(edge: .leading) {
