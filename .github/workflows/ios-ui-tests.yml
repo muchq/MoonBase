@@ -67,6 +67,26 @@ jobs:
           disk-cache: test-ios
           repository-cache: true
 
+      # Reuse compiled SDK modules across pushes. Main also runs this job,
+      # so its cache can seed the first build on a new PR.
+      - name: Key the Word Chains Swift module cache
+        id: swift-modules
+        run: |
+          xcode=$(xcodebuild -version | tr -s ' \n' '-')
+          prefix="wordchains-ui-swift-$RUNNER_ARCH-$xcode"
+          {
+            echo "prefix=$prefix"
+            echo "key=$prefix$ImageOS-$ImageVersion"
+            echo "path=$(bazel info execution_root)/bazel-out/*/bin/_swift_module_cache"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@v5
+        id: swift-cache
+        with:
+          path: ${{ steps.swift-modules.outputs.path }}
+          key: ${{ steps.swift-modules.outputs.key }}
+          restore-keys: ${{ steps.swift-modules.outputs.prefix }}
+
       # Built before the simulator boots: a booted simulator saturates the
       # 3-core runner for minutes, and a compile sharing it runs ten times
       # slower. The test step then only runs tests.
@@ -76,6 +96,13 @@ jobs:
             --ios_minimum_os=17.0 \
             --ios_simulator_device="iPhone 17" \
             --ios_simulator_version=26.5
+
+      # Save before boot so a push cancelling the simulator run can reuse the build.
+      - uses: actions/cache/save@v5
+        if: steps.swift-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ steps.swift-modules.outputs.path }}
+          key: ${{ steps.swift-modules.outputs.key }}
 
       # rules_apple's runner reuses this booted device instead of creating and
       # booting its own, whose first boot can die in data migration.

@@ -12,7 +12,7 @@ final class WordEditorUITests: XCTestCase {
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "settle")], timeout: 1)
     }
 
-    func testDailyChallengeIsSelectedOnLaunchEvenAfterChoosingQuickPlay() {
+    func testRelaunchKeepsSettingsAndResetsModeToDailyChallenge() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.wordchains")
         app.launch()
 
@@ -22,18 +22,6 @@ final class WordEditorUITests: XCTestCase {
         app.buttons["Quick Play"].tap()
         XCTAssertTrue(app.buttons["Quick Play"].isSelected)
 
-        app.terminate()
-        app.launch()
-        let daily = app.buttons["Daily Challenge"]
-        XCTAssertTrue(daily.waitForExistence(timeout: 30))
-        XCTAssertTrue(daily.isSelected)
-    }
-
-    func testSettingsCanBeChangedAndSurviveRelaunch() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.wordchains")
-        app.launch()
-
-        assertMenuSharesTitleRow(in: app)
         openMenuPage("Settings", in: app)
 
         let sound = app.switches["settings-sound-effects"]
@@ -52,8 +40,12 @@ final class WordEditorUITests: XCTestCase {
         returnFromMenuPage("Settings", in: app)
         XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
 
+        XCTAssertTrue(app.buttons["Quick Play"].isSelected)
         app.terminate()
         app.launch()
+        let daily = app.buttons["Daily Challenge"]
+        XCTAssertTrue(daily.waitForExistence(timeout: 30))
+        XCTAssertTrue(daily.isSelected)
         openMenuPage("Settings", in: app)
         XCTAssertTrue(haptics.waitForExistence(timeout: 5))
         XCTAssertEqual(sound.value as? String, "0")
