@@ -201,6 +201,10 @@ public final class Player {
         setUpNext(pending.filter { $0 != .episode(id) })
     }
 
+    public func enqueueSound(_ preset: TimedMix, next: Bool) {
+        setUpNext(next ? [.sound(preset)] + pending : pending + [.sound(preset)])
+    }
+
     public func enqueueSongs(_ ids: [UInt64], next: Bool) {
         let songs = ids.map(PlayableItem.song)
         setUpNext(next ? songs + pending : pending + songs)
@@ -368,7 +372,7 @@ public final class Player {
     /// A song is handed back to the music engine. A sleeping player leaves
     /// it queued, just as it cues the next episode without starting it.
     @discardableResult
-    public func didFinish(music: (any SongLookup)? = nil) -> Song? {
+    public func didFinish(music: (any SongLookup)? = nil, playSound: ((TimedMix) -> Void)? = nil) -> Song? {
         let shouldPlay = isPlaying && sleepTimer != .endOfEpisode && sleepRemaining != 0
         isPlaying = false
         resumeAfterInterruption = false
@@ -385,6 +389,12 @@ public final class Player {
         }
         let timer = sleepTimer
         unload()
+        if shouldPlay, case let .sound(item) = pending.first, let playSound {
+            sleepTimer = timer
+            removeQueued(at: [0])
+            playSound(item)
+            return nil
+        }
         guard shouldPlay, case let .song(id) = pending.first, let song = music?.song(id: id) else { return nil }
         sleepTimer = timer
         removeQueued(at: [0])

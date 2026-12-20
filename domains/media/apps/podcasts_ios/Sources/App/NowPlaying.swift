@@ -19,6 +19,7 @@ final class NowPlaying {
         self.model = model
         let center = MPRemoteCommandCenter.shared()
         handle(center.playCommand) { model, _ in
+            if model.queuedSound.current != nil { model.queuedSound.resume(); return .success }
             if model.music.current != nil {
                 if !model.music.playing { model.music.resume() }
                 return .success
@@ -28,10 +29,15 @@ final class NowPlaying {
             return .success
         }
         handle(center.pauseCommand) { model, _ in
+            if model.queuedSound.current != nil { model.queuedSound.pause(); return .success }
             if model.music.current != nil { model.music.pause() } else { model.pause() }
             return .success
         }
         handle(center.togglePlayPauseCommand) { model, _ in
+            if model.queuedSound.current != nil {
+                if model.queuedSound.isPlaying { model.queuedSound.pause() } else { model.queuedSound.resume() }
+                return .success
+            }
             if model.music.current != nil {
                 if model.music.playing { model.music.pause() } else { model.music.resume() }
                 return .success
@@ -57,7 +63,7 @@ final class NowPlaying {
             return .success
         }
         handle(center.nextTrackCommand) { model, _ in
-            model.music.next()
+            if model.queuedSound.current != nil { model.queuedSound.next() } else { model.music.next() }
             return .success
         }
         handle(center.previousTrackCommand) { model, _ in
@@ -89,10 +95,21 @@ final class NowPlaying {
         guard let model else { return }
         let music = model.music
         let center = MPRemoteCommandCenter.shared()
-        center.nextTrackCommand.isEnabled = music.current != nil
+        let sound = model.queuedSound
+        center.changePlaybackPositionCommand.isEnabled = sound.current == nil
+        center.nextTrackCommand.isEnabled = music.current != nil || sound.current != nil
         center.previousTrackCommand.isEnabled = music.current != nil
-        center.skipForwardCommand.isEnabled = music.current == nil
-        center.skipBackwardCommand.isEnabled = music.current == nil
+        center.skipForwardCommand.isEnabled = music.current == nil && sound.current == nil
+        center.skipBackwardCommand.isEnabled = music.current == nil && sound.current == nil
+        if let item = sound.current {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+                MPMediaItemPropertyTitle: item.title,
+                MPMediaItemPropertyPlaybackDuration: item.duration,
+                MPNowPlayingInfoPropertyElapsedPlaybackTime: item.duration - sound.remaining,
+                MPNowPlayingInfoPropertyPlaybackRate: sound.isPlaying ? 1.0 : 0.0,
+            ]
+            return
+        }
         if let song = music.current {
             var info: [String: Any] = [
                 MPMediaItemPropertyTitle: song.title,

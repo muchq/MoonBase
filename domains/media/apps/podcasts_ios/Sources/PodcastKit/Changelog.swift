@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.43", notes: [
+            "Queue your Sound mix for a set duration between songs and episodes. Pause or skip it from the mini player.",
+        ]),
         Release(version: "0.1.42", notes: [
             "Reverse any Music sort. Each section remembers your direction for each sort.",
         ]),

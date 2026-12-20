@@ -56,6 +56,14 @@ feeds. To check a full OPML export without committing it:
 
 TestFlight via `release-podcasts-ios.yml`; setup in [`docs/RELEASE.md`](docs/RELEASE.md).
 
+## Timed mixes
+
+In Sound, raise a slider, choose a duration under **Add to Up Next**, then
+choose **Play Next** or **Play Last**. Each item keeps a copy of the levels.
+Pausing or taking a call freezes the countdown. When it finishes, playback
+continues with the next item. The regular Sound play button still works
+alongside a podcast and has its own fade timer.
+
 ## Local music
 
 Open **Podcasts → ⋯ → Music** or pin Music in **Settings → Tab Bar**.

@@ -39,6 +39,7 @@ final class AppModel {
     let transcripts: Transcripts
     let transcriptions: Transcriptions
     let sound: SoundMachine
+    let queuedSound: QueuedSound
     /// Counts steps for the Steps tab.
     @ObservationIgnored let pedometer: any Pedometer
     private(set) var podcasts: [Podcast] = []
@@ -123,6 +124,7 @@ final class AppModel {
         backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
         folderOpacity = (try? library.folderOpacity()) ?? 1
         photoFraming = (try? library.photoFraming()) ?? PhotoFraming()
+        queuedSound = QueuedSound(library: library, output: AVSoundOutput())
         sound = SoundMachine(mix: (try? library.soundMix()) ?? SoundMix(), output: AVSoundOutput())
         // Episodes can be downloaded again; they don't belong in a backup.
         var values = URLResourceValues()
@@ -158,6 +160,7 @@ final class AppModel {
         }
         music.beforePlay = { [weak self] in
             guard let self else { return }
+            self.queuedSound.stop()
             if self.player.isPlaying { self.pause() }
             else { self.player.pause() }
         }
@@ -166,6 +169,20 @@ final class AppModel {
             guard let self, self.player.nextQueued(music: self.music.catalog) != nil else { return false }
             self.playQueued(at: 0)
             return true
+        }
+        queuedSound.sleepExpired = { [player] in
+            guard player.sleepRemaining == 0 else { return false }
+            player.cancelSleepTimer()
+            return true
+        }
+        queuedSound.changed = { [weak self] in
+            guard let self else { return }
+            if self.queuedSound.current != nil, let failure = self.queuedSound.failure { self.errorMessage = failure }
+            self.nowPlaying?.update()
+        }
+        queuedSound.finished = { [weak self] in
+            guard let self, self.player.nextQueued(music: self.music.catalog) != nil else { return }
+            self.playQueued(at: 0)
         }
         music.restoreIfNeeded()
         reload()
@@ -601,7 +618,19 @@ final class AppModel {
 
     // MARK: playback
 
-    /// From `position` for a transcript line; otherwise where it was left.
+    func enqueueSound(minutes: Int, next: Bool) {
+        guard let item = TimedMix(sound.mix, duration: Double(minutes) * 60) else { return }
+        music.shareUpcoming()
+        player.enqueueSound(item, next: next)
+    }
+
+    private func playSound(_ item: TimedMix) {
+        music.yieldToPodcast()
+        player.pause()
+        sound.stop()
+        queuedSound.play(item)
+    }
+
     func enqueue(_ episode: Episode, next: Bool) {
         music.shareUpcoming()
         if next { player.playNext(episode) } else { player.playLast(episode) }
@@ -616,7 +645,9 @@ final class AppModel {
             guard let song = music.catalog?.song(id: id) else { return }
             music.play([song])
             if music.current?.id == id { player.removeQueued(at: IndexSet(integer: index)) }
-        case .sound: break
+        case let .sound(item):
+            player.removeQueued(at: IndexSet(integer: index))
+            playSound(item)
         }
     }
 
@@ -632,6 +663,7 @@ final class AppModel {
 
     private func startPlaying(_ start: () throws -> Void) {
         do {
+            queuedSound.stop()
             music.yieldToPodcast()
             try AudioSession.activate()
             try start()
@@ -642,6 +674,7 @@ final class AppModel {
     }
 
     func togglePlayPause() {
+        queuedSound.stop()
         music.yieldToPodcast()
         if !player.isPlaying { try? AudioSession.activate() }
         player.togglePlayPause()
@@ -692,11 +725,12 @@ final class AppModel {
 
     func saveProgress() {
         music.saveProgress()
-        if music.current == nil { player.tick() }
+        queuedSound.save()
+        if music.current == nil && queuedSound.current == nil { player.tick() }
     }
 
     private func tick() {
-        guard music.current == nil else { return }
+        guard music.current == nil && queuedSound.current == nil else { return }
         let wasPlayed = player.current?.isPlayed
         player.tick()
         if player.current?.isPlayed != wasPlayed { revision += 1 }
@@ -706,12 +740,14 @@ final class AppModel {
     private func interrupted(_ event: AVEngine.Interruption) {
         switch event {
         case .began:
+            queuedSound.interruptionBegan()
             music.interrupted()
             player.interruptionBegan()
             sound.interruptionBegan()
         case .ended(let shouldResume):
             // Without the session there'd be no sound, so stay paused.
             let resume = shouldResume && (try? AudioSession.activate(music: music.current != nil)) != nil
+            queuedSound.interruptionEnded(shouldResume: resume)
             music.ended(shouldResume: resume)
             player.interruptionEnded(shouldResume: resume)
             sound.interruptionEnded(shouldResume: resume)
@@ -720,8 +756,10 @@ final class AppModel {
     }
 
     private func didFinish() {
-        guard music.current == nil else { return }
-        if let song = player.didFinish(music: music.catalog) { music.play([song]) }
+        guard music.current == nil && queuedSound.current == nil else { return }
+        if let song = player.didFinish(music: music.catalog, playSound: { [weak self] in self?.playSound($0) }) {
+            music.play([song])
+        }
         libraryChanged()
     }
 
