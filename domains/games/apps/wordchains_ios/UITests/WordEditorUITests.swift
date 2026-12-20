@@ -12,6 +12,23 @@ final class WordEditorUITests: XCTestCase {
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "settle")], timeout: 1)
     }
 
+    func testDailyChallengeIsSelectedOnLaunchEvenAfterChoosingQuickPlay() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.wordchains")
+        app.launch()
+
+        assertMenuSharesTitleRow(in: app)
+        XCTAssertTrue(app.buttons["Daily Challenge"].isSelected)
+        capture("19-daily-launch")
+        app.buttons["Quick Play"].tap()
+        XCTAssertTrue(app.buttons["Quick Play"].isSelected)
+
+        app.terminate()
+        app.launch()
+        let daily = app.buttons["Daily Challenge"]
+        XCTAssertTrue(daily.waitForExistence(timeout: 30))
+        XCTAssertTrue(daily.isSelected)
+    }
+
     func testSettingsCanBeChangedAndSurviveRelaunch() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.wordchains")
         app.launch()
@@ -298,7 +315,8 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertEqual(buttons.map { $0.label }, labels)
         let initialFrames = buttons.map { $0.frame }
 
-        for selected in [1, 2, 0] {
+        XCTAssertTrue(buttons[1].isSelected)
+        for selected in [0, 2, 1] {
             buttons[selected].tap()
             settle()
             XCTAssertTrue(buttons[selected].isSelected)
@@ -348,7 +366,7 @@ final class WordEditorUITests: XCTestCase {
         let playStarted = ContinuousClock.now
         play.tap()
         XCTAssertTrue(app.descendants(matching: .any)["word-input"].waitForExistence(timeout: 5))
-        print("Word Chains timing: \(mode ?? "Quick Play") Play to word input took \(playStarted.duration(to: .now))")
+        print("Word Chains timing: \(mode ?? "Daily Challenge") Play to word input took \(playStarted.duration(to: .now))")
         return app
     }
 
@@ -375,7 +393,7 @@ final class WordEditorUITests: XCTestCase {
     // false for a text field with the keyboard up. What the player sees is
     // the keyboard, and keystrokes still landing in the field.
     func testReturnKeepsTheKeyboardWhetherEmptyOrRejected() {
-        let app = startPuzzle()
+        let app = startPuzzle(mode: "Quick Play")
         let field = wordInput(app)
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
@@ -399,7 +417,7 @@ final class WordEditorUITests: XCTestCase {
     // An accepted word leaves the field on screen, not just in the model:
     // a stale word would ride along with the next keystroke.
     func testReturnOnAValidWordClearsTheFieldWithNoError() {
-        let app = startPuzzle()
+        let app = startPuzzle(mode: "Quick Play")
         let field = wordInput(app)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.buttons["word-hint"].tap()
@@ -413,7 +431,7 @@ final class WordEditorUITests: XCTestCase {
     }
 
     func testUndoClearsTheFieldOnScreen() {
-        let app = startPuzzle()
+        let app = startPuzzle(mode: "Quick Play")
         let field = wordInput(app)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.buttons["word-hint"].tap()
@@ -426,7 +444,7 @@ final class WordEditorUITests: XCTestCase {
     }
 
     func testErrorDoesNotMoveTheInputRowOrPushItUnderTheKeyboard() {
-        let app = startPuzzle()
+        let app = startPuzzle(mode: "Quick Play")
         let field = wordInput(app)
         let submit = app.buttons["word-submit"]
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
@@ -442,7 +460,7 @@ final class WordEditorUITests: XCTestCase {
     }
 
     func testControlsMeetTheMinimumTapTarget() {
-        let app = startPuzzle()
+        let app = startPuzzle(mode: "Quick Play")
         for id in ["game-menu", "word-undo", "word-hint", "word-submit"] {
             let frame = app.buttons[id].frame
             // Frames come back as 43.99999…; compare whole points.
@@ -452,7 +470,10 @@ final class WordEditorUITests: XCTestCase {
     }
 
     func testPuzzleHeadingFitsAtTheLargestTextSize() {
-        let app = startPuzzle(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let app = startPuzzle(
+            mode: "Quick Play",
+            arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        )
         assertPuzzleHeading(in: app, back: "game-menu", difficulty: "puzzle-difficulty-compact")
         let difficulty = app.descendants(matching: .any)["puzzle-difficulty-compact"]
         XCTAssertEqual(difficulty.label, "Medium")
@@ -497,7 +518,7 @@ final class WordEditorUITests: XCTestCase {
     }
 
     func testDailyChallengeHasNoHintsAndCanReturnToMenu() {
-        let app = startPuzzle(mode: "Daily Challenge", arguments: ["-sprintHints"])
+        let app = startPuzzle(arguments: ["-sprintHints"])
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         let field = wordInput(app)
         XCTAssertTrue(field.isHittable)
@@ -551,7 +572,7 @@ final class WordEditorUITests: XCTestCase {
         app.launch()
         let daily = app.buttons["Daily Challenge"]
         XCTAssertTrue(daily.waitForExistence(timeout: 30))
-        daily.tap()
+        XCTAssertTrue(daily.isSelected)
         let play = app.buttons["Play"]
         for _ in 0..<4 where !play.isHittable { app.swipeUp() }
         XCTAssertTrue(play.isHittable)
@@ -591,7 +612,7 @@ final class WordEditorUITests: XCTestCase {
     }
 
     func testQuickPlayResultsCanReturnToTheMenu() {
-        let app = startPuzzle()
+        let app = startPuzzle(mode: "Quick Play")
         let hint = app.buttons["word-hint"]
         let submit = app.buttons["word-submit"]
         XCTAssertTrue(hint.waitForExistence(timeout: 5))

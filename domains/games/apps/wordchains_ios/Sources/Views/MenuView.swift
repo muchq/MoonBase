@@ -4,7 +4,7 @@ struct MenuView: View {
     @Bindable var game: GameState
     let settings: SettingsView
     @State private var menuPage: MenuPage?
-    @State private var selectedMode: GameMode = .quickPlay
+    @State private var selectedMode: GameMode = .dailyChallenge
     @State private var selectedDifficulty: Difficulty = .medium
     @State private var showGame = false
     @State private var savedDailyResult: PuzzleResult?
