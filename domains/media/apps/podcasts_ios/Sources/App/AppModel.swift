@@ -21,6 +21,16 @@ final class AppModel {
             library.setMusicSort(newValue, for: musicSection)
         }
     }
+    private var reversedSorts: [MusicSection: Set<MusicSort>] = [:]
+    var musicSortReversed: Bool {
+        get { reversedSorts[musicSection]?.contains(musicSort) == true }
+        set {
+            var sorts = reversedSorts[musicSection] ?? []
+            if newValue { sorts.insert(musicSort) } else { sorts.remove(musicSort) }
+            reversedSorts[musicSection] = sorts
+            library.setReversedMusicSorts(sorts, for: musicSection)
+        }
+    }
     var selectedTab: AppTab {
         didSet { library.selectTab(selectedTab) }
     }
@@ -142,7 +152,10 @@ final class AppModel {
         try? player.restore()
         libraryLayout = (try? library.setting(Self.layoutKey)).flatMap { LibraryLayout(rawValue: $0) } ?? .list
         nowPlaying = NowPlaying(model: self)
-        for section in MusicSection.allCases { musicSorts[section] = library.musicSort(for: section) }
+        for section in MusicSection.allCases {
+            musicSorts[section] = library.musicSort(for: section)
+            reversedSorts[section] = library.reversedMusicSorts(for: section)
+        }
         music.beforePlay = { [weak self] in
             guard let self else { return }
             if self.player.isPlaying { self.pause() }
