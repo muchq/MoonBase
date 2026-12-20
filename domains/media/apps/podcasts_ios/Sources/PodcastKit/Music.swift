@@ -4,7 +4,19 @@ public enum MusicSort: String, Sendable {
     case name = "Name"
     case recent = "Recently Added"
     case artist = "Artist"
+    /// Stored as "Most Songs" so 0.1.41 preferences still decode.
     case count = "Most Songs"
+
+    /// Field label in the sort menu. Distinct from `rawValue` for `.count`.
+    public var title: String { self == .count ? "Song Count" : rawValue }
+
+    public func direction(reversed: Bool) -> String {
+        switch self {
+        case .name, .artist: reversed ? "Z to A" : "A to Z"
+        case .recent: reversed ? "Oldest First" : "Newest First"
+        case .count: reversed ? "Fewest Songs" : "Most Songs"
+        }
+    }
 }
 
 public enum MusicSection: String, CaseIterable, Sendable {

@@ -2,19 +2,6 @@ import MediaPlayer
 import PodcastKit
 import SwiftUI
 
-private extension MusicSort {
-    // Keep the original raw values for preferences written by 0.1.41.
-    var title: String { self == .count ? "Song Count" : rawValue }
-
-    func direction(reversed: Bool) -> String {
-        switch self {
-        case .name, .artist: reversed ? "Z to A" : "A to Z"
-        case .recent: reversed ? "Oldest First" : "Newest First"
-        case .count: reversed ? "Fewest Songs" : "Most Songs"
-        }
-    }
-}
-
 struct MusicView: View {
     @Environment(AppModel.self) private var model
     private var section: MusicSection { model.musicSection }

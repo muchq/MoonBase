@@ -117,4 +117,17 @@ extension MusicSortTests {
         reopened.setReversedMusicSorts([], for: .songs)
         XCTAssertTrue(library.reversedMusicSorts(for: .songs).isEmpty)
     }
+
+    func testCountMenuTitleIsNotTheStoredRawValue() throws {
+        XCTAssertEqual(MusicSort.count.rawValue, "Most Songs")
+        XCTAssertEqual(MusicSort.count.title, "Song Count")
+        XCTAssertEqual(MusicSort.count.direction(reversed: false), "Most Songs")
+        XCTAssertEqual(MusicSort.count.direction(reversed: true), "Fewest Songs")
+        XCTAssertEqual(MusicSort.name.title, "Name")
+        XCTAssertEqual(MusicSort.name.direction(reversed: false), "A to Z")
+        let db = try Database(path: ":memory:")
+        let library = try Library(database: db)
+        try library.setSetting("music_sort_playlists", to: "Song Count")
+        XCTAssertEqual(library.musicSort(for: .playlists), .name)
+    }
 }

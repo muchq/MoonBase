@@ -67,8 +67,8 @@ changes also refresh the catalog. Some downloads may still be inaccessible.
 Use the sort menu in Music to choose **Name** or **Recently Added**.
 Albums and Songs also offer **Artist**. Artists and Playlists offer **Song Count**.
 Use the same menu to switch between A to Z and Z to A, newest and oldest
-first, or most and fewest songs. Each section remembers the direction for
-each sort. Recently Added uses the date a song joined
+first, or most and fewest songs. Each section remembers its sort and the
+direction for each sort. Recently Added uses the date a song joined
 your music library, with collections ranked by their newest available song.
 Sorting leaves album tracks, playlist entries and the current queue in place.
 
