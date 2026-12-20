@@ -22,6 +22,30 @@ final class PlaylistTests: PlayerFixture {
         XCTAssertEqual(player.pending, [.replayEpisode(a.id), .sound(mix), .song(7), .song(7), .sound(mix)])
     }
 
+    func testPlayingAgainReplacesAnEditedQueueWithTheSavedOrder() throws {
+        let list = MixedPlaylist(name: "Run", items: [.song(1), .episode(a.id), .song(2)])
+        try library.savePlaylist(list)
+        player.loadPlaylist(list)
+        player.removeQueued(at: [0])
+        player.playNext(b)
+        XCTAssertEqual(player.pending, [.episode(b.id), .replayEpisode(a.id), .song(2)])
+        let saved = try XCTUnwrap(library.mixedPlaylists().first)
+        XCTAssertEqual(saved, list)
+        player.loadPlaylist(saved)
+        XCTAssertEqual(player.pending, [.song(1), .replayEpisode(a.id), .song(2)])
+    }
+
+    func testEditingWithTheSameNameAndChangingOnlyCaseUpdateOneList() throws {
+        var list = MixedPlaylist(name: "Walk", items: [.song(7)])
+        try library.savePlaylist(list)
+        list.append([.episode(a.id)])
+        try library.savePlaylist(list)
+        XCTAssertEqual(try library.mixedPlaylists(), [list])
+        list.name = "WALK"
+        try library.savePlaylist(list)
+        XCTAssertEqual(try library.mixedPlaylists(), [list])
+    }
+
     func testReplayFinishedEpisodeAfterRelaunchWithoutChangingOrdinaryQueueRules() throws {
         try player.play(a)
         try player.setPlayed(true, episodeID: b.id)
