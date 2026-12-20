@@ -145,7 +145,7 @@ final class QueuedSoundTests: PlayerFixture {
         player.enqueueSound(item, next: true)
         XCTAssertEqual(makePlayer().pending, [.sound(item), .episode(b.id)])
         player.didFinish(playSound: {
-            XCTAssertEqual(player.pending.first, .sound($0), "mix stays queued until play starts")
+            XCTAssertEqual(self.player.pending.first, .sound($0), "mix stays queued until play starts")
             sound.play($0)
         })
         XCTAssertTrue(sound.isPlaying)
