@@ -31,6 +31,15 @@ final class MusicTests: XCTestCase {
         XCTAssertFalse(catalog.songs[0].matches("missing"))
     }
 
+    func testQueueWholeCollectionsWithoutInterruptingTheCurrentSong() {
+        var queue = MusicQueue()
+        queue.start([1, 2, 3], at: 1)
+        queue.enqueue(contentsOf: [4, 5, 6], next: true)
+        queue.enqueue(contentsOf: [7, 8, 7], next: false)
+        XCTAssertEqual(queue.current, 2)
+        XCTAssertEqual(Array(queue.upcoming), [4, 5, 6, 3, 7, 8, 7])
+    }
+
     func testRepeatOneOnlyRepeatsOnNaturalFinish() {
         var q = MusicQueue()
         q.start([1, 2], at: 0)

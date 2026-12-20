@@ -23,7 +23,7 @@ final class MusicPlayer {
     private(set) var playing = false
     private(set) var artwork: UIImage?
     var problem: String?
-    var current: Song? { queue.current.flatMap { catalog?.byID[$0] } }
+    var current: Song? { queue.current.flatMap { catalog?.song(id: $0) } }
     var position: Double {
         if let pendingSeek { return pendingSeek }
         let time = player.currentTime().seconds
@@ -107,7 +107,7 @@ final class MusicPlayer {
                 let result = try await source.read(force: forcePending)
                 guard !Task.isCancelled else { return }
                 forcePending = false
-                if let song = current, result.byID[song.id]?.url != song.url { stop() }
+                if let song = current, result.song(id: song.id)?.url != song.url { stop() }
                 catalog = result
                 let available = Set(result.byID.keys)
                 if var saved = pendingQueue {
@@ -141,9 +141,9 @@ final class MusicPlayer {
         load()
     }
 
-    func enqueue(_ song: Song, next: Bool) {
-        guard current != nil else { play([song]); return }
-        queue.enqueue(song.id, next: next)
+    func enqueue(_ songs: [Song], next: Bool) {
+        guard current != nil else { play(songs); return }
+        queue.enqueue(contentsOf: songs.map(\.id), next: next)
     }
 
     func remove(_ index: Int) { queue.remove(at: index) }

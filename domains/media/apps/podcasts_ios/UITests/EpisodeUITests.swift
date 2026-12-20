@@ -84,17 +84,24 @@ final class EpisodeUITests: XCTestCase {
         let app = openNightSky()
 
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch.tap()
-        row("Episode 5", in: app).press(forDuration: 1)
-        XCTAssertTrue(app.buttons["Play Next"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Play Last"].exists)
-        capture("26-play-next")
-        app.buttons["Play Next"].tap()
-        row("Episode 4", in: app).press(forDuration: 1)
-        app.buttons["Play Last"].tap()
-        row("Episode 3", in: app).press(forDuration: 1)
-        app.buttons["Play Next"].tap()
+        let miniPlayer = app.staticTexts["mini-player-title"]
+        XCTAssertTrue(miniPlayer.waitForExistence(timeout: 5))
 
-        app.staticTexts["mini-player-title"].tap()
+        let next = app.buttons["Play Next"]
+        let last = app.buttons["Play Last"]
+        row("Episode 5", in: app).press(forDuration: 1)
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        capture("26-play-next")
+        next.tap()
+        row("Episode 4", in: app).press(forDuration: 1)
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        last.tap()
+        row("Episode 3", in: app).press(forDuration: 1)
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        next.tap()
+
+        miniPlayer.tap()
         // The player's, not the tab bar's.
         XCTAssertTrue(app.buttons["player-up-next"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Skip Back 15 Seconds"].exists)

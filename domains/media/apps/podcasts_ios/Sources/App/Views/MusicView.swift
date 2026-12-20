@@ -91,6 +91,10 @@ struct MusicView: View {
                         }
                     }
                     .accessibilityIdentifier("music-group-\(group.id)")
+                    .contextMenu {
+                        Button("Play", systemImage: "play.fill") { music.play(group.songs) }
+                        QueueActions(music: music, songs: group.songs)
+                    }
                 }
                 .rowsOverBackground()
             }
@@ -145,6 +149,14 @@ private struct MusicCollection: View {
                     }
                     MusicTracks(music: music, songs: group.songs)
                 }
+                .toolbar {
+                    if music.current != nil {
+                        Menu("Queue Options", systemImage: "ellipsis.circle") {
+                            QueueActions(music: music, songs: group.songs)
+                        }
+                        .accessibilityIdentifier("music-queue-options")
+                    }
+                }
             } else {
                 ContentUnavailableView("No Longer Available", systemImage: "music.note")
             }
@@ -152,6 +164,22 @@ private struct MusicCollection: View {
         .navigationBarTitleDisplayMode(.inline)
         .tabBackground()
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
+    }
+}
+
+private struct QueueActions: View {
+    let music: MusicPlayer
+    let songs: [Song]
+
+    var body: some View {
+        if music.current != nil {
+            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                music.enqueue(songs, next: true)
+            }
+            Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") {
+                music.enqueue(songs, next: false)
+            }
+        }
     }
 }
 
@@ -178,14 +206,7 @@ private struct MusicTracks: View {
                 .accessibilityIdentifier("song-\(song.id)")
                 .contextMenu {
                     Button("Play", systemImage: "play.fill") { music.play(songs, at: index) }
-                    if music.current != nil {
-                        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                            music.enqueue(song, next: true)
-                        }
-                        Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") {
-                            music.enqueue(song, next: false)
-                        }
-                    }
+                    QueueActions(music: music, songs: [song])
                 }
             }
             .rowsOverBackground()
@@ -319,7 +340,7 @@ private struct MusicDetails: View {
                 Section("Up Next") {
                     if upcoming.isEmpty { Text("End of Queue").foregroundStyle(.secondary) }
                     ForEach(upcoming.indices, id: \.self) { index in
-                        if let song = music.catalog?.byID[upcoming[index]] {
+                        if let song = music.catalog?.song(id: upcoming[index]) {
                             Button { music.select(index) } label: {
                                 HStack {
                                     SongCover(song: song, size: 44)
