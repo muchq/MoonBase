@@ -9,7 +9,28 @@ extension MusicCatalog: SongLookup {
 }
 
 /// Capture the mix when queued so editing the sound machine cannot change it.
-public struct TimedMix: Equatable, Sendable {
+public struct TimedMix: Equatable, Sendable, Codable {
+    private enum CodingKeys: CodingKey { case white, pink, brown, duration }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let mix = try SoundMix([.white: values.decode(Float.self, forKey: .white),
+                                .pink: values.decode(Float.self, forKey: .pink),
+                                .brown: values.decode(Float.self, forKey: .brown)])
+        guard let preset = try TimedMix(mix, duration: values.decode(Double.self, forKey: .duration)) else {
+            throw DecodingError.dataCorruptedError(forKey: .duration, in: values, debugDescription: "Invalid timed mix")
+        }
+        self = preset
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(mix.level(.white), forKey: .white)
+        try values.encode(mix.level(.pink), forKey: .pink)
+        try values.encode(mix.level(.brown), forKey: .brown)
+        try values.encode(duration, forKey: .duration)
+    }
+
     public let mix: SoundMix
     public let duration: TimeInterval
 
@@ -20,7 +41,12 @@ public struct TimedMix: Equatable, Sendable {
     }
 }
 
-public enum PlayableItem: Equatable, Sendable {
+public enum PlayableItem: Equatable, Sendable, Codable {
+    var episodeID: Int64? {
+        if case let .episode(id) = self { return id }
+        return nil
+    }
+
     case episode(Int64)
     case song(UInt64)
     case sound(TimedMix)
@@ -81,6 +107,11 @@ public typealias MusicQueue = PlaybackQueue<UInt64>
 
 extension PlaybackQueue where Item == UInt64 {
     public var ids: [UInt64] { items }
+
+    public mutating func keepThroughCurrent() {
+        guard current != nil else { return }
+        items.removeSubrange((index + 1)...)
+    }
 
     public mutating func retainAvailable(_ available: Set<UInt64>) {
         guard let current, available.contains(current) else { self = MusicQueue(); return }

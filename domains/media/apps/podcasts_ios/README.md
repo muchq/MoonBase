@@ -64,13 +64,17 @@ open Music and grant access when ready. Only unprotected songs with asset URLs a
 Download missing tracks in Apple's Music app and pull to refresh. Library
 changes also refresh the catalog. Some downloads may still be inaccessible.
 
-Tap a song to start there or shuffle a collection. Hold a song to queue it.
-Tap the mini-player to seek, repeat, edit Up Next or return to podcasts.
-On relaunch the last visible tab returns. Songs resume paused with the saved
-position, repeat mode and queue, separate from saved episodes. Stop Music
-clears the saved song queue. A local index in Caches is reused while the
-library modification date matches. Pull to refresh to force a full scan.
-Revoking access clears the music index and queue on the next access check.
+Tap a song to start there or shuffle a collection. Hold a song, album,
+artist or playlist to play it next or last, even while listening to a podcast.
+Use **Up Next** to play, reorder or remove queued episodes and songs.
+Adding an episode during an album keeps the remaining tracks in order.
+Music repeat turns off when the queue becomes mixed.
+
+On relaunch the last visible tab returns. Songs resume paused at the saved
+position. Stop Music clears the active music session and leaves the shared
+queue intact. A local index in Caches is reused while the library modification
+date matches. Pull to refresh to force a full scan. Missing tracks are skipped
+after a successful scan.
 
 On a phone, check a downloaded album with the screen locked, skip from
 Control Center, and return to a paused episode. Simulator demo mode uses

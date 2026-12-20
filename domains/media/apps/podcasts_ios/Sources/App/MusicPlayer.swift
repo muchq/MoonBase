@@ -8,6 +8,8 @@ import UIKit
 final class MusicPlayer {
     let source: any MusicSource
     private let demo: Bool
+    private let episodes: Player
+    @ObservationIgnored var continueQueue: (() -> Bool)?
     private let library: Library
     @ObservationIgnored private var pendingQueue: MusicQueue?
     @ObservationIgnored private var pendingSeek: Double?
@@ -39,7 +41,8 @@ final class MusicPlayer {
     @ObservationIgnored private var resumeAfterCall = false
     @ObservationIgnored private var libraryAccess = MusicAccess()
 
-    init(demo: Bool, library: Library) {
+    init(demo: Bool, library: Library, episodes: Player) {
+        self.episodes = episodes
         self.library = library
         self.demo = demo
         source = demo ? DemoMusic() : DeviceMusic()
@@ -48,7 +51,7 @@ final class MusicPlayer {
     func restoreIfNeeded() {
         pendingQueue = library.savedMusicQueue()
         // Warm a previously used index even when the user starts on Podcasts.
-        if pendingQueue != nil ||
+        if pendingQueue != nil || episodes.hasQueuedSongs ||
             (try? library.tabs().contains(.music)) == true || (try? library.setting("music_opened")) == "1" {
             prepare()
         }
@@ -94,6 +97,7 @@ final class MusicPlayer {
             yieldToPodcast()
             try? library.setSetting("music_opened", to: nil)
             Task { await source.discard() }
+            // An unreadable library cannot confirm that queued songs were deleted.
             catalog = nil
             return
         }
@@ -115,6 +119,7 @@ final class MusicPlayer {
                     saved.retainAvailable(available)
                     queue = saved
                     if let song = current {
+                        if !episodes.pending.isEmpty { shareUpcoming() }
                         load(restoring: library.musicPosition(for: song))
                     } else {
                         library.saveMusicQueue(MusicQueue())
@@ -138,16 +143,36 @@ final class MusicPlayer {
         guard songs.indices.contains(index) else { return }
         let ids = songs.map(\.id)
         queue.start(shuffled ? ids.shuffled() : ids, at: index)
+        if !episodes.pending.isEmpty { shareUpcoming() }
         load()
     }
 
+    /// Preserve the current song and history when the queue becomes mixed.
+    func shareUpcoming() {
+        guard current != nil else { return }
+        let tail = Array(queue.upcoming)
+        if !tail.isEmpty {
+            episodes.enqueueSongs(tail, next: true)
+            queue.keepThroughCurrent()
+        }
+        queue.repeatMode = .off
+    }
+
     func enqueue(_ songs: [Song], next: Bool) {
-        guard current != nil else { play(songs); return }
-        queue.enqueue(contentsOf: songs.map(\.id), next: next)
+        let ids = songs.map(\.id)
+        if current != nil && episodes.pending.isEmpty {
+            queue.enqueue(contentsOf: ids, next: next)
+        } else {
+            episodes.enqueueSongs(ids, next: next)
+        }
     }
 
     func remove(_ index: Int) { queue.remove(at: index) }
-    func select(_ index: Int) { queue.select(index); load() }
+    func select(_ index: Int) {
+        queue.select(index)
+        if !episodes.pending.isEmpty { shareUpcoming() }
+        load()
+    }
 
     func cycleRepeat() {
         switch queue.repeatMode {
@@ -163,8 +188,17 @@ final class MusicPlayer {
     }
 
     func next(automatic: Bool = false) {
+        if sleepExpired() || (automatic && !playing) { return }
         if queue.advance(automatic: automatic) { load() }
+        else if continueQueue?() == true { return }
         else { pause(); seek(0) }
+    }
+
+    private func sleepExpired() -> Bool {
+        guard episodes.sleepRemaining == 0 else { return false }
+        episodes.cancelSleepTimer()
+        pause()
+        return true
     }
 
     private func clearItem() {
@@ -216,10 +250,10 @@ final class MusicPlayer {
         }
         player.replaceCurrentItem(with: item)
         progressObserver = player.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 5, preferredTimescale: 1), queue: .main
+            forInterval: CMTime(seconds: episodes.sleepTimer == nil ? 5 : 1, preferredTimescale: 1), queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                if self?.playing == true { self?.saveProgress() }
+                if let self, self.playing, !self.sleepExpired() { self.saveProgress() }
             }
         }
         coverTask = Task {
@@ -243,6 +277,8 @@ final class MusicPlayer {
 
     func resume() {
         guard current != nil else { return }
+        // A manual Play after the sleep deadline starts a new listening session.
+        if episodes.sleepRemaining == 0 { episodes.cancelSleepTimer() }
         if player.currentItem?.status == .failed { load(); return }
         do {
             try AudioSession.activate(music: true)
@@ -281,13 +317,14 @@ final class MusicPlayer {
     }
 
     func interrupted() {
-        guard playing else { return }
+        guard playing, !sleepExpired() else { return }
         pause()
         resumeAfterCall = true
     }
 
     func ended(shouldResume: Bool) {
-        if resumeAfterCall && shouldResume { resume() }
+        // An interruption ending is not an explicit Play.
+        if resumeAfterCall && shouldResume && !sleepExpired() { resume() }
         resumeAfterCall = false
     }
 }

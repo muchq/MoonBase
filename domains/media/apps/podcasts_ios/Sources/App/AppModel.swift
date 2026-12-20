@@ -102,7 +102,6 @@ final class AppModel {
         }
         musicSection = (try? library.setting("music_section")).flatMap(MusicSection.init(rawValue:)) ?? .albums
         selectedTab = library.lastTab()
-        music = MusicPlayer(demo: demo, library: library)
         backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
         folderOpacity = (try? library.folderOpacity()) ?? 1
         photoFraming = (try? library.photoFraming()) ?? PhotoFraming()
@@ -112,6 +111,7 @@ final class AppModel {
         values.isExcludedFromBackup = true
         try? downloadsDirectory.setResourceValues(values)
         player = Player(library: library, engine: engine)
+        music = MusicPlayer(demo: demo, library: library, episodes: player)
         let client = URLSessionClient()
         refresher = Refresher(library: library, client: client)
         fetcher = FeedFetcher(client: client)
@@ -140,6 +140,11 @@ final class AppModel {
             else { self.player.pause() }
         }
         music.changed = { [weak self] in self?.nowPlaying?.update() }
+        music.continueQueue = { [weak self] in
+            guard let self, self.player.nextQueued(music: self.music.catalog) != nil else { return false }
+            self.playQueued(at: 0)
+            return true
+        }
         music.restoreIfNeeded()
         reload()
         nowPlaying?.update()
@@ -575,6 +580,24 @@ final class AppModel {
     // MARK: playback
 
     /// From `position` for a transcript line; otherwise where it was left.
+    func enqueue(_ episode: Episode, next: Bool) {
+        music.shareUpcoming()
+        if next { player.playNext(episode) } else { player.playLast(episode) }
+    }
+
+    func playQueued(at index: Int) {
+        guard player.pending.indices.contains(index) else { return }
+        switch player.pending[index] {
+        case let .episode(id):
+            if let episode = try? library.episode(id: id) { play(episode) }
+        case let .song(id):
+            guard let song = music.catalog?.song(id: id) else { return }
+            music.play([song])
+            if music.current?.id == id { player.removeQueued(at: IndexSet(integer: index)) }
+        case .sound: break
+        }
+    }
+
     func play(_ episode: Episode, from position: TimeInterval? = nil) {
         startPlaying {
             if let position { try player.play(episode, from: position) } else { try player.play(episode) }
@@ -647,10 +670,11 @@ final class AppModel {
 
     func saveProgress() {
         music.saveProgress()
-        player.tick()
+        if music.current == nil { player.tick() }
     }
 
     private func tick() {
+        guard music.current == nil else { return }
         let wasPlayed = player.current?.isPlayed
         player.tick()
         if player.current?.isPlayed != wasPlayed { revision += 1 }
@@ -675,7 +699,7 @@ final class AppModel {
 
     private func didFinish() {
         guard music.current == nil else { return }
-        player.didFinish()
+        if let song = player.didFinish(music: music.catalog) { music.play([song]) }
         libraryChanged()
     }
 

@@ -150,12 +150,10 @@ private struct MusicCollection: View {
                     MusicTracks(music: music, songs: group.songs)
                 }
                 .toolbar {
-                    if music.current != nil {
-                        Menu("Queue Options", systemImage: "ellipsis.circle") {
-                            QueueActions(music: music, songs: group.songs)
-                        }
-                        .accessibilityIdentifier("music-queue-options")
+                    Menu("Queue Options", systemImage: "ellipsis.circle") {
+                        QueueActions(music: music, songs: group.songs)
                     }
+                    .accessibilityIdentifier("music-queue-options")
                 }
             } else {
                 ContentUnavailableView("No Longer Available", systemImage: "music.note")
@@ -172,13 +170,11 @@ private struct QueueActions: View {
     let songs: [Song]
 
     var body: some View {
-        if music.current != nil {
-            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                music.enqueue(songs, next: true)
-            }
-            Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") {
-                music.enqueue(songs, next: false)
-            }
+        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+            music.enqueue(songs, next: true)
+        }
+        Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") {
+            music.enqueue(songs, next: false)
         }
     }
 }
@@ -314,6 +310,7 @@ private struct MusicToggle: View {
 }
 
 private struct MusicDetails: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let music: MusicPlayer
     @State private var dragging: Double?
@@ -336,23 +333,13 @@ private struct MusicDetails: View {
                     .listRowBackground(Color.clear)
                     .id(song.id)
                 }
-                let upcoming = music.queue.upcoming
                 Section("Up Next") {
-                    if upcoming.isEmpty { Text("End of Queue").foregroundStyle(.secondary) }
-                    ForEach(upcoming.indices, id: \.self) { index in
-                        if let song = music.catalog?.song(id: upcoming[index]) {
-                            Button { music.select(index) } label: {
-                                HStack {
-                                    SongCover(song: song, size: 44)
-                                    SongTitle(song: song)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .onDelete { offsets in
-                        let start = music.queue.index + 1
-                        for offset in offsets.reversed() { music.remove(start + offset) }
+                    if !music.queue.upcoming.isEmpty {
+                        UpcomingTracks(music: music)
+                    } else if !model.player.pending.isEmpty {
+                        PendingRows()
+                    } else {
+                        Text("End of Queue").foregroundStyle(.secondary)
                     }
                 }
             }
@@ -392,6 +379,7 @@ private struct MusicDetails: View {
                     .foregroundStyle(music.queue.repeatMode == .off ? Color.secondary : Color.accentColor)
                     .frame(width: 44, height: 44)
             }
+            .disabled(!model.player.pending.isEmpty)
             .accessibilityLabel("Repeat")
             .accessibilityValue(String(describing: music.queue.repeatMode))
             Spacer()
@@ -408,5 +396,28 @@ private struct MusicDetails: View {
         }
         .font(.title2)
         .buttonStyle(.plain)
+    }
+}
+
+struct UpcomingTracks: View {
+    let music: MusicPlayer
+
+    var body: some View {
+        let upcoming = music.queue.upcoming
+        ForEach(upcoming.indices, id: \.self) { index in
+            if let song = music.catalog?.song(id: upcoming[index]) {
+                Button { music.select(index) } label: {
+                    HStack {
+                        SongCover(song: song, size: 44)
+                        SongTitle(song: song)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .onDelete { offsets in
+            let start = music.queue.index + 1
+            for offset in offsets.reversed() { music.remove(start + offset) }
+        }
     }
 }
