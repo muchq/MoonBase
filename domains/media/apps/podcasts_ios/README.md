@@ -1,6 +1,10 @@
-# podcasts_ios
+# TippyCasts
 
-iPhone podcast player. Plan and milestones: #1816.
+TippyCasts plays podcasts, local music, and timed sound mixes on iPhone
+(iOS 26 and later). Use [saved playlists](#saved-playlists) to combine all
+three, or jump to [timed mixes](#timed-mixes) and [local music](#local-music).
+
+## Architecture
 
 - `Sources/PodcastKit` — Foundation-only core: RSS and OPML parsing, the
   SQLite library (system SQLite, versioned migrations in `Library.migrations`),
@@ -24,37 +28,53 @@ iPhone podcast player. Plan and milestones: #1816.
   ahead, on refresh. Search matches every word, the last as a prefix from
   three characters. Without one, a downloaded episode can be transcribed on
   the phone (SpeechAnalyzer) when asked; the publisher's always replaces it.
+- [PlaybackQueue.swift](Sources/PodcastKit/PlaybackQueue.swift) defines the items
+  in Up Next. [Player.swift](Sources/PodcastKit/Player.swift) manages pending
+  items. [Library.swift](Sources/PodcastKit/Library.swift) stores saved playlists
+  separately so edits to the live queue leave the saved copy intact.
 - `Sources/App` — SwiftUI, `AVPlayer`, Now Playing and remote commands, and the
   background `URLSession` that moves download bytes.
-  No edit mode: rows drag to reorder, and a long press opens a row's actions
+  In the podcast library, drag rows to reorder them or long-press for actions
   (Move to Folder, Unsubscribe; Rename, Delete for a folder).
   iOS only.
 
 ## Testing
 
-```bash
-swift test                        # PodcastKit, on macOS or Linux (needs libsqlite3-dev)
-bazel test //domains/media/apps/podcasts_ios:PodcastKitTests   # macOS: simulator
-bazel build //domains/media/apps/podcasts_ios:Podcasts         # macOS
+Run the PodcastKit tests from the repository root with Swift 6.2 on
+macOS or Linux. On Debian or Ubuntu, install `libsqlite3-dev` first.
+
+```sh
+swift test --package-path domains/media/apps/podcasts_ios
 ```
 
-`test-ios` (`ios.yml`, via `ci.sh`) runs all three on macOS when this directory
-changes. `PodcastsUITests` (`podcasts-ios-ui.yml`) launches the app with
-`-demo` — a throwaway library seeded by `DemoLibrary`, no network — and
-`-noAnimations`, and uploads its screenshots as the `podcasts-ios-screenshots` artifact. No CI job runs `swift test` on Linux, so the `CSQLite` module map is
-checked only locally.
+The Linux run also exercises the `CSQLite` module map. If the Swift 6.2
+Debian toolchain reports an undefined reference to `swift::threading::fatal`
+in `libswiftObservation.so`, append `-Xlinker --allow-shlib-undefined` for
+that local test run only. This defers shared library symbol checks to runtime.
 
-`Info.plist` allows arbitrary loads: feeds and enclosures are still served over
-plain `http` (one in the author's own subscriptions), and App Review will ask
-why.
+On macOS, [ci.sh](ci.sh) shows the Bazel commands and simulator flags for
+building TippyCasts and running PodcastKitTests. The
+[iOS workflow](../../../../.github/workflows/ios.yml) runs the script with
+Xcode and the selected simulator runtime.
 
-`Tests/PodcastKitTests/FixtureFeeds.swift` is a frozen excerpt of five real
-feeds. To check a full OPML export without committing it:
-`PODCASTS_LOCAL_OPML=/path/to/export.opml swift test --filter OPMLTests`.
+The [UI test workflow](../../../../.github/workflows/podcasts-ios-ui.yml)
+runs `PodcastsUITests` with a temporary library (`-demo`) and animations
+disabled (`-noAnimations`).
+Download the `podcasts-ios-screenshots` artifact to inspect the simulator screens.
+
+`Tests/PodcastKitTests/FixtureFeeds.swift` contains excerpts from five real
+feeds. To check a full OPML export locally, set `PODCASTS_LOCAL_OPML` to its absolute
+path. Keep the export out of version control.
+
+```sh
+PODCASTS_LOCAL_OPML=/path/to/export.opml swift test --package-path domains/media/apps/podcasts_ios --filter OPMLTests
+```
 
 ## Release
 
-TestFlight via `release-podcasts-ios.yml`; setup in [`docs/RELEASE.md`](docs/RELEASE.md).
+See the [TestFlight release guide](docs/RELEASE.md) for setup and checks.
+`Info.plist` allows plain HTTP because some feeds and episode downloads still
+use it. Explain that exception during App Review.
 
 ## Saved playlists
 

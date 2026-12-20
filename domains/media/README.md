@@ -1,6 +1,19 @@
-# media
+# Media
 
-Apps for listening and watching.
+## [TippyCasts](apps/podcasts_ios/README.md)
 
-- **[`apps/podcasts_ios`](apps/podcasts_ios)** — an iPhone podcast player
-  (iOS 26+). Tracking issue: #1816.
+TippyCasts is an iPhone audio player for iOS 26 and later. Follow podcasts,
+download episodes, search transcripts, and play music stored on the device.
+
+**Up Next** combines episodes, songs, and timed sound mixes. For example, queue a
+song, a podcast episode, and 15 minutes of pink noise. Save the queue as a
+playlist to replay it later. Clearing Up Next leaves the current item and saved
+playlists intact.
+
+- Open **Playlists** from the music-list button in **Up Next**.
+- Pin **Music** or **Playlists** in **Settings → Tab Bar**. Hidden tabs remain
+  available from the Podcasts menu.
+
+See the [app guide](apps/podcasts_ios/README.md) for playback and testing,
+the [release guide](apps/podcasts_ios/docs/RELEASE.md) for TestFlight, and
+[issue #1816](https://github.com/muchq/MoonBase/issues/1816) for the project plan.
