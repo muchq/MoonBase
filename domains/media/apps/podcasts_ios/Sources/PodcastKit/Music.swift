@@ -99,16 +99,22 @@ public struct MusicCatalog: Sendable {
         return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
     }
 
+    // Swap the comparator arguments instead of reversing the result, so
+    // reversing a primary key never reverses the names within a tie.
+    private func ordered<T>(_ values: [T], reversed: Bool, by before: (T, T) -> Bool) -> [T] {
+        values.sorted { reversed ? before($1, $0) : before($0, $1) }
+    }
+
     // Stable sorts retain the index's localized name order for equal keys.
-    public func songs(sortedBy sort: MusicSort) -> [Song] {
+    public func songs(sortedBy sort: MusicSort, reversed: Bool = false) -> [Song] {
         switch sort {
-        case .recent: songs.sorted { $0.dateAdded > $1.dateAdded }
-        case .artist: songs.sorted { $0.artist.localizedStandardCompare($1.artist) == .orderedAscending }
-        case .name, .count: songs
+        case .recent: ordered(songs, reversed: reversed) { $0.dateAdded > $1.dateAdded }
+        case .artist: ordered(songs, reversed: reversed) { $0.artist.localizedStandardCompare($1.artist) == .orderedAscending }
+        case .name, .count: reversed ? Array(songs.reversed()) : songs
         }
     }
 
-    public func groups(in section: MusicSection, sortedBy sort: MusicSort = .name) -> [SongGroup] {
+    public func groups(in section: MusicSection, sortedBy sort: MusicSort = .name, reversed: Bool = false) -> [SongGroup] {
         let groups = switch section {
         case .albums: albums
         case .artists: artists
@@ -116,10 +122,10 @@ public struct MusicCatalog: Sendable {
         case .songs: [SongGroup]()
         }
         switch sort {
-        case .name: return groups
-        case .recent: return groups.sorted { $0.newestAddition > $1.newestAddition }
-        case .artist: return groups.sorted { $0.albumArtist.localizedStandardCompare($1.albumArtist) == .orderedAscending }
-        case .count: return groups.sorted { $0.songs.count > $1.songs.count }
+        case .name: return reversed ? Array(groups.reversed()) : groups
+        case .recent: return ordered(groups, reversed: reversed) { $0.newestAddition > $1.newestAddition }
+        case .artist: return ordered(groups, reversed: reversed) { $0.albumArtist.localizedStandardCompare($1.albumArtist) == .orderedAscending }
+        case .count: return ordered(groups, reversed: reversed) { $0.songs.count > $1.songs.count }
         }
     }
 }
@@ -196,6 +202,17 @@ extension Library {
     public func setMusicSort(_ sort: MusicSort, for section: MusicSection) {
         guard section.sorts.contains(sort) else { return }
         try? setSetting(section.sortKey, to: sort.rawValue)
+    }
+
+    public func reversedMusicSorts(for section: MusicSection) -> Set<MusicSort> {
+        let saved = (try? setting(section.sortKey + "_reversed")) ?? ""
+        let values = saved.split(separator: ",").compactMap { MusicSort(rawValue: String($0)) }
+        return Set(values).intersection(section.sorts)
+    }
+
+    public func setReversedMusicSorts(_ sorts: Set<MusicSort>, for section: MusicSection) {
+        let values = section.sorts.filter(sorts.contains).map(\.rawValue)
+        try? setSetting(section.sortKey + "_reversed", to: values.isEmpty ? nil : values.joined(separator: ","))
     }
 
     public func lastTab() -> AppTab {

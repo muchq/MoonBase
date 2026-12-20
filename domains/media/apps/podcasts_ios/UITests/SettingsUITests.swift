@@ -157,6 +157,16 @@ final class SettingsUITests: XCTestCase {
         golden.tap()
         XCTAssertTrue(app.buttons["music-player"].waitForExistence(timeout: 8))
         sort.tap()
+        let oldest = app.buttons["Oldest First"].firstMatch
+        XCTAssertTrue(oldest.waitForExistence(timeout: 5))
+        capture("57-sort-direction")
+        oldest.tap()
+        let blue = app.buttons["song-6"]
+        XCTAssertTrue(waitUntil { blue.exists && afterglow.exists && blue.frame.minY < afterglow.frame.minY })
+        capture("58-oldest-first")
+
+        // Name keeps its own A to Z setting. Playback follows the original newest-first queue.
+        sort.tap()
         XCTAssertTrue(app.buttons["Name"].waitForExistence(timeout: 5))
         app.buttons["Name"].tap()
         XCTAssertTrue(waitUntil { afterglow.exists && golden.exists && afterglow.frame.minY < golden.frame.minY })

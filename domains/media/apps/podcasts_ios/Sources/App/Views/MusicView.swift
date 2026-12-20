@@ -2,6 +2,19 @@ import MediaPlayer
 import PodcastKit
 import SwiftUI
 
+private extension MusicSort {
+    // Keep the original raw values for preferences written by 0.1.41.
+    var title: String { self == .count ? "Song Count" : rawValue }
+
+    func direction(reversed: Bool) -> String {
+        switch self {
+        case .name, .artist: reversed ? "Z to A" : "A to Z"
+        case .recent: reversed ? "Oldest First" : "Newest First"
+        case .count: reversed ? "Fewest Songs" : "Most Songs"
+        }
+    }
+}
+
 struct MusicView: View {
     @Environment(AppModel.self) private var model
     private var section: MusicSection { model.musicSection }
@@ -12,6 +25,8 @@ struct MusicView: View {
         let catalogID: UUID
         let section: MusicSection
         let sort: MusicSort
+        let reversed: Bool
+        var usesIndex: Bool { sort == .name && !reversed }
     }
 
     private struct Listing: Sendable {
@@ -21,8 +36,8 @@ struct MusicView: View {
 
         init(_ catalog: MusicCatalog, order: Order) {
             self.order = order
-            songs = order.section == .songs ? catalog.songs(sortedBy: order.sort) : []
-            groups = catalog.groups(in: order.section, sortedBy: order.sort)
+            songs = order.section == .songs ? catalog.songs(sortedBy: order.sort, reversed: order.reversed) : []
+            groups = catalog.groups(in: order.section, sortedBy: order.sort, reversed: order.reversed)
         }
     }
 
@@ -76,10 +91,11 @@ struct MusicView: View {
 
     private func browser(_ catalog: MusicCatalog) -> some View {
         @Bindable var model = model
-        let order = Order(catalogID: catalog.id, section: section, sort: model.musicSort)
+        let order = Order(catalogID: catalog.id, section: section, sort: model.musicSort,
+                          reversed: model.musicSortReversed)
         // The index already has name order. Other sorts run once per change,
         // independently of search text, artwork and player updates.
-        let rows = order.sort == .name ? Listing(catalog, order: order) : listing
+        let rows = order.usesIndex ? Listing(catalog, order: order) : listing
         return List {
             Section {
                 Picker("Browse", selection: $model.musicSection) {
@@ -102,16 +118,22 @@ struct MusicView: View {
             Menu("Sort Music", systemImage: "arrow.up.arrow.down") {
                 Picker("Sort by", selection: $model.musicSort) {
                     ForEach(section.sorts, id: \.self) { sort in
-                        Text(sort.rawValue).tag(sort)
+                        Text(sort.title).tag(sort)
                     }
                 }
                 .pickerStyle(.inline)
+                Divider()
+                Picker("Direction", selection: $model.musicSortReversed) {
+                    Text(order.sort.direction(reversed: false)).tag(false)
+                    Text(order.sort.direction(reversed: true)).tag(true)
+                }
+                .pickerStyle(.inline)
             }
-            .accessibilityValue(model.musicSort.rawValue)
+            .accessibilityValue("\(order.sort.title), \(order.sort.direction(reversed: order.reversed))")
             .accessibilityIdentifier("music-sort")
         }
         .task(id: order) {
-            guard order.sort != .name else { listing = nil; return }
+            guard !order.usesIndex else { listing = nil; return }
             let result = await Task.detached(priority: .userInitiated) {
                 Listing(catalog, order: order)
             }.value

@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.42", notes: [
+            "Reverse any Music sort. Each section remembers your direction for each sort.",
+        ]),
         Release(version: "0.1.41", notes: [
             "Sort Music by name or recently added, by artist for albums and songs, or by song count for artists and playlists. Each section remembers its order.",
         ]),

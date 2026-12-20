@@ -77,3 +77,44 @@ final class MusicSortTests: XCTestCase {
         XCTAssertEqual(reopened.musicSort(for: .playlists), .count)
     }
 }
+
+extension MusicSortTests {
+    func testReversingSongsKeepsTiedArtistsAndDatesInNameOrder() {
+        let music = catalog
+        XCTAssertEqual(music.songs(sortedBy: .name, reversed: true).map(\.id), [1, 2, 4, 3])
+        XCTAssertEqual(music.songs(sortedBy: .recent, reversed: true).map(\.id), [4, 1, 3, 2])
+        XCTAssertEqual(music.songs(sortedBy: .artist, reversed: true).map(\.id), [4, 3, 1, 2])
+        XCTAssertEqual(music.songs(sortedBy: .name).map(\.id), [3, 4, 2, 1])
+    }
+
+    func testReversingCollectionsLeavesTrackOrderAndDuplicatesAlone() {
+        let music = catalog
+        XCTAssertEqual(music.groups(in: .albums, sortedBy: .name, reversed: true).map(\.id), [10, 2, 1])
+        XCTAssertEqual(music.groups(in: .albums, sortedBy: .recent, reversed: true).map(\.id), [1, 10, 2])
+        let albums = music.groups(in: .albums, sortedBy: .artist, reversed: true)
+        XCTAssertEqual(albums.map(\.id), [2, 1, 10])
+        XCTAssertEqual(albums.first?.songs.map(\.id), [1, 2])
+        let artists = music.groups(in: .artists, sortedBy: .count, reversed: true)
+        XCTAssertEqual(artists.map(\.name), ["A", "C", "B"])
+        let playlists = music.groups(in: .playlists, sortedBy: .count, reversed: true)
+        XCTAssertEqual(playlists.map(\.name), ["A", "B", "Z"])
+        XCTAssertEqual(playlists.last?.songs.map(\.id), [3, 1, 3])
+    }
+
+    func testDirectionsAreIndependentOfSelectedSortAndSection() throws {
+        let db = try Database(path: ":memory:")
+        let library = try Library(database: db)
+        try library.setSetting("music_sort_playlists", to: "Most Songs")
+        XCTAssertEqual(library.musicSort(for: .playlists), .count)
+        XCTAssertTrue(library.reversedMusicSorts(for: .playlists).isEmpty)
+        library.setReversedMusicSorts([.recent, .artist, .count], for: .songs)
+        library.setReversedMusicSorts([.count], for: .playlists)
+        library.setMusicSort(.name, for: .songs)
+        let reopened = try Library(database: db)
+        XCTAssertEqual(reopened.reversedMusicSorts(for: .songs), [.recent, .artist])
+        XCTAssertEqual(reopened.reversedMusicSorts(for: .playlists), [.count])
+        XCTAssertTrue(reopened.reversedMusicSorts(for: .albums).isEmpty)
+        reopened.setReversedMusicSorts([], for: .songs)
+        XCTAssertTrue(library.reversedMusicSorts(for: .songs).isEmpty)
+    }
+}
