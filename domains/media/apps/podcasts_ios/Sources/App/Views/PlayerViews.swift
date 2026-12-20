@@ -11,7 +11,9 @@ struct MiniPlayer: View {
     @ScaledMetric(relativeTo: .title3) private var playSize: CGFloat = 40
 
     var body: some View {
-        if let song = model.music.current {
+        if let item = model.queuedSound.current {
+            QueuedSoundBar(item: item, sound: model.queuedSound)
+        } else if let song = model.music.current {
             MusicBar(music: model.music, song: song)
         } else if let episode = model.player.current {
             HStack(spacing: 4) {
@@ -264,7 +266,7 @@ struct UpNextView: View {
         .overlay {
             if empty {
                 ContentUnavailableView("Nothing Up Next", systemImage: "list.bullet",
-                                       description: Text("Touch and hold an episode, song or album to queue it."))
+                                       description: Text("Hold an episode, song or album, or queue a mix from Sound."))
             }
         }
         .navigationTitle("Up Next")
@@ -312,7 +314,8 @@ struct PendingRows: View {
                     } else {
                         Text(model.music.loading ? "Loading song…" : "Song unavailable")
                     }
-                case .sound: Text("Sound")
+                case let .sound(item):
+                    Label("\(item.title) · \(Clock.format(item.duration))", systemImage: "waveform")
                 }
             }
             .tint(.primary)
@@ -321,5 +324,41 @@ struct PendingRows: View {
         .onDelete { model.player.removeQueued(at: $0) }
         .onMove { model.player.moveUpNext(from: $0, to: $1) }
         .rowsOverBackground()
+    }
+}
+
+private struct QueuedSoundBar: View {
+    let item: TimedMix
+    let sound: QueuedSound
+
+    var body: some View {
+        HStack {
+            Image(systemName: "waveform")
+            VStack(alignment: .leading) {
+                Text(item.title).font(.headline).lineLimit(1)
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(Clock.format(sound.remaining.rounded(.up))).monospacedDigit()
+                }
+            }
+            Spacer()
+            Button {
+                if sound.isPlaying { sound.pause() } else { sound.resume() }
+            } label: {
+                Image(systemName: sound.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.largeTitle)
+            }
+            .accessibilityLabel(sound.isPlaying ? "Pause Mix" : "Resume Mix")
+            .accessibilityIdentifier("queued-sound-toggle")
+            Button { sound.next() } label: {
+                Image(systemName: "forward.fill").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Next Item")
+            .accessibilityIdentifier("queued-sound-next")
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .padding(.horizontal)
+        .padding(.bottom, 4)
     }
 }

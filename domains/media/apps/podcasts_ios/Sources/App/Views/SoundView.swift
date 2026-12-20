@@ -5,6 +5,8 @@ import SwiftUI
 struct SoundView: View {
     @Environment(AppModel.self) private var model
 
+    @State private var minutes = 15
+
     var body: some View {
         let sound = model.sound
         List {
@@ -36,7 +38,8 @@ struct SoundView: View {
             Section {
                 SoundTimerMenu()
                 Button {
-                    sound.isPlaying ? sound.stop() : sound.play()
+                    if sound.isPlaying { sound.stop() }
+                    else { model.queuedSound.stop(); sound.play() }
                 } label: {
                     Label(sound.isPlaying ? "Stop" : "Play", systemImage: sound.isPlaying ? "stop.fill" : "play.fill")
                         .font(.title2.weight(.semibold))
@@ -51,6 +54,23 @@ struct SoundView: View {
                     Text("The timer fades out the mix over the last minute. Podcasts keep playing.")
                 }
             }
+            .rowsOverBackground()
+            Section("Add to Up Next") {
+                Picker("Duration", selection: $minutes) {
+                    ForEach([1, 5, 10] + SoundTimer.minutes, id: \.self) { length in
+                        Text(length == 1 ? "1 minute" : "\(length) minutes").tag(length)
+                    }
+                }
+                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                    model.enqueueSound(minutes: minutes, next: true)
+                }
+                .accessibilityIdentifier("sound-next")
+                Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") {
+                    model.enqueueSound(minutes: minutes, next: false)
+                }
+                .accessibilityIdentifier("sound-last")
+            }
+            .disabled(sound.mix.isSilent)
             .rowsOverBackground()
         }
         .tabBackground()

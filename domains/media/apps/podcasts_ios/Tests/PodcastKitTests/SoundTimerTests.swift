@@ -1,5 +1,5 @@
 import Foundation
-import PodcastKit
+@testable import PodcastKit
 import XCTest
 
 /// The sound machine's timer: full volume, then a minute's fade to silence, then stop.
@@ -130,4 +130,98 @@ private final class RecordingOutput: SoundOutput {
     func setGain(_ gain: Float) { self.gain = gain }
     func start() { starts.append(gain) }
     func pause() {}
+}
+
+final class QueuedSoundTests: PlayerFixture {
+    @MainActor
+    func testEpisodeHandsOffToPresetOnceAndKeepsFollowingEpisode() async throws {
+        var clock = Date()
+        let sound = QueuedSound(library: library, output: RecordingOutput(), now: { clock })
+        let item = try XCTUnwrap(TimedMix(SoundMix([.pink: 0.4]), duration: 60))
+        var ends = 0
+        sound.finished = { ends += 1 }
+        try player.play(a)
+        player.playLast(b)
+        player.enqueueSound(item, next: true)
+        XCTAssertEqual(makePlayer().pending, [.sound(item), .episode(b.id)])
+        player.didFinish(playSound: {
+            XCTAssertEqual(self.player.pending.first, .sound($0), "mix stays queued until play starts")
+            sound.play($0)
+        })
+        XCTAssertTrue(sound.isPlaying)
+        XCTAssertEqual(player.pending, [.episode(b.id)])
+        clock += 20
+        sound.interruptionBegan()
+        clock += 100
+        sound.interruptionEnded(shouldResume: false)
+        XCTAssertFalse(sound.isPlaying, "iOS said not to resume")
+        XCTAssertEqual(sound.remaining, 40)
+        sound.resume()
+        XCTAssertEqual(sound.remaining, 40)
+        clock += 40
+        sound.tick()
+        sound.tick()
+        XCTAssertEqual(ends, 1)
+        XCTAssertNil(sound.current)
+        XCTAssertEqual(player.nextQueued(music: nil), .episode(b.id))
+    }
+
+    @MainActor
+    func testPlayLastAppendsBehindAnExistingEpisode() throws {
+        let item = try XCTUnwrap(TimedMix(SoundMix([.brown: 0.5]), duration: 15 * 60))
+        try player.play(a)
+        player.playLast(b)
+        player.enqueueSound(item, next: false)
+        XCTAssertEqual(player.pending, [.episode(b.id), .sound(item)])
+        XCTAssertEqual(item.duration, 900)
+    }
+
+    @MainActor
+    func testResumeAfterSpentSleepTimerKeepsPlaying() async throws {
+        var clock = Date()
+        var sleepLeft: TimeInterval? = 0
+        let sound = QueuedSound(library: library, output: RecordingOutput(), now: { clock })
+        sound.sleepExpired = {
+            guard sleepLeft == 0 else { return false }
+            sleepLeft = nil
+            return true
+        }
+        let item = try XCTUnwrap(TimedMix(SoundMix([.white: 1]), duration: 60))
+        sound.play(item)
+        sound.pause()
+        XCTAssertNil(sleepLeft)
+        sleepLeft = 0
+        sound.resume()
+        XCTAssertTrue(sound.isPlaying)
+        XCTAssertNil(sleepLeft)
+        clock += 5
+        sound.tick()
+        XCTAssertTrue(sound.isPlaying)
+        XCTAssertEqual(sound.remaining, 55, accuracy: 0.01)
+        let restored = QueuedSound(library: library, output: RecordingOutput())
+        XCTAssertEqual(restored.remaining, 55, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testSleepAndPauseKeepTheRemainingMixAcrossLaunches() async throws {
+        var clock = Date()
+        let sound = QueuedSound(library: library, output: RecordingOutput(), now: { clock })
+        let item = try XCTUnwrap(TimedMix(SoundMix([.white: 1]), duration: 60))
+        try player.play(a)
+        player.enqueueSound(item, next: false)
+        player.sleepAtEndOfEpisode()
+        player.didFinish(playSound: { _ in XCTFail("End of episode must not start sound") })
+        XCTAssertEqual(player.pending, [.sound(item)])
+        sound.play(item)
+        sound.sleepExpired = { true }
+        clock += 15
+        sound.tick()
+        XCTAssertFalse(sound.isPlaying)
+        let restored = QueuedSound(library: library, output: RecordingOutput())
+        XCTAssertEqual(restored.remaining, 45)
+        XCTAssertEqual(restored.current, item)
+        XCTAssertFalse(restored.isPlaying)
+        restored.stop()
+        XCTAssertNil(QueuedSound(library: library, output: RecordingOutput()).current)
+    }
 }

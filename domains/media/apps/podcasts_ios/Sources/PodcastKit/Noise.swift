@@ -69,7 +69,7 @@ public struct SoundMix: Equatable, Sendable {
 
     public mutating func set(_ color: NoiseColor, to level: Float) {
         // A level read back from a damaged setting can be NaN, which min/max pass through.
-        levels[color] = level.isFinite ? min(max(level, Self.levels.lowerBound), Self.levels.upperBound) : 0
+        levels[color] = level.isFinite && level > 0 ? min(level, Self.levels.upperBound) : nil
     }
 
     public var isSilent: Bool { NoiseColor.allCases.allSatisfy { level($0) == 0 } }
