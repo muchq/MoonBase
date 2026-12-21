@@ -7,6 +7,10 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.48", notes: [
+            "Transcript search shows one result per episode, with how often it matches and its best lines. Tap the episode to open it, or a line to play from there.",
+            "Search one podcast's transcripts from the ⋯ menu on its page.",
+        ]),
         Release(version: "0.1.47", notes: [
             "Turn on Random Pastel Backgrounds in Settings for all podcasts. Choose Always or Never in Podcast Settings for exceptions.",
         ]),

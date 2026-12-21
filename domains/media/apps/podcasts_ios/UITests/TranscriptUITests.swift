@@ -22,6 +22,9 @@ final class TranscriptUITests: XCTestCase {
         field.typeText("telescope")
         XCTAssertTrue(containing("your first telescope", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(containing("looking through a telescope backwards", in: app).exists, "across podcasts")
+        let episode = app.buttons.matching(NSPredicate(format: "identifier == 'transcript-episode' AND label CONTAINS 'Night Sky'")).firstMatch
+        XCTAssertTrue(episode.exists, "hits are grouped under their episode")
+        XCTAssertTrue(episode.label.contains("1 match"), episode.label)
         capture("09-transcript-search")
 
         containing("your first telescope", in: app).tap()
@@ -38,6 +41,31 @@ final class TranscriptUITests: XCTestCase {
         XCTAssertTrue(containing("A six-inch Dobsonian", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(containing("Maya", in: app).exists, "speakers are shown")
         capture("10-transcript")
+    }
+
+    /// The podcast page searches only that podcast, and an episode's
+    /// result opens the episode rather than playing it.
+    func testAPodcastsPageSearchesOnlyItsTranscripts() {
+        let app = launch()
+        let show = containing("Night Sky", in: app)
+        XCTAssertTrue(show.waitForExistence(timeout: 10))
+        show.tap()
+        XCTAssertTrue(app.buttons["podcast-menu"].waitForExistence(timeout: 5))
+        app.buttons["podcast-menu"].tap()
+        app.buttons["Search Transcripts"].tap()
+        let field = app.searchFields["Words from Night Sky"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("telescope")
+        XCTAssertTrue(containing("your first telescope", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(containing("telescope backwards", in: app).exists, "only this podcast")
+        capture("72-podcast-transcript-search")
+
+        let episode = app.buttons.matching(identifier: "transcript-episode").firstMatch
+        XCTAssertTrue(episode.exists)
+        episode.tap()
+        XCTAssertTrue(app.otherElements["episode-sheet"].waitForExistence(timeout: 5), "the episode opens")
+        XCTAssertFalse(app.staticTexts["mini-player-title"].exists, "nothing plays")
     }
 
     /// The seeded demo library, animations off.

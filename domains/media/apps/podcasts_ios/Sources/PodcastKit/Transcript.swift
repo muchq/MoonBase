@@ -61,6 +61,17 @@ public struct TranscriptHit: Equatable, Hashable, Sendable {
     public var text: String
 }
 
+/// One episode's transcript matches: how many lines match, and the best few.
+public struct EpisodeMatches: Equatable, Hashable, Sendable {
+    public var episodeID: Int64
+    public var podcastID: Int64
+    public var episodeTitle: String
+    public var podcastTitle: String
+    public var count: Int
+    /// Best first.
+    public var lines: [TranscriptHit]
+}
+
 /// WebVTT and SubRip, told apart by nothing: both are blocks of a timing
 /// line and text, which is all that is read.
 public enum TranscriptParser {

@@ -616,9 +616,9 @@ final class AppModel {
 
     /// Off the main actor: a common word across many transcripts takes a
     /// noticeable fraction of a second.
-    func searchTranscripts(_ query: String) async -> [TranscriptHit] {
+    func searchTranscripts(_ query: String, podcastID: Int64? = nil) async -> [EpisodeMatches] {
         let library = library
-        return await Task.detached { (try? library.searchTranscripts(query)) ?? [] }.value
+        return await Task.detached { (try? library.searchEpisodes(query, podcastID: podcastID)) ?? [] }.value
     }
 
     /// Queued downloads too: the transcript doesn't wait for the audio.

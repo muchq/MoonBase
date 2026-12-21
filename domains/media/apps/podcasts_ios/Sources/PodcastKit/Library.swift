@@ -578,6 +578,43 @@ public final class Library: @unchecked Sendable {
         }
     }
 
+    /// The same matching as `searchTranscripts`, grouped by episode so a
+    /// common word can't fill the results from one episode. Episodes with
+    /// more matching lines come first, then the one with the better best line.
+    public func searchEpisodes(_ query: String, podcastID: Int64? = nil, limit: Int = 25, lines: Int = 2) throws -> [EpisodeMatches] {
+        guard let match = Self.matchExpression(query) else { return [] }
+        let rows = try db.query("""
+            WITH hit AS (
+                SELECT cue.episode_id, cue.start, cue.text, cue_text.rank AS score
+                FROM cue_text JOIN cue ON cue.id = cue_text.rowid
+                WHERE cue_text MATCH ?
+            ), ranked AS (
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY episode_id ORDER BY score, start) AS n,
+                       COUNT(*) OVER (PARTITION BY episode_id) AS hits,
+                       MIN(score) OVER (PARTITION BY episode_id) AS best
+                FROM hit
+            )
+            SELECT ranked.*, episode.podcast_id, episode.title AS episode_title, podcast.title AS podcast_title
+            FROM ranked JOIN episode ON episode.id = ranked.episode_id JOIN podcast ON podcast.id = episode.podcast_id
+            WHERE n <= ? AND (? IS NULL OR episode.podcast_id = ?)
+            ORDER BY hits DESC, best, episode_id, n
+            """, [.text(match), .int(Int64(lines)), podcastID.map(SQLValue.int) ?? .null, podcastID.map(SQLValue.int) ?? .null])
+        var found: [EpisodeMatches] = []
+        for row in rows {
+            let hit = TranscriptHit(episodeID: row.int("episode_id")!, podcastID: row.int("podcast_id")!,
+                                    episodeTitle: row.string("episode_title")!, podcastTitle: row.string("podcast_title")!,
+                                    start: row.double("start")!, text: row.string("text")!)
+            if found.last?.episodeID == hit.episodeID {
+                found[found.count - 1].lines.append(hit)
+            } else {
+                guard found.count < limit else { break }
+                found.append(EpisodeMatches(episodeID: hit.episodeID, podcastID: hit.podcastID, episodeTitle: hit.episodeTitle,
+                                            podcastTitle: hit.podcastTitle, count: Int(row.int("hits")!), lines: [hit]))
+            }
+        }
+        return found
+    }
+
     /// Letters and digits only, each word quoted, so FTS5 syntax in a query
     /// is only text. Nil when nothing searchable is left.
     static func matchExpression(_ query: String) -> String? {

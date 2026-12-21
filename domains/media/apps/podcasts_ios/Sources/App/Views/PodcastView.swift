@@ -8,6 +8,7 @@ struct PodcastView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var pastel: Int?
     @State private var settingsOpen = false
+    @State private var searching = false
 
     var body: some View {
         // Reading these re-runs the query after any library write.
@@ -69,6 +70,7 @@ struct PodcastView: View {
         .toolbar {
             Menu {
                 Button("Podcast Settings…", systemImage: "slider.horizontal.3") { settingsOpen = true }
+                Button("Search Transcripts", systemImage: "text.magnifyingglass") { searching = true }
                 MoveToFolderMenu(podcast: latest)
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -77,6 +79,7 @@ struct PodcastView: View {
             .accessibilityIdentifier("podcast-menu")
         }
         .sheet(isPresented: $settingsOpen) { PodcastSettingsView(podcast: latest) }
+        .navigationDestination(isPresented: $searching) { TranscriptSearchView(podcast: latest) }
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
     }
 }

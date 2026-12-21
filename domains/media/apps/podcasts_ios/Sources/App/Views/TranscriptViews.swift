@@ -188,13 +188,16 @@ private struct CueRow: View {
     }
 }
 
-/// What was said, across every stored transcript. A hit plays from its line.
+/// What was said, across every stored transcript or one podcast's. Results
+/// are episodes: the episode opens, and each line under it plays from there.
 struct TranscriptSearchView: View {
     @Environment(AppModel.self) private var model
+    var podcast: Podcast?
     @State private var query = ""
-    @State private var hits: [TranscriptHit] = []
+    @State private var found: [EpisodeMatches] = []
     /// Never let a tap start playback from a previous query.
     @State private var searched = ""
+    @State private var opened: Episode?
 
     var body: some View {
         List {
@@ -203,49 +206,79 @@ struct TranscriptSearchView: View {
                     Text("Search what was said in episodes with transcripts.").foregroundStyle(.secondary)
                 } else if searched != query {
                     ProgressView("Searching transcripts…")
-                } else if hits.isEmpty {
+                } else if found.isEmpty {
                     Text("No matches.").foregroundStyle(.secondary)
-                }
-                ForEach(query.isEmpty || searched != query ? [] : hits, id: \.self) { hit in
-                    Button { model.play(hit) } label: { TranscriptHitRow(hit: hit) }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Plays from this line")
                 }
             }
             .rowsOverBackground()
+            ForEach(query.isEmpty || searched != query ? [] : found, id: \.episodeID) { matches in
+                // A row, not a section header: headers draw their text greyed.
+                Section {
+                    Button { opened = model.episode(id: matches.episodeID) } label: { EpisodeMatchesHeader(matches: matches) }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("transcript-episode")
+                        .accessibilityHint("Opens episode details")
+                        .listRowSeparator(.hidden)
+                    ForEach(matches.lines, id: \.self) { hit in
+                        Button { model.play(hit) } label: { TranscriptLine(hit: hit) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Plays from this line")
+                    }
+                }
+                .rowsOverBackground()
+            }
         }
         .listStyle(.plain)
         .tabBackground()
-        .navigationTitle("Transcripts")
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Words from an episode")
+        .navigationTitle(podcast == nil ? "Transcripts" : "Search Transcripts")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: podcast.map { "Words from \($0.title)" } ?? "Words from an episode")
         .autocorrectionDisabled()
         .task(id: query) {
             // Typing cancels the previous task, so this is the debounce.
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
-            let found = await model.searchTranscripts(query)
+            let results = await model.searchTranscripts(query, podcastID: podcast?.id)
             guard !Task.isCancelled else { return }
-            hits = found
+            found = results
             searched = query
         }
+        .episodeSheet($opened)
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
     }
 }
 
-private struct TranscriptHitRow: View {
+private struct EpisodeMatchesHeader: View {
     @Environment(AppModel.self) private var model
-    let hit: TranscriptHit
+    let matches: EpisodeMatches
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Artwork(url: model.podcast(id: hit.podcastID)?.artworkURL, size: 44)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(hit.text).lineLimit(3)
-                Text("\(hit.podcastTitle) · \(hit.episodeTitle) · \(Clock.format(hit.start))")
+        HStack(spacing: 12) {
+            Artwork(url: model.podcast(id: matches.podcastID)?.artworkURL, size: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(matches.episodeTitle).font(.headline).foregroundStyle(.primary).lineLimit(2)
+                Text("\(matches.podcastTitle) · \(matches.count == 1 ? "1 match" : "\(matches.count) matches")")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
         }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct TranscriptLine: View {
+    let hit: TranscriptHit
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(Clock.format(hit.start)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text(hit.text).lineLimit(3)
+        }
+        // Under the episode's title, past its artwork.
+        .padding(.leading, 56)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
