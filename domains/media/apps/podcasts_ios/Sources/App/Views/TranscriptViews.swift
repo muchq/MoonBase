@@ -212,17 +212,18 @@ struct TranscriptSearchView: View {
             }
             .rowsOverBackground()
             ForEach(query.isEmpty || searched != query ? [] : found, id: \.episodeID) { matches in
+                // A row, not a section header: headers draw their text greyed.
                 Section {
+                    Button { opened = model.episode(id: matches.episodeID) } label: { EpisodeMatchesHeader(matches: matches) }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("transcript-episode")
+                        .accessibilityHint("Opens episode details")
+                        .listRowSeparator(.hidden)
                     ForEach(matches.lines, id: \.self) { hit in
                         Button { model.play(hit) } label: { TranscriptLine(hit: hit) }
                             .buttonStyle(.plain)
                             .accessibilityHint("Plays from this line")
                     }
-                } header: {
-                    Button { opened = model.episode(id: matches.episodeID) } label: { EpisodeMatchesHeader(matches: matches) }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("transcript-episode")
-                        .accessibilityHint("Opens episode details")
                 }
                 .rowsOverBackground()
             }
@@ -263,7 +264,6 @@ private struct EpisodeMatchesHeader: View {
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
         }
-        .textCase(nil)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -277,6 +277,8 @@ private struct TranscriptLine: View {
             Text(Clock.format(hit.start)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             Text(hit.text).lineLimit(3)
         }
+        // Under the episode's title, past its artwork.
+        .padding(.leading, 56)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
