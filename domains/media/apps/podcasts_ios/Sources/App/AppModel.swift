@@ -556,7 +556,6 @@ final class AppModel {
         reload()
     }
 
-    /// A show's own delete-once-played; nil follows Settings.
     func setRandomPastel(_ on: Bool, _ podcast: Podcast) {
         do {
             try library.setRandomPastel(on, podcastID: podcast.id)
@@ -566,6 +565,7 @@ final class AppModel {
         }
     }
 
+    /// A show's own delete-once-played setting. Nil follows Settings.
     func setDeletesPlayed(_ on: Bool?, _ podcast: Podcast) {
         do {
             try downloads.setDeletesPlayed(on, podcastID: podcast.id)
