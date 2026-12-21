@@ -107,6 +107,14 @@ struct SettingsView: View {
                                 .accessibilityValue("\(Int(model.backgroundLook.blur.rounded())) points")
                         }
                     }
+                    Toggle(isOn: Binding(
+                        get: { model.randomPastelDefault },
+                        set: { model.setRandomPastelDefault($0) }
+                    )) {
+                        Text("Random Pastel Backgrounds")
+                        Text("For podcast pages. Override in Podcast Settings.")
+                    }
+                    .accessibilityIdentifier("settings-random-pastels")
                 }
                 Section {
                     Toggle("Auto-download new podcasts", isOn: $model.autoDownloadsNewPodcasts)

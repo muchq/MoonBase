@@ -56,7 +56,7 @@ struct PodcastView: View {
         }
         // The navigation destination owns the draw. Refreshes, sheets and tab
         // switches keep the same palette until this page is popped.
-        .onChange(of: latest.randomPastel, initial: true) { _, enabled in
+        .onChange(of: latest.randomPastel.isEnabled(defaultOn: model.randomPastelDefault), initial: true) { _, enabled in
             if !enabled {
                 pastel = nil
             } else if pastel == nil {
@@ -124,15 +124,19 @@ struct PodcastSettingsView: View {
                     Text("Default follows Settings. Changing the speed while this show plays changes its own speed, if it has one.")
                 }
                 Section {
-                    Toggle("Random Pastel Background", isOn: Binding(
+                    Picker("Random Pastel Background", selection: Binding(
                         get: { latest.randomPastel },
                         set: { model.setRandomPastel($0, latest) }
-                    ))
+                    )) {
+                        Text("Default (\(model.randomPastelDefault ? "On" : "Off"))").tag(PodcastPastelPreference.followDefault)
+                        Text("Always").tag(PodcastPastelPreference.always)
+                        Text("Never").tag(PodcastPastelPreference.never)
+                    }
                     .accessibilityIdentifier("podcast-random-pastel")
                 } header: {
                     Text("Appearance")
                 } footer: {
-                    Text("Each time you open this podcast, a different gradient appears behind the episodes.")
+                    Text("Default follows Settings. When enabled, a new gradient appears each time you open this podcast.")
                 }
             }
             .navigationTitle(latest.title)

@@ -78,10 +78,17 @@ use it. Explain that exception during App Review.
 
 ## Podcast backgrounds
 
-Open a show and choose **⋯ → Podcast Settings → Appearance → Random Pastel
-Background**. The switch starts off for each show. Enabling it changes the
-open page immediately. Reopening that show picks another gradient. The
-background stays still while you scroll or play an episode.
+Turn on **Settings → Appearance → Random Pastel Backgrounds** to use
+gradients on podcast pages. This starts off and applies to both existing
+and new subscriptions. It leaves the library background unchanged.
+
+For one show, open **⋯ → Podcast Settings → Appearance → Random Pastel
+Background**. **Default** follows the global switch and shows its current
+value. **Always** and **Never** override it. Shows enabled in 0.1.46 keep
+**Always**. Other shows start on **Default**.
+
+Reopening a show picks another gradient. The background stays still while
+you scroll or play an episode.
 
 Eight light and dark pairs ship in `Sources/Resources`. To regenerate them
 offline from this directory, run `swift tools/Pastels.swift` with ImageMagick

@@ -94,22 +94,25 @@ final class PodcastPageUITests: XCTestCase {
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
         XCTAssertFalse(background.exists)
 
-        func changePastels(from old: String) {
+        func choosePastels(_ choice: String) {
             menu.tap()
             let settings = app.buttons["Podcast Settings…"]
             XCTAssertTrue(settings.waitForExistence(timeout: 5))
             settings.tap()
-            let toggle = app.switches["podcast-random-pastel"]
-            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-            if !toggle.isHittable { app.swipeUp() }
-            XCTAssertEqual(toggle.value as? String, old)
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-            XCTAssertTrue(waitUntil { toggle.value as? String != old })
-            if old == "0" { capture("67-pastel-setting") }
+            let picker = app.buttons["podcast-random-pastel"]
+            XCTAssertTrue(picker.waitForExistence(timeout: 5))
+            if !picker.isHittable { app.swipeUp() }
+            picker.tap()
+            let option = app.buttons[choice].firstMatch
+            XCTAssertTrue(option.waitForExistence(timeout: 5))
+            if choice == "Never" { capture("71-pastel-overrides") }
+            option.tap()
+            XCTAssertTrue(waitUntil { picker.label.contains(choice) || (picker.value as? String) == choice })
+            if choice == "Always" { capture("67-pastel-setting") }
             app.buttons["Done"].tap()
         }
 
-        changePastels(from: "0")
+        choosePastels("Always")
         XCTAssertTrue(background.waitForExistence(timeout: 5))
         let first = try XCTUnwrap(background.value as? String)
         capture("68-pastel-show")
@@ -129,6 +132,12 @@ final class PodcastPageUITests: XCTestCase {
         app.buttons["Settings"].tap()
         let picker = app.buttons["settings-background"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        let global = app.switches["settings-random-pastels"]
+        XCTAssertTrue(global.waitForExistence(timeout: 5))
+        XCTAssertEqual(global.value as? String, "0")
+        global.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertTrue(waitUntil { global.value as? String == "1" })
+        capture("70-global-pastels")
         picker.tap()
         app.buttons["Deep Space"].tap()
         app.buttons["Done"].tap()
@@ -142,8 +151,11 @@ final class PodcastPageUITests: XCTestCase {
         XCTAssertNotEqual(first.filter(\.isNumber), second.filter(\.isNumber))
         capture("69-pastel-dark")
         try assertVisiblePastel()
-        changePastels(from: "1")
+        choosePastels("Never")
         XCTAssertTrue(background.waitForNonExistence(timeout: 5))
+        choosePastels("Default (On)")
+        XCTAssertTrue(background.waitForExistence(timeout: 5))
+        try assertVisiblePastel()
     }
 
     /// Sample the left margin beside the artwork and episode list. A selected

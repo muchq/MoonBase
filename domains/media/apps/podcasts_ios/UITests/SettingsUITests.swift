@@ -40,7 +40,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(refreshing.waitForNonExistence(timeout: 15), "the refresh never ended")
         XCTAssertTrue(app.buttons["Settings"].isHittable, "the menu broke when the refresh ended")
         app.buttons["Settings"].tap()
-        XCTAssertTrue(app.buttons["Import OPML"].waitForExistence(timeout: 5), "Settings didn't open")
+        XCTAssertTrue(app.buttons["settings-speed"].waitForExistence(timeout: 5), "Settings didn't open")
     }
 
     /// One title, large and leading, level with the menu: no system title, large or inline, beside it.
@@ -252,9 +252,7 @@ final class SettingsUITests: XCTestCase {
     func testSettingsKeepWhatYouChoose() {
         let app = launch()
         openMenu(app, "Settings")
-        XCTAssertTrue(app.buttons["Import OPML"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Export OPML"].waitForExistence(timeout: 5))
-
+        XCTAssertTrue(app.buttons["settings-speed"].waitForExistence(timeout: 5))
         app.buttons["settings-speed"].tap()
         app.buttons["1.5×"].tap()
         let deletes = app.switches["Delete downloads once played"]
@@ -264,6 +262,9 @@ final class SettingsUITests: XCTestCase {
         flip(deletes)
         flip(autoDownloads)
         capture("17-settings")
+        if !app.buttons["Export OPML"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["Import OPML"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Export OPML"].waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
 
         openMenu(app, "Settings")
