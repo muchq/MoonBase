@@ -59,7 +59,7 @@ final class StepWeekTests: XCTestCase {
         XCTAssertEqual(week([100, 13_400, 9_000, 0, 0, 0, 0]).axis.top, 15_000)
     }
 
-    /// Where a tap lands on the chart: any time within a day picks
+    /// Where a tap or drag lands on the chart: any time within a day picks
     /// it; beyond either end, the nearest day.
     func testAnyTimeWithinADayPicksIt() {
         let w = week([7, 6, 5, 4, 3, 2, 1])
@@ -88,5 +88,15 @@ final class StepWeekTests: XCTestCase {
         let today = w.toggled(nil, at: now.addingTimeInterval(86_400 * 3))
         XCTAssertEqual(today.map(w.day(at:)), w.today)
         XCTAssertNil(w.toggled(today, at: now))
+    }
+
+    /// A drag selects the day under the finger as it moves, and never clears:
+    /// passing over the selected day keeps it.
+    func testScrubbingSelectsTheDayUnderTheFinger() {
+        let w = week([7, 6, 5, 4, 3, 2, 1])
+        let noon = w.bars[3].interval.start.addingTimeInterval(3600 * 12)
+        XCTAssertEqual(w.scrubbed(to: noon), w.bars[3].interval.start)
+        XCTAssertEqual(w.scrubbed(to: noon.addingTimeInterval(3600)), w.bars[3].interval.start, "still selected")
+        XCTAssertEqual(w.scrubbed(to: now.addingTimeInterval(86_400 * 3)), w.today.interval.start)
     }
 }

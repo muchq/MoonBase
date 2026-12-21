@@ -499,7 +499,8 @@ final class SettingsUITests: XCTestCase {
     }
 
     /// Off at first; switched on, it charts the week under the daily
-    /// average. A tap on a bar shows that day; a second tap on it goes back.
+    /// average. A tap on a bar shows that day; a second tap on it goes back;
+    /// a drag moves between days.
     func testTheStepsTabShowsTheWeek() {
         let app = launch()
         let bar = app.tabBars.firstMatch
@@ -537,6 +538,13 @@ final class SettingsUITests: XCTestCase {
         chart.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5)).tap()
         XCTAssertTrue(waitUntil { day.label != "Last 7 days" && !day.label.hasPrefix("Today") }, day.label)
         XCTAssertNotEqual(total.label, average)
+        // A drag moves the selection without clearing it.
+        let oldest = day.label
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)))
+        XCTAssertTrue(waitUntil { day.label != oldest }, day.label)
+        XCTAssertNotEqual(day.label, "Last 7 days")
+        XCTAssertFalse(day.label.hasPrefix("Today"), day.label)
         capture("43-steps-selected")
     }
 
