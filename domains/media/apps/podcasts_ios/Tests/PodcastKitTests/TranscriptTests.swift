@@ -275,6 +275,13 @@ final class TranscriptStoreTests: XCTestCase {
         XCTAssertEqual(try library.searchEpisodes("telescope").map(\.episodeID), [b, a])
     }
 
+    func testEpisodesWithAsManyMatchesRankByTheBestLineNotTheWorst() throws {
+        let a = try episode("a"), b = try episode("b")
+        try save(["telescope telescope", "a long line that mentions the telescope only once among very many other words"], to: a)
+        try save(["a telescope here", "a telescope there"], to: b)
+        XCTAssertEqual(try library.searchEpisodes("telescope").map(\.episodeID), [a, b])
+    }
+
     func testEpisodeSearchCanBeScopedToOnePodcast() throws {
         let here = try episode("a")
         try save(["comet"], to: here)
