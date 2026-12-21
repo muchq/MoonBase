@@ -8,7 +8,7 @@ public enum Changelog {
 
     public static let releases: [Release] = [
         Release(version: "0.1.49", notes: [
-            "Turn on Transcribe Downloads in Settings to transcribe each download that has no publisher transcript on your iPhone, one at a time, so its words show up in search. It waits while Low Power Mode is on.",
+            "Turn on Transcribe downloads in Settings to transcribe each download that has no publisher transcript on your iPhone, one at a time, so its words show up in search. It waits while Low Power Mode is on.",
         ]),
         Release(version: "0.1.48", notes: [
             "Transcript search shows one result per episode, with how often it matches and its best lines. Tap the episode to open it, or a line to play from there.",
