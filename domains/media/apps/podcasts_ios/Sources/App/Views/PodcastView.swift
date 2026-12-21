@@ -5,6 +5,8 @@ struct PodcastView: View {
     @Environment(AppModel.self) private var model
     let podcast: Podcast
     @State private var opened: Episode?
+    @Environment(\.colorScheme) private var scheme
+    @State private var pastel: Int?
     @State private var settingsOpen = false
 
     var body: some View {
@@ -17,6 +19,7 @@ struct PodcastView: View {
             Section {
                 PodcastHeader(podcast: latest)
                     .listRowSeparator(.hidden)
+                    .listRowBackground(pastel == nil ? nil : Color.clear)
             }
             Section {
                 if episodes.isEmpty {
@@ -27,8 +30,31 @@ struct PodcastView: View {
                     EpisodeButton(episode: episode) { opened = episode }
                 }
             }
+            .listRowBackground(pastel == nil ? nil : Color.clear)
         }
         .listStyle(.plain)
+        .scrollContentBackground(pastel == nil ? .automatic : .hidden)
+        .background {
+            if let pastel {
+                let name = "Pastel\(pastel)" + (scheme == .dark ? "Dark" : "Light")
+                Image(name)
+                    .resizable()
+                    .ignoresSafeArea()
+                    .accessibilityElement()
+                    .accessibilityIdentifier("podcast-pastel")
+                    .accessibilityValue(name)
+                    .accessibilityHidden(!model.isDemo)
+            }
+        }
+        // The navigation destination owns the draw. Refreshes, sheets and tab
+        // switches keep the same palette until this page is popped.
+        .onChange(of: latest.randomPastel, initial: true) { _, enabled in
+            if !enabled {
+                pastel = nil
+            } else if pastel == nil {
+                pastel = model.podcastPastels.draw(for: latest.id)
+            }
+        }
         .episodeSheet($opened)
         .navigationTitle(latest.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -88,6 +114,17 @@ struct PodcastSettingsView: View {
                     Text("Playback")
                 } footer: {
                     Text("Default follows Settings. Changing the speed while this show plays changes its own speed, if it has one.")
+                }
+                Section {
+                    Toggle("Random Pastel Background", isOn: Binding(
+                        get: { latest.randomPastel },
+                        set: { model.setRandomPastel($0, latest) }
+                    ))
+                    .accessibilityIdentifier("podcast-random-pastel")
+                } header: {
+                    Text("Appearance")
+                } footer: {
+                    Text("Each time you open this podcast, a different gradient appears behind the episodes.")
                 }
             }
             .navigationTitle(latest.title)

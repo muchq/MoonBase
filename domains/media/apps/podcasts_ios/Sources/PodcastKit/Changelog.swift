@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.46", notes: [
+            "Turn on Random Pastel Background in Podcast Settings for a fresh gradient each time you open that show.",
+        ]),
         Release(version: "0.1.45", notes: [
             "Pin Playlists in Settings → Tab Bar or open it from the Podcasts menu.",
             "Clear Up Next from Queue Options without interrupting playback or changing saved playlists.",

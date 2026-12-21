@@ -35,6 +35,20 @@ public enum Background: String, CaseIterable, Sendable {
     }
 }
 
+/// Only the opt-in persists. Avoid repeating a show's last palette in this session.
+public struct PodcastPastels {
+    private var previous: [Int64: Int] = [:]
+
+    public init() {}
+
+    public mutating func draw(for podcastID: Int64) -> Int {
+        let last = previous[podcastID] ?? 0
+        let next = (1...8).filter { $0 != last }.randomElement() ?? 1
+        previous[podcastID] = next
+        return next
+    }
+}
+
 extension Library {
     private static let backgroundKey = "background"
 
