@@ -71,6 +71,7 @@ public final class Downloads {
             // Kept as of now, as if it had just landed.
             try library.recordDownload(episodeID: episode.id, file: landed.file, bytes: landed.bytes, at: now())
             try cleanUp()
+            finished(episode.id)
             return
         }
         guard !cached || failures[episode.id] != nil else { return }

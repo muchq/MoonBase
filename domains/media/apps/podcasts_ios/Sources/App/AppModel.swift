@@ -88,11 +88,16 @@ final class AppModel {
     @ObservationIgnored private let refresher: Refresher
     @ObservationIgnored private let fetcher: FeedFetcher
     @ObservationIgnored private let engine = AVEngine()
-    @ObservationIgnored private let transport = BackgroundTransport()
+    @ObservationIgnored private let transport: any AttachedTransport
+    /// Whether this phone can transcribe at all: some older ones have no model.
+    @ObservationIgnored private let canTranscribe: Bool
     @ObservationIgnored private var nowPlaying: NowPlaying?
 
     init(demo: Bool = ProcessInfo.processInfo.arguments.contains("-demo")) {
         isDemo = demo
+        let demoDownloads = demo && ProcessInfo.processInfo.arguments.contains("-demoDownloads")
+        transport = demoDownloads ? DemoTransport() : BackgroundTransport()
+        canTranscribe = demoDownloads || SpeechTranscription.isAvailable
         pedometer = demo ? DemoPedometer() : CorePedometer()
         // A UI test can reuse its own throwaway library across two launches.
         let demoID = ProcessInfo.processInfo.environment["DEMO_LIBRARY_ID"].flatMap(UUID.init(uuidString:)) ?? UUID()
@@ -141,7 +146,10 @@ final class AppModel {
         fetcher = FeedFetcher(client: client)
         search = Search(directory: PodcastDirectory(client: client))
         transcripts = Transcripts(library: library, client: client)
-        transcriptions = Transcriptions(transcripts: transcripts, transcriber: SpeechTranscription())
+        transcriptions = Transcriptions(transcripts: transcripts,
+                                        transcriber: demoDownloads ? DemoTranscriber() as any Transcriber : SpeechTranscription())
+        // Waits out Low Power Mode, and goes on once it ends.
+        transcriptions.isPaused = { ProcessInfo.processInfo.isLowPowerModeEnabled }
         // AVEngine delivers these on the main queue.
         engine.onTick = { [weak self] in MainActor.assumeIsolated { self?.tick() } }
         engine.onFinish = { [weak self] in MainActor.assumeIsolated { self?.didFinish() } }
@@ -152,7 +160,10 @@ final class AppModel {
         // A streamed episode downloads meanwhile, and moves onto its file
         // once it lands. Not in the demo, which stays off the network.
         if !demo { player.played = { [downloads] in try? downloads.cache($0) } }
-        downloads.finished = { [player] _ in player.reloadSource() }
+        downloads.finished = { [weak self] id in
+            self?.player.reloadSource()
+            self?.autoTranscribe(episodeIDs: [id])
+        }
         transport.attach(downloads)
         // Where the last session left off, paused.
         try? player.restore()
@@ -199,6 +210,12 @@ final class AppModel {
         Task {
             await syncDownloads()
             await prefetchTranscripts()
+            // Picks up what a relaunch, or Low Power Mode, left undone.
+            autoTranscribe(episodeIDs: downloadedEpisodes().map(\.id))
+        }
+        // For the app's lifetime, like the model.
+        _ = NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.transcriptions.resume() }
         }
     }
 
@@ -636,6 +653,39 @@ final class AppModel {
 
     func transcribe(_ episode: Episode, file: URL) -> Task<Transcript?, Error> {
         transcriptions.start(episode, file: file)
+    }
+
+    /// Settings: a download with no transcript is transcribed on the iPhone.
+    var autoTranscribesDownloads: Bool {
+        get {
+            _ = revision
+            return (try? library.autoTranscribesDownloads()) ?? false
+        }
+        set {
+            try? library.setAutoTranscribesDownloads(newValue)
+            revision += 1
+            if newValue { autoTranscribe(episodeIDs: downloadedEpisodes().map(\.id)) }
+        }
+    }
+
+    func setAutoTranscribes(_ on: Bool?, _ podcast: Podcast) {
+        do {
+            try library.setAutoTranscribes(on, podcastID: podcast.id)
+        } catch {
+            errorMessage = "Couldn't change that: \(error.localizedDescription)"
+        }
+        reload()
+        autoTranscribe(episodeIDs: downloadedEpisodes().filter { $0.podcastID == podcast.id }.map(\.id))
+    }
+
+    /// Queues those that qualify; the queue checks again when each one's turn comes.
+    private func autoTranscribe(episodeIDs: [Int64]) {
+        guard canTranscribe else { return }
+        for id in episodeIDs where (try? transcripts.wantsAutoTranscription(episodeID: id)) == true {
+            guard let episode = episode(id: id) else { continue }
+            let url = downloads.playableURL(for: episode)
+            if url.isFileURL { transcriptions.enqueue(episode, file: url) }
+        }
     }
 
     // MARK: playback
