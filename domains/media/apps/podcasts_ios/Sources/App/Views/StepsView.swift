@@ -4,12 +4,13 @@ import SwiftUI
 import UIKit
 
 /// The week's steps as a bar chart, today last, counted again while the tab
-/// shows. Today is selected until a touch on the chart picks another day.
+/// shows. The top stat is the daily average until a touch on a bar shows
+/// that day's count; touching the same day again goes back to the average.
 struct StepsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var phase
     @State private var report: StepsReport?
-    /// Where the chart was last touched; nil is today.
+    /// The start of the day picked on the chart; nil is the average.
     @State private var selection: Date?
     /// Counting starts over when the date changes.
     @State private var day = Calendar.current.startOfDay(for: .now)
@@ -53,41 +54,38 @@ struct StepsView: View {
 
     private func week(_ days: [StepDay]) -> some View {
         let week = StepWeek(days: days)
-        let day = week.day(at: selection)
+        let day = selection.map(week.day(at:))
         return List {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("TOTAL").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(day == nil ? "DAILY AVERAGE" : "TOTAL").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(day.count.steps.formatted())
+                        Text((day?.count.steps ?? week.average).formatted())
                             .font(.system(size: 40, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .accessibilityIdentifier("steps-selected")
                         Text("steps").foregroundStyle(.secondary)
                     }
-                    Text(Self.caption(day, isToday: day == week.today))
+                    Text(day.map { Self.caption($0, isToday: $0 == week.today) } ?? "Last 7 days")
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("steps-selected-day")
                     chart(week, selected: day)
                         .padding(.top, 8)
                 }
                 .padding(.vertical, 8)
-            } footer: {
-                Text("You averaged \(week.average.formatted()) steps a day over the last 7 days.")
-                    .accessibilityIdentifier("steps-average")
             }
             .rowsOverBackground()
         }
     }
 
-    /// One bar a day, oldest on the left; touching the chart selects the day
-    /// under the finger, and the selection stays when the finger lifts.
-    private func chart(_ week: StepWeek, selected day: StepDay) -> some View {
+    /// One bar a day, oldest on the left; a tap selects the day under the
+    /// finger, or clears it when it is already selected.
+    private func chart(_ week: StepWeek, selected day: StepDay?) -> some View {
         Chart {
             ForEach(week.bars) { bar in
                 BarMark(x: .value("Day", bar.interval.start, unit: .day),
                         y: .value("Steps", bar.count.steps))
-                    .foregroundStyle(Color.accentColor.opacity(bar == day ? 1 : 0.4))
+                    .foregroundStyle(Color.accentColor.opacity(day == nil || bar == day ? 1 : 0.4))
                     .accessibilityLabel(Text(bar.interval.start, format: .dateTime.weekday(.wide)))
                     .accessibilityValue("\(bar.count.steps) steps")
             }
@@ -107,7 +105,7 @@ struct StepsView: View {
                 }
                 .accessibilityLabel("Average")
                 .accessibilityValue(week.average.formatted())
-            if selection != nil {
+            if let day {
                 RuleMark(x: .value("Day", day.interval.start, unit: .day),
                          yStart: .value("Steps", day.count.steps), yEnd: .value("Steps", week.axis.top))
                     .foregroundStyle(.secondary)
@@ -126,10 +124,10 @@ struct StepsView: View {
         .chartOverlay { proxy in
             GeometryReader { geometry in
                 Rectangle().fill(.clear).contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                    .gesture(SpatialTapGesture().onEnded { tap in
                         guard let plot = proxy.plotFrame else { return }
-                        let x = drag.location.x - geometry[plot].origin.x
-                        if let date: Date = proxy.value(atX: x) { selection = date }
+                        let x = tap.location.x - geometry[plot].origin.x
+                        if let date: Date = proxy.value(atX: x) { selection = week.toggled(selection, at: date) }
                     })
             }
         }

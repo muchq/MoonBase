@@ -73,13 +73,18 @@ public struct StepWeek: Equatable, Sendable {
     /// Tall enough for the busiest day and the target line.
     public var axis: StepAxis { StepAxis(fitting: max(bars.map(\.count.steps).max() ?? 0, Self.target)) }
 
-    /// The day a selection at `date` picks: the one holding it, or the
-    /// nearest end. Nothing selected is today.
-    public func day(at date: Date?) -> StepDay {
-        guard let date else { return today }
+    /// The day a touch at `date` picks: the one holding it, or the nearest end.
+    public func day(at date: Date) -> StepDay {
         // Half-open: midnight belongs to the day it starts.
         if let day = bars.first(where: { $0.interval.start <= date && date < $0.interval.end }) { return day }
         return date < bars[0].interval.start ? bars[0] : today
+    }
+
+    /// The selection after a touch at `date`: that day's start, or nil (the
+    /// average) when the touch lands on the day already selected.
+    public func toggled(_ selection: Date?, at date: Date) -> Date? {
+        let touched = day(at: date).interval
+        return touched == selection.map { day(at: $0).interval } ? nil : touched.start
     }
 }
 

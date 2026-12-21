@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.50", notes: [
+            "Steps shows your daily average for the week. Tap a day's bar to see that day's count, and tap it again to go back to the average.",
+        ]),
         Release(version: "0.1.49", notes: [
             "Turn on Transcribe downloads in Settings to transcribe each download that has no publisher transcript on your iPhone, one at a time, so its words show up in search. It waits while Low Power Mode is on.",
             "Choose Always or Never for one podcast in its Podcast Settings.",
