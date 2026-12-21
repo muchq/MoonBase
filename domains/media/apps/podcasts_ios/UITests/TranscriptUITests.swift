@@ -59,7 +59,7 @@ final class TranscriptUITests: XCTestCase {
         field.typeText("telescope")
         XCTAssertTrue(containing("your first telescope", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(containing("telescope backwards", in: app).exists, "only this podcast")
-        capture("44-podcast-transcript-search")
+        capture("72-podcast-transcript-search")
 
         let episode = app.buttons.matching(identifier: "transcript-episode").firstMatch
         XCTAssertTrue(episode.exists)
