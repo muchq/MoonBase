@@ -51,6 +51,13 @@ final class PodcastPageUITests: XCTestCase {
         let speed = app.buttons["podcast-speed"]
         XCTAssertTrue(speed.exists)
         XCTAssertTrue(app.buttons["podcast-delete-played"].exists)
+        let transcribes = app.buttons["podcast-auto-transcribe"]
+        XCTAssertTrue(transcribes.exists)
+        transcribes.tap()
+        XCTAssertTrue(app.buttons["Always"].waitForExistence(timeout: 5))
+        app.buttons["Always"].tap()
+        XCTAssertTrue(waitUntil { transcribes.label.contains("Always") || (transcribes.value as? String) == "Always" },
+                      "\(transcribes.label)")
         speed.tap()
         XCTAssertTrue(app.buttons["1.5×"].waitForExistence(timeout: 5))
         app.buttons["1.5×"].tap()

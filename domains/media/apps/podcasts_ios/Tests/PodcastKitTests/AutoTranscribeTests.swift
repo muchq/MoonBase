@@ -63,6 +63,30 @@ final class AutoTranscribeTests: XCTestCase {
                        "cached only because it played")
     }
 
+    func testAShowCanTurnItOnWithTheSettingOff() async throws {
+        let a = try episode("a")
+        try library.setAutoTranscribesDownloads(false)
+        try library.setAutoTranscribes(true, podcastID: podcast)
+        XCTAssertEqual(try library.podcast(id: podcast)?.autoTranscribes, true)
+        XCTAssertTrue(try transcripts.wantsAutoTranscription(episodeID: a.id))
+    }
+
+    func testAShowCanTurnItOffWithTheSettingOn() async throws {
+        let a = try episode("a")
+        try library.setAutoTranscribes(false, podcastID: podcast)
+        XCTAssertFalse(try transcripts.wantsAutoTranscription(episodeID: a.id))
+    }
+
+    func testAShowWithNoChoiceFollowsTheSetting() async throws {
+        let a = try episode("a")
+        try library.setAutoTranscribes(true, podcastID: podcast)
+        try library.setAutoTranscribes(nil, podcastID: podcast)
+        XCTAssertNil(try library.podcast(id: podcast)?.autoTranscribes)
+        XCTAssertTrue(try transcripts.wantsAutoTranscription(episodeID: a.id))
+        try library.setAutoTranscribesDownloads(false)
+        XCTAssertFalse(try transcripts.wantsAutoTranscription(episodeID: a.id))
+    }
+
     // MARK: the queue
 
     private func transcriptions(_ transcriber: GatedTranscriber) -> Transcriptions {
