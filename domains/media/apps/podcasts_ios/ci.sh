@@ -27,6 +27,13 @@ unzip -l "$ipa" | grep -q 'Payload/TippyCasts.app/PrivacyInfo.xcprivacy$'
 [ "$(plutil -extract UIDeviceFamily json -o - "$plist")" = "[1]" ]
 [ "$(plutil -extract UIBackgroundModes json -o - "$plist")" = '["audio"]' ]
 
+# The podcast backgrounds are pre-rendered in both appearances.
+for palette in {1..8}; do
+  for mode in Light Dark; do
+    unzip -tq "$ipa" "Payload/TippyCasts.app/Pastel${palette}${mode}.png"
+  done
+done
+
 # The optional Music tab requests access only after the user opts in.
 plutil -extract NSAppleMusicUsageDescription raw "$plist" | grep -q .
 

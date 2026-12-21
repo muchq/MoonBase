@@ -5,6 +5,8 @@ struct PodcastView: View {
     @Environment(AppModel.self) private var model
     let podcast: Podcast
     @State private var opened: Episode?
+    @Environment(\.colorScheme) private var scheme
+    @State private var pastel: Int?
     @State private var settingsOpen = false
 
     var body: some View {
@@ -17,18 +19,50 @@ struct PodcastView: View {
             Section {
                 PodcastHeader(podcast: latest)
                     .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             }
             Section {
                 if episodes.isEmpty {
                     ContentUnavailableView("No Episodes", systemImage: "headphones",
                                            description: Text("This feed has no playable episodes."))
+                        .listRowBackground(Color.clear)
                 }
                 ForEach(episodes) { episode in
                     EpisodeButton(episode: episode) { opened = episode }
                 }
+                .listRowBackground(Color.clear)
             }
         }
         .listStyle(.plain)
+        // Keep the list and its cells transparent from the first layout.
+        // Changing their opacity after the first draw can leave opaque cells.
+        .scrollContentBackground(.hidden)
+        .background {
+            ZStack {
+                Color(uiColor: .systemBackground)
+                if let pastel {
+                    let name = "Pastel\(pastel)" + (scheme == .dark ? "Dark" : "Light")
+                    if let image = UIImage(named: name) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .accessibilityElement()
+                            .accessibilityIdentifier("podcast-pastel")
+                            .accessibilityValue(name)
+                            .accessibilityHidden(!model.isDemo)
+                    }
+                }
+            }
+            .ignoresSafeArea()
+        }
+        // The navigation destination owns the draw. Refreshes, sheets and tab
+        // switches keep the same palette until this page is popped.
+        .onChange(of: latest.randomPastel, initial: true) { _, enabled in
+            if !enabled {
+                pastel = nil
+            } else if pastel == nil {
+                pastel = model.podcastPastels.draw(for: latest.id)
+            }
+        }
         .episodeSheet($opened)
         .navigationTitle(latest.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -88,6 +122,17 @@ struct PodcastSettingsView: View {
                     Text("Playback")
                 } footer: {
                     Text("Default follows Settings. Changing the speed while this show plays changes its own speed, if it has one.")
+                }
+                Section {
+                    Toggle("Random Pastel Background", isOn: Binding(
+                        get: { latest.randomPastel },
+                        set: { model.setRandomPastel($0, latest) }
+                    ))
+                    .accessibilityIdentifier("podcast-random-pastel")
+                } header: {
+                    Text("Appearance")
+                } footer: {
+                    Text("Each time you open this podcast, a different gradient appears behind the episodes.")
                 }
             }
             .navigationTitle(latest.title)

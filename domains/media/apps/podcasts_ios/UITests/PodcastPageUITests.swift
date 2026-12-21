@@ -20,11 +20,7 @@ final class PodcastPageUITests: XCTestCase {
         XCTAssertTrue(waitUntil { summary.frame.height > folded + 20 }, "More shows all of it")
         XCTAssertEqual(toggle.label, "Less")
 
-        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "settle")], timeout: 1)
-        let attachment = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
-        attachment.name = "Podcasts-32-podcast-page"
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        capture("32-podcast-page")
 
         toggle.tap()
         XCTAssertTrue(waitUntil { abs(summary.frame.height - folded) < 2 }, "Less folds it again")
@@ -60,11 +56,7 @@ final class PodcastPageUITests: XCTestCase {
         app.buttons["1.5×"].tap()
         XCTAssertTrue(waitUntil { speed.label.contains("1.5×") || (speed.value as? String) == "1.5×" }, "\(speed.label)")
 
-        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "settle")], timeout: 1)
-        let attachment = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
-        attachment.name = "Podcasts-42-podcast-settings"
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        capture("42-podcast-settings")
 
         app.buttons["Done"].tap()
         app.buttons["podcast-menu"].tap()
@@ -93,6 +85,96 @@ final class PodcastPageUITests: XCTestCase {
         let changed = app.buttons["podcast-speed"]
         XCTAssertTrue(changed.waitForExistence(timeout: 5))
         XCTAssertTrue(changed.label.contains("1.8×") || (changed.value as? String) == "1.8×", "not stale: \(changed.label)")
+    }
+
+    func testRandomPastelStaysForTheVisitAndChangesOnReopen() throws {
+        let app = open("Night Sky")
+        let background = app.descendants(matching: .any)["podcast-pastel"]
+        let menu = app.buttons["podcast-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertFalse(background.exists)
+
+        func changePastels(from old: String) {
+            menu.tap()
+            let settings = app.buttons["Podcast Settings…"]
+            XCTAssertTrue(settings.waitForExistence(timeout: 5))
+            settings.tap()
+            let toggle = app.switches["podcast-random-pastel"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            if !toggle.isHittable { app.swipeUp() }
+            XCTAssertEqual(toggle.value as? String, old)
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            XCTAssertTrue(waitUntil { toggle.value as? String != old })
+            if old == "0" { capture("67-pastel-setting") }
+            app.buttons["Done"].tap()
+        }
+
+        changePastels(from: "0")
+        XCTAssertTrue(background.waitForExistence(timeout: 5))
+        let first = try XCTUnwrap(background.value as? String)
+        capture("68-pastel-show")
+        try assertVisiblePastel()
+        app.buttons["podcast-summary-toggle"].tap()
+        XCTAssertEqual(background.value as? String, first)
+        app.tabBars.buttons["Downloads"].tap()
+        app.tabBars.buttons["Podcasts"].tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertEqual(background.value as? String, first)
+
+        // A library background puts the app in dark mode.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let library = app.buttons["library-menu"]
+        XCTAssertTrue(library.waitForExistence(timeout: 5))
+        library.tap()
+        app.buttons["Settings"].tap()
+        let picker = app.buttons["settings-background"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.tap()
+        app.buttons["Deep Space"].tap()
+        app.buttons["Done"].tap()
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Night Sky'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(background.waitForExistence(timeout: 5))
+        let second = try XCTUnwrap(background.value as? String)
+        XCTAssertTrue(second.hasSuffix("Dark"))
+        XCTAssertNotEqual(first.filter(\.isNumber), second.filter(\.isNumber))
+        capture("69-pastel-dark")
+        try assertVisiblePastel()
+        changePastels(from: "1")
+        XCTAssertTrue(background.waitForNonExistence(timeout: 5))
+    }
+
+    /// Sample the left margin beside the artwork and episode list. A selected
+    /// image can still be completely covered by opaque system list cells.
+    private func assertVisiblePastel() throws {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let strip = try XCTUnwrap(image.cropping(to: CGRect(
+            x: image.width / 50, y: image.height / 6, width: 1, height: image.height * 2 / 3)))
+        var rgba = [UInt8](repeating: 0, count: strip.height * 4)
+        try rgba.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(
+                data: buffer.baseAddress, width: 1, height: strip.height, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(strip, in: CGRect(x: 0, y: 0, width: 1, height: strip.height))
+        }
+        for start in [0, strip.height / 2] {
+            let tinted = (start..<(start + strip.height / 2)).filter { y in
+                let i = y * 4
+                let channels = rgba[i..<(i + 3)]
+                return channels.max()! - channels.min()! > 4
+            }
+            XCTAssertGreaterThan(tinted.count, strip.height / 4, "Plain list background covers the gradient")
+        }
+    }
+
+    private func capture(_ name: String) {
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "settle")], timeout: 1)
+        let attachment = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
+        attachment.name = "Podcasts-\(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func open(_ show: String) -> XCUIApplication {

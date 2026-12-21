@@ -60,6 +60,8 @@ final class AppModel {
     }
     private static let layoutKey = "library_layout"
 
+    @ObservationIgnored var podcastPastels = PodcastPastels()
+
     /// The background's photo, when it has one.
     let backgroundPhoto: BackgroundPhoto
     /// Bumped when the photo is replaced, so the background reads it again.
@@ -554,7 +556,16 @@ final class AppModel {
         reload()
     }
 
-    /// A show's own delete-once-played; nil follows Settings.
+    func setRandomPastel(_ on: Bool, _ podcast: Podcast) {
+        do {
+            try library.setRandomPastel(on, podcastID: podcast.id)
+            reload()
+        } catch {
+            errorMessage = "Couldn't change that: \(error.localizedDescription)"
+        }
+    }
+
+    /// A show's own delete-once-played setting. Nil follows Settings.
     func setDeletesPlayed(_ on: Bool?, _ podcast: Podcast) {
         do {
             try downloads.setDeletesPlayed(on, podcastID: podcast.id)

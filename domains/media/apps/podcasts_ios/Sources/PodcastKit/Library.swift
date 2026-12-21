@@ -27,6 +27,7 @@ public struct Podcast: Identifiable, Equatable, Sendable {
     public var deletesPlayed: Bool?
     /// Overrides the default speed for this show; nil follows it.
     public var speed: Float?
+    public var randomPastel = false
 }
 
 extension Podcast {
@@ -163,6 +164,7 @@ public final class Library: @unchecked Sendable {
         ALTER TABLE podcast ADD COLUMN delete_played INTEGER;
         ALTER TABLE podcast ADD COLUMN speed REAL;
         """,
+        "ALTER TABLE podcast ADD COLUMN random_pastel INTEGER NOT NULL DEFAULT 0;",
     ]
 
     public init(database: Database) throws {
@@ -416,6 +418,10 @@ public final class Library: @unchecked Sendable {
         try db.run("UPDATE podcast SET delete_played = ? WHERE id = ?", [on.map { .int($0 ? 1 : 0) } ?? .null, .int(podcastID)])
     }
 
+    public func setRandomPastel(_ on: Bool, podcastID: Int64) throws {
+        try db.run("UPDATE podcast SET random_pastel = ? WHERE id = ?", [.int(on ? 1 : 0), .int(podcastID)])
+    }
+
     /// Nil follows the default speed.
     public func setSpeed(_ speed: Float?, podcastID: Int64) throws {
         try db.run("UPDATE podcast SET speed = ? WHERE id = ?", [real(speed.map(Double.init)), .int(podcastID)])
@@ -598,7 +604,8 @@ public final class Library: @unchecked Sendable {
             autoDownload: row.int("auto_download") == 1,
             folderID: row.int("folder_id"),
             deletesPlayed: row.int("delete_played").map { $0 == 1 },
-            speed: row.double("speed").map(Float.init)
+            speed: row.double("speed").map(Float.init),
+            randomPastel: row.int("random_pastel") == 1
         )
     }
 
