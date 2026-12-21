@@ -19,32 +19,40 @@ struct PodcastView: View {
             Section {
                 PodcastHeader(podcast: latest)
                     .listRowSeparator(.hidden)
-                    .listRowBackground(pastel == nil ? nil : Color.clear)
+                    .listRowBackground(Color.clear)
             }
             Section {
                 if episodes.isEmpty {
                     ContentUnavailableView("No Episodes", systemImage: "headphones",
                                            description: Text("This feed has no playable episodes."))
+                        .listRowBackground(Color.clear)
                 }
                 ForEach(episodes) { episode in
                     EpisodeButton(episode: episode) { opened = episode }
                 }
+                .listRowBackground(Color.clear)
             }
-            .listRowBackground(pastel == nil ? nil : Color.clear)
         }
         .listStyle(.plain)
-        .scrollContentBackground(pastel == nil ? .automatic : .hidden)
+        // Keep the list and its cells transparent from the first layout.
+        // Changing their opacity after the first draw can leave opaque cells.
+        .scrollContentBackground(.hidden)
         .background {
-            if let pastel {
-                let name = "Pastel\(pastel)" + (scheme == .dark ? "Dark" : "Light")
-                Image(name)
-                    .resizable()
-                    .ignoresSafeArea()
-                    .accessibilityElement()
-                    .accessibilityIdentifier("podcast-pastel")
-                    .accessibilityValue(name)
-                    .accessibilityHidden(!model.isDemo)
+            ZStack {
+                Color(uiColor: .systemBackground)
+                if let pastel {
+                    let name = "Pastel\(pastel)" + (scheme == .dark ? "Dark" : "Light")
+                    if let image = UIImage(named: name) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .accessibilityElement()
+                            .accessibilityIdentifier("podcast-pastel")
+                            .accessibilityValue(name)
+                            .accessibilityHidden(!model.isDemo)
+                    }
+                }
             }
+            .ignoresSafeArea()
         }
         // The navigation destination owns the draw. Refreshes, sheets and tab
         // switches keep the same palette until this page is popped.
