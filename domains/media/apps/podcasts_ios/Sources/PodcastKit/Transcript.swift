@@ -267,10 +267,11 @@ public struct Transcripts: Sendable {
 
     func episode(id: Int64) throws -> Episode? { try library.episode(id: id) }
 
-    /// Settings says so, and it's one of the user's downloads with no
-    /// transcript stored and none from its publisher to fetch.
+    /// Its show, else Settings, says so, and it's one of the user's
+    /// downloads with no transcript stored and none from its publisher to fetch.
     public func wantsAutoTranscription(episodeID: Int64) throws -> Bool {
-        guard try library.autoTranscribesDownloads(), let episode = try library.episode(id: episodeID) else { return false }
+        guard let episode = try library.episode(id: episodeID),
+              try library.podcast(id: episode.podcastID)?.autoTranscribes ?? library.autoTranscribesDownloads() else { return false }
         guard episode.download != nil, !episode.downloadIsCache, episode.transcripts.isEmpty else { return false }
         return try library.transcriptSource(episodeID: episodeID) == nil
     }

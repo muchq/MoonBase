@@ -125,7 +125,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Downloads")
                 } footer: {
-                    Text("A podcast you add downloads its latest episode, then each new one; podcasts you have keep their own switch. Played downloads go once you move on, unless you downloaded them after playing; a podcast can choose otherwise in its Podcast Settings. With Transcribe downloads on, a download without its publisher's transcript is transcribed on your iPhone, one at a time, outside Low Power Mode. Transcripts made on your iPhone can't be made again without the download.")
+                    Text("A podcast you add downloads its latest episode, then each new one; podcasts you have keep their own switch. Played downloads go once you move on, unless you downloaded them after playing. With Transcribe downloads on, a download without its publisher's transcript is transcribed on your iPhone, one at a time, outside Low Power Mode. A podcast can choose otherwise for either in its Podcast Settings. Transcripts made on your iPhone can't be made again without the download.")
                 }
                 Section("Library") {
                     Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }

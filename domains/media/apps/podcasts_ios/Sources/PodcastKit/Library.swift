@@ -28,6 +28,8 @@ public struct Podcast: Identifiable, Equatable, Sendable {
     /// Overrides the default speed for this show; nil follows it.
     public var speed: Float?
     public var randomPastel: PodcastPastelPreference = .followDefault
+    /// Overrides Settings' transcribe-downloads for this show; nil follows it.
+    public var autoTranscribes: Bool?
 }
 
 extension Podcast {
@@ -165,6 +167,7 @@ public final class Library: @unchecked Sendable {
         ALTER TABLE podcast ADD COLUMN speed REAL;
         """,
         "ALTER TABLE podcast ADD COLUMN random_pastel INTEGER NOT NULL DEFAULT 0;",
+        "ALTER TABLE podcast ADD COLUMN auto_transcribe INTEGER;",
     ]
 
     public init(database: Database) throws {
@@ -414,6 +417,11 @@ public final class Library: @unchecked Sendable {
     }
 
     /// Nil follows Settings.
+    public func setAutoTranscribes(_ on: Bool?, podcastID: Int64) throws {
+        try db.run("UPDATE podcast SET auto_transcribe = ? WHERE id = ?", [on.map { .int($0 ? 1 : 0) } ?? .null, .int(podcastID)])
+    }
+
+    /// Nil follows Settings.
     public func setDeletesPlayed(_ on: Bool?, podcastID: Int64) throws {
         try db.run("UPDATE podcast SET delete_played = ? WHERE id = ?", [on.map { .int($0 ? 1 : 0) } ?? .null, .int(podcastID)])
     }
@@ -651,7 +659,8 @@ public final class Library: @unchecked Sendable {
             folderID: row.int("folder_id"),
             deletesPlayed: row.int("delete_played").map { $0 == 1 },
             speed: row.double("speed").map(Float.init),
-            randomPastel: row.int("random_pastel").flatMap(PodcastPastelPreference.init(rawValue:)) ?? .followDefault
+            randomPastel: row.int("random_pastel").flatMap(PodcastPastelPreference.init(rawValue:)) ?? .followDefault,
+            autoTranscribes: row.int("auto_transcribe").map { $0 == 1 }
         )
     }
 

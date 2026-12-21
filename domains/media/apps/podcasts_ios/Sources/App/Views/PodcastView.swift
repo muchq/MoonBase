@@ -109,6 +109,15 @@ struct PodcastSettingsView: View {
                         Text("Never").tag(Bool?.some(false))
                     }
                     .accessibilityIdentifier("podcast-delete-played")
+                    Picker("Transcribe Downloads", selection: Binding(
+                        get: { latest.autoTranscribes },
+                        set: { model.setAutoTranscribes($0, latest) }
+                    )) {
+                        Text("Default (\(model.autoTranscribesDownloads ? "On" : "Off"))").tag(Bool?.none)
+                        Text("Always").tag(Bool?.some(true))
+                        Text("Never").tag(Bool?.some(false))
+                    }
+                    .accessibilityIdentifier("podcast-auto-transcribe")
                 } header: {
                     Text("Downloads")
                 }

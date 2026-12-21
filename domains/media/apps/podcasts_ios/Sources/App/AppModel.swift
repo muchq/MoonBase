@@ -668,6 +668,16 @@ final class AppModel {
         }
     }
 
+    func setAutoTranscribes(_ on: Bool?, _ podcast: Podcast) {
+        do {
+            try library.setAutoTranscribes(on, podcastID: podcast.id)
+        } catch {
+            errorMessage = "Couldn't change that: \(error.localizedDescription)"
+        }
+        reload()
+        autoTranscribe(episodeIDs: downloadedEpisodes().filter { $0.podcastID == podcast.id }.map(\.id))
+    }
+
     /// Queues those that qualify; the queue checks again when each one's turn comes.
     private func autoTranscribe(episodeIDs: [Int64]) {
         guard canTranscribe else { return }
