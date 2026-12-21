@@ -251,6 +251,43 @@ final class TranscriptStoreTests: XCTestCase {
         }
     }
 
+    func testEpisodeSearchGivesOneResultPerEpisodeWithItsBestLines() throws {
+        let a = try episode("a"), b = try episode("b")
+        try save(["star one", "star star", "nothing", "star two"], to: a)
+        try save(["star star star star"], to: b)
+        let found = try library.searchEpisodes("star")
+        XCTAssertEqual(found.map(\.episodeID), [a, b], "more matching lines outrank a better line")
+        guard found.count == 2 else { return }
+        XCTAssertEqual(found[0].count, 3)
+        XCTAssertEqual(found[0].lines.map(\.text), ["star star", "star one"], "the two best lines, best first, ties in time order")
+        XCTAssertEqual(found[0].episodeTitle, "Episode a")
+        XCTAssertEqual(found[0].podcastTitle, "Show")
+        XCTAssertEqual(found[1].count, 1)
+        XCTAssertEqual(found[1].lines.map(\.start), [0], "a line plays from its start")
+        XCTAssertEqual(try library.searchEpisodes("star", lines: 1)[0].lines.count, 1)
+        XCTAssertEqual(try library.searchEpisodes("star", limit: 1).map(\.episodeID), [a])
+    }
+
+    func testEpisodesWithAsManyMatchesRankByTheirBestLine() throws {
+        let a = try episode("a"), b = try episode("b")
+        try save(["a long line that mentions the telescope only once among very many other words"], to: a)
+        try save(["telescope telescope"], to: b)
+        XCTAssertEqual(try library.searchEpisodes("telescope").map(\.episodeID), [b, a])
+    }
+
+    func testEpisodeSearchCanBeScopedToOnePodcast() throws {
+        let here = try episode("a")
+        try save(["comet"], to: here)
+        let mine = podcast!
+        podcast = try library.addPodcast(feedURL: URL(string: "https://x.test/other.xml")!, title: "Other")
+        let there = try episode("b")
+        try save(["comet comet"], to: there)
+        XCTAssertEqual(try library.searchEpisodes("comet").map(\.episodeID), [there, here])
+        XCTAssertEqual(try library.searchEpisodes("comet", podcastID: mine).map(\.episodeID), [here])
+        XCTAssertEqual(try library.searchEpisodes("comet", podcastID: podcast).map(\.episodeID), [there])
+        XCTAssertEqual(try library.searchEpisodes("", podcastID: mine), [])
+    }
+
     /// The index holds words by cue id, and ids are reused: words left
     /// behind would match whatever cue gets the id next.
     func testRemovedCuesLeaveTheIndex() throws {
