@@ -59,7 +59,7 @@ final class StepWeekTests: XCTestCase {
         XCTAssertEqual(week([100, 13_400, 9_000, 0, 0, 0, 0]).axis.top, 15_000)
     }
 
-    /// Where a tap or drag lands on the chart: any time within a day picks
+    /// Where a tap lands on the chart: any time within a day picks
     /// it; beyond either end, the nearest day.
     func testAnyTimeWithinADayPicksIt() {
         let w = week([7, 6, 5, 4, 3, 2, 1])
