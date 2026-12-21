@@ -27,7 +27,7 @@ public struct Podcast: Identifiable, Equatable, Sendable {
     public var deletesPlayed: Bool?
     /// Overrides the default speed for this show; nil follows it.
     public var speed: Float?
-    public var randomPastel = false
+    public var randomPastel: PodcastPastelPreference = .followDefault
 }
 
 extension Podcast {
@@ -418,8 +418,8 @@ public final class Library: @unchecked Sendable {
         try db.run("UPDATE podcast SET delete_played = ? WHERE id = ?", [on.map { .int($0 ? 1 : 0) } ?? .null, .int(podcastID)])
     }
 
-    public func setRandomPastel(_ on: Bool, podcastID: Int64) throws {
-        try db.run("UPDATE podcast SET random_pastel = ? WHERE id = ?", [.int(on ? 1 : 0), .int(podcastID)])
+    public func setRandomPastel(_ preference: PodcastPastelPreference, podcastID: Int64) throws {
+        try db.run("UPDATE podcast SET random_pastel = ? WHERE id = ?", [.int(preference.rawValue), .int(podcastID)])
     }
 
     /// Nil follows the default speed.
@@ -489,6 +489,10 @@ public final class Library: @unchecked Sendable {
             try db.run("DELETE FROM setting WHERE key = 'storage_cap'")
         }
     }
+
+    private static let pastelKey = "random_pastel_default"
+    public func randomPastelDefault() throws -> Bool { try flag(Self.pastelKey) }
+    public func setRandomPastelDefault(_ on: Bool) throws { try setFlag(Self.pastelKey, on) }
 
     /// Whether a podcast added from now on starts with auto-download on.
     public func autoDownloadsNewPodcasts() throws -> Bool { try flag(Self.autoDownloadNewKey) }
@@ -605,7 +609,7 @@ public final class Library: @unchecked Sendable {
             folderID: row.int("folder_id"),
             deletesPlayed: row.int("delete_played").map { $0 == 1 },
             speed: row.double("speed").map(Float.init),
-            randomPastel: row.int("random_pastel") == 1
+            randomPastel: row.int("random_pastel").flatMap(PodcastPastelPreference.init(rawValue:)) ?? .followDefault
         )
     }
 

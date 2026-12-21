@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.47", notes: [
+            "Turn on Random Pastel Backgrounds in Settings for all podcasts. Choose Always or Never in Podcast Settings for exceptions.",
+        ]),
         Release(version: "0.1.46", notes: [
             "Turn on Random Pastel Background in Podcast Settings for a fresh gradient each time you open that show.",
         ]),

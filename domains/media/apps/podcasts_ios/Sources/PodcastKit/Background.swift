@@ -35,7 +35,23 @@ public enum Background: String, CaseIterable, Sendable {
     }
 }
 
-/// Only the opt-in persists. Avoid repeating a show's last palette in this session.
+/// These raw values are stored in podcast.random_pastel. Version 0.1.46
+/// wrote 0 for every plain show and 1 for an explicit opt-in.
+public enum PodcastPastelPreference: Int64, Sendable {
+    case followDefault = 0
+    case always = 1
+    case never = 2
+
+    public func isEnabled(defaultOn: Bool) -> Bool {
+        switch self {
+        case .followDefault: defaultOn
+        case .always: true
+        case .never: false
+        }
+    }
+}
+
+/// Only the preference persists. Avoid repeating a show's last palette in this session.
 public struct PodcastPastels {
     private var previous: [Int64: Int] = [:]
 

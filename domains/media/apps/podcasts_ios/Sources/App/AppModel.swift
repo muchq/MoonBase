@@ -60,6 +60,7 @@ final class AppModel {
     }
     private static let layoutKey = "library_layout"
 
+    private(set) var randomPastelDefault: Bool
     @ObservationIgnored var podcastPastels = PodcastPastels()
 
     /// The background's photo, when it has one.
@@ -122,6 +123,7 @@ final class AppModel {
             fatalError("Cannot open the library: \(error)")
         }
         musicSection = (try? library.setting("music_section")).flatMap(MusicSection.init(rawValue:)) ?? .albums
+        randomPastelDefault = (try? library.randomPastelDefault()) ?? false
         selectedTab = library.lastTab()
         backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
         folderOpacity = (try? library.folderOpacity()) ?? 1
@@ -556,9 +558,18 @@ final class AppModel {
         reload()
     }
 
-    func setRandomPastel(_ on: Bool, _ podcast: Podcast) {
+    func setRandomPastelDefault(_ on: Bool) {
         do {
-            try library.setRandomPastel(on, podcastID: podcast.id)
+            try library.setRandomPastelDefault(on)
+            randomPastelDefault = on
+        } catch {
+            errorMessage = "Couldn't change that: \(error.localizedDescription)"
+        }
+    }
+
+    func setRandomPastel(_ preference: PodcastPastelPreference, _ podcast: Podcast) {
+        do {
+            try library.setRandomPastel(preference, podcastID: podcast.id)
             reload()
         } catch {
             errorMessage = "Couldn't change that: \(error.localizedDescription)"
