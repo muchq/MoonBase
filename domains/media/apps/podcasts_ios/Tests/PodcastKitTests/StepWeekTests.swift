@@ -59,11 +59,6 @@ final class StepWeekTests: XCTestCase {
         XCTAssertEqual(week([100, 13_400, 9_000, 0, 0, 0, 0]).axis.top, 15_000)
     }
 
-    func testTodayIsSelectedUntilAnotherDayIs() {
-        let w = week([7, 6, 5, 4, 3, 2, 1])
-        XCTAssertEqual(w.day(at: nil), w.today)
-    }
-
     /// Where a tap or drag lands on the chart: any time within a day picks
     /// it; beyond either end, the nearest day.
     func testAnyTimeWithinADayPicksIt() {
@@ -73,5 +68,25 @@ final class StepWeekTests: XCTestCase {
         XCTAssertEqual(w.day(at: w.bars[3].interval.start), w.bars[3])
         XCTAssertEqual(w.day(at: oldest.interval.start.addingTimeInterval(-86_400 * 3)), oldest)
         XCTAssertEqual(w.day(at: now.addingTimeInterval(86_400 * 3)), w.today)
+    }
+
+    /// A touch on a bar selects its day; another on the same day goes back
+    /// to the average; one on another day moves the selection there.
+    func testATouchSelectsADayAndASecondOnItClearsIt() {
+        let w = week([7, 6, 5, 4, 3, 2, 1])
+        let morning = w.bars[2].interval.start.addingTimeInterval(3600 * 8)
+        let selected = w.toggled(nil, at: morning)
+        XCTAssertEqual(selected.map(w.day(at:)), w.bars[2])
+        XCTAssertNil(w.toggled(selected, at: morning.addingTimeInterval(3600 * 12)), "anywhere in the same day")
+        let moved = w.toggled(selected, at: w.bars[5].interval.start)
+        XCTAssertEqual(moved.map(w.day(at:)), w.bars[5])
+    }
+
+    /// Past the last bar counts as today, so a second touch there clears it.
+    func testASecondTouchBeyondAnEndClearsThatEndsDay() {
+        let w = week([7, 6, 5, 4, 3, 2, 1])
+        let today = w.toggled(nil, at: now.addingTimeInterval(86_400 * 3))
+        XCTAssertEqual(today.map(w.day(at:)), w.today)
+        XCTAssertNil(w.toggled(today, at: now))
     }
 }

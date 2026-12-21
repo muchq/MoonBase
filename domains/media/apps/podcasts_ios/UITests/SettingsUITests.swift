@@ -498,8 +498,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Downloads"].waitForExistence(timeout: 5), "Downloads' tab shows Downloads")
     }
 
-    /// Off at first; switched on, it charts the week with today selected, and
-    /// a tap on a bar selects that day.
+    /// Off at first; switched on, it charts the week under the daily
+    /// average. A tap on a bar shows that day; a second tap on it goes back.
     func testTheStepsTabShowsTheWeek() {
         let app = launch()
         let bar = app.tabBars.firstMatch
@@ -513,19 +513,30 @@ final class SettingsUITests: XCTestCase {
         bar.buttons["Steps"].tap()
         let total = app.staticTexts["steps-selected"]
         XCTAssertTrue(total.waitForExistence(timeout: 5))
-        XCTAssertEqual(total.label, "4,212", "today first")
         let day = app.staticTexts["steps-selected-day"]
-        XCTAssertTrue(day.label.hasPrefix("Today"), day.label)
+        XCTAssertEqual(day.label, "Last 7 days")
+        XCTAssertTrue(app.staticTexts["DAILY AVERAGE"].exists)
+        let average = total.label
+        XCTAssertNotEqual(average, "4,212", "not today's count")
         let chart = app.descendants(matching: .any)["steps-chart"]
         let bars = chart.descendants(matching: .any).matching(NSPredicate(format: "value ENDSWITH ' steps'"))
         XCTAssertEqual(bars.count, 7)
         XCTAssertTrue(chart.descendants(matching: .any)["Goal"].exists, "the 10,000-step line")
         XCTAssertTrue(chart.descendants(matching: .any)["Average"].exists, "the average line")
         capture("40-steps")
+        // The rightmost bar: today.
+        let today = bars.element(boundBy: 6)
+        today.tap()
+        XCTAssertTrue(waitUntil { day.label.hasPrefix("Today") }, day.label)
+        XCTAssertEqual(total.label, "4,212")
+        XCTAssertTrue(app.staticTexts["TOTAL"].exists)
+        today.tap()
+        XCTAssertTrue(waitUntil { day.label == "Last 7 days" }, day.label)
+        XCTAssertEqual(total.label, average)
         // The leftmost bar: six days ago.
         chart.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5)).tap()
-        XCTAssertTrue(waitUntil { !day.label.hasPrefix("Today") }, day.label)
-        XCTAssertNotEqual(total.label, "4,212")
+        XCTAssertTrue(waitUntil { day.label != "Last 7 days" && !day.label.hasPrefix("Today") }, day.label)
+        XCTAssertNotEqual(total.label, average)
         capture("43-steps-selected")
     }
 
