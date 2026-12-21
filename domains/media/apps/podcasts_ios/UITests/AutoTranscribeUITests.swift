@@ -9,12 +9,22 @@ final class AutoTranscribeUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testADownloadIsTranscribedAndFoundBySearch() {
+    /// Episode 5 lands before the setting is on, so turning it on catches it
+    /// up; Episode 4 lands after, so finishing queues it. The launch path,
+    /// which catches up downloads that landed while the app was closed, is
+    /// covered in PodcastKitTests only.
+    func testDownloadsAreTranscribedAndFoundBySearch() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo", "-noAnimations", "-demoDownloads"]
         app.launch()
 
-        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        let show = containing("Night Sky", in: app)
+        XCTAssertTrue(show.waitForExistence(timeout: 10))
+        show.tap()
+        download("Episode 5", in: app)
+        app.navigationBars.buttons["TippyCasts"].tap()
+
+        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 5))
         app.buttons["library-menu"].tap()
         app.buttons["Settings"].tap()
         let toggle = app.switches["settings-auto-transcribe"]
@@ -27,14 +37,9 @@ final class AutoTranscribeUITests: XCTestCase {
         capture("73-auto-transcribe-setting")
         app.buttons["Done"].tap()
 
-        let show = containing("Night Sky", in: app)
         XCTAssertTrue(show.waitForExistence(timeout: 5))
         show.tap()
-        let row = app.buttons.matching(NSPredicate(format: "identifier == 'episode-row' AND label CONTAINS 'Episode 5'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.swipeLeft()
-        XCTAssertTrue(app.buttons["Download"].waitForExistence(timeout: 5))
-        app.buttons["Download"].tap()
+        download("Episode 4", in: app)
 
         app.buttons["podcast-menu"].tap()
         app.buttons["Search Transcripts"].tap()
@@ -42,14 +47,25 @@ final class AutoTranscribeUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("dictated")
-        let found = app.buttons.matching(NSPredicate(format: "identifier == 'transcript-episode' AND label CONTAINS 'Episode 5'")).firstMatch
-        // The search runs as you type, so type again until the transcript lands.
-        for _ in 0..<10 where !found.waitForExistence(timeout: 2) {
+        let found = ["Episode 5", "Episode 4"].map { episode in
+            app.buttons.matching(NSPredicate(format: "identifier == 'transcript-episode' AND label CONTAINS %@", episode)).firstMatch
+        }
+        // The search runs as you type, so type again until both transcripts land.
+        for _ in 0..<15 where !found.allSatisfy({ $0.waitForExistence(timeout: 2) }) {
             field.typeText(" ")
             field.typeText(XCUIKeyboardKey.delete.rawValue)
         }
-        XCTAssertTrue(found.exists, "the new download's transcript is searchable")
+        XCTAssertTrue(found[0].exists, "a download from before the setting was turned on")
+        XCTAssertTrue(found[1].exists, "a download after")
         capture("74-auto-transcribed-search")
+    }
+
+    private func download(_ episode: String, in app: XCUIApplication) {
+        let row = app.buttons.matching(NSPredicate(format: "identifier == 'episode-row' AND label CONTAINS %@", episode)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.swipeLeft()
+        XCTAssertTrue(app.buttons["Download"].waitForExistence(timeout: 5))
+        app.buttons["Download"].tap()
     }
 
     /// Rows combine their texts into one label, so match within it.

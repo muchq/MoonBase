@@ -483,6 +483,18 @@ final class DownloadsTests: XCTestCase {
         XCTAssertTrue(downloads.isKept(try ep("b")))
     }
 
+    /// Keeping a landed cache is a finished download, so whatever waits on
+    /// one (auto-transcription) sees it.
+    func testKeepingALandedCacheFinishesIt() async throws {
+        let (player, _) = wiredPlayer()
+        try player.play(ep("a"))
+        try downloads.didFinish(ep("a").id, file: staged())
+        var finished: [Int64] = []
+        downloads.finished = { finished.append($0) }
+        try downloads.download(ep("a"))
+        XCTAssertEqual(finished, [try ep("a").id])
+    }
+
     /// Downloading an episode already played is asking to keep it.
     func testKeepingAPlayedCacheSurvivesDeleteAfterPlayed() async throws {
         let (player, _) = wiredPlayer()

@@ -161,6 +161,21 @@ final class AutoTranscribeTests: XCTestCase {
         XCTAssertNil(try library.transcriptSource(episodeID: b.id))
     }
 
+    func testAShowTurnedToNeverSkipsWhatIsQueued() async throws {
+        let a = try episode("a"), b = try episode("b")
+        let transcriber = GatedTranscriber()
+        let queue = transcriptions(transcriber)
+        queue.enqueue(a, file: file(a))
+        queue.enqueue(b, file: file(b))
+        await settle { queue.progress[a.id] != nil }
+        try library.setAutoTranscribes(false, podcastID: podcast)
+        transcriber.open()
+        await settle { queue.queued.isEmpty && !queue.isRunning(a.id) }
+        try? await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(transcriber.calls, 1)
+        XCTAssertNil(try library.transcriptSource(episodeID: b.id))
+    }
+
     /// One asked for on the transcript screen is already running; the queue
     /// doesn't start a second.
     func testAQueuedEpisodeAlreadyRunningIsNotStartedAgain() async throws {
