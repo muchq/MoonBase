@@ -79,6 +79,40 @@ public final class Transcriptions {
         return run
     }
 
+    /// Downloads waiting to be transcribed on their own, next first.
+    public private(set) var queued: [Int64] = []
+    /// While true, e.g. in Low Power Mode, the queue starts nothing.
+    public var isPaused: () -> Bool = { false }
+    private var files: [Int64: URL] = [:]
+    private var draining: Task<Transcript?, Error>?
+
+    /// Transcribes it after the rest of the queue, if it still qualifies
+    /// when its turn comes.
+    public func enqueue(_ episode: Episode, file: URL) {
+        if files[episode.id] == nil { queued.append(episode.id) }
+        files[episode.id] = file
+        resume()
+    }
+
+    /// Starts the next one, unless one is running or the queue is paused.
+    public func resume() {
+        guard draining == nil, !isPaused() else { return }
+        while !queued.isEmpty {
+            let id = queued.removeFirst()
+            guard let file = files.removeValue(forKey: id),
+                  (try? transcripts.wantsAutoTranscription(episodeID: id)) == true,
+                  let episode = try? transcripts.episode(id: id) else { continue }
+            let run = start(episode, file: file)
+            draining = run
+            Task {
+                _ = try? await run.value
+                draining = nil
+                resume()
+            }
+            return
+        }
+    }
+
     private func report(_ report: TranscribeProgress, for id: Int64) {
         if runs[id] != nil { progress[id] = report.after(progress[id]) }
     }

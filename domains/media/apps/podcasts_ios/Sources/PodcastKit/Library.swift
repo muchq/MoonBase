@@ -506,6 +506,11 @@ public final class Library: @unchecked Sendable {
     public func deletesTranscriptsWithDownloads() throws -> Bool { try flag(Self.transcriptsWithDownloadsKey) }
     public func setDeletesTranscriptsWithDownloads(_ on: Bool) throws { try setFlag(Self.transcriptsWithDownloadsKey, on) }
 
+    /// Whether a download with no transcript is transcribed on the device.
+    public func autoTranscribesDownloads() throws -> Bool { try flag(Self.autoTranscribeKey) }
+    public func setAutoTranscribesDownloads(_ on: Bool) throws { try setFlag(Self.autoTranscribeKey, on) }
+
+    private static let autoTranscribeKey = "auto_transcribe"
     private static let transcriptsWithDownloadsKey = "transcripts_with_downloads"
     private static let autoDownloadNewKey = "auto_download_new"
     private static let deletePlayedKey = "delete_played"
