@@ -5,7 +5,8 @@ import UIKit
 
 /// The week's steps as a bar chart, today last, counted again while the tab
 /// shows. The top stat is the daily average until a touch on a bar shows
-/// that day's count; touching the same day again goes back to the average.
+/// that day's count; tapping the same day again goes back to the average,
+/// and dragging moves between days.
 struct StepsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var phase
@@ -78,8 +79,8 @@ struct StepsView: View {
         }
     }
 
-    /// One bar a day, oldest on the left; a tap selects the day under the
-    /// finger, or clears it when it is already selected.
+    /// One bar a day, oldest on the left. A drag selects the day under the
+    /// finger as it moves; a tap selects one, or clears it when it already is.
     private func chart(_ week: StepWeek, selected day: StepDay?) -> some View {
         Chart {
             ForEach(week.bars) { bar in
@@ -124,15 +125,21 @@ struct StepsView: View {
         .chartOverlay { proxy in
             GeometryReader { geometry in
                 Rectangle().fill(.clear).contentShape(Rectangle())
-                    .gesture(SpatialTapGesture().onEnded { tap in
-                        guard let plot = proxy.plotFrame else { return }
-                        let x = tap.location.x - geometry[plot].origin.x
-                        if let date: Date = proxy.value(atX: x) { selection = week.toggled(selection, at: date) }
-                    })
+                    .gesture(DragGesture(minimumDistance: 10).onChanged { drag in
+                        if let date = date(at: drag.location, proxy, geometry) { selection = week.scrubbed(to: date) }
+                    }.exclusively(before: SpatialTapGesture().onEnded { tap in
+                        if let date = date(at: tap.location, proxy, geometry) { selection = week.toggled(selection, at: date) }
+                    }))
             }
         }
         .frame(height: 220)
         .accessibilityIdentifier("steps-chart")
+    }
+
+    /// The date under `location` in the chart's plot, if any.
+    private func date(at location: CGPoint, _ proxy: ChartProxy, _ geometry: GeometryProxy) -> Date? {
+        guard let plot = proxy.plotFrame else { return nil }
+        return proxy.value(atX: location.x - geometry[plot].origin.x)
     }
 
     /// "Today" or the day's date, then how far, where the phone can tell.

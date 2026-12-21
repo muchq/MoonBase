@@ -80,12 +80,15 @@ public struct StepWeek: Equatable, Sendable {
         return date < bars[0].interval.start ? bars[0] : today
     }
 
-    /// The selection after a touch at `date`: that day's start, or nil (the
-    /// average) when the touch lands on the day already selected.
+    /// The selection after a tap at `date`: that day's start, or nil (the
+    /// average) when the tap lands on the day already selected.
     public func toggled(_ selection: Date?, at date: Date) -> Date? {
-        let touched = day(at: date).interval
-        return touched == selection.map { day(at: $0).interval } ? nil : touched.start
+        let touched = scrubbed(to: date)
+        return touched == selection.map(scrubbed(to:)) ? nil : touched
     }
+
+    /// The selection while a drag is at `date`: the start of the day under it.
+    public func scrubbed(to date: Date) -> Date { day(at: date).interval.start }
 }
 
 /// A steps axis: gridlines every `step`, ending at `top`.
