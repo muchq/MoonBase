@@ -1,0 +1,217 @@
+@testable import PodcastKit
+import XCTest
+
+/// Steps' thumb piano: seven bars tuned to a key, the tallest bar the lowest
+/// note, and a struck voice, balafon, kalimba or tongue drum, that rings and
+/// dies away.
+final class ThumbPianoTests: XCTestCase {
+    private func hz(_ notes: [Double]) -> [Double] { notes.map { ($0 * 100).rounded() / 100 } }
+
+    func testCMajorRisesFromMiddleC() {
+        XCTAssertEqual(hz(PianoTuning(key: 0, scale: .major).notes),
+                       [261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88])
+    }
+
+    func testAMinorIsTheNaturalMinorFromA() {
+        XCTAssertEqual(hz(PianoTuning(key: 9, scale: .minor).notes),
+                       [440.0, 493.88, 523.25, 587.33, 659.26, 698.46, 783.99])
+    }
+
+    /// Every key's lowest note is in the octave from middle C.
+    func testEachKeyStartsInTheOctaveFromMiddleC() {
+        for key in 0..<12 {
+            let tonic = PianoTuning(key: key, scale: .major).notes[0]
+            XCTAssertGreaterThanOrEqual(tonic, 261.6, "key \(key)")
+            XCTAssertLessThan(tonic, 523.2, "key \(key)")
+        }
+    }
+
+    func testKeysAreNamedWithSharps() {
+        XCTAssertEqual(PianoTuning.keyNames, ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"])
+        XCTAssertEqual(PianoTuning(key: 6, scale: .minor).name, "F♯ Minor")
+    }
+
+    /// Like the keys of a balafon, longer plays lower: the busiest day is the
+    /// tonic, the quietest the seventh. A tie goes lower on the left.
+    func testTheTallestBarIsTheLowestNote() {
+        let notes = PianoTuning(key: 0, scale: .major).notes
+        let tuned = PianoTuning(key: 0, scale: .major).notes(for: [300, 900, 100, 900, 0, 500, 700])
+        XCTAssertEqual(tuned, [notes[4], notes[0], notes[5], notes[1], notes[6], notes[3], notes[2]])
+    }
+
+    /// Fewer than seven bars take the lowest notes.
+    func testAShortWeekUsesTheLowestNotes() {
+        let notes = PianoTuning(key: 0, scale: .major).notes
+        XCTAssertEqual(PianoTuning(key: 0, scale: .major).notes(for: [1, 2]), [notes[1], notes[0]])
+    }
+
+    // MARK: the voice
+
+    private func render(_ synth: inout PluckSynth, seconds: Double) -> [Float] {
+        (0..<Int(seconds * synth.sampleRate)).map { _ in synth.next() }
+    }
+
+    private func peak(_ x: some Collection<Float>) -> Float { x.map(abs).max() ?? 0 }
+
+    func testSilentUntilPlucked() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .kalimba)
+        XCTAssertEqual(peak(render(&synth, seconds: 0.1)), 0)
+    }
+
+    func testAPluckRingsThenDiesAway() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .kalimba)
+        synth.pluck(440)
+        let first = render(&synth, seconds: 0.1)
+        _ = render(&synth, seconds: 4.4)
+        let late = render(&synth, seconds: 0.5)
+        XCTAssertGreaterThan(peak(first), 0.3)
+        XCTAssertLessThan(peak(late), peak(first) / 50)
+    }
+
+    /// Counted by zero crossings over the ring, after the bright attack fades.
+    func testAPluckSoundsAtItsPitch() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .kalimba)
+        synth.pluck(440)
+        _ = render(&synth, seconds: 0.3)
+        let ring = render(&synth, seconds: 0.5)
+        let crossings = zip(ring, ring.dropFirst()).filter { $0 < 0 && $1 >= 0 }.count
+        XCTAssertEqual(Double(crossings) / 0.5, 440, accuracy: 6)
+    }
+
+    /// A glissando over every bar, twice, never clips.
+    func testManyPlucksStayInRange() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .kalimba)
+        for frequency in PianoTuning(key: 0, scale: .major).notes + PianoTuning(key: 0, scale: .major).notes {
+            synth.pluck(frequency)
+            XCTAssertLessThanOrEqual(peak(render(&synth, seconds: 0.01)), 1)
+        }
+    }
+
+    /// Past its voices, a new pluck takes the oldest one's place.
+    func testANewPluckStealsTheOldestVoice() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .kalimba)
+        for frequency in 1...PluckSynth.voices {
+            synth.pluck(Double(frequency) * 100)
+            _ = render(&synth, seconds: 0.01)
+        }
+        synth.pluck(5000)
+        XCTAssertEqual(synth.sounding.sorted(), ((2...PluckSynth.voices).map { Double($0) * 100 } + [5000]).sorted())
+    }
+
+    // MARK: timbre
+
+    /// Stopping the piano cuts what rings, so a note played later starts alone.
+    func testSilenceCutsEveryVoice() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .kalimba)
+        synth.pluck(440)
+        synth.pluck(660)
+        _ = render(&synth, seconds: 0.05)
+        synth.silence()
+        XCTAssertEqual(synth.sounding, [])
+        XCTAssertEqual(render(&synth, seconds: 0.01).map(abs).max(), 0)
+        synth.pluck(330)
+        XCTAssertEqual(synth.sounding, [330])
+    }
+
+    /// A voice frees up once every partial is quiet, not just the first: the
+    /// balafon's 1.74 overtone outlasts its fundamental.
+    func testAVoiceRingsUntilItsLastPartialIsQuiet() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .balafon)
+        synth.pluck(225)
+        _ = render(&synth, seconds: 1.2)
+        XCTAssertEqual(synth.sounding, [225], "the overtone still rings")
+        _ = render(&synth, seconds: 2)
+        XCTAssertEqual(synth.sounding, [])
+    }
+
+    /// Energy at `frequency`, by Goertzel, over `x`.
+    private func energy(_ x: [Float], at frequency: Double, sampleRate: Double = 44_100) -> Double {
+        let w = 2 * Double.pi * frequency / sampleRate, c = 2 * cos(w)
+        var s1 = 0.0, s2 = 0.0
+        for sample in x { let s0 = Double(sample) + c * s1 - s2; s2 = s1; s1 = s0 }
+        return (s1 * s1 + s2 * s2 - c * s1 * s2) / Double(x.count * x.count)
+    }
+
+    private func strike(_ timbre: PluckSynth.Timbre, _ frequency: Double = 220, seconds: Double = 0.2) -> [Float] {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: timbre)
+        synth.pluck(frequency)
+        return render(&synth, seconds: seconds)
+    }
+
+    /// The recorded balafon's strongest overtone is under twice its pitch; a
+    /// tine's is near six times.
+    func testEachInstrumentHasItsOwnOvertone() {
+        let balafon = strike(.balafon, seconds: 0.08), kalimba = strike(.kalimba, seconds: 0.08)
+        XCTAssertGreaterThan(energy(balafon, at: 220 * PluckSynth.Timbre.balafon.ratios[1]),
+                             20 * energy(balafon, at: 220 * PluckSynth.Timbre.kalimba.ratios[1]))
+        XCTAssertGreaterThan(energy(kalimba, at: 220 * PluckSynth.Timbre.kalimba.ratios[1]),
+                             20 * energy(kalimba, at: 220 * PluckSynth.Timbre.balafon.ratios[1]))
+        XCTAssertEqual(PluckSynth.Timbre.balafon.ratios[1], 1.74, accuracy: 0.05)
+        XCTAssertEqual(PluckSynth.Timbre.kalimba.ratios[1], 5.9, accuracy: 0.5)
+    }
+
+    /// A partial above half the sample rate is dropped, not folded back down
+    /// as a stray tone: a 4 kHz tine's second partial, 23.6 kHz, would fold
+    /// to 20.5 kHz.
+    func testAPartialPastNyquistIsDropped() {
+        let high = strike(.kalimba, 4000, seconds: 0.05)
+        XCTAssertLessThan(energy(high, at: 44_100 - 4000 * PluckSynth.Timbre.kalimba.ratios[1]),
+                          energy(high, at: 4000) / 10_000)
+    }
+
+    /// Wood stops ringing well before a steel tine.
+    func testTheBalafonDiesBeforeTheKalimba() {
+        let balafon = strike(.balafon, seconds: 1.2).suffix(4410), kalimba = strike(.kalimba, seconds: 1.2).suffix(4410)
+        XCTAssertLessThan(peak(balafon) * 5, peak(kalimba))
+    }
+
+    /// Matched to a recorded balafon key: struck hard, at full in about
+    /// 9 ms, with inharmonic overtones at 1.74 and 2.13 times its pitch near
+    /// 12 dB down, and gone in under half a second.
+    func testTheBalafonMatchesItsRecording() {
+        let x = strike(.balafon, 225, seconds: 0.5)
+        let attack = Double(x.prefix(4410).map(abs).enumerated().max { $0.element < $1.element }!.offset) / 44_100
+        XCTAssertEqual(attack, 0.009, accuracy: 0.005)
+        XCTAssertLessThan(peak(x.prefix(44)), peak(x.prefix(4410)) / 4, "rises over its first milliseconds")
+        let early = Array(x[441..<2646])
+        let db: (Double) -> Double = { 10 * log10(self.energy(early, at: $0) / self.energy(early, at: 225)) }
+        XCTAssertEqual(db(225 * 1.74), -12, accuracy: 4)
+        XCTAssertEqual(db(225 * 2.13), -13, accuracy: 4)
+        XCTAssertLessThan(peak(x[17_640..<19_845]), peak(x[441..<2646]) / 18, "25 dB down by 0.4 s")
+    }
+
+    /// Matched to a recorded steel tongue drum: a soft swell to its peak in
+    /// about 50 ms, overtones only at whole multiples and 30 dB down, and an
+    /// even fade near 15 dB a second.
+    func testTheTongueDrumSwellsThenFadesEvenly() {
+        let x = strike(.tongueDrum, 342, seconds: 2.2)
+        let attack = Double(x.prefix(8820).map(abs).enumerated().max { $0.element < $1.element }!.offset) / 44_100
+        XCTAssertEqual(attack, 0.05, accuracy: 0.02)
+        let ring = Array(x[4410..<13_230])
+        XCTAssertLessThan(energy(ring, at: 684), energy(ring, at: 342) / 1000, "2× at least 30 dB down")
+        XCTAssertLessThan(energy(ring, at: 342 * 5.9), energy(ring, at: 342) / 10_000, "no tine overtone")
+        let db: (Int) -> Double = { at in 20 * log10(Double(self.peak(x[at..<(at + 2205)]))) }
+        XCTAssertEqual((db(4410) - db(70_560)) / 1.5, 15, accuracy: 3)
+    }
+
+    // MARK: settings
+
+    func testOffInCMajorUntilSet() throws {
+        let library = try Library(database: Database(path: ":memory:"))
+        XCTAssertFalse(try library.thumbPiano())
+        XCTAssertEqual(try library.pianoTuning(), PianoTuning(key: 0, scale: .major))
+        XCTAssertEqual(try library.pianoTimbre(), .balafon)
+        try library.setThumbPiano(true)
+        try library.setPianoTuning(PianoTuning(key: 2, scale: .minor))
+        try library.setPianoTimbre(.kalimba)
+        XCTAssertTrue(try library.thumbPiano())
+        XCTAssertEqual(try library.pianoTuning(), PianoTuning(key: 2, scale: .minor))
+        XCTAssertEqual(try library.pianoTimbre(), .kalimba)
+    }
+
+    func testAStoredKeyOutOfRangeReadsAsC() throws {
+        let library = try Library(database: Database(path: ":memory:"))
+        try library.setSetting("piano_key", to: "14")
+        XCTAssertEqual(try library.pianoTuning().key, 0)
+    }
+}

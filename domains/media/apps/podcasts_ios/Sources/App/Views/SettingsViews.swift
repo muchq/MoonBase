@@ -140,6 +140,12 @@ struct SettingsView: View {
                         LabeledContent("Tab Bar", value: model.tabs.map(\.title).formatted(.list(type: .and, width: .narrow)))
                     }
                     .accessibilityIdentifier("settings-tab-bar")
+                    NavigationLink {
+                        StepsSettings { dismiss() }
+                    } label: {
+                        LabeledContent("Steps", value: model.thumbPiano ? "\(model.pianoTimbre.name) in \(model.pianoTuning.name)" : "")
+                    }
+                    .accessibilityIdentifier("settings-steps")
                 }
             }
             .task { export = model.exportOPML() }
@@ -172,6 +178,44 @@ struct SettingsView: View {
                 dismiss()
             }
         }
+    }
+}
+
+/// The Steps tab's bars as an instrument: on or off, its key and sound.
+struct StepsSettings: View {
+    @Environment(AppModel.self) private var model
+    /// Closes Settings, not just this screen.
+    let done: () -> Void
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                Toggle("Play the Bars", isOn: $model.thumbPiano)
+                    .accessibilityIdentifier("settings-thumb-piano")
+                if model.thumbPiano {
+                    Picker("Key", selection: Binding(get: { model.pianoTuning.key },
+                                                     set: { model.pianoTuning = PianoTuning(key: $0, scale: model.pianoTuning.scale) })) {
+                        ForEach(PianoTuning.keyNames.indices, id: \.self) { Text(PianoTuning.keyNames[$0]).tag($0) }
+                    }
+                    .accessibilityIdentifier("settings-piano-key")
+                    Picker("Scale", selection: Binding(get: { model.pianoTuning.scale },
+                                                       set: { model.pianoTuning = PianoTuning(key: model.pianoTuning.key, scale: $0) })) {
+                        ForEach(PianoTuning.Scale.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("settings-piano-scale")
+                    Picker("Sound", selection: $model.pianoTimbre) {
+                        ForEach(PluckSynth.Timbre.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                    .accessibilityIdentifier("settings-piano-sound")
+                }
+            } footer: {
+                Text("Touch or drag across the week's bars to play them. Like a balafon's keys, the longer the bar, the lower its note: your busiest day is the key's first note.")
+            }
+        }
+        .navigationTitle("Steps")
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
     }
 }
 

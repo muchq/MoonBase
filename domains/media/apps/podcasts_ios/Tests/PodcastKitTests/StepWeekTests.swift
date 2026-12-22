@@ -99,4 +99,12 @@ final class StepWeekTests: XCTestCase {
         XCTAssertEqual(w.scrubbed(to: noon.addingTimeInterval(3600)), w.bars[3].interval.start, "still selected")
         XCTAssertEqual(w.scrubbed(to: now.addingTimeInterval(86_400 * 3)), w.today.interval.start)
     }
+
+    /// With the thumb piano on, the bar under a touch plays its note.
+    func testATouchPlaysItsBarsNote() {
+        let w = week([7, 6, 5, 4, 3, 2, 1])
+        let tuning = PianoTuning(key: 0, scale: .major)
+        XCTAssertEqual(w.note(at: w.today.interval.start.addingTimeInterval(60), in: tuning), tuning.notes[0], "today walked most")
+        XCTAssertEqual(w.note(at: w.bars[0].interval.start, in: tuning), tuning.notes[6])
+    }
 }

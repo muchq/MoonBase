@@ -10,6 +10,7 @@ import UIKit
 struct StepsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var phase
+    @Environment(\.tabIsSelected) private var tabIsSelected
     @State private var report: StepsReport?
     /// The start of the day picked on the chart; nil is the average.
     @State private var selection: Date?
@@ -42,6 +43,19 @@ struct StepsView: View {
         .navigationTitle("Steps")
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
         .onChange(of: day) { selection = nil }
+        .overlay(alignment: .topLeading) {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityIdentifier("steps-piano")
+                .accessibilityValue(model.pianoRunning ? "playing" : "stopped")
+                .accessibilityHidden(!model.isDemo)
+        }
+        // Another tab can keep Steps in the hierarchy, so disappearing alone
+        // misses it.
+        .onDisappear { model.stopPiano() }
+        .onChange(of: phase == .active && tabIsSelected) { _, showing in
+            if !showing { model.stopPiano() }
+        }
         .task(id: phase == .active ? day : nil) {
             guard phase == .active else { return }
             for await next in StepsReport.live(from: model.pedometer, until: .now, calendar: .current) {
@@ -126,14 +140,25 @@ struct StepsView: View {
             GeometryReader { geometry in
                 Rectangle().fill(.clear).contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 10).onChanged { drag in
-                        if let date = date(at: drag.location, proxy, geometry) { selection = week.scrubbed(to: date) }
+                        guard let date = date(at: drag.location, proxy, geometry) else { return }
+                        let day = week.scrubbed(to: date)
+                        if day != selection { play(week, at: date) }
+                        selection = day
                     }.exclusively(before: SpatialTapGesture().onEnded { tap in
-                        if let date = date(at: tap.location, proxy, geometry) { selection = week.toggled(selection, at: date) }
+                        guard let date = date(at: tap.location, proxy, geometry) else { return }
+                        play(week, at: date)
+                        selection = week.toggled(selection, at: date)
                     }))
             }
         }
         .frame(height: 220)
         .accessibilityIdentifier("steps-chart")
+    }
+
+    /// With the thumb piano on, sounds the bar under `date`.
+    private func play(_ week: StepWeek, at date: Date) {
+        guard model.thumbPiano else { return }
+        model.pluck(week.note(at: date, in: model.pianoTuning))
     }
 
     /// The date under `location` in the chart's plot, if any.
