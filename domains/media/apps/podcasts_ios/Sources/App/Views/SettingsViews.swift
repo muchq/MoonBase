@@ -40,7 +40,10 @@ struct AboutView: View {
             .navigationTitle("About")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Close About", systemImage: "chevron.left") { dismiss() }
+                        .accessibilityIdentifier("about-close")
+                }
             }
         }
     }

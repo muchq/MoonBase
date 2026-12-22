@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.53", notes: [
+            "About goes back from the top left, like Settings.",
+        ]),
         Release(version: "0.1.52", notes: [
             "Settings is a short list now: Playback, Appearance, Downloads & Transcripts, Library, Tab Bar and Steps each have their own screen, with what's set shown beside each one.",
             "Every tab has the menu now, with Settings and About at the top and that tab's own items below, like sorting on Music.",
