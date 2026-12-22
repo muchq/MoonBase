@@ -8,7 +8,7 @@ public enum Changelog {
 
     public static let releases: [Release] = [
         Release(version: "0.1.51", notes: [
-            "Turn on Play the Bars in Settings › Steps to play the week's bars like a balafon or a kalimba: touch a bar, or drag across them. Pick the key and major or minor. The busiest day plays lowest, like a balafon's longest key.",
+            "Turn on Play the Bars in Settings › Steps to play the week's bars as a balafon, a kalimba or a tongue drum: touch a bar, or drag across them. Pick the key and major or minor. The busiest day plays lowest, like a balafon's longest key.",
         ]),
         Release(version: "0.1.50", notes: [
             "Steps shows your daily average for the week. Tap a day's bar to see that day's count, and tap it again to go back to the average.",
