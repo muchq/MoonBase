@@ -107,10 +107,7 @@ struct StepsView: View {
             RuleMark(y: .value("Steps", StepWeek.target))
                 .foregroundStyle(.green)
                 .lineStyle(StrokeStyle(lineWidth: 1))
-                .annotation(position: .top, alignment: .leading) {
-                    Text("Goal").font(.caption2).foregroundStyle(.green)
-                }
-                .accessibilityLabel("Goal")
+                .accessibilityLabel("Goal line")
                 .accessibilityValue(StepWeek.target.formatted())
             RuleMark(y: .value("Steps", week.average))
                 .foregroundStyle(.secondary)
