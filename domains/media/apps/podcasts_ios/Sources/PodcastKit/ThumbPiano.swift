@@ -48,12 +48,13 @@ public struct PianoTuning: Equatable, Sendable {
 }
 
 /// A struck bar or plucked tine, by modal synthesis: three decaying
-/// partials over a short strike of noise, and for the balafon the buzz of
-/// the membrane on its gourd. Samples in -1...1. Allocation-free once made:
+/// partials, with a click of noise or a soft swell to start. Samples in
+/// -1...1. Allocation-free once made:
 /// it runs on the audio thread.
 public struct PluckSynth: Sendable {
     public enum Timbre: String, CaseIterable, Sendable {
-        /// A wooden bar over a gourd.
+        /// A wooden key struck hard, matched to a recording: inharmonic and
+        /// short.
         case balafon
         /// A steel tine.
         case kalimba
@@ -66,7 +67,7 @@ public struct PluckSynth: Sendable {
         /// Each partial's frequency over the note's.
         public var ratios: [Double] {
             switch self {
-            case .balafon: [1, 3.93, 9.4]
+            case .balafon: [1, 1.74, 2.13]
             case .kalimba: [1, 5.9, 13.5]
             case .tongueDrum: [1, 2, 3]
             }
@@ -74,7 +75,7 @@ public struct PluckSynth: Sendable {
 
         fileprivate var levels: [Float] {
             switch self {
-            case .balafon: [1, 0.45, 0.18]
+            case .balafon: [1, 0.26, 0.23]
             case .kalimba: [1, 0.3, 0.12]
             case .tongueDrum: [1, 0.02, 0.013]
             }
@@ -83,7 +84,7 @@ public struct PluckSynth: Sendable {
         /// Seconds for each partial to fall to 1/e.
         fileprivate var decays: [Double] {
             switch self {
-            case .balafon: [0.32, 0.09, 0.035]
+            case .balafon: [0.1, 0.22, 0.1]
             case .kalimba: [0.9, 0.12, 0.04]
             // 15 dB a second, overtones and all, as recorded.
             case .tongueDrum: [0.58, 0.55, 0.5]
@@ -93,19 +94,18 @@ public struct PluckSynth: Sendable {
         /// The mallet's or thumb's click: how long and how loud.
         fileprivate var strike: (seconds: Double, level: Float) {
             switch self {
-            case .balafon: (0.004, 0.5)
+            case .balafon: (0, 0)
             case .kalimba: (0.002, 0.2)
             case .tongueDrum: (0, 0)
             }
         }
 
         /// Seconds to swell to full: a soft strike rises, a hard one doesn't.
-        fileprivate var swell: Double { self == .tongueDrum ? 0.05 : 0 }
-
-        fileprivate var buzz: Float {
+        fileprivate var swell: Double {
             switch self {
-            case .balafon: 0.35
-            case .kalimba, .tongueDrum: 0
+            case .balafon: 0.009
+            case .kalimba: 0
+            case .tongueDrum: 0.05
             }
         }
     }
@@ -113,11 +113,9 @@ public struct PluckSynth: Sendable {
     public static let voices = 8
     public let sampleRate: Double
 
-    /// `buzz` overrides the timbre's membrane, for tests.
-    public init(sampleRate: Double, timbre: Timbre, buzz: Float? = nil) {
+    public init(sampleRate: Double, timbre: Timbre) {
         self.sampleRate = sampleRate
         self.timbre = timbre
-        self.buzz = buzz ?? timbre.buzz
         let fall = timbre.decays.map { Float(exp(-1 / ($0 * sampleRate))) }
         falls = (fall[0], fall[1], fall[2])
         strikeLength = Int(timbre.strike.seconds * sampleRate)
@@ -141,7 +139,7 @@ public struct PluckSynth: Sendable {
         var sum: Float = 0
         for index in slots.indices where slots[index].active {
             let noise = white()
-            sum += slots[index].next(falls: falls, noise: noise, strike: (strikeLength, timbre.strike.level), buzz: buzz)
+            sum += slots[index].next(falls: falls, noise: noise, strike: (strikeLength, timbre.strike.level))
         }
         return tanh(sum * 0.35)
     }
@@ -171,20 +169,17 @@ public struct PluckSynth: Sendable {
             }
         }
 
-        mutating func next(falls: (Float, Float, Float), noise: Float, strike: (length: Int, level: Float), buzz: Float) -> Float {
+        mutating func next(falls: (Float, Float, Float), noise: Float, strike: (length: Int, level: Float)) -> Float {
             let body = Float(sin(phases.0))
             var sample = swell * (levels.0 * body + levels.1 * Float(sin(phases.1)) + levels.2 * Float(sin(phases.2)))
             swell = min(swell + swelling, 1)
             if age < strike.length { sample += strike.level * noise * (1 - Float(age) / Float(strike.length)) }
-            // The membrane slaps at each crest of the bar's swing.
-            let crest = max(0, body)
-            sample += buzz * levels.0 * crest * crest * noise
             phases.0 = (phases.0 + steps.0).truncatingRemainder(dividingBy: 2 * .pi)
             phases.1 = (phases.1 + steps.1).truncatingRemainder(dividingBy: 2 * .pi)
             phases.2 = (phases.2 + steps.2).truncatingRemainder(dividingBy: 2 * .pi)
             levels = (levels.0 * falls.0, levels.1 * falls.1, levels.2 * falls.2)
             age += 1
-            if levels.0 < 0.000_1 { active = false }
+            if max(levels.0, levels.1, levels.2) < 0.000_1 { active = false }
             return sample
         }
     }
@@ -200,7 +195,6 @@ public struct PluckSynth: Sendable {
     }
 
     private let timbre: Timbre
-    private let buzz: Float
     private let falls: (Float, Float, Float)
     private let strikeLength: Int
     private var slots: [Voice]
