@@ -73,27 +73,6 @@ final class SettingsUITests: XCTestCase {
         capture("16-about")
     }
 
-    func testSettingsGoesBackFromTheTopLeft() {
-        let app = launch()
-        openMenu(app, "Settings")
-        let bar = app.navigationBars["Settings"]
-        let close = bar.buttons["settings-close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 5))
-        XCTAssertLessThan(close.frame.midX, bar.frame.midX, "on the left")
-        XCTAssertFalse(bar.buttons["Done"].exists)
-        XCTAssertFalse(bar.buttons["About"].exists, "About is in the menu")
-        capture("48-settings-nav")
-        for link in ["settings-playback", "settings-appearance", "settings-downloads", "settings-library", "settings-tab-bar", "settings-steps"] {
-            openSetting(app, link)
-            XCTAssertTrue(close.waitForNonExistence(timeout: 5), link)
-            let back = app.navigationBars.buttons.element(boundBy: 0)
-            XCTAssertLessThan(back.frame.midX, app.navigationBars.firstMatch.frame.midX, link)
-            XCTAssertFalse(app.navigationBars.buttons["Done"].exists, link)
-            self.back(app)
-            XCTAssertTrue(close.waitForExistence(timeout: 5), link)
-        }
-        app.closeSettings()
-    }
 
     func testRelaunchRestoresMusicPaused() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
@@ -274,9 +253,21 @@ final class SettingsUITests: XCTestCase {
                      "settings-tab-bar", "settings-steps"]
         XCTAssertTrue(app.buttons[links[0]].waitForExistence(timeout: 5))
         for link in links { XCTAssertTrue(app.buttons[link].isHittable, link) }
+        // Back sits top left on every screen; nothing else is in the bar.
+        let bar = app.navigationBars["Settings"]
+        let close = bar.buttons["settings-close"]
+        XCTAssertLessThan(close.frame.midX, bar.frame.midX, "on the left")
+        XCTAssertFalse(bar.buttons["Done"].exists)
+        XCTAssertFalse(bar.buttons["About"].exists, "About is in the menu")
+        let onlyBack = { (screen: String) in
+            let nav = app.navigationBars.firstMatch
+            XCTAssertLessThan(nav.buttons.element(boundBy: 0).frame.midX, nav.frame.midX, screen)
+            XCTAssertFalse(nav.buttons["Done"].exists, screen)
+        }
         openSetting(app, "settings-playback")
         app.buttons["settings-speed"].tap()
         app.buttons["1.5×"].tap()
+        onlyBack("playback")
         back(app)
         openSetting(app, "settings-downloads")
         let deletes = app.switches["Delete downloads once played"]
@@ -286,10 +277,12 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(autoDownloads.value as? String, "0")
         flip(deletes)
         flip(autoDownloads)
+        onlyBack("downloads")
         back(app)
         openSetting(app, "settings-library")
         XCTAssertTrue(app.buttons["Import OPML"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Export OPML"].waitForExistence(timeout: 5))
+        onlyBack("library")
         back(app)
         let playback = app.buttons["settings-playback"]
         XCTAssertTrue(waitUntil { playback.label.contains("1.5×") }, playback.label)
@@ -654,12 +647,14 @@ final class SettingsUITests: XCTestCase {
             app.buttons["Settings"].tap()
             XCTAssertTrue(app.buttons["settings-playback"].waitForExistence(timeout: 5), "\(tab): Settings didn't open")
             app.closeSettings()
-            XCTAssertTrue(menu.waitForExistence(timeout: 5))
-            menu.tap()
-            app.buttons["About"].tap()
-            XCTAssertTrue(app.staticTexts["about-version"].waitForExistence(timeout: 5), "\(tab): About didn't open")
-            app.buttons["Done"].tap()
         }
+        // One menu serves every tab; About opens from it like Settings does.
+        let menu = app.buttons["\(tabs.last { $0 != "Podcasts" }!) Menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.tap()
+        app.buttons["About"].tap()
+        XCTAssertTrue(app.staticTexts["about-version"].waitForExistence(timeout: 5), "About didn't open")
+        app.buttons["Done"].tap()
     }
 
     func testTheMenuOffersSettingsNotImport() {
