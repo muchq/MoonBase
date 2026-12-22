@@ -23,6 +23,8 @@ final class BackgroundCostUITests: XCTestCase {
         app.buttons["library-menu"].tap()
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
         app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["settings-appearance"].waitForExistence(timeout: 5))
+        app.buttons["settings-appearance"].tap()
         let picker = app.buttons["settings-background"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
         picker.tap()

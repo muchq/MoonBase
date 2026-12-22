@@ -137,6 +137,8 @@ final class PodcastPageUITests: XCTestCase {
         XCTAssertTrue(library.waitForExistence(timeout: 5))
         library.tap()
         app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["settings-appearance"].waitForExistence(timeout: 5))
+        app.buttons["settings-appearance"].tap()
         let picker = app.buttons["settings-background"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
         let global = app.switches["settings-random-pastels"]

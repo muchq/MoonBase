@@ -27,6 +27,8 @@ final class AutoTranscribeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 5))
         app.buttons["library-menu"].tap()
         app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["settings-downloads"].waitForExistence(timeout: 5))
+        app.buttons["settings-downloads"].tap()
         let toggle = app.switches["settings-auto-transcribe"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         for _ in 0..<6 where !toggle.isHittable { app.swipeUp() }

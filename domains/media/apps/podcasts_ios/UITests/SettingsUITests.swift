@@ -40,7 +40,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(refreshing.waitForNonExistence(timeout: 15), "the refresh never ended")
         XCTAssertTrue(app.buttons["Settings"].isHittable, "the menu broke when the refresh ended")
         app.buttons["Settings"].tap()
-        XCTAssertTrue(app.buttons["settings-speed"].waitForExistence(timeout: 5), "Settings didn't open")
+        XCTAssertTrue(app.buttons["settings-playback"].waitForExistence(timeout: 5), "Settings didn't open")
     }
 
     /// One title, large and leading, level with the menu: no system title, large or inline, beside it.
@@ -252,28 +252,45 @@ final class SettingsUITests: XCTestCase {
     func testSettingsKeepWhatYouChoose() {
         let app = launch()
         openMenu(app, "Settings")
-        XCTAssertTrue(app.buttons["settings-speed"].waitForExistence(timeout: 5))
+        // A short page of links, every one on screen without scrolling.
+        let links = ["settings-playback", "settings-appearance", "settings-downloads", "settings-library",
+                     "settings-tab-bar", "settings-steps"]
+        XCTAssertTrue(app.buttons[links[0]].waitForExistence(timeout: 5))
+        for link in links { XCTAssertTrue(app.buttons[link].isHittable, link) }
+        openSetting(app, "settings-playback")
         app.buttons["settings-speed"].tap()
         app.buttons["1.5×"].tap()
+        back(app)
+        openSetting(app, "settings-downloads")
         let deletes = app.switches["Delete downloads once played"]
         let autoDownloads = app.switches["Auto-download new podcasts"]
+        XCTAssertTrue(deletes.waitForExistence(timeout: 5))
         XCTAssertEqual(deletes.value as? String, "0")
         XCTAssertEqual(autoDownloads.value as? String, "0")
         flip(deletes)
         flip(autoDownloads)
-        capture("17-settings")
-        if !app.buttons["Export OPML"].isHittable { app.swipeUp() }
+        back(app)
+        openSetting(app, "settings-library")
         XCTAssertTrue(app.buttons["Import OPML"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Export OPML"].waitForExistence(timeout: 5))
+        back(app)
+        let playback = app.buttons["settings-playback"]
+        XCTAssertTrue(waitUntil { playback.label.contains("1.5×") }, playback.label)
+        XCTAssertTrue(app.buttons["settings-downloads"].label.contains("Auto"), app.buttons["settings-downloads"].label)
+        capture("17-settings")
         app.buttons["Done"].tap()
 
         openMenu(app, "Settings")
+        openSetting(app, "settings-playback")
         let speed = app.buttons["settings-speed"]
         XCTAssertTrue(speed.waitForExistence(timeout: 5))
         let shown = "\(speed.label) \(speed.value as? String ?? "")"
         XCTAssertTrue(shown.contains("1.5×"), shown)
-        XCTAssertEqual(app.switches["Delete downloads once played"].value as? String, "1")
-        XCTAssertEqual(app.switches["Auto-download new podcasts"].value as? String, "1")
+        back(app)
+        openSetting(app, "settings-downloads")
+        XCTAssertTrue(deletes.waitForExistence(timeout: 5))
+        XCTAssertEqual(deletes.value as? String, "1")
+        XCTAssertEqual(autoDownloads.value as? String, "1")
     }
 
     /// Each choice reaches the library, animating once Settings closes; the
@@ -330,6 +347,7 @@ final class SettingsUITests: XCTestCase {
         let app = launch()
         chooseBackground(app, "Photo")
         openMenu(app, "Settings")
+        openSetting(app, "settings-appearance")
         let dim = app.sliders["settings-dim"]
         XCTAssertTrue(dim.waitForExistence(timeout: 5))
         dim.adjust(toNormalizedSliderPosition: 1)
@@ -354,6 +372,7 @@ final class SettingsUITests: XCTestCase {
         app.buttons["Done"].tap()
         capture("25-photo-framed")
         openMenu(app, "Settings")
+        openSetting(app, "settings-appearance")
         XCTAssertTrue(dim.waitForExistence(timeout: 5))
         XCTAssertEqual(dim.value as? String, dimmed, "dim kept")
         XCTAssertEqual(app.sliders["settings-blur"].value as? String, blurred, "blur kept")
@@ -364,6 +383,7 @@ final class SettingsUITests: XCTestCase {
 
     private func chooseBackground(_ app: XCUIApplication, _ name: String) {
         openMenu(app, "Settings")
+        openSetting(app, "settings-appearance")
         let picker = app.buttons["settings-background"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
         picker.tap()
@@ -522,7 +542,8 @@ final class SettingsUITests: XCTestCase {
         let chart = app.descendants(matching: .any)["steps-chart"]
         let bars = chart.descendants(matching: .any).matching(NSPredicate(format: "value ENDSWITH ' steps'"))
         XCTAssertEqual(bars.count, 7)
-        XCTAssertTrue(chart.descendants(matching: .any)["Goal"].exists, "the 10,000-step line")
+        XCTAssertTrue(chart.descendants(matching: .any)["Goal line"].exists, "the 10,000-step line")
+        XCTAssertFalse(app.staticTexts["Goal"].exists, "no label over the caption")
         XCTAssertTrue(chart.descendants(matching: .any)["Average"].exists, "the average line")
         capture("40-steps")
         // The rightmost bar: today.
@@ -606,6 +627,17 @@ final class SettingsUITests: XCTestCase {
         app.buttons["library-menu"].tap()
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Import OPML"].exists)
+    }
+
+    /// One of Settings' screens, from Settings.
+    private func openSetting(_ app: XCUIApplication, _ link: String) {
+        let button = app.buttons[link]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), link)
+        button.tap()
+    }
+
+    private func back(_ app: XCUIApplication) {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
     }
 
     /// Settings' Tab Bar screen, from Settings.
