@@ -50,45 +50,44 @@ struct AboutView: View {
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var showingAbout = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     link("Playback", "settings-playback", value: model.player.defaultSpeed.speedLabel) {
-                        PlaybackSettings { dismiss() }
+                        PlaybackSettings()
                     }
                     link("Appearance", "settings-appearance",
                          value: SettingsSummary.appearance(background: model.background, pastels: model.randomPastelDefault)) {
-                        AppearanceSettings { dismiss() }
+                        AppearanceSettings()
                     }
                     link("Downloads & Transcripts", "settings-downloads",
                          value: SettingsSummary.downloads(auto: model.autoDownloadsNewPodcasts, transcribes: model.autoTranscribesDownloads)) {
-                        DownloadSettings { dismiss() }
+                        DownloadSettings()
                     }
                     link("Library", "settings-library", value: "") { LibrarySettings { dismiss() } }
                 }
                 Section {
                     link("Tab Bar", "settings-tab-bar",
                          value: model.tabs.map(\.title).formatted(.list(type: .and, width: .narrow))) {
-                        TabBarSettings { dismiss() }
+                        TabBarSettings()
                     }
                     link("Steps", "settings-steps",
                          value: SettingsSummary.steps(playing: model.thumbPiano, timbre: model.pianoTimbre, tuning: model.pianoTuning)) {
-                        StepsSettings { dismiss() }
+                        StepsSettings()
                     }
                 }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // Back sits top left on every Settings screen, this one included.
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("About") { showingAbout = true }
+                    Button("Close Settings", systemImage: "chevron.left") { dismiss() }
+                        .accessibilityIdentifier("settings-close")
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
-            .sheet(isPresented: $showingAbout) { AboutView() }
         }
     }
 
@@ -102,8 +101,6 @@ struct SettingsView: View {
 /// Settings › Playback.
 struct PlaybackSettings: View {
     @Environment(AppModel.self) private var model
-    /// Closes Settings, not just this screen.
-    let done: () -> Void
 
     var body: some View {
         Form {
@@ -117,7 +114,6 @@ struct PlaybackSettings: View {
             }
         }
         .navigationTitle("Playback")
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
     }
 }
 
@@ -125,8 +121,6 @@ struct PlaybackSettings: View {
 /// podcast pages look over it.
 struct AppearanceSettings: View {
     @Environment(AppModel.self) private var model
-    /// Closes Settings, not just this screen.
-    let done: () -> Void
     @State private var choosingPhoto = false
     @State private var photo: PhotosPickerItem?
     @State private var framingPhoto = false
@@ -196,15 +190,12 @@ struct AppearanceSettings: View {
             }
         }
         .navigationTitle("Appearance")
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
     }
 }
 
 /// Settings › Downloads & Transcripts.
 struct DownloadSettings: View {
     @Environment(AppModel.self) private var model
-    /// Closes Settings, not just this screen.
-    let done: () -> Void
 
     var body: some View {
         @Bindable var model = model
@@ -220,7 +211,6 @@ struct DownloadSettings: View {
             }
         }
         .navigationTitle("Downloads & Transcripts")
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
     }
 }
 
@@ -248,15 +238,12 @@ struct LibrarySettings: View {
             done()
         }
         .navigationTitle("Library")
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
     }
 }
 
 /// The Steps tab's bars as an instrument: on or off, its key and sound.
 struct StepsSettings: View {
     @Environment(AppModel.self) private var model
-    /// Closes Settings, not just this screen.
-    let done: () -> Void
 
     var body: some View {
         @Bindable var model = model
@@ -286,7 +273,6 @@ struct StepsSettings: View {
             }
         }
         .navigationTitle("Steps")
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
     }
 }
 
@@ -294,8 +280,6 @@ struct StepsSettings: View {
 /// has a handle to drag by and its switch still flips.
 struct TabBarSettings: View {
     @Environment(AppModel.self) private var model
-    /// Closes Settings, not just this screen.
-    let done: () -> Void
 
     var body: some View {
         List {
@@ -334,6 +318,5 @@ struct TabBarSettings: View {
         }
         .environment(\.editMode, .constant(.active))
         .navigationTitle("Tab Bar")
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
     }
 }
