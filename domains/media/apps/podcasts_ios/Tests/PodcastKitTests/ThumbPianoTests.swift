@@ -100,6 +100,19 @@ final class ThumbPianoTests: XCTestCase {
 
     // MARK: timbre
 
+    /// Stopping the piano cuts what rings, so a note played later starts alone.
+    func testSilenceCutsEveryVoice() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .kalimba)
+        synth.pluck(440)
+        synth.pluck(660)
+        _ = render(&synth, seconds: 0.05)
+        synth.silence()
+        XCTAssertEqual(synth.sounding, [])
+        XCTAssertEqual(render(&synth, seconds: 0.01).map(abs).max(), 0)
+        synth.pluck(330)
+        XCTAssertEqual(synth.sounding, [330])
+    }
+
     /// A voice frees up once every partial is quiet, not just the first: the
     /// balafon's 1.74 overtone outlasts its fundamental.
     func testAVoiceRingsUntilItsLastPartialIsQuiet() {

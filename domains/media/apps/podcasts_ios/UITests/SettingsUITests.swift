@@ -575,6 +575,29 @@ final class SettingsUITests: XCTestCase {
         capture("75-steps-instrument")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(waitUntil { link.label.contains("Kalimba in D Minor") }, link.label)
+        // Touching a bar plays it; leaving Steps, for a tab or the home
+        // screen, stops the engine.
+        openTabBar(app)
+        flipTab(app.switches["settings-tab-steps"])
+        app.buttons["Done"].tap()
+        let tabs = app.tabBars.firstMatch
+        XCTAssertTrue(tabs.buttons["Steps"].waitForExistence(timeout: 5))
+        tabs.buttons["Steps"].tap()
+        let piano = app.descendants(matching: .any)["steps-piano"]
+        XCTAssertTrue(piano.waitForExistence(timeout: 5))
+        XCTAssertEqual(piano.value as? String, "stopped")
+        let bar = app.descendants(matching: .any)["steps-chart"].descendants(matching: .any)
+            .matching(NSPredicate(format: "value ENDSWITH ' steps'")).element(boundBy: 3)
+        bar.tap()
+        XCTAssertTrue(waitUntil { piano.value as? String == "playing" }, "\(piano.value ?? "")")
+        tabs.buttons["Podcasts"].tap()
+        tabs.buttons["Steps"].tap()
+        XCTAssertTrue(waitUntil { piano.value as? String == "stopped" }, "another tab: \(piano.value ?? "")")
+        bar.tap()
+        XCTAssertTrue(waitUntil { piano.value as? String == "playing" }, "\(piano.value ?? "")")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(waitUntil { piano.value as? String == "stopped" }, "backgrounded: \(piano.value ?? "")")
     }
 
     func testTheMenuOffersSettingsNotImport() {
