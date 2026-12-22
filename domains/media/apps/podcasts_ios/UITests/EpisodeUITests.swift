@@ -14,7 +14,18 @@ final class EpisodeUITests: XCTestCase {
         row("Episode 6", in: app).tap()
         let sheet = app.descendants(matching: .any)["episode-sheet"]
         XCTAssertTrue(sheet.appears(timeout: 5))
-@ -28,48 +29,31 @@ final class EpisodeUITests: XCTestCase {
+        XCTAssertTrue(containing("What we got wrong last time", in: app).exists, "show notes")
+        XCTAssertTrue(app.links["demo.invalid/notes"].exists, "a link in the notes stays a link")
+        XCTAssertTrue(sheet.buttons["Download"].exists)
+        XCTAssertTrue(sheet.buttons["Mark Played"].exists)
+        XCTAssertTrue(sheet.buttons["Transcript"].exists)
+        XCTAssertTrue(sheet.buttons["Play"].exists, "opening an episode doesn't play it")
+        capture("15-episode")
+
+        sheet.buttons["Mark Played"].tap()
+        XCTAssertTrue(sheet.buttons["Mark Unplayed"].appears(timeout: 5))
+        sheet.buttons["Mark Unplayed"].tap()
+
         sheet.buttons["Play"].tap()
         XCTAssertTrue(sheet.buttons["Pause"].appears(timeout: 5), "the sheet's button follows the player")
         sheet.buttons["Pause"].tap()
