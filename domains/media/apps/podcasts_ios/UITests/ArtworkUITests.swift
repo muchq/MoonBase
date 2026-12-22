@@ -15,14 +15,14 @@ final class ArtworkUITests: XCTestCase {
 
         let artwork = app.images.matching(identifier: "artwork")
         let show = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Night Sky")).firstMatch
-        XCTAssertTrue(show.waitForExistence(timeout: 10))
+        XCTAssertTrue(show.appears(timeout: 10))
         show.tap()
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
-        XCTAssertTrue(play.waitForExistence(timeout: 5))
-        XCTAssertTrue(artwork.firstMatch.waitForExistence(timeout: 5), "the podcast header shows its cover")
+        XCTAssertTrue(play.appears(timeout: 5))
+        XCTAssertTrue(artwork.firstMatch.appears(timeout: 5), "the podcast header shows its cover")
 
         play.tap()
-        XCTAssertTrue(app.staticTexts["mini-player-title"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["mini-player-title"].appears(timeout: 5))
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "a few player ticks")], timeout: 4)
         let screen = app.windows.firstMatch.frame
         let shown = artwork.allElementsBoundByIndex.map(\.frame).filter { screen.intersects($0) }
@@ -38,10 +38,10 @@ final class ArtworkUITests: XCTestCase {
         app.launchArguments = ["-demo", "-noAnimations", "-artworkDelay"]
         app.launch()
 
-        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
         app.buttons["library-menu"].tap()
         app.buttons["View as Grid"].tap()
-        XCTAssertTrue(app.buttons["Night Sky"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Night Sky"].appears(timeout: 5))
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the grid's covers load")], timeout: 10)
         let screen = app.windows.firstMatch.frame
         app.buttons["Night Sky"].tap()

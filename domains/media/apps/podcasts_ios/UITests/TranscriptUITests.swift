@@ -13,14 +13,14 @@ final class TranscriptUITests: XCTestCase {
     func testSearchingPlaysTheHitAndOpensItsTranscript() {
         let app = launch()
 
-        XCTAssertTrue(containing("News", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(containing("News", in: app).appears(timeout: 10))
         app.buttons["library-menu"].tap()
         app.buttons["Search Transcripts"].tap()
         let field = app.searchFields["Words from an episode"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.appears(timeout: 5))
         field.tap()
         field.typeText("telescope")
-        XCTAssertTrue(containing("your first telescope", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(containing("your first telescope", in: app).appears(timeout: 5))
         XCTAssertTrue(containing("looking through a telescope backwards", in: app).exists, "across podcasts")
         let episode = app.buttons.matching(NSPredicate(format: "identifier == 'transcript-episode' AND label CONTAINS 'Night Sky'")).firstMatch
         XCTAssertTrue(episode.exists, "hits are grouped under their episode")
@@ -29,16 +29,16 @@ final class TranscriptUITests: XCTestCase {
 
         containing("your first telescope", in: app).tap()
         let playing = app.staticTexts["mini-player-title"]
-        XCTAssertTrue(playing.waitForExistence(timeout: 5), "the hit plays")
+        XCTAssertTrue(playing.appears(timeout: 5), "the hit plays")
         XCTAssertTrue(playing.label.hasPrefix("Episode 6"), "the hit's episode: \(playing.label)")
         app.buttons["Pause"].tap()
         XCTAssertTrue(app.buttons["Skip Back"].exists && app.buttons["Skip Forward"].exists, "the mini-player skips")
         capture("12-mini-player")
 
         playing.tap()
-        XCTAssertTrue(app.buttons["Transcript"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Transcript"].appears(timeout: 5))
         app.buttons["Transcript"].tap()
-        XCTAssertTrue(containing("A six-inch Dobsonian", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(containing("A six-inch Dobsonian", in: app).appears(timeout: 5))
         XCTAssertTrue(containing("Maya", in: app).exists, "speakers are shown")
         capture("10-transcript")
     }
@@ -48,23 +48,23 @@ final class TranscriptUITests: XCTestCase {
     func testAPodcastsPageSearchesOnlyItsTranscripts() {
         let app = launch()
         let show = containing("Night Sky", in: app)
-        XCTAssertTrue(show.waitForExistence(timeout: 10))
+        XCTAssertTrue(show.appears(timeout: 10))
         show.tap()
-        XCTAssertTrue(app.buttons["podcast-menu"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["podcast-menu"].appears(timeout: 5))
         app.buttons["podcast-menu"].tap()
         app.buttons["Search Transcripts"].tap()
         let field = app.searchFields["Words from Night Sky"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.appears(timeout: 5))
         field.tap()
         field.typeText("telescope")
-        XCTAssertTrue(containing("your first telescope", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(containing("your first telescope", in: app).appears(timeout: 5))
         XCTAssertFalse(containing("telescope backwards", in: app).exists, "only this podcast")
         capture("72-podcast-transcript-search")
 
         let episode = app.buttons.matching(identifier: "transcript-episode").firstMatch
         XCTAssertTrue(episode.exists)
         episode.tap()
-        XCTAssertTrue(app.otherElements["episode-sheet"].waitForExistence(timeout: 5), "the episode opens")
+        XCTAssertTrue(app.otherElements["episode-sheet"].appears(timeout: 5), "the episode opens")
         XCTAssertFalse(app.staticTexts["mini-player-title"].exists, "nothing plays")
     }
 

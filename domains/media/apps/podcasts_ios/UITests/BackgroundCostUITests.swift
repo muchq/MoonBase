@@ -19,16 +19,18 @@ final class BackgroundCostUITests: XCTestCase {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo", "-noAnimations"]
         app.launch()
-        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
         app.buttons["library-menu"].tap()
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Settings"].appears(timeout: 5))
         app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["settings-appearance"].appears(timeout: 5))
+        app.buttons["settings-appearance"].tap()
         let picker = app.buttons["settings-background"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertTrue(picker.appears(timeout: 5))
         picker.tap()
-        XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons[name].appears(timeout: 5))
         app.buttons[name].tap()
-        app.buttons["Done"].tap()
+        app.closeSettings()
         // Chosen and running, not held still: otherwise the number measures nothing.
         let background = app.descendants(matching: .any)["library-background"]
         wait(for: [expectation(for: NSPredicate(format: "value == %@", kind), evaluatedWith: background)], timeout: 5)

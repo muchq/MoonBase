@@ -7,52 +7,81 @@ final class LibraryGridUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testTheGridShowsFoldersAndPodcastsAndOpensThem() {
+    /// One launch, in order: the grid itself, a folder's covers and menu, then filing by menu,
+    /// by drop, and a menu after visiting a podcast.
+    func testTheGridShowsFilesAndOpens() throws {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo", "-noAnimations"]
         app.launch()
 
-        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
         app.buttons["library-menu"].tap()
         app.buttons["View as Grid"].tap()
-        XCTAssertTrue(app.buttons["Night Sky"].waitForExistence(timeout: 5), "podcasts are tiles")
+        XCTAssertTrue(app.buttons["Night Sky"].appears(timeout: 5), "podcasts are tiles")
         capture("13-grid")
 
-        app.buttons["News, folder, 3 podcasts"].tap()
-        XCTAssertTrue(app.navigationBars["News"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Morning Brief"].waitForExistence(timeout: 5), "a folder keeps the grid")
+        // A folder's covers fit inside its tile.
+        let news = app.buttons["News, folder, 3 podcasts"]
+        XCTAssertTrue(news.appears(timeout: 5))
+        let image = news.screenshot().image
+        XCTAssertGreaterThan(try colouredPixels(in: image, atY: image.size.height * 0.25), 0, "no covers to see")
+        XCTAssertEqual(try colouredPixels(in: image, atY: 4), 0, "a cover reaches the tile's top edge")
+
+        // A folder opens and keeps the grid.
+        news.tap()
+        XCTAssertTrue(app.navigationBars["News"].appears(timeout: 5))
+        XCTAssertTrue(app.buttons["Morning Brief"].appears(timeout: 5), "a folder keeps the grid")
         capture("14-folder-grid")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        // A folder tile's menu renames it.
+        XCTAssertTrue(news.appears(timeout: 5))
+        news.press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Delete Folder"].appears(timeout: 5))
+        app.buttons["Rename"].tap()
+        let rename = app.alerts["Rename Folder"]
+        XCTAssertTrue(rename.appears(timeout: 5))
+        rename.buttons["Cancel"].tap()
+
+        // The long-press menu files a podcast in one tap.
+        let night = app.buttons["Night Sky"]
+        XCTAssertTrue(night.appears(timeout: 5))
+        night.press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Tech"].appears(timeout: 5), "folders are in the menu itself")
+        app.buttons["Tech"].tap()
+        XCTAssertTrue(night.disappears(timeout: 5), "filed podcasts leave the unfiled grid")
+        XCTAssertTrue(app.buttons["Tech, folder, 3 podcasts"].exists)
+
+        // Dropping a podcast on a folder files it.
+        let slow = app.buttons["Slow Cooking"]
+        XCTAssertTrue(slow.appears(timeout: 5))
+        slow.press(forDuration: 1.0, thenDragTo: news, withVelocity: .slow, thenHoldForDuration: 1.5)
+        XCTAssertTrue(slow.disappears(timeout: 5), "filed podcasts leave the unfiled grid")
+        XCTAssertTrue(app.buttons["News, folder, 4 podcasts"].exists)
+        XCTAssertFalse(app.buttons["Unsubscribe"].exists, "the drag, not the menu, won")
+
+        // A tile's menu still opens after visiting its podcast.
+        let trail = app.buttons["Trail Miles"]
+        XCTAssertTrue(trail.appears(timeout: 5))
+        trail.tap()
+        XCTAssertTrue(app.navigationBars["Trail Miles"].appears(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(trail.appears(timeout: 5))
+        trail.press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Unsubscribe"].appears(timeout: 5))
     }
 
     /// A folder's covers and name fit inside its tile: the strip just inside the
     /// tile's top edge is bare tile, and the covers start below it.
-    func testAFoldersCoversFitInsideItsTile() throws {
-        let app = launchGrid()
-
-        let tile = app.buttons["News, folder, 3 podcasts"]
-        XCTAssertTrue(tile.waitForExistence(timeout: 5))
-        let image = tile.screenshot().image
-        XCTAssertGreaterThan(try colouredPixels(in: image, atY: image.size.height * 0.25), 0, "no covers to see")
-        XCTAssertEqual(try colouredPixels(in: image, atY: 4), 0, "a cover reaches the tile's top edge")
-    }
 
     /// A cover's long-press menu files it in one tap, as a row's does.
-    func testTheLongPressMenuFilesAPodcastInOneTap() {
-        let app = launchGrid()
-
-        app.buttons["Night Sky"].press(forDuration: 1.0)
-        XCTAssertTrue(app.buttons["Tech"].waitForExistence(timeout: 5), "folders are in the menu itself")
-        app.buttons["Tech"].tap()
-        XCTAssertTrue(app.buttons["Night Sky"].waitForNonExistence(timeout: 5), "filed podcasts leave the unfiled grid")
-        XCTAssertTrue(app.buttons["Tech, folder, 3 podcasts"].exists)
-    }
 
     /// A tile lifted and dragged onto another takes its place, and the list
     /// keeps the new order. A press that doesn't move opens the menu, above.
     func testDraggingATileReordersTheGrid() {
         let app = launchGrid()
         let night = app.buttons["Night Sky"], slow = app.buttons["Slow Cooking"]
-        XCTAssertTrue(slow.waitForExistence(timeout: 5))
+        XCTAssertTrue(slow.appears(timeout: 5))
         XCTAssertLessThan(slow.frame.minX, night.frame.minX)
 
         // Long enough to lift past the menu's threshold, as the menu tests press.
@@ -66,54 +95,26 @@ final class LibraryGridUITests: XCTestCase {
         app.buttons["View as List"].tap()
         let rowNight = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Night Sky")).firstMatch
         let rowSlow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Slow Cooking")).firstMatch
-        XCTAssertTrue(rowNight.waitForExistence(timeout: 5))
+        XCTAssertTrue(rowNight.appears(timeout: 5))
         XCTAssertLessThan(rowNight.frame.minY, rowSlow.frame.minY, "the list keeps the grid's order")
         capture("33-grid-reordered")
     }
 
     /// #1887: a podcast held over a folder a moment, then let go, goes in.
-    func testDroppingAPodcastOnAFolderFilesIt() {
-        let app = launchGrid()
-        let night = app.buttons["Night Sky"], news = app.buttons["News, folder, 3 podcasts"]
-        XCTAssertTrue(news.waitForExistence(timeout: 5))
-
-        night.press(forDuration: 1.0, thenDragTo: news, withVelocity: .slow, thenHoldForDuration: 1.5)
-        XCTAssertTrue(night.waitForNonExistence(timeout: 5), "filed podcasts leave the unfiled grid")
-        XCTAssertTrue(app.buttons["News, folder, 4 podcasts"].exists)
-        XCTAssertFalse(app.buttons["Unsubscribe"].exists, "the drag, not the menu, won")
-    }
 
     /// A folder tile's long-press menu renames it.
-    func testAFolderTilesMenuRenamesIt() {
-        let app = launchGrid()
-
-        app.buttons["News, folder, 3 podcasts"].press(forDuration: 1.0)
-        XCTAssertTrue(app.buttons["Delete Folder"].waitForExistence(timeout: 5))
-        app.buttons["Rename"].tap()
-        XCTAssertTrue(app.alerts["Rename Folder"].waitForExistence(timeout: 5))
-    }
 
     /// Visiting a podcast takes every tile off screen and back without moving
     /// one; their menus still open.
-    func testAGridMenuOpensAfterVisitingAPodcast() {
-        let app = launchGrid()
-
-        app.buttons["Night Sky"].tap()
-        XCTAssertTrue(app.navigationBars["Night Sky"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["Night Sky"].waitForExistence(timeout: 5))
-        app.buttons["Night Sky"].press(forDuration: 1.0)
-        XCTAssertTrue(app.buttons["Unsubscribe"].waitForExistence(timeout: 5))
-    }
 
     private func launchGrid() -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo", "-noAnimations"]
         app.launch()
-        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
         app.buttons["library-menu"].tap()
         app.buttons["View as Grid"].tap()
-        XCTAssertTrue(app.buttons["Night Sky"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Night Sky"].appears(timeout: 5))
         return app
     }
 

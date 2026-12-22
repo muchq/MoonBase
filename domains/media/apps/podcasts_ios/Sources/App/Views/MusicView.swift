@@ -56,9 +56,34 @@ struct MusicView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle("Music")
+        // Its own menu wherever it opens, so sorting is always at hand.
+        .appMenu(id: "music-menu", label: "Music Menu") {
+            if music.catalog != nil { sortMenu }
+        }
         .tabBackground()
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
         .onAppear { music.prepare() }
+    }
+
+    private var sortMenu: some View {
+        @Bindable var model = model
+        let sort = model.musicSort
+        return Menu("Sort Music", systemImage: "arrow.up.arrow.down") {
+            Picker("Sort by", selection: $model.musicSort) {
+                ForEach(section.sorts, id: \.self) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+            Divider()
+            Picker("Direction", selection: $model.musicSortReversed) {
+                Text(sort.direction(reversed: false)).tag(false)
+                Text(sort.direction(reversed: true)).tag(true)
+            }
+            .pickerStyle(.inline)
+        }
+        .accessibilityValue("\(sort.title), \(sort.direction(reversed: model.musicSortReversed))")
+        .accessibilityIdentifier("music-sort")
     }
 
     private var access: some View {
@@ -100,24 +125,6 @@ struct MusicView: View {
             } else {
                 ProgressView("Sorting music…").listRowBackground(Color.clear)
             }
-        }
-        .toolbar {
-            Menu("Sort Music", systemImage: "arrow.up.arrow.down") {
-                Picker("Sort by", selection: $model.musicSort) {
-                    ForEach(section.sorts, id: \.self) { sort in
-                        Text(sort.title).tag(sort)
-                    }
-                }
-                .pickerStyle(.inline)
-                Divider()
-                Picker("Direction", selection: $model.musicSortReversed) {
-                    Text(order.sort.direction(reversed: false)).tag(false)
-                    Text(order.sort.direction(reversed: true)).tag(true)
-                }
-                .pickerStyle(.inline)
-            }
-            .accessibilityValue("\(order.sort.title), \(order.sort.direction(reversed: order.reversed))")
-            .accessibilityIdentifier("music-sort")
         }
         .task(id: order) {
             guard !order.usesIndex else { listing = nil; return }

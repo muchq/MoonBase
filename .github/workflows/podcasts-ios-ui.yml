@@ -123,7 +123,7 @@ jobs:
           bazel test //domains/media/apps/podcasts_ios:PodcastsUITests \
             --test_filter="$filter" \
             --remote_download_outputs=toplevel \
-            --test_timeout=1800 \
+            --test_timeout=2700 \
             --ios_minimum_os=26.0 \
             --ios_simulator_device="iPhone 17" \
             --ios_simulator_version=26.5

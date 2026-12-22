@@ -41,7 +41,7 @@ struct AppTabs: View {
         if tab == .podcasts {
             LibraryView()
         } else {
-            NavigationStack { TabDestination(tab: tab) }
+            NavigationStack { TabDestination(tab: tab, inTab: true) }
         }
     }
 }
@@ -49,8 +49,19 @@ struct AppTabs: View {
 /// Optional screens use the same content when opened from the library menu.
 struct TabDestination: View {
     let tab: AppTab
+    /// As a tab, the screen carries the app menu, each under its own name, since
+    /// other tabs stay in the hierarchy. Music always carries its own.
+    var inTab = false
 
     var body: some View {
+        if inTab && tab != .music {
+            screen.appMenu(id: "\(tab.rawValue)-menu", label: "\(tab.title) Menu")
+        } else {
+            screen
+        }
+    }
+
+    @ViewBuilder private var screen: some View {
         switch tab {
         case .podcasts: EmptyView()
         case .upNext: UpNextView(inTab: true).tabBackground()

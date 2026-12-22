@@ -7,11 +7,12 @@ final class PodcastPageUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+
     func testAPodcastPageOpensWithWhatTheShowIsAbout() {
         let app = open("Night Sky")
 
         let summary = app.descendants(matching: .any)["podcast-summary"]
-        XCTAssertTrue(summary.waitForExistence(timeout: 5), "the page says what the show is about")
+        XCTAssertTrue(summary.appears(timeout: 5), "the page says what the show is about")
         XCTAssertTrue(app.links["our site"].exists, "a link in it stays a link")
         let folded = summary.frame.height
         let toggle = app.buttons["podcast-summary-toggle"]
@@ -25,28 +26,31 @@ final class PodcastPageUITests: XCTestCase {
         toggle.tap()
         XCTAssertTrue(waitUntil { abs(summary.frame.height - folded) < 2 }, "Less folds it again")
         XCTAssertEqual(toggle.label, "More", "folding again keeps the way back open")
-    }
 
-    func testAShortSummaryHasNothingToUnfold() {
-        let app = open("Slow Cooking")
-
-        XCTAssertTrue(app.descendants(matching: .any)["podcast-summary"].waitForExistence(timeout: 5))
+        // A short summary has nothing to unfold.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let short = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Slow Cooking", "Slow Cooking,")).firstMatch
+        XCTAssertTrue(short.appears(timeout: 5))
+        short.tap()
+        XCTAssertTrue(app.navigationBars["Slow Cooking"].appears(timeout: 5))
+        XCTAssertTrue(summary.appears(timeout: 5))
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "laid out")], timeout: 1)
-        XCTAssertFalse(app.buttons["podcast-summary-toggle"].exists, "no More for a line that fits")
+        XCTAssertFalse(toggle.exists, "no More for a line that fits")
     }
 
     /// The ⋯ menu opens the show's settings; a choice there sticks.
     func testThePodcastMenuOpensTheShowsSettings() {
         let app = open("Night Sky")
 
-        XCTAssertTrue(app.buttons["podcast-menu"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["podcast-menu"].appears(timeout: 5))
         app.buttons["podcast-menu"].tap()
-        XCTAssertTrue(app.buttons["Podcast Settings…"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Podcast Settings…"].appears(timeout: 5))
         XCTAssertFalse(app.buttons["Download New Episodes"].exists, "moved out of the menu")
         app.buttons["Podcast Settings…"].tap()
 
         // The page under the sheet has the same title; only the sheet's bar has Done.
-        XCTAssertTrue(app.navigationBars["Night Sky"].buttons["Done"].waitForExistence(timeout: 5), "titled with the show")
+        XCTAssertTrue(app.navigationBars["Night Sky"].buttons["Done"].appears(timeout: 5), "titled with the show")
         XCTAssertTrue(app.switches["Download New Episodes"].exists)
         let speed = app.buttons["podcast-speed"]
         XCTAssertTrue(speed.exists)
@@ -54,12 +58,12 @@ final class PodcastPageUITests: XCTestCase {
         let transcribes = app.buttons["podcast-auto-transcribe"]
         XCTAssertTrue(transcribes.exists)
         transcribes.tap()
-        XCTAssertTrue(app.buttons["Always"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Always"].appears(timeout: 5))
         app.buttons["Always"].tap()
         XCTAssertTrue(waitUntil { transcribes.label.contains("Always") || (transcribes.value as? String) == "Always" },
                       "\(transcribes.label)")
         speed.tap()
-        XCTAssertTrue(app.buttons["1.5×"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["1.5×"].appears(timeout: 5))
         app.buttons["1.5×"].tap()
         XCTAssertTrue(waitUntil { speed.label.contains("1.5×") || (speed.value as? String) == "1.5×" }, "\(speed.label)")
 
@@ -68,29 +72,29 @@ final class PodcastPageUITests: XCTestCase {
         app.buttons["Done"].tap()
         app.buttons["podcast-menu"].tap()
         app.buttons["Podcast Settings…"].tap()
-        XCTAssertTrue(app.buttons["podcast-speed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["podcast-speed"].appears(timeout: 5))
         let reopened = app.buttons["podcast-speed"]
         XCTAssertTrue(reopened.label.contains("1.5×") || (reopened.value as? String) == "1.5×", "kept: \(reopened.label)")
         app.buttons["Done"].tap()
 
         // The player's speed button changes the show's own speed, and the sheet shows it.
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
-        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        XCTAssertTrue(play.appears(timeout: 5))
         play.tap()
-        XCTAssertTrue(app.staticTexts["mini-player-title"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["mini-player-title"].appears(timeout: 5))
         app.staticTexts["mini-player-title"].tap()
         let playerSpeed = app.buttons["player-speed"]
-        XCTAssertTrue(playerSpeed.waitForExistence(timeout: 5))
+        XCTAssertTrue(playerSpeed.appears(timeout: 5))
         XCTAssertEqual(playerSpeed.label, "1.5×", "plays at the show's own speed")
         playerSpeed.tap()
         XCTAssertTrue(waitUntil { playerSpeed.label == "1.8×" }, playerSpeed.label)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
             .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
-        XCTAssertTrue(app.buttons["podcast-menu"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["podcast-menu"].appears(timeout: 5))
         app.buttons["podcast-menu"].tap()
         app.buttons["Podcast Settings…"].tap()
         let changed = app.buttons["podcast-speed"]
-        XCTAssertTrue(changed.waitForExistence(timeout: 5))
+        XCTAssertTrue(changed.appears(timeout: 5))
         XCTAssertTrue(changed.label.contains("1.8×") || (changed.value as? String) == "1.8×", "not stale: \(changed.label)")
     }
 
@@ -98,20 +102,20 @@ final class PodcastPageUITests: XCTestCase {
         let app = open("Night Sky")
         let background = app.descendants(matching: .any)["podcast-pastel"]
         let menu = app.buttons["podcast-menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertTrue(menu.appears(timeout: 5))
         XCTAssertFalse(background.exists)
 
         func choosePastels(_ choice: String) {
             menu.tap()
             let settings = app.buttons["Podcast Settings…"]
-            XCTAssertTrue(settings.waitForExistence(timeout: 5))
+            XCTAssertTrue(settings.appears(timeout: 5))
             settings.tap()
             let picker = app.buttons["podcast-random-pastel"]
-            XCTAssertTrue(picker.waitForExistence(timeout: 5))
+            XCTAssertTrue(picker.appears(timeout: 5))
             if !picker.isHittable { app.swipeUp() }
             picker.tap()
             let option = app.buttons[choice].firstMatch
-            XCTAssertTrue(option.waitForExistence(timeout: 5))
+            XCTAssertTrue(option.appears(timeout: 5))
             if choice == "Never" { capture("71-pastel-overrides") }
             option.tap()
             XCTAssertTrue(waitUntil { picker.label.contains(choice) || (picker.value as? String) == choice })
@@ -120,7 +124,7 @@ final class PodcastPageUITests: XCTestCase {
         }
 
         choosePastels("Always")
-        XCTAssertTrue(background.waitForExistence(timeout: 5))
+        XCTAssertTrue(background.appears(timeout: 5))
         let first = try XCTUnwrap(background.value as? String)
         capture("68-pastel-show")
         try assertVisiblePastel()
@@ -128,40 +132,42 @@ final class PodcastPageUITests: XCTestCase {
         XCTAssertEqual(background.value as? String, first)
         app.tabBars.buttons["Downloads"].tap()
         app.tabBars.buttons["Podcasts"].tap()
-        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertTrue(menu.appears(timeout: 5))
         XCTAssertEqual(background.value as? String, first)
 
         // A library background puts the app in dark mode.
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let library = app.buttons["library-menu"]
-        XCTAssertTrue(library.waitForExistence(timeout: 5))
+        XCTAssertTrue(library.appears(timeout: 5))
         library.tap()
         app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["settings-appearance"].appears(timeout: 5))
+        app.buttons["settings-appearance"].tap()
         let picker = app.buttons["settings-background"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        XCTAssertTrue(picker.appears(timeout: 5))
         let global = app.switches["settings-random-pastels"]
-        XCTAssertTrue(global.waitForExistence(timeout: 5))
+        XCTAssertTrue(global.appears(timeout: 5))
         XCTAssertEqual(global.value as? String, "0")
         global.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         XCTAssertTrue(waitUntil { global.value as? String == "1" })
         capture("70-global-pastels")
         picker.tap()
         app.buttons["Deep Space"].tap()
-        app.buttons["Done"].tap()
+        app.closeSettings()
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'Night Sky'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.appears(timeout: 5))
         row.tap()
-        XCTAssertTrue(background.waitForExistence(timeout: 5))
+        XCTAssertTrue(background.appears(timeout: 5))
         let second = try XCTUnwrap(background.value as? String)
         XCTAssertTrue(second.hasSuffix("Dark"))
         XCTAssertNotEqual(first.filter(\.isNumber), second.filter(\.isNumber))
         capture("69-pastel-dark")
         try assertVisiblePastel()
         choosePastels("Never")
-        XCTAssertTrue(background.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(background.disappears(timeout: 5))
         choosePastels("Default (On)")
-        XCTAssertTrue(background.waitForExistence(timeout: 5))
+        XCTAssertTrue(background.appears(timeout: 5))
         try assertVisiblePastel()
     }
 
@@ -202,7 +208,7 @@ final class PodcastPageUITests: XCTestCase {
         app.launch()
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", show, show + ",")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.appears(timeout: 10))
         row.tap()
         return app
     }

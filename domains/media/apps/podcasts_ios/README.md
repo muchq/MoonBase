@@ -96,7 +96,7 @@ offline from this directory, run `swift tools/Pastels.swift` with ImageMagick
 
 ## Saved playlists
 
-Open **Podcasts → ⋯ → Playlists** or pin Playlists in **Settings → Tab Bar**.
+Open **Podcasts → ☰ → Playlists** or pin Playlists in **Settings → Tab Bar**.
 The music-list button in Up Next also opens the same saved playlists.
 
 Queue episodes, songs and timed mixes, then open **Up Next → Playlists →
@@ -121,7 +121,7 @@ alongside a podcast and has its own fade timer.
 
 ## Local music
 
-Open **Podcasts → ⋯ → Music** or pin Music in **Settings → Tab Bar**.
+Open **Podcasts → ☰ → Music** or pin Music in **Settings → Tab Bar**.
 Enabling the tab starts indexing immediately if authorized. Otherwise,
 open Music and grant access when ready. Only unprotected songs with asset URLs appear.
 Download missing tracks in Apple's Music app and pull to refresh. Library

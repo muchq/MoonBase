@@ -19,39 +19,41 @@ final class AutoTranscribeUITests: XCTestCase {
         app.launch()
 
         let show = containing("Night Sky", in: app)
-        XCTAssertTrue(show.waitForExistence(timeout: 10))
+        XCTAssertTrue(show.appears(timeout: 10))
         show.tap()
         download("Episode 5", in: app)
         app.navigationBars.buttons["TippyCasts"].tap()
 
-        XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 5))
         app.buttons["library-menu"].tap()
         app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["settings-downloads"].appears(timeout: 5))
+        app.buttons["settings-downloads"].tap()
         let toggle = app.switches["settings-auto-transcribe"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.appears(timeout: 5))
         for _ in 0..<6 where !toggle.isHittable { app.swipeUp() }
         XCTAssertEqual(toggle.value as? String, "0", "off by default")
         // The switch sits at the row's trailing edge; the label doesn't toggle it.
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         XCTAssertEqual(toggle.value as? String, "1")
         capture("73-auto-transcribe-setting")
-        app.buttons["Done"].tap()
+        app.closeSettings()
 
-        XCTAssertTrue(show.waitForExistence(timeout: 5))
+        XCTAssertTrue(show.appears(timeout: 5))
         show.tap()
         download("Episode 4", in: app)
 
         app.buttons["podcast-menu"].tap()
         app.buttons["Search Transcripts"].tap()
         let field = app.searchFields["Words from Night Sky"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.appears(timeout: 5))
         field.tap()
         field.typeText("dictated")
         let found = ["Episode 5", "Episode 4"].map { episode in
             app.buttons.matching(NSPredicate(format: "identifier == 'transcript-episode' AND label CONTAINS %@", episode)).firstMatch
         }
         // The search runs as you type, so type again until both transcripts land.
-        for _ in 0..<15 where !found.allSatisfy({ $0.waitForExistence(timeout: 2) }) {
+        for _ in 0..<15 where !found.allSatisfy({ $0.appears(timeout: 2) }) {
             field.typeText(" ")
             field.typeText(XCUIKeyboardKey.delete.rawValue)
         }
@@ -62,9 +64,9 @@ final class AutoTranscribeUITests: XCTestCase {
 
     private func download(_ episode: String, in app: XCUIApplication) {
         let row = app.buttons.matching(NSPredicate(format: "identifier == 'episode-row' AND label CONTAINS %@", episode)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.appears(timeout: 5))
         row.swipeLeft()
-        XCTAssertTrue(app.buttons["Download"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Download"].appears(timeout: 5))
         app.buttons["Download"].tap()
     }
 

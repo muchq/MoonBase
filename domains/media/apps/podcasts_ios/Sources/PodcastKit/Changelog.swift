@@ -7,6 +7,13 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.52", notes: [
+            "Settings is a short list now: Playback, Appearance, Downloads & Transcripts, Library, Tab Bar and Steps each have their own screen, with what's set shown beside each one.",
+            "Every tab has the menu now, with Settings and About at the top and that tab's own items below, like sorting on Music.",
+            "The Steps chart's goal line no longer has a label covering the caption.",
+            "Downloads & Transcripts explains itself in one line.",
+            "Settings goes back from the top left on every screen; About is in the menu.",
+        ]),
         Release(version: "0.1.51", notes: [
             "Turn on Play the Bars in Settings › Steps to play the week's bars as a balafon, a kalimba or a tongue drum: touch a bar, or drag across them. Pick the key and major or minor. The busiest day plays lowest, like a balafon's longest key.",
         ]),
