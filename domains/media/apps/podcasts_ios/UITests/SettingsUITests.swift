@@ -621,6 +621,30 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(waitUntil { piano.value as? String == "stopped" }, "backgrounded: \(piano.value ?? "")")
     }
 
+    /// Every tab's menu opens with Settings and About; a tab's own items follow.
+    func testEveryTabHasSettingsAndAbout() {
+        let app = launch()
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 10))
+        let tabs = bar.buttons.allElementsBoundByIndex.map(\.label)
+        XCTAssertGreaterThan(tabs.count, 1)
+        for tab in tabs where tab != "Podcasts" {
+            bar.buttons[tab].tap()
+            let menu = app.buttons["tab-menu"]
+            XCTAssertTrue(menu.waitForExistence(timeout: 5), tab)
+            menu.tap()
+            XCTAssertTrue(app.buttons["About"].waitForExistence(timeout: 5), tab)
+            app.buttons["Settings"].tap()
+            XCTAssertTrue(app.buttons["settings-playback"].waitForExistence(timeout: 5), "\(tab): Settings didn't open")
+            app.buttons["Done"].tap()
+            XCTAssertTrue(menu.waitForExistence(timeout: 5))
+            menu.tap()
+            app.buttons["About"].tap()
+            XCTAssertTrue(app.staticTexts["about-version"].waitForExistence(timeout: 5), "\(tab): About didn't open")
+            app.buttons["Done"].tap()
+        }
+    }
+
     func testTheMenuOffersSettingsNotImport() {
         let app = launch()
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
