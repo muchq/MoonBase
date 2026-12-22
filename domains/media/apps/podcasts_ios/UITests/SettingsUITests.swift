@@ -491,7 +491,7 @@ final class SettingsUITests: XCTestCase {
         capture("47-library-menu")
         app.buttons["About"].tap()
         XCTAssertTrue(app.staticTexts["about-version"].appears(timeout: 5))
-        app.buttons["Done"].tap()
+        app.buttons["about-close"].tap()
         openMenu(app, "Sound")
         XCTAssertTrue(app.buttons["sound-play"].appears(timeout: 5))
     }
@@ -650,7 +650,13 @@ final class SettingsUITests: XCTestCase {
         menu.tap()
         app.buttons["About"].tap()
         XCTAssertTrue(app.staticTexts["about-version"].appears(timeout: 5), "About didn't open")
-        app.buttons["Done"].tap()
+        // About goes back from the top left, as Settings does.
+        let close = app.buttons["about-close"]
+        XCTAssertTrue(close.exists, "no back at the top left")
+        XCTAssertLessThan(close.frame.midX, app.windows.firstMatch.frame.midX, "back at \(close.frame)")
+        XCTAssertFalse(app.navigationBars.buttons["Done"].exists, "About still has Done")
+        close.tap()
+        XCTAssertTrue(close.disappears(timeout: 5), "About didn't close")
     }
 
 
