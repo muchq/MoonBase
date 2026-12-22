@@ -8,6 +8,6 @@ extension XCUIApplication {
         // Sub-screens are one level deep; tap waits out the pop.
         if !close.exists { navigationBars.buttons.element(boundBy: 0).tap() }
         close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "Settings didn't close", file: file, line: line)
+        XCTAssertTrue(close.disappears(timeout: 5), "Settings didn't close", file: file, line: line)
     }
 }

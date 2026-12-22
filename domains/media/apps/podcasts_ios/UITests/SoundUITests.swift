@@ -11,11 +11,11 @@ final class SoundUITests: XCTestCase {
         app.launchArguments = ["-demo", "-noAnimations"]
         app.launch()
         let tab = app.tabBars.buttons["Sound"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        XCTAssertTrue(tab.appears(timeout: 10))
         tab.tap()
 
         let play = app.buttons["sound-play"]
-        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        XCTAssertTrue(play.appears(timeout: 5))
         XCTAssertFalse(play.isEnabled, "a silent mix has nothing to play")
         app.sliders["sound-level-pink"].adjust(toNormalizedSliderPosition: 0.6)
         app.sliders["sound-level-brown"].adjust(toNormalizedSliderPosition: 0.3)
@@ -26,7 +26,7 @@ final class SoundUITests: XCTestCase {
         XCTAssertNotNil(level)
         app.tabBars.buttons["Podcasts"].tap()
         tab.tap()
-        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        XCTAssertTrue(play.appears(timeout: 5))
         XCTAssertEqual(play.label, "Stop")
         XCTAssertEqual(app.sliders["sound-level-pink"].value as? String, level)
         capture("36-sound")
@@ -40,16 +40,16 @@ final class SoundUITests: XCTestCase {
         app.launchArguments = ["-demo", "-noAnimations"]
         app.launch()
         let tab = app.tabBars.buttons["Sound"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        XCTAssertTrue(tab.appears(timeout: 10))
         tab.tap()
         let timer = app.buttons["sound-timer"]
-        XCTAssertTrue(timer.waitForExistence(timeout: 5))
+        XCTAssertTrue(timer.appears(timeout: 5))
         XCTAssertTrue(shown(timer).contains("Off"), shown(timer))
 
         app.sliders["sound-level-pink"].adjust(toNormalizedSliderPosition: 0.6)
         app.buttons["sound-play"].tap()
         timer.tap()
-        XCTAssertTrue(app.buttons["15 Minutes"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["15 Minutes"].appears(timeout: 5))
         app.buttons["15 Minutes"].tap()
         XCTAssertNotNil(shown(timer).range(of: #"1[45]:\d\d"#, options: .regularExpression), shown(timer))
         capture("37-sound-timer")
@@ -63,30 +63,30 @@ final class SoundUITests: XCTestCase {
         app.launchArguments = ["-demo", "-noAnimations"]
         app.launch()
         let tab = app.tabBars.buttons["Sound"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        XCTAssertTrue(tab.appears(timeout: 10))
         tab.tap()
         let pink = app.sliders["sound-level-pink"]
-        XCTAssertTrue(pink.waitForExistence(timeout: 5))
+        XCTAssertTrue(pink.appears(timeout: 5))
         pink.adjust(toNormalizedSliderPosition: 0.6)
         let last = app.buttons["sound-last"]
         if !last.isHittable { app.swipeUp() }
-        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        XCTAssertTrue(last.appears(timeout: 5))
         capture("59-queue-sound")
         last.tap()
         app.tabBars.buttons["Up Next"].tap()
         let row = app.buttons["up-next-row"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.appears(timeout: 5))
         XCTAssertTrue(row.label.contains("Pink Noise"))
         XCTAssertTrue(row.label.contains("15:00"), "picker minutes become a TimedMix duration")
         row.tap()
         let toggle = app.buttons["queued-sound-toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.appears(timeout: 5))
         XCTAssertEqual(toggle.label, "Pause Mix")
         capture("60-playing-mix")
         toggle.tap()
         XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Resume Mix", timeout: 5))
         app.buttons["queued-sound-next"].tap()
-        XCTAssertTrue(toggle.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(toggle.disappears(timeout: 5))
     }
 
     private func shown(_ element: XCUIElement) -> String {
