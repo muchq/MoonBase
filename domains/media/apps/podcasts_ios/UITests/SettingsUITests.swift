@@ -491,7 +491,7 @@ final class SettingsUITests: XCTestCase {
         capture("47-library-menu")
         app.buttons["About"].tap()
         XCTAssertTrue(app.staticTexts["about-version"].appears(timeout: 5))
-        app.buttons["Done"].tap()
+        app.buttons["about-close"].tap()
         openMenu(app, "Sound")
         XCTAssertTrue(app.buttons["sound-play"].appears(timeout: 5))
     }
@@ -508,9 +508,11 @@ final class SettingsUITests: XCTestCase {
         XCTAssertLessThan(upNext.frame.minY, sound.frame.minY, "the bar's order")
         let handle = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder' AND label CONTAINS 'Sound'")).firstMatch
         XCTAssertTrue(handle.appears(timeout: 5), "a handle per row")
-        let grip = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        grip.press(forDuration: 0.3, thenDragTo: upNext.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)),
-                   withVelocity: .slow, thenHoldForDuration: 0.3)
+        // Fixed points: a coordinate on the handle re-finds it mid-drag, and a moving row has no frame.
+        let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+        let from = origin.withOffset(CGVector(dx: handle.frame.midX, dy: handle.frame.midY))
+        let to = origin.withOffset(CGVector(dx: upNext.frame.midX, dy: upNext.frame.minY + upNext.frame.height * 0.2))
+        from.press(forDuration: 0.3, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(waitUntil { sound.frame.minY < upNext.frame.minY }, "dragged above Up Next")
         capture("41-tab-order")
         app.closeSettings()
@@ -650,7 +652,13 @@ final class SettingsUITests: XCTestCase {
         menu.tap()
         app.buttons["About"].tap()
         XCTAssertTrue(app.staticTexts["about-version"].appears(timeout: 5), "About didn't open")
-        app.buttons["Done"].tap()
+        // About goes back from the top left, as Settings does.
+        let close = app.buttons["about-close"]
+        XCTAssertTrue(close.exists, "no back at the top left")
+        XCTAssertLessThan(close.frame.midX, app.windows.firstMatch.frame.midX, "back at \(close.frame)")
+        XCTAssertFalse(app.navigationBars.buttons["Done"].exists, "About still has Done")
+        close.tap()
+        XCTAssertTrue(close.disappears(timeout: 5), "About didn't close")
     }
 
 
