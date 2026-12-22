@@ -57,7 +57,7 @@ struct MusicView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle("Music")
         // Its own menu wherever it opens, so sorting is always at hand.
-        .appMenu {
+        .appMenu(id: "music-menu", label: "Music Menu") {
             if music.catalog != nil { sortMenu }
         }
         .tabBackground()

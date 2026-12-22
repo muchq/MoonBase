@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
     /// Every tab's menu: Settings and About first, then what the tab adds.
-    func appMenu(id: String = "tab-menu", label: String = "Menu",
+    func appMenu(id: String, label: String,
                  @ViewBuilder _ items: () -> some View = { EmptyView() }) -> some View {
         modifier(AppMenu(id: id, label: label, items: items()))
     }
