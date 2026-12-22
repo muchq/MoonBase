@@ -146,12 +146,15 @@ final class SettingsUITests: XCTestCase {
         let golden = app.buttons["song-2"]
         XCTAssertTrue(afterglow.waitForExistence(timeout: 5))
         XCTAssertLessThan(afterglow.frame.minY, golden.frame.minY)
-        // Sorting sits in the menu, under Settings and About.
-        app.buttons["tab-menu"].tap()
-        XCTAssertTrue(app.buttons["About"].waitForExistence(timeout: 5))
+        // Sorting sits in the menu, under Settings and About; picking a sort closes it.
         let sort = app.buttons["music-sort"].firstMatch
-        XCTAssertTrue(sort.waitForExistence(timeout: 5))
-        sort.tap()
+        let openSort = {
+            app.buttons["music-menu"].tap()
+            XCTAssertTrue(app.buttons["About"].waitForExistence(timeout: 5))
+            XCTAssertTrue(sort.waitForExistence(timeout: 5))
+            sort.tap()
+        }
+        openSort()
         let recent = app.buttons["Recently Added"].firstMatch
         XCTAssertTrue(recent.waitForExistence(timeout: 5))
         capture("55-sort-music")
@@ -160,7 +163,7 @@ final class SettingsUITests: XCTestCase {
         capture("56-recent-songs")
         golden.tap()
         XCTAssertTrue(app.buttons["music-player"].waitForExistence(timeout: 8))
-        sort.tap()
+        openSort()
         let oldest = app.buttons["Oldest First"].firstMatch
         XCTAssertTrue(oldest.waitForExistence(timeout: 5))
         capture("57-sort-direction")
@@ -170,7 +173,7 @@ final class SettingsUITests: XCTestCase {
         capture("58-oldest-first")
 
         // Name keeps its own A to Z setting. Playback follows the original newest-first queue.
-        sort.tap()
+        openSort()
         XCTAssertTrue(app.buttons["Name"].waitForExistence(timeout: 5))
         app.buttons["Name"].tap()
         XCTAssertTrue(waitUntil { afterglow.exists && golden.exists && afterglow.frame.minY < golden.frame.minY })
@@ -634,7 +637,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertGreaterThan(tabs.count, 1)
         for tab in tabs where tab != "Podcasts" {
             bar.buttons[tab].tap()
-            let menu = app.buttons["tab-menu"]
+            let menu = app.buttons["\(tab) Menu"]
             XCTAssertTrue(menu.waitForExistence(timeout: 5), tab)
             menu.tap()
             XCTAssertTrue(app.buttons["About"].waitForExistence(timeout: 5), tab)
