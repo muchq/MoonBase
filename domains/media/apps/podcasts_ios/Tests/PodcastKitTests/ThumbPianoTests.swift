@@ -2,7 +2,8 @@
 import XCTest
 
 /// Steps' thumb piano: seven bars tuned to a key, the tallest bar the lowest
-/// note, and a struck voice, balafon or kalimba, that rings and dies away.
+/// note, and a struck voice, balafon, kalimba or tongue drum, that rings and
+/// dies away.
 final class ThumbPianoTests: XCTestCase {
     private func hz(_ notes: [Double]) -> [Double] { notes.map { ($0 * 100).rounded() / 100 } }
 
@@ -99,6 +100,17 @@ final class ThumbPianoTests: XCTestCase {
 
     // MARK: timbre
 
+    /// A voice frees up once every partial is quiet, not just the first: the
+    /// balafon's 1.74 overtone outlasts its fundamental.
+    func testAVoiceRingsUntilItsLastPartialIsQuiet() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .balafon)
+        synth.pluck(225)
+        _ = render(&synth, seconds: 1.2)
+        XCTAssertEqual(synth.sounding, [225], "the overtone still rings")
+        _ = render(&synth, seconds: 2)
+        XCTAssertEqual(synth.sounding, [])
+    }
+
     /// Energy at `frequency`, by Goertzel, over `x`.
     private func energy(_ x: [Float], at frequency: Double, sampleRate: Double = 44_100) -> Double {
         let w = 2 * Double.pi * frequency / sampleRate, c = 2 * cos(w)
@@ -113,14 +125,15 @@ final class ThumbPianoTests: XCTestCase {
         return render(&synth, seconds: seconds)
     }
 
-    /// A wooden bar's second mode is near four times its first; a tine's near six.
+    /// The recorded balafon's strongest overtone is under twice its pitch; a
+    /// tine's is near six times.
     func testEachInstrumentHasItsOwnOvertone() {
         let balafon = strike(.balafon, seconds: 0.08), kalimba = strike(.kalimba, seconds: 0.08)
         XCTAssertGreaterThan(energy(balafon, at: 220 * PluckSynth.Timbre.balafon.ratios[1]),
                              20 * energy(balafon, at: 220 * PluckSynth.Timbre.kalimba.ratios[1]))
         XCTAssertGreaterThan(energy(kalimba, at: 220 * PluckSynth.Timbre.kalimba.ratios[1]),
                              20 * energy(kalimba, at: 220 * PluckSynth.Timbre.balafon.ratios[1]))
-        XCTAssertEqual(PluckSynth.Timbre.balafon.ratios[1], 3.93, accuracy: 0.2)
+        XCTAssertEqual(PluckSynth.Timbre.balafon.ratios[1], 1.74, accuracy: 0.05)
         XCTAssertEqual(PluckSynth.Timbre.kalimba.ratios[1], 5.9, accuracy: 0.5)
     }
 
@@ -139,17 +152,19 @@ final class ThumbPianoTests: XCTestCase {
         XCTAssertLessThan(peak(balafon) * 5, peak(kalimba))
     }
 
-    /// The gourd's membrane buzzes: the balafon's ring is rougher than a
-    /// clean tone at the same pitch.
-    func testTheBalafonBuzzes() {
-        var clean = PluckSynth(sampleRate: 44_100, timbre: .balafon, buzz: 0)
-        clean.pluck(220)
-        let quiet = render(&clean, seconds: 0.3).suffix(6615)
-        let buzzing = strike(.balafon, seconds: 0.3).suffix(6615)
-        let rough: (ArraySlice<Float>) -> Double = { x in
-            zip(x.dropFirst(), x).reduce(0.0) { $0 + Double(abs($1.0 - $1.1)) } / Double(x.map { Double(abs($0)) }.reduce(0, +))
-        }
-        XCTAssertGreaterThan(rough(buzzing), rough(quiet) * 1.5)
+    /// Matched to a recorded balafon key: struck hard, at full in about
+    /// 9 ms, with inharmonic overtones at 1.74 and 2.13 times its pitch near
+    /// 12 dB down, and gone in under half a second.
+    func testTheBalafonMatchesItsRecording() {
+        let x = strike(.balafon, 225, seconds: 0.5)
+        let attack = Double(x.prefix(4410).map(abs).enumerated().max { $0.element < $1.element }!.offset) / 44_100
+        XCTAssertEqual(attack, 0.009, accuracy: 0.005)
+        XCTAssertLessThan(peak(x.prefix(44)), peak(x.prefix(4410)) / 4, "rises over its first milliseconds")
+        let early = Array(x[441..<2646])
+        let db: (Double) -> Double = { 10 * log10(self.energy(early, at: $0) / self.energy(early, at: 225)) }
+        XCTAssertEqual(db(225 * 1.74), -12, accuracy: 4)
+        XCTAssertEqual(db(225 * 2.13), -13, accuracy: 4)
+        XCTAssertLessThan(peak(x[17_640..<19_845]), peak(x[441..<2646]) / 18, "25 dB down by 0.4 s")
     }
 
     /// Matched to a recorded steel tongue drum: a soft swell to its peak in
