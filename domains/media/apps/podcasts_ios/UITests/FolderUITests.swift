@@ -42,26 +42,12 @@ final class FolderUITests: XCTestCase {
         capture("05-delete-folder")
     }
 
-    func testATakenFolderNameCannotBeSaved() {
+
+    /// One launch: folders reorder by dragging, podcasts reorder inside one, and Add Podcasts lists and searches.
+    func testFoldersAndTheirPodcastsReorderAndAdd() {
         let app = launch()
 
-        XCTAssertTrue(text("News", in: app).appears(timeout: 10))
-        app.buttons["library-menu"].tap()
-        app.buttons["New Folder"].tap()
-        let alert = app.alerts["New Folder"]
-        XCTAssertTrue(alert.appears(timeout: 5))
-        alert.textFields.firstMatch.typeText("news")
-        XCTAssertFalse(alert.buttons["Save"].isEnabled)
-        capture("06-name-taken")
-        alert.textFields.firstMatch.typeText(" 2")
-        XCTAssertTrue(alert.buttons["Save"].isEnabled)
-        alert.buttons["Save"].tap()
-        XCTAssertTrue(text("news 2", in: app).appears(timeout: 5))
-    }
-
-    func testReorderingFoldersByDraggingWithoutEditMode() {
-        let app = launch()
-
+        // Folders reorder by dragging, without edit mode.
         XCTAssertTrue(text("Comedy", in: app).appears(timeout: 10))
         XCTAssertFalse(app.buttons["Edit"].exists, "no edit mode: rows drag directly")
         XCTAssertLessThan(text("News", in: app).frame.minY, text("Comedy", in: app).frame.minY, "seeded order")
@@ -70,25 +56,8 @@ final class FolderUITests: XCTestCase {
         }
         capture("07-reorder")
         XCTAssertLessThan(text("Comedy", in: app).frame.minY, text("News", in: app).frame.minY)
-    }
 
-    /// Dragging is covered by the folder test: folders and unfiled podcasts
-    /// share one ForEach and one onMove, and LibraryRowsTests covers how a
-    /// drag splits into each kind's order.
-    func testSortingUnfiledPodcasts() {
-        let app = launch()
-
-        XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 10))
-        assertOrder(["Slow Cooking", "Trail Miles", "Night Sky"], in: app)
-        app.buttons["library-menu"].tap()
-        app.buttons["Sort Unfiled A–Z"].tap()
-        assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
-    }
-
-    func testDraggingPodcastsInsideAFolder() {
-        let app = launch()
-
-        XCTAssertTrue(text("News", in: app).appears(timeout: 10))
+        // Podcasts reorder by dragging inside a folder.
         text("News", in: app).tap()
         XCTAssertTrue(text("World in Ten", in: app).appears(timeout: 5))
         assertOrder(["Morning Brief", "The Long Read", "World in Ten"], in: app)
@@ -97,12 +66,10 @@ final class FolderUITests: XCTestCase {
         }
         capture("08-folder-drag")
         assertOrder(["World in Ten", "Morning Brief", "The Long Read"], in: app)
-    }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
 
-    func testAddPodcastsListsAlphabeticallyAndSearches() {
-        let app = launch()
-
-        XCTAssertTrue(text("Tech", in: app).appears(timeout: 10))
+        // Add Podcasts lists alphabetically and searches.
+        XCTAssertTrue(text("Tech", in: app).appears(timeout: 5))
         text("Tech", in: app).tap()
         app.buttons["folder-menu"].tap()
         app.buttons["Add Podcasts…"].tap()
@@ -115,10 +82,37 @@ final class FolderUITests: XCTestCase {
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
     }
 
-    func testLongPressingAPodcastOffersItsActions() {
+    /// Dragging is covered by the folder test: folders and unfiled podcasts
+    /// share one ForEach and one onMove, and LibraryRowsTests covers how a
+    /// drag splits into each kind's order.
+    /// One launch, in order: sort, ask and cancel, unsubscribe, file, name, and a folder's own menu.
+    func testTheLibrarysPodcastAndFolderActions() {
         let app = launch()
 
-        XCTAssertTrue(text("Slow Cooking", in: app).appears(timeout: 10))
+        // Sorting unfiled podcasts.
+        XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 10))
+        assertOrder(["Slow Cooking", "Trail Miles", "Night Sky"], in: app)
+        app.buttons["library-menu"].tap()
+        app.buttons["Sort Unfiled A–Z"].tap()
+        assertOrder(["Night Sky", "Slow Cooking", "Trail Miles"], in: app)
+
+        // Cancelling an unsubscribe keeps the podcast.
+        text("Slow Cooking", in: app).swipeLeft()
+        app.buttons["Unsubscribe"].tap()
+        XCTAssertTrue(text("Its episodes, downloads and listening history go too.", in: app).appears(timeout: 5))
+        XCTAssertTrue(text("Slow Cooking", in: app).exists, "not swept away while asking")
+        // iOS anchors the dialog as a popover with no Cancel button; a tap on the empty
+        // space below the list dismisses it (one on the status bar does not).
+        if app.buttons["Cancel"].exists {
+            app.buttons["Cancel"].tap()
+        } else {
+            // On the title: low down, the tab bar takes the tap and switches tabs.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        }
+        XCTAssertTrue(waitUntil { !text("Its episodes, downloads and listening history go too.", in: app).exists })
+        XCTAssertNotNil(stillOnScreen("Slow Cooking", in: app))
+
+        // Long-pressing a podcast offers its actions; Unsubscribe asks first.
         text("Slow Cooking", in: app).press(forDuration: 1.0)
         XCTAssertTrue(app.buttons["Unsubscribe"].appears(timeout: 5))
         XCTAssertTrue(app.buttons["New Folder…"].exists)
@@ -131,7 +125,36 @@ final class FolderUITests: XCTestCase {
         app.buttons["Unsubscribe"].tap()
         XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
+
+        // The long-press menu files a podcast in one tap.
+        text("Trail Miles", in: app).press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Tech"].appears(timeout: 5), "folders are in the menu itself")
+        app.buttons["Tech"].tap()
+        XCTAssertTrue(text("Trail Miles", in: app).disappears(timeout: 5), "filed podcasts leave the unfiled list")
+
+        // A taken folder name can't be saved.
+        app.buttons["library-menu"].tap()
+        app.buttons["New Folder"].tap()
+        let alert = app.alerts["New Folder"]
+        XCTAssertTrue(alert.appears(timeout: 5))
+        alert.textFields.firstMatch.typeText("news")
+        XCTAssertFalse(alert.buttons["Save"].isEnabled)
+        capture("06-name-taken")
+        alert.textFields.firstMatch.typeText(" 2")
+        XCTAssertTrue(alert.buttons["Save"].isEnabled)
+        alert.buttons["Save"].tap()
+        XCTAssertTrue(text("news 2", in: app).appears(timeout: 5))
+
+        // Long-pressing a folder offers its actions.
+        text("News", in: app).press(forDuration: 1.0)
+        XCTAssertTrue(app.buttons["Rename"].appears(timeout: 5))
+        XCTAssertTrue(app.buttons["Delete Folder"].exists)
+        app.buttons["Delete Folder"].tap()
+        XCTAssertTrue(text("Its podcasts stay in your library, unfiled.", in: app).appears(timeout: 5))
     }
+
+
+
 
     /// A long-press menu holds still while it is open: scrolled down its
     /// folders, it stays there, in a list or a grid, over a photo or a moving
@@ -242,47 +265,9 @@ final class FolderUITests: XCTestCase {
 
     /// The long-press menu lists the folders: no submenu, whose first tap iOS can drop
     /// while the menu is still appearing.
-    func testTheLongPressMenuFilesAPodcastInOneTap() {
-        let app = launch()
-
-        XCTAssertTrue(text("Slow Cooking", in: app).appears(timeout: 10))
-        text("Slow Cooking", in: app).press(forDuration: 1.0)
-        XCTAssertTrue(app.buttons["Tech"].appears(timeout: 5), "folders are in the menu itself")
-        app.buttons["Tech"].tap()
-        XCTAssertTrue(text("Slow Cooking", in: app).disappears(timeout: 5), "filed podcasts leave the unfiled list")
-    }
 
     /// A swipe asks, like the menu; the row isn't swept away before the answer.
-    func testCancellingAnUnsubscribeKeepsThePodcast() {
-        let app = launch()
 
-        XCTAssertTrue(text("Slow Cooking", in: app).appears(timeout: 10))
-        text("Slow Cooking", in: app).swipeLeft()
-        app.buttons["Unsubscribe"].tap()
-        XCTAssertTrue(text("Its episodes, downloads and listening history go too.", in: app).appears(timeout: 5))
-        XCTAssertTrue(text("Slow Cooking", in: app).exists, "not swept away while asking")
-        // iOS anchors the dialog as a popover with no Cancel button; a tap on the empty
-        // space below the list dismisses it (one on the status bar does not).
-        if app.buttons["Cancel"].exists {
-            app.buttons["Cancel"].tap()
-        } else {
-            // On the title: low down, the tab bar takes the tap and switches tabs.
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
-        }
-        XCTAssertTrue(waitUntil { !text("Its episodes, downloads and listening history go too.", in: app).exists })
-        XCTAssertNotNil(stillOnScreen("Slow Cooking", in: app))
-    }
-
-    func testLongPressingAFolderOffersItsActions() {
-        let app = launch()
-
-        XCTAssertTrue(text("News", in: app).appears(timeout: 10))
-        text("News", in: app).press(forDuration: 1.0)
-        XCTAssertTrue(app.buttons["Rename"].appears(timeout: 5))
-        XCTAssertTrue(app.buttons["Delete Folder"].exists)
-        app.buttons["Delete Folder"].tap()
-        XCTAssertTrue(text("Its podcasts stay in your library, unfiled.", in: app).appears(timeout: 5))
-    }
 
     /// Long-press `element`, then drag it into `target`'s slot, until
     /// `moved`. The drop lands past the target's midpoint in the direction of

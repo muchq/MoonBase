@@ -7,6 +7,7 @@ final class PodcastPageUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+
     func testAPodcastPageOpensWithWhatTheShowIsAbout() {
         let app = open("Night Sky")
 
@@ -25,14 +26,17 @@ final class PodcastPageUITests: XCTestCase {
         toggle.tap()
         XCTAssertTrue(waitUntil { abs(summary.frame.height - folded) < 2 }, "Less folds it again")
         XCTAssertEqual(toggle.label, "More", "folding again keeps the way back open")
-    }
 
-    func testAShortSummaryHasNothingToUnfold() {
-        let app = open("Slow Cooking")
-
-        XCTAssertTrue(app.descendants(matching: .any)["podcast-summary"].appears(timeout: 5))
+        // A short summary has nothing to unfold.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let short = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Slow Cooking", "Slow Cooking,")).firstMatch
+        XCTAssertTrue(short.appears(timeout: 5))
+        short.tap()
+        XCTAssertTrue(app.navigationBars["Slow Cooking"].appears(timeout: 5))
+        XCTAssertTrue(summary.appears(timeout: 5))
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "laid out")], timeout: 1)
-        XCTAssertFalse(app.buttons["podcast-summary-toggle"].exists, "no More for a line that fits")
+        XCTAssertFalse(toggle.exists, "no More for a line that fits")
     }
 
     /// The ⋯ menu opens the show's settings; a choice there sticks.

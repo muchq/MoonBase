@@ -6,7 +6,8 @@ final class SoundUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testTheSoundTabPlaysAMix() {
+    /// A mix plays and stays across tabs; a timer counts down from what's picked, and Stop ends it.
+    func testTheSoundTabPlaysAMixWithATimer() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo", "-noAnimations"]
         app.launch()
@@ -32,31 +33,21 @@ final class SoundUITests: XCTestCase {
         capture("36-sound")
         play.tap()
         XCTAssertEqual(play.label, "Play")
-    }
 
-    /// A timer counts down from what's picked; Stop ends it.
-    func testTheTimerCountsDownAndStopEndsIt() {
-        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
-        app.launch()
-        let tab = app.tabBars.buttons["Sound"]
-        XCTAssertTrue(tab.appears(timeout: 10))
-        tab.tap()
         let timer = app.buttons["sound-timer"]
         XCTAssertTrue(timer.appears(timeout: 5))
         XCTAssertTrue(shown(timer).contains("Off"), shown(timer))
-
-        app.sliders["sound-level-pink"].adjust(toNormalizedSliderPosition: 0.6)
-        app.buttons["sound-play"].tap()
+        play.tap()
         timer.tap()
         XCTAssertTrue(app.buttons["15 Minutes"].appears(timeout: 5))
         app.buttons["15 Minutes"].tap()
         XCTAssertNotNil(shown(timer).range(of: #"1[45]:\d\d"#, options: .regularExpression), shown(timer))
         capture("37-sound-timer")
 
-        app.buttons["sound-play"].tap()
+        play.tap()
         XCTAssertTrue(shown(timer).contains("Off"), "stopped by hand: \(shown(timer))")
     }
+
 
     func testQueueMixAndPauseIt() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")

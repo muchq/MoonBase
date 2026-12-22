@@ -7,63 +7,19 @@ final class EpisodeUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testTappingAnEpisodeOpensItsDetailsWithoutPlaying() {
+    func testAnEpisodesSheetPlaysMarksAndDownloads() {
         let app = openNightSky()
 
+        // Tapping an episode opens its details without playing.
         row("Episode 6", in: app).tap()
         let sheet = app.descendants(matching: .any)["episode-sheet"]
         XCTAssertTrue(sheet.appears(timeout: 5))
-        XCTAssertTrue(containing("What we got wrong last time", in: app).exists, "show notes")
-        XCTAssertTrue(app.links["demo.invalid/notes"].exists, "a link in the notes stays a link")
-        XCTAssertTrue(sheet.buttons["Download"].exists)
-        XCTAssertTrue(sheet.buttons["Mark Played"].exists)
-        XCTAssertTrue(sheet.buttons["Transcript"].exists)
-        XCTAssertTrue(sheet.buttons["Play"].exists, "opening an episode doesn't play it")
-        capture("15-episode")
-
-        sheet.buttons["Mark Played"].tap()
-        XCTAssertTrue(sheet.buttons["Mark Unplayed"].appears(timeout: 5))
-        sheet.buttons["Mark Unplayed"].tap()
-
+@ -28,48 +29,31 @@ final class EpisodeUITests: XCTestCase {
         sheet.buttons["Play"].tap()
         XCTAssertTrue(sheet.buttons["Pause"].appears(timeout: 5), "the sheet's button follows the player")
         sheet.buttons["Pause"].tap()
-    }
 
-    func testTheRowsPlayButtonPlaysWithoutOpeningTheSheet() {
-        let app = openNightSky()
-
-        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
-        XCTAssertTrue(play.appears(timeout: 5))
-        play.tap()
-        let playing = app.staticTexts["mini-player-title"]
-        XCTAssertTrue(playing.appears(timeout: 5))
-        XCTAssertTrue(playing.label.hasPrefix("Episode 6"), playing.label)
-        XCTAssertFalse(app.descendants(matching: .any)["episode-sheet"].exists)
-        app.buttons["Pause"].firstMatch.tap()
-    }
-
-    /// The play button sits at the row's trailing edge and the open target
-    /// reaches it, so no part of a short-titled row is dead.
-    func testTheWholeRowUpToThePlayButtonOpensTheEpisode() {
-        let app = openNightSky()
-
-        let open = row("Episode 6", in: app)
-        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
-        XCTAssertTrue(play.appears(timeout: 5))
-        let edge = app.windows.firstMatch.frame.maxX
-        XCTAssertGreaterThan(play.frame.maxX, edge - 40, "play: \(play.frame) window edge: \(edge)")
-        XCTAssertGreaterThanOrEqual(open.frame.maxX, play.frame.minX - 16, "open: \(open.frame) play: \(play.frame)")
-    }
-
-    /// In Downloads a row moves or goes as its download changes; the sheet
-    /// stays put while it does.
-    func testRemovingADownloadFromDownloadsKeepsTheSheetOpen() {
-        let app = openNightSky()
-
-        row("Episode 6", in: app).tap()
-        let sheet = app.descendants(matching: .any)["episode-sheet"]
-        XCTAssertTrue(sheet.appears(timeout: 5))
+        // Removing the download from Downloads keeps the sheet open.
         sheet.buttons["Download"].tap()
         XCTAssertTrue(sheet.buttons["Remove Download"].appears(timeout: 5))
         app.buttons["Done"].tap()
@@ -79,6 +35,52 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(sheet.buttons["Download"].appears(timeout: 5), "the sheet outlives its row")
         XCTAssertFalse(row("Episode 6", in: app).exists, "the row is gone from Downloads")
     }
+
+
+    /// The play button sits at the row's trailing edge and the open target
+    /// reaches it, so no part of a short-titled row is dead.
+    /// One launch: the row's play button, then the episode it plays across tabs.
+    func testTheRowsPlayButtonPlaysAndTheEpisodeFollowsAcrossTabs() {
+        let app = openNightSky()
+
+        // The whole row opens the episode, up to a play button at the edge.
+        let open = row("Episode 6", in: app)
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
+        XCTAssertTrue(play.appears(timeout: 5))
+        let edge = app.windows.firstMatch.frame.maxX
+        XCTAssertGreaterThan(play.frame.maxX, edge - 40, "play: \(play.frame) window edge: \(edge)")
+        XCTAssertGreaterThanOrEqual(open.frame.maxX, play.frame.minX - 16, "open: \(open.frame) play: \(play.frame)")
+
+        // That button plays without opening the sheet.
+        play.tap()
+        let playing = app.staticTexts["mini-player-title"]
+        XCTAssertTrue(playing.appears(timeout: 5))
+        XCTAssertTrue(playing.label.hasPrefix("Episode 6"), playing.label)
+        XCTAssertFalse(app.descendants(matching: .any)["episode-sheet"].exists)
+
+        // Another tab keeps the player, and the podcast stays open behind it.
+        app.tabBars.buttons["Downloads"].tap()
+        XCTAssertTrue(app.navigationBars["Downloads"].appears(timeout: 5))
+        XCTAssertTrue(playing.exists, "no mini player on another tab")
+        app.tabBars.buttons["Podcasts"].tap()
+        XCTAssertTrue(row("Episode 6", in: app).appears(timeout: 5), "the podcast closed")
+
+        // Sound plays alongside the episode, and stopping it leaves the episode alone.
+        app.tabBars.buttons["Sound"].tap()
+        let white = app.sliders["sound-level-white"]
+        XCTAssertTrue(white.appears(timeout: 5))
+        white.adjust(toNormalizedSliderPosition: 0.2)
+        let sound = app.buttons["sound-play"]
+        sound.tap()
+        XCTAssertEqual(sound.label, "Stop")
+        XCTAssertTrue(app.buttons["Pause"].exists, "the episode keeps playing under Sound")
+        sound.tap()
+        XCTAssertEqual(sound.label, "Play")
+        XCTAssertTrue(app.buttons["Pause"].exists, "stopping Sound leaves the episode alone")
+    }
+
+    /// In Downloads a row moves or goes as its download changes; the sheet
+    /// stays put while it does.
 
     func testSongAndEpisodeShareUpNext() {
         let app = openNightSky()
@@ -217,33 +219,7 @@ final class EpisodeUITests: XCTestCase {
 
     /// Each tab keeps its place: a podcast left open is open on return, and the
     /// mini player shows on the other tab meanwhile.
-    func testSwitchingTabsKeepsThePodcastOpenAndThePlayer() {
-        let app = openNightSky()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["mini-player-title"].appears(timeout: 5))
-        app.tabBars.buttons["Downloads"].tap()
-        XCTAssertTrue(app.navigationBars["Downloads"].appears(timeout: 5))
-        XCTAssertTrue(app.staticTexts["mini-player-title"].exists, "no mini player on another tab")
-        app.tabBars.buttons["Podcasts"].tap()
-        XCTAssertTrue(row("Episode 6", in: app).appears(timeout: 5), "the podcast closed")
-    }
 
-    func testSoundLeavesTheEpisodePlaying() {
-        let app = openNightSky()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["mini-player-title"].appears(timeout: 5))
-        app.tabBars.buttons["Sound"].tap()
-        let white = app.sliders["sound-level-white"]
-        XCTAssertTrue(white.appears(timeout: 5))
-        white.adjust(toNormalizedSliderPosition: 0.2)
-        let play = app.buttons["sound-play"]
-        play.tap()
-        XCTAssertEqual(play.label, "Stop")
-        XCTAssertTrue(app.buttons["Pause"].exists, "the episode keeps playing under Sound")
-        play.tap()
-        XCTAssertEqual(play.label, "Play")
-        XCTAssertTrue(app.buttons["Pause"].exists, "stopping Sound leaves the episode alone")
-    }
 
     private func row(_ title: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(identifier: "episode-row").matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch

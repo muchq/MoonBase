@@ -8,7 +8,8 @@ final class SettingsUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testTheLibraryIsTitledWithTheAppsNameAndIcon() {
+    /// One launch: the library's title, then its menu, then About from it.
+    func testTheLibraryTitleMenuAndAbout() throws {
         let app = launch()
         let title = libraryTitle(app)
         XCTAssertTrue(title.appears(timeout: 10))
@@ -16,38 +17,7 @@ final class SettingsUITests: XCTestCase {
         // No system title beside ours; the tab bar's Podcasts doesn't count.
         XCTAssertFalse(app.navigationBars.staticTexts["Podcasts"].exists)
         capture("18-library-title")
-    }
-
-    /// The refresh at every launch leaves the bar's shape alone. It passed with the spinner
-    /// beside the title too: it pins the shape, not the device-only fold.
-    func testTheTitleAndMenuStayWhileRefreshing() {
-        let app = launch(["-demoRefresh"])
-        let title = libraryTitle(app)
-        XCTAssertTrue(title.appears(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["library-refreshing"].appears(timeout: 5), "refreshing")
-        capture("31-refreshing")
-        XCTAssertTrue(title.isHittable, "title folded away while refreshing")
-        XCTAssertTrue(app.buttons["library-menu"].isHittable, "menu folded away while refreshing")
-    }
-
-    /// The refresh at every launch can end with the menu open; the menu still works.
-    func testTheMenuStillWorksWhenARefreshEndsUnderIt() {
-        let app = launch(["-demoRefresh"])
-        let refreshing = app.descendants(matching: .any)["library-refreshing"]
-        XCTAssertTrue(refreshing.appears(timeout: 10), "the launch refresh")
-        app.buttons["library-menu"].tap()
-        XCTAssertTrue(app.buttons["Settings"].appears(timeout: 5))
-        XCTAssertTrue(refreshing.disappears(timeout: 15), "the refresh never ended")
-        XCTAssertTrue(app.buttons["Settings"].isHittable, "the menu broke when the refresh ended")
-        app.buttons["Settings"].tap()
-        XCTAssertTrue(app.buttons["settings-playback"].appears(timeout: 5), "Settings didn't open")
-    }
-
-    /// One title, large and leading, level with the menu: no system title, large or inline, beside it.
-    func testTheLibraryTitleAppearsOnceAtTheLeadingEdge() {
-        let app = launch()
-        let title = libraryTitle(app)
-        XCTAssertTrue(title.appears(timeout: 10))
+        // Once, at the leading edge, level with the menu.
         let width = app.windows.firstMatch.frame.width
         let named = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'TippyCasts'"))
         XCTAssertLessThan(title.frame.minX, width / 4, "title at \(title.frame)")
@@ -58,20 +28,47 @@ final class SettingsUITests: XCTestCase {
             let frame = named.element(boundBy: i).frame
             XCTAssertTrue(around.contains(frame), "a second TippyCasts at \(frame), title at \(title.frame)")
         }
-    }
 
-    func testAboutShowsTheVersion() throws {
-        let app = launch()
-        openMenu(app, "About")
+        // The menu offers Settings, not Import.
+        app.buttons["library-menu"].tap()
+        XCTAssertTrue(app.buttons["Settings"].appears(timeout: 5))
+        XCTAssertFalse(app.buttons["Import OPML"].exists)
+
+        // About shows the version, and a version bump adds its line to Changelog.
+        app.buttons["About"].tap()
         let version = app.staticTexts["about-version"]
         XCTAssertTrue(version.appears(timeout: 5))
         XCTAssertNotNil(version.label.wholeMatch(of: /Version \d+(\.\d+)+ \(\d+\)/), version.label)
         XCTAssertTrue(app.staticTexts["TippyCasts"].exists)
-        // A version bump adds its line to Changelog.
         let installed = try XCTUnwrap(version.label.firstMatch(of: #/Version (\S+) /#)).1
         XCTAssertTrue(app.staticTexts[String(installed)].exists, "no changelog entry for \(installed)")
         capture("16-about")
     }
+
+    /// The refresh at every launch leaves the bar's shape alone. It passed with the spinner
+    /// beside the title too: it pins the shape, not the device-only fold.
+    func testTheTitleAndMenuStayWhileRefreshingAndAfter() {
+        let app = launch(["-demoRefresh"])
+        let title = libraryTitle(app)
+        XCTAssertTrue(title.appears(timeout: 10))
+        let refreshing = app.descendants(matching: .any)["library-refreshing"]
+        XCTAssertTrue(refreshing.appears(timeout: 5), "the launch refresh")
+        capture("31-refreshing")
+        XCTAssertTrue(title.isHittable, "title folded away while refreshing")
+        XCTAssertTrue(app.buttons["library-menu"].isHittable, "menu folded away while refreshing")
+        // A menu opened mid-refresh still works once the refresh ends under it.
+        app.buttons["library-menu"].tap()
+        XCTAssertTrue(app.buttons["Settings"].appears(timeout: 5))
+        XCTAssertTrue(refreshing.disappears(timeout: 15), "the refresh never ended")
+        XCTAssertTrue(app.buttons["Settings"].isHittable, "the menu broke when the refresh ended")
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.buttons["settings-playback"].appears(timeout: 5), "Settings didn't open")
+    }
+
+    /// The refresh at every launch can end with the menu open; the menu still works.
+
+    /// One title, large and leading, level with the menu: no system title, large or inline, beside it.
+
 
 
     func testRelaunchRestoresMusicPaused() {
@@ -502,7 +499,8 @@ final class SettingsUITests: XCTestCase {
     /// A row's handle drags its tab along the bar, and each moved tab opens its
     /// own screen. Reorder only: switching a tab on or off would rebuild the bar anyway.
     /// The switches on this screen are `testSettingsPicksTheTabs`'.
-    func testDraggingATabsHandleReordersTheBar() {
+    /// One launch: tabs reorder by their handles, then Steps joins the bar and shows the week.
+    func testTabsReorderAndTheStepsTabShowsTheWeek() {
         let app = launch()
         openMenu(app, "Settings")
         openTabBar(app)
@@ -526,15 +524,9 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Nothing Up Next"].appears(timeout: 5), "Up Next's tab shows Up Next")
         bar.buttons["Downloads"].tap()
         XCTAssertTrue(app.navigationBars["Downloads"].appears(timeout: 5), "Downloads' tab shows Downloads")
-    }
 
-    /// Off at first; switched on, it charts the week under the daily
-    /// average. A tap on a bar shows that day; a second tap on it goes back;
-    /// a drag moves between days.
-    func testTheStepsTabShowsTheWeek() {
-        let app = launch()
-        let bar = app.tabBars.firstMatch
-        XCTAssertTrue(bar.appears(timeout: 10))
+        // Steps, once pinned, shows the week.
+        bar.buttons["Podcasts"].tap()
         XCTAssertFalse(bar.buttons["Steps"].exists)
         openMenu(app, "Settings")
         openTabBar(app)
@@ -578,6 +570,10 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(day.label.hasPrefix("Today"), day.label)
         capture("43-steps-selected")
     }
+
+    /// Off at first; switched on, it charts the week under the daily
+    /// average. A tap on a bar shows that day; a second tap on it goes back;
+    /// a drag moves between days.
 
     /// Settings' Steps screen: off at first, with no key to choose; on, a
     /// key, a scale and a sound, named back on Settings.
@@ -657,13 +653,6 @@ final class SettingsUITests: XCTestCase {
         app.buttons["Done"].tap()
     }
 
-    func testTheMenuOffersSettingsNotImport() {
-        let app = launch()
-        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
-        app.buttons["library-menu"].tap()
-        XCTAssertTrue(app.buttons["Settings"].appears(timeout: 5))
-        XCTAssertFalse(app.buttons["Import OPML"].exists)
-    }
 
     /// One of Settings' screens, from Settings.
     private func openSetting(_ app: XCUIApplication, _ link: String) {
