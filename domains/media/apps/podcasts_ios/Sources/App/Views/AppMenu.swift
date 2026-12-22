@@ -25,7 +25,7 @@ private struct AppMenu<Items: View>: ViewModifier {
                         Divider()
                         items
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image(systemName: "line.3.horizontal")
                     }
                     .accessibilityLabel(label)
                     .accessibilityIdentifier(id)
