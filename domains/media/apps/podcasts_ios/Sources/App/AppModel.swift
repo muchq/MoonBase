@@ -655,6 +655,50 @@ final class AppModel {
         transcriptions.start(episode, file: file)
     }
 
+    /// Settings: Steps' bars play notes when touched.
+    var thumbPiano: Bool {
+        get {
+            _ = revision
+            return (try? library.thumbPiano()) ?? false
+        }
+        set {
+            try? library.setThumbPiano(newValue)
+            revision += 1
+        }
+    }
+
+    var pianoTuning: PianoTuning {
+        get {
+            _ = revision
+            return (try? library.pianoTuning()) ?? PianoTuning(key: 0, scale: .major)
+        }
+        set {
+            try? library.setPianoTuning(newValue)
+            revision += 1
+        }
+    }
+
+    var pianoTimbre: PluckSynth.Timbre {
+        get {
+            _ = revision
+            return (try? library.pianoTimbre()) ?? .balafon
+        }
+        set {
+            try? library.setPianoTimbre(newValue)
+            revision += 1
+        }
+    }
+
+    /// Made on the first note.
+    @ObservationIgnored private var piano: AVPianoOutput?
+
+    func pluck(_ frequency: Double) {
+        if piano == nil { piano = AVPianoOutput() }
+        piano?.pluck(frequency, pianoTimbre)
+    }
+
+    func stopPiano() { piano?.stop() }
+
     /// Settings: a download with no transcript is transcribed on the iPhone.
     var autoTranscribesDownloads: Bool {
         get {

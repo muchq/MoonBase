@@ -518,6 +518,32 @@ public final class Library: @unchecked Sendable {
     public func autoTranscribesDownloads() throws -> Bool { try flag(Self.autoTranscribeKey) }
     public func setAutoTranscribesDownloads(_ on: Bool) throws { try setFlag(Self.autoTranscribeKey, on) }
 
+    /// Steps' bars play notes when touched.
+    public func thumbPiano() throws -> Bool { try flag(Self.thumbPianoKey) }
+    public func setThumbPiano(_ on: Bool) throws { try setFlag(Self.thumbPianoKey, on) }
+
+    /// C major until chosen.
+    public func pianoTuning() throws -> PianoTuning {
+        PianoTuning(key: try setting(Self.pianoKeyKey).flatMap(Int.init) ?? 0,
+                    scale: try setting(Self.pianoScaleKey).flatMap(PianoTuning.Scale.init(rawValue:)) ?? .major)
+    }
+
+    public func setPianoTuning(_ tuning: PianoTuning) throws {
+        try setSetting(Self.pianoKeyKey, to: String(tuning.key))
+        try setSetting(Self.pianoScaleKey, to: tuning.scale.rawValue)
+    }
+
+    /// Balafon until chosen.
+    public func pianoTimbre() throws -> PluckSynth.Timbre {
+        try setting(Self.pianoTimbreKey).flatMap(PluckSynth.Timbre.init(rawValue:)) ?? .balafon
+    }
+
+    public func setPianoTimbre(_ timbre: PluckSynth.Timbre) throws { try setSetting(Self.pianoTimbreKey, to: timbre.rawValue) }
+
+    private static let pianoTimbreKey = "piano_timbre"
+    private static let thumbPianoKey = "thumb_piano"
+    private static let pianoKeyKey = "piano_key"
+    private static let pianoScaleKey = "piano_scale"
     private static let autoTranscribeKey = "auto_transcribe"
     private static let transcriptsWithDownloadsKey = "transcripts_with_downloads"
     private static let autoDownloadNewKey = "auto_download_new"

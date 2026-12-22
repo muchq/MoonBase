@@ -89,6 +89,12 @@ public struct StepWeek: Equatable, Sendable {
 
     /// The selection while a drag is at `date`: the start of the day under it.
     public func scrubbed(to date: Date) -> Date { day(at: date).interval.start }
+
+    /// The thumb piano's note for the bar under `date`.
+    public func note(at date: Date, in tuning: PianoTuning) -> Double {
+        let bar = bars.firstIndex(of: day(at: date)) ?? bars.count - 1
+        return tuning.notes(for: bars.map(\.count.steps))[bar]
+    }
 }
 
 /// A steps axis: gridlines every `step`, ending at `top`.
