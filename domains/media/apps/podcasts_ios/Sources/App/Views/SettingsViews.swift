@@ -216,7 +216,7 @@ struct DownloadSettings: View {
                     .accessibilityIdentifier("settings-auto-transcribe")
                 Toggle("Delete transcripts with downloads", isOn: $model.deletesTranscriptsWithDownloads)
             } footer: {
-                Text("A podcast you add downloads its latest episode, then each new one; podcasts you have keep their own switch. Played downloads go once you move on, unless you downloaded them after playing. With Transcribe downloads on, a download without its publisher's transcript is transcribed on your iPhone, one at a time, outside Low Power Mode. A podcast can choose otherwise for either in its Podcast Settings. Transcripts made on your iPhone can't be made again without the download.")
+                Text("Each podcast can choose otherwise in its Podcast Settings.")
             }
         }
         .navigationTitle("Downloads & Transcripts")
