@@ -205,9 +205,11 @@ struct DownloadSettings: View {
                 Toggle("Delete downloads once played", isOn: $model.deletesPlayedDownloads)
                 Toggle("Transcribe downloads", isOn: $model.autoTranscribesDownloads)
                     .accessibilityIdentifier("settings-auto-transcribe")
-                Toggle("Delete transcripts with downloads", isOn: $model.deletesTranscriptsWithDownloads)
             } footer: {
                 Text("Each podcast can choose otherwise in its Podcast Settings.")
+            }
+            Section {
+                Toggle("Delete transcripts with downloads", isOn: $model.deletesTranscriptsWithDownloads)
             }
         }
         .navigationTitle("Downloads & Transcripts")
