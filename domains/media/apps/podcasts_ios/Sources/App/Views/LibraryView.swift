@@ -15,7 +15,6 @@ struct LibraryView: View {
     @State private var folderToDelete: Folder?
     @State private var renaming = false
     @State private var folderToRename: Folder?
-    @State private var showingAbout = false
 
     private func search() async {
         lastRun = query
@@ -140,31 +139,22 @@ struct LibraryView: View {
                     .accessibilityIdentifier("library-title")
                 }
                 .sharedBackgroundVisibility(.hidden)
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Settings", systemImage: "gearshape") { model.showingSettings = true }
-                        Button("About", systemImage: "info.circle") { showingAbout = true }
-                        Divider()
-                        Button(layout == .grid ? "View as List" : "View as Grid",
-                               systemImage: layout == .grid ? "list.bullet" : "square.grid.3x3") {
-                            model.libraryLayout = layout == .grid ? .list : .grid
-                        }
-                        // What the tab bar holds isn't repeated here.
-                        let tabs = model.tabs
-                        ForEach(model.tabOrder.filter { !tabs.contains($0) }) { tab in
-                            Button(tab == .transcripts ? "Search Transcripts" : tab.title,
-                                   systemImage: tab.systemImage) { shortcut = tab }
-                        }
-                        Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
-                        Button("Sort Folders A–Z", systemImage: "arrow.up.arrow.down") { model.sortFoldersAlphabetically() }
-                        Button("Sort Unfiled A–Z", systemImage: "arrow.up.arrow.down") {
-                            model.sortPodcastsAlphabetically(in: nil)
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .accessibilityLabel("Library Menu")
-                    .accessibilityIdentifier("library-menu")
+            }
+            .appMenu(id: "library-menu", label: "Library Menu") {
+                Button(layout == .grid ? "View as List" : "View as Grid",
+                       systemImage: layout == .grid ? "list.bullet" : "square.grid.3x3") {
+                    model.libraryLayout = layout == .grid ? .list : .grid
+                }
+                // What the tab bar holds isn't repeated here.
+                let tabs = model.tabs
+                ForEach(model.tabOrder.filter { !tabs.contains($0) }) { tab in
+                    Button(tab == .transcripts ? "Search Transcripts" : tab.title,
+                           systemImage: tab.systemImage) { shortcut = tab }
+                }
+                Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
+                Button("Sort Folders A–Z", systemImage: "arrow.up.arrow.down") { model.sortFoldersAlphabetically() }
+                Button("Sort Unfiled A–Z", systemImage: "arrow.up.arrow.down") {
+                    model.sortPodcastsAlphabetically(in: nil)
                 }
             }
             .deleteFolderConfirmation($folderToDelete)
@@ -177,7 +167,6 @@ struct LibraryView: View {
                 if !searchFocused { MiniPlayer() }
             }
         }
-        .sheet(isPresented: $showingAbout) { AboutView().coversLibrary() }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.opmlTypes) { result in
             if case .success(let url) = result {
                 Task { await model.importOPML(from: url) }

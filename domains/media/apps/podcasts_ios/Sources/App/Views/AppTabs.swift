@@ -41,7 +41,7 @@ struct AppTabs: View {
         if tab == .podcasts {
             LibraryView()
         } else {
-            NavigationStack { TabDestination(tab: tab) }
+            NavigationStack { TabDestination(tab: tab).appMenu() }
         }
     }
 }
