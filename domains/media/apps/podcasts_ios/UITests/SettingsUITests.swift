@@ -548,6 +548,35 @@ final class SettingsUITests: XCTestCase {
         capture("43-steps-selected")
     }
 
+    /// Settings' Steps screen: off at first, with no key to choose; on, a
+    /// key, a scale and a sound, named back on Settings.
+    func testTheStepsBarsCanBeAnInstrument() {
+        let app = launch()
+        openMenu(app, "Settings")
+        let link = app.buttons["settings-steps"]
+        for _ in 0..<6 where !link.isHittable { app.swipeUp() }
+        link.tap()
+        let toggle = app.switches["settings-thumb-piano"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0", "off by default")
+        XCTAssertFalse(app.buttons["settings-piano-key"].exists)
+        flip(toggle)
+        let key = app.buttons["settings-piano-key"]
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        key.tap()
+        XCTAssertTrue(app.buttons["D"].waitForExistence(timeout: 5))
+        app.buttons["D"].tap()
+        app.buttons["Minor"].tap()
+        let sound = app.buttons["settings-piano-sound"]
+        XCTAssertTrue(waitUntil { sound.label.contains("Balafon") || (sound.value as? String) == "Balafon" }, "balafon by default: \(sound.label)")
+        sound.tap()
+        XCTAssertTrue(app.buttons["Kalimba"].waitForExistence(timeout: 5))
+        app.buttons["Kalimba"].tap()
+        capture("75-steps-instrument")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(waitUntil { link.label.contains("Kalimba in D Minor") }, link.label)
+    }
+
     func testTheMenuOffersSettingsNotImport() {
         let app = launch()
         XCTAssertTrue(app.buttons["library-menu"].waitForExistence(timeout: 10))
