@@ -152,6 +152,20 @@ final class ThumbPianoTests: XCTestCase {
         XCTAssertGreaterThan(rough(buzzing), rough(quiet) * 1.5)
     }
 
+    /// Matched to a recorded steel tongue drum: a soft swell to its peak in
+    /// about 50 ms, overtones only at whole multiples and 30 dB down, and an
+    /// even fade near 15 dB a second.
+    func testTheTongueDrumSwellsThenFadesEvenly() {
+        let x = strike(.tongueDrum, 342, seconds: 2.2)
+        let attack = Double(x.prefix(8820).map(abs).enumerated().max { $0.element < $1.element }!.offset) / 44_100
+        XCTAssertEqual(attack, 0.05, accuracy: 0.02)
+        let ring = Array(x[4410..<13_230])
+        XCTAssertLessThan(energy(ring, at: 684), energy(ring, at: 342) / 1000, "2× at least 30 dB down")
+        XCTAssertLessThan(energy(ring, at: 342 * 5.9), energy(ring, at: 342) / 10_000, "no tine overtone")
+        let db: (Int) -> Double = { at in 20 * log10(Double(self.peak(x[at..<(at + 2205)]))) }
+        XCTAssertEqual((db(4410) - db(70_560)) / 1.5, 15, accuracy: 3)
+    }
+
     // MARK: settings
 
     func testOffInCMajorUntilSet() throws {
