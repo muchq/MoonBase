@@ -695,9 +695,16 @@ final class AppModel {
     func pluck(_ frequency: Double) {
         if piano == nil { piano = AVPianoOutput() }
         piano?.pluck(frequency, pianoTimbre)
+        pianoRunning = piano?.isRunning ?? false
     }
 
-    func stopPiano() { piano?.stop() }
+    func stopPiano() {
+        piano?.stop()
+        pianoRunning = false
+    }
+
+    /// Whether the piano's audio engine runs; Steps shows it to UI tests.
+    private(set) var pianoRunning = false
 
     /// Settings: a download with no transcript is transcribed on the iPhone.
     var autoTranscribesDownloads: Bool {

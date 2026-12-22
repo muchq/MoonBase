@@ -2,8 +2,8 @@ import AVFoundation
 import os
 import PodcastKit
 
-/// Plays Steps' thumb piano, as a balafon or a kalimba. The engine starts on the first pluck and stops
-/// when Steps goes away, so it costs nothing until played.
+/// Plays Steps' bars as an instrument. The engine starts on the first pluck and stops when Steps
+/// isn't showing, so it costs nothing until played.
 @MainActor
 final class AVPianoOutput {
     private let engine = AVAudioEngine()
@@ -32,7 +32,13 @@ final class AVPianoOutput {
         }
     }
 
-    func stop() { engine.stop() }
+    var isRunning: Bool { engine.isRunning }
+
+    /// Cuts what rings too: the synth only moves while the engine pulls on it.
+    func stop() {
+        engine.stop()
+        synth.withLock { $0.silence() }
+    }
 
     /// Built outside the main actor: the block runs on the audio thread.
     private nonisolated static func node(_ synth: OSAllocatedUnfairLock<PluckSynth>, format: AVAudioFormat) -> AVAudioSourceNode {

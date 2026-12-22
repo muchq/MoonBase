@@ -10,6 +10,7 @@ import UIKit
 struct StepsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var phase
+    @Environment(\.tabIsSelected) private var tabIsSelected
     @State private var report: StepsReport?
     /// The start of the day picked on the chart; nil is the average.
     @State private var selection: Date?
@@ -42,7 +43,19 @@ struct StepsView: View {
         .navigationTitle("Steps")
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
         .onChange(of: day) { selection = nil }
+        .overlay(alignment: .topLeading) {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityIdentifier("steps-piano")
+                .accessibilityValue(model.pianoRunning ? "playing" : "stopped")
+                .accessibilityHidden(!model.isDemo)
+        }
+        // Another tab can keep Steps in the hierarchy, so disappearing alone
+        // misses it.
         .onDisappear { model.stopPiano() }
+        .onChange(of: phase == .active && tabIsSelected) { _, showing in
+            if !showing { model.stopPiano() }
+        }
         .task(id: phase == .active ? day : nil) {
             guard phase == .active else { return }
             for await next in StepsReport.live(from: model.pedometer, until: .now, calendar: .current) {

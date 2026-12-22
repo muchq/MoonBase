@@ -135,6 +135,11 @@ public struct PluckSynth: Sendable {
     /// The frequencies still ringing.
     public var sounding: [Double] { slots.filter(\.active).map(\.frequency) }
 
+    /// Cuts every voice, ringing or not.
+    public mutating func silence() {
+        slots = [Voice](repeating: Voice(), count: Self.voices)
+    }
+
     public mutating func next() -> Float {
         var sum: Float = 0
         for index in slots.indices where slots[index].active {
