@@ -146,7 +146,11 @@ final class SettingsUITests: XCTestCase {
         let golden = app.buttons["song-2"]
         XCTAssertTrue(afterglow.waitForExistence(timeout: 5))
         XCTAssertLessThan(afterglow.frame.minY, golden.frame.minY)
+        // Sorting sits in the menu, under Settings and About.
+        app.buttons["tab-menu"].tap()
+        XCTAssertTrue(app.buttons["About"].waitForExistence(timeout: 5))
         let sort = app.buttons["music-sort"].firstMatch
+        XCTAssertTrue(sort.waitForExistence(timeout: 5))
         sort.tap()
         let recent = app.buttons["Recently Added"].firstMatch
         XCTAssertTrue(recent.waitForExistence(timeout: 5))
