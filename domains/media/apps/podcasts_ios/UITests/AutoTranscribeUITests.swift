@@ -37,7 +37,7 @@ final class AutoTranscribeUITests: XCTestCase {
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         XCTAssertEqual(toggle.value as? String, "1")
         capture("73-auto-transcribe-setting")
-        app.buttons["Done"].tap()
+        app.closeSettings()
 
         XCTAssertTrue(show.waitForExistence(timeout: 5))
         show.tap()

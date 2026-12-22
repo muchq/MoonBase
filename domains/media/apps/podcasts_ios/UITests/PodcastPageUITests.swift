@@ -149,7 +149,7 @@ final class PodcastPageUITests: XCTestCase {
         capture("70-global-pastels")
         picker.tap()
         app.buttons["Deep Space"].tap()
-        app.buttons["Done"].tap()
+        app.closeSettings()
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'Night Sky'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))

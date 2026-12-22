@@ -30,7 +30,7 @@ final class BackgroundCostUITests: XCTestCase {
         picker.tap()
         XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 5))
         app.buttons[name].tap()
-        app.buttons["Done"].tap()
+        app.closeSettings()
         // Chosen and running, not held still: otherwise the number measures nothing.
         let background = app.descendants(matching: .any)["library-background"]
         wait(for: [expectation(for: NSPredicate(format: "value == %@", kind), evaluatedWith: background)], timeout: 5)

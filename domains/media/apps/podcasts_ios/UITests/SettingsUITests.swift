@@ -73,16 +73,26 @@ final class SettingsUITests: XCTestCase {
         capture("16-about")
     }
 
-    func testAboutFromSettingsReturnsToSettings() {
+    func testSettingsGoesBackFromTheTopLeft() {
         let app = launch()
         openMenu(app, "Settings")
-        let about = app.navigationBars["Settings"].buttons["About"]
-        XCTAssertTrue(about.waitForExistence(timeout: 5))
-        capture("48-settings-about")
-        about.tap()
-        XCTAssertTrue(app.staticTexts["about-version"].waitForExistence(timeout: 5))
-        app.navigationBars["About"].buttons["Done"].tap()
-        XCTAssertTrue(about.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let bar = app.navigationBars["Settings"]
+        let close = bar.buttons["settings-close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertLessThan(close.frame.midX, bar.frame.midX, "on the left")
+        XCTAssertFalse(bar.buttons["Done"].exists)
+        XCTAssertFalse(bar.buttons["About"].exists, "About is in the menu")
+        capture("48-settings-nav")
+        for link in ["settings-playback", "settings-appearance", "settings-downloads", "settings-library", "settings-tab-bar", "settings-steps"] {
+            openSetting(app, link)
+            XCTAssertTrue(close.waitForNonExistence(timeout: 5), link)
+            let back = app.navigationBars.buttons.element(boundBy: 0)
+            XCTAssertLessThan(back.frame.midX, app.navigationBars.firstMatch.frame.midX, link)
+            XCTAssertFalse(app.navigationBars.buttons["Done"].exists, link)
+            self.back(app)
+            XCTAssertTrue(close.waitForExistence(timeout: 5), link)
+        }
+        app.closeSettings()
     }
 
     func testRelaunchRestoresMusicPaused() {
@@ -100,7 +110,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(count.waitForExistence(timeout: 10))
         XCTAssertEqual(count.label, "6 songs available")
         capture("51-enabled-music")
-        app.buttons["Done"].tap()
+        app.closeSettings()
         let music = app.tabBars.buttons["Music"]
         XCTAssertTrue(music.waitForExistence(timeout: 5))
         music.tap()
@@ -285,7 +295,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(waitUntil { playback.label.contains("1.5×") }, playback.label)
         XCTAssertTrue(app.buttons["settings-downloads"].label.contains("Auto"), app.buttons["settings-downloads"].label)
         capture("17-settings")
-        app.buttons["Done"].tap()
+        app.closeSettings()
 
         openMenu(app, "Settings")
         openSetting(app, "settings-playback")
@@ -376,7 +386,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(framed.contains("x 0.00"), "dragged: \(framed)")
         capture("24-photo-framing")
         app.buttons["framer-done"].tap()
-        app.buttons["Done"].tap()
+        app.closeSettings()
         capture("25-photo-framed")
         openMenu(app, "Settings")
         openSetting(app, "settings-appearance")
@@ -396,7 +406,7 @@ final class SettingsUITests: XCTestCase {
         picker.tap()
         XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 5))
         app.buttons[name].tap()
-        app.buttons["Done"].tap()
+        app.closeSettings()
     }
 
     func testPinPlaylistsFromThePodcastsMenu() {
@@ -432,7 +442,7 @@ final class SettingsUITests: XCTestCase {
         if !toggle.isHittable { app.swipeUp() }
         flipTab(toggle)
         capture("65-pin-playlists")
-        app.buttons["Done"].tap()
+        app.closeSettings()
         let tab = bar.buttons["Playlists"]
         XCTAssertTrue(tab.waitForExistence(timeout: 5))
         tab.tap()
@@ -467,7 +477,7 @@ final class SettingsUITests: XCTestCase {
         capture("35-tab-settings")
         flipTab(toggle("up_next"))
         flipTab(toggle("transcripts"))
-        app.buttons["Done"].tap()
+        app.closeSettings()
         XCTAssertTrue(bar.buttons["Transcripts"].waitForExistence(timeout: 5))
         XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Downloads", "Transcripts", "Sound"])
         app.buttons["library-menu"].tap()
@@ -479,7 +489,7 @@ final class SettingsUITests: XCTestCase {
         flipTab(toggle("downloads"))
         flipTab(toggle("transcripts"))
         flipTab(toggle("sound"))
-        app.buttons["Done"].tap()
+        app.closeSettings()
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5), "a bar with only Podcasts")
         app.buttons["library-menu"].tap()
         XCTAssertTrue(app.buttons["Downloads"].waitForExistence(timeout: 5))
@@ -512,7 +522,7 @@ final class SettingsUITests: XCTestCase {
                    withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(waitUntil { sound.frame.minY < upNext.frame.minY }, "dragged above Up Next")
         capture("41-tab-order")
-        app.buttons["Done"].tap()
+        app.closeSettings()
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 5))
         XCTAssertEqual(bar.buttons.allElementsBoundByIndex.map(\.label), ["Podcasts", "Sound", "Up Next", "Downloads"])
@@ -536,7 +546,7 @@ final class SettingsUITests: XCTestCase {
         openMenu(app, "Settings")
         openTabBar(app)
         flipTab(app.switches["settings-tab-steps"])
-        app.buttons["Done"].tap()
+        app.closeSettings()
         XCTAssertTrue(bar.buttons["Steps"].waitForExistence(timeout: 5))
         bar.buttons["Steps"].tap()
         let total = app.staticTexts["steps-selected"]
@@ -607,7 +617,7 @@ final class SettingsUITests: XCTestCase {
         // screen, stops the engine.
         openTabBar(app)
         flipTab(app.switches["settings-tab-steps"])
-        app.buttons["Done"].tap()
+        app.closeSettings()
         let tabs = app.tabBars.firstMatch
         XCTAssertTrue(tabs.buttons["Steps"].waitForExistence(timeout: 5))
         tabs.buttons["Steps"].tap()
@@ -643,7 +653,7 @@ final class SettingsUITests: XCTestCase {
             XCTAssertTrue(app.buttons["About"].waitForExistence(timeout: 5), tab)
             app.buttons["Settings"].tap()
             XCTAssertTrue(app.buttons["settings-playback"].waitForExistence(timeout: 5), "\(tab): Settings didn't open")
-            app.buttons["Done"].tap()
+            app.closeSettings()
             XCTAssertTrue(menu.waitForExistence(timeout: 5))
             menu.tap()
             app.buttons["About"].tap()
