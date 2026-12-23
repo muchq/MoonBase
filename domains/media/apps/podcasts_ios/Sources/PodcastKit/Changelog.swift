@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.3", notes: [
+            "Deep Space has a new sky in Light and Dark. Watch a moon orbit a ringed planet against glowing clouds and twinkling stars.",
+        ]),
         Release(version: "1.0.2", notes: [
             "Choose System, Light or Dark in Settings → Appearance with any background. Landscape shows sunrise in Light and dusk in Dark.",
         ]),
