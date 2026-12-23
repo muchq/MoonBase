@@ -106,12 +106,12 @@ final class PodcastPageUITests: XCTestCase {
         menu.tap()
         let unsubscribe = app.buttons["Unsubscribe"]
         XCTAssertTrue(unsubscribe.appears(timeout: 5))
-        capture("76-podcast-page-menu")
+        capture("78-podcast-page-menu")
         unsubscribe.tap()
 
         let confirm = app.buttons["Unsubscribe"]
         XCTAssertTrue(confirm.appears(timeout: 5), "asks first")
-        capture("77-podcast-page-unsubscribe")
+        capture("79-podcast-page-unsubscribe")
         confirm.tap()
 
         XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 5), "back on the library")
