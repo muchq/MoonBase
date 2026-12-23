@@ -167,7 +167,7 @@ struct PodcastSettingsView: View {
             .navigationTitle(latest.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                SheetBack(label: "Close Podcast Settings", id: "podcast-settings-close") { dismiss() }
             }
         }
     }

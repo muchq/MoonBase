@@ -277,16 +277,14 @@ struct UpNextView: View {
                     if !inTab { dismiss() }
                 }
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showingPlaylists = false }
-                    }
+                    SheetBack(label: "Close Playlists", id: "playlists-close") { showingPlaylists = false }
                 }
             }
         }
         .navigationTitle("Up Next")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !inTab { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            if !inTab { SheetBack(label: "Close Up Next", id: "up-next-close") { dismiss() } }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Playlists", systemImage: "music.note.list") { showingPlaylists = true }
                     .accessibilityIdentifier("mixed-playlists")

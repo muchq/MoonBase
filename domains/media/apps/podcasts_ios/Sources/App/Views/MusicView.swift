@@ -413,10 +413,10 @@ private struct MusicDetails: View {
             .navigationTitle("Now Playing")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                SheetBack(label: "Close Now Playing", id: "music-close") { dismiss() }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Stop Music") { music.stop(); dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
     }
