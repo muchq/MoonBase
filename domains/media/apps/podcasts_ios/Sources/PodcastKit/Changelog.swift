@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "0.1.54", notes: [
+            "Unsubscribe from a podcast's own page, in its ⋯ menu.",
+        ]),
         Release(version: "0.1.53", notes: [
             "About goes back from the top left, like Settings.",
         ]),

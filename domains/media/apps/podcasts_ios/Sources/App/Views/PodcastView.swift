@@ -9,6 +9,8 @@ struct PodcastView: View {
     @State private var pastel: Int?
     @State private var settingsOpen = false
     @State private var searching = false
+    @State private var unsubscribing = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         // Reading these re-runs the query after any library write.
@@ -72,11 +74,22 @@ struct PodcastView: View {
                 Button("Podcast Settings…", systemImage: "slider.horizontal.3") { settingsOpen = true }
                 Button("Search Transcripts", systemImage: "text.magnifyingglass") { searching = true }
                 MoveToFolderMenu(podcast: latest)
+                Divider()
+                Button("Unsubscribe", systemImage: "trash", role: .destructive) { unsubscribing = true }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
             .accessibilityLabel("Podcast Options")
             .accessibilityIdentifier("podcast-menu")
+        }
+        .confirmationDialog("Unsubscribe from \u{201C}\(latest.title)\u{201D}?",
+                            isPresented: $unsubscribing, titleVisibility: .visible) {
+            Button("Unsubscribe", role: .destructive) {
+                dismiss()
+                model.unsubscribe(latest)
+            }
+        } message: {
+            Text("Its episodes, downloads and listening history go too.")
         }
         .sheet(isPresented: $settingsOpen) { PodcastSettingsView(podcast: latest) }
         .navigationDestination(isPresented: $searching) { TranscriptSearchView(podcast: latest) }
