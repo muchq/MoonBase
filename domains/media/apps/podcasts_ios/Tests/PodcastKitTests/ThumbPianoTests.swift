@@ -169,7 +169,8 @@ final class ThumbPianoTests: XCTestCase {
     /// 9 ms, with inharmonic overtones at 1.74 and 2.13 times its pitch near
     /// 12 dB down, and gone in under half a second.
     func testTheBalafonMatchesItsRecording() {
-        let x = strike(.balafon, 225, seconds: 0.5)
+        // From its first sound: the limiter's look-ahead comes before it.
+        let x = Array(strike(.balafon, 225, seconds: 0.51).drop { $0 == 0 })
         let attack = Double(x.prefix(4410).map(abs).enumerated().max { $0.element < $1.element }!.offset) / 44_100
         XCTAssertEqual(attack, 0.009, accuracy: 0.005)
         XCTAssertLessThan(peak(x.prefix(44)), peak(x.prefix(4410)) / 4, "rises over its first milliseconds")
@@ -192,6 +193,207 @@ final class ThumbPianoTests: XCTestCase {
         XCTAssertLessThan(energy(ring, at: 342 * 5.9), energy(ring, at: 342) / 10_000, "no tine overtone")
         let db: (Int) -> Double = { at in 20 * log10(Double(self.peak(x[at..<(at + 2205)]))) }
         XCTAssertEqual((db(4410) - db(70_560)) / 1.5, 15, accuracy: 3)
+    }
+
+    // MARK: more instruments (#1950)
+
+    private func repeats(_ x: [Float], every lag: Int) -> Double {
+        zip(x, x.dropFirst(lag)).reduce(0) { $0 + Double($1.0 * $1.1) }
+    }
+
+    /// The strongest repeat in the ring, by autocorrelation, as a frequency.
+    private func pitch(_ x: [Float], near frequency: Double, sampleRate: Double = 44_100) -> Double {
+        let lags = Int(sampleRate / frequency / 1.5)...Int(sampleRate / frequency * 1.5)
+        let best = lags.max { repeats(x, every: $0) < repeats(x, every: $1) }!
+        return sampleRate / Double(best)
+    }
+
+    /// Every harmonic instrument, 808 and FM included, rings at the note it
+    /// was given, not a glide away; the supersaw two octaves below, so Random
+    /// keeps the key. The balafon's inharmonic wood pulls a repeat off its
+    /// note; its pitch is its recording's.
+    func testEveryInstrumentSoundsAtItsNote() {
+        for timbre in PluckSynth.Timbre.instruments {
+            XCTAssertEqual(timbre.ratios[0], timbre == .supersaw ? 0.25 : 1, "\(timbre)")
+            guard timbre != .balafon else { continue }
+            for note in [261.63, 392.0] {
+                var synth = PluckSynth(sampleRate: 44_100, timbre: timbre)
+                synth.pluck(note)
+                _ = render(&synth, seconds: 0.15)
+                let ring = render(&synth, seconds: 0.06)
+                let heard = note * timbre.ratios[0]
+                XCTAssertEqual(pitch(ring, near: heard), heard, accuracy: heard * 0.01, "\(timbre) at \(note)")
+                // A tone an octave up repeats at this lag too, but as well at half of it.
+                let lag = Int(44_100 / heard)
+                XCTAssertLessThan(repeats(ring, every: lag / 2), 0.9 * repeats(ring, every: lag), "\(timbre) at \(note), not an octave up")
+            }
+        }
+    }
+
+    /// Each note's loudness in C major, as the loudest 50 ms of its first
+    /// 400 ms.
+    private func loudness(_ timbre: PluckSynth.Timbre) -> [Double] {
+        PianoTuning(key: 0, scale: .major).notes.map { note -> Double in
+            let x = strike(timbre, note, seconds: 0.4)
+            let windows = stride(from: 0, to: x.count - 2205, by: 441).map { start in
+                sqrt(x[start..<(start + 2205)].reduce(0) { $0 + Double($1 * $1) } / 2205)
+            }
+            return 20 * log10(windows.max()!)
+        }
+    }
+
+    /// Neither switching sounds nor going from bar to bar jumps the volume:
+    /// every note of every instrument peaks within 1.5 dB of the rest.
+    func testEveryInstrumentIsAboutAsLoud() {
+        let levels = Dictionary(uniqueKeysWithValues: PluckSynth.Timbre.instruments.map { ($0, loudness($0)) })
+        let all = levels.values.flatMap { $0 }
+        let mean = all.reduce(0, +) / Double(all.count)
+        for (timbre, notes) in levels {
+            for level in notes { XCTAssertEqual(level, mean, accuracy: 1.5, "\(timbre): \(notes)") }
+        }
+    }
+
+    /// The 808 drops into its note, like the drum machine's tuned kick.
+    func testThe808DropsIntoItsNote() {
+        let x = strike(.eightOhEight, 220, seconds: 0.2)
+        XCTAssertGreaterThan(pitch(Array(x[0..<441]), near: 300), 250, "starts above its note")
+        XCTAssertEqual(pitch(Array(x[4410..<8820]), near: 220), 220, accuracy: 2.2)
+    }
+
+    /// FM starts bright and mellows: its overtones fade faster than its note.
+    func testFMBrightensThenMellows() {
+        let x = strike(.fm, 220, seconds: 1)
+        let early = Array(x[441..<4410]), late = Array(x[30_870..<34_839])
+        let ratio: ([Float]) -> Double = { self.energy($0, at: 660) / self.energy($0, at: 220) }
+        XCTAssertGreaterThan(ratio(early), 10 * ratio(late))
+    }
+
+    /// Aahs swell in like a voice, rather than striking.
+    func testAahsSwellIn() {
+        let x = strike(.aahs, 220, seconds: 0.4)
+        XCTAssertLessThan(peak(x.prefix(441)), peak(x[4410..<8820]) / 4)
+    }
+
+    /// Aahs are heard at their note: in the vowel each singer sings, no
+    /// overtone stands more than 6 dB over the fundamental, or the ear hears
+    /// the note an octave and a fifth up. Measured on one singer: together
+    /// they beat, which is the chorus.
+    func testAahsKeepTheirFundamental() {
+        for note in [196.0, 261.63, 392.0, 523.25] {
+            let cycle = PluckSynth.vowel(at: note, sampleRate: 44_100)
+            let level: (Int) -> Double = { k in
+                let w = 2 * Double.pi * Double(k) / Double(cycle.count)
+                let re = cycle.enumerated().reduce(0) { $0 + Double($1.element) * cos(w * Double($1.offset)) }
+                let im = cycle.enumerated().reduce(0) { $0 + Double($1.element) * sin(w * Double($1.offset)) }
+                return re * re + im * im
+            }
+            for harmonic in 2...6 {
+                XCTAssertLessThan(10 * log10(level(harmonic) / level(1)), 6, "\(note) × \(harmonic)")
+            }
+        }
+    }
+
+    /// The supersaw pops: its filter opens bright at the strike and has
+    /// shut within a tenth of a second, leaving the bass.
+    func testTheSupersawFilterSnapsShut() {
+        let x = strike(.supersaw, 220, seconds: 0.6)
+        let early = Array(x[0..<2205]), late = Array(x[3308..<5513])
+        let bright: ([Float]) -> Double = { self.energy($0, at: 1100) / self.energy($0, at: 110) }
+        XCTAssertGreaterThan(bright(early), 3 * bright(late))
+    }
+
+    /// The supersaw lets go quickly, so a run of bass notes doesn't pile up:
+    /// at least 20 dB down 0.25 s after the strike, but not cut dead.
+    func testTheSupersawLetsGoQuickly() {
+        for note in [261.63, 493.88] {
+            let x = strike(.supersaw, note, seconds: 0.35)
+            XCTAssertLessThan(peak(x[11_025...]), peak(x.prefix(4410)) / 10, "\(note)")
+            XCTAssertGreaterThan(peak(x[4410..<6615]), peak(x.prefix(4410)) / 20, "\(note) still fading at 0.1 s")
+        }
+    }
+
+    /// Eight notes at once are turned down, not clipped: two pitches sounded
+    /// together leave nothing at the pitch their clipping would add.
+    func testAFullChordStaysClean() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .tongueDrum)
+        for _ in 0..<4 { synth.pluck(440); synth.pluck(550) }
+        _ = render(&synth, seconds: 0.1)
+        let x = render(&synth, seconds: 0.2)
+        XCTAssertLessThan(peak(x), 1)
+        XCTAssertLessThan(energy(x, at: 330), energy(x, at: 440) / 10_000)
+    }
+
+    /// The limiter turns down ahead of a peak, not on it: in a run of Aahs
+    /// loud enough to need it, nothing is much sharper than in one note.
+    func testLimitingARunDoesNotClick() {
+        // The fourth difference: next to nothing for the vowel, large at a corner.
+        let sharpest: ([Float]) -> Float = { x in
+            var d = x
+            for _ in 0..<4 { d = zip(d.dropFirst(), d).map { $0 - $1 } }
+            return self.peak(d)
+        }
+        let notes = PianoTuning(key: 0, scale: .major).notes
+        let alone = notes.map { sharpest(strike(.aahs, $0, seconds: 0.5)) }.max()!
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .aahs)
+        var run = [Float]()
+        for note in notes + notes.reversed() {
+            synth.pluck(note)
+            run += render(&synth, seconds: 0.25)
+        }
+        XCTAssertGreaterThan(peak(run), 0.85, "loud enough to limit")
+        XCTAssertLessThan(peak(run), 0.95)
+        XCTAssertLessThan(sharpest(run), 3 * alone)
+    }
+
+    /// A ninth note fades the oldest out rather than cutting it dead, which
+    /// clicks: the wave bends no more sharply than it already did.
+    func testTakingARingingVoiceDoesNotClick() {
+        let bend: ([Float]) -> Float = { x in
+            (1..<(x.count - 1)).map { abs(x[$0 + 1] - 2 * x[$0] + x[$0 - 1]) }.max()!
+        }
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .tongueDrum)
+        var x = [Float]()
+        for note in 0..<9 {
+            synth.pluck(262 + 30 * Double(note))
+            x += render(&synth, seconds: 0.1)
+        }
+        XCTAssertLessThan(bend(Array(x[35_277..<35_720])), 2 * bend(Array(x[30_870..<35_277])))
+    }
+
+    /// Aahs in a run don't pile up: a note is 15 dB down 1.4 s after it swells.
+    func testAahsMakeRoomForTheNextNote() {
+        let x = strike(.aahs, 262, seconds: 1.8)
+        XCTAssertLessThan(peak(x[70_560...]), peak(x.prefix(17_640)) / 5.6)
+    }
+
+    /// Random gives each note one of the instruments, at the note's pitch,
+    /// and sooner or later all of them.
+    func testRandomPicksAnInstrumentPerNote() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .random)
+        var heard = Set<PluckSynth.Timbre>()
+        for index in 0..<60 {
+            synth.silence()
+            let note = PianoTuning(key: 0, scale: .major).notes[index % 7]
+            synth.pluck(note)
+            XCTAssertEqual(synth.sounding, [note])
+            heard.formUnion(synth.soundingTimbres)
+        }
+        XCTAssertEqual(heard, Set(PluckSynth.Timbre.instruments))
+        XCTAssertFalse(PluckSynth.Timbre.instruments.contains(.random))
+    }
+
+    /// Random mixes instruments note to note without clipping.
+    func testRandomStaysInRange() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .random)
+        for frequency in PianoTuning(key: 0, scale: .major).notes + PianoTuning(key: 0, scale: .major).notes {
+            synth.pluck(frequency)
+            XCTAssertLessThanOrEqual(peak(render(&synth, seconds: 0.01)), 1)
+        }
+    }
+
+    func testTheNewSoundsAreNamed() {
+        XCTAssertEqual(PluckSynth.Timbre.allCases.map(\.name),
+                       ["Balafon", "Kalimba", "Tongue Drum", "808", "Aahs", "FM Synth", "Supersaw", "Random"])
     }
 
     // MARK: settings
