@@ -194,6 +194,110 @@ final class ThumbPianoTests: XCTestCase {
         XCTAssertEqual((db(4410) - db(70_560)) / 1.5, 15, accuracy: 3)
     }
 
+    // MARK: more instruments (#1950)
+
+    /// The strongest repeat in the ring, by autocorrelation, as a frequency.
+    private func pitch(_ x: [Float], near frequency: Double, sampleRate: Double = 44_100) -> Double {
+        let lags = Int(sampleRate / frequency / 1.5)...Int(sampleRate / frequency * 1.5)
+        let best = lags.max { a, b in
+            let ca = zip(x, x.dropFirst(a)).reduce(0) { $0 + Double($1.0 * $1.1) }
+            let cb = zip(x, x.dropFirst(b)).reduce(0) { $0 + Double($1.0 * $1.1) }
+            return ca < cb
+        }!
+        return sampleRate / Double(best)
+    }
+
+    /// Every harmonic instrument, 808 and FM included, rings at the note it
+    /// was given, not an octave or a glide away. The balafon's inharmonic
+    /// wood pulls a repeat off its note; its pitch is its recording's.
+    func testEveryInstrumentSoundsAtItsNote() {
+        for timbre in PluckSynth.Timbre.instruments {
+            XCTAssertEqual(timbre.ratios[0], 1, "\(timbre)")
+            guard timbre != .balafon else { continue }
+            for note in [261.63, 392.0] {
+                var synth = PluckSynth(sampleRate: 44_100, timbre: timbre)
+                synth.pluck(note)
+                _ = render(&synth, seconds: 0.15)
+                let ring = render(&synth, seconds: 0.06)
+                XCTAssertEqual(pitch(ring, near: note), note, accuracy: note * 0.01, "\(timbre) at \(note)")
+            }
+        }
+    }
+
+    /// Loudness, as the loudest 50 ms of a note's first 400 ms.
+    private func loudness(_ timbre: PluckSynth.Timbre) -> Double {
+        let notes = PianoTuning(key: 0, scale: .major).notes
+        let levels = notes.map { note -> Double in
+            let x = strike(timbre, note, seconds: 0.4)
+            let windows = stride(from: 0, to: x.count - 2205, by: 441).map { start in
+                sqrt(x[start..<(start + 2205)].reduce(0) { $0 + Double($1 * $1) } / 2205)
+            }
+            return 20 * log10(windows.max()!)
+        }
+        return levels.reduce(0, +) / Double(levels.count)
+    }
+
+    /// Switching sounds doesn't jump the volume: every instrument peaks
+    /// within 1.5 dB of the others.
+    func testEveryInstrumentIsAboutAsLoud() {
+        let levels = Dictionary(uniqueKeysWithValues: PluckSynth.Timbre.instruments.map { ($0, loudness($0)) })
+        let mean = levels.values.reduce(0, +) / Double(levels.count)
+        for (timbre, level) in levels {
+            XCTAssertEqual(level, mean, accuracy: 1.5, "\(timbre): \(levels)")
+        }
+    }
+
+    /// The 808 drops into its note, like the drum machine's tuned kick.
+    func testThe808DropsIntoItsNote() {
+        let x = strike(.eightOhEight, 220, seconds: 0.2)
+        XCTAssertGreaterThan(pitch(Array(x[0..<441]), near: 300), 250, "starts above its note")
+        XCTAssertEqual(pitch(Array(x[4410..<8820]), near: 220), 220, accuracy: 2.2)
+    }
+
+    /// FM starts bright and mellows: its overtones fade faster than its note.
+    func testFMBrightensThenMellows() {
+        let x = strike(.fm, 220, seconds: 1)
+        let early = Array(x[441..<4410]), late = Array(x[30_870..<34_839])
+        let ratio: ([Float]) -> Double = { self.energy($0, at: 660) / self.energy($0, at: 220) }
+        XCTAssertGreaterThan(ratio(early), 10 * ratio(late))
+    }
+
+    /// Aahs swell in like a voice, rather than striking.
+    func testAahsSwellIn() {
+        let x = strike(.aahs, 220, seconds: 0.4)
+        XCTAssertLessThan(peak(x.prefix(441)), peak(x[4410..<8820]) / 4)
+    }
+
+    /// Random gives each note one of the instruments, at the note's pitch,
+    /// and sooner or later all of them.
+    func testRandomPicksAnInstrumentPerNote() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .random)
+        var heard = Set<PluckSynth.Timbre>()
+        for index in 0..<60 {
+            synth.silence()
+            let note = PianoTuning(key: 0, scale: .major).notes[index % 7]
+            synth.pluck(note)
+            XCTAssertEqual(synth.sounding, [note])
+            heard.formUnion(synth.soundingTimbres)
+        }
+        XCTAssertEqual(heard, Set(PluckSynth.Timbre.instruments))
+        XCTAssertFalse(PluckSynth.Timbre.instruments.contains(.random))
+    }
+
+    /// Random mixes instruments note to note without clipping.
+    func testRandomStaysInRange() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .random)
+        for frequency in PianoTuning(key: 0, scale: .major).notes + PianoTuning(key: 0, scale: .major).notes {
+            synth.pluck(frequency)
+            XCTAssertLessThanOrEqual(peak(render(&synth, seconds: 0.01)), 1)
+        }
+    }
+
+    func testTheNewSoundsAreNamed() {
+        XCTAssertEqual(PluckSynth.Timbre.allCases.map(\.name),
+                       ["Balafon", "Kalimba", "Tongue Drum", "808", "Aahs", "FM Synth", "Random"])
+    }
+
     // MARK: settings
 
     func testOffInCMajorUntilSet() throws {

@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.4", notes: [
+            "Steps' piano has more sounds: 808, Aahs, FM Synth, and Random, which picks one for each note. Every sound plays at about the same volume.",
+        ]),
         Release(version: "1.0.3", notes: [
             "Deep Space has a new sky in Light and Dark. Watch a moon orbit a ringed planet against glowing clouds and twinkling stars.",
         ]),
