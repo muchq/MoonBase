@@ -314,17 +314,30 @@ final class SettingsUITests: XCTestCase {
 
     /// Each choice reaches the library, animating once Settings closes; the
     /// demo has a photo already chosen. The screenshots show what's drawn.
-    func testEachBackgroundChoiceReachesTheLibrary() {
+    func testEachBackgroundChoiceReachesTheLibrary() throws {
         let app = launch()
         let background = app.descendants(matching: .any)["library-background"]
         XCTAssertTrue(background.appears(timeout: 10))
         XCTAssertEqual(background.value as? String, "none")
         for (name, kind, shot) in [("Photo", "photo", "19-background-photo"), ("Fractals", "fractal", "20-background-fractal"),
-                                   ("Landscape", "landscape", "21-background-landscape"), ("Deep Space", "space", "22-background-space")] {
+                                   ("Landscape", "landscape", "21-background-landscape"),
+                                   ("Light Landscape", "lightLandscape", "81-light-landscape"),
+                                   ("Deep Space", "space", "22-background-space")] {
             chooseBackground(app, name)
             // Settings' sheet held it still until gone.
             wait(for: [expectation(for: NSPredicate(format: "value == %@", kind), evaluatedWith: background)], timeout: 5)
             capture(shot)
+            if kind == "lightLandscape" {
+                try assertVisiblePastel(minimumChannel: 115)
+                app.tabBars.buttons["Sound"].tap()
+                capture("82-light-landscape-sound")
+                app.tabBars.buttons["Podcasts"].tap()
+                openMenu(app, "Settings")
+                openSetting(app, "settings-appearance")
+                XCTAssertTrue(app.sliders["settings-dim"].appears(timeout: 5))
+                capture("83-light-landscape-setting")
+                app.closeSettings()
+            }
         }
         chooseBackground(app, "None")
         XCTAssertEqual(background.value as? String, "none")
@@ -359,6 +372,8 @@ final class SettingsUITests: XCTestCase {
         let app = launch(["-reduceMotion"])
         chooseBackground(app, "Deep Space")
         XCTAssertEqual(app.descendants(matching: .any)["library-background"].value as? String, "space, still")
+        chooseBackground(app, "Light Landscape")
+        XCTAssertEqual(app.descendants(matching: .any)["library-background"].value as? String, "lightLandscape, still")
     }
 
     /// Dim and blur hold the photo back; a drag and a pinch frame it, and the framing is kept.

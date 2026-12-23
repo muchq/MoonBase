@@ -76,6 +76,13 @@ See the [TestFlight release guide](docs/RELEASE.md) for setup and checks.
 `Info.plist` allows plain HTTP because some feeds and episode downloads still
 use it. Explain that exception during App Review.
 
+## Library backgrounds
+
+In Settings → Appearance → Background, choose **Light Landscape** for a pastel
+sunrise with dark text. Use **Fade** to soften the colors. **Landscape** keeps
+the dusk sky and light text. Both scenes pause when Reduce Motion or Low Power
+Mode is on.
+
 ## Podcast backgrounds
 
 Turn on **Settings → Appearance → Random Pastel Backgrounds** to use

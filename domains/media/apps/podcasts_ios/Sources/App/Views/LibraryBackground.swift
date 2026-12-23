@@ -32,10 +32,13 @@ struct LibraryBackground: View {
             case .none: Color.clear
             case .photo: PhotoBackground(framing: model.photoFraming, blur: model.backgroundLook.blur)
             case .fractal: FractalBackground(still: still)
-            case .landscape: LandscapeBackground(still: still)
+            case .landscape, .lightLandscape:
+                LandscapeBackground(still: still, daylight: choice == .lightLandscape)
             case .space: SpaceBackground(still: still)
             }
-            if choice != .none { Color.black.opacity(model.backgroundLook.dim) }
+            if choice != .none {
+                (choice == .lightLandscape ? Color.white : Color.black).opacity(model.backgroundLook.dim)
+            }
         }
         .ignoresSafeArea()
         .onAppear { onScreen = true }
@@ -199,10 +202,20 @@ private struct FractalBackground: View {
     }
 }
 
-/// Ridgelines scrolling past at speeds by depth, under a dusk sky.
+/// Both skies share the same parallax and motion controls.
 private struct LandscapeBackground: View {
     let still: Bool
-    nonisolated private static let layers = 6
+    let daylight: Bool
+
+    // The white overlay softens these into pastels, from distant lilac to teal.
+    nonisolated private static let morningRidges = [
+        Color(red: 0.80, green: 0.57, blue: 0.76),
+        Color(red: 0.59, green: 0.49, blue: 0.78),
+        Color(red: 0.40, green: 0.48, blue: 0.75),
+        Color(red: 0.26, green: 0.58, blue: 0.76),
+        Color(red: 0.12, green: 0.64, blue: 0.68),
+        Color(red: 0.04, green: 0.48, blue: 0.53),
+    ]
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { context in
@@ -210,14 +223,22 @@ private struct LandscapeBackground: View {
             Canvas { canvas, size in
                 guard size.width > 0 else { return }
                 let frame = CGRect(origin: .zero, size: size)
-                canvas.fill(Path(frame), with: .linearGradient(
-                    Gradient(colors: [Color(red: 0.16, green: 0.12, blue: 0.32), Color(red: 0.93, green: 0.55, blue: 0.42)]),
-                    startPoint: CGPoint(x: size.width / 2, y: 0), endPoint: CGPoint(x: size.width / 2, y: size.height * 0.6)))
-                let sun = CGPoint(x: size.width * 0.68, y: size.height * 0.42)
-                canvas.fill(Path(ellipseIn: CGRect(x: sun.x - 40, y: sun.y - 40, width: 80, height: 80)),
-                            with: .color(Color(red: 1, green: 0.85, blue: 0.6).opacity(0.85)))
-                for layer in 0..<Self.layers {
-                    let depth = Double(layer) / Double(Self.layers - 1)
+                let sky = daylight
+                    ? [Color(red: 0.28, green: 0.65, blue: 0.97), Color(red: 0.82, green: 0.72, blue: 0.97),
+                       Color(red: 1, green: 0.62, blue: 0.57), Color(red: 1, green: 0.84, blue: 0.55)]
+                    : [Color(red: 0.16, green: 0.12, blue: 0.32), Color(red: 0.93, green: 0.55, blue: 0.42)]
+                canvas.fill(Path(frame), with: .linearGradient(Gradient(colors: sky),
+                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height * (daylight ? 0.5 : 0.6))))
+                let sun = CGPoint(x: size.width * (daylight ? 0.74 : 0.68), y: size.height * (daylight ? 0.39 : 0.42))
+                if daylight {
+                    canvas.fill(Path(frame), with: .radialGradient(
+                        Gradient(colors: [Color.orange.opacity(0.65), .clear]),
+                        center: sun, startRadius: 38, endRadius: 140))
+                }
+                let disc = daylight ? Color(red: 1, green: 0.96, blue: 0.69) : Color(red: 1, green: 0.85, blue: 0.6).opacity(0.85)
+                canvas.fill(Path(ellipseIn: CGRect(x: sun.x - 40, y: sun.y - 40, width: 80, height: 80)), with: .color(disc))
+                for layer in Self.morningRidges.indices {
+                    let depth = Double(layer) / Double(Self.morningRidges.count - 1)
                     let speed = 0.015 + 0.12 * depth * depth
                     let span = 2.4 - 1.4 * depth
                     let base = size.height * (0.5 + 0.38 * depth)
@@ -230,8 +251,15 @@ private struct LandscapeBackground: View {
                     }
                     ridge.addLine(to: CGPoint(x: size.width, y: size.height))
                     ridge.closeSubpath()
-                    let shade = 0.55 * (1 - depth)
-                    canvas.fill(ridge, with: .color(Color(red: 0.08 + 0.5 * shade, green: 0.06 + 0.32 * shade, blue: 0.14 + 0.42 * shade)))
+                    if daylight {
+                        let color = Self.morningRidges[layer]
+                        canvas.fill(ridge, with: .linearGradient(
+                            Gradient(colors: [color, color.mix(with: .white, by: 0.48)]),
+                            startPoint: CGPoint(x: 0, y: base - rise * 0.65), endPoint: CGPoint(x: 0, y: base)))
+                    } else {
+                        let shade = 0.55 * (1 - depth)
+                        canvas.fill(ridge, with: .color(Color(red: 0.08 + 0.5 * shade, green: 0.06 + 0.32 * shade, blue: 0.14 + 0.42 * shade)))
+                    }
                 }
             }
         }

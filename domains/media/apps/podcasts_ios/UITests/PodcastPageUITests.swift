@@ -197,29 +197,6 @@ final class PodcastPageUITests: XCTestCase {
         try assertVisiblePastel()
     }
 
-    /// Sample the left margin beside the artwork and episode list. A selected
-    /// image can still be completely covered by opaque system list cells.
-    private func assertVisiblePastel() throws {
-        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
-        let strip = try XCTUnwrap(image.cropping(to: CGRect(
-            x: image.width / 50, y: image.height / 6, width: 1, height: image.height * 2 / 3)))
-        var rgba = [UInt8](repeating: 0, count: strip.height * 4)
-        try rgba.withUnsafeMutableBytes { buffer in
-            let context = try XCTUnwrap(CGContext(
-                data: buffer.baseAddress, width: 1, height: strip.height, bitsPerComponent: 8, bytesPerRow: 4,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(strip, in: CGRect(x: 0, y: 0, width: 1, height: strip.height))
-        }
-        for start in [0, strip.height / 2] {
-            let tinted = (start..<(start + strip.height / 2)).filter { y in
-                let i = y * 4
-                let channels = rgba[i..<(i + 3)]
-                return channels.max()! - channels.min()! > 4
-            }
-            XCTAssertGreaterThan(tinted.count, strip.height / 4, "Plain list background covers the gradient")
-        }
-    }
-
     private func capture(_ name: String) {
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "settle")], timeout: 1)
         let attachment = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")

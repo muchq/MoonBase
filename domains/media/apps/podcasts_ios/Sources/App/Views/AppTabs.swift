@@ -6,6 +6,14 @@ import SwiftUI
 struct AppTabs: View {
     @Environment(AppModel.self) private var model
 
+    private var tabColorScheme: ColorScheme? {
+        switch model.background {
+        case .none: nil
+        case .lightLandscape: .light
+        case .photo, .fractal, .landscape, .space: .dark
+        }
+    }
+
     var body: some View {
         @Bindable var model = model
         let tabs = model.tabs
@@ -22,7 +30,7 @@ struct AppTabs: View {
         // Rebuilt when the tabs change: reordered in place, a tab kept the
         // icon and screen of the one before it.
         .id(tabs)
-        .preferredColorScheme(model.background == .none ? nil : .dark)
+        .preferredColorScheme(tabColorScheme)
         .alert("Something went wrong", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }
