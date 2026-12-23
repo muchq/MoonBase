@@ -20,6 +20,7 @@ struct EpisodeSheet: View {
                         header(episode)
                         EpisodePlayButton(episode: episode, size: 64)
                         actions(episode)
+                        listened(episode)
                         DownloadBadge(episode: episode)
                         if model.hasDownload(episode), model.downloads.failures[id] != nil {
                             Button("Retry Download") { model.download(episode) }
@@ -56,8 +57,19 @@ struct EpisodeSheet: View {
         }
     }
 
+    /// How far you got, as a bar across the sheet, once started and until played.
+    @ViewBuilder private func listened(_ episode: Episode) -> some View {
+        if let fraction = Clock.listened(position: episode.position, duration: episode.duration, isPlayed: episode.isPlayed) {
+            ProgressView(value: fraction)
+                .accessibilityLabel("Listened")
+                .accessibilityValue(Clock.remaining(position: episode.position, duration: episode.duration) ?? "")
+                .accessibilityIdentifier("episode-listened")
+        }
+    }
+
     private func subtitle(_ episode: Episode) -> String {
-        [episode.publishedAt?.formatted(date: .long, time: .omitted), episode.duration.map(Clock.format)]
+        [episode.publishedAt?.formatted(date: .long, time: .omitted),
+         Clock.status(position: episode.position, duration: episode.duration, isPlayed: episode.isPlayed)]
             .compactMap { $0 }
             .joined(separator: " · ")
     }
