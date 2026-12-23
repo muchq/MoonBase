@@ -508,6 +508,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertLessThan(upNext.frame.minY, sound.frame.minY, "the bar's order")
         let handle = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder' AND label CONTAINS 'Sound'")).firstMatch
         XCTAssertTrue(handle.appears(timeout: 5), "a handle per row")
+        // A handle can exist before it has a frame; dragging from an infinite point throws.
+        XCTAssertTrue(waitUntil { handle.frame.midX.isFinite && handle.frame.midY.isFinite }, "the handle is laid out")
         // Fixed points: a coordinate on the handle re-finds it mid-drag, and a moving row has no frame.
         let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
         let from = origin.withOffset(CGVector(dx: handle.frame.midX, dy: handle.frame.midY))
