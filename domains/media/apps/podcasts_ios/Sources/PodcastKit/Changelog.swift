@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.0", notes: [
+            "TippyCasts 1.0.",
+        ]),
         Release(version: "0.1.55", notes: [
             "Unsubscribe from a podcast's own page, in its menu.",
             "Episode, Podcast Settings, Now Playing, Up Next and Playlists go back from the top left, like Settings.",
