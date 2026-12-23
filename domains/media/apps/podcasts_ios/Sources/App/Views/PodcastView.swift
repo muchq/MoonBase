@@ -69,18 +69,12 @@ struct PodcastView: View {
         .episodeSheet($opened)
         .navigationTitle(latest.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            Menu {
-                Button("Podcast Settings…", systemImage: "slider.horizontal.3") { settingsOpen = true }
-                Button("Search Transcripts", systemImage: "text.magnifyingglass") { searching = true }
-                MoveToFolderMenu(podcast: latest)
-                Divider()
-                Button("Unsubscribe", systemImage: "trash", role: .destructive) { unsubscribing = true }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .accessibilityLabel("Podcast Options")
-            .accessibilityIdentifier("podcast-menu")
+        .appMenu(id: "podcast-menu", label: "Podcast Options") {
+            Button("Podcast Settings…", systemImage: "slider.horizontal.3") { settingsOpen = true }
+            Button("Search Transcripts", systemImage: "text.magnifyingglass") { searching = true }
+            MoveToFolderMenu(podcast: latest)
+            Divider()
+            Button("Unsubscribe", systemImage: "trash", role: .destructive) { unsubscribing = true }
         }
         .confirmationDialog("Unsubscribe from \u{201C}\(latest.title)\u{201D}?",
                             isPresented: $unsubscribing, titleVisibility: .visible) {
