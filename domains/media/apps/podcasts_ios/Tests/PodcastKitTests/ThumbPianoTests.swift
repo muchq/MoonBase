@@ -208,18 +208,20 @@ final class ThumbPianoTests: XCTestCase {
     }
 
     /// Every harmonic instrument, 808 and FM included, rings at the note it
-    /// was given, not an octave or a glide away. The balafon's inharmonic
-    /// wood pulls a repeat off its note; its pitch is its recording's.
+    /// was given, not a glide away; the supersaw an octave below, so Random
+    /// keeps the key. The balafon's inharmonic wood pulls a repeat off its
+    /// note; its pitch is its recording's.
     func testEveryInstrumentSoundsAtItsNote() {
         for timbre in PluckSynth.Timbre.instruments {
-            XCTAssertEqual(timbre.ratios[0], 1, "\(timbre)")
+            XCTAssertEqual(timbre.ratios[0], timbre == .supersaw ? 0.5 : 1, "\(timbre)")
             guard timbre != .balafon else { continue }
             for note in [261.63, 392.0] {
                 var synth = PluckSynth(sampleRate: 44_100, timbre: timbre)
                 synth.pluck(note)
                 _ = render(&synth, seconds: 0.15)
                 let ring = render(&synth, seconds: 0.06)
-                XCTAssertEqual(pitch(ring, near: note), note, accuracy: note * 0.01, "\(timbre) at \(note)")
+                let heard = note * timbre.ratios[0]
+                XCTAssertEqual(pitch(ring, near: heard), heard, accuracy: heard * 0.01, "\(timbre) at \(note)")
             }
         }
     }
@@ -268,6 +270,34 @@ final class ThumbPianoTests: XCTestCase {
         XCTAssertLessThan(peak(x.prefix(441)), peak(x[4410..<8820]) / 4)
     }
 
+    /// Aahs are heard at their note: in the vowel each singer sings, no
+    /// overtone stands more than 6 dB over the fundamental, or the ear hears
+    /// the note an octave and a fifth up. Measured on one singer: together
+    /// they beat, which is the chorus.
+    func testAahsKeepTheirFundamental() {
+        for note in [196.0, 261.63, 392.0, 523.25] {
+            let cycle = PluckSynth.vowel(at: note, sampleRate: 44_100)
+            let level: (Int) -> Double = { k in
+                let w = 2 * Double.pi * Double(k) / Double(cycle.count)
+                let re = cycle.enumerated().reduce(0) { $0 + Double($1.element) * cos(w * Double($1.offset)) }
+                let im = cycle.enumerated().reduce(0) { $0 + Double($1.element) * sin(w * Double($1.offset)) }
+                return re * re + im * im
+            }
+            for harmonic in 2...6 {
+                XCTAssertLessThan(10 * log10(level(harmonic) / level(1)), 6, "\(note) × \(harmonic)")
+            }
+        }
+    }
+
+    /// The supersaw pops: its filter opens bright at the strike and shuts
+    /// within a few tenths of a second, leaving the bass.
+    func testTheSupersawFilterSnapsShut() {
+        let x = strike(.supersaw, 220, seconds: 0.6)
+        let early = Array(x[441..<2646]), late = Array(x[22_050..<26_460])
+        let bright: ([Float]) -> Double = { self.energy($0, at: 1100) / self.energy($0, at: 110) }
+        XCTAssertGreaterThan(bright(early), 30 * bright(late))
+    }
+
     /// Random gives each note one of the instruments, at the note's pitch,
     /// and sooner or later all of them.
     func testRandomPicksAnInstrumentPerNote() {
@@ -295,7 +325,7 @@ final class ThumbPianoTests: XCTestCase {
 
     func testTheNewSoundsAreNamed() {
         XCTAssertEqual(PluckSynth.Timbre.allCases.map(\.name),
-                       ["Balafon", "Kalimba", "Tongue Drum", "808", "Aahs", "FM Synth", "Random"])
+                       ["Balafon", "Kalimba", "Tongue Drum", "808", "Aahs", "FM Synth", "Supersaw", "Random"])
     }
 
     // MARK: settings

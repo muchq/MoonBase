@@ -64,12 +64,16 @@ public struct PluckSynth: Sendable {
         /// The drum machine's tuned kick: a sine that drops into its note,
         /// with a little drive so a phone's speaker can carry it.
         case eightOhEight
-        /// A choir's "ah": whole harmonics shaped by the vowel's formants,
-        /// swelling in, with vibrato.
+        /// A small choir's "ah": four singers a few cents apart, each with
+        /// their own vibrato, singing one waveform shaped by the vowel's
+        /// formants. Swells in, rings long.
         case aahs
         /// Two-operator FM, like an electric piano: bright as it's struck,
         /// mellowing as the modulation fades.
         case fm
+        /// Seven detuned saws an octave below the others, through a resonant
+        /// low-pass that snaps open and shuts: a bassy pluck that pops.
+        case supersaw
         /// Each note one of the others, picked as it's played.
         case random
 
@@ -92,8 +96,8 @@ public struct PluckSynth: Sendable {
             case .kalimba: [1, 5.9, 13.5]
             case .tongueDrum: [1, 2, 3]
             case .eightOhEight: [1, 2, 3]
-            case .aahs: [1, 2, 3, 4, 5, 6, 7, 8]
-            case .fm, .random: [1]
+            case .supersaw: [0.5]
+            case .aahs, .fm, .random: [1]
             }
         }
 
@@ -104,17 +108,7 @@ public struct PluckSynth: Sendable {
             case .kalimba: [1, 0.3, 0.12]
             case .tongueDrum: [1, 0.02, 0.013]
             case .eightOhEight: [1, 0.25, 0.08]
-            case .aahs:
-                // An "ah": formants near 730, 1090 and 2440 Hz over a gentle
-                // fall, so the vowel holds from note to note.
-                ratios.map { ratio in
-                    let hz = frequency * ratio
-                    let formant = { (center: Double, width: Double, gain: Double) in
-                        gain / (1 + pow((hz - center) / width, 2))
-                    }
-                    return Float(0.25 / ratio + formant(730, 160, 1) + formant(1090, 200, 0.5) + formant(2440, 300, 0.15))
-                }
-            case .fm, .random: [1]
+            case .aahs, .fm, .supersaw, .random: [1]
             }
         }
 
@@ -126,7 +120,8 @@ public struct PluckSynth: Sendable {
             // 15 dB a second, overtones and all, as recorded.
             case .tongueDrum: [0.58, 0.55, 0.5]
             case .eightOhEight: [0.7, 0.35, 0.2]
-            case .aahs: [1.2, 1.2, 1.1, 1.1, 1, 1, 0.9, 0.9]
+            case .aahs: [1.6]
+            case .supersaw: [0.9]
             case .fm, .random: [0.8]
             }
         }
@@ -147,7 +142,8 @@ public struct PluckSynth: Sendable {
             case .kalimba: 0
             case .tongueDrum: 0.05
             case .eightOhEight: 0.001
-            case .aahs: 0.12
+            case .aahs: 0.2
+            case .supersaw: 0.003
             case .fm, .random: 0.002
             }
         }
@@ -166,8 +162,13 @@ public struct PluckSynth: Sendable {
 
         /// A singer's wobble: rate in hertz and depth as a share of pitch.
         fileprivate var vibrato: (hz: Double, depth: Double) {
-            self == .aahs ? (5.5, 0.006) : (0, 0)
+            self == .aahs ? (5.5, 0.004) : (0, 0)
         }
+
+        /// Aahs' singers: each one's tuning, as a share of the note, and
+        /// vibrato rate. A few cents apart, so together they shimmer.
+        fileprivate static let singers = (tunings: SIMD4<Double>(0.9948, 0.9983, 1.0023, 1.0058),
+                                          vibratos: SIMD4<Double>(5.1, 5.7, 5.4, 6.0))
 
         /// Evens out how loud each sounds: see `testEveryInstrumentIsAboutAsLoud`.
         fileprivate var gain: Float {
@@ -176,11 +177,46 @@ public struct PluckSynth: Sendable {
             case .kalimba: 0.93
             case .tongueDrum: 1.05
             case .eightOhEight: 0.94
-            case .aahs: 0.82
+            case .aahs: 2.97
+            case .supersaw: 2.84
             case .fm, .random: 1.09
             }
         }
     }
+
+    /// One cycle of an "ah" at `frequency`, peak 1: every harmonic below
+    /// half the sample rate, from a voice falling 6 dB an octave, through
+    /// formants at 700, 1220 and 2600 Hz. Built when a note starts, not on
+    /// the audio thread.
+    static func vowel(at frequency: Double, sampleRate: Double, size: Int = 2048) -> [Float] {
+        let formants: [(hz: Double, width: Double)] = [(700, 130), (1220, 150), (2600, 220)]
+        let harmonics = Int(sampleRate / 2 / (frequency * 1.02))
+        let amplitudes = (1...max(harmonics, 1)).map { k -> Double in
+            let hz = frequency * Double(k)
+            let shape = formants.reduce(1.0) { gain, formant in
+                let x = hz / formant.hz
+                return gain / sqrt(pow(1 - x * x, 2) + pow(hz * formant.width / (formant.hz * formant.hz), 2))
+            }
+            return shape / Double(k)
+        }
+        var table = (0..<size).map { i -> Double in
+            let t = 2 * Double.pi * Double(i) / Double(size)
+            return amplitudes.enumerated().reduce(0) { $0 + $1.element * sin(Double($1.offset + 1) * t) }
+        }
+        let top = table.map(abs).max() ?? 1
+        if top > 0 { table = table.map { $0 / top } }
+        return table.map(Float.init)
+    }
+
+    /// The supersaw's seven saws, as shares of its pitch (about ±25 cents),
+    /// their mix, the centre loudest, and where in its cycle each starts.
+    static let saws = (tunings: SIMD8<Double>(0.9857, 0.9903, 0.9952, 1, 1.0049, 1.0098, 1.0145, 1),
+                       mix: SIMD8<Float>(0.6, 0.6, 0.6, 1, 0.6, 0.6, 0.6, 0) / 4.6,
+                       starts: SIMD8<Double>(0, 0.37, 0.71, 0.13, 0.52, 0.89, 0.26, 0))
+
+    /// The supersaw's filter: cutoff from `open` down to `shut` times the
+    /// note, falling to 1/e in `seconds`, at resonance `q`.
+    static let sawFilter = (open: 16.0, shut: 1.5, seconds: 0.12, q: 2.5)
 
     public static let voices = 8
     public let sampleRate: Double
@@ -239,6 +275,15 @@ public struct PluckSynth: Sendable {
         private var modPhase = 0.0, index: Float = 0, indexFall: Float = 1
         private var vibPhase = 0.0, vibStep = 0.0, vibDepth = 0.0
         private var gain: Float = 1
+        /// Aahs' vowel and its four singers' places in it, as cycles.
+        private var vowel: [Float] = []
+        private var singers = SIMD4<Double>(), singerSteps = SIMD4<Double>()
+        private var singerVibratos = SIMD4<Double>(), singerVibratoSteps = SIMD4<Double>()
+        /// The supersaw's saws, as cycles, and its filter.
+        private var saw = false
+        private var saws = SIMD8<Double>(), sawSteps = SIMD8<Double>()
+        private var cutoff = 0.0, cutoffExcess = 0.0, cutoffFall = 1.0, nyquist = 0.0
+        private var low: (Float, Float) = (0, 0)
 
         init() {}
 
@@ -268,11 +313,62 @@ public struct PluckSynth: Sendable {
             vibStep = 2 * .pi * timbre.vibrato.hz / sampleRate
             vibDepth = timbre.vibrato.depth
             gain = timbre.gain
+            if timbre == .aahs {
+                vowel = PluckSynth.vowel(at: frequency, sampleRate: sampleRate)
+                singerSteps = Timbre.singers.tunings * (frequency / sampleRate)
+                singerVibratoSteps = Timbre.singers.vibratos * (2 * .pi / sampleRate)
+                // Together in the cycle, or their fundamentals cancel; apart
+                // in the wobble, so detuning spreads them.
+                singers = SIMD4(0, 0, 0, 0)
+                singerVibratos = SIMD4(0, 1.6, 3.1, 4.7)
+                vibDepth = 0
+            }
+            if timbre == .supersaw {
+                saw = true
+                let pitch = frequency * ratios[0]
+                sawSteps = PluckSynth.saws.tunings * (pitch / sampleRate)
+                saws = PluckSynth.saws.starts
+                cutoff = frequency * PluckSynth.sawFilter.shut
+                cutoffExcess = frequency * (PluckSynth.sawFilter.open - PluckSynth.sawFilter.shut)
+                cutoffFall = exp(-1 / (PluckSynth.sawFilter.seconds * sampleRate))
+                nyquist = sampleRate / 2
+            }
         }
 
         mutating func next(noise: Float) -> Float {
             var sample: Float = 0
-            if index > 0 {
+            if !vowel.isEmpty {
+                let size = Double(vowel.count)
+                var chorus: Float = 0
+                for singer in 0..<4 {
+                    let place = singers[singer] * size
+                    let at = Int(place), next = (at + 1) % vowel.count, frac = Float(place - Double(at))
+                    chorus += vowel[at] + (vowel[next] - vowel[at]) * frac
+                    let wobble = 1 + timbre.vibrato.depth * sin(singerVibratos[singer])
+                    singers[singer] += singerSteps[singer] * wobble
+                    if singers[singer] >= 1 { singers[singer] -= 1 }
+                    singerVibratos[singer] += singerVibratoSteps[singer]
+                    if singerVibratos[singer] > 2 * .pi { singerVibratos[singer] -= 2 * .pi }
+                }
+                sample = levels[0] * chorus / 4
+            } else if saw {
+                var mix: Float = 0
+                for lane in 0..<7 {
+                    let phase = saws[lane], step = sawSteps[lane]
+                    mix += PluckSynth.saws.mix[lane] * Float(2 * phase - 1 - PluckSynth.blep(phase, step))
+                    saws[lane] = phase + step >= 1 ? phase + step - 1 : phase + step
+                }
+                // A state-variable low-pass, trapezoidal: stable however fast
+                // the cutoff moves.
+                let g = Float(tan(.pi * min(cutoff + cutoffExcess, nyquist * 0.9) / (2 * nyquist)))
+                let k = Float(1 / PluckSynth.sawFilter.q)
+                let a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2
+                let v3 = mix - low.1
+                let v1 = a1 * low.0 + a2 * v3, v2 = low.1 + a2 * low.0 + a3 * v3
+                low = (2 * v1 - low.0, 2 * v2 - low.1)
+                cutoffExcess *= cutoffFall
+                sample = levels[0] * v2
+            } else if index > 0 {
                 sample = levels[0] * Float(sin(phases[0] + Double(index) * sin(modPhase)))
             } else {
                 for partial in 0..<count { sample += levels[partial] * Float(sin(phases[partial])) }
@@ -294,6 +390,14 @@ public struct PluckSynth: Sendable {
             if levels.max() < 0.000_1 { active = false }
             return gain * sample
         }
+    }
+
+    /// PolyBLEP: rounds a saw's reset over a sample either side, so it
+    /// doesn't alias.
+    static func blep(_ phase: Double, _ step: Double) -> Double {
+        if phase < step { let t = phase / step; return t + t - t * t - 1 }
+        if phase > 1 - step { let t = (phase - 1) / step; return t * t + t + t + 1 }
+        return 0
     }
 
     /// SplitMix64.
