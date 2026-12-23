@@ -232,6 +232,31 @@ final class EpisodeUITests: XCTestCase {
     /// mini player shows on the other tab meanwhile.
 
 
+    /// A started episode says how much is left, in its row and its sheet, with a bar for how far.
+    func testAStartedEpisodeShowsHowFarYouGot() {
+        let app = openNightSky()
+        let started = row("Episode 2", in: app)
+        for _ in 0..<3 where !started.isHittable { app.swipeUp() }
+        XCTAssertTrue(started.label.contains("22 min left"), started.label)
+        XCTAssertTrue(row("Episode 6", in: app).exists)
+        XCTAssertFalse(row("Episode 6", in: app).label.contains("left"), "an unstarted one shows its length")
+
+        started.tap()
+        let sheet = app.descendants(matching: .any)["episode-sheet"]
+        XCTAssertTrue(sheet.appears(timeout: 5))
+        XCTAssertTrue(containing("22 min left", in: app).exists, "the sheet's subtitle says what's left")
+        let bar = app.progressIndicators["episode-listened"]
+        XCTAssertTrue(bar.exists, "no bar for how far")
+        XCTAssertEqual(bar.value as? String, "22 min left")
+        capture("76-listened")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(sheet.disappears(timeout: 5))
+
+        row("Episode 6", in: app).tap()
+        XCTAssertTrue(sheet.appears(timeout: 5))
+        XCTAssertFalse(app.progressIndicators["episode-listened"].exists, "no bar for one not started")
+    }
+
     private func row(_ title: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(identifier: "episode-row").matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
     }

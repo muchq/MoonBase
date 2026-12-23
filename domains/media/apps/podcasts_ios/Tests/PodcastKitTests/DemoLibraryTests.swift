@@ -22,6 +22,18 @@ final class DemoLibraryTests: XCTestCase {
         }
     }
 
+    /// The episode sheet and rows show how far you got; the UI test opens this one.
+    func testOneNightSkyEpisodeIsPartlyPlayed() throws {
+        let library = try Library(database: Database(path: ":memory:"))
+        try DemoLibrary.seed(library, now: Date(timeIntervalSince1970: 1_800_000_000))
+        let nightSky = try library.podcasts().first { $0.title == "Night Sky" }!
+        let started = try library.episodes(podcastID: nightSky.id).filter { $0.position > 0 }
+        XCTAssertEqual(started.map { $0.title.prefix(9) }, ["Episode 2"])
+        let episode = try XCTUnwrap(started.first)
+        XCTAssertEqual(Clock.status(position: episode.position, duration: episode.duration, isPlayed: episode.isPlayed),
+                       "22 min left")
+    }
+
     func testDemoEpisodesHaveShowNotesWithALink() throws {
         let library = try Library(database: Database(path: ":memory:"))
         try DemoLibrary.seed(library, now: Date(timeIntervalSince1970: 1_800_000_000))
