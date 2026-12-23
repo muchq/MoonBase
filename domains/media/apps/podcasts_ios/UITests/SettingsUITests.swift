@@ -192,8 +192,12 @@ final class SettingsUITests: XCTestCase {
         app.buttons["music-detail-next"].tap()
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Afterglow", timeout: 5))
         app.buttons["music-detail-toggle"].tap()
-        let playingOptions = app.buttons["playing-queue-options"].firstMatch
+        // No menu on Now Playing: Clear Up Next is a plain button by the queue.
+        let playingOptions = app.buttons["playing-clear"].firstMatch
         XCTAssertTrue(playingOptions.appears(timeout: 5))
+        XCTAssertEqual(playingOptions.label, "Clear Up Next")
+        XCTAssertFalse(app.buttons["Queue Options"].exists, "a menu on Now Playing")
+        capture("80-now-playing-clear")
         let repeatMode = app.buttons["Repeat"]
         repeatMode.tap()
         XCTAssertTrue(waitUntil { repeatMode.value as? String == "all" })

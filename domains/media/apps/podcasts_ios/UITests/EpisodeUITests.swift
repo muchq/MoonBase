@@ -131,7 +131,8 @@ final class EpisodeUITests: XCTestCase {
         capture("53-mixed-up-next")
         // One menu: Clear Up Next is in the tab's own, under Settings and About.
         let options = app.buttons["up_next-menu"].firstMatch
-        XCTAssertFalse(app.buttons["up-next-options"].exists, "a second menu on Up Next")
+        XCTAssertFalse(app.buttons["Queue Options"].exists, "a second menu on Up Next")
+        XCTAssertFalse(app.buttons["up-next-clear"].exists, "the tab's Clear Up Next is in its menu")
         let playlists = app.buttons["mixed-playlists"].firstMatch
         XCTAssertTrue(playlists.appears(timeout: 5))
         playlists.tap()
@@ -213,7 +214,15 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(queued.firstMatch.appears(timeout: 5))
         XCTAssertEqual((0..<queued.count).map { String(queued.element(boundBy: $0).label.prefix(9)) },
                        ["Episode 3", "Episode 5", "Episode 4"], "next goes first, last goes last")
+        // No menu on the player's Up Next: Clear Up Next is a plain button that asks first.
+        XCTAssertFalse(app.buttons["Queue Options"].exists, "a menu on Up Next")
+        let clear = app.buttons["up-next-clear"]
+        XCTAssertTrue(clear.exists, "no Clear Up Next")
         capture("27-up-next")
+        clear.tap()
+        XCTAssertTrue(app.buttons["Clear All"].appears(timeout: 5), "Clear Up Next didn't ask")
+        app.buttons["Cancel"].tap()
+        XCTAssertEqual(queued.count, 3, "cancelling kept the queue")
         app.closeSheet("up-next-close")
 
         let sleep = app.buttons["sleep-timer"]
