@@ -1,6 +1,26 @@
 import XCTest
 
 extension XCTestCase {
+    /// Look for the warm sunlit half of the planet in the empty part of a
+    /// one-show folder. The old blue-violet sky also passes the tint check.
+    func assertVisiblePlanet() throws {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let patch = try XCTUnwrap(image.cropping(to: CGRect(
+            x: image.width * 45 / 100, y: image.height * 58 / 100,
+            width: image.width / 10, height: image.height * 6 / 100)))
+        var rgba = [UInt8](repeating: 0, count: 16 * 16 * 4)
+        try rgba.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(
+                data: buffer.baseAddress, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(patch, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+        let warm = stride(from: 0, to: rgba.count, by: 4).filter { i in
+            Int(rgba[i]) - Int(rgba[i + 2]) > 16
+        }
+        XCTAssertGreaterThan(warm.count, 64, "Missing sunlit side of the ringed planet")
+    }
+
     /// Sample the left margin beside the list content. A selected
     /// image can still be completely covered by opaque system list cells.
     func assertVisiblePastel(minimumChannel: UInt8 = 0, maximumChannel: UInt8 = 255) throws {

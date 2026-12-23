@@ -276,11 +276,18 @@ private struct LandscapeBackground: View {
 private struct SpaceBackground: View {
     let still: Bool
     let daylight: Bool
+    // Bazel packages these as loose files in the main bundle. Load with
+    // UIKit, as for podcast pastels, before handing the pixels to SwiftUI.
+    private static let planet = UIImage(named: "SpacePlanet.png").map { Image(uiImage: $0) }
+
     nonisolated private static let stars = StarField.stars(count: 440, seed: 1843)
 
     var body: some View {
         ZStack {
-            Image(daylight ? "SpaceDay.jpg" : "SpaceNight.jpg").resizable()
+            if let sky = UIImage(named: daylight ? "SpaceDay.jpg" : "SpaceNight.jpg") {
+                Image(uiImage: sky).resizable()
+            }
+            let planet = Self.planet
             TimelineView(.animation(minimumInterval: 1.0 / 20, paused: still)) { context in
                 let t = seconds(context.date)
                 Canvas { canvas, size in
@@ -291,8 +298,10 @@ private struct SpaceBackground: View {
                     let moon = SpaceMoon.position(at: t)
                     let centre = CGPoint(x: moon.x * radius, y: moon.y * radius)
                     if !moon.inFront { drawMoon(in: &canvas, at: centre, radius: radius * 0.16) }
-                    canvas.draw(Image("SpacePlanet"), in: CGRect(
-                        x: -2.25 * radius, y: -1.125 * radius, width: 4.5 * radius, height: 2.25 * radius))
+                    if let planet {
+                        canvas.draw(planet, in: CGRect(
+                            x: -2.25 * radius, y: -1.125 * radius, width: 4.5 * radius, height: 2.25 * radius))
+                    }
                     if moon.inFront { drawMoon(in: &canvas, at: centre, radius: radius * 0.16) }
                 }
             }
