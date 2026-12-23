@@ -37,4 +37,21 @@ final class ClockTests: XCTestCase {
         XCTAssertEqual(Clock.progress(position: .nan, duration: 100), 0)
         XCTAssertEqual(Clock.progress(position: 10, duration: .infinity), 0)
     }
+
+    /// Only an episode you've started and not finished shows how far you got.
+    func testListenedIsTheFractionOfAStartedEpisode() {
+        XCTAssertEqual(Clock.listened(position: 1980, duration: 3300, isPlayed: false), 0.6)
+        XCTAssertNil(Clock.listened(position: 0, duration: 3300, isPlayed: false), "not started")
+        XCTAssertNil(Clock.listened(position: 1980, duration: 3300, isPlayed: true), "played")
+        XCTAssertNil(Clock.listened(position: 3300, duration: 3300, isPlayed: false), "at the end")
+        XCTAssertNil(Clock.listened(position: 1980, duration: nil, isPlayed: false), "no length")
+    }
+
+    /// The line an episode shows for where you are in it.
+    func testStatusSaysPlayedTimeLeftOrLength() {
+        XCTAssertEqual(Clock.status(position: 0, duration: 3300, isPlayed: true), "Played")
+        XCTAssertEqual(Clock.status(position: 1980, duration: 3300, isPlayed: false), "22 min left")
+        XCTAssertEqual(Clock.status(position: 0, duration: 3300, isPlayed: false), "55:00")
+        XCTAssertNil(Clock.status(position: 0, duration: nil, isPlayed: false))
+    }
 }
