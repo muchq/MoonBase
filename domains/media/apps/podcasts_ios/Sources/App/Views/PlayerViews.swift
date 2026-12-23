@@ -251,6 +251,7 @@ struct UpNextView: View {
     /// A tab, rather than a sheet over the player.
     var inTab = false
     @State private var showingPlaylists = false
+    @State private var confirmingClear = false
 
     var body: some View {
         let _ = model.revision
@@ -289,36 +290,76 @@ struct UpNextView: View {
                 Button("Playlists", systemImage: "music.note.list") { showingPlaylists = true }
                     .accessibilityIdentifier("mixed-playlists")
             }
-            if !empty {
+            if !inTab && !empty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    QueueOptionsMenu { EmptyView() }
+                    QueueOptionsMenu()
                         .accessibilityIdentifier("up-next-options")
                 }
             }
             if !empty { ToolbarItem(placement: .topBarLeading) { EditButton() } }
         }
+        .modifier(UpNextTabMenu(inTab: inTab, confirmingClear: $confirmingClear))
         // Over the player, it's the player that's showing.
         .safeAreaInset(edge: .bottom) { if inTab { MiniPlayer() } }
     }
 }
 
-struct QueueOptionsMenu<Actions: View>: View {
-    @Environment(AppModel.self) private var model
+/// As a tab, Up Next's one menu is the app menu, with Clear Up Next below.
+private struct UpNextTabMenu: ViewModifier {
+    let inTab: Bool
+    @Binding var confirmingClear: Bool
+
+    func body(content: Content) -> some View {
+        if inTab {
+            content
+                .appMenu(id: "\(AppTab.upNext.rawValue)-menu", label: "\(AppTab.upNext.title) Menu") {
+                    ClearUpNextButton(confirming: $confirmingClear)
+                }
+                .clearUpNextConfirmation($confirmingClear)
+        } else {
+            content
+        }
+    }
+}
+
+/// A sheet's queue menu. Screens in a tab put the same items in their app menu.
+struct QueueOptionsMenu: View {
     @State private var confirmingClear = false
-    @ViewBuilder let actions: Actions
 
     var body: some View {
         Menu("Queue Options", systemImage: "ellipsis.circle") {
-            actions
-            if model.hasUpcomingItems {
-                Section {
-                    Button("Clear Up Next", systemImage: "trash", role: .destructive) {
-                        confirmingClear = true
-                    }
-                }
+            ClearUpNextButton(confirming: $confirmingClear)
+        }
+        .clearUpNextConfirmation($confirmingClear)
+    }
+}
+
+/// Clear Up Next, when there's something to clear; it asks first.
+struct ClearUpNextButton: View {
+    @Environment(AppModel.self) private var model
+    @Binding var confirming: Bool
+
+    var body: some View {
+        if model.hasUpcomingItems {
+            Section {
+                Button("Clear Up Next", systemImage: "trash", role: .destructive) { confirming = true }
             }
         }
-        .alert("Clear Up Next?", isPresented: $confirmingClear) {
+    }
+}
+
+extension View {
+    func clearUpNextConfirmation(_ isPresented: Binding<Bool>) -> some View {
+        modifier(ClearUpNextConfirmation(isPresented: isPresented))
+    }
+}
+
+private struct ClearUpNextConfirmation: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var isPresented: Bool
+
+    func body(content: Content) -> some View {
+        content.alert("Clear Up Next?", isPresented: $isPresented) {
             Button("Clear All", role: .destructive) { model.clearUpNext() }
             Button("Cancel", role: .cancel) {}
         } message: {

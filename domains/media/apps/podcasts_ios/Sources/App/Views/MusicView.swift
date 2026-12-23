@@ -189,6 +189,7 @@ private struct MusicCollection: View {
     let music: MusicPlayer
     let section: MusicSection
     let id: UInt64
+    @State private var confirmingClear = false
 
     var body: some View {
         Group {
@@ -206,12 +207,11 @@ private struct MusicCollection: View {
                     }
                     MusicTracks(music: music, songs: group.songs)
                 }
-                .toolbar {
-                    QueueOptionsMenu {
-                        QueueActions(music: music, songs: group.songs)
-                    }
-                    .accessibilityIdentifier("music-queue-options")
+                .appMenu(id: "music-collection-menu", label: "\(group.name) Menu") {
+                    QueueActions(music: music, songs: group.songs)
+                    ClearUpNextButton(confirming: $confirmingClear)
                 }
+                .clearUpNextConfirmation($confirmingClear)
             } else {
                 ContentUnavailableView("No Longer Available", systemImage: "music.note")
             }
@@ -403,7 +403,7 @@ private struct MusicDetails: View {
                         Text("Up Next")
                         Spacer()
                         if model.hasUpcomingItems {
-                            QueueOptionsMenu { EmptyView() }
+                            QueueOptionsMenu()
                                 .labelStyle(.iconOnly)
                                 .accessibilityIdentifier("playing-queue-options")
                         }
