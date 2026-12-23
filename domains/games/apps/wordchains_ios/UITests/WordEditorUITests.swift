@@ -605,8 +605,10 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(newPuzzle.appears(timeout: 5))
         capture("04-puzzle-results")
 
-        let word = definableWords(in: app).firstMatch
-        XCTAssertTrue(word.appears(timeout: 5), "Each word in the chain is a button")
+        let words = definableWords(in: app)
+        XCTAssertTrue(words.firstMatch.appears(timeout: 5), "Each word in the chain is a button")
+        // The last word, at the right: a popover beside it clipped its text.
+        let word = words.element(boundBy: words.count - 1)
         XCTAssertTrue(word.isHittable)
         XCTAssertGreaterThanOrEqual(word.frame.width.rounded(), 44)
         XCTAssertGreaterThanOrEqual(word.frame.height.rounded(), 44)
