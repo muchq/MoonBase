@@ -43,6 +43,11 @@ public enum DemoLibrary {
             try library.apply(ParsedFeed(title: show.title, author: show.author, summary: about(show: show.title, host: show.author),
                                          artworkURL: cover, episodes: episodes),
                               to: id, validators: Validators(), at: now)
+            // Part way through one, so rows and the episode sheet show how far.
+            if show.title == "Night Sky",
+               let started = try library.episodes(podcastID: id).first(where: { $0.guid == "\(slug)-5" }) {
+                try library.savePosition(1980, episodeID: started.id)
+            }
             if let lines = transcripts[show.title],
                let latest = try library.episodes(podcastID: id).first(where: { $0.guid == "\(slug)-1" }) {
                 try library.saveTranscript(lines.enumerated().map { n, line in

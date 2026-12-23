@@ -26,4 +26,19 @@ public enum Clock {
         default: return "\(h) hr \(m) min left"
         }
     }
+
+    /// How far into an episode you are, 0 to 1, once started and until played.
+    public static func listened(position: TimeInterval, duration: TimeInterval?, isPlayed: Bool) -> Double? {
+        guard !isPlayed, position > 0, let duration, duration > position else { return nil }
+        return progress(position: position, duration: duration)
+    }
+
+    /// "Played", the time left in one you've started, or its length.
+    public static func status(position: TimeInterval, duration: TimeInterval?, isPlayed: Bool) -> String? {
+        if isPlayed { return "Played" }
+        if listened(position: position, duration: duration, isPlayed: false) != nil {
+            return remaining(position: position, duration: duration)
+        }
+        return duration.map(format)
+    }
 }
