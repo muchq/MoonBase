@@ -315,11 +315,7 @@ struct EpisodeRow: View {
     }
 
     private var status: String {
-        if episode.isPlayed { return "Played" }
-        if episode.position > 0, let left = Clock.remaining(position: episode.position, duration: episode.duration) {
-            return left
-        }
-        return episode.duration.map(Clock.format) ?? ""
+        Clock.status(position: episode.position, duration: episode.duration, isPlayed: episode.isPlayed) ?? ""
     }
 }
 
