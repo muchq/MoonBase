@@ -7,7 +7,7 @@ enum Changelog {
     }
 
     static let releases: [Release] = [
-        Release(version: "1.0.13", notes: ["Definitions of words at the right of a chain are no longer cut off."]),
+        Release(version: "1.0.13", notes: ["Improved how definitions are laid out and shown."]),
         Release(version: "1.0.12", notes: ["Clearer notes here in What's new."]),
         Release(version: "1.0.11", notes: ["What's new, here in About."]),
         Release(version: "1.0.10", notes: ["Hood means a head covering.", "Opens faster."]),
