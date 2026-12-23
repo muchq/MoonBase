@@ -57,7 +57,7 @@ extension Definitions.Card: Identifiable {
     var id: String { word }
 }
 
-/// Above the word: placed beside one near the screen's edge, the card's text
+/// Below the word: placed beside one near the screen's edge, the card's text
 /// is clipped.
 private struct DefinitionPopover: ViewModifier {
     @Binding var card: Definitions.Card?
