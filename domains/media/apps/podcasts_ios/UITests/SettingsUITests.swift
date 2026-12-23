@@ -195,7 +195,9 @@ final class SettingsUITests: XCTestCase {
         let repeatMode = app.buttons["Repeat"]
         repeatMode.tap()
         XCTAssertTrue(waitUntil { repeatMode.value as? String == "all" })
-        app.buttons["Done"].tap()
+        XCTAssertFalse(app.navigationBars.buttons["Done"].exists, "Now Playing still has Done")
+        XCTAssertTrue(app.buttons["Stop Music"].exists, "Stop Music stays")
+        app.closeSheet("music-close")
         XCTAssertTrue(options.appears(timeout: 5))
         options.tap()
         let clear = app.buttons["Clear Up Next"]

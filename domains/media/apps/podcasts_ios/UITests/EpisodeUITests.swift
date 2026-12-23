@@ -33,7 +33,8 @@ final class EpisodeUITests: XCTestCase {
         // Removing the download from Downloads keeps the sheet open.
         sheet.buttons["Download"].tap()
         XCTAssertTrue(sheet.buttons["Remove Download"].appears(timeout: 5))
-        app.buttons["Done"].tap()
+        XCTAssertFalse(app.navigationBars.buttons["Done"].exists, "the episode sheet still has Done")
+        app.closeSheet("episode-close")
         XCTAssertTrue(sheet.disappears(timeout: 5))
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -144,7 +145,7 @@ final class EpisodeUITests: XCTestCase {
         let play = app.buttons["Play Evening"]
         XCTAssertTrue(play.appears(timeout: 5))
         capture("62-playlists")
-        app.buttons["Done"].tap()
+        app.closeSheet("playlists-close")
         XCTAssertTrue(options.appears(timeout: 5))
         options.tap()
         let clear = app.buttons["Clear Up Next"]
@@ -211,7 +212,7 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertEqual((0..<queued.count).map { String(queued.element(boundBy: $0).label.prefix(9)) },
                        ["Episode 3", "Episode 5", "Episode 4"], "next goes first, last goes last")
         capture("27-up-next")
-        app.buttons["Done"].tap()
+        app.closeSheet("up-next-close")
 
         let sleep = app.buttons["sleep-timer"]
         XCTAssertEqual(sleep.value as? String, "Off")
@@ -249,7 +250,7 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(bar.exists, "no bar for how far")
         XCTAssertEqual(bar.value as? String, "22 min left")
         capture("76-listened")
-        app.buttons["Done"].tap()
+        app.closeSheet("episode-close")
         XCTAssertTrue(sheet.disappears(timeout: 5))
 
         row("Episode 6", in: app).tap()
