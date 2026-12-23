@@ -10,7 +10,7 @@ public enum Changelog {
         Release(version: "0.1.55", notes: [
             "Unsubscribe from a podcast's own page, in its menu.",
             "Episode, Podcast Settings, Now Playing, Up Next and Playlists go back from the top left, like Settings.",
-            "One menu per screen: folders, podcast pages, albums, artists, playlists and Up Next use the same three-bar menu as every tab, with Settings and About at the top and the screen's own items, like Clear Up Next, below.",
+            "One menu per screen: folders, podcast pages, albums, artists, playlists and Up Next use the same three-bar menu as every tab, with Settings and About at the top and the screen's own items, like Clear Up Next, below. The player's Up Next and Now Playing have no menu: Clear Up Next is a button there.",
         ]),
         Release(version: "0.1.54", notes: [
             "An episode you've started shows how much is left, with a bar for how far you got.",

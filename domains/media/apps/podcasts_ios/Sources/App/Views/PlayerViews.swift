@@ -292,13 +292,14 @@ struct UpNextView: View {
             }
             if !inTab && !empty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    QueueOptionsMenu()
-                        .accessibilityIdentifier("up-next-options")
+                    Button("Clear Up Next", systemImage: "trash") { confirmingClear = true }
+                        .accessibilityIdentifier("up-next-clear")
                 }
             }
             if !empty { ToolbarItem(placement: .topBarLeading) { EditButton() } }
         }
         .modifier(UpNextTabMenu(inTab: inTab, confirmingClear: $confirmingClear))
+        .clearUpNextConfirmation($confirmingClear)
         // Over the player, it's the player that's showing.
         .safeAreaInset(edge: .bottom) { if inTab { MiniPlayer() } }
     }
@@ -315,22 +316,9 @@ private struct UpNextTabMenu: ViewModifier {
                 .appMenu(id: "\(AppTab.upNext.rawValue)-menu", label: "\(AppTab.upNext.title) Menu") {
                     ClearUpNextButton(confirming: $confirmingClear)
                 }
-                .clearUpNextConfirmation($confirmingClear)
         } else {
             content
         }
-    }
-}
-
-/// A sheet's queue menu. Screens in a tab put the same items in their app menu.
-struct QueueOptionsMenu: View {
-    @State private var confirmingClear = false
-
-    var body: some View {
-        Menu("Queue Options", systemImage: "ellipsis.circle") {
-            ClearUpNextButton(confirming: $confirmingClear)
-        }
-        .clearUpNextConfirmation($confirmingClear)
     }
 }
 

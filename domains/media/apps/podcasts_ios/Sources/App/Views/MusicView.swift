@@ -371,6 +371,7 @@ private struct MusicDetails: View {
     @Environment(\.dismiss) private var dismiss
     let music: MusicPlayer
     @State private var dragging: Double?
+    @State private var confirmingClear = false
 
     var body: some View {
         NavigationStack {
@@ -403,13 +404,15 @@ private struct MusicDetails: View {
                         Text("Up Next")
                         Spacer()
                         if model.hasUpcomingItems {
-                            QueueOptionsMenu()
-                                .labelStyle(.iconOnly)
-                                .accessibilityIdentifier("playing-queue-options")
+                            Button("Clear") { confirmingClear = true }
+                                .font(.subheadline)
+                                .accessibilityLabel("Clear Up Next")
+                                .accessibilityIdentifier("playing-clear")
                         }
                     }
                 }
             }
+            .clearUpNextConfirmation($confirmingClear)
             .navigationTitle("Now Playing")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
