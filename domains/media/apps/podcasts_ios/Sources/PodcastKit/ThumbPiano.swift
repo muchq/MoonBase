@@ -71,7 +71,7 @@ public struct PluckSynth: Sendable {
         /// Two-operator FM, like an electric piano: bright as it's struck,
         /// mellowing as the modulation fades.
         case fm
-        /// Seven detuned saws an octave below the others, through a resonant
+        /// Seven detuned saws two octaves below the others, through a resonant
         /// low-pass that snaps open and shuts: a bassy pluck that pops.
         case supersaw
         /// Each note one of the others, picked as it's played.
@@ -96,7 +96,7 @@ public struct PluckSynth: Sendable {
             case .kalimba: [1, 5.9, 13.5]
             case .tongueDrum: [1, 2, 3]
             case .eightOhEight: [1, 2, 3]
-            case .supersaw: [0.5]
+            case .supersaw: [0.25]
             case .aahs, .fm, .random: [1]
             }
         }

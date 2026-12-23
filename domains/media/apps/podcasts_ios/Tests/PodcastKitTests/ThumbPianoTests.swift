@@ -208,12 +208,12 @@ final class ThumbPianoTests: XCTestCase {
     }
 
     /// Every harmonic instrument, 808 and FM included, rings at the note it
-    /// was given, not a glide away; the supersaw an octave below, so Random
+    /// was given, not a glide away; the supersaw two octaves below, so Random
     /// keeps the key. The balafon's inharmonic wood pulls a repeat off its
     /// note; its pitch is its recording's.
     func testEveryInstrumentSoundsAtItsNote() {
         for timbre in PluckSynth.Timbre.instruments {
-            XCTAssertEqual(timbre.ratios[0], timbre == .supersaw ? 0.5 : 1, "\(timbre)")
+            XCTAssertEqual(timbre.ratios[0], timbre == .supersaw ? 0.25 : 1, "\(timbre)")
             guard timbre != .balafon else { continue }
             for note in [261.63, 392.0] {
                 var synth = PluckSynth(sampleRate: 44_100, timbre: timbre)
