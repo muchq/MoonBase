@@ -196,14 +196,14 @@ final class ThumbPianoTests: XCTestCase {
 
     // MARK: more instruments (#1950)
 
+    private func repeats(_ x: [Float], every lag: Int) -> Double {
+        zip(x, x.dropFirst(lag)).reduce(0) { $0 + Double($1.0 * $1.1) }
+    }
+
     /// The strongest repeat in the ring, by autocorrelation, as a frequency.
     private func pitch(_ x: [Float], near frequency: Double, sampleRate: Double = 44_100) -> Double {
         let lags = Int(sampleRate / frequency / 1.5)...Int(sampleRate / frequency * 1.5)
-        let best = lags.max { a, b in
-            let ca = zip(x, x.dropFirst(a)).reduce(0) { $0 + Double($1.0 * $1.1) }
-            let cb = zip(x, x.dropFirst(b)).reduce(0) { $0 + Double($1.0 * $1.1) }
-            return ca < cb
-        }!
+        let best = lags.max { repeats(x, every: $0) < repeats(x, every: $1) }!
         return sampleRate / Double(best)
     }
 
@@ -222,30 +222,33 @@ final class ThumbPianoTests: XCTestCase {
                 let ring = render(&synth, seconds: 0.06)
                 let heard = note * timbre.ratios[0]
                 XCTAssertEqual(pitch(ring, near: heard), heard, accuracy: heard * 0.01, "\(timbre) at \(note)")
+                // A tone an octave up repeats at this lag too, but as well at half of it.
+                let lag = Int(44_100 / heard)
+                XCTAssertLessThan(repeats(ring, every: lag / 2), 0.9 * repeats(ring, every: lag), "\(timbre) at \(note), not an octave up")
             }
         }
     }
 
-    /// Loudness, as the loudest 50 ms of a note's first 400 ms.
-    private func loudness(_ timbre: PluckSynth.Timbre) -> Double {
-        let notes = PianoTuning(key: 0, scale: .major).notes
-        let levels = notes.map { note -> Double in
+    /// Each note's loudness in C major, as the loudest 50 ms of its first
+    /// 400 ms.
+    private func loudness(_ timbre: PluckSynth.Timbre) -> [Double] {
+        PianoTuning(key: 0, scale: .major).notes.map { note -> Double in
             let x = strike(timbre, note, seconds: 0.4)
             let windows = stride(from: 0, to: x.count - 2205, by: 441).map { start in
                 sqrt(x[start..<(start + 2205)].reduce(0) { $0 + Double($1 * $1) } / 2205)
             }
             return 20 * log10(windows.max()!)
         }
-        return levels.reduce(0, +) / Double(levels.count)
     }
 
-    /// Switching sounds doesn't jump the volume: every instrument peaks
-    /// within 1.5 dB of the others.
+    /// Neither switching sounds nor going from bar to bar jumps the volume:
+    /// every note of every instrument peaks within 1.5 dB of the rest.
     func testEveryInstrumentIsAboutAsLoud() {
         let levels = Dictionary(uniqueKeysWithValues: PluckSynth.Timbre.instruments.map { ($0, loudness($0)) })
-        let mean = levels.values.reduce(0, +) / Double(levels.count)
-        for (timbre, level) in levels {
-            XCTAssertEqual(level, mean, accuracy: 1.5, "\(timbre): \(levels)")
+        let all = levels.values.flatMap { $0 }
+        let mean = all.reduce(0, +) / Double(all.count)
+        for (timbre, notes) in levels {
+            for level in notes { XCTAssertEqual(level, mean, accuracy: 1.5, "\(timbre): \(notes)") }
         }
     }
 
@@ -289,13 +292,13 @@ final class ThumbPianoTests: XCTestCase {
         }
     }
 
-    /// The supersaw pops: its filter opens bright at the strike and shuts
-    /// within a few tenths of a second, leaving the bass.
+    /// The supersaw pops: its filter opens bright at the strike and has
+    /// shut within a tenth of a second, leaving the bass.
     func testTheSupersawFilterSnapsShut() {
         let x = strike(.supersaw, 220, seconds: 0.6)
-        let early = Array(x[441..<2646]), late = Array(x[22_050..<26_460])
+        let early = Array(x[0..<2205]), late = Array(x[3308..<5513])
         let bright: ([Float]) -> Double = { self.energy($0, at: 1100) / self.energy($0, at: 110) }
-        XCTAssertGreaterThan(bright(early), 30 * bright(late))
+        XCTAssertGreaterThan(bright(early), 3 * bright(late))
     }
 
     /// The supersaw lets go quickly, so a run of bass notes doesn't pile up:

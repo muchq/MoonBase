@@ -8,10 +8,12 @@ import PodcastKit
 final class AVPianoOutput {
     private let engine = AVAudioEngine()
     private let synth: OSAllocatedUnfairLock<PluckSynth>
+    private let sampleRate: Double
     private var timbre: PluckSynth.Timbre = .balafon
 
     init() {
         let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+        sampleRate = format.sampleRate
         synth = OSAllocatedUnfairLock(initialState: PluckSynth(sampleRate: format.sampleRate, timbre: .balafon))
         let node = Self.node(synth, format: format)
         engine.attach(node)
@@ -26,9 +28,10 @@ final class AVPianoOutput {
         }
         let restart = timbre != self.timbre
         self.timbre = timbre
+        let note = PluckSynth.Note(frequency, timbre: timbre, sampleRate: sampleRate)
         synth.withLock { synth in
             if restart { synth = PluckSynth(sampleRate: synth.sampleRate, timbre: timbre) }
-            synth.pluck(frequency)
+            synth.pluck(note)
         }
     }
 

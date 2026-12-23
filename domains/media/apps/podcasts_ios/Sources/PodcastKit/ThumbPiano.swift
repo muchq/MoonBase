@@ -177,7 +177,7 @@ public struct PluckSynth: Sendable {
             case .kalimba: 0.93
             case .tongueDrum: 1.05
             case .eightOhEight: 0.94
-            case .aahs: 2.97
+            case .aahs: 0.67
             case .supersaw: 7.2
             case .fm, .random: 1.09
             }
@@ -186,8 +186,8 @@ public struct PluckSynth: Sendable {
 
     /// One cycle of an "ah" at `frequency`, peak 1: every harmonic below
     /// half the sample rate, from a voice falling 6 dB an octave, through
-    /// formants at 700, 1220 and 2600 Hz. Built when a note starts, not on
-    /// the audio thread.
+    /// formants at 700, 1220 and 2600 Hz. Slow to build:
+    /// see `Note`.
     static func vowel(at frequency: Double, sampleRate: Double, size: Int = 2048) -> [Float] {
         let formants: [(hz: Double, width: Double)] = [(700, 130), (1220, 150), (2600, 220)]
         let harmonics = Int(sampleRate / 2 / (frequency * 1.02))
@@ -216,7 +216,7 @@ public struct PluckSynth: Sendable {
 
     /// The supersaw's filter: cutoff from `open` down to `shut` times the
     /// note, falling to 1/e in `seconds`, at resonance `q`.
-    static let sawFilter = (open: 16.0, shut: 1.5, seconds: 0.05, q: 2.5)
+    static let sawFilter = (open: 16.0, shut: 1.5, seconds: 0.025, q: 2.5)
 
     public static let voices = 8
     public let sampleRate: Double
@@ -227,8 +227,39 @@ public struct PluckSynth: Sendable {
         slots = [Voice](repeating: Voice(), count: Self.voices)
     }
 
-    /// Takes a quiet voice, or else the oldest.
-    public mutating func pluck(_ frequency: Double) {
+    /// A note ready to pluck. Building one takes milliseconds when it may be
+    /// sung, so build it before taking a lock the audio thread waits on.
+    public struct Note: Sendable {
+        fileprivate let frequency: Double
+        fileprivate var vowel: [Float] = []
+
+        public init(_ frequency: Double, timbre: Timbre, sampleRate: Double) {
+            self.frequency = frequency
+            guard timbre == .aahs || timbre == .random else { return }
+            vowel = PluckSynth.vowel(at: frequency, sampleRate: sampleRate)
+            // How far the singers reinforce or cancel depends on the note, so
+            // sing it once and level by its loudest 50 ms.
+            var voice = Voice(self, timbre: .aahs, sampleRate: sampleRate)
+            let window = Int(sampleRate / 20)
+            let powers = (0..<8).map { _ in
+                (0..<window).reduce(Float(0)) { sum, _ in
+                    let sample = voice.next(noise: 0)
+                    return sum + sample * sample
+                } / Float(window)
+            }
+            let loudest = sqrt(powers.max()!) / Timbre.aahs.gain
+            if loudest > 0 { vowel = vowel.map { $0 / loudest } }
+        }
+    }
+
+    /// Internal, so the app has to build its `Note` first.
+    mutating func pluck(_ frequency: Double) {
+        pluck(Note(frequency, timbre: timbre, sampleRate: sampleRate))
+    }
+
+    /// Takes a quiet voice, or else the oldest. The note is one built for
+    /// this synth's timbre and sample rate.
+    public mutating func pluck(_ note: Note) {
         var pick = 0
         for index in slots.indices {
             if !slots[index].active { pick = index; break }
@@ -238,7 +269,7 @@ public struct PluckSynth: Sendable {
         if sound == .random {
             sound = Timbre.instruments[Int(random() % UInt64(Timbre.instruments.count))]
         }
-        slots[pick] = Voice(frequency: frequency, timbre: sound, sampleRate: sampleRate)
+        slots[pick] = Voice(note, timbre: sound, sampleRate: sampleRate)
     }
 
     /// The frequencies still ringing.
@@ -287,8 +318,8 @@ public struct PluckSynth: Sendable {
 
         init() {}
 
-        init(frequency: Double, timbre: Timbre, sampleRate: Double) {
-            self.frequency = frequency
+        init(_ note: Note, timbre: Timbre, sampleRate: Double) {
+            frequency = note.frequency
             self.timbre = timbre
             active = true
             let ratios = timbre.ratios, level = timbre.levels(at: frequency), decay = timbre.decays
@@ -314,7 +345,7 @@ public struct PluckSynth: Sendable {
             vibDepth = timbre.vibrato.depth
             gain = timbre.gain
             if timbre == .aahs {
-                vowel = PluckSynth.vowel(at: frequency, sampleRate: sampleRate)
+                vowel = note.vowel
                 singerSteps = Timbre.singers.tunings * (frequency / sampleRate)
                 singerVibratoSteps = Timbre.singers.vibratos * (2 * .pi / sampleRate)
                 // Together in the cycle, or their fundamentals cancel; apart
