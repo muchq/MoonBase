@@ -298,6 +298,16 @@ final class ThumbPianoTests: XCTestCase {
         XCTAssertGreaterThan(bright(early), 30 * bright(late))
     }
 
+    /// The supersaw lets go quickly, so a run of bass notes doesn't pile up:
+    /// at least 20 dB down 0.25 s after the strike, but not cut dead.
+    func testTheSupersawLetsGoQuickly() {
+        for note in [261.63, 493.88] {
+            let x = strike(.supersaw, note, seconds: 0.35)
+            XCTAssertLessThan(peak(x[11_025...]), peak(x.prefix(4410)) / 10, "\(note)")
+            XCTAssertGreaterThan(peak(x[4410..<6615]), peak(x.prefix(4410)) / 20, "\(note) still fading at 0.1 s")
+        }
+    }
+
     /// Random gives each note one of the instruments, at the note's pitch,
     /// and sooner or later all of them.
     func testRandomPicksAnInstrumentPerNote() {

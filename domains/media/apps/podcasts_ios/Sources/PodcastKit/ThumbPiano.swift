@@ -121,7 +121,7 @@ public struct PluckSynth: Sendable {
             case .tongueDrum: [0.58, 0.55, 0.5]
             case .eightOhEight: [0.7, 0.35, 0.2]
             case .aahs: [1.6]
-            case .supersaw: [0.9]
+            case .supersaw: [0.07]
             case .fm, .random: [0.8]
             }
         }
@@ -178,7 +178,7 @@ public struct PluckSynth: Sendable {
             case .tongueDrum: 1.05
             case .eightOhEight: 0.94
             case .aahs: 2.97
-            case .supersaw: 2.84
+            case .supersaw: 7.2
             case .fm, .random: 1.09
             }
         }
@@ -216,7 +216,7 @@ public struct PluckSynth: Sendable {
 
     /// The supersaw's filter: cutoff from `open` down to `shut` times the
     /// note, falling to 1/e in `seconds`, at resonance `q`.
-    static let sawFilter = (open: 16.0, shut: 1.5, seconds: 0.12, q: 2.5)
+    static let sawFilter = (open: 16.0, shut: 1.5, seconds: 0.05, q: 2.5)
 
     public static let voices = 8
     public let sampleRate: Double
