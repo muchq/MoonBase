@@ -129,7 +129,9 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(rows.element(boundBy: 1).label.contains("Episode 5"))
         XCTAssertTrue(rows.element(boundBy: 2).label.contains("Pink Noise"))
         capture("53-mixed-up-next")
-        let options = app.buttons["up-next-options"].firstMatch
+        // One menu: Clear Up Next is in the tab's own, under Settings and About.
+        let options = app.buttons["up_next-menu"].firstMatch
+        XCTAssertFalse(app.buttons["up-next-options"].exists, "a second menu on Up Next")
         let playlists = app.buttons["mixed-playlists"].firstMatch
         XCTAssertTrue(playlists.appears(timeout: 5))
         playlists.tap()
@@ -150,6 +152,7 @@ final class EpisodeUITests: XCTestCase {
         options.tap()
         let clear = app.buttons["Clear Up Next"]
         XCTAssertTrue(clear.appears(timeout: 5))
+        XCTAssertTrue(app.buttons["Settings"].exists, "the tab's menu, not a second one")
         capture("63-queue-options")
         clear.tap()
         let confirm = app.buttons["Clear All"]
@@ -165,7 +168,6 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Nothing Up Next"].appears(timeout: 5))
 
         // Play must restore the saved copy even after clearing the live queue.
-        XCTAssertTrue(options.disappears(timeout: 5))
         XCTAssertTrue(playlists.appears(timeout: 5))
         playlists.tap()
         XCTAssertTrue(play.appears(timeout: 5))

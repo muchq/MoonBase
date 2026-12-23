@@ -179,10 +179,12 @@ final class SettingsUITests: XCTestCase {
         let second = app.buttons["song-2"]
         XCTAssertTrue(second.appears(timeout: 5))
         second.tap()
-        let options = app.buttons["music-queue-options"]
+        let options = app.buttons["music-collection-menu"]
         XCTAssertTrue(options.appears(timeout: 8))
+        XCTAssertFalse(app.buttons["music-queue-options"].exists, "a second menu on the album")
         options.tap()
         XCTAssertTrue(app.buttons["Play Next"].appears(timeout: 5))
+        XCTAssertTrue(app.buttons["Settings"].exists, "the album's menu is the app menu")
         app.buttons["Play Next"].tap()
         app.buttons["music-player"].tap()
         let title = app.staticTexts["playing-song"]
