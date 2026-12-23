@@ -392,6 +392,7 @@ final class SettingsUITests: XCTestCase {
             let bar = app.navigationBars["Comedy"]
             XCTAssertTrue(bar.appears(timeout: 5))
             capture(mode == "Dark" ? "88-space-dark-folder" : "89-space-light-folder")
+            try assertVisiblePlanet()
             if mode == "Dark" {
                 try assertVisiblePastel(maximumChannel: 130)
             } else {
