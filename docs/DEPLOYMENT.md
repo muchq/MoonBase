@@ -288,6 +288,9 @@ WebSocket at `wss://api.muchq.com/games/v2/play`. Caddy sends both requests to
 and its single-player web version at [/play](https://wordchains.uk/play), which runs
 entirely in the browser on word lists served beside it.
 
+The [TippyCasts site](../domains/media/apps/tippycasts_site/README.md) targets
+`tippycasts.uk` with a static Cloudflare Worker. It needs no application backend.
+
 ## Callers outside this repo
 
 The muchq.com nav links ten other sites. Three of them call in:

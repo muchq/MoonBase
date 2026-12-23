@@ -17,3 +17,6 @@ playlists intact.
 See the [app guide](apps/podcasts_ios/README.md) for playback and testing,
 the [release guide](apps/podcasts_ios/docs/RELEASE.md) for TestFlight, and
 [issue #1816](https://github.com/muchq/MoonBase/issues/1816) for the project plan.
+
+See the [TippyCasts site](apps/tippycasts_site/README.md) for the landing page,
+support and privacy policy.
