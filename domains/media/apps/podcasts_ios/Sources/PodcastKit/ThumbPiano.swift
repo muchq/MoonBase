@@ -231,6 +231,10 @@ public struct PluckSynth: Sendable {
         slots = [Voice](repeating: Voice(), count: Self.voices)
         fading = slots
         recovery = Float(exp(-1 / (0.3 * sampleRate)))
+        let lookahead = max(Int(0.003 * sampleRate), 1)
+        waiting = [Float](repeating: 0, count: lookahead)
+        gains = [Float](repeating: 1, count: lookahead)
+        gainSum = Double(lookahead)
     }
 
     /// A note ready to pluck. Building one takes milliseconds when it may be
@@ -294,6 +298,8 @@ public struct PluckSynth: Sendable {
         slots = [Voice](repeating: Voice(), count: Self.voices)
         fading = slots
         loudest = 0
+        for index in waiting.indices { waiting[index] = 0; gains[index] = 1 }
+        gainSum = Double(gains.count)
     }
 
     public mutating func next() -> Float {
@@ -307,10 +313,17 @@ public struct PluckSynth: Sendable {
     }
 
     /// Turns the whole mix down when its peaks pass the ceiling, easing back
-    /// over 0.3 s. Clipping them instead would crackle.
+    /// over 0.3 s. The mix waits 3 ms while the gain eases to meet it: a gain
+    /// that jumps on the peak itself flattens it, which clicks.
     private mutating func limit(_ mix: Float) -> Float {
         loudest = max(abs(mix), loudest * recovery)
-        return loudest > Self.ceiling ? mix * Self.ceiling / loudest : mix
+        let gain = loudest > Self.ceiling ? Self.ceiling / loudest : 1
+        gainSum += Double(gain - gains[place])
+        gains[place] = gain
+        let ready = waiting[place]
+        waiting[place] = mix
+        place = (place + 1) % waiting.count
+        return ready * Float(gainSum / Double(gains.count))
     }
 
     private struct Voice: Sendable {
@@ -478,5 +491,9 @@ public struct PluckSynth: Sendable {
     private static let ceiling: Float = 0.9
     private var loudest: Float = 0
     private let recovery: Float
+    /// The last 3 ms of mix, and the gain each moment asked for.
+    private var waiting: [Float], gains: [Float]
+    private var gainSum: Double
+    private var place = 0
     private var state: UInt64 = 0x2545_F491_4F6C_DD1D
 }

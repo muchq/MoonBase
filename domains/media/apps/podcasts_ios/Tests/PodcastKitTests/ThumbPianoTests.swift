@@ -169,7 +169,8 @@ final class ThumbPianoTests: XCTestCase {
     /// 9 ms, with inharmonic overtones at 1.74 and 2.13 times its pitch near
     /// 12 dB down, and gone in under half a second.
     func testTheBalafonMatchesItsRecording() {
-        let x = strike(.balafon, 225, seconds: 0.5)
+        // From its first sound: the limiter's look-ahead comes before it.
+        let x = Array(strike(.balafon, 225, seconds: 0.51).drop { $0 == 0 })
         let attack = Double(x.prefix(4410).map(abs).enumerated().max { $0.element < $1.element }!.offset) / 44_100
         XCTAssertEqual(attack, 0.009, accuracy: 0.005)
         XCTAssertLessThan(peak(x.prefix(44)), peak(x.prefix(4410)) / 4, "rises over its first milliseconds")
@@ -320,6 +321,28 @@ final class ThumbPianoTests: XCTestCase {
         let x = render(&synth, seconds: 0.2)
         XCTAssertLessThan(peak(x), 1)
         XCTAssertLessThan(energy(x, at: 330), energy(x, at: 440) / 10_000)
+    }
+
+    /// The limiter turns down ahead of a peak, not on it: in a run of Aahs
+    /// loud enough to need it, nothing is much sharper than in one note.
+    func testLimitingARunDoesNotClick() {
+        // The fourth difference: next to nothing for the vowel, large at a corner.
+        let sharpest: ([Float]) -> Float = { x in
+            var d = x
+            for _ in 0..<4 { d = zip(d.dropFirst(), d).map { $0 - $1 } }
+            return self.peak(d)
+        }
+        let notes = PianoTuning(key: 0, scale: .major).notes
+        let alone = notes.map { sharpest(strike(.aahs, $0, seconds: 0.5)) }.max()!
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .aahs)
+        var run = [Float]()
+        for note in notes + notes.reversed() {
+            synth.pluck(note)
+            run += render(&synth, seconds: 0.25)
+        }
+        XCTAssertGreaterThan(peak(run), 0.85, "loud enough to limit")
+        XCTAssertLessThan(peak(run), 0.95)
+        XCTAssertLessThan(sharpest(run), 3 * alone)
     }
 
     /// A ninth note fades the oldest out rather than cutting it dead, which
