@@ -311,6 +311,38 @@ final class ThumbPianoTests: XCTestCase {
         }
     }
 
+    /// Eight notes at once are turned down, not clipped: two pitches sounded
+    /// together leave nothing at the pitch their clipping would add.
+    func testAFullChordStaysClean() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .tongueDrum)
+        for _ in 0..<4 { synth.pluck(440); synth.pluck(550) }
+        _ = render(&synth, seconds: 0.1)
+        let x = render(&synth, seconds: 0.2)
+        XCTAssertLessThan(peak(x), 1)
+        XCTAssertLessThan(energy(x, at: 330), energy(x, at: 440) / 10_000)
+    }
+
+    /// A ninth note fades the oldest out rather than cutting it dead, which
+    /// clicks: the wave bends no more sharply than it already did.
+    func testTakingARingingVoiceDoesNotClick() {
+        let bend: ([Float]) -> Float = { x in
+            (1..<(x.count - 1)).map { abs(x[$0 + 1] - 2 * x[$0] + x[$0 - 1]) }.max()!
+        }
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .tongueDrum)
+        var x = [Float]()
+        for note in 0..<9 {
+            synth.pluck(262 + 30 * Double(note))
+            x += render(&synth, seconds: 0.1)
+        }
+        XCTAssertLessThan(bend(Array(x[35_277..<35_720])), 2 * bend(Array(x[30_870..<35_277])))
+    }
+
+    /// Aahs in a run don't pile up: a note is 15 dB down 1.4 s after it swells.
+    func testAahsMakeRoomForTheNextNote() {
+        let x = strike(.aahs, 262, seconds: 1.8)
+        XCTAssertLessThan(peak(x[70_560...]), peak(x.prefix(17_640)) / 5.6)
+    }
+
     /// Random gives each note one of the instruments, at the note's pitch,
     /// and sooner or later all of them.
     func testRandomPicksAnInstrumentPerNote() {

@@ -66,7 +66,7 @@ public struct PluckSynth: Sendable {
         case eightOhEight
         /// A small choir's "ah": four singers a few cents apart, each with
         /// their own vibrato, singing one waveform shaped by the vowel's
-        /// formants. Swells in, rings long.
+        /// formants. Swells in, then makes room.
         case aahs
         /// Two-operator FM, like an electric piano: bright as it's struck,
         /// mellowing as the modulation fades.
@@ -120,7 +120,7 @@ public struct PluckSynth: Sendable {
             // 15 dB a second, overtones and all, as recorded.
             case .tongueDrum: [0.58, 0.55, 0.5]
             case .eightOhEight: [0.7, 0.35, 0.2]
-            case .aahs: [1.6]
+            case .aahs: [0.7]
             case .supersaw: [0.07]
             case .fm, .random: [0.8]
             }
@@ -201,7 +201,11 @@ public struct PluckSynth: Sendable {
         }
         var table = (0..<size).map { i -> Double in
             let t = 2 * Double.pi * Double(i) / Double(size)
-            return amplitudes.enumerated().reduce(0) { $0 + $1.element * sin(Double($1.offset + 1) * t) }
+            return amplitudes.enumerated().reduce(0) { sum, harmonic in
+                let k = Double(harmonic.offset + 1)
+                // Schroeder's phases: in step, the harmonics would pile into a spike.
+                return sum + harmonic.element * sin(k * t - .pi * k * (k - 1) / 8)
+            }
         }
         let top = table.map(abs).max() ?? 1
         if top > 0 { table = table.map { $0 / top } }
@@ -225,6 +229,8 @@ public struct PluckSynth: Sendable {
         self.sampleRate = sampleRate
         self.timbre = timbre
         slots = [Voice](repeating: Voice(), count: Self.voices)
+        fading = slots
+        recovery = Float(exp(-1 / (0.3 * sampleRate)))
     }
 
     /// A note ready to pluck. Building one takes milliseconds when it may be
@@ -269,6 +275,11 @@ public struct PluckSynth: Sendable {
         if sound == .random {
             sound = Timbre.instruments[Int(random() % UInt64(Timbre.instruments.count))]
         }
+        if slots[pick].active {
+            slots[pick].fade(over: 0.01 * sampleRate)
+            fading[nextFading] = slots[pick]
+            nextFading = (nextFading + 1) % fading.count
+        }
         slots[pick] = Voice(note, timbre: sound, sampleRate: sampleRate)
     }
 
@@ -281,6 +292,8 @@ public struct PluckSynth: Sendable {
     /// Cuts every voice, ringing or not.
     public mutating func silence() {
         slots = [Voice](repeating: Voice(), count: Self.voices)
+        fading = slots
+        loudest = 0
     }
 
     public mutating func next() -> Float {
@@ -289,7 +302,15 @@ public struct PluckSynth: Sendable {
             let noise = white()
             sum += slots[index].next(noise: noise)
         }
-        return tanh(sum * 0.35)
+        for index in fading.indices where fading[index].active { sum += fading[index].next(noise: 0) }
+        return limit(sum * 0.35)
+    }
+
+    /// Turns the whole mix down when its peaks pass the ceiling, easing back
+    /// over 0.3 s. Clipping them instead would crackle.
+    private mutating func limit(_ mix: Float) -> Float {
+        loudest = max(abs(mix), loudest * recovery)
+        return loudest > Self.ceiling ? mix * Self.ceiling / loudest : mix
     }
 
     private struct Voice: Sendable {
@@ -306,6 +327,7 @@ public struct PluckSynth: Sendable {
         private var modPhase = 0.0, index: Float = 0, indexFall: Float = 1
         private var vibPhase = 0.0, vibStep = 0.0, vibDepth = 0.0
         private var gain: Float = 1
+        private var fadeLeft: Float = 1, fading: Float = 0
         /// Aahs' vowel and its four singers' places in it, as cycles.
         private var vowel: [Float] = []
         private var singers = SIMD4<Double>(), singerSteps = SIMD4<Double>()
@@ -366,6 +388,8 @@ public struct PluckSynth: Sendable {
             }
         }
 
+        mutating func fade(over samples: Double) { fading = Float(1 / samples) }
+
         mutating func next(noise: Float) -> Float {
             var sample: Float = 0
             if !vowel.isEmpty {
@@ -418,8 +442,9 @@ public struct PluckSynth: Sendable {
             index *= indexFall
             levels = levels * falls
             age += 1
-            if levels.max() < 0.000_1 { active = false }
-            return gain * sample
+            fadeLeft -= fading
+            if levels.max() < 0.000_1 || fadeLeft <= 0 { active = false }
+            return gain * sample * max(fadeLeft, 0)
         }
     }
 
@@ -447,5 +472,11 @@ public struct PluckSynth: Sendable {
 
     private let timbre: Timbre
     private var slots: [Voice]
+    /// Voices taken for a newer note, on their way out.
+    private var fading: [Voice]
+    private var nextFading = 0
+    private static let ceiling: Float = 0.9
+    private var loudest: Float = 0
+    private let recovery: Float
     private var state: UInt64 = 0x2545_F491_4F6C_DD1D
 }
