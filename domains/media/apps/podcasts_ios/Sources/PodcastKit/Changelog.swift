@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.1", notes: [
+            "Choose Light Landscape in Settings → Appearance for a pastel sunrise, drifting mountains and dark text.",
+        ]),
         Release(version: "1.0.0", notes: [
             "TippyCasts 1.0.",
         ]),

@@ -12,6 +12,7 @@ final class BackgroundCostUITests: XCTestCase {
 
     func testCostWithNoBackground() { cost(of: "None", kind: "none") }
     func testCostOfFractals() { cost(of: "Fractals", kind: "fractal") }
+    func testCostOfLightLandscape() { cost(of: "Light Landscape", kind: "lightLandscape") }
     func testCostOfLandscape() { cost(of: "Landscape", kind: "landscape") }
     func testCostOfDeepSpace() { cost(of: "Deep Space", kind: "space") }
 

@@ -23,8 +23,18 @@ final class BackgroundTests: XCTestCase {
         XCTAssertEqual(try library.background(), Background.none)
     }
 
+    func testLightLandscapeIsSeparateFromTheSavedDuskScene() throws {
+        let db = try Database(path: ":memory:")
+        let library = try Library(database: db)
+        try library.setSetting("background", to: "landscape")
+        XCTAssertEqual(try library.background(), .landscape)
+        try library.setBackground(.lightLandscape)
+        XCTAssertEqual(try Library(database: db).background(), .lightLandscape)
+        XCTAssertGreaterThanOrEqual(BackgroundLook.textContrastOnBlack(fade: BackgroundLook.dims.lowerBound), 4.5)
+    }
+
     func testOnlyTheGeneratedBackgroundsAnimate() {
-        XCTAssertEqual(Background.allCases.filter(\.isAnimated), [.fractal, .landscape, .space])
+        XCTAssertEqual(Background.allCases.filter(\.isAnimated), [.fractal, .landscape, .lightLandscape, .space])
     }
 
     func testAnimationRunsOnlyWhenSeenOnFullPowerWithMotionWelcome() {

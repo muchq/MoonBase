@@ -138,7 +138,7 @@ struct AppearanceSettings: View {
                     Button("Position Photo", systemImage: "crop") { framingPhoto = true }
                 }
                 if model.background != .none {
-                    LabeledContent("Dim") {
+                    LabeledContent(model.background == .lightLandscape ? "Fade" : "Dim") {
                         Slider(value: Binding(get: { model.backgroundLook.dim },
                                               set: { model.backgroundLook = BackgroundLook(dim: $0, blur: model.backgroundLook.blur) }),
                                in: BackgroundLook.dims) { editing in if !editing { model.keepBackgroundLook() } }

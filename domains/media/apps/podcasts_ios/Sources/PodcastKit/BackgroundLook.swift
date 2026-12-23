@@ -2,8 +2,8 @@ import Foundation
 
 /// How hard the background is held back behind the rows.
 public struct BackgroundLook: Equatable, Sendable {
-    /// Black over the background. From 0.55 up, white text on even a white
-    /// photo reaches WCAG AA (4.5:1).
+    /// White over Light Landscape, black over the other backgrounds.
+    /// Even the weakest overlay keeps primary text readable.
     public static let dims: ClosedRange<Double> = 0.55...0.85
     /// Blur radius in points, for photos.
     public static let blurs: ClosedRange<Double> = 0...24
@@ -11,9 +11,16 @@ public struct BackgroundLook: Equatable, Sendable {
     /// WCAG contrast of white text over a white photo under `dim` black,
     /// composited in sRGB as SwiftUI draws it.
     public static func textContrastOnWhite(dim: Double) -> Double {
-        let c = 1 - dim
-        let luminance = c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
-        return 1.05 / (luminance + 0.05)
+        1.05 / (luminance(1 - dim) + 0.05)
+    }
+
+    /// Worst case for black text on Light Landscape, even over a black ridge.
+    public static func textContrastOnBlack(fade: Double) -> Double {
+        (luminance(fade) + 0.05) / 0.05
+    }
+
+    private static func luminance(_ c: Double) -> Double {
+        c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
     }
 
     public let dim: Double

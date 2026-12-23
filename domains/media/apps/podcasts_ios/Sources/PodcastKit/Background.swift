@@ -2,7 +2,7 @@ import Foundation
 
 /// What the library sits on.
 public enum Background: String, CaseIterable, Sendable {
-    case none, photo, fractal, landscape, space
+    case none, photo, fractal, landscape, lightLandscape, space
 
     public var name: String {
         switch self {
@@ -10,6 +10,7 @@ public enum Background: String, CaseIterable, Sendable {
         case .photo: "Photo"
         case .fractal: "Fractals"
         case .landscape: "Landscape"
+        case .lightLandscape: "Light Landscape"
         case .space: "Deep Space"
         }
     }
@@ -17,7 +18,7 @@ public enum Background: String, CaseIterable, Sendable {
     /// Generated on device, frame by frame.
     public var isAnimated: Bool {
         switch self {
-        case .fractal, .landscape, .space: true
+        case .fractal, .landscape, .lightLandscape, .space: true
         case .none, .photo: false
         }
     }
