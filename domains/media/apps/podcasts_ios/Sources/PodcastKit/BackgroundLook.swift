@@ -2,7 +2,7 @@ import Foundation
 
 /// How hard the background is held back behind the rows.
 public struct BackgroundLook: Equatable, Sendable {
-    /// White over Light Landscape, black over the other backgrounds.
+    /// White in light mode, black in dark mode.
     /// Even the weakest overlay keeps primary text readable.
     public static let dims: ClosedRange<Double> = 0.55...0.85
     /// Blur radius in points, for photos.
@@ -14,7 +14,7 @@ public struct BackgroundLook: Equatable, Sendable {
         1.05 / (luminance(1 - dim) + 0.05)
     }
 
-    /// Worst case for black text on Light Landscape, even over a black ridge.
+    /// Worst case for black text over a faded black photo.
     public static func textContrastOnBlack(fade: Double) -> Double {
         (luminance(fade) + 0.05) / 0.05
     }

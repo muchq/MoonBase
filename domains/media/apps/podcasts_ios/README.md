@@ -78,10 +78,10 @@ use it. Explain that exception during App Review.
 
 ## Library backgrounds
 
-In Settings → Appearance → Background, choose **Light Landscape** for a pastel
-sunrise with dark text. Use **Fade** to soften the colors. **Landscape** keeps
-the dusk sky and light text. Both scenes pause when Reduce Motion or Low Power
-Mode is on.
+In Settings → Appearance, choose **System** to follow your iPhone or select
+**Light** or **Dark** with any background. Landscape shows sunrise in Light
+and dusk in Dark. Use Fade in Light or Dim in Dark to soften the background.
+Animations pause with Reduce Motion or Low Power Mode.
 
 ## Podcast backgrounds
 

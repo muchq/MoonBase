@@ -6,6 +6,7 @@ import SwiftUI
 struct PhotoFramer: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @State private var image: UIImage?
     @State private var framing = PhotoFraming()
     /// The gestures report totals; the framing moves by each step. A gesture
@@ -24,7 +25,7 @@ struct PhotoFramer: View {
                     } else {
                         Color.black
                     }
-                    Color.black.opacity(model.backgroundLook.dim)
+                    colorScheme.backgroundOverlay.opacity(model.backgroundLook.dim)
                 }
                 .contentShape(Rectangle())
                 .gesture(DragGesture()
@@ -67,6 +68,5 @@ struct PhotoFramer: View {
                 image = await PhotoBackground.load(model.backgroundPhoto)
             }
         }
-        .preferredColorScheme(.dark)
     }
 }

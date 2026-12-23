@@ -23,18 +23,39 @@ final class BackgroundTests: XCTestCase {
         XCTAssertEqual(try library.background(), Background.none)
     }
 
-    func testLightLandscapeIsSeparateFromTheSavedDuskScene() throws {
+    func testUpgradePreservesEachBackgroundAndItsAppearance() throws {
+        for (raw, scene, mode) in [("lightLandscape", Background.landscape, AppAppearance.light),
+                                  ("landscape", .landscape, .dark), ("fractal", .fractal, .dark),
+                                  ("photo", .photo, .dark), ("space", .space, .dark)] {
+            let db = try Database(path: ":memory:")
+            try db.migrate(Array(Library.migrations.dropLast()))
+            try db.run("INSERT INTO setting(key, value) VALUES ('background', ?)", [.text(raw)])
+            let library = try Library(database: db)
+            XCTAssertEqual(try library.background(), scene)
+            XCTAssertEqual(try library.appearance(), mode)
+            try library.setAppearance(.system)
+            XCTAssertEqual(try Library(database: db).appearance(), .system)
+        }
+    }
+
+    func testAppearanceAndBackgroundAreIndependent() throws {
         let db = try Database(path: ":memory:")
         let library = try Library(database: db)
-        try library.setSetting("background", to: "landscape")
-        XCTAssertEqual(try library.background(), .landscape)
-        try library.setBackground(.lightLandscape)
-        XCTAssertEqual(try Library(database: db).background(), .lightLandscape)
+        XCTAssertEqual(try library.appearance(), .system)
+        for mode in AppAppearance.allCases {
+            try library.setAppearance(mode)
+            for scene in Background.allCases {
+                try library.setBackground(scene)
+                XCTAssertEqual(try Library(database: db).appearance(), mode)
+            }
+        }
+        try library.setSetting("appearance", to: "unknown")
+        XCTAssertEqual(try library.appearance(), .system)
         XCTAssertGreaterThanOrEqual(BackgroundLook.textContrastOnBlack(fade: BackgroundLook.dims.lowerBound), 4.5)
     }
 
     func testOnlyTheGeneratedBackgroundsAnimate() {
-        XCTAssertEqual(Background.allCases.filter(\.isAnimated), [.fractal, .landscape, .lightLandscape, .space])
+        XCTAssertEqual(Background.allCases.filter(\.isAnimated), [.fractal, .landscape, .space])
     }
 
     func testAnimationRunsOnlyWhenSeenOnFullPowerWithMotionWelcome() {
@@ -82,6 +103,13 @@ final class BackgroundArtTests: XCTestCase {
         let back = Julia.parameter(at: Julia.period)
         XCTAssertEqual(back.re, start.re, accuracy: 1e-9)
         XCTAssertEqual(back.im, start.im, accuracy: 1e-9)
+    }
+
+    func testDaylightChangesTheFractalPalette() {
+        let c = Julia.parameter(at: 40)
+        let light = Julia.render(width: 8, height: 6, c: c, daylight: true)
+        XCTAssertEqual(light.count, 8 * 6 * 4)
+        XCTAssertNotEqual(light, Julia.render(width: 8, height: 6, c: c))
     }
 
     func testAJuliaFrameHasOnePixelPerPoint() {

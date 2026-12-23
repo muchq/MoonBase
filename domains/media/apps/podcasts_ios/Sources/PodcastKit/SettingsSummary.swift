@@ -1,7 +1,10 @@
 /// The one line each of Settings' screens shows beside its link.
 public enum SettingsSummary {
-    public static func appearance(background: Background, pastels: Bool) -> String {
-        pastels ? "\(background.name), Pastels" : background.name
+    public static func appearance(mode: AppAppearance, background: Background, pastels: Bool) -> String {
+        var parts = [mode.rawValue.capitalized]
+        if background != .none { parts.append(background.name) }
+        if pastels { parts.append("Pastels") }
+        return parts.joined(separator: ", ")
     }
 
     public static func downloads(auto: Bool, transcribes: Bool) -> String {

@@ -1,8 +1,12 @@
 import Foundation
 
+public enum AppAppearance: String, CaseIterable, Sendable {
+    case system, light, dark
+}
+
 /// What the library sits on.
 public enum Background: String, CaseIterable, Sendable {
-    case none, photo, fractal, landscape, lightLandscape, space
+    case none, photo, fractal, landscape, space
 
     public var name: String {
         switch self {
@@ -10,7 +14,6 @@ public enum Background: String, CaseIterable, Sendable {
         case .photo: "Photo"
         case .fractal: "Fractals"
         case .landscape: "Landscape"
-        case .lightLandscape: "Light Landscape"
         case .space: "Deep Space"
         }
     }
@@ -18,7 +21,7 @@ public enum Background: String, CaseIterable, Sendable {
     /// Generated on device, frame by frame.
     public var isAnimated: Bool {
         switch self {
-        case .fractal, .landscape, .lightLandscape, .space: true
+        case .fractal, .landscape, .space: true
         case .none, .photo: false
         }
     }
@@ -67,6 +70,14 @@ public struct PodcastPastels {
 }
 
 extension Library {
+    public func appearance() throws -> AppAppearance {
+        try setting("appearance").flatMap(AppAppearance.init(rawValue:)) ?? .system
+    }
+
+    public func setAppearance(_ appearance: AppAppearance) throws {
+        try setSetting("appearance", to: appearance.rawValue)
+    }
+
     private static let backgroundKey = "background"
 
     public func background() throws -> Background {

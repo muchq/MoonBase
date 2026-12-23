@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.2", notes: [
+            "Choose System, Light or Dark in Settings → Appearance with any background. Landscape shows sunrise in Light and dusk in Dark.",
+        ]),
         Release(version: "1.0.1", notes: [
             "Choose Light Landscape in Settings → Appearance for a pastel sunrise, drifting mountains and dark text.",
         ]),

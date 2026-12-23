@@ -8,8 +8,12 @@ extension EnvironmentValues {
     @Entry var tabIsSelected = true
 }
 
-/// What the library sits on, under a scrim so rows stay readable.
+extension ColorScheme {
+    var backgroundOverlay: Color { self == .light ? .white : .black }
+}
+
 struct LibraryBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
     let choice: Background
     @Environment(\.tabIsSelected) private var tabIsSelected
     @Environment(\.scenePhase) private var scenePhase
@@ -31,13 +35,13 @@ struct LibraryBackground: View {
             switch choice {
             case .none: Color.clear
             case .photo: PhotoBackground(framing: model.photoFraming, blur: model.backgroundLook.blur)
-            case .fractal: FractalBackground(still: still)
-            case .landscape, .lightLandscape:
-                LandscapeBackground(still: still, daylight: choice == .lightLandscape)
-            case .space: SpaceBackground(still: still)
+            case .fractal: FractalBackground(still: still, daylight: colorScheme == .light)
+            case .landscape:
+                LandscapeBackground(still: still, daylight: colorScheme == .light)
+            case .space: SpaceBackground(still: still, daylight: colorScheme == .light)
             }
             if choice != .none {
-                (choice == .lightLandscape ? Color.white : Color.black).opacity(model.backgroundLook.dim)
+                colorScheme.backgroundOverlay.opacity(model.backgroundLook.dim)
             }
         }
         .ignoresSafeArea()
@@ -175,6 +179,7 @@ struct FramedPhoto: View {
 /// A small Julia frame, scaled up and softened; the shape drifts too slowly to need more than 15 fps.
 private struct FractalBackground: View {
     let still: Bool
+    let daylight: Bool
     nonisolated private static let columns = 120
 
     var body: some View {
@@ -183,7 +188,7 @@ private struct FractalBackground: View {
                 let t = seconds(context.date)
                 let size = geometry.size
                 let rows = max(1, Int((Double(Self.columns) * size.height / max(size.width, 1)).rounded()))
-                if let frame = Self.image(Julia.render(width: Self.columns, height: rows, c: Julia.parameter(at: t)),
+                if let frame = Self.image(Julia.render(width: Self.columns, height: rows, c: Julia.parameter(at: t), daylight: daylight),
                                           width: Self.columns, height: rows) {
                     Image(decorative: frame, scale: 1).resizable().interpolation(.high).blur(radius: 3)
                 } else {
@@ -269,6 +274,7 @@ private struct LandscapeBackground: View {
 /// Stars turning slowly about the centre, with nebulae drifting behind them.
 private struct SpaceBackground: View {
     let still: Bool
+    let daylight: Bool
     nonisolated private static let stars = StarField.stars(count: 260, seed: 1843)
     nonisolated private static let nebulae = [Color(red: 0.45, green: 0.2, blue: 0.75), Color(red: 0.1, green: 0.45, blue: 0.6),
                                   Color(red: 0.75, green: 0.2, blue: 0.45)]
@@ -278,7 +284,9 @@ private struct SpaceBackground: View {
             let t = seconds(context.date)
             Canvas { canvas, size in
                 canvas.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
-                    Gradient(colors: [.black, Color(red: 0.03, green: 0.04, blue: 0.12)]),
+                    Gradient(colors: daylight
+                        ? [Color(red: 0.45, green: 0.72, blue: 0.98), Color(red: 0.89, green: 0.68, blue: 0.96)]
+                        : [.black, Color(red: 0.03, green: 0.04, blue: 0.12)]),
                     startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
                 let side = max(size.width, size.height)
                 for (i, colour) in Self.nebulae.enumerated() {
@@ -294,7 +302,7 @@ private struct SpaceBackground: View {
                     let x = size.width / 2 + (p.x - 0.5) * side, y = size.height / 2 + (p.y - 0.5) * side
                     guard (0...size.width).contains(x), (0...size.height).contains(y) else { continue }
                     canvas.fill(Path(ellipseIn: CGRect(x: x - star.size / 2, y: y - star.size / 2, width: star.size, height: star.size)),
-                                with: .color(.white.opacity(star.brightness(at: t))))
+                                with: .color((daylight ? Color.indigo : Color.white).opacity(star.brightness(at: t))))
                 }
             }
         }

@@ -11,9 +11,9 @@ public enum Julia {
     }
 
     /// RGBA, row by row: escape time over the square [-1.6, 1.6] fitted to the
-    /// frame's longer side, coloured from deep blue through violet to gold.
+    /// frame's longer side. Daylight runs from mint through blue to coral.
     public static func render(width: Int, height: Int, c: (re: Double, im: Double),
-                              iterations: Int = 48) -> [UInt8] {
+                              iterations: Int = 48, daylight: Bool = false) -> [UInt8] {
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
         let scale = 3.2 / Double(max(width, height))
         for y in 0..<height {
@@ -23,9 +23,15 @@ public enum Julia {
                 let re = (Double(x) + 0.5 - Double(width) / 2) * scale
                 let t = escape(re: re, im: im, c: c, iterations: iterations) / Double(iterations)
                 let i = (y * width + x) * 4
-                pixels[i] = UInt8(min(255, 20 + 235 * t * t))
-                pixels[i + 1] = UInt8(min(255, 10 + 160 * t * t * t))
-                pixels[i + 2] = UInt8(min(255, 40 + 180 * sin(Double.pi * min(t * 1.4, 1))))
+                if daylight {
+                    pixels[i] = UInt8(60 + 195 * t * t)
+                    pixels[i + 1] = UInt8(210 - 125 * t)
+                    pixels[i + 2] = UInt8(190 + 60 * sin(Double.pi * t) - 85 * t * t)
+                } else {
+                    pixels[i] = UInt8(min(255, 20 + 235 * t * t))
+                    pixels[i + 1] = UInt8(min(255, 10 + 160 * t * t * t))
+                    pixels[i + 2] = UInt8(min(255, 40 + 180 * sin(Double.pi * min(t * 1.4, 1))))
+                }
             }
         }
         return pixels

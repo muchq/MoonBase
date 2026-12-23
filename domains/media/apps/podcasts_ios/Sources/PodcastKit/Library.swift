@@ -168,6 +168,14 @@ public final class Library: @unchecked Sendable {
         """,
         "ALTER TABLE podcast ADD COLUMN random_pastel INTEGER NOT NULL DEFAULT 0;",
         "ALTER TABLE podcast ADD COLUMN auto_transcribe INTEGER;",
+        // Keep the effective appearance of every pre-1.0.2 background.
+        """
+        INSERT OR IGNORE INTO setting(key, value)
+        SELECT 'appearance', CASE value WHEN 'lightLandscape' THEN 'light' ELSE 'dark' END
+        FROM setting WHERE key = 'background'
+          AND value IN ('photo', 'fractal', 'landscape', 'lightLandscape', 'space');
+        UPDATE setting SET value = 'landscape' WHERE key = 'background' AND value = 'lightLandscape';
+        """,
     ]
 
     public init(database: Database) throws {
