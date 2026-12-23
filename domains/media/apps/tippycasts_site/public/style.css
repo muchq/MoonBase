@@ -100,7 +100,7 @@ h1 em {
 .availability svg { flex-shrink: 0; }
 .features {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(1rem, 5vw, 5rem);
   padding-block: clamp(3rem, 5vw, 5rem);
 }
@@ -155,6 +155,7 @@ footer {
   .wrap { width: 90%; }
   .screens { top: auto; bottom: -5%; }
   .hero p { max-width: 48%; }
+  .features { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 3.5rem; }
 }
 @media (max-width: 48rem) {
   nav { min-height: 4rem; gap: .85rem; flex-wrap: wrap; }
