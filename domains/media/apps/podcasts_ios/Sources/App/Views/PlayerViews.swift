@@ -251,6 +251,7 @@ struct UpNextView: View {
     /// A tab, rather than a sheet over the player.
     var inTab = false
     @State private var showingPlaylists = false
+    @State private var confirmingClear = false
 
     var body: some View {
         let _ = model.revision
@@ -277,50 +278,76 @@ struct UpNextView: View {
                     if !inTab { dismiss() }
                 }
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showingPlaylists = false }
-                    }
+                    SheetBack(label: "Close Playlists", id: "playlists-close") { showingPlaylists = false }
                 }
             }
         }
         .navigationTitle("Up Next")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !inTab { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            if !inTab { SheetBack(label: "Close Up Next", id: "up-next-close") { dismiss() } }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Playlists", systemImage: "music.note.list") { showingPlaylists = true }
                     .accessibilityIdentifier("mixed-playlists")
             }
-            if !empty {
+            if !inTab && !empty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    QueueOptionsMenu { EmptyView() }
-                        .accessibilityIdentifier("up-next-options")
+                    Button("Clear Up Next", systemImage: "trash") { confirmingClear = true }
+                        .accessibilityIdentifier("up-next-clear")
                 }
             }
             if !empty { ToolbarItem(placement: .topBarLeading) { EditButton() } }
         }
+        .modifier(UpNextTabMenu(inTab: inTab, confirmingClear: $confirmingClear))
+        .clearUpNextConfirmation($confirmingClear)
         // Over the player, it's the player that's showing.
         .safeAreaInset(edge: .bottom) { if inTab { MiniPlayer() } }
     }
 }
 
-struct QueueOptionsMenu<Actions: View>: View {
+/// As a tab, Up Next's one menu is the app menu, with Clear Up Next below.
+private struct UpNextTabMenu: ViewModifier {
+    let inTab: Bool
+    @Binding var confirmingClear: Bool
+
+    func body(content: Content) -> some View {
+        if inTab {
+            content
+                .appMenu(id: "\(AppTab.upNext.rawValue)-menu", label: "\(AppTab.upNext.title) Menu") {
+                    ClearUpNextButton(confirming: $confirmingClear)
+                }
+        } else {
+            content
+        }
+    }
+}
+
+/// Clear Up Next, when there's something to clear; it asks first.
+struct ClearUpNextButton: View {
     @Environment(AppModel.self) private var model
-    @State private var confirmingClear = false
-    @ViewBuilder let actions: Actions
+    @Binding var confirming: Bool
 
     var body: some View {
-        Menu("Queue Options", systemImage: "ellipsis.circle") {
-            actions
-            if model.hasUpcomingItems {
-                Section {
-                    Button("Clear Up Next", systemImage: "trash", role: .destructive) {
-                        confirmingClear = true
-                    }
-                }
+        if model.hasUpcomingItems {
+            Section {
+                Button("Clear Up Next", systemImage: "trash", role: .destructive) { confirming = true }
             }
         }
-        .alert("Clear Up Next?", isPresented: $confirmingClear) {
+    }
+}
+
+extension View {
+    func clearUpNextConfirmation(_ isPresented: Binding<Bool>) -> some View {
+        modifier(ClearUpNextConfirmation(isPresented: isPresented))
+    }
+}
+
+private struct ClearUpNextConfirmation: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var isPresented: Bool
+
+    func body(content: Content) -> some View {
+        content.alert("Clear Up Next?", isPresented: $isPresented) {
             Button("Clear All", role: .destructive) { model.clearUpNext() }
             Button("Cancel", role: .cancel) {}
         } message: {

@@ -10,4 +10,13 @@ extension XCUIApplication {
         close.tap()
         XCTAssertTrue(close.disappears(timeout: 5), "Settings didn't close", file: file, line: line)
     }
+
+    /// Closes a sheet from its back button, which sits at the top left with no Done beside it.
+    func closeSheet(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        let close = buttons[id]
+        XCTAssertTrue(close.appears(timeout: 5), "no \(id)", file: file, line: line)
+        XCTAssertLessThan(close.frame.midX, windows.firstMatch.frame.midX, "\(id) at \(close.frame)", file: file, line: line)
+        close.tap()
+        XCTAssertTrue(close.disappears(timeout: 5), "\(id) didn't close", file: file, line: line)
+    }
 }

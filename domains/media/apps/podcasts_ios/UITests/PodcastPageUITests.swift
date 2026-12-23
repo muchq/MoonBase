@@ -46,11 +46,15 @@ final class PodcastPageUITests: XCTestCase {
         XCTAssertTrue(app.buttons["podcast-menu"].appears(timeout: 5))
         app.buttons["podcast-menu"].tap()
         XCTAssertTrue(app.buttons["Podcast Settings…"].appears(timeout: 5))
+        // The same menu as every tab's: Settings and About first.
+        XCTAssertTrue(app.buttons["Settings"].exists, "the podcast menu has Settings")
+        XCTAssertTrue(app.buttons["About"].exists, "the podcast menu has About")
         XCTAssertFalse(app.buttons["Download New Episodes"].exists, "moved out of the menu")
         app.buttons["Podcast Settings…"].tap()
 
-        // The page under the sheet has the same title; only the sheet's bar has Done.
-        XCTAssertTrue(app.navigationBars["Night Sky"].buttons["Done"].appears(timeout: 5), "titled with the show")
+        // The page under the sheet has the same title; only the sheet's bar has the back button.
+        XCTAssertTrue(app.navigationBars["Night Sky"].buttons["podcast-settings-close"].appears(timeout: 5), "titled with the show")
+        XCTAssertFalse(app.navigationBars.buttons["Done"].exists, "Podcast Settings still has Done")
         XCTAssertTrue(app.switches["Download New Episodes"].exists)
         let speed = app.buttons["podcast-speed"]
         XCTAssertTrue(speed.exists)
@@ -69,13 +73,13 @@ final class PodcastPageUITests: XCTestCase {
 
         capture("42-podcast-settings")
 
-        app.buttons["Done"].tap()
+        app.closeSheet("podcast-settings-close")
         app.buttons["podcast-menu"].tap()
         app.buttons["Podcast Settings…"].tap()
         XCTAssertTrue(app.buttons["podcast-speed"].appears(timeout: 5))
         let reopened = app.buttons["podcast-speed"]
         XCTAssertTrue(reopened.label.contains("1.5×") || (reopened.value as? String) == "1.5×", "kept: \(reopened.label)")
-        app.buttons["Done"].tap()
+        app.closeSheet("podcast-settings-close")
 
         // The player's speed button changes the show's own speed, and the sheet shows it.
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Play Episode 6")).firstMatch
@@ -96,6 +100,28 @@ final class PodcastPageUITests: XCTestCase {
         let changed = app.buttons["podcast-speed"]
         XCTAssertTrue(changed.appears(timeout: 5))
         XCTAssertTrue(changed.label.contains("1.8×") || (changed.value as? String) == "1.8×", "not stale: \(changed.label)")
+    }
+
+    /// The ⋯ menu unsubscribes, after asking, and goes back to the library without the show.
+    func testThePodcastMenuUnsubscribes() {
+        let app = open("Slow Cooking")
+        let menu = app.buttons["podcast-menu"]
+        XCTAssertTrue(menu.appears(timeout: 5))
+        menu.tap()
+        let unsubscribe = app.buttons["Unsubscribe"]
+        XCTAssertTrue(unsubscribe.appears(timeout: 5))
+        capture("78-podcast-page-menu")
+        unsubscribe.tap()
+
+        let confirm = app.buttons["Unsubscribe"]
+        XCTAssertTrue(confirm.appears(timeout: 5), "asks first")
+        capture("79-podcast-page-unsubscribe")
+        confirm.tap()
+
+        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 5), "back on the library")
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Slow Cooking", "Slow Cooking,")).firstMatch
+        XCTAssertTrue(row.disappears(timeout: 5), "the show is gone")
     }
 
     func testRandomPastelStaysForTheVisitAndChangesOnReopen() throws {
@@ -120,7 +146,7 @@ final class PodcastPageUITests: XCTestCase {
             option.tap()
             XCTAssertTrue(waitUntil { picker.label.contains(choice) || (picker.value as? String) == choice })
             if choice == "Always" { capture("67-pastel-setting") }
-            app.buttons["Done"].tap()
+            app.closeSheet("podcast-settings-close")
         }
 
         choosePastels("Always")

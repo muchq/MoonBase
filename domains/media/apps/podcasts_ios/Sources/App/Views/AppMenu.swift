@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension View {
-    /// Every tab's menu: Settings and About first, then what the tab adds.
+    /// Every screen's menu, behind the same three bars: Settings and About
+    /// first, then what the screen adds.
     func appMenu(id: String, label: String,
                  @ViewBuilder _ items: () -> some View = { EmptyView() }) -> some View {
         modifier(AppMenu(id: id, label: label, items: items()))

@@ -40,10 +40,7 @@ struct AboutView: View {
             .navigationTitle("About")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Close About", systemImage: "chevron.left") { dismiss() }
-                        .accessibilityIdentifier("about-close")
-                }
+                SheetBack(label: "Close About", id: "about-close") { dismiss() }
             }
         }
     }
@@ -86,10 +83,7 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // Back sits top left on every Settings screen, this one included.
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Close Settings", systemImage: "chevron.left") { dismiss() }
-                        .accessibilityIdentifier("settings-close")
-                }
+                SheetBack(label: "Close Settings", id: "settings-close") { dismiss() }
             }
         }
     }

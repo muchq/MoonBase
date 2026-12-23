@@ -9,6 +9,8 @@ struct PodcastView: View {
     @State private var pastel: Int?
     @State private var settingsOpen = false
     @State private var searching = false
+    @State private var unsubscribing = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         // Reading these re-runs the query after any library write.
@@ -67,16 +69,21 @@ struct PodcastView: View {
         .episodeSheet($opened)
         .navigationTitle(latest.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            Menu {
-                Button("Podcast Settings…", systemImage: "slider.horizontal.3") { settingsOpen = true }
-                Button("Search Transcripts", systemImage: "text.magnifyingglass") { searching = true }
-                MoveToFolderMenu(podcast: latest)
-            } label: {
-                Image(systemName: "ellipsis.circle")
+        .appMenu(id: "podcast-menu", label: "Podcast Options") {
+            Button("Podcast Settings…", systemImage: "slider.horizontal.3") { settingsOpen = true }
+            Button("Search Transcripts", systemImage: "text.magnifyingglass") { searching = true }
+            MoveToFolderMenu(podcast: latest)
+            Divider()
+            Button("Unsubscribe", systemImage: "trash", role: .destructive) { unsubscribing = true }
+        }
+        .confirmationDialog("Unsubscribe from \u{201C}\(latest.title)\u{201D}?",
+                            isPresented: $unsubscribing, titleVisibility: .visible) {
+            Button("Unsubscribe", role: .destructive) {
+                dismiss()
+                model.unsubscribe(latest)
             }
-            .accessibilityLabel("Podcast Options")
-            .accessibilityIdentifier("podcast-menu")
+        } message: {
+            Text("Its episodes, downloads and listening history go too.")
         }
         .sheet(isPresented: $settingsOpen) { PodcastSettingsView(podcast: latest) }
         .navigationDestination(isPresented: $searching) { TranscriptSearchView(podcast: latest) }
@@ -154,7 +161,7 @@ struct PodcastSettingsView: View {
             .navigationTitle(latest.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                SheetBack(label: "Close Podcast Settings", id: "podcast-settings-close") { dismiss() }
             }
         }
     }
@@ -302,11 +309,7 @@ struct EpisodeRow: View {
     }
 
     private var status: String {
-        if episode.isPlayed { return "Played" }
-        if episode.position > 0, let left = Clock.remaining(position: episode.position, duration: episode.duration) {
-            return left
-        }
-        return episode.duration.map(Clock.format) ?? ""
+        Clock.status(position: episode.position, duration: episode.duration, isPlayed: episode.isPlayed) ?? ""
     }
 }
 

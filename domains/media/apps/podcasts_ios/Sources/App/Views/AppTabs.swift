@@ -50,11 +50,12 @@ struct AppTabs: View {
 struct TabDestination: View {
     let tab: AppTab
     /// As a tab, the screen carries the app menu, each under its own name, since
-    /// other tabs stay in the hierarchy. Music always carries its own.
+    /// other tabs stay in the hierarchy. Music and Up Next carry their own, with
+    /// their items in it.
     var inTab = false
 
     var body: some View {
-        if inTab && tab != .music {
+        if inTab && tab != .music && tab != .upNext {
             screen.appMenu(id: "\(tab.rawValue)-menu", label: "\(tab.title) Menu")
         } else {
             screen

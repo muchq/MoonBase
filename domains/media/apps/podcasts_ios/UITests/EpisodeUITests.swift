@@ -33,7 +33,8 @@ final class EpisodeUITests: XCTestCase {
         // Removing the download from Downloads keeps the sheet open.
         sheet.buttons["Download"].tap()
         XCTAssertTrue(sheet.buttons["Remove Download"].appears(timeout: 5))
-        app.buttons["Done"].tap()
+        XCTAssertFalse(app.navigationBars.buttons["Done"].exists, "the episode sheet still has Done")
+        app.closeSheet("episode-close")
         XCTAssertTrue(sheet.disappears(timeout: 5))
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -128,7 +129,10 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(rows.element(boundBy: 1).label.contains("Episode 5"))
         XCTAssertTrue(rows.element(boundBy: 2).label.contains("Pink Noise"))
         capture("53-mixed-up-next")
-        let options = app.buttons["up-next-options"].firstMatch
+        // One menu: Clear Up Next is in the tab's own, under Settings and About.
+        let options = app.buttons["up_next-menu"].firstMatch
+        XCTAssertFalse(app.buttons["Queue Options"].exists, "a second menu on Up Next")
+        XCTAssertFalse(app.buttons["up-next-clear"].exists, "the tab's Clear Up Next is in its menu")
         let playlists = app.buttons["mixed-playlists"].firstMatch
         XCTAssertTrue(playlists.appears(timeout: 5))
         playlists.tap()
@@ -144,11 +148,12 @@ final class EpisodeUITests: XCTestCase {
         let play = app.buttons["Play Evening"]
         XCTAssertTrue(play.appears(timeout: 5))
         capture("62-playlists")
-        app.buttons["Done"].tap()
+        app.closeSheet("playlists-close")
         XCTAssertTrue(options.appears(timeout: 5))
         options.tap()
         let clear = app.buttons["Clear Up Next"]
         XCTAssertTrue(clear.appears(timeout: 5))
+        XCTAssertTrue(app.buttons["Settings"].exists, "the tab's menu, not a second one")
         capture("63-queue-options")
         clear.tap()
         let confirm = app.buttons["Clear All"]
@@ -164,7 +169,6 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Nothing Up Next"].appears(timeout: 5))
 
         // Play must restore the saved copy even after clearing the live queue.
-        XCTAssertTrue(options.disappears(timeout: 5))
         XCTAssertTrue(playlists.appears(timeout: 5))
         playlists.tap()
         XCTAssertTrue(play.appears(timeout: 5))
@@ -210,8 +214,16 @@ final class EpisodeUITests: XCTestCase {
         XCTAssertTrue(queued.firstMatch.appears(timeout: 5))
         XCTAssertEqual((0..<queued.count).map { String(queued.element(boundBy: $0).label.prefix(9)) },
                        ["Episode 3", "Episode 5", "Episode 4"], "next goes first, last goes last")
+        // No menu on the player's Up Next: Clear Up Next is a plain button that asks first.
+        XCTAssertFalse(app.buttons["Queue Options"].exists, "a menu on Up Next")
+        let clear = app.buttons["up-next-clear"]
+        XCTAssertTrue(clear.exists, "no Clear Up Next")
         capture("27-up-next")
-        app.buttons["Done"].tap()
+        clear.tap()
+        XCTAssertTrue(app.buttons["Clear All"].appears(timeout: 5), "Clear Up Next didn't ask")
+        app.buttons["Cancel"].tap()
+        XCTAssertEqual(queued.count, 3, "cancelling kept the queue")
+        app.closeSheet("up-next-close")
 
         let sleep = app.buttons["sleep-timer"]
         XCTAssertEqual(sleep.value as? String, "Off")
@@ -231,6 +243,31 @@ final class EpisodeUITests: XCTestCase {
     /// Each tab keeps its place: a podcast left open is open on return, and the
     /// mini player shows on the other tab meanwhile.
 
+
+    /// A started episode says how much is left, in its row and its sheet, with a bar for how far.
+    func testAStartedEpisodeShowsHowFarYouGot() {
+        let app = openNightSky()
+        let started = row("Episode 2", in: app)
+        for _ in 0..<3 where !started.isHittable { app.swipeUp() }
+        XCTAssertTrue(started.label.contains("22 min left"), started.label)
+        XCTAssertTrue(row("Episode 6", in: app).exists)
+        XCTAssertFalse(row("Episode 6", in: app).label.contains("left"), "an unstarted one shows its length")
+
+        started.tap()
+        let sheet = app.descendants(matching: .any)["episode-sheet"]
+        XCTAssertTrue(sheet.appears(timeout: 5))
+        XCTAssertTrue(containing("22 min left", in: app).exists, "the sheet's subtitle says what's left")
+        let bar = app.progressIndicators["episode-listened"]
+        XCTAssertTrue(bar.exists, "no bar for how far")
+        XCTAssertEqual(bar.value as? String, "22 min left")
+        capture("76-listened")
+        app.closeSheet("episode-close")
+        XCTAssertTrue(sheet.disappears(timeout: 5))
+
+        row("Episode 6", in: app).tap()
+        XCTAssertTrue(sheet.appears(timeout: 5))
+        XCTAssertFalse(app.progressIndicators["episode-listened"].exists, "no bar for one not started")
+    }
 
     private func row(_ title: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(identifier: "episode-row").matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch

@@ -76,17 +76,12 @@ struct FolderView: View {
             }
         }
         .navigationTitle(entry?.folder.name ?? "")
-        .toolbar {
+        .appMenu(id: "folder-menu", label: "Folder Options") {
             if let folder = entry?.folder {
-                Menu {
-                    Button("Add Podcasts…", systemImage: "plus") { adding = true }
-                    Button("Sort A–Z", systemImage: "arrow.up.arrow.down") { model.sortPodcastsAlphabetically(in: folder.id) }
-                    Button("Rename", systemImage: "pencil") { renaming = true }
-                    Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = folder }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .accessibilityIdentifier("folder-menu")
+                Button("Add Podcasts…", systemImage: "plus") { adding = true }
+                Button("Sort A–Z", systemImage: "arrow.up.arrow.down") { model.sortPodcastsAlphabetically(in: folder.id) }
+                Button("Rename", systemImage: "pencil") { renaming = true }
+                Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = folder }
             }
         }
         .folderNameAlert("Rename Folder", isPresented: $renaming, initial: entry?.folder.name ?? "", renaming: folderID) { name in
