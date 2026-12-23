@@ -82,7 +82,7 @@ Turn on **Settings → Appearance → Random Pastel Backgrounds** to use
 gradients on podcast pages. This starts off and applies to both existing
 and new subscriptions. It leaves the library background unchanged.
 
-For one show, open **⋯ → Podcast Settings → Appearance → Random Pastel
+For one show, open **☰ → Podcast Settings → Appearance → Random Pastel
 Background**. **Default** follows the global switch and shows its current
 value. **Always** and **Never** override it. Shows enabled in 0.1.46 keep
 **Always**. Other shows start on **Default**.
@@ -137,8 +137,9 @@ Sorting leaves album tracks, playlist entries and the current queue in place.
 
 Tap a song to start there or shuffle a collection. Hold a song, album,
 artist or playlist to play it next or last, even while listening to a podcast.
-Use **Up Next** to play, reorder or remove queued items. Choose **Queue
-Options (…) → Clear Up Next → Clear All** to remove everything upcoming.
+Use **Up Next** to play, reorder or remove queued items. Choose **☰ →
+Clear Up Next → Clear All** to remove everything upcoming (**…** on the
+player's Up Next and Now Playing).
 This keeps the current item, music history, repeat setting and saved playlists.
 Adding an episode during an album keeps the remaining tracks in order.
 Music repeat turns off when the queue becomes mixed.
