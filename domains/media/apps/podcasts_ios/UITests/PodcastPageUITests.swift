@@ -161,7 +161,7 @@ final class PodcastPageUITests: XCTestCase {
         XCTAssertTrue(menu.appears(timeout: 5))
         XCTAssertEqual(background.value as? String, first)
 
-        // A library background puts the app in dark mode.
+        // Podcast pastels follow the selected appearance independently of the library scene.
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let library = app.buttons["library-menu"]
         XCTAssertTrue(library.appears(timeout: 5))
@@ -177,6 +177,7 @@ final class PodcastPageUITests: XCTestCase {
         global.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         XCTAssertTrue(waitUntil { global.value as? String == "1" })
         capture("70-global-pastels")
+        app.segmentedControls.buttons["Dark"].tap()
         picker.tap()
         app.buttons["Deep Space"].tap()
         app.closeSettings()

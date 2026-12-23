@@ -487,6 +487,17 @@ final class AppModel {
         }
     }
 
+    var appearance: AppAppearance {
+        get {
+            _ = revision
+            return (try? library.appearance()) ?? .system
+        }
+        set {
+            try? library.setAppearance(newValue)
+            revision += 1
+        }
+    }
+
     /// Settings: what the library sits on.
     var background: Background {
         get {

@@ -12,11 +12,11 @@ final class BackgroundCostUITests: XCTestCase {
 
     func testCostWithNoBackground() { cost(of: "None", kind: "none") }
     func testCostOfFractals() { cost(of: "Fractals", kind: "fractal") }
-    func testCostOfLightLandscape() { cost(of: "Light Landscape", kind: "lightLandscape") }
+    func testCostOfLightLandscape() { cost(of: "Landscape", kind: "landscape", mode: "Light") }
     func testCostOfLandscape() { cost(of: "Landscape", kind: "landscape") }
     func testCostOfDeepSpace() { cost(of: "Deep Space", kind: "space") }
 
-    private func cost(of name: String, kind: String) {
+    private func cost(of name: String, kind: String, mode: String = "Dark") {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo", "-noAnimations"]
         app.launch()
@@ -26,6 +26,7 @@ final class BackgroundCostUITests: XCTestCase {
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.buttons["settings-appearance"].appears(timeout: 5))
         app.buttons["settings-appearance"].tap()
+        app.segmentedControls.buttons[mode].tap()
         let picker = app.buttons["settings-background"]
         XCTAssertTrue(picker.appears(timeout: 5))
         picker.tap()

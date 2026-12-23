@@ -59,7 +59,7 @@ struct SettingsView: View {
                         PlaybackSettings()
                     }
                     link("Appearance", "settings-appearance",
-                         value: SettingsSummary.appearance(background: model.background, pastels: model.randomPastelDefault)) {
+                         value: SettingsSummary.appearance(mode: model.appearance, background: model.background, pastels: model.randomPastelDefault)) {
                         AppearanceSettings()
                     }
                     link("Downloads & Transcripts", "settings-downloads",
@@ -117,6 +117,7 @@ struct PlaybackSettings: View {
 /// Settings › Appearance: what the library sits on, and how folders and
 /// podcast pages look over it.
 struct AppearanceSettings: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(AppModel.self) private var model
     @State private var choosingPhoto = false
     @State private var photo: PhotosPickerItem?
@@ -126,6 +127,13 @@ struct AppearanceSettings: View {
         @Bindable var model = model
         Form {
             Section {
+                Picker("Appearance", selection: $model.appearance) {
+                    Text("System").tag(AppAppearance.system)
+                    Text("Light").tag(AppAppearance.light)
+                    Text("Dark").tag(AppAppearance.dark)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("settings-color-scheme")
                 // Photo takes effect once a photo is kept, so cancelling the picker changes nothing.
                 Picker("Background", selection: Binding(get: { model.background }, set: { choice in
                     if choice == .photo && !model.backgroundPhoto.exists { choosingPhoto = true } else { model.background = choice }
@@ -138,7 +146,7 @@ struct AppearanceSettings: View {
                     Button("Position Photo", systemImage: "crop") { framingPhoto = true }
                 }
                 if model.background != .none {
-                    LabeledContent(model.background == .lightLandscape ? "Fade" : "Dim") {
+                    LabeledContent(colorScheme == .light ? "Fade" : "Dim") {
                         Slider(value: Binding(get: { model.backgroundLook.dim },
                                               set: { model.backgroundLook = BackgroundLook(dim: $0, blur: model.backgroundLook.blur) }),
                                in: BackgroundLook.dims) { editing in if !editing { model.keepBackgroundLook() } }

@@ -314,31 +314,43 @@ final class SettingsUITests: XCTestCase {
 
     /// Each choice reaches the library, animating once Settings closes; the
     /// demo has a photo already chosen. The screenshots show what's drawn.
-    func testEachBackgroundChoiceReachesTheLibrary() throws {
+    func testEachBackgroundChoiceReachesTheLibrary() {
         let app = launch()
         let background = app.descendants(matching: .any)["library-background"]
         XCTAssertTrue(background.appears(timeout: 10))
         XCTAssertEqual(background.value as? String, "none")
+        chooseAppearance(app, "Dark")
         for (name, kind, shot) in [("Photo", "photo", "19-background-photo"), ("Fractals", "fractal", "20-background-fractal"),
                                    ("Landscape", "landscape", "21-background-landscape"),
-                                   ("Light Landscape", "lightLandscape", "81-light-landscape"),
                                    ("Deep Space", "space", "22-background-space")] {
             chooseBackground(app, name)
             // Settings' sheet held it still until gone.
             wait(for: [expectation(for: NSPredicate(format: "value == %@", kind), evaluatedWith: background)], timeout: 5)
             capture(shot)
-            if kind == "lightLandscape" {
-                try assertVisiblePastel(minimumChannel: 115)
-                app.tabBars.buttons["Sound"].tap()
-                capture("82-light-landscape-sound")
-                app.tabBars.buttons["Podcasts"].tap()
-                openMenu(app, "Settings")
-                openSetting(app, "settings-appearance")
-                XCTAssertTrue(app.sliders["settings-dim"].appears(timeout: 5))
-                capture("83-light-landscape-setting")
-                app.closeSettings()
-            }
         }
+        chooseBackground(app, "None")
+        XCTAssertEqual(background.value as? String, "none")
+    }
+
+    func testAppearanceChangesWithoutChangingTheBackground() throws {
+        let app = launch()
+        chooseBackground(app, "Landscape")
+        chooseAppearance(app, "Dark")
+        capture("84-dark-landscape")
+        try assertVisiblePastel(maximumChannel: 130)
+        chooseAppearance(app, "Light")
+        capture("81-light-landscape")
+        try assertVisiblePastel(minimumChannel: 115)
+        let background = app.descendants(matching: .any)["library-background"]
+        XCTAssertEqual(background.value as? String, "landscape")
+        app.tabBars.buttons["Sound"].tap()
+        capture("82-light-landscape-sound")
+        app.tabBars.buttons["Podcasts"].tap()
+        for (name, shot) in [("Photo", "85-light-photo"), ("Fractals", "86-light-fractals"), ("Deep Space", "87-light-space")] {
+            chooseBackground(app, name)
+            capture(shot)
+        }
+        chooseAppearance(app, "System")
         chooseBackground(app, "None")
         XCTAssertEqual(background.value as? String, "none")
     }
@@ -372,8 +384,8 @@ final class SettingsUITests: XCTestCase {
         let app = launch(["-reduceMotion"])
         chooseBackground(app, "Deep Space")
         XCTAssertEqual(app.descendants(matching: .any)["library-background"].value as? String, "space, still")
-        chooseBackground(app, "Light Landscape")
-        XCTAssertEqual(app.descendants(matching: .any)["library-background"].value as? String, "lightLandscape, still")
+        chooseBackground(app, "Landscape")
+        XCTAssertEqual(app.descendants(matching: .any)["library-background"].value as? String, "landscape, still")
     }
 
     /// Dim and blur hold the photo back; a drag and a pinch frame it, and the framing is kept.
@@ -413,6 +425,17 @@ final class SettingsUITests: XCTestCase {
         app.buttons["Position Photo"].tap()
         XCTAssertTrue(framer.appears(timeout: 5))
         XCTAssertEqual(framer.value as? String, framed, "kept")
+    }
+
+    private func chooseAppearance(_ app: XCUIApplication, _ name: String) {
+        openMenu(app, "Settings")
+        openSetting(app, "settings-appearance")
+        let button = app.segmentedControls.buttons[name]
+        XCTAssertTrue(button.appears(timeout: 5))
+        button.tap()
+        XCTAssertTrue(button.isSelected)
+        if name == "Light" { capture("83-appearance-setting") }
+        app.closeSettings()
     }
 
     private func chooseBackground(_ app: XCUIApplication, _ name: String) {

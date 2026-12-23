@@ -7,10 +7,10 @@ struct AppTabs: View {
     @Environment(AppModel.self) private var model
 
     private var tabColorScheme: ColorScheme? {
-        switch model.background {
-        case .none: nil
-        case .lightLandscape: .light
-        case .photo, .fractal, .landscape, .space: .dark
+        switch model.appearance {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
         }
     }
 
@@ -42,7 +42,9 @@ struct AppTabs: View {
         .onChange(of: tabs) { _, shown in
             if !shown.contains(model.selectedTab) { model.selectedTab = .podcasts }
         }
-        .sheet(isPresented: $model.showingSettings) { SettingsView().coversLibrary() }
+        .sheet(isPresented: $model.showingSettings) {
+            SettingsView().coversLibrary().preferredColorScheme(tabColorScheme)
+        }
     }
 
     @ViewBuilder private func screen(_ tab: AppTab) -> some View {
