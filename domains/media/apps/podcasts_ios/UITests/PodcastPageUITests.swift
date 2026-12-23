@@ -98,6 +98,28 @@ final class PodcastPageUITests: XCTestCase {
         XCTAssertTrue(changed.label.contains("1.8×") || (changed.value as? String) == "1.8×", "not stale: \(changed.label)")
     }
 
+    /// The ⋯ menu unsubscribes, after asking, and goes back to the library without the show.
+    func testThePodcastMenuUnsubscribes() {
+        let app = open("Slow Cooking")
+        let menu = app.buttons["podcast-menu"]
+        XCTAssertTrue(menu.appears(timeout: 5))
+        menu.tap()
+        let unsubscribe = app.buttons["Unsubscribe"]
+        XCTAssertTrue(unsubscribe.appears(timeout: 5))
+        capture("76-podcast-page-menu")
+        unsubscribe.tap()
+
+        let confirm = app.buttons["Unsubscribe"]
+        XCTAssertTrue(confirm.appears(timeout: 5), "asks first")
+        capture("77-podcast-page-unsubscribe")
+        confirm.tap()
+
+        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 5), "back on the library")
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Slow Cooking", "Slow Cooking,")).firstMatch
+        XCTAssertTrue(row.disappears(timeout: 5), "the show is gone")
+    }
+
     func testRandomPastelStaysForTheVisitAndChangesOnReopen() throws {
         let app = open("Night Sky")
         let background = app.descendants(matching: .any)["podcast-pastel"]
