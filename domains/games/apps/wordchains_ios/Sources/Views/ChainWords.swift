@@ -44,7 +44,7 @@ private struct ChainWord: View {
         .accessibilityHint("Shows its definition")
         // The ladders a word sits in are gone once a race starts, and with
         // them any popover anchored there.
-        .popover(item: $card) { DefinitionCard(card: $0) }
+        .modifier(DefinitionPopover(card: $card))
     }
 }
 
@@ -55,6 +55,20 @@ extension Definitions {
 
 extension Definitions.Card: Identifiable {
     var id: String { word }
+}
+
+/// Above the word: placed beside one near the screen's edge, the card's text
+/// is clipped.
+private struct DefinitionPopover: ViewModifier {
+    @Binding var card: Definitions.Card?
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.popover(item: $card, arrowEdge: .top) { DefinitionCard(card: $0) }
+        } else {
+            content.popover(item: $card) { DefinitionCard(card: $0) }
+        }
+    }
 }
 
 private struct DefinitionCard: View {
