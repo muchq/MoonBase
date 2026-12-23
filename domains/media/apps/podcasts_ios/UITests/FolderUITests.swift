@@ -141,10 +141,12 @@ final class FolderUITests: XCTestCase {
         let alert = app.alerts["New Folder"]
         XCTAssertTrue(alert.appears(timeout: 5))
         alert.textFields.firstMatch.typeText("news")
-        XCTAssertFalse(alert.buttons["Save"].isEnabled)
+        // The alert re-renders after the keystrokes land: wait for Save to follow the name.
+        let save = alert.buttons["Save"]
+        XCTAssertTrue(waitUntil { !save.isEnabled }, "a taken name can be saved")
         capture("06-name-taken")
         alert.textFields.firstMatch.typeText(" 2")
-        XCTAssertTrue(alert.buttons["Save"].isEnabled)
+        XCTAssertTrue(waitUntil { save.isEnabled }, "a free name can't be saved")
         alert.buttons["Save"].tap()
         XCTAssertTrue(text("news 2", in: app).appears(timeout: 5))
 
