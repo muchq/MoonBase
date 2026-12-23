@@ -30,7 +30,8 @@ Set up email routing separately.
 
 ## Artwork
 
-The icon comes from the iOS app. The eight WebP screenshots come from the [TippyCasts 0.1.53 iPhone 17
+The icon comes from the iOS app. Eight of the WebP screenshots come from the [TippyCasts 0.1.53 iPhone 17
 simulator run](https://github.com/muchq/MoonBase/actions/runs/50994228796/artifacts/17522920744)
 using captures 09 (transcript search), 19–22 (library backgrounds),
-38 (sound), 40 (steps) and 46 (music player).
+38 (sound), 40 (steps) and 46 (music player). `album.webp` is capture 45
+(album) from the [0.1.55 run](https://github.com/muchq/MoonBase/actions/runs/51286467451).

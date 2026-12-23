@@ -119,6 +119,13 @@ if grep -RqE 'attributesOfItem|creationDate|modificationDate|\bstat\(' "$PKG/Sou
   check "the manifest declares file timestamps, for files in the app container (C617.1)" declares FileTimestamp C617.1
 fi
 
+# About's newest release is the version being shipped: a bump without its
+# notes, or notes under a version that never ships, fails here.
+CHANGELOG=$PKG/Sources/PodcastKit/Changelog.swift
+newest=$(grep -m1 -oE 'Release\(version: "[^"]+"' "$CHANGELOG" | sed -E 's/.*"(.*)"/\1/')
+check "the newest changelog entry ($newest) is the plist version" \
+  test "$(value_of CFBundleShortVersionString)" = "<string>$newest</string>"
+
 if [ "$FAILURES" -ne 0 ]; then
   echo "$FAILURES failure(s)"
   exit 1
