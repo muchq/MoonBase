@@ -46,6 +46,9 @@ final class PodcastPageUITests: XCTestCase {
         XCTAssertTrue(app.buttons["podcast-menu"].appears(timeout: 5))
         app.buttons["podcast-menu"].tap()
         XCTAssertTrue(app.buttons["Podcast Settings…"].appears(timeout: 5))
+        // The same menu as every tab's: Settings and About first.
+        XCTAssertTrue(app.buttons["Settings"].exists, "the podcast menu has Settings")
+        XCTAssertTrue(app.buttons["About"].exists, "the podcast menu has About")
         XCTAssertFalse(app.buttons["Download New Episodes"].exists, "moved out of the menu")
         app.buttons["Podcast Settings…"].tap()
 

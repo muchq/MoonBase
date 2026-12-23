@@ -19,6 +19,9 @@ final class FolderUITests: XCTestCase {
         capture("02-folder")
 
         app.buttons["folder-menu"].tap()
+        // The same menu as every tab's: Settings and About first.
+        XCTAssertTrue(app.buttons["Settings"].appears(timeout: 5), "the folder menu has Settings")
+        XCTAssertTrue(app.buttons["About"].exists, "the folder menu has About")
         app.buttons["Add Podcasts…"].tap()
         XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
         text("Night Sky", in: app).tap()
