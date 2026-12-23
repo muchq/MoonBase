@@ -189,6 +189,7 @@ private struct MusicCollection: View {
     let music: MusicPlayer
     let section: MusicSection
     let id: UInt64
+    @State private var confirmingClear = false
 
     var body: some View {
         Group {
@@ -206,12 +207,11 @@ private struct MusicCollection: View {
                     }
                     MusicTracks(music: music, songs: group.songs)
                 }
-                .toolbar {
-                    QueueOptionsMenu {
-                        QueueActions(music: music, songs: group.songs)
-                    }
-                    .accessibilityIdentifier("music-queue-options")
+                .appMenu(id: "music-collection-menu", label: "\(group.name) Menu") {
+                    QueueActions(music: music, songs: group.songs)
+                    ClearUpNextButton(confirming: $confirmingClear)
                 }
+                .clearUpNextConfirmation($confirmingClear)
             } else {
                 ContentUnavailableView("No Longer Available", systemImage: "music.note")
             }
@@ -371,6 +371,7 @@ private struct MusicDetails: View {
     @Environment(\.dismiss) private var dismiss
     let music: MusicPlayer
     @State private var dragging: Double?
+    @State private var confirmingClear = false
 
     var body: some View {
         NavigationStack {
@@ -403,20 +404,22 @@ private struct MusicDetails: View {
                         Text("Up Next")
                         Spacer()
                         if model.hasUpcomingItems {
-                            QueueOptionsMenu { EmptyView() }
-                                .labelStyle(.iconOnly)
-                                .accessibilityIdentifier("playing-queue-options")
+                            Button("Clear") { confirmingClear = true }
+                                .font(.subheadline)
+                                .accessibilityLabel("Clear Up Next")
+                                .accessibilityIdentifier("playing-clear")
                         }
                     }
                 }
             }
+            .clearUpNextConfirmation($confirmingClear)
             .navigationTitle("Now Playing")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                SheetBack(label: "Close Now Playing", id: "music-close") { dismiss() }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Stop Music") { music.stop(); dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
     }

@@ -179,10 +179,12 @@ final class SettingsUITests: XCTestCase {
         let second = app.buttons["song-2"]
         XCTAssertTrue(second.appears(timeout: 5))
         second.tap()
-        let options = app.buttons["music-queue-options"]
+        let options = app.buttons["music-collection-menu"]
         XCTAssertTrue(options.appears(timeout: 8))
+        XCTAssertFalse(app.buttons["music-queue-options"].exists, "a second menu on the album")
         options.tap()
         XCTAssertTrue(app.buttons["Play Next"].appears(timeout: 5))
+        XCTAssertTrue(app.buttons["Settings"].exists, "the album's menu is the app menu")
         app.buttons["Play Next"].tap()
         app.buttons["music-player"].tap()
         let title = app.staticTexts["playing-song"]
@@ -190,12 +192,22 @@ final class SettingsUITests: XCTestCase {
         app.buttons["music-detail-next"].tap()
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Afterglow", timeout: 5))
         app.buttons["music-detail-toggle"].tap()
-        let playingOptions = app.buttons["playing-queue-options"].firstMatch
+        // No menu on Now Playing: Clear Up Next is a plain button by the queue.
+        let playingOptions = app.buttons["playing-clear"].firstMatch
         XCTAssertTrue(playingOptions.appears(timeout: 5))
+        XCTAssertEqual(playingOptions.label, "Clear Up Next")
+        XCTAssertFalse(app.buttons["Queue Options"].exists, "a menu on Now Playing")
+        capture("80-now-playing-clear")
+        playingOptions.tap()
+        XCTAssertTrue(app.buttons["Clear All"].appears(timeout: 5), "Now Playing's Clear didn't ask")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(playingOptions.appears(timeout: 5), "cancelling kept the queue")
         let repeatMode = app.buttons["Repeat"]
         repeatMode.tap()
         XCTAssertTrue(waitUntil { repeatMode.value as? String == "all" })
-        app.buttons["Done"].tap()
+        XCTAssertFalse(app.navigationBars.buttons["Done"].exists, "Now Playing still has Done")
+        XCTAssertTrue(app.buttons["Stop Music"].exists, "Stop Music stays")
+        app.closeSheet("music-close")
         XCTAssertTrue(options.appears(timeout: 5))
         options.tap()
         let clear = app.buttons["Clear Up Next"]
@@ -508,6 +520,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertLessThan(upNext.frame.minY, sound.frame.minY, "the bar's order")
         let handle = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder' AND label CONTAINS 'Sound'")).firstMatch
         XCTAssertTrue(handle.appears(timeout: 5), "a handle per row")
+        // A handle can exist before it has a frame; dragging from an infinite point throws.
+        XCTAssertTrue(waitUntil { handle.frame.midX.isFinite && handle.frame.midY.isFinite }, "the handle is laid out")
         // Fixed points: a coordinate on the handle re-finds it mid-drag, and a moving row has no frame.
         let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
         let from = origin.withOffset(CGVector(dx: handle.frame.midX, dy: handle.frame.midY))

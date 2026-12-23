@@ -37,7 +37,7 @@ struct EpisodeSheet: View {
                 }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                    SheetBack(label: "Close Episode", id: "episode-close") { dismiss() }
                 }
             }
         }
