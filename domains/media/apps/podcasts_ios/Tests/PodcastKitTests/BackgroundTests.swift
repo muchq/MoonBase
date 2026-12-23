@@ -182,6 +182,21 @@ final class BackgroundArtTests: XCTestCase {
 
     // MARK: space
 
+    func testMoonPassesInFrontOfAndBehindThePlanet() {
+        let period = SpaceMoon.period
+        let start = SpaceMoon.position(at: 0)
+        XCTAssertGreaterThan(start.x, 2.22, "Outside the outer ring")
+        let near = SpaceMoon.position(at: period / 4)
+        let far = SpaceMoon.position(at: 3 * period / 4)
+        XCTAssertTrue(near.inFront)
+        XCTAssertFalse(far.inFront)
+        XCTAssertLessThan(hypot(near.x, near.y) + 0.16, 1)
+        XCTAssertEqual(near.y, -far.y, accuracy: 1e-9)
+        let end = SpaceMoon.position(at: period)
+        XCTAssertEqual(start.x, end.x, accuracy: 1e-9)
+        XCTAssertEqual(start.y, end.y, accuracy: 1e-9)
+    }
+
     func testTheStarFieldIsTheSameEveryLaunch() {
         XCTAssertEqual(StarField.stars(count: 50, seed: 7), StarField.stars(count: 50, seed: 7))
         XCTAssertEqual(StarField.stars(count: 50, seed: 7).count, 50)

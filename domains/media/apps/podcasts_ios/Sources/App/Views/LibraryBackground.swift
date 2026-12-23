@@ -271,40 +271,62 @@ private struct LandscapeBackground: View {
     }
 }
 
-/// Stars turning slowly about the centre, with nebulae drifting behind them.
+/// The dust lanes and shaded planet are baked offline. Only the stars and
+/// moon move, so the nebula stays outside the animation timeline.
 private struct SpaceBackground: View {
     let still: Bool
     let daylight: Bool
-    nonisolated private static let stars = StarField.stars(count: 260, seed: 1843)
-    nonisolated private static let nebulae = [Color(red: 0.45, green: 0.2, blue: 0.75), Color(red: 0.1, green: 0.45, blue: 0.6),
-                                  Color(red: 0.75, green: 0.2, blue: 0.45)]
+    nonisolated private static let stars = StarField.stars(count: 440, seed: 1843)
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { context in
-            let t = seconds(context.date)
-            Canvas { canvas, size in
-                canvas.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
-                    Gradient(colors: daylight
-                        ? [Color(red: 0.45, green: 0.72, blue: 0.98), Color(red: 0.89, green: 0.68, blue: 0.96)]
-                        : [.black, Color(red: 0.03, green: 0.04, blue: 0.12)]),
-                    startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
-                let side = max(size.width, size.height)
-                for (i, colour) in Self.nebulae.enumerated() {
-                    let a = t / 240 + Double(i) * 2.1
-                    let centre = CGPoint(x: size.width * (0.5 + 0.3 * cos(a)), y: size.height * (0.5 + 0.25 * sin(a * 1.3)))
-                    let r = side * 0.4
-                    canvas.fill(Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r)),
-                                with: .radialGradient(Gradient(colors: [colour.opacity(0.35), .clear]),
-                                                      center: centre, startRadius: 0, endRadius: r))
-                }
-                for star in Self.stars {
-                    let p = star.position(at: t)
-                    let x = size.width / 2 + (p.x - 0.5) * side, y = size.height / 2 + (p.y - 0.5) * side
-                    guard (0...size.width).contains(x), (0...size.height).contains(y) else { continue }
-                    canvas.fill(Path(ellipseIn: CGRect(x: x - star.size / 2, y: y - star.size / 2, width: star.size, height: star.size)),
-                                with: .color((daylight ? Color.indigo : Color.white).opacity(star.brightness(at: t))))
+        ZStack {
+            Image(daylight ? "SpaceDay.jpg" : "SpaceNight.jpg").resizable()
+            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: still)) { context in
+                let t = seconds(context.date)
+                Canvas { canvas, size in
+                    drawStars(in: &canvas, size: size, time: t)
+                    let radius = min(size.width, size.height) * 0.15
+                    canvas.translateBy(x: size.width * 0.57, y: size.height * 0.61)
+                    canvas.rotate(by: .degrees(-24))
+                    let moon = SpaceMoon.position(at: t)
+                    let centre = CGPoint(x: moon.x * radius, y: moon.y * radius)
+                    if !moon.inFront { drawMoon(in: &canvas, at: centre, radius: radius * 0.16) }
+                    canvas.draw(Image("SpacePlanet"), in: CGRect(
+                        x: -2.25 * radius, y: -1.125 * radius, width: 4.5 * radius, height: 2.25 * radius))
+                    if moon.inFront { drawMoon(in: &canvas, at: centre, radius: radius * 0.16) }
                 }
             }
+        }
+    }
+
+    private func drawMoon(in canvas: inout GraphicsContext, at centre: CGPoint, radius: CGFloat) {
+        let disc = CGRect(x: centre.x - radius, y: centre.y - radius, width: 2 * radius, height: 2 * radius)
+        canvas.fill(Path(ellipseIn: disc), with: .radialGradient(
+            Gradient(colors: [.white, .cyan, .indigo, Color(red: 0.1, green: 0.05, blue: 0.3)]),
+            center: CGPoint(x: centre.x - radius * 0.65, y: centre.y - radius * 0.36),
+            startRadius: 0, endRadius: radius * 1.45))
+    }
+
+    private func drawStars(in canvas: inout GraphicsContext, size: CGSize, time: Double) {
+        let side = max(size.width, size.height)
+        for star in Self.stars {
+            let p = star.position(at: time)
+            let x = size.width / 2 + (p.x - 0.5) * side, y = size.height / 2 + (p.y - 0.5) * side
+            guard (0...size.width).contains(x), (0...size.height).contains(y) else { continue }
+            let brightness = star.brightness(at: time)
+            let ink = daylight ? Color(red: 0.17, green: 0.05, blue: 0.58) : Color.white
+            let r = star.size * 0.8
+            let dot = CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)
+            if star.size > 1.8 {
+                let reach = r * (2 + 2 * brightness)
+                var flare = Path()
+                flare.move(to: CGPoint(x: x, y: y - reach))
+                flare.addLine(to: CGPoint(x: x, y: y + reach))
+                flare.move(to: CGPoint(x: x - reach, y: y))
+                flare.addLine(to: CGPoint(x: x + reach, y: y))
+                canvas.stroke(flare, with: .color(ink.opacity(brightness)), lineWidth: 0.9)
+            }
+            canvas.fill(Path(ellipseIn: dot), with: .color(ink.opacity(brightness)))
         }
     }
 }

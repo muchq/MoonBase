@@ -338,7 +338,7 @@ final class SettingsUITests: XCTestCase {
         chooseAppearance(app, "Dark")
         capture("84-dark-landscape")
         try assertVisiblePastel(maximumChannel: 130)
-        chooseAppearance(app, "Light")
+        chooseAppearance(app, "Light", screenshot: "83-appearance-setting")
         capture("81-light-landscape")
         try assertVisiblePastel(minimumChannel: 115)
         let background = app.descendants(matching: .any)["library-background"]
@@ -378,6 +378,27 @@ final class SettingsUITests: XCTestCase {
         wait(for: [expectation(for: NSPredicate(format: "count == 1"), evaluatedWith: backgrounds.matching(moving))], timeout: 5)
         XCTAssertEqual(backgrounds.matching(moving).count, 1, "the folder's own, the library's held still")
         capture("39-folder-background")
+    }
+
+    func testDeepSpaceInASparseFolder() throws {
+        let app = launch()
+        chooseBackground(app, "Deep Space")
+        for mode in ["Dark", "Light"] {
+            chooseAppearance(app, mode)
+            let comedy = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Comedy", "Comedy,")).firstMatch
+            XCTAssertTrue(comedy.appears(timeout: 5))
+            comedy.tap()
+            let bar = app.navigationBars["Comedy"]
+            XCTAssertTrue(bar.appears(timeout: 5))
+            capture(mode == "Dark" ? "88-space-dark-folder" : "89-space-light-folder")
+            if mode == "Dark" {
+                try assertVisiblePastel(maximumChannel: 130)
+            } else {
+                try assertVisiblePastel(minimumChannel: 115)
+            }
+            bar.buttons.element(boundBy: 0).tap()
+        }
     }
 
     func testReduceMotionHoldsAnimationsStill() {
@@ -427,14 +448,14 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(framer.value as? String, framed, "kept")
     }
 
-    private func chooseAppearance(_ app: XCUIApplication, _ name: String) {
+    private func chooseAppearance(_ app: XCUIApplication, _ name: String, screenshot: String? = nil) {
         openMenu(app, "Settings")
         openSetting(app, "settings-appearance")
         let button = app.segmentedControls.buttons[name]
         XCTAssertTrue(button.appears(timeout: 5))
         button.tap()
         XCTAssertTrue(button.isSelected)
-        if name == "Light" { capture("83-appearance-setting") }
+        if let screenshot { capture(screenshot) }
         app.closeSettings()
     }
 

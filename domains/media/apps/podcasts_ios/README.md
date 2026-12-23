@@ -83,6 +83,11 @@ In Settings → Appearance, choose **System** to follow your iPhone or select
 and dusk in Dark. Use Fade in Light or Dim in Dark to soften the background.
 Animations pause with Reduce Motion or Low Power Mode.
 
+Deep Space layers a turning star field and orbiting moon over a pre-rendered
+nebula. To regenerate the two skies and the ringed planet with Swift and
+ImageMagick, run `swiftc -O tools/DeepSpace.swift -o /tmp/space && /tmp/space`
+from this directory.
+
 ## Podcast backgrounds
 
 Turn on **Settings → Appearance → Random Pastel Backgrounds** to use

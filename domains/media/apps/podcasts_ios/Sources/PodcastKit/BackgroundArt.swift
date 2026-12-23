@@ -113,3 +113,15 @@ public enum StarField {
         }
     }
 }
+
+/// Project a circular orbit onto the same tilted plane as the planet's rings.
+/// Coordinates are in planet radii before the whole system rotates on screen.
+public enum SpaceMoon {
+    public static let period = 144.0
+
+    public static func position(at seconds: Double) -> (x: Double, y: Double, inFront: Bool) {
+        let angle = 2 * Double.pi * seconds / period
+        let depth = sin(angle)
+        return (2.65 * cos(angle), 2.65 * 0.29 * depth, depth >= 0)
+    }
+}
