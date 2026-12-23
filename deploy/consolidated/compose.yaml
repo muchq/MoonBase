@@ -151,7 +151,9 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.5'
+          # Every race's moves and every socket pass through here; its
+          # transport runs a thread pool, so a second half-core is usable.
+          cpus: '1.0'
           memory: 512M
     healthcheck:
       # Steady /health probe (#1307): verifies the container serves, and keeps
