@@ -1,8 +1,5 @@
 import Foundation
 
-/// What the race table screen decides, from the hub's view and who is
-/// looking: what to say, what the start button starts, when the typed word
-/// clears. RaceTableView only draws it.
 /// The next race as the viewer stands to it.
 enum RaceInvitation: Equatable {
     /// Someone else asked, and the viewer has not answered.
@@ -20,6 +17,9 @@ enum RaceInvitation: Equatable {
     }
 }
 
+/// What the race table screen decides, from the hub's view and who is
+/// looking: what to say, what the start button starts, when the typed word
+/// clears. RaceTableView only draws it.
 struct RaceTable {
     let view: WordchainView
     let viewer: String
@@ -51,6 +51,12 @@ struct RaceTable {
         return .waiting(for: view.runners.filter { !$0.left }.map(\.playerId)
             .filter { !next.accepted.contains($0) && !next.declined.contains($0) })
     }
+
+    var askedForNextRace: Bool { view.nextRace?.askedBy == viewer }
+
+    /// The asker takes the invitation back; anyone else who accepted only
+    /// gives up their own place in it.
+    var withdrawLabel: String { askedForNextRace ? "Cancel" : "Sit this one out" }
 
     /// Told to a player who was waiting when the invitation went and no
     /// race came of it.

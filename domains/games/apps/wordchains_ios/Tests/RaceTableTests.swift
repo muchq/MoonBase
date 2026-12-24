@@ -104,6 +104,15 @@ final class RaceTableTests: XCTestCase {
         XCTAssertEqual(table(asked(gone, accepted: ["bob"]), viewer: "bob").invitation, .waiting(for: ["alice"]))
     }
 
+    // Only the asker's withdrawal ends the invitation; the others are sat out.
+    func testOnlyWhoAskedCanCancelTheInvitation() {
+        let invited = asked(pair + [runner("cy")], accepted: ["bob", "alice"])
+        XCTAssertTrue(table(invited, viewer: "bob").askedForNextRace)
+        XCTAssertEqual(table(invited, viewer: "bob").withdrawLabel, "Cancel")
+        XCTAssertFalse(table(invited).askedForNextRace)
+        XCTAssertEqual(table(invited).withdrawLabel, "Sit this one out")
+    }
+
     // The invitation takes the hint's place.
     func testAnInvitationSilencesTheHint() {
         XCTAssertNil(table(asked(pair, accepted: ["bob"])).hint)
