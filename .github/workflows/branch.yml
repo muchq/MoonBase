@@ -118,6 +118,8 @@ jobs:
         run: ./scripts/test-require-ios-sdk
       - name: Test warm-xcode
         run: ./scripts/test-warm-xcode
+      - name: Test ui-failure-attachments
+        run: ./scripts/test-ui-failure-attachments
 
   # The workflows themselves (#1061): actionlint, with shellcheck over every
   # run block in the shell the workflow declares. Its own job so it never

@@ -1,0 +1,48 @@
+#!/bin/bash
+# scripts/ui-failure-attachments against a manifest and log shaped like Xcode's.
+set -euo pipefail
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+mkdir "$WORK/in"
+echo screen > "$WORK/in/A.png"
+echo tree > "$WORK/in/B.txt"
+echo passed > "$WORK/in/C.png"
+echo prefix > "$WORK/in/D.png"
+cat > "$WORK/in/manifest.json" <<'JSON'
+[
+  {"testIdentifier": "SettingsUITests/testMenu()", "attachments": [
+    {"exportedFileName": "A.png", "suggestedHumanReadableName": "Screenshot 1/2.png"},
+    {"exportedFileName": "B.txt", "suggestedHumanReadableName": "App UI hierarchy.txt"}]},
+  {"testIdentifier": "SettingsUITests/testOther()", "attachments": [
+    {"exportedFileName": "C.png", "suggestedHumanReadableName": "Screenshot.png"}]},
+  {"testIdentifier": "SettingsUITests/testMenuToo()", "attachments": [
+    {"exportedFileName": "D.png", "suggestedHumanReadableName": "Screenshot.png"}]},
+  {"testIdentifier": "SettingsUITests/testNothing()"}
+]
+JSON
+
+expect() {
+  local actual
+  actual=$(cd "$WORK/out" && find . -type f | sort)
+  if [ "$actual" != "$1" ]; then
+    printf 'FAIL: %s: expected\n%s\ngot\n%s\n' "$2" "$1" "$actual" >&2
+    exit 1
+  fi
+  echo "ok: $2"
+}
+
+cat > "$WORK/failed.log" <<'LOG'
+Test Case '-[lib_PodcastsUITestLib.SettingsUITests testMenu]' failed (33.271 seconds).
+Test Case '-[lib_PodcastsUITestLib.SettingsUITests testMenu]' failed (31.002 seconds).
+Test Case '-[lib_PodcastsUITestLib.SettingsUITests testMenuToo]' passed (3.000 seconds).
+Test Case '-[lib_PodcastsUITestLib.SettingsUITests testNothing]' failed (1.000 seconds).
+LOG
+"$REPO/scripts/ui-failure-attachments" "$WORK/in" "$WORK/failed.log" "$WORK/out"
+expect './SettingsUITests-testMenu/A-Screenshot_1_2.png
+./SettingsUITests-testMenu/B-App_UI_hierarchy.txt' 'only the failed tests, named for what they are'
+
+rm -r "$WORK/out"
+grep passed "$WORK/failed.log" > "$WORK/passed.log"
+"$REPO/scripts/ui-failure-attachments" "$WORK/in" "$WORK/passed.log" "$WORK/out"
+expect '' 'nothing when every test passed'
