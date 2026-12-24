@@ -425,6 +425,41 @@ final class SettingsUITests: XCTestCase {
         }
     }
 
+    func testProbeRedraw() {
+        let end = Date.now.addingTimeInterval(36 * 60)
+        let app = launch(["-demoRedraw"])
+        chooseBackground(app, "Deep Space")
+        while Date.now < end {
+            print("PROBE cycle")
+            openMenu(app, "Settings")
+            openSetting(app, "settings-appearance")
+            app.closeSettings()
+        }
+    }
+
+    func testProbeSteps() {
+        let end = Date.now.addingTimeInterval(36 * 60)
+        let app = launch()
+        while Date.now < end {
+            print("PROBE cycle")
+            chooseBackground(app, "None")
+            chooseBackground(app, "Deep Space")
+            chooseAppearance(app, "Dark")
+            chooseAppearance(app, "Light")
+        }
+    }
+
+    func testProbeLaunch() {
+        let end = Date.now.addingTimeInterval(36 * 60)
+        while Date.now < end {
+            print("PROBE cycle")
+            let app = launch()
+            chooseBackground(app, "Deep Space")
+            openMenu(app, "Settings")
+            openSetting(app, "settings-appearance")
+        }
+    }
+
     func testReduceMotionHoldsAnimationsStill() {
         let app = launch(["-reduceMotion"])
         chooseBackground(app, "Deep Space")

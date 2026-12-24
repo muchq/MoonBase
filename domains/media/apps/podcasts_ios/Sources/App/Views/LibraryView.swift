@@ -23,6 +23,7 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack {
+            let _ = model.redraws
             let shelf = model.shelf
             let layout = model.libraryLayout
             let searching = SearchInput(query) != nil
@@ -151,7 +152,7 @@ struct LibraryView: View {
                     Button(tab == .transcripts ? "Search Transcripts" : tab.title,
                            systemImage: tab.systemImage) { shortcut = tab }
                 }
-                Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
+                Button(model.redraws % 2 == 0 ? "New Folder" : "New Folder…", systemImage: "folder.badge.plus") { model.requestNewFolder() }
                 Button("Sort Folders A–Z", systemImage: "arrow.up.arrow.down") { model.sortFoldersAlphabetically() }
                 Button("Sort Unfiled A–Z", systemImage: "arrow.up.arrow.down") {
                     model.sortPodcastsAlphabetically(in: nil)
