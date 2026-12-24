@@ -34,9 +34,9 @@ struct Adapter<wordchain_race::Table> {
   static constexpr bool kOpenStartsAGame = true;
 
   static constexpr std::string_view kCommandSeries = "wordchain_commands";
-  static constexpr std::array<std::string_view, 8> kCommands = {
-      "createGame", "createInviteRace", "joinGame", "startGame", "leaveGame", "play", "retract",
-      "seek"};
+  static constexpr std::array<std::string_view, 9> kCommands = {
+      "createGame", "createInviteRace", "joinGame", "startGame", "declineRace",
+      "leaveGame",  "play",             "retract",  "seek"};
   static constexpr std::string_view kEventSeries = "wordchain_events";
   static constexpr std::array<std::string_view, 6> kEvents = {
       "gameJoined", "gameState", "gameCreated", "gameStarted", "gameEnded", "gameLeft"};
@@ -118,6 +118,7 @@ struct Adapter<wordchain_race::Table> {
   static absl::StatusOr<wordchain_race::Table> Deserialize(const std::string& stored);
   static bool IsBot(std::string_view) { return false; }
 
+  /// Practice races on at once; company has to agree (Table::wantNext).
   static absl::StatusOr<wordchain_race::Table> Next(const wordchain_race::Table& table,
                                                     const Start& start,
                                                     const MoveContext& context);
@@ -126,10 +127,11 @@ struct Adapter<wordchain_race::Table> {
   }
 
   static bool FlagDue(const wordchain_race::Table& table, int64_t now_ms) {
-    return !table.isOver() && table.race().timeUp(now_ms);
+    return !table.isOver() && (table.race().timeUp(now_ms) || table.nextRaceDue(now_ms));
   }
   static absl::StatusOr<wordchain_race::Table> Flag(const wordchain_race::Table& table,
                                                     int64_t now_ms) {
+    if (table.nextRace().has_value()) return table.settleNext(now_ms);
     return table.inRace(
         [now_ms](const wordchain_race::Race& race) { return race.expire(now_ms); });
   }

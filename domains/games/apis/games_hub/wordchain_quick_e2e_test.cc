@@ -103,6 +103,7 @@ WordchainView Opened(const WordchainView& actual, const std::vector<std::string>
   view.target = actual.target;
   view.par = actual.par;
   view.lexicon = "enable";
+  view.firstFinishWins = true;
   view.startedAtMs = opened_ms + 3000;
   view.deadlineMs = opened_ms + 3000 + 180'000;
   for (const std::string& seat : seats) view.runners.push_back(Runner(seat, seat == viewer));
@@ -246,6 +247,14 @@ TEST_F(QuickRaceFixture, TwoSeeksMeetAndTheRaceStartsByItselfThreeSecondsLater) 
   EXPECT_EQ(ReasonOf(bob->stream), "between races");
 
   ASSERT_TRUE(bob->stream.Send(Start()).ok());
+  for (Seat* seat : {&*ann, &*bob}) {
+    auto asked = NextView(*seat);
+    ASSERT_TRUE(asked.has_value());
+    EXPECT_EQ(asked->phase, "over");
+    ASSERT_TRUE(asked->nextRace.has_value());
+    EXPECT_EQ(asked->nextRace->askedBy, bob->player_id);
+  }
+  ASSERT_TRUE(ann->stream.Send(Start()).ok());
   for (Seat* seat : {&*ann, &*bob}) {
     auto rematch = NextView(*seat);
     ASSERT_TRUE(rematch.has_value());

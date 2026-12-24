@@ -2121,6 +2121,7 @@ TEST_F(GamesHubStreamFixture, BuildingAHandlerDeclaresEveryCounterSeriesAtZero) 
       {"wordchain_commands", {{"command", "createInviteRace"}}},
       {"wordchain_commands", {{"command", "joinGame"}}},
       {"wordchain_commands", {{"command", "startGame"}}},
+      {"wordchain_commands", {{"command", "declineRace"}}},
       {"wordchain_commands", {{"command", "leaveGame"}}},
       {"wordchain_commands", {{"command", "play"}}},
       {"wordchain_commands", {{"command", "retract"}}},

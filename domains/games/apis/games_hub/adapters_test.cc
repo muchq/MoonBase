@@ -390,6 +390,19 @@ TEST(Capabilities, TheClockSweepFindsEveryClockedTableAndNoOther) {
   EXPECT_FALSE(FlagDue(go_table, 59'999));
   EXPECT_TRUE(FlagDue(go_table, 60'000));
 
+  // Between races nothing runs until someone asks for the next.
+  const wordchain_race::Puzzle puzzle{"cold", "warm", 5, "test", {}};
+  auto raced = wordchain_race::Table::open({"ann", "bo"}, puzzle, 0, 60'000);
+  ASSERT_TRUE(raced.ok());
+  EXPECT_TRUE(ClockRunning(HostedState(*raced)));
+  raced = raced->inRace([](const wordchain_race::Race& race) { return race.expire(60'000); });
+  ASSERT_TRUE(raced.ok());
+  EXPECT_FALSE(ClockRunning(HostedState(*raced)));
+  raced = raced->wantNext(0, puzzle, 60'000, 60'000);
+  ASSERT_TRUE(raced.ok());
+  EXPECT_TRUE(ClockRunning(HostedState(*raced)));
+  EXPECT_TRUE(FlagDue(HostedState(*raced), 60'000 + wordchain_race::kNextRaceWaitMs));
+
   const std::optional<HostedState> castle = HostedState(DealCastle());
   EXPECT_FALSE(ClockRunning(castle));
   EXPECT_FALSE(FlagDue(castle, 1'000'000));

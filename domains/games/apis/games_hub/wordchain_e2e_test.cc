@@ -76,6 +76,10 @@ GameCommands Leave() {
   return Wordchain(WordchainMove::FromLeavegame(moonbase::games::LeaveGame{}));
 }
 
+GameCommands Decline() {
+  return Wordchain(WordchainMove::FromDeclinerace(moonbase::games::WordchainDeclineRace{}));
+}
+
 std::optional<WordchainUpdate> ReceiveWordchain(moonbase::games::PlayClientStream& stream,
                                                 const std::string& wanted,
                                                 std::chrono::milliseconds budget = kReceiveBudget) {
@@ -133,6 +137,18 @@ class WordchainFixture : public GamesHubStreamFixture {
       if (!ReceiveWordchain(seat.stream, "gameStarted").has_value()) return std::nullopt;
     }
     if (!ReadViews(started)) return std::nullopt;
+    return started;
+  }
+
+  // A table whose first race the clock ended, every seat having heard so.
+  std::optional<Started> BetweenRaces(int seats = 2) {
+    auto started = StartedTable(seats);
+    if (!started.has_value()) return std::nullopt;
+    now_ms_ += 180'000;
+    if (hub_->SweepClocksOnce() != 1) return std::nullopt;
+    for (Seat& seat : started->table.seats) {
+      if (!ReceiveWordchain(seat.stream, "gameEnded").has_value()) return std::nullopt;
+    }
     return started;
   }
 
@@ -466,23 +482,153 @@ TEST(WordchainView, ARaceWithoutALadderShowsNoSolution) {
   }
 }
 
-TEST_F(WordchainFixture, StartingAgainAfterARaceRunsTheNextOne) {
-  auto started = StartedTable();
+// MARK: Agreeing to the next race
+
+TEST_F(WordchainFixture, OnePlayersStartAsksForTheNextRaceAndKeepsTheResult) {
+  CaptureEvents();
+  auto started = BetweenRaces();
   ASSERT_TRUE(started.has_value());
-  now_ms_ += 180'000;
-  ASSERT_EQ(hub_->SweepClocksOnce(), 1);
-  for (Seat& seat : started->table.seats) {
-    ASSERT_TRUE(ReceiveWordchain(seat.stream, "gameEnded").has_value());
-  }
+  const std::size_t recorded = GameLines().size();
+  const std::string ann = started->table.seats[0].player_id;
   ASSERT_TRUE(started->table.seats[0].stream.Send(Start(5)).ok());
-  for (Seat& seat : started->table.seats) {
-    auto state = ReceiveWordchain(seat.stream, "gameState");
-    ASSERT_TRUE(state.has_value());
-    const WordchainView& view = state->as_gameState_or_null()->view;
+  ASSERT_TRUE(ReadViews(*started));
+  for (const WordchainView& view : started->views) {
+    EXPECT_EQ(view.phase, "over");
+    EXPECT_TRUE(view.result.has_value());
+    EXPECT_EQ(view.racesPlayed, 1);
+    ASSERT_TRUE(view.nextRace.has_value());
+    EXPECT_EQ(view.nextRace->askedBy, ann);
+    EXPECT_EQ(view.nextRace->letters, 5);
+    EXPECT_EQ(view.nextRace->seconds, 180);
+    EXPECT_EQ(view.nextRace->expiresAtMs, now_ms_.load() + 30'000);
+    EXPECT_EQ(view.nextRace->accepted, (std::vector<std::string>{ann}));
+    EXPECT_TRUE(view.nextRace->declined.empty());
+  }
+  EXPECT_EQ(GameLines().size(), recorded);
+}
+
+TEST_F(WordchainFixture, TheOtherPlayersStartAgreesAndTheRaceCountsDown) {
+  CaptureEvents();
+  auto started = BetweenRaces();
+  ASSERT_TRUE(started.has_value());
+  const std::size_t recorded = GameLines().size();
+  ASSERT_TRUE(started->table.seats[0].stream.Send(Start(5)).ok());
+  ASSERT_TRUE(ReadViews(*started));
+  // The asker's letters stand.
+  ASSERT_TRUE(started->table.seats[1].stream.Send(Start(3)).ok());
+  ASSERT_TRUE(ReadViews(*started));
+  for (const WordchainView& view : started->views) {
     EXPECT_EQ(view.phase, "racing");
     EXPECT_EQ(view.racesPlayed, 1);
     EXPECT_EQ(view.start->size(), 5u);
+    EXPECT_FALSE(view.nextRace.has_value());
+    EXPECT_EQ(view.startedAtMs, now_ms_.load() + 3000);
   }
+  const std::vector<std::string> lines = GameLines();
+  ASSERT_EQ(lines.size(), recorded + 1);
+  EXPECT_NE(lines.back().find(R"("event":"game_started")"), std::string::npos) << lines.back();
+}
+
+TEST_F(WordchainFixture, NotNowKeepsTheResultAndEndsTheInvitation) {
+  auto started = BetweenRaces();
+  ASSERT_TRUE(started.has_value());
+  // From the player asked, and from the asker thinking better of it.
+  for (int decliner : {1, 0}) {
+    ASSERT_TRUE(started->table.seats[0].stream.Send(Start()).ok());
+    ASSERT_TRUE(ReadViews(*started));
+    ASSERT_TRUE(started->views[1].nextRace.has_value());
+    ASSERT_TRUE(started->table.seats[decliner].stream.Send(Decline()).ok());
+    ASSERT_TRUE(ReadViews(*started));
+    for (const WordchainView& view : started->views) {
+      EXPECT_EQ(view.phase, "over");
+      EXPECT_FALSE(view.nextRace.has_value());
+    }
+  }
+}
+
+TEST_F(WordchainFixture, DecliningWithNothingAskedIsRefusedInBand) {
+  auto started = BetweenRaces();
+  ASSERT_TRUE(started.has_value());
+  ASSERT_TRUE(started->table.seats[1].stream.Send(Decline()).ok());
+  auto refused = ReceiveCase(started->table.seats[1].stream, "commandRejected");
+  ASSERT_TRUE(refused.has_value());
+  EXPECT_EQ(refused->as_commandRejected_or_null()->reason, "nobody has asked for a race");
+}
+
+TEST_F(WordchainFixture, ALeaveEndsTheInvitation) {
+  auto started = BetweenRaces(3);
+  ASSERT_TRUE(started.has_value());
+  ASSERT_TRUE(started->table.seats[0].stream.Send(Start()).ok());
+  ASSERT_TRUE(ReadViews(*started));
+  ASSERT_TRUE(started->views[1].nextRace.has_value());
+  ASSERT_TRUE(started->table.seats[2].stream.Send(Leave()).ok());
+  auto after = ReceiveWordchain(started->table.seats[1].stream, "gameState");
+  ASSERT_TRUE(after.has_value());
+  EXPECT_EQ(after->as_gameState_or_null()->view.phase, "over");
+  EXPECT_FALSE(after->as_gameState_or_null()->view.nextRace.has_value());
+}
+
+TEST_F(WordchainFixture, TheSweepEndsAnInvitationNobodyAnswered) {
+  auto started = BetweenRaces();
+  ASSERT_TRUE(started.has_value());
+  ASSERT_TRUE(started->table.seats[0].stream.Send(Start()).ok());
+  ASSERT_TRUE(ReadViews(*started));
+  now_ms_ += 29'999;
+  EXPECT_EQ(hub_->SweepClocksOnce(), 0);
+  now_ms_ += 1;
+  EXPECT_EQ(hub_->SweepClocksOnce(), 1);
+  ASSERT_TRUE(ReadViews(*started));
+  EXPECT_EQ(started->views[0].phase, "over");
+  EXPECT_FALSE(started->views[0].nextRace.has_value());
+}
+
+TEST_F(WordchainFixture, TheSweepStartsTheRaceForThoseInAndTheRestSitOutUncredited) {
+  auto started = BetweenRaces(3);
+  ASSERT_TRUE(started.has_value());
+  const std::string cy = started->table.seats[2].player_id;
+  for (int seat : {0, 1}) {
+    ASSERT_TRUE(started->table.seats[seat].stream.Send(Start()).ok());
+    ASSERT_TRUE(ReadViews(*started));
+    ASSERT_EQ(started->views[2].phase, "over");
+  }
+  const int played = PlayedAndWon(started->table.room_id).first;
+  now_ms_ += 30'000;
+  ASSERT_EQ(hub_->SweepClocksOnce(), 1);
+  ASSERT_TRUE(ReadViews(*started));
+  EXPECT_EQ(started->views[2].phase, "racing");
+  EXPECT_EQ(RunnerOf(started->views[0], cy).sittingOut, true);
+  EXPECT_FALSE(RunnerOf(started->views[0], started->table.seats[0].player_id)
+                   .sittingOut.has_value());
+
+  now_ms_ += 3000;
+  ASSERT_TRUE(started->table.seats[2].stream.Send(Play(Solution(started->views[2])[1])).ok());
+  auto refused = ReceiveCase(started->table.seats[2].stream, "commandRejected");
+  ASSERT_TRUE(refused.has_value());
+  EXPECT_EQ(refused->as_commandRejected_or_null()->reason, "you're sitting this race out");
+
+  now_ms_ += 180'000;
+  ASSERT_EQ(hub_->SweepClocksOnce(), 1);
+  EXPECT_EQ(PlayedAndWon(started->table.room_id).first, played + 2);
+}
+
+TEST_F(WordchainFixture, AnInvitationSurvivesItsHub) {
+  auto started = BetweenRaces();
+  ASSERT_TRUE(started.has_value());
+  ASSERT_TRUE(started->table.seats[0].stream.Send(Start()).ok());
+  ASSERT_TRUE(ReadViews(*started));
+  auto row = store_->LoadGame(started->table.room_id, started->table.game_id);
+  ASSERT_TRUE(row.ok() && row->has_value() && (*row)->state.has_value());
+  using A = Adapter<wordchain_race::Table>;
+  auto stored = A::Deserialize(A::Serialize(std::get<wordchain_race::Table>(*(*row)->state)));
+  ASSERT_TRUE(stored.ok()) << stored.status();
+  ASSERT_TRUE(stored->nextRace().has_value());
+  EXPECT_TRUE(A::FlagDue(*stored, now_ms_.load() + 30'000));
+}
+
+TEST_F(WordchainFixture, AViewSaysWhetherTheFirstFinishWins) {
+  auto started = StartedTable();
+  ASSERT_TRUE(started.has_value());
+  EXPECT_EQ(started->views[0].firstFinishWins, false);
 }
 
 TEST_F(WordchainFixture, ALeaveDownToOneClosesTheTable) {
