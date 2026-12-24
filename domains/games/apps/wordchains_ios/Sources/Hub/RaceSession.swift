@@ -310,6 +310,8 @@ final class RaceSession {
 
     func start(letters: Int) { transport.send(.wordchain(.startGame(letters: letters))) }
 
+    func declineRace() { transport.send(.wordchain(.declineRace)) }
+
     /// Whether the submission was handled and the editor can clear it.
     @discardableResult
     func play(_ typed: String) -> Bool {
