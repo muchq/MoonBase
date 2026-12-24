@@ -487,9 +487,11 @@ final class ThumbPianoTests: XCTestCase {
         XCTAssertGreaterThan(pipes[65], pipes[40] - 15, "the pipes aren't cut off")
     }
 
-    /// The nine drawbars, 16′ to 1′, each stand clear of the gaps between them.
+    /// The nine drawbars, 16′ to 1′, each stand clear of the gaps between
+    /// them. Measured late in the hold, once the percussion, which shares the
+    /// third harmonic's pitch, has died away.
     func testTheRockOrganHasNineDrawbars() {
-        let x = Array(strike(.rockOrgan, 262, seconds: 0.5)[8820...])
+        let x = Array(strike(.rockOrgan, 262, seconds: 0.5)[17_640...])
         let gaps = [2.5, 3.5, 7, 9].map { energy(x, at: 262 * $0) }.max()!
         for drawbar in [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8] {
             XCTAssertGreaterThan(energy(x, at: 262 * drawbar), 4 * gaps, "drawbar × \(drawbar)")
