@@ -121,7 +121,7 @@ jobs:
       - name: Run podcasts UI tests with bazel
         env:
           MEASURE: ${{ inputs.measure }}
-          HOGS: "3"
+          HOGS: "1"
           TEST: ${{ inputs.test }}
           ITERATIONS: ${{ inputs.iterations || '1' }}
         run: |
