@@ -562,6 +562,26 @@ TEST(NextRace, AnAnswerPastTheDeadlineAsksAfresh) {
   EXPECT_EQ(asked.nextRace()->asked_by, "bob");
 }
 
+// A tap that lands once the invitation is due finds the table as the sweep
+// would have left it.
+TEST(NextRace, AnAnswerPastTheDeadlineFindsTheRaceTheSweepWouldStart) {
+  const int64_t due = kAsked + kNextRaceWaitMs;
+  const Table agreed = Want(Want(Between({"ann", "bob", "cy"}), 0), 1);
+  for (const Table& late : {Want(agreed, 2, due), Want(agreed, 1, due), Decline(agreed, 2, due)}) {
+    EXPECT_FALSE(late.race().isOver());
+    EXPECT_FALSE(late.nextRace().has_value());
+    EXPECT_TRUE(late.race().runners()[2].sitting_out);
+    EXPECT_EQ(late.race().startedMs(), due + kNextRaceCountdownMs);
+  }
+}
+
+TEST(NextRace, ANotNowPastTheDeadlineEndsTheInvitation) {
+  const int64_t due = kAsked + kNextRaceWaitMs;
+  const Table late = Decline(Want(Between({"ann", "bob", "cy"}), 0), 1, due);
+  EXPECT_TRUE(late.race().isOver());
+  EXPECT_FALSE(late.nextRace().has_value());
+}
+
 TEST(NextRace, IsOnlyAskedBetweenRacesAndDeclinedWhileAsked) {
   EXPECT_FALSE(OpenTable().wantNext(0, kPuzzle, kAsked, kMinute).ok());
   EXPECT_FALSE(Between().declineNext(0, kAsked).ok());

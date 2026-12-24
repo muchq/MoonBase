@@ -78,8 +78,12 @@ TEST(TableSerde, HeadsUpResultsAndRematchesKeepTheFirstFinishRule) {
   auto back = deserializeTable(serializeTable(*over));
   ASSERT_TRUE(back.ok()) << back.status();
   ExpectSame(*back, *over);
-  auto rematch = back->next(kPuzzle, kT0 + 60'000, 60'000);
-  ASSERT_TRUE(rematch.ok());
+  // A heads-up rematch is asked for and agreed to, as the hub starts one.
+  auto asked = back->wantNext(0, kPuzzle, kT0 + 60'000, 60'000);
+  ASSERT_TRUE(asked.ok()) << asked.status();
+  auto rematch = asked->wantNext(1, kPuzzle, kT0 + 61'000, 60'000);
+  ASSERT_TRUE(rematch.ok()) << rematch.status();
+  ASSERT_FALSE(rematch->race().isOver());
   EXPECT_TRUE(rematch->race().firstFinishWins());
 }
 

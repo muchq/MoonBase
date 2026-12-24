@@ -209,6 +209,9 @@ class Table {
   [[nodiscard]] absl::StatusOr<Table> wantNext(int seat, Puzzle puzzle, int64_t now_ms,
                                                int64_t duration_ms) const;
   /// The runner at `seat` is out of the race asked; the asker's ends it.
+  /// Past the deadline, either answer finds the invitation settled as the
+  /// sweep would settle it; a race that starts stands, and a want made
+  /// after an invitation lapsed asks afresh.
   [[nodiscard]] absl::StatusOr<Table> declineNext(int seat, int64_t now_ms) const;
   /// An invitation past its deadline, which settleNext closes.
   [[nodiscard]] bool nextRaceDue(int64_t now_ms) const;

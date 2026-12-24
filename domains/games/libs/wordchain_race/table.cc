@@ -353,8 +353,13 @@ absl::StatusOr<Table> Table::wantNext(int seat, Puzzle puzzle, int64_t now_ms,
   if (seat < 0 || seat >= static_cast<int>(players.size())) {
     return absl::InvalidArgumentError("no such runner");
   }
+  if (nextRaceDue(now_ms)) {
+    auto lapsed = settleNext(now_ms);
+    if (!lapsed.ok() || !lapsed->race_.isOver()) return lapsed;
+    return lapsed->wantNext(seat, std::move(puzzle), now_ms, duration_ms);
+  }
   const std::string& id = players[seat];
-  if (!next_race_.has_value() || nextRaceDue(now_ms)) {
+  if (!next_race_.has_value()) {
     return settled(NextRace{std::move(puzzle), duration_ms, now_ms + kNextRaceWaitMs, id, {id}, {}},
                    now_ms);
   }
@@ -370,6 +375,7 @@ absl::StatusOr<Table> Table::declineNext(int seat, int64_t now_ms) const {
   if (seat < 0 || seat >= static_cast<int>(players.size())) {
     return absl::InvalidArgumentError("no such runner");
   }
+  if (nextRaceDue(now_ms)) return settleNext(now_ms);
   const std::string& id = players[seat];
   if (id == next_race_->asked_by) return Table(race_, score_sheet_, false, false);
   NextRace answered = *next_race_;
