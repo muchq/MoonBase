@@ -108,7 +108,9 @@ struct RaceLobbyView: View {
         ScrollView {
             VStack(spacing: Theme.sectionSpacing) {
                 status
-                if let room = session.state.room {
+                if session.connection == .outdated {
+                    updateCard
+                } else if let room = session.state.room {
                     roomCard(room)
                 } else {
                     noRoomCard
@@ -142,6 +144,8 @@ struct RaceLobbyView: View {
                 Text(reason).font(Theme.captionFont).foregroundStyle(Theme.errorRed)
                 Button("Try again") { session.connect() }
             }
+        case .outdated:
+            EmptyView()
         }
     }
 
@@ -153,8 +157,31 @@ struct RaceLobbyView: View {
         if ProcessInfo.processInfo.arguments.contains("-raceRoomUITest") {
             return RaceRoomUITestTransport()
         }
+        if ProcessInfo.processInfo.arguments.contains("-raceOutdatedUITest") {
+            return RaceRoomUITestTransport(outdated: true)
+        }
         #endif
         return HubSocket()
+    }
+
+    private var updateCard: some View {
+        VStack(spacing: 14) {
+            Text("Update Word Chains to race")
+                .font(Theme.headlineFont)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("race-update")
+            Text("Races need a newer version of the app. Everything else still works.")
+                .font(Theme.bodyFont)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Link(destination: AppStore.page) {
+                Text("Update in the App Store").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PrimaryActionStyle())
+            .accessibilityIdentifier("race-update-link")
+        }
+        .frame(maxWidth: .infinity)
+        .cardStyle()
     }
 
     private var noRoomCard: some View {

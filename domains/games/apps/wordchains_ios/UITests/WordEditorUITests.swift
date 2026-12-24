@@ -259,6 +259,24 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["word-input"].appears(timeout: 10))
     }
 
+    func testAnAppTooOldToRaceIsSentToTheAppStore() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.wordchains")
+        app.launchArguments = ["-raceOutdatedUITest"]
+        app.launch()
+        let friends = app.buttons["Race friends"]
+        XCTAssertTrue(friends.appears(timeout: 30))
+        for _ in 0..<4 where !friends.isHittable { app.swipeUp() }
+        friends.tap()
+        XCTAssertTrue(app.staticTexts["race-update"].appears(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["race-update-link"].isHittable)
+        XCTAssertFalse(app.buttons["Quick race"].exists)
+        XCTAssertFalse(app.buttons["Create invite code"].exists)
+        capture("25-race-update")
+
+        app.buttons["race-back"].tap()
+        XCTAssertTrue(friends.appears(timeout: 5), "Back returns to the menu")
+    }
+
     func testQuickRaceKeepsTheNewestRungAndInputVisible() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.wordchains")
         app.launchArguments = ["-raceRoomUITest"]

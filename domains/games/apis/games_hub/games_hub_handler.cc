@@ -43,7 +43,9 @@ opal::Outcome<moonbase::games::GetSessionOutput> GamesHubHandler::GetSession(
     output.resumeToken = *std::move(resume);
   }
   // Counted once it is certain: a mint that failed is not one.
-  hub_->CountSessionMint(ClientTagOf(input.client));
+  const ClientTag client = ClientTagOf(input.client);
+  hub_->CountSessionMint(client);
+  if (client.client == "ios") output.minIosVersion = std::string(kMinIosVersion);
   return output;
 }
 

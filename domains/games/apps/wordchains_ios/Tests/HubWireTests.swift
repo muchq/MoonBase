@@ -205,6 +205,8 @@ final class HubWireTests: XCTestCase {
     func testSessionMintIsReadFromItsJSON() throws {
         let session = try JSONDecoder().decode(HubSession.self, from: Data(#"{"playerId":"p","ticket":"t","resumeToken":"r"}"#.utf8))
         XCTAssertEqual(session, HubSession(playerId: "p", ticket: "t", resumeToken: "r"))
+        let limited = try JSONDecoder().decode(HubSession.self, from: Data(#"{"minIosVersion":"1.0.17","playerId":"p","resumeToken":"r","ticket":"t"}"#.utf8))
+        XCTAssertEqual(limited.minIosVersion, "1.0.17")
     }
 
     // The resume token is the player: a mint offers it when there is one,

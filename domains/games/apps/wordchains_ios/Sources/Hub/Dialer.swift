@@ -40,10 +40,15 @@ struct Dialer {
     /// When the live connection was admitted; one that holds for
     /// ReconnectPolicy.stable has proven itself, and its drop starts over.
     private var admittedAt: Date?
+    /// The hub took this app in since the last disconnect.
+    private var entered = false
+    private let version: String?
     private let jitter: () -> Double
     private let now: () -> Date
 
-    init(jitter: @escaping () -> Double = { Double.random(in: 0..<1) }, now: @escaping () -> Date = Date.init) {
+    init(version: String? = nil, jitter: @escaping () -> Double = { Double.random(in: 0..<1) },
+         now: @escaping () -> Date = Date.init) {
+        self.version = version
         self.jitter = jitter
         self.now = now
     }
@@ -76,14 +81,26 @@ struct Dialer {
 
     mutating func disconnect() -> [Effect] {
         phase = .idle
+        entered = false
         _ = next()
         return [.hangUp, .status(.idle)]
+    }
+
+    /// The mint answered, with the oldest app version the hub races with. An
+    /// older app is stopped at the door; one already in finishes its race,
+    /// however often its connection drops.
+    mutating func minted(_ gen: Int, minimum: String?) -> [Effect] {
+        guard isCurrent(gen), !entered, AppVersion.isOlder(version, than: minimum) else { return [] }
+        phase = .lost
+        _ = next()
+        return [.hangUp, .status(.outdated)]
     }
 
     /// The hub's sessionReady: admission, not an open socket, is progress.
     mutating func admitted(_ gen: Int) -> [Effect] {
         guard isCurrent(gen), phase == .dialing else { return [] }
         admittedAt = now()
+        entered = true
         return [.status(.connected)]
     }
 

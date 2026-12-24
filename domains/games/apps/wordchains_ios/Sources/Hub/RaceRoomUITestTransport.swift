@@ -6,6 +6,8 @@ import Foundation
 final class RaceRoomUITestTransport: HubTransport {
     var events: HubTransportEvents?
 
+    /// As if the hub's minimum were above this build.
+    private let outdated: Bool
     private let viewer = "rowan"
     private let friend = "alex"
     private let roomCode = "AB12"
@@ -20,7 +22,13 @@ final class RaceRoomUITestTransport: HubTransport {
     private var askedBy: String?
     private let quickRungs = ["cord", "card", "ward", "word", "wore", "worn", "warn"]
 
+    init(outdated: Bool = false) { self.outdated = outdated }
+
     func connect() {
+        if outdated {
+            events?.status(.outdated)
+            return
+        }
         events?.status(.connected)
         events?.frame(.sessionReady(SessionReady(playerId: viewer, roomId: nil)))
     }

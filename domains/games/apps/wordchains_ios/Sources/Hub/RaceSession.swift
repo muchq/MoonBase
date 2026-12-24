@@ -105,6 +105,8 @@ enum HubConnection: Equatable {
     case connected
     /// The hub refused the stream, or reconnecting gave up.
     case lost(String)
+    /// This app is older than the hub races with: only an update helps.
+    case outdated
 }
 
 /// How a transport reports back to its session.
@@ -218,6 +220,8 @@ final class RaceSession {
             break
         case .idle, .lost:
             transport.connect()
+        case .outdated:
+            finishLeaving()
         }
     }
 
