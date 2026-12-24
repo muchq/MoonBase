@@ -663,6 +663,26 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertEqual(bestPath.buttons.count, shortest.count)
         for _ in 0..<4 where !bestPath.isHittable { app.swipeUp() }
         capture("27-daily-best-path")
+
+        // The saved result, opened again from the menu, offers it too.
+        let back = app.buttons["Back to Menu"]
+        for _ in 0..<4 where !back.isHittable { app.swipeUp() }
+        back.tap()
+        let daily = app.buttons["Daily Challenge"]
+        XCTAssertTrue(daily.appears(timeout: 5))
+        daily.tap()
+        let hard = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Hard")).firstMatch
+        for _ in 0..<4 where !hard.isHittable { app.swipeUp() }
+        hard.tap()
+        let viewResult = app.buttons["View Result"]
+        for _ in 0..<4 where !viewResult.isHittable { app.swipeUp() }
+        viewResult.tap()
+        XCTAssertTrue(show.appears(timeout: 5), "the saved result offers the best path")
+        XCTAssertFalse(bestPath.exists)
+        for _ in 0..<4 where !show.isHittable { app.swipeUp() }
+        show.tap()
+        XCTAssertTrue(bestPath.appears(timeout: 5))
+        XCTAssertEqual(bestPath.buttons.count, shortest.count)
     }
 
     func testQuickPlayResultsCanReturnToTheMenu() {
