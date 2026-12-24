@@ -121,6 +121,7 @@ jobs:
       - name: Run podcasts UI tests with bazel
         env:
           MEASURE: ${{ inputs.measure }}
+          HOGS: "0"
           TEST: ${{ inputs.test }}
           ITERATIONS: ${{ inputs.iterations || '1' }}
         run: |
@@ -139,6 +140,7 @@ jobs:
           else
             filter=-BackgroundCostUITests
           fi
+          for _ in $(seq 1 "$HOGS"); do yes > /dev/null & done
           bazel test //domains/media/apps/podcasts_ios:PodcastsUITests \
             --test_filter="$filter" \
             "${args[@]}" \
@@ -147,6 +149,13 @@ jobs:
             --ios_minimum_os=26.0 \
             --ios_simulator_device="iPhone 17" \
             --ios_simulator_version=26.5
+
+      - name: Probe log
+        if: ${{ !cancelled() }}
+        run: |
+          pkill yes || true
+          xcrun simctl spawn booted log show --last 3m --style compact \
+            --predicate 'eventMessage CONTAINS "PROBE" OR (process CONTAINS[c] "podcast" AND (eventMessage CONTAINS[c] "present" OR eventMessage CONTAINS[c] "menu"))' | tail -400
 
       # Saved even when tests fail: the first run is the one most likely to,
       # and clang writes each module atomically.

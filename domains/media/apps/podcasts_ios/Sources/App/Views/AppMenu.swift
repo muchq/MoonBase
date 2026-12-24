@@ -21,7 +21,7 @@ private struct AppMenu<Items: View>: ViewModifier {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button("Settings", systemImage: "gearshape") { model.showingSettings = true }
+                        Button("Settings", systemImage: "gearshape") { NSLog("PROBE settings tapped"); model.showingSettings = true }
                         Button("About", systemImage: "info.circle") { showingAbout = true }
                         Divider()
                         items

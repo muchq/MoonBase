@@ -411,6 +411,20 @@ final class SettingsUITests: XCTestCase {
         }
     }
 
+    func testProbe() {
+        let end = Date.now.addingTimeInterval(38 * 60)
+        let app = launch()
+        chooseBackground(app, "Deep Space")
+        var n = 0
+        while Date.now < end {
+            n += 1
+            print("PROBE cycle \(n)")
+            openMenu(app, "Settings")
+            openSetting(app, "settings-appearance")
+            app.closeSettings()
+        }
+    }
+
     func testReduceMotionHoldsAnimationsStill() {
         let app = launch(["-reduceMotion"])
         chooseBackground(app, "Deep Space")

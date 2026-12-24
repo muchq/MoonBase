@@ -43,7 +43,7 @@ struct AppTabs: View {
             if !shown.contains(model.selectedTab) { model.selectedTab = .podcasts }
         }
         .sheet(isPresented: $model.showingSettings) {
-            SettingsView().coversLibrary().preferredColorScheme(tabColorScheme)
+            SettingsView().onAppear { NSLog("PROBE sheet appeared") }.onDisappear { NSLog("PROBE sheet gone") }.coversLibrary().preferredColorScheme(tabColorScheme)
         }
     }
 

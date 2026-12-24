@@ -78,7 +78,7 @@ final class AppModel {
     }
     /// Settings is up. Presented over the tab bar, not from the library inside
     /// it, so the bar can be rebuilt under it.
-    var showingSettings = false
+    var showingSettings = false { didSet { NSLog("PROBE showingSettings \(oldValue) -> \(showingSettings)") } }
     /// Sheets up over the library; its animation holds still while any is.
     var sheets = 0
     /// `-demoRedraw`: bumped twice a second and read by the shelf grid, so it
