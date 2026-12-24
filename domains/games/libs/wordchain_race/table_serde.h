@@ -16,11 +16,15 @@ namespace wordchain_race {
 ///    "ladder":[w...] (a shortest ladder; absent for rows stored before
 ///    puzzles kept one)},
 ///    "runners":[{"id":playerId, "ladder":[w...], "finishedMs":n (absent
-///    until finished), "left":bool}...], "startedMs":n, "deadlineMs":n,
+///    until finished), "left":bool,
+///    "sittingOut":true (only then)}...], "startedMs":n, "deadlineMs":n,
 ///    "ending":"finished"|"timeout"|"leave" (absent in play),
 ///    "firstFinishWins":true (heads-up races only),
 ///    "scoreSheet":[{"winners":[playerId...] (empty for nobody), "ending":...}...],
-///    "closed":bool, "endedByClose":bool}
+///    "closed":bool, "endedByClose":bool,
+///    "nextRace":{"puzzle":{as above}, "durationMs":n, "expiresMs":n,
+///     "askedBy":playerId, "in":[playerId...], "out":[playerId...]} (only
+///     while an invitation stands)}
 [[nodiscard]] std::string serializeTable(const Table& table);
 [[nodiscard]] absl::StatusOr<Table> deserializeTable(const std::string& serialized);
 

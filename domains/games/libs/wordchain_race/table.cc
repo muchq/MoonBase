@@ -51,7 +51,34 @@ bool Holds(const Puzzle& puzzle, const Runner& runner, std::string_view word) {
 // The seats a table stays open with: its one, practising; two otherwise.
 std::size_t SeatsToStay(const Race& race) { return race.practice() ? 1 : 2; }
 
-bool Done(const Runner& runner) { return runner.left || runner.finished_ms.has_value(); }
+bool Done(const Runner& runner) {
+  return runner.left || runner.sitting_out || runner.finished_ms.has_value();
+}
+
+bool Has(const std::vector<std::string>& ids, std::string_view id) {
+  return std::find(ids.begin(), ids.end(), id) != ids.end();
+}
+
+// An invitation with an answer still owed by one of `players`.
+absl::Status CheckNextRace(const NextRace& next, const std::vector<std::string>& players) {
+  if (absl::Status s = CheckPuzzle(next.puzzle); !s.ok()) return s;
+  if (next.duration_ms <= 0) return absl::InvalidArgumentError("a race needs a clock");
+  if (!Has(next.in, next.asked_by)) {
+    return absl::InvalidArgumentError("whoever asks for a race is in it");
+  }
+  std::set<std::string> answered;
+  for (const auto* ids : {&next.in, &next.out}) {
+    for (const std::string& id : *ids) {
+      if (!Has(players, id) || !answered.insert(id).second) {
+        return absl::InvalidArgumentError("a seat answers once");
+      }
+    }
+  }
+  if (answered.size() >= players.size()) {
+    return absl::InvalidArgumentError("an answered invitation is settled");
+  }
+  return absl::OkStatus();
+}
 
 // Finishers before the rest; among finishers fewer words, then the earlier
 // finish; join order otherwise.
@@ -65,14 +92,18 @@ bool Ahead(const Runner& a, const Runner& b) {
 }  // namespace
 
 absl::StatusOr<Race> Race::open(std::vector<std::string> players, Puzzle puzzle, int64_t now_ms,
-                                int64_t duration_ms, int64_t start_delay_ms, bool first_finish_wins) {
+                                int64_t duration_ms, int64_t start_delay_ms, bool first_finish_wins,
+                                const std::vector<std::string>& sitting_out) {
   if (absl::Status s = CheckIds(players, 1); !s.ok()) return s;
   if (absl::Status s = CheckPuzzle(puzzle); !s.ok()) return s;
   if (duration_ms <= 0) return absl::InvalidArgumentError("a race needs a clock");
   if (start_delay_ms < 0) return absl::InvalidArgumentError("a race cannot start in the past");
   const int64_t started_ms = now_ms + start_delay_ms;
   std::vector<Runner> runners;
-  for (std::string& id : players) runners.push_back(Runner{std::move(id), {}, std::nullopt, false});
+  for (std::string& id : players) {
+    const bool out = Has(sitting_out, id);
+    runners.push_back(Runner{std::move(id), {}, std::nullopt, false, out});
+  }
   return Race(std::move(puzzle), std::move(runners), started_ms, started_ms + duration_ms,
               std::nullopt, first_finish_wins);
 }
@@ -86,6 +117,9 @@ absl::StatusOr<Race> Race::restore(Puzzle puzzle, std::vector<Runner> runners, i
   if (absl::Status s = CheckIds(ids, 1); !s.ok()) return s;
   if (deadline_ms <= started_ms) return absl::InvalidArgumentError("a race needs a clock");
   for (const Runner& runner : runners) {
+    if (runner.sitting_out && !runner.ladder.empty()) {
+      return absl::InvalidArgumentError(absl::StrCat(runner.player_id, " climbed sitting out"));
+    }
     std::string last = puzzle.start;
     std::set<std::string> held{puzzle.start};
     for (const std::string& word : runner.ladder) {
@@ -139,6 +173,9 @@ absl::StatusOr<int> Race::playable(int seat, int64_t now_ms) const {
   const int i = runnerOf(seat);
   if (i < 0) return absl::InvalidArgumentError("no such runner");
   if (isOver()) return absl::FailedPreconditionError("the race is over");
+  if (runners_[i].sitting_out) {
+    return absl::FailedPreconditionError("you're sitting this race out");
+  }
   // Before a countdown's start, nothing; within kStartSlackMs of it, a
   // word is taken, since another instance's clock may run that far behind
   // the one that opened the race.
@@ -261,7 +298,7 @@ absl::StatusOr<Table> Table::open(std::vector<std::string> players, Puzzle puzzl
 }
 
 absl::StatusOr<Table> Table::restore(Race race, std::vector<RaceScore> score_sheet, bool closed,
-                                     bool ended_by_close) {
+                                     bool ended_by_close, std::optional<NextRace> next_race) {
   // Open with the seats to stay, closed with fewer: removePlayer's rule.
   if (closed != (race.players().size() < SeatsToStay(race))) {
     return absl::InvalidArgumentError("the table's seats disagree with its being closed");
@@ -276,7 +313,15 @@ absl::StatusOr<Table> Table::restore(Race race, std::vector<RaceScore> score_she
   if (ended_by_close && !closed) {
     return absl::InvalidArgumentError("only a closed table's close ended a race");
   }
-  return Table(std::move(race), std::move(score_sheet), closed, ended_by_close);
+  if (next_race.has_value()) {
+    if (closed || !race.isOver()) {
+      return absl::InvalidArgumentError("the next race is asked between races");
+    }
+    if (absl::Status s = CheckNextRace(*next_race, race.players()); !s.ok()) return s;
+  }
+  Table table(std::move(race), std::move(score_sheet), closed, ended_by_close);
+  table.next_race_ = std::move(next_race);
+  return table;
 }
 
 absl::StatusOr<Table> Table::inRace(
@@ -298,6 +343,66 @@ absl::StatusOr<Table> Table::next(Puzzle puzzle, int64_t now_ms, int64_t duratio
                          race_.firstFinishWins());
   if (!race.ok()) return race.status();
   return Table(*std::move(race), score_sheet_, false, false);
+}
+
+absl::StatusOr<Table> Table::wantNext(int seat, Puzzle puzzle, int64_t now_ms,
+                                      int64_t duration_ms) const {
+  if (closed_) return absl::FailedPreconditionError("the table is closed");
+  if (!race_.isOver()) return absl::FailedPreconditionError("a race is in play");
+  const std::vector<std::string> players = race_.players();
+  if (seat < 0 || seat >= static_cast<int>(players.size())) {
+    return absl::InvalidArgumentError("no such runner");
+  }
+  const std::string& id = players[seat];
+  if (!next_race_.has_value() || nextRaceDue(now_ms)) {
+    return settled(NextRace{std::move(puzzle), duration_ms, now_ms + kNextRaceWaitMs, id, {id}, {}},
+                   now_ms);
+  }
+  NextRace answered = *next_race_;
+  std::erase(answered.out, id);
+  if (!Has(answered.in, id)) answered.in.push_back(id);
+  return settled(answered, now_ms);
+}
+
+absl::StatusOr<Table> Table::declineNext(int seat, int64_t now_ms) const {
+  if (!next_race_.has_value()) return absl::FailedPreconditionError("nobody has asked for a race");
+  const std::vector<std::string> players = race_.players();
+  if (seat < 0 || seat >= static_cast<int>(players.size())) {
+    return absl::InvalidArgumentError("no such runner");
+  }
+  const std::string& id = players[seat];
+  if (id == next_race_->asked_by) return Table(race_, score_sheet_, false, false);
+  NextRace answered = *next_race_;
+  std::erase(answered.in, id);
+  if (!Has(answered.out, id)) answered.out.push_back(id);
+  return settled(answered, now_ms);
+}
+
+bool Table::nextRaceDue(int64_t now_ms) const {
+  return next_race_.has_value() && now_ms >= next_race_->expires_ms;
+}
+
+absl::StatusOr<Table> Table::settleNext(int64_t now_ms) const {
+  if (!nextRaceDue(now_ms)) return absl::FailedPreconditionError("no invitation is due");
+  NextRace answered = *next_race_;
+  for (const std::string& id : race_.players()) {
+    if (!Has(answered.in, id) && !Has(answered.out, id)) answered.out.push_back(id);
+  }
+  return settled(answered, now_ms);
+}
+
+absl::StatusOr<Table> Table::settled(const NextRace& invitation, int64_t now_ms) const {
+  Table table(race_, score_sheet_, false, false);
+  if (invitation.in.size() + invitation.out.size() < race_.players().size()) {
+    table.next_race_ = invitation;
+    return table;
+  }
+  if (invitation.in.size() < 2) return table;
+  auto race = Race::open(race_.players(), invitation.puzzle, now_ms, invitation.duration_ms,
+                         kNextRaceCountdownMs, race_.firstFinishWins(), invitation.out);
+  if (!race.ok()) return race.status();
+  table.race_ = *std::move(race);
+  return table;
 }
 
 absl::StatusOr<Table> Table::removePlayer(int seat) const {

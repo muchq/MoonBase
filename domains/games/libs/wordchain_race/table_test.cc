@@ -444,4 +444,150 @@ TEST(DelayedStart, ATableAndItsNextRaceCountDownToo) {
   EXPECT_EQ(next->race().startedMs(), kT0 + 10 * kMinute + 3000);
 }
 
+// MARK: Agreeing to the next race
+
+// A table whose race ann has won.
+Table Between(Words players = {"ann", "bob"}) { return InRace(OpenTable(std::move(players)), 0, kPar); }
+
+constexpr int64_t kAsked = kT0 + kMinute;
+
+Table Want(const Table& table, int seat, int64_t at = kAsked) {
+  auto after = table.wantNext(seat, kPuzzle, at, kMinute);
+  EXPECT_TRUE(after.ok()) << after.status();
+  return after.ok() ? *after : table;
+}
+
+Table Decline(const Table& table, int seat, int64_t at = kAsked) {
+  auto after = table.declineNext(seat, at);
+  EXPECT_TRUE(after.ok()) << after.status();
+  return after.ok() ? *after : table;
+}
+
+TEST(NextRace, OnePlayerAskingKeepsTheResultAndStartsNothing) {
+  const Table asked = Want(Between(), 0);
+  EXPECT_TRUE(asked.race().isOver());
+  ASSERT_TRUE(asked.nextRace().has_value());
+  EXPECT_EQ(asked.nextRace()->asked_by, "ann");
+  EXPECT_EQ(asked.nextRace()->in, (Words{"ann"}));
+  EXPECT_EQ(asked.nextRace()->expires_ms, kAsked + kNextRaceWaitMs);
+  // Asking twice is still one answer.
+  EXPECT_EQ(Want(asked, 0, kAsked + 1).nextRace(), asked.nextRace());
+}
+
+TEST(NextRace, BothAgreeingStartsItOnACountdown) {
+  const Table table = Want(Want(Between(), 0), 1, kAsked + 5000);
+  EXPECT_FALSE(table.race().isOver());
+  EXPECT_FALSE(table.nextRace().has_value());
+  EXPECT_EQ(table.race().startedMs(), kAsked + 5000 + kNextRaceCountdownMs);
+  EXPECT_EQ(table.race().deadlineMs(), table.race().startedMs() + kMinute);
+}
+
+TEST(NextRace, TheAskersPuzzleStands) {
+  const Puzzle other{"bold", "cord", 3, "test", {}};
+  auto agreed = Want(Between(), 0).wantNext(1, other, kAsked, 2 * kMinute);
+  ASSERT_TRUE(agreed.ok()) << agreed.status();
+  EXPECT_EQ(agreed->race().puzzle(), kPuzzle);
+  EXPECT_EQ(agreed->race().deadlineMs() - agreed->race().startedMs(), kMinute);
+}
+
+TEST(NextRace, NotNowFromTheOnlyOtherPlayerEndsTheInvitation) {
+  const Table table = Decline(Want(Between(), 0), 1);
+  EXPECT_FALSE(table.nextRace().has_value());
+  EXPECT_TRUE(table.race().isOver());
+  EXPECT_FALSE(table.isOver());
+}
+
+TEST(NextRace, TheAskerCancelsItForEveryone) {
+  const Table three = Want(Want(Between({"ann", "bob", "cy"}), 0), 1);
+  ASSERT_TRUE(three.nextRace().has_value());
+  EXPECT_FALSE(Decline(three, 0).nextRace().has_value());
+}
+
+TEST(NextRace, AnyoneLeavingEndsTheInvitation) {
+  const Table asked = Want(Between({"ann", "bob", "cy"}), 0);
+  for (int seat : {0, 1, 2}) {
+    const Table left = *asked.removePlayer(seat);
+    EXPECT_FALSE(left.nextRace().has_value()) << seat;
+    EXPECT_TRUE(left.race().isOver()) << seat;
+  }
+}
+
+TEST(NextRace, WaitsForEveryAnswerThenSitsOutWhoeverDeclined) {
+  Table table = Want(Want(Between({"ann", "bob", "cy"}), 0), 1);
+  EXPECT_TRUE(table.race().isOver());
+  table = Decline(table, 2);
+  ASSERT_FALSE(table.race().isOver());
+  const std::vector<Runner>& runners = table.race().runners();
+  ASSERT_EQ(runners.size(), 3u);
+  EXPECT_FALSE(runners[0].sitting_out);
+  EXPECT_FALSE(runners[1].sitting_out);
+  EXPECT_TRUE(runners[2].sitting_out);
+  // Still seated, but off the ladder.
+  EXPECT_EQ(table.playerIndex("cy"), 2);
+  EXPECT_FALSE(table.race().play(2, "cord", Dict(), kAsked + kMinute / 2).ok());
+}
+
+TEST(NextRace, AnAnswerCanChangeWhileTheInvitationStands) {
+  Table table = Want(Between({"ann", "bob", "cy"}), 0);
+  table = Decline(table, 1);
+  EXPECT_EQ(table.nextRace()->out, (Words{"bob"}));
+  table = Want(table, 1);
+  EXPECT_EQ(table.nextRace()->in, (Words{"ann", "bob"}));
+  EXPECT_TRUE(table.nextRace()->out.empty());
+  table = Want(table, 2);
+  for (const Runner& runner : table.race().runners()) EXPECT_FALSE(runner.sitting_out);
+}
+
+TEST(NextRace, SilenceCountsAsNotNow) {
+  const int64_t due = kAsked + kNextRaceWaitMs;
+  const Table alone = Want(Between(), 0);
+  EXPECT_FALSE(alone.nextRaceDue(due - 1));
+  EXPECT_FALSE(alone.settleNext(due - 1).ok());
+  EXPECT_TRUE(alone.nextRaceDue(due));
+  const Table dropped = *alone.settleNext(due);
+  EXPECT_FALSE(dropped.nextRace().has_value());
+  EXPECT_TRUE(dropped.race().isOver());
+  EXPECT_FALSE(dropped.settleNext(due).ok());
+
+  const Table two = *Want(Want(Between({"ann", "bob", "cy"}), 0), 1).settleNext(due);
+  EXPECT_FALSE(two.race().isOver());
+  EXPECT_TRUE(two.race().runners()[2].sitting_out);
+  EXPECT_EQ(two.race().startedMs(), due + kNextRaceCountdownMs);
+}
+
+TEST(NextRace, AnAnswerPastTheDeadlineAsksAfresh) {
+  const int64_t due = kAsked + kNextRaceWaitMs;
+  const Table asked = Want(Want(Between(), 0), 1, due);
+  EXPECT_TRUE(asked.race().isOver());
+  EXPECT_EQ(asked.nextRace()->asked_by, "bob");
+}
+
+TEST(NextRace, IsOnlyAskedBetweenRacesAndDeclinedWhileAsked) {
+  EXPECT_FALSE(OpenTable().wantNext(0, kPuzzle, kAsked, kMinute).ok());
+  EXPECT_FALSE(Between().declineNext(0, kAsked).ok());
+  EXPECT_FALSE(Between().wantNext(2, kPuzzle, kAsked, kMinute).ok());
+  EXPECT_FALSE(Want(Between(), 0).declineNext(2, kAsked).ok());
+  EXPECT_FALSE(Between().removePlayer(1)->wantNext(0, kPuzzle, kAsked, kMinute).ok());
+}
+
+TEST(NextRace, ARunnerSittingOutHoldsNobodyUpAndIsBackForTheNext) {
+  Table table = Decline(Want(Want(Between({"ann", "bob", "cy"}), 0), 1), 2);
+  const int64_t playing = table.race().startedMs() + 1;
+  table = *table.inRace([&](const Race& race) { return Play(race, 0, kMid, playing); });
+  EXPECT_FALSE(table.race().isOver());
+  table = *table.inRace([&](const Race& race) { return Play(race, 1, kLong, playing); });
+  ASSERT_TRUE(table.race().isOver());
+  EXPECT_EQ(table.scoreSheet().back().winners, (Words{"ann"}));
+
+  table = Want(Want(Want(table, 0), 1), 2);
+  EXPECT_FALSE(table.race().runners()[2].sitting_out);
+}
+
+TEST(NextRace, ARacerLeftWithOnlyASitterRacesOn) {
+  Table table = Decline(Want(Want(Between({"ann", "bob", "cy"}), 0), 1), 2);
+  table = *table.removePlayer(1);
+  EXPECT_FALSE(table.isOver());
+  EXPECT_FALSE(table.race().isOver());
+}
+
 }  // namespace wordchain_race

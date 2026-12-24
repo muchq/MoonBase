@@ -26,6 +26,8 @@ struct Runner {
   /// Left the table. A runner who left keeps their ladder and any finish,
   /// and plays no more.
   bool left = false;
+  /// Seated, but not in this race: nothing is played, and nobody waits.
+  bool sitting_out = false;
   bool operator==(const Runner&) const = default;
 };
 
@@ -65,7 +67,8 @@ class Race {
   [[nodiscard]] static absl::StatusOr<Race> open(std::vector<std::string> players, Puzzle puzzle,
                                                  int64_t now_ms, int64_t duration_ms,
                                                  int64_t start_delay_ms = 0,
-                                                 bool first_finish_wins = false);
+                                                 bool first_finish_wins = false,
+                                                 const std::vector<std::string>& sitting_out = {});
   /// The full truth, for a stored row: refused unless every ladder is a
   /// chain from the start that finishes exactly when it reaches the target,
   /// and `ending` is set exactly when the race is over. The dictionary is
@@ -148,10 +151,32 @@ struct RaceScore {
 /// The line a finished race scores.
 [[nodiscard]] RaceScore ScoreOf(const Race& finished);
 
+/// How long an invitation to the next race stands, and how long the race it
+/// starts counts down.
+inline constexpr int64_t kNextRaceWaitMs = 30'000;
+inline constexpr int64_t kNextRaceCountdownMs = 3'000;
+
+/// An invitation to the table's next race, on the asker's puzzle and clock,
+/// and who has answered. Whoever is in neither list has not.
+struct NextRace {
+  Puzzle puzzle;
+  int64_t duration_ms = 0;
+  int64_t expires_ms = 0;
+  std::string asked_by;
+  /// In the order they agreed, the asker among them.
+  std::vector<std::string> in;
+  std::vector<std::string> out;
+  bool operator==(const NextRace&) const = default;
+};
+
 /// A race table: one to kMaxRunners seats racing one puzzle after another.
 ///
 ///   - A race's end is a line on the score sheet; the table stays open for
-///     the next, which the hub starts on a fresh puzzle.
+///     the next, on a fresh puzzle.
+///   - Runners agree to the next race: one asks, and it starts once every
+///     seat has answered and two or more are in, whoever declined sitting
+///     it out. Silence declines at the deadline. The invitation ends if its
+///     asker withdraws, fewer than two are in, or anyone leaves.
 ///   - A leave gives up the seat. With fewer than two seats left the table
 ///     closes, and a race in play ends by leave, its best finisher (if any)
 ///     winning.
@@ -163,19 +188,34 @@ class Table {
                                                   int64_t start_delay_ms = 0,
                                                   bool first_finish_wins = false);
   /// The full truth, for a stored row: refused unless a finished race's
-  /// line ends the sheet, the table is closed exactly when fewer seats
+  /// line ends the sheet, an invitation stands only between races with an
+  /// answer owed, the table is closed exactly when fewer seats
   /// remain than it stays open with, its race over then, and only a closed table's close
   /// ended a race.
   [[nodiscard]] static absl::StatusOr<Table> restore(Race race, std::vector<RaceScore> score_sheet,
-                                                     bool closed, bool ended_by_close);
+                                                     bool closed, bool ended_by_close,
+                                                     std::optional<NextRace> next_race = {});
 
   /// A change to the race in play; a race it ends is scored. Refused
   /// between races and once the table is closed.
   [[nodiscard]] absl::StatusOr<Table> inRace(
       const std::function<absl::StatusOr<Race>(const Race&)>& change) const;
-  /// The next race, for the seated players. Only between races.
+  /// The next race for every seat at once, unasked: a practice table's.
+  /// Only between races.
   [[nodiscard]] absl::StatusOr<Table> next(Puzzle puzzle, int64_t now_ms, int64_t duration_ms,
                                            int64_t start_delay_ms = 0) const;
+  /// The runner at `seat` is in for the next race: asks for one on
+  /// `puzzle`, or agrees to the one asked, whose puzzle and clock stand.
+  [[nodiscard]] absl::StatusOr<Table> wantNext(int seat, Puzzle puzzle, int64_t now_ms,
+                                               int64_t duration_ms) const;
+  /// The runner at `seat` is out of the race asked; the asker's ends it.
+  [[nodiscard]] absl::StatusOr<Table> declineNext(int seat, int64_t now_ms) const;
+  /// An invitation past its deadline, which settleNext closes.
+  [[nodiscard]] bool nextRaceDue(int64_t now_ms) const;
+  /// The invitation settled without the answers still owed; refused unless
+  /// nextRaceDue(now_ms), so a replay cannot close a newer one.
+  [[nodiscard]] absl::StatusOr<Table> settleNext(int64_t now_ms) const;
+  [[nodiscard]] const std::optional<NextRace>& nextRace() const { return next_race_; }
   [[nodiscard]] absl::StatusOr<Table> removePlayer(int seat) const;
 
   /// Closed: too few seats left.
@@ -198,8 +238,12 @@ class Table {
         closed_(closed),
         ended_by_close_(ended_by_close) {}
 
+  /// `invitation` with its answers in: the race it starts, or none.
+  [[nodiscard]] absl::StatusOr<Table> settled(const NextRace& invitation, int64_t now_ms) const;
+
   Race race_;
   std::vector<RaceScore> score_sheet_;
+  std::optional<NextRace> next_race_;
   bool closed_ = false;
   bool ended_by_close_ = false;
 };

@@ -49,6 +49,7 @@ void ExpectSame(const Table& a, const Table& b) {
   EXPECT_EQ(a.scoreSheet(), b.scoreSheet());
   EXPECT_EQ(a.isOver(), b.isOver());
   EXPECT_EQ(a.endedByClose(), b.endedByClose());
+  EXPECT_EQ(a.nextRace(), b.nextRace());
 }
 
 TEST(TableSerde, RoundTripsARaceInPlay) {
@@ -195,6 +196,74 @@ TEST(TableSerde, RefusesAnotherVersionMalformedJsonOrAnUnplayableRow) {
   j = nlohmann::json::parse(serializeTable(Played()));
   j["puzzle"]["optimal"] = 4294967301LL;  // wraps to 5 as an int
   EXPECT_FALSE(deserializeTable(j.dump()).ok());
+}
+
+Table Asked() {
+  Table table = *Table::open({"ann", "bob", "cy"}, kPuzzle, kT0, 60'000);
+  table = *table.inRace([](const Race& race) { return race.expire(kT0 + 60'000); });
+  const Puzzle next{"cord", "warm", 4, "enable", {"cord", "card", "ward", "warm"}};
+  table = *table.wantNext(0, next, kT0 + 70'000, 90'000);
+  return *table.declineNext(1, kT0 + 70'000);
+}
+
+TEST(TableSerde, RoundTripsAnInvitationAndTheRaceItStarts) {
+  const Table asked = Asked();
+  ASSERT_TRUE(asked.nextRace().has_value());
+  auto back = deserializeTable(serializeTable(asked));
+  ASSERT_TRUE(back.ok()) << back.status();
+  ExpectSame(*back, asked);
+
+  const Table racing = *back->wantNext(2, kPuzzle, kT0 + 71'000, 60'000);
+  ASSERT_TRUE(racing.race().runners()[1].sitting_out);
+  back = deserializeTable(serializeTable(racing));
+  ASSERT_TRUE(back.ok()) << back.status();
+  ExpectSame(*back, racing);
+}
+
+TEST(TableSerde, WritesTheDocumentedInvitation) {
+  const nlohmann::json expected = {
+      {"puzzle",
+       {{"start", "cord"},
+        {"target", "warm"},
+        {"optimal", 4},
+        {"lexicon", "enable"},
+        {"ladder", {"cord", "card", "ward", "warm"}}}},
+      {"durationMs", 90'000},
+      {"expiresMs", kT0 + 70'000 + kNextRaceWaitMs},
+      {"askedBy", "ann"},
+      {"in", {"ann"}},
+      {"out", {"bob"}},
+  };
+  EXPECT_EQ(nlohmann::json::parse(serializeTable(Asked()))["nextRace"], expected);
+}
+
+TEST(TableSerde, RefusesAnInvitationPlayCouldNotReach) {
+  const nlohmann::json good = nlohmann::json::parse(serializeTable(Asked()));
+  const auto refused = [&](const std::string& pointer, const nlohmann::json& value) {
+    nlohmann::json j = good;
+    j[nlohmann::json::json_pointer(pointer)] = value;
+    return !deserializeTable(j.dump()).ok();
+  };
+  EXPECT_TRUE(refused("/nextRace", "soon"));
+  EXPECT_TRUE(refused("/nextRace/puzzle", nullptr));
+  EXPECT_TRUE(refused("/nextRace/durationMs", 0));
+  EXPECT_TRUE(refused("/nextRace/askedBy", "bob"));  // declined
+  EXPECT_TRUE(refused("/nextRace/in", {"ann", "zed"}));
+  EXPECT_TRUE(refused("/nextRace/out", nlohmann::json::array({"ann"})));
+  EXPECT_TRUE(refused("/nextRace/out", {"bob", "cy"}));  // all answered
+  EXPECT_TRUE(refused("/runners/0/sittingOut", "yes"));
+
+  // Only between races.
+  nlohmann::json racing = nlohmann::json::parse(
+      serializeTable(*Table::open({"ann", "bob", "cy"}, kPuzzle, kT0, 60'000)));
+  racing["nextRace"] = good["nextRace"];
+  EXPECT_FALSE(deserializeTable(racing.dump()).ok());
+  // Nobody climbs while sitting out.
+  racing.erase("nextRace");
+  racing["runners"][0]["sittingOut"] = true;
+  EXPECT_TRUE(deserializeTable(racing.dump()).ok());
+  racing["runners"][0]["ladder"] = {"cord"};
+  EXPECT_FALSE(deserializeTable(racing.dump()).ok());
 }
 
 }  // namespace
