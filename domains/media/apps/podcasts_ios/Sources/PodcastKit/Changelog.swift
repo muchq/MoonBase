@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.5", notes: [
+            "Play an album, artist or playlist from the top of its page: Play sits next to Shuffle, and both are easier to read over a background.",
+        ]),
         Release(version: "1.0.4", notes: [
             "Steps' piano has more sounds: 808, Aahs, FM Synth, a bassy Supersaw, and Random, which picks one for each note. Every sound plays at about the same volume.",
         ]),
