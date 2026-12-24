@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.6", notes: [
+            "Steps' piano has two organs: Pipe Organ, and Rock Organ through a spinning speaker that swirls from side to side. Try it in headphones.",
+        ]),
         Release(version: "1.0.5", notes: [
             "Play an album, artist or playlist from the top of its page: Play sits next to Shuffle, and both are easier to read over a background.",
         ]),

@@ -47,8 +47,14 @@ final class ThumbPianoTests: XCTestCase {
 
     // MARK: the voice
 
-    private func render(_ synth: inout PluckSynth, seconds: Double) -> [Float] {
+    /// Both channels, as a pair a sample.
+    private func stereo(_ synth: inout PluckSynth, seconds: Double) -> [SIMD2<Float>] {
         (0..<Int(seconds * synth.sampleRate)).map { _ in synth.next() }
+    }
+
+    /// The left channel: the right is the same for all but the Leslie.
+    private func render(_ synth: inout PluckSynth, seconds: Double) -> [Float] {
+        stereo(&synth, seconds: seconds).map(\.x)
     }
 
     private func peak(_ x: some Collection<Float>) -> Float { x.map(abs).max() ?? 0 }
@@ -231,12 +237,12 @@ final class ThumbPianoTests: XCTestCase {
     }
 
     /// Each note's loudness in C major, as the loudest 50 ms of its first
-    /// 400 ms.
+    /// 400 ms, over both channels.
     private func loudness(_ timbre: PluckSynth.Timbre) -> [Double] {
         PianoTuning(key: 0, scale: .major).notes.map { note -> Double in
-            let x = strike(timbre, note, seconds: 0.4)
+            let x = strikeStereo(timbre, note, seconds: 0.4)
             let windows = stride(from: 0, to: x.count - 2205, by: 441).map { start in
-                sqrt(x[start..<(start + 2205)].reduce(0) { $0 + Double($1 * $1) } / 2205)
+                sqrt(x[start..<(start + 2205)].reduce(0) { $0 + Double(($1 * $1).sum()) / 2 } / 2205)
             }
             return 20 * log10(windows.max()!)
         }
@@ -393,7 +399,133 @@ final class ThumbPianoTests: XCTestCase {
 
     func testTheNewSoundsAreNamed() {
         XCTAssertEqual(PluckSynth.Timbre.allCases.map(\.name),
-                       ["Balafon", "Kalimba", "Tongue Drum", "808", "Aahs", "FM Synth", "Supersaw", "Random"])
+                       ["Balafon", "Kalimba", "Tongue Drum", "808", "Aahs", "FM Synth", "Supersaw", "Pipe Organ", "Rock Organ", "Random"])
+    }
+
+    // MARK: organs (#1956)
+
+    private func strikeStereo(_ timbre: PluckSynth.Timbre, _ note: Double = 262, seconds: Double) -> [SIMD2<Float>] {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: timbre)
+        synth.pluck(note)
+        return stereo(&synth, seconds: seconds)
+    }
+
+    /// Loudness every 10 ms, in dB, over 20 ms.
+    private func levels(_ x: [Float]) -> [Double] {
+        stride(from: 0, to: x.count - 882, by: 441).map { start in
+            10 * log10(x[start..<(start + 882)].reduce(1e-12) { $0 + Double($1 * $1) } / 882)
+        }
+    }
+
+    private func spread(_ x: some Collection<Double>) -> Double { x.max()! - x.min()! }
+
+    /// Only the Leslie is in stereo, in Random's mix too: everything else
+    /// stays dead centre.
+    func testOnlyTheRockOrganMovesBetweenTheSpeakers() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .random)
+        var heard = Set<PluckSynth.Timbre>()
+        for _ in 0..<60 {
+            synth.silence()
+            synth.pluck(262)
+            let timbre = synth.soundingTimbres[0]
+            guard heard.insert(timbre).inserted else { continue }
+            let apart = stereo(&synth, seconds: 0.1).map { abs($0.x - $0.y) }.max()!
+            if timbre == .rockOrgan {
+                XCTAssertGreaterThan(apart, 0.05)
+            } else {
+                XCTAssertEqual(apart, 0, "\(timbre)")
+            }
+        }
+        XCTAssertEqual(heard, Set(PluckSynth.Timbre.instruments))
+    }
+
+    /// The Leslie turns fast enough to swing each way within one held note,
+    /// and still wobbles when a mono speaker adds both sides together.
+    func testTheLeslieSwingsFromSideToSide() {
+        for note in PianoTuning(key: 0, scale: .major).notes {
+            let x = strikeStereo(.rockOrgan, note, seconds: 0.5)
+            let left = levels(x.map(\.x)), right = levels(x.map(\.y))
+            let pan = zip(left, right).map { $0 - $1 }.dropFirst(5)
+            XCTAssertGreaterThan(pan.max()!, 1.5, "\(note) leans left")
+            XCTAssertLessThan(pan.min()!, -1.5, "\(note) leans right")
+            XCTAssertGreaterThan(spread(levels(x.map { ($0.x + $0.y) / 2 }).dropFirst(20)), 2, "\(note) in mono")
+        }
+    }
+
+    /// Ringing notes share one cabinet, which keeps turning: a second note
+    /// starts where the rotors are, not back at their start.
+    func testTheLeslieKeepsTurningBetweenNotes() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .rockOrgan)
+        synth.pluck(262)
+        let first = levels(stereo(&synth, seconds: 0.2).map(\.x))
+        _ = stereo(&synth, seconds: 1.37)
+        XCTAssertEqual(synth.sounding, [])
+        synth.pluck(262)
+        let second = levels(stereo(&synth, seconds: 0.2).map(\.x))
+        XCTAssertGreaterThan(zip(first, second).dropFirst(3).map { abs($0 - $1) }.max()!, 1)
+    }
+
+    /// Pipes have no vibrato: held, they stay within a decibel or so.
+    func testThePipeOrganHoldsSteady() {
+        for note in PianoTuning(key: 0, scale: .major).notes {
+            XCTAssertLessThan(spread(levels(strike(.pipeOrgan, note, seconds: 0.5))[12...]), 1.5, "\(note)")
+        }
+    }
+
+    /// Organs hold a note for half a second, then let go: the rock organ at
+    /// once, the pipes more gently.
+    func testOrgansHoldThenLetGo() {
+        for (timbre, gone) in [(PluckSynth.Timbre.pipeOrgan, 1.4), (.rockOrgan, 0.75)] {
+            var synth = PluckSynth(sampleRate: 44_100, timbre: timbre)
+            synth.pluck(262)
+            let x = levels(render(&synth, seconds: 2))
+            XCTAssertGreaterThan(x[40...47].max()!, x[10...30].max()! - 3, "\(timbre) holds")
+            XCTAssertLessThan(x[Int(gone * 100)], x[10...30].max()! - 35, "\(timbre) lets go")
+            XCTAssertEqual(synth.sounding, [], "\(timbre)")
+        }
+        let pipes = levels(strike(.pipeOrgan, 262, seconds: 0.8))
+        XCTAssertGreaterThan(pipes[65], pipes[40] - 15, "the pipes aren't cut off")
+    }
+
+    /// The nine drawbars, 16′ to 1′, each stand clear of the gaps between
+    /// them. Measured late in the hold, once the percussion, which shares the
+    /// third harmonic's pitch, has died away.
+    func testTheRockOrganHasNineDrawbars() {
+        let x = Array(strike(.rockOrgan, 262, seconds: 0.5)[17_640...])
+        let gaps = [2.5, 3.5, 7, 9].map { energy(x, at: 262 * $0) }.max()!
+        for drawbar in [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8] {
+            XCTAssertGreaterThan(energy(x, at: 262 * drawbar), 4 * gaps, "drawbar × \(drawbar)")
+        }
+    }
+
+    /// Percussion: the third harmonic is strongest as the key goes down.
+    func testTheRockOrganStrikesItsThirdHarmonic() {
+        let x = strike(.rockOrgan, 262, seconds: 0.5)
+        let third: (ArraySlice<Float>) -> Double = { self.energy(Array($0), at: 786) / self.energy(Array($0), at: 262) }
+        XCTAssertGreaterThan(third(x[441..<4851]), 2 * third(x[15_435..<19_845]))
+    }
+
+    /// The pipes speak: noise as the air starts, gone once the note is up.
+    func testThePipesChiff() {
+        let x = strike(.pipeOrgan, 262, seconds: 0.4)
+        // Between the harmonics there is only breath.
+        let breath: (ArraySlice<Float>) -> Double = { slice in
+            [3200.0, 4300, 5900, 7100].reduce(0) { $0 + self.energy(Array(slice), at: $1) }
+        }
+        XCTAssertGreaterThan(breath(x[133..<1456]), 20 * breath(x[13_230..<14_553]))
+    }
+
+    /// A run on either organ is turned down, not clipped.
+    func testOrganRunsStayInRange() {
+        for timbre in [PluckSynth.Timbre.pipeOrgan, .rockOrgan] {
+            var synth = PluckSynth(sampleRate: 44_100, timbre: timbre)
+            var top: Float = 0
+            for note in PianoTuning(key: 0, scale: .major).notes + PianoTuning(key: 0, scale: .major).notes {
+                synth.pluck(note)
+                top = max(top, stereo(&synth, seconds: 0.05).map { max(abs($0.x), abs($0.y)) }.max()!)
+            }
+            XCTAssertLessThan(top, 0.95, "\(timbre)")
+        }
     }
 
     // MARK: settings

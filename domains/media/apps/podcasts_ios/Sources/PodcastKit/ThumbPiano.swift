@@ -48,8 +48,8 @@ public struct PianoTuning: Equatable, Sendable {
 }
 
 /// A struck bar, plucked tine, drum machine, voice or FM tone, by additive
-/// synthesis: up to eight decaying partials, with a click of noise or a soft
-/// swell to start. Samples in -1...1. Allocation-free once plucked: `next()`
+/// synthesis: up to sixteen decaying partials, with a click of noise or a soft
+/// swell to start. Samples in -1...1, in stereo. Allocation-free once plucked: `next()`
 /// runs on the audio thread.
 public struct PluckSynth: Sendable {
     public enum Timbre: String, CaseIterable, Sendable {
@@ -74,6 +74,12 @@ public struct PluckSynth: Sendable {
         /// Seven detuned saws two octaves below the others, through a resonant
         /// low-pass that snaps open and shuts: a bassy pluck that pops.
         case supersaw
+        /// Four ranks of pipes, held then let go: steady, with a breath of
+        /// noise as each speaks.
+        case pipeOrgan
+        /// Nine tonewheel drawbars, held then let go, with percussion on the
+        /// attack and a little drive, through a Leslie.
+        case rockOrgan
         /// Each note one of the others, picked as it's played.
         case random
 
@@ -82,6 +88,8 @@ public struct PluckSynth: Sendable {
             case .tongueDrum: "Tongue Drum"
             case .eightOhEight: "808"
             case .fm: "FM Synth"
+            case .pipeOrgan: "Pipe Organ"
+            case .rockOrgan: "Rock Organ"
             default: rawValue.capitalized
             }
         }
@@ -97,6 +105,12 @@ public struct PluckSynth: Sendable {
             case .tongueDrum: [1, 2, 3]
             case .eightOhEight: [1, 2, 3]
             case .supersaw: [0.25]
+            // Each rank's own harmonics: 8′, 4′, 2⅔′ and 2′, tuned a hair
+            // apart so they breathe rather than fuse.
+            case .pipeOrgan: [1, 2, 3, 4, 5, 2.0005, 4.001, 6.0015, 2.999, 5.998, 4.0015, 8.003]
+            // 8′ first, as it's the note, then 16′, 5⅓′ and up to 1′; last,
+            // the percussion.
+            case .rockOrgan: [1, 0.5, 1.5, 2, 3, 4, 5, 6, 8, 3]
             case .aahs, .fm, .random: [1]
             }
         }
@@ -108,11 +122,14 @@ public struct PluckSynth: Sendable {
             case .kalimba: [1, 0.3, 0.12]
             case .tongueDrum: [1, 0.02, 0.013]
             case .eightOhEight: [1, 0.25, 0.08]
+            case .pipeOrgan: [1, 0.45, 0.25, 0.12, 0.06, 0.5, 0.2, 0.08, 0.3, 0.08, 0.25, 0.08]
+            case .rockOrgan: [1, 0.45, 0.4, 0.7, 0.45, 0.4, 0.2, 0.2, 0.3, 0.7]
             case .aahs, .fm, .supersaw, .random: [1]
             }
         }
 
-        /// Seconds for each partial to fall to 1/e.
+        /// Seconds for each partial to fall to 1/e; an organ's don't, until
+        /// it lets go.
         fileprivate var decays: [Double] {
             switch self {
             case .balafon: [0.1, 0.22, 0.1]
@@ -122,15 +139,32 @@ public struct PluckSynth: Sendable {
             case .eightOhEight: [0.7, 0.35, 0.2]
             case .aahs: [0.7]
             case .supersaw: [0.07]
+            case .pipeOrgan: [Double](repeating: .infinity, count: 12)
+            case .rockOrgan: [Double](repeating: .infinity, count: 9) + [0.12]
             case .fm, .random: [0.8]
             }
         }
+
+        /// How long an organ holds a note, as a tap has no length of its own,
+        /// and how fast every partial then falls to 1/e.
+        fileprivate var release: (after: Double, seconds: Double)? {
+            switch self {
+            case .pipeOrgan: (0.5, 0.15)
+            case .rockOrgan: (0.5, 0.025)
+            default: nil
+            }
+        }
+
+        /// How hard the amplifier is pushed, each note on its own so chords
+        /// stay clean.
+        fileprivate var drive: Float { self == .rockOrgan ? 0.2 : 0 }
 
         /// The mallet's or thumb's click: how long and how loud.
         fileprivate var strike: (seconds: Double, level: Float) {
             switch self {
             case .kalimba: (0.002, 0.2)
             case .eightOhEight: (0.001, 0.3)
+            case .pipeOrgan: (0.05, 0.12)
             default: (0, 0)
             }
         }
@@ -144,6 +178,8 @@ public struct PluckSynth: Sendable {
             case .eightOhEight: 0.001
             case .aahs: 0.2
             case .supersaw: 0.003
+            case .pipeOrgan: 0.06
+            case .rockOrgan: 0.004
             case .fm, .random: 0.002
             }
         }
@@ -179,6 +215,8 @@ public struct PluckSynth: Sendable {
             case .eightOhEight: 0.94
             case .aahs: 0.67
             case .supersaw: 7.2
+            case .pipeOrgan: 0.61
+            case .rockOrgan: 0.6
             case .fm, .random: 1.09
             }
         }
@@ -232,7 +270,8 @@ public struct PluckSynth: Sendable {
         fading = slots
         recovery = Float(exp(-1 / (0.3 * sampleRate)))
         let lookahead = max(Int(0.003 * sampleRate), 1)
-        waiting = [Float](repeating: 0, count: lookahead)
+        waiting = [SIMD2<Float>](repeating: .zero, count: lookahead)
+        leslie = Leslie(sampleRate: sampleRate)
         gains = [Float](repeating: 1, count: lookahead)
         gainSum = Double(lookahead)
     }
@@ -298,25 +337,31 @@ public struct PluckSynth: Sendable {
         slots = [Voice](repeating: Voice(), count: Self.voices)
         fading = slots
         loudest = 0
-        for index in waiting.indices { waiting[index] = 0; gains[index] = 1 }
+        for index in waiting.indices { waiting[index] = .zero; gains[index] = 1 }
+        leslie.silence()
         gainSum = Double(gains.count)
     }
 
-    public mutating func next() -> Float {
-        var sum: Float = 0
+    /// The next sample, left and right.
+    public mutating func next() -> SIMD2<Float> {
+        var dry: Float = 0, cabinet: Float = 0
         for index in slots.indices where slots[index].active {
-            let noise = white()
-            sum += slots[index].next(noise: noise)
+            let noise = white(), sample = slots[index].next(noise: noise)
+            if slots[index].timbre == .rockOrgan { cabinet += sample } else { dry += sample }
         }
-        for index in fading.indices where fading[index].active { sum += fading[index].next(noise: 0) }
-        return limit(sum * 0.35)
+        for index in fading.indices where fading[index].active {
+            let sample = fading[index].next(noise: 0)
+            if fading[index].timbre == .rockOrgan { cabinet += sample } else { dry += sample }
+        }
+        return limit((leslie.next(cabinet) + dry) * 0.35)
     }
 
     /// Turns the whole mix down when its peaks pass the ceiling, easing back
     /// over 0.3 s. The mix waits 3 ms while the gain eases to meet it: a gain
     /// that jumps on the peak itself flattens it, which clicks.
-    private mutating func limit(_ mix: Float) -> Float {
-        loudest = max(abs(mix), loudest * recovery)
+    /// Both sides turn down together, or the sound would lean.
+    private mutating func limit(_ mix: SIMD2<Float>) -> SIMD2<Float> {
+        loudest = max(abs(mix.x), abs(mix.y), loudest * recovery)
         let gain = loudest > Self.ceiling ? Self.ceiling / loudest : 1
         gainSum += Double(gain - gains[place])
         gains[place] = gain
@@ -332,8 +377,9 @@ public struct PluckSynth: Sendable {
         var active = false
         var age = 0
         private var count = 0
-        private var phases = SIMD8<Double>(), steps = SIMD8<Double>()
-        private var levels = SIMD8<Float>(), falls = SIMD8<Float>(repeating: 1)
+        private var phases = SIMD16<Double>(), steps = SIMD16<Double>()
+        private var levels = SIMD16<Float>(), falls = SIMD16<Float>(repeating: 1)
+        private var held = 0, letGo = SIMD16<Float>(repeating: 1), drive: Float = 0
         private var swell: Float = 1, swelling: Float = 0
         private var strikeLength = 0, strikeLevel: Float = 0
         private var glide = 0.0, glideFall = 1.0
@@ -366,6 +412,11 @@ public struct PluckSynth: Sendable {
                 levels[partial] = steps[partial] * top < .pi ? level[partial] : 0
                 falls[partial] = Float(exp(-1 / (decay[partial] * sampleRate)))
             }
+            if let release = timbre.release {
+                held = Int(release.after * sampleRate)
+                letGo = SIMD16(repeating: Float(exp(-1 / (release.seconds * sampleRate))))
+            }
+            drive = timbre.drive
             if timbre.swell > 0 {
                 swell = 0
                 swelling = Float(1 / (timbre.swell * sampleRate))
@@ -440,6 +491,7 @@ public struct PluckSynth: Sendable {
                 sample = levels[0] * Float(sin(phases[0] + Double(index) * sin(modPhase)))
             } else {
                 for partial in 0..<count { sample += levels[partial] * Float(sin(phases[partial])) }
+                if drive > 0 { sample = tanh(sample * drive) / drive }
             }
             sample *= swell
             swell = min(swell + swelling, 1)
@@ -454,6 +506,7 @@ public struct PluckSynth: Sendable {
             glide *= glideFall
             index *= indexFall
             levels = levels * falls
+            if held > 0, age >= held { levels = levels * letGo }
             age += 1
             fadeLeft -= fading
             if levels.max() < 0.000_1 || fadeLeft <= 0 { active = false }
@@ -492,8 +545,10 @@ public struct PluckSynth: Sendable {
     private var loudest: Float = 0
     private let recovery: Float
     /// The last 3 ms of mix, and the gain each moment asked for.
-    private var waiting: [Float], gains: [Float]
+    private var waiting: [SIMD2<Float>], gains: [Float]
     private var gainSum: Double
+    /// One cabinet for every rock organ note.
+    private var leslie: Leslie
     private var place = 0
     private var state: UInt64 = 0x2545_F491_4F6C_DD1D
 }
