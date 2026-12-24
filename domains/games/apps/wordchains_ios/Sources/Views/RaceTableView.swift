@@ -334,8 +334,8 @@ struct RaceTableView: View {
                 .buttonStyle(PrimaryActionStyle())
                 Button("Not now") { session.declineRace() }.frame(minHeight: 44)
             case .waiting:
-                Button("Cancel") {
-                    withdrew = true
+                Button(model.withdrawLabel) {
+                    withdrew = model.askedForNextRace
                     session.declineRace()
                 }
                 .frame(minHeight: 44)
