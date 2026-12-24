@@ -282,7 +282,9 @@ private struct MusicTracks: View {
                 .font(.headline)
                 .buttonBorderShape(.capsule)
                 .controlSize(.large)
-                Text(songCount(songs.count)).foregroundStyle(.primary)
+                // Color.primary: in a header, plain .primary is the header's grey.
+                Text(songCount(songs.count)).foregroundStyle(Color.primary)
+                    .accessibilityIdentifier("music-song-count")
             }
             .padding(.bottom, 4)
             .textCase(nil)

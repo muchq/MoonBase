@@ -21,6 +21,20 @@ extension XCTestCase {
         XCTAssertGreaterThan(warm.count, 64, "Missing sunlit side of the ringed planet")
     }
 
+    /// Full-strength text in light mode, not the grey a list header gives its text.
+    func assertDarkText(_ text: XCUIElement) throws {
+        let image = try XCTUnwrap(text.screenshot().image.cgImage)
+        var grey = [UInt8](repeating: 255, count: image.width * image.height)
+        try grey.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(
+                data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width, space: CGColorSpaceCreateDeviceGray(),
+                bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        XCTAssertLessThan(try XCTUnwrap(grey.min()), 60, "\(text.label) is grey")
+    }
+
     /// Sample the left margin beside the list content. A selected
     /// image can still be completely covered by opaque system list cells.
     func assertVisiblePastel(minimumChannel: UInt8 = 0, maximumChannel: UInt8 = 255) throws {

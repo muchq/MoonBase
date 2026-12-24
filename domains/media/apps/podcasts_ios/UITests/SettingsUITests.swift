@@ -228,7 +228,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Golden Hour", timeout: 5))
     }
 
-    func testLocalMusicPlayback() {
+    func testLocalMusicPlayback() throws {
         let app = launch()
         openMenu(app, "Music")
         let first = app.buttons["song-1"]
@@ -242,6 +242,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(play.label, "Play")
         XCTAssertTrue(shuffle.isHittable)
         XCTAssertLessThan(play.frame.maxX, shuffle.frame.minX, "Play comes first")
+        try assertDarkText(app.staticTexts["music-song-count"])
         capture("45-album")
         play.tap()
         let bar = app.buttons["music-player"]
