@@ -26,6 +26,9 @@ struct LibraryView: View {
             let shelf = model.shelf
             let layout = model.libraryLayout
             let searching = SearchInput(query) != nil
+            // What the tab bar holds isn't repeated in the menu.
+            let tabs = model.tabs
+            let unshown = model.tabOrder.filter { !tabs.contains($0) }
             Group {
                 if layout == .grid && !searching {
                     ScrollView {
@@ -140,14 +143,12 @@ struct LibraryView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            .appMenu(id: "library-menu", label: "Library Menu") {
+            .appMenu(id: "library-menu", label: "Library Menu", showing: [layout.rawValue] + unshown.map(\.rawValue)) {
                 Button(layout == .grid ? "View as List" : "View as Grid",
                        systemImage: layout == .grid ? "list.bullet" : "square.grid.3x3") {
                     model.libraryLayout = layout == .grid ? .list : .grid
                 }
-                // What the tab bar holds isn't repeated here.
-                let tabs = model.tabs
-                ForEach(model.tabOrder.filter { !tabs.contains($0) }) { tab in
+                ForEach(unshown) { tab in
                     Button(tab == .transcripts ? "Search Transcripts" : tab.title,
                            systemImage: tab.systemImage) { shortcut = tab }
                 }

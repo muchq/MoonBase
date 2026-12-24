@@ -229,7 +229,9 @@ final class AppModel {
 
     func reload() {
         podcasts = (try? library.podcasts()) ?? []
-        folders = (try? library.folders()) ?? []
+        // Unchanged, it's left alone: a menu listing them stays put.
+        let latest = (try? library.folders()) ?? []
+        if folders != latest { folders = latest }
         revision += 1
     }
 
