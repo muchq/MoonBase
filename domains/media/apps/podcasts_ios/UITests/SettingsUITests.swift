@@ -682,11 +682,13 @@ final class SettingsUITests: XCTestCase {
         let sound = app.buttons["settings-piano-sound"]
         XCTAssertTrue(waitUntil { sound.label.contains("Balafon") || (sound.value as? String) == "Balafon" }, "balafon by default: \(sound.label)")
         sound.tap()
-        XCTAssertTrue(app.buttons["Kalimba"].appears(timeout: 5))
-        app.buttons["Kalimba"].tap()
+        XCTAssertTrue(app.buttons["Rock Organ"].appears(timeout: 5))
+        XCTAssertTrue(app.buttons["Pipe Organ"].exists)
+        capture("92-piano-sounds")
+        app.buttons["Rock Organ"].tap()
         capture("75-steps-instrument")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(waitUntil { link.label.contains("Kalimba in D Minor") }, link.label)
+        XCTAssertTrue(waitUntil { link.label.contains("Rock Organ in D Minor") }, link.label)
         // Touching a bar plays it; leaving Steps, for a tab or the home
         // screen, stops the engine.
         openTabBar(app)
