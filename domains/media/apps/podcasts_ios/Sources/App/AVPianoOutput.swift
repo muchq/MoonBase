@@ -12,7 +12,7 @@ final class AVPianoOutput {
     private var timbre: PluckSynth.Timbre = .balafon
 
     init() {
-        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
         sampleRate = format.sampleRate
         synth = OSAllocatedUnfairLock(initialState: PluckSynth(sampleRate: format.sampleRate, timbre: .balafon))
         let node = Self.node(synth, format: format)
@@ -47,9 +47,15 @@ final class AVPianoOutput {
     private nonisolated static func node(_ synth: OSAllocatedUnfairLock<PluckSynth>, format: AVAudioFormat) -> AVAudioSourceNode {
         AVAudioSourceNode(format: format) { _, _, frames, list in
             synth.withLock { synth in
-                for buffer in UnsafeMutableAudioBufferListPointer(list) {
-                    guard let samples = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
-                    for index in 0..<Int(frames) { samples[index] = synth.next() }
+                // The standard format keeps each side in a buffer of its own.
+                let buffers = UnsafeMutableAudioBufferListPointer(list)
+                guard buffers.count == 2,
+                      let left = buffers[0].mData?.assumingMemoryBound(to: Float.self),
+                      let right = buffers[1].mData?.assumingMemoryBound(to: Float.self) else { return }
+                for index in 0..<Int(frames) {
+                    let sample = synth.next()
+                    left[index] = sample.x
+                    right[index] = sample.y
                 }
             }
             return noErr
