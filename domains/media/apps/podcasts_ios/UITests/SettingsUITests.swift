@@ -747,6 +747,36 @@ final class SettingsUITests: XCTestCase {
     }
 
 
+    /// Without reloads, a press this long opens Settings.
+    func testSettingsOpensFromALongPress() {
+        let app = launch()
+        pressSettings(app, in: "library-menu")
+    }
+
+    /// A refresh or a download landing while a finger is on the menu.
+    func testSettingsOpensWhileTheLibraryReloads() {
+        let app = launch(["-demoReload"])
+        pressSettings(app, in: "library-menu")
+    }
+
+    func testSettingsOpensWhileAPodcastReloads() {
+        let app = launch(["-demoReload"])
+        let podcast = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Night Sky'")).firstMatch
+        XCTAssertTrue(podcast.appears(timeout: 10))
+        podcast.tap()
+        pressSettings(app, in: "podcast-menu")
+    }
+
+    /// Holds Settings through at least two of `-demoReload`'s reloads.
+    private func pressSettings(_ app: XCUIApplication, in menu: String) {
+        XCTAssertTrue(app.buttons[menu].appears(timeout: 10))
+        app.buttons[menu].tap()
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(settings.appears(timeout: 5))
+        settings.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["settings-close"].appears(timeout: 5), "Settings didn't open")
+    }
+
     /// One of Settings' screens, from Settings.
     private func openSetting(_ app: XCUIApplication, _ link: String) {
         let button = app.buttons[link]

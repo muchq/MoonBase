@@ -207,6 +207,12 @@ final class AppModel {
                 while (try? await Task.sleep(for: .milliseconds(500))) != nil { self?.redraws += 1 }
             }
         }
+        // As refreshes and downloads do, but without end. For UI tests.
+        if demo && ProcessInfo.processInfo.arguments.contains("-demoReload") {
+            Task { [weak self] in
+                while (try? await Task.sleep(for: .milliseconds(500))) != nil { self?.reload() }
+            }
+        }
         Task {
             await syncDownloads()
             await prefetchTranscripts()
