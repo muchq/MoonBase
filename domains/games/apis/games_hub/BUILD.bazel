@@ -1817,6 +1817,7 @@ cc_test(
         ":adapters",
         "//domains/ai/libs/microgpt_cpp:client",
         "//domains/games/libs/mithril_cpp:client",
+        ":client_tag",
         ":games_hub_smithy_client",
         ":games_hub_smithy_server",
         ":games_hub_handler",

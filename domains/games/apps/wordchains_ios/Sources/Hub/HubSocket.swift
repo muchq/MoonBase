@@ -25,17 +25,19 @@ final class HubSocket: HubTransport {
     private let playURL: URL
     private let urlSession: URLSession
     private let tokens: ResumeTokenStore
-    private var dialer = Dialer()
+    private var dialer: Dialer
     private var socket: URLSessionWebSocketTask?
     private var tasks: [Task<Void, Never>] = []
     #if canImport(Network)
     private let path = NWPathMonitor()
     #endif
 
-    init(playURL: URL = HubEndpoints.production, urlSession: URLSession = .shared, tokens: ResumeTokenStore = ResumeToken.store()) {
+    init(playURL: URL = HubEndpoints.production, urlSession: URLSession = .shared, tokens: ResumeTokenStore = ResumeToken.store(),
+         version: String? = AppVersion.current) {
         self.playURL = playURL
         self.urlSession = urlSession
         self.tokens = tokens
+        dialer = Dialer(version: version)
         #if canImport(Network)
         path.pathUpdateHandler = { [weak self] update in
             let online = update.status == .satisfied
@@ -108,7 +110,8 @@ final class HubSocket: HubTransport {
             run(dialer.dropped(gen))
             return
         }
-        // Hung up, or replaced, during the mint: no socket.
+        run(dialer.minted(gen, minimum: minted.minIosVersion))
+        // Too old, hung up, or replaced during the mint: no socket.
         guard dialer.isCurrent(gen) else { return }
         _ = tokens.save(minted.resumeToken)
         socket?.cancel(with: .goingAway, reason: nil)

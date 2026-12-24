@@ -33,6 +33,51 @@ final class DialerTests: XCTestCase {
         XCTAssertEqual(dialer.admitted(1), [.status(.connected)])
     }
 
+    // MARK: - The hub's minimum version
+
+    private func dialing(version: String?) -> Dialer {
+        var dialer = Dialer(version: version, jitter: { 1 }, now: { [unowned self] in self.clock })
+        _ = dialer.connect()
+        return dialer
+    }
+
+    func testAnAppOlderThanTheMinimumStopsBeforeTheSocket() {
+        var dialer = dialing(version: "1.0.9")
+        XCTAssertEqual(dialer.minted(1, minimum: "1.0.16"), [.hangUp, .status(.outdated)])
+        XCTAssertFalse(dialer.isCurrent(1), "no socket is opened for this dial")
+        XCTAssertEqual(dialer.dropped(1), [], "and it is not retried")
+        XCTAssertEqual(dialer.resume(), [])
+    }
+
+    func testAnAppAtTheMinimumOrWithNoneGoesOn() {
+        for minimum in ["1.0.16", "1.0.9", nil] as [String?] {
+            var dialer = dialing(version: "1.0.16")
+            XCTAssertEqual(dialer.minted(1, minimum: minimum), [])
+            XCTAssertTrue(dialer.isCurrent(1))
+        }
+    }
+
+    // The minimum rose while they raced: the reconnect takes the seat again,
+    // and the next visit is stopped.
+    func testAPlayerAlreadyInKeepsTheirRaceWhenTheMinimumRises() {
+        var dialer = dialing(version: "1.0.9")
+        _ = dialer.admitted(1)
+        _ = dialer.dropped(1)
+        _ = dialer.retryDue(2)
+        XCTAssertEqual(dialer.minted(2, minimum: "1.0.16"), [])
+        XCTAssertTrue(dialer.isCurrent(2))
+
+        _ = dialer.disconnect()
+        _ = dialer.connect()
+        XCTAssertEqual(dialer.minted(4, minimum: "1.0.16"), [.hangUp, .status(.outdated)])
+    }
+
+    func testAMintForAReplacedDialSaysNothing() {
+        var dialer = dialing(version: "1.0.9")
+        _ = dialer.disconnect()
+        XCTAssertEqual(dialer.minted(1, minimum: "1.0.16"), [])
+    }
+
     // MARK: - Drops and retries
 
     func testADropWaitsThenDialsAgainUnderANewGeneration() {

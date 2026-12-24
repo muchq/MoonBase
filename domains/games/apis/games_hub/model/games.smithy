@@ -179,7 +179,8 @@ structure SessionRequest {
     resumeToken: String
 
     /// Who is asking: `web`, or `ios/<version>`. It labels the mint's
-    /// metric and nothing else; absent or unknown counts as other.
+    /// metric, and an iOS app is told the version it needs; absent or
+    /// unknown counts as other.
     @httpQuery("client")
     client: String
 }
@@ -197,6 +198,10 @@ structure SessionCredentials {
 
     @required
     resumeToken: String
+
+    /// The oldest Word Chains version the hub races with, sent only to an
+    /// `ios` client. An older app asks for an update instead of connecting.
+    minIosVersion: String
 }
 
 structure CreateRoom {

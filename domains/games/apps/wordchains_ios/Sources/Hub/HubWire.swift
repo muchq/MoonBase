@@ -14,6 +14,8 @@ struct HubSession: Decodable, Equatable {
     let playerId: String
     let ticket: String
     let resumeToken: String
+    /// The oldest app version the hub races with; absent when any will do.
+    var minIosVersion: String?
 }
 
 enum HubEndpoints {
