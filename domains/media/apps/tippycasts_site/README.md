@@ -34,4 +34,4 @@ The icon comes from the iOS app. Eight of the WebP screenshots come from the [Ti
 simulator run](https://github.com/muchq/MoonBase/actions/runs/50994228796/artifacts/17522920744)
 using captures 09 (transcript search), 19–22 (library backgrounds),
 38 (sound), 40 (steps) and 46 (music player). `album.webp` is capture 45
-(album) from the [1.0.5 run](https://github.com/muchq/MoonBase/actions/runs/51481160666).
+(album) from the [1.0.5 run](https://github.com/muchq/MoonBase/actions/runs/51487650059).
