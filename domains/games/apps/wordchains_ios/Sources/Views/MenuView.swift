@@ -49,7 +49,10 @@ struct MenuView: View {
                 GameView(game: game)
             }
             .navigationDestination(item: $savedDailyResult) { result in
-                ResultsView(result: result, celebrate: false, onMenu: { savedDailyResult = nil })
+                ResultsView(
+                    result: result, bestPath: game.graph.flatMap(result.bestPath(in:)),
+                    celebrate: false, onMenu: { savedDailyResult = nil }
+                )
             }
             .onAppear {
                 today = .now

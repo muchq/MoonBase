@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ResultsView: View {
     let result: PuzzleResult
+    /// Offered behind a button, for a daily solved the long way.
+    var bestPath: [String]? = nil
     var streak = 0
     var celebrate = true
     var onNewGame: (() -> Void)? = nil
@@ -10,6 +12,7 @@ struct ResultsView: View {
     @Environment(\.gameFeedback) private var feedback
     @State private var animateIn = false
     @State private var showConfetti = false
+    @State private var showBestPath = false
 
     private var reduceMotion: Bool { feedback.reduceMotion }
     private var revealed: Bool { animateIn || !celebrate }
@@ -20,6 +23,7 @@ struct ResultsView: View {
                 celebrationHeader
                 scoreCard
                 chainSummary
+                bestPathSummary
                 actionButtons
             }
             .frame(maxWidth: .infinity)
@@ -162,6 +166,41 @@ struct ResultsView: View {
         .cardStyle()
         .opacity(revealed ? 1 : 0)
         .offset(y: revealed ? 0 : 40)
+    }
+
+    // MARK: - Best Path
+
+    @ViewBuilder
+    private var bestPathSummary: some View {
+        if let bestPath {
+            Group {
+                if showBestPath {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Best Path")
+                            .font(Theme.captionFont)
+                            .foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+                            .tracking(1)
+
+                        ChainWords(words: bestPath)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .cardStyle()
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("best-path")
+                } else {
+                    Button {
+                        withAnimation(reduceMotion ? nil : Theme.springAnimation) { showBestPath = true }
+                    } label: {
+                        Label("Show Best Path", systemImage: "star")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                }
+            }
+            .opacity(revealed ? 1 : 0)
+            .offset(y: revealed ? 0 : 45)
+        }
     }
 
     // MARK: - Actions

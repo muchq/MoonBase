@@ -631,6 +631,60 @@ final class WordEditorUITests: XCTestCase {
         capture("15-daily-share")
     }
 
+    /// A daily solved the long way offers the shortest chain, hidden until asked for.
+    func testASuboptimalDailyShowsTheBestPath() throws {
+        // Hard: the other daily tests need Easy and Medium unsolved.
+        let app = startPuzzle(mode: "Daily Challenge", difficulty: "Hard")
+        let field = wordInput(app)
+        XCTAssertTrue(app.keyboards.firstMatch.appears(timeout: 5))
+
+        let start = app.staticTexts["puzzle-start"].label.lowercased()
+        let target = app.staticTexts["puzzle-target"].label.lowercased()
+        let graphURL = try XCTUnwrap(Bundle(for: WordEditorUITests.self).url(forResource: "word_graph", withExtension: "json"))
+        let graph = try JSONDecoder().decode(TestWordGraph.self, from: Data(contentsOf: graphURL))
+        let shortest = try graph.path(from: start, to: target)
+        for word in try graph.detour(from: start, to: target).dropFirst() {
+            field.typeText(word + "\n")
+        }
+
+        let show = app.buttons["Show Best Path"]
+        XCTAssertTrue(show.appears(timeout: 5))
+        let bestPath = app.descendants(matching: .any)["best-path"]
+        XCTAssertFalse(bestPath.exists, "hidden until asked for")
+        for _ in 0..<4 where !show.isHittable { app.swipeUp() }
+        capture("26-daily-show-best-path")
+        show.tap()
+
+        XCTAssertTrue(bestPath.appears(timeout: 5))
+        XCTAssertFalse(show.exists)
+        for word in shortest {
+            XCTAssertTrue(bestPath.buttons["define-\(word)"].exists, "\(word) is in the best path")
+        }
+        XCTAssertEqual(bestPath.buttons.count, shortest.count)
+        for _ in 0..<4 where !bestPath.isHittable { app.swipeUp() }
+        capture("27-daily-best-path")
+
+        // The saved result, opened again from the menu, offers it too.
+        let back = app.buttons["Back to Menu"]
+        for _ in 0..<4 where !back.isHittable { app.swipeUp() }
+        back.tap()
+        let daily = app.buttons["Daily Challenge"]
+        XCTAssertTrue(daily.appears(timeout: 5))
+        daily.tap()
+        let hard = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Hard")).firstMatch
+        for _ in 0..<4 where !hard.isHittable { app.swipeUp() }
+        hard.tap()
+        let viewResult = app.buttons["View Result"]
+        for _ in 0..<4 where !viewResult.isHittable { app.swipeUp() }
+        viewResult.tap()
+        XCTAssertTrue(show.appears(timeout: 5), "the saved result offers the best path")
+        XCTAssertFalse(bestPath.exists)
+        for _ in 0..<4 where !show.isHittable { app.swipeUp() }
+        show.tap()
+        XCTAssertTrue(bestPath.appears(timeout: 5))
+        XCTAssertEqual(bestPath.buttons.count, shortest.count)
+    }
+
     func testQuickPlayResultsCanReturnToTheMenu() {
         let app = startPuzzle()
         let hint = app.buttons["word-hint"]
@@ -740,10 +794,33 @@ private struct TestWordGraph: Decodable {
     let nodes: [String]
     let edges: [[Int]]
 
+    /// A chain from start to target longer than the shortest: it leaves the
+    /// shortest chain at the first word with a way round.
+    func detour(from start: String, to target: String) throws -> [String] {
+        let shortest = try path(from: start, to: target)
+        for (step, word) in shortest.dropLast().enumerated() {
+            let prefix = Array(shortest[...step])
+            let index = try XCTUnwrap(nodes.firstIndex(of: word))
+            for neighbor in edges[index].map({ nodes[$0] }) where !shortest.contains(neighbor) {
+                // A dead end is expected here, so this search does not assert.
+                if let rest = route(from: neighbor, to: target, avoiding: Set(prefix)),
+                   prefix.count + rest.count > shortest.count {
+                    return prefix + rest
+                }
+            }
+        }
+        return try XCTUnwrap(nil as [String]?, "No detour from \(start) to \(target)")
+    }
+
     func path(from start: String, to target: String) throws -> [String] {
-        let first = try XCTUnwrap(nodes.firstIndex(of: start))
-        let last = try XCTUnwrap(nodes.firstIndex(of: target))
+        try XCTUnwrap(route(from: start, to: target), "No route from \(start) to \(target)")
+    }
+
+    /// A shortest chain that skips `avoiding`; nil with none.
+    func route(from start: String, to target: String, avoiding: Set<String> = []) -> [String]? {
+        guard let first = nodes.firstIndex(of: start), let last = nodes.firstIndex(of: target) else { return nil }
         var parents = [first: first]
+        for word in avoiding { if let index = nodes.firstIndex(of: word) { parents[index] = index } }
         var queue = [first]
         var head = 0
         while head < queue.count && parents[last] == nil {
@@ -754,11 +831,12 @@ private struct TestWordGraph: Decodable {
                 queue.append(neighbor)
             }
         }
+        guard parents[last] != nil else { return nil }
 
         var chain = [target]
         var current = last
         while current != first {
-            current = try XCTUnwrap(parents[current], "No route from \(start) to \(target)")
+            current = parents[current]!
             chain.append(nodes[current])
         }
         return chain.reversed()

@@ -21,6 +21,13 @@ struct PuzzleResult: Codable, Hashable {
     var stepsTaken: Int { max(0, chain.count - 1) }
     var isOptimal: Bool { stepsTaken == optimalSteps }
 
+    /// A shortest chain between the same words, offered after a daily solved
+    /// in more moves than it needed; nil otherwise.
+    func bestPath(in graph: WordGraph) -> [String]? {
+        guard dailyChallenge != nil, !isOptimal, let start = chain.first, let target = chain.last else { return nil }
+        return graph.shortestPath(from: start, to: target)
+    }
+
     var shareTitle: String? {
         dailyChallenge.map { "Word Chains Daily Challenge · \($0.day) · \($0.difficulty.label)" }
     }
