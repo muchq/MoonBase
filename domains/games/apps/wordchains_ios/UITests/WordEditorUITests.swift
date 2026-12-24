@@ -219,11 +219,34 @@ final class WordEditorUITests: XCTestCase {
         resumeRace(in: app)
         let nextRace = app.buttons["Next race"]
         XCTAssertTrue(nextRace.appears(timeout: 5))
-        XCTAssertTrue(app.staticTexts["alex won in 7 steps."].exists)
+        XCTAssertTrue(app.staticTexts["alex got to WARM first, in 7 steps. You hadn’t started."].exists)
+        XCTAssertTrue(app.staticTexts["First to finish wins."].exists)
         XCTAssertFalse(app.descendants(matching: .any)["word-input"].exists)
         XCTAssertFalse(code.exists)
         XCTAssertFalse(copyCode.exists)
         capture("19-race-friends-finish")
+
+        // One tap asks; it takes the friend's answer to start.
+        nextRace.tap()
+        let invitation = app.staticTexts["race-invitation"]
+        XCTAssertTrue(invitation.appears(timeout: 5))
+        XCTAssertEqual(invitation.label, "Waiting for alex…")
+        XCTAssertFalse(nextRace.exists)
+        XCTAssertTrue(app.staticTexts["First to finish wins."].exists, "The results stay up")
+        app.buttons["Cancel"].tap()
+
+        // The friend asks instead.
+        let accept = app.buttons["Accept"]
+        XCTAssertTrue(accept.appears(timeout: 5))
+        XCTAssertEqual(invitation.label, "alex wants another race, with 5 letters.")
+        for _ in 0..<4 where !accept.isHittable { app.swipeUp() }
+        capture("23-race-invitation")
+        app.buttons["Not now"].tap()
+        XCTAssertTrue(nextRace.appears(timeout: 5))
+        XCTAssertFalse(invitation.exists)
+        nextRace.tap()
+        XCTAssertTrue(invitation.appears(timeout: 5))
+        capture("24-race-invitation-waiting")
 
         let word = app.buttons["define-coal"].firstMatch
         XCTAssertTrue(word.exists)
@@ -234,6 +257,24 @@ final class WordEditorUITests: XCTestCase {
         resumeRace(in: app)
         XCTAssertTrue(entry.disappears(timeout: 5), "A rematch's countdown closes the definition")
         XCTAssertTrue(app.descendants(matching: .any)["word-input"].appears(timeout: 10))
+    }
+
+    func testAnAppTooOldToRaceIsSentToTheAppStore() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.wordchains")
+        app.launchArguments = ["-raceOutdatedUITest"]
+        app.launch()
+        let friends = app.buttons["Race friends"]
+        XCTAssertTrue(friends.appears(timeout: 30))
+        for _ in 0..<4 where !friends.isHittable { app.swipeUp() }
+        friends.tap()
+        XCTAssertTrue(app.staticTexts["race-update"].appears(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["race-update-link"].isHittable)
+        XCTAssertFalse(app.buttons["Quick race"].exists)
+        XCTAssertFalse(app.buttons["Create invite code"].exists)
+        capture("25-race-update")
+
+        app.buttons["race-back"].tap()
+        XCTAssertTrue(friends.appears(timeout: 5), "Back returns to the menu")
     }
 
     func testQuickRaceKeepsTheNewestRungAndInputVisible() {

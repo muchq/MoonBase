@@ -57,22 +57,34 @@ TEST(ClientTag, EveryTagItCanReturnIsADeclaredSeries) {
   EXPECT_EQ(series.size(), 3 + kIosVersions.size());
 }
 
-// A release that forgets the hub counts every session it mints as
-// other: the app's own version must be declared.
-TEST(ClientTag, TheAppsCurrentVersionIsDeclared) {
+// The app's version, from its Info.plist; empty if it can't be read.
+std::string AppVersion() {
   std::string error;
   std::unique_ptr<Runfiles> runfiles(Runfiles::CreateForTest(&error));
-  ASSERT_NE(runfiles, nullptr) << error;
+  if (runfiles == nullptr) return "";
   std::ifstream plist(runfiles->Rlocation("_main/domains/games/apps/wordchains_ios/Info.plist"));
-  ASSERT_TRUE(plist.is_open());
   std::stringstream text;
   text << plist.rdbuf();
   std::smatch found;
   const std::string body = text.str();
-  ASSERT_TRUE(std::regex_search(
-      body, found,
-      std::regex(R"(<key>CFBundleShortVersionString</key>\s*<string>([^<]+)</string>)")));
-  const std::string version = found[1];
+  const std::regex version(R"(<key>CFBundleShortVersionString</key>\s*<string>([^<]+)</string>)");
+  return std::regex_search(body, found, version) ? found[1].str() : "";
+}
+
+// A minimum above the app's own version would send every player to an
+// update that doesn't exist. kIosVersions runs oldest to newest.
+TEST(ClientTag, TheMinimumIsAVersionTheAppHasReached) {
+  const auto minimum = std::find(kIosVersions.begin(), kIosVersions.end(), kMinIosVersion);
+  const auto app = std::find(kIosVersions.begin(), kIosVersions.end(), AppVersion());
+  ASSERT_NE(minimum, kIosVersions.end()) << kMinIosVersion << " is not a declared version";
+  ASSERT_NE(app, kIosVersions.end());
+  EXPECT_LE(minimum - kIosVersions.begin(), app - kIosVersions.begin());
+}
+
+// A release that forgets the hub counts every session it mints as
+// other: the app's own version must be declared.
+TEST(ClientTag, TheAppsCurrentVersionIsDeclared) {
+  const std::string version = AppVersion();
   EXPECT_NE(std::find(kIosVersions.begin(), kIosVersions.end(), version), kIosVersions.end())
       << "the app is " << version << "; add it to kIosVersions";
   EXPECT_EQ(ClientTagOf("ios/" + version), (ClientTag{"ios", version}));

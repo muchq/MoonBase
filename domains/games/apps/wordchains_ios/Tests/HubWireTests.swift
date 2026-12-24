@@ -30,6 +30,7 @@ final class HubWireTests: XCTestCase {
         XCTAssertEqual(text(.wordchain(.leaveGame)), #"{"event":"wordchain","payload":{"move":{"leaveGame":{}}}}"#)
         XCTAssertEqual(text(.wordchain(.play("cord"))), #"{"event":"wordchain","payload":{"move":{"play":{"word":"cord"}}}}"#)
         XCTAssertEqual(text(.wordchain(.retract)), #"{"event":"wordchain","payload":{"move":{"retract":{}}}}"#)
+        XCTAssertEqual(text(.wordchain(.declineRace)), #"{"event":"wordchain","payload":{"move":{"declineRace":{}}}}"#)
     }
 
     // Any letters is no field at all: the hub reads an absent one as any.
@@ -158,6 +159,26 @@ final class HubWireTests: XCTestCase {
         XCTAssertNil(try solution(""))
     }
 
+    // An older hub sends none of these.
+    func testAViewMayCarryAnInvitationItsRuleAndWhoSitsOut() throws {
+        func view(_ fields: String, runner: String = "") throws -> WordchainView? {
+            let json = #"{"event":"wordchain","payload":{"update":{"gameState":{"view":{"gameId":"W1","phase":"over","runners":[{"playerId":"cy","words":0,"left":false,"wins":0"#
+                + runner + #"}],"racesPlayed":1"# + fields + "}}}}}"
+            guard case let .wordchain(.view(view)) = try frame(json) else { return nil }
+            return view
+        }
+        let asked = try view(
+            #","firstFinishWins":true,"nextRace":{"askedBy":"al","letters":5,"seconds":180,"expiresAtMs":9,"accepted":["al"],"declined":["bo"]}"#,
+            runner: #","sittingOut":true"#)
+        XCTAssertEqual(asked?.nextRace, WordchainNextRace(askedBy: "al", letters: 5, expiresAtMs: 9, accepted: ["al"], declined: ["bo"]))
+        XCTAssertEqual(asked?.firstFinishWins, true)
+        XCTAssertEqual(asked?.runners.first?.sittingOut, true)
+        let older = try view("")
+        XCTAssertNil(older?.nextRace)
+        XCTAssertNil(older?.firstFinishWins)
+        XCTAssertNil(older?.runners.first?.sittingOut)
+    }
+
     func testAnOverViewCarriesTheResult() throws {
         let json = #"""
         {"event":"wordchain","payload":{"update":{"gameJoined":{"view":{
@@ -184,6 +205,8 @@ final class HubWireTests: XCTestCase {
     func testSessionMintIsReadFromItsJSON() throws {
         let session = try JSONDecoder().decode(HubSession.self, from: Data(#"{"playerId":"p","ticket":"t","resumeToken":"r"}"#.utf8))
         XCTAssertEqual(session, HubSession(playerId: "p", ticket: "t", resumeToken: "r"))
+        let limited = try JSONDecoder().decode(HubSession.self, from: Data(#"{"minIosVersion":"1.0.17","playerId":"p","resumeToken":"r","ticket":"t"}"#.utf8))
+        XCTAssertEqual(limited.minIosVersion, "1.0.17")
     }
 
     // The resume token is the player: a mint offers it when there is one,

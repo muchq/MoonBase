@@ -6,6 +6,8 @@ import Foundation
 final class RaceRoomUITestTransport: HubTransport {
     var events: HubTransportEvents?
 
+    /// As if the hub's minimum were above this build.
+    private let outdated: Bool
     private let viewer = "rowan"
     private let friend = "alex"
     private let roomCode = "AB12"
@@ -17,9 +19,16 @@ final class RaceRoomUITestTransport: HubTransport {
     private var quickRaceStart: Int64?
     private var friendRaceStart: Int64?
     private var finished = false
+    private var askedBy: String?
     private let quickRungs = ["cord", "card", "ward", "word", "wore", "worn", "warn"]
 
+    init(outdated: Bool = false) { self.outdated = outdated }
+
     func connect() {
+        if outdated {
+            events?.status(.outdated)
+            return
+        }
         events?.status(.connected)
         events?.frame(.sessionReady(SessionReady(playerId: viewer, roomId: nil)))
     }
@@ -35,8 +44,9 @@ final class RaceRoomUITestTransport: HubTransport {
             showTable(phase: .over)
             return
         } else if finished {
-            // A friend starts the rematch, behind a countdown.
+            // The friend agrees to the next race, behind a countdown.
             finished = false
+            askedBy = nil
             start = "cold"
             ladder = []
             friendRaceStart = Int64(Date.now.timeIntervalSince1970 * 1000) + 3_000
@@ -68,6 +78,13 @@ final class RaceRoomUITestTransport: HubTransport {
             quickRaceStart = Int64(Date.now.timeIntervalSince1970 * 1000) - 1_000
             events?.frame(.roomState(room(seated: seated)))
             showTable(phase: .racing)
+        case .wordchain(.startGame) where finished:
+            askedBy = viewer
+            showTable(phase: .over)
+        case .wordchain(.declineRace):
+            // Withdraw your own, and the friend asks instead.
+            askedBy = askedBy == viewer ? friend : nil
+            showTable(phase: .over)
         case .wordchain(.startGame):
             start = "cold"
             showTable(phase: .racing)
@@ -92,6 +109,7 @@ final class RaceRoomUITestTransport: HubTransport {
             ladder = []
             pendingWord = nil
             finished = false
+            askedBy = nil
             quickRaceStart = nil
             friendRaceStart = nil
             events?.frame(.roomLeft(leftRoom))
@@ -129,12 +147,18 @@ final class RaceRoomUITestTransport: HubTransport {
                                    left: false, ladder: words, wins: won ? 1 : 0)
         }
         let hasPuzzle = phase == .racing || over
-        let view = WordchainView(
+        var view = WordchainView(
             gameId: gameId, phase: phase, start: hasPuzzle ? start : nil, target: hasPuzzle ? "warm" : nil,
             par: hasPuzzle ? 4 : nil, startedAtMs: started,
             deadlineMs: started.map { $0 + 180_000 }, runners: runners,
             result: over ? WordchainResult(ending: .finished, winners: [friend]) : nil, invite: invite
         )
+        view.firstFinishWins = hasPuzzle ? true : nil
+        view.nextRace = askedBy.map {
+            WordchainNextRace(askedBy: $0, letters: 5,
+                              expiresAtMs: Int64(Date.now.timeIntervalSince1970 * 1000) + 30_000,
+                              accepted: [$0], declined: [])
+        }
         events?.frame(.wordchain(.view(view)))
     }
 }

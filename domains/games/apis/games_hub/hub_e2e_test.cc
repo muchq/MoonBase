@@ -33,6 +33,7 @@
 #include "absl/time/time.h"
 #include "domains/ai/libs/microgpt_cpp/client.h"
 #include "domains/games/apis/games_hub/chat_store.h"
+#include "domains/games/apis/games_hub/client_tag.h"
 #include "domains/games/apis/games_hub/golf_adapter.h"
 #include "domains/games/apis/games_hub/stream_test_fixture.h"
 #include "domains/games/libs/mithril_cpp/client.h"
@@ -439,6 +440,30 @@ TEST_F(GamesHubStreamFixture, AMintIsCountedUnderTheClientThatAskedForIt) {
   EXPECT_EQ(mints("ios", "0.1.9"), 1);
   EXPECT_EQ(mints("ios", "other"), 1);
   EXPECT_EQ(mints("other", "none"), 2);
+}
+
+// Whatever its version, an iOS app is told the oldest that can race; a new
+// player and a returning one alike.
+TEST_F(GamesHubStreamFixture, OnlyAnIosMintIsToldTheMinimumVersion) {
+  std::optional<std::string> token;
+  for (const char* client : {"ios/1.0.17", "ios/9.9.9", "ios"}) {
+    moonbase::games::GetSessionInput input;
+    input.client = client;
+    input.resumeToken = token;
+    const auto minted = client_->GetSession(input);
+    ASSERT_TRUE(minted.ok()) << client;
+    EXPECT_EQ(minted->minIosVersion, std::string(kMinIosVersion)) << client;
+    token = minted->resumeToken;
+  }
+  for (const std::optional<std::string>& client :
+       {std::optional<std::string>("web"), std::optional<std::string>("android/1.0.0"),
+        std::optional<std::string>(std::nullopt)}) {
+    moonbase::games::GetSessionInput input;
+    input.client = client;
+    const auto minted = client_->GetSession(input);
+    ASSERT_TRUE(minted.ok());
+    EXPECT_FALSE(minted->minIosVersion.has_value()) << client.value_or("(none)");
+  }
 }
 
 TEST_F(GamesHubStreamFixture, SessionMintsDistinctPlayersAndResumeTokenRoundTrips) {
@@ -2245,6 +2270,9 @@ TEST_F(GamesHubStreamFixture, BuildingAHandlerDeclaresEveryCounterSeriesAtZero) 
       {"hub_session_mints", {{"client", "ios"}, {"version", "1.0.12"}}},
       {"hub_session_mints", {{"client", "ios"}, {"version", "1.0.13"}}},
       {"hub_session_mints", {{"client", "ios"}, {"version", "1.0.14"}}},
+      {"hub_session_mints", {{"client", "ios"}, {"version", "1.0.15"}}},
+      {"hub_session_mints", {{"client", "ios"}, {"version", "1.0.16"}}},
+      {"hub_session_mints", {{"client", "ios"}, {"version", "1.0.17"}}},
       {"hub_session_mints", {{"client", "ios"}, {"version", "other"}}},
       {"hub_session_mints", {{"client", "other"}, {"version", "none"}}},
       {"bot_requests", {{"bot", "microgpt"}, {"result", "ok"}}},

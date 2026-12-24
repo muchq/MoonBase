@@ -120,8 +120,12 @@ Before submitting to the App Store, verify these scenarios:
 - [ ] **Quick race — match** — match a second player, verify the opponent announcement and 3–2–1 countdown lead into the race. Check VoiceOver and Reduce Motion. On iPhone, feel a light tick at each count and distinct feedback for the winner, the other player, and a timeout. Repeat with Haptics off and verify the phone stays quiet.
 - [ ] **Race friends** — create a room, copy the invite code, and join with that
   code on a second device. Both players see the countdown. The first to reach
-  the target ends the race for both, and either player can choose Next race.
+  the target ends the race for both, and the results say how it ended, the rule,
+  and each player's time and steps. Either player can choose Next race; the other
+  picks Accept or Not now, and the race starts only once both agree.
   A refused word shows the hub's reason, and backgrounding and returning keeps the seat.
+- [ ] **Update to race** — checked by the UI tests with `-raceOutdatedUITest`: when the
+  hub's minimum version is above the app's, Race friends offers only the App Store.
 - [ ] **Race Friends on the web** — open [the web lobby](https://muchq.com/games),
   enter the code from the iOS host, and join its race. Both clients start after
   the countdown and show the first finisher's result.
@@ -249,6 +253,9 @@ To release a new version:
    `hub_session_mints` line there too. Add the version's entry, with what
    changed for players, to the top of `Sources/Models/Changelog.swift`; About
    shows it, and `WordChainsUITests` fails without it.
+   If the hub is about to need something only this version has, raise
+   `kMinIosVersion` beside it, in a later change: once the version is live in
+   the App Store, since older apps are sent there to update.
 2. Merge to `main`
 3. Once `main` is green, CI tags `wordchains-ios-v<VERSION>` and builds a signed device IPA
 4. IPA uploads to App Store Connect / TestFlight via `fastlane pilot`

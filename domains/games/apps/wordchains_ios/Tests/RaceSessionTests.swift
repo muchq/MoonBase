@@ -229,6 +229,8 @@ final class RaceSessionTests: XCTestCase {
             session.start(letters: 3)
             session.retract()
             XCTAssertEqual(Array(transport.sent.suffix(2)), [.wordchain(.startGame(letters: 3)), .wordchain(.retract)])
+            session.declineRace()
+            XCTAssertEqual(transport.sent.last, .wordchain(.declineRace))
         }
     }
 
@@ -361,6 +363,18 @@ final class RaceSessionTests: XCTestCase {
     func testBackWithoutARoomCanNavigateImmediately() {
         MainActor.assumeIsolated {
             let (session, transport) = mount()
+            session.leaveForMenu()
+            XCTAssertTrue(transport.sent.isEmpty)
+            XCTAssertEqual(session.exitState, .finished)
+        }
+    }
+
+    // No connection will come to release the seat over.
+    func testBackFromAnOutdatedAppDoesNotWaitForTheHub() {
+        MainActor.assumeIsolated {
+            let (session, transport) = mount()
+            transport.events?.frame(.roomState(room()))
+            transport.events?.status(.outdated)
             session.leaveForMenu()
             XCTAssertTrue(transport.sent.isEmpty)
             XCTAssertEqual(session.exitState, .finished)
@@ -566,6 +580,50 @@ final class HubSocketSendTests: XCTestCase {
             XCTAssertEqual(failed, 1)
             XCTAssertEqual(said, [])
         }
+    }
+}
+
+// The real socket stops at a mint that says the app is too old.
+final class HubSocketOutdatedTests: XCTestCase {
+    final class Minting: URLProtocol {
+        static var asked: [URL] = []
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            Self.asked.append(request.url!)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(#"{"minIosVersion":"1.0.17","playerId":"p","resumeToken":"r","ticket":"t"}"#.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
+    func testAnOldAppIsToldAfterOneMint() {
+        final class NoTokens: ResumeTokenStore {
+            var saved: [String] = []
+            func load() -> String? { nil }
+            func save(_ token: String) -> Bool { saved.append(token); return true }
+            func clear() {}
+        }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [Minting.self]
+        Minting.asked = []
+        let tokens = NoTokens()
+        let told = expectation(description: "told to update")
+        let socket = MainActor.assumeIsolated {
+            let socket = HubSocket(playURL: URL(string: "wss://hub.test/games/v2/play")!,
+                                   urlSession: URLSession(configuration: config), tokens: tokens, version: "1.0.9")
+            socket.events = HubTransportEvents(
+                status: { if $0 == .outdated { told.fulfill() } }, frame: { _ in }, sendFailed: {}
+            )
+            socket.connect()
+            return socket
+        }
+        wait(for: [told], timeout: 5)
+        MainActor.assumeIsolated { socket.disconnect() }
+        XCTAssertEqual(Minting.asked.count, 1)
+        XCTAssertEqual(tokens.saved, [], "no socket followed the mint")
     }
 }
 

@@ -14,6 +14,8 @@ struct HubSession: Decodable, Equatable {
     let playerId: String
     let ticket: String
     let resumeToken: String
+    /// The oldest app version the hub races with; absent when any will do.
+    var minIosVersion: String?
 }
 
 enum HubEndpoints {
@@ -71,9 +73,11 @@ enum HubEndpoints {
 enum WordchainMove: Equatable {
     case createInviteRace(letters: Int?)
     case joinGame(String)
-    /// The first race once two are seated, and each next once one is over;
-    /// the hub's default clock (180 s).
+    /// The first race. Once one is over, asks for the next or agrees to the
+    /// one asked, whose letters stand. The hub's default clock (180 s).
     case startGame(letters: Int)
+    /// Not now, to the next race asked; from its asker, never mind.
+    case declineRace
     case leaveGame
     case play(String)
     case retract
@@ -110,6 +114,7 @@ enum HubCommand: Equatable {
             return ["createInviteRace": letters.map { ["letters": $0] } ?? [String: Any]()]
         case let .joinGame(gameId): return ["joinGame": ["gameId": gameId]]
         case let .startGame(letters): return ["startGame": ["letters": letters]]
+        case .declineRace: return ["declineRace": [String: Any]()]
         case .leaveGame: return ["leaveGame": [String: Any]()]
         case let .play(word): return ["play": ["word": word]]
         case .retract: return ["retract": [String: Any]()]
@@ -181,6 +186,18 @@ struct WordchainRunner: Decodable, Equatable {
     /// The viewer's own always; everyone's once the race is over.
     let ladder: [String]?
     let wins: Int
+    /// Seated, but not in this race.
+    var sittingOut: Bool? = nil
+}
+
+/// The next race, asked and awaiting answers; the hub settles it.
+struct WordchainNextRace: Decodable, Equatable {
+    let askedBy: String
+    let letters: Int
+    /// When silence counts as no (epoch ms); the hub's.
+    let expiresAtMs: Int64
+    let accepted: [String]
+    let declined: [String]
 }
 
 /// A quick race's seek, on its table while it waits for a second seat.
@@ -216,6 +233,11 @@ struct WordchainView: Decodable, Equatable {
     /// A quick race's table looking for its second seat.
     var seek: WordchainSeek? = nil
     var invite: WordchainInviteRace? = nil
+    /// Absent from a hub that starts the next race on one player's tap.
+    var nextRace: WordchainNextRace? = nil
+    /// Whether the first to finish wins or the fewest steps does. Absent
+    /// while waiting, and from an older hub.
+    var firstFinishWins: Bool? = nil
 
     var isPractice: Bool { practice == true }
 }
