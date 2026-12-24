@@ -633,7 +633,8 @@ final class WordEditorUITests: XCTestCase {
 
     /// A daily solved the long way offers the shortest chain, hidden until asked for.
     func testASuboptimalDailyShowsTheBestPath() throws {
-        let app = startPuzzle(mode: "Daily Challenge", difficulty: "Medium")
+        // Hard: the other daily tests need Easy and Medium unsolved.
+        let app = startPuzzle(mode: "Daily Challenge", difficulty: "Hard")
         let field = wordInput(app)
         XCTAssertTrue(app.keyboards.firstMatch.appears(timeout: 5))
 
