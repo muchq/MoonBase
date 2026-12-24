@@ -264,12 +264,29 @@ private struct MusicTracks: View {
             }
             .rowsOverBackground()
         } header: {
-            HStack {
-                Text(songCount(songs.count))
-                Spacer()
-                Button("Shuffle", systemImage: "shuffle") { music.play(songs, shuffled: true) }
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Button { music.play(songs) } label: {
+                        Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("music-play-all")
+                    Button { music.play(songs, shuffled: true) } label: {
+                        Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity)
+                    }
                     .buttonStyle(.bordered)
+                    // Bordered's own tint is too faint to read over a photo.
+                    .background(.background, in: .capsule)
+                    .accessibilityIdentifier("music-shuffle")
+                }
+                .font(.headline)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                // Color.primary: in a header, plain .primary is the header's grey.
+                Text(songCount(songs.count)).foregroundStyle(Color.primary)
+                    .accessibilityIdentifier("music-song-count")
             }
+            .padding(.bottom, 4)
             .textCase(nil)
         }
     }

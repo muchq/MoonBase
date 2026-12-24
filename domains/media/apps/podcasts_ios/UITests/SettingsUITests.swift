@@ -172,12 +172,14 @@ final class SettingsUITests: XCTestCase {
 
     func testQueueAlbumNext() {
         let app = launch()
+        chooseBackground(app, "Photo")
         openMenu(app, "Music")
         let album = app.buttons["music-group-1"].firstMatch
         XCTAssertTrue(album.appears(timeout: 15))
         album.tap()
         let second = app.buttons["song-2"]
         XCTAssertTrue(second.appears(timeout: 5))
+        capture("90-album-photo")
         second.tap()
         let options = app.buttons["music-collection-menu"]
         XCTAssertTrue(options.appears(timeout: 8))
@@ -226,7 +228,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Golden Hour", timeout: 5))
     }
 
-    func testLocalMusicPlayback() {
+    func testLocalMusicPlayback() throws {
         let app = launch()
         openMenu(app, "Music")
         let first = app.buttons["song-1"]
@@ -235,8 +237,14 @@ final class SettingsUITests: XCTestCase {
         capture("44-music")
         album.tap()
         XCTAssertTrue(first.appears(timeout: 5))
+        let play = app.buttons["music-play-all"], shuffle = app.buttons["music-shuffle"]
+        XCTAssertTrue(play.isHittable, "no way to play the album without scrolling")
+        XCTAssertEqual(play.label, "Play")
+        XCTAssertTrue(shuffle.isHittable)
+        XCTAssertLessThan(play.frame.maxX, shuffle.frame.minX, "Play comes first")
+        try assertDarkText(app.staticTexts["music-song-count"])
         capture("45-album")
-        first.tap()
+        play.tap()
         let bar = app.buttons["music-player"]
         XCTAssertTrue(bar.appears(timeout: 8))
         bar.tap()
@@ -244,12 +252,13 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(toggle.appears(timeout: 5))
         capture("46-music-player")
         XCTAssertTrue(toggle.isHittable)
+        let title = app.staticTexts["playing-song"]
+        XCTAssertTrue(title.wait(for: \.label, toEqual: "Afterglow", timeout: 5), "Play starts at the first song")
         XCTAssertEqual(toggle.label, "Pause Music")
         toggle.tap()
         XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Play Music", timeout: 5))
         app.buttons["music-detail-next"].tap()
-        let title = app.staticTexts["playing-song"]
-        XCTAssertTrue(title.wait(for: \.label, toEqual: "Golden Hour", timeout: 5))
+        XCTAssertTrue(title.wait(for: \.label, toEqual: "Golden Hour", timeout: 5), "then goes on in order")
         app.buttons["Stop Music"].tap()
         XCTAssertTrue(bar.disappears(timeout: 5))
     }

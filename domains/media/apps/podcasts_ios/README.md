@@ -147,8 +147,9 @@ direction for each sort. Recently Added uses the date a song joined
 your music library, with collections ranked by their newest available song.
 Sorting leaves album tracks, playlist entries and the current queue in place.
 
-Tap a song to start there or shuffle a collection. Hold a song, album,
-artist or playlist to play it next or last, even while listening to a podcast.
+**Play** and **Shuffle** top every list of songs; tap a song to start there.
+Hold a song, album, artist or playlist to play it next or last, even while
+listening to a podcast.
 Use **Up Next** to play, reorder or remove queued items. Choose **☰ →
 Clear Up Next → Clear All** to remove everything upcoming (a **Clear**
 button on the player's Up Next and Now Playing).
