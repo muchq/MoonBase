@@ -674,15 +674,24 @@ takes the last word back until the runner finishes. The race dictionary and
 the common words are built into the binary with SCOWL's copyright
 (`wordchain_race:lexicon`). In matchmaking and invite races, the first
 runner to reach the target wins immediately, regardless of their step count.
-Both players can see the result and start another race with the same seats.
+Both players can see the result and agree to another race with the same seats.
 In a regular room race, the fewest steps wins, the earlier finish breaks a
 tie, and a finish on par ends the race at once. The clock is
 the sweep's like any clocked game's, but a race has nobody to move: the
-flag falls on its first seat, which `Flag` ignores. `startGame` between
-races starts the next. A leave keeps the leaver's ladder and finish in the
+flag falls on its first seat, which `Flag` ignores. A leave keeps the leaver's ladder and finish in the
 race; with fewer than two seats left the table closes, its race in play
 ending by leave and won by its best finisher, if any. A race is recorded as
 `wordchain` and credits every runner played, each winner won.
+
+Between races nobody starts the next one alone. The first `startGame` asks,
+picking the puzzle, and the view carries `nextRace`: who asked, the letters
+and seconds, who is in and out, and a deadline 30 s on. Another seat's
+`startGame` agrees to it, whatever letters it names; `declineRace` is not
+now, or, from the asker, withdraws it. Once every seat has answered, or at
+the deadline with silence declining, two or more in start the race on a 3 s
+countdown, and the rest keep their seats and sit it out, credited nothing.
+Fewer than two in, or anyone leaving, ends the invitation. An app older than
+`nextRace` asks and agrees with the same `startGame`.
 
 Races and the single-player graph share a filtered ENABLE dictionary. The
 exclusions cover archaic or obsolete variants and individually verified

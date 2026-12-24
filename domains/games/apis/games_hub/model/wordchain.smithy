@@ -26,13 +26,15 @@ structure WordchainCommand {
     move: WordchainMove
 }
 
-/// startGame opens the first race, and each next race once the last is
-/// over. A lone seat's races are practice.
+/// startGame opens the first race. Once a race is over it asks for the
+/// next, or agrees to the one asked (WordchainNextRace). A lone seat's races
+/// are practice, and start at once.
 union WordchainMove {
     createGame: CreateGame
     createInviteRace: WordchainInviteRace
     joinGame: JoinGame
     startGame: WordchainStartGame
+    declineRace: WordchainDeclineRace
     leaveGame: LeaveGame
     play: WordchainPlay
     retract: WordchainRetract
@@ -46,7 +48,11 @@ structure WordchainInviteRace {
     letters: Integer
 }
 
-/// The race to run; absent fields take 4 letters and 180 seconds.
+/// Not now, to the next race asked. From its asker, it is withdrawn.
+structure WordchainDeclineRace {}
+
+/// The race to run; absent fields take 4 letters and 180 seconds. Ignored
+/// when agreeing to a race already asked.
 structure WordchainStartGame {
     @range(min: 3, max: 5)
     letters: Integer
@@ -161,6 +167,13 @@ structure WordchainView {
     /// The race's end, once it is over.
     result: WordchainResult
 
+    /// The next race, asked and not yet settled; only between races.
+    nextRace: WordchainNextRace
+
+    /// The race's rule: the first to finish wins at once, or the fewest
+    /// steps does. Absent while waiting.
+    firstFinishWins: Boolean
+
     /// Races this table has ended.
     @required
     racesPlayed: Integer
@@ -175,6 +188,31 @@ structure WordchainView {
 
     /// A race waiting for a friend to join using the room code.
     invite: WordchainInviteRace
+}
+
+/// An invitation to the next race. It settles once every seat has answered
+/// or at its deadline, silence declining: with two or more in, the race
+/// starts on a 3 s countdown and the rest sit it out; otherwise the
+/// invitation goes. Its asker declining or anyone leaving also ends it.
+structure WordchainNextRace {
+    @required
+    askedBy: String
+
+    @required
+    letters: Integer
+
+    @required
+    seconds: Integer
+
+    @required
+    expiresAtMs: Long
+
+    /// In the order they agreed, the asker first.
+    @required
+    accepted: PlayerIds
+
+    @required
+    declined: PlayerIds
 }
 
 /// A seek as its table shows it.
@@ -210,6 +248,9 @@ structure WordchainRunner {
     /// Left the table; their ladder and any finish still count.
     @required
     left: Boolean
+
+    /// True for a seat not in this race; absent otherwise.
+    sittingOut: Boolean
 
     /// The rungs after the start: the viewer's own always, everyone's once
     /// the race is over.

@@ -26,11 +26,12 @@ std::string EndingWord(Ending ending) {
   return "finished";
 }
 
-// Every runner raced, seated or not, and each winner won.
+// Every runner but one sitting out raced, seated or not, and each winner won.
 StatsDeltas RaceDeltas(const Race& race) {
   const std::vector<std::string> winners = race.winners();
   StatsDeltas deltas;
   for (const wordchain_race::Runner& runner : race.runners()) {
+    if (runner.sitting_out) continue;
     HubStore::StatsDelta delta;
     delta.player_id = runner.player_id;
     delta.played = 1;
@@ -154,6 +155,17 @@ moonbase::games::WordchainView Adapter<Table>::ViewOf(const TableContext& contex
   view.startedAtMs = race.startedMs();
   view.deadlineMs = race.deadlineMs();
   view.lexicon = puzzle.lexicon;
+  view.firstFinishWins = race.firstFinishWins();
+  if (const auto& next = table->nextRace(); next.has_value()) {
+    moonbase::games::WordchainNextRace asked;
+    asked.askedBy = next->asked_by;
+    asked.letters = static_cast<int>(next->puzzle.start.size());
+    asked.seconds = static_cast<int>(next->duration_ms / 1000);
+    asked.expiresAtMs = next->expires_ms;
+    asked.accepted = next->in;
+    asked.declined = next->out;
+    view.nextRace = std::move(asked);
+  }
   view.racesPlayed = static_cast<int>(table->scoreSheet().size());
   for (const wordchain_race::Runner& runner : race.runners()) {
     moonbase::games::WordchainRunner wire;
@@ -161,6 +173,7 @@ moonbase::games::WordchainView Adapter<Table>::ViewOf(const TableContext& contex
     wire.words = static_cast<int>(runner.ladder.size());
     wire.finishedAtMs = runner.finished_ms;
     wire.left = runner.left;
+    if (runner.sitting_out) wire.sittingOut = true;
     if (runner.player_id == viewer || race.isOver()) wire.ladder = runner.ladder;
     wire.wins = table->practice() ? 0 : WinsOf(*table, runner.player_id);
     view.runners.push_back(std::move(wire));
@@ -210,6 +223,11 @@ Action<Table, Adapter<Table>::Start> Adapter<Table>::Decode(const Move& move, co
       return Refusal{RejectKind::kInvalid, "a race runs 60 to 600 seconds"};
     }
     return StartGame<Start>{named, /*next_game=*/true};
+  }
+  if (move.as_declineRace_or_null() != nullptr) {
+    return RaceTransition{[](const Table& table, int seat, const MoveContext& context) {
+      return table.declineNext(seat, context.now_ms);
+    }};
   }
   if (const auto* seek = move.as_seek_or_null()) {
     if (auto refusal = RaceLengthRefusal(seek->letters)) return *std::move(refusal);
@@ -287,8 +305,8 @@ absl::StatusOr<Table> Adapter<Table>::Next(const Table& table, const Start& star
                                            const MoveContext& context) {
   auto puzzle = PickFor(start, WordchainSeed(context.deck()));
   if (!puzzle.ok()) return puzzle.status();
-  const int64_t delay = table.race().firstFinishWins() ? kQuickCountdownMs : start.start_delay_ms;
-  return table.next(*std::move(puzzle), context.now_ms, start.duration_ms, delay);
+  if (table.practice()) return table.next(*std::move(puzzle), context.now_ms, start.duration_ms);
+  return table.wantNext(context.seat, *std::move(puzzle), context.now_ms, start.duration_ms);
 }
 
 std::string Adapter<Table>::Serialize(const Table& engine) {

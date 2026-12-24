@@ -51,6 +51,8 @@ struct MoveContext {
   /// Whether `player_id` is away from the table's room: no member of it,
   /// or disconnected.
   std::function<bool(const std::string& player_id)> away;
+  /// The mover's seat.
+  int seat = -1;
 };
 
 /// What a table opens from at startGame.

@@ -2217,7 +2217,8 @@ std::optional<Refusal> GamesHub::ApplyTableEngineMoveLocked(GameRef ref,
         [room = ref.room](const std::string& id) {
           const auto member = room->members.find(id);
           return member == room->members.end() || !member->second.connected;
-        }};
+        },
+        seat};
     auto next = move.next(state, seat, context);
     if (!next.ok()) {
       // A card the seat's row does not hold (absl::NotFound: castle's

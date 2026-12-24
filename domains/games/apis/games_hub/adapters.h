@@ -5,6 +5,7 @@
 #include <concepts>
 #include <cstddef>
 #include <deque>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -397,18 +398,11 @@ inline bool FlagDue(const std::optional<HostedState>& state, int64_t now_ms) {
   });
 }
 
-/// Whether a started table plays a clocked game still in play: a flag the
-/// sweep holds for it is still owed.
+/// Whether a started table's flag will fall in time if nobody moves: a
+/// clocked game in play, or a wordchain invitation awaiting answers. A flag
+/// the sweep holds for it is still owed.
 inline bool ClockRunning(const std::optional<HostedState>& state) {
-  if (!state.has_value()) return false;
-  return VisitAdapter(*state, [](auto adapter, const auto& engine) {
-    using A = decltype(adapter);
-    if constexpr (kHas<A, kClocked>) {
-      return !A::CurrentGameOver(engine);
-    } else {
-      return false;
-    }
-  });
+  return FlagDue(state, std::numeric_limits<int64_t>::max());
 }
 
 /// A `kind` round robin in its game's envelope, one or the room's all;
