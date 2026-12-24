@@ -16,6 +16,9 @@ struct RaceTableView: View {
     @State private var letters = 4
     /// The race whose shortest ladder the viewer asked to see.
     @State private var solvedRace: String?
+    /// Said when an invitation the viewer waited on came to nothing.
+    @State private var invitationNote: String?
+    @State private var withdrew = false
     @Environment(\.gameFeedback) private var feedback
     @Environment(\.scenePhase) private var scenePhase
 
@@ -48,6 +51,11 @@ struct RaceTableView: View {
                 entry.clear()
                 fieldText = entry.text
             }
+            if table.nextRace != previous.nextRace {
+                invitationNote = withdrew ? nil : model.invitationEnded(since: previous)
+                if table.nextRace == nil { withdrew = false }
+                announce(invitationNote)
+            }
             if scenePhase == .active { feedback.play(model.sounds(since: previous)) }
         }
         .onChange(of: session.state.wordRefusals) { _, _ in
@@ -60,6 +68,7 @@ struct RaceTableView: View {
         }
         .onChange(of: session.state.notice) { _, notice in announce(notice) }
         .onChange(of: table.result) { _, result in announce(result.map(model.said)) }
+        .onChange(of: model.invitation) { _, invitation in announce(invitation?.text) }
     }
 
     private var roomAndResults: some View {
@@ -73,9 +82,14 @@ struct RaceTableView: View {
                     Text(hint).font(Theme.bodyFont).foregroundStyle(.secondary)
                 }
                 if let result = table.result {
-                    Text(model.said(result))
-                        .font(Theme.headlineFont)
-                        .foregroundStyle(Theme.warningOrange)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(model.said(result))
+                            .font(Theme.headlineFont)
+                            .foregroundStyle(Theme.warningOrange)
+                        if !table.isPractice, let rule = RaceText.rule(firstFinishWins: table.firstFinishWins) {
+                            Text(rule).font(Theme.captionFont).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 puzzle
                 if let solution = model.solution { shortestLadder(solution) }
@@ -232,7 +246,7 @@ struct RaceTableView: View {
                         }
                         Spacer()
                         if model.showsWins {
-                            Text("\(runner.wins) \(runner.wins == 1 ? "win" : "wins")").font(Theme.captionFont)
+                            Text(RaceText.score(wins: runner.wins)).font(Theme.captionFont)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -247,6 +261,8 @@ struct RaceTableView: View {
     }
 
     private func line(_ runner: WordchainRunner) -> String {
+        if table.result != nil { return RaceText.outcome(runner, in: table) }
+        if runner.sittingOut == true { return "sitting out" }
         let climbed = runner.finishedAtMs != nil ? "finished in \(RaceText.steps(runner.words))" : RaceText.steps(runner.words)
         return runner.left ? "\(climbed) · left" : climbed
     }
@@ -254,8 +270,13 @@ struct RaceTableView: View {
     @ViewBuilder
     private var actions: some View {
         switch table.phase {
+        case .over where model.invitation != nil:
+            if let invitation = model.invitation { invitationCard(invitation) }
         case .waiting, .over:
             VStack(spacing: 12) {
+                if let invitationNote {
+                    Text(invitationNote).font(Theme.bodyFont).foregroundStyle(.secondary)
+                }
                 Picker("Letters", selection: $letters) {
                     Text("3 letters").tag(3)
                     Text("4 letters").tag(4)
@@ -289,6 +310,42 @@ struct RaceTableView: View {
         case .racing:
             EmptyView()
         }
+    }
+
+    private func invitationCard(_ invitation: RaceInvitation) -> some View {
+        VStack(spacing: 12) {
+            Text(invitation.text)
+                .font(Theme.headlineFont)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("race-invitation")
+            if let expires = table.nextRace?.expiresAtMs {
+                TimelineView(.periodic(from: .now, by: 0.25)) { context in
+                    let now = Int64(context.date.timeIntervalSince1970 * 1000)
+                    Text("\(RaceText.clock(msLeft: expires - now)) to answer")
+                        .font(Theme.captionFont.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            switch invitation {
+            case .asked:
+                Button { session.start(letters: letters) } label: {
+                    Text("Accept").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PrimaryActionStyle())
+                Button("Not now") { session.declineRace() }.frame(minHeight: 44)
+            case .waiting:
+                Button("Cancel") {
+                    withdrew = true
+                    session.declineRace()
+                }
+                .frame(minHeight: 44)
+            case .declined:
+                Button("Join in") { session.start(letters: letters) }.frame(minHeight: 44)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .disabled(session.connection != .connected)
+        .cardStyle()
     }
 
     private func announce(_ text: String?) {

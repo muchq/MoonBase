@@ -56,7 +56,7 @@ final class RaceTableTests: XCTestCase {
         XCTAssertEqual(table(view(.racing, runners: [runner("alice", words: 4, ladder: ["a", "b", "c", "warm"], finished: true), runner("bob")])).hint,
                        "You reached warm in 4 steps. Waiting for the others.")
         XCTAssertEqual(table(view(.over, practice: true, runners: alone)).hint, "Practice again, or wait for someone to join.")
-        XCTAssertEqual(table(view(.over, runners: pair)).hint, "Anyone can start the next race.")
+        XCTAssertEqual(table(view(.over, runners: pair)).hint, "Up for another?")
         XCTAssertNil(table(view(.closed, runners: pair)).hint)
     }
 
@@ -64,13 +64,69 @@ final class RaceTableTests: XCTestCase {
     func testAResultIsAWinInARaceAndAgainstParInPractice() {
         let done = [runner("alice", words: 4, finished: true)]
         let result = WordchainResult(ending: .finished, winners: ["alice"])
-        XCTAssertEqual(table(view(.over, runners: done)).said(result), "You won in 4 steps.")
+        XCTAssertEqual(table(view(.over, runners: done)).said(result), "You won, in 4 steps.")
         XCTAssertEqual(table(view(.over, practice: true, runners: done)).said(result), "You finished in 4 steps: on par.")
     }
 
     func testWinsShowOnlyInARealRace() {
         XCTAssertTrue(table(view(.over, runners: pair)).showsWins)
         XCTAssertFalse(table(view(.over, practice: true, runners: alone)).showsWins)
+    }
+
+    // MARK: - Agreeing to the next race
+
+    private func asked(_ runners: [WordchainRunner], accepted: [String], declined: [String] = []) -> WordchainView {
+        var view = view(.over, runners: runners, result: WordchainResult(ending: .finished, winners: ["bob"]))
+        view.nextRace = WordchainNextRace(askedBy: accepted[0], letters: 5, expiresAtMs: 30_000,
+                                          accepted: accepted, declined: declined)
+        return view
+    }
+
+    func testAnInvitationReadsFromEachSide() {
+        let invited = asked(pair, accepted: ["bob"])
+        XCTAssertEqual(table(invited).invitation, .asked(by: "bob", letters: 5))
+        XCTAssertEqual(table(invited).invitation?.text, "bob wants another race, with 5 letters.")
+        XCTAssertEqual(table(invited, viewer: "bob").invitation, .waiting(for: ["alice"]))
+        XCTAssertEqual(table(invited, viewer: "bob").invitation?.text, "Waiting for alice…")
+        XCTAssertNil(table(invited, viewer: "watcher").invitation)
+        XCTAssertNil(table(view(.over, runners: pair)).invitation)
+    }
+
+    func testARoomOfThreeWaitsOnlyForWhoHasNotAnswered() {
+        let three = pair + [runner("cy")]
+        XCTAssertEqual(table(asked(three, accepted: ["bob", "alice"])).invitation, .waiting(for: ["cy"]))
+        XCTAssertEqual(table(asked(three, accepted: ["bob"])
+        , viewer: "bob").invitation?.text, "Waiting for alice and cy…")
+        let out = table(asked(three, accepted: ["bob"], declined: ["alice"])).invitation
+        XCTAssertEqual(out, .declined)
+        XCTAssertEqual(out?.text, "You’re sitting this one out.")
+        let gone = pair + [runner("cy", left: true)]
+        XCTAssertEqual(table(asked(gone, accepted: ["bob"]), viewer: "bob").invitation, .waiting(for: ["alice"]))
+    }
+
+    // The invitation takes the hint's place.
+    func testAnInvitationSilencesTheHint() {
+        XCTAssertNil(table(asked(pair, accepted: ["bob"])).hint)
+    }
+
+    // Said to a player who was waiting; anyone else declined, or never answered.
+    func testAnInvitationThatEndsWithoutARaceSaysSoToWhoWaited() {
+        let waiting = asked(pair, accepted: ["alice"])
+        let over = view(.over, runners: pair)
+        XCTAssertEqual(table(over).invitationEnded(since: waiting), "No race this time.")
+        XCTAssertNil(table(over, viewer: "bob").invitationEnded(since: waiting))
+        XCTAssertNil(table(view(.racing, startedAtMs: 500_000, runners: pair)).invitationEnded(since: waiting))
+        XCTAssertNil(table(waiting).invitationEnded(since: waiting))
+        XCTAssertNil(table(over).invitationEnded(since: over))
+    }
+
+    func testSittingOutIsNeitherClimbingNorSomethingToGiveUp() {
+        var sitter = runner("alice")
+        sitter.sittingOut = true
+        let sitting = table(view(.racing, runners: [sitter, runner("bob"), runner("cy")]))
+        XCTAssertFalse(sitting.climbing)
+        XCTAssertFalse(sitting.asksBeforeLeaving)
+        XCTAssertEqual(sitting.hint, "You’re sitting this one out.")
     }
 
     // MARK: - Playing

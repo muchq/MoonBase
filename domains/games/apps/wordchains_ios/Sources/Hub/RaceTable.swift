@@ -3,6 +3,23 @@ import Foundation
 /// What the race table screen decides, from the hub's view and who is
 /// looking: what to say, what the start button starts, when the typed word
 /// clears. RaceTableView only draws it.
+/// The next race as the viewer stands to it.
+enum RaceInvitation: Equatable {
+    /// Someone else asked, and the viewer has not answered.
+    case asked(by: String, letters: Int)
+    /// The viewer is in; these have not answered.
+    case waiting(for: [String])
+    case declined
+
+    var text: String {
+        switch self {
+        case let .asked(by, letters): return "\(by) wants another race, with \(letters) letters."
+        case let .waiting(names): return "Waiting for \(RaceText.list(names))…"
+        case .declined: return "You’re sitting this one out."
+        }
+    }
+}
+
 struct RaceTable {
     let view: WordchainView
     let viewer: String
@@ -11,7 +28,8 @@ struct RaceTable {
     var ladder: [String] { me?.ladder ?? [] }
     var racing: Bool { view.phase == .racing }
     /// Seated and still climbing this race.
-    var climbing: Bool { racing && me != nil && me?.finishedAtMs == nil }
+    var climbing: Bool { racing && me != nil && !sittingOut && me?.finishedAtMs == nil }
+    var sittingOut: Bool { me?.sittingOut == true }
     /// A seat that left keeps its runner but is no company.
     var seated: Int { view.runners.filter { !$0.left }.count }
 
@@ -26,10 +44,29 @@ struct RaceTable {
     /// The next race offers the last one's letters.
     var lastLetters: Int? { view.start?.count }
 
+    var invitation: RaceInvitation? {
+        guard let next = view.nextRace, let me, !me.left else { return nil }
+        if next.declined.contains(viewer) { return .declined }
+        guard next.accepted.contains(viewer) else { return .asked(by: next.askedBy, letters: next.letters) }
+        return .waiting(for: view.runners.filter { !$0.left }.map(\.playerId)
+            .filter { !next.accepted.contains($0) && !next.declined.contains($0) })
+    }
+
+    /// Told to a player who was waiting when the invitation went and no
+    /// race came of it.
+    func invitationEnded(since previous: WordchainView) -> String? {
+        guard view.phase == .over, view.nextRace == nil,
+              case .waiting = RaceTable(view: previous, viewer: viewer).invitation else { return nil }
+        return "No race this time."
+    }
+
     var hint: String? {
+        if invitation != nil { return nil }
         switch view.phase {
         case .waiting:
             return seated < 2 ? "Practice alone, or wait for someone to join." : "Start when everyone’s here."
+        case .racing where sittingOut:
+            return "You’re sitting this one out."
         case .racing where climbing && view.isPractice:
             return "Practice: one letter at a time. Anyone who joins ends it."
         case .racing where climbing:
@@ -39,7 +76,7 @@ struct RaceTable {
         case .over where view.isPractice:
             return "Practice again, or wait for someone to join."
         case .over:
-            return "Anyone can start the next race."
+            return "Up for another?"
         default:
             return nil
         }
@@ -49,7 +86,7 @@ struct RaceTable {
     func said(_ result: WordchainResult) -> String {
         view.isPractice
             ? RaceText.practice(result, runners: view.runners, viewer: viewer, par: view.par)
-            : RaceText.result(result, runners: view.runners, viewer: viewer)
+            : RaceText.result(result, race: view, viewer: viewer)
     }
 
     /// Only changes to the viewer's climb within the same race make a rung sound.
@@ -92,5 +129,5 @@ struct RaceTable {
     var noticeKey: String { "\(raceKey)#\(ladder.count)" }
 
     /// Leaving a race in play gives it up, so it is asked twice.
-    var asksBeforeLeaving: Bool { racing && me != nil }
+    var asksBeforeLeaving: Bool { racing && me != nil && !sittingOut }
 }

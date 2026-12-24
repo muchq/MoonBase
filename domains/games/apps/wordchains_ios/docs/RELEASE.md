@@ -120,7 +120,9 @@ Before submitting to the App Store, verify these scenarios:
 - [ ] **Quick race — match** — match a second player, verify the opponent announcement and 3–2–1 countdown lead into the race. Check VoiceOver and Reduce Motion. On iPhone, feel a light tick at each count and distinct feedback for the winner, the other player, and a timeout. Repeat with Haptics off and verify the phone stays quiet.
 - [ ] **Race friends** — create a room, copy the invite code, and join with that
   code on a second device. Both players see the countdown. The first to reach
-  the target ends the race for both, and either player can choose Next race.
+  the target ends the race for both, and the results say how it ended, the rule,
+  and each player's time and steps. Either player can choose Next race; the other
+  picks Accept or Not now, and the race starts only once both agree.
   A refused word shows the hub's reason, and backgrounding and returning keeps the seat.
 - [ ] **Race Friends on the web** — open [the web lobby](https://muchq.com/games),
   enter the code from the iOS host, and join its race. Both clients start after

@@ -229,6 +229,8 @@ final class RaceSessionTests: XCTestCase {
             session.start(letters: 3)
             session.retract()
             XCTAssertEqual(Array(transport.sent.suffix(2)), [.wordchain(.startGame(letters: 3)), .wordchain(.retract)])
+            session.declineRace()
+            XCTAssertEqual(transport.sent.last, .wordchain(.declineRace))
         }
     }
 
