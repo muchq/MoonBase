@@ -774,22 +774,31 @@ private struct TestWordGraph: Decodable {
     let nodes: [String]
     let edges: [[Int]]
 
-    /// A chain from start to target a move longer than the shortest: through
-    /// a neighbour of start that is on no shortest chain.
+    /// A chain from start to target longer than the shortest: it leaves the
+    /// shortest chain at the first word with a way round.
     func detour(from start: String, to target: String) throws -> [String] {
         let shortest = try path(from: start, to: target)
-        let first = try XCTUnwrap(nodes.firstIndex(of: start))
-        for neighbor in edges[first].map({ nodes[$0] }) where !shortest.contains(neighbor) {
-            if let rest = try? path(from: neighbor, to: target, avoiding: [start]), rest.count >= shortest.count {
-                return [start] + rest
+        for (step, word) in shortest.dropLast().enumerated() {
+            let prefix = Array(shortest[...step])
+            let index = try XCTUnwrap(nodes.firstIndex(of: word))
+            for neighbor in edges[index].map({ nodes[$0] }) where !shortest.contains(neighbor) {
+                // A dead end is expected here, so this search does not assert.
+                if let rest = route(from: neighbor, to: target, avoiding: Set(prefix)),
+                   prefix.count + rest.count > shortest.count {
+                    return prefix + rest
+                }
             }
         }
         return try XCTUnwrap(nil as [String]?, "No detour from \(start) to \(target)")
     }
 
-    func path(from start: String, to target: String, avoiding: Set<String> = []) throws -> [String] {
-        let first = try XCTUnwrap(nodes.firstIndex(of: start))
-        let last = try XCTUnwrap(nodes.firstIndex(of: target))
+    func path(from start: String, to target: String) throws -> [String] {
+        try XCTUnwrap(route(from: start, to: target), "No route from \(start) to \(target)")
+    }
+
+    /// A shortest chain that skips `avoiding`; nil with none.
+    func route(from start: String, to target: String, avoiding: Set<String> = []) -> [String]? {
+        guard let first = nodes.firstIndex(of: start), let last = nodes.firstIndex(of: target) else { return nil }
         var parents = [first: first]
         for word in avoiding { if let index = nodes.firstIndex(of: word) { parents[index] = index } }
         var queue = [first]
@@ -802,11 +811,12 @@ private struct TestWordGraph: Decodable {
                 queue.append(neighbor)
             }
         }
+        guard parents[last] != nil else { return nil }
 
         var chain = [target]
         var current = last
         while current != first {
-            current = try XCTUnwrap(parents[current], "No route from \(start) to \(target)")
+            current = parents[current]!
             chain.append(nodes[current])
         }
         return chain.reversed()
