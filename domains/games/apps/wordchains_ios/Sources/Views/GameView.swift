@@ -35,6 +35,7 @@ struct GameView: View {
             } else if !isTimeAttack && game.isComplete && showResults {
                 ResultsView(
                     result: game.puzzleResult,
+                    bestPath: game.graph.flatMap(game.puzzleResult.bestPath(in:)),
                     streak: game.streak,
                     onNewGame: {
                         withAnimation(reduceMotion ? nil : Theme.springAnimation) {

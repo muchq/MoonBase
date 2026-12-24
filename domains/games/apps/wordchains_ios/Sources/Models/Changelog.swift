@@ -7,6 +7,7 @@ enum Changelog {
     }
 
     static let releases: [Release] = [
+        Release(version: "1.0.18", notes: ["A daily solved the long way can show the best path."]),
         Release(version: "1.0.17", notes: ["Races say when the app needs an update."]),
         Release(version: "1.0.16", notes: ["In a race of three or more, change your mind and sit the next one out."]),
         Release(version: "1.0.15", notes: ["Next race asks the other player first.", "Race results say how it ended and why."]),

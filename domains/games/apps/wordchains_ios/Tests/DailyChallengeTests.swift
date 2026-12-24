@@ -109,4 +109,30 @@ final class DailyChallengeTests: XCTestCase {
         XCTAssertEqual(DailyChallenge(date: shortlyAfterMidnightUTC, difficulty: .medium, calendar: utc).day, "2023-11-15")
         XCTAssertEqual(DailyChallenge(date: shortlyAfterMidnightUTC, difficulty: .medium, calendar: pacific).day, "2023-11-14")
     }
+
+    private func ladder(_ words: [String]) -> WordGraph {
+        WordGraph(nodes: words, edges: words.map { word in
+            words.indices.filter { GameState.isOneLetterAway(word, words[$0]) }
+        })
+    }
+
+    func testASuboptimalDailyOffersTheShortestChain() {
+        let graph = ladder(["cat", "cot", "cog", "dog", "bat", "bot", "bog"])
+        let challenge = DailyChallenge(date: today, difficulty: .easy, calendar: utc)
+        let long = PuzzleResult(chain: ["cat", "bat", "bot", "bog", "dog"], optimalSteps: 3, score: 140, dailyChallenge: challenge)
+        XCTAssertEqual(long.bestPath(in: graph), ["cat", "cot", "cog", "dog"])
+    }
+
+    func testAnOptimalDailyOffersNoBestPath() {
+        let graph = ladder(["cat", "cot", "cog", "dog", "bat", "bot", "bog"])
+        let challenge = DailyChallenge(date: today, difficulty: .easy, calendar: utc)
+        let best = PuzzleResult(chain: ["cat", "cot", "cog", "dog"], optimalSteps: 3, score: 150, dailyChallenge: challenge)
+        XCTAssertNil(best.bestPath(in: graph))
+    }
+
+    func testOnlyTheDailyOffersABestPath() {
+        let graph = ladder(["cat", "cot", "cog", "dog", "bat", "bot", "bog"])
+        let quickPlay = PuzzleResult(chain: ["cat", "bat", "bot", "bog", "dog"], optimalSteps: 3, score: 140, dailyChallenge: nil)
+        XCTAssertNil(quickPlay.bestPath(in: graph))
+    }
 }
