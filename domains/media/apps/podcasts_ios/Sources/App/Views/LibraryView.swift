@@ -79,9 +79,9 @@ struct LibraryView: View {
                 }
             }
             .tabBackground()
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+            .without("search") { $0.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search podcasts or add RSS URL")
-            .searchFocused($searchFocused)
+            .searchFocused($searchFocused) }
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .task(id: query) {
@@ -123,8 +123,8 @@ struct LibraryView: View {
             .navigationDestination(item: $opened) { FeedPreviewView(feedURL: $0) }
             .navigationDestination(item: $shortcut) { TabDestination(tab: $0) }
             .toolbar {
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 0, height: 0) }
-                ToolbarItem(placement: .topBarLeading) {
+                if !probe("principal") { ToolbarItem(placement: .principal) { Color.clear.frame(width: 0, height: 0) } }
+                if !probe("leading") { ToolbarItem(placement: .topBarLeading) {
                     HStack(spacing: 10) {
                         // On the icon, not beside the title: a wider bar
                         // folds the title and menu into an overflow button.
@@ -141,9 +141,10 @@ struct LibraryView: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("library-title")
                 }
-                .sharedBackgroundVisibility(.hidden)
+                .sharedBackgroundVisibility(.hidden) }
             }
             .appMenu(id: "library-menu", label: "Library Menu", showing: [layout.rawValue] + unshown.map(\.rawValue)) {
+                if !probe("items") {
                 Button(layout == .grid ? "View as List" : "View as Grid",
                        systemImage: layout == .grid ? "list.bullet" : "square.grid.3x3") {
                     model.libraryLayout = layout == .grid ? .list : .grid
@@ -156,6 +157,7 @@ struct LibraryView: View {
                 Button("Sort Folders A–Z", systemImage: "arrow.up.arrow.down") { model.sortFoldersAlphabetically() }
                 Button("Sort Unfiled A–Z", systemImage: "arrow.up.arrow.down") {
                     model.sortPodcastsAlphabetically(in: nil)
+                }
                 }
             }
             .deleteFolderConfirmation($folderToDelete)
@@ -205,5 +207,12 @@ struct PodcastRow: View {
                 }
             }
         }
+    }
+}
+
+func probe(_ name: String) -> Bool { ProcessInfo.processInfo.arguments.contains("-no-" + name) }
+extension View {
+    @ViewBuilder func without(_ name: String, @ViewBuilder _ change: (Self) -> some View) -> some View {
+        if probe(name) { self } else { change(self) }
     }
 }

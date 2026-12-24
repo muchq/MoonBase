@@ -767,6 +767,36 @@ final class SettingsUITests: XCTestCase {
         pressSettings(app, in: "podcast-menu")
     }
 
+    func testProbeWithoutSearch() {
+        let app = launch(["-demoReload", "-no-search"])
+        pressSettings(app, in: "library-menu")
+    }
+
+    func testProbeWithoutPrincipal() {
+        let app = launch(["-demoReload", "-no-principal"])
+        pressSettings(app, in: "library-menu")
+    }
+
+    func testProbeWithoutLeading() {
+        let app = launch(["-demoReload", "-no-leading"])
+        pressSettings(app, in: "library-menu")
+    }
+
+    func testProbeWithoutItems() {
+        let app = launch(["-demoReload", "-no-items"])
+        pressSettings(app, in: "library-menu")
+    }
+
+    func testProbeWithoutToolbar() {
+        let app = launch(["-demoReload", "-no-principal", "-no-leading"])
+        pressSettings(app, in: "library-menu")
+    }
+
+    func testProbeWithoutAll() {
+        let app = launch(["-demoReload", "-no-principal", "-no-leading", "-no-search", "-no-items"])
+        pressSettings(app, in: "library-menu")
+    }
+
     /// Holds Settings through at least two of `-demoReload`'s reloads.
     private func pressSettings(_ app: XCUIApplication, in menu: String) {
         XCTAssertTrue(app.buttons[menu].appears(timeout: 10))
