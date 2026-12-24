@@ -184,6 +184,10 @@ public struct PluckSynth: Sendable {
             }
         }
 
+        /// Whether a new note takes over from the last: these ring long enough
+        /// that a slide would blur.
+        fileprivate var oneAtATime: Bool { self == .aahs || self == .eightOhEight }
+
         /// The 808's drop: how far above its note it starts, and how fast it
         /// falls to 1/e of the way.
         fileprivate var glide: (from: Double, seconds: Double) {
@@ -306,24 +310,32 @@ public struct PluckSynth: Sendable {
         pluck(Note(frequency, timbre: timbre, sampleRate: sampleRate))
     }
 
-    /// Takes a quiet voice, or else the oldest. The note is one built for
-    /// this synth's timbre and sample rate.
+    /// Takes a one-at-a-time sound's own last voice, or else a quiet voice, or
+    /// else the oldest. The note is one built for this synth's timbre and
+    /// sample rate.
     public mutating func pluck(_ note: Note) {
-        var pick = 0
-        for index in slots.indices {
-            if !slots[index].active { pick = index; break }
-            if slots[index].age > slots[pick].age { pick = index }
-        }
         var sound = timbre
         if sound == .random {
             sound = Timbre.instruments[Int(random() % UInt64(Timbre.instruments.count))]
         }
-        if slots[pick].active {
+        var pick = 0
+        if sound.oneAtATime, let last = slots.firstIndex(where: { $0.active && $0.timbre == sound }) {
+            pick = last
+        } else {
+            for index in slots.indices {
+                if !slots[index].active { pick = index; break }
+                if slots[index].age > slots[pick].age { pick = index }
+            }
+        }
+        var voice = Voice(note, timbre: sound, sampleRate: sampleRate)
+        if slots[pick].active, slots[pick].timbre == .aahs, sound == .aahs {
+            voice.slide(from: slots[pick], sampleRate: sampleRate)
+        } else if slots[pick].active {
             slots[pick].fade(over: 0.01 * sampleRate)
             fading[nextFading] = slots[pick]
             nextFading = (nextFading + 1) % fading.count
         }
-        slots[pick] = Voice(note, timbre: sound, sampleRate: sampleRate)
+        slots[pick] = voice
     }
 
     /// The frequencies still ringing.
@@ -389,6 +401,8 @@ public struct PluckSynth: Sendable {
         private var fadeLeft: Float = 1, fading: Float = 0
         /// Aahs' vowel and its four singers' places in it, as cycles.
         private var vowel: [Float] = []
+        /// The vowel being left, in a slide, and how much of it remains.
+        private var lastVowel: [Float] = [], leaving: Float = 0, leavingStep: Float = 0
         private var singers = SIMD4<Double>(), singerSteps = SIMD4<Double>()
         private var singerVibratos = SIMD4<Double>(), singerVibratoSteps = SIMD4<Double>()
         /// The supersaw's saws, as cycles, and its filter.
@@ -454,6 +468,21 @@ public struct PluckSynth: Sendable {
 
         mutating func fade(over samples: Double) { fading = Float(1 / samples) }
 
+        /// The same singers move on to a new note: from where they were in
+        /// the cycle, at the level they'd reached, sliding to the pitch and
+        /// its vowel over about 40 ms.
+        mutating func slide(from last: Voice, sampleRate: Double) {
+            singers = last.singers
+            singerVibratos = last.singerVibratos
+            swell = last.swell * last.levels[0]
+            glide = last.frequency * (1 + last.glide) / frequency - 1
+            glideFall = exp(-1 / (0.012 * sampleRate))
+            lastVowel = last.leaving > 0
+                ? zip(last.vowel, last.lastVowel).map { $0 + ($1 - $0) * last.leaving } : last.vowel
+            leaving = 1
+            leavingStep = Float(1 / (0.04 * sampleRate))
+        }
+
         mutating func next(noise: Float) -> Float {
             var sample: Float = 0
             if !vowel.isEmpty {
@@ -462,13 +491,18 @@ public struct PluckSynth: Sendable {
                 for singer in 0..<4 {
                     let place = singers[singer] * size
                     let at = Int(place), next = (at + 1) % vowel.count, frac = Float(place - Double(at))
-                    chorus += vowel[at] + (vowel[next] - vowel[at]) * frac
-                    let wobble = 1 + timbre.vibrato.depth * sin(singerVibratos[singer])
+                    let sung = vowel[at] + (vowel[next] - vowel[at]) * frac
+                    chorus += sung
+                    if leaving > 0 {
+                        chorus += (lastVowel[at] + (lastVowel[next] - lastVowel[at]) * frac - sung) * leaving
+                    }
+                    let wobble = (1 + glide) * (1 + timbre.vibrato.depth * sin(singerVibratos[singer]))
                     singers[singer] += singerSteps[singer] * wobble
                     if singers[singer] >= 1 { singers[singer] -= 1 }
                     singerVibratos[singer] += singerVibratoSteps[singer]
                     if singerVibratos[singer] > 2 * .pi { singerVibratos[singer] -= 2 * .pi }
                 }
+                leaving = max(leaving - leavingStep, 0)
                 sample = levels[0] * chorus / 4
             } else if saw {
                 var mix: Float = 0

@@ -332,12 +332,6 @@ final class ThumbPianoTests: XCTestCase {
     /// The limiter turns down ahead of a peak, not on it: in a run of Aahs
     /// loud enough to need it, nothing is much sharper than in one note.
     func testLimitingARunDoesNotClick() {
-        // The fourth difference: next to nothing for the vowel, large at a corner.
-        let sharpest: ([Float]) -> Float = { x in
-            var d = x
-            for _ in 0..<4 { d = zip(d.dropFirst(), d).map { $0 - $1 } }
-            return self.peak(d)
-        }
         let notes = PianoTuning(key: 0, scale: .major).notes
         let alone = notes.map { sharpest(strike(.aahs, $0, seconds: 0.5)) }.max()!
         var synth = PluckSynth(sampleRate: 44_100, timbre: .aahs)
@@ -526,6 +520,142 @@ final class ThumbPianoTests: XCTestCase {
             }
             XCTAssertLessThan(top, 0.95, "\(timbre)")
         }
+    }
+
+    // MARK: one note at a time (#1960)
+
+    /// The fourth difference: next to nothing for a smooth wave, large at a
+    /// corner.
+    private func sharpest(_ x: [Float]) -> Float {
+        var d = x
+        for _ in 0..<4 { d = zip(d.dropFirst(), d).map { $0 - $1 } }
+        return peak(d)
+    }
+
+    /// C major, built once: a sung note is slow to build.
+    private func built(_ timbre: PluckSynth.Timbre) -> [PluckSynth.Note] {
+        PianoTuning(key: 0, scale: .major).notes.map { PluckSynth.Note($0, timbre: timbre, sampleRate: 44_100) }
+    }
+
+    /// Aahs and 808 ring long enough to blur, so a slide leaves only its last
+    /// note. Every other sound rings together.
+    func testOnlyAahsAnd808PlayOneNoteAtATime() {
+        let notes = PianoTuning(key: 0, scale: .major).notes
+        for timbre in PluckSynth.Timbre.instruments {
+            var synth = PluckSynth(sampleRate: 44_100, timbre: timbre)
+            for note in notes {
+                synth.pluck(note)
+                _ = render(&synth, seconds: 0.01)
+            }
+            XCTAssertEqual(synth.sounding, [.aahs, .eightOhEight].contains(timbre) ? [notes[6]] : notes, "\(timbre)")
+        }
+    }
+
+    /// The last note is all that's heard, not only all that's counted.
+    func testTheNoteTakenOverFallsSilent() {
+        for timbre in [PluckSynth.Timbre.aahs, .eightOhEight] {
+            var synth = PluckSynth(sampleRate: 44_100, timbre: timbre)
+            synth.pluck(262)
+            _ = render(&synth, seconds: 0.3)
+            synth.pluck(440)
+            _ = render(&synth, seconds: 0.1)
+            let x = render(&synth, seconds: 0.3)
+            XCTAssertLessThan(energy(x, at: 262), energy(x, at: 440) / 1000, "\(timbre)")
+        }
+    }
+
+    /// Aahs take 0.2 s to swell in, but a new one picks up at the level the
+    /// last had reached. Against the same note left to ring, as the singers
+    /// drift in and out of step alike in both.
+    func testAahsPickUpAtTheLastNotesLevel() {
+        for note in [built(.aahs)[0], built(.aahs)[6]] {
+            var ringing = PluckSynth(sampleRate: 44_100, timbre: .aahs)
+            ringing.pluck(note)
+            _ = render(&ringing, seconds: 0.3)
+            var replayed = ringing
+            replayed.pluck(note)
+            let gained = zip(levels(render(&replayed, seconds: 0.2)), levels(render(&ringing, seconds: 0.2))).map { $0 - $1 }
+            XCTAssertEqual(gained[0], 0, accuracy: 1, "starts where the last was")
+            XCTAssertGreaterThan(gained.min()!, -0.1, "never dips")
+            XCTAssertGreaterThan(gained.last!, 3, "swells again")
+        }
+    }
+
+    /// Nor does a slide sink or build up: each note is about as loud as the
+    /// first, however fast. Averaged over a few notes, as the singers beat.
+    func testASlideOfAahsStaysLevel() {
+        let notes = built(.aahs), scale = notes + notes.reversed()
+        for gap in [0.06, 0.15] {
+            var synth = PluckSynth(sampleRate: 44_100, timbre: .aahs)
+            synth.pluck(notes[0])
+            _ = render(&synth, seconds: 0.2)
+            let sevens = [notes, Array(scale.suffix(7))].map { run -> Double in
+                let x = run.flatMap { note -> [Float] in
+                    synth.pluck(note)
+                    return render(&synth, seconds: gap)
+                }
+                return 10 * log10(x.reduce(0) { $0 + Double($1 * $1) } / Double(x.count))
+            }
+            XCTAssertEqual(sevens[0], sevens[1], accuracy: 2, "every \(gap) s")
+        }
+    }
+
+    /// Aahs slide to a new note, as singers do; the 808 strikes it.
+    func testAahsSlideToTheirNewNote() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .aahs)
+        synth.pluck(262)
+        _ = render(&synth, seconds: 0.3)
+        synth.pluck(524)
+        let x = render(&synth, seconds: 0.2)
+        let early = pitch(Array(x[132..<900]), near: 380)
+        XCTAssertGreaterThan(early, 275, "on its way up")
+        XCTAssertLessThan(early, 510, "not there yet")
+        XCTAssertEqual(pitch(Array(x[4410...]), near: 524), 524, accuracy: 6)
+    }
+
+    /// The handover is no sharper than the notes themselves.
+    func testTakingOverDoesNotClick() {
+        for timbre in [PluckSynth.Timbre.aahs, .eightOhEight] {
+            let notes = built(timbre)
+            let alone = notes.map { note -> Float in
+                var synth = PluckSynth(sampleRate: 44_100, timbre: timbre)
+                synth.pluck(note)
+                return sharpest(render(&synth, seconds: 0.3))
+            }.max()!
+            for gap in [0.013, 0.1, 0.31] {
+                var synth = PluckSynth(sampleRate: 44_100, timbre: timbre)
+                var run = [Float]()
+                for note in notes {
+                    synth.pluck(note)
+                    run += render(&synth, seconds: gap)
+                }
+                XCTAssertLessThan(sharpest(run), 1.5 * alone, "\(timbre) every \(gap) s")
+            }
+        }
+    }
+
+    /// In Random, a one-at-a-time sound takes over its own last note and no
+    /// other: the rest ring on until the voices run out.
+    func testInRandomASoundOnlyTakesOverItsOwnNote() {
+        var synth = PluckSynth(sampleRate: 44_100, timbre: .random)
+        var takenOver = Set<PluckSynth.Timbre>()
+        let notes = Array(zip(PianoTuning(key: 0, scale: .major).notes, built(.random)))
+        for _ in 0..<60 {
+            synth.silence()
+            var expected: [(note: Double, timbre: PluckSynth.Timbre)] = []
+            for (note, ready) in notes {
+                synth.pluck(ready)
+                let picked = zip(synth.sounding, synth.soundingTimbres).first { $0.0 == note }!.1
+                if [.aahs, .eightOhEight].contains(picked), expected.contains(where: { $0.timbre == picked }) {
+                    takenOver.insert(picked)
+                    expected.removeAll { $0.timbre == picked }
+                }
+                expected.append((note, picked))
+                XCTAssertEqual(synth.sounding.sorted(), expected.map(\.note).sorted())
+                _ = synth.next()
+            }
+        }
+        XCTAssertEqual(takenOver, [.aahs, .eightOhEight])
     }
 
     // MARK: settings
