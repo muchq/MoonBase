@@ -803,6 +803,17 @@ final class SettingsUITests: XCTestCase {
         }
     }
 
+    func testEarlyNoReload() { early(launch()) }
+    func testEarlyReload() { early(launch(["-demoReload"])) }
+    func testEarlyFastReload() { early(launch(["-demoReload", "-demoFast"])) }
+
+    private func early(_ app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
+        app.buttons["library-menu"].tap()
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 269, dy: 93)).press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["settings-close"].appears(timeout: 5), "Settings didn't open")
+    }
+
     /// Holds Settings through at least two of `-demoReload`'s reloads.
     private func pressSettings(_ app: XCUIApplication, in menu: String) {
         XCTAssertTrue(app.buttons[menu].appears(timeout: 10))
