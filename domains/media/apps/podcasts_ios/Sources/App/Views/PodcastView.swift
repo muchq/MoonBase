@@ -186,7 +186,7 @@ private struct DownloadUnplayedButton: View {
             Button("Download") { model.downloadUnplayed(podcast) }
         } message: {
             if let cap = model.storageCap {
-                Text("Downloads from any podcast are removed to stay under your \(DownloadsView.bytes(cap)) limit: played episodes first, then the oldest.")
+                Text("Newest first, up to your \(DownloadsView.bytes(cap)) storage limit. Played downloads are removed to make room. This can use a lot of mobile data.")
             } else {
                 Text("This can use a lot of storage and mobile data.")
             }

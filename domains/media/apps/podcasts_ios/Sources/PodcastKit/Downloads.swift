@@ -62,10 +62,12 @@ public final class Downloads {
     }
 
     /// Keeps a cache of it as it is, landed or in flight, unless it failed.
-    public func download(_ episode: Episode) throws {
+    public func download(_ episode: Episode) throws { try download(episode, ifRoom: false) }
+
+    private func download(_ episode: Episode, ifRoom: Bool) throws {
         let stored = try library.episode(id: episode.id)
         let cached = stored?.downloadIsCache == true
-        try library.requestDownload(episodeID: episode.id)
+        try library.requestDownload(episodeID: episode.id, ifRoom: ifRoom)
         changes += 1
         if cached, let landed = stored?.download {
             // Kept as of now, as if it had just landed.
@@ -79,18 +81,18 @@ public final class Downloads {
     }
 
     /// A show's unplayed episodes that aren't kept or on their way, failed
-    /// ones included. Oldest first: over the limit the oldest downloads go,
-    /// so the newest episodes should land last.
+    /// ones included, newest first.
     public func unplayedNotKept(podcastID: Int64) throws -> [Episode] {
-        try library.episodes(podcastID: podcastID).reversed().filter {
+        try library.episodes(podcastID: podcastID).filter {
             !$0.isPlayed && ($0.downloadIsCache || !$0.wantsDownload || failures[$0.id] != nil)
         }
     }
 
+    /// Stops at the storage cap, replacing only played downloads.
     public func downloadUnplayed(podcastID: Int64) throws {
         // One commit: a long back catalog would hold up the main thread with one each.
         try library.transaction {
-            for episode in try unplayedNotKept(podcastID: podcastID) { try download(episode) }
+            for episode in try unplayedNotKept(podcastID: podcastID) { try download(episode, ifRoom: true) }
         }
     }
 
@@ -218,15 +220,31 @@ public final class Downloads {
         failures[episodeID] = nil
         defer { try? files.removeItem(at: file) }
         guard let episode = try library.episode(id: episodeID), episode.wantsDownload, episode.download == nil else { return }
+        let waiting = try library.pendingIfRoom()
+        if waiting.contains(episodeID), try !hasRoom(for: episodeID, file) {
+            let protected = protected()
+            return try library.transaction { try waiting.filter { !protected.contains($0) }.forEach(delete) }
+        }
         let name = "\(episodeID).\(Self.fileExtension(of: episode.audioURL))"
         let destination = directory.appendingPathComponent(name)
         try? files.removeItem(at: destination)
         try files.moveItem(at: file, to: destination)
-        let bytes = (try files.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0
-        try library.recordDownload(episodeID: episodeID, file: name, bytes: bytes, at: now())
+        try library.recordDownload(episodeID: episodeID, file: name, bytes: size(destination), at: now())
         changes += 1
         finished(episodeID)
         try enforcePolicy(keeping: protected().union([episodeID]))
+    }
+
+    /// Under the cap without removing anything unplayed or protected.
+    private func hasRoom(for episodeID: Int64, _ file: URL) throws -> Bool {
+        let protected = protected()
+        guard let cap = try library.storageCap(), !protected.contains(episodeID) else { return true }
+        let staying = try kept().filter { !$0.isPlayed || protected.contains($0.id) }
+        return try staying.reduce(size(file)) { $0 + ($1.download?.bytes ?? 0) } <= cap
+    }
+
+    private func size(_ file: URL) throws -> Int64 {
+        (try files.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? 0
     }
 
     /// Nil is unlimited. A lower cap applies at once.

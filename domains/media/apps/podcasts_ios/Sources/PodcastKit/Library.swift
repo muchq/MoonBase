@@ -176,6 +176,7 @@ public final class Library: @unchecked Sendable {
           AND value IN ('photo', 'fractal', 'landscape', 'lightLandscape', 'space');
         UPDATE setting SET value = 'landscape' WHERE key = 'background' AND value = 'lightLandscape';
         """,
+        "ALTER TABLE episode ADD COLUMN download_if_room INTEGER NOT NULL DEFAULT 0;",
     ]
 
     public init(database: Database) throws {
@@ -499,10 +500,16 @@ public final class Library: @unchecked Sendable {
         try db.run("UPDATE podcast SET speed = ? WHERE id = ?", [real(speed.map(Double.init)), .int(podcastID)])
     }
 
-    /// A user request turns a cache into one of the user's downloads.
-    public func requestDownload(episodeID: Int64, cache: Bool = false) throws {
-        try db.run("UPDATE episode SET download_wanted = 1, download_cache = ? WHERE id = ?",
-                   [.int(cache ? 1 : 0), .int(episodeID)])
+    /// A user request turns a cache into one of the user's downloads. One
+    /// `ifRoom` is dropped at the storage cap rather than replacing another.
+    public func requestDownload(episodeID: Int64, cache: Bool = false, ifRoom: Bool = false) throws {
+        try db.run("UPDATE episode SET download_wanted = 1, download_cache = ?, download_if_room = ? WHERE id = ?",
+                   [.int(cache ? 1 : 0), .int(ifRoom ? 1 : 0), .int(episodeID)])
+    }
+
+    /// Requested `ifRoom` and not yet downloaded.
+    func pendingIfRoom() throws -> [Int64] {
+        try db.query("SELECT id FROM episode WHERE download_if_room = 1 AND download_file IS NULL").compactMap { $0.int("id") }
     }
 
     public func caches() throws -> [Int64] {
@@ -531,7 +538,7 @@ public final class Library: @unchecked Sendable {
         try db.transaction {
             let file = try db.query("SELECT download_file FROM episode WHERE id = ?", [.int(episodeID)]).first?.string("download_file")
             try db.run("""
-                UPDATE episode SET download_wanted = 0, download_cache = 0,
+                UPDATE episode SET download_wanted = 0, download_cache = 0, download_if_room = 0,
                     download_file = NULL, download_bytes = NULL, downloaded_at = NULL
                 WHERE id = ?
                 """, [.int(episodeID)])
