@@ -254,13 +254,16 @@ test('time attack: solves count, the next puzzle follows the celebration, the de
 });
 
 test('a time attack skip deals a new puzzle for 50 points, even below zero, twice a sprint', () => {
-  const clock = { t: 0 };
-  const g = game({ clock });
+  // Deals bat → dog, then cat → dot.
+  const picks = [0, 0.5, 0.13, 0.63];
+  let i = 0;
+  const g = game({ random: () => picks[i++ % picks.length] });
   g.start('timeAttack', 3);
   g.submit('cat');
   assert.ok(g.canSkip);
   assert.ok(g.skip());
-  assert.deepEqual([g.chain, g.sprint.score, g.lastResult], [[g.puzzle.start], -50, 'skipped']);
+  assert.deepEqual([g.puzzle.start, g.puzzle.target], ['cat', 'dot'], 'a new puzzle, not the same one reset');
+  assert.deepEqual([g.chain, g.sprint.score, g.lastResult], [['cat'], -50, 'skipped']);
   assert.equal(g.feedback, 'Skipped, −50 points. 1 skip left');
   assert.ok(g.skip());
   assert.equal(g.feedback, 'Skipped, −50 points. No skips left');
@@ -269,11 +272,13 @@ test('a time attack skip deals a new puzzle for 50 points, even below zero, twic
   assert.equal(g.sprint.score, -100);
 });
 
-test('no skip outside time attack, during a solve\'s celebration, or past the deadline', () => {
+test('no skip in quick play or the daily, during a solve\'s celebration, or past the deadline', () => {
   const clock = { t: 0 };
   const g = game({ clock });
   g.start('quickPlay', 3);
   assert.equal(g.skip(), false);
+  g.start('dailyChallenge', 3, new Date(1_700_000_000_000));
+  assert.deepEqual([g.canSkip, g.skip()], [false, false]);
   g.start('timeAttack', 3);
   g.graph.shortestPath(g.puzzle.start, g.puzzle.target).slice(1).forEach((w) => g.submit(w));
   assert.equal(g.skip(), false);

@@ -189,8 +189,10 @@ test('time attack skips a puzzle for 50 points, twice a sprint', async (t) => {
   await page.click('[data-letters="3"]');
   await page.click('#play');
   await page.locator('.time-bar').waitFor();
+  const first = await page.locator('.ends').textContent();
   await page.click('.skip');
   assert.equal(await page.locator('.feedback').textContent(), 'Skipped, −50 points. 1 skip left');
+  assert.notEqual(await page.locator('.ends').textContent(), first, 'a new puzzle');
   assert.equal(await page.locator('.points').textContent(), '-50');
   assert.equal(await page.locator('.rung:not(.target)').count(), 1);
   await page.click('.skip');
@@ -198,8 +200,13 @@ test('time attack skips a puzzle for 50 points, twice a sprint', async (t) => {
   assert.ok(await page.locator('.skip').isDisabled());
 });
 
-test('quick play offers no skip', async (t) => {
+test('quick play and the daily offer no skip', async (t) => {
   const page = await open('phone', t);
+  await page.click('#play');
+  await page.locator('.word-input').waitFor();
+  assert.equal(await page.locator('.skip').count(), 0);
+  await page.click('#game-back');
+  await page.click('[data-mode=dailyChallenge]');
   await page.click('#play');
   await page.locator('.word-input').waitFor();
   assert.equal(await page.locator('.skip').count(), 0);
