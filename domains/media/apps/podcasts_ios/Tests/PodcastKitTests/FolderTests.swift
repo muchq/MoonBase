@@ -24,7 +24,7 @@ final class FolderTests: XCTestCase {
         XCTAssertEqual(subscriptions.feeds.map(\.folder), ["News", "News", nil])
 
         let other = try Library(database: Database(path: ":memory:"))
-        try other.add(OPML.parse(OPML.export(subscriptions)))
+        try other.add(OPML.parse(library.exportOPML()))
         XCTAssertEqual(try other.subscriptions(), subscriptions)
     }
 
@@ -39,6 +39,12 @@ final class FolderTests: XCTestCase {
         XCTAssertEqual(try library.folders().map(\.name), ["News", "Mine", "New"], "an existing name is reused")
         let filed = Dictionary(uniqueKeysWithValues: try library.podcasts().map { ($0.title, $0.folderID) })
         XCTAssertEqual(filed, ["filed": mine, "unfiled": news, "added": news])
+    }
+
+    func testAnImportThatFailsPartWayAddsNothing() throws {
+        let feed = OPMLEntry(feedURL: URL(string: "https://x.test/a")!, title: "a")
+        XCTAssertThrowsError(try library.add(Subscriptions(folders: ["News", " "], feeds: [feed])))
+        XCTAssertEqual(try library.subscriptions(), Subscriptions(feeds: []))
     }
 
     func testFoldersKeepTheOrderTheyWereMadeIn() throws {

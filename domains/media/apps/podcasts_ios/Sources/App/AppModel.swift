@@ -583,7 +583,7 @@ final class AppModel {
     func exportOPML() -> URL? {
         let file = URL.temporaryDirectory.appending(path: "TippyCasts.opml")
         do {
-            try OPML.export(library.subscriptions()).write(to: file, options: .atomic)
+            try library.exportOPML().write(to: file, options: .atomic)
             return file
         } catch {
             errorMessage = "Couldn't export: \(error.localizedDescription)"

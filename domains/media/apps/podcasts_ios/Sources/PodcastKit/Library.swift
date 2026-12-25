@@ -203,6 +203,8 @@ public final class Library: @unchecked Sendable {
                              feeds: shelf.folders.flatMap { feeds($0.podcasts, in: $0.folder.name) } + feeds(shelf.unfiled, in: nil))
     }
 
+    public func exportOPML() throws -> Data { try OPML.export(subscriptions()) }
+
     /// Adds what's missing, reusing folders by name. A podcast that's already
     /// in a folder stays there.
     public func add(_ subscriptions: Subscriptions) throws {

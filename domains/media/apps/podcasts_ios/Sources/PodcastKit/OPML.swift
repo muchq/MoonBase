@@ -65,7 +65,7 @@ public enum OPML {
 
     /// The subscriptions as OPML 2.0: each folder around its feeds, then the
     /// rest. OPML requires `text`, so an untitled feed is named by its URL.
-    public static func export(_ subscriptions: Subscriptions) -> Data {
+    static func export(_ subscriptions: Subscriptions) -> Data {
         func outlines(in folder: String?, indent: String) -> [String] {
             subscriptions.feeds.filter { $0.folder == folder }.map { feed in
                 let title = escaped(feed.title ?? feed.feedURL.absoluteString)
