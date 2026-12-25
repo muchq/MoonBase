@@ -23,63 +23,12 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack {
-            let shelf = model.shelf
             let layout = model.libraryLayout
-            let searching = SearchInput(query) != nil
             // What the tab bar holds isn't repeated in the menu.
             let tabs = model.tabs
             let unshown = model.tabOrder.filter { !tabs.contains($0) }
-            Group {
-                if layout == .grid && !searching {
-                    ScrollView {
-                        ShelfGrid(rows: shelf.rows, move: { if let order = model.shelf.moving($0, onto: $1) { model.reorder(order) } }, rename: { folder in
-                            folderToRename = folder
-                            renaming = true
-                        }, delete: { folderToDelete = $0 }, file: { id, target in
-                            model.shelf.filing(id, into: target).map { filed in { model.move(filed.podcast, to: filed.folderID) } }
-                        })
-                    }
-                } else {
-                    List {
-                        if searching {
-                            SearchResults(query: query, current: lastRun == query)
-                        } else {
-                            // One ForEach: a List fires only the first of several onMoves.
-                            ForEach(shelf.rows) { row in
-                                switch row {
-                                case .folder(let entry):
-                                    NavigationLink(value: FolderRoute(id: entry.id)) {
-                                        FolderRow(entry: entry)
-                                    }
-                                    .contextMenu {
-                                        Button("Rename", systemImage: "pencil") {
-                                            folderToRename = entry.folder
-                                            renaming = true
-                                        }
-                                        Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = entry.folder }
-                                    }
-                                    .swipeActions(allowsFullSwipe: false) {
-                                        Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
-                                    }
-                                case .podcast(let podcast):
-                                    NavigationLink(value: podcast.id) {
-                                        PodcastRow(podcast: podcast)
-                                    }
-                                    .contextMenu { PodcastActions(podcast: podcast) }
-                                    .swipeActions {
-                                        Button("Unsubscribe") { model.unsubscribing = podcast }.tint(.red)
-                                    }
-                                }
-                            }
-                            .onMove { model.reorder(shelf.moving($0, to: $1)) }
-                            .rowsOverBackground()
-                        }
-                    }
-                    .listStyle(.plain)
-                }
-            }
-            // On the list alone: around the menu, it would rebuild it with every redraw.
-            .refreshable { await model.refreshAll() }
+            LibraryShelf(query: query, current: lastRun == query, folderToDelete: $folderToDelete, renaming: $renaming,
+                         folderToRename: $folderToRename, importing: $importing, searchFocused: $searchFocused)
             .tabBackground()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search podcasts or add RSS URL")
@@ -98,18 +47,6 @@ struct LibraryView: View {
                 Task {
                     await search()
                     if case .openFeed(let url) = model.search.state { opened = url }
-                }
-            }
-            .overlay {
-                if !searching && model.podcasts.isEmpty && model.folders.isEmpty {
-                    ContentUnavailableView {
-                        Label("No podcasts", systemImage: "antenna.radiowaves.left.and.right")
-                    } description: {
-                        Text("Search, paste a feed URL, or import an OPML export from your old app.")
-                    } actions: {
-                        Button("Search") { searchFocused = true }
-                        Button("Import OPML") { importing = true }
-                    }
                 }
             }
             // Names the back button. The bar shows the leading title item below
@@ -192,6 +129,88 @@ struct LibraryView: View {
     }
 
     static let opmlTypes: [UTType] = [UTType(filenameExtension: "opml"), .xml, .data].compactMap { $0 }
+}
+
+/// What a reload changes, apart from `LibraryView`: redrawing that would
+/// redraw its menu too, and an open menu drops the tap that's under way.
+private struct LibraryShelf: View {
+    @Environment(AppModel.self) private var model
+    let query: String
+    /// Whether the query has been sent to the directory.
+    let current: Bool
+    @Binding var folderToDelete: Folder?
+    @Binding var renaming: Bool
+    @Binding var folderToRename: Folder?
+    @Binding var importing: Bool
+    @FocusState.Binding var searchFocused: Bool
+
+    var body: some View {
+        let shelf = model.shelf
+        let layout = model.libraryLayout
+        let searching = SearchInput(query) != nil
+        Group {
+            if layout == .grid && !searching {
+                ScrollView {
+                    ShelfGrid(rows: shelf.rows, move: { if let order = model.shelf.moving($0, onto: $1) { model.reorder(order) } }, rename: { folder in
+                        folderToRename = folder
+                        renaming = true
+                    }, delete: { folderToDelete = $0 }, file: { id, target in
+                        model.shelf.filing(id, into: target).map { filed in { model.move(filed.podcast, to: filed.folderID) } }
+                    })
+                }
+            } else {
+                List {
+                    if searching {
+                        SearchResults(query: query, current: current)
+                    } else {
+                        // One ForEach: a List fires only the first of several onMoves.
+                        ForEach(shelf.rows) { row in
+                            switch row {
+                            case .folder(let entry):
+                                NavigationLink(value: FolderRoute(id: entry.id)) {
+                                    FolderRow(entry: entry)
+                                }
+                                .contextMenu {
+                                    Button("Rename", systemImage: "pencil") {
+                                        folderToRename = entry.folder
+                                        renaming = true
+                                    }
+                                    Button("Delete Folder", systemImage: "trash", role: .destructive) { folderToDelete = entry.folder }
+                                }
+                                .swipeActions(allowsFullSwipe: false) {
+                                    Button("Delete Folder", role: .destructive) { folderToDelete = entry.folder }
+                                }
+                            case .podcast(let podcast):
+                                NavigationLink(value: podcast.id) {
+                                    PodcastRow(podcast: podcast)
+                                }
+                                .contextMenu { PodcastActions(podcast: podcast) }
+                                .swipeActions {
+                                    Button("Unsubscribe") { model.unsubscribing = podcast }.tint(.red)
+                                }
+                            }
+                        }
+                        .onMove { model.reorder(shelf.moving($0, to: $1)) }
+                        .rowsOverBackground()
+                    }
+                }
+                .listStyle(.plain)
+            }
+        }
+        .refreshable { await model.refreshAll() }
+        .overlay {
+            if !searching && model.podcasts.isEmpty && model.folders.isEmpty {
+                ContentUnavailableView {
+                    Label("No podcasts", systemImage: "antenna.radiowaves.left.and.right")
+                } description: {
+                    Text("Search, paste a feed URL, or import an OPML export from your old app.")
+                } actions: {
+                    Button("Search") { searchFocused = true }
+                    Button("Import OPML") { importing = true }
+                }
+            }
+        }
+    }
 }
 
 struct PodcastRow: View {
