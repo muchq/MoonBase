@@ -7,8 +7,11 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
-        Release(version: "1.0.12", notes: [
+        Release(version: "1.0.13", notes: [
             "Rate, update or share TippyCasts from About.",
+        ]),
+        Release(version: "1.0.12", notes: [
+            "The library's menu no longer loses your tap while podcasts refresh.",
         ]),
         Release(version: "1.0.11", notes: [
             "Download all of a podcast's unplayed episodes at once, in its Podcast Settings.",
