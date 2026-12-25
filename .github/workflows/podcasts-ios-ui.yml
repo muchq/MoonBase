@@ -129,8 +129,7 @@ jobs:
           args=(--test_arg=--xctestrun_attachment_lifetime=deleteOnSuccess)
           if [ "$ITERATIONS" != 1 ]; then
             args+=(--test_arg=--xcodebuild_args=-test-iterations
-              --test_arg=--xcodebuild_args="$ITERATIONS"
-              --test_arg=--xcodebuild_args=-run-tests-until-failure)
+              --test_arg=--xcodebuild_args="$ITERATIONS")
           fi
           if [ -n "$TEST" ]; then
             filter=$TEST
