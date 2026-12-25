@@ -300,10 +300,9 @@ final class AppModel {
         }
         var notes: [String] = []
         do {
-            if try library.importOPML(data, replacingSettings: replacingSettings) {
+            if try player.importOPML(data, replacingSettings: replacingSettings) {
                 notes.append("Your background photo isn't in the backup. Choose it again in Settings.")
             }
-            try player.reload()
         } catch {
             errorMessage = Self.importMessage(error)
             return

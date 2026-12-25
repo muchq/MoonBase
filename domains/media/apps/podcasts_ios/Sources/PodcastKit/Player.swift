@@ -161,13 +161,26 @@ public final class Player {
         engine.load(url, at: position)
     }
 
-    /// After a backup is restored into the library. What's loaded stays.
-    public func reload() throws {
+    /// `Library.importOPML`, then catches up with what a backup changed.
+    /// What's loaded stays, and moves to its restored place if it hadn't started.
+    @discardableResult
+    public func importOPML(_ data: Data, replacingSettings: Bool) throws -> Bool {
+        savePosition()
+        let needsPhoto = try library.importOPML(data, replacingSettings: replacingSettings)
+        try reload()
+        return needsPhoto
+    }
+
+    private func reload() throws {
         defaultSpeed = Self.savedSpeed(library)
         pending = try library.upNext()
         guard let current else {
             speed = defaultSpeed
             return try restore()
+        }
+        if !current.isPlayed, engine.currentTime == 0, let stored = try library.episode(id: current.id) {
+            self.current = stored
+            engine.seek(to: stored.position)
         }
         apply(showSpeed(current) ?? defaultSpeed)
     }

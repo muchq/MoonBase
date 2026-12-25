@@ -162,7 +162,7 @@ final class BackupTests: XCTestCase {
         try player.play(episode(mine, "c1"))
         try player.playLast(episode(mine, "c2"))
         let backup = try full().exportBackup()
-        for _ in 1...2 { try mine.importOPML(backup) }
+        for _ in 1...2 { try player.importOPML(backup, replacingSettings: false) }
 
         XCTAssertEqual(try mine.podcasts().map(\.feedURL), [url("c"), url("a"), url("b")])
         XCTAssertEqual(try mine.podcast(id: a)?.speed, 2)
@@ -171,9 +171,73 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(try mine.setting(.speed), "0.8")
         XCTAssertEqual(try mine.background(), Background.none)
         XCTAssertEqual(try mine.mixedPlaylists().map(\.name), ["mixed"])
-        try player.reload()
         XCTAssertEqual(player.current?.guid, "c1")
         XCTAssertEqual(try guids(player.pending, in: mine), ["c2", "b1", "sound", "a3"], "added once, after what was there")
+    }
+
+    /// `a1` at 120.5 and `a2` played in the backup; here, `guid` is loaded.
+    private func importWhileLoaded(_ guid: String, at position: TimeInterval) throws -> (Library, Player, FakeEngine) {
+        let mine = try empty()
+        try subscribe(mine, "a", ["a1", "a2"])
+        let engine = FakeEngine()
+        let player = Player(library: mine, engine: engine)
+        try player.play(episode(mine, guid))
+        engine.currentTime = position
+        try player.importOPML(full().exportBackup(), replacingSettings: false)
+        return (mine, player, engine)
+    }
+
+    func testAnUntouchedLoadedEpisodeMovesToItsRestoredPlace() throws {
+        let (mine, player, _) = try importWhileLoaded("a1", at: 0)
+        XCTAssertEqual(player.position, 120.5)
+        player.pause()
+        XCTAssertEqual(try episode(mine, "a1").position, 120.5)
+    }
+
+    func testAnUntouchedLoadedEpisodeCanTurnOutPlayed() throws {
+        let (mine, player, _) = try importWhileLoaded("a2", at: 0)
+        XCTAssertEqual(player.current?.playedAt, playedAt)
+        player.pause()
+        XCTAssertEqual(try episode(mine, "a2").playedAt, playedAt)
+    }
+
+    /// Heard since the last save, so the library doesn't know yet.
+    func testAStartedLoadedEpisodeStaysWhereItIs() throws {
+        for guid in ["a1", "a2"] {
+            let (mine, player, engine) = try importWhileLoaded(guid, at: 7)
+            XCTAssertEqual(engine.currentTime, 7)
+            XCTAssertNil(player.current?.playedAt)
+            XCTAssertEqual(try episode(mine, guid).position, 7)
+            XCTAssertNil(try episode(mine, guid).playedAt)
+        }
+    }
+
+    func testAReplayStaysAReplay() throws {
+        let old = try full()
+        try old.setUpNext([.replayEpisode(episode(old, "a2").id), .episode(episode(old, "b1").id)])
+        let new = try empty()
+        try new.importOPML(old.exportBackup())
+        XCTAssertEqual(try new.upNext(), [.replayEpisode(try episode(new, "a2").id), .episode(try episode(new, "b1").id)])
+    }
+
+    func testKeepingSettingsStillSetsUpAddedShows() throws {
+        let mine = try empty()
+        try subscribe(mine, "c", ["c1"])
+        try mine.importOPML(full().exportBackup(), replacingSettings: false)
+        let a = try XCTUnwrap(mine.podcasts().first { $0.feedURL == url("a") })
+        XCTAssertEqual(a.speed, 1.5)
+        XCTAssertTrue(a.autoDownload)
+        XCTAssertEqual(a.deletesPlayed, false)
+        XCTAssertEqual(a.autoTranscribes, true)
+        XCTAssertEqual(a.randomPastel, .always)
+        XCTAssertNil(try mine.setting(.speed), "the app's own were kept")
+    }
+
+    func testAnUnstartedEpisodeHereTakesItsPlace() throws {
+        let mine = try empty()
+        try subscribe(mine, "a", ["a1"])
+        try mine.importOPML(full().exportBackup())
+        XCTAssertEqual(try episode(mine, "a1").position, 120.5)
     }
 
     func testAYesReplacesSettings() throws {
@@ -184,8 +248,7 @@ final class BackupTests: XCTestCase {
         try mine.setThumbPiano(true)
         let engine = FakeEngine()
         let player = Player(library: mine, engine: engine)
-        try mine.importOPML(full().exportBackup(), replacingSettings: true)
-        try player.reload()
+        try player.importOPML(full().exportBackup(), replacingSettings: true)
         XCTAssertEqual(try mine.podcast(id: a)?.speed, 1.5)
         XCTAssertFalse(try mine.thumbPiano(), "off in the backup")
         XCTAssertEqual(player.defaultSpeed, 1.2)
