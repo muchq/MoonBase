@@ -402,6 +402,40 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(try downloads.kept().map(\.guid), ["a"])
     }
 
+    /// The limit stops the batch, not the file the stream moves onto.
+    func testAStreamedEpisodeStillLandsAsACacheWhenItDoesNotFit() throws {
+        try finish("a")
+        try downloads.cache(ep("c"))
+        try downloads.setStorageCap(150)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        try land("c")
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["a"])
+        XCTAssertTrue(try ep("c").downloadIsCache)
+        XCTAssertNotNil(downloads.playableURL(for: try ep("c")))
+        XCTAssertFalse(try ep("b").wantsDownload, "the batch still stops")
+    }
+
+    func testStoppingTheBatchLeavesTheStreamedEpisodeComing() throws {
+        try downloads.cache(ep("a"))
+        try downloads.setStorageCap(50)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        try land("c")
+        XCTAssertFalse(transport.cancelled.contains(try ep("a").id))
+        try land("a")
+        XCTAssertTrue(try ep("a").downloadIsCache)
+        XCTAssertNotNil(try ep("a").download)
+        XCTAssertEqual(try downloads.kept(), [])
+    }
+
+    func testDownloadingUnplayedKeepsACacheThatFits() throws {
+        try finish("a")
+        try downloads.cache(ep("c"))
+        try land("c")
+        try downloads.setStorageCap(200)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        XCTAssertEqual(Set(try downloads.kept().map(\.guid)), ["a", "c"])
+    }
+
     func testDownloadingUnplayedLeavesACacheThatDoesNotFit() throws {
         try finish("a")
         try downloads.cache(ep("c"))

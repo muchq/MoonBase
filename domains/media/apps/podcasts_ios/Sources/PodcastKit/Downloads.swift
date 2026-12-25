@@ -53,6 +53,9 @@ public final class Downloads {
     /// Not stored: `playableURL` reads it off the main actor.
     nonisolated private var files: FileManager { .default }
 
+    /// The last episode asked to `cache`, wanted or not.
+    @ObservationIgnored private var playing: Int64?
+
     public init(library: Library, transport: DownloadTransport, directory: URL, now: @escaping () -> Date = Date.init) throws {
         self.library = library
         self.transport = transport
@@ -101,6 +104,7 @@ public final class Downloads {
     /// file, unless it's wanted already. Drops any other cache: one goes
     /// when another episode plays, or once it's played.
     public func cache(_ episode: Episode) throws {
+        playing = episode.id
         for id in try library.caches() where id != episode.id { try delete(id) }
         guard !episode.wantsDownload else { return }
         try library.requestDownload(episodeID: episode.id, cache: true)
@@ -224,7 +228,12 @@ public final class Downloads {
         let waiting = try library.pendingIfRoom()
         if waiting.contains(episodeID), try !hasRoom(for: size(file)) {
             // Newer ones may be smaller, and are still coming.
-            return try library.transaction { try waiting.drop { $0 != episodeID }.forEach(delete) }
+            try library.transaction {
+                for id in waiting.drop(while: { $0 != episodeID }) {
+                    if id == playing { try library.requestDownload(episodeID: id, cache: true) } else { try delete(id) }
+                }
+            }
+            guard episodeID == playing else { return }
         }
         let name = "\(episodeID).\(Self.fileExtension(of: episode.audioURL))"
         let destination = directory.appendingPathComponent(name)
