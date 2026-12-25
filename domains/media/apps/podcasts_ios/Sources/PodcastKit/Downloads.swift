@@ -250,7 +250,7 @@ public final class Downloads {
         guard let cap = try library.storageCap() else { return true }
         let protected = protected()
         let staying = try kept().filter { !$0.isPlayed || protected.contains($0.id) }
-        return try staying.reduce(bytes) { $0 + ($1.download?.bytes ?? 0) } <= cap
+        return staying.reduce(bytes) { $0 + ($1.download?.bytes ?? 0) } <= cap
     }
 
     private func size(_ file: URL) throws -> Int64 {
