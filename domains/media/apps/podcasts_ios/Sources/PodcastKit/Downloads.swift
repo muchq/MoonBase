@@ -43,6 +43,8 @@ public final class Downloads {
     public private(set) var changes = 0
     /// Never evicted for space, e.g. the episode that is playing.
     @ObservationIgnored public var protected: () -> Set<Int64> = { [] }
+    /// The episode in the player, if any.
+    @ObservationIgnored public var playing: () -> Int64? = { nil }
     /// A download landed, e.g. for the playing episode to switch to it.
     @ObservationIgnored public var finished: (Int64) -> Void = { _ in }
 
@@ -62,10 +64,13 @@ public final class Downloads {
     }
 
     /// Keeps a cache of it as it is, landed or in flight, unless it failed.
-    public func download(_ episode: Episode) throws {
+    public func download(_ episode: Episode) throws { try download(episode, ifRoom: false) }
+
+    private func download(_ episode: Episode, ifRoom: Bool) throws {
         let stored = try library.episode(id: episode.id)
         let cached = stored?.downloadIsCache == true
-        try library.requestDownload(episodeID: episode.id)
+        if ifRoom, cached, let landed = stored?.download, try !hasRoom(for: landed.bytes) { return }
+        try library.requestDownload(episodeID: episode.id, ifRoom: ifRoom)
         changes += 1
         if cached, let landed = stored?.download {
             // Kept as of now, as if it had just landed.
@@ -76,6 +81,22 @@ public final class Downloads {
         }
         guard !cached || failures[episode.id] != nil else { return }
         start(episode)
+    }
+
+    /// A show's unplayed episodes that aren't kept or on their way, failed
+    /// ones included, newest first.
+    public func unplayedNotKept(podcastID: Int64) throws -> [Episode] {
+        try library.episodes(podcastID: podcastID).filter {
+            !$0.isPlayed && ($0.downloadIsCache || !$0.wantsDownload || failures[$0.id] != nil)
+        }
+    }
+
+    /// Stops at the storage cap, replacing only played downloads.
+    public func downloadUnplayed(podcastID: Int64) throws {
+        // One commit: a long back catalog would hold up the main thread with one each.
+        try library.transaction {
+            for episode in try unplayedNotKept(podcastID: podcastID) { try download(episode, ifRoom: true) }
+        }
     }
 
     /// Fetches the playing episode, so a flaky stream can move onto the
@@ -202,15 +223,37 @@ public final class Downloads {
         failures[episodeID] = nil
         defer { try? files.removeItem(at: file) }
         guard let episode = try library.episode(id: episodeID), episode.wantsDownload, episode.download == nil else { return }
+        let waiting = try library.pendingIfRoom()
+        if waiting.contains(episodeID), try !hasRoom(for: size(file)) {
+            // Newer ones may be smaller, and are still coming.
+            let playing = playing()
+            try library.transaction {
+                for id in waiting.drop(while: { $0 != episodeID }) {
+                    if id == playing { try library.requestDownload(episodeID: id, cache: true) } else { try delete(id) }
+                }
+            }
+            guard episodeID == playing else { return }
+        }
         let name = "\(episodeID).\(Self.fileExtension(of: episode.audioURL))"
         let destination = directory.appendingPathComponent(name)
         try? files.removeItem(at: destination)
         try files.moveItem(at: file, to: destination)
-        let bytes = (try files.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0
-        try library.recordDownload(episodeID: episodeID, file: name, bytes: bytes, at: now())
+        try library.recordDownload(episodeID: episodeID, file: name, bytes: size(destination), at: now())
         changes += 1
         finished(episodeID)
         try enforcePolicy(keeping: protected().union([episodeID]))
+    }
+
+    /// Under the cap without removing anything unplayed or protected.
+    private func hasRoom(for bytes: Int64) throws -> Bool {
+        guard let cap = try library.storageCap() else { return true }
+        let protected = protected()
+        let staying = try kept().filter { !$0.isPlayed || protected.contains($0.id) }
+        return staying.reduce(bytes) { $0 + ($1.download?.bytes ?? 0) } <= cap
+    }
+
+    private func size(_ file: URL) throws -> Int64 {
+        (try files.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? 0
     }
 
     /// Nil is unlimited. A lower cap applies at once.

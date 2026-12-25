@@ -107,6 +107,7 @@ struct PodcastSettingsView: View {
                         get: { latest.autoDownload },
                         set: { model.setAutoDownload($0, latest) }
                     ))
+                    DownloadUnplayedButton(podcast: latest)
                     Picker("Delete Played Downloads", selection: Binding(
                         get: { latest.deletesPlayed },
                         set: { model.setDeletesPlayed($0, latest) }
@@ -162,6 +163,32 @@ struct PodcastSettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 SheetBack(label: "Close Podcast Settings", id: "podcast-settings-close") { dismiss() }
+            }
+        }
+    }
+}
+
+/// Its own view, so a landing download redraws this row and not the pickers.
+private struct DownloadUnplayedButton: View {
+    @Environment(AppModel.self) private var model
+    let podcast: Podcast
+    @State private var asking = false
+
+    var body: some View {
+        let count = model.unplayedToDownload(podcast)
+        Button { asking = true } label: {
+            LabeledContent { Text(count, format: .number) } label: { Text("Download All Unplayed") }
+        }
+        .disabled(count == 0)
+        .accessibilityIdentifier("podcast-download-unplayed")
+        .confirmationDialog(count == 1 ? "Download 1 episode?" : "Download \(count) episodes?",
+                            isPresented: $asking, titleVisibility: .visible) {
+            Button("Download") { model.downloadUnplayed(podcast) }
+        } message: {
+            if let cap = model.storageCap {
+                Text("Newest first, up to your \(DownloadsView.bytes(cap)) storage limit. Played downloads are removed to make room. This can use a lot of mobile data.")
+            } else {
+                Text("This can use a lot of storage and mobile data.")
             }
         }
     }

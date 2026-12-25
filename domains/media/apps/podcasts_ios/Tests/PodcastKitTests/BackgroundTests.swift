@@ -28,7 +28,7 @@ final class BackgroundTests: XCTestCase {
                                   ("landscape", .landscape, .dark), ("fractal", .fractal, .dark),
                                   ("photo", .photo, .dark), ("space", .space, .dark)] {
             let db = try Database(path: ":memory:")
-            try db.migrate(Array(Library.migrations.dropLast()))
+            try db.migrate(Array(Library.migrations.prefix(9)))
             try db.run("INSERT INTO setting(key, value) VALUES ('background', ?)", [.text(raw)])
             let library = try Library(database: db)
             XCTAssertEqual(try library.background(), scene)

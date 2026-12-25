@@ -313,6 +313,179 @@ final class DownloadsTests: XCTestCase {
         return flag.raised
     }
 
+    private func unkept() throws -> [String] { try downloads.unplayedNotKept(podcastID: podcastID).map(\.guid) }
+
+    func testDownloadingUnplayedFetchesTheRestOfThatShow() throws {
+        let other = try library.addPodcast(feedURL: URL(string: "https://x.test/other")!, title: nil)
+        try library.apply(ParsedFeed(title: "O", episodes: [episode("o")]), to: other, validators: Validators(), at: t0)
+        try library.setPlayed(at: t0, episodeID: ep("a").id)
+        try library.savePosition(60, episodeID: ep("b").id)
+        XCTAssertEqual(try unkept(), ["c", "b"], "started isn't played")
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        XCTAssertEqual(Set(transport.started.keys), [try ep("b").id, try ep("c").id])
+        XCTAssertEqual(try downloads.waiting().map(\.guid), ["c", "b"])
+        XCTAssertEqual(try unkept(), [])
+    }
+
+    func testDownloadingUnplayedLeavesWhatIsKeptOrOnItsWay() throws {
+        try finish("a")
+        try downloads.download(ep("b"))
+        transport.started = [:]
+        XCTAssertEqual(try unkept(), ["c"])
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        XCTAssertEqual(Array(transport.started.keys), [try ep("c").id])
+        XCTAssertNotNil(try ep("a").download)
+    }
+
+    func testDownloadingUnplayedRetriesAFailure() throws {
+        try downloads.download(ep("a"))
+        downloads.didFail(try ep("a").id, message: "offline")
+        transport.started = [:]
+        XCTAssertEqual(try unkept(), ["c", "b", "a"])
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        XCTAssertNotNil(transport.started[try ep("a").id])
+        XCTAssertNil(downloads.failures[try ep("a").id])
+    }
+
+    func testDownloadingUnplayedKeepsTheStreamedEpisodesCache() throws {
+        try downloads.cache(ep("a"))
+        try downloads.didFinish(ep("a").id, file: staged())
+        transport.started = [:]
+        XCTAssertEqual(try unkept(), ["c", "b", "a"])
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        XCTAssertNil(transport.started[try ep("a").id], "it's here already")
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["a"])
+    }
+
+    private func land(_ guid: String, bytes: Int = 100) throws {
+        clock += 1
+        try downloads.didFinish(ep(guid).id, file: staged(bytes))
+    }
+
+    /// Transfers run together and land in any order. What doesn't fit ends
+    /// the batch; nothing unplayed goes to make room for it.
+    func testDownloadingUnplayedStopsAtTheLimit() throws {
+        let other = try library.addPodcast(feedURL: URL(string: "https://x.test/other")!, title: nil)
+        try library.apply(ParsedFeed(title: "O", episodes: [episode("o"), episode("p")]), to: other, validators: Validators(), at: t0)
+        let (o, p) = (try library.episodes(podcastID: other)[0], try library.episodes(podcastID: other)[1])
+        try downloads.download(o)
+        try downloads.didFinish(o.id, file: staged(100))
+        try downloads.setStorageCap(250)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        try downloads.download(p)
+        try land("b")
+        try land("c")
+        XCTAssertEqual(Set(try downloads.kept().map(\.guid)), ["o", "b"])
+        XCTAssertEqual(try downloads.waiting().map(\.guid), ["p"], "asked for by itself, so still coming")
+        XCTAssertTrue(transport.cancelled.contains(try ep("a").id))
+        XCTAssertEqual(try unkept(), ["c", "a"], "still there to ask for")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 2)
+    }
+
+    func testAnOlderEpisodeThatDoesNotFitLeavesTheNewerOnes() throws {
+        try downloads.setStorageCap(100)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        try land("b", bytes: 150)
+        XCTAssertEqual(try downloads.waiting().map(\.guid), ["c"], "older ones stop with it")
+        try land("c")
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["c"])
+    }
+
+    /// The playing episode is protected, but not at another's expense.
+    func testDownloadingUnplayedNeverRemovesUnplayedForTheOnePlaying() throws {
+        try finish("a")
+        let c = try ep("c").id
+        downloads.protected = { [c] }
+        try downloads.setStorageCap(150)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        try land("c")
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["a"])
+    }
+
+    private func stream(_ guid: String) throws {
+        let id = try ep(guid).id
+        downloads.playing = { id }
+        try downloads.cache(ep(guid))
+    }
+
+    func testAStreamedEpisodeLandsAsACacheAfterARelaunch() async throws {
+        try stream("c")
+        try downloads.setStorageCap(50)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        let playing = downloads.playing
+        downloads = try Downloads(library: library, transport: transport, directory: directory, now: { [unowned self] in self.clock })
+        downloads.playing = playing
+        try await downloads.sync()
+        try land("c")
+        XCTAssertTrue(try ep("c").downloadIsCache)
+        XCTAssertNotNil(try ep("c").download)
+    }
+
+    /// The limit stops the batch, not the file the stream moves onto.
+    func testAStreamedEpisodeStillLandsAsACacheWhenItDoesNotFit() throws {
+        try finish("a")
+        try stream("c")
+        try downloads.setStorageCap(150)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        try land("c")
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["a"])
+        XCTAssertTrue(try ep("c").downloadIsCache)
+        XCTAssertNotNil(downloads.playableURL(for: try ep("c")))
+        XCTAssertFalse(try ep("b").wantsDownload, "the batch still stops")
+    }
+
+    func testStoppingTheBatchLeavesTheStreamedEpisodeComing() throws {
+        try stream("a")
+        try downloads.setStorageCap(50)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        try land("c")
+        XCTAssertFalse(transport.cancelled.contains(try ep("a").id))
+        try land("a")
+        XCTAssertTrue(try ep("a").downloadIsCache)
+        XCTAssertNotNil(try ep("a").download)
+        XCTAssertEqual(try downloads.kept(), [])
+    }
+
+    func testDownloadingUnplayedKeepsACacheThatFits() throws {
+        try finish("a")
+        try downloads.cache(ep("c"))
+        try land("c")
+        try downloads.setStorageCap(200)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        XCTAssertEqual(Set(try downloads.kept().map(\.guid)), ["a", "c"])
+    }
+
+    func testDownloadingUnplayedLeavesACacheThatDoesNotFit() throws {
+        try finish("a")
+        try downloads.cache(ep("c"))
+        try land("c")
+        try downloads.setStorageCap(150)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["a"])
+        XCTAssertTrue(try ep("c").downloadIsCache, "still there for the episode playing")
+        XCTAssertNotNil(try ep("c").download)
+    }
+
+    func testDownloadingUnplayedReplacesPlayedDownloads() throws {
+        try finish("a")
+        try library.setPlayed(at: t0, episodeID: ep("a").id)
+        try downloads.setStorageCap(200)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        try land("c")
+        try land("b")
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["b", "c"])
+    }
+
+    func testTheLimitHoldsForABatchFinishedAfterARelaunch() async throws {
+        try downloads.setStorageCap(100)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        downloads = try Downloads(library: library, transport: transport, directory: directory, now: { [unowned self] in self.clock })
+        try await downloads.sync()
+        for guid in ["b", "c", "a"] { try land(guid) }
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["b"])
+        XCTAssertEqual(try downloads.waiting(), [])
+    }
+
     func testFinishedFileMovesIntoTheDirectoryKeepingTheExtension() async throws {
         try finish("a", bytes: 123)
         try finish("b")
