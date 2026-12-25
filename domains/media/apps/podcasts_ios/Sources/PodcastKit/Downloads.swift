@@ -67,6 +67,7 @@ public final class Downloads {
     private func download(_ episode: Episode, ifRoom: Bool) throws {
         let stored = try library.episode(id: episode.id)
         let cached = stored?.downloadIsCache == true
+        if ifRoom, cached, let landed = stored?.download, try !hasRoom(for: landed.bytes) { return }
         try library.requestDownload(episodeID: episode.id, ifRoom: ifRoom)
         changes += 1
         if cached, let landed = stored?.download {
@@ -221,9 +222,9 @@ public final class Downloads {
         defer { try? files.removeItem(at: file) }
         guard let episode = try library.episode(id: episodeID), episode.wantsDownload, episode.download == nil else { return }
         let waiting = try library.pendingIfRoom()
-        if waiting.contains(episodeID), try !hasRoom(for: episodeID, file) {
-            let protected = protected()
-            return try library.transaction { try waiting.filter { !protected.contains($0) }.forEach(delete) }
+        if waiting.contains(episodeID), try !hasRoom(for: size(file)) {
+            // Newer ones may be smaller, and are still coming.
+            return try library.transaction { try waiting.drop { $0 != episodeID }.forEach(delete) }
         }
         let name = "\(episodeID).\(Self.fileExtension(of: episode.audioURL))"
         let destination = directory.appendingPathComponent(name)
@@ -236,11 +237,11 @@ public final class Downloads {
     }
 
     /// Under the cap without removing anything unplayed or protected.
-    private func hasRoom(for episodeID: Int64, _ file: URL) throws -> Bool {
+    private func hasRoom(for bytes: Int64) throws -> Bool {
+        guard let cap = try library.storageCap() else { return true }
         let protected = protected()
-        guard let cap = try library.storageCap(), !protected.contains(episodeID) else { return true }
         let staying = try kept().filter { !$0.isPlayed || protected.contains($0.id) }
-        return try staying.reduce(size(file)) { $0 + ($1.download?.bytes ?? 0) } <= cap
+        return try staying.reduce(bytes) { $0 + ($1.download?.bytes ?? 0) } <= cap
     }
 
     private func size(_ file: URL) throws -> Int64 {

@@ -382,13 +382,35 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 2)
     }
 
-    func testStoppingAtTheLimitKeepsWhatIsQueued() throws {
-        let a = try ep("a").id
-        downloads.protected = { [a] }
-        try downloads.setStorageCap(50)
+    func testAnOlderEpisodeThatDoesNotFitLeavesTheNewerOnes() throws {
+        try downloads.setStorageCap(100)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        try land("b", bytes: 150)
+        XCTAssertEqual(try downloads.waiting().map(\.guid), ["c"], "older ones stop with it")
+        try land("c")
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["c"])
+    }
+
+    /// The playing episode is protected, but not at another's expense.
+    func testDownloadingUnplayedNeverRemovesUnplayedForTheOnePlaying() throws {
+        try finish("a")
+        let c = try ep("c").id
+        downloads.protected = { [c] }
+        try downloads.setStorageCap(150)
         try downloads.downloadUnplayed(podcastID: podcastID)
         try land("c")
-        XCTAssertEqual(try downloads.waiting().map(\.guid), ["a"])
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["a"])
+    }
+
+    func testDownloadingUnplayedLeavesACacheThatDoesNotFit() throws {
+        try finish("a")
+        try downloads.cache(ep("c"))
+        try land("c")
+        try downloads.setStorageCap(150)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["a"])
+        XCTAssertTrue(try ep("c").downloadIsCache, "still there for the episode playing")
+        XCTAssertNotNil(try ep("c").download)
     }
 
     func testDownloadingUnplayedReplacesPlayedDownloads() throws {
@@ -409,16 +431,6 @@ final class DownloadsTests: XCTestCase {
         for guid in ["b", "c", "a"] { try land(guid) }
         XCTAssertEqual(try downloads.kept().map(\.guid), ["b"])
         XCTAssertEqual(try downloads.waiting(), [])
-    }
-
-    /// Playing or in Up Next: it stays, whatever the limit.
-    func testAProtectedEpisodeOfTheBatchStays() throws {
-        try downloads.setStorageCap(50)
-        let c = try ep("c").id
-        downloads.protected = { [c] }
-        try downloads.downloadUnplayed(podcastID: podcastID)
-        try land("c")
-        XCTAssertEqual(try downloads.kept().map(\.guid), ["c"])
     }
 
     func testFinishedFileMovesIntoTheDirectoryKeepingTheExtension() async throws {

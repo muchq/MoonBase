@@ -507,9 +507,12 @@ public final class Library: @unchecked Sendable {
                    [.int(cache ? 1 : 0), .int(ifRoom ? 1 : 0), .int(episodeID)])
     }
 
-    /// Requested `ifRoom` and not yet downloaded.
+    /// Requested `ifRoom` and not yet downloaded, newest first.
     func pendingIfRoom() throws -> [Int64] {
-        try db.query("SELECT id FROM episode WHERE download_if_room = 1 AND download_file IS NULL").compactMap { $0.int("id") }
+        try db.query("""
+            SELECT id FROM episode WHERE download_if_room = 1 AND download_file IS NULL
+            ORDER BY published_at IS NULL, published_at DESC, id
+            """).compactMap { $0.int("id") }
     }
 
     public func caches() throws -> [Int64] {
