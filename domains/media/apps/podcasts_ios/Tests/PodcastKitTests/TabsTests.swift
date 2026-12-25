@@ -51,17 +51,17 @@ final class TabsTests: XCTestCase {
 
     /// A tab saved by a newer version, then gone after a downgrade.
     func testAnUnknownTabIsSkipped() throws {
-        try library.setSetting("tabs", to: "podcasts,radio,downloads")
+        try library.setSetting(.tabs, to: "podcasts,radio,downloads")
         XCTAssertEqual(try library.tabs(), [.podcasts, .downloads])
     }
 
     /// A tab from a newer version survives a change made by this one, so it's
     /// still there after upgrading again.
     func testAnUnknownTabSurvivesAChange() throws {
-        try library.setSetting("tabs", to: "podcasts,radio,downloads")
+        try library.setSetting(.tabs, to: "podcasts,radio,downloads")
         try library.setTab(.transcripts, shown: true)
         try library.setTab(.downloads, shown: false)
-        let saved = try XCTUnwrap(library.setting("tabs")).split(separator: ",").map(String.init)
+        let saved = try XCTUnwrap(library.setting(.tabs)).split(separator: ",").map(String.init)
         XCTAssertEqual(Set(saved), ["podcasts", "radio", "transcripts"])
     }
 
@@ -83,16 +83,16 @@ final class TabsTests: XCTestCase {
 
     /// A tab from an update joins the end of an order saved before it.
     func testATabMissingFromTheOrderJoinsTheEnd() throws {
-        try library.setSetting("tab_order", to: "sound,podcasts")
+        try library.setSetting(.tabOrder, to: "sound,podcasts")
         XCTAssertEqual(try library.tabOrder(), [.sound, .podcasts, .upNext, .downloads, .transcripts, .steps, .music, .playlists])
     }
 
     /// As with the shown tabs: a newer version's tab is still there after upgrading again.
     func testAnUnknownTabSurvivesAReorder() throws {
-        try library.setSetting("tab_order", to: "radio,sound,podcasts")
+        try library.setSetting(.tabOrder, to: "radio,sound,podcasts")
         XCTAssertEqual(try library.tabOrder().first, .sound)
         try library.setTabOrder([.podcasts, .sound, .upNext, .downloads, .transcripts, .steps])
-        let saved = try XCTUnwrap(library.setting("tab_order")).split(separator: ",").map(String.init)
+        let saved = try XCTUnwrap(library.setting(.tabOrder)).split(separator: ",").map(String.init)
         XCTAssertTrue(saved.contains("radio"), "\(saved)")
         XCTAssertEqual(try library.tabOrder().first, .podcasts)
     }

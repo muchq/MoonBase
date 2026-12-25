@@ -346,7 +346,7 @@ final class PlayerTests: XCTestCase {
 
     func testAStoredSpeedOffTheListStartsAtOne() throws {
         for stored in ["7", "-1", "fast", "0"] {
-            try library.setSetting("speed", to: stored)
+            try library.setSetting(.speed, to: stored)
             XCTAssertEqual(Player(library: library, engine: FakeEngine()).speed, 1.0, stored)
         }
     }

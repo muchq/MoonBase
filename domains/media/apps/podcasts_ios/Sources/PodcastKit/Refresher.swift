@@ -111,13 +111,6 @@ public final class Refresher {
         return report
     }
 
-    /// Subscribes to everything in an OPML export, in its folders and order, then
-    /// refreshes. Feeds that fail to load stay subscribed under their OPML title.
-    public func importOPML(_ data: Data, maxConcurrent: Int = 8) async throws -> RefreshReport {
-        try library.add(OPML.parse(data))
-        return await refreshAll(maxConcurrent: maxConcurrent)
-    }
-
     private func store(_ result: FetchResult, _ podcastID: Int64) throws -> Int {
         switch result {
         case .notModified:

@@ -171,7 +171,8 @@ final class RefresherTests: XCTestCase {
         </body></opml>
         """
         http.serve(feedURL, body: rss(["a"], title: "Up for real"))
-        let report = try await refresher.importOPML(Data(opml.utf8))
+        try library.importOPML(Data(opml.utf8))
+        let report = await refresher.refreshAll()
         XCTAssertEqual(try library.podcasts().map(\.title), ["Up for real", "Down"], "in the export's order")
         XCTAssertEqual(report.failed.count, 1)
     }
@@ -183,7 +184,8 @@ final class RefresherTests: XCTestCase {
         </outline></body></opml>
         """
         http.serve(feedURL, body: rss(["a"], title: "Up"))
-        _ = try await refresher.importOPML(Data(opml.utf8))
+        try library.importOPML(Data(opml.utf8))
+        _ = await refresher.refreshAll()
         XCTAssertEqual(try library.folders().map(\.name), ["News"])
         XCTAssertEqual(try library.podcasts().map(\.folderID), try library.folders().map(\.id))
     }

@@ -84,6 +84,13 @@ final class LibraryDownloadTests: XCTestCase {
         XCTAssertEqual(try library.downloads(), [])
     }
 
+    func testAStorageCapSavedBeforeBackupsStillReads() throws {
+        let database = try Database(path: ":memory:")
+        let library = try Library(database: database)
+        try database.run("INSERT INTO setting(key, value) VALUES ('storage_cap', 5000000000)")
+        XCTAssertEqual(try library.storageCap(), 5_000_000_000)
+    }
+
     func testStorageCapDefaultsToNoneAndPersists() throws {
         XCTAssertNil(try library.storageCap())
         try library.setStorageCap(5_000_000_000)

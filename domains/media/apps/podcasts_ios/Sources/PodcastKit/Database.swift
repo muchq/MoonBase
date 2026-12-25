@@ -130,9 +130,11 @@ public final class Database: @unchecked Sendable {
     /// Rows changed by the last statement; read it inside a transaction.
     public var changes: Int { lock.withLock { Int(sqlite3_changes(handle)) } }
 
+    /// Inside another transaction it's part of that one, which commits or rolls back both.
     public func transaction<T>(_ body: () throws -> T) throws -> T {
         lock.lock()
         defer { lock.unlock() }
+        guard sqlite3_get_autocommit(handle) != 0 else { return try body() }
         try execute("BEGIN IMMEDIATE")
         do {
             let result = try body()

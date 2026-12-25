@@ -10,8 +10,8 @@ final class AppModel {
     let library: Library
     let player: Player
     let music: MusicPlayer
-    var musicSection: MusicSection {
-        didSet { try? library.setSetting("music_section", to: musicSection.rawValue) }
+    var musicSection: MusicSection = .albums {
+        didSet { try? library.setSetting(.musicSection, to: musicSection.rawValue) }
     }
     private var musicSorts: [MusicSection: MusicSort] = [:]
     var musicSort: MusicSort {
@@ -56,11 +56,10 @@ final class AppModel {
     /// List or artwork grid, for the library and its folders. Kept in the
     /// library, so the demo's throwaway one always starts from the list.
     var libraryLayout: LibraryLayout = .list {
-        didSet { try? library.setSetting(Self.layoutKey, to: libraryLayout.rawValue) }
+        didSet { try? library.setSetting(.libraryLayout, to: libraryLayout.rawValue) }
     }
-    private static let layoutKey = "library_layout"
 
-    private(set) var randomPastelDefault: Bool
+    private(set) var randomPastelDefault = false
     @ObservationIgnored var podcastPastels = PodcastPastels()
 
     /// The background's photo, when it has one.
@@ -84,6 +83,9 @@ final class AppModel {
     /// `-demoRedraw`: bumped twice a second and read by the shelf grid, so it
     /// redraws under an open menu as it does when the library reloads. For UI tests.
     private(set) var redraws = 0
+
+    /// The demo's library as seeded. UI tests import it, since they can't drive the file picker.
+    @ObservationIgnored private(set) var demoBackup: Data?
 
     @ObservationIgnored private let refresher: Refresher
     @ObservationIgnored private let fetcher: FeedFetcher
@@ -119,6 +121,7 @@ final class AppModel {
                    let count = Int(arguments[flag + 1]), count > 0 {
                     for n in 1...count { _ = try library.createFolder(named: "Shelf \(n)") }
                 }
+                demoBackup = try library.exportBackup()
                 // A photo already chosen, so the UI tests can show the Photo background.
                 if let icon = Bundle.main.url(forResource: "AppIconSmall", withExtension: "png") {
                     try photo.save(Data(contentsOf: icon))
@@ -127,14 +130,10 @@ final class AppModel {
         } catch {
             fatalError("Cannot open the library: \(error)")
         }
-        musicSection = (try? library.setting("music_section")).flatMap(MusicSection.init(rawValue:)) ?? .albums
-        randomPastelDefault = (try? library.randomPastelDefault()) ?? false
         selectedTab = library.lastTab()
-        backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
-        folderOpacity = (try? library.folderOpacity()) ?? 1
         photoFraming = (try? library.photoFraming()) ?? PhotoFraming()
         queuedSound = QueuedSound(library: library, output: AVSoundOutput())
-        sound = SoundMachine(mix: (try? library.soundMix()) ?? SoundMix(), output: AVSoundOutput())
+        sound = SoundMachine(mix: SoundMix(), output: AVSoundOutput())
         // Episodes can be downloaded again; they don't belong in a backup.
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
@@ -167,12 +166,8 @@ final class AppModel {
         transport.attach(downloads)
         // Where the last session left off, paused.
         try? player.restore()
-        libraryLayout = (try? library.setting(Self.layoutKey)).flatMap { LibraryLayout(rawValue: $0) } ?? .list
+        readSettings()
         nowPlaying = NowPlaying(model: self)
-        for section in MusicSection.allCases {
-            musicSorts[section] = library.musicSort(for: section)
-            reversedSorts[section] = library.reversedMusicSorts(for: section)
-        }
         music.beforePlay = { [weak self] in
             guard let self else { return }
             self.queuedSound.stop()
@@ -228,6 +223,20 @@ final class AppModel {
         }
     }
 
+    /// The settings held here rather than read from the library each time.
+    private func readSettings() {
+        musicSection = (try? library.setting(.musicSection)).flatMap(MusicSection.init(rawValue:)) ?? .albums
+        for section in MusicSection.allCases {
+            musicSorts[section] = library.musicSort(for: section)
+            reversedSorts[section] = library.reversedMusicSorts(for: section)
+        }
+        libraryLayout = (try? library.setting(.libraryLayout)).flatMap { LibraryLayout(rawValue: $0) } ?? .list
+        randomPastelDefault = (try? library.randomPastelDefault()) ?? false
+        backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
+        folderOpacity = (try? library.folderOpacity()) ?? 1
+        sound.mix = (try? library.soundMix()) ?? SoundMix()
+    }
+
     // MARK: library
 
     func reload() {
@@ -268,28 +277,56 @@ final class AppModel {
         }
     }
 
-    func importOPML(from file: URL) async {
+    /// A picked file, or nil with `errorMessage` set.
+    func readImport(_ file: URL) -> Data? {
         let scoped = file.startAccessingSecurityScopedResource()
         defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+        do {
+            return try Data(contentsOf: file)
+        } catch {
+            errorMessage = Self.importMessage(error)
+            return nil
+        }
+    }
+
+    /// A file that can't be read doesn't ask: importing it says what's wrong.
+    func asksBeforeImporting(_ data: Data) -> Bool { (try? library.asksBeforeImporting(data)) ?? false }
+
+    /// An OPML file, or a backup, which brings its settings too if `replacingSettings`.
+    func importOPML(_ data: Data, replacingSettings: Bool) async {
         guard !isRefreshing else {
             errorMessage = "A refresh is running. Try the import again when it finishes."
             return
         }
+        var notes: [String] = []
         do {
-            let data = try Data(contentsOf: file)
+            if try library.importOPML(data, replacingSettings: replacingSettings) {
+                notes.append("Your background photo isn't in the backup. Choose it again in Settings.")
+            }
+            try player.reload()
+        } catch {
+            errorMessage = Self.importMessage(error)
+            return
+        }
+        readSettings()
+        reload()
+        if tabs.contains(.music) { music.prepare() }
+        nowPlaying?.update()
+        // The demo stays off the network.
+        if !isDemo {
             isRefreshing = true
-            let report = try await refresher.importOPML(data)
+            let report = await refresher.refreshAll()
             isRefreshing = false
             reload()
             await syncDownloads()
             if !report.failed.isEmpty {
-                errorMessage = "\(report.failed.count) feeds didn't load. They're kept and will retry on the next refresh."
+                notes.append("\(report.failed.count) feeds didn't load. They're kept and will retry on the next refresh.")
             }
-        } catch {
-            isRefreshing = false
-            errorMessage = "Couldn't import that file: \(error.localizedDescription)"
         }
+        if !notes.isEmpty { errorMessage = notes.joined(separator: "\n\n") }
     }
+
+    private static func importMessage(_ error: Error) -> String { "Couldn't import that file: \(error.localizedDescription)" }
 
     func refreshAll() async {
         // The demo is offline; `-demoRefresh` shows a refresh as long as a real one can take, for UI tests.
@@ -580,10 +617,15 @@ final class AppModel {
     }
 
     /// The subscriptions and their folders as an OPML file to share, in library order.
-    func exportOPML() -> URL? {
-        let file = URL.temporaryDirectory.appending(path: "TippyCasts.opml")
+    func exportOPML() -> URL? { write("TippyCasts.opml", library.exportOPML) }
+
+    /// Those, and the listening history, Up Next, playlists and settings.
+    func exportBackup() -> URL? { write("TippyCasts Backup.opml", library.exportBackup) }
+
+    private func write(_ name: String, _ contents: () throws -> Data) -> URL? {
+        let file = URL.temporaryDirectory.appending(path: name)
         do {
-            try library.exportOPML().write(to: file, options: .atomic)
+            try contents().write(to: file, options: .atomic)
             return file
         } catch {
             errorMessage = "Couldn't export: \(error.localizedDescription)"

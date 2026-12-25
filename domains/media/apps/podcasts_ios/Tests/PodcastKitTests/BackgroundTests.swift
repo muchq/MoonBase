@@ -19,7 +19,7 @@ final class BackgroundTests: XCTestCase {
 
     func testAnUnknownStoredBackgroundReadsAsNone() throws {
         let library = try library()
-        try library.setSetting("background", to: "lava-lamp")
+        try library.setSetting(.background, to: "lava-lamp")
         XCTAssertEqual(try library.background(), Background.none)
     }
 
@@ -49,7 +49,7 @@ final class BackgroundTests: XCTestCase {
                 XCTAssertEqual(try Library(database: db).appearance(), mode)
             }
         }
-        try library.setSetting("appearance", to: "unknown")
+        try library.setSetting(.appearance, to: "unknown")
         XCTAssertEqual(try library.appearance(), .system)
         XCTAssertGreaterThanOrEqual(BackgroundLook.textContrastOnBlack(fade: BackgroundLook.dims.lowerBound), 4.5)
     }

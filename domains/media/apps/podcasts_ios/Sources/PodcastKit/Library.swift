@@ -220,6 +220,27 @@ public final class Library: @unchecked Sendable {
         }
     }
 
+    func transaction<T>(_ body: () throws -> T) throws -> T { try db.transaction(body) }
+
+    /// Episodes started or played.
+    func episodesWithHistory() throws -> [Episode] {
+        try db.query("SELECT * FROM episode WHERE position > 0 OR played_at IS NOT NULL").map(Self.episode)
+    }
+
+    /// Returns its id here. An episode already started or played keeps its own state.
+    func restore(_ episode: Backup.SavedEpisode, podcastID: Int64) throws -> Int64 {
+        try db.run("""
+            INSERT INTO episode(podcast_id, guid, title, audio_url, duration, published_at, position, played_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(podcast_id, guid) DO UPDATE SET position = excluded.position, played_at = excluded.played_at
+            WHERE position = 0 AND played_at IS NULL
+            """, [.int(podcastID), .text(episode.guid), .text(episode.title), .text(episode.audio.absoluteString),
+                  real(episode.duration), real(episode.published?.timeIntervalSince1970), .double(max(0, episode.position)),
+                  real(episode.played?.timeIntervalSince1970)])
+        return try db.query("SELECT id FROM episode WHERE podcast_id = ? AND guid = ?",
+                            [.int(podcastID), .text(episode.guid)])[0].int("id")!
+    }
+
     public func podcast(id: Int64) throws -> Podcast? {
         try db.query("SELECT * FROM podcast WHERE id = ?", [.int(id)]).first.map(Self.podcast)
     }
@@ -236,7 +257,11 @@ public final class Library: @unchecked Sendable {
     public func apply(_ feed: ParsedFeed, to podcastID: Int64, validators: Validators, at now: Date) throws -> Int {
         try db.transaction {
             let autoDownload = try db.query("SELECT auto_download FROM podcast WHERE id = ?", [.int(podcastID)]).first?.int("auto_download") == 1
-            let firstFetch = try db.query("SELECT 1 FROM episode WHERE podcast_id = ? LIMIT 1", [.int(podcastID)]).isEmpty
+            // A backup restores episodes before the first fetch.
+            let firstFetch = try db.query("""
+                SELECT 1 FROM podcast WHERE id = ? AND last_refreshed_at IS NOT NULL
+                    AND EXISTS (SELECT 1 FROM episode WHERE podcast_id = podcast.id)
+                """, [.int(podcastID)]).isEmpty
             let latest = feed.episodes.max { ($0.publishedAt ?? .distantPast) < ($1.publishedAt ?? .distantPast) }?.guid
             try db.run("""
                 UPDATE podcast SET title = ?, author = ?, summary = ?, artwork_url = ?,
@@ -524,86 +549,82 @@ public final class Library: @unchecked Sendable {
     }
 
     /// Bytes of downloads to keep; nil is unlimited.
-    public func storageCap() throws -> Int64? {
-        try db.query("SELECT value FROM setting WHERE key = 'storage_cap'").first?.int("value")
-    }
+    public func storageCap() throws -> Int64? { try setting(.storageCap).flatMap(Int64.init) }
+    public func setStorageCap(_ bytes: Int64?) throws { try setSetting(.storageCap, to: bytes.map(String.init)) }
 
-    public func setStorageCap(_ bytes: Int64?) throws {
-        if let bytes {
-            try db.run("INSERT INTO setting(key, value) VALUES ('storage_cap', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                       [.int(bytes)])
-        } else {
-            try db.run("DELETE FROM setting WHERE key = 'storage_cap'")
-        }
-    }
-
-    private static let pastelKey = "random_pastel_default"
-    public func randomPastelDefault() throws -> Bool { try flag(Self.pastelKey) }
-    public func setRandomPastelDefault(_ on: Bool) throws { try setFlag(Self.pastelKey, on) }
+    public func randomPastelDefault() throws -> Bool { try flag(.randomPastelDefault) }
+    public func setRandomPastelDefault(_ on: Bool) throws { try setFlag(.randomPastelDefault, on) }
 
     /// Whether a podcast added from now on starts with auto-download on.
-    public func autoDownloadsNewPodcasts() throws -> Bool { try flag(Self.autoDownloadNewKey) }
-    public func setAutoDownloadsNewPodcasts(_ on: Bool) throws { try setFlag(Self.autoDownloadNewKey, on) }
+    public func autoDownloadsNewPodcasts() throws -> Bool { try flag(.autoDownloadNew) }
+    public func setAutoDownloadsNewPodcasts(_ on: Bool) throws { try setFlag(.autoDownloadNew, on) }
 
     /// Whether `Downloads` deletes an episode's file once it's played.
-    public func deletesPlayedDownloads() throws -> Bool { try flag(Self.deletePlayedKey) }
-    public func setDeletesPlayedDownloads(_ on: Bool) throws { try setFlag(Self.deletePlayedKey, on) }
+    public func deletesPlayedDownloads() throws -> Bool { try flag(.deletePlayed) }
+    public func setDeletesPlayedDownloads(_ on: Bool) throws { try setFlag(.deletePlayed, on) }
 
     /// Whether deleting a download deletes the episode's stored transcript too.
-    public func deletesTranscriptsWithDownloads() throws -> Bool { try flag(Self.transcriptsWithDownloadsKey) }
-    public func setDeletesTranscriptsWithDownloads(_ on: Bool) throws { try setFlag(Self.transcriptsWithDownloadsKey, on) }
+    public func deletesTranscriptsWithDownloads() throws -> Bool { try flag(.transcriptsWithDownloads) }
+    public func setDeletesTranscriptsWithDownloads(_ on: Bool) throws { try setFlag(.transcriptsWithDownloads, on) }
 
     /// Whether a download with no transcript is transcribed on the device.
-    public func autoTranscribesDownloads() throws -> Bool { try flag(Self.autoTranscribeKey) }
-    public func setAutoTranscribesDownloads(_ on: Bool) throws { try setFlag(Self.autoTranscribeKey, on) }
+    public func autoTranscribesDownloads() throws -> Bool { try flag(.autoTranscribe) }
+    public func setAutoTranscribesDownloads(_ on: Bool) throws { try setFlag(.autoTranscribe, on) }
 
     /// Steps' bars play notes when touched.
-    public func thumbPiano() throws -> Bool { try flag(Self.thumbPianoKey) }
-    public func setThumbPiano(_ on: Bool) throws { try setFlag(Self.thumbPianoKey, on) }
+    public func thumbPiano() throws -> Bool { try flag(.thumbPiano) }
+    public func setThumbPiano(_ on: Bool) throws { try setFlag(.thumbPiano, on) }
 
     /// C major until chosen.
     public func pianoTuning() throws -> PianoTuning {
-        PianoTuning(key: try setting(Self.pianoKeyKey).flatMap(Int.init) ?? 0,
-                    scale: try setting(Self.pianoScaleKey).flatMap(PianoTuning.Scale.init(rawValue:)) ?? .major)
+        PianoTuning(key: try setting(.pianoKey).flatMap(Int.init) ?? 0,
+                    scale: try setting(.pianoScale).flatMap(PianoTuning.Scale.init(rawValue:)) ?? .major)
     }
 
     public func setPianoTuning(_ tuning: PianoTuning) throws {
-        try setSetting(Self.pianoKeyKey, to: String(tuning.key))
-        try setSetting(Self.pianoScaleKey, to: tuning.scale.rawValue)
+        try setSetting(.pianoKey, to: String(tuning.key))
+        try setSetting(.pianoScale, to: tuning.scale.rawValue)
     }
 
     /// Balafon until chosen.
     public func pianoTimbre() throws -> PluckSynth.Timbre {
-        try setting(Self.pianoTimbreKey).flatMap(PluckSynth.Timbre.init(rawValue:)) ?? .balafon
+        try setting(.pianoTimbre).flatMap(PluckSynth.Timbre.init(rawValue:)) ?? .balafon
     }
 
-    public func setPianoTimbre(_ timbre: PluckSynth.Timbre) throws { try setSetting(Self.pianoTimbreKey, to: timbre.rawValue) }
+    public func setPianoTimbre(_ timbre: PluckSynth.Timbre) throws { try setSetting(.pianoTimbre, to: timbre.rawValue) }
 
-    private static let pianoTimbreKey = "piano_timbre"
-    private static let thumbPianoKey = "thumb_piano"
-    private static let pianoKeyKey = "piano_key"
-    private static let pianoScaleKey = "piano_scale"
-    private static let autoTranscribeKey = "auto_transcribe"
-    private static let transcriptsWithDownloadsKey = "transcripts_with_downloads"
-    private static let autoDownloadNewKey = "auto_download_new"
-    private static let deletePlayedKey = "delete_played"
 
-    private func flag(_ key: String) throws -> Bool { try setting(key) == "1" }
-    private func setFlag(_ key: String, _ on: Bool) throws { try setSetting(key, to: on ? "1" : nil) }
+    private func flag(_ key: SettingKey) throws -> Bool { try setting(key) == "1" }
+    private func setFlag(_ key: SettingKey, _ on: Bool) throws { try setSetting(key, to: on ? "1" : nil) }
 
     // MARK: settings
 
-    public func setting(_ key: String) throws -> String? {
-        try db.query("SELECT value FROM setting WHERE key = ?", [.text(key)]).first?.string("value")
+    public func setting(_ key: SettingKey) throws -> String? {
+        let row = try db.query("SELECT value FROM setting WHERE key = ?", [.text(key.rawValue)]).first
+        // Before 1.0.10 the storage cap was stored as an integer.
+        return row?.string("value") ?? row?.int("value").map(String.init)
+    }
+
+    func nowPlayingID() throws -> Int64? { try setting(.nowPlaying).flatMap(Int64.init) }
+
+    func upNext() throws -> [PlayableItem] {
+        guard let saved = try setting(.upNext) else { return [] }
+        // Earlier versions stored comma-separated episode IDs.
+        return (try? JSONDecoder().decode([PlayableItem].self, from: Data(saved.utf8)))
+            ?? saved.split(separator: ",").compactMap { Int64($0).map(PlayableItem.episode) }
+    }
+
+    func setUpNext(_ items: [PlayableItem]) throws {
+        try setSetting(.upNext, to: items.isEmpty ? nil : String(decoding: JSONEncoder().encode(items), as: UTF8.self))
     }
 
     /// Nil removes it.
-    public func setSetting(_ key: String, to value: String?) throws {
+    public func setSetting(_ key: SettingKey, to value: String?) throws {
         if let value {
             try db.run("INSERT INTO setting(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                       [.text(key), .text(value)])
+                       [.text(key.rawValue), .text(value)])
         } else {
-            try db.run("DELETE FROM setting WHERE key = ?", [.text(key)])
+            try db.run("DELETE FROM setting WHERE key = ?", [.text(key.rawValue)])
         }
     }
 
@@ -803,13 +824,13 @@ public enum PlaylistError: LocalizedError {
 
 extension Library {
     public func mixedPlaylists() throws -> [MixedPlaylist] {
-        guard let raw = try setting("mixed_playlists") else { return [] }
+        guard let raw = try setting(.mixedPlaylists) else { return [] }
         return try JSONDecoder().decode([MixedPlaylist].self, from: Data(raw.utf8))
     }
 
     private func storePlaylists(_ lists: [MixedPlaylist]) throws {
         let data = try JSONEncoder().encode(lists)
-        try setSetting("mixed_playlists", to: lists.isEmpty ? nil : String(decoding: data, as: UTF8.self))
+        try setSetting(.mixedPlaylists, to: lists.isEmpty ? nil : String(decoding: data, as: UTF8.self))
     }
 
     public func savePlaylist(_ draft: MixedPlaylist) throws {

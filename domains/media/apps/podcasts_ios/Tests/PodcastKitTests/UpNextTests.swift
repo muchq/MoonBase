@@ -241,7 +241,7 @@ final class SharedUpNextTests: PlayerFixture {
     }
 
     func testOldQueueKeepsOrderThroughAlbumInsertionMoveAndDeletion() throws {
-        try library.setSetting("up_next", to: "\(a.id),\(b.id)")
+        try library.setSetting(.upNext, to: "\(a.id),\(b.id)")
         player = makePlayer()
         player.enqueueSongs([7, 8, 7], next: true)
         player.enqueueSongs([UInt64.max], next: false)

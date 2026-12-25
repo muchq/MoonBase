@@ -35,7 +35,7 @@ final class BackgroundLookTests: XCTestCase {
 
     func testAGarbledLookReadsAsTheDefault() throws {
         let library = try library()
-        try library.setSetting("background-look", to: "lots")
+        try library.setSetting(.backgroundLook, to: "lots")
         XCTAssertEqual(try library.backgroundLook(), BackgroundLook())
     }
 }
@@ -58,7 +58,7 @@ final class PhotoFramingTests: XCTestCase {
         let library = try library()
         try library.setPhotoFraming(PhotoFraming(zoom: 2, x: -0.5, y: 1))
         XCTAssertEqual(try library.photoFraming(), PhotoFraming(zoom: 2, x: -0.5, y: 1))
-        try library.setSetting("background-photo-framing", to: "nonsense")
+        try library.setSetting(.photoFraming, to: "nonsense")
         XCTAssertEqual(try library.photoFraming(), PhotoFraming())
     }
 

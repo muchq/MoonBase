@@ -52,7 +52,7 @@ final class MusicPlayer {
         pendingQueue = library.savedMusicQueue()
         // Warm a previously used index even when the user starts on Podcasts.
         if pendingQueue != nil || episodes.hasQueuedSongs ||
-            (try? library.tabs().contains(.music)) == true || (try? library.setting("music_opened")) == "1" {
+            (try? library.tabs().contains(.music)) == true || (try? library.setting(.musicOpened)) == "1" {
             prepare()
         }
     }
@@ -95,13 +95,13 @@ final class MusicPlayer {
         guard access == .authorized else {
             loading = false
             yieldToPodcast()
-            try? library.setSetting("music_opened", to: nil)
+            try? library.setSetting(.musicOpened, to: nil)
             Task { await source.discard() }
             // An unreadable library cannot confirm that queued songs were deleted.
             catalog = nil
             return
         }
-        if observation == .begin { try? library.setSetting("music_opened", to: "1") }
+        if observation == .begin { try? library.setSetting(.musicOpened, to: "1") }
         loading = true
         refreshTask = Task {
             if forcePending { try? await Task.sleep(for: .milliseconds(250)) }

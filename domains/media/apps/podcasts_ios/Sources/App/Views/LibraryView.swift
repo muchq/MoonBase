@@ -170,8 +170,9 @@ struct LibraryView: View {
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.opmlTypes) { result in
-            if case .success(let url) = result {
-                Task { await model.importOPML(from: url) }
+            if case .success(let url) = result, let data = model.readImport(url) {
+                // Offered while the library is empty: nothing of yours to replace.
+                Task { await model.importOPML(data, replacingSettings: true) }
             }
         }
         .folderNameAlert("New Folder", isPresented: Binding(
