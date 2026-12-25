@@ -220,8 +220,14 @@ test('a daily solved the long way shows the best path, also from the saved resul
   const reveal = async () => {
     await page.locator('#best-path-show').waitFor();
     assert.equal(await page.locator('.best-path').count(), 0, 'hidden until asked');
+    const [button, star] = await Promise.all(['#best-path-show', '#best-path-show svg'].map((q) => page.locator(q).boundingBox()));
+    assert.ok(star.y > button.y && star.y + star.height < button.y + button.height / 2 + star.height, 'the star sits beside the label');
+    assert.ok(button.height <= 50, `one line, not ${button.height}px`);
     await page.click('#best-path-show');
     assert.deepEqual(await page.locator('.best-path .chain-word').allTextContents(), shortest);
+    await page.locator('.best-path .chain-word').nth(1).click();
+    await page.locator('.definition-text').waitFor({ timeout: 2000 });
+    await page.keyboard.press('Escape');
   };
   await reveal();
   await page.click('#menu');
@@ -258,6 +264,18 @@ for (const size of Object.keys(SIZES)) {
       return r.left >= 0 && r.right <= innerWidth && r.top >= 0;
     }), 'the card fits on screen');
     assert.ok(await noSideScroll(page));
+    // A scroll, as a phone's page settles, moves the card with its word.
+    const before = await card.boundingBox();
+    // Room to scroll, however short the results.
+    await page.evaluate(() => (document.body.style.paddingBottom = '100vh'));
+    const scrolled = await page.evaluate(() => { const y = scrollY; scrollBy(0, 40); return scrollY - y; });
+    assert.equal(scrolled, 40);
+    await page.waitForFunction((y) => document.querySelector('.definition')?.getBoundingClientRect().y !== y, before.y, { timeout: 2000 })
+      .catch(() => {});
+    assert.equal(await card.count(), 1, 'the card stays open through a scroll');
+    const moved = await card.boundingBox();
+    assert.ok(Math.abs(before.y - 40 - moved.y) <= 1, `card moved from ${before.y} to ${moved.y}`);
+    await page.evaluate(() => { document.body.style.paddingBottom = ''; scrollTo(0, 0); });
     await page.keyboard.press('Escape');
     assert.equal(await card.count(), 0);
     // The last word sits at the right of its row: the card stays on screen there too.

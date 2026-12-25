@@ -453,6 +453,7 @@ svg { display: block; flex: none; }
 }
 .chain-word:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 6px; }
 .best-path-slot { display: grid; justify-items: center; }
+#best-path-show { display: flex; align-items: center; gap: 8px; }
 .best-path:focus { outline: 0; }
 .definition {
   position: fixed; z-index: 10;

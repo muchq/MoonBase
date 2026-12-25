@@ -585,7 +585,6 @@ function renderResults(result, { streak = 0, celebrate = true } = {}) {
     slot.firstElementChild.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
     announce(`Best path: ${best.join(', ')}`);
   });
-  setUpDefinitions(app);
   app.querySelector('#again')?.addEventListener('click', () => {
     if (game.start(game.mode, game.letters)) renderGame();
   });
@@ -670,15 +669,13 @@ function loadDefinitions() {
 
 let closeDefinition = () => {};
 
-function setUpDefinitions(root) {
-  root.querySelectorAll('.chain-words').forEach((list) => list.addEventListener('click', async (e) => {
-    const button = e.target.closest('.chain-word');
-    if (!button) return;
-    const word = button.dataset.word;
-    const card = definitionCard(word, await loadDefinitions());
-    showDefinition(button, card);
-  }));
-}
+// One listener for every chain, including a best path revealed later.
+app.addEventListener('click', async (e) => {
+  const button = e.target.closest('.chain-word');
+  if (!button) return;
+  const card = definitionCard(button.dataset.word, await loadDefinitions());
+  if (button.isConnected) showDefinition(button, card);
+});
 
 /// Above the word, inside the screen's edges; below it when there is no room above.
 function showDefinition(anchor, card) {
@@ -707,13 +704,14 @@ function showDefinition(anchor, card) {
   const key = (e) => { if (e.key === 'Escape') { closeDefinition(); anchor.focus(); } };
   document.addEventListener('pointerdown', outside, true);
   document.addEventListener('keydown', key);
-  addEventListener('scroll', closeDefinition, { once: true, capture: true });
+  // A popover anchored to its word: scrolling moves both.
+  addEventListener('scroll', place, true);
   addEventListener('resize', place);
   closeDefinition = () => {
     el.remove();
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', key);
-    removeEventListener('scroll', closeDefinition, { capture: true });
+    removeEventListener('scroll', place, true);
     removeEventListener('resize', place);
     closeDefinition = () => {};
   };
