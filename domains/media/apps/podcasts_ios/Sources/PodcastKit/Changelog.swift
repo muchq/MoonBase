@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.9", notes: [
+            "OPML keeps your folders: export them with your podcasts, and import them from TippyCasts or another app.",
+        ]),
         Release(version: "1.0.8", notes: [
             "A menu keeps your tap when a refresh or download lands while it's open.",
         ]),

@@ -93,7 +93,7 @@ struct FolderView: View {
     }
 }
 
-/// Files many podcasts at once: an OPML import arrives unfiled.
+/// Files many podcasts at once: an OPML import without folders arrives unfiled.
 struct AddPodcastsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss

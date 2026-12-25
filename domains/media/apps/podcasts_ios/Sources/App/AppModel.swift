@@ -579,12 +579,11 @@ final class AppModel {
         try? downloads.cleanUp()
     }
 
-    /// The subscriptions as an OPML file to share, in library order.
+    /// The subscriptions and their folders as an OPML file to share, in library order.
     func exportOPML() -> URL? {
-        let entries = podcasts.map { OPMLEntry(feedURL: $0.feedURL, title: $0.title) }
         let file = URL.temporaryDirectory.appending(path: "TippyCasts.opml")
         do {
-            try OPML.export(entries).write(to: file, options: .atomic)
+            try OPML.export(library.subscriptions()).write(to: file, options: .atomic)
             return file
         } catch {
             errorMessage = "Couldn't export: \(error.localizedDescription)"
