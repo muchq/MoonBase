@@ -26,6 +26,9 @@ struct LibraryView: View {
             let shelf = model.shelf
             let layout = model.libraryLayout
             let searching = SearchInput(query) != nil
+            // What the tab bar holds isn't repeated in the menu.
+            let tabs = model.tabs
+            let unshown = model.tabOrder.filter { !tabs.contains($0) }
             Group {
                 if layout == .grid && !searching {
                     ScrollView {
@@ -75,6 +78,8 @@ struct LibraryView: View {
                     .listStyle(.plain)
                 }
             }
+            // On the list alone: around the menu, it would rebuild it with every redraw.
+            .refreshable { await model.refreshAll() }
             .tabBackground()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search podcasts or add RSS URL")
@@ -140,14 +145,12 @@ struct LibraryView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            .appMenu(id: "library-menu", label: "Library Menu") {
+            .appMenu(id: "library-menu", label: "Library Menu", showing: [layout.rawValue] + unshown.map(\.rawValue)) {
                 Button(layout == .grid ? "View as List" : "View as Grid",
                        systemImage: layout == .grid ? "list.bullet" : "square.grid.3x3") {
                     model.libraryLayout = layout == .grid ? .list : .grid
                 }
-                // What the tab bar holds isn't repeated here.
-                let tabs = model.tabs
-                ForEach(model.tabOrder.filter { !tabs.contains($0) }) { tab in
+                ForEach(unshown) { tab in
                     Button(tab == .transcripts ? "Search Transcripts" : tab.title,
                            systemImage: tab.systemImage) { shortcut = tab }
                 }
@@ -161,7 +164,6 @@ struct LibraryView: View {
             .folderNameAlert("Rename Folder", isPresented: $renaming, initial: folderToRename?.name ?? "", renaming: folderToRename?.id) { name in
                 if let folder = folderToRename { model.renameFolder(folder, to: name) }
             }
-            .refreshable { await model.refreshAll() }
             .safeAreaInset(edge: .bottom) {
                 // Typing needs the room above the keyboard more.
                 if !searchFocused { MiniPlayer() }

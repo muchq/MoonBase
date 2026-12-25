@@ -1,0 +1,17 @@
+#!/bin/bash
+# Copies what Xcode attached to each failed UI test, such as the screen and
+# the element tree, into a folder per test.
+# Usage: ui-failure-attachments EXPORTED_ATTACHMENTS TEST_LOG OUTPUT
+set -euo pipefail
+exported=$1 log=$2 output=$3
+mkdir -p "$output"
+sed -nE "s/^Test Case '-\[[^ ]*\.([^ .]+) ([^]]+)\]' failed .*/\1 \2/p" "$log" | sort -u |
+  while read -r suite test; do
+    jq -r --arg id "$suite/$test()" \
+      '.[] | select(.testIdentifier == $id) | .attachments[]? | [.exportedFileName, .suggestedHumanReadableName] | @tsv' \
+      "$exported/manifest.json" |
+      while IFS=$'\t' read -r file name; do
+        mkdir -p "$output/$suite-$test"
+        cp "$exported/$file" "$output/$suite-$test/${file%.*}-${name//[^A-Za-z0-9.-]/_}"
+      done
+  done

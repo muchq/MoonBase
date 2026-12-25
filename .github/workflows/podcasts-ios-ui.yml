@@ -11,6 +11,13 @@ on:
         description: Run only BackgroundCostUITests and report their CPU
         type: boolean
         default: false
+      test:
+        description: Run only this test, as SettingsUITests/testName
+        type: string
+      iterations:
+        description: Run it up to this many times, stopping at a failure
+        type: string
+        default: "1"
 
 concurrency:
   group: podcasts-ios-ui-${{ github.ref }}
@@ -114,14 +121,27 @@ jobs:
       - name: Run podcasts UI tests with bazel
         env:
           MEASURE: ${{ inputs.measure }}
+          TEST: ${{ inputs.test }}
+          ITERATIONS: ${{ inputs.iterations || '1' }}
         run: |
-          if [ "$MEASURE" = true ]; then
+          # deleteOnSuccess keeps the screen and element tree Xcode attaches
+          # when a test fails; by default the runner discards them.
+          args=(--test_arg=--xctestrun_attachment_lifetime=deleteOnSuccess)
+          if [ "$ITERATIONS" != 1 ]; then
+            args+=(--test_arg=--xcodebuild_args=-test-iterations
+              --test_arg=--xcodebuild_args="$ITERATIONS"
+              --test_arg=--xcodebuild_args=-run-tests-until-failure)
+          fi
+          if [ -n "$TEST" ]; then
+            filter=$TEST
+          elif [ "$MEASURE" = true ]; then
             filter=BackgroundCostUITests
           else
             filter=-BackgroundCostUITests
           fi
           bazel test //domains/media/apps/podcasts_ios:PodcastsUITests \
             --test_filter="$filter" \
+            "${args[@]}" \
             --remote_download_outputs=toplevel \
             --test_timeout=2700 \
             --ios_minimum_os=26.0 \
@@ -173,6 +193,9 @@ jobs:
             "$attachments/manifest.json" | while IFS=$'\t' read -r file name; do
               cp "$attachments/$file" "$screenshots/$name.png"
             done
+          scripts/ui-failure-attachments "$attachments" \
+            bazel-testlogs/domains/media/apps/podcasts_ios/PodcastsUITests/test.log \
+            "$RUNNER_TEMP/podcasts-failures"
 
       - name: Report measured metrics
         if: ${{ !cancelled() && inputs.measure }}
@@ -191,7 +214,15 @@ jobs:
         with:
           name: podcasts-ios-screenshots
           path: ${{ runner.temp }}/podcasts-screenshots/*.png
-          if-no-files-found: ${{ inputs.measure && 'ignore' || 'error' }}
+          if-no-files-found: ${{ (inputs.measure || inputs.test) && 'ignore' || 'error' }}
+
+      # What was on screen when each failed test failed.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: podcasts-ios-failures
+          path: ${{ runner.temp }}/podcasts-failures
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
