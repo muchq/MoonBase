@@ -126,6 +126,20 @@ newest=$(grep -m1 -oE 'Release\(version: "[^"]+"' "$CHANGELOG" | sed -E 's/.*"(.
 check "the newest changelog entry ($newest) is the plist version" \
   test "$(value_of CFBundleShortVersionString)" = "<string>$newest</string>"
 
+# A reload that redraws the screen around an open menu can drop a press on it,
+# about one time in six: too rare for the UI test to catch on one run.
+APP=$PKG/Sources/App
+# reads_reload VIEW FILE: the view's own source reads what a reload changes.
+reads_reload() {
+  local body
+  body=$(sed -n "/^struct $1: View {/,/^}/p" "$2")
+  [ -z "$body" ] || grep -qwE 'model\.(shelf|podcasts|folders|isRefreshing|revision)' <<<"$body"
+}
+not() { ! "$@"; }
+check "a reload doesn't redraw the library's menu" not reads_reload LibraryView "$APP/Views/LibraryView.swift"
+check "a reload doesn't redraw the tab bar" not reads_reload AppTabs "$APP/Views/AppTabs.swift"
+check "settings don't follow the library's revision" not grep -q '_ = revision' "$APP/AppModel.swift"
+
 if [ "$FAILURES" -ne 0 ]; then
   echo "$FAILURES failure(s)"
   exit 1
