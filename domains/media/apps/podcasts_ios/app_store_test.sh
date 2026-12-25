@@ -126,6 +126,12 @@ newest=$(grep -m1 -oE 'Release\(version: "[^"]+"' "$CHANGELOG" | sed -E 's/.*"(.
 check "the newest changelog entry ($newest) is the plist version" \
   test "$(value_of CFBundleShortVersionString)" = "<string>$newest</string>"
 
+# UI tests can't read where a link goes, and AppStoreTests only pins the URL.
+ABOUT=$PKG/Sources/App/Views/SettingsViews.swift
+for link in 'Link(destination: AppStore.page)' 'ShareLink(item: AppStore.page)'; do
+  check "About has $link" grep -qF " $link {" "$ABOUT"
+done
+
 # A reload that redraws the screen around an open menu can drop a press on it,
 # about one time in six: too rare for the UI test to catch on one run.
 APP=$PKG/Sources/App

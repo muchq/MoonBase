@@ -42,6 +42,10 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["TippyCasts"].exists)
         let installed = try XCTUnwrap(version.label.firstMatch(of: #/Version (\S+) /#)).1
         XCTAssertTrue(app.staticTexts[String(installed)].exists, "no changelog entry for \(installed)")
+        // Not tapped: the simulator has no App Store.
+        for id in ["about-app-store", "about-share"] {
+            XCTAssertTrue(app.descendants(matching: .any)[id].firstMatch.isHittable, id)
+        }
         capture("16-about")
     }
 

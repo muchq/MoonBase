@@ -22,15 +22,36 @@ struct AboutView: View {
     var body: some View {
         NavigationStack {
             List {
-                VStack(spacing: 12) {
-                    AppIconImage(size: 96)
-                    Text("TippyCasts").font(.title.bold())
-                    Text(AppInfo.version(Bundle.main.infoDictionary ?? [:]))
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("about-version")
+                Section {
+                    VStack(spacing: 12) {
+                        AppIconImage(size: 96)
+                        Text("TippyCasts").font(.title.bold())
+                        Text(AppInfo.version(Bundle.main.infoDictionary ?? [:]))
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("about-version")
+                        Text("Podcasts, your music, soothing sounds and your steps, in one app.")
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
                 }
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
+                Section {
+                    // The listing is where people rate, review and update.
+                    Link(destination: AppStore.page) {
+                        Label("Rate or Update in the App Store", systemImage: "star")
+                    }
+                    .accessibilityIdentifier("about-app-store")
+                    ShareLink(item: AppStore.page) {
+                        Label("Share TippyCasts", systemImage: "square.and.arrow.up")
+                    }
+                    .accessibilityIdentifier("about-share")
+                }
+                Section {
+                    Text("What's New")
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                        .listRowBackground(Color.clear)
+                }
                 ForEach(Changelog.releases, id: \.version) { release in
                     Section(release.version) {
                         ForEach(release.notes, id: \.self) { Text($0) }
