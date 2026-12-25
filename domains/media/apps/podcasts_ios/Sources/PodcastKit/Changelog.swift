@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.8", notes: [
+            "A menu keeps your tap when a refresh or download lands while it's open.",
+        ]),
         Release(version: "1.0.7", notes: [
             "Slide across the Steps bars with Aahs or 808 and each note takes over from the last, so they no longer blur. Aahs glide from note to note.",
         ]),

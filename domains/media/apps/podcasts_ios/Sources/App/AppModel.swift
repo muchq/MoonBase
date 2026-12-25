@@ -210,7 +210,10 @@ final class AppModel {
         // As refreshes and downloads do, but without end. For UI tests.
         if demo && ProcessInfo.processInfo.arguments.contains("-demoReload") {
             Task { [weak self] in
-                while (try? await Task.sleep(for: .milliseconds(500))) != nil { self?.reload() }
+                while (try? await Task.sleep(for: .milliseconds(500))) != nil {
+                    self?.reload()
+                    self?.podcasts[0].lastRefreshedAt = .now
+                }
             }
         }
         Task {
@@ -229,7 +232,9 @@ final class AppModel {
 
     func reload() {
         podcasts = (try? library.podcasts()) ?? []
-        folders = (try? library.folders()) ?? []
+        // Unchanged, it's left alone: a menu listing them stays put.
+        let latest = (try? library.folders()) ?? []
+        if folders != latest { folders = latest }
         revision += 1
     }
 
