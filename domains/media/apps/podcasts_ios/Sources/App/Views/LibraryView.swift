@@ -78,6 +78,8 @@ struct LibraryView: View {
                     .listStyle(.plain)
                 }
             }
+            // On the list alone: around the menu, it would rebuild it with every redraw.
+            .refreshable { await model.refreshAll() }
             .tabBackground()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search podcasts or add RSS URL")
@@ -162,7 +164,6 @@ struct LibraryView: View {
             .folderNameAlert("Rename Folder", isPresented: $renaming, initial: folderToRename?.name ?? "", renaming: folderToRename?.id) { name in
                 if let folder = folderToRename { model.renameFolder(folder, to: name) }
             }
-            .refreshable { await model.refreshAll() }
             .safeAreaInset(edge: .bottom) {
                 // Typing needs the room above the keyboard more.
                 if !searchFocused { MiniPlayer() }

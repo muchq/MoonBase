@@ -210,7 +210,10 @@ final class AppModel {
         // As refreshes and downloads do, but without end. For UI tests.
         if demo && ProcessInfo.processInfo.arguments.contains("-demoReload") {
             Task { [weak self] in
-                while (try? await Task.sleep(for: .milliseconds(500))) != nil { self?.reload() }
+                while (try? await Task.sleep(for: .milliseconds(500))) != nil {
+                    self?.reload()
+                    self?.podcasts[0].lastRefreshedAt = .now
+                }
             }
         }
         Task {

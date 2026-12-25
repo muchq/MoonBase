@@ -759,12 +759,15 @@ final class SettingsUITests: XCTestCase {
         pressSettings(app, in: "library-menu")
     }
 
-    func testSettingsOpensWhileAPodcastReloads() {
+    func testSettingsOpensWhileAFolderAndPodcastReload() {
         let app = launch(["-demoReload"])
-        let podcast = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Night Sky'")).firstMatch
-        XCTAssertTrue(podcast.appears(timeout: 10))
-        podcast.tap()
-        pressSettings(app, in: "podcast-menu")
+        for (title, menu) in [("News", "folder-menu"), ("Morning Brief", "podcast-menu")] {
+            let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+            XCTAssertTrue(row.appears(timeout: 10))
+            row.tap()
+            pressSettings(app, in: menu)
+            app.closeSettings()
+        }
     }
 
     /// Holds Settings through at least two of `-demoReload`'s reloads.
