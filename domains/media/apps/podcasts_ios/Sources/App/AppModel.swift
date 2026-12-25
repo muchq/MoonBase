@@ -47,6 +47,9 @@ final class AppModel {
     private(set) var isRefreshing = false
     /// Bumped after library writes; views that query the library read it.
     private(set) var revision = 0
+    /// Bumped when a setting read from the library changes. Apart from
+    /// `revision`, so a reload doesn't redraw the tab bar and every open menu.
+    private var settingsRevision = 0
     var errorMessage: String?
     /// Asked to unsubscribe from, awaiting confirmation.
     var unsubscribing: Podcast?
@@ -209,6 +212,7 @@ final class AppModel {
                 while (try? await Task.sleep(for: .milliseconds(500))) != nil {
                     self?.reload()
                     self?.podcasts[0].lastRefreshedAt = .now
+                    self?.isRefreshing.toggle()
                 }
             }
         }
@@ -236,6 +240,7 @@ final class AppModel {
         backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
         folderOpacity = (try? library.folderOpacity()) ?? 1
         sound.mix = (try? library.soundMix()) ?? SoundMix()
+        settingsRevision += 1
     }
 
     // MARK: library
@@ -523,12 +528,12 @@ final class AppModel {
     /// Settings: podcasts added from now on start with auto-download on.
     var autoDownloadsNewPodcasts: Bool {
         get {
-            _ = revision
+            _ = settingsRevision
             return (try? library.autoDownloadsNewPodcasts()) ?? false
         }
         set {
             try? library.setAutoDownloadsNewPodcasts(newValue)
-            revision += 1
+            settingsRevision += 1
         }
     }
 
@@ -550,24 +555,24 @@ final class AppModel {
 
     var appearance: AppAppearance {
         get {
-            _ = revision
+            _ = settingsRevision
             return (try? library.appearance()) ?? .system
         }
         set {
             try? library.setAppearance(newValue)
-            revision += 1
+            settingsRevision += 1
         }
     }
 
     /// Settings: what the library sits on.
     var background: Background {
         get {
-            _ = revision
+            _ = settingsRevision
             return (try? library.background()) ?? .none
         }
         set {
             try? library.setBackground(newValue)
-            revision += 1
+            settingsRevision += 1
         }
     }
 
@@ -579,36 +584,36 @@ final class AppModel {
 
     /// Settings: the screens the tab bar holds.
     var tabs: [AppTab] {
-        _ = revision
+        _ = settingsRevision
         return (try? library.tabs()) ?? AppTab.defaults
     }
 
     /// Every tab, shown or not, in Settings' order.
     var tabOrder: [AppTab] {
-        _ = revision
+        _ = settingsRevision
         return (try? library.tabOrder()) ?? AppTab.allCases
     }
 
     func moveTabs(_ offsets: IndexSet, to destination: Int) {
         try? library.setTabOrder(tabOrder.moving(offsets, to: destination))
-        revision += 1
+        settingsRevision += 1
     }
 
     func setTab(_ tab: AppTab, shown: Bool) {
         try? library.setTab(tab, shown: shown)
-        revision += 1
+        settingsRevision += 1
         if tab == .music && shown { music.prepare() }
     }
 
     /// Settings: deleting a download deletes its episode's transcript too.
     var deletesTranscriptsWithDownloads: Bool {
         get {
-            _ = revision
+            _ = settingsRevision
             return (try? library.deletesTranscriptsWithDownloads()) ?? false
         }
         set {
             try? library.setDeletesTranscriptsWithDownloads(newValue)
-            revision += 1
+            settingsRevision += 1
         }
     }
 
@@ -734,34 +739,34 @@ final class AppModel {
     /// Settings: Steps' bars play notes when touched.
     var thumbPiano: Bool {
         get {
-            _ = revision
+            _ = settingsRevision
             return (try? library.thumbPiano()) ?? false
         }
         set {
             try? library.setThumbPiano(newValue)
-            revision += 1
+            settingsRevision += 1
         }
     }
 
     var pianoTuning: PianoTuning {
         get {
-            _ = revision
+            _ = settingsRevision
             return (try? library.pianoTuning()) ?? PianoTuning(key: 0, scale: .major)
         }
         set {
             try? library.setPianoTuning(newValue)
-            revision += 1
+            settingsRevision += 1
         }
     }
 
     var pianoTimbre: PluckSynth.Timbre {
         get {
-            _ = revision
+            _ = settingsRevision
             return (try? library.pianoTimbre()) ?? .balafon
         }
         set {
             try? library.setPianoTimbre(newValue)
-            revision += 1
+            settingsRevision += 1
         }
     }
 
@@ -785,12 +790,12 @@ final class AppModel {
     /// Settings: a download with no transcript is transcribed on the iPhone.
     var autoTranscribesDownloads: Bool {
         get {
-            _ = revision
+            _ = settingsRevision
             return (try? library.autoTranscribesDownloads()) ?? false
         }
         set {
             try? library.setAutoTranscribesDownloads(newValue)
-            revision += 1
+            settingsRevision += 1
             if newValue { autoTranscribe(episodeIDs: downloadedEpisodes().map(\.id)) }
         }
     }
