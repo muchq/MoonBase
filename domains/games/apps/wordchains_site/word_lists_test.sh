@@ -1,7 +1,8 @@
 #!/bin/bash
 # public/play ships copies, since the Worker serves public/ without a build.
 # Each must match its source: words.txt the race dictionary, the puzzle
-# words and their SCOWL notice the files the iOS app bundles.
+# words and their SCOWL notice, and the definitions and their WordNet
+# license, the files the iOS app bundles.
 set -euo pipefail
 status=0
 while [ $# -gt 0 ]; do

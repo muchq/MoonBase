@@ -169,6 +169,11 @@ export function scoreFor(wordsUsed, optimalLength) {
 }
 
 export const TIME_ATTACK_SECONDS = { 3: 120, 4: 150, 5: 210 };
+/// Points a skip costs, even below zero: a free skip would let a sprint
+/// reroll for an easy puzzle.
+export const SKIP_PENALTY = 50;
+/// Skips a sprint gets: a way past one bad puzzle or two, not a reroll.
+const SKIP_LIMIT = 2;
 /// How long a solved sprint puzzle stays on screen before the next one.
 export const CELEBRATION_MS = 800;
 
@@ -288,7 +293,7 @@ export class Game {
       isComplete: false, score: 0, lastResult: null, sprint: null, summary: null,
     });
     if (mode === 'timeAttack') {
-      this.sprint = { deadline: this.now() + TIME_ATTACK_SECONDS[letters] * 1000, solved: 0, score: 0, advanceAt: null };
+      this.sprint = { deadline: this.now() + TIME_ATTACK_SECONDS[letters] * 1000, solved: 0, score: 0, skips: 0, advanceAt: null };
     }
     return true;
   }
@@ -380,6 +385,27 @@ export class Game {
     }
   }
 
+  get canSkip() {
+    return !!this.sprint && this.sprint.skips < SKIP_LIMIT && !this.isComplete;
+  }
+
+  /// Passes over the sprint's puzzle in play for the next one, at a cost.
+  /// Not while a solve is celebrated, nor once time is up or the sprint's
+  /// skips are spent.
+  skip() {
+    if (!this.canSkip) return false;
+    if (this.now() >= this.sprint.deadline) {
+      this.finishSprint();
+      return false;
+    }
+    const puzzle = this.generator.randomPuzzle(this.letters);
+    if (!puzzle) return false;
+    this.sprint.skips += 1;
+    this.sprint.score -= SKIP_PENALTY;
+    Object.assign(this, { puzzle, chain: [puzzle.start], isComplete: false, score: 0, lastResult: 'skipped' });
+    return true;
+  }
+
   finishSprint() {
     if (!this.sprint || this.summary) return;
     this.isComplete = true;
@@ -389,6 +415,10 @@ export class Game {
 
   get feedback() {
     if (this.lastResult === 'wrongLength') return `Must be ${this.letters} letters`;
+    if (this.lastResult === 'skipped') {
+      const left = SKIP_LIMIT - this.sprint.skips;
+      return `Skipped, −${SKIP_PENALTY} points. ${left === 0 ? 'No skips left' : left === 1 ? '1 skip left' : `${left} skips left`}`;
+    }
     return FEEDBACK[this.lastResult] ?? '';
   }
 }
@@ -408,6 +438,44 @@ export function shareText(result) {
     return [...next].map((c, k) => (c === previous[k] ? '⬜' : '🟩')).join('');
   });
   return `${title}\n${steps} ${steps === 1 ? 'move' : 'moves'} · ${result.score} points\n\n${tiles.join('\n')}`;
+}
+
+/// A shortest chain between the same words, offered after a daily solved in
+/// more moves than it needed; null otherwise.
+export function bestPath(result, graph) {
+  if (!result.daily || result.chain.length - 1 <= result.optimalSteps) return null;
+  return graph.shortestPath(result.chain[0], result.chain.at(-1));
+}
+
+// MARK: - Definitions, as the iOS app's Definitions.swift shows them.
+
+const QUIPS = [
+  'A real word, we promise. What it means is between you and it.',
+  'Definition withheld on the advice of counsel.',
+  'Means exactly what you think it means. Probably.',
+  'Legal in word games, mysterious everywhere else.',
+  'Our lexicographers are still arguing about this one.',
+  'We looked it up. It looked back.',
+  'Ancient word. Its meaning fell off a ladder.',
+  'Too obscure to define, not too obscure to play.',
+];
+
+/// definitions.json: word -> [part of speech, gloss] or [part of speech, gloss, base].
+export function parseDefinitions(text) {
+  const entries = {};
+  for (const [word, v] of Object.entries(JSON.parse(text))) {
+    if (Array.isArray(v) && v.length >= 2) entries[word] = { partOfSpeech: v[0], gloss: v[1], base: v[2] ?? null };
+  }
+  return entries;
+}
+
+/// What tapping a word shows: its gloss, or a quip for a word WordNet lacks.
+export function definitionCard(word, entries, pick = (quips) => quips[Math.floor(Math.random() * quips.length)]) {
+  word = word.toLowerCase();
+  const entry = Object.hasOwn(entries, word) ? entries[word] : null;
+  if (!entry) return { word, note: null, text: pick(QUIPS), known: false };
+  const note = entry.base ? `${entry.partOfSpeech} · form of ${entry.base}` : entry.partOfSpeech;
+  return { word, note, text: entry.gloss, known: true };
 }
 
 // MARK: - Sound, synthesized exactly as GameSoundWaveform does on iOS.

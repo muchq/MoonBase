@@ -1,7 +1,7 @@
 // The iOS app's single-player screens, for the browser. Rules live in game.js.
 import {
-  DIFFICULTIES, Game, MODES, PuzzleGenerator, REFUSALS, TIME_ATTACK_SECONDS, WordGraph, cueFor,
-  difficultyLabel, modeLabel, parseWords, renderNotes, shareText, shareTitle, soundNotes,
+  DIFFICULTIES, Game, MODES, PuzzleGenerator, REFUSALS, SKIP_PENALTY, TIME_ATTACK_SECONDS, WordGraph, bestPath, cueFor,
+  definitionCard, difficultyLabel, modeLabel, parseDefinitions, parseWords, renderNotes, shareText, shareTitle, soundNotes,
 } from '/play/game.js';
 
 const APP_STORE = 'https://apps.apple.com/us/app/word-chains-ladder-race/id6838864479';
@@ -38,6 +38,7 @@ const PATHS = {
   one: '<circle cx="12" cy="12" r="9.5"/><path d="M10 8.5 12.5 7v10"/>',
   ruler: '<rect x="2.5" y="8" width="19" height="8" rx="1.5"/><path d="M6.5 8v3M10.5 8v4M14.5 8v3M18.5 8v4"/>',
   noBulb: '<path d="M9 18h6M10 21h4M8.5 13.9A6 6 0 0 1 16.8 5.4M18 9a6 6 0 0 1-2.5 4.9c-.6.5-1 1.2-1 2V16h-5M3 3l18 18"/>',
+  skip: '<path d="M5 5.5v13l9-6.5z" fill="currentColor"/><path d="M18 5.5v13" stroke-width="2.6"/>',
   warn: '<path d="M12 3.5 2 20.5h20z"/><path d="M12 10v4.5M12 17.5v.5"/>',
 };
 
@@ -45,7 +46,7 @@ const icon = (name, size = 20, weight = 2.2) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
 
 const MODE_ICONS = { quickPlay: 'shuffle', dailyChallenge: 'calendar', timeAttack: 'timer' };
-const FEEDBACK_ICONS = { notInDictionary: 'book', notOneLetterAway: 'one', alreadyUsed: 'undo', wrongLength: 'ruler', noRoute: 'noBulb' };
+const FEEDBACK_ICONS = { notInDictionary: 'book', notOneLetterAway: 'one', alreadyUsed: 'undo', wrongLength: 'ruler', noRoute: 'noBulb', skipped: 'skip' };
 
 // MARK: - Settings, sound and haptics
 
@@ -118,6 +119,7 @@ let ui = { mode: 'quickPlay', letters: 4 };
 let cleanup = () => {};
 
 function show(html, after) {
+  closeDefinition();
   cleanup();
   cleanup = () => {};
   document.documentElement.classList.remove('in-game');
@@ -283,6 +285,7 @@ function renderHelp() {
       ${control('Submit', 'arrowUp', 'Type the next word, then tap Submit or press Return.')}
       ${control('Undo', 'undo', 'Take back your last word and try a different route.')}
       ${control('Hint', 'bulb', 'In Quick Play, fill in a suggested next word. Submit it when you’re ready.')}
+      ${control('Skip', 'skip', `In Time Attack, pass over a puzzle for the next one. It costs ${SKIP_PENALTY} points, even below zero, and a sprint has two.`)}
     </section>`);
 }
 
@@ -294,7 +297,7 @@ function renderAbout() {
         <p class="secondary" style="font-size:13px;font-weight:500">Web version</p>
       </div>
       <p class="body secondary">Play a quick puzzle, solve the Daily Challenge, or race the clock in Time Attack. To race friends online, get <a href="${APP_STORE}">Word Chains for iPhone</a>.</p>
-      <p class="body secondary">Puzzle words come from SCOWL (<a href="/play/SCOWL_COPYRIGHT.txt">copyright notice</a>). Your stats stay in this browser.</p>
+      <p class="body secondary">Puzzle words come from SCOWL (<a href="/play/SCOWL_COPYRIGHT.txt">copyright notice</a>), and definitions from WordNet (<a href="/play/WORDNET_LICENSE.txt">WordNet license</a>). Your stats stay in this browser.</p>
       <p class="body"><a href="/">wordchains.uk</a></p>
     </section>`);
 }
@@ -352,6 +355,7 @@ function renderGame() {
             autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" inputmode="text">
           <button type="submit" class="control-button submit" aria-label="Submit"><span>${icon('arrowUp', 18, 2.6)}</span></button>
           ${game.hintsAllowed ? `<button type="button" class="control-button hint" aria-label="Hint"><span>${icon('bulb', 18)}</span></button>` : ''}
+          ${game.mode === 'timeAttack' ? `<button type="button" class="control-button skip" aria-label="Skip, costs ${SKIP_PENALTY} points"><span>${icon('skip', 18)}</span></button>` : ''}
         </div>
       </form>
     </main>`);
@@ -393,10 +397,11 @@ function renderGame() {
     const message = game.feedback;
     const slot = $('.feedback-slot');
     slot.innerHTML = message && game.lastResult !== 'timeUp'
-      ? `<div class="feedback">${icon(FEEDBACK_ICONS[game.lastResult] ?? 'warn', 14, 2.4)}<span>${message}</span></div>` : '';
+      ? `<div class="feedback${game.lastResult === 'skipped' ? ' notice' : ''}">${icon(FEEDBACK_ICONS[game.lastResult] ?? 'warn', 14, 2.4)}<span>${message}</span></div>` : '';
     input.classList.toggle('refused', REFUSALS.has(game.lastResult));
     input.classList.toggle('valid', game.lastResult === 'valid');
     $('.undo').disabled = !game.canUndo;
+    if ($('.skip')) $('.skip').disabled = !game.canSkip;
     $('.submit').disabled = !input.value.trim();
     form.hidden = game.isComplete && game.mode !== 'timeAttack';
     updateBar();
@@ -484,6 +489,20 @@ function renderGame() {
     input.focus();
   });
 
+  $('.skip')?.addEventListener('click', () => {
+    const before = game.feedback;
+    if (!game.skip()) {
+      if (game.summary) showSummary();
+      return;
+    }
+    input.value = '';
+    update();
+    // A second skip in a row leaves the message as it was, unannounced.
+    if (game.feedback === before) announce(before);
+    else announce(game.feedback);
+    input.focus({ preventScroll: true });
+  });
+
   $('#game-back').addEventListener('click', toMenu);
 
   let ticker;
@@ -523,6 +542,8 @@ function renderResults(result, { streak = 0, celebrate = true } = {}) {
   const close = steps <= result.optimalSteps + 1;
   const [emoji, title] = optimal ? ['🌟', 'Optimal!'] : close ? ['🎉', 'Great Job!'] : ['✅', 'Complete!'];
   const text = shareText(result);
+  const best = bestPath(result, game.graph);
+  loadDefinitions();
   let rise = 0;
   const r = () => (celebrate ? `rise" style="--i:${rise++}` : '');
   show(`
@@ -544,8 +565,9 @@ function renderResults(result, { streak = 0, celebrate = true } = {}) {
         </section>
         <section class="card ${r()}">
           <h2 class="caption">Your Chain</h2>
-          <p class="chain-text">${result.chain.join(' → ')}</p>
+          ${chainWords(result.chain)}
         </section>
+        ${best ? `<div class="best-path-slot ${r()}"><button class="bordered" id="best-path-show">${icon('star', 18)} Show Best Path</button></div>` : ''}
         <div class="actions ${r()}">
           ${text ? `<button class="primary" id="share">${icon('share', 20)} <span>Share Result</span></button>`
             : `<button class="primary" id="again">${icon('refresh', 20, 2.4)} New Puzzle</button>`}
@@ -555,6 +577,15 @@ function renderResults(result, { streak = 0, celebrate = true } = {}) {
       ${celebrate && !reduceMotion() ? confetti() : ''}
     </main>`);
   app.querySelector('#menu').addEventListener('click', toMenu);
+  app.querySelector('#best-path-show')?.addEventListener('click', (e) => {
+    const slot = e.currentTarget.parentElement;
+    slot.innerHTML = `<section class="card best-path" aria-labelledby="best-path-caption" tabindex="-1">
+      <h2 class="caption" id="best-path-caption">Best Path</h2>${chainWords(best)}</section>`;
+    slot.firstElementChild.focus({ preventScroll: true });
+    slot.firstElementChild.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+    announce(`Best path: ${best.join(', ')}`);
+  });
+  setUpDefinitions(app);
   app.querySelector('#again')?.addEventListener('click', () => {
     if (game.start(game.mode, game.letters)) renderGame();
   });
@@ -616,6 +647,77 @@ function renderSummary() {
   app.querySelector('#replay').addEventListener('click', () => {
     if (game.start('timeAttack', letters)) renderGame();
   });
+}
+
+// MARK: - Definitions
+
+/// A finished chain, each word a button that shows what it means.
+const chainWords = (words) => `<p class="chain-words">${words.map((w, i) =>
+  `<span class="chain-link"><button type="button" class="chain-word" data-word="${w}" aria-haspopup="dialog" title="Show what ${w} means">${w}</button>${i < words.length - 1 ? '<span class="arrow" aria-hidden="true">→</span>' : ''}</span>`).join('')}</p>`;
+
+let definitions = null;
+/// Fetched when a finished chain first shows, not at launch.
+function loadDefinitions() {
+  definitions ??= fetch('/play/definitions.json')
+    .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+    .then(parseDefinitions)
+    .catch(() => {
+      definitions = null;
+      return {};
+    });
+  return definitions;
+}
+
+let closeDefinition = () => {};
+
+function setUpDefinitions(root) {
+  root.querySelectorAll('.chain-words').forEach((list) => list.addEventListener('click', async (e) => {
+    const button = e.target.closest('.chain-word');
+    if (!button) return;
+    const word = button.dataset.word;
+    const card = definitionCard(word, await loadDefinitions());
+    showDefinition(button, card);
+  }));
+}
+
+/// Above the word, inside the screen's edges; below it when there is no room above.
+function showDefinition(anchor, card) {
+  closeDefinition();
+  const el = document.createElement('div');
+  el.className = 'definition';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', `Definition of ${card.word}`);
+  el.tabIndex = -1;
+  el.innerHTML = `<strong class="definition-word"></strong>${card.note ? '<em class="definition-note"></em>' : ''}<p class="definition-text${card.known ? '' : ' secondary'}"></p>`;
+  el.querySelector('.definition-word').textContent = card.word;
+  if (card.note) el.querySelector('.definition-note').textContent = card.note;
+  el.querySelector('.definition-text').textContent = card.text;
+  document.body.append(el);
+  const place = () => {
+    const a = anchor.getBoundingClientRect();
+    const margin = 8;
+    const width = el.offsetWidth;
+    const left = Math.min(Math.max(margin, a.left + a.width / 2 - width / 2), innerWidth - width - margin);
+    const above = a.top - el.offsetHeight - margin;
+    el.style.left = `${left}px`;
+    el.style.top = `${above >= margin ? above : a.bottom + margin}px`;
+  };
+  place();
+  const outside = (e) => { if (!el.contains(e.target) && e.target !== anchor) closeDefinition(); };
+  const key = (e) => { if (e.key === 'Escape') { closeDefinition(); anchor.focus(); } };
+  document.addEventListener('pointerdown', outside, true);
+  document.addEventListener('keydown', key);
+  addEventListener('scroll', closeDefinition, { once: true, capture: true });
+  addEventListener('resize', place);
+  closeDefinition = () => {
+    el.remove();
+    document.removeEventListener('pointerdown', outside, true);
+    document.removeEventListener('keydown', key);
+    removeEventListener('scroll', closeDefinition, { capture: true });
+    removeEventListener('resize', place);
+    closeDefinition = () => {};
+  };
+  announce(`${card.word}${card.note ? `, ${card.note}` : ''}: ${card.text}`);
 }
 
 // MARK: - Loading

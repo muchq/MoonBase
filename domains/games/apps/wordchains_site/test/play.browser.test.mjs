@@ -9,8 +9,25 @@ import { chromium, devices } from 'playwright';
 import { WordGraph, parseWords } from '../public/play/game.js';
 
 const root = fileURLToPath(new URL('../public/', import.meta.url));
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.png': 'image/png', '.json': 'application/json' };
 const graph = new WordGraph(parseWords(readFileSync(join(root, 'play/words.txt'), 'utf8')));
+const definitions = JSON.parse(readFileSync(join(root, 'play/definitions.json'), 'utf8'));
+
+/// A chain longer than the shortest: leaves the shortest chain at the first
+/// word with a way round that rejoins it nowhere earlier.
+function detour(start, target) {
+  const shortest = graph.shortestPath(start, target);
+  const on = new Set(shortest);
+  for (let i = 0; i < shortest.length - 1; i++) {
+    const prefix = shortest.slice(0, i + 1);
+    for (const n of graph.edges[graph.index.get(shortest[i])].map((k) => graph.nodes[k])) {
+      if (on.has(n)) continue;
+      const rest = graph.shortestPath(n, target, prefix);
+      if (rest && prefix.length + rest.length > shortest.length) return [...prefix, ...rest];
+    }
+  }
+  throw new Error(`no detour from ${start} to ${target}`);
+}
 
 let server;
 let browser;
@@ -164,6 +181,116 @@ test('time attack deals the next puzzle after a solve', async (t) => {
   await page.locator('.solved-pill').waitFor({ state: 'detached' });
   assert.equal(await page.locator('.rung:not(.target)').count(), 1);
   assert.equal(await page.locator('.word-input').inputValue(), 'ab');
+});
+
+test('time attack skips a puzzle for 50 points, twice a sprint', async (t) => {
+  const page = await open('phone', t);
+  await page.click('[data-mode=timeAttack]');
+  await page.click('[data-letters="3"]');
+  await page.click('#play');
+  await page.locator('.time-bar').waitFor();
+  await page.click('.skip');
+  assert.equal(await page.locator('.feedback').textContent(), 'Skipped, −50 points. 1 skip left');
+  assert.equal(await page.locator('.points').textContent(), '-50');
+  assert.equal(await page.locator('.rung:not(.target)').count(), 1);
+  await page.click('.skip');
+  assert.equal(await page.locator('.feedback').textContent(), 'Skipped, −50 points. No skips left');
+  assert.ok(await page.locator('.skip').isDisabled());
+});
+
+test('quick play offers no skip', async (t) => {
+  const page = await open('phone', t);
+  await page.click('#play');
+  await page.locator('.word-input').waitFor();
+  assert.equal(await page.locator('.skip').count(), 0);
+});
+
+test('a daily solved the long way shows the best path, also from the saved result', async (t) => {
+  const page = await open('phone', t, { at: new Date('2026-12-04T12:00:00') });
+  await page.click('[data-mode=dailyChallenge]');
+  await page.click('[data-letters="5"]');
+  await page.click('#play');
+  await page.locator('.word-input').waitFor();
+  const [start, target] = (await page.locator('.ends span').allTextContents()).map((w) => w.toLowerCase());
+  for (const word of detour(start, target).slice(1)) {
+    await page.locator('.word-input').fill(word);
+    await page.keyboard.press('Enter');
+  }
+  const shortest = graph.shortestPath(start, target);
+  const reveal = async () => {
+    await page.locator('#best-path-show').waitFor();
+    assert.equal(await page.locator('.best-path').count(), 0, 'hidden until asked');
+    await page.click('#best-path-show');
+    assert.deepEqual(await page.locator('.best-path .chain-word').allTextContents(), shortest);
+  };
+  await reveal();
+  await page.click('#menu');
+  await page.click('[data-mode=dailyChallenge]');
+  await page.click('#play');
+  await reveal();
+});
+
+test('an optimal daily offers no best path', async (t) => {
+  const page = await open('phone', t, { at: new Date('2026-12-04T12:00:00') });
+  await page.click('[data-mode=dailyChallenge]');
+  await page.click('#play');
+  await page.locator('.word-input').waitFor();
+  await solve(page);
+  await page.locator('#share').waitFor();
+  assert.equal(await page.locator('#best-path-show').count(), 0);
+});
+
+for (const size of Object.keys(SIZES)) {
+  test(`${size}: tapping a finished chain's word shows what it means, on screen`, async (t) => {
+    const page = await open(size, t);
+    await page.click('[data-letters="3"]');
+    await page.click('#play');
+    await page.locator('.word-input').waitFor();
+    await solve(page);
+    await page.locator('#again').waitFor();
+    const words = await page.locator('.chain-word').allTextContents();
+    const known = words.find((w) => definitions[w]);
+    await page.click(`.chain-word >> text="${known}"`);
+    const card = page.locator('.definition');
+    assert.equal(await card.locator('.definition-text').textContent(), definitions[known][1]);
+    assert.ok(await card.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.left >= 0 && r.right <= innerWidth && r.top >= 0;
+    }), 'the card fits on screen');
+    assert.ok(await noSideScroll(page));
+    await page.keyboard.press('Escape');
+    assert.equal(await card.count(), 0);
+    // The last word sits at the right of its row: the card stays on screen there too.
+    await page.click(`.chain-word >> text="${words.at(-1)}"`);
+    assert.ok(await card.evaluate((el) => el.getBoundingClientRect().right <= innerWidth));
+  });
+}
+
+test('a word WordNet lacks gets a quip', async (t) => {
+  const page = await open('phone', t);
+  await page.click('[data-letters="3"]');
+  await page.click('#play');
+  await page.locator('.word-input').waitFor();
+  await solve(page);
+  await page.locator('#again').waitFor();
+  await page.evaluate(() => {
+    const b = document.querySelector('.chain-word');
+    b.textContent = 'zzx';
+    b.dataset.word = 'zzx';
+  });
+  await page.click('.chain-word >> text="zzx"');
+  assert.ok((await page.locator('.definition-text').textContent()).length > 10);
+  assert.equal(await page.locator('.definition-note').count(), 0);
+});
+
+test('About links the WordNet license as a page', async (t) => {
+  const page = await open('phone', t);
+  await page.click('#menu-open');
+  await page.click('[data-page=About]');
+  const href = await page.locator('a', { hasText: 'WordNet license' }).getAttribute('href');
+  const response = await page.request.get(`${base}${href}`);
+  assert.equal(response.headers()['content-type'], SCOWL_TYPE);
+  assert.match(await response.text(), /Princeton/);
 });
 
 test('About links the SCOWL notice as a page, not a download', async (t) => {
