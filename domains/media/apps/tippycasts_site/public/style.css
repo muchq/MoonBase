@@ -20,7 +20,7 @@ header {
   background: var(--night);
   border-bottom: 1px solid #ffffff21;
 }
-nav, nav a, .availability, h2, footer {
+nav, nav a, h2, footer {
   display: flex;
   align-items: center;
 }
@@ -90,14 +90,18 @@ h1 em {
   font-size: clamp(1.05rem, 1.45vw, 1.25rem);
   line-height: 1.55;
 }
-.hero .availability {
-  gap: .6rem;
-  font-size: 1rem;
-  font-weight: 650;
-  color: var(--peach);
+.download {
+  justify-self: start;
   margin-top: 1.7rem;
+  padding: .75rem 1.35rem;
+  border-radius: 2rem;
+  font-weight: 650;
+  text-decoration: none;
+  color: var(--night);
+  background: var(--peach);
 }
-.availability svg { flex-shrink: 0; }
+.download:hover { text-decoration: underline; }
+.download:focus-visible { outline-color: white; }
 .features {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -175,7 +179,7 @@ footer {
   }
   h1 { font-size: clamp(2rem, 9.8vw, 3.8rem); }
   .hero p { max-width: 35ch; margin-top: 1rem; font-size: 1rem; }
-  .hero .availability { margin-top: 1.25rem; font-size: .95rem; }
+  .download { justify-self: center; margin-top: 1.25rem; }
   .features { grid-template-columns: 1fr; gap: 3rem; }
   article p { max-width: 36ch; }
   .backgrounds { grid-template-columns: 1fr; gap: 1.75rem; text-align: center; }
