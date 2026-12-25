@@ -102,6 +102,32 @@ final class PodcastPageUITests: XCTestCase {
         XCTAssertTrue(changed.label.contains("1.8×") || (changed.value as? String) == "1.8×", "not stale: \(changed.label)")
     }
 
+    /// Asks first, with how many; after, there are none left to download.
+    func testPodcastSettingsDownloadsEverythingUnplayed() {
+        let app = open("Night Sky", "-demoDownloads")
+        XCTAssertTrue(app.buttons["podcast-menu"].appears(timeout: 5))
+        app.buttons["podcast-menu"].tap()
+        XCTAssertTrue(app.buttons["Podcast Settings…"].appears(timeout: 5))
+        app.buttons["Podcast Settings…"].tap()
+
+        let all = app.buttons["podcast-download-unplayed"]
+        XCTAssertTrue(all.appears(timeout: 5))
+        func shows(_ count: String) -> Bool { all.label.contains(count) || (all.value as? String) == count }
+        XCTAssertTrue(shows("6"), all.label)
+        capture("94-download-unplayed")
+        all.tap()
+        XCTAssertTrue(app.staticTexts["Download 6 episodes?"].appears(timeout: 5))
+        capture("95-download-unplayed-confirm")
+        app.buttons["Download"].firstMatch.tap()
+        XCTAssertTrue(waitUntil { shows("0") && !all.isEnabled }, all.label)
+        app.closeSheet("podcast-settings-close")
+
+        app.tabBars.buttons["Downloads"].tap()
+        for n in 4...6 {
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Episode \(n):")).firstMatch.appears(timeout: 5))
+        }
+    }
+
     /// The ⋯ menu unsubscribes, after asking, and goes back to the library without the show.
     func testThePodcastMenuUnsubscribes() {
         let app = open("Slow Cooking")
@@ -206,9 +232,9 @@ final class PodcastPageUITests: XCTestCase {
         add(attachment)
     }
 
-    private func open(_ show: String) -> XCUIApplication {
+    private func open(_ show: String, _ arguments: String...) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launchArguments = ["-demo", "-noAnimations"] + arguments
         app.launch()
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", show, show + ",")).firstMatch

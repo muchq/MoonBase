@@ -313,6 +313,61 @@ final class DownloadsTests: XCTestCase {
         return flag.raised
     }
 
+    private func unkept() throws -> [String] { try downloads.unplayedNotKept(podcastID: podcastID).map(\.guid) }
+
+    func testDownloadingUnplayedFetchesTheRestOfThatShow() throws {
+        let other = try library.addPodcast(feedURL: URL(string: "https://x.test/other")!, title: nil)
+        try library.apply(ParsedFeed(title: "O", episodes: [episode("o")]), to: other, validators: Validators(), at: t0)
+        try library.setPlayed(at: t0, episodeID: ep("a").id)
+        try library.savePosition(60, episodeID: ep("b").id)
+        XCTAssertEqual(try unkept(), ["b", "c"], "started isn't played")
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        XCTAssertEqual(Set(transport.started.keys), [try ep("b").id, try ep("c").id])
+        XCTAssertEqual(try downloads.waiting().map(\.guid), ["c", "b"])
+        XCTAssertEqual(try unkept(), [])
+    }
+
+    func testDownloadingUnplayedLeavesWhatIsKeptOrOnItsWay() throws {
+        try finish("a")
+        try downloads.download(ep("b"))
+        transport.started = [:]
+        XCTAssertEqual(try unkept(), ["c"])
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        XCTAssertEqual(Array(transport.started.keys), [try ep("c").id])
+        XCTAssertNotNil(try ep("a").download)
+    }
+
+    func testDownloadingUnplayedRetriesAFailure() throws {
+        try downloads.download(ep("a"))
+        downloads.didFail(try ep("a").id, message: "offline")
+        transport.started = [:]
+        XCTAssertEqual(try unkept(), ["a", "b", "c"])
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        XCTAssertNotNil(transport.started[try ep("a").id])
+        XCTAssertNil(downloads.failures[try ep("a").id])
+    }
+
+    func testDownloadingUnplayedKeepsTheStreamedEpisodesCache() throws {
+        try downloads.cache(ep("a"))
+        try downloads.didFinish(ep("a").id, file: staged())
+        transport.started = [:]
+        XCTAssertEqual(try unkept(), ["a", "b", "c"])
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        XCTAssertNil(transport.started[try ep("a").id], "it's here already")
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["a"])
+    }
+
+    /// The limit removes the oldest downloads, so the newest episodes go last.
+    func testDownloadingUnplayedOverTheLimitEndsWithTheNewest() throws {
+        try downloads.setStorageCap(200)
+        for episode in try downloads.unplayedNotKept(podcastID: podcastID) {
+            try downloads.download(episode)
+            clock += 1
+            try downloads.didFinish(episode.id, file: staged(100))
+        }
+        XCTAssertEqual(try downloads.kept().map(\.guid), ["c", "b"])
+    }
+
     func testFinishedFileMovesIntoTheDirectoryKeepingTheExtension() async throws {
         try finish("a", bytes: 123)
         try finish("b")

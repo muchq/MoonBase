@@ -488,6 +488,19 @@ final class AppModel {
         }
     }
 
+    func unplayedToDownload(_ podcast: Podcast) -> Int {
+        _ = downloads.changes
+        return (try? downloads.unplayedNotKept(podcastID: podcast.id).count) ?? 0
+    }
+
+    func downloadUnplayed(_ podcast: Podcast) {
+        do {
+            try downloads.downloadUnplayed(podcastID: podcast.id)
+        } catch {
+            errorMessage = "Couldn't download: \(error.localizedDescription)"
+        }
+    }
+
     /// Downloaded, downloading, or waiting to.
     func hasDownload(_ episode: Episode) -> Bool {
         downloads.isKept(episode)

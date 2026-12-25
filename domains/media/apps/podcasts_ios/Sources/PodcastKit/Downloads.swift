@@ -78,6 +78,22 @@ public final class Downloads {
         start(episode)
     }
 
+    /// A show's unplayed episodes that aren't kept or on their way, failed
+    /// ones included. Oldest first: over the limit the oldest downloads go,
+    /// so the newest episodes should land last.
+    public func unplayedNotKept(podcastID: Int64) throws -> [Episode] {
+        try library.episodes(podcastID: podcastID).reversed().filter {
+            !$0.isPlayed && ($0.downloadIsCache || !$0.wantsDownload || failures[$0.id] != nil)
+        }
+    }
+
+    public func downloadUnplayed(podcastID: Int64) throws {
+        // One commit: a long back catalog would hold up the main thread with one each.
+        try library.transaction {
+            for episode in try unplayedNotKept(podcastID: podcastID) { try download(episode) }
+        }
+    }
+
     /// Fetches the playing episode, so a flaky stream can move onto the
     /// file, unless it's wanted already. Drops any other cache: one goes
     /// when another episode plays, or once it's played.

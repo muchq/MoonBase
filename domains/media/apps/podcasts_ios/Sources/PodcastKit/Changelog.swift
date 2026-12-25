@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.11", notes: [
+            "Download all of a podcast's unplayed episodes at once, in its Podcast Settings.",
+        ]),
         Release(version: "1.0.10", notes: [
             "Back up your listening history, Up Next, playlists and settings along with your podcasts, in Settings › Library. Restore with Import OPML.",
         ]),
