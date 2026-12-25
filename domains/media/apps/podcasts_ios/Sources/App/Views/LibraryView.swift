@@ -3,6 +3,19 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct LibraryView: View {
+    var body: some View {
+        if probe("stack") { NavigationStack { LibraryScreen() } } else { LibraryScreen() }
+    }
+}
+
+private struct MaybeStack<C: View>: View {
+    @ViewBuilder let content: C
+    var body: some View {
+        if probe("stack") { content } else { NavigationStack { content } }
+    }
+}
+
+struct LibraryScreen: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @FocusState private var searchFocused: Bool
@@ -22,7 +35,7 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        MaybeStack {
             let shelf = model.shelf
             let layout = model.libraryLayout
             let searching = SearchInput(query) != nil
@@ -78,7 +91,7 @@ struct LibraryView: View {
                     .listStyle(.plain)
                 }
             }
-            .tabBackground()
+            .without("background") { $0.tabBackground() }
             .without("search") { $0.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search podcasts or add RSS URL")
             .searchFocused($searchFocused) }
@@ -164,10 +177,10 @@ struct LibraryView: View {
             .folderNameAlert("Rename Folder", isPresented: $renaming, initial: folderToRename?.name ?? "", renaming: folderToRename?.id) { name in
                 if let folder = folderToRename { model.renameFolder(folder, to: name) }
             }
-            .refreshable { await model.refreshAll() }
+            .without("refresh") { $0.refreshable { await model.refreshAll() } }
             .safeAreaInset(edge: .bottom) {
                 // Typing needs the room above the keyboard more.
-                if !searchFocused { MiniPlayer() }
+                if !searchFocused && !probe("inset") { MiniPlayer() }
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.opmlTypes) { result in

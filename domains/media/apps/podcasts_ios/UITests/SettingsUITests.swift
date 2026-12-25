@@ -767,33 +767,38 @@ final class SettingsUITests: XCTestCase {
         pressSettings(app, in: "podcast-menu")
     }
 
-    func testProbeWithoutSearch() {
-        let app = launch(["-demoReload", "-no-search"])
+    func testProbeWithoutTabs() {
+        let app = launch(["-demoReload", "-no-tabs"])
         pressSettings(app, in: "library-menu")
     }
 
-    func testProbeWithoutPrincipal() {
-        let app = launch(["-demoReload", "-no-principal"])
+    func testProbeWithoutStack() {
+        let app = launch(["-demoReload", "-no-stack"])
         pressSettings(app, in: "library-menu")
     }
 
-    func testProbeWithoutLeading() {
-        let app = launch(["-demoReload", "-no-leading"])
+    func testProbeWithoutTabsStack() {
+        let app = launch(["-demoReload", "-no-tabs", "-no-stack"])
         pressSettings(app, in: "library-menu")
     }
 
-    func testProbeWithoutItems() {
-        let app = launch(["-demoReload", "-no-items"])
+    func testProbeWithoutBackground() {
+        let app = launch(["-demoReload", "-no-tabs", "-no-stack", "-no-background"])
         pressSettings(app, in: "library-menu")
     }
 
-    func testProbeWithoutToolbar() {
-        let app = launch(["-demoReload", "-no-principal", "-no-leading"])
+    func testProbeWithoutRefresh() {
+        let app = launch(["-demoReload", "-no-tabs", "-no-stack", "-no-refresh"])
+        pressSettings(app, in: "library-menu")
+    }
+
+    func testProbeWithoutInset() {
+        let app = launch(["-demoReload", "-no-tabs", "-no-stack", "-no-inset"])
         pressSettings(app, in: "library-menu")
     }
 
     func testProbeWithoutAll() {
-        let app = launch(["-demoReload", "-no-principal", "-no-leading", "-no-search", "-no-items"])
+        let app = launch(["-demoReload", "-no-tabs", "-no-stack", "-no-background", "-no-refresh", "-no-inset", "-no-principal", "-no-leading", "-no-search", "-no-items"])
         pressSettings(app, in: "library-menu")
     }
 
