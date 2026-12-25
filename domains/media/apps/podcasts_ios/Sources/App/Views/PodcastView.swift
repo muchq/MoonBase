@@ -69,7 +69,7 @@ struct PodcastView: View {
         .episodeSheet($opened)
         .navigationTitle(latest.title)
         .navigationBarTitleDisplayMode(.inline)
-        .appMenu(id: "podcast-menu", label: "Podcast Options", showing: [latest.id, latest.folderID]) {
+        .appMenu(id: "podcast-menu", label: "Podcast Options") {
             Button("Podcast Settings…", systemImage: "slider.horizontal.3") { settingsOpen = true }
             Button("Search Transcripts", systemImage: "text.magnifyingglass") { searching = true }
             MoveToFolderMenu(podcast: latest)

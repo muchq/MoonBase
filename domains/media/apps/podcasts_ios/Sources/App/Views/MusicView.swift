@@ -57,8 +57,7 @@ struct MusicView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle("Music")
         // Its own menu wherever it opens, so sorting is always at hand.
-        .appMenu(id: "music-menu", label: "Music Menu", showing: music.catalog == nil ? [] :
-            [section.rawValue, model.musicSort.rawValue, "\(model.musicSortReversed)"]) {
+        .appMenu(id: "music-menu", label: "Music Menu") {
             if music.catalog != nil { sortMenu }
         }
         .tabBackground()
@@ -208,7 +207,7 @@ private struct MusicCollection: View {
                     }
                     MusicTracks(music: music, songs: group.songs)
                 }
-                .appMenu(id: "music-collection-menu", label: "\(group.name) Menu", showing: catalog.id) {
+                .appMenu(id: "music-collection-menu", label: "\(group.name) Menu") {
                     QueueActions(music: music, songs: group.songs)
                     ClearUpNextButton(confirming: $confirmingClear)
                 }

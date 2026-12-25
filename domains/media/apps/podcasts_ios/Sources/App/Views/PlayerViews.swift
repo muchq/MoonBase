@@ -313,7 +313,7 @@ private struct UpNextTabMenu: ViewModifier {
     func body(content: Content) -> some View {
         if inTab {
             content
-                .appMenu(id: "\(AppTab.upNext.rawValue)-menu", label: "\(AppTab.upNext.title) Menu", showing: 0) {
+                .appMenu(id: "\(AppTab.upNext.rawValue)-menu", label: "\(AppTab.upNext.title) Menu") {
                     ClearUpNextButton(confirming: $confirmingClear)
                 }
         } else {

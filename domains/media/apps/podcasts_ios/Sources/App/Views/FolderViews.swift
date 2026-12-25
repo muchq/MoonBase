@@ -76,7 +76,7 @@ struct FolderView: View {
             }
         }
         .navigationTitle(entry?.folder.name ?? "")
-        .appMenu(id: "folder-menu", label: "Folder Options", showing: entry?.folder) {
+        .appMenu(id: "folder-menu", label: "Folder Options") {
             if let folder = entry?.folder {
                 Button("Add Podcasts…", systemImage: "plus") { adding = true }
                 Button("Sort A–Z", systemImage: "arrow.up.arrow.down") { model.sortPodcastsAlphabetically(in: folder.id) }
