@@ -67,12 +67,7 @@ struct LibraryView: View {
                     HStack(spacing: 10) {
                         // On the icon, not beside the title: a wider bar
                         // folds the title and menu into an overflow button.
-                        AppIconImage(size: 34)
-                            .overlay {
-                                if model.isRefreshing {
-                                    ProgressView().accessibilityIdentifier("library-refreshing")
-                                }
-                            }
+                        AppIconImage(size: 34).overlay { RefreshSpinner() }
                         Text("TippyCasts").font(.largeTitle.bold()).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                             .lineLimit(1).minimumScaleFactor(0.65)
                     }
@@ -129,6 +124,15 @@ struct LibraryView: View {
     }
 
     static let opmlTypes: [UTType] = [UTType(filenameExtension: "opml"), .xml, .data].compactMap { $0 }
+}
+
+/// Apart from `LibraryView` for the same reason as `LibraryShelf`.
+private struct RefreshSpinner: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.isRefreshing { ProgressView().accessibilityIdentifier("library-refreshing") }
+    }
 }
 
 /// What a reload changes, apart from `LibraryView`: redrawing that would

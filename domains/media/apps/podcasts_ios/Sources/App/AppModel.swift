@@ -212,6 +212,7 @@ final class AppModel {
                 while (try? await Task.sleep(for: .milliseconds(500))) != nil {
                     self?.reload()
                     self?.podcasts[0].lastRefreshedAt = .now
+                    self?.isRefreshing.toggle()
                 }
             }
         }
