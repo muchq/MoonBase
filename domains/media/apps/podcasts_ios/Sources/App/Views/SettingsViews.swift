@@ -239,7 +239,7 @@ struct LibrarySettings: View {
             }
         }
         .task { export = model.exportOPML() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: LibraryView.opmlTypes) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: LibraryScreen.opmlTypes) { result in
             guard case .success(let url) = result else { return }
             Task { await model.importOPML(from: url) }
             done()
