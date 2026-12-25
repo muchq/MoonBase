@@ -69,41 +69,38 @@ public struct PhotoFraming: Equatable, Sendable {
 }
 
 extension Library {
-    private static let lookKey = "background-look"
-    private static let framingKey = "background-photo-framing"
 
     public func backgroundLook() throws -> BackgroundLook {
-        guard let values = try numbers(Self.lookKey, count: 2) else { return BackgroundLook() }
+        guard let values = try numbers(.backgroundLook, count: 2) else { return BackgroundLook() }
         return BackgroundLook(dim: values[0], blur: values[1])
     }
 
     public func setBackgroundLook(_ look: BackgroundLook) throws {
-        try setSetting(Self.lookKey, to: "\(look.dim),\(look.blur)")
+        try setSetting(.backgroundLook, to: "\(look.dim),\(look.blur)")
     }
 
     public func photoFraming() throws -> PhotoFraming {
-        guard let values = try numbers(Self.framingKey, count: 3) else { return PhotoFraming() }
+        guard let values = try numbers(.photoFraming, count: 3) else { return PhotoFraming() }
         return PhotoFraming(zoom: values[0], x: values[1], y: values[2])
     }
 
     public func setPhotoFraming(_ framing: PhotoFraming) throws {
-        try setSetting(Self.framingKey, to: "\(framing.zoom),\(framing.x),\(framing.y)")
+        try setSetting(.photoFraming, to: "\(framing.zoom),\(framing.x),\(framing.y)")
     }
 
     /// How solid a folder's tile is, from clear to the system fill.
     public static let folderOpacities: ClosedRange<Double> = 0...1
 
     public func folderOpacity() throws -> Double {
-        try setting(Self.folderOpacityKey).flatMap(Double.init) ?? 1
+        try setting(.folderOpacity).flatMap(Double.init) ?? 1
     }
 
     public func setFolderOpacity(_ value: Double) throws {
-        try setSetting(Self.folderOpacityKey, to: "\(value.clamped(to: Self.folderOpacities))")
+        try setSetting(.folderOpacity, to: "\(value.clamped(to: Self.folderOpacities))")
     }
 
-    private static let folderOpacityKey = "folder_opacity"
 
-    private func numbers(_ key: String, count: Int) throws -> [Double]? {
+    private func numbers(_ key: SettingKey, count: Int) throws -> [Double]? {
         let values = try setting(key)?.split(separator: ",").compactMap { Double($0) }
         return values?.count == count ? values : nil
     }

@@ -38,7 +38,7 @@ public final class QueuedSound {
         self.library = library
         self.now = now
         machine = SoundMachine(mix: SoundMix(), output: output, now: now)
-        if let value = try? library.setting("queued_sound"),
+        if let value = try? library.setting(.queuedSound),
            let saved = try? JSONDecoder().decode(Saved.self, from: Data(value.utf8)),
            saved.remaining > 0, saved.remaining <= saved.item.duration {
             current = saved.item
@@ -48,7 +48,7 @@ public final class QueuedSound {
 
     public func save() {
         guard let current, let data = try? JSONEncoder().encode(Saved(item: current, remaining: remaining)) else { return }
-        try? library.setSetting("queued_sound", to: String(decoding: data, as: UTF8.self))
+        try? library.setSetting(.queuedSound, to: String(decoding: data, as: UTF8.self))
     }
 
     public func play(_ item: TimedMix) {
@@ -100,7 +100,7 @@ public final class QueuedSound {
         deadline = nil
         frozen = 0
         current = nil
-        try? library.setSetting("queued_sound", to: nil)
+        try? library.setSetting(.queuedSound, to: nil)
         changed()
     }
 

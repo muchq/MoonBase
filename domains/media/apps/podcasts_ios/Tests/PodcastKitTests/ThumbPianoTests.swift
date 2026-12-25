@@ -675,7 +675,7 @@ final class ThumbPianoTests: XCTestCase {
 
     func testAStoredKeyOutOfRangeReadsAsC() throws {
         let library = try Library(database: Database(path: ":memory:"))
-        try library.setSetting("piano_key", to: "14")
+        try library.setSetting(.pianoKey, to: "14")
         XCTAssertEqual(try library.pianoTuning().key, 0)
     }
 }

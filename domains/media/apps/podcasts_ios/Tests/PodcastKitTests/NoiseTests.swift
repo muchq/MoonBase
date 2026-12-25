@@ -94,7 +94,7 @@ final class SoundMixTests: XCTestCase {
 
     /// A color saved by a newer version, or a mangled level, is skipped.
     func testAnUnreadableLevelIsSkipped() throws {
-        try library.setSetting("sound_mix", to: "pink=0.5,violet=0.4,brown=loud")
+        try library.setSetting(.soundMix, to: "pink=0.5,violet=0.4,brown=loud")
         let mix = try library.soundMix()
         XCTAssertEqual(mix.level(.pink), 0.5)
         XCTAssertEqual(mix.level(.brown), 0)

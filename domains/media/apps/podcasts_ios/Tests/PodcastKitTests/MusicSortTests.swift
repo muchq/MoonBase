@@ -104,7 +104,7 @@ extension MusicSortTests {
     func testDirectionsAreIndependentOfSelectedSortAndSection() throws {
         let db = try Database(path: ":memory:")
         let library = try Library(database: db)
-        try library.setSetting("music_sort_playlists", to: "Most Songs")
+        try library.setSetting(.musicSortPlaylists, to: "Most Songs")
         XCTAssertEqual(library.musicSort(for: .playlists), .count)
         XCTAssertTrue(library.reversedMusicSorts(for: .playlists).isEmpty)
         library.setReversedMusicSorts([.recent, .artist, .count], for: .songs)
@@ -127,7 +127,7 @@ extension MusicSortTests {
         XCTAssertEqual(MusicSort.name.direction(reversed: false), "A to Z")
         let db = try Database(path: ":memory:")
         let library = try Library(database: db)
-        try library.setSetting("music_sort_playlists", to: "Song Count")
+        try library.setSetting(.musicSortPlaylists, to: "Song Count")
         XCTAssertEqual(library.musicSort(for: .playlists), .name)
     }
 }

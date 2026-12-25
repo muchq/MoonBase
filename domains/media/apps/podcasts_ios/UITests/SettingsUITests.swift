@@ -263,6 +263,39 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(bar.disappears(timeout: 5))
     }
 
+    /// The demo imports a backup of itself as seeded, when the speed was 1×.
+    func testRestoringABackupAsksAboutSettings() {
+        let app = launch()
+        openMenu(app, "Settings")
+        openSetting(app, "settings-playback")
+        app.buttons["settings-speed"].tap()
+        app.buttons["1.5×"].tap()
+        back(app)
+        openSetting(app, "settings-library")
+        XCTAssertTrue(app.buttons["Back Up"].appears(timeout: 5))
+        capture("92-library-settings")
+        let importing = app.buttons["Import OPML"], close = app.buttons["settings-close"]
+        let ask = app.alerts["Replace your settings?"]
+        importing.tap()
+        XCTAssertTrue(ask.appears(timeout: 5))
+        capture("93-restore")
+        ask.buttons["Cancel"].tap()
+        XCTAssertTrue(ask.disappears(timeout: 5))
+        XCTAssertTrue(importing.exists, "Cancel imports nothing and stays here")
+        let playback = app.buttons["settings-playback"]
+        for (answer, speed) in [("Keep My Settings", "1.5×"), ("Replace Settings", "1×")] {
+            importing.tap()
+            XCTAssertTrue(ask.appears(timeout: 5))
+            ask.buttons[answer].tap()
+            XCTAssertTrue(importing.disappears(timeout: 5), "Settings didn't close")
+            XCTAssertFalse(close.exists)
+            openMenu(app, "Settings")
+            XCTAssertTrue(playback.appears(timeout: 5))
+            XCTAssertTrue(playback.label.hasSuffix(" \(speed)") || playback.label.hasSuffix(", \(speed)"), playback.label)
+            openSetting(app, "settings-library")
+        }
+    }
+
     func testSettingsKeepWhatYouChoose() {
         let app = launch()
         openMenu(app, "Settings")

@@ -71,21 +71,20 @@ public struct PodcastPastels {
 
 extension Library {
     public func appearance() throws -> AppAppearance {
-        try setting("appearance").flatMap(AppAppearance.init(rawValue:)) ?? .system
+        try setting(.appearance).flatMap(AppAppearance.init(rawValue:)) ?? .system
     }
 
     public func setAppearance(_ appearance: AppAppearance) throws {
-        try setSetting("appearance", to: appearance.rawValue)
+        try setSetting(.appearance, to: appearance.rawValue)
     }
 
-    private static let backgroundKey = "background"
 
     public func background() throws -> Background {
-        try setting(Self.backgroundKey).flatMap(Background.init(rawValue:)) ?? .none
+        try setting(.background).flatMap(Background.init(rawValue:)) ?? .none
     }
 
     public func setBackground(_ background: Background) throws {
-        try setSetting(Self.backgroundKey, to: background == .none ? nil : background.rawValue)
+        try setSetting(.background, to: background == .none ? nil : background.rawValue)
     }
 }
 

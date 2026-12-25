@@ -65,7 +65,8 @@ public enum OPML {
 
     /// The subscriptions as OPML 2.0: each folder around its feeds, then the
     /// rest. OPML requires `text`, so an untitled feed is named by its URL.
-    static func export(_ subscriptions: Subscriptions) -> Data {
+    /// `backup` is TippyCasts' own element for the head.
+    static func export(_ subscriptions: Subscriptions, backup: String = "") -> Data {
         func outlines(in folder: String?, indent: String) -> [String] {
             subscriptions.feeds.filter { $0.folder == folder }.map { feed in
                 let title = escaped(feed.title ?? feed.feedURL.absoluteString)
@@ -76,15 +77,17 @@ public enum OPML {
             [#"    <outline text="\#(escaped(folder))">"#] + outlines(in: folder, indent: "      ") + ["    </outline>"]
         }
         let lines = [#"<?xml version="1.0" encoding="utf-8"?>"#, #"<opml version="2.0">"#,
-                     "  <head><title>TippyCasts</title></head>", "  <body>"] + folders + outlines(in: nil, indent: "    ")
+                     "  <head><title>TippyCasts</title>\(backup)</head>", "  <body>"] + folders + outlines(in: nil, indent: "    ")
             + ["  </body>", "</opml>", ""]
         return Data(lines.joined(separator: "\n").utf8)
     }
 
-    private static func escaped(_ s: String) -> String {
+    static func escapedText(_ s: String) -> String {
         s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: ">", with: "&gt;")
     }
+
+    private static func escaped(_ s: String) -> String { escapedText(s).replacingOccurrences(of: "\"", with: "&quot;") }
 }
 
 private extension XMLElement {

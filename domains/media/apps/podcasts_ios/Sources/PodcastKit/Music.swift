@@ -29,7 +29,22 @@ public enum MusicSection: String, CaseIterable, Sendable {
         }
     }
 
-    fileprivate var sortKey: String { "music_sort_" + rawValue.lowercased() }
+    fileprivate var sortKey: SettingKey {
+        switch self {
+        case .albums: .musicSortAlbums
+        case .artists: .musicSortArtists
+        case .songs: .musicSortSongs
+        case .playlists: .musicSortPlaylists
+        }
+    }
+    fileprivate var reversedKey: SettingKey {
+        switch self {
+        case .albums: .musicSortAlbumsReversed
+        case .artists: .musicSortArtistsReversed
+        case .songs: .musicSortSongsReversed
+        case .playlists: .musicSortPlaylistsReversed
+        }
+    }
 }
 
 public struct Song: Identifiable, Sendable, Equatable, Codable {
@@ -217,28 +232,28 @@ extension Library {
     }
 
     public func reversedMusicSorts(for section: MusicSection) -> Set<MusicSort> {
-        let saved = (try? setting(section.sortKey + "_reversed")) ?? ""
+        let saved = (try? setting(section.reversedKey)) ?? ""
         let values = saved.split(separator: ",").compactMap { MusicSort(rawValue: String($0)) }
         return Set(values).intersection(section.sorts)
     }
 
     public func setReversedMusicSorts(_ sorts: Set<MusicSort>, for section: MusicSection) {
         let values = section.sorts.filter(sorts.contains).map(\.rawValue)
-        try? setSetting(section.sortKey + "_reversed", to: values.isEmpty ? nil : values.joined(separator: ","))
+        try? setSetting(section.reversedKey, to: values.isEmpty ? nil : values.joined(separator: ","))
     }
 
     public func lastTab() -> AppTab {
-        guard let raw = try? setting("selected_tab"), let tab = AppTab(rawValue: raw),
+        guard let raw = try? setting(.selectedTab), let tab = AppTab(rawValue: raw),
               (try? tabs().contains(tab)) == true else { return .podcasts }
         return tab
     }
 
     public func selectTab(_ tab: AppTab) {
-        try? setSetting("selected_tab", to: tab.rawValue)
+        try? setSetting(.selectedTab, to: tab.rawValue)
     }
 
     public func savedMusicQueue() -> MusicQueue? {
-        guard let raw = try? setting("music_queue"),
+        guard let raw = try? setting(.musicQueue),
               let queue = try? JSONDecoder().decode(MusicQueue.self, from: Data(raw.utf8)),
               queue.current != nil else { return nil }
         return queue
@@ -258,19 +273,19 @@ extension Library {
     /// Position writes should stay small even when the queue is the whole library.
     public func saveMusicQueue(_ queue: MusicQueue) {
         if queue.current != nil, let data = try? JSONEncoder().encode(queue) {
-            try? setSetting("music_queue", to: String(decoding: data, as: UTF8.self))
+            try? setSetting(.musicQueue, to: String(decoding: data, as: UTF8.self))
         } else {
-            try? setSetting("music_queue", to: nil)
-            try? setSetting("music_position", to: nil)
+            try? setSetting(.musicQueue, to: nil)
+            try? setSetting(.musicPosition, to: nil)
         }
     }
 
     public func saveMusicPosition(_ position: Double, songID: UInt64) {
-        try? setSetting("music_position", to: "\(songID):\(position)")
+        try? setSetting(.musicPosition, to: "\(songID):\(position)")
     }
 
     public func musicPosition(for song: Song) -> Double {
-        guard let raw = try? setting("music_position"),
+        guard let raw = try? setting(.musicPosition),
               raw.hasPrefix("\(song.id):"), let seconds = Double(raw.split(separator: ":").last ?? ""),
               seconds.isFinite, seconds > 0, song.duration <= 0 || seconds < song.duration else { return 0 }
         return seconds

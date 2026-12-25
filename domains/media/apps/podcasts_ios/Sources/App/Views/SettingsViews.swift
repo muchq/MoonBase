@@ -221,30 +221,61 @@ struct DownloadSettings: View {
     }
 }
 
-/// Settings › Library: OPML in and out.
+/// Settings › Library: OPML in and out, and the backup.
 struct LibrarySettings: View {
     @Environment(AppModel.self) private var model
     /// Closes Settings, not just this screen.
     let done: () -> Void
     @State private var importing = false
     @State private var export: URL?
+    @State private var backup: URL?
+    /// A picked backup, until it's known whether it replaces the settings.
+    @State private var asking: Data?
 
     var body: some View {
         Form {
             Section {
-                Button("Import OPML", systemImage: "square.and.arrow.down") { importing = true }
+                Button("Import OPML", systemImage: "square.and.arrow.down") {
+                    if let data = model.demoBackup { picked(data) } else { importing = true }
+                }
                 if let file = export {
                     ShareLink(item: file) { Label("Export OPML", systemImage: "square.and.arrow.up") }
                 }
             }
+            Section {
+                if let file = backup {
+                    ShareLink(item: file) { Label("Back Up", systemImage: "externaldrive") }
+                }
+            } footer: {
+                Text("Adds your listening history, Up Next, playlists and settings to the export. Leaves out songs, downloads, transcripts and your background photo. To restore, use Import OPML.")
+            }
         }
-        .task { export = model.exportOPML() }
+        .task {
+            export = model.exportOPML()
+            backup = model.exportBackup()
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: LibraryView.opmlTypes) { result in
             guard case .success(let url) = result else { return }
-            Task { await model.importOPML(from: url) }
-            done()
+            if let data = model.readImport(url) { picked(data) } else { done() }
+        }
+        .alert("Replace your settings?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+               presenting: asking) { data in
+            Button("Replace Settings") { restore(data, replacingSettings: true) }
+            Button("Keep My Settings") { restore(data, replacingSettings: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("This backup has its own. Either way, it adds what's missing from your podcasts, history and playlists.")
         }
         .navigationTitle("Library")
+    }
+
+    private func picked(_ data: Data) {
+        if model.asksBeforeImporting(data) { asking = data } else { restore(data, replacingSettings: true) }
+    }
+
+    private func restore(_ data: Data, replacingSettings: Bool) {
+        Task { await model.importOPML(data, replacingSettings: replacingSettings) }
+        done()
     }
 }
 

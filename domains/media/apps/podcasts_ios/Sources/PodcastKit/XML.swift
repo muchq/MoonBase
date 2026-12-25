@@ -26,7 +26,8 @@ final class XMLElement {
 
     static func parse(_ data: Data) throws -> XMLElement {
         let builder = TreeBuilder()
-        let parser = XMLParser(data: data)
+        // Given whole, more than 10 MB is an error; a long listening history gets there.
+        let parser = data.count < 9_000_000 ? XMLParser(data: data) : XMLParser(stream: InputStream(data: data))
         parser.delegate = builder
         parser.shouldResolveExternalEntities = false
         // Unclosed elements are a parse error on Apple platforms but not with

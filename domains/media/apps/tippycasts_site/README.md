@@ -2,8 +2,8 @@
 
 The [iPhone app](../podcasts_ios/README.md) has a static landing page and two
 App Store metadata pages at [Support](https://tippycasts.uk/support) and
-[Privacy Policy](https://tippycasts.uk/privacy). Until the listing is public,
-the homepage says “Coming soon for iPhone”. Email links use hello@tippycasts.uk.
+[Privacy Policy](https://tippycasts.uk/privacy). The homepage links to
+the App Store listing. Email links use hello@tippycasts.uk.
 
 Run `npx wrangler dev` here to preview all three routes. Check the navigation at
 phone and desktop widths and run `npx wrangler deploy --dry-run` to validate the

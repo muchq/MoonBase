@@ -79,11 +79,11 @@ final class RestoreTests: XCTestCase {
     }
 
     func testSettingsAreKeptAndCleared() throws {
-        XCTAssertNil(try library.setting("k"))
-        try library.setSetting("k", to: "v")
-        try library.setSetting("k", to: "w")
-        XCTAssertEqual(try library.setting("k"), "w")
-        try library.setSetting("k", to: nil)
-        XCTAssertNil(try library.setting("k"))
+        XCTAssertNil(try library.setting(.speed))
+        try library.setSetting(.speed, to: "v")
+        try library.setSetting(.speed, to: "w")
+        XCTAssertEqual(try library.setting(.speed), "w")
+        try library.setSetting(.speed, to: nil)
+        XCTAssertNil(try library.setting(.speed))
     }
 }

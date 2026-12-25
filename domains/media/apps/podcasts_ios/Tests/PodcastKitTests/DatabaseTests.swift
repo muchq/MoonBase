@@ -38,6 +38,17 @@ final class DatabaseTests: XCTestCase {
         XCTAssertEqual(try db.query("SELECT a FROM t").map { $0["a"] }, [.int(2)])
     }
 
+    func testATransactionInsideAnotherIsPartOfIt() throws {
+        let db = try Database(path: ":memory:")
+        try db.execute("CREATE TABLE t(a)")
+        struct Boom: Error {}
+        XCTAssertThrowsError(try db.transaction {
+            try db.transaction { try db.run("INSERT INTO t VALUES (1)") }
+            throw Boom()
+        }) { XCTAssertTrue($0 is Boom, "\($0)") }
+        XCTAssertEqual(try db.query("SELECT a FROM t").count, 0)
+    }
+
     func testForeignKeysAreEnforced() throws {
         let db = try Database(path: ":memory:")
         try db.execute("CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(p INTEGER REFERENCES p(id))")

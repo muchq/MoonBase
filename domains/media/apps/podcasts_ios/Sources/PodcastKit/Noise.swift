@@ -80,7 +80,7 @@ public struct SoundMix: Equatable, Sendable {
 extension Library {
     public func soundMix() throws -> SoundMix {
         var mix = SoundMix()
-        for pair in (try setting(Self.soundMixKey) ?? "").split(separator: ",") {
+        for pair in (try setting(.soundMix) ?? "").split(separator: ",") {
             let parts = pair.split(separator: "=")
             guard parts.count == 2, let color = NoiseColor(rawValue: String(parts[0])),
                   let level = Float(parts[1]) else { continue }
@@ -91,10 +91,9 @@ extension Library {
 
     public func setSoundMix(_ mix: SoundMix) throws {
         let saved = NoiseColor.allCases.filter { mix.level($0) > 0 }.map { "\($0.rawValue)=\(mix.level($0))" }
-        try setSetting(Self.soundMixKey, to: saved.isEmpty ? nil : saved.joined(separator: ","))
+        try setSetting(.soundMix, to: saved.isEmpty ? nil : saved.joined(separator: ","))
     }
 
-    private static let soundMixKey = "sound_mix"
 }
 
 /// Whether the sound machine plays, across a call, Siri or an alarm. Like an

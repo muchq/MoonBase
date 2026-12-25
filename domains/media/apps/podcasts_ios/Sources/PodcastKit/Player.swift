@@ -71,14 +71,13 @@ public final class Player {
         self.library = library
         self.engine = engine
         self.now = now
-        let stored = (try? library.setting(Self.speedKey)).flatMap(Float.init)
-        defaultSpeed = stored.flatMap(Self.listed) ?? 1.0
+        defaultSpeed = Self.savedSpeed(library)
         speed = defaultSpeed
-        if let saved = try? library.setting(Self.upNextKey) {
-            // Earlier versions stored comma-separated episode IDs.
-            pending = (try? JSONDecoder().decode([PlayableItem].self, from: Data(saved.utf8)))
-                ?? saved.split(separator: ",").compactMap { Int64($0).map(PlayableItem.episode) }
-        }
+        pending = (try? library.upNext()) ?? []
+    }
+
+    private static func savedSpeed(_ library: Library) -> Float {
+        (try? library.setting(.speed)).flatMap(Float.init).flatMap(listed) ?? 1.0
     }
 
     public var position: TimeInterval { engine.currentTime }
@@ -106,7 +105,7 @@ public final class Player {
             fresh.playedAt = nil
             fresh.position = 0
         }
-        try library.setSetting(Self.nowPlayingKey, to: String(fresh.id))
+        try library.setSetting(.nowPlaying, to: String(fresh.id))
         removeFromUpNext(episode.id)
         current = fresh
         speed = showSpeed(fresh) ?? defaultSpeed
@@ -162,21 +161,42 @@ public final class Player {
         engine.load(url, at: position)
     }
 
+    /// `Library.importOPML`, then catches up with what a backup changed.
+    /// What's loaded stays, and moves to its restored place if it hadn't started.
+    @discardableResult
+    public func importOPML(_ data: Data, replacingSettings: Bool) throws -> Bool {
+        savePosition()
+        let needsPhoto = try library.importOPML(data, replacingSettings: replacingSettings)
+        try reload()
+        return needsPhoto
+    }
+
+    private func reload() throws {
+        defaultSpeed = Self.savedSpeed(library)
+        pending = try library.upNext()
+        guard let current else {
+            speed = defaultSpeed
+            return try restore()
+        }
+        if !current.isPlayed, engine.currentTime == 0, let stored = try library.episode(id: current.id) {
+            self.current = stored
+            engine.seek(to: stored.position)
+        }
+        apply(showSpeed(current) ?? defaultSpeed)
+    }
+
     /// The episode playing when the app last quit, loaded paused where it was.
     /// One that has since finished or gone is forgotten.
     public func restore() throws {
-        guard let id = try library.setting(Self.nowPlayingKey).flatMap(Int64.init) else { return }
+        guard let id = try library.setting(.nowPlaying).flatMap(Int64.init) else { return }
         guard let episode = try library.episode(id: id), !episode.isPlayed else {
-            return try library.setSetting(Self.nowPlayingKey, to: nil)
+            return try library.setSetting(.nowPlaying, to: nil)
         }
         current = episode
         speed = showSpeed(episode) ?? defaultSpeed
         load(episode, at: episode.position)
     }
 
-    private static let nowPlayingKey = "now_playing"
-    private static let speedKey = "speed"
-    private static let upNextKey = "up_next"
 
     /// Plays after the current episode, ahead of the rest of the queue.
     public func playNext(_ episode: Episode) {
@@ -251,9 +271,9 @@ public final class Player {
     }
 
     private func setUpNext(_ items: [PlayableItem]) {
-        guard pending != items, let data = try? JSONEncoder().encode(items) else { return }
+        guard pending != items else { return }
         pending = items
-        try? library.setSetting(Self.upNextKey, to: items.isEmpty ? nil : String(decoding: data, as: UTF8.self))
+        try? library.setUpNext(items)
     }
 
     public func setSleepTimer(minutes: Int) {
@@ -279,7 +299,7 @@ public final class Player {
         pause()
         sleepTimer = nil
         current = nil
-        try? library.setSetting(Self.nowPlayingKey, to: nil)
+        try? library.setSetting(.nowPlaying, to: nil)
     }
 
     /// iOS stopped the audio for a call, Siri or an alarm.
@@ -347,7 +367,7 @@ public final class Player {
 
     private func setDefault(_ speed: Float) {
         defaultSpeed = speed
-        try? library.setSetting(Self.speedKey, to: String(speed))
+        try? library.setSetting(.speed, to: String(speed))
     }
 
     private func apply(_ speed: Float) {

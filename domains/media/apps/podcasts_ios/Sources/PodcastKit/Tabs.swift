@@ -56,11 +56,11 @@ extension Library {
         var saved = try savedTabs()
         saved.removeAll { $0 == tab.rawValue }
         if shown { saved.append(tab.rawValue) }
-        try setSetting(Self.tabsKey, to: saved.joined(separator: ","))
+        try setSetting(.tabs, to: saved.joined(separator: ","))
     }
 
     private func savedTabs() throws -> [String] {
-        guard let saved = try setting(Self.tabsKey) else { return AppTab.defaults.map(\.rawValue) }
+        guard let saved = try setting(.tabs) else { return AppTab.defaults.map(\.rawValue) }
         return saved.split(separator: ",").map(String.init)
     }
 
@@ -74,14 +74,12 @@ extension Library {
     /// Keeps tabs saved by a newer version, after these.
     public func setTabOrder(_ order: [AppTab]) throws {
         let unknown = try savedOrder().filter { AppTab(rawValue: $0) == nil }
-        try setSetting(Self.orderKey, to: (order.map(\.rawValue) + unknown).joined(separator: ","))
+        try setSetting(.tabOrder, to: (order.map(\.rawValue) + unknown).joined(separator: ","))
     }
 
     private func savedOrder() throws -> [String] {
-        (try setting(Self.orderKey))?.split(separator: ",").map(String.init) ?? []
+        (try setting(.tabOrder))?.split(separator: ",").map(String.init) ?? []
     }
 
-    private static let orderKey = "tab_order"
 
-    private static let tabsKey = "tabs"
 }
