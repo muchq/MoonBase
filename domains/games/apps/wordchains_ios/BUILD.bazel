@@ -42,6 +42,8 @@ genrule(
           "-overrides $(execpath definition_overrides.tsv) " +
           "-out $(execpath definitions.json) -license $(execpath WORDNET_LICENSE)",
     tools = ["//domains/games/libs/wordnet:glosses"],
+    # wordchains.uk/play ships copies, checked by its word_lists_test.
+    visibility = ["//domains/games/apps/wordchains_site:__pkg__"],
 )
 
 swift_library(

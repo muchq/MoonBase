@@ -421,6 +421,8 @@ svg { display: block; flex: none; }
 .undo { --fg: var(--accent); --bg: color-mix(in srgb, var(--accent) 12%, transparent); }
 .submit { --fg: #fff; --bg: var(--primary-fill); }
 .hint { --fg: var(--hint); --bg: color-mix(in srgb, var(--hint) 12%, transparent); }
+.skip { --fg: var(--warning); --bg: color-mix(in srgb, var(--warning) 12%, transparent); }
+.feedback.notice { color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, transparent); }
 
 /* MARK: - Results */
 
@@ -442,7 +444,29 @@ svg { display: block; flex: none; }
   color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, transparent);
   font-size: 15px; font-weight: 600;
 }
-.chain-text { font: 500 15px/1.5 var(--mono); overflow-wrap: anywhere; }
+.chain-words { display: flex; flex-wrap: wrap; margin-top: 4px; font: 500 15px var(--mono); }
+.chain-link { display: inline-flex; align-items: center; gap: 2px; }
+.chain-link .arrow { color: var(--secondary-label); }
+.chain-word {
+  min-width: 44px; min-height: 44px; padding: 0 2px;
+  color: var(--accent); font: inherit;
+}
+.chain-word:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 6px; }
+.best-path-slot { display: grid; justify-items: center; }
+#best-path-show { display: flex; align-items: center; gap: 8px; }
+.best-path:focus { outline: 0; }
+.definition {
+  position: fixed; z-index: 10;
+  display: grid; gap: 4px;
+  width: min(280px, calc(100vw - 16px)); max-height: 60vh; overflow-y: auto;
+  padding: 16px; border-radius: 14px;
+  color: var(--label); background: var(--card);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 20%);
+}
+.definition:focus { outline: 0; }
+.definition-word { font-size: 17px; font-weight: 600; }
+.definition-note { color: var(--secondary-label); font-size: 12px; }
+.definition-text { font-size: 15px; }
 .actions { display: grid; gap: 12px; }
 
 .confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }

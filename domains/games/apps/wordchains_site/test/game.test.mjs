@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  Game, PuzzleGenerator, WordGraph, clockSeconds, dayString, parseWords, renderNotes, scoreFor, shareText,
-  soundNotes,
+  Game, PuzzleGenerator, WordGraph, bestPath, clockSeconds, dayString, definitionCard, parseDefinitions, parseWords,
+  renderNotes, scoreFor, shareText, soundNotes,
 } from '../public/play/game.js';
 
 const read = (name) => readFileSync(new URL(`../public/play/${name}`, import.meta.url), 'utf8');
@@ -251,6 +251,70 @@ test('time attack: solves count, the next puzzle follows the celebration, the de
   clock.t += 120_000;
   g.tick();
   assert.deepEqual(g.summary, { solved: 0, score: 0, best: 150, isNewBest: false });
+});
+
+test('a time attack skip deals a new puzzle for 50 points, even below zero, twice a sprint', () => {
+  // Deals bat → dog, then cat → dot.
+  const picks = [0, 0.5, 0.13, 0.63];
+  let i = 0;
+  const g = game({ random: () => picks[i++ % picks.length] });
+  g.start('timeAttack', 3);
+  g.submit('cat');
+  assert.ok(g.canSkip);
+  assert.ok(g.skip());
+  assert.deepEqual([g.puzzle.start, g.puzzle.target], ['cat', 'dot'], 'a new puzzle, not the same one reset');
+  assert.deepEqual([g.chain, g.sprint.score, g.lastResult], [['cat'], -50, 'skipped']);
+  assert.equal(g.feedback, 'Skipped, −50 points. 1 skip left');
+  assert.ok(g.skip());
+  assert.equal(g.feedback, 'Skipped, −50 points. No skips left');
+  assert.equal(g.canSkip, false);
+  assert.equal(g.skip(), false);
+  assert.equal(g.sprint.score, -100);
+});
+
+test('no skip in quick play or the daily, during a solve\'s celebration, or past the deadline', () => {
+  const clock = { t: 0 };
+  const g = game({ clock });
+  g.start('quickPlay', 3);
+  assert.equal(g.skip(), false);
+  g.start('dailyChallenge', 3, new Date(1_700_000_000_000));
+  assert.deepEqual([g.canSkip, g.skip()], [false, false]);
+  g.start('timeAttack', 3);
+  g.graph.shortestPath(g.puzzle.start, g.puzzle.target).slice(1).forEach((w) => g.submit(w));
+  assert.equal(g.skip(), false);
+  g.start('timeAttack', 3);
+  clock.t += 120_000;
+  assert.equal(g.skip(), false);
+  assert.deepEqual([g.sprint.score, g.summary?.score], [0, 0]);
+});
+
+test('a daily solved the long way offers a shortest chain between the same words', () => {
+  const graph = ring();
+  const daily = { day: '2023-11-14', letters: 3 };
+  const long = { chain: ['cat', 'bat', 'hat', 'hot', 'dot', 'dog'], optimalSteps: 3, score: 130, daily };
+  assert.deepEqual(bestPath(long, graph), ['cat', 'cot', 'cog', 'dog']);
+});
+
+test('an optimal daily, or any other mode, offers no best path', () => {
+  const graph = ring();
+  const daily = { day: '2023-11-14', letters: 3 };
+  assert.equal(bestPath({ chain: ['cat', 'cot', 'dot', 'dog'], optimalSteps: 3, score: 150, daily }, graph), null);
+  assert.equal(bestPath({ chain: ['cat', 'bat', 'hat', 'hot', 'dot', 'dog'], optimalSteps: 3, score: 130, daily: null }, graph), null);
+});
+
+test('a definition card shows the gloss, the form a word is defined through, or a quip', () => {
+  const entries = parseDefinitions('{"dog":["noun","a domesticated canid"],"dogs":["noun","a domesticated canid","dog"],"bad":["x"]}');
+  assert.deepEqual(definitionCard('DOG', entries, () => 'q'), { word: 'dog', note: 'noun', text: 'a domesticated canid', known: true });
+  assert.deepEqual(definitionCard('dogs', entries, () => 'q'), { word: 'dogs', note: 'noun · form of dog', text: 'a domesticated canid', known: true });
+  assert.deepEqual(definitionCard('bad', entries, () => 'q'), { word: 'bad', note: null, text: 'q', known: false });
+});
+
+test('the quips match the iOS app', () => {
+  const swift = readFileSync(new URL('../../wordchains_ios/Sources/Models/Definitions.swift', import.meta.url), 'utf8');
+  const quips = [...swift.matchAll(/^ {8}"(.+)",$/gm)].map((m) => m[1]);
+  assert.ok(quips.length >= 5);
+  const card = (i) => definitionCard('zzz', {}, (list) => list[i]);
+  assert.deepEqual(quips.map((_, i) => card(i).text), quips);
 });
 
 test('the clock reads whole seconds and 0 only once time is up', () => {
