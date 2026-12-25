@@ -156,6 +156,7 @@ final class AppModel {
         player.source = { [downloads] in downloads.playableURL(for: $0) }
         // Queued episodes are kept for listening offline.
         downloads.protected = { [player] in Set([player.current?.id].compactMap { $0 } + player.upNext) }
+        downloads.playing = { [player] in player.current?.id }
         // A streamed episode downloads meanwhile, and moves onto its file
         // once it lands. Not in the demo, which stays off the network.
         if !demo { player.played = { [downloads] in try? downloads.cache($0) } }

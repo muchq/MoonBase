@@ -43,6 +43,8 @@ public final class Downloads {
     public private(set) var changes = 0
     /// Never evicted for space, e.g. the episode that is playing.
     @ObservationIgnored public var protected: () -> Set<Int64> = { [] }
+    /// The episode in the player, if any.
+    @ObservationIgnored public var playing: () -> Int64? = { nil }
     /// A download landed, e.g. for the playing episode to switch to it.
     @ObservationIgnored public var finished: (Int64) -> Void = { _ in }
 
@@ -52,9 +54,6 @@ public final class Downloads {
     @ObservationIgnored private let now: () -> Date
     /// Not stored: `playableURL` reads it off the main actor.
     nonisolated private var files: FileManager { .default }
-
-    /// The last episode asked to `cache`, wanted or not.
-    @ObservationIgnored private var playing: Int64?
 
     public init(library: Library, transport: DownloadTransport, directory: URL, now: @escaping () -> Date = Date.init) throws {
         self.library = library
@@ -104,7 +103,6 @@ public final class Downloads {
     /// file, unless it's wanted already. Drops any other cache: one goes
     /// when another episode plays, or once it's played.
     public func cache(_ episode: Episode) throws {
-        playing = episode.id
         for id in try library.caches() where id != episode.id { try delete(id) }
         guard !episode.wantsDownload else { return }
         try library.requestDownload(episodeID: episode.id, cache: true)
@@ -228,6 +226,7 @@ public final class Downloads {
         let waiting = try library.pendingIfRoom()
         if waiting.contains(episodeID), try !hasRoom(for: size(file)) {
             // Newer ones may be smaller, and are still coming.
+            let playing = playing()
             try library.transaction {
                 for id in waiting.drop(while: { $0 != episodeID }) {
                     if id == playing { try library.requestDownload(episodeID: id, cache: true) } else { try delete(id) }

@@ -402,10 +402,29 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(try downloads.kept().map(\.guid), ["a"])
     }
 
+    private func stream(_ guid: String) throws {
+        let id = try ep(guid).id
+        downloads.playing = { id }
+        try downloads.cache(ep(guid))
+    }
+
+    func testAStreamedEpisodeLandsAsACacheAfterARelaunch() async throws {
+        try stream("c")
+        try downloads.setStorageCap(50)
+        try downloads.downloadUnplayed(podcastID: podcastID)
+        let playing = downloads.playing
+        downloads = try Downloads(library: library, transport: transport, directory: directory, now: { [unowned self] in self.clock })
+        downloads.playing = playing
+        try await downloads.sync()
+        try land("c")
+        XCTAssertTrue(try ep("c").downloadIsCache)
+        XCTAssertNotNil(try ep("c").download)
+    }
+
     /// The limit stops the batch, not the file the stream moves onto.
     func testAStreamedEpisodeStillLandsAsACacheWhenItDoesNotFit() throws {
         try finish("a")
-        try downloads.cache(ep("c"))
+        try stream("c")
         try downloads.setStorageCap(150)
         try downloads.downloadUnplayed(podcastID: podcastID)
         try land("c")
@@ -416,7 +435,7 @@ final class DownloadsTests: XCTestCase {
     }
 
     func testStoppingTheBatchLeavesTheStreamedEpisodeComing() throws {
-        try downloads.cache(ep("a"))
+        try stream("a")
         try downloads.setStorageCap(50)
         try downloads.downloadUnplayed(podcastID: podcastID)
         try land("c")
