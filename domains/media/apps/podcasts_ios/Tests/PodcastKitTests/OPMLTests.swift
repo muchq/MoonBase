@@ -10,11 +10,10 @@ final class OPMLTests: XCTestCase {
             <outline type="rss" text="Planet Money" xmlUrl="https://feeds.npr.org/510289/podcast.xml" />
             <outline type="rss" text="Darknet &amp; Diaries" title="Darknet Diaries" xmlUrl="https://podcast.darknetdiaries.com" />
             <outline type="rss" text="Again" xmlUrl="https://feeds.npr.org/510289/podcast.xml" />
-            <outline text="Folder without a feed" />
           </outline>
         </body></opml>
         """
-        let entries = try OPML.parse(Data(opml.utf8))
+        let entries = try OPML.parse(Data(opml.utf8)).feeds
         XCTAssertEqual(entries, [
             OPMLEntry(feedURL: URL(string: "https://feeds.npr.org/510289/podcast.xml")!, title: "Planet Money"),
             OPMLEntry(feedURL: URL(string: "https://podcast.darknetdiaries.com")!, title: "Darknet Diaries"),
@@ -26,29 +25,96 @@ final class OPMLTests: XCTestCase {
             OPMLEntry(feedURL: URL(string: "https://b.test/feed?x=1&y=2")!, title: "Tom & Jerry's \"<Show>\""),
             OPMLEntry(feedURL: URL(string: "http://a.test/f")!, title: "Ça va"),
         ]
-        XCTAssertEqual(try OPML.parse(OPML.export(entries)), entries)
+        XCTAssertEqual(try OPML.parse(OPML.export(Subscriptions(feeds: entries))).feeds, entries)
     }
 
     /// OPML requires `text`; an untitled feed is named by its URL.
     func testAnUntitledFeedIsNamedByItsURL() throws {
         let url = URL(string: "https://c.test/f")!
-        XCTAssertEqual(try OPML.parse(OPML.export([OPMLEntry(feedURL: url, title: nil)])),
+        XCTAssertEqual(try OPML.parse(OPML.export(Subscriptions(feeds: [OPMLEntry(feedURL: url, title: nil)]))).feeds,
                        [OPMLEntry(feedURL: url, title: url.absoluteString)])
     }
 
     /// Readers that ignore `title` name the feed by `text`.
     func testAnExportNamesEachFeedInText() throws {
-        let opml = String(decoding: OPML.export([OPMLEntry(feedURL: URL(string: "https://a.test/f")!, title: "A & B")]), as: UTF8.self)
+        let opml = String(decoding: OPML.export(Subscriptions(feeds: [OPMLEntry(feedURL: URL(string: "https://a.test/f")!, title: "A & B")])), as: UTF8.self)
         XCTAssertTrue(opml.contains(#"text="A &amp; B""#), opml)
     }
 
     func testAnExportOfNothingIsStillOPML() throws {
-        XCTAssertEqual(try OPML.parse(OPML.export([])), [])
+        XCTAssertEqual(try OPML.parse(OPML.export(Subscriptions(feeds: []))), Subscriptions(feeds: []))
+    }
+
+    func testFoldersReadBackInOrderEvenEmpty() throws {
+        let subscriptions = Subscriptions(folders: ["News & \"Views\"", "Empty", "Science"], feeds: [
+            feed("b", in: "News & \"Views\""), feed("a", in: "News & \"Views\""), feed("c", in: "Science"), feed("d"),
+        ])
+        XCTAssertEqual(try OPML.parse(OPML.export(subscriptions)), subscriptions)
+    }
+
+    /// With nothing else in the file, a folder looks like another app's wrapper.
+    func testALoneFolderIsKept() throws {
+        let subscriptions = Subscriptions(folders: ["News"], feeds: [feed("a", in: "News")])
+        XCTAssertEqual(try OPML.parse(OPML.export(subscriptions)), subscriptions)
+    }
+
+    /// Other apps see a folder as an outline around its feeds.
+    func testAnExportNestsFeedsInTheirFolder() throws {
+        let body = try XMLElement.parse(OPML.export(Subscriptions(folders: ["News"], feeds: [feed("a", in: "News"), feed("b")]))).child("body")
+        let outlines = body?.all("outline") ?? []
+        XCTAssertEqual(outlines.map { $0.attributes["text"] }, ["News", "b"])
+        XCTAssertNil(outlines.first?.attributes["xmlUrl"])
+        XCTAssertEqual(outlines.first?.all("outline").map { $0.attributes["text"] }, ["a"])
+    }
+
+    func testFoldersInsideAWrapperAreFolders() throws {
+        XCTAssertEqual(try parse("""
+        <outline text="feeds"><outline text="News"><outline text="a" xmlUrl="https://a.test/f"/></outline>
+        <outline text="b" xmlUrl="https://b.test/f"/></outline>
+        """), Subscriptions(folders: ["News"], feeds: [feed("a", in: "News"), feed("b")]))
+    }
+
+    /// Folders here are one deep: the closest name wins, and one that holds
+    /// only other folders isn't kept.
+    func testDeeperNestingFilesUnderTheClosestName() throws {
+        XCTAssertEqual(try parse("""
+        <outline text="Everything"><outline text="Tech">
+          <outline text="a" xmlUrl="https://a.test/f"/>
+          <outline text="Swift"><outline text="b" xmlUrl="https://b.test/f"/></outline>
+          <outline text=" "><outline text="c" xmlUrl="https://c.test/f"/></outline>
+        </outline></outline>
+        """), Subscriptions(folders: ["Tech", "Swift"], feeds: [feed("a", in: "Tech"), feed("b", in: "Swift"), feed("c", in: "Tech")]))
+    }
+
+    /// The first folder has it; the second is still a folder.
+    func testAFeedInTwoFoldersIsFiledOnce() throws {
+        XCTAssertEqual(try parse("""
+        <outline text="One"><outline text="a" xmlUrl="https://a.test/f"/></outline>
+        <outline text="Two"><outline text="a" xmlUrl="https://a.test/f"/></outline>
+        """), Subscriptions(folders: ["One", "Two"], feeds: [feed("a", in: "One")]))
+    }
+
+    /// Links, playlists and feeds that can't be read aren't empty folders.
+    func testOtherOutlinesAreNotFolders() throws {
+        XCTAssertEqual(try parse("""
+        <outline text="Site" type="link" url="https://a.test"/>
+        <outline text="playlists"><outline text="All" type="podcast-playlist"/></outline>
+        <outline text="Bad" xmlUrl="ftp://a.test/f"/>
+        <outline/>
+        """), Subscriptions(feeds: []))
+    }
+
+    private func parse(_ body: String) throws -> Subscriptions {
+        try OPML.parse(Data("<opml><body>\(body)</body></opml>".utf8))
+    }
+
+    private func feed(_ name: String, in folder: String? = nil) -> OPMLEntry {
+        OPMLEntry(feedURL: URL(string: "https://\(name).test/f")!, title: name, folder: folder)
     }
 
     func testSkipsNonHTTPURLs() throws {
         let opml = #"<opml><body><outline xmlUrl="javascript:alert(1)"/><outline xmlUrl="feed.xml"/><outline xmlUrl="ftp://files.test/f"/><outline xmlUrl="http://ok.test/f"/></body></opml>"#
-        XCTAssertEqual(try OPML.parse(Data(opml.utf8)).map(\.feedURL.absoluteString), ["http://ok.test/f"])
+        XCTAssertEqual(try OPML.parse(Data(opml.utf8)).feeds.map(\.feedURL.absoluteString), ["http://ok.test/f"])
     }
 
     func testMalformedXMLIsAnError() {
@@ -86,7 +152,10 @@ final class OPMLTests: XCTestCase {
     """
 
     func testPocketCastsExcerpt() throws {
-        let entries = try OPML.parse(Data(Self.pocketCastsExcerpt.utf8))
+        let parsed = try OPML.parse(Data(Self.pocketCastsExcerpt.utf8))
+        XCTAssertEqual(parsed.folders, [], "its wrapper isn't a folder")
+        let entries = parsed.feeds
+        XCTAssertEqual(entries.compactMap(\.folder), [])
         XCTAssertEqual(entries.map(\.title), [
             "Kubernetes Podcast from Google",
             "Software Engineering Daily",
@@ -114,6 +183,6 @@ final class OPMLTests: XCTestCase {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         let text = String(decoding: data, as: UTF8.self)
         let declared = Set(text.components(separatedBy: "xmlUrl=\"").dropFirst().map { $0.prefix { $0 != "\"" } })
-        XCTAssertEqual(try OPML.parse(data).count, declared.count)
+        XCTAssertEqual(try OPML.parse(data).feeds.count, declared.count)
     }
 }

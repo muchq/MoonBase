@@ -193,6 +193,33 @@ public final class Library: @unchecked Sendable {
         return try db.query("SELECT id FROM podcast WHERE feed_url = ?", [.text(feedURL.absoluteString)])[0].int("id")!
     }
 
+    /// As the library shows them: folder by folder, then the unfiled ones.
+    public func subscriptions() throws -> Subscriptions {
+        let shelf = try Shelf(folders: folders(), podcasts: podcasts())
+        func feeds(_ podcasts: [Podcast], in folder: String?) -> [OPMLEntry] {
+            podcasts.map { OPMLEntry(feedURL: $0.feedURL, title: $0.title, folder: folder) }
+        }
+        return Subscriptions(folders: shelf.folders.map(\.folder.name),
+                             feeds: shelf.folders.flatMap { feeds($0.podcasts, in: $0.folder.name) } + feeds(shelf.unfiled, in: nil))
+    }
+
+    public func exportOPML() throws -> Data { try OPML.export(subscriptions()) }
+
+    /// Adds what's missing, reusing folders by name. A podcast that's already
+    /// in a folder stays there.
+    public func add(_ subscriptions: Subscriptions) throws {
+        try db.transaction {
+            var folders: [String: Int64] = [:]
+            for name in subscriptions.folders { folders[name] = try folderID(named: name) ?? createFolder(named: name) }
+            for feed in subscriptions.feeds {
+                let id = try addPodcast(feedURL: feed.feedURL, title: feed.title)
+                if let folder = feed.folder.flatMap({ folders[$0] }), try podcast(id: id)?.folderID == nil {
+                    try file([id], in: folder)
+                }
+            }
+        }
+    }
+
     public func podcast(id: Int64) throws -> Podcast? {
         try db.query("SELECT * FROM podcast WHERE id = ?", [.int(id)]).first.map(Self.podcast)
     }
@@ -308,7 +335,11 @@ public final class Library: @unchecked Sendable {
         let name = try Self.folderName(name)
         let key = Self.folderKey(name)
         try uniqueName { try db.run("INSERT INTO folder(name, key, position) VALUES (?, ?, \(Self.last("folder")))", [.text(name), .text(key)]) }
-        return try db.query("SELECT id FROM folder WHERE key = ?", [.text(key)])[0].int("id")!
+        return try folderID(named: name)!
+    }
+
+    private func folderID(named name: String) throws -> Int64? {
+        try db.query("SELECT id FROM folder WHERE key = ?", [.text(Self.folderKey(Self.folderName(name)))]).first?.int("id")
     }
 
     public func renameFolder(_ id: Int64, to name: String) throws {

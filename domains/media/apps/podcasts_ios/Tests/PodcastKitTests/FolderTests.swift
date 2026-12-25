@@ -12,6 +12,41 @@ final class FolderTests: XCTestCase {
         try library.addPodcast(feedURL: URL(string: "https://x.test/\(name)")!, title: name)
     }
 
+    func testSubscriptionsMoveToANewPhone() throws {
+        let news = try library.createFolder(named: "News")
+        try library.createFolder(named: "Empty")
+        let (a, b, _) = (try podcast("a"), try podcast("b"), try podcast("c"))
+        try library.move(podcastIDs: [a, b], to: news)
+        try library.reorderPodcasts([b, a])
+        let subscriptions = try library.subscriptions()
+        XCTAssertEqual(subscriptions.folders, ["News", "Empty"])
+        XCTAssertEqual(subscriptions.feeds.map(\.title), ["b", "a", "c"])
+        XCTAssertEqual(subscriptions.feeds.map(\.folder), ["News", "News", nil])
+
+        let other = try Library(database: Database(path: ":memory:"))
+        try other.add(OPML.parse(library.exportOPML()))
+        XCTAssertEqual(try other.subscriptions(), subscriptions)
+    }
+
+    /// An import adds, and never rearranges.
+    func testAddingSubscriptionsLeavesFiledPodcastsWhereTheyAre() throws {
+        let news = try library.createFolder(named: "News"), mine = try library.createFolder(named: "Mine")
+        try library.move(podcastID: podcast("filed"), to: mine)
+        _ = try podcast("unfiled")
+        try library.add(Subscriptions(folders: ["news", "New"], feeds: ["filed", "unfiled", "added"].map { (name: String) in
+            OPMLEntry(feedURL: URL(string: "https://x.test/\(name)")!, title: name, folder: "news")
+        }))
+        XCTAssertEqual(try library.folders().map(\.name), ["News", "Mine", "New"], "an existing name is reused")
+        let filed = Dictionary(uniqueKeysWithValues: try library.podcasts().map { ($0.title, $0.folderID) })
+        XCTAssertEqual(filed, ["filed": mine, "unfiled": news, "added": news])
+    }
+
+    func testAnImportThatFailsPartWayAddsNothing() throws {
+        let feed = OPMLEntry(feedURL: URL(string: "https://x.test/a")!, title: "a")
+        XCTAssertThrowsError(try library.add(Subscriptions(folders: ["News", " "], feeds: [feed])))
+        XCTAssertEqual(try library.subscriptions(), Subscriptions(feeds: []))
+    }
+
     func testFoldersKeepTheOrderTheyWereMadeIn() throws {
         try library.createFolder(named: "News")
         try library.createFolder(named: "comedy")
