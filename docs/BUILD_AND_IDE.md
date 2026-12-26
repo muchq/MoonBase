@@ -54,6 +54,8 @@ it prints the path it wrote.)
 stays out of version control. After it, `bazel build --nobuild //...`
 analyses clean — every fetch resolves, with no exclusion list — and
 Beast, libpng, otel, and buildifier targets build and test normally.
+The exception is `domains/media/apps/monosynth`: JUCE is an archive that
+`rules_juce` fetches for itself, which the script does not see.
 
 The script finds every module in `MODULE.bazel.lock` whose source URL is
 a blocked archive endpoint, clones each at its pinned tag (git works

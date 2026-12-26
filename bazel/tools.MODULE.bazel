@@ -1,6 +1,7 @@
 # 0.8.26 links a nodeps dylib for every cc_library on macOS, and those links
 # fail on symbols from dependencies (hermeticbuild/hermetic-llvm#893).
 bazel_dep(name = "llvm", version = "0.8.25")
+bazel_dep(name = "bazel_lib", version = "3.2.2")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "platforms", version = "1.1.0")
 
@@ -20,6 +21,38 @@ osx.frameworks(names = [
     "SystemConfiguration",
     # candle's metal feature, reached through //domains/ai/libs/microgpt.
     "Metal",
+    # JUCE plug-ins (//domains/media/apps/monosynth): what its modules link,
+    # and the frameworks whose headers those pull in.
+    "Accelerate",
+    "AppKit",
+    "ApplicationServices",
+    "AudioToolbox",
+    "AudioUnit",
+    "CFNetwork",
+    "Cocoa",
+    "ColorSync",
+    "CoreAudio",
+    "CoreAudioTypes",
+    "CoreData",
+    "CoreGraphics",
+    "CoreImage",
+    "CoreMIDI",
+    "CoreServices",
+    "CoreText",
+    "CoreVideo",
+    "DiskArbitration",
+    "FontServices",  # Private; ApplicationServices has links into it.
+    "IOKit",
+    "IOSurface",
+    "ImageIO",
+    "MetalKit",
+    "ModelIO",
+    "OpenGL",
+    "PrintCore",
+    "QuartzCore",
+    "Symbols",
+    "UniformTypeIdentifiers",
+    "UserNotifications",
 ])
 
 bazel_dep(name = "bazel_features", version = "1.55.0")
