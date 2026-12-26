@@ -20,3 +20,8 @@ the [release guide](apps/podcasts_ios/docs/RELEASE.md) for TestFlight, and
 
 See the [TippyCasts site](apps/tippycasts_site/README.md) for the landing page,
 support and privacy policy.
+
+## [Monosynth](apps/monosynth/README.md)
+
+A one-voice synth plug-in for music software: VST3 on Linux and macOS, Audio
+Unit on macOS. It shares TippyCasts' dusk colours.

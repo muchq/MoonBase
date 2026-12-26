@@ -20,6 +20,38 @@ osx.frameworks(names = [
     "SystemConfiguration",
     # candle's metal feature, reached through //domains/ai/libs/microgpt.
     "Metal",
+    # JUCE plug-ins (//domains/media/apps/monosynth): what its modules link,
+    # and the frameworks whose headers those pull in.
+    "Accelerate",
+    "AppKit",
+    "ApplicationServices",
+    "AudioToolbox",
+    "AudioUnit",
+    "CFNetwork",
+    "Cocoa",
+    "ColorSync",
+    "CoreAudio",
+    "CoreAudioTypes",
+    "CoreData",
+    "CoreGraphics",
+    "CoreImage",
+    "CoreMIDI",
+    "CoreServices",
+    "CoreText",
+    "CoreVideo",
+    "DiskArbitration",
+    "FontServices",  # Private; ApplicationServices has links into it.
+    "IOKit",
+    "IOSurface",
+    "ImageIO",
+    "MetalKit",
+    "ModelIO",
+    "OpenGL",
+    "PrintCore",
+    "QuartzCore",
+    "Symbols",
+    "UniformTypeIdentifiers",
+    "UserNotifications",
 ])
 
 bazel_dep(name = "bazel_features", version = "1.55.0")

@@ -1,0 +1,94 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_juce//juce:defs.bzl", "juce_plugin")
+
+cc_library(
+    name = "voice",
+    srcs = ["voice.cc"],
+    hdrs = ["voice.h"],
+)
+
+cc_test(
+    name = "voice_test",
+    size = "small",
+    srcs = ["voice_test.cc"],
+    deps = [
+        ":voice",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "typeface",
+    srcs = ["typeface.c"],
+    hdrs = ["typeface.h"],
+    additional_compiler_inputs = ["@inter//:extras/ttf/Inter-Medium.ttf"],
+    conlyopts = [
+        "-std=c23",
+        "--embed-dir=.",
+    ],
+    local_defines = ['INTER_MEDIUM=\\"$(execpath @inter//:extras/ttf/Inter-Medium.ttf)\\"'],
+)
+
+# Hosts store the codes and the bundle ID in saved sessions: never change them.
+juce_plugin(
+    name = "Monosynth",
+    srcs = [
+        "editor.cc",
+        "editor.h",
+        "look.cc",
+        "look.h",
+        "parameters.cc",
+        "parameters.h",
+        "processor.cc",
+    ],
+    bundle_id = "com.muchq.monosynth",
+    is_synth = True,
+    manufacturer = "MuchQ",
+    manufacturer_code = "MchQ",
+    midi_input = True,
+    plugin_code = "Mono",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":typeface",
+        ":voice",
+    ],
+)
+
+cc_test(
+    name = "processor_test",
+    size = "small",
+    srcs = ["processor_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":Monosynth_processor",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "editor_test",
+    size = "small",
+    srcs = [
+        "editor_test.cc",
+        "look.h",
+    ],
+    linkstatic = True,
+    deps = [
+        ":Monosynth_processor",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "bundle_test",
+    size = "small",
+    srcs = ["bundle_test.cc"],
+    data = [":Monosynth_vst3"],
+    env = {"BUNDLE": "$(rootpath :Monosynth_vst3)"},
+    linkopts = ["-ldl"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = ["@googletest//:gtest_main"],
+)
