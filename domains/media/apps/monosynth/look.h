@@ -3,7 +3,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
-#include "domains/media/apps/monosynth/typeface.h"
+#include "domains/media/apps/monosynth/MonosynthFonts.h"
 
 // The visual language, shared with TippyCasts: dusk over hills. README.md has
 // the rules. Every colour comes from here, and every edge lands on the grid.
@@ -31,8 +31,8 @@ inline constexpr float kTextSize = 13.0f;
 juce::Font Type();
 
 struct Inter {
-  juce::Typeface::Ptr typeface =
-      juce::Typeface::createSystemTypefaceFor(kInterMedium, kInterMediumSize);
+  juce::Typeface::Ptr typeface = juce::Typeface::createSystemTypefaceFor(
+      MonosynthFonts::data_Inter_Medium_ttf, MonosynthFonts::data_Inter_Medium_ttfSize);
 };
 
 class LookAndFeel final : public juce::LookAndFeel_V4 {
