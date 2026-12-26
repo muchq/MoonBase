@@ -125,14 +125,20 @@ void Voice::Prepare(float sample_rate) {
   Silence();
 }
 
+void Voice::GlideTo(int note) {
+  const auto pitch = static_cast<float>(note);
+  glide_ += pitch_ - pitch;
+  pitch_ = pitch;
+}
+
 void Voice::NoteOn(int note, float velocity) {
   NoteOff(note);
   const bool legato = held_count_ > 0;
   held_[static_cast<size_t>(held_count_++)] = static_cast<std::uint8_t>(note);
-  target_pitch_ = static_cast<float>(note);
+  GlideTo(note);
   velocity_ = velocity;
   if (legato) return;
-  pitch_ = target_pitch_;
+  glide_ = 0.0f;
   if (idle()) {
     phase_ = 0.0f;
     filter_.Reset();
@@ -148,7 +154,7 @@ void Voice::NoteOff(int note) {
   if (--held_count_ == 0) {
     envelope_.Gate(false);
   } else {
-    target_pitch_ = held_[static_cast<size_t>(held_count_ - 1)];
+    GlideTo(held_[static_cast<size_t>(held_count_ - 1)]);
   }
 }
 
@@ -171,19 +177,20 @@ float Voice::Next(const Patch& patch) {
     snap_controls_ = false;
     cutoff_log2_.Snap(cutoff_log2);
     resonance_.Snap(patch.resonance);
+    sweep_octaves_.Snap(patch.sweep_octaves);
     gain_.Snap(gain);
   }
 
-  pitch_ += Approach(patch.glide_s, 0.01f, sample_rate_) * (target_pitch_ - pitch_);
-  const float hz = 440.0f * std::exp2((pitch_ + bend_semitones_ - 69.0f) / 12.0f);
+  glide_ -= Approach(patch.glide_s, 0.01f, sample_rate_) * glide_;
+  const float hz = 440.0f * std::exp2((pitch_ + glide_ + bend_semitones_ - 69.0f) / 12.0f);
   const float increment = std::min(hz / sample_rate_, 0.5f);
   const float raw = Oscillate(patch.wave, phase_, increment);
   phase_ += increment;
   if (phase_ >= 1.0f) phase_ -= 1.0f;
 
   const float envelope = envelope_.Next(patch, sample_rate_);
-  const float cutoff =
-      std::exp2(cutoff_log2_.Next(cutoff_log2, smoothing_) + envelope * patch.sweep_octaves);
+  const float cutoff = std::exp2(cutoff_log2_.Next(cutoff_log2, smoothing_) +
+                                 envelope * sweep_octaves_.Next(patch.sweep_octaves, smoothing_));
   const float filtered = filter_.Process(
       raw, std::min(cutoff, 20000.0f), resonance_.Next(patch.resonance, smoothing_), sample_rate_);
   // tanh bounds the resonant peak, which can reach 20 dB.

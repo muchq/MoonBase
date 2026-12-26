@@ -1,10 +1,14 @@
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <map>
+#include <cmath>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
+#include "domains/media/apps/monosynth/parameters.h"
+
+namespace monosynth {
 namespace {
 
 constexpr int kRate = 48000;
@@ -105,6 +109,20 @@ TEST_F(ProcessorTest, AllSoundOffAndResetSilence) {
   EXPECT_EQ(Render(512).getMagnitude(0, 512), 0.0f);
 }
 
+// JUCE's wrappers add the bypass and call this in place of processBlock.
+TEST_F(ProcessorTest, ANoteReleasedWhileBypassedDoesNotHang) {
+  const auto bypassed = [&](juce::MidiBuffer midi) {
+    juce::AudioBuffer<float> audio(2, kRate);
+    plugin->processBlockBypassed(audio, midi);
+    return audio.getMagnitude(0, kRate);
+  };
+  Render(512, At(0, Note()));
+  EXPECT_EQ(bypassed({}), 0.0f);
+  EXPECT_GT(Render(512).getMagnitude(0, 512), 0.01f);  // Still held, so still there.
+  EXPECT_EQ(bypassed(At(0, juce::MidiMessage::noteOff(1, 60))), 0.0f);
+  EXPECT_EQ(Render(512).getMagnitude(0, 512), 0.0f);
+}
+
 TEST_F(ProcessorTest, PitchWheelBendsTwoSemitones) {
   const auto cycles = [&](int wheel) {
     Parameter("cutoff").setValueNotifyingHost(1.0f);
@@ -162,6 +180,54 @@ TEST_F(ProcessorTest, BrokenStateIsIgnored) {
   EXPECT_NEAR(cutoff.getValue(), 0.25f, 1e-4f);
 }
 
+TEST_F(ProcessorTest, NonFiniteStateValuesAreIgnored) {
+  juce::MemoryBlock saved;
+  plugin->getStateInformation(saved);
+  const auto xml =
+      juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+  ASSERT_NE(xml, nullptr);
+  int values = 0;
+  for (auto* parameter : xml->getChildIterator()) {
+    ASSERT_TRUE(parameter->hasAttribute("value"));
+    parameter->setAttribute("value", ++values % 2 == 0 ? "nan" : "inf");
+  }
+  EXPECT_EQ(values, plugin->getParameters().size());
+  juce::AudioProcessor::copyXmlToBinary(*xml, saved);
+  plugin->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+  for (auto* parameter : plugin->getParameters())
+    EXPECT_TRUE(std::isfinite(parameter->getValue())) << parameter->getName(32);
+}
+
+TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
+  juce::AudioProcessorGraph host;
+  juce::AudioProcessorValueTreeState state(host, nullptr, "test", CreateParameters());
+  const auto set = [&](const char* id, float value) {
+    auto& parameter = *state.getParameter(id);
+    parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
+  };
+  set(id::kWave, 2);
+  set(id::kGlide, 0.1f);
+  set(id::kCutoff, 300);
+  set(id::kResonance, 0.2f);
+  set(id::kSweep, 3);
+  set(id::kAttack, 0.4f);
+  set(id::kDecay, 0.5f);
+  set(id::kSustain, 0.6f);
+  set(id::kRelease, 0.7f);
+  set(id::kLevel, -20);
+  const Patch patch = ReadPatch(state);
+  EXPECT_EQ(patch.wave, Wave::kTriangle);
+  EXPECT_NEAR(patch.glide_s, 0.1f, 1e-3f);
+  EXPECT_NEAR(patch.cutoff_hz, 300, 0.1f);
+  EXPECT_NEAR(patch.resonance, 0.2f, 1e-3f);
+  EXPECT_NEAR(patch.sweep_octaves, 3, 1e-3f);
+  EXPECT_NEAR(patch.attack_s, 0.4f, 1e-3f);
+  EXPECT_NEAR(patch.decay_s, 0.5f, 1e-3f);
+  EXPECT_NEAR(patch.sustain, 0.6f, 1e-3f);
+  EXPECT_NEAR(patch.release_s, 0.7f, 1e-3f);
+  EXPECT_NEAR(patch.level, 0.1f, 1e-3f);
+}
+
 TEST_F(ProcessorTest, ValuesReadInTheirUnits) {
   const auto reads = [&](const char* id, float value) {
     auto& parameter = Parameter(id);
@@ -188,3 +254,4 @@ TEST_F(ProcessorTest, WhatAValueReadsAsCanBeTypedBackIn) {
 }
 
 }  // namespace
+}  // namespace monosynth

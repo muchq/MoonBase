@@ -3,8 +3,6 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <atomic>
-
 #include "domains/media/apps/monosynth/voice.h"
 
 namespace monosynth {
@@ -25,24 +23,9 @@ inline constexpr char kLevel[] = "level";
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
 
-// Reads the current settings without locking, from any thread.
-class PatchReader {
- public:
-  explicit PatchReader(const juce::AudioProcessorValueTreeState& state);
-  Patch Read() const;
-
- private:
-  const std::atomic<float>& wave_;
-  const std::atomic<float>& glide_;
-  const std::atomic<float>& cutoff_;
-  const std::atomic<float>& resonance_;
-  const std::atomic<float>& sweep_;
-  const std::atomic<float>& attack_;
-  const std::atomic<float>& decay_;
-  const std::atomic<float>& sustain_;
-  const std::atomic<float>& release_;
-  const std::atomic<float>& level_;
-};
+// The current settings. Safe on any thread: it takes no lock and allocates
+// nothing.
+Patch ReadPatch(const juce::AudioProcessorValueTreeState& state);
 
 }  // namespace monosynth
 

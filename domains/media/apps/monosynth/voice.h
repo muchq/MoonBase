@@ -83,13 +83,15 @@ class Voice {
   bool idle() const { return envelope_.idle(); }
 
  private:
+  void GlideTo(int note);
+
   float sample_rate_ = 44100.0f;
   float smoothing_ = 1.0f;
 
   std::array<std::uint8_t, 128> held_{};  // Oldest first, no duplicates.
   int held_count_ = 0;
-  float target_pitch_ = 69.0f;  // MIDI note number.
-  float pitch_ = 69.0f;
+  float pitch_ = 69.0f;  // MIDI note number.
+  float glide_ = 0.0f;   // Semitones still to go. Shrinks to nothing.
   float bend_semitones_ = 0.0f;
   float velocity_ = 0.0f;
 
@@ -97,6 +99,7 @@ class Voice {
   bool snap_controls_ = true;
   Smoothed cutoff_log2_;
   Smoothed resonance_;
+  Smoothed sweep_octaves_;
   Smoothed gain_;
   LowPass filter_;
   Envelope envelope_;

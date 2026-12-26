@@ -85,29 +85,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
   };
 }
 
-PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
-    : wave_(*state.getRawParameterValue(id::kWave)),
-      glide_(*state.getRawParameterValue(id::kGlide)),
-      cutoff_(*state.getRawParameterValue(id::kCutoff)),
-      resonance_(*state.getRawParameterValue(id::kResonance)),
-      sweep_(*state.getRawParameterValue(id::kSweep)),
-      attack_(*state.getRawParameterValue(id::kAttack)),
-      decay_(*state.getRawParameterValue(id::kDecay)),
-      sustain_(*state.getRawParameterValue(id::kSustain)),
-      release_(*state.getRawParameterValue(id::kRelease)),
-      level_(*state.getRawParameterValue(id::kLevel)) {}
-
-Patch PatchReader::Read() const {
-  return {.wave = static_cast<Wave>(juce::roundToInt(wave_.load())),
-          .glide_s = glide_,
-          .cutoff_hz = cutoff_,
-          .resonance = resonance_,
-          .sweep_octaves = sweep_,
-          .attack_s = attack_,
-          .decay_s = decay_,
-          .sustain = sustain_,
-          .release_s = release_,
-          .level = juce::Decibels::decibelsToGain(level_.load(), kLevelFloorDb)};
+Patch ReadPatch(const juce::AudioProcessorValueTreeState& state) {
+  const auto read = [&](const char* id) { return state.getRawParameterValue(id)->load(); };
+  return {.wave = static_cast<Wave>(juce::roundToInt(read(id::kWave))),
+          .glide_s = read(id::kGlide),
+          .cutoff_hz = read(id::kCutoff),
+          .resonance = read(id::kResonance),
+          .sweep_octaves = read(id::kSweep),
+          .attack_s = read(id::kAttack),
+          .decay_s = read(id::kDecay),
+          .sustain = read(id::kSustain),
+          .release_s = read(id::kRelease),
+          .level = juce::Decibels::decibelsToGain(read(id::kLevel), kLevelFloorDb)};
 }
 
 }  // namespace monosynth
