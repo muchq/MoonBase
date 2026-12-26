@@ -1,5 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
-load("@rules_juce//juce:defs.bzl", "juce_plugin")
+load("@rules_juce//juce:defs.bzl", "juce_binary_data", "juce_plugin")
 load(":macos.bzl", "macos_bundles")
 
 cc_library(
@@ -18,16 +18,9 @@ cc_test(
     ],
 )
 
-cc_library(
-    name = "typeface",
-    srcs = ["typeface.c"],
-    hdrs = ["typeface.h"],
-    additional_compiler_inputs = ["@inter//:extras/ttf/Inter-Medium.ttf"],
-    conlyopts = [
-        "-std=c23",
-        "--embed-dir=.",
-    ],
-    local_defines = ['INTER_MEDIUM=\\"$(execpath @inter//:extras/ttf/Inter-Medium.ttf)\\"'],
+juce_binary_data(
+    name = "MonosynthFonts",
+    srcs = ["@inter//:extras/ttf/Inter-Medium.ttf"],
 )
 
 # Hosts store the codes and the bundle ID in saved sessions: never change them.
@@ -51,7 +44,7 @@ juce_plugin(
     midi_input = True,
     plugin_code = "Mono",
     deps = [
-        ":typeface",
+        ":MonosynthFonts",
         ":voice",
     ],
 )
