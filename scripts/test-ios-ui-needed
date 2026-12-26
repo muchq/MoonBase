@@ -119,6 +119,65 @@ fi
 [ ! -s "$WORK/out" ]
 echo 'ok: unknown app fails without printing'
 
+echo 'BUILD edits that cannot change the app'
+# A rule other packages depend on: granting them visibility or editing a
+# comment changes nothing the app builds.
+write_build() {
+  mkdir -p domains/games/apps/wordchains_ios
+  printf '%s\n' "$@" > domains/games/apps/wordchains_ios/BUILD.bazel
+  git add domains/games/apps/wordchains_ios/BUILD.bazel
+  git -c core.hooksPath=/dev/null commit -qm "BUILD"
+}
+ROOT=$BASE
+git checkout -q "$ROOT"
+write_build '# The definitions.' 'genrule(' '    name = "definitions",' '    srcs = ["words.txt"],' \
+  '    outs = ["definitions.json"],' '    cmd = "cp $< $@",' ')'
+BASE=$(git rev-parse HEAD)
+write_build '# The definitions.' 'genrule(' '    name = "definitions",' '    srcs = ["words.txt"],' \
+  '    outs = ["definitions.json"],' '    cmd = "cp $< $@",' \
+  '    visibility = [' '        "//domains/games/apps/wordchains_site:__pkg__",' '    ],' ')'
+expect false 'granting visibility keeps iOS tests off'
+FIRST=$(git rev-parse HEAD)
+write_build '# The definitions.' 'genrule(' '    name = "definitions",' '    srcs = ["words.txt"],' \
+  '    outs = ["definitions.json"],' '    cmd = "cp $< $@",' \
+  '    visibility = [' '        "//domains/games/apps/wordchains_site:__pkg__",' '        "//other:__pkg__",' '    ],' ')'
+expect false 'widening visibility keeps iOS tests off'
+git checkout -q "$BASE"
+write_build '# Definitions, for the app and the site.' 'genrule(' '    name = "definitions",' '    srcs = ["words.txt"],' \
+  '    outs = ["definitions.json"],' '    cmd = "cp $< $@",' ')'
+expect false 'a comment-only BUILD edit keeps iOS tests off'
+git checkout -q "$BASE"
+write_build '# The definitions.' 'genrule(' '    name = "definitions",' '    srcs = ["words.txt", "more.txt"],' \
+  '    outs = ["definitions.json"],' '    cmd = "cp $< $@",' ')'
+expect true 'a srcs change runs iOS tests'
+git checkout -q "$BASE"
+write_build '# The definitions.' 'genrule(' '    name = "definitions",' '    srcs = ["words.txt"],' \
+  '    outs = ["definitions.json"],' '    cmd = "cp $< $@",' '    visibility = ["//x:__pkg__"],' ')' \
+  'exports_files(["Info.plist"])'
+expect true 'visibility plus a new target runs iOS tests'
+git checkout -q "$BASE"
+write_build 'genrule(' '    name = "definitions",' '    srcs = ["words.txt"],' \
+  '    outs = ["definitions.json"],' '    cmd = "cp $< $@",' '    visibility = ["//x:__pkg__"],' ')' \
+  'package(default_visibility = ["//visibility:public"])'
+expect true 'a package() call runs iOS tests'
+git checkout -q "$BASE"
+write_build 'genrule(' '    name = "definitions",' '    srcs = ["words.txt"' ')'
+expect true 'an unparseable BUILD file runs iOS tests'
+git checkout -q "$BASE"
+git rm -q domains/games/apps/wordchains_ios/BUILD.bazel
+git -c core.hooksPath=/dev/null commit -qm "delete BUILD"
+expect true 'a deleted BUILD file runs iOS tests'
+git checkout -q "$ROOT"
+write_build 'genrule(name = "x", outs = ["x"], cmd = "touch $@", visibility = ["//x:__pkg__"])'
+BASE=$ROOT
+expect true 'a new BUILD file runs iOS tests'
+git checkout -q "$FIRST"
+commit_file domains/games/apps/wordchains_ios/Sources/App.swift
+BASE=$(git rev-parse HEAD~2)
+expect true 'a visibility edit alongside a source change runs iOS tests'
+BASE=$ROOT
+git checkout -q "$ROOT"
+
 echo 'History and removed paths'
 git checkout -q "$BASE"
 commit_file domains/games/apps/wordchains_ios/App.swift
