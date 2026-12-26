@@ -17,6 +17,7 @@ SHARED=(
 )
 case "$APP" in
   wordchains)
+    OWN_BUILD=domains/games/apps/wordchains_ios/BUILD.bazel
     PATHS=(
       domains/games/apps/wordchains_ios/
       domains/games/apps/wordchains/
@@ -28,14 +29,57 @@ case "$APP" in
       .github/workflows/ios-ui-tests.yml
     )
     ;;
-  podcasts) PATHS=(domains/media/apps/podcasts_ios/ .github/workflows/podcasts-ios-ui.yml) ;;
+  podcasts)
+    OWN_BUILD=domains/media/apps/podcasts_ios/BUILD.bazel
+    PATHS=(domains/media/apps/podcasts_ios/ .github/workflows/podcasts-ios-ui.yml)
+    ;;
   *)
     echo "ios-ui-needed: unknown app: $APP" >&2
     exit 2
     ;;
 esac
 CHANGED=$(git diff --name-only --no-renames "$BASE_REVISION"...HEAD -- "${PATHS[@]}" "${SHARED[@]}")
-if [ -n "$CHANGED" ]; then
+MERGE_BASE=$(git merge-base "$BASE_REVISION" HEAD)
+
+# True when a BUILD file differs between the two revisions only in comments,
+# or, in the app's own BUILD file, in visibility: the app's own targets see
+# each other whatever it says, so granting another package one of them
+# changes nothing the app builds. A shared package's visibility decides what
+# the app can see, so it counts. Starlark parses as Python; anything that
+# doesn't, or a file added or removed, counts.
+cosmetic() {
+  local before after
+  before=$(git show "$MERGE_BASE:$1" 2> /dev/null) || return 1
+  after=$(git show "HEAD:$1" 2> /dev/null) || return 1
+  python3 -I -c '
+import ast, sys
+
+def shape(text, strip_visibility):
+    tree = ast.parse(text)
+    if strip_visibility:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                node.keywords = [k for k in node.keywords if k.arg != "visibility"]
+    return ast.dump(tree)
+
+own = sys.argv[3] == "own"
+try:
+    sys.exit(0 if shape(sys.argv[1], own) == shape(sys.argv[2], own) else 1)
+except SyntaxError:
+    sys.exit(1)
+' "$before" "$after" "$([ "$1" = "$OWN_BUILD" ] && echo own || echo shared)"
+}
+
+RELEVANT=
+while IFS= read -r path; do
+  [ -n "$path" ] || continue
+  case "${path##*/}" in
+    BUILD | BUILD.bazel) cosmetic "$path" && continue ;;
+  esac
+  RELEVANT=$path
+  break
+done <<< "$CHANGED"
+if [ -n "$RELEVANT" ]; then
   echo true
 else
   echo false
