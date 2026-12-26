@@ -30,6 +30,9 @@ that shapes both loudness and, through **Sweep**, the filter.
 - Overlapping notes are legato: the pitch glides and the envelope carries on.
 - The pitch wheel bends two semitones. The sustain pedal does nothing yet.
 
+Drag the sun to set the filter: sideways for cutoff, up for resonance.
+Double-click it, or any knob, to put it back.
+
 `voice.h` is the whole engine and has no JUCE in it.
 
 ## Visual language
