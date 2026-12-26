@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "domains/media/apps/monosynth/look.h"
@@ -139,31 +140,31 @@ TEST_F(EditorTest, TheSceneFollowsTheSound) {
 
 // Counts repaint requests, which a component off screen drops.
 struct RepaintCounter final : juce::CachedComponentImage {
-  explicit RepaintCounter(int& count) : count_(count) {}
+  explicit RepaintCounter(std::shared_ptr<int> count) : count_(std::move(count)) {}
   void paint(juce::Graphics&) override {}
-  bool invalidateAll() override { return ++count_ > 0; }
-  bool invalidate(const juce::Rectangle<int>&) override { return ++count_ > 0; }
+  bool invalidateAll() override { return ++*count_ > 0; }
+  bool invalidate(const juce::Rectangle<int>&) override { return ++*count_ > 0; }
   void releaseResources() override {}
-  int& count_;
+  const std::shared_ptr<int> count_;  // Closing the editor repaints after the test body ends.
 };
 
 TEST_F(EditorTest, TheSceneRepaintsWhenTheSoundChanges) {
   auto& scene = Find("scene");
   Picture(scene);
-  int repaints = 0;
+  const auto repaints = std::make_shared<int>(0);
   scene.setCachedComponentImage(new RepaintCounter(repaints));  // Takes ownership.
   const auto run_timers = [&] {
-    for (int i = 0; i < 20 && repaints == 0; ++i) {
+    for (int i = 0; i < 20 && *repaints == 0; ++i) {
       juce::Thread::sleep(20);
       juce::Timer::callPendingTimersSynchronously();
     }
   };
-  repaints = 0;  // Attaching it counts as one.
+  *repaints = 0;  // Attaching it counts as one.
   run_timers();
-  EXPECT_EQ(repaints, 0);
+  EXPECT_EQ(*repaints, 0);
   Parameter("cutoff").setValueNotifyingHost(0.1f);
   run_timers();
-  EXPECT_GT(repaints, 0);
+  EXPECT_GT(*repaints, 0);
 }
 
 TEST_F(EditorTest, ClosingWhileThePluginRunsIsSafe) {
