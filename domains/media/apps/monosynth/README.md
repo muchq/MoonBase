@@ -49,5 +49,15 @@ The editor test leaves pictures of the editor in its `test.outputs`.
 
 ## Licensing
 
-JUCE 9 is AGPL-3 or commercial, and it is linked in. Settle which applies before
-distributing a build. Inter is under the SIL Open Font License.
+Monosynth's own code is Apache-2.0, like the rest of this repo. JUCE is not:
+
+- **Our builds** use JUCE 9 under the free Starter tier of its
+  [commercial license](https://juce.com/legal/juce-9-licence/). For an individual
+  it allows up to $20,000 of revenue or funding from JUCE-based work in any 12
+  months. Past that, move to a paid tier or stop distributing.
+- **Your own builds** need your own choice: JUCE's commercial license or AGPL-3.
+- **No GPL or AGPL dependencies.** The commercial license forbids anything that
+  would put JUCE under terms like those.
+
+A released build also needs the notices for what is compiled in: Inter (SIL Open
+Font License) and JUCE's own dependencies, which its `JUCE.spdx.json` lists.
