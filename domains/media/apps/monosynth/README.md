@@ -3,6 +3,8 @@
 A one-voice subtractive synth plug-in: VST3 on Linux and macOS, Audio Unit on
 macOS. Built on JUCE 9 through [rules_juce](https://github.com/muchq/rules_juce).
 
+![The editor](docs/initial.png)
+
 ```sh
 bazel test //domains/media/apps/monosynth/...
 bazel build //domains/media/apps/monosynth:Monosynth_vst3
