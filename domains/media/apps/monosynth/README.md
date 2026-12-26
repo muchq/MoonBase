@@ -1,22 +1,25 @@
 # Monosynth
 
-A one-voice subtractive synth plug-in: VST3 on Linux x86_64 and macOS, Audio Unit
-on macOS. Nobody has loaded the macOS bundles on a Mac yet; CI only builds them.
- Built on JUCE 9 through [rules_juce](https://github.com/muchq/rules_juce).
+A one-voice subtractive synth plug-in: VST3 on Linux x86_64, VST3 and Audio Unit
+on macOS 26 or later with Apple silicon. Nobody has loaded the macOS bundles on a
+Mac yet; CI only builds them. Built on JUCE 9 through
+[rules_juce](https://github.com/muchq/rules_juce).
 
 ![The editor as it opens](docs/initial.png)
 ![A resonant square with a slower envelope](docs/resonant.png)
 
 ```sh
 bazel test //domains/media/apps/monosynth/...
-bazel build --remote_download_outputs=toplevel //domains/media/apps/monosynth:Monosynth_vst3
-bazel build --remote_download_outputs=toplevel //domains/media/apps/monosynth:Monosynth_au   # macOS
+bazel build --remote_download_outputs=toplevel //domains/media/apps/monosynth:Monosynth_vst3   # Linux
+bazel build --remote_download_outputs=toplevel //domains/media/apps/monosynth:macos            # both macOS bundles
 ```
 
-To play it, copy the bundle from `bazel-bin/domains/media/apps/monosynth/` to
-`~/.vst3` on Linux. On macOS the folders are `~/Library/Audio/Plug-Ins/VST3` and
-`~/Library/Audio/Plug-Ins/Components`, and the copy needs
-`chmod -R u+w` and `codesign --force --sign -` first.
+To play it, copy the bundle out of `bazel-bin/domains/media/apps/monosynth/`:
+
+- **Linux:** `Monosynth.vst3` to `~/.vst3`.
+- **macOS:** from `macos/`, `Monosynth.vst3` to `~/Library/Audio/Plug-Ins/VST3` and
+  `Monosynth.component` to `~/Library/Audio/Plug-Ins/Components`. Use `cp -RL`, then
+  `chmod -R u+w` and `codesign --force --sign -` on each copy.
 
 ## Sound
 
