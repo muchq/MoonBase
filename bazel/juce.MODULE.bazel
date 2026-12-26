@@ -1,0 +1,23 @@
+bazel_dep(name = "rules_juce", version = "0.0.0")
+
+# Not in the Bazel Central Registry, so the source is pinned here. JUCE itself
+# is AGPL-3 or commercial: https://github.com/juce-framework/JUCE/blob/9.0.7/LICENSE.md
+archive_override(
+    module_name = "rules_juce",
+    integrity = "sha256-0p6+VK7860MAHm0+mTURVQw8FVWQsc+l1zVQuiDHwRk=",
+    strip_prefix = "rules_juce-d556768f7c076706351a55da2ef754b5f01a8ca2",
+    urls = ["https://github.com/muchq/rules_juce/archive/d556768f7c076706351a55da2ef754b5f01a8ca2.tar.gz"],
+)
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# The one typeface plug-in editors draw with, so they look the same on every
+# host. SIL Open Font License.
+http_archive(
+    name = "inter",
+    build_file_content = """
+exports_files(["extras/ttf/Inter-Medium.ttf"], visibility = ["//visibility:public"])
+""",
+    sha256 = "9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e",
+    urls = ["https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip"],
+)
