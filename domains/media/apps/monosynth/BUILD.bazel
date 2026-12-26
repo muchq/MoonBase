@@ -86,6 +86,9 @@ cc_test(
     data = [":Monosynth_vst3"],
     env = {"BUNDLE": "$(rootpath :Monosynth_vst3)"},
     linkopts = ["-ldl"],
+    # A plug-in links with -z defs, and only an executable carries the
+    # sanitizer runtime. The other tests sanitize the same code.
+    tags = ["no-sanitize"],
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
