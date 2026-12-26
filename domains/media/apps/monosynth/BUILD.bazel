@@ -37,10 +37,12 @@ juce_plugin(
         "editor.cc",
         "editor.h",
         "look.cc",
-        "look.h",
         "parameters.cc",
-        "parameters.h",
         "processor.cc",
+    ],
+    hdrs = [
+        "look.h",
+        "parameters.h",
     ],
     bundle_id = "com.muchq.monosynth",
     is_synth = True,
@@ -68,10 +70,7 @@ macos_bundles(
 cc_test(
     name = "processor_test",
     size = "small",
-    srcs = [
-        "parameters.h",
-        "processor_test.cc",
-    ],
+    srcs = ["processor_test.cc"],
     linkstatic = True,
     deps = [
         ":Monosynth_processor",
@@ -83,10 +82,7 @@ cc_test(
 cc_test(
     name = "editor_test",
     size = "small",
-    srcs = [
-        "editor_test.cc",
-        "look.h",
-    ],
+    srcs = ["editor_test.cc"],
     linkstatic = True,
     deps = [
         ":Monosynth_processor",
