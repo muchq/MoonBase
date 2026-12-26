@@ -6,14 +6,14 @@
 #include "domains/media/apps/monosynth/typeface.h"
 
 // The visual language, shared with TippyCasts: dusk over hills. README.md has
-// the rules; editor_test.cc enforces them. Editor code takes every colour,
-// size and distance from here.
+// the rules. Every colour comes from here, and every edge lands on the grid.
 namespace monosynth::look {
 
 // Backgrounds, from the ground up to the horizon.
 inline const juce::Colour kNight{0xff0d1632};
 inline const juce::Colour kDusk{0xff232f64};
 inline const juce::Colour kPlum{0xff77588c};
+inline const juce::Colour kHill{0xff453f74};  // Between the two, for distance.
 
 // Text and marks on them.
 inline const juce::Colour kPaper{0xffedeefe};  // Names.
@@ -25,11 +25,10 @@ inline const juce::Colour kPeach{0xffffce97};
 
 inline constexpr int kGrid = 8;  // Every edge lands on a multiple of this.
 inline constexpr float kStroke = 3.0f;
-inline constexpr float kTitleSize = 24.0f;
 inline constexpr float kTextSize = 13.0f;
 
-// The bundled typeface: one weight, two sizes.
-juce::Font Type(float size);
+// The bundled typeface, in its one weight and size.
+juce::Font Type();
 
 struct Inter {
   juce::Typeface::Ptr typeface =
@@ -38,7 +37,6 @@ struct Inter {
 
 class LookAndFeel final : public juce::LookAndFeel_V4 {
  public:
-  juce::Typeface::Ptr getTypefaceForFont(const juce::Font&) override;
   void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float position,
                         float start_angle, float end_angle, juce::Slider& slider) override;
 

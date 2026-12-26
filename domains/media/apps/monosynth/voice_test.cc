@@ -240,16 +240,49 @@ TEST_F(VoiceTest, WorksAtEverySampleRate) {
   }
 }
 
-TEST_F(VoiceTest, JumpingTheControlsDoesNotClick) {
+TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
+  Patch low = Plain();
+  low.wave = Wave::kTriangle;
+  low.cutoff_hz = 100.0f;
+  const auto step = [&](auto change) {
+    Patch patch = low;
+    voice.Silence();
+    voice.NoteOn(45, 1.0f);
+    Render(patch, 0.2f);
+    change(patch);
+    return LargestStep(Render(patch, 0.005f));
+  };
+  const float steady = step([](Patch&) {});
+  EXPECT_LT(step([](Patch& p) { p.level = 0.0f; }), steady + 0.01f);
+  EXPECT_LT(step([](Patch& p) { p.resonance = 1.0f; }), steady + 0.01f);
+  EXPECT_LT(step([](Patch& p) { p.cutoff_hz = 6400.0f; }), steady + 0.03f);
+  EXPECT_LT(step([](Patch& p) { p.sweep_octaves = 6.0f; }), steady + 0.03f);
+}
+
+TEST_F(VoiceTest, CutoffDarkensTheNoteAndSweepOpensItAgain) {
+  const auto harmonic = [&](float cutoff, float sweep) {
+    Patch patch = Plain();
+    patch.cutoff_hz = cutoff;
+    patch.sweep_octaves = sweep;
+    voice.Silence();
+    voice.NoteOn(45, 1.0f);
+    Render(patch, 0.1f);
+    return Tone(Render(patch, 0.5f), 1100.0f);  // The tenth of 110 Hz.
+  };
+  const float open = harmonic(20000.0f, 0.0f);
+  EXPECT_LT(harmonic(150.0f, 0.0f), open / 10);
+  EXPECT_GT(harmonic(150.0f, 6.0f), open / 2);
+}
+
+TEST_F(VoiceTest, ALongGlideArrivesInTuneAtHighSampleRates) {
   Patch patch = Plain();
-  patch.wave = Wave::kTriangle;
-  voice.NoteOn(33, 1.0f);
-  Render(patch, 0.2f);
-  const float steady = LargestStep(Render(patch, 0.2f));
-  patch.level = 0.0f;
-  EXPECT_LT(LargestStep(Render(patch, 0.1f)), steady + 0.01f);
-  patch.level = 1.0f;
-  EXPECT_LT(LargestStep(Render(patch, 0.1f)), steady + 0.01f);
+  patch.glide_s = 1.0f;
+  voice.Prepare(4 * kRate);
+  voice.NoteOn(57, 1.0f);
+  Render(patch, 0.1f);
+  voice.NoteOn(69, 1.0f);
+  Render(patch, 16.0f);
+  EXPECT_NEAR(4 * Pitch(patch, 2.0f), 440.0f, 0.2f);
 }
 
 TEST_F(VoiceTest, ReleaseAllFadesAndSilenceStopsDead) {

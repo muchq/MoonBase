@@ -27,7 +27,7 @@ constexpr int kSectionHeight = kTextRow + kGrid + kControlHeight;
 void DrawText(juce::Graphics& g, const juce::String& text, juce::Colour colour,
               juce::Rectangle<int> area, juce::Justification justification) {
   g.setColour(colour);
-  g.setFont(look::Type(look::kTextSize));
+  g.setFont(look::Type());
   g.drawText(text, area, justification, false);
 }
 
@@ -134,18 +134,18 @@ class WavePicker final : public Control {
 };
 
 // Dusk over hills. The near hills are the filter's response from 20 Hz to
-// 20 kHz, the far hills are the envelope of one note, and the sun stands at the
-// cutoff, higher with more resonance.
+// 20 kHz, the far hills sketch one note's envelope, and the sun stands at the
+// cutoff, higher with more resonance and never behind a hill.
 class Scene final : public juce::Component, private juce::Timer {
  public:
-  explicit Scene(const juce::AudioProcessorValueTreeState& state) : patch_(state) {
+  explicit Scene(const juce::AudioProcessorValueTreeState& state) : state_(state) {
     setComponentID("scene");
     setInterceptsMouseClicks(false, false);
     startTimerHz(30);
   }
 
   void paint(juce::Graphics& g) override {
-    drawn_ = patch_.Read();
+    drawn_ = ReadPatch(state_);
     const auto area = getLocalBounds().toFloat();
 
     juce::ColourGradient sky(look::kNight, 0.0f, 0.0f, look::kPlum, 0.0f, area.getBottom(), false);
@@ -157,17 +157,12 @@ class Scene final : public juce::Component, private juce::Timer {
     g.setColour(look::kPeach);
     g.fillEllipse(juce::Rectangle<float>(2.0f * kSun, 2.0f * kSun)
                       .withCentre({area.getWidth() * CutoffPosition(),
-                                   area.getHeight() * (0.55f - 0.3f * drawn_.resonance)}));
+                                   area.getHeight() * (0.4f - 0.2f * drawn_.resonance)}));
 
-    g.setColour(look::kDusk.interpolatedWith(look::kPlum, 0.4f));
+    g.setColour(look::kHill);
     g.fillPath(FarHills());
     g.setColour(look::kNight);  // The ground the controls stand on.
     g.fillPath(NearHills());
-
-    g.setColour(look::kPaper);
-    g.setFont(look::Type(look::kTitleSize));
-    g.drawText("Monosynth", getLocalBounds().reduced(kMargin, kGap).removeFromTop(4 * kGrid),
-               juce::Justification::centredLeft, false);
   }
 
  private:
@@ -175,7 +170,7 @@ class Scene final : public juce::Component, private juce::Timer {
   static constexpr float kHighHz = 20000.0f;
 
   void timerCallback() override {
-    if (patch_.Read() != drawn_) repaint();
+    if (ReadPatch(state_) != drawn_) repaint();
   }
 
   float CutoffPosition() const {
@@ -224,11 +219,11 @@ class Scene final : public juce::Component, private juce::Timer {
       } else if ((t -= kHold) < release) {
         level = drawn_.sustain * (1.0f - ease(t / release));
       }
-      return 0.12f + 0.5f * level;
+      return 0.12f + 0.42f * level;
     });
   }
 
-  const PatchReader patch_;
+  const juce::AudioProcessorValueTreeState& state_;
   Patch drawn_;
 };
 

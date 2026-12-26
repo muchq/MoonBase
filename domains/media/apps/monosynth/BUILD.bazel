@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_juce//juce:defs.bzl", "juce_plugin")
 
@@ -47,20 +48,34 @@ juce_plugin(
     manufacturer_code = "MchQ",
     midi_input = True,
     plugin_code = "Mono",
-    visibility = ["//visibility:public"],
     deps = [
         ":typeface",
         ":voice",
     ],
 )
 
+# The macOS bundles, cross-compiled, so that a build of //... on Linux covers
+# them.
+platform_transition_filegroup(
+    name = "macos",
+    srcs = [
+        ":Monosynth_au",
+        ":Monosynth_vst3",
+    ],
+    target_platform = "@llvm//platforms:macos_aarch64",
+)
+
 cc_test(
     name = "processor_test",
     size = "small",
-    srcs = ["processor_test.cc"],
+    srcs = [
+        "parameters.h",
+        "processor_test.cc",
+    ],
     linkstatic = True,
     deps = [
         ":Monosynth_processor",
+        ":voice",
         "@googletest//:gtest_main",
     ],
 )

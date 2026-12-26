@@ -132,7 +132,8 @@ build:sanitizer --copt=-fno-optimize-sibling-calls
 build:sanitizer --test_timeout=120,600,1800,3600
 # Targets with a known finding that has an issue and no fix yet. Each one
 # carries the issue number at its tags= line; removing the tag is that
-# issue's acceptance test. Pass --test_tag_filters= to see them anyway.
+# issue's acceptance test. Pass --test_tag_filters= to see them anyway. The
+# tag also marks a test that cannot link here, with the reason beside it.
 test:sanitizer --test_tag_filters=-no-sanitize
 
 # The toolchain stages compiler-rt per sanitizer; a bare -fsanitize= copt

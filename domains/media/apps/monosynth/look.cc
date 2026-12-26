@@ -1,12 +1,10 @@
 #include "domains/media/apps/monosynth/look.h"
 
 namespace monosynth::look {
-juce::Font Type(float size) {
+juce::Font Type() {
   const juce::SharedResourcePointer<Inter> inter;
-  return juce::Font(juce::FontOptions(inter->typeface).withPointHeight(size));
+  return juce::Font(juce::FontOptions(inter->typeface).withPointHeight(kTextSize));
 }
-
-juce::Typeface::Ptr LookAndFeel::getTypefaceForFont(const juce::Font&) { return inter_->typeface; }
 
 void LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
                                    float position, float start_angle, float end_angle,

@@ -137,6 +137,35 @@ TEST_F(EditorTest, TheSceneFollowsTheSound) {
   EXPECT_TRUE(Same(Picture(scene), Picture(scene)));
 }
 
+// Counts repaint requests, which a component off screen drops.
+struct RepaintCounter final : juce::CachedComponentImage {
+  explicit RepaintCounter(int& count) : count_(count) {}
+  void paint(juce::Graphics&) override {}
+  bool invalidateAll() override { return ++count_ > 0; }
+  bool invalidate(const juce::Rectangle<int>&) override { return ++count_ > 0; }
+  void releaseResources() override {}
+  int& count_;
+};
+
+TEST_F(EditorTest, TheSceneRepaintsWhenTheSoundChanges) {
+  auto& scene = Find("scene");
+  Picture(scene);
+  int repaints = 0;
+  scene.setCachedComponentImage(new RepaintCounter(repaints));  // Takes ownership.
+  const auto run_timers = [&] {
+    for (int i = 0; i < 20 && repaints == 0; ++i) {
+      juce::Thread::sleep(20);
+      juce::Timer::callPendingTimersSynchronously();
+    }
+  };
+  repaints = 0;  // Attaching it counts as one.
+  run_timers();
+  EXPECT_EQ(repaints, 0);
+  Parameter("cutoff").setValueNotifyingHost(0.1f);
+  run_timers();
+  EXPECT_GT(repaints, 0);
+}
+
 TEST_F(EditorTest, ClosingWhileThePluginRunsIsSafe) {
   Close();
   Parameter("cutoff").setValueNotifyingHost(0.1f);
@@ -184,6 +213,27 @@ TEST_F(EditorTest, OnlyWhatThePlayerSetIsWarm) {
   }
 }
 
+TEST_F(EditorTest, NothingAroundTheControlsIsWarm) {
+  for (auto* component : Descendants())
+    if (dynamic_cast<juce::Slider*>(component) != nullptr)
+      Parameter(component->getComponentID()).setValueNotifyingHost(0.0f);
+  Find("scene").setVisible(false);
+  EXPECT_GT(WarmPixels(Picture(*editor)), 0);  // The selected wave.
+  for (const char* wave : {"Saw", "Square", "Triangle"}) Find(wave).setVisible(false);
+  EXPECT_EQ(WarmPixels(Picture(*editor)), 0);
+}
+
+TEST_F(EditorTest, TheSunIsAlwaysUp) {
+  Parameter("sustain").setValueNotifyingHost(1.0f);
+  for (float cutoff : {0.0f, 0.3f, 0.6f, 1.0f}) {
+    for (float resonance : {0.0f, 1.0f}) {
+      Parameter("cutoff").setValueNotifyingHost(cutoff);
+      Parameter("resonance").setValueNotifyingHost(resonance);
+      EXPECT_GT(WarmPixels(Picture(Find("scene"))), 400) << cutoff << " " << resonance;
+    }
+  }
+}
+
 TEST_F(EditorTest, TextIsReadable) {
   EXPECT_GE(Contrast(look::kPaper, look::kNight), 7.0f);
   EXPECT_GE(Contrast(look::kHaze, look::kNight), 4.5f);
@@ -191,11 +241,7 @@ TEST_F(EditorTest, TextIsReadable) {
 }
 
 TEST_F(EditorTest, TextIsTheBundledTypeface) {
-  EXPECT_EQ(look::Type(look::kTextSize).getTypefacePtr()->getName(), "Inter");
-  // JUCE's own widgets, tooltips and menus included, ask the look and feel.
-  EXPECT_EQ(
-      editor->getLookAndFeel().getTypefaceForFont(juce::Font(juce::FontOptions(12.0f)))->getName(),
-      "Inter");
+  EXPECT_EQ(look::Type().getTypefacePtr()->getName(), "Inter");
 }
 
 // Leaves pictures in the test's outputs, for a person to look at.

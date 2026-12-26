@@ -23,5 +23,5 @@ support and privacy policy.
 
 ## [Monosynth](apps/monosynth/README.md)
 
-A one-voice synth plug-in for music software: VST3 on Linux and macOS, Audio
+A one-voice synth plug-in for music software: VST3 on Linux x86_64 and macOS, Audio
 Unit on macOS. It shares TippyCasts' dusk colours.
