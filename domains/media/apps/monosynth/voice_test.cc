@@ -245,12 +245,20 @@ TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
   low.wave = Wave::kTriangle;
   low.cutoff_hz = 100.0f;
   const auto step = [&](auto change) {
-    Patch patch = low;
-    voice.Silence();
-    voice.NoteOn(45, 1.0f);
-    Render(patch, 0.2f);
-    change(patch);
-    return LargestStep(Render(patch, 0.005f));
+    // A click depends on where in the cycle the jump lands, so try eight places.
+    float largest = 0;
+    for (int eighth = 0; eighth < 8; ++eighth) {
+      Patch patch = low;
+      voice.Silence();
+      voice.NoteOn(45, 1.0f);
+      auto across = Render(patch, 0.2f + static_cast<float>(eighth) / (8 * 110.0f));
+      across.erase(across.begin(), across.end() - 1);  // The jump is right after this sample.
+      change(patch);
+      const auto after = Render(patch, 0.005f);
+      across.insert(across.end(), after.begin(), after.end());
+      largest = std::max(largest, LargestStep(across));
+    }
+    return largest;
   };
   const float steady = step([](Patch&) {});
   EXPECT_LT(step([](Patch& p) { p.level = 0.0f; }), steady + 0.01f);
