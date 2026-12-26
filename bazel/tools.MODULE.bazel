@@ -1,7 +1,6 @@
 # 0.8.26 links a nodeps dylib for every cc_library on macOS, and those links
 # fail on symbols from dependencies (hermeticbuild/hermetic-llvm#893).
 bazel_dep(name = "llvm", version = "0.8.25")
-bazel_dep(name = "bazel_lib", version = "3.2.2")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "platforms", version = "1.1.0")
 
@@ -23,6 +22,8 @@ osx.frameworks(names = [
     "Metal",
     # JUCE plug-ins (//domains/media/apps/monosynth): what its modules link,
     # and the frameworks whose headers those pull in.
+    "AVFAudio",
+    "AVFoundation",
     "Accelerate",
     "AppKit",
     "ApplicationServices",
@@ -36,6 +37,7 @@ osx.frameworks(names = [
     "CoreData",
     "CoreGraphics",
     "CoreImage",
+    "CoreMedia",
     "CoreMIDI",
     "CoreServices",
     "CoreText",
@@ -50,6 +52,7 @@ osx.frameworks(names = [
     "OpenGL",
     "PrintCore",
     "QuartzCore",
+    "ScreenCaptureKit",
     "Symbols",
     "UniformTypeIdentifiers",
     "UserNotifications",

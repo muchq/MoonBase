@@ -1,22 +1,25 @@
 # Monosynth
 
-A one-voice subtractive synth plug-in: VST3 on Linux x86_64 and macOS, Audio Unit
-on macOS. Nobody has loaded the macOS bundles on a Mac yet; CI only builds them.
- Built on JUCE 9 through [rules_juce](https://github.com/muchq/rules_juce).
+A one-voice subtractive synth plug-in: VST3 on Linux x86_64, VST3 and Audio Unit
+on macOS 26 or later with Apple silicon. Nobody has loaded the macOS bundles on a
+Mac yet; CI only builds them. Built on JUCE 9 through
+[rules_juce](https://github.com/muchq/rules_juce).
 
 ![The editor as it opens](docs/initial.png)
 ![A resonant square with a slower envelope](docs/resonant.png)
 
 ```sh
 bazel test //domains/media/apps/monosynth/...
-bazel build --remote_download_outputs=toplevel //domains/media/apps/monosynth:Monosynth_vst3
-bazel build --remote_download_outputs=toplevel //domains/media/apps/monosynth:Monosynth_au   # macOS
+bazel build --remote_download_outputs=toplevel //domains/media/apps/monosynth:Monosynth_vst3   # Linux
+bazel build --remote_download_outputs=toplevel //domains/media/apps/monosynth:macos            # both macOS bundles
 ```
 
-To play it, copy the bundle from `bazel-bin/domains/media/apps/monosynth/` to
-`~/.vst3` on Linux. On macOS the folders are `~/Library/Audio/Plug-Ins/VST3` and
-`~/Library/Audio/Plug-Ins/Components`, and the copy needs
-`chmod -R u+w` and `codesign --force --sign -` first.
+To play it, copy the bundle out of `bazel-bin/domains/media/apps/monosynth/`:
+
+- **Linux:** `Monosynth.vst3` to `~/.vst3`.
+- **macOS:** from `macos/`, `Monosynth.vst3` to `~/Library/Audio/Plug-Ins/VST3` and
+  `Monosynth.component` to `~/Library/Audio/Plug-Ins/Components`. Use `cp -RL`, then
+  `chmod -R u+w` and `codesign --force --sign -` on each copy.
 
 ## Sound
 
@@ -46,5 +49,15 @@ The editor test leaves pictures of the editor in its `test.outputs`.
 
 ## Licensing
 
-JUCE 9 is AGPL-3 or commercial, and it is linked in. Settle which applies before
-distributing a build. Inter is under the SIL Open Font License.
+Monosynth's own code is Apache-2.0, like the rest of this repo. JUCE is not:
+
+- **Our builds** use JUCE 9 under the free Starter tier of its
+  [commercial license](https://juce.com/legal/juce-9-licence/). For an individual
+  it allows up to $20,000 of revenue or funding from JUCE-based work in any 12
+  months. Past that, move to a paid tier or stop distributing.
+- **Your own builds** need your own choice: JUCE's commercial license or AGPL-3.
+- **No GPL or AGPL dependencies.** The commercial license forbids anything that
+  would put JUCE under terms like those.
+
+A released build also needs the notices for what is compiled in: Inter (SIL Open
+Font License) and JUCE's own dependencies, which its `JUCE.spdx.json` lists.
