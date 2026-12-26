@@ -175,6 +175,22 @@ git checkout -q "$FIRST"
 commit_file domains/games/apps/wordchains_ios/Sources/App.swift
 BASE=$(git rev-parse HEAD~2)
 expect true 'a visibility edit alongside a source change runs iOS tests'
+# A shared package's visibility decides whether the app can see its targets.
+write_shared() {
+  mkdir -p domains/games/libs/wordchain_race
+  printf '%s\n' "$@" > domains/games/libs/wordchain_race/BUILD.bazel
+  git add domains/games/libs/wordchain_race/BUILD.bazel
+  git -c core.hooksPath=/dev/null commit -qm "shared BUILD"
+}
+git checkout -q "$ROOT"
+write_shared '# Shared words.' 'exports_files(["common_words.txt"])'
+BASE=$(git rev-parse HEAD)
+write_shared '# Shared words.' 'exports_files(' '    ["common_words.txt"],' \
+  '    visibility = ["//domains/games/apps/wordchains_site:__pkg__"],' ')'
+expect true 'restricting a shared dependency runs iOS tests'
+git checkout -q "$BASE"
+write_shared '# Words the app and the site share.' 'exports_files(["common_words.txt"])'
+expect false 'a comment-only shared BUILD edit keeps iOS tests off'
 BASE=$ROOT
 git checkout -q "$ROOT"
 
