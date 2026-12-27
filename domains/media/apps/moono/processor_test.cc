@@ -50,13 +50,14 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
   juce::StringArray ids;
   for (auto* parameter : plugin->getParameters())
     ids.add(dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID());
-  EXPECT_EQ(ids.joinIntoString(" "),
-            "wave tune width sub_shape sub_octave sub_level glide glide_mode "
-            "filter_type filter_slope cutoff resonance filter_key_track filter_drive rate shape "
-            "attack decay sustain release level "
-            "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level lfo_sub_level "
-            "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level "
-            "envelope_sub_level");
+  EXPECT_EQ(
+      ids.joinIntoString(" "),
+      "wave tune width sub_shape sub_octave sub_level glide glide_mode "
+      "filter_type filter_slope cutoff resonance filter_key_track filter_drive rate shape sync "
+      "attack decay sustain release level "
+      "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level lfo_sub_level "
+      "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level "
+      "envelope_sub_level");
 }
 
 // An Audio Unit numbers its parameters in the order of their versions, so one
@@ -65,7 +66,11 @@ TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
     const bool later = id.contains("sub_") || id == "glide_mode";
-    const int version = id.startsWith("filter_") ? 4 : id == "shape" ? 3 : later ? 2 : 1;
+    const int version = id == "sync"               ? 5
+                        : id.startsWith("filter_") ? 4
+                        : id == "shape"            ? 3
+                        : later                    ? 2
+                                                   : 1;
     EXPECT_EQ(parameter->getVersionHint(), version) << id;
   }
 }
@@ -77,7 +82,7 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
       juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
   for (const char* id :
        {"sub_shape", "sub_octave", "sub_level", "glide_mode", "lfo_sub_level", "envelope_sub_level",
-        "shape", "filter_type", "filter_slope", "filter_key_track", "filter_drive"}) {
+        "shape", "sync", "filter_type", "filter_slope", "filter_key_track", "filter_drive"}) {
     auto* parameter = xml->getChildByAttribute("id", id);
     ASSERT_NE(parameter, nullptr) << id;
     xml->removeChildElement(parameter, true);
@@ -90,6 +95,7 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   EXPECT_EQ(Parameter("envelope_sub_level").getCurrentValueAsText(), "0%");
   EXPECT_EQ(Parameter("glide_mode").getCurrentValueAsText(), "Legato");
   EXPECT_EQ(Parameter("shape").getCurrentValueAsText(), "Triangle");
+  EXPECT_EQ(Parameter("sync").getCurrentValueAsText(), "Off");
   EXPECT_EQ(Parameter("filter_type").getCurrentValueAsText(), "Low-pass");
   EXPECT_EQ(Parameter("filter_slope").getCurrentValueAsText(), "12 dB/oct");
   EXPECT_EQ(Parameter("filter_key_track").getCurrentValueAsText(), "0%");
@@ -150,6 +156,7 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   set(id::kWidth, 0.8f);
   set(id::kRate, 4);
   set(id::kShape, 4);
+  set(id::kSync, 11);
   set(id::kAttack, 0.4f);
   set(id::kDecay, 0.5f);
   set(id::kSustain, 0.6f);
@@ -175,6 +182,7 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   EXPECT_NEAR(patch.pulse_width, 0.8f, 1e-3f);
   EXPECT_NEAR(patch.lfo_hz, 4, 1e-3f);
   EXPECT_EQ(patch.lfo_shape, LfoShape::kRandom);
+  EXPECT_EQ(patch.lfo_sync, 11);
   EXPECT_NEAR(patch.lfo.tune_semitones, 0.03f, 1e-3f);
   EXPECT_NEAR(patch.lfo.pulse_width, 0.06f, 1e-3f);
   EXPECT_NEAR(patch.lfo.cutoff_octaves, 0.09f, 1e-3f);
@@ -202,6 +210,7 @@ TEST_F(ProcessorTest, ValuesReadInTheirUnits) {
   EXPECT_EQ(reads("wave", 1), "Pulse");
   EXPECT_EQ(reads("sub_shape", 0), "Square");
   EXPECT_EQ(reads("shape", 4), "Sample & Hold");
+  EXPECT_EQ(reads("sync", 11), "1/8");
   for (int i = 0; i < 4; ++i)
     EXPECT_EQ(reads("filter_type", static_cast<float>(i)),
               (std::array{"Low-pass", "High-pass", "Band-pass", "Notch"}[static_cast<size_t>(i)]));

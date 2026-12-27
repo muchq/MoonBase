@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include "domains/media/libs/audio/dsp/song.h"
+
 namespace audio {
 namespace {
 
@@ -82,6 +84,12 @@ std::unique_ptr<juce::RangedAudioParameter> Choice(const juce::String& id, const
                                                    int version) {
   return std::make_unique<juce::AudioParameterChoice>(juce::ParameterID(id, version), name, choices,
                                                       initial);
+}
+
+std::unique_ptr<juce::RangedAudioParameter> Sync(const juce::String& id, int initial, int version) {
+  juce::StringArray names;
+  for (const auto& length : kNoteLengths) names.add(length.name);
+  return Choice(id, "LFO Sync", names, initial, version);
 }
 
 juce::NormalisableRange<float> Ratios(float low, float high) {

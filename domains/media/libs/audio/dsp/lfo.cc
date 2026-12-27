@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 #include "domains/media/libs/audio/dsp/oscillator.h"
 
@@ -32,11 +33,40 @@ float Lfo::Draw() {
   return 2.0f * static_cast<float>(random_()) / kMost - 1.0f;
 }
 
+// Picked by the cycle, so that a bounce gets the levels you heard.
+void Lfo::HoldTheSongs() {
+  // SplitMix64's mixer: neighbours come out unalike.
+  auto bits = static_cast<std::uint64_t>(cycle_) * 0x9e3779b97f4a7c15u;
+  bits = (bits ^ (bits >> 30)) * 0xbf58476d1ce4e5b9u;
+  bits = (bits ^ (bits >> 27)) * 0x94d049bb133111ebu;
+  bits ^= bits >> 31;
+  held_ = static_cast<float>(static_cast<double>(bits >> 32) / 0x1p31 - 1.0);
+}
+
+void Lfo::Follow(const Song& song, int length) {
+  if (length == 0) {
+    synced_hz_.reset();
+    return;
+  }
+  const double quarters = kNoteLengths[static_cast<size_t>(length)].In(song);
+  synced_hz_ = song.bpm / 60.0 / quarters;
+  if (!song.position) return;
+  const double cycles = *song.position / quarters;
+  cycle_ = static_cast<std::int64_t>(std::floor(cycles));
+  phase_ = cycles - std::floor(cycles);
+  HoldTheSongs();
+}
+
 float Lfo::Next(LfoShape shape, float hz, float sample_rate, float smoothing) {
-  phase_ += static_cast<double>(hz) / static_cast<double>(sample_rate);
+  phase_ += synced_hz_.value_or(static_cast<double>(hz)) / static_cast<double>(sample_rate);
   if (phase_ >= 1.0) {
     phase_ -= 1.0;
-    held_ = Draw();
+    ++cycle_;
+    if (synced_hz_) {
+      HoldTheSongs();
+    } else {
+      held_ = Draw();
+    }
   }
   const float level = Swing(shape, phase(), held_);
   // No slope moves this far in a sample, so it is a jump. The rest is untouched.

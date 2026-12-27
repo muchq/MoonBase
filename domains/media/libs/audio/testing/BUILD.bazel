@@ -22,6 +22,14 @@ cc_library(
 )
 
 cc_library(
+    name = "play_head",
+    testonly = True,
+    hdrs = ["play_head.h"],
+    visibility = ["//domains/media:__subpackages__"],
+    deps = ["@rules_juce//juce:processors"],
+)
+
+cc_library(
     name = "plugin",
     testonly = True,
     hdrs = [
@@ -31,6 +39,7 @@ cc_library(
     visibility = ["//domains/media:__subpackages__"],
     deps = [
         ":contrast",
+        ":play_head",
         "//domains/media/libs/audio/ui",
         "@googletest//:gtest",
         "@rules_juce//juce:processors",

@@ -9,6 +9,7 @@
 #include "domains/media/libs/audio/dsp/note_stack.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
+#include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/routing/routing.h"
 
 // The synth engine: an oscillator and its sub, a filter and an envelope. No
@@ -26,6 +27,8 @@ class Voice {
   void ReleaseAll();
   void Silence();
   void Bend(float semitones) { bend_semitones_ = semitones; }
+  // Call as each block starts, for an LFO that keeps to the song.
+  void Follow(const audio::Song& song, int lfo_sync) { lfo_.Follow(song, lfo_sync); }
 
   // The next sample, always within +/- 1.
   float Next(const Patch& patch);

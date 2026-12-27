@@ -5,6 +5,8 @@
 #include <memory>
 #include <vector>
 
+#include "domains/media/libs/audio/testing/play_head.h"
+
 // The linker sends every call to malloc and its kin through these: see
 // synth.bzl.
 namespace {
@@ -70,6 +72,9 @@ TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   juce::AudioBuffer<float> audio(2, 512);
   const std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
   plugin->prepareToPlay(48000, 512);
+  PlayHead host;
+  host.Play(150.0, 3.0);
+  plugin->setPlayHead(&host);
   const auto play = [&] {
     EXPECT_EQ(AllocationsIn([&] { plugin->processBlock(audio, midi); }), 0);
     EXPECT_EQ(AllocationsIn([&] { plugin->processBlockBypassed(audio, midi); }), 0);

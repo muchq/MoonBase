@@ -13,6 +13,7 @@
 namespace polymoon {
 namespace {
 
+using audio::kNoteLengths;
 using ProcessorTest = audio::testing::PluginTest;
 constexpr int kRate = audio::testing::kRate;
 
@@ -110,6 +111,20 @@ TEST_F(SoundsTest, EachSetsOnlyRealParametersWithinTheirRange) {
       EXPECT_LE(value, range.end) << sound.name << " " << id;
     }
   }
+}
+
+// Where one keeps to the song, its own rate is right for 174 BPM, to go back to.
+TEST_F(SoundsTest, AWobbleKeepsToTheSong) {
+  juce::StringArray synced;
+  for (const auto& sound : FactorySounds()) {
+    LoadSound(sound.name);
+    const Patch patch = PatchReader(state).Read();
+    if (patch.lfo_sync == 0) continue;
+    synced.add(sound.name);
+    const double quarters = kNoteLengths[static_cast<size_t>(patch.lfo_sync)].In({});
+    EXPECT_NEAR(174.0 / 60.0 / quarters, static_cast<double>(patch.lfo_hz), 0.01) << sound.name;
+  }
+  EXPECT_EQ(synced.joinIntoString(", "), "Neuro Bass, Growl Bass, Neuro Lead");
 }
 
 // Loud enough to hear and quiet enough to play a chord on, whichever you step to.

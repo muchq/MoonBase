@@ -64,6 +64,7 @@ struct Patch {
   float velocity = 0.7f;    // How much softer a soft note is, 0..1.
   float lfo_hz = 0.6f;
   LfoShape lfo_shape = LfoShape::kTriangle;
+  int lfo_sync = 0;  // Which of kNoteLengths it lasts, or 0 for lfo_hz.
   Contour loudness;  // The first envelope, which always shapes the loudness.
   Contour second;
   // The LFO swings each way from where a control is set. An envelope moves it one
@@ -96,6 +97,7 @@ inline constexpr char kSpread[] = "spread";
 inline constexpr char kStereo[] = "stereo";
 inline constexpr char kRate[] = "rate";
 inline constexpr char kShape[] = "shape";
+inline constexpr char kSync[] = "sync";
 inline constexpr char kAttack[] = "attack";
 inline constexpr char kDecay[] = "decay";
 inline constexpr char kSustain[] = "sustain";

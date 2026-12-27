@@ -16,7 +16,6 @@ using audio::Picker;
 using audio::Response;
 using audio::Slide;
 using audio::SourceView;
-using audio::Steps;
 using audio::Words;
 using audio::look::kGrid;
 
@@ -65,14 +64,9 @@ class Editor final : private HoldsArt, public audio::Editor {
                        {Response(FilterType::kLowPass), Response(FilterType::kHighPass),
                         Response(FilterType::kBandPass), Response(FilterType::kNotch)}));
 
-    auto lfo = Knobs({id::kRate});
-    lfo.insert(lfo.begin(),
-               Drop(id::kShape, 16 * kGrid,
-                    {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
-                     Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}));
-
     AddRow(Titled("Oscillator", std::move(oscillator)), Titled("Sub", std::move(sub)),
-           Titled("Glide", std::move(glide)), Moving(kLfo.index, std::move(lfo)));
+           Titled("Glide", std::move(glide)),
+           Moving(kLfo.index, Swings(id::kShape, id::kSync, id::kRate)));
     AddRow(Titled("Filter", std::move(filter)),
            Moving(kEnvelope.index, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease})),
            Titled("Output", Knobs({id::kLevel})));

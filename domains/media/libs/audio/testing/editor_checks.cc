@@ -121,6 +121,27 @@ TEST_F(EditorTest, ADropdownShowsItsChoiceInBlue) {
   }
 }
 
+TEST_F(EditorTest, ADropdownHasRoomForEachReading) {
+  for (const auto& id : Dropdowns())
+    for (const auto& name : Parameter(id).getAllValueStrings())
+      EXPECT_LE(juce::GlyphArrangement::getStringWidth(juce::Font(look::Type()), name),
+                static_cast<float>(Find(id).getWidth()))
+          << id << " " << name;
+}
+
+TEST_F(EditorTest, ASyncedLfoHasNoUseForItsRate) {
+  const auto ids = Dropdowns();
+  if (std::ranges::find(ids, juce::String("sync")) == ids.end()) GTEST_SKIP() << "no LFO";
+  auto& rate = *Find("rate").getParentComponent();
+  Parameter("rate").setValueNotifyingHost(0.7f);
+  const auto blue = [&] { return Pixels(Picture(rate), look::kBlue); };
+  EXPECT_GT(blue(), 50);
+  Parameter("sync").setValueNotifyingHost(0.5f);
+  EXPECT_EQ(blue(), 0);
+  Parameter("sync").setValueNotifyingHost(0.0f);
+  EXPECT_GT(blue(), 50);
+}
+
 TEST_F(EditorTest, ADropdownOpensItsMenuInsideTheWindow) {
   if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
     GTEST_SKIP() << "JUCE needs a screen to place a menu: run this under xvfb-run";

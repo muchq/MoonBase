@@ -51,6 +51,9 @@ std::unique_ptr<juce::RangedAudioParameter> Choice(const juce::String& id, const
                                                    const juce::StringArray& choices, int initial,
                                                    int version = 1);
 
+// Which of kNoteLengths an LFO keeps to.
+std::unique_ptr<juce::RangedAudioParameter> Sync(const juce::String& id, int initial, int version);
+
 }  // namespace audio
 
 #endif

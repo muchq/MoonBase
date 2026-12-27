@@ -66,6 +66,16 @@ The LFO is a triangle, square, rising saw, falling saw, or sample and hold, whic
 picks a random level each cycle. The levels come in the same order each time Moono
 loads.
 
+**Sync** ties the LFO to the host's tempo: a cycle lasts from 4 bars down to a 1/32
+triplet, and Rate goes gray.
+
+- While the song plays, its position alone says where the LFO is. A wobble lands in
+  the same place each time, wherever you start from, and so do the random levels.
+- While it is stopped, the LFO runs on at the song's tempo.
+- A host that gives no tempo leaves it at the last one, or 120 BPM.
+- Bars are counted from the start of the song in the time signature of the moment, so
+  after a change of signature a synced cycle may not start on a bar line.
+
 For pulse-width modulation in the style of the SH-101, choose the pulse: the LFO
 starts out on Pulse Width. Send the envelope there instead for its other mode.
 

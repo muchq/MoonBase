@@ -52,6 +52,7 @@ struct Patch {
   float level = 0.5f;  // Linear gain, 0..1.
   float lfo_hz = 0.6f;
   LfoShape lfo_shape = LfoShape::kTriangle;
+  int lfo_sync = 0;  // Which of kNoteLengths it lasts, or 0 for lfo_hz.
   // The LFO swings each way from where a control is set. The envelope moves it
   // one way, and always shapes the loudness as well.
   Depths lfo{.pulse_width = 0.2f};
@@ -83,6 +84,7 @@ inline constexpr char kRelease[] = "release";
 inline constexpr char kLevel[] = "level";
 inline constexpr char kRate[] = "rate";
 inline constexpr char kShape[] = "shape";
+inline constexpr char kSync[] = "sync";
 }  // namespace id
 
 using Source = audio::Source<Patch, Depths>;

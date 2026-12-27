@@ -52,6 +52,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Choice(id::kShape, "LFO Shape",
                     {"Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"},
                     static_cast<int>(initial.lfo_shape), 3),
+      audio::Sync(id::kSync, initial.lfo_sync, 5),
       audio::Float(id::kAttack, "Attack", {0.001f, 5.0f, 0.2f}, initial.attack_s, audio::kSeconds),
       audio::Float(id::kDecay, "Decay", {0.005f, 5.0f, 0.4f}, initial.decay_s, audio::kSeconds),
       audio::Float(id::kSustain, "Sustain", {0.0f, 1.0f, 0.5f}, initial.sustain, audio::kPercent),
@@ -72,6 +73,7 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
       filter_type_(state.getRawParameterValue(id::kFilterType)),
       filter_slope_(state.getRawParameterValue(id::kFilterSlope)),
       shape_(state.getRawParameterValue(id::kShape)),
+      sync_(state.getRawParameterValue(id::kSync)),
       level_(state.getRawParameterValue(id::kLevel)),
       controls_{{{state.getRawParameterValue(id::kTune), &Patch::tune_semitones},
                  {state.getRawParameterValue(id::kWidth), &Patch::pulse_width},
@@ -97,7 +99,8 @@ Patch PatchReader::Read() const {
               .filter_type = static_cast<FilterType>(choice(filter_type_)),
               .filter_slope = static_cast<FilterSlope>(choice(filter_slope_)),
               .level = juce::Decibels::decibelsToGain(level_->load(), audio::kSilentDb),
-              .lfo_shape = static_cast<LfoShape>(choice(shape_))};
+              .lfo_shape = static_cast<LfoShape>(choice(shape_)),
+              .lfo_sync = choice(sync_)};
   for (const auto& [value, control] : controls_) patch.*control = value->load();
   depths_.Read(patch);
   return patch;

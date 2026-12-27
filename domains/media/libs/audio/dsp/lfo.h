@@ -2,7 +2,10 @@
 #define DOMAINS_MEDIA_LIBS_AUDIO_DSP_LFO_H
 
 #include <cstdint>
+#include <optional>
 #include <random>
+
+#include "domains/media/libs/audio/dsp/song.h"
 
 namespace audio {
 
@@ -16,13 +19,21 @@ class Lfo {
   // no shape clicks.
   float Next(LfoShape shape, float hz, float sample_rate, float smoothing);
 
+  // Keeps time with a song from the next sample on: a cycle lasts one of
+  // kNoteLengths, whatever `hz` says. While the song plays, its position alone says
+  // where the LFO is. The first length lets go.
+  void Follow(const Song& song, int length);
+
   // Where it is in its cycle, 0..1.
   float phase() const { return static_cast<float>(phase_); }
 
  private:
   float Draw();
+  void HoldTheSongs();
 
-  double phase_ = 0.0;                      // A float loses time at slow rates.
+  double phase_ = 0.0;      // A float loses time at slow rates.
+  std::int64_t cycle_ = 0;  // Since the start of the song.
+  std::optional<double> synced_hz_;
   std::minstd_rand random_{1'000'000'007};  // A small seed starts with small numbers.
   float held_ = Draw();                     // What the random shape is at.
   float last_ = 0.0f;                       // Where the shape was, jumps and all.

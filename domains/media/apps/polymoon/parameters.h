@@ -32,6 +32,7 @@ class PatchReader {
   Value filter_type_;
   Value filter_slope_;
   Value shape_;
+  Value sync_;
   Value level_;
   std::array<std::pair<Value, float Patch::*>, 14> controls_;
   Contours loudness_;
