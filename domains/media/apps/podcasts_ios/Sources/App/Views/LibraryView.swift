@@ -23,6 +23,7 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack {
+            let _ = RedrawLog.note("LibraryView")
             let layout = model.libraryLayout
             // What the tab bar holds isn't repeated in the menu.
             let tabs = model.tabs
@@ -86,7 +87,10 @@ struct LibraryView: View {
                     Button(tab == .transcripts ? "Search Transcripts" : tab.title,
                            systemImage: tab.systemImage) { shortcut = tab }
                 }
-                Button("New Folder", systemImage: "folder.badge.plus") { model.requestNewFolder() }
+                Button("New Folder", systemImage: "folder.badge.plus") {
+                    RedrawLog.note("New Folder pressed")
+                    model.requestNewFolder()
+                }
                 Button("Sort Folders A–Z", systemImage: "arrow.up.arrow.down") { model.sortFoldersAlphabetically() }
                 Button("Sort Unfiled A–Z", systemImage: "arrow.up.arrow.down") {
                     model.sortPodcastsAlphabetically(in: nil)
@@ -149,6 +153,7 @@ private struct LibraryShelf: View {
     @FocusState.Binding var searchFocused: Bool
 
     var body: some View {
+        let _ = RedrawLog.note("LibraryShelf")
         let shelf = model.shelf
         let layout = model.libraryLayout
         let searching = SearchInput(query) != nil

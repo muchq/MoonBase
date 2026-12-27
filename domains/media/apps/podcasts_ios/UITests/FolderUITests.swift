@@ -332,6 +332,7 @@ final class FolderUITests: XCTestCase {
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
         app.launchArguments = ["-demo", "-noAnimations"] + extra
+        logRedraws(of: app)
         app.launch()
         return app
     }
