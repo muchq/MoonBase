@@ -20,6 +20,8 @@ struct FilterSettings {
   FilterSlope slope = FilterSlope::k12;
   float cutoff_hz = 1000.0f;
   float resonance = 0.0f;  // 0..1
+
+  bool operator==(const FilterSettings&) const = default;
 };
 
 // Two-pole state-variable stages in a row.

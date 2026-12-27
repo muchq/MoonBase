@@ -117,6 +117,7 @@ void Editor::Add(std::vector<std::unique_ptr<Section>> row) {
     x += section->getWidth() + kMargin;
     sections_.push_back(std::move(section));
   }
+  if (!sections_.empty()) row_ends_.push_back(sections_.back().get());
   right_ = std::max(right_, x);
   bottom_ += kSectionHeight + kMargin;
 }
@@ -124,16 +125,18 @@ void Editor::Add(std::vector<std::unique_ptr<Section>> row) {
 void Editor::Finish(juce::Component& window) {
   window_ = &window;
   addAndMakeVisible(window);
-  setSize(std::max(right_, presets_.getWidth() + 2 * kMargin),
-          bottom_ - kMargin + kGrid + kTextRow + kGrid);
+  const int width = std::max(right_, presets_.getWidth() + 2 * kMargin);
+  for (Section* last : row_ends_) last->setSize(width - kMargin - last->getX(), last->getHeight());
+  setSize(width, bottom_ - kMargin + kGrid + kTextRow + kGrid);
 }
 
 void Editor::Hint(const juce::String& text) {
   juce::StringArray names;
   for (const auto& source : sources_) names.add(source.name);
-  const auto rest = names.isEmpty()
-                        ? juce::String()
-                        : "Drag " + names.joinIntoString(" or ") + " onto a knob to move it";
+  const auto rest = names.isEmpty() ? juce::String()
+                                    : "Drag " + names.joinIntoString(", ", 0, names.size() - 1) +
+                                          (names.size() > 1 ? " or " : "") +
+                                          names[names.size() - 1] + " onto a knob to move it";
   hint_.setText(text.isNotEmpty() ? text : rest, juce::dontSendNotification);
 }
 

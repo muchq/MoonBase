@@ -1,6 +1,7 @@
 #include "domains/media/apps/moono/voice.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace moono {
@@ -80,8 +81,9 @@ float Voice::Next(const Patch& patch) {
 
   const float envelope =
       envelope_.Next({patch.attack_s, patch.decay_s, patch.sustain, patch.release_s}, sample_rate_);
-  modulation_.Next(patch, {lfo, envelope}, smoothing_);  // In the order of kSources.
-  const auto moved = [&](float Depths::*depth) { return modulation_.Of(depth); };
+  const std::array levels{lfo, envelope};  // In the order of kSources.
+  modulation_.Follow(patch, smoothing_);
+  const auto moved = [&](float Depths::*depth) { return modulation_.Of(depth, levels); };
 
   glide_ -= Approach(patch.glide_s, 0.01f, sample_rate_) * glide_;
   const float note = pitch_ + glide_ + bend_semitones_ +

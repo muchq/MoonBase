@@ -151,9 +151,9 @@ class Processor final : public audio::Instrument {
     if (envelope_.idle()) return 0.0f;
     const float strike =
         envelope_.Next({0.002f, patch_.decay_s, 0.5f, patch_.decay_s}, sample_rate_);
-    modulation_.Next(patch_, {strike}, smoothing_);
+    modulation_.Follow(patch_, smoothing_);
     const float pitch =
-        static_cast<float>(note_) + bend_ + patch_.pitch + modulation_.Of(&Depths::pitch);
+        static_cast<float>(note_) + bend_ + patch_.pitch + modulation_.Of(&Depths::pitch, {strike});
     const float hz = 440.0f * std::exp2((pitch - 69.0f) / 12.0f);
     return std::tanh(oscillator_.Next(patch_.wave, std::min(hz / sample_rate_, 0.5f), 0.5f)) *
            strike * gain_.Next(patch_.level * velocity_, smoothing_);

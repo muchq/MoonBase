@@ -49,9 +49,8 @@ class Modulation {
     for (const auto& source : kSources) depths_[source.index] = patch.*source.depths;
   }
 
-  // The next sample, with each source at its level.
-  void Next(const Patch& patch, const Levels& levels, float coefficient) {
-    levels_ = levels;
+  // Once a sample.
+  void Follow(const Patch& patch, float coefficient) {
     for (const auto& source : kSources) {
       for (const auto& route : kRoutes) {
         float& depth = depths_[source.index].*route.depth;
@@ -60,15 +59,16 @@ class Modulation {
     }
   }
 
-  float Of(float Depths::*control) const {
+  // With each source at its level. Voices that share this can each have their own
+  // levels: one envelope a voice, say, and an LFO that is the same for all.
+  float Of(float Depths::*control, const Levels& levels) const {
     float moved = 0.0f;
-    for (size_t i = 0; i < kSources.size(); ++i) moved += levels_[i] * depths_[i].*control;
+    for (size_t i = 0; i < kSources.size(); ++i) moved += levels[i] * depths_[i].*control;
     return moved;
   }
 
  private:
   std::array<Depths, kSources.size()> depths_{};
-  Levels levels_{};
 };
 
 }  // namespace audio

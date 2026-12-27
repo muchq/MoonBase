@@ -64,6 +64,9 @@ TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   midi.addEvent(juce::MidiMessage::createSysExMessage(dump.data(), 1000), 200);
   midi.addEvent(juce::MidiMessage::pitchWheel(1, 0), 250);
   midi.addEvent(juce::MidiMessage::noteOff(1, 60), 300);
+  // More than a synth has voices for.
+  for (int note = 30; note < 90; ++note)
+    midi.addEvent(juce::MidiMessage::noteOn(1, note, juce::uint8{100}), 310);
   juce::AudioBuffer<float> audio(2, 512);
   const std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
   plugin->prepareToPlay(48000, 512);

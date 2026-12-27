@@ -1,5 +1,4 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
-load("@rules_juce//juce:defs.bzl", "juce_binary_data")
 load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
 
 cc_library(
@@ -28,18 +27,9 @@ cc_test(
     ],
 )
 
-juce_binary_data(
-    name = "MoonoAssets",
-    srcs = [
-        "//domains/media/apps/podcasts_ios:Sources/Resources/SpaceDay.jpg",
-        "//domains/media/apps/podcasts_ios:Sources/Resources/SpacePlanet.png",
-    ],
-)
-
 synth_plugin(
     name = "Moono",
     srcs = [
-        "art.cc",
         "editor.cc",
         "editor.h",
         "factory_sounds.cc",
@@ -47,18 +37,17 @@ synth_plugin(
         "processor.cc",
     ],
     hdrs = [
-        "art.h",
         "factory_sounds.h",
         "parameters.h",
     ],
     plugin_code = "Moon",
     deps = [
-        ":MoonoAssets",
         ":voice",
         "//domains/media/libs/audio/dsp",
         "//domains/media/libs/audio/plugin",
         "//domains/media/libs/audio/presets",
         "//domains/media/libs/audio/ui",
+        "//domains/media/libs/audio/ui:space",
     ],
 )
 

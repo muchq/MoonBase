@@ -16,13 +16,13 @@ swift_library(
     target_compatible_with = ["@platforms//os:ios"],
 )
 
-# Moono wears Deep Space too.
+# Some of the synths wear Deep Space too.
 exports_files(
     [
         "Sources/Resources/SpaceDay.jpg",
         "Sources/Resources/SpacePlanet.png",
     ],
-    visibility = ["//domains/media/apps/moono:__pkg__"],
+    visibility = ["//domains/media/libs/audio/ui:__pkg__"],
 )
 
 swift_library(

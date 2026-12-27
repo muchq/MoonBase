@@ -1,25 +1,28 @@
 # Audio
 
-What the plug-ins share. [Moono](../../apps/moono/README.md) is the first to use it,
-and [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
+What [Moono](../../apps/moono/README.md) and [Polymoon](../../apps/polymoon/README.md)
+share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
 - **`dsp`**: oscillator, filter, drive, envelope, LFO, smoothing, and the stack of held
   keys. No allocation and no locks, so all of it can run on the audio thread.
 - **`routing`**: what can move what, and how the depths add up. Each synth supplies
-  its own tables of sources and controls.
+  its own tables of sources and controls. The depths are shared by every voice, and
+  a voice brings the levels of its own sources.
 - **`presets`**: a plug-in's built-in sounds and the player's own, a file each, and
   which one a project came from. Uses JUCE.
 - **`plugin`**: `Instrument`, the side of a synth that faces the host, and parameters
   that read well, including one for every route. Uses JUCE.
-- **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards, source handles
-  to drag, the preset bar, and the look they share. Uses JUCE.
+- **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards,
+  source handles to drag, the preset bar, and the look they share. `ui:space` adds
+  the sky, for the synths that wear it. Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every synth has to pass.
 
 ## Making a synth
 
 `example` is the smallest whole one. It has three parts:
 
-1. A processor derived from `Instrument`, which fills in notes and rendering.
+1. A processor derived from `Instrument`, which fills in notes and rendering, in
+   stereo if it wants.
 2. An editor derived from `audio::Editor`, which brings its picture, a colour for
    each source, and rows of controls. The palette is the same for all of them.
 3. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3` and `<name>_macos`,

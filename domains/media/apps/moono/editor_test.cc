@@ -11,15 +11,17 @@
 #include <utility>
 #include <vector>
 
-#include "domains/media/apps/moono/art.h"
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
 #include "domains/media/libs/audio/ui/preset_bar.h"
+#include "domains/media/libs/audio/ui/space.h"
 
 namespace moono {
 namespace {
 
 namespace look = audio::look;
+using audio::kEnvelopeColour;
+using audio::kLfoColour;
 using audio::PresetBar;
 
 using audio::testing::EditorTest;
@@ -86,12 +88,6 @@ TEST_F(EditorTest, TheMoonRepaintsOnlyItsOrbit) {
       juce::Timer::callPendingTimersSynchronously();
     }
   };
-  // The new rate repaints everything, once.
-  const auto settled = std::make_shared<RepaintRecorder::Areas>();
-  scene.setCachedComponentImage(new RepaintRecorder(scene.getLocalBounds(), settled));
-  settled->clear();
-  run_timers_until_repainted(*settled);
-  scene.setCachedComponentImage(nullptr);
   auto before = Picture(scene, 2.0f);
   for (int step = 0; step < 12; ++step) {  // Once round.
     const auto repaints = std::make_shared<RepaintRecorder::Areas>();
@@ -318,13 +314,6 @@ TEST_F(PresetBarTest, TheNameOpensTheMenuInsideTheWindow) {
 }
 
 // The visual language, as README.md states it.
-
-TEST_F(EditorTest, BothRowsFillTheWidth) {
-  for (const char* last : {"rate", "level"}) {
-    auto& card = *Find(last).getParentComponent()->getParentComponent();
-    EXPECT_EQ(card.getRight(), editor->getWidth() - 2 * look::kGrid) << last;
-  }
-}
 
 TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
   for (const char* id : {"glide", "sub_level", "filter_key_track", "filter_drive", "rate", "attack",

@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -131,6 +133,28 @@ TEST_F(EditorTest, EverythingSitsOnTheGrid) {
     for (auto* sibling : component->getParentComponent()->getChildren())
       EXPECT_TRUE(sibling == component || !sibling->getBounds().intersects(component->getBounds()))
           << component->getComponentID() << " overlaps " << sibling->getComponentID();
+  }
+}
+
+TEST_F(EditorTest, EveryRowEndsAtTheRightEdge) {
+  std::map<int, int> ends;  // By each row's top.
+  for (auto* child : editor->getChildren())
+    if (dynamic_cast<Section*>(child) != nullptr)
+      ends[child->getY()] = std::max(ends[child->getY()], child->getRight());
+  EXPECT_FALSE(ends.empty());
+  for (const auto& [top, right] : ends)
+    EXPECT_EQ(right, editor->getWidth() - 2 * look::kGrid) << top;
+}
+
+TEST_F(EditorTest, SourcesHaveRoomForTheirNames) {
+  for (auto* component : Descendants()) {
+    const auto* handle = dynamic_cast<SourceHandle*>(component);
+    if (handle == nullptr) continue;
+    const float text =
+        juce::GlyphArrangement::getStringWidth(juce::Font(look::Type()), handle->source().name);
+    // The mark before it, and as much room after it as before the mark.
+    EXPECT_GE(static_cast<float>(handle->getWidth()), 2.5f * look::kGrid + text + look::kGrid)
+        << handle->source().name;
   }
 }
 

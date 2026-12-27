@@ -76,7 +76,8 @@ class Editor : public juce::AudioProcessorEditor {
   juce::Label hint_;
   std::vector<Knob*> knobs_;
   std::vector<std::unique_ptr<Section>> sections_;
-  int right_ = 0;  // Of the widest row, and below the last.
+  std::vector<Section*> row_ends_;  // Finish widens these to line up.
+  int right_ = 0;                   // Of the widest row, and below the last.
   int bottom_;
 };
 
