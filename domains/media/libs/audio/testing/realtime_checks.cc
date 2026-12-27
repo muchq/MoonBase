@@ -6,7 +6,7 @@
 #include <vector>
 
 // The linker sends every call to malloc and its kin through these: see
-// BUILD.bazel.
+// synth.bzl.
 namespace {
 thread_local bool counting = false;
 thread_local int allocations = 0;
@@ -35,7 +35,7 @@ void* __wrap_realloc(void* old, size_t size) {
 }
 }
 
-namespace moono {
+namespace audio::testing {
 namespace {
 
 int AllocationsIn(const auto& work) {
@@ -57,13 +57,6 @@ TEST(RealtimeTest, TheCounterCounts) {
 // An allocation can wait on a lock, and so drop the sound.
 TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   const juce::ScopedJuceInitialiser_GUI juce;
-  const std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
-  // A random LFO, drawing a level in most blocks.
-  for (auto* parameter : plugin->getParameters())
-    if (parameter->getName(32) == "LFO Shape" || parameter->getName(32) == "Rate")
-      parameter->setValueNotifyingHost(1.0f);
-  plugin->prepareToPlay(48000, 512);
-  juce::AudioBuffer<float> audio(2, 512);
   const std::vector<juce::uint8> dump(1000, 1);
   juce::MidiBuffer midi;
   midi.addEvent(juce::MidiMessage::createSysExMessage(dump.data(), 1000), 0);
@@ -71,14 +64,24 @@ TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   midi.addEvent(juce::MidiMessage::createSysExMessage(dump.data(), 1000), 200);
   midi.addEvent(juce::MidiMessage::pitchWheel(1, 0), 250);
   midi.addEvent(juce::MidiMessage::noteOff(1, 60), 300);
-  EXPECT_EQ(AllocationsIn([&] { plugin->processBlock(audio, midi); }), 0);
-  EXPECT_EQ(AllocationsIn([&] { plugin->processBlockBypassed(audio, midi); }), 0);
-
+  juce::AudioBuffer<float> audio(2, 512);
+  const std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
+  plugin->prepareToPlay(48000, 512);
+  const auto play = [&] {
+    EXPECT_EQ(AllocationsIn([&] { plugin->processBlock(audio, midi); }), 0);
+    EXPECT_EQ(AllocationsIn([&] { plugin->processBlockBypassed(audio, midi); }), 0);
+  };
+  play();
   // The notes between the dumps still land where they should.
   plugin->reset();
   plugin->processBlock(audio, midi);
   EXPECT_EQ(audio.getMagnitude(0, 100), 0.0f);
   EXPECT_GT(audio.getMagnitude(100, 200), 0.01f);
+
+  for (float setting : {0.0f, 0.5f, 1.0f}) {
+    for (auto* parameter : plugin->getParameters()) parameter->setValueNotifyingHost(setting);
+    play();
+  }
 }
 
 // Several instances are often open at once.
@@ -97,4 +100,4 @@ TEST(MemoryTest, EditorsShareTheirPictures) {
 }
 
 }  // namespace
-}  // namespace moono
+}  // namespace audio::testing

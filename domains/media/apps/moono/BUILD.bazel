@@ -1,6 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
-load("@rules_juce//juce:defs.bzl", "juce_binary_data", "juce_plugin")
-load(":macos.bzl", "macos_bundles")
+load("@rules_juce//juce:defs.bzl", "juce_binary_data")
+load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
 
 cc_library(
     name = "voice",
@@ -36,9 +36,7 @@ juce_binary_data(
     ],
 )
 
-# Hosts find the plug-in in saved sessions by these codes, whatever its name:
-# never change them.
-juce_plugin(
+synth_plugin(
     name = "Moono",
     srcs = [
         "art.cc",
@@ -53,11 +51,6 @@ juce_plugin(
         "factory_sounds.h",
         "parameters.h",
     ],
-    bundle_id = "com.muchq.moono",
-    is_synth = True,
-    manufacturer = "MuchQ",
-    manufacturer_code = "MchQ",
-    midi_input = True,
     plugin_code = "Moon",
     deps = [
         ":MoonoAssets",
@@ -67,17 +60,6 @@ juce_plugin(
         "//domains/media/libs/audio/presets",
         "//domains/media/libs/audio/ui",
     ],
-)
-
-# The macOS bundles, cross-compiled, so that a build of //... on Linux covers
-# them.
-macos_bundles(
-    name = "macos",
-    srcs = [
-        ":Moono_au",
-        ":Moono_vst3",
-    ],
-    minimum_os = "26.0",
 )
 
 cc_test(
@@ -90,6 +72,7 @@ cc_test(
     deps = [
         ":Moono_processor",
         ":voice",
+        "//domains/media/libs/audio/testing:plugin",
         "@googletest//:gtest_main",
     ],
 )
@@ -127,26 +110,6 @@ cc_test(
 )
 
 cc_test(
-    name = "realtime_test",
-    size = "small",
-    srcs = ["realtime_test.cc"],
-    # Away from any presets of the person running it.
-    env = {"HOME": "/nonexistent"},
-    # Counts allocations, including those JUCE makes without operator new.
-    linkopts = [
-        "-Wl,--wrap=malloc",
-        "-Wl,--wrap=calloc",
-        "-Wl,--wrap=realloc",
-    ],
-    linkstatic = True,
-    target_compatible_with = ["@platforms//os:linux"],
-    deps = [
-        ":Moono_processor",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
     name = "editor_test",
     size = "small",
     srcs = ["editor_test.cc"],
@@ -155,34 +118,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":Moono_processor",
+        "//domains/media/libs/audio/testing:plugin",
         "@googletest//:gtest_main",
     ],
-)
-
-cc_test(
-    name = "bundle_test",
-    size = "small",
-    srcs = ["bundle_test.cc"],
-    data = [":Moono_vst3"],
-    env = {"BUNDLE": "$(rootpath :Moono_vst3)"},
-    linkopts = ["-ldl"],
-    # A plug-in links with -z defs, and only an executable carries the
-    # sanitizer runtime. The other tests sanitize the same code.
-    tags = ["no-sanitize"],
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
-    deps = ["@googletest//:gtest_main"],
-)
-
-cc_test(
-    name = "macos_test",
-    size = "small",
-    srcs = ["macos_test.cc"],
-    data = [":macos"],
-    env = {"BUNDLES": "$(rootpaths :macos)"},
-    # The bundles would be sanitized too, and a plug-in cannot link that way.
-    tags = ["no-sanitize"],
-    deps = ["@googletest//:gtest_main"],
 )

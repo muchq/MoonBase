@@ -44,7 +44,7 @@ Editor::~Editor() { setLookAndFeel(nullptr); }
 void Editor::paint(juce::Graphics& g) { g.drawImage(panel_, getLocalBounds().toFloat()); }
 
 void Editor::resized() {
-  presets_.setTopLeftPosition((getWidth() - presets_.getWidth()) / 2, kGrid);
+  presets_.setTopLeftPosition((getWidth() - presets_.getWidth()) / 2 / kGrid * kGrid, kGrid);
   window_->setBounds(kMargin, kWindowTop, getWidth() - 2 * kMargin, window_height_);
   hint_.setBounds(
       getLocalBounds().withTrimmedBottom(kGrid).removeFromBottom(kTextRow).reduced(kMargin, 0));
@@ -120,7 +120,8 @@ void Editor::Add(std::vector<std::unique_ptr<Section>> row) {
 void Editor::Finish(juce::Component& window) {
   window_ = &window;
   addAndMakeVisible(window);
-  setSize(right_, bottom_ - kMargin + kGrid + kTextRow + kGrid);
+  setSize(std::max(right_, presets_.getWidth() + 2 * kMargin),
+          bottom_ - kMargin + kGrid + kTextRow + kGrid);
 }
 
 void Editor::Hint(const juce::String& text) {

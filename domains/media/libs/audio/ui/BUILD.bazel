@@ -35,3 +35,15 @@ cc_library(
         "@rules_juce//juce:processors",
     ],
 )
+
+cc_test(
+    name = "look_test",
+    size = "small",
+    srcs = ["look_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":ui",
+        "//domains/media/libs/audio/testing:contrast",
+        "@googletest//:gtest_main",
+    ],
+)
