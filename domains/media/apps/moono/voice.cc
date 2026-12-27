@@ -28,14 +28,15 @@ float Swing(float phase) {
 
 }  // namespace
 
-float WaveShape(Wave wave, float phase, float width) {
+float WaveShape(Wave wave, double phase, float width) {
+  const auto rounded = static_cast<float>(phase);
   switch (wave) {
     case Wave::kSaw:
-      return 2.0f * phase - 1.0f;
-    case Wave::kPulse:
-      return phase < width ? 1.0f : -1.0f;
+      return 2.0f * rounded - 1.0f;
+    case Wave::kPulse:  // Rounding could take the phase over the width.
+      return phase < static_cast<double>(width) ? 1.0f : -1.0f;
     case Wave::kTriangle:
-      return 1.0f - 4.0f * std::abs(phase - 0.5f);
+      return 1.0f - 4.0f * std::abs(rounded - 0.5f);
   }
   return 0.0f;
 }
@@ -71,8 +72,7 @@ float Oscillator::Next(Wave wave, float increment, float width) {
   // A pulse that isn't even has an average. Taking it off keeps notes from
   // thumping.
   const float average = wave == Wave::kPulse ? 2.0f * width - 1.0f : 0.0f;
-  return std::exchange(held_,
-                       WaveShape(wave, static_cast<float>(phase_), width) - average + correction_);
+  return std::exchange(held_, WaveShape(wave, phase_, width) - average + correction_);
 }
 
 void LowPass::Reset() { band_ = low_ = 0.0f; }

@@ -645,5 +645,14 @@ TEST(LowPassTest, MagnitudeIsWhatTheFilterDoes) {
             4 * LowPass::Magnitude(1000.0f, 1000.0f, 0.0f));
 }
 
+TEST(OscillatorTest, ThePulseFallsOnTheSampleItsCorrectionDoes) {
+  // The phase gets nearer to the width than a float can tell, without reaching
+  // it: MIDI note 73 at 44.1 kHz.
+  Oscillator oscillator;
+  float out = 0.0f;
+  for (int n = 1; n <= 6902; ++n) out = oscillator.Next(Wave::kPulse, 0.012570641935f, 0.75f);
+  EXPECT_NEAR(out, -0.5f, 1e-3f);
+}
+
 }  // namespace
 }  // namespace moono

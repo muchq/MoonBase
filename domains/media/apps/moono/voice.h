@@ -46,7 +46,7 @@ struct Patch {
 
 // One cycle of `wave` at phase [0, 1), without band-limiting. `width` is the
 // high part of a pulse.
-float WaveShape(Wave wave, float phase, float width);
+float WaveShape(Wave wave, double phase, float width);
 
 // Makes a wave without the aliasing its jumps would add. It runs one sample
 // behind, since smoothing a jump also changes the sample before it.
