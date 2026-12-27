@@ -78,8 +78,12 @@ marked ✓.
 - **The picture is the sound.** The mist is the filter's response, the bank behind it
   sketches the envelope, the planet climbs with resonance, and its moon goes round
   with the LFO.
+- ✓ **One light**, from the upper left, as on the planet. Raised things move or
+  press, sunken ones hold something. `surface.cc` shades them all in code.
+- **Frosted glass**: the nebula glows through the panel, and shows clear only in
+  the window.
 - **One control, one shape.** Name above, control, reading below.
-- ✓ **Text reads on any sky**, at WCAG AA or better.
+- ✓ **Text reads anywhere on the panel**, at WCAG AA or better.
 - ✓ **One typeface**, bundled so every host draws the same, in one weight and size.
 - ✓ **An 8-pixel grid**, for every control's edges.
 

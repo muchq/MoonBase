@@ -37,10 +37,12 @@ juce_plugin(
         "look.cc",
         "parameters.cc",
         "processor.cc",
+        "surface.cc",
     ],
     hdrs = [
         "look.h",
         "parameters.h",
+        "surface.h",
     ],
     bundle_id = "com.muchq.moono",
     is_synth = True,

@@ -36,9 +36,15 @@ juce::Colour ColourOf(const Source& source) {
   return source.index == kLfo.index ? look::kLfoColour : look::kEnvelopeColour;
 }
 
+juce::Colour TextColourOf(const Source& source) {
+  return source.index == kLfo.index ? look::kLfoColour : look::kEnvelopeText;
+}
+
 // A source's mark, in colour and shape: the LFO is round like its moon, the
 // envelope is a peak.
-void DrawMark(juce::Graphics& g, const Source& source, juce::Point<float> centre, bool filled) {
+void DrawMark(juce::Graphics& g, const Source& source, juce::Point<float> centre,
+              juce::Colour colour, bool filled) {
+  g.setColour(colour);
   const auto box = juce::Rectangle<float>(kGrid, kGrid).withCentre(centre);
   juce::Path mark;
   if (source.index == kLfo.index) {
@@ -48,17 +54,30 @@ void DrawMark(juce::Graphics& g, const Source& source, juce::Point<float> centre
   }
   if (filled) {
     g.fillPath(mark);
-  } else {
-    g.strokePath(mark, juce::PathStrokeType(1.0f));
+    return;
   }
+  // An empty socket: the light catches its far side.
+  const juce::Graphics::ScopedSaveState saved(g);
+  const juce::PathStrokeType rim(1.0f);
+  const auto far = juce::AffineTransform::translation(0.7f, 0.9f);
+  g.setColour(juce::Colours::white);
+  g.strokePath(mark, rim, far);
+  g.setColour(look::kInk.withAlpha(0.12f));
+  g.fillPath(mark);
+  g.setColour(colour);
+  g.strokePath(mark, rim);
 }
 
 juce::String Utf8(const char* text) { return juce::CharPointer_UTF8(text); }
 
 void DrawText(juce::Graphics& g, const juce::String& text, juce::Colour colour,
               juce::Rectangle<int> area, juce::Justification justification) {
-  g.setColour(colour);
   g.setFont(look::Type());
+  if (colour != look::kCap) {  // Cut into the surface.
+    g.setColour(juce::Colours::white.withAlpha(0.8f));
+    g.drawText(text, area.toFloat().translated(0.5f, 0.8f), justification, false);
+  }
+  g.setColour(colour);
   g.drawText(text, area, justification, false);
 }
 
@@ -114,8 +133,8 @@ class DepthDial final : public juce::Slider {
     const bool routed = depth() != 0.0f;
     const auto centre =
         getLocalBounds().toFloat().removeFromBottom(static_cast<float>(kDepth)).getCentre();
-    g.setColour(routed || isMouseOverOrDragging() ? colour_ : look::kMuted);
-    DrawMark(g, source_, centre, routed);
+    DrawMark(g, source_, centre, routed || isMouseOverOrDragging() ? colour_ : look::kMuted,
+             routed);
     if (depth() < 0.0f)
       g.fillRect(juce::Rectangle<float>(static_cast<float>(kDepth), 2.0f)
                      .withCentre(centre.translated(0.0f, 0.75f * kGrid)));
@@ -228,8 +247,8 @@ class Knob final : public Control {
   void DrawReading(juce::Graphics& g, juce::Rectangle<int> area) override {
     for (const auto& depth : depths_)
       if (depth != nullptr && depth->isMouseOverOrDragging())
-        return DrawText(g, depth->parameter().getCurrentValueAsText(), ColourOf(depth->source()),
-                        area, juce::Justification::centred);
+        return DrawText(g, depth->parameter().getCurrentValueAsText(),
+                        TextColourOf(depth->source()), area, juce::Justification::centred);
     if (unused_ && !slider_.isMouseOverOrDragging())
       return DrawText(g, "Pulse only", look::kMuted, area, juce::Justification::centred);
     Control::DrawReading(g, area);
@@ -289,11 +308,11 @@ class SourceHandle final : public juce::Component {
   }
 
   void paint(juce::Graphics& g) override {
-    g.setColour(ColourOf(source_));
-    g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(0.0f, 1.0f), 1.5f * kGrid);
-    g.setColour(look::kCap);
-    DrawMark(g, source_, {1.5f * kGrid, static_cast<float>(getHeight()) / 2.0f}, true);
-    DrawText(g, source_.name, look::kCap, getLocalBounds().withTrimmedLeft(5 * kGrid / 2),
+    look::Place(g, art_->Handle(getWidth(), getHeight(), ColourOf(source_)), getLocalBounds());
+    DrawMark(g, source_, {1.5f * kGrid, static_cast<float>(getHeight()) / 2.0f - 2.0f}, look::kCap,
+             true);
+    DrawText(g, source_.name, look::kCap,
+             getLocalBounds().withTrimmedLeft(5 * kGrid / 2).withTrimmedBottom(4),
              juce::Justification::centredLeft);
   }
 
@@ -304,6 +323,7 @@ class SourceHandle final : public juce::Component {
 
  private:
   const Source source_;
+  const juce::SharedResourcePointer<look::Art> art_;
 };
 
 // One option of a choice, as a picture of it.
@@ -320,12 +340,15 @@ class ChoiceButton final : public juce::Button {
   }
 
  private:
-  void paintButton(juce::Graphics& g, bool highlighted, bool) override {
+  void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override {
+    const bool down = getToggleState() || pressed;
+    look::Place(g, art_->Key(getWidth(), getHeight(), down), getLocalBounds());
     g.setColour(getToggleState() ? look::kBlue : highlighted ? look::kInk : look::kMuted);
-    picture_(g, getLocalBounds());
+    picture_(g, getLocalBounds().translated(0, down ? 1 : 0));
   }
 
   const Picture picture_;
+  const juce::SharedResourcePointer<look::Art> art_;
 };
 
 // Lines through points in a unit square, drawn at a button's middle.
@@ -493,6 +516,7 @@ class Scene final : public juce::Component, private juce::Timer {
     }
     g.setColour(look::kMist);
     g.fillPath(FilterMist());
+    look::Place(g, art_->Glass(), getLocalBounds());
   }
 
  private:
@@ -629,8 +653,6 @@ class Section final : public juce::Component {
   }
 
   void paint(juce::Graphics& g) override {
-    g.setColour(look::kCard);
-    g.fillRoundedRectangle(getLocalBounds().toFloat(), 2.0f * kGrid);
     if (handle_ == nullptr)
       DrawText(g, title_, look::kMuted,
                getLocalBounds().reduced(2 * kPad, kPad).removeFromTop(kTextRow),
@@ -672,7 +694,7 @@ class Editor final : public juce::AudioProcessorEditor {
                      Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}));
 
     // The sound's path, then what moves it.
-    int y = kSceneHeight + kGrid;
+    int y = kMargin + kSceneHeight + kMargin;
     int width =
         AddRow(y, Titled("Oscillator", std::move(oscillator)), Titled("Sub", std::move(sub)),
                Titled("Filter", Knobs({id::kCutoff, id::kResonance})),
@@ -697,10 +719,12 @@ class Editor final : public juce::AudioProcessorEditor {
   void paint(juce::Graphics& g) override { g.drawImage(backdrop_, getLocalBounds().toFloat()); }
 
   void resized() override {
-    scene_.setBounds(getLocalBounds().removeFromTop(kSceneHeight));
+    scene_.setBounds(kMargin, kMargin, getWidth() - 2 * kMargin, kSceneHeight);
     hint_.setBounds(
         getLocalBounds().withTrimmedBottom(kGrid).removeFromBottom(kTextRow).reduced(kMargin, 0));
-    backdrop_ = art_->Backdrop(getLocalBounds(), kSceneHeight);
+    look::Art::Layout layout{getLocalBounds(), scene_.getBounds(), {}};
+    for (const auto& section : sections_) layout.cards.push_back(section->getBounds());
+    backdrop_ = art_->Backdrop(layout);
   }
 
  private:

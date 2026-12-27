@@ -3,17 +3,21 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <map>
+#include <tuple>
+#include <vector>
+
 #include "domains/media/apps/moono/MoonoAssets.h"
+#include "domains/media/apps/moono/surface.h"
 
 // The visual language, shared with TippyCasts' Deep Space in Light. README.md
 // has the rules. Every colour comes from here, and every edge lands on the
 // grid.
 namespace moono::look {
 
-// White over the nebula: the curves and the ground, then the cards on it.
+// White over the nebula: the curves in the window.
 inline const juce::Colour kVeil{0x59ffffff};  // The envelope, further off.
 inline const juce::Colour kMist{0xb8ffffff};
-inline const juce::Colour kCard{0xccffffff};
 
 // Text and marks on a card.
 inline const juce::Colour kInk{0xff1b1433};    // Names.
@@ -27,6 +31,7 @@ inline const juce::Colour kBlue{0xff0a63e8};
 // What moves it: each source has a colour of its own.
 inline const juce::Colour kLfoColour{0xff7434d8};
 inline const juce::Colour kEnvelopeColour{0xffc2410c};
+inline const juce::Colour kEnvelopeText{0xffa8370a};  // Darker, to read on a card.
 
 inline constexpr int kGrid = 8;  // Every edge lands on a multiple of this.
 inline constexpr float kStroke = 3.0f;
@@ -48,19 +53,44 @@ class Art {
 
   const juce::Image& planet() const { return planet_; }
 
-  // The nebula behind an editor of this size, misted below `scene_height`, at
-  // the resolution of a Retina screen. Scaling it for every frame would be slow.
-  const juce::Image& Backdrop(juce::Rectangle<int> editor, int scene_height);
+  // The panel of an editor laid out like this, with the nebula in its window, at
+  // the resolution of a Retina screen. Shading it for every frame would be slow.
+  struct Layout {
+    juce::Rectangle<int> editor;
+    juce::Rectangle<int> window;
+    std::vector<juce::Rectangle<int>> cards;
+    bool operator==(const Layout&) const = default;
+  };
+  const juce::Image& Backdrop(const Layout& layout);
+
+  // The glass in the window, to draw over what is behind it.
+  const juce::Image& Glass() const { return glass_; }
+
+  // A knob in its well, without its pointer.
+  const juce::Image& Dial(int size);
+  const juce::Image& Key(int width, int height, bool down);
+  const juce::Image& Handle(int width, int height, juce::Colour colour);
 
  private:
+  using Part = std::tuple<int, int, juce::uint32>;
+  template <typename Make>
+  const juce::Image& Once(Part part, Make make);
+
   juce::Image planet_;
+  Layout layout_;
   juce::Image backdrop_;
+  juce::Image glass_;
+  std::map<Part, juce::Image> parts_;
 };
+
+// Draws one of the pictures above where it belongs.
+void Place(juce::Graphics& g, const juce::Image& picture, juce::Rectangle<int> area);
 
 // The arc of a dial, `ring` steps in from the edge, between two positions on
 // its travel.
 void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, int ring,
-             juce::Slider::RotaryParameters travel, float from, float to, juce::Colour colour);
+             juce::Slider::RotaryParameters travel, float from, float to, juce::Colour colour,
+             bool lit = true);
 
 class LookAndFeel final : public juce::LookAndFeel_V4 {
  public:
