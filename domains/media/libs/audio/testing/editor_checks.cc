@@ -182,8 +182,7 @@ TEST_F(EditorTest, EveryRowEndsAtTheRightEdge) {
     EXPECT_EQ(right, editor->getWidth() - 2 * look::kGrid) << top;
 }
 
-TEST_F(EditorTest, ARowSpreadsItsSpareRoomEvenly) {
-  std::map<int, std::vector<int>> gaps;  // After each control, in cells, by each row's top.
+TEST_F(EditorTest, ACardSpreadsItsSpareRoomEvenly) {
   for (auto* child : editor->getChildren()) {
     if (dynamic_cast<Section*>(child) == nullptr) continue;
     std::vector<int> edges;  // Of its controls, from the left.
@@ -191,14 +190,12 @@ TEST_F(EditorTest, ARowSpreadsItsSpareRoomEvenly) {
       if (dynamic_cast<Control*>(control) != nullptr)
         edges.insert(edges.end(), {control->getX(), control->getRight()});
     edges.push_back(child->getWidth() - edges.front());
+    std::vector<int> gaps;  // After each control, in cells.
     for (size_t i = 1; i < edges.size(); i += 2)
-      gaps[child->getY()].push_back((edges[i + 1] - edges[i]) / look::kGrid);
-  }
-  EXPECT_FALSE(gaps.empty());
-  for (const auto& [top, cells] : gaps) {
-    const auto [least, most] = std::ranges::minmax(cells);
-    EXPECT_GE(least, 0) << top;
-    EXPECT_LE(most - least, 1) << top;
+      gaps.push_back((edges[i + 1] - edges[i]) / look::kGrid);
+    const auto [least, most] = std::ranges::minmax(gaps);
+    EXPECT_GE(least, 0) << child->getBounds().toString();
+    EXPECT_LE(most - least, 1) << child->getBounds().toString();
   }
 }
 

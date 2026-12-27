@@ -1,6 +1,7 @@
 #include "domains/media/libs/audio/ui/editor.h"
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 namespace audio {
@@ -110,39 +111,51 @@ std::unique_ptr<Section> Editor::Moving(size_t source, Controls controls) {
   return std::make_unique<Section>(sources_[source].name, std::move(handle), std::move(controls));
 }
 
-void Editor::Add(std::vector<std::unique_ptr<Section>> row) {
-  int x = kMargin;
+void Editor::Add(Row row) {
   for (auto& section : row) {
     addAndMakeVisible(*section);
-    section->setTopLeftPosition(x, bottom_);
-    x += section->getWidth() + kMargin;
+    section->setTopLeftPosition(kMargin, bottom_);
   }
   rows_.push_back(std::move(row));
-  right_ = std::max(right_, x);
   bottom_ += kSectionHeight + kMargin;
 }
 
 void Editor::Finish(juce::Component& window) {
   window_ = &window;
   addAndMakeVisible(window);
-  const int width = std::max(right_, presets_.getWidth() + 2 * kMargin);
-  for (const auto& row : rows_) {
-    int controls = 0;
-    for (const auto& section : row) controls += section->controls();
-    const int spare = (width - kMargin - row.back()->getRight()) / kGrid;
-    int x = kMargin;
-    int before = 0;
-    for (const auto& section : row) {
-      std::vector<int> cells(static_cast<size_t>(section->controls()));
-      for (int& each : cells) {
-        each = spare * (before + 1) / controls - spare * before / controls;
-        ++before;
+  const auto columns = [](const Row& row) {
+    int count = 0;
+    for (const auto& section : row) count += section->span;
+    return static_cast<size_t>(count);
+  };
+  const bool shared =
+      std::ranges::adjacent_find(rows_, std::ranges::not_equal_to{}, columns) == rows_.end();
+  // Where each row's columns start, and where one more would.
+  std::vector<std::vector<int>> starts;
+  for (const Row& row : rows_) starts.emplace_back(columns(row) + 1, kMargin);
+  const auto each = [&](const auto& visit) {
+    for (size_t i = 0; i < rows_.size(); ++i) {
+      size_t column = 0;
+      for (const auto& section : rows_[i]) {
+        auto& columns = starts[shared ? 0 : i];
+        const size_t next = column + static_cast<size_t>(section->span);
+        visit(*section, columns[column], columns[next]);
+        column = next;
       }
-      section->Widen(cells);
-      section->setTopLeftPosition(x, section->getY());
-      x = section->getRight() + kMargin;
     }
-  }
+  };
+  // Each pass settles one more column.
+  for (size_t pass = 1; pass < std::ranges::max(starts, {}, &std::vector<int>::size).size(); ++pass)
+    each([](const Section& section, int start, int& next) {
+      next = std::max(next, start + section.getWidth() + kMargin);
+    });
+  int width = presets_.getWidth() + 2 * kMargin;
+  for (const auto& row : starts) width = std::max(width, row.back());
+  for (auto& row : starts) row.back() = width;
+  each([](Section& section, int start, int next) {
+    section.setTopLeftPosition(start, section.getY());
+    section.Widen(next - kMargin - start);
+  });
   setSize(width, bottom_ - kMargin + kGrid + kTextRow + kGrid);
 }
 

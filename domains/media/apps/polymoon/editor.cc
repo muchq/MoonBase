@@ -48,15 +48,17 @@ class Editor final : private HoldsArt, public audio::Editor {
     // The sound's path, then what moves it.
     AddRow(Titled("Osc 1", With(Wave3(id::kWave), Knobs({id::kFirstLevel}))),
            Titled("Osc 2", With(Wave3(id::kSecondWave), Knobs({id::kInterval, id::kSecondLevel}))),
-           Titled("Both", Knobs({id::kTune, id::kWidth, id::kGlide})));
-    AddRow(Titled("Filter",
-                  With(Drop(id::kFilterType, Dropdown::kWidth,
-                            {Response(FilterType::kLowPass), Response(FilterType::kHighPass),
-                             Response(FilterType::kBandPass), Response(FilterType::kNotch)}),
-                       With(Drop(id::kFilterSlope, Dropdown::kWidth,
-                                 {Words("12"), Words("24"), Words("48")}),
-                            Knobs({id::kCutoff, id::kResonance, id::kKeyTrack, id::kDrive})))),
-           Titled("Output", Knobs({id::kLevel, id::kSpread, id::kVelocity})));
+           Titled("Global", Knobs({id::kTune, id::kWidth, id::kGlide})));
+    AddRow(
+        Across(2,
+               Titled("Filter",
+                      With(Drop(id::kFilterType, Dropdown::kWidth,
+                                {Response(FilterType::kLowPass), Response(FilterType::kHighPass),
+                                 Response(FilterType::kBandPass), Response(FilterType::kNotch)}),
+                           With(Drop(id::kFilterSlope, Dropdown::kWidth,
+                                     {Words("12"), Words("24"), Words("48")}),
+                                Knobs({id::kCutoff, id::kResonance, id::kKeyTrack, id::kDrive}))))),
+        Titled("Output", Knobs({id::kLevel, id::kSpread, id::kVelocity})));
     AddRow(Moving(kLfo.index,
                   With(Drop(id::kShape, 16 * kGrid,
                             {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),

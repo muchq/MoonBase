@@ -426,13 +426,14 @@ Section::Section(const juce::String& title, std::unique_ptr<juce::Component> han
   }
 }
 
-void Section::Widen(const std::vector<int>& cells) {
-  int moved = 0;
-  for (size_t i = 0; i < controls_.size(); ++i) {
-    controls_[i]->setTopLeftPosition(controls_[i]->getX() + moved, controls_[i]->getY());
-    moved += cells[i] * kGrid;
+void Section::Widen(int width) {
+  const int spare = (width - getWidth()) / kGrid;
+  const int count = static_cast<int>(controls_.size());
+  for (int i = 0; i < count; ++i) {
+    auto& control = *controls_[static_cast<size_t>(i)];
+    control.setTopLeftPosition(control.getX() + spare * i / count * kGrid, control.getY());
   }
-  setSize(getWidth() + moved, getHeight());
+  setSize(width, getHeight());
 }
 
 void Section::paint(juce::Graphics& g) {

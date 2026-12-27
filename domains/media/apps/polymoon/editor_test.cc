@@ -4,6 +4,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <cstdlib>
+#include <iterator>
+#include <map>
 #include <vector>
 
 #include "domains/media/libs/audio/ui/controls.h"
@@ -87,6 +89,18 @@ TEST_F(EditorTest, TheWidthIsGrayUntilEitherOscillatorIsAPulse) {
 TEST_F(EditorTest, EveryChoiceIsADropdown) {
   EXPECT_EQ(Dropdowns(),
             (std::vector<juce::String>{"wave", "wave_2", "filter_type", "filter_slope", "shape"}));
+}
+
+TEST_F(EditorTest, CardsLineUpInColumns) {
+  std::map<int, std::vector<int>> rows;  // Where each card starts, by its row's top.
+  for (auto* child : editor->getChildren())
+    if (dynamic_cast<audio::Section*>(child) != nullptr)
+      rows[child->getY()].push_back(child->getX());
+  ASSERT_EQ(rows.size(), 3u);
+  const auto oscillators = rows.begin()->second;
+  const auto filter = std::next(rows.begin())->second;
+  EXPECT_EQ(rows.rbegin()->second, oscillators);
+  EXPECT_EQ(filter, (std::vector{oscillators.front(), oscillators.back()}));
 }
 
 TEST_F(EditorTest, EachOfThreeSourcesShowsOnAKnob) {
