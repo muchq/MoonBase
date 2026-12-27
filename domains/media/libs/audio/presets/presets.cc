@@ -29,7 +29,8 @@ Presets::Presets(juce::AudioProcessorValueTreeState& state,
     : state_(state),
       factory_(factory),
       folder_(folder),
-      extension_("." + state.state.getType().toString().toLowerCase()) {
+      type_(state.state.getType()),
+      extension_("." + type_.toString().toLowerCase()) {
   if (!Load({kDefault})) SetCurrent({factory_.front().name, true}, Values());
 }
 
@@ -71,7 +72,7 @@ bool Presets::Load(const Preset& preset) {
     const auto sound = std::find_if(factory_.begin(), factory_.end(),
                                     [&](const FactorySound& f) { return preset.name == f.name; });
     if (sound == factory_.end()) return false;
-    juce::XmlElement xml(state_.state.getType());
+    juce::XmlElement xml(type_);
     for (const auto& setting : sound->settings) {
       auto* const parameter = xml.createNewChildElement("PARAM");
       parameter->setAttribute("id", setting.id);
@@ -178,7 +179,7 @@ std::vector<float> Presets::Values() const {
 }
 
 bool Presets::Replace(juce::XmlElement sound) {
-  if (!sound.hasTagName(state_.state.getType())) return false;
+  if (!sound.hasTagName(type_)) return false;
   // One NaN would stick in a filter for good. Without a value, a parameter
   // loads its default.
   for (auto* parameter : sound.getChildIterator())

@@ -85,6 +85,8 @@ class Presets {
   juce::AudioProcessorValueTreeState& state_;
   const std::vector<FactorySound> factory_;
   const juce::File folder_;
+  // Kept because another thread may be replacing `state_.state`.
+  const juce::Identifier type_;
   const juce::String extension_;
   juce::CriticalSection lock_;  // Of what follows.
   Preset current_;

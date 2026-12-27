@@ -3,8 +3,10 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <atomic>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "domains/media/libs/audio/plugin/depths.h"
@@ -161,6 +163,17 @@ TEST_F(InstrumentTest, TheProjectKeepsTheSoundAndItsPreset) {
   EXPECT_EQ(other.presets().current(), (Preset{"Quiet", true}));
   other.setStateInformation("not a project", 13);
   EXPECT_EQ(other.presets().current(), (Preset{"Quiet", true}));
+}
+
+// For the thread sanitizer: a host asks from any thread.
+TEST_F(InstrumentTest, TheNameCanBeReadWhileAPresetLoads) {
+  std::atomic<bool> done{false};
+  std::thread host([&] {
+    while (!done) EXPECT_EQ(toy.getName(), "Toy");
+  });
+  for (int i = 0; i < 200; ++i) toy.presets().Load({i % 2 == 0 ? "Quiet" : "Plain", true});
+  done = true;
+  host.join();
 }
 
 TEST_F(InstrumentTest, PlaysInMonoOrStereo) {

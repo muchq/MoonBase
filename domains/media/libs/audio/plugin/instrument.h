@@ -19,7 +19,7 @@ class Instrument : public juce::AudioProcessor {
              juce::AudioProcessorValueTreeState::ParameterLayout parameters,
              const std::vector<FactorySound>& factory);
 
-  const juce::String getName() const final { return state_.state.getType().toString(); }
+  const juce::String getName() const final { return name_; }
   bool isBusesLayoutSupported(const BusesLayout& layout) const final;
   void prepareToPlay(double sample_rate, int) final { Prepare(static_cast<float>(sample_rate)); }
   void releaseResources() final {}
@@ -63,6 +63,7 @@ class Instrument : public juce::AudioProcessor {
 
   void Handle(const juce::MidiMessage& message);
 
+  const juce::String name_;
   juce::AudioProcessorValueTreeState state_;
   Presets presets_;
 };

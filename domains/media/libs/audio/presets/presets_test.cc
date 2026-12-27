@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <thread>
 #include <vector>
 
 namespace audio {
@@ -175,6 +176,16 @@ TEST_F(PresetsTest, FactorySoundsOutliveTheListTheyCameIn) {
   Presets other(plugin->state, *list, folder);
   list.reset();
   EXPECT_TRUE(other.Load({"Loud", true}));
+}
+
+// For the thread sanitizer: a host restores on a thread of its own.
+TEST_F(PresetsTest, AProjectCanOpenWhileAPresetLoads) {
+  const auto session = presets().Session();
+  std::thread host([&] {
+    for (int i = 0; i < 200; ++i) EXPECT_TRUE(presets().Restore(*session));
+  });
+  for (int i = 0; i < 200; ++i) EXPECT_TRUE(presets().Load({"Loud", true}));
+  host.join();
 }
 
 TEST_F(PresetsTest, EachPluginHasItsOwnFolder) {

@@ -13,6 +13,7 @@ Instrument::Instrument(const juce::String& name,
                        juce::AudioProcessorValueTreeState::ParameterLayout parameters,
                        const std::vector<FactorySound>& factory)
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo())),
+      name_(name),
       state_(*this, nullptr, name, std::move(parameters)),
       presets_(state_, factory, Presets::DefaultFolder(name)) {}
 
