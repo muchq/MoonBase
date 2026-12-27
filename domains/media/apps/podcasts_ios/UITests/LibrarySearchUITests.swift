@@ -46,6 +46,36 @@ final class LibrarySearchUITests: XCTestCase {
     }
 
 
+    /// An episode plays, and opens, from its preview; the library is only
+    /// joined by subscribing.
+    func testAnEpisodePlaysBeforeSubscribing() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launch()
+        let field = app.searchFields["Search podcasts or add RSS URL"]
+        XCTAssertTrue(field.appears(timeout: 10))
+        field.tap()
+        field.typeText("https://demo.invalid/feed.xml\n")
+        let play = app.buttons["Play Slugs"]
+        XCTAssertTrue(play.appears(timeout: 10))
+        play.tap()
+        XCTAssertTrue(app.staticTexts["mini-player-title"].appears(timeout: 5))
+        XCTAssertEqual(app.staticTexts["mini-player-title"].label, "Slugs")
+        XCTAssertTrue(app.buttons["Pause Slugs"].exists, "its row shows it playing")
+        XCTAssertTrue(app.buttons["Subscribe"].exists, "playing doesn't subscribe")
+        capture("98-preview-playing")
+        app.buttons["Pause Slugs"].tap()
+
+        app.buttons.matching(identifier: "preview-episode").firstMatch.tap()
+        XCTAssertTrue(app.buttons["episode-close"].appears(timeout: 5), "a row opens its details")
+        XCTAssertTrue(app.staticTexts["Garden Hour"].exists)
+        app.buttons["episode-close"].tap()
+
+        app.buttons["Subscribe"].tap()
+        XCTAssertTrue(app.staticTexts["Subscribed"].appears(timeout: 5))
+        XCTAssertEqual(app.staticTexts["mini-player-title"].label, "Slugs", "subscribing keeps what's playing")
+    }
+
     private func containing(_ text: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }

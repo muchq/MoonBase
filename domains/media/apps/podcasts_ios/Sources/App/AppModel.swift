@@ -146,8 +146,9 @@ final class AppModel {
         player = Player(library: library, engine: engine)
         music = MusicPlayer(demo: demo, library: library, episodes: player)
         let client = URLSessionClient()
-        refresher = Refresher(library: library, client: client)
-        fetcher = FeedFetcher(client: client)
+        let feeds: HTTPClient = demo ? DemoFeed() : client
+        refresher = Refresher(library: library, client: feeds)
+        fetcher = FeedFetcher(client: feeds)
         search = Search(directory: PodcastDirectory(client: client))
         transcripts = Transcripts(library: library, client: client)
         transcriptions = Transcriptions(transcripts: transcripts,
@@ -273,6 +274,16 @@ final class AppModel {
         return feed
     }
 
+    /// An episode of a previewed feed, to play or open, or nil with `errorMessage` set.
+    func keep(_ episode: ParsedEpisode, of feed: ParsedFeed, at feedURL: URL) -> Episode? {
+        do {
+            return try library.keep(episode, of: feed, at: feedURL)
+        } catch {
+            errorMessage = "Couldn't open that episode: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
     func subscribe(to url: URL) async -> Bool {
         do {
             _ = try await refresher.subscribe(feedURL: url)
@@ -369,7 +380,8 @@ final class AppModel {
         cleanUpDownloads()
     }
 
-    func podcast(id: Int64) -> Podcast? { podcasts.first { $0.id == id } }
+    /// Subscribed to or not: an episode can be played from a feed's preview.
+    func podcast(id: Int64) -> Podcast? { podcasts.first { $0.id == id } ?? (try? library.podcast(id: id)) ?? nil }
 
     func episode(id: Int64) -> Episode? { try? library.episode(id: id) }
 
