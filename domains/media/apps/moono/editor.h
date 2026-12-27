@@ -3,19 +3,19 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <atomic>
 #include <memory>
 
 #include "domains/media/libs/audio/presets/presets.h"
+#include "domains/media/libs/audio/ui/space.h"
 
 namespace moono {
 
 using audio::Presets;
 
-// `lfo_phase` is where the LFO is in its cycle, 0..1, as the sound plays.
+// `moons` must outlive it.
 std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(juce::AudioProcessorValueTreeState& state,
                                                          Presets& presets,
-                                                         const std::atomic<float>& lfo_phase);
+                                                         const audio::Moons& moons);
 
 }  // namespace moono
 

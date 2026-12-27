@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "domains/media/libs/audio/testing/contrast.h"
+#include "domains/media/libs/audio/ui/controls.h"
 
 namespace audio::testing {
 
@@ -66,6 +67,14 @@ class EditorTest : public ::testing::Test {
     for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
       items.push_back(each.getItem());
     return items;
+  }
+
+  // The parameters that have one.
+  std::vector<juce::String> Dropdowns() const {
+    std::vector<juce::String> ids;
+    for (auto* component : Descendants())
+      if (dynamic_cast<Dropdown*>(component) != nullptr) ids.push_back(component->getComponentID());
+    return ids;
   }
 
   juce::Image Picture(juce::Component& component, float scale = 1.0f) const {

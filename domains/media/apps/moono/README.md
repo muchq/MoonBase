@@ -98,7 +98,8 @@ of the built-in ones and yours.
 
 Deep Space in Light, from [TippyCasts](../podcasts_ios/README.md), with its nebula
 and planet. The shared colours are in
-[`libs/audio/ui/look.h`](../../libs/audio/ui/look.h), and Moono's own in `art.h`.
+[`libs/audio/ui/look.h`](../../libs/audio/ui/look.h), and the pictures and
+sources' in [`space.h`](../../libs/audio/ui/space.h).
 `editor_test.cc` and the shared `editor_checks.cc` enforce the rules marked ✓.
 
 - ✓ **Blue is what the player set.** Violet and a round mark are the LFO, rust and a

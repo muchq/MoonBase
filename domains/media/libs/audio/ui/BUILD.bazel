@@ -36,6 +36,30 @@ cc_library(
     ],
 )
 
+juce_binary_data(
+    name = "SpaceAssets",
+    srcs = [
+        "//domains/media/apps/podcasts_ios:Sources/Resources/SpaceDay.jpg",
+        "//domains/media/apps/podcasts_ios:Sources/Resources/SpacePlanet.png",
+    ],
+)
+
+# Apart from the rest, so that only the plug-ins that wear it carry the pictures.
+cc_library(
+    name = "space",
+    srcs = ["space.cc"],
+    hdrs = ["space.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":SpaceAssets",
+        ":ui",
+        "//domains/media/libs/audio/dsp",
+        "@rules_juce//juce:processors",
+    ],
+)
+
 cc_test(
     name = "look_test",
     size = "small",

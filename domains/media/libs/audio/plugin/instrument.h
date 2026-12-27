@@ -56,6 +56,11 @@ class Instrument : public juce::AudioProcessor {
   // starts with this, which is the time to read the parameters.
   virtual void StartBlock() = 0;
   virtual void Render(float* out, int samples) = 0;
+  // Unless a synth has more to say, both sides are the same.
+  virtual void RenderStereo(float* left, float* right, int samples) {
+    Render(left, samples);
+    juce::FloatVectorOperations::copy(right, left, samples);
+  }
   virtual void NoteOn(int note, float velocity) = 0;
   virtual void NoteOff(int note) = 0;
   virtual void ReleaseAll() = 0;

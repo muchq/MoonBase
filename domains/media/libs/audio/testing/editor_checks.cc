@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
+#include <cstdlib>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -102,6 +105,41 @@ TEST_F(EditorTest, ADropdownsPickIsOneGesture) {
   }
 }
 
+TEST_F(EditorTest, ADropdownShowsItsChoiceInBlue) {
+  for (const auto& id : Dropdowns()) {
+    auto& choice = dynamic_cast<juce::AudioParameterChoice&>(Parameter(id));
+    auto& key = Find(id + " menu");
+    std::vector<juce::Image> pictures;
+    for (int i = 0; i < choice.choices.size(); ++i) {
+      choice = i;
+      pictures.push_back(Picture(key));
+      EXPECT_GT(Pixels(pictures.back(), look::kBlue), 10) << id << " " << i;
+      for (int before = 0; before < i; ++before)
+        EXPECT_FALSE(Same(pictures[static_cast<size_t>(before)], pictures.back()))
+            << id << " " << before << " and " << i;
+    }
+  }
+}
+
+TEST_F(EditorTest, ADropdownOpensItsMenuInsideTheWindow) {
+  if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+    GTEST_SKIP() << "JUCE needs a screen to place a menu: run this under xvfb-run";
+  for (const auto& id : Dropdowns()) {
+    Close();  // With the last menu.
+    editor.reset(plugin->createEditorAndMakeActive());
+    const auto count = editor->getNumChildComponents();
+    Find<juce::Button>(id + " menu").onClick();
+    ASSERT_EQ(editor->getNumChildComponents(), count + 1) << id;
+    const auto menu = editor->getChildComponent(count)->getBounds();
+    EXPECT_TRUE(editor->getLocalBounds().contains(menu)) << id << " " << menu.toString();
+    if (const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
+      juce::FileOutputStream out(juce::File(dir).getChildFile(id + ".png"));
+      EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
+    }
+    juce::PopupMenu::dismissAllActiveMenus();
+  }
+}
+
 // JUCE runs a menu's action a moment after the click.
 TEST_F(EditorTest, ClosingTheWindowDropsWhatADropdownWasAboutToDo) {
   std::vector<std::function<void()>> actions;
@@ -131,6 +169,45 @@ TEST_F(EditorTest, EverythingSitsOnTheGrid) {
     for (auto* sibling : component->getParentComponent()->getChildren())
       EXPECT_TRUE(sibling == component || !sibling->getBounds().intersects(component->getBounds()))
           << component->getComponentID() << " overlaps " << sibling->getComponentID();
+  }
+}
+
+TEST_F(EditorTest, EveryRowEndsAtTheRightEdge) {
+  std::map<int, int> ends;  // By each row's top.
+  for (auto* child : editor->getChildren())
+    if (dynamic_cast<Section*>(child) != nullptr)
+      ends[child->getY()] = std::max(ends[child->getY()], child->getRight());
+  EXPECT_FALSE(ends.empty());
+  for (const auto& [top, right] : ends)
+    EXPECT_EQ(right, editor->getWidth() - 2 * look::kGrid) << top;
+}
+
+TEST_F(EditorTest, ACardSpreadsItsSpareRoomEvenly) {
+  for (auto* child : editor->getChildren()) {
+    if (dynamic_cast<Section*>(child) == nullptr) continue;
+    std::vector<int> edges;  // Of its controls, from the left.
+    for (auto* control : child->getChildren())
+      if (dynamic_cast<Control*>(control) != nullptr)
+        edges.insert(edges.end(), {control->getX(), control->getRight()});
+    edges.push_back(child->getWidth() - edges.front());
+    std::vector<int> gaps;  // After each control, in cells.
+    for (size_t i = 1; i < edges.size(); i += 2)
+      gaps.push_back((edges[i + 1] - edges[i]) / look::kGrid);
+    const auto [least, most] = std::ranges::minmax(gaps);
+    EXPECT_GE(least, 0) << child->getBounds().toString();
+    EXPECT_LE(most - least, 1) << child->getBounds().toString();
+  }
+}
+
+TEST_F(EditorTest, SourcesHaveRoomForTheirNames) {
+  for (auto* component : Descendants()) {
+    const auto* handle = dynamic_cast<SourceHandle*>(component);
+    if (handle == nullptr) continue;
+    const float text =
+        juce::GlyphArrangement::getStringWidth(juce::Font(look::Type()), handle->source().name);
+    // The mark before it, and as much room after it as before the mark.
+    EXPECT_GE(static_cast<float>(handle->getWidth()), 2.5f * look::kGrid + text + look::kGrid)
+        << handle->source().name;
   }
 }
 

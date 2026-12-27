@@ -25,4 +25,8 @@ support and privacy policy.
 
 A one-voice synth plug-in for music software: VST3 on Linux x86_64, VST3 and
 Audio Unit on macOS 26 or later. It wears TippyCasts' Deep Space background.
-What it will share with later plug-ins is in [`libs/audio`](libs/audio/README.md).
+
+## [Polymoon](apps/polymoon/README.md)
+
+Moono for chords: eight notes, two oscillators and two envelopes, in the same formats.
+What the plug-ins share is in [`libs/audio`](libs/audio/README.md).

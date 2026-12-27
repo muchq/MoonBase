@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <memory>
@@ -30,7 +31,7 @@ constexpr std::array<Route<Reach, 1>, 1> kRoutes{
     {{"level", "Level", &Reach::level, 1.0f, {"key_level"}, {0.5f}, 2}}};
 const std::vector<FactorySound> kFactory{{"Plain", {}}, {"Quiet", {{"level", 0.125f}}}};
 
-class Toy final : public Instrument {
+class Toy : public Instrument {
  public:
   Toy() : Instrument("Toy", Controls(), kFactory) {}
 
@@ -90,6 +91,26 @@ class InstrumentTest : public ::testing::Test {
   juce::ScopedJuceInitialiser_GUI juce_;
   Toy toy;
 };
+
+class WideToy final : public Toy {
+  void RenderStereo(float* left, float* right, int samples) override {
+    std::fill_n(left, samples, 0.25f);
+    std::fill_n(right, samples, -0.25f);
+  }
+};
+
+TEST(StereoTest, ASynthCanGiveEachSideItsOwn) {
+  const juce::ScopedJuceInitialiser_GUI juce;
+  WideToy toy;
+  juce::AudioBuffer<float> audio(2, 64);
+  juce::MidiBuffer midi;
+  midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}), 20);
+  toy.processBlock(audio, midi);
+  for (int i = 0; i < 64; ++i) {
+    ASSERT_EQ(audio.getSample(0, i), 0.25f);
+    ASSERT_EQ(audio.getSample(1, i), -0.25f);
+  }
+}
 
 TEST_F(InstrumentTest, NotesLandOnTheirSampleInEveryChannel) {
   juce::MidiBuffer midi;

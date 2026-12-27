@@ -1,7 +1,5 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <atomic>
-
 #include "domains/media/apps/moono/editor.h"
 #include "domains/media/apps/moono/factory_sounds.h"
 #include "domains/media/apps/moono/parameters.h"
@@ -17,7 +15,7 @@ class Processor final : public audio::Instrument {
 
   double getTailLengthSeconds() const override { return reader_.Read().release_s; }
   juce::AudioProcessorEditor* createEditor() override {
-    return CreateEditor(state(), presets(), lfo_phase_).release();
+    return CreateEditor(state(), presets(), moons_).release();
   }
 
  private:
@@ -26,7 +24,7 @@ class Processor final : public audio::Instrument {
   void StartBlock() override { patch_ = reader_.Read(); }
   void Render(float* out, int samples) override {
     for (int i = 0; i < samples; ++i) out[i] = voice_.Next(patch_);
-    lfo_phase_.store(voice_.lfo_phase(), std::memory_order_relaxed);
+    moons_.phase.store(voice_.lfo_phase(), std::memory_order_relaxed);
   }
   void NoteOn(int note, float velocity) override {
     voice_.NoteOn(note, velocity, patch_.glide_always);
@@ -38,7 +36,7 @@ class Processor final : public audio::Instrument {
   const PatchReader reader_{state()};
   Patch patch_;  // For the block being played.
   Voice voice_;
-  std::atomic<float> lfo_phase_{0.0f};  // For the editor to draw.
+  audio::Moons moons_;  // For the editor to draw.
 };
 
 }  // namespace

@@ -1,0 +1,50 @@
+# Polymoon
+
+[Moono](../moono/README.md)'s sound and look for chords: eight notes at once, two
+oscillators, and an envelope of its own for the filter or anything else.
+
+![A chord on two oscillators, with all three sources routed](docs/chord.png)
+
+```sh
+bazel test //domains/media/apps/polymoon/...
+bazel build --remote_download_outputs=toplevel //domains/media/apps/polymoon:Polymoon_vst3    # Linux
+bazel build --remote_download_outputs=toplevel //domains/media/apps/polymoon:Polymoon_macos   # both macOS bundles
+```
+
+Moono's README says how to install a bundle and what the presets do. Polymoon's are
+in a folder of the same kind, named `Polymoon`.
+
+## Sound
+
+Each note has two oscillators into a filter, and an envelope for loudness.
+
+- **Eight notes.** One more takes over the voice released longest ago, or else the
+  one held longest, without a click. Striking a sounding note again reuses its voice.
+- **Interval** sets the second oscillator against the first: a hair for a thick
+  sound, or up to two octaves.
+- **Glide** slides each new note from the last one struck, held or not.
+- **The filter and its drive** are [Moono's](../moono/README.md#sound), one for each
+  note. So a driven chord thickens note by note, and its notes don't distort each other.
+- **Key Track** starts at 50%. Middle C stays where the knob is.
+- **Spread** fans a chord out between left and right. A note struck
+  with no other key down is in the middle, so a melody stays there, and each note
+  keeps its place until it ends. In mono you hear both sides.
+- **Velocity** is how much softer a soft note is.
+
+## Routing
+
+Drag LFO, Envelope 1 or Envelope 2 onto a knob, or drag one of the marks beside it.
+
+- **Every note has its own envelopes,** so each one moves its own pitch, filter or
+  place in the spread. Envelope 1 always shapes the loudness too.
+- **They share one LFO,** so a chord sways together.
+- Each pair of source and knob is a parameter a host can automate: 27 in all. A synth
+  with many more would want a list of slots instead.
+
+## Code
+
+`patch.h` says what a sound is made of and what can move what, and `synth.h` plays it.
+Neither has any JUCE. The knobs are smoothed once for all voices, in `Controls`, and
+each voice adds what its own sources do.
+
+The picture is Moono's, with a moon for each note that sounds.

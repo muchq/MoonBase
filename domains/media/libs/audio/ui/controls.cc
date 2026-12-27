@@ -21,6 +21,9 @@ void DrawMark(juce::Graphics& g, const SourceView& source, juce::Point<float> ce
   juce::Path mark;
   if (source.mark == SourceView::Mark::kCircle) {
     mark.addEllipse(box);
+  } else if (source.mark == SourceView::Mark::kDiamond) {
+    mark.addQuadrilateral(box.getCentreX(), box.getY(), box.getRight(), box.getCentreY(),
+                          box.getCentreX(), box.getBottom(), box.getX(), box.getCentreY());
   } else {
     mark.addTriangle(box.getBottomLeft(), {box.getCentreX(), box.getY()}, box.getBottomRight());
   }
@@ -115,7 +118,7 @@ Knob::Knob(juce::AudioProcessorValueTreeState& state, const juce::String& id,
   slider_.addMouseListener(this, false);
   addAndMakeVisible(slider_);
   if (route_ != nullptr) {
-    jassert(sources.size() <= 2);
+    jassert(sources.size() <= 3);
     for (const auto& source : sources) {
       auto& dial = depths_.emplace_back(std::make_unique<DepthDial>(
           source, *route_, *state.getParameter(route_->ids[source.index])));
@@ -158,8 +161,10 @@ void Knob::SetUnused(const juce::String& why) {
 
 void Knob::resized() {
   auto body = Body();
-  for (size_t i = 0; i < depths_.size(); ++i)
-    depths_[i]->setBounds(i == 0 ? body.removeFromLeft(kDepth) : body.removeFromRight(kDepth));
+  if (!depths_.empty()) depths_[0]->setBounds(body.removeFromLeft(kDepth));
+  auto right = body.removeFromRight(kDepth);
+  if (depths_.size() == 3) depths_[1]->setBounds(right.removeFromTop(3 * kGrid));
+  if (depths_.size() >= 2) depths_.back()->setBounds(right);
   slider_.setBounds(Body().withSizeKeepingCentre(kKnob, kKnob));
 }
 
@@ -413,8 +418,22 @@ Section::Section(const juce::String& title, std::unique_ptr<juce::Component> han
   setSize(x + kPad, kSectionHeight);
   if (handle_ != nullptr) {
     addAndMakeVisible(*handle_);
-    handle_->setBounds(kPad, kPad, kColumn, kTextRow);
+    // Its mark, its name and as much room again.
+    const float width =
+        3.5f * kGrid + juce::GlyphArrangement::getStringWidth(juce::Font(look::Type()), title_);
+    const int cells = static_cast<int>(std::ceil(width / kGrid));
+    handle_->setBounds(kPad, kPad, std::max(kColumn, cells * kGrid), kTextRow);
   }
+}
+
+void Section::Widen(int width) {
+  const int spare = (width - getWidth()) / kGrid;
+  const int count = static_cast<int>(controls_.size());
+  for (int i = 0; i < count; ++i) {
+    auto& control = *controls_[static_cast<size_t>(i)];
+    control.setTopLeftPosition(control.getX() + spare * i / count * kGrid, control.getY());
+  }
+  setSize(width, getHeight());
 }
 
 void Section::paint(juce::Graphics& g) {

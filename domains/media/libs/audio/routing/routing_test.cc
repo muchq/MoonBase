@@ -31,16 +31,15 @@ TEST(ModulationTest, EachSourceMovesEachControlByItsLevelTimesItsDepth) {
   const Drum drum{.hit = {24.0f, 0.5f}, .wheel = {2.0f, 0.0f}, .wobble = {0.0f, -0.25f}};
   DrumModulation modulation;
   modulation.Snap(drum);
-  modulation.Next(drum, {0.5f, 1.0f, -1.0f}, 0.1f);
-  EXPECT_FLOAT_EQ(modulation.Of(&Reach::pitch), 0.5f * 24.0f + 2.0f);
-  EXPECT_FLOAT_EQ(modulation.Of(&Reach::drive), 0.5f * 0.5f + 0.25f);
+  EXPECT_FLOAT_EQ(modulation.Of(&Reach::pitch, {0.5f, 1.0f, -1.0f}), 0.5f * 24.0f + 2.0f);
+  EXPECT_FLOAT_EQ(modulation.Of(&Reach::drive, {0.5f, 1.0f, -1.0f}), 0.5f * 0.5f + 0.25f);
 }
 
 TEST(ModulationTest, NothingRoutedMovesNothing) {
   DrumModulation modulation;
-  modulation.Next({}, {1.0f, 1.0f, 1.0f}, 0.1f);
-  EXPECT_EQ(modulation.Of(&Reach::pitch), 0.0f);
-  EXPECT_EQ(modulation.Of(&Reach::drive), 0.0f);
+  modulation.Follow({}, 0.1f);
+  EXPECT_EQ(modulation.Of(&Reach::pitch, {1.0f, 1.0f, 1.0f}), 0.0f);
+  EXPECT_EQ(modulation.Of(&Reach::drive, {1.0f, 1.0f, 1.0f}), 0.0f);
 }
 
 // The sources' levels are used as they come, so an envelope keeps its attack.
@@ -48,14 +47,12 @@ TEST(ModulationTest, AChangedDepthArrivesSmoothlyAndALevelAtOnce) {
   DrumModulation modulation;
   modulation.Snap({});
   const Drum drum{.wheel = {.pitch = 2.0f}, .wobble = {.drive = 1.0f}};
-  modulation.Next(drum, {0.0f, 1.0f, 1.0f}, 0.25f);
-  EXPECT_FLOAT_EQ(modulation.Of(&Reach::pitch), 0.5f);
-  EXPECT_FLOAT_EQ(modulation.Of(&Reach::drive), 0.25f);
-  for (int i = 0; i < 100; ++i) modulation.Next(drum, {0.0f, 1.0f, 1.0f}, 0.25f);
-  EXPECT_NEAR(modulation.Of(&Reach::pitch), 2.0f, 1e-3f);
-  EXPECT_NEAR(modulation.Of(&Reach::drive), 1.0f, 1e-3f);
-  modulation.Next(drum, {0.0f, -1.0f, 1.0f}, 0.25f);
-  EXPECT_NEAR(modulation.Of(&Reach::pitch), -2.0f, 1e-3f);
+  modulation.Follow(drum, 0.25f);
+  EXPECT_FLOAT_EQ(modulation.Of(&Reach::pitch, {0.0f, 1.0f, 1.0f}), 0.5f);
+  EXPECT_FLOAT_EQ(modulation.Of(&Reach::drive, {0.0f, 1.0f, 1.0f}), 0.25f);
+  for (int i = 0; i < 100; ++i) modulation.Follow(drum, 0.25f);
+  EXPECT_NEAR(modulation.Of(&Reach::pitch, {0.0f, 1.0f, 1.0f}), 2.0f, 1e-3f);
+  EXPECT_NEAR(modulation.Of(&Reach::pitch, {0.0f, -1.0f, 1.0f}), -2.0f, 1e-3f);
 }
 
 }  // namespace

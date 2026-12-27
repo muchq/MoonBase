@@ -28,11 +28,16 @@ void Instrument::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&
   if (audio.getNumChannels() == 0) return;
 
   StartBlock();
-  float* const out = audio.getWritePointer(0);
+  float* const left = audio.getWritePointer(0);
+  float* const right = audio.getNumChannels() > 1 ? audio.getWritePointer(1) : nullptr;
   int sample = 0;
   const auto render_until = [&](int end) {
     if (end <= sample) return;
-    Render(out + sample, end - sample);
+    if (right == nullptr) {
+      Render(left + sample, end - sample);
+    } else {
+      RenderStereo(left + sample, right + sample, end - sample);
+    }
     sample = end;
   };
   for (const auto event : midi) {
@@ -41,9 +46,6 @@ void Instrument::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&
     if (event.numBytes <= 3) Handle(event.getMessage());
   }
   render_until(audio.getNumSamples());
-
-  for (int channel = 1; channel < audio.getNumChannels(); ++channel)
-    audio.copyFrom(channel, 0, audio, 0, 0, audio.getNumSamples());
 }
 
 // Plays on unheard, so that a key released during a bypass is released.

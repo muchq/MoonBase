@@ -24,9 +24,9 @@ inline constexpr int kControlHeight = kTextRow + kKnob + kTextRow;
 inline constexpr int kSectionHeight = kPad + kTextRow + kControlHeight + kPad;
 
 // How the editor shows the sources and routes that routing.h describes. Knobs
-// have room for two sources, one on each side.
+// have room for three: the first on the left, the others on the right.
 struct SourceView {
-  enum class Mark { kCircle, kPeak };
+  enum class Mark { kCircle, kPeak, kDiamond };
 
   juce::String name;
   juce::Colour colour;
@@ -232,6 +232,12 @@ class Section final : public juce::Component {
  public:
   Section(const juce::String& title, std::unique_ptr<juce::Component> handle,
           std::vector<std::unique_ptr<Control>> controls);
+
+  // How many columns it covers.
+  int span = 1;
+
+  // Spreads its controls over a greater width.
+  void Widen(int width);
 
   void paint(juce::Graphics& g) override;
 

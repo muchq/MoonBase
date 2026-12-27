@@ -48,7 +48,12 @@ class Editor : public juce::AudioProcessorEditor {
   // Under the handle of the source they shape.
   std::unique_ptr<Section> Moving(size_t source, Controls controls);
 
-  // Lays the sections out from the left, below what is there.
+  static std::unique_ptr<Section> Across(int columns, std::unique_ptr<Section> section) {
+    section->span = columns;
+    return section;
+  }
+  // Lays the sections out from the left, below what is there. If every row covers as
+  // many columns, Finish lines them up.
   template <typename... Sections>
   void AddRow(Sections... sections) {
     std::vector<std::unique_ptr<Section>> row;
@@ -56,11 +61,12 @@ class Editor : public juce::AudioProcessorEditor {
     Add(std::move(row));
   }
 
-  // Shows `window`, the picture, which must outlive this.
+  // Sets where everything goes, and shows `window`, the picture, which must outlive this.
   void Finish(juce::Component& window);
 
  private:
-  void Add(std::vector<std::unique_ptr<Section>> row);
+  using Row = std::vector<std::unique_ptr<Section>>;
+  void Add(Row row);
   // Says what the mouse is over, or with nothing to say, how to begin.
   void Hint(const juce::String& text);
 
@@ -75,9 +81,8 @@ class Editor : public juce::AudioProcessorEditor {
   PresetBar presets_;
   juce::Label hint_;
   std::vector<Knob*> knobs_;
-  std::vector<std::unique_ptr<Section>> sections_;
-  int right_ = 0;  // Of the widest row, and below the last.
-  int bottom_;
+  std::vector<Row> rows_;
+  int bottom_;  // Below the last row.
 };
 
 // The routes in a table, as an editor shows them. `in_octaves` says which have

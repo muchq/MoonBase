@@ -11,15 +11,17 @@
 #include <utility>
 #include <vector>
 
-#include "domains/media/apps/moono/art.h"
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
 #include "domains/media/libs/audio/ui/preset_bar.h"
+#include "domains/media/libs/audio/ui/space.h"
 
 namespace moono {
 namespace {
 
 namespace look = audio::look;
+using audio::kEnvelopeColour;
+using audio::kLfoColour;
 using audio::PresetBar;
 
 using audio::testing::EditorTest;
@@ -86,12 +88,6 @@ TEST_F(EditorTest, TheMoonRepaintsOnlyItsOrbit) {
       juce::Timer::callPendingTimersSynchronously();
     }
   };
-  // The new rate repaints everything, once.
-  const auto settled = std::make_shared<RepaintRecorder::Areas>();
-  scene.setCachedComponentImage(new RepaintRecorder(scene.getLocalBounds(), settled));
-  settled->clear();
-  run_timers_until_repainted(*settled);
-  scene.setCachedComponentImage(nullptr);
   auto before = Picture(scene, 2.0f);
   for (int step = 0; step < 12; ++step) {  // Once round.
     const auto repaints = std::make_shared<RepaintRecorder::Areas>();
@@ -319,13 +315,6 @@ TEST_F(PresetBarTest, TheNameOpensTheMenuInsideTheWindow) {
 
 // The visual language, as README.md states it.
 
-TEST_F(EditorTest, BothRowsFillTheWidth) {
-  for (const char* last : {"rate", "level"}) {
-    auto& card = *Find(last).getParentComponent()->getParentComponent();
-    EXPECT_EQ(card.getRight(), editor->getWidth() - 2 * look::kGrid) << last;
-  }
-}
-
 TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
   for (const char* id : {"glide", "sub_level", "filter_key_track", "filter_drive", "rate", "attack",
                          "decay", "sustain", "release"}) {
@@ -406,41 +395,6 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   EXPECT_EQ(reads("envelope_level"), "+3.00 dB");
   EXPECT_EQ(reads("lfo_sub_level"), "+20%");
   EXPECT_EQ(reads("envelope_sub_level"), "+50%");
-}
-
-TEST_F(EditorTest, ADropdownShowsItsChoiceInBlue) {
-  for (const char* id : {"wave", "sub_shape", "filter_type", "filter_slope", "shape"}) {
-    auto& choice = dynamic_cast<juce::AudioParameterChoice&>(Parameter(id));
-    auto& key = Find(juce::String(id) + " menu");
-    std::vector<juce::Image> pictures;
-    for (int i = 0; i < choice.choices.size(); ++i) {
-      choice = i;
-      pictures.push_back(Picture(key));
-      EXPECT_GT(Pixels(pictures.back(), look::kBlue), 10) << id << " " << i;
-      for (int before = 0; before < i; ++before)
-        EXPECT_FALSE(Same(pictures[static_cast<size_t>(before)], pictures.back()))
-            << id << " " << before << " and " << i;
-    }
-  }
-}
-
-TEST_F(EditorTest, ADropdownOpensItsMenuInsideTheWindow) {
-  if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
-    GTEST_SKIP() << "JUCE needs a screen to place a menu: run this under xvfb-run";
-  for (const char* id : {"wave", "sub_shape", "filter_type", "filter_slope", "shape"}) {
-    Close();  // With the last menu.
-    editor.reset(plugin->createEditorAndMakeActive());
-    const auto count = editor->getNumChildComponents();
-    Find<juce::Button>(juce::String(id) + " menu").onClick();
-    ASSERT_EQ(editor->getNumChildComponents(), count + 1) << id;
-    const auto menu = editor->getChildComponent(count)->getBounds();
-    EXPECT_TRUE(editor->getLocalBounds().contains(menu)) << id << " " << menu.toString();
-    if (const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
-      juce::FileOutputStream out(juce::File(dir).getChildFile(juce::String(id) + ".png"));
-      EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
-    }
-    juce::PopupMenu::dismissAllActiveMenus();
-  }
 }
 
 // How far the least gray pixel is from gray, out of 255.
