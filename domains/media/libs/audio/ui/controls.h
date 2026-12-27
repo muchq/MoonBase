@@ -190,7 +190,6 @@ void OpenMenu(juce::PopupMenu menu, Key& key);
 class Picker final : public Control {
  public:
   // Widths that suit what is on the buttons.
-  static constexpr int kSketch = 5 * look::kGrid;
   static constexpr int kWide = 6 * look::kGrid;
   static constexpr int kNumber = 4 * look::kGrid;
 

@@ -230,14 +230,14 @@ class Editor final : private HoldsArt, public audio::Editor {
         wave_(*state.getParameter(id::kWave), [this](float wave) { ShowWidthUse(wave); }) {
     auto oscillator = Knobs({id::kTune, id::kWidth});
     oscillator.insert(oscillator.begin(),
-                      Pick(id::kWave, Picker::kSketch,
+                      Drop(id::kWave, 11 * kGrid,
                            {Cycles(Wave::kSaw, 0.7f), Cycles(Wave::kPulse, 0.7f),
                             Cycles(Wave::kTriangle, 0.7f)}));
     auto sub = Knobs({id::kSubLevel});
     sub.insert(sub.begin(), Pick(id::kSubOctave, Picker::kNumber,
                                  {Words(juce::CharPointer_UTF8("\u22121")),
                                   Words(juce::CharPointer_UTF8("\u22122"))}));
-    sub.insert(sub.begin(), Drop(id::kSubShape, Dropdown::kWidth,
+    sub.insert(sub.begin(), Drop(id::kSubShape, 11 * kGrid,
                                  {Cycles(Wave::kPulse, 0.5f), Cycles(Wave::kTriangle, 0.5f),
                                   Cycles(Wave::kSine, 0.5f)}));
     auto glide = Knobs({id::kGlide});
@@ -252,7 +252,7 @@ class Editor final : private HoldsArt, public audio::Editor {
 
     auto lfo = Knobs({id::kRate});
     lfo.insert(lfo.begin(),
-               Drop(id::kShape, 14 * kGrid,
+               Drop(id::kShape, 16 * kGrid,
                     {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
                      Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}));
 
