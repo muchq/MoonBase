@@ -37,6 +37,8 @@ float WaveShape(Wave wave, double phase, float width) {
       return phase < static_cast<double>(width) ? 1.0f : -1.0f;
     case Wave::kTriangle:
       return 1.0f - 4.0f * std::abs(rounded - 0.5f);
+    case Wave::kSine:
+      return std::sin(2.0f * kPi * rounded);
   }
   return 0.0f;
 }
@@ -143,16 +145,18 @@ void Voice::GlideTo(int note) {
   pitch_ = pitch;
 }
 
-void Voice::NoteOn(int note, float velocity) {
+void Voice::NoteOn(int note, float velocity, bool glide) {
   NoteOff(note);
   const bool legato = held_count_ > 0;
   held_[static_cast<size_t>(held_count_++)] = static_cast<std::uint8_t>(note);
   GlideTo(note);
   velocity_ = velocity;
+  if (!legato && !(glide && pitched_)) glide_ = 0.0f;
+  pitched_ = true;
   if (legato) return;
-  glide_ = 0.0f;
   if (idle()) {
     oscillator_.Reset();
+    sub_.Reset();
     filter_.Reset();
     snap_controls_ = true;
   }
@@ -177,12 +181,13 @@ void Voice::ReleaseAll() {
 
 void Voice::Silence() {
   held_count_ = 0;
+  pitched_ = false;
   envelope_.Reset();
 }
 
 const Depths& SmoothedDepths::Next(const Depths& target, float coefficient) {
   for (const auto depth : {&Depths::tune_semitones, &Depths::pulse_width, &Depths::cutoff_octaves,
-                           &Depths::resonance, &Depths::level_db})
+                           &Depths::resonance, &Depths::level_db, &Depths::sub_level})
     value_.*depth += coefficient * (target.*depth - value_.*depth);
   return value_;
 }
@@ -198,6 +203,7 @@ float Voice::Next(const Patch& patch) {
     snap_controls_ = false;
     tune_.Snap(patch.tune_semitones);
     pulse_width_.Snap(patch.pulse_width);
+    sub_level_.Snap(patch.sub_level);
     cutoff_log2_.Snap(cutoff_log2);
     resonance_.Snap(patch.resonance);
     gain_.Snap(gain);
@@ -219,7 +225,12 @@ float Voice::Next(const Patch& patch) {
   const float increment = std::min(440.0f * std::exp2((note - 69.0f) / 12.0f) / sample_rate_, 0.5f);
   const float width = std::clamp(
       pulse_width_.Next(patch.pulse_width, smoothing_) + moved(&Depths::pulse_width), 0.5f, 0.95f);
-  const float raw = oscillator_.Next(patch.wave, increment, width);
+  const float sub_level = std::clamp(
+      sub_level_.Next(patch.sub_level, smoothing_) + moved(&Depths::sub_level), 0.0f, 1.0f);
+  // Changing how fast its phase moves, and not the phase, keeps a new octave
+  // from clicking.
+  const float sub = sub_.Next(patch.sub_wave, std::ldexp(increment, -patch.sub_octave), 0.5f);
+  const float raw = oscillator_.Next(patch.wave, increment, width) + sub_level * sub;
 
   const float cutoff =
       std::exp2(cutoff_log2_.Next(cutoff_log2, smoothing_) + moved(&Depths::cutoff_octaves));

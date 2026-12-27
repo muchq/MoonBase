@@ -4,11 +4,11 @@
 #include <array>
 #include <cstdint>
 
-// The synth engine: one oscillator, a low-pass filter and an envelope. No
+// The synth engine: an oscillator and its sub, a low-pass filter and an envelope. No
 // JUCE, no allocation and no locks, so any of it can run on the audio thread.
 namespace moono {
 
-enum class Wave : std::uint8_t { kSaw, kPulse, kTriangle };
+enum class Wave : std::uint8_t { kSaw, kPulse, kTriangle, kSine };
 
 // How far one source moves each control it can reach, at full swing. Zero is
 // not routed, and a negative depth moves the other way.
@@ -18,6 +18,7 @@ struct Depths {
   float cutoff_octaves = 0.0f;
   float resonance = 0.0f;
   float level_db = 0.0f;
+  float sub_level = 0.0f;
 
   bool operator==(const Depths&) const = default;
 };
@@ -26,8 +27,12 @@ struct Depths {
 struct Patch {
   Wave wave = Wave::kSaw;
   float tune_semitones = 0.0f;
-  float pulse_width = 0.7f;  // The high part of the cycle, 0.5..0.95.
+  float pulse_width = 0.7f;      // The high part of the cycle, 0.5..0.95.
+  Wave sub_wave = Wave::kPulse;  // Always even.
+  int sub_octave = 1;            // How many below the main oscillator.
+  float sub_level = 0.0f;        // 0..1, as loud as the main oscillator.
   float glide_s = 0.0f;
+  bool glide_always = false;  // Between separate notes too.
   float cutoff_hz = 1200.0f;
   float resonance = 0.25f;  // 0..1
   float attack_s = 0.005f;
@@ -119,7 +124,8 @@ class SmoothedDepths {
 class Voice {
  public:
   void Prepare(float sample_rate);
-  void NoteOn(int note, float velocity);
+  // With `glide`, slides from the last note even if its key is up.
+  void NoteOn(int note, float velocity, bool glide = false);
   void NoteOff(int note);
   void ReleaseAll();
   void Silence();
@@ -140,18 +146,21 @@ class Voice {
 
   std::array<std::uint8_t, 128> held_{};  // Oldest first, no duplicates.
   int held_count_ = 0;
-  float pitch_ = 69.0f;  // MIDI note number.
-  float glide_ = 0.0f;   // Semitones still to go. Shrinks to nothing.
+  float pitch_ = 69.0f;   // MIDI note number.
+  bool pitched_ = false;  // Whether a note has played, to glide from.
+  float glide_ = 0.0f;    // Semitones still to go. Shrinks to nothing.
   float bend_semitones_ = 0.0f;
   float velocity_ = 0.0f;
 
   Oscillator oscillator_;
+  Oscillator sub_;
   double lfo_phase_ = 0.0;  // A float loses time at slow rates.
   bool snap_controls_ = true;
   Smoothed tune_;
   Smoothed cutoff_log2_;
   Smoothed resonance_;
   Smoothed pulse_width_;
+  Smoothed sub_level_;
   Smoothed gain_;
   SmoothedDepths lfo_depths_;
   SmoothedDepths envelope_depths_;

@@ -44,7 +44,7 @@ class Processor final : public juce::AudioProcessor {
     for (const auto event : midi) {
       render_until(juce::jmin(event.samplePosition, audio.getNumSamples()));
       // Everything handled is this short. Copying a longer message allocates.
-      if (event.numBytes <= 3) Handle(event.getMessage());
+      if (event.numBytes <= 3) Handle(event.getMessage(), patch);
     }
     render_until(audio.getNumSamples());
     lfo_phase_.store(voice_.lfo_phase(), std::memory_order_relaxed);
@@ -88,9 +88,9 @@ class Processor final : public juce::AudioProcessor {
   void changeProgramName(int, const juce::String&) override {}
 
  private:
-  void Handle(const juce::MidiMessage& message) {
+  void Handle(const juce::MidiMessage& message, const Patch& patch) {
     if (message.isNoteOn()) {
-      voice_.NoteOn(message.getNoteNumber(), message.getFloatVelocity());
+      voice_.NoteOn(message.getNoteNumber(), message.getFloatVelocity(), patch.glide_always);
     } else if (message.isNoteOff()) {
       voice_.NoteOff(message.getNoteNumber());
     } else if (message.isPitchWheel()) {

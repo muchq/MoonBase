@@ -7,7 +7,7 @@ Monosynth, passed both. Built on JUCE 9 through
 [rules_juce](https://github.com/muchq/rules_juce).
 
 ![The editor as it opens](docs/initial.png)
-![A pulse with the LFO on width, tune and cutoff](docs/routed.png)
+![A pulse over a square sub, with the LFO on width, tune and cutoff](docs/routed.png)
 
 ```sh
 bazel test //domains/media/apps/moono/...
@@ -27,16 +27,20 @@ separate plug-in, so it won't open Monosynth's instances or their automation.
 
 ## Sound
 
-Saw, pulse or triangle, into a 12 dB per octave low-pass, into an envelope.
+Saw, pulse or triangle, and a sub oscillator, into a 12 dB per octave low-pass,
+into an envelope.
 
 - The newest held note plays. Releasing it returns to the one before.
+- The sub is a square, triangle or sine, one or two octaves down. It starts at 0%.
 - Overlapping notes are legato: the pitch glides and the envelope carries on.
+- Glide has two modes. Legato glides only between overlapping notes. Always glides
+  between separate ones too, from wherever the last one had got to.
 - The pitch wheel bends two semitones. The sustain pedal does nothing yet.
 
 ### Routing
 
-The LFO and the envelope can each move Tune, Width, Cutoff, Resonance and Level,
-any number at once, whatever the wave.
+The LFO and the envelope can each move Tune, Width, Cutoff, Resonance, Level and
+the sub's Level, any number at once, whatever the wave.
 
 - **Route:** drag **LFO** or **Envelope** onto a knob.
 - **Set how far:** drag the small mark beside the knob, round for the LFO and a
@@ -49,7 +53,7 @@ the pulse, so on the other waves it is gray and reads "Pulse only".
 
 The arcs inside a knob show the range each source covers. The LFO swings both ways
 from the knob, and the envelope moves it one way. The envelope always shapes the
-loudness too. Every depth is a host parameter, so it can be automated.
+loudness too. Every control and depth is a host parameter, so it can be automated.
 
 For pulse-width modulation in the style of the SH-101, choose the pulse: the LFO
 starts out on Width. Send the envelope there instead for its other mode.
