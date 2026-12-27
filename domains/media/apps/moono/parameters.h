@@ -29,6 +29,7 @@ inline constexpr char kSustain[] = "sustain";
 inline constexpr char kRelease[] = "release";
 inline constexpr char kLevel[] = "level";
 inline constexpr char kRate[] = "rate";
+inline constexpr char kShape[] = "shape";
 }  // namespace id
 
 // Something that can move a control.
@@ -105,6 +106,7 @@ class PatchReader {
   Value sub_shape_;
   Value sub_octave_;
   Value glide_mode_;
+  Value shape_;
   Value level_;
   std::array<std::pair<Value, float Patch::*>, 11> controls_;
   std::array<std::array<Value, kRoutes.size()>, kSources.size()> depths_;  // By source.

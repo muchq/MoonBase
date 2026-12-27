@@ -7,7 +7,7 @@ Monosynth, passed both. Built on JUCE 9 through
 [rules_juce](https://github.com/muchq/rules_juce).
 
 ![The editor as it opens](docs/initial.png)
-![A pulse over a square sub, with the LFO on width, tune and cutoff](docs/routed.png)
+![A pulse over a square sub, with a sample-and-hold LFO on width, tune and cutoff](docs/routed.png)
 
 ```sh
 bazel test //domains/media/apps/moono/...
@@ -54,6 +54,10 @@ the pulse, so on the other waves it is gray and reads "Pulse only".
 The arcs inside a knob show the range each source covers. The LFO swings both ways
 from the knob, and the envelope moves it one way. The envelope always shapes the
 loudness too. Every control and depth is a host parameter, so it can be automated.
+
+The LFO is a triangle, square, rising saw, falling saw, or sample and hold, which
+picks a random level each cycle. The levels come in the same order each time Moono
+loads.
 
 For pulse-width modulation in the style of the SH-101, choose the pulse: the LFO
 starts out on Width. Send the envelope there instead for its other mode.

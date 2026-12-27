@@ -192,7 +192,7 @@ TEST_F(EditorTest, ChoicesAndParametersFollowEachOther) {
       EXPECT_EQ(on(), choice->choices[i]);
     }
   }
-  EXPECT_EQ(choices, 4);
+  EXPECT_EQ(choices, 5);
 }
 
 TEST_F(EditorTest, TheSceneFollowsTheSound) {
@@ -308,6 +308,13 @@ TEST_F(EditorTest, EverythingSitsOnTheGrid) {
   }
 }
 
+TEST_F(EditorTest, BothRowsFillTheWidth) {
+  for (const char* last : {"level", "release"}) {
+    auto& card = *Find(last).getParentComponent()->getParentComponent();
+    EXPECT_EQ(card.getRight(), editor->getWidth() - 2 * look::kGrid) << last;
+  }
+}
+
 TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
   for (const char* id : {"glide", "sub_level", "rate", "attack", "decay", "sustain", "release"}) {
     auto& knob = Find(id);
@@ -320,6 +327,7 @@ TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
        {std::pair{"wave", juce::StringArray{"Saw", "Pulse", "Triangle"}},
         {"sub_shape", {"Square", "Triangle", "Sine"}},
         {"sub_octave", {"-1 oct", "-2 oct"}},
+        {"shape", {"Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"}},
         {"glide_mode", {"Legato", "Always"}}}) {
     for (const auto& name : names) {
       auto& button = Choice(parameter, name);
@@ -699,6 +707,7 @@ TEST_F(EditorTest, WritesPictures) {
   for (const auto& [id, value] : {std::pair{"wave", 0.5f},
                                   {"sub_level", 0.6f},
                                   {"sub_octave", 1.0f},
+                                  {"shape", 1.0f},
                                   {"envelope_sub_level", 0.3f},
                                   {"glide", 0.4f},
                                   {"glide_mode", 1.0f},

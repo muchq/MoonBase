@@ -131,6 +131,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       Float(id::kCutoff, "Cutoff", Ratios(20.0f, 20000.0f), initial.cutoff_hz, kHertz),
       Float(id::kResonance, "Resonance", {0.0f, 1.0f, 0.5f}, initial.resonance, kPercent),
       Float(id::kRate, "Rate", Ratios(0.05f, 20.0f), initial.lfo_hz, kLfoRate),
+      Choice(id::kShape, "LFO Shape", {"Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"},
+             static_cast<int>(initial.lfo_shape), 3),
       Float(id::kAttack, "Attack", {0.001f, 5.0f, 0.2f}, initial.attack_s, kSeconds),
       Float(id::kDecay, "Decay", {0.005f, 5.0f, 0.4f}, initial.decay_s, kSeconds),
       Float(id::kSustain, "Sustain", {0.0f, 1.0f, 0.5f}, initial.sustain, kPercent),
@@ -152,6 +154,7 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
       sub_shape_(state.getRawParameterValue(id::kSubShape)),
       sub_octave_(state.getRawParameterValue(id::kSubOctave)),
       glide_mode_(state.getRawParameterValue(id::kGlideMode)),
+      shape_(state.getRawParameterValue(id::kShape)),
       level_(state.getRawParameterValue(id::kLevel)),
       controls_{{{state.getRawParameterValue(id::kTune), &Patch::tune_semitones},
                  {state.getRawParameterValue(id::kWidth), &Patch::pulse_width},
@@ -175,7 +178,8 @@ Patch PatchReader::Read() const {
               .sub_wave = kSubWaves[static_cast<size_t>(choice(sub_shape_))],
               .sub_octave = choice(sub_octave_) + 1,
               .glide_always = choice(glide_mode_) == 1,
-              .level = juce::Decibels::decibelsToGain(level_->load(), kLevelFloorDb)};
+              .level = juce::Decibels::decibelsToGain(level_->load(), kLevelFloorDb),
+              .lfo_shape = static_cast<LfoShape>(choice(shape_))};
   for (const auto& [value, control] : controls_) patch.*control = value->load();
   for (const Source& source : kSources)
     for (size_t i = 0; i < kRoutes.size(); ++i)

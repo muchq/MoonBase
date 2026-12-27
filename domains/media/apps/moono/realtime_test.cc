@@ -58,6 +58,10 @@ TEST(RealtimeTest, TheCounterCounts) {
 TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   const juce::ScopedJuceInitialiser_GUI juce;
   const std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
+  // A random LFO, drawing a level in most blocks.
+  for (auto* parameter : plugin->getParameters())
+    if (parameter->getName(32) == "LFO Shape" || parameter->getName(32) == "Rate")
+      parameter->setValueNotifyingHost(1.0f);
   plugin->prepareToPlay(48000, 512);
   juce::AudioBuffer<float> audio(2, 512);
   const std::vector<juce::uint8> dump(1000, 1);
