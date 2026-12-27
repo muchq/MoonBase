@@ -679,9 +679,6 @@ TEST_F(PlanetTest, ADragIsOneGesturePerParameter) {
   for (const auto& recorder : recorders) EXPECT_EQ(recorder.log, "(vv)");
 }
 
-constexpr look::Material kMaterials[] = {look::Material::kEnamel, look::Material::kGlass,
-                                         look::Material::kMetal};
-
 // The least contrast a colour has with anywhere in an area of a picture.
 float LeastContrast(const juce::Image& image, juce::Rectangle<int> area, juce::Colour text) {
   float least = 21.0f;
@@ -697,19 +694,13 @@ TEST_F(EditorTest, TextIsReadable) {
     cards.push_back(Find(id).getParentComponent()->getParentComponent()->getBounds().reduced(8));
   const auto hint = Find("hint").getBounds();
   for (auto* child : editor->getChildren()) child->setVisible(false);
-  const juce::SharedResourcePointer<look::Art> art;
-  for (const auto material : kMaterials) {
-    const auto name = static_cast<int>(material);
-    art->Use(material);
-    editor->resized();
-    const auto panel = Picture(*editor);
-    EXPECT_GE(LeastContrast(panel, hint, look::kInk), 4.5f) << name;
-    for (const auto& card : cards) {
-      EXPECT_GE(LeastContrast(panel, card, look::kInk), 7.0f) << name << " " << card.toString();
-      for (const auto& text : {look::kMuted, look::kLfoColour, look::kEnvelopeText})
-        EXPECT_GE(LeastContrast(panel, card, text), 4.5f) << name << " " << text.toString();
-      EXPECT_GE(LeastContrast(panel, card, look::kBlue), 3.0f) << name;  // Marks, not text.
-    }
+  const auto panel = Picture(*editor);
+  EXPECT_GE(LeastContrast(panel, hint, look::kInk), 4.5f);
+  for (const auto& card : cards) {
+    EXPECT_GE(LeastContrast(panel, card, look::kInk), 7.0f) << card.toString();
+    for (const auto& text : {look::kMuted, look::kLfoColour, look::kEnvelopeText})
+      EXPECT_GE(LeastContrast(panel, card, text), 4.5f) << text.toString();
+    EXPECT_GE(LeastContrast(panel, card, look::kBlue), 3.0f);  // Marks, not text.
   }
   for (const auto& handle : {look::kLfoColour, look::kEnvelopeColour})
     EXPECT_GE(Contrast(look::kCap, handle), 4.5f) << handle.toString();
@@ -725,15 +716,11 @@ TEST_F(EditorTest, OneLightShadesEverything) {
     };
     return at(top) / at(bottom);
   };
-  for (const auto material : kMaterials) {
-    const auto name = static_cast<int>(material);
-    art->Use(material);
-    EXPECT_GT(lit(art->Dial(56), 26, 84), 1.2f) << name;   // The cap stands up,
-    EXPECT_LT(lit(art->Dial(56), 2, 109), 0.95f) << name;  // in a well.
-    EXPECT_GT(lit(art->Key(40, 56, false), 21, 90), 1.1f) << name;
-    EXPECT_LT(lit(art->Key(40, 56, true), 24, 90), 0.95f) << name;  // Pressed in.
-    EXPECT_GT(lit(art->Handle(88, 24, look::kLfoColour), 2, 37), 1.5f) << name;
-  }
+  EXPECT_GT(lit(art->Dial(56), 26, 84), 1.2f);   // The cap stands up,
+  EXPECT_LT(lit(art->Dial(56), 2, 109), 0.95f);  // in a well.
+  EXPECT_GT(lit(art->Key(40, 56, false), 21, 90), 1.1f);
+  EXPECT_LT(lit(art->Key(40, 56, true), 24, 90), 0.95f);  // Pressed in.
+  EXPECT_GT(lit(art->Handle(88, 24, look::kLfoColour), 2, 37), 1.5f);
 }
 
 TEST_F(EditorTest, NoShadowIsCutOff) {
@@ -758,14 +745,6 @@ TEST_F(EditorTest, WritesPictures) {
     juce::FileOutputStream out(juce::File(dir).getChildFile(name));
     EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
   };
-  const juce::SharedResourcePointer<look::Art> art;
-  for (const auto& [material, name] : {std::pair{look::Material::kEnamel, "enamel"},
-                                       {look::Material::kMetal, "metal"},
-                                       {look::Material::kGlass, "glass"}}) {
-    art->Use(material);
-    editor->resized();
-    write((juce::String(name) + ".png").toRawUTF8());
-  }
   write("initial.png");
   for (const auto& [id, value] : {std::pair{"wave", 0.5f},
                                   {"sub_level", 0.6f},

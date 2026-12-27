@@ -5,60 +5,13 @@
 namespace moono::look {
 namespace {
 
-struct Finish {
-  juce::Colour chassis;
-  juce::Colour card;
-  juce::Colour well;
-  juce::Colour key;
-  juce::Colour lit;  // A key held down.
-  juce::Colour cap;
-  float gloss;
-  float sharpness;
-  float grain;
-  float dome;
-};
-
-const Finish& FinishOf(Material material) {
-  static const Finish kEnamel{.chassis = juce::Colour(0xffcdc6e8),
-                              .card = juce::Colour(0xfff5f3fb),
-                              .well = juce::Colour(0xffe6e2f2),
-                              .key = juce::Colour(0xfffaf9fe),
-                              .lit = juce::Colour(0xffe3ecfd),
-                              .cap = juce::Colour(0xfffaf9ff),
-                              .gloss = 0.6f,
-                              .sharpness = 40.0f,
-                              .grain = 0.0f,
-                              .dome = 0.35f};
-  static const Finish kGlass{.chassis = juce::Colour(0x8cffffff),
-                             .card = juce::Colour(0xb8ffffff),
-                             .well = juce::Colour(0x4dd8d2ee),
-                             .key = juce::Colour(0xa6ffffff),
-                             .lit = juce::Colour(0xb3dfeaff),
-                             .cap = juce::Colour(0xe6f7f5ff),
-                             .gloss = 1.0f,
-                             .sharpness = 70.0f,
-                             .grain = 0.0f,
-                             .dome = 0.6f};
-  static const Finish kMetal{.chassis = juce::Colour(0xffa9a5bd),
-                             .card = juce::Colour(0xffe9e8f0),
-                             .well = juce::Colour(0xffd3d1df),
-                             .key = juce::Colour(0xfff0eff6),
-                             .lit = juce::Colour(0xffdde7fa),
-                             .cap = juce::Colour(0xffdcdae6),
-                             .gloss = 0.5f,
-                             .sharpness = 14.0f,
-                             .grain = 0.03f,
-                             .dome = 0.0f};
-  switch (material) {
-    case Material::kEnamel:
-      return kEnamel;
-    case Material::kGlass:
-      return kGlass;
-    case Material::kMetal:
-      return kMetal;
-  }
-  return kEnamel;
-}
+// Frosted glass: white, and how much of it.
+const juce::Colour kPanel(0x8cffffff);
+const juce::Colour kCard(0xb8ffffff);
+const juce::Colour kWell(0x4dd8d2ee);
+const juce::Colour kKey(0xa6ffffff);
+const juce::Colour kKeyDown(0xb3dfeaff);
+const juce::Colour kKnob(0xe6f7f5ff);
 
 }  // namespace
 
@@ -74,7 +27,6 @@ Art::Art() {
 const juce::Image& Art::Backdrop(const Layout& layout) {
   if (backdrop_.isValid() && layout_ == layout) return backdrop_;
   layout_ = layout;
-  const Finish& finish = FinishOf(material_);
   const auto nebula = juce::ImageFileFormat::loadFrom(
       MoonoAssets::data_SpaceDay_jpg, static_cast<size_t>(MoonoAssets::data_SpaceDay_jpgSize));
   const auto paint_nebula = [&](juce::Image& canvas, const juce::Image& picture) {
@@ -102,32 +54,17 @@ const juce::Image& Art::Backdrop(const Layout& layout) {
   paint_nebula(backdrop_, nebula.rescaled(w, h, juce::Graphics::highResamplingQuality)
                               .rescaled(wide, high, juce::Graphics::highResamplingQuality));
 
-  Draw(backdrop_, {.area = layout.editor.toFloat(),
-                   .corner = 0.0f,
-                   .bevel = 3.0f,
-                   .face = finish.chassis,
-                   .gloss = finish.gloss,
-                   .sharpness = finish.sharpness,
-                   .grain = finish.grain * 1.6f});
+  Draw(backdrop_, {.area = layout.editor.toFloat(), .corner = 0.0f, .bevel = 3.0f, .face = kPanel});
   const Block window{.area = layout.window.toFloat(), .corner = 2.0f * kGrid};
   const Block frame{.area = window.area.expanded(5.0f),
                     .corner = window.corner + 5.0f,
                     .bevel = 2.5f,
-                    .face = finish.card,
-                    .gloss = finish.gloss,
-                    .sharpness = finish.sharpness,
-                    .grain = finish.grain};
+                    .face = kCard};
   DrawTall(backdrop_, frame, 2.0f, 0.4f);
   for (const auto& area : layout.cards)
     DrawTall(backdrop_,
-             {.area = area.toFloat(),
-              .corner = 2.0f * kGrid,
-              .bevel = 2.5f,
-              .face = finish.card,
-              .gloss = finish.gloss,
-              .sharpness = finish.sharpness,
-              .grain = finish.grain},
-             2.0f, 0.4f);
+             {.area = area.toFloat(), .corner = 2.0f * kGrid, .bevel = 2.5f, .face = kCard}, 2.0f,
+             0.4f);
 
   const auto pixels = (layout.window.toFloat() * kScale).toNearestInt();
   glass_ = Canvas(layout.window.getWidth(), layout.window.getHeight());
@@ -163,20 +100,19 @@ const juce::Image& Art::Once(Part part, Make make) {
   auto& picture = parts_[part];
   if (picture.isNull()) {
     picture = Canvas(std::get<0>(part), std::get<1>(part));
-    make(picture, FinishOf(material_));
+    make(picture);
   }
   return picture;
 }
 
 const juce::Image& Art::Dial(int size) {
-  return Once({size, size, 0}, [&](juce::Image& canvas, const Finish& finish) {
+  return Once({size, size, 0}, [&](juce::Image& canvas) {
     const auto whole = juce::Rectangle<int>(size, size).toFloat();
     const Block well{.area = whole.reduced(0.5f),
                      .corner = whole.getWidth(),
                      .bevel = 1.5f,
                      .sunk = true,
-                     .face = finish.well,
-                     .gloss = finish.gloss};
+                     .face = kWell};
     Draw(canvas, well);
     DrawShade(canvas, well, 2.5f, 0.22f);
     // Clear of the rings the sources draw.
@@ -185,31 +121,24 @@ const juce::Image& Art::Dial(int size) {
              {.area = whole.reduced(reach),
               .corner = whole.getWidth(),
               .bevel = 4.0f,
-              .dome = finish.dome,
-              .face = finish.cap,
-              .gloss = finish.gloss,
-              .sharpness = finish.sharpness,
-              .grain = finish.grain * 3.0f,
-              .spun = true},
+              .dome = 0.6f,
+              .face = kKnob},
              2.5f, 0.5f);
   });
 }
 
 const juce::Image& Art::Key(int width, int height, bool down) {
-  return Once({width, height, down ? 1u : 2u}, [&](juce::Image& canvas, const Finish& finish) {
+  return Once({width, height, down ? 1u : 2u}, [&](juce::Image& canvas) {
     const auto whole = juce::Rectangle<int>(width, height).toFloat();
     Block key{.area = whole.withSizeKeepingCentre(whole.getWidth() - 6.0f, 4.5f * kGrid),
               .corner = 6.0f,
               .bevel = 2.0f,
-              .face = finish.key,
-              .gloss = finish.gloss,
-              .sharpness = finish.sharpness,
-              .grain = finish.grain};
+              .face = kKey};
     if (down) {
       key.area = key.area.translated(0.0f, 1.5f);
       key.sunk = true;
       key.bevel = 1.5f;
-      key.face = finish.lit;
+      key.face = kKeyDown;
       Draw(canvas, key);
       DrawShade(canvas, key, 3.0f, 0.3f);
     } else {
@@ -219,23 +148,15 @@ const juce::Image& Art::Key(int width, int height, bool down) {
 }
 
 const juce::Image& Art::Handle(int width, int height, juce::Colour colour) {
-  return Once({width, height, colour.getARGB()}, [&](juce::Image& canvas, const Finish& finish) {
+  return Once({width, height, colour.getARGB()}, [&](juce::Image& canvas) {
     const auto whole = juce::Rectangle<int>(width, height).toFloat();
     DrawTall(canvas,
              {.area = whole.reduced(2.0f, 0.0f).withTrimmedBottom(4.0f),
               .corner = whole.getHeight(),
               .bevel = 5.0f,
-              .face = colour,
-              .gloss = finish.gloss,
-              .sharpness = finish.sharpness},
+              .face = colour},
              2.0f, 0.5f, 0.9f);
   });
-}
-
-void Art::Use(Material material) {
-  material_ = material;
-  backdrop_ = {};
-  parts_.clear();
 }
 
 void Place(juce::Graphics& g, const juce::Image& picture, juce::Rectangle<int> area) {

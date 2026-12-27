@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <tuple>
 
 namespace moono::look {
@@ -21,6 +20,7 @@ float Dot(Vector a, Vector b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
 const Vector kLight = Unit({-0.55f, -0.75f, 0.95f});
 const Vector kHalf = Unit({kLight.x, kLight.y, kLight.z + 1.0f});  // Between it and the eye.
+constexpr float kSharpness = 70.0f;                                // How small a highlight is.
 
 float Smooth(float t) {
   t = std::clamp(t, 0.0f, 1.0f);
@@ -46,34 +46,6 @@ Edge ToEdge(const Block& block, float px, float py) {
   }
   if (qx > qy) return {qx - corner, sx, 0.0f};
   return {qy - corner, 0.0f, sy};
-}
-
-float Hash(int x, int y) {
-  auto n = static_cast<std::uint32_t>(x) * 374761393u + static_cast<std::uint32_t>(y) * 668265263u;
-  n = (n ^ (n >> 13)) * 1274126177u;
-  return static_cast<float>((n ^ (n >> 16)) & 0xffffu) / 65535.0f - 0.5f;
-}
-
-// Noise that changes slowly with x and at once with y.
-float Streak(float x, int y) {
-  const float cell = std::floor(x);
-  const int i = static_cast<int>(cell);
-  const float t = Smooth(x - cell);
-  return Hash(i, y) * (1.0f - t) + Hash(i + 1, y) * t;
-}
-
-float Brushing(const Block& block, int px, int py) {
-  if (block.spun) {
-    const auto centre = block.area.getCentre() * kScale;
-    const float x = static_cast<float>(px) + 0.5f - centre.x;
-    const float y = static_cast<float>(py) + 0.5f - centre.y;
-    // Two bright fans, as on a turned knob, where the brushing faces the light.
-    const float angle = std::atan2(y, x) - std::atan2(kLight.y, kLight.x);
-    const float fan = std::cos(2.0f * angle);
-    return 1.2f * fan + 0.5f * Hash(0, static_cast<int>(std::hypot(x, y) * 1.5f));
-  }
-  return 0.6f * Streak(static_cast<float>(px) / 90.0f, py) +
-         0.6f * Streak(static_cast<float>(px) / 23.0f, py + 7919);
 }
 
 void Blend(juce::Image::BitmapData& pixels, int x, int y, float r, float g, float b, float alpha) {
@@ -115,7 +87,7 @@ namespace {
 // Leaves out what `above`, if anything, will cover.
 void DrawAround(juce::Image& canvas, const Block& block, const Block* above) {
   const float radius = std::min(block.area.getWidth(), block.area.getHeight()) / 2.0f;
-  const float flat_highlight = std::pow(kHalf.z, block.sharpness);
+  const float flat_highlight = std::pow(kHalf.z, kSharpness);
   const float red = block.face.getFloatRed(), green = block.face.getFloatGreen(),
               blue = block.face.getFloatBlue(), alpha = block.face.getFloatAlpha();
   EachPixel(canvas, block.area.expanded(1.0f), [&](auto& pixels, int x, int y, float px, float py) {
@@ -133,11 +105,9 @@ void DrawAround(juce::Image& canvas, const Block& block, const Block* above) {
       light = 0.5f + 0.5f * std::max(Dot(normal, kLight), 0.0f) / kLight.z;
       highlight =
           block.gloss *
-          std::max(std::pow(std::max(Dot(normal, kHalf), 0.0f), block.sharpness) - flat_highlight,
-                   0.0f);
+          std::max(std::pow(std::max(Dot(normal, kHalf), 0.0f), kSharpness) - flat_highlight, 0.0f);
     }
-    const float brushed = block.grain > 0.0f ? block.grain * Brushing(block, x, y) : 0.0f;
-    const auto lit = [&](float value) { return value * light + highlight + brushed; };
+    const auto lit = [&](float value) { return value * light + highlight; };
     Blend(pixels, x, y, lit(red), lit(green), lit(blue), seen * alpha);
   });
 }

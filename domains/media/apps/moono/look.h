@@ -71,15 +71,11 @@ class Art {
   const juce::Image& Key(int width, int height, bool down);
   const juce::Image& Handle(int width, int height, juce::Colour colour);
 
-  // Until one is picked (#2006).
-  void Use(Material material);
-
  private:
   using Part = std::tuple<int, int, juce::uint32>;
   template <typename Make>
   const juce::Image& Once(Part part, Make make);
 
-  Material material_ = Material::kGlass;
   juce::Image planet_;
   Layout layout_;
   juce::Image backdrop_;

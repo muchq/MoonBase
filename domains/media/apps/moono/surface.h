@@ -7,21 +7,16 @@
 // left as it is on the planet, shades them all.
 namespace moono::look {
 
-enum class Material : juce::uint8 { kEnamel, kGlass, kMetal };
-
 // A rounded block, seen from above. Sizes are in points, and the picture has
 // kScale pixels to each.
 struct Block {
   juce::Rectangle<float> area;
   float corner = 0.0f;
-  float bevel = 1.0f;       // How far in the edge slopes.
-  float dome = 0.0f;        // How much the whole face curves away, 0..1.
-  bool sunk = false;        // Slopes down into the surface.
-  juce::Colour face{};      // What its flat parts come out as, exactly.
-  float gloss = 0.5f;       // How bright a highlight is.
-  float sharpness = 24.0f;  // How small one is.
-  float grain = 0.0f;       // How deep the brushing is.
-  bool spun = false;        // Brushed in circles, not lines.
+  float bevel = 1.0f;   // How far in the edge slopes.
+  float dome = 0.0f;    // How much the whole face curves away, 0..1.
+  bool sunk = false;    // Slopes down into the surface.
+  juce::Colour face{};  // What its flat parts come out as, exactly.
+  float gloss = 1.0f;   // How bright a highlight is.
 };
 
 inline constexpr float kScale = 2.0f;
