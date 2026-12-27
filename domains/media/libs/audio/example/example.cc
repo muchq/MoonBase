@@ -103,7 +103,7 @@ class Processor final : public audio::Instrument {
  public:
   Processor() : Instrument("Example", Parameters(), kSounds) {}
 
-  double getTailLengthSeconds() const override { return patch_.decay_s; }
+  double getTailLengthSeconds() const override { return *decay_; }
   juce::AudioProcessorEditor* createEditor() override { return new Editor(state(), presets()); }
 
  private:

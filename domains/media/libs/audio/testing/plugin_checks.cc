@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <memory>
+#include <set>
 
 #include "domains/media/libs/audio/testing/plugin_test.h"
 
@@ -75,8 +76,11 @@ TEST_F(PluginTest, ANoteReleasedWhileBypassedDoesNotHang) {
 }
 
 TEST_F(PluginTest, StateComesBackInAFreshInstance) {
-  float value = 0.05f;
-  for (auto* parameter : plugin->getParameters()) parameter->setValueNotifyingHost(value += 0.04f);
+  // Each at a place of its own, so that two swapped would show.
+  const auto& parameters = plugin->getParameters();
+  for (int i = 0; i < parameters.size(); ++i)
+    parameters[i]->setValueNotifyingHost(static_cast<float>(i + 1) /
+                                         static_cast<float>(parameters.size() + 1));
   juce::MemoryBlock saved;
   plugin->getStateInformation(saved);
 
@@ -124,6 +128,17 @@ TEST_F(PluginTest, WhatAValueReadsAsCanBeTypedBackIn) {
       EXPECT_EQ(parameter->getText(parameter->getValueForText(text), 0), text);
     }
   }
+}
+
+// Hosts ask from any thread, and may not have played anything since.
+TEST_F(PluginTest, TheTailFollowsTheSettingsBeforeTheNextBlock) {
+  Render(512);
+  std::set<double> tails;
+  for (float setting : {0.0f, 0.3f, 1.0f}) {
+    for (auto* parameter : plugin->getParameters()) parameter->setValueNotifyingHost(setting);
+    tails.insert(plugin->getTailLengthSeconds());
+  }
+  EXPECT_EQ(tails.size(), 3u);
 }
 
 TEST_F(PluginTest, AnySettingsStayFiniteAndBounded) {
