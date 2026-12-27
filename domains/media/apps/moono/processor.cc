@@ -43,7 +43,8 @@ class Processor final : public juce::AudioProcessor {
     };
     for (const auto event : midi) {
       render_until(juce::jmin(event.samplePosition, audio.getNumSamples()));
-      Handle(event.getMessage());
+      // Everything handled is this short. Copying a longer message allocates.
+      if (event.numBytes <= 3) Handle(event.getMessage());
     }
     render_until(audio.getNumSamples());
     lfo_phase_.store(voice_.lfo_phase(), std::memory_order_relaxed);

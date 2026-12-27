@@ -78,6 +78,24 @@ cc_test(
 )
 
 cc_test(
+    name = "realtime_test",
+    size = "small",
+    srcs = ["realtime_test.cc"],
+    # Counts allocations, including those JUCE makes without operator new.
+    linkopts = [
+        "-Wl,--wrap=malloc",
+        "-Wl,--wrap=calloc",
+        "-Wl,--wrap=realloc",
+    ],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":Moono_processor",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "editor_test",
     size = "small",
     srcs = ["editor_test.cc"],

@@ -48,6 +48,24 @@ struct Patch {
 // high part of a pulse.
 float WaveShape(Wave wave, float phase, float width);
 
+// Makes a wave without the aliasing its jumps would add. It runs one sample
+// behind, since smoothing a jump also changes the sample before it.
+class Oscillator {
+ public:
+  void Reset();
+  // Moves on by `increment` of a cycle, up to half, with the pulse now `width`.
+  float Next(Wave wave, float increment, float width);
+
+ private:
+  // Smooths a jump of `height`, `ago` of a sample before now.
+  void Step(float height, float ago);
+
+  double phase_ = 0.0;  // A float drifts on low notes.
+  float width_ = 0.5f;
+  float held_ = 0.0f;  // The sample before this one, to be returned next.
+  float correction_ = 0.0f;
+};
+
 // Two-pole state-variable low-pass.
 class LowPass {
  public:
@@ -112,7 +130,7 @@ class Voice {
   bool idle() const { return envelope_.idle(); }
 
   // Where the LFO is in its cycle, 0..1. It runs whether or not a note plays.
-  float lfo_phase() const { return lfo_phase_; }
+  float lfo_phase() const { return static_cast<float>(lfo_phase_); }
 
  private:
   void GlideTo(int note);
@@ -127,8 +145,8 @@ class Voice {
   float bend_semitones_ = 0.0f;
   float velocity_ = 0.0f;
 
-  float phase_ = 0.0f;
-  float lfo_phase_ = 0.0f;
+  Oscillator oscillator_;
+  double lfo_phase_ = 0.0;  // A float loses time at slow rates.
   bool snap_controls_ = true;
   Smoothed tune_;
   Smoothed cutoff_log2_;

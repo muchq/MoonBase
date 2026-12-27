@@ -22,6 +22,9 @@ To play it, copy the bundle out of `bazel-bin/domains/media/apps/moono/`:
   `Moono.component` to `~/Library/Audio/Plug-Ins/Components`. Use `cp -RL`, then
   `chmod -R u+w` and `codesign --force --sign -` on each copy.
 
+**Coming from Monosynth?** Keep it installed for your old projects. Moono is a
+separate plug-in, so it won't open Monosynth's instances or their automation.
+
 ## Sound
 
 Saw, pulse or triangle, into a 12 dB per octave low-pass, into an envelope.
