@@ -6,9 +6,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "domains/media/apps/monosynth/parameters.h"
+#include "domains/media/apps/moono/parameters.h"
 
-namespace monosynth {
+namespace moono {
 namespace {
 
 constexpr int kRate = 48000;
@@ -52,7 +52,7 @@ class ProcessorTest : public ::testing::Test {
 };
 
 TEST_F(ProcessorTest, IsAnInstrument) {
-  EXPECT_EQ(plugin->getName(), "Monosynth");
+  EXPECT_EQ(plugin->getName(), "Moono");
   EXPECT_TRUE(plugin->acceptsMidi());
   EXPECT_EQ(plugin->getTotalNumInputChannels(), 0);
   EXPECT_EQ(plugin->getTotalNumOutputChannels(), 2);
@@ -152,12 +152,14 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
   for (auto* parameter : plugin->getParameters())
     ids.add(dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID());
   EXPECT_EQ(ids.joinIntoString(" "),
-            "wave glide cutoff resonance sweep attack decay sustain release level");
+            "wave tune width glide cutoff resonance rate attack decay sustain release level "
+            "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level "
+            "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level");
 }
 
 TEST_F(ProcessorTest, StateComesBackInAFreshInstance) {
   float value = 0.05f;
-  for (auto* parameter : plugin->getParameters()) parameter->setValueNotifyingHost(value += 0.08f);
+  for (auto* parameter : plugin->getParameters()) parameter->setValueNotifyingHost(value += 0.04f);
   juce::MemoryBlock saved;
   plugin->getStateInformation(saved);
 
@@ -209,18 +211,35 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   set(id::kGlide, 0.1f);
   set(id::kCutoff, 300);
   set(id::kResonance, 0.2f);
-  set(id::kSweep, 3);
+  set(id::kTune, -5);
+  set(id::kWidth, 0.8f);
+  set(id::kRate, 4);
   set(id::kAttack, 0.4f);
   set(id::kDecay, 0.5f);
   set(id::kSustain, 0.6f);
   set(id::kRelease, 0.7f);
   set(id::kLevel, -20);
-  const Patch patch = ReadPatch(state);
+  float depth = 0.0f;
+  for (const Source& source : kSources)
+    for (const Route& route : kRoutes) set(route.ids[source.index], depth += 0.03f);
+  const Patch patch = PatchReader(state).Read();
   EXPECT_EQ(patch.wave, Wave::kTriangle);
   EXPECT_NEAR(patch.glide_s, 0.1f, 1e-3f);
   EXPECT_NEAR(patch.cutoff_hz, 300, 0.1f);
   EXPECT_NEAR(patch.resonance, 0.2f, 1e-3f);
-  EXPECT_NEAR(patch.sweep_octaves, 3, 1e-3f);
+  EXPECT_NEAR(patch.tune_semitones, -5, 1e-3f);
+  EXPECT_NEAR(patch.pulse_width, 0.8f, 1e-3f);
+  EXPECT_NEAR(patch.lfo_hz, 4, 1e-3f);
+  EXPECT_NEAR(patch.lfo.tune_semitones, 0.03f, 1e-3f);
+  EXPECT_NEAR(patch.lfo.pulse_width, 0.06f, 1e-3f);
+  EXPECT_NEAR(patch.lfo.cutoff_octaves, 0.09f, 1e-3f);
+  EXPECT_NEAR(patch.lfo.resonance, 0.12f, 1e-3f);
+  EXPECT_NEAR(patch.lfo.level_db, 0.15f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.tune_semitones, 0.18f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.pulse_width, 0.21f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.cutoff_octaves, 0.24f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.resonance, 0.27f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.level_db, 0.30f, 1e-3f);
   EXPECT_NEAR(patch.attack_s, 0.4f, 1e-3f);
   EXPECT_NEAR(patch.decay_s, 0.5f, 1e-3f);
   EXPECT_NEAR(patch.sustain, 0.6f, 1e-3f);
@@ -233,15 +252,30 @@ TEST_F(ProcessorTest, ValuesReadInTheirUnits) {
     auto& parameter = Parameter(id);
     return parameter.getText(parameter.convertTo0to1(value), 0).toStdString();
   };
-  EXPECT_EQ(reads("wave", 1), "Square");
+  EXPECT_EQ(reads("wave", 1), "Pulse");
   EXPECT_EQ(reads("attack", 0.24f), "240 ms");
   EXPECT_EQ(reads("attack", 0.9999f), "1.00 s");
   EXPECT_EQ(reads("cutoff", 440), "440 Hz");
   EXPECT_EQ(reads("cutoff", 1200), "1.20 kHz");
   EXPECT_EQ(reads("sustain", 0.6f), "60%");
-  EXPECT_EQ(reads("sweep", 2), "2.0 oct");
+  EXPECT_EQ(reads("rate", 0.6f), "0.60 Hz");
+  EXPECT_EQ(reads("tune", -7), "-7.00 st");
+  EXPECT_EQ(reads("envelope_cutoff", 2), "+2.00 oct");
+  EXPECT_EQ(reads("lfo_width", -0.2f), "-20%");
+  EXPECT_EQ(reads("lfo_level", 6), "+6.00 dB");
+  EXPECT_EQ(reads("lfo_tune", -0.001f), "0.00 st");
   EXPECT_EQ(reads("level", -6), "-6.0 dB");
   EXPECT_EQ(reads("level", -60), "Off");
+}
+
+// The editor draws a depth against its control's travel.
+TEST_F(ProcessorTest, EveryRouteSpansItsControl) {
+  for (const Route& route : kRoutes) {
+    const auto range = Parameter(route.id).getNormalisableRange();
+    const float travel = juce::String(route.id) == id::kCutoff ? std::log2(range.end / range.start)
+                                                               : range.end - range.start;
+    EXPECT_NEAR(route.span, travel, 1e-3f) << route.id;
+  }
 }
 
 TEST_F(ProcessorTest, WhatAValueReadsAsCanBeTypedBackIn) {
@@ -254,4 +288,4 @@ TEST_F(ProcessorTest, WhatAValueReadsAsCanBeTypedBackIn) {
 }
 
 }  // namespace
-}  // namespace monosynth
+}  // namespace moono

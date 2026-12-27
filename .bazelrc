@@ -147,6 +147,11 @@ build:ubsan --@llvm//config:ubsan=true
 # vptr needs libclang_rt.ubsan_standalone_cxx; every other check stays on.
 build:ubsan --copt=-fno-sanitize=vptr
 build:ubsan --linkopt=-fno-sanitize=vptr
+# JUCE's bundled JPEG library isn't ours to fix. It shifts negative numbers,
+# and it is C called from C++ that has the same structs in a namespace, so the
+# layouts match but the function types don't.
+build:ubsan --per_file_copt=^external/rules_juce.*/juce_graphics\.cpp$@-fno-sanitize=function
+build:ubsan --per_file_copt=^external/rules_juce.*/juce_graphics_libjpg_.*\.c$@-fno-sanitize=function,-fno-sanitize=shift
 # UBSan diagnoses and keeps going by default, so a finding scrolls past
 # inside a test that still reports green. Make it fatal.
 build:ubsan --copt=-fno-sanitize-recover=all

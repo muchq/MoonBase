@@ -1,0 +1,18 @@
+#ifndef DOMAINS_MEDIA_APPS_MOONO_EDITOR_H
+#define DOMAINS_MEDIA_APPS_MOONO_EDITOR_H
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <atomic>
+#include <memory>
+
+namespace moono {
+
+// `lfo_phase` is where the LFO is in its cycle, 0..1, as the sound plays.
+std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(juce::AudioProcessor& processor,
+                                                         juce::AudioProcessorValueTreeState& state,
+                                                         const std::atomic<float>& lfo_phase);
+
+}  // namespace moono
+
+#endif

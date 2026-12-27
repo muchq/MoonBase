@@ -1,12 +1,13 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <atomic>
 #include <cmath>
 
-#include "domains/media/apps/monosynth/editor.h"
-#include "domains/media/apps/monosynth/parameters.h"
-#include "domains/media/apps/monosynth/voice.h"
+#include "domains/media/apps/moono/editor.h"
+#include "domains/media/apps/moono/parameters.h"
+#include "domains/media/apps/moono/voice.h"
 
-namespace monosynth {
+namespace moono {
 namespace {
 
 constexpr float kBendRange = 2.0f;  // Semitones, either way.
@@ -34,7 +35,7 @@ class Processor final : public juce::AudioProcessor {
     audio.clear();
     if (audio.getNumChannels() == 0) return;
 
-    const Patch patch = ReadPatch(state_);
+    const Patch patch = patch_.Read();
     float* const out = audio.getWritePointer(0);
     int sample = 0;
     const auto render_until = [&](int end) {
@@ -42,9 +43,11 @@ class Processor final : public juce::AudioProcessor {
     };
     for (const auto event : midi) {
       render_until(juce::jmin(event.samplePosition, audio.getNumSamples()));
-      Handle(event.getMessage());
+      // Everything handled is this short. Copying a longer message allocates.
+      if (event.numBytes <= 3) Handle(event.getMessage());
     }
     render_until(audio.getNumSamples());
+    lfo_phase_.store(voice_.lfo_phase(), std::memory_order_relaxed);
 
     for (int channel = 1; channel < audio.getNumChannels(); ++channel)
       audio.copyFrom(channel, 0, audio, 0, 0, audio.getNumSamples());
@@ -71,12 +74,12 @@ class Processor final : public juce::AudioProcessor {
     state_.replaceState(juce::ValueTree::fromXml(*xml));
   }
 
-  double getTailLengthSeconds() const override { return ReadPatch(state_).release_s; }
+  double getTailLengthSeconds() const override { return patch_.Read().release_s; }
   bool acceptsMidi() const override { return true; }
   bool producesMidi() const override { return false; }
   bool hasEditor() const override { return true; }
   juce::AudioProcessorEditor* createEditor() override {
-    return CreateEditor(*this, state_).release();
+    return CreateEditor(*this, state_, lfo_phase_).release();
   }
   int getNumPrograms() override { return 1; }
   int getCurrentProgram() override { return 0; }
@@ -100,11 +103,13 @@ class Processor final : public juce::AudioProcessor {
     }
   }
 
-  juce::AudioProcessorValueTreeState state_{*this, nullptr, "Monosynth", CreateParameters()};
+  juce::AudioProcessorValueTreeState state_{*this, nullptr, "Moono", CreateParameters()};
+  const PatchReader patch_{state_};
   Voice voice_;
+  std::atomic<float> lfo_phase_{0.0f};  // For the editor to draw.
 };
 
 }  // namespace
-}  // namespace monosynth
+}  // namespace moono
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new monosynth::Processor; }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new moono::Processor; }

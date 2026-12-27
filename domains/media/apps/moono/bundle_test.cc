@@ -9,8 +9,7 @@ namespace {
 // What a host does with the finished .vst3, twice: hosts scan, unload and load
 // again, and a plug-in that leaves something behind crashes them there.
 TEST(BundleTest, LoadsAndUnloads) {
-  const std::string path =
-      std::string(std::getenv("BUNDLE")) + "/Contents/x86_64-linux/Monosynth.so";
+  const std::string path = std::string(std::getenv("BUNDLE")) + "/Contents/x86_64-linux/Moono.so";
   for (int i = 0; i < 2; ++i) {
     void* const library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
     ASSERT_NE(library, nullptr) << dlerror();

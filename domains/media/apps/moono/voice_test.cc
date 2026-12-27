@@ -1,4 +1,4 @@
-#include "domains/media/apps/monosynth/voice.h"
+#include "domains/media/apps/moono/voice.h"
 
 #include <gtest/gtest.h>
 
@@ -7,17 +7,18 @@
 #include <numbers>
 #include <vector>
 
-namespace monosynth {
+namespace moono {
 namespace {
 
 constexpr float kRate = 48000.0f;
 
-// Filter wide open and a square envelope: what comes out is the oscillator.
+// An even pulse, the filter wide open and a square envelope: what comes out is the oscillator.
 Patch Plain() {
   Patch patch;
+  patch.pulse_width = 0.5f;
   patch.cutoff_hz = 20000.0f;
   patch.resonance = 0.0f;
-  patch.sweep_octaves = 0.0f;
+  patch.lfo = patch.envelope = {};
   patch.attack_s = 0.001f;
   patch.sustain = 1.0f;
   patch.release_s = 0.01f;
@@ -88,7 +89,7 @@ TEST_F(VoiceTest, SilentUntilANoteArrives) {
 }
 
 TEST_F(VoiceTest, EveryWaveIsInTune) {
-  for (Wave wave : {Wave::kSaw, Wave::kSquare, Wave::kTriangle}) {
+  for (Wave wave : {Wave::kSaw, Wave::kPulse, Wave::kTriangle}) {
     Patch patch = Plain();
     patch.wave = wave;
     voice.Silence();
@@ -99,7 +100,7 @@ TEST_F(VoiceTest, EveryWaveIsInTune) {
 
 TEST_F(VoiceTest, OscillatorDoesNotAlias) {
   Patch patch = Plain();
-  for (Wave wave : {Wave::kSaw, Wave::kSquare}) {
+  for (Wave wave : {Wave::kSaw, Wave::kPulse}) {
     patch.wave = wave;
     voice.Silence();
     voice.NoteOn(96, 1.0f);  // 2093 Hz.
@@ -192,6 +193,274 @@ TEST_F(VoiceTest, LegatoDoesNotRestartTheEnvelope) {
   EXPECT_GT(Peak(Render(patch, 0.1f)), 0.4f);
 }
 
+class PulseTest : public VoiceTest {
+ protected:
+  PulseTest() {
+    patch.wave = Wave::kPulse;
+    voice.NoteOn(45, 1.0f);  // 110 Hz.
+  }
+
+  // The part of the next `seconds` spent high.
+  float Width(float seconds) {
+    const auto out = Render(patch, seconds);
+    return static_cast<float>(
+               std::count_if(out.begin(), out.end(), [](float s) { return s > 0; })) /
+           static_cast<float>(out.size());
+  }
+
+  Patch patch = Plain();
+};
+
+TEST_F(PulseTest, ByHandTheWidthStaysWhereItIsSet) {
+  for (float width : {0.5f, 0.75f, 0.95f}) {
+    patch.pulse_width = width;
+    Render(patch, 0.1f);
+    EXPECT_NEAR(Width(0.5f), width, 0.01f);
+    EXPECT_NEAR(Width(0.5f), width, 0.01f);
+  }
+}
+
+TEST_F(PulseTest, TheLfoSwingsItBothWaysAtItsRate) {
+  patch.pulse_width = 0.7f;
+  patch.lfo.pulse_width = 0.2f;
+  patch.lfo_hz = 2.0f;
+  Render(patch, 0.1f);
+  std::vector<float> widths;
+  for (int i = 0; i < 110; ++i) widths.push_back(Width(1.0f / 110.0f));
+  EXPECT_NEAR(*std::min_element(widths.begin(), widths.end()), 0.5f, 0.03f);
+  EXPECT_NEAR(*std::max_element(widths.begin(), widths.end()), 0.9f, 0.03f);
+  // Two swings a second: half a second on, it is back where it was.
+  for (size_t i = 0; i + 55 < widths.size(); ++i) EXPECT_NEAR(widths[i], widths[i + 55], 0.03f);
+}
+
+TEST_F(PulseTest, TheEnvelopeMovesItWithTheNote) {
+  patch.pulse_width = 0.5f;
+  patch.envelope.pulse_width = 0.4f;
+  patch.decay_s = 0.5f;
+  patch.sustain = 0.25f;
+  EXPECT_GT(Width(0.05f), 0.8f);
+  Render(patch, 1.0f);
+  EXPECT_NEAR(Width(0.5f), 0.6f, 0.01f);
+}
+
+TEST_F(PulseTest, ItNeverClosesUp) {
+  patch.pulse_width = 0.95f;
+  patch.envelope.pulse_width = 0.45f;
+  Render(patch, 0.1f);
+  EXPECT_NEAR(Width(0.5f), 0.95f, 0.01f);
+}
+
+TEST_F(PulseTest, AnyWidthIsCentred) {
+  // Uncentred, the narrowest pulse would average 0.7, and thump with each note.
+  // The soft clipping after the filter still leans a little.
+  for (float width : {0.5f, 0.75f, 0.95f}) {
+    patch.pulse_width = width;
+    Render(patch, 0.1f);
+    const auto out = Render(patch, 0.5f);
+    float sum = 0;
+    for (float s : out) sum += s;
+    EXPECT_LT(std::abs(sum / static_cast<float>(out.size())), 0.15f) << width;
+  }
+}
+
+TEST_F(PulseTest, OtherWavesIgnoreIt) {
+  for (Wave wave : {Wave::kSaw, Wave::kTriangle}) {
+    Patch swept = Plain();
+    swept.wave = wave;
+    swept.pulse_width = 0.95f;
+    swept.lfo.pulse_width = 0.2f;
+    Patch still = Plain();
+    still.wave = wave;
+    Voice other;
+    other.Prepare(kRate);
+    other.NoteOn(45, 1.0f);
+    voice.Silence();
+    voice.NoteOn(45, 1.0f);
+    for (int i = 0; i < 4800; ++i) ASSERT_EQ(voice.Next(swept), other.Next(still)) << i;
+  }
+}
+
+TEST_F(VoiceTest, TheLfoMovesThePitchOfEveryWaveBothWays) {
+  for (Wave wave : {Wave::kSaw, Wave::kPulse, Wave::kTriangle}) {
+    Patch patch = Plain();
+    patch.wave = wave;
+    patch.lfo_hz = 1.0f;
+    patch.lfo.tune_semitones = 2.0f;
+    voice.Prepare(kRate);
+    voice.NoteOn(81, 1.0f);  // 880 Hz.
+    std::vector<float> pitches;
+    for (int i = 0; i < 50; ++i) pitches.push_back(Pitch(patch, 0.02f));
+    const auto [low, high] = std::minmax_element(pitches.begin(), pitches.end());
+    EXPECT_NEAR(12 * std::log2(*high / 880.0f), 2.0f, 0.15f) << static_cast<int>(wave);
+    EXPECT_NEAR(12 * std::log2(*low / 880.0f), -2.0f, 0.15f) << static_cast<int>(wave);
+  }
+}
+
+TEST_F(VoiceTest, TheLfoMovesTheFilterOfEveryWave) {
+  for (Wave wave : {Wave::kSaw, Wave::kPulse, Wave::kTriangle}) {
+    const auto swing = [&](float octaves) {
+      Patch patch = Plain();
+      patch.wave = wave;
+      patch.cutoff_hz = 440.0f;
+      patch.lfo_hz = 1.0f;
+      patch.lfo.cutoff_octaves = octaves;
+      voice.Prepare(kRate);
+      voice.NoteOn(69, 1.0f);
+      Render(patch, 1.0f);
+      std::vector<float> peaks;
+      for (int i = 0; i < 20; ++i) peaks.push_back(Peak(Render(patch, 0.05f)));
+      const auto [low, high] = std::minmax_element(peaks.begin(), peaks.end());
+      return *high / *low;
+    };
+    EXPECT_NEAR(swing(0.0f), 1.0f, 0.05f) << static_cast<int>(wave);
+    EXPECT_GT(swing(2.0f), 3.0f) << static_cast<int>(wave);
+  }
+}
+
+TEST_F(VoiceTest, TheLfoStartsNotesInTune) {
+  Patch patch = Plain();
+  patch.lfo_hz = 0.1f;
+  patch.lfo.tune_semitones = 2.0f;
+  voice.NoteOn(69, 1.0f);
+  EXPECT_NEAR(Pitch(patch, 0.1f), 440.0f, 3.0f);
+}
+
+TEST_F(VoiceTest, TuneAndTheEnvelopeAddUpOnThePitch) {
+  Patch patch = Plain();
+  patch.tune_semitones = 7.0f;
+  patch.envelope.tune_semitones = -19.0f;
+  voice.NoteOn(81, 1.0f);
+  Render(patch, 0.1f);
+  EXPECT_NEAR(Pitch(patch), 440.0f, 0.5f);
+}
+
+TEST_F(VoiceTest, ResonanceAndLevelCanBeRouted) {
+  // How much louder the note settles when the envelope moves a control.
+  const auto change = [&](Patch patch, Depths depths) {
+    const auto peak = [&](const Depths& by_envelope) {
+      patch.envelope = by_envelope;
+      voice.Prepare(kRate);
+      voice.NoteOn(69, 1.0f);
+      Render(patch, 0.5f);
+      return Peak(Render(patch, 0.1f));
+    };
+    return peak(depths) / peak({});
+  };
+  Patch patch = Plain();
+  patch.level = 0.5f;
+  EXPECT_NEAR(change(patch, {.level_db = -20.0f}), 0.1f, 0.001f);
+  EXPECT_NEAR(change(patch, {.level_db = 60.0f}), 2.0f, 0.01f);  // Full, and no further.
+  patch.wave = Wave::kTriangle;
+  patch.cutoff_hz = 440.0f;
+  EXPECT_GT(change(patch, {.resonance = 0.9f}), 1.5f);
+}
+
+TEST_F(VoiceTest, OneSourceMovesSeveralControlsAtOnce) {
+  Patch patch = Plain();
+  patch.wave = Wave::kPulse;
+  patch.envelope = {.tune_semitones = 12.0f, .pulse_width = 0.25f, .level_db = -20.0f};
+  voice.NoteOn(57, 1.0f);
+  Render(patch, 0.1f);
+  EXPECT_NEAR(Pitch(patch), 440.0f, 0.5f);
+  const auto out = Render(patch, 0.5f);
+  const auto high = std::count_if(out.begin(), out.end(), [](float s) { return s > 0; });
+  EXPECT_NEAR(static_cast<float>(high) / static_cast<float>(out.size()), 0.75f, 0.02f);
+  EXPECT_LT(Peak(out), 0.1f);
+}
+
+TEST_F(VoiceTest, EverythingRoutedFullyStaysBounded) {
+  for (float sign : {-1.0f, 1.0f}) {
+    Patch patch;
+    patch.wave = Wave::kPulse;
+    patch.level = 1.0f;
+    patch.lfo_hz = 20.0f;
+    patch.lfo = patch.envelope = {24.0f * sign, 0.45f * sign, 10.0f * sign, sign, 60.0f * sign};
+    voice.Prepare(kRate);
+    voice.NoteOn(127, 1.0f);
+    for (float s : Render(patch, 1.0f)) {
+      ASSERT_TRUE(std::isfinite(s));
+      ASSERT_LE(std::abs(s), 1.0f);
+    }
+  }
+}
+
+TEST_F(VoiceTest, TheSlowestLfoKeepsTimeAtAnySampleRate) {
+  Patch patch;
+  patch.lfo_hz = 0.05f;
+  for (int rate : {44100, 48000, 96000, 192000}) {
+    Voice fresh;
+    fresh.Prepare(static_cast<float>(rate));
+    int samples = 0;
+    float before = 0;
+    do {
+      before = fresh.lfo_phase();
+      fresh.Next(patch);
+      ++samples;
+    } while (fresh.lfo_phase() >= before && samples < 30 * rate);
+    EXPECT_NEAR(samples, 20 * rate, 1) << rate;
+  }
+}
+
+// The band-limited steps come out the same as smoothing the ideal wave with a
+// triangle two samples wide, so that is the reference, taken 64 times a sample.
+TEST(OscillatorTest, MatchesTheIdealWaveHoweverFastTheWidthMoves) {
+  constexpr int kSamples = 24000;
+  constexpr int kFine = 64;
+  struct Case {
+    Wave wave;
+    float hz;
+    float lfo_hz;
+    float depth;
+  };
+  for (const Case& c :
+       {Case{Wave::kPulse, 27.5f, 20.0f, 0.45f},  // Width outruns phase.
+        Case{Wave::kPulse, 27.5f, 0.6f, 0.2f}, Case{Wave::kPulse, 2093.0f, 20.0f, 0.45f},
+        Case{Wave::kPulse, 440.0f, 0.0f, 0.0f}, Case{Wave::kSaw, 2093.0f, 0.0f, 0.0f}}) {
+    const float increment = c.hz / kRate;
+    std::vector<float> widths;
+    for (int n = 0; n <= kSamples; ++n) {
+      const double cycle = std::fmod(n * static_cast<double>(c.lfo_hz) / kRate + 0.25, 1.0);
+      const auto swing = static_cast<float>(1.0 - 4.0 * std::abs(cycle - 0.5));
+      widths.push_back(std::clamp(0.7f + c.depth * swing, 0.5f, 0.95f));
+    }
+    const auto ideal = [&](double t) {
+      const auto n = static_cast<size_t>(t);
+      const double width = std::lerp(widths[n], widths[n + 1], t - static_cast<double>(n));
+      const double phase = std::fmod(t * increment, 1.0);
+      if (c.wave == Wave::kSaw) return 2 * phase - 1;
+      return (phase < width ? 1.0 : -1.0) - (2 * width - 1);
+    };
+    Oscillator oscillator;
+    double worst = 0;
+    for (int n = 1; n < kSamples; ++n) {
+      const float out = oscillator.Next(c.wave, increment, widths[static_cast<size_t>(n)]);
+      const int at = n - 1;
+      if (at < 2) continue;
+      double smooth = 0;
+      for (int i = -kFine; i < kFine; ++i) {
+        const double offset = (i + 0.5) / kFine;
+        smooth += ideal(at + offset) * (1 - std::abs(offset)) / kFine;
+      }
+      worst = std::max(worst, std::abs(out - smooth));
+    }
+    EXPECT_LT(worst, 0.03) << c.hz << " Hz, LFO " << c.lfo_hz;
+  }
+}
+
+TEST_F(VoiceTest, TheLfoRunsBetweenNotes) {
+  Patch patch = Plain();
+  patch.lfo_hz = 2.0f;
+  const float start = voice.lfo_phase();
+  Render(patch, 0.125f);
+  EXPECT_TRUE(voice.idle());
+  EXPECT_NEAR(voice.lfo_phase(), start + 0.25f, 0.001f);
+  for (int i = 0; i < 48000; ++i) {
+    voice.Next(patch);
+    ASSERT_GE(voice.lfo_phase(), 0.0f);
+    ASSERT_LT(voice.lfo_phase(), 1.0f);
+  }
+}
+
 TEST_F(VoiceTest, PitchBendMovesThePitch) {
   voice.NoteOn(69, 1.0f);
   voice.Bend(2.0f);
@@ -210,7 +479,7 @@ TEST_F(VoiceTest, OutputNeverExceedsTheLevel) {
   Patch patch = Plain();
   patch.level = 0.5f;
   patch.resonance = 1.0f;
-  patch.sweep_octaves = 6.0f;
+  patch.envelope.cutoff_octaves = 6.0f;
   patch.decay_s = 0.5f;
   patch.sustain = 0.0f;
   for (int note : {0, 36, 60, 127}) {
@@ -263,15 +532,19 @@ TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
   const float steady = step([](Patch&) {});
   EXPECT_LT(step([](Patch& p) { p.level = 0.0f; }), steady + 0.01f);
   EXPECT_LT(step([](Patch& p) { p.resonance = 1.0f; }), steady + 0.01f);
+  EXPECT_LT(step([](Patch& p) { p.lfo.tune_semitones = 2.0f; }), steady + 0.01f);
+  EXPECT_LT(step([](Patch& p) { p.lfo.cutoff_octaves = 4.0f; }), steady + 0.01f);
+  EXPECT_LT(step([](Patch& p) { p.lfo.level_db = -40.0f; }), steady + 0.01f);
+  EXPECT_LT(step([](Patch& p) { p.envelope.resonance = 0.7f; }), steady + 0.01f);
   EXPECT_LT(step([](Patch& p) { p.cutoff_hz = 6400.0f; }), steady + 0.03f);
-  EXPECT_LT(step([](Patch& p) { p.sweep_octaves = 6.0f; }), steady + 0.03f);
+  EXPECT_LT(step([](Patch& p) { p.envelope.cutoff_octaves = 6.0f; }), steady + 0.03f);
 }
 
 TEST_F(VoiceTest, CutoffDarkensTheNoteAndSweepOpensItAgain) {
   const auto harmonic = [&](float cutoff, float sweep) {
     Patch patch = Plain();
     patch.cutoff_hz = cutoff;
-    patch.sweep_octaves = sweep;
+    patch.envelope.cutoff_octaves = sweep;
     voice.Silence();
     voice.NoteOn(45, 1.0f);
     Render(patch, 0.1f);
@@ -372,5 +645,14 @@ TEST(LowPassTest, MagnitudeIsWhatTheFilterDoes) {
             4 * LowPass::Magnitude(1000.0f, 1000.0f, 0.0f));
 }
 
+TEST(OscillatorTest, ThePulseFallsOnTheSampleItsCorrectionDoes) {
+  // The phase gets nearer to the width than a float can tell, without reaching
+  // it: MIDI note 73 at 44.1 kHz.
+  Oscillator oscillator;
+  float out = 0.0f;
+  for (int n = 1; n <= 6902; ++n) out = oscillator.Next(Wave::kPulse, 0.012570641935f, 0.75f);
+  EXPECT_NEAR(out, -0.5f, 1e-3f);
+}
+
 }  // namespace
-}  // namespace monosynth
+}  // namespace moono

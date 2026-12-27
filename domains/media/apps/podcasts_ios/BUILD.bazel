@@ -16,6 +16,15 @@ swift_library(
     target_compatible_with = ["@platforms//os:ios"],
 )
 
+# Moono wears Deep Space too.
+exports_files(
+    [
+        "Sources/Resources/SpaceDay.jpg",
+        "Sources/Resources/SpacePlanet.png",
+    ],
+    visibility = ["//domains/media/apps/moono:__pkg__"],
+)
+
 swift_library(
     name = "PodcastsAppLib",
     srcs = glob(["Sources/App/**/*.swift"]),

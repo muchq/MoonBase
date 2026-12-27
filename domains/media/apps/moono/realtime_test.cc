@@ -1,0 +1,96 @@
+#include <gtest/gtest.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <cstddef>
+#include <memory>
+#include <vector>
+
+// The linker sends every call to malloc and its kin through these: see
+// BUILD.bazel.
+namespace {
+thread_local bool counting = false;
+thread_local int allocations = 0;
+thread_local size_t bytes = 0;
+}  // namespace
+
+extern "C" {
+void* __real_malloc(size_t size);
+void* __real_calloc(size_t count, size_t size);
+void* __real_realloc(void* old, size_t size);
+
+void* __wrap_malloc(size_t size) {
+  allocations += counting;
+  bytes += counting ? size : 0;
+  return __real_malloc(size);
+}
+void* __wrap_calloc(size_t count, size_t size) {
+  allocations += counting;
+  bytes += counting ? count * size : 0;
+  return __real_calloc(count, size);
+}
+void* __wrap_realloc(void* old, size_t size) {
+  allocations += counting;
+  bytes += counting ? size : 0;
+  return __real_realloc(old, size);
+}
+}
+
+namespace moono {
+namespace {
+
+int AllocationsIn(const auto& work) {
+  allocations = 0;
+  bytes = 0;
+  counting = true;
+  work();
+  counting = false;
+  return allocations;
+}
+
+TEST(RealtimeTest, TheCounterCounts) {
+  const std::vector<juce::uint8> dump(1000, 1);
+  juce::MidiMessage copy;
+  const auto message = juce::MidiMessage::createSysExMessage(dump.data(), 1000);
+  EXPECT_GT(AllocationsIn([&] { copy = message; }), 0);
+}
+
+// An allocation can wait on a lock, and so drop the sound.
+TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
+  const juce::ScopedJuceInitialiser_GUI juce;
+  const std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
+  plugin->prepareToPlay(48000, 512);
+  juce::AudioBuffer<float> audio(2, 512);
+  const std::vector<juce::uint8> dump(1000, 1);
+  juce::MidiBuffer midi;
+  midi.addEvent(juce::MidiMessage::createSysExMessage(dump.data(), 1000), 0);
+  midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{127}), 100);
+  midi.addEvent(juce::MidiMessage::createSysExMessage(dump.data(), 1000), 200);
+  midi.addEvent(juce::MidiMessage::pitchWheel(1, 0), 250);
+  midi.addEvent(juce::MidiMessage::noteOff(1, 60), 300);
+  EXPECT_EQ(AllocationsIn([&] { plugin->processBlock(audio, midi); }), 0);
+  EXPECT_EQ(AllocationsIn([&] { plugin->processBlockBypassed(audio, midi); }), 0);
+
+  // The notes between the dumps still land where they should.
+  plugin->reset();
+  plugin->processBlock(audio, midi);
+  EXPECT_EQ(audio.getMagnitude(0, 100), 0.0f);
+  EXPECT_GT(audio.getMagnitude(100, 200), 0.01f);
+}
+
+// Several instances are often open at once.
+TEST(MemoryTest, EditorsShareTheirPictures) {
+  const juce::ScopedJuceInitialiser_GUI juce;
+  const std::unique_ptr<juce::AudioProcessor> plugins[] = {
+      std::unique_ptr<juce::AudioProcessor>(createPluginFilter()),
+      std::unique_ptr<juce::AudioProcessor>(createPluginFilter())};
+  std::unique_ptr<juce::AudioProcessorEditor> editors[2];
+  const auto open = [&](size_t i) { editors[i].reset(plugins[i]->createEditorAndMakeActive()); };
+  AllocationsIn([&] { open(0); });
+  EXPECT_GT(bytes, 4u << 20);  // It draws the backdrop.
+  AllocationsIn([&] { open(1); });
+  EXPECT_LT(bytes, 1u << 20);
+  for (size_t i : {0, 1}) plugins[i]->editorBeingDeleted(editors[i].get());
+}
+
+}  // namespace
+}  // namespace moono

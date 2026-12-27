@@ -35,7 +35,7 @@ TEST(MacosTest, BothBundlesNeedMacos26) {
   std::istringstream bundles(std::getenv("BUNDLES"));
   int count = 0;
   for (std::string bundle; bundles >> bundle; ++count) {
-    std::ifstream file(bundle + "/Contents/MacOS/Monosynth", std::ios::binary);
+    std::ifstream file(bundle + "/Contents/MacOS/Moono", std::ios::binary);
     const std::string binary{std::istreambuf_iterator<char>(file), {}};
     EXPECT_EQ(MinimumMacos(binary), "26.0") << bundle;
   }
