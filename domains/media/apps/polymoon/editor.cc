@@ -1,0 +1,97 @@
+#include "domains/media/apps/polymoon/editor.h"
+
+#include <memory>
+#include <utility>
+
+#include "domains/media/apps/polymoon/patch.h"
+#include "domains/media/libs/audio/ui/editor.h"
+#include "domains/media/libs/audio/ui/space.h"
+
+namespace polymoon {
+namespace {
+
+using audio::Cycles;
+using audio::Picker;
+using audio::SourceView;
+using audio::Steps;
+
+// Here first, for the base below to draw with.
+struct HoldsArt {
+  const juce::SharedResourcePointer<audio::Space> art_;
+};
+
+class Editor final : private HoldsArt, public audio::Editor {
+ public:
+  Editor(juce::AudioProcessorValueTreeState& state, Presets& presets, const audio::Moons& moons)
+      : audio::Editor({
+            .state = state,
+            .presets = presets,
+            .backdrop = art_->nebula,
+            .window_height = 24 * audio::look::kGrid,
+            // In the order of kSources.
+            .sources = {{kLfo.name, audio::kLfoColour, audio::kLfoColour, SourceView::Mark::kCircle,
+                         true},
+                        {kEnvelope.name, audio::kEnvelopeColour, audio::kEnvelopeText,
+                         SourceView::Mark::kPeak, false},
+                        {kSecondEnvelope.name, audio::kSecondEnvelopeColour,
+                         audio::kSecondEnvelopeColour, SourceView::Mark::kDiamond, false}},
+            .routes = audio::ViewsOf<kRoutes>(
+                [](const Route& route) { return route.depth == &Depths::cutoff_octaves; }),
+        }),
+        scene_(audio::CreateSpaceScene(state, moons)),
+        wave_(*state.getParameter(id::kWave), [this](float wave) { Show(first_pulse_, wave); }),
+        second_wave_(*state.getParameter(id::kSecondWave),
+                     [this](float wave) { Show(second_pulse_, wave); }) {
+    // The sound's path, then what moves it.
+    AddRow(Titled("Osc 1", With(Wave3(id::kWave), Knobs({id::kFirstLevel}))),
+           Titled("Osc 2", With(Wave3(id::kSecondWave), Knobs({id::kInterval, id::kSecondLevel}))),
+           Titled("Both", Knobs({id::kTune, id::kWidth, id::kGlide})));
+    AddRow(Titled("Filter", Knobs({id::kCutoff, id::kResonance, id::kTracking})),
+           Titled("Output", Knobs({id::kLevel, id::kSpread})),
+           Moving(kLfo.index,
+                  With(Pick(id::kShape, Picker::kWide,
+                            {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
+                             Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}),
+                       Knobs({id::kRate}))));
+    AddRow(Moving(kEnvelope.index,
+                  Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease, id::kVelocity})),
+           Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,
+                                                id::kSecondSustain, id::kSecondRelease})));
+    wave_.sendInitialUpdate();
+    second_wave_.sendInitialUpdate();
+    Finish(*scene_);
+  }
+
+ private:
+  std::unique_ptr<audio::Control> Wave3(const char* id) {
+    return Pick(
+        id, Picker::kSketch,
+        {Cycles(Wave::kSaw, 0.7f), Cycles(Wave::kPulse, 0.7f), Cycles(Wave::kTriangle, 0.7f)});
+  }
+  static Controls With(std::unique_ptr<audio::Control> first, Controls rest) {
+    rest.insert(rest.begin(), std::move(first));
+    return rest;
+  }
+
+  // Only a pulse has a width, and either oscillator can be one.
+  void Show(bool& pulse, float wave) {
+    pulse = static_cast<Wave>(juce::roundToInt(wave)) == Wave::kPulse;
+    KnobFor(id::kWidth).SetUnused(first_pulse_ || second_pulse_ ? "" : "Pulse only");
+  }
+
+  const std::unique_ptr<juce::Component> scene_;
+  bool first_pulse_ = false;
+  bool second_pulse_ = false;
+  juce::ParameterAttachment wave_;
+  juce::ParameterAttachment second_wave_;
+};
+
+}  // namespace
+
+std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(juce::AudioProcessorValueTreeState& state,
+                                                         Presets& presets,
+                                                         const audio::Moons& moons) {
+  return std::make_unique<Editor>(state, presets, moons);
+}
+
+}  // namespace polymoon

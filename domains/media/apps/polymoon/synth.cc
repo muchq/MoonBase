@@ -1,0 +1,191 @@
+#include "domains/media/apps/polymoon/synth.h"
+
+#include <algorithm>
+#include <cmath>
+#include <tuple>
+
+namespace polymoon {
+namespace {
+
+using audio::Approach;
+
+// Leaves room for a chord: four notes together reach about full level.
+constexpr float kHeadroom = 0.4f;
+
+// Where full spread puts each voice. The first to be used stays in the middle, for
+// a single note, and the rest take turns either side.
+constexpr std::array<float, Synth::kVoices> kPlaces{0.0f, -0.5f,  0.5f,  -1.0f,
+                                                    1.0f, -0.75f, 0.75f, -0.25f};
+
+audio::Envelope::Settings Settings(const Contour& contour) {
+  return {contour.attack_s, contour.decay_s, contour.sustain, contour.release_s};
+}
+
+Controls::Values Targets(const Patch& patch) {
+  return {.tune = patch.tune_semitones,
+          .width = patch.pulse_width,
+          .first_level = patch.first_level,
+          .interval = patch.interval_semitones,
+          .second_level = patch.second_level,
+          .cutoff_log2 = std::log2(patch.cutoff_hz),
+          .resonance = patch.resonance,
+          .tracking = patch.tracking,
+          .level = patch.level,
+          .spread = patch.spread,
+          .velocity = patch.velocity};
+}
+
+}  // namespace
+
+void Controls::Snap(const Patch& patch) {
+  now = Targets(patch);
+  depths.Snap(patch);
+}
+
+void Controls::Follow(const Patch& patch, float coefficient) {
+  const Values to = Targets(patch);
+  for (float Values::*value :
+       {&Values::tune, &Values::width, &Values::first_level, &Values::interval,
+        &Values::second_level, &Values::cutoff_log2, &Values::resonance, &Values::tracking,
+        &Values::level, &Values::spread, &Values::velocity})
+    now.*value += coefficient * (to.*value - now.*value);
+  depths.Follow(patch, coefficient);
+}
+
+void Voice::Start(int note, float velocity, float from) {
+  if (idle()) {
+    first_.Reset();
+    second_.Reset();
+    filter_.Reset();
+    second_envelope_.Reset();
+    gain_.Snap(velocity);
+  }
+  note_ = note;
+  held_ = true;
+  glide_ = from - static_cast<float>(note);
+  velocity_ = velocity;
+  loudness_.Gate(true);
+  second_envelope_.Gate(true);
+}
+
+void Voice::Release() {
+  held_ = false;
+  loudness_.Gate(false);
+  second_envelope_.Gate(false);
+}
+
+void Voice::Silence() {
+  held_ = false;
+  loudness_.Reset();
+}
+
+Frame Voice::Next(const Patch& patch, const Controls& controls, float place, float lfo,
+                  float bend_semitones, float sample_rate, float smoothing) {
+  const float loudness = loudness_.Next(Settings(patch.loudness), sample_rate);
+  // In the order of kSources.
+  const std::array levels{lfo, loudness,
+                          second_envelope_.Next(Settings(patch.second), sample_rate)};
+  const auto moved = [&](float Depths::*depth) { return controls.depths.Of(depth, levels); };
+  const auto share = [&](float knob, float Depths::*depth) {
+    return std::clamp(knob + moved(depth), 0.0f, 1.0f);
+  };
+  const Controls::Values& now = controls.now;
+
+  glide_ -= Approach(patch.glide_s, 0.01f, sample_rate) * glide_;
+  const float note = static_cast<float>(note_) + glide_ + bend_semitones + now.tune +
+                     moved(&Depths::tune_semitones);
+  const auto increment = [&](float pitch) {
+    return std::min(440.0f * std::exp2((pitch - 69.0f) / 12.0f) / sample_rate, 0.5f);
+  };
+  const float width = std::clamp(now.width + moved(&Depths::pulse_width), 0.5f, 0.95f);
+  const float interval = now.interval + moved(&Depths::interval_semitones);
+  const float raw = share(now.first_level, &Depths::first_level) *
+                        first_.Next(patch.wave, increment(note), width) +
+                    share(now.second_level, &Depths::second_level) *
+                        second_.Next(patch.second_wave, increment(note + interval), width);
+
+  // The knob is where middle C's cutoff stands.
+  const float cutoff = std::exp2(now.cutoff_log2 + now.tracking * (note - 60.0f) / 12.0f +
+                                 moved(&Depths::cutoff_octaves));
+  // LowPass holds both to its own range.
+  const float filtered = filter_.Process(raw, std::min(cutoff, 20000.0f),
+                                         now.resonance + moved(&Depths::resonance), sample_rate);
+  const float softened = 1.0f - now.velocity * (1.0f - gain_.Next(velocity_, smoothing));
+  const float gain =
+      std::min(now.level * softened * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
+  // tanh bounds the resonant peak, which can reach 20 dB.
+  const float out = std::tanh(filtered) * loudness * gain;
+  // As much power wherever it is.
+  const float side = place * std::clamp(now.spread + moved(&Depths::spread), -1.0f, 1.0f);
+  return {out * std::sqrt(1.0f - side), out * std::sqrt(1.0f + side)};
+}
+
+void Synth::Prepare(float sample_rate) {
+  sample_rate_ = sample_rate;
+  smoothing_ = Approach(0.02f, 0.01f, sample_rate);
+  Silence();
+}
+
+void Synth::NoteOn(int note, float velocity) {
+  // Its own voice first, then a free one, a released one, and a held one.
+  const auto order = [&](const Slot& slot) {
+    const Voice& voice = slot.voice;
+    const int rank = voice.idle() ? 1 : voice.note() == note ? 0 : voice.held() ? 3 : 2;
+    return std::tuple(rank, rank == 1 ? 0 : slot.since);
+  };
+  Slot& slot = *std::ranges::min_element(slots_, {}, order);
+  slot.voice.Start(note, velocity, static_cast<float>(last_ < 0 ? note : last_));
+  slot.since = ++events_;
+  last_ = note;
+}
+
+void Synth::NoteOff(int note) {
+  for (Slot& slot : slots_) {
+    if (!slot.voice.held() || slot.voice.note() != note) continue;
+    slot.voice.Release();
+    slot.since = ++events_;
+  }
+}
+
+void Synth::ReleaseAll() {
+  for (Slot& slot : slots_) slot.voice.Release();
+}
+
+void Synth::Silence() {
+  for (Slot& slot : slots_) slot.voice.Silence();
+  last_ = -1;
+  quiet_ = true;
+}
+
+Frame Synth::Next(const Patch& patch) {
+  const float lfo = lfo_.Next(patch.lfo_shape, patch.lfo_hz, sample_rate_, smoothing_);
+  if (sounding() == 0) {
+    quiet_ = true;
+    return {};
+  }
+  if (quiet_) {  // Nobody hears a knob jump.
+    controls_.Snap(patch);
+    quiet_ = false;
+  } else {
+    controls_.Follow(patch, smoothing_);
+  }
+  Frame mix;
+  for (size_t i = 0; i < slots_.size(); ++i) {
+    Voice& voice = slots_[i].voice;
+    if (voice.idle()) continue;
+    const Frame out =
+        voice.Next(patch, controls_, kPlaces[i], lfo, bend_semitones_, sample_rate_, smoothing_);
+    mix.left += out.left;
+    mix.right += out.right;
+  }
+  return {std::tanh(kHeadroom * mix.left), std::tanh(kHeadroom * mix.right)};
+}
+
+std::uint32_t Synth::sounding() const {
+  std::uint32_t bits = 0;
+  for (size_t i = 0; i < slots_.size(); ++i)
+    if (!slots_[i].voice.idle()) bits |= 1u << i;
+  return bits;
+}
+
+}  // namespace polymoon

@@ -1,0 +1,79 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
+
+cc_library(
+    name = "synth",
+    srcs = ["synth.cc"],
+    hdrs = [
+        "patch.h",
+        "synth.h",
+    ],
+    # Plug-ins share a host, and one must never use another's copy of this.
+    copts = ["-fvisibility=hidden"],
+    deps = [
+        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/routing",
+    ],
+)
+
+cc_test(
+    name = "synth_test",
+    size = "small",
+    srcs = ["synth_test.cc"],
+    deps = [
+        ":synth",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+synth_plugin(
+    name = "Polymoon",
+    srcs = [
+        "editor.cc",
+        "editor.h",
+        "factory_sounds.cc",
+        "parameters.cc",
+        "processor.cc",
+    ],
+    hdrs = [
+        "factory_sounds.h",
+        "parameters.h",
+    ],
+    plugin_code = "Plym",
+    deps = [
+        ":synth",
+        "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/presets",
+        "//domains/media/libs/audio/ui",
+        "//domains/media/libs/audio/ui:space",
+    ],
+)
+
+cc_test(
+    name = "processor_test",
+    size = "small",
+    srcs = ["processor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":Polymoon_processor",
+        "//domains/media/libs/audio/testing:plugin",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "editor_test",
+    size = "small",
+    srcs = ["editor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":Polymoon_processor",
+        "//domains/media/libs/audio/testing:plugin",
+        "@googletest//:gtest_main",
+    ],
+)
