@@ -79,25 +79,53 @@ TEST_F(ProcessorTest, AChordIsWideAndMonoStillHasAllOfIt) {
             0.8f * std::min(stereo.getRMSLevel(0, 0, kRate), stereo.getRMSLevel(1, 0, kRate)));
 }
 
-// Loud enough to hear and quiet enough to play a chord on, whichever you step to.
-TEST_F(ProcessorTest, EveryFactorySoundPlaysAChordAtASensibleLevel) {
+class SoundsTest : public ProcessorTest {
+ protected:
+  void LoadSound(const juce::String& name) {
+    for (const auto& preset : presets.All()) {
+      if (preset.name != name) continue;
+      ASSERT_TRUE(presets.Load(preset));
+      juce::MemoryBlock session;
+      juce::AudioProcessor::copyXmlToBinary(*presets.Session(), session);
+      plugin->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+      plugin->reset();
+      return;
+    }
+    FAIL() << name;
+  }
+
   juce::AudioProcessorGraph host;
-  juce::AudioProcessorValueTreeState state(host, nullptr, "Polymoon", CreateParameters());
-  audio::Presets presets(state, FactorySounds(), juce::File("/nonexistent"));
-  ASSERT_GE(presets.All().size(), 10u);
-  for (const auto& preset : presets.All()) {
-    ASSERT_TRUE(presets.Load(preset));
-    juce::MemoryBlock session;
-    juce::AudioProcessor::copyXmlToBinary(*presets.Session(), session);
-    plugin->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
-    plugin->reset();
+  juce::AudioProcessorValueTreeState state{host, nullptr, "Polymoon", CreateParameters()};
+  audio::Presets presets{state, FactorySounds(), juce::File("/nonexistent")};
+};
+
+// Loud enough to hear and quiet enough to play a chord on, whichever you step to.
+TEST_F(SoundsTest, EachPlaysAChordAtASensibleLevel) {
+  ASSERT_GE(FactorySounds().size(), 10u);
+  for (const auto& sound : FactorySounds()) {
+    LoadSound(sound.name);
     const auto audio = Render(2 * kRate, Chord());
     for (int side : {0, 1}) {
       const float peak = audio.getMagnitude(side, 0, audio.getNumSamples());
-      EXPECT_GT(peak, 0.15f) << preset.name << side;
-      EXPECT_LT(peak, 0.9f) << preset.name << side;
+      EXPECT_GT(peak, 0.15f) << sound.name << side;
+      EXPECT_LT(peak, 0.9f) << sound.name << side;
     }
   }
+}
+
+// Quick to speak, and gone by itself while the key is still down.
+TEST_F(SoundsTest, APluckDiesAwayUnderAHeldKey) {
+  int plucks = 0;
+  for (const auto& sound : FactorySounds()) {
+    if (!juce::String(sound.name).contains("Pluck")) continue;
+    ++plucks;
+    LoadSound(sound.name);
+    const auto audio = Render(3 * kRate, Chord());
+    const auto peak = [&](int from, int samples) { return audio.getMagnitude(from, samples); };
+    EXPECT_GT(peak(0, kRate / 20), 0.7f * peak(0, 3 * kRate)) << sound.name;
+    EXPECT_LT(peak(2 * kRate, kRate), 0.1f * peak(0, kRate)) << sound.name;
+  }
+  EXPECT_GE(plucks, 5);
 }
 
 }  // namespace
