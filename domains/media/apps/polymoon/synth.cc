@@ -12,8 +12,8 @@ using audio::Approach;
 // Leaves room for a chord: four notes together reach about full level.
 constexpr float kHeadroom = 0.4f;
 
-// Where full spread puts each voice. The first to be used stays in the middle, for
-// a single note, and the rest take turns either side.
+// Where full spread puts notes: each new one takes the first place that no held note
+// has. So a melody stays in the middle, whatever still rings, and a chord fans out.
 constexpr std::array<float, Synth::kVoices> kPlaces{0.0f, -0.5f,  0.5f,  -1.0f,
                                                     1.0f, -0.75f, 0.75f, -0.25f};
 
@@ -52,18 +52,20 @@ void Controls::Follow(const Patch& patch, float coefficient) {
   depths.Follow(patch, coefficient);
 }
 
-void Voice::Start(int note, float velocity, float from) {
+void Voice::Start(int note, float velocity, float from, float place) {
   if (idle()) {
     first_.Reset();
     second_.Reset();
     filter_.Reset();
     second_envelope_.Reset();
     gain_.Snap(velocity);
+    moving_.Snap(place);
   }
   note_ = note;
   held_ = true;
   glide_ = from - static_cast<float>(note);
   velocity_ = velocity;
+  place_ = place;
   loudness_.Gate(true);
   second_envelope_.Gate(true);
 }
@@ -79,8 +81,8 @@ void Voice::Silence() {
   loudness_.Reset();
 }
 
-Frame Voice::Next(const Patch& patch, const Controls& controls, float place, float lfo,
-                  float bend_semitones, float sample_rate, float smoothing) {
+Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float bend_semitones,
+                  float sample_rate, float smoothing) {
   const float loudness = loudness_.Next(Settings(patch.loudness), sample_rate);
   // In the order of kSources.
   const std::array levels{lfo, loudness,
@@ -116,7 +118,8 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float place, flo
   // tanh bounds the resonant peak, which can reach 20 dB.
   const float out = std::tanh(filtered) * loudness * gain;
   // As much power wherever it is.
-  const float side = place * std::clamp(now.spread + moved(&Depths::spread), -1.0f, 1.0f);
+  const float side = moving_.Next(place_, smoothing) *
+                     std::clamp(now.spread + moved(&Depths::spread), -1.0f, 1.0f);
   return {out * std::sqrt(1.0f - side), out * std::sqrt(1.0f + side)};
 }
 
@@ -134,7 +137,12 @@ void Synth::NoteOn(int note, float velocity) {
     return std::tuple(rank, rank == 1 ? 0 : slot.since);
   };
   Slot& slot = *std::ranges::min_element(slots_, {}, order);
-  slot.voice.Start(note, velocity, static_cast<float>(last_ < 0 ? note : last_));
+  std::array<bool, kVoices> taken{};
+  for (const Slot& other : slots_)
+    if (&other != &slot && other.voice.held()) taken[other.place] = true;
+  slot.place = static_cast<size_t>(std::ranges::find(taken, false) - taken.begin());
+  slot.voice.Start(note, velocity, static_cast<float>(last_ < 0 ? note : last_),
+                   kPlaces[slot.place]);
   slot.since = ++events_;
   last_ = note;
 }
@@ -175,11 +183,10 @@ Frame Synth::Next(const Patch& patch) {
     controls_.Follow(patch, smoothing_);
   }
   Frame mix;
-  for (size_t i = 0; i < slots_.size(); ++i) {
-    Voice& voice = slots_[i].voice;
+  for (Slot& slot : slots_) {
+    Voice& voice = slot.voice;
     if (voice.idle()) continue;
-    const Frame out =
-        voice.Next(patch, controls_, kPlaces[i], lfo, bend_semitones_, sample_rate_, smoothing_);
+    const Frame out = voice.Next(patch, controls_, lfo, bend_semitones_, sample_rate_, smoothing_);
     mix.left += out.left;
     mix.right += out.right;
   }

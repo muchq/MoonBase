@@ -314,9 +314,69 @@ TEST_F(SpreadTest, ANoteKeepsItsPlaceWhenTheOthersEnd) {
   EXPECT_NEAR(Side(wide, 55), side, 0.02f);
   synth.NoteOff(55);
   Render(wide, 0.5f);
-  synth.NoteOn(55, 1.0f);  // Out of silence, it's in the middle.
+  synth.NoteOn(55, 1.0f);  // With no other key down, it's in the middle.
   Render(wide, 0.1f);
   EXPECT_NEAR(Side(wide, 55), 0.0f, 0.01f);
+}
+
+TEST_F(SpreadTest, AMelodyStaysInTheMiddleWhileEarlierNotesRing) {
+  Patch wide = Wide();
+  wide.loudness.release_s = 5.0f;
+  for (int note : {48, 55, 62, 69}) {
+    synth.NoteOn(note, 1.0f);
+    Render(wide, 0.1f);
+    EXPECT_NEAR(Side(wide, static_cast<float>(note)), 0.0f, 0.01f) << note;
+    synth.NoteOff(note);
+  }
+  EXPECT_EQ(Sounding(), 4);
+}
+
+TEST_F(SpreadTest, ANewNoteTakesThePlaceThatAHeldOneLeft) {
+  const Patch wide = Wide();
+  for (int note : {48, 55, 62}) synth.NoteOn(note, 1.0f);
+  Render(wide, 0.1f);
+  const float left = Side(wide, 55), right = Side(wide, 62);
+  synth.NoteOff(55);
+  synth.NoteOn(69, 1.0f);
+  Render(wide, 0.1f);
+  EXPECT_NEAR(Side(wide, 69), left, 0.02f);
+  EXPECT_NEAR(Side(wide, 62), right, 0.02f);
+  EXPECT_NEAR(Side(wide, 48), 0.0f, 0.02f);
+}
+
+TEST_F(SpreadTest, ANoteStartsInItsPlace) {
+  const Patch wide = Wide();
+  synth.NoteOn(48, 0.0f);  // In the middle, unheard.
+  synth.NoteOn(55, 1.0f);
+  const float side = Side(wide, 55);
+  float left = 0.0f, right = 0.0f;
+  for (int i = 0; i < 48; ++i) {
+    const Frame frame = synth.Next(wide);
+    left += std::abs(frame.left);
+    right += std::abs(frame.right);
+  }
+  EXPECT_GT(left, 0.0f);
+  EXPECT_NEAR((right - left) / (right + left), side, 0.03f);
+}
+
+TEST_F(SpreadTest, MovingARingingNoteDoesNotClick) {
+  Patch wide = Wide();
+  wide.loudness.release_s = 5.0f;
+  for (int after = 0; after < 20; ++after) {  // Wherever it is in its cycle.
+    synth.Prepare(kRate);
+    synth.NoteOn(30, 0.01f);
+    synth.NoteOn(36, 1.0f);
+    auto out = Render(wide, 0.2f + 0.001f * static_cast<float>(after));
+    const float side = Side(wide, 36);
+    const float before = LargestStep(out);
+    out = {out.back()};
+    synth.NoteOff(30);
+    synth.NoteOff(36);
+    synth.NoteOn(36, 1.0f);
+    for (float sample : Render(wide, 0.1f)) out.push_back(sample);
+    EXPECT_LT(LargestStep(out), 1.5f * before) << after;
+    EXPECT_GT(std::abs(Side(wide, 36) - side), 0.1f);
+  }
 }
 
 TEST_F(SpreadTest, HalfOfItGoesPartOfTheWay) {

@@ -40,13 +40,13 @@ struct Frame {
 class Voice {
  public:
   // Slides from `from` over the patch's glide. One still sounding carries on from
-  // where it is, so that taking it over doesn't click.
-  void Start(int note, float velocity, float from);
+  // where it is, so that taking it over doesn't click. `place` is where full spread
+  // puts it, from -1 on the left to 1.
+  void Start(int note, float velocity, float from, float place);
   void Release();
   void Silence();
-  // `place` is where full spread puts it, from -1 on the left to 1.
-  Frame Next(const Patch& patch, const Controls& controls, float place, float lfo,
-             float bend_semitones, float sample_rate, float smoothing);
+  Frame Next(const Patch& patch, const Controls& controls, float lfo, float bend_semitones,
+             float sample_rate, float smoothing);
 
   int note() const { return note_; }
   bool held() const { return held_; }
@@ -57,7 +57,9 @@ class Voice {
   bool held_ = false;
   float glide_ = 0.0f;  // Semitones still to go. Shrinks to nothing.
   float velocity_ = 0.0f;
+  float place_ = 0.0f;
   audio::Smoothed gain_;
+  audio::Smoothed moving_;  // Towards its place.
   audio::Oscillator first_;
   audio::Oscillator second_;
   audio::LowPass filter_;
@@ -90,6 +92,7 @@ class Synth {
   struct Slot {
     Voice voice;
     std::uint64_t since = 0;  // Counts strikes and releases, to tell which came first.
+    size_t place = 0;         // In kPlaces.
   };
 
   std::array<Slot, kVoices> slots_;
