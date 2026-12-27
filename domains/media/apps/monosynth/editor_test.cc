@@ -113,6 +113,9 @@ TEST_F(EditorTest, KnobsAndParametersFollowEachOther) {
     EXPECT_NEAR(knob.valueToProportionOfLength(knob.getValue()), 0.25, 0.001)
         << ranged.getParameterID();
     EXPECT_EQ(knob.getTextFromValue(knob.getValue()), ranged.getCurrentValueAsText());
+    EXPECT_TRUE(knob.isDoubleClickReturnEnabled());
+    EXPECT_NEAR(knob.valueToProportionOfLength(knob.getDoubleClickReturnValue()),
+                ranged.getDefaultValue(), 0.001);
   }
 }
 
@@ -233,6 +236,120 @@ TEST_F(EditorTest, TheSunIsAlwaysUp) {
       EXPECT_GT(WarmPixels(Picture(Find("scene"))), 400) << cutoff << " " << resonance;
     }
   }
+}
+
+// The sun, found by its colour and held by mouse events.
+class SunTest : public EditorTest {
+ protected:
+  juce::Point<float> Sun() const {
+    const auto image = Picture(scene);
+    double x_sum = 0, y_sum = 0;
+    int count = 0;
+    for (int y = 0; y < image.getHeight(); ++y)
+      for (int x = 0; x < image.getWidth(); ++x) {
+        const auto pixel = image.getPixelAt(x, y);
+        if (pixel.getRed() <= pixel.getBlue() + 24) continue;
+        x_sum += x + 0.5;
+        y_sum += y + 0.5;
+        ++count;
+      }
+    return {static_cast<float>(x_sum / count), static_cast<float>(y_sum / count)};
+  }
+
+  juce::MouseEvent Mouse(juce::Point<float> at) const {
+    const auto now = juce::Time::getCurrentTime();
+    return {juce::Desktop::getInstance().getMainMouseSource(),
+            at,
+            juce::ModifierKeys::leftButtonModifier,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            &scene,
+            &scene,
+            now,
+            at,
+            now,
+            1,
+            false};
+  }
+
+  void Drag(juce::Point<float> from, juce::Point<float> to) {
+    scene.mouseDown(Mouse(from));
+    scene.mouseDrag(Mouse(from + (to - from) * 0.5f));
+    scene.mouseDrag(Mouse(to));
+    scene.mouseUp(Mouse(to));
+  }
+
+  juce::Component& scene = Find("scene");
+  juce::RangedAudioParameter& cutoff = Parameter("cutoff");
+  juce::RangedAudioParameter& resonance = Parameter("resonance");
+};
+
+TEST_F(SunTest, FollowsTheMouseAndSetsTheFilter) {
+  // High enough to be clear of the hills, so its middle is its centre.
+  resonance.setValueNotifyingHost(0.6f);
+  const auto start = Sun();
+  const float cutoff_before = cutoff.getValue();
+  Drag(start, start + juce::Point<float>(-200.0f, -8.0f));
+  EXPECT_NEAR(Sun().x, start.x - 200.0f, 1.0f);
+  EXPECT_NEAR(Sun().y, start.y - 8.0f, 1.0f);
+  EXPECT_LT(cutoff.getValue(), cutoff_before);
+  EXPECT_GT(resonance.getValue(), 0.6f);
+  EXPECT_NEAR(Find<juce::Slider>("cutoff").getValue(), cutoff.convertFrom0to1(cutoff.getValue()),
+              0.1);
+}
+
+TEST_F(SunTest, PickedUpOffCentreItDoesNotJump) {
+  resonance.setValueNotifyingHost(0.6f);
+  const auto start = Sun();
+  const auto edge = start + juce::Point<float>(15.0f, 10.0f);
+  Drag(edge, edge);
+  EXPECT_NEAR(Sun().x, start.x, 0.5f);
+  EXPECT_NEAR(Sun().y, start.y, 0.5f);
+}
+
+TEST_F(SunTest, StopsAtTheEndsOfTheRange) {
+  resonance.setValueNotifyingHost(0.6f);
+  Drag(Sun(), {5000.0f, -5000.0f});
+  EXPECT_NEAR(cutoff.getValue(), 1.0f, 1e-3f);
+  EXPECT_NEAR(resonance.getValue(), 1.0f, 1e-3f);
+  Drag(Sun(), {-5000.0f, 5000.0f});
+  EXPECT_NEAR(cutoff.getValue(), 0.0f, 1e-3f);
+  EXPECT_NEAR(resonance.getValue(), 0.0f, 1e-3f);
+}
+
+TEST_F(SunTest, OnlyTheSunTakesTheMouse) {
+  const auto sun = Sun().roundToInt();
+  EXPECT_TRUE(scene.hitTest(sun.x, sun.y));
+  for (int distance : {-100, 100}) EXPECT_FALSE(scene.hitTest(sun.x + distance, sun.y));
+  EXPECT_FALSE(scene.hitTest(sun.x, scene.getHeight() - 1));
+}
+
+TEST_F(SunTest, DoubleClickResetsTheFilter) {
+  cutoff.setValueNotifyingHost(0.9f);
+  resonance.setValueNotifyingHost(0.9f);
+  scene.mouseDoubleClick(Mouse(Sun()));
+  EXPECT_NEAR(cutoff.getValue(), cutoff.getDefaultValue(), 1e-4f);
+  EXPECT_NEAR(resonance.getValue(), resonance.getDefaultValue(), 1e-4f);
+}
+
+// What a host needs to write automation and one undo step.
+TEST_F(SunTest, ADragIsOneGesturePerParameter) {
+  struct Recorder final : juce::AudioProcessorParameter::Listener {
+    void parameterValueChanged(int, float) override { log += 'v'; }
+    void parameterGestureChanged(int, bool starting) override { log += starting ? '(' : ')'; }
+    std::string log;
+  };
+  Recorder recorders[2];
+  cutoff.addListener(&recorders[0]);
+  resonance.addListener(&recorders[1]);
+  const auto start = Sun();
+  Drag(start, start + juce::Point<float>(40.0f, -20.0f));
+  cutoff.removeListener(&recorders[0]);
+  resonance.removeListener(&recorders[1]);
+  for (const auto& recorder : recorders) EXPECT_EQ(recorder.log, "(vv)");
 }
 
 TEST_F(EditorTest, TextIsReadable) {

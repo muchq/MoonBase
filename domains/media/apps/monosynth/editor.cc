@@ -135,13 +135,46 @@ class WavePicker final : public Control {
 
 // Dusk over hills. The near hills are the filter's response from 20 Hz to
 // 20 kHz, the far hills sketch one note's envelope, and the sun stands at the
-// cutoff, higher with more resonance and never behind a hill.
+// cutoff, higher with more resonance and never behind a hill. Dragging it sets
+// both.
 class Scene final : public juce::Component, private juce::Timer {
  public:
-  explicit Scene(const juce::AudioProcessorValueTreeState& state) : state_(state) {
+  explicit Scene(juce::AudioProcessorValueTreeState& state)
+      : state_(state),
+        cutoff_(*state.getParameter(id::kCutoff), [this](float) { repaint(); }),
+        resonance_(*state.getParameter(id::kResonance), [this](float) { repaint(); }) {
     setComponentID("scene");
-    setInterceptsMouseClicks(false, false);
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
     startTimerHz(30);
+  }
+
+  bool hitTest(int x, int y) override {
+    return Sun().getDistanceFrom(juce::Point<int>(x, y).toFloat()) <= kSun;
+  }
+
+  void mouseDown(const juce::MouseEvent& event) override {
+    grip_ = Sun() - event.position;
+    cutoff_.beginGesture();
+    resonance_.beginGesture();
+  }
+
+  void mouseDrag(const juce::MouseEvent& event) override {
+    const auto sun = event.position + grip_;
+    const float along = juce::jlimit(0.0f, 1.0f, sun.x / static_cast<float>(getWidth()));
+    const float down = sun.y / static_cast<float>(getHeight());
+    cutoff_.setValueAsPartOfGesture(kLowHz * std::pow(kHighHz / kLowHz, along));
+    resonance_.setValueAsPartOfGesture(juce::jlimit(0.0f, 1.0f, (kSunLow - down) / kSunClimb));
+  }
+
+  void mouseUp(const juce::MouseEvent&) override {
+    cutoff_.endGesture();
+    resonance_.endGesture();
+  }
+
+  void mouseDoubleClick(const juce::MouseEvent&) override {
+    const Patch initial;
+    cutoff_.setValueAsCompleteGesture(initial.cutoff_hz);
+    resonance_.setValueAsCompleteGesture(initial.resonance);
   }
 
   void paint(juce::Graphics& g) override {
@@ -153,11 +186,8 @@ class Scene final : public juce::Component, private juce::Timer {
     g.setGradientFill(sky);
     g.fillRect(area);
 
-    constexpr float kSun = 3.0f * kGrid;
     g.setColour(look::kPeach);
-    g.fillEllipse(juce::Rectangle<float>(2.0f * kSun, 2.0f * kSun)
-                      .withCentre({area.getWidth() * CutoffPosition(),
-                                   area.getHeight() * (0.4f - 0.2f * drawn_.resonance)}));
+    g.fillEllipse(juce::Rectangle<float>(2.0f * kSun, 2.0f * kSun).withCentre(Sun()));
 
     g.setColour(look::kHill);
     g.fillPath(FarHills());
@@ -168,13 +198,21 @@ class Scene final : public juce::Component, private juce::Timer {
  private:
   static constexpr float kLowHz = 20.0f;
   static constexpr float kHighHz = 20000.0f;
+  static constexpr float kSun = 3.0f * kGrid;  // Its radius.
+  // Where the sun stands without resonance, and how far full resonance lifts
+  // it, as parts of the height.
+  static constexpr float kSunLow = 0.4f;
+  static constexpr float kSunClimb = 0.25f;
 
   void timerCallback() override {
     if (ReadPatch(state_) != drawn_) repaint();
   }
 
-  float CutoffPosition() const {
-    return std::log(drawn_.cutoff_hz / kLowHz) / std::log(kHighHz / kLowHz);
+  juce::Point<float> Sun() const {
+    const Patch patch = ReadPatch(state_);
+    return {static_cast<float>(getWidth()) * std::log(patch.cutoff_hz / kLowHz) /
+                std::log(kHighHz / kLowHz),
+            static_cast<float>(getHeight()) * (kSunLow - kSunClimb * patch.resonance)};
   }
 
   // Closes a skyline, given as heights from 0 to 1, down to the ground.
@@ -224,6 +262,9 @@ class Scene final : public juce::Component, private juce::Timer {
   }
 
   const juce::AudioProcessorValueTreeState& state_;
+  juce::ParameterAttachment cutoff_;
+  juce::ParameterAttachment resonance_;
+  juce::Point<float> grip_;  // From where the mouse holds the sun to its centre.
   Patch drawn_;
 };
 
