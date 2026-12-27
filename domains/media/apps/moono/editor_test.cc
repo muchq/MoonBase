@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -27,6 +28,18 @@ float Contrast(juce::Colour a, juce::Colour b) {
   const float la = Luminance(a), lb = Luminance(b);
   return (std::max(la, lb) + 0.05f) / (std::min(la, lb) + 0.05f);
 }
+
+// Drawing the pictures is most of what opening an editor costs, and sanitizers
+// make it slow. This keeps them from one test to the next.
+class KeepsTheArt : public ::testing::Environment {
+ public:
+  void SetUp() override { art_.emplace(); }
+  void TearDown() override { art_.reset(); }
+
+ private:
+  std::optional<juce::SharedResourcePointer<look::Art>> art_;
+};
+const auto* const kKeepsTheArt = ::testing::AddGlobalTestEnvironment(new KeepsTheArt);
 
 class EditorTest : public ::testing::Test {
  protected:
@@ -555,13 +568,14 @@ TEST_F(EditorTest, TheMoonStaysBelowTheTopEdge) {
   Parameter("resonance").setValueNotifyingHost(1.0f);
   Parameter("rate").setValueNotifyingHost(1.0f);  // 20 Hz.
   plugin->prepareToPlay(48000, 100);
+  const auto start = Picture(scene);
   for (int step = 0; step < 24; ++step) {  // Once round.
     juce::AudioBuffer<float> audio(2, 100);
     juce::MidiBuffer midi;
     plugin->processBlock(audio, midi);
     const auto image = Picture(scene);
     for (int x = 0; x < image.getWidth(); ++x)
-      ASSERT_EQ(image.getPixelAt(x, 0).getAlpha(), 0) << "step " << step << " x " << x;
+      ASSERT_EQ(image.getPixelAt(x, 0), start.getPixelAt(x, 0)) << "step " << step << " x " << x;
   }
 }
 
@@ -678,17 +692,58 @@ TEST_F(PlanetTest, ADragIsOneGesturePerParameter) {
   for (const auto& recorder : recorders) EXPECT_EQ(recorder.log, "(vv)");
 }
 
+// The least contrast a colour has with anywhere in an area of a picture.
+float LeastContrast(const juce::Image& image, juce::Rectangle<int> area, juce::Colour text) {
+  float least = 21.0f;
+  for (int y = area.getY(); y < area.getBottom(); ++y)
+    for (int x = area.getX(); x < area.getRight(); ++x)
+      least = std::min(least, Contrast(text, image.getPixelAt(x, y)));
+  return least;
+}
+
 TEST_F(EditorTest, TextIsReadable) {
-  // The worst the sky could do behind a card.
-  const auto card = juce::Colours::black.overlaidWith(look::kMist).overlaidWith(look::kCard);
-  EXPECT_GE(Contrast(look::kInk, card), 7.0f);
-  EXPECT_GE(Contrast(look::kInk, juce::Colours::black.overlaidWith(look::kMist)),
-            4.5f);  // The hint.
-  for (const auto& text : {look::kMuted, look::kLfoColour, look::kEnvelopeColour})
-    EXPECT_GE(Contrast(text, card), 4.5f) << text.toString();
-  EXPECT_GE(Contrast(look::kBlue, card), 3.0f);  // Marks, not text.
+  std::vector<juce::Rectangle<int>> cards;
+  for (const char* id : {"tune", "sub_level", "cutoff", "level", "glide", "rate", "attack"})
+    cards.push_back(Find(id).getParentComponent()->getParentComponent()->getBounds().reduced(8));
+  const auto hint = Find("hint").getBounds();
+  for (auto* child : editor->getChildren()) child->setVisible(false);
+  const auto panel = Picture(*editor);
+  EXPECT_GE(LeastContrast(panel, hint, look::kInk), 4.5f);
+  for (const auto& card : cards) {
+    EXPECT_GE(LeastContrast(panel, card, look::kInk), 7.0f) << card.toString();
+    for (const auto& text : {look::kMuted, look::kLfoColour, look::kEnvelopeText})
+      EXPECT_GE(LeastContrast(panel, card, text), 4.5f) << text.toString();
+    EXPECT_GE(LeastContrast(panel, card, look::kBlue), 3.0f);  // Marks, not text.
+  }
   for (const auto& handle : {look::kLfoColour, look::kEnvelopeColour})
     EXPECT_GE(Contrast(look::kCap, handle), 4.5f) << handle.toString();
+}
+
+TEST_F(EditorTest, OneLightShadesEverything) {
+  const juce::SharedResourcePointer<look::Art> art;
+  // Brightness just inside the top edge, over that just inside the bottom one.
+  const auto lit = [](const juce::Image& image, int top, int bottom) {
+    const auto at = [&](int y) {
+      return Luminance(
+          juce::Colours::lightgrey.overlaidWith(image.getPixelAt(image.getWidth() / 2, y)));
+    };
+    return at(top) / at(bottom);
+  };
+  EXPECT_GT(lit(art->Dial(56), 26, 84), 1.2f);   // The cap stands up,
+  EXPECT_LT(lit(art->Dial(56), 2, 109), 0.95f);  // in a well.
+  EXPECT_GT(lit(art->Key(40, 56, false), 21, 90), 1.1f);
+  EXPECT_LT(lit(art->Key(40, 56, true), 24, 90), 0.95f);  // Pressed in.
+  EXPECT_GT(lit(art->Handle(88, 24, look::kLfoColour), 2, 37), 1.5f);
+}
+
+TEST_F(EditorTest, NoShadowIsCutOff) {
+  const juce::SharedResourcePointer<look::Art> art;
+  for (const auto& image : {art->Key(40, 56, false), art->Key(32, 56, false),
+                            art->Handle(88, 24, look::kEnvelopeColour)}) {
+    const int right = image.getWidth() - 1, bottom = image.getHeight() - 1;
+    for (int y = 0; y <= bottom; ++y) EXPECT_LT(image.getPixelAt(right, y).getAlpha(), 12) << y;
+    for (int x = 0; x <= right; ++x) EXPECT_LT(image.getPixelAt(x, bottom).getAlpha(), 12) << x;
+  }
 }
 
 TEST_F(EditorTest, TextIsTheBundledTypeface) {
