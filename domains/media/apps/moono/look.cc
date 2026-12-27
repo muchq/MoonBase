@@ -130,7 +130,8 @@ const juce::Image& Art::Dial(int size) {
 const juce::Image& Art::Key(int width, int height, bool down) {
   return Once({width, height, down ? 1u : 2u}, [&](juce::Image& canvas) {
     const auto whole = juce::Rectangle<int>(width, height).toFloat();
-    Block key{.area = whole.withSizeKeepingCentre(whole.getWidth() - 6.0f, 4.5f * kGrid),
+    Block key{.area = whole.withSizeKeepingCentre(
+                  whole.getWidth() - 6.0f, juce::jmin(4.5f * kGrid, whole.getHeight() - kGrid)),
               .corner = 6.0f,
               .bevel = 2.0f,
               .face = kKey};
@@ -164,6 +165,17 @@ void Place(juce::Graphics& g, const juce::Image& picture, juce::Rectangle<int> a
   g.drawImage(picture, area.toFloat());
 }
 
+void DrawChevron(juce::Graphics& g, juce::Point<float> centre, float turns) {
+  juce::Path path;
+  path.startNewSubPath(-4.0f, -2.0f);
+  path.lineTo(0.0f, 2.0f);
+  path.lineTo(4.0f, -2.0f);
+  g.strokePath(
+      path, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
+      juce::AffineTransform::rotation(turns * juce::MathConstants<float>::twoPi)
+          .translated(centre));
+}
+
 juce::Font Type() {
   const juce::SharedResourcePointer<Inter> inter;
   return juce::Font(juce::FontOptions(inter->typeface).withPointHeight(kTextSize));
@@ -190,6 +202,29 @@ void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, int ring,
   }
   g.setColour(colour);
   stroke(kStroke);
+}
+
+LookAndFeel::LookAndFeel() {
+  setColour(juce::Slider::rotarySliderFillColourId, kBlue);
+  setColour(juce::PopupMenu::backgroundColourId, kMenu);
+  setColour(juce::PopupMenu::textColourId, kInk);
+  setColour(juce::PopupMenu::headerTextColourId, kMuted);
+  setColour(juce::PopupMenu::highlightedBackgroundColourId, kTrack);
+  setColour(juce::PopupMenu::highlightedTextColourId, kInk);
+  setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+  setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+  setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+  setColour(juce::TextEditor::textColourId, kInk);
+  setColour(juce::TextEditor::highlightColourId, kTrack);
+  setColour(juce::TextEditor::highlightedTextColourId, kInk);
+  setColour(juce::CaretComponent::caretColourId, kBlue);
+}
+
+void LookAndFeel::drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area,
+                                             const juce::String& name) {
+  g.setFont(Type());
+  g.setColour(findColour(juce::PopupMenu::headerTextColourId));
+  g.drawText(name, area.withTrimmedLeft(kGrid * 3 / 2), juce::Justification::centredLeft, true);
 }
 
 void LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,

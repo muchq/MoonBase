@@ -1,10 +1,10 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <atomic>
-#include <cmath>
 
 #include "domains/media/apps/moono/editor.h"
 #include "domains/media/apps/moono/parameters.h"
+#include "domains/media/apps/moono/presets.h"
 #include "domains/media/apps/moono/voice.h"
 
 namespace moono {
@@ -60,18 +60,11 @@ class Processor final : public juce::AudioProcessor {
   }
 
   void getStateInformation(juce::MemoryBlock& dest) override {
-    if (const auto xml = state_.copyState().createXml()) copyXmlToBinary(*xml, dest);
+    copyXmlToBinary(*presets_.Session(), dest);
   }
 
   void setStateInformation(const void* data, int size) override {
-    const auto xml = getXmlFromBinary(data, size);
-    if (xml == nullptr || !xml->hasTagName(state_.state.getType())) return;
-    // One NaN would stick in the voice for good. Without a value, a parameter
-    // loads its default.
-    for (auto* parameter : xml->getChildIterator())
-      if (!std::isfinite(parameter->getDoubleAttribute("value")))
-        parameter->removeAttribute("value");
-    state_.replaceState(juce::ValueTree::fromXml(*xml));
+    if (const auto xml = getXmlFromBinary(data, size)) presets_.Restore(*xml);
   }
 
   double getTailLengthSeconds() const override { return patch_.Read().release_s; }
@@ -79,7 +72,7 @@ class Processor final : public juce::AudioProcessor {
   bool producesMidi() const override { return false; }
   bool hasEditor() const override { return true; }
   juce::AudioProcessorEditor* createEditor() override {
-    return CreateEditor(*this, state_, lfo_phase_).release();
+    return CreateEditor(*this, state_, presets_, lfo_phase_).release();
   }
   int getNumPrograms() override { return 1; }
   int getCurrentProgram() override { return 0; }
@@ -104,6 +97,7 @@ class Processor final : public juce::AudioProcessor {
   }
 
   juce::AudioProcessorValueTreeState state_{*this, nullptr, "Moono", CreateParameters()};
+  Presets presets_{state_, Presets::DefaultFolder()};
   const PatchReader patch_{state_};
   Voice voice_;
   std::atomic<float> lfo_phase_{0.0f};  // For the editor to draw.

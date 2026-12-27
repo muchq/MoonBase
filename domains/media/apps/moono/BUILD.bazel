@@ -36,12 +36,16 @@ juce_plugin(
         "editor.h",
         "look.cc",
         "parameters.cc",
+        "preset_bar.cc",
+        "presets.cc",
         "processor.cc",
         "surface.cc",
     ],
     hdrs = [
         "look.h",
         "parameters.h",
+        "preset_bar.h",
+        "presets.h",
         "surface.h",
     ],
     bundle_id = "com.muchq.moono",
@@ -71,6 +75,8 @@ cc_test(
     name = "processor_test",
     size = "small",
     srcs = ["processor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
     linkstatic = True,
     deps = [
         ":Moono_processor",
@@ -80,9 +86,22 @@ cc_test(
 )
 
 cc_test(
+    name = "presets_test",
+    size = "small",
+    srcs = ["presets_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":Moono_processor",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "realtime_test",
     size = "small",
     srcs = ["realtime_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
     # Counts allocations, including those JUCE makes without operator new.
     linkopts = [
         "-Wl,--wrap=malloc",
@@ -101,6 +120,8 @@ cc_test(
     name = "editor_test",
     size = "small",
     srcs = ["editor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
     linkstatic = True,
     deps = [
         ":Moono_processor",

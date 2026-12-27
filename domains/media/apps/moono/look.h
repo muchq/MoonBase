@@ -24,6 +24,7 @@ inline const juce::Colour kInk{0xff1b1433};    // Names.
 inline const juce::Colour kMuted{0xff5a5478};  // Readings and anything unselected.
 inline const juce::Colour kTrack{0xffcdc8e2};  // Empty tracks.
 inline const juce::Colour kCap{0xffffffff};
+inline const juce::Colour kMenu{0xfff4f2fb};
 
 // What the player has set.
 inline const juce::Colour kBlue{0xff0a63e8};
@@ -86,6 +87,9 @@ class Art {
 // Draws one of the pictures above where it belongs.
 void Place(juce::Graphics& g, const juce::Image& picture, juce::Rectangle<int> area);
 
+// Points down, or turned clockwise from there.
+void DrawChevron(juce::Graphics& g, juce::Point<float> centre, float turns);
+
 // The arc of a dial, `ring` steps in from the edge, between two positions on
 // its travel.
 void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, int ring,
@@ -94,7 +98,11 @@ void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, int ring,
 
 class LookAndFeel final : public juce::LookAndFeel_V4 {
  public:
-  LookAndFeel() { setColour(juce::Slider::rotarySliderFillColourId, kBlue); }
+  LookAndFeel();
+
+  juce::Font getPopupMenuFont() override { return Type(); }
+  void drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area,
+                                  const juce::String& name) override;
 
   void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float position,
                         float start_angle, float end_angle, juce::Slider& slider) override;

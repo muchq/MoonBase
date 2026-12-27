@@ -67,6 +67,21 @@ Double-click it, or any knob, to put it back.
 
 `voice.h` is the whole engine and has no JUCE in it.
 
+## Presets
+
+The bar at the top steps through the sounds and saves them. Its name opens a menu
+of the built-in ones and yours.
+
+- **Yours are files,** one each, in `~/Library/Audio/Presets/MuchQ/Moono` on macOS
+  and `~/.config/MuchQ/Moono/Presets` on Linux. Copy one in and it joins the menu.
+- **Name one "Default"** and new instances open with it.
+- **A project keeps its own sound,** and which preset it came from, whatever
+  happens to the file.
+- **Deleting** moves the file to a `Deleted` folder beside the rest.
+- Stepping to another preset drops any changes you haven't saved.
+
+`presets.cc` has the built-in sounds, as differences from the defaults.
+
 ## Visual language
 
 Deep Space in Light, from [TippyCasts](../podcasts_ios/README.md), with its nebula
