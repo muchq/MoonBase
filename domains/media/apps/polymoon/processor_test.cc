@@ -6,6 +6,7 @@
 
 #include "domains/media/apps/polymoon/factory_sounds.h"
 #include "domains/media/apps/polymoon/parameters.h"
+#include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/presets/presets.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
 
@@ -99,6 +100,18 @@ class SoundsTest : public ProcessorTest {
   audio::Presets presets{state, FactorySounds(), juce::File("/nonexistent")};
 };
 
+TEST_F(SoundsTest, EachSetsOnlyRealParametersWithinTheirRange) {
+  for (const auto& sound : FactorySounds()) {
+    for (const auto& [id, value] : sound.settings) {
+      const auto* parameter = state.getParameter(id);
+      ASSERT_NE(parameter, nullptr) << sound.name << " " << id;
+      const auto& range = parameter->getNormalisableRange();
+      EXPECT_GE(value, range.start) << sound.name << " " << id;
+      EXPECT_LE(value, range.end) << sound.name << " " << id;
+    }
+  }
+}
+
 // Loud enough to hear and quiet enough to play a chord on, whichever you step to.
 TEST_F(SoundsTest, EachPlaysAChordAtASensibleLevel) {
   ASSERT_GE(FactorySounds().size(), 10u);
@@ -126,6 +139,59 @@ TEST_F(SoundsTest, APluckDiesAwayUnderAHeldKey) {
     EXPECT_LT(peak(2 * kRate, kRate), 0.1f * peak(0, kRate)) << sound.name;
   }
   EXPECT_GE(plucks, 5);
+}
+
+// A club plays the lows in mono, so they have to survive that.
+TEST_F(SoundsTest, ABassKeepsItsLowEndInMono) {
+  int basses = 0;
+  for (const auto& sound : FactorySounds()) {
+    if (!juce::String(sound.name).contains("Bass")) continue;
+    ++basses;
+    LoadSound(sound.name);
+    const auto audio = Render(2 * kRate, At(0, Note(33)));  // 55 Hz.
+    audio::Filter left, right, mono;
+    const audio::FilterSettings lows{.slope = audio::FilterSlope::k48, .cutoff_hz = 130.0f};
+    float together = 0.0f, apart = 0.0f, all = 0.0f;
+    for (int i = 0; i < kRate / 2; ++i) {
+      const float l = audio.getSample(0, i), r = audio.getSample(1, i);
+      const auto low = [&](audio::Filter& filter, float in) {
+        const float out = filter.Process(in, lows, kRate, 1.0f);
+        return out * out;
+      };
+      together += low(mono, (l + r) / 2.0f);
+      apart += (low(left, l) + low(right, r)) / 2.0f;
+      all += (l * l + r * r) / 2.0f;
+    }
+    EXPECT_GT(std::sqrt(together / apart), 0.8f) << sound.name;
+    EXPECT_GT(std::sqrt(together / all), 0.35f) << sound.name;
+    EXPECT_GT(std::sqrt(together / (kRate / 2.0f)), 0.05f) << sound.name;
+  }
+  EXPECT_GE(basses, 5);
+}
+
+TEST_F(SoundsTest, ALeadHoldsAndCutsThrough) {
+  int leads = 0;
+  for (const auto& sound : FactorySounds()) {
+    if (!juce::String(sound.name).contains("Lead")) continue;
+    ++leads;
+    LoadSound(sound.name);
+    const auto audio = Render(3 * kRate, At(0, Note(72)));  // 523 Hz.
+    EXPECT_GT(audio.getRMSLevel(0, 2 * kRate, kRate), 0.5f * audio.getRMSLevel(0, 0, kRate))
+        << sound.name;
+    audio::Filter filter;
+    const audio::FilterSettings highs{.type = audio::FilterType::kHighPass,
+                                      .slope = audio::FilterSlope::k24,
+                                      .cutoff_hz = 1500.0f};
+    float high = 0.0f, all = 0.0f;
+    for (int i = 0; i < audio.getNumSamples(); ++i) {
+      const float in = audio.getSample(0, i);
+      const float out = filter.Process(in, highs, kRate, 1.0f);
+      high += out * out;
+      all += in * in;
+    }
+    EXPECT_GT(std::sqrt(high / all), 0.2f) << sound.name;
+  }
+  EXPECT_GE(leads, 5);
 }
 
 }  // namespace
