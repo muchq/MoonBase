@@ -99,6 +99,10 @@ TEST_F(PresetsTest, WhatTheFirstVersionSavedStillOpens) {
   const auto expect = [](const juce::AudioProcessor& real, float value) {
     const std::unique_ptr<juce::AudioProcessor> wanted(createPluginFilter());
     for (int i = 0; i < real.getParameters().size(); ++i) {
+      if (real.getParameters()[i]->getVersionHint() > 3) {  // Newer than the files.
+        EXPECT_EQ(real.getParameters()[i]->getValue(), real.getParameters()[i]->getDefaultValue());
+        continue;
+      }
       wanted->getParameters()[i]->setValueNotifyingHost(value += 0.03f);
       EXPECT_NEAR(real.getParameters()[i]->getValue(), wanted->getParameters()[i]->getValue(),
                   1e-4f)

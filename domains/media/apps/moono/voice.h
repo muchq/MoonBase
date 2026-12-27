@@ -10,7 +10,7 @@
 #include "domains/media/libs/audio/dsp/smoothing.h"
 #include "domains/media/libs/audio/routing/routing.h"
 
-// The synth engine: an oscillator and its sub, a low-pass filter and an envelope. No
+// The synth engine: an oscillator and its sub, a filter and an envelope. No
 // JUCE, no allocation and no locks, so any of it can run on the audio thread.
 namespace moono {
 
@@ -57,7 +57,7 @@ class Voice {
   audio::Smoothed sub_level_;
   audio::Smoothed gain_;
   audio::Modulation<kSources, kRoutes> modulation_;
-  audio::LowPass filter_;
+  audio::Filter filter_;
   audio::Envelope envelope_;
 };
 

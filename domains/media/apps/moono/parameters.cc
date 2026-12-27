@@ -34,6 +34,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
                    audio::kPercent, 2),
       audio::Float(id::kGlide, "Glide Time", {0.0f, 1.0f, 0.2f}, initial.glide_s, audio::kSeconds),
       audio::Choice(id::kGlideMode, "Glide Mode", {"Legato", "Always"}, initial.glide_always, 2),
+      // Both in the order of their enums.
+      audio::Choice(id::kFilterType, "Filter Type", {"Low-pass", "High-pass", "Band-pass", "Notch"},
+                    static_cast<int>(initial.filter_type), 4),
+      audio::Choice(id::kFilterSlope, "Filter Slope", {"12 dB/oct", "24 dB/oct", "48 dB/oct"},
+                    static_cast<int>(initial.filter_slope), 4),
       audio::FloatOn(id::kCutoff, "Cutoff", audio::Ratios(20.0f, 20000.0f), initial.cutoff_hz,
                      audio::kHertz),
       audio::Float(id::kResonance, "Resonance", {0.0f, 1.0f, 0.5f}, initial.resonance,
@@ -60,6 +65,8 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
       sub_shape_(state.getRawParameterValue(id::kSubShape)),
       sub_octave_(state.getRawParameterValue(id::kSubOctave)),
       glide_mode_(state.getRawParameterValue(id::kGlideMode)),
+      filter_type_(state.getRawParameterValue(id::kFilterType)),
+      filter_slope_(state.getRawParameterValue(id::kFilterSlope)),
       shape_(state.getRawParameterValue(id::kShape)),
       level_(state.getRawParameterValue(id::kLevel)),
       controls_{{{state.getRawParameterValue(id::kTune), &Patch::tune_semitones},
@@ -81,6 +88,8 @@ Patch PatchReader::Read() const {
               .sub_wave = kSubWaves[static_cast<size_t>(choice(sub_shape_))],
               .sub_octave = choice(sub_octave_) + 1,
               .glide_always = choice(glide_mode_) == 1,
+              .filter_type = static_cast<FilterType>(choice(filter_type_)),
+              .filter_slope = static_cast<FilterSlope>(choice(filter_slope_)),
               .level = juce::Decibels::decibelsToGain(level_->load(), audio::kSilentDb),
               .lfo_shape = static_cast<LfoShape>(choice(shape_))};
   for (const auto& [value, control] : controls_) patch.*control = value->load();

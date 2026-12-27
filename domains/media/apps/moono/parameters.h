@@ -29,6 +29,8 @@ class PatchReader {
   Value sub_shape_;
   Value sub_octave_;
   Value glide_mode_;
+  Value filter_type_;
+  Value filter_slope_;
   Value shape_;
   Value level_;
   std::array<std::pair<Value, float Patch::*>, 11> controls_;

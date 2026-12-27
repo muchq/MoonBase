@@ -3,7 +3,7 @@
 What the plug-ins share. [Moono](../../apps/moono/README.md) is the first to use it,
 and [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
-- **`dsp`**: oscillator, low-pass, envelope, LFO, smoothing, and the stack of held
+- **`dsp`**: oscillator, filter, envelope, LFO, smoothing, and the stack of held
   keys. No allocation and no locks, so all of it can run on the audio thread.
 - **`routing`**: what can move what, and how the depths add up. Each synth supplies
   its own tables of sources and controls.

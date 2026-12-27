@@ -26,7 +26,8 @@ using audio::testing::EditorTest;
 
 TEST_F(EditorTest, TheSceneFollowsTheSound) {
   auto& scene = Find("scene");
-  for (const char* id : {"cutoff", "resonance", "attack", "decay", "sustain", "release"}) {
+  for (const char* id : {"filter_type", "filter_slope", "cutoff", "resonance", "attack", "decay",
+                         "sustain", "release"}) {
     const auto before = Picture(scene);
     auto& parameter = Parameter(id);
     parameter.setValueNotifyingHost(parameter.getValue() > 0.5f ? 0.1f : 0.9f);
@@ -323,7 +324,7 @@ TEST_F(PresetBarTest, TheNameOpensTheMenuInsideTheWindow) {
 // The visual language, as README.md states it.
 
 TEST_F(EditorTest, BothRowsFillTheWidth) {
-  for (const char* last : {"level", "release"}) {
+  for (const char* last : {"resonance", "level"}) {
     auto& card = *Find(last).getParentComponent()->getParentComponent();
     EXPECT_EQ(card.getRight(), editor->getWidth() - 2 * look::kGrid) << last;
   }
@@ -342,6 +343,8 @@ TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
         {"sub_shape", {"Square", "Triangle", "Sine"}},
         {"sub_octave", {"-1 oct", "-2 oct"}},
         {"shape", {"Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"}},
+        {"filter_type", {"Low-pass", "High-pass", "Band-pass", "Notch"}},
+        {"filter_slope", {"12 dB/oct", "24 dB/oct", "48 dB/oct"}},
         {"glide_mode", {"Legato", "Always"}}}) {
     for (const auto& name : names) {
       auto& button = Choice(parameter, name);
@@ -411,6 +414,17 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   EXPECT_EQ(reads("envelope_level"), "+3.00 dB");
   EXPECT_EQ(reads("lfo_sub_level"), "+20%");
   EXPECT_EQ(reads("envelope_sub_level"), "+50%");
+}
+
+TEST_F(EditorTest, EachFilterTypeHasItsOwnPicture) {
+  const juce::StringArray types{"Low-pass", "High-pass", "Band-pass", "Notch"};
+  const auto unpressed = [&](const juce::String& type) {
+    Choice("filter_type", types[type == types[0] ? 1 : 0])
+        .setToggleState(true, juce::sendNotificationSync);
+    return Picture(Choice("filter_type", type));
+  };
+  for (const auto& a : types)
+    for (const auto& b : types) EXPECT_EQ(Same(unpressed(a), unpressed(b)), a == b) << a << b;
 }
 
 // How far the least gray pixel is from gray, out of 255.
@@ -710,6 +724,8 @@ TEST_F(EditorTest, WritesPictures) {
                                   {"envelope_sub_level", 0.3f},
                                   {"glide", 0.4f},
                                   {"glide_mode", 1.0f},
+                                  {"filter_type", 0.667f},
+                                  {"filter_slope", 0.5f},
                                   {"cutoff", 0.45f},
                                   {"resonance", 0.8f},
                                   {"rate", 0.6f},

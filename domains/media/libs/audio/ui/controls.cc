@@ -235,6 +235,22 @@ Sketch Cycles(Wave wave, float width, bool backwards) {
   };
 }
 
+Sketch Response(FilterType type) {
+  return [=](juce::Graphics& g, juce::Rectangle<int> area) {
+    constexpr int kSteps = 64;  // Even, for a notch to reach the bottom.
+    // Two octaves each way, with just enough resonance for corners.
+    const FilterSettings settings{type, FilterSlope::k24, 1.0f, 0.5f};
+    juce::Path path;
+    for (int i = 0; i <= kSteps; ++i) {
+      const float along = static_cast<float>(i) / kSteps;
+      const float gain = Filter::Magnitude(std::exp2(4.0f * along - 2.0f), settings);
+      const juce::Point<float> point(along, 1.0f - std::min(gain, 1.0f));
+      i == 0 ? path.startNewSubPath(point) : path.lineTo(point);
+    }
+    DrawSketch(g, area, path);
+  };
+}
+
 Sketch Words(const juce::String& text) {
   return [=](juce::Graphics& g, juce::Rectangle<int> area) {
     g.setFont(look::Type());

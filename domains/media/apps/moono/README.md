@@ -7,7 +7,7 @@ Monosynth, passed both. Built on JUCE 9 through
 [rules_juce](https://github.com/muchq/rules_juce).
 
 ![The editor as it opens](docs/initial.png)
-![A pulse over a square sub, with a sample-and-hold LFO on width, tune and cutoff](docs/routed.png)
+![A pulse over a square sub, with a band-pass filter and a sample-and-hold LFO on width, tune and cutoff](docs/routed.png)
 
 ```sh
 bazel test //domains/media/apps/moono/...
@@ -27,11 +27,14 @@ separate plug-in, so it won't open Monosynth's instances or their automation.
 
 ## Sound
 
-Saw, pulse or triangle, and a sub oscillator, into a 12 dB per octave low-pass,
-into an envelope.
+Saw, pulse or triangle, and a sub oscillator, into a filter, into an
+envelope.
 
 - The newest held note plays. Releasing it returns to the one before.
 - The sub is a square, triangle or sine, one or two octaves down. It starts at 0%.
+- The filter is a low-pass, high-pass, band-pass or notch, at 12, 24 or 48 dB per
+  octave. A band-pass splits that between its two sides, and a notch gets wider
+  instead. Resonance peaks as loud at every slope, and narrows a notch.
 - Overlapping notes are legato: the pitch glides and the envelope carries on.
 - Glide has two modes. Legato glides only between overlapping notes. Always glides
   between separate ones too, from wherever the last one had got to.

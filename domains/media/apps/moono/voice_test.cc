@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <vector>
@@ -20,6 +21,10 @@ constexpr float kRate = 48000.0f;
 float Tone(const std::vector<float>& samples, float hz) {
   return audio::testing::Tone(samples, hz, kRate);
 }
+
+constexpr FilterType kFilterTypes[] = {FilterType::kLowPass, FilterType::kHighPass,
+                                       FilterType::kBandPass, FilterType::kNotch};
+constexpr FilterSlope kFilterSlopes[] = {FilterSlope::k12, FilterSlope::k24, FilterSlope::k48};
 
 // An even pulse, the filter wide open and a square envelope: what comes out is the oscillator.
 Patch Plain() {
@@ -540,14 +545,20 @@ TEST_F(VoiceTest, OutputNeverExceedsTheLevel) {
   patch.envelope.cutoff_octaves = 6.0f;
   patch.decay_s = 0.5f;
   patch.sustain = 0.0f;
-  for (int note : {0, 36, 60, 127}) {
-    for (float cutoff : {20.0f, 400.0f, 20000.0f}) {
-      patch.cutoff_hz = cutoff;
-      voice.Silence();
-      voice.NoteOn(note, 1.0f);
-      for (float sample : Render(patch, 0.3f)) {
-        ASSERT_TRUE(std::isfinite(sample));
-        ASSERT_LE(std::abs(sample), 0.5f);
+  for (FilterType type : kFilterTypes) {
+    for (FilterSlope slope : kFilterSlopes) {
+      patch.filter_type = type;
+      patch.filter_slope = slope;
+      for (int note : {0, 36, 60, 127}) {
+        for (float cutoff : {20.0f, 400.0f, 20000.0f}) {
+          patch.cutoff_hz = cutoff;
+          voice.Silence();
+          voice.NoteOn(note, 1.0f);
+          for (float sample : Render(patch, 0.3f)) {
+            ASSERT_TRUE(std::isfinite(sample));
+            ASSERT_LE(std::abs(sample), 0.5f);
+          }
+        }
       }
     }
   }
@@ -598,6 +609,11 @@ TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
   EXPECT_LT(step([](Patch& p) { p.cutoff_hz = 6400.0f; }), steady + 0.03f);
   EXPECT_LT(step([](Patch& p) { p.envelope.cutoff_octaves = 6.0f; }), steady + 0.03f);
 
+  for (FilterType type : kFilterTypes)
+    EXPECT_LT(step([=](Patch& p) { p.filter_type = type; }), steady + 0.01f);
+  for (FilterSlope slope : kFilterSlopes)
+    EXPECT_LT(step([=](Patch& p) { p.filter_slope = slope; }), steady + 0.01f);
+
   low.cutoff_hz = 20000.0f;  // Where the filter can't hide it.
   low.sub_wave = Wave::kTriangle;
   const float open = step([](Patch&) {});
@@ -619,6 +635,43 @@ TEST_F(VoiceTest, CutoffDarkensTheNoteAndSweepOpensItAgain) {
   const float open = harmonic(20000.0f, 0.0f);
   EXPECT_LT(harmonic(150.0f, 0.0f), open / 10);
   EXPECT_GT(harmonic(150.0f, 6.0f), open / 2);
+}
+
+TEST_F(VoiceTest, TheFilterKeepsWhatItsTypeAndSlopeSay) {
+  const auto tone = [&](FilterType type, FilterSlope slope, float cutoff, float hz) {
+    Patch patch = Plain();
+    patch.wave = Wave::kSaw;
+    patch.cutoff_hz = cutoff;
+    patch.filter_type = type;
+    patch.filter_slope = slope;
+    voice.Silence();
+    voice.NoteOn(45, 1.0f);
+    Render(patch, 0.1f);
+    return Tone(Render(patch, 0.5f), hz);
+  };
+  // The note, its eighth harmonic at the cutoff, and its 32nd.
+  const auto harmonics = [&](FilterType type) {
+    const auto at = [&](float hz) { return tone(type, FilterSlope::k12, 880.0f, hz); };
+    return std::array{at(110.0f), at(880.0f), at(3520.0f)};
+  };
+  const auto low = harmonics(FilterType::kLowPass);
+  const auto high = harmonics(FilterType::kHighPass);
+  const auto band = harmonics(FilterType::kBandPass);
+  const auto notch = harmonics(FilterType::kNotch);
+  EXPECT_LT(high[0], low[0] / 10);
+  EXPECT_GT(high[2], low[2] * 5);
+  EXPECT_LT(band[0], low[0] / 2);
+  EXPECT_LT(band[2], high[2] / 2);
+  EXPECT_GT(notch[0], low[0] / 2);
+  EXPECT_GT(notch[2], high[2] / 2);
+  EXPECT_LT(notch[1], low[1] / 5);
+
+  // Well below the note, where it is too quiet for the output to bend.
+  const auto left = [&](FilterSlope slope) {
+    return tone(FilterType::kLowPass, slope, 27.5f, 110.0f);
+  };
+  EXPECT_LT(left(FilterSlope::k24), left(FilterSlope::k12) / 10);
+  EXPECT_LT(left(FilterSlope::k48), left(FilterSlope::k24) / 100);
 }
 
 TEST_F(VoiceTest, ALongGlideArrivesInTuneAtHighSampleRates) {

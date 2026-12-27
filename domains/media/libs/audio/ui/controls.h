@@ -8,6 +8,7 @@
 #include <optional>
 #include <vector>
 
+#include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/ui/look.h"
 
@@ -163,6 +164,7 @@ class SourceHandle final : public juce::Component {
 using Sketch = std::function<void(juce::Graphics&, juce::Rectangle<int>)>;
 
 Sketch Cycles(Wave wave, float width, bool backwards = false);
+Sketch Response(FilterType type);
 Sketch Words(const juce::String& text);
 Sketch Steps();
 // One note sliding up to the next, joined to it or after a gap.

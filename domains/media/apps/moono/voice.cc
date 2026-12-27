@@ -94,10 +94,14 @@ float Voice::Next(const Patch& patch) {
 
   const float cutoff =
       std::exp2(cutoff_log2_.Next(cutoff_log2, smoothing_) + moved(&Depths::cutoff_octaves));
-  // LowPass holds both to its own range.
+  // Filter holds both to its own range.
   const float filtered = filter_.Process(
-      raw, std::min(cutoff, 20000.0f),
-      resonance_.Next(patch.resonance, smoothing_) + moved(&Depths::resonance), sample_rate_);
+      raw,
+      {.type = patch.filter_type,
+       .slope = patch.filter_slope,
+       .cutoff_hz = std::min(cutoff, 20000.0f),
+       .resonance = resonance_.Next(patch.resonance, smoothing_) + moved(&Depths::resonance)},
+      sample_rate_, smoothing_);
   const float loudness = std::min(
       gain_.Next(gain, smoothing_) * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
   // tanh bounds the resonant peak, which can reach 20 dB.

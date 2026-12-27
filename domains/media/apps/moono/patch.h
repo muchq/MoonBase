@@ -3,6 +3,7 @@
 
 #include <array>
 
+#include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/routing/routing.h"
@@ -10,6 +11,8 @@
 // What a Moono sound is made of, and what can move what.
 namespace moono {
 
+using audio::FilterSlope;
+using audio::FilterType;
 using audio::LfoShape;
 using audio::Wave;
 
@@ -36,6 +39,8 @@ struct Patch {
   float sub_level = 0.0f;        // 0..1, as loud as the main oscillator.
   float glide_s = 0.0f;
   bool glide_always = false;  // Between separate notes too.
+  FilterType filter_type = FilterType::kLowPass;
+  FilterSlope filter_slope = FilterSlope::k12;
   float cutoff_hz = 1200.0f;
   float resonance = 0.25f;  // 0..1
   float attack_s = 0.005f;
@@ -63,6 +68,8 @@ inline constexpr char kSubOctave[] = "sub_octave";
 inline constexpr char kSubLevel[] = "sub_level";
 inline constexpr char kGlide[] = "glide";
 inline constexpr char kGlideMode[] = "glide_mode";
+inline constexpr char kFilterType[] = "filter_type";
+inline constexpr char kFilterSlope[] = "filter_slope";
 inline constexpr char kCutoff[] = "cutoff";
 inline constexpr char kResonance[] = "resonance";
 inline constexpr char kAttack[] = "attack";
