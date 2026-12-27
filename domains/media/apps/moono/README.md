@@ -67,6 +67,10 @@ Double-click it, or any knob, to put it back.
 
 `voice.h` is the whole engine and has no JUCE in it.
 
+`sounds_test` plays every built-in sound against `testdata/sounds.s16`. After
+changing one on purpose, copy the new `sounds.s16` from the test's `test.outputs`
+over it.
+
 ## Presets
 
 The bar at the top steps through the sounds and saves them. Its name opens a menu

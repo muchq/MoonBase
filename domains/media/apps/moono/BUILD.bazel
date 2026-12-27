@@ -97,6 +97,23 @@ cc_test(
 )
 
 cc_test(
+    name = "sounds_test",
+    size = "small",
+    srcs = ["sounds_test.cc"],
+    data = ["testdata/sounds.s16"],
+    # Away from any presets of the person running it.
+    env = {
+        "HOME": "/nonexistent",
+        "RECORDING": "$(rootpath testdata/sounds.s16)",
+    },
+    linkstatic = True,
+    deps = [
+        ":Moono_processor",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "realtime_test",
     size = "small",
     srcs = ["realtime_test.cc"],
