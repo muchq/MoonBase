@@ -369,6 +369,23 @@ TEST_F(PresetBarTest, TheMenuLoadsAndTicksThem) {
   EXPECT_FALSE(Line("Init").isTicked);
 }
 
+// JUCE runs a menu's action a moment after the click.
+TEST_F(PresetBarTest, ClosingTheWindowDropsWhatTheMenuWasAboutToDo) {
+  Press("save");
+  Type("Mine");
+  const float before = Value("cutoff");
+  std::vector<std::function<void()>> actions;
+  for (const char* line : {"Flute", "Save as...", "Rename...", "Delete"})
+    actions.push_back(Line(line).action);
+  Close();
+  for (const auto& action : actions) action();
+  EXPECT_EQ(Value("cutoff"), before);
+  EXPECT_EQ(home.findChildFiles(juce::File::findFiles, true, "Mine.moono")[0]
+                .getParentDirectory()
+                .getFileName(),
+            "Presets");
+}
+
 TEST_F(PresetBarTest, SavingAFactorySoundAsksForAName) {
   Parameter("cutoff").setValueNotifyingHost(0.9f);
   Press("save");

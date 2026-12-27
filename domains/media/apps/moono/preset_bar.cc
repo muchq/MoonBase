@@ -94,27 +94,35 @@ PresetBar::PresetBar(Presets& presets) : presets_(presets) {
 PresetBar::~PresetBar() = default;
 
 juce::PopupMenu PresetBar::Menu() {
+  // JUCE runs an action a moment after the click, when the editor may be gone.
+  const auto later = [self = SafePointer<PresetBar>(this)](auto action) {
+    return [=] {
+      if (self != nullptr) action(*self);
+    };
+  };
   juce::PopupMenu menu;
   const auto current = presets_.current();
   menu.addSectionHeader("Built in");
   bool any = false;
   for (const auto& preset : presets_.All()) {
     if (!preset.factory && !std::exchange(any, true)) menu.addSectionHeader("Yours");
-    menu.addItem(preset.name, true, preset == current, [this, preset] { Load(preset); });
+    menu.addItem(preset.name, true, preset == current,
+                 later([=](PresetBar& bar) { bar.Load(preset); }));
   }
   const bool own = !current.factory && current.name.isNotEmpty();
   menu.addSeparator();
-  menu.addItem("Save as...", [this] { AskName(false); });
-  menu.addItem("Rename...", own, false, [this] { AskName(true); });
-  menu.addItem("Delete", own, false, [this, current] {
-    on_hint(presets_.Delete() ? Quoted(current.name) + " is in the Deleted folder"
-                              : "Couldn't delete " + Quoted(current.name));
-    Refresh();
-  });
-  menu.addItem("Show folder", [this] {
-    presets_.folder().createDirectory();
-    presets_.folder().revealToUser();
-  });
+  menu.addItem("Save as...", later([](PresetBar& bar) { bar.AskName(false); }));
+  menu.addItem("Rename...", own, false, later([](PresetBar& bar) { bar.AskName(true); }));
+  menu.addItem("Delete", own, false, later([=](PresetBar& bar) {
+                 bar.on_hint(bar.presets_.Delete()
+                                 ? Quoted(current.name) + " is in the Deleted folder"
+                                 : "Couldn't delete " + Quoted(current.name));
+                 bar.Refresh();
+               }));
+  menu.addItem("Show folder", later([](PresetBar& bar) {
+                 bar.presets_.folder().createDirectory();
+                 bar.presets_.folder().revealToUser();
+               }));
   return menu;
 }
 
