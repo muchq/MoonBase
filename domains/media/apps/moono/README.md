@@ -8,6 +8,7 @@ Monosynth, passed both. Built on JUCE 9 through
 
 ![The editor as it opens](docs/initial.png)
 ![A pulse over a square sub, with a band-pass filter and a sample-and-hold LFO on width, tune and cutoff](docs/routed.png)
+![The filter type menu, open](docs/filter_type.png)
 
 ```sh
 bazel test //domains/media/apps/moono/...
