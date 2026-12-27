@@ -75,9 +75,10 @@ class Presets {
 
  private:
   std::vector<float> Values() const;
+  bool Open(const Preset& preset);
   bool Replace(juce::XmlElement sound);
-  Saved Write(const Preset& preset);
   void SetCurrent(const Preset& preset, std::vector<float> values);
+  Saved Write(const Preset& preset);
   // That there is something new to save in the project.
   void TellHost();
   juce::File FileOf(const juce::String& name) const;
@@ -88,7 +89,9 @@ class Presets {
   // Kept because another thread may be replacing `state_.state`.
   const juce::Identifier type_;
   const juce::String extension_;
-  juce::CriticalSection lock_;  // Of what follows.
+  // Held for the whole of each operation, so that the sound always goes with what
+  // follows. Never held to tell the host, which may be waiting to save.
+  juce::CriticalSection lock_;
   Preset current_;
   std::vector<float> loaded_;  // The sound as loaded, or nothing if it isn't known.
 };

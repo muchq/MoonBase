@@ -3,8 +3,12 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <future>
 #include <memory>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace audio {
@@ -178,14 +182,72 @@ TEST_F(PresetsTest, FactorySoundsOutliveTheListTheyCameIn) {
   EXPECT_TRUE(other.Load({"Loud", true}));
 }
 
-// For the thread sanitizer: a host restores on a thread of its own.
-TEST_F(PresetsTest, AProjectCanOpenWhileAPresetLoads) {
+// A host may restore or save a project on a thread of its own.
+TEST_F(PresetsTest, AProjectOpenedDuringALoadKeepsNameAndSoundTogether) {
+  ASSERT_TRUE(presets().Load({"Both", true}));
   const auto session = presets().Session();
-  std::thread host([&] {
-    for (int i = 0; i < 200; ++i) EXPECT_TRUE(presets().Restore(*session));
+  for (int i = 0; i < 2000; ++i) {
+    std::thread host([&] { EXPECT_TRUE(presets().Restore(*session)); });
+    EXPECT_TRUE(presets().Load({"Loud", true}));
+    host.join();
+    ASSERT_FALSE(presets().Changed());
+    ASSERT_NEAR(loud().getValue(), presets().current().name == "Loud" ? 0.75f : 0.5f, 1e-4f) << i;
+  }
+}
+
+TEST_F(PresetsTest, AProjectSavedDuringALoadKeepsNameAndSoundTogether) {
+  ASSERT_TRUE(presets().Load({"Both", true}));
+  std::atomic<bool> done{false};
+  std::thread player([&] {
+    for (int i = 0; !done; ++i) presets().Load({i % 2 == 0 ? "Loud" : "Both", true});
   });
-  for (int i = 0; i < 200; ++i) EXPECT_TRUE(presets().Load({"Loud", true}));
-  host.join();
+  for (int i = 0; i < 2000 && !HasFailure(); ++i) {
+    const auto session = presets().Session();
+    const auto* const loud = session->getChildByAttribute("id", "loud");
+    EXPECT_NEAR(loud->getDoubleAttribute("value"),
+                session->getStringAttribute("preset") == "Loud" ? 0.75 : 0.5, 1e-4);
+    EXPECT_EQ(session->getIntAttribute("preset_changed"), 0);
+  }
+  done = true;
+  player.join();
+}
+
+TEST_F(PresetsTest, AProjectOpenedDuringASaveStaysOutOfThePlayersFile) {
+  ASSERT_TRUE(presets().Load({"Both", true}));
+  const auto session = presets().Session();
+  ASSERT_TRUE(presets().Load({"Loud", true}));
+  ASSERT_EQ(presets().SaveAs("Mine"), Saved::kYes);
+  for (int i = 0; i < 1000; ++i) {
+    std::thread host([&] { presets().Restore(*session); });
+    presets().Save();
+    host.join();
+    ASSERT_TRUE(presets().Load({"Mine"}));
+    ASSERT_NEAR(loud().getValue(), 0.75f, 1e-4f) << i;
+  }
+}
+
+TEST_F(PresetsTest, AHostCanSaveTheProjectFromAnotherThreadWhenTold) {
+  struct Host final : juce::AudioProcessorListener {
+    explicit Host(Presets& p) : presets(p) {}
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {
+      auto saving = std::async(std::launch::async, [this] { presets.Session(); });
+      // Not forever, so that a deadlock is a failure.
+      saved += saving.wait_for(std::chrono::seconds(5)) == std::future_status::ready ? 1 : 0;
+      waiting.push_back(std::move(saving));
+    }
+    Presets& presets;
+    int saved = 0;
+    std::vector<std::future<void>> waiting;
+  } host(presets());
+  plugin->processor->addListener(&host);
+  presets().Load({"Loud", true});
+  presets().SaveAs("Mine");
+  presets().Save();
+  presets().Rename("Yours");
+  presets().Delete();
+  plugin->processor->removeListener(&host);
+  EXPECT_EQ(host.saved, 5);
 }
 
 TEST_F(PresetsTest, EachPluginHasItsOwnFolder) {

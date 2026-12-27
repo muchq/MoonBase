@@ -60,14 +60,21 @@ Preset Presets::current() const {
 }
 
 bool Presets::Changed() const {
-  const auto values = Values();
   const juce::ScopedLock locked(lock_);
+  const auto values = Values();
   // A host may hand a value back a rounding away from what it was given.
   return !std::equal(values.begin(), values.end(), loaded_.begin(), loaded_.end(),
                      [](float a, float b) { return std::abs(a - b) < 1e-4f; });
 }
 
 bool Presets::Load(const Preset& preset) {
+  if (!Open(preset)) return false;
+  TellHost();
+  return true;
+}
+
+bool Presets::Open(const Preset& preset) {
+  const juce::ScopedLock locked(lock_);
   if (preset.factory) {
     const auto sound = std::find_if(factory_.begin(), factory_.end(),
                                     [&](const FactorySound& f) { return preset.name == f.name; });
@@ -84,7 +91,6 @@ bool Presets::Load(const Preset& preset) {
     if (xml == nullptr || !Replace(*xml)) return false;
   }
   SetCurrent(preset, Values());
-  TellHost();
   return true;
 }
 
@@ -103,57 +109,64 @@ bool Presets::Step(int direction) {
 }
 
 Presets::Saved Presets::Save() {
-  const auto preset = current();
-  return preset.factory || preset.name.isEmpty() ? Saved::kNoName : Write(preset);
+  const auto saved = [&] {
+    const juce::ScopedLock locked(lock_);
+    return current_.factory || current_.name.isEmpty() ? Saved::kNoName : Write(Preset{current_});
+  }();
+  if (saved == Saved::kYes) TellHost();
+  return saved;
 }
 
 Presets::Saved Presets::SaveAs(const juce::String& name, bool replace) {
   const Preset preset{Safe(name)};
   if (preset.name.isEmpty()) return Saved::kNoName;
   if (FileOf(preset.name).existsAsFile() && !replace) return Saved::kExists;
-  return Write(preset);
+  const auto saved = Write(preset);
+  if (saved == Saved::kYes) TellHost();
+  return saved;
 }
 
 Presets::Saved Presets::Write(const Preset& preset) {
+  const juce::ScopedLock locked(lock_);
   const auto xml = state_.copyState().createXml();
   const auto values = Values();
   if (!folder_.createDirectory() || !xml->writeTo(FileOf(preset.name))) return Saved::kFailed;
   SetCurrent(preset, values);
-  TellHost();
   return Saved::kYes;
 }
 
 Presets::Saved Presets::Rename(const juce::String& name) {
-  const auto before = current();
-  const Preset after{Safe(name)};
-  if (before.factory || before.name.isEmpty()) return Saved::kFailed;
-  if (after.name.isEmpty()) return Saved::kNoName;
-  const auto from = FileOf(before.name), to = FileOf(after.name);
-  // The same file, on a disk that ignores case, can still change its case.
-  if (from != to && to.exists()) return Saved::kExists;
-  if (!from.moveFileTo(to)) return Saved::kFailed;
-  const auto values = [&] {
+  {
     const juce::ScopedLock locked(lock_);
-    return loaded_;
-  }();
-  SetCurrent(after, values);
+    const Preset after{Safe(name)};
+    if (current_.factory || current_.name.isEmpty()) return Saved::kFailed;
+    if (after.name.isEmpty()) return Saved::kNoName;
+    const auto from = FileOf(current_.name), to = FileOf(after.name);
+    // The same file, on a disk that ignores case, can still change its case.
+    if (from != to && to.exists()) return Saved::kExists;
+    if (!from.moveFileTo(to)) return Saved::kFailed;
+    current_ = after;
+  }
   TellHost();
   return Saved::kYes;
 }
 
 bool Presets::Delete() {
-  const auto preset = current();
-  if (preset.factory || preset.name.isEmpty()) return false;
-  const auto bin = folder_.getChildFile("Deleted");
-  if (!bin.createDirectory() ||
-      !FileOf(preset.name).moveFileTo(bin.getNonexistentChildFile(preset.name, extension_)))
-    return false;
-  SetCurrent({}, Values());
+  {
+    const juce::ScopedLock locked(lock_);
+    if (current_.factory || current_.name.isEmpty()) return false;
+    const auto bin = folder_.getChildFile("Deleted");
+    if (!bin.createDirectory() ||
+        !FileOf(current_.name).moveFileTo(bin.getNonexistentChildFile(current_.name, extension_)))
+      return false;
+    SetCurrent({}, Values());
+  }
   TellHost();
   return true;
 }
 
 std::unique_ptr<juce::XmlElement> Presets::Session() {
+  const juce::ScopedLock locked(lock_);
   auto xml = state_.copyState().createXml();
   const auto preset = current();
   xml->setAttribute(kNameKey, preset.name);
@@ -163,6 +176,7 @@ std::unique_ptr<juce::XmlElement> Presets::Session() {
 }
 
 bool Presets::Restore(const juce::XmlElement& session) {
+  const juce::ScopedLock locked(lock_);
   if (!Replace(session)) return false;
   Preset preset{session.getStringAttribute(kNameKey), session.getBoolAttribute(kFactoryKey)};
   // Only a name in the folder, since saving writes to it.
@@ -189,7 +203,6 @@ bool Presets::Replace(juce::XmlElement sound) {
 }
 
 void Presets::SetCurrent(const Preset& preset, std::vector<float> values) {
-  const juce::ScopedLock locked(lock_);
   current_ = preset;
   loaded_ = std::move(values);
 }
