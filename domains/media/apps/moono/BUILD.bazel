@@ -5,7 +5,14 @@ load(":macos.bzl", "macos_bundles")
 cc_library(
     name = "voice",
     srcs = ["voice.cc"],
-    hdrs = ["voice.h"],
+    hdrs = [
+        "patch.h",
+        "voice.h",
+    ],
+    deps = [
+        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/routing",
+    ],
 )
 
 cc_test(
@@ -14,6 +21,7 @@ cc_test(
     srcs = ["voice_test.cc"],
     deps = [
         ":voice",
+        "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
 )
@@ -57,6 +65,7 @@ juce_plugin(
     deps = [
         ":MoonoAssets",
         ":voice",
+        "//domains/media/libs/audio/dsp",
     ],
 )
 
@@ -89,6 +98,23 @@ cc_test(
     name = "presets_test",
     size = "small",
     srcs = ["presets_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":Moono_processor",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "sounds_test",
+    size = "small",
+    srcs = ["sounds_test.cc"],
+    data = ["testdata/sounds.s16"],
+    # Away from any presets of the person running it.
+    env = {
+        "HOME": "/nonexistent",
+        "RECORDING": "$(rootpath testdata/sounds.s16)",
+    },
     linkstatic = True,
     deps = [
         ":Moono_processor",

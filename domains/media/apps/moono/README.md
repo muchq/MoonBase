@@ -65,7 +65,12 @@ starts out on Width. Send the envelope there instead for its other mode.
 Drag the planet to set the filter: sideways for cutoff, up for resonance.
 Double-click it, or any knob, to put it back.
 
-`voice.h` is the whole engine and has no JUCE in it.
+`patch.h` says what a sound is made of and what can move what, and `voice.h` plays it.
+Neither has any JUCE. Their parts come from [`libs/audio`](../../libs/audio/README.md).
+
+`sounds_test` plays every built-in sound against `testdata/sounds.s16`. After
+changing one on purpose, copy the new `sounds.s16` from the test's `test.outputs`
+over it.
 
 ## Presets
 

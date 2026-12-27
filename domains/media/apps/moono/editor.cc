@@ -13,7 +13,8 @@
 #include "domains/media/apps/moono/look.h"
 #include "domains/media/apps/moono/parameters.h"
 #include "domains/media/apps/moono/preset_bar.h"
-#include "domains/media/apps/moono/voice.h"
+#include "domains/media/libs/audio/dsp/filter.h"
+#include "domains/media/libs/audio/dsp/oscillator.h"
 
 namespace moono {
 namespace {
@@ -370,7 +371,7 @@ ChoiceButton::Picture Cycles(Wave wave, float width, bool backwards = false) {
     for (int i = 0; i <= kSteps; ++i) {
       const float along = static_cast<float>(i) / kSteps;
       const float phase = std::fmod((backwards ? 1.0f - along : along) * kCycles, 1.0f);
-      const juce::Point<float> point(along, (1.0f - WaveShape(wave, phase, width)) / 2.0f);
+      const juce::Point<float> point(along, (1.0f - audio::WaveShape(wave, phase, width)) / 2.0f);
       i == 0 ? path.startNewSubPath(point) : path.lineTo(point);
     }
     DrawSketch(g, area, path);
@@ -593,7 +594,7 @@ class Scene final : public juce::Component, private juce::Timer {
     return Bank([this](float x) {
       const float hz = kLowHz * std::pow(kHighHz / kLowHz, x);
       const float db = juce::Decibels::gainToDecibels(
-          LowPass::Magnitude(hz, drawn_.cutoff_hz, drawn_.resonance), -60.0f);
+          audio::LowPass::Magnitude(hz, drawn_.cutoff_hz, drawn_.resonance), -60.0f);
       return juce::jmap(juce::jlimit(-36.0f, 20.0f, db), -36.0f, 20.0f, 0.02f, 0.5f);
     });
   }

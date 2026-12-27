@@ -1,0 +1,17 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+cc_library(
+    name = "routing",
+    hdrs = ["routing.h"],
+    visibility = ["//domains/media:__subpackages__"],
+)
+
+cc_test(
+    name = "routing_test",
+    size = "small",
+    srcs = ["routing_test.cc"],
+    deps = [
+        ":routing",
+        "@googletest//:gtest_main",
+    ],
+)
