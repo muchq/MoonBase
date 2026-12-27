@@ -577,8 +577,21 @@ TEST_F(SynthTest, ChangingTheFilterOrDriveDoesNotClick) {
   EXPECT_LT(step([](Patch& p) { p.filter_type = FilterType::kLowPass; }), steady + 0.002f);
   EXPECT_LT(step([](Patch& p) { p.filter_slope = FilterSlope::k48; }), steady + 0.002f);
   from.filter_type = FilterType::kLowPass;
-  const float low = step([](Patch&) {});
-  EXPECT_LT(step([](Patch& p) { p.drive_db = 12.0f; }), 5.0f * low);
+  from.drive_db = 24.0f;  // The driven wave is steeper by itself.
+  const float driven = step([](Patch&) {});
+  from.drive_db = 0.0f;
+  EXPECT_LT(step([](Patch& p) { p.drive_db = 24.0f; }), driven + 0.002f);
+}
+
+TEST_F(SynthTest, TurningUpTheDriveReachesAHeldNote) {
+  Patch patch = plain;
+  patch.cutoff_hz = 100.0f;
+  synth.NoteOn(45, 1.0f);
+  Render(patch, 0.3f);
+  const float before = Peak(Render(patch, 0.1f));
+  patch.drive_db = 24.0f;
+  Render(patch, 0.1f);
+  EXPECT_GT(Peak(Render(patch, 0.1f)), 1.5f * before);
 }
 
 TEST_F(SynthTest, AnythingStaysFiniteAndBoundedAtEverySampleRate) {
