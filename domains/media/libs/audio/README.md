@@ -11,10 +11,23 @@ and [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
   which one a project came from. Uses JUCE.
 - **`plugin`**: `Instrument`, the side of a synth that faces the host, and parameters
   that read well, including one for every route. Uses JUCE.
-- **`testing`**: what tests ask about a sound.
+- **`ui`**: the editor. Knobs with their route marks, pickers, cards, source handles
+  to drag, the preset bar, and the look they share. Uses JUCE.
+- **`testing`**: what tests ask about a sound, and checks every synth has to pass.
 
-To make a synth, derive from `Instrument` and fill in its notes and rendering.
-`instrument_test.cc` has the smallest one there is.
+## Making a synth
+
+`example` is the smallest whole one. It has three parts:
+
+1. A processor derived from `Instrument`, which fills in notes and rendering.
+2. An editor derived from `audio::Editor`, which brings its picture, a colour for
+   each source, and rows of controls. The palette is the same for all of them.
+3. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3` and `<name>_macos`,
+   and runs the checks: notes on their sample, state that survives a session, no
+   allocation while playing, sound that stays in range, controls for every
+   parameter, readable text on the grid, and private symbols.
+
+Tests of what only one synth does stay with it, linked with `<name>_processor`.
 
 Every library here is built with `-fvisibility=hidden`, because plug-ins share a
-host. Moono's `macos_test` checks the finished bundles. Something moves in here when a second plug-in wants it.
+host. Something moves in here when a second plug-in wants it.

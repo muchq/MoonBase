@@ -1,0 +1,49 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_juce//juce:defs.bzl", "juce_binary_data")
+
+juce_binary_data(
+    name = "AudioAssets",
+    srcs = ["@inter//:extras/ttf/Inter-Medium.ttf"],
+)
+
+cc_library(
+    name = "ui",
+    srcs = [
+        "backdrop.cc",
+        "controls.cc",
+        "editor.cc",
+        "look.cc",
+        "preset_bar.cc",
+        "surface.cc",
+    ],
+    hdrs = [
+        "backdrop.h",
+        "controls.h",
+        "editor.h",
+        "look.h",
+        "preset_bar.h",
+        "surface.h",
+    ],
+    # Plug-ins share a host, and one must never use another's copy of this.
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":AudioAssets",
+        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/presets",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "look_test",
+    size = "small",
+    srcs = ["look_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":ui",
+        "//domains/media/libs/audio/testing:contrast",
+        "@googletest//:gtest_main",
+    ],
+)

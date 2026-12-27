@@ -1,0 +1,104 @@
+#include <gtest/gtest.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "domains/media/libs/audio/testing/editor_test.h"
+#include "domains/media/libs/audio/ui/controls.h"
+#include "domains/media/libs/audio/ui/look.h"
+
+// What every editor has to do, whatever is on it.
+namespace audio::testing {
+namespace {
+
+TEST_F(EditorTest, EveryParameterHasAControl) {
+  for (auto* parameter : plugin->getParameters()) {
+    const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
+    EXPECT_NO_THROW(Find(id)) << id;
+  }
+}
+
+TEST_F(EditorTest, KnobsAndParametersFollowEachOther) {
+  for (auto* parameter : plugin->getParameters()) {
+    auto& ranged = dynamic_cast<juce::RangedAudioParameter&>(*parameter);
+    if (dynamic_cast<juce::AudioParameterChoice*>(parameter) != nullptr) continue;
+    auto& knob = Find<juce::Slider>(ranged.getParameterID());
+    knob.setValue(knob.proportionOfLengthToValue(0.75), juce::sendNotificationSync);
+    EXPECT_NEAR(ranged.getValue(), 0.75f, 0.001f) << ranged.getParameterID();
+    ranged.setValueNotifyingHost(0.25f);
+    EXPECT_NEAR(knob.valueToProportionOfLength(knob.getValue()), 0.25, 0.001)
+        << ranged.getParameterID();
+    EXPECT_EQ(knob.getTextFromValue(knob.getValue()), ranged.getCurrentValueAsText());
+    EXPECT_TRUE(knob.isDoubleClickReturnEnabled());
+    // A depth goes back to nothing, which unroutes it.
+    const bool depth = dynamic_cast<DepthDial*>(&knob) != nullptr;
+    EXPECT_NEAR(knob.valueToProportionOfLength(knob.getDoubleClickReturnValue()),
+                depth ? 0.5 : ranged.getDefaultValue(), 0.001);
+  }
+}
+
+TEST_F(EditorTest, ChoicesAndParametersFollowEachOther) {
+  for (auto* parameter : plugin->getParameters()) {
+    auto* choice = dynamic_cast<juce::AudioParameterChoice*>(parameter);
+    if (choice == nullptr) continue;
+    const auto on = [&] {
+      juce::StringArray names;
+      for (const auto& name : choice->choices)
+        if (Choice(choice->getParameterID(), name).getToggleState()) names.add(name);
+      return names.joinIntoString(" ");
+    };
+    for (const auto& name : choice->choices) {
+      Choice(choice->getParameterID(), name).setToggleState(true, juce::sendNotificationSync);
+      EXPECT_EQ(choice->getCurrentChoiceName(), name);
+      EXPECT_EQ(on(), name);
+    }
+    for (int i = 0; i < choice->choices.size(); ++i) {
+      *choice = i;
+      EXPECT_EQ(on(), choice->choices[i]);
+    }
+  }
+}
+
+TEST_F(EditorTest, EverythingSitsOnTheGrid) {
+  const auto on_grid = [](int length) { return length % look::kGrid == 0; };
+  EXPECT_TRUE(on_grid(editor->getWidth()) && on_grid(editor->getHeight()));
+  ASSERT_FALSE(Descendants().empty());
+  for (auto* component : Descendants()) {
+    const auto bounds =
+        editor->getLocalArea(component->getParentComponent(), component->getBounds());
+    EXPECT_TRUE(on_grid(bounds.getX()) && on_grid(bounds.getY()) && on_grid(bounds.getWidth()) &&
+                on_grid(bounds.getHeight()))
+        << component->getComponentID() << " " << bounds.toString();
+    EXPECT_FALSE(bounds.isEmpty()) << component->getComponentID();
+    EXPECT_TRUE(editor->getLocalBounds().contains(bounds)) << component->getComponentID();
+    for (auto* sibling : component->getParentComponent()->getChildren())
+      EXPECT_TRUE(sibling == component || !sibling->getBounds().intersects(component->getBounds()))
+          << component->getComponentID() << " overlaps " << sibling->getComponentID();
+  }
+}
+
+TEST_F(EditorTest, TextIsReadable) {
+  std::vector<juce::Rectangle<int>> cards;
+  std::vector<SourceView> sources;
+  for (auto* component : Descendants()) {
+    if (dynamic_cast<Section*>(component) != nullptr)
+      cards.push_back(component->getBounds().reduced(look::kGrid));
+    if (const auto* handle = dynamic_cast<SourceHandle*>(component))
+      sources.push_back(handle->source());
+  }
+  ASSERT_FALSE(cards.empty());
+  const auto hint = Find("hint").getBounds();
+  for (auto* child : editor->getChildren()) child->setVisible(false);
+  const auto panel = Picture(*editor);
+  EXPECT_GE(LeastContrast(panel, hint, look::kInk), 4.5f);
+  for (const auto& card : cards) {
+    EXPECT_GE(LeastContrast(panel, card, look::kInk), 7.0f) << card.toString();
+    EXPECT_GE(LeastContrast(panel, card, look::kMuted), 4.5f) << card.toString();
+    EXPECT_GE(LeastContrast(panel, card, look::kBlue), 3.0f);  // Marks, not text.
+    for (const auto& source : sources)
+      EXPECT_GE(LeastContrast(panel, card, source.text), 4.5f) << source.name;
+  }
+  for (const auto& source : sources)
+    EXPECT_GE(Contrast(look::kCap, source.colour), 4.5f) << source.name;
+}
+
+}  // namespace
+}  // namespace audio::testing

@@ -1,11 +1,11 @@
-#ifndef DOMAINS_MEDIA_APPS_MOONO_SURFACE_H
-#define DOMAINS_MEDIA_APPS_MOONO_SURFACE_H
+#ifndef DOMAINS_MEDIA_LIBS_AUDIO_UI_SURFACE_H
+#define DOMAINS_MEDIA_LIBS_AUDIO_UI_SURFACE_H
 
 #include <juce_graphics/juce_graphics.h>
 
 // Solid things, drawn into pictures ahead of time. One light, up and to the
 // left as it is on the planet, shades them all.
-namespace moono::look {
+namespace audio::look {
 
 // A rounded block, seen from above. Sizes are in points, and the picture has
 // kScale pixels to each.
@@ -40,6 +40,6 @@ void DrawTall(juce::Image& canvas, const Block& block, float height, float shado
 // How much of the pixel at (x, y) the block covers, 0..1.
 float Coverage(const Block& block, int x, int y);
 
-}  // namespace moono::look
+}  // namespace audio::look
 
 #endif

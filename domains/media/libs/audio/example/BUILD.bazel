@@ -1,0 +1,15 @@
+load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
+
+# Not for playing: it shows that the libraries make a synth without Moono, and
+# that a new one passes every check from its first day.
+synth_plugin(
+    name = "Example",
+    srcs = ["example.cc"],
+    plugin_code = "Exmp",
+    deps = [
+        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/routing",
+        "//domains/media/libs/audio/ui",
+    ],
+)

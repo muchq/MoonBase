@@ -1,0 +1,350 @@
+#include "domains/media/libs/audio/ui/controls.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace audio {
+namespace {
+
+using look::kGrid;
+
+constexpr float kUnusedAlpha = 0.4f;  // Of a control the sound does not use.
+
+juce::String Utf8(const char* text) { return juce::CharPointer_UTF8(text); }
+
+// A source's mark, in colour and shape: see Source.
+void DrawMark(juce::Graphics& g, const SourceView& source, juce::Point<float> centre,
+              juce::Colour colour, bool filled) {
+  g.setColour(colour);
+  const auto box = juce::Rectangle<float>(kGrid, kGrid).withCentre(centre);
+  juce::Path mark;
+  if (source.mark == SourceView::Mark::kCircle) {
+    mark.addEllipse(box);
+  } else {
+    mark.addTriangle(box.getBottomLeft(), {box.getCentreX(), box.getY()}, box.getBottomRight());
+  }
+  if (filled) {
+    g.fillPath(mark);
+    return;
+  }
+  // An empty socket: the light catches its far side.
+  const juce::Graphics::ScopedSaveState saved(g);
+  const juce::PathStrokeType rim(1.0f);
+  const auto far = juce::AffineTransform::translation(0.7f, 0.9f);
+  g.setColour(juce::Colours::white);
+  g.strokePath(mark, rim, far);
+  g.setColour(look::kInk.withAlpha(0.12f));
+  g.fillPath(mark);
+  g.setColour(colour);
+  g.strokePath(mark, rim);
+}
+
+void DrawText(juce::Graphics& g, const juce::String& text, juce::Colour colour,
+              juce::Rectangle<int> area, juce::Justification justification) {
+  g.setFont(look::Type());
+  if (colour != look::kCap) {  // Cut into the surface.
+    g.setColour(juce::Colours::white.withAlpha(0.8f));
+    g.drawText(text, area.toFloat().translated(0.5f, 0.8f), justification, false);
+  }
+  g.setColour(colour);
+  g.drawText(text, area, justification, false);
+}
+
+// Lines through points in a unit square, drawn at a button's middle.
+void DrawSketch(juce::Graphics& g, juce::Rectangle<int> area, juce::Path path) {
+  const auto box = area.toFloat().withSizeKeepingCentre(3.0f * kGrid, 2.0f * kGrid);
+  path.applyTransform(juce::AffineTransform::scale(box.getWidth(), box.getHeight())
+                          .translated(box.getX(), box.getY()));
+  g.strokePath(path, juce::PathStrokeType(look::kStroke, juce::PathStrokeType::curved,
+                                          juce::PathStrokeType::rounded));
+}
+
+}  // namespace
+
+void Control::paint(juce::Graphics& g) {
+  auto area = getLocalBounds();
+  DrawText(g, label_, look::kInk, area.removeFromTop(kTextRow), juce::Justification::centred);
+  DrawReading(g, area.removeFromBottom(kTextRow));
+}
+
+void Control::DrawReading(juce::Graphics& g, juce::Rectangle<int> area) {
+  DrawText(g, parameter_.getCurrentValueAsText(), look::kMuted, area, juce::Justification::centred);
+}
+
+DepthDial::DepthDial(const SourceView& source, const RouteView& route,
+                     juce::RangedAudioParameter& parameter)
+    : Slider(RotaryVerticalDrag, NoTextBox),
+      source_(source),
+      route_(route),
+      parameter_(parameter),
+      attachment_(parameter, *this) {
+  setComponentID(parameter.getParameterID());
+  setTitle(parameter.getName(32));
+  setDoubleClickReturnValue(true, 0.0);  // Unroutes it.
+}
+
+void DepthDial::paint(juce::Graphics& g) {
+  const bool routed = depth() != 0.0f;
+  const auto centre =
+      getLocalBounds().toFloat().removeFromBottom(static_cast<float>(kDepth)).getCentre();
+  DrawMark(g, source_, centre, routed || isMouseOverOrDragging() ? colour_ : look::kMuted, routed);
+  if (depth() < 0.0f)
+    g.fillRect(juce::Rectangle<float>(static_cast<float>(kDepth), 2.0f)
+                   .withCentre(centre.translated(0.0f, 0.75f * kGrid)));
+}
+
+juce::String DepthDial::Hint() const {
+  const juce::String route = source_.name + Utf8(" \u2192 ") + route_.name;
+  if (depth() == 0.0f) return route + Utf8(" \u00b7 drag \u2195 to connect");
+  return route + Utf8(" \u00b7 ") + parameter_.getCurrentValueAsText() +
+         Utf8(" \u00b7 drag \u2195 \u00b7 double-click to remove");
+}
+
+void DepthDial::SetInUse(bool in_use) {
+  colour_ = in_use ? source_.colour : look::kMuted;
+  setAlpha(in_use ? 1.0f : kUnusedAlpha);
+}
+
+Knob::Knob(juce::AudioProcessorValueTreeState& state, const juce::String& id,
+           const std::vector<SourceView>& sources, const RouteView* route)
+    : Control(*state.getParameter(id)), attachment_(parameter_, slider_), route_(route) {
+  slider_.setComponentID(id);
+  slider_.setTitle(parameter_.getName(32));
+  slider_.onValueChange = [this] { repaint(); };
+  slider_.addMouseListener(this, false);
+  addAndMakeVisible(slider_);
+  if (route_ != nullptr) {
+    jassert(sources.size() <= 2);
+    for (const auto& source : sources) {
+      auto& dial = depths_.emplace_back(std::make_unique<DepthDial>(
+          source, *route_, *state.getParameter(route_->ids[source.index])));
+      dial->onValueChange = [this, shown = dial.get()] {
+        if (shown->isMouseOverOrDragging()) on_hint(shown->Hint());
+        repaint();
+      };
+      dial->addMouseListener(this, false);
+      addAndMakeVisible(*dial);
+    }
+  }
+  setSize(kColumn, kControlHeight);
+}
+
+void Knob::Connect(const SourceView& source) {
+  const auto& dial = *depths_[source.index];
+  if (dial.depth() == 0.0f) {
+    auto& depth = dial.parameter();
+    depth.beginChangeGesture();
+    depth.setValueNotifyingHost(depth.convertTo0to1(route_->starts[source.index]));
+    depth.endChangeGesture();
+  }
+  on_hint(dial.Hint());
+}
+
+void Knob::Offer(const SourceView* source, bool over) {
+  offered_ = source == nullptr ? std::nullopt
+                               : std::optional(source->colour.withAlpha(over ? 1.0f : 0.4f));
+  repaint();
+}
+
+void Knob::SetUnused(const juce::String& why) {
+  unused_ = why;
+  const bool in_use = why.isEmpty();
+  slider_.setAlpha(in_use ? 1.0f : kUnusedAlpha);
+  slider_.setColour(juce::Slider::rotarySliderFillColourId, in_use ? look::kBlue : look::kMuted);
+  for (auto& depth : depths_) depth->SetInUse(in_use);
+  repaint();
+}
+
+void Knob::resized() {
+  auto body = Body();
+  for (size_t i = 0; i < depths_.size(); ++i)
+    depths_[i]->setBounds(i == 0 ? body.removeFromLeft(kDepth) : body.removeFromRight(kDepth));
+  slider_.setBounds(Body().withSizeKeepingCentre(kKnob, kKnob));
+}
+
+void Knob::paintOverChildren(juce::Graphics& g) {
+  const auto dial = slider_.getBounds().toFloat();
+  const auto travel = slider_.getRotaryParameters();
+  if (offered_) look::DrawArc(g, dial, 0, travel, 0.0f, 1.0f, *offered_);
+  for (const auto& depth : depths_) {
+    if (depth->depth() == 0.0f) continue;
+    const float a = depth->source().both_ways ? Position(-depth->depth()) : Position(0.0f);
+    const float b = Position(depth->depth());
+    look::DrawArc(
+        g, dial, static_cast<int>(depth->source().index) + 1, travel, std::min(a, b),
+        std::max(a, b),
+        unused_.isEmpty() ? depth->source().colour : look::kMuted.withAlpha(kUnusedAlpha));
+  }
+}
+
+void Knob::DrawReading(juce::Graphics& g, juce::Rectangle<int> area) {
+  for (const auto& depth : depths_)
+    if (depth->isMouseOverOrDragging())
+      return DrawText(g, depth->parameter().getCurrentValueAsText(), depth->source().text, area,
+                      juce::Justification::centred);
+  if (unused_.isNotEmpty() && !slider_.isMouseOverOrDragging())
+    return DrawText(g, unused_, look::kMuted, area, juce::Justification::centred);
+  Control::DrawReading(g, area);
+}
+
+void Knob::mouseEnter(const juce::MouseEvent& event) {
+  if (const auto* dial = dynamic_cast<DepthDial*>(event.eventComponent)) on_hint(dial->Hint());
+  repaint();
+}
+
+void Knob::mouseExit(const juce::MouseEvent& event) {
+  if (dynamic_cast<DepthDial*>(event.eventComponent) != nullptr) on_hint({});
+  repaint();
+}
+
+float Knob::Position(float depth) const {
+  const auto value = static_cast<float>(slider_.getValue());
+  const auto& range = parameter_.getNormalisableRange();
+  return range.convertTo0to1(juce::jlimit(
+      range.start, range.end, route_->octaves ? value * std::exp2(depth) : value + depth));
+}
+
+SourceHandle::SourceHandle(const SourceView& source) : source_(source) {
+  setComponentID(source.name + " source");
+  setTitle(source.name);
+  setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+}
+
+void SourceHandle::paint(juce::Graphics& g) {
+  look::Place(g, parts_->Handle(getWidth(), getHeight(), source_.colour), getLocalBounds());
+  DrawMark(g, source_, {1.5f * kGrid, static_cast<float>(getHeight()) / 2.0f - 2.0f}, look::kCap,
+           true);
+  DrawText(g, source_.name, look::kCap,
+           getLocalBounds().withTrimmedLeft(5 * kGrid / 2).withTrimmedBottom(4),
+           juce::Justification::centredLeft);
+}
+
+Sketch Cycles(Wave wave, float width, bool backwards) {
+  return [=](juce::Graphics& g, juce::Rectangle<int> area) {
+    constexpr int kSteps = 256;  // Enough that a jump looks vertical.
+    constexpr float kCycles = 2.0f;
+    juce::Path path;
+    for (int i = 0; i <= kSteps; ++i) {
+      const float along = static_cast<float>(i) / kSteps;
+      const float phase = std::fmod((backwards ? 1.0f - along : along) * kCycles, 1.0f);
+      const juce::Point<float> point(along, (1.0f - WaveShape(wave, phase, width)) / 2.0f);
+      i == 0 ? path.startNewSubPath(point) : path.lineTo(point);
+    }
+    DrawSketch(g, area, path);
+  };
+}
+
+Sketch Words(const juce::String& text) {
+  return [=](juce::Graphics& g, juce::Rectangle<int> area) {
+    g.setFont(look::Type());
+    g.drawText(text, area, juce::Justification::centred, false);
+  };
+}
+
+Sketch Steps() {
+  return [](juce::Graphics& g, juce::Rectangle<int> area) {
+    juce::Path path;
+    float x = 0.0f;
+    for (float y : {0.6f, 0.0f, 1.0f, 0.3f}) {
+      x == 0.0f ? path.startNewSubPath(x, y) : path.lineTo(x, y);
+      path.lineTo(x += 0.25f, y);
+    }
+    DrawSketch(g, area, path);
+  };
+}
+
+Sketch Slide(bool joined) {
+  return [=](juce::Graphics& g, juce::Rectangle<int> area) {
+    juce::Path path;
+    path.startNewSubPath(0.0f, 1.0f);
+    path.lineTo(joined ? 0.35f : 0.15f, 1.0f);
+    if (!joined) path.startNewSubPath(0.5f, 1.0f);
+    path.lineTo(0.75f, 0.0f);
+    path.lineTo(1.0f, 0.0f);
+    DrawSketch(g, area, path);
+  };
+}
+
+// One option, as a picture of it.
+class Picker::Button final : public juce::Button {
+ public:
+  Button(const juce::String& name, Sketch sketch) : juce::Button(name), sketch_(std::move(sketch)) {
+    setClickingTogglesState(true);
+    setRadioGroupId(1);
+    setWantsKeyboardFocus(false);  // The host's keys may be playing notes.
+  }
+
+ private:
+  void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override {
+    const bool down = getToggleState() || pressed;
+    look::Place(g, parts_->Key(getWidth(), getHeight(), down), getLocalBounds());
+    g.setColour(getToggleState() ? look::kBlue : highlighted ? look::kInk : look::kMuted);
+    sketch_(g, getLocalBounds().translated(0, down ? 1 : 0));
+  }
+
+  const Sketch sketch_;
+  const juce::SharedResourcePointer<look::Parts> parts_;
+};
+
+Picker::Picker(juce::RangedAudioParameter& parameter, int button_width,
+               std::vector<Sketch> sketches)
+    : Control(parameter),
+      button_width_(button_width),
+      attachment_(parameter, [this](float value) { Show(value); }) {
+  const auto id = parameter.getParameterID();
+  const auto names = parameter.getAllValueStrings();
+  jassert(names.size() == static_cast<int>(sketches.size()));
+  setComponentID(id);
+  for (size_t i = 0; i < sketches.size(); ++i) {
+    const auto& name = names[static_cast<int>(i)];
+    auto& button = buttons_.emplace_back(std::make_unique<Button>(name, std::move(sketches[i])));
+    button->setComponentID(id + " " + name);
+    button->onClick = [this, i] {
+      if (buttons_[i]->getToggleState())
+        attachment_.setValueAsCompleteGesture(static_cast<float>(i));
+    };
+    addAndMakeVisible(*button);
+  }
+  setSize(names.size() * button_width, kControlHeight);
+  attachment_.sendInitialUpdate();
+}
+
+Picker::~Picker() = default;
+
+void Picker::resized() {
+  auto area = Body();
+  for (auto& button : buttons_) button->setBounds(area.removeFromLeft(button_width_));
+}
+
+void Picker::Show(float value) {
+  buttons_[static_cast<size_t>(juce::roundToInt(value))]->setToggleState(
+      true, juce::dontSendNotification);
+  repaint();
+}
+
+Section::Section(const juce::String& title, std::unique_ptr<juce::Component> handle,
+                 std::vector<std::unique_ptr<Control>> controls)
+    : title_(title), handle_(std::move(handle)), controls_(std::move(controls)) {
+  int x = kPad;
+  for (auto& control : controls_) {
+    control->ShortenUnder(title);
+    addAndMakeVisible(*control);
+    control->setTopLeftPosition(x, kPad + kTextRow);
+    x += control->getWidth();
+  }
+  setSize(x + kPad, kSectionHeight);
+  if (handle_ != nullptr) {
+    addAndMakeVisible(*handle_);
+    handle_->setBounds(kPad, kPad, kColumn, kTextRow);
+  }
+}
+
+void Section::paint(juce::Graphics& g) {
+  if (handle_ == nullptr)
+    DrawText(g, title_, look::kMuted,
+             getLocalBounds().reduced(2 * kPad, kPad).removeFromTop(kTextRow),
+             juce::Justification::centredLeft);
+}
+
+}  // namespace audio

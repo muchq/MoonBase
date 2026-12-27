@@ -12,13 +12,13 @@ Monosynth, passed both. Built on JUCE 9 through
 ```sh
 bazel test //domains/media/apps/moono/...
 bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_vst3   # Linux
-bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:macos            # both macOS bundles
+bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_macos      # both macOS bundles
 ```
 
 To play it, copy the bundle out of `bazel-bin/domains/media/apps/moono/`:
 
 - **Linux:** `Moono.vst3` to `~/.vst3`.
-- **macOS:** from `macos/`, `Moono.vst3` to `~/Library/Audio/Plug-Ins/VST3` and
+- **macOS:** from `Moono_macos/`, `Moono.vst3` to `~/Library/Audio/Plug-Ins/VST3` and
   `Moono.component` to `~/Library/Audio/Plug-Ins/Components`. Use `cp -RL`, then
   `chmod -R u+w` and `codesign --force --sign -` on each copy.
 
@@ -90,8 +90,9 @@ of the built-in ones and yours.
 ## Visual language
 
 Deep Space in Light, from [TippyCasts](../podcasts_ios/README.md), with its nebula
-and planet. Every colour is in `look.h`. `editor_test.cc` enforces the rules
-marked ✓.
+and planet. The shared colours are in
+[`libs/audio/ui/look.h`](../../libs/audio/ui/look.h), and Moono's own in `art.h`.
+`editor_test.cc` and the shared `editor_checks.cc` enforce the rules marked ✓.
 
 - ✓ **Blue is what the player set.** Violet and a round mark are the LFO, rust and a
   triangle the envelope.
@@ -99,7 +100,8 @@ marked ✓.
   sketches the envelope, the planet climbs with resonance, and its moon goes round
   with the LFO.
 - ✓ **One light**, from the upper left, as on the planet. Raised things move or
-  press, sunken ones hold something. `surface.cc` shades them all in code.
+  press, sunken ones hold something. `libs/audio/ui/surface.cc` shades them all in
+  code.
 - **Frosted glass**: the nebula glows through the panel, and shows clear only in
   the window.
 - **One control, one shape.** Name above, control, reading below.

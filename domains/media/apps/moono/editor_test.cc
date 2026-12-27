@@ -1,3 +1,5 @@
+#include "domains/media/libs/audio/testing/editor_test.h"
+
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -6,208 +8,21 @@
 #include <cstdlib>
 #include <functional>
 #include <memory>
-#include <optional>
 #include <utility>
 #include <vector>
 
-#include "domains/media/apps/moono/look.h"
-#include "domains/media/apps/moono/preset_bar.h"
+#include "domains/media/apps/moono/art.h"
+#include "domains/media/libs/audio/ui/controls.h"
+#include "domains/media/libs/audio/ui/look.h"
+#include "domains/media/libs/audio/ui/preset_bar.h"
 
 namespace moono {
 namespace {
 
-float Luminance(juce::Colour colour) {
-  const auto linear = [](float c) {
-    return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
-  };
-  return 0.2126f * linear(colour.getFloatRed()) + 0.7152f * linear(colour.getFloatGreen()) +
-         0.0722f * linear(colour.getFloatBlue());
-}
+namespace look = audio::look;
+using audio::PresetBar;
 
-// WCAG contrast ratio.
-float Contrast(juce::Colour a, juce::Colour b) {
-  const float la = Luminance(a), lb = Luminance(b);
-  return (std::max(la, lb) + 0.05f) / (std::min(la, lb) + 0.05f);
-}
-
-// Drawing the pictures is most of what opening an editor costs, and sanitizers
-// make it slow. This keeps them from one test to the next.
-class KeepsTheArt : public ::testing::Environment {
- public:
-  void SetUp() override { art_.emplace(); }
-  void TearDown() override { art_.reset(); }
-
- private:
-  std::optional<juce::SharedResourcePointer<look::Art>> art_;
-};
-const auto* const kKeepsTheArt = ::testing::AddGlobalTestEnvironment(new KeepsTheArt);
-
-class EditorTest : public ::testing::Test {
- protected:
-  EditorTest() : plugin(createPluginFilter()), editor(plugin->createEditorAndMakeActive()) {}
-  ~EditorTest() override { Close(); }
-
-  // The order JUCE's format wrappers use.
-  void Close() {
-    if (editor != nullptr) plugin->editorBeingDeleted(editor.get());
-    editor.reset();
-  }
-
-  juce::RangedAudioParameter& Parameter(const juce::String& id) {
-    for (auto* parameter : plugin->getParameters()) {
-      auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter);
-      if (ranged != nullptr && ranged->getParameterID() == id) return *ranged;
-    }
-    throw std::runtime_error("no parameter " + id.toStdString());
-  }
-
-  static bool IsDepth(const juce::RangedAudioParameter& parameter) {
-    const auto id = parameter.getParameterID();
-    return id.startsWith("lfo_") || id.startsWith("envelope_");
-  }
-
-  // Everything below the editor, depth first.
-  std::vector<juce::Component*> Descendants() const {
-    std::vector<juce::Component*> all;
-    const std::function<void(juce::Component&)> visit = [&](juce::Component& parent) {
-      for (auto* child : parent.getChildren()) {
-        all.push_back(child);
-        visit(*child);
-      }
-    };
-    visit(*editor);
-    return all;
-  }
-
-  template <typename T = juce::Component>
-  T& Find(const juce::String& id) const {
-    for (auto* component : Descendants())
-      if (auto* match = dynamic_cast<T*>(component);
-          match != nullptr && component->getComponentID() == id)
-        return *match;
-    throw std::runtime_error("no component " + id.toStdString());
-  }
-
-  juce::Button& Choice(const juce::String& parameter, const juce::String& name) const {
-    return Find<juce::Button>(parameter + " " + name);
-  }
-
-  juce::Image Picture(juce::Component& component, float scale = 1.0f) const {
-    return component.createComponentSnapshot(component.getLocalBounds(), false, scale);
-  }
-
-  // Pixels of about this colour, over any backdrop.
-  static int Pixels(const juce::Image& image, juce::Colour colour) {
-    const auto near = [](int a, int b) { return std::abs(a - b) <= 24; };
-    int count = 0;
-    for (int y = 0; y < image.getHeight(); ++y)
-      for (int x = 0; x < image.getWidth(); ++x) {
-        const auto pixel = image.getPixelAt(x, y);
-        count += pixel.getAlpha() > 200 && near(pixel.getRed(), colour.getRed()) &&
-                 near(pixel.getGreen(), colour.getGreen()) &&
-                 near(pixel.getBlue(), colour.getBlue());
-      }
-    return count;
-  }
-
-  // The left button at a point of `component`.
-  static juce::MouseEvent Mouse(juce::Component& component, juce::Point<float> at) {
-    const auto now = juce::Time::getCurrentTime();
-    return {juce::Desktop::getInstance().getMainMouseSource(),
-            at,
-            juce::ModifierKeys::leftButtonModifier,
-            0.0f,
-            0.0f,
-            0.0f,
-            0.0f,
-            0.0f,
-            &component,
-            &component,
-            now,
-            at,
-            now,
-            1,
-            false};
-  }
-
-  // Drags a source by its handle and lets go over the middle of `target`.
-  void DragSource(const juce::String& source, juce::Component& target) {
-    auto& handle = Find(source + " source");
-    const auto end =
-        Mouse(handle, handle.getLocalPoint(&target, target.getLocalBounds().getCentre()).toFloat());
-    handle.mouseDown(Mouse(handle, {4.0f, 4.0f}));
-    handle.mouseDrag(end);
-    handle.mouseUp(end);
-    handle.mouseExit(end);  // JUCE holds this back until the button is up.
-  }
-
-  float Value(const juce::String& id) {
-    auto& parameter = Parameter(id);
-    return parameter.convertFrom0to1(parameter.getValue());
-  }
-
-  static bool Same(const juce::Image& a, const juce::Image& b) {
-    for (int y = 0; y < a.getHeight(); ++y)
-      for (int x = 0; x < a.getWidth(); ++x)
-        if (a.getPixelAt(x, y) != b.getPixelAt(x, y)) return false;
-    return a.getBounds() == b.getBounds();
-  }
-
-  juce::ScopedJuceInitialiser_GUI juce_;
-  std::unique_ptr<juce::AudioProcessor> plugin;
-  std::unique_ptr<juce::AudioProcessorEditor> editor;
-};
-
-TEST_F(EditorTest, EveryParameterHasAControl) {
-  for (auto* parameter : plugin->getParameters()) {
-    const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
-    EXPECT_NO_THROW(Find(id)) << id;
-  }
-}
-
-TEST_F(EditorTest, KnobsAndParametersFollowEachOther) {
-  for (auto* parameter : plugin->getParameters()) {
-    auto& ranged = dynamic_cast<juce::RangedAudioParameter&>(*parameter);
-    if (dynamic_cast<juce::AudioParameterChoice*>(parameter) != nullptr) continue;
-    auto& knob = Find<juce::Slider>(ranged.getParameterID());
-    knob.setValue(knob.proportionOfLengthToValue(0.75), juce::sendNotificationSync);
-    EXPECT_NEAR(ranged.getValue(), 0.75f, 0.001f) << ranged.getParameterID();
-    ranged.setValueNotifyingHost(0.25f);
-    EXPECT_NEAR(knob.valueToProportionOfLength(knob.getValue()), 0.25, 0.001)
-        << ranged.getParameterID();
-    EXPECT_EQ(knob.getTextFromValue(knob.getValue()), ranged.getCurrentValueAsText());
-    EXPECT_TRUE(knob.isDoubleClickReturnEnabled());
-    // A depth goes back to nothing, which unroutes it.
-    const bool depth = IsDepth(ranged);
-    EXPECT_NEAR(knob.valueToProportionOfLength(knob.getDoubleClickReturnValue()),
-                depth ? 0.5 : ranged.getDefaultValue(), 0.001);
-  }
-}
-
-TEST_F(EditorTest, ChoicesAndParametersFollowEachOther) {
-  int choices = 0;
-  for (auto* parameter : plugin->getParameters()) {
-    auto* choice = dynamic_cast<juce::AudioParameterChoice*>(parameter);
-    if (choice == nullptr) continue;
-    ++choices;
-    const auto on = [&] {
-      juce::StringArray names;
-      for (const auto& name : choice->choices)
-        if (Choice(choice->getParameterID(), name).getToggleState()) names.add(name);
-      return names.joinIntoString(" ");
-    };
-    for (const auto& name : choice->choices) {
-      Choice(choice->getParameterID(), name).setToggleState(true, juce::sendNotificationSync);
-      EXPECT_EQ(choice->getCurrentChoiceName(), name);
-      EXPECT_EQ(on(), name);
-    }
-    for (int i = 0; i < choice->choices.size(); ++i) {
-      *choice = i;
-      EXPECT_EQ(on(), choice->choices[i]);
-    }
-  }
-  EXPECT_EQ(choices, 5);
-}
+using audio::testing::EditorTest;
 
 TEST_F(EditorTest, TheSceneFollowsTheSound) {
   auto& scene = Find("scene");
@@ -264,8 +79,18 @@ TEST_F(EditorTest, TheMoonRepaintsOnlyItsOrbit) {
   auto& scene = Find("scene");
   Parameter("rate").setValueNotifyingHost(1.0f);  // 20 Hz.
   plugin->prepareToPlay(48000, 200);
-  juce::Thread::sleep(40);
-  juce::Timer::callPendingTimersSynchronously();
+  const auto run_timers_until_repainted = [&](const RepaintRecorder::Areas& repaints) {
+    for (int i = 0; i < 100 && repaints.isEmpty(); ++i) {
+      juce::Thread::sleep(10);
+      juce::Timer::callPendingTimersSynchronously();
+    }
+  };
+  // The new rate repaints everything, once.
+  const auto settled = std::make_shared<RepaintRecorder::Areas>();
+  scene.setCachedComponentImage(new RepaintRecorder(scene.getLocalBounds(), settled));
+  settled->clear();
+  run_timers_until_repainted(*settled);
+  scene.setCachedComponentImage(nullptr);
   auto before = Picture(scene, 2.0f);
   for (int step = 0; step < 12; ++step) {  // Once round.
     const auto repaints = std::make_shared<RepaintRecorder::Areas>();
@@ -274,10 +99,7 @@ TEST_F(EditorTest, TheMoonRepaintsOnlyItsOrbit) {
     juce::AudioBuffer<float> audio(2, 200);
     juce::MidiBuffer midi;
     plugin->processBlock(audio, midi);
-    for (int i = 0; i < 20 && repaints->isEmpty(); ++i) {
-      juce::Thread::sleep(10);
-      juce::Timer::callPendingTimersSynchronously();
-    }
+    run_timers_until_repainted(*repaints);
     const auto area = repaints->getBounds();
     EXPECT_FALSE(area.isEmpty());
     EXPECT_LT(area.getWidth() * area.getHeight(), 152 * 104);
@@ -500,24 +322,6 @@ TEST_F(PresetBarTest, TheNameOpensTheMenuInsideTheWindow) {
 
 // The visual language, as README.md states it.
 
-TEST_F(EditorTest, EverythingSitsOnTheGrid) {
-  const auto on_grid = [](int length) { return length % look::kGrid == 0; };
-  EXPECT_TRUE(on_grid(editor->getWidth()) && on_grid(editor->getHeight()));
-  ASSERT_FALSE(Descendants().empty());
-  for (auto* component : Descendants()) {
-    const auto bounds =
-        editor->getLocalArea(component->getParentComponent(), component->getBounds());
-    EXPECT_TRUE(on_grid(bounds.getX()) && on_grid(bounds.getY()) && on_grid(bounds.getWidth()) &&
-                on_grid(bounds.getHeight()))
-        << component->getComponentID() << " " << bounds.toString();
-    EXPECT_FALSE(bounds.isEmpty()) << component->getComponentID();
-    EXPECT_TRUE(editor->getLocalBounds().contains(bounds)) << component->getComponentID();
-    for (auto* sibling : component->getParentComponent()->getChildren())
-      EXPECT_TRUE(sibling == component || !sibling->getBounds().intersects(component->getBounds()))
-          << component->getComponentID() << " overlaps " << sibling->getComponentID();
-  }
-}
-
 TEST_F(EditorTest, BothRowsFillTheWidth) {
   for (const char* last : {"level", "release"}) {
     auto& card = *Find(last).getParentComponent()->getParentComponent();
@@ -553,7 +357,7 @@ TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
 TEST_F(EditorTest, ARoutedKnobShowsHowFarEachSourceMovesIt) {
   Choice("wave", "Pulse").setToggleState(true, juce::sendNotificationSync);
   for (const auto& [source, colour] :
-       {std::pair{"lfo_", look::kLfoColour}, {"envelope_", look::kEnvelopeColour}}) {
+       {std::pair{"lfo_", kLfoColour}, {"envelope_", kEnvelopeColour}}) {
     for (const juce::String id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"}) {
       Parameter(id).setValueNotifyingHost(0.5f);
       auto& column = *Find(id).getParentComponent();
@@ -585,7 +389,8 @@ TEST_F(EditorTest, DroppingASourceOnAKnobRoutesIt) {
 TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   for (auto* parameter : plugin->getParameters()) {
     auto& ranged = dynamic_cast<juce::RangedAudioParameter&>(*parameter);
-    if (IsDepth(ranged)) ranged.setValueNotifyingHost(0.5f);
+    if (dynamic_cast<audio::DepthDial*>(&Find(ranged.getParameterID())) != nullptr)
+      ranged.setValueNotifyingHost(0.5f);
   }
   for (const char* id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"}) {
     DragSource("LFO", Find(id));
@@ -625,7 +430,7 @@ TEST_F(EditorTest, WidthSaysWhenItDoesNothing) {
   auto& column = *Find("width").getParentComponent();
   const auto vivid = [&] {
     const auto image = Picture(column, 2.0f);
-    return std::pair(Pixels(image, look::kBlue), Pixels(image, look::kLfoColour));
+    return std::pair(Pixels(image, look::kBlue), Pixels(image, kLfoColour));
   };
   for (const char* wave : {"Saw", "Triangle"}) {
     Choice("wave", wave).setToggleState(true, juce::sendNotificationSync);
@@ -736,7 +541,7 @@ TEST_F(EditorTest, AKnobLightsUpWhileASourceIsOverIt) {
   auto& column = *Find("resonance").getParentComponent();
   const auto over =
       Mouse(handle, handle.getLocalPoint(&column, juce::Point<int>(44, 52)).toFloat());
-  const auto lit = [&] { return Pixels(Picture(column), look::kLfoColour); };
+  const auto lit = [&] { return Pixels(Picture(column), kLfoColour); };
   EXPECT_EQ(lit(), 0);
   handle.mouseDrag(over);
   EXPECT_GT(lit(), 100);
@@ -887,64 +692,6 @@ TEST_F(PlanetTest, ADragIsOneGesturePerParameter) {
   cutoff.removeListener(&recorders[0]);
   resonance.removeListener(&recorders[1]);
   for (const auto& recorder : recorders) EXPECT_EQ(recorder.log, "(vv)");
-}
-
-// The least contrast a colour has with anywhere in an area of a picture.
-float LeastContrast(const juce::Image& image, juce::Rectangle<int> area, juce::Colour text) {
-  float least = 21.0f;
-  for (int y = area.getY(); y < area.getBottom(); ++y)
-    for (int x = area.getX(); x < area.getRight(); ++x)
-      least = std::min(least, Contrast(text, image.getPixelAt(x, y)));
-  return least;
-}
-
-TEST_F(EditorTest, TextIsReadable) {
-  std::vector<juce::Rectangle<int>> cards;
-  for (const char* id : {"tune", "sub_level", "cutoff", "level", "glide", "rate", "attack"})
-    cards.push_back(Find(id).getParentComponent()->getParentComponent()->getBounds().reduced(8));
-  const auto hint = Find("hint").getBounds();
-  for (auto* child : editor->getChildren()) child->setVisible(false);
-  const auto panel = Picture(*editor);
-  EXPECT_GE(LeastContrast(panel, hint, look::kInk), 4.5f);
-  for (const auto& card : cards) {
-    EXPECT_GE(LeastContrast(panel, card, look::kInk), 7.0f) << card.toString();
-    for (const auto& text : {look::kMuted, look::kLfoColour, look::kEnvelopeText})
-      EXPECT_GE(LeastContrast(panel, card, text), 4.5f) << text.toString();
-    EXPECT_GE(LeastContrast(panel, card, look::kBlue), 3.0f);  // Marks, not text.
-  }
-  for (const auto& handle : {look::kLfoColour, look::kEnvelopeColour})
-    EXPECT_GE(Contrast(look::kCap, handle), 4.5f) << handle.toString();
-}
-
-TEST_F(EditorTest, OneLightShadesEverything) {
-  const juce::SharedResourcePointer<look::Art> art;
-  // Brightness just inside the top edge, over that just inside the bottom one.
-  const auto lit = [](const juce::Image& image, int top, int bottom) {
-    const auto at = [&](int y) {
-      return Luminance(
-          juce::Colours::lightgrey.overlaidWith(image.getPixelAt(image.getWidth() / 2, y)));
-    };
-    return at(top) / at(bottom);
-  };
-  EXPECT_GT(lit(art->Dial(56), 26, 84), 1.2f);   // The cap stands up,
-  EXPECT_LT(lit(art->Dial(56), 2, 109), 0.95f);  // in a well.
-  EXPECT_GT(lit(art->Key(40, 56, false), 21, 90), 1.1f);
-  EXPECT_LT(lit(art->Key(40, 56, true), 24, 90), 0.95f);  // Pressed in.
-  EXPECT_GT(lit(art->Handle(88, 24, look::kLfoColour), 2, 37), 1.5f);
-}
-
-TEST_F(EditorTest, NoShadowIsCutOff) {
-  const juce::SharedResourcePointer<look::Art> art;
-  for (const auto& image : {art->Key(40, 56, false), art->Key(32, 56, false),
-                            art->Handle(88, 24, look::kEnvelopeColour)}) {
-    const int right = image.getWidth() - 1, bottom = image.getHeight() - 1;
-    for (int y = 0; y <= bottom; ++y) EXPECT_LT(image.getPixelAt(right, y).getAlpha(), 12) << y;
-    for (int x = 0; x <= right; ++x) EXPECT_LT(image.getPixelAt(x, bottom).getAlpha(), 12) << x;
-  }
-}
-
-TEST_F(EditorTest, TextIsTheBundledTypeface) {
-  EXPECT_EQ(look::Type().getTypefacePtr()->getName(), "Inter");
 }
 
 // Leaves pictures in the test's outputs, for a person to look at.

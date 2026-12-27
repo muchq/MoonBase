@@ -1,10 +1,10 @@
-#include "domains/media/apps/moono/surface.h"
+#include "domains/media/libs/audio/ui/surface.h"
 
 #include <algorithm>
 #include <cmath>
 #include <tuple>
 
-namespace moono::look {
+namespace audio::look {
 namespace {
 
 struct Vector {
@@ -155,4 +155,4 @@ void DrawTall(juce::Image& canvas, const Block& block, float height, float shado
   Draw(canvas, block);
 }
 
-}  // namespace moono::look
+}  // namespace audio::look

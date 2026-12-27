@@ -56,14 +56,14 @@ std::vector<std::string> Exports(const std::string& binary) {
 // macOS can merge what two plug-ins in a host both export, and they may not be
 // the same version of it.
 TEST(MacosTest, SharedCodeStaysPrivate) {
+  const std::vector<std::string> namespaces{"5audio", "4juce", std::getenv("NAMESPACE")};
   std::istringstream bundles(std::getenv("BUNDLES"));
   for (std::string bundle; bundles >> bundle;) {
-    std::ifstream file(bundle + "/Contents/MacOS/Moono", std::ios::binary);
+    std::ifstream file(bundle + "/Contents/MacOS/" + std::getenv("PRODUCT"), std::ios::binary);
     const auto exports = Exports({std::istreambuf_iterator<char>(file), {}});
     EXPECT_FALSE(exports.empty()) << bundle;
     for (const auto& name : exports)
-      for (const char* ours : {"5audio", "5moono", "4juce"})
-        EXPECT_EQ(name.find(ours), std::string::npos) << name;
+      for (const auto& space : namespaces) EXPECT_EQ(name.find(space), std::string::npos) << name;
   }
 }
 
@@ -71,7 +71,7 @@ TEST(MacosTest, BothBundlesNeedMacos26) {
   std::istringstream bundles(std::getenv("BUNDLES"));
   int count = 0;
   for (std::string bundle; bundles >> bundle; ++count) {
-    std::ifstream file(bundle + "/Contents/MacOS/Moono", std::ios::binary);
+    std::ifstream file(bundle + "/Contents/MacOS/" + std::getenv("PRODUCT"), std::ios::binary);
     const std::string binary{std::istreambuf_iterator<char>(file), {}};
     EXPECT_EQ(MinimumMacos(binary), "26.0") << bundle;
   }

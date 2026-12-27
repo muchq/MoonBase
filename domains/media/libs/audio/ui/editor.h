@@ -1,0 +1,98 @@
+#ifndef DOMAINS_MEDIA_LIBS_AUDIO_UI_EDITOR_H
+#define DOMAINS_MEDIA_LIBS_AUDIO_UI_EDITOR_H
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <initializer_list>
+#include <memory>
+#include <vector>
+
+#include "domains/media/libs/audio/presets/presets.h"
+#include "domains/media/libs/audio/ui/backdrop.h"
+#include "domains/media/libs/audio/ui/controls.h"
+#include "domains/media/libs/audio/ui/look.h"
+#include "domains/media/libs/audio/ui/preset_bar.h"
+
+namespace audio {
+
+// A plug-in's window: the preset bar, a picture of the sound, rows of cards, and
+// a line that says what the mouse is over. A plug-in supplies the picture and
+// adds its rows, all in its constructor, then calls Finish.
+class Editor : public juce::AudioProcessorEditor {
+ public:
+  ~Editor() override;
+
+  void paint(juce::Graphics& g) final;
+  void resized() final;
+
+ protected:
+  // What this refers to must outlive the editor.
+  struct Setup {
+    juce::AudioProcessorValueTreeState& state;
+    Presets& presets;
+    look::Backdrop& backdrop;
+    int window_height;
+    std::vector<SourceView> sources;
+    std::vector<RouteView> routes;
+  };
+  explicit Editor(Setup setup);
+
+  using Controls = std::vector<std::unique_ptr<Control>>;
+  Controls Knobs(std::initializer_list<const char*> ids);
+  std::unique_ptr<Control> Pick(const char* id, int button_width, std::vector<Sketch> sketches);
+  // One made by Knobs.
+  Knob& KnobFor(const char* id);
+
+  static std::unique_ptr<Section> Titled(const juce::String& title, Controls controls);
+  // Under the handle of the source they shape.
+  std::unique_ptr<Section> Moving(size_t source, Controls controls);
+
+  // Lays the sections out from the left, below what is there.
+  template <typename... Sections>
+  void AddRow(Sections... sections) {
+    std::vector<std::unique_ptr<Section>> row;
+    (row.push_back(std::move(sections)), ...);
+    Add(std::move(row));
+  }
+
+  // Shows `window`, the picture, which must outlive this.
+  void Finish(juce::Component& window);
+
+ private:
+  void Add(std::vector<std::unique_ptr<Section>> row);
+  // Says what the mouse is over, or with nothing to say, how to begin.
+  void Hint(const juce::String& text);
+
+  juce::AudioProcessorValueTreeState& state_;
+  look::Backdrop& backdrop_;
+  juce::Component* window_ = nullptr;
+  const int window_height_;
+  const std::vector<SourceView> sources_;
+  const std::vector<RouteView> routes_;
+  look::LookAndFeel look_;
+  juce::Image panel_;
+  PresetBar presets_;
+  juce::Label hint_;
+  std::vector<Knob*> knobs_;
+  std::vector<std::unique_ptr<Section>> sections_;
+  int right_ = 0;  // Of the widest row, and below the last.
+  int bottom_;
+};
+
+// The routes in a table, as an editor shows them. `in_octaves` says which have
+// depths in octaves.
+template <const auto& kRoutes>
+std::vector<RouteView> ViewsOf(auto in_octaves) {
+  std::vector<RouteView> views;
+  for (const auto& route : kRoutes)
+    views.push_back({route.id,
+                     route.name,
+                     in_octaves(route),
+                     {route.ids.begin(), route.ids.end()},
+                     {route.starts.begin(), route.starts.end()}});
+  return views;
+}
+
+}  // namespace audio
+
+#endif
