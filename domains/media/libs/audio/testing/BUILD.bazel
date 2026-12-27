@@ -1,0 +1,8 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "signal",
+    testonly = True,
+    hdrs = ["signal.h"],
+    visibility = ["//domains/media:__subpackages__"],
+)

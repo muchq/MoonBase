@@ -7,10 +7,19 @@
 #include <numbers>
 #include <vector>
 
+#include "domains/media/libs/audio/testing/signal.h"
+
 namespace moono {
 namespace {
 
+using audio::testing::LargestStep;
+using audio::testing::Peak;
+
 constexpr float kRate = 48000.0f;
+
+float Tone(const std::vector<float>& samples, float hz) {
+  return audio::testing::Tone(samples, hz, kRate);
+}
 
 // An even pulse, the filter wide open and a square envelope: what comes out is the oscillator.
 Patch Plain() {
@@ -53,34 +62,6 @@ class VoiceTest : public ::testing::Test {
 
   Voice voice;
 };
-
-float Peak(const std::vector<float>& samples) {
-  float peak = 0;
-  for (float s : samples) peak = std::max(peak, std::abs(s));
-  return peak;
-}
-
-float LargestStep(const std::vector<float>& samples) {
-  float step = 0;
-  for (size_t i = 1; i < samples.size(); ++i)
-    step = std::max(step, std::abs(samples[i] - samples[i - 1]));
-  return step;
-}
-
-// Amplitude of the component at `hz`, through a Hann window.
-float Tone(const std::vector<float>& samples, float hz) {
-  double re = 0, im = 0, total = 0;
-  for (size_t i = 0; i < samples.size(); ++i) {
-    const double t = static_cast<double>(i);
-    const double window =
-        0.5 - 0.5 * std::cos(2 * std::numbers::pi * t / static_cast<double>(samples.size()));
-    const double angle = 2 * std::numbers::pi * hz * t / kRate;
-    re += window * samples[i] * std::cos(angle);
-    im += window * samples[i] * std::sin(angle);
-    total += window;
-  }
-  return static_cast<float>(2 * std::hypot(re, im) / total);
-}
 
 TEST_F(VoiceTest, SilentUntilANoteArrives) {
   EXPECT_EQ(Peak(Render(Plain(), 0.1f)), 0.0f);
@@ -422,52 +403,6 @@ TEST_F(VoiceTest, TheSlowestLfoKeepsTimeAtAnySampleRate) {
   }
 }
 
-// The band-limited steps come out the same as smoothing the ideal wave with a
-// triangle two samples wide, so that is the reference, taken 64 times a sample.
-TEST(OscillatorTest, MatchesTheIdealWaveHoweverFastTheWidthMoves) {
-  constexpr int kSamples = 24000;
-  constexpr int kFine = 64;
-  struct Case {
-    Wave wave;
-    float hz;
-    float lfo_hz;
-    float depth;
-  };
-  for (const Case& c :
-       {Case{Wave::kPulse, 27.5f, 20.0f, 0.45f},  // Width outruns phase.
-        Case{Wave::kPulse, 27.5f, 0.6f, 0.2f}, Case{Wave::kPulse, 2093.0f, 20.0f, 0.45f},
-        Case{Wave::kPulse, 440.0f, 0.0f, 0.0f}, Case{Wave::kSaw, 2093.0f, 0.0f, 0.0f}}) {
-    const float increment = c.hz / kRate;
-    std::vector<float> widths;
-    for (int n = 0; n <= kSamples; ++n) {
-      const double cycle = std::fmod(n * static_cast<double>(c.lfo_hz) / kRate + 0.25, 1.0);
-      const auto swing = static_cast<float>(1.0 - 4.0 * std::abs(cycle - 0.5));
-      widths.push_back(std::clamp(0.7f + c.depth * swing, 0.5f, 0.95f));
-    }
-    const auto ideal = [&](double t) {
-      const auto n = static_cast<size_t>(t);
-      const double width = std::lerp(widths[n], widths[n + 1], t - static_cast<double>(n));
-      const double phase = std::fmod(t * increment, 1.0);
-      if (c.wave == Wave::kSaw) return 2 * phase - 1;
-      return (phase < width ? 1.0 : -1.0) - (2 * width - 1);
-    };
-    Oscillator oscillator;
-    double worst = 0;
-    for (int n = 1; n < kSamples; ++n) {
-      const float out = oscillator.Next(c.wave, increment, widths[static_cast<size_t>(n)]);
-      const int at = n - 1;
-      if (at < 2) continue;
-      double smooth = 0;
-      for (int i = -kFine; i < kFine; ++i) {
-        const double offset = (i + 0.5) / kFine;
-        smooth += ideal(at + offset) * (1 - std::abs(offset)) / kFine;
-      }
-      worst = std::max(worst, std::abs(out - smooth));
-    }
-    EXPECT_LT(worst, 0.03) << c.hz << " Hz, LFO " << c.lfo_hz;
-  }
-}
-
 class SubTest : public VoiceTest {
  protected:
   SubTest() {
@@ -550,86 +485,6 @@ TEST_F(SubTest, TheLevelCanBeRouted) {
   patch.sub_level = 0.0f;  // Never below nothing, which would bring it back.
   EXPECT_GT(half, 0.1f);
   EXPECT_LT(Tone(Note(), 110.0f), 1e-3f);
-}
-
-class LfoTest : public ::testing::Test {
- protected:
-  LfoTest() { patch.lfo_hz = 2.0f; }
-
-  std::vector<float> Cycles(int count) {
-    std::vector<float> out(static_cast<size_t>(count * kCycle));
-    for (float& sample : out) sample = lfo.Next(patch, kRate, 0.02f);
-    return out;
-  }
-
-  static constexpr int kCycle = 24000;
-  Patch patch;
-  Lfo lfo;
-};
-
-TEST_F(LfoTest, EachShapeSwingsFullyBothWays) {
-  const auto at = [&](LfoShape shape) {
-    patch.lfo_shape = shape;
-    lfo = {};
-    const auto out = Cycles(2);
-    std::vector<float> points;  // Just into each quarter of the second cycle.
-    for (int quarter = 0; quarter < 4; ++quarter)
-      points.push_back(out[static_cast<size_t>(kCycle + quarter * kCycle / 4 + 600)]);
-    return points;
-  };
-  const auto expect = [](const std::vector<float>& points, const std::vector<float>& wanted) {
-    for (size_t i = 0; i < 4; ++i) EXPECT_NEAR(points[i], wanted[i], 0.001f) << i;
-  };
-  expect(at(LfoShape::kTriangle), {0.1f, 0.9f, -0.1f, -0.9f});
-  expect(at(LfoShape::kSquare), {1.0f, 1.0f, -1.0f, -1.0f});
-  expect(at(LfoShape::kSawUp), {-0.95f, -0.45f, 0.05f, 0.55f});
-  expect(at(LfoShape::kSawDown), {0.95f, 0.45f, -0.05f, -0.55f});
-}
-
-TEST_F(LfoTest, RandomHoldsANewLevelEachCycle) {
-  patch.lfo_shape = LfoShape::kRandom;
-  const auto out = Cycles(400);
-  std::vector<float> levels;
-  for (size_t cycle = 0; cycle < 400; ++cycle) {
-    const auto start = out.begin() + static_cast<std::ptrdiff_t>(cycle * kCycle);
-    levels.push_back(start[1000]);
-    ASSERT_NEAR(start[kCycle - 2], levels.back(), 1e-4f) << cycle;
-    ASSERT_LE(std::abs(levels.back()), 1.0f);
-    if (cycle > 0) {
-      ASSERT_NE(levels[cycle], levels[cycle - 1]);
-    }
-  }
-  // Evenly spread, with no level hinting at the next.
-  std::vector<int> bins(4);
-  double together = 0;
-  for (size_t i = 0; i < levels.size(); ++i) {
-    ++bins[static_cast<size_t>(std::clamp((levels[i] + 1) * 2, 0.0f, 3.0f))];
-    if (i > 0) together += static_cast<double>(levels[i] * levels[i - 1]);
-  }
-  for (int count : bins) EXPECT_NEAR(count, 100, 35);
-  EXPECT_NEAR(together / 400, 0.0, 0.06);
-}
-
-// So a bounce comes out the same twice.
-TEST_F(LfoTest, RandomIsTheSameEachTime) {
-  patch.lfo_shape = LfoShape::kRandom;
-  const auto first = Cycles(8);
-  lfo = {};
-  EXPECT_EQ(Cycles(8), first);
-}
-
-TEST_F(LfoTest, NoShapeJumps) {
-  patch.lfo_hz = 20.0f;
-  std::vector<float> out;
-  for (int round = 0; round < 40; ++round) {
-    for (LfoShape shape : {LfoShape::kTriangle, LfoShape::kSquare, LfoShape::kSawUp,
-                           LfoShape::kSawDown, LfoShape::kRandom}) {
-      patch.lfo_shape = shape;
-      for (int i = 0; i < 1700; ++i) out.push_back(lfo.Next(patch, kRate, 0.02f));
-    }
-  }
-  EXPECT_LT(LargestStep(out), 0.05f);  // A fiftieth of the way, for the largest jump there is.
-  EXPECT_LE(Peak(out), 1.0f);
 }
 
 TEST_F(VoiceTest, NoLfoShapeClicks) {
@@ -792,77 +647,6 @@ TEST_F(VoiceTest, ReleaseAllFadesAndSilenceStopsDead) {
   Render(patch, 0.1f);
   voice.Silence();
   EXPECT_EQ(Peak(Render(patch, 0.1f)), 0.0f);
-}
-
-TEST(EnvelopeTest, StagesTakeTheTimeTheySay) {
-  Patch patch;
-  patch.attack_s = 0.1f;
-  patch.decay_s = 0.2f;
-  patch.sustain = 0.5f;
-  patch.release_s = 0.3f;
-  Envelope envelope;
-  const auto run = [&](float seconds) {
-    float level = 0;
-    for (int i = 0; i < static_cast<int>(seconds * kRate); ++i) level = envelope.Next(patch, kRate);
-    return level;
-  };
-
-  envelope.Gate(true);
-  EXPECT_LT(run(0.09f), 1.0f);
-  EXPECT_NEAR(run(0.0102f), 1.0f, 0.01f);
-  EXPECT_NEAR(run(0.2f), 0.5f, 0.002f);
-  EXPECT_NEAR(run(1.0f), 0.5f, 0.001f);
-  envelope.Gate(false);
-  run(0.2f);
-  EXPECT_FALSE(envelope.idle());
-  run(0.1f);
-  EXPECT_TRUE(envelope.idle());
-}
-
-TEST(EnvelopeTest, RestartingMidReleaseDoesNotJump) {
-  Patch patch;
-  patch.attack_s = 0.01f;
-  patch.sustain = 1.0f;
-  patch.release_s = 0.1f;
-  Envelope envelope;
-  envelope.Gate(true);
-  for (int i = 0; i < 4800; ++i) envelope.Next(patch, kRate);
-  envelope.Gate(false);
-  float last = 0;
-  for (int i = 0; i < 480; ++i) last = envelope.Next(patch, kRate);
-  ASSERT_GT(last, 0.1f);
-  envelope.Gate(true);
-  EXPECT_NEAR(envelope.Next(patch, kRate), last, 0.01f);
-}
-
-// The editor draws Magnitude, so it has to be what the filter does.
-TEST(LowPassTest, MagnitudeIsWhatTheFilterDoes) {
-  for (float resonance : {0.0f, 0.5f, 1.0f}) {
-    for (float hz : {100.0f, 1000.0f, 2000.0f}) {
-      LowPass filter;
-      std::vector<float> out(24000);
-      for (int i = 0; i < 48000; ++i) {
-        const float in = static_cast<float>(std::sin(2 * std::numbers::pi * hz * i / kRate));
-        const float sample = filter.Process(in, 1000.0f, resonance, kRate);
-        if (i >= 24000) out[static_cast<size_t>(i - 24000)] = sample;
-      }
-      const float expected = LowPass::Magnitude(hz, 1000.0f, resonance);
-      EXPECT_NEAR(Tone(out, hz) / expected, 1.0f, 0.03f) << hz << " Hz, " << resonance;
-    }
-  }
-  EXPECT_NEAR(LowPass::Magnitude(20.0f, 1000.0f, 0.5f), 1.0f, 0.01f);
-  EXPECT_LT(LowPass::Magnitude(8000.0f, 1000.0f, 0.5f), 0.02f);
-  EXPECT_GT(LowPass::Magnitude(1000.0f, 1000.0f, 1.0f),
-            4 * LowPass::Magnitude(1000.0f, 1000.0f, 0.0f));
-}
-
-TEST(OscillatorTest, ThePulseFallsOnTheSampleItsCorrectionDoes) {
-  // The phase gets nearer to the width than a float can tell, without reaching
-  // it: MIDI note 73 at 44.1 kHz.
-  Oscillator oscillator;
-  float out = 0.0f;
-  for (int n = 1; n <= 6902; ++n) out = oscillator.Next(Wave::kPulse, 0.012570641935f, 0.75f);
-  EXPECT_NEAR(out, -0.5f, 1e-3f);
 }
 
 }  // namespace

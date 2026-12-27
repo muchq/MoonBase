@@ -1,0 +1,84 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+cc_library(
+    name = "dsp",
+    srcs = [
+        "envelope.cc",
+        "filter.cc",
+        "lfo.cc",
+        "note_stack.cc",
+        "oscillator.cc",
+        "smoothing.cc",
+    ],
+    hdrs = [
+        "envelope.h",
+        "filter.h",
+        "lfo.h",
+        "note_stack.h",
+        "oscillator.h",
+        "smoothing.h",
+    ],
+    visibility = ["//domains/media:__subpackages__"],
+)
+
+cc_test(
+    name = "envelope_test",
+    size = "small",
+    srcs = ["envelope_test.cc"],
+    deps = [
+        ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "filter_test",
+    size = "small",
+    srcs = ["filter_test.cc"],
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "lfo_test",
+    size = "small",
+    srcs = ["lfo_test.cc"],
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "note_stack_test",
+    size = "small",
+    srcs = ["note_stack_test.cc"],
+    deps = [
+        ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "oscillator_test",
+    size = "small",
+    srcs = ["oscillator_test.cc"],
+    deps = [
+        ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "smoothing_test",
+    size = "small",
+    srcs = ["smoothing_test.cc"],
+    deps = [
+        ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)

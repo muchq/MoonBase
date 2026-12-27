@@ -1,0 +1,120 @@
+#ifndef DOMAINS_MEDIA_APPS_MOONO_PATCH_H
+#define DOMAINS_MEDIA_APPS_MOONO_PATCH_H
+
+#include <array>
+
+#include "domains/media/libs/audio/dsp/lfo.h"
+#include "domains/media/libs/audio/dsp/oscillator.h"
+#include "domains/media/libs/audio/routing/routing.h"
+
+// What a Moono sound is made of, and what can move what.
+namespace moono {
+
+using audio::LfoShape;
+using audio::Wave;
+
+// How far one source moves each control it can reach, at full swing. Zero is
+// not routed, and a negative depth moves the other way.
+struct Depths {
+  float tune_semitones = 0.0f;
+  float pulse_width = 0.0f;
+  float cutoff_octaves = 0.0f;
+  float resonance = 0.0f;
+  float level_db = 0.0f;
+  float sub_level = 0.0f;
+
+  bool operator==(const Depths&) const = default;
+};
+
+// Everything a player can set, in the units the engine uses.
+struct Patch {
+  Wave wave = Wave::kSaw;
+  float tune_semitones = 0.0f;
+  float pulse_width = 0.7f;      // The high part of the cycle, 0.5..0.95.
+  Wave sub_wave = Wave::kPulse;  // Always even.
+  int sub_octave = 1;            // How many below the main oscillator.
+  float sub_level = 0.0f;        // 0..1, as loud as the main oscillator.
+  float glide_s = 0.0f;
+  bool glide_always = false;  // Between separate notes too.
+  float cutoff_hz = 1200.0f;
+  float resonance = 0.25f;  // 0..1
+  float attack_s = 0.005f;
+  float decay_s = 0.3f;
+  float sustain = 0.6f;  // 0..1
+  float release_s = 0.2f;
+  float level = 0.5f;  // Linear gain, 0..1.
+  float lfo_hz = 0.6f;
+  LfoShape lfo_shape = LfoShape::kTriangle;
+  // The LFO swings each way from where a control is set. The envelope moves it
+  // one way, and always shapes the loudness as well.
+  Depths lfo{.pulse_width = 0.2f};
+  Depths envelope{.cutoff_octaves = 2.0f};
+
+  bool operator==(const Patch&) const = default;
+};
+
+// Hosts store these IDs in saved sessions and automation: never change one.
+namespace id {
+inline constexpr char kWave[] = "wave";
+inline constexpr char kTune[] = "tune";
+inline constexpr char kWidth[] = "width";
+inline constexpr char kSubShape[] = "sub_shape";
+inline constexpr char kSubOctave[] = "sub_octave";
+inline constexpr char kSubLevel[] = "sub_level";
+inline constexpr char kGlide[] = "glide";
+inline constexpr char kGlideMode[] = "glide_mode";
+inline constexpr char kCutoff[] = "cutoff";
+inline constexpr char kResonance[] = "resonance";
+inline constexpr char kAttack[] = "attack";
+inline constexpr char kDecay[] = "decay";
+inline constexpr char kSustain[] = "sustain";
+inline constexpr char kRelease[] = "release";
+inline constexpr char kLevel[] = "level";
+inline constexpr char kRate[] = "rate";
+inline constexpr char kShape[] = "shape";
+}  // namespace id
+
+using Source = audio::Source<Patch, Depths>;
+inline constexpr Source kLfo{"LFO", &Patch::lfo, 0};
+inline constexpr Source kEnvelope{"Envelope", &Patch::envelope, 1};
+inline constexpr std::array kSources{kLfo, kEnvelope};
+
+using Route = audio::Route<Depths, kSources.size()>;
+inline constexpr std::array<Route, 6> kRoutes{{
+    {id::kTune,
+     "Tune",
+     &Depths::tune_semitones,
+     24.0f,
+     {"lfo_tune", "envelope_tune"},
+     {0.15f, 12.0f}},
+    {id::kWidth,
+     "Width",
+     &Depths::pulse_width,
+     0.45f,
+     {"lfo_width", "envelope_width"},
+     {0.2f, 0.25f}},
+    {id::kCutoff,
+     "Cutoff",
+     &Depths::cutoff_octaves,
+     9.96578f,  // 20 Hz to 20 kHz.
+     {"lfo_cutoff", "envelope_cutoff"},
+     {1.0f, 2.0f}},
+    {id::kResonance,
+     "Resonance",
+     &Depths::resonance,
+     1.0f,
+     {"lfo_resonance", "envelope_resonance"},
+     {0.2f, 0.3f}},
+    {id::kLevel, "Level", &Depths::level_db, 60.0f, {"lfo_level", "envelope_level"}, {3.0f, 3.0f}},
+    {id::kSubLevel,
+     "Sub Level",
+     &Depths::sub_level,
+     1.0f,
+     {"lfo_sub_level", "envelope_sub_level"},
+     {0.2f, 0.5f},
+     2},
+}};
+
+}  // namespace moono
+
+#endif
