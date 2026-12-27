@@ -56,10 +56,9 @@ final class AppModel {
     /// `-demo`: a throwaway seeded library that never touches the network,
     /// for UI tests and screenshots.
     let isDemo: Bool
-    /// List or artwork grid, for the library and its folders. Kept in the
-    /// library, so the demo's throwaway one always starts from the list.
-    var libraryLayout: LibraryLayout = .list {
-        didSet { try? library.setSetting(.libraryLayout, to: libraryLayout.rawValue) }
+    /// List or artwork grid, for the library and its folders.
+    var libraryLayout: LibraryLayout = .grid {
+        didSet { try? library.setLibraryLayout(libraryLayout) }
     }
 
     private(set) var randomPastelDefault = false
@@ -117,13 +116,16 @@ final class AppModel {
             library = try Library(database: Database(path: path))
             downloads = try Downloads(library: library, transport: transport, directory: downloadsDirectory)
             if seed {
-                try DemoLibrary.seed(library, now: .now)
-                // `-demoFolders N`: empty folders enough to scroll a long-press menu.
                 let arguments = ProcessInfo.processInfo.arguments
+                // `-demoEmpty`: a new user's library.
+                if !arguments.contains("-demoEmpty") { try DemoLibrary.seed(library, now: .now) }
+                // `-demoFolders N`: empty folders enough to scroll a long-press menu.
                 if let flag = arguments.firstIndex(of: "-demoFolders"), flag + 1 < arguments.count,
                    let count = Int(arguments[flag + 1]), count > 0 {
                     for n in 1...count { _ = try library.createFolder(named: "Shelf \(n)") }
                 }
+                // For UI tests of rows, which the default grid doesn't have.
+                if arguments.contains("-demoList") { try library.setLibraryLayout(.list) }
                 demoBackup = try library.exportBackup()
                 // A photo already chosen, so the UI tests can show the Photo background.
                 if let icon = Bundle.main.url(forResource: "AppIconSmall", withExtension: "png") {
@@ -235,7 +237,7 @@ final class AppModel {
             musicSorts[section] = library.musicSort(for: section)
             reversedSorts[section] = library.reversedMusicSorts(for: section)
         }
-        libraryLayout = (try? library.setting(.libraryLayout)).flatMap { LibraryLayout(rawValue: $0) } ?? .list
+        libraryLayout = (try? library.libraryLayout()) ?? .grid
         randomPastelDefault = (try? library.randomPastelDefault()) ?? false
         backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
         folderOpacity = (try? library.folderOpacity()) ?? 1

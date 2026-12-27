@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.14", notes: [
+            "New libraries start as a grid of cover art. Switch between grid and list in the library's menu.",
+        ]),
         Release(version: "1.0.13", notes: [
             "Rate, update or share TippyCasts from About.",
         ]),

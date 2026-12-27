@@ -10,7 +10,7 @@ final class LibrarySearchUITests: XCTestCase {
 
     func testTheSearchFieldFindsYourPodcastsFirst() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launchArguments = ["-demo", "-demoList", "-noAnimations"]
         app.launch()
 
         let field = app.searchFields["Search podcasts or add RSS URL"]
@@ -28,7 +28,7 @@ final class LibrarySearchUITests: XCTestCase {
 
     func testAFeedURLOpensOnReturnAndBackStaysOnTheLibrary() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launchArguments = ["-demo", "-demoList", "-noAnimations"]
         app.launch()
 
         let field = app.searchFields["Search podcasts or add RSS URL"]
