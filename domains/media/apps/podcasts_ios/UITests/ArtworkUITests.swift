@@ -10,7 +10,7 @@ final class ArtworkUITests: XCTestCase {
     /// once an episode plays.
     func testTheHeaderAndMiniPlayerShowCoversWhilePlaying() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launchArguments = ["-demo", "-demoList", "-noAnimations"]
         app.launch()
 
         let artwork = app.images.matching(identifier: "artwork")
@@ -39,8 +39,6 @@ final class ArtworkUITests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
-        app.buttons["library-menu"].tap()
-        app.buttons["View as Grid"].tap()
         XCTAssertTrue(app.buttons["Night Sky"].appears(timeout: 5))
         _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the grid's covers load")], timeout: 10)
         let screen = app.windows.firstMatch.frame

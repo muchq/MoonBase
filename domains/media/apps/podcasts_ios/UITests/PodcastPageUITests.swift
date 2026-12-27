@@ -234,7 +234,7 @@ final class PodcastPageUITests: XCTestCase {
 
     private func open(_ show: String, _ arguments: String...) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"] + arguments
+        app.launchArguments = ["-demo", "-demoList", "-noAnimations"] + arguments
         app.launch()
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", show, show + ",")).firstMatch

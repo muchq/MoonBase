@@ -71,7 +71,7 @@ final class TranscriptUITests: XCTestCase {
     /// The seeded demo library, animations off.
     private func launch() -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launchArguments = ["-demo", "-demoList", "-noAnimations"]
         app.launch()
         return app
     }

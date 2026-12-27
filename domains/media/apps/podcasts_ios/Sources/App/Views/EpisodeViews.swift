@@ -124,14 +124,26 @@ struct EpisodePlayButton: View {
     let size: CGFloat
     /// A list has one per row, so a row's says which episode it plays.
     var namesEpisode = false
+
+    var body: some View {
+        let current = model.player.current?.id == episode.id
+        PlayPauseButton(playing: current && model.player.isPlaying, size: size, title: namesEpisode ? episode.title : nil) {
+            if current { model.togglePlayPause() } else { model.play(episode) }
+        }
+    }
+}
+
+struct PlayPauseButton: View {
+    let playing: Bool
+    let size: CGFloat
+    /// Said by VoiceOver, where a list has more than one.
+    let title: String?
+    let action: () -> Void
     /// Grows with Dynamic Type, as the text beside it does.
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     var body: some View {
-        let playing = model.player.current?.id == episode.id && model.player.isPlaying
-        Button {
-            if model.player.current?.id == episode.id { model.togglePlayPause() } else { model.play(episode) }
-        } label: {
+        Button(action: action) {
             Image(systemName: playing ? "pause.circle.fill" : "play.circle.fill")
                 .resizable()
                 .frame(width: size * scale, height: size * scale)
@@ -140,7 +152,7 @@ struct EpisodePlayButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel((playing ? "Pause" : "Play") + (namesEpisode ? " \(episode.title)" : ""))
+        .accessibilityLabel((playing ? "Pause" : "Play") + (title.map { " \($0)" } ?? ""))
     }
 }
 

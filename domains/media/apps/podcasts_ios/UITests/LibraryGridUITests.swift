@@ -7,6 +7,21 @@ final class LibraryGridUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// A new user's first screen: the empty grid says what to do.
+    func testAnEmptyLibraryOffersSearchAndImport() {
+        let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
+        app.launchArguments = ["-demo", "-noAnimations", "-demoEmpty"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["No podcasts"].appears(timeout: 10))
+        XCTAssertTrue(app.buttons["Import OPML"].isHittable)
+        capture("97-first-run")
+        app.buttons["Search"].firstMatch.tap()
+        // Typing without tapping the field fails unless Search focused it.
+        let field = app.searchFields["Search podcasts or add RSS URL"]
+        field.typeText("sky")
+        XCTAssertEqual(field.value as? String, "sky")
+    }
+
     /// One launch, in order: the grid itself, a folder's covers and menu, then filing by menu,
     /// by drop, and a menu after visiting a podcast.
     func testTheGridShowsFilesAndOpens() throws {
@@ -15,8 +30,6 @@ final class LibraryGridUITests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
-        app.buttons["library-menu"].tap()
-        app.buttons["View as Grid"].tap()
         XCTAssertTrue(app.buttons["Night Sky"].appears(timeout: 5), "podcasts are tiles")
         capture("13-grid")
 
@@ -112,8 +125,6 @@ final class LibraryGridUITests: XCTestCase {
         app.launchArguments = ["-demo", "-noAnimations"]
         app.launch()
         XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
-        app.buttons["library-menu"].tap()
-        app.buttons["View as Grid"].tap()
         XCTAssertTrue(app.buttons["Night Sky"].appears(timeout: 5))
         return app
     }
