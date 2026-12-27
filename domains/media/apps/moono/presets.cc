@@ -239,14 +239,22 @@ bool Presets::Step(int direction) {
   return false;
 }
 
+Presets::Saved Presets::Save() {
+  const auto preset = current();
+  return preset.factory || preset.name.isEmpty() ? Saved::kNoName : Write(preset);
+}
+
 Presets::Saved Presets::SaveAs(const juce::String& name, bool replace) {
   const Preset preset{Safe(name)};
   if (preset.name.isEmpty()) return Saved::kNoName;
-  const auto file = FileOf(preset.name);
-  if (file.existsAsFile() && !replace) return Saved::kExists;
+  if (FileOf(preset.name).existsAsFile() && !replace) return Saved::kExists;
+  return Write(preset);
+}
+
+Presets::Saved Presets::Write(const Preset& preset) {
   const auto xml = state_.copyState().createXml();
   const auto values = Values();
-  if (!folder_.createDirectory() || !xml->writeTo(file)) return Saved::kFailed;
+  if (!folder_.createDirectory() || !xml->writeTo(FileOf(preset.name))) return Saved::kFailed;
   SetCurrent(preset, values);
   TellHost();
   return Saved::kYes;
@@ -293,8 +301,10 @@ std::unique_ptr<juce::XmlElement> Presets::Session() {
 
 bool Presets::Restore(const juce::XmlElement& session) {
   if (!Replace(session)) return false;
-  SetCurrent({session.getStringAttribute(kNameKey), session.getBoolAttribute(kFactoryKey)},
-             session.getBoolAttribute(kChangedKey) ? std::vector<float>{} : Values());
+  Preset preset{session.getStringAttribute(kNameKey), session.getBoolAttribute(kFactoryKey)};
+  // Only a name in the folder, since saving writes to it.
+  if (FileOf(preset.name).getParentDirectory() != folder_) preset = {};
+  SetCurrent(preset, session.getBoolAttribute(kChangedKey) ? std::vector<float>{} : Values());
   return true;
 }
 

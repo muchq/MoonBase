@@ -45,6 +45,8 @@ class Presets {
   // To the next one along that can be read, round the ends.
   bool Step(int direction);
 
+  // Over the player's own that is loaded, or kNoName without one.
+  Saved Save();
   // Drops whatever a file name can't hold.
   Saved SaveAs(const juce::String& name, bool replace = false);
   // These two are for the player's own.
@@ -58,6 +60,7 @@ class Presets {
  private:
   std::vector<float> Values() const;
   bool Replace(juce::XmlElement sound);
+  Saved Write(const Preset& preset);
   void SetCurrent(const Preset& preset, std::vector<float> values);
   // That there is something new to save in the project.
   void TellHost();

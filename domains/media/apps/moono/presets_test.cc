@@ -130,6 +130,18 @@ TEST_F(PresetsTest, AProjectFromBeforePresetsHasNone) {
   EXPECT_EQ(presets().current(), Preset{});
 }
 
+// Saving, renaming and deleting all go by the name.
+TEST_F(PresetsTest, AProjectCannotNameAFileOutsideTheFolder) {
+  for (const auto& name : {juce::String("../outside"), juce::String("Deleted/old"),
+                           home.getChildFile("outside").getFullPathName()}) {
+    auto session = *presets().Session();
+    session.setAttribute("preset", name);
+    session.setAttribute("preset_factory", 0);
+    EXPECT_TRUE(presets().Restore(session));
+    EXPECT_EQ(presets().current(), Preset{}) << name;
+  }
+}
+
 TEST_F(PresetsTest, ThePluginKeepsItsPresetInTheProject) {
   const std::unique_ptr<juce::AudioProcessor> real(createPluginFilter());
   juce::MemoryBlock saved;

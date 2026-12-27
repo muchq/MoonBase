@@ -140,11 +140,10 @@ void PresetBar::Step(int direction) {
 
 void PresetBar::Save() {
   if (typed_.getParentComponent() != nullptr) return TakeName();
-  const auto preset = presets_.current();
-  if (preset.factory || preset.name.isEmpty()) return AskName(false);
-  on_hint(presets_.SaveAs(preset.name, true) == Presets::Saved::kYes
-              ? "Saved " + Quoted(preset.name)
-              : "Couldn't save " + Quoted(preset.name));
+  const auto saved = presets_.Save();
+  if (saved == Presets::Saved::kNoName) return AskName(false);
+  on_hint((saved == Presets::Saved::kYes ? "Saved " : "Couldn't save ") +
+          Quoted(presets_.current().name));
   Refresh();
 }
 

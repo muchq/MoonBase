@@ -387,6 +387,30 @@ TEST_F(PresetBarTest, SavingAFactorySoundAsksForAName) {
   EXPECT_NEAR(Parameter("cutoff").getValue(), 0.2f, 1e-4f);
 }
 
+// A file copied in can have a name that typing one wouldn't give.
+TEST_F(PresetBarTest, SavingACopiedPresetChangesThatFileOnly) {
+  Press("save");
+  Type("Bass warm");
+  const auto mine = home.findChildFiles(juce::File::findFiles, true, "Bass warm.moono");
+  ASSERT_EQ(mine.size(), 1);
+  const auto original = mine[0].loadFileAsString();
+  for (const auto& name : {juce::String("Bass, warm"), juce::String(".Bass warm"),
+                           juce::String("Bass warm "), juce::String::repeatedString("long", 20)}) {
+    const auto copy = mine[0].getSiblingFile(name + ".moono");
+    ASSERT_TRUE(mine[0].copyFileTo(copy));
+    Line(name).action();
+    ASSERT_EQ(Name(), name);
+    Parameter("cutoff").setValueNotifyingHost(0.2f);
+    Press("save");
+    EXPECT_FALSE(Typing());
+    EXPECT_EQ(Name(), name);
+    EXPECT_NE(copy.loadFileAsString(), original) << name;
+    EXPECT_EQ(mine[0].loadFileAsString(), original) << name;
+    EXPECT_TRUE(copy.deleteFile());
+    EXPECT_EQ(mine[0].getParentDirectory().getNumberOfChildFiles(juce::File::findFiles), 1) << name;
+  }
+}
+
 TEST_F(PresetBarTest, ATakenNameNeedsReturnTwice) {
   Press("save");
   Type("Mine");
