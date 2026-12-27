@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -28,6 +29,18 @@ float Contrast(juce::Colour a, juce::Colour b) {
   const float la = Luminance(a), lb = Luminance(b);
   return (std::max(la, lb) + 0.05f) / (std::min(la, lb) + 0.05f);
 }
+
+// Drawing the pictures is most of what opening an editor costs, and sanitizers
+// make it slow. This keeps them from one test to the next.
+class KeepsTheArt : public ::testing::Environment {
+ public:
+  void SetUp() override { art_.emplace(); }
+  void TearDown() override { art_.reset(); }
+
+ private:
+  std::optional<juce::SharedResourcePointer<look::Art>> art_;
+};
+const auto* const kKeepsTheArt = ::testing::AddGlobalTestEnvironment(new KeepsTheArt);
 
 class EditorTest : public ::testing::Test {
  protected:
