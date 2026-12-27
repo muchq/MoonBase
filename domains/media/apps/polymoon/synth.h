@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "domains/media/apps/polymoon/patch.h"
+#include "domains/media/libs/audio/dsp/drive.h"
 #include "domains/media/libs/audio/dsp/envelope.h"
 #include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
@@ -20,8 +21,8 @@ namespace polymoon {
 struct Controls {
   // What the knobs stand at, in the units that add up with the depths.
   struct Values {
-    float tune, width, first_level, interval, second_level, cutoff_log2, resonance, tracking, level,
-        spread, velocity;
+    float tune, width, first_level, interval, second_level, cutoff_log2, resonance, key_track,
+        drive_gain, level, spread, velocity;
   };
 
   void Snap(const Patch& patch);
@@ -36,7 +37,7 @@ struct Frame {
   float right = 0.0f;
 };
 
-// One note: two oscillators, a low-pass filter and two envelopes.
+// One note: two oscillators, a filter, its drive and two envelopes.
 class Voice {
  public:
   // Slides from `from` over the patch's glide. One still sounding carries on from
@@ -62,7 +63,8 @@ class Voice {
   audio::Smoothed moving_;  // Towards its place.
   audio::Oscillator first_;
   audio::Oscillator second_;
-  audio::LowPass filter_;
+  audio::Filter filter_;
+  audio::Drive drive_;
   audio::Envelope loudness_;
   audio::Envelope second_envelope_;
 };

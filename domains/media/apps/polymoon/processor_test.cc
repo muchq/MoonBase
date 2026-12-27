@@ -38,6 +38,29 @@ TEST(ParametersTest, EachParameterChangesThePatch) {
   }
 }
 
+TEST(ParametersTest, EveryFilterIsTheOneItIsCalled) {
+  const juce::ScopedJuceInitialiser_GUI juce;
+  juce::AudioProcessorGraph host;
+  juce::AudioProcessorValueTreeState state(host, nullptr, "Polymoon", CreateParameters());
+  const PatchReader reader(state);
+  const auto set = [&](const char* id, const char* name) {
+    auto& parameter = *state.getParameter(id);
+    parameter.setValueNotifyingHost(parameter.getValueForText(name));
+    EXPECT_EQ(parameter.getCurrentValueAsText(), name);
+    return reader.Read();
+  };
+  using enum FilterType;
+  for (const auto& [name, type] : {std::pair{"High-pass", kHighPass},
+                                   {"Band-pass", kBandPass},
+                                   {"Notch", kNotch},
+                                   {"Low-pass", kLowPass}})
+    EXPECT_EQ(set(id::kFilterType, name).filter_type, type) << name;
+  using enum FilterSlope;
+  for (const auto& [name, slope] :
+       {std::pair{"24 dB/oct", k24}, {"48 dB/oct", k48}, {"12 dB/oct", k12}})
+    EXPECT_EQ(set(id::kFilterSlope, name).filter_slope, slope) << name;
+}
+
 TEST_F(ProcessorTest, AChordIsWideAndMonoStillHasAllOfIt) {
   const auto stereo = Render(kRate, Chord());
   float apart = 0.0f;

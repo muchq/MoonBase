@@ -27,7 +27,7 @@ Patch Plain() {
   patch.wave = patch.second_wave = Wave::kTriangle;
   patch.interval_semitones = patch.second_level = 0.0f;
   patch.cutoff_hz = 20000.0f;
-  patch.resonance = patch.tracking = 0.0f;
+  patch.resonance = patch.key_track = 0.0f;
   patch.lfo = patch.envelope = patch.second_envelope = {};
   patch.loudness = patch.second = {.attack_s = 0.001f, .sustain = 1.0f, .release_s = 0.02f};
   patch.level = 0.2f;
@@ -155,6 +155,9 @@ TEST_F(SynthTest, TakingOverAVoiceDoesNotClick) {
 // A free voice keeps nothing from the note it last played.
 TEST_F(SynthTest, EveryNoteStartsTheSame) {
   Patch patch = plain;
+  patch.wave = Wave::kPulse;  // Lopsided, for the drive to lean on.
+  patch.pulse_width = 0.95f;
+  patch.drive_db = 24.0f;
   patch.second.attack_s = 0.5f;
   patch.second.release_s = 5.0f;
   patch.second_envelope.cutoff_octaves = -4.0f;
@@ -437,13 +440,58 @@ TEST_F(SynthTest, EveryControlCanBeRouted) {
   }
 }
 
+TEST_F(SynthTest, EveryNoteGoesThroughTheChosenFilter) {
+  Patch patch = plain;
+  patch.wave = Wave::kSaw;
+  patch.cutoff_hz = 500.0f;
+  // The notes, then the 16th harmonic of each, two octaves and more over the cutoff.
+  const auto play = [&](FilterType type, FilterSlope slope) {
+    patch.filter_type = type;
+    patch.filter_slope = slope;
+    synth.Silence();
+    for (int note : {48, 55}) synth.NoteOn(note, 1.0f);
+    Render(patch, 0.1f);
+    std::vector<float> heard;
+    for (float note : {48.0f, 55.0f, 48.0f + 48.0f, 55.0f + 48.0f})
+      heard.push_back(Loudness(patch, note));
+    return heard;
+  };
+  const auto low = play(FilterType::kLowPass, FilterSlope::k12);
+  const auto steep = play(FilterType::kLowPass, FilterSlope::k24);
+  const auto high = play(FilterType::kHighPass, FilterSlope::k12);
+  for (size_t note : {0u, 1u}) {
+    EXPECT_LT(high[note], low[note] / 5) << note;
+    EXPECT_GT(high[note + 2], 5 * low[note + 2]) << note;
+    EXPECT_LT(steep[note + 2], low[note + 2] / 3) << note;
+  }
+}
+
+TEST_F(SynthTest, DriveThickensEachNoteByItself) {
+  Patch patch = plain;
+  patch.level = 0.05f;  // Where the chord doesn't bend.
+  const float meeting = 69.0f + 12.0f * std::log2((2.0f * Hz(48) + Hz(55)) / 440.0f);
+  const auto play = [&](float drive_db) {
+    patch.drive_db = drive_db;
+    synth.Silence();
+    for (int note : {48, 55}) synth.NoteOn(note, 1.0f);
+    Render(patch, 0.1f);
+    return std::pair(Loudness(patch, 48.0f + 19.02f) / Loudness(patch, 48),
+                     Loudness(patch, meeting) / Loudness(patch, 48));
+  };
+  const auto [third, met] = play(0.0f);
+  const auto [driven_third, driven_met] = play(24.0f);
+  EXPECT_GT(driven_third, 2.0f * third);
+  EXPECT_LT(met, 0.01f);
+  EXPECT_LT(driven_met, 0.01f);
+}
+
 TEST_F(SynthTest, TrackingOpensTheFilterForHigherNotes) {
   Patch patch = plain;
   patch.wave = Wave::kPulse;
   patch.pulse_width = 0.5f;
   patch.cutoff_hz = 500.0f;
   const auto third_harmonic = [&](float tracking, int note) {
-    patch.tracking = tracking;
+    patch.key_track = tracking;
     synth.Silence();
     synth.NoteOn(note, 1.0f);
     Render(patch, 0.1f);
@@ -512,6 +560,27 @@ TEST_F(SynthTest, MovingAKnobDoesNotClick) {
   }
 }
 
+TEST_F(SynthTest, ChangingTheFilterOrDriveDoesNotClick) {
+  Patch from = plain;
+  from.cutoff_hz = 100.0f;
+  from.filter_type = FilterType::kHighPass;  // Hardly anything, so a jump stands out.
+  const auto step = [&](void (*change)(Patch&)) {
+    Patch patch = from;
+    synth.Silence();
+    synth.NoteOn(33, 1.0f);
+    auto out = Render(patch, 0.5f);
+    change(patch);
+    for (float sample : Render(patch, 0.1f)) out.push_back(sample);
+    return LargestStep(out);
+  };
+  const float steady = step([](Patch&) {});
+  EXPECT_LT(step([](Patch& p) { p.filter_type = FilterType::kLowPass; }), steady + 0.002f);
+  EXPECT_LT(step([](Patch& p) { p.filter_slope = FilterSlope::k48; }), steady + 0.002f);
+  from.filter_type = FilterType::kLowPass;
+  const float low = step([](Patch&) {});
+  EXPECT_LT(step([](Patch& p) { p.drive_db = 12.0f; }), 5.0f * low);
+}
+
 TEST_F(SynthTest, AnythingStaysFiniteAndBoundedAtEverySampleRate) {
   std::minstd_rand random(1);
   const auto along = [&](float low, float high) {
@@ -526,6 +595,9 @@ TEST_F(SynthTest, AnythingStaysFiniteAndBoundedAtEverySampleRate) {
       patch.interval_semitones = along(-24, 24);
       patch.second_level = patch.level = 1.0f;
       patch.spread = along(0, 1);
+      patch.filter_type = static_cast<FilterType>(random() % 4);
+      patch.filter_slope = static_cast<FilterSlope>(random() % 3);
+      patch.drive_db = along(0, 24);
       patch.cutoff_hz = along(20, 20000);
       patch.resonance = along(0, 1);
       patch.lfo_hz = along(0.05f, 20);

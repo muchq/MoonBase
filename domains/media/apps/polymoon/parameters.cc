@@ -35,10 +35,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Float(id::kWidth, "Width", {0.5f, 0.95f, 0.725f}, initial.pulse_width,
                    audio::kPercent),
       audio::Float(id::kGlide, "Glide", {0.0f, 1.0f, 0.2f}, initial.glide_s, audio::kSeconds),
+      // Both in the order of their enums.
+      audio::Choice(id::kFilterType, "Filter Type", {"Low-pass", "High-pass", "Band-pass", "Notch"},
+                    static_cast<int>(initial.filter_type)),
+      audio::Choice(id::kFilterSlope, "Filter Slope", {"12 dB/oct", "24 dB/oct", "48 dB/oct"},
+                    static_cast<int>(initial.filter_slope)),
       audio::FloatOn(id::kCutoff, "Cutoff", audio::Ratios(20.0f, 20000.0f), initial.cutoff_hz,
                      audio::kHertz),
       audio::Float(id::kResonance, "Resonance", kShareRange, initial.resonance, audio::kPercent),
-      audio::Float(id::kTracking, "Tracking", kShareRange, initial.tracking, audio::kPercent),
+      audio::Float(id::kKeyTrack, "Filter Key Track", kShareRange, initial.key_track,
+                   audio::kPercent),
+      audio::Float(id::kDrive, "Filter Drive", {0.0f, 24.0f, 12.0f}, initial.drive_db,
+                   audio::kDecibels),
       audio::FloatOn(id::kRate, "Rate", audio::Ratios(0.05f, 20.0f), initial.lfo_hz,
                      audio::kSlowHertz),
       audio::Choice(id::kShape, "LFO Shape",
@@ -47,8 +55,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Float(id::kLevel, "Level", {audio::kSilentDb, 0.0f, -12.0f},
                    juce::Decibels::gainToDecibels(initial.level), audio::kDecibels),
       audio::Float(id::kSpread, "Spread", kShareRange, initial.spread, audio::kPercent),
-      audio::Float(id::kVelocity, "Envelope 1 Velocity", kShareRange, initial.velocity,
-                   audio::kPercent),
+      audio::Float(id::kVelocity, "Velocity", kShareRange, initial.velocity, audio::kPercent),
   };
   const auto add = [&](const juce::String& name, const Contour& contour, const char* attack,
                        const char* decay, const char* sustain, const char* release) {
@@ -71,6 +78,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
 PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
     : wave_(state.getRawParameterValue(id::kWave)),
       second_wave_(state.getRawParameterValue(id::kSecondWave)),
+      filter_type_(state.getRawParameterValue(id::kFilterType)),
+      filter_slope_(state.getRawParameterValue(id::kFilterSlope)),
       shape_(state.getRawParameterValue(id::kShape)),
       level_(state.getRawParameterValue(id::kLevel)),
       controls_{{{state.getRawParameterValue(id::kFirstLevel), &Patch::first_level},
@@ -81,7 +90,8 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
                  {state.getRawParameterValue(id::kGlide), &Patch::glide_s},
                  {state.getRawParameterValue(id::kCutoff), &Patch::cutoff_hz},
                  {state.getRawParameterValue(id::kResonance), &Patch::resonance},
-                 {state.getRawParameterValue(id::kTracking), &Patch::tracking},
+                 {state.getRawParameterValue(id::kKeyTrack), &Patch::key_track},
+                 {state.getRawParameterValue(id::kDrive), &Patch::drive_db},
                  {state.getRawParameterValue(id::kRate), &Patch::lfo_hz},
                  {state.getRawParameterValue(id::kSpread), &Patch::spread},
                  {state.getRawParameterValue(id::kVelocity), &Patch::velocity}}},
@@ -100,6 +110,8 @@ Patch PatchReader::Read() const {
   Patch patch;
   patch.wave = static_cast<Wave>(choice(wave_));
   patch.second_wave = static_cast<Wave>(choice(second_wave_));
+  patch.filter_type = static_cast<FilterType>(choice(filter_type_));
+  patch.filter_slope = static_cast<FilterSlope>(choice(filter_slope_));
   patch.lfo_shape = static_cast<LfoShape>(choice(shape_));
   patch.level = juce::Decibels::decibelsToGain(level_->load(), audio::kSilentDb);
   for (const auto& [value, control] : controls_) patch.*control = value->load();

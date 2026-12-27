@@ -11,9 +11,12 @@ namespace polymoon {
 namespace {
 
 using audio::Cycles;
-using audio::Picker;
+using audio::Dropdown;
+using audio::Response;
 using audio::SourceView;
 using audio::Steps;
+using audio::Words;
+using audio::look::kGrid;
 
 // Here first, for the base below to draw with.
 struct HoldsArt {
@@ -27,7 +30,7 @@ class Editor final : private HoldsArt, public audio::Editor {
             .state = state,
             .presets = presets,
             .backdrop = art_->nebula,
-            .window_height = 24 * audio::look::kGrid,
+            .window_height = 24 * kGrid,
             // In the order of kSources.
             .sources = {{kLfo.name, audio::kLfoColour, audio::kLfoColour, SourceView::Mark::kCircle,
                          true},
@@ -46,15 +49,20 @@ class Editor final : private HoldsArt, public audio::Editor {
     AddRow(Titled("Osc 1", With(Wave3(id::kWave), Knobs({id::kFirstLevel}))),
            Titled("Osc 2", With(Wave3(id::kSecondWave), Knobs({id::kInterval, id::kSecondLevel}))),
            Titled("Both", Knobs({id::kTune, id::kWidth, id::kGlide})));
-    AddRow(Titled("Filter", Knobs({id::kCutoff, id::kResonance, id::kTracking})),
-           Titled("Output", Knobs({id::kLevel, id::kSpread})),
-           Moving(kLfo.index,
-                  With(Pick(id::kShape, Picker::kWide,
+    AddRow(Titled("Filter",
+                  With(Drop(id::kFilterType, Dropdown::kWidth,
+                            {Response(FilterType::kLowPass), Response(FilterType::kHighPass),
+                             Response(FilterType::kBandPass), Response(FilterType::kNotch)}),
+                       With(Drop(id::kFilterSlope, Dropdown::kWidth,
+                                 {Words("12"), Words("24"), Words("48")}),
+                            Knobs({id::kCutoff, id::kResonance, id::kKeyTrack, id::kDrive})))),
+           Titled("Output", Knobs({id::kLevel, id::kSpread, id::kVelocity})));
+    AddRow(Moving(kLfo.index,
+                  With(Drop(id::kShape, 16 * kGrid,
                             {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
                              Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}),
-                       Knobs({id::kRate}))));
-    AddRow(Moving(kEnvelope.index,
-                  Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease, id::kVelocity})),
+                       Knobs({id::kRate}))),
+           Moving(kEnvelope.index, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease})),
            Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,
                                                 id::kSecondSustain, id::kSecondRelease})));
     wave_.sendInitialUpdate();
@@ -64,8 +72,8 @@ class Editor final : private HoldsArt, public audio::Editor {
 
  private:
   std::unique_ptr<audio::Control> Wave3(const char* id) {
-    return Pick(
-        id, Picker::kSketch,
+    return Drop(
+        id, 11 * kGrid,
         {Cycles(Wave::kSaw, 0.7f), Cycles(Wave::kPulse, 0.7f), Cycles(Wave::kTriangle, 0.7f)});
   }
   static Controls With(std::unique_ptr<audio::Control> first, Controls rest) {

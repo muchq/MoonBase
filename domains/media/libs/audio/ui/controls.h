@@ -233,6 +233,10 @@ class Section final : public juce::Component {
   Section(const juce::String& title, std::unique_ptr<juce::Component> handle,
           std::vector<std::unique_ptr<Control>> controls);
 
+  int controls() const { return static_cast<int>(controls_.size()); }
+  // Makes it wider, by as many cells after each control.
+  void Widen(const std::vector<int>& cells);
+
   void paint(juce::Graphics& g) override;
 
  private:

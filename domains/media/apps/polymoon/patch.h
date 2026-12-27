@@ -3,6 +3,7 @@
 
 #include <array>
 
+#include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/routing/routing.h"
@@ -10,6 +11,8 @@
 // What a Polymoon sound is made of, and what can move what.
 namespace polymoon {
 
+using audio::FilterSlope;
+using audio::FilterType;
 using audio::LfoShape;
 using audio::Wave;
 
@@ -48,9 +51,12 @@ struct Patch {
   float interval_semitones = 0.08f;  // From the first oscillator to the second.
   float second_level = 0.7f;         // 0..1
   float glide_s = 0.0f;              // From the last note struck.
+  FilterType filter_type = FilterType::kLowPass;
+  FilterSlope filter_slope = FilterSlope::k12;
   float cutoff_hz = 1500.0f;
   float resonance = 0.15f;  // 0..1
-  float tracking = 0.5f;    // How much of its pitch each note adds to the cutoff, 0..1.
+  float key_track = 0.5f;   // How much of its pitch each note adds to the cutoff, 0..1.
+  float drive_db = 0.0f;    // Into the soft clipping after each note's filter.
   float level = 0.5f;       // Linear gain, 0..1.
   float spread = 0.5f;      // How far apart the notes of a chord are, left to right, 0..1.
   float velocity = 0.7f;    // How much softer a soft note is, 0..1.
@@ -77,9 +83,12 @@ inline constexpr char kSecondWave[] = "wave_2";
 inline constexpr char kInterval[] = "interval";
 inline constexpr char kSecondLevel[] = "level_2";
 inline constexpr char kGlide[] = "glide";
+inline constexpr char kFilterType[] = "filter_type";
+inline constexpr char kFilterSlope[] = "filter_slope";
 inline constexpr char kCutoff[] = "cutoff";
 inline constexpr char kResonance[] = "resonance";
-inline constexpr char kTracking[] = "tracking";
+inline constexpr char kKeyTrack[] = "filter_key_track";
+inline constexpr char kDrive[] = "filter_drive";
 inline constexpr char kLevel[] = "level";
 inline constexpr char kSpread[] = "spread";
 inline constexpr char kRate[] = "rate";

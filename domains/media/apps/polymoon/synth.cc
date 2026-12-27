@@ -29,7 +29,8 @@ Controls::Values Targets(const Patch& patch) {
           .second_level = patch.second_level,
           .cutoff_log2 = std::log2(patch.cutoff_hz),
           .resonance = patch.resonance,
-          .tracking = patch.tracking,
+          .key_track = patch.key_track,
+          .drive_gain = std::pow(10.0f, patch.drive_db / 20.0f),
           .level = patch.level,
           .spread = patch.spread,
           .velocity = patch.velocity};
@@ -46,8 +47,8 @@ void Controls::Follow(const Patch& patch, float coefficient) {
   const Values to = Targets(patch);
   for (float Values::*value :
        {&Values::tune, &Values::width, &Values::first_level, &Values::interval,
-        &Values::second_level, &Values::cutoff_log2, &Values::resonance, &Values::tracking,
-        &Values::level, &Values::spread, &Values::velocity})
+        &Values::second_level, &Values::cutoff_log2, &Values::resonance, &Values::key_track,
+        &Values::drive_gain, &Values::level, &Values::spread, &Values::velocity})
     now.*value += coefficient * (to.*value - now.*value);
   depths.Follow(patch, coefficient);
 }
@@ -57,6 +58,7 @@ void Voice::Start(int note, float velocity, float from, float place) {
     first_.Reset();
     second_.Reset();
     filter_.Reset();
+    drive_.Reset();
     second_envelope_.Reset();
     gain_.Snap(velocity);
     moving_.Snap(place);
@@ -107,16 +109,20 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
                         second_.Next(patch.second_wave, increment(note + interval), width);
 
   // The knob is where middle C's cutoff stands.
-  const float cutoff = std::exp2(now.cutoff_log2 + now.tracking * (note - 60.0f) / 12.0f +
+  const float cutoff = std::exp2(now.cutoff_log2 + now.key_track * (note - 60.0f) / 12.0f +
                                  moved(&Depths::cutoff_octaves));
-  // LowPass holds both to its own range.
-  const float filtered = filter_.Process(raw, std::min(cutoff, 20000.0f),
-                                         now.resonance + moved(&Depths::resonance), sample_rate);
+  // Filter holds both to its own range.
+  const float filtered = filter_.Process(raw,
+                                         {.type = patch.filter_type,
+                                          .slope = patch.filter_slope,
+                                          .cutoff_hz = std::min(cutoff, 20000.0f),
+                                          .resonance = now.resonance + moved(&Depths::resonance)},
+                                         sample_rate, smoothing);
   const float softened = 1.0f - now.velocity * (1.0f - gain_.Next(velocity_, smoothing));
   const float gain =
       std::min(now.level * softened * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
-  // tanh bounds the resonant peak, which can reach 20 dB.
-  const float out = std::tanh(filtered) * loudness * gain;
+  // This also bounds the resonant peak, which can reach 20 dB.
+  const float out = drive_.Next(filtered, now.drive_gain, sample_rate) * loudness * gain;
   // As much power wherever it is.
   const float side = moving_.Next(place_, smoothing) *
                      std::clamp(now.spread + moved(&Depths::spread), -1.0f, 1.0f);

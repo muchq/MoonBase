@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <string>
@@ -104,6 +105,41 @@ TEST_F(EditorTest, ADropdownsPickIsOneGesture) {
   }
 }
 
+TEST_F(EditorTest, ADropdownShowsItsChoiceInBlue) {
+  for (const auto& id : Dropdowns()) {
+    auto& choice = dynamic_cast<juce::AudioParameterChoice&>(Parameter(id));
+    auto& key = Find(id + " menu");
+    std::vector<juce::Image> pictures;
+    for (int i = 0; i < choice.choices.size(); ++i) {
+      choice = i;
+      pictures.push_back(Picture(key));
+      EXPECT_GT(Pixels(pictures.back(), look::kBlue), 10) << id << " " << i;
+      for (int before = 0; before < i; ++before)
+        EXPECT_FALSE(Same(pictures[static_cast<size_t>(before)], pictures.back()))
+            << id << " " << before << " and " << i;
+    }
+  }
+}
+
+TEST_F(EditorTest, ADropdownOpensItsMenuInsideTheWindow) {
+  if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+    GTEST_SKIP() << "JUCE needs a screen to place a menu: run this under xvfb-run";
+  for (const auto& id : Dropdowns()) {
+    Close();  // With the last menu.
+    editor.reset(plugin->createEditorAndMakeActive());
+    const auto count = editor->getNumChildComponents();
+    Find<juce::Button>(id + " menu").onClick();
+    ASSERT_EQ(editor->getNumChildComponents(), count + 1) << id;
+    const auto menu = editor->getChildComponent(count)->getBounds();
+    EXPECT_TRUE(editor->getLocalBounds().contains(menu)) << id << " " << menu.toString();
+    if (const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
+      juce::FileOutputStream out(juce::File(dir).getChildFile(id + ".png"));
+      EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
+    }
+    juce::PopupMenu::dismissAllActiveMenus();
+  }
+}
+
 // JUCE runs a menu's action a moment after the click.
 TEST_F(EditorTest, ClosingTheWindowDropsWhatADropdownWasAboutToDo) {
   std::vector<std::function<void()>> actions;
@@ -144,6 +180,26 @@ TEST_F(EditorTest, EveryRowEndsAtTheRightEdge) {
   EXPECT_FALSE(ends.empty());
   for (const auto& [top, right] : ends)
     EXPECT_EQ(right, editor->getWidth() - 2 * look::kGrid) << top;
+}
+
+TEST_F(EditorTest, ARowSpreadsItsSpareRoomEvenly) {
+  std::map<int, std::vector<int>> gaps;  // After each control, in cells, by each row's top.
+  for (auto* child : editor->getChildren()) {
+    if (dynamic_cast<Section*>(child) == nullptr) continue;
+    std::vector<int> edges;  // Of its controls, from the left.
+    for (auto* control : child->getChildren())
+      if (dynamic_cast<Control*>(control) != nullptr)
+        edges.insert(edges.end(), {control->getX(), control->getRight()});
+    edges.push_back(child->getWidth() - edges.front());
+    for (size_t i = 1; i < edges.size(); i += 2)
+      gaps[child->getY()].push_back((edges[i + 1] - edges[i]) / look::kGrid);
+  }
+  EXPECT_FALSE(gaps.empty());
+  for (const auto& [top, cells] : gaps) {
+    const auto [least, most] = std::ranges::minmax(cells);
+    EXPECT_GE(least, 0) << top;
+    EXPECT_LE(most - least, 1) << top;
+  }
 }
 
 TEST_F(EditorTest, SourcesHaveRoomForTheirNames) {

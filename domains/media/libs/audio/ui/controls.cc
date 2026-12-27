@@ -426,6 +426,15 @@ Section::Section(const juce::String& title, std::unique_ptr<juce::Component> han
   }
 }
 
+void Section::Widen(const std::vector<int>& cells) {
+  int moved = 0;
+  for (size_t i = 0; i < controls_.size(); ++i) {
+    controls_[i]->setTopLeftPosition(controls_[i]->getX() + moved, controls_[i]->getY());
+    moved += cells[i] * kGrid;
+  }
+  setSize(getWidth() + moved, getHeight());
+}
+
 void Section::paint(juce::Graphics& g) {
   if (handle_ == nullptr)
     DrawText(g, title_, look::kMuted,

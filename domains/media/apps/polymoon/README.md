@@ -16,15 +16,16 @@ in a folder of the same kind, named `Polymoon`.
 
 ## Sound
 
-Each note has two oscillators into a 12 dB per octave low-pass and an envelope for
-loudness.
+Each note has two oscillators into a filter, and an envelope for loudness.
 
 - **Eight notes.** One more takes over the voice released longest ago, or else the
   one held longest, without a click. Striking a sounding note again reuses its voice.
 - **Interval** sets the second oscillator against the first: a hair for a thick
   sound, or up to two octaves.
 - **Glide** slides each new note from the last one struck, held or not.
-- **Tracking** opens the filter for higher notes. Middle C stays where the knob is.
+- **The filter and its drive** are [Moono's](../moono/README.md#sound), one for each
+  note. So a driven chord thickens note by note, and its notes don't distort each other.
+- **Key Track** starts at 50%. Middle C stays where the knob is.
 - **Spread** fans a chord out between left and right. A note struck
   with no other key down is in the middle, so a melody stays there, and each note
   keeps its place until it ends. In mono you hear both sides.

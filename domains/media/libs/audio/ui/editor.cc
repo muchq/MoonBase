@@ -49,7 +49,8 @@ void Editor::resized() {
   hint_.setBounds(
       getLocalBounds().withTrimmedBottom(kGrid).removeFromBottom(kTextRow).reduced(kMargin, 0));
   look::Backdrop::Layout layout{getLocalBounds(), window_->getBounds(), {}};
-  for (const auto& section : sections_) layout.cards.push_back(section->getBounds());
+  for (const auto& row : rows_)
+    for (const auto& section : row) layout.cards.push_back(section->getBounds());
   panel_ = backdrop_.Panel(layout);
 }
 
@@ -115,9 +116,8 @@ void Editor::Add(std::vector<std::unique_ptr<Section>> row) {
     addAndMakeVisible(*section);
     section->setTopLeftPosition(x, bottom_);
     x += section->getWidth() + kMargin;
-    sections_.push_back(std::move(section));
   }
-  if (!sections_.empty()) row_ends_.push_back(sections_.back().get());
+  rows_.push_back(std::move(row));
   right_ = std::max(right_, x);
   bottom_ += kSectionHeight + kMargin;
 }
@@ -126,7 +126,23 @@ void Editor::Finish(juce::Component& window) {
   window_ = &window;
   addAndMakeVisible(window);
   const int width = std::max(right_, presets_.getWidth() + 2 * kMargin);
-  for (Section* last : row_ends_) last->setSize(width - kMargin - last->getX(), last->getHeight());
+  for (const auto& row : rows_) {
+    int controls = 0;
+    for (const auto& section : row) controls += section->controls();
+    const int spare = (width - kMargin - row.back()->getRight()) / kGrid;
+    int x = kMargin;
+    int before = 0;
+    for (const auto& section : row) {
+      std::vector<int> cells(static_cast<size_t>(section->controls()));
+      for (int& each : cells) {
+        each = spare * (before + 1) / controls - spare * before / controls;
+        ++before;
+      }
+      section->Widen(cells);
+      section->setTopLeftPosition(x, section->getY());
+      x = section->getRight() + kMargin;
+    }
+  }
   setSize(width, bottom_ - kMargin + kGrid + kTextRow + kGrid);
 }
 

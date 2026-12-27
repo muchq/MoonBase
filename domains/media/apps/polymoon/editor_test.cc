@@ -77,15 +77,20 @@ TEST_F(EditorTest, TheWidthIsGrayUntilEitherOscillatorIsAPulse) {
   const auto blue = [&] { return Pixels(Picture(width), audio::look::kBlue); };
   EXPECT_EQ(blue(), 0);
   for (const char* wave : {"wave", "wave_2"}) {
-    Choice(wave, "Pulse").setToggleState(true, juce::sendNotificationSync);
+    Parameter(wave).setValueNotifyingHost(0.5f);  // Pulse.
     EXPECT_GT(blue(), 50) << wave;
-    Choice(wave, "Saw").setToggleState(true, juce::sendNotificationSync);
+    Parameter(wave).setValueNotifyingHost(0.0f);  // Saw.
     EXPECT_EQ(blue(), 0) << wave;
   }
 }
 
+TEST_F(EditorTest, EveryChoiceIsADropdown) {
+  EXPECT_EQ(Dropdowns(),
+            (std::vector<juce::String>{"wave", "wave_2", "filter_type", "filter_slope", "shape"}));
+}
+
 TEST_F(EditorTest, EachOfThreeSourcesShowsOnAKnob) {
-  Choice("wave", "Pulse").setToggleState(true, juce::sendNotificationSync);
+  Parameter("wave").setValueNotifyingHost(0.5f);  // Pulse.
   const std::vector<std::pair<juce::String, juce::Colour>> sources{
       {"lfo_", audio::kLfoColour},
       {"envelope_", audio::kEnvelopeColour},
@@ -121,8 +126,10 @@ TEST_F(EditorTest, Pictures) {
   for (int note : {48, 55, 64, 71})
     midi.addEvent(juce::MidiMessage::noteOn(1, note, juce::uint8{100}), 0);
   plugin->processBlock(audio, midi);
-  Choice("wave_2", "Pulse").setToggleState(true, juce::sendNotificationSync);
+  Parameter("wave_2").setValueNotifyingHost(0.5f);  // Pulse.
   Parameter("interval").setValueNotifyingHost(0.8f);
+  Parameter("filter_slope").setValueNotifyingHost(0.5f);  // 24 dB.
+  Parameter("filter_drive").setValueNotifyingHost(0.3f);
   Parameter("cutoff").setValueNotifyingHost(0.45f);
   DragSource("LFO", Find("cutoff"));
   DragSource("LFO", Find("spread"));
