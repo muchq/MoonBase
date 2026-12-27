@@ -256,7 +256,6 @@ class Editor final : private HoldsArt, public audio::Editor {
                     {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
                      Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}));
 
-    // What is played, then what shapes it.
     AddRow(Titled("Oscillator", std::move(oscillator)), Titled("Sub", std::move(sub)),
            Titled("Glide", std::move(glide)), Moving(kLfo.index, std::move(lfo)));
     AddRow(Titled("Filter", std::move(filter)),

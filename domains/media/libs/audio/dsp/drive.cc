@@ -6,7 +6,7 @@
 namespace audio {
 
 float Drive::Next(float in, float gain, float sample_rate) {
-  constexpr float kSlowestHz = 5.0f;  // Below any note, so only the offset goes.
+  constexpr float kSlowestHz = 5.0f;  // Below all but the lowest notes.
   const float driven = std::tanh(gain * in);
   const float added = driven - std::tanh(in);
   lean_ += 2.0f * std::numbers::pi_v<float> * kSlowestHz / sample_rate * (added - lean_);

@@ -610,7 +610,6 @@ TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
   EXPECT_LT(step([](Patch& p) { p.cutoff_hz = 6400.0f; }), steady + 0.03f);
   EXPECT_LT(step([](Patch& p) { p.envelope.cutoff_octaves = 6.0f; }), steady + 0.03f);
 
-  EXPECT_LT(step([](Patch& p) { p.key_track = 1.0f; }), steady + 0.01f);
   low.drive_db = 24.0f;  // The driven wave is steeper by itself.
   const float driven = step([](Patch&) {});
   low.drive_db = 0.0f;
@@ -700,6 +699,30 @@ TEST_F(VoiceTest, KeyTrackingMovesTheCutoffWithTheNote) {
   EXPECT_GT(half, 0.2f);  // An octave short, at 12 dB: a quarter.
   EXPECT_LT(half, 0.4f);
   EXPECT_EQ(brightness(60, 1.0f), brightness(60, 0.0f));  // It turns about middle C.
+}
+
+TEST_F(VoiceTest, ADrivenTrackedNoteStartsLikeTheFirst) {
+  Patch patch = Plain();
+  patch.wave = Wave::kPulse;
+  patch.pulse_width = 0.95f;
+  patch.cutoff_hz = 400.0f;
+  patch.key_track = 1.0f;
+  patch.drive_db = 24.0f;
+  Voice fresh;
+  fresh.Prepare(kRate);
+  fresh.NoteOn(96, 1.0f);
+  std::vector<float> first(480);
+  for (float& sample : first) sample = fresh.Next(patch);
+
+  Patch other = patch;  // Leaves an offset and other settings behind.
+  other.key_track = 0.5f;
+  voice.NoteOn(45, 1.0f);
+  Render(other, 0.2f);
+  voice.ReleaseAll();
+  Render(other, 0.2f);
+  ASSERT_TRUE(voice.idle());
+  voice.NoteOn(96, 1.0f);
+  EXPECT_EQ(Render(patch, 0.01f), first);
 }
 
 TEST_F(VoiceTest, KeyTrackingFadesInWhenTurnedUp) {

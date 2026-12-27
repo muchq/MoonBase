@@ -46,6 +46,21 @@ TEST(DriveTest, GainAddsHarmonics) {
   EXPECT_GT(third(16.0f), 0.25f);  // A square has a third.
 }
 
+// What going without oversampling costs: a 5 kHz sine's ninth harmonic folds
+// down to 3 kHz.
+TEST(DriveTest, PushedHighNotesAliasThisMuch) {
+  const auto alias = [](float gain) {
+    const auto high = [](int i) {
+      return 0.5f * static_cast<float>(std::sin(2 * std::numbers::pi * 5000.0 * i / kRate));
+    };
+    const auto out = Settled(high, gain);
+    return testing::Tone(out, 3000.0f, kRate) / testing::Tone(out, 5000.0f, kRate);
+  };
+  EXPECT_LT(alias(1.0f), 0.001f);
+  EXPECT_LT(alias(4.0f), 0.01f);
+  EXPECT_LT(alias(16.0f), 0.08f);
+}
+
 TEST(DriveTest, ALopsidedWaveStaysCentred) {
   const auto out = Settled(Pulse, 16.0f);
   float sum = 0.0f;
