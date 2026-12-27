@@ -16,7 +16,11 @@ namespace id {
 inline constexpr char kWave[] = "wave";
 inline constexpr char kTune[] = "tune";
 inline constexpr char kWidth[] = "width";
+inline constexpr char kSubShape[] = "sub_shape";
+inline constexpr char kSubOctave[] = "sub_octave";
+inline constexpr char kSubLevel[] = "sub_level";
 inline constexpr char kGlide[] = "glide";
+inline constexpr char kGlideMode[] = "glide_mode";
 inline constexpr char kCutoff[] = "cutoff";
 inline constexpr char kResonance[] = "resonance";
 inline constexpr char kAttack[] = "attack";
@@ -47,8 +51,9 @@ struct Route {
   // By source: the depth parameters, and the depths a new route starts at.
   std::array<const char*, kSources.size()> ids;
   std::array<float, kSources.size()> starts;
+  int version = 1;  // Of the depth parameters.
 };
-inline constexpr std::array<Route, 5> kRoutes{{
+inline constexpr std::array<Route, 6> kRoutes{{
     {id::kTune,
      "Tune",
      &Depths::tune_semitones,
@@ -74,6 +79,13 @@ inline constexpr std::array<Route, 5> kRoutes{{
      {"lfo_resonance", "envelope_resonance"},
      {0.2f, 0.3f}},
     {id::kLevel, "Level", &Depths::level_db, 60.0f, {"lfo_level", "envelope_level"}, {3.0f, 3.0f}},
+    {id::kSubLevel,
+     "Sub Level",
+     &Depths::sub_level,
+     1.0f,
+     {"lfo_sub_level", "envelope_sub_level"},
+     {0.2f, 0.5f},
+     2},
 }};
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
@@ -90,8 +102,11 @@ class PatchReader {
  private:
   using Value = const std::atomic<float>*;
   Value wave_;
+  Value sub_shape_;
+  Value sub_octave_;
+  Value glide_mode_;
   Value level_;
-  std::array<std::pair<Value, float Patch::*>, 10> controls_;
+  std::array<std::pair<Value, float Patch::*>, 11> controls_;
   std::array<std::array<Value, kRoutes.size()>, kSources.size()> depths_;  // By source.
 };
 

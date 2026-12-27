@@ -25,7 +25,8 @@ constexpr int kTextRow = 3 * kGrid;
 constexpr int kKnob = 7 * kGrid;
 constexpr int kDepth = 2 * kGrid;
 constexpr int kColumn = kDepth + kKnob + kDepth;
-constexpr int kWaveButton = 5 * kGrid;
+constexpr int kPictureButton = 5 * kGrid;
+constexpr int kNumberButton = 4 * kGrid;
 constexpr int kControlHeight = kTextRow + kKnob + kTextRow;
 constexpr int kSceneHeight = 24 * kGrid;
 constexpr int kSectionHeight = kPad + kTextRow + kControlHeight + kPad;
@@ -63,12 +64,17 @@ void DrawText(juce::Graphics& g, const juce::String& text, juce::Colour colour,
 // A name, a control and its reading, stacked.
 class Control : public juce::Component {
  public:
-  explicit Control(juce::RangedAudioParameter& parameter) : parameter_(parameter) {}
+  explicit Control(juce::RangedAudioParameter& parameter)
+      : parameter_(parameter), label_(parameter.getName(32)) {}
+
+  // Leaves the card's title out of the name: it is on the card already.
+  void ShortenUnder(const juce::String& title) {
+    if (label_.startsWith(title + " ")) label_ = label_.substring(title.length() + 1);
+  }
 
   void paint(juce::Graphics& g) final {
     auto area = getLocalBounds();
-    DrawText(g, parameter_.getName(32), look::kInk, area.removeFromTop(kTextRow),
-             juce::Justification::centred);
+    DrawText(g, label_, look::kInk, area.removeFromTop(kTextRow), juce::Justification::centred);
     DrawReading(g, area.removeFromBottom(kTextRow));
   }
 
@@ -80,6 +86,9 @@ class Control : public juce::Component {
 
   juce::Rectangle<int> Body() const { return getLocalBounds().reduced(0, kTextRow); }
   juce::RangedAudioParameter& parameter_;
+
+ private:
+  juce::String label_;
 };
 
 constexpr float kUnusedAlpha = 0.4f;  // Of a control the sound does not use.
@@ -296,10 +305,14 @@ class SourceHandle final : public juce::Component {
   const Source source_;
 };
 
-class WaveButton final : public juce::Button {
+// One option of a choice, as a picture of it.
+class ChoiceButton final : public juce::Button {
  public:
-  WaveButton(const juce::String& name, Wave wave) : Button(name), wave_(wave) {
-    setComponentID(name);
+  // Draws in the colour already set.
+  using Picture = std::function<void(juce::Graphics&, juce::Rectangle<int>)>;
+
+  ChoiceButton(const juce::String& name, Picture picture)
+      : Button(name), picture_(std::move(picture)) {
     setClickingTogglesState(true);
     setRadioGroupId(1);
     setWantsKeyboardFocus(false);  // The host's keys may be playing notes.
@@ -307,48 +320,87 @@ class WaveButton final : public juce::Button {
 
  private:
   void paintButton(juce::Graphics& g, bool highlighted, bool) override {
+    g.setColour(getToggleState() ? look::kBlue : highlighted ? look::kInk : look::kMuted);
+    picture_(g, getLocalBounds());
+  }
+
+  const Picture picture_;
+};
+
+// Lines through points in a unit square, drawn at a button's middle.
+void DrawSketch(juce::Graphics& g, juce::Rectangle<int> area, juce::Path path) {
+  const auto box = area.toFloat().withSizeKeepingCentre(3.0f * kGrid, 2.0f * kGrid);
+  path.applyTransform(juce::AffineTransform::scale(box.getWidth(), box.getHeight())
+                          .translated(box.getX(), box.getY()));
+  g.strokePath(path, juce::PathStrokeType(look::kStroke, juce::PathStrokeType::curved,
+                                          juce::PathStrokeType::rounded));
+}
+
+ChoiceButton::Picture Cycles(Wave wave, float width) {
+  return [=](juce::Graphics& g, juce::Rectangle<int> area) {
     constexpr int kSteps = 256;  // Enough that a jump looks vertical.
     constexpr float kCycles = 2.0f;
-    const auto box = getLocalBounds().toFloat().withSizeKeepingCentre(3.0f * kGrid, 2.0f * kGrid);
     juce::Path path;
     for (int i = 0; i <= kSteps; ++i) {
       const float along = static_cast<float>(i) / kSteps;
       const float phase = std::fmod(along * kCycles, 1.0f);
-      const juce::Point<float> point(
-          box.getX() + along * box.getWidth(),
-          box.getCentreY() - WaveShape(wave_, phase, 0.7f) * box.getHeight() / 2.0f);
+      const juce::Point<float> point(along, (1.0f - WaveShape(wave, phase, width)) / 2.0f);
       i == 0 ? path.startNewSubPath(point) : path.lineTo(point);
     }
-    g.setColour(getToggleState() ? look::kBlue : highlighted ? look::kInk : look::kMuted);
-    g.strokePath(path, juce::PathStrokeType(look::kStroke, juce::PathStrokeType::curved,
-                                            juce::PathStrokeType::rounded));
-  }
+    DrawSketch(g, area, path);
+  };
+}
 
-  const Wave wave_;
-};
+ChoiceButton::Picture Words(const juce::String& text) {
+  return [=](juce::Graphics& g, juce::Rectangle<int> area) {
+    g.setFont(look::Type());
+    g.drawText(text, area, juce::Justification::centred, false);
+  };
+}
 
-class WavePicker final : public Control {
+// One note sliding up to the next, joined to it or after a gap.
+ChoiceButton::Picture Slide(bool joined) {
+  return [=](juce::Graphics& g, juce::Rectangle<int> area) {
+    juce::Path path;
+    path.startNewSubPath(0.0f, 1.0f);
+    path.lineTo(joined ? 0.35f : 0.15f, 1.0f);
+    if (!joined) path.startNewSubPath(0.5f, 1.0f);
+    path.lineTo(0.75f, 0.0f);
+    path.lineTo(1.0f, 0.0f);
+    DrawSketch(g, area, path);
+  };
+}
+
+// Buttons for a parameter's choices, side by side.
+class Picker final : public Control {
  public:
-  explicit WavePicker(juce::RangedAudioParameter& parameter)
-      : Control(parameter), attachment_(parameter, [this](float value) { Show(value); }) {
-    setComponentID(parameter.getParameterID());
+  Picker(juce::RangedAudioParameter& parameter, int button_width,
+         std::vector<ChoiceButton::Picture> pictures)
+      : Control(parameter),
+        button_width_(button_width),
+        attachment_(parameter, [this](float value) { Show(value); }) {
+    const auto id = parameter.getParameterID();
     const auto names = parameter.getAllValueStrings();
-    for (int i = 0; i < names.size(); ++i) {
+    jassert(names.size() == static_cast<int>(pictures.size()));
+    setComponentID(id);
+    for (size_t i = 0; i < pictures.size(); ++i) {
+      const auto& name = names[static_cast<int>(i)];
       auto& button =
-          buttons_.emplace_back(std::make_unique<WaveButton>(names[i], static_cast<Wave>(i)));
+          buttons_.emplace_back(std::make_unique<ChoiceButton>(name, std::move(pictures[i])));
+      button->setComponentID(id + " " + name);
       button->onClick = [this, i] {
-        if (buttons_[static_cast<size_t>(i)]->getToggleState())
+        if (buttons_[i]->getToggleState())
           attachment_.setValueAsCompleteGesture(static_cast<float>(i));
       };
       addAndMakeVisible(*button);
     }
-    setSize(names.size() * kWaveButton, kControlHeight);
+    setSize(names.size() * button_width, kControlHeight);
     attachment_.sendInitialUpdate();
   }
 
   void resized() override {
     auto area = Body();
-    for (auto& button : buttons_) button->setBounds(area.removeFromLeft(kWaveButton));
+    for (auto& button : buttons_) button->setBounds(area.removeFromLeft(button_width_));
   }
 
  private:
@@ -358,7 +410,8 @@ class WavePicker final : public Control {
     repaint();
   }
 
-  std::vector<std::unique_ptr<WaveButton>> buttons_;
+  const int button_width_;
+  std::vector<std::unique_ptr<ChoiceButton>> buttons_;
   juce::ParameterAttachment attachment_;
 };
 
@@ -550,6 +603,7 @@ class Section final : public juce::Component {
       : title_(title), handle_(std::move(handle)), controls_(std::move(controls)) {
     int x = kPad;
     for (auto& control : controls_) {
+      control->ShortenUnder(title);
       addAndMakeVisible(*control);
       control->setTopLeftPosition(x, kPad + kTextRow);
       x += control->getWidth();
@@ -584,16 +638,28 @@ class Editor final : public juce::AudioProcessorEditor {
     setLookAndFeel(&look_);
     addAndMakeVisible(scene_);
 
-    auto oscillator = Knobs({id::kTune, id::kWidth, id::kGlide});
+    auto oscillator = Knobs({id::kTune, id::kWidth});
     oscillator.insert(oscillator.begin(),
-                      std::make_unique<WavePicker>(*state.getParameter(id::kWave)));
+                      Pick(id::kWave, kPictureButton,
+                           {Cycles(Wave::kSaw, 0.7f), Cycles(Wave::kPulse, 0.7f),
+                            Cycles(Wave::kTriangle, 0.7f)}));
+    auto sub = Knobs({id::kSubLevel});
+    sub.insert(sub.begin(), Pick(id::kSubOctave, kNumberButton,
+                                 {Words(Utf8("\u22121")), Words(Utf8("\u22122"))}));
+    sub.insert(sub.begin(), Pick(id::kSubShape, kPictureButton,
+                                 {Cycles(Wave::kPulse, 0.5f), Cycles(Wave::kTriangle, 0.5f),
+                                  Cycles(Wave::kSine, 0.5f)}));
+    auto glide = Knobs({id::kGlide});
+    glide.push_back(Pick(id::kGlideMode, kPictureButton, {Slide(true), Slide(false)}));
+
     int y = kSceneHeight + kGrid;
     int width = AddRow(y, Titled("Oscillator", std::move(oscillator)),
-                       Titled("Filter", Knobs({id::kCutoff, id::kResonance})));
+                       Titled("Sub", std::move(sub)), Titled("Glide", std::move(glide)));
     y += kSectionHeight + kMargin;
     width = std::max(
         width,
-        AddRow(y, Moving(kLfo, Knobs({id::kRate})),
+        AddRow(y, Titled("Filter", Knobs({id::kCutoff, id::kResonance})),
+               Moving(kLfo, Knobs({id::kRate})),
                Moving(kEnvelope, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease})),
                Titled("Output", Knobs({id::kLevel}))));
     hint_.setComponentID("hint");
@@ -633,6 +699,11 @@ class Editor final : public juce::AudioProcessorEditor {
       controls.push_back(std::move(knob));
     }
     return controls;
+  }
+
+  std::unique_ptr<Control> Pick(const char* id, int button_width,
+                                std::vector<ChoiceButton::Picture> pictures) {
+    return std::make_unique<Picker>(*state_.getParameter(id), button_width, std::move(pictures));
   }
 
   static std::unique_ptr<Section> Titled(const juce::String& title,
