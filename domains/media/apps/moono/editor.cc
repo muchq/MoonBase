@@ -82,6 +82,8 @@ class Control : public juce::Component {
   juce::RangedAudioParameter& parameter_;
 };
 
+constexpr float kUnusedAlpha = 0.4f;  // Of a control the sound does not use.
+
 // How far one source moves one control: a small mark to drag up or down, with
 // room above it that takes the mouse too.
 class DepthDial final : public juce::Slider {
@@ -102,7 +104,7 @@ class DepthDial final : public juce::Slider {
     const bool routed = depth() != 0.0f;
     const auto centre =
         getLocalBounds().toFloat().removeFromBottom(static_cast<float>(kDepth)).getCentre();
-    g.setColour(routed || isMouseOverOrDragging() ? ColourOf(source_) : look::kMuted);
+    g.setColour(routed || isMouseOverOrDragging() ? colour_ : look::kMuted);
     DrawMark(g, source_, centre, routed);
     if (depth() < 0.0f)
       g.fillRect(juce::Rectangle<float>(static_cast<float>(kDepth), 2.0f)
@@ -116,6 +118,11 @@ class DepthDial final : public juce::Slider {
            Utf8(" \u00b7 drag \u2195 \u00b7 double-click to remove");
   }
 
+  void SetInUse(bool in_use) {
+    colour_ = in_use ? ColourOf(source_) : look::kMuted;
+    setAlpha(in_use ? 1.0f : kUnusedAlpha);
+  }
+
   float depth() const { return static_cast<float>(getValue()); }
   const Source& source() const { return source_; }
   juce::RangedAudioParameter& parameter() const { return parameter_; }
@@ -123,6 +130,7 @@ class DepthDial final : public juce::Slider {
  private:
   const Source source_;
   const Route route_;
+  juce::Colour colour_ = ColourOf(source_);
   juce::RangedAudioParameter& parameter_;
   juce::SliderParameterAttachment attachment_;
 };
@@ -201,7 +209,8 @@ class Knob final : public Control {
       const float a = both_ways ? Position(-depth->depth()) : Position(0.0f);
       const float b = Position(depth->depth());
       look::DrawArc(g, dial, static_cast<int>(depth->source().index) + 1, travel, std::min(a, b),
-                    std::max(a, b), ColourOf(depth->source()).withMultipliedAlpha(Strength()));
+                    std::max(a, b),
+                    unused_ ? look::kMuted.withAlpha(kUnusedAlpha) : ColourOf(depth->source()));
     }
   }
 
@@ -220,12 +229,12 @@ class Knob final : public Control {
   void ShowUse(float wave) {
     unused_ = parameter_.getParameterID() == id::kWidth &&
               static_cast<Wave>(juce::roundToInt(wave)) != Wave::kPulse;
-    slider_.setAlpha(Strength());
+    slider_.setAlpha(unused_ ? kUnusedAlpha : 1.0f);
+    slider_.setColour(juce::Slider::rotarySliderFillColourId, unused_ ? look::kMuted : look::kBlue);
     for (auto& depth : depths_)
-      if (depth != nullptr) depth->setAlpha(Strength());
+      if (depth != nullptr) depth->SetInUse(!unused_);
     repaint();
   }
-  float Strength() const { return unused_ ? 0.4f : 1.0f; }
 
   // From the knob and its marks.
   void mouseEnter(const juce::MouseEvent& event) override {

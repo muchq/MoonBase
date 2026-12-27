@@ -45,7 +45,7 @@ any number at once, whatever the wave.
 - **Unroute:** double-click the mark.
 
 The line at the bottom of the window says the same as you go. Width only matters to
-the pulse, so on the other waves it is faint and reads "Pulse only".
+the pulse, so on the other waves it is gray and reads "Pulse only".
 
 The arcs inside a knob show the range each source covers. The LFO swings both ways
 from the knob, and the envelope moves it one way. The envelope always shapes the

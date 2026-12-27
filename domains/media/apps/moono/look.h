@@ -56,6 +56,8 @@ void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, int ring,
 
 class LookAndFeel final : public juce::LookAndFeel_V4 {
  public:
+  LookAndFeel() { setColour(juce::Slider::rotarySliderFillColourId, kBlue); }
+
   void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float position,
                         float start_angle, float end_angle, juce::Slider& slider) override;
 

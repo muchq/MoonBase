@@ -314,6 +314,19 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   EXPECT_EQ(reads("envelope_level"), "+3.00 dB");
 }
 
+// How far the least gray pixel is from gray, out of 255.
+int Colourfulness(const juce::Image& image) {
+  int most = 0;
+  for (int y = 0; y < image.getHeight(); ++y) {
+    for (int x = 0; x < image.getWidth(); ++x) {
+      const auto c = juce::Colours::white.overlaidWith(image.getPixelAt(x, y));
+      const auto [low, high] = std::minmax({c.getRed(), c.getGreen(), c.getBlue()});
+      most = std::max(most, high - low);
+    }
+  }
+  return most;
+}
+
 TEST_F(EditorTest, WidthSaysWhenItDoesNothing) {
   auto& column = *Find("width").getParentComponent();
   const auto vivid = [&] {
@@ -322,8 +335,8 @@ TEST_F(EditorTest, WidthSaysWhenItDoesNothing) {
   };
   for (const char* wave : {"Saw", "Triangle"}) {
     Find<juce::Button>(wave).setToggleState(true, juce::sendNotificationSync);
-    EXPECT_EQ(vivid(), std::pair(0, 0)) << wave;
     const auto idle = Picture(column);
+    EXPECT_LT(Colourfulness(idle), 40) << wave;
     Parameter("width").setValueNotifyingHost(0.9f);  // It can still be set.
     EXPECT_FALSE(Same(idle, Picture(column))) << wave;
     Parameter("width").setValueNotifyingHost(0.4f);

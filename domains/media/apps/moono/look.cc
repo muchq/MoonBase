@@ -27,7 +27,9 @@ void LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, i
   const auto dial = juce::Rectangle<int>(x, y, width, height).toFloat();
   const juce::Slider::RotaryParameters travel{start_angle, end_angle, true};
   DrawArc(g, dial, 0, travel, 0.0f, 1.0f, kTrack);
-  if (position > 0.0f) DrawArc(g, dial, 0, travel, 0.0f, position, kBlue);
+  if (position > 0.0f)
+    DrawArc(g, dial, 0, travel, 0.0f, position,
+            slider.findColour(juce::Slider::rotarySliderFillColourId));
 
   // Clear of the rings the sources draw.
   const auto centre = dial.getCentre();
