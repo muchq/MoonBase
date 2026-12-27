@@ -62,6 +62,15 @@ TEST(ParametersTest, EveryFilterIsTheOneItIsCalled) {
     EXPECT_EQ(set(id::kFilterSlope, name).filter_slope, slope) << name;
 }
 
+// An Audio Unit numbers its parameters in the order of their versions, so one
+// added later needs a later version to leave the others' automation alone.
+TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
+  for (auto* parameter : plugin->getParameters()) {
+    const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
+    EXPECT_EQ(parameter->getVersionHint(), id.contains("stereo") ? 2 : 1) << id;
+  }
+}
+
 TEST_F(ProcessorTest, AChordIsWideAndMonoStillHasAllOfIt) {
   const auto stereo = Render(kRate, Chord());
   float apart = 0.0f;
