@@ -235,6 +235,22 @@ Sketch Cycles(Wave wave, float width, bool backwards) {
   };
 }
 
+Sketch Response(FilterType type) {
+  return [=](juce::Graphics& g, juce::Rectangle<int> area) {
+    constexpr int kSteps = 64;  // Even, for a notch to reach the bottom.
+    // Two octaves each way, with just enough resonance for corners.
+    const FilterSettings settings{type, FilterSlope::k24, 1.0f, 0.5f};
+    juce::Path path;
+    for (int i = 0; i <= kSteps; ++i) {
+      const float along = static_cast<float>(i) / kSteps;
+      const float gain = Filter::Magnitude(std::exp2(4.0f * along - 2.0f), settings);
+      const juce::Point<float> point(along, 1.0f - std::min(gain, 1.0f));
+      i == 0 ? path.startNewSubPath(point) : path.lineTo(point);
+    }
+    DrawSketch(g, area, path);
+  };
+}
+
 Sketch Words(const juce::String& text) {
   return [=](juce::Graphics& g, juce::Rectangle<int> area) {
     g.setFont(look::Type());
@@ -264,6 +280,27 @@ Sketch Slide(bool joined) {
     path.lineTo(1.0f, 0.0f);
     DrawSketch(g, area, path);
   };
+}
+
+Key::Key(const juce::String& id, const juce::String& title, Sketch picture,
+         std::function<void()> action)
+    : Button(title), picture_(std::move(picture)) {
+  setComponentID(id);
+  setWantsKeyboardFocus(false);  // The host's keys may be playing notes.
+  onClick = std::move(action);
+}
+
+void Key::paintButton(juce::Graphics& g, bool highlighted, bool pressed) {
+  look::Place(g, parts_->Key(getWidth(), getHeight(), pressed), getLocalBounds());
+  g.setColour(highlighted ? look::kInk : look::kMuted);
+  picture_(g, getLocalBounds().translated(0, pressed ? 1 : 0));
+}
+
+void OpenMenu(juce::PopupMenu menu, Key& key) {
+  menu.showMenuAsync(juce::PopupMenu::Options()
+                         .withTargetComponent(key)
+                         .withParentComponent(key.getTopLevelComponent())
+                         .withMinimumWidth(key.getWidth()));
 }
 
 // One option, as a picture of it.
@@ -322,6 +359,46 @@ void Picker::Show(float value) {
       true, juce::dontSendNotification);
   repaint();
 }
+
+Dropdown::Dropdown(juce::RangedAudioParameter& parameter, int width, std::vector<Sketch> sketches)
+    : Control(parameter),
+      sketches_(std::move(sketches)),
+      attachment_(parameter, [this](float value) {
+        choice_ = static_cast<size_t>(juce::roundToInt(value));
+        repaint();
+      }) {
+  const auto id = parameter.getParameterID();
+  jassert(parameter.getAllValueStrings().size() == static_cast<int>(sketches_.size()));
+  setComponentID(id);
+  const auto picture = [this](juce::Graphics& g, juce::Rectangle<int> area) {
+    area.reduce(kGrid, 0);
+    look::DrawChevron(g, area.removeFromRight(2 * kGrid).toFloat().getCentre(), 0.0f);
+    g.setColour(look::kBlue);
+    sketches_[choice_](g, area);
+  };
+  key_ = std::make_unique<Key>(id + " menu", parameter.getName(32), picture,
+                               [this] { OpenMenu(Menu(), *key_); });
+  addAndMakeVisible(*key_);
+  setSize(width, kControlHeight);
+  attachment_.sendInitialUpdate();
+}
+
+Dropdown::~Dropdown() = default;
+
+juce::PopupMenu Dropdown::Menu() {
+  juce::PopupMenu menu;
+  const auto names = parameter_.getAllValueStrings();
+  for (int i = 0; i < names.size(); ++i)
+    // JUCE runs an action a moment after the click, when the editor may be gone.
+    menu.addItem(names[i], true, static_cast<size_t>(i) == choice_,
+                 [self = SafePointer<Dropdown>(this), i] {
+                   if (self != nullptr)
+                     self->attachment_.setValueAsCompleteGesture(static_cast<float>(i));
+                 });
+  return menu;
+}
+
+void Dropdown::resized() { key_->setBounds(Body()); }
 
 Section::Section(const juce::String& title, std::unique_ptr<juce::Component> handle,
                  std::vector<std::unique_ptr<Control>> controls)

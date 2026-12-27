@@ -3,7 +3,7 @@
 What the plug-ins share. [Moono](../../apps/moono/README.md) is the first to use it,
 and [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
-- **`dsp`**: oscillator, low-pass, envelope, LFO, smoothing, and the stack of held
+- **`dsp`**: oscillator, filter, drive, envelope, LFO, smoothing, and the stack of held
   keys. No allocation and no locks, so all of it can run on the audio thread.
 - **`routing`**: what can move what, and how the depths add up. Each synth supplies
   its own tables of sources and controls.
@@ -11,7 +11,7 @@ and [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
   which one a project came from. Uses JUCE.
 - **`plugin`**: `Instrument`, the side of a synth that faces the host, and parameters
   that read well, including one for every route. Uses JUCE.
-- **`ui`**: the editor. Knobs with their route marks, pickers, cards, source handles
+- **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards, source handles
   to drag, the preset bar, and the look they share. Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every synth has to pass.
 

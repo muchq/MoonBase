@@ -8,6 +8,7 @@
 #include <optional>
 #include <vector>
 
+#include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/ui/look.h"
 
@@ -163,16 +164,32 @@ class SourceHandle final : public juce::Component {
 using Sketch = std::function<void(juce::Graphics&, juce::Rectangle<int>)>;
 
 Sketch Cycles(Wave wave, float width, bool backwards = false);
+Sketch Response(FilterType type);
 Sketch Words(const juce::String& text);
 Sketch Steps();
 // One note sliding up to the next, joined to it or after a gap.
 Sketch Slide(bool joined);
 
+// A button that does one thing, with a picture on it.
+class Key final : public juce::Button {
+ public:
+  Key(const juce::String& id, const juce::String& title, Sketch picture,
+      std::function<void()> action);
+
+ private:
+  void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override;
+
+  const Sketch picture_;
+  const juce::SharedResourcePointer<look::Parts> parts_;
+};
+
+// Opens it beside `key`, inside the editor.
+void OpenMenu(juce::PopupMenu menu, Key& key);
+
 // Buttons for a parameter's choices, side by side.
 class Picker final : public Control {
  public:
   // Widths that suit what is on the buttons.
-  static constexpr int kSketch = 5 * look::kGrid;
   static constexpr int kWide = 6 * look::kGrid;
   static constexpr int kNumber = 4 * look::kGrid;
 
@@ -188,6 +205,25 @@ class Picker final : public Control {
 
   const int button_width_;
   std::vector<std::unique_ptr<Button>> buttons_;
+  juce::ParameterAttachment attachment_;
+};
+
+// A key with a picture of a parameter's choice, which opens a menu of them all.
+class Dropdown final : public Control {
+ public:
+  static constexpr int kWidth = 9 * look::kGrid;
+
+  Dropdown(juce::RangedAudioParameter& parameter, int width, std::vector<Sketch> sketches);
+  ~Dropdown() override;
+
+  juce::PopupMenu Menu();
+
+  void resized() override;
+
+ private:
+  const std::vector<Sketch> sketches_;
+  size_t choice_ = 0;
+  std::unique_ptr<Key> key_;
   juce::ParameterAttachment attachment_;
 };
 

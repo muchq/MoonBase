@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#include "domains/media/libs/audio/ui/controls.h"
+
 namespace audio {
 namespace {
 
@@ -17,28 +19,6 @@ juce::String Quoted(const juce::String& name) {
 }
 
 }  // namespace
-
-class PresetBar::Key final : public juce::Button {
- public:
-  using Picture = std::function<void(juce::Graphics&, juce::Rectangle<int>)>;
-
-  Key(const char* id, const char* title, Picture picture, std::function<void()> action)
-      : Button(title), picture_(std::move(picture)) {
-    setComponentID(id);
-    setWantsKeyboardFocus(false);  // The host's keys may be playing notes.
-    onClick = std::move(action);
-  }
-
- private:
-  void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override {
-    look::Place(g, parts_->Key(getWidth(), getHeight(), pressed), getLocalBounds());
-    g.setColour(highlighted ? look::kInk : look::kMuted);
-    picture_(g, getLocalBounds().translated(0, pressed ? 1 : 0));
-  }
-
-  const Picture picture_;
-  const juce::SharedResourcePointer<look::Parts> parts_;
-};
 
 PresetBar::PresetBar(Presets& presets) : presets_(presets) {
   setComponentID("presets");
@@ -65,12 +45,7 @@ PresetBar::PresetBar(Presets& presets) : presets_(presets) {
         g.setColour(look::kInk);
         write(g, name_->getButtonText(), area.withTrimmedLeft(kStep));
       },
-      [this] {
-        Menu().showMenuAsync(juce::PopupMenu::Options()
-                                 .withTargetComponent(*name_)
-                                 .withParentComponent(getTopLevelComponent())
-                                 .withMinimumWidth(kName));
-      });
+      [this] { OpenMenu(Menu(), *name_); });
 
   int x = 0;
   for (const auto& [key, width] : {std::pair{back_.get(), kStep},

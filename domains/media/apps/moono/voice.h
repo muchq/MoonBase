@@ -2,6 +2,7 @@
 #define DOMAINS_MEDIA_APPS_MOONO_VOICE_H
 
 #include "domains/media/apps/moono/patch.h"
+#include "domains/media/libs/audio/dsp/drive.h"
 #include "domains/media/libs/audio/dsp/envelope.h"
 #include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
@@ -10,7 +11,7 @@
 #include "domains/media/libs/audio/dsp/smoothing.h"
 #include "domains/media/libs/audio/routing/routing.h"
 
-// The synth engine: an oscillator and its sub, a low-pass filter and an envelope. No
+// The synth engine: an oscillator and its sub, a filter and an envelope. No
 // JUCE, no allocation and no locks, so any of it can run on the audio thread.
 namespace moono {
 
@@ -53,11 +54,14 @@ class Voice {
   audio::Smoothed tune_;
   audio::Smoothed cutoff_log2_;
   audio::Smoothed resonance_;
+  audio::Smoothed key_track_;
+  audio::Smoothed drive_gain_;
   audio::Smoothed pulse_width_;
   audio::Smoothed sub_level_;
   audio::Smoothed gain_;
   audio::Modulation<kSources, kRoutes> modulation_;
-  audio::LowPass filter_;
+  audio::Filter filter_;
+  audio::Drive drive_;
   audio::Envelope envelope_;
 };
 

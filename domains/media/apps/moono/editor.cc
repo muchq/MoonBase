@@ -13,7 +13,9 @@ namespace moono {
 namespace {
 
 using audio::Cycles;
+using audio::Dropdown;
 using audio::Picker;
+using audio::Response;
 using audio::Slide;
 using audio::SourceView;
 using audio::Steps;
@@ -160,7 +162,9 @@ class Scene final : public juce::Component, private juce::Timer {
     return Bank([this](float x) {
       const float hz = kLowHz * std::pow(kHighHz / kLowHz, x);
       const float db = juce::Decibels::gainToDecibels(
-          audio::LowPass::Magnitude(hz, drawn_.cutoff_hz, drawn_.resonance), -60.0f);
+          audio::Filter::Magnitude(
+              hz, {drawn_.filter_type, drawn_.filter_slope, drawn_.cutoff_hz, drawn_.resonance}),
+          -60.0f);
       return juce::jmap(juce::jlimit(-36.0f, 20.0f, db), -36.0f, 20.0f, 0.02f, 0.5f);
     });
   }
@@ -226,31 +230,37 @@ class Editor final : private HoldsArt, public audio::Editor {
         wave_(*state.getParameter(id::kWave), [this](float wave) { ShowWidthUse(wave); }) {
     auto oscillator = Knobs({id::kTune, id::kWidth});
     oscillator.insert(oscillator.begin(),
-                      Pick(id::kWave, Picker::kSketch,
+                      Drop(id::kWave, 11 * kGrid,
                            {Cycles(Wave::kSaw, 0.7f), Cycles(Wave::kPulse, 0.7f),
                             Cycles(Wave::kTriangle, 0.7f)}));
     auto sub = Knobs({id::kSubLevel});
     sub.insert(sub.begin(), Pick(id::kSubOctave, Picker::kNumber,
                                  {Words(juce::CharPointer_UTF8("\u22121")),
                                   Words(juce::CharPointer_UTF8("\u22122"))}));
-    sub.insert(sub.begin(), Pick(id::kSubShape, Picker::kSketch,
+    sub.insert(sub.begin(), Drop(id::kSubShape, 11 * kGrid,
                                  {Cycles(Wave::kPulse, 0.5f), Cycles(Wave::kTriangle, 0.5f),
                                   Cycles(Wave::kSine, 0.5f)}));
     auto glide = Knobs({id::kGlide});
     glide.push_back(Pick(id::kGlideMode, Picker::kWide, {Slide(true), Slide(false)}));
+    auto filter = Knobs({id::kCutoff, id::kResonance, id::kKeyTrack, id::kDrive});
+    filter.insert(filter.begin(), Drop(id::kFilterSlope, Dropdown::kWidth,
+                                       {Words("12"), Words("24"), Words("48")}));
+    filter.insert(filter.begin(),
+                  Drop(id::kFilterType, Dropdown::kWidth,
+                       {Response(FilterType::kLowPass), Response(FilterType::kHighPass),
+                        Response(FilterType::kBandPass), Response(FilterType::kNotch)}));
 
     auto lfo = Knobs({id::kRate});
     lfo.insert(lfo.begin(),
-               Pick(id::kShape, Picker::kWide,
+               Drop(id::kShape, 16 * kGrid,
                     {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
                      Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}));
 
-    // The sound's path, then what moves it.
     AddRow(Titled("Oscillator", std::move(oscillator)), Titled("Sub", std::move(sub)),
-           Titled("Filter", Knobs({id::kCutoff, id::kResonance})),
+           Titled("Glide", std::move(glide)), Moving(kLfo.index, std::move(lfo)));
+    AddRow(Titled("Filter", std::move(filter)),
+           Moving(kEnvelope.index, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease})),
            Titled("Output", Knobs({id::kLevel})));
-    AddRow(Titled("Glide", std::move(glide)), Moving(kLfo.index, std::move(lfo)),
-           Moving(kEnvelope.index, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease})));
     wave_.sendInitialUpdate();
     Finish(scene_);
   }

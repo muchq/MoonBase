@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
 #include <cmath>
 
 #include "domains/media/apps/moono/parameters.h"
@@ -49,13 +50,13 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
   juce::StringArray ids;
   for (auto* parameter : plugin->getParameters())
     ids.add(dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID());
-  EXPECT_EQ(
-      ids.joinIntoString(" "),
-      "wave tune width sub_shape sub_octave sub_level glide glide_mode cutoff resonance rate shape "
-      "attack decay sustain release level "
-      "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level lfo_sub_level "
-      "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level "
-      "envelope_sub_level");
+  EXPECT_EQ(ids.joinIntoString(" "),
+            "wave tune width sub_shape sub_octave sub_level glide glide_mode "
+            "filter_type filter_slope cutoff resonance filter_key_track filter_drive rate shape "
+            "attack decay sustain release level "
+            "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level lfo_sub_level "
+            "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level "
+            "envelope_sub_level");
 }
 
 // An Audio Unit numbers its parameters in the order of their versions, so one
@@ -64,7 +65,8 @@ TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
     const bool later = id.contains("sub_") || id == "glide_mode";
-    EXPECT_EQ(parameter->getVersionHint(), id == "shape" ? 3 : later ? 2 : 1) << id;
+    const int version = id.startsWith("filter_") ? 4 : id == "shape" ? 3 : later ? 2 : 1;
+    EXPECT_EQ(parameter->getVersionHint(), version) << id;
   }
 }
 
@@ -73,8 +75,9 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   plugin->getStateInformation(saved);
   const auto xml =
       juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
-  for (const char* id : {"sub_shape", "sub_octave", "sub_level", "glide_mode", "lfo_sub_level",
-                         "envelope_sub_level", "shape"}) {
+  for (const char* id :
+       {"sub_shape", "sub_octave", "sub_level", "glide_mode", "lfo_sub_level", "envelope_sub_level",
+        "shape", "filter_type", "filter_slope", "filter_key_track", "filter_drive"}) {
     auto* parameter = xml->getChildByAttribute("id", id);
     ASSERT_NE(parameter, nullptr) << id;
     xml->removeChildElement(parameter, true);
@@ -87,6 +90,10 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   EXPECT_EQ(Parameter("envelope_sub_level").getCurrentValueAsText(), "0%");
   EXPECT_EQ(Parameter("glide_mode").getCurrentValueAsText(), "Legato");
   EXPECT_EQ(Parameter("shape").getCurrentValueAsText(), "Triangle");
+  EXPECT_EQ(Parameter("filter_type").getCurrentValueAsText(), "Low-pass");
+  EXPECT_EQ(Parameter("filter_slope").getCurrentValueAsText(), "12 dB/oct");
+  EXPECT_EQ(Parameter("filter_key_track").getCurrentValueAsText(), "0%");
+  EXPECT_EQ(Parameter("filter_drive").getCurrentValueAsText(), "0.0 dB");
 }
 
 TEST_F(ProcessorTest, PortamentoCanBeAutomated) {
@@ -133,8 +140,12 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   set(id::kSubShape, 2);
   set(id::kSubOctave, 1);
   set(id::kSubLevel, 0.35f);
+  set(id::kFilterType, 2);
+  set(id::kFilterSlope, 1);
   set(id::kCutoff, 300);
   set(id::kResonance, 0.2f);
+  set(id::kKeyTrack, 0.45f);
+  set(id::kDrive, 9);
   set(id::kTune, -5);
   set(id::kWidth, 0.8f);
   set(id::kRate, 4);
@@ -154,8 +165,12 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   EXPECT_EQ(patch.sub_wave, Wave::kSine);
   EXPECT_EQ(patch.sub_octave, 2);
   EXPECT_NEAR(patch.sub_level, 0.35f, 1e-3f);
+  EXPECT_EQ(patch.filter_type, FilterType::kBandPass);
+  EXPECT_EQ(patch.filter_slope, FilterSlope::k24);
   EXPECT_NEAR(patch.cutoff_hz, 300, 0.1f);
   EXPECT_NEAR(patch.resonance, 0.2f, 1e-3f);
+  EXPECT_NEAR(patch.key_track, 0.45f, 1e-3f);
+  EXPECT_NEAR(patch.drive_db, 9, 1e-3f);
   EXPECT_NEAR(patch.tune_semitones, -5, 1e-3f);
   EXPECT_NEAR(patch.pulse_width, 0.8f, 1e-3f);
   EXPECT_NEAR(patch.lfo_hz, 4, 1e-3f);
@@ -187,6 +202,12 @@ TEST_F(ProcessorTest, ValuesReadInTheirUnits) {
   EXPECT_EQ(reads("wave", 1), "Pulse");
   EXPECT_EQ(reads("sub_shape", 0), "Square");
   EXPECT_EQ(reads("shape", 4), "Sample & Hold");
+  for (int i = 0; i < 4; ++i)
+    EXPECT_EQ(reads("filter_type", static_cast<float>(i)),
+              (std::array{"Low-pass", "High-pass", "Band-pass", "Notch"}[static_cast<size_t>(i)]));
+  for (int i = 0; i < 3; ++i)
+    EXPECT_EQ(reads("filter_slope", static_cast<float>(i)),
+              (std::array{"12 dB/oct", "24 dB/oct", "48 dB/oct"}[static_cast<size_t>(i)]));
   EXPECT_EQ(reads("sub_octave", 1), "-2 oct");
   EXPECT_EQ(reads("sub_level", 0.4f), "40%");
   EXPECT_EQ(reads("glide_mode", 1), "Always");

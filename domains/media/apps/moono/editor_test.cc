@@ -26,7 +26,8 @@ using audio::testing::EditorTest;
 
 TEST_F(EditorTest, TheSceneFollowsTheSound) {
   auto& scene = Find("scene");
-  for (const char* id : {"cutoff", "resonance", "attack", "decay", "sustain", "release"}) {
+  for (const char* id : {"filter_type", "filter_slope", "cutoff", "resonance", "attack", "decay",
+                         "sustain", "release"}) {
     const auto before = Picture(scene);
     auto& parameter = Parameter(id);
     parameter.setValueNotifyingHost(parameter.getValue() > 0.5f ? 0.1f : 0.9f);
@@ -156,11 +157,7 @@ class PresetBarTest : public EditorTest {
   }
   // The menu's lines, with what each is ticked or able to do.
   std::vector<juce::PopupMenu::Item> Menu() const {
-    std::vector<juce::PopupMenu::Item> items;
-    const auto menu = Find<PresetBar>("presets").Menu();
-    for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
-      items.push_back(each.getItem());
-    return items;
+    return Items(Find<PresetBar>("presets").Menu());
   }
   juce::PopupMenu::Item Line(const juce::String& text) const {
     for (const auto& item : Menu())
@@ -323,14 +320,15 @@ TEST_F(PresetBarTest, TheNameOpensTheMenuInsideTheWindow) {
 // The visual language, as README.md states it.
 
 TEST_F(EditorTest, BothRowsFillTheWidth) {
-  for (const char* last : {"level", "release"}) {
+  for (const char* last : {"rate", "level"}) {
     auto& card = *Find(last).getParentComponent()->getParentComponent();
     EXPECT_EQ(card.getRight(), editor->getWidth() - 2 * look::kGrid) << last;
   }
 }
 
 TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
-  for (const char* id : {"glide", "sub_level", "rate", "attack", "decay", "sustain", "release"}) {
+  for (const char* id : {"glide", "sub_level", "filter_key_track", "filter_drive", "rate", "attack",
+                         "decay", "sustain", "release"}) {
     auto& knob = Find(id);
     Parameter(id).setValueNotifyingHost(0.0f);
     EXPECT_EQ(Pixels(Picture(knob), look::kBlue), 0) << id;
@@ -338,10 +336,7 @@ TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
     EXPECT_GT(Pixels(Picture(knob), look::kBlue), 100) << id;
   }
   for (const auto& [parameter, names] :
-       {std::pair{"wave", juce::StringArray{"Saw", "Pulse", "Triangle"}},
-        {"sub_shape", {"Square", "Triangle", "Sine"}},
-        {"sub_octave", {"-1 oct", "-2 oct"}},
-        {"shape", {"Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"}},
+       {std::pair{"sub_octave", juce::StringArray{"-1 oct", "-2 oct"}},
         {"glide_mode", {"Legato", "Always"}}}) {
     for (const auto& name : names) {
       auto& button = Choice(parameter, name);
@@ -355,7 +350,7 @@ TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
 }
 
 TEST_F(EditorTest, ARoutedKnobShowsHowFarEachSourceMovesIt) {
-  Choice("wave", "Pulse").setToggleState(true, juce::sendNotificationSync);
+  Parameter("wave").setValueNotifyingHost(0.5f);  // Pulse.
   for (const auto& [source, colour] :
        {std::pair{"lfo_", kLfoColour}, {"envelope_", kEnvelopeColour}}) {
     for (const juce::String id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"}) {
@@ -413,6 +408,41 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   EXPECT_EQ(reads("envelope_sub_level"), "+50%");
 }
 
+TEST_F(EditorTest, ADropdownShowsItsChoiceInBlue) {
+  for (const char* id : {"wave", "sub_shape", "filter_type", "filter_slope", "shape"}) {
+    auto& choice = dynamic_cast<juce::AudioParameterChoice&>(Parameter(id));
+    auto& key = Find(juce::String(id) + " menu");
+    std::vector<juce::Image> pictures;
+    for (int i = 0; i < choice.choices.size(); ++i) {
+      choice = i;
+      pictures.push_back(Picture(key));
+      EXPECT_GT(Pixels(pictures.back(), look::kBlue), 10) << id << " " << i;
+      for (int before = 0; before < i; ++before)
+        EXPECT_FALSE(Same(pictures[static_cast<size_t>(before)], pictures.back()))
+            << id << " " << before << " and " << i;
+    }
+  }
+}
+
+TEST_F(EditorTest, ADropdownOpensItsMenuInsideTheWindow) {
+  if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+    GTEST_SKIP() << "JUCE needs a screen to place a menu: run this under xvfb-run";
+  for (const char* id : {"wave", "sub_shape", "filter_type", "filter_slope", "shape"}) {
+    Close();  // With the last menu.
+    editor.reset(plugin->createEditorAndMakeActive());
+    const auto count = editor->getNumChildComponents();
+    Find<juce::Button>(juce::String(id) + " menu").onClick();
+    ASSERT_EQ(editor->getNumChildComponents(), count + 1) << id;
+    const auto menu = editor->getChildComponent(count)->getBounds();
+    EXPECT_TRUE(editor->getLocalBounds().contains(menu)) << id << " " << menu.toString();
+    if (const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
+      juce::FileOutputStream out(juce::File(dir).getChildFile(juce::String(id) + ".png"));
+      EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
+    }
+    juce::PopupMenu::dismissAllActiveMenus();
+  }
+}
+
 // How far the least gray pixel is from gray, out of 255.
 int Colourfulness(const juce::Image& image) {
   int most = 0;
@@ -432,8 +462,8 @@ TEST_F(EditorTest, WidthSaysWhenItDoesNothing) {
     const auto image = Picture(column, 2.0f);
     return std::pair(Pixels(image, look::kBlue), Pixels(image, kLfoColour));
   };
-  for (const char* wave : {"Saw", "Triangle"}) {
-    Choice("wave", wave).setToggleState(true, juce::sendNotificationSync);
+  for (float wave : {0.0f, 1.0f}) {  // Saw and triangle.
+    Parameter("wave").setValueNotifyingHost(wave);
     const auto idle = Picture(column);
     EXPECT_LT(Colourfulness(idle), 40) << wave;
     Parameter("width").setValueNotifyingHost(0.9f);  // It can still be set.
@@ -441,7 +471,7 @@ TEST_F(EditorTest, WidthSaysWhenItDoesNothing) {
     Parameter("width").setValueNotifyingHost(0.4f);
   }
   const float depth = Value("lfo_width");
-  Choice("wave", "Pulse").setToggleState(true, juce::sendNotificationSync);
+  Parameter("wave").setValueNotifyingHost(0.5f);  // Pulse.
   EXPECT_GT(vivid().first, 100);
   EXPECT_GT(vivid().second, 100);
   EXPECT_EQ(Value("lfo_width"), depth);
@@ -501,7 +531,7 @@ TEST_F(EditorTest, AMarkIsEasyToHit) {
 
 // What a new player should be able to do without the README.
 TEST_F(EditorTest, AddingInvertingAndRemovingVibratoLeavesPwmAlone) {
-  Choice("wave", "Pulse").setToggleState(true, juce::sendNotificationSync);
+  Parameter("wave").setValueNotifyingHost(0.5f);  // Pulse.
   const float pwm = Value("lfo_width");
   EXPECT_GT(pwm, 0.1f);
   DragSource("LFO", Find("tune"));
@@ -531,7 +561,7 @@ TEST_F(EditorTest, DroppingASourceAgainKeepsItsDepth) {
 TEST_F(EditorTest, DroppingASourceElsewhereDoesNothing) {
   juce::MemoryBlock before, after;
   plugin->getStateInformation(before);
-  for (const char* id : {"attack", "glide", "scene", "wave Saw"}) DragSource("LFO", Find(id));
+  for (const char* id : {"attack", "glide", "scene", "wave"}) DragSource("LFO", Find(id));
   plugin->getStateInformation(after);
   EXPECT_EQ(before, after);
 }
@@ -710,8 +740,12 @@ TEST_F(EditorTest, WritesPictures) {
                                   {"envelope_sub_level", 0.3f},
                                   {"glide", 0.4f},
                                   {"glide_mode", 1.0f},
+                                  {"filter_type", 0.667f},
+                                  {"filter_slope", 0.5f},
                                   {"cutoff", 0.45f},
                                   {"resonance", 0.8f},
+                                  {"filter_key_track", 0.5f},
+                                  {"filter_drive", 0.4f},
                                   {"rate", 0.6f},
                                   {"attack", 0.6f},
                                   {"sustain", 0.9f},
