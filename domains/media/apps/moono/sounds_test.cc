@@ -12,8 +12,9 @@
 #include <string>
 #include <vector>
 
+#include "domains/media/apps/moono/factory_sounds.h"
 #include "domains/media/apps/moono/parameters.h"
-#include "domains/media/apps/moono/presets.h"
+#include "domains/media/libs/audio/presets/presets.h"
 
 namespace moono {
 namespace {
@@ -59,7 +60,7 @@ TEST(SoundsTest, EverySoundIsAsRecorded) {
   const juce::ScopedJuceInitialiser_GUI juce;
   juce::AudioProcessorGraph host;
   juce::AudioProcessorValueTreeState state(host, nullptr, "Moono", CreateParameters());
-  Presets presets(state, juce::File("/nonexistent"));
+  audio::Presets presets(state, FactorySounds(), juce::File("/nonexistent"));
   const auto recorded = Recorded();
   const std::string outputs = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
   std::ofstream recording(outputs + "/sounds.s16", std::ios::binary);

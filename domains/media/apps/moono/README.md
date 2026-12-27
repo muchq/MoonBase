@@ -85,7 +85,7 @@ of the built-in ones and yours.
 - **Deleting** moves the file to a `Deleted` folder beside the rest.
 - Stepping to another preset drops any changes you haven't saved.
 
-`presets.cc` has the built-in sounds, as differences from the defaults.
+`factory_sounds.cc` has the built-in sounds, as differences from the defaults.
 
 ## Visual language
 

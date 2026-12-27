@@ -1,12 +1,12 @@
-#ifndef DOMAINS_MEDIA_APPS_MOONO_PRESETS_H
-#define DOMAINS_MEDIA_APPS_MOONO_PRESETS_H
+#ifndef DOMAINS_MEDIA_LIBS_AUDIO_PRESETS_PRESETS_H
+#define DOMAINS_MEDIA_LIBS_AUDIO_PRESETS_PRESETS_H
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
 #include <vector>
 
-namespace moono {
+namespace audio {
 
 struct Preset {
   juce::String name;
@@ -15,22 +15,38 @@ struct Preset {
   bool operator==(const Preset&) const = default;
 };
 
+struct Setting {
+  const char* id;
+  float value;  // In the parameter's own units, or a choice's place in its list.
+};
+
+struct FactorySound {
+  const char* name;
+  std::vector<Setting> settings;  // The rest are at their defaults.
+};
+
 // Saved sounds: the ones built in, and the player's own, a file each. Knows
 // which was loaded last, and whether the sound has changed since.
 //
 // Reads and writes files, so never call it on the audio thread. A host may save
 // or restore a session on any other.
+//
+// The type of `state` is the plug-in's name for all of this: in its projects, in
+// its files and their extension, and for its folder. So it can never change.
 class Presets {
  public:
-  static constexpr char kExtension[] = ".moono";
   // A preset of the player's by this name is what a new instance opens with.
   static constexpr char kDefault[] = "Default";
 
   enum class Saved { kYes, kNoName, kExists, kFailed };
 
-  Presets(juce::AudioProcessorValueTreeState& state, const juce::File& folder);
+  // A new instance without a preset of its own opens with the first of `factory`,
+  // which should be the defaults.
+  Presets(juce::AudioProcessorValueTreeState& state, const std::vector<FactorySound>& factory,
+          const juce::File& folder);
 
-  static juce::File DefaultFolder();
+  // Where a plug-in of this name keeps the player's.
+  static juce::File DefaultFolder(const juce::String& plugin);
   const juce::File& folder() const { return folder_; }
 
   // The built-in ones, then the player's by name, as the folder is now.
@@ -67,12 +83,14 @@ class Presets {
   juce::File FileOf(const juce::String& name) const;
 
   juce::AudioProcessorValueTreeState& state_;
+  const std::vector<FactorySound>& factory_;
   const juce::File folder_;
+  const juce::String extension_;
   juce::CriticalSection lock_;  // Of what follows.
   Preset current_;
   std::vector<float> loaded_;  // The sound as loaded, or nothing if it isn't known.
 };
 
-}  // namespace moono
+}  // namespace audio
 
 #endif
