@@ -1,10 +1,11 @@
-#include "domains/media/apps/monosynth/voice.h"
+#include "domains/media/apps/moono/voice.h"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
-namespace monosynth {
+namespace moono {
 namespace {
 
 constexpr float kPi = std::numbers::pi_v<float>;
@@ -20,47 +21,58 @@ float Approach(float seconds, float remaining, float sample_rate) {
 // The filter's damping: 2 is no peak, 0 would ring forever.
 float Damping(float resonance) { return 2.0f - 1.9f * std::clamp(resonance, 0.0f, 1.0f); }
 
-// PolyBLEP: the difference between a hard step and a band-limited one, for a
-// waveform that jumps by -2 at phase 0.
-float StepCorrection(float phase, float increment) {
-  if (phase < increment) {
-    const float t = phase / increment - 1.0f;
-    return t * t;
-  }
-  if (phase > 1.0f - increment) {
-    const float t = (phase - 1.0f) / increment + 1.0f;
-    return -t * t;
-  }
-  return 0.0f;
-}
-
-float Oscillate(Wave wave, float phase, float increment) {
-  const float naive = WaveShape(wave, phase);
-  switch (wave) {
-    case Wave::kSaw:
-      return naive + StepCorrection(phase, increment);
-    case Wave::kSquare: {
-      const float half = phase < 0.5f ? phase + 0.5f : phase - 0.5f;
-      return naive - StepCorrection(phase, increment) + StepCorrection(half, increment);
-    }
-    case Wave::kTriangle:
-      return naive;  // No jumps, so its aliasing is already faint.
-  }
-  return naive;
+// The LFO: a triangle between -1 and 1 that starts from 0, going up.
+float Swing(float phase) {
+  return WaveShape(Wave::kTriangle, phase < 0.75f ? phase + 0.25f : phase - 0.75f, 0.5f);
 }
 
 }  // namespace
 
-float WaveShape(Wave wave, float phase) {
+float WaveShape(Wave wave, double phase, float width) {
+  const auto rounded = static_cast<float>(phase);
   switch (wave) {
     case Wave::kSaw:
-      return 2.0f * phase - 1.0f;
-    case Wave::kSquare:
-      return phase < 0.5f ? 1.0f : -1.0f;
+      return 2.0f * rounded - 1.0f;
+    case Wave::kPulse:  // Rounding could take the phase over the width.
+      return phase < static_cast<double>(width) ? 1.0f : -1.0f;
     case Wave::kTriangle:
-      return 1.0f - 4.0f * std::abs(phase - 0.5f);
+      return 1.0f - 4.0f * std::abs(rounded - 0.5f);
   }
   return 0.0f;
+}
+
+void Oscillator::Reset() { *this = {}; }
+
+void Oscillator::Step(float height, float ago) {
+  // PolyBLEP: the difference between a hard step and a band-limited one, on the
+  // samples either side of it.
+  held_ += height / 2.0f * ago * ago;
+  correction_ -= height / 2.0f * (1.0f - ago) * (1.0f - ago);
+}
+
+float Oscillator::Next(Wave wave, float increment, float width) {
+  correction_ = 0.0f;
+  const double end = phase_ + static_cast<double>(increment);
+  if (wave == Wave::kPulse) {
+    // The pulse is high while the phase is behind the width. Both move, so
+    // either can overtake the other, anywhere between two samples.
+    const auto before = static_cast<float>(phase_ - static_cast<double>(width_));
+    const auto after = static_cast<float>(end - static_cast<double>(width));
+    if ((before < 0.0f) != (after < 0.0f))
+      Step(before < 0.0f ? -2.0f : 2.0f, after / (after - before));
+  }
+  phase_ = end;
+  width_ = width;
+  if (end >= 1.0) {
+    phase_ -= 1.0;
+    const float ago = static_cast<float>(phase_) / increment;
+    if (wave == Wave::kSaw) Step(-2.0f, ago);
+    if (wave == Wave::kPulse) Step(2.0f, ago);
+  }
+  // A pulse that isn't even has an average. Taking it off keeps notes from
+  // thumping.
+  const float average = wave == Wave::kPulse ? 2.0f * width - 1.0f : 0.0f;
+  return std::exchange(held_, WaveShape(wave, phase_, width) - average + correction_);
 }
 
 void LowPass::Reset() { band_ = low_ = 0.0f; }
@@ -140,7 +152,7 @@ void Voice::NoteOn(int note, float velocity) {
   if (legato) return;
   glide_ = 0.0f;
   if (idle()) {
-    phase_ = 0.0f;
+    oscillator_.Reset();
     filter_.Reset();
     snap_controls_ = true;
   }
@@ -168,33 +180,57 @@ void Voice::Silence() {
   envelope_.Reset();
 }
 
+const Depths& SmoothedDepths::Next(const Depths& target, float coefficient) {
+  for (const auto depth : {&Depths::tune_semitones, &Depths::pulse_width, &Depths::cutoff_octaves,
+                           &Depths::resonance, &Depths::level_db})
+    value_.*depth += coefficient * (target.*depth - value_.*depth);
+  return value_;
+}
+
 float Voice::Next(const Patch& patch) {
+  lfo_phase_ += static_cast<double>(patch.lfo_hz) / static_cast<double>(sample_rate_);
+  if (lfo_phase_ >= 1.0) lfo_phase_ -= 1.0;
   if (idle()) return 0.0f;
 
   const float cutoff_log2 = std::log2(patch.cutoff_hz);
   const float gain = patch.level * velocity_;
   if (snap_controls_) {
     snap_controls_ = false;
+    tune_.Snap(patch.tune_semitones);
+    pulse_width_.Snap(patch.pulse_width);
     cutoff_log2_.Snap(cutoff_log2);
     resonance_.Snap(patch.resonance);
-    sweep_octaves_.Snap(patch.sweep_octaves);
     gain_.Snap(gain);
+    lfo_depths_.Snap(patch.lfo);
+    envelope_depths_.Snap(patch.envelope);
   }
 
-  glide_ -= Approach(patch.glide_s, 0.01f, sample_rate_) * glide_;
-  const float hz = 440.0f * std::exp2((pitch_ + glide_ + bend_semitones_ - 69.0f) / 12.0f);
-  const float increment = std::min(hz / sample_rate_, 0.5f);
-  const float raw = Oscillate(patch.wave, phase_, increment);
-  phase_ += increment;
-  if (phase_ >= 1.0f) phase_ -= 1.0f;
-
   const float envelope = envelope_.Next(patch, sample_rate_);
-  const float cutoff = std::exp2(cutoff_log2_.Next(cutoff_log2, smoothing_) +
-                                 envelope * sweep_octaves_.Next(patch.sweep_octaves, smoothing_));
+  const float lfo = Swing(lfo_phase());
+  const Depths& by_lfo = lfo_depths_.Next(patch.lfo, smoothing_);
+  const Depths& by_envelope = envelope_depths_.Next(patch.envelope, smoothing_);
+  const auto moved = [&](float Depths::*depth) {
+    return lfo * by_lfo.*depth + envelope * by_envelope.*depth;
+  };
+
+  glide_ -= Approach(patch.glide_s, 0.01f, sample_rate_) * glide_;
+  const float note = pitch_ + glide_ + bend_semitones_ +
+                     tune_.Next(patch.tune_semitones, smoothing_) + moved(&Depths::tune_semitones);
+  const float increment = std::min(440.0f * std::exp2((note - 69.0f) / 12.0f) / sample_rate_, 0.5f);
+  const float width = std::clamp(
+      pulse_width_.Next(patch.pulse_width, smoothing_) + moved(&Depths::pulse_width), 0.5f, 0.95f);
+  const float raw = oscillator_.Next(patch.wave, increment, width);
+
+  const float cutoff =
+      std::exp2(cutoff_log2_.Next(cutoff_log2, smoothing_) + moved(&Depths::cutoff_octaves));
+  // LowPass holds both to its own range.
   const float filtered = filter_.Process(
-      raw, std::min(cutoff, 20000.0f), resonance_.Next(patch.resonance, smoothing_), sample_rate_);
+      raw, std::min(cutoff, 20000.0f),
+      resonance_.Next(patch.resonance, smoothing_) + moved(&Depths::resonance), sample_rate_);
+  const float loudness = std::min(
+      gain_.Next(gain, smoothing_) * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
   // tanh bounds the resonant peak, which can reach 20 dB.
-  return std::tanh(filtered) * envelope * gain_.Next(gain, smoothing_);
+  return std::tanh(filtered) * envelope * loudness;
 }
 
-}  // namespace monosynth
+}  // namespace moono

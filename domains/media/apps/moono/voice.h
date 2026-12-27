@@ -1,33 +1,70 @@
-#ifndef DOMAINS_MEDIA_APPS_MONOSYNTH_VOICE_H
-#define DOMAINS_MEDIA_APPS_MONOSYNTH_VOICE_H
+#ifndef DOMAINS_MEDIA_APPS_MOONO_VOICE_H
+#define DOMAINS_MEDIA_APPS_MOONO_VOICE_H
 
 #include <array>
 #include <cstdint>
 
 // The synth engine: one oscillator, a low-pass filter and an envelope. No
 // JUCE, no allocation and no locks, so any of it can run on the audio thread.
-namespace monosynth {
+namespace moono {
 
-enum class Wave : std::uint8_t { kSaw, kSquare, kTriangle };
+enum class Wave : std::uint8_t { kSaw, kPulse, kTriangle };
+
+// How far one source moves each control it can reach, at full swing. Zero is
+// not routed, and a negative depth moves the other way.
+struct Depths {
+  float tune_semitones = 0.0f;
+  float pulse_width = 0.0f;
+  float cutoff_octaves = 0.0f;
+  float resonance = 0.0f;
+  float level_db = 0.0f;
+
+  bool operator==(const Depths&) const = default;
+};
 
 // Everything a player can set, in the units the engine uses.
 struct Patch {
   Wave wave = Wave::kSaw;
+  float tune_semitones = 0.0f;
+  float pulse_width = 0.7f;  // The high part of the cycle, 0.5..0.95.
   float glide_s = 0.0f;
   float cutoff_hz = 1200.0f;
-  float resonance = 0.25f;     // 0..1
-  float sweep_octaves = 2.0f;  // How far the envelope opens the filter.
+  float resonance = 0.25f;  // 0..1
   float attack_s = 0.005f;
   float decay_s = 0.3f;
   float sustain = 0.6f;  // 0..1
   float release_s = 0.2f;
   float level = 0.5f;  // Linear gain, 0..1.
+  float lfo_hz = 0.6f;
+  // The LFO swings each way from where a control is set. The envelope moves it
+  // one way, and always shapes the loudness as well.
+  Depths lfo{.pulse_width = 0.2f};
+  Depths envelope{.cutoff_octaves = 2.0f};
 
   bool operator==(const Patch&) const = default;
 };
 
-// One cycle of `wave` at phase [0, 1), without band-limiting.
-float WaveShape(Wave wave, float phase);
+// One cycle of `wave` at phase [0, 1), without band-limiting. `width` is the
+// high part of a pulse.
+float WaveShape(Wave wave, double phase, float width);
+
+// Makes a wave without the aliasing its jumps would add. It runs one sample
+// behind, since smoothing a jump also changes the sample before it.
+class Oscillator {
+ public:
+  void Reset();
+  // Moves on by `increment` of a cycle, up to half, with the pulse now `width`.
+  float Next(Wave wave, float increment, float width);
+
+ private:
+  // Smooths a jump of `height`, `ago` of a sample before now.
+  void Step(float height, float ago);
+
+  double phase_ = 0.0;  // A float drifts on low notes.
+  float width_ = 0.5f;
+  float held_ = 0.0f;  // The sample before this one, to be returned next.
+  float correction_ = 0.0f;
+};
 
 // Two-pole state-variable low-pass.
 class LowPass {
@@ -67,6 +104,16 @@ class Smoothed {
   float value_ = 0.0f;
 };
 
+// Every depth of one source, each smoothed.
+class SmoothedDepths {
+ public:
+  void Snap(const Depths& depths) { value_ = depths; }
+  const Depths& Next(const Depths& target, float coefficient);
+
+ private:
+  Depths value_;
+};
+
 // Plays the most recent held note. Releasing it returns to the one before.
 // Overlapping notes are legato: the pitch glides and the envelope carries on.
 class Voice {
@@ -78,9 +125,12 @@ class Voice {
   void Silence();
   void Bend(float semitones) { bend_semitones_ = semitones; }
 
-  // The next sample, always within +/- patch.level once the level settles.
+  // The next sample, always within +/- 1.
   float Next(const Patch& patch);
   bool idle() const { return envelope_.idle(); }
+
+  // Where the LFO is in its cycle, 0..1. It runs whether or not a note plays.
+  float lfo_phase() const { return static_cast<float>(lfo_phase_); }
 
  private:
   void GlideTo(int note);
@@ -95,16 +145,20 @@ class Voice {
   float bend_semitones_ = 0.0f;
   float velocity_ = 0.0f;
 
-  float phase_ = 0.0f;
+  Oscillator oscillator_;
+  double lfo_phase_ = 0.0;  // A float loses time at slow rates.
   bool snap_controls_ = true;
+  Smoothed tune_;
   Smoothed cutoff_log2_;
   Smoothed resonance_;
-  Smoothed sweep_octaves_;
+  Smoothed pulse_width_;
   Smoothed gain_;
+  SmoothedDepths lfo_depths_;
+  SmoothedDepths envelope_depths_;
   LowPass filter_;
   Envelope envelope_;
 };
 
-}  // namespace monosynth
+}  // namespace moono
 
 #endif
