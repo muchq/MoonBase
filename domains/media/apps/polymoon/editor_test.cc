@@ -110,7 +110,7 @@ TEST_F(EditorTest, EachOfThreeSourcesShowsOnAKnob) {
       {"envelope_", audio::kEnvelopeColour},
       {"envelope_2_", audio::kSecondEnvelopeColour}};
   for (const char* id : {"tune", "width", "level_1", "interval", "level_2", "cutoff", "resonance",
-                         "level", "spread"}) {
+                         "level", "spread", "stereo"}) {
     for (const auto& source : sources) Parameter(source.first + id).setValueNotifyingHost(0.5f);
     Parameter(id).setValueNotifyingHost(0.5f);
     for (const auto& source : sources) Parameter(source.first + id).setValueNotifyingHost(0.85f);
@@ -151,6 +151,7 @@ TEST_F(EditorTest, Pictures) {
   DragSource("Envelope 1", Find("cutoff"));
   DragSource("Envelope 1", Find("level_2"));
   DragSource("Envelope 2", Find("spread"));
+  Parameter("stereo").setValueNotifyingHost(0.4f);
   save("chord.png");
 }
 

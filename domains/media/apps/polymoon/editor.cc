@@ -58,7 +58,7 @@ class Editor final : private HoldsArt, public audio::Editor {
                            With(Drop(id::kFilterSlope, Dropdown::kWidth,
                                      {Words("12"), Words("24"), Words("48")}),
                                 Knobs({id::kCutoff, id::kResonance, id::kKeyTrack, id::kDrive}))))),
-        Titled("Output", Knobs({id::kLevel, id::kSpread, id::kVelocity})));
+        Titled("Output", Knobs({id::kLevel, id::kSpread, id::kStereo, id::kVelocity})));
     AddRow(Moving(kLfo.index,
                   With(Drop(id::kShape, 16 * kGrid,
                             {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),

@@ -415,6 +415,107 @@ TEST_F(SpreadTest, EachNoteMovesItsOwn) {
   EXPECT_GT(std::abs(Side(patch, 64)), 0.05f);
 }
 
+class StereoTest : public SpreadTest {
+ protected:
+  // A fifth between the oscillators, to tell them by, and too quiet to distort.
+  static Patch Fifth(float stereo) {
+    Patch patch = Plain();
+    patch.interval_semitones = 7.0f;
+    patch.first_level = patch.second_level = 0.1f;
+    patch.level = 1.0f;
+    patch.stereo = stereo;
+    return patch;
+  }
+};
+
+TEST_F(StereoTest, ItMovesTheOscillatorsOfOneNoteApart) {
+  synth.NoteOn(60, 1.0f);
+  Render(Fifth(0.0f), 0.1f);
+  EXPECT_NEAR(Side(Fifth(0.0f), 60), 0.0f, 0.001f);
+  EXPECT_NEAR(Side(Fifth(0.0f), 67), 0.0f, 0.001f);
+  Render(Fifth(0.4f), 0.2f);
+  EXPECT_NEAR(Side(Fifth(0.4f), 60), -0.21f, 0.02f);
+  EXPECT_NEAR(Side(Fifth(0.4f), 67), 0.21f, 0.02f);
+  Render(Fifth(1.0f), 0.2f);
+  EXPECT_LT(Side(Fifth(1.0f), 60), -0.95f);
+  EXPECT_GT(Side(Fifth(1.0f), 67), 0.95f);
+}
+
+TEST_F(StereoTest, ItMakesNothingLouder) {
+  const auto power = [&](const Patch& patch, float note) {
+    return std::hypot(Loudness(patch, note), Loudness(patch, note, &Frame::right));
+  };
+  synth.NoteOn(60, 1.0f);
+  Render(Fifth(0.0f), 0.1f);
+  for (float note : {60.0f, 67.0f}) {
+    Synth before = synth;
+    const float middle = power(Fifth(0.0f), note);
+    Render(Fifth(1.0f), 0.2f);
+    EXPECT_NEAR(power(Fifth(1.0f), note), middle, 0.03f * middle) << note;
+    synth = before;
+  }
+}
+
+TEST_F(StereoTest, DistortingDoesNotNarrowIt) {
+  Patch patch = Fifth(1.0f);
+  patch.first_level = 1.0f;
+  patch.cutoff_hz = Hz(60);  // The first oscillator peaks far beyond the limit.
+  patch.resonance = 1.0f;
+  synth.NoteOn(60, 1.0f);
+  Render(patch, 0.3f);
+  EXPECT_LT(Side(patch, 60), -0.95f);
+  EXPECT_LT(Peak(Render(patch, 0.1f)), 0.6f);
+}
+
+TEST_F(StereoTest, DrivingDoesNotNarrowItEither) {
+  Patch patch = Fifth(1.0f);
+  patch.drive_db = 24.0f;
+  synth.NoteOn(60, 1.0f);
+  Render(patch, 0.3f);
+  EXPECT_LT(Side(patch, 60), -0.95f);
+  EXPECT_GT(Side(patch, 67), 0.95f);
+}
+
+TEST_F(StereoTest, OscillatorsOutOfStepAreHeldBackToo) {
+  Patch patch = Fifth(1.0f);
+  patch.first_level = patch.second_level = 1.0f;
+  patch.interval_semitones = 0.1f;  // They cancel out in mono after a third of a second.
+  patch.cutoff_hz = Hz(60);
+  patch.resonance = 1.0f;
+  synth.NoteOn(60, 1.0f);
+  EXPECT_LT(Peak(Render(patch, 1.0f)), 0.6f);
+}
+
+TEST_F(StereoTest, ANoteAtTheEdgeOfAChordLosesNeitherOscillator) {
+  Patch patch = Fifth(1.0f);
+  patch.spread = 1.0f;
+  for (int note : {40, 45, 50}) synth.NoteOn(note, 0.0f);  // Unheard.
+  synth.NoteOn(60, 1.0f);                                  // All the way left.
+  Render(patch, 0.1f);
+  EXPECT_LT(Side(patch, 60), -0.95f);
+  EXPECT_NEAR(Side(patch, 67), 0.0f, 0.02f);
+  EXPECT_GT(Loudness(patch, 67), kAudible);
+}
+
+TEST_F(StereoTest, BothSidesAreFilteredAlikeAndStartAfresh) {
+  Patch patch = Plain();
+  patch.wave = patch.second_wave = Wave::kSaw;
+  patch.second_level = patch.stereo = 1.0f;  // The same on each side.
+  patch.cutoff_hz = 300.0f;
+  patch.resonance = 0.6f;
+  std::vector<float> first;
+  for (int round = 0; round < 2; ++round) {
+    synth.NoteOn(45, 1.0f);
+    for (size_t i = 0; i < 3000; ++i) {
+      const Frame frame = synth.Next(patch);
+      ASSERT_NEAR(frame.left, frame.right, 1e-6f) << i;
+      if (round == 0) first.push_back(frame.right);
+      ASSERT_NEAR(frame.right, first[i], 1e-6f) << i;
+    }
+    synth.Silence();
+  }
+}
+
 TEST_F(SynthTest, EveryControlCanBeRouted) {
   Patch still = plain;
   still.wave = still.second_wave = Wave::kPulse;
@@ -552,7 +653,8 @@ TEST_F(SynthTest, MovingAKnobDoesNotClick) {
   for (const auto& move : std::vector<void (*)(Patch&)>{
            [](Patch& p) { p.level = 0.02f; }, [](Patch& p) { p.cutoff_hz = 300.0f; },
            [](Patch& p) { p.second_level = 1.0f; }, [](Patch& p) { p.resonance = 0.5f; },
-           [](Patch& p) { p.level = 0.2f; }, [](Patch& p) { p.envelope.level_db = -20.0f; }}) {
+           [](Patch& p) { p.level = 0.2f; }, [](Patch& p) { p.stereo = 1.0f; },
+           [](Patch& p) { p.envelope.level_db = -20.0f; }}) {
     move(patch);
     out = {out.back()};
     for (float sample : Render(patch, 0.1f)) out.push_back(sample);
@@ -611,6 +713,7 @@ TEST_F(SynthTest, AnythingStaysFiniteAndBoundedAtEverySampleRate) {
       patch.filter_type = static_cast<FilterType>(random() % 4);
       patch.filter_slope = static_cast<FilterSlope>(random() % 3);
       patch.drive_db = along(0, 24);
+      patch.stereo = along(0, 1);
       patch.cutoff_hz = along(20, 20000);
       patch.resonance = along(0, 1);
       patch.lfo_hz = along(0.05f, 20);

@@ -28,6 +28,7 @@ struct Depths {
   float resonance = 0.0f;
   float level_db = 0.0f;
   float spread = 0.0f;
+  float stereo = 0.0f;
 
   bool operator==(const Depths&) const = default;
 };
@@ -59,6 +60,7 @@ struct Patch {
   float drive_db = 0.0f;    // Into the soft clipping after each note's filter.
   float level = 0.5f;       // Linear gain, 0..1.
   float spread = 0.5f;      // How far apart the notes of a chord are, left to right, 0..1.
+  float stereo = 0.0f;      // How far apart one note's two oscillators are, 0..1.
   float velocity = 0.7f;    // How much softer a soft note is, 0..1.
   float lfo_hz = 0.6f;
   LfoShape lfo_shape = LfoShape::kTriangle;
@@ -91,6 +93,7 @@ inline constexpr char kKeyTrack[] = "filter_key_track";
 inline constexpr char kDrive[] = "filter_drive";
 inline constexpr char kLevel[] = "level";
 inline constexpr char kSpread[] = "spread";
+inline constexpr char kStereo[] = "stereo";
 inline constexpr char kRate[] = "rate";
 inline constexpr char kShape[] = "shape";
 inline constexpr char kAttack[] = "attack";
@@ -112,7 +115,7 @@ inline constexpr Source kSecondEnvelope{"Envelope 2", &Patch::second_envelope, 2
 inline constexpr std::array kSources{kLfo, kEnvelope, kSecondEnvelope};
 
 using Route = audio::Route<Depths, kSources.size()>;
-inline constexpr std::array<Route, 9> kRoutes{{
+inline constexpr std::array<Route, 10> kRoutes{{
     {id::kTune,
      "Tune",
      &Depths::tune_semitones,
@@ -120,7 +123,7 @@ inline constexpr std::array<Route, 9> kRoutes{{
      {"lfo_tune", "envelope_tune", "envelope_2_tune"},
      {0.15f, 12.0f, 12.0f}},
     {id::kWidth,
-     "Width",
+     "Pulse Width",
      &Depths::pulse_width,
      0.45f,
      {"lfo_width", "envelope_width", "envelope_2_width"},
@@ -166,6 +169,12 @@ inline constexpr std::array<Route, 9> kRoutes{{
      &Depths::spread,
      1.0f,
      {"lfo_spread", "envelope_spread", "envelope_2_spread"},
+     {0.3f, 0.5f, 0.5f}},
+    {id::kStereo,
+     "Stereo",
+     &Depths::stereo,
+     1.0f,
+     {"lfo_stereo", "envelope_stereo", "envelope_2_stereo"},
      {0.3f, 0.5f, 0.5f}},
 }};
 
