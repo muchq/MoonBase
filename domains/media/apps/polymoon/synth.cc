@@ -126,15 +126,17 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
   const float gain =
       std::min(now.level * softened * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
   const float apart = std::clamp(now.stereo + moved(&Depths::stereo), -1.0f, 1.0f);
-  // This also bounds the resonant peak, which can reach 20 dB.
-  const auto [low, high] =
-      drive_.Next({first, second}, std::sqrt(1.0f - apart * apart), now.drive_gain, sample_rate);
   // The note's own place, with an oscillator to either side of it.
   const float side = moving_.Next(place_, smoothing) *
                      std::clamp(now.spread + moved(&Depths::spread), -1.0f, 1.0f);
-  const Frame a = audio::Pan(low * loudness * gain, side - apart);
-  const Frame b = audio::Pan(high * loudness * gain, side + apart);
-  return {a.left + b.left, a.right + b.right};
+  const Frame a = audio::Pan(1.0f, side - apart);
+  const Frame b = audio::Pan(1.0f, side + apart);
+  // How much the two are heard on the same side.
+  const float together = (a.left * b.left + a.right * b.right) / 2.0f;
+  // This also bounds the resonant peak, which can reach 20 dB.
+  const auto [low, high] = drive_.Next({first, second}, together, now.drive_gain, sample_rate);
+  const float loud = loudness * gain;
+  return {(low * a.left + high * b.left) * loud, (low * a.right + high * b.right) * loud};
 }
 
 void Synth::Prepare(float sample_rate) {

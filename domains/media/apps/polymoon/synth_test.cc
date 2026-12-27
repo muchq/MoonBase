@@ -486,6 +486,32 @@ TEST_F(StereoTest, OscillatorsOutOfStepAreHeldBackToo) {
   EXPECT_LT(Peak(Render(patch, 1.0f)), 0.6f);
 }
 
+TEST_F(StereoTest, ANoteOffToOneSideIsHeldBackAsMuch) {
+  Patch patch = Fifth(0.0f);
+  patch.first_level = patch.second_level = 1.0f;
+  patch.interval_semitones = 0.1f;  // As above.
+  patch.cutoff_hz = Hz(60);
+  patch.resonance = 1.0f;
+  patch.drive_db = 24.0f;
+  for (int note : {40, 45, 50}) synth.NoteOn(note, 0.0f);  // Unheard.
+  synth.NoteOn(60, 1.0f);                                  // At the edge.
+  const Synth struck = synth;
+  for (float spread : {-1.0f, 0.5f, 1.0f}) {
+    for (float stereo : {0.01f, 0.3f, 1.0f}) {
+      synth = struck;
+      patch.spread = spread;
+      patch.stereo = stereo;
+      float most = 0.0f;
+      for (int i = 0; i < 48000; ++i) {
+        const Frame frame = synth.Next(patch);
+        most = std::max(most, std::hypot(frame.left, frame.right));
+      }
+      // As loud as one full note in the middle, on both sides together.
+      EXPECT_LT(most, 0.58f) << spread << " " << stereo;
+    }
+  }
+}
+
 TEST_F(StereoTest, ANoteAtTheEdgeOfAChordLosesNeitherOscillator) {
   Patch patch = Fifth(1.0f);
   patch.spread = 1.0f;
