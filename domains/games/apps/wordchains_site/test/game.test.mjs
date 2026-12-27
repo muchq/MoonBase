@@ -29,18 +29,13 @@ function game({ storage = new MemoryStorage(), clock = { t: 0 }, random = altern
   return new Game({ storage, generator, now: () => clock.t, timeZone: 'UTC' });
 }
 
-// Daily vectors shared with PuzzleGeneratorTests.testTheDailyPuzzleMatchesTheWebVersion
-// on iOS. These cover local dates near midnight and a trip from New York to Lisbon.
-const DAILY_VECTORS = [
-  { at: 1_700_000_000, timeZone: 'UTC', day: '2023-11-14', start: 'hat', target: 'dog' },
-  { at: 1_700_000_000, timeZone: 'Asia/Tokyo', day: '2023-11-15', start: 'cat', target: 'cog' },
-  { at: 1_700_017_200, timeZone: 'America/Los_Angeles', day: '2023-11-14', start: 'hat', target: 'dog' },
-  { at: 1_796_385_600, timeZone: 'Europe/London', day: '2026-12-04', start: 'cat', target: 'dog' },
-  { at: 1_796_385_600, timeZone: 'UTC', day: '2026-12-04', start: 'cat', target: 'dog' },
-  { at: 1_796_558_400, timeZone: 'America/New_York', day: '2026-12-06', start: 'bat', target: 'cog' },
-  { at: 1_796_644_800, timeZone: 'Europe/Lisbon', day: '2026-12-07', start: 'cog', target: 'dot' },
-  { at: 1_796_644_800, timeZone: 'America/New_York', day: '2026-12-07', start: 'cog', target: 'dot' },
-];
+const rows = (name) => readFileSync(new URL(name, import.meta.url), 'utf8')
+  .split('\n').filter((line) => line && !line.startsWith('#')).map((line) => line.split('\t'));
+
+// Shared with DailyPuzzleTest in libs/wordchains_kt and, by the check below, with
+// iOS. These cover local dates near midnight and a trip from New York to Lisbon.
+const DAILY_VECTORS = rows('daily_vectors.tsv')
+  .map(([at, timeZone, day, start, target]) => ({ at: Number(at), timeZone, day, start, target }));
 
 test('the daily puzzle matches the iOS app', () => {
   const generator = new PuzzleGenerator(ring(), null, () => assert.fail('daily fell back to random'));
@@ -59,6 +54,18 @@ test('the iOS test pins the same daily vectors', () => {
     at: Number(m[1].replaceAll('_', '')), timeZone: m[2], day: m[3], start: m[4], target: m[5],
   }));
   assert.deepEqual(rows, DAILY_VECTORS);
+});
+
+test('the shipped word lists deal the same daily puzzles as Android', () => {
+  const generator = new PuzzleGenerator(
+    new WordGraph(parseWords(read('words.txt'))), new Set(parseWords(read('common_words.txt'))),
+  );
+  const dealt = rows('daily_puzzles.tsv').map(([day, letters, ...expected]) => {
+    const p = generator.dailyPuzzle({ day, letters: Number(letters) });
+    assert.deepEqual([p.start, p.target, String(p.optimalLength)], expected, `${day} ${letters}`);
+    return letters;
+  });
+  assert.deepEqual([...new Set(dealt)], ['3', '4', '5']);
 });
 
 test('graph neighbors are in ascending word order, as the generated graph sorts them', () => {

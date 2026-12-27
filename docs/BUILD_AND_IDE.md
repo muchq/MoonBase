@@ -2,7 +2,7 @@
 
 ## Building the Project
 
-This project uses [Bazel](https://bazel.build/) as the primary build system for all languages (C++, Go, Java, Rust, Scala).
+This project uses [Bazel](https://bazel.build/) as the primary build system for all languages (C++, Go, Java, Rust, Scala, Kotlin).
 
 ### Common Commands
 

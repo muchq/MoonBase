@@ -1,5 +1,14 @@
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
+# The daily puzzles every client must deal.
+exports_files(
+    [
+        "test/daily_puzzles.tsv",
+        "test/daily_vectors.tsv",
+    ],
+    visibility = ["//domains/games/libs/wordchains_kt:__pkg__"],
+)
+
 # Pairs of (source, shipped copy) that must stay identical.
 sh_test(
     name = "word_lists_test",
