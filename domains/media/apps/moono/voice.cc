@@ -21,9 +21,21 @@ float Approach(float seconds, float remaining, float sample_rate) {
 // The filter's damping: 2 is no peak, 0 would ring forever.
 float Damping(float resonance) { return 2.0f - 1.9f * std::clamp(resonance, 0.0f, 1.0f); }
 
-// The LFO: a triangle between -1 and 1 that starts from 0, going up.
-float Swing(float phase) {
-  return WaveShape(Wave::kTriangle, phase < 0.75f ? phase + 0.25f : phase - 0.75f, 0.5f);
+// The LFO, between -1 and 1. The triangle starts from 0, going up.
+float Swing(LfoShape shape, float phase, float held) {
+  switch (shape) {
+    case LfoShape::kTriangle:
+      return WaveShape(Wave::kTriangle, phase < 0.75f ? phase + 0.25f : phase - 0.75f, 0.5f);
+    case LfoShape::kSquare:
+      return WaveShape(Wave::kPulse, phase, 0.5f);
+    case LfoShape::kSawUp:
+      return WaveShape(Wave::kSaw, phase, 0.5f);
+    case LfoShape::kSawDown:
+      return -WaveShape(Wave::kSaw, phase, 0.5f);
+    case LfoShape::kRandom:
+      return held;
+  }
+  return 0.0f;
 }
 
 }  // namespace
@@ -37,6 +49,8 @@ float WaveShape(Wave wave, double phase, float width) {
       return phase < static_cast<double>(width) ? 1.0f : -1.0f;
     case Wave::kTriangle:
       return 1.0f - 4.0f * std::abs(rounded - 0.5f);
+    case Wave::kSine:
+      return std::sin(2.0f * kPi * rounded);
   }
   return 0.0f;
 }
@@ -131,6 +145,26 @@ float Envelope::Next(const Patch& patch, float sample_rate) {
   return level_;
 }
 
+float Lfo::Draw() {
+  constexpr auto kMost = static_cast<float>(std::minstd_rand::max());
+  return 2.0f * static_cast<float>(random_()) / kMost - 1.0f;
+}
+
+float Lfo::Next(const Patch& patch, float sample_rate, float smoothing) {
+  phase_ += static_cast<double>(patch.lfo_hz) / static_cast<double>(sample_rate);
+  if (phase_ >= 1.0) {
+    phase_ -= 1.0;
+    held_ = Draw();
+  }
+  const float shape = Swing(patch.lfo_shape, phase(), held_);
+  // No slope moves this far in a sample, so it is a jump. The rest is untouched.
+  constexpr float kJump = 0.02f;
+  if (std::abs(shape - shape_) > kJump) behind_ += shape_ - shape;
+  shape_ = shape;
+  behind_ -= smoothing * behind_;
+  return std::clamp(shape + behind_, -1.0f, 1.0f);
+}
+
 void Voice::Prepare(float sample_rate) {
   sample_rate_ = sample_rate;
   smoothing_ = Approach(0.02f, 0.01f, sample_rate);
@@ -143,16 +177,18 @@ void Voice::GlideTo(int note) {
   pitch_ = pitch;
 }
 
-void Voice::NoteOn(int note, float velocity) {
+void Voice::NoteOn(int note, float velocity, bool glide) {
   NoteOff(note);
   const bool legato = held_count_ > 0;
   held_[static_cast<size_t>(held_count_++)] = static_cast<std::uint8_t>(note);
   GlideTo(note);
   velocity_ = velocity;
+  if (!legato && !(glide && pitched_)) glide_ = 0.0f;
+  pitched_ = true;
   if (legato) return;
-  glide_ = 0.0f;
   if (idle()) {
     oscillator_.Reset();
+    sub_.Reset();
     filter_.Reset();
     snap_controls_ = true;
   }
@@ -177,19 +213,19 @@ void Voice::ReleaseAll() {
 
 void Voice::Silence() {
   held_count_ = 0;
+  pitched_ = false;
   envelope_.Reset();
 }
 
 const Depths& SmoothedDepths::Next(const Depths& target, float coefficient) {
   for (const auto depth : {&Depths::tune_semitones, &Depths::pulse_width, &Depths::cutoff_octaves,
-                           &Depths::resonance, &Depths::level_db})
+                           &Depths::resonance, &Depths::level_db, &Depths::sub_level})
     value_.*depth += coefficient * (target.*depth - value_.*depth);
   return value_;
 }
 
 float Voice::Next(const Patch& patch) {
-  lfo_phase_ += static_cast<double>(patch.lfo_hz) / static_cast<double>(sample_rate_);
-  if (lfo_phase_ >= 1.0) lfo_phase_ -= 1.0;
+  const float lfo = lfo_.Next(patch, sample_rate_, smoothing_);
   if (idle()) return 0.0f;
 
   const float cutoff_log2 = std::log2(patch.cutoff_hz);
@@ -198,6 +234,7 @@ float Voice::Next(const Patch& patch) {
     snap_controls_ = false;
     tune_.Snap(patch.tune_semitones);
     pulse_width_.Snap(patch.pulse_width);
+    sub_level_.Snap(patch.sub_level);
     cutoff_log2_.Snap(cutoff_log2);
     resonance_.Snap(patch.resonance);
     gain_.Snap(gain);
@@ -206,7 +243,6 @@ float Voice::Next(const Patch& patch) {
   }
 
   const float envelope = envelope_.Next(patch, sample_rate_);
-  const float lfo = Swing(lfo_phase());
   const Depths& by_lfo = lfo_depths_.Next(patch.lfo, smoothing_);
   const Depths& by_envelope = envelope_depths_.Next(patch.envelope, smoothing_);
   const auto moved = [&](float Depths::*depth) {
@@ -219,7 +255,12 @@ float Voice::Next(const Patch& patch) {
   const float increment = std::min(440.0f * std::exp2((note - 69.0f) / 12.0f) / sample_rate_, 0.5f);
   const float width = std::clamp(
       pulse_width_.Next(patch.pulse_width, smoothing_) + moved(&Depths::pulse_width), 0.5f, 0.95f);
-  const float raw = oscillator_.Next(patch.wave, increment, width);
+  const float sub_level = std::clamp(
+      sub_level_.Next(patch.sub_level, smoothing_) + moved(&Depths::sub_level), 0.0f, 1.0f);
+  // Changing how fast its phase moves, and not the phase, keeps a new octave
+  // from clicking.
+  const float sub = sub_.Next(patch.sub_wave, std::ldexp(increment, -patch.sub_octave), 0.5f);
+  const float raw = oscillator_.Next(patch.wave, increment, width) + sub_level * sub;
 
   const float cutoff =
       std::exp2(cutoff_log2_.Next(cutoff_log2, smoothing_) + moved(&Depths::cutoff_octaves));

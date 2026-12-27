@@ -47,6 +47,11 @@ class EditorTest : public ::testing::Test {
     throw std::runtime_error("no parameter " + id.toStdString());
   }
 
+  static bool IsDepth(const juce::RangedAudioParameter& parameter) {
+    const auto id = parameter.getParameterID();
+    return id.startsWith("lfo_") || id.startsWith("envelope_");
+  }
+
   // Everything below the editor, depth first.
   std::vector<juce::Component*> Descendants() const {
     std::vector<juce::Component*> all;
@@ -67,6 +72,10 @@ class EditorTest : public ::testing::Test {
           match != nullptr && component->getComponentID() == id)
         return *match;
     throw std::runtime_error("no component " + id.toStdString());
+  }
+
+  juce::Button& Choice(const juce::String& parameter, const juce::String& name) const {
+    return Find<juce::Button>(parameter + " " + name);
   }
 
   juce::Image Picture(juce::Component& component, float scale = 1.0f) const {
@@ -145,7 +154,7 @@ TEST_F(EditorTest, EveryParameterHasAControl) {
 TEST_F(EditorTest, KnobsAndParametersFollowEachOther) {
   for (auto* parameter : plugin->getParameters()) {
     auto& ranged = dynamic_cast<juce::RangedAudioParameter&>(*parameter);
-    if (ranged.getParameterID() == "wave") continue;
+    if (dynamic_cast<juce::AudioParameterChoice*>(parameter) != nullptr) continue;
     auto& knob = Find<juce::Slider>(ranged.getParameterID());
     knob.setValue(knob.proportionOfLengthToValue(0.75), juce::sendNotificationSync);
     EXPECT_NEAR(ranged.getValue(), 0.75f, 0.001f) << ranged.getParameterID();
@@ -155,20 +164,35 @@ TEST_F(EditorTest, KnobsAndParametersFollowEachOther) {
     EXPECT_EQ(knob.getTextFromValue(knob.getValue()), ranged.getCurrentValueAsText());
     EXPECT_TRUE(knob.isDoubleClickReturnEnabled());
     // A depth goes back to nothing, which unroutes it.
-    const bool depth = ranged.getParameterID().contains("_");
+    const bool depth = IsDepth(ranged);
     EXPECT_NEAR(knob.valueToProportionOfLength(knob.getDoubleClickReturnValue()),
                 depth ? 0.5 : ranged.getDefaultValue(), 0.001);
   }
 }
 
-TEST_F(EditorTest, WaveButtonsAndParameterFollowEachOther) {
-  auto& wave = Parameter("wave");
-  Find<juce::Button>("Triangle").setToggleState(true, juce::sendNotificationSync);
-  EXPECT_EQ(wave.getCurrentValueAsText(), "Triangle");
-  EXPECT_FALSE(Find<juce::Button>("Saw").getToggleState());
-  wave.setValueNotifyingHost(wave.convertTo0to1(1));
-  EXPECT_TRUE(Find<juce::Button>("Pulse").getToggleState());
-  EXPECT_FALSE(Find<juce::Button>("Triangle").getToggleState());
+TEST_F(EditorTest, ChoicesAndParametersFollowEachOther) {
+  int choices = 0;
+  for (auto* parameter : plugin->getParameters()) {
+    auto* choice = dynamic_cast<juce::AudioParameterChoice*>(parameter);
+    if (choice == nullptr) continue;
+    ++choices;
+    const auto on = [&] {
+      juce::StringArray names;
+      for (const auto& name : choice->choices)
+        if (Choice(choice->getParameterID(), name).getToggleState()) names.add(name);
+      return names.joinIntoString(" ");
+    };
+    for (const auto& name : choice->choices) {
+      Choice(choice->getParameterID(), name).setToggleState(true, juce::sendNotificationSync);
+      EXPECT_EQ(choice->getCurrentChoiceName(), name);
+      EXPECT_EQ(on(), name);
+    }
+    for (int i = 0; i < choice->choices.size(); ++i) {
+      *choice = i;
+      EXPECT_EQ(on(), choice->choices[i]);
+    }
+  }
+  EXPECT_EQ(choices, 5);
 }
 
 TEST_F(EditorTest, TheSceneFollowsTheSound) {
@@ -284,29 +308,43 @@ TEST_F(EditorTest, EverythingSitsOnTheGrid) {
   }
 }
 
+TEST_F(EditorTest, BothRowsFillTheWidth) {
+  for (const char* last : {"level", "release"}) {
+    auto& card = *Find(last).getParentComponent()->getParentComponent();
+    EXPECT_EQ(card.getRight(), editor->getWidth() - 2 * look::kGrid) << last;
+  }
+}
+
 TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
-  for (const char* id : {"glide", "rate", "attack", "decay", "sustain", "release"}) {
+  for (const char* id : {"glide", "sub_level", "rate", "attack", "decay", "sustain", "release"}) {
     auto& knob = Find(id);
     Parameter(id).setValueNotifyingHost(0.0f);
     EXPECT_EQ(Pixels(Picture(knob), look::kBlue), 0) << id;
     Parameter(id).setValueNotifyingHost(1.0f);
     EXPECT_GT(Pixels(Picture(knob), look::kBlue), 100) << id;
   }
-  for (const char* wave : {"Saw", "Pulse", "Triangle"}) {
-    auto& button = Find<juce::Button>(wave);
-    button.setToggleState(true, juce::sendNotificationSync);
-    EXPECT_GT(Pixels(Picture(button), look::kBlue), 10) << wave;
-    Find<juce::Button>(wave == std::string("Saw") ? "Pulse" : "Saw")
-        .setToggleState(true, juce::sendNotificationSync);
-    EXPECT_EQ(Pixels(Picture(button), look::kBlue), 0) << wave;
+  for (const auto& [parameter, names] :
+       {std::pair{"wave", juce::StringArray{"Saw", "Pulse", "Triangle"}},
+        {"sub_shape", {"Square", "Triangle", "Sine"}},
+        {"sub_octave", {"-1 oct", "-2 oct"}},
+        {"shape", {"Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"}},
+        {"glide_mode", {"Legato", "Always"}}}) {
+    for (const auto& name : names) {
+      auto& button = Choice(parameter, name);
+      button.setToggleState(true, juce::sendNotificationSync);
+      EXPECT_GT(Pixels(Picture(button), look::kBlue), 10) << parameter << name;
+      Choice(parameter, names[name == names[0] ? 1 : 0])
+          .setToggleState(true, juce::sendNotificationSync);
+      EXPECT_EQ(Pixels(Picture(button), look::kBlue), 0) << parameter << name;
+    }
   }
 }
 
 TEST_F(EditorTest, ARoutedKnobShowsHowFarEachSourceMovesIt) {
-  Find<juce::Button>("Pulse").setToggleState(true, juce::sendNotificationSync);
+  Choice("wave", "Pulse").setToggleState(true, juce::sendNotificationSync);
   for (const auto& [source, colour] :
        {std::pair{"lfo_", look::kLfoColour}, {"envelope_", look::kEnvelopeColour}}) {
-    for (const juce::String id : {"tune", "width", "cutoff", "resonance", "level"}) {
+    for (const juce::String id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"}) {
       Parameter(id).setValueNotifyingHost(0.5f);
       auto& column = *Find(id).getParentComponent();
       auto& depth = Parameter(source + id);
@@ -337,9 +375,9 @@ TEST_F(EditorTest, DroppingASourceOnAKnobRoutesIt) {
 TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   for (auto* parameter : plugin->getParameters()) {
     auto& ranged = dynamic_cast<juce::RangedAudioParameter&>(*parameter);
-    if (ranged.getParameterID().contains("_")) ranged.setValueNotifyingHost(0.5f);
+    if (IsDepth(ranged)) ranged.setValueNotifyingHost(0.5f);
   }
-  for (const char* id : {"tune", "width", "cutoff", "resonance", "level"}) {
+  for (const char* id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"}) {
     DragSource("LFO", Find(id));
     DragSource("Envelope", Find(id));
   }
@@ -356,6 +394,8 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   EXPECT_EQ(reads("envelope_cutoff"), "+2.00 oct");
   EXPECT_EQ(reads("envelope_resonance"), "+30%");
   EXPECT_EQ(reads("envelope_level"), "+3.00 dB");
+  EXPECT_EQ(reads("lfo_sub_level"), "+20%");
+  EXPECT_EQ(reads("envelope_sub_level"), "+50%");
 }
 
 // How far the least gray pixel is from gray, out of 255.
@@ -378,7 +418,7 @@ TEST_F(EditorTest, WidthSaysWhenItDoesNothing) {
     return std::pair(Pixels(image, look::kBlue), Pixels(image, look::kLfoColour));
   };
   for (const char* wave : {"Saw", "Triangle"}) {
-    Find<juce::Button>(wave).setToggleState(true, juce::sendNotificationSync);
+    Choice("wave", wave).setToggleState(true, juce::sendNotificationSync);
     const auto idle = Picture(column);
     EXPECT_LT(Colourfulness(idle), 40) << wave;
     Parameter("width").setValueNotifyingHost(0.9f);  // It can still be set.
@@ -386,7 +426,7 @@ TEST_F(EditorTest, WidthSaysWhenItDoesNothing) {
     Parameter("width").setValueNotifyingHost(0.4f);
   }
   const float depth = Value("lfo_width");
-  Find<juce::Button>("Pulse").setToggleState(true, juce::sendNotificationSync);
+  Choice("wave", "Pulse").setToggleState(true, juce::sendNotificationSync);
   EXPECT_GT(vivid().first, 100);
   EXPECT_GT(vivid().second, 100);
   EXPECT_EQ(Value("lfo_width"), depth);
@@ -396,8 +436,8 @@ TEST_F(EditorTest, HoveringASourceShowsWhereItCanGo) {
   auto& handle = Find("Envelope source");
   const auto changed = [&] {
     std::vector<juce::Image> before;
-    const std::vector<juce::String> ids = {"tune",  "width", "cutoff", "resonance",
-                                           "level", "glide", "rate",   "attack"};
+    const std::vector<juce::String> ids = {"tune",  "width", "cutoff", "resonance", "level",
+                                           "glide", "rate",  "attack", "sub_level"};
     for (const auto& id : ids) before.push_back(Picture(*Find(id).getParentComponent()));
     handle.mouseEnter(Mouse(handle, {4.0f, 4.0f}));
     juce::StringArray lit;
@@ -408,7 +448,7 @@ TEST_F(EditorTest, HoveringASourceShowsWhereItCanGo) {
       EXPECT_TRUE(Same(before[i], Picture(*Find(ids[i]).getParentComponent()))) << ids[i];
     return lit.joinIntoString(" ").toStdString();
   };
-  EXPECT_EQ(changed(), "tune width cutoff resonance level");
+  EXPECT_EQ(changed(), "tune width cutoff resonance level sub_level");
 }
 
 TEST_F(EditorTest, TheHintExplainsRouting) {
@@ -446,7 +486,7 @@ TEST_F(EditorTest, AMarkIsEasyToHit) {
 
 // What a new player should be able to do without the README.
 TEST_F(EditorTest, AddingInvertingAndRemovingVibratoLeavesPwmAlone) {
-  Find<juce::Button>("Pulse").setToggleState(true, juce::sendNotificationSync);
+  Choice("wave", "Pulse").setToggleState(true, juce::sendNotificationSync);
   const float pwm = Value("lfo_width");
   EXPECT_GT(pwm, 0.1f);
   DragSource("LFO", Find("tune"));
@@ -476,7 +516,7 @@ TEST_F(EditorTest, DroppingASourceAgainKeepsItsDepth) {
 TEST_F(EditorTest, DroppingASourceElsewhereDoesNothing) {
   juce::MemoryBlock before, after;
   plugin->getStateInformation(before);
-  for (const char* id : {"attack", "glide", "scene", "Saw"}) DragSource("LFO", Find(id));
+  for (const char* id : {"attack", "glide", "scene", "wave Saw"}) DragSource("LFO", Find(id));
   plugin->getStateInformation(after);
   EXPECT_EQ(before, after);
 }
@@ -665,6 +705,12 @@ TEST_F(EditorTest, WritesPictures) {
   };
   write("initial.png");
   for (const auto& [id, value] : {std::pair{"wave", 0.5f},
+                                  {"sub_level", 0.6f},
+                                  {"sub_octave", 1.0f},
+                                  {"shape", 1.0f},
+                                  {"envelope_sub_level", 0.3f},
+                                  {"glide", 0.4f},
+                                  {"glide_mode", 1.0f},
                                   {"cutoff", 0.45f},
                                   {"resonance", 0.8f},
                                   {"rate", 0.6f},

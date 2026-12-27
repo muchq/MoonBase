@@ -151,10 +151,75 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
   juce::StringArray ids;
   for (auto* parameter : plugin->getParameters())
     ids.add(dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID());
-  EXPECT_EQ(ids.joinIntoString(" "),
-            "wave tune width glide cutoff resonance rate attack decay sustain release level "
-            "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level "
-            "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level");
+  EXPECT_EQ(
+      ids.joinIntoString(" "),
+      "wave tune width sub_shape sub_octave sub_level glide glide_mode cutoff resonance rate shape "
+      "attack decay sustain release level "
+      "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level lfo_sub_level "
+      "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level "
+      "envelope_sub_level");
+}
+
+// An Audio Unit numbers its parameters in the order of their versions, so one
+// added later needs a later version to leave the others' automation alone.
+TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
+  for (auto* parameter : plugin->getParameters()) {
+    const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
+    const bool later = id.contains("sub_") || id == "glide_mode";
+    EXPECT_EQ(parameter->getVersionHint(), id == "shape" ? 3 : later ? 2 : 1) << id;
+  }
+}
+
+TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
+  juce::MemoryBlock saved;
+  plugin->getStateInformation(saved);
+  const auto xml =
+      juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+  for (const char* id : {"sub_shape", "sub_octave", "sub_level", "glide_mode", "lfo_sub_level",
+                         "envelope_sub_level", "shape"}) {
+    auto* parameter = xml->getChildByAttribute("id", id);
+    ASSERT_NE(parameter, nullptr) << id;
+    xml->removeChildElement(parameter, true);
+    Parameter(id).setValueNotifyingHost(1.0f);
+  }
+  juce::AudioProcessor::copyXmlToBinary(*xml, saved);
+  plugin->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+  EXPECT_EQ(Parameter("sub_level").getCurrentValueAsText(), "0%");
+  EXPECT_EQ(Parameter("lfo_sub_level").getCurrentValueAsText(), "0%");
+  EXPECT_EQ(Parameter("envelope_sub_level").getCurrentValueAsText(), "0%");
+  EXPECT_EQ(Parameter("glide_mode").getCurrentValueAsText(), "Legato");
+  EXPECT_EQ(Parameter("shape").getCurrentValueAsText(), "Triangle");
+}
+
+TEST_F(ProcessorTest, PortamentoCanBeAutomated) {
+  Parameter("cutoff").setValueNotifyingHost(1.0f);
+  Parameter("release").setValueNotifyingHost(0.0f);
+  const auto set = [&](const char* id, float value) {
+    auto& parameter = Parameter(id);
+    parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
+  };
+  // Cycles in the first 100 ms of A5, played apart from the A3 before it.
+  const auto cycles = [&] {
+    plugin->reset();
+    Render(4800, At(0, Note(57)));
+    Render(4800, At(0, juce::MidiMessage::noteOff(1, 57)));
+    const auto audio = Render(4800, At(0, Note(81)));
+    Render(4800, At(0, juce::MidiMessage::noteOff(1, 81)));
+    int count = 0;
+    for (int i = 1; i < 4800; ++i)
+      count += audio.getSample(0, i - 1) < 0 && audio.getSample(0, i) >= 0;
+    return count;
+  };
+  set("glide", 1.0f);
+  EXPECT_NEAR(cycles(), 88, 2);
+  set("glide_mode", 1);
+  EXPECT_LT(cycles(), 50);
+  set("glide", 0.0f);
+  EXPECT_NEAR(cycles(), 88, 2);
+  set("glide", 1.0f);
+  EXPECT_LT(cycles(), 50);
+  set("glide_mode", 0);
+  EXPECT_NEAR(cycles(), 88, 2);
 }
 
 TEST_F(ProcessorTest, StateComesBackInAFreshInstance) {
@@ -209,11 +274,16 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   };
   set(id::kWave, 2);
   set(id::kGlide, 0.1f);
+  set(id::kGlideMode, 1);
+  set(id::kSubShape, 2);
+  set(id::kSubOctave, 1);
+  set(id::kSubLevel, 0.35f);
   set(id::kCutoff, 300);
   set(id::kResonance, 0.2f);
   set(id::kTune, -5);
   set(id::kWidth, 0.8f);
   set(id::kRate, 4);
+  set(id::kShape, 4);
   set(id::kAttack, 0.4f);
   set(id::kDecay, 0.5f);
   set(id::kSustain, 0.6f);
@@ -225,21 +295,28 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   const Patch patch = PatchReader(state).Read();
   EXPECT_EQ(patch.wave, Wave::kTriangle);
   EXPECT_NEAR(patch.glide_s, 0.1f, 1e-3f);
+  EXPECT_TRUE(patch.glide_always);
+  EXPECT_EQ(patch.sub_wave, Wave::kSine);
+  EXPECT_EQ(patch.sub_octave, 2);
+  EXPECT_NEAR(patch.sub_level, 0.35f, 1e-3f);
   EXPECT_NEAR(patch.cutoff_hz, 300, 0.1f);
   EXPECT_NEAR(patch.resonance, 0.2f, 1e-3f);
   EXPECT_NEAR(patch.tune_semitones, -5, 1e-3f);
   EXPECT_NEAR(patch.pulse_width, 0.8f, 1e-3f);
   EXPECT_NEAR(patch.lfo_hz, 4, 1e-3f);
+  EXPECT_EQ(patch.lfo_shape, LfoShape::kRandom);
   EXPECT_NEAR(patch.lfo.tune_semitones, 0.03f, 1e-3f);
   EXPECT_NEAR(patch.lfo.pulse_width, 0.06f, 1e-3f);
   EXPECT_NEAR(patch.lfo.cutoff_octaves, 0.09f, 1e-3f);
   EXPECT_NEAR(patch.lfo.resonance, 0.12f, 1e-3f);
   EXPECT_NEAR(patch.lfo.level_db, 0.15f, 1e-3f);
-  EXPECT_NEAR(patch.envelope.tune_semitones, 0.18f, 1e-3f);
-  EXPECT_NEAR(patch.envelope.pulse_width, 0.21f, 1e-3f);
-  EXPECT_NEAR(patch.envelope.cutoff_octaves, 0.24f, 1e-3f);
-  EXPECT_NEAR(patch.envelope.resonance, 0.27f, 1e-3f);
-  EXPECT_NEAR(patch.envelope.level_db, 0.30f, 1e-3f);
+  EXPECT_NEAR(patch.lfo.sub_level, 0.18f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.tune_semitones, 0.21f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.pulse_width, 0.24f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.cutoff_octaves, 0.27f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.resonance, 0.30f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.level_db, 0.33f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.sub_level, 0.36f, 1e-3f);
   EXPECT_NEAR(patch.attack_s, 0.4f, 1e-3f);
   EXPECT_NEAR(patch.decay_s, 0.5f, 1e-3f);
   EXPECT_NEAR(patch.sustain, 0.6f, 1e-3f);
@@ -253,6 +330,11 @@ TEST_F(ProcessorTest, ValuesReadInTheirUnits) {
     return parameter.getText(parameter.convertTo0to1(value), 0).toStdString();
   };
   EXPECT_EQ(reads("wave", 1), "Pulse");
+  EXPECT_EQ(reads("sub_shape", 0), "Square");
+  EXPECT_EQ(reads("shape", 4), "Sample & Hold");
+  EXPECT_EQ(reads("sub_octave", 1), "-2 oct");
+  EXPECT_EQ(reads("sub_level", 0.4f), "40%");
+  EXPECT_EQ(reads("glide_mode", 1), "Always");
   EXPECT_EQ(reads("attack", 0.24f), "240 ms");
   EXPECT_EQ(reads("attack", 0.9999f), "1.00 s");
   EXPECT_EQ(reads("cutoff", 440), "440 Hz");

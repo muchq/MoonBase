@@ -8,6 +8,9 @@ namespace {
 
 constexpr float kLevelFloorDb = -60.0f;
 
+// The sub's shapes, in the order of its choices.
+constexpr std::array kSubWaves{Wave::kPulse, Wave::kTriangle, Wave::kSine};
+
 // How a value reads in the editor and the host, and how typed text reads back.
 struct Unit {
   juce::String (*format)(float value, int max_length);
@@ -71,18 +74,28 @@ struct Range {
 
 std::unique_ptr<juce::RangedAudioParameter> Float(const juce::String& id, const juce::String& name,
                                                   const juce::NormalisableRange<float>& scale,
-                                                  float initial, const Unit& unit) {
-  return std::make_unique<juce::AudioParameterFloat>(juce::ParameterID(id, 1), name, scale, initial,
+                                                  float initial, const Unit& unit,
+                                                  int version = 1) {
+  return std::make_unique<juce::AudioParameterFloat>(juce::ParameterID(id, version), name, scale,
+                                                     initial,
                                                      juce::AudioParameterFloatAttributes()
                                                          .withStringFromValueFunction(unit.format)
                                                          .withValueFromStringFunction(unit.parse));
 }
 
 std::unique_ptr<juce::RangedAudioParameter> Float(const char* id, const char* name, Range range,
-                                                  float initial, const Unit& unit) {
+                                                  float initial, const Unit& unit,
+                                                  int version = 1) {
   juce::NormalisableRange<float> scale(range.low, range.high);
   scale.setSkewForCentre(range.centre);
-  return Float(id, name, scale, initial, unit);
+  return Float(id, name, scale, initial, unit, version);
+}
+
+std::unique_ptr<juce::RangedAudioParameter> Choice(const char* id, const char* name,
+                                                   const juce::StringArray& choices, int initial,
+                                                   int version = 1) {
+  return std::make_unique<juce::AudioParameterChoice>(juce::ParameterID(id, version), name, choices,
+                                                      initial);
 }
 
 // Equal steps for equal ratios, so that an octave is as wide anywhere.
@@ -107,15 +120,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
   const Patch initial;
   juce::AudioProcessorValueTreeState::ParameterLayout layout{
       // In the order of the Wave enum.
-      std::make_unique<juce::AudioParameterChoice>(juce::ParameterID(id::kWave, 1), "Wave",
-                                                   juce::StringArray{"Saw", "Pulse", "Triangle"},
-                                                   static_cast<int>(initial.wave)),
+      Choice(id::kWave, "Wave", {"Saw", "Pulse", "Triangle"}, static_cast<int>(initial.wave)),
       Float(id::kTune, "Tune", {-12.0f, 12.0f, 0.0f}, initial.tune_semitones, kSemitones),
       Float(id::kWidth, "Width", {0.5f, 0.95f, 0.725f}, initial.pulse_width, kPercent),
-      Float(id::kGlide, "Glide", {0.0f, 1.0f, 0.2f}, initial.glide_s, kSeconds),
+      Choice(id::kSubShape, "Sub Shape", {"Square", "Triangle", "Sine"}, 0, 2),
+      Choice(id::kSubOctave, "Sub Octave", {"-1 oct", "-2 oct"}, initial.sub_octave - 1, 2),
+      Float(id::kSubLevel, "Sub Level", {0.0f, 1.0f, 0.5f}, initial.sub_level, kPercent, 2),
+      Float(id::kGlide, "Glide Time", {0.0f, 1.0f, 0.2f}, initial.glide_s, kSeconds),
+      Choice(id::kGlideMode, "Glide Mode", {"Legato", "Always"}, initial.glide_always, 2),
       Float(id::kCutoff, "Cutoff", Ratios(20.0f, 20000.0f), initial.cutoff_hz, kHertz),
       Float(id::kResonance, "Resonance", {0.0f, 1.0f, 0.5f}, initial.resonance, kPercent),
       Float(id::kRate, "Rate", Ratios(0.05f, 20.0f), initial.lfo_hz, kLfoRate),
+      Choice(id::kShape, "LFO Shape", {"Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"},
+             static_cast<int>(initial.lfo_shape), 3),
       Float(id::kAttack, "Attack", {0.001f, 5.0f, 0.2f}, initial.attack_s, kSeconds),
       Float(id::kDecay, "Decay", {0.005f, 5.0f, 0.4f}, initial.decay_s, kSeconds),
       Float(id::kSustain, "Sustain", {0.0f, 1.0f, 0.5f}, initial.sustain, kPercent),
@@ -128,15 +145,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       layout.add(Float(route.ids[source.index], juce::String(source.name) + " to " + route.name,
                        // Finer near nothing, for a light vibrato.
                        juce::NormalisableRange<float>(-route.span, route.span, 0.0f, 0.5f, true),
-                       initial.*source.depths.*route.depth, DepthUnit(route)));
+                       initial.*source.depths.*route.depth, DepthUnit(route), route.version));
   return layout;
 }
 
 PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
     : wave_(state.getRawParameterValue(id::kWave)),
+      sub_shape_(state.getRawParameterValue(id::kSubShape)),
+      sub_octave_(state.getRawParameterValue(id::kSubOctave)),
+      glide_mode_(state.getRawParameterValue(id::kGlideMode)),
+      shape_(state.getRawParameterValue(id::kShape)),
       level_(state.getRawParameterValue(id::kLevel)),
       controls_{{{state.getRawParameterValue(id::kTune), &Patch::tune_semitones},
                  {state.getRawParameterValue(id::kWidth), &Patch::pulse_width},
+                 {state.getRawParameterValue(id::kSubLevel), &Patch::sub_level},
                  {state.getRawParameterValue(id::kGlide), &Patch::glide_s},
                  {state.getRawParameterValue(id::kCutoff), &Patch::cutoff_hz},
                  {state.getRawParameterValue(id::kResonance), &Patch::resonance},
@@ -151,8 +173,13 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
 }
 
 Patch PatchReader::Read() const {
-  Patch patch{.wave = static_cast<Wave>(juce::roundToInt(wave_->load())),
-              .level = juce::Decibels::decibelsToGain(level_->load(), kLevelFloorDb)};
+  const auto choice = [](Value value) { return juce::roundToInt(value->load()); };
+  Patch patch{.wave = static_cast<Wave>(choice(wave_)),
+              .sub_wave = kSubWaves[static_cast<size_t>(choice(sub_shape_))],
+              .sub_octave = choice(sub_octave_) + 1,
+              .glide_always = choice(glide_mode_) == 1,
+              .level = juce::Decibels::decibelsToGain(level_->load(), kLevelFloorDb),
+              .lfo_shape = static_cast<LfoShape>(choice(shape_))};
   for (const auto& [value, control] : controls_) patch.*control = value->load();
   for (const Source& source : kSources)
     for (size_t i = 0; i < kRoutes.size(); ++i)

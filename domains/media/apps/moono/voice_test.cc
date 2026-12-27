@@ -178,6 +178,26 @@ TEST_F(VoiceTest, SeparateNotesDoNotGlide) {
   EXPECT_NEAR(Pitch(patch, 0.1f), 440.0f, 4.0f);
 }
 
+TEST_F(VoiceTest, SeparateNotesGlideWhenAskedTo) {
+  Patch patch = Plain();
+  patch.glide_s = 0.5f;
+  voice.NoteOn(57, 1.0f, true);
+  EXPECT_NEAR(Pitch(patch, 0.1f), 220.0f, 2.0f);  // Nothing to glide from.
+  voice.NoteOff(57);
+  Render(patch, 0.1f);
+  ASSERT_TRUE(voice.idle());
+  voice.NoteOn(69, 1.0f, true);
+  const float early = Pitch(patch, 0.05f);
+  EXPECT_GT(early, 215.0f);
+  EXPECT_LT(early, 400.0f);
+  Render(patch, 0.5f);
+  EXPECT_NEAR(Pitch(patch), 440.0f, 4.0f);
+
+  voice.Silence();  // As when the host starts again.
+  voice.NoteOn(57, 1.0f, true);
+  EXPECT_NEAR(Pitch(patch, 0.1f), 220.0f, 2.0f);
+}
+
 TEST_F(VoiceTest, LegatoDoesNotRestartTheEnvelope) {
   Patch patch = Plain();
   patch.decay_s = 0.05f;
@@ -374,7 +394,8 @@ TEST_F(VoiceTest, EverythingRoutedFullyStaysBounded) {
     patch.wave = Wave::kPulse;
     patch.level = 1.0f;
     patch.lfo_hz = 20.0f;
-    patch.lfo = patch.envelope = {24.0f * sign, 0.45f * sign, 10.0f * sign, sign, 60.0f * sign};
+    patch.lfo =
+        patch.envelope = {24.0f * sign, 0.45f * sign, 10.0f * sign, sign, 60.0f * sign, sign};
     voice.Prepare(kRate);
     voice.NoteOn(127, 1.0f);
     for (float s : Render(patch, 1.0f)) {
@@ -445,6 +466,188 @@ TEST(OscillatorTest, MatchesTheIdealWaveHoweverFastTheWidthMoves) {
     }
     EXPECT_LT(worst, 0.03) << c.hz << " Hz, LFO " << c.lfo_hz;
   }
+}
+
+class SubTest : public VoiceTest {
+ protected:
+  SubTest() {
+    patch.wave = Wave::kTriangle;
+    patch.sub_level = 1.0f;
+  }
+
+  // One second of A3, once it has settled.
+  std::vector<float> Note() {
+    voice.Prepare(kRate);
+    voice.NoteOn(57, 1.0f);
+    Render(patch, 0.1f);
+    return Render(patch, 1.0f);
+  }
+
+  Patch patch = Plain();
+};
+
+TEST_F(SubTest, PlaysOneOrTwoOctavesDown) {
+  for (Wave wave : {Wave::kPulse, Wave::kTriangle, Wave::kSine}) {
+    patch.sub_wave = wave;
+    patch.sub_octave = 1;
+    auto out = Note();
+    EXPECT_GT(Tone(out, 110.0f), 0.2f) << static_cast<int>(wave);
+    EXPECT_LT(Tone(out, 55.0f), 0.001f) << static_cast<int>(wave);
+    patch.sub_octave = 2;
+    out = Note();
+    EXPECT_GT(Tone(out, 55.0f), 0.2f) << static_cast<int>(wave);
+  }
+}
+
+TEST_F(SubTest, HasTheShapeItIsSetTo) {
+  // Far below the note, the filter leaves it too quiet for the output to bend,
+  // and takes nine times as much off the third harmonic as off the first.
+  patch.cutoff_hz = 20.0f;
+  const auto third = [&](Wave wave) {
+    patch.sub_wave = wave;
+    const auto out = Note();
+    return 9 * Tone(out, 330.0f) / Tone(out, 110.0f);
+  };
+  EXPECT_NEAR(third(Wave::kPulse), 1.0f / 3, 0.02f);
+  EXPECT_NEAR(third(Wave::kTriangle), 1.0f / 9, 0.02f);
+  EXPECT_NEAR(third(Wave::kSine), 0.0f, 0.005f);
+}
+
+TEST_F(SubTest, FollowsThePitch) {
+  patch.tune_semitones = 5.0f;
+  voice.Bend(2.0f);
+  EXPECT_GT(Tone(Note(), 110.0f * std::exp2(7.0f / 12.0f)), 0.2f);
+}
+
+TEST_F(SubTest, EveryNoteStartsTheSame) {
+  const auto note = [&](float seconds) {
+    voice.Silence();
+    voice.NoteOn(57, 1.0f);
+    return Render(patch, seconds);
+  };
+  const auto first = note(0.1234f);
+  EXPECT_EQ(note(0.1234f), first);
+}
+
+TEST_F(SubTest, TurnedDownItLeavesTheSoundAlone) {
+  patch.sub_level = 0.0f;
+  const auto before = Note();
+  EXPECT_LT(Tone(before, 110.0f), 1e-4f);
+  patch.sub_wave = Wave::kSine;
+  patch.sub_octave = 2;
+  EXPECT_EQ(Note(), before);
+}
+
+TEST_F(SubTest, TheLevelCanBeRouted) {
+  patch.sub_level = 0.0f;
+  patch.envelope.sub_level = 1.0f;
+  EXPECT_GT(Tone(Note(), 110.0f), 0.2f);
+  patch.sub_level = 1.0f;
+  patch.envelope.sub_level = -1.0f;
+  EXPECT_LT(Tone(Note(), 110.0f), 1e-3f);
+  patch.envelope.sub_level = -0.5f;
+  const float half = Tone(Note(), 110.0f);
+  patch.sub_level = 0.0f;  // Never below nothing, which would bring it back.
+  EXPECT_GT(half, 0.1f);
+  EXPECT_LT(Tone(Note(), 110.0f), 1e-3f);
+}
+
+class LfoTest : public ::testing::Test {
+ protected:
+  LfoTest() { patch.lfo_hz = 2.0f; }
+
+  std::vector<float> Cycles(int count) {
+    std::vector<float> out(static_cast<size_t>(count * kCycle));
+    for (float& sample : out) sample = lfo.Next(patch, kRate, 0.02f);
+    return out;
+  }
+
+  static constexpr int kCycle = 24000;
+  Patch patch;
+  Lfo lfo;
+};
+
+TEST_F(LfoTest, EachShapeSwingsFullyBothWays) {
+  const auto at = [&](LfoShape shape) {
+    patch.lfo_shape = shape;
+    lfo = {};
+    const auto out = Cycles(2);
+    std::vector<float> points;  // Just into each quarter of the second cycle.
+    for (int quarter = 0; quarter < 4; ++quarter)
+      points.push_back(out[static_cast<size_t>(kCycle + quarter * kCycle / 4 + 600)]);
+    return points;
+  };
+  const auto expect = [](const std::vector<float>& points, const std::vector<float>& wanted) {
+    for (size_t i = 0; i < 4; ++i) EXPECT_NEAR(points[i], wanted[i], 0.001f) << i;
+  };
+  expect(at(LfoShape::kTriangle), {0.1f, 0.9f, -0.1f, -0.9f});
+  expect(at(LfoShape::kSquare), {1.0f, 1.0f, -1.0f, -1.0f});
+  expect(at(LfoShape::kSawUp), {-0.95f, -0.45f, 0.05f, 0.55f});
+  expect(at(LfoShape::kSawDown), {0.95f, 0.45f, -0.05f, -0.55f});
+}
+
+TEST_F(LfoTest, RandomHoldsANewLevelEachCycle) {
+  patch.lfo_shape = LfoShape::kRandom;
+  const auto out = Cycles(400);
+  std::vector<float> levels;
+  for (size_t cycle = 0; cycle < 400; ++cycle) {
+    const auto start = out.begin() + static_cast<std::ptrdiff_t>(cycle * kCycle);
+    levels.push_back(start[1000]);
+    ASSERT_NEAR(start[kCycle - 2], levels.back(), 1e-4f) << cycle;
+    ASSERT_LE(std::abs(levels.back()), 1.0f);
+    if (cycle > 0) {
+      ASSERT_NE(levels[cycle], levels[cycle - 1]);
+    }
+  }
+  // Evenly spread, with no level hinting at the next.
+  std::vector<int> bins(4);
+  double together = 0;
+  for (size_t i = 0; i < levels.size(); ++i) {
+    ++bins[static_cast<size_t>(std::clamp((levels[i] + 1) * 2, 0.0f, 3.0f))];
+    if (i > 0) together += static_cast<double>(levels[i] * levels[i - 1]);
+  }
+  for (int count : bins) EXPECT_NEAR(count, 100, 35);
+  EXPECT_NEAR(together / 400, 0.0, 0.06);
+}
+
+// So a bounce comes out the same twice.
+TEST_F(LfoTest, RandomIsTheSameEachTime) {
+  patch.lfo_shape = LfoShape::kRandom;
+  const auto first = Cycles(8);
+  lfo = {};
+  EXPECT_EQ(Cycles(8), first);
+}
+
+TEST_F(LfoTest, NoShapeJumps) {
+  patch.lfo_hz = 20.0f;
+  std::vector<float> out;
+  for (int round = 0; round < 40; ++round) {
+    for (LfoShape shape : {LfoShape::kTriangle, LfoShape::kSquare, LfoShape::kSawUp,
+                           LfoShape::kSawDown, LfoShape::kRandom}) {
+      patch.lfo_shape = shape;
+      for (int i = 0; i < 1700; ++i) out.push_back(lfo.Next(patch, kRate, 0.02f));
+    }
+  }
+  EXPECT_LT(LargestStep(out), 0.05f);  // A fiftieth of the way, for the largest jump there is.
+  EXPECT_LE(Peak(out), 1.0f);
+}
+
+TEST_F(VoiceTest, NoLfoShapeClicks) {
+  // A slow triangle through an open filter: any step in it is the LFO's.
+  Patch patch = Plain();
+  patch.wave = Wave::kTriangle;
+  patch.lfo_hz = 20.0f;
+  patch.lfo.level_db = -30.0f;
+  const auto step = [&](LfoShape shape) {
+    patch.lfo_shape = shape;
+    voice.Silence();
+    voice.NoteOn(33, 1.0f);
+    return LargestStep(Render(patch, 2.0f));
+  };
+  const float triangle = step(LfoShape::kTriangle);
+  for (LfoShape shape :
+       {LfoShape::kSquare, LfoShape::kSawUp, LfoShape::kSawDown, LfoShape::kRandom})
+    EXPECT_LT(step(shape), triangle + 0.04f) << static_cast<int>(shape);
 }
 
 TEST_F(VoiceTest, TheLfoRunsBetweenNotes) {
@@ -536,8 +739,16 @@ TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
   EXPECT_LT(step([](Patch& p) { p.lfo.cutoff_octaves = 4.0f; }), steady + 0.01f);
   EXPECT_LT(step([](Patch& p) { p.lfo.level_db = -40.0f; }), steady + 0.01f);
   EXPECT_LT(step([](Patch& p) { p.envelope.resonance = 0.7f; }), steady + 0.01f);
+  EXPECT_LT(step([](Patch& p) { p.envelope.sub_level = 1.0f; }), steady + 0.01f);
   EXPECT_LT(step([](Patch& p) { p.cutoff_hz = 6400.0f; }), steady + 0.03f);
   EXPECT_LT(step([](Patch& p) { p.envelope.cutoff_octaves = 6.0f; }), steady + 0.03f);
+
+  low.cutoff_hz = 20000.0f;  // Where the filter can't hide it.
+  low.sub_wave = Wave::kTriangle;
+  const float open = step([](Patch&) {});
+  EXPECT_LT(step([](Patch& p) { p.sub_level = 1.0f; }), open + 0.02f);
+  low.sub_level = 1.0f;
+  EXPECT_LT(step([](Patch& p) { p.sub_octave = 2; }), step([](Patch&) {}) + 0.001f);
 }
 
 TEST_F(VoiceTest, CutoffDarkensTheNoteAndSweepOpensItAgain) {
