@@ -6,33 +6,37 @@ juce::Font Type() {
   return juce::Font(juce::FontOptions(inter->typeface).withPointHeight(kTextSize));
 }
 
+void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, int ring,
+             juce::Slider::RotaryParameters travel, float from, float to, juce::Colour colour) {
+  const float radius =
+      dial.getWidth() / 2.0f - kStroke - static_cast<float>(ring) * (kStroke + 1.0f);
+  const auto angle = [&](float position) {
+    return juce::jmap(position, travel.startAngleRadians, travel.endAngleRadians);
+  };
+  juce::Path path;
+  path.addCentredArc(dial.getCentreX(), dial.getCentreY(), radius, radius, 0.0f, angle(from),
+                     angle(to), true);
+  g.setColour(colour);
+  g.strokePath(path, juce::PathStrokeType(kStroke, juce::PathStrokeType::curved,
+                                          juce::PathStrokeType::rounded));
+}
+
 void LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
                                    float position, float start_angle, float end_angle,
                                    juce::Slider& slider) {
-  const auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat().reduced(kStroke);
-  const auto centre = bounds.getCentre();
-  const float radius = bounds.getWidth() / 2.0f;
-  const float angle = start_angle + position * (end_angle - start_angle);
-  const juce::PathStrokeType stroke(kStroke, juce::PathStrokeType::curved,
-                                    juce::PathStrokeType::rounded);
-  const auto arc = [&](float to) {
-    juce::Path path;
-    path.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, start_angle, to, true);
-    return path;
-  };
+  const auto dial = juce::Rectangle<int>(x, y, width, height).toFloat();
+  const juce::Slider::RotaryParameters travel{start_angle, end_angle, true};
+  DrawArc(g, dial, 0, travel, 0.0f, 1.0f, kTrack);
+  if (position > 0.0f) DrawArc(g, dial, 0, travel, 0.0f, position, kBlue);
 
-  g.setColour(kLine);
-  g.strokePath(arc(end_angle), stroke);
-  if (position > 0.0f) {
-    g.setColour(kPeach);
-    g.strokePath(arc(angle), stroke);
-  }
-
-  const float cap = radius - 2.0f * kStroke;
-  g.setColour(slider.isMouseOverOrDragging() ? kDusk.brighter(0.15f) : kDusk);
+  // Clear of the rings the sources draw.
+  const auto centre = dial.getCentre();
+  const float cap = dial.getWidth() / 2.0f - 4.0f * kStroke;
+  g.setColour(slider.isMouseOverOrDragging() ? kCap.darker(0.06f) : kCap);
   g.fillEllipse(juce::Rectangle<float>(2.0f * cap, 2.0f * cap).withCentre(centre));
-  g.setColour(kPaper);
-  g.drawLine({centre.getPointOnCircumference(cap * 0.4f, angle),
+  const float angle = juce::jmap(position, start_angle, end_angle);
+  g.setColour(kInk);
+  g.drawLine({centre.getPointOnCircumference(cap * 0.35f, angle),
               centre.getPointOnCircumference(cap * 0.8f, angle)},
              kStroke);
 }

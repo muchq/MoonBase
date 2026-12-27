@@ -3,6 +3,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
+
 #include "domains/media/apps/moono/voice.h"
 
 namespace moono {
@@ -10,16 +12,50 @@ namespace moono {
 // Hosts store these IDs in saved sessions and automation: never change one.
 namespace id {
 inline constexpr char kWave[] = "wave";
+inline constexpr char kTune[] = "tune";
+inline constexpr char kWidth[] = "width";
 inline constexpr char kGlide[] = "glide";
 inline constexpr char kCutoff[] = "cutoff";
 inline constexpr char kResonance[] = "resonance";
-inline constexpr char kSweep[] = "sweep";
 inline constexpr char kAttack[] = "attack";
 inline constexpr char kDecay[] = "decay";
 inline constexpr char kSustain[] = "sustain";
 inline constexpr char kRelease[] = "release";
 inline constexpr char kLevel[] = "level";
+inline constexpr char kRate[] = "rate";
 }  // namespace id
+
+// Something that can move a control.
+struct Source {
+  const char* name;
+  Depths Patch::*depths;
+  size_t index;  // Into Route::ids.
+};
+inline constexpr Source kLfo{"LFO", &Patch::lfo, 0};
+inline constexpr Source kEnvelope{"Envelope", &Patch::envelope, 1};
+inline constexpr std::array kSources{kLfo, kEnvelope};
+
+// A control the sources can move. `span` is its whole travel, in the units of
+// the depth.
+struct Route {
+  const char* id;
+  const char* name;
+  float Depths::*depth;
+  float span;
+  std::array<const char*, kSources.size()> ids;  // The depth parameters, by source.
+};
+inline constexpr std::array<Route, 5> kRoutes{{
+    {id::kTune, "Tune", &Depths::tune_semitones, 24.0f, {"lfo_tune", "envelope_tune"}},
+    {id::kWidth, "Width", &Depths::pulse_width, 0.45f, {"lfo_width", "envelope_width"}},
+    // 20 Hz to 20 kHz.
+    {id::kCutoff, "Cutoff", &Depths::cutoff_octaves, 9.96578f, {"lfo_cutoff", "envelope_cutoff"}},
+    {id::kResonance,
+     "Resonance",
+     &Depths::resonance,
+     1.0f,
+     {"lfo_resonance", "envelope_resonance"}},
+    {id::kLevel, "Level", &Depths::level_db, 60.0f, {"lfo_level", "envelope_level"}},
+}};
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
 

@@ -1,5 +1,6 @@
 #include "domains/media/apps/moono/parameters.h"
 
+#include <cmath>
 #include <memory>
 
 namespace moono {
@@ -36,8 +37,23 @@ constexpr Unit kPercent = {
     [](float value, int) { return juce::String(juce::roundToInt(value * 100.0f)) + "%"; },
     [](const juce::String& text) { return text.getFloatValue() / 100.0f; }};
 
-constexpr Unit kOctaves = {[](float value, int) { return juce::String(value, 1) + " oct"; },
-                           [](const juce::String& text) { return text.getFloatValue(); }};
+// A signed amount to two places, never "-0.00".
+juce::String Signed(float value) {
+  const float rounded = std::round(value * 100.0f) / 100.0f;
+  return rounded == 0.0f ? "0.00" : (rounded > 0.0f ? "+" : "") + juce::String(rounded, 2);
+}
+
+float Number(const juce::String& text) { return text.getFloatValue(); }
+
+constexpr Unit kSemitones = {[](float value, int) { return Signed(value) + " st"; }, Number};
+constexpr Unit kOctaves = {[](float value, int) { return Signed(value) + " oct"; }, Number};
+constexpr Unit kGain = {[](float value, int) { return Signed(value) + " dB"; }, Number};
+constexpr Unit kShare = {[](float value, int) {
+                           const int percent = juce::roundToInt(value * 100.0f);
+                           return (percent > 0 ? "+" : "") + juce::String(percent) + "%";
+                         },
+                         [](const juce::String& text) { return text.getFloatValue() / 100.0f; }};
+constexpr Unit kLfoRate = {[](float hz, int) { return juce::String(hz, 2) + " Hz"; }, Number};
 
 constexpr Unit kDecibels = {
     [](float db, int) {
@@ -53,29 +69,53 @@ struct Range {
   float centre;  // The value at twelve o'clock.
 };
 
-std::unique_ptr<juce::RangedAudioParameter> Float(const char* id, const char* name, Range range,
+std::unique_ptr<juce::RangedAudioParameter> Float(const juce::String& id, const juce::String& name,
+                                                  const juce::NormalisableRange<float>& scale,
                                                   float initial, const Unit& unit) {
-  juce::NormalisableRange<float> scale(range.low, range.high);
-  scale.setSkewForCentre(range.centre);
   return std::make_unique<juce::AudioParameterFloat>(juce::ParameterID(id, 1), name, scale, initial,
                                                      juce::AudioParameterFloatAttributes()
                                                          .withStringFromValueFunction(unit.format)
                                                          .withValueFromStringFunction(unit.parse));
 }
 
+std::unique_ptr<juce::RangedAudioParameter> Float(const char* id, const char* name, Range range,
+                                                  float initial, const Unit& unit) {
+  juce::NormalisableRange<float> scale(range.low, range.high);
+  scale.setSkewForCentre(range.centre);
+  return Float(id, name, scale, initial, unit);
+}
+
+// Equal steps for equal ratios, so that an octave is as wide anywhere.
+juce::NormalisableRange<float> Ratios(float low, float high) {
+  return {low, high,
+          [](float from, float to, float along) { return from * std::pow(to / from, along); },
+          [](float from, float to, float value) {
+            return std::log(value / from) / std::log(to / from);
+          }};
+}
+
+const Unit& DepthUnit(const Route& route) {
+  if (route.depth == &Depths::tune_semitones) return kSemitones;
+  if (route.depth == &Depths::cutoff_octaves) return kOctaves;
+  if (route.depth == &Depths::level_db) return kGain;
+  return kShare;
+}
+
 }  // namespace
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
   const Patch initial;
-  return {
+  juce::AudioProcessorValueTreeState::ParameterLayout layout{
       // In the order of the Wave enum.
       std::make_unique<juce::AudioParameterChoice>(juce::ParameterID(id::kWave, 1), "Wave",
-                                                   juce::StringArray{"Saw", "Square", "Triangle"},
+                                                   juce::StringArray{"Saw", "Pulse", "Triangle"},
                                                    static_cast<int>(initial.wave)),
+      Float(id::kTune, "Tune", {-12.0f, 12.0f, 0.0f}, initial.tune_semitones, kSemitones),
+      Float(id::kWidth, "Width", {0.5f, 0.95f, 0.725f}, initial.pulse_width, kPercent),
       Float(id::kGlide, "Glide", {0.0f, 1.0f, 0.2f}, initial.glide_s, kSeconds),
-      Float(id::kCutoff, "Cutoff", {20.0f, 20000.0f, 632.0f}, initial.cutoff_hz, kHertz),
+      Float(id::kCutoff, "Cutoff", Ratios(20.0f, 20000.0f), initial.cutoff_hz, kHertz),
       Float(id::kResonance, "Resonance", {0.0f, 1.0f, 0.5f}, initial.resonance, kPercent),
-      Float(id::kSweep, "Sweep", {0.0f, 6.0f, 3.0f}, initial.sweep_octaves, kOctaves),
+      Float(id::kRate, "Rate", Ratios(0.05f, 20.0f), initial.lfo_hz, kLfoRate),
       Float(id::kAttack, "Attack", {0.001f, 5.0f, 0.2f}, initial.attack_s, kSeconds),
       Float(id::kDecay, "Decay", {0.005f, 5.0f, 0.4f}, initial.decay_s, kSeconds),
       Float(id::kSustain, "Sustain", {0.0f, 1.0f, 0.5f}, initial.sustain, kPercent),
@@ -83,20 +123,33 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       Float(id::kLevel, "Level", {kLevelFloorDb, 0.0f, -12.0f},
             juce::Decibels::gainToDecibels(initial.level), kDecibels),
   };
+  for (const Source& source : kSources)
+    for (const Route& route : kRoutes)
+      layout.add(Float(route.ids[source.index], juce::String(source.name) + " to " + route.name,
+                       // Finer near nothing, for a light vibrato.
+                       juce::NormalisableRange<float>(-route.span, route.span, 0.0f, 0.5f, true),
+                       initial.*source.depths.*route.depth, DepthUnit(route)));
+  return layout;
 }
 
 Patch ReadPatch(const juce::AudioProcessorValueTreeState& state) {
   const auto read = [&](const char* id) { return state.getRawParameterValue(id)->load(); };
-  return {.wave = static_cast<Wave>(juce::roundToInt(read(id::kWave))),
-          .glide_s = read(id::kGlide),
-          .cutoff_hz = read(id::kCutoff),
-          .resonance = read(id::kResonance),
-          .sweep_octaves = read(id::kSweep),
-          .attack_s = read(id::kAttack),
-          .decay_s = read(id::kDecay),
-          .sustain = read(id::kSustain),
-          .release_s = read(id::kRelease),
-          .level = juce::Decibels::decibelsToGain(read(id::kLevel), kLevelFloorDb)};
+  Patch patch{.wave = static_cast<Wave>(juce::roundToInt(read(id::kWave))),
+              .tune_semitones = read(id::kTune),
+              .pulse_width = read(id::kWidth),
+              .glide_s = read(id::kGlide),
+              .cutoff_hz = read(id::kCutoff),
+              .resonance = read(id::kResonance),
+              .attack_s = read(id::kAttack),
+              .decay_s = read(id::kDecay),
+              .sustain = read(id::kSustain),
+              .release_s = read(id::kRelease),
+              .level = juce::Decibels::decibelsToGain(read(id::kLevel), kLevelFloorDb),
+              .lfo_hz = read(id::kRate)};
+  for (const Source& source : kSources)
+    for (const Route& route : kRoutes)
+      patch.*source.depths.*route.depth = read(route.ids[source.index]);
+  return patch;
 }
 
 }  // namespace moono

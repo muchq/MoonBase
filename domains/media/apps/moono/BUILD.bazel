@@ -20,7 +20,11 @@ cc_test(
 
 juce_binary_data(
     name = "MoonoAssets",
-    srcs = ["@inter//:extras/ttf/Inter-Medium.ttf"],
+    srcs = [
+        "//domains/media/apps/podcasts_ios:Sources/Resources/SpaceDay.jpg",
+        "//domains/media/apps/podcasts_ios:Sources/Resources/SpacePlanet.png",
+        "@inter//:extras/ttf/Inter-Medium.ttf",
+    ],
 )
 
 # Hosts find the plug-in in saved sessions by these codes, whatever its name:

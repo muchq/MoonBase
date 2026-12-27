@@ -24,4 +24,4 @@ support and privacy policy.
 ## [Moono](apps/moono/README.md)
 
 A one-voice synth plug-in for music software: VST3 on Linux x86_64, VST3 and
-Audio Unit on macOS 26 or later. It shares TippyCasts' dusk colours.
+Audio Unit on macOS 26 or later. It wears TippyCasts' Deep Space background.

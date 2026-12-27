@@ -73,14 +73,53 @@ class EditorTest : public ::testing::Test {
     return component.createComponentSnapshot(component.getLocalBounds(), false, scale);
   }
 
-  static int WarmPixels(const juce::Image& image) {
+  // Pixels of about this colour, over any backdrop.
+  static int Pixels(const juce::Image& image, juce::Colour colour) {
+    const auto near = [](int a, int b) { return std::abs(a - b) <= 24; };
     int count = 0;
     for (int y = 0; y < image.getHeight(); ++y)
       for (int x = 0; x < image.getWidth(); ++x) {
         const auto pixel = image.getPixelAt(x, y);
-        count += pixel.getRed() > pixel.getBlue() + 24;
+        count += pixel.getAlpha() > 200 && near(pixel.getRed(), colour.getRed()) &&
+                 near(pixel.getGreen(), colour.getGreen()) &&
+                 near(pixel.getBlue(), colour.getBlue());
       }
     return count;
+  }
+
+  // The left button at a point of `component`.
+  static juce::MouseEvent Mouse(juce::Component& component, juce::Point<float> at) {
+    const auto now = juce::Time::getCurrentTime();
+    return {juce::Desktop::getInstance().getMainMouseSource(),
+            at,
+            juce::ModifierKeys::leftButtonModifier,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            &component,
+            &component,
+            now,
+            at,
+            now,
+            1,
+            false};
+  }
+
+  // Drags a source by its handle and lets go over the middle of `target`.
+  void DragSource(const juce::String& source, juce::Component& target) {
+    auto& handle = Find(source + " source");
+    const auto end =
+        Mouse(handle, handle.getLocalPoint(&target, target.getLocalBounds().getCentre()).toFloat());
+    handle.mouseDown(Mouse(handle, {4.0f, 4.0f}));
+    handle.mouseDrag(end);
+    handle.mouseUp(end);
+  }
+
+  float Value(const juce::String& id) {
+    auto& parameter = Parameter(id);
+    return parameter.convertFrom0to1(parameter.getValue());
   }
 
   static bool Same(const juce::Image& a, const juce::Image& b) {
@@ -114,8 +153,10 @@ TEST_F(EditorTest, KnobsAndParametersFollowEachOther) {
         << ranged.getParameterID();
     EXPECT_EQ(knob.getTextFromValue(knob.getValue()), ranged.getCurrentValueAsText());
     EXPECT_TRUE(knob.isDoubleClickReturnEnabled());
+    // A depth goes back to nothing, which unroutes it.
+    const bool depth = ranged.getParameterID().contains("_");
     EXPECT_NEAR(knob.valueToProportionOfLength(knob.getDoubleClickReturnValue()),
-                ranged.getDefaultValue(), 0.001);
+                depth ? 0.5 : ranged.getDefaultValue(), 0.001);
   }
 }
 
@@ -125,7 +166,7 @@ TEST_F(EditorTest, WaveButtonsAndParameterFollowEachOther) {
   EXPECT_EQ(wave.getCurrentValueAsText(), "Triangle");
   EXPECT_FALSE(Find<juce::Button>("Saw").getToggleState());
   wave.setValueNotifyingHost(wave.convertTo0to1(1));
-  EXPECT_TRUE(Find<juce::Button>("Square").getToggleState());
+  EXPECT_TRUE(Find<juce::Button>("Pulse").getToggleState());
   EXPECT_FALSE(Find<juce::Button>("Triangle").getToggleState());
 }
 
@@ -198,88 +239,120 @@ TEST_F(EditorTest, EverythingSitsOnTheGrid) {
   }
 }
 
-TEST_F(EditorTest, OnlyWhatThePlayerSetIsWarm) {
-  for (auto* component : Descendants()) {
-    if (dynamic_cast<juce::Slider*>(component) == nullptr) continue;
-    auto& parameter = Parameter(component->getComponentID());
-    parameter.setValueNotifyingHost(0.0f);
-    EXPECT_EQ(WarmPixels(Picture(*component)), 0) << component->getComponentID();
-    parameter.setValueNotifyingHost(1.0f);
-    EXPECT_GT(WarmPixels(Picture(*component)), 100) << component->getComponentID();
+TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
+  for (const char* id : {"glide", "rate", "attack", "decay", "sustain", "release"}) {
+    auto& knob = Find(id);
+    Parameter(id).setValueNotifyingHost(0.0f);
+    EXPECT_EQ(Pixels(Picture(knob), look::kBlue), 0) << id;
+    Parameter(id).setValueNotifyingHost(1.0f);
+    EXPECT_GT(Pixels(Picture(knob), look::kBlue), 100) << id;
   }
-  for (const char* wave : {"Saw", "Square", "Triangle"}) {
+  for (const char* wave : {"Saw", "Pulse", "Triangle"}) {
     auto& button = Find<juce::Button>(wave);
     button.setToggleState(true, juce::sendNotificationSync);
-    EXPECT_GT(WarmPixels(Picture(button)), 10) << wave;
-    Find<juce::Button>(wave == std::string("Saw") ? "Square" : "Saw")
+    EXPECT_GT(Pixels(Picture(button), look::kBlue), 10) << wave;
+    Find<juce::Button>(wave == std::string("Saw") ? "Pulse" : "Saw")
         .setToggleState(true, juce::sendNotificationSync);
-    EXPECT_EQ(WarmPixels(Picture(button)), 0) << wave;
+    EXPECT_EQ(Pixels(Picture(button), look::kBlue), 0) << wave;
   }
 }
 
-TEST_F(EditorTest, NothingAroundTheControlsIsWarm) {
-  for (auto* component : Descendants())
-    if (dynamic_cast<juce::Slider*>(component) != nullptr)
-      Parameter(component->getComponentID()).setValueNotifyingHost(0.0f);
-  Find("scene").setVisible(false);
-  EXPECT_GT(WarmPixels(Picture(*editor)), 0);  // The selected wave.
-  for (const char* wave : {"Saw", "Square", "Triangle"}) Find(wave).setVisible(false);
-  EXPECT_EQ(WarmPixels(Picture(*editor)), 0);
-}
-
-TEST_F(EditorTest, TheSunIsAlwaysUp) {
-  Parameter("sustain").setValueNotifyingHost(1.0f);
-  for (float cutoff : {0.0f, 0.3f, 0.6f, 1.0f}) {
-    for (float resonance : {0.0f, 1.0f}) {
-      Parameter("cutoff").setValueNotifyingHost(cutoff);
-      Parameter("resonance").setValueNotifyingHost(resonance);
-      EXPECT_GT(WarmPixels(Picture(Find("scene"))), 400) << cutoff << " " << resonance;
+TEST_F(EditorTest, ARoutedKnobShowsHowFarEachSourceMovesIt) {
+  for (const auto& [source, colour] :
+       {std::pair{"lfo_", look::kLfoColour}, {"envelope_", look::kEnvelopeColour}}) {
+    for (const juce::String id : {"tune", "width", "cutoff", "resonance", "level"}) {
+      Parameter(id).setValueNotifyingHost(0.5f);
+      auto& column = *Find(id).getParentComponent();
+      auto& depth = Parameter(source + id);
+      const auto shown = [&](float along) {
+        depth.setValueNotifyingHost(along);
+        return Pixels(Picture(column, 2.0f), colour);
+      };
+      EXPECT_EQ(shown(0.5f), 0) << source << id;
+      const int little = shown(0.65f);
+      EXPECT_GT(little, 0) << source << id;
+      EXPECT_GT(shown(0.9f), little + 50) << source << id;
+      EXPECT_GT(shown(0.1f), little + 50) << source << id;  // The other way.
+      depth.setValueNotifyingHost(0.5f);
     }
   }
 }
 
-// The sun, found by its colour and held by mouse events.
-class SunTest : public EditorTest {
+TEST_F(EditorTest, DroppingASourceOnAKnobRoutesIt) {
+  DragSource("LFO", Find("cutoff"));
+  DragSource("LFO", Find("resonance"));
+  DragSource("Envelope", Find("tune"));
+  EXPECT_GT(Value("lfo_cutoff"), 0.5f);
+  EXPECT_GT(Value("lfo_resonance"), 0.1f);
+  EXPECT_GT(Value("envelope_tune"), 1.0f);
+  EXPECT_EQ(Value("envelope_resonance"), 0.0f);
+}
+
+TEST_F(EditorTest, DroppingASourceAgainKeepsItsDepth) {
+  Parameter("lfo_cutoff").setValueNotifyingHost(0.2f);
+  const float before = Value("lfo_cutoff");
+  DragSource("LFO", Find("cutoff"));
+  EXPECT_EQ(Value("lfo_cutoff"), before);
+}
+
+TEST_F(EditorTest, DroppingASourceElsewhereDoesNothing) {
+  juce::MemoryBlock before, after;
+  plugin->getStateInformation(before);
+  for (const char* id : {"attack", "glide", "scene", "Saw"}) DragSource("LFO", Find(id));
+  plugin->getStateInformation(after);
+  EXPECT_EQ(before, after);
+}
+
+TEST_F(EditorTest, AKnobLightsUpWhileASourceIsOverIt) {
+  auto& handle = Find("LFO source");
+  auto& column = *Find("resonance").getParentComponent();
+  const auto over =
+      Mouse(handle, handle.getLocalPoint(&column, juce::Point<int>(44, 52)).toFloat());
+  const auto lit = [&] { return Pixels(Picture(column), look::kLfoColour); };
+  EXPECT_EQ(lit(), 0);
+  handle.mouseDrag(over);
+  EXPECT_GT(lit(), 100);
+  handle.mouseDrag(Mouse(handle, {4.0f, 4.0f}));
+  EXPECT_EQ(lit(), 0);
+}
+
+TEST_F(EditorTest, TheMoonFollowsTheLfo) {
+  auto& scene = Find("scene");
+  Parameter("rate").setValueNotifyingHost(1.0f);  // 20 Hz.
+  plugin->prepareToPlay(48000, 600);
+  const auto play = [&] {
+    juce::AudioBuffer<float> audio(2, 600);  // A quarter turn.
+    juce::MidiBuffer midi;
+    plugin->processBlock(audio, midi);
+  };
+  const auto start = Picture(scene);
+  for (int quarter = 1; quarter <= 3; ++quarter) {
+    play();
+    EXPECT_FALSE(Same(start, Picture(scene))) << quarter;
+  }
+}
+
+// The planet, found by where it takes the mouse and held by mouse events.
+class PlanetTest : public EditorTest {
  protected:
-  juce::Point<float> Sun() const {
-    const auto image = Picture(scene);
+  juce::Point<float> Planet() const {
     double x_sum = 0, y_sum = 0;
     int count = 0;
-    for (int y = 0; y < image.getHeight(); ++y)
-      for (int x = 0; x < image.getWidth(); ++x) {
-        const auto pixel = image.getPixelAt(x, y);
-        if (pixel.getRed() <= pixel.getBlue() + 24) continue;
-        x_sum += x + 0.5;
-        y_sum += y + 0.5;
+    for (int y = 0; y < scene.getHeight(); ++y)
+      for (int x = 0; x < scene.getWidth(); ++x) {
+        if (!scene.hitTest(x, y)) continue;
+        x_sum += x;
+        y_sum += y;
         ++count;
       }
     return {static_cast<float>(x_sum / count), static_cast<float>(y_sum / count)};
   }
 
-  juce::MouseEvent Mouse(juce::Point<float> at) const {
-    const auto now = juce::Time::getCurrentTime();
-    return {juce::Desktop::getInstance().getMainMouseSource(),
-            at,
-            juce::ModifierKeys::leftButtonModifier,
-            0.0f,
-            0.0f,
-            0.0f,
-            0.0f,
-            0.0f,
-            &scene,
-            &scene,
-            now,
-            at,
-            now,
-            1,
-            false};
-  }
-
   void Drag(juce::Point<float> from, juce::Point<float> to) {
-    scene.mouseDown(Mouse(from));
-    scene.mouseDrag(Mouse(from + (to - from) * 0.5f));
-    scene.mouseDrag(Mouse(to));
-    scene.mouseUp(Mouse(to));
+    scene.mouseDown(Mouse(scene, from));
+    scene.mouseDrag(Mouse(scene, from + (to - from) * 0.5f));
+    scene.mouseDrag(Mouse(scene, to));
+    scene.mouseUp(Mouse(scene, to));
   }
 
   juce::Component& scene = Find("scene");
@@ -287,56 +360,76 @@ class SunTest : public EditorTest {
   juce::RangedAudioParameter& resonance = Parameter("resonance");
 };
 
-TEST_F(SunTest, FollowsTheMouseAndSetsTheFilter) {
-  // High enough to be clear of the hills, so its middle is its centre.
+TEST_F(PlanetTest, FollowsTheMouseAndSetsTheFilter) {
   resonance.setValueNotifyingHost(0.6f);
-  const auto start = Sun();
+  const auto start = Planet();
   const float cutoff_before = cutoff.getValue();
   Drag(start, start + juce::Point<float>(-200.0f, -8.0f));
-  EXPECT_NEAR(Sun().x, start.x - 200.0f, 1.0f);
-  EXPECT_NEAR(Sun().y, start.y - 8.0f, 1.0f);
+  EXPECT_NEAR(Planet().x, start.x - 200.0f, 1.0f);
+  EXPECT_NEAR(Planet().y, start.y - 8.0f, 1.0f);
   EXPECT_LT(cutoff.getValue(), cutoff_before);
   EXPECT_GT(resonance.getValue(), 0.6f);
   EXPECT_NEAR(Find<juce::Slider>("cutoff").getValue(), cutoff.convertFrom0to1(cutoff.getValue()),
               0.1);
 }
 
-TEST_F(SunTest, PickedUpOffCentreItDoesNotJump) {
+TEST_F(PlanetTest, PickedUpOffCentreItDoesNotJump) {
   resonance.setValueNotifyingHost(0.6f);
-  const auto start = Sun();
+  const auto start = Planet();
   const auto edge = start + juce::Point<float>(15.0f, 10.0f);
   Drag(edge, edge);
-  EXPECT_NEAR(Sun().x, start.x, 0.5f);
-  EXPECT_NEAR(Sun().y, start.y, 0.5f);
+  EXPECT_NEAR(Planet().x, start.x, 0.5f);
+  EXPECT_NEAR(Planet().y, start.y, 0.5f);
 }
 
-TEST_F(SunTest, StopsAtTheEndsOfTheRange) {
+TEST_F(PlanetTest, StopsAtTheEndsOfTheRange) {
   resonance.setValueNotifyingHost(0.6f);
-  Drag(Sun(), {5000.0f, -5000.0f});
+  Drag(Planet(), {5000.0f, -5000.0f});
   EXPECT_NEAR(cutoff.getValue(), 1.0f, 1e-3f);
   EXPECT_NEAR(resonance.getValue(), 1.0f, 1e-3f);
-  Drag(Sun(), {-5000.0f, 5000.0f});
+  Drag(Planet(), {-5000.0f, 5000.0f});
   EXPECT_NEAR(cutoff.getValue(), 0.0f, 1e-3f);
   EXPECT_NEAR(resonance.getValue(), 0.0f, 1e-3f);
 }
 
-TEST_F(SunTest, OnlyTheSunTakesTheMouse) {
-  const auto sun = Sun().roundToInt();
-  EXPECT_TRUE(scene.hitTest(sun.x, sun.y));
-  for (int distance : {-100, 100}) EXPECT_FALSE(scene.hitTest(sun.x + distance, sun.y));
-  EXPECT_FALSE(scene.hitTest(sun.x, scene.getHeight() - 1));
+TEST_F(PlanetTest, OnlyThePlanetTakesTheMouse) {
+  const auto planet = Planet().roundToInt();
+  EXPECT_TRUE(scene.hitTest(planet.x, planet.y));
+  for (int distance : {-100, 100}) EXPECT_FALSE(scene.hitTest(planet.x + distance, planet.y));
+  EXPECT_FALSE(scene.hitTest(planet.x, scene.getHeight() - 1));
 }
 
-TEST_F(SunTest, DoubleClickResetsTheFilter) {
+TEST_F(PlanetTest, DoubleClickResetsTheFilter) {
   cutoff.setValueNotifyingHost(0.9f);
   resonance.setValueNotifyingHost(0.9f);
-  scene.mouseDoubleClick(Mouse(Sun()));
+  scene.mouseDoubleClick(Mouse(scene, Planet()));
   EXPECT_NEAR(cutoff.getValue(), cutoff.getDefaultValue(), 1e-4f);
   EXPECT_NEAR(resonance.getValue(), resonance.getDefaultValue(), 1e-4f);
 }
 
+TEST_F(PlanetTest, ItIsDrawnWhereItTakesTheMouse) {
+  Parameter("sustain").setValueNotifyingHost(1.0f);
+  for (float x : {0.0f, 0.3f, 0.6f, 1.0f}) {
+    for (float y : {0.0f, 1.0f}) {
+      cutoff.setValueNotifyingHost(x);
+      resonance.setValueNotifyingHost(y);
+      // Only the planet is warm.
+      const auto image = Picture(scene);
+      const auto near = juce::Rectangle<float>(48.0f, 48.0f).withCentre(Planet());
+      int inside = 0;
+      for (int py = 0; py < image.getHeight(); ++py)
+        for (int px = 0; px < image.getWidth(); ++px) {
+          const auto pixel = image.getPixelAt(px, py);
+          if (pixel.getAlpha() > 200 && pixel.getRed() > pixel.getBlue() + 60)
+            inside += near.contains(static_cast<float>(px), static_cast<float>(py));
+        }
+      EXPECT_GT(inside, 100) << x << " " << y;
+    }
+  }
+}
+
 // What a host needs to write automation and one undo step.
-TEST_F(SunTest, ADragIsOneGesturePerParameter) {
+TEST_F(PlanetTest, ADragIsOneGesturePerParameter) {
   struct Recorder final : juce::AudioProcessorParameter::Listener {
     void parameterValueChanged(int, float) override { log += 'v'; }
     void parameterGestureChanged(int, bool starting) override { log += starting ? '(' : ')'; }
@@ -345,7 +438,7 @@ TEST_F(SunTest, ADragIsOneGesturePerParameter) {
   Recorder recorders[2];
   cutoff.addListener(&recorders[0]);
   resonance.addListener(&recorders[1]);
-  const auto start = Sun();
+  const auto start = Planet();
   Drag(start, start + juce::Point<float>(40.0f, -20.0f));
   cutoff.removeListener(&recorders[0]);
   resonance.removeListener(&recorders[1]);
@@ -353,9 +446,14 @@ TEST_F(SunTest, ADragIsOneGesturePerParameter) {
 }
 
 TEST_F(EditorTest, TextIsReadable) {
-  EXPECT_GE(Contrast(look::kPaper, look::kNight), 7.0f);
-  EXPECT_GE(Contrast(look::kHaze, look::kNight), 4.5f);
-  EXPECT_GE(Contrast(look::kPeach, look::kNight), 4.5f);
+  // The worst the sky could do behind a card.
+  const auto card = juce::Colours::black.overlaidWith(look::kMist).overlaidWith(look::kCard);
+  EXPECT_GE(Contrast(look::kInk, card), 7.0f);
+  for (const auto& text : {look::kMuted, look::kLfoColour, look::kEnvelopeColour})
+    EXPECT_GE(Contrast(text, card), 4.5f) << text.toString();
+  EXPECT_GE(Contrast(look::kBlue, card), 3.0f);  // Marks, not text.
+  for (const auto& handle : {look::kLfoColour, look::kEnvelopeColour})
+    EXPECT_GE(Contrast(look::kCap, handle), 4.5f) << handle.toString();
 }
 
 TEST_F(EditorTest, TextIsTheBundledTypeface) {
@@ -372,13 +470,18 @@ TEST_F(EditorTest, WritesPictures) {
   };
   write("initial.png");
   for (const auto& [id, value] : {std::pair{"wave", 0.5f},
-                                  {"cutoff", 0.4f},
-                                  {"resonance", 0.9f},
+                                  {"cutoff", 0.45f},
+                                  {"resonance", 0.8f},
+                                  {"rate", 0.6f},
                                   {"attack", 0.6f},
                                   {"sustain", 0.9f},
-                                  {"release", 0.7f}})
+                                  {"release", 0.7f},
+                                  {"lfo_width", 0.85f},
+                                  {"lfo_tune", 0.56f},
+                                  {"lfo_cutoff", 0.7f},
+                                  {"envelope_resonance", 0.25f}})
     Parameter(id).setValueNotifyingHost(value);
-  write("resonant.png");
+  write("routed.png");
 }
 
 }  // namespace

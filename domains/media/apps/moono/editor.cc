@@ -1,8 +1,13 @@
 #include "domains/media/apps/moono/editor.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <initializer_list>
+#include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "domains/media/apps/moono/look.h"
@@ -14,15 +19,37 @@ namespace {
 
 using look::kGrid;
 
-constexpr int kMargin = 4 * kGrid;
-constexpr int kGap = 3 * kGrid;
+constexpr int kMargin = 2 * kGrid;
+constexpr int kPad = kGrid;  // Inside a card.
 constexpr int kTextRow = 3 * kGrid;
 constexpr int kKnob = 7 * kGrid;
-constexpr int kColumn = 9 * kGrid;
+constexpr int kDepth = 2 * kGrid;
+constexpr int kColumn = kDepth + kKnob + kDepth;
 constexpr int kWaveButton = 5 * kGrid;
 constexpr int kControlHeight = kTextRow + kKnob + kTextRow;
-constexpr int kSceneHeight = 22 * kGrid;
-constexpr int kSectionHeight = kTextRow + kGrid + kControlHeight;
+constexpr int kSceneHeight = 24 * kGrid;
+constexpr int kSectionHeight = kPad + kTextRow + kControlHeight + kPad;
+
+juce::Colour ColourOf(const Source& source) {
+  return source.index == kLfo.index ? look::kLfoColour : look::kEnvelopeColour;
+}
+
+// A source's mark, in colour and shape: the LFO is round like its moon, the
+// envelope is a peak.
+void DrawMark(juce::Graphics& g, const Source& source, juce::Point<float> centre, bool filled) {
+  const auto box = juce::Rectangle<float>(kGrid, kGrid).withCentre(centre);
+  juce::Path mark;
+  if (source.index == kLfo.index) {
+    mark.addEllipse(box);
+  } else {
+    mark.addTriangle(box.getBottomLeft(), {box.getCentreX(), box.getY()}, box.getBottomRight());
+  }
+  if (filled) {
+    g.fillPath(mark);
+  } else {
+    g.strokePath(mark, juce::PathStrokeType(1.0f));
+  }
+}
 
 void DrawText(juce::Graphics& g, const juce::String& text, juce::Colour colour,
               juce::Rectangle<int> area, juce::Justification justification) {
@@ -38,33 +65,170 @@ class Control : public juce::Component {
 
   void paint(juce::Graphics& g) final {
     auto area = getLocalBounds();
-    DrawText(g, parameter_.getName(32), look::kPaper, area.removeFromTop(kTextRow),
+    DrawText(g, parameter_.getName(32), look::kInk, area.removeFromTop(kTextRow),
              juce::Justification::centred);
-    DrawText(g, parameter_.getCurrentValueAsText(), look::kHaze, area.removeFromBottom(kTextRow),
-             juce::Justification::centred);
+    DrawReading(g, area.removeFromBottom(kTextRow));
   }
 
  protected:
+  virtual void DrawReading(juce::Graphics& g, juce::Rectangle<int> area) {
+    DrawText(g, parameter_.getCurrentValueAsText(), look::kMuted, area,
+             juce::Justification::centred);
+  }
+
   juce::Rectangle<int> Body() const { return getLocalBounds().reduced(0, kTextRow); }
   juce::RangedAudioParameter& parameter_;
 };
 
+// How far one source moves one control: a small mark to drag up or down.
+class DepthDial final : public juce::Slider {
+ public:
+  DepthDial(const Source& source, juce::RangedAudioParameter& parameter)
+      : Slider(RotaryVerticalDrag, NoTextBox),
+        source_(source),
+        parameter_(parameter),
+        attachment_(parameter, *this) {
+    setComponentID(parameter.getParameterID());
+    setTitle(parameter.getName(32));
+    setDoubleClickReturnValue(true, 0.0);  // Unroutes it.
+  }
+
+  void paint(juce::Graphics& g) override {
+    const bool routed = depth() != 0.0f;
+    g.setColour(routed || isMouseOverOrDragging() ? ColourOf(source_) : look::kMuted);
+    DrawMark(g, source_, getLocalBounds().toFloat().getCentre(), routed);
+  }
+
+  float depth() const { return static_cast<float>(getValue()); }
+  const Source& source() const { return source_; }
+  juce::RangedAudioParameter& parameter() const { return parameter_; }
+
+ private:
+  const Source source_;
+  juce::RangedAudioParameter& parameter_;
+  juce::SliderParameterAttachment attachment_;
+};
+
 class Knob final : public Control {
  public:
-  explicit Knob(juce::RangedAudioParameter& parameter)
-      : Control(parameter), attachment_(parameter, slider_) {
-    slider_.setComponentID(parameter.getParameterID());
-    slider_.setTitle(parameter.getName(32));
+  Knob(juce::AudioProcessorValueTreeState& state, const char* id)
+      : Control(*state.getParameter(id)), attachment_(parameter_, slider_) {
+    slider_.setComponentID(id);
+    slider_.setTitle(parameter_.getName(32));
     slider_.onValueChange = [this] { repaint(); };
     addAndMakeVisible(slider_);
+    for (const Route& route : kRoutes) {
+      if (juce::String(route.id) != id) continue;
+      route_ = &route;
+      for (const Source& source : kSources) {
+        auto& dial = depths_[source.index];
+        dial = std::make_unique<DepthDial>(source, *state.getParameter(route.ids[source.index]));
+        dial->onValueChange = [this] { repaint(); };
+        dial->addMouseListener(this, false);
+        addAndMakeVisible(*dial);
+      }
+    }
     setSize(kColumn, kControlHeight);
   }
 
-  void resized() override { slider_.setBounds(Body().withSizeKeepingCentre(kKnob, kKnob)); }
+  bool routable() const { return route_ != nullptr; }
+
+  // Starts a source moving this control, unless it already does.
+  void Connect(const Source& source) {
+    auto& depth = depths_[source.index]->parameter();
+    if (depths_[source.index]->depth() != 0.0f) return;
+    depth.beginChangeGesture();
+    depth.setValueNotifyingHost(depth.convertTo0to1(route_->span / 5.0f));
+    depth.endChangeGesture();
+  }
+
+  // Lights up while `source` is held over it. Null puts it out.
+  void Offer(const Source* source) {
+    offered_ = source == nullptr ? std::nullopt : std::optional(ColourOf(*source));
+    repaint();
+  }
+
+  void resized() override {
+    auto body = Body();
+    for (size_t i = 0; i < depths_.size(); ++i) {
+      if (depths_[i] == nullptr) continue;
+      auto side = i == 0 ? body.removeFromLeft(kDepth) : body.removeFromRight(kDepth);
+      depths_[i]->setBounds(side.removeFromBottom(kDepth));
+    }
+    slider_.setBounds(Body().withSizeKeepingCentre(kKnob, kKnob));
+  }
+
+  // The range each source covers, on rings inside the knob's own.
+  void paintOverChildren(juce::Graphics& g) override {
+    const auto dial = slider_.getBounds().toFloat();
+    const auto travel = slider_.getRotaryParameters();
+    if (offered_) look::DrawArc(g, dial, 0, travel, 0.0f, 1.0f, *offered_);
+    for (const auto& depth : depths_) {
+      if (depth == nullptr || depth->depth() == 0.0f) continue;
+      const bool both_ways = depth->source().index == kLfo.index;
+      const float a = both_ways ? Position(-depth->depth()) : Position(0.0f);
+      const float b = Position(depth->depth());
+      look::DrawArc(g, dial, static_cast<int>(depth->source().index) + 1, travel, std::min(a, b),
+                    std::max(a, b), ColourOf(depth->source()));
+    }
+  }
 
  private:
+  void DrawReading(juce::Graphics& g, juce::Rectangle<int> area) override {
+    for (const auto& depth : depths_)
+      if (depth != nullptr && depth->isMouseOverOrDragging())
+        return DrawText(g, depth->parameter().getCurrentValueAsText(), ColourOf(depth->source()),
+                        area, juce::Justification::centred);
+    Control::DrawReading(g, area);
+  }
+
+  // From the depth dials.
+  void mouseEnter(const juce::MouseEvent&) override { repaint(); }
+  void mouseExit(const juce::MouseEvent&) override { repaint(); }
+  void mouseUp(const juce::MouseEvent&) override { repaint(); }
+
+  // Where on the knob's travel its value lands when moved by `depth`.
+  float Position(float depth) const {
+    const auto value = static_cast<float>(slider_.getValue());
+    const bool octaves = route_->depth == &Depths::cutoff_octaves;
+    const auto& range = parameter_.getNormalisableRange();
+    return range.convertTo0to1(
+        juce::jlimit(range.start, range.end, octaves ? value * std::exp2(depth) : value + depth));
+  }
+
   juce::Slider slider_{juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox};
   juce::SliderParameterAttachment attachment_;
+  const Route* route_ = nullptr;
+  std::array<std::unique_ptr<DepthDial>, kSources.size()> depths_;
+  std::optional<juce::Colour> offered_;
+};
+
+// A source's name, to drag onto the knobs it should move.
+class SourceHandle final : public juce::Component {
+ public:
+  // Called as it moves over the editor, and once more when let go.
+  std::function<void(const Source&, const juce::MouseEvent&, bool dropped)> on_drag;
+
+  explicit SourceHandle(const Source& source) : source_(source) {
+    setComponentID(juce::String(source.name) + " source");
+    setTitle(source.name);
+    setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+  }
+
+  void paint(juce::Graphics& g) override {
+    g.setColour(ColourOf(source_));
+    g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(0.0f, 1.0f), 1.5f * kGrid);
+    g.setColour(look::kCap);
+    DrawMark(g, source_, {1.5f * kGrid, static_cast<float>(getHeight()) / 2.0f}, true);
+    DrawText(g, source_.name, look::kCap, getLocalBounds().withTrimmedLeft(5 * kGrid / 2),
+             juce::Justification::centredLeft);
+  }
+
+  void mouseDrag(const juce::MouseEvent& event) override { on_drag(source_, event, false); }
+  void mouseUp(const juce::MouseEvent& event) override { on_drag(source_, event, true); }
+
+ private:
+  const Source source_;
 };
 
 class WaveButton final : public juce::Button {
@@ -87,10 +251,10 @@ class WaveButton final : public juce::Button {
       const float phase = std::fmod(along * kCycles, 1.0f);
       const juce::Point<float> point(
           box.getX() + along * box.getWidth(),
-          box.getCentreY() - WaveShape(wave_, phase) * box.getHeight() / 2.0f);
+          box.getCentreY() - WaveShape(wave_, phase, 0.7f) * box.getHeight() / 2.0f);
       i == 0 ? path.startNewSubPath(point) : path.lineTo(point);
     }
-    g.setColour(getToggleState() ? look::kPeach : highlighted ? look::kPaper : look::kHaze);
+    g.setColour(getToggleState() ? look::kBlue : highlighted ? look::kInk : look::kMuted);
     g.strokePath(path, juce::PathStrokeType(look::kStroke, juce::PathStrokeType::curved,
                                             juce::PathStrokeType::rounded));
   }
@@ -133,14 +297,15 @@ class WavePicker final : public Control {
   juce::ParameterAttachment attachment_;
 };
 
-// Dusk over hills. The near hills are the filter's response from 20 Hz to
-// 20 kHz, the far hills sketch one note's envelope, and the sun stands at the
-// cutoff, higher with more resonance and never behind a hill. Dragging it sets
-// both.
+// The sky. The mist along the bottom is the filter's response from 20 Hz to
+// 20 kHz, and the fainter bank behind it sketches one note's envelope. The
+// planet stands at the cutoff, higher with more resonance, and dragging it sets
+// both. Its moon goes round once for each cycle of the LFO.
 class Scene final : public juce::Component, private juce::Timer {
  public:
-  explicit Scene(juce::AudioProcessorValueTreeState& state)
+  Scene(juce::AudioProcessorValueTreeState& state, const std::atomic<float>& lfo_phase)
       : state_(state),
+        lfo_phase_(lfo_phase),
         cutoff_(*state.getParameter(id::kCutoff), [this](float) { repaint(); }),
         resonance_(*state.getParameter(id::kResonance), [this](float) { repaint(); }) {
     setComponentID("scene");
@@ -149,21 +314,22 @@ class Scene final : public juce::Component, private juce::Timer {
   }
 
   bool hitTest(int x, int y) override {
-    return Sun().getDistanceFrom(juce::Point<int>(x, y).toFloat()) <= kSun;
+    return Planet().getDistanceFrom(juce::Point<int>(x, y).toFloat()) <= kPlanet;
   }
 
   void mouseDown(const juce::MouseEvent& event) override {
-    grip_ = Sun() - event.position;
+    grip_ = Planet() - event.position;
     cutoff_.beginGesture();
     resonance_.beginGesture();
   }
 
   void mouseDrag(const juce::MouseEvent& event) override {
-    const auto sun = event.position + grip_;
-    const float along = juce::jlimit(0.0f, 1.0f, sun.x / static_cast<float>(getWidth()));
-    const float down = sun.y / static_cast<float>(getHeight());
+    const auto planet = event.position + grip_;
+    const float along = juce::jlimit(0.0f, 1.0f, planet.x / static_cast<float>(getWidth()));
+    const float down = planet.y / static_cast<float>(getHeight());
     cutoff_.setValueAsPartOfGesture(kLowHz * std::pow(kHighHz / kLowHz, along));
-    resonance_.setValueAsPartOfGesture(juce::jlimit(0.0f, 1.0f, (kSunLow - down) / kSunClimb));
+    resonance_.setValueAsPartOfGesture(
+        juce::jlimit(0.0f, 1.0f, (kPlanetLow - down) / kPlanetClimb));
   }
 
   void mouseUp(const juce::MouseEvent&) override {
@@ -179,45 +345,61 @@ class Scene final : public juce::Component, private juce::Timer {
 
   void paint(juce::Graphics& g) override {
     drawn_ = ReadPatch(state_);
-    const auto area = getLocalBounds().toFloat();
-
-    juce::ColourGradient sky(look::kNight, 0.0f, 0.0f, look::kPlum, 0.0f, area.getBottom(), false);
-    sky.addColour(0.45, look::kDusk);
-    g.setGradientFill(sky);
-    g.fillRect(area);
-
-    g.setColour(look::kPeach);
-    g.fillEllipse(juce::Rectangle<float>(2.0f * kSun, 2.0f * kSun).withCentre(Sun()));
-
-    g.setColour(look::kHill);
-    g.fillPath(FarHills());
-    g.setColour(look::kNight);  // The ground the controls stand on.
-    g.fillPath(NearHills());
+    drawn_phase_ = lfo_phase_;
+    g.setColour(look::kVeil);
+    g.fillPath(EnvelopeBank());
+    {
+      const juce::Graphics::ScopedSaveState saved(g);
+      g.addTransform(
+          juce::AffineTransform::rotation(juce::degreesToRadians(-24.0f)).translated(Planet()));
+      // The moon's orbit lies along the rings, as in TippyCasts.
+      const float angle = juce::MathConstants<float>::twoPi * drawn_phase_;
+      const juce::Point<float> moon(2.65f * kPlanet * std::cos(angle),
+                                    2.65f * 0.29f * kPlanet * std::sin(angle));
+      const bool in_front = moon.y >= 0.0f;
+      if (!in_front) DrawMoon(g, moon);
+      g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+      g.setOpacity(1.0f);  // Not the last colour's.
+      g.drawImage(planet_, juce::Rectangle<float>(4.5f * kPlanet, 2.25f * kPlanet).withCentre({}));
+      if (in_front) DrawMoon(g, moon);
+    }
+    g.setColour(look::kMist);
+    g.fillPath(FilterMist());
   }
 
  private:
   static constexpr float kLowHz = 20.0f;
   static constexpr float kHighHz = 20000.0f;
-  static constexpr float kSun = 3.0f * kGrid;  // Its radius.
-  // Where the sun stands without resonance, and how far full resonance lifts
+  static constexpr float kPlanet = 3.0f * kGrid;  // Its radius, without the rings.
+  // Where the planet stands without resonance, and how far full resonance lifts
   // it, as parts of the height.
-  static constexpr float kSunLow = 0.4f;
-  static constexpr float kSunClimb = 0.25f;
+  static constexpr float kPlanetLow = 0.4f;
+  static constexpr float kPlanetClimb = 0.25f;
 
   void timerCallback() override {
-    if (ReadPatch(state_) != drawn_) repaint();
+    if (ReadPatch(state_) != drawn_ || lfo_phase_ != drawn_phase_) repaint();
   }
 
-  juce::Point<float> Sun() const {
+  static void DrawMoon(juce::Graphics& g, juce::Point<float> centre) {
+    constexpr float kRadius = 0.16f * kPlanet;
+    const auto light = centre + juce::Point<float>(-0.65f, -0.36f) * kRadius;
+    juce::ColourGradient shade(juce::Colours::white, light, look::kLfoColour,
+                               light.translated(1.45f * kRadius, 0.0f), true);
+    shade.addColour(0.35, juce::Colours::cyan);
+    g.setGradientFill(shade);
+    g.fillEllipse(juce::Rectangle<float>(2.0f * kRadius, 2.0f * kRadius).withCentre(centre));
+  }
+
+  juce::Point<float> Planet() const {
     const Patch patch = ReadPatch(state_);
     return {static_cast<float>(getWidth()) * std::log(patch.cutoff_hz / kLowHz) /
                 std::log(kHighHz / kLowHz),
-            static_cast<float>(getHeight()) * (kSunLow - kSunClimb * patch.resonance)};
+            static_cast<float>(getHeight()) * (kPlanetLow - kPlanetClimb * patch.resonance)};
   }
 
-  // Closes a skyline, given as heights from 0 to 1, down to the ground.
+  // Closes an outline, given as heights from 0 to 1, down to the ground.
   template <typename Height>
-  juce::Path Hills(Height height) const {
+  juce::Path Bank(Height height) const {
     const auto width = static_cast<float>(getWidth());
     const auto ground = static_cast<float>(getHeight());
     juce::Path path;
@@ -228,8 +410,8 @@ class Scene final : public juce::Component, private juce::Timer {
     return path;
   }
 
-  juce::Path NearHills() const {
-    return Hills([this](float x) {
+  juce::Path FilterMist() const {
+    return Bank([this](float x) {
       const float hz = kLowHz * std::pow(kHighHz / kLowHz, x);
       const float db = juce::Decibels::gainToDecibels(
           LowPass::Magnitude(hz, drawn_.cutoff_hz, drawn_.resonance), -60.0f);
@@ -237,14 +419,14 @@ class Scene final : public juce::Component, private juce::Timer {
     });
   }
 
-  juce::Path FarHills() const {
+  juce::Path EnvelopeBank() const {
     // Square roots let a 5 ms attack and a 5 s release share the picture.
     const float attack = std::sqrt(drawn_.attack_s) + 0.1f;
     const float decay = std::sqrt(drawn_.decay_s) + 0.1f;
     const float release = std::sqrt(drawn_.release_s) + 0.1f;
     constexpr float kHold = 0.8f;
     const float total = attack + decay + kHold + release;
-    return Hills([=, this](float x) {
+    return Bank([=, this](float x) {
       const auto ease = [](float t) { return t * t * (3.0f - 2.0f * t); };
       float t = x * total;
       float level = 0.0f;
@@ -262,86 +444,161 @@ class Scene final : public juce::Component, private juce::Timer {
   }
 
   const juce::AudioProcessorValueTreeState& state_;
+  const std::atomic<float>& lfo_phase_;
   juce::ParameterAttachment cutoff_;
   juce::ParameterAttachment resonance_;
-  juce::Point<float> grip_;  // From where the mouse holds the sun to its centre.
+  juce::Point<float> grip_;  // From where the mouse holds the planet to its centre.
   Patch drawn_;
+  float drawn_phase_ = 0.0f;
+  // Halved once, since drawing it at a tenth of its size would skip pixels.
+  const juce::SharedResourcePointer<look::Art> art_;
+  const juce::Image planet_ =
+      art_->planet.rescaled(art_->planet.getWidth() / 2, art_->planet.getHeight() / 2,
+                            juce::Graphics::highResamplingQuality);
 };
 
-// A titled group of controls under a hairline.
+// A card of controls, under a title or the handle of the source they shape.
 class Section final : public juce::Component {
  public:
-  Section(const juce::String& title, std::vector<std::unique_ptr<Control>> controls)
-      : title_(title), controls_(std::move(controls)) {
-    int width = 0;
+  Section(const juce::String& title, std::unique_ptr<juce::Component> handle,
+          std::vector<std::unique_ptr<Control>> controls)
+      : title_(title), handle_(std::move(handle)), controls_(std::move(controls)) {
+    int x = kPad;
     for (auto& control : controls_) {
       addAndMakeVisible(*control);
-      control->setTopLeftPosition(width, kSectionHeight - kControlHeight);
-      width += control->getWidth();
+      control->setTopLeftPosition(x, kPad + kTextRow);
+      x += control->getWidth();
     }
-    setSize(width, kSectionHeight);
+    setSize(x + kPad, kSectionHeight);
+    if (handle_ != nullptr) {
+      addAndMakeVisible(*handle_);
+      handle_->setBounds(kPad, kPad, kColumn, kTextRow);
+    }
   }
 
   void paint(juce::Graphics& g) override {
-    g.setColour(look::kLine);
-    g.fillRect(getLocalBounds().removeFromTop(1));
-    DrawText(g, title_, look::kHaze, getLocalBounds().removeFromTop(kTextRow + kGrid),
-             juce::Justification::centredLeft);
+    g.setColour(look::kCard);
+    g.fillRoundedRectangle(getLocalBounds().toFloat(), 2.0f * kGrid);
+    if (handle_ == nullptr)
+      DrawText(g, title_, look::kMuted,
+               getLocalBounds().reduced(2 * kPad, kPad).removeFromTop(kTextRow),
+               juce::Justification::centredLeft);
   }
 
  private:
   const juce::String title_;
+  const std::unique_ptr<juce::Component> handle_;
   const std::vector<std::unique_ptr<Control>> controls_;
 };
 
 class Editor final : public juce::AudioProcessorEditor {
  public:
-  Editor(juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state)
-      : AudioProcessorEditor(processor), scene_(state) {
+  Editor(juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state,
+         const std::atomic<float>& lfo_phase)
+      : AudioProcessorEditor(processor), state_(state), scene_(state, lfo_phase) {
     setLookAndFeel(&look_);
     addAndMakeVisible(scene_);
 
-    const auto knobs = [&](std::initializer_list<const char*> ids) {
-      std::vector<std::unique_ptr<Control>> controls;
-      for (const char* id : ids)
-        controls.push_back(std::make_unique<Knob>(*state.getParameter(id)));
-      return controls;
-    };
-    auto oscillator = knobs({id::kGlide});
+    auto oscillator = Knobs({id::kTune, id::kWidth, id::kGlide});
     oscillator.insert(oscillator.begin(),
                       std::make_unique<WavePicker>(*state.getParameter(id::kWave)));
-    sections_[0] = std::make_unique<Section>("Oscillator", std::move(oscillator));
-    sections_[1] =
-        std::make_unique<Section>("Filter", knobs({id::kCutoff, id::kResonance, id::kSweep}));
-    sections_[2] = std::make_unique<Section>(
-        "Envelope", knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease}));
-    sections_[3] = std::make_unique<Section>("Output", knobs({id::kLevel}));
-
-    int x = kMargin;
-    for (auto& section : sections_) {
-      addAndMakeVisible(*section);
-      section->setTopLeftPosition(x, kSceneHeight + kGap);
-      x += section->getWidth() + kGap;
-    }
-    setSize(x - kGap + kMargin, kSceneHeight + kGap + kSectionHeight + kGap);
+    int y = kSceneHeight + kGrid;
+    int width = AddRow(y, Titled("Oscillator", std::move(oscillator)),
+                       Titled("Filter", Knobs({id::kCutoff, id::kResonance})));
+    y += kSectionHeight + kMargin;
+    width = std::max(
+        width,
+        AddRow(y, Moving(kLfo, Knobs({id::kRate})),
+               Moving(kEnvelope, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease})),
+               Titled("Output", Knobs({id::kLevel}))));
+    setSize(width, y + kSectionHeight + kMargin);
   }
 
   ~Editor() override { setLookAndFeel(nullptr); }
 
-  void paint(juce::Graphics& g) override { g.fillAll(look::kNight); }
-  void resized() override { scene_.setBounds(getLocalBounds().removeFromTop(kSceneHeight)); }
+  void paint(juce::Graphics& g) override { g.drawImage(backdrop_, getLocalBounds().toFloat()); }
+
+  // Draws the backdrop once, at the resolution of a Retina screen: scaling the
+  // nebula for every frame of the moon would be slow.
+  void resized() override {
+    scene_.setBounds(getLocalBounds().removeFromTop(kSceneHeight));
+    constexpr float kScale = 2.0f;
+    backdrop_ = juce::Image(juce::Image::RGB, 2 * getWidth(), 2 * getHeight(), true);
+    juce::Graphics g(backdrop_);
+    g.addTransform(juce::AffineTransform::scale(kScale));
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    // The nebula is upright, for a phone. Lay it on its side.
+    const juce::SharedResourcePointer<look::Art> art;
+    const float scale =
+        static_cast<float>(getHeight()) / static_cast<float>(art->nebula.getWidth());
+    const float length = scale * static_cast<float>(art->nebula.getHeight());
+    g.drawImageTransformed(art->nebula,
+                           juce::AffineTransform::scale(scale)
+                               .rotated(-juce::MathConstants<float>::halfPi)
+                               .translated((static_cast<float>(getWidth()) - length) / 2.0f,
+                                           static_cast<float>(getHeight())));
+    g.setColour(look::kMist);
+    g.fillRect(getLocalBounds().withTrimmedTop(kSceneHeight));
+  }
 
  private:
+  std::vector<std::unique_ptr<Control>> Knobs(std::initializer_list<const char*> ids) {
+    std::vector<std::unique_ptr<Control>> controls;
+    for (const char* id : ids) {
+      auto knob = std::make_unique<Knob>(state_, id);
+      if (knob->routable()) routable_.push_back(knob.get());
+      controls.push_back(std::move(knob));
+    }
+    return controls;
+  }
+
+  static std::unique_ptr<Section> Titled(const juce::String& title,
+                                         std::vector<std::unique_ptr<Control>> controls) {
+    return std::make_unique<Section>(title, nullptr, std::move(controls));
+  }
+
+  std::unique_ptr<Section> Moving(const Source& source,
+                                  std::vector<std::unique_ptr<Control>> controls) {
+    auto handle = std::make_unique<SourceHandle>(source);
+    handle->on_drag = [this](const Source& from, const juce::MouseEvent& event, bool dropped) {
+      const auto at = event.getEventRelativeTo(this).getPosition();
+      for (Knob* knob : routable_) {
+        const bool over = getLocalArea(knob, knob->getLocalBounds()).contains(at);
+        knob->Offer(over && !dropped ? &from : nullptr);
+        if (over && dropped) knob->Connect(from);
+      }
+    };
+    return std::make_unique<Section>(source.name, std::move(handle), std::move(controls));
+  }
+
+  // Lays the sections out from the left and returns the width they need.
+  template <typename... Sections>
+  int AddRow(int y, Sections... sections) {
+    int x = kMargin;
+    const auto add = [&](std::unique_ptr<Section> section) {
+      addAndMakeVisible(*section);
+      section->setTopLeftPosition(x, y);
+      x += section->getWidth() + kMargin;
+      sections_.push_back(std::move(section));
+    };
+    (add(std::move(sections)), ...);
+    return x;
+  }
+
+  juce::AudioProcessorValueTreeState& state_;
   look::LookAndFeel look_;
+  juce::Image backdrop_;
   Scene scene_;
-  std::array<std::unique_ptr<Section>, 4> sections_;
+  std::vector<Knob*> routable_;
+  std::vector<std::unique_ptr<Section>> sections_;
 };
 
 }  // namespace
 
-std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(
-    juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state) {
-  return std::make_unique<Editor>(processor, state);
+std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(juce::AudioProcessor& processor,
+                                                         juce::AudioProcessorValueTreeState& state,
+                                                         const std::atomic<float>& lfo_phase) {
+  return std::make_unique<Editor>(processor, state, lfo_phase);
 }
 
 }  // namespace moono

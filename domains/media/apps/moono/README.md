@@ -7,7 +7,7 @@ macOS bundles. Built on JUCE 9 through
 [rules_juce](https://github.com/muchq/rules_juce).
 
 ![The editor as it opens](docs/initial.png)
-![A resonant square with a slower envelope](docs/resonant.png)
+![A pulse with the LFO on width, tune and cutoff](docs/routed.png)
 
 ```sh
 bazel test //domains/media/apps/moono/...
@@ -24,28 +24,47 @@ To play it, copy the bundle out of `bazel-bin/domains/media/apps/moono/`:
 
 ## Sound
 
-Saw, square or triangle, into a 12 dB per octave low-pass, into one envelope
-that shapes both loudness and, through **Sweep**, the filter.
+Saw, pulse or triangle, into a 12 dB per octave low-pass, into an envelope.
 
 - The newest held note plays. Releasing it returns to the one before.
 - Overlapping notes are legato: the pitch glides and the envelope carries on.
 - The pitch wheel bends two semitones. The sustain pedal does nothing yet.
 
-Drag the sun to set the filter: sideways for cutoff, up for resonance.
+### Routing
+
+The LFO and the envelope can each move Tune, Width, Cutoff, Resonance and Level,
+any number at once, whatever the wave.
+
+- **Route:** drag **LFO** or **Envelope** onto a knob.
+- **Set how far:** drag the small mark beside the knob, round for the LFO and a
+  triangle for the envelope. Below zero moves it the other way.
+- **Unroute:** double-click the mark.
+
+The arcs inside a knob show the range each source covers. The LFO swings both ways
+from the knob, and the envelope moves it one way. The envelope always shapes the
+loudness too. Every depth is a host parameter, so it can be automated.
+
+For pulse-width modulation in the style of the SH-101, choose the pulse: the LFO
+starts out on Width. Send the envelope there instead for its other mode.
+
+Drag the planet to set the filter: sideways for cutoff, up for resonance.
 Double-click it, or any knob, to put it back.
 
 `voice.h` is the whole engine and has no JUCE in it.
 
 ## Visual language
 
-Dusk over hills, shared with [TippyCasts](../podcasts_ios/README.md). Every
-colour is in `look.h`. `editor_test.cc` enforces the rules marked ✓.
+Deep Space in Light, from [TippyCasts](../podcasts_ios/README.md), with its nebula
+and planet. Every colour is in `look.h`. `editor_test.cc` enforces the rules
+marked ✓.
 
-- ✓ **Peach is what the player set.** Nothing else is warm. The sun counts: it is
-  the cutoff, and it is always up.
-- **The picture is the sound.** The near hills are the filter's response, the far
-  hills sketch the envelope, and the sun climbs with resonance. No decoration.
-- **One control, one shape.** Name above in paper, control, reading below in haze.
+- ✓ **Blue is what the player set.** Violet and a round mark are the LFO, rust and a
+  triangle the envelope.
+- **The picture is the sound.** The mist is the filter's response, the bank behind it
+  sketches the envelope, the planet climbs with resonance, and its moon goes round
+  with the LFO.
+- **One control, one shape.** Name above, control, reading below.
+- ✓ **Text reads on any sky**, at WCAG AA or better.
 - ✓ **One typeface**, bundled so every host draws the same, in one weight and size.
 - ✓ **An 8-pixel grid**, for every control's edges.
 

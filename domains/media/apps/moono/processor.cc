@@ -1,5 +1,6 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <atomic>
 #include <cmath>
 
 #include "domains/media/apps/moono/editor.h"
@@ -45,6 +46,7 @@ class Processor final : public juce::AudioProcessor {
       Handle(event.getMessage());
     }
     render_until(audio.getNumSamples());
+    lfo_phase_.store(voice_.lfo_phase(), std::memory_order_relaxed);
 
     for (int channel = 1; channel < audio.getNumChannels(); ++channel)
       audio.copyFrom(channel, 0, audio, 0, 0, audio.getNumSamples());
@@ -76,7 +78,7 @@ class Processor final : public juce::AudioProcessor {
   bool producesMidi() const override { return false; }
   bool hasEditor() const override { return true; }
   juce::AudioProcessorEditor* createEditor() override {
-    return CreateEditor(*this, state_).release();
+    return CreateEditor(*this, state_, lfo_phase_).release();
   }
   int getNumPrograms() override { return 1; }
   int getCurrentProgram() override { return 0; }
@@ -102,6 +104,7 @@ class Processor final : public juce::AudioProcessor {
 
   juce::AudioProcessorValueTreeState state_{*this, nullptr, "Moono", CreateParameters()};
   Voice voice_;
+  std::atomic<float> lfo_phase_{0.0f};  // For the editor to draw.
 };
 
 }  // namespace
