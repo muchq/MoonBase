@@ -56,7 +56,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Float(id::kLevel, "Level", {audio::kSilentDb, 0.0f, -12.0f},
                    juce::Decibels::gainToDecibels(initial.level), audio::kDecibels),
       audio::Float(id::kSpread, "Spread", kShareRange, initial.spread, audio::kPercent),
-      audio::Float(id::kStereo, "Stereo", kShareRange, initial.stereo, audio::kPercent),
+      audio::Float(id::kStereo, "Stereo", kShareRange, initial.stereo, audio::kPercent, 2),
       audio::Float(id::kVelocity, "Velocity", kShareRange, initial.velocity, audio::kPercent),
   };
   const auto add = [&](const juce::String& name, const Contour& contour, const char* attack,

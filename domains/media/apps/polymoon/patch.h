@@ -177,7 +177,8 @@ inline constexpr std::array<Route, 10> kRoutes{{
      &Depths::stereo,
      1.0f,
      {"lfo_stereo", "envelope_stereo", "envelope_2_stereo"},
-     {0.3f, 0.5f, 0.5f}},
+     {0.3f, 0.5f, 0.5f},
+     2},
 }};
 
 }  // namespace polymoon
