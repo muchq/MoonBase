@@ -2,10 +2,6 @@ import PodcastKit
 import SwiftUI
 import UIKit
 
-enum LibraryLayout: String {
-    case list, grid
-}
-
 /// The library or a folder as cover art, three across. A lifted tile drags
 /// to a new place; VoiceOver moves it a place at a time.
 struct ShelfGrid: View {

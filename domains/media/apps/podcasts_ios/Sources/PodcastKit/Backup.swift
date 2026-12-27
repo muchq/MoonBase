@@ -18,6 +18,8 @@ struct Backup: Codable {
         var speed: Float?
         var pastel: Int64
         var episodes: [SavedEpisode]
+        /// Set for one that's only been played from its preview; older versions skip it.
+        var unsubscribedTitle: String?
     }
 
     /// Enough to list and play it before its feed loads, or if the feed has dropped it.
@@ -75,7 +77,8 @@ extension Library {
     public func exportBackup() throws -> Data { try OPML.export(subscriptions(), backup: backup().xml()) }
 
     private func backup() throws -> Backup {
-        let feeds = Dictionary(uniqueKeysWithValues: try podcasts().map { ($0.id, $0.feedURL) })
+        let shows = try podcasts() + unsubscribedPodcasts()
+        let feeds = Dictionary(uniqueKeysWithValues: shows.map { ($0.id, $0.feedURL) })
         var saved = Dictionary(uniqueKeysWithValues: try episodesWithHistory().map { ($0.id, $0) })
         func name(_ id: Int64) throws -> Backup.EpisodeName? {
             guard let episode = try saved[id] ?? episode(id: id), let feed = feeds[episode.podcastID] else { return nil }
@@ -99,13 +102,13 @@ extension Library {
         let episodes = Dictionary(grouping: saved.values.sorted { $0.id < $1.id }, by: \.podcastID)
         var settings: [String: String] = [:]
         for key in SettingKey.allCases where key.isBackedUp { settings[key.rawValue] = try setting(key) }
-        return Backup(settings: settings, shows: try podcasts().map { show in
+        return Backup(settings: settings, shows: shows.map { show in
             Backup.Show(feed: show.feedURL, autoDownload: show.autoDownload, deletesPlayed: show.deletesPlayed,
                         autoTranscribes: show.autoTranscribes, speed: show.speed, pastel: show.randomPastel.rawValue,
                         episodes: (episodes[show.id] ?? []).map {
                             Backup.SavedEpisode(guid: $0.guid, title: $0.title, audio: $0.audioURL, duration: $0.duration,
                                                 published: $0.publishedAt, position: $0.position, played: $0.playedAt)
-                        })
+                        }, unsubscribedTitle: show.isSubscribed ? nil : show.title)
         }, current: current, upNext: upNext, playlists: playlists)
     }
 
@@ -127,11 +130,14 @@ extension Library {
         return try transaction {
             let known = Set(try podcasts().map(\.feedURL))
             try add(subscriptions)
-            let ids = Dictionary(uniqueKeysWithValues: try podcasts().map { ($0.feedURL, $0.id) })
+            var ids = Dictionary(uniqueKeysWithValues: try podcasts().map { ($0.feedURL, $0.id) })
             var episodes: [Backup.EpisodeName: Int64] = [:]
             for show in backup.shows {
+                if ids[show.feed] == nil, let title = show.unsubscribedTitle, URL(web: show.feed.absoluteString) != nil {
+                    ids[show.feed] = try addUnsubscribed(feedURL: show.feed, title: title)
+                }
                 guard let id = ids[show.feed] else { continue }
-                if replacingSettings || !known.contains(show.feed) {
+                if show.unsubscribedTitle == nil, replacingSettings || !known.contains(show.feed) {
                     try setAutoDownload(show.autoDownload, podcastID: id)
                     try setDeletesPlayed(show.deletesPlayed, podcastID: id)
                     try setAutoTranscribes(show.autoTranscribes, podcastID: id)

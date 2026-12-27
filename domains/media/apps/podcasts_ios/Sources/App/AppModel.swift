@@ -56,10 +56,9 @@ final class AppModel {
     /// `-demo`: a throwaway seeded library that never touches the network,
     /// for UI tests and screenshots.
     let isDemo: Bool
-    /// List or artwork grid, for the library and its folders. Kept in the
-    /// library, so the demo's throwaway one always starts from the list.
-    var libraryLayout: LibraryLayout = .list {
-        didSet { try? library.setSetting(.libraryLayout, to: libraryLayout.rawValue) }
+    /// List or artwork grid, for the library and its folders.
+    var libraryLayout: LibraryLayout = .grid {
+        didSet { try? library.setLibraryLayout(libraryLayout) }
     }
 
     private(set) var randomPastelDefault = false
@@ -117,13 +116,16 @@ final class AppModel {
             library = try Library(database: Database(path: path))
             downloads = try Downloads(library: library, transport: transport, directory: downloadsDirectory)
             if seed {
-                try DemoLibrary.seed(library, now: .now)
-                // `-demoFolders N`: empty folders enough to scroll a long-press menu.
                 let arguments = ProcessInfo.processInfo.arguments
+                // `-demoEmpty`: a new user's library.
+                if !arguments.contains("-demoEmpty") { try DemoLibrary.seed(library, now: .now) }
+                // `-demoFolders N`: empty folders enough to scroll a long-press menu.
                 if let flag = arguments.firstIndex(of: "-demoFolders"), flag + 1 < arguments.count,
                    let count = Int(arguments[flag + 1]), count > 0 {
                     for n in 1...count { _ = try library.createFolder(named: "Shelf \(n)") }
                 }
+                // For UI tests of rows, which the default grid doesn't have.
+                if arguments.contains("-demoList") { try library.setLibraryLayout(.list) }
                 demoBackup = try library.exportBackup()
                 // A photo already chosen, so the UI tests can show the Photo background.
                 if let icon = Bundle.main.url(forResource: "AppIconSmall", withExtension: "png") {
@@ -144,8 +146,9 @@ final class AppModel {
         player = Player(library: library, engine: engine)
         music = MusicPlayer(demo: demo, library: library, episodes: player)
         let client = URLSessionClient()
-        refresher = Refresher(library: library, client: client)
-        fetcher = FeedFetcher(client: client)
+        let feeds: HTTPClient = demo ? DemoFeed() : client
+        refresher = Refresher(library: library, client: feeds)
+        fetcher = FeedFetcher(client: feeds)
         search = Search(directory: PodcastDirectory(client: client))
         transcripts = Transcripts(library: library, client: client)
         transcriptions = Transcriptions(transcripts: transcripts,
@@ -235,7 +238,7 @@ final class AppModel {
             musicSorts[section] = library.musicSort(for: section)
             reversedSorts[section] = library.reversedMusicSorts(for: section)
         }
-        libraryLayout = (try? library.setting(.libraryLayout)).flatMap { LibraryLayout(rawValue: $0) } ?? .list
+        libraryLayout = (try? library.libraryLayout()) ?? .grid
         randomPastelDefault = (try? library.randomPastelDefault()) ?? false
         backgroundLook = (try? library.backgroundLook()) ?? BackgroundLook()
         folderOpacity = (try? library.folderOpacity()) ?? 1
@@ -269,6 +272,16 @@ final class AppModel {
             throw FeedError.notAFeed
         }
         return feed
+    }
+
+    /// An episode of a previewed feed, to play or open, or nil with `errorMessage` set.
+    func keep(_ episode: ParsedEpisode, of feed: ParsedFeed, at feedURL: URL) -> Episode? {
+        do {
+            return try library.keep(episode, of: feed, at: feedURL)
+        } catch {
+            errorMessage = "Couldn't open that episode: \(error.localizedDescription)"
+            return nil
+        }
     }
 
     func subscribe(to url: URL) async -> Bool {
@@ -367,7 +380,8 @@ final class AppModel {
         cleanUpDownloads()
     }
 
-    func podcast(id: Int64) -> Podcast? { podcasts.first { $0.id == id } }
+    /// Subscribed to or not: an episode can be played from a feed's preview.
+    func podcast(id: Int64) -> Podcast? { podcasts.first { $0.id == id } ?? (try? library.podcast(id: id)) ?? nil }
 
     func episode(id: Int64) -> Episode? { try? library.episode(id: id) }
 

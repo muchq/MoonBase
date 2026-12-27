@@ -3,6 +3,16 @@ import XCTest
 
 /// The UI tests' screenshots show this library, offline.
 final class DemoLibraryTests: XCTestCase {
+    func testTheDemoFeedCanBePreviewed() async throws {
+        let fetcher = FeedFetcher(client: DemoFeed())
+        guard case .updated(let feed, _) = try await fetcher.fetch(DemoFeed.url, validators: Validators()) else { return XCTFail("not a feed") }
+        XCTAssertEqual(feed.title, "Garden Hour")
+        XCTAssertEqual(feed.episodes.map(\.title), ["Planting Garlic", "Slugs", "What the Soil Knows"])
+        XCTAssertEqual(feed.episodes.map(\.duration), [1500, 2100, 2700])
+        XCTAssertFalse(feed.episodes.contains { $0.publishedAt == nil })
+        XCTAssertFalse(DemoLibrary.shows.contains { $0.title == feed.title })
+    }
+
     func testSeedFillsFoldersAndLeavesSomeUnfiled() throws {
         let library = try Library(database: Database(path: ":memory:"))
         try DemoLibrary.seed(library, now: Date(timeIntervalSince1970: 1_800_000_000))

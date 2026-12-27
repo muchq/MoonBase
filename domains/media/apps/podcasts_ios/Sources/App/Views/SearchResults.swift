@@ -71,7 +71,7 @@ struct SearchResultRow: View {
     }
 }
 
-/// A feed's episodes before subscribing.
+/// A feed's episodes, which play without subscribing.
 struct FeedPreviewView: View {
     @Environment(AppModel.self) private var model
     let feedURL: URL
@@ -79,8 +79,11 @@ struct FeedPreviewView: View {
     @State private var failure: String?
     @State private var attempt = 0
     @State private var subscribing = false
+    @State private var opened: Episode?
 
     var body: some View {
+        // The playing episode, if it's one of this feed's.
+        let current = model.player.current.flatMap { model.podcast(id: $0.podcastID)?.feedURL == feedURL ? $0.guid : nil }
         List {
             if let feed {
                 Section {
@@ -97,12 +100,19 @@ struct FeedPreviewView: View {
                 }
                 Section("\(feed.episodes.count) episodes") {
                     ForEach(feed.episodes, id: \.guid) { episode in
-                        VStack(alignment: .leading, spacing: 2) {
-                            if let date = episode.publishedAt {
-                                Text(date, format: .dateTime.day().month().year())
-                                    .font(.caption).foregroundStyle(.secondary)
+                        let isCurrent = episode.guid == current
+                        HStack(spacing: 12) {
+                            Button { opened = model.keep(episode, of: feed, at: feedURL) } label: { PreviewEpisodeRow(episode: episode) }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("preview-episode")
+                                .accessibilityHint("Opens episode details")
+                            PlayPauseButton(playing: isCurrent && model.player.isPlaying, size: 32, title: episode.title) {
+                                if isCurrent {
+                                    model.togglePlayPause()
+                                } else if let kept = model.keep(episode, of: feed, at: feedURL) {
+                                    model.play(kept)
+                                }
                             }
-                            Text(episode.title).lineLimit(2)
                         }
                     }
                 }
@@ -121,6 +131,7 @@ struct FeedPreviewView: View {
         .navigationTitle(feed?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) { MiniPlayer() }
+        .episodeSheet($opened)
         .task(id: LoadRequest(url: feedURL, attempt: attempt)) {
             feed = nil
             failure = nil
@@ -152,5 +163,25 @@ struct FeedPreviewView: View {
                 }
             }
         }
+    }
+}
+
+private struct PreviewEpisodeRow: View {
+    let episode: ParsedEpisode
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let date = episode.publishedAt {
+                Text(date, format: .dateTime.day().month().year())
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text(episode.title).lineLimit(3)
+            if let length = Clock.status(position: 0, duration: episode.duration, isPlayed: false) {
+                Text(length).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }

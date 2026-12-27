@@ -15,7 +15,7 @@ final class AutoTranscribeUITests: XCTestCase {
     /// covered in PodcastKitTests only.
     func testDownloadsAreTranscribedAndFoundBySearch() {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations", "-demoDownloads"]
+        app.launchArguments = ["-demo", "-demoList", "-noAnimations", "-demoDownloads"]
         app.launch()
 
         let show = containing("Night Sky", in: app)
