@@ -13,6 +13,7 @@
 
 #include "domains/media/libs/audio/testing/contrast.h"
 #include "domains/media/libs/audio/ui/controls.h"
+#include "domains/media/libs/audio/ui/look.h"
 
 namespace audio::testing {
 
@@ -60,6 +61,11 @@ class EditorTest : public ::testing::Test {
 
   juce::Button& Choice(const juce::String& parameter, const juce::String& name) const {
     return Find<juce::Button>(parameter + " " + name);
+  }
+
+  const look::Theme& Theme() const { return look::ThemeOf(*editor); }
+  juce::Colour ColourOf(const juce::String& source) const {
+    return Find<SourceHandle>(source + " source").source().colour;
   }
 
   static std::vector<juce::PopupMenu::Item> Items(const juce::PopupMenu& menu) {

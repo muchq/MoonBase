@@ -14,8 +14,8 @@ constexpr float kUnusedAlpha = 0.4f;  // Of a control the sound does not use.
 juce::String Utf8(const char* text) { return juce::CharPointer_UTF8(text); }
 
 // A source's mark, in colour and shape: see Source.
-void DrawMark(juce::Graphics& g, const SourceView& source, juce::Point<float> centre,
-              juce::Colour colour, bool filled) {
+void DrawMark(juce::Graphics& g, const look::Theme& theme, const SourceView& source,
+              juce::Point<float> centre, juce::Colour colour, bool filled) {
   g.setColour(colour);
   const auto box = juce::Rectangle<float>(kGrid, kGrid).withCentre(centre);
   juce::Path mark;
@@ -35,19 +35,19 @@ void DrawMark(juce::Graphics& g, const SourceView& source, juce::Point<float> ce
   const juce::Graphics::ScopedSaveState saved(g);
   const juce::PathStrokeType rim(1.0f);
   const auto far = juce::AffineTransform::translation(0.7f, 0.9f);
-  g.setColour(juce::Colours::white);
+  g.setColour(theme.edge);
   g.strokePath(mark, rim, far);
-  g.setColour(look::kInk.withAlpha(0.12f));
+  g.setColour(theme.ink.withAlpha(0.12f));
   g.fillPath(mark);
   g.setColour(colour);
   g.strokePath(mark, rim);
 }
 
-void DrawText(juce::Graphics& g, const juce::String& text, juce::Colour colour,
-              juce::Rectangle<int> area, juce::Justification justification) {
+void DrawText(juce::Graphics& g, const look::Theme& theme, const juce::String& text,
+              juce::Colour colour, juce::Rectangle<int> area, juce::Justification justification) {
   g.setFont(look::Type());
-  if (colour != look::kCap) {  // Cut into the surface.
-    g.setColour(juce::Colours::white.withAlpha(0.8f));
+  if (colour != theme.name) {  // Cut into the surface.
+    g.setColour(theme.edge.withAlpha(0.8f));
     g.drawText(text, area.toFloat().translated(0.5f, 0.8f), justification, false);
   }
   g.setColour(colour);
@@ -66,13 +66,16 @@ void DrawSketch(juce::Graphics& g, juce::Rectangle<int> area, juce::Path path) {
 }  // namespace
 
 void Control::paint(juce::Graphics& g) {
+  const look::Theme& theme = look::ThemeOf(*this);
   auto area = getLocalBounds();
-  DrawText(g, label_, look::kInk, area.removeFromTop(kTextRow), juce::Justification::centred);
+  DrawText(g, theme, label_, theme.ink, area.removeFromTop(kTextRow), juce::Justification::centred);
   DrawReading(g, area.removeFromBottom(kTextRow));
 }
 
 void Control::DrawReading(juce::Graphics& g, juce::Rectangle<int> area) {
-  DrawText(g, parameter_.getCurrentValueAsText(), look::kMuted, area, juce::Justification::centred);
+  const look::Theme& theme = look::ThemeOf(*this);
+  DrawText(g, theme, parameter_.getCurrentValueAsText(), theme.muted, area,
+           juce::Justification::centred);
 }
 
 DepthDial::DepthDial(const SourceView& source, const RouteView& route,
@@ -88,10 +91,12 @@ DepthDial::DepthDial(const SourceView& source, const RouteView& route,
 }
 
 void DepthDial::paint(juce::Graphics& g) {
+  const look::Theme& theme = look::ThemeOf(*this);
   const bool routed = depth() != 0.0f;
   const auto centre =
       getLocalBounds().toFloat().removeFromBottom(static_cast<float>(kDepth)).getCentre();
-  DrawMark(g, source_, centre, routed || isMouseOverOrDragging() ? colour_ : look::kMuted, routed);
+  DrawMark(g, theme, source_, centre,
+           in_use_ && (routed || isMouseOverOrDragging()) ? source_.colour : theme.muted, routed);
   if (depth() < 0.0f)
     g.fillRect(juce::Rectangle<float>(static_cast<float>(kDepth), 2.0f)
                    .withCentre(centre.translated(0.0f, 0.75f * kGrid)));
@@ -105,7 +110,7 @@ juce::String DepthDial::Hint() const {
 }
 
 void DepthDial::SetInUse(bool in_use) {
-  colour_ = in_use ? source_.colour : look::kMuted;
+  in_use_ = in_use;
   setAlpha(in_use ? 1.0f : kUnusedAlpha);
 }
 
@@ -154,7 +159,7 @@ void Knob::SetUnused(const juce::String& why) {
   unused_ = why;
   const bool in_use = why.isEmpty();
   slider_.setAlpha(in_use ? 1.0f : kUnusedAlpha);
-  slider_.setColour(juce::Slider::rotarySliderFillColourId, in_use ? look::kBlue : look::kMuted);
+  slider_.in_use = in_use;
   for (auto& depth : depths_) depth->SetInUse(in_use);
   repaint();
 }
@@ -169,6 +174,7 @@ void Knob::resized() {
 }
 
 void Knob::paintOverChildren(juce::Graphics& g) {
+  const look::Theme& theme = look::ThemeOf(*this);
   const auto dial = slider_.getBounds().toFloat();
   const auto travel = slider_.getRotaryParameters();
   if (offered_) look::DrawArc(g, dial, 0, travel, 0.0f, 1.0f, *offered_);
@@ -176,20 +182,20 @@ void Knob::paintOverChildren(juce::Graphics& g) {
     if (depth->depth() == 0.0f) continue;
     const float a = depth->source().both_ways ? Position(-depth->depth()) : Position(0.0f);
     const float b = Position(depth->depth());
-    look::DrawArc(
-        g, dial, static_cast<int>(depth->source().index) + 1, travel, std::min(a, b),
-        std::max(a, b),
-        unused_.isEmpty() ? depth->source().colour : look::kMuted.withAlpha(kUnusedAlpha));
+    look::DrawArc(g, dial, static_cast<int>(depth->source().index) + 1, travel, std::min(a, b),
+                  std::max(a, b),
+                  unused_.isEmpty() ? depth->source().colour : theme.muted.withAlpha(kUnusedAlpha));
   }
 }
 
 void Knob::DrawReading(juce::Graphics& g, juce::Rectangle<int> area) {
+  const look::Theme& theme = look::ThemeOf(*this);
   for (const auto& depth : depths_)
     if (depth->isMouseOverOrDragging())
-      return DrawText(g, depth->parameter().getCurrentValueAsText(), depth->source().text, area,
-                      juce::Justification::centred);
+      return DrawText(g, theme, depth->parameter().getCurrentValueAsText(), depth->source().text,
+                      area, juce::Justification::centred);
   if (unused_.isNotEmpty() && !slider_.isMouseOverOrDragging())
-    return DrawText(g, unused_, look::kMuted, area, juce::Justification::centred);
+    return DrawText(g, theme, unused_, theme.muted, area, juce::Justification::centred);
   Control::DrawReading(g, area);
 }
 
@@ -217,10 +223,11 @@ SourceHandle::SourceHandle(const SourceView& source) : source_(source) {
 }
 
 void SourceHandle::paint(juce::Graphics& g) {
+  const look::Theme& theme = look::ThemeOf(*this);
   look::Place(g, parts_->Handle(getWidth(), getHeight(), source_.colour), getLocalBounds());
-  DrawMark(g, source_, {1.5f * kGrid, static_cast<float>(getHeight()) / 2.0f - 2.0f}, look::kCap,
-           true);
-  DrawText(g, source_.name, look::kCap,
+  DrawMark(g, theme, source_, {1.5f * kGrid, static_cast<float>(getHeight()) / 2.0f - 2.0f},
+           theme.name, true);
+  DrawText(g, theme, source_.name, theme.name,
            getLocalBounds().withTrimmedLeft(5 * kGrid / 2).withTrimmedBottom(4),
            juce::Justification::centredLeft);
 }
@@ -296,8 +303,9 @@ Key::Key(const juce::String& id, const juce::String& title, Sketch picture,
 }
 
 void Key::paintButton(juce::Graphics& g, bool highlighted, bool pressed) {
-  look::Place(g, parts_->Key(getWidth(), getHeight(), pressed), getLocalBounds());
-  g.setColour(highlighted ? look::kInk : look::kMuted);
+  const look::Theme& theme = look::ThemeOf(*this);
+  look::Place(g, parts_->Key(theme, getWidth(), getHeight(), pressed), getLocalBounds());
+  g.setColour(highlighted ? theme.ink : theme.muted);
   picture_(g, getLocalBounds().translated(0, pressed ? 1 : 0));
 }
 
@@ -319,9 +327,10 @@ class Picker::Button final : public juce::Button {
 
  private:
   void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override {
+    const look::Theme& theme = look::ThemeOf(*this);
     const bool down = getToggleState() || pressed;
-    look::Place(g, parts_->Key(getWidth(), getHeight(), down), getLocalBounds());
-    g.setColour(getToggleState() ? look::kBlue : highlighted ? look::kInk : look::kMuted);
+    look::Place(g, parts_->Key(theme, getWidth(), getHeight(), down), getLocalBounds());
+    g.setColour(getToggleState() ? theme.blue : highlighted ? theme.ink : theme.muted);
     sketch_(g, getLocalBounds().translated(0, down ? 1 : 0));
   }
 
@@ -378,7 +387,7 @@ Dropdown::Dropdown(juce::RangedAudioParameter& parameter, int width, std::vector
   const auto picture = [this](juce::Graphics& g, juce::Rectangle<int> area) {
     area.reduce(kGrid, 0);
     look::DrawChevron(g, area.removeFromRight(2 * kGrid).toFloat().getCentre(), 0.0f);
-    g.setColour(look::kBlue);
+    g.setColour(look::ThemeOf(*this).blue);
     sketches_[choice_](g, area);
   };
   key_ = std::make_unique<Key>(id + " menu", parameter.getName(32), picture,
@@ -437,8 +446,9 @@ void Section::Widen(int width) {
 }
 
 void Section::paint(juce::Graphics& g) {
+  const look::Theme& theme = look::ThemeOf(*this);
   if (handle_ == nullptr)
-    DrawText(g, title_, look::kMuted,
+    DrawText(g, theme, title_, theme.muted,
              getLocalBounds().reduced(2 * kPad, kPad).removeFromTop(kTextRow),
              juce::Justification::centredLeft);
 }

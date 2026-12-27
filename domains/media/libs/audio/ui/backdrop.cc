@@ -2,17 +2,9 @@
 
 #include <cmath>
 
-#include "domains/media/libs/audio/ui/look.h"
 #include "domains/media/libs/audio/ui/surface.h"
 
 namespace audio::look {
-namespace {
-
-// Frosted glass: white, and how much of it.
-const juce::Colour kPanel(0x8cffffff);
-const juce::Colour kCard(0xb8ffffff);
-
-}  // namespace
 
 const juce::Image& Backdrop::Panel(const Layout& layout) {
   if (panel_.isValid() && layout_ == layout) return panel_;
@@ -42,15 +34,17 @@ const juce::Image& Backdrop::Panel(const Layout& layout) {
   paint(panel_, picture.rescaled(w, h, juce::Graphics::highResamplingQuality)
                     .rescaled(wide, high, juce::Graphics::highResamplingQuality));
 
-  Draw(panel_, {.area = layout.editor.toFloat(), .corner = 0.0f, .bevel = 3.0f, .face = kPanel});
+  Draw(panel_,
+       {.area = layout.editor.toFloat(), .corner = 0.0f, .bevel = 3.0f, .face = theme_.panel});
   const Block window{.area = layout.window.toFloat(), .corner = 2.0f * kGrid};
   const Block frame{.area = window.area.expanded(5.0f),
                     .corner = window.corner + 5.0f,
                     .bevel = 2.5f,
-                    .face = kCard};
+                    .face = theme_.card};
   DrawTall(panel_, frame, 2.0f, 0.4f);
   for (const auto& area : layout.cards)
-    DrawTall(panel_, {.area = area.toFloat(), .corner = 2.0f * kGrid, .bevel = 2.5f, .face = kCard},
+    DrawTall(panel_,
+             {.area = area.toFloat(), .corner = 2.0f * kGrid, .bevel = 2.5f, .face = theme_.card},
              2.0f, 0.4f);
 
   const auto pixels = (layout.window.toFloat() * kScale).toNearestInt();

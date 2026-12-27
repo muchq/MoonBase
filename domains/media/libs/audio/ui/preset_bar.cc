@@ -42,7 +42,7 @@ PresetBar::PresetBar(Presets& presets) : presets_(presets) {
       "preset name", "Preset",
       [=, this](juce::Graphics& g, juce::Rectangle<int> area) {
         look::DrawChevron(g, area.removeFromRight(kStep).toFloat().getCentre(), 0.0f);
-        g.setColour(look::kInk);
+        g.setColour(look::ThemeOf(*this).ink);
         write(g, name_->getButtonText(), area.withTrimmedLeft(kStep));
       },
       [this] { OpenMenu(Menu(), *name_); });
@@ -179,7 +179,8 @@ void PresetBar::StopNaming() {
 
 void PresetBar::paint(juce::Graphics& g) {
   if (typed_.getParentComponent() != nullptr)
-    look::Place(g, parts_->Key(name_->getWidth(), name_->getHeight(), true), name_->getBounds());
+    look::Place(g, parts_->Key(look::ThemeOf(*this), name_->getWidth(), name_->getHeight(), true),
+                name_->getBounds());
 }
 
 }  // namespace audio

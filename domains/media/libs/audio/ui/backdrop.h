@@ -7,6 +7,8 @@
 #include <utility>
 #include <vector>
 
+#include "domains/media/libs/audio/ui/look.h"
+
 namespace audio::look {
 
 // The panel of an editor: frosted glass over a picture, which shows clear in the
@@ -16,7 +18,10 @@ class Backdrop {
  public:
   // `picture` is upright, for a phone, and gets laid on its side. It is only
   // loaded to draw with.
-  explicit Backdrop(std::function<juce::Image()> picture) : picture_(std::move(picture)) {}
+  Backdrop(const Theme& theme, std::function<juce::Image()> picture)
+      : theme_(theme), picture_(std::move(picture)) {}
+
+  const Theme& theme() const { return theme_; }
 
   struct Layout {
     juce::Rectangle<int> editor;
@@ -30,6 +35,7 @@ class Backdrop {
   const juce::Image& Glass() const { return glass_; }
 
  private:
+  const Theme& theme_;
   const std::function<juce::Image()> picture_;
   Layout layout_;
   juce::Image panel_;

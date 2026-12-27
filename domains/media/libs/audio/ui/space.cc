@@ -12,10 +12,6 @@ namespace {
 
 using look::kGrid;
 
-// White over the nebula: the curves in the window.
-const juce::Colour kVeil{0x59ffffff};  // The envelope, further off.
-const juce::Colour kMist{0xb8ffffff};
-
 // What the scene draws of a sound.
 struct Sound {
   FilterSettings filter;
@@ -57,9 +53,10 @@ juce::Image Load(const unsigned char* data, size_t size) {
 
 class Scene final : public juce::Component, private juce::Timer {
  public:
-  Scene(juce::AudioProcessorValueTreeState& state, const Moons& moons)
+  Scene(juce::AudioProcessorValueTreeState& state, const Moons& moons, const Space& space)
       : reader_(state),
         moons_(moons),
+        space_(space),
         cutoff_(*state.getParameter("cutoff"), [this](float) { repaint(); }),
         resonance_(*state.getParameter("resonance"), [this](float) { repaint(); }) {
     setComponentID("scene");
@@ -98,7 +95,7 @@ class Scene final : public juce::Component, private juce::Timer {
 
   void paint(juce::Graphics& g) override {
     drawn_ = reader_.Read();
-    g.setColour(kVeil);
+    g.setColour(space_.veil);
     g.fillPath(EnvelopeBank());
     {
       const juce::Graphics::ScopedSaveState saved(g);
@@ -106,13 +103,13 @@ class Scene final : public juce::Component, private juce::Timer {
       DrawMoons(g, false);
       g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
       g.setOpacity(1.0f);  // Not the last colour's.
-      g.drawImage(art_->planet,
+      g.drawImage(space_.planet,
                   juce::Rectangle<float>(4.5f * kPlanet, 2.25f * kPlanet).withCentre({}));
       DrawMoons(g, true);
     }
-    g.setColour(kMist);
+    g.setColour(space_.mist);
     g.fillPath(FilterMist());
-    look::Place(g, art_->nebula.Glass(), getLocalBounds());
+    look::Place(g, space_.nebula.Glass(), getLocalBounds());
   }
 
  private:
@@ -165,9 +162,9 @@ class Scene final : public juce::Component, private juce::Timer {
     }
   }
 
-  static void DrawMoon(juce::Graphics& g, juce::Point<float> centre) {
+  void DrawMoon(juce::Graphics& g, juce::Point<float> centre) const {
     const auto light = centre + juce::Point<float>(-0.65f, -0.36f) * kMoon;
-    juce::ColourGradient shade(juce::Colours::white, light, kLfoColour,
+    juce::ColourGradient shade(juce::Colours::white, light, space_.lfo,
                                light.translated(1.45f * kMoon, 0.0f), true);
     shade.addColour(0.35, juce::Colours::cyan);
     g.setGradientFill(shade);
@@ -228,6 +225,7 @@ class Scene final : public juce::Component, private juce::Timer {
 
   const Reader reader_;
   const Moons& moons_;
+  const Space& space_;
   juce::ParameterAttachment cutoff_;
   juce::ParameterAttachment resonance_;
   juce::Point<float> grip_;  // From where the mouse holds the planet to its centre.
@@ -235,23 +233,34 @@ class Scene final : public juce::Component, private juce::Timer {
   // What the timer last saw. Painting can't keep this: it may cover only a part.
   Sound seen_ = reader_.Read();
   std::pair<float, std::uint32_t> seen_moons_{moons_.phase, moons_.out};
-  const juce::SharedResourcePointer<Space> art_;
 };
+
+juce::Image LoadPlanet() {
+  const auto whole = Load(SpaceAssets::data_SpacePlanet_png, SpaceAssets::data_SpacePlanet_pngSize);
+  // Halved, since drawing it at a tenth of its size would skip pixels.
+  return whole.rescaled(whole.getWidth() / 2, whole.getHeight() / 2,
+                        juce::Graphics::highResamplingQuality);
+}
 
 }  // namespace
 
-Space::Space()
-    : nebula(
-          [] { return Load(SpaceAssets::data_SpaceDay_jpg, SpaceAssets::data_SpaceDay_jpgSize); }) {
-  const auto whole = Load(SpaceAssets::data_SpacePlanet_png, SpaceAssets::data_SpacePlanet_pngSize);
-  // Halved, since drawing it at a tenth of its size would skip pixels.
-  planet = whole.rescaled(whole.getWidth() / 2, whole.getHeight() / 2,
-                          juce::Graphics::highResamplingQuality);
-}
+DaySpace::DaySpace()
+    : Space{.lfo = juce::Colour(0xff7434d8),
+            .envelope = juce::Colour(0xffc2410c),
+            .envelope_text = juce::Colour(0xffa8370a),
+            .second_envelope = juce::Colour(0xff0f766e),
+            .veil = juce::Colour(0x59ffffff),
+            .mist = juce::Colour(0xb8ffffff),
+            .nebula = {look::kDay,
+                       [] {
+                         return Load(SpaceAssets::data_SpaceDay_jpg,
+                                     SpaceAssets::data_SpaceDay_jpgSize);
+                       }},
+            .planet = LoadPlanet()} {}
 
 std::unique_ptr<juce::Component> CreateSpaceScene(juce::AudioProcessorValueTreeState& state,
-                                                  const Moons& moons) {
-  return std::make_unique<Scene>(state, moons);
+                                                  const Moons& moons, const Space& space) {
+  return std::make_unique<Scene>(state, moons, space);
 }
 
 }  // namespace audio

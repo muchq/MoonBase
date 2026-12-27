@@ -113,7 +113,7 @@ TEST_F(EditorTest, ADropdownShowsItsChoiceInBlue) {
     for (int i = 0; i < choice.choices.size(); ++i) {
       choice = i;
       pictures.push_back(Picture(key));
-      EXPECT_GT(Pixels(pictures.back(), look::kBlue), 10) << id << " " << i;
+      EXPECT_GT(Pixels(pictures.back(), Theme().blue), 10) << id << " " << i;
       for (int before = 0; before < i; ++before)
         EXPECT_FALSE(Same(pictures[static_cast<size_t>(before)], pictures.back()))
             << id << " " << before << " and " << i;
@@ -134,7 +134,7 @@ TEST_F(EditorTest, ASyncedLfoHasNoUseForItsRate) {
   if (std::ranges::find(ids, juce::String("sync")) == ids.end()) GTEST_SKIP() << "no LFO";
   auto& rate = *Find("rate").getParentComponent();
   Parameter("rate").setValueNotifyingHost(0.7f);
-  const auto blue = [&] { return Pixels(Picture(rate), look::kBlue); };
+  const auto blue = [&] { return Pixels(Picture(rate), Theme().blue); };
   EXPECT_GT(blue(), 50);
   Parameter("sync").setValueNotifyingHost(0.5f);
   EXPECT_EQ(blue(), 0);
@@ -245,16 +245,16 @@ TEST_F(EditorTest, TextIsReadable) {
   const auto hint = Find("hint").getBounds();
   for (auto* child : editor->getChildren()) child->setVisible(false);
   const auto panel = Picture(*editor);
-  EXPECT_GE(LeastContrast(panel, hint, look::kInk), 4.5f);
+  EXPECT_GE(LeastContrast(panel, hint, Theme().ink), 4.5f);
   for (const auto& card : cards) {
-    EXPECT_GE(LeastContrast(panel, card, look::kInk), 7.0f) << card.toString();
-    EXPECT_GE(LeastContrast(panel, card, look::kMuted), 4.5f) << card.toString();
-    EXPECT_GE(LeastContrast(panel, card, look::kBlue), 3.0f);  // Marks, not text.
+    EXPECT_GE(LeastContrast(panel, card, Theme().ink), 7.0f) << card.toString();
+    EXPECT_GE(LeastContrast(panel, card, Theme().muted), 4.5f) << card.toString();
+    EXPECT_GE(LeastContrast(panel, card, Theme().blue), 3.0f);  // Marks, not text.
     for (const auto& source : sources)
       EXPECT_GE(LeastContrast(panel, card, source.text), 4.5f) << source.name;
   }
   for (const auto& source : sources)
-    EXPECT_GE(Contrast(look::kCap, source.colour), 4.5f) << source.name;
+    EXPECT_GE(Contrast(Theme().name, source.colour), 4.5f) << source.name;
 }
 
 }  // namespace

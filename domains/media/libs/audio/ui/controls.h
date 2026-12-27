@@ -88,7 +88,7 @@ class DepthDial final : public juce::Slider {
  private:
   const SourceView& source_;
   const RouteView& route_;
-  juce::Colour colour_ = source_.colour;
+  bool in_use_ = true;
   juce::RangedAudioParameter& parameter_;
   juce::SliderParameterAttachment attachment_;
 };
@@ -129,7 +129,7 @@ class Knob final : public Control {
   // Where on the knob's travel its value lands when moved by `depth`.
   float Position(float depth) const;
 
-  juce::Slider slider_{juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox};
+  look::Dial slider_;
   juce::SliderParameterAttachment attachment_;
   const RouteView* const route_;
   std::vector<std::unique_ptr<DepthDial>> depths_;

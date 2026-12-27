@@ -28,6 +28,7 @@ Editor::Editor(Setup setup)
       window_height_(setup.window_height),
       sources_(Numbered(std::move(setup.sources))),
       routes_(std::move(setup.routes)),
+      look_(backdrop_.theme()),
       presets_(setup.presets),
       bottom_(kWindowTop + window_height_ + kMargin) {
   setLookAndFeel(&look_);
@@ -35,7 +36,7 @@ Editor::Editor(Setup setup)
   presets_.on_hint = [this](const juce::String& text) { Hint(text); };
   hint_.setComponentID("hint");
   hint_.setFont(look::Type());
-  hint_.setColour(juce::Label::textColourId, look::kInk);
+  hint_.setColour(juce::Label::textColourId, look_.theme().ink);
   hint_.setJustificationType(juce::Justification::centred);
   hint_.setInterceptsMouseClicks(false, false);
   addAndMakeVisible(hint_);

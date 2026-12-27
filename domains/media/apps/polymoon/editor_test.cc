@@ -76,7 +76,7 @@ TEST_F(MoonsTest, OnePassesBehindThePlanetAndThenInFront) {
 TEST_F(EditorTest, TheWidthIsGrayUntilEitherOscillatorIsAPulse) {
   auto& width = *Find("width").getParentComponent();
   Parameter("width").setValueNotifyingHost(0.5f);
-  const auto blue = [&] { return Pixels(Picture(width), audio::look::kBlue); };
+  const auto blue = [&] { return Pixels(Picture(width), Theme().blue); };
   EXPECT_EQ(blue(), 0);
   for (const char* wave : {"wave", "wave_2"}) {
     Parameter(wave).setValueNotifyingHost(0.5f);  // Pulse.
@@ -106,9 +106,9 @@ TEST_F(EditorTest, CardsLineUpInColumns) {
 TEST_F(EditorTest, EachOfThreeSourcesShowsOnAKnob) {
   Parameter("wave").setValueNotifyingHost(0.5f);  // Pulse.
   const std::vector<std::pair<juce::String, juce::Colour>> sources{
-      {"lfo_", audio::kLfoColour},
-      {"envelope_", audio::kEnvelopeColour},
-      {"envelope_2_", audio::kSecondEnvelopeColour}};
+      {"lfo_", ColourOf("LFO")},
+      {"envelope_", ColourOf("Envelope 1")},
+      {"envelope_2_", ColourOf("Envelope 2")}};
   for (const char* id : {"tune", "width", "level_1", "interval", "level_2", "cutoff", "resonance",
                          "level", "spread", "stereo"}) {
     for (const auto& source : sources) Parameter(source.first + id).setValueNotifyingHost(0.5f);

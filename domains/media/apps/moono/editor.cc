@@ -21,7 +21,7 @@ using audio::look::kGrid;
 
 // Here first, for the base below to draw with.
 struct HoldsArt {
-  const juce::SharedResourcePointer<audio::Space> art_;
+  const juce::SharedResourcePointer<audio::DaySpace> art_;
 };
 
 class Editor final : private HoldsArt, public audio::Editor {
@@ -33,14 +33,13 @@ class Editor final : private HoldsArt, public audio::Editor {
             .backdrop = art_->nebula,
             .window_height = 24 * kGrid,
             // In the order of kSources.
-            .sources = {{kLfo.name, audio::kLfoColour, audio::kLfoColour, SourceView::Mark::kCircle,
-                         true},
-                        {kEnvelope.name, audio::kEnvelopeColour, audio::kEnvelopeText,
+            .sources = {{kLfo.name, art_->lfo, art_->lfo, SourceView::Mark::kCircle, true},
+                        {kEnvelope.name, art_->envelope, art_->envelope_text,
                          SourceView::Mark::kPeak, false}},
             .routes = audio::ViewsOf<kRoutes>(
                 [](const Route& route) { return route.depth == &Depths::cutoff_octaves; }),
         }),
-        scene_(audio::CreateSpaceScene(state, moons)),
+        scene_(audio::CreateSpaceScene(state, moons, *art_)),
         wave_(*state.getParameter(id::kWave), [this](float wave) { ShowWidthUse(wave); }) {
     auto oscillator = Knobs({id::kTune, id::kWidth});
     oscillator.insert(oscillator.begin(),
