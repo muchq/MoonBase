@@ -3,12 +3,16 @@
 
 #include <array>
 #include <cstdint>
+#include <random>
 
 // The synth engine: an oscillator and its sub, a low-pass filter and an envelope. No
 // JUCE, no allocation and no locks, so any of it can run on the audio thread.
 namespace moono {
 
 enum class Wave : std::uint8_t { kSaw, kPulse, kTriangle, kSine };
+
+// What the LFO does each cycle. Random is a sample and hold: a new level each time.
+enum class LfoShape : std::uint8_t { kTriangle, kSquare, kSawUp, kSawDown, kRandom };
 
 // How far one source moves each control it can reach, at full swing. Zero is
 // not routed, and a negative depth moves the other way.
@@ -41,6 +45,7 @@ struct Patch {
   float release_s = 0.2f;
   float level = 0.5f;  // Linear gain, 0..1.
   float lfo_hz = 0.6f;
+  LfoShape lfo_shape = LfoShape::kTriangle;
   // The LFO swings each way from where a control is set. The envelope moves it
   // one way, and always shapes the loudness as well.
   Depths lfo{.pulse_width = 0.2f};
@@ -99,6 +104,26 @@ class Envelope {
   float level_ = 0.0f;
 };
 
+// Swings between -1 and 1.
+class Lfo {
+ public:
+  // The next sample. `smoothing` is how much of a jump to cover in each, so that
+  // no shape clicks.
+  float Next(const Patch& patch, float sample_rate, float smoothing);
+
+  // Where it is in its cycle, 0..1.
+  float phase() const { return static_cast<float>(phase_); }
+
+ private:
+  float Draw();
+
+  double phase_ = 0.0;                      // A float loses time at slow rates.
+  std::minstd_rand random_{1'000'000'007};  // A small seed starts with small numbers.
+  float held_ = Draw();                     // What the random shape is at.
+  float shape_ = 0.0f;                      // Where the shape was, jumps and all.
+  float behind_ = 0.0f;                     // Left to cover since it jumped.
+};
+
 // Follows a target over a few milliseconds, so a moved control never clicks.
 class Smoothed {
  public:
@@ -136,7 +161,7 @@ class Voice {
   bool idle() const { return envelope_.idle(); }
 
   // Where the LFO is in its cycle, 0..1. It runs whether or not a note plays.
-  float lfo_phase() const { return static_cast<float>(lfo_phase_); }
+  float lfo_phase() const { return lfo_.phase(); }
 
  private:
   void GlideTo(int note);
@@ -154,7 +179,7 @@ class Voice {
 
   Oscillator oscillator_;
   Oscillator sub_;
-  double lfo_phase_ = 0.0;  // A float loses time at slow rates.
+  Lfo lfo_;
   bool snap_controls_ = true;
   Smoothed tune_;
   Smoothed cutoff_log2_;

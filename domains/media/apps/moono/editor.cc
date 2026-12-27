@@ -26,6 +26,7 @@ constexpr int kKnob = 7 * kGrid;
 constexpr int kDepth = 2 * kGrid;
 constexpr int kColumn = kDepth + kKnob + kDepth;
 constexpr int kPictureButton = 5 * kGrid;
+constexpr int kWideButton = 6 * kGrid;  // Makes the two rows the same width.
 constexpr int kNumberButton = 4 * kGrid;
 constexpr int kControlHeight = kTextRow + kKnob + kTextRow;
 constexpr int kSceneHeight = 24 * kGrid;
@@ -336,14 +337,14 @@ void DrawSketch(juce::Graphics& g, juce::Rectangle<int> area, juce::Path path) {
                                           juce::PathStrokeType::rounded));
 }
 
-ChoiceButton::Picture Cycles(Wave wave, float width) {
+ChoiceButton::Picture Cycles(Wave wave, float width, bool backwards = false) {
   return [=](juce::Graphics& g, juce::Rectangle<int> area) {
     constexpr int kSteps = 256;  // Enough that a jump looks vertical.
     constexpr float kCycles = 2.0f;
     juce::Path path;
     for (int i = 0; i <= kSteps; ++i) {
       const float along = static_cast<float>(i) / kSteps;
-      const float phase = std::fmod(along * kCycles, 1.0f);
+      const float phase = std::fmod((backwards ? 1.0f - along : along) * kCycles, 1.0f);
       const juce::Point<float> point(along, (1.0f - WaveShape(wave, phase, width)) / 2.0f);
       i == 0 ? path.startNewSubPath(point) : path.lineTo(point);
     }
@@ -355,6 +356,18 @@ ChoiceButton::Picture Words(const juce::String& text) {
   return [=](juce::Graphics& g, juce::Rectangle<int> area) {
     g.setFont(look::Type());
     g.drawText(text, area, juce::Justification::centred, false);
+  };
+}
+
+ChoiceButton::Picture Steps() {
+  return [](juce::Graphics& g, juce::Rectangle<int> area) {
+    juce::Path path;
+    float x = 0.0f;
+    for (float y : {0.6f, 0.0f, 1.0f, 0.3f}) {
+      x == 0.0f ? path.startNewSubPath(x, y) : path.lineTo(x, y);
+      path.lineTo(x += 0.25f, y);
+    }
+    DrawSketch(g, area, path);
   };
 }
 
@@ -650,18 +663,25 @@ class Editor final : public juce::AudioProcessorEditor {
                                  {Cycles(Wave::kPulse, 0.5f), Cycles(Wave::kTriangle, 0.5f),
                                   Cycles(Wave::kSine, 0.5f)}));
     auto glide = Knobs({id::kGlide});
-    glide.push_back(Pick(id::kGlideMode, kPictureButton, {Slide(true), Slide(false)}));
+    glide.push_back(Pick(id::kGlideMode, kWideButton, {Slide(true), Slide(false)}));
 
+    auto lfo = Knobs({id::kRate});
+    lfo.insert(lfo.begin(),
+               Pick(id::kShape, kWideButton,
+                    {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
+                     Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}));
+
+    // The sound's path, then what moves it.
     int y = kSceneHeight + kGrid;
-    int width = AddRow(y, Titled("Oscillator", std::move(oscillator)),
-                       Titled("Sub", std::move(sub)), Titled("Glide", std::move(glide)));
+    int width =
+        AddRow(y, Titled("Oscillator", std::move(oscillator)), Titled("Sub", std::move(sub)),
+               Titled("Filter", Knobs({id::kCutoff, id::kResonance})),
+               Titled("Output", Knobs({id::kLevel})));
     y += kSectionHeight + kMargin;
     width = std::max(
         width,
-        AddRow(y, Titled("Filter", Knobs({id::kCutoff, id::kResonance})),
-               Moving(kLfo, Knobs({id::kRate})),
-               Moving(kEnvelope, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease})),
-               Titled("Output", Knobs({id::kLevel}))));
+        AddRow(y, Titled("Glide", std::move(glide)), Moving(kLfo, std::move(lfo)),
+               Moving(kEnvelope, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease}))));
     hint_.setComponentID("hint");
     hint_.setFont(look::Type());
     hint_.setColour(juce::Label::textColourId, look::kInk);
