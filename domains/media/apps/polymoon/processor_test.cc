@@ -68,7 +68,8 @@ TEST(ParametersTest, EveryFilterIsTheOneItIsCalled) {
 TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
-    EXPECT_EQ(parameter->getVersionHint(), id.contains("stereo") ? 2 : 1) << id;
+    const int version = id == "sync" ? 3 : id.contains("stereo") ? 2 : 1;
+    EXPECT_EQ(parameter->getVersionHint(), version) << id;
   }
 }
 

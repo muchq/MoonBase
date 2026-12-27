@@ -52,7 +52,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Choice(id::kShape, "LFO Shape",
                     {"Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"},
                     static_cast<int>(initial.lfo_shape)),
-      audio::Sync(id::kSync, initial.lfo_sync, 2),
+      audio::Sync(id::kSync, initial.lfo_sync, 3),
       audio::Float(id::kLevel, "Level", {audio::kSilentDb, 0.0f, -12.0f},
                    juce::Decibels::gainToDecibels(initial.level), audio::kDecibels),
       audio::Float(id::kSpread, "Spread", kShareRange, initial.spread, audio::kPercent),
