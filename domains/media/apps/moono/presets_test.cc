@@ -94,6 +94,10 @@ TEST_F(PresetsTest, ItKnowsWhatIsLoadedAndWhetherItChanged) {
   const float before = cutoff().getValue();
   cutoff().setValueNotifyingHost(0.9f);
   EXPECT_TRUE(presets().Changed());
+  cutoff().setValueNotifyingHost(before + 0.002f);  // The least a drag can do.
+  EXPECT_TRUE(presets().Changed());
+  cutoff().setValueNotifyingHost(before + 1e-6f);  // A host's rounding.
+  EXPECT_FALSE(presets().Changed());
   cutoff().setValueNotifyingHost(before);
   EXPECT_FALSE(presets().Changed());
   cutoff().setValueNotifyingHost(0.9f);

@@ -307,7 +307,6 @@ std::vector<float> Presets::Values() const {
 
 bool Presets::Replace(juce::XmlElement sound) {
   if (!sound.hasTagName(state_.state.getType())) return false;
-  sound.removeAllAttributes();
   // One NaN would stick in the voice for good. Without a value, a parameter
   // loads its default.
   for (auto* parameter : sound.getChildIterator())
