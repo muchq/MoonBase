@@ -50,13 +50,13 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
   juce::StringArray ids;
   for (auto* parameter : plugin->getParameters())
     ids.add(dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID());
-  EXPECT_EQ(
-      ids.joinIntoString(" "),
-      "wave tune width sub_shape sub_octave sub_level glide glide_mode "
-      "filter_type filter_slope cutoff resonance rate shape attack decay sustain release level "
-      "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level lfo_sub_level "
-      "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level "
-      "envelope_sub_level");
+  EXPECT_EQ(ids.joinIntoString(" "),
+            "wave tune width sub_shape sub_octave sub_level glide glide_mode "
+            "filter_type filter_slope cutoff resonance filter_key_track filter_drive rate shape "
+            "attack decay sustain release level "
+            "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level lfo_sub_level "
+            "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level "
+            "envelope_sub_level");
 }
 
 // An Audio Unit numbers its parameters in the order of their versions, so one
@@ -75,8 +75,9 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   plugin->getStateInformation(saved);
   const auto xml =
       juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
-  for (const char* id : {"sub_shape", "sub_octave", "sub_level", "glide_mode", "lfo_sub_level",
-                         "envelope_sub_level", "shape", "filter_type", "filter_slope"}) {
+  for (const char* id :
+       {"sub_shape", "sub_octave", "sub_level", "glide_mode", "lfo_sub_level", "envelope_sub_level",
+        "shape", "filter_type", "filter_slope", "filter_key_track", "filter_drive"}) {
     auto* parameter = xml->getChildByAttribute("id", id);
     ASSERT_NE(parameter, nullptr) << id;
     xml->removeChildElement(parameter, true);
@@ -91,6 +92,8 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   EXPECT_EQ(Parameter("shape").getCurrentValueAsText(), "Triangle");
   EXPECT_EQ(Parameter("filter_type").getCurrentValueAsText(), "Low-pass");
   EXPECT_EQ(Parameter("filter_slope").getCurrentValueAsText(), "12 dB/oct");
+  EXPECT_EQ(Parameter("filter_key_track").getCurrentValueAsText(), "0%");
+  EXPECT_EQ(Parameter("filter_drive").getCurrentValueAsText(), "0.0 dB");
 }
 
 TEST_F(ProcessorTest, PortamentoCanBeAutomated) {
@@ -141,6 +144,8 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   set(id::kFilterSlope, 1);
   set(id::kCutoff, 300);
   set(id::kResonance, 0.2f);
+  set(id::kKeyTrack, 0.45f);
+  set(id::kDrive, 9);
   set(id::kTune, -5);
   set(id::kWidth, 0.8f);
   set(id::kRate, 4);
@@ -164,6 +169,8 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   EXPECT_EQ(patch.filter_slope, FilterSlope::k24);
   EXPECT_NEAR(patch.cutoff_hz, 300, 0.1f);
   EXPECT_NEAR(patch.resonance, 0.2f, 1e-3f);
+  EXPECT_NEAR(patch.key_track, 0.45f, 1e-3f);
+  EXPECT_NEAR(patch.drive_db, 9, 1e-3f);
   EXPECT_NEAR(patch.tune_semitones, -5, 1e-3f);
   EXPECT_NEAR(patch.pulse_width, 0.8f, 1e-3f);
   EXPECT_NEAR(patch.lfo_hz, 4, 1e-3f);

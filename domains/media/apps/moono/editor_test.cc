@@ -320,14 +320,15 @@ TEST_F(PresetBarTest, TheNameOpensTheMenuInsideTheWindow) {
 // The visual language, as README.md states it.
 
 TEST_F(EditorTest, BothRowsFillTheWidth) {
-  for (const char* last : {"resonance", "level"}) {
+  for (const char* last : {"rate", "level"}) {
     auto& card = *Find(last).getParentComponent()->getParentComponent();
     EXPECT_EQ(card.getRight(), editor->getWidth() - 2 * look::kGrid) << last;
   }
 }
 
 TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
-  for (const char* id : {"glide", "sub_level", "rate", "attack", "decay", "sustain", "release"}) {
+  for (const char* id : {"glide", "sub_level", "filter_key_track", "filter_drive", "rate", "attack",
+                         "decay", "sustain", "release"}) {
     auto& knob = Find(id);
     Parameter(id).setValueNotifyingHost(0.0f);
     EXPECT_EQ(Pixels(Picture(knob), look::kBlue), 0) << id;
@@ -744,6 +745,8 @@ TEST_F(EditorTest, WritesPictures) {
                                   {"filter_slope", 0.5f},
                                   {"cutoff", 0.45f},
                                   {"resonance", 0.8f},
+                                  {"filter_key_track", 0.5f},
+                                  {"filter_drive", 0.4f},
                                   {"rate", 0.6f},
                                   {"attack", 0.6f},
                                   {"sustain", 0.9f},

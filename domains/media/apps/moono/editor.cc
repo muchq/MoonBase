@@ -242,7 +242,7 @@ class Editor final : private HoldsArt, public audio::Editor {
                                   Cycles(Wave::kSine, 0.5f)}));
     auto glide = Knobs({id::kGlide});
     glide.push_back(Pick(id::kGlideMode, Picker::kWide, {Slide(true), Slide(false)}));
-    auto filter = Knobs({id::kCutoff, id::kResonance});
+    auto filter = Knobs({id::kCutoff, id::kResonance, id::kKeyTrack, id::kDrive});
     filter.insert(filter.begin(), Drop(id::kFilterSlope, Dropdown::kWidth,
                                        {Words("12"), Words("24"), Words("48")}));
     filter.insert(filter.begin(),
@@ -252,13 +252,14 @@ class Editor final : private HoldsArt, public audio::Editor {
 
     auto lfo = Knobs({id::kRate});
     lfo.insert(lfo.begin(),
-               Drop(id::kShape, 12 * kGrid,
+               Drop(id::kShape, 14 * kGrid,
                     {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
                      Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}));
 
+    // What is played, then what shapes it.
     AddRow(Titled("Oscillator", std::move(oscillator)), Titled("Sub", std::move(sub)),
-           Titled("Filter", std::move(filter)));
-    AddRow(Titled("Glide", std::move(glide)), Moving(kLfo.index, std::move(lfo)),
+           Titled("Glide", std::move(glide)), Moving(kLfo.index, std::move(lfo)));
+    AddRow(Titled("Filter", std::move(filter)),
            Moving(kEnvelope.index, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease})),
            Titled("Output", Knobs({id::kLevel})));
     wave_.sendInitialUpdate();

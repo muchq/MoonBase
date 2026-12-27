@@ -43,6 +43,8 @@ struct Patch {
   FilterSlope filter_slope = FilterSlope::k12;
   float cutoff_hz = 1200.0f;
   float resonance = 0.25f;  // 0..1
+  float key_track = 0.0f;   // How much of the note's pitch the cutoff follows, 0..1.
+  float drive_db = 0.0f;    // Into the soft clipping after the filter.
   float attack_s = 0.005f;
   float decay_s = 0.3f;
   float sustain = 0.6f;  // 0..1
@@ -72,6 +74,8 @@ inline constexpr char kFilterType[] = "filter_type";
 inline constexpr char kFilterSlope[] = "filter_slope";
 inline constexpr char kCutoff[] = "cutoff";
 inline constexpr char kResonance[] = "resonance";
+inline constexpr char kKeyTrack[] = "filter_key_track";
+inline constexpr char kDrive[] = "filter_drive";
 inline constexpr char kAttack[] = "attack";
 inline constexpr char kDecay[] = "decay";
 inline constexpr char kSustain[] = "sustain";

@@ -32,6 +32,7 @@ void Voice::NoteOn(int note, float velocity, bool glide) {
     oscillator_.Reset();
     sub_.Reset();
     filter_.Reset();
+    drive_.Reset();
     snap_controls_ = true;
   }
   envelope_.Gate(true);
@@ -62,6 +63,7 @@ float Voice::Next(const Patch& patch) {
   if (idle()) return 0.0f;
 
   const float cutoff_log2 = std::log2(patch.cutoff_hz);
+  const float drive_gain = std::pow(10.0f, patch.drive_db / 20.0f);
   const float gain = patch.level * velocity_;
   if (snap_controls_) {
     snap_controls_ = false;
@@ -70,6 +72,8 @@ float Voice::Next(const Patch& patch) {
     sub_level_.Snap(patch.sub_level);
     cutoff_log2_.Snap(cutoff_log2);
     resonance_.Snap(patch.resonance);
+    key_track_.Snap(patch.key_track);
+    drive_gain_.Snap(drive_gain);
     gain_.Snap(gain);
     modulation_.Snap(patch);
   }
@@ -92,8 +96,10 @@ float Voice::Next(const Patch& patch) {
   const float sub = sub_.Next(patch.sub_wave, std::ldexp(increment, -patch.sub_octave), 0.5f);
   const float raw = oscillator_.Next(patch.wave, increment, width) + sub_level * sub;
 
-  const float cutoff =
-      std::exp2(cutoff_log2_.Next(cutoff_log2, smoothing_) + moved(&Depths::cutoff_octaves));
+  constexpr float kMiddleC = 60.0f;  // Where key tracking leaves the cutoff alone.
+  const float tracked = key_track_.Next(patch.key_track, smoothing_) * (note - kMiddleC) / 12.0f;
+  const float cutoff = std::exp2(cutoff_log2_.Next(cutoff_log2, smoothing_) + tracked +
+                                 moved(&Depths::cutoff_octaves));
   // Filter holds both to its own range.
   const float filtered = filter_.Process(
       raw,
@@ -104,8 +110,9 @@ float Voice::Next(const Patch& patch) {
       sample_rate_, smoothing_);
   const float loudness = std::min(
       gain_.Next(gain, smoothing_) * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
-  // tanh bounds the resonant peak, which can reach 20 dB.
-  return std::tanh(filtered) * envelope * loudness;
+  // This also bounds the resonant peak, which can reach 20 dB.
+  return drive_.Next(filtered, drive_gain_.Next(drive_gain, smoothing_), sample_rate_) * envelope *
+         loudness;
 }
 
 }  // namespace moono

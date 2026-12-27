@@ -33,7 +33,7 @@ class PatchReader {
   Value filter_slope_;
   Value shape_;
   Value level_;
-  std::array<std::pair<Value, float Patch::*>, 11> controls_;
+  std::array<std::pair<Value, float Patch::*>, 13> controls_;
   audio::DepthReader<kSources, kRoutes> depths_;
 };
 

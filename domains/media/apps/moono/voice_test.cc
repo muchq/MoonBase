@@ -552,6 +552,7 @@ TEST_F(VoiceTest, OutputNeverExceedsTheLevel) {
       for (int note : {0, 36, 60, 127}) {
         for (float cutoff : {20.0f, 400.0f, 20000.0f}) {
           patch.cutoff_hz = cutoff;
+          patch.drive_db = note == 36 ? 24.0f : 0.0f;
           voice.Silence();
           voice.NoteOn(note, 1.0f);
           for (float sample : Render(patch, 0.3f)) {
@@ -609,6 +610,11 @@ TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
   EXPECT_LT(step([](Patch& p) { p.cutoff_hz = 6400.0f; }), steady + 0.03f);
   EXPECT_LT(step([](Patch& p) { p.envelope.cutoff_octaves = 6.0f; }), steady + 0.03f);
 
+  EXPECT_LT(step([](Patch& p) { p.key_track = 1.0f; }), steady + 0.01f);
+  low.drive_db = 24.0f;  // The driven wave is steeper by itself.
+  const float driven = step([](Patch&) {});
+  low.drive_db = 0.0f;
+  EXPECT_LT(step([](Patch& p) { p.drive_db = 24.0f; }), driven + 0.01f);
   for (FilterType type : kFilterTypes)
     EXPECT_LT(step([=](Patch& p) { p.filter_type = type; }), steady + 0.01f);
   for (FilterSlope slope : kFilterSlopes)
@@ -672,6 +678,55 @@ TEST_F(VoiceTest, TheFilterKeepsWhatItsTypeAndSlopeSay) {
   };
   EXPECT_LT(left(FilterSlope::k24), left(FilterSlope::k12) / 10);
   EXPECT_LT(left(FilterSlope::k48), left(FilterSlope::k24) / 100);
+}
+
+TEST_F(VoiceTest, KeyTrackingMovesTheCutoffWithTheNote) {
+  Patch patch = Plain();
+  patch.wave = Wave::kSaw;
+  // The eighth harmonic against the note, with the cutoff between them at middle C.
+  patch.cutoff_hz = 1000.0f;
+  const auto brightness = [&](int note, float track) {
+    patch.key_track = track;
+    voice.Silence();
+    voice.NoteOn(note, 1.0f);
+    Render(patch, 0.1f);
+    const auto out = Render(patch, 0.5f);
+    const float hz = 440.0f * std::exp2(static_cast<float>(note - 69) / 12.0f);
+    return Tone(out, 8 * hz) / Tone(out, hz);
+  };
+  EXPECT_LT(brightness(72, 0.0f), brightness(48, 0.0f) / 4);
+  EXPECT_NEAR(brightness(72, 1.0f) / brightness(48, 1.0f), 1.0f, 0.1f);
+  const float half = brightness(72, 0.5f) / brightness(48, 0.5f);
+  EXPECT_GT(half, 0.2f);  // An octave short, at 12 dB: a quarter.
+  EXPECT_LT(half, 0.4f);
+  EXPECT_EQ(brightness(60, 1.0f), brightness(60, 0.0f));  // It turns about middle C.
+}
+
+TEST_F(VoiceTest, KeyTrackingFadesInWhenTurnedUp) {
+  Patch patch = Plain();
+  patch.wave = Wave::kTriangle;
+  patch.cutoff_hz = 200.0f;
+  voice.NoteOn(96, 1.0f);  // Three octaves up, where a jump of the cutoff is loud.
+  Render(patch, 0.1f);
+  patch.key_track = 1.0f;
+  const float at_once = Peak(Render(patch, 0.001f));
+  Render(patch, 0.1f);
+  EXPECT_LT(at_once, Peak(Render(patch, 0.01f)) / 4);
+}
+
+TEST_F(VoiceTest, DriveThickensAQuietFilteredNote) {
+  Patch patch = Plain();
+  patch.wave = Wave::kTriangle;
+  patch.cutoff_hz = 110.0f;
+  const auto third = [&](float drive_db) {
+    patch.drive_db = drive_db;
+    voice.Silence();
+    voice.NoteOn(45, 1.0f);
+    Render(patch, 0.1f);
+    const auto out = Render(patch, 0.5f);
+    return Tone(out, 330.0f) / Tone(out, 110.0f);
+  };
+  EXPECT_GT(third(24.0f), third(0.0f) + 0.1f);
 }
 
 TEST_F(VoiceTest, ALongGlideArrivesInTuneAtHighSampleRates) {

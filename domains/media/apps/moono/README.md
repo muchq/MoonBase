@@ -34,6 +34,10 @@ Saw, pulse or triangle, and a sub oscillator, into a filter, into an envelope.
 - The filter is a low-pass, high-pass, band-pass or notch, at 12, 24 or 48 dB per
   octave. A band-pass splits that between its two sides, and a notch gets wider
   instead. Resonance peaks as loud at every slope, and narrows a notch.
+- Key Track moves the cutoff with the note, about middle C. At 100% every note is as
+  bright as the next.
+- Drive pushes the filter's output into soft clipping, by up to 24 dB. It gets louder
+  as well as thicker.
 - Overlapping notes are legato: the pitch glides and the envelope carries on.
 - Glide has two modes. Legato glides only between overlapping notes. Always glides
   between separate ones too, from wherever the last one had got to.
