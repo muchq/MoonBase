@@ -3,6 +3,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 # The daily puzzles every client must deal.
 exports_files(
     [
+        "test/daily_fallbacks.tsv",
         "test/daily_puzzles.tsv",
         "test/daily_vectors.tsv",
     ],

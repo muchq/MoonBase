@@ -8,14 +8,11 @@ package com.muchq.games.wordchains
 class WordGraph(words: Collection<String>) {
     val words: List<String> = words.distinct().sorted()
 
-    private val neighbors: Map<String, List<String>> = buildMap<String, MutableList<String>> {
-        val words = this@WordGraph.words
-        words.associateWithTo(this) { mutableListOf() }
-        words.flatMap { word -> word.indices.map { word.replaceRange(it, it + 1, "*") to word } }
-            .groupBy({ it.first }, { it.second })
-            .values
-            .forEach { group -> for (a in group) for (b in group) if (a != b) getValue(a) += b }
-        values.forEach { it.sort() }
+    private val neighbors: Map<String, List<String>> = run {
+        // Two words are neighbors when blanking one letter leaves them alike.
+        fun blanked(word: String) = word.indices.map { word.replaceRange(it, it + 1, "*") }
+        val alike = this.words.flatMap { word -> blanked(word).map { it to word } }.groupBy({ it.first }, { it.second })
+        this.words.associateWith { word -> blanked(word).flatMap(alike::getValue).filter { it != word }.sorted() }
     }
 
     operator fun contains(word: String): Boolean = word in neighbors

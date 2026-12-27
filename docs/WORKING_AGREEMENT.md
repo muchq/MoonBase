@@ -389,7 +389,7 @@ Run these, and don't report success on a step that didn't run.
 | actionlint harness | `scripts/test-actionlint` | yes — `actionlint` |
 
 `scripts/format-all` runs the bazel/java/cc/scala formatters together. Note
-what it does **not** cover: Rust, Go, and TypeScript have no formatting gate in
+what it does **not** cover: Rust, Go, TypeScript, and Kotlin have no formatting gate in
 CI at all, despite `rustfmt.toml` and `clippy.toml` existing. Don't claim
 otherwise.
 

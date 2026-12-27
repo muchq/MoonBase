@@ -1,9 +1,9 @@
 package com.muchq.games.wordchains
 
-enum class Difficulty(val letterCount: Int, val label: String) {
-    EASY(3, "Easy"),
-    MEDIUM(4, "Medium"),
-    HARD(5, "Hard"),
+enum class Difficulty(val letterCount: Int) {
+    EASY(3),
+    MEDIUM(4),
+    HARD(5),
 }
 
 /** [optimalLength] is the words in the shortest chain, both ends included. */

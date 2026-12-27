@@ -36,4 +36,17 @@ class DailyPuzzleTest {
         }
         assertThat(dealt).containsAll(Difficulty.entries)
     }
+
+    // The pair is too close for all but the last tries, so which way round it
+    // comes depends on how many came before.
+    @Test
+    fun `the fallback deals the web's daily`() {
+        val generator = PuzzleGenerator(WordGraph(listOf("cat", "cot")))
+        val vectors = rows("DAILY_FALLBACKS")
+        assertThat(vectors).isNotEmpty()
+        for ((day, start, target) in vectors) {
+            assertThat(generator.dailyPuzzle(DailyChallenge(LocalDate.parse(day), Difficulty.EASY)))
+                .isEqualTo(Puzzle(start, target, optimalLength = 2, Difficulty.EASY))
+        }
+    }
 }

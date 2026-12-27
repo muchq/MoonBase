@@ -99,10 +99,10 @@ test('the shipped word lists build puzzles from common words only', () => {
 test('the daily fallback also uses the saved day and difficulty', () => {
   const graph = new WordGraph(['cat', 'cot']);
   const generator = new PuzzleGenerator(graph, null, () => assert.fail('daily used random selection'));
-  const daily = { day: '2026-12-07', letters: 3 };
-  const puzzle = generator.dailyPuzzle(daily);
-  assert.equal(puzzle.optimalLength, 2);
-  assert.deepEqual(generator.dailyPuzzle(daily), puzzle);
+  for (const [day, start, target] of rows('daily_fallbacks.tsv')) {
+    const puzzle = generator.dailyPuzzle({ day, letters: 3 });
+    assert.deepEqual([puzzle.start, puzzle.target, puzzle.optimalLength], [start, target, 2], day);
+  }
 });
 
 test('the daily puzzle rejects a malformed saved day', () => {

@@ -5,7 +5,8 @@ load("//bazel/rules:java.bzl", "artifact")
 
 # Word Chains' rules for Android: plain Kotlin, no Android dependency.
 
-# The Java level the Android build targets, in bytecode and in JDK API.
+# The Java level the Android build targets. Android's own API is narrower: see
+# the README.
 kt_kotlinc_options(
     name = "android_bytecode",
     jvm_target = "17",
@@ -47,6 +48,7 @@ kt_jvm_library(
 
 _FIXTURES = {
     "COMMON_WORDS": "//domains/games/libs/wordchain_race:common_words.txt",
+    "DAILY_FALLBACKS": "//domains/games/apps/wordchains_site:test/daily_fallbacks.tsv",
     "DAILY_PUZZLES": "//domains/games/apps/wordchains_site:test/daily_puzzles.tsv",
     "DAILY_VECTORS": "//domains/games/apps/wordchains_site:test/daily_vectors.tsv",
     "IOS_GRAPH": "//domains/games/apps/wordchains_ios:word_graph_json",
