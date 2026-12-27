@@ -1,9 +1,9 @@
 # Moono
 
 A one-voice subtractive synth plug-in: VST3 on Linux x86_64, VST3 and Audio Unit
-on macOS 26 or later with Apple silicon. It works in Ableton Live 12, and the
-Audio Unit passes `auval`; both are checked by hand, since CI only builds the
-macOS bundles. Built on JUCE 9 through
+on macOS 26 or later with Apple silicon. CI only builds the macOS bundles.
+Moono hasn't been checked in Ableton Live or with `auval` yet; its predecessor,
+Monosynth, passed both. Built on JUCE 9 through
 [rules_juce](https://github.com/muchq/rules_juce).
 
 ![The editor as it opens](docs/initial.png)

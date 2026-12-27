@@ -374,7 +374,7 @@ class Scene final : public juce::Component, private juce::Timer {
   // Where the planet stands without resonance, and how far full resonance lifts
   // it, as parts of the height.
   static constexpr float kPlanetLow = 0.4f;
-  static constexpr float kPlanetClimb = 0.25f;
+  static constexpr float kPlanetClimb = 0.2f;
 
   void timerCallback() override {
     if (ReadPatch(state_) != drawn_ || lfo_phase_ != drawn_phase_) repaint();

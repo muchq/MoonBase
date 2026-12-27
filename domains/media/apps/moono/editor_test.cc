@@ -332,6 +332,21 @@ TEST_F(EditorTest, TheMoonFollowsTheLfo) {
   }
 }
 
+TEST_F(EditorTest, TheMoonStaysBelowTheTopEdge) {
+  auto& scene = Find("scene");
+  Parameter("resonance").setValueNotifyingHost(1.0f);
+  Parameter("rate").setValueNotifyingHost(1.0f);  // 20 Hz.
+  plugin->prepareToPlay(48000, 100);
+  for (int step = 0; step < 24; ++step) {  // Once round.
+    juce::AudioBuffer<float> audio(2, 100);
+    juce::MidiBuffer midi;
+    plugin->processBlock(audio, midi);
+    const auto image = Picture(scene);
+    for (int x = 0; x < image.getWidth(); ++x)
+      ASSERT_EQ(image.getPixelAt(x, 0).getAlpha(), 0) << "step " << step << " x " << x;
+  }
+}
+
 // The planet, found by where it takes the mouse and held by mouse events.
 class PlanetTest : public EditorTest {
  protected:
