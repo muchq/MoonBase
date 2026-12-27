@@ -489,7 +489,7 @@ TEST_F(StereoTest, OscillatorsOutOfStepAreHeldBackToo) {
 TEST_F(StereoTest, ANoteOffToOneSideIsHeldBackAsMuch) {
   Patch patch = Fifth(0.0f);
   patch.first_level = patch.second_level = 1.0f;
-  patch.interval_semitones = 0.1f;  // As above.
+  patch.interval_semitones = 1.0f;  // They cancel out after 30 ms.
   patch.cutoff_hz = Hz(60);
   patch.resonance = 1.0f;
   patch.drive_db = 24.0f;
@@ -502,7 +502,7 @@ TEST_F(StereoTest, ANoteOffToOneSideIsHeldBackAsMuch) {
       patch.spread = spread;
       patch.stereo = stereo;
       float most = 0.0f;
-      for (int i = 0; i < 48000; ++i) {
+      for (int i = 0; i < 4800; ++i) {
         const Frame frame = synth.Next(patch);
         most = std::max(most, std::hypot(frame.left, frame.right));
       }

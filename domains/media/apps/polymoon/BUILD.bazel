@@ -20,6 +20,8 @@ cc_test(
     name = "synth_test",
     size = "small",
     srcs = ["synth_test.cc"],
+    # Too much sound to make in one go under a sanitizer.
+    shard_count = 4,
     deps = [
         ":synth",
         "//domains/media/libs/audio/testing:signal",
