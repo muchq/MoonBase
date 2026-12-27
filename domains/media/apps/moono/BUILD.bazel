@@ -98,6 +98,10 @@ cc_test(
     name = "presets_test",
     size = "small",
     srcs = ["presets_test.cc"],
+    data = [
+        "testdata/Saved.moono",
+        "testdata/project.state",
+    ],
     linkstatic = True,
     deps = [
         ":Moono_processor",

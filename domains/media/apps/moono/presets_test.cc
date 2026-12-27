@@ -154,6 +154,46 @@ TEST_F(PresetsTest, ThePluginKeepsItsPresetInTheProject) {
   EXPECT_EQ(presets().current(), (Preset{"Init", true}));
 }
 
+// Players keep their files and projects for years. These two were saved by the
+// first version with presets: never save them again.
+TEST_F(PresetsTest, WhatThatFirstVersionSavedStillOpens) {
+  const auto testdata =
+      juce::File::getCurrentWorkingDirectory().getChildFile("domains/media/apps/moono/testdata");
+#if JUCE_MAC
+  const auto players = home.getChildFile("Library/Audio/Presets/MuchQ/Moono");
+#else
+  const auto players = home.getChildFile(".config/MuchQ/Moono/Presets");
+#endif
+  ASSERT_TRUE(players.createDirectory());
+  ASSERT_TRUE(
+      testdata.getChildFile("Saved.moono").copyFileTo(players.getChildFile("Default.moono")));
+  juce::MemoryBlock project;
+  ASSERT_TRUE(testdata.getChildFile("project.state").loadFileAsData(project));
+
+  const auto expect = [](const juce::AudioProcessor& real, float value) {
+    const std::unique_ptr<juce::AudioProcessor> wanted(createPluginFilter());
+    for (int i = 0; i < real.getParameters().size(); ++i) {
+      wanted->getParameters()[i]->setValueNotifyingHost(value += 0.03f);
+      EXPECT_NEAR(real.getParameters()[i]->getValue(), wanted->getParameters()[i]->getValue(),
+                  1e-4f)
+          << real.getParameters()[i]->getName(64);
+    }
+  };
+  const std::unique_ptr<juce::AudioProcessor> real(createPluginFilter());
+  expect(*real, 0.02f);
+  real->setStateInformation(project.getData(), static_cast<int>(project.getSize()));
+  expect(*real, 0.06f);
+
+  juce::MemoryBlock again;
+  real->getStateInformation(again);
+  const auto xml =
+      juce::AudioProcessor::getXmlFromBinary(again.getData(), static_cast<int>(again.getSize()));
+  ASSERT_NE(xml, nullptr);
+  EXPECT_EQ(xml->getStringAttribute("preset"), "Saved");
+  EXPECT_FALSE(xml->getBoolAttribute("preset_factory"));
+  EXPECT_TRUE(xml->getBoolAttribute("preset_changed"));
+}
+
 TEST_F(PresetsTest, ANewInstanceOpensWithTheDefault) {
   cutoff().setValueNotifyingHost(0.9f);
   ASSERT_EQ(presets().SaveAs(Presets::kDefault), Saved::kYes);

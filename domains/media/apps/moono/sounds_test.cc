@@ -76,6 +76,7 @@ TEST(SoundsTest, EverySoundIsAsRecorded) {
         if (parameter->getName(64).contains(" to ")) parameter->setValueNotifyingHost(0.4f);
     });
     float worst = 0.0f;
+    ASSERT_TRUE(std::ranges::all_of(out, [](float s) { return std::isfinite(s); })) << name;
     for (size_t i = 0; i < out.size(); i += kEvery, ++at) {
       const auto sample = static_cast<std::int16_t>(std::lround(out[i] * 32767.0f));
       recording.put(static_cast<char>(sample & 0xff)).put(static_cast<char>(sample >> 8));

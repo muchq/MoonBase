@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Moono>
+  <PARAM id="attack" value="0.08007127046585083"/>
+  <PARAM id="cutoff" value="148.2620391845703"/>
+  <PARAM id="decay" value="0.2523845732212067"/>
+  <PARAM id="envelope_cutoff" value="3.587674140930176"/>
+  <PARAM id="envelope_level" value="31.10394287109375"/>
+  <PARAM id="envelope_resonance" value="0.4355990886688232"/>
+  <PARAM id="envelope_sub_level" value="0.6083989143371582"/>
+  <PARAM id="envelope_tune" value="5.529590606689453"/>
+  <PARAM id="envelope_width" value="0.1312198638916016"/>
+  <PARAM id="glide" value="0.03295930102467537"/>
+  <PARAM id="glide_mode" value="0.0"/>
+  <PARAM id="level" value="-11.09109878540039"/>
+  <PARAM id="lfo_cutoff" value="0.5740280151367188"/>
+  <PARAM id="lfo_level" value="7.775985717773438"/>
+  <PARAM id="lfo_resonance" value="0.08999979496002197"/>
+  <PARAM id="lfo_sub_level" value="0.1763997077941895"/>
+  <PARAM id="lfo_tune" value="0.3456001281738281"/>
+  <PARAM id="lfo_width" value="0.01457995176315308"/>
+  <PARAM id="rate" value="0.4070905148983002"/>
+  <PARAM id="release" value="0.4000000357627869"/>
+  <PARAM id="resonance" value="0.3199999928474426"/>
+  <PARAM id="shape" value="2.0"/>
+  <PARAM id="sub_level" value="0.2000000029802322"/>
+  <PARAM id="sub_octave" value="0.0"/>
+  <PARAM id="sub_shape" value="0.0"/>
+  <PARAM id="sustain" value="0.4699999988079071"/>
+  <PARAM id="tune" value="-10.07999992370605"/>
+  <PARAM id="wave" value="0.0"/>
+  <PARAM id="width" value="0.5494999885559082"/>
+</Moono>
