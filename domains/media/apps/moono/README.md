@@ -27,8 +27,7 @@ separate plug-in, so it won't open Monosynth's instances or their automation.
 
 ## Sound
 
-Saw, pulse or triangle, and a sub oscillator, into a filter, into an
-envelope.
+Saw, pulse or triangle, and a sub oscillator, into a filter, into an envelope.
 
 - The newest held note plays. Releasing it returns to the one before.
 - The sub is a square, triangle or sine, one or two octaves down. It starts at 0%.

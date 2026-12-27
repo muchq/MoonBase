@@ -39,6 +39,7 @@ class Editor : public juce::AudioProcessorEditor {
 
   using Controls = std::vector<std::unique_ptr<Control>>;
   Controls Knobs(std::initializer_list<const char*> ids);
+  std::unique_ptr<Control> Drop(const char* id, int width, std::vector<Sketch> sketches);
   std::unique_ptr<Control> Pick(const char* id, int button_width, std::vector<Sketch> sketches);
   // One made by Knobs.
   Knob& KnobFor(const char* id);

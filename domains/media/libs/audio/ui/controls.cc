@@ -339,6 +339,69 @@ void Picker::Show(float value) {
   repaint();
 }
 
+// The choice, as a picture of it.
+class Dropdown::Key final : public juce::Button {
+ public:
+  Key(const juce::String& name, Sketch choice) : juce::Button(name), choice_(std::move(choice)) {
+    setWantsKeyboardFocus(false);  // The host's keys may be playing notes.
+  }
+
+ private:
+  void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override {
+    look::Place(g, parts_->Key(getWidth(), getHeight(), pressed), getLocalBounds());
+    auto area = getLocalBounds().translated(0, pressed ? 1 : 0).reduced(kGrid, 0);
+    g.setColour(highlighted ? look::kInk : look::kMuted);
+    look::DrawChevron(g, area.removeFromRight(2 * kGrid).toFloat().getCentre(), 0.0f);
+    g.setColour(look::kBlue);
+    choice_(g, area);
+  }
+
+  const Sketch choice_;
+  const juce::SharedResourcePointer<look::Parts> parts_;
+};
+
+Dropdown::Dropdown(juce::RangedAudioParameter& parameter, int width, std::vector<Sketch> sketches)
+    : Control(parameter),
+      sketches_(std::move(sketches)),
+      attachment_(parameter, [this](float value) {
+        choice_ = static_cast<size_t>(juce::roundToInt(value));
+        repaint();
+      }) {
+  const auto id = parameter.getParameterID();
+  jassert(parameter.getAllValueStrings().size() == static_cast<int>(sketches_.size()));
+  setComponentID(id);
+  key_ = std::make_unique<Key>(
+      parameter.getName(32),
+      [this](juce::Graphics& g, juce::Rectangle<int> area) { sketches_[choice_](g, area); });
+  key_->setComponentID(id + " menu");
+  key_->onClick = [this] {
+    Menu().showMenuAsync(juce::PopupMenu::Options()
+                             .withTargetComponent(*key_)
+                             .withParentComponent(getTopLevelComponent())
+                             .withMinimumWidth(key_->getWidth()));
+  };
+  addAndMakeVisible(*key_);
+  setSize(width, kControlHeight);
+  attachment_.sendInitialUpdate();
+}
+
+Dropdown::~Dropdown() = default;
+
+juce::PopupMenu Dropdown::Menu() {
+  juce::PopupMenu menu;
+  const auto names = parameter_.getAllValueStrings();
+  for (int i = 0; i < names.size(); ++i)
+    // JUCE runs an action a moment after the click, when the editor may be gone.
+    menu.addItem(names[i], true, static_cast<size_t>(i) == choice_,
+                 [self = SafePointer<Dropdown>(this), i] {
+                   if (self != nullptr)
+                     self->attachment_.setValueAsCompleteGesture(static_cast<float>(i));
+                 });
+  return menu;
+}
+
+void Dropdown::resized() { key_->setBounds(Body()); }
+
 Section::Section(const juce::String& title, std::unique_ptr<juce::Component> handle,
                  std::vector<std::unique_ptr<Control>> controls)
     : title_(title), handle_(std::move(handle)), controls_(std::move(controls)) {

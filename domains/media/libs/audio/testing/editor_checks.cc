@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <functional>
+#include <vector>
+
 #include "domains/media/libs/audio/testing/editor_test.h"
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
@@ -39,6 +42,25 @@ TEST_F(EditorTest, ChoicesAndParametersFollowEachOther) {
   for (auto* parameter : plugin->getParameters()) {
     auto* choice = dynamic_cast<juce::AudioParameterChoice*>(parameter);
     if (choice == nullptr) continue;
+    if (auto* dropdown = dynamic_cast<Dropdown*>(&Find(choice->getParameterID()))) {
+      const auto ticked = [&] {
+        juce::StringArray names;
+        for (const auto& item : Items(dropdown->Menu()))
+          if (item.isTicked) names.add(item.text);
+        return names.joinIntoString(" ");
+      };
+      const auto items = Items(dropdown->Menu());
+      ASSERT_EQ(static_cast<int>(items.size()), choice->choices.size());
+      for (int i = 0; i < choice->choices.size(); ++i) {
+        EXPECT_EQ(items[static_cast<size_t>(i)].text, choice->choices[i]);
+        items[static_cast<size_t>(i)].action();
+        EXPECT_EQ(choice->getIndex(), i);
+        EXPECT_EQ(ticked(), choice->choices[i]);
+      }
+      *choice = 0;
+      EXPECT_EQ(ticked(), choice->choices[0]);
+      continue;
+    }
     const auto on = [&] {
       juce::StringArray names;
       for (const auto& name : choice->choices)
@@ -55,6 +77,20 @@ TEST_F(EditorTest, ChoicesAndParametersFollowEachOther) {
       EXPECT_EQ(on(), choice->choices[i]);
     }
   }
+}
+
+// JUCE runs a menu's action a moment after the click.
+TEST_F(EditorTest, ClosingTheWindowDropsWhatADropdownWasAboutToDo) {
+  std::vector<std::function<void()>> actions;
+  for (auto* component : Descendants())
+    if (auto* dropdown = dynamic_cast<Dropdown*>(component))
+      for (const auto& item : Items(dropdown->Menu())) actions.push_back(item.action);
+  juce::MemoryBlock before, after;
+  plugin->getStateInformation(before);
+  Close();
+  for (const auto& action : actions) action();
+  plugin->getStateInformation(after);
+  EXPECT_EQ(before, after);
 }
 
 TEST_F(EditorTest, EverythingSitsOnTheGrid) {

@@ -193,6 +193,27 @@ class Picker final : public Control {
   juce::ParameterAttachment attachment_;
 };
 
+// A key with a picture of a parameter's choice, which opens a menu of them all.
+class Dropdown final : public Control {
+ public:
+  static constexpr int kWidth = 9 * look::kGrid;
+
+  Dropdown(juce::RangedAudioParameter& parameter, int width, std::vector<Sketch> sketches);
+  ~Dropdown() override;
+
+  juce::PopupMenu Menu();
+
+  void resized() override;
+
+ private:
+  class Key;
+
+  const std::vector<Sketch> sketches_;
+  size_t choice_ = 0;
+  std::unique_ptr<Key> key_;
+  juce::ParameterAttachment attachment_;
+};
+
 // A card of controls, under a title or the handle of the source they shape.
 class Section final : public juce::Component {
  public:

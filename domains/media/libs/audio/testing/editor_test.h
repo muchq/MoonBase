@@ -61,6 +61,13 @@ class EditorTest : public ::testing::Test {
     return Find<juce::Button>(parameter + " " + name);
   }
 
+  static std::vector<juce::PopupMenu::Item> Items(const juce::PopupMenu& menu) {
+    std::vector<juce::PopupMenu::Item> items;
+    for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
+      items.push_back(each.getItem());
+    return items;
+  }
+
   juce::Image Picture(juce::Component& component, float scale = 1.0f) const {
     return component.createComponentSnapshot(component.getLocalBounds(), false, scale);
   }

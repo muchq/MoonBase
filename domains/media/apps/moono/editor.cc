@@ -13,6 +13,7 @@ namespace moono {
 namespace {
 
 using audio::Cycles;
+using audio::Dropdown;
 using audio::Picker;
 using audio::Response;
 using audio::Slide;
@@ -236,22 +237,22 @@ class Editor final : private HoldsArt, public audio::Editor {
     sub.insert(sub.begin(), Pick(id::kSubOctave, Picker::kNumber,
                                  {Words(juce::CharPointer_UTF8("\u22121")),
                                   Words(juce::CharPointer_UTF8("\u22122"))}));
-    sub.insert(sub.begin(), Pick(id::kSubShape, Picker::kSketch,
+    sub.insert(sub.begin(), Drop(id::kSubShape, Dropdown::kWidth,
                                  {Cycles(Wave::kPulse, 0.5f), Cycles(Wave::kTriangle, 0.5f),
                                   Cycles(Wave::kSine, 0.5f)}));
     auto glide = Knobs({id::kGlide});
-    glide.push_back(Pick(id::kGlideMode, Picker::kWide + kGrid, {Slide(true), Slide(false)}));
+    glide.push_back(Pick(id::kGlideMode, Picker::kWide, {Slide(true), Slide(false)}));
     auto filter = Knobs({id::kCutoff, id::kResonance});
+    filter.insert(filter.begin(), Drop(id::kFilterSlope, Dropdown::kWidth,
+                                       {Words("12"), Words("24"), Words("48")}));
     filter.insert(filter.begin(),
-                  Pick(id::kFilterSlope, Picker::kNumber, {Words("12"), Words("24"), Words("48")}));
-    filter.insert(filter.begin(),
-                  Pick(id::kFilterType, Picker::kSketch,
+                  Drop(id::kFilterType, Dropdown::kWidth,
                        {Response(FilterType::kLowPass), Response(FilterType::kHighPass),
                         Response(FilterType::kBandPass), Response(FilterType::kNotch)}));
 
     auto lfo = Knobs({id::kRate});
     lfo.insert(lfo.begin(),
-               Pick(id::kShape, Picker::kWide,
+               Drop(id::kShape, 12 * kGrid,
                     {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
                      Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}));
 

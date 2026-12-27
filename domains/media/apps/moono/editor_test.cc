@@ -157,11 +157,7 @@ class PresetBarTest : public EditorTest {
   }
   // The menu's lines, with what each is ticked or able to do.
   std::vector<juce::PopupMenu::Item> Menu() const {
-    std::vector<juce::PopupMenu::Item> items;
-    const auto menu = Find<PresetBar>("presets").Menu();
-    for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
-      items.push_back(each.getItem());
-    return items;
+    return Items(Find<PresetBar>("presets").Menu());
   }
   juce::PopupMenu::Item Line(const juce::String& text) const {
     for (const auto& item : Menu())
@@ -340,11 +336,7 @@ TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
   }
   for (const auto& [parameter, names] :
        {std::pair{"wave", juce::StringArray{"Saw", "Pulse", "Triangle"}},
-        {"sub_shape", {"Square", "Triangle", "Sine"}},
         {"sub_octave", {"-1 oct", "-2 oct"}},
-        {"shape", {"Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"}},
-        {"filter_type", {"Low-pass", "High-pass", "Band-pass", "Notch"}},
-        {"filter_slope", {"12 dB/oct", "24 dB/oct", "48 dB/oct"}},
         {"glide_mode", {"Legato", "Always"}}}) {
     for (const auto& name : names) {
       auto& button = Choice(parameter, name);
@@ -416,15 +408,39 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   EXPECT_EQ(reads("envelope_sub_level"), "+50%");
 }
 
-TEST_F(EditorTest, EachFilterTypeHasItsOwnPicture) {
-  const juce::StringArray types{"Low-pass", "High-pass", "Band-pass", "Notch"};
-  const auto unpressed = [&](const juce::String& type) {
-    Choice("filter_type", types[type == types[0] ? 1 : 0])
-        .setToggleState(true, juce::sendNotificationSync);
-    return Picture(Choice("filter_type", type));
-  };
-  for (const auto& a : types)
-    for (const auto& b : types) EXPECT_EQ(Same(unpressed(a), unpressed(b)), a == b) << a << b;
+TEST_F(EditorTest, ADropdownShowsItsChoiceInBlue) {
+  for (const char* id : {"sub_shape", "filter_type", "filter_slope", "shape"}) {
+    auto& choice = dynamic_cast<juce::AudioParameterChoice&>(Parameter(id));
+    auto& key = Find(juce::String(id) + " menu");
+    std::vector<juce::Image> pictures;
+    for (int i = 0; i < choice.choices.size(); ++i) {
+      choice = i;
+      pictures.push_back(Picture(key));
+      EXPECT_GT(Pixels(pictures.back(), look::kBlue), 10) << id << " " << i;
+      for (int before = 0; before < i; ++before)
+        EXPECT_FALSE(Same(pictures[static_cast<size_t>(before)], pictures.back()))
+            << id << " " << before << " and " << i;
+    }
+  }
+}
+
+TEST_F(EditorTest, ADropdownOpensItsMenuInsideTheWindow) {
+  if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+    GTEST_SKIP() << "JUCE needs a screen to place a menu: run this under xvfb-run";
+  for (const char* id : {"sub_shape", "filter_type", "filter_slope", "shape"}) {
+    Close();  // With the last menu.
+    editor.reset(plugin->createEditorAndMakeActive());
+    const auto count = editor->getNumChildComponents();
+    Find<juce::Button>(juce::String(id) + " menu").onClick();
+    ASSERT_EQ(editor->getNumChildComponents(), count + 1) << id;
+    const auto menu = editor->getChildComponent(count)->getBounds();
+    EXPECT_TRUE(editor->getLocalBounds().contains(menu)) << id << " " << menu.toString();
+    if (const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
+      juce::FileOutputStream out(juce::File(dir).getChildFile(juce::String(id) + ".png"));
+      EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
+    }
+    juce::PopupMenu::dismissAllActiveMenus();
+  }
 }
 
 // How far the least gray pixel is from gray, out of 255.

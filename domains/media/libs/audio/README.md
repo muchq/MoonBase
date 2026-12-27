@@ -11,7 +11,7 @@ and [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
   which one a project came from. Uses JUCE.
 - **`plugin`**: `Instrument`, the side of a synth that faces the host, and parameters
   that read well, including one for every route. Uses JUCE.
-- **`ui`**: the editor. Knobs with their route marks, pickers, cards, source handles
+- **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards, source handles
   to drag, the preset bar, and the look they share. Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every synth has to pass.
 

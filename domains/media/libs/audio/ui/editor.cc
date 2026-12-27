@@ -72,6 +72,10 @@ std::unique_ptr<Control> Editor::Pick(const char* id, int button_width,
   return std::make_unique<Picker>(*state_.getParameter(id), button_width, std::move(sketches));
 }
 
+std::unique_ptr<Control> Editor::Drop(const char* id, int width, std::vector<Sketch> sketches) {
+  return std::make_unique<Dropdown>(*state_.getParameter(id), width, std::move(sketches));
+}
+
 Knob& Editor::KnobFor(const char* id) {
   return **std::find_if(knobs_.begin(), knobs_.end(),
                         [&](const Knob* knob) { return knob->id() == id; });
