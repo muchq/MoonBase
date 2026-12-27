@@ -30,6 +30,8 @@ public struct Podcast: Identifiable, Equatable, Sendable {
     public var randomPastel: PodcastPastelPreference = .followDefault
     /// Overrides Settings' transcribe-downloads for this show; nil follows it.
     public var autoTranscribes: Bool?
+    /// False for one only played from its preview.
+    public var isSubscribed = true
 }
 
 extension Podcast {
@@ -177,6 +179,7 @@ public final class Library: @unchecked Sendable {
         UPDATE setting SET value = 'landscape' WHERE key = 'background' AND value = 'lightLandscape';
         """,
         "ALTER TABLE episode ADD COLUMN download_if_room INTEGER NOT NULL DEFAULT 0;",
+        "ALTER TABLE podcast ADD COLUMN subscribed INTEGER NOT NULL DEFAULT 1;",
     ]
 
     public init(database: Database) throws {
@@ -184,14 +187,42 @@ public final class Library: @unchecked Sendable {
         try db.migrate(Self.migrations)
     }
 
+    /// Subscribes. One that was only played from its preview joins as a new
+    /// podcast does, and keeps its listening history.
     @discardableResult
     public func addPodcast(feedURL: URL, title: String?) throws -> Int64 {
         let name = title ?? feedURL.host ?? feedURL.absoluteString
         try db.run("""
             INSERT INTO podcast(feed_url, title, auto_download, position) VALUES (?, ?, ?, \(Self.last("podcast")))
-            ON CONFLICT(feed_url) DO NOTHING
+            ON CONFLICT(feed_url) DO UPDATE SET subscribed = 1, auto_download = excluded.auto_download, position = excluded.position
+            WHERE subscribed = 0
             """, [.text(feedURL.absoluteString), .text(name), .int(try autoDownloadsNewPodcasts() ? 1 : 0)])
-        return try db.query("SELECT id FROM podcast WHERE feed_url = ?", [.text(feedURL.absoluteString)])[0].int("id")!
+        return try podcastID(feedURL: feedURL)
+    }
+
+    /// Stores one episode from a feed's preview, so it plays, queues and
+    /// downloads like any other. The feed isn't subscribed to by this: the
+    /// library doesn't show it and refreshes skip it.
+    public func keep(_ episode: ParsedEpisode, of feed: ParsedFeed, at feedURL: URL) throws -> Episode {
+        try db.transaction {
+            let id = try addUnsubscribed(feedURL: feedURL, title: feed.title)
+            try db.run("UPDATE podcast SET title = ?, author = ?, summary = ?, artwork_url = ? WHERE id = ? AND subscribed = 0",
+                       [.text(feed.title), text(feed.author), text(feed.summary), text(feed.artworkURL?.absoluteString), .int(id)])
+            try store(episode, podcastID: id, download: false)
+            return try db.query("SELECT * FROM episode WHERE podcast_id = ? AND guid = ?", [.int(id), .text(episode.guid)])
+                .map(Self.episode)[0]
+        }
+    }
+
+    /// A podcast that's already here stays as it is, subscribed or not.
+    func addUnsubscribed(feedURL: URL, title: String) throws -> Int64 {
+        try db.run("INSERT INTO podcast(feed_url, title, subscribed) VALUES (?, ?, 0) ON CONFLICT(feed_url) DO NOTHING",
+                   [.text(feedURL.absoluteString), .text(title)])
+        return try podcastID(feedURL: feedURL)
+    }
+
+    private func podcastID(feedURL: URL) throws -> Int64 {
+        try db.query("SELECT id FROM podcast WHERE feed_url = ?", [.text(feedURL.absoluteString)])[0].int("id")!
     }
 
     /// As the library shows them: folder by folder, then the unfiled ones.
@@ -246,8 +277,13 @@ public final class Library: @unchecked Sendable {
         try db.query("SELECT * FROM podcast WHERE id = ?", [.int(id)]).first.map(Self.podcast)
     }
 
+    /// The subscriptions.
     public func podcasts() throws -> [Podcast] {
-        try db.query("SELECT * FROM podcast ORDER BY position, id").map(Self.podcast)
+        try db.query("SELECT * FROM podcast WHERE subscribed = 1 ORDER BY position, id").map(Self.podcast)
+    }
+
+    func unsubscribedPodcasts() throws -> [Podcast] {
+        try db.query("SELECT * FROM podcast WHERE subscribed = 0 ORDER BY id").map(Self.podcast)
     }
 
     /// Stores a fetched feed. Returns how many episodes were new. Listening
@@ -272,25 +308,30 @@ public final class Library: @unchecked Sendable {
             var seen = Set<String>()
             var added = 0
             for e in feed.episodes where seen.insert(e.guid).inserted {
-                let transcripts = String(decoding: try JSONEncoder().encode(e.transcripts), as: UTF8.self)
-                let fields: [SQLValue] = [
-                    .text(e.title), text(e.summary), .text(e.audioURL.absoluteString), real(e.duration),
-                    real(e.publishedAt?.timeIntervalSince1970), text(e.artworkURL?.absoluteString), .text(transcripts),
-                ]
-                try db.run("""
-                    UPDATE episode SET title = ?, summary = ?, audio_url = ?, duration = ?, published_at = ?,
-                        artwork_url = ?, transcripts = ? WHERE podcast_id = ? AND guid = ?
-                    """, fields + [.int(podcastID), .text(e.guid)])
-                if db.changes == 0 {
-                    try db.run("""
-                        INSERT INTO episode(title, summary, audio_url, duration, published_at, artwork_url, transcripts,
-                            podcast_id, guid, download_wanted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """, fields + [.int(podcastID), .text(e.guid), .int(autoDownload && (!firstFetch || e.guid == latest) ? 1 : 0)])
-                    added += 1
-                }
+                if try store(e, podcastID: podcastID, download: autoDownload && (!firstFetch || e.guid == latest)) { added += 1 }
             }
             return added
         }
+    }
+
+    /// Updates the episode, or adds it, queued if it's to `download`. Returns whether it was new.
+    @discardableResult
+    private func store(_ e: ParsedEpisode, podcastID: Int64, download: Bool) throws -> Bool {
+        let transcripts = String(decoding: try JSONEncoder().encode(e.transcripts), as: UTF8.self)
+        let fields: [SQLValue] = [
+            .text(e.title), text(e.summary), .text(e.audioURL.absoluteString), real(e.duration),
+            real(e.publishedAt?.timeIntervalSince1970), text(e.artworkURL?.absoluteString), .text(transcripts),
+        ]
+        try db.run("""
+            UPDATE episode SET title = ?, summary = ?, audio_url = ?, duration = ?, published_at = ?,
+                artwork_url = ?, transcripts = ? WHERE podcast_id = ? AND guid = ?
+            """, fields + [.int(podcastID), .text(e.guid)])
+        guard db.changes == 0 else { return false }
+        try db.run("""
+            INSERT INTO episode(title, summary, audio_url, duration, published_at, artwork_url, transcripts,
+                podcast_id, guid, download_wanted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, fields + [.int(podcastID), .text(e.guid), .int(download ? 1 : 0)])
+        return true
     }
 
     /// Records a refresh that found nothing new (HTTP 304).
@@ -756,7 +797,8 @@ public final class Library: @unchecked Sendable {
             deletesPlayed: row.int("delete_played").map { $0 == 1 },
             speed: row.double("speed").map(Float.init),
             randomPastel: row.int("random_pastel").flatMap(PodcastPastelPreference.init(rawValue:)) ?? .followDefault,
-            autoTranscribes: row.int("auto_transcribe").map { $0 == 1 }
+            autoTranscribes: row.int("auto_transcribe").map { $0 == 1 },
+            isSubscribed: row.int("subscribed") == 1
         )
     }
 

@@ -18,7 +18,7 @@ final class BackgroundCostUITests: XCTestCase {
 
     private func cost(of name: String, kind: String, mode: String = "Dark") {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-noAnimations"]
+        app.launchArguments = ["-demo", "-demoList", "-noAnimations"]
         app.launch()
         XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
         app.buttons["library-menu"].tap()

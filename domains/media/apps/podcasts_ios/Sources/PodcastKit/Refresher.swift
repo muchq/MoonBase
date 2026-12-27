@@ -72,19 +72,15 @@ public final class Refresher {
         return try store(await fetcher.fetch(podcast.feedURL, validators: podcast.validators), podcastID)
     }
 
-    /// Adds and fetches a feed. A feed that fails to load is not kept, unless
-    /// it was already subscribed.
+    /// Fetches a feed, then adds it: one that fails to load changes nothing.
     public func subscribe(feedURL: URL) async throws -> Int64 {
-        let existing = try library.podcasts().first { $0.feedURL == feedURL }
-        let id = try existing?.id ?? library.addPodcast(feedURL: feedURL, title: nil)
-        do {
-            // Fetch unconditionally: the point is to load it now.
-            _ = try store(await fetcher.fetch(feedURL, validators: Validators()), id)
-        } catch {
-            if existing == nil { _ = try? library.remove(podcastID: id) }
-            throw error
+        // Unconditionally: the point is to load it now.
+        let result = try await fetcher.fetch(feedURL, validators: Validators())
+        return try library.transaction {
+            let id = try library.addPodcast(feedURL: feedURL, title: nil)
+            _ = try store(result, id)
+            return id
         }
-        return id
     }
 
     public func refreshAll(maxConcurrent: Int = 8) async -> RefreshReport {
