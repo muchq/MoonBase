@@ -61,6 +61,9 @@ The [UI test workflow](../../../../.github/workflows/podcasts-ios-ui.yml)
 runs `PodcastsUITests` with a temporary library (`-demo`) and animations
 disabled (`-noAnimations`).
 Download the `podcasts-ios-screenshots` artifact to inspect the simulator screens.
+A failed test's screen recording and element tree are in `podcasts-ios-failures`.
+For the folder and settings tests, `redraws` there lists each redraw of the
+library and its menu, since a redraw can take a menu tap (#1989).
 
 `Tests/PodcastKitTests/FixtureFeeds.swift` contains excerpts from five real
 feeds. To check a full OPML export locally, set `PODCASTS_LOCAL_OPML` to its absolute

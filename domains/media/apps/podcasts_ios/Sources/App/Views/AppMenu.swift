@@ -23,6 +23,7 @@ private struct AppMenu<Showing: Equatable & Sendable, Items: View>: ViewModifier
     let items: Items
 
     func body(content: Content) -> some View {
+        let _ = RedrawLog.note(id)
         content
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -51,6 +52,7 @@ private struct AppMenuItems<Showing: Equatable & Sendable, Items: View>: View, E
     nonisolated static func == (old: Self, new: Self) -> Bool { old.showing == new.showing }
 
     var body: some View {
+        let _ = RedrawLog.note("menu items")
         Button("Settings", systemImage: "gearshape") { model.showingSettings = true }
         Button("About", systemImage: "info.circle") { showingAbout = true }
         Divider()
