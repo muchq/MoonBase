@@ -43,7 +43,7 @@ const std::vector<audio::FactorySound> kSounds{
 
 juce::AudioProcessorValueTreeState::ParameterLayout Parameters() {
   juce::AudioProcessorValueTreeState::ParameterLayout layout;
-  layout.add(audio::Choice("wave", "Wave", {"Saw", "Triangle"}, 0),
+  layout.add(audio::Choice("wave", "Wave", {"Saw", "Triangle", "Sine"}, 0),
              audio::Float("pitch", "Pitch", {-24.0f, 24.0f, 0.0f}, 0.0f, audio::kSemitones),
              audio::Float("decay", "Decay", {0.01f, 2.0f, 0.2f}, 0.2f, audio::kSeconds),
              audio::Float("level", "Level", {0.0f, 1.0f, 0.5f}, 0.5f, audio::kPercent));
@@ -87,8 +87,9 @@ class Editor final : private HoldsArt, public audio::Editor {
             .routes = audio::ViewsOf<kRoutes>([](const auto&) { return false; }),
         }) {
     auto tone = Knobs({"pitch"});
-    tone.push_back(Pick("wave", audio::Picker::kSketch,
-                        {audio::Cycles(Wave::kSaw, 0.5f), audio::Cycles(Wave::kTriangle, 0.5f)}));
+    tone.push_back(Pick("wave", audio::Picker::kWide,
+                        {audio::Cycles(Wave::kSaw, 0.5f), audio::Cycles(Wave::kTriangle, 0.5f),
+                         audio::Cycles(Wave::kSine, 0.5f)}));
     AddRow(Titled("Tone", std::move(tone)), Moving(0, Knobs({"decay"})),
            Titled("Output", Knobs({"level"})));
     Finish(window_);
@@ -116,7 +117,7 @@ class Processor final : public audio::Instrument {
     envelope_.Reset();
   }
   void StartBlock() override {
-    patch_.wave = *wave_ < 0.5f ? Wave::kSaw : Wave::kTriangle;
+    patch_.wave = std::array{Wave::kSaw, Wave::kTriangle, Wave::kSine}[static_cast<size_t>(*wave_)];
     patch_.pitch = *pitch_;
     patch_.decay_s = *decay_;
     patch_.level = *level_;
