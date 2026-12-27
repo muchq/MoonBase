@@ -7,7 +7,7 @@ Monosynth, passed both. Built on JUCE 9 through
 [rules_juce](https://github.com/muchq/rules_juce).
 
 ![The editor as it opens](docs/initial.png)
-![A pulse over a square sub, with a band-pass filter and a sample-and-hold LFO on width, tune and cutoff](docs/routed.png)
+![A pulse over a square sub, with a band-pass filter and a sample-and-hold LFO on pulse width, tune and cutoff](docs/routed.png)
 ![The filter type menu, open](docs/filter_type.png)
 
 ```sh
@@ -46,7 +46,7 @@ Saw, pulse or triangle, and a sub oscillator, into a filter, into an envelope.
 
 ### Routing
 
-The LFO and the envelope can each move Tune, Width, Cutoff, Resonance, Level and
+The LFO and the envelope can each move Tune, Pulse Width, Cutoff, Resonance, Level and
 the sub's Level, any number at once, whatever the wave.
 
 - **Route:** drag **LFO** or **Envelope** onto a knob.
@@ -55,7 +55,7 @@ the sub's Level, any number at once, whatever the wave.
   underlined.
 - **Unroute:** double-click the mark.
 
-The line at the bottom of the window says the same as you go. Width only matters to
+The line at the bottom of the window says the same as you go. Pulse Width only matters to
 the pulse, so on the other waves it is gray and reads "Pulse only".
 
 The arcs inside a knob show the range each source covers. The LFO swings both ways
@@ -67,7 +67,7 @@ picks a random level each cycle. The levels come in the same order each time Moo
 loads.
 
 For pulse-width modulation in the style of the SH-101, choose the pulse: the LFO
-starts out on Width. Send the envelope there instead for its other mode.
+starts out on Pulse Width. Send the envelope there instead for its other mode.
 
 Drag the planet to set the filter: sideways for cutoff, up for resonance.
 Double-click it, or any knob, to put it back.

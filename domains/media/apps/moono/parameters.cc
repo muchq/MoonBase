@@ -26,7 +26,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
                     static_cast<int>(initial.wave)),
       audio::Float(id::kTune, "Tune", {-12.0f, 12.0f, 0.0f}, initial.tune_semitones,
                    audio::kSemitones),
-      audio::Float(id::kWidth, "Width", {0.5f, 0.95f, 0.725f}, initial.pulse_width,
+      audio::Float(id::kWidth, "Pulse Width", {0.5f, 0.95f, 0.725f}, initial.pulse_width,
                    audio::kPercent),
       audio::Choice(id::kSubShape, "Sub Shape", {"Square", "Triangle", "Sine"}, 0, 2),
       audio::Choice(id::kSubOctave, "Sub Octave", {"-1 oct", "-2 oct"}, initial.sub_octave - 1, 2),
