@@ -33,7 +33,6 @@ juce_binary_data(
     srcs = [
         "//domains/media/apps/podcasts_ios:Sources/Resources/SpaceDay.jpg",
         "//domains/media/apps/podcasts_ios:Sources/Resources/SpacePlanet.png",
-        "@inter//:extras/ttf/Inter-Medium.ttf",
     ],
 )
 
@@ -42,21 +41,17 @@ juce_binary_data(
 juce_plugin(
     name = "Moono",
     srcs = [
+        "art.cc",
         "editor.cc",
         "editor.h",
         "factory_sounds.cc",
-        "look.cc",
         "parameters.cc",
-        "preset_bar.cc",
         "processor.cc",
-        "surface.cc",
     ],
     hdrs = [
+        "art.h",
         "factory_sounds.h",
-        "look.h",
         "parameters.h",
-        "preset_bar.h",
-        "surface.h",
     ],
     bundle_id = "com.muchq.moono",
     is_synth = True,
@@ -70,6 +65,7 @@ juce_plugin(
         "//domains/media/libs/audio/dsp",
         "//domains/media/libs/audio/plugin",
         "//domains/media/libs/audio/presets",
+        "//domains/media/libs/audio/ui",
     ],
 )
 

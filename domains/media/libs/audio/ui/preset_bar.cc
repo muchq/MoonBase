@@ -1,8 +1,8 @@
-#include "domains/media/apps/moono/preset_bar.h"
+#include "domains/media/libs/audio/ui/preset_bar.h"
 
 #include <utility>
 
-namespace moono {
+namespace audio {
 namespace {
 
 using look::kGrid;
@@ -31,13 +31,13 @@ class PresetBar::Key final : public juce::Button {
 
  private:
   void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override {
-    look::Place(g, art_->Key(getWidth(), getHeight(), pressed), getLocalBounds());
+    look::Place(g, parts_->Key(getWidth(), getHeight(), pressed), getLocalBounds());
     g.setColour(highlighted ? look::kInk : look::kMuted);
     picture_(g, getLocalBounds().translated(0, pressed ? 1 : 0));
   }
 
   const Picture picture_;
-  const juce::SharedResourcePointer<look::Art> art_;
+  const juce::SharedResourcePointer<look::Parts> parts_;
 };
 
 PresetBar::PresetBar(Presets& presets) : presets_(presets) {
@@ -204,7 +204,7 @@ void PresetBar::StopNaming() {
 
 void PresetBar::paint(juce::Graphics& g) {
   if (typed_.getParentComponent() != nullptr)
-    look::Place(g, art_->Key(name_->getWidth(), name_->getHeight(), true), name_->getBounds());
+    look::Place(g, parts_->Key(name_->getWidth(), name_->getHeight(), true), name_->getBounds());
 }
 
-}  // namespace moono
+}  // namespace audio

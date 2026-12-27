@@ -17,7 +17,7 @@ class Processor final : public audio::Instrument {
 
   double getTailLengthSeconds() const override { return reader_.Read().release_s; }
   juce::AudioProcessorEditor* createEditor() override {
-    return CreateEditor(*this, state(), presets(), lfo_phase_).release();
+    return CreateEditor(state(), presets(), lfo_phase_).release();
   }
 
  private:

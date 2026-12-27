@@ -10,11 +10,15 @@
 #include <utility>
 #include <vector>
 
-#include "domains/media/apps/moono/look.h"
-#include "domains/media/apps/moono/preset_bar.h"
+#include "domains/media/apps/moono/art.h"
+#include "domains/media/libs/audio/ui/look.h"
+#include "domains/media/libs/audio/ui/preset_bar.h"
 
 namespace moono {
 namespace {
+
+namespace look = audio::look;
+using audio::PresetBar;
 
 float Luminance(juce::Colour colour) {
   const auto linear = [](float c) {
@@ -38,7 +42,8 @@ class KeepsTheArt : public ::testing::Environment {
   void TearDown() override { art_.reset(); }
 
  private:
-  std::optional<juce::SharedResourcePointer<look::Art>> art_;
+  std::optional<juce::SharedResourcePointer<Art>> art_;
+  juce::SharedResourcePointer<look::Parts> parts_;
 };
 const auto* const kKeepsTheArt = ::testing::AddGlobalTestEnvironment(new KeepsTheArt);
 
@@ -553,7 +558,7 @@ TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
 TEST_F(EditorTest, ARoutedKnobShowsHowFarEachSourceMovesIt) {
   Choice("wave", "Pulse").setToggleState(true, juce::sendNotificationSync);
   for (const auto& [source, colour] :
-       {std::pair{"lfo_", look::kLfoColour}, {"envelope_", look::kEnvelopeColour}}) {
+       {std::pair{"lfo_", kLfoColour}, {"envelope_", kEnvelopeColour}}) {
     for (const juce::String id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"}) {
       Parameter(id).setValueNotifyingHost(0.5f);
       auto& column = *Find(id).getParentComponent();
@@ -625,7 +630,7 @@ TEST_F(EditorTest, WidthSaysWhenItDoesNothing) {
   auto& column = *Find("width").getParentComponent();
   const auto vivid = [&] {
     const auto image = Picture(column, 2.0f);
-    return std::pair(Pixels(image, look::kBlue), Pixels(image, look::kLfoColour));
+    return std::pair(Pixels(image, look::kBlue), Pixels(image, kLfoColour));
   };
   for (const char* wave : {"Saw", "Triangle"}) {
     Choice("wave", wave).setToggleState(true, juce::sendNotificationSync);
@@ -736,7 +741,7 @@ TEST_F(EditorTest, AKnobLightsUpWhileASourceIsOverIt) {
   auto& column = *Find("resonance").getParentComponent();
   const auto over =
       Mouse(handle, handle.getLocalPoint(&column, juce::Point<int>(44, 52)).toFloat());
-  const auto lit = [&] { return Pixels(Picture(column), look::kLfoColour); };
+  const auto lit = [&] { return Pixels(Picture(column), kLfoColour); };
   EXPECT_EQ(lit(), 0);
   handle.mouseDrag(over);
   EXPECT_GT(lit(), 100);
@@ -908,16 +913,16 @@ TEST_F(EditorTest, TextIsReadable) {
   EXPECT_GE(LeastContrast(panel, hint, look::kInk), 4.5f);
   for (const auto& card : cards) {
     EXPECT_GE(LeastContrast(panel, card, look::kInk), 7.0f) << card.toString();
-    for (const auto& text : {look::kMuted, look::kLfoColour, look::kEnvelopeText})
+    for (const auto& text : {look::kMuted, kLfoColour, kEnvelopeText})
       EXPECT_GE(LeastContrast(panel, card, text), 4.5f) << text.toString();
     EXPECT_GE(LeastContrast(panel, card, look::kBlue), 3.0f);  // Marks, not text.
   }
-  for (const auto& handle : {look::kLfoColour, look::kEnvelopeColour})
+  for (const auto& handle : {kLfoColour, kEnvelopeColour})
     EXPECT_GE(Contrast(look::kCap, handle), 4.5f) << handle.toString();
 }
 
 TEST_F(EditorTest, OneLightShadesEverything) {
-  const juce::SharedResourcePointer<look::Art> art;
+  const juce::SharedResourcePointer<look::Parts> art;
   // Brightness just inside the top edge, over that just inside the bottom one.
   const auto lit = [](const juce::Image& image, int top, int bottom) {
     const auto at = [&](int y) {
@@ -930,13 +935,13 @@ TEST_F(EditorTest, OneLightShadesEverything) {
   EXPECT_LT(lit(art->Dial(56), 2, 109), 0.95f);  // in a well.
   EXPECT_GT(lit(art->Key(40, 56, false), 21, 90), 1.1f);
   EXPECT_LT(lit(art->Key(40, 56, true), 24, 90), 0.95f);  // Pressed in.
-  EXPECT_GT(lit(art->Handle(88, 24, look::kLfoColour), 2, 37), 1.5f);
+  EXPECT_GT(lit(art->Handle(88, 24, kLfoColour), 2, 37), 1.5f);
 }
 
 TEST_F(EditorTest, NoShadowIsCutOff) {
-  const juce::SharedResourcePointer<look::Art> art;
+  const juce::SharedResourcePointer<look::Parts> art;
   for (const auto& image : {art->Key(40, 56, false), art->Key(32, 56, false),
-                            art->Handle(88, 24, look::kEnvelopeColour)}) {
+                            art->Handle(88, 24, kEnvelopeColour)}) {
     const int right = image.getWidth() - 1, bottom = image.getHeight() - 1;
     for (int y = 0; y <= bottom; ++y) EXPECT_LT(image.getPixelAt(right, y).getAlpha(), 12) << y;
     for (int x = 0; x <= right; ++x) EXPECT_LT(image.getPixelAt(x, bottom).getAlpha(), 12) << x;

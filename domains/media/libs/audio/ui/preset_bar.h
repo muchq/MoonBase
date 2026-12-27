@@ -1,18 +1,15 @@
-#ifndef DOMAINS_MEDIA_APPS_MOONO_PRESET_BAR_H
-#define DOMAINS_MEDIA_APPS_MOONO_PRESET_BAR_H
+#ifndef DOMAINS_MEDIA_LIBS_AUDIO_UI_PRESET_BAR_H
+#define DOMAINS_MEDIA_LIBS_AUDIO_UI_PRESET_BAR_H
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <functional>
 #include <memory>
 
-#include "domains/media/apps/moono/look.h"
 #include "domains/media/libs/audio/presets/presets.h"
+#include "domains/media/libs/audio/ui/look.h"
 
-namespace moono {
-
-using audio::Preset;
-using audio::Presets;
+namespace audio {
 
 // The preset's name, which opens a menu of them all, with a step either way on
 // each side and a key to save.
@@ -48,9 +45,9 @@ class PresetBar final : public juce::Component, private juce::Timer {
   juce::TextEditor typed_;
   bool renaming_ = false;
   juce::String taken_;  // Asked about once: the same name again replaces it.
-  juce::SharedResourcePointer<look::Art> art_;
+  juce::SharedResourcePointer<look::Parts> parts_;
 };
 
-}  // namespace moono
+}  // namespace audio
 
 #endif

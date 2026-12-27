@@ -1,13 +1,9 @@
-#include "domains/media/apps/moono/look.h"
+#include "domains/media/libs/audio/ui/look.h"
 
-#include <cmath>
-
-namespace moono::look {
+namespace audio::look {
 namespace {
 
-// Frosted glass: white, and how much of it.
-const juce::Colour kPanel(0x8cffffff);
-const juce::Colour kCard(0xb8ffffff);
+// White, and how much of it.
 const juce::Colour kWell(0x4dd8d2ee);
 const juce::Colour kKey(0xa6ffffff);
 const juce::Colour kKeyDown(0xb3dfeaff);
@@ -15,88 +11,8 @@ const juce::Colour kKnob(0xe6f7f5ff);
 
 }  // namespace
 
-Art::Art() {
-  const auto whole =
-      juce::ImageFileFormat::loadFrom(MoonoAssets::data_SpacePlanet_png,
-                                      static_cast<size_t>(MoonoAssets::data_SpacePlanet_pngSize));
-  // Halved, since drawing it at a tenth of its size would skip pixels.
-  planet_ = whole.rescaled(whole.getWidth() / 2, whole.getHeight() / 2,
-                           juce::Graphics::highResamplingQuality);
-}
-
-const juce::Image& Art::Backdrop(const Layout& layout) {
-  if (backdrop_.isValid() && layout_ == layout) return backdrop_;
-  layout_ = layout;
-  const auto nebula = juce::ImageFileFormat::loadFrom(
-      MoonoAssets::data_SpaceDay_jpg, static_cast<size_t>(MoonoAssets::data_SpaceDay_jpgSize));
-  const auto paint_nebula = [&](juce::Image& canvas, const juce::Image& picture) {
-    juce::Graphics g(canvas);
-    g.addTransform(juce::AffineTransform::scale(kScale));
-    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-    // The nebula is upright, for a phone. Lay it on its side.
-    const auto size = layout.editor.toFloat();
-    const float scale = size.getHeight() / static_cast<float>(picture.getWidth());
-    const float length = scale * static_cast<float>(picture.getHeight());
-    g.drawImageTransformed(picture,
-                           juce::AffineTransform::scale(scale)
-                               .rotated(-juce::MathConstants<float>::halfPi)
-                               .translated((size.getWidth() - length) / 2.0f, size.getHeight()));
-  };
-  auto sky = Canvas(layout.editor.getWidth(), layout.editor.getHeight());
-  paint_nebula(sky, nebula);
-  backdrop_ = Canvas(layout.editor.getWidth(), layout.editor.getHeight());
-  // Frosted, wherever the panel lets it through.
-  const auto smaller = [&](int width) {
-    return std::pair(width, width * nebula.getHeight() / nebula.getWidth());
-  };
-  const auto [w, h] = smaller(12);
-  const auto [wide, high] = smaller(96);
-  paint_nebula(backdrop_, nebula.rescaled(w, h, juce::Graphics::highResamplingQuality)
-                              .rescaled(wide, high, juce::Graphics::highResamplingQuality));
-
-  Draw(backdrop_, {.area = layout.editor.toFloat(), .corner = 0.0f, .bevel = 3.0f, .face = kPanel});
-  const Block window{.area = layout.window.toFloat(), .corner = 2.0f * kGrid};
-  const Block frame{.area = window.area.expanded(5.0f),
-                    .corner = window.corner + 5.0f,
-                    .bevel = 2.5f,
-                    .face = kCard};
-  DrawTall(backdrop_, frame, 2.0f, 0.4f);
-  for (const auto& area : layout.cards)
-    DrawTall(backdrop_,
-             {.area = area.toFloat(), .corner = 2.0f * kGrid, .bevel = 2.5f, .face = kCard}, 2.0f,
-             0.4f);
-
-  const auto pixels = (layout.window.toFloat() * kScale).toNearestInt();
-  glass_ = Canvas(layout.window.getWidth(), layout.window.getHeight());
-  const Block pane{.area = window.area.withZeroOrigin(), .corner = window.corner};
-  DrawShade(glass_, pane, 7.0f, 0.55f);
-  juce::Image::BitmapData panel(backdrop_, juce::Image::BitmapData::readWrite);
-  juce::Image::BitmapData behind(sky, juce::Image::BitmapData::readOnly);
-  juce::Image::BitmapData glass(glass_, juce::Image::BitmapData::readWrite);
-  const auto at = [](const juce::Image::BitmapData& data, int x, int y) {
-    return reinterpret_cast<juce::PixelARGB*>(data.getPixelPointer(x, y));
-  };
-  for (int y = 0; y < pixels.getHeight(); ++y) {
-    const float down = static_cast<float>(y) / static_cast<float>(pixels.getHeight());
-    const auto shine = juce::Colours::white.withAlpha(0.16f * (1.0f - down)).getPixelARGB();
-    for (int x = 0; x < pixels.getWidth(); ++x) {
-      auto* const over = at(glass, x, y);
-      auto* const under = at(panel, pixels.getX() + x, pixels.getY() + y);
-      // Two slanted reflections, fading as they go down.
-      const float along = (static_cast<float>(x) + 0.6f * static_cast<float>(y)) /
-                          static_cast<float>(pixels.getWidth());
-      if ((along > 0.14f && along < 0.27f) || (along > 0.29f && along < 0.315f)) over->blend(shine);
-      // The panel shows round the corners, over anything that moves.
-      const auto open = static_cast<juce::uint32>(std::lround(255.0f * Coverage(pane, x, y)));
-      over->blend(*under, 255 - open);
-      under->blend(*at(behind, pixels.getX() + x, pixels.getY() + y), open);
-    }
-  }
-  return backdrop_;
-}
-
 template <typename Make>
-const juce::Image& Art::Once(Part part, Make make) {
+const juce::Image& Parts::Once(Part part, Make make) {
   auto& picture = parts_[part];
   if (picture.isNull()) {
     picture = Canvas(std::get<0>(part), std::get<1>(part));
@@ -105,7 +21,7 @@ const juce::Image& Art::Once(Part part, Make make) {
   return picture;
 }
 
-const juce::Image& Art::Dial(int size) {
+const juce::Image& Parts::Dial(int size) {
   return Once({size, size, 0}, [&](juce::Image& canvas) {
     const auto whole = juce::Rectangle<int>(size, size).toFloat();
     const Block well{.area = whole.reduced(0.5f),
@@ -127,7 +43,7 @@ const juce::Image& Art::Dial(int size) {
   });
 }
 
-const juce::Image& Art::Key(int width, int height, bool down) {
+const juce::Image& Parts::Key(int width, int height, bool down) {
   return Once({width, height, down ? 1u : 2u}, [&](juce::Image& canvas) {
     const auto whole = juce::Rectangle<int>(width, height).toFloat();
     Block key{.area = whole.withSizeKeepingCentre(
@@ -148,7 +64,7 @@ const juce::Image& Art::Key(int width, int height, bool down) {
   });
 }
 
-const juce::Image& Art::Handle(int width, int height, juce::Colour colour) {
+const juce::Image& Parts::Handle(int width, int height, juce::Colour colour) {
   return Once({width, height, colour.getARGB()}, [&](juce::Image& canvas) {
     const auto whole = juce::Rectangle<int>(width, height).toFloat();
     DrawTall(canvas,
@@ -233,7 +149,7 @@ void LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, i
   const juce::Rectangle<int> area(x, y, width, height);
   const auto dial = area.toFloat();
   const juce::Slider::RotaryParameters travel{start_angle, end_angle, true};
-  Place(g, art_->Dial(width), area);
+  Place(g, parts_->Dial(width), area);
   DrawArc(g, dial, 0, travel, 0.0f, 1.0f, kTrack, false);
   if (position > 0.0f)
     DrawArc(g, dial, 0, travel, 0.0f, position,
@@ -257,4 +173,4 @@ void LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, i
   groove({}, kInk);
 }
 
-}  // namespace moono::look
+}  // namespace audio::look
