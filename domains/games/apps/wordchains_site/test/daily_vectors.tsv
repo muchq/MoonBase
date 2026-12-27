@@ -1,0 +1,9 @@
+# The ring graph's Easy daily: epoch seconds, zone, local day, start, target.
+1700000000	UTC	2023-11-14	hat	dog
+1700000000	Asia/Tokyo	2023-11-15	cat	cog
+1700017200	America/Los_Angeles	2023-11-14	hat	dog
+1796385600	Europe/London	2026-12-04	cat	dog
+1796385600	UTC	2026-12-04	cat	dog
+1796558400	America/New_York	2026-12-06	bat	cog
+1796644800	Europe/Lisbon	2026-12-07	cog	dot
+1796644800	America/New_York	2026-12-07	cog	dot

@@ -1,6 +1,6 @@
 # MoonBase
 
-A polyglot Bazel monorepo: Java, C++, Go, Rust, Scala, TypeScript, Swift.
+A polyglot Bazel monorepo: Java, C++, Go, Rust, Scala, TypeScript, Swift, Kotlin.
 Sources live under `domains/<domain>/{libs,apis,apps}`.
 
 ## Read this first
@@ -48,7 +48,7 @@ scripts/mutation-check -f FILE -t 'TEST CMD' 's/OLD/NEW/'
 test` on the affected targets instead — see below for why this matters more than
 it looks.
 
-Rust, Go, and TypeScript have **no formatting gate in CI**. Java formatting and
+Rust, Go, TypeScript, and Kotlin have **no formatting gate in CI**. Java formatting and
 Bazel formatting do.
 
 ## Things that bite

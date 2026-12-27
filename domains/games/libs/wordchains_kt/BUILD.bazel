@@ -1,0 +1,79 @@
+load("@contrib_rules_jvm//java:defs.bzl", "java_junit5_test")
+load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
+load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
+load("//bazel/rules:java.bzl", "artifact")
+
+# Word Chains' rules for Android: plain Kotlin, no Android dependency.
+
+# The Java level the Android build targets. Android's own API is narrower: see
+# the README.
+kt_kotlinc_options(
+    name = "android_bytecode",
+    jvm_target = "17",
+    x_jdk_release = "17",
+)
+
+kt_jvm_library(
+    name = "wordchains_kt",
+    srcs = [
+        "src/main/kotlin/com/muchq/games/wordchains/DailyChallenge.kt",
+        "src/main/kotlin/com/muchq/games/wordchains/Puzzle.kt",
+        "src/main/kotlin/com/muchq/games/wordchains/PuzzleGenerator.kt",
+        "src/main/kotlin/com/muchq/games/wordchains/WordGraph.kt",
+        "src/main/kotlin/com/muchq/games/wordchains/WordList.kt",
+    ],
+    kotlinc_opts = ":android_bytecode",
+    visibility = ["//visibility:public"],
+)
+
+kt_jvm_library(
+    name = "test_lib",
+    testonly = True,
+    srcs = [
+        "src/test/kotlin/com/muchq/games/wordchains/AndroidBytecodeTest.kt",
+        "src/test/kotlin/com/muchq/games/wordchains/DailyPuzzleTest.kt",
+        "src/test/kotlin/com/muchq/games/wordchains/Fixtures.kt",
+        "src/test/kotlin/com/muchq/games/wordchains/PuzzleGeneratorTest.kt",
+        "src/test/kotlin/com/muchq/games/wordchains/WordGraphTest.kt",
+        "src/test/kotlin/com/muchq/games/wordchains/WordListTest.kt",
+    ],
+    kotlinc_opts = ":android_bytecode",
+    deps = [
+        ":wordchains_kt",
+        artifact("com.fasterxml.jackson.core:jackson-databind"),
+        artifact("org.assertj:assertj-core"),
+        artifact("org.junit.jupiter:junit-jupiter-api"),
+    ],
+)
+
+_FIXTURES = {
+    "COMMON_WORDS": "//domains/games/libs/wordchain_race:common_words.txt",
+    "DAILY_FALLBACKS": "//domains/games/apps/wordchains_site:test/daily_fallbacks.tsv",
+    "DAILY_PUZZLES": "//domains/games/apps/wordchains_site:test/daily_puzzles.tsv",
+    "DAILY_VECTORS": "//domains/games/apps/wordchains_site:test/daily_vectors.tsv",
+    "IOS_GRAPH": "//domains/games/apps/wordchains_ios:word_graph_json",
+    "RACE_WORDS": "//domains/games/libs/wordchain_race:race_words",
+}
+
+[
+    java_junit5_test(
+        name = name,
+        size = "small",
+        data = _FIXTURES.values(),
+        env = {key: "$(rootpath %s)" % label for key, label in _FIXTURES.items()},
+        test_class = "com.muchq.games.wordchains." + name,
+        runtime_deps = [
+            ":test_lib",
+            artifact("org.junit.jupiter:junit-jupiter-engine"),
+            artifact("org.junit.platform:junit-platform-launcher"),
+            artifact("org.junit.platform:junit-platform-reporting"),
+        ],
+    )
+    for name in [
+        "AndroidBytecodeTest",
+        "DailyPuzzleTest",
+        "PuzzleGeneratorTest",
+        "WordGraphTest",
+        "WordListTest",
+    ]
+]

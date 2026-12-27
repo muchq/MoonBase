@@ -18,6 +18,8 @@ genrule(
     cmd = "$(execpath //domains/games/apps/wordchains:wordchains_generator) generate-graph " +
           "--dictionary-path $(execpath //domains/games/libs/wordchain_race:race_words) --output-path $@",
     tools = ["//domains/games/apps/wordchains:wordchains_generator"],
+    # Android derives the same graph from the words; its WordGraphTest compares.
+    visibility = ["//domains/games/libs/wordchains_kt:__pkg__"],
 )
 
 # What a tapped chain word shows (Definitions.swift): WordNet's gloss for each
