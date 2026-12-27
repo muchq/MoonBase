@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "domains/media/apps/moono/look.h"
+#include "domains/media/apps/moono/preset_bar.h"
 
 namespace moono {
 namespace {
@@ -299,6 +300,202 @@ TEST_F(EditorTest, ClosingWhileThePluginRunsIsSafe) {
   editor.reset(plugin->createEditorAndMakeActive());
   EXPECT_NEAR(Find<juce::Slider>("cutoff").getValue(), Parameter("cutoff").convertFrom0to1(0.1f),
               0.01);
+}
+
+// The bar at the top, with a folder of its own to save in.
+class PresetBarTest : public EditorTest {
+ protected:
+  PresetBarTest() { Reopen(home.getFullPathName()); }
+  ~PresetBarTest() override {
+    Close();
+    setenv("HOME", "/nonexistent", 1);
+    home.deleteRecursively();
+  }
+
+  void Reopen(const juce::String& at) {
+    Close();
+    setenv("HOME", at.toRawUTF8(), 1);
+    plugin.reset(createPluginFilter());
+    editor.reset(plugin->createEditorAndMakeActive());
+  }
+
+  juce::String Name() const { return Find<juce::Button>("preset name").getButtonText(); }
+  juce::String Hint() const { return Find<juce::Label>("hint").getText(); }
+  void Press(const char* key) { Find<juce::Button>(juce::String("preset ") + key).onClick(); }
+  void Type(const juce::String& name) {
+    auto& typed = Find<juce::TextEditor>("preset typed");
+    typed.setText(name);
+    typed.onReturnKey();
+  }
+  bool Typing() const {
+    for (auto* component : Descendants())
+      if (component->getComponentID() == "preset typed") return true;
+    return false;
+  }
+  // The menu's lines, with what each is ticked or able to do.
+  std::vector<juce::PopupMenu::Item> Menu() const {
+    std::vector<juce::PopupMenu::Item> items;
+    const auto menu = Find<PresetBar>("presets").Menu();
+    for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
+      items.push_back(each.getItem());
+    return items;
+  }
+  juce::PopupMenu::Item Line(const juce::String& text) const {
+    for (const auto& item : Menu())
+      if (item.text == text && !item.isSectionHeader) return item;
+    throw std::runtime_error("no line " + text.toStdString());
+  }
+
+  const juce::File home =
+      juce::File(::testing::TempDir()).getNonexistentChildFile("home", "", false);
+};
+
+TEST_F(PresetBarTest, SteppingChangesTheSoundAndTheName) {
+  EXPECT_EQ(Name(), "Init");
+  const float before = Value("cutoff");
+  Press("on");
+  EXPECT_NE(Name(), "Init");
+  EXPECT_NE(Value("cutoff"), before);
+  Press("back");
+  EXPECT_EQ(Name(), "Init");
+  EXPECT_EQ(Value("cutoff"), before);
+}
+
+TEST_F(PresetBarTest, TheMenuLoadsAndTicksThem) {
+  EXPECT_TRUE(Line("Init").isTicked);
+  Line("Flute").action();
+  EXPECT_EQ(Name(), "Flute");
+  EXPECT_TRUE(Line("Flute").isTicked);
+  EXPECT_FALSE(Line("Init").isTicked);
+}
+
+// JUCE runs a menu's action a moment after the click.
+TEST_F(PresetBarTest, ClosingTheWindowDropsWhatTheMenuWasAboutToDo) {
+  Press("save");
+  Type("Mine");
+  const float before = Value("cutoff");
+  std::vector<std::function<void()>> actions;
+  for (const char* line : {"Flute", "Save as...", "Rename...", "Delete"})
+    actions.push_back(Line(line).action);
+  Close();
+  for (const auto& action : actions) action();
+  EXPECT_EQ(Value("cutoff"), before);
+  EXPECT_EQ(home.findChildFiles(juce::File::findFiles, true, "Mine.moono")[0]
+                .getParentDirectory()
+                .getFileName(),
+            "Presets");
+}
+
+TEST_F(PresetBarTest, SavingAFactorySoundAsksForAName) {
+  Parameter("cutoff").setValueNotifyingHost(0.9f);
+  Press("save");
+  ASSERT_TRUE(Typing());
+  Type("Mine");
+  EXPECT_FALSE(Typing());
+  EXPECT_EQ(Name(), "Mine");
+  EXPECT_TRUE(Line("Mine").isTicked);
+  // From then on it saves over that.
+  Parameter("cutoff").setValueNotifyingHost(0.2f);
+  Press("save");
+  EXPECT_FALSE(Typing());
+  Press("back");
+  Press("on");
+  EXPECT_EQ(Name(), "Mine");
+  EXPECT_NEAR(Parameter("cutoff").getValue(), 0.2f, 1e-4f);
+}
+
+// A file copied in can have a name that typing one wouldn't give.
+TEST_F(PresetBarTest, SavingACopiedPresetChangesThatFileOnly) {
+  Press("save");
+  Type("Bass warm");
+  const auto mine = home.findChildFiles(juce::File::findFiles, true, "Bass warm.moono");
+  ASSERT_EQ(mine.size(), 1);
+  const auto original = mine[0].loadFileAsString();
+  for (const auto& name : {juce::String("Bass, warm"), juce::String(".Bass warm"),
+                           juce::String("Bass warm "), juce::String::repeatedString("long", 20)}) {
+    const auto copy = mine[0].getSiblingFile(name + ".moono");
+    ASSERT_TRUE(mine[0].copyFileTo(copy));
+    Line(name).action();
+    ASSERT_EQ(Name(), name);
+    Parameter("cutoff").setValueNotifyingHost(0.2f);
+    Press("save");
+    EXPECT_FALSE(Typing());
+    EXPECT_EQ(Name(), name);
+    EXPECT_NE(copy.loadFileAsString(), original) << name;
+    EXPECT_EQ(mine[0].loadFileAsString(), original) << name;
+    EXPECT_TRUE(copy.deleteFile());
+    EXPECT_EQ(mine[0].getParentDirectory().getNumberOfChildFiles(juce::File::findFiles), 1) << name;
+  }
+}
+
+TEST_F(PresetBarTest, ATakenNameNeedsReturnTwice) {
+  Press("save");
+  Type("Mine");
+  Press("on");
+  Press("save");
+  Type("Mine");
+  EXPECT_TRUE(Typing());
+  EXPECT_TRUE(Hint().contains("again to replace"));
+  Type("Other");  // A new name starts over.
+  EXPECT_EQ(Name(), "Other");
+  Line("Save as...").action();
+  Type("Mine");
+  EXPECT_TRUE(Typing());
+  Type("Mine");
+  EXPECT_FALSE(Typing());
+  EXPECT_EQ(Name(), "Mine");
+}
+
+TEST_F(PresetBarTest, EscapeLeavesTheNameAlone) {
+  Press("save");
+  Find<juce::TextEditor>("preset typed").onEscapeKey();
+  EXPECT_FALSE(Typing());
+  EXPECT_TRUE(Find("preset name").isVisible());
+  EXPECT_EQ(Name(), "Init");
+}
+
+TEST_F(PresetBarTest, OnlyYourOwnCanBeRenamedOrDeleted) {
+  EXPECT_FALSE(Line("Rename...").isEnabled);
+  EXPECT_FALSE(Line("Delete").isEnabled);
+  Press("save");
+  Type("Mine");
+  Line("Rename...").action();
+  Type("Better");
+  EXPECT_EQ(Name(), "Better");
+  Line("Delete").action();
+  EXPECT_EQ(Name(), "Untitled");
+  EXPECT_TRUE(Hint().contains("Deleted folder"));
+}
+
+TEST_F(PresetBarTest, ItSaysWhenASaveFails) {
+  const auto file = home.getChildFile("in the way");
+  ASSERT_TRUE(file.create());
+  Reopen(file.getFullPathName());
+  Press("save");
+  Type("Mine");
+  EXPECT_TRUE(Hint().startsWith("Couldn't save"));
+  EXPECT_TRUE(Typing());
+}
+
+TEST_F(PresetBarTest, AnEditedSoundSaysSo) {
+  Parameter("cutoff").setValueNotifyingHost(0.9f);
+  Find<PresetBar>("presets").timerCallback();
+  EXPECT_EQ(Name(), juce::String(juce::CharPointer_UTF8("Init \u00b7 edited")));
+}
+
+TEST_F(PresetBarTest, TheNameOpensTheMenuInsideTheWindow) {
+  if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+    GTEST_SKIP() << "JUCE needs a screen to place a menu: run this under xvfb-run";
+  const auto count = editor->getNumChildComponents();
+  Press("name");
+  ASSERT_EQ(editor->getNumChildComponents(), count + 1);
+  const auto menu = editor->getChildComponent(count)->getBounds();
+  EXPECT_TRUE(editor->getLocalBounds().contains(menu)) << menu.toString();
+  if (const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
+    juce::FileOutputStream out(juce::File(dir).getChildFile("presets.png"));
+    EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
+  }
+  juce::PopupMenu::dismissAllActiveMenus();
 }
 
 // The visual language, as README.md states it.
@@ -779,6 +976,7 @@ TEST_F(EditorTest, WritesPictures) {
                                   {"lfo_level", 0.4f}})
     Parameter(id).setValueNotifyingHost(value);
   DragSource("LFO", Find("tune"));  // Leaves its hint up.
+  Find<PresetBar>("presets").timerCallback();
   write("routed.png");
 }
 

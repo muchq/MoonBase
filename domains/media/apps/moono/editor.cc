@@ -12,6 +12,7 @@
 
 #include "domains/media/apps/moono/look.h"
 #include "domains/media/apps/moono/parameters.h"
+#include "domains/media/apps/moono/preset_bar.h"
 #include "domains/media/apps/moono/voice.h"
 
 namespace moono {
@@ -30,6 +31,7 @@ constexpr int kWideButton = 6 * kGrid;  // Makes the two rows the same width.
 constexpr int kNumberButton = 4 * kGrid;
 constexpr int kControlHeight = kTextRow + kKnob + kTextRow;
 constexpr int kSceneHeight = 24 * kGrid;
+constexpr int kSceneTop = kGrid + PresetBar::kHeight + kGrid;
 constexpr int kSectionHeight = kPad + kTextRow + kControlHeight + kPad;
 
 juce::Colour ColourOf(const Source& source) {
@@ -668,9 +670,14 @@ class Section final : public juce::Component {
 class Editor final : public juce::AudioProcessorEditor {
  public:
   Editor(juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state,
-         const std::atomic<float>& lfo_phase)
-      : AudioProcessorEditor(processor), state_(state), scene_(state, lfo_phase) {
+         Presets& presets, const std::atomic<float>& lfo_phase)
+      : AudioProcessorEditor(processor),
+        state_(state),
+        presets_(presets),
+        scene_(state, lfo_phase) {
     setLookAndFeel(&look_);
+    addAndMakeVisible(presets_);
+    presets_.on_hint = [this](const juce::String& text) { Hint(text); };
     addAndMakeVisible(scene_);
 
     auto oscillator = Knobs({id::kTune, id::kWidth});
@@ -694,7 +701,7 @@ class Editor final : public juce::AudioProcessorEditor {
                      Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}));
 
     // The sound's path, then what moves it.
-    int y = kMargin + kSceneHeight + kMargin;
+    int y = kSceneTop + kSceneHeight + kMargin;
     int width =
         AddRow(y, Titled("Oscillator", std::move(oscillator)), Titled("Sub", std::move(sub)),
                Titled("Filter", Knobs({id::kCutoff, id::kResonance})),
@@ -719,7 +726,8 @@ class Editor final : public juce::AudioProcessorEditor {
   void paint(juce::Graphics& g) override { g.drawImage(backdrop_, getLocalBounds().toFloat()); }
 
   void resized() override {
-    scene_.setBounds(kMargin, kMargin, getWidth() - 2 * kMargin, kSceneHeight);
+    presets_.setTopLeftPosition((getWidth() - presets_.getWidth()) / 2, kGrid);
+    scene_.setBounds(kMargin, kSceneTop, getWidth() - 2 * kMargin, kSceneHeight);
     hint_.setBounds(
         getLocalBounds().withTrimmedBottom(kGrid).removeFromBottom(kTextRow).reduced(kMargin, 0));
     look::Art::Layout layout{getLocalBounds(), scene_.getBounds(), {}};
@@ -796,6 +804,7 @@ class Editor final : public juce::AudioProcessorEditor {
   look::LookAndFeel look_;
   juce::SharedResourcePointer<look::Art> art_;
   juce::Image backdrop_;
+  PresetBar presets_;
   Scene scene_;
   juce::Label hint_;
   std::vector<Knob*> routable_;
@@ -806,8 +815,9 @@ class Editor final : public juce::AudioProcessorEditor {
 
 std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(juce::AudioProcessor& processor,
                                                          juce::AudioProcessorValueTreeState& state,
+                                                         Presets& presets,
                                                          const std::atomic<float>& lfo_phase) {
-  return std::make_unique<Editor>(processor, state, lfo_phase);
+  return std::make_unique<Editor>(processor, state, presets, lfo_phase);
 }
 
 }  // namespace moono
