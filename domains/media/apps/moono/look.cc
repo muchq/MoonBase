@@ -1,6 +1,6 @@
-#include "domains/media/apps/monosynth/look.h"
+#include "domains/media/apps/moono/look.h"
 
-namespace monosynth::look {
+namespace moono::look {
 juce::Font Type() {
   const juce::SharedResourcePointer<Inter> inter;
   return juce::Font(juce::FontOptions(inter->typeface).withPointHeight(kTextSize));
@@ -37,4 +37,4 @@ void LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, i
              kStroke);
 }
 
-}  // namespace monosynth::look
+}  // namespace moono::look

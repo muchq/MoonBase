@@ -1,8 +1,8 @@
-#include "domains/media/apps/monosynth/parameters.h"
+#include "domains/media/apps/moono/parameters.h"
 
 #include <memory>
 
-namespace monosynth {
+namespace moono {
 namespace {
 
 constexpr float kLevelFloorDb = -60.0f;
@@ -99,4 +99,4 @@ Patch ReadPatch(const juce::AudioProcessorValueTreeState& state) {
           .level = juce::Decibels::decibelsToGain(read(id::kLevel), kLevelFloorDb)};
 }
 
-}  // namespace monosynth
+}  // namespace moono

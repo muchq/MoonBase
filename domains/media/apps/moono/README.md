@@ -1,4 +1,4 @@
-# Monosynth
+# Moono
 
 A one-voice subtractive synth plug-in: VST3 on Linux x86_64, VST3 and Audio Unit
 on macOS 26 or later with Apple silicon. It works in Ableton Live 12, and the
@@ -10,16 +10,16 @@ macOS bundles. Built on JUCE 9 through
 ![A resonant square with a slower envelope](docs/resonant.png)
 
 ```sh
-bazel test //domains/media/apps/monosynth/...
-bazel build --remote_download_outputs=toplevel //domains/media/apps/monosynth:Monosynth_vst3   # Linux
-bazel build --remote_download_outputs=toplevel //domains/media/apps/monosynth:macos            # both macOS bundles
+bazel test //domains/media/apps/moono/...
+bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_vst3   # Linux
+bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:macos            # both macOS bundles
 ```
 
-To play it, copy the bundle out of `bazel-bin/domains/media/apps/monosynth/`:
+To play it, copy the bundle out of `bazel-bin/domains/media/apps/moono/`:
 
-- **Linux:** `Monosynth.vst3` to `~/.vst3`.
-- **macOS:** from `macos/`, `Monosynth.vst3` to `~/Library/Audio/Plug-Ins/VST3` and
-  `Monosynth.component` to `~/Library/Audio/Plug-Ins/Components`. Use `cp -RL`, then
+- **Linux:** `Moono.vst3` to `~/.vst3`.
+- **macOS:** from `macos/`, `Moono.vst3` to `~/Library/Audio/Plug-Ins/VST3` and
+  `Moono.component` to `~/Library/Audio/Plug-Ins/Components`. Use `cp -RL`, then
   `chmod -R u+w` and `codesign --force --sign -` on each copy.
 
 ## Sound
@@ -53,7 +53,7 @@ The editor test leaves pictures of the editor in its `test.outputs`.
 
 ## Licensing
 
-Monosynth's own code is Apache-2.0, like the rest of this repo. JUCE is not:
+Moono's own code is Apache-2.0, like the rest of this repo. JUCE is not:
 
 - **Our builds** use JUCE 9 under the free Starter tier of its
   [commercial license](https://juce.com/legal/juce-9-licence/). For an individual

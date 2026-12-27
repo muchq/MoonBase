@@ -1,4 +1,4 @@
-#include "domains/media/apps/monosynth/voice.h"
+#include "domains/media/apps/moono/voice.h"
 
 #include <gtest/gtest.h>
 
@@ -7,7 +7,7 @@
 #include <numbers>
 #include <vector>
 
-namespace monosynth {
+namespace moono {
 namespace {
 
 constexpr float kRate = 48000.0f;
@@ -373,4 +373,4 @@ TEST(LowPassTest, MagnitudeIsWhatTheFilterDoes) {
 }
 
 }  // namespace
-}  // namespace monosynth
+}  // namespace moono

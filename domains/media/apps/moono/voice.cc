@@ -1,10 +1,10 @@
-#include "domains/media/apps/monosynth/voice.h"
+#include "domains/media/apps/moono/voice.h"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
-namespace monosynth {
+namespace moono {
 namespace {
 
 constexpr float kPi = std::numbers::pi_v<float>;
@@ -197,4 +197,4 @@ float Voice::Next(const Patch& patch) {
   return std::tanh(filtered) * envelope * gain_.Next(gain, smoothing_);
 }
 
-}  // namespace monosynth
+}  // namespace moono

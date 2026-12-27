@@ -1,11 +1,11 @@
-#ifndef DOMAINS_MEDIA_APPS_MONOSYNTH_PARAMETERS_H
-#define DOMAINS_MEDIA_APPS_MONOSYNTH_PARAMETERS_H
+#ifndef DOMAINS_MEDIA_APPS_MOONO_PARAMETERS_H
+#define DOMAINS_MEDIA_APPS_MOONO_PARAMETERS_H
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include "domains/media/apps/monosynth/voice.h"
+#include "domains/media/apps/moono/voice.h"
 
-namespace monosynth {
+namespace moono {
 
 // Hosts store these IDs in saved sessions and automation: never change one.
 namespace id {
@@ -27,6 +27,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
 // nothing.
 Patch ReadPatch(const juce::AudioProcessorValueTreeState& state);
 
-}  // namespace monosynth
+}  // namespace moono
 
 #endif

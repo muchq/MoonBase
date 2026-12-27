@@ -1,15 +1,15 @@
-#include "domains/media/apps/monosynth/editor.h"
+#include "domains/media/apps/moono/editor.h"
 
 #include <array>
 #include <cmath>
 #include <initializer_list>
 #include <vector>
 
-#include "domains/media/apps/monosynth/look.h"
-#include "domains/media/apps/monosynth/parameters.h"
-#include "domains/media/apps/monosynth/voice.h"
+#include "domains/media/apps/moono/look.h"
+#include "domains/media/apps/moono/parameters.h"
+#include "domains/media/apps/moono/voice.h"
 
-namespace monosynth {
+namespace moono {
 namespace {
 
 using look::kGrid;
@@ -344,4 +344,4 @@ std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(
   return std::make_unique<Editor>(processor, state);
 }
 
-}  // namespace monosynth
+}  // namespace moono

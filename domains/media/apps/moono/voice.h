@@ -1,12 +1,12 @@
-#ifndef DOMAINS_MEDIA_APPS_MONOSYNTH_VOICE_H
-#define DOMAINS_MEDIA_APPS_MONOSYNTH_VOICE_H
+#ifndef DOMAINS_MEDIA_APPS_MOONO_VOICE_H
+#define DOMAINS_MEDIA_APPS_MOONO_VOICE_H
 
 #include <array>
 #include <cstdint>
 
 // The synth engine: one oscillator, a low-pass filter and an envelope. No
 // JUCE, no allocation and no locks, so any of it can run on the audio thread.
-namespace monosynth {
+namespace moono {
 
 enum class Wave : std::uint8_t { kSaw, kSquare, kTriangle };
 
@@ -105,6 +105,6 @@ class Voice {
   Envelope envelope_;
 };
 
-}  // namespace monosynth
+}  // namespace moono
 
 #endif

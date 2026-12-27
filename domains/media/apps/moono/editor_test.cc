@@ -9,9 +9,9 @@
 #include <utility>
 #include <vector>
 
-#include "domains/media/apps/monosynth/look.h"
+#include "domains/media/apps/moono/look.h"
 
-namespace monosynth {
+namespace moono {
 namespace {
 
 float Luminance(juce::Colour colour) {
@@ -382,4 +382,4 @@ TEST_F(EditorTest, WritesPictures) {
 }
 
 }  // namespace
-}  // namespace monosynth
+}  // namespace moono

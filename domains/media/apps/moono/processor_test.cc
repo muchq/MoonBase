@@ -6,9 +6,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "domains/media/apps/monosynth/parameters.h"
+#include "domains/media/apps/moono/parameters.h"
 
-namespace monosynth {
+namespace moono {
 namespace {
 
 constexpr int kRate = 48000;
@@ -52,7 +52,7 @@ class ProcessorTest : public ::testing::Test {
 };
 
 TEST_F(ProcessorTest, IsAnInstrument) {
-  EXPECT_EQ(plugin->getName(), "Monosynth");
+  EXPECT_EQ(plugin->getName(), "Moono");
   EXPECT_TRUE(plugin->acceptsMidi());
   EXPECT_EQ(plugin->getTotalNumInputChannels(), 0);
   EXPECT_EQ(plugin->getTotalNumOutputChannels(), 2);
@@ -254,4 +254,4 @@ TEST_F(ProcessorTest, WhatAValueReadsAsCanBeTypedBackIn) {
 }
 
 }  // namespace
-}  // namespace monosynth
+}  // namespace moono

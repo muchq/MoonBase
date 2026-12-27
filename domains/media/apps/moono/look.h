@@ -1,13 +1,13 @@
-#ifndef DOMAINS_MEDIA_APPS_MONOSYNTH_LOOK_H
-#define DOMAINS_MEDIA_APPS_MONOSYNTH_LOOK_H
+#ifndef DOMAINS_MEDIA_APPS_MOONO_LOOK_H
+#define DOMAINS_MEDIA_APPS_MOONO_LOOK_H
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
-#include "domains/media/apps/monosynth/MonosynthFonts.h"
+#include "domains/media/apps/moono/MoonoAssets.h"
 
 // The visual language, shared with TippyCasts: dusk over hills. README.md has
 // the rules. Every colour comes from here, and every edge lands on the grid.
-namespace monosynth::look {
+namespace moono::look {
 
 // Backgrounds, from the ground up to the horizon.
 inline const juce::Colour kNight{0xff0d1632};
@@ -32,7 +32,7 @@ juce::Font Type();
 
 struct Inter {
   juce::Typeface::Ptr typeface = juce::Typeface::createSystemTypefaceFor(
-      MonosynthFonts::data_Inter_Medium_ttf, MonosynthFonts::data_Inter_Medium_ttfSize);
+      MoonoAssets::data_Inter_Medium_ttf, MoonoAssets::data_Inter_Medium_ttfSize);
 };
 
 class LookAndFeel final : public juce::LookAndFeel_V4 {
@@ -44,6 +44,6 @@ class LookAndFeel final : public juce::LookAndFeel_V4 {
   juce::SharedResourcePointer<Inter> inter_;  // Loaded once, while any editor is open.
 };
 
-}  // namespace monosynth::look
+}  // namespace moono::look
 
 #endif

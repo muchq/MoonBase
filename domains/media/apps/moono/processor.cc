@@ -2,11 +2,11 @@
 
 #include <cmath>
 
-#include "domains/media/apps/monosynth/editor.h"
-#include "domains/media/apps/monosynth/parameters.h"
-#include "domains/media/apps/monosynth/voice.h"
+#include "domains/media/apps/moono/editor.h"
+#include "domains/media/apps/moono/parameters.h"
+#include "domains/media/apps/moono/voice.h"
 
-namespace monosynth {
+namespace moono {
 namespace {
 
 constexpr float kBendRange = 2.0f;  // Semitones, either way.
@@ -100,11 +100,11 @@ class Processor final : public juce::AudioProcessor {
     }
   }
 
-  juce::AudioProcessorValueTreeState state_{*this, nullptr, "Monosynth", CreateParameters()};
+  juce::AudioProcessorValueTreeState state_{*this, nullptr, "Moono", CreateParameters()};
   Voice voice_;
 };
 
 }  // namespace
-}  // namespace monosynth
+}  // namespace moono
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new monosynth::Processor; }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new moono::Processor; }
