@@ -459,12 +459,12 @@ class Scene final : public juce::Component, private juce::Timer {
     return juce::AffineTransform::rotation(juce::degreesToRadians(-24.0f)).translated(Planet());
   }
 
-  // All the moon can cover.
+  // All the moon can cover: a box round its orbit, whose corners leave room for
+  // the moon itself.
   juce::Rectangle<int> Orbit() const {
-    juce::Path path;
-    path.addEllipse(juce::Rectangle<float>(2.0f * kOrbitWidth, 2.0f * kOrbitHeight).withCentre({}));
-    return path.getBoundsTransformed(AroundPlanet())
-        .expanded(kMoon + 1.0f)
+    return juce::Rectangle<float>(2.0f * kOrbitWidth, 2.0f * kOrbitHeight)
+        .withCentre({})
+        .transformedBy(AroundPlanet())
         .getSmallestIntegerContainer();
   }
 
