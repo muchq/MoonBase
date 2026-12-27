@@ -121,6 +121,21 @@ TEST_F(SynthTest, AReleasedVoiceIsTakenBeforeAHeldOneAndTheEarliestReleasedFirst
     EXPECT_GT(Loudness(slow, static_cast<float>(note)), kAudible) << note;
 }
 
+TEST_F(SynthTest, ReleasingAllDoesNotPutTheRestAheadOfAnEarlierRelease) {
+  Patch slow = plain;
+  slow.loudness.release_s = 5.0f;
+  for (int i = 0; i < Synth::kVoices; ++i) synth.NoteOn(50 + 3 * i, 1.0f);
+  Render(slow, 0.1f);
+  synth.NoteOff(71);
+  Render(slow, 0.01f);
+  synth.ReleaseAll();
+  synth.NoteOn(81, 1.0f);
+  Render(slow, 0.1f);
+  EXPECT_LT(Loudness(slow, 71), kGone);
+  for (int note : {50, 53, 68, 81})
+    EXPECT_GT(Loudness(slow, static_cast<float>(note)), 5 * kGone) << note;
+}
+
 TEST_F(SynthTest, TakingOverAVoiceDoesNotClick) {
   Patch patch = plain;
   patch.cutoff_hz = 400.0f;
@@ -285,6 +300,23 @@ TEST_F(SpreadTest, OneNoteStaysInTheMiddleAndAChordFansOut) {
   EXPECT_LT(sides.front(), -0.9f);
   EXPECT_GT(sides.back(), 0.9f);
   for (size_t i = 1; i < sides.size(); ++i) EXPECT_GT(sides[i] - sides[i - 1], 0.05f) << i;
+}
+
+TEST_F(SpreadTest, ANoteKeepsItsPlaceWhenTheOthersEnd) {
+  const Patch wide = Wide();
+  for (int note : {48, 55}) synth.NoteOn(note, 1.0f);
+  Render(wide, 0.1f);
+  const float side = Side(wide, 55);
+  EXPECT_GT(std::abs(side), 0.1f);
+  synth.NoteOff(48);
+  Render(wide, 0.5f);
+  EXPECT_EQ(Sounding(), 1);
+  EXPECT_NEAR(Side(wide, 55), side, 0.02f);
+  synth.NoteOff(55);
+  Render(wide, 0.5f);
+  synth.NoteOn(55, 1.0f);  // Out of silence, it's in the middle.
+  Render(wide, 0.1f);
+  EXPECT_NEAR(Side(wide, 55), 0.0f, 0.01f);
 }
 
 TEST_F(SpreadTest, HalfOfItGoesPartOfTheWay) {

@@ -25,8 +25,9 @@ loudness.
   sound, or up to two octaves.
 - **Glide** slides each new note from the last one struck, held or not.
 - **Tracking** opens the filter for higher notes. Middle C stays where the knob is.
-- **Spread** fans a chord out between left and right. A single note stays in the
-  middle. In mono you hear both sides.
+- **Spread** fans a chord out between left and right. A note struck out
+  of silence is in the middle, and each note keeps its place until it ends. In mono
+  you hear both sides.
 - **Velocity** is how much softer a soft note is.
 
 ## Routing

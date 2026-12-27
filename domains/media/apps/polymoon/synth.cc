@@ -148,7 +148,12 @@ void Synth::NoteOff(int note) {
 }
 
 void Synth::ReleaseAll() {
-  for (Slot& slot : slots_) slot.voice.Release();
+  ++events_;
+  for (Slot& slot : slots_) {
+    if (!slot.voice.held()) continue;
+    slot.voice.Release();
+    slot.since = events_;
+  }
 }
 
 void Synth::Silence() {
