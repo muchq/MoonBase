@@ -42,19 +42,36 @@ struct Route {
   const char* name;
   float Depths::*depth;
   float span;
-  std::array<const char*, kSources.size()> ids;  // The depth parameters, by source.
+  // By source: the depth parameters, and the depths a new route starts at.
+  std::array<const char*, kSources.size()> ids;
+  std::array<float, kSources.size()> starts;
 };
 inline constexpr std::array<Route, 5> kRoutes{{
-    {id::kTune, "Tune", &Depths::tune_semitones, 24.0f, {"lfo_tune", "envelope_tune"}},
-    {id::kWidth, "Width", &Depths::pulse_width, 0.45f, {"lfo_width", "envelope_width"}},
-    // 20 Hz to 20 kHz.
-    {id::kCutoff, "Cutoff", &Depths::cutoff_octaves, 9.96578f, {"lfo_cutoff", "envelope_cutoff"}},
+    {id::kTune,
+     "Tune",
+     &Depths::tune_semitones,
+     24.0f,
+     {"lfo_tune", "envelope_tune"},
+     {0.15f, 12.0f}},
+    {id::kWidth,
+     "Width",
+     &Depths::pulse_width,
+     0.45f,
+     {"lfo_width", "envelope_width"},
+     {0.2f, 0.25f}},
+    {id::kCutoff,
+     "Cutoff",
+     &Depths::cutoff_octaves,
+     9.96578f,  // 20 Hz to 20 kHz.
+     {"lfo_cutoff", "envelope_cutoff"},
+     {1.0f, 2.0f}},
     {id::kResonance,
      "Resonance",
      &Depths::resonance,
      1.0f,
-     {"lfo_resonance", "envelope_resonance"}},
-    {id::kLevel, "Level", &Depths::level_db, 60.0f, {"lfo_level", "envelope_level"}},
+     {"lfo_resonance", "envelope_resonance"},
+     {0.2f, 0.3f}},
+    {id::kLevel, "Level", &Depths::level_db, 60.0f, {"lfo_level", "envelope_level"}, {3.0f, 3.0f}},
 }};
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();

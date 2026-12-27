@@ -40,8 +40,12 @@ any number at once, whatever the wave.
 
 - **Route:** drag **LFO** or **Envelope** onto a knob.
 - **Set how far:** drag the small mark beside the knob, round for the LFO and a
-  triangle for the envelope. Below zero moves it the other way.
+  triangle for the envelope. Below zero it moves the other way, and the mark is
+  underlined.
 - **Unroute:** double-click the mark.
+
+The line at the bottom of the window says the same as you go. Width only matters to
+the pulse, so on the other waves it is faint and reads "Pulse only".
 
 The arcs inside a knob show the range each source covers. The LFO swings both ways
 from the knob, and the envelope moves it one way. The envelope always shapes the

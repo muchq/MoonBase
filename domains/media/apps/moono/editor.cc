@@ -51,6 +51,8 @@ void DrawMark(juce::Graphics& g, const Source& source, juce::Point<float> centre
   }
 }
 
+juce::String Utf8(const char* text) { return juce::CharPointer_UTF8(text); }
+
 void DrawText(juce::Graphics& g, const juce::String& text, juce::Colour colour,
               juce::Rectangle<int> area, juce::Justification justification) {
   g.setColour(colour);
@@ -80,12 +82,14 @@ class Control : public juce::Component {
   juce::RangedAudioParameter& parameter_;
 };
 
-// How far one source moves one control: a small mark to drag up or down.
+// How far one source moves one control: a small mark to drag up or down, with
+// room above it that takes the mouse too.
 class DepthDial final : public juce::Slider {
  public:
-  DepthDial(const Source& source, juce::RangedAudioParameter& parameter)
+  DepthDial(const Source& source, const Route& route, juce::RangedAudioParameter& parameter)
       : Slider(RotaryVerticalDrag, NoTextBox),
         source_(source),
+        route_(route),
         parameter_(parameter),
         attachment_(parameter, *this) {
     setComponentID(parameter.getParameterID());
@@ -93,10 +97,23 @@ class DepthDial final : public juce::Slider {
     setDoubleClickReturnValue(true, 0.0);  // Unroutes it.
   }
 
+  // Underlined, as with a minus sign, when it moves the other way.
   void paint(juce::Graphics& g) override {
     const bool routed = depth() != 0.0f;
+    const auto centre =
+        getLocalBounds().toFloat().removeFromBottom(static_cast<float>(kDepth)).getCentre();
     g.setColour(routed || isMouseOverOrDragging() ? ColourOf(source_) : look::kMuted);
-    DrawMark(g, source_, getLocalBounds().toFloat().getCentre(), routed);
+    DrawMark(g, source_, centre, routed);
+    if (depth() < 0.0f)
+      g.fillRect(juce::Rectangle<float>(static_cast<float>(kDepth), 2.0f)
+                     .withCentre(centre.translated(0.0f, 0.75f * kGrid)));
+  }
+
+  juce::String Hint() const {
+    const juce::String route = source_.name + Utf8(" \u2192 ") + route_.name;
+    if (depth() == 0.0f) return route + Utf8(" \u00b7 drag \u2195 to connect");
+    return route + Utf8(" \u00b7 ") + parameter_.getCurrentValueAsText() +
+           Utf8(" \u00b7 drag \u2195 \u00b7 double-click to remove");
   }
 
   float depth() const { return static_cast<float>(getValue()); }
@@ -105,56 +122,71 @@ class DepthDial final : public juce::Slider {
 
  private:
   const Source source_;
+  const Route route_;
   juce::RangedAudioParameter& parameter_;
   juce::SliderParameterAttachment attachment_;
 };
 
 class Knob final : public Control {
  public:
+  // Called with what to tell the player, and with nothing once that is over.
+  std::function<void(const juce::String&)> on_hint = [](const juce::String&) {};
+
   Knob(juce::AudioProcessorValueTreeState& state, const char* id)
-      : Control(*state.getParameter(id)), attachment_(parameter_, slider_) {
+      : Control(*state.getParameter(id)),
+        attachment_(parameter_, slider_),
+        wave_(*state.getParameter(id::kWave), [this](float wave) { ShowUse(wave); }) {
     slider_.setComponentID(id);
     slider_.setTitle(parameter_.getName(32));
     slider_.onValueChange = [this] { repaint(); };
+    slider_.addMouseListener(this, false);
     addAndMakeVisible(slider_);
     for (const Route& route : kRoutes) {
       if (juce::String(route.id) != id) continue;
       route_ = &route;
       for (const Source& source : kSources) {
         auto& dial = depths_[source.index];
-        dial = std::make_unique<DepthDial>(source, *state.getParameter(route.ids[source.index]));
-        dial->onValueChange = [this] { repaint(); };
+        dial = std::make_unique<DepthDial>(source, route,
+                                           *state.getParameter(route.ids[source.index]));
+        dial->onValueChange = [this, shown = dial.get()] {
+          if (shown->isMouseOverOrDragging()) on_hint(shown->Hint());
+          repaint();
+        };
         dial->addMouseListener(this, false);
         addAndMakeVisible(*dial);
       }
     }
     setSize(kColumn, kControlHeight);
+    wave_.sendInitialUpdate();
   }
 
   bool routable() const { return route_ != nullptr; }
 
   // Starts a source moving this control, unless it already does.
   void Connect(const Source& source) {
-    auto& depth = depths_[source.index]->parameter();
-    if (depths_[source.index]->depth() != 0.0f) return;
-    depth.beginChangeGesture();
-    depth.setValueNotifyingHost(depth.convertTo0to1(route_->span / 5.0f));
-    depth.endChangeGesture();
+    const auto& dial = *depths_[source.index];
+    if (dial.depth() == 0.0f) {
+      auto& depth = dial.parameter();
+      depth.beginChangeGesture();
+      depth.setValueNotifyingHost(depth.convertTo0to1(route_->starts[source.index]));
+      depth.endChangeGesture();
+    }
+    on_hint(dial.Hint());
   }
 
-  // Lights up while `source` is held over it. Null puts it out.
-  void Offer(const Source* source) {
-    offered_ = source == nullptr ? std::nullopt : std::optional(ColourOf(*source));
+  // Lights the ring as somewhere `source` can go, brighter once it is `over`
+  // it. Null puts it out.
+  void Offer(const Source* source, bool over = false) {
+    offered_ = source == nullptr ? std::nullopt
+                                 : std::optional(ColourOf(*source).withAlpha(over ? 1.0f : 0.4f));
     repaint();
   }
 
   void resized() override {
     auto body = Body();
-    for (size_t i = 0; i < depths_.size(); ++i) {
-      if (depths_[i] == nullptr) continue;
-      auto side = i == 0 ? body.removeFromLeft(kDepth) : body.removeFromRight(kDepth);
-      depths_[i]->setBounds(side.removeFromBottom(kDepth));
-    }
+    for (size_t i = 0; i < depths_.size(); ++i)
+      if (depths_[i] != nullptr)
+        depths_[i]->setBounds(i == 0 ? body.removeFromLeft(kDepth) : body.removeFromRight(kDepth));
     slider_.setBounds(Body().withSizeKeepingCentre(kKnob, kKnob));
   }
 
@@ -169,7 +201,7 @@ class Knob final : public Control {
       const float a = both_ways ? Position(-depth->depth()) : Position(0.0f);
       const float b = Position(depth->depth());
       look::DrawArc(g, dial, static_cast<int>(depth->source().index) + 1, travel, std::min(a, b),
-                    std::max(a, b), ColourOf(depth->source()));
+                    std::max(a, b), ColourOf(depth->source()).withMultipliedAlpha(Strength()));
     }
   }
 
@@ -179,12 +211,31 @@ class Knob final : public Control {
       if (depth != nullptr && depth->isMouseOverOrDragging())
         return DrawText(g, depth->parameter().getCurrentValueAsText(), ColourOf(depth->source()),
                         area, juce::Justification::centred);
+    if (unused_ && !slider_.isMouseOverOrDragging())
+      return DrawText(g, "Pulse only", look::kMuted, area, juce::Justification::centred);
     Control::DrawReading(g, area);
   }
 
-  // From the depth dials.
-  void mouseEnter(const juce::MouseEvent&) override { repaint(); }
-  void mouseExit(const juce::MouseEvent&) override { repaint(); }
+  // Only a pulse has a width. The control still works, for setting it first.
+  void ShowUse(float wave) {
+    unused_ = parameter_.getParameterID() == id::kWidth &&
+              static_cast<Wave>(juce::roundToInt(wave)) != Wave::kPulse;
+    slider_.setAlpha(Strength());
+    for (auto& depth : depths_)
+      if (depth != nullptr) depth->setAlpha(Strength());
+    repaint();
+  }
+  float Strength() const { return unused_ ? 0.4f : 1.0f; }
+
+  // From the knob and its marks.
+  void mouseEnter(const juce::MouseEvent& event) override {
+    if (const auto* dial = dynamic_cast<DepthDial*>(event.eventComponent)) on_hint(dial->Hint());
+    repaint();
+  }
+  void mouseExit(const juce::MouseEvent& event) override {
+    if (dynamic_cast<DepthDial*>(event.eventComponent) != nullptr) on_hint({});
+    repaint();
+  }
   void mouseUp(const juce::MouseEvent&) override { repaint(); }
 
   // Where on the knob's travel its value lands when moved by `depth`.
@@ -201,6 +252,8 @@ class Knob final : public Control {
   const Route* route_ = nullptr;
   std::array<std::unique_ptr<DepthDial>, kSources.size()> depths_;
   std::optional<juce::Colour> offered_;
+  bool unused_ = false;
+  juce::ParameterAttachment wave_;
 };
 
 // A source's name, to drag onto the knobs it should move.
@@ -208,6 +261,7 @@ class SourceHandle final : public juce::Component {
  public:
   // Called as it moves over the editor, and once more when let go.
   std::function<void(const Source&, const juce::MouseEvent&, bool dropped)> on_drag;
+  std::function<void(const Source&, bool over)> on_hover;
 
   explicit SourceHandle(const Source& source) : source_(source) {
     setComponentID(juce::String(source.name) + " source");
@@ -224,6 +278,8 @@ class SourceHandle final : public juce::Component {
              juce::Justification::centredLeft);
   }
 
+  void mouseEnter(const juce::MouseEvent&) override { on_hover(source_, true); }
+  void mouseExit(const juce::MouseEvent&) override { on_hover(source_, false); }
   void mouseDrag(const juce::MouseEvent& event) override { on_drag(source_, event, false); }
   void mouseUp(const juce::MouseEvent& event) override { on_drag(source_, event, true); }
 
@@ -511,7 +567,14 @@ class Editor final : public juce::AudioProcessorEditor {
         AddRow(y, Moving(kLfo, Knobs({id::kRate})),
                Moving(kEnvelope, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease})),
                Titled("Output", Knobs({id::kLevel}))));
-    setSize(width, y + kSectionHeight + kMargin);
+    hint_.setComponentID("hint");
+    hint_.setFont(look::Type());
+    hint_.setColour(juce::Label::textColourId, look::kInk);
+    hint_.setJustificationType(juce::Justification::centred);
+    hint_.setInterceptsMouseClicks(false, false);
+    addAndMakeVisible(hint_);
+    Hint({});
+    setSize(width, y + kSectionHeight + kGrid + kTextRow + kGrid);
   }
 
   ~Editor() override { setLookAndFeel(nullptr); }
@@ -522,6 +585,8 @@ class Editor final : public juce::AudioProcessorEditor {
   // nebula for every frame of the moon would be slow.
   void resized() override {
     scene_.setBounds(getLocalBounds().removeFromTop(kSceneHeight));
+    hint_.setBounds(
+        getLocalBounds().withTrimmedBottom(kGrid).removeFromBottom(kTextRow).reduced(kMargin, 0));
     constexpr float kScale = 2.0f;
     backdrop_ = juce::Image(juce::Image::RGB, 2 * getWidth(), 2 * getHeight(), true);
     juce::Graphics g(backdrop_);
@@ -542,10 +607,17 @@ class Editor final : public juce::AudioProcessorEditor {
   }
 
  private:
+  // Says what the mouse is over, or with nothing to say, how to begin.
+  void Hint(const juce::String& text) {
+    hint_.setText(text.isNotEmpty() ? text : "Drag LFO or Envelope onto a knob to move it",
+                  juce::dontSendNotification);
+  }
+
   std::vector<std::unique_ptr<Control>> Knobs(std::initializer_list<const char*> ids) {
     std::vector<std::unique_ptr<Control>> controls;
     for (const char* id : ids) {
       auto knob = std::make_unique<Knob>(state_, id);
+      knob->on_hint = [this](const juce::String& text) { Hint(text); };
       if (knob->routable()) routable_.push_back(knob.get());
       controls.push_back(std::move(knob));
     }
@@ -564,8 +636,17 @@ class Editor final : public juce::AudioProcessorEditor {
       const auto at = event.getEventRelativeTo(this).getPosition();
       for (Knob* knob : routable_) {
         const bool over = getLocalArea(knob, knob->getLocalBounds()).contains(at);
-        knob->Offer(over && !dropped ? &from : nullptr);
+        knob->Offer(dropped ? nullptr : &from, over);
         if (over && dropped) knob->Connect(from);
+      }
+    };
+    handle->on_hover = [this](const Source& from, bool over) {
+      for (Knob* knob : routable_) knob->Offer(over ? &from : nullptr);
+      const auto invitation = "Drag " + juce::String(from.name) + " onto a lit knob";
+      if (over) {
+        Hint(invitation);
+      } else if (hint_.getText() == invitation) {  // A drop has put up its own.
+        Hint({});
       }
     };
     return std::make_unique<Section>(source.name, std::move(handle), std::move(controls));
@@ -589,6 +670,7 @@ class Editor final : public juce::AudioProcessorEditor {
   look::LookAndFeel look_;
   juce::Image backdrop_;
   Scene scene_;
+  juce::Label hint_;
   std::vector<Knob*> routable_;
   std::vector<std::unique_ptr<Section>> sections_;
 };

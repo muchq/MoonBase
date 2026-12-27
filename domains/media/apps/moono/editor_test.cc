@@ -115,6 +115,7 @@ class EditorTest : public ::testing::Test {
     handle.mouseDown(Mouse(handle, {4.0f, 4.0f}));
     handle.mouseDrag(end);
     handle.mouseUp(end);
+    handle.mouseExit(end);  // JUCE holds this back until the button is up.
   }
 
   float Value(const juce::String& id) {
@@ -258,6 +259,7 @@ TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
 }
 
 TEST_F(EditorTest, ARoutedKnobShowsHowFarEachSourceMovesIt) {
+  Find<juce::Button>("Pulse").setToggleState(true, juce::sendNotificationSync);
   for (const auto& [source, colour] :
        {std::pair{"lfo_", look::kLfoColour}, {"envelope_", look::kEnvelopeColour}}) {
     for (const juce::String id : {"tune", "width", "cutoff", "resonance", "level"}) {
@@ -288,6 +290,125 @@ TEST_F(EditorTest, DroppingASourceOnAKnobRoutesIt) {
   EXPECT_EQ(Value("envelope_resonance"), 0.0f);
 }
 
+TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
+  for (auto* parameter : plugin->getParameters()) {
+    auto& ranged = dynamic_cast<juce::RangedAudioParameter&>(*parameter);
+    if (ranged.getParameterID().contains("_")) ranged.setValueNotifyingHost(0.5f);
+  }
+  for (const char* id : {"tune", "width", "cutoff", "resonance", "level"}) {
+    DragSource("LFO", Find(id));
+    DragSource("Envelope", Find(id));
+  }
+  const auto reads = [&](const char* id) {
+    return Parameter(id).getCurrentValueAsText().toStdString();
+  };
+  EXPECT_EQ(reads("lfo_tune"), "+0.15 st");  // A light vibrato.
+  EXPECT_EQ(reads("lfo_width"), "+20%");
+  EXPECT_EQ(reads("lfo_cutoff"), "+1.00 oct");
+  EXPECT_EQ(reads("lfo_resonance"), "+20%");
+  EXPECT_EQ(reads("lfo_level"), "+3.00 dB");
+  EXPECT_EQ(reads("envelope_tune"), "+12.00 st");
+  EXPECT_EQ(reads("envelope_width"), "+25%");
+  EXPECT_EQ(reads("envelope_cutoff"), "+2.00 oct");
+  EXPECT_EQ(reads("envelope_resonance"), "+30%");
+  EXPECT_EQ(reads("envelope_level"), "+3.00 dB");
+}
+
+TEST_F(EditorTest, WidthSaysWhenItDoesNothing) {
+  auto& column = *Find("width").getParentComponent();
+  const auto vivid = [&] {
+    const auto image = Picture(column, 2.0f);
+    return std::pair(Pixels(image, look::kBlue), Pixels(image, look::kLfoColour));
+  };
+  for (const char* wave : {"Saw", "Triangle"}) {
+    Find<juce::Button>(wave).setToggleState(true, juce::sendNotificationSync);
+    EXPECT_EQ(vivid(), std::pair(0, 0)) << wave;
+    const auto idle = Picture(column);
+    Parameter("width").setValueNotifyingHost(0.9f);  // It can still be set.
+    EXPECT_FALSE(Same(idle, Picture(column))) << wave;
+    Parameter("width").setValueNotifyingHost(0.4f);
+  }
+  const float depth = Value("lfo_width");
+  Find<juce::Button>("Pulse").setToggleState(true, juce::sendNotificationSync);
+  EXPECT_GT(vivid().first, 100);
+  EXPECT_GT(vivid().second, 100);
+  EXPECT_EQ(Value("lfo_width"), depth);
+}
+
+TEST_F(EditorTest, HoveringASourceShowsWhereItCanGo) {
+  auto& handle = Find("Envelope source");
+  const auto changed = [&] {
+    std::vector<juce::Image> before;
+    const std::vector<juce::String> ids = {"tune",  "width", "cutoff", "resonance",
+                                           "level", "glide", "rate",   "attack"};
+    for (const auto& id : ids) before.push_back(Picture(*Find(id).getParentComponent()));
+    handle.mouseEnter(Mouse(handle, {4.0f, 4.0f}));
+    juce::StringArray lit;
+    for (size_t i = 0; i < ids.size(); ++i)
+      if (!Same(before[i], Picture(*Find(ids[i]).getParentComponent()))) lit.add(ids[i]);
+    handle.mouseExit(Mouse(handle, {4.0f, 4.0f}));
+    for (size_t i = 0; i < ids.size(); ++i)
+      EXPECT_TRUE(Same(before[i], Picture(*Find(ids[i]).getParentComponent()))) << ids[i];
+    return lit.joinIntoString(" ").toStdString();
+  };
+  EXPECT_EQ(changed(), "tune width cutoff resonance level");
+}
+
+TEST_F(EditorTest, TheHintExplainsRouting) {
+  const auto hint = [&] { return Find<juce::Label>("hint").getText(); };
+  const auto resting = hint();
+  EXPECT_TRUE(resting.contains("LFO") && resting.contains("Envelope")) << resting;
+  DragSource("LFO", Find("tune"));
+  const juce::String route = juce::CharPointer_UTF8("LFO \u2192 Tune \u00b7 +0.15 st");
+  EXPECT_TRUE(hint().startsWith(route)) << hint();
+  EXPECT_TRUE(hint().contains("double-click to remove")) << hint();
+
+  auto& mark = Find("envelope_cutoff");
+  const auto at = Mouse(mark, {4.0f, 4.0f});
+  auto& column = *mark.getParentComponent();  // It listens to its marks.
+  column.mouseEnter(at);
+  EXPECT_TRUE(hint().startsWith(juce::CharPointer_UTF8("Envelope \u2192 Cutoff"))) << hint();
+  column.mouseExit(at);
+  EXPECT_EQ(hint(), resting);
+}
+
+TEST_F(EditorTest, AMarkShowsWhichWayItMoves) {
+  for (const char* id : {"lfo_cutoff", "envelope_cutoff"}) {
+    auto& mark = Find(id);
+    Parameter(id).setValueNotifyingHost(0.7f);
+    const auto up = Picture(mark);
+    Parameter(id).setValueNotifyingHost(0.3f);
+    EXPECT_FALSE(Same(up, Picture(mark))) << id;
+  }
+}
+
+TEST_F(EditorTest, AMarkIsEasyToHit) {
+  for (const char* id : {"lfo_cutoff", "envelope_cutoff"})
+    EXPECT_GE(Find(id).getWidth() * Find(id).getHeight(), 16 * 48) << id;
+}
+
+// What a new player should be able to do without the README.
+TEST_F(EditorTest, AddingInvertingAndRemovingVibratoLeavesPwmAlone) {
+  Find<juce::Button>("Pulse").setToggleState(true, juce::sendNotificationSync);
+  const float pwm = Value("lfo_width");
+  EXPECT_GT(pwm, 0.1f);
+  DragSource("LFO", Find("tune"));
+  auto& vibrato = Find<juce::Slider>("lfo_tune");
+  vibrato.setValue(-vibrato.getValue(), juce::sendNotificationSync);
+  EXPECT_NEAR(Value("lfo_tune"), -0.15f, 1e-3f);
+  vibrato.mouseDoubleClick(Mouse(vibrato, {8.0f, 48.0f}));
+  EXPECT_EQ(Value("lfo_tune"), 0.0f);
+
+  juce::MemoryBlock session;
+  plugin->getStateInformation(session);
+  Close();
+  plugin.reset(createPluginFilter());
+  plugin->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+  EXPECT_EQ(Parameter("wave").getCurrentValueAsText(), "Pulse");
+  EXPECT_NEAR(Value("lfo_width"), pwm, 1e-4f);
+  EXPECT_EQ(Value("lfo_tune"), 0.0f);
+}
+
 TEST_F(EditorTest, DroppingASourceAgainKeepsItsDepth) {
   Parameter("lfo_cutoff").setValueNotifyingHost(0.2f);
   const float before = Value("lfo_cutoff");
@@ -313,7 +434,7 @@ TEST_F(EditorTest, AKnobLightsUpWhileASourceIsOverIt) {
   handle.mouseDrag(over);
   EXPECT_GT(lit(), 100);
   handle.mouseDrag(Mouse(handle, {4.0f, 4.0f}));
-  EXPECT_EQ(lit(), 0);
+  EXPECT_EQ(lit(), 0);  // Faint again, as somewhere it could go.
 }
 
 TEST_F(EditorTest, TheMoonFollowsTheLfo) {
@@ -464,6 +585,8 @@ TEST_F(EditorTest, TextIsReadable) {
   // The worst the sky could do behind a card.
   const auto card = juce::Colours::black.overlaidWith(look::kMist).overlaidWith(look::kCard);
   EXPECT_GE(Contrast(look::kInk, card), 7.0f);
+  EXPECT_GE(Contrast(look::kInk, juce::Colours::black.overlaidWith(look::kMist)),
+            4.5f);  // The hint.
   for (const auto& text : {look::kMuted, look::kLfoColour, look::kEnvelopeColour})
     EXPECT_GE(Contrast(text, card), 4.5f) << text.toString();
   EXPECT_GE(Contrast(look::kBlue, card), 3.0f);  // Marks, not text.
@@ -494,8 +617,10 @@ TEST_F(EditorTest, WritesPictures) {
                                   {"lfo_width", 0.85f},
                                   {"lfo_tune", 0.56f},
                                   {"lfo_cutoff", 0.7f},
-                                  {"envelope_resonance", 0.25f}})
+                                  {"envelope_resonance", 0.25f},
+                                  {"lfo_level", 0.4f}})
     Parameter(id).setValueNotifyingHost(value);
+  DragSource("LFO", Find("tune"));  // Leaves its hint up.
   write("routed.png");
 }
 
