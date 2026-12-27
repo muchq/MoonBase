@@ -369,7 +369,7 @@ class WavePicker final : public Control {
 class Scene final : public juce::Component, private juce::Timer {
  public:
   Scene(juce::AudioProcessorValueTreeState& state, const std::atomic<float>& lfo_phase)
-      : state_(state),
+      : patch_(state),
         lfo_phase_(lfo_phase),
         cutoff_(*state.getParameter(id::kCutoff), [this](float) { repaint(); }),
         resonance_(*state.getParameter(id::kResonance), [this](float) { repaint(); }) {
@@ -409,23 +409,20 @@ class Scene final : public juce::Component, private juce::Timer {
   }
 
   void paint(juce::Graphics& g) override {
-    drawn_ = ReadPatch(state_);
-    drawn_phase_ = lfo_phase_;
+    drawn_ = patch_.Read();
     g.setColour(look::kVeil);
     g.fillPath(EnvelopeBank());
     {
       const juce::Graphics::ScopedSaveState saved(g);
-      g.addTransform(
-          juce::AffineTransform::rotation(juce::degreesToRadians(-24.0f)).translated(Planet()));
-      // The moon's orbit lies along the rings, as in TippyCasts.
-      const float angle = juce::MathConstants<float>::twoPi * drawn_phase_;
-      const juce::Point<float> moon(2.65f * kPlanet * std::cos(angle),
-                                    2.65f * 0.29f * kPlanet * std::sin(angle));
+      g.addTransform(AroundPlanet());
+      const float angle = juce::MathConstants<float>::twoPi * lfo_phase_;
+      const juce::Point<float> moon(kOrbitWidth * std::cos(angle), kOrbitHeight * std::sin(angle));
       const bool in_front = moon.y >= 0.0f;
       if (!in_front) DrawMoon(g, moon);
       g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
       g.setOpacity(1.0f);  // Not the last colour's.
-      g.drawImage(planet_, juce::Rectangle<float>(4.5f * kPlanet, 2.25f * kPlanet).withCentre({}));
+      g.drawImage(art_->planet(),
+                  juce::Rectangle<float>(4.5f * kPlanet, 2.25f * kPlanet).withCentre({}));
       if (in_front) DrawMoon(g, moon);
     }
     g.setColour(look::kMist);
@@ -440,23 +437,48 @@ class Scene final : public juce::Component, private juce::Timer {
   // it, as parts of the height.
   static constexpr float kPlanetLow = 0.4f;
   static constexpr float kPlanetClimb = 0.2f;
+  static constexpr float kMoon = 0.16f * kPlanet;  // Its radius.
+  // Half the moon's orbit, which lies along the rings, as in TippyCasts.
+  static constexpr float kOrbitWidth = 2.65f * kPlanet;
+  static constexpr float kOrbitHeight = 0.29f * kOrbitWidth;
 
   void timerCallback() override {
-    if (ReadPatch(state_) != drawn_ || lfo_phase_ != drawn_phase_) repaint();
+    const Patch patch = patch_.Read();
+    const float phase = lfo_phase_;
+    if (patch != seen_) {
+      repaint();
+    } else if (phase != seen_phase_) {
+      repaint(Orbit());
+    }
+    seen_ = patch;
+    seen_phase_ = phase;
+  }
+
+  // From the planet's centre and the plane of its rings.
+  juce::AffineTransform AroundPlanet() const {
+    return juce::AffineTransform::rotation(juce::degreesToRadians(-24.0f)).translated(Planet());
+  }
+
+  // All the moon can cover.
+  juce::Rectangle<int> Orbit() const {
+    juce::Path path;
+    path.addEllipse(juce::Rectangle<float>(2.0f * kOrbitWidth, 2.0f * kOrbitHeight).withCentre({}));
+    return path.getBoundsTransformed(AroundPlanet())
+        .expanded(kMoon + 1.0f)
+        .getSmallestIntegerContainer();
   }
 
   static void DrawMoon(juce::Graphics& g, juce::Point<float> centre) {
-    constexpr float kRadius = 0.16f * kPlanet;
-    const auto light = centre + juce::Point<float>(-0.65f, -0.36f) * kRadius;
+    const auto light = centre + juce::Point<float>(-0.65f, -0.36f) * kMoon;
     juce::ColourGradient shade(juce::Colours::white, light, look::kLfoColour,
-                               light.translated(1.45f * kRadius, 0.0f), true);
+                               light.translated(1.45f * kMoon, 0.0f), true);
     shade.addColour(0.35, juce::Colours::cyan);
     g.setGradientFill(shade);
-    g.fillEllipse(juce::Rectangle<float>(2.0f * kRadius, 2.0f * kRadius).withCentre(centre));
+    g.fillEllipse(juce::Rectangle<float>(2.0f * kMoon, 2.0f * kMoon).withCentre(centre));
   }
 
   juce::Point<float> Planet() const {
-    const Patch patch = ReadPatch(state_);
+    const Patch patch = patch_.Read();
     return {static_cast<float>(getWidth()) * std::log(patch.cutoff_hz / kLowHz) /
                 std::log(kHighHz / kLowHz),
             static_cast<float>(getHeight()) * (kPlanetLow - kPlanetClimb * patch.resonance)};
@@ -508,18 +530,16 @@ class Scene final : public juce::Component, private juce::Timer {
     });
   }
 
-  const juce::AudioProcessorValueTreeState& state_;
+  const PatchReader patch_;
   const std::atomic<float>& lfo_phase_;
   juce::ParameterAttachment cutoff_;
   juce::ParameterAttachment resonance_;
   juce::Point<float> grip_;  // From where the mouse holds the planet to its centre.
   Patch drawn_;
-  float drawn_phase_ = 0.0f;
-  // Halved once, since drawing it at a tenth of its size would skip pixels.
+  // What the timer last saw. Painting can't keep this: it may cover only a part.
+  Patch seen_ = patch_.Read();
+  float seen_phase_ = lfo_phase_;
   const juce::SharedResourcePointer<look::Art> art_;
-  const juce::Image planet_ =
-      art_->planet.rescaled(art_->planet.getWidth() / 2, art_->planet.getHeight() / 2,
-                            juce::Graphics::highResamplingQuality);
 };
 
 // A card of controls, under a title or the handle of the source they shape.
@@ -590,29 +610,11 @@ class Editor final : public juce::AudioProcessorEditor {
 
   void paint(juce::Graphics& g) override { g.drawImage(backdrop_, getLocalBounds().toFloat()); }
 
-  // Draws the backdrop once, at the resolution of a Retina screen: scaling the
-  // nebula for every frame of the moon would be slow.
   void resized() override {
     scene_.setBounds(getLocalBounds().removeFromTop(kSceneHeight));
     hint_.setBounds(
         getLocalBounds().withTrimmedBottom(kGrid).removeFromBottom(kTextRow).reduced(kMargin, 0));
-    constexpr float kScale = 2.0f;
-    backdrop_ = juce::Image(juce::Image::RGB, 2 * getWidth(), 2 * getHeight(), true);
-    juce::Graphics g(backdrop_);
-    g.addTransform(juce::AffineTransform::scale(kScale));
-    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-    // The nebula is upright, for a phone. Lay it on its side.
-    const juce::SharedResourcePointer<look::Art> art;
-    const float scale =
-        static_cast<float>(getHeight()) / static_cast<float>(art->nebula.getWidth());
-    const float length = scale * static_cast<float>(art->nebula.getHeight());
-    g.drawImageTransformed(art->nebula,
-                           juce::AffineTransform::scale(scale)
-                               .rotated(-juce::MathConstants<float>::halfPi)
-                               .translated((static_cast<float>(getWidth()) - length) / 2.0f,
-                                           static_cast<float>(getHeight())));
-    g.setColour(look::kMist);
-    g.fillRect(getLocalBounds().withTrimmedTop(kSceneHeight));
+    backdrop_ = art_->Backdrop(getLocalBounds(), kSceneHeight);
   }
 
  private:
@@ -677,6 +679,7 @@ class Editor final : public juce::AudioProcessorEditor {
 
   juce::AudioProcessorValueTreeState& state_;
   look::LookAndFeel look_;
+  juce::SharedResourcePointer<look::Art> art_;
   juce::Image backdrop_;
   Scene scene_;
   juce::Label hint_;

@@ -132,23 +132,31 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
   return layout;
 }
 
-Patch ReadPatch(const juce::AudioProcessorValueTreeState& state) {
-  const auto read = [&](const char* id) { return state.getRawParameterValue(id)->load(); };
-  Patch patch{.wave = static_cast<Wave>(juce::roundToInt(read(id::kWave))),
-              .tune_semitones = read(id::kTune),
-              .pulse_width = read(id::kWidth),
-              .glide_s = read(id::kGlide),
-              .cutoff_hz = read(id::kCutoff),
-              .resonance = read(id::kResonance),
-              .attack_s = read(id::kAttack),
-              .decay_s = read(id::kDecay),
-              .sustain = read(id::kSustain),
-              .release_s = read(id::kRelease),
-              .level = juce::Decibels::decibelsToGain(read(id::kLevel), kLevelFloorDb),
-              .lfo_hz = read(id::kRate)};
+PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
+    : wave_(state.getRawParameterValue(id::kWave)),
+      level_(state.getRawParameterValue(id::kLevel)),
+      controls_{{{state.getRawParameterValue(id::kTune), &Patch::tune_semitones},
+                 {state.getRawParameterValue(id::kWidth), &Patch::pulse_width},
+                 {state.getRawParameterValue(id::kGlide), &Patch::glide_s},
+                 {state.getRawParameterValue(id::kCutoff), &Patch::cutoff_hz},
+                 {state.getRawParameterValue(id::kResonance), &Patch::resonance},
+                 {state.getRawParameterValue(id::kAttack), &Patch::attack_s},
+                 {state.getRawParameterValue(id::kDecay), &Patch::decay_s},
+                 {state.getRawParameterValue(id::kSustain), &Patch::sustain},
+                 {state.getRawParameterValue(id::kRelease), &Patch::release_s},
+                 {state.getRawParameterValue(id::kRate), &Patch::lfo_hz}}} {
   for (const Source& source : kSources)
-    for (const Route& route : kRoutes)
-      patch.*source.depths.*route.depth = read(route.ids[source.index]);
+    for (size_t i = 0; i < kRoutes.size(); ++i)
+      depths_[source.index][i] = state.getRawParameterValue(kRoutes[i].ids[source.index]);
+}
+
+Patch PatchReader::Read() const {
+  Patch patch{.wave = static_cast<Wave>(juce::roundToInt(wave_->load())),
+              .level = juce::Decibels::decibelsToGain(level_->load(), kLevelFloorDb)};
+  for (const auto& [value, control] : controls_) patch.*control = value->load();
+  for (const Source& source : kSources)
+    for (size_t i = 0; i < kRoutes.size(); ++i)
+      patch.*source.depths.*kRoutes[i].depth = depths_[source.index][i]->load();
   return patch;
 }
 

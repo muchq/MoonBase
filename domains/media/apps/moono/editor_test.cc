@@ -183,33 +183,77 @@ TEST_F(EditorTest, TheSceneFollowsTheSound) {
   EXPECT_TRUE(Same(Picture(scene), Picture(scene)));
 }
 
-// Counts repaint requests, which a component off screen drops.
-struct RepaintCounter final : juce::CachedComponentImage {
-  explicit RepaintCounter(std::shared_ptr<int> count) : count_(std::move(count)) {}
+// Records what a component asks to repaint, which one off screen drops.
+struct RepaintRecorder final : juce::CachedComponentImage {
+  using Areas = juce::RectangleList<int>;
+  RepaintRecorder(juce::Rectangle<int> all, std::shared_ptr<Areas> areas)
+      : all_(all), areas_(std::move(areas)) {}
   void paint(juce::Graphics&) override {}
-  bool invalidateAll() override { return ++*count_ > 0; }
-  bool invalidate(const juce::Rectangle<int>&) override { return ++*count_ > 0; }
+  bool invalidateAll() override { return invalidate(all_); }
+  bool invalidate(const juce::Rectangle<int>& area) override {
+    areas_->add(area);
+    return true;
+  }
   void releaseResources() override {}
-  const std::shared_ptr<int> count_;  // Closing the editor repaints after the test body ends.
+  const juce::Rectangle<int> all_;
+  const std::shared_ptr<Areas> areas_;  // Closing the editor repaints after the test body ends.
 };
 
 TEST_F(EditorTest, TheSceneRepaintsWhenTheSoundChanges) {
   auto& scene = Find("scene");
   Picture(scene);
-  const auto repaints = std::make_shared<int>(0);
-  scene.setCachedComponentImage(new RepaintCounter(repaints));  // Takes ownership.
+  const auto repaints = std::make_shared<RepaintRecorder::Areas>();
+  scene.setCachedComponentImage(
+      new RepaintRecorder(scene.getLocalBounds(), repaints));  // Takes ownership.
   const auto run_timers = [&] {
-    for (int i = 0; i < 20 && *repaints == 0; ++i) {
+    for (int i = 0; i < 20 && repaints->isEmpty(); ++i) {
       juce::Thread::sleep(20);
       juce::Timer::callPendingTimersSynchronously();
     }
   };
-  *repaints = 0;  // Attaching it counts as one.
+  repaints->clear();  // Attaching it counts as one.
   run_timers();
-  EXPECT_EQ(*repaints, 0);
-  Parameter("cutoff").setValueNotifyingHost(0.1f);
-  run_timers();
-  EXPECT_GT(*repaints, 0);
+  EXPECT_TRUE(repaints->isEmpty());
+  for (const char* id : {"cutoff", "sustain"}) {
+    repaints->clear();
+    Parameter(id).setValueNotifyingHost(0.1f);
+    run_timers();
+    EXPECT_EQ(repaints->getBounds(), scene.getLocalBounds()) << id;
+  }
+}
+
+TEST_F(EditorTest, TheMoonRepaintsOnlyItsOrbit) {
+  auto& scene = Find("scene");
+  Parameter("rate").setValueNotifyingHost(1.0f);  // 20 Hz.
+  plugin->prepareToPlay(48000, 200);
+  juce::Thread::sleep(40);
+  juce::Timer::callPendingTimersSynchronously();
+  auto before = Picture(scene, 2.0f);
+  for (int step = 0; step < 12; ++step) {  // Once round.
+    const auto repaints = std::make_shared<RepaintRecorder::Areas>();
+    scene.setCachedComponentImage(new RepaintRecorder(scene.getLocalBounds(), repaints));
+    repaints->clear();
+    juce::AudioBuffer<float> audio(2, 200);
+    juce::MidiBuffer midi;
+    plugin->processBlock(audio, midi);
+    for (int i = 0; i < 20 && repaints->isEmpty(); ++i) {
+      juce::Thread::sleep(10);
+      juce::Timer::callPendingTimersSynchronously();
+    }
+    const auto area = repaints->getBounds();
+    EXPECT_FALSE(area.isEmpty());
+    EXPECT_LT(area.getWidth() * area.getHeight(), 152 * 104);
+    scene.setCachedComponentImage(nullptr);
+
+    // Nothing outside it needed painting.
+    const auto after = Picture(scene, 2.0f);
+    for (int y = 0; y < after.getHeight(); ++y)
+      for (int x = 0; x < after.getWidth(); ++x)
+        if (!area.contains(x / 2, y / 2)) {
+          ASSERT_EQ(before.getPixelAt(x, y), after.getPixelAt(x, y)) << x << " " << y;
+        }
+    before = after;
+  }
 }
 
 TEST_F(EditorTest, ClosingWhileThePluginRunsIsSafe) {

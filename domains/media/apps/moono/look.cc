@@ -1,6 +1,38 @@
 #include "domains/media/apps/moono/look.h"
 
 namespace moono::look {
+
+Art::Art() {
+  const auto whole =
+      juce::ImageFileFormat::loadFrom(MoonoAssets::data_SpacePlanet_png,
+                                      static_cast<size_t>(MoonoAssets::data_SpacePlanet_pngSize));
+  // Halved, since drawing it at a tenth of its size would skip pixels.
+  planet_ = whole.rescaled(whole.getWidth() / 2, whole.getHeight() / 2,
+                           juce::Graphics::highResamplingQuality);
+}
+
+const juce::Image& Art::Backdrop(juce::Rectangle<int> editor, int scene_height) {
+  const auto pixels = editor * 2;
+  if (backdrop_.getBounds() == pixels) return backdrop_;
+  const auto nebula = juce::ImageFileFormat::loadFrom(
+      MoonoAssets::data_SpaceDay_jpg, static_cast<size_t>(MoonoAssets::data_SpaceDay_jpgSize));
+  backdrop_ = juce::Image(juce::Image::RGB, pixels.getWidth(), pixels.getHeight(), true);
+  juce::Graphics g(backdrop_);
+  g.addTransform(juce::AffineTransform::scale(2.0f));
+  g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+  // The nebula is upright, for a phone. Lay it on its side.
+  const auto size = editor.toFloat();
+  const float scale = size.getHeight() / static_cast<float>(nebula.getWidth());
+  const float length = scale * static_cast<float>(nebula.getHeight());
+  g.drawImageTransformed(nebula,
+                         juce::AffineTransform::scale(scale)
+                             .rotated(-juce::MathConstants<float>::halfPi)
+                             .translated((size.getWidth() - length) / 2.0f, size.getHeight()));
+  g.setColour(kMist);
+  g.fillRect(editor.withTrimmedTop(scene_height));
+  return backdrop_;
+}
+
 juce::Font Type() {
   const juce::SharedResourcePointer<Inter> inter;
   return juce::Font(juce::FontOptions(inter->typeface).withPointHeight(kTextSize));

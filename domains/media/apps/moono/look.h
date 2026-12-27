@@ -40,13 +40,21 @@ struct Inter {
       MoonoAssets::data_Inter_Medium_ttf, MoonoAssets::data_Inter_Medium_ttfSize);
 };
 
-// Deep Space's own pictures.
-struct Art {
-  juce::Image nebula = juce::ImageFileFormat::loadFrom(
-      MoonoAssets::data_SpaceDay_jpg, static_cast<size_t>(MoonoAssets::data_SpaceDay_jpgSize));
-  juce::Image planet =
-      juce::ImageFileFormat::loadFrom(MoonoAssets::data_SpacePlanet_png,
-                                      static_cast<size_t>(MoonoAssets::data_SpacePlanet_pngSize));
+// Deep Space's own pictures, at the sizes they are drawn. Every open editor
+// shares them.
+class Art {
+ public:
+  Art();
+
+  const juce::Image& planet() const { return planet_; }
+
+  // The nebula behind an editor of this size, misted below `scene_height`, at
+  // the resolution of a Retina screen. Scaling it for every frame would be slow.
+  const juce::Image& Backdrop(juce::Rectangle<int> editor, int scene_height);
+
+ private:
+  juce::Image planet_;
+  juce::Image backdrop_;
 };
 
 // The arc of a dial, `ring` steps in from the edge, between two positions on

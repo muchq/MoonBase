@@ -222,7 +222,7 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   float depth = 0.0f;
   for (const Source& source : kSources)
     for (const Route& route : kRoutes) set(route.ids[source.index], depth += 0.03f);
-  const Patch patch = ReadPatch(state);
+  const Patch patch = PatchReader(state).Read();
   EXPECT_EQ(patch.wave, Wave::kTriangle);
   EXPECT_NEAR(patch.glide_s, 0.1f, 1e-3f);
   EXPECT_NEAR(patch.cutoff_hz, 300, 0.1f);

@@ -4,6 +4,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
+#include <atomic>
+#include <utility>
 
 #include "domains/media/apps/moono/voice.h"
 
@@ -76,9 +78,22 @@ inline constexpr std::array<Route, 5> kRoutes{{
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
 
-// The current settings. Safe on any thread: it takes no lock and allocates
-// nothing.
-Patch ReadPatch(const juce::AudioProcessorValueTreeState& state);
+// Reads the current settings, which must outlive it. Looking a parameter up is
+// slow, so it does that once.
+class PatchReader {
+ public:
+  explicit PatchReader(const juce::AudioProcessorValueTreeState& state);
+
+  // Safe on any thread: it takes no lock and allocates nothing.
+  Patch Read() const;
+
+ private:
+  using Value = const std::atomic<float>*;
+  Value wave_;
+  Value level_;
+  std::array<std::pair<Value, float Patch::*>, 10> controls_;
+  std::array<std::array<Value, kRoutes.size()>, kSources.size()> depths_;  // By source.
+};
 
 }  // namespace moono
 

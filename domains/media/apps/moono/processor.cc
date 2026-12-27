@@ -35,7 +35,7 @@ class Processor final : public juce::AudioProcessor {
     audio.clear();
     if (audio.getNumChannels() == 0) return;
 
-    const Patch patch = ReadPatch(state_);
+    const Patch patch = patch_.Read();
     float* const out = audio.getWritePointer(0);
     int sample = 0;
     const auto render_until = [&](int end) {
@@ -74,7 +74,7 @@ class Processor final : public juce::AudioProcessor {
     state_.replaceState(juce::ValueTree::fromXml(*xml));
   }
 
-  double getTailLengthSeconds() const override { return ReadPatch(state_).release_s; }
+  double getTailLengthSeconds() const override { return patch_.Read().release_s; }
   bool acceptsMidi() const override { return true; }
   bool producesMidi() const override { return false; }
   bool hasEditor() const override { return true; }
@@ -104,6 +104,7 @@ class Processor final : public juce::AudioProcessor {
   }
 
   juce::AudioProcessorValueTreeState state_{*this, nullptr, "Moono", CreateParameters()};
+  const PatchReader patch_{state_};
   Voice voice_;
   std::atomic<float> lfo_phase_{0.0f};  // For the editor to draw.
 };

@@ -10,6 +10,7 @@
 namespace {
 thread_local bool counting = false;
 thread_local int allocations = 0;
+thread_local size_t bytes = 0;
 }  // namespace
 
 extern "C" {
@@ -19,14 +20,17 @@ void* __real_realloc(void* old, size_t size);
 
 void* __wrap_malloc(size_t size) {
   allocations += counting;
+  bytes += counting ? size : 0;
   return __real_malloc(size);
 }
 void* __wrap_calloc(size_t count, size_t size) {
   allocations += counting;
+  bytes += counting ? count * size : 0;
   return __real_calloc(count, size);
 }
 void* __wrap_realloc(void* old, size_t size) {
   allocations += counting;
+  bytes += counting ? size : 0;
   return __real_realloc(old, size);
 }
 }
@@ -36,6 +40,7 @@ namespace {
 
 int AllocationsIn(const auto& work) {
   allocations = 0;
+  bytes = 0;
   counting = true;
   work();
   counting = false;
@@ -70,6 +75,21 @@ TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   plugin->processBlock(audio, midi);
   EXPECT_EQ(audio.getMagnitude(0, 100), 0.0f);
   EXPECT_GT(audio.getMagnitude(100, 200), 0.01f);
+}
+
+// Several instances are often open at once.
+TEST(MemoryTest, EditorsShareTheirPictures) {
+  const juce::ScopedJuceInitialiser_GUI juce;
+  const std::unique_ptr<juce::AudioProcessor> plugins[] = {
+      std::unique_ptr<juce::AudioProcessor>(createPluginFilter()),
+      std::unique_ptr<juce::AudioProcessor>(createPluginFilter())};
+  std::unique_ptr<juce::AudioProcessorEditor> editors[2];
+  const auto open = [&](size_t i) { editors[i].reset(plugins[i]->createEditorAndMakeActive()); };
+  AllocationsIn([&] { open(0); });
+  EXPECT_GT(bytes, 4u << 20);  // It draws the backdrop.
+  AllocationsIn([&] { open(1); });
+  EXPECT_LT(bytes, 1u << 20);
+  for (size_t i : {0, 1}) plugins[i]->editorBeingDeleted(editors[i].get());
 }
 
 }  // namespace
