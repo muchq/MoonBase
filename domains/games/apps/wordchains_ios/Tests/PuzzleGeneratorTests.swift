@@ -71,8 +71,8 @@ final class PuzzleGeneratorTests: XCTestCase {
         return try JSONDecoder().decode(DailyChallenge.self, from: json)
     }
 
-    // wordchains.uk/play deals the same daily puzzle; these vectors are
-    // DAILY_VECTORS in wordchains_site/test/game.test.mjs. These cover local
+    // wordchains.uk/play and Android deal the same daily puzzle; game.test.mjs
+    // holds these to wordchains_site/test/daily_vectors.tsv. They cover local
     // dates near midnight and a trip from New York to Lisbon.
     func testTheDailyPuzzleMatchesTheWebVersion() throws {
         let generator = PuzzleGenerator(graph: graph)
