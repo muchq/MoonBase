@@ -1,0 +1,47 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+cc_library(
+    name = "plugin",
+    srcs = [
+        "instrument.cc",
+        "parameters.cc",
+    ],
+    hdrs = [
+        "depths.h",
+        "instrument.h",
+        "parameters.h",
+    ],
+    # Plug-ins share a host, and one must never use another's copy of this.
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "//domains/media/libs/audio/presets",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "instrument_test",
+    size = "small",
+    srcs = ["instrument_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":plugin",
+        "//domains/media/libs/audio/routing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "parameters_test",
+    size = "small",
+    srcs = ["parameters_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":plugin",
+        "@googletest//:gtest_main",
+    ],
+)

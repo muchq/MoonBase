@@ -6,9 +6,11 @@
 #include <atomic>
 #include <memory>
 
-#include "domains/media/apps/moono/presets.h"
+#include "domains/media/libs/audio/presets/presets.h"
 
 namespace moono {
+
+using audio::Presets;
 
 // `lfo_phase` is where the LFO is in its cycle, 0..1, as the sound plays.
 std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(juce::AudioProcessor& processor,

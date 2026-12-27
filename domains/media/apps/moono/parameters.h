@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "domains/media/apps/moono/patch.h"
+#include "domains/media/libs/audio/plugin/depths.h"
 
 namespace moono {
 
@@ -31,7 +32,7 @@ class PatchReader {
   Value shape_;
   Value level_;
   std::array<std::pair<Value, float Patch::*>, 11> controls_;
-  std::array<std::array<Value, kRoutes.size()>, kSources.size()> depths_;  // By source.
+  audio::DepthReader<kSources, kRoutes> depths_;
 };
 
 }  // namespace moono

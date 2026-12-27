@@ -7,9 +7,12 @@
 #include <memory>
 
 #include "domains/media/apps/moono/look.h"
-#include "domains/media/apps/moono/presets.h"
+#include "domains/media/libs/audio/presets/presets.h"
 
 namespace moono {
+
+using audio::Preset;
+using audio::Presets;
 
 // The preset's name, which opens a menu of them all, with a step either way on
 // each side and a key to save.

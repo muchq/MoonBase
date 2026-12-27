@@ -12,8 +12,9 @@
 #include <string>
 #include <vector>
 
+#include "domains/media/apps/moono/factory_sounds.h"
 #include "domains/media/apps/moono/parameters.h"
-#include "domains/media/apps/moono/presets.h"
+#include "domains/media/libs/audio/presets/presets.h"
 
 namespace moono {
 namespace {
@@ -59,7 +60,7 @@ TEST(SoundsTest, EverySoundIsAsRecorded) {
   const juce::ScopedJuceInitialiser_GUI juce;
   juce::AudioProcessorGraph host;
   juce::AudioProcessorValueTreeState state(host, nullptr, "Moono", CreateParameters());
-  Presets presets(state, juce::File("/nonexistent"));
+  audio::Presets presets(state, FactorySounds(), juce::File("/nonexistent"));
   const auto recorded = Recorded();
   const std::string outputs = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
   std::ofstream recording(outputs + "/sounds.s16", std::ios::binary);
@@ -76,6 +77,7 @@ TEST(SoundsTest, EverySoundIsAsRecorded) {
         if (parameter->getName(64).contains(" to ")) parameter->setValueNotifyingHost(0.4f);
     });
     float worst = 0.0f;
+    ASSERT_TRUE(std::ranges::all_of(out, [](float s) { return std::isfinite(s); })) << name;
     for (size_t i = 0; i < out.size(); i += kEvery, ++at) {
       const auto sample = static_cast<std::int16_t>(std::lround(out[i] * 32767.0f));
       recording.put(static_cast<char>(sample & 0xff)).put(static_cast<char>(sample >> 8));

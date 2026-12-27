@@ -7,6 +7,7 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -29,6 +30,41 @@ std::string MinimumMacos(const std::string& binary) {
     offset += Word(binary, offset + 4);
   }
   return "no build version";
+}
+
+// What a Mach-O file lets others link to, from its LC_SYMTAB.
+std::vector<std::string> Exports(const std::string& binary) {
+  constexpr std::uint32_t kSymbolTable = 2;
+  constexpr unsigned kDebug = 0xe0, kPrivate = 0x10, kKind = 0x0e, kExternal = 0x01;
+  std::vector<std::string> names;
+  size_t offset = 32;
+  for (std::uint32_t left = Word(binary, 16); left > 0; --left) {
+    if (Word(binary, offset) == kSymbolTable) {
+      const size_t symbols = Word(binary, offset + 8), strings = Word(binary, offset + 16);
+      for (size_t i = 0; i < Word(binary, offset + 12); ++i) {
+        const size_t entry = symbols + 16 * i;
+        const unsigned type = static_cast<unsigned char>(binary.at(entry + 4));
+        if ((type & (kDebug | kPrivate)) == 0 && (type & kExternal) != 0 && (type & kKind) != 0)
+          names.emplace_back(&binary.at(strings + Word(binary, entry)));
+      }
+    }
+    offset += Word(binary, offset + 4);
+  }
+  return names;
+}
+
+// macOS can merge what two plug-ins in a host both export, and they may not be
+// the same version of it.
+TEST(MacosTest, SharedCodeStaysPrivate) {
+  std::istringstream bundles(std::getenv("BUNDLES"));
+  for (std::string bundle; bundles >> bundle;) {
+    std::ifstream file(bundle + "/Contents/MacOS/Moono", std::ios::binary);
+    const auto exports = Exports({std::istreambuf_iterator<char>(file), {}});
+    EXPECT_FALSE(exports.empty()) << bundle;
+    for (const auto& name : exports)
+      for (const char* ours : {"5audio", "5moono", "4juce"})
+        EXPECT_EQ(name.find(ours), std::string::npos) << name;
+  }
 }
 
 TEST(MacosTest, BothBundlesNeedMacos26) {

@@ -1,0 +1,194 @@
+#include "domains/media/libs/audio/plugin/instrument.h"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <atomic>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "domains/media/libs/audio/plugin/depths.h"
+#include "domains/media/libs/audio/plugin/parameters.h"
+#include "domains/media/libs/audio/routing/routing.h"
+
+namespace audio {
+namespace {
+
+// A made-up synth whose sound is a number you can read: the level its keys ask
+// for, and how it was played.
+struct Reach {
+  float level = 0.0f;
+};
+struct Sound {
+  float level = 0.5f;
+  Reach key;
+};
+constexpr std::array kSources{Source<Sound, Reach>{"Key", &Sound::key, 0}};
+constexpr std::array<Route<Reach, 1>, 1> kRoutes{
+    {{"level", "Level", &Reach::level, 1.0f, {"key_level"}, {0.5f}, 2}}};
+const std::vector<FactorySound> kFactory{{"Plain", {}}, {"Quiet", {{"level", 0.125f}}}};
+
+class Toy final : public Instrument {
+ public:
+  Toy() : Instrument("Toy", Controls(), kFactory) {}
+
+  double getTailLengthSeconds() const override { return 0.0; }
+  juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+  using Instrument::presets;
+  using Instrument::state;
+
+  float sample_rate = 0.0f;
+  std::string played;
+  int blocks = 0;
+
+ private:
+  static juce::AudioProcessorValueTreeState::ParameterLayout Controls() {
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+    layout.add(Float("level", "Level", {0.0f, 1.0f, 0.5f}, 0.5f, kPercent));
+    AddDepths<kSources, kRoutes>(layout, Sound{},
+                                 [](const auto&) -> const Unit& { return kShare; });
+    return layout;
+  }
+
+  void Prepare(float rate) override { sample_rate = rate; }
+  void Silence() override { Play("silence"), held_ = false; }
+  void StartBlock() override {
+    ++blocks;
+    sound_.level = level_->load();
+    depths_.Read(sound_);
+  }
+  void Render(float* out, int samples) override {
+    for (int i = 0; i < samples; ++i) out[i] = held_ ? sound_.level + sound_.key.level : 0.0f;
+  }
+  void NoteOn(int note, float velocity) override {
+    Play("on " + std::to_string(note) + " " + juce::String(velocity, 2).toStdString());
+    held_ = true;
+  }
+  void NoteOff(int note) override { Play("off " + std::to_string(note)), held_ = false; }
+  void ReleaseAll() override { Play("release"), held_ = false; }
+  void Bend(float semitones) override { Play("bend " + juce::String(semitones, 2).toStdString()); }
+  void Play(const std::string& what) { played += (played.empty() ? "" : ", ") + what; }
+
+  const std::atomic<float>* const level_ = state().getRawParameterValue("level");
+  const DepthReader<kSources, kRoutes> depths_{state()};
+  Sound sound_;
+  bool held_ = false;
+};
+
+class InstrumentTest : public ::testing::Test {
+ protected:
+  juce::AudioBuffer<float> Render(int samples, juce::MidiBuffer midi = {}, int channels = 2) {
+    juce::AudioBuffer<float> audio(channels, samples);
+    for (int c = 0; c < channels; ++c)  // Hosts reuse buffers.
+      juce::FloatVectorOperations::fill(audio.getWritePointer(c), 9.0f, samples);
+    toy.processBlock(audio, midi);
+    return audio;
+  }
+
+  juce::ScopedJuceInitialiser_GUI juce_;
+  Toy toy;
+};
+
+TEST_F(InstrumentTest, NotesLandOnTheirSampleInEveryChannel) {
+  juce::MidiBuffer midi;
+  midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{127}), 100);
+  midi.addEvent(juce::MidiMessage::noteOff(1, 60), 300);
+  const auto audio = Render(512, midi);
+  for (int channel = 0; channel < 2; ++channel)
+    for (int i = 0; i < 512; ++i)
+      ASSERT_EQ(audio.getSample(channel, i), i >= 100 && i < 300 ? 0.5f : 0.0f) << i;
+  EXPECT_EQ(toy.blocks, 1);  // The parameters are read once.
+}
+
+TEST_F(InstrumentTest, EveryMessageReachesTheSynth) {
+  toy.played.clear();
+  juce::MidiBuffer midi;
+  midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{127}), 0);
+  midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{0}), 1);
+  midi.addEvent(juce::MidiMessage::pitchWheel(1, 0), 2);
+  midi.addEvent(juce::MidiMessage::pitchWheel(1, 8192), 3);
+  midi.addEvent(juce::MidiMessage::allNotesOff(1), 4);
+  midi.addEvent(juce::MidiMessage::allSoundOff(1), 5);
+  Render(16, midi);
+  EXPECT_EQ(toy.played, "on 60 1.00, off 60, bend -2.00, bend 0.00, release, silence");
+  toy.played.clear();
+  toy.reset();
+  EXPECT_EQ(toy.played, "silence");
+}
+
+TEST_F(InstrumentTest, ALateMessageOrNoChannelsIsSafe) {
+  juce::MidiBuffer midi;
+  midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{127}), 900);
+  std::vector<float> memory(1024, 9.0f);
+  float* channels[] = {memory.data()};
+  juce::AudioBuffer<float> audio(channels, 1, 512);
+  toy.processBlock(audio, midi);
+  EXPECT_EQ(memory[511], 0.0f);
+  EXPECT_EQ(memory[512], 9.0f);                  // Not ours to write to.
+  EXPECT_EQ(Render(512).getSample(0, 0), 0.5f);  // It is still played.
+  Render(512, midi, 0);
+}
+
+TEST_F(InstrumentTest, ABypassIsSilentAndPlaysOn) {
+  juce::AudioBuffer<float> audio(2, 64);
+  juce::MidiBuffer midi;
+  midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{127}), 0);
+  toy.processBlockBypassed(audio, midi);
+  EXPECT_EQ(audio.getMagnitude(0, 64), 0.0f);
+  EXPECT_EQ(Render(64).getSample(0, 0), 0.5f);
+}
+
+TEST_F(InstrumentTest, DepthsAreParametersThatReachTheSound) {
+  const auto* const depth = toy.state().getParameter("key_level");
+  ASSERT_NE(depth, nullptr);
+  EXPECT_EQ(depth->getName(64), "Key to Level");
+  EXPECT_EQ(depth->getCurrentValueAsText(), "0%");
+  EXPECT_EQ(depth->getVersionHint(), 2);
+  EXPECT_NEAR(depth->convertFrom0to1(0.75f), 0.25f, 1e-4f);  // Automation is stored on this curve.
+  toy.state().getParameter("key_level")->setValueNotifyingHost(depth->convertTo0to1(0.25f));
+  juce::MidiBuffer midi;
+  midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{127}), 0);
+  EXPECT_NEAR(Render(64, midi).getSample(0, 0), 0.75f, 1e-4f);
+}
+
+TEST_F(InstrumentTest, TheProjectKeepsTheSoundAndItsPreset) {
+  ASSERT_TRUE(toy.presets().Load({"Quiet", true}));
+  juce::MemoryBlock saved;
+  toy.getStateInformation(saved);
+  Toy other;
+  other.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+  EXPECT_NEAR(other.state().getRawParameterValue("level")->load(), 0.125f, 1e-4f);
+  EXPECT_EQ(other.presets().current(), (Preset{"Quiet", true}));
+  other.setStateInformation("not a project", 13);
+  EXPECT_EQ(other.presets().current(), (Preset{"Quiet", true}));
+}
+
+// For the thread sanitizer: a host asks from any thread.
+TEST_F(InstrumentTest, TheNameCanBeReadWhileAPresetLoads) {
+  std::atomic<bool> done{false};
+  std::thread host([&] {
+    while (!done) EXPECT_EQ(toy.getName(), "Toy");
+  });
+  for (int i = 0; i < 200; ++i) toy.presets().Load({i % 2 == 0 ? "Quiet" : "Plain", true});
+  done = true;
+  host.join();
+}
+
+TEST_F(InstrumentTest, PlaysInMonoOrStereo) {
+  EXPECT_EQ(toy.getName(), "Toy");
+  toy.prepareToPlay(96000, 512);
+  EXPECT_EQ(toy.sample_rate, 96000.0f);
+  const auto supports = [&](const juce::AudioChannelSet& channels) {
+    juce::AudioProcessor::BusesLayout layout;
+    layout.outputBuses.add(channels);
+    return toy.checkBusesLayoutSupported(layout);
+  };
+  EXPECT_TRUE(supports(juce::AudioChannelSet::mono()));
+  EXPECT_TRUE(supports(juce::AudioChannelSet::stereo()));
+  EXPECT_FALSE(supports(juce::AudioChannelSet::create5point1()));
+}
+
+}  // namespace
+}  // namespace audio
