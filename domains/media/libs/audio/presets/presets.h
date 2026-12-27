@@ -83,7 +83,7 @@ class Presets {
   juce::File FileOf(const juce::String& name) const;
 
   juce::AudioProcessorValueTreeState& state_;
-  const std::vector<FactorySound>& factory_;
+  const std::vector<FactorySound> factory_;
   const juce::File folder_;
   const juce::String extension_;
   juce::CriticalSection lock_;  // Of what follows.

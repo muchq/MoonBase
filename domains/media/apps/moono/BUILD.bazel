@@ -44,8 +44,8 @@ juce_plugin(
     srcs = [
         "editor.cc",
         "editor.h",
-        "look.cc",
         "factory_sounds.cc",
+        "look.cc",
         "parameters.cc",
         "preset_bar.cc",
         "processor.cc",

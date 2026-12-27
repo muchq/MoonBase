@@ -170,6 +170,13 @@ TEST_F(PresetsTest, FactorySoundsSetEverything) {
   EXPECT_EQ(presets().current(), (Preset{"Both", true}));
 }
 
+TEST_F(PresetsTest, FactorySoundsOutliveTheListTheyCameIn) {
+  auto list = std::make_unique<std::vector<FactorySound>>(kFactory);
+  Presets other(plugin->state, *list, folder);
+  list.reset();
+  EXPECT_TRUE(other.Load({"Loud", true}));
+}
+
 TEST_F(PresetsTest, EachPluginHasItsOwnFolder) {
   EXPECT_NE(Presets::DefaultFolder("Drum"), Presets::DefaultFolder("Organ"));
 }
