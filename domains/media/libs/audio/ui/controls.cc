@@ -282,6 +282,27 @@ Sketch Slide(bool joined) {
   };
 }
 
+Key::Key(const juce::String& id, const juce::String& title, Sketch picture,
+         std::function<void()> action)
+    : Button(title), picture_(std::move(picture)) {
+  setComponentID(id);
+  setWantsKeyboardFocus(false);  // The host's keys may be playing notes.
+  onClick = std::move(action);
+}
+
+void Key::paintButton(juce::Graphics& g, bool highlighted, bool pressed) {
+  look::Place(g, parts_->Key(getWidth(), getHeight(), pressed), getLocalBounds());
+  g.setColour(highlighted ? look::kInk : look::kMuted);
+  picture_(g, getLocalBounds().translated(0, pressed ? 1 : 0));
+}
+
+void OpenMenu(juce::PopupMenu menu, Key& key) {
+  menu.showMenuAsync(juce::PopupMenu::Options()
+                         .withTargetComponent(key)
+                         .withParentComponent(key.getTopLevelComponent())
+                         .withMinimumWidth(key.getWidth()));
+}
+
 // One option, as a picture of it.
 class Picker::Button final : public juce::Button {
  public:
@@ -339,27 +360,6 @@ void Picker::Show(float value) {
   repaint();
 }
 
-// The choice, as a picture of it.
-class Dropdown::Key final : public juce::Button {
- public:
-  Key(const juce::String& name, Sketch choice) : juce::Button(name), choice_(std::move(choice)) {
-    setWantsKeyboardFocus(false);  // The host's keys may be playing notes.
-  }
-
- private:
-  void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override {
-    look::Place(g, parts_->Key(getWidth(), getHeight(), pressed), getLocalBounds());
-    auto area = getLocalBounds().translated(0, pressed ? 1 : 0).reduced(kGrid, 0);
-    g.setColour(highlighted ? look::kInk : look::kMuted);
-    look::DrawChevron(g, area.removeFromRight(2 * kGrid).toFloat().getCentre(), 0.0f);
-    g.setColour(look::kBlue);
-    choice_(g, area);
-  }
-
-  const Sketch choice_;
-  const juce::SharedResourcePointer<look::Parts> parts_;
-};
-
 Dropdown::Dropdown(juce::RangedAudioParameter& parameter, int width, std::vector<Sketch> sketches)
     : Control(parameter),
       sketches_(std::move(sketches)),
@@ -370,16 +370,14 @@ Dropdown::Dropdown(juce::RangedAudioParameter& parameter, int width, std::vector
   const auto id = parameter.getParameterID();
   jassert(parameter.getAllValueStrings().size() == static_cast<int>(sketches_.size()));
   setComponentID(id);
-  key_ = std::make_unique<Key>(
-      parameter.getName(32),
-      [this](juce::Graphics& g, juce::Rectangle<int> area) { sketches_[choice_](g, area); });
-  key_->setComponentID(id + " menu");
-  key_->onClick = [this] {
-    Menu().showMenuAsync(juce::PopupMenu::Options()
-                             .withTargetComponent(*key_)
-                             .withParentComponent(getTopLevelComponent())
-                             .withMinimumWidth(key_->getWidth()));
+  const auto picture = [this](juce::Graphics& g, juce::Rectangle<int> area) {
+    area.reduce(kGrid, 0);
+    look::DrawChevron(g, area.removeFromRight(2 * kGrid).toFloat().getCentre(), 0.0f);
+    g.setColour(look::kBlue);
+    sketches_[choice_](g, area);
   };
+  key_ = std::make_unique<Key>(id + " menu", parameter.getName(32), picture,
+                               [this] { OpenMenu(Menu(), *key_); });
   addAndMakeVisible(*key_);
   setSize(width, kControlHeight);
   attachment_.sendInitialUpdate();

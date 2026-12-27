@@ -170,6 +170,22 @@ Sketch Steps();
 // One note sliding up to the next, joined to it or after a gap.
 Sketch Slide(bool joined);
 
+// A button that does one thing, with a picture on it.
+class Key final : public juce::Button {
+ public:
+  Key(const juce::String& id, const juce::String& title, Sketch picture,
+      std::function<void()> action);
+
+ private:
+  void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override;
+
+  const Sketch picture_;
+  const juce::SharedResourcePointer<look::Parts> parts_;
+};
+
+// Opens it beside `key`, inside the editor.
+void OpenMenu(juce::PopupMenu menu, Key& key);
+
 // Buttons for a parameter's choices, side by side.
 class Picker final : public Control {
  public:
@@ -206,8 +222,6 @@ class Dropdown final : public Control {
   void resized() override;
 
  private:
-  class Key;
-
   const std::vector<Sketch> sketches_;
   size_t choice_ = 0;
   std::unique_ptr<Key> key_;

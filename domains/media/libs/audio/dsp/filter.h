@@ -31,7 +31,8 @@ class Filter {
   // cover in each, so that neither clicks.
   float Process(float in, const FilterSettings& settings, float sample_rate, float smoothing);
 
-  // The gain Process applies to a sine at `hz`, for drawing the curve.
+  // The gain at `hz`, for drawing the curve. Near the top of the range Process
+  // falls faster, by an amount that depends on the sample rate.
   static float Magnitude(float hz, const FilterSettings& settings);
 
  private:

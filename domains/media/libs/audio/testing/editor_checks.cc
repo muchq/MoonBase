@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <functional>
+#include <string>
 #include <vector>
 
 #include "domains/media/libs/audio/testing/editor_test.h"
@@ -76,6 +77,28 @@ TEST_F(EditorTest, ChoicesAndParametersFollowEachOther) {
       *choice = i;
       EXPECT_EQ(on(), choice->choices[i]);
     }
+  }
+}
+
+// What a host needs to write automation and one undo step.
+TEST_F(EditorTest, ADropdownsPickIsOneGesture) {
+  struct Recorder final : juce::AudioProcessorParameter::Listener {
+    void parameterValueChanged(int, float) override { log += 'v'; }
+    void parameterGestureChanged(int, bool starting) override { log += starting ? '(' : ')'; }
+    std::string log;
+  };
+  for (auto* component : Descendants()) {
+    auto* dropdown = dynamic_cast<Dropdown*>(component);
+    if (dropdown == nullptr) continue;
+    const auto id = dropdown->getComponentID();
+    // Opening the menu takes a screen, so this only sees that a click does something.
+    EXPECT_NE(Find<juce::Button>(id + " menu").onClick, nullptr) << id;
+    Recorder recorder;
+    auto& parameter = Parameter(id);
+    parameter.addListener(&recorder);
+    Items(dropdown->Menu()).back().action();
+    parameter.removeListener(&recorder);
+    EXPECT_EQ(recorder.log, "(v)") << id;
   }
 }
 

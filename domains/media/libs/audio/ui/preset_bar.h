@@ -11,6 +11,8 @@
 
 namespace audio {
 
+class Key;
+
 // The preset's name, which opens a menu of them all, with a step either way on
 // each side and a key to save.
 class PresetBar final : public juce::Component, private juce::Timer {
@@ -28,8 +30,6 @@ class PresetBar final : public juce::Component, private juce::Timer {
   std::function<void(const juce::String&)> on_hint = [](const juce::String&) {};
 
  private:
-  class Key;
-
   void Refresh();
   void Load(const Preset& preset);
   void Step(int direction);

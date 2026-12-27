@@ -101,7 +101,7 @@ TEST(FilterTest, ResonanceIsAsLoudAtEverySlope) {
   }
 }
 
-TEST(FilterTest, WithoutResonanceNothingGetsLouder) {
+TEST(FilterTest, WithoutResonanceNothingRisesByADecibel) {
   for (FilterType type : kTypes)
     for (FilterSlope slope : kSlopes)
       for (float hz = 20.0f; hz < 20000.0f; hz *= 1.05f)
