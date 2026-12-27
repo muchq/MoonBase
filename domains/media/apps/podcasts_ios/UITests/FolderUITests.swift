@@ -7,6 +7,20 @@ final class FolderUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    // Probe: fails on purpose, to see what a failure leaves behind.
+    func testFailsOnPurpose() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
+        app.buttons["library-menu"].tap()
+        app.buttons["New Folder"].tap()
+        XCTAssertTrue(app.alerts["New Folder"].appears(timeout: 5))
+        XCTFail("on purpose")
+    }
+
+    func testPassesQuietly() {
+        XCTAssertTrue(launch().buttons["library-menu"].appears(timeout: 10))
+    }
+
     func testFilingPodcastsInAFolder() {
         let app = launch()
 
