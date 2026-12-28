@@ -119,10 +119,45 @@ gatekeeper() { # PKG
   grep -q '^source=Notarized Developer ID$' <<<"$answer"
 }
 
-stays_put() { # EXPANDED: no bundle may be installed over a copy elsewhere
-  local info
-  info=$(find "$1" -name PackageInfo -exec cat {} + | tr -d '\n')
-  [ -n "$info" ] && ! grep -Eq '<relocate>[[:space:]]*<bundle' <<<"$info"
+destination() { # EXPANDED: the player's own plug-in folder, and nowhere else
+  python3 -I - "$1" "/$FOLDER" <<'PYTHON'
+import pathlib, sys
+from xml.etree import ElementTree
+
+root, folder = pathlib.Path(sys.argv[1]), sys.argv[2]
+wrong = []
+
+infos = [*root.glob("PackageInfo"), *root.glob("*.pkg/PackageInfo")]
+if len(infos) != 1:
+    wrong.append(f"expected one component package, found {len(infos)}")
+for path in infos:
+    info = ElementTree.parse(path).getroot()
+    if info.get("install-location") != folder:
+        wrong.append(f"installs to {info.get('install-location')}, not {folder}")
+    if info.find("relocate/bundle") is not None:
+        wrong.append("a bundle would follow a copy elsewhere")
+
+if not (root / "Distribution").exists():
+    wrong.append("has no Distribution")
+else:
+    distribution = ElementTree.parse(root / "Distribution").getroot()
+    domains = distribution.findall("domains")
+    if len(domains) != 1:
+        wrong.append(f"expected one domains element, found {len(domains)}")
+    for domain in domains:
+        for name, value in {
+            "enable_anywhere": "false",
+            "enable_currentUserHome": "true",
+            "enable_localSystem": "false",
+        }.items():
+            if domain.get(name) != value:
+                wrong.append(f"{name} is {domain.get(name)}, not {value}")
+    if any(choice.get("customLocation") is not None for choice in distribution.iter("choice")):
+        wrong.append("customLocation lets the player pick a folder")
+
+print("\n".join(wrong))
+sys.exit(bool(wrong))
+PYTHON
 }
 
 FAILED=0
@@ -143,7 +178,7 @@ verify() { # PKG
   check "package: Gatekeeper" gatekeeper "$1"
   check "package: stapled" xcrun stapler validate "$1"
   pkgutil --expand-full "$1" "$WORK/expanded"
-  check "package: installs where it says" stays_put "$WORK/expanded"
+  check "package: installs where it says" destination "$WORK/expanded"
   for extension in vst3 component; do
     bundle=$(find "$WORK/expanded" -type d -name "*.$extension")
     check "$extension: present" [ -d "$bundle" ]

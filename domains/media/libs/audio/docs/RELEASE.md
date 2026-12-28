@@ -15,11 +15,28 @@ Once `main` is green, `release-plugins.yml` finds versions with no tag, such as
 a beta. A plug-in that declares no version is never released,
 and its builds say 0.0.1.
 
-The tag comes last. If a release fails, fix the cause and re-run the failed jobs, or let
-the next green `main` try again.
-
 The package installs the VST3 and the Audio Unit in the player's own
 `~/Library/Audio/Plug-Ins`, which needs no password.
+
+## If a release fails
+
+The tag comes last, so a failed release leaves none. Fix the cause, then either:
+
+- **Re-run the failed jobs**, if the cause was outside the code, such as a secret or Apple being down.
+  That builds the same commit again. If a later run has released the version since, it
+  does nothing and passes.
+- **Let the next green `main` try**, if the fix was a commit. A re-run wouldn't have it.
+
+"Tagged, but has no finished release" means someone made the tag by hand, or removed the release
+or one of its files. The release stops, since it would publish whatever the tag points at. If
+nobody has downloaded that version, delete any release and the tag, then re-run:
+
+```sh
+gh release delete moono-v1.0.0 --repo muchq/MoonBase   # if there is one
+git push origin :refs/tags/moono-v1.0.0
+```
+
+If anyone might have it, leave it and release a higher version.
 
 ## Beta and stable
 
@@ -148,7 +165,8 @@ revoked](https://developer.apple.com/support/certificates/).
 ## What is checked
 
 - A release fails unless `scripts/plugin-package verify` passes: Gatekeeper accepts the package as
-  notarized, the package and both bundles are stapled, and both signatures are valid. The package is
+  notarized, the package and both bundles are stapled, both signatures are valid, and the only place it can
+  install to is the player's own plug-in folder. The package is
   then installed on the runner, and `auval` has to pass.
 - A pull request that touches packaging or a plug-in's `BUILD.bazel` rehearses all of them on a
   Mac without certificates. It shows that `verify` refuses unsigned and ad-hoc signed builds, then

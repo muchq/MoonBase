@@ -1,6 +1,6 @@
 #!/bin/bash
-# Pins scripts/plugins-to-release and scripts/plugin-package, which decide what
-# release-plugins.yml publishes. Apple's tools are fakes here, so this runs on
+# Pins scripts/plugins-to-release, scripts/plugin-package and
+# scripts/publish-plugin, which decide what release-plugins.yml publishes. Apple's tools are fakes here, so this runs on
 # Linux; the workflow's rehearse job runs the real ones on a Mac.
 set -uo pipefail
 
@@ -77,8 +77,89 @@ for condition in "conclusion == 'success'" "event == 'push'" "head_branch == 'ma
   check "only releases when $condition" grep -qF "github.event.workflow_run.$condition" <<<"$GATE"
 done
 
-check "publishes to beta, for someone to promote" \
-  grep -q '^ *gh release create .* --prerelease' "$WORKFLOW"
+# "Re-run failed jobs" reuses the old plan, so the release job looks for itself.
+RELEASE_JOB=$(sed -n '/^  release:/,$p' "$WORKFLOW")
+in_order() { # TEXT...: the release job has them all, in this order
+  local text line last=0
+  for text in "$@"; do
+    line=$(grep -nF -- "$text" <<<"$RELEASE_JOB" | head -1 | cut -d: -f1)
+    [ -n "$line" ] && [ "$line" -gt "$last" ] || return 1
+    last=$line
+  done
+}
+check "looks for the tag before touching the certificates" in_order \
+  'scripts/publish-plugin needed' 'secrets.DEVELOPER_ID' 'scripts/plugin-package release' \
+  'scripts/publish-plugin publish'
+ungated() { # steps that would still run for a version that is already out
+  awk '/^      - /{ if (step != "" && !gated) print step; step = $0; gated = 0 }
+    /if: steps.tag.outputs.needed == .true.$/ { gated = 1 }
+    END { if (!gated) print step }' <<<"$RELEASE_JOB" |
+    grep -vE 'actions/checkout|Look for the tag|Remove the certificates'
+}
+check "and does nothing more if it is out" [ -z "$(ungated)" ]
+
+# ---------------------------------------------------------------- publishing
+
+echo "publish-plugin"
+
+PUBLISH=$REPO/scripts/publish-plugin
+mkdir "$WORK/gh"
+cat > "$WORK/gh/gh" <<'STUB'
+#!/bin/bash
+case "$1 $2" in
+  "release view")
+    [ -n "${RELEASED:-}" ] || { echo "release not found" >&2; exit 1; }
+    echo "$RELEASED"
+    ;;
+  "release create") echo "$*" >> "$CREATED" ;;
+esac
+STUB
+chmod +x "$WORK/gh/gh"
+export CREATED=$WORK/created
+: > "$CREATED"
+git init -q --bare "$WORK/releases"
+git -C "$WORK/tree" remote set-url origin "$WORK/releases"
+mkdir "$WORK/built"
+echo package > "$WORK/built/Moono-1.2.0.pkg"
+
+publish_plugin() { (cd "$WORK/tree" && PATH="$WORK/gh:$PATH" "$PUBLISH" "$@") > "$WORK/said" 2>&1; }
+needed() { publish_plugin needed moono-v1.2.0 Moono-1.2.0.pkg && [ "$(tail -1 "$WORK/said")" = "$1" ]; }
+publish() { publish_plugin publish Moono moono-v1.2.0 abc123 "$WORK/built/Moono-1.2.0.pkg"; }
+stops() { ! "$@" && grep -q "::error::.*$EXPECT" "$WORK/said"; }
+created() { [ "$(wc -l < "$CREATED")" -eq "$1" ]; }
+release_json() { # DRAFT ASSET...
+  local draft=$1
+  shift
+  printf '%s\n' "$@" | jq -Rnc --argjson draft "$draft" '{isDraft: $draft, assets: [inputs | {name: .}]}'
+}
+COMPLETE=$(release_json false Moono-1.2.0.pkg Moono-1.2.0.pkg.sha256)
+
+check "a version with no tag is needed" needed true
+check "and published" publish
+check "to beta, for someone to promote" grep -q -- '--prerelease' "$CREATED"
+check "at the commit that was built" grep -q -- 'moono-v1.2.0 .*--target abc123 ' "$CREATED"
+check "with its checksum" \
+  bash -c 'cd "$1" && shasum -a 256 -c Moono-1.2.0.pkg.sha256 >/dev/null' _ "$WORK/built"
+
+: > "$CREATED"
+git -C "$WORK/tree" push -q origin HEAD:refs/tags/moono-v1.2.0-old 2>/dev/null
+check "another tag that starts the same doesn't count" needed true
+git -C "$WORK/tree" push -q origin HEAD:refs/tags/moono-v1.2.0 2>/dev/null
+RELEASED=$COMPLETE check "a retry after a later run released it has nothing to do" needed false
+RELEASED=$COMPLETE check "nor to publish" publish
+EXPECT="moono-v1.2.0"
+check "a tag with no release stops before signing" stops needed true
+check "and stops publishing" stops publish
+RELEASED=$(release_json true Moono-1.2.0.pkg Moono-1.2.0.pkg.sha256) \
+  check "so does a draft" stops needed true
+RELEASED=$(release_json false Moono-1.2.0.pkg) \
+  check "and a release missing a file" stops needed true
+check "none of which published anything" created 0
+git -C "$WORK/tree" remote set-url origin "$WORK/missing"
+unreachable() { ! "$@" && grep -q "does not appear to be a git repository" "$WORK/said"; }
+check "an unreachable origin stops rather than signing" unreachable needed true
+check "or publishing" unreachable publish
+check "still without publishing anything" created 0
 
 # ---------------------------------------------------------------- the package
 
@@ -249,6 +330,32 @@ SPCTL_SAYS="override=security disabled" check "refuses when Gatekeeper is off" \
 RELOCATABLE=1 package release "$BUNDLES" "$WORK/relocatable"
 check "refuses a package that would follow a copy elsewhere" \
   refuses "package: installs where it says" "$WORK/relocatable/Moono-1.2.0.pkg"
+check "and says so" said "a bundle would follow a copy elsewhere"
+
+altered() { # FILE SED-EXPRESSION: the release with that file changed
+  rm -rf "$WORK/altered" && mkdir "$WORK/altered"
+  tar -xf "$RELEASE" -C "$WORK/altered"
+  chmod -R u+w "$WORK/altered"
+  cp "$WORK/altered/$1" "$WORK/before"
+  sed -i.bak "$2" "$WORK/altered/$1" && rm "$WORK/altered/$1.bak"
+  ! cmp -s "$WORK/before" "$WORK/altered/$1" || return 1
+  tar -cf "$WORK/altered.pkg" -C "$WORK/altered" .
+}
+misplaced() { # REASON FILE SED-EXPRESSION
+  altered "$2" "$3" && refuses "package: installs where it says" "$WORK/altered.pkg" && said "$1"
+}
+check "refuses another folder" misplaced "/Library/Audio/WrongFolder" \
+  Moono.pkg/PackageInfo 's:/Library/Audio/Plug-Ins:/Library/Audio/WrongFolder:'
+check "refuses to offer the whole Mac" misplaced enable_localSystem \
+  Distribution 's/enable_localSystem="false"/enable_localSystem="true"/'
+check "refuses to offer other disks" misplaced enable_anywhere \
+  Distribution 's/enable_anywhere="false"/enable_anywhere="true"/'
+check "refuses not to offer the player's own folder" misplaced enable_currentUserHome \
+  Distribution 's/enable_currentUserHome="true"/enable_currentUserHome="false"/'
+check "refuses to leave the choice to the installer" misplaced "domains" \
+  Distribution '/<domains /d'
+check "refuses to let the player pick a folder" misplaced customLocation \
+  Distribution 's/<choice id="plugin"/& customLocation="\/"/'
 mkdir "$WORK/half" && tar -xf "$RELEASE" -C "$WORK/half"
 chmod -R u+w "$WORK/half" && rm -r "$WORK/half/Moono.pkg/Payload/Components"
 tar -cf "$WORK/half.pkg" -C "$WORK/half" .

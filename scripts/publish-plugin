@@ -1,0 +1,49 @@
+#!/bin/bash
+# Publishes a plug-in's package to beta, unless that version is already out.
+#
+#   publish-plugin needed TAG PACKAGE         prints true, or false if it is out
+#   publish-plugin publish NAME TAG SHA PKG   makes the release, and with it the tag
+#
+# Both fail if the tag exists without a finished release: gh would release
+# whatever the tag points at. See domains/media/libs/audio/docs/RELEASE.md.
+set -euo pipefail
+
+needed() { # TAG PACKAGE
+  local tags release
+  # publish calls this in $(...), where set -e doesn't apply.
+  tags=$(git ls-remote --tags origin "refs/tags/$1") || return 1
+  if [ -z "$tags" ]; then
+    echo true
+    return
+  fi
+  release=$(gh release view "$1" --json isDraft,assets) || release='{"isDraft": true, "assets": []}'
+  if jq -e --arg package "$2" \
+    '(.isDraft | not) and ([$package, $package + ".sha256"] - [.assets[].name] == [])' \
+    <<<"$release" >/dev/null; then
+    echo "$1 is already released, from ${tags%%[[:space:]]*}" >&2
+    echo false
+    return
+  fi
+  echo "::error::$1 is tagged at ${tags%%[[:space:]]*}, but has no finished release with $2. See \"If a release fails\" in domains/media/libs/audio/docs/RELEASE.md." >&2
+  return 1
+}
+
+publish() { # NAME TAG SHA PKG
+  local package answer
+  package=$(basename "$4")
+  answer=$(needed "$2" "$package")
+  [ "$answer" = true ] || return 0
+  (cd "$(dirname "$4")" && shasum -a 256 "$package" > "$package.sha256")
+  gh release create "$2" --prerelease --target "$3" --title "$1 ${2##*-v}" \
+    --notes "For macOS 26 or later on Apple silicon. Installs the VST3 and the Audio Unit for you alone, without a password. Restart your DAW to load it." \
+    "$4" "$4.sha256"
+}
+
+case "${1:-} $#" in
+  "needed 3") needed "$2" "$3" ;;
+  "publish 5") publish "$2" "$3" "$4" "$5" ;;
+  *)
+    sed -n '4,5s/^# *//p' "$0" >&2
+    exit 2
+    ;;
+esac

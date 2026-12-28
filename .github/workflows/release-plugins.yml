@@ -119,12 +119,25 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+      # "Re-run failed jobs" reuses the old plan, and a later run may have
+      # released this version since.
+      - name: Look for the tag again
+        id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ matrix.plugin.tag }}
+        run: |
+          needed=$(scripts/publish-plugin needed "$TAG" "$(basename "$PACKAGE")")
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v8
+        if: steps.tag.outputs.needed == 'true'
         with:
           name: bundles
       - run: tar -xzf bundles.tar.gz
+        if: steps.tag.outputs.needed == 'true'
 
       - name: Import the certificates and the notary's key
+        if: steps.tag.outputs.needed == 'true'
         env:
           CERTS_P12: ${{ secrets.DEVELOPER_ID_CERTS_P12 }}
           CERTS_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTS_PASSWORD }}
@@ -152,6 +165,7 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
 
       - name: Sign, notarize and package
+        if: steps.tag.outputs.needed == 'true'
         env:
           NAME: ${{ matrix.plugin.name }}
           NOTARY_KEY: ${{ runner.temp }}/notary.p8
@@ -166,20 +180,19 @@ jobs:
           rm -f "$RUNNER_TEMP/certs.p12" "$RUNNER_TEMP/notary.p8"
 
       - name: Verify
+        if: steps.tag.outputs.needed == 'true'
         run: scripts/plugin-package verify "$PACKAGE"
 
       - name: Install, and validate the Audio Unit
+        if: steps.tag.outputs.needed == 'true'
         run: scripts/plugin-package try "$PACKAGE"
 
       # RELEASE.md says how a beta becomes stable.
       - name: Publish to beta
+        if: steps.tag.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NAME: ${{ matrix.plugin.name }}
           TAG: ${{ matrix.plugin.tag }}
           SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          (cd out && shasum -a 256 ./*.pkg > "$(basename "$PACKAGE").sha256")
-          gh release create "$TAG" --prerelease --target "$SHA" --title "$NAME ${TAG##*-v}" \
-            --notes "For macOS 26 or later on Apple silicon. Installs the VST3 and the Audio Unit for you alone, without a password. Restart your DAW to load it." \
-            "$PACKAGE" "$PACKAGE.sha256"
+        run: scripts/publish-plugin publish "$NAME" "$TAG" "$SHA" "$PACKAGE"

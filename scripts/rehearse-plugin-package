@@ -47,6 +47,7 @@ for bundles in "$1"/*_macos; do
   reports "FAIL  vst3: signature"
   reports "FAIL  component: signature"
   reports "FAIL  package: installs where it says"
+  reports "        a bundle would follow a copy elsewhere"
 
   "$PACKAGE" build "$bundles" "$WORK/out"
   adhoc=$(echo "$WORK/out/$name"-*.pkg)
