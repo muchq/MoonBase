@@ -836,6 +836,22 @@ TEST_F(OneVoiceTest, AStrikeWithEveryVoiceBusyDoesNotClick) {
   }
 }
 
+// Or knobs moved in what should be silence would be heard to slide.
+TEST_F(OneVoiceTest, AfterSilenceANoteEndsWithItsRelease) {
+  patch.operators[0].contour.release_s = 0.001f;
+  for (int note = 48; note <= 48 + Synth::kVoices; ++note) synth.NoteOn(note, 1.0f);
+  synth.Next(patch);  // With a voice dropped, and its fade under way.
+  synth.Silence();
+  synth.NoteOn(60, 1.0f);
+  Render(patch, 0.001f);
+  synth.NoteOff(60);
+  Render(patch, 0.003f);
+  EXPECT_EQ(Sounding(), 0);
+  patch.level = 0.0f;
+  synth.NoteOn(64, 1.0f);
+  EXPECT_EQ(Peak(Render(patch, 0.01f)), 0.0f);
+}
+
 TEST_F(OneVoiceTest, SilenceLeavesNothingToFade) {
   Settle(60);
   for (int note : {61, 62, 63, 64, 65, 66, 67, 68, 69}) synth.NoteOn(note, 1.0f);
@@ -851,6 +867,43 @@ TEST_F(OneVoiceTest, SilenceLeavesNothingToFade) {
     for (int note = 48; note <= 48 + Synth::kVoices; ++note) synth.NoteOn(note, 1.0f);
     EXPECT_LT(std::abs(synth.Next(patch).left), 1e-3f) << after;
     synth.Silence();
+  }
+}
+
+TEST_F(OneVoiceTest, AfterSilenceItPlaysAsIfNew) {
+  std::mt19937 random(1);
+  const auto pick = [&](int count) { return static_cast<int>(random() % unsigned(count)); };
+  patch.glide_s = 0.02f;
+  patch.operators[0].contour.release_s = 0.005f;
+  for (int round = 0; round < 200; ++round) {
+    SCOPED_TRACE(round);
+    Synth fresh;
+    fresh.Prepare(kRate);
+    synth.Silence();
+    float differs = 0.0f;
+    // Plays at random on both, but the second time only on the old one.
+    const auto play = [&](bool both, int events) {
+      for (int i = 0; i < events; ++i) {
+        const int note = 48 + pick(12), does = pick(8), samples = pick(3) * pick(200);
+        if (does == 0) patch.voice_mode = static_cast<VoiceMode>(pick(3));
+        if (does == 1) patch.level = 0.5f * static_cast<float>(pick(3));
+        for (Synth* each : {&synth, &fresh}) {
+          if (each == &fresh && !both) continue;
+          each->Follow({}, patch);
+          if (does > 4) each->NoteOff(note);
+          if (does > 1 && does <= 4)
+            for (int more = 0; more < (does == 4 ? 10 : 1); ++more) each->NoteOn(note + more, 1.0f);
+        }
+        for (int j = 0; j < samples; ++j) {
+          const float old = synth.Next(patch).left;
+          if (both) differs = std::max(differs, std::abs(old - fresh.Next(patch).left));
+        }
+      }
+    };
+    play(false, 12);
+    synth.Silence();
+    play(true, 12);
+    EXPECT_LT(differs, 1e-5f);
   }
 }
 

@@ -164,6 +164,7 @@ void Voice::Drop() {
 void Voice::Silence() {
   held_ = sounding_ = false;
   last_ = tail_ = {};
+  fading_ = 0.0f;
 }
 
 Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& levels,
