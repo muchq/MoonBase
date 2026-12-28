@@ -51,9 +51,8 @@ Drag LFO, Envelope 1 or Envelope 2 onto a knob, or drag one of the marks beside 
 ## Code
 
 `patch.h` says what a sound is made of and what can move what, and `synth.h` plays it.
-Neither has any JUCE. The knobs are smoothed once for all voices, in `Controls`, and
-each voice adds what its own sources do. [Inside Polymoon](docs/ARCHITECTURE.md) draws it, and
-says where to start on a change.
+Neither has any JUCE. [Inside Polymoon](docs/ARCHITECTURE.md) draws it, and [how the synths fit
+together](../../libs/audio/docs/ARCHITECTURE.md) says where to start on a change.
 
 The picture is Moono's, with a moon for each note that sounds.
 

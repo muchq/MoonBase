@@ -36,7 +36,7 @@ flowchart TB
   reader -->|"Patch"| engine
   engine --> picture
   picture --> scene
-  parameters --> scene
+  scene <--> parameters
   project <--> presets
 ```
 
@@ -84,7 +84,7 @@ Shared, in [`libs/audio`](../README.md):
 1. The mouse moves a `Knob`, whose `SliderParameterAttachment` sets the parameter and tells the
    host, which can record it.
 2. The next block's `StartBlock` reads the new value.
-3. The engine moves towards it over about 20 ms, so that nothing clicks.
+3. Where a jump would click, the engine moves to it over about 20 ms.
 
 Automation joins at the parameter. The knob follows it, and the engine can't tell the difference.
 Dragging a source onto a knob is the same again: each route's depth is a parameter too.
@@ -99,36 +99,44 @@ Dragging a source onto a knob is the same again: each route's depth is a paramet
 - **A parameter added later has a later version**, or an Audio Unit renumbers the rest:
   [`ProcessorTest.LaterParametersHaveLaterVersions`](../../../apps/moono/processor_test.cc), again
   one for each synth.
-- **Choices are only added at the end**, as projects store their place in the list. That still
-  shifts automation of that choice, which hosts store as a fraction of the list.
+- **Choices are only added at the end**, as projects store their place in the list. A longer
+  list still shifts a VST3's automation of it, which is a fraction of the list.
 - **Every parameter has a control**:
   [`EditorTest.EveryParameterHasAControl`](../testing/editor_checks.cc).
 - **Any settings stay finite and within ±1**:
   [`PluginTest.AnySettingsStayFiniteAndBounded`](../testing/plugin_checks.cc).
-- **A synth's name and `plugin_code` never change.** Projects and presets are filed under them.
-  No test looks for that.
+- **A synth's name and `plugin_code` never change.** Its projects and presets are filed under the
+  name, and hosts find it by the code. Only Moono's name has a test,
+  [`ProcessorTest.IsAnInstrument`](../../../apps/moono/processor_test.cc).
 
 ## Where to start
 
 **A new route destination**, for a control that is already there:
 
-1. `patch.h`: a field in `Depths`, and a row in `kRoutes` with an ID for each source and a later
-   version.
+1. `patch.h`: a field in `Depths`, and a row in `kRoutes` with an ID for each source and a new
+   version, one above the highest in `LaterParametersHaveLaterVersions`.
 2. `parameters.cc`: its unit in `DepthUnit`, unless it is a percentage.
 3. The engine: add `moved(&Depths::...)` where it uses the control, and hold the sum to the
    control's range.
 4. `editor.cc`: only if the depth is in octaves, which `ViewsOf` has to be told.
-5. Tests: the new IDs in `processor_test.cc`, and that the sound moves in the engine's own test.
+5. Tests: the new IDs and version in `processor_test.cc`, and that the sound moves in the engine's
+   own test. Moono's [`sounds_test.cc`](../../../apps/moono/sounds_test.cc) also routes everything,
+   so [record it again](../../../apps/moono/README.md#sound).
+6. The synth's page and README: they say what can be routed.
 
 The parameters, their reading and the marks beside the knob all come from the row.
 
 **A new control:**
 
 1. `patch.h`: a field in `Patch`, and an ID.
-2. `parameters.cc`: add it in `CreateParameters`, with a later version, and in `PatchReader`.
-3. The engine: use it, through a `Smoothed` if a jump would click.
+2. `parameters.cc`: add it in `CreateParameters`, with a new version, and in `PatchReader`. That is
+   declared in [`parameters.h`](../../../apps/moono/parameters.h), where a knob makes `controls_`
+   one longer and a choice is a `Value` of its own.
+3. The engine: use it. If a jump would click, smooth it: in Moono with a `Smoothed` beside the rest
+   in `voice.h`, and in Polymoon with a field in `Controls`, in
+   [`synth.h`](../../../apps/polymoon/synth.h).
 4. `editor.cc`: a knob or a picker in one of the rows.
-5. Tests: as for a route.
+5. Tests and pages: as for a route.
 
 **A new wave:**
 
@@ -139,8 +147,6 @@ The parameters, their reading and the marks beside the knob all come from the ro
    place in `Wave`, and the next place is `kSine`, which only the sub offers. So give the list a
    table first, as `kSubWaves` is for the sub.
 3. `editor.cc`: a sketch of it, from `Cycles`.
-
-**Something two synths want** moves into `libs/audio` when the second one does.
 
 ## The build
 
@@ -157,4 +163,4 @@ tested on Linux still checks the Mac bundles, in
 ## Keeping this true
 
 [`page.h`](../testing/page.h) says what is checked: the files, headings, tests and code that a page
-names. Not whether what it says about them is right.
+names. It can't check that what the page says about them is right.

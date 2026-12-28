@@ -1,3 +1,4 @@
+load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
 
 # Not for playing: it shows that the libraries make a synth without Moono, and
@@ -13,3 +14,5 @@ synth_plugin(
         "//domains/media/libs/audio/ui",
     ],
 )
+
+page_sources(name = "sources")

@@ -38,15 +38,16 @@ It is all in `Voice::Next`, in [`voice.cc`](../voice.cc), in the order it is dra
 - **Held notes** are a stack, [`note_stack.h`](../../../libs/audio/dsp/note_stack.h). Letting go of
   the newest returns to the one before. Notes that overlap share one run of the envelopes, unless
   Retrigger is on.
-- **Routes join by adding.** Each control is its smoothed knob, plus every source's level times its
-  depth: `moved` in the code. Envelope 1 also multiplies the loudness, routed or not.
-- **The LFO never stops**, so a note comes in wherever it has got to. With Sync on, `Follow` sets it
-  by the song as each block starts.
-- **From silence, knobs jump.** `snap_controls_` skips the smoothing, as nobody can hear it.
-- **A note cut off fades** for 2 ms under the new one: `Fade`.
+- **Routes join by adding.** Each control in `kRoutes`, from [`patch.h`](../patch.h), is its smoothed
+  knob plus every source's level times its depth: `moved` in the code. Tune adds up in semitones,
+  Cutoff in octaves and Level in dB. Envelope 1 also multiplies the loudness, routed or not.
+- **The LFO never stops**, so a note comes in wherever it has got to. With Sync on it keeps the
+  song's tempo, and while the song plays, `Follow` also sets its place as each block starts.
+- **A note from silence starts afresh**, and with Retrigger on, so does every other. The envelopes,
+  oscillators, filter and drive reset, and `snap_controls_` skips the smoothing. What Retrigger
+  cuts off fades for 2 ms under the new note: `Fade`.
 - **The scene** gets the LFO's phase, for the moon. It works out the rest from the parameters, in
   [`space.h`](../../../libs/audio/ui/space.h).
 
-Only Moono has [`sounds_test.cc`](../sounds_test.cc), which plays every built-in sound against a
-recording: [`SoundsTest.EverySoundIsAsRecorded`](../sounds_test.cc). It fails for any change to the
-sound, so the [README](../README.md#sound) says how to record it again when you mean one.
+Any change you could hear fails [`SoundsTest.EverySoundIsAsRecorded`](../sounds_test.cc), which only
+Moono has. The [README](../README.md#sound) says how to record it again when you mean one.

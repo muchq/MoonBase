@@ -1,5 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_juce//juce:defs.bzl", "juce_binary_data")
+load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 
 juce_binary_data(
     name = "AudioAssets",
@@ -75,12 +76,4 @@ cc_test(
     ],
 )
 
-# For pages about the code to be checked against.
-filegroup(
-    name = "sources",
-    srcs = glob([
-        "*.cc",
-        "*.h",
-    ]),
-    visibility = ["//domains/media/libs/audio:__pkg__"],
-)
+page_sources(name = "sources")

@@ -14,6 +14,7 @@ flowchart TB
       pitch["Pitch<br/>note, glide, bend, Tune"]
       pitch --> first["Osc 1 × level<br/>up to 7 copies"] --> filter1["Filter"]
       pitch -->|Interval| second["Osc 2 × level<br/>up to 7 copies"] --> filter2["Filter"]
+      pitch -->|"Key Track"| filter1 & filter2
       filter1 & filter2 --> drive["Drive, one for the pair"]
       drive --> pan["Place each<br/>Spread, Stereo"]
       pan --> loudness["× Envelope 1<br/>× Level × velocity"]
@@ -47,8 +48,8 @@ It is all in [`synth.cc`](../synth.cc). [`synth.h`](../synth.h) splits it in thr
 What to know before changing it:
 
 - **The two oscillators stay apart** until they are placed left and right, with a filter each. The
-  drive is given both, and how far they are heard on the same side, so that it holds back what each
-  side will really get. [`drive.h`](../../../libs/audio/dsp/drive.h) has it as `DrivePair`.
+  drive turns both down alike, by how loud they will be together, so that it doesn't move either:
+  `DrivePair`, in [`drive.h`](../../../libs/audio/dsp/drive.h).
 - **A voice taken over carries on** from where it is, so that it doesn't click:
   [`SynthTest.TakingOverAVoiceDoesNotClick`](../synth_test.cc). Only an idle one starts afresh.
 - **A chord goes through a soft limit** at the end, after `kHeadroom`, so eight loud notes still fit.

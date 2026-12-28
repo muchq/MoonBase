@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 
 # Compiled into each synth's tests by synth.bzl, since each asks for the plug-in
 # it is linked with.
@@ -72,12 +73,4 @@ cc_library(
     visibility = ["//domains/media:__subpackages__"],
 )
 
-# For pages about the code to be checked against.
-filegroup(
-    name = "sources",
-    srcs = glob([
-        "*.cc",
-        "*.h",
-    ]),
-    visibility = ["//domains/media/libs/audio:__pkg__"],
-)
+page_sources(name = "sources")

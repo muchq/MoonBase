@@ -20,3 +20,26 @@ def architecture_test(name, data):
             "@googletest//:gtest_main",
         ],
     )
+
+def page_sources(name, deps = []):
+    """Declares all that a page could link to in this package. Read, never compiled.
+
+    Args:
+      name: Of the filegroup.
+      deps: The same from other packages.
+    """
+    native.filegroup(
+        name = name,
+        srcs = native.glob(
+            [
+                "*.bzl",
+                "*.cc",
+                "*.h",
+                "*.md",
+                "BUILD.bazel",
+                "docs/*.md",
+            ],
+            allow_empty = True,
+        ) + deps,
+        visibility = ["//domains/media:__subpackages__"],
+    )
