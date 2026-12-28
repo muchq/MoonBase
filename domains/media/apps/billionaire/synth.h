@@ -88,9 +88,10 @@ class Voice {
   bool held_ = false;
   bool sounding_ = false;
   bool cut_ = false;
-  float left_ = 1.0f;   // Of a voice being cut, 1 down to 0.
-  Frame last_, tail_;   // What it played last, and what is left of it since a Drop.
-  float glide_ = 0.0f;  // Semitones still to go. Shrinks to nothing.
+  float left_ = 1.0f;    // Of a voice being cut, 1 down to 0.
+  Frame last_, tail_;    // What it played last, and just before a Drop.
+  float fading_ = 0.0f;  // How much of the tail is left, 1 down to 0.
+  float glide_ = 0.0f;   // Semitones still to go. Shrinks to nothing.
   float velocity_ = 0.0f;
   float place_ = 0.0f;
   // What a sound goes through once for each side of the picture.

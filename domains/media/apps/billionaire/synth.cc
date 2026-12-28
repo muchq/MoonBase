@@ -155,13 +155,15 @@ void Voice::Release() {
 }
 
 void Voice::Drop() {
+  const Frame last = last_;
   Silence();
-  tail_ = last_;
+  last_ = tail_ = last;
+  fading_ = 1.0f;
 }
 
 void Voice::Silence() {
   held_ = sounding_ = false;
-  tail_ = {};
+  last_ = tail_ = {};
 }
 
 Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& levels,
@@ -259,7 +261,8 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& le
   }
   const float step = 1.0f / (kCut * sample_rate);
   left_ = std::clamp(left_ + (cut_ ? -step : step), 0.0f, 1.0f);
-  if (!sounding || left_ <= 0.0f) Silence();
+  fading_ = std::max(fading_ - step, 0.0f);
+  if ((!sounding && fading_ <= 0.0f) || left_ <= 0.0f) Silence();
 
   // What goes round all that follows.
   const float sub = now.clean_sub * now.heard[0] * out[0];
@@ -326,11 +329,8 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& le
   const float gain =
       left_ * std::min(now.gain * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
   const Frame places = audio::Pan(1.0f, moving_.Next(place_, smoothing) * spread);
-  const float fades = Approach(kCut, 0.01f, sample_rate);
-  tail_.left -= fades * tail_.left;
-  tail_.right -= fades * tail_.right;
-  last_ = {gain * (sub + places.left * both[0]) + tail_.left,
-           gain * (sub + places.right * both[1]) + tail_.right};
+  last_ = {gain * (sub + places.left * both[0]) + fading_ * tail_.left,
+           gain * (sub + places.right * both[1]) + fading_ * tail_.right};
   return last_;
 }
 

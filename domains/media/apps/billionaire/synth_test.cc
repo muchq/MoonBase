@@ -828,7 +828,9 @@ TEST_F(OneVoiceTest, AStrikeWithEveryVoiceBusyDoesNotClick) {
     const float before = LargestStep(out);
     out = {out.back()};
     Use(VoiceMode::kMono);
-    for (int note : {61, 62}) synth.NoteOn(note, 1.0f);
+    // The last of these comes round to the same voice again.
+    const int strikes = std::array{1, 2, 3, 2 * Synth::kVoices + 1}[after % 4];
+    for (int i = 0; i < strikes; ++i) synth.NoteOn(61 + i % 2, 1.0f);
     for (float sample : Render(patch, 0.05f)) out.push_back(sample);
     EXPECT_LT(LargestStep(out), 2.0f * before) << after;  // The new one adds its own.
   }
@@ -841,6 +843,15 @@ TEST_F(OneVoiceTest, SilenceLeavesNothingToFade) {
   synth.Silence();
   synth.NoteOn(60, 1.0f);
   EXPECT_LT(std::abs(synth.Next(patch).left), 1e-3f);
+
+  for (int after = 0; after < 10; ++after) {  // Wherever it is in its cycle.
+    synth.NoteOn(60, 1.0f);
+    Render(patch, 0.1f + 0.0004f * static_cast<float>(after));
+    synth.Silence();
+    for (int note = 48; note <= 48 + Synth::kVoices; ++note) synth.NoteOn(note, 1.0f);
+    EXPECT_LT(std::abs(synth.Next(patch).left), 1e-3f) << after;
+    synth.Silence();
+  }
 }
 
 TEST_F(OneVoiceTest, NothingClicks) {
