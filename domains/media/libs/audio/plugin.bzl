@@ -1,0 +1,118 @@
+"""What synth.bzl and effect.bzl have in common."""
+
+load("@rules_cc//cc:defs.bzl", "cc_test")
+load("@rules_juce//juce:defs.bzl", "juce_plugin")
+load(":macos.bzl", "macos_bundles")
+
+_TESTING = "//domains/media/libs/audio/testing:"
+
+def audio_plugin(name, plugin_code, srcs, hdrs, deps, is_synth, checks):
+    """Declares a plug-in, its bundles, and the checks every plug-in runs.
+
+    Args:
+      name: See synth_plugin, as for the others.
+      plugin_code: Four characters.
+      srcs: Its sources.
+      hdrs: Headers its own tests can use.
+      deps: C++ libraries.
+      is_synth: Whether it makes sound from notes, or else changes what it is given.
+      checks: The file of checks for its kind.
+    """
+    namespace = name.lower()
+    juce_plugin(
+        name = name,
+        srcs = srcs,
+        hdrs = hdrs,
+        bundle_id = "com.muchq." + namespace,
+        is_synth = is_synth,
+        manufacturer = "MuchQ",
+        manufacturer_code = "MchQ",
+        midi_input = is_synth,
+        plugin_code = plugin_code,
+        deps = deps,
+    )
+
+    # Cross-compiled, so that a build of //... on Linux covers them.
+    macos_bundles(
+        name = name + "_macos",
+        srcs = [
+            ":%s_au" % name,
+            ":%s_vst3" % name,
+        ],
+        minimum_os = "26.0",
+    )
+
+    cc_test(
+        name = name + "_checks_test",
+        size = "small",
+        srcs = [
+            _TESTING + "editor_checks.cc",
+            _TESTING + "state_checks.cc",
+            _TESTING + checks,
+        ],
+        # Away from any presets of the person running it.
+        env = {"HOME": "/nonexistent"},
+        linkstatic = True,
+        deps = [
+            ":%s_processor" % name,
+            _TESTING + "plugin",
+            "//domains/media/libs/audio/ui",
+            "@googletest//:gtest_main",
+        ],
+    )
+
+    cc_test(
+        name = name + "_realtime_test",
+        size = "small",
+        srcs = [_TESTING + "realtime_checks.cc"],
+        env = {"HOME": "/nonexistent"},
+        # Counts allocations, including those JUCE makes without operator new.
+        linkopts = [
+            "-Wl,--wrap=malloc",
+            "-Wl,--wrap=calloc",
+            "-Wl,--wrap=realloc",
+        ],
+        linkstatic = True,
+        target_compatible_with = ["@platforms//os:linux"],
+        deps = [
+            _TESTING + "play_head",
+            ":%s_processor" % name,
+            "@googletest//:gtest_main",
+        ],
+    )
+
+    cc_test(
+        name = name + "_bundle_test",
+        size = "small",
+        srcs = [_TESTING + "bundle_checks.cc"],
+        data = [":%s_vst3" % name],
+        env = {
+            "BUNDLE": "$(rootpath :%s_vst3)" % name,
+            "PRODUCT": name,
+        },
+        linkopts = ["-ldl"],
+        # A plug-in links with -z defs, and only an executable carries the
+        # sanitizer runtime. The other tests sanitize the same code.
+        tags = ["no-sanitize"],
+        target_compatible_with = [
+            "@platforms//cpu:x86_64",
+            "@platforms//os:linux",
+        ],
+        deps = ["@googletest//:gtest_main"],
+    )
+
+    cc_test(
+        name = name + "_macos_test",
+        size = "small",
+        srcs = [_TESTING + "macos_checks.cc"],
+        data = [":%s_macos" % name],
+        env = {
+            "BUNDLES": "$(rootpaths :%s_macos)" % name,
+            # As it is in a mangled name.
+            "NAMESPACE": "%d%s" % (len(namespace), namespace),
+            "PRODUCT": name,
+        },
+        # The bundles would be sanitized too, and a plug-in cannot link that way.
+        tags = ["no-sanitize"],
+        deps = ["@googletest//:gtest_main"],
+    )

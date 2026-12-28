@@ -8,7 +8,7 @@
 #include "domains/media/libs/audio/testing/play_head.h"
 
 // The linker sends every call to malloc and its kin through these: see
-// synth.bzl.
+// plugin.bzl.
 namespace {
 thread_local bool counting = false;
 thread_local int allocations = 0;
@@ -76,15 +76,20 @@ TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   host.Play(150.0, 3.0);
   plugin->setPlayHead(&host);
   const auto play = [&] {
+    // For an effect to work on.
+    for (int c = 0; c < 2; ++c)
+      for (int i = 0; i < 512; ++i) audio.setSample(c, i, i % 100 < 50 ? 0.9f : -0.9f);
     EXPECT_EQ(AllocationsIn([&] { plugin->processBlock(audio, midi); }), 0);
     EXPECT_EQ(AllocationsIn([&] { plugin->processBlockBypassed(audio, midi); }), 0);
   };
   play();
-  // The notes between the dumps still land where they should.
-  plugin->reset();
-  plugin->processBlock(audio, midi);
-  EXPECT_EQ(audio.getMagnitude(0, 100), 0.0f);
-  EXPECT_GT(audio.getMagnitude(100, 200), 0.01f);
+  if (plugin->acceptsMidi()) {
+    // The notes between the dumps still land where they should.
+    plugin->reset();
+    plugin->processBlock(audio, midi);
+    EXPECT_EQ(audio.getMagnitude(0, 100), 0.0f);
+    EXPECT_GT(audio.getMagnitude(100, 200), 0.01f);
+  }
 
   for (float setting : {0.0f, 0.5f, 1.0f}) {
     for (auto* parameter : plugin->getParameters()) parameter->setValueNotifyingHost(setting);
