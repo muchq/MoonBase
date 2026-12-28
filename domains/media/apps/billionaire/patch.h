@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "domains/media/libs/audio/dsp/envelope.h"
 #include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/routing/routing.h"
@@ -28,6 +29,8 @@ struct Algorithm {
   std::array<bool, kOperators> heard;
 
   constexpr size_t voices() const { return static_cast<size_t>(std::ranges::count(heard, true)); }
+  // Whether the first operator can be a clean sub, with something else to go over it.
+  constexpr bool has_sub() const { return heard[0] && voices() > 1; }
 };
 
 // Projects store the order: only add to the end.
@@ -43,14 +46,7 @@ inline constexpr std::array<Algorithm, 9> kAlgorithms{{
     {"4>3>2, 1", {{{}, {}, {0, 1}, {0, 0, 1}}}, {1, 1}},
 }};
 
-struct Contour {
-  float attack_s = 0.001f;
-  float decay_s = 0.6f;
-  float sustain = 0.5f;  // 0..1
-  float release_s = 0.3f;
-
-  bool operator==(const Contour&) const = default;
-};
+using Contour = audio::Envelope::Settings;
 
 // From the plainest to the brightest. A half is a sine with nothing below its middle.
 enum class Wave : std::uint8_t { kSine, kHalf, kTriangle, kSaw, kSquare };

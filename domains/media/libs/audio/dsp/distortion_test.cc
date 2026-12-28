@@ -84,6 +84,19 @@ TEST_F(DistortionTest, LittleFoldsBack) {
   EXPECT_LT(folded, 0.02f * Tone(out, kHz, kRate));
 }
 
+// More does of a high note at full tilt. Twice the rate would halve it, for twice the work.
+TEST_F(DistortionTest, AHighNoteAtFullTiltFoldsSomeBack) {
+  constexpr float kHz = 3700.0f;
+  settings = {.amount = 1.0f};
+  const auto out = Render(kHz);
+  float folded = 0.0f;
+  for (int harmonic = 7; harmonic < 20; harmonic += 2) {
+    const float back = std::abs(kRate - kHz * static_cast<float>(harmonic));
+    if (back < kRate / 2.0f) folded = std::max(folded, Tone(out, back, kRate));
+  }
+  EXPECT_LT(folded, 0.05f * Tone(out, kHz, kRate));
+}
+
 TEST_F(DistortionTest, AQuietSoundStartsWithoutAClick) {
   EXPECT_NEAR(Saturator().Next(0.01f), 0.005f, 1e-5f);
   EXPECT_EQ(Saturator().Next(0.0f), 0.0f);

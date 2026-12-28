@@ -43,8 +43,13 @@ float Squared(float value) { return value * value; }
 // How far from the middle full spread puts the notches of each side.
 constexpr float kNotchesApart = 0.4f;
 
-// Where a clean sub ends and the rest begins.
+// Where a clean sub ends and the rest begins: here, or for a higher note as many times
+// its fundamental, which only one of them should have.
 constexpr float kSubTop = 150.0f;
+constexpr float kSubReach = 2.7f;
+
+// One over how far up the envelope is when a note starts to fade out for good.
+constexpr float kFadesFrom = 30.0f;
 
 audio::FilterType TypeOf(FilterChoice choice) {
   switch (choice) {
@@ -57,16 +62,12 @@ audio::FilterType TypeOf(FilterChoice choice) {
   }
 }
 
-audio::Envelope::Settings Settings(const Contour& contour) {
-  return {contour.attack_s, contour.decay_s, contour.sustain, contour.release_s};
-}
-
 Controls::Values Targets(const Patch& patch) {
   const Algorithm& wiring = patch.wiring();
   Controls::Values to{};
   // Those heard together are as loud as one. A clean sub is not one of them.
-  const bool alone = patch.clean_sub && wiring.heard[0];
-  const int together = std::max(static_cast<int>(wiring.voices()) - (alone ? 1 : 0), 1);
+  const bool alone = patch.clean_sub && wiring.has_sub();
+  const size_t together = wiring.voices() - (alone ? 1 : 0);
   for (size_t i = 0; i < kOperators; ++i) {
     to.ratio[i] = patch.operators[i].ratio();
     to.level[i] = patch.operators[i].level;
@@ -90,7 +91,7 @@ Controls::Values Targets(const Patch& patch) {
   to.key_track = patch.key_track;
   to.distortion = patch.distortion;
   to.tone_log2 = std::log2(patch.tone_hz);
-  to.clean_sub = patch.clean_sub ? 1.0f : 0.0f;
+  to.clean_sub = alone ? 1.0f : 0.0f;
   return to;
 }
 
@@ -111,6 +112,7 @@ void Controls::Follow(const Patch& patch, float coefficient) {
 }
 
 void Voice::Start(int note, float velocity, float from, float place) {
+  if (idle() || note != note_) glide_ = from - static_cast<float>(note);
   if (idle()) {
     operators_ = {};
     filter_.Reset();
@@ -123,7 +125,6 @@ void Voice::Start(int note, float velocity, float from, float place) {
   note_ = note;
   held_ = true;
   sounding_ = true;
-  glide_ = from - static_cast<float>(note);
   velocity_ = velocity;
   place_ = place;
   for (Playing& op : operators_) op.envelope.Gate(true);
@@ -157,7 +158,7 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& le
   bool sounding = false;
   for (size_t i = kOperators; i-- > 0;) {
     Playing& op = operators_[i];
-    levels_[i] = op.envelope.Next(Settings(patch.operators[i].contour), sample_rate);
+    levels_[i] = op.envelope.Next(patch.operators[i].contour, sample_rate);
     const float ratio = now.ratio[i] + moved(kRatioDepths[i]) + moved(kFineDepths[i]);
     const float increment = pitch * std::max(ratio, 0.0f);
     const float struck = levels_[i] * softened;
@@ -248,6 +249,7 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& le
   const float distortion = share(now.distortion, &Depths::distortion);
   std::array<float, 2> both{rest, rest};
   const float apart = kNotchesApart * spread;
+  const float above_sub = std::max(kSubTop, kSubReach * pitch * sample_rate);
   const bool wide = now.notched > 1e-4f && std::abs(apart) > 1e-4f;
   if (wide && !wide_) sides_[1] = sides_[0];
   wide_ = wide;
@@ -271,15 +273,18 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& le
       side.distortion.Reset();
     }
     if (now.clean_sub > 1e-4f) {
-      const float above =
-          side.room.Process(sample, {audio::FilterType::kHighPass, FilterSlope::k24, kSubTop, 0.4f},
-                            sample_rate, smoothing);
+      const float above = side.room.Process(
+          sample, {audio::FilterType::kHighPass, FilterSlope::k24, above_sub, 0.4f}, sample_rate,
+          smoothing);
       sample = std::lerp(sample, above, now.clean_sub);
     } else {
       side.room.Reset();
     }
   }
   if (!wide) both[1] = both[0];
+  // All that gain would leave a cut to hear at the end of a release.
+  const float fade = std::clamp(kFadesFrom * (loudest - audio::Envelope::kSilence), 0.0f, 1.0f);
+  for (float& side : both) side *= fade;
 
   const float gain = std::min(now.gain * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
   const Frame places = audio::Pan(1.0f, moving_.Next(place_, smoothing) * spread);

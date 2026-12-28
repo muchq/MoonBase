@@ -68,8 +68,9 @@ Drag LFO 1 or LFO 2 onto a knob. They reach every ratio, fine and level, feedbac
 cutoff, resonance, both drives, tone, the level and the spread, but not the envelopes, glide,
 velocity or key track.
 
-Their shapes are [Moono's](../moono/README.md#sound), five of them random. With a song,
-the same place in it always gets the same levels, so a bounce matches what you heard.
+Their shapes are [Moono's](../moono/README.md#sound), five of them random. With Sync on and
+Run on Free, the same place in a song always gets the same levels, so a bounce matches what
+you heard.
 
 **Run** is what a note does to an LFO: nothing, start its cycle, or start it once, after
 which it stays where that ends. A falling saw that runs once is a dive on every note.

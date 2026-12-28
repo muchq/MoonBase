@@ -458,6 +458,29 @@ TEST_F(SynthTest, EveryNoteStartsTheSame) {
   EXPECT_EQ(Render(patch, 0.3f), first);
 }
 
+// A key struck again while it still slides doesn't leap to where it was going.
+TEST_F(SynthTest, StrikingANoteAgainCarriesOnItsGlide) {
+  Patch patch = plain;
+  patch.operators[0].level = 1.0f;
+  patch.glide_s = 1.0f;
+  synth.NoteOn(36, 1.0f);
+  Render(patch, 0.1f);
+  synth.NoteOff(36);
+  Render(patch, 0.1f);
+  const auto rises = [&] {  // In a tenth of a second.
+    const auto out = Render(patch, 0.1f);
+    int count = 0;
+    for (size_t i = 1; i < out.size(); ++i) count += out[i - 1] < 0.0f && out[i] >= 0.0f;
+    return count;
+  };
+  synth.NoteOn(72, 1.0f);
+  const int before = rises();
+  synth.NoteOn(72, 1.0f);
+  const int after = rises();
+  EXPECT_GE(after, before);
+  EXPECT_LT(after, 3 * before);
+}
+
 TEST_F(SynthTest, TakingOverAVoiceDoesNotClick) {
   Patch patch = plain;
   patch.operators[0].level = 1.0f;
@@ -681,6 +704,82 @@ TEST_F(FilterTest, ASingingFilterStopsWithItsNote) {
   EXPECT_EQ(Sounding(), 0);
 }
 
+// Drive and distortion lift the end of a release until it can be heard.
+TEST_F(FilterTest, ADistortedNoteFadesToNothing) {
+  patch.operators[0].contour.release_s = 0.3f;
+  patch.drive_db = kDeepestDrive;
+  patch.distortion = 1.0f;
+  for (const FilterChoice filter :
+       {FilterChoice::kOff, FilterChoice::kLowPass, FilterChoice::kNotches}) {
+    patch.filter = filter;
+    synth.Silence();
+    synth.NoteOn(45, 1.0f);
+    const float held = Peak(Render(patch, 0.2f));
+    synth.NoteOff(45);
+    std::vector<float> out;
+    while (Sounding() > 0) out.push_back(synth.Next(patch).left);
+    EXPECT_LT(Peak({out.end() - 50, out.end()}), 0.003f * held) << static_cast<int>(filter);
+    // But not before its time.
+    EXPECT_GT(Peak({out.begin() + 4800, out.begin() + 5800}), 0.1f * held);
+  }
+}
+
+// What was one side becomes two, and the new one has the old one's past.
+TEST_F(FilterTest, OpeningTheSpreadUnderNotchesClicksOnNeitherSide) {
+  patch.filter = FilterChoice::kNotches;
+  patch.operators[0].wave = Wave::kSine;
+  patch.distortion = 0.2f;
+  patch.algorithm = Named("4, 3, 2, 1");
+  patch.operators[1] = patch.operators[0];
+  patch.clean_sub = true;
+  Patch moved = patch;
+  moved.spread = 1.0f;
+  for (const auto side : {&Frame::left, &Frame::right}) {
+    for (int after = 0; after < 10; ++after) {
+      synth.Silence();
+      synth.NoteOn(45, 1.0f);
+      auto out = Render(patch, 0.2f + 0.0009f * static_cast<float>(after), side);
+      const float before = LargestStep({out.end() - 4800, out.end()});
+      out = {out.back()};
+      for (float sample : Render(moved, 0.2f, side)) out.push_back(sample);
+      const float settled = LargestStep({out.end() - 4800, out.end()});
+      EXPECT_LT(LargestStep(out), 1.3f * std::max(before, settled)) << after;
+    }
+  }
+}
+
+TEST_F(FilterTest, AFreeVoiceKeepsNothingInWhatItGoesThrough) {
+  patch.algorithm = Named("4, 3, 2, 1");
+  patch.operators[1] = patch.operators[0];
+  patch.distortion = 0.6f;
+  patch.spread = 1.0f;
+  patch.clean_sub = true;
+  for (const FilterChoice filter : {FilterChoice::kLowPass, FilterChoice::kNotches}) {
+    patch.filter = filter;
+    synth.Prepare(kRate);
+    synth.NoteOn(45, 1.0f);
+    const auto first = Render(patch, 0.1f, &Frame::right);
+    synth.NoteOff(45);
+    Render(patch, 0.1f);
+    ASSERT_EQ(Sounding(), 0);
+    synth.NoteOn(45, 1.0f);
+    EXPECT_EQ(Render(patch, 0.1f, &Frame::right), first) << static_cast<int>(filter);
+  }
+}
+
+// The first operator is then all there is, and a filter that did nothing would look broken.
+TEST_F(FilterTest, ACleanSubWithNothingElseHeardIsFilteredLikeAnyOther) {
+  patch.filter = FilterChoice::kLowPass;
+  patch.cutoff_hz = 300.0f;
+  patch.distortion = 0.5f;
+  synth.NoteOn(45, 1.0f);
+  const auto without = Render(patch, 0.1f);
+  patch.clean_sub = true;
+  synth.Prepare(kRate);
+  synth.NoteOn(45, 1.0f);
+  EXPECT_EQ(Render(patch, 0.1f), without);
+}
+
 TEST_F(FilterTest, DrivingItHardIsAboutAsLoud) {
   patch.filter = FilterChoice::kLowPass;
   patch.cutoff_hz = 5000.0f;
@@ -760,6 +859,27 @@ TEST_F(FilterTest, ACleanSubKeepsItsLevelAndItsShape) {
   EXPECT_GT(At(patch, 9.0f * Hz(33)), 0.02f * sub);
 }
 
+// Two of nearly the same pitch would beat, and the floor would come and go.
+TEST_F(FilterTest, TheRestLeavesTheFundamentalToACleanSubHoweverHighTheNote) {
+  patch.algorithm = Named("4, 3, 2, 1");
+  patch.operators[1] = patch.operators[0];
+  patch.operators[0].wave = Wave::kSine;
+  patch.distortion = 0.6f;
+  patch.clean_sub = true;
+  for (int note : {33, 45, 57}) {
+    const auto fundamental = [&] {
+      synth.Prepare(kRate);
+      synth.NoteOn(note, 1.0f);
+      Render(patch, 0.2f);
+      return At(patch, Hz(static_cast<float>(note)));
+    };
+    patch.operators[0].level = 1.0f;
+    const float sub = fundamental();
+    patch.operators[0].level = 0.0f;
+    EXPECT_LT(fundamental(), 0.15f * sub) << note;
+  }
+}
+
 TEST_F(FilterTest, WhatACleanSubLeavesIsAsLoudAsWithoutIt) {
   const float hz = 9.0f * Hz(33);
   synth.NoteOn(33, 1.0f);
@@ -810,6 +930,32 @@ TEST_F(SynthTest, AnLfoThatRunsWithTheNoteStartsEachTheSame) {
   EXPECT_GT(starts(LfoRun::kFree), 1.5f);
   EXPECT_LT(starts(LfoRun::kNote), 1.02f);
   EXPECT_LT(starts(LfoRun::kOnce), 1.02f);
+}
+
+TEST_F(SynthTest, ASyncedLfoOutranksTheSongOnlyWhenANoteRunsIt) {
+  for (size_t lfo = 0; lfo < kSources.size(); ++lfo) {
+    for (const LfoRun run : {LfoRun::kFree, LfoRun::kNote, LfoRun::kOnce}) {
+      Patch patch = plain;
+      patch.operators[0].level = 0.6f;
+      (lfo == 0 ? patch.lfo_1 : patch.lfo_2).level_1 = 0.4f;
+      patch.swings[lfo] = {.hz = 7.0f, .shape = LfoShape::kSawDown, .run = run};
+      patch.swings[lfo].sync = 3;  // A bar.
+      const auto starts = [&](double position) {
+        synth.Prepare(kRate);
+        synth.Follow({.bpm = 120.0, .position = position}, patch);
+        synth.NoteOn(57, 1.0f);
+        Render(patch, 0.05f);
+        return Peak(Render(patch, 0.05f));
+      };
+      const float early = starts(0.0);
+      const float late = starts(3.5);
+      if (run == LfoRun::kFree) {
+        EXPECT_GT(early, 2.0f * late) << lfo;
+      } else {
+        EXPECT_NEAR(late / early, 1.0f, 0.02f) << lfo << " " << static_cast<int>(run);
+      }
+    }
+  }
 }
 
 TEST_F(SynthTest, AnLfoThatRunsOnceHolds) {
