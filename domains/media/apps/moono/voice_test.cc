@@ -252,7 +252,9 @@ TEST_F(RetriggerTest, ANoteTooShortToSoundStillLetsTheLastOneFade) {
     voice.Silence();
     voice.NoteOn(33, 1.0f);
     auto out = Render(patch, 3.5f);
-    while (std::abs(out.back()) < 0.3f) out.push_back(voice.Next(patch));
+    // Cut it off where it is loud, which it is somewhere in each cycle.
+    for (int i = 0; i < 1000 && std::abs(out.back()) < 0.3f; ++i) out.push_back(voice.Next(patch));
+    ASSERT_GE(std::abs(out.back()), 0.3f);
     voice.NoteOff(33);
     voice.NoteOn(35, 1.0f, false, true);
     std::vector<float> tail{out.back()};
