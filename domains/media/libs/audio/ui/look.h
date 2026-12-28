@@ -9,6 +9,7 @@
 
 #include "domains/media/libs/audio/ui/AudioAssets.h"
 #include "domains/media/libs/audio/ui/surface.h"
+#include "domains/media/libs/audio/ui/texture.h"
 
 // The visual language, shared with TippyCasts' Deep Space in Light. Moono's
 // README.md has the rules. Every edge lands on the grid. A plug-in adds colours
@@ -39,6 +40,9 @@ struct Theme {
   std::vector<juce::Colour> planets = {};
   // The light from under a key. If clear, nothing has any.
   juce::Colour glow = {};
+  // How those two are drawn: see texture.h.
+  juce::Colour (*planet)(juce::Colour, juce::Point<float>) = Planet;
+  juce::Colour (*cloud)(juce::Colour, juce::Point<float>) = Cloud;
 };
 
 inline const Theme kDay{
@@ -74,25 +78,26 @@ inline const Theme kNight{
                 juce::Colour(0xffffc53a), juce::Colour(0xffc9d6ff)},
     .glow = juce::Colour(0xffff3fc8),
 };
-// Night by a full moon.
-inline const Theme kMoonlight{
-    .ink = juce::Colour(0xfff2fbf7),
-    .muted = juce::Colour(0xffa9cbc6),
-    .track = juce::Colour(0xff24504f),
-    .blue = juce::Colour(0xffffe6a3),
-    .name = juce::Colour(0xff04181c),
-    .menu = juce::Colour(0xff0a2a2f),
-    .edge = juce::Colour(0xff000000),
-    .panel = juce::Colour(0x99041a20),
-    .card = juce::Colour(0xd4062329),
-    .well = juce::Colour(0x66020f12),
-    .key = juce::Colour(0xff0b3a44),
-    .key_down = juce::Colour(0xff06262d),
-    .knob = juce::Colour(0xff2b5f63),
-    .planets = {juce::Colour(0xffff4a5c), juce::Colour(0xffffc020), juce::Colour(0xff58d66a),
-                juce::Colour(0xff3388ff), juce::Colour(0xffc070ff), juce::Colour(0xffa87c48),
-                juce::Colour(0xff10e0e0), juce::Colour(0xffdfe8ea)},
-    .glow = juce::Colour(0xff2fd6c8),
+// A control panel left out in the rain.
+inline const Theme kRust{
+    .ink = juce::Colour(0xfff6ecd2),
+    .muted = juce::Colour(0xffe2d8ba),
+    .track = juce::Colour(0xff23261f),
+    .blue = juce::Colour(0xffffb12e),
+    .name = juce::Colour(0xff1a1208),
+    .menu = juce::Colour(0xff2f342b),
+    .edge = juce::Colour(0xff0c0a07),
+    .panel = juce::Colours::transparentBlack,
+    .card = juce::Colour(0xff3d463b),
+    .well = juce::Colour(0xff1c1d18),
+    .key = juce::Colour(0xff2b2a26),
+    .key_down = juce::Colour(0xff1a1916),
+    .knob = juce::Colour(0xff5a5a50),
+    .planets = {juce::Colour(0xffd2402f), juce::Colour(0xffe0a62c), juce::Colour(0xff64964a),
+                juce::Colour(0xff4478b0), juce::Colour(0xff96609a), juce::Colour(0xff805036),
+                juce::Colour(0xff2fb59a), juce::Colour(0xffd8ccb0)},
+    .planet = Bakelite,
+    .cloud = Steel,
 };
 
 inline constexpr int kGrid = 8;    // Every edge lands on a multiple of this.

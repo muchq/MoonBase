@@ -1,5 +1,5 @@
-#ifndef DOMAINS_MEDIA_APPS_FULLMOON_PATCH_H
-#define DOMAINS_MEDIA_APPS_FULLMOON_PATCH_H
+#ifndef DOMAINS_MEDIA_APPS_BILLIONAIRE_PATCH_H
+#define DOMAINS_MEDIA_APPS_BILLIONAIRE_PATCH_H
 
 #include <algorithm>
 #include <array>
@@ -10,8 +10,8 @@
 #include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/routing/routing.h"
 
-// What a Fullmoon sound is made of, and what can move what.
-namespace fullmoon {
+// What a Billionaire sound is made of, and what can move what.
+namespace billionaire {
 
 using audio::FilterSlope;
 using audio::LfoRun;
@@ -292,6 +292,6 @@ inline constexpr std::array<Route, 21> kRoutes{{
     {id::kSpread, "Spread", &Depths::spread, 1.0f, {"lfo_spread", "lfo_2_spread"}, {0.3f, 0.3f}},
 }};
 
-}  // namespace fullmoon
+}  // namespace billionaire
 
 #endif

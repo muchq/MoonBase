@@ -1,13 +1,13 @@
-#include "domains/media/apps/fullmoon/synth.h"
+#include "domains/media/apps/billionaire/synth.h"
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
 #include <numbers>
 
-#include "domains/media/apps/fullmoon/waves.h"
+#include "domains/media/apps/billionaire/waves.h"
 
-namespace fullmoon {
+namespace billionaire {
 namespace {
 
 using audio::Approach;
@@ -361,4 +361,4 @@ float Shape(const Patch& patch, float cycles) {
   return sum;
 }
 
-}  // namespace fullmoon
+}  // namespace billionaire

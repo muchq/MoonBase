@@ -1,5 +1,5 @@
-#ifndef DOMAINS_MEDIA_APPS_FULLMOON_PARAMETERS_H
-#define DOMAINS_MEDIA_APPS_FULLMOON_PARAMETERS_H
+#ifndef DOMAINS_MEDIA_APPS_BILLIONAIRE_PARAMETERS_H
+#define DOMAINS_MEDIA_APPS_BILLIONAIRE_PARAMETERS_H
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -8,10 +8,10 @@
 #include <utility>
 #include <vector>
 
-#include "domains/media/apps/fullmoon/patch.h"
+#include "domains/media/apps/billionaire/patch.h"
 #include "domains/media/libs/audio/plugin/depths.h"
 
-namespace fullmoon {
+namespace billionaire {
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
 
@@ -40,6 +40,6 @@ class PatchReader {
   audio::DepthReader<kSources, kRoutes> depths_;
 };
 
-}  // namespace fullmoon
+}  // namespace billionaire
 
 #endif

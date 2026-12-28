@@ -46,11 +46,15 @@ struct RouteView {
   std::vector<float> starts;
 };
 
+// Cut into the surface.
+void DrawText(juce::Graphics& g, const look::Theme& theme, const juce::String& text,
+              juce::Colour colour, juce::Rectangle<int> area, juce::Justification justification);
+
 // A name, a control and its reading, stacked.
 class Control : public juce::Component {
  public:
   explicit Control(juce::RangedAudioParameter& parameter)
-      : parameter_(parameter), label_(parameter.getName(32)) {}
+      : Control(parameter, parameter.getName(32)) {}
 
   // Leaves the card's title out of the name: it is on the card already.
   void ShortenUnder(const juce::String& title) {
@@ -60,6 +64,9 @@ class Control : public juce::Component {
   void paint(juce::Graphics& g) final;
 
  protected:
+  Control(juce::RangedAudioParameter& parameter, const juce::String& label)
+      : parameter_(parameter), label_(label) {}
+
   virtual void DrawReading(juce::Graphics& g, juce::Rectangle<int> area);
 
   juce::Rectangle<int> Body() const { return getLocalBounds().reduced(0, kTextRow); }

@@ -5,14 +5,14 @@
 #include <set>
 #include <vector>
 
-#include "domains/media/apps/fullmoon/factory_sounds.h"
-#include "domains/media/apps/fullmoon/parameters.h"
+#include "domains/media/apps/billionaire/factory_sounds.h"
+#include "domains/media/apps/billionaire/parameters.h"
 #include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/presets/presets.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
 #include "domains/media/libs/audio/testing/signal.h"
 
-namespace fullmoon {
+namespace billionaire {
 namespace {
 
 using ProcessorTest = audio::testing::PluginTest;
@@ -29,7 +29,7 @@ class ParametersTest : public ::testing::Test {
  protected:
   const juce::ScopedJuceInitialiser_GUI juce_;
   juce::AudioProcessorGraph host;
-  juce::AudioProcessorValueTreeState state{host, nullptr, "Fullmoon", CreateParameters()};
+  juce::AudioProcessorValueTreeState state{host, nullptr, "Billionaire", CreateParameters()};
   const PatchReader reader{state};
 };
 
@@ -100,7 +100,7 @@ class SoundsTest : public ProcessorTest {
   }
 
   juce::AudioProcessorGraph host;
-  juce::AudioProcessorValueTreeState state{host, nullptr, "Fullmoon", CreateParameters()};
+  juce::AudioProcessorValueTreeState state{host, nullptr, "Billionaire", CreateParameters()};
   audio::Presets presets{state, FactorySounds(), juce::File("/nonexistent")};
 };
 
@@ -224,4 +224,4 @@ TEST_F(SoundsTest, ASyncedLfoHasARateToGoBackTo) {
 }
 
 }  // namespace
-}  // namespace fullmoon
+}  // namespace billionaire

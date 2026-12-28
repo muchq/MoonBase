@@ -1,4 +1,4 @@
-#include "domains/media/apps/fullmoon/editor.h"
+#include "domains/media/apps/billionaire/editor.h"
 
 #include <algorithm>
 #include <array>
@@ -7,13 +7,13 @@
 #include <memory>
 #include <utility>
 
-#include "domains/media/apps/fullmoon/patch.h"
-#include "domains/media/apps/fullmoon/waves.h"
+#include "domains/media/apps/billionaire/envelope_curve.h"
+#include "domains/media/apps/billionaire/patch.h"
+#include "domains/media/apps/billionaire/waves.h"
 #include "domains/media/libs/audio/dsp/notches.h"
 #include "domains/media/libs/audio/ui/editor.h"
-#include "domains/media/libs/audio/ui/space.h"
 
-namespace fullmoon {
+namespace billionaire {
 namespace {
 
 using audio::Dropdown;
@@ -66,7 +66,7 @@ std::vector<Sketch> Shapes() {
 
 // Here first, for the base below to draw with.
 struct HoldsArt {
-  const juce::SharedResourcePointer<audio::Moonlight> art_;
+  const juce::SharedResourcePointer<Art> art_;
 };
 
 class Editor final : private HoldsArt, public audio::Editor {
@@ -75,23 +75,28 @@ class Editor final : private HoldsArt, public audio::Editor {
       : audio::Editor({
             .state = state,
             .presets = presets,
-            .backdrop = art_->nebula,
-            .window_height = 20 * kGrid,
+            .backdrop = art_->panel,
+            .window_height = 30 * kGrid,
+            .invitation = "Click an operator to edit it. ",
             // In the order of kSources.
-            .sources = {{kSources[0].name, art_->lfo, art_->lfo, SourceView::Mark::kCircle, true},
+            .sources = {{kSources[0].name, art_->lfo, art_->lfo_text, SourceView::Mark::kCircle,
+                         true},
                         {kSources[1].name, art_->second_lfo, art_->second_lfo,
                          SourceView::Mark::kDiamond, true}},
             .routes = audio::ViewsOf<kRoutes>([](const Route& route) {
               return route.depth == &Depths::cutoff_octaves || route.depth == &Depths::tone_octaves;
             }),
         }),
-        scene_(CreateScene(state, light, *art_)),
+        scene_(CreateScene(state, light, *art_,
+                           {.on_pick = [this](size_t i) { ShowPage(i); },
+                            .on_hint = [this](const juce::String& text) { Hint(text); }})),
         filter_(*state.getParameter(id::kFilterType), [this](float type) {
           for (const char* id : {id::kCutoff, id::kResonance, id::kDrive, id::kKeyTrack})
             KnobFor(id).SetUnused(juce::roundToInt(type) == 0 ? "Filter off" : "");
         }) {
-    AddRow(OperatorCard(0), OperatorCard(1));
-    AddRow(OperatorCard(2), OperatorCard(3));
+    std::vector<std::unique_ptr<audio::Section>> operators;
+    for (size_t i = 0; i < kOperators; ++i) operators.push_back(OperatorCard(state, i));
+    AddPages(std::move(operators));
     std::vector<Sketch> algorithms;
     for (const Algorithm& algorithm : kAlgorithms) algorithms.push_back(Joined(algorithm));
     Controls wiring;
@@ -138,15 +143,17 @@ class Editor final : private HoldsArt, public audio::Editor {
     return first;
   }
 
-  std::unique_ptr<audio::Section> OperatorCard(size_t i) {
+  std::unique_ptr<audio::Section> OperatorCard(juce::AudioProcessorValueTreeState& state,
+                                               size_t i) {
     const auto& ids = id::kOperator[i];
     Controls controls;
     controls.push_back(Drop(ids.wave, Dropdown::kWidth, Shapes()));
     controls = Joining(std::move(controls), Knobs({ids.coarse, ids.fine, ids.level}));
-    return Across(
-        2, Titled("Op " + juce::String(i + 1),
-                  Joining(std::move(controls),
-                          Knobs({ids.attack, ids.decay, ids.sustain, ids.release}, kNarrow))));
+    controls = Joining(std::move(controls),
+                       Knobs({ids.attack, ids.decay, ids.sustain, ids.release}, kNarrow));
+    controls.push_back(
+        std::make_unique<EnvelopeCurve>(state, ids, 72 * kGrid, audio::look::kRust.planets[i]));
+    return Across(4, Titled("Op " + juce::String(i + 1), std::move(controls)));
   }
 
   const std::unique_ptr<juce::Component> scene_;
@@ -161,4 +168,4 @@ std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(juce::AudioProcessorVal
   return std::make_unique<Editor>(state, presets, light);
 }
 
-}  // namespace fullmoon
+}  // namespace billionaire

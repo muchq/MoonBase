@@ -33,17 +33,6 @@ struct NightSpace final : Space {
   NightSpace();
 };
 
-// A nebula in the colours of one night by a full moon, for the synths with a scene of
-// their own to put in it.
-struct Moonlight {
-  Moonlight();
-
-  juce::Colour lfo;
-  juce::Colour second_lfo;
-  juce::Colour mist;
-  look::Backdrop nebula;
-};
-
 // Where the moons are, written as the sound plays. One stands for each voice.
 struct Moons {
   static constexpr int kMost = 8;

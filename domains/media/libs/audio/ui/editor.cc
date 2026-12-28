@@ -27,6 +27,7 @@ Editor::Editor(Setup setup)
       state_(setup.state),
       backdrop_(setup.backdrop),
       window_height_(setup.window_height),
+      invitation_(setup.invitation),
       sources_(Numbered(std::move(setup.sources))),
       routes_(std::move(setup.routes)),
       look_(backdrop_.theme()),
@@ -79,7 +80,7 @@ void Editor::resized() {
   window_->setBounds(kMargin, kWindowTop, getWidth() - 2 * kMargin, window_height_);
   hint_.setBounds(
       getLocalBounds().withTrimmedBottom(kGrid).removeFromBottom(kTextRow).reduced(kMargin, 0));
-  look::Backdrop::Layout layout{getLocalBounds(), window_->getBounds(), {}};
+  look::Backdrop::Layout layout{getLocalBounds(), window_->getBounds(), {}, presets_.getBounds()};
   for (const auto& row : rows_)
     for (const auto& section : row) layout.cards.push_back(section->getBounds());
   panel_ = backdrop_.Panel(layout);
@@ -163,7 +164,7 @@ std::unique_ptr<Section> Editor::Moving(size_t source, Controls controls) {
   handle->on_drag = [this](const SourceView& from, const juce::MouseEvent& event, bool dropped) {
     const auto at = event.getEventRelativeTo(this).getPosition();
     for (Knob* knob : knobs_) {
-      if (!knob->routable()) continue;
+      if (!knob->routable() || !knob->getParentComponent()->isVisible()) continue;
       const bool over = getLocalArea(knob, knob->getLocalBounds()).contains(at);
       knob->Offer(dropped ? nullptr : &from, over);
       if (over && dropped) knob->Connect(from);
@@ -183,18 +184,37 @@ std::unique_ptr<Section> Editor::Moving(size_t source, Controls controls) {
 }
 
 void Editor::Add(Row row) {
-  for (auto& section : row) {
-    addAndMakeVisible(*section);
-    section->setTopLeftPosition(kMargin, bottom_);
-    const auto& planets = look_.theme().planets;
-    if (planets.empty()) continue;
-    const auto planet = section->handle() != nullptr ? section->handle()->source().colour
-                                                     : planets[titled_++ % planets.size()];
-    for (auto* child : section->getChildren())
-      if (auto* const knob = dynamic_cast<Knob*>(child)) knob->SetPlanet(planet);
-  }
+  for (auto& section : row) Show(*section);
   rows_.push_back(std::move(row));
   bottom_ += kSectionHeight + kMargin;
+}
+
+void Editor::Show(Section& section) {
+  addAndMakeVisible(section);
+  section.setTopLeftPosition(kMargin, bottom_);
+  const auto& planets = look_.theme().planets;
+  if (planets.empty()) return;
+  const auto planet = section.handle() != nullptr ? section.handle()->source().colour
+                                                  : planets[titled_++ % planets.size()];
+  for (auto* child : section.getChildren())
+    if (auto* const knob = dynamic_cast<Knob*>(child)) knob->SetPlanet(planet);
+}
+
+void Editor::AddPages(std::vector<std::unique_ptr<Section>> pages) {
+  for (auto& page : pages) Show(*page);
+  paged_ = rows_.size();
+  Row first;
+  first.push_back(std::move(pages.front()));
+  pages.erase(pages.begin());
+  more_pages_ = std::move(pages);
+  rows_.push_back(std::move(first));
+  bottom_ += kSectionHeight + kMargin;
+  ShowPage(0);
+}
+
+void Editor::ShowPage(size_t page) {
+  rows_[paged_].front()->setVisible(page == 0);
+  for (size_t i = 0; i < more_pages_.size(); ++i) more_pages_[i]->setVisible(page == i + 1);
 }
 
 void Editor::Finish(juce::Component& window) {
@@ -233,16 +253,23 @@ void Editor::Finish(juce::Component& window) {
     section.setTopLeftPosition(start, section.getY());
     section.Widen(next - kMargin - start);
   });
+  for (auto& page : more_pages_) {
+    const auto& first = *rows_[paged_].front();
+    jassert(page->getWidth() <= first.getWidth());
+    page->setTopLeftPosition(first.getPosition());
+    page->Widen(first.getWidth());
+  }
   setSize(width, bottom_ - kMargin + kGrid + kTextRow + kGrid);
 }
 
 void Editor::Hint(const juce::String& text) {
   juce::StringArray names;
   for (const auto& source : sources_) names.add(source.name);
-  const auto rest = names.isEmpty() ? juce::String()
-                                    : "Drag " + names.joinIntoString(", ", 0, names.size() - 1) +
-                                          (names.size() > 1 ? " or " : "") +
-                                          names[names.size() - 1] + " onto a knob to move it";
+  const auto rest =
+      invitation_ + (names.isEmpty() ? juce::String()
+                                     : "Drag " + names.joinIntoString(", ", 0, names.size() - 1) +
+                                           (names.size() > 1 ? " or " : "") +
+                                           names[names.size() - 1] + " onto a knob to move it");
   hint_.setText(text.isNotEmpty() ? text : rest, juce::dontSendNotification);
 }
 

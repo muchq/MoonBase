@@ -202,7 +202,8 @@ TEST_F(EditorTest, EverythingSitsOnTheGrid) {
     EXPECT_FALSE(bounds.isEmpty()) << component->getComponentID();
     EXPECT_TRUE(editor->getLocalBounds().contains(bounds)) << component->getComponentID();
     for (auto* sibling : component->getParentComponent()->getChildren())
-      EXPECT_TRUE(sibling == component || !sibling->getBounds().intersects(component->getBounds()))
+      EXPECT_TRUE(sibling == component || !sibling->isVisible() || !component->isVisible() ||
+                  !sibling->getBounds().intersects(component->getBounds()))
           << component->getComponentID() << " overlaps " << sibling->getComponentID();
   }
 }

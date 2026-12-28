@@ -43,17 +43,6 @@ void DrawMark(juce::Graphics& g, const look::Theme& theme, const SourceView& sou
   g.strokePath(mark, rim);
 }
 
-void DrawText(juce::Graphics& g, const look::Theme& theme, const juce::String& text,
-              juce::Colour colour, juce::Rectangle<int> area, juce::Justification justification) {
-  g.setFont(look::Type());
-  if (colour != theme.name) {  // Cut into the surface.
-    g.setColour(theme.edge.withAlpha(0.8f));
-    g.drawText(text, area.toFloat().translated(0.5f, 0.8f), justification, false);
-  }
-  g.setColour(colour);
-  g.drawText(text, area, justification, false);
-}
-
 // Lines through points in a unit square, drawn at a button's middle.
 void DrawSketch(juce::Graphics& g, juce::Rectangle<int> area, juce::Path path) {
   const auto box = area.toFloat().withSizeKeepingCentre(3.0f * kGrid, 2.0f * kGrid);
@@ -64,6 +53,17 @@ void DrawSketch(juce::Graphics& g, juce::Rectangle<int> area, juce::Path path) {
 }
 
 }  // namespace
+
+void DrawText(juce::Graphics& g, const look::Theme& theme, const juce::String& text,
+              juce::Colour colour, juce::Rectangle<int> area, juce::Justification justification) {
+  g.setFont(look::Type());
+  if (colour != theme.name) {  // Cut into the surface.
+    g.setColour(theme.edge.withAlpha(0.8f));
+    g.drawText(text, area.toFloat().translated(0.5f, 0.8f), justification, false);
+  }
+  g.setColour(colour);
+  g.drawText(text, area, justification, false);
+}
 
 void Control::paint(juce::Graphics& g) {
   const look::Theme& theme = look::ThemeOf(*this);

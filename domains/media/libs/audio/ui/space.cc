@@ -235,17 +235,6 @@ class Scene final : public juce::Component, private juce::Timer {
   std::pair<float, std::uint32_t> seen_moons_{moons_.phase, moons_.out};
 };
 
-// The same picture, from shadow to light in other colours.
-juce::Image Recoloured(juce::Image picture, const juce::ColourGradient& colours) {
-  juce::Image::BitmapData pixels(picture, juce::Image::BitmapData::readWrite);
-  for (int y = 0; y < pixels.height; ++y)
-    for (int x = 0; x < pixels.width; ++x)
-      pixels.setPixelColour(x, y,
-                            colours.getColourAtPosition(static_cast<double>(
-                                pixels.getPixelColour(x, y).getPerceivedBrightness())));
-  return picture;
-}
-
 juce::Image LoadPlanet() {
   const auto whole = Load(SpaceAssets::data_SpacePlanet_png, SpaceAssets::data_SpacePlanet_pngSize);
   // Halved, since drawing it at a tenth of its size would skip pixels.
@@ -284,17 +273,6 @@ NightSpace::NightSpace()
                                      SpaceAssets::data_SpaceNight_jpgSize);
                        }},
             .planet = LoadPlanet()} {}
-
-Moonlight::Moonlight()
-    : lfo(0xffffa8dc), second_lfo(0xff9fdcff), mist(0x66bff2e6), nebula(look::kMoonlight, [] {
-        juce::ColourGradient colours(juce::Colour(0xff020c12), 0.0f, 0.0f, juce::Colour(0xfffff1c9),
-                                     1.0f, 0.0f, false);
-        colours.addColour(0.25, juce::Colour(0xff06323f));
-        colours.addColour(0.5, juce::Colour(0xff157a80));
-        colours.addColour(0.75, juce::Colour(0xff7fd0bb));
-        return Recoloured(
-            Load(SpaceAssets::data_SpaceNight_jpg, SpaceAssets::data_SpaceNight_jpgSize), colours);
-      }) {}
 
 std::unique_ptr<juce::Component> CreateSpaceScene(juce::AudioProcessorValueTreeState& state,
                                                   const Moons& moons, const Space& space) {

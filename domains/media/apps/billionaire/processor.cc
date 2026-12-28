@@ -2,19 +2,19 @@
 
 #include <algorithm>
 
-#include "domains/media/apps/fullmoon/editor.h"
-#include "domains/media/apps/fullmoon/factory_sounds.h"
-#include "domains/media/apps/fullmoon/parameters.h"
-#include "domains/media/apps/fullmoon/scene.h"
-#include "domains/media/apps/fullmoon/synth.h"
+#include "domains/media/apps/billionaire/editor.h"
+#include "domains/media/apps/billionaire/factory_sounds.h"
+#include "domains/media/apps/billionaire/parameters.h"
+#include "domains/media/apps/billionaire/scene.h"
+#include "domains/media/apps/billionaire/synth.h"
 #include "domains/media/libs/audio/plugin/instrument.h"
 
-namespace fullmoon {
+namespace billionaire {
 namespace {
 
 class Processor final : public audio::Instrument {
  public:
-  Processor() : Instrument("Fullmoon", CreateParameters(), FactorySounds()) {}
+  Processor() : Instrument("Billionaire", CreateParameters(), FactorySounds()) {}
 
   // Whatever is heard and rings longest.
   double getTailLengthSeconds() const override {
@@ -72,6 +72,6 @@ class Processor final : public audio::Instrument {
 };
 
 }  // namespace
-}  // namespace fullmoon
+}  // namespace billionaire
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new fullmoon::Processor; }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new billionaire::Processor; }

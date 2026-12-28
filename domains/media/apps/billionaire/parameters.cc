@@ -1,12 +1,12 @@
-#include "domains/media/apps/fullmoon/parameters.h"
+#include "domains/media/apps/billionaire/parameters.h"
 
 #include <algorithm>
 
-#include "domains/media/apps/fullmoon/synth.h"
+#include "domains/media/apps/billionaire/synth.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/plugin/parameters.h"
 
-namespace fullmoon {
+namespace billionaire {
 namespace {
 
 // Which harmonic. The lowest is half of the first.
@@ -176,4 +176,4 @@ Patch PatchReader::Read() const {
   return patch;
 }
 
-}  // namespace fullmoon
+}  // namespace billionaire

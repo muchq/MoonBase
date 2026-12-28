@@ -32,6 +32,7 @@ class Editor : public juce::AudioProcessorEditor {
     Presets& presets;
     look::Backdrop& backdrop;
     int window_height;
+    juce::String invitation = {};  // What the picture offers the mouse, if anything.
     std::vector<SourceView> sources;
     std::vector<RouteView> routes;
   };
@@ -66,21 +67,30 @@ class Editor : public juce::AudioProcessorEditor {
     Add(std::move(row));
   }
 
+  // A row of its own that shows one of these at a time, the first to begin with. The
+  // first must be as wide as any.
+  void AddPages(std::vector<std::unique_ptr<Section>> pages);
+  void ShowPage(size_t page);
+
+  // Says what the mouse is over, or with nothing to say, how to begin.
+  void Hint(const juce::String& text);
+
   // Sets where everything goes, and shows `window`, the picture, which must outlive this.
   void Finish(juce::Component& window);
 
  private:
   using Row = std::vector<std::unique_ptr<Section>>;
   void Add(Row row);
+  // Below what is there, with its knobs in the next colour.
+  void Show(Section& section);
   // The light from under what is lit, on the panel round it.
   void DrawLights(juce::Graphics& g);
-  // Says what the mouse is over, or with nothing to say, how to begin.
-  void Hint(const juce::String& text);
 
   juce::AudioProcessorValueTreeState& state_;
   look::Backdrop& backdrop_;
   juce::Component* window_ = nullptr;
   const int window_height_;
+  const juce::String invitation_;
   const std::vector<SourceView> sources_;
   const std::vector<RouteView> routes_;
   look::LookAndFeel look_;
@@ -92,6 +102,8 @@ class Editor : public juce::AudioProcessorEditor {
   std::vector<std::unique_ptr<juce::ParameterAttachment>> syncs_;  // One for each LFO.
   std::unique_ptr<juce::ParameterAttachment> unison_;
   std::vector<Row> rows_;
+  Row more_pages_;  // Under the only section of row `paged_`.
+  size_t paged_ = 0;
   size_t titled_ = 0;  // Sections without a source.
   int bottom_;         // Below the last row.
 };

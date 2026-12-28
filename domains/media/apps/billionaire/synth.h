@@ -1,10 +1,10 @@
-#ifndef DOMAINS_MEDIA_APPS_FULLMOON_SYNTH_H
-#define DOMAINS_MEDIA_APPS_FULLMOON_SYNTH_H
+#ifndef DOMAINS_MEDIA_APPS_BILLIONAIRE_SYNTH_H
+#define DOMAINS_MEDIA_APPS_BILLIONAIRE_SYNTH_H
 
 #include <array>
 #include <cstdint>
 
-#include "domains/media/apps/fullmoon/patch.h"
+#include "domains/media/apps/billionaire/patch.h"
 #include "domains/media/libs/audio/dsp/distortion.h"
 #include "domains/media/libs/audio/dsp/envelope.h"
 #include "domains/media/libs/audio/dsp/filter.h"
@@ -19,7 +19,7 @@
 
 // The synth engine. No JUCE, no allocation and no locks, so any of it can run on
 // the audio thread.
-namespace fullmoon {
+namespace billionaire {
 
 using audio::Frame;
 
@@ -145,6 +145,6 @@ float Passed(const Patch& patch, float hz);
 // the top and nothing moving it. For drawing.
 float Shape(const Patch& patch, float cycles);
 
-}  // namespace fullmoon
+}  // namespace billionaire
 
 #endif

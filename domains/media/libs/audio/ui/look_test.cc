@@ -24,11 +24,11 @@ class ThemeTest : public LookTest, public ::testing::WithParamInterface<const lo
   const juce::Colour planet = theme.planets.empty() ? juce::Colour() : theme.planets.front();
 };
 INSTANTIATE_TEST_SUITE_P(Themes, ThemeTest,
-                         ::testing::Values(&look::kDay, &look::kNight, &look::kMoonlight),
+                         ::testing::Values(&look::kDay, &look::kNight, &look::kRust),
                          [](const auto& info) {
                            return info.param == &look::kDay     ? "Day"
                                   : info.param == &look::kNight ? "Night"
-                                                                : "Moonlight";
+                                                                : "Rust";
                          });
 
 // The mean of an area, as it shows on the panel.

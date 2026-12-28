@@ -1,4 +1,4 @@
-#include "domains/media/apps/fullmoon/synth.h"
+#include "domains/media/apps/billionaire/synth.h"
 
 #include <gtest/gtest.h>
 
@@ -15,7 +15,7 @@
 
 #include "domains/media/libs/audio/testing/signal.h"
 
-namespace fullmoon {
+namespace billionaire {
 namespace {
 
 using audio::testing::LargestStep;
@@ -900,4 +900,4 @@ TEST_F(SynthTest, SilenceStopsDeadAndReleasingAllFades) {
 }
 
 }  // namespace
-}  // namespace fullmoon
+}  // namespace billionaire

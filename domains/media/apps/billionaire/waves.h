@@ -1,11 +1,11 @@
-#ifndef DOMAINS_MEDIA_APPS_FULLMOON_WAVES_H
-#define DOMAINS_MEDIA_APPS_FULLMOON_WAVES_H
+#ifndef DOMAINS_MEDIA_APPS_BILLIONAIRE_WAVES_H
+#define DOMAINS_MEDIA_APPS_BILLIONAIRE_WAVES_H
 
 #include <array>
 
-#include "domains/media/apps/fullmoon/patch.h"
+#include "domains/media/apps/billionaire/patch.h"
 
-namespace fullmoon {
+namespace billionaire {
 
 // Every wave but the sine, worked out once with fewer and fewer partials.
 class Waves {
@@ -41,6 +41,6 @@ class Waves {
   std::array<std::array<Table, 9>, kWaves.size()> tables_;
 };
 
-}  // namespace fullmoon
+}  // namespace billionaire
 
 #endif

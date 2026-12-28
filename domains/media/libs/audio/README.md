@@ -1,7 +1,7 @@
 # Audio
 
 What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.md) and
-[Fullmoon](../../apps/fullmoon/README.md) share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
+[Billionaire](../../apps/billionaire/README.md) share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
 - **`dsp`**: oscillator, unison, a clean filter, a saturating one and moving notches,
   drive, distortion, envelope, LFO, smoothing, panning, the stack of held keys, and
@@ -16,7 +16,7 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
   its song is, and parameters that read well, including one for every route. Uses JUCE.
 - **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards,
   source handles to drag, the preset bar, and the look they share. `ui:space` adds
-  the sky by day, by night and by moonlight, for the synths that wear it. Uses JUCE.
+  the sky by day and by night, for the synths that wear it. Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every synth has to pass.
 
 ## Making a synth

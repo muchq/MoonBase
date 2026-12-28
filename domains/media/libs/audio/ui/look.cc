@@ -1,7 +1,5 @@
 #include "domains/media/libs/audio/ui/look.h"
 
-#include "domains/media/libs/audio/ui/texture.h"
-
 namespace audio::look {
 template <typename Make>
 const juce::Image& Parts::Once(Part part, Make make) {
@@ -31,9 +29,8 @@ const juce::Image& Parts::Dial(const Theme& theme, int size, juce::Colour planet
               .dome = 0.6f,
               .face = theme.knob};
     if (!planet.isTransparent())
-      cap.texture = [planet, radius = cap.area.getWidth() / 2.0f](juce::Point<float> at) {
-        return Planet(planet, at / radius);
-      };
+      cap.texture = [planet, draw = theme.planet, radius = cap.area.getWidth() / 2.0f](
+                        juce::Point<float> at) { return draw(planet, at / radius); };
     if (!theme.glow.isTransparent()) DrawGlow(canvas, cap, planet.withMultipliedAlpha(0.7f), reach);
     DrawTall(canvas, cap, 2.5f, 0.5f);
   });
@@ -46,9 +43,8 @@ const juce::Image& Parts::Key(const Theme& theme, int width, int height, bool do
               .bevel = 2.0f,
               .face = theme.key};
     if (!theme.planets.empty())
-      key.texture = [face = down ? theme.key_down : theme.key](juce::Point<float> at) {
-        return Cloud(face, at);
-      };
+      key.texture = [draw = theme.cloud, face = down ? theme.key_down : theme.key](
+                        juce::Point<float> at) { return draw(face, at); };
     if (down) {
       key.area = key.area.translated(0.0f, 1.5f);
       key.sunk = true;

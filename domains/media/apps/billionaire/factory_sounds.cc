@@ -1,13 +1,13 @@
-#include "domains/media/apps/fullmoon/factory_sounds.h"
+#include "domains/media/apps/billionaire/factory_sounds.h"
 
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
 #include <vector>
 
-#include "domains/media/apps/fullmoon/patch.h"
+#include "domains/media/apps/billionaire/patch.h"
 
-namespace fullmoon {
+namespace billionaire {
 namespace {
 
 // In the order of kAlgorithms.
@@ -398,4 +398,4 @@ const std::vector<audio::FactorySound>& FactorySounds() {
   return kSounds;
 }
 
-}  // namespace fullmoon
+}  // namespace billionaire

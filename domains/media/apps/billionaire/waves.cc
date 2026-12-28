@@ -1,11 +1,11 @@
-#include "domains/media/apps/fullmoon/waves.h"
+#include "domains/media/apps/billionaire/waves.h"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <vector>
 
-namespace fullmoon {
+namespace billionaire {
 namespace {
 
 constexpr double kPi = std::numbers::pi;
@@ -86,4 +86,4 @@ Waves::Part Waves::With(Wave wave, float partials) const {
           std::lerp(fewer.steepest, more.steepest, mix)};
 }
 
-}  // namespace fullmoon
+}  // namespace billionaire

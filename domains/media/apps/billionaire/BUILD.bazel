@@ -36,27 +36,28 @@ cc_test(
 )
 
 synth_plugin(
-    name = "Fullmoon",
+    name = "Billionaire",
     srcs = [
         "editor.cc",
         "editor.h",
+        "envelope_curve.cc",
         "factory_sounds.cc",
         "parameters.cc",
         "processor.cc",
         "scene.cc",
     ],
     hdrs = [
+        "envelope_curve.h",
         "factory_sounds.h",
         "parameters.h",
         "scene.h",
     ],
-    plugin_code = "Flmn",
+    plugin_code = "Bllr",
     deps = [
         ":synth",
         "//domains/media/libs/audio/plugin",
         "//domains/media/libs/audio/presets",
         "//domains/media/libs/audio/ui",
-        "//domains/media/libs/audio/ui:space",
     ],
 )
 
@@ -71,7 +72,7 @@ cc_test(
     linkstatic = True,
     shard_count = 4,
     deps = [
-        ":Fullmoon_processor",
+        ":Billionaire_processor",
         "//domains/media/libs/audio/testing:plugin",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
@@ -86,7 +87,7 @@ cc_test(
     env = {"HOME": "/nonexistent"},
     linkstatic = True,
     deps = [
-        ":Fullmoon_processor",
+        ":Billionaire_processor",
         "//domains/media/libs/audio/testing:plugin",
         "@googletest//:gtest_main",
     ],

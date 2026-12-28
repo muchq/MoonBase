@@ -1,18 +1,18 @@
-# Fullmoon
+# Billionaire
 
 An FM synth for electric pianos, bells, plucks and basses: four operators that modulate
-each other, a filter and distortion after them, eight notes at once, and every control in view.
+each other, a filter and distortion after them, and eight notes at once.
 
 ![A note on two stacks through the filter, with both LFOs routed](docs/playing.png)
 
 ```sh
-bazel test //domains/media/apps/fullmoon/...
-bazel build --remote_download_outputs=toplevel //domains/media/apps/fullmoon:Fullmoon_vst3    # Linux
-bazel build --remote_download_outputs=toplevel //domains/media/apps/fullmoon:Fullmoon_macos   # both macOS bundles
+bazel test //domains/media/apps/billionaire/...
+bazel build --remote_download_outputs=toplevel //domains/media/apps/billionaire:Billionaire_vst3    # Linux
+bazel build --remote_download_outputs=toplevel //domains/media/apps/billionaire:Billionaire_macos   # both macOS bundles
 ```
 
 [Moono's README](../moono/README.md) says how to install a bundle and what the presets
-do. Fullmoon's are in a folder of the same kind, named `Fullmoon`.
+do. Billionaire's are in a folder of the same kind, named `Billionaire`.
 
 ## Sound
 
@@ -78,16 +78,21 @@ which it stays where that ends. A falling saw that runs once is a dive on every 
 
 `patch.h` says what a sound is made of, with the table of algorithms, and `synth.h`
 plays it. `waves.h` has the waves, and the filters and distortion are
-`libs/audio/dsp/{ladder,notches,distortion}.h`. None of them has any JUCE. An algorithm is a set of weights that are smoothed like any
-knob, so switching one under a held note doesn't click.
+`libs/audio/dsp/{ladder,notches,distortion}.h`. None of them has any JUCE. An algorithm is
+a set of weights that are smoothed like any knob, so switching one under a held note
+doesn't click.
 
 ## Visual language
 
-[Moono's](../moono/README.md#visual-language), by the light of a full moon. What it adds:
+[Moono's](../moono/README.md#visual-language), on a control panel left out in the rain:
+painted plates, rusting from the edges in, and an amber scope. What it adds:
 
-- ✓ **Each operator is a moon**, joined as the algorithm joins them, and the knobs of
-  its card are its colour. It is as big as its level, which dragging it up or down
+- ✓ **The scope is the way in.** Each operator is a ball, joined as the algorithm joins
+  them. Click one for its card. It is as big as its level, which dragging it up or down
   sets, and shines as its envelope opens.
-- ✓ **The mist is the wave** that the operators make at the levels they are set to, and
-  the line across it is the filter, from 20 Hz to 20 kHz.
-- ✓ **What the player set is moonlight** rather than blue.
+- ✓ **One operator's card at a time**, with knobs the colour of its ball. An envelope is a
+  curve as well as knobs: drag its corners, or double-click one to put it back.
+- ✓ **The wave behind them** is what they make at the levels they are set to, and the line
+  across it is the filter, from 20 Hz to 20 kHz.
+- ✓ **Rust stays clear of the text**, which is as easy to read as on the other synths.
+- ✓ **What the player set is amber** rather than blue.
