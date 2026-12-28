@@ -65,7 +65,7 @@ void Voice::Silence() {
 
 float Voice::Next(const Patch& patch) {
   float lfo = lfo_.Next(patch.lfo_shape, patch.lfo_hz, sample_rate_, smoothing_);
-  if (idle()) return last_ = 0.0f;
+  if (idle()) return last_ = Fade();
 
   const float cutoff_log2 = std::log2(patch.cutoff_hz);
   const float drive_gain = std::pow(10.0f, patch.drive_db / 20.0f);
@@ -120,10 +120,13 @@ float Voice::Next(const Patch& patch) {
   // This also bounds the resonant peak, which can reach 20 dB.
   const float out = drive_.Next(filtered, drive_gain_.Next(drive_gain, smoothing_), sample_rate_) *
                     envelope * loudness;
-  // Over in 2 ms, so that what was cut off doesn't click, and changes no more than that.
+  return last_ = std::clamp(out + Fade(), -1.0f, 1.0f);
+}
+
+float Voice::Fade() {
   const float left = std::max(1.0f - since_cut_ / (0.002f * sample_rate_), 0.0f);
   since_cut_ += 1.0f;
-  return last_ = std::clamp(out + cut_ * left, -1.0f, 1.0f);
+  return cut_ * left;
 }
 
 }  // namespace moono

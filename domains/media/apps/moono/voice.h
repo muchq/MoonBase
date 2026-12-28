@@ -40,6 +40,8 @@ class Voice {
 
  private:
   void GlideTo(int note);
+  // What is left of the note a new one cut off. Over in 2 ms: long enough not to click.
+  float Fade();
 
   float sample_rate_ = 44100.0f;
   float smoothing_ = 1.0f;

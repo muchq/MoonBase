@@ -244,6 +244,34 @@ TEST_F(RetriggerTest, CuttingANoteShortDoesNotClick) {
   EXPECT_LT(LargestStep(out), usual + 0.02f);
 }
 
+TEST_F(RetriggerTest, ANoteTooShortToSoundStillLetsTheLastOneFade) {
+  patch = Plain();
+  patch.attack_s = 3.0f;  // So slow that the short note is still silent when let go.
+  for (size_t held : {0, 48}) {
+    voice.Silence();
+    voice.NoteOn(33, 1.0f);
+    auto out = Render(patch, 3.5f);
+    while (std::abs(out.back()) < 0.3f) out.push_back(voice.Next(patch));
+    voice.NoteOff(33);
+    voice.NoteOn(35, 1.0f, false, true);
+    std::vector<float> tail{out.back()};
+    for (size_t i = 0; i < kGone; ++i) {
+      if (i == held) voice.NoteOff(35);
+      tail.push_back(voice.Next(patch));
+    }
+    EXPECT_LT(LargestStep(tail), 0.02f) << held;
+    EXPECT_EQ(tail.back(), 0.0f) << held;
+  }
+}
+
+TEST_F(RetriggerTest, SilenceCutsTheFadeToo) {
+  Strike(33);
+  voice.NoteOn(35, 1.0f, false, true);
+  voice.NoteOff(35);
+  voice.Silence();
+  EXPECT_EQ(voice.Next(patch), 0.0f);
+}
+
 TEST_F(RetriggerTest, LettingGoReturnsToTheEarlierNoteWithoutARestart) {
   patch.sustain = 0.1f;
   Strike(33);
