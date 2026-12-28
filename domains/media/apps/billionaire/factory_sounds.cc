@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <string_view>
 #include <vector>
 
 #include "domains/media/apps/billionaire/patch.h"
+#include "domains/media/libs/audio/dsp/song.h"
 
 namespace billionaire {
 namespace {
@@ -32,6 +34,12 @@ audio::Setting Shape(size_t lfo, LfoShape shape) {
 audio::Setting Once(size_t lfo) { return {id::kSwing[lfo].run, static_cast<float>(LfoRun::kOnce)}; }
 audio::Setting Falling(size_t lfo) { return Shape(lfo, LfoShape::kSawDown); }
 
+// From audio::kNoteLengths.
+enum Length { kTwoBars = 2, kBar, kDottedHalf, kHalfNote };
+audio::Setting Synced(size_t lfo, Length length) {
+  return {id::kSwing[lfo].sync, static_cast<float>(length)};
+}
+
 constexpr Contour kHeld{0.002f, 0.5f, 1.0f, 0.03f};
 
 // What the basses share, unless `settings` say otherwise.
@@ -47,8 +55,17 @@ std::vector<audio::Setting> Torn(std::vector<audio::Setting> settings) {
                                            {id::kSpread, 0.4f},
                                            {id::kLevel, -8.0f}};
   for (const auto& each : shared)
-    if (std::ranges::none_of(settings, [&](const audio::Setting& s) { return s.id == each.id; }))
+    if (std::ranges::none_of(
+            settings, [&](const audio::Setting& s) { return std::string_view(s.id) == each.id; }))
       settings.push_back(each);
+  // With the rate each length has at 174 BPM, to go back to.
+  for (const auto& ids : id::kSwing) {
+    const auto synced = std::ranges::find_if(
+        settings, [&](const audio::Setting& s) { return std::string_view(s.id) == ids.sync; });
+    if (synced == settings.end()) continue;
+    const auto& length = audio::kNoteLengths[static_cast<size_t>(synced->value)];
+    settings.push_back({ids.rate, static_cast<float>(174.0 / 60.0 / length.In({}))});
+  }
   return settings;
 }
 
@@ -88,20 +105,20 @@ const std::vector<audio::FactorySound>& FactorySounds() {
       // driven into moving notches and then distorted, with nothing down where that is.
       // Three saws a little apart, and one of them an octave up.
       Sound("Tearing Reese Bass", kAll,
-            {{1.0f, 0.8f, kHeld},
+            {{1.0f, 0.95f, kHeld},
              {1.0f, 0.8f, kHeld, Wave::kSaw},
              {1.012f, 0.8f, kHeld, Wave::kSaw},
              {1.976f, 0.55f, kHeld, Wave::kSaw}},
-            Torn({{id::kCutoff, 520.0f},
+            Torn({{id::kLevel, -7.0f},
+                  {id::kCutoff, 520.0f},
                   {id::kDistortion, 0.63f},
                   {id::kTone, 8000.0f},
                   Shape(0, LfoShape::kPerlin),
-                  {id::kSwing[0].rate, 0.7f},
+                  Synced(0, kBar),
                   {"lfo_cutoff", 1.1f},
                   {"lfo_tone", 0.3f},
                   Shape(1, LfoShape::kSmooth),
-                  {id::kSwing[1].sync, 5},
-                  {id::kSwing[1].rate, 1.45f},
+                  Synced(1, kHalfNote),
                   {"lfo_2_tone", 0.7f}})),
       Sound("Widow Reese Bass", kAll,
             {{1.0f, 0.95f, kHeld},
@@ -114,7 +131,7 @@ const std::vector<audio::FactorySound>& FactorySounds() {
                   {id::kDistortion, 0.67f},
                   {id::kTone, 7500.0f},
                   Shape(0, LfoShape::kPerlin),
-                  {id::kSwing[0].rate, 0.45f},
+                  Synced(0, kTwoBars),
                   {"lfo_cutoff", 1.5f},
                   Falling(1),
                   Once(1),
@@ -134,7 +151,7 @@ const std::vector<audio::FactorySound>& FactorySounds() {
                   {"lfo_cutoff", 1.1f},
                   {"lfo_tone", 0.6f},
                   Shape(1, LfoShape::kPerlin),
-                  {id::kSwing[1].rate, 0.9f},
+                  Synced(1, kBar),
                   {"lfo_2_tone", 0.4f},
                   {"lfo_2_level_3", 0.1f},
                   {"lfo_2_level_4", 0.15f}})),
@@ -144,7 +161,8 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {1.0f, 1.0f, kHeld, Wave::kHalf},
              {2.009f, 0.6f, kHeld},
              {1.0f, 0.5f, kHeld, Wave::kTriangle}},
-            Torn({{id::kFeedback, 0.4f},
+            Torn({{id::kLevel, -8.5f},
+                  {id::kFeedback, 0.4f},
                   {id::kCutoff, 700.0f},
                   {id::kResonance, 0.3f},
                   {id::kSpread, 0.5f},
@@ -156,17 +174,18 @@ const std::vector<audio::FactorySound>& FactorySounds() {
                   {"lfo_cutoff", -1.3f},
                   {"lfo_level_3", 0.2f},
                   Shape(1, LfoShape::kSmooth),
-                  {id::kSwing[1].sync, 5},
-                  {id::kSwing[1].rate, 1.45f},
+                  Synced(1, kHalfNote),
                   {"lfo_2_cutoff", 0.5f},
                   {"lfo_2_tone", 0.7f},
-                  {"lfo_2_level_4", 0.25f}})),
+                  {"lfo_2_level_4", 0.4f},
+                  {"lfo_2_level_3", 0.3f}})),
       Sound("Diver Bass", kAll,
-            {{1.0f, 0.87f, kHeld},
+            {{1.0f, 0.95f, kHeld},
              {1.0f, 0.8f, kHeld, Wave::kSaw},
              {1.01f, 0.8f, kHeld, Wave::kSaw},
              {1.98f, 0.55f, kHeld, Wave::kSaw}},
-            Torn({{id::kCutoff, 850.0f},
+            Torn({{id::kLevel, -7.0f},
+                  {id::kCutoff, 850.0f},
                   {id::kDistortion, 0.67f},
                   {id::kTone, 5500.0f},
                   Falling(0),
@@ -175,14 +194,14 @@ const std::vector<audio::FactorySound>& FactorySounds() {
                   {"lfo_cutoff", 1.9f},
                   {"lfo_tone", -1.35f},
                   Shape(1, LfoShape::kPerlin),
-                  {id::kSwing[1].rate, 0.8f},
+                  Synced(1, kBar),
                   {"lfo_2_cutoff", 0.3f}})),
       // The pitch dives with it, but not the sub's.
       Sound("Deep Diver Bass", kStackOverOne,
-            {{1.0f, 0.87f, kHeld},
-             {1.0f, 1.0f, kHeld, Wave::kSaw},
-             {1.011f, 0.45f, {0.002f, 0.2f, 0.6f, 0.03f}},
-             {2.0f, 0.4f, kHeld}},
+            {{1.0f, 1.0f, kHeld},
+             {1.09f, 0.7f, kHeld, Wave::kSaw},
+             {1.101f, 0.32f, {0.002f, 0.2f, 0.6f, 0.03f}},
+             {2.18f, 0.28f, kHeld}},
             Torn({{id::kCutoff, 1000.0f},
                   {id::kResonance, 0.25f},
                   {id::kSpread, 0.55f},
@@ -198,21 +217,22 @@ const std::vector<audio::FactorySound>& FactorySounds() {
                   {"lfo_fine_3", 0.09f},
                   {"lfo_fine_4", 0.18f},
                   Shape(1, LfoShape::kPerlin),
-                  {id::kSwing[1].rate, 1.2f},
+                  Synced(1, kDottedHalf),
                   {"lfo_2_level_4", 0.25f}})),
       // The grain is nearly noise, and what sings in it opens and shuts like a mouth.
       Sound("Snarl Bass", kStackOverOne,
-            {{1.0f, 0.95f, kHeld},
-             {2.985f, 1.0f, kHeld},
-             {1.0f, 0.65f, kHeld, Wave::kSaw},
-             {1.006f, 0.55f, kHeld}},
+            {{1.0f, 1.0f, kHeld},
+             {2.985f, 0.7f, kHeld},
+             {1.0f, 0.46f, kHeld, Wave::kSaw},
+             {1.006f, 0.38f, kHeld}},
             Torn({Filter(FilterChoice::kLowPass),
+                  {id::kLevel, -8.5f},
                   {id::kFilterSlope, 1},
                   {id::kFeedback, 0.85f},
                   {id::kCutoff, 1700.0f},
                   {id::kResonance, 0.45f},
                   {id::kDrive, 10.0f},
-                  {id::kDistortion, 0.6f},
+                  {id::kDistortion, 0.4f},
                   {id::kTone, 10000.0f},
                   Shape(0, LfoShape::kTriangle),
                   {id::kSwing[0].run, static_cast<float>(LfoRun::kNote)},
@@ -220,7 +240,7 @@ const std::vector<audio::FactorySound>& FactorySounds() {
                   {"lfo_cutoff", 1.4f},
                   {"lfo_level_3", 0.15f},
                   Shape(1, LfoShape::kPerlin),
-                  {id::kSwing[1].rate, 1.0f},
+                  Synced(1, kDottedHalf),
                   {"lfo_2_level_4", 0.25f},
                   {"lfo_2_cutoff", 0.4f}})),
       // One heavy tone under a grain that hardly stops for breath.
@@ -229,17 +249,18 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {2.0f, 1.0f, kHeld},
              {1.004f, 0.42f, kHeld},
              {3.01f, 0.6f, kHeld, Wave::kSaw}},
-            Torn({{id::kFeedback, 0.9f},
+            Torn({{id::kLevel, -6.5f},
+                  {id::kFeedback, 0.9f},
                   {id::kCutoff, 600.0f},
                   {id::kDrive, 4.0f},
                   {id::kDistortion, 0.22f},
                   {id::kTone, 12000.0f},
                   Shape(0, LfoShape::kSmooth),
-                  {id::kSwing[0].rate, 1.45f},
+                  Synced(0, kHalfNote),
                   {"lfo_level_3", 0.22f},
                   {"lfo_cutoff", 0.6f},
                   Shape(1, LfoShape::kPerlin),
-                  {id::kSwing[1].rate, 0.5f},
+                  Synced(1, kTwoBars),
                   {"lfo_2_level_4", 0.2f},
                   {"lfo_2_cutoff", 0.8f}})),
       // Short and all midrange, to answer a bass.
@@ -253,13 +274,14 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {id::kCutoff, 1200.0f},
              {id::kResonance, 0.4f},
              {id::kDrive, 12.0f},
+             {id::kLevel, -3.0f},
              {id::kSpread, 0.6f}}),
       Sound("Cold Pluck", kTwoPairs,
             {{1.0f, 1.0f, {0.001f, 0.5f, 0.0f, 0.25f}},
              {3.5f, 0.45f, {0.001f, 0.18f, 0.0f, 0.2f}},
              {2.003f, 0.6f, {0.001f, 0.4f, 0.0f, 0.25f}},
              {7.0f, 0.4f, {0.001f, 0.1f, 0.0f, 0.1f}}},
-            {{id::kSpread, 0.8f}}),
+            {{id::kLevel, 0.0f}, {id::kSpread, 0.8f}}),
       Sound("Screech Lead", kPairOnStack,
             {{1.0f, 1.0f, {0.004f, 0.5f, 1.0f, 0.1f}},
              {1.0f, 0.45f, {0.004f, 0.5f, 1.0f, 0.1f}, Wave::kSaw},
@@ -271,7 +293,7 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {id::kResonance, 0.5f},
              {id::kDrive, 12.0f},
              {id::kFeedback, 0.6f},
-             {id::kLevel, -4.0f},
+             {id::kLevel, -11.0f},
              {id::kGlide, 0.06f},
              {id::kSpread, 0.2f},
              {id::kSwing[0].rate, 5.5f},
@@ -288,6 +310,7 @@ const std::vector<audio::FactorySound>& FactorySounds() {
             {Filter(FilterChoice::kLowPass),
              {id::kCutoff, 1600.0f},
              {id::kDrive, 6.0f},
+             {id::kLevel, -9.0f},
              {id::kSpread, 0.9f},
              Shape(0, LfoShape::kPerlin),
              {id::kSwing[0].rate, 0.2f},
@@ -333,7 +356,8 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {7.0f, 0.24f, {0.001f, 2.2f, 0.0f, 2.0f}},
              {4.004f, 0.4f, {0.001f, 4.0f, 0.0f, 3.0f}},
              {3.0f, 0.16f, {0.001f, 1.2f, 0.0f, 1.0f}}},
-            {{id::kSpread, 0.9f},
+            {{id::kLevel, -3.0f},
+             {id::kSpread, 0.9f},
              {id::kVelocity, 0.8f},
              {id::kSwing[0].rate, 4.0f},
              {"lfo_spread", 0.4f}}),
@@ -342,7 +366,7 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {8.01f, 0.3f, {0.001f, 0.6f, 0.0f, 0.5f}},
              {4.0f, 0.55f, {0.001f, 1.0f, 0.0f, 0.8f}},
              {11.0f, 0.25f, {0.001f, 0.08f, 0.0f, 0.1f}}},
-            {{id::kSpread, 0.7f}, {id::kVelocity, 0.8f}}),
+            {{id::kLevel, 0.0f}, {id::kSpread, 0.7f}, {id::kVelocity, 0.8f}}),
       // Its overtones swell after it is struck.
       Sound("Frozen Bells", kTwoPairs,
             {{1.0f, 0.9f, {0.003f, 7.0f, 0.1f, 4.0f}},
@@ -361,7 +385,7 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {5.003f, 0.45f, {0.002f, 1.4f, 0.0f, 0.9f}},
              {1.0f, 0.8f, {0.004f, 3.5f, 0.0f, 1.5f}},
              {7.07f, 0.3f, {0.001f, 0.9f, 0.0f, 0.6f}}},
-            {{id::kSpread, 0.9f}}),
+            {{id::kLevel, 0.0f}, {id::kSpread, 0.9f}}),
       // Two saws through a warm filter, with a tine for the finger.
       Sound("Velvet Pluck", kTwoPairs,
             {{1.0f, 0.9f, {0.001f, 0.9f, 0.0f, 0.5f}, Wave::kSaw},
@@ -372,13 +396,15 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {id::kCutoff, 2000.0f},
              {id::kResonance, 0.2f},
              {id::kDrive, 5.0f},
+             {id::kLevel, -2.0f},
              {id::kSpread, 0.8f}}),
       Sound("Amber Pluck", kTwoBranches,
             {{1.0f, 1.0f, {0.001f, 1.1f, 0.0f, 0.5f}, Wave::kHalf},
              {2.0f, 0.45f, {0.001f, 0.35f, 0.0f, 0.3f}},
              {1.003f, 0.45f, {0.001f, 0.6f, 0.0f, 0.4f}},
              {5.0f, 0.35f, {0.001f, 0.07f, 0.0f, 0.1f}}},
-            {{id::kSpread, 0.8f},
+            {{id::kLevel, 0.0f},
+             {id::kSpread, 0.8f},
              {id::kVelocity, 0.8f},
              {id::kSwing[0].rate, 0.4f},
              {"lfo_spread", 0.3f}}),
@@ -387,7 +413,7 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {1.0f, 0.3f, {0.001f, 0.5f, 0.0f, 0.4f}},
              {2.002f, 0.5f, {0.001f, 1.0f, 0.0f, 0.7f}, Wave::kTriangle},
              {3.0f, 0.3f, {0.001f, 0.15f, 0.0f, 0.2f}}},
-            {{id::kSpread, 0.9f}, {id::kVelocity, 0.8f}}),
+            {{id::kLevel, 0.0f}, {id::kSpread, 0.9f}, {id::kVelocity, 0.8f}}),
       Sound("Koto Pluck", kTwoBranches,
             {{1.0f, 1.0f, {0.001f, 1.6f, 0.0f, 0.5f}},
              {3.0f, 0.38f, {0.001f, 0.5f, 0.0f, 0.3f}},
