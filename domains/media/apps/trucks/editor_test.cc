@@ -201,7 +201,9 @@ TEST_F(TrucksTest, AMouseOverTwoRampsIsOnTheLower) {
 TEST_F(TrucksTest, ClickingTwoRampsThatCoincideTakesTurns) {
   Set("metal_level", Value("noise_level"));
   const auto at = ramps.Top(kNoise, 0.05f).translated(0.0f, 3.0f);
+  ramps.mouseMove(Mouse(ramps, at));
   for (size_t expected : {kMetal, kNoise, kMetal}) {
+    EXPECT_TRUE(Find<juce::Label>("hint").getText().startsWith(kLayerNames[expected]));
     ramps.mouseDown(Mouse(ramps, at));
     EXPECT_EQ(Shown(), std::vector<size_t>{expected});
   }
@@ -213,6 +215,9 @@ TEST_F(TrucksTest, TheHintSaysWhichRampTheMouseIsOver) {
   const auto before = hint.getText();
   ramps.mouseMove(Mouse(ramps, ramps.Top(kBoom, 0.1f).translated(0.0f, 3.0f)));
   EXPECT_TRUE(hint.getText().startsWith("Boom")) << hint.getText();
+  ramps.mouseMove(Mouse(ramps, ramps.Top(kBoom, 0.1f).translated(0.0f, -40.0f)));
+  EXPECT_EQ(hint.getText(), before);
+  ramps.mouseMove(Mouse(ramps, ramps.Top(kBoom, 0.1f).translated(0.0f, 3.0f)));
   ramps.mouseExit(Mouse(ramps, {}));
   EXPECT_EQ(hint.getText(), before);
 }

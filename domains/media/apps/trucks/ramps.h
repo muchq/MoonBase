@@ -53,6 +53,8 @@ class Ramps final : public juce::Component, private juce::Timer {
 
  private:
   void timerCallback() override;
+  // The one a click picks: of those that coincide, the one after the picked one.
+  std::optional<size_t> NextAt(juce::Point<int> at) const;
   // How far under the top of each ramp it is, for those it is on.
   std::array<std::optional<float>, kLayers> Under(juce::Point<int> at) const;
   juce::Rectangle<float> Park() const;  // All but the edges and the times.

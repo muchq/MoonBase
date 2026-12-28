@@ -105,21 +105,27 @@ std::optional<size_t> Ramps::LayerAt(juce::Point<int> at) const {
   return nearest;
 }
 
+std::optional<size_t> Ramps::NextAt(juce::Point<int> at) const {
+  const auto over = LayerAt(at);
+  if (!over) return std::nullopt;
+  const auto under = Under(at);
+  for (size_t i = 1; i <= kLayers; ++i) {
+    const size_t next = (picked_ + i) % kLayers;
+    if (under[next] && *under[next] - *under[*over] < 1.0f) return next;
+  }
+  return over;
+}
+
 void Ramps::mouseMove(const juce::MouseEvent& event) {
-  if (const auto over = LayerAt(event.getPosition()))
-    on_hint(juce::String(kLayerNames[*over]) +
-            juce::String(juce::CharPointer_UTF8(" \u00b7 click to shape it")));
+  const auto next = NextAt(event.getPosition());
+  on_hint(next ? juce::String(kLayerNames[*next]) +
+                     juce::String(juce::CharPointer_UTF8(" \u00b7 click to shape it"))
+               : juce::String());
 }
 
 void Ramps::mouseDown(const juce::MouseEvent& event) {
-  const auto over = LayerAt(event.getPosition());
-  if (!over) return;
-  // Of those that coincide, the one after the picked one.
-  const auto under = Under(event.getPosition());
-  for (size_t i = 1; i <= kLayers; ++i) {
-    const size_t next = (picked_ + i) % kLayers;
-    if (under[next] && *under[next] - *under[*over] < 1.0f) return on_pick(next);
-  }
+  if (const auto next = NextAt(event.getPosition())) on_pick(*next);
+  mouseMove(event);  // Another may be next now.
 }
 
 juce::Path Ramps::Shape(const Contour& contour, float height, float seconds) const {
