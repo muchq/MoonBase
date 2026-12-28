@@ -61,6 +61,8 @@ synth_plugin(
 cc_test(
     name = "processor_test",
     size = "small",
+    # Every preset plays a chord in one test, which is slow under a sanitizer.
+    timeout = "moderate",
     srcs = ["processor_test.cc"],
     # Away from any presets of the person running it.
     env = {"HOME": "/nonexistent"},
