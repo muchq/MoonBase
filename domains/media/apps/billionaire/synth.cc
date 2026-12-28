@@ -163,7 +163,7 @@ void Voice::Drop() {
 
 void Voice::Silence() {
   held_ = sounding_ = false;
-  last_ = tail_ = {};
+  last_ = {};
   fading_ = 0.0f;
 }
 
