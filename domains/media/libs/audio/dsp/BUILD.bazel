@@ -6,6 +6,7 @@ cc_library(
         "drive.cc",
         "envelope.cc",
         "filter.cc",
+        "ladder.cc",
         "lfo.cc",
         "note_stack.cc",
         "oscillator.cc",
@@ -17,6 +18,7 @@ cc_library(
         "drive.h",
         "envelope.h",
         "filter.h",
+        "ladder.h",
         "lfo.h",
         "note_stack.h",
         "oscillator.h",
@@ -131,6 +133,17 @@ cc_test(
     srcs = ["voices_test.cc"],
     deps = [
         ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ladder_test",
+    size = "small",
+    srcs = ["ladder_test.cc"],
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
 )
