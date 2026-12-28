@@ -168,7 +168,13 @@ TEST_F(PluginTest, ASyncedLfoFollowsTheSong) {
   sync = 0;
   EXPECT_GT(apart(beat(5.0, 512), beat(7.3, 77)), 0.05f);
   sync = sync.choices.indexOf("1/4 dotted");
-  EXPECT_LT(apart(beat(5.0, 512), beat(7.3, 77)), 0.002f);
+  auto& shape = dynamic_cast<juce::AudioParameterChoice&>(Parameter("shape"));
+  for (int i = 0; i < shape.choices.size(); ++i) {
+    shape = i;
+    EXPECT_LT(apart(beat(5.0, 512), beat(7.3, 77)), 0.002f) << shape.getCurrentChoiceName();
+    // Straight after a jump in the song, too.
+    EXPECT_LT(apart(beat(5.0, 512), beat(8.0, 512)), 0.002f) << shape.getCurrentChoiceName();
+  }
 }
 
 // Hosts ask from any thread, and may not have played anything since.

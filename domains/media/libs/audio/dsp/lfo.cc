@@ -77,4 +77,9 @@ float Lfo::Next(LfoShape shape, float hz, float sample_rate, float smoothing) {
   return std::clamp(level + behind_, -1.0f, 1.0f);
 }
 
+float Lfo::Settle() {
+  if (synced_hz_) behind_ = 0.0f;
+  return std::clamp(last_ + behind_, -1.0f, 1.0f);
+}
+
 }  // namespace audio

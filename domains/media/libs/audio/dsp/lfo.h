@@ -19,6 +19,10 @@ class Lfo {
   // no shape clicks.
   float Next(LfoShape shape, float hz, float sample_rate, float smoothing);
 
+  // The last sample again, for a sound that starts now. With a song to follow, it
+  // leaves out what was left of a jump, so that what came before can't change it.
+  float Settle();
+
   // Keeps time with a song from the next sample on: a cycle lasts one of
   // kNoteLengths, whatever `hz` says. While the song plays, its position alone says
   // where the LFO is. The first length lets go.
