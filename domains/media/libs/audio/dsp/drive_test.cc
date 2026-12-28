@@ -87,5 +87,49 @@ TEST(DriveTest, ResetForgetsTheOffset) {
     ASSERT_EQ(used.Next(Sine(i), 16.0f, kRate), fresh.Next(Sine(i), 16.0f, kRate));
 }
 
+TEST(DrivePairTest, TogetherTheySumToOneDrive) {
+  for (float gain : {1.0f, 4.0f, 16.0f}) {
+    Drive one;
+    DrivePair pair;
+    for (int i = 0; i < 96000; ++i) {
+      const auto [a, b] = pair.Next({Pulse(i), Sine(i)}, 1.0f, gain, kRate);
+      ASSERT_NEAR(a + b, one.Next(Pulse(i) + Sine(i), gain, kRate), 1e-3f) << gain << " " << i;
+    }
+  }
+}
+
+TEST(DrivePairTest, ApartALoudOneTurnsBothDownAlike) {
+  DrivePair pair;
+  const auto [loud, quiet] = pair.Next({8.0f, 0.8f}, 0.0f, 1.0f, kRate);
+  EXPECT_NEAR(loud, 1.0f, 0.01f);
+  EXPECT_NEAR(quiet / loud, 0.1f, 1e-4f);
+}
+
+TEST(DrivePairTest, OnesThatCancelAreStillHeldBackApart) {
+  DrivePair pair;
+  const auto [a, b] = pair.Next({20.0f, -20.0f}, 0.0f, 1.0f, kRate);
+  EXPECT_NEAR(std::hypot(a, b), 1.0f, 0.01f);
+}
+
+TEST(DrivePairTest, NeverLeavesTheRange) {
+  for (float together : {0.0f, 0.5f, 1.0f}) {
+    DrivePair pair;
+    for (int i = 0; i < 96000; ++i) {
+      const float in = i / 9600 % 2 == 0 ? 20.0f : -20.0f;
+      const auto [a, b] = pair.Next({in, 0.7f * in}, together, 16.0f, kRate);
+      ASSERT_LE(std::sqrt(a * a + b * b + 2.0f * together * a * b), 1.0001f) << together << i;
+    }
+  }
+}
+
+TEST(DrivePairTest, ResetForgetsTheOffset) {
+  DrivePair used, fresh;
+  for (int i = 0; i < 48000; ++i) used.Next({Pulse(i), Pulse(i)}, 0.5f, 16.0f, kRate);
+  used.Reset();
+  for (int i = 0; i < 480; ++i)
+    ASSERT_EQ(used.Next({Sine(i), Sine(i)}, 0.5f, 16.0f, kRate),
+              fresh.Next({Sine(i), Sine(i)}, 0.5f, 16.0f, kRate));
+}
+
 }  // namespace
 }  // namespace audio

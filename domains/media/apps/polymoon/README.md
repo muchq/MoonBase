@@ -16,7 +16,7 @@ in a folder of the same kind, named `Polymoon`.
 
 ## Sound
 
-Each note has two oscillators into a filter, and an envelope for loudness.
+Each note has two oscillators into a filter, in stereo, and an envelope for loudness.
 
 - **Eight notes.** One more takes over the voice released longest ago, or else the
   one held longest, without a click. Striking a sounding note again reuses its voice.
@@ -29,6 +29,9 @@ Each note has two oscillators into a filter, and an envelope for loudness.
 - **Spread** fans a chord out between left and right. A note struck
   with no other key down is in the middle, so a melody stays there, and each note
   keeps its place until it ends. In mono you hear both sides.
+- **Stereo** moves a note's two oscillators apart, the first to the left and the
+  second to the right, so that even one note is wide. It needs both to be heard, and
+  a little **Interval** makes it widest.
 - **Velocity** is how much softer a soft note is.
 
 ## Routing
@@ -38,7 +41,7 @@ Drag LFO, Envelope 1 or Envelope 2 onto a knob, or drag one of the marks beside 
 - **Every note has its own envelopes,** so each one moves its own pitch, filter or
   place in the spread. Envelope 1 always shapes the loudness too.
 - **They share one LFO,** so a chord sways together.
-- Each pair of source and knob is a parameter a host can automate: 27 in all. A synth
+- Each pair of source and knob is a parameter a host can automate: 30 in all. A synth
   with many more would want a list of slots instead.
 
 ## Code

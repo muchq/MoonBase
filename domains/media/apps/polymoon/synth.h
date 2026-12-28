@@ -11,6 +11,7 @@
 #include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
+#include "domains/media/libs/audio/dsp/stereo.h"
 #include "domains/media/libs/audio/routing/routing.h"
 
 // The synth engine. No JUCE, no allocation and no locks, so any of it can run on
@@ -22,7 +23,7 @@ struct Controls {
   // What the knobs stand at, in the units that add up with the depths.
   struct Values {
     float tune, width, first_level, interval, second_level, cutoff_log2, resonance, key_track,
-        drive_gain, level, spread, velocity;
+        drive_gain, level, spread, stereo, velocity;
   };
 
   void Snap(const Patch& patch);
@@ -32,12 +33,9 @@ struct Controls {
   audio::Modulation<kSources, kRoutes> depths;
 };
 
-struct Frame {
-  float left = 0.0f;
-  float right = 0.0f;
-};
+using audio::Frame;
 
-// One note: two oscillators, a filter, its drive and two envelopes.
+// One note: two oscillators, each with a filter, the drive they share and two envelopes.
 class Voice {
  public:
   // Slides from `from` over the patch's glide. One still sounding carries on from
@@ -63,8 +61,9 @@ class Voice {
   audio::Smoothed moving_;  // Towards its place.
   audio::Oscillator first_;
   audio::Oscillator second_;
-  audio::Filter filter_;
-  audio::Drive drive_;
+  audio::Filter first_filter_;
+  audio::Filter second_filter_;
+  audio::DrivePair drive_;
   audio::Envelope loudness_;
   audio::Envelope second_envelope_;
 };

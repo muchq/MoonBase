@@ -33,6 +33,7 @@ Controls::Values Targets(const Patch& patch) {
           .drive_gain = std::pow(10.0f, patch.drive_db / 20.0f),
           .level = patch.level,
           .spread = patch.spread,
+          .stereo = patch.stereo,
           .velocity = patch.velocity};
 }
 
@@ -48,7 +49,7 @@ void Controls::Follow(const Patch& patch, float coefficient) {
   for (float Values::*value :
        {&Values::tune, &Values::width, &Values::first_level, &Values::interval,
         &Values::second_level, &Values::cutoff_log2, &Values::resonance, &Values::key_track,
-        &Values::drive_gain, &Values::level, &Values::spread, &Values::velocity})
+        &Values::drive_gain, &Values::level, &Values::spread, &Values::stereo, &Values::velocity})
     now.*value += coefficient * (to.*value - now.*value);
   depths.Follow(patch, coefficient);
 }
@@ -57,7 +58,8 @@ void Voice::Start(int note, float velocity, float from, float place) {
   if (idle()) {
     first_.Reset();
     second_.Reset();
-    filter_.Reset();
+    first_filter_.Reset();
+    second_filter_.Reset();
     drive_.Reset();
     second_envelope_.Reset();
     gain_.Snap(velocity);
@@ -103,30 +105,38 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
   };
   const float width = std::clamp(now.width + moved(&Depths::pulse_width), 0.5f, 0.95f);
   const float interval = now.interval + moved(&Depths::interval_semitones);
-  const float raw = share(now.first_level, &Depths::first_level) *
-                        first_.Next(patch.wave, increment(note), width) +
-                    share(now.second_level, &Depths::second_level) *
-                        second_.Next(patch.second_wave, increment(note + interval), width);
-
   // The knob is where middle C's cutoff stands.
   const float cutoff = std::exp2(now.cutoff_log2 + now.key_track * (note - 60.0f) / 12.0f +
                                  moved(&Depths::cutoff_octaves));
   // Filter holds both to its own range.
-  const float filtered = filter_.Process(raw,
-                                         {.type = patch.filter_type,
-                                          .slope = patch.filter_slope,
-                                          .cutoff_hz = std::min(cutoff, 20000.0f),
-                                          .resonance = now.resonance + moved(&Depths::resonance)},
-                                         sample_rate, smoothing);
+  const audio::FilterSettings settings{.type = patch.filter_type,
+                                       .slope = patch.filter_slope,
+                                       .cutoff_hz = std::min(cutoff, 20000.0f),
+                                       .resonance = now.resonance + moved(&Depths::resonance)};
+  const auto filtered = [&](audio::Filter& filter, float in) {
+    return filter.Process(in, settings, sample_rate, smoothing);
+  };
+  const float first = filtered(first_filter_, share(now.first_level, &Depths::first_level) *
+                                                  first_.Next(patch.wave, increment(note), width));
+  const float second = filtered(
+      second_filter_, share(now.second_level, &Depths::second_level) *
+                          second_.Next(patch.second_wave, increment(note + interval), width));
+
   const float softened = 1.0f - now.velocity * (1.0f - gain_.Next(velocity_, smoothing));
   const float gain =
       std::min(now.level * softened * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
-  // This also bounds the resonant peak, which can reach 20 dB.
-  const float out = drive_.Next(filtered, now.drive_gain, sample_rate) * loudness * gain;
-  // As much power wherever it is.
+  const float apart = std::clamp(now.stereo + moved(&Depths::stereo), -1.0f, 1.0f);
+  // The note's own place, with an oscillator to either side of it.
   const float side = moving_.Next(place_, smoothing) *
                      std::clamp(now.spread + moved(&Depths::spread), -1.0f, 1.0f);
-  return {out * std::sqrt(1.0f - side), out * std::sqrt(1.0f + side)};
+  const Frame a = audio::Pan(1.0f, side - apart);
+  const Frame b = audio::Pan(1.0f, side + apart);
+  // How much the two are heard on the same side.
+  const float together = (a.left * b.left + a.right * b.right) / 2.0f;
+  // This also bounds the resonant peak, which can reach 20 dB.
+  const auto [low, high] = drive_.Next({first, second}, together, now.drive_gain, sample_rate);
+  const float loud = loudness * gain;
+  return {(low * a.left + high * b.left) * loud, (low * a.right + high * b.right) * loud};
 }
 
 void Synth::Prepare(float sample_rate) {

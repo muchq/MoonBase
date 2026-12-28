@@ -99,7 +99,7 @@ inline constexpr std::array<Route, 6> kRoutes{{
      {"lfo_tune", "envelope_tune"},
      {0.15f, 12.0f}},
     {id::kWidth,
-     "Width",
+     "Pulse Width",
      &Depths::pulse_width,
      0.45f,
      {"lfo_width", "envelope_width"},

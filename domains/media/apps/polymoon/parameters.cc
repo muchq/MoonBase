@@ -32,7 +32,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
                    audio::kPercent),
       audio::Float(id::kTune, "Tune", {-12.0f, 12.0f, 0.0f}, initial.tune_semitones,
                    audio::kSemitones),
-      audio::Float(id::kWidth, "Width", {0.5f, 0.95f, 0.725f}, initial.pulse_width,
+      audio::Float(id::kWidth, "Pulse Width", {0.5f, 0.95f, 0.725f}, initial.pulse_width,
                    audio::kPercent),
       audio::Float(id::kGlide, "Glide", {0.0f, 1.0f, 0.2f}, initial.glide_s, audio::kSeconds),
       // Both in the order of their enums.
@@ -55,6 +55,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Float(id::kLevel, "Level", {audio::kSilentDb, 0.0f, -12.0f},
                    juce::Decibels::gainToDecibels(initial.level), audio::kDecibels),
       audio::Float(id::kSpread, "Spread", kShareRange, initial.spread, audio::kPercent),
+      audio::Float(id::kStereo, "Stereo", kShareRange, initial.stereo, audio::kPercent, 2),
       audio::Float(id::kVelocity, "Velocity", kShareRange, initial.velocity, audio::kPercent),
   };
   const auto add = [&](const juce::String& name, const Contour& contour, const char* attack,
@@ -94,6 +95,7 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
                  {state.getRawParameterValue(id::kDrive), &Patch::drive_db},
                  {state.getRawParameterValue(id::kRate), &Patch::lfo_hz},
                  {state.getRawParameterValue(id::kSpread), &Patch::spread},
+                 {state.getRawParameterValue(id::kStereo), &Patch::stereo},
                  {state.getRawParameterValue(id::kVelocity), &Patch::velocity}}},
       loudness_{{{state.getRawParameterValue(id::kAttack), &Contour::attack_s},
                  {state.getRawParameterValue(id::kDecay), &Contour::decay_s},
