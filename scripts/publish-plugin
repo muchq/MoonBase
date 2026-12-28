@@ -20,7 +20,7 @@ ask() { # COMMAND...
 
 # Callers use $(...) and ||, where set -e doesn't apply.
 needed() { # TAG PACKAGE
-  local tags releases
+  local tags releases released
   tags=$(ask git ls-remote --tags origin "refs/tags/$1") || return
   if [ -z "$tags" ]; then
     echo true
@@ -29,10 +29,12 @@ needed() { # TAG PACKAGE
   # The whole list, since asking for one release fails alike when there is none
   # and when GitHub is down.
   releases=$(ask gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100') || return
-  if jq -es --arg tag "$1" --arg package "$2" \
-    'add | any(.tag_name == $tag and (.draft | not) and
-      ([$package, $package + ".sha256"] - [.assets[].name] == []))' \
-    <<<"$releases" >/dev/null; then
+  released=$(ask jq -rs --arg tag "$1" --arg package "$2" \
+    'if any(type != "array") then error("not a list of releases") else add end |
+      any(.tag_name == $tag and (.draft | not) and
+        ([$package, $package + ".sha256"] - [.assets[].name] == []))' \
+    <<<"$releases") || return
+  if [ "$released" = true ]; then
     echo "$1 is already released, from ${tags%%[[:space:]]*}" >&2
     echo false
     return
