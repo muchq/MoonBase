@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "domains/media/apps/trucks/factory_sounds.h"
@@ -28,7 +30,6 @@ class ParametersTest : public ::testing::Test {
   const PatchReader reader{state};
 };
 
-// Every knob reaches the engine, and only its own part of it.
 TEST_F(ParametersTest, EachParameterChangesThePatch) {
   ASSERT_GT(host.getParameters().size(), 100);
   std::vector<Patch> seen{reader.Read()};
@@ -41,6 +42,92 @@ TEST_F(ParametersTest, EachParameterChangesThePatch) {
     seen.push_back(reader.Read());
     parameter->setValueNotifyingHost(before);
     EXPECT_EQ(reader.Read(), rest) << parameter->getName(64);
+  }
+}
+
+// Every knob reaches its own part of the engine.
+TEST_F(ParametersTest, EachParameterIsWhatItSays) {
+  std::vector<std::pair<const char*, std::function<float(const Patch&)>>> all{
+      {"noise_grain", [](const Patch& p) { return p.grain_hz; }},
+      {"noise_colour", [](const Patch& p) { return p.colour; }},
+      {"metal_pitch", [](const Patch& p) { return p.metal_semitones; }},
+      {"boom_pitch", [](const Patch& p) { return p.boom_hz; }},
+      {"boom_drop", [](const Patch& p) { return p.drop_semitones; }},
+      {"boom_drop_time", [](const Patch& p) { return p.drop_s; }},
+      {"shell_pitch", [](const Patch& p) { return p.shell_hz; }},
+      {"shell_ring", [](const Patch& p) { return p.ring_s; }},
+      {"shell_mix", [](const Patch& p) { return p.shell_mix; }},
+      {"drive", [](const Patch& p) { return p.drive_db; }},
+      {"width", [](const Patch& p) { return p.width; }},
+      {"level", [](const Patch& p) { return juce::Decibels::gainToDecibels(p.level); }},
+      {"tune", [](const Patch& p) { return p.tune_semitones; }},
+      {"key_track", [](const Patch& p) { return p.key_track; }},
+      {"rate", [](const Patch& p) { return p.swing.hz; }},
+      {"velocity", [](const Patch& p) { return p.velocity; }}};
+  const auto contour = [&](const id::Contour& ids, auto of) {
+    for (const auto& [id, stage] :
+         {std::pair{ids.attack, &Contour::attack_s}, std::pair{ids.hold, &Contour::hold_s},
+          std::pair{ids.decay, &Contour::decay_s}, std::pair{ids.curve, &Contour::curve},
+          std::pair{ids.hits, &Contour::hits}, std::pair{ids.gap, &Contour::gap_s},
+          std::pair{ids.bounce, &Contour::bounce}})
+      all.emplace_back(id, [of, stage](const Patch& p) { return of(p).*stage; });
+  };
+  contour(id::kSpare, [](const Patch& p) { return p.spare; });
+  for (size_t i = 0; i < kLayers; ++i) {
+    contour(id::kContour[i], [i](const Patch& p) { return p.contours[i]; });
+    all.emplace_back(id::kLevels[i], [i](const Patch& p) { return p.levels[i]; });
+  }
+  for (size_t i = 0; i < kFiltered; ++i) {
+    all.emplace_back(id::kFilter[i].cutoff, [i](const Patch& p) { return p.filters[i].cutoff_hz; });
+    all.emplace_back(id::kFilter[i].resonance,
+                     [i](const Patch& p) { return p.filters[i].resonance; });
+  }
+  // Each somewhere of its own.
+  const auto place = [&](size_t i) {
+    return 0.2f + 0.6f * static_cast<float>(i) / static_cast<float>(all.size());
+  };
+  for (size_t i = 0; i < all.size(); ++i)
+    state.getParameter(all[i].first)->setValueNotifyingHost(place(i));
+  const Patch patch = reader.Read();
+  for (size_t i = 0; i < all.size(); ++i) {
+    const auto& [id, value] = all[i];
+    EXPECT_NEAR(state.getParameter(id)->convertTo0to1(value(patch)), place(i),
+                juce::String(id).endsWith("hits") ? 0.04f : 0.002f)
+        << id;
+  }
+}
+
+// The name of a depth is the only other thing to say which it is.
+TEST(RoutesTest, EachMovesTheControlItIsNamedFor) {
+  const std::map<juce::String, float Depths::*> depths{
+      {"noise_grain", &Depths::grain_octaves},
+      {"noise_colour", &Depths::colour},
+      {"noise_cutoff", &Depths::noise_cutoff_octaves},
+      {"noise_resonance", &Depths::noise_resonance},
+      {"noise_level", &Depths::noise_level},
+      {"noise_decay", &Depths::noise_decay_octaves},
+      {"metal_pitch", &Depths::metal_semitones},
+      {"metal_cutoff", &Depths::metal_cutoff_octaves},
+      {"metal_resonance", &Depths::metal_resonance},
+      {"metal_level", &Depths::metal_level},
+      {"metal_decay", &Depths::metal_decay_octaves},
+      {"boom_pitch", &Depths::boom_octaves},
+      {"boom_drop", &Depths::drop_semitones},
+      {"boom_level", &Depths::boom_level},
+      {"boom_decay", &Depths::boom_decay_octaves},
+      {"shell_pitch", &Depths::shell_octaves},
+      {"shell_ring", &Depths::ring_octaves},
+      {"shell_mix", &Depths::shell_mix},
+      {"drive", &Depths::drive_db},
+      {"width", &Depths::width},
+      {"level", &Depths::level_db},
+      {"tune", &Depths::tune_semitones}};
+  EXPECT_EQ(depths.size(), kRoutes.size());
+  for (const Route& route : kRoutes) {
+    EXPECT_EQ(depths.at(route.id), route.depth) << route.id;
+    EXPECT_EQ(juce::String(route.ids[0]), "env_" + juce::String(route.id));
+    EXPECT_EQ(juce::String(route.ids[1]), "lfo_" + juce::String(route.id));
+    EXPECT_EQ(juce::String(route.ids[2]), "velocity_" + juce::String(route.id));
   }
 }
 
@@ -102,17 +189,20 @@ TEST_F(ProcessorTest, ParameterIdsAndChoicesAreStable) {
       "shell_mix drive width level tune key_track choke envelope_attack envelope_hold "
       "envelope_decay envelope_curve envelope_hits envelope_gap envelope_bounce shape sync rate "
       "run velocity env_noise_grain env_noise_colour env_noise_cutoff env_noise_resonance "
-      "env_noise_level env_metal_pitch env_metal_cutoff env_metal_resonance env_metal_level "
-      "env_boom_pitch env_boom_level env_shell_pitch env_shell_ring env_shell_mix env_drive "
-      "env_width env_level env_tune lfo_noise_grain lfo_noise_colour lfo_noise_cutoff "
-      "lfo_noise_resonance lfo_noise_level lfo_metal_pitch lfo_metal_cutoff "
-      "lfo_metal_resonance lfo_metal_level lfo_boom_pitch lfo_boom_level lfo_shell_pitch "
-      "lfo_shell_ring lfo_shell_mix lfo_drive lfo_width lfo_level lfo_tune velocity_noise_grain "
-      "velocity_noise_colour velocity_noise_cutoff velocity_noise_resonance "
-      "velocity_noise_level velocity_metal_pitch velocity_metal_cutoff "
-      "velocity_metal_resonance velocity_metal_level velocity_boom_pitch velocity_boom_level "
-      "velocity_shell_pitch velocity_shell_ring velocity_shell_mix velocity_drive "
-      "velocity_width velocity_level velocity_tune");
+      "env_noise_level env_noise_decay env_metal_pitch env_metal_cutoff "
+      "env_metal_resonance env_metal_level env_metal_decay env_boom_pitch env_boom_drop "
+      "env_boom_level env_boom_decay env_shell_pitch env_shell_ring env_shell_mix "
+      "env_drive env_width env_level env_tune lfo_noise_grain lfo_noise_colour "
+      "lfo_noise_cutoff lfo_noise_resonance lfo_noise_level lfo_noise_decay "
+      "lfo_metal_pitch lfo_metal_cutoff lfo_metal_resonance lfo_metal_level "
+      "lfo_metal_decay lfo_boom_pitch lfo_boom_drop lfo_boom_level lfo_boom_decay "
+      "lfo_shell_pitch lfo_shell_ring lfo_shell_mix lfo_drive lfo_width lfo_level "
+      "lfo_tune velocity_noise_grain velocity_noise_colour velocity_noise_cutoff "
+      "velocity_noise_resonance velocity_noise_level velocity_noise_decay "
+      "velocity_metal_pitch velocity_metal_cutoff velocity_metal_resonance "
+      "velocity_metal_level velocity_metal_decay velocity_boom_pitch velocity_boom_drop "
+      "velocity_boom_level velocity_boom_decay velocity_shell_pitch velocity_shell_ring "
+      "velocity_shell_mix velocity_drive velocity_width velocity_level velocity_tune");
   EXPECT_EQ(choices.joinIntoString("\n"),
             "noise_type: Low-pass|High-pass|Band-pass|Notch\n"
             "noise_slope: 12 dB/oct|24 dB/oct|48 dB/oct\n"
@@ -253,6 +343,11 @@ TEST_F(SoundsTest, TheCowbellIsAFifthApart) {
   const float between = audio::testing::Tone(out, 670.0f, kRate);
   EXPECT_GT(audio::testing::Tone(out, 540.0f, kRate), 5.0f * between);
   EXPECT_GT(audio::testing::Tone(out, 800.0f, kRate), 5.0f * between);
+  // Not all six.
+  EXPECT_LT(audio::testing::Tone(out, 522.7f, kRate),
+            0.3f * audio::testing::Tone(out, 540.0f, kRate));
+  EXPECT_LT(audio::testing::Tone(out, 369.6f, kRate),
+            0.1f * audio::testing::Tone(out, 540.0f, kRate));
 }
 
 TEST_F(SoundsTest, TheOpenHatClosesWithTheKey) {
@@ -274,6 +369,26 @@ TEST_F(SoundsTest, TheBoomsShakeTheFloor) {
                       kRate, 1.0f));
     EXPECT_GT(Rms(lows), 0.7f * Rms(out)) << name;
   }
+}
+
+// Where a drum machine's notes are, for the ones that keep to their pitch.
+TEST_F(SoundsTest, TheSnaresAndHatsAreTheSameOnAnyKey) {
+  Each([&] {
+    const auto name = presets.current().name;
+    if (!name.contains("Snare") && !name.contains("Hat")) return;
+    EXPECT_EQ(PatchReader(state).Read().key_track, 0.0f);
+  });
+}
+
+TEST_F(SoundsTest, WhatTracksTheKeyIsInTune) {
+  Each([&] {
+    const Patch patch = PatchReader(state).Read();
+    const auto name = presets.current().name;
+    if (patch.key_track == 0.0f || name.contains("Cowbell") || name.contains("Ride")) return;
+    const float hz = patch.levels[kBoom] > 0.0f ? patch.boom_hz : patch.shell_hz;
+    const float octaves = std::log2(hz * std::exp2(patch.tune_semitones / 12.0f) / 261.63f);
+    EXPECT_NEAR(octaves, std::round(octaves), 0.01f) << hz;
+  });
 }
 
 // Closer and softer each time, as it comes to rest.

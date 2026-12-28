@@ -14,7 +14,8 @@ constexpr std::array kPlate{1.0f, 1.723f, 2.327f, 3.898f, 4.091f, 6.283f, 6.698f
 constexpr std::array kBar{1.0f, 2.757f, 5.404f, 8.933f, 13.344f, 18.638f};
 constexpr std::array kCan{1.0f, 2.77f, 3.849f, 5.808f, 9.719f};
 
-// How long a hit has to be for the shell to come out as loud as it went in.
+// How long a hit of noise has to be, at 48 kHz, for the shell to come out as loud as it
+// went in.
 constexpr float kStrike = 0.01f;
 
 constexpr int kTuneEvery = 16;  // Samples.
@@ -52,7 +53,8 @@ void Shell::Tune(Material material, float hz, float ring_s, float sample_rate) {
     constexpr float kDecades = 3.0f * std::numbers::ln10_v<float>;  // 60 dB.
     mode.pitch = audio::Poles::Pitch(at, sample_rate);
     mode.damping = std::min(kDecades / (ring * sample_rate * squeeze), 2.0f);
-    mode.gain = 1.0f / (root * squeeze * std::sqrt(2.0f * std::min(ring, kStrike) * sample_rate));
+    mode.gain = 1.0f / (root * squeeze * sample_rate *
+                        std::sqrt(2.0f * std::min(ring, kStrike) / 48000.0f));
   }
 }
 

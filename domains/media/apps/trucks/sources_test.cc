@@ -79,6 +79,24 @@ TEST(GrainsTest, ComeAsOftenAsAskedAtAnySampleRate) {
           << sample_rate;
 }
 
+// So that they stay as far under the metal as they were.
+TEST(GrainsTest, AreAsLoudAtAnySampleRate) {
+  // Of what is under 2 kHz.
+  const auto loud = [](float rate, float colour, float sample_rate) {
+    std::vector<float> heard;
+    float low = 0.0f;
+    for (float sample : Grain(rate, colour, 8.0f, sample_rate).middle)
+      heard.push_back(low += (1.0f - std::exp(-12566.0f / sample_rate)) * (sample - low));
+    return Rms(heard);
+  };
+  for (float rate : {200.0f, 4000.0f, kSolid})
+    for (float colour : {-1.0f, 0.0f, 1.0f})
+      for (float sample_rate : {44100.0f, 96000.0f, 192000.0f})
+        EXPECT_NEAR(20.0f * std::log10(loud(rate, colour, sample_rate) / loud(rate, colour, kRate)),
+                    0.0f, 1.0f)
+            << rate << " " << colour << " " << sample_rate;
+}
+
 // A chance that is the same at any moment, as Cook found for a maraca's beans, makes waits
 // that are exponential: as spread out as they are long, with one over e longer than that.
 TEST(GrainsTest, ComeAtRandom) {
@@ -157,6 +175,8 @@ TEST(ClusterTest, ARingHasTheSumsAndDifferencesOfItsPairs) {
   const auto ring = Clang(Metal::kRing, 1.0f);
   EXPECT_GT(Tone(ring, 369.6f - 205.3f, kRate), 0.2f);
   EXPECT_GT(Tone(ring, 369.6f + 205.3f, kRate), 0.2f);
+  for (float hz : {522.7f - 304.4f, 522.7f + 304.4f, 800.0f - 540.0f, 800.0f + 540.0f})
+    EXPECT_GT(Tone(ring, hz, kRate), 0.2f) << hz;
   EXPECT_LT(Tone(ring, 369.6f, kRate), 0.03f);
 }
 

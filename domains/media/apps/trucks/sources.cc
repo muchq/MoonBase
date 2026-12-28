@@ -15,6 +15,15 @@ float OnePole(float hz, float sample_rate) {
 constexpr float kDarkHz = 300.0f;
 constexpr float kBrightHz = 6000.0f;
 
+const float kDarkGain = [] {
+  const float pole = OnePole(kDarkHz, kSolid);
+  return 1.0f / std::sqrt(pole / (2.0f - pole));
+}();
+const float kBrightGain = [] {
+  const float pole = OnePole(kBrightHz, kSolid);
+  return (1.0f - pole) / (pole * kSolid) / std::sqrt(1.0f - 2.0f * pole + pole / (2.0f - pole));
+}();
+
 // The Schmitt triggers are high for a little less than half of each cycle.
 constexpr float kHigh = 0.48f;
 
@@ -35,20 +44,21 @@ float Grains::Coloured(Side& side, float white, float colour, float sample_rate)
   const float dark = OnePole(kDarkHz, sample_rate);
   const float bright = OnePole(kBrightHz, sample_rate);
   side.low += dark * (white - side.low);
+  // As steep under its corner at any rate.
+  const float highs = bright * sample_rate * (white - side.high);
   side.high += bright * (white - side.high);
-  // Each as loud as the white noise it is made from.
-  const auto left = [](float pole) { return pole / (2.0f - pole); };
-  if (colour < 0.0f) return std::lerp(white, side.low / std::sqrt(left(dark)), -colour);
-  return std::lerp(white, (white - side.high) / std::sqrt(1.0f - 2.0f * bright + left(bright)),
-                   colour);
+  // Each as loud as the white noise it is made from, at 48 kHz.
+  if (colour < 0.0f) return std::lerp(white, kDarkGain * side.low, -colour);
+  return std::lerp(white, kBrightGain * highs, colour);
 }
 
 Wide Grains::Next(float rate, float colour, float sample_rate, Random& random) {
-  const float chance = std::clamp(rate / sample_rate, 1e-6f, 1.0f);
+  rate = std::clamp(rate, 1.0f, std::min(kSolid, sample_rate));
   Wide grain;
-  if (random.Share() < chance) {
+  if (random.Share() * sample_rate < rate) {
     // Fewer are each louder, or they would be lost.
-    const float loud = std::pow(chance, -0.35f);
+    // A sample is shorter at a higher rate, so taller for as much sound.
+    const float loud = sample_rate / kSolid * std::pow(rate / kSolid, -0.35f);
     grain = {loud * random.Signed(), loud * random.Signed()};
   }
   colour = std::clamp(colour, -1.0f, 1.0f);

@@ -37,12 +37,16 @@ struct Depths {
   float noise_cutoff_octaves = 0.0f;
   float noise_resonance = 0.0f;
   float noise_level = 0.0f;
+  float noise_decay_octaves = 0.0f;
   float metal_semitones = 0.0f;
   float metal_cutoff_octaves = 0.0f;
   float metal_resonance = 0.0f;
   float metal_level = 0.0f;
+  float metal_decay_octaves = 0.0f;
   float boom_octaves = 0.0f;
+  float drop_semitones = 0.0f;
   float boom_level = 0.0f;
+  float boom_decay_octaves = 0.0f;
   float shell_octaves = 0.0f;
   float ring_octaves = 0.0f;
   float shell_mix = 0.0f;
@@ -153,7 +157,7 @@ inline constexpr std::array kSources{Source{"Envelope", &Patch::by_envelope, 0},
 
 using Route = audio::Route<Depths, kSources.size()>;
 // clang-format off
-inline constexpr std::array<Route, 18> kRoutes{{
+inline constexpr std::array<Route, 22> kRoutes{{
     {id::kGrain, "Noise Grain", &Depths::grain_octaves, 14.0f,
      {"env_noise_grain", "lfo_noise_grain", "velocity_noise_grain"}, {2.0f, 1.0f, 2.0f}},
     {id::kColour, "Noise Colour", &Depths::colour, 2.0f,
@@ -165,6 +169,8 @@ inline constexpr std::array<Route, 18> kRoutes{{
      {0.3f, 0.2f, 0.3f}},
     {id::kLevels[kNoise], "Noise Level", &Depths::noise_level, 1.0f,
      {"env_noise_level", "lfo_noise_level", "velocity_noise_level"}, {0.3f, 0.2f, 0.3f}},
+    {id::kContour[kNoise].decay, "Noise Decay", &Depths::noise_decay_octaves, 12.0f,
+     {"env_noise_decay", "lfo_noise_decay", "velocity_noise_decay"}, {1.0f, 0.5f, 1.0f}},
     {id::kMetalPitch, "Metal Pitch", &Depths::metal_semitones, 48.0f,
      {"env_metal_pitch", "lfo_metal_pitch", "velocity_metal_pitch"}, {12.0f, 1.0f, 2.0f}},
     {id::kFilter[kMetal].cutoff, "Metal Cutoff", &Depths::metal_cutoff_octaves, 10.0f,
@@ -174,10 +180,16 @@ inline constexpr std::array<Route, 18> kRoutes{{
      {0.3f, 0.2f, 0.3f}},
     {id::kLevels[kMetal], "Metal Level", &Depths::metal_level, 1.0f,
      {"env_metal_level", "lfo_metal_level", "velocity_metal_level"}, {0.3f, 0.2f, 0.3f}},
-    {id::kBoomPitch, "Boom Pitch", &Depths::boom_octaves, 5.0f,
+    {id::kContour[kMetal].decay, "Metal Decay", &Depths::metal_decay_octaves, 12.0f,
+     {"env_metal_decay", "lfo_metal_decay", "velocity_metal_decay"}, {1.0f, 0.5f, 1.0f}},
+    {id::kBoomPitch, "Boom Pitch", &Depths::boom_octaves, 8.0f,
      {"env_boom_pitch", "lfo_boom_pitch", "velocity_boom_pitch"}, {1.0f, 0.2f, 0.2f}},
+    {id::kDrop, "Boom Drop", &Depths::drop_semitones, 60.0f,
+     {"env_boom_drop", "lfo_boom_drop", "velocity_boom_drop"}, {12.0f, 6.0f, 12.0f}},
     {id::kLevels[kBoom], "Boom Level", &Depths::boom_level, 1.0f,
      {"env_boom_level", "lfo_boom_level", "velocity_boom_level"}, {0.3f, 0.2f, 0.3f}},
+    {id::kContour[kBoom].decay, "Boom Decay", &Depths::boom_decay_octaves, 12.0f,
+     {"env_boom_decay", "lfo_boom_decay", "velocity_boom_decay"}, {1.0f, 0.5f, 1.0f}},
     {id::kShellPitch, "Shell Pitch", &Depths::shell_octaves, 7.0f,
      {"env_shell_pitch", "lfo_shell_pitch", "velocity_shell_pitch"}, {1.0f, 0.2f, 0.2f}},
     {id::kRing, "Shell Ring", &Depths::ring_octaves, 9.0f,

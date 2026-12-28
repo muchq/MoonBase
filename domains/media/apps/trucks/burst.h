@@ -37,7 +37,8 @@ class Burst {
   // Rises from wherever it is, so that a second strike doesn't click. Keeps the contour
   // it was struck with.
   void Strike(const Contour& contour);
-  float Next(float sample_rate);
+  // `stretch` is how many times longer to fall for than the contour says.
+  float Next(float sample_rate, float stretch = 1.0f);
 
   bool idle() const { return !sounding_; }
   // Since the hit now playing, and how hard that was, 0..1.

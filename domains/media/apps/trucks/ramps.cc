@@ -80,23 +80,28 @@ juce::Point<float> Ramps::Top(size_t layer, float at) const {
               Park().getHeight() * Height(patch, layer) * LevelAt(patch.contours[layer], at)};
 }
 
-std::optional<size_t> Ramps::LayerAt(juce::Point<int> at) const {
+std::array<std::optional<float>, kLayers> Ramps::Under(juce::Point<int> at) const {
   const auto park = Park();
   const auto point = at.toFloat();
+  std::array<std::optional<float>, kLayers> under;
   if (point.x < park.getX() || point.x > park.getRight() || point.y > park.getBottom())
-    return std::nullopt;
+    return under;
   const Patch patch = reader_.Read();
   const float along = (point.x - park.getX()) / park.getWidth();
   const float time = along * along * LengthFor(patch);
-  std::optional<size_t> nearest;
-  float least = park.getBottom();
   for (size_t i = 0; i < kLayers; ++i) {
     const float up = Height(patch, i) * LevelAt(patch.contours[i], time);
     const float away = point.y - (park.getBottom() - park.getHeight() * up);
-    if (up == 0.0f || away < -kSlop || away >= least) continue;
-    least = away;
-    nearest = i;
+    if (up > 0.0f && away >= -kSlop) under[i] = away;
   }
+  return under;
+}
+
+std::optional<size_t> Ramps::LayerAt(juce::Point<int> at) const {
+  const auto under = Under(at);
+  std::optional<size_t> nearest;
+  for (size_t i = 0; i < kLayers; ++i)
+    if (under[i] && (!nearest || *under[i] < *under[*nearest])) nearest = i;
   return nearest;
 }
 
@@ -107,7 +112,14 @@ void Ramps::mouseMove(const juce::MouseEvent& event) {
 }
 
 void Ramps::mouseDown(const juce::MouseEvent& event) {
-  if (const auto over = LayerAt(event.getPosition())) on_pick(*over);
+  const auto over = LayerAt(event.getPosition());
+  if (!over) return;
+  // Of those that coincide, the one after the picked one.
+  const auto under = Under(event.getPosition());
+  for (size_t i = 1; i <= kLayers; ++i) {
+    const size_t next = (picked_ + i) % kLayers;
+    if (under[next] && *under[next] - *under[*over] < 1.0f) return on_pick(next);
+  }
 }
 
 juce::Path Ramps::Shape(const Contour& contour, float height, float seconds) const {

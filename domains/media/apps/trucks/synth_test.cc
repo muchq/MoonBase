@@ -110,11 +110,57 @@ TEST_F(SynthTest, StrikingAgainDoesNotClick) {
   synth.NoteOn(60, 1.0f);
   std::vector<float> out;
   for (int i = 0; i < 24; ++i) {
-    synth.NoteOn(i % 3 == 0 ? 60 : 40 + i, 1.0f);
+    synth.NoteOn(i % 3 == 0 ? 60 : 40 + i, i % 2 == 0 ? 1.0f : 0.1f);
     for (float sample : Play(0.0313f).left) out.push_back(sample);
   }
   EXPECT_GT(Peak(out), 0.1f);
   EXPECT_LT(LargestStep(out), 0.03f);
+}
+
+TEST_F(SynthTest, AShellStillRingsUnderTheNextHit) {
+  Alone(kNoise);
+  patch.contours[kNoise] = {.decay_s = 0.01f};
+  patch.shell_mix = 1.0f;
+  patch.shell_hz = 300.0f;
+  patch.ring_s = 4.0f;
+  synth.NoteOn(60, 1.0f);
+  const float before = Tone(Part(Play(0.5f).left, 0.3f, 0.5f), 300.0f, kRate);
+  patch.contours[kNoise] = {.attack_s = 0.5f};
+  synth.NoteOn(60, 1.0f);
+  const auto after = Play(0.2f).left;
+  EXPECT_GT(before, 0.002f);
+  EXPECT_GT(Tone(after, 300.0f, kRate), 0.5f * before);
+}
+
+// Only the next hit has what the knobs say now.
+TEST_F(SynthTest, AHitKeepsWhatItWasStruckWith) {
+  patch.levels = {0.0f, 0.5f, 0.0f};
+  patch.shell_mix = 0.5f;
+  const auto change = [&](int what) {
+    if (what == 0) patch.metal = Metal::kRing;
+    if (what == 1) patch.material = Material::kCan;
+    if (what == 2) patch.choke = true;
+    if (what == 3) patch.contours[kMetal].decay_s = 0.05f;
+  };
+  const Patch initial = patch;
+  for (int what = 0; what < 4; ++what) {
+    std::array<std::vector<float>, 2> first, second;
+    for (int run : {0, 1}) {
+      patch = initial;
+      synth.Silence();
+      synth.NoteOn(60, 1.0f);
+      synth.NoteOff(60);
+      Play(0.02f);
+      if (run == 1) change(what);
+      first[run] = Play(0.1f).left;
+      synth.NoteOn(60, 1.0f);
+      synth.NoteOff(60);
+      second[run] = Play(0.1f).left;
+    }
+    EXPECT_GT(Peak(first[0]), 0.02f);
+    EXPECT_EQ(first[0], first[1]) << what;
+    EXPECT_NE(second[0], second[1]) << what;
+  }
 }
 
 TEST_F(SynthTest, NoTwoHitsAreAlikeButTheyRepeatFromSilence) {
@@ -168,6 +214,25 @@ TEST_F(SynthTest, TheBoomFallsToItsPitch) {
   EXPECT_GT(cycles(Part(out, 0.0f, 0.1f)), 16);
 }
 
+// As the harder a skin is struck, the more it stretches.
+TEST_F(SynthTest, ASofterBounceDropsLess) {
+  Alone(kBoom);
+  patch.boom_hz = 100.0f;
+  patch.drop_semitones = 36.0f;
+  patch.drop_s = 0.1f;
+  patch.contours[kBoom] = {.decay_s = 1.0f, .hits = 3.0f, .gap_s = 0.4f, .bounce = 0.5f};
+  const auto out = Hit(1.0f);
+  const auto cycles = [&](float from) {
+    int count = 0;
+    const auto part = Part(out, from, from + 0.05f);
+    for (size_t i = 1; i < part.size(); ++i) count += part[i - 1] < 0.0f && part[i] >= 0.0f;
+    return count;
+  };
+  EXPECT_GT(cycles(0.0f), cycles(0.4f) + 3);
+  EXPECT_GT(cycles(0.4f), cycles(0.6f) + 1);
+  EXPECT_GT(cycles(0.6f), 5);  // As many as with no drop.
+}
+
 TEST_F(SynthTest, EveryKeyIsTheSameUntilItTracks) {
   Alone(kMetal);
   const auto middle = Hit(0.2f);
@@ -179,6 +244,41 @@ TEST_F(SynthTest, EveryKeyIsTheSameUntilItTracks) {
 }
 
 // As the 909's cymbals do, which are recordings.
+// By Tune, the key and the wheel alike.
+TEST_F(SynthTest, EveryPitchMovesAsOne) {
+  const auto octave = [&](float hz) {
+    patch.key_track = 0.0f;
+    const auto up = [&](int note) {
+      const auto out = Hit(1.0f, note);
+      return Tone(out, 2.0f * hz, kRate) / Tone(out, hz, kRate);
+    };
+    EXPECT_LT(up(72), 0.5f);
+    patch.key_track = 1.0f;
+    EXPECT_GT(up(72), 2.0f) << "key";
+    patch.key_track = 0.0f;
+    patch.tune_semitones = 12.0f;
+    EXPECT_GT(up(60), 2.0f) << "tune";
+    patch.tune_semitones = 0.0f;
+    synth.Bend(12.0f);
+    EXPECT_GT(up(60), 2.0f) << "bend";
+    synth.Bend(0.0f);
+  };
+  Alone(kBoom);
+  patch.boom_hz = 200.0f;
+  patch.drop_semitones = 0.0f;
+  patch.contours[kBoom] = {.hold_s = 1.0f};
+  octave(200.0f);
+  Alone(kMetal);
+  patch.contours[kMetal] = {.hold_s = 1.0f};
+  octave(205.3f);
+  Alone(kNoise);
+  patch.contours[kNoise] = {.decay_s = 0.01f};
+  patch.shell_mix = 1.0f;
+  patch.shell_hz = 300.0f;
+  patch.ring_s = 2.0f;
+  octave(300.0f);
+}
+
 TEST_F(SynthTest, TuneMovesPitchesAndFiltersTogether) {
   Alone(kNoise);
   patch.contours[kNoise] = {.hold_s = 2.0f};
@@ -211,6 +311,31 @@ TEST_F(SynthTest, TheShellRingsOnAfterWhateverStruckIt) {
 }
 
 // A real crash gets brighter for a while after it is struck, which the 808's can't.
+TEST_F(SynthTest, TheShellRingsOnWhileNoneOfItIsHeard) {
+  Alone(kNoise);
+  patch.contours[kNoise] = {.decay_s = 0.01f};
+  patch.shell_mix = 0.5f;
+  patch.ring_s = 2.0f;
+  patch.by_lfo.shell_mix = 0.5f;
+  patch.swing = {.hz = 2.0f, .shape = audio::LfoShape::kSquare, .run = audio::LfoRun::kNote};
+  const auto out = Hit(0.8f);
+  const float first = Peak(Part(out, 0.05f, 0.2f));
+  const float later = Peak(Part(out, 0.55f, 0.7f));
+  EXPECT_LT(Peak(Part(out, 0.4f, 0.48f)), 0.1f * later);
+  EXPECT_GT(later, 0.05f * first);
+  EXPECT_LT(later, 0.5f * first);  // It has been dying away all along.
+}
+
+// It takes a while to get going.
+TEST_F(SynthTest, ALowFilterIsHeardAfterAShortHit) {
+  Alone(kNoise);
+  patch.levels[kNoise] = 1.0f;
+  patch.contours[kNoise] = {.decay_s = 0.002f};
+  patch.filters[kNoise] = {audio::FilterType::kLowPass, audio::FilterSlope::k48, 60.0f, 0.9f};
+  EXPECT_GT(Peak(Hit(0.5f)), 0.001f);
+  EXPECT_EQ(Peak(Part(Hit(5.0f), 4.0f, 5.0f)), 0.0f);
+}
+
 TEST_F(SynthTest, TheEnvelopeCanBrightenAHitAsItGoes) {
   Alone(kMetal);
   patch.contours[kMetal] = {.hold_s = 0.5f, .decay_s = 0.5f};
@@ -237,6 +362,56 @@ TEST_F(SynthTest, AnLfoCanMakeEveryHitDifferent) {
   }
   std::ranges::sort(levels);
   for (size_t i = 1; i < levels.size(); ++i) EXPECT_GT(levels[i], 1.01f * levels[i - 1]) << i;
+}
+
+// Rather than taking the ones before it along.
+TEST_F(SynthTest, ALfoThatStartsWithAHitIsThatHitsAlone) {
+  Alone(kBoom);
+  patch.drop_semitones = 0.0f;
+  patch.boom_hz = 400.0f;
+  patch.contours[kBoom] = {.hold_s = 1.0f};
+  patch.velocity = 1.0f;
+  patch.by_lfo.level_db = 12.0f;
+  patch.level = 0.2f;
+  for (const auto run : {audio::LfoRun::kNote, audio::LfoRun::kOnce}) {
+    patch.swing = {.hz = 0.5f, .shape = audio::LfoShape::kRandom, .run = run};
+    // A hit that another follows, which `velocity` can make silent.
+    const auto pair = [&](float velocity) {
+      Synth fresh;
+      std::vector<float> out;
+      fresh.Prepare(kRate);
+      fresh.NoteOn(60, 1.0f);
+      for (int i = 0; i < 9600; ++i) out.push_back(2.0f * std::atanh(fresh.Next(patch).left));
+      if (velocity >= 0.0f) fresh.NoteOn(62, velocity);
+      for (int i = 0; i < 9600; ++i) out.push_back(2.0f * std::atanh(fresh.Next(patch).left));
+      return out;
+    };
+    const auto alone = pair(-1.0f), under = pair(0.0f), both = pair(1.0f);
+    std::vector<float> second;
+    for (size_t i = 0; i < alone.size(); ++i) {
+      ASSERT_NEAR(alone[i], under[i], 1e-5f) << i;
+      second.push_back(both[i] - alone[i]);
+    }
+    // And that one is at its own level from the start.
+    const float start = Rms(Part(second, 0.205f, 0.215f)), end = Rms(Part(second, 0.3f, 0.31f));
+    EXPECT_GT(end, 0.001f);
+    EXPECT_NEAR(start / end, 1.0f, 0.03f);
+    EXPECT_GT(std::abs(end / Rms(Part(alone, 0.1f, 0.11f)) - 1.0f), 0.05f);
+  }
+}
+
+TEST_F(SynthTest, AHarderHitCanLastLonger) {
+  for (const Layer layer : {kNoise, kMetal, kBoom}) {
+    patch = {};
+    Alone(layer);
+    patch.contours[layer] = {.decay_s = 0.1f};
+    constexpr std::array kDepths{&Depths::noise_decay_octaves, &Depths::metal_decay_octaves,
+                                 &Depths::boom_decay_octaves};
+    patch.by_velocity.*kDepths[layer] = 2.0f;
+    EXPECT_GT(Peak(Part(Hit(0.5f), 0.2f, 0.3f)), 0.005f) << layer;
+    EXPECT_EQ(Peak(Part(Hit(0.5f, 60, 0.0f), 0.2f, 0.3f)), 0.0f) << layer;
+    EXPECT_NEAR(Length(patch), 0.4f, 0.001f) << layer;
+  }
 }
 
 TEST_F(SynthTest, EverySourceMovesEveryControl) {
@@ -290,6 +465,35 @@ TEST_F(SynthTest, LengthIsOfWhatIsHeard) {
   patch.shell_mix = 0.1f;
   patch.ring_s = 2.0f;
   EXPECT_NEAR(Length(patch), 2.3f, 0.001f);
+}
+
+// A host may stop a plug-in once its tail is over.
+TEST_F(SynthTest, LengthIsLongEnoughForWhateverMovesOrRings) {
+  Alone(kNoise);
+  patch.contours[kNoise] = {.decay_s = 0.02f};
+  const Patch plain = patch;
+  const auto over = [&] {
+    const float length = Length(patch);
+    const auto out = Hit(length + 0.2f);
+    EXPECT_GT(Peak(out), 0.02f);
+    EXPECT_LT(Peak(Part(out, length, length + 0.2f)), 0.01f * Peak(out)) << length;
+  };
+  patch.shell_mix = 1.0f;
+  patch.ring_s = 0.1f;
+  patch.by_velocity.ring_octaves = 4.0f;
+  over();
+  patch.by_velocity = {};
+  patch.by_envelope.ring_octaves = 4.0f;
+  patch.spare = {.hold_s = 2.0f};
+  over();
+  patch.by_envelope = {};
+  patch.ring_s = 1.0f;
+  patch.drive_db = 36.0f;
+  over();
+  patch = plain;
+  patch.drive_db = 36.0f;
+  patch.filters[kNoise] = {audio::FilterType::kBandPass, audio::FilterSlope::k12, 40.0f, 1.0f};
+  over();
 }
 
 TEST_F(SynthTest, AFlurryOfEverythingStaysInRange) {

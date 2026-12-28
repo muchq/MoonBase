@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 #include "domains/media/apps/trucks/burst.h"
 #include "domains/media/apps/trucks/patch.h"
@@ -11,6 +12,7 @@
 #include "domains/media/libs/audio/dsp/distortion.h"
 #include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
+#include "domains/media/libs/audio/dsp/smoothing.h"
 #include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/dsp/stereo.h"
 #include "domains/media/libs/audio/dsp/voices.h"
@@ -26,7 +28,7 @@ inline constexpr float kDeepestDrive = 36.0f;  // In dB.
 
 // Whether a layer can be, as its level is turned or moved up from nothing.
 bool Heard(const Patch& patch, size_t layer);
-// How long a hit sounds, at the least.
+// How long a hit sounds, at the most: until it is 60 dB down, whatever moves it.
 float Length(const Patch& patch);
 
 // How high each source is: the envelope and velocity from 0 to 1, the LFO from -1.
@@ -62,8 +64,12 @@ class Voice {
   void Start(int note, float velocity, float from, float place);
   void Release();
   void Silence();
-  Frame Next(const Patch& patch, const Controls& controls, float lfo, float bend_semitones,
-             float sample_rate, float smoothing, Random& random);
+  // Call as each block starts, for an LFO of its own.
+  void Follow(const audio::Song& song, int length);
+  // `lfo` is everyone's, and `swing` how high it is. A hit that starts the LFO takes a copy
+  // of it, for the others to keep theirs.
+  Frame Next(const Patch& patch, const Controls& controls, audio::Lfo& lfo, float swing,
+             float bend_semitones, float sample_rate, float smoothing, Random& random);
 
   int note() const { return note_; }
   bool held() const { return held_; }
@@ -76,7 +82,7 @@ class Voice {
     Shell shell;
     audio::Saturator drive;
   };
-  void Strike(const Patch& patch, Random& random);
+  void Strike(const Patch& patch, audio::Lfo& lfo, Random& random);
 
   int note_ = 0;
   bool held_ = false;
@@ -86,8 +92,15 @@ class Voice {
   bool choke_ = false;
   float open_ = 1.0f;  // Closes when it is choked.
   float velocity_ = 0.0f;
+  // Struck again while it sounds, it gets to the new hit's velocity and LFO smoothly.
+  audio::Smoothed velocity_now_;
+  std::optional<audio::Lfo> lfo_;  // One that started with it.
+  audio::LfoRun run_ = audio::LfoRun::kFree;
+  float swing_ = 0.0f;
+  float behind_ = 0.0f;
   float seconds_ = 0.0f;
-  float loud_ = 0.0f;  // About how loud it is, to tell when it has rung out.
+  float loud_ = 0.0f;   // About how loud it is, to tell when it has rung out.
+  float since_ = 0.0f;  // The last of its envelopes was over.
 
   Metal metal_ = Metal::k808;
   Material material_ = Material::kDrum;
@@ -113,6 +126,7 @@ class Synth {
   // Call as each block starts, for an LFO that keeps to the song.
   void Follow(const audio::Song& song, const Patch& patch) {
     lfo_.Follow(song, patch.swing.sync, patch.swing.run);
+    voices_.Each([&](Voice& voice) { voice.Follow(song, patch.swing.sync); });
   }
 
   // The next sample, always within +/- 1 on each side.
@@ -129,8 +143,7 @@ class Synth {
   float smoothing_ = 1.0f;
   Random random_;
   audio::Lfo lfo_;
-  bool struck_ = false;  // A note, since the last sample.
-  bool quiet_ = true;    // Whether the last sample had no hits in it.
+  bool quiet_ = true;  // Whether the last sample had no hits in it.
   Controls controls_;
 };
 

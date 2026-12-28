@@ -53,6 +53,8 @@ class Ramps final : public juce::Component, private juce::Timer {
 
  private:
   void timerCallback() override;
+  // How far under the top of each ramp it is, for those it is on.
+  std::array<std::optional<float>, kLayers> Under(juce::Point<int> at) const;
   juce::Rectangle<float> Park() const;  // All but the edges and the times.
   float Across(float at, float seconds) const;
   juce::Path Shape(const Contour& contour, float height, float seconds) const;

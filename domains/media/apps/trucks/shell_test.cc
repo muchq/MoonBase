@@ -115,6 +115,32 @@ TEST(ShellTest, StaysInRange) {
   }
 }
 
+TEST(ShellTest, IsAsLoudAtAnySampleRate) {
+  const auto loud = [](float sample_rate) {
+    Shell shell;
+    std::vector<float> out;
+    for (int i = 0; i < static_cast<int>(sample_rate); ++i)
+      out.push_back(shell.Next(0.002f * std::sin(static_cast<float>(i) * 1256.637f / sample_rate),
+                               Material::kDrum, 200.0f, 0.05f, sample_rate));
+    return Peak(out);
+  };
+  EXPECT_GT(loud(kRate), 0.002f);
+  for (float sample_rate : {44100.0f, 96000.0f, 192000.0f})
+    EXPECT_NEAR(loud(sample_rate) / loud(kRate), 1.0f, 0.03f) << sample_rate;
+}
+
+// Worked out from the equation for a free plate. The can's are STK's for a soft drink's.
+TEST(ShellTest, ThePlateAndTheCanAreAsMeasured) {
+  const auto near = [](Material material, std::vector<float> ratios) {
+    const auto modes = Modes(material);
+    ASSERT_EQ(modes.size(), ratios.size());
+    for (size_t i = 0; i < ratios.size(); ++i) EXPECT_NEAR(modes[i], ratios[i], 0.002f) << i;
+  };
+  near(Material::kPlate, {1.0f, 1.723f, 2.327f, 3.898f, 4.091f, 6.283f, 6.698f, 7.318f});
+  near(Material::kCan,
+       {1.0f, 1025.0f / 370.0f, 1424.0f / 370.0f, 2149.0f / 370.0f, 3596.0f / 370.0f});
+}
+
 // As loud a hit on something that rings for longer is still about as loud.
 TEST(ShellTest, ALongRingIsNotAQuietOne) {
   const float brief = Peak(Struck(Material::kDrum, 200.0f, 0.1f, 0.5f));

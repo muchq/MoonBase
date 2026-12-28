@@ -5,6 +5,9 @@
 
 #include <array>
 #include <cstdlib>
+#include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "domains/media/apps/trucks/ramps.h"
@@ -57,10 +60,10 @@ class TrucksTest : public audio::testing::EditorTest {
 TEST_F(TrucksTest, ARampFollowsItsEnvelope) {
   Alone(kNoise);
   Set("noise_attack", 0.1f);
-  Set("noise_hold", 0.1f);
-  Set("noise_decay", 0.2f);
+  Set("noise_hold", 0.2f);
+  Set("noise_decay", 0.1f);
   const float floor = ramps.Top(kNoise, 0.0f).y;
-  const float top = ramps.Top(kNoise, 0.15f).y;
+  const float top = ramps.Top(kNoise, 0.28f).y;
   EXPECT_LT(top, floor - 100.0f);
   EXPECT_LT(ramps.Top(kNoise, 0.05f).y, floor - 20.0f);
   EXPECT_GT(ramps.Top(kNoise, 0.05f).y, top + 20.0f);
@@ -115,6 +118,103 @@ TEST_F(TrucksTest, TheBoardRidesTheHitAndThenParks) {
   EXPECT_FALSE(Same(Picture(ramps), riding));
   Play(kRate);
   EXPECT_TRUE(Same(Picture(ramps), parked));
+}
+
+TEST_F(TrucksTest, TheBoardIsOnTheRampThatIsPicked) {
+  Alone(kBoom);
+  Set("boom_hold", 0.5f);
+  const auto board = [&](size_t layer) {  // Whether there is one on top of its ramp.
+    ramps.on_pick(layer);
+    Play(kRate, false);
+    Play(kRate / 10, true);
+    const auto top = ramps.Top(layer, 0.1f).toInt();
+    return Pixels(Picture(ramps).getClippedImage({top.x - 28, top.y - 18, 56, 14}),
+                  juce::Colour(0xfffff3e0));
+  };
+  EXPECT_GT(board(kBoom), 40);
+  EXPECT_GT(board(kNoise), 40);
+  EXPECT_LT(ramps.Top(kBoom, 0.1f).y, ramps.Top(kNoise, 0.1f).y - 50.0f);
+}
+
+TEST_F(TrucksTest, TheBoardKeepsMovingByItself) {
+  const auto repaints = [&] {
+    ramps.setCachedComponentImage(nullptr);
+    auto count = std::make_shared<int>(0);
+    struct Counter final : juce::CachedComponentImage {
+      explicit Counter(std::shared_ptr<int> to) : count(std::move(to)) {}
+      void paint(juce::Graphics&) override {}
+      bool invalidateAll() override { return ++*count > 0; }
+      bool invalidate(const juce::Rectangle<int>&) override { return ++*count > 0; }
+      void releaseResources() override {}
+      const std::shared_ptr<int> count;
+    };
+    ramps.setCachedComponentImage(new Counter(count));
+    *count = 0;  // It counts as a change itself.
+    juce::Thread::sleep(60);
+    juce::Timer::callPendingTimersSynchronously();
+    return *count;
+  };
+  repaints();
+  EXPECT_EQ(repaints(), 0);
+  Play(kRate / 50, true);
+  EXPECT_GT(repaints(), 0);
+  EXPECT_EQ(repaints(), 0);
+  Play(kRate / 50);
+  EXPECT_GT(repaints(), 0);
+  Set("noise_decay", 0.7f);
+  EXPECT_GT(repaints(), 0);
+}
+
+TEST_F(TrucksTest, ALayerThatIsOffIsOnlyAnOutline) {
+  const auto step = [&] {  // In colour, from over the top of it to under.
+    const auto top = ramps.Top(kBoom, 0.2f).toInt();
+    const auto picture = Picture(ramps);
+    const auto over = picture.getPixelAt(top.x, top.y - 12),
+               under = picture.getPixelAt(top.x, top.y + 12);
+    return std::abs(over.getRed() - under.getRed()) + std::abs(over.getGreen() - under.getGreen()) +
+           std::abs(over.getBlue() - under.getBlue());
+  };
+  Set("noise_level", 0.0f);
+  Set("metal_level", 0.0f);
+  Set("boom_hold", 0.5f);
+  Set("noise_decay", 0.01f);
+  Set("metal_decay", 0.01f);
+  EXPECT_LT(step(), 25);
+  Set("env_boom_level", 0.8f);  // Now it might be heard.
+  EXPECT_GT(step(), 60);
+}
+
+// The one whose top is just above it.
+TEST_F(TrucksTest, AMouseOverTwoRampsIsOnTheLower) {
+  Set("noise_hold", 0.5f);
+  Set("noise_level", 0.4f);
+  Set("metal_hold", 0.5f);
+  Set("metal_level", 0.9f);
+  const auto under = [&](size_t layer) {
+    return ramps.LayerAt(ramps.Top(layer, 0.2f).translated(0.0f, 5.0f).toInt());
+  };
+  EXPECT_EQ(under(kNoise), kNoise);
+  EXPECT_EQ(under(kMetal), kMetal);
+  EXPECT_EQ(ramps.LayerAt(ramps.Top(kMetal, 0.2f).translated(0.0f, -20.0f).toInt()), std::nullopt);
+}
+
+TEST_F(TrucksTest, ClickingTwoRampsThatCoincideTakesTurns) {
+  Set("metal_level", Value("noise_level"));
+  const auto at = ramps.Top(kNoise, 0.05f).translated(0.0f, 3.0f);
+  for (size_t expected : {kMetal, kNoise, kMetal}) {
+    ramps.mouseDown(Mouse(ramps, at));
+    EXPECT_EQ(Shown(), std::vector<size_t>{expected});
+  }
+}
+
+TEST_F(TrucksTest, TheHintSaysWhichRampTheMouseIsOver) {
+  Alone(kBoom);
+  auto& hint = Find<juce::Label>("hint");
+  const auto before = hint.getText();
+  ramps.mouseMove(Mouse(ramps, ramps.Top(kBoom, 0.1f).translated(0.0f, 3.0f)));
+  EXPECT_TRUE(hint.getText().startsWith("Boom")) << hint.getText();
+  ramps.mouseExit(Mouse(ramps, {}));
+  EXPECT_EQ(hint.getText(), before);
 }
 
 TEST_F(TrucksTest, ClickingARampShowsItsCardAlone) {
@@ -172,6 +272,22 @@ TEST_F(TrucksTest, DraggingASourceOverARampShowsItsCard) {
   handle.mouseDrag(end);
   handle.mouseUp(end);
   EXPECT_NEAR(Value("env_boom_pitch"), 1.0f, 1e-3f);
+}
+
+// For a layer whose ramp is under another.
+TEST_F(TrucksTest, DraggingASourceOverAKeyShowsItsCard) {
+  editor->setVisible(true);  // As a host does. Nothing is under a mouse otherwise.
+  auto& handle = Find("LFO source");
+  auto* const there = Find("noise_level")
+                          .getParentComponent()
+                          ->getParentComponent()
+                          ->findChildWithID("layer Metal");
+  ASSERT_NE(there, nullptr);
+  auto& key = *there;
+  handle.mouseDown(Mouse(handle, {4.0f, 4.0f}));
+  handle.mouseDrag(
+      Mouse(handle, handle.getLocalPoint(&key, key.getLocalBounds().toFloat().getCentre())));
+  EXPECT_EQ(Shown(), std::vector<size_t>{kMetal});
 }
 
 TEST_F(TrucksTest, EverySourceCanBeDropped) {

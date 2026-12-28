@@ -38,18 +38,21 @@ Each layer has one, and there is one more to drag onto knobs. None waits for the
 
 - **Attack, Hold and Decay**, and **Curve**, from staying up and then dropping to dropping at
   once.
-- **Hits** strikes again by itself, up to 17 times, **Gap** apart. Four, 10 ms apart, is a clap.
+- **Hits** is how many times it strikes, up to 17, **Gap** apart. Four, 10 ms apart, is a clap.
 - **Bounce** is how much of its speed each keeps. Below 100% they come closer and softer, as a
   dropped board coming to rest.
 
 ## Routing
 
-Drag Envelope, LFO or Velocity onto a knob. They reach every pitch, cutoff, resonance and level,
-the grain and colour, the shell, the drive, the width and Tune, but not the envelopes.
+Drag Envelope, LFO or Velocity onto a knob, by way of a layer's ramp or key if its card is not
+the one up. They reach every pitch, cutoff, resonance, level and Decay, the grain and colour, Drop,
+the shell, the drive, the width and Tune.
 
 - An envelope that rises on a cutoff opens a crash up after it is struck, as a real one does
   and the machines can't.
-- An LFO on S & H with Run on Once is a new level for every hit.
+- An LFO on S & H with Run on Once is a new level for every hit. With Run off Free, each hit
+  has an LFO of its own.
+- Velocity on Decay makes a harder hit a longer one.
 
 ## Where it comes from
 
@@ -76,7 +79,8 @@ are recordings, so its ride here is only in that spirit.
 [Moono's](../moono/README.md#visual-language), at a skatepark as the sun goes down. What it adds:
 
 - ✓ **The envelopes are ramps,** as high as their layers are loud, over a time axis that gives the
-  front of a hit the most room. Click one for its card, or use the card's keys. The spare
+  front of a hit the most room. Click one for its card, and again for one that
+  coincides, or use the card's keys. The spare
   envelope is dashed.
 - ✓ **A board rides the one being edited** for as long as a hit plays.
 - ✓ **One layer's card at a time**, with knobs the colour of its ramp.

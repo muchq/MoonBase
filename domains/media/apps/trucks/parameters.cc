@@ -25,9 +25,11 @@ constinit const audio::Unit kCount = {
 const audio::Unit& DepthUnit(const Route& route) {
   const auto is = [&](auto... depths) { return ((route.depth == depths) || ...); };
   if (is(&Depths::grain_octaves, &Depths::noise_cutoff_octaves, &Depths::metal_cutoff_octaves,
-         &Depths::boom_octaves, &Depths::shell_octaves, &Depths::ring_octaves))
+         &Depths::boom_octaves, &Depths::shell_octaves, &Depths::ring_octaves,
+         &Depths::noise_decay_octaves, &Depths::metal_decay_octaves, &Depths::boom_decay_octaves))
     return audio::kOctaves;
-  if (is(&Depths::metal_semitones, &Depths::tune_semitones)) return audio::kSemitones;
+  if (is(&Depths::metal_semitones, &Depths::drop_semitones, &Depths::tune_semitones))
+    return audio::kSemitones;
   if (is(&Depths::drive_db, &Depths::level_db)) return audio::kGain;
   return audio::kShare;
 }
@@ -88,7 +90,7 @@ Layout CreateParameters() {
                    audio::kSemitones));
   AddFilter(layout, id::kFilter[kMetal], "Metal", initial.filters[kMetal]);
   level(kMetal, "Metal");
-  layout.add(audio::FloatOn(id::kBoomPitch, "Boom Pitch", audio::Ratios(20.0f, 640.0f),
+  layout.add(audio::FloatOn(id::kBoomPitch, "Boom Pitch", audio::Ratios(20.0f, 5000.0f),
                             initial.boom_hz, audio::kHertz),
              audio::Float(id::kDrop, "Boom Drop", {0.0f, 60.0f, 24.0f}, initial.drop_semitones,
                           audio::kSemitones),

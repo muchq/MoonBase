@@ -115,9 +115,11 @@ class Editor final : private HoldsArt, public audio::Editor {
                         {kSources[2].name, art_->velocity, art_->velocity,
                          SourceView::Mark::kDiamond, false}},
             .routes = audio::ViewsOf<kRoutes>([](const Route& route) {
-              for (const auto depth : {&Depths::grain_octaves, &Depths::noise_cutoff_octaves,
-                                       &Depths::metal_cutoff_octaves, &Depths::boom_octaves,
-                                       &Depths::shell_octaves, &Depths::ring_octaves})
+              for (const auto depth :
+                   {&Depths::grain_octaves, &Depths::noise_cutoff_octaves,
+                    &Depths::metal_cutoff_octaves, &Depths::boom_octaves, &Depths::shell_octaves,
+                    &Depths::ring_octaves, &Depths::noise_decay_octaves,
+                    &Depths::metal_decay_octaves, &Depths::boom_decay_octaves})
                 if (route.depth == depth) return true;
               return false;
             }),
@@ -134,8 +136,8 @@ class Editor final : private HoldsArt, public audio::Editor {
                                                 {Words(kMetals[0]), Words(kMetals[1]),
                                                  Words("Bell"), Words(kMetals[3])}),
                                            Knobs({id::kMetalPitch}), Filter(kMetal))));
-    layers.push_back(
-        Card(kBoom, Together(Knobs({id::kBoomPitch}), Knobs({id::kDrop, id::kDropTime}, kNarrow))));
+    layers.push_back(Card(kBoom, Together(Knobs({id::kBoomPitch}), Knobs({id::kDrop}),
+                                          Knobs({id::kDropTime}, kNarrow))));
     AddPages(std::move(layers));
 
     std::vector<Sketch> materials;
@@ -173,6 +175,9 @@ class Editor final : private HoldsArt, public audio::Editor {
 
   // So that a source can be taken to any layer.
   void DraggedOver(juce::Point<int> at) override {
+    if (const auto* const under = getComponentAt(at))
+      for (size_t i = 0; i < kLayers; ++i)
+        if (under->getComponentID() == juce::String("layer ") + kLayerNames[i]) return Edit(i);
     const auto there = ramps_.getLocalPoint(this, at);
     if (!ramps_.getLocalBounds().contains(there)) return;
     if (const auto over = ramps_.LayerAt(there)) Edit(*over);
@@ -194,8 +199,10 @@ class Editor final : private HoldsArt, public audio::Editor {
   }
 
   Controls Stages(const id::Contour& ids) {
-    auto knobs =
-        Knobs({ids.attack, ids.hold, ids.decay, ids.curve, ids.hits, ids.gap, ids.bounce}, kNarrow);
+    // Nothing moves the spare one's.
+    auto knobs = Together(Knobs({ids.attack, ids.hold}, kNarrow),
+                          &ids == &id::kSpare ? Knobs({ids.decay}, kNarrow) : Knobs({ids.decay}),
+                          Knobs({ids.curve, ids.hits, ids.gap, ids.bounce}, kNarrow));
     Watch(ids.hits, [this, &ids](float hits) {
       for (const char* id : {ids.gap, ids.bounce})
         KnobFor(id).SetUnused(hits < 1.5f ? "One hit" : "");

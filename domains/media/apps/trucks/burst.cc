@@ -7,6 +7,8 @@ namespace trucks {
 namespace {
 
 constexpr float kQuickest = 0.0005f;  // An attack any shorter would click.
+constexpr float kShortest = 0.001f;   // A decay.
+constexpr float kLongest = 20.0f;
 
 int Last(const Contour& contour) { return static_cast<int>(std::lround(contour.hits)) - 1; }
 
@@ -16,8 +18,10 @@ float Strength(const Contour& contour, int hit) {
 
 // The stages of one hit. One that another follows has to be done by then.
 struct Stages {
-  Stages(const Contour& contour, int hit)
-      : rise(std::max(contour.attack_s, kQuickest)), hold(contour.hold_s), fall(contour.decay_s) {
+  Stages(const Contour& contour, int hit, float stretch = 1.0f)
+      : rise(std::max(contour.attack_s, kQuickest)),
+        hold(contour.hold_s),
+        fall(std::clamp(stretch * contour.decay_s, kShortest, kLongest)) {
     if (hit >= Last(contour)) return;
     const float room = contour.gap_s * Strength(contour, hit);
     rise = std::min(rise, room / 2.0f);
@@ -72,9 +76,9 @@ void Burst::Strike(const Contour& contour) {
   from_ = level_;
 }
 
-float Burst::Next(float sample_rate) {
+float Burst::Next(float sample_rate, float stretch) {
   if (!sounding_) return level_ = 0.0f;
-  const Stages stages(contour_, hit_);
+  const Stages stages(contour_, hit_, stretch);
   const auto now = static_cast<float>(seconds_);
   level_ = strength_ * Level(stages, contour_.curve, now);
   if (hit_ == 0 && now < stages.rise) level_ = std::lerp(from_, 1.0f, level_);
