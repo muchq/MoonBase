@@ -15,6 +15,9 @@ Once `main` is green, `release-plugins.yml` finds versions with no tag, such as
 a beta. A plug-in that declares no version is never released,
 and its builds say 0.0.1.
 
+The same pull request renames `Unreleased` in the plug-in's `CHANGELOG.md` to that version.
+Players read it under **About**, beside the version, and `<Name>_about_test` fails without it.
+
 The package installs the VST3 and the Audio Unit in the player's own
 `~/Library/Audio/Plug-Ins`, which needs no password.
 
@@ -58,8 +61,8 @@ the newest promoted version, and beta has the newest of all.
 ## Before the first release
 
 - Set up the secrets below.
-- Bundle the notices for what is compiled in
-  ([#2023](https://github.com/muchq/MoonBase/issues/2023)).
+- Decide which of JUCE's two licenses the plug-ins are released under. **Licenses** in each
+  plug-in shows both, with the AGPL in full.
 
 ## Secrets
 

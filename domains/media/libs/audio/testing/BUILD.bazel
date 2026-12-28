@@ -5,6 +5,7 @@ load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 # it is linked with.
 exports_files(
     [
+        "about_checks.cc",
         "bundle_checks.cc",
         "editor_checks.cc",
         "effect_checks.cc",

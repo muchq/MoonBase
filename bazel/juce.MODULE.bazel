@@ -4,9 +4,9 @@ bazel_dep(name = "rules_juce", version = "0.0.0")
 # is AGPL-3 or commercial: https://github.com/juce-framework/JUCE/blob/9.0.7/LICENSE.md
 archive_override(
     module_name = "rules_juce",
-    integrity = "sha256-A0kgCbvk3uCLDSIRLBBWrVGhwj06setSiuRyicYa7Iw=",
-    strip_prefix = "rules_juce-f8e9dcc218b0b671527d94d7ddf69e4de85370ae",
-    urls = ["https://github.com/muchq/rules_juce/archive/f8e9dcc218b0b671527d94d7ddf69e4de85370ae.tar.gz"],
+    integrity = "sha256-dugoNru8xjJx7YBrYnVefbY5rfPTi7eF4KfHP/ZvvSs=",
+    strip_prefix = "rules_juce-3ff8cdc1d018610ee4a48deeed187c3c031bb5b1",
+    urls = ["https://github.com/muchq/rules_juce/archive/3ff8cdc1d018610ee4a48deeed187c3c031bb5b1.tar.gz"],
 )
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
@@ -16,7 +16,7 @@ http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "ht
 http_archive(
     name = "inter",
     build_file_content = """
-exports_files(["extras/ttf/Inter-Medium.ttf"], visibility = ["//visibility:public"])
+exports_files(["LICENSE.txt", "extras/ttf/Inter-Medium.ttf"], visibility = ["//visibility:public"])
 """,
     sha256 = "9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e",
     urls = ["https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip"],

@@ -14,6 +14,7 @@
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
 #include "domains/media/libs/audio/ui/preset_bar.h"
+#include "domains/media/libs/audio/ui/sheet.h"
 
 namespace audio {
 
@@ -26,6 +27,9 @@ class Editor : public juce::AudioProcessorEditor {
 
   void paint(juce::Graphics& g) final;
   void resized() final;
+
+  // About the plug-in itself, rather than its sound.
+  juce::PopupMenu More();
 
  protected:
   // What this refers to must outlive the editor.
@@ -119,6 +123,8 @@ class Editor : public juce::AudioProcessorEditor {
   juce::SharedResourcePointer<look::Parts> parts_;
   Brand brand_;
   PresetBar presets_;
+  Key more_;
+  Sheet sheet_;
   juce::Label hint_;
   std::vector<Knob*> knobs_;
   std::vector<std::unique_ptr<juce::ParameterAttachment>> syncs_;  // One for each LFO.

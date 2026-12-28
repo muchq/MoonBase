@@ -1,15 +1,16 @@
 """Everything a plug-in builds and has to pass."""
 
-load("@rules_cc//cc:defs.bzl", "cc_test")
-load("@rules_juce//juce:defs.bzl", "juce_plugin")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_juce//juce:defs.bzl", "juce_binary_data", "juce_plugin")
 load(":macos.bzl", "macos_bundles")
 
+_UI = "//domains/media/libs/audio/ui:"
 _TESTING = "//domains/media/libs/audio/testing:"
 
 def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], version = "0.0.1"):
     """Declares a plug-in, its bundles, and the checks it runs.
 
-    Use synth_plugin or effect_plugin.
+    Use synth_plugin or effect_plugin. It needs a CHANGELOG.md, which its About shows.
 
     Makes `<name>_vst3` for this machine, `<name>_macos` with both macOS bundles
     from any host, `<name>_processor` for the plug-in's own tests, and tests named
@@ -27,6 +28,26 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
       version: Three numbers. Declaring one releases it: see docs/RELEASE.md.
     """
     namespace = name.lower()
+    changes = name + "Changes"
+    juce_binary_data(
+        name = changes,
+        srcs = ["CHANGELOG.md"],
+    )
+    cc_library(
+        name = name + "_product",
+        srcs = [_UI + "product.cc"],
+        copts = ["-fvisibility=hidden"],
+        linkstatic = True,
+        local_defines = [
+            "PRODUCT_CHANGES=" + changes,
+            'PRODUCT_CHANGES_HEADER=\\"%s/%s.h\\"' % (native.package_name(), changes),
+            'PRODUCT_VERSION=\\"%s\\"' % version,
+        ],
+        deps = [
+            ":" + changes,
+            _UI + "product",
+        ],
+    )
     juce_plugin(
         name = name,
         srcs = srcs,
@@ -38,7 +59,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         midi_input = is_synth,
         plugin_code = plugin_code,
         version = version,
-        deps = deps,
+        deps = deps + [":%s_product" % name],
     )
 
     # Cross-compiled, so that a build of //... on Linux covers them.
@@ -109,6 +130,38 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
             "@platforms//os:linux",
         ],
         deps = ["@googletest//:gtest_main"],
+    )
+
+    native.genquery(
+        name = name + "_bundled",
+        testonly = True,
+        expression = "deps(%s)" % native.package_relative_label(":%s_processor" % name),
+        opts = [
+            "--noimplicit_deps",
+            "--notool_deps",
+        ],
+        scope = [":%s_processor" % name],
+    )
+
+    cc_test(
+        name = name + "_about_test",
+        size = "small",
+        srcs = [_TESTING + "about_checks.cc"],
+        data = [
+            ":%s_bundled" % name,
+            ":%s_macos" % name,
+        ],
+        env = {
+            "BUNDLED": "$(rootpath :%s_bundled)" % name,
+            "BUNDLES": "$(rootpaths :%s_macos)" % name,
+        },
+        linkstatic = True,
+        tags = ["no-sanitize"],  # As below.
+        deps = [
+            ":%s_processor" % name,
+            _UI + "product",
+            "@googletest//:gtest_main",
+        ],
     )
 
     cc_test(

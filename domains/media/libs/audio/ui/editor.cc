@@ -6,6 +6,7 @@
 
 #include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/dsp/unison.h"
+#include "domains/media/libs/audio/ui/about.h"
 
 namespace audio {
 namespace {
@@ -14,6 +15,13 @@ using look::kGrid;
 
 constexpr int kMargin = 2 * kGrid;
 constexpr int kWindowTop = kGrid + PresetBar::kHeight + kGrid;
+constexpr int kMore = 5 * kGrid;
+
+void DrawDots(juce::Graphics& g, juce::Rectangle<int> area) {
+  for (const float x : {-7.0f, 0.0f, 7.0f})
+    g.fillEllipse(
+        juce::Rectangle(4.0f, 4.0f).withCentre(area.toFloat().getCentre().translated(x, 0.0f)));
+}
 
 std::vector<SourceView> Numbered(std::vector<SourceView> sources) {
   for (size_t i = 0; i < sources.size(); ++i) sources[i].index = i;
@@ -33,10 +41,12 @@ Editor::Editor(Setup setup)
       look_(backdrop_.theme()),
       brand_(setup.state.processor.getName(), std::move(setup.mark)),
       presets_(setup.presets),
+      more_("more", "About and licenses", DrawDots, [this] { OpenMenu(More(), more_); }),
       bottom_(kWindowTop + window_height_ + kMargin) {
   setLookAndFeel(&look_);
   addAndMakeVisible(brand_);
   addAndMakeVisible(presets_);
+  addAndMakeVisible(more_);
   presets_.on_hint = [this](const juce::String& text) { Hint(text); };
   hint_.setComponentID("hint");
   hint_.setFont(look::Type());
@@ -48,6 +58,20 @@ Editor::Editor(Setup setup)
 }
 
 Editor::~Editor() { setLookAndFeel(nullptr); }
+
+juce::PopupMenu Editor::More() {
+  juce::PopupMenu menu;
+  const auto name = processor.getName();
+  // JUCE runs an action a moment after the click, when the editor may be gone.
+  const auto read = [self = SafePointer<Editor>(this)](const juce::String& title, auto text) {
+    return [=] {
+      if (self != nullptr) self->sheet_.Show(*self, title, text(self->processor));
+    };
+  };
+  menu.addItem("About " + name, read(name, AboutText));
+  menu.addItem("Licenses", read("Licenses", [](const auto&) { return LicensesText(); }));
+  return menu;
+}
 
 void Editor::paint(juce::Graphics& g) {
   g.drawImage(panel_, getLocalBounds().toFloat());
@@ -84,13 +108,12 @@ void Editor::resized() {
   presets_.setTopLeftPosition(
       std::max((getWidth() - presets_.getWidth()) / 2 / kGrid * kGrid, brand_.getRight() + kGrid),
       kGrid);
+  more_.setBounds(presets_.getRight(), kGrid, kMore, PresetBar::kHeight);
   window_->setBounds(kMargin, kWindowTop, getWidth() - 2 * kMargin, window_height_);
   hint_.setBounds(
       getLocalBounds().withTrimmedBottom(kGrid).removeFromBottom(kTextRow).reduced(kMargin, 0));
-  look::Backdrop::Layout layout{getLocalBounds(),
-                                window_->getBounds(),
-                                {},
-                                presets_.getBounds().getUnion(brand_.getBounds())};
+  look::Backdrop::Layout layout{
+      getLocalBounds(), window_->getBounds(), {}, more_.getBounds().getUnion(brand_.getBounds())};
   for (const auto& row : rows_)
     for (const auto& section : row) layout.cards.push_back(section->getBounds());
   panel_ = backdrop_.Panel(layout);
@@ -258,7 +281,7 @@ void Editor::Finish(juce::Component& window) {
     each([](const Section& section, int start, int& next) {
       next = std::max(next, start + section.getWidth() + kMargin);
     });
-  int width = kMargin + brand_.getWidth() + kGrid + presets_.getWidth() + kMargin;
+  int width = kMargin + brand_.getWidth() + kGrid + presets_.getWidth() + kMore + kMargin;
   for (const auto& row : starts) width = std::max(width, row.back());
   for (auto& row : starts) row.back() = width;
   each([](Section& section, int start, int next) {

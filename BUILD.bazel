@@ -11,6 +11,9 @@ alias(
     actual = "//bazel/format:format.check",
 )
 
+# For what has to carry its terms.
+exports_files(["LICENSE"])
+
 gazelle(name = "gazelle")
 
 buildifier(

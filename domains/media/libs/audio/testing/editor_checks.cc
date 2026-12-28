@@ -12,7 +12,10 @@
 #include "domains/media/libs/audio/testing/editor_test.h"
 #include "domains/media/libs/audio/ui/brand.h"
 #include "domains/media/libs/audio/ui/controls.h"
+#include "domains/media/libs/audio/ui/editor.h"
 #include "domains/media/libs/audio/ui/look.h"
+#include "domains/media/libs/audio/ui/product.h"
+#include "domains/media/libs/audio/ui/sheet.h"
 
 // What every editor has to do, whatever is on it.
 namespace audio::testing {
@@ -191,6 +194,155 @@ TEST_F(EditorTest, ClosingTheWindowDropsWhatADropdownWasAboutToDo) {
   EXPECT_EQ(before, after);
 }
 
+class SheetTest : public EditorTest {
+ protected:
+  juce::PopupMenu More() const { return dynamic_cast<Editor&>(*editor).More(); }
+  // Picks what starts with `item` from the menu.
+  Sheet& Open(const juce::String& item) const {
+    for (const auto& each : Items(More()))
+      if (each.text.startsWith(item)) each.action();
+    return Find<Sheet>("sheet");
+  }
+  juce::String Text() const { return Find<juce::TextEditor>("sheet text").getText(); }
+  bool Showing() const {
+    return std::ranges::any_of(Descendants(), [](const juce::Component* each) {
+      return dynamic_cast<const Sheet*>(each) != nullptr;
+    });
+  }
+};
+
+TEST_F(SheetTest, AboutSaysWhatToReport) {
+  EXPECT_FALSE(Showing());
+  EXPECT_NE(Find<juce::Button>("more").onClick, nullptr);
+  Close();
+  for (const auto& [type, format] :
+       {std::pair{juce::AudioProcessor::wrapperType_VST3, "VST3"},
+        std::pair{juce::AudioProcessor::wrapperType_AudioUnit, "Audio Unit"}}) {
+    juce::AudioProcessor::setTypeOfNextNewPlugin(type);
+    plugin.reset(createPluginFilter());
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+    editor.reset(plugin->createEditorAndMakeActive());
+    Open("About " + plugin->getName());
+    EXPECT_EQ(Find<juce::Label>("sheet title").getText(), plugin->getName());
+    EXPECT_TRUE(Text().startsWith("Version " + ThisProduct().version + ", " + format + "\n"))
+        << Text();
+    Close();
+  }
+}
+
+TEST_F(SheetTest, AboutHasTheChangelog) {
+  Open("About");
+  const auto changes = juce::StringArray::fromLines(ThisProduct().changes);
+  int versions = 0, entries = 0;
+  for (const auto& line : changes) {
+    if (line.startsWith("## ")) {
+      ++versions;
+      EXPECT_TRUE(Text().contains("\n" + line.substring(3) + "\n")) << line;
+    } else if (line.startsWith("- ")) {
+      ++entries;
+      EXPECT_TRUE(Text().contains(line.substring(2))) << line;
+    }
+  }
+  EXPECT_GT(versions, 0);
+  EXPECT_GT(entries, 0);
+  EXPECT_FALSE(Text().contains("#")) << "Markdown";
+}
+
+TEST_F(SheetTest, LicensesHaveTheTermsOfEverythingInIt) {
+  Open("Licenses");
+  const auto notices = Notices();
+  EXPECT_GT(notices.size(), 10u);
+  const auto shown = Text().removeCharacters("\r");
+  for (const auto& notice : notices) {
+    EXPECT_TRUE(shown.contains(notice.name)) << notice.name;
+    EXPECT_FALSE(notice.text.trim().isEmpty()) << notice.name;
+    EXPECT_TRUE(shown.contains(notice.text.removeCharacters("\r"))) << notice.name;
+  }
+}
+
+TEST_F(SheetTest, ItClosesInThreeWaysAndOpensAgain) {
+  const juce::KeyPress escape(juce::KeyPress::escapeKey);
+  const auto reopen = [&]() -> Sheet& {
+    auto& sheet = Open("Licenses");
+    EXPECT_TRUE(Showing());
+    return sheet;
+  };
+  EXPECT_TRUE(reopen().keyPressed(escape));
+  EXPECT_FALSE(Showing());
+  reopen();
+  // With the text in focus, which passes on what it has no use for.
+  EXPECT_FALSE(Find<juce::TextEditor>("sheet text").keyPressed(escape));
+  Find<juce::Button>("sheet close").onClick();
+  EXPECT_FALSE(Showing());
+  auto& sheet = reopen();
+  sheet.mouseDown(Mouse(sheet, sheet.Card().getCentre().toFloat()));
+  EXPECT_TRUE(Showing()) << "A click on the card isn't outside it";
+  sheet.mouseDown(Mouse(sheet, {2.0f, 2.0f}));
+  EXPECT_FALSE(Showing());
+}
+
+TEST_F(SheetTest, ItLeavesOtherKeysToTheHost) {
+  auto& sheet = Open("About");
+  EXPECT_FALSE(sheet.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
+  EXPECT_FALSE(Find<juce::TextEditor>("sheet text")
+                   .keyPressed(juce::KeyPress(juce::KeyPress::spaceKey, {}, ' ')));
+  EXPECT_TRUE(Showing());
+}
+
+TEST_F(SheetTest, ItCoversTheEditorOnTheGridAndReads) {
+  auto& sheet = Open("About");
+  EXPECT_EQ(sheet.getBounds(), editor->getLocalBounds());
+  EXPECT_EQ(editor->getChildren().getLast(), &sheet) << "Something is over it";
+  const auto card = sheet.Card();
+  std::vector<juce::Rectangle<int>> all{card};
+  for (auto* child : sheet.getChildren()) {
+    EXPECT_TRUE(card.contains(child->getBounds())) << child->getComponentID();
+    for (auto* other : sheet.getChildren())
+      EXPECT_TRUE(other == child || !other->getBounds().intersects(child->getBounds()))
+          << child->getComponentID() << " overlaps " << other->getComponentID();
+    all.push_back(child->getBounds());
+  }
+  for (const auto& area : all) {
+    EXPECT_FALSE(area.isEmpty());
+    for (const int edge : {area.getX(), area.getY(), area.getRight(), area.getBottom()})
+      EXPECT_EQ(edge % look::kGrid, 0) << area.toString();
+  }
+  EXPECT_TRUE(sheet.getLocalBounds().reduced(look::kGrid).contains(card)) << "Nowhere to click";
+
+  const auto text = Find("sheet text").getBounds();
+  EXPECT_GT(Pixels(Picture(*editor, 2.0f).getClippedImage(text * 2), Theme().ink), 500);
+  for (auto* child : sheet.getChildren()) child->setVisible(false);
+  EXPECT_GE(LeastContrast(Picture(*editor), text, Theme().ink), 7.0f);
+}
+
+TEST_F(SheetTest, ItsMenuOpensInsideTheWindow) {
+  if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+    GTEST_SKIP() << "JUCE needs a screen to place a menu: run this under xvfb-run";
+  const auto count = editor->getNumChildComponents();
+  Find<juce::Button>("more").onClick();
+  ASSERT_EQ(editor->getNumChildComponents(), count + 1);
+  const auto menu = editor->getChildComponent(count)->getBounds();
+  EXPECT_TRUE(editor->getLocalBounds().contains(menu)) << menu.toString();
+  juce::PopupMenu::dismissAllActiveMenus();
+}
+
+TEST_F(SheetTest, AClosedWindowOpensNothing) {
+  const auto items = Items(More());
+  EXPECT_EQ(items.size(), 2u);
+  Close();
+  for (const auto& item : items) item.action();  // Under a sanitizer, a stale window shows.
+}
+
+TEST_F(SheetTest, SaveItsPictures) {
+  const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
+  if (dir == nullptr) GTEST_SKIP() << "nowhere to put them";
+  for (const char* item : {"About", "Licenses"}) {
+    Open(item);
+    juce::FileOutputStream out(juce::File(dir).getChildFile(juce::String(item) + ".png"));
+    EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
+  }
+}
+
 TEST_F(EditorTest, EverythingSitsOnTheGrid) {
   const auto on_grid = [](int length) { return length % look::kGrid == 0; };
   EXPECT_TRUE(on_grid(editor->getWidth()) && on_grid(editor->getHeight()));
@@ -279,6 +431,10 @@ TEST_F(EditorTest, ItsNameIsAtTheLeftOfThePresetsAndNoButton) {
   const int gap = presets.getX() - brand.getRight();
   EXPECT_GE(gap, look::kGrid);
   if (gap > look::kGrid) EXPECT_LE(std::abs(off), look::kGrid);
+  const auto& more = Find("more");
+  EXPECT_EQ(more.getX(), presets.getRight());
+  EXPECT_EQ(more.getY(), presets.getY());
+  EXPECT_EQ(more.getHeight(), presets.getHeight());
   EXPECT_FALSE(brand.hitTest(brand.getWidth() / 2, brand.getHeight() / 2));
 }
 

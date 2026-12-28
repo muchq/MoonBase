@@ -18,7 +18,8 @@ and [Trucks](../../apps/trucks/README.md) share.
   the host, and parameters that read well, including one for every route. Uses JUCE.
 - **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards,
   source handles to drag, the preset bar, the plug-in's name and mark, and the look
-  they share. `ui:space` adds the sky by day and by night, for the synths that wear it.
+  they share. The key after the presets opens **About**, with the version, format and changelog,
+  and **Licenses**, with the terms of all that is compiled in. `ui:space` adds the sky by day and by night, for the synths that wear it.
   Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every plug-in has to pass.
 
@@ -26,21 +27,24 @@ and [Trucks](../../apps/trucks/README.md) share.
 
 [How the synths fit together](docs/ARCHITECTURE.md) is the page to read first.
 
-`example` is the smallest whole one. It has three parts:
+`example` is the smallest whole one. It has four parts:
 
 1. A processor derived from `Instrument`, which fills in notes and rendering, in
    stereo if it wants.
 2. An editor derived from `audio::Editor`, which brings its picture, a colour for
    each source, and rows of controls. Its backdrop says which theme it wears.
    Its name and "muchq" come for free, beside a crescent unless it has a mark of its own.
-3. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3` and `<name>_macos`,
+   So do About and Licenses.
+3. A `CHANGELOG.md`, with an item to a line under each version, or `Unreleased`. Players
+   read it, so say what changed for them.
+4. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3` and `<name>_macos`,
    and runs the checks: notes on their sample, state that survives a session, no
    allocation while playing, sound that stays in range, controls for every
    parameter, readable text on the grid, and private symbols.
 
 ## Making an effect
 
-[Quokka](../../apps/quokka/README.md) is one. It has the same three parts, but derives
+[Quokka](../../apps/quokka/README.md) is one. It has the same four parts, but derives
 its processor from `Effect` and is built by `effect_plugin` from `effect.bzl`. Its checks
 ask that a bypass is as late as the host is told, and that no input, however broken,
 leaves anything infinite.
@@ -52,6 +56,9 @@ host. Something moves in here when a second plug-in wants it.
 
 A synth has to draw its engine in a `docs/ARCHITECTURE.md`. `synth_plugin` checks that it is
 there and that what it names exists.
+
+Something new compiled in needs its terms in `ui/notices.cc`, or `<Name>_about_test` fails.
+JUCE's come from `rules_juce`.
 
 ## Releasing
 

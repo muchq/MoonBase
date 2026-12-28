@@ -7,25 +7,57 @@ juce_binary_data(
     srcs = ["@inter//:extras/ttf/Inter-Medium.ttf"],
 )
 
+juce_binary_data(
+    name = "NoticeTexts",
+    srcs = [
+        "//:LICENSE",
+        "@inter//:LICENSE.txt",
+        "@rules_juce//juce:notices",
+    ],
+)
+
+# Each plug-in compiles its own, with its version and changelog: see plugin.bzl.
+exports_files(
+    ["product.cc"],
+    visibility = ["//domains/media:__subpackages__"],
+)
+
+cc_library(
+    name = "product",
+    srcs = ["notices.cc"],
+    hdrs = ["product.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":NoticeTexts",
+        "@rules_juce//juce:processors",
+    ],
+)
+
 cc_library(
     name = "ui",
     srcs = [
+        "about.cc",
         "backdrop.cc",
         "brand.cc",
         "controls.cc",
         "editor.cc",
         "look.cc",
         "preset_bar.cc",
+        "sheet.cc",
         "surface.cc",
         "texture.cc",
     ],
     hdrs = [
+        "about.h",
         "backdrop.h",
         "brand.h",
         "controls.h",
         "editor.h",
         "look.h",
         "preset_bar.h",
+        "sheet.h",
         "surface.h",
         "texture.h",
     ],
@@ -35,6 +67,7 @@ cc_library(
     visibility = ["//domains/media:__subpackages__"],
     deps = [
         ":AudioAssets",
+        ":product",
         "//domains/media/libs/audio/dsp",
         "//domains/media/libs/audio/presets",
         "@rules_juce//juce:processors",
