@@ -1,5 +1,7 @@
 #include "domains/media/apps/moonquake/editor.h"
 
+#include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <memory>
 #include <utility>
@@ -10,6 +12,7 @@ namespace moonquake {
 namespace {
 
 using audio::Cycles;
+using audio::Dropdown;
 using audio::Picker;
 using audio::Words;
 using audio::look::kGrid;
@@ -19,7 +22,7 @@ using audio::look::Theme;
 const Theme kDusk = [] {
   Theme theme = audio::look::kNight;
   theme.planets = {juce::Colour(0xffff6f5e), juce::Colour(0xff4b8bff), juce::Colour(0xffffb53a),
-                   juce::Colour(0xffd6d3ea)};
+                   juce::Colour(0xff9be84a), juce::Colour(0xffd6d3ea)};
   theme.glow = juce::Colour(0xff8f7bff);
   return theme;
 }();
@@ -78,23 +81,52 @@ class Editor final : private HoldsArt, public audio::Editor {
             KnobFor(id).SetUnused(level == 0.0f ? "No click" : "");
         }) {
     scope_.on_hint = [this](const juce::String& text) { Hint(text); };
-    auto pitch = Knobs({id::kTune, id::kDrop, id::kDropTime, id::kDropCurve});
+    auto pitch = Knobs({id::kTune, id::kDrop, id::kDropTime, id::kDropCurve, id::kTail});
     pitch.push_back(Pick(id::kKeyTrack, Picker::kNumber, {Words("Off"), Words("On")}));
     Controls click;
     click.push_back(
         Pick(id::kClickType, Picker::kWide, {Cycles(audio::Wave::kSine, 0.5f), Hiss()}));
-    auto knobs = Knobs({id::kClick, id::kClickTone, id::kClickDecay});
-    std::ranges::move(knobs, std::back_inserter(click));
+    std::ranges::move(Knobs({id::kClick, id::kClickTone, id::kClickDecay}),
+                      std::back_inserter(click));
     // In the order of the theme's planets.
-    AddRow(Titled("Pitch", std::move(pitch)),
-           Titled("Loudness", Knobs({id::kHold, id::kDecay, id::kDecayCurve})));
-    AddRow(Titled("Click", std::move(click)),
-           Titled("Output", Knobs({id::kDrive, id::kVelocity, id::kLevel})));
+    Controls body;
+    body.push_back(Drop(id::kOvertones, Dropdown::kWidth,
+                        {Cycles(audio::Wave::kTriangle, 0.5f), Cycles(audio::Wave::kPulse, 0.5f),
+                         Cycles(audio::Wave::kSaw, 0.5f, true)}));
+    std::ranges::move(Knobs({id::kHarmonics}), std::back_inserter(body));
+    Controls output;
+    output.push_back(
+        Drop(id::kDriveType, Dropdown::kWidth,
+             {Clip(DriveType::kSoft), Clip(DriveType::kHard), Clip(DriveType::kFold)}));
+    std::ranges::move(Knobs({id::kDrive, id::kVelocity, id::kLevel}), std::back_inserter(output));
+    AddRow(Across(2, Titled("Pitch", std::move(pitch))),
+           Titled("Loudness", Knobs({id::kAttack, id::kHold, id::kDecay, id::kDecayCurve})));
+    AddRow(Titled("Click", std::move(click)), Titled("Body", std::move(body)),
+           Titled("Output", std::move(output)));
     click_.sendInitialUpdate();
     Finish(window_);
   }
 
  private:
+  // What a type of drive makes of a cycle of a sine.
+  static audio::Sketch Clip(DriveType type) {
+    return [type](juce::Graphics& g, juce::Rectangle<int> area) {
+      const auto box = area.toFloat().withSizeKeepingCentre(3.0f * kGrid, 2.0f * kGrid);
+      Patch patch;
+      patch.drive_type = type;
+      patch.drive_db = 8.0f;
+      juce::Path path;
+      for (int i = 0; i <= 64; ++i) {
+        const float along = static_cast<float>(i) / 64.0f;
+        const float level = Driven(patch, std::sin(juce::MathConstants<float>::twoPi * along));
+        const auto point = box.getRelativePoint(along, 0.5f - level / 2.0f);
+        i == 0 ? path.startNewSubPath(point) : path.lineTo(point);
+      }
+      g.strokePath(path, juce::PathStrokeType(audio::look::kStroke, juce::PathStrokeType::curved,
+                                              juce::PathStrokeType::rounded));
+    };
+  }
+
   static audio::Sketch Hiss() {
     return [](juce::Graphics& g, juce::Rectangle<int> area) {
       const auto box = area.toFloat().withSizeKeepingCentre(3.0f * kGrid, 2.0f * kGrid);

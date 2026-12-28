@@ -25,12 +25,41 @@ float Strength(const Patch& patch, const Hit& hit) {
 // How far the body swings before the drive.
 float Swing(const Patch& patch, const Hit& hit, float seconds) {
   const float strength = Strength(patch, hit);
-  return seconds <= patch.hold_s
-             ? strength
-             : strength * Fall((seconds - patch.hold_s) / patch.decay_s, patch.decay_curve);
+  const float risen = seconds < patch.attack_s ? seconds / patch.attack_s : 1.0f;
+  const float left = seconds <= patch.hold_s
+                         ? 1.0f
+                         : Fall((seconds - patch.hold_s) / patch.decay_s, patch.decay_curve);
+  return strength * risen * left;
 }
 
-float Driven(const Patch& patch, float in) { return std::tanh(Gain(patch.drive_db) * in); }
+// How much of its `n`th harmonic a wave has, against the first.
+float Partial(Overtones overtones, int n) {
+  const auto order = static_cast<float>(n);
+  switch (overtones) {
+    case Overtones::kTriangle:
+      return n % 2 == 0 ? 0.0f : (n % 4 == 1 ? 1.0f : -1.0f) / (order * order);
+    case Overtones::kSquare:
+      return n % 2 == 0 ? 0.0f : 1.0f / order;
+    case Overtones::kSaw:
+      return 1.0f / order;
+  }
+  return 0.0f;
+}
+
+// The body `phase` of the way through a cycle, moving on by `increment` each sample.
+float Wave(const Patch& patch, float phase, float increment) {
+  constexpr int kPartials = 8;
+  float sum = std::sin(kTwoPi * phase);
+  if (patch.harmonics == 0.0f) return sum;
+  for (int n = 2; n <= kPartials; ++n) {
+    // Out by the top of what the sample rate can hold.
+    const float room = std::min((0.45f - static_cast<float>(n) * increment) / 0.05f, 1.0f);
+    if (room <= 0.0f) break;
+    if (const float share = Partial(patch.overtones, n); share != 0.0f)
+      sum += room * patch.harmonics * share * std::sin(kTwoPi * static_cast<float>(n) * phase);
+  }
+  return sum;
+}
 
 }  // namespace
 
@@ -39,15 +68,37 @@ float Gain(float db) { return db <= kSilentDb ? 0.0f : std::pow(10.0f, db / 20.0
 float Hertz(const Patch& patch, const Hit& hit, float seconds) {
   const float keys = patch.key_track ? static_cast<float>(hit.note - kRoot) : 0.0f;
   const float drop = patch.drop_semitones * Fall(seconds / patch.drop_s, patch.drop_curve);
-  return patch.tune_hz * std::exp2((keys + drop) / 12.0f);
+  const float end = BodyLength(patch);
+  const float along = seconds <= patch.drop_s || end <= patch.drop_s
+                          ? 0.0f
+                          : std::min((seconds - patch.drop_s) / (end - patch.drop_s), 1.0f);
+  return patch.tune_hz * std::exp2((keys + drop + along * patch.tail_semitones) / 12.0f);
+}
+
+float Driven(const Patch& patch, float in) {
+  const float pushed = Gain(patch.drive_db) * in;
+  switch (patch.drive_type) {
+    case DriveType::kSoft:
+      return std::tanh(pushed);
+    case DriveType::kHard:
+      return std::clamp(pushed, -1.0f, 1.0f);
+    case DriveType::kFold:  // Past the top it comes back down.
+      return std::sin(kTwoPi / 4.0f * pushed);
+  }
+  return 0.0f;
 }
 
 float Loudness(const Patch& patch, const Hit& hit, float seconds) {
-  return Driven(patch, Swing(patch, hit, seconds));
+  const float swing = Swing(patch, hit, seconds);
+  // On its way there it has been to the top of the fold.
+  if (patch.drive_type == DriveType::kFold && Gain(patch.drive_db) * swing >= 1.0f) return 1.0f;
+  return Driven(patch, swing);
 }
 
+float BodyLength(const Patch& patch) { return patch.hold_s + patch.decay_s; }
+
 float Length(const Patch& patch) {
-  return std::max(patch.hold_s + patch.decay_s, patch.click > 0.0f ? patch.click_s : 0.0f);
+  return std::max(BodyLength(patch), patch.click > 0.0f ? patch.click_s : 0.0f);
 }
 
 void Kick::Prepare(float sample_rate) {
@@ -71,6 +122,12 @@ void Kick::Strike(const Patch& patch, const Hit& hit) {
   sounding_ = true;
   age_ = 0;
   phase_ = 0.0;
+  // Overtones change how high the wave goes, and Loudness counts on it being 1.
+  constexpr int kSteps = 128;
+  float peak = 0.0f;
+  for (int i = 0; i < kSteps; ++i)
+    peak = std::max(peak, std::abs(Wave(patch, static_cast<float>(i) / kSteps, 0.0f)));
+  even_ = 1.0f / peak;
   noise_ = 1;
   filter_.Reset();
 }
@@ -97,9 +154,11 @@ float Kick::Next(float level_db) {
   float hit = 0.0f;
   if (sounding_) {
     const float at = seconds();
-    const float body = std::sin(kTwoPi * static_cast<float>(phase_)) * Swing(patch_, hit_, at);
+    const float increment = std::min(bend_ * Hertz(patch_, hit_, at) / sample_rate_, 0.45f);
+    const float body =
+        even_ * Wave(patch_, static_cast<float>(phase_), increment) * Swing(patch_, hit_, at);
     hit = Driven(patch_, body + Click(at));
-    phase_ += static_cast<double>(std::min(bend_ * Hertz(patch_, hit_, at) / sample_rate_, 0.45f));
+    phase_ += static_cast<double>(increment);
     phase_ -= std::floor(phase_);
     ++age_;
     sounding_ = seconds() < Length(patch_);

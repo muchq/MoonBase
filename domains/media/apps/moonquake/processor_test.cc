@@ -38,7 +38,9 @@ TEST(PatchTest, TheParametersStartAsThePatchDoes) {
                 1e-3f * (1.0f + std::abs(initial.*dial.value)))
         << dial.id;
   EXPECT_EQ(read.key_track, initial.key_track);
+  EXPECT_EQ(read.overtones, initial.overtones);
   EXPECT_EQ(read.click_type, initial.click_type);
+  EXPECT_EQ(read.drive_type, initial.drive_type);
 }
 
 TEST_F(KickPluginTest, AHitPlaysOutHoweverShortTheNote) {
@@ -89,7 +91,7 @@ TEST_F(KickPluginTest, EveryBuiltInSoundIsLoudAndOver) {
   for (const auto& preset : presets.All()) {
     ASSERT_TRUE(presets.Load(preset));
     for (const auto& dial : kDials) Set(dial.id, *state.getRawParameterValue(dial.id));
-    for (const char* choice : {id::kKeyTrack, id::kClickType})
+    for (const char* choice : {id::kKeyTrack, id::kOvertones, id::kClickType, id::kDriveType})
       Set(choice, *state.getRawParameterValue(choice));
     plugin->reset();
     heard.push_back(Hear(kRate / 2, At(0, Note(36))));
@@ -100,7 +102,7 @@ TEST_F(KickPluginTest, EveryBuiltInSoundIsLoudAndOver) {
     Hear(2 * kRate);
     EXPECT_EQ(std::ranges::count(Hear(512), 0.0f), 512) << preset.name;
   }
-  EXPECT_EQ(heard.size(), 10u);
+  EXPECT_EQ(heard.size(), 11u);
 }
 
 }  // namespace

@@ -3,7 +3,7 @@
 A synth that makes one kick drum at a time, and draws it as you shape it.
 
 ![The editor as it opens](docs/initial.png)
-![A deeper drop, a louder click and 18 dB of drive, a fifth of a second into a hit](docs/driven.png)
+![A saw mixed in, folded over by the drive, with a tail that slides on down, a fifth of a second into a hit](docs/folded.png)
 
 ```sh
 bazel test //domains/media/apps/moonquake/...
@@ -16,17 +16,22 @@ do. Moonquake's are in a folder of the same kind, named `Moonquake`.
 
 ## Sound
 
-A sine that falls to its pitch, with a click on the front, into soft clipping.
+A sine that falls to its pitch, with a click on the front, into a drive.
 
 - **Pitch** starts **Drop** semitones above **Tune** and lands on it after **Drop Time**.
   **Drop Curve** is how much of the fall comes at once: 0% is even, and more is punchier.
   Tune also reads as the nearest note.
+- **Tail** is how much further it slides from there to the end, up or down.
 - **Key Track** is off to begin with, so every key plays the same kick. On, the pitch
   follows the keys, and C two octaves below middle C plays at Tune.
-- **Loudness** stays up for **Hold**, then falls to nothing over **Decay**.
+- **Harmonics** mixes the first eight of a triangle, square or saw into the sine, so that a
+  small speaker has something to play.
+- **Loudness** rises over **Attack**, if there is any, stays up until **Hold**, then falls to
+  nothing over **Decay**.
 - **Click** is a tick, which is a short tone, or noise. **Tone** is its pitch, or where the
   noise is centred. It is the same noise in every hit.
-- **Drive** pushes the kick into clipping by up to 24 dB.
+- **Drive** pushes the kick by up to 24 dB. Soft and hard round it off and cut it off at the
+  top, and fold turns it back down again.
 - **Velocity** is how much softer a soft hit is. It is also cleaner, as it is driven less.
 
 A hit plays out in full, however short the note, and one at a time: the next one takes over
@@ -43,6 +48,7 @@ key that plays at Tune.
 - ✓ **The red curve is the pitch,** from 20 Hz at the bottom to 16 kHz at the top. **The blue
   one is how far the body swings,** after the drive and the level. The knobs on their
   cards match.
+- ✓ **Its corners say what note they are,** where it starts, lands and ends.
 - ✓ **Drag a corner** to shape the kick, or double-click it to put it back.
 - ✓ **The paper is as long as the kick needs,** in steps, and keeps still while you drag.
 - ✓ **A line crosses it** as the kick sounds.

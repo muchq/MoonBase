@@ -6,9 +6,13 @@
 #include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
 
-// A kick drum: a sine that falls to its pitch, with a click on the front. No JUCE.
+// A kick drum: a sine or something brighter that falls to its pitch, with a click on the front. No
+// JUCE.
 namespace moonquake {
 
+// The overtones to mix into the sine. Each starts where it does, at zero.
+enum class Overtones : std::uint8_t { kTriangle, kSquare, kSaw };
+enum class DriveType : std::uint8_t { kSoft, kHard, kFold };
 enum class ClickType : std::uint8_t { kTick, kNoise };
 
 // What a kick is made of, in the units of its knobs.
@@ -17,9 +21,14 @@ struct Patch {
   float tune_hz = 49.0f;
   float drop_semitones = 45.0f;
   float drop_s = 0.12f;
-  float drop_curve = 0.6f;  // 0 falls evenly. 1 does nearly all of it at once.
-  bool key_track = false;   // Or every key plays the same kick.
+  float drop_curve = 0.6f;      // 0 falls evenly. 1 does nearly all of it at once.
+  float tail_semitones = 0.0f;  // How much further it slides, by the end.
+  bool key_track = false;       // Or every key plays the same kick.
 
+  Overtones overtones = Overtones::kTriangle;
+  float harmonics = 0.0f;
+
+  float attack_s = 0.0f;
   float hold_s = 0.04f;
   float decay_s = 0.36f;
   float decay_curve = 0.25f;
@@ -29,6 +38,7 @@ struct Patch {
   float click_hz = 3000.0f;
   float click_s = 0.012f;
 
+  DriveType drive_type = DriveType::kSoft;
   float drive_db = 6.0f;
   float velocity = 0.5f;  // How much softer a soft hit is.
   float level_db = -3.0f;
@@ -47,12 +57,15 @@ struct Hit {
 };
 
 float Gain(float db);
+// A sample through the drive.
+float Driven(const Patch& patch, float in);
 
 // These say what a hit does, for the sound and the picture alike.
 float Hertz(const Patch& patch, const Hit& hit, float seconds);
 // As far as the body swings each way, before the level.
 float Loudness(const Patch& patch, const Hit& hit, float seconds);
-// After this there is nothing.
+// When the body is over, and then the click too.
+float BodyLength(const Patch& patch);
 float Length(const Patch& patch);
 
 // Plays one hit at a time. Each plays out in full, as the patch was when it was struck.
@@ -78,6 +91,7 @@ class Kick {
   bool sounding_ = false;
   int age_ = 0;  // In samples.
   double phase_ = 0.0;
+  float even_ = 1.0f;  // Brings the wave's peak to 1.
   float bend_ = 1.0f;  // As a ratio.
   std::uint32_t noise_ = 0;
   audio::Filter filter_;

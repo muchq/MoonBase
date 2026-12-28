@@ -31,6 +31,9 @@ float LengthFor(const Patch& patch) {
   return length == kLengths.end() ? kLengths.back() : *length;
 }
 
+// Where the pitch curve does.
+float PitchEnd(const Patch& patch) { return std::max(BodyLength(patch), patch.drop_s); }
+
 }  // namespace
 
 Scope::Scope(juce::AudioProcessorValueTreeState& state, const Struck& struck, const Inks& inks)
@@ -92,12 +95,14 @@ juce::Point<float> Scope::Place(Corner corner, const Patch& patch) const {
       return on_pitch(kBend * patch.drop_s);
     case kLanding:
       return on_pitch(patch.drop_s);
+    case kTail:
+      return on_pitch(PitchEnd(patch));
     case kPeak:
       return on_loudness(patch.hold_s);
     case kDecayBend:
       return on_loudness(patch.hold_s + kBend * patch.decay_s);
     case kEnd:
-      return on_loudness(patch.hold_s + patch.decay_s);
+      return on_loudness(BodyLength(patch));
   }
   return {};
 }
@@ -114,6 +119,8 @@ Scope::Moves Scope::MovedBy(Corner corner) const {
       return {nullptr, of(&Patch::drop_curve)};
     case kLanding:
       return {of(&Patch::drop_s), of(&Patch::tune_hz)};
+    case kTail:
+      return {nullptr, of(&Patch::tail_semitones)};
     case kPeak:
       return {of(&Patch::hold_s), of(&Patch::level_db)};
     case kDecayBend:
@@ -222,6 +229,28 @@ void Scope::Tell() {
   on_hint(says.joinIntoString(juce::CharPointer_UTF8(" \u00b7 ")));
 }
 
+std::vector<Scope::Tag> Scope::Tags() const {
+  const Patch patch = reader_.Read();
+  const auto paper = getLocalBounds().withTrimmedBottom(kRuler);
+  std::vector<Tag> tags;
+  const auto add = [&](Corner corner, float at) {
+    Tag tag{PitchName(Hertz(patch, struck_.hit(), at)), {}};
+    const float width =
+        juce::GlyphArrangement::getStringWidth(juce::Font(audio::look::Type()), tag.text);
+    const auto beside = Place(corner, patch).toInt().translated(kGrid, -3 * kGrid);
+    tag.area = juce::Rectangle<int>(static_cast<int>(std::ceil(width)) + kGrid, 2 * kGrid)
+                   .withPosition(beside)
+                   .constrainedWithin(paper);
+    if (std::ranges::none_of(tags,
+                             [&](const Tag& other) { return other.area.intersects(tag.area); }))
+      tags.push_back(std::move(tag));
+  };
+  add(kDrop, 0.0f);
+  add(kLanding, patch.drop_s);
+  if (patch.tail_semitones != 0.0f) add(kTail, PitchEnd(patch));
+  return tags;
+}
+
 std::vector<juce::Range<float>> Scope::Trace() const {
   const auto [patch, hit, length] = Now();
   std::vector<juce::Range<float>> trace(static_cast<size_t>(Plot().getWidth()));
@@ -314,7 +343,7 @@ void Scope::DrawTrace(juce::Graphics& g, const Patch& patch) const {
 
 void Scope::DrawCurves(juce::Graphics& g, const Patch& patch) const {
   const Hit hit = struck_.hit();
-  const float body = patch.hold_s + patch.decay_s;
+  const float body = BodyLength(patch);
   const float gain = Gain(patch.level_db);
   // A line through `down` at every place up to `last`.
   const auto curve = [&](float last, const auto& down) {
@@ -334,15 +363,21 @@ void Scope::DrawCurves(juce::Graphics& g, const Patch& patch) const {
          inks_.loudness.withAlpha(0.35f), 1.0f);
   stroke(curve(body, [&](float at) { return Swing(gain * Loudness(patch, hit, at)); }),
          inks_.loudness, 2.0f);
-  stroke(
-      curve(std::max(body, patch.drop_s), [&](float at) { return Pitch(Hertz(patch, hit, at)); }),
-      inks_.pitch, 2.0f);
+  stroke(curve(PitchEnd(patch), [&](float at) { return Pitch(Hertz(patch, hit, at)); }),
+         inks_.pitch, 2.0f);
+  g.setFont(audio::look::Type());
+  for (const auto& tag : Tags()) {
+    g.setColour(inks_.paper.withAlpha(0.85f));
+    g.fillRoundedRectangle(tag.area.toFloat(), 4.0f);
+    g.setColour(inks_.pitch);
+    g.drawText(tag.text, tag.area, juce::Justification::centred, false);
+  }
   for (int i = 0; i < kCorners; ++i) {
     const auto corner = static_cast<Corner>(i);
     const bool over = over_ == corner;
     const float size = over ? 13.0f : 10.0f;
     const auto dot = juce::Rectangle<float>(size, size).withCentre(Place(corner, patch));
-    g.setColour(corner <= kLanding ? inks_.pitch : inks_.loudness);
+    g.setColour(corner <= kTail ? inks_.pitch : inks_.loudness);
     g.fillEllipse(dot);
     g.setColour(over ? inks_.text : inks_.paper);
     g.drawEllipse(dot, 1.5f);

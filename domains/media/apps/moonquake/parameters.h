@@ -17,7 +17,11 @@ inline constexpr char kTune[] = "tune";
 inline constexpr char kDrop[] = "drop";
 inline constexpr char kDropTime[] = "drop_time";
 inline constexpr char kDropCurve[] = "drop_curve";
+inline constexpr char kTail[] = "tail";
 inline constexpr char kKeyTrack[] = "key_track";
+inline constexpr char kOvertones[] = "overtones";
+inline constexpr char kHarmonics[] = "harmonics";
+inline constexpr char kAttack[] = "attack";
 inline constexpr char kHold[] = "hold";
 inline constexpr char kDecay[] = "decay";
 inline constexpr char kDecayCurve[] = "decay_curve";
@@ -25,6 +29,7 @@ inline constexpr char kClickType[] = "click_type";
 inline constexpr char kClick[] = "click";
 inline constexpr char kClickTone[] = "click_tone";
 inline constexpr char kClickDecay[] = "click_decay";
+inline constexpr char kDriveType[] = "drive_type";
 inline constexpr char kDrive[] = "drive";
 inline constexpr char kVelocity[] = "velocity";
 inline constexpr char kLevel[] = "level";
@@ -35,19 +40,18 @@ struct Dial {
   const char* id;
   float Patch::*value;
 };
-inline constexpr std::array kDials{Dial{id::kTune, &Patch::tune_hz},
-                                   Dial{id::kDrop, &Patch::drop_semitones},
-                                   Dial{id::kDropTime, &Patch::drop_s},
-                                   Dial{id::kDropCurve, &Patch::drop_curve},
-                                   Dial{id::kHold, &Patch::hold_s},
-                                   Dial{id::kDecay, &Patch::decay_s},
-                                   Dial{id::kDecayCurve, &Patch::decay_curve},
-                                   Dial{id::kClick, &Patch::click},
-                                   Dial{id::kClickTone, &Patch::click_hz},
-                                   Dial{id::kClickDecay, &Patch::click_s},
-                                   Dial{id::kDrive, &Patch::drive_db},
-                                   Dial{id::kVelocity, &Patch::velocity},
-                                   Dial{id::kLevel, &Patch::level_db}};
+inline constexpr std::array kDials{
+    Dial{id::kTune, &Patch::tune_hz},        Dial{id::kDrop, &Patch::drop_semitones},
+    Dial{id::kDropTime, &Patch::drop_s},     Dial{id::kDropCurve, &Patch::drop_curve},
+    Dial{id::kTail, &Patch::tail_semitones}, Dial{id::kHarmonics, &Patch::harmonics},
+    Dial{id::kAttack, &Patch::attack_s},     Dial{id::kHold, &Patch::hold_s},
+    Dial{id::kDecay, &Patch::decay_s},       Dial{id::kDecayCurve, &Patch::decay_curve},
+    Dial{id::kClick, &Patch::click},         Dial{id::kClickTone, &Patch::click_hz},
+    Dial{id::kClickDecay, &Patch::click_s},  Dial{id::kDrive, &Patch::drive_db},
+    Dial{id::kVelocity, &Patch::velocity},   Dial{id::kLevel, &Patch::level_db}};
+
+// With the nearest note, to tune a kick to the song.
+juce::String PitchName(float hz);
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
 
@@ -63,7 +67,9 @@ class PatchReader {
   using Value = const std::atomic<float>*;
   std::array<Value, kDials.size()> dials_;
   const Value key_track_;
+  const Value overtones_;
   const Value click_type_;
+  const Value drive_type_;
 };
 
 }  // namespace moonquake

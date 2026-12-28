@@ -38,8 +38,8 @@ struct Inks {
 // swings. Dragging their corners sets the knobs.
 class Scope final : public juce::Component, private juce::Timer {
  public:
-  enum Corner { kDrop, kDropBend, kLanding, kPeak, kDecayBend, kEnd };
-  static constexpr int kCorners = 6;
+  enum Corner { kDrop, kDropBend, kLanding, kTail, kPeak, kDecayBend, kEnd };
+  static constexpr int kCorners = 7;
 
   // Called with what to tell the player, and with nothing once that is over.
   std::function<void(const juce::String&)> on_hint = [](const juce::String&) {};
@@ -53,6 +53,14 @@ class Scope final : public juce::Component, private juce::Timer {
   float seconds() const;
   // The least and the most of the sound at each point across, from `kMargin`.
   std::vector<juce::Range<float>> Trace() const;
+
+  // The pitch where it starts, lands and ends, beside those corners. One that would
+  // cover another is left out.
+  struct Tag {
+    juce::String text;
+    juce::Rectangle<int> area;
+  };
+  std::vector<Tag> Tags() const;
 
   static constexpr int kMargin = 16;
   static constexpr int kRuler = 24;  // Along the bottom, for the times.

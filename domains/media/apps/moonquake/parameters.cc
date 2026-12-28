@@ -7,16 +7,16 @@
 namespace moonquake {
 namespace {
 
-// With the nearest note, to tune a kick to the song.
-constexpr audio::Unit kPitch = {
-    [](float value, int) {
-      const juce::String hz(value, 1);
-      const int note = juce::roundToInt(69.0f + 12.0f * std::log2(hz.getFloatValue() / 440.0f));
-      return hz + " Hz " + juce::MidiMessage::getMidiNoteName(note, true, false, 3);
-    },
-    [](const juce::String& text) { return text.getFloatValue(); }};
+constexpr audio::Unit kPitch = {[](float hz, int) { return PitchName(hz); },
+                                [](const juce::String& text) { return text.getFloatValue(); }};
 
 }  // namespace
+
+juce::String PitchName(float hz) {
+  const juce::String text(hz, 1);
+  const int note = juce::roundToInt(69.0f + 12.0f * std::log2(text.getFloatValue() / 440.0f));
+  return text + " Hz " + juce::MidiMessage::getMidiNoteName(note, true, false, 3);
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
   const Patch initial;
@@ -28,11 +28,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Float(id::kDropTime, "Drop Time", {0.005f, 1.0f, 0.12f}, initial.drop_s,
                    audio::kSeconds),
       audio::Float(id::kDropCurve, "Drop Curve", kShare, initial.drop_curve, audio::kPercent),
+      audio::FloatOn(id::kTail, "Tail",
+                     // Finer near nothing.
+                     juce::NormalisableRange<float>(-24.0f, 24.0f, 0.0f, 0.5f, true),
+                     initial.tail_semitones, audio::kSemitones),
       audio::Choice(id::kKeyTrack, "Key Track", {"Off", "On"}, initial.key_track),
+      // This and the other choices are in the order of their enums.
+      audio::Choice(id::kOvertones, "Overtones", {"Triangle", "Square", "Saw"},
+                    static_cast<int>(initial.overtones)),
+      audio::Float(id::kHarmonics, "Harmonics", kShare, initial.harmonics, audio::kPercent),
+      audio::Float(id::kAttack, "Attack", {0.0f, 0.1f, 0.02f}, initial.attack_s, audio::kSeconds),
       audio::Float(id::kHold, "Hold", {0.0f, 0.5f, 0.1f}, initial.hold_s, audio::kSeconds),
       audio::Float(id::kDecay, "Decay", {0.02f, 3.0f, 0.4f}, initial.decay_s, audio::kSeconds),
       audio::Float(id::kDecayCurve, "Decay Curve", kShare, initial.decay_curve, audio::kPercent),
-      // In the order of the enum.
       audio::Choice(id::kClickType, "Click Type", {"Tick", "Noise"},
                     static_cast<int>(initial.click_type)),
       audio::Float(id::kClick, "Click Level", kShare, initial.click, audio::kPercent),
@@ -40,6 +48,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
                      initial.click_hz, audio::kHertz),
       audio::Float(id::kClickDecay, "Click Decay", {0.001f, 0.1f, 0.015f}, initial.click_s,
                    audio::kSeconds),
+      audio::Choice(id::kDriveType, "Drive Type", {"Soft", "Hard", "Fold"},
+                    static_cast<int>(initial.drive_type)),
       audio::Float(id::kDrive, "Drive", {0.0f, 24.0f, 12.0f}, initial.drive_db, audio::kDecibels),
       audio::Float(id::kVelocity, "Velocity", kShare, initial.velocity, audio::kPercent),
       audio::Float(id::kLevel, "Level", {audio::kSilentDb, 0.0f, -12.0f}, initial.level_db,
@@ -49,15 +59,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
 
 PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
     : key_track_(state.getRawParameterValue(id::kKeyTrack)),
-      click_type_(state.getRawParameterValue(id::kClickType)) {
+      overtones_(state.getRawParameterValue(id::kOvertones)),
+      click_type_(state.getRawParameterValue(id::kClickType)),
+      drive_type_(state.getRawParameterValue(id::kDriveType)) {
   for (size_t i = 0; i < kDials.size(); ++i) dials_[i] = state.getRawParameterValue(kDials[i].id);
 }
 
 Patch PatchReader::Read() const {
   Patch patch;
   for (size_t i = 0; i < kDials.size(); ++i) patch.*kDials[i].value = dials_[i]->load();
-  patch.key_track = juce::roundToInt(key_track_->load()) == 1;
-  patch.click_type = static_cast<ClickType>(juce::roundToInt(click_type_->load()));
+  const auto choice = [](Value value) { return juce::roundToInt(value->load()); };
+  patch.key_track = choice(key_track_) == 1;
+  patch.overtones = static_cast<Overtones>(choice(overtones_));
+  patch.click_type = static_cast<ClickType>(choice(click_type_));
+  patch.drive_type = static_cast<DriveType>(choice(drive_type_));
   return patch;
 }
 

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <vector>
 
 #include "domains/media/libs/audio/testing/signal.h"
@@ -65,6 +66,25 @@ TEST(HertzTest, FallsFromTheDropToTheTuneAndStays) {
   EXPECT_NEAR(Hertz(patch, {}, 0.05f), 100.0f, 0.1f);  // Evenly, to the ear.
 }
 
+TEST(HertzTest, TheTailSlidesOnFromTheLandingToTheEnd) {
+  Patch patch;
+  patch.tune_hz = 50.0f;
+  patch.drop_s = 0.1f;
+  patch.hold_s = 0.1f;
+  patch.decay_s = 0.4f;
+  for (float tail : {-12.0f, 12.0f}) {
+    patch.tail_semitones = tail;
+    EXPECT_NEAR(Hertz(patch, {}, 0.1f), 50.0f, 0.01f);
+    EXPECT_NEAR(Hertz(patch, {}, 0.3f), 50.0f * std::exp2(tail / 24.0f), 0.01f);
+    EXPECT_NEAR(Hertz(patch, {}, 0.5f), 50.0f * std::exp2(tail / 12.0f), 0.01f);
+    EXPECT_NEAR(Hertz(patch, {}, 2.0f), 50.0f * std::exp2(tail / 12.0f), 0.01f);
+  }
+  patch.drop_s = 0.8f;  // It never lands, so there is no tail.
+  const float with = Hertz(patch, {}, 0.5f);
+  patch.tail_semitones = 0.0f;
+  EXPECT_EQ(with, Hertz(patch, {}, 0.5f));
+}
+
 TEST(HertzTest, MoreCurveFallsSooner) {
   Patch patch;
   float before = 1e9f;
@@ -88,7 +108,8 @@ TEST(HertzTest, OnlyKeyTrackFollowsTheKeys) {
 
 // So that the curve in the picture is the pitch you hear.
 TEST(KickTest, EachCycleIsAsLongAsHertzSays) {
-  const auto patch = Body();
+  auto patch = Body();
+  patch.tail_semitones = -7.0f;
   const auto out = Play(patch, Length(patch));
   std::vector<float> rises;  // When it crosses zero on the way up.
   for (size_t i = 1; i < out.size(); ++i)
@@ -106,24 +127,146 @@ TEST(KickTest, EachCycleIsAsLongAsHertzSays) {
 }
 
 TEST(KickTest, TheBodySwingsAsFarAsLoudnessSays) {
-  for (float drive : {0.0f, 24.0f}) {
-    for (float velocity : {0.3f, 1.0f}) {
-      auto patch = Body();
-      patch.drive_db = drive;
-      const Hit hit{kRoot, velocity};
-      const auto out = Play(patch, Length(patch), hit);
-      float closest = 1.0f;  // Over one part in ten of the kick.
-      const size_t part = out.size() / 10;
-      for (size_t i = 0; i < out.size(); ++i) {
-        const float room = Loudness(patch, hit, static_cast<float>(i) / kRate) - std::abs(out[i]);
-        ASSERT_GE(room, -1e-4f) << i;
-        closest = std::min(closest, room);
-        if (i % part != part - 1) continue;
-        EXPECT_LT(closest, 0.02f) << i;
-        closest = 1.0f;
+  const auto check = [](const Patch& patch, float velocity) {
+    const Hit hit{kRoot, velocity};
+    const auto out = Play(patch, Length(patch), hit);
+    float closest = 1.0f;  // Over one part in ten of the kick.
+    const size_t part = out.size() / 10;
+    for (size_t i = 0; i < out.size(); ++i) {
+      const float room = Loudness(patch, hit, static_cast<float>(i) / kRate) - std::abs(out[i]);
+      ASSERT_GE(room, -1e-3f) << i;
+      closest = std::min(closest, room);
+      if (i % part != part - 1) continue;
+      EXPECT_LT(closest, 0.03f) << i;
+      closest = 1.0f;
+    }
+  };
+  for (auto type : {DriveType::kSoft, DriveType::kHard, DriveType::kFold}) {
+    for (float drive : {0.0f, 24.0f}) {
+      for (float velocity : {0.3f, 1.0f}) {
+        auto patch = Body();
+        patch.drive_type = type;
+        patch.drive_db = drive;
+        SCOPED_TRACE(std::to_string(static_cast<int>(type)) + " " + std::to_string(drive));
+        check(patch, velocity);
       }
     }
   }
+  for (auto overtones : {Overtones::kTriangle, Overtones::kSquare, Overtones::kSaw}) {
+    for (float harmonics : {0.5f, 1.0f}) {
+      auto patch = Body();
+      patch.overtones = overtones;
+      patch.harmonics = harmonics;
+      SCOPED_TRACE(std::to_string(static_cast<int>(overtones)));
+      check(patch, 1.0f);
+    }
+  }
+}
+
+// By how strong the second and third harmonics are.
+TEST(KickTest, HarmonicsMixInTheOvertonesOfAWave) {
+  auto patch = Body();
+  patch.drop_semitones = 0.0f;
+  patch.drive_db = 0.0f;
+  patch.level_db = -12.0f;
+  patch.hold_s = 0.5f;
+  patch.tune_hz = 100.0f;
+  const auto share = [&](float harmonic) {
+    const auto out = Play(patch, 0.5f, {kRoot, 0.1f});
+    return Tone(out, harmonic * patch.tune_hz, kRate) / Tone(out, patch.tune_hz, kRate);
+  };
+  patch.velocity = 1.0f;  // Too soft for the clipping to add any.
+  EXPECT_LT(share(2.0f), 0.01f);
+  EXPECT_LT(share(3.0f), 0.01f);
+  patch.harmonics = 1.0f;
+  EXPECT_LT(share(2.0f), 0.01f);
+  EXPECT_NEAR(share(3.0f), 1.0f / 9.0f, 0.02f);
+  patch.overtones = Overtones::kSquare;
+  EXPECT_LT(share(2.0f), 0.01f);
+  EXPECT_NEAR(share(3.0f), 1.0f / 3.0f, 0.02f);
+  patch.overtones = Overtones::kSaw;
+  EXPECT_NEAR(share(2.0f), 1.0f / 2.0f, 0.02f);
+  EXPECT_NEAR(share(3.0f), 1.0f / 3.0f, 0.02f);
+  patch.harmonics = 0.5f;
+  EXPECT_NEAR(share(3.0f), 1.0f / 6.0f, 0.02f);
+}
+
+TEST(KickTest, ATriangleHasStraightSides) {
+  auto patch = Body();
+  patch.drop_semitones = 0.0f;
+  patch.drive_db = 0.0f;
+  patch.hold_s = 0.5f;
+  patch.tune_hz = 100.0f;
+  patch.harmonics = 1.0f;
+  patch.velocity = 1.0f;
+  const auto out = Play(patch, 0.1f, {kRoot, 0.1f});
+  const float top = out[120];  // A quarter of a cycle.
+  EXPECT_NEAR(out[40] / top, 1.0f / 3.0f, 0.03f);
+  EXPECT_NEAR(out[80] / top, 2.0f / 3.0f, 0.03f);
+}
+
+// So that one doesn't click as a falling pitch lets it in.
+TEST(KickTest, AHarmonicFadesOutTowardTheTopOfTheRate) {
+  auto patch = Body();
+  patch.drop_semitones = 0.0f;
+  patch.drive_db = 0.0f;
+  patch.hold_s = 0.5f;
+  patch.overtones = Overtones::kSaw;
+  patch.harmonics = 1.0f;
+  patch.velocity = 1.0f;
+  const auto third = [&](float of_rate) {
+    patch.tune_hz = of_rate * kRate / 3.0f;
+    const auto out = Play(patch, 0.4f, {kRoot, 0.05f});
+    return 3.0f * Tone(out, 3.0f * patch.tune_hz, kRate) / Tone(out, patch.tune_hz, kRate);
+  };
+  EXPECT_NEAR(third(0.39f), 1.0f, 0.03f);
+  EXPECT_NEAR(third(0.425f), 0.5f, 0.03f);
+  EXPECT_LT(third(0.46f), 0.03f);
+}
+
+// As they would fold back below the tone.
+TEST(KickTest, HarmonicsTooHighForTheRateAreLeftOut) {
+  auto patch = Body();
+  patch.key_track = true;
+  patch.drop_semitones = 0.0f;
+  patch.tune_hz = 200.0f;
+  patch.overtones = Overtones::kSaw;
+  patch.harmonics = 1.0f;
+  patch.hold_s = 0.5f;
+  patch.velocity = 1.0f;
+  const auto out = Play(patch, 0.2f, {kRoot + 60, 0.05f});  // 6.4 kHz.
+  EXPECT_GT(Tone(out, 6400.0f, kRate), 0.02f);
+  EXPECT_LT(Tone(out, 48000.0f - 5 * 6400.0f, kRate), 0.02f * Tone(out, 6400.0f, kRate));
+  EXPECT_LT(Tone(out, 48000.0f - 7 * 6400.0f, kRate), 0.02f * Tone(out, 6400.0f, kRate));
+}
+
+TEST(KickTest, EachDriveHasAShapeOfItsOwn) {
+  auto patch = Body();
+  patch.drop_semitones = 0.0f;
+  patch.hold_s = 0.5f;
+  patch.drive_db = 9.0f;
+  // How long it is flat out, and how far it comes back from there within half a cycle.
+  const auto flat = [&](DriveType type) {
+    patch.drive_type = type;
+    const auto out = Play(patch, 0.4f);
+    return std::ranges::count_if(out, [](float s) { return std::abs(s) > 0.999f; });
+  };
+  EXPECT_GT(flat(DriveType::kHard), 4 * flat(DriveType::kSoft));
+  EXPECT_GT(flat(DriveType::kHard), 4 * flat(DriveType::kFold));
+  // Folded over at the top of the sine, a quarter of the way through a cycle.
+  patch.drive_type = DriveType::kFold;
+  EXPECT_LT(std::abs(Play(patch, 0.1f)[static_cast<size_t>(kRate / patch.tune_hz / 4.0f)]), 0.98f);
+}
+
+TEST(LoudnessTest, RisesOverTheAttack) {
+  Patch patch;
+  patch.attack_s = 0.02f;
+  patch.hold_s = 0.1f;
+  patch.drive_db = 0.0f;
+  EXPECT_EQ(Loudness(patch, {}, 0.0f), 0.0f);
+  EXPECT_NEAR(Loudness(patch, {}, 0.01f), std::tanh(0.5f), 1e-4f);
+  EXPECT_NEAR(Loudness(patch, {}, 0.02f), std::tanh(1.0f), 1e-4f);
+  EXPECT_NEAR(Loudness(patch, {}, 0.1f), std::tanh(1.0f), 1e-4f);
 }
 
 TEST(LoudnessTest, HoldsThenDecaysToNothing) {

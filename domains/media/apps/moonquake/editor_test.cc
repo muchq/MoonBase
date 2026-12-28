@@ -77,10 +77,13 @@ TEST_F(ScopeTest, TheTraceIsTheSamplesTheHostGets) {
 TEST_F(ScopeTest, EveryKnobChangesThePicture) {
   Hear(64, 48, 60);  // Softer than full and above the root, for Velocity and Key Track.
   Hear(2 * kRate);
+  Set(id::kHarmonics, 0.5f);  // For Overtones.
   for (auto* parameter : plugin->getParameters()) {
     const auto before = Picture(scope);
-    parameter->setValueNotifyingHost(parameter->getValue() > 0.5f ? 0.2f : 0.8f);
+    const float value = parameter->getValue();
+    parameter->setValueNotifyingHost(value > 0.5f ? 0.2f : 0.8f);
     EXPECT_FALSE(Same(Picture(scope), before)) << parameter->getName(32);
+    parameter->setValueNotifyingHost(value);
   }
 }
 
@@ -102,6 +105,7 @@ TEST_F(ScopeTest, EachCornerFollowsTheMouse) {
       {Scope::kDrop, {0.0f, 20.0f}, {id::kDrop}},
       {Scope::kDropBend, {0.0f, -12.0f}, {id::kDropCurve}},
       {Scope::kLanding, {30.0f, -10.0f}, {id::kDropTime, id::kTune}},
+      {Scope::kTail, {0.0f, -12.0f}, {id::kTail}},
       {Scope::kPeak, {25.0f, 15.0f}, {id::kHold, id::kLevel}},
       {Scope::kDecayBend, {0.0f, 10.0f}, {id::kDecayCurve}},
       {Scope::kEnd, {-40.0f, 0.0f}, {id::kDecay}}};
@@ -141,6 +145,54 @@ TEST_F(ScopeTest, ACornerDraggedAwayStopsAtTheEndOfItsKnob) {
             scope.getLocalBounds().toFloat().contains(scope.At(static_cast<Scope::Corner>(each))))
             << corner << " " << each;
       scope.mouseDoubleClick(Mouse(scope, scope.At(corner)));
+    }
+  }
+}
+
+TEST_F(ScopeTest, ACornerCanReachEitherEndOfItsKnobExactly) {
+  for (const auto& [corner, id] : {std::pair{Scope::kDrop, id::kDrop},
+                                   {Scope::kDropBend, id::kDropCurve},
+                                   {Scope::kDecayBend, id::kDecayCurve}}) {
+    Drag(scope.At(corner), {scope.At(corner).x, -900.0f});
+    const float top = Parameter(id).getValue();
+    scope.mouseDrag(Mouse(scope, {scope.At(corner).x, 900.0f}));
+    const float bottom = Parameter(id).getValue();
+    scope.mouseUp(Mouse(scope, scope.At(corner)));
+    EXPECT_EQ(std::min(top, bottom), 0.0f) << id;
+    EXPECT_EQ(std::max(top, bottom), 1.0f) << id;
+    Parameter(id).setValueNotifyingHost(Parameter(id).getDefaultValue());
+  }
+}
+
+TEST_F(ScopeTest, TagsNameThePitchAtItsCorners) {
+  Set(id::kTune, 98.0f);
+  Set(id::kDrop, 24.0f);
+  Set(id::kTail, -12.0f);
+  std::vector<juce::String> names;
+  for (const auto& tag : scope.Tags()) names.push_back(tag.text);
+  EXPECT_EQ(names, (std::vector<juce::String>{"392.0 Hz G", "98.0 Hz G", "49.0 Hz G"}));
+}
+
+TEST_F(ScopeTest, TheTailIsOnlyTaggedWhenItGoesSomewhere) {
+  EXPECT_EQ(scope.Tags().size(), 2u);
+  Set(id::kTail, -1.0f);
+  EXPECT_EQ(scope.Tags().size(), 3u);
+}
+
+TEST_F(ScopeTest, TagsStayOnThePaperAndApart) {
+  juce::Random random(1);
+  for (int i = 0; i < 300; ++i) {
+    for (auto* parameter : plugin->getParameters())
+      parameter->setValueNotifyingHost(random.nextFloat());
+    const auto tags = scope.Tags();
+    ASSERT_FALSE(tags.empty());
+    for (size_t a = 0; a < tags.size(); ++a) {
+      EXPECT_TRUE(scope.getLocalBounds().withTrimmedBottom(Scope::kRuler).contains(tags[a].area))
+          << tags[a].area.toString();
+      EXPECT_LE(
+          juce::GlyphArrangement::getStringWidth(juce::Font(audio::look::Type()), tags[a].text),
+          static_cast<float>(tags[a].area.getWidth()));
+      for (size_t b = 0; b < a; ++b) EXPECT_FALSE(tags[a].area.intersects(tags[b].area));
     }
   }
 }
@@ -239,6 +291,19 @@ TEST_F(ScopeTest, TheCurvesJoinTheirCorners) {
            kInks.loudness));
 }
 
+TEST_F(ScopeTest, ThePitchCurveGoesToItsLandingEvenAfterTheSound) {
+  Set(id::kDecay, 0.1f);
+  Set(id::kDropTime, 0.16f);
+  Set(id::kDropCurve, 0.0f);
+  const auto picture = Picture(scope);
+  const auto landing = scope.At(Scope::kLanding);
+  EXPECT_GT(Pixels(picture.getClippedImage(juce::Rectangle<float>(20.0f, 60.0f)
+                                               .withPosition(landing.translated(-30.0f, -60.0f))
+                                               .toNearestInt()),
+                   kInks.pitch),
+            10);
+}
+
 TEST_F(ScopeTest, TheClicksPartIsInItsOwnColour) {
   Set(id::kClick, 1.0f);
   Set(id::kClickDecay, 0.04f);
@@ -277,13 +342,18 @@ TEST_F(ScopeTest, Pictures) {
     EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
   };
   save("initial.png");
-  Set(id::kDrive, 18.0f);
+  Set(id::kDriveType, 2.0f);
+  Set(id::kDrive, 9.0f);
   Set(id::kDrop, 60.0f);
+  Set(id::kDropTime, 0.15f);
+  Set(id::kTail, -5.0f);
+  Set(id::kOvertones, 2.0f);
+  Set(id::kHarmonics, 0.3f);
   Set(id::kClick, 0.7f);
   Set(id::kClickDecay, 0.02f);
   Hear(kRate / 5, kRoot);
-  scope.mouseMove(Mouse(scope, scope.At(Scope::kLanding)));
-  save("driven.png");
+  scope.mouseMove(Mouse(scope, scope.At(Scope::kTail)));
+  save("folded.png");
 }
 
 }  // namespace
