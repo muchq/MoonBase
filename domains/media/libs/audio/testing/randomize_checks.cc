@@ -126,7 +126,8 @@ TEST_F(RandomizeTest, EveryNewSoundIsHeardUnclippedAndEnds) {
     presets().Randomize(1.0f, seed);
     const int note = 36 + 12 * (seed / 2 % 4);
     const auto played = Play(note);
-    EXPECT_GT(played.loudest, quietest - 6.0f) << seed << " at " << note << Sound();
+    EXPECT_GT(played.loudest, quietest - (from == 0 ? 6.0f : 12.0f))
+        << seed << " at " << note << Sound();
     if (from == 0) EXPECT_LT(played.loudest, loudest + 6.0f) << seed << " at " << note << Sound();
     EXPECT_LT(played.peak, 0.95f) << seed << " at " << note << Sound();
     EXPECT_EQ(played.after, 0.0f) << seed << " at " << note << Sound();

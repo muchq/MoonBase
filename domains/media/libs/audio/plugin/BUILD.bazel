@@ -30,6 +30,17 @@ cc_library(
 )
 
 cc_test(
+    name = "chances_test",
+    size = "small",
+    srcs = ["chances_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":plugin",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "effect_test",
     size = "small",
     srcs = ["effect_test.cc"],
