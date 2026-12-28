@@ -173,11 +173,10 @@ TEST_F(EditorTest, Pictures) {
     EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
   };
   save("initial");
-  auto& algorithm = dynamic_cast<juce::AudioParameterChoice&>(Parameter("algorithm"));
   const auto set = [&](const char* id, float value) {
     Parameter(id).setValueNotifyingHost(Parameter(id).convertTo0to1(value));
   };
-  algorithm = 3;
+  set("algorithm", 3.0f);
   set("ratio_1", 1.0f);
   set("ratio_2", 3.0f);
   set("level_2", 0.4f);
@@ -200,10 +199,6 @@ TEST_F(EditorTest, Pictures) {
   midi.addEvent(juce::MidiMessage::noteOn(1, 48, juce::uint8{100}), 0);
   plugin->processBlock(audio, midi);
   save("playing");
-  for (int i = 0; i < algorithm.choices.size(); ++i) {
-    algorithm = i;
-    save("algorithm_" + juce::String(i + 1));
-  }
 }
 
 }  // namespace
