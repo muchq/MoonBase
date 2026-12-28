@@ -33,4 +33,9 @@ Moono for chords: eight notes, two oscillators and two envelopes, in the same fo
 ## [Billionaire](apps/billionaire/README.md)
 
 An FM synth of four operators and eight notes, for torn basses, bells and plucks.
+
+## [Trucks](apps/trucks/README.md)
+
+A percussion synth of noise and metal, for cymbals, claps, booms and rattles.
+
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).

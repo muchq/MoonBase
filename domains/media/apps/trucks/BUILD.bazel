@@ -1,0 +1,102 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
+
+cc_library(
+    name = "synth",
+    srcs = [
+        "burst.cc",
+        "shell.cc",
+        "sources.cc",
+        "synth.cc",
+    ],
+    hdrs = [
+        "burst.h",
+        "patch.h",
+        "shell.h",
+        "sources.h",
+        "synth.h",
+    ],
+    # Plug-ins share a host, and one must never use another's copy of this.
+    copts = ["-fvisibility=hidden"],
+    deps = [
+        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/routing",
+    ],
+)
+
+[
+    cc_test(
+        name = name,
+        size = "small",
+        srcs = [name + ".cc"],
+        deps = [
+            ":synth",
+            "//domains/media/libs/audio/testing:signal",
+            "@googletest//:gtest_main",
+        ],
+    )
+    for name in [
+        "burst_test",
+        "shell_test",
+        "sources_test",
+        "synth_test",
+    ]
+]
+
+synth_plugin(
+    name = "Trucks",
+    srcs = [
+        "editor.cc",
+        "factory_sounds.cc",
+        "parameters.cc",
+        "processor.cc",
+        "ramps.cc",
+    ],
+    hdrs = [
+        "editor.h",
+        "factory_sounds.h",
+        "parameters.h",
+        "ramps.h",
+    ],
+    plugin_code = "Trck",
+    deps = [
+        ":synth",
+        "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/presets",
+        "//domains/media/libs/audio/ui",
+    ],
+)
+
+cc_test(
+    name = "processor_test",
+    size = "small",
+    timeout = "moderate",  # Under a sanitizer.
+    srcs = ["processor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    shard_count = 4,
+    deps = [
+        ":Trucks_processor",
+        ":synth",
+        "//domains/media/libs/audio/testing:plugin",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "editor_test",
+    size = "small",
+    timeout = "moderate",  # Under a sanitizer.
+    srcs = ["editor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":Trucks_processor",
+        ":synth",
+        "//domains/media/libs/audio/testing:plugin",
+        "@googletest//:gtest_main",
+    ],
+)

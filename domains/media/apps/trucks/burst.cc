@@ -1,0 +1,94 @@
+#include "domains/media/apps/trucks/burst.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace trucks {
+namespace {
+
+constexpr float kQuickest = 0.0005f;  // An attack any shorter would click.
+
+int Last(const Contour& contour) { return static_cast<int>(std::lround(contour.hits)) - 1; }
+
+float Strength(const Contour& contour, int hit) {
+  return std::pow(contour.bounce, static_cast<float>(hit));
+}
+
+// The stages of one hit. One that another follows has to be done by then.
+struct Stages {
+  Stages(const Contour& contour, int hit)
+      : rise(std::max(contour.attack_s, kQuickest)), hold(contour.hold_s), fall(contour.decay_s) {
+    if (hit >= Last(contour)) return;
+    const float room = contour.gap_s * Strength(contour, hit);
+    rise = std::min(rise, room / 2.0f);
+    fall = std::min(fall, room - rise);
+    hold = std::min(hold, room - rise - fall);
+  }
+  float rise, hold, fall;
+};
+
+// Of one hit, before how hard it is.
+float Level(const Stages& stages, float curve, float seconds) {
+  if (seconds < stages.rise) return seconds / stages.rise;
+  const float falling = seconds - stages.rise - stages.hold;
+  return falling <= 0.0f ? 1.0f : Fall(falling / stages.fall, curve);
+}
+
+}  // namespace
+
+float Fall(float along, float curve) {
+  if (along >= 1.0f) return 0.0f;
+  const float steep = 8.0f * curve;
+  if (std::abs(steep) < 0.01f) return 1.0f - along;
+  const float end = std::exp(-steep);
+  return (std::exp(-steep * along) - end) / (1.0f - end);
+}
+
+float StartOf(const Contour& contour, int hit) {
+  float start = 0.0f;
+  for (int i = 0; i < hit; ++i) start += contour.gap_s * Strength(contour, i);
+  return start;
+}
+
+float Length(const Contour& contour) {
+  const int last = Last(contour);
+  const Stages stages(contour, last);
+  return StartOf(contour, last) + stages.rise + stages.hold + stages.fall;
+}
+
+float LevelAt(const Contour& contour, float seconds) {
+  int hit = 0;
+  while (hit < Last(contour) && seconds >= StartOf(contour, hit + 1)) ++hit;
+  return Strength(contour, hit) *
+         Level(Stages(contour, hit), contour.curve, seconds - StartOf(contour, hit));
+}
+
+void Burst::Strike(const Contour& contour) {
+  contour_ = contour;
+  sounding_ = true;
+  hit_ = 0;
+  seconds_ = 0.0;
+  strength_ = 1.0f;
+  from_ = level_;
+}
+
+float Burst::Next(float sample_rate) {
+  if (!sounding_) return level_ = 0.0f;
+  const Stages stages(contour_, hit_);
+  const auto now = static_cast<float>(seconds_);
+  level_ = strength_ * Level(stages, contour_.curve, now);
+  if (hit_ == 0 && now < stages.rise) level_ = std::lerp(from_, 1.0f, level_);
+
+  seconds_ += 1.0 / static_cast<double>(sample_rate);
+  if (hit_ == Last(contour_)) {
+    sounding_ = static_cast<float>(seconds_) < stages.rise + stages.hold + stages.fall;
+    return level_;
+  }
+  if (const auto gap = static_cast<double>(contour_.gap_s * strength_); seconds_ >= gap) {
+    seconds_ -= gap;
+    strength_ = Strength(contour_, ++hit_);
+  }
+  return level_;
+}
+
+}  // namespace trucks

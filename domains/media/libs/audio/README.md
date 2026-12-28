@@ -1,7 +1,7 @@
 # Audio
 
-What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.md) and
-[Billionaire](../../apps/billionaire/README.md) share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
+What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.md),
+[Billionaire](../../apps/billionaire/README.md) and [Trucks](../../apps/trucks/README.md) share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
 - **`dsp`**: oscillator, unison, a clean filter, a saturating one and moving notches,
   drive, distortion, envelope, LFO, smoothing, panning, the stack of held keys, and
