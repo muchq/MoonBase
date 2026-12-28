@@ -336,6 +336,14 @@ TEST_F(SynthTest, ALowFilterIsHeardAfterAShortHit) {
   EXPECT_EQ(Peak(Part(Hit(5.0f), 4.0f, 5.0f)), 0.0f);
 }
 
+TEST_F(SynthTest, AResonantFilterRingsOnAfterItsHit) {
+  Alone(kNoise);
+  patch.contours[kNoise] = {.decay_s = 0.002f};
+  patch.filters[kNoise] = {audio::FilterType::kBandPass, audio::FilterSlope::k12, 100.0f, 1.0f};
+  const auto out = Hit(0.2f);
+  EXPECT_GT(Peak(Part(out, 0.05f, 0.07f)), 0.2f * Peak(Part(out, 0.01f, 0.03f)));
+}
+
 TEST_F(SynthTest, TheEnvelopeCanBrightenAHitAsItGoes) {
   Alone(kMetal);
   patch.contours[kMetal] = {.hold_s = 0.5f, .decay_s = 0.5f};

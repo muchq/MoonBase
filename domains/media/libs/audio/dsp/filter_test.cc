@@ -137,6 +137,23 @@ TEST(FilterTest, ChangingTypeOrSlopeDoesNotClick) {
 }
 
 // A note would otherwise start with the end of the last one's change.
+TEST(FilterTest, ASteeperSlopeBringsBackNoOldSound) {
+  Filter filter;
+  FilterSettings settings{FilterType::kLowPass, FilterSlope::k48, 1000.0f, 0.0f};
+  const auto play = [&](float in) {
+    float most = 0.0f;
+    for (int i = 0; i < 48000; ++i)
+      most = std::max(most, std::abs(filter.Process(in, settings, 48000.0f, 0.005f)));
+    return most;
+  };
+  EXPECT_GT(play(1.0f), 0.9f);
+  settings.slope = FilterSlope::k12;
+  play(1.0f);
+  play(0.0f);
+  settings.slope = FilterSlope::k48;
+  EXPECT_LT(play(0.0f), 1e-6f);
+}
+
 TEST(FilterTest, ResetForgetsTheLastTypeAndSlope) {
   const FilterSettings low{FilterType::kLowPass, FilterSlope::k12, kCutoff, 0.5f};
   const FilterSettings high{FilterType::kHighPass, FilterSlope::k48, kCutoff, 0.5f};
