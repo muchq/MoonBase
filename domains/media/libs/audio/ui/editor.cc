@@ -27,6 +27,7 @@ Editor::Editor(Setup setup)
       state_(setup.state),
       backdrop_(setup.backdrop),
       window_height_(setup.window_height),
+      invitation_(setup.invitation),
       sources_(Numbered(std::move(setup.sources))),
       routes_(std::move(setup.routes)),
       look_(backdrop_.theme()),
@@ -229,10 +230,11 @@ void Editor::Finish(juce::Component& window) {
 void Editor::Hint(const juce::String& text) {
   juce::StringArray names;
   for (const auto& source : sources_) names.add(source.name);
-  const auto rest = names.isEmpty() ? juce::String()
-                                    : "Drag " + names.joinIntoString(", ", 0, names.size() - 1) +
-                                          (names.size() > 1 ? " or " : "") +
-                                          names[names.size() - 1] + " onto a knob to move it";
+  const auto rest =
+      invitation_ + (names.isEmpty() ? juce::String()
+                                     : "Drag " + names.joinIntoString(", ", 0, names.size() - 1) +
+                                           (names.size() > 1 ? " or " : "") +
+                                           names[names.size() - 1] + " onto a knob to move it");
   hint_.setText(text.isNotEmpty() ? text : rest, juce::dontSendNotification);
 }
 
