@@ -38,8 +38,9 @@ flowchart TB
 
 It is all in [`synth.cc`](../synth.cc). [`synth.h`](../synth.h) splits it in three:
 
-- **`Synth`** owns the voices, the LFO and the mix. `Synth::NoteOn` picks the voice: the note's own,
-  then a free one, then the one released longest ago, then the one held longest.
+- **`Synth`** owns the voices, the LFO and the mix. `Voices`, in
+  [`voices.h`](../../../libs/audio/dsp/voices.h), picks which one plays a note: the note's own, then a
+  free one, then the one released longest ago, then the one held longest.
 - **`Controls`** smooths each knob and depth once a sample for all the voices, instead of eight
   times.
 - **`Voice`** is one note. It adds what its own envelopes and the shared LFO do to each control:

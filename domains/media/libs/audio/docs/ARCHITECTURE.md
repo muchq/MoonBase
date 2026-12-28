@@ -2,7 +2,8 @@
 
 For changing a synth without reading all of it first. Every synth has the shape below. Its own
 page draws what happens inside the engine: [Moono](../../../apps/moono/docs/ARCHITECTURE.md),
-[Polymoon](../../../apps/polymoon/docs/ARCHITECTURE.md).
+[Polymoon](../../../apps/polymoon/docs/ARCHITECTURE.md),
+[Billionaire](../../../apps/billionaire/docs/ARCHITECTURE.md).
 
 ```mermaid
 flowchart TB
@@ -95,10 +96,11 @@ Dragging a source onto a knob is the same again: each route's depth is a paramet
   [`RealtimeTest.TheAudioCallbackNeverAllocates`](../testing/realtime_checks.cc) counts. Nor may
   it lock, and no test looks for that.
 - **Saved IDs never change.** Projects and automation are stored against them. Each synth lists its
-  own, in [`ProcessorTest.ParameterIdsAreStable`](../../../apps/moono/processor_test.cc).
+  own, as Moono does in
+  [`ProcessorTest.ParameterIdsAreStable`](../../../apps/moono/processor_test.cc).
 - **A parameter added later has a later version**, or an Audio Unit renumbers the rest:
-  [`ProcessorTest.LaterParametersHaveLaterVersions`](../../../apps/moono/processor_test.cc), again
-  one for each synth.
+  [`ProcessorTest.LaterParametersHaveLaterVersions`](../../../apps/moono/processor_test.cc).
+  Billionaire has added none yet, so the first to do so brings the test.
 - **Choices are only added at the end**, as projects store their place in the list. A longer
   list still shifts a VST3's automation of it, which is a fraction of the list.
 - **Every parameter has a control**:
@@ -133,12 +135,13 @@ The parameters, their reading and the marks beside the knob all come from the ro
    declared in [`parameters.h`](../../../apps/moono/parameters.h), where a knob makes `controls_`
    one longer and a choice is a `Value` of its own.
 3. The engine: use it. If a jump would click, smooth it: in Moono with a `Smoothed` beside the rest
-   in `voice.h`, and in Polymoon with a field in `Controls`, in
+   in `voice.h`, and in Polymoon and Billionaire with a field in `Controls`, in
    [`synth.h`](../../../apps/polymoon/synth.h).
 4. `editor.cc`: a knob or a picker in one of the rows.
 5. Tests and pages: as for a route.
 
-**A new wave:**
+**A new wave**, for Moono or Polymoon.
+[Billionaire's](../../../apps/billionaire/docs/ARCHITECTURE.md) are its own.
 
 1. [`oscillator.h`](../dsp/oscillator.h): add it to the end of `Wave`.
    [`oscillator.cc`](../dsp/oscillator.cc): its shape in `WaveShape`, and in `Next` a `Step` for

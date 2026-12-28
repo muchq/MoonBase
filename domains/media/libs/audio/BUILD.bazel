@@ -4,6 +4,7 @@ architecture_test(
     name = "architecture_test",
     data = [
         ":sources",
+        "//domains/media/apps/billionaire:sources",
         "//domains/media/apps/moono:sources",
         "//domains/media/apps/polymoon:sources",
     ],
