@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,6 +24,55 @@ namespace {
 using Point = juce::Point<float>;
 
 constexpr int kRate = 48000;
+
+// JUCE makes a pen's source when a window first hears from one.
+struct Penned final : juce::Component {
+  struct Window final : juce::ComponentPeer {
+    explicit Window(juce::Component& component) : ComponentPeer(component, 0) {}
+    void* getNativeHandle() const override { return nullptr; }
+    void setVisible(bool) override {}
+    void setTitle(const juce::String&) override {}
+    void setBounds(const juce::Rectangle<int>&, bool) override {}
+    juce::Rectangle<int> getBounds() const override { return {}; }
+    Point localToGlobal(Point at) override { return at; }
+    Point globalToLocal(Point at) override { return at; }
+    void setMinimised(bool) override {}
+    bool isMinimised() const override { return false; }
+    bool isShowing() const override { return false; }
+    void setFullScreen(bool) override {}
+    bool isFullScreen() const override { return false; }
+    void setIcon(const juce::Image&) override {}
+    bool contains(juce::Point<int>, bool) const override { return false; }
+    OptionalBorderSize getFrameSizeIfPresent() const override { return {}; }
+    juce::BorderSize<int> getFrameSize() const override { return {}; }
+    bool setAlwaysOnTop(bool) override { return false; }
+    void toFront(bool) override {}
+    void toBehind(juce::ComponentPeer*) override {}
+    bool isFocused() const override { return false; }
+    void grabFocus() override {}
+    void repaint(const juce::Rectangle<int>&) override {}
+    void performAnyPendingRepaintsNow() override {}
+    void setAlpha(float) override {}
+    juce::StringArray getAvailableRenderingEngines() override { return {}; }
+    void textInputRequired(juce::Point<int>, juce::TextInputTarget&) override {}
+  };
+  Penned() {
+    Window(*this).handleMouseEvent(juce::MouseInputSource::InputSourceType::pen, {}, {}, 0.0f, 0.0f,
+                                   0);
+  }
+};
+
+// The gestures of a parameter, each as a pair of brackets.
+struct Gestures final : juce::AudioProcessorParameter::Listener {
+  explicit Gestures(juce::AudioProcessorParameter& of) : parameter(of) {
+    parameter.addListener(this);
+  }
+  ~Gestures() override { parameter.removeListener(this); }
+  void parameterValueChanged(int, float) override {}
+  void parameterGestureChanged(int, bool starting) override { log += starting ? '(' : ')'; }
+  juce::AudioProcessorParameter& parameter;
+  std::string log;
+};
 
 class ScopeTest : public audio::testing::EditorTest {
  protected:
@@ -44,6 +94,29 @@ class ScopeTest : public audio::testing::EditorTest {
     ASSERT_TRUE(scope.hitTest(juce::roundToInt(from.x), juce::roundToInt(from.y)));
     scope.mouseDown(Mouse(scope, from));
     scope.mouseDrag(Mouse(scope, to));
+  }
+  // The same, by a second pointer.
+  static juce::MouseEvent Pen(juce::Component& component, Point at) {
+    const Penned penned;
+    const auto mouse = Mouse(component, at);
+    for (const auto& source : juce::Desktop::getInstance().getMouseSources())
+      if (source.isPen())
+        return {source,
+                at,
+                mouse.mods,
+                0.0f,
+                0.0f,
+                0.0f,
+                0.0f,
+                0.0f,
+                &component,
+                &component,
+                mouse.eventTime,
+                at,
+                mouse.eventTime,
+                1,
+                false};
+    throw std::runtime_error("no pen");
   }
   juce::String Hint() const { return Find<juce::Label>("hint").getText(); }
   int Count(juce::Colour colour) { return Pixels(Picture(scope), colour); }
@@ -301,37 +374,50 @@ TEST_F(ScopeTest, ThePaperKeepsStillWhileACornerIsHeld) {
 
 // What a host needs to write automation and one undo step.
 TEST_F(ScopeTest, ADragIsOneGesture) {
-  struct Recorder final : juce::AudioProcessorParameter::Listener {
-    void parameterValueChanged(int, float) override {}
-    void parameterGestureChanged(int, bool starting) override { log += starting ? '(' : ')'; }
-    std::string log;
-  };
-  Recorder tune, time, decay;
-  Parameter(id::kTune).addListener(&tune);
-  Parameter(id::kDropTime).addListener(&time);
-  Parameter(id::kDecay).addListener(&decay);
+  Gestures tune(Parameter(id::kTune)), time(Parameter(id::kDropTime)), decay(Parameter(id::kDecay));
   const auto from = scope.At(Scope::kLanding);
   Drag(from, from.translated(10.0f, -10.0f));
   scope.mouseDrag(Mouse(scope, from.translated(20.0f, -20.0f)));
   scope.mouseUp(Mouse(scope, from.translated(20.0f, -20.0f)));
-  Parameter(id::kTune).removeListener(&tune);
-  Parameter(id::kDropTime).removeListener(&time);
-  Parameter(id::kDecay).removeListener(&decay);
   EXPECT_EQ(tune.log, "()");
   EXPECT_EQ(time.log, "()");
   EXPECT_EQ(decay.log, "");
 }
 
+TEST_F(ScopeTest, AnotherPointerLeavesADragAlone) {
+  for (const bool closes : {false, true}) {
+    Gestures tune(Parameter(id::kTune)), time(Parameter(id::kDropTime)),
+        decay(Parameter(id::kDecay)), drop(Parameter(id::kDrop));
+    const auto from = scope.At(Scope::kLanding), end = scope.At(Scope::kEnd);
+    Drag(from, from.translated(10.0f, -10.0f));
+    const float tuned = Value(id::kTune);
+    scope.mouseDown(Pen(scope, end));
+    scope.mouseDrag(Pen(scope, end.translated(-40.0f, 0.0f)));
+    scope.mouseUp(Pen(scope, end.translated(-40.0f, 0.0f)));
+    scope.mouseDoubleClick(Pen(scope, scope.At(Scope::kDrop)));
+    scope.mouseMove(Pen(scope, end));
+    scope.mouseExit(Pen(scope, {}));
+    EXPECT_EQ(Value(id::kTune), tuned);
+    EXPECT_TRUE(Hint().contains("Tune")) << Hint();
+    EXPECT_EQ(tune.log, "(");
+    scope.mouseDrag(Mouse(scope, from.translated(20.0f, -20.0f)));
+    EXPECT_GT(Value(id::kTune), tuned);
+    if (closes) {
+      Close();
+    } else {
+      scope.mouseUp(Mouse(scope, from.translated(20.0f, -20.0f)));
+    }
+    EXPECT_EQ(tune.log, "()");
+    EXPECT_EQ(time.log, "()");
+    EXPECT_EQ(decay.log, "");
+    EXPECT_EQ(drop.log, "");
+  }
+}
+
 TEST_F(ScopeTest, ClosingTheWindowEndsADrag) {
-  struct Recorder final : juce::AudioProcessorParameter::Listener {
-    void parameterValueChanged(int, float) override {}
-    void parameterGestureChanged(int, bool starting) override { log += starting ? '(' : ')'; }
-    std::string log;
-  } decay;
-  Parameter(id::kDecay).addListener(&decay);
+  Gestures decay(Parameter(id::kDecay));
   Drag(scope.At(Scope::kEnd), scope.At(Scope::kEnd).translated(-10.0f, 0.0f));
   Close();
-  Parameter(id::kDecay).removeListener(&decay);
   EXPECT_EQ(decay.log, "()");
 }
 
@@ -345,12 +431,14 @@ TEST_F(ScopeTest, TheHintIsRightAfterAReset) {
 }
 
 TEST_F(ScopeTest, TheHintSaysWhatACornerSets) {
-  EXPECT_EQ(Hint(), "Drag the corners of the curves to shape the kick");
+  EXPECT_EQ(Hint(),
+            "Drag the corners to shape the next hit. Only Level changes one that is sounding.");
   scope.mouseMove(Mouse(scope, scope.At(Scope::kLanding)));
   EXPECT_TRUE(Hint().contains("Drop Time 120 ms")) << Hint();
   EXPECT_TRUE(Hint().contains("Tune 49.0 Hz G")) << Hint();
   scope.mouseExit(Mouse(scope, {}));
-  EXPECT_EQ(Hint(), "Drag the corners of the curves to shape the kick");
+  EXPECT_EQ(Hint(),
+            "Drag the corners to shape the next hit. Only Level changes one that is sounding.");
 }
 
 TEST_F(ScopeTest, ThePictureIsOfTheLastHit) {

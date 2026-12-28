@@ -82,6 +82,7 @@ class Kick {
 
   bool idle() const { return !sounding_ && tail_ == 0.0f; }
   float seconds() const { return static_cast<float>(age_) / sample_rate_; }  // Since the strike.
+  float left() const { return sounding_ ? Length(patch_) - seconds() : 0.0f; }
 
  private:
   float Click(float seconds);
@@ -99,6 +100,9 @@ class Kick {
   float last_ = 0.0f;
   float tail_ = 0.0f;  // What is left of the hit before.
   audio::Smoothed level_;
+  // How fast the tail fades and the level moves.
+  float fade_ = 0.0f;
+  float glide_ = 0.0f;
 };
 
 }  // namespace moonquake

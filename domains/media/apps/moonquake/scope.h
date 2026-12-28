@@ -77,6 +77,13 @@ class Scope final : public juce::Component, private juce::Timer {
   void paint(juce::Graphics& g) override;
 
  private:
+  // What the trace is of.
+  struct Played {
+    Patch patch;
+    Hit hit;
+    float seconds;
+    bool operator==(const Played&) const = default;
+  };
   // A knob that a corner moves.
   struct Setting {
     juce::RangedAudioParameter& parameter;
@@ -103,6 +110,7 @@ class Scope final : public juce::Component, private juce::Timer {
   float Swing(float level) const;  // The same, for a sample.
   juce::Point<float> Place(Corner corner, const Patch& patch) const;
   void DrawRuler(juce::Graphics& g) const;
+  std::vector<juce::Range<float>> Play(const Played& what) const;
   void DrawTrace(juce::Graphics& g, const Patch& patch) const;
   void DrawCurves(juce::Graphics& g, const Patch& patch) const;
 
@@ -110,17 +118,18 @@ class Scope final : public juce::Component, private juce::Timer {
   const Struck& struck_;
   const Inks inks_;
   std::vector<std::unique_ptr<Setting>> settings_;
-  std::optional<Corner> over_;  // Or held.
-  std::optional<float> held_seconds_;
-  juce::Point<float> grip_;  // From where the mouse holds the corner to its middle.
-  // The trace, and what it is of. Playing it takes long enough to only do on a change.
-  struct Played {
-    Patch patch;
-    Hit hit;
-    float seconds;
-    bool operator==(const Played&) const = default;
+  std::optional<Corner> over_;  // The one under the mouse, or held.
+  // While a corner is dragged. Any other pointer has to wait.
+  struct Held {
+    Corner corner;
+    juce::MouseInputSource by;
+    juce::Point<float> grip;  // From where the pointer holds the corner to its middle.
+    float seconds;            // The paper's.
   };
-  Played Now() const { return {reader_.Read(), struck_.hit(), seconds()}; }
+  std::optional<Held> held_;
+  // The trace at full level. Playing it takes long enough to only do when it
+  // would come out different.
+  Played Now() const;
   std::optional<Played> played_;
   std::vector<juce::Range<float>> trace_;
   // What the timer last saw.

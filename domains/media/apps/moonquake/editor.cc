@@ -68,7 +68,8 @@ class Editor final : private HoldsArt, public audio::Editor {
             .presets = presets,
             .backdrop = art_->backdrop,
             .window_height = 34 * kGrid,
-            .invitation = "Drag the corners of the curves to shape the kick",
+            .invitation =
+                "Drag the corners to shape the next hit. Only Level changes one that is sounding.",
             .sources = {},
             .routes = {},
         }),

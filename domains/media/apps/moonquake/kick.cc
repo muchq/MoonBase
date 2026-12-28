@@ -104,6 +104,8 @@ float Length(const Patch& patch) {
 
 void Kick::Prepare(float sample_rate) {
   sample_rate_ = sample_rate;
+  fade_ = audio::Approach(0.008f, 0.01f, sample_rate);
+  glide_ = audio::Approach(0.02f, 0.01f, sample_rate);
   Silence();
 }
 
@@ -166,9 +168,9 @@ float Kick::Next(float level_db) {
   }
   // Only into the room the new hit leaves, so the two never clip.
   last_ = hit + tail_ * (1.0f - std::abs(hit));
-  tail_ *= 1.0f - audio::Approach(0.008f, 0.01f, sample_rate_);
+  tail_ *= 1.0f - fade_;
   if (std::abs(tail_) < 1e-5f) tail_ = 0.0f;
-  return last_ * level_.Next(Gain(level_db), audio::Approach(0.02f, 0.01f, sample_rate_));
+  return last_ * level_.Next(Gain(level_db), glide_);
 }
 
 }  // namespace moonquake

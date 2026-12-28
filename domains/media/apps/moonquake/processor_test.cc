@@ -118,6 +118,22 @@ TEST_F(KickPluginTest, TheTailIsWhatIsLeftOfTheKick) {
   EXPECT_NEAR(plugin->getTailLengthSeconds(), 0.6, 1e-3);
 }
 
+// Or a host that stops there cuts it off.
+TEST_F(KickPluginTest, TheTailCoversAHitLongerThanTheKnobsNowSay) {
+  Set(id::kHold, 0.0f);
+  Set(id::kDecay, 3.0f);
+  Hear(kRate / 10, At(0, Note(36)));
+  Set(id::kDecay, 0.02f);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 2.9, 0.01);
+  Hear(kRate);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 1.9, 0.01);
+  plugin->reset();
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 0.02, 0.001);
+  Hear(512, At(0, Note(36)));
+  Set(id::kDecay, 2.0f);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 2.0, 0.01);
+}
+
 TEST_F(KickPluginTest, TuneReadsAsHertzAndTheNearestNote) {
   Set(id::kTune, 49.0f);
   EXPECT_EQ(Parameter(id::kTune).getCurrentValueAsText(), "49.0 Hz G");

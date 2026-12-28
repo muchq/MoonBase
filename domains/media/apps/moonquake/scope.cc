@@ -58,7 +58,13 @@ void Scope::timerCallback() {
   seen_seconds_ = seconds;
 }
 
-float Scope::seconds() const { return held_seconds_.value_or(LengthFor(reader_.Read())); }
+float Scope::seconds() const { return held_ ? held_->seconds : LengthFor(reader_.Read()); }
+
+Scope::Played Scope::Now() const {
+  Played now{reader_.Read(), struck_.hit(), seconds()};
+  if (!now.patch.key_track) now.hit.note = kRoot;  // They are all the same.
+  return now;
+}
 
 juce::Rectangle<float> Scope::Plot() const {
   return getLocalBounds().withTrimmedBottom(kRuler).reduced(kMargin, kGrid).toFloat();
@@ -154,51 +160,54 @@ std::optional<Scope::Corner> Scope::Under(juce::Point<int> at) const {
 bool Scope::hitTest(int x, int y) { return Under({x, y}).has_value(); }
 
 void Scope::mouseMove(const juce::MouseEvent& event) {
+  if (held_) return;
   over_ = Under(event.getPosition());
   Tell();
   repaint();
 }
 
 void Scope::mouseExit(const juce::MouseEvent&) {
+  if (held_) return;
   over_.reset();
   Tell();
   repaint();
 }
 
 void Scope::mouseDown(const juce::MouseEvent& event) {
+  if (held_) return;
   over_ = Under(event.getPosition());
   if (!over_) return;
-  held_seconds_ = seconds();
-  grip_ = At(*over_) - event.position;
+  held_ = {*over_, event.source, At(*over_) - event.position, seconds()};
   const auto [across, up] = MovedBy(*over_);
   for (Setting* setting : {across, up})
     if (setting != nullptr) setting->attachment.beginGesture();
 }
 
 void Scope::mouseDrag(const juce::MouseEvent& event) {
-  if (!held_seconds_) return;
-  const auto to = Plot().getConstrainedPoint(event.position + grip_);
-  const auto [across, up] = MovedBy(*over_);
-  Bring(*over_, across, &juce::Point<float>::x, to.x);
-  Bring(*over_, up, &juce::Point<float>::y, to.y);
+  if (!held_ || event.source != held_->by) return;
+  const auto to = Plot().getConstrainedPoint(event.position + held_->grip);
+  const auto [across, up] = MovedBy(held_->corner);
+  Bring(held_->corner, across, &juce::Point<float>::x, to.x);
+  Bring(held_->corner, up, &juce::Point<float>::y, to.y);
   Tell();
 }
 
 void Scope::mouseUp(const juce::MouseEvent& event) {
-  if (!held_seconds_) return;
+  if (!held_ || event.source != held_->by) return;
   LetGo();
   mouseMove(event);
 }
 
 void Scope::LetGo() {
-  if (!held_seconds_) return;
-  const auto [across, up] = MovedBy(*over_);
+  if (!held_) return;
+  const auto [across, up] = MovedBy(held_->corner);
   for (Setting* setting : {across, up})
     if (setting != nullptr) setting->attachment.endGesture();
-  held_seconds_.reset();
+  held_.reset();
 }
 
 void Scope::mouseDoubleClick(const juce::MouseEvent& event) {
+  if (held_) return;
   const auto corner = Under(event.getPosition());
   if (!corner) return;
   const auto [across, up] = MovedBy(*corner);
@@ -267,12 +276,20 @@ std::vector<Scope::Tag> Scope::Tags() const {
 }
 
 std::vector<juce::Range<float>> Scope::Trace() const {
-  const auto [patch, hit, length] = Now();
+  auto trace = Play(Now());
+  const float gain = Gain(reader_.Read().level_db);
+  for (auto& range : trace) range = {gain * range.getStart(), gain * range.getEnd()};
+  return trace;
+}
+
+std::vector<juce::Range<float>> Scope::Play(const Played& what) const {
   std::vector<juce::Range<float>> trace(static_cast<size_t>(Plot().getWidth()));
+  Patch patch = what.patch;
+  patch.level_db = 0.0f;
   Kick kick;
   kick.Prepare(kRate);
-  kick.Strike(patch, hit);
-  const auto samples = static_cast<double>(juce::roundToInt(length * kRate));
+  kick.Strike(patch, what.hit);
+  const auto samples = static_cast<double>(juce::roundToInt(what.seconds * kRate));
   int played = 0;
   float last = 0.0f;
   for (size_t i = 0; i < trace.size(); ++i) {
@@ -280,7 +297,7 @@ std::vector<juce::Range<float>> Scope::Trace() const {
     if (i > 0) low = high = last;  // To join up with the one before.
     const double along = static_cast<double>(i + 1) / static_cast<double>(trace.size());
     for (bool first = i == 0; played < std::ceil(along * along * samples); ++played) {
-      last = kick.Next(patch.level_db);
+      last = kick.Next(0.0f);
       low = first ? last : std::min(low, last);
       high = first ? last : std::max(high, last);
       first = false;
@@ -291,11 +308,13 @@ std::vector<juce::Range<float>> Scope::Trace() const {
 }
 
 void Scope::paint(juce::Graphics& g) {
-  if (const Played now = Now(); now != played_) {
-    trace_ = Trace();
+  const Patch patch = reader_.Read();
+  Played now = Now();
+  now.patch.level_db = 0.0f;
+  if (now != played_) {
+    trace_ = Play(now);
     played_ = now;
   }
-  const Patch& patch = played_->patch;
   g.fillAll(inks_.paper);
   DrawRuler(g);
   DrawTrace(g, patch);
@@ -337,6 +356,7 @@ void Scope::DrawRuler(juce::Graphics& g) const {
 
 void Scope::DrawTrace(juce::Graphics& g, const Patch& patch) const {
   const float left = Plot().getX();
+  const float gain = Gain(patch.level_db);
   const auto count = trace_.size();
   // The part up to column `end`, from column `start`.
   const auto draw = [&](size_t start, size_t end, juce::Colour colour) {
@@ -346,9 +366,9 @@ void Scope::DrawTrace(juce::Graphics& g, const Patch& patch) const {
     // Filled in from the middle.
     path.startNewSubPath(x(start), Swing(0.0f) - 0.5f);
     for (size_t i = start; i < end; ++i)
-      path.lineTo(x(i), Swing(std::max(trace_[i].getEnd(), 0.0f)) - 0.5f);
+      path.lineTo(x(i), Swing(gain * std::max(trace_[i].getEnd(), 0.0f)) - 0.5f);
     for (size_t i = end; i-- > start;)
-      path.lineTo(x(i), Swing(std::min(trace_[i].getStart(), 0.0f)) + 0.5f);
+      path.lineTo(x(i), Swing(gain * std::min(trace_[i].getStart(), 0.0f)) + 0.5f);
     path.closeSubPath();
     g.setColour(colour);
     g.fillPath(path);
