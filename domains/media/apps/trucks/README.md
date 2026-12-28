@@ -89,3 +89,4 @@ together](../../libs/audio/docs/ARCHITECTURE.md) says where to start on a change
   envelope is dashed.
 - ✓ **A board rides the one being edited** for as long as a hit plays.
 - ✓ **One layer's card at a time**, with knobs the colour of its ramp.
+- ✓ **Its mark is a board on two moons.**
