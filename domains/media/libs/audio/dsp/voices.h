@@ -61,10 +61,12 @@ class Voices {
   }
   // Releases every other, and makes it the newest.
   void Keep(int note) {
+    bool kept = false;
     for (size_t i = 0; i < kCount; ++i) {
       Slot& slot = slots_[i];
       if (!slot.voice.held()) continue;
-      if (slot.voice.note() == note) {
+      if (!kept && slot.voice.note() == note) {
+        kept = true;
         newest_ = i;
         slot.place = 0;
         slot.voice.Move(note, true);

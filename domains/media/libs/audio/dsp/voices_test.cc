@@ -105,6 +105,23 @@ TEST_F(VoicesTest, KeepingOneReleasesTheRestAndMakesItTheNewest) {
   EXPECT_EQ(held, 1);
 }
 
+TEST_F(VoicesTest, OfTwoWithTheSameNoteItKeepsOne) {
+  Strike({60});
+  voices.NoteOff(60);
+  Strike({64});
+  voices.Solo(60, 0.5f, true);
+  Strike({60});  // On the one that rings.
+  const auto held = [&] {
+    int count = 0;
+    voices.Each([&](const Fake& voice) { count += voice.held(); });
+    return count;
+  };
+  ASSERT_EQ(held(), 2);
+  voices.Keep(60);
+  EXPECT_EQ(held(), 1);
+  EXPECT_TRUE(voices.newest().held());
+}
+
 TEST_F(VoicesTest, ANoteComesFromTheLastOneStruckUntilSilence) {
   Strike({60});
   EXPECT_EQ(voices.newest().from_, 60.0f);
