@@ -168,7 +168,6 @@ float Bessel(int order, float x) {
   return static_cast<float>(sum / kSteps);
 }
 
-// The sidebands of a sine modulated by another are Bessel functions of the depth.
 TEST_F(SynthTest, TheLowestSawsReachAsHighAsTheirTablesDo) {
   Patch patch = plain;
   patch.operators[0].level = 1.0f;
@@ -178,6 +177,7 @@ TEST_F(SynthTest, TheLowestSawsReachAsHighAsTheirTablesDo) {
   EXPECT_NEAR(At(patch, 200.0f * Hz(21)) / At(patch, 100.0f * Hz(21)), 0.5f, 0.05f);
 }
 
+// The sidebands of a sine modulated by another are Bessel functions of the depth.
 TEST_F(SynthTest, ModulationMakesTheSidebandsItShould) {
   Patch patch = plain;
   patch.operators[0].level = 1.0f;
