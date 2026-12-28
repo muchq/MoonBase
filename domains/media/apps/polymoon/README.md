@@ -23,7 +23,7 @@ Each note has two oscillators into a filter, in stereo, and an envelope for loud
   one held longest, without a click. Striking a sounding note again reuses its voice.
 - **Retrigger** starts every key struck as if from silence, even on a voice that still
   sounds. So fast repeats have the same attack on each, as in the plucks. The LFO runs on,
-  so a sound it moves can still differ.
+  so sync it if it moves anything.
 - **Interval** sets the second oscillator against the first: a hair for a thick
   sound, or up to two octaves.
 - **Unison** plays up to seven copies of each oscillator, about as loud together as one.

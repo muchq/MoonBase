@@ -248,6 +248,38 @@ TEST_F(RetriggerTest, AKeyStruckAgainStartsAsIfFromSilence) {
   }
 }
 
+TEST_F(RetriggerTest, ANoteThatTakesOverAVoiceStartsAsIfFromSilenceAtAnyRate) {
+  for (float rate : {44100.0f, 48000.0f, 96000.0f}) {
+    const auto play = [&] {
+      std::vector<Frame> out(static_cast<size_t>(0.05f * rate));
+      for (Frame& frame : out) frame = synth.Next(patch);
+      return out;
+    };
+    synth.Prepare(rate);
+    synth.NoteOn(45, 1.0f);
+    const auto first = play();
+    for (bool on : {true, false}) {
+      synth.Silence();
+      synth.NoteOn(57, 0.5f);  // Held longest, and all there is to hear.
+      for (int i = 1; i < Synth::kVoices; ++i) synth.NoteOn(60 + i, 0.0f);
+      play();
+      ASSERT_EQ(Sounding(), Synth::kVoices);
+      synth.NoteOn(45, 1.0f, on);
+      const auto again = play();
+      ASSERT_EQ(Sounding(), Synth::kVoices);
+      float apart = 0.0f;
+      for (size_t i = static_cast<size_t>(0.0021f * rate); i < first.size(); ++i)
+        apart = std::max({apart, std::abs(again[i].left - first[i].left),
+                          std::abs(again[i].right - first[i].right)});
+      if (on) {
+        EXPECT_EQ(apart, 0.0f) << rate;
+      } else {
+        EXPECT_GT(apart, 0.02f) << rate;
+      }
+    }
+  }
+}
+
 TEST_F(RetriggerTest, CuttingANoteShortDoesNotClick) {
   patch = plain;  // Dull, so that a click would stand out.
   patch.loudness.attack_s = 0.01f;
@@ -280,6 +312,7 @@ TEST_F(RetriggerTest, ANoteTooShortToSoundStillLetsTheLastOneFade) {
       tail.push_back(synth.Next(patch).left);
     }
     EXPECT_LT(LargestStep(tail), 0.01f) << held;
+    EXPECT_NEAR(tail[1 + 48], tail[0] / 2.0f, 0.02f) << held;  // After 1 of its 2 ms.
     EXPECT_LT(std::abs(tail.back()), 1e-3f) << held;
     Render(patch, 0.05f);
     EXPECT_EQ(Sounding(), 0) << held;
@@ -287,13 +320,17 @@ TEST_F(RetriggerTest, ANoteTooShortToSoundStillLetsTheLastOneFade) {
 }
 
 TEST_F(RetriggerTest, TheFadeIsOnBothSidesHoweverManyStrikesCutIt) {
-  patch = plain;
   patch.level = 1.0f;
+  patch.stereo = 0.8f;  // With an oscillator to either side, neither is like the other.
   Strike();
   patch.loudness.attack_s = 3.0f;  // So the next is silent, and all there is to hear is the fade.
   Frame before = synth.Next(patch);
-  for (int i = 0; i < 1000 && std::abs(before.right) < 0.1f; ++i) before = synth.Next(patch);
-  ASSERT_GE(std::abs(before.right), 0.1f);
+  const auto lopsided = [&] {
+    return std::abs(before.left) >= 0.1f && std::abs(before.right) >= 0.1f &&
+           std::abs(before.left - before.right) >= 0.05f;
+  };
+  for (int i = 0; i < 1000 && !lopsided(); ++i) before = synth.Next(patch);
+  ASSERT_TRUE(lopsided());
   for (int i = 0; i < 2; ++i) synth.NoteOn(45, 1.0f, true);  // Both in one sample.
   const Frame after = synth.Next(patch);
   EXPECT_NEAR(after.left, before.left, 0.01f);
@@ -301,12 +338,19 @@ TEST_F(RetriggerTest, TheFadeIsOnBothSidesHoweverManyStrikesCutIt) {
 }
 
 TEST_F(RetriggerTest, SilenceCutsTheFadeToo) {
-  Strike();
-  synth.NoteOn(45, 1.0f, true);
-  synth.Silence();
-  EXPECT_EQ(synth.Next(patch).left, 0.0f);
-  synth.NoteOn(45, 1.0f, true);  // Nor does it come back under the next.
-  EXPECT_LT(std::abs(synth.Next(patch).left), 0.01f);
+  patch.level = 1.0f;
+  for (bool fading : {true, false}) {
+    auto out = Strike();
+    for (int i = 0; i < 1000 && std::abs(out.back()) < 0.1f; ++i)
+      out.push_back(synth.Next(patch).left);
+    ASSERT_GE(std::abs(out.back()), 0.1f);
+    if (fading) synth.NoteOn(45, 1.0f, true);
+    synth.Silence();
+    EXPECT_EQ(synth.Next(patch).left, 0.0f);
+    // Nor does it come back under the next, even one cut short by another.
+    for (int i = 0; i < 2; ++i) synth.NoteOn(45, 1.0f, true);
+    EXPECT_LT(std::abs(synth.Next(patch).left), 0.01f) << fading;
+  }
 }
 
 TEST_F(SynthTest, EachNoteHasEnvelopesOfItsOwn) {
