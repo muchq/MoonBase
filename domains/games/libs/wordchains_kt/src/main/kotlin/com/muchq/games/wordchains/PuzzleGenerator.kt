@@ -4,7 +4,7 @@ import kotlin.random.Random
 
 /** Deals puzzles between [ends], the puzzle words; null, between any words in the graph. */
 class PuzzleGenerator(
-    private val graph: WordGraph,
+    val graph: WordGraph,
     ends: Set<String>? = null,
     private val random: Random = Random.Default,
 ) {
