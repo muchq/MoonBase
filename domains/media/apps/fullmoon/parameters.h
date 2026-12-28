@@ -1,0 +1,42 @@
+#ifndef DOMAINS_MEDIA_APPS_FULLMOON_PARAMETERS_H
+#define DOMAINS_MEDIA_APPS_FULLMOON_PARAMETERS_H
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <array>
+#include <atomic>
+#include <utility>
+#include <vector>
+
+#include "domains/media/apps/fullmoon/patch.h"
+#include "domains/media/libs/audio/plugin/depths.h"
+
+namespace fullmoon {
+
+juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
+
+// Reads the current settings, which must outlive it. Looking a parameter up is
+// slow, so it does that once.
+class PatchReader {
+ public:
+  explicit PatchReader(const juce::AudioProcessorValueTreeState& state);
+
+  // Safe on any thread: it takes no lock and allocates nothing.
+  Patch Read() const;
+
+ private:
+  using Value = const std::atomic<float>*;
+
+  Value algorithm_;
+  Value shape_;
+  Value sync_;
+  Value level_;
+  std::vector<std::pair<Value, float Patch::*>> controls_;
+  std::array<std::vector<std::pair<Value, float Operator::*>>, kOperators> operators_;
+  std::array<std::vector<std::pair<Value, float Contour::*>>, kOperators> contours_;
+  audio::DepthReader<kSources, kRoutes> depths_;
+};
+
+}  // namespace fullmoon
+
+#endif

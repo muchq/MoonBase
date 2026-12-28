@@ -1,10 +1,11 @@
 # Audio
 
-What [Moono](../../apps/moono/README.md) and [Polymoon](../../apps/polymoon/README.md)
-share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
+What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.md) and
+[Fullmoon](../../apps/fullmoon/README.md) share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
-- **`dsp`**: oscillator, unison, filter, drive, envelope, LFO, smoothing, panning, and the stack of held
-  keys. No allocation and no locks, so all of it can run on the audio thread.
+- **`dsp`**: oscillator, unison, filter, drive, envelope, LFO, smoothing, panning, the stack of held
+  keys, and which voice plays each note of a chord. No allocation and no locks, so all
+  of it can run on the audio thread.
 - **`routing`**: what can move what, and how the depths add up. Each synth supplies
   its own tables of sources and controls. The depths are shared by every voice, and
   a voice brings the levels of its own sources.
@@ -14,7 +15,7 @@ share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes nex
   its song is, and parameters that read well, including one for every route. Uses JUCE.
 - **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards,
   source handles to drag, the preset bar, and the look they share. `ui:space` adds
-  the sky by day and by night, for the synths that wear it. Uses JUCE.
+  the sky by day, by night and by moonlight, for the synths that wear it. Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every synth has to pass.
 
 ## Making a synth

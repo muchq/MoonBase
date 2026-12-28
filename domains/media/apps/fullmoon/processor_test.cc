@@ -1,0 +1,188 @@
+#include <gtest/gtest.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <memory>
+#include <vector>
+
+#include "domains/media/apps/fullmoon/factory_sounds.h"
+#include "domains/media/apps/fullmoon/parameters.h"
+#include "domains/media/libs/audio/dsp/song.h"
+#include "domains/media/libs/audio/presets/presets.h"
+#include "domains/media/libs/audio/testing/plugin_test.h"
+#include "domains/media/libs/audio/testing/signal.h"
+
+namespace fullmoon {
+namespace {
+
+using ProcessorTest = audio::testing::PluginTest;
+constexpr int kRate = audio::testing::kRate;
+
+juce::MidiBuffer Chord() {
+  juce::MidiBuffer midi;
+  for (int note : {48, 55, 64, 71})
+    midi.addEvent(juce::MidiMessage::noteOn(1, note, juce::uint8{100}), 0);
+  return midi;
+}
+
+class ParametersTest : public ::testing::Test {
+ protected:
+  const juce::ScopedJuceInitialiser_GUI juce_;
+  juce::AudioProcessorGraph host;
+  juce::AudioProcessorValueTreeState state{host, nullptr, "Fullmoon", CreateParameters()};
+  const PatchReader reader{state};
+};
+
+// Every knob reaches the engine, and only its own part of it.
+TEST_F(ParametersTest, EachParameterChangesThePatch) {
+  EXPECT_EQ(reader.Read(), Patch());
+  std::vector<Patch> seen{reader.Read()};
+  for (auto* parameter : host.getParameters()) {
+    const float before = parameter->getValue();
+    parameter->setValueNotifyingHost(before > 0.5f ? 0.0f : 1.0f);
+    for (const Patch& other : seen) EXPECT_NE(reader.Read(), other) << parameter->getName(64);
+    seen.push_back(reader.Read());
+    parameter->setValueNotifyingHost(before);
+    EXPECT_EQ(reader.Read(), seen.front()) << parameter->getName(64);
+  }
+}
+
+TEST_F(ParametersTest, ARatioReadsAsWhatItMultipliesBy) {
+  auto& ratio = *state.getParameter("ratio_2");
+  auto& fine = *state.getParameter("fine_2");
+  for (const char* text : {"0.5", "1", "2", "14", "16"}) {
+    ratio.setValueNotifyingHost(ratio.getValueForText(text));
+    EXPECT_EQ(ratio.getCurrentValueAsText(), text);
+    EXPECT_EQ(reader.Read().operators[1].ratio(), juce::String(text).getFloatValue());
+  }
+  ratio.setValueNotifyingHost(ratio.getValueForText("3"));
+  fine.setValueNotifyingHost(fine.getValueForText("+0.500"));
+  EXPECT_EQ(fine.getCurrentValueAsText(), "+0.500");
+  EXPECT_NEAR(reader.Read().operators[1].ratio(), 3.5f, 1e-3f);
+}
+
+TEST_F(ProcessorTest, TheTailIsTheLongestReleaseThatIsHeard) {
+  const auto release = [&](const char* id, float seconds) {
+    Parameter(id).setValueNotifyingHost(Parameter(id).convertTo0to1(seconds));
+  };
+  release("release_1", 0.5f);
+  release("release_2", 4.0f);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 0.5, 1e-3);
+  Parameter("algorithm").setValueNotifyingHost(1.0f);  // All are heard.
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 4.0, 1e-3);
+}
+
+class SoundsTest : public ProcessorTest {
+ protected:
+  void LoadSound(const juce::String& name) {
+    for (const auto& preset : presets.All()) {
+      if (preset.name != name) continue;
+      ASSERT_TRUE(presets.Load(preset));
+      juce::MemoryBlock session;
+      juce::AudioProcessor::copyXmlToBinary(*presets.Session(), session);
+      plugin->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+      plugin->reset();
+      return;
+    }
+    FAIL() << name;
+  }
+  // Runs `check` on each whose name has `kind` in it, and says how many there are.
+  int Each(const juce::String& kind, auto check) {
+    int count = 0;
+    for (const auto& sound : FactorySounds()) {
+      if (!juce::String(sound.name).contains(kind)) continue;
+      const ::testing::ScopedTrace trace(__FILE__, __LINE__, sound.name);
+      LoadSound(sound.name);
+      check();
+      ++count;
+    }
+    return count;
+  }
+
+  juce::AudioProcessorGraph host;
+  juce::AudioProcessorValueTreeState state{host, nullptr, "Fullmoon", CreateParameters()};
+  audio::Presets presets{state, FactorySounds(), juce::File("/nonexistent")};
+};
+
+TEST_F(SoundsTest, EachSetsOnlyRealParametersWithinTheirRange) {
+  for (const auto& sound : FactorySounds()) {
+    for (const auto& [id, value] : sound.settings) {
+      const auto* parameter = state.getParameter(id);
+      ASSERT_NE(parameter, nullptr) << sound.name << " " << id;
+      const auto& range = parameter->getNormalisableRange();
+      EXPECT_GE(value, range.start) << sound.name << " " << id;
+      EXPECT_LE(value, range.end) << sound.name << " " << id;
+    }
+  }
+}
+
+// Loud enough to hear and quiet enough to play a chord on, whichever you step to.
+TEST_F(SoundsTest, EachPlaysAChordAtASensibleLevel) {
+  EXPECT_GE(Each("",
+                 [&] {
+                   const auto audio = Render(2 * kRate, Chord());
+                   for (int side : {0, 1}) {
+                     const float peak = audio.getMagnitude(side, 0, audio.getNumSamples());
+                     EXPECT_GT(peak, 0.15f) << side;
+                     EXPECT_LT(peak, 0.9f) << side;
+                   }
+                 }),
+            15);
+}
+
+// What makes it a piano: a soft strike is not just quieter.
+TEST_F(SoundsTest, AHarderStrikeOnThePianoIsBrighter) {
+  LoadSound("Electric Piano");
+  const auto bright = [&](int velocity) {
+    plugin->reset();
+    const auto audio = Render(
+        kRate / 2, At(0, juce::MidiMessage::noteOn(1, 57, static_cast<juce::uint8>(velocity))));
+    const std::vector<float> out(audio.getReadPointer(0), audio.getReadPointer(0) + kRate / 2);
+    return audio::testing::Tone(out, 440.0f, kRate) / audio::testing::Tone(out, 220.0f, kRate);
+  };
+  EXPECT_GT(bright(127), 1.5f * bright(40));
+}
+
+TEST_F(SoundsTest, APluckDiesAwayUnderAHeldKey) {
+  EXPECT_GE(Each("Pluck",
+                 [&] {
+                   const auto audio = Render(3 * kRate, Chord());
+                   const float all = audio.getMagnitude(0, 3 * kRate);
+                   EXPECT_GT(audio.getMagnitude(0, kRate / 20), 0.7f * all);
+                   EXPECT_LT(audio.getMagnitude(2 * kRate, kRate), 0.1f * all);
+                 }),
+            2);
+}
+
+// A club plays the lows in mono, and at the bottom there is little else to hear.
+TEST_F(SoundsTest, ABassIsTheSameOnBothSidesAndHasItsFundamental) {
+  EXPECT_GE(Each("Bass",
+                 [&] {
+                   const auto audio = Render(kRate / 4, At(0, Note(33)));  // 55 Hz.
+                   std::vector<float> left;
+                   for (int i = 0; i < audio.getNumSamples(); ++i) {
+                     left.push_back(audio.getSample(0, i));
+                     ASSERT_EQ(left.back(), audio.getSample(1, i));
+                   }
+                   const float lowest = audio::testing::Tone(left, 55.0f, kRate);
+                   for (int partial = 2; partial <= 12; ++partial) {
+                     const float hz = 55.0f * static_cast<float>(partial);
+                     EXPECT_GT(lowest, 0.7f * audio::testing::Tone(left, hz, kRate)) << partial;
+                   }
+                 }),
+            4);
+}
+
+// Where one keeps to the song, its own rate is right for 174 BPM, to go back to.
+TEST_F(SoundsTest, ASyncedLfoHasARateToGoBackTo) {
+  EXPECT_GE(Each("Growl",
+                 [&] {
+                   const Patch patch = PatchReader(state).Read();
+                   const double quarters =
+                       audio::kNoteLengths[static_cast<size_t>(patch.lfo_sync)].In({});
+                   EXPECT_NEAR(174.0 / 60.0 / quarters, static_cast<double>(patch.lfo_hz), 0.01);
+                 }),
+            1);
+}
+
+}  // namespace
+}  // namespace fullmoon

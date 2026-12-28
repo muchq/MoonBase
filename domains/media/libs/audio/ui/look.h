@@ -74,6 +74,25 @@ inline const Theme kNight{
                 juce::Colour(0xffffc53a), juce::Colour(0xffc9d6ff)},
     .glow = juce::Colour(0xffff3fc8),
 };
+// Night by a full moon.
+inline const Theme kMoonlight{
+    .ink = juce::Colour(0xfff2fbf7),
+    .muted = juce::Colour(0xffa9cbc6),
+    .track = juce::Colour(0xff24504f),
+    .blue = juce::Colour(0xffffe6a3),
+    .name = juce::Colour(0xff04181c),
+    .menu = juce::Colour(0xff0a2a2f),
+    .edge = juce::Colour(0xff000000),
+    .panel = juce::Colour(0x99041a20),
+    .card = juce::Colour(0xd4062329),
+    .well = juce::Colour(0x66020f12),
+    .key = juce::Colour(0xff0b3a44),
+    .key_down = juce::Colour(0xff06262d),
+    .knob = juce::Colour(0xff2b5f63),
+    .planets = {juce::Colour(0xffff4a5c), juce::Colour(0xffffc020), juce::Colour(0xff58d66a),
+                juce::Colour(0xff3388ff), juce::Colour(0xffc070ff), juce::Colour(0xffdfe8ea)},
+    .glow = juce::Colour(0xff2fd6c8),
+};
 
 inline constexpr int kGrid = 8;    // Every edge lands on a multiple of this.
 inline constexpr int kSpill = 12;  // How far the light from under things reaches.

@@ -85,7 +85,7 @@ void Editor::resized() {
   panel_ = backdrop_.Panel(layout);
 }
 
-Editor::Controls Editor::Knobs(std::initializer_list<const char*> ids) {
+Editor::Controls Editor::Knobs(std::initializer_list<const char*> ids, int width) {
   Controls controls;
   for (const char* id : ids) {
     const auto route = std::find_if(routes_.begin(), routes_.end(),
@@ -93,6 +93,8 @@ Editor::Controls Editor::Knobs(std::initializer_list<const char*> ids) {
     auto knob =
         std::make_unique<Knob>(state_, id, sources_, route == routes_.end() ? nullptr : &*route);
     knob->on_hint = [this](const juce::String& text) { Hint(text); };
+    jassert(!knob->routable() || width >= kColumn);
+    knob->setSize(width, knob->getHeight());
     knobs_.push_back(knob.get());
     controls.push_back(std::move(knob));
   }

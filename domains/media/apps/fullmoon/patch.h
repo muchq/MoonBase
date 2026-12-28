@@ -40,7 +40,7 @@ inline constexpr std::array<Algorithm, 8> kAlgorithms{{
 
 struct Contour {
   float attack_s = 0.001f;
-  float decay_s = 0.8f;
+  float decay_s = 0.6f;
   float sustain = 0.5f;  // 0..1
   float release_s = 0.3f;
 
@@ -89,7 +89,7 @@ struct Patch {
   float level = 0.5f;     // Linear gain, 0..1.
   float spread = 0.5f;    // How far apart the notes of a chord are, left to right, 0..1.
   float velocity = 0.7f;  // How much a soft note turns every operator down, 0..1.
-  float lfo_hz = 5.0f;
+  float lfo_hz = 6.0f;
   LfoShape lfo_shape = LfoShape::kTriangle;
   int lfo_sync = 0;  // Which of kNoteLengths it lasts, or 0 for lfo_hz.
   Depths lfo;        // It swings each way from where a control is set.

@@ -38,7 +38,7 @@ class Editor : public juce::AudioProcessorEditor {
   explicit Editor(Setup setup);
 
   using Controls = std::vector<std::unique_ptr<Control>>;
-  Controls Knobs(std::initializer_list<const char*> ids);
+  Controls Knobs(std::initializer_list<const char*> ids, int width = kColumn);
   std::unique_ptr<Control> Drop(const char* id, int width, std::vector<Sketch> sketches);
   std::unique_ptr<Control> Pick(const char* id, int button_width, std::vector<Sketch> sketches);
   // An LFO's shape, note length and rate, which only counts without a note length.

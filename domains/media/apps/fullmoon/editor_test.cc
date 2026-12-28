@@ -1,0 +1,164 @@
+#include "domains/media/libs/audio/testing/editor_test.h"
+
+#include <gtest/gtest.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <algorithm>
+#include <cstdlib>
+#include <map>
+#include <vector>
+
+#include "domains/media/apps/fullmoon/scene.h"
+#include "domains/media/libs/audio/ui/controls.h"
+#include "domains/media/libs/audio/ui/look.h"
+
+namespace fullmoon {
+namespace {
+
+using audio::testing::EditorTest;
+
+TEST(ChartTest, EveryModulatorIsToTheLeftOfWhatItModulatesAndNoTwoMeet) {
+  for (const Algorithm& algorithm : kAlgorithms) {
+    const auto places = Chart(algorithm);
+    float top = 0.0f, bottom = 0.0f;
+    for (size_t i = 0; i < kOperators; ++i) {
+      EXPECT_EQ(places[i].x == 0.0f, algorithm.heard[i]) << algorithm.name << " " << i + 1;
+      for (size_t to = 0; to < i; ++to) {
+        if (algorithm.into[i][to]) {
+          EXPECT_EQ(places[i].x, places[to].x - 1.0f) << algorithm.name << " " << i + 1;
+        }
+        EXPECT_GE(places[i].getDistanceFrom(places[to]), 1.0f)
+            << algorithm.name << " " << to + 1 << " and " << i + 1;
+      }
+      top = std::min(top, places[i].y);
+      bottom = std::max(bottom, places[i].y);
+    }
+    EXPECT_EQ(top, -bottom) << algorithm.name;
+  }
+}
+
+class SceneTest : public EditorTest {
+ protected:
+  // How far an operator's own colour shows.
+  int Moon(size_t i) const {
+    return Pixels(Picture(scene, 2.0f), audio::look::kMoonlight.planets[i]);
+  }
+  // Where a moon is, for a chart with its middle in the middle.
+  juce::Point<float> Middle() const { return scene.getLocalBounds().toFloat().getCentre(); }
+
+  juce::Component& scene = Find("scene");
+};
+
+TEST_F(SceneTest, AMoonIsAsBigAsItsLevel) {
+  for (size_t i = 0; i < kOperators; ++i) {
+    auto& level = Parameter(id::kOperator[i].level);
+    level.setValueNotifyingHost(0.0f);
+    const int least = Moon(i);
+    level.setValueNotifyingHost(1.0f);
+    EXPECT_GT(Moon(i), least + 200) << i + 1;
+  }
+}
+
+TEST_F(SceneTest, DraggingAMoonSetsItsLevelAndTheSkyIsLeftAlone) {
+  Parameter("algorithm").setValueNotifyingHost(1.0f);  // One above another.
+  EXPECT_FALSE(scene.hitTest(5, 5));
+  const auto first = Middle().translated(0.0f, -1.5f * 44.0f);
+  ASSERT_TRUE(scene.hitTest(juce::roundToInt(first.x), juce::roundToInt(first.y)));
+  EXPECT_EQ(Value("level_1"), 1.0f);
+  const float others = Value("level_2");
+  const auto end = Mouse(scene, first.translated(0.0f, 80.0f)).withNewPosition(first);
+  scene.mouseDown(Mouse(scene, first));
+  const auto now = juce::Time::getCurrentTime();
+  scene.mouseDrag({juce::Desktop::getInstance().getMainMouseSource(), first.translated(0.0f, 80.0f),
+                   juce::ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &scene,
+                   &scene, now, first, now, 1, true});
+  scene.mouseUp(end);
+  EXPECT_NEAR(Value("level_1"), 0.5f, 0.01f);
+  EXPECT_EQ(Value("level_2"), others);
+}
+
+TEST_F(SceneTest, AMoonShinesWhileItsEnvelopeIsOpen) {
+  const auto dark = Picture(scene);
+  plugin->prepareToPlay(48000, 512);
+  juce::AudioBuffer<float> audio(2, 512);
+  juce::MidiBuffer midi;
+  midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}), 0);
+  plugin->processBlock(audio, midi);
+  EXPECT_FALSE(Same(Picture(scene), dark));
+  plugin->reset();
+  EXPECT_TRUE(Same(Picture(scene), dark));
+}
+
+TEST_F(SceneTest, TheWaveFollowsTheSound) {
+  for (const auto& ids : id::kOperator) Parameter(ids.level).setValueNotifyingHost(0.5f);
+  for (const char* id : {"ratio_2", "algorithm", "feedback", "fine_4"}) {
+    const auto before = Picture(scene);
+    Parameter(id).setValueNotifyingHost(0.6f);
+    EXPECT_FALSE(Same(Picture(scene), before)) << id;
+  }
+}
+
+TEST_F(EditorTest, TheHintNamesTheOneSource) {
+  EXPECT_EQ(Find<juce::Label>("hint").getText(), "Drag LFO onto a knob to move it");
+}
+
+TEST_F(EditorTest, AnOperatorsKnobsAreTheColourOfItsMoon) {
+  for (size_t i = 0; i < kOperators; ++i)
+    for (const char* id :
+         {id::kOperator[i].coarse, id::kOperator[i].level, id::kOperator[i].release})
+      EXPECT_EQ(Find<audio::look::Dial>(id).planet, audio::look::kMoonlight.planets[i]) << id;
+}
+
+TEST_F(EditorTest, CardsLineUpInTheMiddle) {
+  std::map<int, std::vector<int>> rows;  // Where each card starts, by its row's top.
+  for (auto* child : editor->getChildren())
+    if (dynamic_cast<audio::Section*>(child) != nullptr)
+      rows[child->getY()].push_back(child->getX());
+  ASSERT_EQ(rows.size(), 3u);
+  for (const auto& [top, starts] : rows) EXPECT_EQ(starts[1], rows.begin()->second[1]) << top;
+}
+
+TEST_F(EditorTest, DroppingTheLfoOnAnOperatorsLevelRoutesIt) {
+  DragSource("LFO", Find("level_2"));
+  EXPECT_NEAR(Value("lfo_level_2"), 0.2f, 1e-3f);
+  EXPECT_EQ(Value("lfo_level_1"), 0.0f);
+}
+
+// For looking at, and for README.md.
+TEST_F(EditorTest, Pictures) {
+  const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
+  if (dir == nullptr) GTEST_SKIP();
+  const auto save = [&](const juce::String& name) {
+    juce::FileOutputStream out(juce::File(dir).getChildFile(name + ".png"));
+    EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
+  };
+  save("initial");
+  auto& algorithm = dynamic_cast<juce::AudioParameterChoice&>(Parameter("algorithm"));
+  const auto set = [&](const char* id, float value) {
+    Parameter(id).setValueNotifyingHost(Parameter(id).convertTo0to1(value));
+  };
+  algorithm = 3;
+  set("ratio_1", 1.0f);
+  set("ratio_2", 3.0f);
+  set("level_2", 0.4f);
+  set("ratio_3", 1.0f);
+  set("level_3", 0.55f);
+  set("ratio_4", 7.0f);
+  set("level_4", 0.35f);
+  set("feedback", 0.5f);
+  DragSource("LFO", Find("level_3"));
+  DragSource("LFO", Find("spread"));
+  plugin->prepareToPlay(48000, 6000);
+  juce::AudioBuffer<float> audio(2, 6000);
+  juce::MidiBuffer midi;
+  midi.addEvent(juce::MidiMessage::noteOn(1, 48, juce::uint8{100}), 0);
+  plugin->processBlock(audio, midi);
+  save("playing");
+  for (int i = 0; i < algorithm.choices.size(); ++i) {
+    algorithm = i;
+    save("algorithm_" + juce::String(i + 1));
+  }
+}
+
+}  // namespace
+}  // namespace fullmoon

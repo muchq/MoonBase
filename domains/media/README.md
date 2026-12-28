@@ -29,4 +29,8 @@ Audio Unit on macOS 26 or later. It wears TippyCasts' Deep Space background.
 ## [Polymoon](apps/polymoon/README.md)
 
 Moono for chords: eight notes, two oscillators and two envelopes, in the same formats.
+
+## [Fullmoon](apps/fullmoon/README.md)
+
+An FM synth of four operators and eight notes, for electric pianos, bells and basses.
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).

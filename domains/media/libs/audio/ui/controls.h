@@ -20,6 +20,7 @@ inline constexpr int kTextRow = 3 * look::kGrid;
 inline constexpr int kKnob = 7 * look::kGrid;
 inline constexpr int kDepth = 2 * look::kGrid;
 inline constexpr int kColumn = kDepth + kKnob + kDepth;
+inline constexpr int kNarrow = 2 * look::kGrid + kKnob;  // For a knob that nothing moves.
 inline constexpr int kControlHeight = kTextRow + kKnob + kTextRow;
 inline constexpr int kSectionHeight = kPad + kTextRow + kControlHeight + kPad;
 

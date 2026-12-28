@@ -143,7 +143,7 @@ TEST_F(PluginTest, ASyncedLfoFollowsTheSong) {
   if (!ids.contains("sync")) GTEST_SKIP() << "no LFO";
   PlayHead host;
   plugin->setPlayHead(&host);
-  Parameter("lfo_cutoff").setValueNotifyingHost(0.8f);
+  Parameter(ids.contains("lfo_cutoff") ? "lfo_cutoff" : "lfo_level").setValueNotifyingHost(0.7f);
   auto& sync = dynamic_cast<juce::AudioParameterChoice&>(Parameter("sync"));
   // A second from beat 8, after a run-up from `from`.
   const auto beat = [&](double from, int block) {

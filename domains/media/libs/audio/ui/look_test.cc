@@ -23,9 +23,12 @@ class ThemeTest : public LookTest, public ::testing::WithParamInterface<const lo
   const look::Theme& theme = *GetParam();
   const juce::Colour planet = theme.planets.empty() ? juce::Colour() : theme.planets.front();
 };
-INSTANTIATE_TEST_SUITE_P(Themes, ThemeTest, ::testing::Values(&look::kDay, &look::kNight),
+INSTANTIATE_TEST_SUITE_P(Themes, ThemeTest,
+                         ::testing::Values(&look::kDay, &look::kNight, &look::kMoonlight),
                          [](const auto& info) {
-                           return info.param == &look::kDay ? "Day" : "Night";
+                           return info.param == &look::kDay     ? "Day"
+                                  : info.param == &look::kNight ? "Night"
+                                                                : "Moonlight";
                          });
 
 // The mean of an area, as it shows on the panel.
@@ -119,11 +122,11 @@ TEST_F(LookTest, LightFadesAwayBeforeItIsCutOff) {
 }
 
 // So that one card's knobs can be told from another's.
-TEST_F(LookTest, NoTwoPlanetsLookAlike) {
+TEST_P(ThemeTest, NoTwoPlanetsLookAlike) {
   const juce::SharedResourcePointer<look::Parts> art;
   std::vector<juce::Colour> seen;
-  for (const auto& planet : look::kNight.planets) {
-    const auto mean = Mean(art->Dial(look::kNight, 56, planet), {40, 40, 32, 32}, {});
+  for (const auto& planet : theme.planets) {
+    const auto mean = Mean(art->Dial(theme, 56, planet), {40, 40, 32, 32}, {});
     for (const auto& other : seen) {
       const int apart = std::abs(mean.getRed() - other.getRed()) +
                         std::abs(mean.getGreen() - other.getGreen()) +
@@ -132,7 +135,6 @@ TEST_F(LookTest, NoTwoPlanetsLookAlike) {
     }
     seen.push_back(mean);
   }
-  EXPECT_GE(seen.size(), 5u);
 }
 
 TEST_F(LookTest, TextIsTheBundledTypeface) {
