@@ -99,7 +99,8 @@ class Scene final : public juce::Component, private juce::Timer {
   void DrawSign(juce::Graphics& g) const;
 
   Meter& meter_;
-  const Quote* quote_ = nullptr;
+  juce::StringArray quote_;  // A line each.
+  juce::String who_;
   audio::look::Backdrop& backdrop_;
   Handle threshold_, ceiling_;
   Handle* over_ = nullptr;

@@ -69,9 +69,9 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, Meter& meter,
 }
 
 void Scene::Say(const Quote& quote) {
-  quote_ = &quote;
-  setTitle("A quokka under a beam, by a sign: " +
-           juce::StringArray::fromLines(quote.words).joinIntoString(" ") + " " + quote.who);
+  quote_ = juce::StringArray::fromLines(quote.words);
+  who_ = quote.who;
+  setTitle("A quokka under a beam, by a sign: " + quote_.joinIntoString(" ") + " " + who_);
   repaint();
 }
 
@@ -397,14 +397,13 @@ void Scene::DrawSign(juce::Graphics& g) const {
       g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({x, y}));
 
   auto text = plate.withSizeKeepingCentre(kSignText, plate.getHeight() - 2.0f * kGrid);
-  const auto lines = juce::StringArray::fromLines(quote_->words);
   constexpr float kLine = 17.0f;
   g.setFont(Letters(11.0f));
-  g.drawText(quote_->who, text.removeFromBottom(kLine).withTrimmedRight(kGrid),  // Clear of a bolt.
+  g.drawText(who_, text.removeFromBottom(kLine).withTrimmedRight(kGrid),  // Clear of a bolt.
              juce::Justification::centredRight, false);
   g.setFont(SignLetters());
-  text = text.withSizeKeepingCentre(kSignText, kLine * static_cast<float>(lines.size()));
-  for (const auto& line : lines)
+  text = text.withSizeKeepingCentre(kSignText, kLine * static_cast<float>(quote_.size()));
+  for (const auto& line : quote_)
     g.drawText(line, text.removeFromTop(kLine), juce::Justification::centredLeft, false);
 }
 

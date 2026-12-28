@@ -259,6 +259,14 @@ TEST_F(SceneTest, TheSignSaysWhatItIsGiven) {
   EXPECT_TRUE(scene.getTitle().contains(kQuotes[1].who)) << scene.getTitle();
 }
 
+TEST_F(SceneTest, TheSignKeepsItsOwnCopyOfTheQuote) {
+  Quote quote = kQuotes[0];
+  scene.Say(quote);
+  const auto before = Picture(scene);
+  quote = kQuotes[1];
+  EXPECT_TRUE(Same(Picture(scene), before));
+}
+
 TEST_F(SceneTest, AWindowOpensWithAnyOfTheQuotes) {
   std::set<juce::String> seen;
   for (int i = 0; i < 200; ++i) {
