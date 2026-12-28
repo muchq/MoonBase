@@ -65,6 +65,7 @@ cc_test(
     # Away from any presets of the person running it.
     env = {"HOME": "/nonexistent"},
     linkstatic = True,
+    shard_count = 4,
     deps = [
         ":Fullmoon_processor",
         "//domains/media/libs/audio/testing:plugin",
