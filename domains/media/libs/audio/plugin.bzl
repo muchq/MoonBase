@@ -6,7 +6,7 @@ load(":macos.bzl", "macos_bundles")
 
 _TESTING = "//domains/media/libs/audio/testing:"
 
-def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], version = "1.0.0"):
+def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], version = "0.0.1"):
     """Declares a plug-in, its bundles, and the checks it runs.
 
     Use synth_plugin or effect_plugin.

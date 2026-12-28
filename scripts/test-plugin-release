@@ -57,8 +57,25 @@ check "a tagged version is not released again" lists "[$MOONO]"
 declare_plugin moono synth_plugin Moono 1.2
 check "a version that is not three numbers fails" refuses_to_list
 declare_plugin moono synth_plugin Moono 1.2.0
+sed -i.bak 's/"1.2.0"/VERSION/' "$WORK/tree/domains/media/apps/moono/BUILD.bazel"
+check "a version that is not written out fails rather than being skipped" refuses_to_list
+declare_plugin moono synth_plugin Moono 1.2.0
+sed 's/"Moono"/"Moonette"/' "$WORK/tree/domains/media/apps/moono/BUILD.bazel" > "$WORK/second"
+cat "$WORK/second" >> "$WORK/tree/domains/media/apps/moono/BUILD.bazel"
+check "two in one file are both released" lists \
+  "[$MOONO,"'{"name":"Moonette","tag":"moonette-v1.2.0","package":"Moonette-1.2.0.pkg"}]'
+declare_plugin moono synth_plugin Moono 1.2.0
 git -C "$WORK/tree" remote set-url origin "$WORK/missing"
 check "an unreachable origin fails rather than releasing" refuses_to_list
+
+# A workflow_run always counts as main, whichever branch set it off, so the
+# environment's branch rule can't keep another branch from the certificates.
+WORKFLOW=$REPO/.github/workflows/release-plugins.yml
+GATE=$(sed -n '/^  plan:/,/runs-on/p' "$WORKFLOW" | tr -s ' \n' ' ')
+for condition in "conclusion == 'success'" "event == 'push'" "head_branch == 'main'" \
+  "head_repository.full_name == github.repository"; do
+  check "only releases when $condition" grep -qF "github.event.workflow_run.$condition" <<<"$GATE"
+done
 
 # ---------------------------------------------------------------- the package
 
@@ -70,7 +87,7 @@ stub() { { echo '#!/bin/bash'; cat; } > "$STUBS/$1"; chmod +x "$STUBS/$1"; }
 
 stub plutil <<'STUB'
 # plutil -extract A.0.KEY raw -o - FILE, or plutil -replace.
-[ "$1" = -extract ] || exit 0
+[ "$1" = -extract ] || { echo "plutil $*" >> "$CALLS"; exit 0; }
 sed -n "s:.*<key>${2##*.}</key><string>\([^<]*\)</string>.*:\1:p" "${@: -1}" | head -1 | grep .
 STUB
 stub codesign <<'STUB'
@@ -112,6 +129,25 @@ STUB
 stub pkgutil <<'STUB'
 mkdir "$3" && tar -xf "$2" -C "$3"
 STUB
+stub security <<'STUB'
+echo '  1) AAAA "Developer ID Application: MuchQ (TEAM)"'
+[ -z "${RENEWED:-}" ] || echo '  2) BBBB "Developer ID Application: MuchQ (TEAM)"'
+[ -n "${NO_INSTALLER:-}" ] || echo '  3) CCCC "Developer ID Installer: MuchQ (TEAM)"'
+STUB
+stub installer <<'STUB'
+[ "$3 $4" = "-target CurrentUserHomeDirectory" ] || exit 1
+mkdir -p "$HOME/Library/Audio/Plug-Ins" "$HOME/unpacked"
+tar -xf "$2" -C "$HOME/unpacked"
+cp -R "$HOME"/unpacked/*.pkg/Payload/* "$HOME/Library/Audio/Plug-Ins/"
+[ -z "${MISINSTALL:-}" ] || echo old > "$HOME/Library/Audio/Plug-Ins/VST3/Moono.vst3/Contents/MacOS/Moono"
+STUB
+stub killall <<'STUB'
+exit 1
+STUB
+stub auval <<'STUB'
+echo "auval $*" >> "$CALLS"
+exit "${AUVAL_EXIT:-0}"
+STUB
 stub spctl <<'STUB'
 echo "${SPCTL_SAYS:-source=Notarized Developer ID}"
 exit "${SPCTL_EXIT:-0}"
@@ -133,6 +169,9 @@ for format in vst3 component; do
   cat > "$BUNDLES/Moono.$format/Contents/Info.plist" <<'PLIST'
     <key>CFBundleIdentifier</key><string>com.muchq.moono</string>
     <key>CFBundleShortVersionString</key><string>1.2.0</string>
+        <key>manufacturer</key><string>MchQ</string>
+        <key>type</key><string>aumu</string>
+        <key>subtype</key><string>Moon</string>
 PLIST
 done
 # As Bazel leaves its outputs.
@@ -156,6 +195,11 @@ check "without asking Apple" fails called notarytool
 mkdir "$WORK/opened" && tar -xf "$UNSIGNED" -C "$WORK/opened"
 check "installs in the player's own folder only" \
   grep -q 'enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"' "$WORK/opened/Distribution"
+check "needs Apple silicon" grep -q 'hostArchitectures="arm64"' "$WORK/opened/Distribution"
+for i in 0 1; do
+  check "bundle $i is not installed over a copy elsewhere" called "-replace $i.BundleIsRelocatable -bool NO"
+  check "bundle $i replaces a newer one" called "-replace $i.BundleIsVersionChecked -bool NO"
+done
 check "needs the macOS the binary needs" grep -q 'os-version min="26.0"' "$WORK/opened/Distribution"
 check "VST3 goes where hosts look" [ -d "$WORK/opened/Moono.pkg/Payload/VST3/Moono.vst3" ]
 check "the Audio Unit does too" [ -d "$WORK/opened/Moono.pkg/Payload/Components/Moono.component" ]
@@ -175,6 +219,11 @@ check "and a timestamp" grep -q -- '--timestamp ' "$SIGNATURE"
 check "in a package signed for the installer" called 'productbuild .*--sign Developer ID Installer'
 check "the package is stapled" called 'stapler staple .*Moono-1.2.0.pkg'
 check "and so is the Audio Unit" called 'stapler staple .*Moono.component'
+
+RENEWED=1 check "two certificates of a kind fail rather than being ambiguous" \
+  fails package release "$BUNDLES" "$WORK/ambiguous"
+NO_INSTALLER=1 check "a missing certificate fails" fails package release "$BUNDLES" "$WORK/half-signed"
+check "and names it" said "Developer ID Installer"
 
 # notarytool exits 0 for a refusal, so only the status says.
 NOTARY_SAYS=Invalid check "a refusal by the notary fails the release" \
@@ -201,6 +250,16 @@ mkdir "$WORK/half" && tar -xf "$RELEASE" -C "$WORK/half"
 chmod -R u+w "$WORK/half" && rm -r "$WORK/half/Moono.pkg/Payload/Components"
 tar -cf "$WORK/half.pkg" -C "$WORK/half" .
 check "refuses a package missing a format" refuses "component: present,component: signature" "$WORK/half.pkg"
+
+new_home() { export HOME=$WORK/home$1; mkdir "$HOME"; }
+: > "$CALLS"
+new_home 1
+check "try installs and validates" package try "$RELEASE"
+check "the plug-in it installed" called "auval -v aumu Moon MchQ"
+new_home 2
+AUVAL_EXIT=1 check "fails when auval does" fails package try "$RELEASE"
+new_home 3
+MISINSTALL=1 check "fails when something else is installed" fails package try "$RELEASE"
 
 if [ "$FAILURES" -ne 0 ]; then
   echo "$FAILURES failure(s)"

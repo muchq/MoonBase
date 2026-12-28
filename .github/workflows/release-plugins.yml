@@ -8,6 +8,7 @@ on:
     workflows: ["Test and Publish"]
     types:
       - completed
+    branches: [main]
   # A rehearsal: everything but the certificates and publishing.
   pull_request:
     paths:
@@ -16,14 +17,17 @@ on:
       - scripts/plugins-to-release
       - scripts/rehearse-plugin-package
       - domains/media/apps/*/BUILD.bazel
+      - '!domains/media/apps/podcasts_ios/**'
       - domains/media/libs/audio/*.bzl
       - bazel/juce.MODULE.bazel
 
 permissions:
   contents: read
 
+# Only one run can wait in a group, so main builds that failed get their own:
+# in this one they would push out a release that is waiting.
 concurrency:
-  group: release-plugins-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  group: release-plugins-${{ github.event.workflow_run.conclusion || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every workflow declares its shell; see branch.yml.
@@ -32,8 +36,15 @@ defaults:
     shell: bash
 
 jobs:
+  # A workflow_run always counts as main to the environment below, whichever
+  # branch or fork set it off, so this is what keeps others from the certificates.
   plan:
-    if: github.event_name == 'pull_request' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     outputs:
       plugins: ${{ steps.list.outputs.plugins }}
@@ -98,7 +109,7 @@ jobs:
         plugin: ${{ fromJSON(needs.plan.outputs.plugins) }}
     runs-on: xcode-27
     timeout-minutes: 90
-    # Holds the certificates, and only gives them to main.
+    # Holds the certificates.
     environment: plugin-release
     permissions:
       contents: write
@@ -139,13 +150,6 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: \
             -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
           security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
-
-          for kind in Application Installer; do
-            security find-identity -v "$KEYCHAIN" | grep -q "Developer ID $kind: " || {
-              echo "::error::DEVELOPER_ID_CERTS_P12 has no valid Developer ID $kind certificate with its private key"
-              exit 1
-            }
-          done
 
       - name: Sign, notarize and package
         env:

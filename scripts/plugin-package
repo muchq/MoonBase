@@ -32,6 +32,15 @@ notarize() { # FILE
   fi
 }
 
+one_identity() { # KIND: codesign can't choose between two
+  local found
+  found=$(security find-identity -v | grep -c "\"$1: ") || true
+  [ "$found" = 1 ] || {
+    echo "::error::expected one valid \"$1\" certificate with its private key, found $found" >&2
+    return 1
+  }
+}
+
 make_package() { # MODE BUNDLES OUT
   local mode=$1 bundles=$2 out=$3
   local audio_unit name version identifier minimum bundle package
@@ -42,6 +51,8 @@ make_package() { # MODE BUNDLES OUT
   minimum=$(xcrun vtool -show-build "$audio_unit/Contents/MacOS/$name" | awk '$1 == "minos" { print $2 }')
   if [ "$mode" = release ]; then
     : "${NOTARY_KEY:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER:?}"
+    one_identity "Developer ID Application"
+    one_identity "Developer ID Installer"
   fi
 
   local root=$WORK/root

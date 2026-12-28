@@ -12,7 +12,8 @@ synth_plugin(
 
 Once `main` is green, `release-plugins.yml` finds versions with no tag, such as
 `moono-v1.0.0`. It signs, notarizes and checks a package for each, then publishes it as
-a GitHub release. A plug-in that declares no version is never released.
+a GitHub release. A plug-in that declares no version is never released,
+and its builds say 0.0.1.
 
 The tag comes last. If a release fails, fix the cause and re-run the failed jobs, or let
 the next green `main` try again.
@@ -80,7 +81,9 @@ If one is missing, install the **Developer ID - G2** intermediate from
 ### 3. Export them
 
 1. In Keychain Access, open the **login** keychain and **My Certificates**.
-2. Select both Developer ID certificates with ⌘-click. Each should have a private key under it.
+2. Select one Developer ID Application and one Developer ID Installer certificate with ⌘-click.
+   Take the newest of each: signing fails if the file has two of a kind. Each should have a
+   private key under it.
 3. Choose **File → Export Items**, format **Personal Information Exchange (.p12)**, and save
    as `developer-id.p12` with a strong password.
 
@@ -115,11 +118,12 @@ use them too.
 
 ### Every year
 
-G2 certificates last one year. Repeat steps 1 to 4 before they expire. Packages already
+G2 certificates last one year. Repeat steps 2 to 4 before they expire, and
+export only the new pair. Packages already
 published keep working, because their signatures are timestamped.
 
-If the key leaks, [contact Apple to revoke
-it](https://developer.apple.com/support/certificates/). That also blocks what it signed.
+If the key leaks, email product-security@apple.com to [have the certificates
+revoked](https://developer.apple.com/support/certificates/).
 
 ## What is checked
 
@@ -129,14 +133,14 @@ it](https://developer.apple.com/support/certificates/). That also blocks what it
 - A pull request that touches packaging or a plug-in's `BUILD.bazel` rehearses all of them on a
   Mac without certificates. It shows that `verify` refuses unsigned and ad-hoc signed builds, then
   installs each one and runs `auval`.
-- `scripts/test-plugin-release` covers the scripts on Linux.
+- `scripts/test-plugin-release` covers the scripts on Linux, with stand-ins for Apple's tools.
 
 To try a package from your own build:
 
 ```sh
 bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_macos
 scripts/plugin-package build bazel-bin/domains/media/apps/moono/Moono_macos /tmp/out
-scripts/plugin-package try /tmp/out/Moono-1.0.0.pkg
+scripts/plugin-package try /tmp/out/Moono-*.pkg
 ```
 
 Still by hand: download a release in a browser, install it, and play a note in a DAW.
