@@ -38,6 +38,10 @@ inline constexpr std::array kQuotes{
     Quote{"Noise, n. A stench\nin the ear.", "Ambrose Bierce"},
 };
 
+// A quokka that fills an area, and minds being turned down.
+void DrawQuokka(juce::Graphics& g, juce::Rectangle<float> area, float reduction_db,
+                bool blink = false);
+
 // A quokka under a beam. The beam is the ceiling, and the quokka's height is how
 // loud the sound comes out. When it wants to be taller than the beam lets it, it
 // is squashed: as wide as it is short of what it wanted. The creeper hanging from
@@ -95,7 +99,6 @@ class Scene final : public juce::Component, private juce::Timer {
   void DrawCreeper(juce::Graphics& g) const;
   void DrawBeam(juce::Graphics& g) const;
   void DrawTag(juce::Graphics& g) const;
-  void DrawQuokka(juce::Graphics& g) const;
   void DrawSign(juce::Graphics& g) const;
 
   Meter& meter_;

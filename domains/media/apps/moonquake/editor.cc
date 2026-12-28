@@ -5,6 +5,7 @@
 #include <memory>
 #include <utility>
 
+#include "domains/media/apps/moonquake/poster.h"
 #include "domains/media/libs/audio/ui/editor.h"
 
 namespace moonquake {
@@ -74,6 +75,7 @@ class Editor final : private HoldsArt, public audio::Editor {
             .sources = {},
             .routes = {},
             .mark = CrackedMoon(),
+            .poster = AboutPoster(),
         }),
         scope_(state, struck, kInks),
         window_(scope_, art_->backdrop),

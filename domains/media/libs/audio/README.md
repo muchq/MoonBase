@@ -19,24 +19,29 @@ and [Trucks](../../apps/trucks/README.md) share.
   the host, and parameters that read well, including one for every route. Uses JUCE.
 - **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards,
   source handles to drag, the preset bar, the plug-in's name and mark, and the look
-  they share. `ui:space` adds the sky by day and by night, for the synths that wear it.
-  Uses JUCE.
+  they share. The key after the presets opens **About**, with the version, format and changelog
+  beside a moving poster, and **Licenses**, with the terms of all that is compiled in.
+  `ui:space` adds the sky by day and by night, for the synths that wear it. Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every plug-in has to pass.
 
 ## Making a synth
 
 [How the synths fit together](docs/ARCHITECTURE.md) is the page to read first.
 
-`example` is the smallest whole one. It has four parts:
+`example` is the smallest whole one. It has five parts:
 
 1. A processor derived from `Instrument`, which fills in notes and rendering, in
    stereo if it wants.
 2. An editor derived from `audio::Editor`, which brings its picture, a colour for
    each source, and rows of controls. Its backdrop says which theme it wears.
    Its name and "muchq" come for free, beside a crescent unless it has a mark of its own.
+   So do About and Licenses. `poster` gives About a line and a picture of its own
+   (see `ui/poster.h`), or it shows the mark.
 3. What chance may do, in the `Chances` the processor hands to `Instrument`: every
    parameter is in one of its lists, even if only to be left alone.
-4. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3` and `<name>_macos`,
+4. A `CHANGELOG.md`, with an item to a line under each version, or `Unreleased`. Players
+   read it, so say what changed for them.
+5. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3` and `<name>_macos`,
    and runs the checks: notes on their sample, state that survives a session, no
    allocation while playing, sound that stays in range, controls for every
    parameter, random sounds that are heard and end, readable text on the grid, and
@@ -56,6 +61,10 @@ host. Something moves in here when a second plug-in wants it.
 
 A synth has to draw its engine in a `docs/ARCHITECTURE.md`. `synth_plugin` checks that it is
 there and that what it names exists.
+
+Something new compiled in needs its terms in `ui/notices.cc` and a line in
+`testing/about_checks.cc`, or `<Name>_about_test` fails.
+JUCE's come from `rules_juce`.
 
 ## Releasing
 

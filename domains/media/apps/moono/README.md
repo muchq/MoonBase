@@ -9,6 +9,7 @@ checked in Ableton Live yet; its predecessor, Monosynth, passed. Built on JUCE 9
 ![The editor as it opens](docs/initial.png)
 ![A pulse over a square sub, with three copies in unison, a band-pass filter and a sample-and-hold LFO on pulse width, tune and cutoff](docs/routed.png)
 ![The filter type menu, open](docs/filter_type.png)
+![About: click the moon to pluck its ring](docs/about.png)
 
 ```sh
 bazel test //domains/media/apps/moono/...
@@ -145,6 +146,7 @@ sources' in [`space.h`](../../libs/audio/ui/space.h).
 - **One control, one shape.** Name above, control, reading below.
 - ✓ **Text reads anywhere on the panel**, at WCAG AA or better.
 - ✓ **One typeface**, bundled so every host draws the same, in one weight and size.
+  Only About and Licenses have larger titles.
 - ✓ **A moon marks the family**, beside the plug-in's name over "muchq", at the left of
   the preset bar. Moono's is one crescent. It is flat, in the theme's ink like the name.
 - ✓ **An 8-pixel grid**, for every control's edges.
@@ -163,5 +165,4 @@ Moono's own code is Apache-2.0, like the rest of this repo. JUCE is not:
 - **No GPL or AGPL dependencies.** The commercial license forbids anything that
   would put JUCE under terms like those.
 
-A released build also needs the notices for what is compiled in: Inter (SIL Open
-Font License) and JUCE's own dependencies, which its `JUCE.spdx.json` lists.
+**Licenses**, in the menu after the presets, has the notices for everything compiled in.

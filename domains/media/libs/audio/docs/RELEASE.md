@@ -13,7 +13,12 @@ synth_plugin(
 Once `main` is green, `release-plugins.yml` finds versions with no finished release,
 tagged like `moono-v1.0.0`. It signs, notarizes and checks a package for each, then publishes it as
 a beta. A plug-in that declares no version is never released,
-and its builds say 0.0.1.
+and its builds say 0.0.1, so no release can.
+
+The same pull request renames `Unreleased` in the plug-in's `CHANGELOG.md` to that version.
+Players read it under **About**, beside the version, and `<Name>_about_test` fails without it.
+Until that release is finished, add new items under its version too. A later commit may be what
+gets released, and its players would read `Unreleased`.
 
 The package installs the VST3 and the Audio Unit in the player's own
 `~/Library/Audio/Plug-Ins`, which needs no password.
@@ -61,8 +66,9 @@ the newest promoted version, and beta has the newest of all.
 ## Before the first release
 
 - Set up the secrets below.
-- Bundle the notices for what is compiled in
-  ([#2023](https://github.com/muchq/MoonBase/issues/2023)).
+- Check that JUCE's commercial license still covers us:
+  [Moono's README](../../../apps/moono/README.md#licensing) has the terms. **Licenses** in each
+  plug-in shows both of JUCE's licenses, with the AGPL in full.
 
 ## Secrets
 

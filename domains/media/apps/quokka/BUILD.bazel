@@ -7,6 +7,8 @@ effect_plugin(
         "editor.cc",
         "editor.h",
         "parameters.cc",
+        "poster.cc",
+        "poster.h",
         "processor.cc",
         "scene.cc",
     ],

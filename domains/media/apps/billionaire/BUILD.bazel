@@ -44,6 +44,8 @@ synth_plugin(
         "envelope_curve.cc",
         "factory_sounds.cc",
         "parameters.cc",
+        "poster.cc",
+        "poster.h",
         "processor.cc",
         "scene.cc",
     ],

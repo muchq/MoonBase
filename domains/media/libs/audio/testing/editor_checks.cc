@@ -2,9 +2,14 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <functional>
+#include <future>
 #include <map>
+#include <memory>
+#include <new>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -13,8 +18,11 @@
 #include "domains/media/libs/audio/testing/editor_test.h"
 #include "domains/media/libs/audio/ui/brand.h"
 #include "domains/media/libs/audio/ui/controls.h"
+#include "domains/media/libs/audio/ui/editor.h"
 #include "domains/media/libs/audio/ui/look.h"
 #include "domains/media/libs/audio/ui/preset_bar.h"
+#include "domains/media/libs/audio/ui/product.h"
+#include "domains/media/libs/audio/ui/sheet.h"
 
 // What every editor has to do, whatever is on it.
 namespace audio::testing {
@@ -263,6 +271,453 @@ TEST_F(EditorTest, ClosingTheWindowDropsWhatADropdownWasAboutToDo) {
   EXPECT_EQ(before, after);
 }
 
+class SheetTest : public EditorTest {
+ protected:
+  juce::PopupMenu More() const { return dynamic_cast<Editor&>(*editor).More(); }
+  // Picks what starts with `item` from the menu.
+  template <typename T = Sheet>
+  T& Open(const juce::String& item) const {
+    for (const auto& each : Items(More()))
+      if (each.text.startsWith(item)) each.action();
+    return dynamic_cast<T&>(*Showing());
+  }
+  Sheet* Showing() const {
+    for (auto* child : editor->getChildren())
+      if (auto* const sheet = dynamic_cast<Sheet*>(child)) return sheet;
+    return nullptr;
+  }
+  const std::vector<Passage>& Passages(const juce::String& id) const {
+    return Find<Reader>(id).passages();
+  }
+  // The letters in some text, whatever way it is laid out.
+  static juce::String Letters(const juce::String& text) {
+    return text.removeCharacters(" \t\r\n#*-");
+  }
+  static int Width(const juce::String& text, float size) {
+    return static_cast<int>(std::ceil(juce::GlyphArrangement::getStringWidth(
+        juce::Font(look::Type()).withPointHeight(size), text)));
+  }
+};
+
+TEST_F(SheetTest, AboutSaysWhatToReport) {
+  EXPECT_EQ(Showing(), nullptr);
+  EXPECT_NE(Find<juce::Button>("more").onClick, nullptr);
+  Close();
+  for (const auto& [type, format] :
+       {std::pair{juce::AudioProcessor::wrapperType_VST3, "VST3"},
+        std::pair{juce::AudioProcessor::wrapperType_AudioUnit, "Audio Unit"}}) {
+    juce::AudioProcessor::setTypeOfNextNewPlugin(type);
+    plugin.reset(createPluginFilter());
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+    editor.reset(plugin->createEditorAndMakeActive());
+    EXPECT_EQ(Open<About>("About " + plugin->getName()).Detail(),
+              "Version " + ThisProduct().version + " " + format + " by muchq");
+    EXPECT_TRUE(Showing()->getTitle().contains(dynamic_cast<About*>(Showing())->Detail()))
+        << "A screen reader has only the title";
+    Close();
+  }
+}
+
+TEST_F(SheetTest, AboutHasTheChangelog) {
+  Open("About");
+  const auto& shown = Passages("about changes");
+  int versions = 0, entries = 0;
+  for (const auto& line : juce::StringArray::fromLines(ThisProduct().changes)) {
+    const bool version = line.startsWith("## ");
+    if (!version && !line.startsWith("- ")) continue;
+    ++(version ? versions : entries);
+    EXPECT_TRUE(std::ranges::any_of(shown, [&](const Passage& passage) {
+      return passage.kind == (version ? Passage::Kind::kHeading : Passage::Kind::kItem) &&
+             passage.text.startsWith(line.fromFirstOccurrenceOf(" ", false, false));
+    })) << line;
+  }
+  EXPECT_GT(versions, 0);
+  EXPECT_GT(entries, 0);
+}
+
+TEST_F(SheetTest, AboutLeadsToTheSourceAndTheLicenses) {
+  std::string opened;
+  look::Backdrop backdrop(Theme());
+  About about(
+      *plugin, backdrop, {}, [&] { opened = "licenses"; },
+      [&](const juce::URL& url) { opened = url.toString(false).toStdString(); });
+  const auto click = [](juce::Component& on, const char* id) {
+    dynamic_cast<juce::Button&>(*on.findChildWithID(id)).onClick();
+  };
+  click(about, "about licenses");
+  EXPECT_EQ(opened, "licenses");
+  click(about, "about source");
+  EXPECT_EQ(opened, "https://github.com/muchq/MoonBase");
+  // In the editor, the one takes the place of the other.
+  auto& shown = Open<About>("About");
+  click(shown, "about licenses");
+  EXPECT_NE(dynamic_cast<Licenses*>(Showing()), nullptr);
+  Showing()->Close();
+  EXPECT_EQ(Showing(), &shown) << "Back is to where it was opened";
+  Showing()->Close();
+  EXPECT_EQ(Showing(), nullptr);
+  Open("Licenses").Close();
+  EXPECT_EQ(Showing(), nullptr) << "From the menu, that is the instrument";
+}
+
+TEST_F(SheetTest, ItsPosterMovesAndAnswersAClick) {
+  auto& about = Open<About>("About");
+  const auto at = [&](const Moment& moment) {
+    about.Set(moment);
+    return Picture(about);
+  };
+  const auto early = at({.seconds = 4.0f});
+  EXPECT_FALSE(Same(early, at({.seconds = 5.0f}))) << "It stands still";
+  EXPECT_TRUE(Same(early, at({.seconds = 4.0f}))) << "It isn't only the time that it shows";
+  EXPECT_FALSE(Same(early, at({.seconds = 4.0f, .poked = 0.3f, .pokes = 1}))) << "Not when clicked";
+  EXPECT_FALSE(Same(early, at({.seconds = 4.0f, .lean = {0.8f, 0.5f}}))) << "Nor for the mouse";
+  about.Set({.seconds = 4.0f});
+  about.mouseDown(Mouse(about, about.layout().window.getCentre().toFloat()));
+  EXPECT_EQ(Showing(), &about) << "A click on the poster isn't outside it";
+  EXPECT_EQ(about.moment().pokes, 1);
+  EXPECT_EQ(about.moment().poked, 0.0f);
+}
+
+TEST_F(SheetTest, ASlowPosterHoldsUpNothing) {
+  std::promise<void> release;
+  std::atomic<bool> drawn = false;
+  const Poster slow{{}, [&, go = release.get_future().share()](auto&, auto, const auto&) {
+                      go.wait_for(std::chrono::seconds(10));
+                      drawn = true;
+                    }};
+  look::Backdrop backdrop(Theme());
+  About about(*plugin, backdrop, slow, [] {}, [](const auto&) {});
+  about.setLookAndFeel(&editor->getLookAndFeel());
+  about.setSize(400, 300);
+  about.seen = [] { return true; };
+  about.timerCallback();
+  about.timerCallback();
+  Picture(about);
+  EXPECT_FALSE(drawn);
+  release.set_value();
+  const auto deadline = juce::Time::getMillisecondCounter() + 60'000;
+  while (!drawn && juce::Time::getMillisecondCounter() < deadline) juce::Thread::sleep(1);
+  ASSERT_TRUE(drawn) << "It never started";
+}
+
+// One in a window of its own, with whatever poster.
+class PosterTest : public SheetTest {
+ protected:
+  PosterTest() {
+    host.setLookAndFeel(&editor->getLookAndFeel());
+    host.setSize(400, 300);  // Small, as a sanitizer takes long over each pixel.
+  }
+  ~PosterTest() override { host.setLookAndFeel(nullptr); }
+
+  // There are no windows without a screen, so it can `pretend` to be in one.
+  About& Show(std::function<void()> draw, bool pretend = true) {
+    about = std::make_unique<About>(
+        *plugin, backdrop,
+        Poster{{},
+               [this, draw = std::move(draw)](auto&, auto, const auto&) {
+                 ++drawn;
+                 draw();
+               }},
+        [] {}, [](const auto&) {});
+    if (pretend) about->seen = [] { return true; };
+    about->Show(host);
+    return *about;
+  }
+  void RunTimers(int ms, const std::function<bool()>& until = [] { return false; }) {
+    const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(ms);
+    while (!until() && juce::Time::getMillisecondCounter() < end) {
+      juce::Thread::sleep(2);
+      juce::Timer::callPendingTimersSynchronously();
+    }
+  }
+
+  juce::Component host;
+  look::Backdrop backdrop{Theme()};
+  std::atomic<int> drawn = 0;
+  std::unique_ptr<About> about;
+};
+
+TEST_F(PosterTest, MovesByItselfWhileItIsOpen) {
+  auto& about = Show([] {});
+  const auto repaints = std::make_shared<RepaintRecorder::Areas>();
+  about.setCachedComponentImage(new RepaintRecorder(about.getLocalBounds(), repaints));
+  repaints->clear();
+  RunTimers(60'000, [&] { return drawn > 2; });
+  EXPECT_GT(drawn, 2);
+  EXPECT_EQ(repaints->getBounds(), about.layout().window);
+  about.setCachedComponentImage(nullptr);
+  about.mouseDown(Mouse(about, about.layout().window.getCentre().toFloat()));
+
+  about.Close();
+  const int before = drawn;
+  RunTimers(100);
+  EXPECT_EQ(drawn, before) << "It goes on when closed";
+  about.Show(host);
+  EXPECT_EQ(about.moment().seconds, 0.0f) << "It arrives again";
+  EXPECT_EQ(about.moment().pokes, 0);
+}
+
+TEST_F(PosterTest, TakesOnlySoMuchOfTheComputer) {
+  for (const int slow_ms : {0, 20}) {
+    auto& about = Show([=] { juce::Thread::sleep(slow_ms); });
+    drawn = 0;
+    const double start = juce::Time::getMillisecondCounterHiRes();
+    double passed = 0.0;
+    while ((passed = juce::Time::getMillisecondCounterHiRes() - start) < 400.0) {
+      about.timerCallback();
+      juce::Thread::sleep(1);
+    }
+    EXPECT_LE(drawn, passed / std::max(30, 2 * slow_ms) + 2.0) << slow_ms;
+  }
+}
+
+TEST_F(PosterTest, RestsWithoutAWindow) {
+  Show([] {}, false);
+  RunTimers(200);
+  EXPECT_EQ(drawn, 0);
+}
+
+TEST_F(PosterTest, RestsWhileItsWindowIsHidden) {
+  if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+    GTEST_SKIP() << "There are no windows without a screen: run this under xvfb-run";
+  host.addToDesktop(0);
+  host.setVisible(true);
+  Show([] {}, false);
+  RunTimers(60'000, [&] { return drawn > 0; });
+  EXPECT_GT(drawn, 0);
+  const auto rests = [&] {
+    RunTimers(100);
+    const int before = drawn;
+    RunTimers(200);
+    return drawn == before;
+  };
+  const auto moves = [&] {
+    const int before = drawn;
+    RunTimers(60'000, [&] { return drawn > before + 1; });
+    return drawn > before + 1;
+  };
+  host.setVisible(false);
+  EXPECT_TRUE(rests());
+  host.setVisible(true);
+  EXPECT_TRUE(moves());
+  host.removeFromDesktop();  // As a host does that keeps an editor for later.
+  EXPECT_TRUE(rests()) << "With no window at all";
+  host.addToDesktop(0);
+  EXPECT_TRUE(moves());
+}
+
+TEST_F(PosterTest, LayingItOutAgainWaitsForTheFrame) {
+  auto& about = Show([] {});
+  for (int i = 0; i < 10; ++i) {
+    about.timerCallback();
+    about.Show(host);  // A thread sanitizer sees it if this doesn't.
+  }
+}
+
+TEST_F(PosterTest, OneThatFailsIsOnlyAPosterMissing) {
+  auto& about = Show([] { throw std::bad_alloc(); });
+  EXPECT_NO_THROW(RunTimers(60'000, [&] { return drawn > 0; }));
+  EXPECT_NO_THROW(RunTimers(100));
+  EXPECT_NO_THROW(about.Close());
+}
+
+TEST_F(SheetTest, EveryEditorSharesThePicturesOfItsPages) {
+  look::Backdrop backdrop(Theme());
+  const juce::Rectangle<int> all(400, 300);
+  const look::Backdrop::Layout one{all, all.reduced(40), {}, {}},
+      other{all, all.reduced(60), {}, {}};
+  const auto first = backdrop.PageFor(one).panel;
+  EXPECT_NE(backdrop.PageFor(other).panel, first);
+  EXPECT_EQ(backdrop.PageFor(one).panel, first);
+}
+
+TEST_F(SheetTest, NothingUnderAPageIsDrawn) {
+  const auto shown = [&] {
+    return std::ranges::count_if(editor->getChildren(), [](auto* c) { return c->isVisible(); });
+  };
+  const auto before = shown();
+  Open("Licenses");
+  EXPECT_EQ(shown(), before) << "The page, but not the window";
+  Showing()->Close();
+  EXPECT_EQ(shown(), before);
+}
+
+TEST_F(SheetTest, FramesComeWithoutHoldingUpTheHost) {
+  auto& about = Open<About>("About");
+  about.seen = [] { return true; };
+  const auto empty = Picture(about);
+  about.timerCallback();
+  EXPECT_TRUE(Same(empty, Picture(about))) << "It waited for the first";
+  const auto deadline = juce::Time::getMillisecondCounter() + 60'000;
+  while (Same(empty, Picture(about)) && juce::Time::getMillisecondCounter() < deadline) {
+    juce::Thread::sleep(5);
+    about.timerCallback();
+  }
+  EXPECT_FALSE(Same(empty, Picture(about))) << "None came";
+  EXPECT_GT(about.moment().seconds, 0.0f);
+  // Under a sanitizer, one still being drawn shows.
+  about.timerCallback();
+  about.Close();
+  Open("About");
+  about.timerCallback();
+  Close();
+}
+
+TEST_F(SheetTest, AboutReadsWhateverThePosterDoes) {
+  auto& about = Open<About>("About");
+  const auto name = plugin->getName();
+  const auto quiet = Brand::Quiet(Theme());
+  const auto changes = Find("about changes").getBounds();
+  EXPECT_LE(Width(name, about.name_size()), about.name_area().getWidth());
+  EXPECT_GE(about.name_size(), 3.0f * look::kTextSize);
+  EXPECT_LE(Width(about.Detail() + " Audio Unit", look::kTextSize), about.detail_area().getWidth());
+  about.Set({.seconds = 4.0f});
+  const auto written = Picture(about, 2.0f);
+  EXPECT_GT(Pixels(written.getClippedImage(about.name_area() * 2), Theme().ink), 1000);
+  EXPECT_GT(Pixels(written.getClippedImage(changes * 2), quiet), 300);
+  EXPECT_GT(Pixels(written.getClippedImage(about.detail_area() * 2), quiet), 100);
+  if (!about.line_area().isEmpty()) {
+    EXPECT_GT(Pixels(written.getClippedImage(about.line_area() * 2), Theme().ink), 100);
+  }
+  for (auto* child : about.getChildren()) child->setVisible(false);
+  about.words = false;
+  for (const auto& moment :
+       {Moment{}, Moment{.seconds = 1.0f}, Moment{.seconds = 6.3f}, Moment{.seconds = 21.0f},
+        Moment{.seconds = 9.0f, .poked = 0.1f, .pokes = 1, .lean = {1.0f, 1.0f}},
+        Moment{.seconds = 13.0f, .poked = 0.5f, .pokes = 2, .lean = {-1.0f, -1.0f}}}) {
+    about.Set(moment);
+    const auto bare = Picture(about);
+    EXPECT_GE(LeastContrast(bare, about.name_area(), Theme().ink), 4.5f) << moment.seconds;
+    EXPECT_GE(LeastContrast(bare, about.line_area(), Theme().ink), 4.5f) << moment.seconds;
+    EXPECT_GE(LeastContrast(bare, about.detail_area(), quiet), 4.5f) << moment.seconds;
+    EXPECT_GE(LeastContrast(bare, changes, quiet), 4.5f) << moment.seconds;
+  }
+}
+
+TEST_F(SheetTest, LicensesHaveTheTermsOfEverythingInIt) {
+  Open("Licenses");
+  const auto notices = Notices();
+  EXPECT_GT(notices.size(), 10u);
+  const auto shown = [&] {
+    juce::String all;
+    for (const auto& passage : Passages("license terms")) all << passage.text;
+    return Letters(all);
+  };
+  EXPECT_TRUE(shown().contains(Letters(notices.front().text))) << "The first isn't open";
+  for (const auto& notice : notices) {
+    Find<juce::Button>("license " + notice.name).setToggleState(true, juce::sendNotificationSync);
+    EXPECT_EQ(Passages("license terms").front().text, (notice.name + " " + notice.version).trim());
+    EXPECT_FALSE(notice.text.trim().isEmpty()) << notice.name;
+    EXPECT_TRUE(shown().contains(Letters(notice.license))) << notice.name;
+    EXPECT_TRUE(shown().contains(Letters(notice.text))) << notice.name;
+  }
+}
+
+TEST_F(SheetTest, LicensesRead) {
+  auto& licenses = Open<Licenses>("Licenses");
+  const auto terms = Find("license terms").getBounds(), list = Find("license list").getBounds();
+  const auto written = Picture(licenses, 2.0f);
+  for (const auto& area : {terms, list})
+    EXPECT_GT(Pixels(written.getClippedImage(area * 2), Theme().muted), 300) << area.toString();
+  for (auto* child : licenses.getChildren()) child->setVisible(false);
+  const auto bare = Picture(licenses);
+  EXPECT_GE(LeastContrast(bare, terms, Theme().muted), 4.5f);
+  EXPECT_GE(LeastContrast(bare, list, Theme().muted), 4.5f);
+}
+
+TEST_F(SheetTest, EachClosesInThreeWaysAndOpensAgain) {
+  for (const char* item : {"About", "Licenses"}) {
+    EXPECT_TRUE(Open(item).keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+    EXPECT_EQ(Showing(), nullptr);
+    Open(item);
+    Find<juce::Button>("sheet close").onClick();
+    EXPECT_EQ(Showing(), nullptr);
+    auto& sheet = Open(item);
+    for (const auto& card : sheet.layout().cards)
+      sheet.mouseDown(Mouse(sheet, card.getCentre().toFloat()));
+    EXPECT_EQ(Showing(), &sheet) << "A click on a card isn't outside them";
+    sheet.mouseDown(Mouse(sheet, {2.0f, 2.0f}));
+    EXPECT_EQ(Showing(), nullptr);
+  }
+}
+
+// Which may be playing notes, so only the sheet itself takes any, for Escape.
+TEST_F(SheetTest, EachLeavesOtherKeysToTheHost) {
+  for (const char* item : {"About", "Licenses"}) {
+    auto& sheet = Open(item);
+    EXPECT_FALSE(sheet.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
+    EXPECT_EQ(Showing(), &sheet);
+    EXPECT_TRUE(sheet.getWantsKeyboardFocus());
+    for (const auto* each : Descendants())
+      if (sheet.isParentOf(each))
+        EXPECT_FALSE(each->getWantsKeyboardFocus()) << each->getComponentID();
+    sheet.Close();
+  }
+}
+
+TEST_F(SheetTest, EachCoversTheEditorOnTheGrid) {
+  for (const char* item : {"About", "Licenses"}) {
+    auto& sheet = Open(item);
+    EXPECT_EQ(sheet.getBounds(), editor->getLocalBounds());
+    EXPECT_EQ(editor->getChildren().getLast(), &sheet) << "Something is over it";
+    EXPECT_TRUE(sheet.isOpaque()) << "What is under it would be drawn for nothing";
+    auto all = sheet.layout().cards;
+    all.push_back(sheet.layout().window);
+    for (auto* child : sheet.getChildren()) {
+      const auto area = child->getBounds();
+      if (child->getComponentID() != "sheet close")
+        EXPECT_TRUE(std::ranges::any_of(all, [&](const auto& each) { return each.contains(area); }))
+            << child->getComponentID();
+      for (auto* other : sheet.getChildren())
+        EXPECT_TRUE(other == child || !other->getBounds().intersects(area))
+            << child->getComponentID() << " overlaps " << other->getComponentID();
+    }
+    for (auto* child : sheet.getChildren()) all.push_back(child->getBounds());
+    for (const auto& area : all) {
+      EXPECT_FALSE(area.isEmpty());
+      EXPECT_TRUE(sheet.getLocalBounds().contains(area)) << area.toString();
+      for (const int edge : {area.getX(), area.getY(), area.getRight(), area.getBottom()})
+        EXPECT_EQ(edge % look::kGrid, 0) << item << " " << area.toString();
+    }
+    sheet.Close();
+  }
+}
+
+TEST_F(SheetTest, ItsMenuOpensInsideTheWindow) {
+  if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+    GTEST_SKIP() << "JUCE needs a screen to place a menu: run this under xvfb-run";
+  const auto count = editor->getNumChildComponents();
+  Find<juce::Button>("more").onClick();
+  ASSERT_EQ(editor->getNumChildComponents(), count + 1);
+  const auto menu = editor->getChildComponent(count)->getBounds();
+  EXPECT_TRUE(editor->getLocalBounds().contains(menu)) << menu.toString();
+  juce::PopupMenu::dismissAllActiveMenus();
+}
+
+TEST_F(SheetTest, AClosedWindowOpensNothing) {
+  const auto items = Items(More());
+  EXPECT_EQ(items.size(), 2u);
+  Close();
+  for (const auto& item : items) item.action();  // Under a sanitizer, a stale window shows.
+}
+
+TEST_F(SheetTest, SaveTheirPictures) {
+  const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
+  if (dir == nullptr) GTEST_SKIP() << "nowhere to put them";
+  const auto save = [&](const char* name) {
+    juce::FileOutputStream out(juce::File(dir).getChildFile(juce::String(name) + ".png"));
+    EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
+  };
+  auto& about = Open<About>("About");
+  about.Set({.seconds = 4.0f});
+  save("About");
+  about.Set({.seconds = 9.0f, .poked = 0.35f, .pokes = 1});
+  save("Clicked");
+  about.Close();
+  Open("Licenses");
+  save("Licenses");
+}
+
 TEST_F(EditorTest, EverythingSitsOnTheGrid) {
   const auto on_grid = [](int length) { return length % look::kGrid == 0; };
   EXPECT_TRUE(on_grid(editor->getWidth()) && on_grid(editor->getHeight()));
@@ -351,6 +806,10 @@ TEST_F(EditorTest, ItsNameIsAtTheLeftOfThePresetsAndNoButton) {
   const int gap = presets.getX() - brand.getRight();
   EXPECT_GE(gap, look::kGrid);
   if (gap > look::kGrid) EXPECT_LE(std::abs(off), look::kGrid);
+  const auto& more = Find("more");
+  EXPECT_EQ(more.getX(), presets.getRight());
+  EXPECT_EQ(more.getY(), presets.getY());
+  EXPECT_EQ(more.getHeight(), presets.getHeight());
   EXPECT_FALSE(brand.hitTest(brand.getWidth() / 2, brand.getHeight() / 2));
 }
 

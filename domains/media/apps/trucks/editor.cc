@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "domains/media/apps/trucks/patch.h"
+#include "domains/media/apps/trucks/poster.h"
 #include "domains/media/apps/trucks/shell.h"
 #include "domains/media/libs/audio/ui/editor.h"
 
@@ -140,6 +141,7 @@ class Editor final : private HoldsArt, public audio::Editor {
               return false;
             }),
             .mark = BoardOnMoons(),
+            .poster = AboutPoster(),
         }),
         state_(state),
         picked_(picked),

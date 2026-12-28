@@ -46,7 +46,51 @@ float Grain(juce::Point<float> at) {
   return Hash(static_cast<int>(std::floor(2.0f * at.x)), static_cast<int>(std::floor(2.0f * at.y)));
 }
 
+// The height of the ground on a moon, with craters of about one size, to a cell.
+float Craters(juce::Point<float> at) {
+  const int x = static_cast<int>(std::floor(at.x)), y = static_cast<int>(std::floor(at.y));
+  float height = 0.0f;
+  for (int i = x - 1; i <= x + 1; ++i)
+    for (int j = y - 1; j <= y + 1; ++j) {
+      const float size = Hash(i + 77, j + 5);
+      if (size < 0.52f) continue;
+      const juce::Point<float> middle(static_cast<float>(i) + 0.2f + 0.6f * Hash(i, j),
+                                      static_cast<float>(j) + 0.2f + 0.6f * Hash(i + 31, j + 17));
+      const float radius = 0.08f + 0.36f * size * size * size;
+      const float out = at.getDistanceFrom(middle) / radius;
+      if (out > 1.6f) continue;
+      const float rim = (out - 1.0f) / 0.2f;
+      height += radius * (0.16f * std::min(out * out - 1.0f, 0.0f) + 0.1f * std::exp(-rim * rim));
+    }
+  return height;
+}
+
 }  // namespace
+
+juce::Colour Lunar(juce::Colour pale, juce::Colour dark, float lit, juce::Point<float> at) {
+  const float out = std::min(at.getDistanceFromOrigin(), 1.0f);
+  const float toward = std::sqrt(1.0f - out * out);
+  // Flattened out, so that craters are foreshortened at the edge.
+  const auto ground = out < 1e-4f ? at : at * (std::asin(out) / out);
+  const auto height = [](juce::Point<float> place) {
+    const auto far = place + juce::Point<float>(40.0f, 40.0f);
+    return Craters(far * 1.9f) / 1.9f + Craters(far * 4.3f) / 4.3f + Craters(far * 9.0f) / 9.0f;
+  };
+  constexpr float kStep = 0.006f;
+  const float here = height(ground);
+  const float right = (height(ground.translated(kStep, 0.0f)) - here) / kStep;
+  const float down = (height(ground.translated(0.0f, kStep)) - here) / kStep;
+  // The sun goes round behind it as less of it is lit.
+  const float round = juce::MathConstants<float>::pi * (1.0f - lit);
+  const float side = std::sin(round);
+  const float x = -0.88f * side, y = -0.47f * side, z = std::cos(round);
+  const float sun = (at.x - right * toward) * x + (at.y - down * toward) * y + toward * z;
+  const float seas = Wisps(ground * 1.7f + juce::Point<float>(12.0f, 30.0f));
+  const auto rock = Times(pale, std::clamp(1.75f - 1.6f * seas, 0.62f, 1.0f));
+  // A little light comes back from behind, round the edge.
+  const float rim = 0.22f * out * out * out * out * out * out;
+  return Mix(dark, rock, 1.35f * std::max(sun, 0.0f) + 0.05f + rim);
+}
 
 juce::Colour Planet(juce::Colour colour, juce::Point<float> at) {
   const auto dark = Mix(colour, juce::Colour(0xff3a0a90), 0.65f);
