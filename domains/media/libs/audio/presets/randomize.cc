@@ -19,6 +19,9 @@ std::vector<float> Roll(const juce::AudioProcessorValueTreeState& state, const C
                         float amount, std::uint32_t seed) {
   std::mt19937 source(seed);
   const auto chance = [&] { return std::uniform_real_distribution<float>(0.0f, 1.0f)(source); };
+  const auto below = [&](size_t count) {
+    return std::uniform_int_distribution<size_t>(0, count - 1)(source);
+  };
   Sound sound;
   std::map<juce::String, const juce::RangedAudioParameter*> parameters;
   for (auto* each : state.processor.getParameters()) {
@@ -51,10 +54,9 @@ std::vector<float> Roll(const juce::AudioProcessorValueTreeState& state, const C
       swapped.insert(way.id);
     }
     std::erase_if(ways, [](const Chances::Way& way) { return way.most == 0.0f; });
-    auto count = std::min({ways.size(), size_t{3}, static_cast<size_t>(1.0f + 3.0f * chance())});
+    auto count = std::min(ways.size(), 1 + below(3));
     for (; count > 0; --count) {
-      const auto at = static_cast<size_t>(chance() * static_cast<float>(ways.size()));
-      std::swap(ways[std::min(at, ways.size() - 1)], ways.back());
+      std::swap(ways[below(ways.size())], ways.back());
       sound[ways.back().id] = ways.back().most * (0.2f + 0.8f * chance());
       ways.pop_back();
     }

@@ -136,9 +136,26 @@ TEST_F(RandomizeTest, UpToAHalfLeavesPicksAndRoutes) {
       EXPECT_NEAR(sound.at("way_1"), 5, 1e-3f);
       EXPECT_EQ(Used(sound), 2);
     }
-  int changed = 0;
-  for (int seed = 0; seed < kSeeds; ++seed) changed += Rolled(0.75f, seed)["shape"] != 3;
-  EXPECT_NEAR(changed, kSeeds / 2, kSeeds / 12);
+}
+
+TEST_F(RandomizeTest, PastAHalfPicksAndRoutesGoAllTheWayOrNotAtAll) {
+  int picked = 0, routed = 0;
+  for (int seed = 0; seed < kSeeds; ++seed) {
+    const auto sound = Rolled(0.75f, seed);
+    if (sound.at("shape") != 3) {
+      EXPECT_LE(sound.at("shape"), 1);
+      ++picked;
+    }
+    if (sound.at("way_5") == 0) {
+      EXPECT_LE(sound.at("way_1"), 2.001f);
+      ++routed;
+    } else {
+      EXPECT_NEAR(sound.at("way_1"), 5, 1e-3f);
+      EXPECT_NEAR(sound.at("way_5"), 9, 1e-3f);
+    }
+  }
+  EXPECT_NEAR(picked, kSeeds / 2, kSeeds / 12);
+  EXPECT_NEAR(routed, kSeeds / 2, kSeeds / 12);
 }
 
 TEST_F(RandomizeTest, NothingMovesForNothing) {
