@@ -38,6 +38,10 @@ Moono for chords: eight notes, two oscillators and two envelopes, in the same fo
 
 An FM synth of four operators and eight notes, for torn basses, bells and plucks.
 
+## [Trucks](apps/trucks/README.md)
+
+A percussion synth of noise and metal, for cymbals, claps, booms and rattles.
+
 ## [Quokka](apps/quokka/README.md)
 
 A true-peak limiter for the end of a mix, in the same formats. The harder it works, the

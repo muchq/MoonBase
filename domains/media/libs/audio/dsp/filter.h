@@ -30,9 +30,16 @@ class Filter {
  public:
   // Forgets the sound so far, and takes up the next type and slope at once.
   void Reset();
+  // A cutoff worked out already, which is most of the work.
+  struct Cutoff {
+    float pitch;  // From Poles::Pitch.
+  };
   // The next sample. `smoothing` is how much of a change of type or slope to
   // cover in each, so that neither clicks.
-  float Process(float in, const FilterSettings& settings, float sample_rate, float smoothing);
+  float Process(float in, const FilterSettings& settings, float sample_rate, float smoothing) {
+    return Process(in, settings, Cutoff{Poles::Pitch(settings.cutoff_hz, sample_rate)}, smoothing);
+  }
+  float Process(float in, const FilterSettings& settings, Cutoff cutoff, float smoothing);
 
   // The gain at `hz`, for drawing the curve. Near the top of the range Process
   // falls faster, by an amount that depends on the sample rate.
@@ -47,6 +54,10 @@ class Filter {
   std::array<Smoothed, 3> mix_;
   Smoothed later_damping_;
   bool snap_ = true;
+  // Once a change of type or slope is over, only the stages that are heard run.
+  FilterType type_ = FilterType::kLowPass;
+  FilterSlope slope_ = FilterSlope::k12;
+  bool settled_ = false;
 };
 
 }  // namespace audio
