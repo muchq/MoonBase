@@ -169,6 +169,15 @@ float Bessel(int order, float x) {
 }
 
 // The sidebands of a sine modulated by another are Bessel functions of the depth.
+TEST_F(SynthTest, TheLowestSawsReachAsHighAsTheirTablesDo) {
+  Patch patch = plain;
+  patch.operators[0].level = 1.0f;
+  patch.operators[0].wave = Wave::kSaw;
+  synth.NoteOn(21, 1.0f);
+  Render(patch, 0.1f);
+  EXPECT_NEAR(At(patch, 200.0f * Hz(21)) / At(patch, 100.0f * Hz(21)), 0.5f, 0.05f);
+}
+
 TEST_F(SynthTest, ModulationMakesTheSidebandsItShould) {
   Patch patch = plain;
   patch.operators[0].level = 1.0f;
@@ -309,6 +318,21 @@ TEST_F(SynthTest, FeedbackTurnsTheFourthOperatorTowardsASaw) {
 }
 
 // Wherever it is played, nothing lands between the harmonics but far below them.
+// What is in no harmonic's place against what is, in dB, of a period with `cycles` in it.
+double Folded(const std::vector<float>& wave, int period, int cycles) {
+  double kept = 0.0, folded = 0.0;
+  for (int bin = 1; bin < period / 3; ++bin) {  // Up to 16 kHz.
+    double re = 0.0, im = 0.0;
+    for (int i = 0; i < period; ++i) {
+      const double angle = 2.0 * std::numbers::pi * (bin * i % period) / period;
+      re += static_cast<double>(wave[static_cast<size_t>(i)]) * std::cos(angle);
+      im += static_cast<double>(wave[static_cast<size_t>(i)]) * std::sin(angle);
+    }
+    (bin % cycles == 0 ? kept : folded) += re * re + im * im;
+  }
+  return 10.0 * std::log10(folded / kept);
+}
+
 TEST_P(WaveTest, DeepModulationHighUpDoesNotAlias) {
   constexpr int kPeriod = 997;  // A prime, so that a partial folded back is in no harmonic's place.
   for (size_t a = 0; a < kAlgorithms.size(); ++a) {
@@ -327,20 +351,32 @@ TEST_P(WaveTest, DeepModulationHighUpDoesNotAlias) {
         synth.Bend(12.0f * std::log2(hz / 440.0f));
         synth.NoteOn(69, 1.0f);
         Render(patch, 0.25f);
-        const auto wave = Render(patch, 1.01f * kPeriod / kRate);
-        double kept = 0.0, folded = 0.0;
-        for (int bin = 1; bin < kPeriod / 3; ++bin) {  // Up to 16 kHz.
-          double re = 0.0, im = 0.0;
-          for (int i = 0; i < kPeriod; ++i) {
-            const double angle = 2.0 * std::numbers::pi * (bin * i % kPeriod) / kPeriod;
-            re += static_cast<double>(wave[static_cast<size_t>(i)]) * std::cos(angle);
-            im += static_cast<double>(wave[static_cast<size_t>(i)]) * std::sin(angle);
-          }
-          (bin % cycles == 0 ? kept : folded) += re * re + im * im;
-        }
-        EXPECT_LT(10.0 * std::log10(folded / kept), -50.0)
+        EXPECT_LT(Folded(Render(patch, 1.01f * kPeriod / kRate), kPeriod, cycles), -50.0)
             << kAlgorithms[a].name << " " << hz << " Hz x" << coarse;
       }
+    }
+  }
+}
+
+// Each in a chain spreads out what the one before has spread already.
+TEST_F(SynthTest, AChainOfModulatorsDoesNotAlias) {
+  constexpr int kPeriod = 997;
+  for (int cycles : {5, 11, 23, 44}) {
+    for (float middle : {3.0f, 7.0f, 11.0f}) {
+      Patch patch = plain;
+      patch.algorithm = Named("4>3>2>1");
+      const float ratios[] = {1.0f, 1.0f, middle, 1.0f};
+      for (size_t i = 0; i < kOperators; ++i) {
+        patch.operators[i].coarse = ratios[i];
+        patch.operators[i].level = 0.9f;
+      }
+      const float hz = kRate * static_cast<float>(cycles) / kPeriod;
+      synth.Silence();
+      synth.Bend(12.0f * std::log2(hz / 440.0f));
+      synth.NoteOn(69, 1.0f);
+      Render(patch, 0.25f);
+      EXPECT_LT(Folded(Render(patch, 1.01f * kPeriod / kRate), kPeriod, cycles), -45.0)
+          << hz << " Hz x" << middle;
     }
   }
 }
@@ -551,6 +587,67 @@ TEST_F(SynthTest, MovingAnythingDoesNotClick) {
   }
 }
 
+TEST_P(WaveTest, SwitchingTheAlgorithmDoesNotClick) {
+  Patch start = plain;
+  const float ratios[] = {1.0f, 2.0f, 3.0f, 1.0f};
+  for (size_t i = 0; i < kOperators; ++i) {
+    start.operators[i].wave = wave;
+    start.operators[i].coarse = ratios[i];
+    start.operators[i].level = i == 0 ? 1.0f : 0.7f;
+  }
+  const int apart = Named("4, 3, 2, 1");
+  for (int a = 0; a < static_cast<int>(kAlgorithms.size()); ++a) {
+    for (const auto& [from, to] : {std::pair(apart, a), std::pair(a, apart)}) {
+      Patch before = start, after = start;
+      before.algorithm = from;
+      after.algorithm = to;
+      synth.Silence();
+      synth.NoteOn(36, 1.0f);
+      auto out = Render(before, 0.2f);
+      const float first = LargestStep(out);
+      out = {out.back()};
+      for (float sample : Render(after, 0.2f)) out.push_back(sample);
+      const float settled = LargestStep({out.end() - 4800, out.end()});
+      EXPECT_LT(LargestStep(out), 2.0f * std::max(first, settled))
+          << kAlgorithms[static_cast<size_t>(from)].name << " to "
+          << kAlgorithms[static_cast<size_t>(to)].name;
+    }
+  }
+}
+
+// It would sit wherever in its cycle it was, which a speaker feels and nobody hears.
+TEST_F(SynthTest, AnOperatorBroughtToAStopIsSilent) {
+  Patch patch = plain;
+  patch.operators[0].level = 1.0f;
+  patch.lfo_1.ratio_1 = 2.0f;
+  patch.swings[0] = {.hz = 1.0f, .shape = LfoShape::kSawDown, .run = LfoRun::kOnce};
+  synth.NoteOn(60, 1.0f);
+  EXPECT_LT(LargestStep(Render(patch, 1.5f)), 0.1f);
+  EXPECT_LT(Peak(Render(patch, 0.5f)), 1e-4f);
+}
+
+TEST_F(SynthTest, TheTwoLfosAreRandomApart) {
+  for (const int sync : {0, 14}) {
+    Patch patch = plain;
+    patch.algorithm = Named("4, 3, 2, 1");
+    patch.operators[0].level = 0.5f;
+    patch.swings[0] = patch.swings[1] = {.hz = 8.0f, .shape = LfoShape::kRandom};
+    patch.swings[0].sync = patch.swings[1].sync = sync;
+    patch.lfo_1.level_1 = 0.5f;
+    patch.lfo_2.level_1 = -0.5f;  // Which takes away the same, were it the same.
+    synth.Prepare(kRate);
+    synth.Follow({}, patch);
+    synth.NoteOn(69, 1.0f);
+    float least = 1.0f, most = 0.0f;
+    for (int i = 0; i < 40; ++i) {
+      const float peak = Peak(Render(patch, 0.05f));
+      least = std::min(least, peak);
+      most = std::max(most, peak);
+    }
+    EXPECT_GT(most, 1.5f * least) << sync;
+  }
+}
+
 TEST_F(SynthTest, TuneBendAndGlideMoveEveryOperator) {
   Patch patch = plain;
   patch.algorithm = Named("4, 3, 2, 1");
@@ -721,6 +818,48 @@ TEST_F(FilterTest, ADistortedNoteFadesToNothing) {
     EXPECT_LT(Peak({out.end() - 50, out.end()}), 0.003f * held) << static_cast<int>(filter);
     // But not before its time.
     EXPECT_GT(Peak({out.begin() + 4800, out.begin() + 5800}), 0.1f * held);
+  }
+}
+
+// A release shorter than what rings in the rest of the voice.
+TEST_F(FilterTest, AShortReleaseLeavesNothingRinging) {
+  patch.operators[0].contour.release_s = 0.005f;
+  patch.filter = FilterChoice::kNotches;
+  patch.cutoff_hz = 300.0f;
+  patch.key_track = 0.0f;
+  patch.resonance = 0.8f;
+  const auto check = [&](int note, const char* what) {
+    synth.Silence();
+    synth.NoteOn(note, 1.0f);
+    const float held = Peak(Render(patch, 0.3f));
+    synth.NoteOff(note);
+    std::vector<float> out;
+    while (Sounding() > 0) out.push_back(synth.Next(patch).left);
+    EXPECT_LT(Peak({out.end() - 5, out.end()}), 0.02f * held) << what;
+  };
+  check(40, "notches");
+  patch.algorithm = Named("4>3>2, 1");
+  patch.operators[1] = patch.operators[0];
+  patch.operators[0].wave = Wave::kSine;
+  patch.clean_sub = true;
+  check(33, "clean sub");
+}
+
+// The right side's filters have a past of their own, which an LFO must not take away.
+TEST_F(FilterTest, AnLfoTakingTheSpreadThroughTheMiddleClicksOnNeitherSide) {
+  patch.operators[0].wave = Wave::kSine;
+  patch.filter = FilterChoice::kNotches;
+  patch.cutoff_hz = Hz(60);
+  patch.resonance = 1.0f;
+  patch.key_track = 0.0f;
+  patch.lfo_1.spread = 1.0f;
+  patch.swings[0] = {.hz = 10.0f};
+  synth.NoteOn(60, 1.0f);
+  Render(patch, 0.5f);
+  for (const auto side : {&Frame::left, &Frame::right}) {
+    const Synth now = synth;
+    EXPECT_LT(LargestStep(Render(patch, 2.0f, side)), 0.02f);
+    synth = now;
   }
 }
 

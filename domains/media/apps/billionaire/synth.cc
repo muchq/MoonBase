@@ -12,6 +12,9 @@ namespace {
 
 using audio::Approach;
 
+// One over the ratio below which an operator fades away.
+constexpr float kSlowest = 4.0f;
+
 // Leaves room for a chord: four notes together reach about full level.
 constexpr float kHeadroom = 0.4f;
 
@@ -205,20 +208,27 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& le
       float modulates = 0.0f;
       for (float into : now.into[i]) modulates = std::max(modulates, into);
       const float top = std::lerp(kTop, kModulatorShare * kTop, modulates);
-      const float partials =
-          std::clamp((top - skirt) / reach[i].top, 1.0f, static_cast<float>(Waves::kMost));
+      const auto within = [&](float most) { return (most - skirt) / reach[i].top; };
+      const float partials = within(top);
+      // What it modulates makes room for it as if it did so fully, or room would open
+      // all at once as it is wired up.
+      const float then = within(kModulatorShare * kTop);
       float steepest = mix[0];
       for (size_t w = 1; w < mix.size(); ++w) {
         if (mix[w] < 1e-5f) continue;
         const Waves::Part part = Waves::Get().With(static_cast<Wave>(w), partials);
         wave += mix[w] * part.At(turned);
-        steepest += mix[w] * part.steepest;
+        const bool same = modulates <= 0.0f || modulates >= 1.0f;
+        steepest += mix[w] * (same ? part : Waves::Get().With(static_cast<Wave>(w), then)).steepest;
       }
       reach[i].swing *= steepest;
-      reach[i].top *= std::lerp(partials, 1.0f, mix[0]);
+      reach[i].top *= std::lerp(Waves::Most(then), 1.0f, mix[0]);
     }
-    // None is left by the time its pitch is past the top.
-    out[i] = loud * wave * std::clamp(20.0f * (kTop - increment), 0.0f, 1.0f);
+    reach[i].top += mix[0] * skirt;  // A brighter wave has made room for it.
+    // None is left by the time its pitch is past the top, or has come to a stop, which no
+    // knob can do.
+    out[i] = loud * wave * std::clamp(20.0f * (kTop - increment), 0.0f, 1.0f) *
+             std::clamp(kSlowest * ratio, 0.0f, 1.0f);
     sum += now.heard[i] * out[i];
     loudest = std::max(loudest, std::min(1.0f, 4.0f * now.heard[i]) * levels_[i]);
     if (now.heard[i] > 1e-3f && !op.envelope.idle()) sounding = true;
@@ -250,7 +260,8 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& le
   std::array<float, 2> both{rest, rest};
   const float apart = kNotchesApart * spread;
   const float above_sub = std::max(kSubTop, kSubReach * pitch * sample_rate);
-  const bool wide = now.notched > 1e-4f && std::abs(apart) > 1e-4f;
+  // Once they part, each side has a past of its own to keep.
+  const bool wide = now.notched > 1e-4f && (wide_ || std::abs(apart) > 1e-4f);
   if (wide && !wide_) sides_[1] = sides_[0];
   wide_ = wide;
   for (size_t i = 0; i < (wide ? 2 : 1); ++i) {

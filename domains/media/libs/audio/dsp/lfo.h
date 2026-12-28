@@ -37,7 +37,9 @@ inline constexpr std::array kLfoRuns{"Free", "Note", "Once"};
 // Swings between -1 and 1.
 class Lfo {
  public:
-  Lfo();
+  // Each `which` has random levels of its own.
+  explicit Lfo(int which);
+  Lfo() : Lfo(0) {}
 
   // The next sample. `smoothing` is how much of a jump to cover in each, so that
   // no shape clicks.
@@ -64,18 +66,19 @@ class Lfo {
   using Levels = std::array<float, 5>;
 
   // The levels random holds in a cycle of the song, the three before it and the next.
-  static Levels SongsLevels(std::int64_t cycle);
+  Levels SongsLevels(std::int64_t cycle) const;
   static float Swing(LfoShape shape, float phase, const Levels& levels);
   float Draw();
   void Advance();
 
+  std::int64_t apart_;      // From where another finds its levels for a song.
   double phase_ = 0.0;      // A float loses time at slow rates.
   std::int64_t cycle_ = 0;  // Since the start of the song.
   std::optional<double> synced_hz_;
-  std::minstd_rand random_{1'000'000'007};  // A small seed starts with small numbers.
-  Levels levels_;                           // Of this cycle, and those round it.
-  float last_ = 0.0f;                       // Where the shape was, jumps and all.
-  float behind_ = 0.0f;                     // Left to cover since it jumped.
+  std::minstd_rand random_;
+  Levels levels_;        // Of this cycle, and those round it.
+  float last_ = 0.0f;    // Where the shape was, jumps and all.
+  float behind_ = 0.0f;  // Left to cover since it jumped.
 };
 
 }  // namespace audio

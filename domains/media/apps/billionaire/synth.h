@@ -132,7 +132,7 @@ class Synth {
   float bend_semitones_ = 0.0f;
   float sample_rate_ = 44100.0f;
   float smoothing_ = 1.0f;
-  std::array<audio::Lfo, kSources.size()> lfos_;
+  std::array<audio::Lfo, kSources.size()> lfos_{audio::Lfo(0), audio::Lfo(1)};
   bool struck_ = false;  // A note, since the last sample.
   bool quiet_ = true;    // Whether the last sample had no notes in it.
   Controls controls_;

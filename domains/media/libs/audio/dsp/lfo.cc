@@ -70,15 +70,18 @@ float Lfo::Swing(LfoShape shape, float phase, const Levels& levels) {
   return 0.0f;
 }
 
-Lfo::Lfo() : levels_{SongsLevels(0)} {
+Lfo::Lfo(int which)
+    : apart_(std::int64_t{which} << 40),
+      random_(1'000'000'007u + static_cast<unsigned>(which)),  // A small one starts small.
+      levels_{SongsLevels(0)} {
   levels_[3] = Draw();
   levels_[4] = Draw();
 }
 
-Lfo::Levels Lfo::SongsLevels(std::int64_t cycle) {
+Lfo::Levels Lfo::SongsLevels(std::int64_t cycle) const {
   Levels levels;
   for (size_t i = 0; i < levels.size(); ++i)
-    levels[i] = SongsLevel(cycle - 3 + static_cast<std::int64_t>(i));
+    levels[i] = SongsLevel(apart_ + cycle - 3 + static_cast<std::int64_t>(i));
   return levels;
 }
 

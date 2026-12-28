@@ -1,6 +1,7 @@
 #ifndef DOMAINS_MEDIA_APPS_BILLIONAIRE_WAVES_H
 #define DOMAINS_MEDIA_APPS_BILLIONAIRE_WAVES_H
 
+#include <algorithm>
 #include <array>
 
 #include "domains/media/apps/billionaire/patch.h"
@@ -27,6 +28,10 @@ class Waves {
     float steepest;  // How many times as steep as a sine it gets.
   };
   Part With(Wave wave, float partials) const;
+  // How many of those there can be.
+  static float Most(float partials) {
+    return std::clamp(partials, 1.0f, static_cast<float>(kMost));
+  }
 
  private:
   static constexpr int kLength = 4096;

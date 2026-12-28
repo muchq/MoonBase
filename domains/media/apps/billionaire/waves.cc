@@ -76,8 +76,9 @@ float Waves::Part::At(double cycles) const {
 
 Waves::Part Waves::With(Wave wave, float partials) const {
   const auto& tables = tables_[static_cast<size_t>(wave)];
-  const float octaves = std::log2(std::clamp(partials, 1.0f, static_cast<float>(kMost)));
-  const auto whole = static_cast<size_t>(octaves);
+  // The last come in over an octave more.
+  const float octaves = std::log2(std::clamp(partials, 1.0f, 2.0f * kMost));
+  const size_t whole = std::min(static_cast<size_t>(octaves), tables.size() - 1);
   // Never more than there is room for: what is coming in is what already fits.
   const Table& more = tables[whole];
   const Table& fewer = tables[whole > 0 ? whole - 1 : 0];
