@@ -40,7 +40,8 @@ Drag LFO, Envelope 1 or Envelope 2 onto a knob, or drag one of the marks beside 
 
 - **Every note has its own envelopes,** so each one moves its own pitch, filter or
   place in the spread. Envelope 1 always shapes the loudness too.
-- **They share one LFO,** so a chord sways together.
+- **They share one LFO,** so a chord sways together. It can keep to the song, as
+  [Moono's](../moono/README.md#routing) does.
 - Each pair of source and knob is a parameter a host can automate: 30 in all. A synth
   with many more would want a list of slots instead.
 

@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -13,6 +15,7 @@
 #include "domains/media/libs/audio/plugin/depths.h"
 #include "domains/media/libs/audio/plugin/parameters.h"
 #include "domains/media/libs/audio/routing/routing.h"
+#include "domains/media/libs/audio/testing/play_head.h"
 
 namespace audio {
 namespace {
@@ -38,6 +41,7 @@ class Toy : public Instrument {
   double getTailLengthSeconds() const override { return 0.0; }
   juce::AudioProcessorEditor* createEditor() override { return nullptr; }
   using Instrument::presets;
+  using Instrument::song;
   using Instrument::state;
 
   float sample_rate = 0.0f;
@@ -195,6 +199,50 @@ TEST_F(InstrumentTest, TheNameCanBeReadWhileAPresetLoads) {
   for (int i = 0; i < 200; ++i) toy.presets().Load({i % 2 == 0 ? "Quiet" : "Plain", true});
   done = true;
   host.join();
+}
+
+TEST_F(InstrumentTest, TheSongIsWhereTheHostSays) {
+  testing::PlayHead host;
+  toy.setPlayHead(&host);
+  host.Play(174.0, 9.5);
+  host.now->setTimeSignature(juce::AudioPlayHead::TimeSignature{6, 8});
+  Render(64);
+  EXPECT_EQ(toy.song().bpm, 174.0);
+  EXPECT_EQ(toy.song().bar, 3.0);
+  EXPECT_EQ(toy.song().position, 9.5);
+  host.now->setIsPlaying(false);
+  Render(64);
+  EXPECT_EQ(toy.song().bpm, 174.0);
+  EXPECT_EQ(toy.song().position, std::nullopt);
+}
+
+TEST_F(InstrumentTest, AHostThatSaysLittleOrNonsenseLeavesTheTempoAlone) {
+  const auto expect = [&](double bpm) {
+    Render(64);
+    EXPECT_EQ(toy.song().bpm, bpm);
+    EXPECT_EQ(toy.song().bar, 4.0);
+    EXPECT_EQ(toy.song().position, std::nullopt);
+  };
+  expect(120.0);  // No play head at all.
+  testing::PlayHead host;
+  toy.setPlayHead(&host);
+  expect(120.0);
+  host.now = juce::AudioPlayHead::PositionInfo();
+  expect(120.0);
+  host.now->setBpm(90.0);
+  expect(90.0);
+  constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
+  for (double bpm : {0.0, -5.0, 1e9, kNan}) {
+    host.Play(bpm, kNan);
+    for (const auto& time : {juce::AudioPlayHead::TimeSignature{0, 4}, {4, 0}}) {
+      host.now->setTimeSignature(time);
+      expect(90.0);
+    }
+  }
+  host.Play(90.0, 1e300);
+  expect(90.0);
+  host.now = juce::nullopt;
+  expect(90.0);
 }
 
 TEST_F(InstrumentTest, PlaysInMonoOrStereo) {

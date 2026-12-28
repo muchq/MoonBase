@@ -4,6 +4,8 @@
 #include <functional>
 #include <utility>
 
+#include "domains/media/libs/audio/dsp/song.h"
+
 namespace audio {
 namespace {
 
@@ -76,6 +78,23 @@ std::unique_ptr<Control> Editor::Pick(const char* id, int button_width,
 
 std::unique_ptr<Control> Editor::Drop(const char* id, int width, std::vector<Sketch> sketches) {
   return std::make_unique<Dropdown>(*state_.getParameter(id), width, std::move(sketches));
+}
+
+Editor::Controls Editor::Swings(const char* shape, const char* sync, const char* rate) {
+  Controls controls = Knobs({rate});
+  std::vector<Sketch> lengths;
+  for (const auto& length : kNoteLengths) lengths.push_back(Words(length.label));
+  controls.insert(controls.begin(), Drop(sync, 10 * kGrid, std::move(lengths)));
+  controls.insert(controls.begin(),
+                  Drop(shape, 14 * kGrid,
+                       {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
+                        Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}));
+  sync_ = std::make_unique<juce::ParameterAttachment>(
+      *state_.getParameter(sync), [&knob = KnobFor(rate)](float length) {
+        knob.SetUnused(juce::roundToInt(length) == 0 ? "" : "Synced");
+      });
+  sync_->sendInitialUpdate();
+  return controls;
 }
 
 Knob& Editor::KnobFor(const char* id) {

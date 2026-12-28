@@ -10,8 +10,8 @@ share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes nex
   a voice brings the levels of its own sources.
 - **`presets`**: a plug-in's built-in sounds and the player's own, a file each, and
   which one a project came from. Uses JUCE.
-- **`plugin`**: `Instrument`, the side of a synth that faces the host, and parameters
-  that read well, including one for every route. Uses JUCE.
+- **`plugin`**: `Instrument`, the side of a synth that faces the host and knows where
+  its song is, and parameters that read well, including one for every route. Uses JUCE.
 - **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards,
   source handles to drag, the preset bar, and the look they share. `ui:space` adds
   the sky, for the synths that wear it. Uses JUCE.

@@ -14,7 +14,6 @@ using audio::Cycles;
 using audio::Dropdown;
 using audio::Response;
 using audio::SourceView;
-using audio::Steps;
 using audio::Words;
 using audio::look::kGrid;
 
@@ -59,11 +58,7 @@ class Editor final : private HoldsArt, public audio::Editor {
                                      {Words("12"), Words("24"), Words("48")}),
                                 Knobs({id::kCutoff, id::kResonance, id::kKeyTrack, id::kDrive}))))),
         Titled("Output", Knobs({id::kLevel, id::kSpread, id::kStereo, id::kVelocity})));
-    AddRow(Moving(kLfo.index,
-                  With(Drop(id::kShape, 16 * kGrid,
-                            {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
-                             Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}),
-                       Knobs({id::kRate}))),
+    AddRow(Moving(kLfo.index, Swings(id::kShape, id::kSync, id::kRate)),
            Moving(kEnvelope.index, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease})),
            Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,
                                                 id::kSecondSustain, id::kSecondRelease})));

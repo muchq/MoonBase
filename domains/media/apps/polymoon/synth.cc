@@ -187,13 +187,14 @@ void Synth::Silence() {
 }
 
 Frame Synth::Next(const Patch& patch) {
-  const float lfo = lfo_.Next(patch.lfo_shape, patch.lfo_hz, sample_rate_, smoothing_);
+  float lfo = lfo_.Next(patch.lfo_shape, patch.lfo_hz, sample_rate_, smoothing_);
   if (sounding() == 0) {
     quiet_ = true;
     return {};
   }
   if (quiet_) {  // Nobody hears a knob jump.
     controls_.Snap(patch);
+    lfo = lfo_.Settle(patch.lfo_shape, sample_rate_, smoothing_);
     quiet_ = false;
   } else {
     controls_.Follow(patch, smoothing_);

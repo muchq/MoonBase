@@ -60,7 +60,7 @@ void Voice::Silence() {
 }
 
 float Voice::Next(const Patch& patch) {
-  const float lfo = lfo_.Next(patch.lfo_shape, patch.lfo_hz, sample_rate_, smoothing_);
+  float lfo = lfo_.Next(patch.lfo_shape, patch.lfo_hz, sample_rate_, smoothing_);
   if (idle()) return 0.0f;
 
   const float cutoff_log2 = std::log2(patch.cutoff_hz);
@@ -68,6 +68,7 @@ float Voice::Next(const Patch& patch) {
   const float gain = patch.level * velocity_;
   if (snap_controls_) {
     snap_controls_ = false;
+    lfo = lfo_.Settle(patch.lfo_shape, sample_rate_, smoothing_);
     tune_.Snap(patch.tune_semitones);
     pulse_width_.Snap(patch.pulse_width);
     sub_level_.Snap(patch.sub_level);

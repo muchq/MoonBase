@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/presets/presets.h"
 
 namespace audio {
@@ -46,6 +47,8 @@ class Instrument : public juce::AudioProcessor {
   const juce::AudioProcessorValueTreeState& state() const { return state_; }
   juce::AudioProcessorValueTreeState& state() { return state_; }
   Presets& presets() { return presets_; }
+  // As the block being played starts.
+  const Song& song() const { return song_; }
 
  private:
   virtual void Prepare(float sample_rate) = 0;
@@ -67,10 +70,12 @@ class Instrument : public juce::AudioProcessor {
   virtual void Bend(float semitones) = 0;
 
   void Handle(const juce::MidiMessage& message);
+  void AskTheHost();
 
   const juce::String name_;
   juce::AudioProcessorValueTreeState state_;
   Presets presets_;
+  Song song_;
 };
 
 }  // namespace audio

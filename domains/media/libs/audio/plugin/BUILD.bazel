@@ -16,6 +16,7 @@ cc_library(
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
     deps = [
+        "//domains/media/libs/audio/dsp",
         "//domains/media/libs/audio/presets",
         "@rules_juce//juce:processors",
     ],
@@ -31,6 +32,7 @@ cc_test(
     deps = [
         ":plugin",
         "//domains/media/libs/audio/routing",
+        "//domains/media/libs/audio/testing:play_head",
         "@googletest//:gtest_main",
     ],
 )

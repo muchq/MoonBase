@@ -27,7 +27,10 @@ class Processor final : public audio::Instrument {
  private:
   void Prepare(float sample_rate) override { synth_.Prepare(sample_rate); }
   void Silence() override { synth_.Silence(); }
-  void StartBlock() override { patch_ = reader_.Read(); }
+  void StartBlock() override {
+    patch_ = reader_.Read();
+    synth_.Follow(song(), patch_.lfo_sync);
+  }
   void Render(float* out, int samples) override {
     std::generate_n(out, samples, [&] {
       const Frame frame = synth_.Next(patch_);

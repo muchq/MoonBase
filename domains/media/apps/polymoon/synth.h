@@ -11,6 +11,7 @@
 #include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
+#include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/dsp/stereo.h"
 #include "domains/media/libs/audio/routing/routing.h"
 
@@ -80,6 +81,8 @@ class Synth {
   void ReleaseAll();
   void Silence();
   void Bend(float semitones) { bend_semitones_ = semitones; }
+  // Call as each block starts, for an LFO that keeps to the song.
+  void Follow(const audio::Song& song, int lfo_sync) { lfo_.Follow(song, lfo_sync); }
 
   // The next sample, always within +/- 1 on each side.
   Frame Next(const Patch& patch);

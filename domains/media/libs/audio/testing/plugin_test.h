@@ -7,6 +7,8 @@
 #include <memory>
 #include <stdexcept>
 
+#include "domains/media/libs/audio/testing/play_head.h"
+
 namespace audio::testing {
 
 inline constexpr int kRate = 48000;

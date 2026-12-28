@@ -87,8 +87,8 @@ TEST_F(EditorTest, TheWidthIsGrayUntilEitherOscillatorIsAPulse) {
 }
 
 TEST_F(EditorTest, EveryChoiceIsADropdown) {
-  EXPECT_EQ(Dropdowns(),
-            (std::vector<juce::String>{"wave", "wave_2", "filter_type", "filter_slope", "shape"}));
+  EXPECT_EQ(Dropdowns(), (std::vector<juce::String>{"wave", "wave_2", "filter_type", "filter_slope",
+                                                    "shape", "sync"}));
 }
 
 TEST_F(EditorTest, CardsLineUpInColumns) {
@@ -152,6 +152,8 @@ TEST_F(EditorTest, Pictures) {
   DragSource("Envelope 1", Find("level_2"));
   DragSource("Envelope 2", Find("spread"));
   Parameter("stereo").setValueNotifyingHost(0.4f);
+  auto& sync = dynamic_cast<juce::AudioParameterChoice&>(Parameter("sync"));
+  sync = sync.choices.indexOf("1/8 dotted");
   save("chord.png");
 }
 

@@ -78,6 +78,7 @@ def synth_plugin(name, plugin_code, srcs, hdrs = [], deps = []):
         linkstatic = True,
         target_compatible_with = ["@platforms//os:linux"],
         deps = [
+            _TESTING + "play_head",
             ":%s_processor" % name,
             "@googletest//:gtest_main",
         ],

@@ -21,7 +21,10 @@ class Processor final : public audio::Instrument {
  private:
   void Prepare(float sample_rate) override { voice_.Prepare(sample_rate); }
   void Silence() override { voice_.Silence(); }
-  void StartBlock() override { patch_ = reader_.Read(); }
+  void StartBlock() override {
+    patch_ = reader_.Read();
+    voice_.Follow(song(), patch_.lfo_sync);
+  }
   void Render(float* out, int samples) override {
     for (int i = 0; i < samples; ++i) out[i] = voice_.Next(patch_);
     moons_.phase.store(voice_.lfo_phase(), std::memory_order_relaxed);
