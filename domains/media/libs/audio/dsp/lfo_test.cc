@@ -158,6 +158,15 @@ TEST_F(LfoTest, PerlinTurnsBetweenCyclesToo) {
   EXPECT_GT(turns, 250);
 }
 
+// One layer of the noise is, which would sound like a pulse.
+TEST_F(LfoTest, PerlinIsNotBackAtZeroEachCycle) {
+  shape = LfoShape::kPerlin;
+  const auto out = Cycles(200);
+  float sum = 0.0f;
+  for (size_t cycle = 1; cycle < 200; ++cycle) sum += std::abs(out[cycle * kCycle]);
+  EXPECT_GT(sum / 199.0f, 0.2f);
+}
+
 TEST_F(LfoTest, AWalkStaysNearerItsLastLevelThanChanceWould) {
   const auto step = [&](LfoShape wanted) {
     shape = wanted;
