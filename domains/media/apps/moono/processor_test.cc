@@ -105,10 +105,12 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
       ids.joinIntoString(" "),
       "wave tune width sub_shape sub_octave sub_level glide glide_mode "
       "filter_type filter_slope cutoff resonance filter_key_track filter_drive rate shape sync "
-      "attack decay sustain release retrigger level "
+      "attack decay sustain release attack_2 decay_2 sustain_2 release_2 retrigger level "
       "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level lfo_sub_level "
       "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level "
-      "envelope_sub_level");
+      "envelope_sub_level "
+      "envelope_2_tune envelope_2_width envelope_2_cutoff envelope_2_resonance envelope_2_level "
+      "envelope_2_sub_level");
 }
 
 // An Audio Unit numbers its parameters in the order of their versions, so one
@@ -117,7 +119,8 @@ TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
     const bool later = id.contains("sub_") || id == "glide_mode";
-    const int version = id == "retrigger"          ? 6
+    const int version = id.contains("_2")          ? 7
+                        : id == "retrigger"        ? 6
                         : id == "sync"             ? 5
                         : id.startsWith("filter_") ? 4
                         : id == "shape"            ? 3
@@ -132,9 +135,29 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   plugin->getStateInformation(saved);
   const auto xml =
       juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
-  for (const char* id : {"sub_shape", "sub_octave", "sub_level", "glide_mode", "lfo_sub_level",
-                         "envelope_sub_level", "shape", "sync", "filter_type", "filter_slope",
-                         "filter_key_track", "filter_drive", "retrigger"}) {
+  for (const char* id : {"sub_shape",
+                         "sub_octave",
+                         "sub_level",
+                         "glide_mode",
+                         "lfo_sub_level",
+                         "envelope_sub_level",
+                         "shape",
+                         "sync",
+                         "filter_type",
+                         "filter_slope",
+                         "filter_key_track",
+                         "filter_drive",
+                         "retrigger",
+                         "attack_2",
+                         "decay_2",
+                         "sustain_2",
+                         "release_2",
+                         "envelope_2_tune",
+                         "envelope_2_width",
+                         "envelope_2_cutoff",
+                         "envelope_2_resonance",
+                         "envelope_2_level",
+                         "envelope_2_sub_level"}) {
     auto* parameter = xml->getChildByAttribute("id", id);
     ASSERT_NE(parameter, nullptr) << id;
     xml->removeChildElement(parameter, true);
@@ -145,6 +168,8 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   EXPECT_EQ(Parameter("sub_level").getCurrentValueAsText(), "0%");
   EXPECT_EQ(Parameter("lfo_sub_level").getCurrentValueAsText(), "0%");
   EXPECT_EQ(Parameter("envelope_sub_level").getCurrentValueAsText(), "0%");
+  for (const Route& route : kRoutes)
+    EXPECT_EQ(Parameter(route.ids[kSecondEnvelope.index]).getValue(), 0.5f) << route.id;
   EXPECT_EQ(Parameter("glide_mode").getCurrentValueAsText(), "Legato");
   EXPECT_EQ(Parameter("shape").getCurrentValueAsText(), "Triangle");
   EXPECT_EQ(Parameter("sync").getCurrentValueAsText(), "Off");
@@ -214,6 +239,10 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   set(id::kDecay, 0.5f);
   set(id::kSustain, 0.6f);
   set(id::kRelease, 0.7f);
+  set(id::kSecondAttack, 0.8f);
+  set(id::kSecondDecay, 0.9f);
+  set(id::kSecondSustain, 0.15f);
+  set(id::kSecondRelease, 1.1f);
   set(id::kLevel, -20);
   float depth = 0.0f;
   for (const Source& source : kSources)
@@ -252,6 +281,16 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   EXPECT_NEAR(patch.decay_s, 0.5f, 1e-3f);
   EXPECT_NEAR(patch.sustain, 0.6f, 1e-3f);
   EXPECT_NEAR(patch.release_s, 0.7f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.tune_semitones, 0.39f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.pulse_width, 0.42f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.cutoff_octaves, 0.45f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.resonance, 0.48f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.level_db, 0.51f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.sub_level, 0.54f, 1e-3f);
+  EXPECT_NEAR(patch.second.attack_s, 0.8f, 1e-3f);
+  EXPECT_NEAR(patch.second.decay_s, 0.9f, 1e-3f);
+  EXPECT_NEAR(patch.second.sustain, 0.15f, 1e-3f);
+  EXPECT_NEAR(patch.second.release_s, 1.1f, 1e-3f);
   EXPECT_NEAR(patch.level, 0.1f, 1e-3f);
 }
 

@@ -33,6 +33,7 @@ void Voice::NoteOn(int note, float velocity, bool glide, bool retrigger) {
     cut_ = last_;
     since_cut_ = 0.0f;
     envelope_.Reset();
+    second_envelope_.Reset();
     oscillator_.Reset();
     sub_.Reset();
     filter_.Reset();
@@ -40,12 +41,14 @@ void Voice::NoteOn(int note, float velocity, bool glide, bool retrigger) {
     snap_controls_ = true;
   }
   envelope_.Gate(true);
+  second_envelope_.Gate(true);
 }
 
 void Voice::NoteOff(int note) {
   if (!held_.Release(note)) return;
   if (held_.empty()) {
     envelope_.Gate(false);
+    second_envelope_.Gate(false);
   } else {
     GlideTo(held_.top());
   }
@@ -54,6 +57,7 @@ void Voice::NoteOff(int note) {
 void Voice::ReleaseAll() {
   held_.Clear();
   envelope_.Gate(false);
+  second_envelope_.Gate(false);
 }
 
 void Voice::Silence() {
@@ -86,7 +90,8 @@ float Voice::Next(const Patch& patch) {
 
   const float envelope =
       envelope_.Next({patch.attack_s, patch.decay_s, patch.sustain, patch.release_s}, sample_rate_);
-  const std::array levels{lfo, envelope};  // In the order of kSources.
+  // In the order of kSources.
+  const std::array levels{lfo, envelope, second_envelope_.Next(patch.second, sample_rate_)};
   modulation_.Follow(patch, smoothing_);
   const auto moved = [&](float Depths::*depth) { return modulation_.Of(depth, levels); };
 

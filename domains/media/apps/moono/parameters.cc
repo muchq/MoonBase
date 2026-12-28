@@ -9,6 +9,8 @@ namespace {
 // The sub's shapes, in the order of its choices.
 constexpr std::array kSubWaves{Wave::kPulse, Wave::kTriangle, Wave::kSine};
 
+using Stages = std::array<const char*, 4>;  // Attack, decay, sustain and release.
+
 const audio::Unit& DepthUnit(const Route& route) {
   if (route.depth == &Depths::tune_semitones) return audio::kSemitones;
   if (route.depth == &Depths::cutoff_octaves) return audio::kOctaves;
@@ -53,15 +55,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
                     {"Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"},
                     static_cast<int>(initial.lfo_shape), 3),
       audio::Sync(id::kSync, initial.lfo_sync, 5),
-      audio::Float(id::kAttack, "Attack", {0.001f, 5.0f, 0.2f}, initial.attack_s, audio::kSeconds),
-      audio::Float(id::kDecay, "Decay", {0.005f, 5.0f, 0.4f}, initial.decay_s, audio::kSeconds),
-      audio::Float(id::kSustain, "Sustain", {0.0f, 1.0f, 0.5f}, initial.sustain, audio::kPercent),
-      audio::Float(id::kRelease, "Release", {0.005f, 5.0f, 0.4f}, initial.release_s,
-                   audio::kSeconds),
-      audio::Choice(id::kRetrigger, "Retrigger", {"Off", "On"}, initial.retrigger, 6),
-      audio::Float(id::kLevel, "Level", {audio::kSilentDb, 0.0f, -12.0f},
-                   juce::Decibels::gainToDecibels(initial.level), audio::kDecibels),
   };
+  const auto add = [&](const juce::String& name, const Stages& ids,
+                       const audio::Envelope::Settings& settings, int version) {
+    layout.add(audio::Float(ids[0], name + " Attack", {0.001f, 5.0f, 0.2f}, settings.attack_s,
+                            audio::kSeconds, version),
+               audio::Float(ids[1], name + " Decay", {0.005f, 5.0f, 0.4f}, settings.decay_s,
+                            audio::kSeconds, version),
+               audio::Float(ids[2], name + " Sustain", {0.0f, 1.0f, 0.5f}, settings.sustain,
+                            audio::kPercent, version),
+               audio::Float(ids[3], name + " Release", {0.005f, 5.0f, 0.4f}, settings.release_s,
+                            audio::kSeconds, version));
+  };
+  add(kEnvelope.name, {id::kAttack, id::kDecay, id::kSustain, id::kRelease},
+      {initial.attack_s, initial.decay_s, initial.sustain, initial.release_s}, 1);
+  add(kSecondEnvelope.name,
+      {id::kSecondAttack, id::kSecondDecay, id::kSecondSustain, id::kSecondRelease}, initial.second,
+      kSecondEnvelope.version);
+  layout.add(audio::Choice(id::kRetrigger, "Retrigger", {"Off", "On"}, initial.retrigger, 6),
+             audio::Float(id::kLevel, "Level", {audio::kSilentDb, 0.0f, -12.0f},
+                          juce::Decibels::gainToDecibels(initial.level), audio::kDecibels));
   audio::AddDepths<kSources, kRoutes>(layout, initial, DepthUnit);
   return layout;
 }
@@ -90,6 +103,12 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
                  {state.getRawParameterValue(id::kSustain), &Patch::sustain},
                  {state.getRawParameterValue(id::kRelease), &Patch::release_s},
                  {state.getRawParameterValue(id::kRate), &Patch::lfo_hz}}},
+      second_{
+          {{state.getRawParameterValue(id::kSecondAttack), &audio::Envelope::Settings::attack_s},
+           {state.getRawParameterValue(id::kSecondDecay), &audio::Envelope::Settings::decay_s},
+           {state.getRawParameterValue(id::kSecondSustain), &audio::Envelope::Settings::sustain},
+           {state.getRawParameterValue(id::kSecondRelease),
+            &audio::Envelope::Settings::release_s}}},
       depths_(state) {}
 
 Patch PatchReader::Read() const {
@@ -105,6 +124,7 @@ Patch PatchReader::Read() const {
               .lfo_shape = static_cast<LfoShape>(choice(shape_)),
               .lfo_sync = choice(sync_)};
   for (const auto& [value, control] : controls_) patch.*control = value->load();
+  for (const auto& [value, stage] : second_) patch.second.*stage = value->load();
   depths_.Read(patch);
   return patch;
 }

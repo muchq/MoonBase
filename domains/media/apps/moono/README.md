@@ -28,7 +28,8 @@ separate plug-in, so it won't open Monosynth's instances or their automation.
 
 ## Sound
 
-Saw, pulse or triangle, and a sub oscillator, into a filter, into an envelope.
+Saw, pulse or triangle, and a sub oscillator, into a filter, into an envelope for
+loudness. A second envelope is there for the filter or anything else.
 
 - The newest held note plays. Releasing it returns to the one before.
 - The sub is a square, triangle or sine, one or two octaves down. It starts at 0%.
@@ -39,7 +40,7 @@ Saw, pulse or triangle, and a sub oscillator, into a filter, into an envelope.
   bright as the next.
 - Drive pushes the filter's output into soft clipping, by up to 24 dB. It gets louder
   as well as thicker.
-- Overlapping notes are legato: the pitch glides and the envelope carries on.
+- Overlapping notes are legato: the pitch glides and the envelopes carry on.
 - Retrigger starts every key pressed afresh, oscillator and all, even while another
   sounds. A line of short notes then has the same attack on each, as in Psy Bass. The
   LFO runs on, so sync it if it moves anything.
@@ -49,12 +50,12 @@ Saw, pulse or triangle, and a sub oscillator, into a filter, into an envelope.
 
 ### Routing
 
-The LFO and the envelope can each move Tune, Pulse Width, Cutoff, Resonance, Level and
-the sub's Level, any number at once, whatever the wave.
+The LFO and the two envelopes can each move Tune, Pulse Width, Cutoff, Resonance, Level
+and the sub's Level, any number at once, whatever the wave.
 
-- **Route:** drag **LFO** or **Envelope** onto a knob.
-- **Set how far:** drag the small mark beside the knob, round for the LFO and a
-  triangle for the envelope. Below zero it moves the other way, and the mark is
+- **Route:** drag **LFO**, **Envelope 1** or **Envelope 2** onto a knob.
+- **Set how far:** drag the small mark beside the knob, round for the LFO, a
+  triangle for Envelope 1 and a diamond for Envelope 2. Below zero it moves the other way, and the mark is
   underlined.
 - **Unroute:** double-click the mark.
 
@@ -62,8 +63,9 @@ The line at the bottom of the window says the same as you go. Pulse Width only m
 the pulse, so on the other waves it is gray and reads "Pulse only".
 
 The arcs inside a knob show the range each source covers. The LFO swings both ways
-from the knob, and the envelope moves it one way. The envelope always shapes the
-loudness too. Every control and depth is a host parameter, so it can be automated.
+from the knob, and an envelope moves it one way. Envelope 1 always shapes the loudness
+too. Envelope 2 starts unrouted. Drag it onto Cutoff to pluck the filter while the note
+holds, as in Tech Bass. Every control and depth is a host parameter, so it can be automated.
 
 The LFO is a triangle, square, rising saw, falling saw, or sample and hold, which
 picks a random level each cycle. The levels come in the same order each time Moono
@@ -116,9 +118,9 @@ sources' in [`space.h`](../../libs/audio/ui/space.h).
 `editor_test.cc` and the shared `editor_checks.cc` enforce the rules marked ✓.
 
 - ✓ **Blue is what the player set.** Violet and a round mark are the LFO, rust and a
-  triangle the envelope.
+  triangle Envelope 1, teal and a diamond Envelope 2.
 - **The picture is the sound.** The mist is the filter's response, the bank behind it
-  sketches the envelope, the planet climbs with resonance, and its moon goes round
+  sketches Envelope 1, the planet climbs with resonance, and its moon goes round
   with the LFO.
 - ✓ **One light**, from the upper left, as on the planet. Raised things move or
   press, sunken ones hold something. `libs/audio/ui/surface.cc` shades them all in

@@ -13,6 +13,8 @@ class Envelope {
     float decay_s;
     float sustain;  // 0..1
     float release_s;
+
+    bool operator==(const Settings&) const = default;
   };
 
   void Reset();
