@@ -14,8 +14,12 @@ constexpr audio::Unit kPitch = {[](float hz, int) { return PitchName(hz); },
 
 juce::String PitchName(float hz) {
   const juce::String text(hz, 1);
-  const int note = juce::roundToInt(69.0f + 12.0f * std::log2(text.getFloatValue() / 440.0f));
-  return text + " Hz " + juce::MidiMessage::getMidiNoteName(note, true, false, 3);
+  const float exact = 69.0f + 12.0f * std::log2(text.getFloatValue() / 440.0f);
+  const int note = juce::roundToInt(exact);
+  const float off = exact - static_cast<float>(note);
+  // As near as a tenth of a hertz can say, for the lowest notes.
+  const char* const side = off > 0.05f ? " +" : off < -0.05f ? " -" : "";
+  return text + " Hz " + juce::MidiMessage::getMidiNoteName(note, true, false, 3) + side;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
@@ -34,9 +38,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
                      initial.tail_semitones, audio::kSemitones),
       audio::Choice(id::kKeyTrack, "Key Track", {"Off", "On"}, initial.key_track),
       // This and the other choices are in the order of their enums.
-      audio::Choice(id::kOvertones, "Overtones", {"Triangle", "Square", "Saw"},
+      audio::Choice(id::kHarmonicsType, "Harmonics Type", {"Triangle", "Square", "Saw"},
                     static_cast<int>(initial.overtones)),
-      audio::Float(id::kHarmonics, "Harmonics", kShare, initial.harmonics, audio::kPercent),
+      audio::Float(id::kHarmonics, "Harmonics Level", kShare, initial.harmonics, audio::kPercent),
       audio::Float(id::kAttack, "Attack", {0.0f, 0.1f, 0.02f}, initial.attack_s, audio::kSeconds),
       audio::Float(id::kHold, "Hold", {0.0f, 0.5f, 0.1f}, initial.hold_s, audio::kSeconds),
       audio::Float(id::kDecay, "Decay", {0.02f, 3.0f, 0.4f}, initial.decay_s, audio::kSeconds),
@@ -59,7 +63,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
 
 PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
     : key_track_(state.getRawParameterValue(id::kKeyTrack)),
-      overtones_(state.getRawParameterValue(id::kOvertones)),
+      overtones_(state.getRawParameterValue(id::kHarmonicsType)),
       click_type_(state.getRawParameterValue(id::kClickType)),
       drive_type_(state.getRawParameterValue(id::kDriveType)) {
   for (size_t i = 0; i < kDials.size(); ++i) dials_[i] = state.getRawParameterValue(kDials[i].id);

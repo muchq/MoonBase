@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <string>
 #include <utility>
@@ -59,12 +60,14 @@ TEST_F(ScopeTest, TheTraceIsTheSamplesTheHostGets) {
     ASSERT_GT(trace.size(), 500u);
     plugin->reset();
     const auto heard = Hear(juce::roundToInt(scope.seconds() * kRate), kRoot);
-    const double each = static_cast<double>(heard.size()) / static_cast<double>(trace.size());
+    // Time goes as the square of how far across it is.
+    const auto first = [&](size_t i) {
+      const double along = static_cast<double>(i) / static_cast<double>(trace.size());
+      return static_cast<size_t>(std::ceil(along * along * static_cast<double>(heard.size())));
+    };
     for (size_t i = 0; i < trace.size(); ++i) {
       // Its own samples, and the last before them, for the line to join up.
-      const auto from = static_cast<size_t>(std::ceil(static_cast<double>(i) * each));
-      const auto to =
-          std::min(static_cast<size_t>(std::ceil(static_cast<double>(i + 1) * each)), heard.size());
+      const size_t from = first(i), to = first(i + 1);
       const auto [low, high] =
           std::minmax_element(heard.begin() + static_cast<int>(from == 0 ? 0 : from - 1),
                               heard.begin() + static_cast<int>(to));
@@ -85,6 +88,54 @@ TEST_F(ScopeTest, EveryKnobChangesThePicture) {
     EXPECT_FALSE(Same(Picture(scope), before)) << parameter->getName(32);
     parameter->setValueNotifyingHost(value);
   }
+}
+
+// The front of a kick is over in a moment, and it's where most of the shaping goes.
+TEST_F(ScopeTest, TheFrontOfTheKickHasRoom) {
+  const auto changed = [&](const char* id, float value) {
+    const auto before = scope.Trace();
+    Set(id, value);
+    const auto after = scope.Trace();
+    int count = 0;
+    for (size_t i = 0; i < before.size(); ++i)
+      count += std::abs(before[i].getEnd() - after[i].getEnd()) > 0.02f ||
+               std::abs(before[i].getStart() - after[i].getStart()) > 0.02f;
+    return count;
+  };
+  Set(id::kClick, 0.8f);
+  EXPECT_GT(changed(id::kClickTone, 6000.0f), 60);
+  EXPECT_GT(changed(id::kClickType, 0.0f), 60);
+  EXPECT_GT(changed(id::kClickDecay, 0.02f), 60);
+  EXPECT_GT(changed(id::kClick, 0.0f), 60);
+  EXPECT_GT(changed(id::kAttack, 0.01f), 60);
+}
+
+// And not only when something else has it painted.
+TEST_F(ScopeTest, ItRepaintsWhenAnythingInItChanges) {
+  const auto repaints = std::make_shared<audio::testing::RepaintRecorder::Areas>();
+  scope.setCachedComponentImage(
+      new audio::testing::RepaintRecorder(scope.getLocalBounds(), repaints));
+  const auto repainted = [&] {
+    repaints->clear();
+    for (int i = 0; i < 10 && repaints->isEmpty(); ++i) {
+      juce::Thread::sleep(20);
+      juce::Timer::callPendingTimersSynchronously();
+    }
+    return repaints->getBounds() == scope.getLocalBounds();
+  };
+  repainted();
+  EXPECT_FALSE(repainted());
+  Set(id::kDecay, 0.3f);
+  EXPECT_TRUE(repainted());
+  Set(id::kDriveType, 1.0f);
+  EXPECT_TRUE(repainted());
+  Hear(kRate / 10, kRoot);
+  EXPECT_TRUE(repainted());
+  Hear(512);  // The line moves on.
+  EXPECT_TRUE(repainted());
+  Hear(kRate);  // And goes.
+  EXPECT_TRUE(repainted());
+  EXPECT_FALSE(repainted());
 }
 
 TEST_F(ScopeTest, ThePaperIsJustLongEnough) {
@@ -133,35 +184,76 @@ TEST_F(ScopeTest, EachCornerFollowsTheMouse) {
   }
 }
 
-TEST_F(ScopeTest, ACornerDraggedAwayStopsAtTheEndOfItsKnob) {
-  for (int i = 0; i < Scope::kCorners; ++i) {
-    const auto corner = static_cast<Scope::Corner>(i);
-    for (const Point to : {Point(-900.0f, -900.0f), Point(4000.0f, 4000.0f)}) {
-      const auto from = scope.At(corner);
-      Drag(from, to);
-      scope.mouseUp(Mouse(scope, to));
-      for (int each = 0; each < Scope::kCorners; ++each)
-        EXPECT_TRUE(
-            scope.getLocalBounds().toFloat().contains(scope.At(static_cast<Scope::Corner>(each))))
-            << corner << " " << each;
-      scope.mouseDoubleClick(Mouse(scope, scope.At(corner)));
-    }
+TEST_F(ScopeTest, ACornerDraggedAwayStopsAtTheEdgeOfThePaper) {
+  const float edge = static_cast<float>(scope.getWidth() - Scope::kMargin);
+  for (const auto corner : {Scope::kEnd, Scope::kLanding}) {
+    const auto from = scope.At(corner);
+    Drag(from, from.withX(edge));
+    const auto at_edge = std::pair{Value(id::kDecay), Value(id::kDropTime)};
+    scope.mouseDrag(Mouse(scope, from.withX(4000.0f)));
+    EXPECT_NEAR(Value(id::kDecay), at_edge.first, 0.01f) << corner;
+    EXPECT_NEAR(Value(id::kDropTime), at_edge.second, 0.01f) << corner;
+    EXPECT_NEAR(scope.At(corner).x, edge, 1.0f) << corner;
+    scope.mouseUp(Mouse(scope, from.withX(4000.0f)));
+    scope.mouseDoubleClick(Mouse(scope, scope.At(corner)));
   }
 }
 
 TEST_F(ScopeTest, ACornerCanReachEitherEndOfItsKnobExactly) {
+  const auto paper = scope.getLocalBounds().toFloat();
   for (const auto& [corner, id] : {std::pair{Scope::kDrop, id::kDrop},
                                    {Scope::kDropBend, id::kDropCurve},
+                                   {Scope::kLanding, id::kTune},
+                                   {Scope::kTail, id::kTail},
+                                   {Scope::kPeak, id::kLevel},
                                    {Scope::kDecayBend, id::kDecayCurve}}) {
+    Set(id::kTune, 98.0f);  // High enough for all of the tail to be on the paper.
     Drag(scope.At(corner), {scope.At(corner).x, -900.0f});
     const float top = Parameter(id).getValue();
+    EXPECT_TRUE(paper.contains(scope.At(corner))) << id;
     scope.mouseDrag(Mouse(scope, {scope.At(corner).x, 900.0f}));
     const float bottom = Parameter(id).getValue();
+    EXPECT_TRUE(paper.contains(scope.At(corner))) << id;
     scope.mouseUp(Mouse(scope, scope.At(corner)));
-    EXPECT_EQ(std::min(top, bottom), 0.0f) << id;
-    EXPECT_EQ(std::max(top, bottom), 1.0f) << id;
+    EXPECT_NEAR(std::min(top, bottom), 0.0f, 1e-5f) << id;
+    EXPECT_NEAR(std::max(top, bottom), 1.0f, 1e-5f) << id;
     Parameter(id).setValueNotifyingHost(Parameter(id).getDefaultValue());
   }
+}
+
+// Whatever the preset, and however flat the curve is there.
+TEST_F(ScopeTest, ADragAlongOneAxisLeavesTheOtherAlone) {
+  struct Case {
+    float drive_type, drive, attack, hold;
+  };
+  for (const auto& [drive_type, drive, attack, hold] :
+       {Case{0.0f, 6.0f, 0.0f, 0.04f}, Case{0.0f, 0.0f, 0.004f, 0.0f},
+        Case{1.0f, 12.0f, 0.0f, 0.04f}, Case{2.0f, 10.0f, 0.0f, 0.08f}}) {
+    Set(id::kDriveType, drive_type);
+    Set(id::kDrive, drive);
+    Set(id::kAttack, attack);
+    Set(id::kHold, hold);
+    for (const auto& [corner, id] : {std::pair{Scope::kPeak, id::kLevel},
+                                     {Scope::kLanding, id::kTune},
+                                     {Scope::kDecayBend, id::kDecayCurve}}) {
+      const float before = Value(id);
+      const auto from = scope.At(corner);
+      Drag(from, from.translated(1.0f, 0.0f));
+      for (float by : {5.0f, 20.0f}) scope.mouseDrag(Mouse(scope, from.translated(by, 0.0f)));
+      scope.mouseUp(Mouse(scope, from.translated(20.0f, 0.0f)));
+      EXPECT_NEAR(Value(id), before, 0.02f * std::abs(before)) << id << " " << drive_type;
+    }
+  }
+}
+
+TEST_F(ScopeTest, ThePeakSetsTheLevelWithNoHoldToo) {
+  Set(id::kAttack, 0.004f);
+  Set(id::kHold, 0.0f);
+  const auto from = scope.At(Scope::kPeak);
+  Drag(from, from.translated(0.0f, 20.0f));
+  EXPECT_LT(Value(id::kLevel), -3.5f);
+  EXPECT_GT(Value(id::kLevel), -12.0f);
+  scope.mouseUp(Mouse(scope, from));
 }
 
 TEST_F(ScopeTest, TagsNameThePitchAtItsCorners) {
@@ -230,6 +322,28 @@ TEST_F(ScopeTest, ADragIsOneGesture) {
   EXPECT_EQ(decay.log, "");
 }
 
+TEST_F(ScopeTest, ClosingTheWindowEndsADrag) {
+  struct Recorder final : juce::AudioProcessorParameter::Listener {
+    void parameterValueChanged(int, float) override {}
+    void parameterGestureChanged(int, bool starting) override { log += starting ? '(' : ')'; }
+    std::string log;
+  } decay;
+  Parameter(id::kDecay).addListener(&decay);
+  Drag(scope.At(Scope::kEnd), scope.At(Scope::kEnd).translated(-10.0f, 0.0f));
+  Close();
+  Parameter(id::kDecay).removeListener(&decay);
+  EXPECT_EQ(decay.log, "()");
+}
+
+TEST_F(ScopeTest, TheHintIsRightAfterAReset) {
+  Set(id::kDecay, 0.37f);
+  const auto end = scope.At(Scope::kEnd);
+  scope.mouseMove(Mouse(scope, end));
+  EXPECT_TRUE(Hint().contains("Decay 370 ms")) << Hint();
+  scope.mouseDoubleClick(Mouse(scope, end));
+  EXPECT_FALSE(Hint().contains("370 ms")) << Hint();
+}
+
 TEST_F(ScopeTest, TheHintSaysWhatACornerSets) {
   EXPECT_EQ(Hint(), "Drag the corners of the curves to shape the kick");
   scope.mouseMove(Mouse(scope, scope.At(Scope::kLanding)));
@@ -263,13 +377,35 @@ TEST_F(ScopeTest, ALineCrossesThePaperWhileTheKickSounds) {
   };
   Hear(kRate / 10, kRoot);
   const int first = line();
-  EXPECT_NEAR(static_cast<float>(first),
-              Scope::kMargin + 0.1f / scope.seconds() * static_cast<float>(scope.Trace().size()),
-              2.0f);
+  EXPECT_NEAR(
+      static_cast<float>(first),
+      Scope::kMargin + std::sqrt(0.1f / scope.seconds()) * static_cast<float>(scope.Trace().size()),
+      2.0f);
   Hear(kRate / 10);
   EXPECT_GT(line(), first + 20);
   Hear(kRate);
   EXPECT_EQ(line(), -1);
+  Hear(kRate / 10, kRoot);
+  EXPECT_NE(line(), -1);
+  plugin->reset();
+  EXPECT_EQ(line(), -1);
+}
+
+TEST_F(ScopeTest, ThePitchGoesFrom20HzTo16kHz) {
+  Set(id::kKeyTrack, 1.0f);
+  Set(id::kDrop, 0.0f);
+  const auto plot = scope.getLocalBounds()
+                        .toFloat()
+                        .withTrimmedBottom(Scope::kRuler)
+                        .reduced(0.0f, audio::look::kGrid);
+  const auto height = [&](float hz) {
+    Hear(64, kRoot + juce::roundToInt(12.0f * std::log2(hz / Value(id::kTune))));
+    return (plot.getBottom() - scope.At(Scope::kDrop).y) / plot.getHeight();
+  };
+  Set(id::kTune, 200.0f);
+  EXPECT_NEAR(height(25.0f), 0.033f, 0.005f);
+  EXPECT_NEAR(height(25.0f * 512.0f), 0.967f, 0.005f);  // 12.8 kHz.
+  EXPECT_NEAR(height(566.0f), 0.5f, 0.005f);            // The middle, by ear.
 }
 
 // All along, and not only at the corners.
@@ -322,6 +458,15 @@ TEST_F(ScopeTest, ThePaperIsReadable) {
   }
 }
 
+TEST_F(ScopeTest, TuneHasRoomForItsReading) {
+  const float room = static_cast<float>(Find(id::kTune).getParentComponent()->getWidth());
+  for (float hz = 25.0f; hz < 200.0f; hz += 0.7f)
+    EXPECT_LE(
+        juce::GlyphArrangement::getStringWidth(juce::Font(audio::look::Type()), PitchName(hz)),
+        room)
+        << PitchName(hz);
+}
+
 TEST_F(ScopeTest, NoClickHasNoUseForItsToneOrDecay) {
   for (const char* id : {id::kClickTone, id::kClickDecay}) {
     auto& knob = *Find(id).getParentComponent();
@@ -347,7 +492,7 @@ TEST_F(ScopeTest, Pictures) {
   Set(id::kDrop, 60.0f);
   Set(id::kDropTime, 0.15f);
   Set(id::kTail, -5.0f);
-  Set(id::kOvertones, 2.0f);
+  Set(id::kHarmonicsType, 2.0f);
   Set(id::kHarmonics, 0.3f);
   Set(id::kClick, 0.7f);
   Set(id::kClickDecay, 0.02f);

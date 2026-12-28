@@ -19,7 +19,7 @@ inline constexpr char kDropTime[] = "drop_time";
 inline constexpr char kDropCurve[] = "drop_curve";
 inline constexpr char kTail[] = "tail";
 inline constexpr char kKeyTrack[] = "key_track";
-inline constexpr char kOvertones[] = "overtones";
+inline constexpr char kHarmonicsType[] = "harmonics_type";
 inline constexpr char kHarmonics[] = "harmonics";
 inline constexpr char kAttack[] = "attack";
 inline constexpr char kHold[] = "hold";
@@ -50,7 +50,7 @@ inline constexpr std::array kDials{
     Dial{id::kClickDecay, &Patch::click_s},  Dial{id::kDrive, &Patch::drive_db},
     Dial{id::kVelocity, &Patch::velocity},   Dial{id::kLevel, &Patch::level_db}};
 
-// With the nearest note, to tune a kick to the song.
+// With the nearest note, and a + or - if it is over or under, to tune a kick to the song.
 juce::String PitchName(float hz);
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();

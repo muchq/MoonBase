@@ -258,6 +258,32 @@ TEST(KickTest, EachDriveHasAShapeOfItsOwn) {
   EXPECT_LT(std::abs(Play(patch, 0.1f)[static_cast<size_t>(kRate / patch.tune_hz / 4.0f)]), 0.98f);
 }
 
+TEST(DriveTest, NothingIsAddedAtZeroButTheWarmthOfSoft) {
+  Patch patch;
+  patch.drive_db = 0.0f;
+  for (float in : {-1.0f, -0.5f, 0.1f, 0.9f}) {
+    for (auto type : {DriveType::kHard, DriveType::kFold}) {
+      patch.drive_type = type;
+      EXPECT_NEAR(Driven(patch, in), in, 1e-6f);
+    }
+    patch.drive_type = DriveType::kSoft;
+    EXPECT_NEAR(Driven(patch, in), std::tanh(in), 1e-6f);
+  }
+}
+
+TEST(LoudnessTest, HoldsForTheHoldHoweverLongTheAttack) {
+  Patch patch;
+  patch.attack_s = 0.1f;
+  patch.hold_s = 0.02f;
+  patch.decay_s = 0.2f;
+  const float full = Driven(patch, 1.0f);
+  EXPECT_LT(Loudness(patch, {}, 0.09f), full);
+  EXPECT_NEAR(Loudness(patch, {}, 0.1f), full, 1e-4f);
+  EXPECT_NEAR(Loudness(patch, {}, 0.12f), full, 1e-4f);
+  EXPECT_LT(Loudness(patch, {}, 0.15f), full);
+  EXPECT_NEAR(BodyLength(patch), 0.32f, 1e-6f);
+}
+
 TEST(LoudnessTest, RisesOverTheAttack) {
   Patch patch;
   patch.attack_s = 0.02f;

@@ -90,7 +90,7 @@ class Editor final : private HoldsArt, public audio::Editor {
                       std::back_inserter(click));
     // In the order of the theme's planets.
     Controls body;
-    body.push_back(Drop(id::kOvertones, Dropdown::kWidth,
+    body.push_back(Drop(id::kHarmonicsType, Dropdown::kWidth,
                         {Cycles(audio::Wave::kTriangle, 0.5f), Cycles(audio::Wave::kPulse, 0.5f),
                          Cycles(audio::Wave::kSaw, 0.5f, true)}));
     std::ranges::move(Knobs({id::kHarmonics}), std::back_inserter(body));
@@ -101,7 +101,7 @@ class Editor final : private HoldsArt, public audio::Editor {
     std::ranges::move(Knobs({id::kDrive, id::kVelocity, id::kLevel}), std::back_inserter(output));
     AddRow(Across(2, Titled("Pitch", std::move(pitch))),
            Titled("Loudness", Knobs({id::kAttack, id::kHold, id::kDecay, id::kDecayCurve})));
-    AddRow(Titled("Click", std::move(click)), Titled("Body", std::move(body)),
+    AddRow(Titled("Click", std::move(click)), Titled("Harmonics", std::move(body)),
            Titled("Output", std::move(output)));
     click_.sendInitialUpdate();
     Finish(window_);

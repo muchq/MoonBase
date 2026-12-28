@@ -20,8 +20,14 @@ class Processor final : public audio::Instrument {
   }
 
  private:
-  void Prepare(float sample_rate) override { kick_.Prepare(sample_rate); }
-  void Silence() override { kick_.Silence(); }
+  void Prepare(float sample_rate) override {
+    kick_.Prepare(sample_rate);
+    struck_.seconds = -1.0f;
+  }
+  void Silence() override {
+    kick_.Silence();
+    struck_.seconds = -1.0f;
+  }
   void StartBlock() override { patch_ = reader_.Read(); }
   void Render(float* out, int samples) override {
     for (int i = 0; i < samples; ++i) out[i] = kick_.Next(patch_.level_db);

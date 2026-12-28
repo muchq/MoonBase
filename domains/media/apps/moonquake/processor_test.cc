@@ -43,6 +43,48 @@ TEST(PatchTest, TheParametersStartAsThePatchDoes) {
   EXPECT_EQ(read.drive_type, initial.drive_type);
 }
 
+TEST_F(KickPluginTest, EveryChoiceIsTheOneItIsCalled) {
+  juce::AudioProcessorGraph host;
+  juce::AudioProcessorValueTreeState state(host, nullptr, "Moonquake", CreateParameters());
+  const PatchReader reader(state);
+  const auto set = [&](const char* id, const char* name) {
+    auto& parameter = *state.getParameter(id);
+    parameter.setValueNotifyingHost(parameter.getValueForText(name));
+    EXPECT_EQ(parameter.getCurrentValueAsText(), name);
+    return reader.Read();
+  };
+  EXPECT_EQ(set(id::kHarmonicsType, "Square").overtones, Overtones::kSquare);
+  EXPECT_EQ(set(id::kHarmonicsType, "Saw").overtones, Overtones::kSaw);
+  EXPECT_EQ(set(id::kHarmonicsType, "Triangle").overtones, Overtones::kTriangle);
+  EXPECT_EQ(set(id::kClickType, "Tick").click_type, ClickType::kTick);
+  EXPECT_EQ(set(id::kClickType, "Noise").click_type, ClickType::kNoise);
+  EXPECT_EQ(set(id::kDriveType, "Hard").drive_type, DriveType::kHard);
+  EXPECT_EQ(set(id::kDriveType, "Fold").drive_type, DriveType::kFold);
+  EXPECT_EQ(set(id::kDriveType, "Soft").drive_type, DriveType::kSoft);
+  EXPECT_TRUE(set(id::kKeyTrack, "On").key_track);
+  EXPECT_FALSE(set(id::kKeyTrack, "Off").key_track);
+}
+
+TEST_F(KickPluginTest, PitchWheelBendsTwoSemitones) {
+  Set(id::kTune, 100.0f);
+  Set(id::kDrop, 0.0f);
+  Set(id::kHold, 0.5f);
+  Set(id::kDecay, 3.0f);
+  Set(id::kClick, 0.0f);
+  const auto cycles = [&](int wheel) {
+    plugin->reset();
+    auto midi = At(0, juce::MidiMessage::pitchWheel(1, wheel));
+    midi.addEvent(Note(36), 0);
+    const auto out = Hear(kRate, midi);
+    int count = 0;
+    for (size_t i = 1; i < out.size(); ++i) count += out[i - 1] < 0 && out[i] >= 0;
+    return count;
+  };
+  EXPECT_NEAR(cycles(8192), 100, 1);
+  EXPECT_NEAR(cycles(0), 89, 1);
+  EXPECT_NEAR(cycles(16383), 112, 1);
+}
+
 TEST_F(KickPluginTest, AHitPlaysOutHoweverShortTheNote) {
   const auto held = Hear(kRate, At(0, Note(36)));
   juce::MidiBuffer tapped = At(0, Note(36));
@@ -83,6 +125,15 @@ TEST_F(KickPluginTest, TuneReadsAsHertzAndTheNearestNote) {
   EXPECT_EQ(Parameter(id::kTune).getCurrentValueAsText(), "58.3 Hz A#");
 }
 
+TEST_F(KickPluginTest, TuneSaysWhichSideOfTheNoteItIs) {
+  Set(id::kTune, 50.0f);
+  EXPECT_EQ(Parameter(id::kTune).getCurrentValueAsText(), "50.0 Hz G +");
+  EXPECT_NEAR(Parameter(id::kTune).getValueForText("50.0 Hz G +"), Parameter(id::kTune).getValue(),
+              1e-4f);
+  Set(id::kTune, 48.0f);
+  EXPECT_EQ(Parameter(id::kTune).getCurrentValueAsText(), "48.0 Hz G -");
+}
+
 TEST_F(KickPluginTest, EveryBuiltInSoundIsLoudAndOver) {
   juce::AudioProcessorGraph host;
   juce::AudioProcessorValueTreeState state(host, nullptr, "Moonquake", CreateParameters());
@@ -91,7 +142,7 @@ TEST_F(KickPluginTest, EveryBuiltInSoundIsLoudAndOver) {
   for (const auto& preset : presets.All()) {
     ASSERT_TRUE(presets.Load(preset));
     for (const auto& dial : kDials) Set(dial.id, *state.getRawParameterValue(dial.id));
-    for (const char* choice : {id::kKeyTrack, id::kOvertones, id::kClickType, id::kDriveType})
+    for (const char* choice : {id::kKeyTrack, id::kHarmonicsType, id::kClickType, id::kDriveType})
       Set(choice, *state.getRawParameterValue(choice));
     plugin->reset();
     heard.push_back(Hear(kRate / 2, At(0, Note(36))));

@@ -46,9 +46,11 @@ class Scope final : public juce::Component, private juce::Timer {
 
   // `struck` must outlive it.
   Scope(juce::AudioProcessorValueTreeState& state, const Struck& struck, const Inks& inks);
+  ~Scope() override;
 
   juce::Point<float> At(Corner corner) const;
-  // How long the paper is. It is only as long as the kick needs, in steps, and keeps
+  // How long the paper is. Time goes as the square of how far across it is, for the front of the
+  // kick to have room. It is only as long as the kick needs, in steps, and keeps
   // still while a corner is held.
   float seconds() const;
   // The least and the most of the sound at each point across, from `kMargin`.
@@ -92,9 +94,11 @@ class Scope final : public juce::Component, private juce::Timer {
   // Sets one of them to whatever brings the corner to `target`, along one axis.
   void Bring(Corner corner, Setting* setting, float juce::Point<float>::*axis, float target);
   void Tell();
+  void LetGo();
 
   juce::Rectangle<float> Plot() const;
   float Across(float seconds) const;
+  float When(float across) const;  // The other way.
   float Pitch(float hz) const;     // How far down.
   float Swing(float level) const;  // The same, for a sample.
   juce::Point<float> Place(Corner corner, const Patch& patch) const;

@@ -26,9 +26,8 @@ float Strength(const Patch& patch, const Hit& hit) {
 float Swing(const Patch& patch, const Hit& hit, float seconds) {
   const float strength = Strength(patch, hit);
   const float risen = seconds < patch.attack_s ? seconds / patch.attack_s : 1.0f;
-  const float left = seconds <= patch.hold_s
-                         ? 1.0f
-                         : Fall((seconds - patch.hold_s) / patch.decay_s, patch.decay_curve);
+  const float fallen = (seconds - DecayStart(patch)) / patch.decay_s;
+  const float left = fallen <= 0.0f ? 1.0f : Fall(fallen, patch.decay_curve);
   return strength * risen * left;
 }
 
@@ -83,7 +82,7 @@ float Driven(const Patch& patch, float in) {
     case DriveType::kHard:
       return std::clamp(pushed, -1.0f, 1.0f);
     case DriveType::kFold:  // Past the top it comes back down.
-      return std::sin(kTwoPi / 4.0f * pushed);
+      return std::asin(std::sin(kTwoPi / 4.0f * pushed)) / (kTwoPi / 4.0f);
   }
   return 0.0f;
 }
@@ -95,7 +94,9 @@ float Loudness(const Patch& patch, const Hit& hit, float seconds) {
   return Driven(patch, swing);
 }
 
-float BodyLength(const Patch& patch) { return patch.hold_s + patch.decay_s; }
+float DecayStart(const Patch& patch) { return patch.attack_s + patch.hold_s; }
+
+float BodyLength(const Patch& patch) { return DecayStart(patch) + patch.decay_s; }
 
 float Length(const Patch& patch) {
   return std::max(BodyLength(patch), patch.click > 0.0f ? patch.click_s : 0.0f);
