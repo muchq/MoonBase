@@ -12,6 +12,7 @@ exports_files(
         "macos_checks.cc",
         "page_checks.cc",
         "plugin_checks.cc",
+        "randomize_checks.cc",
         "realtime_checks.cc",
         "state_checks.cc",
     ],
@@ -63,6 +64,7 @@ cc_library(
     deps = [
         ":contrast",
         ":play_head",
+        "//domains/media/libs/audio/plugin",
         "//domains/media/libs/audio/ui",
         "@googletest//:gtest",
         "@rules_juce//juce:processors",

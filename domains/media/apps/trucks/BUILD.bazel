@@ -52,6 +52,7 @@ cc_binary(
 synth_plugin(
     name = "Trucks",
     srcs = [
+        "chances.cc",
         "editor.cc",
         "factory_sounds.cc",
         "parameters.cc",
@@ -61,6 +62,7 @@ synth_plugin(
         "ramps.cc",
     ],
     hdrs = [
+        "chances.h",
         "editor.h",
         "factory_sounds.h",
         "parameters.h",

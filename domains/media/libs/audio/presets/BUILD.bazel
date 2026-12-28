@@ -3,8 +3,14 @@ load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 
 cc_library(
     name = "presets",
-    srcs = ["presets.cc"],
-    hdrs = ["presets.h"],
+    srcs = [
+        "presets.cc",
+        "randomize.cc",
+    ],
+    hdrs = [
+        "presets.h",
+        "randomize.h",
+    ],
     # Plug-ins share a host, and one must never use another's copy of this.
     copts = ["-fvisibility=hidden"],
     linkstatic = True,
@@ -16,6 +22,17 @@ cc_test(
     name = "presets_test",
     size = "small",
     srcs = ["presets_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":presets",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "randomize_test",
+    size = "small",
+    srcs = ["randomize_test.cc"],
     linkstatic = True,
     deps = [
         ":presets",

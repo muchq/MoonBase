@@ -11,6 +11,7 @@
 #include "domains/media/apps/billionaire/synth.h"
 #include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/song.h"
+#include "domains/media/libs/audio/plugin/plugin.h"
 #include "domains/media/libs/audio/presets/presets.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
 #include "domains/media/libs/audio/testing/signal.h"
@@ -390,6 +391,16 @@ TEST_F(SoundsTest, ASyncedLfoHasARateToGoBackTo) {
     }
   });
   EXPECT_GE(synced, 8);
+}
+
+// Whatever goes over it, the first operator sounds the key or an octave from it.
+TEST_F(ProcessorTest, ARandomSoundHasTheNoteInIt) {
+  auto& presets = dynamic_cast<audio::Plugin&>(*plugin).presets();
+  const auto& ratio = Parameter("ratio_1");
+  for (int seed = 0; seed < 300; ++seed) {
+    presets.Randomize(1.0f, seed);
+    EXPECT_LE(ratio.convertFrom0to1(ratio.getValue()), 2.0f) << seed;
+  }
 }
 
 }  // namespace

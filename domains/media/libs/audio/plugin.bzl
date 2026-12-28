@@ -96,6 +96,23 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         ],
     )
 
+    if is_synth:
+        cc_test(
+            name = name + "_randomize_test",
+            size = "small",
+            timeout = "moderate",  # Under a sanitizer.
+            srcs = [_TESTING + "randomize_checks.cc"],
+            env = {"HOME": "/nonexistent"},
+            linkstatic = True,
+            # Hundreds of sounds, each played through.
+            shard_count = 6,
+            deps = [
+                ":%s_processor" % name,
+                _TESTING + "plugin",
+                "@googletest//:gtest_main",
+            ],
+        )
+
     cc_test(
         name = name + "_realtime_test",
         size = "small",

@@ -12,8 +12,8 @@ bazel build --remote_download_outputs=toplevel //domains/media/apps/polymoon:Pol
 bazel build --remote_download_outputs=toplevel //domains/media/apps/polymoon:Polymoon_macos   # both macOS bundles
 ```
 
-Moono's README says how to install a bundle and what the presets do. Polymoon's are
-in a folder of the same kind, named `Polymoon`.
+Moono's README says how to install a bundle and what the presets and the dice do.
+Polymoon's presets are in a folder of the same kind, named `Polymoon`.
 
 ## Sound
 

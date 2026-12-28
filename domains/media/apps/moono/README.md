@@ -118,7 +118,12 @@ of the built-in ones and yours.
 - **Deleting** moves the file to a `Deleted` folder beside the rest.
 - Stepping to another preset drops any changes you haven't saved.
 
+**The dice** make a new sound at random, and the amount beside them says how much of
+one. 100% changes everything but the level, tuning and how it plays. Up to 50% only the
+knobs move, that far toward the new sound. The arrow brings back the sound before.
+
 `factory_sounds.cc` has the built-in sounds, as differences from the defaults.
+`chances.cc` says where a random one may land.
 
 ## Visual language
 

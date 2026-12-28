@@ -1,5 +1,6 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "domains/media/apps/moono/chances.h"
 #include "domains/media/apps/moono/editor.h"
 #include "domains/media/apps/moono/factory_sounds.h"
 #include "domains/media/apps/moono/parameters.h"
@@ -11,7 +12,7 @@ namespace {
 
 class Processor final : public audio::Instrument {
  public:
-  Processor() : Instrument("Moono", CreateParameters(), FactorySounds()) {}
+  Processor() : Instrument("Moono", CreateParameters(), FactorySounds(), NewSounds()) {}
 
   double getTailLengthSeconds() const override { return reader_.Read().release_s; }
   juce::AudioProcessorEditor* createEditor() override {

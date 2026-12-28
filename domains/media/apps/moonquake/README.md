@@ -13,7 +13,7 @@ bazel build --remote_download_outputs=toplevel //domains/media/apps/moonquake:Mo
 ```
 
 [Moono's README](../moono/README.md) says how to install a bundle and what the presets
-do. Moonquake's are in a folder of the same kind, named `Moonquake`.
+and the dice do. Moonquake's are in a folder of the same kind, named `Moonquake`.
 
 ## Sound
 
