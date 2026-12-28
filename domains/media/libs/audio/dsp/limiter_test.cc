@@ -157,6 +157,12 @@ TEST(LimiterTest, TheCeilingHoldsWithSoundRightUpToTheTop) {
   }
 }
 
+// Which must not cost what can be heard anything, even at the lowest usual rate.
+TEST(LimiterTest, TrebleComesOutAtTheCeilingToo) {
+  const Sound out = Limited(Sine(24000, 19000.0f, 2.0f, 44100.0f), {.ceiling_db = 0.0f}, 44100.0f);
+  EXPECT_GT(Db(TruePeak({out.begin() + 12000, out.end()})), -0.3f);
+}
+
 TEST(LimiterTest, NothingGoesOverWhileTheThresholdMoves) {
   Sound sound = Below(Noise(12000, 1.0f), 20000.0f, kRate);
   Limiter limiter;

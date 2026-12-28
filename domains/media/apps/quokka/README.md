@@ -21,8 +21,8 @@ do. Quokka's are in a folder of the same kind, named `Quokka`.
 - **Threshold** is the level that comes out at the ceiling. Everything is raised by the
   difference, and whatever would then go over is turned down.
 - **Ceiling** holds for the wave between the samples too, its true peak, as streaming
-  services measure it, right up to half the sample rate. Sound in the top tenth of that
-  is turned down a little further to manage it, and music has next to nothing there. A
+  services measure it, right up to half the sample rate. For that, sound in the top
+  twentieth is turned down by up to 3 dB more, but music has next to nothing there. A
   lower ceiling, or the end of a bypass, takes up to 30 ms to hold, as any faster would
   click.
 - **Auto** lets go of a passing peak quickly, and slowly after a loud passage, so a held

@@ -30,8 +30,9 @@ constexpr size_t kMiddle = kTaps / 2 - 1;
 // Near half the sample rate, the wave also hangs on samples out of that reach. What
 // is above this much of it is added to the peak, this many times over. Music has next
 // to nothing up there, so it gives up no level for it.
-constexpr double kTop = 0.9;
-constexpr double kTopRoom = 3.0;
+constexpr double kTop = 0.95;
+constexpr double kTopRoom = 8.0;
+constexpr float kMostRoom = 0.4f;  // Of the peak: 3 dB. Any quieter sound is left alone.
 
 // The first step is the sample itself, which needs no weighing, so what is near the
 // top has its place.
@@ -127,7 +128,7 @@ float Limiter::Peak() const {
     const float top = std::abs(std::exchange(wave[0], last[kMiddle]));
     float highest = 0.0f;
     for (float w : wave) highest = std::max(highest, std::abs(w));
-    peak = std::max(peak, highest + top);
+    peak = std::max(peak, highest + std::min(top, kMostRoom * highest));
   }
   return peak;
 }
