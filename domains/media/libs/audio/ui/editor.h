@@ -10,13 +10,14 @@
 
 #include "domains/media/libs/audio/presets/presets.h"
 #include "domains/media/libs/audio/ui/backdrop.h"
+#include "domains/media/libs/audio/ui/brand.h"
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
 #include "domains/media/libs/audio/ui/preset_bar.h"
 
 namespace audio {
 
-// A plug-in's window: the preset bar, a picture of the sound, rows of cards, and
+// A plug-in's window: its name beside the preset bar, a picture of the sound, rows of cards, and
 // a line that says what the mouse is over. A plug-in supplies the picture and
 // adds its rows, all in its constructor, then calls Finish.
 class Editor : public juce::AudioProcessorEditor {
@@ -36,6 +37,7 @@ class Editor : public juce::AudioProcessorEditor {
     juce::String invitation = {};  // What the picture offers the mouse, if anything.
     std::vector<SourceView> sources;
     std::vector<RouteView> routes;
+    Sketch mark = Phases({kCrescent});  // Beside the name.
   };
   explicit Editor(Setup setup);
 
@@ -115,6 +117,7 @@ class Editor : public juce::AudioProcessorEditor {
   look::LookAndFeel look_;
   juce::Image panel_;
   juce::SharedResourcePointer<look::Parts> parts_;
+  Brand brand_;
   PresetBar presets_;
   juce::Label hint_;
   std::vector<Knob*> knobs_;

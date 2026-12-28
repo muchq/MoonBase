@@ -105,3 +105,5 @@ painted plates, rusting from the edges in, and an amber scope. What it adds:
   across it is the filter, from 20 Hz to 20 kHz.
 - ✓ **Rust stays clear of the text**, which is as easy to read as on the other synths.
 - ✓ **What the player set is amber** rather than blue.
+- ✓ **Hazard stripes** fill the corner by the presets, clear of the name.
+- **Its mark is a full moon.**

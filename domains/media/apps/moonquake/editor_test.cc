@@ -15,6 +15,7 @@
 #include "domains/media/apps/moonquake/parameters.h"
 #include "domains/media/apps/moonquake/scope.h"
 #include "domains/media/libs/audio/testing/contrast.h"
+#include "domains/media/libs/audio/ui/brand.h"
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
 
@@ -591,6 +592,19 @@ TEST_F(ScopeTest, NoClickHasNoUseForItsToneOrDecay) {
     EXPECT_EQ(blue(), 0) << id;
     Set(id::kClick, 0.5f);
   }
+}
+
+TEST_F(ScopeTest, ACrackCrossesTheDarkOfItsMoon) {
+  const auto mark = Picture(Find("brand"), 2.0f).getClippedImage(audio::Brand::Mark() * 2);
+  const auto at = [&](Point point) {
+    return mark.getPixelAt(juce::roundToInt(point.x * static_cast<float>(mark.getWidth())),
+                           juce::roundToInt(point.y * static_cast<float>(mark.getHeight())));
+  };
+  EXPECT_EQ(at({0.61f, 0.45f}), Theme().ink) << "the crack";
+  EXPECT_EQ(at({0.2f, 0.45f}), Theme().ink) << "the moon";
+  for (const Point dark : {Point(0.75f, 0.35f), Point(0.45f, 0.65f)})
+    EXPECT_LT(at(dark).getAlpha(), 100) << dark.toString();
+  EXPECT_EQ(Pieces(mark), 1);
 }
 
 // For looking at, and for README.md.

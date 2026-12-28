@@ -81,6 +81,7 @@ class Editor final : private HoldsArt, public audio::Editor {
             .routes = audio::ViewsOf<kRoutes>([](const Route& route) {
               return route.depth == &Depths::cutoff_octaves || route.depth == &Depths::tone_octaves;
             }),
+            .mark = audio::Phases({{{0.5f, 0.5f}, 0.46f, 1.0f}}),
         }),
         picked_(picked),
         scene_(CreateScene(state, light, picked, *art_,

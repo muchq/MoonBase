@@ -11,6 +11,7 @@ cc_library(
     name = "ui",
     srcs = [
         "backdrop.cc",
+        "brand.cc",
         "controls.cc",
         "editor.cc",
         "look.cc",
@@ -20,6 +21,7 @@ cc_library(
     ],
     hdrs = [
         "backdrop.h",
+        "brand.h",
         "controls.h",
         "editor.h",
         "look.h",
@@ -61,6 +63,17 @@ cc_library(
         ":ui",
         "//domains/media/libs/audio/dsp",
         "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "brand_test",
+    size = "small",
+    srcs = ["brand_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":ui",
+        "@googletest//:gtest_main",
     ],
 )
 
