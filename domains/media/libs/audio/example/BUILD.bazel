@@ -6,6 +6,7 @@ synth_plugin(
     name = "Example",
     srcs = ["example.cc"],
     plugin_code = "Exmp",
+    version = "1.2.3",
     deps = [
         "//domains/media/libs/audio/dsp",
         "//domains/media/libs/audio/plugin",

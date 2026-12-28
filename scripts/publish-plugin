@@ -1,0 +1,64 @@
+#!/bin/bash
+# Publishes a plug-in's package to beta, unless that version is already out.
+#
+#   publish-plugin needed TAG PACKAGE         prints true, or false if it is out
+#   publish-plugin publish NAME TAG SHA PKG   makes the release, and with it the tag
+#
+# Both exit 1 if the tag exists without a finished release, since gh would
+# release whatever the tag points at, and 3 if GitHub couldn't be asked.
+# See domains/media/libs/audio/docs/RELEASE.md.
+set -euo pipefail
+
+ERRORS=$(mktemp)
+trap 'rm -f "$ERRORS"' EXIT
+
+ask() { # COMMAND...
+  "$@" 2>"$ERRORS" && return
+  echo "::error::Couldn't ask GitHub what is released, so nothing was. Re-run the failed jobs. $(tr '\n' ' ' <"$ERRORS")" >&2
+  return 3
+}
+
+# Callers use $(...) and ||, where set -e doesn't apply.
+needed() { # TAG PACKAGE
+  local tags releases released
+  tags=$(ask git ls-remote --tags origin "refs/tags/$1") || return
+  if [ -z "$tags" ]; then
+    echo true
+    return
+  fi
+  # The whole list, since asking for one release fails alike when there is none
+  # and when GitHub is down.
+  releases=$(ask gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100') || return
+  released=$(ask jq -rs --arg tag "$1" --arg package "$2" \
+    'if any(type != "array") then error("not a list of releases") else add end |
+      any(.tag_name == $tag and (.draft | not) and
+        ([$package, $package + ".sha256"] - [.assets[].name] == []))' \
+    <<<"$releases") || return
+  if [ "$released" = true ]; then
+    echo "$1 is already released, from ${tags%%[[:space:]]*}" >&2
+    echo false
+    return
+  fi
+  echo "::error::$1 is tagged at ${tags%%[[:space:]]*}, but has no finished release with $2. See \"If a release fails\" in domains/media/libs/audio/docs/RELEASE.md." >&2
+  return 1
+}
+
+publish() { # NAME TAG SHA PKG
+  local package answer
+  package=$(basename "$4")
+  answer=$(needed "$2" "$package")
+  [ "$answer" = true ] || return 0
+  (cd "$(dirname "$4")" && shasum -a 256 "$package" > "$package.sha256")
+  gh release create "$2" --prerelease --target "$3" --title "$1 ${2##*-v}" \
+    --notes "For macOS 26 or later on Apple silicon. Installs the VST3 and the Audio Unit for you alone, without a password. Restart your DAW to load it." \
+    "$4" "$4.sha256"
+}
+
+case "${1:-} $#" in
+  "needed 3") needed "$2" "$3" ;;
+  "publish 5") publish "$2" "$3" "$4" "$5" ;;
+  *)
+    sed -n '4,5s/^# *//p' "$0" >&2
+    exit 2
+    ;;
+esac

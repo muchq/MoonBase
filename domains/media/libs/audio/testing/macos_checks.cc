@@ -78,4 +78,18 @@ TEST(MacosTest, BothBundlesNeedMacos26) {
   EXPECT_EQ(count, 2);
 }
 
+TEST(MacosTest, BothBundlesCarryTheVersion) {
+  const std::string version = std::getenv("VERSION");
+  std::istringstream bundles(std::getenv("BUNDLES"));
+  int count = 0;
+  for (std::string bundle; bundles >> bundle; ++count) {
+    std::ifstream file(bundle + "/Contents/Info.plist");
+    const std::string plist{std::istreambuf_iterator<char>(file), {}};
+    EXPECT_NE(plist.find("<key>CFBundleShortVersionString</key><string>" + version + "</string>"),
+              std::string::npos)
+        << plist;
+  }
+  EXPECT_EQ(count, 2);
+}
+
 }  // namespace
