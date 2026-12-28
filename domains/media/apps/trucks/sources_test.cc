@@ -85,16 +85,17 @@ TEST(GrainsTest, AreAsLoudAtAnySampleRate) {
   const auto loud = [](float rate, float colour, float sample_rate) {
     std::vector<float> heard;
     float low = 0.0f;
-    for (float sample : Grain(rate, colour, 8.0f, sample_rate).middle)
+    for (float sample : Grain(rate, colour, 2.0f, sample_rate).middle)
       heard.push_back(low += (1.0f - std::exp(-12566.0f / sample_rate)) * (sample - low));
     return Rms(heard);
   };
   for (float rate : {200.0f, 4000.0f, kSolid})
-    for (float colour : {-1.0f, 0.0f, 1.0f})
+    for (float colour : {-1.0f, 0.0f, 1.0f}) {
+      const float usual = loud(rate, colour, kRate);
       for (float sample_rate : {44100.0f, 96000.0f, 192000.0f})
-        EXPECT_NEAR(20.0f * std::log10(loud(rate, colour, sample_rate) / loud(rate, colour, kRate)),
-                    0.0f, 1.0f)
+        EXPECT_NEAR(20.0f * std::log10(loud(rate, colour, sample_rate) / usual), 0.0f, 1.0f)
             << rate << " " << colour << " " << sample_rate;
+    }
 }
 
 // A chance that is the same at any moment, as Cook found for a maraca's beans, makes waits
