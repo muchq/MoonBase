@@ -394,6 +394,16 @@ var serviceRegistry = map[string]serviceEntry{
 			counter("Games", "games_abandoned", "", `games_finished_total{outcome="abandoned"}`),
 			scalar("Games", "abandon_rate", "",
 				`sum(rate(games_finished_total{outcome="abandoned"}[w]))/sum(rate(games_finished_total[w]))`),
+			// How each quick-race seek ended (games_hub CountSeeksEnded). A
+			// match ends two seeks. match_rate is matched over all endings;
+			// mean_wait_ms is per matched seek, the finder's wait being 0.
+			counter("Quick race", "seeks_matched", "", `quick_seeks_total{outcome="matched"}`),
+			counter("Quick race", "seeks_expired", "", `quick_seeks_total{outcome="expired"}`),
+			counter("Quick race", "seeks_withdrawn", "", `quick_seeks_total{outcome="withdrawn"}`),
+			scalar("Quick race", "match_rate", "",
+				`sum(rate(quick_seeks_total{outcome="matched"}[w]))/sum(rate(quick_seeks_total[w]))`),
+			scalar("Quick race", "mean_wait_ms", "ms",
+				`sum(rate(quick_seek_wait_ms_total{outcome="matched"}[w]))/sum(rate(quick_seeks_total{outcome="matched"}[w]))`),
 		},
 		// command/event/rejection/disconnect/rate_limited/chat_message/
 		// chat_delivery/chat_failure are all toggleable: each expands to a

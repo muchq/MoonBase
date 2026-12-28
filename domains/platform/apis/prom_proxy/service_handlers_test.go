@@ -128,7 +128,7 @@ func TestMetricsHandler_GetServiceMetrics_MapsEveryFieldDistinctly(t *testing.T)
 	assert.Equal(t, "1d", response.Window)
 
 	// Custom groups keep registry order and every descriptor is present.
-	require.Len(t, response.Custom, 14)
+	require.Len(t, response.Custom, 15)
 	assert.Equal(t, "Probes", response.Custom[0].Title)
 	assert.Equal(t, "Sessions", response.Custom[1].Title)
 	assert.Equal(t, "Room layer", response.Custom[2].Title)
@@ -143,6 +143,7 @@ func TestMetricsHandler_GetServiceMetrics_MapsEveryFieldDistinctly(t *testing.T)
 	assert.Equal(t, "Wordchain", response.Custom[11].Title)
 	assert.Equal(t, "Lobby", response.Custom[12].Title)
 	assert.Equal(t, "Games", response.Custom[13].Title)
+	assert.Equal(t, "Quick race", response.Custom[14].Title)
 	assert.Len(t, response.Custom[0].Metrics, 1)
 	assert.Len(t, response.Custom[1].Metrics, 8)
 	assert.Len(t, response.Custom[2].Metrics, 4)
@@ -157,6 +158,7 @@ func TestMetricsHandler_GetServiceMetrics_MapsEveryFieldDistinctly(t *testing.T)
 	require.Len(t, response.Custom[11].Metrics, 2)
 	require.Len(t, response.Custom[12].Metrics, 2)
 	require.Len(t, response.Custom[13].Metrics, 4)
+	require.Len(t, response.Custom[14].Metrics, 5)
 
 	assert.Equal(t, CustomMetricValue{Label: "health_checks", Value: 200.0, Toggleable: true},
 		response.Custom[0].Metrics[0])
@@ -194,8 +196,12 @@ func TestMetricsHandler_GetServiceMetrics_MapsEveryFieldDistinctly(t *testing.T)
 		response.Custom[12].Metrics[0])
 	assert.Equal(t, CustomMetricValue{Label: "games_started", Value: 236.0, Toggleable: true},
 		response.Custom[13].Metrics[0])
+	assert.Equal(t, CustomMetricValue{Label: "abandon_rate", Value: 239.0},
+		response.Custom[13].Metrics[3])
+	assert.Equal(t, CustomMetricValue{Label: "seeks_matched", Value: 240.0, Toggleable: true},
+		response.Custom[14].Metrics[0])
 	// The omitted query's descriptor survives with a zero value.
-	last := response.Custom[13].Metrics[3]
+	last := response.Custom[14].Metrics[4]
 	assert.Equal(t, omitted.Label, last.Label)
 	assert.Equal(t, 0.0, last.Value)
 }

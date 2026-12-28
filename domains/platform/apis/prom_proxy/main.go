@@ -48,6 +48,9 @@ func main() {
 	router.HandleFunc("GET /metrics/v1/container/{name}/timeseries/{range}", metricsHandler.GetContainerTimeSeries)
 	router.HandleFunc("GET /metrics/v1/service/{name}", metricsHandler.GetServiceMetrics)
 	router.HandleFunc("GET /metrics/v1/service/{name}/timeseries/{range}", metricsHandler.GetServiceMetricsTimeSeries)
+	// The names of firing alerts, for the off-host probe: Prometheus
+	// itself is loopback-only.
+	router.HandleFunc("GET /metrics/v1/alerts", metricsHandler.GetAlerts)
 
 	log.Printf("Starting Prometheus proxy server on port %s", port)
 	log.Printf("Prometheus backend: %s", prometheusURL)

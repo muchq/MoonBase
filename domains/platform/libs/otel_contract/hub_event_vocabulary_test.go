@@ -4,6 +4,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -186,6 +187,26 @@ func TestEveryHubGameHasItsPromProxyTiles(t *testing.T) {
 				"%s counts on %s and prom_proxy has no tile for it", game.header, series)
 		}
 	}
+}
+
+// Every way games_hub declares a quick-race seek can end has its tile on the
+// games_hub page, and the page reads the wait series beside them: an outcome
+// added on one side and not the other is a count nobody sees.
+func TestEveryQuickSeekOutcomeHasItsPromProxyTile(t *testing.T) {
+	hub, err := os.ReadFile(hubCc)
+	require.NoError(t, err)
+	registry, err := os.ReadFile(promProxyRegistry)
+	require.NoError(t, err)
+	outcomes := regexp.MustCompile(`\{"quick_seeks", \{\{"outcome", "([a-z_]+)"\}\}\}`).
+		FindAllSubmatch(hub, -1)
+	require.NotEmpty(t, outcomes, "no quick_seeks series declared in %s", hubCc)
+	for _, outcome := range outcomes {
+		selector := `quick_seeks_total{outcome="` + string(outcome[1]) + `"}`
+		assert.True(t, strings.Contains(string(registry), selector),
+			"games_hub counts %s and prom_proxy has no tile for it", selector)
+	}
+	assert.True(t, strings.Contains(string(registry), "quick_seek_wait_ms_total"),
+		"prom_proxy reads no quick-seek wait")
 }
 
 // The surface spellings, sorted, from SurfaceKindName's `return "…";`
