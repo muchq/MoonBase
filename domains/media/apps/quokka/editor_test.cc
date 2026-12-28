@@ -9,6 +9,7 @@
 
 #include "domains/media/apps/quokka/scene.h"
 #include "domains/media/libs/audio/ui/brand.h"
+#include "domains/media/libs/audio/ui/editor.h"
 
 namespace quokka {
 namespace {
@@ -202,6 +203,25 @@ TEST_F(SceneTest, TheCreeperIsTheLastFiveSeconds) {
   EXPECT_GT(leaves(), none + 50);
   Play(60, -100.0f);
   EXPECT_EQ(leaves(), none);
+}
+
+TEST_F(SceneTest, ItsMeterGoesOnUnderAPage) {
+  for (const auto& item : Items(dynamic_cast<audio::Editor&>(*editor).More()))
+    if (item.text.startsWith("About")) item.action();
+  ASSERT_FALSE(scene.isVisible());
+  juce::AudioBuffer<float> audio(2, 1600);
+  for (int c = 0; c < 2; ++c)
+    for (int i = 0; i < audio.getNumSamples(); ++i)
+      audio.setSample(c, i, std::sin(static_cast<float>(i) * 0.1308997f));
+  juce::MidiBuffer midi;
+  const float quiet = scene.Quokka().getHeight();
+  plugin->processBlock(audio, midi);
+  const auto end = juce::Time::getMillisecondCounter() + 60'000;
+  while (scene.Quokka().getHeight() == quiet && juce::Time::getMillisecondCounter() < end) {
+    juce::Thread::sleep(2);
+    juce::Timer::callPendingTimersSynchronously();
+  }
+  EXPECT_GT(scene.Quokka().getHeight(), quiet);
 }
 
 TEST_F(SceneTest, TheHintSaysWhatTheMouseIsOver) {
