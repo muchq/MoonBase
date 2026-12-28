@@ -138,9 +138,8 @@ float Length(const Patch& patch) {
 
 std::array<bool, kLayers> Voice::Sounding(const Patch& patch) const {
   std::array<bool, kLayers> sounding{};
-  for (size_t i = 0; i < kLayers; ++i)
-    sounding[i] =
-        Heard(patch, i) || !bursts_[i].idle() || (i < kFiltered && filtered_[i] > kNothing);
+  for (size_t i = 0; i < kFiltered; ++i) sounding[i] = Heard(patch, i) || filtered_[i] > kNothing;
+  sounding[kBoom] = true;  // It may have built up in the shell.
   return sounding;
 }
 

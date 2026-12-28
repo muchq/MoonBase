@@ -618,6 +618,21 @@ TEST_F(SynthTest, ALevelTurnedDownLeavesItsFilterToRingOut) {
   EXPECT_LT(Peak(Part(turned_down, left, 0.6f)), 1e-3f) << left;
 }
 
+TEST_F(SynthTest, WhatRemainsAllowsForABoomThatBuiltUpInTheShell) {
+  Alone(kBoom);
+  patch.levels[kBoom] = patch.level = patch.shell_mix = 1.0f;
+  patch.contours[kBoom] = {.decay_s = 0.5f};
+  patch.boom_hz = patch.shell_hz = 60.0f;
+  patch.drop_semitones = 0.0f;
+  patch.ring_s = 2.0f;
+  Hit(0.6f);
+  patch.levels[kBoom] = 0.0f;
+  Play(0.1f);
+  const float left = synth.Remaining(patch);
+  EXPECT_GT(Peak(Play(left).left), 0.1f);
+  EXPECT_LT(Peak(Play(0.5f).left), 1e-3f) << left;
+}
+
 TEST_F(SynthTest, AFlurryOfEverythingStaysInRange) {
   patch.levels = {1.0f, 1.0f, 1.0f};
   patch.level = 1.0f;
