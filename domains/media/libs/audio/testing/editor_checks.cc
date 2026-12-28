@@ -395,7 +395,9 @@ TEST_F(SheetTest, ASlowPosterHoldsUpNothing) {
   Picture(about);
   EXPECT_FALSE(drawn);
   release.set_value();
-  while (!drawn) juce::Thread::sleep(1);  // It was being drawn.
+  const auto deadline = juce::Time::getMillisecondCounter() + 60'000;
+  while (!drawn && juce::Time::getMillisecondCounter() < deadline) juce::Thread::sleep(1);
+  ASSERT_TRUE(drawn) << "It never started";
 }
 
 // One in a window of its own, with whatever poster.
