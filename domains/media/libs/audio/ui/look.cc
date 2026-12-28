@@ -1,61 +1,59 @@
 #include "domains/media/libs/audio/ui/look.h"
 
+#include "domains/media/libs/audio/ui/texture.h"
+
 namespace audio::look {
-namespace {
-
-// White, and how much of it.
-const juce::Colour kWell(0x4dd8d2ee);
-const juce::Colour kKey(0xa6ffffff);
-const juce::Colour kKeyDown(0xb3dfeaff);
-const juce::Colour kKnob(0xe6f7f5ff);
-
-}  // namespace
-
 template <typename Make>
 const juce::Image& Parts::Once(Part part, Make make) {
   auto& picture = parts_[part];
   if (picture.isNull()) {
-    picture = Canvas(std::get<0>(part), std::get<1>(part));
+    picture = Canvas(std::get<1>(part), std::get<2>(part));
     make(picture);
   }
   return picture;
 }
 
-const juce::Image& Parts::Dial(int size) {
-  return Once({size, size, 0}, [&](juce::Image& canvas) {
+const juce::Image& Parts::Dial(const Theme& theme, int size, juce::Colour planet) {
+  return Once({&theme, size, size, planet.getARGB()}, [&](juce::Image& canvas) {
     const auto whole = juce::Rectangle<int>(size, size).toFloat();
     const Block well{.area = whole.reduced(0.5f),
                      .corner = whole.getWidth(),
                      .bevel = 1.5f,
                      .sunk = true,
-                     .face = kWell};
+                     .face = theme.well};
     Draw(canvas, well);
     DrawShade(canvas, well, 2.5f, 0.22f);
     // Clear of the rings the sources draw.
     const float reach = 4.0f * kStroke;
-    DrawTall(canvas,
-             {.area = whole.reduced(reach),
+    Block cap{.area = whole.reduced(reach),
               .corner = whole.getWidth(),
               .bevel = 4.0f,
               .dome = 0.6f,
-              .face = kKnob},
-             2.5f, 0.5f);
+              .face = theme.knob};
+    if (!planet.isTransparent())
+      cap.texture = [planet, radius = cap.area.getWidth() / 2.0f](juce::Point<float> at) {
+        return Planet(planet, at / radius);
+      };
+    if (!theme.glow.isTransparent()) DrawGlow(canvas, cap, planet.withMultipliedAlpha(0.7f), reach);
+    DrawTall(canvas, cap, 2.5f, 0.5f);
   });
 }
 
-const juce::Image& Parts::Key(int width, int height, bool down) {
-  return Once({width, height, down ? 1u : 2u}, [&](juce::Image& canvas) {
-    const auto whole = juce::Rectangle<int>(width, height).toFloat();
-    Block key{.area = whole.withSizeKeepingCentre(
-                  whole.getWidth() - 6.0f, juce::jmin(4.5f * kGrid, whole.getHeight() - kGrid)),
+const juce::Image& Parts::Key(const Theme& theme, int width, int height, bool down) {
+  return Once({&theme, width, height, down ? 1u : 2u}, [&](juce::Image& canvas) {
+    Block key{.area = KeyTop({width, height}).toFloat(),
               .corner = 6.0f,
               .bevel = 2.0f,
-              .face = kKey};
+              .face = theme.key};
+    if (!theme.planets.empty())
+      key.texture = [face = down ? theme.key_down : theme.key](juce::Point<float> at) {
+        return Cloud(face, at);
+      };
     if (down) {
       key.area = key.area.translated(0.0f, 1.5f);
       key.sunk = true;
       key.bevel = 1.5f;
-      key.face = kKeyDown;
+      key.face = theme.key_down;
       Draw(canvas, key);
       DrawShade(canvas, key, 3.0f, 0.3f);
     } else {
@@ -64,8 +62,19 @@ const juce::Image& Parts::Key(int width, int height, bool down) {
   });
 }
 
+const juce::Image& Parts::Glow(int width, int height, float corner, juce::Colour colour) {
+  static constexpr char kLight = 0;  // Tells these from a handle that size.
+  const auto area = juce::Rectangle<int>(width, height).expanded(kSpill);
+  return Once(
+      {&kLight, area.getWidth(), area.getHeight(), colour.getARGB()}, [&](juce::Image& canvas) {
+        DrawGlow(canvas,
+                 {.area = area.withZeroOrigin().reduced(kSpill).toFloat(), .corner = corner},
+                 colour.withMultipliedAlpha(0.45f), static_cast<float>(kSpill));
+      });
+}
+
 const juce::Image& Parts::Handle(int width, int height, juce::Colour colour) {
-  return Once({width, height, colour.getARGB()}, [&](juce::Image& canvas) {
+  return Once({nullptr, width, height, colour.getARGB()}, [&](juce::Image& canvas) {
     const auto whole = juce::Rectangle<int>(width, height).toFloat();
     DrawTall(canvas,
              {.area = whole.reduced(2.0f, 0.0f).withTrimmedBottom(4.0f),
@@ -74,6 +83,11 @@ const juce::Image& Parts::Handle(int width, int height, juce::Colour colour) {
               .face = colour},
              2.0f, 0.5f, 0.9f);
   });
+}
+
+juce::Rectangle<int> KeyTop(juce::Rectangle<int> key) {
+  return key.withSizeKeepingCentre(key.getWidth() - 6,
+                                   juce::jmin(9 * kGrid / 2, key.getHeight() - kGrid));
 }
 
 void Place(juce::Graphics& g, const juce::Image& picture, juce::Rectangle<int> area) {
@@ -120,20 +134,19 @@ void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, int ring,
   stroke(kStroke);
 }
 
-LookAndFeel::LookAndFeel() {
-  setColour(juce::Slider::rotarySliderFillColourId, kBlue);
-  setColour(juce::PopupMenu::backgroundColourId, kMenu);
-  setColour(juce::PopupMenu::textColourId, kInk);
-  setColour(juce::PopupMenu::headerTextColourId, kMuted);
-  setColour(juce::PopupMenu::highlightedBackgroundColourId, kTrack);
-  setColour(juce::PopupMenu::highlightedTextColourId, kInk);
+LookAndFeel::LookAndFeel(const Theme& theme) : theme_(theme) {
+  setColour(juce::PopupMenu::backgroundColourId, theme.menu);
+  setColour(juce::PopupMenu::textColourId, theme.ink);
+  setColour(juce::PopupMenu::headerTextColourId, theme.muted);
+  setColour(juce::PopupMenu::highlightedBackgroundColourId, theme.track);
+  setColour(juce::PopupMenu::highlightedTextColourId, theme.ink);
   setColour(juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
   setColour(juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
   setColour(juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
-  setColour(juce::TextEditor::textColourId, kInk);
-  setColour(juce::TextEditor::highlightColourId, kTrack);
-  setColour(juce::TextEditor::highlightedTextColourId, kInk);
-  setColour(juce::CaretComponent::caretColourId, kBlue);
+  setColour(juce::TextEditor::textColourId, theme.ink);
+  setColour(juce::TextEditor::highlightColourId, theme.track);
+  setColour(juce::TextEditor::highlightedTextColourId, theme.ink);
+  setColour(juce::CaretComponent::caretColourId, theme.blue);
 }
 
 void LookAndFeel::drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area,
@@ -143,34 +156,43 @@ void LookAndFeel::drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rect
   g.drawText(name, area.withTrimmedLeft(kGrid * 3 / 2), juce::Justification::centredLeft, true);
 }
 
-void LookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
-                                   float position, float start_angle, float end_angle,
-                                   juce::Slider& slider) {
-  const juce::Rectangle<int> area(x, y, width, height);
-  const auto dial = area.toFloat();
-  const juce::Slider::RotaryParameters travel{start_angle, end_angle, true};
-  Place(g, parts_->Dial(width), area);
-  DrawArc(g, dial, 0, travel, 0.0f, 1.0f, kTrack, false);
+const Theme& ThemeOf(const juce::Component& component) {
+  return dynamic_cast<const LookAndFeel&>(component.getLookAndFeel()).theme();
+}
+
+void Dial::paint(juce::Graphics& g) {
+  const Theme& theme = ThemeOf(*this);
+  const auto dial = getLocalBounds().toFloat();
+  const auto travel = getRotaryParameters();
+  const auto position = static_cast<float>(valueToProportionOfLength(getValue()));
+  Place(g, parts_->Dial(theme, getWidth(), planet), getLocalBounds());
+  DrawArc(g, dial, 0, travel, 0.0f, 1.0f, theme.track, false);
   if (position > 0.0f)
-    DrawArc(g, dial, 0, travel, 0.0f, position,
-            slider.findColour(juce::Slider::rotarySliderFillColourId));
+    DrawArc(g, dial, 0, travel, 0.0f, position, in_use ? theme.blue : theme.muted);
 
   const auto centre = dial.getCentre();
   const float cap = dial.getWidth() / 2.0f - 4.0f * kStroke;
-  if (slider.isMouseOverOrDragging()) {
-    g.setColour(kInk.withAlpha(0.06f));
+  if (isMouseOverOrDragging()) {
+    g.setColour(theme.ink.withAlpha(0.06f));
     g.fillEllipse(juce::Rectangle<float>(2.0f * cap, 2.0f * cap).withCentre(centre));
   }
   // A groove. It turns, and the light on its far side doesn't.
-  const float angle = juce::jmap(position, start_angle, end_angle);
+  const float angle = juce::jmap(position, travel.startAngleRadians, travel.endAngleRadians);
   const auto groove = [&](juce::Point<float> shift, juce::Colour colour) {
     g.setColour(colour);
     g.drawLine({centre.getPointOnCircumference(cap * 0.3f, angle) + shift,
                 centre.getPointOnCircumference(cap * 0.85f, angle) + shift},
                kStroke);
   };
-  groove({0.7f, 0.9f}, juce::Colours::white);
-  groove({}, kInk);
+  if (planet.isTransparent()) {
+    groove({0.7f, 0.9f}, theme.edge);
+  } else {  // A line round it, to show on any planet.
+    g.setColour(theme.edge.withAlpha(0.75f));
+    g.drawLine({centre.getPointOnCircumference(cap * 0.22f, angle),
+                centre.getPointOnCircumference(cap * 0.93f, angle)},
+               kStroke + 2.5f);
+  }
+  groove({}, theme.ink);
 }
 
 }  // namespace audio::look

@@ -9,20 +9,28 @@
 
 #include "domains/media/libs/audio/ui/backdrop.h"
 
-// Deep Space in Light, for the synths that wear it.
+// Deep Space, for the synths that wear it.
 namespace audio {
 
-// Each source has a colour of its own.
-inline const juce::Colour kLfoColour{0xff7434d8};
-inline const juce::Colour kEnvelopeColour{0xffc2410c};
-inline const juce::Colour kEnvelopeText{0xffa8370a};  // Darker, to read on a card.
-inline const juce::Colour kSecondEnvelopeColour{0xff0f766e};
-
-// Its pictures. Every open editor shares them.
+// Its pictures and colours. Every open editor shares them.
 struct Space {
-  Space();
-  juce::Image planet;
+  // Each source has a colour of its own, and one like it to read on a card.
+  juce::Colour lfo;
+  juce::Colour lfo_text;
+  juce::Colour envelope;
+  juce::Colour envelope_text;
+  juce::Colour second_envelope;
+  // The curves in the window, over the nebula.
+  juce::Colour veil;  // The envelope, further off.
+  juce::Colour mist;
   look::Backdrop nebula;
+  juce::Image planet;
+};
+struct DaySpace final : Space {
+  DaySpace();
+};
+struct NightSpace final : Space {
+  NightSpace();
 };
 
 // Where the moons are, written as the sound plays. One stands for each voice.
@@ -39,9 +47,9 @@ struct Moons {
 // both. Its moons go round once for each cycle of the LFO.
 //
 // It reads the parameters "filter_type", "filter_slope", "cutoff", "resonance",
-// "attack", "decay", "sustain" and "release". `moons` must outlive it.
+// "attack", "decay", "sustain" and "release". `moons` and `space` must outlive it.
 std::unique_ptr<juce::Component> CreateSpaceScene(juce::AudioProcessorValueTreeState& state,
-                                                  const Moons& moons);
+                                                  const Moons& moons, const Space& space);
 
 }  // namespace audio
 

@@ -5,6 +5,7 @@
 
 #include <map>
 #include <tuple>
+#include <vector>
 
 #include "domains/media/libs/audio/ui/AudioAssets.h"
 #include "domains/media/libs/audio/ui/surface.h"
@@ -14,17 +15,68 @@
 // for its sources and whatever is in its window.
 namespace audio::look {
 
-// Text and marks on a card.
-inline const juce::Colour kInk{0xff1b1433};    // Names.
-inline const juce::Colour kMuted{0xff5a5478};  // Readings and anything unselected.
-inline const juce::Colour kTrack{0xffcdc8e2};  // Empty tracks.
-inline const juce::Colour kCap{0xffffffff};
-inline const juce::Colour kMenu{0xfff4f2fb};
+// The colours of an editor, and of what it is made of.
+struct Theme {
+  // Text and marks on a card.
+  juce::Colour ink;    // Names.
+  juce::Colour muted;  // Readings and anything unselected.
+  juce::Colour track;  // Empty tracks.
+  juce::Colour blue;   // What the player has set.
+  juce::Colour name;   // Of a source, on its handle.
+  juce::Colour menu;
+  juce::Colour edge;  // Beside whatever is cut into the surface.
 
-// What the player has set.
-inline const juce::Colour kBlue{0xff0a63e8};
+  // Glass, and how much of it.
+  juce::Colour panel;
+  juce::Colour card;
+  juce::Colour well;
+  juce::Colour key;
+  juce::Colour key_down;
+  juce::Colour knob;
 
-inline constexpr int kGrid = 8;  // Every edge lands on a multiple of this.
+  // What the knobs of each card in turn are, with cloud for keys. With none, all
+  // are plain.
+  std::vector<juce::Colour> planets = {};
+  // The light from under a key. If clear, nothing has any.
+  juce::Colour glow = {};
+};
+
+inline const Theme kDay{
+    .ink = juce::Colour(0xff1b1433),
+    .muted = juce::Colour(0xff5a5478),
+    .track = juce::Colour(0xffcdc8e2),
+    .blue = juce::Colour(0xff0a63e8),
+    .name = juce::Colour(0xffffffff),
+    .menu = juce::Colour(0xfff4f2fb),
+    .edge = juce::Colour(0xffffffff),
+    .panel = juce::Colour(0x8cffffff),
+    .card = juce::Colour(0xb8ffffff),
+    .well = juce::Colour(0x4dd8d2ee),
+    .key = juce::Colour(0xa6ffffff),
+    .key_down = juce::Colour(0xb3dfeaff),
+    .knob = juce::Colour(0xe6f7f5ff),
+};
+inline const Theme kNight{
+    .ink = juce::Colour(0xfff1eeff),
+    .muted = juce::Colour(0xffb9b2dc),
+    .track = juce::Colour(0xff3b3466),
+    .blue = juce::Colour(0xff35c3ff),
+    .name = juce::Colour(0xff120b2c),
+    .menu = juce::Colour(0xff1d1740),
+    .edge = juce::Colour(0xff000000),
+    .panel = juce::Colour(0x99100a2c),
+    .card = juce::Colour(0xa8181038),
+    .well = juce::Colour(0x66060318),
+    .key = juce::Colour(0xff24105c),
+    .key_down = juce::Colour(0xff160a3a),
+    .knob = juce::Colour(0xff3d3570),
+    .planets = {juce::Colour(0xffff4fa0), juce::Colour(0xff4b7bff), juce::Colour(0xff9be84a),
+                juce::Colour(0xffffc53a), juce::Colour(0xffc9d6ff)},
+    .glow = juce::Colour(0xffff3fc8),
+};
+
+inline constexpr int kGrid = 8;    // Every edge lands on a multiple of this.
+inline constexpr int kSpill = 12;  // How far the light from under things reaches.
 inline constexpr float kStroke = 3.0f;
 inline constexpr float kTextSize = 13.0f;
 
@@ -40,18 +92,23 @@ struct Inter {
 // shares them.
 class Parts {
  public:
-  // A knob in its well, without its pointer.
-  const juce::Image& Dial(int size);
-  const juce::Image& Key(int width, int height, bool down);
+  // A knob in its well, without its pointer. It is plain if `planet` is clear.
+  const juce::Image& Dial(const Theme& theme, int size, juce::Colour planet);
+  const juce::Image& Key(const Theme& theme, int width, int height, bool down);
+  // The light round something this size, for kSpill beyond it on every side.
+  const juce::Image& Glow(int width, int height, float corner, juce::Colour colour);
   const juce::Image& Handle(int width, int height, juce::Colour colour);
 
  private:
-  using Part = std::tuple<int, int, juce::uint32>;
+  using Part = std::tuple<const void*, int, int, juce::uint32>;
   template <typename Make>
   const juce::Image& Once(Part part, Make make);
 
   std::map<Part, juce::Image> parts_;
 };
+
+// The part of a key that stands up.
+juce::Rectangle<int> KeyTop(juce::Rectangle<int> key);
 
 // Draws one of the pictures above where it belongs.
 void Place(juce::Graphics& g, const juce::Image& picture, juce::Rectangle<int> area);
@@ -67,18 +124,34 @@ void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, int ring,
 
 class LookAndFeel final : public juce::LookAndFeel_V4 {
  public:
-  LookAndFeel();
+  explicit LookAndFeel(const Theme& theme);
+
+  const Theme& theme() const { return theme_; }
 
   juce::Font getPopupMenuFont() override { return Type(); }
   void drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area,
                                   const juce::String& name) override;
 
-  void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float position,
-                        float start_angle, float end_angle, juce::Slider& slider) override;
+ private:
+  const Theme& theme_;
+  juce::SharedResourcePointer<Inter> inter_;  // Loaded once, while any editor is open.
+};
+
+// The theme of the editor it is in.
+const Theme& ThemeOf(const juce::Component& component);
+
+// A knob in its well, inside its ring.
+class Dial final : public juce::Slider {
+ public:
+  Dial() : Slider(RotaryHorizontalVerticalDrag, NoTextBox) {}
+
+  void paint(juce::Graphics& g) override;
+
+  bool in_use = true;   // Or its ring is gray.
+  juce::Colour planet;  // What it is, or clear for a plain one.
 
  private:
-  juce::SharedResourcePointer<Parts> parts_;
-  juce::SharedResourcePointer<Inter> inter_;  // Loaded once, while any editor is open.
+  const juce::SharedResourcePointer<Parts> parts_;
 };
 
 }  // namespace audio::look

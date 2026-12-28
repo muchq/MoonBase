@@ -54,14 +54,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout Parameters() {
 
 // A plain backdrop, where a real plug-in would have a photograph.
 struct Art {
-  audio::look::Backdrop backdrop{[] {
-    juce::Image sky(juce::Image::RGB, 90, 160, true);
-    juce::Graphics g(sky);
-    g.setGradientFill(juce::ColourGradient::vertical(juce::Colours::lavender,
-                                                     juce::Colours::lightblue, sky.getBounds()));
-    g.fillAll();
-    return sky;
-  }};
+  audio::look::Backdrop backdrop{
+      audio::look::kDay, [] {
+        juce::Image sky(juce::Image::RGB, 90, 160, true);
+        juce::Graphics g(sky);
+        g.setGradientFill(juce::ColourGradient::vertical(
+            juce::Colours::lavender, juce::Colours::lightblue, sky.getBounds()));
+        g.fillAll();
+        return sky;
+      }};
 };
 struct HoldsArt {
   const juce::SharedResourcePointer<Art> art_;

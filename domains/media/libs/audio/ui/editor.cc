@@ -28,6 +28,7 @@ Editor::Editor(Setup setup)
       window_height_(setup.window_height),
       sources_(Numbered(std::move(setup.sources))),
       routes_(std::move(setup.routes)),
+      look_(backdrop_.theme()),
       presets_(setup.presets),
       bottom_(kWindowTop + window_height_ + kMargin) {
   setLookAndFeel(&look_);
@@ -35,7 +36,7 @@ Editor::Editor(Setup setup)
   presets_.on_hint = [this](const juce::String& text) { Hint(text); };
   hint_.setComponentID("hint");
   hint_.setFont(look::Type());
-  hint_.setColour(juce::Label::textColourId, look::kInk);
+  hint_.setColour(juce::Label::textColourId, look_.theme().ink);
   hint_.setJustificationType(juce::Justification::centred);
   hint_.setInterceptsMouseClicks(false, false);
   addAndMakeVisible(hint_);
@@ -44,7 +45,33 @@ Editor::Editor(Setup setup)
 
 Editor::~Editor() { setLookAndFeel(nullptr); }
 
-void Editor::paint(juce::Graphics& g) { g.drawImage(panel_, getLocalBounds().toFloat()); }
+void Editor::paint(juce::Graphics& g) {
+  g.drawImage(panel_, getLocalBounds().toFloat());
+  if (!look_.theme().glow.isTransparent()) DrawLights(g);
+}
+
+void Editor::DrawLights(juce::Graphics& g) {
+  const auto light = [&](juce::Rectangle<int> area, float corner, juce::Colour colour) {
+    look::Place(g, parts_->Glow(area.getWidth(), area.getHeight(), corner, colour),
+                area.expanded(look::kSpill));
+  };
+  const std::function<void(juce::Component&)> visit = [&](juce::Component& parent) {
+    for (auto* child : parent.getChildren()) {
+      const auto area = getLocalArea(&parent, child->getBounds());
+      const float round = static_cast<float>(area.getHeight()) / 2.0f;
+      if (const auto* dial = dynamic_cast<look::Dial*>(child)) {
+        if (dial->in_use) light(area, round, dial->planet);
+      } else if (const auto* handle = dynamic_cast<SourceHandle*>(child)) {
+        light(area.reduced(2, 0).withTrimmedBottom(4), round, handle->source().colour);
+      } else if (dynamic_cast<Key*>(child) != nullptr) {
+        light(look::KeyTop(area), 6.0f, look_.theme().glow);
+      } else {
+        visit(*child);
+      }
+    }
+  };
+  visit(*this);
+}
 
 void Editor::resized() {
   presets_.setTopLeftPosition((getWidth() - presets_.getWidth()) / 2 / kGrid * kGrid, kGrid);
@@ -134,6 +161,12 @@ void Editor::Add(Row row) {
   for (auto& section : row) {
     addAndMakeVisible(*section);
     section->setTopLeftPosition(kMargin, bottom_);
+    const auto& planets = look_.theme().planets;
+    if (planets.empty()) continue;
+    const auto planet = section->handle() != nullptr ? section->handle()->source().colour
+                                                     : planets[titled_++ % planets.size()];
+    for (auto* child : section->getChildren())
+      if (auto* const knob = dynamic_cast<Knob*>(child)) knob->SetPlanet(planet);
   }
   rows_.push_back(std::move(row));
   bottom_ += kSectionHeight + kMargin;

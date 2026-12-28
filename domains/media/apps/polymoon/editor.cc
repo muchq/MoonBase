@@ -19,7 +19,7 @@ using audio::look::kGrid;
 
 // Here first, for the base below to draw with.
 struct HoldsArt {
-  const juce::SharedResourcePointer<audio::Space> art_;
+  const juce::SharedResourcePointer<audio::NightSpace> art_;
 };
 
 class Editor final : private HoldsArt, public audio::Editor {
@@ -31,16 +31,15 @@ class Editor final : private HoldsArt, public audio::Editor {
             .backdrop = art_->nebula,
             .window_height = 24 * kGrid,
             // In the order of kSources.
-            .sources = {{kLfo.name, audio::kLfoColour, audio::kLfoColour, SourceView::Mark::kCircle,
-                         true},
-                        {kEnvelope.name, audio::kEnvelopeColour, audio::kEnvelopeText,
+            .sources = {{kLfo.name, art_->lfo, art_->lfo_text, SourceView::Mark::kCircle, true},
+                        {kEnvelope.name, art_->envelope, art_->envelope_text,
                          SourceView::Mark::kPeak, false},
-                        {kSecondEnvelope.name, audio::kSecondEnvelopeColour,
-                         audio::kSecondEnvelopeColour, SourceView::Mark::kDiamond, false}},
+                        {kSecondEnvelope.name, art_->second_envelope, art_->second_envelope,
+                         SourceView::Mark::kDiamond, false}},
             .routes = audio::ViewsOf<kRoutes>(
                 [](const Route& route) { return route.depth == &Depths::cutoff_octaves; }),
         }),
-        scene_(audio::CreateSpaceScene(state, moons)),
+        scene_(audio::CreateSpaceScene(state, moons, *art_)),
         wave_(*state.getParameter(id::kWave), [this](float wave) { Show(first_pulse_, wave); }),
         second_wave_(*state.getParameter(id::kSecondWave),
                      [this](float wave) { Show(second_pulse_, wave); }) {

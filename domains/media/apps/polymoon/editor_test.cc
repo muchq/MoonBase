@@ -76,7 +76,7 @@ TEST_F(MoonsTest, OnePassesBehindThePlanetAndThenInFront) {
 TEST_F(EditorTest, TheWidthIsGrayUntilEitherOscillatorIsAPulse) {
   auto& width = *Find("width").getParentComponent();
   Parameter("width").setValueNotifyingHost(0.5f);
-  const auto blue = [&] { return Pixels(Picture(width), audio::look::kBlue); };
+  const auto blue = [&] { return Pixels(Picture(width), Theme().blue); };
   EXPECT_EQ(blue(), 0);
   for (const char* wave : {"wave", "wave_2"}) {
     Parameter(wave).setValueNotifyingHost(0.5f);  // Pulse.
@@ -89,6 +89,35 @@ TEST_F(EditorTest, TheWidthIsGrayUntilEitherOscillatorIsAPulse) {
 TEST_F(EditorTest, EveryChoiceIsADropdown) {
   EXPECT_EQ(Dropdowns(), (std::vector<juce::String>{"wave", "wave_2", "filter_type", "filter_slope",
                                                     "shape", "sync"}));
+}
+
+// By colour: a source's own, and one apiece for the rest.
+TEST_F(EditorTest, EachCardsKnobsAreAPlanetOfItsOwn) {
+  std::map<juce::uint32, juce::Component*> cards;
+  for (auto* component : Descendants()) {
+    auto* const dial = dynamic_cast<audio::look::Dial*>(component);
+    if (dial == nullptr) continue;
+    auto* const card = dial->findParentComponentOfClass<audio::Section>();
+    EXPECT_TRUE(dial->planet.isOpaque()) << dial->getComponentID();
+    EXPECT_EQ(cards.try_emplace(dial->planet.getARGB(), card).first->second, card)
+        << dial->getComponentID();
+  }
+  EXPECT_EQ(cards.size(), 8u);
+  for (const auto& [id, source] :
+       {std::pair{"rate", "LFO"}, {"attack", "Envelope 1"}, {"attack_2", "Envelope 2"}})
+    EXPECT_EQ(Find<audio::look::Dial>(id).planet, ColourOf(source)) << id;
+}
+
+// In its own colour, while the sound uses it.
+TEST_F(EditorTest, AKnobLightsTheCardRoundIt) {
+  auto& width = Find("width");
+  const auto beside = editor->getLocalPoint(&width, juce::Point<int>(28, -3));
+  const auto card = [&] { return Picture(*editor).getPixelAt(beside.x, beside.y); };
+  const auto dark = card();
+  Parameter("wave").setValueNotifyingHost(0.5f);  // Pulse.
+  const auto lit = card();
+  EXPECT_GT(lit.getGreen(), dark.getGreen() + 25);  // As its planet is.
+  EXPECT_GT(lit.getGreen() - dark.getGreen(), lit.getBlue() - dark.getBlue());
 }
 
 TEST_F(EditorTest, CardsLineUpInColumns) {
@@ -106,9 +135,9 @@ TEST_F(EditorTest, CardsLineUpInColumns) {
 TEST_F(EditorTest, EachOfThreeSourcesShowsOnAKnob) {
   Parameter("wave").setValueNotifyingHost(0.5f);  // Pulse.
   const std::vector<std::pair<juce::String, juce::Colour>> sources{
-      {"lfo_", audio::kLfoColour},
-      {"envelope_", audio::kEnvelopeColour},
-      {"envelope_2_", audio::kSecondEnvelopeColour}};
+      {"lfo_", ColourOf("LFO")},
+      {"envelope_", ColourOf("Envelope 1")},
+      {"envelope_2_", ColourOf("Envelope 2")}};
   for (const char* id : {"tune", "width", "level_1", "interval", "level_2", "cutoff", "resonance",
                          "level", "spread", "stereo"}) {
     for (const auto& source : sources) Parameter(source.first + id).setValueNotifyingHost(0.5f);

@@ -88,7 +88,7 @@ class DepthDial final : public juce::Slider {
  private:
   const SourceView& source_;
   const RouteView& route_;
-  juce::Colour colour_ = source_.colour;
+  bool in_use_ = true;
   juce::RangedAudioParameter& parameter_;
   juce::SliderParameterAttachment attachment_;
 };
@@ -112,6 +112,9 @@ class Knob final : public Control {
   // it. Null puts it out.
   void Offer(const SourceView* source, bool over = false);
 
+  // What it looks like: see look::Dial.
+  void SetPlanet(juce::Colour planet) { slider_.planet = planet; }
+
   // Grays it, and reads as `why`, when the sound doesn't use it. It still works,
   // for setting it first. Nothing brings it back.
   void SetUnused(const juce::String& why);
@@ -129,7 +132,7 @@ class Knob final : public Control {
   // Where on the knob's travel its value lands when moved by `depth`.
   float Position(float depth) const;
 
-  juce::Slider slider_{juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox};
+  look::Dial slider_;
   juce::SliderParameterAttachment attachment_;
   const RouteView* const route_;
   std::vector<std::unique_ptr<DepthDial>> depths_;
@@ -230,7 +233,7 @@ class Dropdown final : public Control {
 // A card of controls, under a title or the handle of the source they shape.
 class Section final : public juce::Component {
  public:
-  Section(const juce::String& title, std::unique_ptr<juce::Component> handle,
+  Section(const juce::String& title, std::unique_ptr<SourceHandle> handle,
           std::vector<std::unique_ptr<Control>> controls);
 
   // How many columns it covers.
@@ -239,11 +242,14 @@ class Section final : public juce::Component {
   // Spreads its controls over a greater width.
   void Widen(int width);
 
+  // Null under a title.
+  const SourceHandle* handle() const { return handle_.get(); }
+
   void paint(juce::Graphics& g) override;
 
  private:
   const juce::String title_;
-  const std::unique_ptr<juce::Component> handle_;
+  const std::unique_ptr<SourceHandle> handle_;
   const std::vector<std::unique_ptr<Control>> controls_;
 };
 

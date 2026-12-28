@@ -113,7 +113,7 @@ TEST_F(EditorTest, ADropdownShowsItsChoiceInBlue) {
     for (int i = 0; i < choice.choices.size(); ++i) {
       choice = i;
       pictures.push_back(Picture(key));
-      EXPECT_GT(Pixels(pictures.back(), look::kBlue), 10) << id << " " << i;
+      EXPECT_GT(Pixels(pictures.back(), Theme().blue), 10) << id << " " << i;
       for (int before = 0; before < i; ++before)
         EXPECT_FALSE(Same(pictures[static_cast<size_t>(before)], pictures.back()))
             << id << " " << before << " and " << i;
@@ -134,7 +134,7 @@ TEST_F(EditorTest, ASyncedLfoHasNoUseForItsRate) {
   if (std::ranges::find(ids, juce::String("sync")) == ids.end()) GTEST_SKIP() << "no LFO";
   auto& rate = *Find("rate").getParentComponent();
   Parameter("rate").setValueNotifyingHost(0.7f);
-  const auto blue = [&] { return Pixels(Picture(rate), look::kBlue); };
+  const auto blue = [&] { return Pixels(Picture(rate), Theme().blue); };
   EXPECT_GT(blue(), 50);
   Parameter("sync").setValueNotifyingHost(0.5f);
   EXPECT_EQ(blue(), 0);
@@ -233,28 +233,47 @@ TEST_F(EditorTest, SourcesHaveRoomForTheirNames) {
 }
 
 TEST_F(EditorTest, TextIsReadable) {
-  std::vector<juce::Rectangle<int>> cards;
+  // Where names, readings and titles go, by what is drawn there.
+  std::vector<juce::Rectangle<int>> names, readings, titles, marks;
   std::vector<SourceView> sources;
+  const auto line = [](juce::Rectangle<int> row) {  // The letters, in the middle of it.
+    return row.withSizeKeepingCentre(row.getWidth(), 2 * look::kGrid);
+  };
   for (auto* component : Descendants()) {
-    if (dynamic_cast<Section*>(component) != nullptr)
-      cards.push_back(component->getBounds().reduced(look::kGrid));
+    auto area = editor->getLocalArea(component, component->getLocalBounds());
+    if (dynamic_cast<Control*>(component) != nullptr) {
+      names.push_back(line(area.removeFromTop(kTextRow)));
+      readings.push_back(line(area.removeFromBottom(kTextRow)));
+    }
+    if (dynamic_cast<DepthDial*>(component) != nullptr)
+      marks.push_back(
+          area.removeFromBottom(kDepth).withSizeKeepingCentre(look::kGrid, look::kGrid));
+    if (const auto* section = dynamic_cast<Section*>(component);
+        section != nullptr && section->handle() == nullptr)
+      titles.push_back(line(area.reduced(2 * kPad, kPad).removeFromTop(kTextRow)));
     if (const auto* handle = dynamic_cast<SourceHandle*>(component))
       sources.push_back(handle->source());
   }
-  ASSERT_FALSE(cards.empty());
+  ASSERT_FALSE(names.empty() || readings.empty() || titles.empty());
   const auto hint = Find("hint").getBounds();
   for (auto* child : editor->getChildren()) child->setVisible(false);
   const auto panel = Picture(*editor);
-  EXPECT_GE(LeastContrast(panel, hint, look::kInk), 4.5f);
-  for (const auto& card : cards) {
-    EXPECT_GE(LeastContrast(panel, card, look::kInk), 7.0f) << card.toString();
-    EXPECT_GE(LeastContrast(panel, card, look::kMuted), 4.5f) << card.toString();
-    EXPECT_GE(LeastContrast(panel, card, look::kBlue), 3.0f);  // Marks, not text.
+  EXPECT_GE(LeastContrast(panel, hint, Theme().ink), 4.5f);
+  for (const auto& area : names)
+    EXPECT_GE(LeastContrast(panel, area, Theme().ink), 7.0f) << area.toString();
+  for (const auto& area : readings)
     for (const auto& source : sources)
-      EXPECT_GE(LeastContrast(panel, card, source.text), 4.5f) << source.name;
+      EXPECT_GE(LeastContrast(panel, area, source.text), 4.5f) << source.name << area.toString();
+  readings.insert(readings.end(), titles.begin(), titles.end());
+  for (const auto& area : readings)
+    EXPECT_GE(LeastContrast(panel, area, Theme().muted), 4.5f) << area.toString();
+  for (const auto& area : marks) {
+    EXPECT_GE(LeastContrast(panel, area, Theme().muted), 3.0f) << area.toString();
+    for (const auto& source : sources)
+      EXPECT_GE(LeastContrast(panel, area, source.colour), 3.0f) << source.name << area.toString();
   }
   for (const auto& source : sources)
-    EXPECT_GE(Contrast(look::kCap, source.colour), 4.5f) << source.name;
+    EXPECT_GE(Contrast(Theme().name, source.colour), 4.5f) << source.name;
 }
 
 }  // namespace

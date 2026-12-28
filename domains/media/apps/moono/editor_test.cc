@@ -20,8 +20,6 @@ namespace moono {
 namespace {
 
 namespace look = audio::look;
-using audio::kEnvelopeColour;
-using audio::kLfoColour;
 using audio::PresetBar;
 
 using audio::testing::EditorTest;
@@ -320,9 +318,9 @@ TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
                          "decay", "sustain", "release"}) {
     auto& knob = Find(id);
     Parameter(id).setValueNotifyingHost(0.0f);
-    EXPECT_EQ(Pixels(Picture(knob), look::kBlue), 0) << id;
+    EXPECT_EQ(Pixels(Picture(knob), Theme().blue), 0) << id;
     Parameter(id).setValueNotifyingHost(1.0f);
-    EXPECT_GT(Pixels(Picture(knob), look::kBlue), 100) << id;
+    EXPECT_GT(Pixels(Picture(knob), Theme().blue), 100) << id;
   }
   for (const auto& [parameter, names] :
        {std::pair{"sub_octave", juce::StringArray{"-1 oct", "-2 oct"}},
@@ -330,10 +328,10 @@ TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
     for (const auto& name : names) {
       auto& button = Choice(parameter, name);
       button.setToggleState(true, juce::sendNotificationSync);
-      EXPECT_GT(Pixels(Picture(button), look::kBlue), 10) << parameter << name;
+      EXPECT_GT(Pixels(Picture(button), Theme().blue), 10) << parameter << name;
       Choice(parameter, names[name == names[0] ? 1 : 0])
           .setToggleState(true, juce::sendNotificationSync);
-      EXPECT_EQ(Pixels(Picture(button), look::kBlue), 0) << parameter << name;
+      EXPECT_EQ(Pixels(Picture(button), Theme().blue), 0) << parameter << name;
     }
   }
 }
@@ -341,7 +339,7 @@ TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
 TEST_F(EditorTest, ARoutedKnobShowsHowFarEachSourceMovesIt) {
   Parameter("wave").setValueNotifyingHost(0.5f);  // Pulse.
   for (const auto& [source, colour] :
-       {std::pair{"lfo_", kLfoColour}, {"envelope_", kEnvelopeColour}}) {
+       {std::pair{"lfo_", ColourOf("LFO")}, {"envelope_", ColourOf("Envelope")}}) {
     for (const juce::String id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"}) {
       Parameter(id).setValueNotifyingHost(0.5f);
       auto& column = *Find(id).getParentComponent();
@@ -414,7 +412,7 @@ TEST_F(EditorTest, WidthSaysWhenItDoesNothing) {
   auto& column = *Find("width").getParentComponent();
   const auto vivid = [&] {
     const auto image = Picture(column, 2.0f);
-    return std::pair(Pixels(image, look::kBlue), Pixels(image, kLfoColour));
+    return std::pair(Pixels(image, Theme().blue), Pixels(image, ColourOf("LFO")));
   };
   for (float wave : {0.0f, 1.0f}) {  // Saw and triangle.
     Parameter("wave").setValueNotifyingHost(wave);
@@ -525,7 +523,7 @@ TEST_F(EditorTest, AKnobLightsUpWhileASourceIsOverIt) {
   auto& column = *Find("resonance").getParentComponent();
   const auto over =
       Mouse(handle, handle.getLocalPoint(&column, juce::Point<int>(44, 52)).toFloat());
-  const auto lit = [&] { return Pixels(Picture(column), kLfoColour); };
+  const auto lit = [&] { return Pixels(Picture(column), ColourOf("LFO")); };
   EXPECT_EQ(lit(), 0);
   handle.mouseDrag(over);
   EXPECT_GT(lit(), 100);

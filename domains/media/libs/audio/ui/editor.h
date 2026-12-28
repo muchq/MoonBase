@@ -69,6 +69,8 @@ class Editor : public juce::AudioProcessorEditor {
  private:
   using Row = std::vector<std::unique_ptr<Section>>;
   void Add(Row row);
+  // The light from under what is lit, on the panel round it.
+  void DrawLights(juce::Graphics& g);
   // Says what the mouse is over, or with nothing to say, how to begin.
   void Hint(const juce::String& text);
 
@@ -80,12 +82,14 @@ class Editor : public juce::AudioProcessorEditor {
   const std::vector<RouteView> routes_;
   look::LookAndFeel look_;
   juce::Image panel_;
+  juce::SharedResourcePointer<look::Parts> parts_;
   PresetBar presets_;
   juce::Label hint_;
   std::vector<Knob*> knobs_;
   std::unique_ptr<juce::ParameterAttachment> sync_;
   std::vector<Row> rows_;
-  int bottom_;  // Below the last row.
+  size_t titled_ = 0;  // Sections without a source.
+  int bottom_;         // Below the last row.
 };
 
 // The routes in a table, as an editor shows them. `in_octaves` says which have
