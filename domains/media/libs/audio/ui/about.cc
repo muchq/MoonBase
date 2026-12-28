@@ -28,7 +28,7 @@ juce::String FormatOf(const juce::AudioProcessor& plugin) {
 
 }  // namespace
 
-About::About(const juce::AudioProcessor& plugin, const look::Backdrop& backdrop, Poster poster,
+About::About(const juce::AudioProcessor& plugin, look::Backdrop& backdrop, Poster poster,
              std::function<void()> licenses, std::function<void(const juce::URL&)> browse)
     : Sheet(backdrop, 0.68),
       plugin_(plugin),

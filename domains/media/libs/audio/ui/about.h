@@ -20,7 +20,7 @@ inline constexpr const char* kSource = "https://github.com/muchq/MoonBase";
 class About final : public Sheet, private juce::Timer {
  public:
   // The keys do whatever `licenses` and `browse` do.
-  About(const juce::AudioProcessor& plugin, const look::Backdrop& backdrop, Poster poster,
+  About(const juce::AudioProcessor& plugin, look::Backdrop& backdrop, Poster poster,
         std::function<void()> licenses, std::function<void(const juce::URL&)> browse);
 
   ~About() override { Wait(); }

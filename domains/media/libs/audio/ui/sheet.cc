@@ -14,7 +14,7 @@ constexpr int kTop = kGrid + PresetBar::kHeight + kGrid;
 
 }  // namespace
 
-Sheet::Sheet(const look::Backdrop& backdrop, double clear)
+Sheet::Sheet(look::Backdrop& backdrop, double clear)
     : backdrop_(backdrop),
       clear_(clear),
       close_(
@@ -67,19 +67,7 @@ void Sheet::resized() {
   Arrange(getLocalBounds().withTrimmedTop(kTop).reduced(kMargin, 0).withTrimmedBottom(kMargin),
           layout);
   layout_ = std::move(layout);  // Only now, as Arrange waits for whatever still reads it.
-  // It depends on nothing else, so opening again needs no other.
-  if (panel_for_ != getLocalBounds()) {
-    // A copy, as one that draws keeps what it drew.
-    auto backdrop = backdrop_;
-    // A backdrop's edges can let a little through, and a sheet must not.
-    panel_ =
-        juce::Image(juce::Image::RGB, getWidth() * look::kScale, getHeight() * look::kScale, false);
-    juce::Graphics g(panel_);
-    g.fillAll(backdrop.theme().menu.withAlpha(1.0f));
-    g.drawImageAt(backdrop.Panel(layout_), 0, 0);
-    glass_ = backdrop.Glass();
-  }
-  panel_for_ = getLocalBounds();
+  page_ = backdrop_.PageFor(layout_);
   DrawEnds();
   Hang(Compose([](auto&, auto) {}));
 }
@@ -95,13 +83,13 @@ void Sheet::DrawEnds() {
   {
     juce::Graphics g(behind_);
     g.addTransform(scale);
-    look::Place(g, panel_, layout_.editor - window.getPosition());
+    look::Place(g, page_.panel, layout_.editor - window.getPosition());
   }
   {
     juce::Graphics g(veil_);
     g.addTransform(scale);
     DrawMist(g, area.toFloat());
-    look::Place(g, glass_, area);
+    look::Place(g, page_.glass, area);
   }
 
   veiled_.clear();
@@ -165,7 +153,7 @@ void Sheet::DrawName(juce::Graphics& g, const juce::String& text, juce::Rectangl
 }
 
 void Sheet::paint(juce::Graphics& g) {
-  if (!layout_.window.contains(g.getClipBounds())) look::Place(g, panel_, getLocalBounds());
+  if (!layout_.window.contains(g.getClipBounds())) look::Place(g, page_.panel, getLocalBounds());
   look::Place(g, picture_, layout_.window);
   DrawWords(g);
   const auto& theme = look::ThemeOf(*this);

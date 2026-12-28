@@ -16,7 +16,7 @@ namespace audio {
 class Sheet : public juce::Component {
  public:
   // Mist covers the left of the window, for words, and is gone by `clear` of the way across.
-  Sheet(const look::Backdrop& backdrop, double clear);
+  Sheet(look::Backdrop& backdrop, double clear);
 
   // Covers `editor` until it is closed.
   void Show(juce::Component& editor);
@@ -51,12 +51,10 @@ class Sheet : public juce::Component {
   // Draws the two pictures that everything in the window goes between.
   void DrawEnds();
 
-  const look::Backdrop backdrop_;  // Its own, as the editor's has another panel.
+  look::Backdrop& backdrop_;
   const double clear_;
   look::Backdrop::Layout layout_;
-  juce::Image panel_;
-  juce::Rectangle<int> panel_for_;
-  juce::Image glass_;
+  look::Backdrop::Page page_;
   juce::Image behind_;               // What the panel has in the window.
   juce::Image veil_;                 // The mist and the glass over it.
   juce::RectangleList<int> veiled_;  // Where that has anything, in its pixels.

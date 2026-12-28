@@ -265,8 +265,9 @@ TEST_F(SheetTest, AboutHasTheChangelog) {
 
 TEST_F(SheetTest, AboutLeadsToTheSourceAndTheLicenses) {
   std::string opened;
+  look::Backdrop backdrop(Theme());
   About about(
-      *plugin, look::Backdrop(Theme()), {}, [&] { opened = "licenses"; },
+      *plugin, backdrop, {}, [&] { opened = "licenses"; },
       [&](const juce::URL& url) { opened = url.toString(false).toStdString(); });
   const auto click = [](juce::Component& on, const char* id) {
     dynamic_cast<juce::Button&>(*on.findChildWithID(id)).onClick();
@@ -307,9 +308,10 @@ TEST_F(SheetTest, ASlowPosterHoldsUpNothing) {
                       go.wait_for(std::chrono::seconds(10));
                       drawn = true;
                     }};
-  About about(*plugin, look::Backdrop(Theme()), slow, [] {}, [](const auto&) {});
+  look::Backdrop backdrop(Theme());
+  About about(*plugin, backdrop, slow, [] {}, [](const auto&) {});
   about.setLookAndFeel(&editor->getLookAndFeel());
-  about.setSize(editor->getWidth(), editor->getHeight());
+  about.setSize(400, 300);
   about.timerCallback();
   about.timerCallback();
   Picture(about);
@@ -322,13 +324,13 @@ class PosterTest : public SheetTest {
  protected:
   PosterTest() {
     host.setLookAndFeel(&editor->getLookAndFeel());
-    host.setSize(editor->getWidth(), editor->getHeight());
+    host.setSize(400, 300);  // Small, as a sanitizer takes long over each pixel.
   }
   ~PosterTest() override { host.setLookAndFeel(nullptr); }
 
   About& Show(std::function<void()> draw) {
     about = std::make_unique<About>(
-        *plugin, look::Backdrop(Theme()),
+        *plugin, backdrop,
         Poster{{},
                [this, draw = std::move(draw)](auto&, auto, const auto&) {
                  ++drawn;
@@ -347,6 +349,7 @@ class PosterTest : public SheetTest {
   }
 
   juce::Component host;
+  look::Backdrop backdrop{Theme()};
   std::atomic<int> drawn = 0;
   std::unique_ptr<About> about;
 };
@@ -413,6 +416,16 @@ TEST_F(PosterTest, OneThatFailsIsOnlyAPosterMissing) {
   EXPECT_NO_THROW(RunTimers(60'000, [&] { return drawn > 0; }));
   EXPECT_NO_THROW(RunTimers(100));
   EXPECT_NO_THROW(about.Close());
+}
+
+TEST_F(SheetTest, EveryEditorSharesThePicturesOfItsPages) {
+  look::Backdrop backdrop(Theme());
+  const juce::Rectangle<int> all(400, 300);
+  const look::Backdrop::Layout one{all, all.reduced(40), {}, {}},
+      other{all, all.reduced(60), {}, {}};
+  const auto first = backdrop.PageFor(one).panel;
+  EXPECT_NE(backdrop.PageFor(other).panel, first);
+  EXPECT_EQ(backdrop.PageFor(one).panel, first);
 }
 
 TEST_F(SheetTest, NothingUnderAPageIsDrawn) {

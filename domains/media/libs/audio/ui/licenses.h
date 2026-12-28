@@ -13,7 +13,7 @@ namespace audio {
 // The terms of everything in a plug-in, one at a time from a list.
 class Licenses final : public Sheet {
  public:
-  Licenses(const look::Backdrop& backdrop, Sketch mark);
+  Licenses(look::Backdrop& backdrop, Sketch mark);
   ~Licenses() override;
 
   juce::Rectangle<int> name_area() const { return name_; }

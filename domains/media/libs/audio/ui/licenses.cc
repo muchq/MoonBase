@@ -41,7 +41,7 @@ class Licenses::Row final : public juce::Button {
   }
 };
 
-Licenses::Licenses(const look::Backdrop& backdrop, Sketch mark)
+Licenses::Licenses(look::Backdrop& backdrop, Sketch mark)
     : Sheet(backdrop, 1.0), mark_(std::move(mark)) {
   setComponentID("licenses");
   setTitle("Licenses");
