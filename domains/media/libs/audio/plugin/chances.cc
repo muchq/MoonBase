@@ -23,9 +23,6 @@ void OpenFilter(Sound& sound, FilterType type) {
     cutoff = std::min(cutoff, 500.0f);
     sound["filter_slope"] = static_cast<float>(FilterSlope::k12);
   }
-  // Opening these takes them away from the note.
-  for (const char* id : {"envelope_cutoff", "envelope_2_cutoff"})
-    if (const auto depth = sound.find(id); depth != sound.end()) depth->second *= 0.3f;
 }
 
 }  // namespace audio

@@ -6,7 +6,6 @@
 #include "domains/media/libs/audio/plugin/chances.h"
 
 namespace billionaire {
-
 namespace {
 
 audio::FilterType TypeOf(FilterChoice choice) {
@@ -19,11 +18,10 @@ audio::FilterType TypeOf(FilterChoice choice) {
 void MendOperators(audio::Sound& sound) {
   const auto& wiring = kAlgorithms[static_cast<size_t>(sound[id::kAlgorithm])];
   for (size_t i = 0; i < kOperators; ++i) {
-    if (!wiring.heard[i]) continue;
-    const auto& ids = id::kOperator[i];
-    sound[ids.level] = 0.75f + 0.35f * sound[ids.level];
-    sound[ids.coarse] = std::min(sound[ids.coarse], 4.0f);
+    float& level = sound[id::kOperator[i].level];
+    if (wiring.heard[i]) level = 0.75f + 0.35f * level;
   }
+  // The first is heard in every algorithm, so the note is there under anything else.
   sound[id::kOperator[0].coarse] = std::min(sound[id::kOperator[0].coarse], 2.0f);
 }
 
