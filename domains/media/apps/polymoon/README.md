@@ -60,4 +60,6 @@ night sky from TippyCasts and brighter colours to show on it. What it adds:
 
 - ✓ **Every knob is a planet**, and a card's knobs are the same one. An LFO's or
   envelope's are its own colour.
+- ✓ **Light spills out from under everything that turns, opens or drags**, onto the
+  card round it. A knob the sound doesn't use goes dark.
 - ✓ **Dropdowns and buttons are nebula**, dark enough to read.

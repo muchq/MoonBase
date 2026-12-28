@@ -33,6 +33,9 @@ void Draw(juce::Image& canvas, const Block& block);
 // itself doesn't cover it.
 void DrawShadow(juce::Image& canvas, const Block& block, float height, float strength);
 
+// Light from under a block, falling to nothing `reach` beyond it.
+void DrawGlow(juce::Image& canvas, const Block& block, juce::Colour colour, float reach);
+
 // The shadow a hole's edges cast into it.
 void DrawShade(juce::Image& canvas, const Block& hole, float depth, float strength);
 

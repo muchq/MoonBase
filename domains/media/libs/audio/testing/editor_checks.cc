@@ -233,25 +233,44 @@ TEST_F(EditorTest, SourcesHaveRoomForTheirNames) {
 }
 
 TEST_F(EditorTest, TextIsReadable) {
-  std::vector<juce::Rectangle<int>> cards;
+  // Where names, readings and titles go, by what is drawn there.
+  std::vector<juce::Rectangle<int>> names, readings, titles, marks;
   std::vector<SourceView> sources;
+  const auto line = [](juce::Rectangle<int> row) {  // The letters, in the middle of it.
+    return row.withSizeKeepingCentre(row.getWidth(), 2 * look::kGrid);
+  };
   for (auto* component : Descendants()) {
-    if (dynamic_cast<Section*>(component) != nullptr)
-      cards.push_back(component->getBounds().reduced(look::kGrid));
+    auto area = editor->getLocalArea(component, component->getLocalBounds());
+    if (dynamic_cast<Control*>(component) != nullptr) {
+      names.push_back(line(area.removeFromTop(kTextRow)));
+      readings.push_back(line(area.removeFromBottom(kTextRow)));
+    }
+    if (dynamic_cast<DepthDial*>(component) != nullptr)
+      marks.push_back(
+          area.removeFromBottom(kDepth).withSizeKeepingCentre(look::kGrid, look::kGrid));
+    if (const auto* section = dynamic_cast<Section*>(component);
+        section != nullptr && section->handle() == nullptr)
+      titles.push_back(line(area.reduced(2 * kPad, kPad).removeFromTop(kTextRow)));
     if (const auto* handle = dynamic_cast<SourceHandle*>(component))
       sources.push_back(handle->source());
   }
-  ASSERT_FALSE(cards.empty());
+  ASSERT_FALSE(names.empty() || readings.empty() || titles.empty());
   const auto hint = Find("hint").getBounds();
   for (auto* child : editor->getChildren()) child->setVisible(false);
   const auto panel = Picture(*editor);
   EXPECT_GE(LeastContrast(panel, hint, Theme().ink), 4.5f);
-  for (const auto& card : cards) {
-    EXPECT_GE(LeastContrast(panel, card, Theme().ink), 7.0f) << card.toString();
-    EXPECT_GE(LeastContrast(panel, card, Theme().muted), 4.5f) << card.toString();
-    EXPECT_GE(LeastContrast(panel, card, Theme().blue), 3.0f);  // Marks, not text.
+  for (const auto& area : names)
+    EXPECT_GE(LeastContrast(panel, area, Theme().ink), 7.0f) << area.toString();
+  for (const auto& area : readings)
     for (const auto& source : sources)
-      EXPECT_GE(LeastContrast(panel, card, source.text), 4.5f) << source.name;
+      EXPECT_GE(LeastContrast(panel, area, source.text), 4.5f) << source.name << area.toString();
+  readings.insert(readings.end(), titles.begin(), titles.end());
+  for (const auto& area : readings)
+    EXPECT_GE(LeastContrast(panel, area, Theme().muted), 4.5f) << area.toString();
+  for (const auto& area : marks) {
+    EXPECT_GE(LeastContrast(panel, area, Theme().muted), 3.0f) << area.toString();
+    for (const auto& source : sources)
+      EXPECT_GE(LeastContrast(panel, area, source.colour), 3.0f) << source.name << area.toString();
   }
   for (const auto& source : sources)
     EXPECT_GE(Contrast(Theme().name, source.colour), 4.5f) << source.name;

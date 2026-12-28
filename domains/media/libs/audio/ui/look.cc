@@ -34,15 +34,14 @@ const juce::Image& Parts::Dial(const Theme& theme, int size, juce::Colour planet
       cap.texture = [planet, radius = cap.area.getWidth() / 2.0f](juce::Point<float> at) {
         return Planet(planet, at / radius);
       };
+    if (!theme.glow.isTransparent()) DrawGlow(canvas, cap, planet.withMultipliedAlpha(0.7f), reach);
     DrawTall(canvas, cap, 2.5f, 0.5f);
   });
 }
 
 const juce::Image& Parts::Key(const Theme& theme, int width, int height, bool down) {
   return Once({&theme, width, height, down ? 1u : 2u}, [&](juce::Image& canvas) {
-    const auto whole = juce::Rectangle<int>(width, height).toFloat();
-    Block key{.area = whole.withSizeKeepingCentre(
-                  whole.getWidth() - 6.0f, juce::jmin(4.5f * kGrid, whole.getHeight() - kGrid)),
+    Block key{.area = KeyTop({width, height}).toFloat(),
               .corner = 6.0f,
               .bevel = 2.0f,
               .face = theme.key};
@@ -63,6 +62,17 @@ const juce::Image& Parts::Key(const Theme& theme, int width, int height, bool do
   });
 }
 
+const juce::Image& Parts::Glow(int width, int height, float corner, juce::Colour colour) {
+  static constexpr char kLight = 0;  // Tells these from a handle that size.
+  const auto area = juce::Rectangle<int>(width, height).expanded(kSpill);
+  return Once(
+      {&kLight, area.getWidth(), area.getHeight(), colour.getARGB()}, [&](juce::Image& canvas) {
+        DrawGlow(canvas,
+                 {.area = area.withZeroOrigin().reduced(kSpill).toFloat(), .corner = corner},
+                 colour.withMultipliedAlpha(0.45f), static_cast<float>(kSpill));
+      });
+}
+
 const juce::Image& Parts::Handle(int width, int height, juce::Colour colour) {
   return Once({nullptr, width, height, colour.getARGB()}, [&](juce::Image& canvas) {
     const auto whole = juce::Rectangle<int>(width, height).toFloat();
@@ -73,6 +83,11 @@ const juce::Image& Parts::Handle(int width, int height, juce::Colour colour) {
               .face = colour},
              2.0f, 0.5f, 0.9f);
   });
+}
+
+juce::Rectangle<int> KeyTop(juce::Rectangle<int> key) {
+  return key.withSizeKeepingCentre(key.getWidth() - 6,
+                                   juce::jmin(9 * kGrid / 2, key.getHeight() - kGrid));
 }
 
 void Place(juce::Graphics& g, const juce::Image& picture, juce::Rectangle<int> area) {

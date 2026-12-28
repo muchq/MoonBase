@@ -45,7 +45,33 @@ Editor::Editor(Setup setup)
 
 Editor::~Editor() { setLookAndFeel(nullptr); }
 
-void Editor::paint(juce::Graphics& g) { g.drawImage(panel_, getLocalBounds().toFloat()); }
+void Editor::paint(juce::Graphics& g) {
+  g.drawImage(panel_, getLocalBounds().toFloat());
+  if (!look_.theme().glow.isTransparent()) DrawLights(g);
+}
+
+void Editor::DrawLights(juce::Graphics& g) {
+  const auto light = [&](juce::Rectangle<int> area, float corner, juce::Colour colour) {
+    look::Place(g, parts_->Glow(area.getWidth(), area.getHeight(), corner, colour),
+                area.expanded(look::kSpill));
+  };
+  const std::function<void(juce::Component&)> visit = [&](juce::Component& parent) {
+    for (auto* child : parent.getChildren()) {
+      const auto area = getLocalArea(&parent, child->getBounds());
+      const float round = static_cast<float>(area.getHeight()) / 2.0f;
+      if (const auto* dial = dynamic_cast<look::Dial*>(child)) {
+        if (dial->in_use) light(area, round, dial->planet);
+      } else if (const auto* handle = dynamic_cast<SourceHandle*>(child)) {
+        light(area.reduced(2, 0).withTrimmedBottom(4), round, handle->source().colour);
+      } else if (dynamic_cast<Key*>(child) != nullptr) {
+        light(look::KeyTop(area), 6.0f, look_.theme().glow);
+      } else {
+        visit(*child);
+      }
+    }
+  };
+  visit(*this);
+}
 
 void Editor::resized() {
   presets_.setTopLeftPosition((getWidth() - presets_.getWidth()) / 2 / kGrid * kGrid, kGrid);

@@ -108,6 +108,18 @@ TEST_F(EditorTest, EachCardsKnobsAreAPlanetOfItsOwn) {
     EXPECT_EQ(Find<audio::look::Dial>(id).planet, ColourOf(source)) << id;
 }
 
+// In its own colour, while the sound uses it.
+TEST_F(EditorTest, AKnobLightsTheCardRoundIt) {
+  auto& width = Find("width");
+  const auto beside = editor->getLocalPoint(&width, juce::Point<int>(28, -3));
+  const auto card = [&] { return Picture(*editor).getPixelAt(beside.x, beside.y); };
+  const auto dark = card();
+  Parameter("wave").setValueNotifyingHost(0.5f);  // Pulse.
+  const auto lit = card();
+  EXPECT_GT(lit.getGreen(), dark.getGreen() + 25);  // As its planet is.
+  EXPECT_GT(lit.getGreen() - dark.getGreen(), lit.getBlue() - dark.getBlue());
+}
+
 TEST_F(EditorTest, CardsLineUpInColumns) {
   std::map<int, std::vector<int>> rows;  // Where each card starts, by its row's top.
   for (auto* child : editor->getChildren())

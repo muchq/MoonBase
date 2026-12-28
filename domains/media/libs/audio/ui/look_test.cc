@@ -90,6 +90,34 @@ TEST_P(ThemeTest, KeysAreReadable) {
     }
 }
 
+// Over any light from under the knob.
+TEST_P(ThemeTest, RingsShow) {
+  const juce::SharedResourcePointer<look::Parts> art;
+  auto planets = theme.planets;
+  if (planets.empty()) planets.push_back({});
+  for (const auto& each : planets) {
+    const auto& dial = art->Dial(theme, 56, each);
+    for (int turn = 0; turn < 64; ++turn) {
+      const float angle = juce::MathConstants<float>::twoPi * static_cast<float>(turn) / 64.0f;
+      const auto at = juce::Point<float>(56.0f, 56.0f).getPointOnCircumference(50.0f, angle);
+      const auto under =
+          theme.menu.overlaidWith(dial.getPixelAt(juce::roundToInt(at.x), juce::roundToInt(at.y)));
+      EXPECT_GE(Contrast(theme.blue, under), 3.0f) << each.toString() << turn;
+    }
+  }
+}
+
+TEST_F(LookTest, LightFadesAwayBeforeItIsCutOff) {
+  const juce::SharedResourcePointer<look::Parts> art;
+  const auto& light = art->Glow(56, 56, 28.0f, juce::Colours::red);
+  const auto alpha = [&](int out) {
+    return light.getPixelAt(light.getWidth() / 2, 2 * look::kSpill - out).getAlpha();
+  };
+  EXPECT_GT(alpha(2), 60);
+  for (int out = 2; out < 2 * look::kSpill; ++out) EXPECT_LE(alpha(out + 1), alpha(out)) << out;
+  EXPECT_LT(alpha(2 * look::kSpill), 4);
+}
+
 // So that one card's knobs can be told from another's.
 TEST_F(LookTest, NoTwoPlanetsLookAlike) {
   const juce::SharedResourcePointer<look::Parts> art;

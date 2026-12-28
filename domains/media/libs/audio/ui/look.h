@@ -37,6 +37,8 @@ struct Theme {
   // What the knobs of each card in turn are, with cloud for keys. With none, all
   // are plain.
   std::vector<juce::Colour> planets = {};
+  // The light from under a key. If clear, nothing has any.
+  juce::Colour glow = {};
 };
 
 inline const Theme kDay{
@@ -70,9 +72,11 @@ inline const Theme kNight{
     .knob = juce::Colour(0xff3d3570),
     .planets = {juce::Colour(0xffff4fa0), juce::Colour(0xff4b7bff), juce::Colour(0xff9be84a),
                 juce::Colour(0xffffc53a), juce::Colour(0xffc9d6ff)},
+    .glow = juce::Colour(0xffff3fc8),
 };
 
-inline constexpr int kGrid = 8;  // Every edge lands on a multiple of this.
+inline constexpr int kGrid = 8;    // Every edge lands on a multiple of this.
+inline constexpr int kSpill = 12;  // How far the light from under things reaches.
 inline constexpr float kStroke = 3.0f;
 inline constexpr float kTextSize = 13.0f;
 
@@ -91,15 +95,20 @@ class Parts {
   // A knob in its well, without its pointer. It is plain if `planet` is clear.
   const juce::Image& Dial(const Theme& theme, int size, juce::Colour planet);
   const juce::Image& Key(const Theme& theme, int width, int height, bool down);
+  // The light round something this size, for kSpill beyond it on every side.
+  const juce::Image& Glow(int width, int height, float corner, juce::Colour colour);
   const juce::Image& Handle(int width, int height, juce::Colour colour);
 
  private:
-  using Part = std::tuple<const Theme*, int, int, juce::uint32>;
+  using Part = std::tuple<const void*, int, int, juce::uint32>;
   template <typename Make>
   const juce::Image& Once(Part part, Make make);
 
   std::map<Part, juce::Image> parts_;
 };
+
+// The part of a key that stands up.
+juce::Rectangle<int> KeyTop(juce::Rectangle<int> key);
 
 // Draws one of the pictures above where it belongs.
 void Place(juce::Graphics& g, const juce::Image& picture, juce::Rectangle<int> area);

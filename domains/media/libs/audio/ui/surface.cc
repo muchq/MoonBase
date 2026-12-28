@@ -135,6 +135,16 @@ void DrawShadow(juce::Image& canvas, const Block& block, float height, float str
   }
 }
 
+void DrawGlow(juce::Image& canvas, const Block& block, juce::Colour colour, float reach) {
+  EachPixel(
+      canvas, block.area.expanded(reach), [&](auto& pixels, int x, int y, float px, float py) {
+        const float near = 1.0f - std::max(ToEdge(block, px, py).distance, 0.0f) / reach;
+        if (near <= 0.0f) return;
+        Blend(pixels, x, y, colour.getFloatRed(), colour.getFloatGreen(), colour.getFloatBlue(),
+              colour.getFloatAlpha() * near * near * (1.0f - Coverage(block, x, y)));
+      });
+}
+
 void DrawShade(juce::Image& canvas, const Block& hole, float depth, float strength) {
   auto lit = hole;
   lit.area = hole.area.translated(-kLight.x * depth, -kLight.y * depth);
