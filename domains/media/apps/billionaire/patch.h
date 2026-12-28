@@ -125,7 +125,7 @@ struct Patch {
   int algorithm = 0;      // In kAlgorithms.
   float feedback = 0.0f;  // Of operator 4 into itself, 0..1.
   float tune_semitones = 0.0f;
-  VoiceMode voices = VoiceMode::kPoly;
+  VoiceMode voice_mode = VoiceMode::kPoly;
   float glide_s = 0.0f;   // From the last note struck.
   float level = 0.5f;     // Linear gain, 0..1.
   float spread = 0.5f;    // How far apart the notes of a chord are, left to right, 0..1.
@@ -163,7 +163,7 @@ inline constexpr std::array<Operator, kOperators> kOperator{{
 inline constexpr char kAlgorithm[] = "algorithm";
 inline constexpr char kFeedback[] = "feedback";
 inline constexpr char kTune[] = "tune";
-inline constexpr char kVoices[] = "voices";
+inline constexpr char kVoiceMode[] = "voice_mode";
 inline constexpr char kGlide[] = "glide";
 inline constexpr char kLevel[] = "level";
 inline constexpr char kSpread[] = "spread";

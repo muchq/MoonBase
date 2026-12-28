@@ -93,7 +93,7 @@ class Editor final : private HoldsArt, public audio::Editor {
                     KnobFor(id).SetUnused(juce::roundToInt(type) == 0 ? "Filter off" : "");
                   slope_->SetUnused(juce::roundToInt(type) == 0 ? "Filter off" : "");
                 }),
-        voices_(*state.getParameter(id::kVoices), [this, &state](float) { Spreads(state); }),
+        voice_mode_(*state.getParameter(id::kVoiceMode), [this, &state](float) { Spreads(state); }),
         algorithm_(*state.getParameter(id::kAlgorithm), [this](float choice) {
           const auto& algorithm = kAlgorithms[static_cast<size_t>(juce::roundToInt(choice))];
           clean_sub_->SetUnused(algorithm.has_sub() ? "" : "1 alone");
@@ -107,7 +107,7 @@ class Editor final : private HoldsArt, public audio::Editor {
     clean_sub_ = clean_sub.get();
     auto slope = Drop(id::kFilterSlope, Dropdown::kWidth, {Words("12"), Words("24")});
     slope_ = slope.get();
-    auto type = Drop(id::kFilterType, Dropdown::kWidth,
+    auto type = Drop(id::kFilterType, 10 * kGrid,
                      {Words("Off"), Response(FilterType::kLowPass), Response(FilterType::kHighPass),
                       Response(FilterType::kBandPass), ThreeNotches()});
     AddRow(Titled("Wiring", Together(Drop(id::kAlgorithm, 14 * kGrid, std::move(algorithms)),
@@ -122,7 +122,7 @@ class Editor final : private HoldsArt, public audio::Editor {
     };
     // One at each end, for every separator to line up with the row above.
     AddRow(swings(0),
-           Across(2, Titled("Voice", Together(Drop(id::kVoices, Dropdown::kWidth,
+           Across(2, Titled("Voice", Together(Drop(id::kVoiceMode, 10 * kGrid,
                                                    {Words("Poly"), Words("Mono"), Words("Legato")}),
                                               Knobs({id::kTune}), Knobs({id::kGlide}, kNarrow),
                                               Knobs({id::kLevel, id::kSpread}),
@@ -157,7 +157,7 @@ class Editor final : private HoldsArt, public audio::Editor {
     const auto chosen = [&](const char* id) {
       return dynamic_cast<const juce::AudioParameterChoice&>(*state.getParameter(id)).getIndex();
     };
-    const bool alone = chosen(id::kVoices) != static_cast<int>(VoiceMode::kPoly) &&
+    const bool alone = chosen(id::kVoiceMode) != static_cast<int>(VoiceMode::kPoly) &&
                        chosen(id::kFilterType) != static_cast<int>(FilterChoice::kNotches);
     KnobFor(id::kSpread).SetUnused(alone ? "One note" : "");
   }
@@ -197,7 +197,7 @@ class Editor final : private HoldsArt, public audio::Editor {
   const std::unique_ptr<Scene> scene_;
   audio::Control* clean_sub_ = nullptr;
   audio::Control* slope_ = nullptr;
-  juce::ParameterAttachment filter_, voices_, algorithm_;
+  juce::ParameterAttachment filter_, voice_mode_, algorithm_;
   std::vector<std::unique_ptr<juce::ParameterAttachment>> distorts_;
 };
 

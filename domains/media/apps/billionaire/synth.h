@@ -60,8 +60,9 @@ class Voice {
   // where it is, so that taking it over doesn't click. `place` is where full spread
   // puts it, from -1 on the left to 1.
   void Start(int note, float velocity, float from, float place);
-  // Slides to another from where it is, and sounds on.
-  void Move(int note);
+  // Sounds on as another, in the middle. Slides there from where it is, or else drops
+  // any slide.
+  void Move(int note, bool slides);
   void Release();
   void Silence();
   Frame Next(const Patch& patch, const Controls& controls, const Levels& levels,

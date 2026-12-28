@@ -526,7 +526,7 @@ class OneVoiceTest : public SynthTest {
     Use(VoiceMode::kMono);
   }
   void Use(VoiceMode mode) {
-    patch.voices = mode;
+    patch.voice_mode = mode;
     synth.Follow({}, patch);
   }
   // A note until it has settled.
@@ -606,6 +606,32 @@ TEST_F(OneVoiceTest, LegatoGlidesOnlyBetweenTiedNotes) {
   EXPECT_NEAR(starts(VoiceMode::kLegato, false), Hz(60), 2.0f);
   EXPECT_LT(starts(VoiceMode::kMono, true), 0.9f * Hz(60));
   EXPECT_LT(starts(VoiceMode::kMono, false), 0.9f * Hz(60));
+}
+
+// Even to the note it was still on its way to.
+TEST_F(OneVoiceTest, AnUntiedLegatoNoteDropsTheGlideThatWasUnderWay) {
+  patch.glide_s = 1.0f;
+  patch.operators[0].contour.release_s = 1.0f;
+  Use(VoiceMode::kLegato);
+  Settle(48);
+  synth.NoteOn(72, 1.0f);
+  Render(patch, 0.05f);
+  synth.NoteOff(48);
+  synth.NoteOff(72);
+  Render(patch, 0.05f);
+  synth.NoteOn(72, 1.0f);
+  EXPECT_NEAR(Pitch(), Hz(72), 2.0f);
+}
+
+TEST_F(OneVoiceTest, OneKeptFromAChordMovesToTheMiddle) {
+  patch.operators[0].contour.sustain = 1.0f;
+  patch.spread = 1.0f;
+  Use(VoiceMode::kPoly);
+  for (int note : {60, 64}) synth.NoteOn(note, 1.0f);
+  Render(patch, 0.2f);
+  Use(VoiceMode::kLegato);
+  Render(patch, 0.3f);
+  EXPECT_NEAR(At(patch, Hz(64)) / At(patch, Hz(64), &Frame::right), 1.0f, 0.01f);
 }
 
 TEST_F(OneVoiceTest, AGlideCutShortCarriesOnFromWhereItWas) {

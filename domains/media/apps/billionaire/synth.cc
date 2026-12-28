@@ -133,9 +133,10 @@ void Voice::Start(int note, float velocity, float from, float place) {
   for (Playing& op : operators_) op.envelope.Gate(true);
 }
 
-void Voice::Move(int note) {
-  glide_ += static_cast<float>(note_ - note);
+void Voice::Move(int note, bool slides) {
+  glide_ = slides ? glide_ + static_cast<float>(note_ - note) : 0.0f;
   note_ = note;
+  place_ = 0.0f;
 }
 
 void Voice::Release() {
@@ -347,9 +348,9 @@ void Synth::ReleaseAll() {
 void Synth::Follow(const audio::Song& song, const Patch& patch) {
   for (size_t i = 0; i < lfos_.size(); ++i)
     lfos_[i].Follow(song, patch.swings[i].sync, patch.swings[i].run);
-  if (mode_ == VoiceMode::kPoly && patch.voices != mode_ && !keys_.empty())
+  if (mode_ == VoiceMode::kPoly && patch.voice_mode != mode_ && !keys_.empty())
     voices_.Keep(keys_.top());
-  mode_ = patch.voices;
+  mode_ = patch.voice_mode;
 }
 
 void Synth::Silence() {

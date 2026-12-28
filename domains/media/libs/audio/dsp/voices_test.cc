@@ -17,7 +17,11 @@ struct Fake {
     held_ = true;
     idle_ = false;
   }
-  void Move(int note) { note_ = note; }
+  void Move(int note, bool slides) {
+    note_ = note;
+    place_ = 0.0f;
+    slid_ = slides;
+  }
   void Release() { held_ = false; }
   void Silence() {
     held_ = false;
@@ -29,7 +33,7 @@ struct Fake {
 
   int note_ = 0;
   float velocity_ = 0.0f, from_ = 0.0f, place_ = 0.0f;
-  bool held_ = false, idle_ = true;
+  bool held_ = false, idle_ = true, slid_ = false;
 };
 
 class VoicesTest : public ::testing::Test {
@@ -95,6 +99,7 @@ TEST_F(VoicesTest, KeepingOneReleasesTheRestAndMakesItTheNewest) {
   Strike({60, 62, 64});
   voices.Keep(62);
   EXPECT_EQ(voices.newest().note(), 62);
+  EXPECT_EQ(voices.newest().place_, 0.0f);
   int held = 0;
   voices.Each([&](const Fake& voice) { held += voice.held(); });
   EXPECT_EQ(held, 1);
