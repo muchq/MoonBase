@@ -12,12 +12,12 @@
 #include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/routing/routing.h"
 
-// The synth engine: an oscillator and its sub, a filter and an envelope. No
+// The synth engine: an oscillator and its sub, a filter and two envelopes. No
 // JUCE, no allocation and no locks, so any of it can run on the audio thread.
 namespace moono {
 
 // Plays the most recent held note. Releasing it returns to the one before.
-// Overlapping notes are legato: the pitch glides and the envelope carries on.
+// Overlapping notes are legato: the pitch glides and the envelopes carry on.
 class Voice {
  public:
   void Prepare(float sample_rate);
@@ -72,6 +72,7 @@ class Voice {
   audio::Filter filter_;
   audio::Drive drive_;
   audio::Envelope envelope_;
+  audio::Envelope second_envelope_;
 };
 
 }  // namespace moono

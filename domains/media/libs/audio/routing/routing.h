@@ -19,7 +19,8 @@ struct Source {
 
   const char* name;
   Depths Patch::*depths;
-  size_t index;  // Its place in the table, and in Route's arrays.
+  size_t index;     // Its place in the table, and in Route's arrays.
+  int version = 1;  // Of its depth parameters, unless the route's is later.
 };
 
 // A control the sources can move. `span` is its whole travel, in the units of
@@ -33,7 +34,7 @@ struct Route {
   // By source: the depth parameters, and the depths a new route starts at.
   std::array<const char*, kSourceCount> ids;
   std::array<float, kSourceCount> starts;
-  int version = 1;  // Of the depth parameters.
+  int version = 1;  // Of the depth parameters, unless the source's is later.
 };
 
 // How far the sources in a table move each control, together. The depths follow

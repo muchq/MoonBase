@@ -35,7 +35,9 @@ class Editor final : private HoldsArt, public audio::Editor {
             // In the order of kSources.
             .sources = {{kLfo.name, art_->lfo, art_->lfo_text, SourceView::Mark::kCircle, true},
                         {kEnvelope.name, art_->envelope, art_->envelope_text,
-                         SourceView::Mark::kPeak, false}},
+                         SourceView::Mark::kPeak, false},
+                        {kSecondEnvelope.name, art_->second_envelope, art_->second_envelope,
+                         SourceView::Mark::kDiamond, false}},
             .routes = audio::ViewsOf<kRoutes>(
                 [](const Route& route) { return route.depth == &Depths::cutoff_octaves; }),
         }),
@@ -67,10 +69,13 @@ class Editor final : private HoldsArt, public audio::Editor {
     envelope.push_back(Pick(id::kRetrigger, Picker::kNumber, {Words("Off"), Words("On")}));
 
     AddRow(Titled("Oscillator", std::move(oscillator)), Titled("Sub", std::move(sub)),
-           Titled("Glide", std::move(glide)),
-           Moving(kLfo.index, Swings(id::kShape, id::kSync, id::kRate)));
-    AddRow(Titled("Filter", std::move(filter)), Moving(kEnvelope.index, std::move(envelope)),
-           Titled("Output", Knobs({id::kLevel})));
+           Titled("Glide", std::move(glide)), Titled("Output", Knobs({id::kLevel})));
+    AddRow(Across(2, Titled("Filter", std::move(filter))),
+           Across(2, Moving(kLfo.index, Swings(id::kShape, id::kSync, id::kRate))));
+    AddRow(
+        Across(2, Moving(kEnvelope.index, std::move(envelope))),
+        Across(2, Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,
+                                                       id::kSecondSustain, id::kSecondRelease}))));
     wave_.sendInitialUpdate();
     Finish(*scene_);
   }

@@ -3,6 +3,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -23,7 +24,8 @@ void AddDepths(juce::AudioProcessorValueTreeState::ParameterLayout& layout, cons
       layout.add(FloatOn(route.ids[source.index], juce::String(source.name) + " to " + route.name,
                          // Finer near nothing, for a light vibrato.
                          juce::NormalisableRange<float>(-route.span, route.span, 0.0f, 0.5f, true),
-                         initial.*source.depths.*route.depth, unit_of(route), route.version));
+                         initial.*source.depths.*route.depth, unit_of(route),
+                         std::max(source.version, route.version)));
 }
 
 // Reads those parameters. Looking one up is slow, so it does that once.

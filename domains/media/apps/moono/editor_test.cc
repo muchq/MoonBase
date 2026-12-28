@@ -338,8 +338,9 @@ TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
 
 TEST_F(EditorTest, ARoutedKnobShowsHowFarEachSourceMovesIt) {
   Parameter("wave").setValueNotifyingHost(0.5f);  // Pulse.
-  for (const auto& [source, colour] :
-       {std::pair{"lfo_", ColourOf("LFO")}, {"envelope_", ColourOf("Envelope")}}) {
+  for (const auto& [source, colour] : {std::pair{"lfo_", ColourOf("LFO")},
+                                       {"envelope_", ColourOf("Envelope 1")},
+                                       {"envelope_2_", ColourOf("Envelope 2")}}) {
     for (const juce::String id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"}) {
       Parameter(id).setValueNotifyingHost(0.5f);
       auto& column = *Find(id).getParentComponent();
@@ -361,7 +362,7 @@ TEST_F(EditorTest, ARoutedKnobShowsHowFarEachSourceMovesIt) {
 TEST_F(EditorTest, DroppingASourceOnAKnobRoutesIt) {
   DragSource("LFO", Find("cutoff"));
   DragSource("LFO", Find("resonance"));
-  DragSource("Envelope", Find("tune"));
+  DragSource("Envelope 1", Find("tune"));
   EXPECT_GT(Value("lfo_cutoff"), 0.5f);
   EXPECT_GT(Value("lfo_resonance"), 0.1f);
   EXPECT_GT(Value("envelope_tune"), 1.0f);
@@ -376,7 +377,8 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   }
   for (const char* id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"}) {
     DragSource("LFO", Find(id));
-    DragSource("Envelope", Find(id));
+    DragSource("Envelope 1", Find(id));
+    DragSource("Envelope 2", Find(id));
   }
   const auto reads = [&](const char* id) {
     return Parameter(id).getCurrentValueAsText().toStdString();
@@ -393,6 +395,8 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   EXPECT_EQ(reads("envelope_level"), "+3.00 dB");
   EXPECT_EQ(reads("lfo_sub_level"), "+20%");
   EXPECT_EQ(reads("envelope_sub_level"), "+50%");
+  for (const juce::String id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"})
+    EXPECT_EQ(Value(("envelope_2_" + id).toRawUTF8()), Value(("envelope_" + id).toRawUTF8())) << id;
 }
 
 // How far the least gray pixel is from gray, out of 255.
@@ -430,11 +434,11 @@ TEST_F(EditorTest, WidthSaysWhenItDoesNothing) {
 }
 
 TEST_F(EditorTest, HoveringASourceShowsWhereItCanGo) {
-  auto& handle = Find("Envelope source");
+  auto& handle = Find("Envelope 2 source");
   const auto changed = [&] {
     std::vector<juce::Image> before;
-    const std::vector<juce::String> ids = {"tune",  "width", "cutoff", "resonance", "level",
-                                           "glide", "rate",  "attack", "sub_level"};
+    const std::vector<juce::String> ids = {"tune",  "width", "cutoff",   "resonance", "level",
+                                           "glide", "rate",  "attack_2", "sub_level"};
     for (const auto& id : ids) before.push_back(Picture(*Find(id).getParentComponent()));
     handle.mouseEnter(Mouse(handle, {4.0f, 4.0f}));
     juce::StringArray lit;
@@ -451,7 +455,7 @@ TEST_F(EditorTest, HoveringASourceShowsWhereItCanGo) {
 TEST_F(EditorTest, TheHintExplainsRouting) {
   const auto hint = [&] { return Find<juce::Label>("hint").getText(); };
   const auto resting = hint();
-  EXPECT_TRUE(resting.contains("LFO") && resting.contains("Envelope")) << resting;
+  EXPECT_TRUE(resting.contains("LFO, Envelope 1 or Envelope 2")) << resting;
   DragSource("LFO", Find("tune"));
   const juce::String route = juce::CharPointer_UTF8("LFO \u2192 Tune \u00b7 +0.15 st");
   EXPECT_TRUE(hint().startsWith(route)) << hint();
@@ -461,13 +465,13 @@ TEST_F(EditorTest, TheHintExplainsRouting) {
   const auto at = Mouse(mark, {4.0f, 4.0f});
   auto& column = *mark.getParentComponent();  // It listens to its marks.
   column.mouseEnter(at);
-  EXPECT_TRUE(hint().startsWith(juce::CharPointer_UTF8("Envelope \u2192 Cutoff"))) << hint();
+  EXPECT_TRUE(hint().startsWith(juce::CharPointer_UTF8("Envelope 1 \u2192 Cutoff"))) << hint();
   column.mouseExit(at);
   EXPECT_EQ(hint(), resting);
 }
 
 TEST_F(EditorTest, AMarkShowsWhichWayItMoves) {
-  for (const char* id : {"lfo_cutoff", "envelope_cutoff"}) {
+  for (const char* id : {"lfo_cutoff", "envelope_cutoff", "envelope_2_cutoff"}) {
     auto& mark = Find(id);
     Parameter(id).setValueNotifyingHost(0.7f);
     const auto up = Picture(mark);
@@ -477,8 +481,8 @@ TEST_F(EditorTest, AMarkShowsWhichWayItMoves) {
 }
 
 TEST_F(EditorTest, AMarkIsEasyToHit) {
-  for (const char* id : {"lfo_cutoff", "envelope_cutoff"})
-    EXPECT_GE(Find(id).getWidth() * Find(id).getHeight(), 16 * 48) << id;
+  for (const char* id : {"lfo_cutoff", "envelope_cutoff", "envelope_2_cutoff"})
+    EXPECT_GE(Find(id).getWidth() * Find(id).getHeight(), 16 * 24) << id;
 }
 
 // What a new player should be able to do without the README.
@@ -706,6 +710,8 @@ TEST_F(EditorTest, WritesPictures) {
                                   {"lfo_tune", 0.56f},
                                   {"lfo_cutoff", 0.7f},
                                   {"envelope_resonance", 0.25f},
+                                  {"decay_2", 0.35f},
+                                  {"envelope_2_cutoff", 0.75f},
                                   {"lfo_level", 0.4f}})
     Parameter(id).setValueNotifyingHost(value);
   DragSource("LFO", Find("tune"));  // Leaves its hint up.

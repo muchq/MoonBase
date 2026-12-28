@@ -32,7 +32,7 @@ Patch Plain() {
   patch.pulse_width = 0.5f;
   patch.cutoff_hz = 20000.0f;
   patch.resonance = 0.0f;
-  patch.lfo = patch.envelope = {};
+  patch.lfo = patch.envelope = patch.second_envelope = {};
   patch.attack_s = 0.001f;
   patch.sustain = 1.0f;
   patch.release_s = 0.01f;
@@ -190,7 +190,8 @@ class RetriggerTest : public VoiceTest {
     patch.cutoff_hz = 200.0f;
     patch.resonance = 0.5f;
     patch.drive_db = 12.0f;
-    patch.envelope.cutoff_octaves = 4.0f;
+    patch.envelope.cutoff_octaves = 2.0f;
+    patch.second_envelope.cutoff_octaves = 2.0f;
     patch.sub_level = 0.5f;
     patch.decay_s = 0.1f;
     patch.sustain = 0.5f;
@@ -251,7 +252,9 @@ TEST_F(RetriggerTest, ANoteTooShortToSoundStillLetsTheLastOneFade) {
     voice.Silence();
     voice.NoteOn(33, 1.0f);
     auto out = Render(patch, 3.5f);
-    while (std::abs(out.back()) < 0.3f) out.push_back(voice.Next(patch));
+    // Cut it off where it is loud, which it is somewhere in each cycle.
+    for (int i = 0; i < 1000 && std::abs(out.back()) < 0.3f; ++i) out.push_back(voice.Next(patch));
+    ASSERT_GE(std::abs(out.back()), 0.3f);
     voice.NoteOff(33);
     voice.NoteOn(35, 1.0f, false, true);
     std::vector<float> tail{out.back()};
@@ -437,6 +440,63 @@ TEST_F(VoiceTest, TuneAndTheEnvelopeAddUpOnThePitch) {
   EXPECT_NEAR(Pitch(patch), 440.0f, 0.5f);
 }
 
+// Both envelopes held open, so that the pitch says where the second one is.
+class SecondEnvelopeTest : public VoiceTest {
+ protected:
+  SecondEnvelopeTest() {
+    patch.second = {.attack_s = 0.001f, .decay_s = 0.05f, .sustain = 0.0f, .release_s = 0.05f};
+    patch.second_envelope.tune_semitones = 12.0f;
+    patch.release_s = 5.0f;
+  }
+  // Over the next 50 ms.
+  float Pitch() { return VoiceTest::Pitch(patch, 0.05f); }
+
+  Patch patch = Plain();
+};
+
+TEST_F(SecondEnvelopeTest, ItDecaysWhileTheNoteHolds) {
+  voice.NoteOn(69, 1.0f);
+  EXPECT_GT(Pitch(), 470.0f);
+  Render(patch, 0.3f);
+  EXPECT_NEAR(Pitch(), 440.0f, 2.0f);
+  EXPECT_GT(Peak(Render(patch, 0.1f)), 0.8f);
+}
+
+TEST_F(SecondEnvelopeTest, HasAReleaseOfItsOwn) {
+  patch.second.sustain = 1.0f;
+  voice.NoteOn(69, 1.0f);
+  Render(patch, 0.1f);
+  EXPECT_NEAR(Pitch(), 880.0f, 4.0f);
+  voice.NoteOff(69);
+  Render(patch, 0.3f);
+  EXPECT_NEAR(Pitch(), 440.0f, 4.0f);
+  voice.NoteOn(69, 1.0f);
+  voice.ReleaseAll();
+  Render(patch, 0.3f);
+  EXPECT_NEAR(Pitch(), 440.0f, 4.0f);
+}
+
+TEST_F(SecondEnvelopeTest, StartsWithEachSeparateNoteAndCarriesOnThroughLegato) {
+  voice.NoteOn(57, 1.0f);
+  Render(patch, 0.3f);
+  voice.NoteOn(69, 1.0f);
+  EXPECT_NEAR(Pitch(), 440.0f, 2.0f);
+  voice.ReleaseAll();
+  voice.NoteOn(69, 1.0f);  // While the last still rings.
+  EXPECT_GT(Pitch(), 470.0f);
+}
+
+// However the last one ended.
+TEST_F(SecondEnvelopeTest, StartsFromNothingAfterSilence) {
+  patch.second = {.attack_s = 0.2f, .decay_s = 1.0f, .sustain = 1.0f, .release_s = 5.0f};
+  voice.NoteOn(69, 1.0f);
+  const float first = Pitch();
+  Render(patch, 1.0f);
+  voice.Silence();
+  voice.NoteOn(69, 1.0f);
+  EXPECT_NEAR(Pitch(), first, 0.1f);
+}
+
 TEST_F(VoiceTest, ResonanceAndLevelCanBeRouted) {
   // How much louder the note settles when the envelope moves a control.
   const auto change = [&](Patch patch, Depths depths) {
@@ -477,8 +537,8 @@ TEST_F(VoiceTest, EverythingRoutedFullyStaysBounded) {
     patch.wave = Wave::kPulse;
     patch.level = 1.0f;
     patch.lfo_hz = 20.0f;
-    patch.lfo =
-        patch.envelope = {24.0f * sign, 0.45f * sign, 10.0f * sign, sign, 60.0f * sign, sign};
+    patch.lfo = patch.envelope = patch.second_envelope = {24.0f * sign, 0.45f * sign, 10.0f * sign,
+                                                          sign,         60.0f * sign, sign};
     voice.Prepare(kRate);
     voice.NoteOn(127, 1.0f);
     for (float s : Render(patch, 1.0f)) {
@@ -704,6 +764,7 @@ TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
   EXPECT_LT(step([](Patch& p) { p.lfo.level_db = -40.0f; }), steady + 0.01f);
   EXPECT_LT(step([](Patch& p) { p.envelope.resonance = 0.7f; }), steady + 0.01f);
   EXPECT_LT(step([](Patch& p) { p.envelope.sub_level = 1.0f; }), steady + 0.01f);
+  EXPECT_LT(step([](Patch& p) { p.second_envelope.level_db = -40.0f; }), steady + 0.01f);
   EXPECT_LT(step([](Patch& p) { p.cutoff_hz = 6400.0f; }), steady + 0.03f);
   EXPECT_LT(step([](Patch& p) { p.envelope.cutoff_octaves = 6.0f; }), steady + 0.03f);
 
