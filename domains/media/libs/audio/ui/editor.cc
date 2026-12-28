@@ -119,7 +119,7 @@ Editor::Controls Editor::Swings(const char* shape, const char* sync, const char*
   if (run != nullptr) {
     std::vector<Sketch> runs;
     for (const char* name : kLfoRuns) runs.push_back(Words(name));
-    controls.insert(controls.begin(), Drop(run, 8 * kGrid, std::move(runs)));
+    controls.insert(controls.begin(), Drop(run, 9 * kGrid, std::move(runs)));
   }
   controls.insert(controls.begin(), Drop(sync, 10 * kGrid, std::move(lengths)));
   controls.insert(

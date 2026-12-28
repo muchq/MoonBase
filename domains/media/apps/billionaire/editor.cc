@@ -110,18 +110,20 @@ class Editor final : private HoldsArt, public audio::Editor {
                       Response(FilterType::kBandPass), ThreeNotches()});
     AddRow(Titled("Wiring", Together(Drop(id::kAlgorithm, 14 * kGrid, std::move(algorithms)),
                                      Knobs({id::kFeedback}), std::move(clean_sub))),
-           Titled("Distortion", Knobs({id::kDistortion, id::kTone})),
            Across(2, Titled("Filter", Together(std::move(type), std::move(slope),
                                                Knobs({id::kCutoff, id::kResonance, id::kDrive}),
-                                               Knobs({id::kKeyTrack}, kNarrow)))));
+                                               Knobs({id::kKeyTrack}, kNarrow)))),
+           Titled("Distortion", Knobs({id::kDistortion, id::kTone})));
     const auto swings = [&](size_t i) {
       const auto& ids = id::kSwing[i];
       return Moving(kSources[i].index, Swings(ids.shape, ids.sync, ids.rate, ids.run));
     };
-    AddRow(swings(0), swings(1),
+    // One at each end, for every separator to line up with the row above.
+    AddRow(swings(0),
            Across(2, Titled("Voice", Together(Knobs({id::kTune}), Knobs({id::kGlide}, kNarrow),
                                               Knobs({id::kLevel, id::kSpread}),
-                                              Knobs({id::kVelocity}, kNarrow)))));
+                                              Knobs({id::kVelocity}, kNarrow)))),
+           swings(1));
     for (const char* id : kDistorts)
       distorts_.push_back(std::make_unique<juce::ParameterAttachment>(
           *state.getParameter(id), [this, &state](float) {

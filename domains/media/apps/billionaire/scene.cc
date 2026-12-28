@@ -80,11 +80,16 @@ class Balls final : public Scene, private juce::Timer {
   void paint(juce::Graphics& g) override {
     const Patch patch = reader_.Read();
     g.setColour(art_.wave);
-    g.fillPath(Wave(patch));
-    if (patch.filter != FilterChoice::kOff) {
-      g.setColour(audio::look::kRust.caps[6]);
-      g.strokePath(Response(patch), juce::PathStrokeType(2.0f));
+    if (patch != drawn_ || size_ != getLocalBounds()) {
+      // An envelope moves far more often than these do.
+      wave_ = Wave(patch);
+      response_ = patch.filter == FilterChoice::kOff ? juce::Path() : Response(patch);
+      drawn_ = patch;
+      size_ = getLocalBounds();
     }
+    g.fillPath(wave_);
+    g.setColour(audio::look::kRust.caps[5]);
+    g.strokePath(response_, juce::PathStrokeType(2.0f));
     const auto balls = Middles(patch);
     const Algorithm& algorithm = patch.wiring();
     for (size_t from = 0; from < kOperators; ++from)
@@ -226,6 +231,10 @@ class Balls final : public Scene, private juce::Timer {
   juce::Point<float> down_;  // Where the mouse went down.
   bool dragging_ = false;
   float from_ = 0.0f;  // The level it would have at the top.
+  // The curves for `drawn_` in a window of `size_`.
+  juce::Path wave_, response_;
+  Patch drawn_;
+  juce::Rectangle<int> size_;
   // What the timer last saw.
   Patch seen_ = reader_.Read();
   std::array<float, kOperators> seen_light_{};

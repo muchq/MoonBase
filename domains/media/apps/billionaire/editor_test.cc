@@ -317,16 +317,15 @@ TEST_F(EditorTest, AnOperatorsKnobsAreTheColourOfItsBall) {
       EXPECT_EQ(Find<audio::look::Dial>(id).cap, audio::look::kRust.caps[i]) << id;
 }
 
-TEST_F(EditorTest, CardsLineUpInTheMiddle) {
+TEST_F(EditorTest, EverySeparatorLinesUp) {
   std::map<int, std::vector<int>> rows;  // Where each card starts, by its row's top.
   for (auto* child : editor->getChildren())
     if (dynamic_cast<audio::Section*>(child) != nullptr)
       rows[child->getY()].push_back(child->getX());
   ASSERT_EQ(rows.size(), 3u);
   rows.erase(rows.begin());  // The operators, one over another.
-  const int middle = rows.begin()->second[2];
-  for (const auto& [top, starts] : rows)
-    EXPECT_TRUE(std::ranges::find(starts, middle) != starts.end()) << top;
+  EXPECT_EQ(rows.begin()->second.size(), 3u);
+  for (const auto& [top, starts] : rows) EXPECT_EQ(starts, rows.begin()->second) << top;
 }
 
 TEST_F(SceneTest, DroppingTheLfoOnAnOperatorsLevelRoutesItAlone) {
@@ -355,8 +354,16 @@ TEST_F(EditorTest, CleanSubGoesGrayWithNothingToKeepItFrom) {
   }
 }
 
+TEST_F(EditorTest, CardsRunInTheOrderTheSoundDoes) {
+  const auto left = [&](const char* id) {
+    return editor->getLocalPoint(&Find(id), juce::Point<int>()).x;
+  };
+  EXPECT_LT(left("algorithm"), left("filter_type"));
+  EXPECT_LT(left("filter_type"), left("distortion"));
+}
+
 TEST_F(EditorTest, TheCutoffKnobIsTheColourOfItsCurve) {
-  EXPECT_EQ(Find<audio::look::Dial>("cutoff").cap, audio::look::kRust.caps[6]);
+  EXPECT_EQ(Find<audio::look::Dial>("cutoff").cap, audio::look::kRust.caps[5]);
 }
 
 TEST_F(EditorTest, ToneGoesGrayWithNothingToDistort) {
