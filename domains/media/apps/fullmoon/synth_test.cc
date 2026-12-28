@@ -233,7 +233,7 @@ TEST_F(SynthTest, DeepModulationHighUpDoesNotAlias) {
       for (float coarse : {1.0f, 3.0f, 14.0f}) {
         Patch patch = plain;
         patch.algorithm = static_cast<int>(a);
-        patch.feedback = 0.8f;
+        patch.feedback = 1.0f;
         for (size_t i = 0; i < kOperators; ++i) {
           patch.operators[i].level = 1.0f;
           patch.operators[i].coarse = patch.wiring().heard[i] ? 1.0f : coarse;

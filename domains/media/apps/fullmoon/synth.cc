@@ -135,11 +135,8 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
       const float fits = std::clamp(room / swing, 0.0f, 1.0f);
       phase += fits * now.into[j][i] * kDeepest * out[j];
       reach[i].swing += fits * pushes[j];
-      // Hardly there, it hardly reaches.
-      const float there = std::min(1.0f, 10.0f * fits * now.into[j][i] * kDeepest * reach[j].loud);
-      reach[i].top = std::max(reach[i].top, increment + there * kSkirt * reach[j].top);
     }
-    reach[i].top += reach[i].swing - increment;
+    reach[i].top = reach[i].swing;
     if (i == kOperators - 1) {
       const float most = std::max(kTop / increment - 1.0f, 0.0f) / kFeedbackReach;
       const float deep = std::min(
