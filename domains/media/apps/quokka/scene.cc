@@ -27,7 +27,7 @@ const juce::Colour kDarkFur{0xff7a5433};
 const juce::Colour kPaleFur{0xffdcbb92};
 const juce::Colour kPink{0xffe58f85};
 const juce::Colour kTimber{0xff8d6a4a};
-const juce::Colour kPaint{0xff1d4f3c};  // The nameplate's.
+const juce::Colour kPaint{0xff1d4f3c};  // The sign's.
 const juce::Colour kLetters{0xfffbf1dc};
 
 float ToDb(float gain) {
@@ -62,10 +62,20 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, Meter& meter,
                1.0f},
       out_db_(kFloorDb) {
   setComponentID("scene");
-  setTitle("A quokka under a beam");
+  auto& random = juce::Random::getSystemRandom();
+  Say(kQuotes[static_cast<size_t>(random.nextInt(static_cast<int>(kQuotes.size())))]);
   meter_.Take();  // From before anyone looked.
   startTimerHz(static_cast<int>(kFramesPerSecond));
 }
+
+void Scene::Say(const Quote& quote) {
+  quote_ = &quote;
+  setTitle("A quokka under a beam, by a sign: " +
+           juce::StringArray::fromLines(quote.words).joinIntoString(" ") + " " + quote.who);
+  repaint();
+}
+
+juce::Font Scene::SignLetters() { return Letters(14.5f); }
 
 Scene::~Scene() {
   if (start_) over_->attachment.endGesture();
@@ -172,7 +182,7 @@ void Scene::paint(juce::Graphics& g) {
   DrawCreeper(g);
   DrawBeam(g);
   DrawTag(g);
-  DrawNameplate(g);
+  DrawSign(g);
   DrawQuokka(g);
   audio::look::Place(g, backdrop_.Glass(), getLocalBounds());
 }
@@ -366,11 +376,10 @@ void Scene::DrawQuokka(juce::Graphics& g) const {
   line({{36.0f, 41.0f}, {50.0f, 55.0f}, {64.0f, 41.0f}}, kInk, 2.4f);
 }
 
-// As outside an enclosure.
-void Scene::DrawNameplate(juce::Graphics& g) const {
+void Scene::DrawSign(juce::Graphics& g) const {
   const float ground = Height(kFloorDb);
-  const juce::Rectangle<float> plate(2.0f * kGrid, ground - 11.0f * kGrid, 17.0f * kGrid,
-                                     8.0f * kGrid);
+  const juce::Rectangle<float> plate(2.0f * kGrid, ground - 14.0f * kGrid, 20.0f * kGrid,
+                                     11.0f * kGrid);
   for (float x : {plate.getX() + 2.0f * kGrid, plate.getRight() - 3.0f * kGrid}) {
     const juce::Rectangle<float> post(x, plate.getY(), kGrid, ground - plate.getY() + 4.0f);
     g.setGradientFill(juce::ColourGradient::horizontal(kTimber.brighter(0.3f), x,
@@ -387,11 +396,16 @@ void Scene::DrawNameplate(juce::Graphics& g) const {
     for (float y : {plate.getY() + 10.0f, plate.getBottom() - 10.0f})
       g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({x, y}));
 
-  auto text = plate.reduced(2.0f * kGrid, kGrid);
-  g.setFont(Letters(20.0f));
-  g.drawText("True-peak", text.removeFromTop(3.0f * kGrid), juce::Justification::centredLeft,
-             false);
-  g.drawText("limiter", text, juce::Justification::centredLeft, false);
+  auto text = plate.withSizeKeepingCentre(kSignText, plate.getHeight() - 2.0f * kGrid);
+  const auto lines = juce::StringArray::fromLines(quote_->words);
+  constexpr float kLine = 17.0f;
+  g.setFont(Letters(11.0f));
+  g.drawText(quote_->who, text.removeFromBottom(kLine).withTrimmedRight(kGrid),  // Clear of a bolt.
+             juce::Justification::centredRight, false);
+  g.setFont(SignLetters());
+  text = text.withSizeKeepingCentre(kSignText, kLine * static_cast<float>(lines.size()));
+  for (const auto& line : lines)
+    g.drawText(line, text.removeFromTop(kLine), juce::Justification::centredLeft, false);
 }
 
 }  // namespace quokka

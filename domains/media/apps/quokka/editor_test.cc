@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <cstdlib>
+#include <set>
 #include <string>
 
 #include "domains/media/apps/quokka/scene.h"
@@ -239,6 +240,35 @@ TEST_F(SceneTest, ItsMarkIsAQuokkasFace) {
   EXPECT_EQ(at(0.5f, 0.62f).getAlpha(), 0) << "the nose";
 }
 
+TEST_F(SceneTest, EveryQuoteFitsTheSign) {
+  for (const auto& quote : kQuotes) {
+    const auto lines = juce::StringArray::fromLines(quote.words);
+    EXPECT_LE(lines.size(), 3) << quote.words;
+    for (const auto& line : lines)
+      EXPECT_LE(juce::GlyphArrangement::getStringWidth(Scene::SignLetters(), line),
+                Scene::kSignText)
+          << line;
+  }
+}
+
+TEST_F(SceneTest, TheSignSaysWhatItIsGiven) {
+  scene.Say(kQuotes[0]);
+  const auto before = Picture(scene);
+  scene.Say(kQuotes[1]);
+  EXPECT_FALSE(Same(Picture(scene), before));
+  EXPECT_TRUE(scene.getTitle().contains(kQuotes[1].who)) << scene.getTitle();
+}
+
+TEST_F(SceneTest, AWindowOpensWithAnyOfTheQuotes) {
+  std::set<juce::String> seen;
+  for (int i = 0; i < 200; ++i) {
+    Close();
+    editor.reset(plugin->createEditorAndMakeActive());
+    seen.insert(Find("scene").getTitle());
+  }
+  EXPECT_EQ(seen.size(), kQuotes.size());
+}
+
 TEST(MeterTest, KeepsTheMostUntilItIsTaken) {
   Meter meter;
   meter.Add({.out = 0.4f, .reduction_db = 1.0f});
@@ -252,6 +282,7 @@ TEST(MeterTest, KeepsTheMostUntilItIsTaken) {
 
 // For the README, and for looking at.
 TEST_F(SceneTest, Pictures) {
+  scene.Say(kQuotes[0]);
   Play(12, -14.0f);
   Save("initial");
   Set("threshold", -10.0f);
@@ -260,6 +291,7 @@ TEST_F(SceneTest, Pictures) {
     for (float db : {-5.0f, -9.0f, -7.0f, -12.0f, -6.0f, -10.0f}) Play(5, db);
   Play(1, -6.0f);
   Save("working");
+  scene.Say(kQuotes[4]);
   Set("threshold", -26.0f);
   Set("ceiling", -9.0f);
   for (float db : {-2.0f, -6.0f, -1.0f, -8.0f, -4.0f, 0.0f}) Play(5, db);
