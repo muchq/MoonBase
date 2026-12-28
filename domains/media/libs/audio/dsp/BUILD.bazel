@@ -24,6 +24,7 @@ cc_library(
         "song.h",
         "stereo.h",
         "unison.h",
+        "voices.h",
     ],
     # Plug-ins share a host, and one must never use another's copy of this.
     copts = ["-fvisibility=hidden"],
@@ -120,6 +121,16 @@ cc_test(
     deps = [
         ":dsp",
         "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "voices_test",
+    size = "small",
+    srcs = ["voices_test.cc"],
+    deps = [
+        ":dsp",
         "@googletest//:gtest_main",
     ],
 )
