@@ -41,9 +41,12 @@ class Grains {
   struct Side {
     float low = 0.0f, high = 0.0f;
   };
-  static float Coloured(Side& side, float white, float colour, float sample_rate);
+  float Coloured(Side& side, float white, float colour) const;
 
   Side middle_, side_;
+  // Slow to work out, and for these.
+  float sample_rate_ = 0.0f, rate_ = 0.0f;
+  float dark_ = 0.0f, bright_ = 0.0f, loud_ = 0.0f;
 };
 
 enum class Metal : std::uint8_t { k808, k606, kBell, kRing };

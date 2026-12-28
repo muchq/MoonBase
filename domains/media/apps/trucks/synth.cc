@@ -11,13 +11,15 @@ namespace {
 
 using audio::Approach;
 
-constexpr float kRoot = 60.0f;  // The key that plays everything where its knob stands.
+constexpr float kMovesHz = 3000.0f;  // How often the sources move the controls.
+constexpr float kRoot = 60.0f;       // The key that plays everything where its knob stands.
 constexpr float kHeadroom = 0.5f;
 constexpr float kDropCurve = 0.6f;
 constexpr float kChoked = 0.008f;  // How long a hit takes to stop.
 constexpr float kLongestRing = 20.0f;
 constexpr float kBuildsUpDb = 45.0f;
 constexpr float kFaint = 1e-4f;  // Where one has rung out.
+constexpr float kNothing = 1e-6f;
 constexpr float kFaintAfter = 0.02f;
 constexpr float kGetsGoing = 3.0f;  // How many cycles a steep filter may take to be heard.
 
@@ -65,6 +67,23 @@ Controls::Values Targets(const Patch& patch) {
   to.key_track = patch.key_track;
   to.velocity = patch.velocity;
   return to;
+}
+
+using Flat = std::array<float, sizeof(Moves) / sizeof(float)>;
+
+// Of each of `samples` steps from one to the other.
+Moves Glide(const Moves& from, const Moves& to, float samples) {
+  const auto start = std::bit_cast<Flat>(from);
+  auto step = std::bit_cast<Flat>(to);
+  for (size_t i = 0; i < step.size(); ++i) step[i] = (step[i] - start[i]) / samples;
+  return std::bit_cast<Moves>(step);
+}
+
+void Add(Moves& now, const Moves& step) {
+  auto sum = std::bit_cast<Flat>(now);
+  const auto more = std::bit_cast<Flat>(step);
+  for (size_t i = 0; i < sum.size(); ++i) sum[i] += more[i];
+  now = std::bit_cast<Moves>(sum);
 }
 
 // Whether any of the shell might be heard.
@@ -154,11 +173,13 @@ void Voice::Strike(const Patch& patch, audio::Lfo& lfo, Random& random) {
   material_ = patch.material;
   choke_ = patch.choke;
   seconds_ = loud_ = since_ = 0.0f;
+  filtered_ = {};
   struck_ = fresh_ = false;
 }
 
 Frame Voice::Next(const Patch& patch, const Controls& controls, audio::Lfo& lfo, float swing,
-                  float bend_semitones, float sample_rate, float smoothing, Random& random) {
+                  float bend_semitones, float sample_rate, float smoothing, Random& random,
+                  int left, int every) {
   const bool struck = struck_, fresh = fresh_;
   if (struck) Strike(patch, lfo, random);
   if (lfo_) {
@@ -169,8 +190,97 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, audio::Lfo& lfo,
   if (struck) behind_ = fresh ? 0.0f : swing_ - swing;
   behind_ -= smoothing * behind_;
   swing_ = swing + behind_;
-  const float velocity = velocity_now_.Next(velocity_, smoothing);
-  const Levels levels{spare_.Next(sample_rate), swing_, velocity};
+  const Levels levels{spare_.Next(sample_rate), swing_, velocity_now_.Next(velocity_, smoothing)};
+
+  if (left == every) now_ = to_;
+  if (struck || left == every) {
+    for (size_t i = 0; i < kLayers; ++i) heard_[i] = Heard(patch, i);
+    rings_ = Rings(patch);
+    to_ = Aim(controls, levels, bend_semitones, sample_rate);
+    if (struck && fresh) now_ = to_;
+    step_ = Glide(now_, to_, static_cast<float>(left));
+    if (!wide_ && to_.apart > 1e-5f) {
+      wide_ = true;
+      sides_[1] = sides_[0];  // From here each has a past of its own.
+    }
+    lowest_ = 20000.0f;
+    for (size_t i = 0; i < kFiltered; ++i)
+      if (heard_[i])
+        lowest_ =
+            std::min(lowest_, std::atan(to_.pitch[i]) * sample_rate / std::numbers::pi_v<float>);
+    fade_ = Approach(kFaintAfter, 0.01f, sample_rate);
+  } else {
+    Add(now_, step_);
+  }
+  const Moves& now = now_;
+
+  // Read before the envelopes move on.
+  const float since = bursts_[kBoom].seconds();
+  const float drop = bursts_[kBoom].strength() * now.drop;
+  std::array<float, kLayers> loud{};
+  for (size_t i = 0; i < kLayers; ++i)
+    loud[i] = bursts_[i].Next(sample_rate, now.stretch[i]) * now.gain[i];
+
+  std::array<Wide, kFiltered> sources;
+  if (loud[kNoise] > 0.0f)
+    sources[kNoise] = grains_.Next(now.grain_hz, now.colour, sample_rate, random);
+  if (loud[kMetal] > 0.0f) sources[kMetal] = cluster_.Next(metal_, now.metal_ratio, sample_rate);
+  float boom = 0.0f;
+  if (loud[kBoom] > 0.0f) {
+    const float hz = std::exp2(now.boom_log2 + drop * Fall(since / patch.drop_s, kDropCurve));
+    phase_ += static_cast<double>(std::min(hz / sample_rate, 0.45f));
+    phase_ -= std::floor(phase_);
+    boom = loud[kBoom] * std::sin(2.0f * std::numbers::pi_v<float> * static_cast<float>(phase_));
+  }
+
+  std::array<audio::FilterSettings, kFiltered> filters = patch.filters;
+  std::array<bool, kFiltered> open{};
+  for (size_t i = 0; i < kFiltered; ++i) {
+    filters[i].resonance = now.resonance[i];
+    // One that has died away under a long ring has nothing left to do.
+    open[i] = !bursts_[i].idle() ||
+              (heard_[i] && (filtered_[i] > kNothing || since_ * lowest_ <= kGetsGoing));
+    filtered_[i] *= 1.0f - fade_;
+  }
+  std::array<float, 2> out{};
+  float now_loud = 0.0f;
+  for (size_t s = 0; s < (wide_ ? 2 : 1); ++s) {
+    Side& side = sides_[s];
+    const float apart = s == 0 ? now.apart : -now.apart;
+    float sum = boom;
+    for (size_t i = 0; i < kFiltered; ++i) {
+      if (!open[i]) continue;
+      // Shaped first, so that a grain near the end still rings the filter.
+      const float shaped = loud[i] * (now.middle * sources[i].middle + apart * sources[i].side);
+      const float filtered = side.filters[i].Process(
+          shaped, filters[i], audio::Filter::Cutoff{now.pitch[i]}, smoothing);
+      filtered_[i] = std::max(filtered_[i], std::abs(filtered));
+      sum += filtered;
+    }
+    if (rings_ || now.mix > 0.0f) {
+      const float shell = side.shell.Next(sum, material_, now.shell_hz, now.ring_s, sample_rate);
+      now_loud = std::max(now_loud, std::abs(shell));  // It may yet come back into the mix.
+      sum = std::lerp(sum, shell, now.mix);
+    }
+    if (now.driven > 0.0f) sum = std::lerp(sum, side.drive.Next(now.push * sum), now.driven);
+    out[s] = sum;
+    now_loud = std::max(now_loud, std::abs(sum));
+  }
+  if (!wide_) out[1] = out[0];
+
+  const float step = 1.0f / (kChoked * sample_rate);
+  open_ = std::clamp(open_ + (choke_ && !held_ ? -step : step), 0.0f, 1.0f);
+  loud_ = std::max(now_loud, loud_ * (1.0f - fade_));
+  if (std::ranges::all_of(bursts_, &Burst::idle)) since_ += 1.0f / sample_rate;
+  if (open_ == 0.0f || (since_ * lowest_ > kGetsGoing && loud_ < kFaint)) Silence();
+  seconds_ += 1.0f / sample_rate;
+
+  const float gain = open_ * now.level;
+  return {gain * out[0], gain * out[1]};
+}
+
+Moves Voice::Aim(const Controls& controls, const Levels& levels, float bend_semitones,
+                 float sample_rate) const {
   const auto moved = [&](float Depths::*depth) { return controls.depths.Of(depth, levels); };
   const auto share = [&](float knob, float Depths::*depth) {
     return std::clamp(knob + moved(depth), 0.0f, 1.0f);
@@ -179,97 +289,41 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, audio::Lfo& lfo,
   const float faster = (now.tune + moved(&Depths::tune_semitones) + bend_semitones +
                         now.key_track * (static_cast<float>(note_) - kRoot)) /
                        12.0f;  // In octaves.
-
-  // Read before the envelopes move on.
-  const float since = bursts_[kBoom].seconds();
-  const float drop =
-      bursts_[kBoom].strength() * (now.drop_semitones + moved(&Depths::drop_semitones)) / 12.0f;
-  std::array<float, kLayers> loud{};
-  for (size_t i = 0; i < kLayers; ++i)
-    loud[i] = bursts_[i].Next(sample_rate, std::exp2(moved(kDecayDepths[i]))) *
-              Gain(share(now.level[i], kLevelDepths[i]));
-
-  const float turn = share(now.width, &Depths::width) * std::numbers::pi_v<float> / 4.0f;
-  const bool wide = wide_ || turn > 1e-5f;
-  if (wide && !wide_) sides_[1] = sides_[0];  // From here each has a past of its own.
-  wide_ = wide;
-
-  std::array<Wide, kFiltered> sources;
-  if (loud[kNoise] > 0.0f)
-    sources[kNoise] =
-        grains_.Next(std::min(std::exp2(now.grain_log2 + moved(&Depths::grain_octaves)), kSolid),
-                     now.colour + moved(&Depths::colour), sample_rate, random);
-  if (loud[kMetal] > 0.0f)
-    sources[kMetal] = cluster_.Next(
-        metal_, std::exp2(faster + (now.metal_semitones + moved(&Depths::metal_semitones)) / 12.0f),
-        sample_rate);
-  float boom = 0.0f;
-  if (loud[kBoom] > 0.0f) {
-    const float hz = std::exp2(now.boom_log2 + moved(&Depths::boom_octaves) + faster +
-                               drop * Fall(since / patch.drop_s, kDropCurve));
-    phase_ += static_cast<double>(std::min(hz / sample_rate, 0.45f));
-    phase_ -= std::floor(phase_);
-    boom = loud[kBoom] * std::sin(2.0f * std::numbers::pi_v<float> * static_cast<float>(phase_));
+  Moves to{};
+  for (size_t i = 0; i < kLayers; ++i) {
+    to.gain[i] = Gain(share(now.level[i], kLevelDepths[i]));
+    to.stretch[i] = std::exp2(moved(kDecayDepths[i]));
   }
-
-  std::array<audio::FilterSettings, kFiltered> filters = patch.filters;
   for (size_t i = 0; i < kFiltered; ++i) {
-    filters[i].cutoff_hz = std::clamp(
-        std::exp2(now.cutoff_log2[i] + moved(kCutoffDepths[i]) + faster), 20.0f, 20000.0f);
-    filters[i].resonance = share(now.resonance[i], kResonanceDepths[i]);
+    const float hz = std::exp2(now.cutoff_log2[i] + moved(kCutoffDepths[i]) + faster);
+    to.pitch[i] = audio::Poles::Pitch(std::clamp(hz, 20.0f, 20000.0f), sample_rate);
+    to.resonance[i] = share(now.resonance[i], kResonanceDepths[i]);
   }
-  const float mix = share(now.shell_mix, &Depths::shell_mix);
-  const float shell_hz = std::exp2(now.shell_log2 + moved(&Depths::shell_octaves) + faster);
-  const float ring_s =
-      std::min(std::exp2(now.ring_log2 + moved(&Depths::ring_octaves)), kLongestRing);
+  to.grain_hz = std::min(std::exp2(now.grain_log2 + moved(&Depths::grain_octaves)), kSolid);
+  to.colour = now.colour + moved(&Depths::colour);
+  to.metal_ratio =
+      std::exp2(faster + (now.metal_semitones + moved(&Depths::metal_semitones)) / 12.0f);
+  to.boom_log2 = now.boom_log2 + moved(&Depths::boom_octaves) + faster;
+  to.drop = (now.drop_semitones + moved(&Depths::drop_semitones)) / 12.0f;
+  const float turn = share(now.width, &Depths::width) * std::numbers::pi_v<float> / 4.0f;
+  to.middle = std::cos(turn);
+  to.apart = std::sin(turn);
+  to.mix = share(now.shell_mix, &Depths::shell_mix);
+  to.shell_hz = std::exp2(now.shell_log2 + moved(&Depths::shell_octaves) + faster);
+  to.ring_s = std::min(std::exp2(now.ring_log2 + moved(&Depths::ring_octaves)), kLongestRing);
   const float drive = std::clamp(now.drive_db + moved(&Depths::drive_db), 0.0f, kDeepestDrive);
-  const float push = std::pow(10.0f, drive / 20.0f);
-
-  const bool rings = mix > 0.0f || Rings(patch);
-
-  std::array<float, 2> out{};
-  float now_loud = 0.0f;
-  for (size_t s = 0; s < (wide ? 2 : 1); ++s) {
-    Side& side = sides_[s];
-    const float middle = std::cos(turn), apart = s == 0 ? std::sin(turn) : -std::sin(turn);
-    float sum = boom;
-    for (size_t i = 0; i < kFiltered; ++i) {
-      if (!Heard(patch, i) && loud[i] == 0.0f) continue;
-      // Shaped first, so that a grain near the end still rings the filter.
-      const float shaped = loud[i] * (middle * sources[i].middle + apart * sources[i].side);
-      sum += side.filters[i].Process(shaped, filters[i], sample_rate, smoothing);
-    }
-    if (rings) {
-      const float shell = side.shell.Next(sum, material_, shell_hz, ring_s, sample_rate);
-      now_loud = std::max(now_loud, std::abs(shell));  // It may yet come back into the mix.
-      sum = std::lerp(sum, shell, mix);
-    }
-    // The first few dB fade it in.
-    if (drive > 0.0f)
-      sum = std::lerp(sum, side.drive.Next(push * sum), std::min(drive / 3.0f, 1.0f));
-    out[s] = sum;
-    now_loud = std::max(now_loud, std::abs(sum));
-  }
-  if (!wide) out[1] = out[0];
-
-  const float step = 1.0f / (kChoked * sample_rate);
-  open_ = std::clamp(open_ + (choke_ && !held_ ? -step : step), 0.0f, 1.0f);
-  loud_ = std::max(now_loud, loud_ * (1.0f - Approach(kFaintAfter, 0.01f, sample_rate)));
-  if (std::ranges::all_of(bursts_, &Burst::idle)) since_ += 1.0f / sample_rate;
-  float lowest = 20000.0f;
-  for (size_t i = 0; i < kFiltered; ++i)
-    if (Heard(patch, i)) lowest = std::min(lowest, filters[i].cutoff_hz);
-  if (open_ == 0.0f || (since_ * lowest > kGetsGoing && loud_ < kFaint)) Silence();
-  seconds_ += 1.0f / sample_rate;
-
-  const float gain = open_ * (1.0f - now.velocity * (1.0f - velocity)) *
-                     std::min(now.gain * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
-  return {gain * out[0], gain * out[1]};
+  to.push = std::pow(10.0f, drive / 20.0f);
+  to.driven = std::min(drive / 3.0f, 1.0f);  // The first few dB fade it in.
+  to.level = (1.0f - now.velocity * (1.0f - velocity_now_.value())) *
+             std::min(now.gain * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
+  return to;
 }
 
 void Synth::Prepare(float sample_rate) {
   sample_rate_ = sample_rate;
   smoothing_ = Approach(0.02f, 0.01f, sample_rate);
+  every_ = std::max(static_cast<int>(sample_rate / kMovesHz), 1);
+  follow_ = Approach(0.02f, 0.01f, sample_rate / static_cast<float>(every_));
   Silence();
 }
 
@@ -292,13 +346,15 @@ Frame Synth::Next(const Patch& patch) {
     controls_.Snap(patch);
     lfo = lfo_.Settle(swing.shape, sample_rate_, smoothing_, swing.run);
     quiet_ = false;
-  } else {
-    controls_.Follow(patch, smoothing_);
+    left_ = every_;
+  } else if (--left_ == 0) {
+    controls_.Follow(patch, follow_);
+    left_ = every_;
   }
   Frame mix;
   voices_.Each([&](Voice& voice) {
-    const Frame out =
-        voice.Next(patch, controls_, lfo_, lfo, bend_semitones_, sample_rate_, smoothing_, random_);
+    const Frame out = voice.Next(patch, controls_, lfo_, lfo, bend_semitones_, sample_rate_,
+                                 smoothing_, random_, left_, every_);
     mix.left += out.left;
     mix.right += out.right;
   });

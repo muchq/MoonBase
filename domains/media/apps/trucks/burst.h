@@ -31,6 +31,11 @@ float Length(const Contour& contour);
 // 0..1, for drawing.
 float LevelAt(const Contour& contour, float seconds);
 
+// How long each part of a hit is, in seconds.
+struct Stages {
+  float rise = 0.0f, hold = 0.0f, fall = 0.0f;
+};
+
 class Burst {
  public:
   void Reset() { *this = {}; }
@@ -48,7 +53,9 @@ class Burst {
  private:
   Contour contour_;
   bool sounding_ = false;
-  int hit_ = 0;
+  int hit_ = 0, last_ = 0;
+  Stages stages_;  // Of that hit, with this stretch.
+  float stretch_ = 0.0f;
   double seconds_ = 0.0;
   float strength_ = 0.0f;
   float from_ = 0.0f;  // Where the strike found it.

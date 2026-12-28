@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
 
 cc_library(
@@ -42,6 +42,12 @@ cc_library(
         "synth_test",
     ]
 ]
+
+cc_binary(
+    name = "synth_speed",
+    srcs = ["synth_speed.cc"],
+    deps = [":synth"],
+)
 
 synth_plugin(
     name = "Trucks",

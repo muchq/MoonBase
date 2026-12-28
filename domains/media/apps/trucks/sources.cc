@@ -40,13 +40,11 @@ float Random::Share() {
 
 float Random::Signed() { return 2.0f * Share() - 1.0f; }
 
-float Grains::Coloured(Side& side, float white, float colour, float sample_rate) {
-  const float dark = OnePole(kDarkHz, sample_rate);
-  const float bright = OnePole(kBrightHz, sample_rate);
-  side.low += dark * (white - side.low);
+float Grains::Coloured(Side& side, float white, float colour) const {
+  side.low += dark_ * (white - side.low);
   // As steep under its corner at any rate.
-  const float highs = bright * sample_rate * (white - side.high);
-  side.high += bright * (white - side.high);
+  const float highs = bright_ * sample_rate_ * (white - side.high);
+  side.high += bright_ * (white - side.high);
   // Each as loud as the white noise it is made from, at 48 kHz.
   if (colour < 0.0f) return std::lerp(white, kDarkGain * side.low, -colour);
   return std::lerp(white, kBrightGain * highs, colour);
@@ -54,16 +52,22 @@ float Grains::Coloured(Side& side, float white, float colour, float sample_rate)
 
 Wide Grains::Next(float rate, float colour, float sample_rate, Random& random) {
   rate = std::clamp(rate, 1.0f, std::min(kSolid, sample_rate));
-  Wide grain;
-  if (random.Share() * sample_rate < rate) {
+  if (sample_rate != sample_rate_ || rate != rate_) {
     // Fewer are each louder, or they would be lost.
     // A sample is shorter at a higher rate, so taller for as much sound.
-    const float loud = sample_rate / kSolid * std::pow(rate / kSolid, -0.35f);
-    grain = {loud * random.Signed(), loud * random.Signed()};
+    loud_ = sample_rate / kSolid * std::pow(rate / kSolid, -0.35f);
+    rate_ = rate;
   }
+  if (sample_rate != sample_rate_) {
+    dark_ = OnePole(kDarkHz, sample_rate);
+    bright_ = OnePole(kBrightHz, sample_rate);
+    sample_rate_ = sample_rate;
+  }
+  Wide grain;
+  if (random.Share() * sample_rate < rate)
+    grain = {loud_ * random.Signed(), loud_ * random.Signed()};
   colour = std::clamp(colour, -1.0f, 1.0f);
-  return {Coloured(middle_, grain.middle, colour, sample_rate),
-          Coloured(side_, grain.side, colour, sample_rate)};
+  return {Coloured(middle_, grain.middle, colour), Coloured(side_, grain.side, colour)};
 }
 
 void Cluster::Scatter(Random& random) {

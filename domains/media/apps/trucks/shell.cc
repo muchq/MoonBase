@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <numeric>
+
+#include "domains/media/libs/audio/dsp/poles.h"
 
 namespace trucks {
 namespace {
@@ -18,7 +21,7 @@ constexpr std::array kCan{1.0f, 2.77f, 3.849f, 5.808f, 9.719f};
 // went in.
 constexpr float kStrike = 0.01f;
 
-constexpr int kTuneEvery = 16;  // Samples.
+constexpr float kTunings = 3000.0f;  // A second.
 
 }  // namespace
 
@@ -37,12 +40,14 @@ std::span<const float> Modes(Material material) {
 }
 
 void Shell::Tune(Material material, float hz, float ring_s, float sample_rate) {
+  const Tuning tuning{material, hz, ring_s, sample_rate};
+  if (tuning == tuning_) return;
+  tuning_ = tuning;
   const auto ratios = Modes(material);
-  for (size_t i = 0; i < modes_.size(); ++i) {
-    Mode& mode = modes_[i];
+  for (size_t i = 0; i < kMostModes; ++i) {
     const float at = i < ratios.size() ? hz * ratios[i] : 0.0f;
     if (at < 10.0f || at > std::min(20000.0f, 0.42f * sample_rate)) {
-      mode = {};
+      band_[i] = low_[i] = gain_[i] = pitch_[i] = 0.0f;
       continue;
     }
     const float root = std::sqrt(ratios[i]);
@@ -51,24 +56,31 @@ void Shell::Tune(Material material, float hz, float ring_s, float sample_rate) {
     const float turn = std::numbers::pi_v<float> * at / sample_rate;
     const float squeeze = std::sin(2.0f * turn) / 2.0f;
     constexpr float kDecades = 3.0f * std::numbers::ln10_v<float>;  // 60 dB.
-    mode.pitch = audio::Poles::Pitch(at, sample_rate);
-    mode.damping = std::min(kDecades / (ring * sample_rate * squeeze), 2.0f);
-    mode.gain = 1.0f / (root * squeeze * sample_rate *
-                        std::sqrt(2.0f * std::min(ring, kStrike) / 48000.0f));
+    const float damping = std::min(kDecades / (ring * sample_rate * squeeze), 2.0f);
+    pitch_[i] = audio::Poles::Pitch(at, sample_rate);
+    back_[i] = pitch_[i] + damping;
+    scale_[i] = 1.0f / (1.0f + pitch_[i] * back_[i]);
+    gain_[i] = 1.0f / (root * squeeze * sample_rate *
+                       std::sqrt(2.0f * std::min(ring, kStrike) / 48000.0f));
   }
 }
 
 float Shell::Next(float in, Material material, float hz, float ring_s, float sample_rate) {
   if (until_tuned_-- <= 0) {
     Tune(material, hz, ring_s, sample_rate);
-    until_tuned_ = kTuneEvery - 1;
+    until_tuned_ = static_cast<int>(sample_rate / kTunings) - 1;
   }
-  float sum = 0.0f;
-  // On the way in, so that what already rings is as loud at a new pitch.
-  for (Mode& mode : modes_)
-    if (mode.gain > 0.0f) sum += mode.poles.Next(mode.gain * in, mode.pitch, mode.damping).band;
+  Each out;
+  for (size_t i = 0; i < kMostModes; ++i) {
+    // The gain is on the way in, so that what already rings is as loud at a new pitch.
+    const float high = (gain_[i] * in - back_[i] * band_[i] - low_[i]) * scale_[i];
+    out[i] = pitch_[i] * high + band_[i];
+    const float low = pitch_[i] * out[i] + low_[i];
+    band_[i] = pitch_[i] * high + out[i];
+    low_[i] = pitch_[i] * out[i] + low;
+  }
   // A steady tone at one of its modes would otherwise build up without end.
-  return std::tanh(sum);
+  return std::tanh(std::accumulate(out.begin(), out.end(), 0.0f));
 }
 
 }  // namespace trucks

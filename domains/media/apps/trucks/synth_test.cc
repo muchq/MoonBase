@@ -414,6 +414,23 @@ TEST_F(SynthTest, AHarderHitCanLastLonger) {
   }
 }
 
+// They move in steps, whose edges would be heard as a buzz at 3 kHz either side of the sound.
+TEST_F(SynthTest, MovingAControlAddsNoBuzz) {
+  Alone(kBoom);
+  patch.boom_hz = 1000.0f;
+  patch.drop_semitones = 0.0f;
+  patch.contours[kBoom] = {.hold_s = 2.0f};
+  patch.level = 0.1f;
+  patch.by_lfo.level_db = 12.0f;
+  patch.swing = {.hz = 20.0f, .shape = audio::LfoShape::kTriangle};
+  const auto out = Hit(1.0f);
+  EXPECT_GT(Tone(out, 1000.0f, kRate), 0.03f);
+  float buzz = 0.0f;
+  for (int i = -8; i <= 8; ++i)
+    buzz = std::max(buzz, Tone(out, 4000.0f + 10.0f * static_cast<float>(i), kRate));
+  EXPECT_LT(buzz, 3e-4f * Tone(out, 1000.0f, kRate));
+}
+
 TEST_F(SynthTest, EverySourceMovesEveryControl) {
   // Something of everything, at settings with room on both sides.
   patch.levels = {0.5f, 0.5f, 0.5f};

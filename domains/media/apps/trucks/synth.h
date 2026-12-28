@@ -55,6 +55,18 @@ struct Controls {
   audio::Modulation<kSources, kRoutes> depths;
 };
 
+// What those and the sources come to for one voice, in the units its parts take. All floats.
+struct Moves {
+  std::array<float, kLayers> gain, stretch;
+  std::array<float, kFiltered> pitch, resonance;
+  float grain_hz, colour, metal_ratio;
+  float boom_log2, drop;
+  float middle, apart;  // How much of each there is on the left.
+  float mix, shell_hz, ring_s;
+  float push, driven;
+  float level;
+};
+
 // One hit. It plays out in full, unless its patch chokes it. What it is made of and its
 // envelopes stay as they were when it was struck.
 class Voice {
@@ -68,8 +80,11 @@ class Voice {
   void Follow(const audio::Song& song, int length);
   // `lfo` is everyone's, and `swing` how high it is. A hit that starts the LFO takes a copy
   // of it, for the others to keep theirs.
+  // Working out how far everything has moved is slow, so it does that when `left` is all of
+  // `every`, and glides there over the `left` samples until the next time.
   Frame Next(const Patch& patch, const Controls& controls, audio::Lfo& lfo, float swing,
-             float bend_semitones, float sample_rate, float smoothing, Random& random);
+             float bend_semitones, float sample_rate, float smoothing, Random& random, int left,
+             int every);
 
   int note() const { return note_; }
   bool held() const { return held_; }
@@ -83,6 +98,8 @@ class Voice {
     audio::Saturator drive;
   };
   void Strike(const Patch& patch, audio::Lfo& lfo, Random& random);
+  Moves Aim(const Controls& controls, const Levels& levels, float bend_semitones,
+            float sample_rate) const;
 
   int note_ = 0;
   bool held_ = false;
@@ -99,8 +116,15 @@ class Voice {
   float swing_ = 0.0f;
   float behind_ = 0.0f;
   float seconds_ = 0.0f;
-  float loud_ = 0.0f;   // About how loud it is, to tell when it has rung out.
-  float since_ = 0.0f;  // The last of its envelopes was over.
+  Moves now_{}, to_{}, step_{};
+  // As of when it last worked those out.
+  std::array<bool, kLayers> heard_{};
+  bool rings_ = false;
+  float lowest_ = 20000.0f;                  // Of the cutoffs, in Hz.
+  float fade_ = 0.0f;                        // For loud_.
+  float loud_ = 0.0f;                        // About how loud it is, to tell when it has rung out.
+  std::array<float, kFiltered> filtered_{};  // The same of each filter alone.
+  float since_ = 0.0f;                       // The last of its envelopes was over.
 
   Metal metal_ = Metal::k808;
   Material material_ = Material::kDrum;
@@ -143,7 +167,9 @@ class Synth {
   float smoothing_ = 1.0f;
   Random random_;
   audio::Lfo lfo_;
-  bool quiet_ = true;  // Whether the last sample had no hits in it.
+  int every_ = 1, left_ = 0;  // Samples between moves, and until the next.
+  float follow_ = 1.0f;       // smoothing_, for as many.
+  bool quiet_ = true;         // Whether the last sample had no hits in it.
   Controls controls_;
 };
 

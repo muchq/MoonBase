@@ -74,6 +74,9 @@ are recordings, so its ride here is only in that spirit.
 `patch.h` says what a sound is made of and `synth.h` plays it, from `burst.h`, the envelopes,
 `sources.h`, the noise and metal, and `shell.h`. None of them has any JUCE.
 
+The sources move the controls 3,000 times a second, at any sample rate, and the voices glide
+between. `bazel run //domains/media/apps/trucks:synth_speed` times it.
+
 ## Visual language
 
 [Moono's](../moono/README.md#visual-language), at a skatepark as the sun goes down. What it adds:

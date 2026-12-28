@@ -6,8 +6,6 @@
 #include <cstdint>
 #include <span>
 
-#include "domains/media/libs/audio/dsp/poles.h"
-
 namespace trucks {
 
 enum class Material : std::uint8_t { kDrum, kPlate, kBar, kCan };
@@ -30,13 +28,18 @@ class Shell {
   float Next(float in, Material material, float hz, float ring_s, float sample_rate);
 
  private:
-  struct Mode {
-    audio::Poles poles;
-    float pitch = 0.0f, damping = 2.0f, gain = 0.0f;
-  };
+  using Each = std::array<float, kMostModes>;
   void Tune(Material material, float hz, float ring_s, float sample_rate);
 
-  std::array<Mode, kMostModes> modes_;
+  // The modes side by side, each of them audio::Poles, for the compiler to do together.
+  Each band_{}, low_{};
+  Each gain_{}, pitch_{}, back_{}, scale_{};
+  struct Tuning {
+    Material material = Material::kDrum;
+    float hz = 0.0f, ring_s = 0.0f, sample_rate = 0.0f;
+    bool operator==(const Tuning&) const = default;
+  };
+  Tuning tuning_;        // What those are for.
   int until_tuned_ = 0;  // Samples. Working the modes out is slow, so it isn't done for each.
 };
 

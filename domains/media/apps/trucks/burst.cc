@@ -16,20 +16,17 @@ float Strength(const Contour& contour, int hit) {
   return std::pow(contour.bounce, static_cast<float>(hit));
 }
 
-// The stages of one hit. One that another follows has to be done by then.
-struct Stages {
-  Stages(const Contour& contour, int hit, float stretch = 1.0f)
-      : rise(std::max(contour.attack_s, kQuickest)),
-        hold(contour.hold_s),
-        fall(std::clamp(stretch * contour.decay_s, kShortest, kLongest)) {
-    if (hit >= Last(contour)) return;
-    const float room = contour.gap_s * Strength(contour, hit);
-    rise = std::min(rise, room / 2.0f);
-    fall = std::min(fall, room - rise);
-    hold = std::min(hold, room - rise - fall);
-  }
-  float rise, hold, fall;
-};
+// One that another follows has to be done by then.
+Stages StagesOf(const Contour& contour, int hit, float stretch = 1.0f) {
+  Stages stages{std::max(contour.attack_s, kQuickest), contour.hold_s,
+                std::clamp(stretch * contour.decay_s, kShortest, kLongest)};
+  if (hit >= Last(contour)) return stages;
+  const float room = contour.gap_s * Strength(contour, hit);
+  stages.rise = std::min(stages.rise, room / 2.0f);
+  stages.fall = std::min(stages.fall, room - stages.rise);
+  stages.hold = std::min(stages.hold, room - stages.rise - stages.fall);
+  return stages;
+}
 
 // Of one hit, before how hard it is.
 float Level(const Stages& stages, float curve, float seconds) {
@@ -56,7 +53,7 @@ float StartOf(const Contour& contour, int hit) {
 
 float Length(const Contour& contour) {
   const int last = Last(contour);
-  const Stages stages(contour, last);
+  const Stages stages = StagesOf(contour, last);
   return StartOf(contour, last) + stages.rise + stages.hold + stages.fall;
 }
 
@@ -64,13 +61,15 @@ float LevelAt(const Contour& contour, float seconds) {
   int hit = 0;
   while (hit < Last(contour) && seconds >= StartOf(contour, hit + 1)) ++hit;
   return Strength(contour, hit) *
-         Level(Stages(contour, hit), contour.curve, seconds - StartOf(contour, hit));
+         Level(StagesOf(contour, hit), contour.curve, seconds - StartOf(contour, hit));
 }
 
 void Burst::Strike(const Contour& contour) {
   contour_ = contour;
   sounding_ = true;
   hit_ = 0;
+  last_ = Last(contour);
+  stretch_ = 0.0f;
   seconds_ = 0.0;
   strength_ = 1.0f;
   from_ = level_;
@@ -78,19 +77,23 @@ void Burst::Strike(const Contour& contour) {
 
 float Burst::Next(float sample_rate, float stretch) {
   if (!sounding_) return level_ = 0.0f;
-  const Stages stages(contour_, hit_, stretch);
+  if (stretch != stretch_) {
+    stretch_ = stretch;
+    stages_ = StagesOf(contour_, hit_, stretch);
+  }
   const auto now = static_cast<float>(seconds_);
-  level_ = strength_ * Level(stages, contour_.curve, now);
-  if (hit_ == 0 && now < stages.rise) level_ = std::lerp(from_, 1.0f, level_);
+  level_ = strength_ * Level(stages_, contour_.curve, now);
+  if (hit_ == 0 && now < stages_.rise) level_ = std::lerp(from_, 1.0f, level_);
 
   seconds_ += 1.0 / static_cast<double>(sample_rate);
-  if (hit_ == Last(contour_)) {
-    sounding_ = static_cast<float>(seconds_) < stages.rise + stages.hold + stages.fall;
+  if (hit_ == last_) {
+    sounding_ = static_cast<float>(seconds_) < stages_.rise + stages_.hold + stages_.fall;
     return level_;
   }
   if (const auto gap = static_cast<double>(contour_.gap_s * strength_); seconds_ >= gap) {
     seconds_ -= gap;
     strength_ = Strength(contour_, ++hit_);
+    stages_ = StagesOf(contour_, hit_, stretch);
   }
   return level_;
 }
