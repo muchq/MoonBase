@@ -139,7 +139,7 @@ float Length(const Patch& patch) {
 std::array<bool, kLayers> Voice::Sounding(const Patch& patch) const {
   std::array<bool, kLayers> sounding{};
   for (size_t i = 0; i < kFiltered; ++i) sounding[i] = Heard(patch, i) || filtered_[i] > kNothing;
-  sounding[kBoom] = true;  // It may have built up in the shell.
+  sounding[kBoom] = boomed_;
   return sounding;
 }
 
@@ -202,11 +202,13 @@ void Voice::Strike(const Patch& patch, audio::Lfo& lfo, Random& random) {
     phase_ = 0.0;
     sides_ = {};
     filtered_ = {};
+    boomed_ = false;
     wide_ = false;
     open_ = 1.0f;
   }
   for (size_t i = 0; i < kLayers; ++i)
     if (Heard(patch, i)) bursts_[i].Strike(patch.contours[i]);
+  boomed_ = boomed_ || Heard(patch, kBoom);
   spare_.Strike(patch.spare);
   metal_ = patch.metal;
   material_ = patch.material;

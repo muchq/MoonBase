@@ -633,6 +633,27 @@ TEST_F(SynthTest, WhatRemainsAllowsForABoomThatBuiltUpInTheShell) {
   EXPECT_LT(Peak(Play(0.5f).left), 1e-3f) << left;
 }
 
+TEST_F(SynthTest, OnlyAHitThatHadABoomAllowsForOneBuildingUp) {
+  Alone(kNoise);
+  patch.shell_mix = 1.0f;
+  patch.drive_db = 0.0f;
+  patch.contours[kNoise] = {.decay_s = 0.02f};
+  patch.ring_s = 10.0f;
+  Hit(0.01f);
+  EXPECT_NEAR(synth.Remaining(patch), Length(patch), 0.1f);
+  // Struck again without one, the shell still rings with the last.
+  patch.levels[kBoom] = 0.5f;
+  Hit(0.01f);
+  const float boomed = synth.Remaining(patch);
+  EXPECT_GT(boomed, 15.0f);
+  patch.levels[kBoom] = 0.0f;
+  synth.NoteOn(60, 1.0f);
+  Play(0.01f);
+  EXPECT_NEAR(synth.Remaining(patch), boomed, 0.5f);
+  Hit(0.01f);
+  EXPECT_NEAR(synth.Remaining(patch), Length(patch), 0.1f);
+}
+
 TEST_F(SynthTest, AFlurryOfEverythingStaysInRange) {
   patch.levels = {1.0f, 1.0f, 1.0f};
   patch.level = 1.0f;

@@ -125,6 +125,7 @@ class Voice {
   // As of when it last worked those out.
   std::array<bool, kLayers> heard_{};
   bool rings_ = false;
+  bool boomed_ = false;                      // Since silence. It may have built up in the shell.
   float lowest_ = 20000.0f;                  // Of the cutoffs, in Hz.
   float fade_ = 0.0f;                        // For loud_.
   float loud_ = 0.0f;                        // About how loud it is, to tell when it has rung out.
