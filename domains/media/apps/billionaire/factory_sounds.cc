@@ -158,8 +158,8 @@ const std::vector<audio::FactorySound>& FactorySounds() {
                   {"lfo_2_level_4", 0.15f}})),
       // Its notches climb where the others fall.
       Sound("Serpent Bass", kStackOverOne,
-            {{1.0f, 0.95f, kHeld},
-             {1.0f, 0.72f, kHeld, Wave::kHalf},
+            {{1.0f, 1.0f, kHeld},
+             {1.0f, 0.65f, kHeld, Wave::kHalf},
              {2.009f, 0.45f, kHeld},
              {1.0f, 0.5f, kHeld, Wave::kTriangle}},
             Torn({{id::kLevel, -8.5f},
