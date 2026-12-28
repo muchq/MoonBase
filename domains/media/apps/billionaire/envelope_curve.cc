@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <initializer_list>
 
 #include "domains/media/libs/audio/ui/look.h"
 
@@ -18,17 +17,10 @@ constexpr float kHold = 0.5f;  // How long the note is held, where 1 is the long
 EnvelopeCurve::EnvelopeCurve(juce::AudioProcessorValueTreeState& state, const id::Operator& ids,
                              int width, juce::Colour colour)
     : Control(*state.getParameter(ids.attack), "Envelope"),
-#define STAGE(id)                                           \
-  {                                                         \
-    *state.getParameter(id), {                              \
-      *state.getParameter(id), [this](float) { repaint(); } \
-    }                                                       \
-  }
-      attack_ STAGE(ids.attack),
-      decay_ STAGE(ids.decay),
-      sustain_ STAGE(ids.sustain),
-      release_ STAGE(ids.release),
-#undef STAGE
+      attack_(state, ids.attack, *this),
+      decay_(state, ids.decay, *this),
+      sustain_(state, ids.sustain, *this),
+      release_(state, ids.release, *this),
       colour_(colour) {
   setComponentID(juce::String(ids.attack) + " curve");
   setMouseCursor(juce::MouseCursor::DraggingHandCursor);
@@ -76,7 +68,13 @@ void EnvelopeCurve::mouseDown(const juce::MouseEvent& event) {
   over_ = Under(event.getPosition());
   if (!over_) return;
   grip_ = At(*over_) - event.position;
-  for (Stage* stage : {&attack_, &decay_, &sustain_, &release_}) stage->attachment.beginGesture();
+  for (Stage* stage : Moved(*over_)) stage->attachment.beginGesture();
+}
+
+std::vector<EnvelopeCurve::Stage*> EnvelopeCurve::Moved(Handle handle) {
+  if (handle == kAttack) return {&attack_};
+  if (handle == kRelease) return {&release_};
+  return {&decay_, &sustain_};
 }
 
 void EnvelopeCurve::Set(Stage& stage, float along) {
@@ -101,21 +99,16 @@ void EnvelopeCurve::mouseDrag(const juce::MouseEvent& event) {
 
 void EnvelopeCurve::mouseUp(const juce::MouseEvent& event) {
   if (!over_) return;
-  for (Stage* stage : {&attack_, &decay_, &sustain_, &release_}) stage->attachment.endGesture();
+  for (Stage* stage : Moved(*over_)) stage->attachment.endGesture();
   mouseMove(event);
 }
 
 void EnvelopeCurve::mouseDoubleClick(const juce::MouseEvent& event) {
   const auto handle = Under(event.getPosition());
-  const auto reset = [](Stage& stage) {
-    stage.attachment.setValueAsCompleteGesture(
-        stage.parameter.convertFrom0to1(stage.parameter.getDefaultValue()));
-  };
-  if (handle == kAttack) reset(attack_);
-  if (handle == kRelease) reset(release_);
-  if (handle != kDecay) return;
-  reset(decay_);
-  reset(sustain_);
+  if (!handle) return;
+  for (Stage* stage : Moved(*handle))
+    stage->attachment.setValueAsCompleteGesture(
+        stage->parameter.convertFrom0to1(stage->parameter.getDefaultValue()));
 }
 
 void EnvelopeCurve::DrawReading(juce::Graphics& g, juce::Rectangle<int> area) {

@@ -35,14 +35,14 @@ struct Theme {
   juce::Colour key_down;
   juce::Colour knob;
 
-  // What the knobs of each card in turn are, with cloud for keys. With none, all
+  // What the knobs of each card in turn are, with draw_key for keys. With none, all
   // are plain.
-  std::vector<juce::Colour> planets = {};
+  std::vector<juce::Colour> caps = {};
   // The light from under a key. If clear, nothing has any.
   juce::Colour glow = {};
   // How those two are drawn: see texture.h.
-  juce::Colour (*planet)(juce::Colour, juce::Point<float>) = Planet;
-  juce::Colour (*cloud)(juce::Colour, juce::Point<float>) = Cloud;
+  juce::Colour (*draw_cap)(juce::Colour, juce::Point<float>) = Planet;
+  juce::Colour (*draw_key)(juce::Colour, juce::Point<float>) = Cloud;
 };
 
 inline const Theme kDay{
@@ -74,8 +74,8 @@ inline const Theme kNight{
     .key = juce::Colour(0xff24105c),
     .key_down = juce::Colour(0xff160a3a),
     .knob = juce::Colour(0xff3d3570),
-    .planets = {juce::Colour(0xffff4fa0), juce::Colour(0xff4b7bff), juce::Colour(0xff9be84a),
-                juce::Colour(0xffffc53a), juce::Colour(0xffc9d6ff)},
+    .caps = {juce::Colour(0xffff4fa0), juce::Colour(0xff4b7bff), juce::Colour(0xff9be84a),
+             juce::Colour(0xffffc53a), juce::Colour(0xffc9d6ff)},
     .glow = juce::Colour(0xffff3fc8),
 };
 // A control panel left out in the rain.
@@ -93,11 +93,11 @@ inline const Theme kRust{
     .key = juce::Colour(0xff2b2a26),
     .key_down = juce::Colour(0xff1a1916),
     .knob = juce::Colour(0xff5a5a50),
-    .planets = {juce::Colour(0xffd2402f), juce::Colour(0xffe0a62c), juce::Colour(0xff64964a),
-                juce::Colour(0xff4478b0), juce::Colour(0xff96609a), juce::Colour(0xff805036),
-                juce::Colour(0xff2fb59a), juce::Colour(0xffd8ccb0)},
-    .planet = Bakelite,
-    .cloud = Steel,
+    .caps = {juce::Colour(0xffd2402f), juce::Colour(0xffe0a62c), juce::Colour(0xff64964a),
+             juce::Colour(0xff4478b0), juce::Colour(0xff96609a), juce::Colour(0xff805036),
+             juce::Colour(0xff2fb59a), juce::Colour(0xffd8ccb0)},
+    .draw_cap = Bakelite,
+    .draw_key = Steel,
 };
 
 inline constexpr int kGrid = 8;    // Every edge lands on a multiple of this.
@@ -117,8 +117,8 @@ struct Inter {
 // shares them.
 class Parts {
  public:
-  // A knob in its well, without its pointer. It is plain if `planet` is clear.
-  const juce::Image& Dial(const Theme& theme, int size, juce::Colour planet);
+  // A knob in its well, without its pointer. It is plain if `cap` is clear.
+  const juce::Image& Dial(const Theme& theme, int size, juce::Colour cap);
   const juce::Image& Key(const Theme& theme, int width, int height, bool down);
   // The light round something this size, for kSpill beyond it on every side.
   const juce::Image& Glow(int width, int height, float corner, juce::Colour colour);
@@ -172,8 +172,8 @@ class Dial final : public juce::Slider {
 
   void paint(juce::Graphics& g) override;
 
-  bool in_use = true;   // Or its ring is gray.
-  juce::Colour planet;  // What it is, or clear for a plain one.
+  bool in_use = true;  // Or its ring is gray.
+  juce::Colour cap;    // What it is, or clear for a plain one.
 
  private:
   const juce::SharedResourcePointer<Parts> parts_;

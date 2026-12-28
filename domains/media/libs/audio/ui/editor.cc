@@ -62,7 +62,7 @@ void Editor::DrawLights(juce::Graphics& g) {
       const auto area = getLocalArea(&parent, child->getBounds());
       const float round = static_cast<float>(area.getHeight()) / 2.0f;
       if (const auto* dial = dynamic_cast<look::Dial*>(child)) {
-        if (dial->in_use) light(area, round, dial->planet);
+        if (dial->in_use) light(area, round, dial->cap);
       } else if (const auto* handle = dynamic_cast<SourceHandle*>(child)) {
         light(area.reduced(2, 0).withTrimmedBottom(4), round, handle->source().colour);
       } else if (dynamic_cast<Key*>(child) != nullptr) {
@@ -163,10 +163,12 @@ std::unique_ptr<Section> Editor::Moving(size_t source, Controls controls) {
   auto handle = std::make_unique<SourceHandle>(sources_[source]);
   handle->on_drag = [this](const SourceView& from, const juce::MouseEvent& event, bool dropped) {
     const auto at = event.getEventRelativeTo(this).getPosition();
+    if (!dropped) DraggedOver(at);
     for (Knob* knob : knobs_) {
-      if (!knob->routable() || !knob->getParentComponent()->isVisible()) continue;
-      const bool over = getLocalArea(knob, knob->getLocalBounds()).contains(at);
-      knob->Offer(dropped ? nullptr : &from, over);
+      if (!knob->routable()) continue;
+      const bool shown = knob->getParentComponent()->isVisible();
+      const bool over = shown && getLocalArea(knob, knob->getLocalBounds()).contains(at);
+      knob->Offer(dropped || !shown ? nullptr : &from, over);
       if (over && dropped) knob->Connect(from);
     }
   };
@@ -192,12 +194,12 @@ void Editor::Add(Row row) {
 void Editor::Show(Section& section) {
   addAndMakeVisible(section);
   section.setTopLeftPosition(kMargin, bottom_);
-  const auto& planets = look_.theme().planets;
-  if (planets.empty()) return;
-  const auto planet = section.handle() != nullptr ? section.handle()->source().colour
-                                                  : planets[titled_++ % planets.size()];
+  const auto& caps = look_.theme().caps;
+  if (caps.empty()) return;
+  const auto cap = section.handle() != nullptr ? section.handle()->source().colour
+                                               : caps[titled_++ % caps.size()];
   for (auto* child : section.getChildren())
-    if (auto* const knob = dynamic_cast<Knob*>(child)) knob->SetPlanet(planet);
+    if (auto* const knob = dynamic_cast<Knob*>(child)) knob->SetCap(cap);
 }
 
 void Editor::AddPages(std::vector<std::unique_ptr<Section>> pages) {

@@ -12,9 +12,11 @@ namespace billionaire {
 
 using audio::Presets;
 
-// `light` must outlive it.
+// What it refers to must outlive it. `picked` is the operator to edit, for the next one to
+// open where this one was.
 std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(juce::AudioProcessorValueTreeState& state,
-                                                         Presets& presets, const Light& light);
+                                                         Presets& presets, const Light& light,
+                                                         size_t& picked);
 
 }  // namespace billionaire
 

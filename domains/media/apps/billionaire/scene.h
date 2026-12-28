@@ -7,6 +7,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <optional>
 
 #include "domains/media/apps/billionaire/patch.h"
 #include "domains/media/libs/audio/ui/backdrop.h"
@@ -22,9 +23,11 @@ using Light = std::array<std::atomic<float>, kOperators>;
 // modulates. Up and down, they are a step apart, about a middle of 0.
 std::array<juce::Point<float>, kOperators> Chart(const Algorithm& algorithm);
 
-// And where they are in a window of this size.
+// And where they are in the middle of an area, this far apart.
+inline constexpr juce::Point<float> kApart{19.0f * audio::look::kGrid, 6.5f * audio::look::kGrid};
 std::array<juce::Point<float>, kOperators> Places(const Algorithm& algorithm,
-                                                  juce::Rectangle<float> window);
+                                                  juce::Rectangle<float> area,
+                                                  juce::Point<float> apart = kApart);
 
 // What every open editor shares.
 struct Art {
@@ -40,15 +43,19 @@ struct SceneEvents {
   std::function<void(const juce::String&)> on_hint;  // Empty once the mouse has gone.
 };
 
+class Scene : public juce::Component {
+ public:
+  virtual std::optional<size_t> OperatorAt(juce::Point<int> at) const = 0;
+};
+
 // The operators as balls, joined as the algorithm joins them, over two cycles of the
 // wave they make. A ball is as big as its operator's level, which dragging it up or
-// down sets, and shines as its envelope opens. The one last clicked has a ring, and to
-// begin with that is the first.
+// down sets, and shines as its envelope opens. A dot in an LFO's colour says that it moves
+// something of that operator's. The one that is `picked` has a ring.
 //
-// `light` and `art` must outlive it.
-std::unique_ptr<juce::Component> CreateScene(juce::AudioProcessorValueTreeState& state,
-                                             const Light& light, const Art& art,
-                                             SceneEvents events);
+// What it refers to must outlive it.
+std::unique_ptr<Scene> CreateScene(juce::AudioProcessorValueTreeState& state, const Light& light,
+                                   const size_t& picked, const Art& art, SceneEvents events);
 
 }  // namespace billionaire
 

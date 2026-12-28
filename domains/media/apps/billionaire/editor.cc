@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <iterator>
 #include <memory>
 #include <utility>
 
@@ -27,18 +26,13 @@ using audio::look::kGrid;
 
 // The scene's picture of an algorithm, in small.
 Sketch Joined(const Algorithm& algorithm) {
-  return [places = Chart(algorithm), &algorithm](juce::Graphics& g, juce::Rectangle<int> area) {
-    constexpr float kAcross = 2.0f * kGrid, kDown = 1.25f * kGrid, kDot = 0.75f * kGrid;
-    float left = 0.0f;
-    for (const auto& place : places) left = std::min(left, place.x);
-    const auto at = [&](size_t i) {
-      return area.toFloat().getCentre() +
-             juce::Point<float>((places[i].x - left / 2.0f) * kAcross, places[i].y * kDown);
-    };
+  return [&algorithm](juce::Graphics& g, juce::Rectangle<int> area) {
+    constexpr float kDot = 0.75f * kGrid;
+    const auto places = Places(algorithm, area.toFloat(), {2.0f * kGrid, 1.25f * kGrid});
     for (size_t i = 0; i < kOperators; ++i) {
       for (size_t to = 0; to < i; ++to)
-        if (algorithm.into[i][to]) g.drawLine({at(i), at(to)}, 1.5f);
-      g.fillEllipse(juce::Rectangle<float>(kDot, kDot).withCentre(at(i)));
+        if (algorithm.into[i][to]) g.drawLine({places[i], places[to]}, 1.5f);
+      g.fillEllipse(juce::Rectangle<float>(kDot, kDot).withCentre(places[i]));
     }
   };
 }
@@ -71,7 +65,8 @@ struct HoldsArt {
 
 class Editor final : private HoldsArt, public audio::Editor {
  public:
-  Editor(juce::AudioProcessorValueTreeState& state, Presets& presets, const Light& light)
+  Editor(juce::AudioProcessorValueTreeState& state, Presets& presets, const Light& light,
+         size_t& picked)
       : audio::Editor({
             .state = state,
             .presets = presets,
@@ -87,42 +82,46 @@ class Editor final : private HoldsArt, public audio::Editor {
               return route.depth == &Depths::cutoff_octaves || route.depth == &Depths::tone_octaves;
             }),
         }),
-        scene_(CreateScene(state, light, *art_,
-                           {.on_pick = [this](size_t i) { ShowPage(i); },
+        picked_(picked),
+        scene_(CreateScene(state, light, picked, *art_,
+                           {.on_pick = [this](size_t i) { Edit(i); },
                             .on_hint = [this](const juce::String& text) { Hint(text); }})),
-        filter_(*state.getParameter(id::kFilterType), [this](float type) {
-          for (const char* id : {id::kCutoff, id::kResonance, id::kDrive, id::kKeyTrack})
-            KnobFor(id).SetUnused(juce::roundToInt(type) == 0 ? "Filter off" : "");
+        filter_(*state.getParameter(id::kFilterType),
+                [this](float type) {
+                  for (const char* id : {id::kCutoff, id::kResonance, id::kDrive, id::kKeyTrack})
+                    KnobFor(id).SetUnused(juce::roundToInt(type) == 0 ? "Filter off" : "");
+                  slope_->SetUnused(juce::roundToInt(type) == 0 ? "Filter off" : "");
+                }),
+        algorithm_(*state.getParameter(id::kAlgorithm), [this](float choice) {
+          const auto& algorithm = kAlgorithms[static_cast<size_t>(juce::roundToInt(choice))];
+          clean_sub_->SetUnused(algorithm.has_sub() ? "" : "1 alone");
         }) {
     std::vector<std::unique_ptr<audio::Section>> operators;
     for (size_t i = 0; i < kOperators; ++i) operators.push_back(OperatorCard(state, i));
     AddPages(std::move(operators));
     std::vector<Sketch> algorithms;
     for (const Algorithm& algorithm : kAlgorithms) algorithms.push_back(Joined(algorithm));
-    Controls wiring;
-    wiring.push_back(Drop(id::kAlgorithm, 14 * kGrid, std::move(algorithms)));
-    wiring = Joining(std::move(wiring), Knobs({id::kFeedback}));
-    wiring.push_back(Drop(id::kCleanSub, Dropdown::kWidth, {Words("Off"), Words("On")}));
-    Controls filter;
-    filter.push_back(
-        Drop(id::kFilterType, Dropdown::kWidth,
-             {Words("Off"), Response(FilterType::kLowPass), Response(FilterType::kHighPass),
-              Response(FilterType::kBandPass), ThreeNotches()}));
-    filter.push_back(Drop(id::kFilterSlope, Dropdown::kWidth, {Words("12"), Words("24")}));
-    filter = Joining(std::move(filter), Knobs({id::kCutoff, id::kResonance, id::kDrive}));
-    filter = Joining(std::move(filter), Knobs({id::kKeyTrack}, kNarrow));
-    AddRow(Titled("Wiring", std::move(wiring)),
+    auto clean_sub = Drop(id::kCleanSub, Dropdown::kWidth, {Words("Off"), Words("On")});
+    clean_sub_ = clean_sub.get();
+    auto slope = Drop(id::kFilterSlope, Dropdown::kWidth, {Words("12"), Words("24")});
+    slope_ = slope.get();
+    auto type = Drop(id::kFilterType, Dropdown::kWidth,
+                     {Words("Off"), Response(FilterType::kLowPass), Response(FilterType::kHighPass),
+                      Response(FilterType::kBandPass), ThreeNotches()});
+    AddRow(Titled("Wiring", Together(Drop(id::kAlgorithm, 14 * kGrid, std::move(algorithms)),
+                                     Knobs({id::kFeedback}), std::move(clean_sub))),
            Titled("Distortion", Knobs({id::kDistortion, id::kTone})),
-           Across(2, Titled("Filter", std::move(filter))));
+           Across(2, Titled("Filter", Together(std::move(type), std::move(slope),
+                                               Knobs({id::kCutoff, id::kResonance, id::kDrive}),
+                                               Knobs({id::kKeyTrack}, kNarrow)))));
     const auto swings = [&](size_t i) {
       const auto& ids = id::kSwing[i];
       return Moving(kSources[i].index, Swings(ids.shape, ids.sync, ids.rate, ids.run));
     };
-    Controls voice = Knobs({id::kTune});
-    voice = Joining(std::move(voice), Knobs({id::kGlide}, kNarrow));
-    voice = Joining(std::move(voice), Knobs({id::kLevel, id::kSpread}));
-    voice = Joining(std::move(voice), Knobs({id::kVelocity}, kNarrow));
-    AddRow(swings(0), swings(1), Across(2, Titled("Voice", std::move(voice))));
+    AddRow(swings(0), swings(1),
+           Across(2, Titled("Voice", Together(Knobs({id::kTune}), Knobs({id::kGlide}, kNarrow),
+                                              Knobs({id::kLevel, id::kSpread}),
+                                              Knobs({id::kVelocity}, kNarrow)))));
     for (const char* id : kDistorts)
       distorts_.push_back(std::make_unique<juce::ParameterAttachment>(
           *state.getParameter(id), [this, &state](float) {
@@ -134,38 +133,63 @@ class Editor final : private HoldsArt, public audio::Editor {
           }));
     distorts_.front()->sendInitialUpdate();
     filter_.sendInitialUpdate();
+    algorithm_.sendInitialUpdate();
+    Edit(picked_);
     Finish(*scene_);
   }
 
  private:
-  static Controls Joining(Controls first, Controls rest) {
-    std::ranges::move(rest, std::back_inserter(first));
-    return first;
+  void Edit(size_t i) {
+    picked_ = i;
+    ShowPage(i);
+    scene_->repaint();
+  }
+
+  // So that one LFO can be taken to any operator.
+  void DraggedOver(juce::Point<int> at) override {
+    if (const auto over = scene_->OperatorAt(scene_->getLocalPoint(this, at))) Edit(*over);
   }
 
   std::unique_ptr<audio::Section> OperatorCard(juce::AudioProcessorValueTreeState& state,
                                                size_t i) {
     const auto& ids = id::kOperator[i];
-    Controls controls;
-    controls.push_back(Drop(ids.wave, Dropdown::kWidth, Shapes()));
-    controls = Joining(std::move(controls), Knobs({ids.coarse, ids.fine, ids.level}));
-    controls = Joining(std::move(controls),
-                       Knobs({ids.attack, ids.decay, ids.sustain, ids.release}, kNarrow));
-    controls.push_back(
-        std::make_unique<EnvelopeCurve>(state, ids, 72 * kGrid, audio::look::kRust.planets[i]));
-    return Across(4, Titled("Op " + juce::String(i + 1), std::move(controls)));
+    auto card =
+        Across(4, Titled("Op " + juce::String(i + 1),
+                         Together(Drop(ids.wave, Dropdown::kWidth, Shapes()),
+                                  Knobs({ids.coarse, ids.fine, ids.level}),
+                                  Knobs({ids.attack, ids.decay, ids.sustain, ids.release}, kNarrow),
+                                  std::make_unique<EnvelopeCurve>(state, ids, 72 * kGrid,
+                                                                  audio::look::kRust.caps[i]))));
+    // To the others, for whoever can't click on the scene.
+    std::vector<std::unique_ptr<audio::Key>> keys;
+    for (size_t to = 0; to < kOperators; ++to) {
+      const juce::String number(to + 1);
+      const auto picture = [draw = Words(number), here = to == i](juce::Graphics& g,
+                                                                  juce::Rectangle<int> area) {
+        if (here) g.setColour(audio::look::kRust.blue);
+        draw(g, area);
+      };
+      keys.push_back(std::make_unique<audio::Key>("operator " + number, "Edit operator " + number,
+                                                  picture, [this, to] { Edit(to); }));
+    }
+    card->AddKeys(std::move(keys));
+    return card;
   }
 
-  const std::unique_ptr<juce::Component> scene_;
-  juce::ParameterAttachment filter_;
+  size_t& picked_;
+  const std::unique_ptr<Scene> scene_;
+  audio::Control* clean_sub_ = nullptr;
+  audio::Control* slope_ = nullptr;
+  juce::ParameterAttachment filter_, algorithm_;
   std::vector<std::unique_ptr<juce::ParameterAttachment>> distorts_;
 };
 
 }  // namespace
 
 std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(juce::AudioProcessorValueTreeState& state,
-                                                         Presets& presets, const Light& light) {
-  return std::make_unique<Editor>(state, presets, light);
+                                                         Presets& presets, const Light& light,
+                                                         size_t& picked) {
+  return std::make_unique<Editor>(state, presets, light, picked);
 }
 
 }  // namespace billionaire

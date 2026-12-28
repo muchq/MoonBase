@@ -5,6 +5,7 @@
 
 #include <array>
 #include <optional>
+#include <vector>
 
 #include "domains/media/apps/billionaire/patch.h"
 #include "domains/media/libs/audio/ui/controls.h"
@@ -35,6 +36,10 @@ class EnvelopeCurve final : public audio::Control {
 
  private:
   struct Stage {
+    Stage(juce::AudioProcessorValueTreeState& state, const char* id, EnvelopeCurve& curve)
+        : parameter(*state.getParameter(id)),
+          attachment(parameter, [&curve](float) { curve.repaint(); }) {}
+
     juce::RangedAudioParameter& parameter;
     juce::ParameterAttachment attachment;
   };
@@ -42,6 +47,8 @@ class EnvelopeCurve final : public audio::Control {
   void DrawReading(juce::Graphics& g, juce::Rectangle<int> area) override;
   juce::Rectangle<float> Area() const;
   std::optional<Handle> Under(juce::Point<int> at) const;
+  // What a handle moves.
+  std::vector<Stage*> Moved(Handle handle);
   void Set(Stage& stage, float along);
 
   Stage attack_, decay_, sustain_, release_;

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <string>
 #include <vector>
 
 #include "domains/media/apps/billionaire/envelope_curve.h"
@@ -43,10 +44,18 @@ TEST(ChartTest, EveryModulatorIsToTheLeftOfWhatItModulatesAndNoTwoMeet) {
 class SceneTest : public EditorTest {
  protected:
   // How far an operator's own colour shows.
-  int Shown(size_t i) const { return Pixels(Picture(scene, 2.0f), audio::look::kRust.planets[i]); }
+  int Shown(size_t i) const { return Pixels(Picture(scene, 2.0f), audio::look::kRust.caps[i]); }
   juce::Point<float> Place(size_t i) {
     const auto algorithm = static_cast<size_t>(juce::roundToInt(Value("algorithm")));
     return Places(kAlgorithms[algorithm], scene.getLocalBounds().toFloat())[i];
+  }
+  // Which operators' cards show.
+  std::vector<size_t> Shown() const {
+    std::vector<size_t> cards;
+    for (size_t i = 0; i < kOperators; ++i)
+      if (Find(id::kOperator[i].coarse).getParentComponent()->getParentComponent()->isVisible())
+        cards.push_back(i);
+    return cards;
   }
   void Click(size_t i) {
     scene.mouseDown(Mouse(scene, Place(i)));
@@ -82,20 +91,70 @@ TEST_F(SceneTest, DraggingABallSetsItsLevelAndTheRestIsLeftAlone) {
 }
 
 TEST_F(SceneTest, ClickingAnOperatorShowsItsCardAlone) {
-  const auto shown = [&] {
-    std::vector<size_t> cards;
-    for (size_t i = 0; i < kOperators; ++i)
-      if (Find(id::kOperator[i].coarse).getParentComponent()->getParentComponent()->isVisible())
-        cards.push_back(i);
-    return cards;
-  };
-  EXPECT_EQ(shown(), std::vector<size_t>{0});
+  EXPECT_EQ(Shown(), std::vector<size_t>{0});
   for (size_t i : {2, 1, 3, 0}) {
     const auto before = Picture(scene);
     Click(i);
-    EXPECT_EQ(shown(), std::vector<size_t>{i});
+    EXPECT_EQ(Shown(), std::vector<size_t>{i});
     EXPECT_FALSE(Same(Picture(scene), before)) << "no ring round " << i + 1;
   }
+}
+
+TEST_F(SceneTest, EveryOperatorCanBePickedWithoutTheScene) {
+  for (size_t i : {2, 1, 3, 0}) {
+    const auto before = Picture(scene);
+    auto& card =
+        *Find(id::kOperator[Shown().front()].coarse).getParentComponent()->getParentComponent();
+    const juce::String id = "operator " + juce::String(i + 1);
+    auto& key = dynamic_cast<juce::Button&>(*card.findChildWithID(id));
+    EXPECT_TRUE(key.isAccessible());
+    EXPECT_EQ(key.getTitle().isEmpty() ? key.getButtonText() : key.getTitle(), "Edit " + id);
+    key.onClick();
+    EXPECT_EQ(Shown(), std::vector<size_t>{i});
+    EXPECT_FALSE(Same(Picture(scene), before)) << "no ring round " << i + 1;
+  }
+}
+
+TEST_F(SceneTest, ReopeningTheWindowShowsTheSameOperator) {
+  Click(2);
+  Close();
+  editor.reset(plugin->createEditorAndMakeActive());
+  EXPECT_EQ(Shown(), std::vector<size_t>{2});
+}
+
+TEST_F(SceneTest, DraggingAnLfoOverABallShowsItsCard) {
+  auto& handle = Find("LFO 2 source");
+  const auto over = [&](juce::Component& target, juce::Point<float> at) {
+    return Mouse(handle, handle.getLocalPoint(&target, at));
+  };
+  handle.mouseDown(Mouse(handle, {4.0f, 4.0f}));
+  handle.mouseDrag(over(scene, Place(3)));
+  EXPECT_EQ(Shown(), std::vector<size_t>{3});
+  auto& level = Find("level_4");
+  const auto end = over(level, level.getLocalBounds().toFloat().getCentre());
+  handle.mouseDrag(end);
+  handle.mouseUp(end);
+  EXPECT_NEAR(Value("lfo_2_level_4"), 0.2f, 1e-3f);
+  EXPECT_EQ(Shown(), std::vector<size_t>{3});
+}
+
+// Its marks may be on a card that doesn't show.
+TEST_F(SceneTest, ABallShowsWhichLfosMoveIt) {
+  const Art art;
+  const auto near = [&](size_t i, juce::Colour colour) {
+    const auto at = (Place(i) * 2.0f).roundToInt();
+    return Pixels(
+        Picture(scene, 2.0f).getClippedImage(juce::Rectangle<int>(140, 140).withCentre(at)),
+        colour);
+  };
+  for (size_t i = 0; i < kOperators; ++i) {
+    const int before = near(i, art.second_lfo);
+    Parameter("lfo_2_fine_" + juce::String(i + 1)).setValueNotifyingHost(0.8f);
+    EXPECT_GT(near(i, art.second_lfo), before + 60) << i + 1;
+  }
+  const int before = near(3, art.lfo);
+  Parameter("lfo_feedback").setValueNotifyingHost(0.8f);
+  EXPECT_GT(near(3, art.lfo), before + 60);
 }
 
 TEST_F(SceneTest, TheHintSaysWhatAnOperatorUnderTheMouseDoes) {
@@ -169,20 +228,53 @@ TEST_F(CurveTest, OnlyACornerTakesTheMouse) {
   EXPECT_FALSE(curve.hitTest(corner.x + 30, corner.y));
 }
 
-// So that it records the drag as one move.
+// Counts the drags a host hears of.
+struct Gestures final : juce::AudioProcessorParameter::Listener {
+  explicit Gestures(juce::RangedAudioParameter& of) : parameter(of) { parameter.addListener(this); }
+  ~Gestures() override { parameter.removeListener(this); }
+  void parameterValueChanged(int, float) override { heard += 'v'; }
+  void parameterGestureChanged(int, bool starting) override { heard += starting ? '(' : ')'; }
+
+  juce::RangedAudioParameter& parameter;
+  std::string heard;
+};
+
 TEST_F(SceneTest, AHostHearsADragBeginAndEnd) {
-  struct Listener final : juce::AudioProcessorParameter::Listener {
-    void parameterValueChanged(int, float) override {}
-    void parameterGestureChanged(int, bool starting) override { heard.push_back(starting); }
-    std::vector<bool> heard;
-  } listener;
-  Parameter("level_1").addListener(&listener);
-  Parameter("algorithm").setValueNotifyingHost(7.0f / 8.0f);
-  const auto at = Mouse(scene, Place(0));
-  scene.mouseDown(at);
-  scene.mouseUp(at);
-  Parameter("level_1").removeListener(&listener);
-  EXPECT_EQ(listener.heard, (std::vector<bool>{true, false}));
+  const auto from = Place(0);
+  const Gestures level(Parameter("level_1"));
+  scene.mouseDown(Mouse(scene, from));
+  scene.mouseDrag(Mouse(scene, from.translated(0.0f, 20.0f)));
+  scene.mouseUp(Mouse(scene, from.translated(0.0f, 20.0f)));
+  EXPECT_EQ(level.heard, "(v)");
+}
+
+// A hand slips a little as it clicks.
+TEST_F(SceneTest, ClickingAnOperatorLeavesItsLevelAndTheHostAlone) {
+  const auto from = Place(0);
+  const Gestures level(Parameter("level_1"));
+  scene.mouseDown(Mouse(scene, from));
+  scene.mouseDrag(Mouse(scene, from.translated(1.0f, 2.0f)));
+  scene.mouseUp(Mouse(scene, from.translated(1.0f, 2.0f)));
+  EXPECT_EQ(level.heard, "");
+}
+
+// Or a host takes the others out of its automation's hands.
+TEST_F(CurveTest, ACornerOnlyTouchesWhatItMoves) {
+  const struct {
+    Handle handle;
+    std::array<const char*, 4> heard;
+  } drags[] = {{Handle::kAttack, {"(v)", "", "", ""}},
+               {Handle::kDecay, {"", "(v)", "(v)", ""}},
+               {Handle::kRelease, {"", "", "", "(v)"}}};
+  for (const auto& drag : drags) {
+    const Gestures attack(Parameter("attack_1")), decay(Parameter("decay_1")),
+        sustain(Parameter("sustain_1")), release(Parameter("release_1"));
+    Drag(drag.handle, {20.0f, -9.0f});
+    EXPECT_EQ(attack.heard, drag.heard[0]) << drag.handle;
+    EXPECT_EQ(decay.heard, drag.heard[1]) << drag.handle;
+    EXPECT_EQ(sustain.heard, drag.heard[2]) << drag.handle;
+    EXPECT_EQ(release.heard, drag.heard[3]) << drag.handle;
+  }
 }
 
 TEST_F(SceneTest, FeedbackShowsBeforeTheFourthIsTurnedUp) {
@@ -222,7 +314,7 @@ TEST_F(EditorTest, AnOperatorsKnobsAreTheColourOfItsBall) {
   for (size_t i = 0; i < kOperators; ++i)
     for (const char* id :
          {id::kOperator[i].coarse, id::kOperator[i].level, id::kOperator[i].release})
-      EXPECT_EQ(Find<audio::look::Dial>(id).planet, audio::look::kRust.planets[i]) << id;
+      EXPECT_EQ(Find<audio::look::Dial>(id).cap, audio::look::kRust.caps[i]) << id;
 }
 
 TEST_F(EditorTest, CardsLineUpInTheMiddle) {
@@ -246,9 +338,25 @@ TEST_F(SceneTest, DroppingTheLfoOnAnOperatorsLevelRoutesItAlone) {
 
 TEST_F(EditorTest, TheFiltersKnobsGoGrayWithItOff) {
   const auto& cutoff = Find<audio::look::Dial>("cutoff");
+  const auto& slope = Find<audio::Control>("filter_slope");
   EXPECT_FALSE(cutoff.in_use);
+  EXPECT_FALSE(slope.in_use());
   Parameter("filter_type").setValueNotifyingHost(1.0f);
   EXPECT_TRUE(cutoff.in_use);
+  EXPECT_TRUE(slope.in_use());
+}
+
+TEST_F(EditorTest, CleanSubGoesGrayWithNothingToKeepItFrom) {
+  const auto& clean_sub = Find<audio::Control>("clean_sub");
+  for (size_t i = 0; i < kAlgorithms.size(); ++i) {
+    Parameter("algorithm")
+        .setValueNotifyingHost(Parameter("algorithm").convertTo0to1(static_cast<float>(i)));
+    EXPECT_EQ(clean_sub.in_use(), kAlgorithms[i].voices() > 1) << kAlgorithms[i].name;
+  }
+}
+
+TEST_F(EditorTest, TheCutoffKnobIsTheColourOfItsCurve) {
+  EXPECT_EQ(Find<audio::look::Dial>("cutoff").cap, audio::look::kRust.caps[6]);
 }
 
 TEST_F(EditorTest, ToneGoesGrayWithNothingToDistort) {

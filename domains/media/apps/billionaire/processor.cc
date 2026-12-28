@@ -26,7 +26,7 @@ class Processor final : public audio::Instrument {
     return static_cast<double>(longest);
   }
   juce::AudioProcessorEditor* createEditor() override {
-    return CreateEditor(state(), presets(), light_).release();
+    return CreateEditor(state(), presets(), light_, picked_).release();
   }
 
  private:
@@ -69,6 +69,7 @@ class Processor final : public audio::Instrument {
   Patch patch_;  // For the block being played.
   Synth synth_;
   Light light_{};  // For the editor to draw.
+  size_t picked_ = 0;
 };
 
 }  // namespace

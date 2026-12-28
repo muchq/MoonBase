@@ -5,6 +5,7 @@
 
 #include <initializer_list>
 #include <memory>
+#include <type_traits>
 #include <vector>
 
 #include "domains/media/libs/audio/presets/presets.h"
@@ -50,6 +51,21 @@ class Editor : public juce::AudioProcessorEditor {
   // One made by Knobs.
   Knob& KnobFor(const char* id);
 
+  // Several of the above in a row.
+  template <typename... Parts>
+  static Controls Together(Parts... parts) {
+    Controls all;
+    const auto add = [&](auto& part) {
+      if constexpr (std::is_same_v<std::remove_cvref_t<decltype(part)>, Controls>) {
+        for (auto& each : part) all.push_back(std::move(each));
+      } else {
+        all.push_back(std::move(part));
+      }
+    };
+    (add(parts), ...);
+    return all;
+  }
+
   static std::unique_ptr<Section> Titled(const juce::String& title, Controls controls);
   // Under the handle of the source they shape.
   std::unique_ptr<Section> Moving(size_t source, Controls controls);
@@ -71,6 +87,9 @@ class Editor : public juce::AudioProcessorEditor {
   // first must be as wide as any.
   void AddPages(std::vector<std::unique_ptr<Section>> pages);
   void ShowPage(size_t page);
+
+  // As a source is dragged over the window, before it is offered to the knobs.
+  virtual void DraggedOver(juce::Point<int>) {}
 
   // Says what the mouse is over, or with nothing to say, how to begin.
   void Hint(const juce::String& text);

@@ -16,16 +16,23 @@ namespace {
 
 using audio::look::kGrid;
 
-constexpr float kAcross = 19.0f * kGrid;  // Between a ball and what it modulates.
-constexpr float kDown = 6.5f * kGrid;
 constexpr float kLeast = 1.25f * kGrid;  // A ball's radius, silent and at full level.
 constexpr float kMost = 3.0f * kGrid;
 
-class Scene final : public juce::Component, private juce::Timer {
+// How far the mouse goes before a click is a drag.
+constexpr float kSlip = 3.0f;
+
+bool Moves(const Depths& depths, size_t i) {
+  for (const auto& of : {kRatioDepths, kFineDepths, kLevelDepths})
+    if (depths.*of[i] != 0.0f) return true;
+  return i == kOperators - 1 && depths.feedback != 0.0f;
+}
+
+class Balls final : public Scene, private juce::Timer {
  public:
-  Scene(juce::AudioProcessorValueTreeState& state, const Light& light, const Art& art,
-        SceneEvents events)
-      : reader_(state), light_(light), art_(art), events_(std::move(events)) {
+  Balls(juce::AudioProcessorValueTreeState& state, const Light& light, const size_t& picked,
+        const Art& art, SceneEvents events)
+      : reader_(state), light_(light), picked_(picked), art_(art), events_(std::move(events)) {
     for (const auto& ids : id::kOperator)
       levels_.push_back(std::make_unique<juce::ParameterAttachment>(*state.getParameter(ids.level),
                                                                     [this](float) { repaint(); }));
@@ -35,6 +42,8 @@ class Scene final : public juce::Component, private juce::Timer {
   }
 
   bool hitTest(int x, int y) override { return Under({x, y}).has_value(); }
+
+  std::optional<size_t> OperatorAt(juce::Point<int> at) const override { return Under(at); }
 
   void mouseMove(const juce::MouseEvent& event) override {
     if (const auto over = Under(event.getPosition()))
@@ -48,19 +57,23 @@ class Scene final : public juce::Component, private juce::Timer {
   void mouseDown(const juce::MouseEvent& event) override {
     held_ = Under(event.getMouseDownPosition());
     if (!held_) return;
-    picked_ = *held_;
-    events_.on_pick(picked_);
-    repaint();
-    from_ = reader_.Read().operators[*held_].level + event.position.y / kTravel;
-    levels_[*held_]->beginGesture();
+    events_.on_pick(*held_);
+    down_ = event.position;
+    dragging_ = false;
   }
   void mouseDrag(const juce::MouseEvent& event) override {
     if (!held_) return;
+    if (!dragging_) {
+      if (event.position.getDistanceFrom(down_) < kSlip) return;
+      dragging_ = true;
+      from_ = reader_.Read().operators[*held_].level + down_.y / kTravel;
+      levels_[*held_]->beginGesture();
+    }
     levels_[*held_]->setValueAsPartOfGesture(
         std::clamp(from_ - event.position.y / kTravel, 0.0f, 1.0f));
   }
   void mouseUp(const juce::MouseEvent&) override {
-    if (held_) levels_[*held_]->endGesture();
+    if (held_ && dragging_) levels_[*held_]->endGesture();
     held_.reset();
   }
 
@@ -69,25 +82,29 @@ class Scene final : public juce::Component, private juce::Timer {
     g.setColour(art_.wave);
     g.fillPath(Wave(patch));
     if (patch.filter != FilterChoice::kOff) {
-      g.setColour(audio::look::kRust.planets[6]);
+      g.setColour(audio::look::kRust.caps[6]);
       g.strokePath(Response(patch), juce::PathStrokeType(2.0f));
     }
-    const auto balls = Balls(patch);
+    const auto balls = Middles(patch);
     const Algorithm& algorithm = patch.wiring();
     for (size_t from = 0; from < kOperators; ++from)
       for (size_t to = 0; to < kOperators; ++to)
         if (algorithm.into[from][to]) DrawBeam(g, from, balls[from], balls[to]);
     for (size_t i = 0; i < kOperators; ++i)
-      if (algorithm.heard[i]) DrawBeam(g, i, balls[i], balls[i].translated(0.6f * kAcross, 0.0f));
+      if (algorithm.heard[i]) DrawBeam(g, i, balls[i], balls[i].translated(0.6f * kApart.x, 0.0f));
     if (patch.feedback > 0.0f) DrawFeedback(g, patch, balls.back());
-    for (size_t i = 0; i < kOperators; ++i) DrawBall(g, i, Radius(patch, i), balls[i]);
+    for (size_t i = 0; i < kOperators; ++i) {
+      DrawBall(g, i, Radius(patch, i), balls[i]);
+      if (Moves(patch.lfo_1, i)) DrawDot(g, balls[i], Radius(patch, i), -1.0f, art_.lfo);
+      if (Moves(patch.lfo_2, i)) DrawDot(g, balls[i], Radius(patch, i), 1.0f, art_.second_lfo);
+    }
     audio::look::Place(g, art_.panel.Glass(), getLocalBounds());
   }
 
  private:
   static constexpr float kTravel = 20.0f * kGrid;  // For all of an operator's level.
 
-  static juce::Colour ColourOf(size_t i) { return audio::look::kRust.planets[i]; }
+  static juce::Colour ColourOf(size_t i) { return audio::look::kRust.caps[i]; }
   static float Radius(const Patch& patch, size_t i) {
     return std::lerp(kLeast, kMost, patch.operators[i].level);
   }
@@ -101,13 +118,13 @@ class Scene final : public juce::Component, private juce::Timer {
     seen_light_ = light;
   }
 
-  std::array<juce::Point<float>, kOperators> Balls(const Patch& patch) const {
+  std::array<juce::Point<float>, kOperators> Middles(const Patch& patch) const {
     return Places(patch.wiring(), getLocalBounds().toFloat());
   }
 
   std::optional<size_t> Under(juce::Point<int> at) const {
     const Patch patch = reader_.Read();
-    const auto balls = Balls(patch);
+    const auto balls = Middles(patch);
     for (size_t i = 0; i < kOperators; ++i)
       if (balls[i].getDistanceFrom(at.toFloat()) <= std::max(Radius(patch, i), 1.5f * kGrid))
         return i;
@@ -156,6 +173,17 @@ class Scene final : public juce::Component, private juce::Timer {
     g.drawText(juce::String(i + 1), disc(kMost), juce::Justification::centred, false);
   }
 
+  // At the right of a ball, above or below its middle.
+  static void DrawDot(juce::Graphics& g, juce::Point<float> ball, float radius, float side,
+                      juce::Colour colour) {
+    const auto at = ball + juce::Point<float>(0.75f, 0.75f * side) * (radius + 6.0f);
+    const auto dot = juce::Rectangle<float>(9.0f, 9.0f).withCentre(at);
+    g.setColour(audio::look::kRust.edge);
+    g.fillEllipse(dot.expanded(1.5f));
+    g.setColour(colour);
+    g.fillEllipse(dot);
+  }
+
   // What the filter does to middle C, from 20 Hz to 20 kHz.
   juce::Path Response(const Patch& patch) const {
     juce::Path path;
@@ -190,11 +218,13 @@ class Scene final : public juce::Component, private juce::Timer {
 
   const PatchReader reader_;
   const Light& light_;
+  const size_t& picked_;
   const Art& art_;
   const SceneEvents events_;
   std::vector<std::unique_ptr<juce::ParameterAttachment>> levels_;
-  size_t picked_ = 0;
   std::optional<size_t> held_;
+  juce::Point<float> down_;  // Where the mouse went down.
+  bool dragging_ = false;
   float from_ = 0.0f;  // The level it would have at the top.
   // What the timer last saw.
   Patch seen_ = reader_.Read();
@@ -224,20 +254,20 @@ std::array<juce::Point<float>, kOperators> Chart(const Algorithm& algorithm) {
 }
 
 std::array<juce::Point<float>, kOperators> Places(const Algorithm& algorithm,
-                                                  juce::Rectangle<float> window) {
+                                                  juce::Rectangle<float> area,
+                                                  juce::Point<float> apart) {
   auto places = Chart(algorithm);
   float left = 0.0f;
   for (const auto& place : places) left = std::min(left, place.x);
   for (auto& place : places)
     place =
-        window.getCentre() + juce::Point<float>((place.x - left / 2.0f) * kAcross, place.y * kDown);
+        area.getCentre() + juce::Point<float>((place.x - left / 2.0f) * apart.x, place.y * apart.y);
   return places;
 }
 
-std::unique_ptr<juce::Component> CreateScene(juce::AudioProcessorValueTreeState& state,
-                                             const Light& light, const Art& art,
-                                             SceneEvents events) {
-  return std::make_unique<Scene>(state, light, art, std::move(events));
+std::unique_ptr<Scene> CreateScene(juce::AudioProcessorValueTreeState& state, const Light& light,
+                                   const size_t& picked, const Art& art, SceneEvents events) {
+  return std::make_unique<Balls>(state, light, picked, art, std::move(events));
 }
 
 }  // namespace billionaire
