@@ -1,0 +1,31 @@
+#ifndef DOMAINS_MEDIA_LIBS_AUDIO_DSP_UNISON_H
+#define DOMAINS_MEDIA_LIBS_AUDIO_DSP_UNISON_H
+
+#include <array>
+
+#include "domains/media/libs/audio/dsp/oscillator.h"
+
+namespace audio {
+
+// Several copies of an oscillator, each a little out of tune with the rest. They
+// are about as loud together as one is alone.
+class Unison {
+ public:
+  static constexpr int kMost = 7;
+
+  // Every note then starts the same. Two that play together need a different `place`
+  // each, or they would be one sound in mono and not a wide one in stereo.
+  void Reset(int place = 0);
+  // `cents` is how far the outermost copies are from the note, one each way.
+  // One copy is a bare oscillator. More or fewer fade in or out by `smoothing`.
+  float Next(Wave wave, float increment, float width, int copies, float cents, float smoothing);
+
+ private:
+  std::array<Oscillator, kMost> oscillators_;
+  std::array<float, kMost> gains_{};
+  bool snap_ = true;
+};
+
+}  // namespace audio
+
+#endif

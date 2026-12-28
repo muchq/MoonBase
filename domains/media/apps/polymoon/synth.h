@@ -9,10 +9,10 @@
 #include "domains/media/libs/audio/dsp/envelope.h"
 #include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
-#include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
 #include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/dsp/stereo.h"
+#include "domains/media/libs/audio/dsp/unison.h"
 #include "domains/media/libs/audio/routing/routing.h"
 
 // The synth engine. No JUCE, no allocation and no locks, so any of it can run on
@@ -23,8 +23,8 @@ namespace polymoon {
 struct Controls {
   // What the knobs stand at, in the units that add up with the depths.
   struct Values {
-    float tune, width, first_level, interval, second_level, cutoff_log2, resonance, key_track,
-        drive_gain, level, spread, stereo, velocity;
+    float tune, detune, width, first_level, interval, second_level, cutoff_log2, resonance,
+        key_track, drive_gain, level, spread, stereo, velocity;
   };
 
   void Snap(const Patch& patch);
@@ -60,8 +60,8 @@ class Voice {
   float place_ = 0.0f;
   audio::Smoothed gain_;
   audio::Smoothed moving_;  // Towards its place.
-  audio::Oscillator first_;
-  audio::Oscillator second_;
+  audio::Unison first_;
+  audio::Unison second_;
   audio::Filter first_filter_;
   audio::Filter second_filter_;
   audio::DrivePair drive_;

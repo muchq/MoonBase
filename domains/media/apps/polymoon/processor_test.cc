@@ -68,9 +68,27 @@ TEST(ParametersTest, EveryFilterIsTheOneItIsCalled) {
 TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
-    const int version = id == "sync" ? 3 : id.contains("stereo") ? 2 : 1;
+    const int version = id == "unison" || id == "detune" ? 4
+                        : id == "sync"                   ? 3
+                        : id.contains("stereo")          ? 2
+                                                         : 1;
     EXPECT_EQ(parameter->getVersionHint(), version) << id;
   }
+}
+
+TEST_F(ProcessorTest, WithoutUnisonAnOlderSessionOpensAsItSounded) {
+  juce::MemoryBlock saved;
+  plugin->getStateInformation(saved);
+  const auto xml =
+      juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+  auto* const unison = xml->getChildByAttribute("id", "unison");
+  ASSERT_NE(unison, nullptr);
+  xml->removeChildElement(unison, true);
+  Parameter("unison").setValueNotifyingHost(1.0f);
+  EXPECT_EQ(Parameter("unison").getCurrentValueAsText(), "7");
+  juce::AudioProcessor::copyXmlToBinary(*xml, saved);
+  plugin->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+  EXPECT_EQ(Parameter("unison").getCurrentValueAsText(), "Off");
 }
 
 TEST_F(ProcessorTest, AChordIsWideAndMonoStillHasAllOfIt) {

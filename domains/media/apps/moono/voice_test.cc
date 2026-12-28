@@ -649,6 +649,58 @@ TEST_F(SubTest, TheLevelCanBeRouted) {
   EXPECT_LT(Tone(Note(), 110.0f), 1e-3f);
 }
 
+class UnisonTest : public VoiceTest {
+ protected:
+  UnisonTest() {
+    patch.wave = Wave::kSaw;
+    patch.unison = 7;
+    patch.detune_cents = 50.0f;
+    patch.level = 0.2f;
+    voice.NoteOn(69, 1.0f);
+  }
+  // How much there is so far from the note.
+  float At(float cents, float note = 440.0f) {
+    Voice copy = voice;
+    std::vector<float> out(static_cast<size_t>(kRate));
+    for (float& sample : out) sample = copy.Next(patch);
+    return Tone(out, note * std::exp2(cents / 1200.0f));
+  }
+
+  Patch patch = Plain();
+};
+
+TEST_F(UnisonTest, ItSpreadsTheNoteAsFarAsDetuneSays) {
+  Render(patch, 0.1f);
+  for (float side : {-50.0f, 50.0f}) EXPECT_GT(At(side), 0.02f) << side;
+  patch.detune_cents = 20.0f;  // Turned while the note sounds.
+  Render(patch, 0.1f);
+  for (float side : {-50.0f, 50.0f}) EXPECT_LT(At(side), 0.002f) << side;
+  patch.unison = 1;
+  Render(patch, 0.1f);
+  EXPECT_LT(At(20.0f), 0.002f);
+  EXPECT_GT(At(0.0f), 0.05f);
+}
+
+TEST_F(UnisonTest, TheSubStaysOneTone) {
+  patch.sub_level = 1.0f;
+  Render(patch, 0.1f);
+  const float with = At(0.0f, 220.0f);
+  patch.unison = 1;
+  Render(patch, 0.1f);
+  EXPECT_NEAR(with, At(0.0f, 220.0f), 0.1f * with);
+}
+
+TEST_F(UnisonTest, ItRestartsWithARetriggeredNote) {
+  voice.Silence();
+  voice.NoteOn(45, 1.0f, false, true);
+  const auto first = Render(patch, 0.1f);
+  Render(patch, 0.0123f);
+  voice.NoteOff(45);
+  Render(patch, 0.1f);
+  voice.NoteOn(45, 1.0f, false, true);
+  EXPECT_EQ(Render(patch, 0.1f), first);
+}
+
 TEST_F(VoiceTest, NoLfoShapeClicks) {
   // A slow triangle through an open filter: any step in it is the LFO's.
   Patch patch = Plain();
@@ -765,6 +817,7 @@ TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
   EXPECT_LT(step([](Patch& p) { p.envelope.resonance = 0.7f; }), steady + 0.01f);
   EXPECT_LT(step([](Patch& p) { p.envelope.sub_level = 1.0f; }), steady + 0.01f);
   EXPECT_LT(step([](Patch& p) { p.second_envelope.level_db = -40.0f; }), steady + 0.01f);
+  EXPECT_LT(step([](Patch& p) { p.unison = 7; }), steady + 0.01f);
   EXPECT_LT(step([](Patch& p) { p.cutoff_hz = 6400.0f; }), steady + 0.03f);
   EXPECT_LT(step([](Patch& p) { p.envelope.cutoff_octaves = 6.0f; }), steady + 0.03f);
 

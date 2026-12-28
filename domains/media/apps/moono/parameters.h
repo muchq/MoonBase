@@ -26,6 +26,7 @@ class PatchReader {
  private:
   using Value = const std::atomic<float>*;
   Value wave_;
+  Value unison_;
   Value sub_shape_;
   Value sub_octave_;
   Value glide_mode_;
@@ -35,7 +36,7 @@ class PatchReader {
   Value shape_;
   Value sync_;
   Value level_;
-  std::array<std::pair<Value, float Patch::*>, 13> controls_;
+  std::array<std::pair<Value, float Patch::*>, 14> controls_;
   std::array<std::pair<Value, float audio::Envelope::Settings::*>, 4> second_;
   audio::DepthReader<kSources, kRoutes> depths_;
 };

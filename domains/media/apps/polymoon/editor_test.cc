@@ -87,8 +87,8 @@ TEST_F(EditorTest, TheWidthIsGrayUntilEitherOscillatorIsAPulse) {
 }
 
 TEST_F(EditorTest, EveryChoiceIsADropdown) {
-  EXPECT_EQ(Dropdowns(), (std::vector<juce::String>{"wave", "wave_2", "filter_type", "filter_slope",
-                                                    "shape", "sync"}));
+  EXPECT_EQ(Dropdowns(), (std::vector<juce::String>{"wave", "wave_2", "unison", "filter_type",
+                                                    "filter_slope", "shape", "sync"}));
 }
 
 // By colour: a source's own, and one apiece for the rest.
@@ -171,6 +171,7 @@ TEST_F(EditorTest, Pictures) {
   plugin->processBlock(audio, midi);
   Parameter("wave_2").setValueNotifyingHost(0.5f);  // Pulse.
   Parameter("interval").setValueNotifyingHost(0.8f);
+  Parameter("unison").setValueNotifyingHost(0.667f);      // Five.
   Parameter("filter_slope").setValueNotifyingHost(0.5f);  // 24 dB.
   Parameter("filter_drive").setValueNotifyingHost(0.3f);
   Parameter("cutoff").setValueNotifyingHost(0.45f);

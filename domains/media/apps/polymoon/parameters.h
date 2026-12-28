@@ -29,12 +29,13 @@ class PatchReader {
 
   Value wave_;
   Value second_wave_;
+  Value unison_;
   Value filter_type_;
   Value filter_slope_;
   Value shape_;
   Value sync_;
   Value level_;
-  std::array<std::pair<Value, float Patch::*>, 14> controls_;
+  std::array<std::pair<Value, float Patch::*>, 15> controls_;
   Contours loudness_;
   Contours second_;
   audio::DepthReader<kSources, kRoutes> depths_;

@@ -48,6 +48,7 @@ class Editor final : private HoldsArt, public audio::Editor {
                       Drop(id::kWave, 11 * kGrid,
                            {Cycles(Wave::kSaw, 0.7f), Cycles(Wave::kPulse, 0.7f),
                             Cycles(Wave::kTriangle, 0.7f)}));
+    for (auto& control : Copies(id::kUnison, id::kDetune)) oscillator.push_back(std::move(control));
     auto sub = Knobs({id::kSubLevel});
     sub.insert(sub.begin(), Pick(id::kSubOctave, Picker::kNumber,
                                  {Words(juce::CharPointer_UTF8("\u22121")),
@@ -70,11 +71,11 @@ class Editor final : private HoldsArt, public audio::Editor {
 
     AddRow(Titled("Oscillator", std::move(oscillator)), Titled("Sub", std::move(sub)),
            Titled("Glide", std::move(glide)), Titled("Output", Knobs({id::kLevel})));
-    AddRow(Across(2, Titled("Filter", std::move(filter))),
-           Across(2, Moving(kLfo.index, Swings(id::kShape, id::kSync, id::kRate))));
+    AddRow(Titled("Filter", std::move(filter)),
+           Across(3, Moving(kLfo.index, Swings(id::kShape, id::kSync, id::kRate))));
     AddRow(
-        Across(2, Moving(kEnvelope.index, std::move(envelope))),
-        Across(2, Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,
+        Moving(kEnvelope.index, std::move(envelope)),
+        Across(3, Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,
                                                        id::kSecondSustain, id::kSecondRelease}))));
     wave_.sendInitialUpdate();
     Finish(*scene_);

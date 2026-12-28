@@ -142,6 +142,19 @@ TEST_F(EditorTest, ASyncedLfoHasNoUseForItsRate) {
   EXPECT_GT(blue(), 50);
 }
 
+TEST_F(EditorTest, OneOscillatorHasNoUseForDetune) {
+  const auto ids = Dropdowns();
+  if (std::ranges::find(ids, juce::String("unison")) == ids.end()) GTEST_SKIP() << "no unison";
+  auto& detune = *Find("detune").getParentComponent();
+  Parameter("detune").setValueNotifyingHost(0.7f);
+  const auto blue = [&] { return Pixels(Picture(detune), Theme().blue); };
+  EXPECT_EQ(blue(), 0);
+  Parameter("unison").setValueNotifyingHost(1.0f);
+  EXPECT_GT(blue(), 50);
+  Parameter("unison").setValueNotifyingHost(0.0f);
+  EXPECT_EQ(blue(), 0);
+}
+
 TEST_F(EditorTest, ADropdownOpensItsMenuInsideTheWindow) {
   if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
     GTEST_SKIP() << "JUCE needs a screen to place a menu: run this under xvfb-run";

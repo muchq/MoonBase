@@ -28,6 +28,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
                     static_cast<int>(initial.wave)),
       audio::Float(id::kTune, "Tune", {-12.0f, 12.0f, 0.0f}, initial.tune_semitones,
                    audio::kSemitones),
+      audio::UnisonOf(id::kUnison, initial.unison, 8),
+      audio::Float(id::kDetune, "Detune", {0.0f, 100.0f, 20.0f}, initial.detune_cents,
+                   audio::kCents, 8),
       audio::Float(id::kWidth, "Pulse Width", {0.5f, 0.95f, 0.725f}, initial.pulse_width,
                    audio::kPercent),
       audio::Choice(id::kSubShape, "Sub Shape", {"Square", "Triangle", "Sine"}, 0, 2),
@@ -81,6 +84,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
 
 PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
     : wave_(state.getRawParameterValue(id::kWave)),
+      unison_(state.getRawParameterValue(id::kUnison)),
       sub_shape_(state.getRawParameterValue(id::kSubShape)),
       sub_octave_(state.getRawParameterValue(id::kSubOctave)),
       glide_mode_(state.getRawParameterValue(id::kGlideMode)),
@@ -91,6 +95,7 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
       sync_(state.getRawParameterValue(id::kSync)),
       level_(state.getRawParameterValue(id::kLevel)),
       controls_{{{state.getRawParameterValue(id::kTune), &Patch::tune_semitones},
+                 {state.getRawParameterValue(id::kDetune), &Patch::detune_cents},
                  {state.getRawParameterValue(id::kWidth), &Patch::pulse_width},
                  {state.getRawParameterValue(id::kSubLevel), &Patch::sub_level},
                  {state.getRawParameterValue(id::kGlide), &Patch::glide_s},
@@ -114,6 +119,7 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
 Patch PatchReader::Read() const {
   const auto choice = [](Value value) { return juce::roundToInt(value->load()); };
   Patch patch{.wave = static_cast<Wave>(choice(wave_)),
+              .unison = choice(unison_) + 1,
               .sub_wave = kSubWaves[static_cast<size_t>(choice(sub_shape_))],
               .sub_octave = choice(sub_octave_) + 1,
               .glide_always = choice(glide_mode_) == 1,
