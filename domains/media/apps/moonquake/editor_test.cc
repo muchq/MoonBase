@@ -385,6 +385,7 @@ TEST_F(ScopeTest, ADragIsOneGesture) {
 }
 
 TEST_F(ScopeTest, AnotherPointerLeavesADragAlone) {
+  Set(id::kDrop, 40.0f);  // With somewhere to be reset to.
   for (const bool closes : {false, true}) {
     Gestures tune(Parameter(id::kTune)), time(Parameter(id::kDropTime)),
         decay(Parameter(id::kDecay)), drop(Parameter(id::kDrop));
@@ -453,6 +454,32 @@ TEST_F(ScopeTest, ThePictureIsOfTheLastHit) {
   EXPECT_LT(loudest(), 0.9f * full);
   Hear(64, kRoot, 127);
   EXPECT_EQ(loudest(), full);
+}
+
+TEST_F(ScopeTest, KeyTrackMovesTheTraceWithTheKeys) {
+  const auto low = scope.Trace();
+  Hear(64, kRoot + 12);
+  EXPECT_EQ(scope.Trace(), low);
+  Set(id::kKeyTrack, 1.0f);
+  EXPECT_NE(scope.Trace(), low);
+}
+
+TEST_F(ScopeTest, TheTraceIsDrawnAsTallAsItsLevel) {
+  Set(id::kClick, 0.0f);
+  Set(id::kHold, 0.2f);
+  const auto top = [&] {
+    const auto picture = Picture(scope);
+    const auto right = juce::roundToInt(scope.At(Scope::kPeak).x);
+    for (int y = 0; y < picture.getHeight(); ++y)
+      if (Pixels(picture.getClippedImage({Scope::kMargin, y, right - Scope::kMargin, 1}),
+                 kInks.trace) > 0)
+        return static_cast<float>(y);
+    return -1.0f;
+  };
+  for (float level : {0.0f, -6.0f, -12.0f}) {
+    Set(id::kLevel, level);
+    EXPECT_NEAR(top(), scope.At(Scope::kPeak).y, 4.0f) << level;
+  }
 }
 
 TEST_F(ScopeTest, ALineCrossesThePaperWhileTheKickSounds) {
