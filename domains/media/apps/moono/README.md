@@ -9,6 +9,7 @@ checked in Ableton Live yet; its predecessor, Monosynth, passed. Built on JUCE 9
 ![The editor as it opens](docs/initial.png)
 ![A pulse over a square sub, with three copies in unison, a band-pass filter and a sample-and-hold LFO on pulse width, tune and cutoff](docs/routed.png)
 ![The filter type menu, open](docs/filter_type.png)
+![About, with the version and changelog](docs/about.png)
 
 ```sh
 bazel test //domains/media/apps/moono/...
