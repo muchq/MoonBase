@@ -64,15 +64,15 @@ TEST_F(PluginTest, AllSoundOffAndResetSilence) {
 
 // JUCE's wrappers add the bypass and call this in place of processBlock.
 TEST_F(PluginTest, ANoteReleasedWhileBypassedDoesNotHang) {
-  const auto bypassed = [&](juce::MidiBuffer midi) {
-    juce::AudioBuffer<float> audio(2, kRate);
+  const auto bypassed = [&](int samples, juce::MidiBuffer midi) {
+    juce::AudioBuffer<float> audio(2, samples);
     plugin->processBlockBypassed(audio, midi);
-    return audio.getMagnitude(0, kRate);
+    return audio.getMagnitude(0, samples);
   };
   Render(512, At(0, Note()));
-  EXPECT_EQ(bypassed({}), 0.0f);
+  EXPECT_EQ(bypassed(512, {}), 0.0f);  // A drum may be over in a second, held or not.
   EXPECT_GT(Render(512).getMagnitude(0, 512), 0.01f);  // Still held, so still there.
-  EXPECT_EQ(bypassed(At(0, juce::MidiMessage::noteOff(1, 60))), 0.0f);
+  EXPECT_EQ(bypassed(kRate, At(0, juce::MidiMessage::noteOff(1, 60))), 0.0f);
   EXPECT_EQ(Render(512).getMagnitude(0, 512), 0.0f);
 }
 

@@ -23,6 +23,7 @@ namespace look = audio::look;
 using audio::PresetBar;
 
 using audio::testing::EditorTest;
+using audio::testing::RepaintRecorder;
 
 TEST_F(EditorTest, TheSceneFollowsTheSound) {
   auto& scene = Find("scene");
@@ -36,22 +37,6 @@ TEST_F(EditorTest, TheSceneFollowsTheSound) {
   // The control: a picture of the same settings is the same picture.
   EXPECT_TRUE(Same(Picture(scene), Picture(scene)));
 }
-
-// Records what a component asks to repaint, which one off screen drops.
-struct RepaintRecorder final : juce::CachedComponentImage {
-  using Areas = juce::RectangleList<int>;
-  RepaintRecorder(juce::Rectangle<int> all, std::shared_ptr<Areas> areas)
-      : all_(all), areas_(std::move(areas)) {}
-  void paint(juce::Graphics&) override {}
-  bool invalidateAll() override { return invalidate(all_); }
-  bool invalidate(const juce::Rectangle<int>& area) override {
-    areas_->add(area);
-    return true;
-  }
-  void releaseResources() override {}
-  const juce::Rectangle<int> all_;
-  const std::shared_ptr<Areas> areas_;  // Closing the editor repaints after the test body ends.
-};
 
 TEST_F(EditorTest, TheSceneRepaintsWhenTheSoundChanges) {
   auto& scene = Find("scene");
