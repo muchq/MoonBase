@@ -17,6 +17,7 @@ effect_plugin(
         "scene.h",
     ],
     plugin_code = "Quok",
+    version = "1.0.0",
     deps = [
         "//domains/media/libs/audio/dsp",
         "//domains/media/libs/audio/plugin",

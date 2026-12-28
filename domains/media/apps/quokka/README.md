@@ -8,6 +8,12 @@ over its head.
 ![Squashed by 26 dB, and still smiling](docs/squashed.png)
 ![About: click it to hop](docs/about.png)
 
+**On a Mac:** [download Quokka 1.0.0](https://github.com/muchq/MoonBase/releases/tag/quokka-v1.0.0),
+for macOS 26 or later on Apple silicon. It installs the VST3 and the Audio Unit for you alone,
+without a password. Restart your DAW to load it.
+
+To build it instead:
+
 ```sh
 bazel test //domains/media/apps/quokka/...
 bazel build --remote_download_outputs=toplevel //domains/media/apps/quokka:Quokka_vst3    # Linux

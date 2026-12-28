@@ -102,6 +102,21 @@ declare_plugin moono synth_plugin Moono 1.2.0
 git -C "$WORK/tree" remote set-url origin "$WORK/missing"
 check "an unreachable origin fails rather than releasing" refuses_to_list
 
+# This repository's own plug-ins, as if none were out yet.
+unlinked() { # released plug-ins whose README doesn't link to the version declared
+  local declared tag
+  declared=$(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST") || echo "unreadable"
+  while read -r name tag; do
+    grep -qF "https://github.com/muchq/MoonBase/releases/tag/$tag)" \
+      "$REPO/domains/media/apps/${name,,}/README.md" || echo "$tag"
+  done < <(jq -r '.[] | "\(.name) \(.tag)"' <<<"$declared")
+}
+git init -q "$WORK/real"
+git init -q --bare "$WORK/untagged"
+git -C "$WORK/real" remote add origin "$WORK/untagged"
+ln -s "$REPO/domains" "$WORK/real/domains"
+check "READMEs link to the version declared: $(unlinked | paste -sd' ' -)" [ -z "$(unlinked)" ]
+
 # A workflow_run always counts as main, whichever branch set it off, so the
 # environment's branch rule can't keep another branch from the certificates.
 WORKFLOW=$REPO/.github/workflows/release-plugins.yml

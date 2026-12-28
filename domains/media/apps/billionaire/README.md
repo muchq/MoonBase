@@ -6,6 +6,12 @@ each other, a filter and distortion after them, and eight notes at once.
 ![A note on two stacks through the filter, with both LFOs routed](docs/playing.png)
 ![About: click it for other ratios](docs/about.png)
 
+**On a Mac:** [download Billionaire 1.0.0](https://github.com/muchq/MoonBase/releases/tag/billionaire-v1.0.0),
+for macOS 26 or later on Apple silicon. It installs the VST3 and the Audio Unit for you alone,
+without a password. Restart your DAW to load it.
+
+To build it instead:
+
 ```sh
 bazel test //domains/media/apps/billionaire/...
 bazel build --remote_download_outputs=toplevel //domains/media/apps/billionaire:Billionaire_vst3    # Linux
