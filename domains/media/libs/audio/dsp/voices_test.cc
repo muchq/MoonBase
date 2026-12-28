@@ -99,6 +99,15 @@ TEST_F(VoicesTest, OneAtATimeCutsTheRestAndStartsAFreeVoiceInTheMiddle) {
   EXPECT_EQ(voices.newest().from_, 65.0f);
 }
 
+TEST_F(VoicesTest, OneAtATimeTakesAFreeVoiceBeforeAnOlderOne) {
+  Strike({60, 62, 64});
+  voices.Each([](Fake& voice) {
+    if (voice.note() == 64) voice.Silence();
+  });
+  voices.Solo(65, 0.5f, true);
+  EXPECT_EQ(Notes(), (std::vector{60, 62, 65}));
+}
+
 TEST_F(VoicesTest, OneAtATimeGlidesFromTheLastEvenAfterItEnds) {
   voices.Solo(60, 0.5f, true);
   EXPECT_EQ(voices.newest().from_, 60.0f);

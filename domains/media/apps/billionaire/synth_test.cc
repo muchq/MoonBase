@@ -733,6 +733,30 @@ TEST_F(OneVoiceTest, ALineAttacksTheSameOnEveryPass) {
   }
 }
 
+TEST_F(OneVoiceTest, AStrikeCutsEvenALongRelease) {
+  patch.operators[0].contour.release_s = 5.0f;
+  Settle(48);
+  synth.NoteOff(48);
+  synth.NoteOn(60, 1.0f);
+  Render(patch, 0.02f);
+  EXPECT_EQ(Sounding(), 1);
+}
+
+TEST_F(OneVoiceTest, AVoiceThatWasCutStartsWhole) {
+  const auto strike = [&] {
+    synth.NoteOn(60, 1.0f);
+    const auto out = Render(patch, 0.02f);
+    synth.ReleaseAll();
+    Render(patch, 0.3f);
+    return out;
+  };
+  const auto first = strike();
+  for (int note : {48, 50}) synth.NoteOn(note, 1.0f), Render(patch, 0.02f);
+  synth.ReleaseAll();
+  Render(patch, 0.3f);
+  EXPECT_EQ(strike(), first);
+}
+
 TEST_F(OneVoiceTest, NothingClicks) {
   patch.operators[0].contour.sustain = 1.0f;
   patch.glide_s = 0.03f;
