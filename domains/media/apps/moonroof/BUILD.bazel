@@ -1,0 +1,72 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/audio:effect.bzl", "effect_plugin")
+
+cc_library(
+    name = "meter",
+    srcs = ["meter.cc"],
+    hdrs = ["meter.h"],
+    # Plug-ins share a host, and one must never use another's copy of this.
+    copts = ["-fvisibility=hidden"],
+)
+
+cc_test(
+    name = "meter_test",
+    size = "small",
+    srcs = ["meter_test.cc"],
+    deps = [
+        ":meter",
+        "@googletest//:gtest_main",
+    ],
+)
+
+effect_plugin(
+    name = "Moonroof",
+    srcs = [
+        "editor.cc",
+        "editor.h",
+        "factory_sounds.cc",
+        "parameters.cc",
+        "processor.cc",
+    ],
+    hdrs = [
+        "factory_sounds.h",
+        "parameters.h",
+    ],
+    plugin_code = "Mnrf",
+    deps = [
+        ":meter",
+        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/presets",
+        "//domains/media/libs/audio/ui",
+        "//domains/media/libs/audio/ui:space",
+    ],
+)
+
+cc_test(
+    name = "processor_test",
+    size = "small",
+    srcs = ["processor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":Moonroof_processor",
+        "//domains/media/libs/audio/testing:plugin",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "editor_test",
+    size = "small",
+    srcs = ["editor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":Moonroof_processor",
+        "//domains/media/libs/audio/testing:plugin",
+        "@googletest//:gtest_main",
+    ],
+)

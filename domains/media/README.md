@@ -30,3 +30,7 @@ Audio Unit on macOS 26 or later. It wears TippyCasts' Deep Space background.
 
 Moono for chords: eight notes, two oscillators and two envelopes, in the same formats.
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).
+
+## [Moonroof](apps/moonroof/README.md)
+
+A look-ahead limiter that makes a mix louder without going over a ceiling, in the same formats.
