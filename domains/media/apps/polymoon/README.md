@@ -66,3 +66,4 @@ night sky from TippyCasts and brighter colours to show on it. What it adds:
 - ✓ **Light spills out from under everything that turns, opens or drags**, onto the
   card round it. A knob the sound doesn't use goes dark.
 - ✓ **Dropdowns and buttons are nebula**, dark enough to read.
+- ✓ **Its mark is three moons**, for Moono's one.

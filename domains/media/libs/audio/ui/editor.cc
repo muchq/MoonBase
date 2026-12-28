@@ -31,9 +31,11 @@ Editor::Editor(Setup setup)
       sources_(Numbered(std::move(setup.sources))),
       routes_(std::move(setup.routes)),
       look_(backdrop_.theme()),
+      brand_(setup.state.processor.getName(), std::move(setup.mark)),
       presets_(setup.presets),
       bottom_(kWindowTop + window_height_ + kMargin) {
   setLookAndFeel(&look_);
+  addAndMakeVisible(brand_);
   addAndMakeVisible(presets_);
   presets_.on_hint = [this](const juce::String& text) { Hint(text); };
   hint_.setComponentID("hint");
@@ -77,7 +79,11 @@ void Editor::DrawLights(juce::Graphics& g) {
 }
 
 void Editor::resized() {
-  presets_.setTopLeftPosition((getWidth() - presets_.getWidth()) / 2 / kGrid * kGrid, kGrid);
+  brand_.setTopLeftPosition(kMargin, kGrid);
+  // In the middle, if the name leaves room.
+  presets_.setTopLeftPosition(
+      std::max((getWidth() - presets_.getWidth()) / 2 / kGrid * kGrid, brand_.getRight() + kGrid),
+      kGrid);
   window_->setBounds(kMargin, kWindowTop, getWidth() - 2 * kMargin, window_height_);
   hint_.setBounds(
       getLocalBounds().withTrimmedBottom(kGrid).removeFromBottom(kTextRow).reduced(kMargin, 0));
@@ -249,7 +255,7 @@ void Editor::Finish(juce::Component& window) {
     each([](const Section& section, int start, int& next) {
       next = std::max(next, start + section.getWidth() + kMargin);
     });
-  int width = presets_.getWidth() + 2 * kMargin;
+  int width = kMargin + brand_.getWidth() + kGrid + presets_.getWidth() + kMargin;
   for (const auto& row : starts) width = std::max(width, row.back());
   for (auto& row : starts) row.back() = width;
   each([](Section& section, int start, int next) {

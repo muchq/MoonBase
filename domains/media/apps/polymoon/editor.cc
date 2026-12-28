@@ -38,6 +38,9 @@ class Editor final : private HoldsArt, public audio::Editor {
                          SourceView::Mark::kDiamond, false}},
             .routes = audio::ViewsOf<kRoutes>(
                 [](const Route& route) { return route.depth == &Depths::cutoff_octaves; }),
+            .mark = audio::Phases({{{0.36f, 0.38f}, 0.34f, 0.35f},
+                                   {{0.8f, 0.62f}, 0.19f, 0.6f},
+                                   {{0.42f, 0.88f}, 0.12f, 1.0f}}),
         }),
         scene_(audio::CreateSpaceScene(state, moons, *art_)),
         wave_(*state.getParameter(id::kWave), [this](float wave) { Show(first_pulse_, wave); }),

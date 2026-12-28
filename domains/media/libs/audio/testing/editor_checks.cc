@@ -6,9 +6,11 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "domains/media/libs/audio/testing/editor_test.h"
+#include "domains/media/libs/audio/ui/brand.h"
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
 
@@ -247,6 +249,34 @@ TEST_F(EditorTest, SourcesHaveRoomForTheirNames) {
   }
 }
 
+TEST_F(EditorTest, SaysWhichPluginItIsAndWhoMadeIt) {
+  auto& brand = Find<Brand>("brand");
+  EXPECT_EQ(brand.getTitle(), plugin->getName() + " by muchq");
+  const auto picture = Picture(brand, 2.0f);
+  const auto drawn = [&](juce::Rectangle<int> area, juce::Colour colour) {
+    return Pixels(picture.getClippedImage(area * 2), colour);
+  };
+  EXPECT_GT(drawn(brand.Mark(), Theme().ink), 100);
+  for (const auto& [text, area, colour] :
+       {std::tuple{plugin->getName(), brand.Name(), Theme().ink},
+        std::tuple{juce::String(Brand::kMaker), brand.Maker(), Brand::Quiet(Theme())}}) {
+    EXPECT_GT(drawn(area, colour), 100) << text;
+    EXPECT_GE(static_cast<float>(area.getWidth()),
+              juce::GlyphArrangement::getStringWidth(juce::Font(look::Type()), text))
+        << text;
+  }
+}
+
+TEST_F(EditorTest, ItsNameIsAtTheLeftOfThePresetsAndNoButton) {
+  auto& brand = Find<Brand>("brand");
+  const auto& presets = Find("presets");
+  EXPECT_EQ(brand.getX(), 2 * look::kGrid);
+  EXPECT_EQ(brand.getY(), presets.getY());
+  EXPECT_EQ(brand.getHeight(), presets.getHeight());
+  EXPECT_GE(presets.getX(), brand.getRight() + look::kGrid);
+  EXPECT_FALSE(brand.hitTest(brand.getWidth() / 2, brand.getHeight() / 2));
+}
+
 TEST_F(EditorTest, TextIsReadable) {
   // Where names, readings and titles go, by what is drawn there.
   std::vector<juce::Rectangle<int>> names, readings, titles, marks;
@@ -271,9 +301,16 @@ TEST_F(EditorTest, TextIsReadable) {
   }
   ASSERT_FALSE(names.empty() || readings.empty() || titles.empty());
   const auto hint = Find("hint").getBounds();
+  const auto& brand = Find<Brand>("brand");
+  const auto name = brand.Name() + brand.getPosition();
+  const auto maker = brand.Maker() + brand.getPosition();
+  const auto mark = brand.Mark() + brand.getPosition();
   for (auto* child : editor->getChildren()) child->setVisible(false);
   const auto panel = Picture(*editor);
   EXPECT_GE(LeastContrast(panel, hint, Theme().ink), 4.5f);
+  EXPECT_GE(LeastContrast(panel, name, Theme().ink), 4.5f);
+  EXPECT_GE(LeastContrast(panel, maker, Brand::Quiet(Theme())), 4.5f);
+  EXPECT_GE(LeastContrast(panel, mark, Theme().ink), 3.0f);
   for (const auto& area : names)
     EXPECT_GE(LeastContrast(panel, area, Theme().ink), 7.0f) << area.toString();
   for (const auto& area : readings)
