@@ -2,8 +2,11 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <functional>
+#include <future>
 #include <map>
 #include <string>
 #include <tuple>
@@ -291,6 +294,22 @@ TEST_F(SheetTest, ItsPosterMovesAndAnswersAClick) {
   EXPECT_EQ(Showing(), &about) << "A click on the poster isn't outside it";
   EXPECT_EQ(about.moment().pokes, 1);
   EXPECT_EQ(about.moment().poked, 0.0f);
+}
+
+TEST_F(SheetTest, ASlowPosterHoldsUpNothing) {
+  std::promise<void> release;
+  std::atomic<bool> drawn = false;
+  const Poster slow{{}, [&, go = release.get_future().share()](auto&, auto, const auto&) {
+                      go.wait_for(std::chrono::seconds(10));
+                      drawn = true;
+                    }};
+  About about(*plugin, look::Backdrop(Theme()), slow, [] {}, [](const auto&) {});
+  about.setSize(editor->getWidth(), editor->getHeight());
+  about.timerCallback();
+  about.timerCallback();
+  Picture(about);
+  EXPECT_FALSE(drawn);
+  release.set_value();
 }
 
 TEST_F(SheetTest, FramesComeWithoutHoldingUpTheHost) {
