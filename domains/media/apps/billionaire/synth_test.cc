@@ -942,10 +942,14 @@ TEST_F(SynthTest, ASyncedLfoOutranksTheSongOnlyWhenANoteRunsIt) {
       patch.swings[lfo].sync = 3;  // A bar.
       const auto starts = [&](double position) {
         synth.Prepare(kRate);
-        synth.Follow({.bpm = 120.0, .position = position}, patch);
         synth.NoteOn(57, 1.0f);
-        Render(patch, 0.05f);
-        return Peak(Render(patch, 0.05f));
+        float peak = 0.0f;
+        for (int block = 0; block < 10; ++block) {
+          synth.Follow({.bpm = 120.0, .position = position + 0.02 * block}, patch);
+          const auto out = Render(patch, 0.01f);
+          if (block >= 5) peak = std::max(peak, Peak(out));
+        }
+        return peak;
       };
       const float early = starts(0.0);
       const float late = starts(3.5);

@@ -34,7 +34,7 @@ push the phase of another, which gives that one overtones.
 - **Velocity** turns down every operator, so a soft note is duller as well as quieter.
 - **Clean Sub** sends operator 1 round the filter and the distortion, straight down the
   middle, for a bass whose bottom holds while the rest moves. The rest loses its lows to
-  make way.
+  make way. It does nothing when operator 1 is all there is to hear.
 - **Spread** and **Glide** are [Polymoon's](../polymoon/README.md#sound).
 
 Deep modulation of a high note would reach past what the sample rate can hold and fold
