@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iterator>
 #include <memory>
+#include <utility>
 
 #include "domains/media/libs/audio/ui/editor.h"
 
@@ -72,6 +73,7 @@ class Editor final : private HoldsArt, public audio::Editor {
                 "Drag the corners to shape the next hit. Only Level changes one that is sounding.",
             .sources = {},
             .routes = {},
+            .mark = CrackedMoon(),
         }),
         scope_(state, struck, kInks),
         window_(scope_, art_->backdrop),
@@ -103,6 +105,19 @@ class Editor final : private HoldsArt, public audio::Editor {
   }
 
  private:
+  static audio::Sketch CrackedMoon() {
+    return
+        [moon = audio::Phases({audio::kCrescent})](juce::Graphics& g, juce::Rectangle<int> area) {
+          moon(g, area);
+          const auto box = area.toFloat();
+          juce::Path crack;
+          crack.startNewSubPath(box.getRelativePoint(0.62f, 0.02f));
+          for (const auto& [x, y] : {std::pair{0.5f, 0.36f}, {0.72f, 0.54f}, {0.56f, 0.98f}})
+            crack.lineTo(box.getRelativePoint(x, y));
+          g.strokePath(crack, juce::PathStrokeType(1.75f));
+        };
+  }
+
   // What a type of drive makes of a cycle of a sine.
   static audio::Sketch Clip(DriveType type) {
     return [type](juce::Graphics& g, juce::Rectangle<int> area) {

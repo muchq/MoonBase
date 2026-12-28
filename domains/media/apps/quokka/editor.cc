@@ -49,6 +49,33 @@ struct HoldsArt {
   const juce::SharedResourcePointer<Art> art_;
 };
 
+// A full moon with ears, and holes for the rest of it.
+audio::Sketch Face() {
+  return [](juce::Graphics& g, juce::Rectangle<int> area) {
+    const auto box = area.toFloat();
+    const auto circle = [&](float x, float y, float radius) {
+      return juce::Rectangle<float>(2.0f * radius, 2.0f * radius).withCentre({x, y}) *
+                 box.getWidth() +
+             box.getPosition();
+    };
+    juce::Path face;
+    face.setUsingNonZeroWinding(false);
+    face.addEllipse(circle(0.5f, 0.56f, 0.42f));
+    for (float side : {-1.0f, 1.0f}) {
+      g.fillEllipse(circle(0.5f + side * 0.31f, 0.17f, 0.15f));
+      face.addEllipse(circle(0.5f + side * 0.2f, 0.5f, 0.055f));
+    }
+    face.addEllipse(circle(0.5f, 0.63f, 0.075f));
+    juce::Path smile;
+    smile.startNewSubPath(box.getRelativePoint(0.32f, 0.71f));
+    smile.quadraticTo(box.getRelativePoint(0.5f, 0.92f), box.getRelativePoint(0.68f, 0.71f));
+    juce::PathStrokeType(1.25f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)
+        .createStrokedPath(smile, smile);
+    face.addPath(smile);
+    g.fillPath(face);
+  };
+}
+
 class Editor final : private HoldsArt, public audio::Editor {
  public:
   Editor(juce::AudioProcessorValueTreeState& state, audio::Presets& presets, Meter& meter)
@@ -60,6 +87,7 @@ class Editor final : private HoldsArt, public audio::Editor {
             .invitation = "Drag the quokka up for louder, or the beam to set the ceiling",
             .sources = {},
             .routes = {},
+            .mark = Face(),
         }),
         scene_(state, meter, art_->backdrop),
         auto_(*state.getParameter(id::kAuto),

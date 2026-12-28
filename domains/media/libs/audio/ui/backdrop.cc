@@ -74,14 +74,13 @@ juce::Image Backdrop::DrawMetal() {
     return hidden ? theme_.card : Rust(at);
   };
   Draw(panel_, sheet);
-  // Stripes on each side of the presets.
-  const int bottom = layout_.window.getY() - kGrid, side = layout_.bar.getX() - 3 * kGrid;
-  for (int x : {0, layout_.editor.getWidth() - side}) {
-    auto stripes = Whole({x, 0, side, bottom}, 0.0f, theme_.card);
-    stripes.bevel = 0.1f;
-    stripes.texture = Warning;
-    Draw(panel_, stripes);
-  }
+  // Stripes from the presets to the corner.
+  const int left = layout_.bar.getRight() + 3 * kGrid;
+  auto stripes = Whole({left, 0, layout_.editor.getWidth() - left, layout_.window.getY() - kGrid},
+                       0.0f, theme_.card);
+  stripes.bevel = 0.1f;
+  stripes.texture = Warning;
+  Draw(panel_, stripes);
   for (const auto& area : layout_.cards) {
     auto plate = Whole(area, 5.0f, theme_.card);
     plate.texture = [paint = theme_.card,
