@@ -68,7 +68,7 @@ float Voice::Next(const Patch& patch) {
   const float gain = patch.level * velocity_;
   if (snap_controls_) {
     snap_controls_ = false;
-    lfo = lfo_.Settle();
+    lfo = lfo_.Settle(patch.lfo_shape, sample_rate_, smoothing_);
     tune_.Snap(patch.tune_semitones);
     pulse_width_.Snap(patch.pulse_width);
     sub_level_.Snap(patch.sub_level);

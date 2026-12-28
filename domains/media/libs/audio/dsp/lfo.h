@@ -20,8 +20,8 @@ class Lfo {
   float Next(LfoShape shape, float hz, float sample_rate, float smoothing);
 
   // The last sample again, for a sound that starts now. With a song to follow, it
-  // leaves out what was left of a jump, so that what came before can't change it.
-  float Settle();
+  // is as far into a jump as if the song had played up to here, whatever really did.
+  float Settle(LfoShape shape, float sample_rate, float smoothing);
 
   // Keeps time with a song from the next sample on: a cycle lasts one of
   // kNoteLengths, whatever `hz` says. While the song plays, its position alone says
@@ -33,7 +33,6 @@ class Lfo {
 
  private:
   float Draw();
-  void HoldTheSongs();
 
   double phase_ = 0.0;      // A float loses time at slow rates.
   std::int64_t cycle_ = 0;  // Since the start of the song.

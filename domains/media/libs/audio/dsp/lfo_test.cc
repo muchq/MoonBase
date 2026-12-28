@@ -234,6 +234,30 @@ TEST_F(SyncTest, NothingTheHostDoesClicks) {
   EXPECT_LE(testing::Peak(out), 1.0f);
 }
 
+// So a note sounds the same whether it starts from silence or over another.
+TEST_F(SyncTest, SettlingIsWhereTheSongWouldHaveIt) {
+  for (LfoShape each : {LfoShape::kTriangle, LfoShape::kSquare, LfoShape::kSawUp,
+                        LfoShape::kSawDown, LfoShape::kRandom}) {
+    shape = each;
+    for (const char* length : {"1 bar", "1/4", "1/8 dotted", "1/32 triplet"}) {
+      for (double bpm : {120.0, 174.0, 999.0}) {
+        song.bpm = bpm;
+        // On the beat, just after it, half way, and either side of the song's start.
+        for (double at : {4.0, 4.003, 4.5, 4.51, 0.0, -1.0, -0.999}) {
+          const double quarter = 60.0 / bpm * static_cast<double>(kRate);
+          lfo = {};
+          const float heard = Play(Named(length), at - 24000 / quarter, 24001).back();
+          lfo = {};
+          Play(Named("1/2"), 7.3, 700);
+          Play(Named(length), at, 1);
+          EXPECT_NEAR(lfo.Settle(shape, kRate, 0.02f), heard, 0.05f)
+              << static_cast<int>(shape) << " " << length << " " << bpm << " " << at;
+        }
+      }
+    }
+  }
+}
+
 TEST_F(SyncTest, TurningItOffGoesBackToTheRate) {
   Play(Named("1/16"), 0.0, 5000);
   Play(Named("Off"), 0.0, 1);
