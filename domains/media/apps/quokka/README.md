@@ -1,0 +1,50 @@
+# Quokka
+
+A limiter for the end of a mix. Pull the threshold down and it gets louder, without
+going over the ceiling. A quokka stands in for the sound, and the ceiling is a beam
+over its head.
+
+![Turning a mix down by up to 6 dB](docs/working.png)
+![Squashed by 27 dB, and still smiling](docs/squashed.png)
+
+```sh
+bazel test //domains/media/apps/quokka/...
+bazel build --remote_download_outputs=toplevel //domains/media/apps/quokka:Quokka_vst3    # Linux
+bazel build --remote_download_outputs=toplevel //domains/media/apps/quokka:Quokka_macos   # both macOS bundles
+```
+
+[Moono's README](../moono/README.md) says how to install a bundle and what the presets
+do. Quokka's are in a folder of the same kind, named `Quokka`.
+
+## Sound
+
+- **Threshold** is the level that comes out at the ceiling. Everything is raised by the
+  difference, and whatever would then go over is turned down.
+- **Ceiling** holds for the wave between the samples too, its true peak, as streaming
+  services measure it. Content up to 20 kHz stays under at 44.1, 48 and 96 kHz.
+- **Auto** lets go of a passing peak quickly, and slowly after a loud passage, so a held
+  bass note stays clean. Off, **Release** is the time in which about two thirds of the
+  reduction goes.
+- Both sides are turned down together, so the stereo picture stays put.
+- Below the threshold, only the level changes.
+
+It looks 1.5 ms ahead, to be down before a peak arrives, and comes out 2 ms late at
+48 kHz. The host is told, and a bypass is just as late. It aims 0.1 dB under the ceiling,
+as the wave between samples can only be worked out so closely.
+
+There is no dither yet, so for a 16-bit file use your host's.
+
+## The window
+
+- **The quokka is as tall as the sound that comes out,** on the scale at the right.
+- **It is as wide as if it had the height it wants,** so the harder the limiting, the
+  flatter the quokka.
+- **The creeper on the beam** is how far the sound was turned down over the last five
+  seconds, to the same scale. The tag is the most of it lately.
+- **Drag the quokka up** for louder, or **the beam** to set the ceiling. Double-click
+  either to put it back.
+
+## Code
+
+`limiter.h` is the sound, without any JUCE. `scene.h` is the picture. The rest comes from
+[`libs/audio`](../../libs/audio/README.md).

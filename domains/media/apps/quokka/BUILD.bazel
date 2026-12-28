@@ -1,0 +1,58 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/audio:effect.bzl", "effect_plugin")
+
+cc_library(
+    name = "limiter",
+    srcs = ["limiter.cc"],
+    hdrs = ["limiter.h"],
+    # Plug-ins share a host, and one must never use another's copy of this.
+    copts = ["-fvisibility=hidden"],
+    deps = ["//domains/media/libs/audio/dsp"],
+)
+
+cc_test(
+    name = "limiter_test",
+    size = "small",
+    srcs = ["limiter_test.cc"],
+    deps = [
+        ":limiter",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+effect_plugin(
+    name = "Quokka",
+    srcs = [
+        "editor.cc",
+        "editor.h",
+        "parameters.cc",
+        "processor.cc",
+        "scene.cc",
+    ],
+    hdrs = [
+        "parameters.h",
+        "scene.h",
+    ],
+    plugin_code = "Quok",
+    deps = [
+        ":limiter",
+        "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/presets",
+        "//domains/media/libs/audio/ui",
+    ],
+)
+
+cc_test(
+    name = "editor_test",
+    size = "small",
+    srcs = ["editor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":Quokka_processor",
+        "//domains/media/libs/audio/testing:plugin",
+        "@googletest//:gtest_main",
+    ],
+)

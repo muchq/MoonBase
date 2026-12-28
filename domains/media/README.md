@@ -30,3 +30,8 @@ Audio Unit on macOS 26 or later. It wears TippyCasts' Deep Space background.
 
 Moono for chords: eight notes, two oscillators and two envelopes, in the same formats.
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).
+
+## [Quokka](apps/quokka/README.md)
+
+A true-peak limiter for the end of a mix, in the same formats. The harder it works, the
+flatter its quokka.
