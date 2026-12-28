@@ -184,6 +184,103 @@ TEST_F(VoiceTest, SeparateNotesGlideWhenAskedTo) {
   EXPECT_NEAR(Pitch(patch, 0.1f), 220.0f, 2.0f);
 }
 
+class RetriggerTest : public VoiceTest {
+ protected:
+  RetriggerTest() {
+    patch.cutoff_hz = 200.0f;
+    patch.resonance = 0.5f;
+    patch.drive_db = 12.0f;
+    patch.envelope.cutoff_octaves = 4.0f;
+    patch.sub_level = 0.5f;
+    patch.decay_s = 0.1f;
+    patch.sustain = 0.5f;
+  }
+  std::vector<float> Strike(int note, bool retrigger = true) {
+    voice.NoteOn(note, 1.0f, false, retrigger);
+    return Render(patch, 0.05f);
+  }
+  // How far apart two are once the last note has gone.
+  static float Apart(const std::vector<float>& a, const std::vector<float>& b) {
+    float most = 0.0f;
+    for (size_t i = kGone; i < a.size(); ++i) most = std::max(most, std::abs(a[i] - b[i]));
+    return most;
+  }
+
+  static constexpr size_t kGone = 100;  // Just over 2 ms.
+  Patch patch = Plain();
+};
+
+TEST_F(RetriggerTest, EveryNoteStartsAsIfFromSilence) {
+  const auto first = Strike(33);
+  for (bool on : {true, false}) {
+    for (float gap : {-0.01f, 0.0f, 0.003f}) {  // Overlapping, touching and barely apart.
+      voice.Silence();
+      Render(patch, 0.01f);
+      Strike(40);
+      Render(patch, 0.0137f);
+      if (gap >= 0.0f) voice.NoteOff(40);
+      Render(patch, std::max(gap, 0.0f));
+      const float apart = Apart(Strike(33, on), first);
+      if (on) {
+        EXPECT_EQ(apart, 0.0f) << gap;
+      } else {
+        EXPECT_GT(apart, 0.05f) << gap;
+      }
+    }
+  }
+}
+
+TEST_F(RetriggerTest, CuttingANoteShortDoesNotClick) {
+  patch.level = 0.5f;
+  patch.attack_s = 0.01f;
+  patch.envelope = {};  // Dull, so that a click would stand out.
+  auto out = Strike(33);
+  const float usual = LargestStep(out);
+  for (int i = 0; i < 40; ++i) {
+    voice.NoteOn(33, 1.0f, false, true);
+    const auto more = Render(patch, 0.0213f);
+    out.insert(out.end(), more.begin(), more.end());
+  }
+  EXPECT_LT(LargestStep(out), usual + 0.02f);
+}
+
+TEST_F(RetriggerTest, ANoteTooShortToSoundStillLetsTheLastOneFade) {
+  patch = Plain();
+  patch.attack_s = 3.0f;  // So slow that the short note is still silent when let go.
+  for (size_t held : {0, 48}) {
+    voice.Silence();
+    voice.NoteOn(33, 1.0f);
+    auto out = Render(patch, 3.5f);
+    while (std::abs(out.back()) < 0.3f) out.push_back(voice.Next(patch));
+    voice.NoteOff(33);
+    voice.NoteOn(35, 1.0f, false, true);
+    std::vector<float> tail{out.back()};
+    for (size_t i = 0; i < kGone; ++i) {
+      if (i == held) voice.NoteOff(35);
+      tail.push_back(voice.Next(patch));
+    }
+    EXPECT_LT(LargestStep(tail), 0.02f) << held;
+    EXPECT_EQ(tail.back(), 0.0f) << held;
+  }
+}
+
+TEST_F(RetriggerTest, SilenceCutsTheFadeToo) {
+  Strike(33);
+  voice.NoteOn(35, 1.0f, false, true);
+  voice.NoteOff(35);
+  voice.Silence();
+  EXPECT_EQ(voice.Next(patch), 0.0f);
+}
+
+TEST_F(RetriggerTest, LettingGoReturnsToTheEarlierNoteWithoutARestart) {
+  patch.sustain = 0.1f;
+  Strike(33);
+  Strike(57);
+  Render(patch, 0.2f);
+  voice.NoteOff(57);
+  EXPECT_LT(Peak(Render(patch, 0.1f)), 0.3f);
+}
+
 TEST_F(VoiceTest, LegatoDoesNotRestartTheEnvelope) {
   Patch patch = Plain();
   patch.decay_s = 0.05f;

@@ -40,6 +40,9 @@ Saw, pulse or triangle, and a sub oscillator, into a filter, into an envelope.
 - Drive pushes the filter's output into soft clipping, by up to 24 dB. It gets louder
   as well as thicker.
 - Overlapping notes are legato: the pitch glides and the envelope carries on.
+- Retrigger starts every key pressed afresh, oscillator and all, even while another
+  sounds. A line of short notes then has the same attack on each, as in Psy Bass. The
+  LFO runs on, so sync it if it moves anything.
 - Glide has two modes. Legato glides only between overlapping notes. Always glides
   between separate ones too, from wherever the last one had got to.
 - The pitch wheel bends two semitones. The sustain pedal does nothing yet.

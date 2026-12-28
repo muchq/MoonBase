@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
+#include "domains/media/apps/moono/factory_sounds.h"
 #include "domains/media/apps/moono/parameters.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
 
@@ -39,6 +41,55 @@ TEST_F(ProcessorTest, PitchWheelBendsTwoSemitones) {
   EXPECT_NEAR(cycles(16383), 494, 1);
 }
 
+// However long the sequencer holds each note, and right after a kick or not.
+TEST_F(ProcessorTest, EveryNoteOfAPsyBassLineStartsTheSame) {
+  const auto& sounds = FactorySounds();
+  const auto bass = std::ranges::find_if(
+      sounds, [](const auto& sound) { return juce::String(sound.name) == "Psy Bass"; });
+  ASSERT_NE(bass, sounds.end());
+  for (const auto& [id, value] : bass->settings) {
+    auto& parameter = Parameter(id);
+    parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
+  }
+  struct Line {
+    int bpm;
+    int root;
+  };
+  // Psytrance on A1, then darkpsy: faster than a note's decay, and three cycles to a note.
+  for (const auto [bpm, root] : {Line{145, 33}, Line{165, 33}, Line{165, 24}}) {
+    const int step = kRate * 60 / bpm / 4;
+    for (double held : {0.5, 1.0, 1.2}) {
+      // Notes that overlap need a key each, or letting go of one would end the next.
+      const int keys = held > 1.0 ? 2 : 1;
+      juce::MidiBuffer line;
+      for (int i = 0; i < 16; ++i) {
+        if (i % 4 == 0) continue;  // The kick.
+        line.addEvent(Note(root + i % keys), i * step);
+        line.addEvent(juce::MidiMessage::noteOff(1, root + i % keys),
+                      static_cast<int>((i + held) * step));
+      }
+      plugin->reset();
+      const auto out = Render(18 * step, line);
+      EXPECT_GT(out.getMagnitude(step, step), 0.2f);
+      for (int i = 2; i < 16; ++i) {
+        if (i % 4 == 0) continue;
+        const int first = i % keys == 0 && keys == 2 ? 2 : 1;
+        const auto apart = [&](int from, int to) {
+          float most = 0.0f;
+          for (int at = from; at < to; ++at)
+            most = std::max(most, std::abs(out.getSample(0, i * step + at) -
+                                           out.getSample(0, first * step + at)));
+          return most;
+        };
+        const int faded = kRate / 500;  // What's left of a cut note goes in 2 ms.
+        EXPECT_LT(apart(0, faded), 0.03f) << bpm << " BPM, note " << i << " held for " << held;
+        EXPECT_LT(apart(faded + 1, step / 2), 1e-4f)
+            << bpm << " BPM, note " << i << " held for " << held;
+      }
+    }
+  }
+}
+
 TEST_F(ProcessorTest, TheLevelControlTurnsItOff) {
   Parameter("level").setValueNotifyingHost(0.0f);
   EXPECT_EQ(Render(4800, At(0, Note())).getMagnitude(0, 4800), 0.0f);
@@ -54,7 +105,7 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
       ids.joinIntoString(" "),
       "wave tune width sub_shape sub_octave sub_level glide glide_mode "
       "filter_type filter_slope cutoff resonance filter_key_track filter_drive rate shape sync "
-      "attack decay sustain release level "
+      "attack decay sustain release retrigger level "
       "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level lfo_sub_level "
       "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level "
       "envelope_sub_level");
@@ -66,7 +117,8 @@ TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
     const bool later = id.contains("sub_") || id == "glide_mode";
-    const int version = id == "sync"               ? 5
+    const int version = id == "retrigger"          ? 6
+                        : id == "sync"             ? 5
                         : id.startsWith("filter_") ? 4
                         : id == "shape"            ? 3
                         : later                    ? 2
@@ -80,9 +132,9 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   plugin->getStateInformation(saved);
   const auto xml =
       juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
-  for (const char* id :
-       {"sub_shape", "sub_octave", "sub_level", "glide_mode", "lfo_sub_level", "envelope_sub_level",
-        "shape", "sync", "filter_type", "filter_slope", "filter_key_track", "filter_drive"}) {
+  for (const char* id : {"sub_shape", "sub_octave", "sub_level", "glide_mode", "lfo_sub_level",
+                         "envelope_sub_level", "shape", "sync", "filter_type", "filter_slope",
+                         "filter_key_track", "filter_drive", "retrigger"}) {
     auto* parameter = xml->getChildByAttribute("id", id);
     ASSERT_NE(parameter, nullptr) << id;
     xml->removeChildElement(parameter, true);
@@ -96,6 +148,7 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   EXPECT_EQ(Parameter("glide_mode").getCurrentValueAsText(), "Legato");
   EXPECT_EQ(Parameter("shape").getCurrentValueAsText(), "Triangle");
   EXPECT_EQ(Parameter("sync").getCurrentValueAsText(), "Off");
+  EXPECT_EQ(Parameter("retrigger").getCurrentValueAsText(), "Off");
   EXPECT_EQ(Parameter("filter_type").getCurrentValueAsText(), "Low-pass");
   EXPECT_EQ(Parameter("filter_slope").getCurrentValueAsText(), "12 dB/oct");
   EXPECT_EQ(Parameter("filter_key_track").getCurrentValueAsText(), "0%");

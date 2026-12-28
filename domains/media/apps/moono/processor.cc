@@ -30,7 +30,7 @@ class Processor final : public audio::Instrument {
     moons_.phase.store(voice_.lfo_phase(), std::memory_order_relaxed);
   }
   void NoteOn(int note, float velocity) override {
-    voice_.NoteOn(note, velocity, patch_.glide_always);
+    voice_.NoteOn(note, velocity, patch_.glide_always, patch_.retrigger);
   }
   void NoteOff(int note) override { voice_.NoteOff(note); }
   void ReleaseAll() override { voice_.ReleaseAll(); }
