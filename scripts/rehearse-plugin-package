@@ -8,7 +8,7 @@ set -euo pipefail
 
 PACKAGE=$(cd "$(dirname "$0")" && pwd)/plugin-package
 WORK=$(mktemp -d)
-trap 'chmod -R u+w "$WORK"; rm -rf "$WORK"' EXIT
+trap 'rm -rf "$WORK"' EXIT
 
 refused() { # PKG: verify fails, with its report in $WORK/report
   if "$PACKAGE" verify "$1" > "$WORK/report" 2>&1; then
@@ -33,12 +33,19 @@ for bundles in "$1"/*_macos; do
   mkdir -p "$WORK/$name/VST3" "$WORK/$name/Components"
   cp -RL "$bundles/$name.vst3" "$WORK/$name/VST3/"
   cp -RL "$bundles/$name.component" "$WORK/$name/Components/"
-  pkgbuild --root "$WORK/$name" --install-location /Library/Audio/Plug-Ins \
+  chmod -R u+w "$WORK/$name"
+  # Allowed to follow a copy elsewhere, which verify also has to refuse.
+  pkgbuild --analyze --root "$WORK/$name" "$WORK/components.plist"
+  for i in 0 1; do
+    plutil -replace "$i.BundleIsRelocatable" -bool YES "$WORK/components.plist"
+  done
+  pkgbuild --root "$WORK/$name" --component-plist "$WORK/components.plist" --install-location /Library/Audio/Plug-Ins \
     --identifier unsigned --version 1 "$WORK/unsigned.pkg"
+  pkgutil --expand "$WORK/unsigned.pkg" "$WORK/$name.expanded"
+  cat "$WORK/$name.expanded/PackageInfo"
   refused "$WORK/unsigned.pkg"
   reports "FAIL  vst3: signature"
   reports "FAIL  component: signature"
-  # pkgbuild's default, which plugin-package turns off.
   reports "FAIL  package: installs where it says"
 
   "$PACKAGE" build "$bundles" "$WORK/out"

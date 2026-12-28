@@ -72,8 +72,8 @@ make_package() { # MODE BUNDLES OUT
     fi
   done
 
-  # By default the installer looks for a copy of the bundle anywhere on the
-  # disk, and updates that one instead.
+  # A relocatable bundle is installed over any copy of it elsewhere on the disk
+  # instead, and a version-checked one never over a newer version.
   pkgbuild --analyze --root "$root" "$WORK/components.plist"
   local i
   for i in 0 1; do
