@@ -1,11 +1,15 @@
 #include "domains/media/libs/audio/ui/space.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <memory>
 #include <utility>
 
 #include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/ui/SpaceAssets.h"
 #include "domains/media/libs/audio/ui/look.h"
+#include "domains/media/libs/audio/ui/poster.h"
 
 namespace audio {
 namespace {
@@ -277,6 +281,124 @@ NightSpace::NightSpace()
 std::unique_ptr<juce::Component> CreateSpaceScene(juce::AudioProcessorValueTreeState& state,
                                                   const Moons& moons, const Space& space) {
   return std::make_unique<Scene>(state, moons, space);
+}
+
+Poster MoonPoster(const juce::String& line, const Space& space) {
+  const auto moon = std::make_shared<juce::Image>();
+  const auto halo = std::make_shared<Halo>();
+  return {line, [&space, moon, halo](juce::Graphics& g, juce::Rectangle<float> window,
+                                     const Moment& now) {
+            constexpr float kTwoPi = juce::MathConstants<float>::twoPi;
+            const auto stage = Stage(window);
+            if (moon->isNull())
+              *moon = MoonPicture(juce::roundToInt(0.58f * stage.getWidth()),
+                                  juce::Colour(0xfffffaf0), juce::Colour(0xff54488f), 0.42f);
+            const auto& theme = space.nebula.theme();
+            DrawStars(g, window, now, juce::Colours::white);
+            const float arrived = Arrive(now.seconds, 1.4f);
+            const float radius = 0.29f * stage.getWidth() * (0.86f + 0.14f * arrived);
+            const auto middle =
+                stage.getCentre().translated(0.0f, 5.0f * std::sin(0.7f * now.seconds)) -
+                now.lean * 12.0f;
+            halo->Draw(g, middle, 0.61f * stage.getWidth(), juce::Colours::white.withAlpha(0.75f));
+
+            // One string, all the way round. It hums, and a click plucks it.
+            const float hum = 0.018f + 0.012f * std::sin(0.9f * now.seconds);
+            const float pluck = 0.13f * std::exp(-now.poked / 0.9f);
+            const auto tilt = juce::AffineTransform::rotation(-0.42f).translated(middle);
+            const auto string = [&](bool near, float share) {
+              constexpr int kSteps = 220;
+              juce::Path path;
+              for (int i = 0; i <= kSteps; ++i) {
+                const float turn = (static_cast<float>(i) / kSteps + (near ? 0.0f : 1.0f)) / 2.0f;
+                const float swing =
+                    hum * std::sin(kTwoPi * (9.0f * turn - 0.55f * now.seconds)) +
+                    pluck * std::sin(kTwoPi * (6.0f * turn)) * std::cos(26.0f * now.poked);
+                const float out = radius * (1.62f + share * swing * 2.0f);
+                const float angle = kTwoPi * turn;
+                juce::Point<float> at(out * std::cos(angle),
+                                      0.27f * out * std::sin(angle) + share * radius * swing);
+                at = at.transformedBy(tilt);
+                i == 0 ? path.startNewSubPath(at) : path.lineTo(at);
+              }
+              return path;
+            };
+            const auto draw = [&](bool near) {
+              g.setColour(theme.blue.withAlpha(0.16f));
+              g.strokePath(string(near, 1.0f), juce::PathStrokeType(9.0f));
+              g.setColour(space.lfo.withAlpha(0.55f));
+              g.strokePath(string(near, -0.8f), juce::PathStrokeType(1.4f));
+              g.setColour(theme.blue);
+              g.strokePath(string(near, 1.0f), juce::PathStrokeType(3.0f));
+            };
+            draw(false);
+            g.setOpacity(1.0f);
+            g.drawImage(*moon, juce::Rectangle(2.0f * radius, 2.0f * radius).withCentre(middle));
+            draw(true);
+          }};
+}
+
+Poster PlanetPoster(const juce::String& line, const Space& space) {
+  const auto halo = std::make_shared<Halo>();
+  return {
+      line, [&space, halo](juce::Graphics& g, juce::Rectangle<float> window, const Moment& now) {
+        constexpr float kTwoPi = juce::MathConstants<float>::twoPi;
+        DrawStars(g, window, now, juce::Colours::white);
+        const auto stage = Stage(window);
+        const float arrived = Arrive(now.seconds, 1.4f);
+        const float radius = 0.205f * stage.getWidth() * (0.86f + 0.14f * arrived);
+        const auto middle =
+            stage.getCentre().translated(0.0f, 5.0f * std::sin(0.6f * now.seconds)) -
+            now.lean * 14.0f;
+        halo->Draw(g, middle, 0.47f * stage.getWidth(), juce::Colour(0x80ffb36b));
+        const juce::Graphics::ScopedSaveState state(g);
+        g.addTransform(
+            juce::AffineTransform::rotation(juce::degreesToRadians(-24.0f)).translated(middle));
+        const float thrown = std::exp(-now.poked / 0.7f) * std::min(now.poked / 0.08f, 1.0f);
+        // Each on its own orbit, at its own pace, as notes in a chord are.
+        const auto each = [&](const auto& visit) {
+          for (int i = 0; i < Moons::kMost; ++i) {
+            const auto n = static_cast<float>(i);
+            const float out = radius * (1.6f + 0.115f * n) * (0.6f + 0.4f * arrived) *
+                              (1.0f + 0.24f * thrown * (0.4f + 0.1f * n));
+            visit(i, out, kTwoPi * (n * 0.382f + now.seconds * 0.16f / (1.0f + 0.16f * n)));
+          }
+        };
+        const auto draw = [&](bool near) {
+          each([&](int i, float out, float angle) {
+            constexpr float kFlat = 0.3f;
+            // Where it has been.
+            constexpr int kTrail = 26;
+            const auto hue = std::array{space.lfo, space.envelope, space.second_envelope,
+                                        juce::Colour(0xff35c3ff)}[static_cast<size_t>(i) % 4];
+            for (int back = kTrail; back > 0; --back) {
+              const float from = angle - 0.028f * static_cast<float>(back);
+              const float to = from + 0.03f;
+              if ((std::sin(to) >= 0.0f) != near) continue;
+              const float left = 1.0f - static_cast<float>(back) / kTrail;
+              g.setColour(hue.withAlpha(0.75f * left * left));
+              g.drawLine(out * std::cos(from), kFlat * out * std::sin(from), out * std::cos(to),
+                         kFlat * out * std::sin(to), 1.0f + 2.2f * left);
+            }
+            if ((std::sin(angle) >= 0.0f) != near) return;
+            const float size =
+                radius * (0.075f + 0.014f * static_cast<float>(i * 5 % 4)) * (1.0f + 0.5f * thrown);
+            const juce::Point<float> at(out * std::cos(angle), kFlat * out * std::sin(angle));
+            DrawHalo(g, at, size * (2.6f + 3.0f * thrown), hue.withAlpha(0.6f));
+            juce::ColourGradient shade(juce::Colours::white,
+                                       at.translated(-0.5f * size, -0.4f * size), hue,
+                                       at.translated(0.9f * size, 0.6f * size), true);
+            g.setGradientFill(shade);
+            g.fillEllipse(juce::Rectangle(2.0f * size, 2.0f * size).withCentre(at));
+          });
+        };
+        draw(false);
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.setOpacity(1.0f);
+        g.drawImage(space.planet,
+                    juce::Rectangle(4.5f * radius, 2.25f * radius).withCentre({0.0f, 0.0f}));
+        draw(true);
+      }};
 }
 
 }  // namespace audio

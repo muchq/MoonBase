@@ -55,6 +55,8 @@ synth_plugin(
         "editor.cc",
         "factory_sounds.cc",
         "parameters.cc",
+        "poster.cc",
+        "poster.h",
         "processor.cc",
         "ramps.cc",
     ],

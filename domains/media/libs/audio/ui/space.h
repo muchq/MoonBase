@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "domains/media/libs/audio/ui/backdrop.h"
+#include "domains/media/libs/audio/ui/poster.h"
 
 // Deep Space, for the synths that wear it.
 namespace audio {
@@ -50,6 +51,13 @@ struct Moons {
 // "attack", "decay", "sustain" and "release". `moons` and `space` must outlive it.
 std::unique_ptr<juce::Component> CreateSpaceScene(juce::AudioProcessorValueTreeState& state,
                                                   const Moons& moons, const Space& space);
+
+// For their About. `space` must outlive them.
+//
+// A moon inside a ring that hums, and rings out when it is clicked.
+Poster MoonPoster(const juce::String& line, const Space& space);
+// The planet with all of its moons, which a click throws outwards.
+Poster PlanetPoster(const juce::String& line, const Space& space);
 
 }  // namespace audio
 

@@ -27,6 +27,9 @@ inline constexpr float kScale = 2.0f;
 
 juce::Image Canvas(int width, int height);
 
+// Draws rows of a picture, several at once if there are many. Each has to be its own.
+void EachRow(int from, int to, const std::function<void(int)>& draw);
+
 void Draw(juce::Image& canvas, const Block& block);
 
 // The shadow of a block standing `height` above the surface, where the block

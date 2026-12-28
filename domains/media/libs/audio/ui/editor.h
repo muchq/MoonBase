@@ -9,12 +9,14 @@
 #include <vector>
 
 #include "domains/media/libs/audio/presets/presets.h"
+#include "domains/media/libs/audio/ui/about.h"
 #include "domains/media/libs/audio/ui/backdrop.h"
 #include "domains/media/libs/audio/ui/brand.h"
 #include "domains/media/libs/audio/ui/controls.h"
+#include "domains/media/libs/audio/ui/licenses.h"
 #include "domains/media/libs/audio/ui/look.h"
+#include "domains/media/libs/audio/ui/poster.h"
 #include "domains/media/libs/audio/ui/preset_bar.h"
-#include "domains/media/libs/audio/ui/sheet.h"
 
 namespace audio {
 
@@ -42,6 +44,7 @@ class Editor : public juce::AudioProcessorEditor {
     std::vector<SourceView> sources;
     std::vector<RouteView> routes;
     Sketch mark = Phases({kCrescent});  // Beside the name.
+    Poster poster = {};                 // On its About, or its mark is.
   };
   explicit Editor(Setup setup);
 
@@ -110,6 +113,8 @@ class Editor : public juce::AudioProcessorEditor {
   void Show(Section& section);
   // The light from under what is lit, on the panel round it.
   void DrawLights(juce::Graphics& g);
+  void ShowAbout();
+  void ShowLicenses();
 
   juce::AudioProcessorValueTreeState& state_;
   look::Backdrop& backdrop_;
@@ -118,13 +123,17 @@ class Editor : public juce::AudioProcessorEditor {
   const juce::String invitation_;
   const std::vector<SourceView> sources_;
   const std::vector<RouteView> routes_;
+  const Sketch mark_;
+  const Poster poster_;
   look::LookAndFeel look_;
   juce::Image panel_;
   juce::SharedResourcePointer<look::Parts> parts_;
   Brand brand_;
   PresetBar presets_;
   Key more_;
-  Sheet sheet_;
+  // Made when they are first wanted.
+  std::unique_ptr<About> about_;
+  std::unique_ptr<Licenses> licenses_;
   juce::Label hint_;
   std::vector<Knob*> knobs_;
   std::vector<std::unique_ptr<juce::ParameterAttachment>> syncs_;  // One for each LFO.

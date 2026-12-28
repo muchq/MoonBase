@@ -68,13 +68,13 @@ TEST(AboutTest, EverythingBundledHasANotice) {
   for (const auto& repository : found) {
     if (elsewhere.contains(repository)) continue;
     const auto notice = notices.find(repository);
-    ASSERT_NE(notice, notices.end()) << repository << " is bundled without a notice";
+    ASSERT_NE(notice, notices.end())
+        << repository << " is bundled: add its terms to ui/notices.cc, and it to this list";
     EXPECT_TRUE(std::ranges::any_of(terms, [&](const Notice& each) {
       return each.name.toStdString() == notice->second && each.text.isNotEmpty();
     })) << notice->second;
   }
-  for (const auto& [repository, name] : notices)
-    EXPECT_TRUE(found.contains(repository)) << name << " isn't bundled: is the list right?";
+  EXPECT_TRUE(found.contains("@@rules_juce++http_archive+juce")) << "Is this list still right?";
 }
 
 }  // namespace

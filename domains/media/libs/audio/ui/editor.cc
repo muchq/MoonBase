@@ -6,7 +6,6 @@
 
 #include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/dsp/unison.h"
-#include "domains/media/libs/audio/ui/about.h"
 
 namespace audio {
 namespace {
@@ -38,10 +37,13 @@ Editor::Editor(Setup setup)
       invitation_(setup.invitation),
       sources_(Numbered(std::move(setup.sources))),
       routes_(std::move(setup.routes)),
+      mark_(setup.mark),
+      poster_(setup.poster.draw ? std::move(setup.poster)
+                                : MarkPoster(mark_, backdrop_.theme().ink)),
       look_(backdrop_.theme()),
-      brand_(setup.state.processor.getName(), std::move(setup.mark)),
+      brand_(setup.state.processor.getName(), mark_),
       presets_(setup.presets),
-      more_("more", "About and licenses", DrawDots, [this] { OpenMenu(More(), more_); }),
+      more_("more", "More", DrawDots, [this] { OpenMenu(More(), more_); }),
       bottom_(kWindowTop + window_height_ + kMargin) {
   setLookAndFeel(&look_);
   addAndMakeVisible(brand_);
@@ -61,16 +63,32 @@ Editor::~Editor() { setLookAndFeel(nullptr); }
 
 juce::PopupMenu Editor::More() {
   juce::PopupMenu menu;
-  const auto name = processor.getName();
   // JUCE runs an action a moment after the click, when the editor may be gone.
-  const auto read = [self = SafePointer<Editor>(this)](const juce::String& title, auto text) {
-    return [=] {
-      if (self != nullptr) self->sheet_.Show(*self, title, text(self->processor));
+  const auto later = [this](void (Editor::*show)()) {
+    return [show, self = SafePointer<Editor>(this)] {
+      if (self != nullptr) (self->*show)();
     };
   };
-  menu.addItem("About " + name, read(name, AboutText));
-  menu.addItem("Licenses", read("Licenses", [](const auto&) { return LicensesText(); }));
+  menu.addItem("About " + processor.getName(), later(&Editor::ShowAbout));
+  menu.addItem("Licenses", later(&Editor::ShowLicenses));
   return menu;
+}
+
+void Editor::ShowAbout() {
+  if (about_ == nullptr)
+    about_ = std::make_unique<About>(
+        processor, backdrop_, poster_,
+        [this] {
+          about_->Close();
+          ShowLicenses();
+        },
+        [](const juce::URL& url) { url.launchInDefaultBrowser(); });
+  about_->Show(*this);
+}
+
+void Editor::ShowLicenses() {
+  if (licenses_ == nullptr) licenses_ = std::make_unique<Licenses>(backdrop_, mark_);
+  licenses_->Show(*this);
 }
 
 void Editor::paint(juce::Graphics& g) {

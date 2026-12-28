@@ -4,6 +4,7 @@
 oscillators, and an envelope of its own for the filter or anything else.
 
 ![A chord on two oscillators in unison, with all three sources routed](docs/chord.png)
+![About: click it to throw the moons out](docs/about.png)
 
 ```sh
 bazel test //domains/media/apps/polymoon/...

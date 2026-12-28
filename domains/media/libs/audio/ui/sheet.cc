@@ -2,61 +2,48 @@
 
 #include <algorithm>
 
-#include "domains/media/libs/audio/ui/about.h"
+#include "domains/media/libs/audio/ui/preset_bar.h"
 
 namespace audio {
 namespace {
 
 using look::kGrid;
 
-constexpr int kWidest = 80 * kGrid;
-constexpr int kOutside = 3 * kGrid;  // Room to click beside it.
-constexpr int kInside = 2 * kGrid;
-constexpr int kKeys = 5 * kGrid;
+constexpr int kMargin = 2 * kGrid;
+constexpr int kTop = kGrid + PresetBar::kHeight + kGrid;
 
 }  // namespace
 
-Sheet::Sheet()
-    : source_("sheet source", "Open the source code in a browser", Words("Source"),
-              [] { juce::URL(kSource).launchInDefaultBrowser(); }),
-      close_("sheet close", "Close", Words("Close"), [this] { Close(); }) {
-  setComponentID("sheet");
+Sheet::Sheet(const look::Backdrop& backdrop, double clear)
+    : backdrop_(backdrop),
+      clear_(clear),
+      close_(
+          "sheet close", "Back",
+          [](juce::Graphics& g, juce::Rectangle<int> area) {
+            look::DrawChevron(g, area.removeFromLeft(4 * kGrid).toFloat().getCentre(), 0.25f);
+            Words("Back")(g, area.withTrimmedRight(3 * kGrid / 2));
+          },
+          [this] { Close(); }) {
+  setOpaque(true);  // So that nothing under it is drawn.
   setWantsKeyboardFocus(true);
-  title_.setComponentID("sheet title");
-  title_.setFont(look::Type());
-  title_.setBorderSize({});
-  text_.setComponentID("sheet text");
-  text_.setMultiLine(true);
-  text_.setReadOnly(true);
-  text_.setCaretVisible(false);
-  text_.setPopupMenuEnabled(false);
-  text_.setScrollbarsShown(true);
-  text_.setFont(look::Type());
-  text_.setBorder({});
-  text_.setIndents(0, 0);
-  for (auto* child : std::initializer_list<juce::Component*>{&title_, &text_, &source_, &close_})
-    addAndMakeVisible(child);
+  addAndMakeVisible(close_);
 }
 
-void Sheet::Show(juce::Component& editor, const juce::String& title, const juce::String& text) {
+void Sheet::Show(juce::Component& editor) {
   editor.addAndMakeVisible(this);
-  setBounds(editor.getLocalBounds());
+  if (getBounds() == editor.getLocalBounds()) {
+    resized();
+  } else {
+    setBounds(editor.getLocalBounds());
+  }
   toFront(true);
-  setTitle(title);
-  title_.setColour(juce::Label::textColourId, look::ThemeOf(*this).ink);
-  title_.setText(title, juce::dontSendNotification);
-  text_.setText(text, false);
-  text_.moveCaretToTop(false);
   if (isShowing()) grabKeyboardFocus();
 }
 
 void Sheet::Close() {
   if (auto* const parent = getParentComponent()) parent->removeChildComponent(this);
-}
-
-juce::Rectangle<int> Sheet::Card() const {
-  const int width = std::min(kWidest, getWidth() - 2 * kOutside);
-  return {(getWidth() - width) / 2 / kGrid * kGrid, kOutside, width, getHeight() - 2 * kOutside};
+  // Tens of megabytes, which nobody is looking at.
+  behind_ = veil_ = picture_ = {};
 }
 
 bool Sheet::keyPressed(const juce::KeyPress& key) {
@@ -66,23 +53,117 @@ bool Sheet::keyPressed(const juce::KeyPress& key) {
 }
 
 void Sheet::mouseDown(const juce::MouseEvent& event) {
-  if (!Card().contains(event.getPosition())) Close();
+  const auto holds = [&](const juce::Rectangle<int>& area) {
+    return area.contains(event.getPosition());
+  };
+  if (!holds(layout_.window) && std::ranges::none_of(layout_.cards, holds)) Close();
 }
 
 void Sheet::resized() {
-  auto area = Card().reduced(kInside);
-  auto top = area.removeFromTop(kKeys);
-  close_.setBounds(top.removeFromRight(8 * kGrid));
-  source_.setBounds(top.removeFromRight(9 * kGrid));
-  title_.setBounds(top);
-  area.removeFromTop(kGrid);
-  text_.setBounds(area);
+  close_.setBounds(kMargin, kGrid, 11 * kGrid, PresetBar::kHeight);
+  layout_ = {getLocalBounds(), {}, {}, close_.getBounds()};
+  Arrange(getLocalBounds().withTrimmedTop(kTop).reduced(kMargin, 0).withTrimmedBottom(kMargin),
+          layout_);
+  // It depends on nothing else, so opening again needs no other.
+  if (panel_for_ != getLocalBounds()) {
+    // A backdrop's edges can let a little through, and a sheet must not.
+    panel_ =
+        juce::Image(juce::Image::RGB, getWidth() * look::kScale, getHeight() * look::kScale, false);
+    juce::Graphics g(panel_);
+    g.fillAll(backdrop_.theme().menu.withAlpha(1.0f));
+    g.drawImageAt(backdrop_.Panel(layout_), 0, 0);
+  }
+  panel_for_ = getLocalBounds();
+  DrawEnds();
+  Hang(Compose([](auto&, auto) {}));
+}
+
+void Sheet::DrawEnds() {
+  const auto& window = layout_.window;
+  const auto area = window.withZeroOrigin();
+  // Opaque, which is quicker to put on the screen.
+  behind_ = juce::Image(juce::Image::RGB, window.getWidth() * look::kScale,
+                        window.getHeight() * look::kScale, true);
+  veil_ = look::Canvas(window.getWidth(), window.getHeight());
+  const auto scale = juce::AffineTransform::scale(look::kScale);
+  {
+    juce::Graphics g(behind_);
+    g.addTransform(scale);
+    look::Place(g, panel_, layout_.editor - window.getPosition());
+  }
+  juce::Graphics g(veil_);
+  g.addTransform(scale);
+  DrawMist(g, area.toFloat());
+  look::Place(g, backdrop_.Glass(), area);
+
+  veiled_.clear();
+  constexpr int kTile = 32;
+  const juce::Image::BitmapData pixels(veil_, juce::Image::BitmapData::readOnly);
+  for (int top = 0; top < pixels.height; top += kTile) {
+    for (int left = 0; left < pixels.width; left += kTile) {
+      const auto tile = juce::Rectangle(left, top, kTile, kTile).getIntersection(veil_.getBounds());
+      const auto shows = [&] {
+        for (int y = tile.getY(); y < tile.getBottom(); ++y)
+          for (int x = tile.getX(); x < tile.getRight(); ++x)
+            if (pixels.getPixelColour(x, y).getAlpha() > 0) return true;
+        return false;
+      };
+      if (shows()) veiled_.addWithoutMerging(tile);
+    }
+  }
+  veiled_.consolidate();
+}
+
+juce::Image Sheet::Compose(
+    const std::function<void(juce::Graphics&, juce::Rectangle<float>)>& draw) const {
+  auto picture = behind_.createCopy();
+  juce::Graphics g(picture);
+  {
+    const juce::Graphics::ScopedSaveState state(g);
+    g.addTransform(juce::AffineTransform::scale(look::kScale));
+    draw(g, layout_.window.withZeroOrigin().toFloat());
+  }
+  g.reduceClipRegion(veiled_);
+  g.setOpacity(1.0f);
+  g.drawImageAt(veil_, 0, 0);
+  return picture;
+}
+
+void Sheet::DrawMist(juce::Graphics& g, juce::Rectangle<float> window) const {
+  const auto& theme = backdrop_.theme();
+  // Over a screen rather than glass, it is only dark.
+  const auto colour = theme.panel.isTransparent() ? theme.edge : theme.menu;
+  juce::ColourGradient mist(colour.withAlpha(0.88f), window.getTopLeft(), colour.withAlpha(0.0f),
+                            window.getTopRight(), false);
+  constexpr int kSteps = 12;  // Eased, so that neither end shows.
+  for (int i = 0; i < kSteps; ++i) {
+    const float t = static_cast<float>(i) / (kSteps - 1);
+    mist.addColour(clear_ * (0.5 + 0.5 * t),
+                   colour.withAlpha(0.88f * (1.0f - t * t * (3.0f - 2.0f * t))));
+  }
+  g.setGradientFill(mist);
+  g.fillRect(window);
+}
+
+void Sheet::DrawName(juce::Graphics& g, const juce::String& text, juce::Rectangle<int> area,
+                     float size) const {
+  g.setColour(look::ThemeOf(*this).ink);
+  g.setFont(look::Type().withPointHeight(size));
+  g.drawText(text, area, juce::Justification::centredLeft, false);
 }
 
 void Sheet::paint(juce::Graphics& g) {
-  g.fillAll(juce::Colours::black.withAlpha(0.5f));
-  g.setColour(look::ThemeOf(*this).menu);
-  g.fillRoundedRectangle(Card().toFloat(), static_cast<float>(kGrid));
+  if (!layout_.window.contains(g.getClipBounds())) look::Place(g, panel_, getLocalBounds());
+  look::Place(g, picture_, layout_.window);
+  DrawWords(g);
+  const auto& theme = look::ThemeOf(*this);
+  if (theme.glow.isTransparent()) return;
+  for (const auto* child : getChildren()) {
+    if (dynamic_cast<const Key*>(child) == nullptr) continue;
+    const auto top = look::KeyTop(child->getBounds());
+    look::Place(g, parts_->Glow(top.getWidth(), top.getHeight(), 6.0f, theme.glow),
+                top.expanded(look::kSpill));
+  }
 }
 
 }  // namespace audio

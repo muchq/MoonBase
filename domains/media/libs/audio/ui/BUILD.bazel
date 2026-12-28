@@ -43,8 +43,11 @@ cc_library(
         "brand.cc",
         "controls.cc",
         "editor.cc",
+        "licenses.cc",
         "look.cc",
+        "poster.cc",
         "preset_bar.cc",
+        "reader.cc",
         "sheet.cc",
         "surface.cc",
         "texture.cc",
@@ -55,8 +58,11 @@ cc_library(
         "brand.h",
         "controls.h",
         "editor.h",
+        "licenses.h",
         "look.h",
+        "poster.h",
         "preset_bar.h",
+        "reader.h",
         "sheet.h",
         "surface.h",
         "texture.h",
@@ -118,6 +124,17 @@ cc_test(
     deps = [
         ":ui",
         "//domains/media/libs/audio/testing:contrast",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "reader_test",
+    size = "small",
+    srcs = ["reader_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":ui",
         "@googletest//:gtest_main",
     ],
 )

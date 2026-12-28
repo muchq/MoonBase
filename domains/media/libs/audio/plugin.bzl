@@ -7,7 +7,7 @@ load(":macos.bzl", "macos_bundles")
 _UI = "//domains/media/libs/audio/ui:"
 _TESTING = "//domains/media/libs/audio/testing:"
 
-def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], version = "0.0.1"):
+def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], version = None):
     """Declares a plug-in, its bundles, and the checks it runs.
 
     Use synth_plugin or effect_plugin. It needs a CHANGELOG.md, which its About shows.
@@ -25,8 +25,12 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
       is_synth: Whether it plays notes, or works on a sound that comes in.
       hdrs: Headers its own tests can use.
       deps: C++ libraries.
-      version: Three numbers. Declaring one releases it: see docs/RELEASE.md.
+      version: Three numbers. Declaring one releases it: see docs/RELEASE.md. The rest are
+        0.0.1, which is never released.
     """
+    if version == "0.0.1":
+        fail("0.0.1 is what a plug-in that isn't released says. Declare a higher version.")
+    version = version or "0.0.1"
     namespace = name.lower()
     changes = name + "Changes"
     juce_binary_data(

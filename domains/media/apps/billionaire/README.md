@@ -4,6 +4,7 @@ An FM synth for electric pianos, bells, plucks and basses: four operators that m
 each other, a filter and distortion after them, and eight notes at once.
 
 ![A note on two stacks through the filter, with both LFOs routed](docs/playing.png)
+![About: click it for other ratios](docs/about.png)
 
 ```sh
 bazel test //domains/media/apps/billionaire/...
