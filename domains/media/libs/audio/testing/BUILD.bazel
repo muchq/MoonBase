@@ -1,16 +1,18 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 
-# Compiled into each synth's tests by synth.bzl, since each asks for the plug-in
+# Compiled into each plug-in's tests by plugin.bzl, since each asks for the plug-in
 # it is linked with.
 exports_files(
     [
         "bundle_checks.cc",
         "editor_checks.cc",
+        "effect_checks.cc",
         "macos_checks.cc",
         "page_checks.cc",
         "plugin_checks.cc",
         "realtime_checks.cc",
+        "state_checks.cc",
     ],
     visibility = ["//domains/media:__subpackages__"],
 )

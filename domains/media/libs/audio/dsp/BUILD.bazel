@@ -12,6 +12,7 @@ cc_library(
         "filter.cc",
         "ladder.cc",
         "lfo.cc",
+        "limiter.cc",
         "notches.cc",
         "note_stack.cc",
         "oscillator.cc",
@@ -26,6 +27,7 @@ cc_library(
         "filter.h",
         "ladder.h",
         "lfo.h",
+        "limiter.h",
         "notches.h",
         "note_stack.h",
         "oscillator.h",
@@ -171,6 +173,17 @@ cc_test(
     name = "notches_test",
     size = "small",
     srcs = ["notches_test.cc"],
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "limiter_test",
+    size = "medium",
+    srcs = ["limiter_test.cc"],
     deps = [
         ":dsp",
         "//domains/media/libs/audio/testing:signal",

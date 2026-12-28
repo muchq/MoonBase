@@ -4,13 +4,17 @@ load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 cc_library(
     name = "plugin",
     srcs = [
+        "effect.cc",
         "instrument.cc",
         "parameters.cc",
+        "plugin.cc",
     ],
     hdrs = [
         "depths.h",
+        "effect.h",
         "instrument.h",
         "parameters.h",
+        "plugin.h",
     ],
     # Plug-ins share a host, and one must never use another's copy of this.
     copts = ["-fvisibility=hidden"],
@@ -20,6 +24,19 @@ cc_library(
         "//domains/media/libs/audio/dsp",
         "//domains/media/libs/audio/presets",
         "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "effect_test",
+    size = "small",
+    srcs = ["effect_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":plugin",
+        "@googletest//:gtest_main",
     ],
 )
 

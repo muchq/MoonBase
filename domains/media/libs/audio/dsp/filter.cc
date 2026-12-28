@@ -38,24 +38,40 @@ void Filter::Reset() {
   snap_ = true;
 }
 
-float Filter::Process(float in, const FilterSettings& settings, float sample_rate,
-                      float smoothing) {
-  const float pitch = Poles::Pitch(settings.cutoff_hz, sample_rate);
+float Filter::Process(float in, const FilterSettings& settings, Cutoff cutoff, float smoothing) {
   const float first = Damping(settings.resonance);
-  const float coefficient = snap_ ? 1.0f : smoothing;
-  snap_ = false;
-  const float later = later_damping_.Next(LaterDamping(settings.type, first), coefficient);
-  std::array<float, 3> mix = Mix(settings.type);
-  for (size_t i = 0; i < mix.size(); ++i) mix[i] = mix_[i].Next(mix[i], coefficient);
+  const std::array<float, 3> mix = Mix(settings.type);
+  const size_t count = Stages(settings.slope);
+  if (snap_ || settings.type != type_ || settings.slope != slope_) settled_ = false;
+  type_ = settings.type;
+  slope_ = settings.slope;
+  if (!settled_) {
+    const float coefficient = snap_ ? 1.0f : smoothing;
+    snap_ = false;
+    float left = 0.0f;
+    const auto follow = [&](Smoothed& value, float target) {
+      left = std::max(left, std::abs(target - value.Next(target, coefficient)));
+    };
+    follow(later_damping_, LaterDamping(settings.type, first));
+    for (size_t i = 0; i < mix.size(); ++i) follow(mix_[i], mix[i]);
+    for (size_t i = 0; i < kStages; ++i) follow(taps_[i], i + 1 == count ? 1.0f : 0.0f);
+    if (left < 1e-5f) {
+      settled_ = true;
+      for (size_t i = 0; i < mix.size(); ++i) mix_[i].Snap(mix[i]);
+      for (size_t i = 0; i < kStages; ++i) taps_[i].Snap(i + 1 == count ? 1.0f : 0.0f);
+      for (size_t i = count; i < kStages; ++i) stages_[i] = {};
+    }
+  }
+  if (settled_) later_damping_.Snap(LaterDamping(settings.type, first));
 
-  // Every stage always runs, so a change of slope is only a fade between them.
+  // While it changes every stage runs, so a change of slope is only a fade between them.
   float signal = in;
   float out = 0.0f;
-  for (size_t i = 0; i < stages_.size(); ++i) {
-    const auto [low, band, high] = stages_[i].Next(signal, pitch, i == 0 ? first : later);
-    signal = mix[0] * low + mix[1] * band + mix[2] * high;
-    const float heard = i + 1 == Stages(settings.slope) ? 1.0f : 0.0f;
-    out += taps_[i].Next(heard, coefficient) * signal;
+  for (size_t i = 0; i < (settled_ ? count : kStages); ++i) {
+    const auto [low, band, high] =
+        stages_[i].Next(signal, cutoff.pitch, i == 0 ? first : later_damping_.value());
+    signal = mix_[0].value() * low + mix_[1].value() * band + mix_[2].value() * high;
+    out += taps_[i].value() * signal;
   }
   return out;
 }

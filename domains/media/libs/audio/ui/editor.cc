@@ -59,6 +59,7 @@ void Editor::DrawLights(juce::Graphics& g) {
   };
   const std::function<void(juce::Component&)> visit = [&](juce::Component& parent) {
     for (auto* child : parent.getChildren()) {
+      if (!child->isVisible()) continue;
       const auto area = getLocalArea(&parent, child->getBounds());
       const float round = static_cast<float>(area.getHeight()) / 2.0f;
       if (const auto* dial = dynamic_cast<look::Dial*>(child)) {

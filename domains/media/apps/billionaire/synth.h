@@ -11,6 +11,7 @@
 #include "domains/media/libs/audio/dsp/ladder.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/dsp/notches.h"
+#include "domains/media/libs/audio/dsp/note_stack.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
 #include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/dsp/stereo.h"
@@ -59,12 +60,19 @@ class Voice {
   // where it is, so that taking it over doesn't click. `place` is where full spread
   // puts it, from -1 on the left to 1.
   void Start(int note, float velocity, float from, float place);
+  // Sounds on as another, in the middle, and slides there from where it is.
+  void Move(int note);
+  // Fades out at once, but without a click.
+  void Cut();
+  // Idle at once, for a fresh start, over which what it played fades out.
+  void Drop();
   void Release();
   void Silence();
   Frame Next(const Patch& patch, const Controls& controls, const Levels& levels,
              float bend_semitones, float sample_rate, float smoothing);
 
   int note() const { return note_; }
+  float pitch() const { return static_cast<float>(note_) + glide_; }  // In notes.
   bool held() const { return held_; }
   bool idle() const { return !sounding_; }
   // How far up each operator's envelope is, 0..1.
@@ -79,7 +87,11 @@ class Voice {
   int note_ = 0;
   bool held_ = false;
   bool sounding_ = false;
-  float glide_ = 0.0f;  // Semitones still to go. Shrinks to nothing.
+  bool cut_ = false;
+  float left_ = 1.0f;    // Of a voice being cut, 1 down to 0.
+  Frame last_, tail_;    // What it played last, and just before a Drop.
+  float fading_ = 0.0f;  // How much of the tail is left, 1 down to 0.
+  float glide_ = 0.0f;   // Semitones still to go. Shrinks to nothing.
   float velocity_ = 0.0f;
   float place_ = 0.0f;
   // What a sound goes through once for each side of the picture.
@@ -105,19 +117,13 @@ class Synth {
   static constexpr int kVoices = 8;
 
   void Prepare(float sample_rate);
-  void NoteOn(int note, float velocity) {
-    voices_.NoteOn(note, velocity);
-    struck_ = true;
-  }
-  void NoteOff(int note) { voices_.NoteOff(note); }
-  void ReleaseAll() { voices_.ReleaseAll(); }
+  void NoteOn(int note, float velocity);
+  void NoteOff(int note);
+  void ReleaseAll();
   void Silence();
   void Bend(float semitones) { bend_semitones_ = semitones; }
-  // Call as each block starts, for the LFOs that keep to the song.
-  void Follow(const audio::Song& song, const Patch& patch) {
-    for (size_t i = 0; i < lfos_.size(); ++i)
-      lfos_[i].Follow(song, patch.swings[i].sync, patch.swings[i].run);
-  }
+  // Call as each block starts, for the LFOs that keep to the song and for the voice mode.
+  void Follow(const audio::Song& song, const Patch& patch);
 
   // The next sample, always within +/- 1 on each side.
   Frame Next(const Patch& patch);
@@ -129,6 +135,8 @@ class Synth {
 
  private:
   audio::Voices<Voice, kVoices> voices_;
+  audio::NoteStack keys_;
+  VoiceMode mode_ = VoiceMode::kPoly;
   float bend_semitones_ = 0.0f;
   float sample_rate_ = 44100.0f;
   float smoothing_ = 1.0f;
