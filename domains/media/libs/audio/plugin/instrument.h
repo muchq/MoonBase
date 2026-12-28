@@ -16,7 +16,7 @@ class Instrument : public Plugin {
  public:
   Instrument(const juce::String& name,
              juce::AudioProcessorValueTreeState::ParameterLayout parameters,
-             const std::vector<FactorySound>& factory);
+             const std::vector<FactorySound>& factory, Chances chances = {});
 
   bool isBusesLayoutSupported(const BusesLayout& layout) const final;
   void prepareToPlay(double sample_rate, int) final { Prepare(static_cast<float>(sample_rate)); }

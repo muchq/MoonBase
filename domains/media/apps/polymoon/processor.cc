@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "domains/media/apps/polymoon/chances.h"
 #include "domains/media/apps/polymoon/editor.h"
 #include "domains/media/apps/polymoon/factory_sounds.h"
 #include "domains/media/apps/polymoon/parameters.h"
@@ -15,7 +16,7 @@ static_assert(Synth::kVoices <= audio::Moons::kMost);
 
 class Processor final : public audio::Instrument {
  public:
-  Processor() : Instrument("Polymoon", CreateParameters(), FactorySounds()) {
+  Processor() : Instrument("Polymoon", CreateParameters(), FactorySounds(), NewSounds()) {
     moons_.out = 0;  // Until a note plays.
   }
 

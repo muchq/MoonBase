@@ -14,7 +14,8 @@ namespace audio {
 class Key;
 
 // The preset's name, which opens a menu of them all, with a step either way on
-// each side and a key to save.
+// each side and a key to save. For a plug-in with something to randomize there are dice
+// beside them too, with how far they go and a way back.
 class PresetBar final : public juce::Component, private juce::Timer {
  public:
   static constexpr int kHeight = 5 * look::kGrid;
@@ -23,6 +24,7 @@ class PresetBar final : public juce::Component, private juce::Timer {
   ~PresetBar() override;
 
   juce::PopupMenu Menu();
+  juce::PopupMenu Amounts();
 
   // Says whether the sound has changed since.
   void timerCallback() override { Refresh(); }
@@ -34,6 +36,8 @@ class PresetBar final : public juce::Component, private juce::Timer {
   void Load(const Preset& preset);
   void Step(int direction);
   void Save();
+  void Randomize();
+  void Undo();
   // Types a name where it is shown.
   void AskName(bool rename);
   void TakeName();
@@ -42,6 +46,7 @@ class PresetBar final : public juce::Component, private juce::Timer {
 
   Presets& presets_;
   std::unique_ptr<Key> back_, name_, on_, save_;
+  std::unique_ptr<Key> dice_, amount_, undo_;  // Null without anything to randomize.
   juce::TextEditor typed_;
   bool renaming_ = false;
   juce::String taken_;  // Asked about once: the same name again replaces it.

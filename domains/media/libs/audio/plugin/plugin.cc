@@ -6,11 +6,11 @@ namespace audio {
 
 Plugin::Plugin(const BusesProperties& buses, const juce::String& name,
                juce::AudioProcessorValueTreeState::ParameterLayout parameters,
-               const std::vector<FactorySound>& factory)
+               const std::vector<FactorySound>& factory, Chances chances)
     : AudioProcessor(buses),
       name_(name),
       state_(*this, nullptr, name, std::move(parameters)),
-      presets_(state_, factory, Presets::DefaultFolder(name)) {}
+      presets_(state_, factory, Presets::DefaultFolder(name), std::move(chances)) {}
 
 void Plugin::getStateInformation(juce::MemoryBlock& dest) {
   copyXmlToBinary(*presets_.Session(), dest);

@@ -37,7 +37,7 @@ class PresetsTest : public ::testing::Test {
     explicit Instance(const juce::File& folder)
         : processor(std::make_unique<juce::AudioProcessorGraph>()),
           state(*processor, nullptr, "Drum", Controls()),
-          presets(state, kFactory, folder) {}
+          presets(state, kFactory, folder, {.spans = {{"loud", 0.5f, 1}, {"warm", 20, 60}}}) {}
 
     juce::RangedAudioParameter& Parameter(const char* id) { return *state.getParameter(id); }
     std::vector<float> Values() const {
@@ -392,6 +392,66 @@ TEST_F(PresetsTest, TheHostHearsThatTheProjectChanged) {
   presets().Restore(*presets().Session());
   EXPECT_EQ(host.count, 4);
   plugin->processor->removeListener(&host);
+}
+
+TEST_F(PresetsTest, UndoBringsBackTheSoundBeforeTheLastRandomize) {
+  EXPECT_FALSE(presets().CanUndo());
+  presets().Undo();  // Does nothing.
+  EXPECT_FALSE(presets().Changed());
+
+  presets().Randomize(1, 1);
+  const auto first = plugin->Values();
+  EXPECT_TRUE(presets().Changed());
+  EXPECT_EQ(presets().current(), (Preset{"Plain", true}));
+  presets().Randomize(1, 2);
+  EXPECT_NE(plugin->Values(), first);
+  loud().setValueNotifyingHost(0.1f);  // By hand, since.
+  ASSERT_TRUE(presets().CanUndo());
+  presets().Undo();
+  ExpectSame(plugin->Values(), first);
+  EXPECT_FALSE(presets().CanUndo());
+}
+
+TEST_F(PresetsTest, UndoneItIsThePresetAgain) {
+  ASSERT_TRUE(presets().Load({"Both", true}));
+  presets().Randomize(1, 1);
+  presets().Undo();
+  EXPECT_FALSE(presets().Changed());
+}
+
+TEST_F(PresetsTest, UndoEndsWithTheSoundItWasFor) {
+  presets().Randomize(1, 1);
+  ASSERT_EQ(presets().SaveAs("Mine"), Saved::kYes);
+  EXPECT_TRUE(presets().CanUndo());  // Saving is not another sound.
+  const auto session = presets().Session();
+  ASSERT_TRUE(presets().Load({"Loud", true}));
+  EXPECT_FALSE(presets().CanUndo());
+  presets().Randomize(1, 1);
+  ASSERT_TRUE(presets().Restore(*session));
+  EXPECT_FALSE(presets().CanUndo());
+}
+
+// What a host needs to write automation, and it may save the project from inside.
+TEST_F(PresetsTest, RandomizingIsOneGestureForEachParameterThatMoves) {
+  struct Recorder final : juce::AudioProcessorParameter::Listener {
+    explicit Recorder(Presets& owner) : presets(owner) {}
+    void parameterValueChanged(int index, float) override { log << index; }
+    void parameterGestureChanged(int, bool starting) override {
+      log << (starting ? "(" : ")");
+      std::thread([this] { presets.Session(); }).join();
+    }
+    Presets& presets;
+    juce::String log;
+  } recorder(presets());
+  for (auto* parameter : plugin->processor->getParameters()) parameter->addListener(&recorder);
+  presets().Randomize(1, 1);
+  EXPECT_EQ(recorder.log, "(0)(1)");
+  recorder.log.clear();
+  plugin->Parameter("warm").setValueNotifyingHost(0.0f);
+  recorder.log.clear();
+  presets().Undo();  // The other is back already.
+  EXPECT_EQ(recorder.log, "(0)");
+  for (auto* parameter : plugin->processor->getParameters()) parameter->removeListener(&recorder);
 }
 
 }  // namespace

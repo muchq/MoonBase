@@ -8,9 +8,11 @@
 #include <string>
 #include <vector>
 
+#include "domains/media/libs/audio/plugin/plugin.h"
 #include "domains/media/libs/audio/testing/editor_test.h"
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
+#include "domains/media/libs/audio/ui/preset_bar.h"
 
 // What every editor has to do, whatever is on it.
 namespace audio::testing {
@@ -173,6 +175,76 @@ TEST_F(EditorTest, ADropdownOpensItsMenuInsideTheWindow) {
     }
     juce::PopupMenu::dismissAllActiveMenus();
   }
+}
+
+class DiceTest : public EditorTest {
+ protected:
+  void SetUp() override {
+    if (dynamic_cast<Plugin&>(*plugin).presets().chances().empty()) {
+      for (const char* id : {"randomize", "randomize amount", "randomize undo"})
+        EXPECT_ANY_THROW(Find(id)) << id;
+      GTEST_SKIP() << "nothing to randomize";
+    }
+  }
+  std::vector<float> Values() const {
+    std::vector<float> values;
+    for (auto* parameter : plugin->getParameters()) values.push_back(parameter->getValue());
+    return values;
+  }
+  static float Furthest(const std::vector<float>& a, const std::vector<float>& b) {
+    float most = 0.0f;
+    for (size_t i = 0; i < a.size(); ++i) most = std::max(most, std::abs(a[i] - b[i]));
+    return most;
+  }
+  juce::Button& Key(const juce::String& id) const { return Find<juce::Button>(id); }
+  std::vector<juce::PopupMenu::Item> Amounts() const {
+    auto items = Items(Find<PresetBar>("presets").Amounts());
+    std::erase_if(items, [](const auto& item) { return item.isSectionHeader; });
+    return items;
+  }
+  juce::String Ticked() const {
+    juce::StringArray names;
+    for (const auto& item : Amounts())
+      if (item.isTicked) names.add(item.text);
+    return names.joinIntoString(" ");
+  }
+};
+
+TEST_F(DiceTest, MakeANewSoundEachTimeAndTheArrowBringsBackTheLast) {
+  const auto start = Values();
+  EXPECT_FALSE(Key("randomize undo").isEnabled());
+  Key("randomize").onClick();
+  const auto first = Values();
+  EXPECT_GT(Furthest(start, first), 0.2f);
+  EXPECT_TRUE(Key("randomize undo").isEnabled());
+  Key("randomize").onClick();
+  EXPECT_GT(Furthest(first, Values()), 0.2f);
+  Key("randomize undo").onClick();
+  EXPECT_LT(Furthest(first, Values()), 1e-6f);
+  EXPECT_FALSE(Key("randomize undo").isEnabled());
+}
+
+TEST_F(DiceTest, GoAsFarAsTheyAreSetEvenInAnotherWindow) {
+  EXPECT_EQ(Ticked(), "100%");
+  for (const auto& item : Amounts())
+    if (item.text == "10%") item.action();
+  EXPECT_EQ(Ticked(), "10%");
+  EXPECT_EQ(Key("randomize amount").getButtonText(), "10%");
+  Close();
+  editor.reset(plugin->createEditorAndMakeActive());
+  EXPECT_EQ(Ticked(), "10%");
+  const auto before = Values();
+  Key("randomize").onClick();
+  EXPECT_GT(Furthest(before, Values()), 0.0f);
+  EXPECT_LT(Furthest(before, Values()), 0.101f);
+}
+
+TEST_F(DiceTest, AClosedWindowDropsTheAmountAboutToBeSet) {
+  const auto items = Amounts();
+  ASSERT_FALSE(items.empty());
+  Close();
+  for (const auto& item : items) item.action();
+  EXPECT_EQ(dynamic_cast<Plugin&>(*plugin).presets().amount(), 1.0f);
 }
 
 // JUCE runs a menu's action a moment after the click.

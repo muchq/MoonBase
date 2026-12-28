@@ -4,12 +4,14 @@ load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 cc_library(
     name = "plugin",
     srcs = [
+        "chances.cc",
         "effect.cc",
         "instrument.cc",
         "parameters.cc",
         "plugin.cc",
     ],
     hdrs = [
+        "chances.h",
         "depths.h",
         "effect.h",
         "instrument.h",

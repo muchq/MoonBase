@@ -13,7 +13,8 @@ and [Trucks](../../apps/trucks/README.md) share.
   its own tables of sources and controls. The depths are shared by every voice, and
   a voice brings the levels of its own sources.
 - **`presets`**: a plug-in's built-in sounds and the player's own, a file each, and
-  which one a project came from. Uses JUCE.
+  which one a project came from. Also new sounds at random, from what each synth says
+  chance may do. Uses JUCE.
 - **`plugin`**: `Instrument` and `Effect`, the sides of a synth and an effect that face
   the host, and parameters that read well, including one for every route. Uses JUCE.
 - **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards,
@@ -25,21 +26,24 @@ and [Trucks](../../apps/trucks/README.md) share.
 
 [How the synths fit together](docs/ARCHITECTURE.md) is the page to read first.
 
-`example` is the smallest whole one. It has three parts:
+`example` is the smallest whole one. It has four parts:
 
 1. A processor derived from `Instrument`, which fills in notes and rendering, in
    stereo if it wants.
 2. An editor derived from `audio::Editor`, which brings its picture, a colour for
    each source, and rows of controls. Its backdrop says which theme it wears.
-3. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3` and `<name>_macos`,
+3. What chance may do, in the `Chances` the processor hands to `Instrument`: every
+   parameter is in one of its lists, even if only to be left alone.
+4. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3` and `<name>_macos`,
    and runs the checks: notes on their sample, state that survives a session, no
    allocation while playing, sound that stays in range, controls for every
-   parameter, readable text on the grid, and private symbols.
+   parameter, random sounds that are heard and end, readable text on the grid, and
+   private symbols.
 
 ## Making an effect
 
-[Quokka](../../apps/quokka/README.md) is one. It has the same three parts, but derives
-its processor from `Effect` and is built by `effect_plugin` from `effect.bzl`. Its checks
+[Quokka](../../apps/quokka/README.md) is one. It has the same parts but the third, derives
+its processor from `Effect`, and is built by `effect_plugin` from `effect.bzl`. Its checks
 ask that a bypass is as late as the host is told, and that no input, however broken,
 leaves anything infinite.
 
