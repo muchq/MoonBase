@@ -42,6 +42,50 @@ class Voices {
     newest_ = static_cast<size_t>(&slot - slots_.data());
   }
 
+  // For a synth with one note at a time. These also need
+  //   void Move(int note);  // To the middle, and slides there from where it is.
+  //   void Cut();           // Releases it, to be gone within moments.
+  //   void Drop();          // Makes it idle, but fades what it played under its next.
+  //   float pitch() const;  // With what is left of a slide.
+  //
+  // Cuts whatever sounds, and starts an idle voice, so that every strike is the same.
+  void Solo(int note, float velocity, bool glides) {
+    const Voice& last = newest();
+    const float from = !glides || last_ < 0 ? static_cast<float>(note)
+                       : last.idle()        ? static_cast<float>(last_)
+                                            : last.pitch();
+    Each([](Voice& voice) { voice.Cut(); });
+    const auto order = [](const Slot& slot) { return slot.voice.idle() ? 0 : slot.since; };
+    Slot& slot = *std::ranges::min_element(slots_, {}, order);
+    if (!slot.voice.idle()) slot.voice.Drop();
+    slot.place = 0;
+    slot.voice.Start(note, velocity, from, kPlaces[slot.place]);
+    slot.since = ++events_;
+    last_ = note;
+    newest_ = static_cast<size_t>(&slot - slots_.data());
+  }
+  void Move(int note) {
+    slots_[newest_].voice.Move(note);
+    last_ = note;
+  }
+  // Releases every other, and makes it the newest.
+  void Keep(int note) {
+    bool kept = false;
+    for (size_t i = 0; i < kCount; ++i) {
+      Slot& slot = slots_[i];
+      if (!slot.voice.held()) continue;
+      if (!kept && slot.voice.note() == note) {
+        kept = true;
+        newest_ = i;
+        slot.place = 0;
+        Move(note);
+      } else {
+        slot.voice.Release();
+        slot.since = ++events_;
+      }
+    }
+  }
+
   void NoteOff(int note) {
     for (Slot& slot : slots_) {
       if (!slot.voice.held() || slot.voice.note() != note) continue;
