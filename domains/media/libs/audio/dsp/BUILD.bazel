@@ -11,6 +11,7 @@ cc_library(
         "oscillator.cc",
         "smoothing.cc",
         "stereo.cc",
+        "unison.cc",
     ],
     hdrs = [
         "drive.h",
@@ -22,6 +23,7 @@ cc_library(
         "smoothing.h",
         "song.h",
         "stereo.h",
+        "unison.h",
     ],
     # Plug-ins share a host, and one must never use another's copy of this.
     copts = ["-fvisibility=hidden"],
@@ -107,6 +109,17 @@ cc_test(
     srcs = ["stereo_test.cc"],
     deps = [
         ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "unison_test",
+    size = "small",
+    srcs = ["unison_test.cc"],
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
 )

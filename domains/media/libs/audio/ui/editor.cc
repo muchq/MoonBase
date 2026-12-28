@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "domains/media/libs/audio/dsp/song.h"
+#include "domains/media/libs/audio/dsp/unison.h"
 
 namespace audio {
 namespace {
@@ -121,6 +122,20 @@ Editor::Controls Editor::Swings(const char* shape, const char* sync, const char*
         knob.SetUnused(juce::roundToInt(length) == 0 ? "" : "Synced");
       });
   sync_->sendInitialUpdate();
+  return controls;
+}
+
+Editor::Controls Editor::Copies(const char* unison, const char* detune) {
+  Controls controls = Knobs({detune});
+  std::vector<Sketch> counts{Words("Off")};
+  for (int copies = 2; copies <= Unison::kMost; ++copies)
+    counts.push_back(Words(juce::String(juce::CharPointer_UTF8("\u00d7")) + juce::String(copies)));
+  controls.insert(controls.begin(), Drop(unison, Dropdown::kWidth, std::move(counts)));
+  unison_ = std::make_unique<juce::ParameterAttachment>(
+      *state_.getParameter(unison), [&knob = KnobFor(detune)](float choice) {
+        knob.SetUnused(juce::roundToInt(choice) == 0 ? "Unison off" : "");
+      });
+  unison_->sendInitialUpdate();
   return controls;
 }
 

@@ -78,6 +78,7 @@ float Voice::Next(const Patch& patch) {
     snap_controls_ = false;
     lfo = lfo_.Settle(patch.lfo_shape, sample_rate_, smoothing_);
     tune_.Snap(patch.tune_semitones);
+    detune_.Snap(patch.detune_cents);
     pulse_width_.Snap(patch.pulse_width);
     sub_level_.Snap(patch.sub_level);
     cutoff_log2_.Snap(cutoff_log2);
@@ -106,7 +107,9 @@ float Voice::Next(const Patch& patch) {
   // Changing how fast its phase moves, and not the phase, keeps a new octave
   // from clicking.
   const float sub = sub_.Next(patch.sub_wave, std::ldexp(increment, -patch.sub_octave), 0.5f);
-  const float raw = oscillator_.Next(patch.wave, increment, width) + sub_level * sub;
+  const float main = oscillator_.Next(patch.wave, increment, width, patch.unison,
+                                      detune_.Next(patch.detune_cents, smoothing_), smoothing_);
+  const float raw = main + sub_level * sub;
 
   constexpr float kMiddleC = 60.0f;  // Where key tracking leaves the cutoff alone.
   const float tracked = key_track_.Next(patch.key_track, smoothing_) * (note - kMiddleC) / 12.0f;

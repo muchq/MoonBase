@@ -21,7 +21,10 @@ float WaveShape(Wave wave, double phase, float width) {
   return 0.0f;
 }
 
-void Oscillator::Reset() { *this = {}; }
+void Oscillator::Reset(double phase) {
+  *this = {};
+  phase_ = phase;
+}
 
 void Oscillator::Step(float height, float ago) {
   // PolyBLEP: the difference between a hard step and a band-limited one, on the

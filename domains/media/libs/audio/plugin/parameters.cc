@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "domains/media/libs/audio/dsp/song.h"
+#include "domains/media/libs/audio/dsp/unison.h"
 
 namespace audio {
 namespace {
@@ -41,6 +42,8 @@ constinit const Unit kPercent = {
     [](const juce::String& text) { return text.getFloatValue() / 100.0f; }};
 
 constinit const Unit kSemitones = {[](float value, int) { return Signed(value) + " st"; }, Number};
+constinit const Unit kCents = {[](float value, int) { return juce::String(value, 1) + " ct"; },
+                               Number};
 constinit const Unit kOctaves = {[](float value, int) { return Signed(value) + " oct"; }, Number};
 constinit const Unit kGain = {[](float value, int) { return Signed(value) + " dB"; }, Number};
 constinit const Unit kShare = {
@@ -84,6 +87,13 @@ std::unique_ptr<juce::RangedAudioParameter> Choice(const juce::String& id, const
                                                    int version) {
   return std::make_unique<juce::AudioParameterChoice>(juce::ParameterID(id, version), name, choices,
                                                       initial);
+}
+
+std::unique_ptr<juce::RangedAudioParameter> UnisonOf(const juce::String& id, int initial,
+                                                     int version) {
+  juce::StringArray names{"Off"};
+  for (int copies = 2; copies <= Unison::kMost; ++copies) names.add(juce::String(copies));
+  return Choice(id, "Unison", names, initial - 1, version);
 }
 
 std::unique_ptr<juce::RangedAudioParameter> Sync(const juce::String& id, int initial, int version) {

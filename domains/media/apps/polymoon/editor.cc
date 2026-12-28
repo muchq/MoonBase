@@ -43,10 +43,12 @@ class Editor final : private HoldsArt, public audio::Editor {
         wave_(*state.getParameter(id::kWave), [this](float wave) { Show(first_pulse_, wave); }),
         second_wave_(*state.getParameter(id::kSecondWave),
                      [this](float wave) { Show(second_pulse_, wave); }) {
+    auto global = Knobs({id::kTune, id::kWidth, id::kGlide});
+    for (auto& control : Copies(id::kUnison, id::kDetune)) global.push_back(std::move(control));
     // The sound's path, then what moves it.
     AddRow(Titled("Osc 1", With(Wave3(id::kWave), Knobs({id::kFirstLevel}))),
            Titled("Osc 2", With(Wave3(id::kSecondWave), Knobs({id::kInterval, id::kSecondLevel}))),
-           Titled("Global", Knobs({id::kTune, id::kWidth, id::kGlide})));
+           Titled("Global", std::move(global)));
     AddRow(
         Across(2,
                Titled("Filter",

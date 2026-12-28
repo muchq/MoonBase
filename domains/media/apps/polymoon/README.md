@@ -3,7 +3,7 @@
 [Moono](../moono/README.md)'s sound for chords: eight notes at once, two
 oscillators, and an envelope of its own for the filter or anything else.
 
-![A chord on two oscillators, with all three sources routed](docs/chord.png)
+![A chord on two oscillators in unison, with all three sources routed](docs/chord.png)
 
 ```sh
 bazel test //domains/media/apps/polymoon/...
@@ -22,6 +22,9 @@ Each note has two oscillators into a filter, in stereo, and an envelope for loud
   one held longest, without a click. Striking a sounding note again reuses its voice.
 - **Interval** sets the second oscillator against the first: a hair for a thick
   sound, or up to two octaves.
+- **Unison** plays up to seven copies of each oscillator, about as loud together as one.
+  **Detune** is how far apart they are, up to a semitone each way. With both
+  oscillators on a saw it makes a supersaw, and **Stereo** makes that wide.
 - **Glide** slides each new note from the last one struck, held or not.
 - **The filter and its drive** are [Moono's](../moono/README.md#sound), one for each
   note. So a driven chord thickens note by note, and its notes don't distort each other.

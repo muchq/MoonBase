@@ -7,7 +7,7 @@ Monosynth, passed both. Built on JUCE 9 through
 [rules_juce](https://github.com/muchq/rules_juce).
 
 ![The editor as it opens](docs/initial.png)
-![A pulse over a square sub, with a band-pass filter and a sample-and-hold LFO on pulse width, tune and cutoff](docs/routed.png)
+![A pulse over a square sub, with three copies in unison, a band-pass filter and a sample-and-hold LFO on pulse width, tune and cutoff](docs/routed.png)
 ![The filter type menu, open](docs/filter_type.png)
 
 ```sh
@@ -32,6 +32,9 @@ Saw, pulse or triangle, and a sub oscillator, into a filter, into an envelope fo
 loudness. A second envelope is there for the filter or anything else.
 
 - The newest held note plays. Releasing it returns to the one before.
+- Unison plays up to seven copies of the oscillator, about as loud together as one.
+  Detune is how far apart they are, up to a semitone each way. Two make a reese, as in
+  Reese Bass. The sub stays one clean tone.
 - The sub is a square, triangle or sine, one or two octaves down. It starts at 0%.
 - The filter is a low-pass, high-pass, band-pass or notch, at 12, 24 or 48 dB per
   octave. A band-pass splits that between its two sides, and a notch gets wider

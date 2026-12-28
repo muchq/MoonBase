@@ -24,6 +24,7 @@ extern const Unit kHertz;
 extern const Unit kSlowHertz;  // For what is counted in seconds.
 extern const Unit kPercent;
 extern const Unit kDecibels;
+extern const Unit kCents;
 // These always have a sign.
 extern const Unit kSemitones;
 extern const Unit kOctaves;
@@ -50,6 +51,10 @@ std::unique_ptr<juce::RangedAudioParameter> Float(const juce::String& id, const 
 std::unique_ptr<juce::RangedAudioParameter> Choice(const juce::String& id, const juce::String& name,
                                                    const juce::StringArray& choices, int initial,
                                                    int version = 1);
+
+// How many copies an oscillator has.
+std::unique_ptr<juce::RangedAudioParameter> UnisonOf(const juce::String& id, int initial,
+                                                     int version);
 
 // Which of kNoteLengths an LFO keeps to.
 std::unique_ptr<juce::RangedAudioParameter> Sync(const juce::String& id, int initial, int version);

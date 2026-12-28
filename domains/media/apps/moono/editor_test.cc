@@ -690,6 +690,7 @@ TEST_F(EditorTest, WritesPictures) {
   };
   write("initial.png");
   for (const auto& [id, value] : {std::pair{"wave", 0.5f},
+                                  {"unison", 0.334f},
                                   {"sub_level", 0.6f},
                                   {"sub_octave", 1.0f},
                                   {"shape", 1.0f},

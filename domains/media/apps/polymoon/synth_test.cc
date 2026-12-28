@@ -157,6 +157,7 @@ TEST_F(SynthTest, EveryNoteStartsTheSame) {
   Patch patch = plain;
   patch.wave = Wave::kPulse;  // Lopsided, for the drive to lean on.
   patch.pulse_width = 0.95f;
+  patch.unison = 3;
   patch.drive_db = 24.0f;
   patch.second.attack_s = 0.5f;
   patch.second.release_s = 5.0f;
@@ -483,6 +484,45 @@ TEST_F(StereoTest, ItMakesNothingLouder) {
   }
 }
 
+TEST_F(StereoTest, UnisonMakesTwoOscillatorsInTuneWide) {
+  Patch patch = Fifth(1.0f);
+  patch.wave = patch.second_wave = Wave::kSaw;
+  patch.interval_semitones = 0.0f;
+  // How much the sides differ, against how loud they are.
+  const auto width = [&] {
+    synth.Silence();
+    synth.NoteOn(60, 1.0f);
+    float apart = 0.0f, all = 0.0f;
+    for (int i = 0; i < static_cast<int>(kRate); ++i) {
+      const auto [left, right] = synth.Next(patch);
+      apart += (left - right) * (left - right) / 2.0f;
+      all += (left * left + right * right) / 2.0f;
+    }
+    return apart / all;
+  };
+  EXPECT_LT(width(), 1e-3f);
+  patch.unison = 5;
+  EXPECT_GT(width(), 0.4f);
+  patch.stereo = 0.0f;
+  EXPECT_LT(width(), 1e-3f);
+}
+
+TEST_F(SynthTest, UnisonSpreadsBothOscillators) {
+  Patch patch = plain;
+  patch.interval_semitones = 7.0f;
+  patch.second_level = 1.0f;
+  patch.unison = 3;
+  patch.detune_cents = 50.0f;
+  synth.NoteOn(60, 1.0f);
+  Render(patch, 0.1f);
+  for (float note : {60.0f, 67.0f})
+    for (float side : {-0.5f, 0.5f}) EXPECT_GT(Loudness(patch, note + side), kAudible) << note;
+  patch.detune_cents = 5.0f;  // Turned while the note sounds.
+  Render(patch, 0.1f);
+  for (float note : {60.0f, 67.0f})
+    for (float side : {-0.5f, 0.5f}) EXPECT_LT(Loudness(patch, note + side), kGone) << note;
+}
+
 TEST_F(StereoTest, DistortingDoesNotNarrowIt) {
   Patch patch = Fifth(1.0f);
   patch.first_level = 1.0f;
@@ -707,6 +747,7 @@ TEST_F(SynthTest, MovingAKnobDoesNotClick) {
            [](Patch& p) { p.level = 0.02f; }, [](Patch& p) { p.cutoff_hz = 300.0f; },
            [](Patch& p) { p.second_level = 1.0f; }, [](Patch& p) { p.resonance = 0.5f; },
            [](Patch& p) { p.level = 0.2f; }, [](Patch& p) { p.stereo = 1.0f; },
+           [](Patch& p) { p.unison = 7; }, [](Patch& p) { p.unison = 2; },
            [](Patch& p) { p.envelope.level_db = -20.0f; }}) {
     move(patch);
     out = {out.back()};
@@ -762,6 +803,8 @@ TEST_F(SynthTest, AnythingStaysFiniteAndBoundedAtEverySampleRate) {
       patch.second_wave = static_cast<Wave>(random() % 3);
       patch.interval_semitones = along(-24, 24);
       patch.second_level = patch.level = 1.0f;
+      patch.unison = static_cast<int>(1 + random() % 7);
+      patch.detune_cents = along(0, 100);
       patch.spread = along(0, 1);
       patch.filter_type = static_cast<FilterType>(random() % 4);
       patch.filter_slope = static_cast<FilterSlope>(random() % 3);

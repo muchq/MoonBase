@@ -32,6 +32,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
                    audio::kPercent),
       audio::Float(id::kTune, "Tune", {-12.0f, 12.0f, 0.0f}, initial.tune_semitones,
                    audio::kSemitones),
+      audio::UnisonOf(id::kUnison, initial.unison, 4),
+      audio::Float(id::kDetune, "Detune", {0.0f, 100.0f, 20.0f}, initial.detune_cents,
+                   audio::kCents, 4),
       audio::Float(id::kWidth, "Pulse Width", {0.5f, 0.95f, 0.725f}, initial.pulse_width,
                    audio::kPercent),
       audio::Float(id::kGlide, "Glide", {0.0f, 1.0f, 0.2f}, initial.glide_s, audio::kSeconds),
@@ -80,6 +83,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
 PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
     : wave_(state.getRawParameterValue(id::kWave)),
       second_wave_(state.getRawParameterValue(id::kSecondWave)),
+      unison_(state.getRawParameterValue(id::kUnison)),
       filter_type_(state.getRawParameterValue(id::kFilterType)),
       filter_slope_(state.getRawParameterValue(id::kFilterSlope)),
       shape_(state.getRawParameterValue(id::kShape)),
@@ -89,6 +93,7 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
                  {state.getRawParameterValue(id::kInterval), &Patch::interval_semitones},
                  {state.getRawParameterValue(id::kSecondLevel), &Patch::second_level},
                  {state.getRawParameterValue(id::kTune), &Patch::tune_semitones},
+                 {state.getRawParameterValue(id::kDetune), &Patch::detune_cents},
                  {state.getRawParameterValue(id::kWidth), &Patch::pulse_width},
                  {state.getRawParameterValue(id::kGlide), &Patch::glide_s},
                  {state.getRawParameterValue(id::kCutoff), &Patch::cutoff_hz},
@@ -114,6 +119,7 @@ Patch PatchReader::Read() const {
   Patch patch;
   patch.wave = static_cast<Wave>(choice(wave_));
   patch.second_wave = static_cast<Wave>(choice(second_wave_));
+  patch.unison = choice(unison_) + 1;
   patch.filter_type = static_cast<FilterType>(choice(filter_type_));
   patch.filter_slope = static_cast<FilterSlope>(choice(filter_slope_));
   patch.lfo_shape = static_cast<LfoShape>(choice(shape_));

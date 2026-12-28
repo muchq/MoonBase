@@ -15,7 +15,8 @@ float WaveShape(Wave wave, double phase, float width);
 // behind, since smoothing a jump also changes the sample before it.
 class Oscillator {
  public:
-  void Reset();
+  // Starts `phase` of the way through a cycle, [0, 1).
+  void Reset(double phase = 0.0);
   // Moves on by `increment` of a cycle, up to half, with the pulse now `width`.
   float Next(Wave wave, float increment, float width);
 

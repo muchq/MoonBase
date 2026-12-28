@@ -23,6 +23,7 @@ audio::Envelope::Settings Settings(const Contour& contour) {
 
 Controls::Values Targets(const Patch& patch) {
   return {.tune = patch.tune_semitones,
+          .detune = patch.detune_cents,
           .width = patch.pulse_width,
           .first_level = patch.first_level,
           .interval = patch.interval_semitones,
@@ -47,7 +48,7 @@ void Controls::Snap(const Patch& patch) {
 void Controls::Follow(const Patch& patch, float coefficient) {
   const Values to = Targets(patch);
   for (float Values::*value :
-       {&Values::tune, &Values::width, &Values::first_level, &Values::interval,
+       {&Values::tune, &Values::detune, &Values::width, &Values::first_level, &Values::interval,
         &Values::second_level, &Values::cutoff_log2, &Values::resonance, &Values::key_track,
         &Values::drive_gain, &Values::level, &Values::spread, &Values::stereo, &Values::velocity})
     now.*value += coefficient * (to.*value - now.*value);
@@ -57,7 +58,7 @@ void Controls::Follow(const Patch& patch, float coefficient) {
 void Voice::Start(int note, float velocity, float from, float place) {
   if (idle()) {
     first_.Reset();
-    second_.Reset();
+    second_.Reset(true);
     first_filter_.Reset();
     second_filter_.Reset();
     drive_.Reset();
@@ -116,11 +117,14 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
   const auto filtered = [&](audio::Filter& filter, float in) {
     return filter.Process(in, settings, sample_rate, smoothing);
   };
-  const float first = filtered(first_filter_, share(now.first_level, &Depths::first_level) *
-                                                  first_.Next(patch.wave, increment(note), width));
-  const float second = filtered(
-      second_filter_, share(now.second_level, &Depths::second_level) *
-                          second_.Next(patch.second_wave, increment(note + interval), width));
+  const auto play = [&](audio::Unison& oscillator, Wave wave, float pitch) {
+    return oscillator.Next(wave, increment(pitch), width, patch.unison, now.detune, smoothing);
+  };
+  const float first = filtered(
+      first_filter_, share(now.first_level, &Depths::first_level) * play(first_, patch.wave, note));
+  const float second =
+      filtered(second_filter_, share(now.second_level, &Depths::second_level) *
+                                   play(second_, patch.second_wave, note + interval));
 
   const float softened = 1.0f - now.velocity * (1.0f - gain_.Next(velocity_, smoothing));
   const float gain =

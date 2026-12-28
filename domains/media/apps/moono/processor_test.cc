@@ -103,7 +103,7 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
     ids.add(dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID());
   EXPECT_EQ(
       ids.joinIntoString(" "),
-      "wave tune width sub_shape sub_octave sub_level glide glide_mode "
+      "wave tune unison detune width sub_shape sub_octave sub_level glide glide_mode "
       "filter_type filter_slope cutoff resonance filter_key_track filter_drive rate shape sync "
       "attack decay sustain release attack_2 decay_2 sustain_2 release_2 retrigger level "
       "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level lfo_sub_level "
@@ -119,13 +119,14 @@ TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
     const bool later = id.contains("sub_") || id == "glide_mode";
-    const int version = id.contains("_2")          ? 7
-                        : id == "retrigger"        ? 6
-                        : id == "sync"             ? 5
-                        : id.startsWith("filter_") ? 4
-                        : id == "shape"            ? 3
-                        : later                    ? 2
-                                                   : 1;
+    const int version = id == "unison" || id == "detune" ? 8
+                        : id.contains("_2")              ? 7
+                        : id == "retrigger"              ? 6
+                        : id == "sync"                   ? 5
+                        : id.startsWith("filter_")       ? 4
+                        : id == "shape"                  ? 3
+                        : later                          ? 2
+                                                         : 1;
     EXPECT_EQ(parameter->getVersionHint(), version) << id;
   }
 }
@@ -148,6 +149,8 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
                          "filter_key_track",
                          "filter_drive",
                          "retrigger",
+                         "unison",
+                         "detune",
                          "attack_2",
                          "decay_2",
                          "sustain_2",
@@ -174,6 +177,7 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   EXPECT_EQ(Parameter("shape").getCurrentValueAsText(), "Triangle");
   EXPECT_EQ(Parameter("sync").getCurrentValueAsText(), "Off");
   EXPECT_EQ(Parameter("retrigger").getCurrentValueAsText(), "Off");
+  EXPECT_EQ(Parameter("unison").getCurrentValueAsText(), "Off");
   EXPECT_EQ(Parameter("filter_type").getCurrentValueAsText(), "Low-pass");
   EXPECT_EQ(Parameter("filter_slope").getCurrentValueAsText(), "12 dB/oct");
   EXPECT_EQ(Parameter("filter_key_track").getCurrentValueAsText(), "0%");
@@ -231,6 +235,8 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   set(id::kKeyTrack, 0.45f);
   set(id::kDrive, 9);
   set(id::kTune, -5);
+  set(id::kUnison, 4);
+  set(id::kDetune, 33);
   set(id::kWidth, 0.8f);
   set(id::kRate, 4);
   set(id::kShape, 4);
@@ -261,6 +267,8 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   EXPECT_NEAR(patch.key_track, 0.45f, 1e-3f);
   EXPECT_NEAR(patch.drive_db, 9, 1e-3f);
   EXPECT_NEAR(patch.tune_semitones, -5, 1e-3f);
+  EXPECT_EQ(patch.unison, 5);
+  EXPECT_NEAR(patch.detune_cents, 33, 1e-3f);
   EXPECT_NEAR(patch.pulse_width, 0.8f, 1e-3f);
   EXPECT_NEAR(patch.lfo_hz, 4, 1e-3f);
   EXPECT_EQ(patch.lfo_shape, LfoShape::kRandom);
@@ -309,6 +317,9 @@ TEST_F(ProcessorTest, ValuesReadInTheirUnits) {
   for (int i = 0; i < 3; ++i)
     EXPECT_EQ(reads("filter_slope", static_cast<float>(i)),
               (std::array{"12 dB/oct", "24 dB/oct", "48 dB/oct"}[static_cast<size_t>(i)]));
+  EXPECT_EQ(reads("unison", 0), "Off");
+  EXPECT_EQ(reads("unison", 6), "7");
+  EXPECT_EQ(reads("detune", 12.5f), "12.5 ct");
   EXPECT_EQ(reads("sub_octave", 1), "-2 oct");
   EXPECT_EQ(reads("sub_level", 0.4f), "40%");
   EXPECT_EQ(reads("glide_mode", 1), "Always");

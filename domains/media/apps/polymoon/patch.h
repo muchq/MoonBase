@@ -47,6 +47,8 @@ struct Patch {
   Wave wave = Wave::kSaw;
   float tune_semitones = 0.0f;  // Of both oscillators.
   float pulse_width = 0.7f;     // Of both. The high part of the cycle, 0.5..0.95.
+  int unison = 1;               // Copies of each, up to Unison::kMost.
+  float detune_cents = 15.0f;   // How far the outermost are from the note, each way.
   float first_level = 1.0f;     // 0..1
   Wave second_wave = Wave::kSaw;
   float interval_semitones = 0.08f;  // From the first oscillator to the second.
@@ -81,6 +83,8 @@ namespace id {
 inline constexpr char kWave[] = "wave";
 inline constexpr char kTune[] = "tune";
 inline constexpr char kWidth[] = "width";
+inline constexpr char kUnison[] = "unison";
+inline constexpr char kDetune[] = "detune";
 inline constexpr char kFirstLevel[] = "level_1";
 inline constexpr char kSecondWave[] = "wave_2";
 inline constexpr char kInterval[] = "interval";

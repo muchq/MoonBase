@@ -10,6 +10,7 @@
 #include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
 #include "domains/media/libs/audio/dsp/song.h"
+#include "domains/media/libs/audio/dsp/unison.h"
 #include "domains/media/libs/audio/routing/routing.h"
 
 // The synth engine: an oscillator and its sub, a filter and two envelopes. No
@@ -53,7 +54,7 @@ class Voice {
   float bend_semitones_ = 0.0f;
   float velocity_ = 0.0f;
 
-  audio::Oscillator oscillator_;
+  audio::Unison oscillator_;
   audio::Oscillator sub_;
   audio::Lfo lfo_;
   float last_ = 0.0f;       // What came out.
@@ -61,6 +62,7 @@ class Voice {
   float since_cut_ = 0.0f;  // In samples.
   bool snap_controls_ = true;
   audio::Smoothed tune_;
+  audio::Smoothed detune_;
   audio::Smoothed cutoff_log2_;
   audio::Smoothed resonance_;
   audio::Smoothed key_track_;
