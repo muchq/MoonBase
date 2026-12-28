@@ -281,6 +281,30 @@ TEST(LimiterTest, TheBypassIsWhatCameInAndOnlyLater) {
   for (size_t i = late; i < out.size(); ++i) ASSERT_EQ(out[i], in[i - late]) << i;
 }
 
+TEST(LimiterTest, ABypassSwitchedOnMidSongBecomesExact) {
+  const Sound in = Noise(24000, 0.5f);
+  Sound out = in;
+  Limiter limiter;
+  limiter.Prepare(kRate);
+  limiter.Process({.threshold_db = -20.0f}, out.data(), nullptr, 4800);
+  limiter.Process({.threshold_db = -20.0f, .bypassed = true}, out.data() + 4800, nullptr, 19200);
+  const auto late = static_cast<size_t>(limiter.latency());
+  for (size_t i = 9600; i < out.size(); ++i) ASSERT_EQ(out[i], in[i - late]) << i;
+}
+
+TEST(LimiterTest, AfterAResetItStartsAtTheNewSettings) {
+  const Settings before{.threshold_db = -20.0f}, after{.threshold_db = -2.0f, .ceiling_db = -4.0f};
+  const Sound in = Noise(2000, 0.1f);
+  Limiter limiter;
+  limiter.Prepare(kRate);
+  Sound out = in;
+  limiter.Process(before, out.data(), nullptr, 2000);
+  limiter.Reset();
+  out = in;
+  limiter.Process(after, out.data(), nullptr, 2000);
+  EXPECT_EQ(out, Limited(in, after));
+}
+
 // What moves is a level, so a jump in it would be a click on a steady tone.
 TEST(LimiterTest, NothingClicksWhenAControlMoves) {
   const Settings before{.threshold_db = -3.0f, .ceiling_db = -1.0f};

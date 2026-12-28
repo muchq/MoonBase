@@ -21,7 +21,8 @@ constexpr float kLasting = 2.0f;
 constexpr float kNoticing = 0.3f;  // How long that takes to count as lasting.
 constexpr float kWaiting = 0.05f;  // For the next peak. A 20 Hz tone has one every 25 ms.
 
-// To see between samples: how many are weighed up, and into how many steps.
+// To see between samples: how many are weighed up, and into how many steps. The
+// first step is the sample itself.
 constexpr size_t kTaps = 48;
 constexpr size_t kSteps = 16;
 using Weights = std::array<std::array<float, kSteps>, kTaps>;
@@ -94,11 +95,11 @@ void Limiter::Reset() {
   }
   now_ = first_ = count_ = 0;
   clock_ = 0;
-  last_peak_ = reduction_db_ = lasting_db_ = waited_ = 0.0f;
+  reduction_db_ = lasting_db_ = waited_ = 0.0f;
   fresh_ = true;
 }
 
-float Limiter::Between() const {
+float Limiter::Peak() const {
   const Weights& weights = SincWeights();
   float peak = 0.0f;
   for (size_t s = 0; s < sides_used_; ++s) {
@@ -161,30 +162,24 @@ Levels Limiter::Process(const Settings& settings, float* left, float* right, int
   for (int n = 0; n < samples; ++n) {
     now_ = now_ + 1 == size_ ? 0 : now_ + 1;
     const float raise = drive_.Next(drive, smoothing_);
-    float peak = 0.0f;
     for (size_t s = 0; s < sides_used_; ++s) {
       const float in = sounds[s][n];
       Side& side = sides_[s];
       side.dry[now_] = std::isfinite(in) ? std::clamp(in, -kLargest, kLargest) : 0.0f;
       side.driven[now_] = side.driven[now_ + size_] = raise * side.dry[now_];
-      peak = std::max(peak, std::abs(side.driven[now_ + size_ - kTaps / 2]));
     }
-    // A sample answers for the wave on both sides of it.
-    const float between = Between();
-    peak = std::max({peak, last_peak_, between});
-    last_peak_ = between;
+    const float peak = Peak();
     const float over_db = peak > 0.9f ? 20.0f * std::log10(peak) + kRoomDb : 0.0f;
     const float down_db = Follow(Hold(std::max(over_db, 0.0f)), settings);
     const double gain =
         means_[1].Next(means_[0].Next(down_db > 0.0f ? static_cast<double>(Gain(-down_db)) : 1.0));
 
     const float top = ceiling_.Next(ceiling, smoothing_);
-    float heard = wet_.Next(wet, smoothing_);
-    if (settings.bypassed && heard < 1e-4f) wet_.Snap(heard = 0.0f);
+    const float heard = wet_.Next(wet, smoothing_);
     for (size_t s = 0; s < sides_used_; ++s) {
       const float dry = sides_[s].dry[(now_ + size_ - late) % size_];
       const float limited = sides_[s].driven[now_ + size_ - late] * top * static_cast<float>(gain);
-      const float out = heard == 0.0f ? dry : dry + heard * (limited - dry);
+      const float out = dry + heard * (limited - dry);
       sounds[s][n] = out;
       levels.out = std::max(levels.out, std::abs(out));
     }

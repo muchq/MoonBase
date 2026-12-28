@@ -43,8 +43,9 @@ class Limiter {
     std::vector<float> driven;  // Raised.
   };
 
-  // The peak, either side of the wave's last stretch that can be worked out.
-  float Between() const;
+  // The highest that either side goes from the last sample with enough after it to
+  // tell, up to the next.
+  float Peak() const;
   // The largest demand still ahead of the sample about to come out.
   float Hold(float demand_db);
   // How far down to be, given that.
@@ -71,7 +72,6 @@ class Limiter {
   size_t first_ = 0;
   size_t count_ = 0;
   unsigned long long clock_ = 0;
-  float last_peak_ = 0.0f;
 
   float reduction_db_ = 0.0f;
   float lasting_db_ = 0.0f;  // What of it is not from passing peaks.
