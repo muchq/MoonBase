@@ -74,6 +74,29 @@ TEST_F(SceneTest, DraggingAMoonSetsItsLevelAndTheSkyIsLeftAlone) {
   EXPECT_EQ(Value("level_2"), others);
 }
 
+// So that it records the drag as one move.
+TEST_F(SceneTest, AHostHearsADragBeginAndEnd) {
+  struct Listener final : juce::AudioProcessorParameter::Listener {
+    void parameterValueChanged(int, float) override {}
+    void parameterGestureChanged(int, bool starting) override { heard.push_back(starting); }
+    std::vector<bool> heard;
+  } listener;
+  Parameter("level_1").addListener(&listener);
+  Parameter("algorithm").setValueNotifyingHost(1.0f);
+  const auto at = Mouse(scene, Middle().translated(0.0f, -1.5f * 44.0f));
+  scene.mouseDown(at);
+  scene.mouseUp(at);
+  Parameter("level_1").removeListener(&listener);
+  EXPECT_EQ(listener.heard, (std::vector<bool>{true, false}));
+}
+
+TEST_F(SceneTest, FeedbackShowsBeforeTheFourthIsTurnedUp) {
+  Parameter("level_4").setValueNotifyingHost(0.0f);
+  const auto before = Picture(scene);
+  Parameter("feedback").setValueNotifyingHost(0.5f);
+  EXPECT_FALSE(Same(Picture(scene), before));
+}
+
 TEST_F(SceneTest, AMoonShinesWhileItsEnvelopeIsOpen) {
   const auto dark = Picture(scene);
   plugin->prepareToPlay(48000, 512);
