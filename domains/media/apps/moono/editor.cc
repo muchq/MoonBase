@@ -63,11 +63,13 @@ class Editor final : private HoldsArt, public audio::Editor {
                        {Response(FilterType::kLowPass), Response(FilterType::kHighPass),
                         Response(FilterType::kBandPass), Response(FilterType::kNotch)}));
 
+    auto envelope = Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease});
+    envelope.push_back(Pick(id::kRetrigger, Picker::kNumber, {Words("Off"), Words("On")}));
+
     AddRow(Titled("Oscillator", std::move(oscillator)), Titled("Sub", std::move(sub)),
            Titled("Glide", std::move(glide)),
            Moving(kLfo.index, Swings(id::kShape, id::kSync, id::kRate)));
-    AddRow(Titled("Filter", std::move(filter)),
-           Moving(kEnvelope.index, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease})),
+    AddRow(Titled("Filter", std::move(filter)), Moving(kEnvelope.index, std::move(envelope)),
            Titled("Output", Knobs({id::kLevel})));
     wave_.sendInitialUpdate();
     Finish(*scene_);

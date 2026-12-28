@@ -22,7 +22,8 @@ class Voice {
  public:
   void Prepare(float sample_rate);
   // With `glide`, slides from the last note even if its key is up.
-  void NoteOn(int note, float velocity, bool glide = false);
+  // With `retrigger`, starts as if from silence, whatever still sounds.
+  void NoteOn(int note, float velocity, bool glide = false, bool retrigger = false);
   void NoteOff(int note);
   void ReleaseAll();
   void Silence();
@@ -53,6 +54,9 @@ class Voice {
   audio::Oscillator oscillator_;
   audio::Oscillator sub_;
   audio::Lfo lfo_;
+  float last_ = 0.0f;       // What came out.
+  float cut_ = 0.0f;        // And when a new note cut it off.
+  float since_cut_ = 0.0f;  // In samples.
   bool snap_controls_ = true;
   audio::Smoothed tune_;
   audio::Smoothed cutoff_log2_;

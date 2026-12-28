@@ -58,6 +58,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Float(id::kSustain, "Sustain", {0.0f, 1.0f, 0.5f}, initial.sustain, audio::kPercent),
       audio::Float(id::kRelease, "Release", {0.005f, 5.0f, 0.4f}, initial.release_s,
                    audio::kSeconds),
+      audio::Choice(id::kRetrigger, "Retrigger", {"Off", "On"}, initial.retrigger, 6),
       audio::Float(id::kLevel, "Level", {audio::kSilentDb, 0.0f, -12.0f},
                    juce::Decibels::gainToDecibels(initial.level), audio::kDecibels),
   };
@@ -70,6 +71,7 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
       sub_shape_(state.getRawParameterValue(id::kSubShape)),
       sub_octave_(state.getRawParameterValue(id::kSubOctave)),
       glide_mode_(state.getRawParameterValue(id::kGlideMode)),
+      retrigger_(state.getRawParameterValue(id::kRetrigger)),
       filter_type_(state.getRawParameterValue(id::kFilterType)),
       filter_slope_(state.getRawParameterValue(id::kFilterSlope)),
       shape_(state.getRawParameterValue(id::kShape)),
@@ -98,6 +100,7 @@ Patch PatchReader::Read() const {
               .glide_always = choice(glide_mode_) == 1,
               .filter_type = static_cast<FilterType>(choice(filter_type_)),
               .filter_slope = static_cast<FilterSlope>(choice(filter_slope_)),
+              .retrigger = choice(retrigger_) == 1,
               .level = juce::Decibels::decibelsToGain(level_->load(), audio::kSilentDb),
               .lfo_shape = static_cast<LfoShape>(choice(shape_)),
               .lfo_sync = choice(sync_)};

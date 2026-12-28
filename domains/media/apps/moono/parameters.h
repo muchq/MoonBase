@@ -29,6 +29,7 @@ class PatchReader {
   Value sub_shape_;
   Value sub_octave_;
   Value glide_mode_;
+  Value retrigger_;
   Value filter_type_;
   Value filter_slope_;
   Value shape_;

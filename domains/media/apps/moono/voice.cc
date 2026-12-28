@@ -20,7 +20,7 @@ void Voice::GlideTo(int note) {
   pitch_ = pitch;
 }
 
-void Voice::NoteOn(int note, float velocity, bool glide) {
+void Voice::NoteOn(int note, float velocity, bool glide, bool retrigger) {
   NoteOff(note);
   const bool legato = !held_.empty();
   held_.Press(note);
@@ -28,8 +28,11 @@ void Voice::NoteOn(int note, float velocity, bool glide) {
   velocity_ = velocity;
   if (!legato && !(glide && pitched_)) glide_ = 0.0f;
   pitched_ = true;
-  if (legato) return;
-  if (idle()) {
+  if (legato && !retrigger) return;
+  if (idle() || retrigger) {
+    cut_ = last_;
+    since_cut_ = 0.0f;
+    envelope_.Reset();
     oscillator_.Reset();
     sub_.Reset();
     filter_.Reset();
@@ -56,12 +59,13 @@ void Voice::ReleaseAll() {
 void Voice::Silence() {
   held_.Clear();
   pitched_ = false;
+  last_ = cut_ = 0.0f;
   envelope_.Reset();
 }
 
 float Voice::Next(const Patch& patch) {
   float lfo = lfo_.Next(patch.lfo_shape, patch.lfo_hz, sample_rate_, smoothing_);
-  if (idle()) return 0.0f;
+  if (idle()) return last_ = 0.0f;
 
   const float cutoff_log2 = std::log2(patch.cutoff_hz);
   const float drive_gain = std::pow(10.0f, patch.drive_db / 20.0f);
@@ -114,8 +118,12 @@ float Voice::Next(const Patch& patch) {
   const float loudness = std::min(
       gain_.Next(gain, smoothing_) * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
   // This also bounds the resonant peak, which can reach 20 dB.
-  return drive_.Next(filtered, drive_gain_.Next(drive_gain, smoothing_), sample_rate_) * envelope *
-         loudness;
+  const float out = drive_.Next(filtered, drive_gain_.Next(drive_gain, smoothing_), sample_rate_) *
+                    envelope * loudness;
+  // Over in 2 ms, so that what was cut off doesn't click, and changes no more than that.
+  const float left = std::max(1.0f - since_cut_ / (0.002f * sample_rate_), 0.0f);
+  since_cut_ += 1.0f;
+  return last_ = std::clamp(out + cut_ * left, -1.0f, 1.0f);
 }
 
 }  // namespace moono

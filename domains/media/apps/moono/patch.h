@@ -49,7 +49,8 @@ struct Patch {
   float decay_s = 0.3f;
   float sustain = 0.6f;  // 0..1
   float release_s = 0.2f;
-  float level = 0.5f;  // Linear gain, 0..1.
+  bool retrigger = false;  // Whether every key pressed starts the sound afresh.
+  float level = 0.5f;      // Linear gain, 0..1.
   float lfo_hz = 0.6f;
   LfoShape lfo_shape = LfoShape::kTriangle;
   int lfo_sync = 0;  // Which of kNoteLengths it lasts, or 0 for lfo_hz.
@@ -81,6 +82,7 @@ inline constexpr char kAttack[] = "attack";
 inline constexpr char kDecay[] = "decay";
 inline constexpr char kSustain[] = "sustain";
 inline constexpr char kRelease[] = "release";
+inline constexpr char kRetrigger[] = "retrigger";
 inline constexpr char kLevel[] = "level";
 inline constexpr char kRate[] = "rate";
 inline constexpr char kShape[] = "shape";
