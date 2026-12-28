@@ -12,7 +12,7 @@ synth_plugin(
 
 Once `main` is green, `release-plugins.yml` finds versions with no tag, such as
 `moono-v1.0.0`. It signs, notarizes and checks a package for each, then publishes it as
-a GitHub release. A plug-in that declares no version is never released,
+a beta. A plug-in that declares no version is never released,
 and its builds say 0.0.1.
 
 The tag comes last. If a release fails, fix the cause and re-run the failed jobs, or let
@@ -20,6 +20,23 @@ the next green `main` try again.
 
 The package installs the VST3 and the Audio Unit in the player's own
 `~/Library/Audio/Plug-Ins`, which needs no password.
+
+## Beta and stable
+
+Every release starts as a beta, which is a GitHub pre-release. To make it stable:
+
+1. Download the package in a browser, install it, and play a note in a DAW.
+2. Promote it:
+
+   ```sh
+   gh release edit moono-v1.0.0 --repo muchq/MoonBase --prerelease=false
+   ```
+
+That changes no files, so what was tried is what everyone gets. If a beta is bad, leave it
+and release a higher version.
+
+The Mac app ([#2039](https://github.com/muchq/MoonBase/issues/2039)) will offer both: stable has
+the newest promoted version, and beta has the newest of all.
 
 ## Before the first release
 
@@ -142,5 +159,3 @@ bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_
 scripts/plugin-package build bazel-bin/domains/media/apps/moono/Moono_macos /tmp/out
 scripts/plugin-package try /tmp/out/Moono-*.pkg
 ```
-
-Still by hand: download a release in a browser, install it, and play a note in a DAW.

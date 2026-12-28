@@ -171,7 +171,8 @@ jobs:
       - name: Install, and validate the Audio Unit
         run: scripts/plugin-package try "$PACKAGE"
 
-      - name: Publish
+      # RELEASE.md says how a beta becomes stable.
+      - name: Publish to beta
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NAME: ${{ matrix.plugin.name }}
@@ -179,6 +180,6 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           (cd out && shasum -a 256 ./*.pkg > "$(basename "$PACKAGE").sha256")
-          gh release create "$TAG" --target "$SHA" --title "$NAME ${TAG##*-v}" \
+          gh release create "$TAG" --prerelease --target "$SHA" --title "$NAME ${TAG##*-v}" \
             --notes "For macOS 26 or later on Apple silicon. Installs the VST3 and the Audio Unit for you alone, without a password. Restart your DAW to load it." \
             "$PACKAGE" "$PACKAGE.sha256"
