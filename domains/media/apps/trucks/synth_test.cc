@@ -560,6 +560,64 @@ TEST_F(SynthTest, LengthAllowsForACutoffThatIsTunedDown) {
   }
 }
 
+// A knob takes a moment to get where it is put, and what it was doing until then is heard.
+TEST_F(SynthTest, WhatRemainsAllowsForKnobsStillOnTheirWay) {
+  Alone(kBoom);
+  patch.levels[kBoom] = patch.level = patch.shell_mix = 1.0f;
+  patch.contours[kBoom] = {.decay_s = 0.002f};
+  patch.boom_hz = patch.shell_hz = 200.0f;
+  patch.drop_semitones = 0.0f;
+  patch.ring_s = 3.0f;
+  const Patch shell = patch;
+  Alone(kNoise);
+  patch.levels[kNoise] = 1.0f;
+  patch.shell_mix = 0.0f;
+  patch.contours[kNoise] = {.decay_s = 0.1f};
+  patch.filters[kNoise] = {audio::FilterType::kLowPass, audio::FilterSlope::k12, 40.0f, 1.0f};
+  const Patch filter = patch;
+
+  const auto over = [&](const char* what, const Patch& from, auto change) {
+    patch = from;
+    Hit(0.1f);
+    change();
+    Play(256.0f / kRate);
+    const float left = synth.Remaining(patch);
+    EXPECT_LT(left, 0.6f) << what;
+    EXPECT_GT(Peak(Play(left).left), 1e-3f) << what;
+    EXPECT_LT(Peak(Play(0.2f).left), 1e-3f) << what << " " << left;
+    synth.Silence();
+  };
+  over("mix", shell, [&] { patch.shell_mix = 0.0f; });
+  over("ring", shell, [&] { patch.ring_s = 0.05f; });
+  Patch driven = shell;
+  driven.drive_db = kDeepestDrive;
+  over("driven mix", driven, [&] { patch.shell_mix = patch.drive_db = 0.0f; });
+  Patch moved = shell;
+  moved.shell_mix = 0.0f;
+  moved.by_velocity.shell_mix = 1.0f;
+  over("depth", moved, [&] { patch.by_velocity.shell_mix = 0.0f; });
+  over("cutoff", filter, [&] { patch.filters[kNoise].cutoff_hz = 20000.0f; });
+  over("resonance", filter, [&] { patch.filters[kNoise].resonance = 0.0f; });
+}
+
+TEST_F(SynthTest, ALevelTurnedDownLeavesItsFilterToRingOut) {
+  Alone(kNoise);
+  patch.levels[kNoise] = patch.level = 1.0f;
+  patch.shell_mix = patch.drive_db = 0.0f;
+  patch.contours[kNoise] = {.decay_s = 0.02f};
+  patch.filters[kNoise] = {audio::FilterType::kLowPass, audio::FilterSlope::k12, 60.0f, 1.0f};
+  Hit(0.05f);
+  const auto kept = Play(0.6f).left;
+  synth.Silence();
+  Hit(0.05f);
+  patch.levels[kNoise] = 0.0f;
+  const float left = synth.Remaining(patch);
+  const auto turned_down = Play(0.6f).left;
+  ASSERT_GT(Peak(kept), 0.01f);
+  for (size_t i = 0; i < kept.size(); ++i) ASSERT_NEAR(turned_down[i], kept[i], 1e-3f) << i;
+  EXPECT_LT(Peak(Part(turned_down, left, 0.6f)), 1e-3f) << left;
+}
+
 TEST_F(SynthTest, AFlurryOfEverythingStaysInRange) {
   patch.levels = {1.0f, 1.0f, 1.0f};
   patch.level = 1.0f;

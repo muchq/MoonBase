@@ -19,6 +19,9 @@ constexpr float kDropCurve = 0.6f;
 constexpr float kChoked = 0.008f;  // How long a hit takes to stop.
 constexpr float kLongestRing = 20.0f;
 constexpr float kBuildsUpDb = 45.0f;
+// How long a knob takes to get 120 dB closer to where it is put. What it was doing may have
+// been that much louder than what is left.
+constexpr float kSettles = 0.06f;
 constexpr float kFaint = 1e-4f;  // Where one has rung out.
 constexpr float kNothing = 1e-6f;
 constexpr float kFaintAfter = 0.02f;
@@ -92,13 +95,14 @@ bool Rings(const Patch& patch) {
   return patch.shell_mix > 0.0f || Moved(patch, &Depths::shell_mix);
 }
 
-// How long the filters and the shell take to die away after a hit on `note`, at the most.
-float Ringing(const Patch& patch, int note) {
+// How long the shell and the filters of the `heard` layers take to die away after a hit on
+// `note`, at the most.
+float Ringing(const Patch& patch, int note, const std::array<bool, kLayers>& heard) {
   const float lower = Reach(patch, &Depths::tune_semitones, -1.0f) + kWheel - patch.tune_semitones -
                       patch.key_track * (static_cast<float>(note) - kRoot);
   float ring = 0.0f;
   for (size_t i = 0; i < kFiltered; ++i) {
-    if (!Heard(patch, i)) continue;
+    if (!heard[i]) continue;
     const auto& [type, slope, cutoff_hz, resonance] = patch.filters[i];
     const float peak = std::min(resonance + Reach(patch, kResonanceDepths[i]), 1.0f);
     const float octaves = Reach(patch, kCutoffDepths[i], -1.0f) + lower / 12.0f;
@@ -109,7 +113,7 @@ float Ringing(const Patch& patch, int note) {
     ring += std::min(patch.ring_s * std::exp2(Reach(patch, &Depths::ring_octaves)), kLongestRing);
   // Drive brings up what is quiet, as does a boom at the shell's pitch, which builds up in it.
   float over_db = std::min(patch.drive_db + Reach(patch, &Depths::drive_db), kDeepestDrive);
-  if (Heard(patch, kBoom) && Rings(patch)) over_db += kBuildsUpDb;
+  if (heard[kBoom] && Rings(patch)) over_db += kBuildsUpDb;
   return ring * (1.0f + over_db / 60.0f);
 }
 
@@ -121,13 +125,23 @@ bool Heard(const Patch& patch, size_t layer) {
 
 float Length(const Patch& patch) {
   float longest = 0.0f;
+  std::array<bool, kLayers> heard{};
   for (size_t i = 0; i < kLayers; ++i) {
-    if (!Heard(patch, i)) continue;
+    heard[i] = Heard(patch, i);
+    if (!heard[i]) continue;
     Contour contour = patch.contours[i];
     contour.decay_s *= std::exp2(Reach(patch, kDecayDepths[i]));
     longest = std::max(longest, Length(contour));
   }
-  return longest > 0.0f ? longest + Ringing(patch, 0) : 0.0f;  // On the lowest key.
+  return longest > 0.0f ? longest + Ringing(patch, 0, heard) : 0.0f;  // On the lowest key.
+}
+
+std::array<bool, kLayers> Voice::Sounding(const Patch& patch) const {
+  std::array<bool, kLayers> sounding{};
+  for (size_t i = 0; i < kLayers; ++i)
+    sounding[i] =
+        Heard(patch, i) || !bursts_[i].idle() || (i < kFiltered && filtered_[i] > kNothing);
+  return sounding;
 }
 
 float Voice::Remaining(const Patch& patch) const {
@@ -135,7 +149,7 @@ float Voice::Remaining(const Patch& patch) const {
   float longest = 0.0f;
   for (size_t i = 0; i < kLayers; ++i)
     longest = std::max(longest, bursts_[i].Remaining(std::exp2(Reach(patch, kDecayDepths[i]))));
-  return longest + Ringing(patch, note_);
+  return kSettles + longest + Ringing(patch, note_, Sounding(patch));
 }
 
 float Synth::Remaining(const Patch& patch) {
@@ -188,6 +202,7 @@ void Voice::Strike(const Patch& patch, audio::Lfo& lfo, Random& random) {
     cluster_.Scatter(random);
     phase_ = 0.0;
     sides_ = {};
+    filtered_ = {};
     wide_ = false;
     open_ = 1.0f;
   }
@@ -198,7 +213,6 @@ void Voice::Strike(const Patch& patch, audio::Lfo& lfo, Random& random) {
   material_ = patch.material;
   choke_ = patch.choke;
   seconds_ = loud_ = since_ = 0.0f;
-  filtered_ = {};
   struck_ = fresh_ = false;
 }
 
@@ -219,7 +233,7 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, audio::Lfo& lfo,
 
   if (left == every) now_ = to_;
   if (struck || left == every) {
-    for (size_t i = 0; i < kLayers; ++i) heard_[i] = Heard(patch, i);
+    heard_ = Sounding(patch);
     rings_ = Rings(patch);
     to_ = Aim(controls, levels, bend_semitones, sample_rate);
     if (struck && fresh) now_ = to_;

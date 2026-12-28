@@ -101,6 +101,8 @@ class Voice {
     audio::Saturator drive;
   };
   void Strike(const Patch& patch, audio::Lfo& lfo, Random& random);
+  // The layers that can be heard, or whose filters still ring from when they could.
+  std::array<bool, kLayers> Sounding(const Patch& patch) const;
   Moves Aim(const Controls& controls, const Levels& levels, float bend_semitones,
             float sample_rate) const;
 

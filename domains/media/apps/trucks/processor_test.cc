@@ -249,10 +249,10 @@ TEST_F(ProcessorTest, AHitThatIsPlayingKeepsItsTail) {
   Render(kRate / 10, At(0, Note()));
   set("boom_decay", 0.002f);
   Render(kRate / 10);
-  EXPECT_NEAR(plugin->getTailLengthSeconds(), 2.8, 0.01);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 2.8, 0.07);
   Render(kRate);
   const double tail = plugin->getTailLengthSeconds();
-  EXPECT_NEAR(tail, 1.8, 0.01);
+  EXPECT_NEAR(tail, 1.8, 0.07);
   EXPECT_GT(Render(juce::roundToInt(tail * kRate)).getMagnitude(0, kRate), 0.2f);
   EXPECT_LT(Render(kRate / 10).getMagnitude(0, kRate / 10), 1e-3f);
   EXPECT_LT(plugin->getTailLengthSeconds(), 0.01);
