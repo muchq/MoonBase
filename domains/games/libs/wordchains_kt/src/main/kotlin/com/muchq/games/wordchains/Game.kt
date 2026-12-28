@@ -5,10 +5,11 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Plays the solo modes. Each move replaces [state], and [stats] when a puzzle
- * or sprint ends; the app shows the one and saves the other.
+ * or sprint ends; the app shows the one and saves the other. Not thread-safe:
+ * call it from one thread.
  *
  * [elapsed] must keep counting while the phone sleeps, or sleep buys a sprint
- * time: on Android, SystemClock.elapsedRealtime(), not TimeSource.Monotonic.
+ * time: on Android, SystemClock.elapsedRealtime().milliseconds, not TimeSource.Monotonic.
  */
 class Game(
     val generator: PuzzleGenerator,
@@ -89,9 +90,10 @@ class Game(
         state = game.copy(chain = game.chain.dropLast(1), lastResult = null)
     }
 
-    /** For when the player edits the word the message is about. */
+    /** For when the player edits the word the message is about. "Time's up" is about none, and stays. */
     fun clearFeedback() {
-        state = state?.copy(lastResult = null)
+        val game = state?.takeIf { it.lastResult != InputResult.TIME_UP } ?: return
+        state = game.copy(lastResult = null)
     }
 
     /** Passes over a sprint's puzzle for the next one, at a cost. */
@@ -140,8 +142,6 @@ class Game(
         val previous = stats.bestSprint(difficulty)
         stats = stats.sprinted(difficulty, sprint.score)
         val summary = SprintSummary(
-            solved = sprint.chains.size,
-            score = sprint.score,
             best = stats.bestSprint(difficulty),
             isNewBest = sprint.score > previous,
         )

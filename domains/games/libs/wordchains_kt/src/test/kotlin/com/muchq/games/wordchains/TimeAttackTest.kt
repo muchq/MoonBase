@@ -61,7 +61,7 @@ class TimeAttackTest {
         assertThat(now.isComplete).isFalse()
         tickAt(120.0)
         assertThat(sprint.secondsLeft).isZero()
-        assertThat(sprint.summary).isEqualTo(SprintSummary(solved = 0, score = 0, best = 0, isNewBest = false))
+        assertThat(sprint.summary).isEqualTo(SprintSummary(best = 0, isNewBest = false))
         assertThat(now.feedback).isEqualTo("Time's up")
     }
 
@@ -80,7 +80,8 @@ class TimeAttackTest {
         at(120.0)
         assertThat(game.submit("dog")).isEqualTo(TIME_UP)
         assertThat(now.chain).containsExactly("cat", "cot", "cog")
-        assertThat(sprint.summary!!.solved).isZero()
+        assertThat(sprint.summary).isNotNull()
+        assertThat(sprint.chains).isEmpty()
         assertThat(game.stats).isEqualTo(SoloStats())
     }
 
@@ -91,7 +92,7 @@ class TimeAttackTest {
         at(119.999)
         assertThat(game.submit("dog")).isEqualTo(REACHED_TARGET)
         tickAt(120.0)
-        assertThat(sprint.summary).isEqualTo(SprintSummary(solved = 1, score = 150, best = 150, isNewBest = true))
+        assertThat(sprint.summary).isEqualTo(SprintSummary(best = 150, isNewBest = true))
     }
 
     @Test
@@ -99,6 +100,8 @@ class TimeAttackTest {
         sprint()
         game.submit("cot")
         tickAt(120.0)
+        game.clearFeedback()
+        assertThat(now.feedback).isEqualTo("Time's up")
         val before = game.state
         assertThat(now.isComplete).isTrue()
         assertThat(now.result).isNull()
@@ -144,7 +147,8 @@ class TimeAttackTest {
         game.solve()
         tickAt(121.0)
         assertThat(now.isSolved).isTrue()
-        assertThat(sprint.summary!!.solved).isEqualTo(1)
+        assertThat(sprint.summary).isNotNull()
+        assertThat(sprint.chains).hasSize(1)
     }
 
     @Test
@@ -155,7 +159,8 @@ class TimeAttackTest {
         tickAt(1.0)
         assertThat(now.isSolved).isTrue()
         tickAt(120.0)
-        assertThat(sprint.summary!!.solved).isEqualTo(1)
+        assertThat(sprint.summary).isNotNull()
+        assertThat(sprint.chains).hasSize(1)
     }
 
     @Test
@@ -174,7 +179,19 @@ class TimeAttackTest {
         assertThat(sprint.score).isEqualTo(-100)
         assertThat(sprint.chains).isEmpty()
         tickAt(120.0)
-        assertThat(sprint.summary).isEqualTo(SprintSummary(solved = 0, score = -100, best = 0, isNewBest = false))
+        assertThat(sprint.summary).isEqualTo(SprintSummary(best = 0, isNewBest = false))
+    }
+
+    @Test
+    fun `a skip keeps the clock and the solves`() {
+        sprint()
+        game.solve()
+        tickAt(30.0)
+        val before = sprint
+        assertThat(game.skip()).isTrue()
+        assertThat(sprint).isEqualTo(before.copy(score = 100, skips = 1))
+        tickAt(120.0)
+        assertThat(sprint.summary).isNotNull()
     }
 
     @Test
@@ -192,7 +209,8 @@ class TimeAttackTest {
         sprint()
         at(120.0)
         assertThat(game.skip()).isFalse()
-        assertThat(sprint.summary!!.score).isZero()
+        assertThat(sprint.summary).isNotNull()
+        assertThat(sprint.score).isZero()
     }
 
     @Test
@@ -222,14 +240,22 @@ class TimeAttackTest {
         sprint()
         game.solve()
         tickAt(300.0)
-        assertThat(sprint.summary).isEqualTo(SprintSummary(solved = 1, score = 150, best = 150, isNewBest = false))
+        assertThat(sprint.summary).isEqualTo(SprintSummary(best = 150, isNewBest = false))
+
+        sprint()
+        game.solve()
+        tickAt(301.0)
+        game.solve()
+        tickAt(420.0)
+        assertThat(sprint.summary).isEqualTo(SprintSummary(best = 300, isNewBest = true))
+        assertThat(game.stats.bestSprints).isEqualTo(mapOf(EASY to 300))
     }
 
     @Test
     fun `a restart drops the old sprint without recording it`() {
         sprint()
+        assertThat(game.skip()).isTrue()
         game.solve()
-        game.skip()
         at(0.5)
         sprint()
         tickAt(1.0)

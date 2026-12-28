@@ -54,9 +54,8 @@ class GameTest {
         assertThat(game.state).isEqualTo(before)
     }
 
-    // Each word also breaks the rules after the one it is refused for.
     @Test
-    fun `a bad word is refused, in this order, and says why`() {
+    fun `a bad word is refused and says why`() {
         val game = quickPlay()
         for ((word, result, feedback) in listOf(
             Triple("zz", WRONG_LENGTH, "Must be 3 letters"),
@@ -71,6 +70,15 @@ class GameTest {
         }
         game.clearFeedback()
         assertThat(game.now.feedback).isEmpty()
+    }
+
+    @Test
+    fun `no word is used twice, however far back`() {
+        val game = quickPlay()
+        listOf("dat", "dot", "cot").forEach(game::submit)
+        assertThat(game.submit("cat")).isEqualTo(ALREADY_USED)
+        assertThat(game.submit("dat")).isEqualTo(ALREADY_USED)
+        assertThat(game.now.chain).containsExactly("cat", "dat", "dot", "cot")
     }
 
     @Test
@@ -190,6 +198,15 @@ class GameTest {
         assertThat(relaunched.startDaily(daily)).isFalse()
         assertThat(relaunched.state).isNull()
         assertThat(relaunched.startDaily(daily.copy(day = daily.day.plusDays(1)))).isTrue()
+    }
+
+    @Test
+    fun `solving one difficulty's daily leaves the day's others`() {
+        val game = Game(PuzzleGenerator(WordGraph(listOf("cat", "cot", "cog", "cold", "cord", "card")))) { Duration.ZERO }
+        assertThat(game.startDaily(daily)).isTrue()
+        game.solve()
+        assertThat(game.startDaily(daily)).isFalse()
+        assertThat(game.startDaily(daily.copy(difficulty = MEDIUM))).isTrue()
     }
 
     @Test

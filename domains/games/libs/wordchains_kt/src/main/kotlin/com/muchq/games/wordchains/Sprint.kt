@@ -38,4 +38,4 @@ data class Sprint(
 }
 
 /** [best] includes this sprint. */
-data class SprintSummary(val solved: Int, val score: Int, val best: Int, val isNewBest: Boolean)
+data class SprintSummary(val best: Int, val isNewBest: Boolean)
