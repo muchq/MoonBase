@@ -1,6 +1,7 @@
 #ifndef DOMAINS_MEDIA_LIBS_AUDIO_DSP_LFO_H
 #define DOMAINS_MEDIA_LIBS_AUDIO_DSP_LFO_H
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <random>
@@ -9,12 +10,28 @@
 
 namespace audio {
 
-// What the LFO does each cycle. Random is a sample and hold: a new level each time.
-enum class LfoShape : std::uint8_t { kTriangle, kSquare, kSawUp, kSawDown, kRandom };
+// What the LFO does each cycle. From kRandom on, no two cycles are the same.
+enum class LfoShape : std::uint8_t {
+  kTriangle,
+  kSquare,
+  kSawUp,
+  kSawDown,
+  kRandom,  // A sample and hold: a new level each time.
+  kSmooth,  // Glides from each of those to the next.
+  kPerlin,  // Perlin noise: it wanders, and never settles into steps.
+  kWalk,    // A new level that is never far from the last.
+  kCoin,    // All the way up or all the way down.
+};
+// As a player reads them, in order.
+inline constexpr std::array kLfoShapes{"Triangle", "Square",        "Saw Up",
+                                       "Saw Down", "Sample & Hold", "Smooth Random",
+                                       "Perlin",   "Walk",          "Coin Flip"};
 
 // Swings between -1 and 1.
 class Lfo {
  public:
+  Lfo();
+
   // The next sample. `smoothing` is how much of a jump to cover in each, so that
   // no shape clicks.
   float Next(LfoShape shape, float hz, float sample_rate, float smoothing);
@@ -32,13 +49,19 @@ class Lfo {
   float phase() const { return static_cast<float>(phase_); }
 
  private:
+  using Levels = std::array<float, 5>;
+
+  // The levels random holds in a cycle of the song, the three before it and the next.
+  static Levels SongsLevels(std::int64_t cycle);
+  static float Swing(LfoShape shape, float phase, const Levels& levels);
   float Draw();
+  void Advance();
 
   double phase_ = 0.0;      // A float loses time at slow rates.
   std::int64_t cycle_ = 0;  // Since the start of the song.
   std::optional<double> synced_hz_;
   std::minstd_rand random_{1'000'000'007};  // A small seed starts with small numbers.
-  float held_ = Draw();                     // What the random shape is at.
+  Levels levels_;                           // Of this cycle, and those round it.
   float last_ = 0.0f;                       // Where the shape was, jumps and all.
   float behind_ = 0.0f;                     // Left to cover since it jumped.
 };

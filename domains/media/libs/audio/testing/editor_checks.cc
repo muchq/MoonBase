@@ -98,6 +98,7 @@ TEST_F(EditorTest, ADropdownsPickIsOneGesture) {
     EXPECT_NE(Find<juce::Button>(id + " menu").onClick, nullptr) << id;
     Recorder recorder;
     auto& parameter = Parameter(id);
+    parameter.setValueNotifyingHost(0.0f);  // Not the last already.
     parameter.addListener(&recorder);
     Items(dropdown->Menu()).back().action();
     parameter.removeListener(&recorder);

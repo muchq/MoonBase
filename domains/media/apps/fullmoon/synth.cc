@@ -60,6 +60,11 @@ Controls::Values Targets(const Patch& patch) {
   to.gain = patch.level;
   to.spread = patch.spread;
   to.velocity = patch.velocity;
+  to.filtered = patch.filter == FilterChoice::kOff ? 0.0f : 1.0f;
+  to.cutoff_log2 = std::log2(patch.cutoff_hz);
+  to.resonance = patch.resonance;
+  to.drive_db = patch.drive_db;
+  to.key_track = patch.key_track;
   return to;
 }
 
@@ -82,6 +87,7 @@ void Controls::Follow(const Patch& patch, float coefficient) {
 void Voice::Start(int note, float velocity, float from, float place) {
   if (idle()) {
     operators_ = {};
+    filter_.Reset();
     fed_back_ = {};
     gain_.Snap(velocity);
     moving_.Snap(place);
@@ -102,9 +108,9 @@ void Voice::Release() {
 
 void Voice::Silence() { held_ = sounding_ = false; }
 
-Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float bend_semitones,
-                  float sample_rate, float smoothing) {
-  const auto moved = [&](float Depths::*depth) { return controls.depths.Of(depth, {lfo}); };
+Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& levels,
+                  float bend_semitones, float sample_rate, float smoothing) {
+  const auto moved = [&](float Depths::*depth) { return controls.depths.Of(depth, levels); };
   const auto share = [&](float knob, float Depths::*depth) {
     return std::clamp(knob + moved(depth), 0.0f, 1.0f);
   };
@@ -119,11 +125,13 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
   std::array<Reach, kOperators> reach;
   std::array<float, kOperators> out{};
   float sum = 0.0f;
+  float loudest = 0.0f;  // Of those that are heard.
   bool sounding = false;
   for (size_t i = kOperators; i-- > 0;) {
     Playing& op = operators_[i];
     levels_[i] = op.envelope.Next(Settings(patch.operators[i].contour), sample_rate);
-    const float increment = pitch * now.ratio[i];
+    const float ratio = now.ratio[i] + moved(kRatioDepths[i]) + moved(kFineDepths[i]);
+    const float increment = pitch * std::max(ratio, 0.0f);
     const float struck = levels_[i] * softened;
     const float loud = struck * Squared(share(now.level[i], kLevelDepths[i]));
 
@@ -183,9 +191,27 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
     // None is left by the time its pitch is past the top.
     out[i] = loud * wave * std::clamp(20.0f * (kTop - increment), 0.0f, 1.0f);
     sum += now.heard[i] * out[i];
+    loudest = std::max(loudest, std::min(1.0f, 4.0f * now.heard[i]) * levels_[i]);
     if (now.heard[i] > 1e-3f && !op.envelope.idle()) sounding = true;
   }
   if (!sounding) Silence();
+  if (now.filtered > 1e-4f) {
+    // The knob is where middle C's cutoff stands.
+    const float cutoff = std::exp2(now.cutoff_log2 + now.key_track * (note - 60.0f) / 12.0f +
+                                   moved(&Depths::cutoff_octaves));
+    const audio::LadderSettings settings{
+        .type = LadderOf(patch).type,
+        .slope = patch.slope,
+        .cutoff_hz = std::min(cutoff, 20000.0f),
+        .resonance = now.resonance + moved(&Depths::resonance),
+        .drive_db = std::clamp(now.drive_db + moved(&Depths::drive_db), 0.0f, kDeepestDrive)};
+    // It can sing by itself, so it closes as the note does.
+    const float open = std::min(1.0f, 4.0f * loudest);
+    sum =
+        std::lerp(sum, open * filter_.Process(sum, settings, sample_rate, smoothing), now.filtered);
+  } else {
+    filter_.Reset();
+  }
 
   const float gain = std::min(now.gain * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
   const float side = moving_.Next(place_, smoothing) *
@@ -206,25 +232,38 @@ void Synth::Silence() {
 }
 
 Frame Synth::Next(const Patch& patch) {
-  float lfo = lfo_.Next(patch.lfo_shape, patch.lfo_hz, sample_rate_, smoothing_);
+  Levels levels;
+  for (size_t i = 0; i < lfos_.size(); ++i)
+    levels[i] = lfos_[i].Next(patch.swings[i].shape, patch.swings[i].hz, sample_rate_, smoothing_);
   if (sounding() == 0) {
     quiet_ = true;
     return {};
   }
   if (quiet_) {  // Nobody hears a knob jump.
     controls_.Snap(patch);
-    lfo = lfo_.Settle(patch.lfo_shape, sample_rate_, smoothing_);
+    for (size_t i = 0; i < lfos_.size(); ++i)
+      levels[i] = lfos_[i].Settle(patch.swings[i].shape, sample_rate_, smoothing_);
     quiet_ = false;
   } else {
     controls_.Follow(patch, smoothing_);
   }
   Frame mix;
   voices_.Each([&](Voice& voice) {
-    const Frame out = voice.Next(patch, controls_, lfo, bend_semitones_, sample_rate_, smoothing_);
+    const Frame out =
+        voice.Next(patch, controls_, levels, bend_semitones_, sample_rate_, smoothing_);
     mix.left += out.left;
     mix.right += out.right;
   });
   return {std::tanh(kHeadroom * mix.left), std::tanh(kHeadroom * mix.right)};
+}
+
+audio::LadderSettings LadderOf(const Patch& patch) {
+  using audio::FilterType;
+  // Off is only heard while it fades, as the simplest of them.
+  const auto type = patch.filter == FilterChoice::kHighPass   ? FilterType::kHighPass
+                    : patch.filter == FilterChoice::kBandPass ? FilterType::kBandPass
+                                                              : FilterType::kLowPass;
+  return {type, patch.slope, patch.cutoff_hz, patch.resonance, patch.drive_db};
 }
 
 float Shape(const Patch& patch, float cycles) {

@@ -496,6 +496,15 @@ TEST_F(SynthTest, MovingAnythingDoesNotClick) {
     add(kWaves[w], [&](Patch& patch) { patch.operators[0].wave = static_cast<Wave>(w); });
     add(kWaves[w], [&](Patch& patch) { patch.operators[1].wave = static_cast<Wave>(w); });
   }
+  const auto filtered = [](FilterChoice type) {
+    return [=](Patch& patch) {
+      patch.filter = type;
+      patch.cutoff_hz = 300.0f;
+    };
+  };
+  add("low-pass", filtered(FilterChoice::kLowPass));
+  add("high-pass", filtered(FilterChoice::kHighPass));
+  add("band-pass", filtered(FilterChoice::kBandPass));
   add("output", [](Patch& patch) { patch.level = 0.05f; });
   add("spread", [](Patch& patch) { patch.spread = 1.0f; });
   for (const auto& [name, moved] : moves) {
@@ -539,12 +548,14 @@ TEST_F(SynthTest, TuneBendAndGlideMoveEveryOperator) {
   EXPECT_GT(at(74), kAudible);
 }
 
-TEST_F(SynthTest, TheLfoMovesEachControlItIsRoutedTo) {
+TEST_F(SynthTest, EitherLfoMovesEachControlItIsRoutedTo) {
   Patch patch;
   for (Operator& op : patch.operators) op = {.level = 0.5f, .contour = {.sustain = 1.0f}};
   patch.operators[1].coarse = 2.0f;
   patch.feedback = patch.spread = 0.5f;
-  patch.lfo_hz = 3.0f;
+  patch.filter = FilterChoice::kLowPass;
+  patch.cutoff_hz = 600.0f;
+  for (Swing& swing : patch.swings) swing.hz = 3.0f;
   const auto played = [&](const Patch& with) {
     synth = {};
     synth.Prepare(kRate);
@@ -554,13 +565,127 @@ TEST_F(SynthTest, TheLfoMovesEachControlItIsRoutedTo) {
   };
   const auto still = played(patch);
   for (const Route& route : kRoutes) {
-    Patch moved = patch;
-    moved.lfo.*route.depth = 0.5f * route.span;
-    const auto out = played(moved);
-    float apart = 0.0f;
-    for (size_t i = 0; i < out.size(); ++i) apart = std::max(apart, std::abs(out[i] - still[i]));
-    EXPECT_GT(apart, 0.05f * Peak(still)) << route.name;
+    for (const Source& source : kSources) {
+      Patch moved = patch;
+      (moved.*source.depths).*route.depth = 0.5f * route.span;
+      const auto out = played(moved);
+      float apart = 0.0f;
+      for (size_t i = 0; i < out.size(); ++i) apart = std::max(apart, std::abs(out[i] - still[i]));
+      EXPECT_GT(apart, 0.05f * Peak(still)) << source.name << " to " << route.name;
+    }
   }
+}
+
+TEST_F(SynthTest, TheTwoLfosKeepTheirOwnTime) {
+  Patch patch = plain;
+  patch.operators[0].level = 1.0f;
+  patch.swings = {{{.hz = 2.0f, .shape = LfoShape::kSquare}, {.hz = 0.1f}}};
+  // How many times it turns louder or quieter in a second and a half.
+  const auto turns = [&] {
+    synth.Silence();
+    synth.NoteOn(81, 1.0f);
+    Render(patch, 0.1f);
+    int count = 0;
+    bool loud = Peak(Render(patch, 0.01f)) > 0.05f;
+    for (int i = 0; i < 150; ++i) {
+      const bool now = Peak(Render(patch, 0.01f)) > 0.05f;
+      count += now != loud;
+      loud = now;
+    }
+    return count;
+  };
+  EXPECT_EQ(turns(), 0);
+  patch.lfo_1.level_1 = 1.0f;
+  EXPECT_EQ(turns(), 6);
+  patch.lfo_1.level_1 = 0.0f;
+  patch.lfo_2.level_1 = 1.0f;
+  EXPECT_LE(turns(), 1);
+}
+
+class FilterTest : public SynthTest {
+ protected:
+  FilterTest() {
+    patch.operators[0].level = 1.0f;
+    patch.operators[0].wave = Wave::kSaw;
+  }
+  // How loud a harmonic of a note is, over what it is with the filter off.
+  float Kept(int harmonic, int note = 45) {
+    const float hz = static_cast<float>(harmonic) * Hz(static_cast<float>(note));
+    const auto level = [&](const Patch& with) {
+      synth.Silence();
+      synth.NoteOn(note, 1.0f);
+      Render(with, 0.1f);
+      return At(with, hz);
+    };
+    Patch off = patch;
+    off.filter = FilterChoice::kOff;
+    return level(patch) / level(off);
+  }
+  Patch patch = plain;
+};
+
+TEST_F(FilterTest, EachTypeAndSlopeTakesAwayItsOwnPart) {
+  patch.cutoff_hz = 880.0f;
+  patch.key_track = patch.resonance = 0.0f;
+  patch.slope = FilterSlope::k12;
+  patch.filter = FilterChoice::kLowPass;
+  EXPECT_GT(Kept(1), 0.8f);
+  const float gentle = Kept(32);
+  EXPECT_LT(gentle, 0.1f);
+  patch.slope = FilterSlope::k24;
+  EXPECT_LT(Kept(32), 0.2f * gentle);
+  patch.filter = FilterChoice::kHighPass;
+  EXPECT_LT(Kept(1), 0.02f);
+  EXPECT_GT(Kept(64), 0.6f);
+  patch.filter = FilterChoice::kBandPass;
+  EXPECT_LT(Kept(1), 0.2f);
+  EXPECT_GT(Kept(8), 0.6f);
+  EXPECT_LT(Kept(64), 0.2f);
+}
+
+TEST_F(FilterTest, KeyTrackMovesTheCutoffWithTheNote) {
+  patch.filter = FilterChoice::kLowPass;
+  patch.cutoff_hz = 1000.0f;
+  patch.key_track = 1.0f;
+  EXPECT_NEAR(Kept(4, 36), Kept(4, 72), 0.05f);
+  patch.key_track = 0.0f;
+  EXPECT_GT(Kept(4, 36), 3.0f * Kept(4, 72));
+}
+
+// It would drone on, or stop with a click.
+TEST_F(FilterTest, ASingingFilterStopsWithItsNote) {
+  patch.filter = FilterChoice::kLowPass;
+  patch.resonance = 1.0f;
+  patch.operators[0].wave = Wave::kSine;  // With nothing up there itself.
+  patch.operators[0].level = 0.3f;        // A loud one drowns it.
+  patch.key_track = 0.0f;
+  patch.cutoff_hz = 1000.0f;
+  synth.NoteOn(45, 1.0f);
+  Render(patch, 0.5f);
+  float sung = 0.0f;  // In tune, but not to the hertz.
+  for (float hz = 970.0f; hz < 1030.0f; ++hz) sung = std::max(sung, At(patch, hz));
+  EXPECT_GT(sung, 0.5f * kAudible);
+  const float step = LargestStep(Render(patch, 0.1f));
+  synth.NoteOff(45);
+  const auto end = Render(patch, 0.1f);
+  EXPECT_LT(LargestStep(end), 1.2f * step);
+  EXPECT_EQ(end.back(), 0.0f);
+  EXPECT_EQ(Sounding(), 0);
+}
+
+TEST_F(FilterTest, DrivingItHardIsAboutAsLoud) {
+  patch.filter = FilterChoice::kLowPass;
+  patch.cutoff_hz = 5000.0f;
+  const auto loud = [&](float drive) {
+    patch.drive_db = drive;
+    synth.Silence();
+    synth.NoteOn(45, 1.0f);
+    Render(patch, 0.1f);
+    float power = 0.0f;
+    for (float sample : Render(patch, 0.5f)) power += sample * sample;
+    return 10.0f * std::log10(power);
+  };
+  EXPECT_NEAR(loud(24.0f), loud(0.0f), 4.0f);
 }
 
 TEST_F(SynthTest, AChordFansOutAndBothSidesAreTheSameWithoutSpread) {
@@ -599,7 +724,14 @@ TEST_F(SynthTest, AnythingStaysFiniteAndBoundedAtEverySampleRate) {
       patch.feedback = along(0, 1);
       patch.level = 1.0f;
       patch.spread = along(0, 1);
-      for (const Route& route : kRoutes) patch.lfo.*route.depth = along(-route.span, route.span);
+      patch.filter = static_cast<FilterChoice>(random() % 4);
+      patch.slope = static_cast<FilterSlope>(random() % 2);
+      patch.cutoff_hz = along(20, 20000);
+      patch.resonance = along(0, 1);
+      patch.drive_db = along(0, 24);
+      for (const Source& source : kSources)
+        for (const Route& route : kRoutes)
+          (patch.*source.depths).*route.depth = along(-route.span, route.span);
       synth.NoteOn(static_cast<int>(random() % 128), along(0, 1));
       for (int s = 0; s < 1000; ++s) {
         const Frame frame = synth.Next(patch);

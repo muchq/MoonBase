@@ -62,7 +62,7 @@ TEST_F(SceneTest, AMoonIsAsBigAsItsLevel) {
 TEST_F(SceneTest, DraggingAMoonSetsItsLevelAndTheSkyIsLeftAlone) {
   Parameter("algorithm").setValueNotifyingHost(1.0f);  // One above another.
   EXPECT_FALSE(scene.hitTest(5, 5));
-  const auto first = Middle().translated(0.0f, -1.5f * 44.0f);
+  const auto first = Middle().translated(0.0f, -1.5f * 36.0f);
   ASSERT_TRUE(scene.hitTest(juce::roundToInt(first.x), juce::roundToInt(first.y)));
   EXPECT_EQ(Value("level_1"), 1.0f);
   const float others = Value("level_2");
@@ -83,7 +83,7 @@ TEST_F(SceneTest, AHostHearsADragBeginAndEnd) {
   } listener;
   Parameter("level_1").addListener(&listener);
   Parameter("algorithm").setValueNotifyingHost(1.0f);
-  const auto at = Mouse(scene, Middle().translated(0.0f, -1.5f * 44.0f));
+  const auto at = Mouse(scene, Middle().translated(0.0f, -1.5f * 36.0f));
   scene.mouseDown(at);
   scene.mouseUp(at);
   Parameter("level_1").removeListener(&listener);
@@ -118,8 +118,8 @@ TEST_F(SceneTest, TheWaveFollowsTheSound) {
   }
 }
 
-TEST_F(EditorTest, TheHintNamesTheOneSource) {
-  EXPECT_EQ(Find<juce::Label>("hint").getText(), "Drag LFO onto a knob to move it");
+TEST_F(EditorTest, TheHintNamesBothSources) {
+  EXPECT_EQ(Find<juce::Label>("hint").getText(), "Drag LFO 1 or LFO 2 onto a knob to move it");
 }
 
 TEST_F(EditorTest, AnOperatorsKnobsAreTheColourOfItsMoon) {
@@ -134,14 +134,34 @@ TEST_F(EditorTest, CardsLineUpInTheMiddle) {
   for (auto* child : editor->getChildren())
     if (dynamic_cast<audio::Section*>(child) != nullptr)
       rows[child->getY()].push_back(child->getX());
-  ASSERT_EQ(rows.size(), 3u);
-  for (const auto& [top, starts] : rows) EXPECT_EQ(starts[1], rows.begin()->second[1]) << top;
+  ASSERT_EQ(rows.size(), 4u);
+  const int middle = rows.begin()->second[1];
+  for (const auto& [top, starts] : rows)
+    EXPECT_TRUE(std::ranges::find(starts, middle) != starts.end()) << top;
 }
 
 TEST_F(EditorTest, DroppingTheLfoOnAnOperatorsLevelRoutesIt) {
-  DragSource("LFO", Find("level_2"));
+  DragSource("LFO 1", Find("level_2"));
   EXPECT_NEAR(Value("lfo_level_2"), 0.2f, 1e-3f);
   EXPECT_EQ(Value("lfo_level_1"), 0.0f);
+}
+
+TEST_F(EditorTest, TheFiltersKnobsGoGrayWithItOff) {
+  const auto& cutoff = Find<audio::look::Dial>("cutoff");
+  EXPECT_FALSE(cutoff.in_use);
+  Parameter("filter_type").setValueNotifyingHost(1.0f);
+  EXPECT_TRUE(cutoff.in_use);
+}
+
+TEST_F(SceneTest, TheFilterIsDrawnOnlyWhenItIsOn) {
+  const auto off = Picture(scene);
+  Parameter("cutoff").setValueNotifyingHost(0.3f);
+  EXPECT_TRUE(Same(Picture(scene), off));
+  Parameter("filter_type").setValueNotifyingHost(1.0f);
+  const auto on = Picture(scene);
+  EXPECT_FALSE(Same(on, off));
+  Parameter("cutoff").setValueNotifyingHost(0.6f);
+  EXPECT_FALSE(Same(Picture(scene), on));
 }
 
 // For looking at, and for README.md.
@@ -166,8 +186,14 @@ TEST_F(EditorTest, Pictures) {
   set("ratio_4", 7.0f);
   set("level_4", 0.35f);
   set("feedback", 0.5f);
-  DragSource("LFO", Find("level_3"));
-  DragSource("LFO", Find("spread"));
+  DragSource("LFO 1", Find("level_3"));
+  DragSource("LFO 2", Find("spread"));
+  DragSource("LFO 2", Find("cutoff"));
+  set("wave_4", 3.0f);
+  set("filter_type", 1.0f);
+  set("resonance", 0.6f);
+  set("filter_drive", 6.0f);
+  set("shape_2", 6.0f);
   plugin->prepareToPlay(48000, 6000);
   juce::AudioBuffer<float> audio(2, 6000);
   juce::MidiBuffer midi;

@@ -6,12 +6,14 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/routing/routing.h"
 
 // What a Fullmoon sound is made of, and what can move what.
 namespace fullmoon {
 
+using audio::FilterSlope;
 using audio::LfoShape;
 
 inline constexpr size_t kOperators = 4;
@@ -65,22 +67,48 @@ struct Operator {
   bool operator==(const Operator&) const = default;
 };
 
-// How far the LFO moves each control it can reach, at full swing. Zero is not
+enum class FilterChoice : std::uint8_t { kOff, kLowPass, kHighPass, kBandPass };
+
+struct Swing {
+  float hz = 6.0f;
+  LfoShape shape = LfoShape::kTriangle;
+  int sync = 0;  // Which of kNoteLengths it lasts, or 0 for hz.
+
+  bool operator==(const Swing&) const = default;
+};
+
+// How far an LFO moves each control it can reach, at full swing. Zero is not
 // routed, and a negative depth moves the other way.
 struct Depths {
   float tune_semitones = 0.0f;
+  float ratio_1 = 0.0f;
+  float ratio_2 = 0.0f;
+  float ratio_3 = 0.0f;
+  float ratio_4 = 0.0f;
+  float fine_1 = 0.0f;
+  float fine_2 = 0.0f;
+  float fine_3 = 0.0f;
+  float fine_4 = 0.0f;
   float level_1 = 0.0f;
   float level_2 = 0.0f;
   float level_3 = 0.0f;
   float level_4 = 0.0f;
   float feedback = 0.0f;
+  float cutoff_octaves = 0.0f;
+  float resonance = 0.0f;
+  float drive_db = 0.0f;
   float level_db = 0.0f;
   float spread = 0.0f;
 
   bool operator==(const Depths&) const = default;
 };
-inline constexpr std::array<float Depths::*, kOperators> kLevelDepths{
-    &Depths::level_1, &Depths::level_2, &Depths::level_3, &Depths::level_4};
+using OperatorDepths = std::array<float Depths::*, kOperators>;
+inline constexpr OperatorDepths kRatioDepths{&Depths::ratio_1, &Depths::ratio_2, &Depths::ratio_3,
+                                             &Depths::ratio_4};
+inline constexpr OperatorDepths kFineDepths{&Depths::fine_1, &Depths::fine_2, &Depths::fine_3,
+                                            &Depths::fine_4};
+inline constexpr OperatorDepths kLevelDepths{&Depths::level_1, &Depths::level_2, &Depths::level_3,
+                                             &Depths::level_4};
 
 // Everything a player can set, in the units the engine uses.
 struct Patch {
@@ -95,10 +123,15 @@ struct Patch {
   float level = 0.5f;     // Linear gain, 0..1.
   float spread = 0.5f;    // How far apart the notes of a chord are, left to right, 0..1.
   float velocity = 0.7f;  // How much a soft note turns every operator down, 0..1.
-  float lfo_hz = 6.0f;
-  LfoShape lfo_shape = LfoShape::kTriangle;
-  int lfo_sync = 0;  // Which of kNoteLengths it lasts, or 0 for lfo_hz.
-  Depths lfo;        // It swings each way from where a control is set.
+  FilterChoice filter = FilterChoice::kOff;
+  FilterSlope slope = FilterSlope::k24;
+  float cutoff_hz = 1400.0f;
+  float resonance = 0.15f;  // 0..1
+  float drive_db = 0.0f;    // Into the filter.
+  float key_track = 0.5f;   // How much of its pitch each note adds to the cutoff, 0..1.
+  std::array<Swing, 2> swings{{{}, {.hz = 0.5f}}};
+  // What each of those moves, each way from where a control is set.
+  Depths lfo_1, lfo_2;
 
   const Algorithm& wiring() const { return kAlgorithms[static_cast<size_t>(algorithm)]; }
   bool operator==(const Patch&) const = default;
@@ -122,24 +155,121 @@ inline constexpr char kGlide[] = "glide";
 inline constexpr char kLevel[] = "level";
 inline constexpr char kSpread[] = "spread";
 inline constexpr char kVelocity[] = "velocity";
-inline constexpr char kRate[] = "rate";
-inline constexpr char kShape[] = "shape";
-inline constexpr char kSync[] = "sync";
+inline constexpr char kFilterType[] = "filter_type";
+inline constexpr char kFilterSlope[] = "filter_slope";
+inline constexpr char kCutoff[] = "cutoff";
+inline constexpr char kResonance[] = "resonance";
+inline constexpr char kDrive[] = "filter_drive";
+inline constexpr char kKeyTrack[] = "filter_key_track";
+struct Swing {
+  const char *shape, *sync, *rate;
+};
+inline constexpr std::array<Swing, 2> kSwing{{
+    {"shape", "sync", "rate"},
+    {"shape_2", "sync_2", "rate_2"},
+}};
 }  // namespace id
 
 using Source = audio::Source<Patch, Depths>;
-inline constexpr std::array kSources{Source{"LFO", &Patch::lfo, 0}};
+inline constexpr std::array kSources{Source{"LFO 1", &Patch::lfo_1, 0},
+                                     Source{"LFO 2", &Patch::lfo_2, 1}};
 
 using Route = audio::Route<Depths, kSources.size()>;
-inline constexpr std::array<Route, 8> kRoutes{{
-    {id::kTune, "Tune", &Depths::tune_semitones, 24.0f, {"lfo_tune"}, {0.15f}},
-    {id::kOperator[0].level, "Op 1 Level", &Depths::level_1, 1.0f, {"lfo_level_1"}, {0.2f}},
-    {id::kOperator[1].level, "Op 2 Level", &Depths::level_2, 1.0f, {"lfo_level_2"}, {0.2f}},
-    {id::kOperator[2].level, "Op 3 Level", &Depths::level_3, 1.0f, {"lfo_level_3"}, {0.2f}},
-    {id::kOperator[3].level, "Op 4 Level", &Depths::level_4, 1.0f, {"lfo_level_4"}, {0.2f}},
-    {id::kFeedback, "Feedback", &Depths::feedback, 1.0f, {"lfo_feedback"}, {0.2f}},
-    {id::kLevel, "Level", &Depths::level_db, 60.0f, {"lfo_level"}, {3.0f}},
-    {id::kSpread, "Spread", &Depths::spread, 1.0f, {"lfo_spread"}, {0.3f}},
+inline constexpr std::array<Route, 19> kRoutes{{
+    {id::kTune, "Tune", &Depths::tune_semitones, 24.0f, {"lfo_tune", "lfo_2_tune"}, {0.15f, 0.15f}},
+    {id::kOperator[0].coarse,
+     "Op 1 Ratio",
+     &Depths::ratio_1,
+     16.0f,
+     {"lfo_ratio_1", "lfo_2_ratio_1"},
+     {1.0f, 1.0f}},
+    {id::kOperator[0].fine,
+     "Op 1 Fine",
+     &Depths::fine_1,
+     1.0f,
+     {"lfo_fine_1", "lfo_2_fine_1"},
+     {0.02f, 0.02f}},
+    {id::kOperator[0].level,
+     "Op 1 Level",
+     &Depths::level_1,
+     1.0f,
+     {"lfo_level_1", "lfo_2_level_1"},
+     {0.2f, 0.2f}},
+    {id::kOperator[1].coarse,
+     "Op 2 Ratio",
+     &Depths::ratio_2,
+     16.0f,
+     {"lfo_ratio_2", "lfo_2_ratio_2"},
+     {1.0f, 1.0f}},
+    {id::kOperator[1].fine,
+     "Op 2 Fine",
+     &Depths::fine_2,
+     1.0f,
+     {"lfo_fine_2", "lfo_2_fine_2"},
+     {0.02f, 0.02f}},
+    {id::kOperator[1].level,
+     "Op 2 Level",
+     &Depths::level_2,
+     1.0f,
+     {"lfo_level_2", "lfo_2_level_2"},
+     {0.2f, 0.2f}},
+    {id::kOperator[2].coarse,
+     "Op 3 Ratio",
+     &Depths::ratio_3,
+     16.0f,
+     {"lfo_ratio_3", "lfo_2_ratio_3"},
+     {1.0f, 1.0f}},
+    {id::kOperator[2].fine,
+     "Op 3 Fine",
+     &Depths::fine_3,
+     1.0f,
+     {"lfo_fine_3", "lfo_2_fine_3"},
+     {0.02f, 0.02f}},
+    {id::kOperator[2].level,
+     "Op 3 Level",
+     &Depths::level_3,
+     1.0f,
+     {"lfo_level_3", "lfo_2_level_3"},
+     {0.2f, 0.2f}},
+    {id::kOperator[3].coarse,
+     "Op 4 Ratio",
+     &Depths::ratio_4,
+     16.0f,
+     {"lfo_ratio_4", "lfo_2_ratio_4"},
+     {1.0f, 1.0f}},
+    {id::kOperator[3].fine,
+     "Op 4 Fine",
+     &Depths::fine_4,
+     1.0f,
+     {"lfo_fine_4", "lfo_2_fine_4"},
+     {0.02f, 0.02f}},
+    {id::kOperator[3].level,
+     "Op 4 Level",
+     &Depths::level_4,
+     1.0f,
+     {"lfo_level_4", "lfo_2_level_4"},
+     {0.2f, 0.2f}},
+    {id::kFeedback,
+     "Feedback",
+     &Depths::feedback,
+     1.0f,
+     {"lfo_feedback", "lfo_2_feedback"},
+     {0.2f, 0.2f}},
+    {id::kCutoff,
+     "Cutoff",
+     &Depths::cutoff_octaves,
+     10.0f,
+     {"lfo_cutoff", "lfo_2_cutoff"},
+     {1.0f, 1.0f}},
+    {id::kResonance,
+     "Resonance",
+     &Depths::resonance,
+     1.0f,
+     {"lfo_resonance", "lfo_2_resonance"},
+     {0.2f, 0.2f}},
+    {id::kDrive, "Drive", &Depths::drive_db, 24.0f, {"lfo_drive", "lfo_2_drive"}, {6.0f, 6.0f}},
+    {id::kLevel, "Level", &Depths::level_db, 60.0f, {"lfo_level", "lfo_2_level"}, {3.0f, 3.0f}},
+    {id::kSpread, "Spread", &Depths::spread, 1.0f, {"lfo_spread", "lfo_2_spread"}, {0.3f, 0.3f}},
 }};
 
 }  // namespace fullmoon

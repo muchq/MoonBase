@@ -282,6 +282,26 @@ Sketch Steps() {
   };
 }
 
+Sketch Plot(std::function<float(float)> level) {
+  return [=](juce::Graphics& g, juce::Rectangle<int> area) {
+    constexpr int kSteps = 128;
+    juce::Path path;
+    for (int i = 0; i <= kSteps; ++i) {
+      const float along = static_cast<float>(i) / kSteps;
+      const juce::Point<float> point(along, 0.5f - 0.5f * level(along));
+      i == 0 ? path.startNewSubPath(point) : path.lineTo(point);
+    }
+    DrawSketch(g, area, path);
+  };
+}
+
+Sketch Swinging(LfoShape shape) {
+  std::vector<float> levels;
+  Lfo lfo;
+  for (int i = 0; i <= 128; ++i) levels.push_back(lfo.Next(shape, 5.0f, 128.0f, 1.0f));
+  return Plot([=](float along) { return levels[static_cast<size_t>(along * 128.0f)]; });
+}
+
 Sketch Slide(bool joined) {
   return [=](juce::Graphics& g, juce::Rectangle<int> area) {
     juce::Path path;

@@ -15,9 +15,9 @@ namespace {
 using audio::look::kGrid;
 
 constexpr float kAcross = 16.0f * kGrid;  // Between a moon and what it modulates.
-constexpr float kDown = 5.5f * kGrid;
+constexpr float kDown = 4.5f * kGrid;
 constexpr float kLeast = 1.0f * kGrid;  // A moon's radius, silent and at full level.
-constexpr float kMost = 2.5f * kGrid;
+constexpr float kMost = 2.25f * kGrid;
 
 class Scene final : public juce::Component, private juce::Timer {
  public:
@@ -53,6 +53,10 @@ class Scene final : public juce::Component, private juce::Timer {
     const Patch patch = reader_.Read();
     g.setColour(art_.mist);
     g.fillPath(Wave(patch));
+    if (patch.filter != FilterChoice::kOff) {
+      g.setColour(audio::look::kMoonlight.planets[5]);
+      g.strokePath(Response(patch), juce::PathStrokeType(2.0f));
+    }
     const auto moons = Moons(patch);
     const Algorithm& algorithm = patch.wiring();
     for (size_t from = 0; from < kOperators; ++from)
@@ -137,6 +141,21 @@ class Scene final : public juce::Component, private juce::Timer {
     g.setFont(audio::look::Type());
     g.setColour(audio::look::kMoonlight.name);
     g.drawText(juce::String(i + 1), disc(kMost), juce::Justification::centred, false);
+  }
+
+  // What the filter does to middle C, from 20 Hz to 20 kHz.
+  juce::Path Response(const Patch& patch) const {
+    juce::Path path;
+    for (int x = 0; x <= getWidth(); ++x) {
+      const float along = static_cast<float>(x) / static_cast<float>(getWidth());
+      const float gain =
+          audio::Ladder::Magnitude(20.0f * std::pow(1000.0f, along), LadderOf(patch));
+      const float db = 20.0f * std::log10(std::max(gain, 1e-6f));
+      const float y = static_cast<float>(getHeight()) * (0.4f - db / 75.0f);
+      const juce::Point<float> point(static_cast<float>(x), y);
+      x == 0 ? path.startNewSubPath(point) : path.lineTo(point);
+    }
+    return path;
   }
 
   juce::Path Wave(const Patch& patch) const {

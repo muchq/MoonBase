@@ -37,7 +37,7 @@ class Processor final : public audio::Instrument {
   }
   void StartBlock() override {
     patch_ = reader_.Read();
-    synth_.Follow(song(), patch_.lfo_sync);
+    synth_.Follow(song(), patch_);
   }
   void Render(float* out, int samples) override {
     std::generate_n(out, samples, [&] {

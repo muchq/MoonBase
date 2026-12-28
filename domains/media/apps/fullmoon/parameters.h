@@ -28,10 +28,12 @@ class PatchReader {
   using Value = const std::atomic<float>*;
 
   Value algorithm_;
-  Value shape_;
-  Value sync_;
+  Value filter_;
+  Value slope_;
   Value level_;
   std::vector<std::pair<Value, float Patch::*>> controls_;
+  std::array<Value, kOperators> waves_;
+  std::array<std::array<Value, 3>, kSources.size()> swings_;  // Shape, sync and rate.
   std::array<std::vector<std::pair<Value, float Operator::*>>, kOperators> operators_;
   std::array<std::vector<std::pair<Value, float Contour::*>>, kOperators> contours_;
   audio::DepthReader<kSources, kRoutes> depths_;

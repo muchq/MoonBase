@@ -92,7 +92,7 @@ float Ladder::Process(float in, const LadderSettings& settings, float sample_rat
   outs_[0] = Step(ins_[1], g, feedback);
   const float out = (16.0f * outs_[3] + 9.0f * (outs_[2] + outs_[4]) - outs_[0] - outs_[6]) / 32.0f;
   // Some of the drive's loudness is taken back.
-  return out / (kBias * std::pow(drive, 0.7f));
+  return out / (kBias * std::pow(drive, 0.4f));
 }
 
 float Ladder::Magnitude(float hz, const LadderSettings& settings) {
@@ -107,7 +107,7 @@ float Ladder::Magnitude(float hz, const LadderSettings& settings) {
   const float feedback = Feedback(settings.resonance);
   const Complex fed = 1.0 + static_cast<double>(feedback) * std::pow(pole, 4);
   const float drive = std::pow(10.0f, std::max(settings.drive_db, 0.0f) / 20.0f);
-  return std::pow(drive, 0.3f) * (1.0f + feedback * Fullness(settings.type)) *
+  return std::pow(drive, 0.6f) * (1.0f + feedback * Fullness(settings.type)) *
          static_cast<float>(std::abs(heard / fed));
 }
 

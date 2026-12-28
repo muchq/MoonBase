@@ -39,6 +39,7 @@ struct Moonlight {
   Moonlight();
 
   juce::Colour lfo;
+  juce::Colour second_lfo;
   juce::Colour mist;
   look::Backdrop nebula;
 };

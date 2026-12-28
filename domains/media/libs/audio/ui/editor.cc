@@ -115,15 +115,17 @@ Editor::Controls Editor::Swings(const char* shape, const char* sync, const char*
   std::vector<Sketch> lengths;
   for (const auto& length : kNoteLengths) lengths.push_back(Words(length.label));
   controls.insert(controls.begin(), Drop(sync, 10 * kGrid, std::move(lengths)));
-  controls.insert(controls.begin(),
-                  Drop(shape, 14 * kGrid,
-                       {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
-                        Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}));
-  sync_ = std::make_unique<juce::ParameterAttachment>(
+  controls.insert(
+      controls.begin(),
+      Drop(shape, 14 * kGrid,
+           {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f), Cycles(Wave::kSaw, 0.5f),
+            Cycles(Wave::kSaw, 0.5f, true), Steps(), Swinging(LfoShape::kSmooth),
+            Swinging(LfoShape::kPerlin), Swinging(LfoShape::kWalk), Swinging(LfoShape::kCoin)}));
+  auto& follows = syncs_.emplace_back(std::make_unique<juce::ParameterAttachment>(
       *state_.getParameter(sync), [&knob = KnobFor(rate)](float length) {
         knob.SetUnused(juce::roundToInt(length) == 0 ? "" : "Synced");
-      });
-  sync_->sendInitialUpdate();
+      }));
+  follows->sendInitialUpdate();
   return controls;
 }
 

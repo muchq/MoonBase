@@ -1,6 +1,7 @@
 #include "domains/media/libs/audio/dsp/lfo.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 
@@ -8,23 +9,6 @@
 
 namespace audio {
 namespace {
-
-// The LFO, between -1 and 1. The triangle starts from 0, going up.
-float Swing(LfoShape shape, float phase, float held) {
-  switch (shape) {
-    case LfoShape::kTriangle:
-      return WaveShape(Wave::kTriangle, phase < 0.75f ? phase + 0.25f : phase - 0.75f, 0.5f);
-    case LfoShape::kSquare:
-      return WaveShape(Wave::kPulse, phase, 0.5f);
-    case LfoShape::kSawUp:
-      return WaveShape(Wave::kSaw, phase, 0.5f);
-    case LfoShape::kSawDown:
-      return -WaveShape(Wave::kSaw, phase, 0.5f);
-    case LfoShape::kRandom:
-      return held;
-  }
-  return 0.0f;
-}
 
 // What random holds in a cycle of the song. Picked by the cycle, so that a bounce gets
 // the levels you heard.
@@ -37,7 +21,76 @@ float SongsLevel(std::int64_t cycle) {
   return static_cast<float>(static_cast<double>(bits >> 32) / 0x1p31 - 1.0);
 }
 
+// Another number from -1 to 1 for each, and as unlike it.
+float Remix(float level) {
+  return SongsLevel(static_cast<std::int64_t>(std::bit_cast<std::uint32_t>(level)));
+}
+
+float Ease(float along) { return along * along * along * (along * (along * 6.0f - 15.0f) + 10.0f); }
+
+// Perlin's noise, between two places with these slopes. It is 0 at both.
+float Noise(float before, float after, float along) {
+  return std::lerp(before * along, after * (along - 1.0f), Ease(along));
+}
+
 }  // namespace
+
+// Between -1 and 1. The triangle starts from 0, going up.
+float Lfo::Swing(LfoShape shape, float phase, const Levels& levels) {
+  const auto [third, second, last, held, next] = levels;
+  switch (shape) {
+    case LfoShape::kTriangle:
+      return WaveShape(Wave::kTriangle, phase < 0.75f ? phase + 0.25f : phase - 0.75f, 0.5f);
+    case LfoShape::kSquare:
+      return WaveShape(Wave::kPulse, phase, 0.5f);
+    case LfoShape::kSawUp:
+      return WaveShape(Wave::kSaw, phase, 0.5f);
+    case LfoShape::kSawDown:
+      return -WaveShape(Wave::kSaw, phase, 0.5f);
+    case LfoShape::kRandom:
+      return held;
+    case LfoShape::kSmooth:
+      return std::lerp(held, next, Ease(phase));
+    case LfoShape::kPerlin: {
+      // One noise over another twice as fast. That one is set between the cycles, so
+      // that they are not both 0 at once.
+      const float fast = phase < 0.25f ? Noise(Remix(last), Remix(Remix(held)), 2.0f * phase + 0.5f)
+                         : phase < 0.75f
+                             ? Noise(Remix(Remix(held)), Remix(held), 2.0f * phase - 0.5f)
+                             : Noise(Remix(held), Remix(Remix(next)), 2.0f * phase - 1.5f);
+      // It is mostly quiet, so louder, and rounded off at the ends.
+      const float wander = 5.0f * (Noise(held, next, phase) + 0.6f * fast);
+      return wander / std::sqrt(1.0f + wander * wander);
+    }
+    case LfoShape::kWalk:
+      return std::clamp(0.5f * (third + second + last + held), -1.0f, 1.0f);
+    case LfoShape::kCoin:
+      return held < 0.0f ? -1.0f : 1.0f;
+  }
+  return 0.0f;
+}
+
+Lfo::Lfo() : levels_{SongsLevels(0)} {
+  levels_[3] = Draw();
+  levels_[4] = Draw();
+}
+
+Lfo::Levels Lfo::SongsLevels(std::int64_t cycle) {
+  Levels levels;
+  for (size_t i = 0; i < levels.size(); ++i)
+    levels[i] = SongsLevel(cycle - 3 + static_cast<std::int64_t>(i));
+  return levels;
+}
+
+void Lfo::Advance() {
+  ++cycle_;
+  if (synced_hz_) {
+    levels_ = SongsLevels(cycle_);
+  } else {
+    std::copy(levels_.begin() + 1, levels_.end(), levels_.begin());
+    levels_.back() = Draw();
+  }
+}
 
 float Lfo::Draw() {
   constexpr auto kMost = static_cast<float>(std::minstd_rand::max());
@@ -55,24 +108,21 @@ void Lfo::Follow(const Song& song, int length) {
   const double cycles = *song.position / quarters;
   cycle_ = static_cast<std::int64_t>(std::floor(cycles));
   phase_ = cycles - std::floor(cycles);
-  held_ = SongsLevel(cycle_);
+  levels_ = SongsLevels(cycle_);
 }
 
 float Lfo::Next(LfoShape shape, float hz, float sample_rate, float smoothing) {
-  phase_ += synced_hz_.value_or(static_cast<double>(hz)) / static_cast<double>(sample_rate);
+  const double increment =
+      synced_hz_.value_or(static_cast<double>(hz)) / static_cast<double>(sample_rate);
+  phase_ += increment;
   if (phase_ >= 1.0) {
     phase_ -= 1.0;
-    ++cycle_;
-    if (synced_hz_) {
-      held_ = SongsLevel(cycle_);
-    } else {
-      held_ = Draw();
-    }
+    Advance();
   }
-  const float level = Swing(shape, phase(), held_);
+  const float level = Swing(shape, phase(), levels_);
   // No slope moves this far in a sample, so it is a jump. The rest is untouched.
-  constexpr float kJump = 0.02f;
-  if (std::abs(level - last_) > kJump) behind_ += last_ - level;
+  const float jump = std::max(0.02f, 12.0f * static_cast<float>(increment));
+  if (std::abs(level - last_) > jump) behind_ += last_ - level;
   last_ = level;
   behind_ -= smoothing * behind_;
   return std::clamp(level + behind_, -1.0f, 1.0f);
@@ -92,9 +142,9 @@ float Lfo::Settle(LfoShape shape, float sample_rate, float smoothing) {
       const bool halfway = half % 2 != 0;
       const std::int64_t cycle = cycle_ + (half - (halfway ? 1 : 0)) / 2;
       const float before = halfway
-                               ? Swing(shape, std::nextafter(0.5f, 0.0f), SongsLevel(cycle))
-                               : Swing(shape, std::nextafter(1.0f, 0.0f), SongsLevel(cycle - 1));
-      behind_ += left * (before - Swing(shape, halfway ? 0.5f : 0.0f, SongsLevel(cycle)));
+                               ? Swing(shape, std::nextafter(0.5f, 0.0f), SongsLevels(cycle))
+                               : Swing(shape, std::nextafter(1.0f, 0.0f), SongsLevels(cycle - 1));
+      behind_ += left * (before - Swing(shape, halfway ? 0.5f : 0.0f, SongsLevels(cycle)));
     }
   }
   return std::clamp(last_ + behind_, -1.0f, 1.0f);

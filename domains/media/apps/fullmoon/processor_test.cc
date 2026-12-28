@@ -182,8 +182,9 @@ TEST_F(SoundsTest, ASyncedLfoHasARateToGoBackTo) {
                  [&] {
                    const Patch patch = PatchReader(state).Read();
                    const double quarters =
-                       audio::kNoteLengths[static_cast<size_t>(patch.lfo_sync)].In({});
-                   EXPECT_NEAR(174.0 / 60.0 / quarters, static_cast<double>(patch.lfo_hz), 0.01);
+                       audio::kNoteLengths[static_cast<size_t>(patch.swings[0].sync)].In({});
+                   EXPECT_NEAR(174.0 / 60.0 / quarters, static_cast<double>(patch.swings[0].hz),
+                               0.01);
                  }),
             1);
 }

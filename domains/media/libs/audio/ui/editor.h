@@ -88,7 +88,7 @@ class Editor : public juce::AudioProcessorEditor {
   PresetBar presets_;
   juce::Label hint_;
   std::vector<Knob*> knobs_;
-  std::unique_ptr<juce::ParameterAttachment> sync_;
+  std::vector<std::unique_ptr<juce::ParameterAttachment>> syncs_;  // One for each LFO.
   std::unique_ptr<juce::ParameterAttachment> unison_;
   std::vector<Row> rows_;
   size_t titled_ = 0;  // Sections without a source.

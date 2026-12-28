@@ -286,7 +286,7 @@ NightSpace::NightSpace()
             .planet = LoadPlanet()} {}
 
 Moonlight::Moonlight()
-    : lfo(0xffffa8dc), mist(0x66bff2e6), nebula(look::kMoonlight, [] {
+    : lfo(0xffffa8dc), second_lfo(0xff9fdcff), mist(0x66bff2e6), nebula(look::kMoonlight, [] {
         juce::ColourGradient colours(juce::Colour(0xff020c12), 0.0f, 0.0f, juce::Colour(0xfffff1c9),
                                      1.0f, 0.0f, false);
         colours.addColour(0.25, juce::Colour(0xff06323f));

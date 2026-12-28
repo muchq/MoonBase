@@ -90,7 +90,8 @@ inline const Theme kMoonlight{
     .key_down = juce::Colour(0xff06262d),
     .knob = juce::Colour(0xff2b5f63),
     .planets = {juce::Colour(0xffff4a5c), juce::Colour(0xffffc020), juce::Colour(0xff58d66a),
-                juce::Colour(0xff3388ff), juce::Colour(0xffc070ff), juce::Colour(0xffdfe8ea)},
+                juce::Colour(0xff3388ff), juce::Colour(0xffc070ff), juce::Colour(0xff10e0e0),
+                juce::Colour(0xffdfe8ea)},
     .glow = juce::Colour(0xff2fd6c8),
 };
 

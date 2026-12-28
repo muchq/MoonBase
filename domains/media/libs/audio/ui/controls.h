@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "domains/media/libs/audio/dsp/filter.h"
+#include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/ui/look.h"
 
@@ -171,6 +172,10 @@ Sketch Cycles(Wave wave, float width, bool backwards = false);
 Sketch Response(FilterType type);
 Sketch Words(const juce::String& text);
 Sketch Steps();
+// A line at `level`, -1 to 1, for each place along it, 0 to 1.
+Sketch Plot(std::function<float(float)> level);
+// A few cycles of an LFO.
+Sketch Swinging(LfoShape shape);
 // One note sliding up to the next, joined to it or after a gap.
 Sketch Slide(bool joined);
 
