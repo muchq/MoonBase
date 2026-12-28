@@ -106,10 +106,10 @@ juce::Colour Warning(juce::Point<float> at) {
 juce::Colour Chipped(juce::Colour paint, juce::Point<float> at, juce::Point<float> size) {
   const auto place = at + size * 0.85f + juce::Point<float>(700.0f, 700.0f);  // Unlike its like.
   const float x = size.x / 2.0f - std::abs(at.x), y = size.y / 2.0f - std::abs(at.y);
-  const float wear = 0.6f * Wisps(place / 34.0f) + 0.4f * Wisps(place / 9.0f);
-  const float eaten =
-      wear + 0.46f * std::exp(-std::min(x, y) / 3.2f) + 0.2f * std::exp(-std::hypot(x, y) / 16.0f);
   if (std::min(x, y) < 7.0f) {
+    const float wear = 0.6f * Wisps(place / 34.0f) + 0.4f * Wisps(place / 9.0f);
+    const float eaten = wear + 0.46f * std::exp(-std::min(x, y) / 3.2f) +
+                        0.2f * std::exp(-std::hypot(x, y) / 16.0f);
     if (eaten > 0.8f) return Rust(place);
     if (eaten > 0.788f) return juce::Colour(0xff1c0f09);
     if (eaten > 0.765f) return Mix(paint, juce::Colour(0xffb9b795), 0.55f);  // The primer.

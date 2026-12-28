@@ -1,5 +1,6 @@
 #include "domains/media/libs/audio/ui/backdrop.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "domains/media/libs/audio/ui/surface.h"
@@ -64,7 +65,14 @@ juce::Image Backdrop::DrawGlass() {
 
 juce::Image Backdrop::DrawMetal() {
   auto sheet = Whole(layout_.editor, 0.0f, theme_.card);
-  sheet.texture = Rust;
+  // It is slow to draw, so not where a plate will be, short of the edge that rusts through.
+  sheet.texture = [&, middle = sheet.area.getCentre()](juce::Point<float> at) {
+    const auto covers = [&](const juce::Rectangle<int>& plate) {
+      return plate.toFloat().reduced(8.0f).contains(at + middle);
+    };
+    const bool hidden = covers(layout_.window) || std::ranges::any_of(layout_.cards, covers);
+    return hidden ? theme_.card : Rust(at);
+  };
   Draw(panel_, sheet);
   // Stripes on each side of the presets.
   const int bottom = layout_.window.getY() - kGrid, side = layout_.bar.getX() - 3 * kGrid;
