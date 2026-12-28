@@ -1,0 +1,29 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+cc_library(
+    name = "synth",
+    srcs = ["synth.cc"],
+    hdrs = [
+        "patch.h",
+        "synth.h",
+    ],
+    # Plug-ins share a host, and one must never use another's copy of this.
+    copts = ["-fvisibility=hidden"],
+    deps = [
+        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/routing",
+    ],
+)
+
+cc_test(
+    name = "synth_test",
+    size = "small",
+    srcs = ["synth_test.cc"],
+    # Too much sound to make in one go under a sanitizer.
+    shard_count = 4,
+    deps = [
+        ":synth",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
