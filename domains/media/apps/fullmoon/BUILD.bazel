@@ -23,6 +23,8 @@ cc_library(
 cc_test(
     name = "synth_test",
     size = "small",
+    # Slow under a sanitizer.
+    timeout = "moderate",
     srcs = ["synth_test.cc"],
     # Too much sound to make in one go under a sanitizer.
     shard_count = 8,

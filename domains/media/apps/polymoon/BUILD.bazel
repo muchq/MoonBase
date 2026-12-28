@@ -55,6 +55,8 @@ synth_plugin(
 cc_test(
     name = "processor_test",
     size = "small",
+    # Slow under a sanitizer.
+    timeout = "moderate",
     srcs = ["processor_test.cc"],
     # Away from any presets of the person running it.
     env = {"HOME": "/nonexistent"},
