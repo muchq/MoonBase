@@ -154,7 +154,15 @@ void Voice::Release() {
   for (Playing& op : operators_) op.envelope.Gate(false);
 }
 
-void Voice::Silence() { held_ = sounding_ = false; }
+void Voice::Drop() {
+  Silence();
+  tail_ = last_;
+}
+
+void Voice::Silence() {
+  held_ = sounding_ = false;
+  tail_ = {};
+}
 
 Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& levels,
                   float bend_semitones, float sample_rate, float smoothing) {
@@ -318,7 +326,12 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& le
   const float gain =
       left_ * std::min(now.gain * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
   const Frame places = audio::Pan(1.0f, moving_.Next(place_, smoothing) * spread);
-  return {gain * (sub + places.left * both[0]), gain * (sub + places.right * both[1])};
+  const float fades = Approach(kCut, 0.01f, sample_rate);
+  tail_.left -= fades * tail_.left;
+  tail_.right -= fades * tail_.right;
+  last_ = {gain * (sub + places.left * both[0]) + tail_.left,
+           gain * (sub + places.right * both[1]) + tail_.right};
+  return last_;
 }
 
 void Synth::Prepare(float sample_rate) {
@@ -329,10 +342,8 @@ void Synth::Prepare(float sample_rate) {
 }
 
 void Synth::NoteOn(int note, float velocity) {
-  keys_.Release(note);
-  const bool tied = mode_ == VoiceMode::kLegato && !keys_.empty() && newest().held();
   keys_.Press(note);
-  if (tied) {
+  if (mode_ == VoiceMode::kLegato && keys_.size() > 1 && newest().held()) {
     voices_.Move(note);
     return;
   }

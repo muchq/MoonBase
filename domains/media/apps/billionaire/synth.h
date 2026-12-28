@@ -64,6 +64,8 @@ class Voice {
   void Move(int note);
   // Fades out at once, but without a click.
   void Cut();
+  // Idle at once, for a fresh start, over which what it played fades out.
+  void Drop();
   void Release();
   void Silence();
   Frame Next(const Patch& patch, const Controls& controls, const Levels& levels,
@@ -87,6 +89,7 @@ class Voice {
   bool sounding_ = false;
   bool cut_ = false;
   float left_ = 1.0f;   // Of a voice being cut, 1 down to 0.
+  Frame last_, tail_;   // What it played last, and what is left of it since a Drop.
   float glide_ = 0.0f;  // Semitones still to go. Shrinks to nothing.
   float velocity_ = 0.0f;
   float place_ = 0.0f;

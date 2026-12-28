@@ -797,6 +797,52 @@ TEST_F(OneVoiceTest, ATailKeepsItsPitchWhenAKeyWithNoVoiceIsLetGo) {
   EXPECT_EQ(synth.newest().note(), kLast);
 }
 
+// Every voice still rings, one of them with the same note and a glide under way.
+TEST_F(OneVoiceTest, AStrikeIsTheSameWithEveryVoiceBusy) {
+  patch.glide_s = 1.0f;
+  patch.operators[0].contour = {.attack_s = 0.05f, .sustain = 1.0f, .release_s = 1.0f};
+  for (int most : {65, 66}) {  // With a voice to spare, and with none.
+    synth.Silence();
+    Use(VoiceMode::kPoly);
+    synth.NoteOn(48, 1.0f);
+    for (int note = 60; note <= most; ++note) synth.NoteOn(note, 1.0f);
+    Render(patch, 0.05f);
+    for (int note = 60; note <= most; ++note) synth.NoteOff(note);
+    synth.NoteOff(48);
+    Use(VoiceMode::kLegato);
+    synth.NoteOn(60, 1.0f);
+    synth.Next(patch);
+    EXPECT_NEAR(synth.newest().pitch(), 60.0f, 0.01f) << most;
+    EXPECT_LT(synth.newest().levels()[0], 0.1f) << most;
+  }
+}
+
+TEST_F(OneVoiceTest, AStrikeWithEveryVoiceBusyDoesNotClick) {
+  patch.operators[0].contour = {.attack_s = 0.01f, .sustain = 1.0f, .release_s = 1.0f};
+  for (int after = 0; after < 20; ++after) {  // Wherever it is in its cycle.
+    synth.Silence();
+    Use(VoiceMode::kPoly);
+    synth.NoteOn(60, 1.0f);  // The one to be taken, so loud that the rest hardly count.
+    for (int i = 1; i < Synth::kVoices; ++i) synth.NoteOn(60 + i, 0.01f);
+    auto out = Render(patch, 0.2f + 0.0002f * static_cast<float>(after));
+    const float before = LargestStep(out);
+    out = {out.back()};
+    Use(VoiceMode::kMono);
+    for (int note : {61, 62}) synth.NoteOn(note, 1.0f);
+    for (float sample : Render(patch, 0.05f)) out.push_back(sample);
+    EXPECT_LT(LargestStep(out), 2.0f * before) << after;  // The new one adds its own.
+  }
+}
+
+TEST_F(OneVoiceTest, SilenceLeavesNothingToFade) {
+  Settle(60);
+  for (int note : {61, 62, 63, 64, 65, 66, 67, 68, 69}) synth.NoteOn(note, 1.0f);
+  synth.Next(patch);
+  synth.Silence();
+  synth.NoteOn(60, 1.0f);
+  EXPECT_LT(std::abs(synth.Next(patch).left), 1e-3f);
+}
+
 TEST_F(OneVoiceTest, NothingClicks) {
   patch.operators[0].contour.sustain = 1.0f;
   patch.glide_s = 0.03f;

@@ -25,6 +25,10 @@ struct Fake {
     held_ = false;
     cut_ = true;
   }
+  void Drop() {
+    Silence();
+    dropped_ = true;
+  }
   float pitch() const { return static_cast<float>(note_) + 0.5f; }
   void Release() { held_ = false; }
   void Silence() {
@@ -37,7 +41,7 @@ struct Fake {
 
   int note_ = 0;
   float velocity_ = 0.0f, from_ = 0.0f, place_ = 0.0f;
-  bool held_ = false, idle_ = true, cut_ = false;
+  bool held_ = false, idle_ = true, cut_ = false, dropped_ = false;
 };
 
 class VoicesTest : public ::testing::Test {
@@ -94,9 +98,11 @@ TEST_F(VoicesTest, OneAtATimeCutsTheRestAndStartsAFreeVoiceInTheMiddle) {
   EXPECT_TRUE(voices.newest().held());
   EXPECT_EQ(voices.newest().from_, 62.5f);  // From wherever that had got to.
   EXPECT_EQ(voices.newest().place_, 0.0f);
+  EXPECT_FALSE(voices.newest().dropped_);
   voices.Solo(65, 0.5f, false);  // With none free, on the oldest.
   EXPECT_EQ(Notes(), (std::vector{62, 64, 65}));
   EXPECT_EQ(voices.newest().from_, 65.0f);
+  EXPECT_TRUE(voices.newest().dropped_);
 }
 
 TEST_F(VoicesTest, OneAtATimeTakesAFreeVoiceBeforeAnOlderOne) {
@@ -129,6 +135,15 @@ TEST_F(VoicesTest, KeepingOneReleasesTheRestAndMakesItTheNewest) {
   int held = 0;
   voices.Each([&](const Fake& voice) { held += voice.held(); });
   EXPECT_EQ(held, 1);
+}
+
+TEST_F(VoicesTest, TheNextGlidesFromTheOneKeptEvenAfterItEnds) {
+  Strike({48, 72});
+  voices.NoteOff(72);
+  voices.Keep(48);
+  voices.Each([](Fake& voice) { voice.Silence(); });
+  voices.Solo(60, 0.5f, true);
+  EXPECT_EQ(voices.newest().from_, 48.0f);
 }
 
 TEST_F(VoicesTest, KeepingOnePassesOverTheSameNoteStillRinging) {

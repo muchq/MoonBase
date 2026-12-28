@@ -159,7 +159,7 @@ class Editor final : private HoldsArt, public audio::Editor {
     };
     const bool alone = chosen(id::kVoiceMode) != static_cast<int>(VoiceMode::kPoly) &&
                        chosen(id::kFilterType) != static_cast<int>(FilterChoice::kNotches);
-    KnobFor(id::kSpread).SetUnused(alone ? "One note" : "");
+    KnobFor(id::kSpread).SetUnused(alone ? "Notches only" : "");
   }
 
   // So that one LFO can be taken to any operator.

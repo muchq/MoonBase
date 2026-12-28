@@ -45,9 +45,10 @@ class Voices {
   // For a synth with one note at a time. These also need
   //   void Move(int note);  // To the middle, and slides there from where it is.
   //   void Cut();           // Releases it, to be gone within moments.
+  //   void Drop();          // Makes it idle, but fades what it played under its next.
   //   float pitch() const;  // With what is left of a slide.
   //
-  // Cuts whatever sounds, and starts a free voice, so that every strike is the same.
+  // Cuts whatever sounds, and starts an idle voice, so that every strike is the same.
   void Solo(int note, float velocity, bool glides) {
     const Voice& last = newest();
     const float from = !glides || last_ < 0 ? static_cast<float>(note)
@@ -56,6 +57,7 @@ class Voices {
     Each([](Voice& voice) { voice.Cut(); });
     const auto order = [](const Slot& slot) { return slot.voice.idle() ? 0 : slot.since; };
     Slot& slot = *std::ranges::min_element(slots_, {}, order);
+    if (!slot.voice.idle()) slot.voice.Drop();
     slot.place = 0;
     slot.voice.Start(note, velocity, from, kPlaces[slot.place]);
     slot.since = ++events_;
@@ -76,7 +78,7 @@ class Voices {
         kept = true;
         newest_ = i;
         slot.place = 0;
-        slot.voice.Move(note);
+        Move(note);
       } else {
         slot.voice.Release();
         slot.since = ++events_;
