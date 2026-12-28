@@ -153,8 +153,8 @@ TEST_F(SoundsTest, APluckDiesAwayUnderAHeldKey) {
             2);
 }
 
-// A club plays the lows in mono, and at the bottom there is little else to hear.
-TEST_F(SoundsTest, ABassIsTheSameOnBothSidesAndHasItsFundamental) {
+// A club plays the lows in mono, and a small speaker leaves them out.
+TEST_F(SoundsTest, ABassIsInMonoWithItsFundamentalAndEnoughAboveIt) {
   EXPECT_GE(Each("Bass",
                  [&] {
                    const auto audio = Render(kRate / 4, At(0, Note(33)));  // 55 Hz.
@@ -164,10 +164,14 @@ TEST_F(SoundsTest, ABassIsTheSameOnBothSidesAndHasItsFundamental) {
                      ASSERT_EQ(left.back(), audio.getSample(1, i));
                    }
                    const float lowest = audio::testing::Tone(left, 55.0f, kRate);
-                   for (int partial = 2; partial <= 12; ++partial) {
-                     const float hz = 55.0f * static_cast<float>(partial);
-                     EXPECT_GT(lowest, 0.7f * audio::testing::Tone(left, hz, kRate)) << partial;
+                   float above = 0.0f;  // The power a small speaker can play.
+                   for (int partial = 2; partial <= 40; ++partial) {
+                     const float tone =
+                         audio::testing::Tone(left, 55.0f * static_cast<float>(partial), kRate);
+                     EXPECT_GT(lowest, 0.7f * tone) << partial;
+                     if (partial > 2) above += tone * tone;
                    }
+                   EXPECT_GT(above, 0.1f * lowest * lowest);
                  }),
             4);
 }

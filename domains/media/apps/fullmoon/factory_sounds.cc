@@ -21,6 +21,9 @@ enum Wiring {
   kAll
 };
 
+// Loud, for a sound that is played a note at a time.
+constexpr float kAlone = -1.0f;
+
 struct Op {
   float ratio, level;
   Contour contour;
@@ -122,33 +125,38 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {2.0f, 0.48f, {0.001f, 0.8f, 0.8f, 0.15f}},
              {1.0f, 0.2f, {0.001f, 0.6f, 0.5f, 0.15f}},
              {4.0f, 0.3f, {0.001f, 0.2f, 0.4f, 0.1f}}},
-            {{id::kGlide, 0.04f}, {id::kRate, 5.5f}, {"lfo_tune", 0.12f}, {id::kSpread, 0.2f}}),
+            {{id::kGlide, 0.04f},
+             {id::kLevel, kAlone},
+             {id::kRate, 5.5f},
+             {"lfo_tune", 0.12f},
+             {id::kSpread, 0.2f}}),
       Sound("Solid Bass", kStack,
-            {{1.0f, 1.0f, {0.001f, 0.9f, 0.55f, 0.08f}},
-             {1.0f, 0.46f, {0.001f, 0.35f, 0.25f, 0.08f}},
-             {2.0f, 0.3f, {0.001f, 0.12f, 0.0f, 0.05f}},
+            {{1.0f, 1.0f, {0.001f, 0.9f, 0.6f, 0.08f}},
+             {2.0f, 0.46f, {0.001f, 0.5f, 0.45f, 0.08f}},
+             {1.0f, 0.36f, {0.001f, 0.25f, 0.4f, 0.05f}},
              {5.0f, 0.3f, {0.001f, 0.05f, 0.0f, 0.05f}}},
-            {{id::kSpread, 0.0f}, {id::kFeedback, 0.3f}}),
+            {{id::kSpread, 0.0f}, {id::kLevel, kAlone}, {id::kFeedback, 0.3f}}),
       Sound("House Bass", kTwoBranches,
             {{1.0f, 1.0f, {0.001f, 0.5f, 0.35f, 0.07f}},
-             {0.5f, 0.36f, {0.001f, 0.35f, 0.2f, 0.07f}},
-             {3.0f, 0.36f, {0.001f, 0.14f, 0.1f, 0.05f}},
-             {1.0f, 0.3f, {0.001f, 0.1f, 0.0f, 0.05f}}},
-            {{id::kSpread, 0.0f}}),
+             {2.0f, 0.5f, {0.001f, 0.45f, 0.4f, 0.07f}},
+             {3.0f, 0.46f, {0.001f, 0.2f, 0.25f, 0.05f}},
+             {1.0f, 0.36f, {0.001f, 0.1f, 0.0f, 0.05f}}},
+            {{id::kSpread, 0.0f}, {id::kLevel, kAlone}}),
       // The kick has the beat. Each note of this is as short as the last.
       Sound("Psy Bass", kStack,
-            {{1.0f, 1.0f, {0.001f, 0.16f, 0.0f, 0.02f}},
-             {1.0f, 0.5f, {0.001f, 0.06f, 0.12f, 0.02f}},
-             {2.0f, 0.2f, {0.001f, 0.03f, 0.0f, 0.02f}},
+            {{1.0f, 1.0f, {0.001f, 0.4f, 0.0f, 0.02f}},
+             {2.0f, 0.58f, {0.001f, 0.16f, 0.3f, 0.02f}},
+             {1.0f, 0.4f, {0.001f, 0.04f, 0.1f, 0.02f}},
              {1.0f, 0.0f, {}}},
-            {{id::kSpread, 0.0f}, {id::kVelocity, 0.3f}}),
-      // A plain low pair under the one that growls.
-      Sound("Growl Bass", kTwoPairs,
-            {{1.0f, 1.0f, {0.002f, 0.5f, 0.95f, 0.1f}},
-             {1.0f, 0.22f, {0.002f, 0.5f, 0.8f, 0.1f}},
-             {1.0f, 0.75f, {0.002f, 0.5f, 0.9f, 0.1f}},
-             {2.0f, 0.5f, {0.002f, 0.5f, 1.0f, 0.1f}}},
+            {{id::kSpread, 0.0f}, {id::kLevel, kAlone}, {id::kVelocity, 0.3f}}),
+      // A plain low sine under the pair that growls.
+      Sound("Growl Bass", kPairAndTwo,
+            {{1.0f, 0.95f, {0.002f, 0.5f, 0.95f, 0.1f}},
+             {1.0f, 0.0f, {}},
+             {1.0f, 1.0f, {0.002f, 0.5f, 0.9f, 0.1f}},
+             {2.0f, 0.6f, {0.002f, 0.5f, 1.0f, 0.1f}}},
             {{id::kSpread, 0.0f},
+             {id::kLevel, kAlone},
              {id::kFeedback, 0.75f},
              {id::kSync, 11},  // 1/8.
              {id::kRate, 5.8f},
