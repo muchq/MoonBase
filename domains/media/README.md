@@ -26,6 +26,10 @@ support and privacy policy.
 A one-voice synth plug-in for music software: VST3 on Linux x86_64, VST3 and
 Audio Unit on macOS 26 or later. It wears TippyCasts' Deep Space background.
 
+## [Moonquake](apps/moonquake/README.md)
+
+A kick drum synth that draws the kick as you shape it, in the same formats.
+
 ## [Polymoon](apps/polymoon/README.md)
 
 Moono for chords: eight notes, two oscillators and two envelopes, in the same formats.

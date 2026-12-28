@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "domains/media/libs/audio/testing/contrast.h"
@@ -16,6 +17,22 @@
 #include "domains/media/libs/audio/ui/look.h"
 
 namespace audio::testing {
+
+// Records what a component asks to repaint, which one off screen drops.
+struct RepaintRecorder final : juce::CachedComponentImage {
+  using Areas = juce::RectangleList<int>;
+  RepaintRecorder(juce::Rectangle<int> all, std::shared_ptr<Areas> areas)
+      : all_(all), areas_(std::move(areas)) {}
+  void paint(juce::Graphics&) override {}
+  bool invalidateAll() override { return invalidate(all_); }
+  bool invalidate(const juce::Rectangle<int>& area) override {
+    areas_->add(area);
+    return true;
+  }
+  void releaseResources() override {}
+  const juce::Rectangle<int> all_;
+  const std::shared_ptr<Areas> areas_;  // Closing the editor repaints after the test body ends.
+};
 
 // Opens the editor of the plug-in it is linked with.
 class EditorTest : public ::testing::Test {

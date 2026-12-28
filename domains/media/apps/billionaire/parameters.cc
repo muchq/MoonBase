@@ -74,6 +74,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Float(id::kFeedback, "Feedback", kShareRange, initial.feedback, audio::kPercent),
       audio::Float(id::kTune, "Tune", {-12.0f, 12.0f, 0.0f}, initial.tune_semitones,
                    audio::kSemitones),
+      audio::Choice(id::kVoiceMode, "Voice Mode", {"Poly", "Mono", "Legato"},
+                    static_cast<int>(initial.voice_mode), 2),
       audio::Float(id::kGlide, "Glide", {0.0f, 1.0f, 0.2f}, initial.glide_s, audio::kSeconds),
       audio::Float(id::kVelocity, "Velocity", kShareRange, initial.velocity, audio::kPercent),
       audio::Choice(id::kFilterType, "Filter Type",
@@ -118,6 +120,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
 
 PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
     : algorithm_(state.getRawParameterValue(id::kAlgorithm)),
+      voice_mode_(state.getRawParameterValue(id::kVoiceMode)),
       filter_(state.getRawParameterValue(id::kFilterType)),
       slope_(state.getRawParameterValue(id::kFilterSlope)),
       clean_sub_(state.getRawParameterValue(id::kCleanSub)),
@@ -156,6 +159,7 @@ Patch PatchReader::Read() const {
   const auto choice = [](Value value) { return juce::roundToInt(value->load()); };
   Patch patch;
   patch.algorithm = choice(algorithm_);
+  patch.voice_mode = static_cast<VoiceMode>(choice(voice_mode_));
   patch.filter = static_cast<FilterChoice>(choice(filter_));
   patch.clean_sub = choice(clean_sub_) != 0;
   patch.slope = static_cast<FilterSlope>(choice(slope_));
