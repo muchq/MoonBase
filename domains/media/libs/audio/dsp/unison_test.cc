@@ -26,9 +26,9 @@ std::vector<float> Play(Unison& unison, float seconds, Wave wave, int copies, fl
   return out;
 }
 
-std::vector<float> Fresh(float seconds, Wave wave, int copies, float cents, int place = 0) {
+std::vector<float> Fresh(float seconds, Wave wave, int copies, float cents, bool mirrored = false) {
   Unison unison;
-  unison.Reset(place);
+  unison.Reset(mirrored);
   return Play(unison, seconds, wave, copies, cents);
 }
 
@@ -41,10 +41,10 @@ float Dot(const std::vector<float>& a, const std::vector<float>& b) {
 float Power(const std::vector<float>& a) { return Dot(a, a); }
 
 TEST(UnisonTest, OneCopyIsABareOscillatorWhateverTheDetune) {
-  for (int place : {0, 1}) {
+  for (bool mirrored : {false, true}) {
     Oscillator bare;
-    for (float sample : Fresh(0.1f, Wave::kPulse, 1, 50.0f, place))
-      ASSERT_EQ(sample, bare.Next(Wave::kPulse, kHz / kRate, 0.7f)) << place;
+    for (float sample : Fresh(0.1f, Wave::kPulse, 1, 50.0f, mirrored))
+      ASSERT_EQ(sample, bare.Next(Wave::kPulse, kHz / kRate, 0.7f)) << mirrored;
   }
 }
 
@@ -85,11 +85,29 @@ TEST(UnisonTest, TheBeatingDoesNotRepeat) {
   }
 }
 
-TEST(UnisonTest, TheStartIsNoLouderThanTheRest) {
-  for (int copies : {3, 5, 7}) {
-    const auto out = Fresh(4.0f, Wave::kSaw, copies, 25.0f);
-    const std::vector<float> start(out.begin(), out.begin() + static_cast<int>(kRate / 50));
-    EXPECT_LT(Power(start), 1.5f * Power(out)) << copies;
+TEST(UnisonTest, DetuneIsInTuneAtItsWidest) {
+  const auto out = Fresh(2.0f, Wave::kSine, 2, 100.0f);
+  for (float side : {-1.0f, 1.0f}) {
+    float loudest = 0.0f, where = 0.0f;
+    for (float cents = 90.0f; cents < 110.0f; cents += 0.25f) {
+      const float tone = testing::Tone(out, kHz * std::exp2(side * cents / 1200.0f), kRate);
+      if (tone > loudest) where = cents;
+      loudest = std::max(loudest, tone);
+    }
+    EXPECT_NEAR(where, 100.0f, 0.3f) << side;
+  }
+}
+
+// Before they drift apart, and for ever without detune, where they start decides how
+// much they cancel out.
+TEST(UnisonTest, TheStartIsAboutAsLoudAsTheRest) {
+  for (Wave wave : {Wave::kSaw, Wave::kPulse, Wave::kTriangle, Wave::kSine}) {
+    const float one = Power(Fresh(0.1f, wave, 1, 0.0f));
+    for (int copies = 2; copies <= Unison::kMost; ++copies)
+      for (bool mirrored : {false, true})
+        EXPECT_NEAR(10.0f * std::log10(Power(Fresh(0.1f, wave, copies, 0.0f, mirrored)) / one),
+                    0.0f, 1.0f)
+            << static_cast<int>(wave) << " x" << copies << mirrored;
   }
 }
 
@@ -101,8 +119,8 @@ TEST(UnisonTest, ItIsAboutAsLoudHoweverManyThereAre) {
 
 TEST(UnisonTest, TwoSideBySideAreNotTheSame) {
   for (int copies : {2, 3, 5, 7}) {
-    const auto left = Fresh(4.0f, Wave::kSaw, copies, 25.0f, 0);
-    const auto right = Fresh(4.0f, Wave::kSaw, copies, 25.0f, 1);
+    const auto left = Fresh(4.0f, Wave::kSaw, copies, 25.0f, false);
+    const auto right = Fresh(4.0f, Wave::kSaw, copies, 25.0f, true);
     EXPECT_LT(Dot(left, right) / std::sqrt(Power(left) * Power(right)), 0.5f) << copies;
   }
 }

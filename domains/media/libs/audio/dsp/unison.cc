@@ -17,22 +17,23 @@ float Offset(int copy, int copies) {
   return even * std::sqrt(std::abs(even)) + 0.1f * (1.0f - even * even);
 }
 
+// Where in its cycle each copy starts. Found by search: the first two, three and so on
+// up to all seven are about as loud as one, in any wave, and unlike their mirror image.
+// The first starts where a bare oscillator does.
+constexpr std::array<double, Unison::kMost> kStarts = {0.0,  0.231, 0.361, 0.954,
+                                                       0.86, 0.283, 0.397};
+
 }  // namespace
 
-void Unison::Reset(int place) {
-  // Steps of the golden ratio never bunch up, however many there are. The first copy
-  // starts where a bare oscillator does.
-  for (size_t i = 0; i < oscillators_.size(); ++i) {
-    const double steps = i == 0 ? 0.0 : static_cast<double>(i) + place * kMost;
-    oscillators_[i].Reset(std::fmod(steps * std::numbers::phi, 1.0));
-  }
+void Unison::Reset(bool mirrored) {
+  for (size_t i = 0; i < oscillators_.size(); ++i)
+    oscillators_[i].Reset(mirrored && i > 0 ? 1.0 - kStarts[i] : kStarts[i]);
   snap_ = true;
 }
 
 float Unison::Next(Wave wave, float increment, float width, int copies, float cents,
                    float smoothing) {
   const float loudness = 1.0f / std::sqrt(static_cast<float>(copies));
-  // A cent is so little that this is as good as a power of two.
   const float reach = cents * std::numbers::ln2_v<float> / 1200.0f;
   float sum = 0.0f;
   for (int i = 0; i < kMost; ++i) {
@@ -44,7 +45,9 @@ float Unison::Next(Wave wave, float increment, float width, int copies, float ce
     if (!on && gain < 1e-4f) continue;  // Too quiet to hear.
     // One that is fading out stays at the top.
     const float offset = Offset(std::min(i, copies - 1), copies);
-    const float own = std::min(increment * (1.0f + offset * reach), 0.5f);
+    // A power of two, to within a tenth of a cent for a semitone.
+    const float bend = offset * reach;
+    const float own = std::min(increment * (1.0f + bend + 0.5f * bend * bend), 0.5f);
     sum += gain * oscillators_[copy].Next(wave, own, width);
   }
   snap_ = false;

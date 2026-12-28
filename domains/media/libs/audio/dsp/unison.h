@@ -13,9 +13,9 @@ class Unison {
  public:
   static constexpr int kMost = 7;
 
-  // Every note then starts the same. Two that play together need a different `place`
-  // each, or they would be one sound in mono and not a wide one in stereo.
-  void Reset(int place = 0);
+  // Every note then starts the same. Of two that play together, one has to be
+  // `mirrored`, or they would be one sound in mono and not a wide one in stereo.
+  void Reset(bool mirrored = false);
   // `cents` is how far the outermost copies are from the note, one each way.
   // One copy is a bare oscillator. More or fewer fade in or out by `smoothing`.
   float Next(Wave wave, float increment, float width, int copies, float cents, float smoothing);

@@ -58,7 +58,7 @@ void Controls::Follow(const Patch& patch, float coefficient) {
 void Voice::Start(int note, float velocity, float from, float place) {
   if (idle()) {
     first_.Reset();
-    second_.Reset(1);
+    second_.Reset(true);
     first_filter_.Reset();
     second_filter_.Reset();
     drive_.Reset();
