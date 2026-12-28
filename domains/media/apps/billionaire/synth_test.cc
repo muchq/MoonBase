@@ -702,6 +702,37 @@ TEST_F(OneVoiceTest, AKeyWhoseVoiceWasTakenDoesNotTieTheNext) {
   EXPECT_TRUE(Struck());
 }
 
+// Detuned operators drift apart while a note is held, and would start the next one anywhere.
+TEST_F(OneVoiceTest, ALineAttacksTheSameOnEveryPass) {
+  patch.algorithm = Named("4, 3, 2, 1");
+  for (size_t i = 0; i < kOperators; ++i) {
+    patch.operators[i] = patch.operators[0];
+    patch.operators[i].wave = Wave::kSaw;
+    patch.operators[i].fine = 0.013f * static_cast<float>(i);
+  }
+  patch.glide_s = 0.03f;
+  for (const bool overlaps : {false, true}) {
+    synth.Silence();
+    const auto bar = [&] {
+      std::vector<float> out;
+      for (int note : {29, 36, 36, 32}) {
+        synth.NoteOn(note, 1.0f);
+        for (float sample : Render(patch, 0.08f)) out.push_back(sample);
+        if (overlaps) continue;
+        synth.NoteOff(note);
+        for (float sample : Render(patch, 0.004f)) out.push_back(sample);
+      }
+      return out;
+    };
+    bar();
+    const auto second = bar(), third = bar();
+    float differs = 0.0f;
+    for (size_t i = 0; i < second.size(); ++i)
+      differs = std::max(differs, std::abs(second[i] - third[i]));
+    EXPECT_LT(differs, 1e-3f * Peak(second)) << overlaps;
+  }
+}
+
 TEST_F(OneVoiceTest, NothingClicks) {
   patch.operators[0].contour.sustain = 1.0f;
   patch.glide_s = 0.03f;

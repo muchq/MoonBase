@@ -296,7 +296,7 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {id::kDrive, 12.0f},
              {id::kFeedback, 0.6f},
              {id::kLevel, -11.0f},
-             {id::kVoiceMode, static_cast<float>(VoiceMode::kLegato)},
+             {id::kVoiceMode, static_cast<float>(VoiceMode::kMono)},
              {id::kGlide, 0.06f},
              {id::kSpread, 0.2f},
              {id::kSwing[0].rate, 5.5f},

@@ -42,21 +42,28 @@ class Voices {
     newest_ = static_cast<size_t>(&slot - slots_.data());
   }
 
-  // For a synth with one note at a time, which these keep to the newest voice. They need
-  //   void Move(int note, bool slides);
-  // which goes there and to the middle without starting again, from where it is if it
-  // slides.
+  // For a synth with one note at a time. These also need
+  //   void Move(int note);  // To the middle, and slides there from where it is.
+  //   void Cut();           // Releases it, to be gone within moments.
+  //   float pitch() const;  // With what is left of a slide.
+  //
+  // Cuts whatever sounds, and starts a free voice, so that every strike is the same.
   void Solo(int note, float velocity, bool glides) {
-    Slot& slot = slots_[newest_];
-    if (!slot.voice.idle()) slot.voice.Move(note, glides);
+    const Voice& last = newest();
+    const float from = !glides || last_ < 0 ? static_cast<float>(note)
+                       : last.idle()        ? static_cast<float>(last_)
+                                            : last.pitch();
+    Each([](Voice& voice) { voice.Cut(); });
+    const auto order = [](const Slot& slot) { return slot.voice.idle() ? 0 : slot.since; };
+    Slot& slot = *std::ranges::min_element(slots_, {}, order);
     slot.place = 0;
-    slot.voice.Start(note, velocity, static_cast<float>(glides && last_ >= 0 ? last_ : note),
-                     kPlaces[slot.place]);
+    slot.voice.Start(note, velocity, from, kPlaces[slot.place]);
     slot.since = ++events_;
     last_ = note;
+    newest_ = static_cast<size_t>(&slot - slots_.data());
   }
   void Move(int note) {
-    slots_[newest_].voice.Move(note, true);
+    slots_[newest_].voice.Move(note);
     last_ = note;
   }
   // Releases every other, and makes it the newest.
@@ -69,7 +76,7 @@ class Voices {
         kept = true;
         newest_ = i;
         slot.place = 0;
-        slot.voice.Move(note, true);
+        slot.voice.Move(note);
       } else {
         slot.voice.Release();
         slot.since = ++events_;

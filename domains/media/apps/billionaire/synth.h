@@ -60,15 +60,17 @@ class Voice {
   // where it is, so that taking it over doesn't click. `place` is where full spread
   // puts it, from -1 on the left to 1.
   void Start(int note, float velocity, float from, float place);
-  // Sounds on as another, in the middle. Slides there from where it is, or else drops
-  // any slide.
-  void Move(int note, bool slides);
+  // Sounds on as another, in the middle, and slides there from where it is.
+  void Move(int note);
+  // Fades out at once, but without a click.
+  void Cut();
   void Release();
   void Silence();
   Frame Next(const Patch& patch, const Controls& controls, const Levels& levels,
              float bend_semitones, float sample_rate, float smoothing);
 
   int note() const { return note_; }
+  float pitch() const { return static_cast<float>(note_) + glide_; }  // In notes.
   bool held() const { return held_; }
   bool idle() const { return !sounding_; }
   // How far up each operator's envelope is, 0..1.
@@ -83,6 +85,8 @@ class Voice {
   int note_ = 0;
   bool held_ = false;
   bool sounding_ = false;
+  bool cut_ = false;
+  float left_ = 1.0f;   // Of a voice being cut, 1 down to 0.
   float glide_ = 0.0f;  // Semitones still to go. Shrinks to nothing.
   float velocity_ = 0.0f;
   float place_ = 0.0f;

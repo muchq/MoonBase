@@ -51,6 +51,9 @@ constexpr float kNotchesApart = 0.4f;
 constexpr float kSubTop = 150.0f;
 constexpr float kSubReach = 2.7f;
 
+// How long a voice that is cut takes to fade, in seconds.
+constexpr float kCut = 0.01f;
+
 // One over how far up the envelope is when a note starts to fade out for good.
 constexpr float kFadesFrom = 30.0f;
 
@@ -122,21 +125,28 @@ void Voice::Start(int note, float velocity, float from, float place) {
     sides_ = {};
     wide_ = false;
     fed_back_ = {};
+    left_ = 1.0f;
     gain_.Snap(velocity);
     moving_.Snap(place);
   }
   note_ = note;
   held_ = true;
+  cut_ = false;
   sounding_ = true;
   velocity_ = velocity;
   place_ = place;
   for (Playing& op : operators_) op.envelope.Gate(true);
 }
 
-void Voice::Move(int note, bool slides) {
-  glide_ = slides ? glide_ + static_cast<float>(note_ - note) : 0.0f;
+void Voice::Move(int note) {
+  glide_ += static_cast<float>(note_ - note);
   note_ = note;
   place_ = 0.0f;
+}
+
+void Voice::Cut() {
+  Release();
+  cut_ = true;
 }
 
 void Voice::Release() {
@@ -239,7 +249,9 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& le
     loudest = std::max(loudest, std::min(1.0f, 4.0f * now.heard[i]) * levels_[i]);
     if (now.heard[i] > 1e-3f && !op.envelope.idle()) sounding = true;
   }
-  if (!sounding) Silence();
+  const float step = 1.0f / (kCut * sample_rate);
+  left_ = std::clamp(left_ + (cut_ ? -step : step), 0.0f, 1.0f);
+  if (!sounding || left_ <= 0.0f) Silence();
 
   // What goes round all that follows.
   const float sub = now.clean_sub * now.heard[0] * out[0];
@@ -303,7 +315,8 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& le
   const float fade = std::clamp(kFadesFrom * (loudest - audio::Envelope::kSilence), 0.0f, 1.0f);
   for (float& side : both) side *= fade;
 
-  const float gain = std::min(now.gain * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
+  const float gain =
+      left_ * std::min(now.gain * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
   const Frame places = audio::Pan(1.0f, moving_.Next(place_, smoothing) * spread);
   return {gain * (sub + places.left * both[0]), gain * (sub + places.right * both[1])};
 }

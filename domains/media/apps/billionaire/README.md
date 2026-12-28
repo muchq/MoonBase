@@ -38,7 +38,8 @@ push the phase of another, which gives that one overtones.
 - **Voice Mode** is Poly for up to eight notes, or Mono or Legato for the newest alone.
   Let go of it and the sound goes back to the last key still down. In Mono every key
   starts the sound again and glides from the last. In Legato a key pressed while another
-  is down slides there without starting again, and no other glides. The basses are Mono.
+  is down slides there without starting again, and no other glides. The basses and the lead
+  are Mono.
 - **Spread** and **Glide** are [Polymoon's](../polymoon/README.md#sound). One note stays
   in the middle, where Spread only parts the filter's notches.
 

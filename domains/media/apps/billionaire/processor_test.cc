@@ -302,6 +302,14 @@ TEST_F(SoundsTest, ABassPlaysOneNoteAtATime) {
             8);
 }
 
+// Its scoop into each note is much of what it is.
+TEST_F(SoundsTest, TheScreechLeadGlidesIntoEveryNote) {
+  LoadSound("Screech Lead");
+  const Patch patch = PatchReader(state).Read();
+  EXPECT_EQ(patch.voice_mode, VoiceMode::kMono);
+  EXPECT_GT(patch.glide_s, 0.03f);
+}
+
 // So that a bar sounds the same on every pass, and in a bounce.
 TEST_F(SoundsTest, ABassMovesWithTheNoteOrTheSong) {
   EXPECT_EQ(Each("Bass",

@@ -15,13 +15,17 @@ struct Fake {
     from_ = from;
     place_ = place;
     held_ = true;
-    idle_ = false;
+    idle_ = cut_ = false;
   }
-  void Move(int note, bool slides) {
+  void Move(int note) {
     note_ = note;
     place_ = 0.0f;
-    slid_ = slides;
   }
+  void Cut() {
+    held_ = false;
+    cut_ = true;
+  }
+  float pitch() const { return static_cast<float>(note_) + 0.5f; }
   void Release() { held_ = false; }
   void Silence() {
     held_ = false;
@@ -33,7 +37,7 @@ struct Fake {
 
   int note_ = 0;
   float velocity_ = 0.0f, from_ = 0.0f, place_ = 0.0f;
-  bool held_ = false, idle_ = true, slid_ = false;
+  bool held_ = false, idle_ = true, cut_ = false;
 };
 
 class VoicesTest : public ::testing::Test {
@@ -82,17 +86,27 @@ TEST_F(VoicesTest, StruckAgainANoteUsesItsOwn) {
   EXPECT_TRUE(voices.newest().held());
 }
 
-TEST_F(VoicesTest, OneAtATimeStaysInTheMiddleWhateverRings) {
+TEST_F(VoicesTest, OneAtATimeCutsTheRestAndStartsAFreeVoiceInTheMiddle) {
   Strike({60, 62});
-  voices.NoteOff(60);
   voices.Solo(64, 0.5f, true);
-  EXPECT_EQ(Notes(), (std::vector{60, 64}));
-  EXPECT_EQ(voices.newest().from_, 62.0f);
+  EXPECT_EQ(Notes(), (std::vector{60, 62, 64}));
+  voices.Each([](const Fake& voice) { EXPECT_EQ(voice.cut_, voice.note() != 64); });
+  EXPECT_TRUE(voices.newest().held());
+  EXPECT_EQ(voices.newest().from_, 62.5f);  // From wherever that had got to.
   EXPECT_EQ(voices.newest().place_, 0.0f);
-  voices.Move(65);
-  EXPECT_EQ(Notes(), (std::vector{60, 65}));
-  voices.Solo(67, 0.5f, false);
-  EXPECT_EQ(voices.newest().from_, 67.0f);
+  voices.Solo(65, 0.5f, false);  // With none free, on the oldest.
+  EXPECT_EQ(Notes(), (std::vector{62, 64, 65}));
+  EXPECT_EQ(voices.newest().from_, 65.0f);
+}
+
+TEST_F(VoicesTest, OneAtATimeGlidesFromTheLastEvenAfterItEnds) {
+  voices.Solo(60, 0.5f, true);
+  EXPECT_EQ(voices.newest().from_, 60.0f);
+  voices.Move(62);
+  EXPECT_EQ(voices.newest().note(), 62);
+  voices.Each([](Fake& voice) { voice.Silence(); });
+  voices.Solo(64, 0.5f, true);
+  EXPECT_EQ(voices.newest().from_, 62.0f);
 }
 
 TEST_F(VoicesTest, KeepingOneReleasesTheRestAndMakesItTheNewest) {
