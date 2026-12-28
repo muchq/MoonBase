@@ -113,6 +113,7 @@ class Editor : public juce::AudioProcessorEditor {
   void Show(Section& section);
   // The light from under what is lit, on the panel round it.
   void DrawLights(juce::Graphics& g);
+  void Open(Sheet& page);
   void ShowAbout();
   void ShowLicenses();
 

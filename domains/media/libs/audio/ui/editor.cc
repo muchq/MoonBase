@@ -83,12 +83,18 @@ void Editor::ShowAbout() {
           ShowLicenses();
         },
         [](const juce::URL& url) { url.launchInDefaultBrowser(); });
-  about_->Show(*this);
+  Open(*about_);
 }
 
 void Editor::ShowLicenses() {
   if (licenses_ == nullptr) licenses_ = std::make_unique<Licenses>(backdrop_, mark_);
-  licenses_->Show(*this);
+  Open(*licenses_);
+}
+
+void Editor::Open(Sheet& page) {
+  // Under a page, its scene would have the page drawn again whenever it moved.
+  page.on_open = [this](bool open) { window_->setVisible(!open); };
+  page.Show(*this);
 }
 
 void Editor::paint(juce::Graphics& g) {

@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <future>
+#include <thread>
 
 #include "domains/media/libs/audio/ui/poster.h"
 #include "domains/media/libs/audio/ui/reader.h"
@@ -21,6 +22,8 @@ class About final : public Sheet, private juce::Timer {
   // The keys do whatever `licenses` and `browse` do.
   About(const juce::AudioProcessor& plugin, const look::Backdrop& backdrop, Poster poster,
         std::function<void()> licenses, std::function<void(const juce::URL&)> browse);
+
+  ~About() override { Wait(); }
 
   juce::String Detail() const;  // The version, the format and the maker.
 
@@ -46,6 +49,7 @@ class About final : public Sheet, private juce::Timer {
   void Arrange(juce::Rectangle<int> area, look::Backdrop::Layout& layout) override;
   void DrawWords(juce::Graphics& g) override;
   juce::Image Frame(const Moment& moment) const;
+  void Wait();  // For a frame being drawn, and forgets it.
 
   const juce::AudioProcessor& plugin_;
   const Poster poster_;
@@ -57,13 +61,15 @@ class About final : public Sheet, private juce::Timer {
   juce::Point<float> mouse_;  // Which the lean follows.
   double last_ms_ = 0.0;
   double rest_until_ms_ = 0.0;
-  // Drawn on a thread of its own, as a host's windows all share this one. Last, as it uses the
-  // rest, and waits for its thread when it goes.
+  // Drawn on a thread of its own, as a host's windows all share this one. It is joined, not only
+  // waited for: a host can unload the plug-in as soon as this is gone, and std::async's outlives
+  // it.
   struct Drawn {
     juce::Image picture;
     double took_ms;
   };
   std::future<Drawn> next_;
+  std::thread drawing_;
 };
 
 }  // namespace audio

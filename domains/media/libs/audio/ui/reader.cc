@@ -21,6 +21,7 @@ std::vector<Passage> PassagesOf(const juce::String& text) {
   using Kind = Passage::Kind;
   std::vector<Passage> passages;
   bool apart = false, wrapped = false;
+  int last_indent = 0;
   for (const auto& whole : juce::StringArray::fromLines(text)) {
     const auto line = whole.trim();
     if (line.isEmpty()) {
@@ -28,15 +29,21 @@ std::vector<Passage> PassagesOf(const juce::String& text) {
       wrapped = false;
       continue;
     }
-    const bool indented = whole.startsWithChar(' ') || whole.startsWithChar('\t');
+    const int indent = whole.length() - whole.trimStart().length();
+    // Under the words of "1." or "(a)", or where the last line was.
+    const auto hangs = [&] {
+      const auto& last = passages.back();
+      return last.kind == Kind::kItem || indent == last_indent ||
+             (indent > last_indent && last.text.upToFirstOccurrenceOf(" ", false, false)
+                                          .containsOnly("()0123456789abcdefghijkl."));
+    };
     if (line.startsWithChar('#') && line.trimCharactersAtStart("#").startsWithChar(' ')) {
       passages.push_back({Kind::kHeading, line.trimCharactersAtStart("# "), apart});
       wrapped = false;
     } else if (line.startsWith("- ") || line.startsWith("* ")) {
       passages.push_back({Kind::kItem, line.substring(2).trim(), apart});
       wrapped = true;
-    } else if (wrapped && !line.startsWith("Copyright") &&
-               (!indented || passages.back().kind == Kind::kItem)) {
+    } else if (wrapped && !line.startsWith("Copyright") && (indent == 0 || hangs())) {
       passages.back().text << " " << line;
     } else {
       passages.push_back({Kind::kText, line, apart});
@@ -44,6 +51,7 @@ std::vector<Passage> PassagesOf(const juce::String& text) {
     }
     wrapped = wrapped && line.length() >= kWrapped;
     apart = false;
+    last_indent = indent;
   }
   return passages;
 }

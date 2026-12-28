@@ -8,6 +8,8 @@
 #include <functional>
 #include <future>
 #include <map>
+#include <memory>
+#include <new>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -238,6 +240,8 @@ TEST_F(SheetTest, AboutSaysWhatToReport) {
     editor.reset(plugin->createEditorAndMakeActive());
     EXPECT_EQ(Open<About>("About " + plugin->getName()).Detail(),
               "Version " + ThisProduct().version + " " + format + " by muchq");
+    EXPECT_TRUE(Showing()->getTitle().contains(dynamic_cast<About*>(Showing())->Detail()))
+        << "A screen reader has only the title";
     Close();
   }
 }
@@ -313,6 +317,115 @@ TEST_F(SheetTest, ASlowPosterHoldsUpNothing) {
   release.set_value();
 }
 
+// One in a window of its own, with whatever poster.
+class PosterTest : public SheetTest {
+ protected:
+  PosterTest() {
+    host.setLookAndFeel(&editor->getLookAndFeel());
+    host.setSize(editor->getWidth(), editor->getHeight());
+  }
+  ~PosterTest() override { host.setLookAndFeel(nullptr); }
+
+  About& Show(std::function<void()> draw) {
+    about = std::make_unique<About>(
+        *plugin, look::Backdrop(Theme()),
+        Poster{{},
+               [this, draw = std::move(draw)](auto&, auto, const auto&) {
+                 ++drawn;
+                 draw();
+               }},
+        [] {}, [](const auto&) {});
+    about->Show(host);
+    return *about;
+  }
+  void RunTimers(int ms, const std::function<bool()>& until = [] { return false; }) {
+    const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(ms);
+    while (!until() && juce::Time::getMillisecondCounter() < end) {
+      juce::Thread::sleep(2);
+      juce::Timer::callPendingTimersSynchronously();
+    }
+  }
+
+  juce::Component host;
+  std::atomic<int> drawn = 0;
+  std::unique_ptr<About> about;
+};
+
+TEST_F(PosterTest, MovesByItselfWhileItIsOpen) {
+  auto& about = Show([] {});
+  const auto repaints = std::make_shared<RepaintRecorder::Areas>();
+  about.setCachedComponentImage(new RepaintRecorder(about.getLocalBounds(), repaints));
+  repaints->clear();
+  RunTimers(60'000, [&] { return drawn > 2; });
+  EXPECT_GT(drawn, 2);
+  EXPECT_EQ(repaints->getBounds(), about.layout().window);
+  about.setCachedComponentImage(nullptr);
+  about.mouseDown(Mouse(about, about.layout().window.getCentre().toFloat()));
+
+  about.Close();
+  const int before = drawn;
+  RunTimers(100);
+  EXPECT_EQ(drawn, before) << "It goes on when closed";
+  about.Show(host);
+  EXPECT_EQ(about.moment().seconds, 0.0f) << "It arrives again";
+  EXPECT_EQ(about.moment().pokes, 0);
+}
+
+TEST_F(PosterTest, TakesOnlySoMuchOfTheComputer) {
+  for (const int slow_ms : {0, 20}) {
+    auto& about = Show([=] { juce::Thread::sleep(slow_ms); });
+    drawn = 0;
+    const double start = juce::Time::getMillisecondCounterHiRes();
+    double passed = 0.0;
+    while ((passed = juce::Time::getMillisecondCounterHiRes() - start) < 400.0) {
+      about.timerCallback();
+      juce::Thread::sleep(1);
+    }
+    EXPECT_LE(drawn, passed / std::max(30, 2 * slow_ms) + 2.0) << slow_ms;
+  }
+}
+
+TEST_F(PosterTest, RestsWhileItsWindowIsHidden) {
+  if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+    GTEST_SKIP() << "There are no windows without a screen: run this under xvfb-run";
+  host.addToDesktop(0);
+  host.setVisible(true);
+  Show([] {});
+  RunTimers(60'000, [&] { return drawn > 0; });
+  EXPECT_GT(drawn, 0);
+  host.setVisible(false);
+  RunTimers(100);
+  const int before = drawn;
+  RunTimers(200);
+  EXPECT_EQ(drawn, before);
+}
+
+TEST_F(PosterTest, LayingItOutAgainWaitsForTheFrame) {
+  auto& about = Show([] {});
+  for (int i = 0; i < 10; ++i) {
+    about.timerCallback();
+    about.Show(host);  // A thread sanitizer sees it if this doesn't.
+  }
+}
+
+TEST_F(PosterTest, OneThatFailsIsOnlyAPosterMissing) {
+  auto& about = Show([] { throw std::bad_alloc(); });
+  EXPECT_NO_THROW(RunTimers(60'000, [&] { return drawn > 0; }));
+  EXPECT_NO_THROW(RunTimers(100));
+  EXPECT_NO_THROW(about.Close());
+}
+
+TEST_F(SheetTest, NothingUnderAPageIsDrawn) {
+  const auto shown = [&] {
+    return std::ranges::count_if(editor->getChildren(), [](auto* c) { return c->isVisible(); });
+  };
+  const auto before = shown();
+  Open("Licenses");
+  EXPECT_EQ(shown(), before) << "The page, but not the window";
+  Showing()->Close();
+  EXPECT_EQ(shown(), before);
+}
+
 TEST_F(SheetTest, FramesComeWithoutHoldingUpTheHost) {
   auto& about = Open<About>("About");
   const auto empty = Picture(about);
@@ -345,6 +458,10 @@ TEST_F(SheetTest, AboutReadsWhateverThePosterDoes) {
   const auto written = Picture(about, 2.0f);
   EXPECT_GT(Pixels(written.getClippedImage(about.name_area() * 2), Theme().ink), 1000);
   EXPECT_GT(Pixels(written.getClippedImage(changes * 2), quiet), 300);
+  EXPECT_GT(Pixels(written.getClippedImage(about.detail_area() * 2), quiet), 100);
+  if (!about.line_area().isEmpty()) {
+    EXPECT_GT(Pixels(written.getClippedImage(about.line_area() * 2), Theme().ink), 100);
+  }
   for (auto* child : about.getChildren()) child->setVisible(false);
   about.words = false;
   for (const auto& moment :

@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <future>
+#include <system_error>
 #include <thread>
 #include <tuple>
 #include <vector>
@@ -79,13 +79,22 @@ void EachRow(int from, int to, const std::function<void(int)>& draw) {
   constexpr int kFew = 128;  // Not worth a thread.
   const int threads = std::min(
       (to - from) / kFew, std::clamp(static_cast<int>(std::thread::hardware_concurrency()), 1, 8));
-  std::vector<std::future<void>> others;
   const auto share = [=, &draw](int first) {
     for (int y = from + first; y < to; y += std::max(threads, 1)) draw(y);
   };
-  for (int i = 1; i < threads; ++i) others.push_back(std::async(std::launch::async, share, i));
+  std::vector<std::thread> others;
+  for (int i = 1; i < threads; ++i) {
+    try {
+      others.emplace_back(share, i);
+    } catch (const std::system_error&) {  // No more threads to be had.
+      share(i);
+    }
+  }
   share(0);
+  for (auto& other : others) other.join();
 }
+
+juce::Image ForScreen(juce::Image picture) { return juce::NativeImageType().convert(picture); }
 
 juce::Image Canvas(int width, int height) {
   return {juce::Image::ARGB, juce::roundToInt(static_cast<float>(width) * kScale),

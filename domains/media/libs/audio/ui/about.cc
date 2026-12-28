@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
 #include <utility>
 
 #include "domains/media/libs/audio/ui/brand.h"
@@ -15,7 +16,8 @@ using look::kGrid;
 
 // The most of one core that drawing may take. A slow computer gets fewer frames instead.
 constexpr double kShare = 0.5;
-constexpr double kLeastMs = 1000.0 / 30.0;
+constexpr int kTickMs = 16;
+constexpr double kLeastMs = 1.9 * kTickMs;  // Every second tick, though a tick can be early.
 
 juce::String FormatOf(const juce::AudioProcessor& plugin) {
   using Processor = juce::AudioProcessor;
@@ -36,7 +38,8 @@ About::About(const juce::AudioProcessor& plugin, const look::Backdrop& backdrop,
       source_("about source", "Open the source code in a browser", Words("Source code"),
               [browse = std::move(browse)] { browse(juce::URL(kSource)); }) {
   setComponentID("about");
-  setTitle("About " + plugin.getName());
+  // With what is only painted, for a screen reader.
+  setTitle("About " + plugin.getName() + ". " + poster_.line + " " + Detail());
   changes_.setComponentID("about changes");
   // Without the name over it, which is on the poster.
   changes_.Read(PassagesOf(ThisProduct().changes.fromFirstOccurrenceOf("\n", false, false)));
@@ -49,8 +52,13 @@ juce::String About::Detail() const {
   return "Version " + ThisProduct().version + FormatOf(plugin_) + " by muchq";
 }
 
-void About::Set(const Moment& moment) {
+void About::Wait() {
+  if (drawing_.joinable()) drawing_.join();
   next_ = {};
+}
+
+void About::Set(const Moment& moment) {
+  Wait();
   moment_ = moment;
   Hang(Frame(moment));
   repaint();
@@ -77,40 +85,51 @@ void About::mouseMove(const juce::MouseEvent& event) {
 
 void About::parentHierarchyChanged() {
   if (getParentComponent() == nullptr) {
-    next_ = {};  // Closing frees what it draws with, and this waits for it.
+    Wait();  // Closing frees what it draws with.
     return stopTimer();
   }
   if (isTimerRunning()) return;
   moment_ = {};
   rest_until_ms_ = 0.0;
   last_ms_ = juce::Time::getMillisecondCounterHiRes();
-  startTimerHz(60);
+  startTimer(kTickMs);
 }
 
 void About::timerCallback() {
   const double now_ms = juce::Time::getMillisecondCounterHiRes();
-  if (next_.valid()) {
-    if (next_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
-    const auto drawn = next_.get();
-    Hang(drawn.picture);
-    repaint(layout().window);
-    rest_until_ms_ = last_ms_ + std::max(drawn.took_ms / kShare, kLeastMs);
+  // Out of here, an exception would end the host. A poster is not worth that.
+  try {
+    if (next_.valid()) {
+      if (next_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+      drawing_.join();
+      const auto drawn = next_.get();
+      Hang(drawn.picture);
+      repaint(layout().window);
+      rest_until_ms_ = last_ms_ + std::max(drawn.took_ms / kShare, kLeastMs);
+    }
+    if (now_ms < rest_until_ms_) return;
+    // Minimised, or in a window that its host has hidden.
+    if (const auto* peer = getPeer(); peer != nullptr && !peer->isShowing()) return;
+    // One left behind another window picks up where it was.
+    const float passed = std::min(static_cast<float>(now_ms - last_ms_) / 1000.0f, 0.1f);
+    last_ms_ = now_ms;
+    moment_.seconds += passed;
+    moment_.poked = std::min(moment_.poked + passed, Moment::kLongAgo);
+    moment_.lean += (mouse_ - moment_.lean) * 0.12f;
+    std::packaged_task<Drawn()> task([this, moment = moment_, now_ms] {
+      auto picture = Frame(moment);
+      return Drawn{std::move(picture), juce::Time::getMillisecondCounterHiRes() - now_ms};
+    });
+    auto next = task.get_future();
+    drawing_ = std::thread(std::move(task));
+    next_ = std::move(next);
+  } catch (const std::exception&) {
+    rest_until_ms_ = now_ms + 1000.0;
   }
-  if (now_ms < rest_until_ms_) return;
-  // One left behind another window picks up where it was.
-  const float passed = std::min(static_cast<float>(now_ms - last_ms_) / 1000.0f, 0.1f);
-  last_ms_ = now_ms;
-  moment_.seconds += passed;
-  moment_.poked = std::min(moment_.poked + passed, Moment::kLongAgo);
-  moment_.lean += (mouse_ - moment_.lean) * 0.12f;
-  next_ = std::async(std::launch::async, [this, moment = moment_, now_ms] {
-    auto picture = Frame(moment);
-    return Drawn{std::move(picture), juce::Time::getMillisecondCounterHiRes() - now_ms};
-  });
 }
 
 void About::Arrange(juce::Rectangle<int> area, look::Backdrop::Layout& layout) {
-  next_ = {};  // It reads the last layout, and this waits for it.
+  Wait();  // It reads the last layout.
   layout.window = area;
   const bool wide = area.getWidth() > 800;
   auto words = area.reduced((wide ? 6 : 3) * kGrid, (wide ? 6 : 3) * kGrid);

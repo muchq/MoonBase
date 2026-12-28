@@ -31,6 +31,7 @@ Sheet::Sheet(const look::Backdrop& backdrop, double clear)
 
 void Sheet::Show(juce::Component& editor) {
   editor.addAndMakeVisible(this);
+  if (on_open) on_open(true);
   if (getBounds() == editor.getLocalBounds()) {
     resized();
   } else {
@@ -44,6 +45,7 @@ void Sheet::Close() {
   if (auto* const parent = getParentComponent()) parent->removeChildComponent(this);
   // Tens of megabytes, which nobody is looking at.
   behind_ = veil_ = picture_ = {};
+  if (on_open) on_open(false);
 }
 
 bool Sheet::keyPressed(const juce::KeyPress& key) {
@@ -61,17 +63,21 @@ void Sheet::mouseDown(const juce::MouseEvent& event) {
 
 void Sheet::resized() {
   close_.setBounds(kMargin, kGrid, 11 * kGrid, PresetBar::kHeight);
-  layout_ = {getLocalBounds(), {}, {}, close_.getBounds()};
+  look::Backdrop::Layout layout{getLocalBounds(), {}, {}, close_.getBounds()};
   Arrange(getLocalBounds().withTrimmedTop(kTop).reduced(kMargin, 0).withTrimmedBottom(kMargin),
-          layout_);
+          layout);
+  layout_ = std::move(layout);  // Only now, as Arrange waits for whatever still reads it.
   // It depends on nothing else, so opening again needs no other.
   if (panel_for_ != getLocalBounds()) {
+    // A copy, as one that draws keeps what it drew.
+    auto backdrop = backdrop_;
     // A backdrop's edges can let a little through, and a sheet must not.
     panel_ =
         juce::Image(juce::Image::RGB, getWidth() * look::kScale, getHeight() * look::kScale, false);
     juce::Graphics g(panel_);
-    g.fillAll(backdrop_.theme().menu.withAlpha(1.0f));
-    g.drawImageAt(backdrop_.Panel(layout_), 0, 0);
+    g.fillAll(backdrop.theme().menu.withAlpha(1.0f));
+    g.drawImageAt(backdrop.Panel(layout_), 0, 0);
+    glass_ = backdrop.Glass();
   }
   panel_for_ = getLocalBounds();
   DrawEnds();
@@ -91,27 +97,33 @@ void Sheet::DrawEnds() {
     g.addTransform(scale);
     look::Place(g, panel_, layout_.editor - window.getPosition());
   }
-  juce::Graphics g(veil_);
-  g.addTransform(scale);
-  DrawMist(g, area.toFloat());
-  look::Place(g, backdrop_.Glass(), area);
+  {
+    juce::Graphics g(veil_);
+    g.addTransform(scale);
+    DrawMist(g, area.toFloat());
+    look::Place(g, glass_, area);
+  }
 
   veiled_.clear();
-  constexpr int kTile = 32;
-  const juce::Image::BitmapData pixels(veil_, juce::Image::BitmapData::readOnly);
-  for (int top = 0; top < pixels.height; top += kTile) {
-    for (int left = 0; left < pixels.width; left += kTile) {
-      const auto tile = juce::Rectangle(left, top, kTile, kTile).getIntersection(veil_.getBounds());
-      const auto shows = [&] {
-        for (int y = tile.getY(); y < tile.getBottom(); ++y)
-          for (int x = tile.getX(); x < tile.getRight(); ++x)
-            if (pixels.getPixelColour(x, y).getAlpha() > 0) return true;
-        return false;
-      };
-      if (shows()) veiled_.addWithoutMerging(tile);
+  {
+    constexpr int kTile = 32;
+    const juce::Image::BitmapData pixels(veil_, juce::Image::BitmapData::readOnly);
+    for (int top = 0; top < pixels.height; top += kTile) {
+      for (int left = 0; left < pixels.width; left += kTile) {
+        const auto tile =
+            juce::Rectangle(left, top, kTile, kTile).getIntersection(veil_.getBounds());
+        const auto shows = [&] {
+          for (int y = tile.getY(); y < tile.getBottom(); ++y)
+            for (int x = tile.getX(); x < tile.getRight(); ++x)
+              if (pixels.getPixelColour(x, y).getAlpha() > 0) return true;
+          return false;
+        };
+        if (shows()) veiled_.addWithoutMerging(tile);
+      }
     }
   }
   veiled_.consolidate();
+  veil_ = look::ForScreen(std::move(veil_));
 }
 
 juce::Image Sheet::Compose(

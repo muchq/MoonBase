@@ -21,6 +21,7 @@ class Sheet : public juce::Component {
   // Covers `editor` until it is closed.
   void Show(juce::Component& editor);
   void Close();
+  std::function<void(bool open)> on_open;  // Told of both.
 
   const look::Backdrop::Layout& layout() const { return layout_; }
 
@@ -50,11 +51,12 @@ class Sheet : public juce::Component {
   // Draws the two pictures that everything in the window goes between.
   void DrawEnds();
 
-  look::Backdrop backdrop_;  // Its own, as the editor's has another panel.
+  const look::Backdrop backdrop_;  // Its own, as the editor's has another panel.
   const double clear_;
   look::Backdrop::Layout layout_;
   juce::Image panel_;
   juce::Rectangle<int> panel_for_;
+  juce::Image glass_;
   juce::Image behind_;               // What the panel has in the window.
   juce::Image veil_;                 // The mist and the glass over it.
   juce::RectangleList<int> veiled_;  // Where that has anything, in its pixels.

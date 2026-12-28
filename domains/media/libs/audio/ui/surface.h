@@ -26,6 +26,8 @@ struct Block {
 inline constexpr float kScale = 2.0f;
 
 juce::Image Canvas(int width, int height);
+// One that is finished and will be drawn often, which macOS otherwise copies each time.
+juce::Image ForScreen(juce::Image picture);
 
 // Draws rows of a picture, several at once if there are many. Each has to be its own.
 void EachRow(int from, int to, const std::function<void(int)>& draw);

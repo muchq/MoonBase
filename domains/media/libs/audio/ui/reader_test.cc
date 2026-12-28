@@ -39,6 +39,29 @@ TEST(PassagesTest, JoinsWhatWasWrapped) {
                                    true}}));
 }
 
+TEST(PassagesTest, JoinsWhatWasIndentedToo) {
+  EXPECT_EQ(
+      PassagesOf("      \"Licensor\" shall mean the copyright owner or entity authorized by\n"
+                 "      the copyright owner that is granting the License.\n\n"
+                 "  1. The origin of this software must not be misrepresented; you must not\n"
+                 "     claim that you wrote the original software.\n"
+                 "   (a) You must give any other recipients of the Work or Derivative\n"
+                 "       Works a copy of this License; and\n"),
+      (std::vector<Passage>{
+          {Kind::kText,
+           "\"Licensor\" shall mean the copyright owner or entity authorized by the copyright "
+           "owner that is granting the License.",
+           false},
+          {Kind::kText,
+           "1. The origin of this software must not be misrepresented; you must not claim that "
+           "you wrote the original software.",
+           true},
+          {Kind::kText,
+           "(a) You must give any other recipients of the Work or Derivative Works a copy of "
+           "this License; and",
+           false}}));
+}
+
 TEST(PassagesTest, KeepsLinesThatWereNot) {
   const juce::String holder = "Copyright (c) 2010-2026 Somebody With A Rather Long Name";
   EXPECT_EQ(PassagesOf("MIT License\n" + holder + "\n" + holder + "\n" + holder +
@@ -49,6 +72,22 @@ TEST(PassagesTest, KeepsLinesThatWereNot) {
                                   {Kind::kText, holder, false},
                                   {Kind::kText, "http://www.apache.org/licenses/", false},
                                   {Kind::kText, "#hashtag", false}}));
+}
+
+TEST(ReaderTest, WrappedLinesTakeTheirRoom) {
+  const juce::ScopedJuceInitialiser_GUI juce;
+  look::LookAndFeel look(look::kDay);
+  Reader reader;
+  reader.setLookAndFeel(&look);
+  reader.Read({{Kind::kText, juce::String::repeatedString("Some words. ", 40), false}});
+  const auto height = [&](int width) {
+    reader.setSize(width, 50);
+    return dynamic_cast<juce::Viewport&>(*reader.getChildComponent(0))
+        .getViewedComponent()
+        ->getHeight();
+  };
+  EXPECT_GT(height(150), 2 * height(400));
+  reader.setLookAndFeel(nullptr);
 }
 
 TEST(ReaderTest, StartsEachTextAtItsTop) {

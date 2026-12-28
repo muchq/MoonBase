@@ -85,6 +85,7 @@ void Halo::Draw(juce::Graphics& g, juce::Point<float> centre, float radius, juce
     juce::Graphics once(picture_);
     once.addTransform(juce::AffineTransform::scale(look::kScale));
     DrawHalo(once, juce::Point(size, size).toFloat() / 2.0f, radius, colour);
+    picture_ = look::ForScreen(std::move(picture_));
   }
   // On a whole pixel, where it only has to be copied.
   const auto snap = [&](float at) {
@@ -106,7 +107,7 @@ juce::Image MoonPicture(int size, juce::Colour pale, juce::Colour dark, float li
                        .texture = [=, radius = area.getWidth() / 2.0f](juce::Point<float> at) {
                          return look::Lunar(pale, dark, lit, at / radius);
                        }});
-  return picture;
+  return look::ForScreen(std::move(picture));
 }
 
 }  // namespace audio

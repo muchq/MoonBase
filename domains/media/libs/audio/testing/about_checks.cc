@@ -8,6 +8,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 
 #include "domains/media/libs/audio/ui/product.h"
 
@@ -48,10 +49,11 @@ TEST(AboutTest, TheChangelogKnowsThisVersion) {
 
 // Every repository that anything in the plug-in comes from.
 TEST(AboutTest, EverythingBundledHasANotice) {
-  const std::map<std::string, std::string> notices{
-      {"", "This plug-in"},
-      {"@@+http_archive+inter", "Inter"},
-      {"@@rules_juce++http_archive+juce", "JUCE"},
+  // Its notice, and words from its license.
+  const std::map<std::string, std::pair<std::string, const char*>> notices{
+      {"", {"This plug-in", "Apache License"}},
+      {"@@+http_archive+inter", {"Inter", "SIL OPEN FONT LICENSE"}},
+      {"@@rules_juce++http_archive+juce", {"JUCE", "AFFERO"}},
   };
   // Not in it: build rules, and headers and stubs for what is on the player's own system.
   const std::set<std::string> elsewhere{
@@ -71,8 +73,9 @@ TEST(AboutTest, EverythingBundledHasANotice) {
     ASSERT_NE(notice, notices.end())
         << repository << " is bundled: add its terms to ui/notices.cc, and it to this list";
     EXPECT_TRUE(std::ranges::any_of(terms, [&](const Notice& each) {
-      return each.name.toStdString() == notice->second && each.text.isNotEmpty();
-    })) << notice->second;
+      return each.name.toStdString() == notice->second.first &&
+             each.text.contains(notice->second.second);
+    })) << notice->second.first;
   }
   EXPECT_TRUE(found.contains("@@rules_juce++http_archive+juce")) << "Is this list still right?";
 }

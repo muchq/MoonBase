@@ -17,6 +17,8 @@ and its builds say 0.0.1, so no release can.
 
 The same pull request renames `Unreleased` in the plug-in's `CHANGELOG.md` to that version.
 Players read it under **About**, beside the version, and `<Name>_about_test` fails without it.
+Until that release is finished, add new items under its version too. A later commit may be what
+gets released, and its players would read `Unreleased`.
 
 The package installs the VST3 and the Audio Unit in the player's own
 `~/Library/Audio/Plug-Ins`, which needs no password.
