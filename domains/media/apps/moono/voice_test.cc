@@ -233,6 +233,7 @@ TEST_F(RetriggerTest, EveryNoteStartsAsIfFromSilence) {
 TEST_F(RetriggerTest, CuttingANoteShortDoesNotClick) {
   patch.level = 0.5f;
   patch.attack_s = 0.01f;
+  patch.envelope = {};  // Dull, so that a click would stand out.
   auto out = Strike(33);
   const float usual = LargestStep(out);
   for (int i = 0; i < 40; ++i) {
