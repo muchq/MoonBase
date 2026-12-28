@@ -6,7 +6,7 @@ load(":macos.bzl", "macos_bundles")
 
 _TESTING = "//domains/media/libs/audio/testing:"
 
-def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = []):
+def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], version = "0.0.1"):
     """Declares a plug-in, its bundles, and the checks it runs.
 
     Use synth_plugin or effect_plugin.
@@ -24,6 +24,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = []):
       is_synth: Whether it plays notes, or works on a sound that comes in.
       hdrs: Headers its own tests can use.
       deps: C++ libraries.
+      version: Three numbers. Declaring one releases it: see docs/RELEASE.md.
     """
     namespace = name.lower()
     juce_plugin(
@@ -36,6 +37,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = []):
         manufacturer_code = "MchQ",
         midi_input = is_synth,
         plugin_code = plugin_code,
+        version = version,
         deps = deps,
     )
 
@@ -119,6 +121,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = []):
             # As it is in a mangled name.
             "NAMESPACE": "%d%s" % (len(namespace), namespace),
             "PRODUCT": name,
+            "VERSION": version,
         },
         # The bundles would be sanitized too, and a plug-in cannot link that way.
         tags = ["no-sanitize"],

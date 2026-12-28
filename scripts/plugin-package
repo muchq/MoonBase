@@ -1,0 +1,215 @@
+#!/bin/bash
+# Makes the Mac installer for a plug-in, and checks one. Needs a Mac.
+#
+#   plugin-package build BUNDLES OUT     an unsigned one, for trying out
+#   plugin-package release BUNDLES OUT   signed and notarized
+#   plugin-package verify PKG            fails unless it is fit to publish
+#   plugin-package try PKG               installs it for this user, runs auval
+#
+# BUNDLES has a plug-in's .vst3 and .component. The package is written to OUT as
+# <name>-<version>.pkg. `release` needs both Developer ID certificates in a
+# keychain, and NOTARY_KEY (a .p8 file), NOTARY_KEY_ID and NOTARY_ISSUER.
+# See domains/media/libs/audio/docs/RELEASE.md.
+set -euo pipefail
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+FOLDER=Library/Audio/Plug-Ins
+
+plist() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist"; }
+
+notarize() { # FILE
+  local answer
+  answer=$(xcrun notarytool submit "$1" --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" \
+    --issuer "$NOTARY_ISSUER" --wait --output-format json)
+  # It exits 0 for a refusal too.
+  if [ "$(jq -r .status <<<"$answer")" != Accepted ]; then
+    echo "::error::Apple did not notarize $(basename "$1"): $answer" >&2
+    xcrun notarytool log "$(jq -r .id <<<"$answer")" --key "$NOTARY_KEY" \
+      --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" >&2
+    return 1
+  fi
+}
+
+one_identity() { # KIND: codesign can't choose between two
+  local found
+  found=$(security find-identity -v | grep -c "\"$1: ") || true
+  [ "$found" = 1 ] || {
+    echo "::error::expected one valid \"$1\" certificate with its private key, found $found" >&2
+    return 1
+  }
+}
+
+make_package() { # MODE BUNDLES OUT
+  local mode=$1 bundles=$2 out=$3
+  local audio_unit name version identifier minimum bundle package
+  audio_unit=$(echo "$bundles"/*.component)
+  name=$(basename "$audio_unit" .component)
+  version=$(plist "$audio_unit" CFBundleShortVersionString)
+  identifier=$(plist "$audio_unit" CFBundleIdentifier)
+  minimum=$(xcrun vtool -show-build "$audio_unit/Contents/MacOS/$name" | awk '$1 == "minos" { print $2 }')
+  if [ "$mode" = release ]; then
+    : "${NOTARY_KEY:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER:?}"
+    one_identity "Developer ID Application"
+    one_identity "Developer ID Installer"
+  fi
+
+  local root=$WORK/root
+  mkdir -p "$root/VST3" "$root/Components"
+  cp -RL "$bundles/$name.vst3" "$root/VST3/"
+  cp -RL "$audio_unit" "$root/Components/"
+  chmod -R u+w "$root"
+
+  for bundle in "$root/VST3/$name.vst3" "$root/Components/$name.component"; do
+    if [ "$mode" = release ]; then
+      codesign --force --options runtime --timestamp --sign "Developer ID Application" "$bundle"
+      ditto -c -k --keepParent "$bundle" "$WORK/$(basename "$bundle").zip"
+      notarize "$WORK/$(basename "$bundle").zip"
+      xcrun stapler staple "$bundle"
+    else
+      codesign --force --sign - "$bundle"
+    fi
+  done
+
+  # A relocatable bundle is installed over any copy of it elsewhere on the disk
+  # instead, and a version-checked one never over a newer version.
+  pkgbuild --analyze --root "$root" "$WORK/components.plist"
+  local i
+  for i in 0 1; do
+    plutil -replace "$i.BundleIsRelocatable" -bool NO "$WORK/components.plist"
+    plutil -replace "$i.BundleIsVersionChecked" -bool NO "$WORK/components.plist"
+  done
+  pkgbuild --root "$root" --component-plist "$WORK/components.plist" \
+    --install-location "/$FOLDER" --identifier "$identifier.pkg" --version "$version" \
+    "$WORK/$name.pkg"
+
+  # The player's own folder, so it needs no password.
+  cat > "$WORK/distribution.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>$name $version</title>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+  <volume-check><allowed-os-versions><os-version min="$minimum"/></allowed-os-versions></volume-check>
+  <choices-outline><line choice="plugin"/></choices-outline>
+  <choice id="plugin" title="$name"><pkg-ref id="$identifier.pkg"/></choice>
+  <pkg-ref id="$identifier.pkg" version="$version">$name.pkg</pkg-ref>
+</installer-gui-script>
+XML
+  package=$WORK/$name-$version.pkg
+  if [ "$mode" = release ]; then
+    productbuild --distribution "$WORK/distribution.xml" --package-path "$WORK" \
+      --sign "Developer ID Installer" --timestamp "$package"
+    notarize "$package"
+    xcrun stapler staple "$package"
+  else
+    productbuild --distribution "$WORK/distribution.xml" --package-path "$WORK" "$package"
+  fi
+  mkdir -p "$out"
+  mv "$package" "$out/"
+  echo "$out/$name-$version.pkg"
+}
+
+gatekeeper() { # PKG
+  local answer
+  answer=$(spctl --assess --type install -vv "$1" 2>&1) || { echo "$answer"; return 1; }
+  echo "$answer"
+  # With Gatekeeper off it accepts anything, and doesn't name a source.
+  grep -q '^source=Notarized Developer ID$' <<<"$answer"
+}
+
+destination() { # EXPANDED: the player's own plug-in folder, and nowhere else
+  python3 -I - "$1" "/$FOLDER" <<'PYTHON'
+import pathlib, sys
+from xml.etree import ElementTree
+
+root, folder = pathlib.Path(sys.argv[1]), sys.argv[2]
+wrong = []
+
+infos = [*root.glob("PackageInfo"), *root.glob("*.pkg/PackageInfo")]
+if len(infos) != 1:
+    wrong.append(f"expected one component package, found {len(infos)}")
+for path in infos:
+    info = ElementTree.parse(path).getroot()
+    if info.get("install-location") != folder:
+        wrong.append(f"installs to {info.get('install-location')}, not {folder}")
+    if info.find("relocate/bundle") is not None:
+        wrong.append("a bundle would follow a copy elsewhere")
+
+if not (root / "Distribution").exists():
+    wrong.append("has no Distribution")
+else:
+    distribution = ElementTree.parse(root / "Distribution").getroot()
+    domains = distribution.findall("domains")
+    if len(domains) != 1:
+        wrong.append(f"expected one domains element, found {len(domains)}")
+    for domain in domains:
+        for name, value in {
+            "enable_anywhere": "false",
+            "enable_currentUserHome": "true",
+            "enable_localSystem": "false",
+        }.items():
+            if domain.get(name) != value:
+                wrong.append(f"{name} is {domain.get(name)}, not {value}")
+    if any(choice.get("customLocation") is not None for choice in distribution.iter("choice")):
+        wrong.append("customLocation lets the player pick a folder")
+
+print("\n".join(wrong))
+sys.exit(bool(wrong))
+PYTHON
+}
+
+FAILED=0
+check() { # DESCRIPTION COMMAND...
+  local what=$1
+  shift
+  if "$@" > "$WORK/log" 2>&1; then
+    echo "ok    $what"
+  else
+    echo "FAIL  $what"
+    sed 's/^/        /' "$WORK/log"
+    FAILED=1
+  fi
+}
+
+verify() { # PKG
+  local extension bundle
+  check "package: Gatekeeper" gatekeeper "$1"
+  check "package: stapled" xcrun stapler validate "$1"
+  pkgutil --expand-full "$1" "$WORK/expanded"
+  check "package: installs where it says" destination "$WORK/expanded"
+  for extension in vst3 component; do
+    bundle=$(find "$WORK/expanded" -type d -name "*.$extension")
+    check "$extension: present" [ -d "$bundle" ]
+    check "$extension: signature" codesign --verify --strict --verbose=2 "$bundle"
+    check "$extension: stapled" xcrun stapler validate "$bundle"
+  done
+  return "$FAILED"
+}
+
+try() { # PKG
+  local payload bundle audio_unit
+  installer -pkg "$1" -target CurrentUserHomeDirectory
+  pkgutil --expand-full "$1" "$WORK/installed"
+  payload=$(find "$WORK/installed" -type d -name Payload)
+  for bundle in "$payload"/VST3/*.vst3 "$payload"/Components/*.component; do
+    diff -r "$bundle" "$HOME/$FOLDER/${bundle#"$payload/"}"
+  done
+  audio_unit=$(echo "$payload"/Components/*.component)
+  # So that it finds one installed a moment ago.
+  killall -9 AudioComponentRegistrar 2>/dev/null || true
+  auval -v "$(plist "$audio_unit" AudioComponents.0.type)" \
+    "$(plist "$audio_unit" AudioComponents.0.subtype)" \
+    "$(plist "$audio_unit" AudioComponents.0.manufacturer)"
+}
+
+case "${1:-} $#" in
+  "build 3" | "release 3") make_package "$@" ;;
+  "verify 2") verify "$2" ;;
+  "try 2") try "$2" ;;
+  *)
+    sed -n '4,7s/^# *//p' "$0" >&2
+    exit 2
+    ;;
+esac

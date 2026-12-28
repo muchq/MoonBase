@@ -1,0 +1,64 @@
+#!/bin/bash
+# On a Mac, with Apple's real tools and no certificate: shows that verify
+# refuses an unsigned build and an ad-hoc signed one, then installs each plug-in
+# and runs auval. Leaves them installed.
+#
+#   rehearse-plugin-package DIR     DIR has a <name>_macos folder per plug-in
+set -euo pipefail
+
+PACKAGE=$(cd "$(dirname "$0")" && pwd)/plugin-package
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+refused() { # PKG: verify fails, with its report in $WORK/report
+  if "$PACKAGE" verify "$1" > "$WORK/report" 2>&1; then
+    cat "$WORK/report"
+    echo "::error::verify accepted $1"
+    exit 1
+  fi
+  cat "$WORK/report"
+}
+reports() {
+  grep -qx "$1" "$WORK/report" || {
+    echo "::error::expected \"$1\""
+    exit 1
+  }
+}
+
+spctl --status
+for bundles in "$1"/*_macos; do
+  name=$(basename "$bundles" _macos)
+  echo "::group::$name"
+
+  mkdir -p "$WORK/$name/VST3" "$WORK/$name/Components"
+  cp -RL "$bundles/$name.vst3" "$WORK/$name/VST3/"
+  cp -RL "$bundles/$name.component" "$WORK/$name/Components/"
+  chmod -R u+w "$WORK/$name"
+  # Allowed to follow a copy elsewhere, which verify also has to refuse.
+  pkgbuild --analyze --root "$WORK/$name" "$WORK/components.plist"
+  for i in 0 1; do
+    plutil -replace "$i.BundleIsRelocatable" -bool YES "$WORK/components.plist"
+  done
+  pkgbuild --root "$WORK/$name" --component-plist "$WORK/components.plist" --install-location /Library/Audio/Plug-Ins \
+    --identifier unsigned --version 1 "$WORK/unsigned.pkg"
+  pkgutil --expand "$WORK/unsigned.pkg" "$WORK/$name.expanded"
+  cat "$WORK/$name.expanded/PackageInfo"
+  refused "$WORK/unsigned.pkg"
+  reports "FAIL  vst3: signature"
+  reports "FAIL  component: signature"
+  reports "FAIL  package: installs where it says"
+  reports "        a bundle would follow a copy elsewhere"
+
+  "$PACKAGE" build "$bundles" "$WORK/out"
+  adhoc=$(echo "$WORK/out/$name"-*.pkg)
+  refused "$adhoc"
+  reports "ok    vst3: signature"
+  reports "ok    component: signature"
+  reports "ok    package: installs where it says"
+  for what in "package: Gatekeeper" "package: stapled" "vst3: stapled" "component: stapled"; do
+    reports "FAIL  $what"
+  done
+
+  "$PACKAGE" try "$adhoc"
+  echo "::endgroup::"
+done
