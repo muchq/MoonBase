@@ -6,9 +6,9 @@ rattles.
 ![Five bounces of noise over a boom, with a board riding them](docs/playing.png)
 ![About: click it to ollie](docs/about.png)
 
-**On a Mac:** [download Trucks 1.0.0](https://github.com/muchq/MoonBase/releases/tag/trucks-v1.0.0),
-for macOS 26 or later on Apple silicon. It installs the VST3 and the Audio Unit for you alone,
-without a password. Restart your DAW to load it.
+**On a Mac:** [download Trucks 1.0.0](https://github.com/muchq/MoonBase/releases/tag/trucks-v1.0.0)
+(the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
+Audio Unit for you alone, without a password. Restart your DAW to load it.
 
 To build it instead:
 

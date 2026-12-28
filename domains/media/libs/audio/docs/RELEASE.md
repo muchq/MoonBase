@@ -26,6 +26,9 @@ The package installs the VST3 and the Audio Unit in the player's own
 
 ## If a release fails
 
+Each plug-in is released on its own, so one can fail while the others go out. Its README's download
+link is dead until it succeeds.
+
 The tag comes last, so a failed release leaves none. Fix the cause, then either:
 
 - **Re-run the failed jobs**, if the cause was outside the code, such as a secret or Apple being down.
