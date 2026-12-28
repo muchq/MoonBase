@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # Compiled into each synth's tests by synth.bzl, since each asks for the plug-in
 # it is linked with.
@@ -7,6 +7,7 @@ exports_files(
         "bundle_checks.cc",
         "editor_checks.cc",
         "macos_checks.cc",
+        "page_checks.cc",
         "plugin_checks.cc",
         "realtime_checks.cc",
     ],
@@ -19,6 +20,24 @@ cc_library(
     hdrs = ["contrast.h"],
     visibility = ["//domains/media:__subpackages__"],
     deps = ["@rules_juce//juce:processors"],
+)
+
+cc_library(
+    name = "page",
+    testonly = True,
+    srcs = ["page.cc"],
+    hdrs = ["page.h"],
+    visibility = ["//domains/media:__subpackages__"],
+)
+
+cc_test(
+    name = "page_test",
+    size = "small",
+    srcs = ["page_test.cc"],
+    deps = [
+        ":page",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_library(
@@ -51,4 +70,14 @@ cc_library(
     testonly = True,
     hdrs = ["signal.h"],
     visibility = ["//domains/media:__subpackages__"],
+)
+
+# For pages about the code to be checked against.
+filegroup(
+    name = "sources",
+    srcs = glob([
+        "*.cc",
+        "*.h",
+    ]),
+    visibility = ["//domains/media/libs/audio:__pkg__"],
 )

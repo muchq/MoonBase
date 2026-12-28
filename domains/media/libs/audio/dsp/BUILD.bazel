@@ -123,3 +123,13 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# For pages about the code to be checked against.
+filegroup(
+    name = "sources",
+    srcs = glob([
+        "*.cc",
+        "*.h",
+    ]),
+    visibility = ["//domains/media/libs/audio:__pkg__"],
+)

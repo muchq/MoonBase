@@ -1,0 +1,160 @@
+# How the synths fit together
+
+For changing a synth without reading all of it first. Every synth has the shape below. Its own
+page draws what happens inside the engine: [Moono](../../../apps/moono/docs/ARCHITECTURE.md),
+[Polymoon](../../../apps/polymoon/docs/ARCHITECTURE.md).
+
+```mermaid
+flowchart TB
+  subgraph host["Host"]
+    midi["MIDI and song position"]
+    automation["Automation"]
+    speakers["Audio out"]
+    project["Saved project"]
+  end
+  subgraph audio["Audio thread"]
+    instrument["Instrument<br/>splits each block at its notes"]
+    reader["PatchReader<br/>reads the knobs once a block"]
+    engine["Engine<br/>makes every sample"]
+  end
+  subgraph shared["Atomics"]
+    parameters[("Parameters")]
+    picture[("What is sounding,<br/>such as the LFO phase")]
+  end
+  subgraph message["Message thread"]
+    controls["Editor<br/>knobs, pickers, routes"]
+    scene["Scene<br/>looks 30 times a second"]
+    presets["Presets<br/>files and projects"]
+  end
+  midi --> instrument
+  instrument -->|"notes, bend, song"| engine
+  engine --> speakers
+  automation --> parameters
+  controls <--> parameters
+  presets <--> parameters
+  parameters --> reader
+  reader -->|"Patch"| engine
+  engine --> picture
+  picture --> scene
+  parameters --> scene
+  project <--> presets
+```
+
+Only two things cross between the threads, both as atomics: parameter values, and what the scene
+needs to draw the sound. A host may save or open a project on a thread of its own, so `Presets`
+has a lock. The audio thread never takes it.
+
+## What each piece does
+
+In a synth's own folder. Moono's are linked here, and the others match.
+
+| Piece | Does | Must not |
+|---|---|---|
+| Engine: [`voice.h`](../../../apps/moono/voice.h) and [`voice.cc`](../../../apps/moono/voice.cc), or `synth` where there are several voices | All the sound: notes in, samples out | Use JUCE, allocate or lock |
+| [`patch.h`](../../../apps/moono/patch.h) | `Patch`, which is every setting in the engine's units, the parameter IDs, and `kSources` and `kRoutes`, which say what can move what | Use JUCE |
+| [`parameters.cc`](../../../apps/moono/parameters.cc) | Names, ranges and units, and reading them into a `Patch` | Look parameters up by ID while playing |
+| [`processor.cc`](../../../apps/moono/processor.cc) | Joins the engine to `Instrument` | Make sound of its own |
+| [`editor.cc`](../../../apps/moono/editor.cc) | Which controls there are, and in what rows | Reach into the engine |
+| [`factory_sounds.cc`](../../../apps/moono/factory_sounds.cc) | The built-in sounds, as differences from the defaults | |
+
+Shared, in [`libs/audio`](../README.md):
+
+| Piece | Does |
+|---|---|
+| [`instrument.h`](../plugin/instrument.h) | The host's side: blocks, MIDI, bypass and saved state |
+| [`routing.h`](../routing/routing.h) | Adds up what the sources do to each control |
+| [`depths.h`](../plugin/depths.h) | Makes a parameter for every pair of source and control, from the tables |
+| [`presets.h`](../presets/presets.h) | The built-in sounds, the player's files, and which one a project came from |
+| [`editor.h`](../ui/editor.h) and [`controls.h`](../ui/controls.h) | The window, its controls, and dragging a source onto a knob |
+| [`look.h`](../ui/look.h) and [`space.h`](../ui/space.h) | Colours and type, and the pictures that open editors share |
+
+## One note
+
+1. The host calls `processBlock` in [`instrument.cc`](../plugin/instrument.cc) with a block of
+   audio to fill and its MIDI.
+2. `AskTheHost` notes the tempo and position, and `StartBlock` reads every parameter into a
+   `Patch`.
+3. It renders up to the note's sample, calls `NoteOn`, and renders on. So a note starts on its
+   sample, however long the block.
+4. The engine makes each sample from the `Patch`. This is the part that each synth's page draws.
+5. The processor stores what the scene needs, and the host has its audio.
+
+## One knob turn
+
+1. The mouse moves a `Knob`, whose `SliderParameterAttachment` sets the parameter and tells the
+   host, which can record it.
+2. The next block's `StartBlock` reads the new value.
+3. The engine moves towards it over about 20 ms, so that nothing clicks.
+
+Automation joins at the parameter. The knob follows it, and the engine can't tell the difference.
+Dragging a source onto a knob is the same again: each route's depth is a parameter too.
+
+## Rules to know first
+
+- **The audio callback never allocates.**
+  [`RealtimeTest.TheAudioCallbackNeverAllocates`](../testing/realtime_checks.cc) counts. Nor may
+  it lock, and no test looks for that.
+- **Saved IDs never change.** Projects and automation are stored against them. Each synth lists its
+  own, in [`ProcessorTest.ParameterIdsAreStable`](../../../apps/moono/processor_test.cc).
+- **A parameter added later has a later version**, or an Audio Unit renumbers the rest:
+  [`ProcessorTest.LaterParametersHaveLaterVersions`](../../../apps/moono/processor_test.cc), again
+  one for each synth.
+- **Choices are only added at the end**, as projects store their place in the list. That still
+  shifts automation of that choice, which hosts store as a fraction of the list.
+- **Every parameter has a control**:
+  [`EditorTest.EveryParameterHasAControl`](../testing/editor_checks.cc).
+- **Any settings stay finite and within ±1**:
+  [`PluginTest.AnySettingsStayFiniteAndBounded`](../testing/plugin_checks.cc).
+- **A synth's name and `plugin_code` never change.** Projects and presets are filed under them.
+  No test looks for that.
+
+## Where to start
+
+**A new route destination**, for a control that is already there:
+
+1. `patch.h`: a field in `Depths`, and a row in `kRoutes` with an ID for each source and a later
+   version.
+2. `parameters.cc`: its unit in `DepthUnit`, unless it is a percentage.
+3. The engine: add `moved(&Depths::...)` where it uses the control, and hold the sum to the
+   control's range.
+4. `editor.cc`: only if the depth is in octaves, which `ViewsOf` has to be told.
+5. Tests: the new IDs in `processor_test.cc`, and that the sound moves in the engine's own test.
+
+The parameters, their reading and the marks beside the knob all come from the row.
+
+**A new control:**
+
+1. `patch.h`: a field in `Patch`, and an ID.
+2. `parameters.cc`: add it in `CreateParameters`, with a later version, and in `PatchReader`.
+3. The engine: use it, through a `Smoothed` if a jump would click.
+4. `editor.cc`: a knob or a picker in one of the rows.
+5. Tests: as for a route.
+
+**A new wave:**
+
+1. [`oscillator.h`](../dsp/oscillator.h): add it to the end of `Wave`.
+   [`oscillator.cc`](../dsp/oscillator.cc): its shape in `WaveShape`, and in `Next` a `Step` for
+   each jump, to keep it from aliasing.
+2. `parameters.cc`: the end of each list that offers it. Moono and Polymoon read a choice as its
+   place in `Wave`, and the next place is `kSine`, which only the sub offers. So give the list a
+   table first, as `kSubWaves` is for the sub.
+3. `editor.cc`: a sketch of it, from `Cycles`.
+
+**Something two synths want** moves into `libs/audio` when the second one does.
+
+## The build
+
+`synth_plugin` in [`synth.bzl`](../synth.bzl) declares a synth and the checks that all of them
+share. It passes the sources to `juce_plugin`, from
+[rules_juce](https://github.com/muchq/rules_juce), whose wrappers find the synth through
+`createPluginFilter` and make a VST3 and an Audio Unit.
+
+`<name>_macos` builds both for Apple silicon from any host: the transition in
+[`macos.bzl`](../macos.bzl) switches to the LLVM toolchain's macOS platform. So a pull request
+tested on Linux still checks the Mac bundles, in
+[`MacosTest.BothBundlesNeedMacos26`](../testing/macos_checks.cc) and beside it. It can't open them.
+
+## Keeping this true
+
+[`page.h`](../testing/page.h) says what is checked: the files, headings, tests and code that a page
+names. Not whether what it says about them is right.

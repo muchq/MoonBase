@@ -92,6 +92,8 @@ Double-click it, or any knob, to put it back.
 
 `patch.h` says what a sound is made of and what can move what, and `voice.h` plays it.
 Neither has any JUCE. Their parts come from [`libs/audio`](../../libs/audio/README.md).
+[Inside Moono](docs/ARCHITECTURE.md) draws how it fits together, and says where to start on a
+change.
 
 `sounds_test` plays every built-in sound against `testdata/sounds.s16`. After
 changing one on purpose, copy the new `sounds.s16` from the test's `test.outputs`

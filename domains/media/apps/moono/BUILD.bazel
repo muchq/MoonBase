@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/audio:architecture.bzl", "architecture_test")
 load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
 
 cc_library(
@@ -110,4 +111,24 @@ cc_test(
         "//domains/media/libs/audio/testing:plugin",
         "@googletest//:gtest_main",
     ],
+)
+
+architecture_test(
+    name = "architecture_test",
+    data = [
+        ":sources",
+        "//domains/media/libs/audio:sources",
+    ],
+)
+
+# For pages about the code to be checked against.
+filegroup(
+    name = "sources",
+    srcs = glob([
+        "*.cc",
+        "*.h",
+        "*.md",
+        "docs/*.md",
+    ]),
+    visibility = ["//domains/media/libs/audio:__pkg__"],
 )

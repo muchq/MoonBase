@@ -1,0 +1,28 @@
+load(":architecture.bzl", "architecture_test")
+
+architecture_test(
+    name = "architecture_test",
+    data = [
+        ":sources",
+        "//domains/media/apps/moono:sources",
+        "//domains/media/apps/polymoon:sources",
+    ],
+)
+
+# For pages about the code to be checked against.
+filegroup(
+    name = "sources",
+    srcs = glob([
+        "*.bzl",
+        "*.md",
+        "docs/*.md",
+    ]) + [
+        "//domains/media/libs/audio/dsp:sources",
+        "//domains/media/libs/audio/plugin:sources",
+        "//domains/media/libs/audio/presets:sources",
+        "//domains/media/libs/audio/routing:sources",
+        "//domains/media/libs/audio/testing:sources",
+        "//domains/media/libs/audio/ui:sources",
+    ],
+    visibility = ["//domains/media:__subpackages__"],
+)
