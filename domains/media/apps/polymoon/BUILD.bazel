@@ -71,6 +71,7 @@ cc_test(
 cc_test(
     name = "editor_test",
     size = "small",
+    timeout = "moderate",  # Under a sanitizer.
     srcs = ["editor_test.cc"],
     # Away from any presets of the person running it.
     env = {"HOME": "/nonexistent"},
