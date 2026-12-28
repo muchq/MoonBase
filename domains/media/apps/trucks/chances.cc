@@ -1,7 +1,5 @@
 #include "domains/media/apps/trucks/chances.h"
 
-#include <algorithm>
-#include <cmath>
 #include <cstddef>
 
 #include "domains/media/apps/trucks/patch.h"
@@ -11,26 +9,17 @@
 namespace trucks {
 namespace {
 
-// Whichever layer is the loudest is what the sound is of, so it is well up, and further the less
-// its filter lets through. Metal loses more, with less of it up high than noise has.
-void MendLevels(audio::Sound& sound) {
+// Whichever layer is the loudest is what the sound is of, so it is well up. A narrow band lets
+// too little through.
+void Mend(audio::Sound& sound) {
   const auto level = [&](size_t layer) -> float& { return sound[id::kLevels[layer]]; };
-  const auto octaves = [&](size_t layer) {
-    return std::log2(sound[id::kFilter[layer].cutoff] / 1000.0f);
-  };
-  // Next to nothing gets through a narrow band.
-  const auto band = [&](size_t layer) {
-    return sound[id::kFilter[layer].type] == static_cast<float>(audio::FilterType::kBandPass);
-  };
-  for (size_t layer : {kNoise, kMetal})
-    if (band(layer)) sound[id::kFilter[layer].slope] = static_cast<float>(audio::FilterSlope::k12);
-  if (level(kBoom) > std::max(level(kNoise), level(kMetal))) {
-    level(kBoom) = 0.6f;
-  } else if (level(kMetal) > level(kNoise)) {
-    level(kMetal) = 0.5f + 0.13f * octaves(kMetal);
-  } else {
-    level(kNoise) = (band(kNoise) ? 0.65f : 0.5f) + 0.05f * octaves(kNoise);
-  }
+  size_t lead = kNoise;
+  for (size_t layer : {kMetal, kBoom})
+    if (level(layer) > level(lead)) lead = layer;
+  level(lead) = 0.62f;
+  for (const auto& filter : id::kFilter)
+    if (sound[filter.type] == static_cast<float>(audio::FilterType::kBandPass))
+      sound[filter.slope] = static_cast<float>(audio::FilterSlope::k12);
 }
 
 }  // namespace
@@ -56,11 +45,11 @@ audio::Chances NewSounds() {
                 audio::ShapeOf(id::kShape),
                 audio::SyncOf(id::kSync)},
       .ways = audio::WaysOf<kSources, kRoutes>(
-          {"lfo_drive", "env_tune", "lfo_tune", "velocity_tune", "env_level", "velocity_level",
+          {"env_tune", "lfo_tune", "velocity_tune", "env_level", "velocity_level",
            "env_noise_level", "velocity_noise_level", "env_metal_level", "velocity_metal_level",
            "env_boom_level", "velocity_boom_level"}),
       .kept = {id::kTune, id::kKeyTrack, id::kChoke, id::kVelocity, id::kLevel},
-      .mend = MendLevels,
+      .mend = Mend,
   };
   for (const char* level : id::kLevels) chances.spans.push_back({level, 0.0f, 0.3f});
   for (const auto& filter : id::kFilter) {
@@ -69,9 +58,6 @@ audio::Chances NewSounds() {
     chances.picks.push_back({filter.type, in_order({0, 3, 1, 0})});
     chances.picks.push_back({filter.slope, in_order({2, 1, 0})});
   }
-  // Further would take the filter off the top of its layer.
-  for (auto& way : chances.ways)
-    if (juce::String(way.id).endsWith("_cutoff")) way.most /= 3.0f;
   const auto shape = [&](const id::Contour& ids) {
     chances.spans.insert(chances.spans.end(), {{ids.attack, 0.0f, 0.03f, 4.0f},
                                                {ids.hold, 0.0f, 0.05f, 2.0f},
