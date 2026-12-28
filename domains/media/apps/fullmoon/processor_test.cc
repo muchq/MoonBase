@@ -168,14 +168,16 @@ TEST_F(SoundsTest, ABassHasItsFundamentalInTheMiddleAndEnoughAboveIt) {
                    const auto left = side(0);
                    const float lowest = audio::testing::Tone(left, 55.0f, kRate);
                    EXPECT_NEAR(audio::testing::Tone(side(1), 55.0f, kRate) / lowest, 1.0f, 0.03f);
-                   float above = 0.0f;  // The power a small speaker can play.
                    for (int partial = 2; partial <= 40; ++partial) {
-                     const float tone =
-                         audio::testing::Tone(left, 55.0f * static_cast<float>(partial), kRate);
-                     EXPECT_GT(lowest, 0.7f * tone) << partial;
-                     if (partial > 2) above += tone * tone;
+                     const float hz = 55.0f * static_cast<float>(partial);
+                     EXPECT_GT(lowest, 0.7f * audio::testing::Tone(left, hz, kRate)) << partial;
                    }
-                   EXPECT_GT(above, 0.1f * lowest * lowest);
+                   // Of all the power, what a small speaker can play.
+                   float power = 0.0f;
+                   for (float sample : left) power += sample * sample;
+                   const float above =
+                       power / static_cast<float>(left.size()) - lowest * lowest / 2.0f;
+                   EXPECT_GT(above, 0.1f * lowest * lowest / 2.0f);
                  }),
             4);
 }

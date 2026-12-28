@@ -84,10 +84,9 @@ TEST_F(DistortionTest, LittleFoldsBack) {
   EXPECT_LT(folded, 0.02f * Tone(out, kHz, kRate));
 }
 
-TEST_F(DistortionTest, SilenceIsSilentFromTheStart) {
-  Saturator saturator;
-  EXPECT_EQ(saturator.Next(0.0f), 0.0f);
-  EXPECT_NEAR(saturator.Next(0.01f), 0.005f, 1e-5f);
+TEST_F(DistortionTest, AQuietSoundStartsWithoutAClick) {
+  EXPECT_NEAR(Saturator().Next(0.01f), 0.005f, 1e-5f);
+  EXPECT_EQ(Saturator().Next(0.0f), 0.0f);
 }
 
 TEST_F(DistortionTest, TurningItUpFromNothingDoesNotClick) {
