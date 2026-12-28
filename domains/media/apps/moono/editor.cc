@@ -40,6 +40,7 @@ class Editor final : private HoldsArt, public audio::Editor {
                          SourceView::Mark::kDiamond, false}},
             .routes = audio::ViewsOf<kRoutes>(
                 [](const Route& route) { return route.depth == &Depths::cutoff_octaves; }),
+            .poster = audio::MoonPoster("One voice in all that space.", *art_),
         }),
         scene_(audio::CreateSpaceScene(state, moons, *art_)),
         wave_(*state.getParameter(id::kWave), [this](float wave) { ShowWidthUse(wave); }) {

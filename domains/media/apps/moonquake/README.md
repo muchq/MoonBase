@@ -4,6 +4,7 @@ A synth that makes one kick drum at a time, and draws it as you shape it.
 
 ![The editor as it opens](docs/initial.png)
 ![A saw mixed in, folded over by the drive, with a tail that slides on down, a fifth of a second into a hit](docs/folded.png)
+![About: click it to kick](docs/about.png)
 
 ```sh
 bazel test //domains/media/apps/moonquake/...

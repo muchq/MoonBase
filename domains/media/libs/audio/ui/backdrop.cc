@@ -101,6 +101,20 @@ juce::Image Backdrop::DrawMetal() {
   return behind;
 }
 
+Backdrop::Page Backdrop::PageFor(const Layout& layout) {
+  for (const auto& [drawn, page] : pages_)
+    if (drawn == layout) return page;
+  Backdrop other(theme_, picture_);
+  // Its edges can let a little through, and a page must not.
+  const auto size = layout.editor * kScale;
+  Page page{juce::Image(juce::Image::RGB, size.getWidth(), size.getHeight(), false), {}};
+  juce::Graphics g(page.panel);
+  g.fillAll(theme_.menu.withAlpha(1.0f));
+  g.drawImageAt(other.Panel(layout), 0, 0);
+  page.glass = other.Glass();
+  return pages_.emplace_back(layout, page).second;
+}
+
 const juce::Image& Backdrop::Panel(const Layout& layout) {
   if (panel_.isValid() && layout_ == layout) return panel_;
   layout_ = layout;

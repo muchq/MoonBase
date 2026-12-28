@@ -183,7 +183,10 @@ void Scene::paint(juce::Graphics& g) {
   DrawBeam(g);
   DrawTag(g);
   DrawSign(g);
-  DrawQuokka(g);
+  const auto quokka = Quokka();
+  g.setColour(kInk.withAlpha(0.22f));  // Its shadow.
+  g.fillEllipse(quokka.getProportion(juce::Rectangle<float>(0.05f, 0.945f, 0.9f, 0.07f)));
+  DrawQuokka(g, quokka, reduction_db_);
   audio::look::Place(g, backdrop_.Glass(), getLocalBounds());
 }
 
@@ -312,8 +315,7 @@ void Scene::DrawTag(juce::Graphics& g) const {
   g.drawText(Reduction(), text, juce::Justification::centred, false);
 }
 
-void Scene::DrawQuokka(juce::Graphics& g) const {
-  const auto area = Quokka();
+void DrawQuokka(juce::Graphics& g, juce::Rectangle<float> area, float reduction_db, bool blink) {
   // Drawn on a square of 100, and stretched to fit.
   const auto place =
       juce::AffineTransform::scale(area.getWidth() / 100.0f, area.getHeight() / 100.0f)
@@ -344,7 +346,6 @@ void Scene::DrawQuokka(juce::Graphics& g) const {
     g.fillPath(stroke, place);
   };
 
-  blob(kInk.withAlpha(0.22f), 50.0f, 98.0f, 90.0f, 7.0f);  // Its shadow.
   line({{70.0f, 90.0f}, {100.0f, 99.0f}, {97.0f, 78.0f}}, kDarkFur, 5.0f);
   both(kDarkFur, 24.0f, 95.0f, 30.0f, 9.0f, 0.1f);
   // A pear, with no neck to speak of.
@@ -358,15 +359,21 @@ void Scene::DrawQuokka(juce::Graphics& g) const {
   blob(kPaleFur, 50.0f, 41.0f, 40.0f, 27.0f);
 
   // It minds a squash, but never stops smiling.
-  const float squash = std::min(1.0f, reduction_db_ / 12.0f);
+  const float squash = std::min(1.0f, reduction_db / 12.0f);
   both(kPink.withAlpha(0.25f + 0.6f * squash), 26.0f, 39.0f, 13.0f, 8.0f);
-  if (reduction_db_ > 6.0f) {
+  if (reduction_db > 6.0f) {
     for (float side : {-1.0f, 1.0f})
       for (float up : {-4.0f, 4.0f})
         line({{50.0f + side * 24.0f, 25.0f + up},
               {50.0f + side * 20.0f, 25.0f + up / 2.0f},
               {50.0f + side * 16.0f, 25.0f}},
              kInk, 2.4f);
+  } else if (blink) {
+    for (float side : {-1.0f, 1.0f})
+      line({{50.0f + side * 25.0f, 25.0f},
+            {50.0f + side * 20.0f, 28.0f},
+            {50.0f + side * 15.0f, 25.0f}},
+           kInk, 2.4f);
   } else {
     both(kInk, 20.0f, 25.0f, 10.0f, 11.0f);
     for (float x : {28.5f, 68.5f}) blob(juce::Colours::white, x, 22.5f, 3.6f, 3.6f);

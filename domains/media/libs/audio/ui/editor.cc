@@ -14,6 +14,13 @@ using look::kGrid;
 
 constexpr int kMargin = 2 * kGrid;
 constexpr int kWindowTop = kGrid + PresetBar::kHeight + kGrid;
+constexpr int kMore = 5 * kGrid;
+
+void DrawDots(juce::Graphics& g, juce::Rectangle<int> area) {
+  for (const float x : {-7.0f, 0.0f, 7.0f})
+    g.fillEllipse(
+        juce::Rectangle(4.0f, 4.0f).withCentre(area.toFloat().getCentre().translated(x, 0.0f)));
+}
 
 std::vector<SourceView> Numbered(std::vector<SourceView> sources) {
   for (size_t i = 0; i < sources.size(); ++i) sources[i].index = i;
@@ -30,13 +37,18 @@ Editor::Editor(Setup setup)
       invitation_(setup.invitation),
       sources_(Numbered(std::move(setup.sources))),
       routes_(std::move(setup.routes)),
+      mark_(setup.mark),
+      poster_(setup.poster.draw ? std::move(setup.poster)
+                                : MarkPoster(mark_, backdrop_.theme().ink)),
       look_(backdrop_.theme()),
-      brand_(setup.state.processor.getName(), std::move(setup.mark)),
+      brand_(setup.state.processor.getName(), mark_),
       presets_(setup.presets),
+      more_("more", "More", DrawDots, [this] { OpenMenu(More(), more_); }),
       bottom_(kWindowTop + window_height_ + kMargin) {
   setLookAndFeel(&look_);
   addAndMakeVisible(brand_);
   addAndMakeVisible(presets_);
+  addAndMakeVisible(more_);
   presets_.on_hint = [this](const juce::String& text) { Hint(text); };
   hint_.setComponentID("hint");
   hint_.setFont(look::Type());
@@ -48,6 +60,46 @@ Editor::Editor(Setup setup)
 }
 
 Editor::~Editor() { setLookAndFeel(nullptr); }
+
+juce::PopupMenu Editor::More() {
+  juce::PopupMenu menu;
+  // JUCE runs an action a moment after the click, when the editor may be gone.
+  const auto later = [self = SafePointer<Editor>(this)](auto show) {
+    return [=] {
+      if (self != nullptr) show(*self);
+    };
+  };
+  menu.addItem("About " + processor.getName(), later([](Editor& editor) { editor.ShowAbout(); }));
+  menu.addItem("Licenses", later([](Editor& editor) { editor.ShowLicenses(); }));
+  return menu;
+}
+
+void Editor::ShowAbout() {
+  if (about_ == nullptr)
+    about_ = std::make_unique<About>(
+        processor, backdrop_, poster_,
+        [this] {
+          about_->Close();
+          ShowLicenses([this] { ShowAbout(); });
+        },
+        [](const juce::URL& url) { url.launchInDefaultBrowser(); });
+  Open(*about_);
+}
+
+void Editor::ShowLicenses(std::function<void()> closed) {
+  if (licenses_ == nullptr) licenses_ = std::make_unique<Licenses>(backdrop_, mark_);
+  Open(*licenses_, std::move(closed));
+}
+
+void Editor::Open(Sheet& page, std::function<void()> closed) {
+  // Under a page, its scene would have the page drawn again whenever it moved. Only its painting
+  // stops: a meter has to go on, or it would come back to a peak from long ago.
+  page.on_open = [this, closed = std::move(closed)](bool open) {
+    window_->setVisible(!open);
+    if (!open) closed();
+  };
+  page.Show(*this);
+}
 
 void Editor::paint(juce::Graphics& g) {
   g.drawImage(panel_, getLocalBounds().toFloat());
@@ -84,13 +136,12 @@ void Editor::resized() {
   presets_.setTopLeftPosition(
       std::max((getWidth() - presets_.getWidth()) / 2 / kGrid * kGrid, brand_.getRight() + kGrid),
       kGrid);
+  more_.setBounds(presets_.getRight(), kGrid, kMore, PresetBar::kHeight);
   window_->setBounds(kMargin, kWindowTop, getWidth() - 2 * kMargin, window_height_);
   hint_.setBounds(
       getLocalBounds().withTrimmedBottom(kGrid).removeFromBottom(kTextRow).reduced(kMargin, 0));
-  look::Backdrop::Layout layout{getLocalBounds(),
-                                window_->getBounds(),
-                                {},
-                                presets_.getBounds().getUnion(brand_.getBounds())};
+  look::Backdrop::Layout layout{
+      getLocalBounds(), window_->getBounds(), {}, more_.getBounds().getUnion(brand_.getBounds())};
   for (const auto& row : rows_)
     for (const auto& section : row) layout.cards.push_back(section->getBounds());
   panel_ = backdrop_.Panel(layout);
@@ -258,7 +309,7 @@ void Editor::Finish(juce::Component& window) {
     each([](const Section& section, int start, int& next) {
       next = std::max(next, start + section.getWidth() + kMargin);
     });
-  int width = kMargin + brand_.getWidth() + kGrid + presets_.getWidth() + kMargin;
+  int width = kMargin + brand_.getWidth() + kGrid + presets_.getWidth() + kMore + kMargin;
   for (const auto& row : starts) width = std::max(width, row.back());
   for (auto& row : starts) row.back() = width;
   each([](Section& section, int start, int next) {

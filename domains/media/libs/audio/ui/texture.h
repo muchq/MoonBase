@@ -9,6 +9,10 @@ namespace audio::look {
 // A banded gas giant, mostly of one colour, whose radius is 1.
 juce::Colour Planet(juce::Colour colour, juce::Point<float> at);
 
+// A cratered moon, whose radius is 1, lit from the upper left. `lit` is as much of it as a Moon
+// has: see brand.h. The rest is `dark`.
+juce::Colour Lunar(juce::Colour pale, juce::Colour dark, float lit, juce::Point<float> at);
+
 // Nebula, in points, dark enough to write on.
 juce::Colour Cloud(juce::Colour colour, juce::Point<float> at);
 

@@ -36,6 +36,13 @@ class Backdrop {
   // The glass in the window of the last panel, to draw over what is behind it.
   const juce::Image& Glass() const { return glass_; }
 
+  // For a page that covers an editor. Kept, one for each layout, beside the editor's own.
+  struct Page {
+    juce::Image panel;  // Opaque.
+    juce::Image glass;
+  };
+  Page PageFor(const Layout& layout);
+
  private:
   // Each draws the panel up to its cards, and returns what is behind the window.
   juce::Image DrawGlass();
@@ -46,6 +53,7 @@ class Backdrop {
   Layout layout_;
   juce::Image panel_;
   juce::Image glass_;
+  std::vector<std::pair<Layout, Page>> pages_;
 };
 
 }  // namespace audio::look

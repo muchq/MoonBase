@@ -1,0 +1,8 @@
+# Moono
+
+## Unreleased
+
+- The first version: one voice, with an oscillator, a sub, a filter, two envelopes and an LFO.
+- Drag the LFO or an envelope onto a knob to move it.
+- Dice for a new sound at random, as near to or far from this one as you like.
+- Presets of your own, and some built in.

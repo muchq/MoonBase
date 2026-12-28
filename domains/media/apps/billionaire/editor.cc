@@ -8,6 +8,7 @@
 
 #include "domains/media/apps/billionaire/envelope_curve.h"
 #include "domains/media/apps/billionaire/patch.h"
+#include "domains/media/apps/billionaire/poster.h"
 #include "domains/media/apps/billionaire/waves.h"
 #include "domains/media/libs/audio/dsp/notches.h"
 #include "domains/media/libs/audio/ui/editor.h"
@@ -82,6 +83,7 @@ class Editor final : private HoldsArt, public audio::Editor {
               return route.depth == &Depths::cutoff_octaves || route.depth == &Depths::tone_octaves;
             }),
             .mark = audio::Phases({{{0.5f, 0.5f}, 0.46f, 1.0f}}),
+            .poster = AboutPoster(),
         }),
         picked_(picked),
         scene_(CreateScene(state, light, picked, *art_,

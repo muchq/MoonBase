@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <system_error>
+#include <thread>
 #include <tuple>
+#include <vector>
 
 namespace audio::look {
 namespace {
@@ -63,13 +66,35 @@ void EachPixel(juce::Image& canvas, juce::Rectangle<float> area, Shade shade) {
   const auto box =
       (area * kScale).getSmallestIntegerContainer().getIntersection(canvas.getBounds());
   juce::Image::BitmapData pixels(canvas, juce::Image::BitmapData::readWrite);
-  for (int y = box.getY(); y < box.getBottom(); ++y)
+  EachRow(box.getY(), box.getBottom(), [&](int y) {
     for (int x = box.getX(); x < box.getRight(); ++x)
       shade(pixels, x, y, (static_cast<float>(x) + 0.5f) / kScale,
             (static_cast<float>(y) + 0.5f) / kScale);
+  });
 }
 
 }  // namespace
+
+void EachRow(int from, int to, const std::function<void(int)>& draw) {
+  constexpr int kFew = 128;  // Not worth a thread.
+  const int threads = std::min(
+      (to - from) / kFew, std::clamp(static_cast<int>(std::thread::hardware_concurrency()), 1, 8));
+  const auto share = [=, &draw](int first) {
+    for (int y = from + first; y < to; y += std::max(threads, 1)) draw(y);
+  };
+  std::vector<std::thread> others;
+  for (int i = 1; i < threads; ++i) {
+    try {
+      others.emplace_back(share, i);
+    } catch (const std::system_error&) {  // No more threads to be had.
+      share(i);
+    }
+  }
+  share(0);
+  for (auto& other : others) other.join();
+}
+
+juce::Image ForScreen(juce::Image picture) { return juce::NativeImageType().convert(picture); }
 
 juce::Image Canvas(int width, int height) {
   return {juce::Image::ARGB, juce::roundToInt(static_cast<float>(width) * kScale),

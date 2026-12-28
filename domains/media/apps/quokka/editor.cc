@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "domains/media/apps/quokka/parameters.h"
+#include "domains/media/apps/quokka/poster.h"
 #include "domains/media/libs/audio/ui/editor.h"
 
 namespace quokka {
@@ -88,6 +89,7 @@ class Editor final : private HoldsArt, public audio::Editor {
             .sources = {},
             .routes = {},
             .mark = Face(),
+            .poster = AboutPoster(),
         }),
         scene_(state, meter, art_->backdrop),
         auto_(*state.getParameter(id::kAuto),

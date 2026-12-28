@@ -4,6 +4,7 @@ A percussion synth: noise and metal, shaped until they are hats, cymbals, claps,
 rattles.
 
 ![Five bounces of noise over a boom, with a board riding them](docs/playing.png)
+![About: click it to ollie](docs/about.png)
 
 ```sh
 bazel test //domains/media/apps/trucks/...

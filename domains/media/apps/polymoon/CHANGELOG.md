@@ -1,0 +1,8 @@
+# Polymoon
+
+## Unreleased
+
+- The first version: Moono's sound for chords, eight notes at once, with two oscillators each.
+- Drag a source onto a knob to move it.
+- Dice for a new sound at random, as near to or far from this one as you like.
+- Presets of your own, and some built in.
