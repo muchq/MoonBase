@@ -1,9 +1,11 @@
 #ifndef DOMAINS_MEDIA_LIBS_AUDIO_DSP_LIMITER_H
 #define DOMAINS_MEDIA_LIBS_AUDIO_DSP_LIMITER_H
 
+#include <array>
 #include <cstddef>
 #include <vector>
 
+#include "domains/media/libs/audio/dsp/poles.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
 
 namespace audio {
@@ -38,14 +40,22 @@ class Limiter {
   LimiterLevels Process(const LimiterSettings& settings, float* left, float* right, int samples);
 
  private:
+  // How loud the very top of the range has lately been.
+  struct Top {
+    std::array<Poles, 2> poles;
+    float flip = 1.0f;
+    float square = 0.0f;
+    float Next(float in);
+  };
   struct Side {
     std::vector<float> dry;     // As it came in, for the bypass.
     std::vector<float> driven;  // Raised.
+    Top top;
   };
 
   // The highest that either side goes from the last sample with enough after it to
   // tell, up to the next.
-  float Peak() const;
+  float Peak();
   // The largest demand still ahead of the sample about to come out.
   float Hold(float demand_db);
   // How far down to be, given that.

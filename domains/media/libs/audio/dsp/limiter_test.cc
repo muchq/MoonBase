@@ -163,6 +163,31 @@ TEST(LimiterTest, TrebleComesOutAtTheCeilingToo) {
   EXPECT_GT(Db(TruePeak({out.begin() + 12000, out.end()})), -0.3f);
 }
 
+TEST(LimiterTest, AClickUnderTheThresholdDucksNothing) {
+  Sound left(9600), right = Sine(9600, 1000.0f, 0.1f);
+  left[3000] = 0.9f;
+  const Sound in = right;
+  Limiter limiter;
+  limiter.Prepare(kRate);
+  const auto levels = limiter.Process({.ceiling_db = 0.0f}, left.data(), right.data(), 9600);
+  EXPECT_EQ(levels.reduction_db, 0.0f);
+  const auto late = static_cast<size_t>(limiter.latency());
+  for (size_t i = late; i < right.size(); ++i) ASSERT_NEAR(right[i], in[i - late], 1e-6f) << i;
+}
+
+TEST(LimiterTest, TrebleUnderTheThresholdIsLeftAlone) {
+  constexpr LimiterSettings kQuick{.ceiling_db = 0.0f, .release_s = 0.001f, .automatic = false};
+  for (float rate : {44100.0f, 48000.0f}) {
+    Sound tone = Sine(9600, 20000.0f, 0.9f, rate);
+    Limiter limiter;
+    limiter.Prepare(rate);
+    // It starts too suddenly to stay under by itself.
+    limiter.Process(kQuick, tone.data(), nullptr, 4800);
+    const auto levels = limiter.Process(kQuick, tone.data() + 4800, nullptr, 4800);
+    EXPECT_EQ(levels.reduction_db, 0.0f) << rate;
+  }
+}
+
 TEST(LimiterTest, NothingGoesOverWhileTheThresholdMoves) {
   Sound sound = Below(Noise(12000, 1.0f), 20000.0f, kRate);
   Limiter limiter;

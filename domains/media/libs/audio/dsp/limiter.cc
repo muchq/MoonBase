@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <numbers>
-#include <utility>
 
 namespace audio {
 namespace {
@@ -25,38 +24,32 @@ constexpr float kWaiting = 0.05f;  // For the next peak. A 20 Hz tone has one ev
 // To see between samples: how many are weighed up, and into how many steps.
 constexpr size_t kTaps = 48;
 constexpr size_t kSteps = 8;
-constexpr size_t kMiddle = kTaps / 2 - 1;
 
-// Near half the sample rate, the wave also hangs on samples out of that reach. What
-// is above this much of it is added to the peak, this many times over. Music has next
-// to nothing up there, so it gives up no level for it.
-constexpr double kTop = 0.95;
-constexpr double kTopRoom = 8.0;
-constexpr float kMostRoom = 0.4f;  // Of the peak: 3 dB. Any quieter sound is left alone.
+// Near half the sample rate, the wave also hangs on samples out of that reach. How
+// far it goes there is a guess from how loud what is up there has been: this many
+// times over is added to the peak. Music has next to nothing there, and a click is
+// over too soon to count.
+constexpr double kTop = 0.03;  // As a part of the range, from the top down.
+constexpr float kTopRoom = 3.0f;
+constexpr float kLately = 48.0f;  // Samples.
 
-// The first step is the sample itself, which needs no weighing, so what is near the
-// top has its place.
+// The first step is the sample itself.
 using Weights = std::array<std::array<float, kSteps>, kTaps>;
 
-const Weights& PeakWeights() {
+const Weights& SincWeights() {
   static const Weights kWeights = [] {
     Weights weights;
     for (size_t step = 0; step < kSteps; ++step) {
-      const double pass = step == 0 ? kTop : 1.0;
       double sum = 0.0;
       std::array<double, kTaps> taps;
       for (size_t i = 0; i < kTaps; ++i) {
-        const double at = std::numbers::pi *
-                          (static_cast<double>(i) - kMiddle - static_cast<double>(step) / kSteps);
+        const double at = std::numbers::pi * (static_cast<double>(i) - (kTaps / 2.0 - 1.0) -
+                                              static_cast<double>(step) / kSteps);
         const double window = 0.54 + 0.46 * std::cos(at / (kTaps / 2.0));
-        taps[i] = window * (at == 0.0 ? pass : std::sin(pass * at) / at);
+        taps[i] = window * (at == 0.0 ? 1.0 : std::sin(at) / at);
         sum += taps[i];
       }
-      for (size_t i = 0; i < kTaps; ++i) {
-        const double low = taps[i] / sum;
-        weights[i][step] =
-            static_cast<float>(step == 0 ? kTopRoom * ((i == kMiddle ? 1.0 : 0.0) - low) : low);
-      }
+      for (size_t i = 0; i < kTaps; ++i) weights[i][step] = static_cast<float>(taps[i] / sum);
     }
     return weights;
   }();
@@ -83,6 +76,15 @@ void Limiter::Mean::Fill(double value) {
   sum = value * static_cast<double>(window.size());
 }
 
+float Limiter::Top::Next(float in) {
+  static const float kPitch = static_cast<float>(std::tan(std::numbers::pi / 2.0 * kTop));
+  // With every other sample upside down, the top of the range is the bottom.
+  flip = -flip;
+  const float low = poles[1].Next(poles[0].Next(flip * in, kPitch, 1.848f).low, kPitch, 0.765f).low;
+  square += (low * low - square) / kLately;
+  return std::sqrt(2.0f * square);
+}
+
 void Limiter::Prepare(float sample_rate) {
   sample_rate_ = sample_rate;
   const size_t ahead = std::max<size_t>(2, std::lround(kLookAhead * sample_rate));
@@ -100,7 +102,7 @@ void Limiter::Prepare(float sample_rate) {
   passing_fall_ = Fall(kPassing, sample_rate);
   lasting_fall_ = Fall(kLasting, sample_rate);
   noticing_ = 1.0 - Fall(kNoticing, sample_rate);
-  PeakWeights();
+  SincWeights();
   Reset();
 }
 
@@ -108,6 +110,7 @@ void Limiter::Reset() {
   for (Side& side : sides_) {
     std::ranges::fill(side.dry, 0.0f);
     std::ranges::fill(side.driven, 0.0f);
+    side.top = {};
   }
   for (Mean& mean : means_) mean.Fill(1.0);
   now_ = first_ = count_ = 0;
@@ -117,18 +120,17 @@ void Limiter::Reset() {
   fresh_ = true;
 }
 
-float Limiter::Peak() const {
-  const Weights& weights = PeakWeights();
+float Limiter::Peak() {
+  const Weights& weights = SincWeights();
   float peak = 0.0f;
   for (size_t s = 0; s < sides_used_; ++s) {
     const float* const last = sides_[s].driven.data() + now_ + size_ + 1 - kTaps;
     std::array<float, kSteps> wave{};
     for (size_t i = 0; i < kTaps; ++i)
       for (size_t step = 0; step < kSteps; ++step) wave[step] += weights[i][step] * last[i];
-    const float top = std::abs(std::exchange(wave[0], last[kMiddle]));
     float highest = 0.0f;
     for (float w : wave) highest = std::max(highest, std::abs(w));
-    peak = std::max(peak, highest + std::min(top, kMostRoom * highest));
+    peak = std::max(peak, highest + kTopRoom * sides_[s].top.Next(sides_[s].driven[now_]));
   }
   return peak;
 }
