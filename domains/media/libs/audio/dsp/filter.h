@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "domains/media/libs/audio/dsp/poles.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
 
 namespace audio {
@@ -41,11 +42,7 @@ class Filter {
   static constexpr size_t kStages = 4;
   static constexpr size_t Stages(FilterSlope slope) { return size_t{1} << static_cast<int>(slope); }
 
-  struct Stage {
-    float band = 0.0f;
-    float low = 0.0f;
-  };
-  std::array<Stage, kStages> stages_;
+  std::array<Poles, kStages> stages_;
   std::array<Smoothed, kStages> taps_;  // How much of each stage's output is heard.
   std::array<Smoothed, 3> mix_;
   Smoothed later_damping_;

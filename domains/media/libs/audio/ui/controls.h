@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "domains/media/libs/audio/dsp/filter.h"
+#include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/ui/look.h"
 
@@ -20,6 +21,7 @@ inline constexpr int kTextRow = 3 * look::kGrid;
 inline constexpr int kKnob = 7 * look::kGrid;
 inline constexpr int kDepth = 2 * look::kGrid;
 inline constexpr int kColumn = kDepth + kKnob + kDepth;
+inline constexpr int kNarrow = 2 * look::kGrid + kKnob;  // For a knob that nothing moves.
 inline constexpr int kControlHeight = kTextRow + kKnob + kTextRow;
 inline constexpr int kSectionHeight = kPad + kTextRow + kControlHeight + kPad;
 
@@ -44,24 +46,37 @@ struct RouteView {
   std::vector<float> starts;
 };
 
+// Cut into the surface.
+void DrawText(juce::Graphics& g, const look::Theme& theme, const juce::String& text,
+              juce::Colour colour, juce::Rectangle<int> area, juce::Justification justification);
+
 // A name, a control and its reading, stacked.
 class Control : public juce::Component {
  public:
   explicit Control(juce::RangedAudioParameter& parameter)
-      : parameter_(parameter), label_(parameter.getName(32)) {}
+      : Control(parameter, parameter.getName(32)) {}
 
   // Leaves the card's title out of the name: it is on the card already.
   void ShortenUnder(const juce::String& title) {
     if (label_.startsWith(title + " ")) label_ = label_.substring(title.length() + 1);
   }
 
+  // Grays it, and reads as `why`, when the sound doesn't use it. It still works, for
+  // setting it first. Nothing brings it back.
+  virtual void SetUnused(const juce::String& why);
+  bool in_use() const { return unused_.isEmpty(); }
+
   void paint(juce::Graphics& g) final;
 
  protected:
+  Control(juce::RangedAudioParameter& parameter, const juce::String& label)
+      : parameter_(parameter), label_(label) {}
+
   virtual void DrawReading(juce::Graphics& g, juce::Rectangle<int> area);
 
   juce::Rectangle<int> Body() const { return getLocalBounds().reduced(0, kTextRow); }
   juce::RangedAudioParameter& parameter_;
+  juce::String unused_;
 
  private:
   juce::String label_;
@@ -113,11 +128,9 @@ class Knob final : public Control {
   void Offer(const SourceView* source, bool over = false);
 
   // What it looks like: see look::Dial.
-  void SetPlanet(juce::Colour planet) { slider_.planet = planet; }
+  void SetCap(juce::Colour cap) { slider_.cap = cap; }
 
-  // Grays it, and reads as `why`, when the sound doesn't use it. It still works,
-  // for setting it first. Nothing brings it back.
-  void SetUnused(const juce::String& why);
+  void SetUnused(const juce::String& why) override;
 
   void resized() override;
   // The range each source covers, on rings inside the knob's own.
@@ -137,7 +150,6 @@ class Knob final : public Control {
   const RouteView* const route_;
   std::vector<std::unique_ptr<DepthDial>> depths_;
   std::optional<juce::Colour> offered_;
-  juce::String unused_;
 };
 
 // A source's name, to drag onto the knobs it should move.
@@ -170,6 +182,10 @@ Sketch Cycles(Wave wave, float width, bool backwards = false);
 Sketch Response(FilterType type);
 Sketch Words(const juce::String& text);
 Sketch Steps();
+// A line at `level`, -1 to 1, for each place along it, 0 to 1.
+Sketch Plot(std::function<float(float)> level);
+// A few cycles of an LFO.
+Sketch Swinging(LfoShape shape);
 // One note sliding up to the next, joined to it or after a gap.
 Sketch Slide(bool joined);
 
@@ -221,6 +237,8 @@ class Dropdown final : public Control {
 
   juce::PopupMenu Menu();
 
+  void SetUnused(const juce::String& why) override;
+
   void resized() override;
 
  private:
@@ -239,18 +257,23 @@ class Section final : public juce::Component {
   // How many columns it covers.
   int span = 1;
 
+  // Puts these at the right of its title.
+  void AddKeys(std::vector<std::unique_ptr<Key>> keys);
+
   // Spreads its controls over a greater width.
   void Widen(int width);
 
   // Null under a title.
   const SourceHandle* handle() const { return handle_.get(); }
 
+  void resized() override;
   void paint(juce::Graphics& g) override;
 
  private:
   const juce::String title_;
   const std::unique_ptr<SourceHandle> handle_;
   const std::vector<std::unique_ptr<Control>> controls_;
+  std::vector<std::unique_ptr<Key>> keys_;
 };
 
 }  // namespace audio

@@ -11,6 +11,7 @@ float Approach(float seconds, float remaining, float sample_rate);
 class Smoothed {
  public:
   void Snap(float value) { value_ = value; }
+  float value() const { return value_; }
   float Next(float target, float coefficient) { return value_ += coefficient * (target - value_); }
 
  private:

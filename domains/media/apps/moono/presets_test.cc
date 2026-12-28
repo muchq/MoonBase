@@ -103,7 +103,14 @@ TEST_F(PresetsTest, WhatTheFirstVersionSavedStillOpens) {
         EXPECT_EQ(real.getParameters()[i]->getValue(), real.getParameters()[i]->getDefaultValue());
         continue;
       }
-      wanted->getParameters()[i]->setValueNotifyingHost(value += 0.03f);
+      value += 0.03f;
+      auto& same = *wanted->getParameters()[i];
+      auto* const choice = dynamic_cast<juce::AudioParameterChoice*>(&same);
+      if (choice != nullptr && choice->getParameterID() == id::kShape) {
+        *choice = juce::roundToInt(value * 4.0f);  // There were five.
+      } else {
+        same.setValueNotifyingHost(value);
+      }
       EXPECT_NEAR(real.getParameters()[i]->getValue(), wanted->getParameters()[i]->getValue(),
                   1e-4f)
           << real.getParameters()[i]->getName(64);

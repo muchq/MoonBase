@@ -1,12 +1,13 @@
 # Audio
 
-What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.md) and
-[Moonroof](../../apps/moonroof/README.md) share.
-[#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
+What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.md),
+[Billionaire](../../apps/billionaire/README.md) and [Moonroof](../../apps/moonroof/README.md)
+share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
-- **`dsp`**: oscillator, unison, filter, drive, envelope, LFO, limiter, smoothing, panning,
-  and the stack of held keys. No locks, and no allocation but in `Prepare`,
-  so the rest can run on the audio thread.
+- **`dsp`**: oscillator, unison, a clean filter, a saturating one and moving notches,
+  drive, distortion, envelope, LFO, limiter, smoothing, panning, the stack of held
+  keys, and which voice plays each note of a chord. No locks, and no allocation but in
+  `Prepare`, so the rest can run on the audio thread.
 - **`routing`**: what can move what, and how the depths add up. Each synth supplies
   its own tables of sources and controls. The depths are shared by every voice, and
   a voice brings the levels of its own sources.

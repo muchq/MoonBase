@@ -247,7 +247,8 @@ TEST_F(SynthTest, ANoteOnTheBeatSoundsTheSameOverAnother) {
   patch.lfo.cutoff_octaves = 4.0f;
   patch.lfo_sync = 8;  // A quarter.
   for (auto shape : {audio::LfoShape::kTriangle, audio::LfoShape::kSquare, audio::LfoShape::kSawUp,
-                     audio::LfoShape::kSawDown, audio::LfoShape::kRandom}) {
+                     audio::LfoShape::kSawDown, audio::LfoShape::kRandom, audio::LfoShape::kSmooth,
+                     audio::LfoShape::kPerlin, audio::LfoShape::kWalk, audio::LfoShape::kCoin}) {
     patch.lfo_shape = shape;
     const auto beat = [&](bool over_another) {
       synth = {};

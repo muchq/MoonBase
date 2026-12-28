@@ -27,6 +27,7 @@ Editor::Editor(Setup setup)
       state_(setup.state),
       backdrop_(setup.backdrop),
       window_height_(setup.window_height),
+      invitation_(setup.invitation),
       sources_(Numbered(std::move(setup.sources))),
       routes_(std::move(setup.routes)),
       look_(backdrop_.theme()),
@@ -61,7 +62,7 @@ void Editor::DrawLights(juce::Graphics& g) {
       const auto area = getLocalArea(&parent, child->getBounds());
       const float round = static_cast<float>(area.getHeight()) / 2.0f;
       if (const auto* dial = dynamic_cast<look::Dial*>(child)) {
-        if (dial->in_use) light(area, round, dial->planet);
+        if (dial->in_use) light(area, round, dial->cap);
       } else if (const auto* handle = dynamic_cast<SourceHandle*>(child)) {
         light(area.reduced(2, 0).withTrimmedBottom(4), round, handle->source().colour);
       } else if (dynamic_cast<Key*>(child) != nullptr) {
@@ -79,13 +80,13 @@ void Editor::resized() {
   window_->setBounds(kMargin, kWindowTop, getWidth() - 2 * kMargin, window_height_);
   hint_.setBounds(
       getLocalBounds().withTrimmedBottom(kGrid).removeFromBottom(kTextRow).reduced(kMargin, 0));
-  look::Backdrop::Layout layout{getLocalBounds(), window_->getBounds(), {}};
+  look::Backdrop::Layout layout{getLocalBounds(), window_->getBounds(), {}, presets_.getBounds()};
   for (const auto& row : rows_)
     for (const auto& section : row) layout.cards.push_back(section->getBounds());
   panel_ = backdrop_.Panel(layout);
 }
 
-Editor::Controls Editor::Knobs(std::initializer_list<const char*> ids) {
+Editor::Controls Editor::Knobs(std::initializer_list<const char*> ids, int width) {
   Controls controls;
   for (const char* id : ids) {
     const auto route = std::find_if(routes_.begin(), routes_.end(),
@@ -93,6 +94,8 @@ Editor::Controls Editor::Knobs(std::initializer_list<const char*> ids) {
     auto knob =
         std::make_unique<Knob>(state_, id, sources_, route == routes_.end() ? nullptr : &*route);
     knob->on_hint = [this](const juce::String& text) { Hint(text); };
+    jassert(!knob->routable() || width >= kColumn);
+    knob->setSize(width, knob->getHeight());
     knobs_.push_back(knob.get());
     controls.push_back(std::move(knob));
   }
@@ -108,20 +111,28 @@ std::unique_ptr<Control> Editor::Drop(const char* id, int width, std::vector<Ske
   return std::make_unique<Dropdown>(*state_.getParameter(id), width, std::move(sketches));
 }
 
-Editor::Controls Editor::Swings(const char* shape, const char* sync, const char* rate) {
-  Controls controls = Knobs({rate});
+Editor::Controls Editor::Swings(const char* shape, const char* sync, const char* rate,
+                                const char* run) {
+  Controls controls = run == nullptr ? Knobs({rate}) : Knobs({rate}, kNarrow);
   std::vector<Sketch> lengths;
   for (const auto& length : kNoteLengths) lengths.push_back(Words(length.label));
+  if (run != nullptr) {
+    std::vector<Sketch> runs;
+    for (const char* name : kLfoRuns) runs.push_back(Words(name));
+    controls.insert(controls.begin(), Drop(run, 9 * kGrid, std::move(runs)));
+  }
   controls.insert(controls.begin(), Drop(sync, 10 * kGrid, std::move(lengths)));
-  controls.insert(controls.begin(),
-                  Drop(shape, 14 * kGrid,
-                       {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f),
-                        Cycles(Wave::kSaw, 0.5f), Cycles(Wave::kSaw, 0.5f, true), Steps()}));
-  sync_ = std::make_unique<juce::ParameterAttachment>(
+  controls.insert(
+      controls.begin(),
+      Drop(shape, run == nullptr ? 14 * kGrid : 9 * kGrid,
+           {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f), Cycles(Wave::kSaw, 0.5f),
+            Cycles(Wave::kSaw, 0.5f, true), Steps(), Swinging(LfoShape::kSmooth),
+            Swinging(LfoShape::kPerlin), Swinging(LfoShape::kWalk), Swinging(LfoShape::kCoin)}));
+  auto& follows = syncs_.emplace_back(std::make_unique<juce::ParameterAttachment>(
       *state_.getParameter(sync), [&knob = KnobFor(rate)](float length) {
         knob.SetUnused(juce::roundToInt(length) == 0 ? "" : "Synced");
-      });
-  sync_->sendInitialUpdate();
+      }));
+  follows->sendInitialUpdate();
   return controls;
 }
 
@@ -152,10 +163,12 @@ std::unique_ptr<Section> Editor::Moving(size_t source, Controls controls) {
   auto handle = std::make_unique<SourceHandle>(sources_[source]);
   handle->on_drag = [this](const SourceView& from, const juce::MouseEvent& event, bool dropped) {
     const auto at = event.getEventRelativeTo(this).getPosition();
+    if (!dropped) DraggedOver(at);
     for (Knob* knob : knobs_) {
       if (!knob->routable()) continue;
-      const bool over = getLocalArea(knob, knob->getLocalBounds()).contains(at);
-      knob->Offer(dropped ? nullptr : &from, over);
+      const bool shown = knob->getParentComponent()->isVisible();
+      const bool over = shown && getLocalArea(knob, knob->getLocalBounds()).contains(at);
+      knob->Offer(dropped || !shown ? nullptr : &from, over);
       if (over && dropped) knob->Connect(from);
     }
   };
@@ -173,18 +186,37 @@ std::unique_ptr<Section> Editor::Moving(size_t source, Controls controls) {
 }
 
 void Editor::Add(Row row) {
-  for (auto& section : row) {
-    addAndMakeVisible(*section);
-    section->setTopLeftPosition(kMargin, bottom_);
-    const auto& planets = look_.theme().planets;
-    if (planets.empty()) continue;
-    const auto planet = section->handle() != nullptr ? section->handle()->source().colour
-                                                     : planets[titled_++ % planets.size()];
-    for (auto* child : section->getChildren())
-      if (auto* const knob = dynamic_cast<Knob*>(child)) knob->SetPlanet(planet);
-  }
+  for (auto& section : row) Show(*section);
   rows_.push_back(std::move(row));
   bottom_ += kSectionHeight + kMargin;
+}
+
+void Editor::Show(Section& section) {
+  addAndMakeVisible(section);
+  section.setTopLeftPosition(kMargin, bottom_);
+  const auto& caps = look_.theme().caps;
+  if (caps.empty()) return;
+  const auto cap = section.handle() != nullptr ? section.handle()->source().colour
+                                               : caps[titled_++ % caps.size()];
+  for (auto* child : section.getChildren())
+    if (auto* const knob = dynamic_cast<Knob*>(child)) knob->SetCap(cap);
+}
+
+void Editor::AddPages(std::vector<std::unique_ptr<Section>> pages) {
+  for (auto& page : pages) Show(*page);
+  paged_ = rows_.size();
+  Row first;
+  first.push_back(std::move(pages.front()));
+  pages.erase(pages.begin());
+  more_pages_ = std::move(pages);
+  rows_.push_back(std::move(first));
+  bottom_ += kSectionHeight + kMargin;
+  ShowPage(0);
+}
+
+void Editor::ShowPage(size_t page) {
+  rows_[paged_].front()->setVisible(page == 0);
+  for (size_t i = 0; i < more_pages_.size(); ++i) more_pages_[i]->setVisible(page == i + 1);
 }
 
 void Editor::Finish(juce::Component& window) {
@@ -223,16 +255,23 @@ void Editor::Finish(juce::Component& window) {
     section.setTopLeftPosition(start, section.getY());
     section.Widen(next - kMargin - start);
   });
+  for (auto& page : more_pages_) {
+    const auto& first = *rows_[paged_].front();
+    jassert(page->getWidth() <= first.getWidth());
+    page->setTopLeftPosition(first.getPosition());
+    page->Widen(first.getWidth());
+  }
   setSize(width, bottom_ - kMargin + kGrid + kTextRow + kGrid);
 }
 
 void Editor::Hint(const juce::String& text) {
   juce::StringArray names;
   for (const auto& source : sources_) names.add(source.name);
-  const auto rest = names.isEmpty() ? juce::String()
-                                    : "Drag " + names.joinIntoString(", ", 0, names.size() - 1) +
-                                          (names.size() > 1 ? " or " : "") +
-                                          names[names.size() - 1] + " onto a knob to move it";
+  const auto rest =
+      invitation_ + (names.isEmpty() ? juce::String()
+                                     : "Drag " + names.joinIntoString(", ", 0, names.size() - 1) +
+                                           (names.size() > 1 ? " or " : "") +
+                                           names[names.size() - 1] + " onto a knob to move it");
   hint_.setText(text.isNotEmpty() ? text : rest, juce::dontSendNotification);
 }
 

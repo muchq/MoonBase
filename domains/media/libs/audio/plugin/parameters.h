@@ -57,7 +57,8 @@ std::unique_ptr<juce::RangedAudioParameter> UnisonOf(const juce::String& id, int
                                                      int version);
 
 // Which of kNoteLengths an LFO keeps to.
-std::unique_ptr<juce::RangedAudioParameter> Sync(const juce::String& id, int initial, int version);
+std::unique_ptr<juce::RangedAudioParameter> Sync(const juce::String& id, const juce::String& name,
+                                                 int initial, int version);
 
 }  // namespace audio
 

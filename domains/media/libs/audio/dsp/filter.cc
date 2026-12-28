@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 namespace audio {
 namespace {
@@ -41,8 +40,7 @@ void Filter::Reset() {
 
 float Filter::Process(float in, const FilterSettings& settings, float sample_rate,
                       float smoothing) {
-  const float g = std::tan(std::numbers::pi_v<float> *
-                           std::clamp(settings.cutoff_hz / sample_rate, 0.0001f, 0.45f));
+  const float pitch = Poles::Pitch(settings.cutoff_hz, sample_rate);
   const float first = Damping(settings.resonance);
   const float coefficient = snap_ ? 1.0f : smoothing;
   snap_ = false;
@@ -54,13 +52,7 @@ float Filter::Process(float in, const FilterSettings& settings, float sample_rat
   float signal = in;
   float out = 0.0f;
   for (size_t i = 0; i < stages_.size(); ++i) {
-    auto& stage = stages_[i];
-    const float k = i == 0 ? first : later;
-    const float high = (signal - (g + k) * stage.band - stage.low) / (1.0f + g * (g + k));
-    const float band = g * high + stage.band;
-    const float low = g * band + stage.low;
-    stage.band = g * high + band;
-    stage.low = g * band + low;
+    const auto [low, band, high] = stages_[i].Next(signal, pitch, i == 0 ? first : later);
     signal = mix[0] * low + mix[1] * band + mix[2] * high;
     const float heard = i + 1 == Stages(settings.slope) ? 1.0f : 0.0f;
     out += taps_[i].Next(heard, coefficient) * signal;
