@@ -21,12 +21,19 @@ enum Wiring {
   kAll
 };
 
+audio::Setting Filter(FilterChoice type) { return {id::kFilterType, static_cast<float>(type)}; }
+
+audio::Setting Shape(size_t lfo, LfoShape shape) {
+  return {id::kSwing[lfo].shape, static_cast<float>(shape)};
+}
+
 // Loud, for a sound that is played a note at a time.
 constexpr float kAlone = -1.0f;
 
 struct Op {
   float ratio, level;
   Contour contour;
+  Wave wave = Wave::kSine;
 };
 
 audio::FactorySound Sound(const char* name, Wiring wiring, std::initializer_list<Op> operators,
@@ -40,6 +47,7 @@ audio::FactorySound Sound(const char* name, Wiring wiring, std::initializer_list
     settings.insert(settings.end(), {{ids.coarse, coarse},
                                      {ids.fine, op.ratio - std::max(coarse, 0.5f)},
                                      {ids.level, op.level},
+                                     {ids.wave, static_cast<float>(op.wave)},
                                      {ids.attack, op.contour.attack_s},
                                      {ids.decay, op.contour.decay_s},
                                      {ids.sustain, op.contour.sustain},
@@ -165,6 +173,62 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {id::kSwing[0].rate, 5.8f},
              {"lfo_level_4", 0.3f},
              {"lfo_feedback", 0.2f}}),
+      Sound("Reed Organ", kAll,
+            {{1.0f, 0.8f, {0.03f, 0.6f, 1.0f, 0.1f}, Wave::kHalf},
+             {1.004f, 0.7f, {0.03f, 0.6f, 1.0f, 0.1f}, Wave::kSquare},
+             {2.0f, 0.5f, {0.03f, 0.6f, 1.0f, 0.1f}, Wave::kHalf},
+             {3.0f, 0.35f, {0.03f, 0.6f, 1.0f, 0.1f}, Wave::kTriangle}},
+            {Filter(FilterChoice::kLowPass),
+             {id::kCutoff, 2800.0f},
+             {id::kDrive, 4.0f},
+             {id::kVelocity, 0.0f},
+             {"lfo_spread", 0.3f}}),
+      // Nothing in it repeats.
+      Sound("Drifting Pad", kTwoPairs,
+            {{1.0f, 0.9f, {1.2f, 2.0f, 0.9f, 2.2f}, Wave::kSaw},
+             {1.0f, 0.15f, {1.5f, 2.0f, 0.8f, 2.0f}},
+             {1.006f, 0.9f, {1.6f, 2.0f, 0.9f, 2.2f}, Wave::kSaw},
+             {2.0f, 0.2f, {2.0f, 2.0f, 0.8f, 2.0f}}},
+            {Filter(FilterChoice::kLowPass),
+             {id::kCutoff, 900.0f},
+             {id::kResonance, 0.3f},
+             {id::kSpread, 0.9f},
+             Shape(0, LfoShape::kPerlin),
+             {id::kSwing[0].rate, 0.4f},
+             {"lfo_cutoff", 1.2f},
+             Shape(1, LfoShape::kSmooth),
+             {id::kSwing[1].rate, 0.7f},
+             {"lfo_2_level_4", 0.15f},
+             {"lfo_2_spread", 0.3f}}),
+      Sound("Ladder Lead", kTwoPairs,
+            {{1.0f, 1.0f, {0.004f, 0.5f, 0.9f, 0.12f}, Wave::kSaw},
+             {1.0f, 0.0f, {}},
+             {1.008f, 0.9f, {0.004f, 0.5f, 0.9f, 0.12f}, Wave::kSquare},
+             {2.0f, 0.25f, {0.001f, 0.25f, 0.2f, 0.1f}}},
+            {Filter(FilterChoice::kLowPass),
+             {id::kCutoff, 1900.0f},
+             {id::kResonance, 0.45f},
+             {id::kDrive, 9.0f},
+             {id::kLevel, kAlone},
+             {id::kGlide, 0.05f},
+             {id::kSpread, 0.2f},
+             {id::kSwing[0].rate, 5.5f},
+             {"lfo_tune", 0.1f}}),
+      Sound("Wobble Bass", kTwoPairs,
+            {{1.0f, 1.0f, {0.002f, 0.5f, 1.0f, 0.08f}, Wave::kSaw},
+             {1.0f, 0.3f, {0.002f, 0.5f, 0.9f, 0.08f}},
+             {0.5f, 0.4f, {0.002f, 0.5f, 1.0f, 0.08f}},
+             {1.0f, 0.0f, {}}},
+            {Filter(FilterChoice::kLowPass),
+             {id::kCutoff, 1200.0f},
+             {id::kKeyTrack, 0.0f},
+             {id::kResonance, 0.4f},
+             {id::kDrive, 10.0f},
+             {id::kSpread, 0.0f},
+             {id::kLevel, kAlone},
+             {id::kSwing[0].sync, 8},  // 1/4.
+             {id::kSwing[0].rate, 2.9f},
+             {"lfo_cutoff", 1.8f}}),
   };
   return kSounds;
 }

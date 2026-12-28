@@ -178,15 +178,16 @@ TEST_F(SoundsTest, ABassIsInMonoWithItsFundamentalAndEnoughAboveIt) {
 
 // Where one keeps to the song, its own rate is right for 174 BPM, to go back to.
 TEST_F(SoundsTest, ASyncedLfoHasARateToGoBackTo) {
-  EXPECT_GE(Each("Growl",
-                 [&] {
-                   const Patch patch = PatchReader(state).Read();
-                   const double quarters =
-                       audio::kNoteLengths[static_cast<size_t>(patch.swings[0].sync)].In({});
-                   EXPECT_NEAR(174.0 / 60.0 / quarters, static_cast<double>(patch.swings[0].hz),
-                               0.01);
-                 }),
-            1);
+  int synced = 0;
+  Each("", [&] {
+    for (const Swing& swing : PatchReader(state).Read().swings) {
+      if (swing.sync == 0) continue;
+      const double quarters = audio::kNoteLengths[static_cast<size_t>(swing.sync)].In({});
+      EXPECT_NEAR(174.0 / 60.0 / quarters, static_cast<double>(swing.hz), 0.01);
+      ++synced;
+    }
+  });
+  EXPECT_GE(synced, 2);
 }
 
 }  // namespace

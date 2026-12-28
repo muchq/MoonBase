@@ -3,7 +3,7 @@
 What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.md) and
 [Fullmoon](../../apps/fullmoon/README.md) share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
-- **`dsp`**: oscillator, unison, filter, drive, envelope, LFO, smoothing, panning, the stack of held
+- **`dsp`**: oscillator, unison, a clean filter and a saturating one, drive, envelope, LFO, smoothing, panning, the stack of held
   keys, and which voice plays each note of a chord. No allocation and no locks, so all
   of it can run on the audio thread.
 - **`routing`**: what can move what, and how the depths add up. Each synth supplies
