@@ -760,6 +760,18 @@ TEST_F(FilterTest, ACleanSubKeepsItsLevelAndItsShape) {
   EXPECT_GT(At(patch, 9.0f * Hz(33)), 0.02f * sub);
 }
 
+TEST_F(FilterTest, WhatACleanSubLeavesIsAsLoudAsWithoutIt) {
+  const float hz = 9.0f * Hz(33);
+  synth.NoteOn(33, 1.0f);
+  Render(patch, 0.1f);
+  const float alone = At(patch, hz);
+  patch.algorithm = Named("4>3>2, 1");
+  std::swap(patch.operators[0], patch.operators[1]);
+  patch.clean_sub = true;
+  Render(patch, 0.2f);
+  EXPECT_NEAR(At(patch, hz) / alone, 1.0f, 0.1f);
+}
+
 TEST_F(FilterTest, DistortionFollowsTheFilter) {
   patch.filter = FilterChoice::kLowPass;
   patch.cutoff_hz = 300.0f;
