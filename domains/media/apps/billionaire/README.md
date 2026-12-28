@@ -89,8 +89,9 @@ doesn't click.
 painted plates, rusting from the edges in, and an amber scope. What it adds:
 
 - ✓ **The scope is the way in.** Each operator is a ball, joined as the algorithm joins
-  them. Click one for its card. It is as big as its level, which dragging it up or down
-  sets, and shines as its envelope opens.
+  them. Click one for its card, or use the card's numbers. It is as big as its level, which
+  dragging it up or down sets, and shines as its envelope opens. A dot on it is an LFO that
+  moves it, and dragging an LFO over it opens its card.
 - ✓ **One operator's card at a time**, with knobs the colour of its ball. An envelope is a
   curve as well as knobs: drag its corners, or double-click one to put it back.
 - ✓ **The wave behind them** is what they make at the levels they are set to, and the line
