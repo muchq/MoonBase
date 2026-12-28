@@ -37,6 +37,12 @@ class About final : public Sheet, private juce::Timer {
   juce::Rectangle<int> line_area() const { return line_; }
   juce::Rectangle<int> detail_area() const { return detail_; }
 
+  // Whether it is worth moving: not when minimised, hidden or taken out of its window.
+  std::function<bool()> seen = [this] {
+    const auto* const peer = getPeer();
+    return peer != nullptr && isShowing() && peer->isShowing();
+  };
+
   bool words = true;  // Whether to draw them, or only what they go on.
 
   void mouseDown(const juce::MouseEvent& event) override;

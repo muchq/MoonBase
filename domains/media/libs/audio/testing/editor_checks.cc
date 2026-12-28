@@ -349,10 +349,15 @@ TEST_F(SheetTest, AboutLeadsToTheSourceAndTheLicenses) {
   click(about, "about source");
   EXPECT_EQ(opened, "https://github.com/muchq/MoonBase");
   // In the editor, the one takes the place of the other.
-  click(Open<About>("About"), "about licenses");
+  auto& shown = Open<About>("About");
+  click(shown, "about licenses");
   EXPECT_NE(dynamic_cast<Licenses*>(Showing()), nullptr);
   Showing()->Close();
+  EXPECT_EQ(Showing(), &shown) << "Back is to where it was opened";
+  Showing()->Close();
   EXPECT_EQ(Showing(), nullptr);
+  Open("Licenses").Close();
+  EXPECT_EQ(Showing(), nullptr) << "From the menu, that is the instrument";
 }
 
 TEST_F(SheetTest, ItsPosterMovesAndAnswersAClick) {
@@ -384,11 +389,13 @@ TEST_F(SheetTest, ASlowPosterHoldsUpNothing) {
   About about(*plugin, backdrop, slow, [] {}, [](const auto&) {});
   about.setLookAndFeel(&editor->getLookAndFeel());
   about.setSize(400, 300);
+  about.seen = [] { return true; };
   about.timerCallback();
   about.timerCallback();
   Picture(about);
   EXPECT_FALSE(drawn);
   release.set_value();
+  while (!drawn) juce::Thread::sleep(1);  // It was being drawn.
 }
 
 // One in a window of its own, with whatever poster.
@@ -400,7 +407,8 @@ class PosterTest : public SheetTest {
   }
   ~PosterTest() override { host.setLookAndFeel(nullptr); }
 
-  About& Show(std::function<void()> draw) {
+  // There are no windows without a screen, so it can `pretend` to be in one.
+  About& Show(std::function<void()> draw, bool pretend = true) {
     about = std::make_unique<About>(
         *plugin, backdrop,
         Poster{{},
@@ -409,6 +417,7 @@ class PosterTest : public SheetTest {
                  draw();
                }},
         [] {}, [](const auto&) {});
+    if (pretend) about->seen = [] { return true; };
     about->Show(host);
     return *about;
   }
@@ -460,19 +469,39 @@ TEST_F(PosterTest, TakesOnlySoMuchOfTheComputer) {
   }
 }
 
+TEST_F(PosterTest, RestsWithoutAWindow) {
+  Show([] {}, false);
+  RunTimers(200);
+  EXPECT_EQ(drawn, 0);
+}
+
 TEST_F(PosterTest, RestsWhileItsWindowIsHidden) {
   if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
     GTEST_SKIP() << "There are no windows without a screen: run this under xvfb-run";
   host.addToDesktop(0);
   host.setVisible(true);
-  Show([] {});
+  Show([] {}, false);
   RunTimers(60'000, [&] { return drawn > 0; });
   EXPECT_GT(drawn, 0);
+  const auto rests = [&] {
+    RunTimers(100);
+    const int before = drawn;
+    RunTimers(200);
+    return drawn == before;
+  };
+  const auto moves = [&] {
+    const int before = drawn;
+    RunTimers(60'000, [&] { return drawn > before + 1; });
+    return drawn > before + 1;
+  };
   host.setVisible(false);
-  RunTimers(100);
-  const int before = drawn;
-  RunTimers(200);
-  EXPECT_EQ(drawn, before);
+  EXPECT_TRUE(rests());
+  host.setVisible(true);
+  EXPECT_TRUE(moves());
+  host.removeFromDesktop();  // As a host does that keeps an editor for later.
+  EXPECT_TRUE(rests()) << "With no window at all";
+  host.addToDesktop(0);
+  EXPECT_TRUE(moves());
 }
 
 TEST_F(PosterTest, LayingItOutAgainWaitsForTheFrame) {
@@ -513,6 +542,7 @@ TEST_F(SheetTest, NothingUnderAPageIsDrawn) {
 
 TEST_F(SheetTest, FramesComeWithoutHoldingUpTheHost) {
   auto& about = Open<About>("About");
+  about.seen = [] { return true; };
   const auto empty = Picture(about);
   about.timerCallback();
   EXPECT_TRUE(Same(empty, Picture(about))) << "It waited for the first";

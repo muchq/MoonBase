@@ -64,13 +64,13 @@ Editor::~Editor() { setLookAndFeel(nullptr); }
 juce::PopupMenu Editor::More() {
   juce::PopupMenu menu;
   // JUCE runs an action a moment after the click, when the editor may be gone.
-  const auto later = [this](void (Editor::*show)()) {
-    return [show, self = SafePointer<Editor>(this)] {
-      if (self != nullptr) (self->*show)();
+  const auto later = [self = SafePointer<Editor>(this)](auto show) {
+    return [=] {
+      if (self != nullptr) show(*self);
     };
   };
-  menu.addItem("About " + processor.getName(), later(&Editor::ShowAbout));
-  menu.addItem("Licenses", later(&Editor::ShowLicenses));
+  menu.addItem("About " + processor.getName(), later([](Editor& editor) { editor.ShowAbout(); }));
+  menu.addItem("Licenses", later([](Editor& editor) { editor.ShowLicenses(); }));
   return menu;
 }
 
@@ -80,20 +80,24 @@ void Editor::ShowAbout() {
         processor, backdrop_, poster_,
         [this] {
           about_->Close();
-          ShowLicenses();
+          ShowLicenses([this] { ShowAbout(); });
         },
         [](const juce::URL& url) { url.launchInDefaultBrowser(); });
   Open(*about_);
 }
 
-void Editor::ShowLicenses() {
+void Editor::ShowLicenses(std::function<void()> closed) {
   if (licenses_ == nullptr) licenses_ = std::make_unique<Licenses>(backdrop_, mark_);
-  Open(*licenses_);
+  Open(*licenses_, std::move(closed));
 }
 
-void Editor::Open(Sheet& page) {
-  // Under a page, its scene would have the page drawn again whenever it moved.
-  page.on_open = [this](bool open) { window_->setVisible(!open); };
+void Editor::Open(Sheet& page, std::function<void()> closed) {
+  // Under a page, its scene would have the page drawn again whenever it moved. Only its painting
+  // stops: a meter has to go on, or it would come back to a peak from long ago.
+  page.on_open = [this, closed = std::move(closed)](bool open) {
+    window_->setVisible(!open);
+    if (!open) closed();
+  };
   page.Show(*this);
 }
 

@@ -3,6 +3,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <functional>
 #include <initializer_list>
 #include <memory>
 #include <type_traits>
@@ -113,9 +114,10 @@ class Editor : public juce::AudioProcessorEditor {
   void Show(Section& section);
   // The light from under what is lit, on the panel round it.
   void DrawLights(juce::Graphics& g);
-  void Open(Sheet& page);
+  // `closed` is for when it is put away.
+  void Open(Sheet& page, std::function<void()> closed = [] {});
   void ShowAbout();
-  void ShowLicenses();
+  void ShowLicenses(std::function<void()> closed = [] {});
 
   juce::AudioProcessorValueTreeState& state_;
   look::Backdrop& backdrop_;
