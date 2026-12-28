@@ -874,8 +874,8 @@ TEST_F(OneVoiceTest, AfterSilenceItPlaysAsIfNew) {
   std::mt19937 random(1);
   const auto pick = [&](int count) { return static_cast<int>(random() % unsigned(count)); };
   patch.glide_s = 0.02f;
-  patch.operators[0].contour.release_s = 0.005f;
-  for (int round = 0; round < 200; ++round) {
+  patch.operators[0].contour.release_s = 0.001f;
+  for (int round = 0; round < 1000; ++round) {
     SCOPED_TRACE(round);
     Synth fresh;
     fresh.Prepare(kRate);
@@ -884,7 +884,9 @@ TEST_F(OneVoiceTest, AfterSilenceItPlaysAsIfNew) {
     // Plays at random on both, but the second time only on the old one.
     const auto play = [&](bool both, int events) {
       for (int i = 0; i < events; ++i) {
-        const int note = 48 + pick(12), does = pick(8), samples = pick(3) * pick(200);
+        const int note = 48 + pick(12), does = pick(8),
+                  samples = pick(std::array{
+                      1, 20, 200}[static_cast<size_t>(pick(3))]);  // Mostly within a fade.
         if (does == 0) patch.voice_mode = static_cast<VoiceMode>(pick(3));
         if (does == 1) patch.level = 0.5f * static_cast<float>(pick(3));
         for (Synth* each : {&synth, &fresh}) {
