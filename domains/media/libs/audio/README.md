@@ -4,20 +4,20 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
 [Billionaire](../../apps/billionaire/README.md) and [Trucks](../../apps/trucks/README.md) share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
 - **`dsp`**: oscillator, unison, a clean filter, a saturating one and moving notches,
-  drive, distortion, envelope, LFO, smoothing, panning, the stack of held keys, and
-  which voice plays each note of a chord. No allocation and no locks, so all of it can
-  run on the audio thread.
+  drive, distortion, a true-peak limiter, envelope, LFO, smoothing, panning, the stack
+  of held keys, and which voice plays each note of a chord. No allocation and no locks,
+  so all of it can run on the audio thread.
 - **`routing`**: what can move what, and how the depths add up. Each synth supplies
   its own tables of sources and controls. The depths are shared by every voice, and
   a voice brings the levels of its own sources.
 - **`presets`**: a plug-in's built-in sounds and the player's own, a file each, and
   which one a project came from. Uses JUCE.
-- **`plugin`**: `Instrument`, the side of a synth that faces the host and knows where
-  its song is, and parameters that read well, including one for every route. Uses JUCE.
+- **`plugin`**: `Instrument` and `Effect`, the sides of a synth and an effect that face
+  the host, and parameters that read well, including one for every route. Uses JUCE.
 - **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards,
   source handles to drag, the preset bar, and the look they share. `ui:space` adds
   the sky by day and by night, for the synths that wear it. Uses JUCE.
-- **`testing`**: what tests ask about a sound, and checks every synth has to pass.
+- **`testing`**: what tests ask about a sound, and checks every plug-in has to pass.
 
 ## Making a synth
 
@@ -32,7 +32,14 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
    allocation while playing, sound that stays in range, controls for every
    parameter, readable text on the grid, and private symbols.
 
-Tests of what only one synth does stay with it, linked with `<name>_processor`.
+## Making an effect
+
+[Quokka](../../apps/quokka/README.md) is one. It has the same three parts, but derives
+its processor from `Effect` and is built by `effect_plugin` from `effect.bzl`. Its checks
+ask that a bypass is as late as the host is told, and that no input, however broken,
+leaves anything infinite.
+
+Tests of what only one plug-in does stay with it, linked with `<name>_processor`.
 
 Every library here is built with `-fvisibility=hidden`, because plug-ins share a
 host. Something moves in here when a second plug-in wants it.

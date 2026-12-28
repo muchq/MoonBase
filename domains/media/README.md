@@ -38,4 +38,9 @@ An FM synth of four operators and eight notes, for torn basses, bells and plucks
 
 A percussion synth of noise and metal, for cymbals, claps, booms and rattles.
 
+## [Quokka](apps/quokka/README.md)
+
+A true-peak limiter for the end of a mix, in the same formats. The harder it works, the
+flatter its quokka.
+
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).
