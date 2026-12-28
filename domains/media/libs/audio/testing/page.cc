@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <cctype>
 #include <fstream>
-#include <map>
 #include <regex>
+#include <set>
 #include <sstream>
 
 namespace audio::testing {
@@ -20,7 +20,8 @@ std::string Read(const fs::path& path) {
 
 struct Page {
   std::string prose;     // All but the fenced blocks.
-  std::string diagrams;  // The Mermaid ones.
+  std::string blocks;    // Those.
+  std::string diagrams;  // The Mermaid ones among them.
 };
 
 Page Split(const std::string& markdown) {
@@ -29,14 +30,13 @@ Page Split(const std::string& markdown) {
   bool fenced = false;
   bool diagram = false;
   for (std::string line; std::getline(lines, line);) {
-    if (line.starts_with("```")) {
+    if (line.starts_with("```") || line.starts_with("~~~")) {
       fenced = !fenced;
-      diagram = fenced && line == "```mermaid";
-    } else if (!fenced) {
-      page.prose += line + "\n";
-    } else if (diagram) {
-      page.diagrams += line + "\n";
+      diagram = fenced && line.substr(3).starts_with("mermaid");
+      continue;
     }
+    (fenced ? page.blocks : page.prose) += line + "\n";
+    if (diagram) page.diagrams += line + "\n";
   }
   return page;
 }
@@ -81,57 +81,64 @@ bool Has(const std::string& text, const std::string& word) {
 
 std::vector<std::string> Problems(const fs::path& path) {
   if (!fs::is_regular_file(path)) return {"no page"};
-  static const std::regex kLink(R"(\[([^\]]*)\]\(([^)#\s]*)(?:#([^)\s]*))?\))");
+  static const std::regex kLink(R"re(\[([^\]]*)\]\(([^)#\s]*)(?:#([^)\s]*))?(?:\s+"[^"]*")?\))re");
+  static const std::regex kFile(R"((?:[\w-]+/)*\w+\.(?:h|cc|bzl|bazel|md)\b)");
   static const std::regex kTest(R"(`(\w+)\.(\w+)`)");
   static const std::regex kCode("`([^`]+)`");
-  static const std::regex kFile(R"(\w+\.(?:h|cc|bzl|bazel|md)\b)");
-  static const std::regex kColours(R"((?:^|\n)\s*((?:classDef|style|linkStyle|%%\{)[^\n]*))");
+  static const std::regex kColours(
+      R"((?:^|[\n;])\s*((?:(?:classDef|style|linkStyle)\b|%%\{|config:)[^\n;]*))");
 
   std::vector<std::string> problems;
-  const std::string markdown = Read(path);
-  const Page page = Split(markdown);
-  std::map<std::string, std::string> linked;  // What is in each file, by name.
-  std::string prose = page.prose;             // Less what the links say for themselves.
+  const Page page = Split(Read(path));
+  std::set<std::string> linked;    // Paths.
+  std::string code;                // What is in them.
+  std::string prose = page.prose;  // Less what the links say for themselves.
 
   for (const std::smatch& link : All(page.prose, kLink)) {
     const std::string text = link[1];
     const std::string target = link[2];
     const std::string heading = link[3];
-    std::smatch test;
-    const bool names_test = std::regex_match(text, test, kTest) && !std::regex_search(text, kFile);
+    const bool outside = target.find("://") != std::string::npos;
+    const fs::path file = target.empty() ? path : (path.parent_path() / target).lexically_normal();
+
+    std::smatch name;
+    const bool names_file = std::regex_search(text, name, kFile);
+    if (names_file && !outside && file.filename() != fs::path(name.str()).filename())
+      problems.push_back(name.str() + " leads to " + target);
+    const bool names_test = !names_file && std::regex_match(text, name, kTest);
     const std::string whole = link.str();
     prose.replace(prose.find(whole), whole.size(), names_test ? "" : text);
-    if (target.find("://") != std::string::npos) continue;
 
-    const fs::path file = target.empty() ? path : (path.parent_path() / target).lexically_normal();
-    if (!fs::exists(file)) {
+    if (!outside && !fs::exists(file)) {
       problems.push_back("no file: " + target);
       continue;
     }
-    const std::string contents = fs::is_regular_file(file) ? Read(file) : "";
-    if (!target.empty()) linked[file.filename()] += contents;
+    const std::string contents = !outside && fs::is_regular_file(file) ? Read(file) : "";
+    if (names_test && !std::regex_search(contents, std::regex("TEST(?:_F|_P)?\\(" + name.str(1) +
+                                                              ",\\s*" + name.str(2) + "\\)")))
+      problems.push_back("no test: " + name.str(1) + "." + name.str(2) + " in " + target);
+    if (outside) continue;
     if (!heading.empty() && !HasHeading(contents, heading))
       problems.push_back("no heading: " + target + "#" + heading);
-    if (names_test && !std::regex_search(contents, std::regex("TEST(?:_F|_P)?\\(" + test.str(1) +
-                                                              ",\\s*" + test.str(2) + "\\)")))
-      problems.push_back("no test: " + test.str(1) + "." + test.str(2) + " in " + target);
+    if (!target.empty()) linked.insert("/" + file.string());
+    if (file.extension() != ".md") code += contents + "\n";
   }
 
-  const std::string named = prose + page.diagrams;
+  const std::string named = prose + page.blocks;
   for (const std::smatch& file : All(named, kFile))
-    if (!linked.contains(file.str())) problems.push_back("not linked: " + file.str());
+    if (std::ranges::none_of(linked,
+                             [&](const std::string& to) { return to.ends_with("/" + file.str()); }))
+      problems.push_back("not linked: " + file.str());
 
-  const auto in_linked = [&](const std::string& word) {
-    return std::ranges::any_of(linked, [&](const auto& file) { return Has(file.second, word); });
-  };
-  for (const std::smatch& span : All(prose, kCode)) {
-    const std::string code = span[1];
-    if (std::regex_match(code, kFile) || in_linked(code)) continue;
+  for (const std::smatch& match : All(prose, kCode)) {
+    std::string span = match[1];
+    std::ranges::replace(span, '\n', ' ');
+    if (std::regex_match(span, kFile) || Has(code, span)) continue;
     // A member, which only says its class where it is defined.
-    const size_t scope = code.find("::");
-    if (scope == std::string::npos || !in_linked(code.substr(0, scope)) ||
-        !in_linked(code.substr(scope + 2)))
-      problems.push_back("not in a linked file: " + code);
+    const size_t scope = span.find("::");
+    if (scope == std::string::npos || !Has(code, span.substr(0, scope)) ||
+        !Has(code, span.substr(scope + 2)))
+      problems.push_back("not in a linked file: " + span);
   }
 
   if (page.diagrams.empty()) problems.push_back("no diagram");
