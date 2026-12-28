@@ -14,6 +14,7 @@
 namespace fullmoon {
 
 using audio::FilterSlope;
+using audio::LfoRun;
 using audio::LfoShape;
 
 inline constexpr size_t kOperators = 4;
@@ -30,7 +31,7 @@ struct Algorithm {
 };
 
 // Projects store the order: only add to the end.
-inline constexpr std::array<Algorithm, 8> kAlgorithms{{
+inline constexpr std::array<Algorithm, 9> kAlgorithms{{
     {"4>3>2>1", {{{}, {1}, {0, 1}, {0, 0, 1}}}, {1}},
     {"3+4>2>1", {{{}, {1}, {0, 1}, {0, 1}}}, {1}},
     {"3>2>1, 4>1", {{{}, {1}, {0, 1}, {1}}}, {1}},
@@ -39,6 +40,7 @@ inline constexpr std::array<Algorithm, 8> kAlgorithms{{
     {"4>1+2+3", {{{}, {}, {}, {1, 1, 1}}}, {1, 1, 1}},
     {"4>3, 2, 1", {{{}, {}, {}, {0, 0, 1}}}, {1, 1, 1}},
     {"4, 3, 2, 1", {}, {1, 1, 1, 1}},
+    {"4>3>2, 1", {{{}, {}, {0, 1}, {0, 0, 1}}}, {1, 1}},
 }};
 
 struct Contour {
@@ -67,12 +69,13 @@ struct Operator {
   bool operator==(const Operator&) const = default;
 };
 
-enum class FilterChoice : std::uint8_t { kOff, kLowPass, kHighPass, kBandPass };
+enum class FilterChoice : std::uint8_t { kOff, kLowPass, kHighPass, kBandPass, kNotches };
 
 struct Swing {
   float hz = 6.0f;
   LfoShape shape = LfoShape::kTriangle;
   int sync = 0;  // Which of kNoteLengths it lasts, or 0 for hz.
+  LfoRun run = LfoRun::kFree;
 
   bool operator==(const Swing&) const = default;
 };
@@ -97,6 +100,8 @@ struct Depths {
   float cutoff_octaves = 0.0f;
   float resonance = 0.0f;
   float drive_db = 0.0f;
+  float distortion = 0.0f;
+  float tone_octaves = 0.0f;
   float level_db = 0.0f;
   float spread = 0.0f;
 
@@ -129,6 +134,11 @@ struct Patch {
   float resonance = 0.15f;  // 0..1
   float drive_db = 0.0f;    // Into the filter.
   float key_track = 0.5f;   // How much of its pitch each note adds to the cutoff, 0..1.
+  float distortion = 0.0f;  // Of what the filter leaves, 0..1.
+  float tone_hz = 6000.0f;  // What it makes above this is taken away.
+  // Operator 1 goes round the filter and the distortion, for a bass whose bottom holds
+  // while the rest moves. The rest makes way for it.
+  bool clean_sub = false;
   std::array<Swing, 2> swings{{{}, {.hz = 0.5f}}};
   // What each of those moves, each way from where a control is set.
   Depths lfo_1, lfo_2;
@@ -161,12 +171,15 @@ inline constexpr char kCutoff[] = "cutoff";
 inline constexpr char kResonance[] = "resonance";
 inline constexpr char kDrive[] = "filter_drive";
 inline constexpr char kKeyTrack[] = "filter_key_track";
+inline constexpr char kDistortion[] = "distortion";
+inline constexpr char kTone[] = "tone";
+inline constexpr char kCleanSub[] = "clean_sub";
 struct Swing {
-  const char *shape, *sync, *rate;
+  const char *shape, *sync, *rate, *run;
 };
 inline constexpr std::array<Swing, 2> kSwing{{
-    {"shape", "sync", "rate"},
-    {"shape_2", "sync_2", "rate_2"},
+    {"shape", "sync", "rate", "run"},
+    {"shape_2", "sync_2", "rate_2", "run_2"},
 }};
 }  // namespace id
 
@@ -175,7 +188,7 @@ inline constexpr std::array kSources{Source{"LFO 1", &Patch::lfo_1, 0},
                                      Source{"LFO 2", &Patch::lfo_2, 1}};
 
 using Route = audio::Route<Depths, kSources.size()>;
-inline constexpr std::array<Route, 19> kRoutes{{
+inline constexpr std::array<Route, 21> kRoutes{{
     {id::kTune, "Tune", &Depths::tune_semitones, 24.0f, {"lfo_tune", "lfo_2_tune"}, {0.15f, 0.15f}},
     {id::kOperator[0].coarse,
      "Op 1 Ratio",
@@ -268,6 +281,13 @@ inline constexpr std::array<Route, 19> kRoutes{{
      {"lfo_resonance", "lfo_2_resonance"},
      {0.2f, 0.2f}},
     {id::kDrive, "Drive", &Depths::drive_db, 24.0f, {"lfo_drive", "lfo_2_drive"}, {6.0f, 6.0f}},
+    {id::kDistortion,
+     "Distortion",
+     &Depths::distortion,
+     1.0f,
+     {"lfo_distortion", "lfo_2_distortion"},
+     {0.2f, 0.2f}},
+    {id::kTone, "Tone", &Depths::tone_octaves, 10.0f, {"lfo_tone", "lfo_2_tone"}, {1.0f, 1.0f}},
     {id::kLevel, "Level", &Depths::level_db, 60.0f, {"lfo_level", "lfo_2_level"}, {3.0f, 3.0f}},
     {id::kSpread, "Spread", &Depths::spread, 1.0f, {"lfo_spread", "lfo_2_spread"}, {0.3f, 0.3f}},
 }};

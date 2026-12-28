@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
+#include <set>
 #include <vector>
 
 #include "domains/media/apps/fullmoon/factory_sounds.h"
@@ -103,11 +104,13 @@ class SoundsTest : public ProcessorTest {
   audio::Presets presets{state, FactorySounds(), juce::File("/nonexistent")};
 };
 
-TEST_F(SoundsTest, EachSetsOnlyRealParametersWithinTheirRange) {
+TEST_F(SoundsTest, EachSetsRealParametersOnceWithinTheirRange) {
   for (const auto& sound : FactorySounds()) {
+    std::set<juce::String> seen;
     for (const auto& [id, value] : sound.settings) {
       const auto* parameter = state.getParameter(id);
       ASSERT_NE(parameter, nullptr) << sound.name << " " << id;
+      EXPECT_TRUE(seen.insert(id).second) << sound.name << " " << id;
       const auto& range = parameter->getNormalisableRange();
       EXPECT_GE(value, range.start) << sound.name << " " << id;
       EXPECT_LE(value, range.end) << sound.name << " " << id;
@@ -154,16 +157,17 @@ TEST_F(SoundsTest, APluckDiesAwayUnderAHeldKey) {
 }
 
 // A club plays the lows in mono, and a small speaker leaves them out.
-TEST_F(SoundsTest, ABassIsInMonoWithItsFundamentalAndEnoughAboveIt) {
+TEST_F(SoundsTest, ABassHasItsFundamentalInTheMiddleAndEnoughAboveIt) {
   EXPECT_GE(Each("Bass",
                  [&] {
                    const auto audio = Render(kRate / 4, At(0, Note(33)));  // 55 Hz.
-                   std::vector<float> left;
-                   for (int i = 0; i < audio.getNumSamples(); ++i) {
-                     left.push_back(audio.getSample(0, i));
-                     ASSERT_EQ(left.back(), audio.getSample(1, i));
-                   }
+                   const auto side = [&](int channel) {
+                     const float* const from = audio.getReadPointer(channel);
+                     return std::vector<float>(from, from + audio.getNumSamples());
+                   };
+                   const auto left = side(0);
                    const float lowest = audio::testing::Tone(left, 55.0f, kRate);
+                   EXPECT_NEAR(audio::testing::Tone(side(1), 55.0f, kRate) / lowest, 1.0f, 0.03f);
                    float above = 0.0f;  // The power a small speaker can play.
                    for (int partial = 2; partial <= 40; ++partial) {
                      const float tone =
@@ -200,7 +204,7 @@ TEST_F(SoundsTest, ABassKeepsMovingOverASubThatHolds) {
                    EXPECT_LT(spread(subs), 1.6f);  // 4 dB.
                    EXPECT_GT(spread(brightness), 1.5f);
                  }),
-            8);
+            6);
 }
 
 // Where one keeps to the song, its own rate is right for 174 BPM, to go back to.

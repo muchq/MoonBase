@@ -40,6 +40,23 @@ constexpr float kModulatorShare = 0.125f;
 
 float Squared(float value) { return value * value; }
 
+// How far from the middle full spread puts the notches of each side.
+constexpr float kNotchesApart = 0.4f;
+
+// Where a clean sub ends and the rest begins.
+constexpr float kSubTop = 150.0f;
+
+audio::FilterType TypeOf(FilterChoice choice) {
+  switch (choice) {
+    case FilterChoice::kHighPass:
+      return audio::FilterType::kHighPass;
+    case FilterChoice::kBandPass:
+      return audio::FilterType::kBandPass;
+    default:  // Off is only heard while it fades, as the simplest of them.
+      return audio::FilterType::kLowPass;
+  }
+}
+
 audio::Envelope::Settings Settings(const Contour& contour) {
   return {contour.attack_s, contour.decay_s, contour.sustain, contour.release_s};
 }
@@ -47,11 +64,15 @@ audio::Envelope::Settings Settings(const Contour& contour) {
 Controls::Values Targets(const Patch& patch) {
   const Algorithm& wiring = patch.wiring();
   Controls::Values to{};
+  // Those heard together are as loud as one. A clean sub is not one of them.
+  const bool alone = patch.clean_sub && wiring.heard[0];
+  const int together = std::max(static_cast<int>(wiring.voices()) - (alone ? 1 : 0), 1);
   for (size_t i = 0; i < kOperators; ++i) {
     to.ratio[i] = patch.operators[i].ratio();
     to.level[i] = patch.operators[i].level;
-    // Together they are as loud as one.
-    to.heard[i] = wiring.heard[i] ? 1.0f / std::sqrt(static_cast<float>(wiring.voices())) : 0.0f;
+    to.heard[i] = !wiring.heard[i]  ? 0.0f
+                  : alone && i == 0 ? 1.0f
+                                    : 1.0f / std::sqrt(static_cast<float>(together));
     for (size_t j = 0; j < kOperators; ++j) to.into[i][j] = wiring.into[i][j] ? 1.0f : 0.0f;
     to.wave[i][static_cast<size_t>(patch.operators[i].wave)] = 1.0f;
   }
@@ -60,11 +81,16 @@ Controls::Values Targets(const Patch& patch) {
   to.gain = patch.level;
   to.spread = patch.spread;
   to.velocity = patch.velocity;
-  to.filtered = patch.filter == FilterChoice::kOff ? 0.0f : 1.0f;
+  const bool notched = patch.filter == FilterChoice::kNotches;
+  to.filtered = patch.filter == FilterChoice::kOff || notched ? 0.0f : 1.0f;
+  to.notched = notched ? 1.0f : 0.0f;
   to.cutoff_log2 = std::log2(patch.cutoff_hz);
   to.resonance = patch.resonance;
   to.drive_db = patch.drive_db;
   to.key_track = patch.key_track;
+  to.distortion = patch.distortion;
+  to.tone_log2 = std::log2(patch.tone_hz);
+  to.clean_sub = patch.clean_sub ? 1.0f : 0.0f;
   return to;
 }
 
@@ -88,6 +114,8 @@ void Voice::Start(int note, float velocity, float from, float place) {
   if (idle()) {
     operators_ = {};
     filter_.Reset();
+    sides_ = {};
+    wide_ = false;
     fed_back_ = {};
     gain_.Snap(velocity);
     moving_.Snap(place);
@@ -195,28 +223,67 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, const Levels& le
     if (now.heard[i] > 1e-3f && !op.envelope.idle()) sounding = true;
   }
   if (!sounding) Silence();
+
+  // What goes round all that follows.
+  const float sub = now.clean_sub * now.heard[0] * out[0];
+  float rest = sum - sub;
+  // The knob is where middle C's cutoff stands.
+  const float cutoff = std::min(std::exp2(now.cutoff_log2 + now.key_track * (note - 60.0f) / 12.0f +
+                                          moved(&Depths::cutoff_octaves)),
+                                20000.0f);
+  const float resonance = now.resonance + moved(&Depths::resonance);
+  const float drive = std::clamp(now.drive_db + moved(&Depths::drive_db), 0.0f, kDeepestDrive);
   if (now.filtered > 1e-4f) {
-    // The knob is where middle C's cutoff stands.
-    const float cutoff = std::exp2(now.cutoff_log2 + now.key_track * (note - 60.0f) / 12.0f +
-                                   moved(&Depths::cutoff_octaves));
-    const audio::LadderSettings settings{
-        .type = LadderOf(patch).type,
-        .slope = patch.slope,
-        .cutoff_hz = std::min(cutoff, 20000.0f),
-        .resonance = now.resonance + moved(&Depths::resonance),
-        .drive_db = std::clamp(now.drive_db + moved(&Depths::drive_db), 0.0f, kDeepestDrive)};
     // It can sing by itself, so it closes as the note does.
     const float open = std::min(1.0f, 4.0f * loudest);
-    sum =
-        std::lerp(sum, open * filter_.Process(sum, settings, sample_rate, smoothing), now.filtered);
+    const audio::LadderSettings settings{TypeOf(patch.filter), patch.slope, cutoff, resonance,
+                                         drive};
+    rest = std::lerp(rest, open * filter_.Process(rest, settings, sample_rate, smoothing),
+                     now.filtered);
   } else {
     filter_.Reset();
   }
 
+  const float spread = std::clamp(now.spread + moved(&Depths::spread), -1.0f, 1.0f);
+  const float distortion = share(now.distortion, &Depths::distortion);
+  std::array<float, 2> both{rest, rest};
+  const float apart = kNotchesApart * spread;
+  const bool wide = now.notched > 1e-4f && std::abs(apart) > 1e-4f;
+  if (wide && !wide_) sides_[1] = sides_[0];
+  wide_ = wide;
+  for (size_t i = 0; i < (wide ? 2 : 1); ++i) {
+    Side& side = sides_[i];
+    float& sample = both[i];
+    if (now.notched > 1e-4f) {
+      // Not quite in the same places on both sides, for a wide sound.
+      const float at = cutoff * (1.0f + (i == 0 ? -apart : apart));
+      const audio::NotchesSettings settings{patch.slope, at, resonance, drive};
+      sample = std::lerp(sample, side.notches.Process(sample, settings, sample_rate, smoothing),
+                         now.notched);
+    } else {
+      side.notches.Reset();
+    }
+    if (distortion > 0.0f) {
+      const float tone = std::exp2(now.tone_log2 + moved(&Depths::tone_octaves));
+      sample = side.distortion.Process(sample, {distortion, std::clamp(tone, 20.0f, 20000.0f)},
+                                       sample_rate);
+    } else {
+      side.distortion.Reset();
+    }
+    if (now.clean_sub > 1e-4f) {
+      const float above =
+          side.room.Process(sample, {audio::FilterType::kHighPass, FilterSlope::k24, kSubTop, 0.4f},
+                            sample_rate, smoothing);
+      sample = std::lerp(sample, above, now.clean_sub);
+    } else {
+      side.room.Reset();
+    }
+  }
+  if (!wide) both[1] = both[0];
+
   const float gain = std::min(now.gain * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
-  const float side = moving_.Next(place_, smoothing) *
-                     std::clamp(now.spread + moved(&Depths::spread), -1.0f, 1.0f);
-  return audio::Pan(gain * sum, side);
+  const Frame places = audio::Pan(1.0f, moving_.Next(place_, smoothing) * spread);
+  return {gain * (sub + places.left * both[0]), gain * (sub + places.right * both[1])};
 }
 
 void Synth::Prepare(float sample_rate) {
@@ -233,8 +300,12 @@ void Synth::Silence() {
 
 Frame Synth::Next(const Patch& patch) {
   Levels levels;
-  for (size_t i = 0; i < lfos_.size(); ++i)
-    levels[i] = lfos_[i].Next(patch.swings[i].shape, patch.swings[i].hz, sample_rate_, smoothing_);
+  for (size_t i = 0; i < lfos_.size(); ++i) {
+    const Swing& swing = patch.swings[i];
+    if (struck_ && swing.run != LfoRun::kFree) lfos_[i].Restart();
+    levels[i] = lfos_[i].Next(swing.shape, swing.hz, sample_rate_, smoothing_, swing.run);
+  }
+  struck_ = false;
   if (sounding() == 0) {
     quiet_ = true;
     return {};
@@ -242,7 +313,8 @@ Frame Synth::Next(const Patch& patch) {
   if (quiet_) {  // Nobody hears a knob jump.
     controls_.Snap(patch);
     for (size_t i = 0; i < lfos_.size(); ++i)
-      levels[i] = lfos_[i].Settle(patch.swings[i].shape, sample_rate_, smoothing_);
+      levels[i] =
+          lfos_[i].Settle(patch.swings[i].shape, sample_rate_, smoothing_, patch.swings[i].run);
     quiet_ = false;
   } else {
     controls_.Follow(patch, smoothing_);
@@ -257,13 +329,13 @@ Frame Synth::Next(const Patch& patch) {
   return {std::tanh(kHeadroom * mix.left), std::tanh(kHeadroom * mix.right)};
 }
 
-audio::LadderSettings LadderOf(const Patch& patch) {
-  using audio::FilterType;
-  // Off is only heard while it fades, as the simplest of them.
-  const auto type = patch.filter == FilterChoice::kHighPass   ? FilterType::kHighPass
-                    : patch.filter == FilterChoice::kBandPass ? FilterType::kBandPass
-                                                              : FilterType::kLowPass;
-  return {type, patch.slope, patch.cutoff_hz, patch.resonance, patch.drive_db};
+float Passed(const Patch& patch, float hz) {
+  if (patch.filter == FilterChoice::kOff) return 1.0f;
+  if (patch.filter == FilterChoice::kNotches)
+    return audio::Notches::Magnitude(
+        hz, {patch.slope, patch.cutoff_hz, patch.resonance, patch.drive_db});
+  return audio::Ladder::Magnitude(
+      hz, {TypeOf(patch.filter), patch.slope, patch.cutoff_hz, patch.resonance, patch.drive_db});
 }
 
 float Shape(const Patch& patch, float cycles) {

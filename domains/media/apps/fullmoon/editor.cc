@@ -1,12 +1,15 @@
 #include "domains/media/apps/fullmoon/editor.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <iterator>
 #include <memory>
 #include <utility>
 
 #include "domains/media/apps/fullmoon/patch.h"
 #include "domains/media/apps/fullmoon/waves.h"
+#include "domains/media/libs/audio/dsp/notches.h"
 #include "domains/media/libs/audio/ui/editor.h"
 #include "domains/media/libs/audio/ui/space.h"
 
@@ -40,6 +43,16 @@ Sketch Joined(const Algorithm& algorithm) {
   };
 }
 
+Sketch ThreeNotches() {
+  return audio::Plot([](float along) {
+    const audio::NotchesSettings settings{.cutoff_hz = 1.0f, .resonance = 0.6f};
+    return 2.0f * audio::Notches::Magnitude(std::exp2(-1.5f + 6.0f * along), settings) - 1.0f;
+  });
+}
+
+// What turns the distortion up from nothing.
+constexpr std::array kDistorts{id::kDistortion, "lfo_distortion", "lfo_2_distortion"};
+
 // Two cycles of each wave.
 std::vector<Sketch> Shapes() {
   std::vector<Sketch> sketches;
@@ -68,8 +81,9 @@ class Editor final : private HoldsArt, public audio::Editor {
             .sources = {{kSources[0].name, art_->lfo, art_->lfo, SourceView::Mark::kCircle, true},
                         {kSources[1].name, art_->second_lfo, art_->second_lfo,
                          SourceView::Mark::kDiamond, true}},
-            .routes = audio::ViewsOf<kRoutes>(
-                [](const Route& route) { return route.depth == &Depths::cutoff_octaves; }),
+            .routes = audio::ViewsOf<kRoutes>([](const Route& route) {
+              return route.depth == &Depths::cutoff_octaves || route.depth == &Depths::tone_octaves;
+            }),
         }),
         scene_(CreateScene(state, light, *art_)),
         filter_(*state.getParameter(id::kFilterType), [this](float type) {
@@ -80,26 +94,40 @@ class Editor final : private HoldsArt, public audio::Editor {
     AddRow(OperatorCard(2), OperatorCard(3));
     std::vector<Sketch> algorithms;
     for (const Algorithm& algorithm : kAlgorithms) algorithms.push_back(Joined(algorithm));
-    Controls voice;
-    voice.push_back(Drop(id::kAlgorithm, 14 * kGrid, std::move(algorithms)));
-    voice = Joining(std::move(voice), Knobs({id::kFeedback, id::kTune}));
-    voice = Joining(std::move(voice), Knobs({id::kGlide}, kNarrow));
+    Controls wiring;
+    wiring.push_back(Drop(id::kAlgorithm, 14 * kGrid, std::move(algorithms)));
+    wiring = Joining(std::move(wiring), Knobs({id::kFeedback}));
+    wiring.push_back(Drop(id::kCleanSub, Dropdown::kWidth, {Words("Off"), Words("On")}));
     Controls filter;
-    filter.push_back(Drop(id::kFilterType, Dropdown::kWidth,
-                          {Words("Off"), Response(FilterType::kLowPass),
-                           Response(FilterType::kHighPass), Response(FilterType::kBandPass)}));
+    filter.push_back(
+        Drop(id::kFilterType, Dropdown::kWidth,
+             {Words("Off"), Response(FilterType::kLowPass), Response(FilterType::kHighPass),
+              Response(FilterType::kBandPass), ThreeNotches()}));
     filter.push_back(Drop(id::kFilterSlope, Dropdown::kWidth, {Words("12"), Words("24")}));
     filter = Joining(std::move(filter), Knobs({id::kCutoff, id::kResonance, id::kDrive}));
     filter = Joining(std::move(filter), Knobs({id::kKeyTrack}, kNarrow));
-    AddRow(Across(2, Titled("Voice", std::move(voice))),
+    AddRow(Titled("Wiring", std::move(wiring)),
+           Titled("Distortion", Knobs({id::kDistortion, id::kTone})),
            Across(2, Titled("Filter", std::move(filter))));
     const auto swings = [&](size_t i) {
       const auto& ids = id::kSwing[i];
-      return Moving(kSources[i].index, Swings(ids.shape, ids.sync, ids.rate));
+      return Moving(kSources[i].index, Swings(ids.shape, ids.sync, ids.rate, ids.run));
     };
-    AddRow(swings(0), swings(1),
-           Across(2, Titled("Output", Joining(Knobs({id::kLevel, id::kSpread}),
-                                              Knobs({id::kVelocity}, kNarrow)))));
+    Controls voice = Knobs({id::kTune});
+    voice = Joining(std::move(voice), Knobs({id::kGlide}, kNarrow));
+    voice = Joining(std::move(voice), Knobs({id::kLevel, id::kSpread}));
+    voice = Joining(std::move(voice), Knobs({id::kVelocity}, kNarrow));
+    AddRow(swings(0), swings(1), Across(2, Titled("Voice", std::move(voice))));
+    for (const char* id : kDistorts)
+      distorts_.push_back(std::make_unique<juce::ParameterAttachment>(
+          *state.getParameter(id), [this, &state](float) {
+            const bool off = std::ranges::all_of(kDistorts, [&](const char* each) {
+              const auto& parameter = *state.getParameter(each);
+              return parameter.convertFrom0to1(parameter.getValue()) == 0.0f;
+            });
+            KnobFor(id::kTone).SetUnused(off ? "No drive" : "");
+          }));
+    distorts_.front()->sendInitialUpdate();
     filter_.sendInitialUpdate();
     Finish(*scene_);
   }
@@ -123,6 +151,7 @@ class Editor final : private HoldsArt, public audio::Editor {
 
   const std::unique_ptr<juce::Component> scene_;
   juce::ParameterAttachment filter_;
+  std::vector<std::unique_ptr<juce::ParameterAttachment>> distorts_;
 };
 
 }  // namespace

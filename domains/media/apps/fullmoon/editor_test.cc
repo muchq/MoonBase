@@ -60,7 +60,7 @@ TEST_F(SceneTest, AMoonIsAsBigAsItsLevel) {
 }
 
 TEST_F(SceneTest, DraggingAMoonSetsItsLevelAndTheSkyIsLeftAlone) {
-  Parameter("algorithm").setValueNotifyingHost(1.0f);  // One above another.
+  Parameter("algorithm").setValueNotifyingHost(7.0f / 8.0f);  // One above another.
   EXPECT_FALSE(scene.hitTest(5, 5));
   const auto first = Middle().translated(0.0f, -1.5f * 36.0f);
   ASSERT_TRUE(scene.hitTest(juce::roundToInt(first.x), juce::roundToInt(first.y)));
@@ -82,7 +82,7 @@ TEST_F(SceneTest, AHostHearsADragBeginAndEnd) {
     std::vector<bool> heard;
   } listener;
   Parameter("level_1").addListener(&listener);
-  Parameter("algorithm").setValueNotifyingHost(1.0f);
+  Parameter("algorithm").setValueNotifyingHost(7.0f / 8.0f);
   const auto at = Mouse(scene, Middle().translated(0.0f, -1.5f * 36.0f));
   scene.mouseDown(at);
   scene.mouseUp(at);
@@ -153,6 +153,17 @@ TEST_F(EditorTest, TheFiltersKnobsGoGrayWithItOff) {
   EXPECT_TRUE(cutoff.in_use);
 }
 
+TEST_F(EditorTest, ToneGoesGrayWithNothingToDistort) {
+  const auto& tone = Find<audio::look::Dial>("tone");
+  EXPECT_FALSE(tone.in_use);
+  Parameter("lfo_2_distortion").setValueNotifyingHost(0.8f);
+  EXPECT_TRUE(tone.in_use);
+  Parameter("lfo_2_distortion").setValueNotifyingHost(0.5f);
+  EXPECT_FALSE(tone.in_use);
+  Parameter("distortion").setValueNotifyingHost(0.1f);
+  EXPECT_TRUE(tone.in_use);
+}
+
 TEST_F(SceneTest, TheFilterIsDrawnOnlyWhenItIsOn) {
   const auto off = Picture(scene);
   Parameter("cutoff").setValueNotifyingHost(0.3f);
@@ -193,6 +204,8 @@ TEST_F(EditorTest, Pictures) {
   set("resonance", 0.6f);
   set("filter_drive", 6.0f);
   set("shape_2", 6.0f);
+  set("run", 1.0f);
+  set("distortion", 0.3f);
   plugin->prepareToPlay(48000, 6000);
   juce::AudioBuffer<float> audio(2, 6000);
   juce::MidiBuffer midi;

@@ -30,10 +30,11 @@ class PatchReader {
   Value algorithm_;
   Value filter_;
   Value slope_;
+  Value clean_sub_;
   Value level_;
   std::vector<std::pair<Value, float Patch::*>> controls_;
   std::array<Value, kOperators> waves_;
-  std::array<std::array<Value, 3>, kSources.size()> swings_;  // Shape, sync and rate.
+  std::array<std::array<Value, 4>, kSources.size()> swings_;  // Shape, sync, rate and run.
   std::array<std::vector<std::pair<Value, float Operator::*>>, kOperators> operators_;
   std::array<std::vector<std::pair<Value, float Contour::*>>, kOperators> contours_;
   audio::DepthReader<kSources, kRoutes> depths_;

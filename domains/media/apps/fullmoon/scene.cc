@@ -54,7 +54,7 @@ class Scene final : public juce::Component, private juce::Timer {
     g.setColour(art_.mist);
     g.fillPath(Wave(patch));
     if (patch.filter != FilterChoice::kOff) {
-      g.setColour(audio::look::kMoonlight.planets[5]);
+      g.setColour(audio::look::kMoonlight.planets[6]);
       g.strokePath(Response(patch), juce::PathStrokeType(2.0f));
     }
     const auto moons = Moons(patch);
@@ -148,8 +148,7 @@ class Scene final : public juce::Component, private juce::Timer {
     juce::Path path;
     for (int x = 0; x <= getWidth(); ++x) {
       const float along = static_cast<float>(x) / static_cast<float>(getWidth());
-      const float gain =
-          audio::Ladder::Magnitude(20.0f * std::pow(1000.0f, along), LadderOf(patch));
+      const float gain = Passed(patch, 20.0f * std::pow(1000.0f, along));
       const float db = 20.0f * std::log10(std::max(gain, 1e-6f));
       const float y = static_cast<float>(getHeight()) * (0.4f - db / 75.0f);
       const juce::Point<float> point(static_cast<float>(x), y);

@@ -505,6 +505,12 @@ TEST_F(SynthTest, MovingAnythingDoesNotClick) {
   add("low-pass", filtered(FilterChoice::kLowPass));
   add("high-pass", filtered(FilterChoice::kHighPass));
   add("band-pass", filtered(FilterChoice::kBandPass));
+  add("notches", filtered(FilterChoice::kNotches));
+  add("distortion", [](Patch& patch) { patch.distortion = 0.4f; });
+  add("clean sub", [](Patch& patch) {
+    patch.algorithm = Named("4>3>2, 1");
+    patch.clean_sub = true;
+  });
   add("output", [](Patch& patch) { patch.level = 0.05f; });
   add("spread", [](Patch& patch) { patch.spread = 1.0f; });
   for (const auto& [name, moved] : moves) {
@@ -555,6 +561,8 @@ TEST_F(SynthTest, EitherLfoMovesEachControlItIsRoutedTo) {
   patch.feedback = patch.spread = 0.5f;
   patch.filter = FilterChoice::kLowPass;
   patch.cutoff_hz = 600.0f;
+  patch.distortion = 0.5f;
+  patch.tone_hz = 2000.0f;
   for (Swing& swing : patch.swings) swing.hz = 3.0f;
   const auto played = [&](const Patch& with) {
     synth = {};
@@ -688,6 +696,123 @@ TEST_F(FilterTest, DrivingItHardIsAboutAsLoud) {
   EXPECT_NEAR(loud(24.0f), loud(0.0f), 4.0f);
 }
 
+TEST_F(FilterTest, NotchesCutThreeHolesThatMoveTogether) {
+  patch.filter = FilterChoice::kNotches;
+  patch.key_track = 0.0f;
+  patch.resonance = 0.5f;
+  patch.cutoff_hz = 1100.0f;
+  for (int hole : {10, 29, 73}) EXPECT_LT(Kept(hole), 0.1f) << hole;
+  EXPECT_GT(Kept(1), 0.7f);
+  EXPECT_GT(Kept(18), 0.2f);
+  patch.cutoff_hz = 550.0f;
+  EXPECT_LT(Kept(5), 0.1f);
+  EXPECT_GT(Kept(1), 0.6f);
+}
+
+TEST_F(FilterTest, NotchesAreWideWithSpreadAndTheSubIsNot) {
+  patch.algorithm = Named("4, 3, 2, 1");
+  patch.operators[1] = patch.operators[0];
+  patch.operators[0].wave = Wave::kSine;
+  patch.filter = FilterChoice::kNotches;
+  patch.distortion = 0.4f;
+  patch.clean_sub = true;
+  const auto apart = [&] {
+    synth.Silence();
+    synth.NoteOn(33, 1.0f);
+    Render(patch, 0.1f);
+    float most = 0.0f;
+    for (int i = 0; i < 4800; ++i) {
+      const Frame frame = synth.Next(patch);
+      most = std::max(most, std::abs(frame.left - frame.right));
+    }
+    return most;
+  };
+  EXPECT_EQ(apart(), 0.0f);
+  patch.spread = 0.6f;
+  EXPECT_GT(apart(), kAudible);
+  EXPECT_NEAR(At(patch, Hz(33), &Frame::left) / At(patch, Hz(33), &Frame::right), 1.0f, 0.05f);
+}
+
+// With all the rest of it at full tilt.
+TEST_F(FilterTest, ACleanSubKeepsItsLevelAndItsShape) {
+  patch.algorithm = Named("4, 3, 2, 1");
+  patch.operators[0].wave = Wave::kSine;
+  patch.filter = FilterChoice::kHighPass;
+  patch.cutoff_hz = 2000.0f;
+  patch.distortion = 1.0f;
+  patch.clean_sub = true;
+  synth.NoteOn(33, 1.0f);
+  Render(patch, 0.1f);
+  const float sub = At(patch, Hz(33));
+  EXPECT_LT(At(patch, 3.0f * Hz(33)), 0.01f * sub);
+  Patch bare = patch;
+  bare.filter = FilterChoice::kOff;
+  bare.distortion = 0.0f;
+  bare.clean_sub = false;
+  bare.algorithm = Named("4>3>2>1");  // Which hears it alone.
+  EXPECT_NEAR(At(bare, Hz(33)), sub, 0.02f * sub);
+  // The rest makes way.
+  patch.operators[0].level = 0.0f;
+  patch.operators[1] = {.level = 1.0f, .contour = {.sustain = 1.0f}, .wave = Wave::kSaw};
+  patch.filter = FilterChoice::kOff;
+  Render(patch, 0.1f);
+  EXPECT_LT(At(patch, Hz(33)), 0.15f * sub);
+  EXPECT_GT(At(patch, 9.0f * Hz(33)), 0.02f * sub);
+}
+
+TEST_F(FilterTest, DistortionFollowsTheFilter) {
+  patch.filter = FilterChoice::kLowPass;
+  patch.cutoff_hz = 300.0f;
+  const auto ninth = [&] {
+    synth.Silence();
+    synth.NoteOn(45, 1.0f);
+    Render(patch, 0.1f);
+    return At(patch, 9.0f * Hz(45));
+  };
+  const float before = ninth();
+  patch.distortion = 1.0f;
+  const float after = ninth();
+  EXPECT_GT(after, 5.0f * before);
+  patch.tone_hz = 200.0f;
+  EXPECT_LT(ninth(), 0.2f * after);
+}
+
+TEST_F(SynthTest, AnLfoThatRunsWithTheNoteStartsEachTheSame) {
+  Patch patch = plain;
+  patch.operators[0].level = 0.6f;
+  patch.lfo_1.level_1 = 0.4f;
+  const auto starts = [&](LfoRun run) {
+    patch.swings[0] = {.hz = 1.7f, .shape = LfoShape::kSawDown, .run = run};
+    std::vector<float> peaks;
+    for (int note = 0; note < 5; ++note) {
+      synth.NoteOn(57, 1.0f);
+      Render(patch, 0.02f);
+      peaks.push_back(Peak(Render(patch, 0.03f)));
+      Render(patch, 0.2f);
+      synth.NoteOff(57);
+      Render(patch, 0.13f);
+    }
+    const auto [least, most] = std::ranges::minmax(peaks);
+    return most / least;
+  };
+  EXPECT_GT(starts(LfoRun::kFree), 1.5f);
+  EXPECT_LT(starts(LfoRun::kNote), 1.02f);
+  EXPECT_LT(starts(LfoRun::kOnce), 1.02f);
+}
+
+TEST_F(SynthTest, AnLfoThatRunsOnceHolds) {
+  Patch patch = plain;
+  patch.operators[0].level = 0.6f;
+  patch.lfo_1.level_1 = 0.4f;
+  patch.swings[0] = {.hz = 5.0f, .shape = LfoShape::kSawDown, .run = LfoRun::kOnce};
+  synth.NoteOn(57, 1.0f);
+  const float start = Peak(Render(patch, 0.05f));
+  Render(patch, 0.3f);
+  const float held = Peak(Render(patch, 0.1f));
+  EXPECT_LT(held, 0.3f * start);
+  for (int i = 0; i < 5; ++i) EXPECT_NEAR(Peak(Render(patch, 0.1f)), held, 0.02f * held);
+}
+
 TEST_F(SynthTest, AChordFansOutAndBothSidesAreTheSameWithoutSpread) {
   Patch patch = plain;
   patch.operators[0].level = 1.0f;
@@ -724,11 +849,15 @@ TEST_F(SynthTest, AnythingStaysFiniteAndBoundedAtEverySampleRate) {
       patch.feedback = along(0, 1);
       patch.level = 1.0f;
       patch.spread = along(0, 1);
-      patch.filter = static_cast<FilterChoice>(random() % 4);
+      patch.filter = static_cast<FilterChoice>(random() % 5);
       patch.slope = static_cast<FilterSlope>(random() % 2);
       patch.cutoff_hz = along(20, 20000);
       patch.resonance = along(0, 1);
       patch.drive_db = along(0, 24);
+      patch.distortion = along(0, 1);
+      patch.tone_hz = along(20, 20000);
+      patch.clean_sub = random() % 2 != 0;
+      for (Swing& swing : patch.swings) swing.run = static_cast<LfoRun>(random() % 3);
       for (const Source& source : kSources)
         for (const Route& route : kRoutes)
           (patch.*source.depths).*route.depth = along(-route.span, route.span);

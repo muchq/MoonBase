@@ -1,7 +1,7 @@
 # Fullmoon
 
 An FM synth for electric pianos, bells, plucks and basses: four operators that modulate
-each other into a ladder filter, eight notes at once, and every control in view.
+each other, a filter and distortion after them, eight notes at once, and every control in view.
 
 ![A note on two stacks through the filter, with both LFOs routed](docs/playing.png)
 
@@ -32,6 +32,9 @@ push the phase of another, which gives that one overtones.
   modulates is a sound that starts bright, as a struck or plucked one does.
 - **Feedback** is operator 4 bending its own phase, which turns a sine into a saw.
 - **Velocity** turns down every operator, so a soft note is duller as well as quieter.
+- **Clean Sub** sends operator 1 round the filter and the distortion, straight down the
+  middle, for a bass whose bottom holds while the rest moves. The rest loses its lows to
+  make way.
 - **Spread** and **Glide** are [Polymoon's](../polymoon/README.md#sound).
 
 Deep modulation of a high note would reach past what the sample rate can hold and fold
@@ -49,22 +52,33 @@ note, and unlike [Moono's](../moono/README.md#sound) it isn't clean:
   a note of its own. That stops with the note that is played.
 - **Drive** pushes the sound into it, without getting much louder.
 - **Type** is low, high or band-pass, and **Slope** is two of the poles or all four.
+- **Notches** is not the ladder: Drive saturates the sound, and three notches that Cutoff
+  moves together hollow it out. Resonance narrows them, and Spread puts them in different
+  places on each side.
 - **Key Track** is how far the cutoff follows the note. Middle C stays where the knob is.
+
+## Distortion
+
+After the filter. **Drive** tears at the highs harder than the lows, and **Tone** takes off
+the top of what that makes. At 0 the sound goes past it untouched.
 
 ## Routing
 
 Drag LFO 1 or LFO 2 onto a knob. They reach every ratio, fine and level, feedback, tune,
-cutoff, resonance, drive, the output level and the spread, but not the envelopes, glide,
+cutoff, resonance, both drives, tone, the level and the spread, but not the envelopes, glide,
 velocity or key track.
 
 Their shapes are [Moono's](../moono/README.md#sound), five of them random. With a song,
 the same place in it always gets the same levels, so a bounce matches what you heard.
 
+**Run** is what a note does to an LFO: nothing, start its cycle, or start it once, after
+which it stays where that ends. A falling saw that runs once is a dive on every note.
+
 ## Code
 
 `patch.h` says what a sound is made of, with the table of algorithms, and `synth.h`
-plays it. `waves.h` has the waves, and the filter is `libs/audio/dsp/ladder.h`.
-None of them has any JUCE. An algorithm is a set of weights that are smoothed like any
+plays it. `waves.h` has the waves, and the filters and distortion are
+`libs/audio/dsp/{ladder,notches,distortion}.h`. None of them has any JUCE. An algorithm is a set of weights that are smoothed like any
 knob, so switching one under a held note doesn't click.
 
 ## Visual language
