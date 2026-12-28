@@ -52,6 +52,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = []):
     cc_test(
         name = name + "_checks_test",
         size = "small",
+        timeout = "moderate",  # Under a sanitizer.
         srcs = [
             _TESTING + "editor_checks.cc",
             _TESTING + "state_checks.cc",

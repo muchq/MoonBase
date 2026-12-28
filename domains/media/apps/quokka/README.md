@@ -5,7 +5,7 @@ going over the ceiling. A quokka stands in for the sound, and the ceiling is a b
 over its head.
 
 ![Turning a mix down by up to 6 dB](docs/working.png)
-![Squashed by 27 dB, and still smiling](docs/squashed.png)
+![Squashed by 26 dB, and still smiling](docs/squashed.png)
 
 ```sh
 bazel test //domains/media/apps/quokka/...

@@ -36,6 +36,16 @@ juce::Colour Mix(juce::Colour from, juce::Colour to, float share) {
   return from.interpolatedWith(to, std::clamp(share, 0.0f, 1.0f));
 }
 
+juce::Colour Times(juce::Colour colour, float light) {
+  return juce::Colour::fromFloatRGBA(colour.getFloatRed() * light, colour.getFloatGreen() * light,
+                                     colour.getFloatBlue() * light, colour.getFloatAlpha());
+}
+
+// A speck for every pixel.
+float Grain(juce::Point<float> at) {
+  return Hash(static_cast<int>(std::floor(2.0f * at.x)), static_cast<int>(std::floor(2.0f * at.y)));
+}
+
 }  // namespace
 
 juce::Colour Planet(juce::Colour colour, juce::Point<float> at) {
@@ -54,6 +64,77 @@ juce::Colour Cloud(juce::Colour colour, juce::Point<float> at) {
   const float warp = Wisps(at * 0.045f + juce::Point<float>(20.0f, 20.0f));
   const float band = 0.5f + 0.5f * std::sin(0.16f * at.y + 0.02f * at.x + 9.0f * warp);
   return Mix(colour, juce::Colour(0xff7a1e7e), 0.7f * band);
+}
+
+juce::Colour Bakelite(juce::Colour colour, juce::Point<float> at) {
+  const float out = at.getDistanceFromOrigin();
+  if (out > 0.74f) {
+    const float ridge = 0.5f + 0.5f * std::sin(28.0f * std::atan2(at.y, at.x));
+    return Times(Mix(colour, juce::Colour(0xff1a140e), 0.45f), 0.55f + 0.75f * ridge);
+  }
+  const float worn = Wisps(at * 2.4f + juce::Point<float>(9.0f, 9.0f));
+  const auto face = Times(Mix(colour, juce::Colour(0xff4a3a28), 0.12f),
+                          (out > 0.68f ? 0.6f : 0.92f) + 0.16f * worn);
+  const bool scratched = Noise({3.0f * at.x + 26.0f * at.y + 60.0f, 2.0f * at.y + 40.0f}) > 0.86f;
+  return scratched ? Mix(face, juce::Colour(0xfff0e0c0), 0.22f) : face;
+}
+
+juce::Colour Steel(juce::Colour colour, juce::Point<float> at) {
+  const float grain = 0.6f * Noise({0.03f * at.x + 30.0f, 2.2f * at.y + 40.0f}) +
+                      0.4f * Noise({0.1f * at.x + 9.0f, 4.0f * at.y + 70.0f});
+  return Times(colour, 0.86f + 0.28f * grain);
+}
+
+juce::Colour Rust(juce::Point<float> at) {
+  const float patches = Wisps(at / 70.0f + juce::Point<float>(31.0f, 12.0f));
+  const float scale = Wisps(at / 7.0f + juce::Point<float>(3.0f, 90.0f));
+  const float age = 0.825f * patches + 0.675f * scale - 0.28f;
+  auto rust = Mix(juce::Colour(0xff2a130b), juce::Colour(0xff7a3414), 1.6f * age);
+  rust = Mix(rust, juce::Colour(0xffb8561f), 3.0f * (age - 0.5f));
+  return Times(rust, 0.6f + 0.2f * Grain(at));
+}
+
+juce::Colour Warning(juce::Point<float> at) {
+  const float worn = 0.6f * Wisps(at / 30.0f + juce::Point<float>(80.0f, 20.0f)) +
+                     0.4f * Wisps(at / 7.0f + juce::Point<float>(110.0f, 60.0f));
+  if (worn > 0.56f) return Rust(at);
+  const float stripe = (at.x + at.y) / 56.0f;
+  const bool black = stripe - std::floor(stripe) < 0.5f;
+  return Times(juce::Colour(black ? 0xff1d1a14 : 0xffd9a021), 0.72f + 0.5f * worn);
+}
+
+juce::Colour Chipped(juce::Colour paint, juce::Point<float> at, juce::Point<float> size) {
+  const auto place = at + size * 0.85f + juce::Point<float>(700.0f, 700.0f);  // Unlike its like.
+  const float x = size.x / 2.0f - std::abs(at.x), y = size.y / 2.0f - std::abs(at.y);
+  if (std::min(x, y) < 7.0f) {
+    const float wear = 0.6f * Wisps(place / 34.0f) + 0.4f * Wisps(place / 9.0f);
+    const float eaten = wear + 0.46f * std::exp(-std::min(x, y) / 3.2f) +
+                        0.2f * std::exp(-std::hypot(x, y) / 16.0f);
+    if (eaten > 0.8f) return Rust(place);
+    if (eaten > 0.788f) return juce::Colour(0xff1c0f09);
+    if (eaten > 0.765f) return Mix(paint, juce::Colour(0xffb9b795), 0.55f);  // The primer.
+  }
+  const float grime = Wisps({place.x / 90.0f, place.y / 60.0f});
+  // Rust runs down from the top.
+  const float run = Noise({place.x / 5.0f, 3.0f}) * Noise({place.x / 19.0f, 8.0f});
+  const float drip = 1.3f * (run - 0.3f) * std::exp(-(at.y + size.y / 2.0f) / 34.0f);
+  return Mix(Times(paint, 0.76f + 0.3f * grime + 0.05f * Grain(place)), juce::Colour(0xff6a3216),
+             std::min(drip, 0.6f));
+}
+
+juce::Colour Phosphor(juce::Point<float> at, juce::Point<float> size) {
+  constexpr float kAcross = 80.0f, kDown = 40.0f;  // Between lines.
+  const auto on = [](float place, float step) {
+    return place - step * std::floor(place / step) < 1.0f;
+  };
+  const bool line = on(at.x, kAcross) || on(at.y, kDown);
+  const bool tick = (std::abs(at.y) < 4.0f && on(at.x, kAcross / 5.0f)) ||
+                    (std::abs(at.x) < 4.0f && on(at.y, kDown / 5.0f));
+  const float lit = 1.0f - 0.55f * std::pow(std::abs(2.0f * at.x / size.x), 4.0f) -
+                    0.4f * std::pow(std::abs(2.0f * at.y / size.y), 4.0f);
+  const auto screen = Mix(juce::Colour(0xff0d0b05), juce::Colour(0xff3a2a0a), lit);
+  return Times(line || tick ? Mix(screen, juce::Colour(0xffc98a20), 0.32f) : screen,
+               on(at.y, 3.0f) ? 0.86f : 1.0f);
 }
 
 }  // namespace audio::look

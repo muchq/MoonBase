@@ -1,7 +1,5 @@
 #include "domains/media/libs/audio/ui/look.h"
 
-#include "domains/media/libs/audio/ui/texture.h"
-
 namespace audio::look {
 template <typename Make>
 const juce::Image& Parts::Once(Part part, Make make) {
@@ -13,8 +11,8 @@ const juce::Image& Parts::Once(Part part, Make make) {
   return picture;
 }
 
-const juce::Image& Parts::Dial(const Theme& theme, int size, juce::Colour planet) {
-  return Once({&theme, size, size, planet.getARGB()}, [&](juce::Image& canvas) {
+const juce::Image& Parts::Dial(const Theme& theme, int size, juce::Colour colour) {
+  return Once({&theme, size, size, colour.getARGB()}, [&](juce::Image& canvas) {
     const auto whole = juce::Rectangle<int>(size, size).toFloat();
     const Block well{.area = whole.reduced(0.5f),
                      .corner = whole.getWidth(),
@@ -30,11 +28,10 @@ const juce::Image& Parts::Dial(const Theme& theme, int size, juce::Colour planet
               .bevel = 4.0f,
               .dome = 0.6f,
               .face = theme.knob};
-    if (!planet.isTransparent())
-      cap.texture = [planet, radius = cap.area.getWidth() / 2.0f](juce::Point<float> at) {
-        return Planet(planet, at / radius);
-      };
-    if (!theme.glow.isTransparent()) DrawGlow(canvas, cap, planet.withMultipliedAlpha(0.7f), reach);
+    if (!colour.isTransparent())
+      cap.texture = [colour, draw = theme.draw_cap, radius = cap.area.getWidth() / 2.0f](
+                        juce::Point<float> at) { return draw(colour, at / radius); };
+    if (!theme.glow.isTransparent()) DrawGlow(canvas, cap, colour.withMultipliedAlpha(0.7f), reach);
     DrawTall(canvas, cap, 2.5f, 0.5f);
   });
 }
@@ -45,10 +42,9 @@ const juce::Image& Parts::Key(const Theme& theme, int width, int height, bool do
               .corner = 6.0f,
               .bevel = 2.0f,
               .face = theme.key};
-    if (!theme.planets.empty())
-      key.texture = [face = down ? theme.key_down : theme.key](juce::Point<float> at) {
-        return Cloud(face, at);
-      };
+    if (!theme.caps.empty())
+      key.texture = [draw = theme.draw_key, face = down ? theme.key_down : theme.key](
+                        juce::Point<float> at) { return draw(face, at); };
     if (down) {
       key.area = key.area.translated(0.0f, 1.5f);
       key.sunk = true;
@@ -165,31 +161,31 @@ void Dial::paint(juce::Graphics& g) {
   const auto dial = getLocalBounds().toFloat();
   const auto travel = getRotaryParameters();
   const auto position = static_cast<float>(valueToProportionOfLength(getValue()));
-  Place(g, parts_->Dial(theme, getWidth(), planet), getLocalBounds());
+  Place(g, parts_->Dial(theme, getWidth(), cap), getLocalBounds());
   DrawArc(g, dial, 0, travel, 0.0f, 1.0f, theme.track, false);
   if (position > 0.0f)
     DrawArc(g, dial, 0, travel, 0.0f, position, in_use ? theme.blue : theme.muted);
 
   const auto centre = dial.getCentre();
-  const float cap = dial.getWidth() / 2.0f - 4.0f * kStroke;
+  const float reach = dial.getWidth() / 2.0f - 4.0f * kStroke;
   if (isMouseOverOrDragging()) {
     g.setColour(theme.ink.withAlpha(0.06f));
-    g.fillEllipse(juce::Rectangle<float>(2.0f * cap, 2.0f * cap).withCentre(centre));
+    g.fillEllipse(juce::Rectangle<float>(2.0f * reach, 2.0f * reach).withCentre(centre));
   }
   // A groove. It turns, and the light on its far side doesn't.
   const float angle = juce::jmap(position, travel.startAngleRadians, travel.endAngleRadians);
   const auto groove = [&](juce::Point<float> shift, juce::Colour colour) {
     g.setColour(colour);
-    g.drawLine({centre.getPointOnCircumference(cap * 0.3f, angle) + shift,
-                centre.getPointOnCircumference(cap * 0.85f, angle) + shift},
+    g.drawLine({centre.getPointOnCircumference(reach * 0.3f, angle) + shift,
+                centre.getPointOnCircumference(reach * 0.85f, angle) + shift},
                kStroke);
   };
-  if (planet.isTransparent()) {
+  if (cap.isTransparent()) {
     groove({0.7f, 0.9f}, theme.edge);
-  } else {  // A line round it, to show on any planet.
+  } else {  // A line round it, to show on any.
     g.setColour(theme.edge.withAlpha(0.75f));
-    g.drawLine({centre.getPointOnCircumference(cap * 0.22f, angle),
-                centre.getPointOnCircumference(cap * 0.93f, angle)},
+    g.drawLine({centre.getPointOnCircumference(reach * 0.22f, angle),
+                centre.getPointOnCircumference(reach * 0.93f, angle)},
                kStroke + 2.5f);
   }
   groove({}, theme.ink);

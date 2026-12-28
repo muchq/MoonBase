@@ -98,6 +98,7 @@ TEST_F(EditorTest, ADropdownsPickIsOneGesture) {
     EXPECT_NE(Find<juce::Button>(id + " menu").onClick, nullptr) << id;
     Recorder recorder;
     auto& parameter = Parameter(id);
+    parameter.setValueNotifyingHost(0.0f);  // Not the last already.
     parameter.addListener(&recorder);
     Items(dropdown->Menu()).back().action();
     parameter.removeListener(&recorder);
@@ -201,7 +202,8 @@ TEST_F(EditorTest, EverythingSitsOnTheGrid) {
     EXPECT_FALSE(bounds.isEmpty()) << component->getComponentID();
     EXPECT_TRUE(editor->getLocalBounds().contains(bounds)) << component->getComponentID();
     for (auto* sibling : component->getParentComponent()->getChildren())
-      EXPECT_TRUE(sibling == component || !sibling->getBounds().intersects(component->getBounds()))
+      EXPECT_TRUE(sibling == component || !sibling->isVisible() || !component->isVisible() ||
+                  !sibling->getBounds().intersects(component->getBounds()))
           << component->getComponentID() << " overlaps " << sibling->getComponentID();
   }
 }

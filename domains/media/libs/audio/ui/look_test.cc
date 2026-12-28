@@ -21,11 +21,14 @@ class LookTest : public ::testing::Test {
 class ThemeTest : public LookTest, public ::testing::WithParamInterface<const look::Theme*> {
  protected:
   const look::Theme& theme = *GetParam();
-  const juce::Colour planet = theme.planets.empty() ? juce::Colour() : theme.planets.front();
+  const juce::Colour cap = theme.caps.empty() ? juce::Colour() : theme.caps.front();
 };
-INSTANTIATE_TEST_SUITE_P(Themes, ThemeTest, ::testing::Values(&look::kDay, &look::kNight),
+INSTANTIATE_TEST_SUITE_P(Themes, ThemeTest,
+                         ::testing::Values(&look::kDay, &look::kNight, &look::kRust),
                          [](const auto& info) {
-                           return info.param == &look::kDay ? "Day" : "Night";
+                           return info.param == &look::kDay     ? "Day"
+                                  : info.param == &look::kNight ? "Night"
+                                                                : "Rust";
                          });
 
 // The mean of an area, as it shows on the panel.
@@ -51,8 +54,8 @@ TEST_P(ThemeTest, OneLightShadesEverything) {
     };
     return at(top) / at(bottom);
   };
-  EXPECT_GT(lit(art->Dial(theme, 56, planet), 26, 84), 1.2f);   // The cap stands up,
-  EXPECT_LT(lit(art->Dial(theme, 56, planet), 2, 109), 0.95f);  // in a well.
+  EXPECT_GT(lit(art->Dial(theme, 56, cap), 26, 84), 1.2f);   // The cap stands up,
+  EXPECT_LT(lit(art->Dial(theme, 56, cap), 2, 109), 0.95f);  // in a well.
   EXPECT_GT(lit(art->Key(theme, 40, 56, false), 21, 90), 1.1f);
   EXPECT_LT(lit(art->Key(theme, 40, 56, true), 24, 90), 0.95f);  // Pressed in.
   EXPECT_GT(lit(art->Handle(88, 24, juce::Colours::purple), 2, 37), 1.5f);
@@ -93,9 +96,9 @@ TEST_P(ThemeTest, KeysAreReadable) {
 // Over any light from under the knob.
 TEST_P(ThemeTest, RingsShow) {
   const juce::SharedResourcePointer<look::Parts> art;
-  auto planets = theme.planets;
-  if (planets.empty()) planets.push_back({});
-  for (const auto& each : planets) {
+  auto caps = theme.caps;
+  if (caps.empty()) caps.push_back({});
+  for (const auto& each : caps) {
     const auto& dial = art->Dial(theme, 56, each);
     for (int turn = 0; turn < 64; ++turn) {
       const float angle = juce::MathConstants<float>::twoPi * static_cast<float>(turn) / 64.0f;
@@ -119,11 +122,11 @@ TEST_F(LookTest, LightFadesAwayBeforeItIsCutOff) {
 }
 
 // So that one card's knobs can be told from another's.
-TEST_F(LookTest, NoTwoPlanetsLookAlike) {
+TEST_P(ThemeTest, NoTwoCapsLookAlike) {
   const juce::SharedResourcePointer<look::Parts> art;
   std::vector<juce::Colour> seen;
-  for (const auto& planet : look::kNight.planets) {
-    const auto mean = Mean(art->Dial(look::kNight, 56, planet), {40, 40, 32, 32}, {});
+  for (const auto& cap : theme.caps) {
+    const auto mean = Mean(art->Dial(theme, 56, cap), {40, 40, 32, 32}, {});
     for (const auto& other : seen) {
       const int apart = std::abs(mean.getRed() - other.getRed()) +
                         std::abs(mean.getGreen() - other.getGreen()) +
@@ -132,7 +135,7 @@ TEST_F(LookTest, NoTwoPlanetsLookAlike) {
     }
     seen.push_back(mean);
   }
-  EXPECT_GE(seen.size(), 5u);
+  if (&theme != &look::kDay) EXPECT_GE(seen.size(), 5u);
 }
 
 TEST_F(LookTest, TextIsTheBundledTypeface) {

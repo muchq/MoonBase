@@ -1,5 +1,6 @@
 #include "domains/media/apps/moono/parameters.h"
 
+#include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/plugin/depths.h"
 #include "domains/media/libs/audio/plugin/parameters.h"
 
@@ -54,10 +55,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
                    audio::kDecibels, 4),
       audio::FloatOn(id::kRate, "Rate", audio::Ratios(0.05f, 20.0f), initial.lfo_hz,
                      audio::kSlowHertz),
-      audio::Choice(id::kShape, "LFO Shape",
-                    {"Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"},
-                    static_cast<int>(initial.lfo_shape), 3),
-      audio::Sync(id::kSync, initial.lfo_sync, 5),
+      audio::Choice(
+          id::kShape, "LFO Shape",
+          juce::StringArray(audio::kLfoShapes.data(), static_cast<int>(audio::kLfoShapes.size())),
+          static_cast<int>(initial.lfo_shape), 3),
+      audio::Sync(id::kSync, "LFO Sync", initial.lfo_sync, 5),
   };
   const auto add = [&](const juce::String& name, const Stages& ids,
                        const audio::Envelope::Settings& settings, int version) {

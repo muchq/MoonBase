@@ -714,8 +714,8 @@ TEST_F(VoiceTest, NoLfoShapeClicks) {
     return LargestStep(Render(patch, 2.0f));
   };
   const float triangle = step(LfoShape::kTriangle);
-  for (LfoShape shape :
-       {LfoShape::kSquare, LfoShape::kSawUp, LfoShape::kSawDown, LfoShape::kRandom})
+  for (LfoShape shape : {LfoShape::kSquare, LfoShape::kSawUp, LfoShape::kSawDown, LfoShape::kRandom,
+                         LfoShape::kSmooth, LfoShape::kPerlin, LfoShape::kWalk, LfoShape::kCoin})
     EXPECT_LT(step(shape), triangle + 0.04f) << static_cast<int>(shape);
 }
 
