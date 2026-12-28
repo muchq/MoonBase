@@ -24,6 +24,7 @@ cc_test(
 synth_plugin(
     name = "Moonquake",
     srcs = [
+        "chances.cc",
         "editor.cc",
         "factory_sounds.cc",
         "parameters.cc",
@@ -31,6 +32,7 @@ synth_plugin(
         "scope.cc",
     ],
     hdrs = [
+        "chances.h",
         "editor.h",
         "factory_sounds.h",
         "parameters.h",

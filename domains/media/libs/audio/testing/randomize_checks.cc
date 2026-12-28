@@ -99,8 +99,8 @@ TEST_F(RandomizeTest, TheListsFitTheParameters) {
 TEST_F(RandomizeTest, HowItIsPlayedIsLeftAlone) {
   const auto before = Values();
   const std::set<juce::String> kept(chances().kept.begin(), chances().kept.end());
-  for (const char* id :
-       {"level", "tune", "glide", "glide_mode", "velocity", "voice_mode", "retrigger"})
+  for (const char* id : {"level", "tune", "glide", "glide_mode", "velocity", "voice_mode",
+                         "key_track", "choke", "retrigger"})
     EXPECT_EQ(kept.contains(id), before.contains(id)) << id;
   for (int seed = 0; seed < kSeeds; ++seed) {
     presets().Randomize(1.0f, seed);
