@@ -34,7 +34,7 @@ class Processor final : public audio::Effect {
       const auto out = limiter_.Next({left[i], right[i]});
       left[i] = out[0];
       right[i] = out[1];
-      meter_.Add({std::max(std::abs(out[0]), std::abs(out[1])), limiter_.reduction_db()});
+      meter_.Add({std::max(std::abs(out[0]), std::abs(out[1])), limiter_.gain()});
     }
   }
 

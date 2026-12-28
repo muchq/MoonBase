@@ -13,10 +13,10 @@ namespace moonroof {
 // editor without a lock.
 class Meter {
  public:
-  // The most of each in one moment.
+  // The extremes of one moment.
   struct Moment {
-    float level = 0.0f;  // Of the output, as a gain.
-    float reduction_db = 0.0f;
+    float level = 0.0f;  // The most of the output.
+    float gain = 1.0f;   // The least of the limiter's.
     bool operator==(const Moment&) const = default;
   };
   static constexpr size_t kShown = 240;
@@ -33,7 +33,7 @@ class Meter {
  private:
   struct Slot {
     std::atomic<float> level{0.0f};
-    std::atomic<float> reduction_db{0.0f};
+    std::atomic<float> gain{1.0f};
   };
   // More than are shown, so that the next ones don't land in those being read.
   static constexpr size_t kSlots = 256;

@@ -16,6 +16,10 @@ using audio::look::kGrid;
 
 constexpr float kFloorDb = -36.0f;  // The bottom of the window, for the level.
 
+float ReductionDb(const Meter::Moment& moment) {
+  return -juce::Decibels::gainToDecibels(moment.gain);
+}
+
 // The last few seconds, newest on the right. Mist from below is the level that comes
 // out. What hangs from the top is how much the limiter turned down, to the same scale.
 class Window final : public juce::Component, public juce::Timer {
@@ -23,6 +27,13 @@ class Window final : public juce::Component, public juce::Timer {
   Window(const Meter& meter, const audio::Space& space) : meter_(meter), space_(space) {
     setComponentID("scene");
     setInterceptsMouseClicks(false, false);
+    const auto& theme = space_.nebula.theme();
+    reading_.setComponentID("reading");
+    reading_.setFont(audio::look::Type());
+    reading_.setColour(juce::Label::textColourId, theme.ink);
+    reading_.setJustificationType(juce::Justification::centred);
+    addAndMakeVisible(reading_);
+    Show();
     startTimerHz(30);
   }
 
@@ -30,7 +41,13 @@ class Window final : public juce::Component, public juce::Timer {
     const auto moments = meter_.Read();
     if (moments == moments_) return;
     moments_ = moments;
+    Show();
     repaint();
+  }
+
+  void resized() override {
+    reading_.setBounds(
+        getLocalBounds().reduced(2 * kGrid).removeFromBottom(3 * kGrid).removeFromLeft(12 * kGrid));
   }
 
   void paint(juce::Graphics& g) override {
@@ -40,27 +57,23 @@ class Window final : public juce::Component, public juce::Timer {
     }));
     g.setColour(space_.envelope);
     g.fillPath(Bank(0.0f, [](const Meter::Moment& moment) {
-      return std::min(moment.reduction_db / -kFloorDb, 1.0f);
+      return std::min(ReductionDb(moment) / -kFloorDb, 1.0f);
     }));
     audio::look::Place(g, space_.nebula.Glass(), getLocalBounds());
-
-    // The most in the last second, to have time to read it.
-    float most = 0.0f;
-    for (size_t i = moments_.size() - kSecond; i < moments_.size(); ++i)
-      most = std::max(most, moments_[i].reduction_db);
-    const auto& theme = space_.nebula.theme();
-    const auto text = juce::String(most, 1) + " dB down";
-    auto label = getLocalBounds().reduced(2 * kGrid).removeFromBottom(3 * kGrid);
-    label = label.removeFromLeft(12 * kGrid);
-    g.setColour(theme.menu);
-    g.fillRoundedRectangle(label.toFloat(), 1.5f * kGrid);
-    g.setColour(theme.ink);
-    g.setFont(audio::look::Type());
-    g.drawText(text, label, juce::Justification::centred, false);
+    g.setColour(space_.nebula.theme().menu);
+    g.fillRoundedRectangle(reading_.getBounds().toFloat(), 1.5f * kGrid);
   }
 
  private:
   static constexpr auto kSecond = static_cast<size_t>(1.0f / Meter::kMoment);
+
+  // The most in the last second, to have time to read it.
+  void Show() {
+    float most = 0.0f;
+    for (size_t i = moments_.size() - kSecond; i < moments_.size(); ++i)
+      most = std::max(most, ReductionDb(moments_[i]));
+    reading_.setText(juce::String(most, 1) + " dB down", juce::dontSendNotification);
+  }
 
   // From an edge of the window, 0 at the top and 1 at the bottom, to as far across it
   // as `reach` says.
@@ -80,6 +93,7 @@ class Window final : public juce::Component, public juce::Timer {
   const Meter& meter_;
   const audio::Space& space_;
   Meter::Moments moments_ = meter_.Read();
+  juce::Label reading_;
 };
 
 // Here first, for the base below to draw with.

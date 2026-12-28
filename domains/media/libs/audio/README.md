@@ -5,7 +5,8 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
 [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
 - **`dsp`**: oscillator, unison, filter, drive, envelope, LFO, limiter, smoothing, panning,
-  and the stack of held keys. No allocation and no locks, so all of it can run on the audio thread.
+  and the stack of held keys. No locks, and no allocation but in `Prepare`,
+  so the rest can run on the audio thread.
 - **`routing`**: what can move what, and how the depths add up. Each synth supplies
   its own tables of sources and controls. The depths are shared by every voice, and
   a voice brings the levels of its own sources.
@@ -16,7 +17,7 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
   that read well, including one for every route. Uses JUCE.
 - **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards,
   source handles to drag, the preset bar, and the look they share. `ui:space` adds
-  the sky by day and by night, for the synths that wear it. Uses JUCE.
+  the sky by day and by night, for the plug-ins that wear it. Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every plug-in has to pass.
 
 ## Making a synth

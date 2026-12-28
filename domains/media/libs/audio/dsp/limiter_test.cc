@@ -44,6 +44,9 @@ Sound Noise(float level, int samples) {
   return sound;
 }
 
+// In decibels, from 0 up.
+float Reduction(const Limiter& limiter) { return Db(1.0f / limiter.gain()); }
+
 Limiter Ready(const LimiterSettings& settings, float rate = kRate) {
   Limiter limiter;
   limiter.Prepare(rate);
@@ -243,17 +246,17 @@ TEST(LimiterTest, EitherSideCanSetItOff) {
       in[side] = 4.0f;
       limiter.Next(in);
     }
-    EXPECT_NEAR(limiter.reduction_db(), Db(4.0f), 0.5f) << side;
+    EXPECT_NEAR(Reduction(limiter), Db(4.0f), 0.5f) << side;
   }
 }
 
 TEST(LimiterTest, SaysHowMuchItTurnsDown) {
   auto held = Ready({.threshold_db = -12.0f, .ceiling_db = -3.0f});
   for (float s : Sine(1000.0f, Gain(-6.0f), 48000)) held.Next({s, s});
-  EXPECT_NEAR(held.reduction_db(), 6.0f, 0.2f);
+  EXPECT_NEAR(Reduction(held), 6.0f, 0.2f);
   auto quiet = Ready({.threshold_db = -12.0f, .ceiling_db = -3.0f});
   for (float s : Sine(1000.0f, Gain(-13.0f), 4800)) quiet.Next({s, s});
-  EXPECT_EQ(quiet.reduction_db(), 0.0f);
+  EXPECT_EQ(Reduction(quiet), 0.0f);
 }
 
 // How long until the reduction after `loud` is a tenth of what it was, in seconds.
@@ -263,10 +266,10 @@ float Recovery(const LimiterSettings& settings, const Sound& loud) {
   float most = 0.0f;
   for (int i = 0; i < limiter.latency(); ++i) {
     limiter.Next({});
-    most = std::max(most, limiter.reduction_db());
+    most = std::max(most, Reduction(limiter));
   }
   int samples = 0;
-  for (; limiter.reduction_db() > most / 10.0f && samples < 10 * 48000; ++samples) limiter.Next({});
+  for (; Reduction(limiter) > most / 10.0f && samples < 10 * 48000; ++samples) limiter.Next({});
   return static_cast<float>(samples) / kRate;
 }
 
@@ -305,16 +308,11 @@ TEST(LimiterTest, AutomaticReleaseKeepsAHeldBassNoteClean) {
 
 TEST(LimiterTest, MovingAKnobNeverClicks) {
   const float still = LargestStep(Limit({.threshold_db = -12.0f}, Sine(100.0f, 0.2f, 9600)));
-  for (const auto& [from, to] :
-       {std::pair<LimiterSettings, LimiterSettings>{{.threshold_db = 0.0f},
-                                                    {.threshold_db = -12.0f}},
-        {{.threshold_db = -12.0f}, {.threshold_db = 0.0f}},
-        {{.threshold_db = -12.0f, .ceiling_db = -12.0f},
-         {.threshold_db = -12.0f, .ceiling_db = 0.0f}},
-        {{.threshold_db = -12.0f, .automatic = false, .release_s = 1.0f},
-         {.threshold_db = -12.0f, .automatic = false, .release_s = 0.001f}},
-        {{.threshold_db = -12.0f, .automatic = true},
-         {.threshold_db = -12.0f, .automatic = false}}}) {
+  for (const auto& [from, to] : {std::pair<LimiterSettings, LimiterSettings>{
+                                     {.threshold_db = 0.0f}, {.threshold_db = -12.0f}},
+                                 {{.threshold_db = -12.0f}, {.threshold_db = 0.0f}},
+                                 {{.threshold_db = -12.0f, .ceiling_db = -12.0f},
+                                  {.threshold_db = -12.0f, .ceiling_db = 0.0f}}}) {
     auto limiter = Ready(from);
     const auto in = Sine(100.0f, 0.2f, 9600);
     Sound out;
@@ -326,6 +324,27 @@ TEST(LimiterTest, MovingAKnobNeverClicks) {
   }
 }
 
+TEST(LimiterTest, ANewReleaseBendsTheGainWithoutAJump) {
+  const LimiterSettings automatic{}, slow{.automatic = false, .release_s = 1.0f},
+      fast{.automatic = false, .release_s = 0.001f};
+  for (const auto& [from, to] : {std::pair{slow, fast},
+                                 {fast, slow},
+                                 {automatic, fast},
+                                 {fast, automatic},
+                                 {slow, automatic}}) {
+    auto limiter = Ready(from);
+    for (float s : Sine(100.0f, 4.0f, 9600)) limiter.Next({s, s});
+    for (int i = 0; i < limiter.latency(); ++i) limiter.Next({});
+    EXPECT_GT(Reduction(limiter), 1.0f);  // Letting go as the knob moves.
+    limiter.Follow(to);
+    for (float before = limiter.gain(), left = 9600; left > 0; --left) {
+      limiter.Next({});
+      ASSERT_LT(std::abs(limiter.gain() - before), 0.025f);
+      before = limiter.gain();
+    }
+  }
+}
+
 TEST(LimiterTest, ResetForgetsTheSoundAndTheSettings) {
   auto limiter = Ready({});
   for (float s : Noise(6.0f, 4000)) limiter.Next({s, s});
@@ -334,6 +353,19 @@ TEST(LimiterTest, ResetForgetsTheSoundAndTheSettings) {
   const auto in = Noise(1.0f, 4000);
   auto fresh = Ready(kPulledDown);
   EXPECT_EQ(Limit(limiter, in), Limit(fresh, in));
+}
+
+// Hosts change the sample rate wherever the sound had got to.
+TEST(LimiterTest, PreparingAgainStartsAfresh) {
+  const auto in = Noise(1.0f, 2000);
+  auto fresh = Ready(kPulledDown, 44100.0f);
+  const auto expected = Limit(fresh, in);
+  for (const int played : {1000, 1050, 1100, 1150, 1200, 1250}) {
+    auto limiter = Ready(kPulledDown, 192000.0f);
+    for (float s : Noise(6.0f, played)) limiter.Next({s, s});
+    limiter.Prepare(44100.0f);
+    EXPECT_EQ(Limit(limiter, in), expected) << played;
+  }
 }
 
 }  // namespace

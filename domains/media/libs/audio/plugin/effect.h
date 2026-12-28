@@ -12,7 +12,8 @@
 namespace audio {
 
 // The side of an effect that faces the host: mono or stereo in and the same out, and
-// a bypass that lines up with the sound and doesn't click. An effect fills in the rest.
+// a bypass that lines up with the sound and fades. JUCE's Audio Unit calls reset as a
+// bypass starts, so there it begins with silence. An effect fills in the rest.
 class Effect : public Plugin {
  public:
   Effect(const juce::String& name, juce::AudioProcessorValueTreeState::ParameterLayout parameters,

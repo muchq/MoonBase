@@ -6,7 +6,7 @@ load(":macos.bzl", "macos_bundles")
 
 _TESTING = "//domains/media/libs/audio/testing:"
 
-def audio_plugin(name, plugin_code, srcs, hdrs, deps, is_synth, checks):
+def audio_plugin(name, plugin_code, srcs, hdrs, deps, is_synth):
     """Declares a plug-in, its bundles, and the checks every plug-in runs.
 
     Args:
@@ -16,7 +16,6 @@ def audio_plugin(name, plugin_code, srcs, hdrs, deps, is_synth, checks):
       hdrs: Headers its own tests can use.
       deps: C++ libraries.
       is_synth: Whether it makes sound from notes, or else changes what it is given.
-      checks: The file of checks for its kind.
     """
     namespace = name.lower()
     juce_plugin(
@@ -48,7 +47,7 @@ def audio_plugin(name, plugin_code, srcs, hdrs, deps, is_synth, checks):
         srcs = [
             _TESTING + "editor_checks.cc",
             _TESTING + "state_checks.cc",
-            _TESTING + checks,
+            _TESTING + ("synth_checks.cc" if is_synth else "effect_checks.cc"),
         ],
         # Away from any presets of the person running it.
         env = {"HOME": "/nonexistent"},

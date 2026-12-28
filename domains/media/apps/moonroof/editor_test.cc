@@ -24,6 +24,20 @@ class EditorTest : public audio::testing::EditorTest {
         audio.setSample(
             c, i, level * std::exp(-4.0f * beat) * std::sin(0.02f * static_cast<float>(i % 24000)));
       }
+    Show(audio);
+  }
+  // A 1 kHz tone at this many decibels.
+  void Hold(float db, int samples) {
+    juce::AudioBuffer<float> audio(2, samples);
+    for (int c = 0; c < 2; ++c)
+      for (int i = 0; i < samples; ++i)
+        audio.setSample(
+            c, i,
+            juce::Decibels::decibelsToGain(db) *
+                std::sin(juce::MathConstants<float>::twoPi * static_cast<float>(i % 48) / 48.0f));
+    Show(audio);
+  }
+  void Show(juce::AudioBuffer<float>& audio) {
     juce::MidiBuffer midi;
     plugin->processBlock(audio, midi);
     dynamic_cast<juce::Timer&>(Scene()).timerCallback();
@@ -50,6 +64,35 @@ TEST_F(EditorTest, TheWindowShowsHowMuchItTurnsDown) {
   EXPECT_GT(some, 100);
   Play(8.0f);
   EXPECT_GT(Reduction(), 2 * some);
+}
+
+TEST_F(EditorTest, TheReadingIsTheMostInTheLastSecond) {
+  const auto reading = [&] { return Find<juce::Label>("reading").getText(); };
+  EXPECT_EQ(reading(), "0.0 dB down");
+  Hold(6.0f, 48000);
+  EXPECT_NEAR(reading().getFloatValue(), 7.0f, 0.15f);  // To the ceiling at -1.
+  Hold(-60.0f, 24000);
+  EXPECT_NEAR(reading().getFloatValue(), 7.0f, 0.15f);
+  Parameter(id::kMode).setValueNotifyingHost(1.0f);
+  Hold(-60.0f, 3 * 48000);
+  EXPECT_EQ(reading(), "0.0 dB down");
+}
+
+TEST_F(EditorTest, TheMistIsTheLevelThatComesOut) {
+  // How much of the window has changed since it was silent.
+  const auto silent = Picture(Scene());
+  const auto mist = [&] {
+    const auto now = Picture(Scene());
+    int count = 0;
+    for (int y = 0; y < now.getHeight(); ++y)
+      for (int x = 0; x < now.getWidth(); ++x)
+        count += now.getPixelAt(x, y) != silent.getPixelAt(x, y);
+    return static_cast<float>(count) / static_cast<float>(now.getWidth() * now.getHeight());
+  };
+  Hold(-24.0f, 5 * 48000);
+  EXPECT_NEAR(mist(), 1.0f / 3.0f, 0.05f);  // Of the 36 dB it shows.
+  Hold(-12.0f, 5 * 48000);
+  EXPECT_NEAR(mist(), 2.0f / 3.0f, 0.05f);
 }
 
 TEST_F(EditorTest, TheReleaseKnobIsGrayOnAuto) {

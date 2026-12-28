@@ -55,6 +55,27 @@ TEST_F(ProcessorTest, TheCeilingSetsWhereItStops) {
   EXPECT_NEAR(Db(Play(-6.0f)), -4.0f, 0.1f);
 }
 
+TEST_F(ProcessorTest, TheHostIsToldHowLateTheSoundReallyIs) {
+  for (const double rate : {44100.0, 48000.0, 96000.0}) {
+    plugin->prepareToPlay(rate, 512);
+    const int late = plugin->getLatencySamples();
+    EXPECT_GT(late, 0);
+    for (const bool bypassed : {false, true}) {
+      juce::MidiBuffer midi;
+      for (int block = 0; block < 2; ++block) {  // The first for a bypass to fade in.
+        juce::AudioBuffer<float> audio(2, 4800);
+        audio.clear();
+        audio.setSample(0, 1000, 0.5f);
+        bypassed ? plugin->processBlockBypassed(audio, midi) : plugin->processBlock(audio, midi);
+        if (block == 0) continue;
+        EXPECT_NEAR(audio.getSample(0, 1000 + late), 0.5f, 1e-6f) << rate << bypassed;
+        audio.setSample(0, 1000 + late, 0.0f);
+        EXPECT_EQ(audio.getMagnitude(0, 4800), 0.0f) << rate << bypassed;
+      }
+    }
+  }
+}
+
 TEST_F(ProcessorTest, EveryControlReachesTheLimiter) {
   juce::AudioProcessorGraph host;
   juce::AudioProcessorValueTreeState state(host, nullptr, "Moonroof", CreateParameters());

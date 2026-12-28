@@ -22,7 +22,6 @@ def effect_plugin(name, plugin_code, srcs, hdrs = [], deps = []):
         name = name,
         srcs = srcs,
         hdrs = hdrs,
-        checks = "effect_checks.cc",
         is_synth = False,
         plugin_code = plugin_code,
         deps = deps,

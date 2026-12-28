@@ -28,7 +28,7 @@ float Sane(float in) { return std::abs(in) <= kLoudest ? in : 0.0f; }
 
 }  // namespace
 
-PeakFinder::PeakFinder() {
+Limiter::PeakFinder::PeakFinder() {
   for (size_t tap = 0; tap < kTaps; ++tap)
     for (size_t step = 0; step < kSteps; ++step) {
       const double x = static_cast<double>(tap) - (kReach - 1) - static_cast<double>(step) / kSteps;
@@ -42,7 +42,7 @@ PeakFinder::PeakFinder() {
     }
 }
 
-float PeakFinder::Next(std::array<float, 2> in) {
+float Limiter::PeakFinder::Next(std::array<float, 2> in) {
   float peak = 0.0f;
   for (size_t side = 0; side < in.size(); ++side) {
     auto& recent = recent_[side];
@@ -57,14 +57,14 @@ float PeakFinder::Next(std::array<float, 2> in) {
   return peak;
 }
 
-void Highest::Prepare(size_t count) {
+void Limiter::Highest::Prepare(size_t count) {
   falling_.assign(count, {});
   Reset();
 }
 
-void Highest::Reset() { first_ = size_ = 0; }
+void Limiter::Highest::Reset() { first_ = size_ = 0; }
 
-float Highest::Next(float value) {
+float Limiter::Highest::Next(float value) {
   const size_t count = falling_.size();
   if (size_ > 0 && falling_[first_].at + count <= now_) {
     first_ = (first_ + 1) % count;
@@ -75,17 +75,18 @@ float Highest::Next(float value) {
   return falling_[first_].value;
 }
 
-void Average::Prepare(size_t count) {
+void Limiter::Average::Prepare(size_t count) {
   recent_.resize(count);
   Reset();
 }
 
-void Average::Reset() {
+void Limiter::Average::Reset() {
   std::ranges::fill(recent_, kOne);
+  next_ = 0;
   sum_ = kOne * static_cast<std::int64_t>(recent_.size());
 }
 
-std::int64_t Average::Next(std::int64_t gain) {
+std::int64_t Limiter::Average::Next(std::int64_t gain) {
   sum_ += gain - recent_[next_];
   recent_[next_] = gain;
   next_ = (next_ + 1) % recent_.size();
@@ -118,6 +119,7 @@ void Limiter::Reset() {
   for (auto& average : averages_) average.Reset();
   gain_ = 1.0f;
   std::ranges::fill(delay_, Frame{});
+  next_ = 0;
 }
 
 void Limiter::Follow(const LimiterSettings& settings) {
@@ -159,7 +161,5 @@ float Limiter::Release(float needed) {
   reduction_ += (automatic_ ? fast_ : release_) * (rest - reduction_);
   return reduction_ = std::max(reduction_, needed);
 }
-
-float Limiter::reduction_db() const { return gain_ >= 1.0f ? 0.0f : -20.0f * std::log10(gain_); }
 
 }  // namespace audio

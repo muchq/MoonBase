@@ -17,61 +17,6 @@ struct LimiterSettings {
   float release_s = 0.1f;  // To let go of 90% of the reduction, unless it is automatic.
 };
 
-// Between each two samples, how far from nothing a wave gets, stereo or not.
-class PeakFinder {
- public:
-  // Samples it needs from after the place it looks at.
-  static constexpr int kReach = 32;
-
-  PeakFinder();
-  void Reset() { recent_ = {}; }
-  // From `kReach` samples ago until just before the sample after that.
-  float Next(std::array<float, 2> in);
-
- private:
-  static constexpr size_t kTaps = 2 * kReach;
-  static constexpr size_t kSteps = 8;  // The first is the sample itself.
-
-  std::array<std::array<float, kSteps>, kTaps> kernel_;
-  // Twice over, so that the last kTaps are always in one piece.
-  std::array<std::array<float, 2 * kTaps>, 2> recent_{};
-  size_t next_ = 0;
-};
-
-// The highest of the last few values.
-class Highest {
- public:
-  void Prepare(size_t count);
-  void Reset();
-  float Next(float value);
-
- private:
-  struct Entry {
-    float value;
-    std::uint64_t at;
-  };
-  std::vector<Entry> falling_;  // Those that a later one doesn't beat, in a ring.
-  size_t first_ = 0;
-  size_t size_ = 0;
-  std::uint64_t now_ = 0;
-};
-
-// The average of the last few gains. It counts in whole numbers, so that it never
-// drifts, and rounds down.
-class Average {
- public:
-  static constexpr std::int64_t kOne = std::int64_t{1} << 40;
-
-  void Prepare(size_t count);
-  void Reset();
-  std::int64_t Next(std::int64_t gain);
-
- private:
-  std::vector<std::int64_t> recent_;
-  size_t next_ = 0;
-  std::int64_t sum_ = 0;
-};
-
 // A stereo limiter that sees peaks coming, so it turns down ahead of them. Both
 // sides turn down alike, and the ceiling also holds between samples.
 class Limiter {
@@ -87,10 +32,65 @@ class Limiter {
   // For the frames after it.
   void Follow(const LimiterSettings& settings);
   Frame Next(Frame in);
-  // By how much the last frame was turned down, from 0 up.
-  float reduction_db() const;
+  // What the last frame was turned down by: 1 when it wasn't.
+  float gain() const { return gain_; }
 
  private:
+  // Between each two samples, how far from nothing a wave gets, stereo or not.
+  class PeakFinder {
+   public:
+    // Samples it needs from after the place it looks at.
+    static constexpr int kReach = 32;
+
+    PeakFinder();
+    void Reset() { recent_ = {}; }
+    // From `kReach` samples ago until just before the sample after that.
+    float Next(std::array<float, 2> in);
+
+   private:
+    static constexpr size_t kTaps = 2 * kReach;
+    static constexpr size_t kSteps = 8;  // The first is the sample itself.
+
+    std::array<std::array<float, kSteps>, kTaps> kernel_;
+    // Twice over, so that the last kTaps are always in one piece.
+    std::array<std::array<float, 2 * kTaps>, 2> recent_{};
+    size_t next_ = 0;
+  };
+
+  // The highest of the last few values.
+  class Highest {
+   public:
+    void Prepare(size_t count);
+    void Reset();
+    float Next(float value);
+
+   private:
+    struct Entry {
+      float value;
+      std::uint64_t at;
+    };
+    std::vector<Entry> falling_;  // Those that a later one doesn't beat, in a ring.
+    size_t first_ = 0;
+    size_t size_ = 0;
+    std::uint64_t now_ = 0;
+  };
+
+  // The average of the last few gains. It counts in whole numbers, so that it never
+  // drifts, and rounds down.
+  class Average {
+   public:
+    static constexpr std::int64_t kOne = std::int64_t{1} << 40;
+
+    void Prepare(size_t count);
+    void Reset();
+    std::int64_t Next(std::int64_t gain);
+
+   private:
+    std::vector<std::int64_t> recent_;
+    size_t next_ = 0;
+    std::int64_t sum_ = 0;
+  };
+
   // The reduction to use when at least `needed` is, both as logarithms of a gain.
   float Release(float needed);
 
