@@ -64,8 +64,9 @@ float Shell::Next(float in, Material material, float hz, float ring_s, float sam
     until_tuned_ = kTuneEvery - 1;
   }
   float sum = 0.0f;
+  // On the way in, so that what already rings is as loud at a new pitch.
   for (Mode& mode : modes_)
-    if (mode.gain > 0.0f) sum += mode.gain * mode.poles.Next(in, mode.pitch, mode.damping).band;
+    if (mode.gain > 0.0f) sum += mode.poles.Next(mode.gain * in, mode.pitch, mode.damping).band;
   // A steady tone at one of its modes would otherwise build up without end.
   return std::tanh(sum);
 }

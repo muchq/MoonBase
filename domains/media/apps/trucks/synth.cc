@@ -16,6 +16,7 @@ constexpr float kHeadroom = 0.5f;
 constexpr float kDropCurve = 0.6f;
 constexpr float kChoked = 0.008f;  // How long a hit takes to stop.
 constexpr float kLongestRing = 20.0f;
+constexpr float kBuildsUpDb = 45.0f;
 constexpr float kFaint = 1e-4f;  // Where one has rung out.
 constexpr float kFaintAfter = 0.02f;
 constexpr float kGetsGoing = 3.0f;  // How many cycles a steep filter may take to be heard.
@@ -93,9 +94,10 @@ float Length(const Patch& patch) {
   }
   if (longest > 0.0f && Rings(patch))
     ring += std::min(patch.ring_s * std::exp2(Reach(patch, &Depths::ring_octaves)), kLongestRing);
-  // Drive brings up what is quiet.
-  const float drive = std::min(patch.drive_db + Reach(patch, &Depths::drive_db), kDeepestDrive);
-  return longest + ring * (1.0f + drive / 60.0f);
+  // Drive brings up what is quiet, as does a boom at the shell's pitch, which builds up in it.
+  float over_db = std::min(patch.drive_db + Reach(patch, &Depths::drive_db), kDeepestDrive);
+  if (Heard(patch, kBoom) && Rings(patch)) over_db += kBuildsUpDb;
+  return longest + ring * (1.0f + over_db / 60.0f);
 }
 
 void Controls::Snap(const Patch& patch) {

@@ -141,6 +141,19 @@ TEST(ShellTest, ThePlateAndTheCanAreAsMeasured) {
        {1.0f, 1025.0f / 370.0f, 1424.0f / 370.0f, 2149.0f / 370.0f, 3596.0f / 370.0f});
 }
 
+// Lower, but with no more in it than it was struck with.
+TEST(ShellTest, IsNoLouderForBeingRetunedAsItRings) {
+  Shell shell;
+  float before = 0.0f, after = 0.0f;
+  for (int i = 0; i < 24000; ++i) {
+    const float hz = i < 2400 ? 4000.0f : 125.0f;
+    const float out = std::abs(shell.Next(i < 24 ? 0.5f : 0.0f, Material::kDrum, hz, 2.0f, kRate));
+    (i < 2400 ? before : after) = std::max(i < 2400 ? before : after, out);
+  }
+  EXPECT_GT(before, 0.001f);
+  EXPECT_LT(after, 1.5f * before);
+}
+
 // As loud a hit on something that rings for longer is still about as loud.
 TEST(ShellTest, ALongRingIsNotAQuietOne) {
   const float brief = Peak(Struck(Material::kDrum, 200.0f, 0.1f, 0.5f));

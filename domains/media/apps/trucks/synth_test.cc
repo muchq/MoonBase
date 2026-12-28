@@ -490,6 +490,13 @@ TEST_F(SynthTest, LengthIsLongEnoughForWhateverMovesOrRings) {
   patch.ring_s = 1.0f;
   patch.drive_db = 36.0f;
   over();
+  // The boom keeps pushing the shell at its own pitch.
+  Alone(kBoom);
+  patch.contours[kBoom] = {.decay_s = 0.5f};
+  patch.boom_hz = patch.shell_hz = 60.0f;
+  patch.drop_semitones = patch.drive_db = 0.0f;
+  patch.ring_s = 2.0f;
+  over();
   patch = plain;
   patch.drive_db = 36.0f;
   patch.filters[kNoise] = {audio::FilterType::kBandPass, audio::FilterSlope::k12, 40.0f, 1.0f};

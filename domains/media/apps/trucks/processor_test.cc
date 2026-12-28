@@ -230,7 +230,9 @@ TEST_F(ProcessorTest, TheTailIsTheLongestLayerThatIsHeardAndTheShellAfterIt) {
   EXPECT_NEAR(plugin->getTailLengthSeconds(), 4.0, 1e-3);
   set("shell_mix", 0.5f);
   set("shell_ring", 2.0f);
-  EXPECT_NEAR(plugin->getTailLengthSeconds(), 6.0, 1e-2);
+  // And a boom can build up in it.
+  EXPECT_GE(plugin->getTailLengthSeconds(), 6.0);
+  EXPECT_LE(plugin->getTailLengthSeconds(), 8.0);
 }
 
 class SoundsTest : public ProcessorTest {
