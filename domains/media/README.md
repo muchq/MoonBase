@@ -33,4 +33,9 @@ Moono for chords: eight notes, two oscillators and two envelopes, in the same fo
 ## [Billionaire](apps/billionaire/README.md)
 
 An FM synth of four operators and eight notes, for torn basses, bells and plucks.
+
+## [Quokka](apps/quokka/README.md)
+
+A true-peak limiter for the end of a mix, in the same formats. The harder it works, the
+flatter its quokka.
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).
