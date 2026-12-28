@@ -109,7 +109,8 @@ void About::timerCallback() {
     }
     if (now_ms < rest_until_ms_) return;
     // Minimised, or in a window that its host has hidden.
-    if (const auto* peer = getPeer(); peer != nullptr && !peer->isShowing()) return;
+    if (const auto* peer = getPeer(); peer != nullptr && !(isShowing() && peer->isShowing()))
+      return;
     // One left behind another window picks up where it was.
     const float passed = std::min(static_cast<float>(now_ms - last_ms_) / 1000.0f, 0.1f);
     last_ms_ = now_ms;
