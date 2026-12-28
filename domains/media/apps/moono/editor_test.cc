@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "domains/media/libs/audio/ui/brand.h"
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
 #include "domains/media/libs/audio/ui/preset_bar.h"
@@ -663,6 +664,11 @@ TEST_F(PlanetTest, ADragIsOneGesturePerParameter) {
   cutoff.removeListener(&recorders[0]);
   resonance.removeListener(&recorders[1]);
   for (const auto& recorder : recorders) EXPECT_EQ(recorder.log, "(vv)");
+}
+
+TEST_F(EditorTest, ItsMarkIsOneMoon) {
+  const auto picture = Picture(Find("brand"), 2.0f);
+  EXPECT_EQ(Pieces(picture.getClippedImage(audio::Brand::Mark() * 2)), 1);
 }
 
 // Leaves pictures in the test's outputs, for a person to look at.

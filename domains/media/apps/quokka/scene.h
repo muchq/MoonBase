@@ -23,6 +23,21 @@ class Meter {
   std::atomic<float> out_{0.0f}, reduction_db_{0.0f};
 };
 
+// For the sign. All of them are in the public domain, and worded as they were published.
+struct Quote {
+  const char* words;  // Broken into lines that fit.
+  const char* who;
+};
+inline constexpr std::array kQuotes{
+    Quote{"Nothing succeeds\nlike excess.", "Oscar Wilde"},
+    Quote{"I can resist\neverything except\ntemptation.", "Oscar Wilde"},
+    Quote{"Can one desire\ntoo much of\na good thing?", "Shakespeare"},
+    Quote{"Though she be\nbut little,\nshe is fierce.", "Shakespeare"},
+    Quote{"Enough!\nor Too much.", "William Blake"},
+    Quote{"The road of excess\nleads to the palace\nof wisdom.", "William Blake"},
+    Quote{"Noise, n. A stench\nin the ear.", "Ambrose Bierce"},
+};
+
 // A quokka under a beam. The beam is the ceiling, and the quokka's height is how
 // loud the sound comes out. When it wants to be taller than the beam lets it, it
 // is squashed: as wide as it is short of what it wanted. The creeper hanging from
@@ -38,6 +53,11 @@ class Scene final : public juce::Component, private juce::Timer {
   Scene(juce::AudioProcessorValueTreeState& state, Meter& meter, audio::look::Backdrop& backdrop);
   // Ends a drag that is still going.
   ~Scene() override;
+
+  // Puts it on the sign. A new scene has one at random.
+  void Say(const Quote& quote);
+  static juce::Font SignLetters();
+  static constexpr float kSignText = 136.0f;  // The room for a line of it.
 
   // Takes the levels and moves on by a frame.
   void timerCallback() override;
@@ -76,9 +96,11 @@ class Scene final : public juce::Component, private juce::Timer {
   void DrawBeam(juce::Graphics& g) const;
   void DrawTag(juce::Graphics& g) const;
   void DrawQuokka(juce::Graphics& g) const;
-  void DrawNameplate(juce::Graphics& g) const;
+  void DrawSign(juce::Graphics& g) const;
 
   Meter& meter_;
+  juce::StringArray quote_;  // A line each.
+  juce::String who_;
   audio::look::Backdrop& backdrop_;
   Handle threshold_, ceiling_;
   Handle* over_ = nullptr;

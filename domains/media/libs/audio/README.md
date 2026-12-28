@@ -17,8 +17,9 @@ and [Trucks](../../apps/trucks/README.md) share.
 - **`plugin`**: `Instrument` and `Effect`, the sides of a synth and an effect that face
   the host, and parameters that read well, including one for every route. Uses JUCE.
 - **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards,
-  source handles to drag, the preset bar, and the look they share. `ui:space` adds
-  the sky by day and by night, for the synths that wear it. Uses JUCE.
+  source handles to drag, the preset bar, the plug-in's name and mark, and the look
+  they share. `ui:space` adds the sky by day and by night, for the synths that wear it.
+  Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every plug-in has to pass.
 
 ## Making a synth
@@ -31,6 +32,7 @@ and [Trucks](../../apps/trucks/README.md) share.
    stereo if it wants.
 2. An editor derived from `audio::Editor`, which brings its picture, a colour for
    each source, and rows of controls. Its backdrop says which theme it wears.
+   Its name and "muchq" come for free, beside a crescent unless it has a mark of its own.
 3. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3` and `<name>_macos`,
    and runs the checks: notes on their sample, state that survives a session, no
    allocation while playing, sound that stays in range, controls for every

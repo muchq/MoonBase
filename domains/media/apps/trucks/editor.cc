@@ -95,6 +95,22 @@ Sketch Spectrum(Material material) {
   };
 }
 
+Sketch BoardOnMoons() {
+  return [wheels = audio::Phases({{{0.27f, 0.74f}, 0.15f, 0.35f}, {{0.73f, 0.74f}, 0.15f, 0.35f}})](
+             juce::Graphics& g, juce::Rectangle<int> area) {
+    wheels(g, area);
+    const auto box = area.toFloat();
+    const auto at = [&](float x, float y) { return box.getRelativePoint(x, y); };
+    juce::Path deck;
+    deck.startNewSubPath(at(0.06f, 0.24f));
+    deck.quadraticTo(at(0.14f, 0.42f), at(0.27f, 0.42f));
+    deck.lineTo(at(0.73f, 0.42f));
+    deck.quadraticTo(at(0.86f, 0.42f), at(0.94f, 0.24f));
+    g.strokePath(deck, juce::PathStrokeType(2.5f, juce::PathStrokeType::curved,
+                                            juce::PathStrokeType::rounded));
+  };
+}
+
 // What turns the shell up from nothing.
 constexpr std::array kMixes{id::kShellMix, "env_shell_mix", "lfo_shell_mix", "velocity_shell_mix"};
 
@@ -123,6 +139,7 @@ class Editor final : private HoldsArt, public audio::Editor {
                 if (route.depth == depth) return true;
               return false;
             }),
+            .mark = BoardOnMoons(),
         }),
         state_(state),
         picked_(picked),

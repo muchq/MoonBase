@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "domains/media/apps/trucks/ramps.h"
+#include "domains/media/libs/audio/ui/brand.h"
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
 
@@ -323,6 +324,13 @@ TEST_F(TrucksTest, TheShellGoesGrayWithNoneOfItInTheMix) {
   EXPECT_FALSE(InUse("shell_ring"));
   Set("velocity_shell_mix", 0.5f);
   EXPECT_TRUE(InUse("shell_ring"));
+}
+
+TEST_F(TrucksTest, ItsMarkIsABoardOnTwoMoons) {
+  const auto mark = Picture(Find("brand"), 2.0f).getClippedImage(audio::Brand::Mark() * 2);
+  EXPECT_EQ(Pieces(mark), 3);
+  const int half = mark.getHeight() / 2;
+  EXPECT_EQ(Pieces(mark.getClippedImage({0, half, mark.getWidth(), half})), 2);
 }
 
 // For looking at, and for README.md.

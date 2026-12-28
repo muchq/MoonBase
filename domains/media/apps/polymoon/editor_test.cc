@@ -8,6 +8,7 @@
 #include <map>
 #include <vector>
 
+#include "domains/media/libs/audio/ui/brand.h"
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
 #include "domains/media/libs/audio/ui/space.h"
@@ -118,6 +119,11 @@ TEST_F(EditorTest, AKnobLightsTheCardRoundIt) {
   const auto lit = card();
   EXPECT_GT(lit.getGreen(), dark.getGreen() + 25);  // As its planet is.
   EXPECT_GT(lit.getGreen() - dark.getGreen(), lit.getBlue() - dark.getBlue());
+}
+
+TEST_F(EditorTest, ItsMarkIsThreeMoons) {
+  const auto picture = Picture(Find("brand"), 2.0f);
+  EXPECT_EQ(Pieces(picture.getClippedImage(audio::Brand::Mark() * 2)), 3);
 }
 
 TEST_F(EditorTest, CardsLineUpInColumns) {
