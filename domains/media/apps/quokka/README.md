@@ -46,6 +46,7 @@ There is no dither yet, so for a 16-bit file use your host's.
   seconds, to the same scale. The tag says the most of it lately.
 - **Drag the quokka up** for louder, or **the beam** to set the ceiling. Double-click
   either to put it back.
+- **Its mark** is a full moon with ears and a face.
 
 ## Code
 

@@ -7,6 +7,7 @@
 #include <string>
 
 #include "domains/media/apps/quokka/scene.h"
+#include "domains/media/libs/audio/ui/brand.h"
 
 namespace quokka {
 namespace {
@@ -223,9 +224,19 @@ TEST_F(SceneTest, AutomaticReleaseHasNoUseForTheKnob) {
   EXPECT_GT(blue(), 50);
 }
 
-TEST_F(SceneTest, TheNameplateHasTheMakersMark) {
-  const auto plate = Picture(scene, 2.0f).getClippedImage({0, 0, scene.getWidth() / 2, 1000});
-  EXPECT_GT(Pixels(plate, juce::Colour(0xff66b6ff)), 100);
+TEST_F(SceneTest, ItsMarkIsAQuokkasFace) {
+  const auto mark = Picture(Find("brand"), 2.0f).getClippedImage(audio::Brand::Mark() * 2);
+  const auto at = [&](float x, float y) {
+    return mark.getPixelAt(juce::roundToInt(x * static_cast<float>(mark.getWidth())),
+                           juce::roundToInt(y * static_cast<float>(mark.getHeight())));
+  };
+  EXPECT_EQ(Pieces(mark), 1);
+  EXPECT_EQ(at(0.5f, 0.35f), Theme().ink);
+  for (float side : {-1.0f, 1.0f}) {
+    EXPECT_EQ(at(0.5f + side * 0.31f, 0.16f), Theme().ink) << "an ear";
+    EXPECT_EQ(at(0.5f + side * 0.2f, 0.5f).getAlpha(), 0) << "an eye";
+  }
+  EXPECT_EQ(at(0.5f, 0.62f).getAlpha(), 0) << "the nose";
 }
 
 TEST(MeterTest, KeepsTheMostUntilItIsTaken) {

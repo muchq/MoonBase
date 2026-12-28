@@ -57,6 +57,7 @@ key that plays at Tune.
   of the paper.
 - ✓ **The paper is as long as the kick needs,** in steps, and keeps still while you drag.
 - ✓ **A line crosses it** as the kick sounds.
+- ✓ **Its mark is a cracked moon.**
 
 The rest is [Moono's visual language](../moono/README.md#visual-language) after dark. The
 rules marked ✓ are in `editor_test.cc`.

@@ -62,7 +62,7 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, Meter& meter,
                1.0f},
       out_db_(kFloorDb) {
   setComponentID("scene");
-  setTitle("MuchQ Quokka, a true-peak limiter");
+  setTitle("A quokka under a beam");
   meter_.Take();  // From before anyone looked.
   startTimerHz(static_cast<int>(kFramesPerSecond));
 }
@@ -369,8 +369,8 @@ void Scene::DrawQuokka(juce::Graphics& g) const {
 // As outside an enclosure.
 void Scene::DrawNameplate(juce::Graphics& g) const {
   const float ground = Height(kFloorDb);
-  const juce::Rectangle<float> plate(2.0f * kGrid, ground - 13.0f * kGrid, 17.0f * kGrid,
-                                     10.0f * kGrid);
+  const juce::Rectangle<float> plate(2.0f * kGrid, ground - 11.0f * kGrid, 17.0f * kGrid,
+                                     8.0f * kGrid);
   for (float x : {plate.getX() + 2.0f * kGrid, plate.getRight() - 3.0f * kGrid}) {
     const juce::Rectangle<float> post(x, plate.getY(), kGrid, ground - plate.getY() + 4.0f);
     g.setGradientFill(juce::ColourGradient::horizontal(kTimber.brighter(0.3f), x,
@@ -387,23 +387,11 @@ void Scene::DrawNameplate(juce::Graphics& g) const {
     for (float y : {plate.getY() + 10.0f, plate.getBottom() - 10.0f})
       g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({x, y}));
 
-  // MuchQ's bubble, as on muchq.com.
-  auto text = plate.reduced(2.0f * kGrid, 8.0f);
-  auto maker = text.removeFromTop(2.5f * kGrid);
-  const auto bubble = maker.removeFromLeft(16.0f).withSizeKeepingCentre(16.0f, 16.0f);
-  g.setColour(juce::Colour(0xff66b6ff));
-  g.fillEllipse(bubble);
-  g.setColour(juce::Colour(0xff4494ee));
-  g.drawEllipse(bubble.reduced(0.5f), 1.0f);
-  g.setColour(juce::Colours::white.withAlpha(0.6f));
-  g.fillEllipse(bubble.getX() + 4.0f, bubble.getY() + 4.0f, 4.5f, 4.5f);
-  g.setColour(kLetters);
-  g.setFont(audio::look::Type());
-  g.drawText("MuchQ", maker.withTrimmedLeft(6.0f), juce::Justification::centredLeft, false);
-  g.setFont(Letters(25.0f));
-  g.drawText("Quokka", text.removeFromTop(3.5f * kGrid), juce::Justification::centredLeft, false);
-  g.setFont(Letters(11.0f));
-  g.drawText("True-peak limiter", text, juce::Justification::centredLeft, false);
+  auto text = plate.reduced(2.0f * kGrid, kGrid);
+  g.setFont(Letters(20.0f));
+  g.drawText("True-peak", text.removeFromTop(3.0f * kGrid), juce::Justification::centredLeft,
+             false);
+  g.drawText("limiter", text, juce::Justification::centredLeft, false);
 }
 
 }  // namespace quokka
