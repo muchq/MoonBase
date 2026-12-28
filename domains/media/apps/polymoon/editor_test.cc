@@ -87,7 +87,7 @@ TEST_F(EditorTest, TheWidthIsGrayUntilEitherOscillatorIsAPulse) {
   }
 }
 
-TEST_F(EditorTest, EveryChoiceIsADropdown) {
+TEST_F(EditorTest, EveryChoiceButRetriggerIsADropdown) {
   EXPECT_EQ(Dropdowns(), (std::vector<juce::String>{"wave", "wave_2", "unison", "filter_type",
                                                     "filter_slope", "shape", "sync"}));
 }

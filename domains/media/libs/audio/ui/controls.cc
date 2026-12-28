@@ -375,6 +375,7 @@ Picker::Picker(juce::RangedAudioParameter& parameter, int button_width,
     const auto& name = names[static_cast<int>(i)];
     auto& button = buttons_.emplace_back(std::make_unique<Button>(name, std::move(sketches[i])));
     button->setComponentID(id + " " + name);
+    button->setTitle(parameter.getName(32) + " " + name);
     button->onClick = [this, i] {
       if (buttons_[i]->getToggleState())
         attachment_.setValueAsCompleteGesture(static_cast<float>(i));

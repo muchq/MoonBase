@@ -95,6 +95,18 @@ TEST_F(EditorTest, ChoicesAndParametersFollowEachOther) {
   }
 }
 
+// So a screen reader says what is Off, too.
+TEST_F(EditorTest, AChoicesButtonsSayWhatTheySet) {
+  for (auto* parameter : plugin->getParameters()) {
+    auto* choice = dynamic_cast<juce::AudioParameterChoice*>(parameter);
+    if (choice == nullptr) continue;
+    const auto& id = choice->getParameterID();
+    if (dynamic_cast<Dropdown*>(&Find(id)) != nullptr) continue;
+    for (const auto& name : choice->choices)
+      EXPECT_EQ(Choice(id, name).getTitle(), choice->getName(32) + " " + name);
+  }
+}
+
 // What a host needs to write automation and one undo step.
 TEST_F(EditorTest, ADropdownsPickIsOneGesture) {
   struct Recorder final : juce::AudioProcessorParameter::Listener {

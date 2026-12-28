@@ -41,7 +41,7 @@ audio::Chances NewSounds() {
       .ways = audio::WaysOf<kSources, kRoutes>({"envelope_tune", "envelope_2_tune",
                                                 "envelope_level", "envelope_2_level",
                                                 "envelope_interval", "envelope_2_interval"}),
-      .kept = {id::kTune, id::kGlide, id::kLevel, id::kVelocity},
+      .kept = {id::kRetrigger, id::kTune, id::kGlide, id::kLevel, id::kVelocity},
       .mend =
           [](audio::Sound& sound) {
             audio::OpenFilter(sound, static_cast<FilterType>(sound[id::kFilterType]));

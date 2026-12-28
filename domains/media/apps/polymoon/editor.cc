@@ -12,6 +12,7 @@ namespace {
 
 using audio::Cycles;
 using audio::Dropdown;
+using audio::Picker;
 using audio::Response;
 using audio::SourceView;
 using audio::Words;
@@ -63,8 +64,10 @@ class Editor final : private HoldsArt, public audio::Editor {
                                      {Words("12"), Words("24"), Words("48")}),
                                 Knobs({id::kCutoff, id::kResonance, id::kKeyTrack, id::kDrive}))))),
         Titled("Output", Knobs({id::kLevel, id::kSpread, id::kStereo, id::kVelocity})));
+    auto envelope = Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease});
+    envelope.push_back(Pick(id::kRetrigger, Picker::kNumber, {Words("Off"), Words("On")}));
     AddRow(Moving(kLfo.index, Swings(id::kShape, id::kSync, id::kRate)),
-           Moving(kEnvelope.index, Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease})),
+           Moving(kEnvelope.index, std::move(envelope)),
            Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,
                                                 id::kSecondSustain, id::kSecondRelease})));
     wave_.sendInitialUpdate();

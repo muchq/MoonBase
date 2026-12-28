@@ -52,7 +52,10 @@ What to know before changing it:
   drive turns both down alike, by how loud they will be together, so that it doesn't move either:
   `DrivePair`, in [`drive.h`](../../../libs/audio/dsp/drive.h).
 - **A voice taken over carries on** from where it is, so that it doesn't click:
-  [`SynthTest.TakingOverAVoiceDoesNotClick`](../synth_test.cc). Only an idle one starts afresh.
+  [`SynthTest.TakingOverAVoiceDoesNotClick`](../synth_test.cc). Only an idle one starts afresh,
+  unless Retrigger is on. Then `Voice::Drop` empties it first, and fades the last sample it played
+  under the new note:
+  [`RetriggerTest.AKeyStruckAgainStartsAsIfFromSilence`](../synth_test.cc).
 - **A chord goes through a soft limit** at the end, after `kHeadroom`, so eight loud notes still fit.
 - **A new route** also has to move the sound in
   [`SynthTest.EveryControlCanBeRouted`](../synth_test.cc), which goes through all of `kRoutes`, from

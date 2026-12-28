@@ -47,7 +47,9 @@ class Processor final : public audio::Instrument {
     }
     MoveMoons();
   }
-  void NoteOn(int note, float velocity) override { synth_.NoteOn(note, velocity); }
+  void NoteOn(int note, float velocity) override {
+    synth_.NoteOn(note, velocity, patch_.retrigger);
+  }
   void NoteOff(int note) override { synth_.NoteOff(note); }
   void ReleaseAll() override { synth_.ReleaseAll(); }
   void Bend(float semitones) override { synth_.Bend(semitones); }

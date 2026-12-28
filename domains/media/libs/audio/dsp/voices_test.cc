@@ -90,6 +90,22 @@ TEST_F(VoicesTest, StruckAgainANoteUsesItsOwn) {
   EXPECT_TRUE(voices.newest().held());
 }
 
+TEST_F(VoicesTest, OneStruckAfreshDropsWhateverItsVoicePlayed) {
+  const auto dropped = [&](int note, bool afresh) {
+    voices.Each([](Fake& voice) { voice.dropped_ = false; });
+    afresh ? voices.Retrigger(note, 0.5f) : voices.NoteOn(note, 0.5f);
+    return voices.newest().dropped_;
+  };
+  Strike({60});
+  EXPECT_FALSE(dropped(60, false));
+  EXPECT_TRUE(dropped(60, true));
+  EXPECT_FALSE(dropped(62, true));  // On a free one.
+  Strike({64});
+  EXPECT_FALSE(dropped(65, false));  // Taken over.
+  EXPECT_TRUE(dropped(66, true));
+  EXPECT_EQ(Notes().size(), 3u);
+}
+
 TEST_F(VoicesTest, OneAtATimeCutsTheRestAndStartsAFreeVoiceInTheMiddle) {
   Strike({60, 62});
   voices.Solo(64, 0.5f, true);
