@@ -60,22 +60,25 @@ whoever holds them can sign software as us.
 The iOS distribution certificate can't be used here. No provisioning profile, App ID or
 app-specific password is needed.
 
-### 1. Make a signing request
+### 1. Make two signing requests
+
+Apple takes each request once, so make one for each certificate.
 
 On your Mac, in **Keychain Access**:
 
 1. Choose **Keychain Access → Certificate Assistant → Request a Certificate From a
    Certificate Authority**.
-2. Enter your email address and a name such as `MuchQ Developer ID`. Leave the CA address
+2. Enter your email address and a name: `MuchQ Developer ID Application` for
+   one, `MuchQ Developer ID Installer` for the other. Leave the CA address
    empty.
-3. Choose **Saved to disk**, and save the `.certSigningRequest` file.
+3. Choose **Saved to disk**, and save the `.certSigningRequest` file under a name that says which.
 
-This puts the private key in your login keychain. The certificates only work with it, so
+Each puts a private key in your login keychain. Its certificate only works with that key, so
 do the rest on the same Mac.
 
 ### 2. Create the two certificates
 
-Only the Account Holder can. Do this twice, with the same request file: once for
+Only the Account Holder can. Do this twice, each with its own request: once for
 **Developer ID Application**, which signs the plug-ins, and once for **Developer ID
 Installer**, which signs the package.
 
@@ -135,7 +138,7 @@ use them too.
 
 ### Every year
 
-G2 certificates last one year. Repeat steps 2 to 4 before they expire, and
+G2 certificates last one year. Repeat steps 1 to 4 before they expire, and
 export only the new pair. Packages already
 published keep working, because their signatures are timestamped.
 
