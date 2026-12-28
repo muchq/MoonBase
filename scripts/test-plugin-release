@@ -1,0 +1,208 @@
+#!/bin/bash
+# Pins scripts/plugins-to-release and scripts/plugin-package, which decide what
+# release-plugins.yml publishes. Apple's tools are fakes here, so this runs on
+# Linux; the workflow's rehearse job runs the real ones on a Mac.
+set -uo pipefail
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+LIST=$REPO/scripts/plugins-to-release
+PACKAGE=$REPO/scripts/plugin-package
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+FAILURES=0
+pass() { echo "  ok    $1"; }
+fail() {
+  echo "  FAIL  $1"
+  FAILURES=$((FAILURES + 1))
+}
+check() {
+  local desc=$1
+  shift
+  if "$@"; then pass "$desc"; else fail "$desc"; fi
+}
+
+# ---------------------------------------------------------------- which plug-ins
+
+echo "plugins-to-release"
+
+git init -q --bare "$WORK/origin"
+git init -q "$WORK/tree"
+git -C "$WORK/tree" remote add origin "$WORK/origin"
+git -C "$WORK/tree" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m x
+
+declare_plugin() { # DIR MACRO NAME [VERSION]
+  mkdir -p "$WORK/tree/domains/media/apps/$1"
+  {
+    printf 'cc_library(\n    name = "voice",\n)\n\n'
+    printf '%s(\n    name = "%s",\n    srcs = ["editor.cc"],\n' "$2" "$3"
+    [ $# -lt 4 ] || printf '    version = "%s",\n' "$4"
+    printf ')\n\ncc_test(\n    name = "voice_test",\n    version = "9.9.9",\n)\n'
+  } > "$WORK/tree/domains/media/apps/$1/BUILD.bazel"
+}
+list() { (cd "$WORK/tree" && "$LIST" 2>/dev/null); }
+lists() { [ "$(list)" = "$1" ]; }
+refuses_to_list() { ! list >/dev/null; }
+
+declare_plugin moono synth_plugin Moono
+check "a plug-in without a version is not released" lists '[]'
+declare_plugin moono synth_plugin Moono 1.2.0
+MOONO='{"name":"Moono","tag":"moono-v1.2.0","package":"Moono-1.2.0.pkg"}'
+check "a version without a tag is released" lists "[$MOONO]"
+declare_plugin quokka effect_plugin Quokka 2.0.0
+check "effects are released too" \
+  lists "[$MOONO,"'{"name":"Quokka","tag":"quokka-v2.0.0","package":"Quokka-2.0.0.pkg"}]'
+git -C "$WORK/tree" push -q origin HEAD:refs/tags/quokka-v2.0.0 2>/dev/null
+check "a tagged version is not released again" lists "[$MOONO]"
+declare_plugin moono synth_plugin Moono 1.2
+check "a version that is not three numbers fails" refuses_to_list
+declare_plugin moono synth_plugin Moono 1.2.0
+git -C "$WORK/tree" remote set-url origin "$WORK/missing"
+check "an unreachable origin fails rather than releasing" refuses_to_list
+
+# ---------------------------------------------------------------- the package
+
+echo "plugin-package"
+
+STUBS=$WORK/bin
+mkdir -p "$STUBS"
+stub() { { echo '#!/bin/bash'; cat; } > "$STUBS/$1"; chmod +x "$STUBS/$1"; }
+
+stub plutil <<'STUB'
+# plutil -extract A.0.KEY raw -o - FILE, or plutil -replace.
+[ "$1" = -extract ] || exit 0
+sed -n "s:.*<key>${2##*.}</key><string>\([^<]*\)</string>.*:\1:p" "${@: -1}" | head -1 | grep .
+STUB
+stub codesign <<'STUB'
+bundle=${*: -1}
+case " $* " in
+  *" --verify "*) [ -z "${REJECT_CODESIGN:-}" ] && [ -f "$bundle/Contents/signed" ] ;;
+  *) echo "$*" > "$bundle/Contents/signed" ;;
+esac
+STUB
+stub ditto <<'STUB'
+tar -cf "${@: -1}" -C "$(dirname "${*: -2:1}")" "$(basename "${*: -2:1}")"
+STUB
+stub pkgbuild <<'STUB'
+if [ "$1" = --analyze ]; then
+  echo '<plist/>' > "${@: -1}"
+  exit
+fi
+while [ $# -gt 1 ]; do
+  [ "$1" = --root ] && root=$2
+  [ "$1" = --install-location ] && location=$2
+  shift
+done
+mkdir -p "$1"
+cp -R "$root" "$1/Payload"
+relocate='<relocate/>'
+[ -n "${RELOCATABLE:-}" ] && relocate=$'<relocate>\n<bundle id="x"/></relocate>'
+echo "<pkg-info install-location=\"$location\">$relocate</pkg-info>" > "$1/PackageInfo"
+STUB
+stub productbuild <<'STUB'
+echo "productbuild $*" >> "$CALLS"
+while [ $# -gt 1 ]; do
+  [ "$1" = --package-path ] && path=$2
+  [ "$1" = --distribution ] && distribution=$2
+  shift
+done
+cp "$distribution" "$path/Distribution"
+cd "$path" && tar -cf "$1" Distribution ./*.pkg
+STUB
+stub pkgutil <<'STUB'
+mkdir "$3" && tar -xf "$2" -C "$3"
+STUB
+stub spctl <<'STUB'
+echo "${SPCTL_SAYS:-source=Notarized Developer ID}"
+exit "${SPCTL_EXIT:-0}"
+STUB
+stub xcrun <<'STUB'
+echo "xcrun $*" >> "$CALLS"
+case "$1 $2" in
+  "vtool -show-build") echo "    minos 26.0" ;;
+  "notarytool submit") echo "{\"id\":\"abc\",\"status\":\"${NOTARY_SAYS:-Accepted}\"}" ;;
+  "notarytool log") echo "the binary is not signed" ;;
+  "stapler validate") case "$3" in *"${REJECT_STAPLE:-nothing}") exit 65 ;; esac ;;
+esac
+STUB
+
+BUNDLES=$WORK/Moono_macos
+for format in vst3 component; do
+  mkdir -p "$BUNDLES/Moono.$format/Contents/MacOS"
+  echo code > "$BUNDLES/Moono.$format/Contents/MacOS/Moono"
+  cat > "$BUNDLES/Moono.$format/Contents/Info.plist" <<'PLIST'
+    <key>CFBundleIdentifier</key><string>com.muchq.moono</string>
+    <key>CFBundleShortVersionString</key><string>1.2.0</string>
+PLIST
+done
+# As Bazel leaves its outputs.
+chmod -R a-w "$BUNDLES"
+trap 'chmod -R u+w "$WORK"; rm -rf "$WORK"' EXIT
+
+export CALLS=$WORK/calls
+package() { PATH="$STUBS:$PATH" "$PACKAGE" "$@" > "$WORK/output" 2>&1; }
+said() { grep -q -- "$1" "$WORK/output"; }
+called() { grep -q -- "$1" "$CALLS"; }
+fails() { ! "$@"; }
+refuses() { # EXPECTED PKG: verify fails on these checks and no others
+  ! package verify "$2" && [ "$(sed -n 's/^FAIL  //p' "$WORK/output" | paste -sd, -)" = "$1" ]
+}
+
+: > "$CALLS"
+check "builds an unsigned package" package build "$BUNDLES" "$WORK/out"
+UNSIGNED=$WORK/out/Moono-1.2.0.pkg
+check "named for the version in the bundles" [ -f "$UNSIGNED" ]
+check "without asking Apple" fails called notarytool
+mkdir "$WORK/opened" && tar -xf "$UNSIGNED" -C "$WORK/opened"
+check "installs in the player's own folder only" \
+  grep -q 'enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"' "$WORK/opened/Distribution"
+check "needs the macOS the binary needs" grep -q 'os-version min="26.0"' "$WORK/opened/Distribution"
+check "VST3 goes where hosts look" [ -d "$WORK/opened/Moono.pkg/Payload/VST3/Moono.vst3" ]
+check "the Audio Unit does too" [ -d "$WORK/opened/Moono.pkg/Payload/Components/Moono.component" ]
+check "under Audio/Plug-Ins" grep -q 'install-location="/Library/Audio/Plug-Ins"' "$WORK/opened/Moono.pkg/PackageInfo"
+
+check "a release needs the notary's key" fails package release "$BUNDLES" "$WORK/nokey"
+check "and leaves no package without it" [ ! -e "$WORK/nokey/Moono-1.2.0.pkg" ]
+export NOTARY_KEY=$WORK/key.p8 NOTARY_KEY_ID=K NOTARY_ISSUER=I
+: > "$CALLS"
+check "builds a release" package release "$BUNDLES" "$WORK/signed"
+RELEASE=$WORK/signed/Moono-1.2.0.pkg
+mkdir "$WORK/released" && tar -xf "$RELEASE" -C "$WORK/released"
+SIGNATURE=$WORK/released/Moono.pkg/Payload/VST3/Moono.vst3/Contents/signed
+check "signed as Developer ID" grep -q -- '--sign Developer ID Application' "$SIGNATURE"
+check "with the hardened runtime" grep -q -- '--options runtime' "$SIGNATURE"
+check "and a timestamp" grep -q -- '--timestamp ' "$SIGNATURE"
+check "in a package signed for the installer" called 'productbuild .*--sign Developer ID Installer'
+check "the package is stapled" called 'stapler staple .*Moono-1.2.0.pkg'
+check "and so is the Audio Unit" called 'stapler staple .*Moono.component'
+
+# notarytool exits 0 for a refusal, so only the status says.
+NOTARY_SAYS=Invalid check "a refusal by the notary fails the release" \
+  fails package release "$BUNDLES" "$WORK/refused"
+NOTARY_SAYS=Invalid package release "$BUNDLES" "$WORK/refused"
+check "says why" said "the binary is not signed"
+check "and leaves no package" [ ! -e "$WORK/refused/Moono-1.2.0.pkg" ]
+
+check "verify accepts a good package" package verify "$RELEASE"
+REJECT_CODESIGN=1 check "refuses a bad signature" \
+  refuses "vst3: signature,component: signature" "$RELEASE"
+REJECT_STAPLE=.pkg check "refuses a package with no ticket" refuses "package: stapled" "$RELEASE"
+REJECT_STAPLE=.vst3 check "refuses a VST3 with no ticket" refuses "vst3: stapled" "$RELEASE"
+REJECT_STAPLE=.component check "refuses an Audio Unit with no ticket" \
+  refuses "component: stapled" "$RELEASE"
+SPCTL_EXIT=3 check "refuses what Gatekeeper refuses" refuses "package: Gatekeeper" "$RELEASE"
+# What spctl says, successfully, on a Mac with Gatekeeper off.
+SPCTL_SAYS="override=security disabled" check "refuses when Gatekeeper is off" \
+  refuses "package: Gatekeeper" "$RELEASE"
+RELOCATABLE=1 package release "$BUNDLES" "$WORK/relocatable"
+check "refuses a package that would follow a copy elsewhere" \
+  refuses "package: installs where it says" "$WORK/relocatable/Moono-1.2.0.pkg"
+mkdir "$WORK/half" && tar -xf "$RELEASE" -C "$WORK/half"
+chmod -R u+w "$WORK/half" && rm -r "$WORK/half/Moono.pkg/Payload/Components"
+tar -cf "$WORK/half.pkg" -C "$WORK/half" .
+check "refuses a package missing a format" refuses "component: present,component: signature" "$WORK/half.pkg"
+
+if [ "$FAILURES" -ne 0 ]; then
+  echo "$FAILURES failure(s)"
+  exit 1
+fi

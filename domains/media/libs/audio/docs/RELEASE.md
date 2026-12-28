@@ -1,0 +1,142 @@
+# Releasing a plug-in for Mac
+
+A plug-in is released by the `version` in its `BUILD.bazel`:
+
+```starlark
+synth_plugin(
+    name = "Moono",
+    version = "1.0.0",
+    ...
+)
+```
+
+Once `main` is green, `release-plugins.yml` finds versions with no tag, such as
+`moono-v1.0.0`. It signs, notarizes and checks a package for each, then publishes it as
+a GitHub release. A plug-in that declares no version is never released.
+
+The tag comes last. If a release fails, fix the cause and re-run the failed jobs, or let
+the next green `main` try again.
+
+The package installs the VST3 and the Audio Unit in the player's own
+`~/Library/Audio/Plug-Ins`, which needs no password.
+
+## Before the first release
+
+- Set up the secrets below.
+- Bundle the notices for what is compiled in
+  ([#2023](https://github.com/muchq/MoonBase/issues/2023)).
+
+## Secrets
+
+Two are new. They belong to a GitHub environment that only `main` can use, because
+whoever holds them can sign software as us.
+
+| Secret | Where | What |
+|---|---|---|
+| `DEVELOPER_ID_CERTS_P12` | environment `plugin-release` | Both Developer ID certificates and their private keys, base64-encoded |
+| `DEVELOPER_ID_CERTS_PASSWORD` | environment `plugin-release` | The password chosen when exporting them |
+| `APP_STORE_CONNECT_API_KEY` | repository, already set for iOS | The `.p8` key, base64-encoded |
+| `APP_STORE_CONNECT_API_KEY_ID` | repository, already set for iOS | Its Key ID |
+| `APP_STORE_CONNECT_ISSUER_ID` | repository, already set for iOS | The team's Issuer ID |
+
+The iOS distribution certificate can't be used here. No provisioning profile, App ID or
+app-specific password is needed.
+
+### 1. Make a signing request
+
+On your Mac, in **Keychain Access**:
+
+1. Choose **Keychain Access → Certificate Assistant → Request a Certificate From a
+   Certificate Authority**.
+2. Enter your email address and a name such as `MuchQ Developer ID`. Leave the CA address
+   empty.
+3. Choose **Saved to disk**, and save the `.certSigningRequest` file.
+
+This puts the private key in your login keychain. The certificates only work with it, so
+do the rest on the same Mac.
+
+### 2. Create the two certificates
+
+Only the Account Holder can. Do this twice, with the same request file: once for
+**Developer ID Application**, which signs the plug-ins, and once for **Developer ID
+Installer**, which signs the package.
+
+1. Open [Certificates](https://developer.apple.com/account/resources/certificates/list)
+   and click **+**.
+2. Under **Software**, choose the certificate. Apple may list both under **Developer ID**.
+3. If asked for an intermediary, choose **G2 Sub-CA**. The previous one
+   [expires on February 1, 2027](https://developer.apple.com/help/account/certificates/replace-developer-id-certificates).
+4. Upload the request, then download the `.cer` and double-click it.
+
+Check that this lists both, with your team ID in brackets:
+
+```sh
+security find-identity -v | grep "Developer ID"
+```
+
+If one is missing, install the **Developer ID - G2** intermediate from
+[Apple's certificate authority](https://www.apple.com/certificateauthority/).
+
+### 3. Export them
+
+1. In Keychain Access, open the **login** keychain and **My Certificates**.
+2. Select both Developer ID certificates with ⌘-click. Each should have a private key under it.
+3. Choose **File → Export Items**, format **Personal Information Exchange (.p12)**, and save
+   as `developer-id.p12` with a strong password.
+
+### 4. Add the environment and its secrets
+
+In the repository's **Settings → Environments**, create `plugin-release`. Under **Deployment
+branches and tags**, choose **Selected branches and tags** and add `main`. Do this before the
+first release, or GitHub creates the environment with no such limit. Then:
+
+```sh
+base64 -i developer-id.p12 | gh secret set DEVELOPER_ID_CERTS_P12 --repo muchq/MoonBase --env plugin-release
+gh secret set DEVELOPER_ID_CERTS_PASSWORD --repo muchq/MoonBase --env plugin-release   # asks for it
+```
+
+Keep the `.p12` and its password in a password manager, and delete the file.
+
+### 5. Check the notary's key
+
+Notarizing reuses the App Store Connect key that uploads the iOS apps. It has to be a **team**
+key, since the workflow sends an Issuer ID. Try it with the `.p8` file:
+
+```sh
+xcrun notarytool history --key AuthKey_XXXXXXXXXX.p8 --key-id XXXXXXXXXX --issuer <issuer-id>
+```
+
+An empty history is a pass. A complaint about an agreement means the Account Holder has to
+accept one at [developer.apple.com/account](https://developer.apple.com/account). If the key is
+refused or its file is lost, make another under [Users and Access → Integrations → Team
+Keys](https://appstoreconnect.apple.com/access/integrations/api). The role the iOS setup uses is
+**App Manager**. Replace all three `APP_STORE_CONNECT_*` secrets together, since the iOS releases
+use them too.
+
+### Every year
+
+G2 certificates last one year. Repeat steps 1 to 4 before they expire. Packages already
+published keep working, because their signatures are timestamped.
+
+If the key leaks, [contact Apple to revoke
+it](https://developer.apple.com/support/certificates/). That also blocks what it signed.
+
+## What is checked
+
+- A release fails unless `scripts/plugin-package verify` passes: Gatekeeper accepts the package as
+  notarized, the package and both bundles are stapled, and both signatures are valid. The package is
+  then installed on the runner, and `auval` has to pass.
+- A pull request that touches packaging or a plug-in's `BUILD.bazel` rehearses all of them on a
+  Mac without certificates. It shows that `verify` refuses unsigned and ad-hoc signed builds, then
+  installs each one and runs `auval`.
+- `scripts/test-plugin-release` covers the scripts on Linux.
+
+To try a package from your own build:
+
+```sh
+bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_macos
+scripts/plugin-package build bazel-bin/domains/media/apps/moono/Moono_macos /tmp/out
+scripts/plugin-package try /tmp/out/Moono-1.0.0.pkg
+```
+
+Still by hand: download a release in a browser, install it, and play a note in a DAW.

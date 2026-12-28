@@ -1,0 +1,56 @@
+#!/bin/bash
+# On a Mac, with Apple's real tools and no certificate: shows that verify
+# refuses an unsigned build and an ad-hoc signed one, then installs each plug-in
+# and runs auval. Leaves them installed.
+#
+#   rehearse-plugin-package DIR     DIR has a <name>_macos folder per plug-in
+set -euo pipefail
+
+PACKAGE=$(cd "$(dirname "$0")" && pwd)/plugin-package
+WORK=$(mktemp -d)
+trap 'chmod -R u+w "$WORK"; rm -rf "$WORK"' EXIT
+
+refused() { # PKG: verify fails, with its report in $WORK/report
+  if "$PACKAGE" verify "$1" > "$WORK/report" 2>&1; then
+    cat "$WORK/report"
+    echo "::error::verify accepted $1"
+    exit 1
+  fi
+  cat "$WORK/report"
+}
+reports() {
+  grep -qx "$1" "$WORK/report" || {
+    echo "::error::expected \"$1\""
+    exit 1
+  }
+}
+
+spctl --status
+for bundles in "$1"/*_macos; do
+  name=$(basename "$bundles" _macos)
+  echo "::group::$name"
+
+  mkdir -p "$WORK/$name/VST3" "$WORK/$name/Components"
+  cp -RL "$bundles/$name.vst3" "$WORK/$name/VST3/"
+  cp -RL "$bundles/$name.component" "$WORK/$name/Components/"
+  pkgbuild --root "$WORK/$name" --install-location /Library/Audio/Plug-Ins \
+    --identifier unsigned --version 1 "$WORK/unsigned.pkg"
+  refused "$WORK/unsigned.pkg"
+  reports "FAIL  vst3: signature"
+  reports "FAIL  component: signature"
+  # pkgbuild's default, which plugin-package turns off.
+  reports "FAIL  package: installs where it says"
+
+  "$PACKAGE" build "$bundles" "$WORK/out"
+  adhoc=$(echo "$WORK/out/$name"-*.pkg)
+  refused "$adhoc"
+  reports "ok    vst3: signature"
+  reports "ok    component: signature"
+  reports "ok    package: installs where it says"
+  for what in "package: Gatekeeper" "package: stapled" "vst3: stapled" "component: stapled"; do
+    reports "FAIL  $what"
+  done
+
+  "$PACKAGE" try "$adhoc"
+  echo "::endgroup::"
+done

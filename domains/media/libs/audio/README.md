@@ -50,3 +50,8 @@ host. Something moves in here when a second plug-in wants it.
 
 A synth has to draw its engine in a `docs/ARCHITECTURE.md`. `synth_plugin` checks that it is
 there and that what it names exists.
+
+## Releasing
+
+[Releasing a plug-in](docs/RELEASE.md) covers the Mac installer, and the certificates and
+secrets it needs.
