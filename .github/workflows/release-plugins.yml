@@ -1,7 +1,7 @@
 name: Release plug-ins
 
 # After each green main build, releases every plug-in that declares a version
-# with no tag yet. The tag is made last, with the release, so a failed run can
+# with no finished release. The tag is made last, with the release, so a failed run can
 # be run again. See domains/media/libs/audio/docs/RELEASE.md.
 on:
   workflow_run:
@@ -54,6 +54,8 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
       - name: List unreleased versions
         id: list
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           plugins=$(scripts/plugins-to-release)
           echo "$plugins"

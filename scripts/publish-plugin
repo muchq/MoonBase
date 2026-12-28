@@ -4,22 +4,37 @@
 #   publish-plugin needed TAG PACKAGE         prints true, or false if it is out
 #   publish-plugin publish NAME TAG SHA PKG   makes the release, and with it the tag
 #
-# Both fail if the tag exists without a finished release: gh would release
-# whatever the tag points at. See domains/media/libs/audio/docs/RELEASE.md.
+# Both exit 1 if the tag exists without a finished release, since gh would
+# release whatever the tag points at, and 3 if GitHub couldn't be asked.
+# See domains/media/libs/audio/docs/RELEASE.md.
 set -euo pipefail
 
+ERRORS=$(mktemp)
+trap 'rm -f "$ERRORS"' EXIT
+
+ask() { # COMMAND...
+  "$@" 2>"$ERRORS" && return
+  echo "::error::Couldn't ask GitHub what is released, so nothing was. Re-run the failed jobs. $(tr '\n' ' ' <"$ERRORS")" >&2
+  return 3
+}
+
+# Callers use $(...) and ||, where set -e doesn't apply.
 needed() { # TAG PACKAGE
-  local tags release
-  # publish calls this in $(...), where set -e doesn't apply.
-  tags=$(git ls-remote --tags origin "refs/tags/$1") || return 1
+  local tags releases released
+  tags=$(ask git ls-remote --tags origin "refs/tags/$1") || return
   if [ -z "$tags" ]; then
     echo true
     return
   fi
-  release=$(gh release view "$1" --json isDraft,assets) || release='{"isDraft": true, "assets": []}'
-  if jq -e --arg package "$2" \
-    '(.isDraft | not) and ([$package, $package + ".sha256"] - [.assets[].name] == [])' \
-    <<<"$release" >/dev/null; then
+  # The whole list, since asking for one release fails alike when there is none
+  # and when GitHub is down.
+  releases=$(ask gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100') || return
+  released=$(ask jq -rs --arg tag "$1" --arg package "$2" \
+    'if any(type != "array") then error("not a list of releases") else add end |
+      any(.tag_name == $tag and (.draft | not) and
+        ([$package, $package + ".sha256"] - [.assets[].name] == []))' \
+    <<<"$releases") || return
+  if [ "$released" = true ]; then
     echo "$1 is already released, from ${tags%%[[:space:]]*}" >&2
     echo false
     return
