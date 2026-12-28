@@ -45,6 +45,11 @@ It is nearly all in [`synth.cc`](../synth.cc). `Synth` owns the voices, the LFOs
 
 What to know before changing it:
 
+- **Mono and Legato choose voices their own way**, in `Synth::NoteOn`. A strike cuts whatever sounds
+  and starts a voice afresh, so that every strike is the same:
+  [`OneVoiceTest.AStrikeIsTheSameWithEveryVoiceBusy`](../synth_test.cc). Only a tied note in Legato,
+  or going back to a key still down, slides the voice that is there. The mode changes as a block
+  starts, in `Synth::Follow`.
 - **Operators run from the last to the first**, and each only modulates those before it, so none
   waits a sample for another. A new algorithm has to keep to that, and goes at the end of
   `kAlgorithms`, in [`patch.h`](../patch.h).
@@ -63,9 +68,10 @@ What to know before changing it:
 - **Clean Sub sends operator 1 round** everything from the filter to the placing, and the high-pass
   clears the lows of the rest to make way.
 - **The envelopes aren't sources.** Each belongs to its operator, and only the LFOs can be routed. A
-  voice is free once all that is heard has released, whatever its modulators are still doing.
+  voice is free once all that is heard has released, whatever its modulators are still doing, or once
+  it has been cut.
 - **An LFO can start with a note**, which is what Run is for. Both LFOs are still shared, so a new
-  note starts them for every note that sounds.
+  strike starts them for every note that sounds.
 - **The scene draws the wave with sums of its own.** `Shape` repeats what the operators do, so a
   change to them is made twice:
   [`SynthTest.EveryAlgorithmPlaysAndDrawsWhatItIsNamed`](../synth_test.cc) compares the two. From the audio thread the scene gets only `Light`, the newest note's envelopes, in

@@ -76,6 +76,8 @@ are recordings, so its ride here is only in that spirit.
 
 The sources move the controls 3,000 times a second, at any sample rate, and the voices glide
 between. `bazel run //domains/media/apps/trucks:synth_speed` times it.
+[Inside Trucks](docs/ARCHITECTURE.md) draws it, and [how the synths fit
+together](../../libs/audio/docs/ARCHITECTURE.md) says where to start on a change.
 
 ## Visual language
 

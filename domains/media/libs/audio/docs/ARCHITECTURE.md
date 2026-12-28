@@ -3,7 +3,10 @@
 For changing a synth without reading all of it first. Every synth has the shape below. Its own
 page draws what happens inside the engine: [Moono](../../../apps/moono/docs/ARCHITECTURE.md),
 [Polymoon](../../../apps/polymoon/docs/ARCHITECTURE.md),
-[Billionaire](../../../apps/billionaire/docs/ARCHITECTURE.md).
+[Billionaire](../../../apps/billionaire/docs/ARCHITECTURE.md),
+[Moonquake](../../../apps/moonquake/docs/ARCHITECTURE.md),
+[Trucks](../../../apps/trucks/docs/ARCHITECTURE.md). The smallest is
+[Example](../example/docs/ARCHITECTURE.md), to copy from.
 
 ```mermaid
 flowchart TB
@@ -41,17 +44,18 @@ flowchart TB
   project <--> presets
 ```
 
-Only two things cross between the threads, both as atomics: parameter values, and what the scene
-needs to draw the sound. A host may save or open a project on a thread of its own, so `Presets`
+Only two things cross between the threads, both as atomics: parameter values, and what is sounding,
+for the scene to draw and for a drum to tell the host how long it will ring. A host may save or open a project on a thread of its own, so `Presets`
 has a lock. The audio thread never takes it.
 
 ## What each piece does
 
-In a synth's own folder. Moono's are linked here, and the others match.
+In a synth's own folder. Moono's are linked here, and the others match, except that
+Moonquake has no `patch.h`.
 
 | Piece | Does | Must not |
 |---|---|---|
-| Engine: [`voice.h`](../../../apps/moono/voice.h) and [`voice.cc`](../../../apps/moono/voice.cc), or `synth` where there are several voices | All the sound: notes in, samples out | Use JUCE, allocate or lock |
+| Engine: [`voice.h`](../../../apps/moono/voice.h) and [`voice.cc`](../../../apps/moono/voice.cc), or `synth` where there are several voices, or Moonquake's `kick` | All the sound: notes in, samples out | Use JUCE, allocate or lock |
 | [`patch.h`](../../../apps/moono/patch.h) | `Patch`, which is every setting in the engine's units, the parameter IDs, and `kSources` and `kRoutes`, which say what can move what | Use JUCE |
 | [`parameters.cc`](../../../apps/moono/parameters.cc) | Names, ranges and units, and reading them into a `Patch` | Look parameters up by ID while playing |
 | [`processor.cc`](../../../apps/moono/processor.cc) | Joins the engine to `Instrument` | Make sound of its own |
@@ -62,7 +66,8 @@ Shared, in [`libs/audio`](../README.md):
 
 | Piece | Does |
 |---|---|
-| [`instrument.h`](../plugin/instrument.h) | The host's side: blocks, MIDI, bypass and saved state |
+| [`instrument.h`](../plugin/instrument.h) | The host's side: blocks, MIDI and bypass |
+| [`plugin.h`](../plugin/plugin.h) | What a synth and an effect have in common: parameters, presets and saved state |
 | [`routing.h`](../routing/routing.h) | Adds up what the sources do to each control |
 | [`depths.h`](../plugin/depths.h) | Makes a parameter for every pair of source and control, from the tables |
 | [`presets.h`](../presets/presets.h) | The built-in sounds, the player's files, and which one a project came from |
@@ -85,7 +90,8 @@ Shared, in [`libs/audio`](../README.md):
 1. The mouse moves a `Knob`, whose `SliderParameterAttachment` sets the parameter and tells the
    host, which can record it.
 2. The next block's `StartBlock` reads the new value.
-3. Where a jump would click, the engine moves to it over about 20 ms.
+3. Where a jump would click, the engine moves to it over about 20 ms. A drum instead keeps some
+   knobs as they were when it was struck, until the next hit.
 
 Automation joins at the parameter. The knob follows it, and the engine can't tell the difference.
 Dragging a source onto a knob is the same again: each route's depth is a parameter too.
@@ -100,7 +106,7 @@ Dragging a source onto a knob is the same again: each route's depth is a paramet
   [`ProcessorTest.ParameterIdsAreStable`](../../../apps/moono/processor_test.cc).
 - **A parameter added later has a later version**, or an Audio Unit renumbers the rest:
   [`ProcessorTest.LaterParametersHaveLaterVersions`](../../../apps/moono/processor_test.cc).
-  Billionaire has added none yet, so the first to do so brings the test.
+  Moonquake and Trucks have added none yet, so the first to do so brings the test.
 - **Choices are only added at the end**, as projects store their place in the list. A longer
   list still shifts a VST3's automation of it, which is a fraction of the list.
 - **Every parameter has a control**:
@@ -135,13 +141,13 @@ The parameters, their reading and the marks beside the knob all come from the ro
    declared in [`parameters.h`](../../../apps/moono/parameters.h), where a knob makes `controls_`
    one longer and a choice is a `Value` of its own.
 3. The engine: use it. If a jump would click, smooth it: in Moono with a `Smoothed` beside the rest
-   in `voice.h`, and in Polymoon and Billionaire with a field in `Controls`, in
-   [`synth.h`](../../../apps/polymoon/synth.h).
+   in `voice.h`, and where there is a `synth.h` with a field in its
+   `Controls`, like [Polymoon's](../../../apps/polymoon/synth.h).
 4. `editor.cc`: a knob or a picker in one of the rows.
 5. Tests and pages: as for a route.
 
 **A new wave**, for Moono or Polymoon.
-[Billionaire's](../../../apps/billionaire/docs/ARCHITECTURE.md) are its own.
+The others have waves of their own.
 
 1. [`oscillator.h`](../dsp/oscillator.h): add it to the end of `Wave`.
    [`oscillator.cc`](../dsp/oscillator.cc): its shape in `WaveShape`, and in `Next` a `Step` for
@@ -154,7 +160,8 @@ The parameters, their reading and the marks beside the knob all come from the ro
 ## The build
 
 `synth_plugin` in [`synth.bzl`](../synth.bzl) declares a synth and the checks that all of them
-share. It passes the sources to `juce_plugin`, from
+share. Most are in [`plugin.bzl`](../plugin.bzl), which effects use too. That passes the sources to
+`juce_plugin`, from
 [rules_juce](https://github.com/muchq/rules_juce), whose wrappers find the synth through
 `createPluginFilter` and make a VST3 and an Audio Unit.
 

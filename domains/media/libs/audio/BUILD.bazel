@@ -6,7 +6,9 @@ architecture_test(
         ":sources",
         "//domains/media/apps/billionaire:sources",
         "//domains/media/apps/moono:sources",
+        "//domains/media/apps/moonquake:sources",
         "//domains/media/apps/polymoon:sources",
+        "//domains/media/apps/trucks:sources",
     ],
 )
 

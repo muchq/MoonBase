@@ -1,5 +1,4 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
-load("//domains/media/libs/audio:architecture.bzl", "architecture_test", "page_sources")
 load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
 
 cc_library(
@@ -94,13 +93,3 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
-
-architecture_test(
-    name = "architecture_test",
-    data = [
-        ":sources",
-        "//domains/media/libs/audio:sources",
-    ],
-)
-
-page_sources(name = "sources")

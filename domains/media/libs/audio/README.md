@@ -48,5 +48,5 @@ Tests of what only one plug-in does stay with it, linked with `<name>_processor`
 Every library here is built with `-fvisibility=hidden`, because plug-ins share a
 host. Something moves in here when a second plug-in wants it.
 
-A synth draws its engine in a `docs/ARCHITECTURE.md`, which `architecture_test` from
-`architecture.bzl` checks against the code.
+A synth has to draw its engine in a `docs/ARCHITECTURE.md`. `synth_plugin` checks that it is
+there and that what it names exists.
