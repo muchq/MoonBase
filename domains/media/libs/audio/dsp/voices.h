@@ -23,29 +23,19 @@ class Voices {
  public:
   // With every voice busy it takes over the one released longest ago, or else the
   // one held longest.
-  void NoteOn(int note, float velocity) {
-    // Its own voice first, then a free one, a released one, and a held one.
-    const auto order = [&](const Slot& slot) {
-      const Voice& voice = slot.voice;
-      const int rank = voice.idle() ? 1 : voice.note() == note ? 0 : voice.held() ? 3 : 2;
-      return std::tuple(rank, rank == 1 ? 0 : slot.since);
-    };
-    Slot& slot = *std::ranges::min_element(slots_, {}, order);
-    std::array<bool, kCount> taken{};
-    for (const Slot& other : slots_)
-      if (&other != &slot && other.voice.held()) taken[other.place] = true;
-    slot.place = static_cast<size_t>(std::ranges::find(taken, false) - taken.begin());
-    slot.voice.Start(note, velocity, static_cast<float>(last_ < 0 ? note : last_),
-                     kPlaces[slot.place]);
-    slot.since = ++events_;
-    last_ = note;
-    newest_ = static_cast<size_t>(&slot - slots_.data());
+  void NoteOn(int note, float velocity) { Start(SlotFor(note), note, velocity); }
+
+  // As if from silence, whatever that voice was playing. This also needs
+  //   void Drop();  // Makes it idle, but fades what it played under its next.
+  void Retrigger(int note, float velocity) {
+    Slot& slot = SlotFor(note);
+    if (!slot.voice.idle()) slot.voice.Drop();
+    Start(slot, note, velocity);
   }
 
-  // For a synth with one note at a time. These also need
+  // For a synth with one note at a time. These also need Drop and
   //   void Move(int note);  // To the middle, and slides there from where it is.
   //   void Cut();           // Releases it, to be gone within moments.
-  //   void Drop();          // Makes it idle, but fades what it played under its next.
   //   float pitch() const;  // With what is left of a slide.
   //
   // Cuts whatever sounds, and starts an idle voice, so that every strike is the same.
@@ -137,6 +127,28 @@ class Voices {
     std::uint64_t since = 0;  // Counts strikes and releases, to tell which came first.
     size_t place = 0;         // In kPlaces.
   };
+
+  Slot& SlotFor(int note) {
+    // Its own voice first, then a free one, a released one, and a held one.
+    const auto order = [&](const Slot& slot) {
+      const Voice& voice = slot.voice;
+      const int rank = voice.idle() ? 1 : voice.note() == note ? 0 : voice.held() ? 3 : 2;
+      return std::tuple(rank, rank == 1 ? 0 : slot.since);
+    };
+    return *std::ranges::min_element(slots_, {}, order);
+  }
+
+  void Start(Slot& slot, int note, float velocity) {
+    std::array<bool, kCount> taken{};
+    for (const Slot& other : slots_)
+      if (&other != &slot && other.voice.held()) taken[other.place] = true;
+    slot.place = static_cast<size_t>(std::ranges::find(taken, false) - taken.begin());
+    slot.voice.Start(note, velocity, static_cast<float>(last_ < 0 ? note : last_),
+                     kPlaces[slot.place]);
+    slot.since = ++events_;
+    last_ = note;
+    newest_ = static_cast<size_t>(&slot - slots_.data());
+  }
 
   std::array<Slot, kCount> slots_;
   std::uint64_t events_ = 0;

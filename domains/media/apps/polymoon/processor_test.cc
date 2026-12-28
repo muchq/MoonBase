@@ -61,6 +61,8 @@ TEST(ParametersTest, EveryFilterIsTheOneItIsCalled) {
   for (const auto& [name, slope] :
        {std::pair{"24 dB/oct", k24}, {"48 dB/oct", k48}, {"12 dB/oct", k12}})
     EXPECT_EQ(set(id::kFilterSlope, name).filter_slope, slope) << name;
+  EXPECT_TRUE(set(id::kRetrigger, "On").retrigger);
+  EXPECT_FALSE(set(id::kRetrigger, "Off").retrigger);
 }
 
 // Sessions and automation are stored against these, so a change here breaks
@@ -73,7 +75,7 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
       ids.joinIntoString(" "),
       "wave level_1 wave_2 interval level_2 tune unison detune width glide "
       "filter_type filter_slope cutoff resonance filter_key_track filter_drive rate shape sync "
-      "level spread stereo velocity "
+      "level spread stereo velocity retrigger "
       "attack decay sustain release attack_2 decay_2 sustain_2 release_2 "
       "lfo_tune lfo_width lfo_level_1 lfo_interval lfo_level_2 lfo_cutoff lfo_resonance "
       "lfo_level lfo_spread lfo_stereo "
@@ -89,27 +91,31 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
 TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
-    const int version = id == "unison" || id == "detune" ? 4
-                        : id == "sync"                   ? 3
-                        : id.contains("stereo")          ? 2
-                                                         : 1;
+    const int version = id == "retrigger"                  ? 5
+                        : id == "unison" || id == "detune" ? 4
+                        : id == "sync"                     ? 3
+                        : id.contains("stereo")            ? 2
+                                                           : 1;
     EXPECT_EQ(parameter->getVersionHint(), version) << id;
   }
 }
 
-TEST_F(ProcessorTest, WithoutUnisonAnOlderSessionOpensAsItSounded) {
+TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   juce::MemoryBlock saved;
   plugin->getStateInformation(saved);
   const auto xml =
       juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
-  auto* const unison = xml->getChildByAttribute("id", "unison");
-  ASSERT_NE(unison, nullptr);
-  xml->removeChildElement(unison, true);
-  Parameter("unison").setValueNotifyingHost(1.0f);
-  EXPECT_EQ(Parameter("unison").getCurrentValueAsText(), "7");
+  for (const char* id : {"unison", "retrigger"}) {
+    auto* const later = xml->getChildByAttribute("id", id);
+    ASSERT_NE(later, nullptr) << id;
+    xml->removeChildElement(later, true);
+    Parameter(id).setValueNotifyingHost(1.0f);
+    EXPECT_NE(Parameter(id).getCurrentValueAsText(), "Off") << id;
+  }
   juce::AudioProcessor::copyXmlToBinary(*xml, saved);
   plugin->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-  EXPECT_EQ(Parameter("unison").getCurrentValueAsText(), "Off");
+  for (const char* id : {"unison", "retrigger"})
+    EXPECT_EQ(Parameter(id).getCurrentValueAsText(), "Off") << id;
 }
 
 TEST_F(ProcessorTest, AChordIsWideAndMonoStillHasAllOfIt) {
@@ -187,6 +193,15 @@ TEST_F(SoundsTest, EachPlaysAChordAtASensibleLevel) {
       EXPECT_GT(peak, 0.15f) << sound.name << side;
       EXPECT_LT(peak, 0.9f) << sound.name << side;
     }
+  }
+}
+
+// A run of them on one key has the same attack each time.
+TEST_F(SoundsTest, OnlyAPluckRetriggers) {
+  for (const auto& sound : FactorySounds()) {
+    LoadSound(sound.name);
+    EXPECT_EQ(PatchReader(state).Read().retrigger, juce::String(sound.name).contains("Pluck"))
+        << sound.name;
   }
 }
 

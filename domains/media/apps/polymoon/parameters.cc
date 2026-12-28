@@ -63,6 +63,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Float(id::kSpread, "Spread", kShareRange, initial.spread, audio::kPercent),
       audio::Float(id::kStereo, "Stereo", kShareRange, initial.stereo, audio::kPercent, 2),
       audio::Float(id::kVelocity, "Velocity", kShareRange, initial.velocity, audio::kPercent),
+      audio::Choice(id::kRetrigger, "Retrigger", {"Off", "On"}, initial.retrigger, 5),
   };
   const auto add = [&](const juce::String& name, const Contour& contour, const char* attack,
                        const char* decay, const char* sustain, const char* release) {
@@ -90,6 +91,7 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
       filter_slope_(state.getRawParameterValue(id::kFilterSlope)),
       shape_(state.getRawParameterValue(id::kShape)),
       sync_(state.getRawParameterValue(id::kSync)),
+      retrigger_(state.getRawParameterValue(id::kRetrigger)),
       level_(state.getRawParameterValue(id::kLevel)),
       controls_{{{state.getRawParameterValue(id::kFirstLevel), &Patch::first_level},
                  {state.getRawParameterValue(id::kInterval), &Patch::interval_semitones},
@@ -126,6 +128,7 @@ Patch PatchReader::Read() const {
   patch.filter_slope = static_cast<FilterSlope>(choice(filter_slope_));
   patch.lfo_shape = static_cast<LfoShape>(choice(shape_));
   patch.lfo_sync = choice(sync_);
+  patch.retrigger = choice(retrigger_) == 1;
   patch.level = juce::Decibels::decibelsToGain(level_->load(), audio::kSilentDb);
   for (const auto& [value, control] : controls_) patch.*control = value->load();
   for (const auto& [value, stage] : loudness_) patch.loudness.*stage = value->load();

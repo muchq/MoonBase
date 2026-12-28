@@ -46,12 +46,14 @@ class Voice {
   void Start(int note, float velocity, float from, float place);
   void Release();
   void Silence();
+  // Silences it, but fades what it played under its next note.
+  void Drop();
   Frame Next(const Patch& patch, const Controls& controls, float lfo, float bend_semitones,
              float sample_rate, float smoothing);
 
   int note() const { return note_; }
   bool held() const { return held_; }
-  bool idle() const { return loudness_.idle(); }
+  bool idle() const { return loudness_.idle() && fading_ <= 0.0f; }
 
  private:
   int note_ = 0;
@@ -68,6 +70,8 @@ class Voice {
   audio::DrivePair drive_;
   audio::Envelope loudness_;
   audio::Envelope second_envelope_;
+  Frame last_, tail_;    // What it played last, and just before a Drop.
+  float fading_ = 0.0f;  // How much of the tail is left, 1 down to 0.
 };
 
 class Synth {
@@ -75,7 +79,10 @@ class Synth {
   static constexpr int kVoices = 8;
 
   void Prepare(float sample_rate);
-  void NoteOn(int note, float velocity) { voices_.NoteOn(note, velocity); }
+  // With `retrigger`, starts as if from silence, whatever still sounds.
+  void NoteOn(int note, float velocity, bool retrigger = false) {
+    retrigger ? voices_.Retrigger(note, velocity) : voices_.NoteOn(note, velocity);
+  }
   void NoteOff(int note) { voices_.NoteOff(note); }
   void ReleaseAll() { voices_.ReleaseAll(); }
   void Silence();

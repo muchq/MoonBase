@@ -202,6 +202,99 @@ TEST_F(SynthTest, AskingForTheSameNoteAgainUsesItsOwnVoice) {
   EXPECT_EQ(Sounding(), 1);
 }
 
+class RetriggerTest : public SynthTest {
+ protected:
+  RetriggerTest() {
+    patch.wave = patch.second_wave = Wave::kSaw;
+    patch.interval_semitones = 0.1f;
+    patch.second_level = 0.7f;
+    patch.unison = 3;
+    patch.cutoff_hz = 300.0f;
+    patch.resonance = 0.5f;
+    patch.drive_db = 12.0f;
+    patch.second_envelope.cutoff_octaves = 3.0f;
+    patch.second.sustain = 0.0f;
+    patch.loudness.release_s = 0.5f;
+  }
+  std::vector<float> Strike(bool retrigger = true, float velocity = 1.0f) {
+    synth.NoteOn(45, velocity, retrigger);
+    return Render(patch, 0.05f);
+  }
+
+  static constexpr size_t kGone = 100;  // Just over 2 ms.
+  Patch patch = plain;
+};
+
+TEST_F(RetriggerTest, AKeyStruckAgainStartsAsIfFromSilence) {
+  const auto first = Strike();
+  for (bool on : {true, false}) {
+    for (float gap : {0.0f, 0.003f, 0.1f}) {
+      synth.Silence();
+      Render(patch, 0.01f);
+      synth.NoteOn(45, 0.5f);  // Softer, so that its loudness could linger too.
+      Render(patch, 0.0637f);
+      synth.NoteOff(45);
+      Render(patch, gap);
+      const auto again = Strike(on);
+      float apart = 0.0f;
+      for (size_t i = kGone; i < first.size(); ++i)
+        apart = std::max(apart, std::abs(again[i] - first[i]));
+      if (on) {
+        EXPECT_EQ(apart, 0.0f) << gap;
+      } else {
+        EXPECT_GT(apart, 0.02f) << gap;
+      }
+    }
+  }
+}
+
+TEST_F(RetriggerTest, CuttingANoteShortDoesNotClick) {
+  patch = plain;  // Dull, so that a click would stand out.
+  patch.loudness.attack_s = 0.01f;
+  auto out = Strike();
+  const float usual = LargestStep(out);
+  for (int i = 0; i < 40; ++i) {
+    synth.NoteOn(45, 1.0f, true);
+    const auto more = Render(patch, 0.0213f);
+    out.insert(out.end(), more.begin(), more.end());
+  }
+  EXPECT_LT(LargestStep(out), usual + 0.005f);
+}
+
+TEST_F(RetriggerTest, ANoteTooShortToSoundStillLetsTheLastOneFade) {
+  patch = plain;
+  patch.level = 1.0f;
+  for (size_t held : {0, 48}) {
+    synth.Silence();
+    patch.loudness.attack_s = 0.001f;
+    auto out = Strike();
+    // Cut it off where it is loud, which it is somewhere in each cycle.
+    for (int i = 0; i < 1000 && std::abs(out.back()) < 0.1f; ++i)
+      out.push_back(synth.Next(patch).left);
+    ASSERT_GE(std::abs(out.back()), 0.1f);
+    patch.loudness.attack_s = 3.0f;  // So slow that the short note is still silent when let go.
+    synth.NoteOn(45, 1.0f, true);
+    std::vector<float> tail{out.back()};
+    for (size_t i = 0; i < kGone; ++i) {
+      if (i == held) synth.NoteOff(45);
+      tail.push_back(synth.Next(patch).left);
+    }
+    EXPECT_LT(LargestStep(tail), 0.01f) << held;
+    EXPECT_LT(std::abs(tail.back()), 1e-3f) << held;
+    Render(patch, 0.05f);
+    EXPECT_EQ(Sounding(), 0) << held;
+  }
+}
+
+TEST_F(RetriggerTest, SilenceCutsTheFadeToo) {
+  Strike();
+  synth.NoteOn(45, 1.0f, true);
+  synth.Silence();
+  EXPECT_EQ(synth.Next(patch).left, 0.0f);
+  synth.NoteOn(45, 1.0f, true);  // Nor does it come back under the next.
+  EXPECT_LT(std::abs(synth.Next(patch).left), 0.01f);
+}
+
 TEST_F(SynthTest, EachNoteHasEnvelopesOfItsOwn) {
   Patch pluck = plain;
   pluck.loudness.decay_s = 0.1f;

@@ -10,6 +10,8 @@ using audio::Approach;
 
 // Leaves room for a chord: four notes together reach about full level.
 constexpr float kHeadroom = 0.4f;
+// Seconds for a dropped note to go, too few to hear it as part of the next.
+constexpr float kFade = 0.002f;
 
 audio::Envelope::Settings Settings(const Contour& contour) {
   return {contour.attack_s, contour.decay_s, contour.sustain, contour.release_s};
@@ -50,7 +52,7 @@ void Controls::Follow(const Patch& patch, float coefficient) {
 }
 
 void Voice::Start(int note, float velocity, float from, float place) {
-  if (idle()) {
+  if (loudness_.idle()) {
     first_.Reset();
     second_.Reset(true);
     first_filter_.Reset();
@@ -78,6 +80,15 @@ void Voice::Release() {
 void Voice::Silence() {
   held_ = false;
   loudness_.Reset();
+  last_ = {};
+  fading_ = 0.0f;
+}
+
+void Voice::Drop() {
+  const Frame last = last_;
+  Silence();
+  last_ = tail_ = last;
+  fading_ = 1.0f;
 }
 
 Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float bend_semitones,
@@ -134,7 +145,10 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
   // This also bounds the resonant peak, which can reach 20 dB.
   const auto [low, high] = drive_.Next({first, second}, together, now.drive_gain, sample_rate);
   const float loud = loudness * gain;
-  return {(low * a.left + high * b.left) * loud, (low * a.right + high * b.right) * loud};
+  last_ = {(low * a.left + high * b.left) * loud + fading_ * tail_.left,
+           (low * a.right + high * b.right) * loud + fading_ * tail_.right};
+  fading_ = std::max(fading_ - 1.0f / (kFade * sample_rate), 0.0f);
+  return last_;
 }
 
 void Synth::Prepare(float sample_rate) {
