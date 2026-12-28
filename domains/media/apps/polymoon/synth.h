@@ -13,6 +13,7 @@
 #include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/dsp/stereo.h"
 #include "domains/media/libs/audio/dsp/unison.h"
+#include "domains/media/libs/audio/dsp/voices.h"
 #include "domains/media/libs/audio/routing/routing.h"
 
 // The synth engine. No JUCE, no allocation and no locks, so any of it can run on
@@ -74,11 +75,9 @@ class Synth {
   static constexpr int kVoices = 8;
 
   void Prepare(float sample_rate);
-  // With every voice busy it takes over the one released longest ago, or else the
-  // one held longest.
-  void NoteOn(int note, float velocity);
-  void NoteOff(int note);
-  void ReleaseAll();
+  void NoteOn(int note, float velocity) { voices_.NoteOn(note, velocity); }
+  void NoteOff(int note) { voices_.NoteOff(note); }
+  void ReleaseAll() { voices_.ReleaseAll(); }
   void Silence();
   void Bend(float semitones) { bend_semitones_ = semitones; }
   // Call as each block starts, for an LFO that keeps to the song.
@@ -90,18 +89,10 @@ class Synth {
   // Where the LFO is in its cycle, 0..1. It runs whether or not a note plays.
   float lfo_phase() const { return lfo_.phase(); }
   // A bit for each voice that sounds.
-  std::uint32_t sounding() const;
+  std::uint32_t sounding() const { return voices_.sounding(); }
 
  private:
-  struct Slot {
-    Voice voice;
-    std::uint64_t since = 0;  // Counts strikes and releases, to tell which came first.
-    size_t place = 0;         // In kPlaces.
-  };
-
-  std::array<Slot, kVoices> slots_;
-  std::uint64_t events_ = 0;
-  int last_ = -1;  // The last note struck, to glide from.
+  audio::Voices<Voice, kVoices> voices_;
   float bend_semitones_ = 0.0f;
   float sample_rate_ = 44100.0f;
   float smoothing_ = 1.0f;

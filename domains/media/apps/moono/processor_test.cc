@@ -309,7 +309,7 @@ TEST_F(ProcessorTest, ValuesReadInTheirUnits) {
   };
   EXPECT_EQ(reads("wave", 1), "Pulse");
   EXPECT_EQ(reads("sub_shape", 0), "Square");
-  EXPECT_EQ(reads("shape", 4), "Sample & Hold");
+  EXPECT_EQ(reads("shape", 4), "S & H");
   EXPECT_EQ(reads("sync", 11), "1/8");
   for (int i = 0; i < 4; ++i)
     EXPECT_EQ(reads("filter_type", static_cast<float>(i)),
