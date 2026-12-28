@@ -757,6 +757,46 @@ TEST_F(OneVoiceTest, AVoiceThatWasCutStartsWhole) {
   EXPECT_EQ(strike(), first);
 }
 
+TEST_F(OneVoiceTest, AChordHoldsFromBlockToBlock) {
+  Use(VoiceMode::kPoly);
+  for (int note : {60, 64, 67}) synth.NoteOn(note, 1.0f);
+  Use(VoiceMode::kPoly);
+  Render(patch, 0.3f);
+  EXPECT_EQ(Sounding(), 3);
+}
+
+// Or the next note would go back to one of them.
+TEST_F(OneVoiceTest, StoppingForgetsTheKeysThatWereDown) {
+  for (const auto stop : {&Synth::ReleaseAll, &Synth::Silence}) {
+    synth.NoteOn(48, 1.0f);
+    (synth.*stop)();
+    synth.NoteOn(60, 1.0f);
+    synth.NoteOff(60);
+    Render(patch, 0.3f);
+    EXPECT_EQ(Sounding(), 0);
+  }
+}
+
+TEST_F(OneVoiceTest, ALegatoSlideKeepsItsVelocity) {
+  patch.operators[0].contour.sustain = 1.0f;
+  Use(VoiceMode::kLegato);
+  Settle(60);
+  const float before = Peak(Render(patch, 0.1f));
+  synth.NoteOn(62, 0.1f);
+  Render(patch, 0.2f);
+  EXPECT_NEAR(Peak(Render(patch, 0.1f)), before, 0.02f * before);
+}
+
+TEST_F(OneVoiceTest, ATailKeepsItsPitchWhenAKeyWithNoVoiceIsLetGo) {
+  Use(VoiceMode::kPoly);
+  constexpr int kLast = 49 + Synth::kVoices;  // Two too many.
+  for (int note = 48; note <= kLast; ++note) synth.NoteOn(note, 1.0f);
+  for (int note = 50; note <= kLast; ++note) synth.NoteOff(note);
+  Use(VoiceMode::kMono);
+  synth.NoteOff(49);
+  EXPECT_EQ(synth.newest().note(), kLast);
+}
+
 TEST_F(OneVoiceTest, NothingClicks) {
   patch.operators[0].contour.sustain = 1.0f;
   patch.glide_s = 0.03f;

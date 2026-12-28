@@ -109,6 +109,16 @@ TEST_F(ProcessorTest, ParameterIdsAndChoicesAreStable) {
             "run_2: Free|Note|Once");
 }
 
+TEST_F(ParametersTest, EachVoiceModeIsReadAsItIsNamed) {
+  auto& mode = *state.getParameter("voice_mode");
+  for (const auto& [name, expected] : {std::pair("Poly", VoiceMode::kPoly),
+                                       {"Mono", VoiceMode::kMono},
+                                       {"Legato", VoiceMode::kLegato}}) {
+    mode.setValueNotifyingHost(mode.getValueForText(name));
+    EXPECT_EQ(reader.Read().voice_mode, expected) << name;
+  }
+}
+
 TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();

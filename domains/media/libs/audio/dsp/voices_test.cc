@@ -116,6 +116,9 @@ TEST_F(VoicesTest, OneAtATimeGlidesFromTheLastEvenAfterItEnds) {
   voices.Each([](Fake& voice) { voice.Silence(); });
   voices.Solo(64, 0.5f, true);
   EXPECT_EQ(voices.newest().from_, 62.0f);
+  voices.Each([](Fake& voice) { voice.Silence(); });
+  voices.Solo(66, 0.5f, true);
+  EXPECT_EQ(voices.newest().from_, 64.0f);
 }
 
 TEST_F(VoicesTest, KeepingOneReleasesTheRestAndMakesItTheNewest) {
@@ -126,6 +129,38 @@ TEST_F(VoicesTest, KeepingOneReleasesTheRestAndMakesItTheNewest) {
   int held = 0;
   voices.Each([&](const Fake& voice) { held += voice.held(); });
   EXPECT_EQ(held, 1);
+}
+
+TEST_F(VoicesTest, KeepingOnePassesOverTheSameNoteStillRinging) {
+  Strike({60});
+  voices.NoteOff(60);
+  Strike({64});
+  voices.Move(60);
+  voices.Keep(60);
+  EXPECT_TRUE(voices.newest().held());
+}
+
+TEST_F(VoicesTest, TheOneKeptHasTheMiddleSoTheNextGoesToItsSide) {
+  Strike({60, 62});
+  voices.Keep(62);
+  Strike({64});
+  EXPECT_LT(voices.newest().place_, 0.0f);
+}
+
+TEST_F(VoicesTest, OnesLetGoForTheKeptCountAsReleasedThen) {
+  Strike({60, 62, 64});
+  voices.NoteOff(62);
+  voices.Keep(64);
+  Strike({70});
+  EXPECT_EQ(Notes(), (std::vector{60, 64, 70}));
+}
+
+TEST_F(VoicesTest, ANoteComesFromWhereTheLastOneMoved) {
+  Strike({60});
+  voices.Move(65);
+  voices.NoteOff(65);
+  Strike({70});
+  EXPECT_EQ(voices.newest().from_, 65.0f);
 }
 
 TEST_F(VoicesTest, OfTwoWithTheSameNoteItKeepsOne) {
