@@ -239,6 +239,33 @@ TEST_F(SynthTest, EveryNoteFollowsTheOneLfo) {
   EXPECT_GT(Loudness(patch, 53), kAudible);
 }
 
+TEST_F(SynthTest, ANoteOnTheBeatSoundsTheSameOverAnother) {
+  Patch patch = plain;
+  patch.wave = Wave::kSaw;
+  patch.cutoff_hz = 500.0f;
+  patch.lfo.cutoff_octaves = 4.0f;
+  patch.lfo_sync = 8;  // A quarter.
+  for (auto shape : {audio::LfoShape::kTriangle, audio::LfoShape::kSquare, audio::LfoShape::kSawUp,
+                     audio::LfoShape::kSawDown, audio::LfoShape::kRandom}) {
+    patch.lfo_shape = shape;
+    const auto beat = [&](bool over_another) {
+      synth = {};
+      synth.Prepare(kRate);
+      synth.Follow({.bpm = 120.0, .position = 0.5}, patch.lfo_sync);
+      if (over_another) synth.NoteOn(72, 0.0f);  // Unheard.
+      Render(patch, 0.25f);
+      synth.Follow({.bpm = 120.0, .position = 1.0}, patch.lfo_sync);
+      synth.NoteOn(36, 1.0f);
+      return Render(patch, 0.1f);
+    };
+    const auto alone = beat(false);
+    const auto over = beat(true);
+    ASSERT_GT(Peak(alone), kAudible);
+    for (size_t i = 0; i < alone.size(); ++i)
+      ASSERT_NEAR(alone[i], over[i], 0.002f) << static_cast<int>(shape) << " " << i;
+  }
+}
+
 TEST_F(SynthTest, TheSecondOscillatorPlaysAtItsIntervalAndLevel) {
   Patch patch = plain;
   patch.interval_semitones = 7.0f;
