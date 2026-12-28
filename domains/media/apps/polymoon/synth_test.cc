@@ -286,6 +286,20 @@ TEST_F(RetriggerTest, ANoteTooShortToSoundStillLetsTheLastOneFade) {
   }
 }
 
+TEST_F(RetriggerTest, TheFadeIsOnBothSidesHoweverManyStrikesCutIt) {
+  patch = plain;
+  patch.level = 1.0f;
+  Strike();
+  patch.loudness.attack_s = 3.0f;  // So the next is silent, and all there is to hear is the fade.
+  Frame before = synth.Next(patch);
+  for (int i = 0; i < 1000 && std::abs(before.right) < 0.1f; ++i) before = synth.Next(patch);
+  ASSERT_GE(std::abs(before.right), 0.1f);
+  for (int i = 0; i < 2; ++i) synth.NoteOn(45, 1.0f, true);  // Both in one sample.
+  const Frame after = synth.Next(patch);
+  EXPECT_NEAR(after.left, before.left, 0.01f);
+  EXPECT_NEAR(after.right, before.right, 0.01f);
+}
+
 TEST_F(RetriggerTest, SilenceCutsTheFadeToo) {
   Strike();
   synth.NoteOn(45, 1.0f, true);

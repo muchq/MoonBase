@@ -118,6 +118,22 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
     EXPECT_EQ(Parameter(id).getCurrentValueAsText(), "Off") << id;
 }
 
+TEST_F(ProcessorTest, WithRetriggerAKeyStruckAgainSoundsTheSame) {
+  const auto twice = [&](bool on) {
+    Parameter("retrigger").setValueNotifyingHost(on ? 1.0f : 0.0f);
+    plugin->reset();
+    const auto first = Render(2400, At(0, Note(45)));
+    Render(480, At(0, juce::MidiMessage::noteOff(1, 45)));
+    const auto again = Render(2400, At(0, Note(45)));
+    float apart = 0.0f;
+    for (int i = 100; i < 2400; ++i)  // Once the last has gone.
+      apart = std::max(apart, std::abs(again.getSample(0, i) - first.getSample(0, i)));
+    return apart;
+  };
+  EXPECT_LT(twice(true), 1e-4f);
+  EXPECT_GT(twice(false), 0.02f);
+}
+
 TEST_F(ProcessorTest, AChordIsWideAndMonoStillHasAllOfIt) {
   const auto stereo = Render(kRate, Chord());
   float apart = 0.0f;
