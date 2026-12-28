@@ -87,7 +87,10 @@ void Editor::resized() {
   window_->setBounds(kMargin, kWindowTop, getWidth() - 2 * kMargin, window_height_);
   hint_.setBounds(
       getLocalBounds().withTrimmedBottom(kGrid).removeFromBottom(kTextRow).reduced(kMargin, 0));
-  look::Backdrop::Layout layout{getLocalBounds(), window_->getBounds(), {}, presets_.getBounds()};
+  look::Backdrop::Layout layout{getLocalBounds(),
+                                window_->getBounds(),
+                                {},
+                                presets_.getBounds().getUnion(brand_.getBounds())};
   for (const auto& row : rows_)
     for (const auto& section : row) layout.cards.push_back(section->getBounds());
   panel_ = backdrop_.Panel(layout);

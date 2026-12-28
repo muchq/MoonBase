@@ -421,6 +421,16 @@ TEST_F(SceneTest, TheFilterIsDrawnOnlyWhenItIsOn) {
   EXPECT_FALSE(Same(Picture(scene), on));
 }
 
+TEST_F(EditorTest, StripesFillTheRightOfThePresetsAndStayClearOfTheName) {
+  const auto picture = Picture(*editor);
+  const auto stripes = [&](juce::Rectangle<int> area) {
+    return Pixels(picture.getClippedImage(area), juce::Colour(0xffd9a021));
+  };
+  const auto presets = Find("presets").getBounds();
+  EXPECT_GT(stripes(presets.withLeft(presets.getRight()).withRight(editor->getWidth())), 200);
+  EXPECT_EQ(stripes(presets.withLeft(0).withRight(presets.getX())), 0);
+}
+
 // For looking at, and for README.md.
 TEST_F(EditorTest, Pictures) {
   const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");

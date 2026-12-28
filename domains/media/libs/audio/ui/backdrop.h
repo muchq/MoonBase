@@ -28,7 +28,7 @@ class Backdrop {
     juce::Rectangle<int> editor;
     juce::Rectangle<int> window;
     std::vector<juce::Rectangle<int>> cards;
-    juce::Rectangle<int> bar;  // Of presets, over the window.
+    juce::Rectangle<int> bar;  // The name and the presets, over the window.
     bool operator==(const Layout&) const = default;
   };
   const juce::Image& Panel(const Layout& layout);
