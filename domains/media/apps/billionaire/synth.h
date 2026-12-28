@@ -11,6 +11,7 @@
 #include "domains/media/libs/audio/dsp/ladder.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/dsp/notches.h"
+#include "domains/media/libs/audio/dsp/note_stack.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
 #include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/dsp/stereo.h"
@@ -59,6 +60,8 @@ class Voice {
   // where it is, so that taking it over doesn't click. `place` is where full spread
   // puts it, from -1 on the left to 1.
   void Start(int note, float velocity, float from, float place);
+  // Slides to another from where it is, and sounds on.
+  void Move(int note);
   void Release();
   void Silence();
   Frame Next(const Patch& patch, const Controls& controls, const Levels& levels,
@@ -105,19 +108,13 @@ class Synth {
   static constexpr int kVoices = 8;
 
   void Prepare(float sample_rate);
-  void NoteOn(int note, float velocity) {
-    voices_.NoteOn(note, velocity);
-    struck_ = true;
-  }
-  void NoteOff(int note) { voices_.NoteOff(note); }
-  void ReleaseAll() { voices_.ReleaseAll(); }
+  void NoteOn(int note, float velocity);
+  void NoteOff(int note);
+  void ReleaseAll();
   void Silence();
   void Bend(float semitones) { bend_semitones_ = semitones; }
-  // Call as each block starts, for the LFOs that keep to the song.
-  void Follow(const audio::Song& song, const Patch& patch) {
-    for (size_t i = 0; i < lfos_.size(); ++i)
-      lfos_[i].Follow(song, patch.swings[i].sync, patch.swings[i].run);
-  }
+  // Call as each block starts, for the LFOs that keep to the song and for the voice mode.
+  void Follow(const audio::Song& song, const Patch& patch);
 
   // The next sample, always within +/- 1 on each side.
   Frame Next(const Patch& patch);
@@ -129,6 +126,8 @@ class Synth {
 
  private:
   audio::Voices<Voice, kVoices> voices_;
+  audio::NoteStack keys_;
+  VoiceMode mode_ = VoiceMode::kPoly;
   float bend_semitones_ = 0.0f;
   float sample_rate_ = 44100.0f;
   float smoothing_ = 1.0f;

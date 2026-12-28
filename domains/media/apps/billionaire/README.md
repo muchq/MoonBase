@@ -35,6 +35,10 @@ push the phase of another, which gives that one overtones.
 - **Clean Sub** sends operator 1 round the filter and the distortion, straight down the
   middle, for a bass whose bottom holds while the rest moves. The rest loses its lows to
   make way. It does nothing when operator 1 is all there is to hear.
+- **Voice Mode** is Poly for up to eight notes. The others have one, which goes back to
+  the last key still down when you let go of a newer one. In Mono every key starts the
+  sound again. In Legato one pressed while another is down doesn't, and only those
+  glide, so a bass line slides where its notes overlap.
 - **Spread** and **Glide** are [Polymoon's](../polymoon/README.md#sound).
 
 Deep modulation of a high note would reach past what the sample rate can hold and fold

@@ -133,6 +133,11 @@ void Voice::Start(int note, float velocity, float from, float place) {
   for (Playing& op : operators_) op.envelope.Gate(true);
 }
 
+void Voice::Move(int note) {
+  glide_ += static_cast<float>(note_ - note);
+  note_ = note;
+}
+
 void Voice::Release() {
   held_ = false;
   for (Playing& op : operators_) op.envelope.Gate(false);
@@ -309,7 +314,46 @@ void Synth::Prepare(float sample_rate) {
   Silence();
 }
 
+void Synth::NoteOn(int note, float velocity) {
+  keys_.Release(note);
+  const bool tied = mode_ == VoiceMode::kLegato && !keys_.empty() && newest().held();
+  keys_.Press(note);
+  if (tied) {
+    voices_.Move(note);
+    return;
+  }
+  if (mode_ == VoiceMode::kPoly) {
+    voices_.NoteOn(note, velocity);
+  } else {
+    voices_.Solo(note, velocity, mode_ == VoiceMode::kMono);
+  }
+  struck_ = true;
+}
+
+void Synth::NoteOff(int note) {
+  keys_.Release(note);
+  if (mode_ != VoiceMode::kPoly && !keys_.empty() && newest().held()) {
+    voices_.Move(keys_.top());
+  } else {
+    voices_.NoteOff(note);
+  }
+}
+
+void Synth::ReleaseAll() {
+  keys_.Clear();
+  voices_.ReleaseAll();
+}
+
+void Synth::Follow(const audio::Song& song, const Patch& patch) {
+  for (size_t i = 0; i < lfos_.size(); ++i)
+    lfos_[i].Follow(song, patch.swings[i].sync, patch.swings[i].run);
+  if (mode_ == VoiceMode::kPoly && patch.voices != mode_ && !keys_.empty())
+    voices_.Keep(keys_.top());
+  mode_ = patch.voices;
+}
+
 void Synth::Silence() {
+  keys_.Clear();
   voices_.Silence();
   quiet_ = true;
 }

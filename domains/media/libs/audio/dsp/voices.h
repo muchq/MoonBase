@@ -42,6 +42,35 @@ class Voices {
     newest_ = static_cast<size_t>(&slot - slots_.data());
   }
 
+  // For a synth with one note at a time, which these keep to the newest voice. They need
+  //   void Move(int note);  // Slides there from where it is, without starting again.
+  void Solo(int note, float velocity, bool glides) {
+    Slot& slot = slots_[newest_];
+    if (glides && !slot.voice.idle()) slot.voice.Move(note);
+    slot.place = 0;
+    slot.voice.Start(note, velocity, static_cast<float>(glides && last_ >= 0 ? last_ : note),
+                     kPlaces[slot.place]);
+    slot.since = ++events_;
+    last_ = note;
+  }
+  void Move(int note) {
+    slots_[newest_].voice.Move(note);
+    last_ = note;
+  }
+  // Releases every other, and makes it the newest.
+  void Keep(int note) {
+    for (size_t i = 0; i < kCount; ++i) {
+      Slot& slot = slots_[i];
+      if (!slot.voice.held()) continue;
+      if (slot.voice.note() == note) {
+        newest_ = i;
+      } else {
+        slot.voice.Release();
+        slot.since = ++events_;
+      }
+    }
+  }
+
   void NoteOff(int note) {
     for (Slot& slot : slots_) {
       if (!slot.voice.held() || slot.voice.note() != note) continue;

@@ -87,11 +87,13 @@ class Editor final : private HoldsArt, public audio::Editor {
                            {.on_pick = [this](size_t i) { Edit(i); },
                             .on_hint = [this](const juce::String& text) { Hint(text); }})),
         filter_(*state.getParameter(id::kFilterType),
-                [this](float type) {
+                [this, &state](float type) {
+                  Spreads(state);
                   for (const char* id : {id::kCutoff, id::kResonance, id::kDrive, id::kKeyTrack})
                     KnobFor(id).SetUnused(juce::roundToInt(type) == 0 ? "Filter off" : "");
                   slope_->SetUnused(juce::roundToInt(type) == 0 ? "Filter off" : "");
                 }),
+        voices_(*state.getParameter(id::kVoices), [this, &state](float) { Spreads(state); }),
         algorithm_(*state.getParameter(id::kAlgorithm), [this](float choice) {
           const auto& algorithm = kAlgorithms[static_cast<size_t>(juce::roundToInt(choice))];
           clean_sub_->SetUnused(algorithm.has_sub() ? "" : "1 alone");
@@ -120,7 +122,9 @@ class Editor final : private HoldsArt, public audio::Editor {
     };
     // One at each end, for every separator to line up with the row above.
     AddRow(swings(0),
-           Across(2, Titled("Voice", Together(Knobs({id::kTune}), Knobs({id::kGlide}, kNarrow),
+           Across(2, Titled("Voice", Together(Drop(id::kVoices, Dropdown::kWidth,
+                                                   {Words("Poly"), Words("Mono"), Words("Legato")}),
+                                              Knobs({id::kTune}), Knobs({id::kGlide}, kNarrow),
                                               Knobs({id::kLevel, id::kSpread}),
                                               Knobs({id::kVelocity}, kNarrow)))),
            swings(1));
@@ -145,6 +149,17 @@ class Editor final : private HoldsArt, public audio::Editor {
     picked_ = i;
     ShowPage(i);
     scene_->repaint();
+  }
+
+  // A note by itself stays in the middle, and only notches part.
+  void Spreads(const juce::AudioProcessorValueTreeState& state) {
+    // The parameter itself, as what a PatchReader sees follows it later.
+    const auto chosen = [&](const char* id) {
+      return dynamic_cast<const juce::AudioParameterChoice&>(*state.getParameter(id)).getIndex();
+    };
+    const bool alone = chosen(id::kVoices) != static_cast<int>(VoiceMode::kPoly) &&
+                       chosen(id::kFilterType) != static_cast<int>(FilterChoice::kNotches);
+    KnobFor(id::kSpread).SetUnused(alone ? "One note" : "");
   }
 
   // So that one LFO can be taken to any operator.
@@ -182,7 +197,7 @@ class Editor final : private HoldsArt, public audio::Editor {
   const std::unique_ptr<Scene> scene_;
   audio::Control* clean_sub_ = nullptr;
   audio::Control* slope_ = nullptr;
-  juce::ParameterAttachment filter_, algorithm_;
+  juce::ParameterAttachment filter_, voices_, algorithm_;
   std::vector<std::unique_ptr<juce::ParameterAttachment>> distorts_;
 };
 

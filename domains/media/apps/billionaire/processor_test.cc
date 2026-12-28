@@ -77,7 +77,7 @@ TEST_F(ProcessorTest, ParameterIdsAndChoicesAreStable) {
       "wave_1 ratio_1 fine_1 level_1 attack_1 decay_1 sustain_1 release_1 wave_2 ratio_2 fine_2 "
       "level_2 attack_2 decay_2 sustain_2 release_2 wave_3 ratio_3 fine_3 level_3 attack_3 "
       "decay_3 sustain_3 release_3 wave_4 ratio_4 fine_4 level_4 attack_4 decay_4 sustain_4 "
-      "release_4 algorithm feedback tune glide velocity filter_type filter_slope cutoff "
+      "release_4 algorithm feedback tune voices glide velocity filter_type filter_slope cutoff "
       "resonance filter_drive filter_key_track distortion tone clean_sub level spread shape "
       "sync rate run shape_2 sync_2 rate_2 run_2 lfo_tune lfo_ratio_1 lfo_fine_1 lfo_level_1 "
       "lfo_ratio_2 lfo_fine_2 lfo_level_2 lfo_ratio_3 lfo_fine_3 lfo_level_3 lfo_ratio_4 "
@@ -93,6 +93,7 @@ TEST_F(ProcessorTest, ParameterIdsAndChoicesAreStable) {
             "wave_4: Sine|Half|Triangle|Saw|Square\n"
             "algorithm: 4>3>2>1|3+4>2>1|3>2>1, 4>1|4>3>1, 2>1|2>1, 4>3|4>1+2+3|4>3, 2, 1|4, 3, 2, "
             "1|4>3>2, 1\n"
+            "voices: Poly|Mono|Legato\n"
             "filter_type: Off|Low-pass|High-pass|Band-pass|Notches\n"
             "filter_slope: 12 dB/oct|24 dB/oct\n"
             "clean_sub: Off|On\n"
@@ -275,6 +276,21 @@ TEST_F(SoundsTest, ABassKeepsMovingOverASubThatHolds) {
                    };
                    EXPECT_LT(spread(subs), 1.6f);  // 4 dB.
                    EXPECT_GT(spread(brightness), 1.5f);
+                 }),
+            8);
+}
+
+// Two subs at once beat against each other, and take twice the room.
+TEST_F(SoundsTest, ABassPlaysOneNoteAtATime) {
+  EXPECT_EQ(Each("Bass",
+                 [&] {
+                   auto notes = At(0, Note(33));
+                   notes.addEvent(Note(40), kRate / 4);
+                   const auto audio = Render(kRate, notes);
+                   const float* const from = audio.getReadPointer(0) + kRate / 2;
+                   const std::vector<float> now(from, from + kRate / 2);
+                   EXPECT_LT(audio::testing::Tone(now, 55.0f, kRate),
+                             0.05f * audio::testing::Tone(now, 82.407f, kRate));
                  }),
             8);
 }

@@ -517,6 +517,181 @@ TEST_F(SynthTest, StrikingANoteAgainCarriesOnItsGlide) {
   EXPECT_LT(after, 3 * before);
 }
 
+class OneVoiceTest : public SynthTest {
+ protected:
+  OneVoiceTest() {
+    patch.operators[0].level = 1.0f;
+    // Falls to a tenth, which tells whether it was struck again.
+    patch.operators[0].contour = {.decay_s = 0.1f, .sustain = 0.1f, .release_s = 0.02f};
+    Use(VoiceMode::kMono);
+  }
+  void Use(VoiceMode mode) {
+    patch.voices = mode;
+    synth.Follow({}, patch);
+  }
+  // A note until it has settled.
+  void Settle(int note) {
+    synth.NoteOn(note, 1.0f);
+    Render(patch, 0.8f);
+  }
+  bool Struck() {
+    Render(patch, 0.01f);
+    return synth.newest().levels()[0] > 0.5f;
+  }
+  // How often it goes round each second, for the next tenth of one.
+  float Pitch() {
+    const auto out = Render(patch, 0.1f);
+    std::vector<float> ups;
+    for (size_t i = 1; i < out.size(); ++i)
+      if (out[i - 1] < 0.0f && out[i] >= 0.0f)
+        ups.push_back(static_cast<float>(i) - out[i] / (out[i] - out[i - 1]));
+    return kRate * static_cast<float>(ups.size() - 1) / (ups.back() - ups.front());
+  }
+
+  Patch patch = plain;
+};
+
+TEST_F(OneVoiceTest, ANewKeyTakesOverAndLettingGoGoesBack) {
+  for (const VoiceMode mode : {VoiceMode::kMono, VoiceMode::kLegato}) {
+    Use(mode);
+    for (int note : {60, 64, 67}) synth.NoteOn(note, 1.0f);
+    Render(patch, 0.05f);
+    EXPECT_EQ(Sounding(), 1);
+    EXPECT_NEAR(Pitch(), Hz(67), 1.0f);
+    synth.NoteOff(64);  // Heard by nobody.
+    EXPECT_NEAR(Pitch(), Hz(67), 1.0f);
+    Render(patch, 0.5f);
+    synth.NoteOff(67);
+    EXPECT_FALSE(Struck());
+    EXPECT_NEAR(Pitch(), Hz(60), 1.0f);
+    synth.NoteOff(60);
+    Render(patch, 0.3f);
+    EXPECT_EQ(Sounding(), 0);
+  }
+}
+
+TEST_F(OneVoiceTest, OnlyLegatoCarriesOnAndOnlyWhileAKeyIsDown) {
+  Settle(48);
+  synth.NoteOn(60, 1.0f);
+  EXPECT_TRUE(Struck());
+  synth.ReleaseAll();
+  Render(patch, 0.3f);
+
+  Use(VoiceMode::kLegato);
+  Settle(48);
+  synth.NoteOn(60, 1.0f);
+  EXPECT_FALSE(Struck());
+  synth.NoteOn(60, 1.0f);  // Again, without its end in between.
+  synth.NoteOff(48);
+  EXPECT_FALSE(Struck());
+  synth.NoteOn(60, 1.0f);  // And now with no other down.
+  EXPECT_TRUE(Struck());
+  synth.NoteOff(60);
+  synth.NoteOn(62, 1.0f);
+  EXPECT_TRUE(Struck());
+}
+
+// A bass slides by overlapping its notes, and the rest of the line doesn't.
+TEST_F(OneVoiceTest, LegatoGlidesOnlyBetweenTiedNotes) {
+  patch.glide_s = 0.4f;
+  const auto starts = [&](VoiceMode mode, bool tied) {
+    synth.Silence();
+    Use(mode);
+    Settle(48);
+    if (!tied) synth.NoteOff(48);
+    synth.NoteOn(60, 1.0f);
+    return Pitch();
+  };
+  EXPECT_LT(starts(VoiceMode::kLegato, true), 0.9f * Hz(60));
+  EXPECT_NEAR(starts(VoiceMode::kLegato, false), Hz(60), 2.0f);
+  EXPECT_LT(starts(VoiceMode::kMono, true), 0.9f * Hz(60));
+  EXPECT_LT(starts(VoiceMode::kMono, false), 0.9f * Hz(60));
+}
+
+TEST_F(OneVoiceTest, AGlideCutShortCarriesOnFromWhereItWas) {
+  patch.glide_s = 2.0f;
+  for (const VoiceMode mode : {VoiceMode::kMono, VoiceMode::kLegato}) {
+    synth.Silence();
+    Use(mode);
+    Settle(48);
+    synth.NoteOn(72, 1.0f);
+    const float before = Pitch();
+    synth.NoteOn(74, 1.0f);
+    const float after = Pitch();
+    EXPECT_GT(after, before);
+    EXPECT_LT(after, 1.6f * before);
+    synth.NoteOff(74);
+    synth.NoteOff(72);
+    const float turned = Pitch();
+    EXPECT_GT(turned, 0.8f * after);
+    EXPECT_LT(Pitch(), turned);  // On its way back.
+  }
+}
+
+TEST_F(OneVoiceTest, OnlyWhatStrikesStartsAnLfoAgain) {
+  patch.lfo_1.level_1 = 1.0f;
+  patch.operators[0].level = 0.0f;
+  patch.operators[0].contour.sustain = 1.0f;
+  patch.swings[0] = {.hz = 2.0f, .shape = LfoShape::kSawDown, .run = LfoRun::kOnce};
+  Settle(48);
+  EXPECT_LT(Peak(Render(patch, 0.05f)), 0.01f);  // It has run out.
+  synth.NoteOn(60, 1.0f);
+  EXPECT_GT(Peak(Render(patch, 0.05f)), 0.03f);
+  synth.ReleaseAll();
+  Render(patch, 0.8f);
+  Use(VoiceMode::kLegato);
+  Settle(48);
+  synth.NoteOn(60, 1.0f);
+  EXPECT_LT(Peak(Render(patch, 0.05f)), 0.01f);
+}
+
+TEST_F(OneVoiceTest, ChangingItUnderAChordKeepsTheNewestNote) {
+  Use(VoiceMode::kPoly);
+  for (int note : {60, 64, 67, 71}) synth.NoteOn(note, 1.0f);
+  synth.NoteOff(71);
+  Render(patch, 0.2f);
+  EXPECT_EQ(Sounding(), 3);
+  Use(VoiceMode::kMono);
+  Render(patch, 0.2f);
+  EXPECT_EQ(Sounding(), 1);
+  EXPECT_NEAR(Pitch(), Hz(67), 1.0f);
+  Use(VoiceMode::kPoly);
+  synth.NoteOn(72, 1.0f);
+  Render(patch, 0.01f);
+  EXPECT_EQ(Sounding(), 2);
+  for (int note : {60, 64, 67, 72}) synth.NoteOff(note);
+  Render(patch, 0.3f);
+  EXPECT_EQ(Sounding(), 0);
+}
+
+// It has no voice to carry on.
+TEST_F(OneVoiceTest, AKeyWhoseVoiceWasTakenDoesNotTieTheNext) {
+  Use(VoiceMode::kPoly);
+  for (int note = 48; note <= 48 + Synth::kVoices; ++note) synth.NoteOn(note, 1.0f);
+  for (int note = 49; note <= 48 + Synth::kVoices; ++note) synth.NoteOff(note);
+  Render(patch, 0.3f);
+  EXPECT_EQ(Sounding(), 0);
+  Use(VoiceMode::kLegato);
+  synth.NoteOn(60, 1.0f);
+  EXPECT_TRUE(Struck());
+}
+
+TEST_F(OneVoiceTest, NothingClicks) {
+  patch.operators[0].contour.sustain = 1.0f;
+  patch.glide_s = 0.03f;
+  for (const VoiceMode mode : {VoiceMode::kMono, VoiceMode::kLegato}) {
+    synth.Silence();
+    Use(mode);
+    Settle(48);
+    synth.NoteOn(60, 1.0f);
+    auto out = Render(patch, 0.1f);
+    const float steady = LargestStep({out.end() - 1200, out.end()});
+    synth.NoteOff(60);
+    for (float sample : Render(patch, 0.1f)) out.push_back(sample);
+    EXPECT_LT(LargestStep(out), 1.2f * steady);
+  }
+}
+
 TEST_F(SynthTest, TakingOverAVoiceDoesNotClick) {
   Patch patch = plain;
   patch.operators[0].level = 1.0f;

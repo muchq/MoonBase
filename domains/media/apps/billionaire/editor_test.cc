@@ -354,6 +354,20 @@ TEST_F(EditorTest, CleanSubGoesGrayWithNothingToKeepItFrom) {
   }
 }
 
+// One note stays in the middle, but its notches part.
+TEST_F(EditorTest, SpreadGoesGrayWithNothingToSpread) {
+  const auto& spread = Find<audio::look::Dial>("spread");
+  EXPECT_TRUE(spread.in_use);
+  Parameter("voices").setValueNotifyingHost(1.0f);
+  EXPECT_FALSE(spread.in_use);
+  Parameter("filter_type").setValueNotifyingHost(1.0f);
+  EXPECT_TRUE(spread.in_use);
+  Parameter("filter_type").setValueNotifyingHost(0.0f);
+  EXPECT_FALSE(spread.in_use);
+  Parameter("voices").setValueNotifyingHost(0.0f);
+  EXPECT_TRUE(spread.in_use);
+}
+
 TEST_F(EditorTest, CardsRunInTheOrderTheSoundDoes) {
   const auto left = [&](const char* id) {
     return editor->getLocalPoint(&Find(id), juce::Point<int>()).x;

@@ -17,6 +17,7 @@ struct Fake {
     held_ = true;
     idle_ = false;
   }
+  void Move(int note) { note_ = note; }
   void Release() { held_ = false; }
   void Silence() {
     held_ = false;
@@ -75,6 +76,28 @@ TEST_F(VoicesTest, StruckAgainANoteUsesItsOwn) {
   Strike({60});
   EXPECT_EQ(Notes(), (std::vector{60, 62}));
   EXPECT_TRUE(voices.newest().held());
+}
+
+TEST_F(VoicesTest, OneAtATimeStaysInTheMiddleWhateverRings) {
+  Strike({60, 62});
+  voices.NoteOff(60);
+  voices.Solo(64, 0.5f, true);
+  EXPECT_EQ(Notes(), (std::vector{60, 64}));
+  EXPECT_EQ(voices.newest().from_, 62.0f);
+  EXPECT_EQ(voices.newest().place_, 0.0f);
+  voices.Move(65);
+  EXPECT_EQ(Notes(), (std::vector{60, 65}));
+  voices.Solo(67, 0.5f, false);
+  EXPECT_EQ(voices.newest().from_, 67.0f);
+}
+
+TEST_F(VoicesTest, KeepingOneReleasesTheRestAndMakesItTheNewest) {
+  Strike({60, 62, 64});
+  voices.Keep(62);
+  EXPECT_EQ(voices.newest().note(), 62);
+  int held = 0;
+  voices.Each([&](const Fake& voice) { held += voice.held(); });
+  EXPECT_EQ(held, 1);
 }
 
 TEST_F(VoicesTest, ANoteComesFromTheLastOneStruckUntilSilence) {

@@ -28,6 +28,7 @@ class PatchReader {
   using Value = const std::atomic<float>*;
 
   Value algorithm_;
+  Value voices_;
   Value filter_;
   Value slope_;
   Value clean_sub_;
