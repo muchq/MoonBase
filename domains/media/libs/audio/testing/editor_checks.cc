@@ -304,6 +304,7 @@ TEST_F(SheetTest, ASlowPosterHoldsUpNothing) {
                       drawn = true;
                     }};
   About about(*plugin, look::Backdrop(Theme()), slow, [] {}, [](const auto&) {});
+  about.setLookAndFeel(&editor->getLookAndFeel());
   about.setSize(editor->getWidth(), editor->getHeight());
   about.timerCallback();
   about.timerCallback();
