@@ -135,6 +135,7 @@ TEST_P(ThemeTest, NoTwoPlanetsLookAlike) {
     }
     seen.push_back(mean);
   }
+  if (&theme != &look::kDay) EXPECT_GE(seen.size(), 5u);
 }
 
 TEST_F(LookTest, TextIsTheBundledTypeface) {

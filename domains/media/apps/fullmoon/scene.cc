@@ -36,13 +36,13 @@ class Scene final : public juce::Component, private juce::Timer {
   void mouseDown(const juce::MouseEvent& event) override {
     held_ = Under(event.getMouseDownPosition());
     if (!held_) return;
-    from_ = reader_.Read().operators[*held_].level;
+    from_ = reader_.Read().operators[*held_].level + event.position.y / kTravel;
     levels_[*held_]->beginGesture();
   }
   void mouseDrag(const juce::MouseEvent& event) override {
     if (!held_) return;
-    const float up = static_cast<float>(-event.getDistanceFromDragStartY());
-    levels_[*held_]->setValueAsPartOfGesture(std::clamp(from_ + up / kTravel, 0.0f, 1.0f));
+    levels_[*held_]->setValueAsPartOfGesture(
+        std::clamp(from_ - event.position.y / kTravel, 0.0f, 1.0f));
   }
   void mouseUp(const juce::MouseEvent&) override {
     if (held_) levels_[*held_]->endGesture();
@@ -162,7 +162,7 @@ class Scene final : public juce::Component, private juce::Timer {
   const audio::Moonlight& art_;
   std::vector<std::unique_ptr<juce::ParameterAttachment>> levels_;
   std::optional<size_t> held_;
-  float from_ = 0.0f;  // Its level when it was taken hold of.
+  float from_ = 0.0f;  // The level it would have at the top.
   // What the timer last saw.
   Patch seen_ = reader_.Read();
   std::array<float, kOperators> seen_light_{};

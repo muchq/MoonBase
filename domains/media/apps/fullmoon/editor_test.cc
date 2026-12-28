@@ -66,12 +66,9 @@ TEST_F(SceneTest, DraggingAMoonSetsItsLevelAndTheSkyIsLeftAlone) {
   ASSERT_TRUE(scene.hitTest(juce::roundToInt(first.x), juce::roundToInt(first.y)));
   EXPECT_EQ(Value("level_1"), 1.0f);
   const float others = Value("level_2");
-  const auto end = Mouse(scene, first.translated(0.0f, 80.0f)).withNewPosition(first);
+  const auto end = Mouse(scene, first.translated(0.0f, 80.0f));
   scene.mouseDown(Mouse(scene, first));
-  const auto now = juce::Time::getCurrentTime();
-  scene.mouseDrag({juce::Desktop::getInstance().getMainMouseSource(), first.translated(0.0f, 80.0f),
-                   juce::ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &scene,
-                   &scene, now, first, now, 1, true});
+  scene.mouseDrag(end);
   scene.mouseUp(end);
   EXPECT_NEAR(Value("level_1"), 0.5f, 0.01f);
   EXPECT_EQ(Value("level_2"), others);
