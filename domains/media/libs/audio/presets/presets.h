@@ -3,8 +3,11 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <cstdint>
 #include <memory>
 #include <vector>
+
+#include "domains/media/libs/audio/presets/randomize.h"
 
 namespace audio {
 
@@ -43,7 +46,7 @@ class Presets {
   // A new instance without a preset of its own opens with the first of `factory`,
   // which should be the defaults.
   Presets(juce::AudioProcessorValueTreeState& state, const std::vector<FactorySound>& factory,
-          const juce::File& folder);
+          const juce::File& folder, Chances chances = {});
 
   // Where a plug-in of this name keeps the player's.
   static juce::File DefaultFolder(const juce::String& plugin);
@@ -69,6 +72,18 @@ class Presets {
   Saved Rename(const juce::String& name);
   bool Delete();  // Into a folder beside the rest, in case it was a mistake.
 
+  // Nothing to randomize, unless the plug-in says what chance may do.
+  const Chances& chances() const { return chances_; }
+  // Moves the sound: see Roll. As if by hand, a gesture for each parameter that moves,
+  // so only on the message thread.
+  void Randomize(float amount, std::uint32_t seed);
+  // What the player last chose. Message thread only.
+  float amount() const { return amount_; }
+  void SetAmount(float amount) { amount_ = amount; }
+  // Back to before the last Randomize, once, and until another sound is loaded.
+  void Undo();
+  bool CanUndo() const;
+
   // What a host keeps in its project: the sound, and which preset it was.
   std::unique_ptr<juce::XmlElement> Session();
   bool Restore(const juce::XmlElement& session);
@@ -77,6 +92,8 @@ class Presets {
   std::vector<float> Values() const;
   bool Open(const Preset& preset);
   bool Replace(juce::XmlElement sound);
+  // Tells the host about each that changes, so never with the lock held.
+  void MoveTo(const std::vector<float>& values);
   void SetCurrent(const Preset& preset, std::vector<float> values);
   Saved Write(const Preset& preset);
   // That there is something new to save in the project.
@@ -93,6 +110,9 @@ class Presets {
   // follows. Never held to tell the host, which may be waiting to save.
   juce::CriticalSection lock_;
   Preset current_;
+  const Chances chances_;
+  float amount_ = 1.0f;
+  std::vector<float> before_;  // The last Randomize, or nothing.
   std::vector<float> loaded_;  // The sound as loaded, or nothing if it isn't known.
 };
 

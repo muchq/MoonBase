@@ -32,6 +32,7 @@ cc_test(
 synth_plugin(
     name = "Polymoon",
     srcs = [
+        "chances.cc",
         "editor.cc",
         "editor.h",
         "factory_sounds.cc",
@@ -39,6 +40,7 @@ synth_plugin(
         "processor.cc",
     ],
     hdrs = [
+        "chances.h",
         "factory_sounds.h",
         "parameters.h",
     ],

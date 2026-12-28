@@ -4,12 +4,14 @@ load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 cc_library(
     name = "plugin",
     srcs = [
+        "chances.cc",
         "effect.cc",
         "instrument.cc",
         "parameters.cc",
         "plugin.cc",
     ],
     hdrs = [
+        "chances.h",
         "depths.h",
         "effect.h",
         "instrument.h",
@@ -24,6 +26,17 @@ cc_library(
         "//domains/media/libs/audio/dsp",
         "//domains/media/libs/audio/presets",
         "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "chances_test",
+    size = "small",
+    srcs = ["chances_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":plugin",
+        "@googletest//:gtest_main",
     ],
 )
 

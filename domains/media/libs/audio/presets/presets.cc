@@ -25,12 +25,14 @@ juce::String Safe(const juce::String& name) {
 }  // namespace
 
 Presets::Presets(juce::AudioProcessorValueTreeState& state,
-                 const std::vector<FactorySound>& factory, const juce::File& folder)
+                 const std::vector<FactorySound>& factory, const juce::File& folder,
+                 Chances chances)
     : state_(state),
       factory_(factory),
       folder_(folder),
       type_(state.state.getType()),
-      extension_("." + type_.toString().toLowerCase()) {
+      extension_("." + type_.toString().toLowerCase()),
+      chances_(std::move(chances)) {
   if (!Load({kDefault})) SetCurrent({factory_.front().name, true}, Values());
 }
 
@@ -91,6 +93,7 @@ bool Presets::Open(const Preset& preset) {
     if (xml == nullptr || !Replace(*xml)) return false;
   }
   SetCurrent(preset, Values());
+  before_.clear();
   return true;
 }
 
@@ -165,6 +168,36 @@ bool Presets::Delete() {
   return true;
 }
 
+void Presets::Randomize(float amount, std::uint32_t seed) {
+  {
+    const juce::ScopedLock locked(lock_);
+    before_ = Values();
+  }
+  MoveTo(Roll(state_, chances_, amount, seed));
+}
+
+void Presets::Undo() {
+  MoveTo([&] {
+    const juce::ScopedLock locked(lock_);
+    return std::exchange(before_, {});
+  }());
+}
+
+bool Presets::CanUndo() const {
+  const juce::ScopedLock locked(lock_);
+  return !before_.empty();
+}
+
+void Presets::MoveTo(const std::vector<float>& values) {
+  for (size_t i = 0; i < values.size(); ++i) {
+    auto& parameter = *state_.processor.getParameters()[static_cast<int>(i)];
+    if (parameter.getValue() == values[i]) continue;
+    parameter.beginChangeGesture();
+    parameter.setValueNotifyingHost(values[i]);
+    parameter.endChangeGesture();
+  }
+}
+
 std::unique_ptr<juce::XmlElement> Presets::Session() {
   const juce::ScopedLock locked(lock_);
   auto xml = state_.copyState().createXml();
@@ -182,6 +215,7 @@ bool Presets::Restore(const juce::XmlElement& session) {
   // Only a name in the folder, since saving writes to it.
   if (FileOf(preset.name).getParentDirectory() != folder_) preset = {};
   SetCurrent(preset, session.getBoolAttribute(kChangedKey) ? std::vector<float>{} : Values());
+  before_.clear();
   return true;
 }
 

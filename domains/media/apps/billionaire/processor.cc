@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "domains/media/apps/billionaire/chances.h"
 #include "domains/media/apps/billionaire/editor.h"
 #include "domains/media/apps/billionaire/factory_sounds.h"
 #include "domains/media/apps/billionaire/parameters.h"
@@ -14,7 +15,7 @@ namespace {
 
 class Processor final : public audio::Instrument {
  public:
-  Processor() : Instrument("Billionaire", CreateParameters(), FactorySounds()) {}
+  Processor() : Instrument("Billionaire", CreateParameters(), FactorySounds(), NewSounds()) {}
 
   // Whatever is heard and rings longest.
   double getTailLengthSeconds() const override {

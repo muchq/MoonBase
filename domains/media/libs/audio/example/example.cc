@@ -11,6 +11,7 @@
 #include "domains/media/libs/audio/dsp/note_stack.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
+#include "domains/media/libs/audio/plugin/chances.h"
 #include "domains/media/libs/audio/plugin/depths.h"
 #include "domains/media/libs/audio/plugin/instrument.h"
 #include "domains/media/libs/audio/plugin/parameters.h"
@@ -40,6 +41,13 @@ constexpr std::array<audio::Route<Depths, 1>, 1> kRoutes{
 
 const std::vector<audio::FactorySound> kSounds{
     {"Plain", {}}, {"Low", {{"pitch", -12.0f}, {"strike_pitch", 0.0f}}}};
+
+audio::Chances NewSounds() {
+  return {.spans = {{"decay", 0.05f, 1.0f}},
+          .picks = {{"wave", audio::Chances::InOrder({1, 1, 1})}},
+          .ways = audio::WaysOf<kSources, kRoutes>({}),
+          .kept = {"pitch", "level"}};
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout Parameters() {
   juce::AudioProcessorValueTreeState::ParameterLayout layout;
@@ -102,7 +110,7 @@ class Editor final : private HoldsArt, public audio::Editor {
 
 class Processor final : public audio::Instrument {
  public:
-  Processor() : Instrument("Example", Parameters(), kSounds) {}
+  Processor() : Instrument("Example", Parameters(), kSounds, NewSounds()) {}
 
   double getTailLengthSeconds() const override { return *decay_; }
   juce::AudioProcessorEditor* createEditor() override { return new Editor(state(), presets()); }

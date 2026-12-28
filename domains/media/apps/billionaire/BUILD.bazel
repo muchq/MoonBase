@@ -38,6 +38,7 @@ cc_test(
 synth_plugin(
     name = "Billionaire",
     srcs = [
+        "chances.cc",
         "editor.cc",
         "editor.h",
         "envelope_curve.cc",
@@ -47,6 +48,7 @@ synth_plugin(
         "scene.cc",
     ],
     hdrs = [
+        "chances.h",
         "envelope_curve.h",
         "factory_sounds.h",
         "parameters.h",

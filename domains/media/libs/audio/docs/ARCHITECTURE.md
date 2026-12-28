@@ -61,6 +61,7 @@ Moonquake has no `patch.h`.
 | [`processor.cc`](../../../apps/moono/processor.cc) | Joins the engine to `Instrument` | Make sound of its own |
 | [`editor.cc`](../../../apps/moono/editor.cc) | Which controls there are, and in what rows | Reach into the engine |
 | [`factory_sounds.cc`](../../../apps/moono/factory_sounds.cc) | The built-in sounds, as differences from the defaults | |
+| [`chances.cc`](../../../apps/moono/chances.cc) | Where the dice may move each control | Leave a control out |
 
 Shared, in [`libs/audio`](../README.md):
 
@@ -71,6 +72,7 @@ Shared, in [`libs/audio`](../README.md):
 | [`routing.h`](../routing/routing.h) | Adds up what the sources do to each control |
 | [`depths.h`](../plugin/depths.h) | Makes a parameter for every pair of source and control, from the tables |
 | [`presets.h`](../presets/presets.h) | The built-in sounds, the player's files, and which one a project came from |
+| [`randomize.h`](../presets/randomize.h) | Rolls a new sound from a synth's chances |
 | [`editor.h`](../ui/editor.h) and [`controls.h`](../ui/controls.h) | The window, its controls, and dragging a source onto a knob |
 | [`look.h`](../ui/look.h) and [`space.h`](../ui/space.h) | Colours and type, and the pictures that open editors share |
 
@@ -111,6 +113,8 @@ Dragging a source onto a knob is the same again: each route's depth is a paramet
   list still shifts a VST3's automation of it, which is a fraction of the list.
 - **Every parameter has a control**:
   [`EditorTest.EveryParameterHasAControl`](../testing/editor_checks.cc).
+- **Every parameter is in the synth's chances**, if only as one the dice leave alone:
+  [`RandomizeTest.EveryParameterIsInOneOfTheLists`](../testing/randomize_checks.cc).
 - **Any settings stay finite and within ±1**:
   [`PluginTest.AnySettingsStayFiniteAndBounded`](../testing/plugin_checks.cc).
 - **A synth's name and `plugin_code` never change.** Its projects and presets are filed under the
@@ -132,7 +136,7 @@ Dragging a source onto a knob is the same again: each route's depth is a paramet
    so [record it again](../../../apps/moono/README.md#sound).
 6. The synth's page and README: they say what can be routed.
 
-The parameters, their reading and the marks beside the knob all come from the row.
+The parameters, their reading, the marks beside the knob and the dice's use of it all come from the row.
 
 **A new control:**
 
@@ -144,7 +148,8 @@ The parameters, their reading and the marks beside the knob all come from the ro
    in `voice.h`, and where there is a `synth.h` with a field in its
    `Controls`, like [Polymoon's](../../../apps/polymoon/synth.h).
 4. `editor.cc`: a knob or a picker in one of the rows.
-5. Tests and pages: as for a route.
+5. `chances.cc`: where the dice may move it, or that they may not.
+6. Tests and pages: as for a route.
 
 **A new wave**, for Moono or Polymoon.
 The others have waves of their own.

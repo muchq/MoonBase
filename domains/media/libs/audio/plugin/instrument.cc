@@ -12,9 +12,9 @@ constexpr float kBendRange = 2.0f;  // Semitones, either way.
 
 Instrument::Instrument(const juce::String& name,
                        juce::AudioProcessorValueTreeState::ParameterLayout parameters,
-                       const std::vector<FactorySound>& factory)
+                       const std::vector<FactorySound>& factory, Chances chances)
     : Plugin(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo()), name,
-             std::move(parameters), factory) {}
+             std::move(parameters), factory, std::move(chances)) {}
 
 bool Instrument::isBusesLayoutSupported(const BusesLayout& layout) const {
   const auto out = layout.getMainOutputChannelSet();

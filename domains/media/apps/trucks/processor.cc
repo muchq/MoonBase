@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 
+#include "domains/media/apps/trucks/chances.h"
 #include "domains/media/apps/trucks/editor.h"
 #include "domains/media/apps/trucks/factory_sounds.h"
 #include "domains/media/apps/trucks/parameters.h"
@@ -15,7 +16,7 @@ namespace {
 
 class Processor final : public audio::Instrument {
  public:
-  Processor() : Instrument("Trucks", CreateParameters(), FactorySounds()) {}
+  Processor() : Instrument("Trucks", CreateParameters(), FactorySounds(), NewSounds()) {}
 
   double getTailLengthSeconds() const override {
     // Of a hit that starts now, or of those that play on as they were struck.

@@ -1,5 +1,6 @@
 #include "domains/media/libs/audio/ui/preset_bar.h"
 
+#include <cstdint>
 #include <utility>
 
 #include "domains/media/libs/audio/ui/controls.h"
@@ -12,6 +13,35 @@ using look::kGrid;
 constexpr int kStep = 5 * kGrid;
 constexpr int kName = 38 * kGrid;
 constexpr int kSave = 8 * kGrid;
+
+constexpr int kAmount = 9 * kGrid;
+
+// Showing five.
+void DrawDice(juce::Graphics& g, juce::Rectangle<int> area) {
+  const auto face = area.toFloat().withSizeKeepingCentre(20.0f, 20.0f);
+  g.drawRoundedRectangle(face, 4.0f, 2.0f);
+  for (const auto [x, y] :
+       {std::pair{0.28f, 0.28f}, {0.72f, 0.28f}, {0.5f, 0.5f}, {0.28f, 0.72f}, {0.72f, 0.72f}})
+    g.fillEllipse(juce::Rectangle(4.0f, 4.0f).withCentre(face.getRelativePoint(x, y)));
+}
+
+// An arrow that turns back on itself.
+void DrawBack(juce::Graphics& g, juce::Rectangle<int> area) {
+  const auto centre = area.toFloat().getCentre();
+  juce::Path path;
+  path.startNewSubPath(-4.0f, -9.0f);
+  path.lineTo(-8.0f, -5.0f);
+  path.lineTo(-4.0f, -1.0f);
+  path.startNewSubPath(-8.0f, -5.0f);
+  path.lineTo(2.0f, -5.0f);
+  path.cubicTo(10.0f, -5.0f, 10.0f, 7.0f, 2.0f, 7.0f);
+  path.lineTo(-4.0f, 7.0f);
+  g.strokePath(
+      path, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
+      juce::AffineTransform::translation(centre.translated(0.0f, 1.0f)));
+}
+
+juce::String Percent(float amount) { return juce::String(juce::roundToInt(100 * amount)) + "%"; }
 
 juce::String Quoted(const juce::String& name) {
   return juce::String(juce::CharPointer_UTF8("\u201c")) + name +
@@ -48,13 +78,29 @@ PresetBar::PresetBar(Presets& presets) : presets_(presets) {
       [this] { OpenMenu(Menu(), *name_); });
 
   int x = 0;
-  for (const auto& [key, width] : {std::pair{back_.get(), kStep},
-                                   {name_.get(), kName},
-                                   {on_.get(), kStep},
-                                   {save_.get(), kSave}}) {
-    addAndMakeVisible(*key);
-    key->setBounds(x, 0, width, kHeight);
+  const auto place = [&](Key& key, int width) {
+    addAndMakeVisible(key);
+    key.setBounds(x, 0, width, kHeight);
     x += width;
+  };
+  place(*back_, kStep);
+  place(*name_, kName);
+  place(*on_, kStep);
+  place(*save_, kSave);
+  if (!presets_.chances().empty()) {
+    dice_ = std::make_unique<Key>("randomize", "Randomize", DrawDice, [this] { Randomize(); });
+    amount_ = std::make_unique<Key>(
+        "randomize amount", "Randomize amount",
+        [=, this](juce::Graphics& g, juce::Rectangle<int> area) {
+          look::DrawChevron(g, area.removeFromRight(3 * kGrid).toFloat().getCentre(), 0.0f);
+          write(g, amount_->getButtonText(), area.withTrimmedLeft(kGrid));
+        },
+        [this] { OpenMenu(Amounts(), *amount_); });
+    undo_ = std::make_unique<Key>("randomize undo", "Undo randomize", DrawBack, [this] { Undo(); });
+    x += kGrid;
+    place(*dice_, kStep);
+    place(*amount_, kAmount);
+    place(*undo_, kStep);
   }
   setSize(x, kHeight);
 
@@ -67,6 +113,19 @@ PresetBar::PresetBar(Presets& presets) : presets_(presets) {
 }
 
 PresetBar::~PresetBar() = default;
+
+juce::PopupMenu PresetBar::Amounts() {
+  juce::PopupMenu menu;
+  menu.addSectionHeader("How far to go");
+  for (const float amount : {0.05f, 0.1f, 0.25f, 0.5f, 0.75f, 1.0f})
+    menu.addItem(Percent(amount), true, amount == presets_.amount(),
+                 [=, self = SafePointer<PresetBar>(this)] {
+                   if (self == nullptr) return;
+                   self->presets_.SetAmount(amount);
+                   self->Refresh();
+                 });
+  return menu;
+}
 
 juce::PopupMenu PresetBar::Menu() {
   // JUCE runs an action a moment after the click, when the editor may be gone.
@@ -107,6 +166,10 @@ void PresetBar::Refresh() {
   if (preset.name.isNotEmpty() && presets_.Changed())
     text << juce::String(juce::CharPointer_UTF8(" \u00b7 edited"));
   name_->setButtonText(text);  // Repaints only if it differs.
+  if (dice_ == nullptr) return;
+  amount_->setButtonText(Percent(presets_.amount()));
+  undo_->setEnabled(presets_.CanUndo());
+  undo_->setAlpha(undo_->isEnabled() ? 1.0f : 0.5f);
 }
 
 void PresetBar::Load(const Preset& preset) {
@@ -127,6 +190,21 @@ void PresetBar::Save() {
   if (saved == Presets::Saved::kNoName) return AskName(false);
   on_hint((saved == Presets::Saved::kYes ? "Saved " : "Couldn't save ") +
           Quoted(presets_.current().name));
+  Refresh();
+}
+
+void PresetBar::Randomize() {
+  StopNaming();
+  presets_.Randomize(presets_.amount(),
+                     static_cast<std::uint32_t>(juce::Random::getSystemRandom().nextInt()));
+  on_hint("The arrow brings back the sound before");
+  Refresh();
+}
+
+void PresetBar::Undo() {
+  StopNaming();
+  presets_.Undo();
+  on_hint({});
   Refresh();
 }
 

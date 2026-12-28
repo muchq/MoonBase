@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 
+#include "domains/media/apps/moonquake/chances.h"
 #include "domains/media/apps/moonquake/editor.h"
 #include "domains/media/apps/moonquake/factory_sounds.h"
 #include "domains/media/apps/moonquake/kick.h"
@@ -15,7 +16,7 @@ namespace {
 
 class Processor final : public audio::Instrument {
  public:
-  Processor() : Instrument("Moonquake", CreateParameters(), FactorySounds()) {}
+  Processor() : Instrument("Moonquake", CreateParameters(), FactorySounds(), NewSounds()) {}
 
   // Of a hit from now, or of the one that is sounding if that has longer to go.
   double getTailLengthSeconds() const override {

@@ -12,7 +12,7 @@ bazel build --remote_download_outputs=toplevel //domains/media/apps/trucks:Truck
 ```
 
 [Moono's README](../moono/README.md) says how to install a bundle and what the presets
-do. Trucks' are in a folder of the same kind, named `Trucks`.
+and the dice do. Trucks' are in a folder of the same kind, named `Trucks`.
 
 ## Sound
 

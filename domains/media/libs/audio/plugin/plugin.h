@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "domains/media/libs/audio/presets/presets.h"
+#include "domains/media/libs/audio/presets/randomize.h"
 
 namespace audio {
 
@@ -16,7 +17,7 @@ class Plugin : public juce::AudioProcessor {
   // `name` is also what projects and presets are filed under: see Presets.
   Plugin(const BusesProperties& buses, const juce::String& name,
          juce::AudioProcessorValueTreeState::ParameterLayout parameters,
-         const std::vector<FactorySound>& factory);
+         const std::vector<FactorySound>& factory, Chances chances = {});
 
   const juce::String getName() const final { return name_; }
   void releaseResources() final {}
@@ -33,10 +34,11 @@ class Plugin : public juce::AudioProcessor {
   const juce::String getProgramName(int) final { return {}; }
   void changeProgramName(int, const juce::String&) final {}
 
+  Presets& presets() { return presets_; }
+
  protected:
   const juce::AudioProcessorValueTreeState& state() const { return state_; }
   juce::AudioProcessorValueTreeState& state() { return state_; }
-  Presets& presets() { return presets_; }
 
  private:
   const juce::String name_;

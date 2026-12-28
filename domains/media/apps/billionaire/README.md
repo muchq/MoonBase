@@ -12,7 +12,7 @@ bazel build --remote_download_outputs=toplevel //domains/media/apps/billionaire:
 ```
 
 [Moono's README](../moono/README.md) says how to install a bundle and what the presets
-do. Billionaire's are in a folder of the same kind, named `Billionaire`.
+and the dice do. Billionaire's are in a folder of the same kind, named `Billionaire`.
 
 ## Sound
 
