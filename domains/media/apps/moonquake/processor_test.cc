@@ -65,6 +65,25 @@ TEST_F(KickPluginTest, EveryChoiceIsTheOneItIsCalled) {
   EXPECT_FALSE(set(id::kKeyTrack, "Off").key_track);
 }
 
+// Projects store them.
+TEST_F(KickPluginTest, ParameterIdsAndChoicesAreStable) {
+  juce::StringArray ids, choices;
+  for (auto* parameter : plugin->getParameters()) {
+    ids.add(dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID());
+    if (const auto* choice = dynamic_cast<juce::AudioParameterChoice*>(parameter))
+      choices.add(ids[ids.size() - 1] + ": " + choice->choices.joinIntoString("|"));
+  }
+  EXPECT_EQ(ids.joinIntoString(" "),
+            "tune drop drop_time drop_curve tail key_track harmonics_type harmonics attack hold "
+            "decay decay_curve click_type click click_tone click_decay drive_type drive velocity "
+            "level");
+  EXPECT_EQ(choices.joinIntoString("\n"),
+            "key_track: Off|On\n"
+            "harmonics_type: Triangle|Square|Saw\n"
+            "click_type: Tick|Noise\n"
+            "drive_type: Soft|Hard|Fold");
+}
+
 TEST_F(KickPluginTest, PitchWheelBendsTwoSemitones) {
   Set(id::kTune, 100.0f);
   Set(id::kDrop, 0.0f);
