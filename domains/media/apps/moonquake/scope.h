@@ -1,0 +1,121 @@
+#ifndef DOMAINS_MEDIA_APPS_MOONQUAKE_SCOPE_H
+#define DOMAINS_MEDIA_APPS_MOONQUAKE_SCOPE_H
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "domains/media/apps/moonquake/kick.h"
+#include "domains/media/apps/moonquake/parameters.h"
+
+namespace moonquake {
+
+// The last hit, written as it plays.
+struct Struck {
+  std::atomic<int> note{kRoot};
+  std::atomic<float> velocity{1.0f};
+  std::atomic<float> seconds{-1.0f};  // Since it was struck, or negative once it is over.
+
+  Hit hit() const { return {note, velocity}; }
+};
+
+struct Inks {
+  juce::Colour paper;
+  juce::Colour line;  // Ruled on it.
+  juce::Colour text;
+  juce::Colour trace;  // The kick, and the part of it with the click.
+  juce::Colour click;
+  juce::Colour pitch;
+  juce::Colour loudness;
+};
+
+// A seismograph's paper, with the kick on it as the last hit plays: not a sketch, but the
+// samples. The curves over it are its pitch, from 20 Hz to 16 kHz, and how far the body
+// swings. Dragging their corners sets the knobs.
+class Scope final : public juce::Component, private juce::Timer {
+ public:
+  enum Corner { kDrop, kDropBend, kLanding, kPeak, kDecayBend, kEnd };
+  static constexpr int kCorners = 6;
+
+  // Called with what to tell the player, and with nothing once that is over.
+  std::function<void(const juce::String&)> on_hint = [](const juce::String&) {};
+
+  // `struck` must outlive it.
+  Scope(juce::AudioProcessorValueTreeState& state, const Struck& struck, const Inks& inks);
+
+  juce::Point<float> At(Corner corner) const;
+  // How long the paper is. It is only as long as the kick needs, in steps, and keeps
+  // still while a corner is held.
+  float seconds() const;
+  // The least and the most of the sound at each point across, from `kMargin`.
+  std::vector<juce::Range<float>> Trace() const;
+
+  static constexpr int kMargin = 16;
+  static constexpr int kRuler = 24;  // Along the bottom, for the times.
+
+  bool hitTest(int x, int y) override;
+  void mouseMove(const juce::MouseEvent& event) override;
+  void mouseExit(const juce::MouseEvent& event) override;
+  void mouseDown(const juce::MouseEvent& event) override;
+  void mouseDrag(const juce::MouseEvent& event) override;
+  void mouseUp(const juce::MouseEvent& event) override;
+  void mouseDoubleClick(const juce::MouseEvent& event) override;
+  void paint(juce::Graphics& g) override;
+
+ private:
+  // A knob that a corner moves.
+  struct Setting {
+    juce::RangedAudioParameter& parameter;
+    float Patch::*value;
+    juce::ParameterAttachment attachment;
+  };
+  struct Moves {
+    Setting* across;  // Or null.
+    Setting* up;
+  };
+
+  void timerCallback() override;
+  Moves MovedBy(Corner corner) const;
+  std::optional<Corner> Under(juce::Point<int> at) const;
+  // Sets one of them to whatever brings the corner to `target`, along one axis.
+  void Bring(Corner corner, Setting* setting, float juce::Point<float>::*axis, float target);
+  void Tell();
+
+  juce::Rectangle<float> Plot() const;
+  float Across(float seconds) const;
+  float Pitch(float hz) const;     // How far down.
+  float Swing(float level) const;  // The same, for a sample.
+  juce::Point<float> Place(Corner corner, const Patch& patch) const;
+  void DrawRuler(juce::Graphics& g) const;
+  void DrawTrace(juce::Graphics& g, const Patch& patch) const;
+  void DrawCurves(juce::Graphics& g, const Patch& patch) const;
+
+  const PatchReader reader_;
+  const Struck& struck_;
+  const Inks inks_;
+  std::vector<std::unique_ptr<Setting>> settings_;
+  std::optional<Corner> over_;  // Or held.
+  std::optional<float> held_seconds_;
+  juce::Point<float> grip_;  // From where the mouse holds the corner to its middle.
+  // The trace, and what it is of. Playing it takes long enough to only do on a change.
+  struct Played {
+    Patch patch;
+    Hit hit;
+    float seconds;
+    bool operator==(const Played&) const = default;
+  };
+  Played Now() const { return {reader_.Read(), struck_.hit(), seconds()}; }
+  std::optional<Played> played_;
+  std::vector<juce::Range<float>> trace_;
+  // What the timer last saw.
+  Played seen_;
+  float seen_seconds_ = -1.0f;
+};
+
+}  // namespace moonquake
+
+#endif

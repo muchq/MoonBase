@@ -1,0 +1,58 @@
+# Moonquake
+
+A synth that makes one kick drum at a time, and draws it as you shape it.
+
+![The editor as it opens](docs/initial.png)
+![A deeper drop, a louder click and 18 dB of drive, a fifth of a second into a hit](docs/driven.png)
+
+```sh
+bazel test //domains/media/apps/moonquake/...
+bazel build --remote_download_outputs=toplevel //domains/media/apps/moonquake:Moonquake_vst3    # Linux
+bazel build --remote_download_outputs=toplevel //domains/media/apps/moonquake:Moonquake_macos   # both macOS bundles
+```
+
+[Moono's README](../moono/README.md) says how to install a bundle and what the presets
+do. Moonquake's are in a folder of the same kind, named `Moonquake`.
+
+## Sound
+
+A sine that falls to its pitch, with a click on the front, into soft clipping.
+
+- **Pitch** starts **Drop** semitones above **Tune** and lands on it after **Drop Time**.
+  **Drop Curve** is how much of the fall comes at once: 0% is even, and more is punchier.
+  Tune also reads as the nearest note.
+- **Key Track** is off to begin with, so every key plays the same kick. On, the pitch
+  follows the keys, and C two octaves below middle C plays at Tune.
+- **Loudness** stays up for **Hold**, then falls to nothing over **Decay**.
+- **Click** is a tick, which is a short tone, or noise. **Tone** is its pitch, or where the
+  noise is centred. It is the same noise in every hit.
+- **Drive** pushes the kick into clipping by up to 24 dB.
+- **Velocity** is how much softer a soft hit is. It is also cleaner, as it is driven less.
+
+A hit plays out in full, however short the note, and one at a time: the next one takes over
+without a click. Each keeps the sound it was struck with, and only **Level** moves during it.
+All Sound Off stops it. The pitch wheel bends two semitones.
+
+## The window
+
+A seismograph's paper, with the last hit on it. Before the first, it shows a full one on the
+key that plays at Tune.
+
+- ✓ **The trace is the samples,** played by the same code as the sound, at 48 kHz.
+- ✓ **Every knob changes it.** The part with the click in it is amber.
+- ✓ **The red curve is the pitch,** from 20 Hz at the bottom to 16 kHz at the top. **The blue
+  one is how far the body swings,** after the drive and the level. The knobs on their
+  cards match.
+- ✓ **Drag a corner** to shape the kick, or double-click it to put it back.
+- ✓ **The paper is as long as the kick needs,** in steps, and keeps still while you drag.
+- ✓ **A line crosses it** as the kick sounds.
+
+The rest is [Moono's visual language](../moono/README.md#visual-language) after dark. The
+rules marked ✓ are in `editor_test.cc`.
+
+## Code
+
+`kick.h` says what a kick is made of and plays it, without any JUCE. Its `Hertz` and
+`Loudness` make both the sound and the curves. `scope.h` is the paper: it finds the knob
+setting that puts a corner under the mouse by trying them, so it has no formula to keep in
+step with the sound's.

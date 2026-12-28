@@ -1,0 +1,76 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
+
+cc_library(
+    name = "kick",
+    srcs = ["kick.cc"],
+    hdrs = ["kick.h"],
+    # Plug-ins share a host, and one must never use another's copy of this.
+    copts = ["-fvisibility=hidden"],
+    deps = ["//domains/media/libs/audio/dsp"],
+)
+
+cc_test(
+    name = "kick_test",
+    size = "small",
+    srcs = ["kick_test.cc"],
+    deps = [
+        ":kick",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+synth_plugin(
+    name = "Moonquake",
+    srcs = [
+        "editor.cc",
+        "factory_sounds.cc",
+        "parameters.cc",
+        "processor.cc",
+        "scope.cc",
+    ],
+    hdrs = [
+        "editor.h",
+        "factory_sounds.h",
+        "parameters.h",
+        "scope.h",
+    ],
+    plugin_code = "Mnqk",
+    deps = [
+        ":kick",
+        "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/presets",
+        "//domains/media/libs/audio/ui",
+    ],
+)
+
+cc_test(
+    name = "processor_test",
+    size = "small",
+    srcs = ["processor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":Moonquake_processor",
+        ":kick",
+        "//domains/media/libs/audio/testing:plugin",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "editor_test",
+    size = "small",
+    srcs = ["editor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":Moonquake_processor",
+        ":kick",
+        "//domains/media/libs/audio/testing:plugin",
+        "@googletest//:gtest_main",
+    ],
+)

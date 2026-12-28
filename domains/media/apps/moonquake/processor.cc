@@ -1,0 +1,49 @@
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "domains/media/apps/moonquake/editor.h"
+#include "domains/media/apps/moonquake/factory_sounds.h"
+#include "domains/media/apps/moonquake/kick.h"
+#include "domains/media/apps/moonquake/parameters.h"
+#include "domains/media/apps/moonquake/scope.h"
+#include "domains/media/libs/audio/plugin/instrument.h"
+
+namespace moonquake {
+namespace {
+
+class Processor final : public audio::Instrument {
+ public:
+  Processor() : Instrument("Moonquake", CreateParameters(), FactorySounds()) {}
+
+  double getTailLengthSeconds() const override { return Length(reader_.Read()); }
+  juce::AudioProcessorEditor* createEditor() override {
+    return CreateEditor(state(), presets(), struck_).release();
+  }
+
+ private:
+  void Prepare(float sample_rate) override { kick_.Prepare(sample_rate); }
+  void Silence() override { kick_.Silence(); }
+  void StartBlock() override { patch_ = reader_.Read(); }
+  void Render(float* out, int samples) override {
+    for (int i = 0; i < samples; ++i) out[i] = kick_.Next(patch_.level_db);
+    struck_.seconds = kick_.idle() ? -1.0f : kick_.seconds();
+  }
+  void NoteOn(int note, float velocity) override {
+    kick_.Strike(patch_, {note, velocity});
+    struck_.note = note;
+    struck_.velocity = velocity;
+  }
+  // A hit plays out, however short the note.
+  void NoteOff(int) override {}
+  void ReleaseAll() override {}
+  void Bend(float semitones) override { kick_.Bend(semitones); }
+
+  const PatchReader reader_{state()};
+  Patch patch_;  // For the block being played.
+  Kick kick_;
+  Struck struck_;  // For the editor to draw.
+};
+
+}  // namespace
+}  // namespace moonquake
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new moonquake::Processor; }

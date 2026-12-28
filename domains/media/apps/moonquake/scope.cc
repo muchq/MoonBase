@@ -1,0 +1,352 @@
+#include "domains/media/apps/moonquake/scope.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <iterator>
+#include <utility>
+
+#include "domains/media/libs/audio/plugin/parameters.h"
+#include "domains/media/libs/audio/ui/look.h"
+
+namespace moonquake {
+namespace {
+
+using audio::look::kGrid;
+
+constexpr float kRate = 48000.0f;  // The picture's own, whatever the host's.
+constexpr float kLowHz = 20.0f;
+constexpr float kHighHz = 16000.0f;
+constexpr float kReach = 1.75f * kGrid;  // Of a corner, for the mouse.
+
+// Where on its curve a bend is, from the start of the fall to its end.
+constexpr float kBend = 0.25f;
+
+// The paper's lengths, each a round number of milliseconds to a quarter.
+constexpr std::array kLengths{0.04f, 0.1f, 0.2f, 0.4f, 0.6f, 0.8f, 1.2f, 1.6f, 2.4f, 4.0f};
+
+float LengthFor(const Patch& patch) {
+  const float needed = Length(patch) / 0.85f;  // With room to pull the end further.
+  const auto* const length = std::ranges::lower_bound(kLengths, needed);
+  return length == kLengths.end() ? kLengths.back() : *length;
+}
+
+}  // namespace
+
+Scope::Scope(juce::AudioProcessorValueTreeState& state, const Struck& struck, const Inks& inks)
+    : reader_(state), struck_(struck), inks_(inks), seen_(Now()) {
+  setComponentID("scope");
+  setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+  for (const auto& dial : kDials) {
+    auto& parameter = *state.getParameter(dial.id);
+    settings_.push_back(std::unique_ptr<Setting>(
+        new Setting{parameter, dial.value, {parameter, [this](float) { repaint(); }}}));
+  }
+  startTimerHz(30);
+}
+
+void Scope::timerCallback() {
+  const Played now = Now();
+  const float seconds = struck_.seconds;
+  if (now != seen_ || seconds != seen_seconds_) repaint();
+  seen_ = now;
+  seen_seconds_ = seconds;
+}
+
+float Scope::seconds() const { return held_seconds_.value_or(LengthFor(reader_.Read())); }
+
+juce::Rectangle<float> Scope::Plot() const {
+  return getLocalBounds().withTrimmedBottom(kRuler).reduced(kMargin, kGrid).toFloat();
+}
+
+float Scope::Across(float at) const {
+  const auto plot = Plot();
+  return plot.getX() + plot.getWidth() * std::min(at / seconds(), 1.0f);
+}
+
+float Scope::Pitch(float hz) const {
+  const auto plot = Plot();
+  const float up = std::log(hz / kLowHz) / std::log(kHighHz / kLowHz);
+  return plot.getBottom() - plot.getHeight() * std::clamp(up, 0.0f, 1.0f);
+}
+
+float Scope::Swing(float level) const {
+  const auto plot = Plot();
+  return plot.getCentreY() - level * plot.getHeight() / 2.0f;
+}
+
+juce::Point<float> Scope::At(Corner corner) const { return Place(corner, reader_.Read()); }
+
+juce::Point<float> Scope::Place(Corner corner, const Patch& patch) const {
+  const Hit hit = struck_.hit();
+  const auto on_pitch = [&](float at) {
+    return juce::Point<float>(Across(at), Pitch(Hertz(patch, hit, at)));
+  };
+  const auto on_loudness = [&](float at) {
+    return juce::Point<float>(Across(at), Swing(Gain(patch.level_db) * Loudness(patch, hit, at)));
+  };
+  switch (corner) {
+    case kDrop:
+      return on_pitch(0.0f);
+    case kDropBend:
+      return on_pitch(kBend * patch.drop_s);
+    case kLanding:
+      return on_pitch(patch.drop_s);
+    case kPeak:
+      return on_loudness(patch.hold_s);
+    case kDecayBend:
+      return on_loudness(patch.hold_s + kBend * patch.decay_s);
+    case kEnd:
+      return on_loudness(patch.hold_s + patch.decay_s);
+  }
+  return {};
+}
+
+Scope::Moves Scope::MovedBy(Corner corner) const {
+  const auto of = [&](float Patch::*value) {
+    return std::ranges::find_if(settings_, [&](const auto& each) { return each->value == value; })
+        ->get();
+  };
+  switch (corner) {
+    case kDrop:
+      return {nullptr, of(&Patch::drop_semitones)};
+    case kDropBend:
+      return {nullptr, of(&Patch::drop_curve)};
+    case kLanding:
+      return {of(&Patch::drop_s), of(&Patch::tune_hz)};
+    case kPeak:
+      return {of(&Patch::hold_s), of(&Patch::level_db)};
+    case kDecayBend:
+      return {nullptr, of(&Patch::decay_curve)};
+    case kEnd:
+      return {of(&Patch::decay_s), nullptr};
+  }
+  return {};
+}
+
+std::optional<Scope::Corner> Scope::Under(juce::Point<int> at) const {
+  std::optional<Corner> nearest;
+  float least = kReach;
+  for (int i = 0; i < kCorners; ++i) {
+    const auto corner = static_cast<Corner>(i);
+    const float away = At(corner).getDistanceFrom(at.toFloat());
+    if (away >= least) continue;
+    least = away;
+    nearest = corner;
+  }
+  return nearest;
+}
+
+bool Scope::hitTest(int x, int y) { return Under({x, y}).has_value(); }
+
+void Scope::mouseMove(const juce::MouseEvent& event) {
+  over_ = Under(event.getPosition());
+  Tell();
+  repaint();
+}
+
+void Scope::mouseExit(const juce::MouseEvent&) {
+  over_.reset();
+  Tell();
+  repaint();
+}
+
+void Scope::mouseDown(const juce::MouseEvent& event) {
+  over_ = Under(event.getPosition());
+  if (!over_) return;
+  held_seconds_ = seconds();
+  grip_ = At(*over_) - event.position;
+  const auto [across, up] = MovedBy(*over_);
+  for (Setting* setting : {across, up})
+    if (setting != nullptr) setting->attachment.beginGesture();
+}
+
+void Scope::mouseDrag(const juce::MouseEvent& event) {
+  if (!held_seconds_) return;
+  const auto to = event.position + grip_;
+  const auto [across, up] = MovedBy(*over_);
+  Bring(*over_, across, &juce::Point<float>::x, to.x);
+  Bring(*over_, up, &juce::Point<float>::y, to.y);
+  Tell();
+}
+
+void Scope::mouseUp(const juce::MouseEvent& event) {
+  if (!held_seconds_) return;
+  const auto [across, up] = MovedBy(*over_);
+  for (Setting* setting : {across, up})
+    if (setting != nullptr) setting->attachment.endGesture();
+  held_seconds_.reset();
+  mouseMove(event);
+}
+
+void Scope::mouseDoubleClick(const juce::MouseEvent& event) {
+  const auto corner = Under(event.getPosition());
+  if (!corner) return;
+  const auto [across, up] = MovedBy(*corner);
+  for (Setting* setting : {across, up})
+    if (setting != nullptr)
+      setting->attachment.setValueAsCompleteGesture(
+          setting->parameter.convertFrom0to1(setting->parameter.getDefaultValue()));
+}
+
+void Scope::Bring(Corner corner, Setting* setting, float juce::Point<float>::*axis, float target) {
+  if (setting == nullptr) return;
+  Patch patch = reader_.Read();
+  const auto place = [&](float along) {
+    patch.*setting->value = setting->parameter.convertFrom0to1(along);
+    return Place(corner, patch).*axis;
+  };
+  float low = 0.0f, high = 1.0f;
+  const float start = place(low), end = place(high);
+  if (start == end) return;  // It doesn't matter just now, as a curve's with nothing to fall.
+  for (int i = 0; i < 20; ++i) {
+    const float middle = (low + high) / 2.0f;
+    ((place(middle) < target) == (start < end) ? low : high) = middle;
+  }
+  const float along = low == 0.0f ? 0.0f : high;  // Either end exactly.
+  setting->attachment.setValueAsPartOfGesture(setting->parameter.convertFrom0to1(along));
+}
+
+void Scope::Tell() {
+  if (!over_) return on_hint({});
+  const auto [across, up] = MovedBy(*over_);
+  juce::StringArray says;
+  for (const Setting* setting : {across, up})
+    if (setting != nullptr)
+      says.add(setting->parameter.getName(32) + " " + setting->parameter.getCurrentValueAsText());
+  const char* const drag = across == nullptr ? "drag \u2195"
+                           : up == nullptr   ? "drag \u2194"
+                                             : "drag";
+  says.add(juce::CharPointer_UTF8(drag));
+  says.add("double-click to reset");
+  on_hint(says.joinIntoString(juce::CharPointer_UTF8(" \u00b7 ")));
+}
+
+std::vector<juce::Range<float>> Scope::Trace() const {
+  const auto [patch, hit, length] = Now();
+  std::vector<juce::Range<float>> trace(static_cast<size_t>(Plot().getWidth()));
+  Kick kick;
+  kick.Prepare(kRate);
+  kick.Strike(patch, hit);
+  const double each =
+      static_cast<double>(juce::roundToInt(length * kRate)) / static_cast<double>(trace.size());
+  int played = 0;
+  float last = 0.0f;
+  for (size_t i = 0; i < trace.size(); ++i) {
+    float low = 0.0f, high = 0.0f;
+    if (i > 0) low = high = last;  // To join up with the one before.
+    for (bool first = i == 0; played < std::ceil(static_cast<double>(i + 1) * each); ++played) {
+      last = kick.Next(patch.level_db);
+      low = first ? last : std::min(low, last);
+      high = first ? last : std::max(high, last);
+      first = false;
+    }
+    trace[i] = {low, high};
+  }
+  return trace;
+}
+
+void Scope::paint(juce::Graphics& g) {
+  if (const Played now = Now(); now != played_) {
+    trace_ = Trace();
+    played_ = now;
+  }
+  const Patch& patch = played_->patch;
+  g.fillAll(inks_.paper);
+  DrawRuler(g);
+  DrawTrace(g, patch);
+  DrawCurves(g, patch);
+  if (const float at = struck_.seconds; at >= 0.0f && at <= seconds()) {
+    g.setColour(inks_.text);
+    g.fillRect(Across(at) - 0.75f, 0.0f, 1.5f, Plot().getBottom());
+  }
+}
+
+void Scope::DrawRuler(juce::Graphics& g) const {
+  const auto plot = Plot();
+  constexpr int kLines = 20;  // Five to a quarter.
+  g.setFont(audio::look::Type());
+  for (int i = 0; i <= kLines; ++i) {
+    const float along = static_cast<float>(i) / kLines;
+    const float x = plot.getX() + along * plot.getWidth();
+    const bool quarter = i % 5 == 0;
+    g.setColour(inks_.line.withMultipliedAlpha(quarter ? 1.0f : 0.5f));
+    g.fillRect(x - 0.5f, 0.0f, 1.0f, plot.getBottom() + kGrid / 2.0f);
+    if (!quarter || i == 0 || i == kLines) continue;
+    g.setColour(inks_.text);
+    g.drawText(audio::kSeconds.format(along * seconds(), 0),
+               juce::Rectangle<float>(80.0f, 16.0f)
+                   .withCentre({x, static_cast<float>(getHeight()) - kRuler / 2.0f}),
+               juce::Justification::centred, false);
+  }
+  for (float level : {-1.0f, -0.5f, 0.0f, 0.5f, 1.0f}) {
+    g.setColour(inks_.line.withMultipliedAlpha(level == 0.0f ? 1.0f : 0.5f));
+    g.fillRect(0.0f, Swing(level) - 0.5f, static_cast<float>(getWidth()), 1.0f);
+  }
+}
+
+void Scope::DrawTrace(juce::Graphics& g, const Patch& patch) const {
+  const float left = Plot().getX();
+  const auto count = trace_.size();
+  // The part up to column `end`, from column `start`.
+  const auto draw = [&](size_t start, size_t end, juce::Colour colour) {
+    if (start >= end) return;
+    juce::Path path;
+    const auto x = [&](size_t i) { return left + static_cast<float>(i) + 0.5f; };
+    // Filled in from the middle.
+    path.startNewSubPath(x(start), Swing(0.0f) - 0.5f);
+    for (size_t i = start; i < end; ++i)
+      path.lineTo(x(i), Swing(std::max(trace_[i].getEnd(), 0.0f)) - 0.5f);
+    for (size_t i = end; i-- > start;)
+      path.lineTo(x(i), Swing(std::min(trace_[i].getStart(), 0.0f)) + 0.5f);
+    path.closeSubPath();
+    g.setColour(colour);
+    g.fillPath(path);
+  };
+  const auto column = [&](float at) {
+    return std::min(count, static_cast<size_t>(std::ceil(std::max(Across(at) - left, 0.0f))));
+  };
+  const size_t click = patch.click > 0.0f ? column(patch.click_s) : 0;
+  const size_t end = column(Length(patch));
+  draw(click > 0 ? click - 1 : 0, end, inks_.trace);  // Up to it, with no gap.
+  draw(0, click, inks_.click);
+}
+
+void Scope::DrawCurves(juce::Graphics& g, const Patch& patch) const {
+  const Hit hit = struck_.hit();
+  const float body = patch.hold_s + patch.decay_s;
+  const float gain = Gain(patch.level_db);
+  // A line through `down` at every place up to `last`.
+  const auto curve = [&](float last, const auto& down) {
+    juce::Path path;
+    const float start = Plot().getX(), end = Across(last);
+    path.startNewSubPath(start, down(0.0f));
+    for (float x = start + 1.0f; x < end; x += 1.0f)
+      path.lineTo(x, down((x - start) / Plot().getWidth() * seconds()));
+    path.lineTo(end, down(last));
+    return path;
+  };
+  const auto stroke = [&](const juce::Path& path, juce::Colour colour, float width) {
+    g.setColour(colour);
+    g.strokePath(path, juce::PathStrokeType(width, juce::PathStrokeType::curved));
+  };
+  stroke(curve(body, [&](float at) { return Swing(-gain * Loudness(patch, hit, at)); }),
+         inks_.loudness.withAlpha(0.35f), 1.0f);
+  stroke(curve(body, [&](float at) { return Swing(gain * Loudness(patch, hit, at)); }),
+         inks_.loudness, 2.0f);
+  stroke(
+      curve(std::max(body, patch.drop_s), [&](float at) { return Pitch(Hertz(patch, hit, at)); }),
+      inks_.pitch, 2.0f);
+  for (int i = 0; i < kCorners; ++i) {
+    const auto corner = static_cast<Corner>(i);
+    const bool over = over_ == corner;
+    const float size = over ? 13.0f : 10.0f;
+    const auto dot = juce::Rectangle<float>(size, size).withCentre(Place(corner, patch));
+    g.setColour(corner <= kLanding ? inks_.pitch : inks_.loudness);
+    g.fillEllipse(dot);
+    g.setColour(over ? inks_.text : inks_.paper);
+    g.drawEllipse(dot, 1.5f);
+  }
+}
+
+}  // namespace moonquake

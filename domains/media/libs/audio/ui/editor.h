@@ -32,6 +32,7 @@ class Editor : public juce::AudioProcessorEditor {
     Presets& presets;
     look::Backdrop& backdrop;
     int window_height;
+    juce::String invitation = {};  // What the picture offers the mouse, if anything.
     std::vector<SourceView> sources;
     std::vector<RouteView> routes;
   };
@@ -65,6 +66,9 @@ class Editor : public juce::AudioProcessorEditor {
     Add(std::move(row));
   }
 
+  // Says what the mouse is over, or with nothing to say, how to begin.
+  void Hint(const juce::String& text);
+
   // Sets where everything goes, and shows `window`, the picture, which must outlive this.
   void Finish(juce::Component& window);
 
@@ -73,13 +77,12 @@ class Editor : public juce::AudioProcessorEditor {
   void Add(Row row);
   // The light from under what is lit, on the panel round it.
   void DrawLights(juce::Graphics& g);
-  // Says what the mouse is over, or with nothing to say, how to begin.
-  void Hint(const juce::String& text);
 
   juce::AudioProcessorValueTreeState& state_;
   look::Backdrop& backdrop_;
   juce::Component* window_ = nullptr;
   const int window_height_;
+  const juce::String invitation_;
   const std::vector<SourceView> sources_;
   const std::vector<RouteView> routes_;
   look::LookAndFeel look_;
