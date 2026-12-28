@@ -10,6 +10,9 @@ oscillators, and an envelope of its own for the filter or anything else.
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
+To remove it, delete `VST3/Polymoon.vst3` and `Components/Polymoon.component` from
+`~/Library/Audio/Plug-Ins`, then restart your DAW. Your presets stay.
+
 To build it instead:
 
 ```sh
