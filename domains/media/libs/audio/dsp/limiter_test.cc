@@ -188,6 +188,20 @@ TEST(LimiterTest, TrebleUnderTheThresholdIsLeftAlone) {
   }
 }
 
+// Its true peak is partly a guess, but never by more than this.
+TEST(LimiterTest, ASteadyToneAtTheVeryTopDucksTheOtherSideByTwoDecibelsAtMost) {
+  for (float hz : {23000.0f, 23700.0f, 23900.0f})
+    for (const auto& [level_db, most_db] :
+         {std::pair(-6.0f, 0.0f), std::pair(-2.1f, 0.0f), std::pair(0.0f, 2.1f)}) {
+      Sound left = Sine(48000, hz, Gain(level_db)), right = Sine(48000, 1000.0f, 0.1f);
+      for (size_t i = 0; i < 4800; ++i) left[i] *= static_cast<float>(i) / 4800.0f;
+      Limiter limiter;
+      limiter.Prepare(kRate);
+      const auto levels = limiter.Process({.ceiling_db = 0.0f}, left.data(), right.data(), 48000);
+      EXPECT_LE(levels.reduction_db, most_db) << hz << " Hz at " << level_db;
+    }
+}
+
 TEST(LimiterTest, NothingGoesOverWhileTheThresholdMoves) {
   Sound sound = Below(Noise(12000, 1.0f), 20000.0f, kRate);
   Limiter limiter;

@@ -31,7 +31,8 @@ constexpr size_t kSteps = 8;
 // over too soon to count.
 constexpr double kTop = 0.03;  // As a part of the range, from the top down.
 constexpr float kTopRoom = 3.0f;
-constexpr float kLately = 48.0f;  // Samples.
+constexpr float kLately = 48.0f;    // Samples.
+constexpr float kMostRoom = 0.25f;  // Of the peak, so what is 2 dB under is never touched.
 
 // The first step is the sample itself.
 using Weights = std::array<std::array<float, kSteps>, kTaps>;
@@ -130,7 +131,8 @@ float Limiter::Peak() {
       for (size_t step = 0; step < kSteps; ++step) wave[step] += weights[i][step] * last[i];
     float highest = 0.0f;
     for (float w : wave) highest = std::max(highest, std::abs(w));
-    peak = std::max(peak, highest + kTopRoom * sides_[s].top.Next(sides_[s].driven[now_]));
+    const float room = kTopRoom * sides_[s].top.Next(sides_[s].driven[now_]);
+    peak = std::max(peak, highest + std::min(room, kMostRoom * highest));
   }
   return peak;
 }

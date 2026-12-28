@@ -27,9 +27,9 @@ do. Quokka's are in a folder of the same kind, named `Quokka`.
   bass note stays clean. Off, **Release** is the time in which about two thirds of the
   reduction goes.
 - Both sides are turned down together, so the stereo picture stays put.
-- Below the threshold, only the level changes. The exception is steady noise in the top
+- Below the threshold, only the level changes. The exception is steady sound in the top
   3% of the range, above 23 kHz at 48 kHz. Its true peak is partly a guess, so within
-  2 dB of the threshold it can turn both sides down by about 1 dB.
+  2 dB of the threshold it can turn both sides down, by 2 dB at most.
 
 It looks 1.5 ms ahead, to be down before a peak arrives, and comes out 2 ms late at
 48 kHz. The host is told, and a bypass is just as late. It aims 0.1 dB under the ceiling,
