@@ -43,17 +43,6 @@ void DrawMark(juce::Graphics& g, const look::Theme& theme, const SourceView& sou
   g.strokePath(mark, rim);
 }
 
-void DrawText(juce::Graphics& g, const look::Theme& theme, const juce::String& text,
-              juce::Colour colour, juce::Rectangle<int> area, juce::Justification justification) {
-  g.setFont(look::Type());
-  if (colour != theme.name) {  // Cut into the surface.
-    g.setColour(theme.edge.withAlpha(0.8f));
-    g.drawText(text, area.toFloat().translated(0.5f, 0.8f), justification, false);
-  }
-  g.setColour(colour);
-  g.drawText(text, area, justification, false);
-}
-
 // Lines through points in a unit square, drawn at a button's middle.
 void DrawSketch(juce::Graphics& g, juce::Rectangle<int> area, juce::Path path) {
   const auto box = area.toFloat().withSizeKeepingCentre(3.0f * kGrid, 2.0f * kGrid);
@@ -65,6 +54,17 @@ void DrawSketch(juce::Graphics& g, juce::Rectangle<int> area, juce::Path path) {
 
 }  // namespace
 
+void DrawText(juce::Graphics& g, const look::Theme& theme, const juce::String& text,
+              juce::Colour colour, juce::Rectangle<int> area, juce::Justification justification) {
+  g.setFont(look::Type());
+  if (colour != theme.name) {  // Cut into the surface.
+    g.setColour(theme.edge.withAlpha(0.8f));
+    g.drawText(text, area.toFloat().translated(0.5f, 0.8f), justification, false);
+  }
+  g.setColour(colour);
+  g.drawText(text, area, justification, false);
+}
+
 void Control::paint(juce::Graphics& g) {
   const look::Theme& theme = look::ThemeOf(*this);
   auto area = getLocalBounds();
@@ -72,9 +72,14 @@ void Control::paint(juce::Graphics& g) {
   DrawReading(g, area.removeFromBottom(kTextRow));
 }
 
+void Control::SetUnused(const juce::String& why) {
+  unused_ = why;
+  repaint();
+}
+
 void Control::DrawReading(juce::Graphics& g, juce::Rectangle<int> area) {
   const look::Theme& theme = look::ThemeOf(*this);
-  DrawText(g, theme, parameter_.getCurrentValueAsText(), theme.muted, area,
+  DrawText(g, theme, in_use() ? parameter_.getCurrentValueAsText() : unused_, theme.muted, area,
            juce::Justification::centred);
 }
 
@@ -156,12 +161,10 @@ void Knob::Offer(const SourceView* source, bool over) {
 }
 
 void Knob::SetUnused(const juce::String& why) {
-  unused_ = why;
-  const bool in_use = why.isEmpty();
-  slider_.setAlpha(in_use ? 1.0f : kUnusedAlpha);
-  slider_.in_use = in_use;
-  for (auto& depth : depths_) depth->SetInUse(in_use);
-  repaint();
+  Control::SetUnused(why);
+  slider_.setAlpha(in_use() ? 1.0f : kUnusedAlpha);
+  slider_.in_use = in_use();
+  for (auto& depth : depths_) depth->SetInUse(in_use());
 }
 
 void Knob::resized() {
@@ -194,8 +197,9 @@ void Knob::DrawReading(juce::Graphics& g, juce::Rectangle<int> area) {
     if (depth->isMouseOverOrDragging())
       return DrawText(g, theme, depth->parameter().getCurrentValueAsText(), depth->source().text,
                       area, juce::Justification::centred);
-  if (unused_.isNotEmpty() && !slider_.isMouseOverOrDragging())
-    return DrawText(g, theme, unused_, theme.muted, area, juce::Justification::centred);
+  if (!in_use() && slider_.isMouseOverOrDragging())
+    return DrawText(g, theme, parameter_.getCurrentValueAsText(), theme.muted, area,
+                    juce::Justification::centred);
   Control::DrawReading(g, area);
 }
 
@@ -280,6 +284,26 @@ Sketch Steps() {
     }
     DrawSketch(g, area, path);
   };
+}
+
+Sketch Plot(std::function<float(float)> level) {
+  return [=](juce::Graphics& g, juce::Rectangle<int> area) {
+    constexpr int kSteps = 128;
+    juce::Path path;
+    for (int i = 0; i <= kSteps; ++i) {
+      const float along = static_cast<float>(i) / kSteps;
+      const juce::Point<float> point(along, 0.5f - 0.5f * level(along));
+      i == 0 ? path.startNewSubPath(point) : path.lineTo(point);
+    }
+    DrawSketch(g, area, path);
+  };
+}
+
+Sketch Swinging(LfoShape shape) {
+  std::vector<float> levels;
+  Lfo lfo;
+  for (int i = 0; i <= 128; ++i) levels.push_back(lfo.Next(shape, 5.0f, 128.0f, 1.0f));
+  return Plot([=](float along) { return levels[static_cast<size_t>(along * 128.0f)]; });
 }
 
 Sketch Slide(bool joined) {
@@ -387,7 +411,7 @@ Dropdown::Dropdown(juce::RangedAudioParameter& parameter, int width, std::vector
   const auto picture = [this](juce::Graphics& g, juce::Rectangle<int> area) {
     area.reduce(kGrid, 0);
     look::DrawChevron(g, area.removeFromRight(2 * kGrid).toFloat().getCentre(), 0.0f);
-    g.setColour(look::ThemeOf(*this).blue);
+    g.setColour(in_use() ? look::ThemeOf(*this).blue : look::ThemeOf(*this).muted);
     sketches_[choice_](g, area);
   };
   key_ = std::make_unique<Key>(id + " menu", parameter.getName(32), picture,
@@ -412,6 +436,11 @@ juce::PopupMenu Dropdown::Menu() {
   return menu;
 }
 
+void Dropdown::SetUnused(const juce::String& why) {
+  Control::SetUnused(why);
+  key_->setAlpha(in_use() ? 1.0f : kUnusedAlpha);
+}
+
 void Dropdown::resized() { key_->setBounds(Body()); }
 
 Section::Section(const juce::String& title, std::unique_ptr<SourceHandle> handle,
@@ -432,6 +461,20 @@ Section::Section(const juce::String& title, std::unique_ptr<SourceHandle> handle
         3.5f * kGrid + juce::GlyphArrangement::getStringWidth(juce::Font(look::Type()), title_);
     const int cells = static_cast<int>(std::ceil(width / kGrid));
     handle_->setBounds(kPad, kPad, std::max(kColumn, cells * kGrid), kTextRow);
+  }
+}
+
+void Section::AddKeys(std::vector<std::unique_ptr<Key>> keys) {
+  keys_ = std::move(keys);
+  for (auto& key : keys_) addAndMakeVisible(*key);
+  resized();
+}
+
+void Section::resized() {
+  int x = getWidth() - 3 * kGrid - 4 * kGrid * static_cast<int>(keys_.size());
+  for (auto& key : keys_) {
+    key->setBounds(x, 0, 4 * kGrid, kPad + kTextRow);
+    x += key->getWidth();
   }
 }
 

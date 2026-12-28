@@ -3,12 +3,6 @@
 #include "domains/media/libs/audio/dsp/smoothing.h"
 
 namespace audio {
-namespace {
-
-constexpr float kSilence = 0.001f;  // -60 dB: where decays and releases end.
-
-}  // namespace
-
 void Envelope::Reset() {
   stage_ = Stage::kIdle;
   level_ = 0.0f;

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <tuple>
 
 namespace polymoon {
 namespace {
@@ -11,11 +10,6 @@ using audio::Approach;
 
 // Leaves room for a chord: four notes together reach about full level.
 constexpr float kHeadroom = 0.4f;
-
-// Where full spread puts notes: each new one takes the first place that no held note
-// has. So a melody stays in the middle, whatever still rings, and a chord fans out.
-constexpr std::array<float, Synth::kVoices> kPlaces{0.0f, -0.5f,  0.5f,  -1.0f,
-                                                    1.0f, -0.75f, 0.75f, -0.25f};
 
 audio::Envelope::Settings Settings(const Contour& contour) {
   return {contour.attack_s, contour.decay_s, contour.sustain, contour.release_s};
@@ -149,44 +143,8 @@ void Synth::Prepare(float sample_rate) {
   Silence();
 }
 
-void Synth::NoteOn(int note, float velocity) {
-  // Its own voice first, then a free one, a released one, and a held one.
-  const auto order = [&](const Slot& slot) {
-    const Voice& voice = slot.voice;
-    const int rank = voice.idle() ? 1 : voice.note() == note ? 0 : voice.held() ? 3 : 2;
-    return std::tuple(rank, rank == 1 ? 0 : slot.since);
-  };
-  Slot& slot = *std::ranges::min_element(slots_, {}, order);
-  std::array<bool, kVoices> taken{};
-  for (const Slot& other : slots_)
-    if (&other != &slot && other.voice.held()) taken[other.place] = true;
-  slot.place = static_cast<size_t>(std::ranges::find(taken, false) - taken.begin());
-  slot.voice.Start(note, velocity, static_cast<float>(last_ < 0 ? note : last_),
-                   kPlaces[slot.place]);
-  slot.since = ++events_;
-  last_ = note;
-}
-
-void Synth::NoteOff(int note) {
-  for (Slot& slot : slots_) {
-    if (!slot.voice.held() || slot.voice.note() != note) continue;
-    slot.voice.Release();
-    slot.since = ++events_;
-  }
-}
-
-void Synth::ReleaseAll() {
-  ++events_;
-  for (Slot& slot : slots_) {
-    if (!slot.voice.held()) continue;
-    slot.voice.Release();
-    slot.since = events_;
-  }
-}
-
 void Synth::Silence() {
-  for (Slot& slot : slots_) slot.voice.Silence();
-  last_ = -1;
+  voices_.Silence();
   quiet_ = true;
 }
 
@@ -204,21 +162,12 @@ Frame Synth::Next(const Patch& patch) {
     controls_.Follow(patch, smoothing_);
   }
   Frame mix;
-  for (Slot& slot : slots_) {
-    Voice& voice = slot.voice;
-    if (voice.idle()) continue;
+  voices_.Each([&](Voice& voice) {
     const Frame out = voice.Next(patch, controls_, lfo, bend_semitones_, sample_rate_, smoothing_);
     mix.left += out.left;
     mix.right += out.right;
-  }
+  });
   return {std::tanh(kHeadroom * mix.left), std::tanh(kHeadroom * mix.right)};
-}
-
-std::uint32_t Synth::sounding() const {
-  std::uint32_t bits = 0;
-  for (size_t i = 0; i < slots_.size(); ++i)
-    if (!slots_[i].voice.idle()) bits |= 1u << i;
-  return bits;
 }
 
 }  // namespace polymoon
