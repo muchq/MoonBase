@@ -23,6 +23,8 @@ and [Trucks](../../apps/trucks/README.md) share.
 
 ## Making a synth
 
+[How the synths fit together](docs/ARCHITECTURE.md) is the page to read first.
+
 `example` is the smallest whole one. It has three parts:
 
 1. A processor derived from `Instrument`, which fills in notes and rendering, in
@@ -45,3 +47,6 @@ Tests of what only one plug-in does stay with it, linked with `<name>_processor`
 
 Every library here is built with `-fvisibility=hidden`, because plug-ins share a
 host. Something moves in here when a second plug-in wants it.
+
+A synth has to draw its engine in a `docs/ARCHITECTURE.md`. `synth_plugin` checks that it is
+there and that what it names exists.

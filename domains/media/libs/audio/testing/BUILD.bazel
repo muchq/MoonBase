@@ -1,4 +1,5 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 
 # Compiled into each plug-in's tests by plugin.bzl, since each asks for the plug-in
 # it is linked with.
@@ -8,6 +9,7 @@ exports_files(
         "editor_checks.cc",
         "effect_checks.cc",
         "macos_checks.cc",
+        "page_checks.cc",
         "plugin_checks.cc",
         "realtime_checks.cc",
         "state_checks.cc",
@@ -21,6 +23,24 @@ cc_library(
     hdrs = ["contrast.h"],
     visibility = ["//domains/media:__subpackages__"],
     deps = ["@rules_juce//juce:processors"],
+)
+
+cc_library(
+    name = "page",
+    testonly = True,
+    srcs = ["page.cc"],
+    hdrs = ["page.h"],
+    visibility = ["//domains/media:__subpackages__"],
+)
+
+cc_test(
+    name = "page_test",
+    size = "small",
+    srcs = ["page_test.cc"],
+    deps = [
+        ":page",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_library(
@@ -54,3 +74,5 @@ cc_library(
     hdrs = ["signal.h"],
     visibility = ["//domains/media:__subpackages__"],
 )
+
+page_sources(name = "sources")

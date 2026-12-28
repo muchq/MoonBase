@@ -1,0 +1,26 @@
+load(":architecture.bzl", "architecture_test", "page_sources")
+
+architecture_test(
+    name = "architecture_test",
+    data = [
+        ":sources",
+        "//domains/media/apps/billionaire:sources",
+        "//domains/media/apps/moono:sources",
+        "//domains/media/apps/moonquake:sources",
+        "//domains/media/apps/polymoon:sources",
+        "//domains/media/apps/trucks:sources",
+    ],
+)
+
+page_sources(
+    name = "sources",
+    deps = [
+        "//domains/media/libs/audio/dsp:sources",
+        "//domains/media/libs/audio/example:sources",
+        "//domains/media/libs/audio/plugin:sources",
+        "//domains/media/libs/audio/presets:sources",
+        "//domains/media/libs/audio/routing:sources",
+        "//domains/media/libs/audio/testing:sources",
+        "//domains/media/libs/audio/ui:sources",
+    ],
+)

@@ -63,6 +63,27 @@ TEST(ParametersTest, EveryFilterIsTheOneItIsCalled) {
     EXPECT_EQ(set(id::kFilterSlope, name).filter_slope, slope) << name;
 }
 
+// Sessions and automation are stored against these, so a change here breaks
+// saved work.
+TEST_F(ProcessorTest, ParameterIdsAreStable) {
+  juce::StringArray ids;
+  for (auto* parameter : plugin->getParameters())
+    ids.add(dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID());
+  EXPECT_EQ(
+      ids.joinIntoString(" "),
+      "wave level_1 wave_2 interval level_2 tune unison detune width glide "
+      "filter_type filter_slope cutoff resonance filter_key_track filter_drive rate shape sync "
+      "level spread stereo velocity "
+      "attack decay sustain release attack_2 decay_2 sustain_2 release_2 "
+      "lfo_tune lfo_width lfo_level_1 lfo_interval lfo_level_2 lfo_cutoff lfo_resonance "
+      "lfo_level lfo_spread lfo_stereo "
+      "envelope_tune envelope_width envelope_level_1 envelope_interval envelope_level_2 "
+      "envelope_cutoff envelope_resonance envelope_level envelope_spread envelope_stereo "
+      "envelope_2_tune envelope_2_width envelope_2_level_1 envelope_2_interval "
+      "envelope_2_level_2 envelope_2_cutoff envelope_2_resonance envelope_2_level "
+      "envelope_2_spread envelope_2_stereo");
+}
+
 // An Audio Unit numbers its parameters in the order of their versions, so one
 // added later needs a later version to leave the others' automation alone.
 TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {

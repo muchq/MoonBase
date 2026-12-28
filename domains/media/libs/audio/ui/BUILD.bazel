@@ -1,5 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_juce//juce:defs.bzl", "juce_binary_data")
+load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 
 juce_binary_data(
     name = "AudioAssets",
@@ -74,3 +75,5 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+page_sources(name = "sources")

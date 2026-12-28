@@ -87,7 +87,8 @@ which it stays where that ends. A falling saw that runs once is a dive on every 
 plays it. `waves.h` has the waves, and the filters and distortion are
 `libs/audio/dsp/{ladder,notches,distortion}.h`. None of them has any JUCE. An algorithm is
 a set of weights that are smoothed like any knob, so switching one under a held note
-doesn't click.
+doesn't click. [Inside Billionaire](docs/ARCHITECTURE.md) draws it, and [how the synths fit
+together](../../libs/audio/docs/ARCHITECTURE.md) says where to start on a change.
 
 ## Visual language
 

@@ -1,4 +1,7 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/audio:architecture.bzl", "page_sources")
+
+page_sources(name = "sources")
 
 cc_library(
     name = "dsp",

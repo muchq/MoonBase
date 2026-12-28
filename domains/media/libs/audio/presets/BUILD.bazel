@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 
 cc_library(
     name = "presets",
@@ -21,3 +22,5 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+page_sources(name = "sources")

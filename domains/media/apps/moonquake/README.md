@@ -66,4 +66,5 @@ rules marked ✓ are in `editor_test.cc`.
 `kick.h` says what a kick is made of and plays it, without any JUCE. Its `Hertz` and
 `Loudness` make both the sound and the curves. `scope.h` is the paper: it finds the knob
 setting that puts a corner under the mouse by trying them, so it has no formula to keep in
-step with the sound's.
+step with the sound's. [Inside Moonquake](docs/ARCHITECTURE.md) draws it, and [how the synths fit
+together](../../libs/audio/docs/ARCHITECTURE.md) says where to start on a change.
