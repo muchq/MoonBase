@@ -2,7 +2,6 @@
 
 What [Moono](../../apps/moono/README.md) and [Polymoon](../../apps/polymoon/README.md)
 share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
-[How the synths fit together](docs/ARCHITECTURE.md) is the page to read before changing one.
 
 - **`dsp`**: oscillator, unison, filter, drive, envelope, LFO, smoothing, panning, and the stack of held
   keys. No allocation and no locks, so all of it can run on the audio thread.
@@ -20,6 +19,8 @@ share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes nex
 
 ## Making a synth
 
+[How the synths fit together](docs/ARCHITECTURE.md) is the page to read first.
+
 `example` is the smallest whole one. It has three parts:
 
 1. A processor derived from `Instrument`, which fills in notes and rendering, in
@@ -31,8 +32,10 @@ share. [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes nex
    allocation while playing, sound that stays in range, controls for every
    parameter, readable text on the grid, and private symbols.
 
-Tests of what only one synth does stay with it, linked with `<name>_processor`. Draw its engine in
-a `docs/ARCHITECTURE.md`, with `architecture_test` from `architecture.bzl` to keep that true.
+Tests of what only one synth does stay with it, linked with `<name>_processor`.
 
 Every library here is built with `-fvisibility=hidden`, because plug-ins share a
 host. Something moves in here when a second plug-in wants it.
+
+A synth draws its engine in a `docs/ARCHITECTURE.md`, which `architecture_test` from
+`architecture.bzl` checks against the code.

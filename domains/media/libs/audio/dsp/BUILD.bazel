@@ -1,5 +1,15 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
+# For pages about the code to be checked against.
+filegroup(
+    name = "sources",
+    srcs = glob([
+        "*.cc",
+        "*.h",
+    ]),
+    visibility = ["//domains/media/libs/audio:__pkg__"],
+)
+
 cc_library(
     name = "dsp",
     srcs = [
@@ -122,14 +132,4 @@ cc_test(
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
-)
-
-# For pages about the code to be checked against.
-filegroup(
-    name = "sources",
-    srcs = glob([
-        "*.cc",
-        "*.h",
-    ]),
-    visibility = ["//domains/media/libs/audio:__pkg__"],
 )
