@@ -13,6 +13,7 @@ using audio::Approach;
 
 constexpr float kMovesHz = 3000.0f;  // How often the sources move the controls.
 constexpr float kRoot = 60.0f;       // The key that plays everything where its knob stands.
+constexpr float kWheel = 2.0f;       // How far the pitch wheel goes, in semitones.
 constexpr float kHeadroom = 0.5f;
 constexpr float kDropCurve = 0.6f;
 constexpr float kChoked = 0.008f;  // How long a hit takes to stop.
@@ -91,6 +92,27 @@ bool Rings(const Patch& patch) {
   return patch.shell_mix > 0.0f || Moved(patch, &Depths::shell_mix);
 }
 
+// How long the filters and the shell take to die away after a hit on `note`, at the most.
+float Ringing(const Patch& patch, int note) {
+  const float lower = Reach(patch, &Depths::tune_semitones, -1.0f) + kWheel - patch.tune_semitones -
+                      patch.key_track * (static_cast<float>(note) - kRoot);
+  float ring = 0.0f;
+  for (size_t i = 0; i < kFiltered; ++i) {
+    if (!Heard(patch, i)) continue;
+    const auto& [type, slope, cutoff_hz, resonance] = patch.filters[i];
+    const float peak = std::min(resonance + Reach(patch, kResonanceDepths[i]), 1.0f);
+    const float octaves = Reach(patch, kCutoffDepths[i], -1.0f) + lower / 12.0f;
+    const float lowest = std::clamp(cutoff_hz * std::exp2(-octaves), 20.0f, 20000.0f);
+    ring = std::max(ring, 2.2f / ((2.0f - 1.9f * peak) * lowest));
+  }
+  if (Rings(patch))
+    ring += std::min(patch.ring_s * std::exp2(Reach(patch, &Depths::ring_octaves)), kLongestRing);
+  // Drive brings up what is quiet, as does a boom at the shell's pitch, which builds up in it.
+  float over_db = std::min(patch.drive_db + Reach(patch, &Depths::drive_db), kDeepestDrive);
+  if (Heard(patch, kBoom) && Rings(patch)) over_db += kBuildsUpDb;
+  return ring * (1.0f + over_db / 60.0f);
+}
+
 }  // namespace
 
 bool Heard(const Patch& patch, size_t layer) {
@@ -98,25 +120,28 @@ bool Heard(const Patch& patch, size_t layer) {
 }
 
 float Length(const Patch& patch) {
-  float longest = 0.0f, ring = 0.0f;
+  float longest = 0.0f;
   for (size_t i = 0; i < kLayers; ++i) {
     if (!Heard(patch, i)) continue;
     Contour contour = patch.contours[i];
     contour.decay_s *= std::exp2(Reach(patch, kDecayDepths[i]));
     longest = std::max(longest, Length(contour));
-    if (i >= kFiltered) continue;
-    const auto& [type, slope, cutoff_hz, resonance] = patch.filters[i];
-    const float peak = std::min(resonance + Reach(patch, kResonanceDepths[i]), 1.0f);
-    const float lowest =
-        std::max(cutoff_hz * std::exp2(-Reach(patch, kCutoffDepths[i], -1.0f)), 20.0f);
-    ring = std::max(ring, 2.2f / ((2.0f - 1.9f * peak) * lowest));
   }
-  if (longest > 0.0f && Rings(patch))
-    ring += std::min(patch.ring_s * std::exp2(Reach(patch, &Depths::ring_octaves)), kLongestRing);
-  // Drive brings up what is quiet, as does a boom at the shell's pitch, which builds up in it.
-  float over_db = std::min(patch.drive_db + Reach(patch, &Depths::drive_db), kDeepestDrive);
-  if (Heard(patch, kBoom) && Rings(patch)) over_db += kBuildsUpDb;
-  return longest + ring * (1.0f + over_db / 60.0f);
+  return longest > 0.0f ? longest + Ringing(patch, 0) : 0.0f;  // On the lowest key.
+}
+
+float Voice::Remaining(const Patch& patch) const {
+  if (idle()) return 0.0f;
+  float longest = 0.0f;
+  for (size_t i = 0; i < kLayers; ++i)
+    longest = std::max(longest, bursts_[i].Remaining(std::exp2(Reach(patch, kDecayDepths[i]))));
+  return longest + Ringing(patch, note_);
+}
+
+float Synth::Remaining(const Patch& patch) {
+  float longest = 0.0f;
+  voices_.Each([&](const Voice& voice) { longest = std::max(longest, voice.Remaining(patch)); });
+  return longest;
 }
 
 void Controls::Snap(const Patch& patch) {

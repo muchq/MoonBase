@@ -46,6 +46,8 @@ class Burst {
   float Next(float sample_rate, float stretch = 1.0f);
 
   bool idle() const { return !sounding_; }
+  // How much longer it sounds, in seconds.
+  float Remaining(float stretch) const;
   // Since the hit now playing, and how hard that was, 0..1.
   float seconds() const { return static_cast<float>(seconds_); }
   float strength() const { return strength_; }

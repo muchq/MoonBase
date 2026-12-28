@@ -1,5 +1,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
+#include <atomic>
+
 #include "domains/media/apps/trucks/editor.h"
 #include "domains/media/apps/trucks/factory_sounds.h"
 #include "domains/media/apps/trucks/parameters.h"
@@ -15,7 +18,8 @@ class Processor final : public audio::Instrument {
   Processor() : Instrument("Trucks", CreateParameters(), FactorySounds()) {}
 
   double getTailLengthSeconds() const override {
-    return static_cast<double>(Length(reader_.Read()));
+    // Of a hit that starts now, or of those that play on as they were struck.
+    return static_cast<double>(std::max(Length(reader_.Read()), remaining_.load()));
   }
   juce::AudioProcessorEditor* createEditor() override {
     return CreateEditor(state(), presets(), played_, picked_).release();
@@ -54,7 +58,9 @@ class Processor final : public audio::Instrument {
   void ReleaseAll() override { synth_.ReleaseAll(); }
   void Bend(float semitones) override { synth_.Bend(semitones); }
 
+  // For the other threads.
   void Show() {
+    remaining_.store(synth_.Remaining(patch_), std::memory_order_relaxed);
     const Voice& voice = synth_.newest();
     played_.store(voice.idle() ? -1.0f : voice.seconds(), std::memory_order_relaxed);
   }
@@ -62,7 +68,8 @@ class Processor final : public audio::Instrument {
   const PatchReader reader_{state()};
   Patch patch_;  // For the block being played.
   Synth synth_;
-  Played played_{-1.0f};  // For the editor to draw.
+  std::atomic<float> remaining_{0.0f};  // Seconds.
+  Played played_{-1.0f};                // For the editor to draw.
   size_t picked_ = kNoise;
 };
 

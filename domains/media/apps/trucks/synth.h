@@ -28,7 +28,8 @@ inline constexpr float kDeepestDrive = 36.0f;  // In dB.
 
 // Whether a layer can be, as its level is turned or moved up from nothing.
 bool Heard(const Patch& patch, size_t layer);
-// How long a hit sounds, at the most: until it is 60 dB down, whatever moves it.
+// How long a hit sounds, at the most: until it is 60 dB down, whatever moves it and on
+// whatever key.
 float Length(const Patch& patch);
 
 // How high each source is: the envelope and velocity from 0 to 1, the LFO from -1.
@@ -90,6 +91,8 @@ class Voice {
   bool held() const { return held_; }
   bool idle() const { return !sounding_; }
   float seconds() const { return seconds_; }  // Since it was struck.
+  // How much longer it sounds, at the most. The knobs may have moved since it was struck.
+  float Remaining(const Patch& patch) const;
 
  private:
   struct Side {
@@ -157,6 +160,8 @@ class Synth {
   Frame Next(const Patch& patch);
 
   std::uint32_t sounding() const { return voices_.sounding(); }
+  // How much longer the hits sound, at the most.
+  float Remaining(const Patch& patch);
   // The last hit struck.
   const Voice& newest() const { return voices_.newest(); }
 

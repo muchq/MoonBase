@@ -235,6 +235,35 @@ TEST_F(ProcessorTest, TheTailIsTheLongestLayerThatIsHeardAndTheShellAfterIt) {
   EXPECT_LE(plugin->getTailLengthSeconds(), 8.0);
 }
 
+// It goes on as it was struck, whatever the knobs say by then.
+TEST_F(ProcessorTest, AHitThatIsPlayingKeepsItsTail) {
+  const auto set = [&](const char* id, float value) {
+    Parameter(id).setValueNotifyingHost(Parameter(id).convertTo0to1(value));
+  };
+  set("noise_level", 0.0f);
+  set("metal_level", 0.0f);
+  set("boom_level", 1.0f);
+  set("boom_curve", 0.0f);
+  set("boom_decay", 3.0f);
+  set("level", 0.0f);
+  Render(kRate / 10, At(0, Note()));
+  set("boom_decay", 0.002f);
+  Render(kRate / 10);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 2.8, 0.01);
+  Render(kRate);
+  const double tail = plugin->getTailLengthSeconds();
+  EXPECT_NEAR(tail, 1.8, 0.01);
+  EXPECT_GT(Render(juce::roundToInt(tail * kRate)).getMagnitude(0, kRate), 0.2f);
+  EXPECT_LT(Render(kRate / 10).getMagnitude(0, kRate / 10), 1e-3f);
+  EXPECT_LT(plugin->getTailLengthSeconds(), 0.01);
+  // Nor has one that is cut off any.
+  set("boom_decay", 3.0f);
+  Render(kRate / 10, At(0, Note()));
+  set("boom_decay", 0.002f);
+  plugin->reset();
+  EXPECT_LT(plugin->getTailLengthSeconds(), 0.01);
+}
+
 class SoundsTest : public ProcessorTest {
  protected:
   void LoadSound(const juce::String& name) {

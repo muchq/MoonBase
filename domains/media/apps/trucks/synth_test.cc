@@ -528,6 +528,38 @@ TEST_F(SynthTest, LengthIsLongEnoughForWhateverMovesOrRings) {
   over();
 }
 
+// Tune, the key and the wheel can all take a cutoff to the bottom, where it rings longest.
+TEST_F(SynthTest, LengthAllowsForACutoffThatIsTunedDown) {
+  const auto over = [&](const char* what, int note = 60) {
+    const float length = Length(patch);
+    const auto out = Hit(length + 0.5f, note);
+    EXPECT_GT(Peak(out), 0.003f) << what;
+    EXPECT_LT(Peak(Part(out, length, length + 0.5f)), 1e-3f) << what << " " << length;
+  };
+  for (const auto slope : {audio::FilterSlope::k12, audio::FilterSlope::k48}) {
+    patch = {};
+    Alone(kNoise);
+    patch.levels[kNoise] = patch.level = 1.0f;
+    patch.contours[kNoise] = {.decay_s = 0.02f};
+    patch.filters[kNoise] = {audio::FilterType::kLowPass, slope, 320.0f, 1.0f};
+    const Patch plain = patch;
+    patch.key_track = 1.0f;
+    over("key", 12);
+    patch = plain;
+    patch.tune_semitones = -24.0f;
+    over("tune");
+    patch = plain;
+    patch.by_lfo.tune_semitones = 24.0f;
+    patch.swing = {.hz = 0.1f, .shape = audio::LfoShape::kSawUp, .run = audio::LfoRun::kNote};
+    over("moved");
+    patch = plain;
+    patch.filters[kNoise].cutoff_hz = 30.0f;
+    synth.Bend(-2.0f);
+    over("wheel");
+    synth.Bend(0.0f);
+  }
+}
+
 TEST_F(SynthTest, AFlurryOfEverythingStaysInRange) {
   patch.levels = {1.0f, 1.0f, 1.0f};
   patch.level = 1.0f;
