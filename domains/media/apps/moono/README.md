@@ -141,7 +141,7 @@ sources' in [`space.h`](../../libs/audio/ui/space.h).
 - ✓ **Text reads anywhere on the panel**, at WCAG AA or better.
 - ✓ **One typeface**, bundled so every host draws the same, in one weight and size.
 - ✓ **A moon marks the family**, beside the plug-in's name over "muchq", at the left of
-  the preset bar. Moono's is a crescent. The shared UI draws it in the theme's ink.
+  the preset bar. Moono's is one crescent. It is flat, in the theme's ink like the name.
 - ✓ **An 8-pixel grid**, for every control's edges.
 
 The editor test leaves pictures of the editor in its `test.outputs`.

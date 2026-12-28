@@ -121,13 +121,9 @@ TEST_F(EditorTest, AKnobLightsTheCardRoundIt) {
   EXPECT_GT(lit.getGreen() - dark.getGreen(), lit.getBlue() - dark.getBlue());
 }
 
-TEST_F(EditorTest, ItsMarkHasSeveralMoons) {
-  auto& brand = Find<audio::Brand>("brand");
-  const auto mark = Picture(brand).getClippedImage(audio::Brand::Mark());
-  audio::Brand plain(plugin->getName(), audio::Phases({audio::kCrescent}));
-  plain.setLookAndFeel(&editor->getLookAndFeel());
-  EXPECT_FALSE(Same(mark, Picture(plain).getClippedImage(audio::Brand::Mark())));
-  plain.setLookAndFeel(nullptr);
+TEST_F(EditorTest, ItsMarkIsThreeMoons) {
+  const auto picture = Picture(Find("brand"), 2.0f);
+  EXPECT_EQ(Pieces(picture.getClippedImage(audio::Brand::Mark() * 2)), 3);
 }
 
 TEST_F(EditorTest, CardsLineUpInColumns) {

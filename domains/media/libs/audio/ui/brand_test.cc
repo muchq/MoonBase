@@ -41,7 +41,10 @@ TEST(PhasesTest, MoreOfAFullerMoonIsLit) {
 TEST(PhasesTest, TheLightIsFromTheUpperLeft) {
   const auto half = Drawn(0.5f);
   const juce::Rectangle<int> corner(kSide / 2, kSide / 2);
-  EXPECT_GT(Cover(half, corner), 1.5f * Cover(half, corner.translated(kSide / 2, kSide / 2)));
+  const float lit = Cover(half, corner);
+  EXPECT_GT(lit, 1.2f * Cover(half, corner.translated(0, kSide / 2)));
+  EXPECT_GT(lit, 1.2f * Cover(half, corner.translated(kSide / 2, 0)));
+  EXPECT_GT(lit, 1.5f * Cover(half, corner.translated(kSide / 2, kSide / 2)));
 }
 
 TEST(PhasesTest, EachMoonGoesWhereItSays) {

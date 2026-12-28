@@ -118,6 +118,31 @@ class EditorTest : public ::testing::Test {
     return count;
   }
 
+  // Pieces of a picture with clear space between them.
+  static int Pieces(const juce::Image& image) {
+    std::vector<juce::Point<int>> left;
+    juce::Image seen(juce::Image::SingleChannel, image.getWidth(), image.getHeight(), true);
+    const auto visit = [&](juce::Point<int> at) {
+      if (!image.getBounds().contains(at) || image.getPixelAt(at.x, at.y).getAlpha() < 16 ||
+          seen.getPixelAt(at.x, at.y).getAlpha() != 0)
+        return false;
+      seen.setPixelAt(at.x, at.y, juce::Colours::white);
+      left.push_back(at);
+      return true;
+    };
+    int count = 0;
+    for (int y = 0; y < image.getHeight(); ++y)
+      for (int x = 0; x < image.getWidth(); ++x) {
+        count += visit({x, y});
+        while (!left.empty()) {
+          const auto at = left.back();
+          left.pop_back();
+          for (const auto step : {juce::Point(1, 0), {-1, 0}, {0, 1}, {0, -1}}) visit(at + step);
+        }
+      }
+    return count;
+  }
+
   // The left button at a point of `component`.
   static juce::MouseEvent Mouse(juce::Component& component, juce::Point<float> at) {
     const auto now = juce::Time::getCurrentTime();

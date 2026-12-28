@@ -3,10 +3,12 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <memory>
 #include <vector>
 
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
+#include "domains/media/libs/audio/ui/preset_bar.h"
 
 namespace audio {
 
@@ -23,7 +25,7 @@ inline constexpr Moon kCrescent{{0.5f, 0.5f}, 0.46f, 0.35f};
 // Which plug-in this is and who made it, beside its mark. A label, not a button.
 class Brand final : public juce::Component {
  public:
-  static constexpr int kHeight = 5 * look::kGrid;
+  static constexpr int kHeight = PresetBar::kHeight;  // They share a row.
   static constexpr const char* kMaker = "muchq";
 
   Brand(const juce::String& name, Sketch mark);
@@ -35,6 +37,10 @@ class Brand final : public juce::Component {
   // The maker's colour. It is less than the name's, but reads with no card behind it.
   static juce::Colour Quiet(const look::Theme& theme) {
     return theme.muted.interpolatedWith(theme.ink, 0.5f);
+  }
+
+  std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override {
+    return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::staticText);
   }
 
  private:

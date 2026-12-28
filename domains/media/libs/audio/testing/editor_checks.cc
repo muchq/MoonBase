@@ -252,6 +252,7 @@ TEST_F(EditorTest, SourcesHaveRoomForTheirNames) {
 TEST_F(EditorTest, SaysWhichPluginItIsAndWhoMadeIt) {
   auto& brand = Find<Brand>("brand");
   EXPECT_EQ(brand.getTitle(), plugin->getName() + " by muchq");
+  EXPECT_EQ(brand.createAccessibilityHandler()->getRole(), juce::AccessibilityRole::staticText);
   const auto picture = Picture(brand, 2.0f);
   const auto drawn = [&](juce::Rectangle<int> area, juce::Colour colour) {
     return Pixels(picture.getClippedImage(area * 2), colour);
@@ -273,7 +274,11 @@ TEST_F(EditorTest, ItsNameIsAtTheLeftOfThePresetsAndNoButton) {
   EXPECT_EQ(brand.getX(), 2 * look::kGrid);
   EXPECT_EQ(brand.getY(), presets.getY());
   EXPECT_EQ(brand.getHeight(), presets.getHeight());
-  EXPECT_GE(presets.getX(), brand.getRight() + look::kGrid);
+  // In the middle, unless the name is in the way.
+  const int off = presets.getBounds().getCentreX() - editor->getWidth() / 2;
+  const int gap = presets.getX() - brand.getRight();
+  EXPECT_GE(gap, look::kGrid);
+  if (gap > look::kGrid) EXPECT_LE(std::abs(off), look::kGrid);
   EXPECT_FALSE(brand.hitTest(brand.getWidth() / 2, brand.getHeight() / 2));
 }
 
