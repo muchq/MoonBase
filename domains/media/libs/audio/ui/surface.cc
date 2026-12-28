@@ -88,8 +88,6 @@ namespace {
 void DrawAround(juce::Image& canvas, const Block& block, const Block* above) {
   const float radius = std::min(block.area.getWidth(), block.area.getHeight()) / 2.0f;
   const float flat_highlight = std::pow(kHalf.z, kSharpness);
-  const float red = block.face.getFloatRed(), green = block.face.getFloatGreen(),
-              blue = block.face.getFloatBlue(), alpha = block.face.getFloatAlpha();
   EachPixel(canvas, block.area.expanded(1.0f), [&](auto& pixels, int x, int y, float px, float py) {
     const auto edge = ToEdge(block, px, py);
     const float cover = std::clamp(0.5f - edge.distance * kScale, 0.0f, 1.0f);
@@ -108,7 +106,11 @@ void DrawAround(juce::Image& canvas, const Block& block, const Block* above) {
           std::max(std::pow(std::max(Dot(normal, kHalf), 0.0f), kSharpness) - flat_highlight, 0.0f);
     }
     const auto lit = [&](float value) { return value * light + highlight; };
-    Blend(pixels, x, y, lit(red), lit(green), lit(blue), seen * alpha);
+    const auto face = block.texture == nullptr
+                          ? block.face
+                          : block.texture(juce::Point<float>(px, py) - block.area.getCentre());
+    Blend(pixels, x, y, lit(face.getFloatRed()), lit(face.getFloatGreen()),
+          lit(face.getFloatBlue()), seen * face.getFloatAlpha());
   });
 }
 
@@ -147,6 +149,7 @@ void DrawTall(juce::Image& canvas, const Block& block, float height, float shado
   auto side = block;
   side.gloss = 0.0f;
   side.dome = 0.0f;
+  side.texture = nullptr;
   // Darker, and nearer the shadows' violet.
   side.face =
       block.face.interpolatedWith(juce::Colour(0xff7a6fae), 0.55f).withAlpha(block.face.getAlpha());

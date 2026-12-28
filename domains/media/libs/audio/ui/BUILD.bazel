@@ -15,6 +15,7 @@ cc_library(
         "look.cc",
         "preset_bar.cc",
         "surface.cc",
+        "texture.cc",
     ],
     hdrs = [
         "backdrop.h",
@@ -23,6 +24,7 @@ cc_library(
         "look.h",
         "preset_bar.h",
         "surface.h",
+        "texture.h",
     ],
     # Plug-ins share a host, and one must never use another's copy of this.
     copts = ["-fvisibility=hidden"],
@@ -40,6 +42,7 @@ juce_binary_data(
     name = "SpaceAssets",
     srcs = [
         "//domains/media/apps/podcasts_ios:Sources/Resources/SpaceDay.jpg",
+        "//domains/media/apps/podcasts_ios:Sources/Resources/SpaceNight.jpg",
         "//domains/media/apps/podcasts_ios:Sources/Resources/SpacePlanet.png",
     ],
 )

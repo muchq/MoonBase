@@ -1,5 +1,7 @@
 #include "domains/media/libs/audio/ui/look.h"
 
+#include "domains/media/libs/audio/ui/texture.h"
+
 namespace audio::look {
 template <typename Make>
 const juce::Image& Parts::Once(Part part, Make make) {
@@ -11,8 +13,8 @@ const juce::Image& Parts::Once(Part part, Make make) {
   return picture;
 }
 
-const juce::Image& Parts::Dial(const Theme& theme, int size) {
-  return Once({&theme, size, size, 0}, [&](juce::Image& canvas) {
+const juce::Image& Parts::Dial(const Theme& theme, int size, juce::Colour planet) {
+  return Once({&theme, size, size, planet.getARGB()}, [&](juce::Image& canvas) {
     const auto whole = juce::Rectangle<int>(size, size).toFloat();
     const Block well{.area = whole.reduced(0.5f),
                      .corner = whole.getWidth(),
@@ -23,13 +25,16 @@ const juce::Image& Parts::Dial(const Theme& theme, int size) {
     DrawShade(canvas, well, 2.5f, 0.22f);
     // Clear of the rings the sources draw.
     const float reach = 4.0f * kStroke;
-    DrawTall(canvas,
-             {.area = whole.reduced(reach),
+    Block cap{.area = whole.reduced(reach),
               .corner = whole.getWidth(),
               .bevel = 4.0f,
               .dome = 0.6f,
-              .face = theme.knob},
-             2.5f, 0.5f);
+              .face = theme.knob};
+    if (!planet.isTransparent())
+      cap.texture = [planet, radius = cap.area.getWidth() / 2.0f](juce::Point<float> at) {
+        return Planet(planet, at / radius);
+      };
+    DrawTall(canvas, cap, 2.5f, 0.5f);
   });
 }
 
@@ -41,6 +46,10 @@ const juce::Image& Parts::Key(const Theme& theme, int width, int height, bool do
               .corner = 6.0f,
               .bevel = 2.0f,
               .face = theme.key};
+    if (!theme.planets.empty())
+      key.texture = [face = down ? theme.key_down : theme.key](juce::Point<float> at) {
+        return Cloud(face, at);
+      };
     if (down) {
       key.area = key.area.translated(0.0f, 1.5f);
       key.sunk = true;
@@ -141,7 +150,7 @@ void Dial::paint(juce::Graphics& g) {
   const auto dial = getLocalBounds().toFloat();
   const auto travel = getRotaryParameters();
   const auto position = static_cast<float>(valueToProportionOfLength(getValue()));
-  Place(g, parts_->Dial(theme, getWidth()), getLocalBounds());
+  Place(g, parts_->Dial(theme, getWidth(), planet), getLocalBounds());
   DrawArc(g, dial, 0, travel, 0.0f, 1.0f, theme.track, false);
   if (position > 0.0f)
     DrawArc(g, dial, 0, travel, 0.0f, position, in_use ? theme.blue : theme.muted);
@@ -160,7 +169,14 @@ void Dial::paint(juce::Graphics& g) {
                 centre.getPointOnCircumference(cap * 0.85f, angle) + shift},
                kStroke);
   };
-  groove({0.7f, 0.9f}, theme.edge);
+  if (planet.isTransparent()) {
+    groove({0.7f, 0.9f}, theme.edge);
+  } else {  // A line round it, to show on any planet.
+    g.setColour(theme.edge.withAlpha(0.75f));
+    g.drawLine({centre.getPointOnCircumference(cap * 0.22f, angle),
+                centre.getPointOnCircumference(cap * 0.93f, angle)},
+               kStroke + 2.5f);
+  }
   groove({}, theme.ink);
 }
 

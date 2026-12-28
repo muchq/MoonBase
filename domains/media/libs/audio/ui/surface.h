@@ -3,6 +3,8 @@
 
 #include <juce_graphics/juce_graphics.h>
 
+#include <functional>
+
 // Solid things, drawn into pictures ahead of time. One light, up and to the
 // left as it is on the planet, shades them all.
 namespace audio::look {
@@ -17,6 +19,8 @@ struct Block {
   bool sunk = false;    // Slopes down into the surface.
   juce::Colour face{};  // What its flat parts come out as, exactly.
   float gloss = 1.0f;   // How bright a highlight is.
+  // If set, colours the top in place of `face`, at a place from its middle.
+  std::function<juce::Colour(juce::Point<float>)> texture = nullptr;
 };
 
 inline constexpr float kScale = 2.0f;

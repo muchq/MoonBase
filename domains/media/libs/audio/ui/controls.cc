@@ -414,7 +414,7 @@ juce::PopupMenu Dropdown::Menu() {
 
 void Dropdown::resized() { key_->setBounds(Body()); }
 
-Section::Section(const juce::String& title, std::unique_ptr<juce::Component> handle,
+Section::Section(const juce::String& title, std::unique_ptr<SourceHandle> handle,
                  std::vector<std::unique_ptr<Control>> controls)
     : title_(title), handle_(std::move(handle)), controls_(std::move(controls)) {
   int x = kPad;

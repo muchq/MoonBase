@@ -246,6 +246,7 @@ juce::Image LoadPlanet() {
 
 DaySpace::DaySpace()
     : Space{.lfo = juce::Colour(0xff7434d8),
+            .lfo_text = juce::Colour(0xff7434d8),
             .envelope = juce::Colour(0xffc2410c),
             .envelope_text = juce::Colour(0xffa8370a),
             .second_envelope = juce::Colour(0xff0f766e),
@@ -255,6 +256,21 @@ DaySpace::DaySpace()
                        [] {
                          return Load(SpaceAssets::data_SpaceDay_jpg,
                                      SpaceAssets::data_SpaceDay_jpgSize);
+                       }},
+            .planet = LoadPlanet()} {}
+
+NightSpace::NightSpace()
+    : Space{.lfo = juce::Colour(0xffa367ff),
+            .lfo_text = juce::Colour(0xffc4a0ff),
+            .envelope = juce::Colour(0xffff7a45),
+            .envelope_text = juce::Colour(0xffff9a70),
+            .second_envelope = juce::Colour(0xff2fd6b4),
+            .veil = juce::Colour(0x409fd8ff),
+            .mist = juce::Colour(0x9ec9c2ff),
+            .nebula = {look::kNight,
+                       [] {
+                         return Load(SpaceAssets::data_SpaceNight_jpg,
+                                     SpaceAssets::data_SpaceNight_jpgSize);
                        }},
             .planet = LoadPlanet()} {}
 

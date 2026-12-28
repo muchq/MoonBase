@@ -135,6 +135,12 @@ void Editor::Add(Row row) {
   for (auto& section : row) {
     addAndMakeVisible(*section);
     section->setTopLeftPosition(kMargin, bottom_);
+    const auto& planets = look_.theme().planets;
+    if (planets.empty()) continue;
+    const auto planet = section->handle() != nullptr ? section->handle()->source().colour
+                                                     : planets[titled_++ % planets.size()];
+    for (auto* child : section->getChildren())
+      if (auto* const knob = dynamic_cast<Knob*>(child)) knob->SetPlanet(planet);
   }
   rows_.push_back(std::move(row));
   bottom_ += kSectionHeight + kMargin;

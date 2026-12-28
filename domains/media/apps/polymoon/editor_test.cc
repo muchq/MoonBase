@@ -91,6 +91,23 @@ TEST_F(EditorTest, EveryChoiceIsADropdown) {
                                                     "shape", "sync"}));
 }
 
+// By colour: a source's own, and one apiece for the rest.
+TEST_F(EditorTest, EachCardsKnobsAreAPlanetOfItsOwn) {
+  std::map<juce::uint32, juce::Component*> cards;
+  for (auto* component : Descendants()) {
+    auto* const dial = dynamic_cast<audio::look::Dial*>(component);
+    if (dial == nullptr) continue;
+    auto* const card = dial->findParentComponentOfClass<audio::Section>();
+    EXPECT_TRUE(dial->planet.isOpaque()) << dial->getComponentID();
+    EXPECT_EQ(cards.try_emplace(dial->planet.getARGB(), card).first->second, card)
+        << dial->getComponentID();
+  }
+  EXPECT_EQ(cards.size(), 8u);
+  for (const auto& [id, source] :
+       {std::pair{"rate", "LFO"}, {"attack", "Envelope 1"}, {"attack_2", "Envelope 2"}})
+    EXPECT_EQ(Find<audio::look::Dial>(id).planet, ColourOf(source)) << id;
+}
+
 TEST_F(EditorTest, CardsLineUpInColumns) {
   std::map<int, std::vector<int>> rows;  // Where each card starts, by its row's top.
   for (auto* child : editor->getChildren())

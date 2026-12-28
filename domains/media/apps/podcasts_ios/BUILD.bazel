@@ -20,6 +20,7 @@ swift_library(
 exports_files(
     [
         "Sources/Resources/SpaceDay.jpg",
+        "Sources/Resources/SpaceNight.jpg",
         "Sources/Resources/SpacePlanet.png",
     ],
     visibility = ["//domains/media/libs/audio/ui:__pkg__"],

@@ -14,10 +14,11 @@ namespace audio {
 
 // Its pictures and colours. Every open editor shares them.
 struct Space {
-  // Each source has a colour of its own.
+  // Each source has a colour of its own, and one like it to read on a card.
   juce::Colour lfo;
+  juce::Colour lfo_text;
   juce::Colour envelope;
-  juce::Colour envelope_text;  // To read on a card.
+  juce::Colour envelope_text;
   juce::Colour second_envelope;
   // The curves in the window, over the nebula.
   juce::Colour veil;  // The envelope, further off.
@@ -27,6 +28,9 @@ struct Space {
 };
 struct DaySpace final : Space {
   DaySpace();
+};
+struct NightSpace final : Space {
+  NightSpace();
 };
 
 // Where the moons are, written as the sound plays. One stands for each voice.

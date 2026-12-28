@@ -85,7 +85,8 @@ class Editor : public juce::AudioProcessorEditor {
   std::vector<Knob*> knobs_;
   std::unique_ptr<juce::ParameterAttachment> sync_;
   std::vector<Row> rows_;
-  int bottom_;  // Below the last row.
+  size_t titled_ = 0;  // Sections without a source.
+  int bottom_;         // Below the last row.
 };
 
 // The routes in a table, as an editor shows them. `in_octaves` says which have

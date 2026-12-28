@@ -1,6 +1,6 @@
 # Polymoon
 
-[Moono](../moono/README.md)'s sound and look for chords: eight notes at once, two
+[Moono](../moono/README.md)'s sound for chords: eight notes at once, two
 oscillators, and an envelope of its own for the filter or anything else.
 
 ![A chord on two oscillators, with all three sources routed](docs/chord.png)
@@ -52,3 +52,12 @@ Neither has any JUCE. The knobs are smoothed once for all voices, in `Controls`,
 each voice adds what its own sources do.
 
 The picture is Moono's, with a moon for each note that sounds.
+
+## Visual language
+
+[Moono's](../moono/README.md#visual-language) after dark: the same rules, with the
+night sky from TippyCasts and brighter colours to show on it. What it adds:
+
+- ✓ **Every knob is a planet**, and a card's knobs are the same one. An LFO's or
+  envelope's are its own colour.
+- ✓ **Dropdowns and buttons are nebula**, dark enough to read.

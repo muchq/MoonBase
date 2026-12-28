@@ -33,7 +33,7 @@ class Editor final : private HoldsArt, public audio::Editor {
             .backdrop = art_->nebula,
             .window_height = 24 * kGrid,
             // In the order of kSources.
-            .sources = {{kLfo.name, art_->lfo, art_->lfo, SourceView::Mark::kCircle, true},
+            .sources = {{kLfo.name, art_->lfo, art_->lfo_text, SourceView::Mark::kCircle, true},
                         {kEnvelope.name, art_->envelope, art_->envelope_text,
                          SourceView::Mark::kPeak, false}},
             .routes = audio::ViewsOf<kRoutes>(

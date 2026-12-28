@@ -5,6 +5,7 @@
 
 #include <map>
 #include <tuple>
+#include <vector>
 
 #include "domains/media/libs/audio/ui/AudioAssets.h"
 #include "domains/media/libs/audio/ui/surface.h"
@@ -32,6 +33,10 @@ struct Theme {
   juce::Colour key;
   juce::Colour key_down;
   juce::Colour knob;
+
+  // What the knobs of each card in turn are, with cloud for keys. With none, all
+  // are plain.
+  std::vector<juce::Colour> planets = {};
 };
 
 inline const Theme kDay{
@@ -48,6 +53,23 @@ inline const Theme kDay{
     .key = juce::Colour(0xa6ffffff),
     .key_down = juce::Colour(0xb3dfeaff),
     .knob = juce::Colour(0xe6f7f5ff),
+};
+inline const Theme kNight{
+    .ink = juce::Colour(0xfff1eeff),
+    .muted = juce::Colour(0xffb9b2dc),
+    .track = juce::Colour(0xff3b3466),
+    .blue = juce::Colour(0xff35c3ff),
+    .name = juce::Colour(0xff120b2c),
+    .menu = juce::Colour(0xff1d1740),
+    .edge = juce::Colour(0xff000000),
+    .panel = juce::Colour(0x99100a2c),
+    .card = juce::Colour(0xa8181038),
+    .well = juce::Colour(0x66060318),
+    .key = juce::Colour(0xff24105c),
+    .key_down = juce::Colour(0xff160a3a),
+    .knob = juce::Colour(0xff3d3570),
+    .planets = {juce::Colour(0xffff4fa0), juce::Colour(0xff4b7bff), juce::Colour(0xff9be84a),
+                juce::Colour(0xffffc53a), juce::Colour(0xffc9d6ff)},
 };
 
 inline constexpr int kGrid = 8;  // Every edge lands on a multiple of this.
@@ -66,8 +88,8 @@ struct Inter {
 // shares them.
 class Parts {
  public:
-  // A knob in its well, without its pointer.
-  const juce::Image& Dial(const Theme& theme, int size);
+  // A knob in its well, without its pointer. It is plain if `planet` is clear.
+  const juce::Image& Dial(const Theme& theme, int size, juce::Colour planet);
   const juce::Image& Key(const Theme& theme, int width, int height, bool down);
   const juce::Image& Handle(int width, int height, juce::Colour colour);
 
@@ -116,7 +138,8 @@ class Dial final : public juce::Slider {
 
   void paint(juce::Graphics& g) override;
 
-  bool in_use = true;  // Or its ring is gray.
+  bool in_use = true;   // Or its ring is gray.
+  juce::Colour planet;  // What it is, or clear for a plain one.
 
  private:
   const juce::SharedResourcePointer<Parts> parts_;
