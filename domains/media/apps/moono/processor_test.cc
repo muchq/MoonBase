@@ -51,28 +51,41 @@ TEST_F(ProcessorTest, EveryNoteOfAPsyBassLineStartsTheSame) {
     auto& parameter = Parameter(id);
     parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
   }
-  const int step = kRate * 60 / 145 / 4;
-  for (double held : {0.5, 1.0, 1.2}) {
-    // Notes that overlap need a key each, or letting go of one would end the next.
-    const int keys = held > 1.0 ? 2 : 1;
-    juce::MidiBuffer line;
-    for (int i = 0; i < 16; ++i) {
-      if (i % 4 == 0) continue;  // The kick.
-      line.addEvent(Note(33 + i % keys), i * step);
-      line.addEvent(juce::MidiMessage::noteOff(1, 33 + i % keys),
-                    static_cast<int>((i + held) * step));
-    }
-    plugin->reset();
-    const auto out = Render(18 * step, line);
-    EXPECT_GT(out.getMagnitude(step, step), 0.2f);
-    for (int i = 2; i < 16; ++i) {
-      if (i % 4 == 0) continue;
-      const int first = i % keys == 0 && keys == 2 ? 2 : 1;
-      float apart = 0.0f;
-      for (int at = 0; at < step / 2; ++at)
-        apart = std::max(
-            apart, std::abs(out.getSample(0, i * step + at) - out.getSample(0, first * step + at)));
-      EXPECT_LT(apart, 0.01f) << "note " << i << " held for " << held;
+  struct Line {
+    int bpm;
+    int root;
+  };
+  // Psytrance on A1, then darkpsy: faster than a note's decay, and three cycles to a note.
+  for (const auto [bpm, root] : {Line{145, 33}, Line{165, 33}, Line{165, 24}}) {
+    const int step = kRate * 60 / bpm / 4;
+    for (double held : {0.5, 1.0, 1.2}) {
+      // Notes that overlap need a key each, or letting go of one would end the next.
+      const int keys = held > 1.0 ? 2 : 1;
+      juce::MidiBuffer line;
+      for (int i = 0; i < 16; ++i) {
+        if (i % 4 == 0) continue;  // The kick.
+        line.addEvent(Note(root + i % keys), i * step);
+        line.addEvent(juce::MidiMessage::noteOff(1, root + i % keys),
+                      static_cast<int>((i + held) * step));
+      }
+      plugin->reset();
+      const auto out = Render(18 * step, line);
+      EXPECT_GT(out.getMagnitude(step, step), 0.2f);
+      for (int i = 2; i < 16; ++i) {
+        if (i % 4 == 0) continue;
+        const int first = i % keys == 0 && keys == 2 ? 2 : 1;
+        const auto apart = [&](int from, int to) {
+          float most = 0.0f;
+          for (int at = from; at < to; ++at)
+            most = std::max(most, std::abs(out.getSample(0, i * step + at) -
+                                           out.getSample(0, first * step + at)));
+          return most;
+        };
+        const int faded = kRate / 500;  // What's left of a cut note goes in 2 ms.
+        EXPECT_LT(apart(0, faded), 0.03f) << bpm << " BPM, note " << i << " held for " << held;
+        EXPECT_LT(apart(faded + 1, step / 2), 1e-4f)
+            << bpm << " BPM, note " << i << " held for " << held;
+      }
     }
   }
 }
