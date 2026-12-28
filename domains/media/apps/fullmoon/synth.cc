@@ -5,6 +5,8 @@
 #include <cmath>
 #include <numbers>
 
+#include "domains/media/apps/fullmoon/waves.h"
+
 namespace fullmoon {
 namespace {
 
@@ -33,6 +35,9 @@ struct Reach {
 constexpr float kSkirt = 2.0f;          // How many times that is, to be clean.
 constexpr float kFeedbackReach = 8.0f;  // Harmonics, for each radian of feedback.
 
+// A bright wave leaves this much of the range for what it modulates.
+constexpr float kModulatorShare = 0.125f;
+
 float Squared(float value) { return value * value; }
 
 audio::Envelope::Settings Settings(const Contour& contour) {
@@ -48,6 +53,7 @@ Controls::Values Targets(const Patch& patch) {
     // Together they are as loud as one.
     to.heard[i] = wiring.heard[i] ? 1.0f / std::sqrt(static_cast<float>(wiring.voices())) : 0.0f;
     for (size_t j = 0; j < kOperators; ++j) to.into[i][j] = wiring.into[i][j] ? 1.0f : 0.0f;
+    to.wave[i][static_cast<size_t>(patch.operators[i].wave)] = 1.0f;
   }
   to.feedback = patch.feedback;
   to.tune = patch.tune_semitones;
@@ -75,7 +81,7 @@ void Controls::Follow(const Patch& patch, float coefficient) {
 
 void Voice::Start(int note, float velocity, float from, float place) {
   if (idle()) {
-    sines_ = {};
+    operators_ = {};
     fed_back_ = {};
     gain_.Snap(velocity);
     moving_.Snap(place);
@@ -86,12 +92,12 @@ void Voice::Start(int note, float velocity, float from, float place) {
   glide_ = from - static_cast<float>(note);
   velocity_ = velocity;
   place_ = place;
-  for (Sine& sine : sines_) sine.envelope.Gate(true);
+  for (Playing& op : operators_) op.envelope.Gate(true);
 }
 
 void Voice::Release() {
   held_ = false;
-  for (Sine& sine : sines_) sine.envelope.Gate(false);
+  for (Playing& op : operators_) op.envelope.Gate(false);
 }
 
 void Voice::Silence() { held_ = sounding_ = false; }
@@ -115,8 +121,8 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
   float sum = 0.0f;
   bool sounding = false;
   for (size_t i = kOperators; i-- > 0;) {
-    Sine& sine = sines_[i];
-    levels_[i] = sine.envelope.Next(Settings(patch.operators[i].contour), sample_rate);
+    Playing& op = operators_[i];
+    levels_[i] = op.envelope.Next(Settings(patch.operators[i].contour), sample_rate);
     const float increment = pitch * now.ratio[i];
     const float struck = levels_[i] * softened;
     const float loud = struck * Squared(share(now.level[i], kLevelDepths[i]));
@@ -129,12 +135,15 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
     }
     reach[i] = {.loud = loud, .swing = increment, .top = increment};
     float phase = 0.0f;
+    float skirt = 0.0f;
     for (size_t j = i + 1; j < kOperators; ++j) {
       if (pushes[j] <= 0.0f) continue;
       const float room = kTop - increment - kSkirt * reach[j].top;
       const float fits = std::clamp(room / swing, 0.0f, 1.0f);
       phase += fits * now.into[j][i] * kDeepest * out[j];
       reach[i].swing += fits * pushes[j];
+      const float deep = fits * now.into[j][i] * kDeepest * reach[j].loud;
+      skirt = std::max(skirt, std::min(deep, 1.0f) * kSkirt * reach[j].top);
     }
     reach[i].top = reach[i].swing;
     if (i == kOperators - 1) {
@@ -146,15 +155,35 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
       reach[i].swing = std::min(increment / std::max(1.0f - deep, 0.01f), reach[i].top);
       phase = deep * (fed_back_[0] + fed_back_[1]) / 2.0f;
     }
-    sine.phase += static_cast<double>(increment);
-    sine.phase -= std::floor(sine.phase);
+    op.phase += static_cast<double>(increment);
+    op.phase -= std::floor(op.phase);
+    const double turned = op.phase + static_cast<double>(phase / kTurn);
+    const float sine = std::sin(kTurn * static_cast<float>(turned));
+    if (i == kOperators - 1) fed_back_ = {sine, fed_back_[0]};
+
+    // A brighter wave is as many sines as there is room for.
+    const auto& mix = now.wave[i];
+    float wave = mix[0] * sine;
+    if (mix[0] < 0.9999f) {
+      float modulates = 0.0f;
+      for (float into : now.into[i]) modulates = std::max(modulates, into);
+      const float top = std::lerp(kTop, kModulatorShare * kTop, modulates);
+      const float partials =
+          std::clamp((top - skirt) / reach[i].top, 1.0f, static_cast<float>(Waves::kMost));
+      float steepest = mix[0];
+      for (size_t w = 1; w < mix.size(); ++w) {
+        if (mix[w] < 1e-5f) continue;
+        const Waves::Part part = Waves::Get().With(static_cast<Wave>(w), partials);
+        wave += mix[w] * part.At(turned);
+        steepest += mix[w] * part.steepest;
+      }
+      reach[i].swing *= steepest;
+      reach[i].top *= std::lerp(partials, 1.0f, mix[0]);
+    }
     // None is left by the time its pitch is past the top.
-    const float room = std::clamp(20.0f * (kTop - increment), 0.0f, 1.0f);
-    const float wave = room * std::sin(kTurn * static_cast<float>(sine.phase) + phase);
-    out[i] = loud * wave;
-    if (i == kOperators - 1) fed_back_ = {wave, fed_back_[0]};
+    out[i] = loud * wave * std::clamp(20.0f * (kTop - increment), 0.0f, 1.0f);
     sum += now.heard[i] * out[i];
-    if (now.heard[i] > 1e-3f && !sine.envelope.idle()) sounding = true;
+    if (now.heard[i] > 1e-3f && !op.envelope.idle()) sounding = true;
   }
   if (!sounding) Silence();
 
@@ -167,6 +196,7 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
 void Synth::Prepare(float sample_rate) {
   sample_rate_ = sample_rate;
   smoothing_ = Approach(0.02f, 0.01f, sample_rate);
+  Waves::Get();  // While there is time.
   Silence();
 }
 
@@ -209,11 +239,12 @@ float Shape(const Patch& patch, float cycles) {
     const float loud = Squared(op.level);
     const float turned = kTurn * std::fmod(cycles * op.ratio(), 1.0f) + phase;
     // Feedback settles on whatever feeds itself.
-    const float deep = i == kOperators - 1 ? kDeepestFeedback * Squared(patch.feedback) : 0;
-    float wave = std::sin(turned);
+    const float deep = i == kOperators - 1 ? kDeepestFeedback * Squared(patch.feedback) : 0.0f;
+    float bent = 0.0f;
     for (int pass = 0; deep > 0.0f && pass < 12; ++pass)
-      wave = (wave + std::sin(turned + deep * wave)) / 2.0f;
-    out[i] = loud * wave;
+      bent = (bent + deep * std::sin(turned + bent)) / 2.0f;
+    const auto part = Waves::Get().With(op.wave, static_cast<float>(Waves::kMost));
+    out[i] = loud * part.At(static_cast<double>((turned + bent) / kTurn));
     if (wiring.heard[i]) sum += out[i];
   }
   return sum;

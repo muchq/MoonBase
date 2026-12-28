@@ -27,7 +27,8 @@ struct Controls {
   // What the knobs stand at, in the units that add up with the depths. All floats.
   struct Values {
     std::array<float, kOperators> ratio, level, heard;
-    std::array<std::array<float, kOperators>, kOperators> into;  // As in Algorithm.
+    std::array<std::array<float, kOperators>, kOperators> into;     // As in Algorithm.
+    std::array<std::array<float, kWaves.size()>, kOperators> wave;  // How much of each.
     float feedback, tune, gain, spread, velocity;
   };
 
@@ -38,7 +39,7 @@ struct Controls {
   audio::Modulation<kSources, kRoutes> depths;
 };
 
-// One note: four sines, with an envelope each.
+// One note: four waves, with an envelope each.
 class Voice {
  public:
   // Slides from `from` over the patch's glide. One still sounding carries on from
@@ -57,7 +58,7 @@ class Voice {
   const std::array<float, kOperators>& levels() const { return levels_; }
 
  private:
-  struct Sine {
+  struct Playing {
     double phase = 0.0;  // In cycles. A float drifts on low notes.
     audio::Envelope envelope;
   };
@@ -70,8 +71,9 @@ class Voice {
   float place_ = 0.0f;
   audio::Smoothed gain_;
   audio::Smoothed moving_;  // Towards its place.
-  std::array<Sine, kOperators> sines_;
-  std::array<float, 2> fed_back_{};  // The last operator's last two samples.
+  std::array<Playing, kOperators> operators_;
+  std::array<float, 2>
+      fed_back_{};  // The last two samples of the last operator's phase, as a sine.
   std::array<float, kOperators> levels_{};
 };
 

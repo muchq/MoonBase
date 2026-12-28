@@ -84,6 +84,79 @@ TEST_F(SynthTest, OneOperatorIsASineAtItsRatio) {
   }
 }
 
+// What each wave should be, `cycles` in, with no limit to its partials.
+double Ideal(Wave wave, double cycles) {
+  const double at = cycles - std::floor(cycles);
+  const double sine = std::sin(2.0 * std::numbers::pi * at);
+  switch (wave) {
+    case Wave::kSine:
+      return sine;
+    case Wave::kHalf:
+      return 1.5 * (std::max(sine, 0.0) - std::numbers::inv_pi);
+    case Wave::kTriangle:
+      return std::asin(sine) * 2.0 * std::numbers::inv_pi;
+    case Wave::kSaw:
+      return 2.0 * (at < 0.5 ? at : at - 1.0);
+    case Wave::kSquare:
+      return at < 0.5 ? 0.75 : -0.75;
+  }
+}
+
+// 1 for the same but for their level.
+double Alike(const std::vector<float>& a, const std::vector<float>& b) {
+  double both = 0.0, one = 0.0, other = 0.0;
+  for (size_t i = 0; i < a.size(); ++i) {
+    both += static_cast<double>(a[i] * b[i]);
+    one += static_cast<double>(a[i] * a[i]);
+    other += static_cast<double>(b[i] * b[i]);
+  }
+  return both / std::sqrt(one * other);
+}
+
+class WaveTest : public SynthTest, public ::testing::WithParamInterface<size_t> {
+ protected:
+  const Wave wave = static_cast<Wave>(GetParam());
+};
+INSTANTIATE_TEST_SUITE_P(Waves, WaveTest, ::testing::Range<size_t>(0, kWaves.size()),
+                         [](const auto& info) { return std::string(kWaves[info.param]); });
+
+TEST_P(WaveTest, ItPlaysAndDrawsWhatItIsNamed) {
+  Patch patch = plain;
+  patch.operators[0].level = 1.0f;
+  patch.operators[0].wave = wave;
+  patch.operators[0].contour.attack_s = 0.0f;
+  synth.NoteOn(33, 1.0f);  // 55 Hz.
+  const auto played = Render(patch, 1.0f);
+  std::vector<float> ideal, drawn;
+  float loud = 0.0f, middle = 0.0f;
+  for (size_t i = 0; i < played.size(); ++i) {
+    const double cycles = 55.0 * static_cast<double>(i + 1) / static_cast<double>(kRate);
+    ideal.push_back(static_cast<float>(Ideal(wave, cycles)));
+    drawn.push_back(Shape(patch, static_cast<float>(cycles)));
+    loud += played[i] * played[i];
+    middle += played[i];
+  }
+  EXPECT_GT(Alike(played, ideal), 0.995);
+  EXPECT_GT(Alike(drawn, ideal), 0.995);
+  // About as loud as any other, and centred.
+  synth.Silence();
+  patch.operators[0].wave = Wave::kSine;
+  synth.NoteOn(33, 1.0f);
+  float sine = 0.0f;
+  for (float sample : Render(patch, 1.0f)) sine += sample * sample;
+  EXPECT_NEAR(std::sqrt(loud / sine), 1.0f, 0.25f);
+  EXPECT_LT(std::abs(middle) / static_cast<float>(played.size()), 0.01f * Peak(played));
+}
+
+TEST_F(SynthTest, ALowSawKeepsItsHighPartials) {
+  Patch patch = plain;
+  patch.operators[0].level = 1.0f;
+  patch.operators[0].wave = Wave::kSaw;
+  synth.NoteOn(33, 1.0f);
+  Render(patch, 0.1f);
+  EXPECT_NEAR(100.0f * At(patch, 5500.0f) / At(patch, 55.0f), 1.0f, 0.1f);
+}
+
 // The Bessel function of the first kind, from its integral.
 float Bessel(int order, float x) {
   constexpr int kSteps = 256;
@@ -132,8 +205,9 @@ float FromTheName(const Patch& patch, double cycles) {
     const Operator& op = patch.operators[i];
     double push = 0.0;
     for (size_t j : onto[i]) push += static_cast<double>(kDeepest) * out[j];
-    out[i] = static_cast<double>(op.level * op.level) *
-             std::sin(2.0 * std::numbers::pi * cycles * static_cast<double>(op.ratio()) + push);
+    out[i] =
+        static_cast<double>(op.level * op.level) *
+        Ideal(op.wave, cycles * static_cast<double>(op.ratio()) + push / 2.0 / std::numbers::pi);
   }
   double sum = 0.0;
   for (size_t i : heard) sum += out[i];
@@ -141,15 +215,6 @@ float FromTheName(const Patch& patch, double cycles) {
 }
 
 TEST_F(SynthTest, EveryAlgorithmPlaysAndDrawsWhatItIsNamed) {
-  const auto alike = [](const std::vector<float>& a, const std::vector<float>& b) {
-    double both = 0.0, one = 0.0, other = 0.0;
-    for (size_t i = 0; i < a.size(); ++i) {
-      both += static_cast<double>(a[i] * b[i]);
-      one += static_cast<double>(a[i] * a[i]);
-      other += static_cast<double>(b[i] * b[i]);
-    }
-    return both / std::sqrt(one * other);
-  };
   for (size_t a = 0; a < kAlgorithms.size(); ++a) {
     Patch patch = plain;
     patch.algorithm = static_cast<int>(a);
@@ -167,9 +232,27 @@ TEST_F(SynthTest, EveryAlgorithmPlaysAndDrawsWhatItIsNamed) {
       named.push_back(FromTheName(patch, cycles));
       drawn.push_back(Shape(patch, static_cast<float>(cycles)));
     }
-    EXPECT_GT(alike(played, named), 0.999) << kAlgorithms[a].name;
-    EXPECT_GT(alike(drawn, named), 0.999) << kAlgorithms[a].name;
+    EXPECT_GT(Alike(played, named), 0.999) << kAlgorithms[a].name;
+    EXPECT_GT(Alike(drawn, named), 0.999) << kAlgorithms[a].name;
   }
+}
+
+TEST_P(WaveTest, ItModulatesAsItIsNamed) {
+  Patch patch = plain;
+  patch.operators[0].level = 1.0f;
+  patch.operators[0].contour.attack_s = patch.operators[1].contour.attack_s = 0.0f;
+  patch.operators[1].level = 0.5f;
+  patch.operators[1].wave = wave;
+  synth.NoteOn(33, 1.0f);
+  const auto played = Render(patch, 0.5f);
+  std::vector<float> named, drawn;
+  for (size_t i = 0; i < played.size(); ++i) {
+    const double cycles = 55.0 * static_cast<double>(i + 1) / static_cast<double>(kRate);
+    named.push_back(FromTheName(patch, cycles));
+    drawn.push_back(Shape(patch, static_cast<float>(cycles)));
+  }
+  EXPECT_GT(Alike(played, named), 0.98);
+  EXPECT_GT(Alike(drawn, named), 0.98);
 }
 
 TEST_F(SynthTest, AnAlgorithmIsAboutAsLoudHoweverManyItHears) {
@@ -226,7 +309,7 @@ TEST_F(SynthTest, FeedbackTurnsTheFourthOperatorTowardsASaw) {
 }
 
 // Wherever it is played, nothing lands between the harmonics but far below them.
-TEST_F(SynthTest, DeepModulationHighUpDoesNotAlias) {
+TEST_P(WaveTest, DeepModulationHighUpDoesNotAlias) {
   constexpr int kPeriod = 997;  // A prime, so that a partial folded back is in no harmonic's place.
   for (size_t a = 0; a < kAlgorithms.size(); ++a) {
     for (int cycles : {5, 11, 23, 44, 87}) {  // About 240 Hz to 4.2 kHz.
@@ -236,6 +319,7 @@ TEST_F(SynthTest, DeepModulationHighUpDoesNotAlias) {
         patch.feedback = 1.0f;
         for (size_t i = 0; i < kOperators; ++i) {
           patch.operators[i].level = 1.0f;
+          patch.operators[i].wave = wave;
           patch.operators[i].coarse = patch.wiring().heard[i] ? 1.0f : coarse;
         }
         const float hz = kRate * static_cast<float>(cycles) / kPeriod;
@@ -408,6 +492,10 @@ TEST_F(SynthTest, MovingAnythingDoesNotClick) {
   add("depth", [](Patch& patch) { patch.operators[1].level = 0.0f; });
   add("feedback", [](Patch& patch) { patch.feedback = 0.5f; });
   add("tune", [](Patch& patch) { patch.tune_semitones = 5.0f; });
+  for (size_t w = 1; w < kWaves.size(); ++w) {
+    add(kWaves[w], [&](Patch& patch) { patch.operators[0].wave = static_cast<Wave>(w); });
+    add(kWaves[w], [&](Patch& patch) { patch.operators[1].wave = static_cast<Wave>(w); });
+  }
   add("output", [](Patch& patch) { patch.level = 0.05f; });
   add("spread", [](Patch& patch) { patch.spread = 1.0f; });
   for (const auto& [name, moved] : moves) {

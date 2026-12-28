@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 
 #include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/routing/routing.h"
@@ -47,13 +48,18 @@ struct Contour {
   bool operator==(const Contour&) const = default;
 };
 
-// A sine. Heard, its level is how loud it is. Modulating another, it is how far that
+// From the plainest to the brightest. A half is a sine with nothing below its middle.
+enum class Wave : std::uint8_t { kSine, kHalf, kTriangle, kSaw, kSquare };
+inline constexpr std::array<const char*, 5> kWaves{"Sine", "Half", "Triangle", "Saw", "Square"};
+
+// A wave. Heard, its level is how loud it is. Modulating another, it is how far that
 // one's sidebands reach.
 struct Operator {
   float coarse = 1.0f;  // Harmonic of the note, 0..16, where 0 is an octave below.
   float fine = 0.0f;    // Added to that, 0..1.
   float level = 0.0f;   // 0..1
   Contour contour;
+  Wave wave = Wave::kSine;
 
   float ratio() const { return std::max(coarse, 0.5f) + fine; }
   bool operator==(const Operator&) const = default;
@@ -101,13 +107,13 @@ struct Patch {
 // Hosts store these IDs in saved sessions and automation: never change one.
 namespace id {
 struct Operator {
-  const char *coarse, *fine, *level, *attack, *decay, *sustain, *release;
+  const char *wave, *coarse, *fine, *level, *attack, *decay, *sustain, *release;
 };
 inline constexpr std::array<Operator, kOperators> kOperator{{
-    {"ratio_1", "fine_1", "level_1", "attack_1", "decay_1", "sustain_1", "release_1"},
-    {"ratio_2", "fine_2", "level_2", "attack_2", "decay_2", "sustain_2", "release_2"},
-    {"ratio_3", "fine_3", "level_3", "attack_3", "decay_3", "sustain_3", "release_3"},
-    {"ratio_4", "fine_4", "level_4", "attack_4", "decay_4", "sustain_4", "release_4"},
+    {"wave_1", "ratio_1", "fine_1", "level_1", "attack_1", "decay_1", "sustain_1", "release_1"},
+    {"wave_2", "ratio_2", "fine_2", "level_2", "attack_2", "decay_2", "sustain_2", "release_2"},
+    {"wave_3", "ratio_3", "fine_3", "level_3", "attack_3", "decay_3", "sustain_3", "release_3"},
+    {"wave_4", "ratio_4", "fine_4", "level_4", "attack_4", "decay_4", "sustain_4", "release_4"},
 }};
 inline constexpr char kAlgorithm[] = "algorithm";
 inline constexpr char kFeedback[] = "feedback";

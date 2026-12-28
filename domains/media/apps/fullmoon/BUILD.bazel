@@ -3,10 +3,14 @@ load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
 
 cc_library(
     name = "synth",
-    srcs = ["synth.cc"],
+    srcs = [
+        "synth.cc",
+        "waves.cc",
+    ],
     hdrs = [
         "patch.h",
         "synth.h",
+        "waves.h",
     ],
     # Plug-ins share a host, and one must never use another's copy of this.
     copts = ["-fvisibility=hidden"],
@@ -21,7 +25,7 @@ cc_test(
     size = "small",
     srcs = ["synth_test.cc"],
     # Too much sound to make in one go under a sanitizer.
-    shard_count = 4,
+    shard_count = 8,
     deps = [
         ":synth",
         "//domains/media/libs/audio/testing:signal",
