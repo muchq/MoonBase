@@ -12,13 +12,14 @@
 namespace audio::look {
 
 // The panel of an editor: frosted glass over a picture, which shows clear in the
-// window. Drawn once, at the resolution of a Retina screen, since shading it for
-// every frame would be slow. Share it between editors.
+// window. Or with no picture, painted plates on rust, and a scope in the window. Drawn once, at the
+// resolution of a Retina screen, since shading it for every frame would be slow. Share it between
+// editors.
 class Backdrop {
  public:
   // `picture` is upright, for a phone, and gets laid on its side. It is only
   // loaded to draw with.
-  Backdrop(const Theme& theme, std::function<juce::Image()> picture)
+  Backdrop(const Theme& theme, std::function<juce::Image()> picture = nullptr)
       : theme_(theme), picture_(std::move(picture)) {}
 
   const Theme& theme() const { return theme_; }
@@ -27,6 +28,7 @@ class Backdrop {
     juce::Rectangle<int> editor;
     juce::Rectangle<int> window;
     std::vector<juce::Rectangle<int>> cards;
+    juce::Rectangle<int> bar;  // Of presets, over the window.
     bool operator==(const Layout&) const = default;
   };
   const juce::Image& Panel(const Layout& layout);
@@ -35,6 +37,10 @@ class Backdrop {
   const juce::Image& Glass() const { return glass_; }
 
  private:
+  // Each draws the panel up to its cards, and returns what is behind the window.
+  juce::Image DrawGlass();
+  juce::Image DrawMetal();
+
   const Theme& theme_;
   const std::function<juce::Image()> picture_;
   Layout layout_;

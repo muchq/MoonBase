@@ -70,9 +70,14 @@ from the knob, and an envelope moves it one way. Envelope 1 always shapes the lo
 too. Envelope 2 starts unrouted. Drag it onto Cutoff to pluck the filter while the note
 holds, as in Tech Bass. Every control and depth is a host parameter, so it can be automated.
 
-The LFO is a triangle, square, rising saw, falling saw, or sample and hold, which
-picks a random level each cycle. The levels come in the same order each time Moono
-loads.
+The LFO is a triangle, square, rising or falling saw, or one of five that are random:
+
+- **S & H** (sample and hold) jumps to a new level each cycle, and **Smooth** glides there.
+- **Perlin** wanders without steps.
+- **Walk** jumps too, but never far from its last level.
+- **Coin Flip** is all the way up or all the way down.
+
+The levels come in the same order each time Moono loads.
 
 **Sync** ties the LFO to the host's tempo: a cycle lasts from 4 bars down to a 1/32
 triplet, and Rate goes gray.

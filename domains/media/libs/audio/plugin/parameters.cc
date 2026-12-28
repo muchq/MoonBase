@@ -96,10 +96,11 @@ std::unique_ptr<juce::RangedAudioParameter> UnisonOf(const juce::String& id, int
   return Choice(id, "Unison", names, initial - 1, version);
 }
 
-std::unique_ptr<juce::RangedAudioParameter> Sync(const juce::String& id, int initial, int version) {
+std::unique_ptr<juce::RangedAudioParameter> Sync(const juce::String& id, const juce::String& name,
+                                                 int initial, int version) {
   juce::StringArray names;
   for (const auto& length : kNoteLengths) names.add(length.name);
-  return Choice(id, "LFO Sync", names, initial, version);
+  return Choice(id, name, names, initial, version);
 }
 
 juce::NormalisableRange<float> Ratios(float low, float high) {

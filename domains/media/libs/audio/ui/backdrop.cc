@@ -1,20 +1,44 @@
 #include "domains/media/libs/audio/ui/backdrop.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "domains/media/libs/audio/ui/surface.h"
 
 namespace audio::look {
 
-const juce::Image& Backdrop::Panel(const Layout& layout) {
-  if (panel_.isValid() && layout_ == layout) return panel_;
-  layout_ = layout;
+namespace {
+
+Block Whole(juce::Rectangle<int> area, float corner, juce::Colour face) {
+  return {.area = area.toFloat(), .corner = corner, .bevel = 2.5f, .face = face};
+}
+
+void DrawScrew(juce::Image& canvas, juce::Point<float> at) {
+  DrawTall(canvas,
+           {.area = juce::Rectangle<float>(8.0f, 8.0f).withCentre(at),
+            .corner = 8.0f,
+            .bevel = 2.0f,
+            .dome = 0.5f,
+            .face = juce::Colour(0xff8d8672)},
+           1.0f, 0.6f);
+  juce::Graphics g(canvas);
+  g.addTransform(juce::AffineTransform::scale(kScale));
+  g.setColour(juce::Colour(0xff1a140e));
+  const float turn = 1.7f * at.x + at.y;
+  g.drawLine({at.getPointOnCircumference(3.4f, turn),
+              at.getPointOnCircumference(3.4f, turn + juce::MathConstants<float>::pi)},
+             1.5f);
+}
+
+}  // namespace
+
+juce::Image Backdrop::DrawGlass() {
   const auto picture = picture_();
   const auto paint = [&](juce::Image& canvas, const juce::Image& from) {
     juce::Graphics g(canvas);
     g.addTransform(juce::AffineTransform::scale(kScale));
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-    const auto size = layout.editor.toFloat();
+    const auto size = layout_.editor.toFloat();
     const float scale = size.getHeight() / static_cast<float>(from.getWidth());
     const float length = scale * static_cast<float>(from.getHeight());
     g.drawImageTransformed(from,
@@ -22,9 +46,8 @@ const juce::Image& Backdrop::Panel(const Layout& layout) {
                                .rotated(-juce::MathConstants<float>::halfPi)
                                .translated((size.getWidth() - length) / 2.0f, size.getHeight()));
   };
-  auto sky = Canvas(layout.editor.getWidth(), layout.editor.getHeight());
+  auto sky = Canvas(layout_.editor.getWidth(), layout_.editor.getHeight());
   paint(sky, picture);
-  panel_ = Canvas(layout.editor.getWidth(), layout.editor.getHeight());
   // Frosted, wherever the panel lets it through.
   const auto smaller = [&](int width) {
     return std::pair(width, width * picture.getHeight() / picture.getWidth());
@@ -33,19 +56,63 @@ const juce::Image& Backdrop::Panel(const Layout& layout) {
   const auto [wide, high] = smaller(96);
   paint(panel_, picture.rescaled(w, h, juce::Graphics::highResamplingQuality)
                     .rescaled(wide, high, juce::Graphics::highResamplingQuality));
-
   Draw(panel_,
-       {.area = layout.editor.toFloat(), .corner = 0.0f, .bevel = 3.0f, .face = theme_.panel});
+       {.area = layout_.editor.toFloat(), .corner = 0.0f, .bevel = 3.0f, .face = theme_.panel});
+  for (const auto& area : layout_.cards)
+    DrawTall(panel_, Whole(area, 2.0f * kGrid, theme_.card), 2.0f, 0.4f);
+  return sky;
+}
+
+juce::Image Backdrop::DrawMetal() {
+  auto sheet = Whole(layout_.editor, 0.0f, theme_.card);
+  // It is slow to draw, so not where a plate will be, short of the edge that rusts through.
+  sheet.texture = [&, middle = sheet.area.getCentre()](juce::Point<float> at) {
+    const auto covers = [&](const juce::Rectangle<int>& plate) {
+      return plate.toFloat().reduced(8.0f).contains(at + middle);
+    };
+    const bool hidden = covers(layout_.window) || std::ranges::any_of(layout_.cards, covers);
+    return hidden ? theme_.card : Rust(at);
+  };
+  Draw(panel_, sheet);
+  // Stripes on each side of the presets.
+  const int bottom = layout_.window.getY() - kGrid, side = layout_.bar.getX() - 3 * kGrid;
+  for (int x : {0, layout_.editor.getWidth() - side}) {
+    auto stripes = Whole({x, 0, side, bottom}, 0.0f, theme_.card);
+    stripes.bevel = 0.1f;
+    stripes.texture = Warning;
+    Draw(panel_, stripes);
+  }
+  for (const auto& area : layout_.cards) {
+    auto plate = Whole(area, 5.0f, theme_.card);
+    plate.texture = [paint = theme_.card,
+                     size = juce::Point<float>(plate.area.getWidth(), plate.area.getHeight())](
+                        juce::Point<float> at) { return Chipped(paint, at, size); };
+    DrawTall(panel_, plate, 3.0f, 0.7f);
+    // Three, as the title has the other corner.
+    const auto corners = plate.area.reduced(7.0f);
+    for (const auto& at :
+         {corners.getTopRight(), corners.getBottomLeft(), corners.getBottomRight()})
+      DrawScrew(panel_, at);
+  }
+  auto behind = Canvas(layout_.editor.getWidth(), layout_.editor.getHeight());
+  auto screen = Whole(layout_.window, 0.0f, theme_.card);
+  screen.texture = [size = juce::Point<float>(screen.area.getWidth(), screen.area.getHeight())](
+                       juce::Point<float> at) { return Phosphor(at, size); };
+  Draw(behind, screen);
+  return behind;
+}
+
+const juce::Image& Backdrop::Panel(const Layout& layout) {
+  if (panel_.isValid() && layout_ == layout) return panel_;
+  layout_ = layout;
+  panel_ = Canvas(layout.editor.getWidth(), layout.editor.getHeight());
+  auto sky = picture_ == nullptr ? DrawMetal() : DrawGlass();
   const Block window{.area = layout.window.toFloat(), .corner = 2.0f * kGrid};
   const Block frame{.area = window.area.expanded(5.0f),
                     .corner = window.corner + 5.0f,
                     .bevel = 2.5f,
                     .face = theme_.card};
   DrawTall(panel_, frame, 2.0f, 0.4f);
-  for (const auto& area : layout.cards)
-    DrawTall(panel_,
-             {.area = area.toFloat(), .corner = 2.0f * kGrid, .bevel = 2.5f, .face = theme_.card},
-             2.0f, 0.4f);
 
   const auto pixels = (layout.window.toFloat() * kScale).toNearestInt();
   glass_ = Canvas(layout.window.getWidth(), layout.window.getHeight());

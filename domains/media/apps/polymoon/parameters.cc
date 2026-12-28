@@ -1,5 +1,6 @@
 #include "domains/media/apps/polymoon/parameters.h"
 
+#include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/plugin/parameters.h"
 
 namespace polymoon {
@@ -52,10 +53,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
                    audio::kDecibels),
       audio::FloatOn(id::kRate, "Rate", audio::Ratios(0.05f, 20.0f), initial.lfo_hz,
                      audio::kSlowHertz),
-      audio::Choice(id::kShape, "LFO Shape",
-                    {"Triangle", "Square", "Saw Up", "Saw Down", "Sample & Hold"},
-                    static_cast<int>(initial.lfo_shape)),
-      audio::Sync(id::kSync, initial.lfo_sync, 3),
+      audio::Choice(
+          id::kShape, "LFO Shape",
+          juce::StringArray(audio::kLfoShapes.data(), static_cast<int>(audio::kLfoShapes.size())),
+          static_cast<int>(initial.lfo_shape)),
+      audio::Sync(id::kSync, "LFO Sync", initial.lfo_sync, 3),
       audio::Float(id::kLevel, "Level", {audio::kSilentDb, 0.0f, -12.0f},
                    juce::Decibels::gainToDecibels(initial.level), audio::kDecibels),
       audio::Float(id::kSpread, "Spread", kShareRange, initial.spread, audio::kPercent),

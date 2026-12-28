@@ -5,6 +5,7 @@
 
 #include <initializer_list>
 #include <memory>
+#include <type_traits>
 #include <vector>
 
 #include "domains/media/libs/audio/presets/presets.h"
@@ -32,21 +33,38 @@ class Editor : public juce::AudioProcessorEditor {
     Presets& presets;
     look::Backdrop& backdrop;
     int window_height;
+    juce::String invitation = {};  // What the picture offers the mouse, if anything.
     std::vector<SourceView> sources;
     std::vector<RouteView> routes;
   };
   explicit Editor(Setup setup);
 
   using Controls = std::vector<std::unique_ptr<Control>>;
-  Controls Knobs(std::initializer_list<const char*> ids);
+  Controls Knobs(std::initializer_list<const char*> ids, int width = kColumn);
   std::unique_ptr<Control> Drop(const char* id, int width, std::vector<Sketch> sketches);
   std::unique_ptr<Control> Pick(const char* id, int button_width, std::vector<Sketch> sketches);
-  // An LFO's shape, note length and rate, which only counts without a note length.
-  Controls Swings(const char* shape, const char* sync, const char* rate);
+  // An LFO's shape, note length and rate, which only counts without a note length. And
+  // for one that can, when it runs.
+  Controls Swings(const char* shape, const char* sync, const char* rate, const char* run = nullptr);
   // How many copies an oscillator has and how far apart, which only counts for more than one.
   Controls Copies(const char* unison, const char* detune);
   // One made by Knobs.
   Knob& KnobFor(const char* id);
+
+  // Several of the above in a row.
+  template <typename... Parts>
+  static Controls Together(Parts... parts) {
+    Controls all;
+    const auto add = [&](auto& part) {
+      if constexpr (std::is_same_v<std::remove_cvref_t<decltype(part)>, Controls>) {
+        for (auto& each : part) all.push_back(std::move(each));
+      } else {
+        all.push_back(std::move(part));
+      }
+    };
+    (add(parts), ...);
+    return all;
+  }
 
   static std::unique_ptr<Section> Titled(const juce::String& title, Controls controls);
   // Under the handle of the source they shape.
@@ -65,21 +83,33 @@ class Editor : public juce::AudioProcessorEditor {
     Add(std::move(row));
   }
 
+  // A row of its own that shows one of these at a time, the first to begin with. The
+  // first must be as wide as any.
+  void AddPages(std::vector<std::unique_ptr<Section>> pages);
+  void ShowPage(size_t page);
+
+  // As a source is dragged over the window, before it is offered to the knobs.
+  virtual void DraggedOver(juce::Point<int>) {}
+
+  // Says what the mouse is over, or with nothing to say, how to begin.
+  void Hint(const juce::String& text);
+
   // Sets where everything goes, and shows `window`, the picture, which must outlive this.
   void Finish(juce::Component& window);
 
  private:
   using Row = std::vector<std::unique_ptr<Section>>;
   void Add(Row row);
+  // Below what is there, with its knobs in the next colour.
+  void Show(Section& section);
   // The light from under what is lit, on the panel round it.
   void DrawLights(juce::Graphics& g);
-  // Says what the mouse is over, or with nothing to say, how to begin.
-  void Hint(const juce::String& text);
 
   juce::AudioProcessorValueTreeState& state_;
   look::Backdrop& backdrop_;
   juce::Component* window_ = nullptr;
   const int window_height_;
+  const juce::String invitation_;
   const std::vector<SourceView> sources_;
   const std::vector<RouteView> routes_;
   look::LookAndFeel look_;
@@ -88,9 +118,11 @@ class Editor : public juce::AudioProcessorEditor {
   PresetBar presets_;
   juce::Label hint_;
   std::vector<Knob*> knobs_;
-  std::unique_ptr<juce::ParameterAttachment> sync_;
+  std::vector<std::unique_ptr<juce::ParameterAttachment>> syncs_;  // One for each LFO.
   std::unique_ptr<juce::ParameterAttachment> unison_;
   std::vector<Row> rows_;
+  Row more_pages_;  // Under the only section of row `paged_`.
+  size_t paged_ = 0;
   size_t titled_ = 0;  // Sections without a source.
   int bottom_;         // Below the last row.
 };
