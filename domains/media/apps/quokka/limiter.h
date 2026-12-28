@@ -49,9 +49,7 @@ class Limiter {
   // The largest demand still ahead of the sample about to come out.
   float Hold(float demand_db);
   // How far down to be, given that.
-  float Follow(float held_db, const Settings& settings);
-  // The mean over a window, twice, so that the gain moves in a smooth S.
-  float Ease(double gain);
+  double Follow(double held_db, const Settings& settings);
 
   float sample_rate_ = 48000.0f;
   int latency_ = 0;
@@ -73,11 +71,13 @@ class Limiter {
   size_t count_ = 0;
   unsigned long long clock_ = 0;
 
-  float reduction_db_ = 0.0f;
-  float lasting_db_ = 0.0f;  // What of it is not from passing peaks.
+  // In double, as a sample of a long release is too small a step for a float.
+  double reduction_db_ = 0.0;
+  double lasting_db_ = 0.0;  // What of it is not from passing peaks.
   float waited_ = 0.0f;      // Seconds since a peak last reached that.
-  float fall_ = 0.0f, passing_fall_ = 0.0f, lasting_fall_ = 0.0f, noticing_ = 0.0f;
+  double fall_ = 0.0, passing_fall_ = 0.0, lasting_fall_ = 0.0, noticing_ = 0.0;
 
+  // The mean over a window, twice, so that the gain moves in a smooth S.
   struct Mean {
     std::vector<double> window;
     size_t at = 0;

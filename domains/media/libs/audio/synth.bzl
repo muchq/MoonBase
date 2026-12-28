@@ -8,7 +8,6 @@ def synth_plugin(name, plugin_code, srcs, hdrs = [], deps = []):
         name = name,
         srcs = srcs,
         hdrs = hdrs,
-        checks = ["plugin_checks.cc"],
         is_synth = True,
         plugin_code = plugin_code,
         deps = deps,

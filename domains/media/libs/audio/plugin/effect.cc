@@ -20,6 +20,8 @@ bool Effect::isBusesLayoutSupported(const BusesLayout& layout) const {
 
 void Effect::Process(juce::AudioBuffer<float>& audio, bool bypassed) {
   const juce::ScopedNoDenormals no_denormals;
+  // An Audio Unit is reset as its bypass begins, and silence there would be a gap.
+  if (reset_.exchange(false) && !bypassed) Silence();
   if (audio.getNumChannels() == 0) return;
   Process(audio.getWritePointer(0), audio.getNumChannels() > 1 ? audio.getWritePointer(1) : nullptr,
           audio.getNumSamples(), bypassed);

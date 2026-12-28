@@ -27,11 +27,12 @@ class SceneTest : public audio::testing::EditorTest {
     juce::AudioBuffer<float> audio(2, kRate / 30);
     juce::MidiBuffer midi;
     for (int f = 0; f < frames; ++f) {
-      for (int i = 0; i < audio.getNumSamples(); ++i)
+      for (int i = 0; i < audio.getNumSamples(); ++i) {
+        // 1 kHz, in one piece from call to call: a jump would be a peak of its own.
+        const float wave = std::sin(static_cast<float>(played_++ % 48) * 0.1308997f);
         for (int c = 0; c < 2; ++c)
-          audio.setSample(c, i,
-                          juce::Decibels::decibelsToGain(level_db) *
-                              std::sin(static_cast<float>(i) * 0.1308997f));  // 1 kHz.
+          audio.setSample(c, i, juce::Decibels::decibelsToGain(level_db) * wave);
+      }
       bypassed ? plugin->processBlockBypassed(audio, midi) : plugin->processBlock(audio, midi);
       scene.timerCallback();
     }
@@ -60,6 +61,9 @@ class SceneTest : public audio::testing::EditorTest {
   }
 
   Scene& scene = Find<Scene>("scene");
+
+ private:
+  int played_ = 0;
 };
 
 TEST_F(SceneTest, TheQuokkaIsAsTallAsTheSoundIsLoud) {
@@ -135,17 +139,67 @@ TEST_F(SceneTest, ADoubleClickPutsItBack) {
   EXPECT_EQ(Value("threshold"), 0.0f);
 }
 
+struct Recorder final : juce::AudioProcessorParameter::Listener {
+  void parameterValueChanged(int, float) override { log += 'v'; }
+  void parameterGestureChanged(int, bool starting) override { log += starting ? '(' : ')'; }
+  std::string log;
+};
+
 TEST_F(SceneTest, ADragIsOneGesture) {
-  struct Recorder final : juce::AudioProcessorParameter::Listener {
-    void parameterValueChanged(int, float) override { log += 'v'; }
-    void parameterGestureChanged(int, bool starting) override { log += starting ? '(' : ')'; }
-    std::string log;
-  };
   Recorder recorder;
   Parameter("ceiling").addListener(&recorder);
   Drag(scene.Beam().getCentre(), -20.0f);
   Parameter("ceiling").removeListener(&recorder);
   EXPECT_EQ(recorder.log, "(v)");
+}
+
+TEST_F(SceneTest, ASecondFingerLeavesADragAlone) {
+  Recorder recorder;
+  Parameter("ceiling").addListener(&recorder);
+  const auto beam = scene.Beam().getCentre();
+  AsMouse().mouseDown(Mouse(scene, beam));
+  AsMouse().mouseDown(Mouse(scene, {4.0f, scene.Height(-20.0f)}));  // On nothing.
+  AsMouse().mouseDown(Mouse(scene, scene.Quokka().getCentre()));
+  AsMouse().mouseExit(Mouse(scene, {}));
+  AsMouse().mouseUp(Mouse(scene, beam));
+  Parameter("ceiling").removeListener(&recorder);
+  EXPECT_EQ(recorder.log, "()");
+}
+
+TEST_F(SceneTest, ClosingTheWindowEndsADrag) {
+  Recorder recorder;
+  Parameter("ceiling").addListener(&recorder);
+  AsMouse().mouseDown(Mouse(scene, scene.Beam().getCentre()));
+  Close();
+  Parameter("ceiling").removeListener(&recorder);
+  EXPECT_EQ(recorder.log, "()");
+}
+
+TEST_F(SceneTest, TheTagKeepsTheMostLongEnoughToRead) {
+  EXPECT_EQ(scene.Reduction(), "0.0 dB");
+  Set("threshold", -12.0f);
+  Play(10, -4.0f);
+  EXPECT_NEAR(scene.Reduction().getFloatValue(), -8.1f, 0.1f);
+  Play(1, -40.0f);  // Stopping dead has a peak of its own.
+  const auto most = scene.Reduction();
+  Play(30, -40.0f);
+  EXPECT_EQ(scene.Reduction(), most);
+  Play(30, -100.0f);
+  EXPECT_GT(scene.Reduction().getFloatValue(), -8.0f);
+}
+
+TEST_F(SceneTest, TheCreeperIsTheLastFiveSeconds) {
+  Set("threshold", -12.0f);
+  Set("auto", 0.0f);
+  const auto leaves = [&] { return Pixels(Picture(scene), juce::Colour(0xff4f8f45)); };
+  Play(1, -100.0f);
+  const int none = leaves();
+  Play(10, -4.0f);
+  EXPECT_GT(leaves(), none + 50);
+  Play(130, -100.0f);
+  EXPECT_GT(leaves(), none + 50);
+  Play(60, -100.0f);
+  EXPECT_EQ(leaves(), none);
 }
 
 TEST_F(SceneTest, TheHintSaysWhatTheMouseIsOver) {

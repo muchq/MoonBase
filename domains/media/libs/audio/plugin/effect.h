@@ -3,6 +3,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <atomic>
 #include <vector>
 
 #include "domains/media/libs/audio/plugin/plugin.h"
@@ -20,7 +21,8 @@ class Effect : public Plugin {
   void prepareToPlay(double sample_rate, int) final {
     setLatencySamples(Prepare(static_cast<float>(sample_rate)));
   }
-  void reset() final { Silence(); }
+  // From any thread, so it only leaves word for the next block.
+  void reset() final { reset_ = true; }
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) final {
     Process(audio, false);
   }
@@ -42,6 +44,8 @@ class Effect : public Plugin {
   virtual void Process(float* left, float* right, int samples, bool bypassed) = 0;
 
   void Process(juce::AudioBuffer<float>& audio, bool bypassed);
+
+  std::atomic<bool> reset_{false};
 };
 
 }  // namespace audio

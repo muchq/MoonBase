@@ -21,7 +21,8 @@ do. Quokka's are in a folder of the same kind, named `Quokka`.
 - **Threshold** is the level that comes out at the ceiling. Everything is raised by the
   difference, and whatever would then go over is turned down.
 - **Ceiling** holds for the wave between the samples too, its true peak, as streaming
-  services measure it. Content up to 20 kHz stays under at 44.1, 48 and 96 kHz.
+  services measure it. Content up to 20 kHz stays under at 44.1, 48 and 96 kHz. Lowering
+  it, or ending a bypass, takes up to 30 ms to hold, as any faster would click.
 - **Auto** lets go of a passing peak quickly, and slowly after a loud passage, so a held
   bass note stays clean. Off, **Release** is the time in which about two thirds of the
   reduction goes.

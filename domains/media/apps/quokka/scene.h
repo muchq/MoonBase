@@ -36,6 +36,8 @@ class Scene final : public juce::Component, private juce::Timer {
 
   // All of these must outlive it.
   Scene(juce::AudioProcessorValueTreeState& state, Meter& meter, audio::look::Backdrop& backdrop);
+  // Ends a drag that is still going.
+  ~Scene() override;
 
   // Takes the levels and moves on by a frame.
   void timerCallback() override;
@@ -45,6 +47,8 @@ class Scene final : public juce::Component, private juce::Timer {
   juce::Rectangle<float> Beam() const;
   juce::Rectangle<float> Tag() const;
   float Height(float db) const;
+  // What the tag says.
+  juce::String Reduction() const;
 
  private:
   struct Handle {
@@ -53,6 +57,8 @@ class Scene final : public juce::Component, private juce::Timer {
     float direction;  // Of the parameter, as the mouse goes up.
   };
 
+  // How far down the picture that much of a reduction reaches.
+  float Drop(float db) const;
   Handle* Under(juce::Point<float> at);
   void Tell();
   bool hitTest(int x, int y) override;
@@ -76,7 +82,7 @@ class Scene final : public juce::Component, private juce::Timer {
   audio::look::Backdrop& backdrop_;
   Handle threshold_, ceiling_;
   Handle* over_ = nullptr;
-  std::optional<float> start_;  // What was set as the drag began.
+  std::optional<float> start_;  // What was set as the drag began. Nothing between drags.
 
   float out_db_;                   // As shown: up at once, and down slowly.
   float reduction_db_ = 0.0f;      // The same.

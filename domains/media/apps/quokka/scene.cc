@@ -67,6 +67,10 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, Meter& meter,
   startTimerHz(static_cast<int>(kFramesPerSecond));
 }
 
+Scene::~Scene() {
+  if (start_) over_->attachment.endGesture();
+}
+
 void Scene::timerCallback() {
   const Levels levels = meter_.Take();
   const auto still = std::tuple(out_db_, reduction_db_, worst_db_, past_);
@@ -86,6 +90,8 @@ float Scene::Height(float db) const {
   return juce::jmap(db, 0.0f, kFloorDb, 4.0f * kGrid, ground);
 }
 
+float Scene::Drop(float db) const { return Height(-db) - Height(0.0f); }
+
 juce::Rectangle<float> Scene::Beam() const {
   const float under = Height(ceiling_.parameter.convertFrom0to1(ceiling_.parameter.getValue()));
   return {0.0f, under - kBeamDepth, static_cast<float>(getWidth()), kBeamDepth};
@@ -96,7 +102,7 @@ juce::Rectangle<float> Scene::Quokka() const {
   const float top = std::max(Beam().getBottom(), std::min(Height(out_db_), ground - kSmallest));
   const float height = ground - top;
   // As wide as if it had the height it wants.
-  const float width = kShape * (height + Height(-reduction_db_) - Height(0.0f));
+  const float width = kShape * (height + Drop(reduction_db_));
   return {0.57f * static_cast<float>(getWidth()) - width / 2.0f, top, width, height};
 }
 
@@ -117,17 +123,21 @@ void Scene::Tell() {
           juce::String(juce::CharPointer_UTF8(" \u00b7 drag \u2195 \u00b7 double-click to reset")));
 }
 
+// A second finger can do any of these three while the first one drags.
 void Scene::mouseMove(const juce::MouseEvent& event) {
+  if (start_) return;
   over_ = Under(event.position);
   Tell();
 }
 
 void Scene::mouseExit(const juce::MouseEvent&) {
+  if (start_) return;
   over_ = nullptr;
   Tell();
 }
 
 void Scene::mouseDown(const juce::MouseEvent& event) {
+  if (start_) return;
   over_ = Under(event.position);
   if (over_ == nullptr) return;
   start_ = over_->parameter.convertFrom0to1(over_->parameter.getValue());
@@ -136,8 +146,7 @@ void Scene::mouseDown(const juce::MouseEvent& event) {
 
 void Scene::mouseDrag(const juce::MouseEvent& event) {
   if (!start_) return;
-  const float up =
-      static_cast<float>(-event.getDistanceFromDragStartY()) / (Height(-1.0f) - Height(0.0f));
+  const float up = static_cast<float>(-event.getDistanceFromDragStartY()) / Drop(1.0f);
   const auto& range = over_->parameter.getNormalisableRange();
   over_->attachment.setValueAsPartOfGesture(
       std::clamp(*start_ + over_->direction * up, range.start, range.end));
@@ -221,7 +230,7 @@ void Scene::DrawCreeper(juce::Graphics& g) const {
   juce::Path creeper;
   creeper.startNewSubPath(0.0f, under - 1.0f);
   for (size_t i = 0; i < past_.size(); ++i) {
-    const float hang = Height(-past_[i]) - Height(0.0f);
+    const float hang = Drop(past_[i]);
     creeper.lineTo((static_cast<float>(i) + 0.5f) * each, under + hang);
   }
   creeper.lineTo(width, under - 1.0f);
@@ -232,7 +241,7 @@ void Scene::DrawCreeper(juce::Graphics& g) const {
   // Leaves along its edge, which stay with it as it grows.
   g.setColour(juce::Colour(0xff4f8f45));
   for (size_t i = 0; i < past_.size(); i += 3) {
-    const float hang = Height(-past_[i]) - Height(0.0f);
+    const float hang = Drop(past_[i]);
     if (hang < 2.0f) continue;
     const juce::Point<float> at((static_cast<float>(i) + 0.5f) * each, under + hang);
     juce::Path leaf;
@@ -262,6 +271,10 @@ void Scene::DrawBeam(juce::Graphics& g) const {
   g.fillRect(beam.withHeight(1.0f));
 }
 
+juce::String Scene::Reduction() const {
+  return (worst_db_ < 0.05f ? "0.0" : "-" + juce::String(worst_db_, 1)) + " dB";
+}
+
 juce::Rectangle<float> Scene::Tag() const {
   const auto beam = Beam();
   return juce::Rectangle<float>(9.0f * kGrid, 3.0f * kGrid)
@@ -279,8 +292,7 @@ void Scene::DrawTag(juce::Graphics& g) const {
   g.drawRoundedRectangle(tag, 4.0f, 1.0f);
   g.setColour(kInk);
   g.setFont(audio::look::Type());
-  g.drawText(worst_db_ < 0.05f ? juce::String("0.0 dB") : "-" + juce::String(worst_db_, 1) + " dB",
-             tag, juce::Justification::centred, false);
+  g.drawText(Reduction(), tag, juce::Justification::centred, false);
 }
 
 void Scene::DrawQuokka(juce::Graphics& g) const {

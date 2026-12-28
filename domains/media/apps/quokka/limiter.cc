@@ -50,7 +50,7 @@ const Weights& SincWeights() {
 float Gain(float db) { return std::pow(10.0f, db / 20.0f); }
 
 // What is left of anything after one sample of falling for this long.
-float Fall(float seconds, float sample_rate) { return std::exp(-1.0f / (seconds * sample_rate)); }
+double Fall(double seconds, double sample_rate) { return std::exp(-1.0 / (seconds * sample_rate)); }
 
 }  // namespace
 
@@ -63,6 +63,7 @@ double Limiter::Mean::Next(double value) {
 
 void Limiter::Mean::Fill(double value) {
   std::ranges::fill(window, value);
+  at = 0;
   sum = value * static_cast<double>(window.size());
 }
 
@@ -80,6 +81,9 @@ void Limiter::Prepare(float sample_rate) {
   means_[0].window.resize((ahead + 1) / 2);
   means_[1].window.resize(ahead + 1 - (ahead + 1) / 2);
   smoothing_ = audio::Approach(0.02f, 0.01f, sample_rate);
+  passing_fall_ = Fall(kPassing, sample_rate);
+  lasting_fall_ = Fall(kLasting, sample_rate);
+  noticing_ = 1.0 - Fall(kNoticing, sample_rate);
   SincWeights();
   Reset();
 }
@@ -89,13 +93,11 @@ void Limiter::Reset() {
     std::ranges::fill(side.dry, 0.0f);
     std::ranges::fill(side.driven, 0.0f);
   }
-  for (Mean& mean : means_) {
-    mean.Fill(1.0);
-    mean.at = 0;
-  }
+  for (Mean& mean : means_) mean.Fill(1.0);
   now_ = first_ = count_ = 0;
   clock_ = 0;
-  reduction_db_ = lasting_db_ = waited_ = 0.0f;
+  reduction_db_ = lasting_db_ = 0.0;
+  waited_ = 0.0f;
   fresh_ = true;
 }
 
@@ -123,21 +125,21 @@ float Limiter::Hold(float demand_db) {
   return place(0).db;
 }
 
-float Limiter::Follow(float held_db, const Settings& settings) {
+double Limiter::Follow(double held_db, const Settings& settings) {
   if (!settings.automatic) {
-    lasting_db_ = 0.0f;
-  } else if (held_db >= lasting_db_ && held_db > 0.0f) {
+    lasting_db_ = 0.0;
+  } else if (held_db >= lasting_db_) {
     waited_ = 0.0f;
   } else if ((waited_ += 1.0f / sample_rate_) > kWaiting) {
     lasting_db_ *= lasting_fall_;
   }
-  const float rest = std::max(held_db, lasting_db_);
+  const double rest = std::max(held_db, lasting_db_);
   reduction_db_ =
       held_db >= reduction_db_
           ? held_db
           : rest + (reduction_db_ - rest) * (settings.automatic ? passing_fall_ : fall_);
-  if (settings.automatic) lasting_db_ += std::max(0.0f, reduction_db_ - lasting_db_) * noticing_;
-  if (reduction_db_ < 1e-4f) reduction_db_ = lasting_db_ = 0.0f;
+  if (settings.automatic) lasting_db_ += std::max(0.0, reduction_db_ - lasting_db_) * noticing_;
+  if (reduction_db_ < 1e-4) reduction_db_ = lasting_db_ = 0.0;
   return reduction_db_;
 }
 
@@ -153,9 +155,6 @@ Levels Limiter::Process(const Settings& settings, float* left, float* right, int
     fresh_ = false;
   }
   fall_ = Fall(settings.release_s, sample_rate_);
-  passing_fall_ = Fall(kPassing, sample_rate_);
-  lasting_fall_ = Fall(kLasting, sample_rate_);
-  noticing_ = 1.0f - Fall(kNoticing, sample_rate_);
 
   Levels levels;
   const auto late = static_cast<size_t>(latency_);
@@ -170,9 +169,9 @@ Levels Limiter::Process(const Settings& settings, float* left, float* right, int
     }
     const float peak = Peak();
     const float over_db = peak > 0.9f ? 20.0f * std::log10(peak) + kRoomDb : 0.0f;
-    const float down_db = Follow(Hold(std::max(over_db, 0.0f)), settings);
+    const double down_db = Follow(Hold(std::max(over_db, 0.0f)), settings);
     const double gain =
-        means_[1].Next(means_[0].Next(down_db > 0.0f ? static_cast<double>(Gain(-down_db)) : 1.0));
+        means_[1].Next(means_[0].Next(down_db > 0.0 ? std::pow(10.0, -down_db / 20.0) : 1.0));
 
     const float top = ceiling_.Next(ceiling, smoothing_);
     const float heard = wet_.Next(wet, smoothing_);

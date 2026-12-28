@@ -10,7 +10,7 @@
 namespace audio {
 namespace {
 
-// Turns the sides down differently, and up when bypassed, to tell them apart.
+// Turns the sides down differently, and leaves them alone when bypassed.
 class Toy final : public Effect {
  public:
   Toy() : Effect("Toy", Controls(), {{"Plain", {}}}) {}
@@ -77,9 +77,21 @@ TEST_F(EffectTest, TheHostIsToldHowLateTheSoundIs) {
   EXPECT_EQ(toy.getLatencySamples(), 96);
 }
 
-TEST_F(EffectTest, AResetSilencesIt) {
+// A host may reset from another thread while a block plays.
+TEST_F(EffectTest, AResetWaitsForTheNextBlock) {
   toy.reset();
+  EXPECT_EQ(toy.silenced, 0);
+  Play(2);
+  Play(2);
   EXPECT_EQ(toy.silenced, 1);
+}
+
+// Audio Units are reset as a bypass begins, which would leave a gap.
+TEST_F(EffectTest, ABypassPlaysOnThroughAReset) {
+  toy.reset();
+  Play(2, true);
+  Play(2);
+  EXPECT_EQ(toy.silenced, 0);
 }
 
 TEST_F(EffectTest, AsManyChannelsComeOutAsGoIn) {

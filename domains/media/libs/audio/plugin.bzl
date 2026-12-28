@@ -6,10 +6,10 @@ load(":macos.bzl", "macos_bundles")
 
 _TESTING = "//domains/media/libs/audio/testing:"
 
-def audio_plugin(name, plugin_code, srcs, is_synth, checks, hdrs = [], deps = []):
+def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = []):
     """Declares a plug-in, its bundles, and the checks it runs.
 
-    Use synth_plugin or effect_plugin, which say what those checks are.
+    Use synth_plugin or effect_plugin.
 
     Makes `<name>_vst3` for this machine, `<name>_macos` with both macOS bundles
     from any host, `<name>_processor` for the plug-in's own tests, and tests named
@@ -22,7 +22,6 @@ def audio_plugin(name, plugin_code, srcs, is_synth, checks, hdrs = [], deps = []
         this, whatever its name: never change it.
       srcs: Its sources, with createPluginFilter() in one of them.
       is_synth: Whether it plays notes, or works on a sound that comes in.
-      checks: Files in testing that it has to pass, besides those for them all.
       hdrs: Headers its own tests can use.
       deps: C++ libraries.
     """
@@ -56,7 +55,8 @@ def audio_plugin(name, plugin_code, srcs, is_synth, checks, hdrs = [], deps = []
         srcs = [
             _TESTING + "editor_checks.cc",
             _TESTING + "state_checks.cc",
-        ] + [_TESTING + check for check in checks],
+            _TESTING + ("plugin_checks.cc" if is_synth else "effect_checks.cc"),
+        ],
         # Away from any presets of the person running it.
         env = {"HOME": "/nonexistent"},
         linkstatic = True,

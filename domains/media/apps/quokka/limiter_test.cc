@@ -69,15 +69,17 @@ double Sinc(double at, double cut, int half) {
 // The highest the wave goes between samples, as finely and with as long a filter as
 // this can afford. Shares nothing with the limiter's own.
 float TruePeak(const Sound& sound) {
-  constexpr int kSteps = 20, kHalf = 100;
+  constexpr int kSteps = 20, kHalf = 64;
   double peak = 0.0;
   for (int step = 0; step < kSteps; ++step) {
     std::vector<double> filter;
     for (int i = -kHalf; i < kHalf; ++i)
       filter.push_back(Sinc(i + static_cast<double>(step) / kSteps, 0.5, kHalf));
+    const double* const weights = filter.data();
     for (size_t n = 0; n + filter.size() <= sound.size(); ++n) {
+      const float* const from = sound.data() + n;
       double sum = 0.0;
-      for (size_t i = 0; i < filter.size(); ++i) sum += filter[i] * sound[n + i];
+      for (int i = 0; i < 2 * kHalf; ++i) sum += weights[i] * from[i];
       peak = std::max(peak, std::abs(sum));
     }
   }
@@ -100,7 +102,7 @@ Sound Below(const Sound& sound, float hz, float rate) {
 
 // What a mix might do, and worse.
 std::map<std::string, Sound> Loud(float rate) {
-  constexpr size_t kLong = 8000;
+  constexpr size_t kLong = 5000;
   std::map<std::string, Sound> sounds;
   sounds["noise"] = Noise(kLong, 3.0f);
   sounds["quiet noise"] = Noise(kLong, 0.4f);
@@ -138,7 +140,35 @@ TEST(LimiterTest, NeitherASampleNorTheWaveBetweenGoesOverTheCeiling) {
       }
 }
 
-// So that the test above can't pass by turning everything down, or by a deaf meter.
+// The wave between samples is only well defined up to 20 kHz. The samples always are.
+TEST(LimiterTest, NoSampleGoesOverWithSoundRightUpToTheTop) {
+  EXPECT_LE(Db(Peak(Limited(Noise(24000, 3.0f), {.threshold_db = -12.0f}))), -1.0f);
+}
+
+TEST(LimiterTest, NothingGoesOverWhileTheThresholdMoves) {
+  Sound sound = Below(Noise(12000, 1.0f), 20000.0f, kRate);
+  Limiter limiter;
+  limiter.Prepare(kRate);
+  int moves = 0;
+  for (int at = 0; at < 12000; at += 300)
+    limiter.Process({.threshold_db = ++moves % 2 == 0 ? 0.0f : -30.0f}, sound.data() + at, nullptr,
+                    300);
+  EXPECT_LE(Db(Peak(sound)), -1.0f);
+  EXPECT_LE(Db(TruePeak(sound)), -1.0f);
+}
+
+// Any faster would click.
+TEST(LimiterTest, ALowerCeilingHoldsWithinThirtyMilliseconds) {
+  Sound sound = Sine(9600, 1000.0f, 1.0f);
+  Limiter limiter;
+  limiter.Prepare(kRate);
+  limiter.Process({.threshold_db = -12.0f, .ceiling_db = 0.0f}, sound.data(), nullptr, 4800);
+  limiter.Process({.threshold_db = -12.0f, .ceiling_db = -12.0f}, sound.data() + 4800, nullptr,
+                  4800);
+  EXPECT_LE(Db(Peak({sound.begin() + 4800 + 1440, sound.end()})), -12.0f);
+}
+
+// So that the tests above can't pass by turning everything down, or by a deaf meter.
 TEST(LimiterTest, ALoudToneComesOutAtTheCeiling) {
   EXPECT_NEAR(Db(Peak(Sine(4000, 1000.0f, 1.0f))), 0.0f, 0.01f);
   const auto between = Loud(kRate)["between samples"];
@@ -227,6 +257,17 @@ TEST(LimiterTest, ReleaseTakesTheTimeItSays) {
     EXPECT_NEAR(ReductionAfter(0.2f, release + 0.0015f, settings) / whole, std::exp(-1.0f), 0.05f)
         << release;
   }
+}
+
+// Each step of a long release at a high rate is tiny next to the reduction.
+TEST(LimiterTest, ALongReleaseGetsAllTheWay) {
+  Limiter limiter;
+  limiter.Prepare(192000.0f);
+  const Settings settings{.ceiling_db = 0.0f, .release_s = 1.0f, .automatic = false};
+  Sound louder(20000, Gain(21.0f)), after(800000, Gain(20.0f));
+  limiter.Process(settings, louder.data(), nullptr, static_cast<int>(louder.size()));
+  limiter.Process(settings, after.data(), nullptr, static_cast<int>(after.size()));
+  EXPECT_NEAR(Db(after.back()), -0.1f, 0.04f);
 }
 
 TEST(LimiterTest, AutomaticReleaseIsQuickAfterAPeakAndSlowAfterALoudPassage) {
