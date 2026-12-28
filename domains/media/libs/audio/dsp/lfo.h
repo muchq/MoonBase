@@ -23,9 +23,16 @@ enum class LfoShape : std::uint8_t {
   kCoin,    // All the way up or all the way down.
 };
 // As a player reads them, in order.
-inline constexpr std::array kLfoShapes{"Triangle", "Square",        "Saw Up",
-                                       "Saw Down", "Sample & Hold", "Smooth Random",
-                                       "Perlin",   "Walk",          "Coin Flip"};
+inline constexpr std::array kLfoShapes{"Triangle", "Square", "Saw Up", "Saw Down", "S & H",
+                                       "Smooth",   "Perlin", "Walk",   "Coin Flip"};
+
+// What a note does to it.
+enum class LfoRun : std::uint8_t {
+  kFree,  // Nothing.
+  kNote,  // Starts a cycle.
+  kOnce,  // Starts one, and it stays where that ends.
+};
+inline constexpr std::array kLfoRuns{"Free", "Note", "Once"};
 
 // Swings between -1 and 1.
 class Lfo {
@@ -34,16 +41,21 @@ class Lfo {
 
   // The next sample. `smoothing` is how much of a jump to cover in each, so that
   // no shape clicks.
-  float Next(LfoShape shape, float hz, float sample_rate, float smoothing);
+  float Next(LfoShape shape, float hz, float sample_rate, float smoothing,
+             LfoRun run = LfoRun::kFree);
+
+  // Starts a new cycle, for a note. Whatever is random has a new level in it.
+  void Restart();
 
   // The last sample again, for a sound that starts now. With a song to follow, it
   // is as far into a jump as if the song had played up to here, whatever really did.
-  float Settle(LfoShape shape, float sample_rate, float smoothing);
+  float Settle(LfoShape shape, float sample_rate, float smoothing, LfoRun run = LfoRun::kFree);
 
   // Keeps time with a song from the next sample on: a cycle lasts one of
   // kNoteLengths, whatever `hz` says. While the song plays, its position alone says
   // where the LFO is. The first length lets go.
-  void Follow(const Song& song, int length);
+  // One that notes start only takes the length.
+  void Follow(const Song& song, int length, LfoRun run = LfoRun::kFree);
 
   // Where it is in its cycle, 0..1.
   float phase() const { return static_cast<float>(phase_); }

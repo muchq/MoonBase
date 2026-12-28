@@ -381,5 +381,81 @@ TEST_F(SyncTest, OffIsAsIfThereWereNoSong) {
   EXPECT_EQ(Play(Named("Off"), 3.3, 8 * kCycle), alone);
 }
 
+// With a note's worth of time after each restart, and the shape that shows it best.
+class RunTest : public LfoTest {
+ protected:
+  std::vector<float> Play(LfoRun run, int samples) {
+    std::vector<float> out(static_cast<size_t>(samples));
+    for (float& sample : out) sample = lfo.Next(shape, hz, kRate, 0.2f, run);
+    return out;
+  }
+};
+
+TEST_F(RunTest, ARestartStartsACycleWhereverItWas) {
+  shape = LfoShape::kSawDown;
+  Play(LfoRun::kNote, 3 * kCycle / 4);
+  lfo.Restart();
+  const auto out = Play(LfoRun::kNote, kCycle + 100);
+  EXPECT_NEAR(out[100], 1.0f, 0.06f);
+  EXPECT_NEAR(out[kCycle - 10], -1.0f, 0.02f);
+  EXPECT_NEAR(out[kCycle + 99], 1.0f, 0.06f);  // And goes round again.
+}
+
+TEST_F(RunTest, OnceStaysWhereTheCycleEnds) {
+  hz = 40.0f;
+  constexpr int kShort = 1200;
+  for (LfoShape each : kAll) {
+    shape = each;
+    lfo = {};
+    lfo.Restart();
+    const auto first = Play(LfoRun::kOnce, kShort);
+    const auto after = Play(LfoRun::kOnce, 10 * kShort);
+    const auto [least, most] = std::ranges::minmax(after);
+    EXPECT_LT(most - least, 0.02f) << kLfoShapes[static_cast<size_t>(each)];
+    EXPECT_NEAR(after.back(), first.back(), 0.02f) << kLfoShapes[static_cast<size_t>(each)];
+  }
+}
+
+TEST_F(RunTest, EachRestartDrawsAnotherLevel) {
+  shape = LfoShape::kRandom;
+  std::vector<float> levels;
+  for (int note = 0; note < 20; ++note) {
+    lfo.Restart();
+    levels.push_back(Play(LfoRun::kNote, 200).back());
+  }
+  std::ranges::sort(levels);
+  EXPECT_LT(levels.front(), -0.3f);
+  EXPECT_GT(levels.back(), 0.3f);
+  EXPECT_EQ(std::ranges::adjacent_find(levels), levels.end());
+}
+
+// The song still says how long a cycle is.
+TEST_F(RunTest, ANoteOutranksWhereTheSongIs) {
+  shape = LfoShape::kSawDown;
+  for (double position : {0.0, 0.3, 7.6}) {
+    Song song;
+    song.position = position;
+    lfo = {};
+    lfo.Follow(song, 8, LfoRun::kNote);  // A quarter: half a second.
+    Play(LfoRun::kNote, 5000);
+    lfo.Restart();
+    lfo.Follow(song, 8, LfoRun::kNote);
+    const auto out = Play(LfoRun::kNote, 24000);
+    EXPECT_NEAR(out[100], 1.0f, 0.03f) << position;
+    EXPECT_NEAR(out[12000], 0.0f, 0.01f) << position;
+  }
+}
+
+TEST_F(RunTest, AFirstNoteHasAllOfItsStart) {
+  shape = LfoShape::kSawDown;
+  Song song;
+  song.position = 0.7;
+  lfo.Follow(song, 8, LfoRun::kNote);
+  Play(LfoRun::kNote, 1000);
+  lfo.Restart();
+  Play(LfoRun::kNote, 1);
+  EXPECT_NEAR(lfo.Settle(shape, kRate, 0.001f, LfoRun::kNote), 1.0f, 0.01f);
+}
+
 }  // namespace
 }  // namespace audio

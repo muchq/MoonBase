@@ -97,27 +97,36 @@ float Lfo::Draw() {
   return 2.0f * static_cast<float>(random_()) / kMost - 1.0f;
 }
 
-void Lfo::Follow(const Song& song, int length) {
+void Lfo::Restart() {
+  phase_ = 0.0;
+  Advance();
+}
+
+void Lfo::Follow(const Song& song, int length, LfoRun run) {
   if (length == 0) {
     synced_hz_.reset();
     return;
   }
   const double quarters = kNoteLengths[static_cast<size_t>(length)].In(song);
   synced_hz_ = song.bpm / 60.0 / quarters;
-  if (!song.position) return;
+  if (!song.position || run != LfoRun::kFree) return;
   const double cycles = *song.position / quarters;
   cycle_ = static_cast<std::int64_t>(std::floor(cycles));
   phase_ = cycles - std::floor(cycles);
   levels_ = SongsLevels(cycle_);
 }
 
-float Lfo::Next(LfoShape shape, float hz, float sample_rate, float smoothing) {
+float Lfo::Next(LfoShape shape, float hz, float sample_rate, float smoothing, LfoRun run) {
   const double increment =
       synced_hz_.value_or(static_cast<double>(hz)) / static_cast<double>(sample_rate);
   phase_ += increment;
   if (phase_ >= 1.0) {
-    phase_ -= 1.0;
-    Advance();
+    if (run == LfoRun::kOnce) {
+      phase_ = std::nextafter(1.0, 0.0);
+    } else {
+      phase_ -= 1.0;
+      Advance();
+    }
   }
   const float level = Swing(shape, phase(), levels_);
   // No slope moves this far in a sample, so it is a jump. The rest is untouched.
@@ -128,8 +137,10 @@ float Lfo::Next(LfoShape shape, float hz, float sample_rate, float smoothing) {
   return std::clamp(level + behind_, -1.0f, 1.0f);
 }
 
-float Lfo::Settle(LfoShape shape, float sample_rate, float smoothing) {
-  if (synced_hz_) {
+float Lfo::Settle(LfoShape shape, float sample_rate, float smoothing, LfoRun run) {
+  if (run != LfoRun::kFree) {  // It starts here.
+    behind_ = 0.0f;
+  } else if (synced_hz_) {
     behind_ = 0.0f;
     const double samples = static_cast<double>(sample_rate) / *synced_hz_;  // In a cycle.
     // Shapes jump at the start of a cycle and half way. Back over those until what is

@@ -110,14 +110,20 @@ std::unique_ptr<Control> Editor::Drop(const char* id, int width, std::vector<Ske
   return std::make_unique<Dropdown>(*state_.getParameter(id), width, std::move(sketches));
 }
 
-Editor::Controls Editor::Swings(const char* shape, const char* sync, const char* rate) {
-  Controls controls = Knobs({rate});
+Editor::Controls Editor::Swings(const char* shape, const char* sync, const char* rate,
+                                const char* run) {
+  Controls controls = run == nullptr ? Knobs({rate}) : Knobs({rate}, kNarrow);
   std::vector<Sketch> lengths;
   for (const auto& length : kNoteLengths) lengths.push_back(Words(length.label));
+  if (run != nullptr) {
+    std::vector<Sketch> runs;
+    for (const char* name : kLfoRuns) runs.push_back(Words(name));
+    controls.insert(controls.begin(), Drop(run, 8 * kGrid, std::move(runs)));
+  }
   controls.insert(controls.begin(), Drop(sync, 10 * kGrid, std::move(lengths)));
   controls.insert(
       controls.begin(),
-      Drop(shape, 14 * kGrid,
+      Drop(shape, run == nullptr ? 14 * kGrid : 9 * kGrid,
            {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f), Cycles(Wave::kSaw, 0.5f),
             Cycles(Wave::kSaw, 0.5f, true), Steps(), Swinging(LfoShape::kSmooth),
             Swinging(LfoShape::kPerlin), Swinging(LfoShape::kWalk), Swinging(LfoShape::kCoin)}));

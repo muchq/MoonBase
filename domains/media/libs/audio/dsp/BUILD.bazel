@@ -3,11 +3,13 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 cc_library(
     name = "dsp",
     srcs = [
+        "distortion.cc",
         "drive.cc",
         "envelope.cc",
         "filter.cc",
         "ladder.cc",
         "lfo.cc",
+        "notches.cc",
         "note_stack.cc",
         "oscillator.cc",
         "smoothing.cc",
@@ -15,13 +17,16 @@ cc_library(
         "unison.cc",
     ],
     hdrs = [
+        "distortion.h",
         "drive.h",
         "envelope.h",
         "filter.h",
         "ladder.h",
         "lfo.h",
+        "notches.h",
         "note_stack.h",
         "oscillator.h",
+        "poles.h",
         "smoothing.h",
         "song.h",
         "stereo.h",
@@ -141,6 +146,28 @@ cc_test(
     name = "ladder_test",
     size = "small",
     srcs = ["ladder_test.cc"],
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "distortion_test",
+    size = "small",
+    srcs = ["distortion_test.cc"],
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "notches_test",
+    size = "small",
+    srcs = ["notches_test.cc"],
     deps = [
         ":dsp",
         "//domains/media/libs/audio/testing:signal",

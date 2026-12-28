@@ -72,7 +72,7 @@ holds, as in Tech Bass. Every control and depth is a host parameter, so it can b
 
 The LFO is a triangle, square, rising or falling saw, or one of five that are random:
 
-- **Sample & Hold** jumps to a new level each cycle, and **Smooth Random** glides there.
+- **S & H** (sample and hold) jumps to a new level each cycle, and **Smooth** glides there.
 - **Perlin** wanders without steps.
 - **Walk** jumps too, but never far from its last level.
 - **Coin Flip** is all the way up or all the way down.

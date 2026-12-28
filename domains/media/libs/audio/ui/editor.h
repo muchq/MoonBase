@@ -41,8 +41,9 @@ class Editor : public juce::AudioProcessorEditor {
   Controls Knobs(std::initializer_list<const char*> ids, int width = kColumn);
   std::unique_ptr<Control> Drop(const char* id, int width, std::vector<Sketch> sketches);
   std::unique_ptr<Control> Pick(const char* id, int button_width, std::vector<Sketch> sketches);
-  // An LFO's shape, note length and rate, which only counts without a note length.
-  Controls Swings(const char* shape, const char* sync, const char* rate);
+  // An LFO's shape, note length and rate, which only counts without a note length. And
+  // for one that can, when it runs.
+  Controls Swings(const char* shape, const char* sync, const char* rate, const char* run = nullptr);
   // How many copies an oscillator has and how far apart, which only counts for more than one.
   Controls Copies(const char* unison, const char* detune);
   // One made by Knobs.
