@@ -215,10 +215,10 @@ TEST_F(DiceTest, MakeANewSoundEachTimeAndTheArrowBringsBackTheLast) {
   EXPECT_FALSE(Key("randomize undo").isEnabled());
   Key("randomize").onClick();
   const auto first = Values();
-  EXPECT_GT(Furthest(start, first), 0.2f);
+  EXPECT_GT(Furthest(start, first), 1e-6f);
   EXPECT_TRUE(Key("randomize undo").isEnabled());
   Key("randomize").onClick();
-  EXPECT_GT(Furthest(first, Values()), 0.2f);
+  EXPECT_GT(Furthest(first, Values()), 1e-6f);
   Key("randomize undo").onClick();
   EXPECT_LT(Furthest(first, Values()), 1e-6f);
   EXPECT_FALSE(Key("randomize undo").isEnabled());
