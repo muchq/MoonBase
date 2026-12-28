@@ -111,6 +111,11 @@ inline constexpr OperatorDepths kFineDepths{&Depths::fine_1, &Depths::fine_2, &D
 inline constexpr OperatorDepths kLevelDepths{&Depths::level_1, &Depths::level_2, &Depths::level_3,
                                              &Depths::level_4};
 
+// Mono has one note at a time, and goes back to the last key still down. In Legato a key
+// pressed while another is down slides there without starting the sound again, and no
+// other glides.
+enum class VoiceMode { kPoly, kMono, kLegato };
+
 // Everything a player can set, in the units the engine uses.
 struct Patch {
   std::array<Operator, kOperators> operators{{
@@ -120,6 +125,7 @@ struct Patch {
   int algorithm = 0;      // In kAlgorithms.
   float feedback = 0.0f;  // Of operator 4 into itself, 0..1.
   float tune_semitones = 0.0f;
+  VoiceMode voice_mode = VoiceMode::kPoly;
   float glide_s = 0.0f;   // From the last note struck.
   float level = 0.5f;     // Linear gain, 0..1.
   float spread = 0.5f;    // How far apart the notes of a chord are, left to right, 0..1.
@@ -157,6 +163,7 @@ inline constexpr std::array<Operator, kOperators> kOperator{{
 inline constexpr char kAlgorithm[] = "algorithm";
 inline constexpr char kFeedback[] = "feedback";
 inline constexpr char kTune[] = "tune";
+inline constexpr char kVoiceMode[] = "voice_mode";
 inline constexpr char kGlide[] = "glide";
 inline constexpr char kLevel[] = "level";
 inline constexpr char kSpread[] = "spread";

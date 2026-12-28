@@ -15,8 +15,21 @@ struct Fake {
     from_ = from;
     place_ = place;
     held_ = true;
-    idle_ = false;
+    idle_ = cut_ = false;
   }
+  void Move(int note) {
+    note_ = note;
+    place_ = 0.0f;
+  }
+  void Cut() {
+    held_ = false;
+    cut_ = true;
+  }
+  void Drop() {
+    Silence();
+    dropped_ = true;
+  }
+  float pitch() const { return static_cast<float>(note_) + 0.5f; }
   void Release() { held_ = false; }
   void Silence() {
     held_ = false;
@@ -28,7 +41,7 @@ struct Fake {
 
   int note_ = 0;
   float velocity_ = 0.0f, from_ = 0.0f, place_ = 0.0f;
-  bool held_ = false, idle_ = true;
+  bool held_ = false, idle_ = true, cut_ = false, dropped_ = false;
 };
 
 class VoicesTest : public ::testing::Test {
@@ -74,6 +87,111 @@ TEST_F(VoicesTest, StruckAgainANoteUsesItsOwn) {
   voices.NoteOff(60);
   Strike({60});
   EXPECT_EQ(Notes(), (std::vector{60, 62}));
+  EXPECT_TRUE(voices.newest().held());
+}
+
+TEST_F(VoicesTest, OneAtATimeCutsTheRestAndStartsAFreeVoiceInTheMiddle) {
+  Strike({60, 62});
+  voices.Solo(64, 0.5f, true);
+  EXPECT_EQ(Notes(), (std::vector{60, 62, 64}));
+  voices.Each([](const Fake& voice) { EXPECT_EQ(voice.cut_, voice.note() != 64); });
+  EXPECT_TRUE(voices.newest().held());
+  EXPECT_EQ(voices.newest().from_, 62.5f);  // From wherever that had got to.
+  EXPECT_EQ(voices.newest().place_, 0.0f);
+  EXPECT_FALSE(voices.newest().dropped_);
+  voices.Solo(65, 0.5f, false);  // With none free, on the oldest.
+  EXPECT_EQ(Notes(), (std::vector{62, 64, 65}));
+  EXPECT_EQ(voices.newest().from_, 65.0f);
+  EXPECT_TRUE(voices.newest().dropped_);
+}
+
+TEST_F(VoicesTest, OneAtATimeTakesAFreeVoiceBeforeAnOlderOne) {
+  Strike({60, 62, 64});
+  voices.Each([](Fake& voice) {
+    if (voice.note() == 64) voice.Silence();
+  });
+  voices.Solo(65, 0.5f, true);
+  EXPECT_EQ(Notes(), (std::vector{60, 62, 65}));
+}
+
+TEST_F(VoicesTest, OneAtATimeGlidesFromTheLastEvenAfterItEnds) {
+  voices.Solo(60, 0.5f, true);
+  EXPECT_EQ(voices.newest().from_, 60.0f);
+  voices.Move(62);
+  EXPECT_EQ(voices.newest().note(), 62);
+  voices.Each([](Fake& voice) { voice.Silence(); });
+  voices.Solo(64, 0.5f, true);
+  EXPECT_EQ(voices.newest().from_, 62.0f);
+  voices.Each([](Fake& voice) { voice.Silence(); });
+  voices.Solo(66, 0.5f, true);
+  EXPECT_EQ(voices.newest().from_, 64.0f);
+}
+
+TEST_F(VoicesTest, KeepingOneReleasesTheRestAndMakesItTheNewest) {
+  Strike({60, 62, 64});
+  voices.Keep(62);
+  EXPECT_EQ(voices.newest().note(), 62);
+  EXPECT_EQ(voices.newest().place_, 0.0f);
+  int held = 0;
+  voices.Each([&](const Fake& voice) { held += voice.held(); });
+  EXPECT_EQ(held, 1);
+}
+
+TEST_F(VoicesTest, TheNextGlidesFromTheOneKeptEvenAfterItEnds) {
+  Strike({48, 72});
+  voices.NoteOff(72);
+  voices.Keep(48);
+  voices.Each([](Fake& voice) { voice.Silence(); });
+  voices.Solo(60, 0.5f, true);
+  EXPECT_EQ(voices.newest().from_, 48.0f);
+}
+
+TEST_F(VoicesTest, KeepingOnePassesOverTheSameNoteStillRinging) {
+  Strike({60});
+  voices.NoteOff(60);
+  Strike({64});
+  voices.Move(60);
+  voices.Keep(60);
+  EXPECT_TRUE(voices.newest().held());
+}
+
+TEST_F(VoicesTest, TheOneKeptHasTheMiddleSoTheNextGoesToItsSide) {
+  Strike({60, 62});
+  voices.Keep(62);
+  Strike({64});
+  EXPECT_LT(voices.newest().place_, 0.0f);
+}
+
+TEST_F(VoicesTest, OnesLetGoForTheKeptCountAsReleasedThen) {
+  Strike({60, 62, 64});
+  voices.NoteOff(62);
+  voices.Keep(64);
+  Strike({70});
+  EXPECT_EQ(Notes(), (std::vector{60, 64, 70}));
+}
+
+TEST_F(VoicesTest, ANoteComesFromWhereTheLastOneMoved) {
+  Strike({60});
+  voices.Move(65);
+  voices.NoteOff(65);
+  Strike({70});
+  EXPECT_EQ(voices.newest().from_, 65.0f);
+}
+
+TEST_F(VoicesTest, OfTwoWithTheSameNoteItKeepsOne) {
+  Strike({60});
+  voices.NoteOff(60);
+  Strike({64});
+  voices.Solo(60, 0.5f, true);
+  Strike({60});  // On the one that rings.
+  const auto held = [&] {
+    int count = 0;
+    voices.Each([&](const Fake& voice) { count += voice.held(); });
+    return count;
+  };
+  ASSERT_EQ(held(), 2);
+  voices.Keep(60);
+  EXPECT_EQ(held(), 1);
   EXPECT_TRUE(voices.newest().held());
 }
 

@@ -77,7 +77,7 @@ TEST_F(ProcessorTest, ParameterIdsAndChoicesAreStable) {
       "wave_1 ratio_1 fine_1 level_1 attack_1 decay_1 sustain_1 release_1 wave_2 ratio_2 fine_2 "
       "level_2 attack_2 decay_2 sustain_2 release_2 wave_3 ratio_3 fine_3 level_3 attack_3 "
       "decay_3 sustain_3 release_3 wave_4 ratio_4 fine_4 level_4 attack_4 decay_4 sustain_4 "
-      "release_4 algorithm feedback tune glide velocity filter_type filter_slope cutoff "
+      "release_4 algorithm feedback tune voice_mode glide velocity filter_type filter_slope cutoff "
       "resonance filter_drive filter_key_track distortion tone clean_sub level spread shape "
       "sync rate run shape_2 sync_2 rate_2 run_2 lfo_tune lfo_ratio_1 lfo_fine_1 lfo_level_1 "
       "lfo_ratio_2 lfo_fine_2 lfo_level_2 lfo_ratio_3 lfo_fine_3 lfo_level_3 lfo_ratio_4 "
@@ -93,6 +93,7 @@ TEST_F(ProcessorTest, ParameterIdsAndChoicesAreStable) {
             "wave_4: Sine|Half|Triangle|Saw|Square\n"
             "algorithm: 4>3>2>1|3+4>2>1|3>2>1, 4>1|4>3>1, 2>1|2>1, 4>3|4>1+2+3|4>3, 2, 1|4, 3, 2, "
             "1|4>3>2, 1\n"
+            "voice_mode: Poly|Mono|Legato\n"
             "filter_type: Off|Low-pass|High-pass|Band-pass|Notches\n"
             "filter_slope: 12 dB/oct|24 dB/oct\n"
             "clean_sub: Off|On\n"
@@ -106,6 +107,23 @@ TEST_F(ProcessorTest, ParameterIdsAndChoicesAreStable) {
             "triplet|1/8 dotted|1/8|1/8 triplet|1/16 dotted|1/16|1/16 triplet|1/32 "
             "dotted|1/32|1/32 triplet\n"
             "run_2: Free|Note|Once");
+}
+
+TEST_F(ParametersTest, EachVoiceModeIsReadAsItIsNamed) {
+  auto& mode = *state.getParameter("voice_mode");
+  for (const auto& [name, expected] : {std::pair("Poly", VoiceMode::kPoly),
+                                       {"Mono", VoiceMode::kMono},
+                                       {"Legato", VoiceMode::kLegato}}) {
+    mode.setValueNotifyingHost(mode.getValueForText(name));
+    EXPECT_EQ(reader.Read().voice_mode, expected) << name;
+  }
+}
+
+TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
+  for (auto* parameter : plugin->getParameters()) {
+    const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
+    EXPECT_EQ(parameter->getVersionHint(), id == "voice_mode" ? 2 : 1) << id;
+  }
 }
 
 TEST_F(ProcessorTest, TheTailIsTheLongestReleaseThatIsHeard) {
@@ -277,6 +295,29 @@ TEST_F(SoundsTest, ABassKeepsMovingOverASubThatHolds) {
                    EXPECT_GT(spread(brightness), 1.5f);
                  }),
             8);
+}
+
+// Two subs at once beat against each other, and take twice the room.
+TEST_F(SoundsTest, ABassPlaysOneNoteAtATime) {
+  EXPECT_EQ(Each("Bass",
+                 [&] {
+                   auto notes = At(0, Note(33));
+                   notes.addEvent(Note(40), kRate / 4);
+                   const auto audio = Render(kRate, notes);
+                   const float* const from = audio.getReadPointer(0) + kRate / 2;
+                   const std::vector<float> now(from, from + kRate / 2);
+                   EXPECT_LT(audio::testing::Tone(now, 55.0f, kRate),
+                             0.05f * audio::testing::Tone(now, 82.407f, kRate));
+                 }),
+            8);
+}
+
+// Its scoop into each note is much of what it is.
+TEST_F(SoundsTest, TheScreechLeadGlidesIntoEveryNote) {
+  LoadSound("Screech Lead");
+  const Patch patch = PatchReader(state).Read();
+  EXPECT_EQ(patch.voice_mode, VoiceMode::kMono);
+  EXPECT_GT(patch.glide_s, 0.03f);
 }
 
 // So that a bar sounds the same on every pass, and in a bounce.

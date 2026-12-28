@@ -354,6 +354,39 @@ TEST_F(EditorTest, CleanSubGoesGrayWithNothingToKeepItFrom) {
   }
 }
 
+TEST_F(EditorTest, EveryChoiceInWordsFitsItsButton) {
+  for (const char* id :
+       {"voice_mode", "run", "run_2", "sync", "sync_2", "clean_sub", "filter_slope"}) {
+    auto& dropdown = Find<audio::Control>(id);
+    dropdown.SetUnused("");
+    const auto lit = [&] { return Pixels(Picture(dropdown, 2.0f), audio::look::kRust.blue); };
+    const int width = dropdown.getWidth();
+    auto& parameter = Parameter(id);
+    for (int i = 0; i < parameter.getNumSteps(); ++i) {
+      parameter.setValueNotifyingHost(parameter.convertTo0to1(static_cast<float>(i)));
+      dropdown.setSize(width, dropdown.getHeight());
+      const int shown = lit();
+      EXPECT_GT(shown, 0);
+      dropdown.setSize(width + 80, dropdown.getHeight());
+      EXPECT_NEAR(shown, lit(), 5) << id << " " << parameter.getCurrentValueAsText();
+    }
+  }
+}
+
+// One note stays in the middle, but its notches part.
+TEST_F(EditorTest, SpreadGoesGrayWithNothingToSpread) {
+  const auto& spread = Find<audio::look::Dial>("spread");
+  EXPECT_TRUE(spread.in_use);
+  Parameter("voice_mode").setValueNotifyingHost(1.0f);
+  EXPECT_FALSE(spread.in_use);
+  Parameter("filter_type").setValueNotifyingHost(1.0f);
+  EXPECT_TRUE(spread.in_use);
+  Parameter("filter_type").setValueNotifyingHost(0.0f);
+  EXPECT_FALSE(spread.in_use);
+  Parameter("voice_mode").setValueNotifyingHost(0.0f);
+  EXPECT_TRUE(spread.in_use);
+}
+
 TEST_F(EditorTest, CardsRunInTheOrderTheSoundDoes) {
   const auto left = [&](const char* id) {
     return editor->getLocalPoint(&Find(id), juce::Point<int>()).x;

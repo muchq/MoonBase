@@ -17,6 +17,7 @@ class NoteStack {
   void Clear() { count_ = 0; }
 
   bool empty() const { return count_ == 0; }
+  int size() const { return count_; }
   // The newest. There has to be one.
   int top() const { return notes_[static_cast<size_t>(count_ - 1)]; }
 
