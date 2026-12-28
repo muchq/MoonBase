@@ -8,7 +8,7 @@
 #include <functional>
 #include <optional>
 
-#include "domains/media/apps/quokka/limiter.h"
+#include "domains/media/libs/audio/dsp/limiter.h"
 #include "domains/media/libs/audio/ui/backdrop.h"
 
 namespace quokka {
@@ -16,8 +16,8 @@ namespace quokka {
 // The levels since they were last looked at. One thread adds and another takes.
 class Meter {
  public:
-  void Add(const Levels& levels);
-  Levels Take();
+  void Add(const audio::LimiterLevels& levels);
+  audio::LimiterLevels Take();
 
  private:
   std::atomic<float> out_{0.0f}, reduction_db_{0.0f};

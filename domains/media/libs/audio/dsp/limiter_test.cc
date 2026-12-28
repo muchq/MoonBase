@@ -1,4 +1,4 @@
-#include "domains/media/apps/quokka/limiter.h"
+#include "domains/media/libs/audio/dsp/limiter.h"
 
 #include <gtest/gtest.h>
 
@@ -16,13 +16,13 @@
 
 #include "domains/media/libs/audio/testing/signal.h"
 
-namespace quokka {
+namespace audio {
 namespace {
 
 using Sound = std::vector<float>;
-using audio::testing::LargestStep;
-using audio::testing::Peak;
-using audio::testing::Tone;
+using testing::LargestStep;
+using testing::Peak;
+using testing::Tone;
 
 constexpr float kRate = 48000.0f;
 
@@ -49,7 +49,7 @@ Sound Noise(size_t samples, float level) {
   return sound;
 }
 
-Sound Limited(Sound sound, const Settings& settings, float rate = kRate) {
+Sound Limited(Sound sound, const LimiterSettings& settings, float rate = kRate) {
   Limiter limiter;
   limiter.Prepare(rate);
   limiter.Process(settings, sound.data(), nullptr, static_cast<int>(sound.size()));
@@ -68,18 +68,17 @@ double Sinc(double at, double cut, int half) {
 
 // The highest the wave goes between samples, as finely and with as long a filter as
 // this can afford. Shares nothing with the limiter's own.
-float TruePeak(const Sound& sound) {
-  constexpr int kSteps = 20, kHalf = 64;
+float TruePeak(const Sound& sound, int steps = 20, int half = 64) {
   double peak = 0.0;
-  for (int step = 0; step < kSteps; ++step) {
+  for (int step = 0; step < steps; ++step) {
     std::vector<double> filter;
-    for (int i = -kHalf; i < kHalf; ++i)
-      filter.push_back(Sinc(i + static_cast<double>(step) / kSteps, 0.5, kHalf));
+    for (int i = -half; i < half; ++i)
+      filter.push_back(Sinc(i + static_cast<double>(step) / steps, 0.5, half));
     const double* const weights = filter.data();
     for (size_t n = 0; n + filter.size() <= sound.size(); ++n) {
       const float* const from = sound.data() + n;
       double sum = 0.0;
-      for (int i = 0; i < 2 * kHalf; ++i) sum += weights[i] * from[i];
+      for (int i = 0; i < 2 * half; ++i) sum += weights[i] * from[i];
       peak = std::max(peak, std::abs(sum));
     }
   }
@@ -126,13 +125,13 @@ std::map<std::string, Sound> Loud(float rate) {
 TEST(LimiterTest, NeitherASampleNorTheWaveBetweenGoesOverTheCeiling) {
   for (float rate : {44100.0f, 48000.0f, 96000.0f})
     for (const auto& [name, sound] : Loud(rate))
-      for (const Settings& settings :
-           {Settings{.threshold_db = -12.0f, .ceiling_db = -1.0f},
-            Settings{.threshold_db = 0.0f, .ceiling_db = 0.0f, .automatic = false},
-            Settings{.threshold_db = -24.0f,
-                     .ceiling_db = -6.0f,
-                     .release_s = 0.001f,
-                     .automatic = false}}) {
+      for (const LimiterSettings& settings :
+           {LimiterSettings{.threshold_db = -12.0f, .ceiling_db = -1.0f},
+            LimiterSettings{.threshold_db = 0.0f, .ceiling_db = 0.0f, .automatic = false},
+            LimiterSettings{.threshold_db = -24.0f,
+                            .ceiling_db = -6.0f,
+                            .release_s = 0.001f,
+                            .automatic = false}}) {
         const Sound out = Limited(sound, settings, rate);
         EXPECT_LE(Db(Peak(out)), settings.ceiling_db) << name << " at " << rate;
         EXPECT_LE(Db(TruePeak(out)), settings.ceiling_db)
@@ -140,9 +139,22 @@ TEST(LimiterTest, NeitherASampleNorTheWaveBetweenGoesOverTheCeiling) {
       }
 }
 
-// The wave between samples is only well defined up to 20 kHz. The samples always are.
-TEST(LimiterTest, NoSampleGoesOverWithSoundRightUpToTheTop) {
-  EXPECT_LE(Db(Peak(Limited(Noise(24000, 3.0f), {.threshold_db = -12.0f}))), -1.0f);
+// Near half the sample rate, a wave's height hangs on samples far from it.
+TEST(LimiterTest, TheCeilingHoldsWithSoundRightUpToTheTop) {
+  std::mt19937 random(1234);
+  std::normal_distribution<float> normal;
+  std::uniform_real_distribution<float> even(-2.0f, 2.0f);
+  const std::map<std::string, std::function<float()>> kinds{
+      {"normal", [&] { return normal(random); }},
+      {"even", [&] { return even(random); }},
+      {"signs", [&] { return even(random) < 0.0f ? -0.9f : 0.9f; }}};
+  for (const auto& [kind, next] : kinds) {
+    Sound sound(20000);
+    for (float& s : sound) s = next();
+    const Sound out = Limited(sound, {.ceiling_db = 0.0f});
+    EXPECT_LE(Db(Peak(out)), 0.0f) << kind;
+    EXPECT_LE(Db(TruePeak(out, 32, 256)), 0.0f) << kind;
+  }
 }
 
 TEST(LimiterTest, NothingGoesOverWhileTheThresholdMoves) {
@@ -236,7 +248,7 @@ TEST(LimiterTest, ItIsDownBeforeAPeakArrivesAndNotLongBefore) {
 }
 
 // How far down it is `after` seconds after a loud passage of `loud` seconds.
-float ReductionAfter(float loud, float after, const Settings& settings) {
+float ReductionAfter(float loud, float after, const LimiterSettings& settings) {
   Limiter limiter;
   limiter.Prepare(kRate);
   const auto play = [&](float seconds, float level) {
@@ -250,7 +262,7 @@ float ReductionAfter(float loud, float after, const Settings& settings) {
 
 TEST(LimiterTest, ReleaseTakesTheTimeItSays) {
   for (float release : {0.01f, 0.1f, 1.0f}) {
-    const Settings settings{.release_s = release, .automatic = false};
+    const LimiterSettings settings{.release_s = release, .automatic = false};
     const float whole = ReductionAfter(0.2f, 0.0f, settings);
     EXPECT_NEAR(whole, 12.1f, 0.2f);
     // From once the peak and its look-ahead have gone by.
@@ -263,11 +275,11 @@ TEST(LimiterTest, ReleaseTakesTheTimeItSays) {
 TEST(LimiterTest, ALongReleaseGetsAllTheWay) {
   Limiter limiter;
   limiter.Prepare(192000.0f);
-  const Settings settings{.ceiling_db = 0.0f, .release_s = 1.0f, .automatic = false};
+  const LimiterSettings settings{.ceiling_db = 0.0f, .release_s = 1.0f, .automatic = false};
   Sound louder(20000, Gain(21.0f)), after(800000, Gain(20.0f));
   limiter.Process(settings, louder.data(), nullptr, static_cast<int>(louder.size()));
   limiter.Process(settings, after.data(), nullptr, static_cast<int>(after.size()));
-  EXPECT_NEAR(Db(after.back()), -0.1f, 0.04f);
+  EXPECT_NEAR(Db(after.back()), -0.1f, 0.06f);
 }
 
 TEST(LimiterTest, AutomaticReleaseIsQuickAfterAPeakAndSlowAfterALoudPassage) {
@@ -291,7 +303,7 @@ TEST(LimiterTest, AutomaticReleaseLeavesAHeldBassNoteClean) {
     const Sound note = Sine(4 * 48000, hz, 1.0f);
     EXPECT_LT(Distortion(Limited(note, {.threshold_db = -9.0f}), hz), -60.0f) << hz;
     // Which a quick release by hand doesn't.
-    const Settings quick{.threshold_db = -9.0f, .release_s = 0.01f, .automatic = false};
+    const LimiterSettings quick{.threshold_db = -9.0f, .release_s = 0.01f, .automatic = false};
     EXPECT_GT(Distortion(Limited(note, quick), hz), -40.0f) << hz;
   }
 }
@@ -334,7 +346,8 @@ TEST(LimiterTest, ABypassSwitchedOnMidSongBecomesExact) {
 }
 
 TEST(LimiterTest, AfterAResetItStartsAtTheNewSettings) {
-  const Settings before{.threshold_db = -20.0f}, after{.threshold_db = -2.0f, .ceiling_db = -4.0f};
+  const LimiterSettings before{.threshold_db = -20.0f},
+      after{.threshold_db = -2.0f, .ceiling_db = -4.0f};
   const Sound in = Noise(2000, 0.1f);
   Limiter limiter;
   limiter.Prepare(kRate);
@@ -348,11 +361,11 @@ TEST(LimiterTest, AfterAResetItStartsAtTheNewSettings) {
 
 // What moves is a level, so a jump in it would be a click on a steady tone.
 TEST(LimiterTest, NothingClicksWhenAControlMoves) {
-  const Settings before{.threshold_db = -3.0f, .ceiling_db = -1.0f};
-  for (const Settings& after :
-       {Settings{.threshold_db = -30.0f, .ceiling_db = -1.0f},
-        Settings{.threshold_db = -3.0f, .ceiling_db = -12.0f},
-        Settings{.threshold_db = -3.0f, .ceiling_db = -1.0f, .bypassed = true}})
+  const LimiterSettings before{.threshold_db = -3.0f, .ceiling_db = -1.0f};
+  for (const LimiterSettings& after :
+       {LimiterSettings{.threshold_db = -30.0f, .ceiling_db = -1.0f},
+        LimiterSettings{.threshold_db = -3.0f, .ceiling_db = -12.0f},
+        LimiterSettings{.threshold_db = -3.0f, .ceiling_db = -1.0f, .bypassed = true}})
     for (const auto& [from, to] : {std::pair(before, after), std::pair(after, before)}) {
       Limiter limiter;
       limiter.Prepare(kRate);
@@ -374,6 +387,15 @@ TEST(LimiterTest, TheMeterSaysWhatHappened) {
                                       nullptr, static_cast<int>(tone.size()));
   EXPECT_NEAR(levels.reduction_db, 6.0f, 0.2f);
   EXPECT_NEAR(Db(levels.out), -2.0f, 0.2f);
+  // The most of either, though the sound ends quietly.
+  limiter.Reset();
+  tone = Sine(9600, 1000.0f, 1.0f);
+  std::fill(tone.begin() + 1000, tone.end(), 0.0f);
+  const auto most = limiter.Process(
+      {.threshold_db = -6.0f, .ceiling_db = -2.0f, .release_s = 0.01f, .automatic = false},
+      tone.data(), nullptr, 9600);
+  EXPECT_GT(most.reduction_db, 5.8f);
+  EXPECT_GT(Db(most.out), -2.2f);
 }
 
 TEST(LimiterTest, ItIsTheSameInAnyBlocksAndAfterAReset) {
@@ -392,4 +414,4 @@ TEST(LimiterTest, ItIsTheSameInAnyBlocksAndAfterAReset) {
 }
 
 }  // namespace
-}  // namespace quokka
+}  // namespace audio

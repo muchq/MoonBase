@@ -1,11 +1,12 @@
-#include "domains/media/apps/quokka/limiter.h"
+#include "domains/media/libs/audio/dsp/limiter.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
-namespace quokka {
+namespace audio {
 namespace {
 
 // It aims this far under the ceiling. The wave between samples can only be
@@ -21,26 +22,40 @@ constexpr float kLasting = 2.0f;
 constexpr float kNoticing = 0.3f;  // How long that takes to count as lasting.
 constexpr float kWaiting = 0.05f;  // For the next peak. A 20 Hz tone has one every 25 ms.
 
-// To see between samples: how many are weighed up, and into how many steps. The
-// first step is the sample itself.
+// To see between samples: how many are weighed up, and into how many steps.
 constexpr size_t kTaps = 48;
-constexpr size_t kSteps = 16;
+constexpr size_t kSteps = 8;
+constexpr size_t kMiddle = kTaps / 2 - 1;
+
+// Near half the sample rate, the wave also hangs on samples out of that reach. What
+// is above this much of it is added to the peak, this many times over. Music has next
+// to nothing up there, so it gives up no level for it.
+constexpr double kTop = 0.9;
+constexpr double kTopRoom = 3.0;
+
+// The first step is the sample itself, which needs no weighing, so what is near the
+// top has its place.
 using Weights = std::array<std::array<float, kSteps>, kTaps>;
 
-const Weights& SincWeights() {
+const Weights& PeakWeights() {
   static const Weights kWeights = [] {
     Weights weights;
     for (size_t step = 0; step < kSteps; ++step) {
+      const double pass = step == 0 ? kTop : 1.0;
       double sum = 0.0;
       std::array<double, kTaps> taps;
       for (size_t i = 0; i < kTaps; ++i) {
-        const double at = std::numbers::pi * (static_cast<double>(i) - (kTaps / 2.0 - 1.0) -
-                                              static_cast<double>(step) / kSteps);
+        const double at = std::numbers::pi *
+                          (static_cast<double>(i) - kMiddle - static_cast<double>(step) / kSteps);
         const double window = 0.54 + 0.46 * std::cos(at / (kTaps / 2.0));
-        taps[i] = window * (at == 0.0 ? 1.0 : std::sin(at) / at);
+        taps[i] = window * (at == 0.0 ? pass : std::sin(pass * at) / at);
         sum += taps[i];
       }
-      for (size_t i = 0; i < kTaps; ++i) weights[i][step] = static_cast<float>(taps[i] / sum);
+      for (size_t i = 0; i < kTaps; ++i) {
+        const double low = taps[i] / sum;
+        weights[i][step] =
+            static_cast<float>(step == 0 ? kTopRoom * ((i == kMiddle ? 1.0 : 0.0) - low) : low);
+      }
     }
     return weights;
   }();
@@ -80,11 +95,11 @@ void Limiter::Prepare(float sample_rate) {
   // One after the other, they reach over exactly the look-ahead.
   means_[0].window.resize((ahead + 1) / 2);
   means_[1].window.resize(ahead + 1 - (ahead + 1) / 2);
-  smoothing_ = audio::Approach(0.02f, 0.01f, sample_rate);
+  smoothing_ = Approach(0.02f, 0.01f, sample_rate);
   passing_fall_ = Fall(kPassing, sample_rate);
   lasting_fall_ = Fall(kLasting, sample_rate);
   noticing_ = 1.0 - Fall(kNoticing, sample_rate);
-  SincWeights();
+  PeakWeights();
   Reset();
 }
 
@@ -102,14 +117,17 @@ void Limiter::Reset() {
 }
 
 float Limiter::Peak() const {
-  const Weights& weights = SincWeights();
+  const Weights& weights = PeakWeights();
   float peak = 0.0f;
   for (size_t s = 0; s < sides_used_; ++s) {
     const float* const last = sides_[s].driven.data() + now_ + size_ + 1 - kTaps;
     std::array<float, kSteps> wave{};
     for (size_t i = 0; i < kTaps; ++i)
       for (size_t step = 0; step < kSteps; ++step) wave[step] += weights[i][step] * last[i];
-    for (float w : wave) peak = std::max(peak, std::abs(w));
+    const float top = std::abs(std::exchange(wave[0], last[kMiddle]));
+    float highest = 0.0f;
+    for (float w : wave) highest = std::max(highest, std::abs(w));
+    peak = std::max(peak, highest + top);
   }
   return peak;
 }
@@ -125,7 +143,7 @@ float Limiter::Hold(float demand_db) {
   return place(0).db;
 }
 
-double Limiter::Follow(double held_db, const Settings& settings) {
+double Limiter::Follow(double held_db, const LimiterSettings& settings) {
   if (!settings.automatic) {
     lasting_db_ = 0.0;
   } else if (held_db >= lasting_db_) {
@@ -143,7 +161,8 @@ double Limiter::Follow(double held_db, const Settings& settings) {
   return reduction_db_;
 }
 
-Levels Limiter::Process(const Settings& settings, float* left, float* right, int samples) {
+LimiterLevels Limiter::Process(const LimiterSettings& settings, float* left, float* right,
+                               int samples) {
   float* const sounds[] = {left, right};
   sides_used_ = right == nullptr ? 1 : 2;
   const float drive = Gain(-settings.threshold_db), ceiling = Gain(settings.ceiling_db);
@@ -156,7 +175,8 @@ Levels Limiter::Process(const Settings& settings, float* left, float* right, int
   }
   fall_ = Fall(settings.release_s, sample_rate_);
 
-  Levels levels;
+  LimiterLevels levels;
+  float lowest = 1.0f;
   const auto late = static_cast<size_t>(latency_);
   for (int n = 0; n < samples; ++n) {
     now_ = now_ + 1 == size_ ? 0 : now_ + 1;
@@ -170,8 +190,8 @@ Levels Limiter::Process(const Settings& settings, float* left, float* right, int
     const float peak = Peak();
     const float over_db = peak > 0.9f ? 20.0f * std::log10(peak) + kRoomDb : 0.0f;
     const double down_db = Follow(Hold(std::max(over_db, 0.0f)), settings);
-    const double gain =
-        means_[1].Next(means_[0].Next(down_db > 0.0 ? std::pow(10.0, -down_db / 20.0) : 1.0));
+    const double gain = means_[1].Next(
+        means_[0].Next(down_db > 0.0 ? std::exp(-down_db * std::numbers::ln10 / 20.0) : 1.0));
 
     const float top = ceiling_.Next(ceiling, smoothing_);
     const float heard = wet_.Next(wet, smoothing_);
@@ -182,11 +202,10 @@ Levels Limiter::Process(const Settings& settings, float* left, float* right, int
       sounds[s][n] = out;
       levels.out = std::max(levels.out, std::abs(out));
     }
-    if (!settings.bypassed)
-      levels.reduction_db =
-          std::max(levels.reduction_db, -20.0f * std::log10(static_cast<float>(gain)));
+    lowest = std::min(lowest, static_cast<float>(gain));
   }
+  if (!settings.bypassed) levels.reduction_db = -20.0f * std::log10(lowest);
   return levels;
 }
 
-}  // namespace quokka
+}  // namespace audio

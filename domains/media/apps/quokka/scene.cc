@@ -19,7 +19,7 @@ constexpr float kFallDb = 24.0f / kFramesPerSecond;  // A frame.
 constexpr float kBeamDepth = 2.0f * kGrid;
 constexpr float kSmallest = 6.0f * kGrid;  // A quokka that hears nothing.
 constexpr float kShape = 0.74f;            // Its width for its height, left alone.
-constexpr float kTagWidth = 11.0f * kGrid;
+constexpr float kTagWidth = 12.0f * kGrid;
 
 const juce::Colour kInk{0xff2b1d12};
 const juce::Colour kFur{0xff9c7046};
@@ -43,12 +43,12 @@ void Raise(std::atomic<float>& most, float value) {
 
 }  // namespace
 
-void Meter::Add(const Levels& levels) {
+void Meter::Add(const audio::LimiterLevels& levels) {
   Raise(out_, levels.out);
   Raise(reduction_db_, levels.reduction_db);
 }
 
-Levels Meter::Take() { return {out_.exchange(0.0f), reduction_db_.exchange(0.0f)}; }
+audio::LimiterLevels Meter::Take() { return {out_.exchange(0.0f), reduction_db_.exchange(0.0f)}; }
 
 Scene::Scene(juce::AudioProcessorValueTreeState& state, Meter& meter,
              audio::look::Backdrop& backdrop)
@@ -72,7 +72,7 @@ Scene::~Scene() {
 }
 
 void Scene::timerCallback() {
-  const Levels levels = meter_.Take();
+  const audio::LimiterLevels levels = meter_.Take();
   const auto still = std::tuple(out_db_, reduction_db_, worst_db_, past_);
   out_db_ = std::max(ToDb(levels.out), out_db_ - kFallDb);
   reduction_db_ = std::max(levels.reduction_db, reduction_db_ - kFallDb);
@@ -235,9 +235,12 @@ void Scene::DrawCreeper(juce::Graphics& g) const {
   }
   creeper.lineTo(width, under - 1.0f);
   creeper.closeSubPath();
-  g.setGradientFill(juce::ColourGradient::vertical(juce::Colour(0xff2f6b3f), under,
-                                                   juce::Colour(0xff8fc255), under + 90.0f));
+  g.setGradientFill(juce::ColourGradient::vertical(juce::Colour(0xff123d25), under,
+                                                   juce::Colour(0xff2f7a3c), under + 90.0f));
   g.fillPath(creeper);
+  // Pale around the outside, to stand out from the sky and the sea.
+  g.setColour(kLetters);
+  g.strokePath(creeper, juce::PathStrokeType(2.5f));
   // Leaves along its edge, which stay with it as it grows.
   g.setColour(juce::Colour(0xff4f8f45));
   for (size_t i = 0; i < past_.size(); i += 3) {
@@ -277,8 +280,8 @@ juce::String Scene::Reduction() const {
 
 juce::Rectangle<float> Scene::Tag() const {
   const auto beam = Beam();
-  return juce::Rectangle<float>(9.0f * kGrid, 3.0f * kGrid)
-      .withCentre({beam.getRight() - kTagWidth / 2.0f, beam.getBottom() + 28.0f});
+  return juce::Rectangle<float>(11.0f * kGrid, 5.0f * kGrid)
+      .withCentre({beam.getRight() - kTagWidth / 2.0f, beam.getBottom() + 36.0f});
 }
 
 // How much it was turned down, on a tag that hangs from the beam.
@@ -291,8 +294,12 @@ void Scene::DrawTag(juce::Graphics& g) const {
   g.setColour(kInk.withAlpha(0.35f));
   g.drawRoundedRectangle(tag, 4.0f, 1.0f);
   g.setColour(kInk);
+  auto text = tag.reduced(0.0f, 4.0f);
+  g.setFont(Letters(11.0f));
+  g.drawText("Gain reduction", text.removeFromTop(1.75f * kGrid), juce::Justification::centred,
+             false);
   g.setFont(audio::look::Type());
-  g.drawText(Reduction(), tag, juce::Justification::centred, false);
+  g.drawText(Reduction(), text, juce::Justification::centred, false);
 }
 
 void Scene::DrawQuokka(juce::Graphics& g) const {

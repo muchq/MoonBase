@@ -21,8 +21,10 @@ do. Quokka's are in a folder of the same kind, named `Quokka`.
 - **Threshold** is the level that comes out at the ceiling. Everything is raised by the
   difference, and whatever would then go over is turned down.
 - **Ceiling** holds for the wave between the samples too, its true peak, as streaming
-  services measure it. Content up to 20 kHz stays under at 44.1, 48 and 96 kHz. Lowering
-  it, or ending a bypass, takes up to 30 ms to hold, as any faster would click.
+  services measure it, right up to half the sample rate. Sound in the top tenth of that
+  is turned down a little further to manage it, and music has next to nothing there. A
+  lower ceiling, or the end of a bypass, takes up to 30 ms to hold, as any faster would
+  click.
 - **Auto** lets go of a passing peak quickly, and slowly after a loud passage, so a held
   bass note stays clean. Off, **Release** is the time in which about two thirds of the
   reduction goes.
@@ -41,11 +43,11 @@ There is no dither yet, so for a 16-bit file use your host's.
 - **It is as wide as if it had the height it wants,** so the harder the limiting, the
   flatter the quokka.
 - **The creeper on the beam** is how far the sound was turned down over the last five
-  seconds, to the same scale. The tag is the most of it lately.
+  seconds, to the same scale. The tag says the most of it lately.
 - **Drag the quokka up** for louder, or **the beam** to set the ceiling. Double-click
   either to put it back.
 
 ## Code
 
-`limiter.h` is the sound, without any JUCE. `scene.h` is the picture. The rest comes from
-[`libs/audio`](../../libs/audio/README.md).
+`scene.h` is the picture. The sound is [`limiter.h`](../../libs/audio/dsp/limiter.h), without
+any JUCE, and the rest is from [`libs/audio`](../../libs/audio/README.md) too.

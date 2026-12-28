@@ -6,7 +6,7 @@
 #include <atomic>
 #include <vector>
 
-#include "domains/media/apps/quokka/limiter.h"
+#include "domains/media/libs/audio/dsp/limiter.h"
 #include "domains/media/libs/audio/presets/presets.h"
 
 namespace quokka {
@@ -27,7 +27,7 @@ class SettingsReader {
  public:
   explicit SettingsReader(const juce::AudioProcessorValueTreeState& state);
   // Safe on any thread: it takes no lock and allocates nothing.
-  Settings Read() const;
+  audio::LimiterSettings Read() const;
 
  private:
   const std::atomic<float>&threshold_, &ceiling_, &release_, &auto_;

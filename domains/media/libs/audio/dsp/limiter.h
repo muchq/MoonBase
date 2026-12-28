@@ -1,14 +1,14 @@
-#ifndef DOMAINS_MEDIA_APPS_QUOKKA_LIMITER_H
-#define DOMAINS_MEDIA_APPS_QUOKKA_LIMITER_H
+#ifndef DOMAINS_MEDIA_LIBS_AUDIO_DSP_LIMITER_H
+#define DOMAINS_MEDIA_LIBS_AUDIO_DSP_LIMITER_H
 
 #include <cstddef>
 #include <vector>
 
 #include "domains/media/libs/audio/dsp/smoothing.h"
 
-namespace quokka {
+namespace audio {
 
-struct Settings {
+struct LimiterSettings {
   float threshold_db = 0.0f;  // What comes out at the ceiling.
   float ceiling_db = -1.0f;
   float release_s = 0.1f;  // For all but e^-1 of the reduction to go.
@@ -17,7 +17,7 @@ struct Settings {
 };
 
 // What a stretch of sound came to.
-struct Levels {
+struct LimiterLevels {
   float out = 0.0f;           // Its peak, as a gain.
   float reduction_db = 0.0f;  // The most it was turned down.
 };
@@ -35,7 +35,7 @@ class Limiter {
   int latency() const { return latency_; }
 
   // In place. `right` is null for mono.
-  Levels Process(const Settings& settings, float* left, float* right, int samples);
+  LimiterLevels Process(const LimiterSettings& settings, float* left, float* right, int samples);
 
  private:
   struct Side {
@@ -49,7 +49,7 @@ class Limiter {
   // The largest demand still ahead of the sample about to come out.
   float Hold(float demand_db);
   // How far down to be, given that.
-  double Follow(double held_db, const Settings& settings);
+  double Follow(double held_db, const LimiterSettings& settings);
 
   float sample_rate_ = 48000.0f;
   int latency_ = 0;
@@ -88,9 +88,9 @@ class Limiter {
   Mean means_[2];
 
   float smoothing_ = 1.0f;
-  audio::Smoothed drive_, ceiling_, wet_;
+  Smoothed drive_, ceiling_, wet_;
 };
 
-}  // namespace quokka
+}  // namespace audio
 
 #endif

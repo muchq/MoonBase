@@ -1,8 +1,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "domains/media/apps/quokka/editor.h"
-#include "domains/media/apps/quokka/limiter.h"
 #include "domains/media/apps/quokka/parameters.h"
+#include "domains/media/libs/audio/dsp/limiter.h"
 #include "domains/media/libs/audio/plugin/effect.h"
 
 namespace quokka {
@@ -25,13 +25,13 @@ class Processor final : public audio::Effect {
   }
   void Silence() override { limiter_.Reset(); }
   void Process(float* left, float* right, int samples, bool bypassed) override {
-    Settings settings = reader_.Read();
+    audio::LimiterSettings settings = reader_.Read();
     settings.bypassed = bypassed;
     meter_.Add(limiter_.Process(settings, left, right, samples));
   }
 
   const SettingsReader reader_{state()};
-  Limiter limiter_;
+  audio::Limiter limiter_;
   Meter meter_;
 };
 

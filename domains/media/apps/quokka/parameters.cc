@@ -5,7 +5,7 @@
 namespace quokka {
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
-  const Settings initial;
+  const audio::LimiterSettings initial;
   juce::AudioProcessorValueTreeState::ParameterLayout layout;
   layout.add(audio::Float(id::kThreshold, "Threshold", {-30.0f, 0.0f, -12.0f}, initial.threshold_db,
                           audio::kDecibels),
@@ -36,7 +36,7 @@ SettingsReader::SettingsReader(const juce::AudioProcessorValueTreeState& state)
       release_(*state.getRawParameterValue(id::kRelease)),
       auto_(*state.getRawParameterValue(id::kAuto)) {}
 
-Settings SettingsReader::Read() const {
+audio::LimiterSettings SettingsReader::Read() const {
   return {.threshold_db = threshold_,
           .ceiling_db = ceiling_,
           .release_s = release_,
