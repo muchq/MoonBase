@@ -176,6 +176,33 @@ TEST_F(SoundsTest, ABassIsInMonoWithItsFundamentalAndEnoughAboveIt) {
             4);
 }
 
+// What makes it neurofunk: it talks, and the floor doesn't notice.
+TEST_F(SoundsTest, ABassKeepsMovingOverASubThatHolds) {
+  EXPECT_GE(Each("Bass",
+                 [&] {
+                   const auto audio = Render(3 * kRate, At(0, Note(33)));  // 55 Hz.
+                   std::vector<float> subs, brightness;
+                   for (int at = kRate / 4; at + 5236 < 3 * kRate; at += 2618) {
+                     const float* const from = audio.getReadPointer(0) + at;
+                     const std::vector<float> now(from, from + 5236);  // Six cycles.
+                     float power = 0.0f, slope = 0.0f;
+                     for (size_t i = 1; i < now.size(); ++i) {
+                       power += now[i] * now[i];
+                       slope += (now[i] - now[i - 1]) * (now[i] - now[i - 1]);
+                     }
+                     subs.push_back(audio::testing::Tone(now, 55.0f, kRate));
+                     brightness.push_back(std::sqrt(slope / power));
+                   }
+                   const auto spread = [](const std::vector<float>& of) {
+                     const auto [low, high] = std::ranges::minmax(of);
+                     return high / low;
+                   };
+                   EXPECT_LT(spread(subs), 1.6f);  // 4 dB.
+                   EXPECT_GT(spread(brightness), 1.5f);
+                 }),
+            8);
+}
+
 // Where one keeps to the song, its own rate is right for 174 BPM, to go back to.
 TEST_F(SoundsTest, ASyncedLfoHasARateToGoBackTo) {
   int synced = 0;
