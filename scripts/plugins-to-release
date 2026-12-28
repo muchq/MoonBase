@@ -1,9 +1,10 @@
 #!/bin/bash
 # Prints, as a JSON array, the plug-ins whose BUILD.bazel declares a version
-# that origin has no tag for. One that declares no version is never released.
+# with no finished release. One whose tag is in the way is listed too, for its own
+# release job to stop and say so. One that declares no version is never released.
 set -euo pipefail
 
-TAGS=$(git ls-remote --tags origin | cut -f2)
+PUBLISH=$(cd "$(dirname "$0")" && pwd)/publish-plugin
 
 # The macros' own arguments, in the form buildifier leaves them.
 awk -F'"' '
@@ -17,7 +18,10 @@ awk -F'"' '
     exit 1
   fi
   tag=$(tr '[:upper:]' '[:lower:]' <<<"$name")-v$version
-  grep -qxF "refs/tags/$tag" <<<"$TAGS" && continue
+  code=0
+  needed=$("$PUBLISH" needed "$tag" "$name-$version.pkg") || code=$?
+  [ "$code" -le 1 ] || exit "$code"
+  [ "$needed" != false ] || continue
   jq -nc --arg name "$name" --arg tag "$tag" --arg package "$name-$version.pkg" \
     '{name: $name, tag: $tag, package: $package}'
 done | jq -sc .

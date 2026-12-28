@@ -40,7 +40,30 @@ declare_plugin() { # DIR MACRO NAME [VERSION]
     printf ')\n\ncc_test(\n    name = "voice_test",\n    version = "9.9.9",\n)\n'
   } > "$WORK/tree/domains/media/apps/$1/BUILD.bazel"
 }
-list() { (cd "$WORK/tree" && "$LIST" 2>/dev/null); }
+# GitHub: RELEASES is what it has, and GH_DOWN how it fails.
+mkdir "$WORK/gh"
+cat > "$WORK/gh/gh" <<'STUB'
+#!/bin/bash
+case "$*" in
+  "api "*/releases[?]*)
+    [ -z "${GH_DOWN:-}" ] || { echo "gh: $GH_DOWN" >&2; exit 1; }
+    echo "${RELEASES:-[]}"
+    ;;
+  "release create "*) echo "$*" >> "$CREATED" ;;
+  *) echo "unexpected: gh $*" >&2; exit 1 ;;
+esac
+STUB
+chmod +x "$WORK/gh/gh"
+export CREATED=$WORK/created
+: > "$CREATED"
+release_json() { # TAG DRAFT ASSET...
+  local tag=$1 draft=$2
+  shift 2
+  printf '%s\n' "$@" | jq -Rnc --arg tag "$tag" --argjson draft "$draft" \
+    '[{tag_name: $tag, draft: $draft, assets: [inputs | {name: .}]}]'
+}
+
+list() { (cd "$WORK/tree" && PATH="$WORK/gh:$PATH" "$LIST" 2>"$WORK/list-said"); }
 lists() { [ "$(list)" = "$1" ]; }
 refuses_to_list() { ! list >/dev/null; }
 
@@ -53,7 +76,17 @@ declare_plugin quokka effect_plugin Quokka 2.0.0
 check "effects are released too" \
   lists "[$MOONO,"'{"name":"Quokka","tag":"quokka-v2.0.0","package":"Quokka-2.0.0.pkg"}]'
 git -C "$WORK/tree" push -q origin HEAD:refs/tags/quokka-v2.0.0 2>/dev/null
-check "a tagged version is not released again" lists "[$MOONO]"
+QUOKKA='{"name":"Quokka","tag":"quokka-v2.0.0","package":"Quokka-2.0.0.pkg"}'
+QUOKKA_OUT=$(release_json quokka-v2.0.0 false Quokka-2.0.0.pkg Quokka-2.0.0.pkg.sha256)
+RELEASES=$QUOKKA_OUT check "a released version is not released again" lists "[$MOONO]"
+# Its own release job then stops and says why, and holds up no other plug-in.
+check "a tag with no release is not skipped" lists "[$MOONO,$QUOKKA]"
+RELEASES=$(release_json quokka-v2.0.0 true Quokka-2.0.0.pkg Quokka-2.0.0.pkg.sha256) \
+  check "nor one with a draft" lists "[$MOONO,$QUOKKA]"
+RELEASES=$(release_json quokka-v2.0.0 false Quokka-2.0.0.pkg) \
+  check "nor one missing a file" lists "[$MOONO,$QUOKKA]"
+GH_DOWN="HTTP 503" check "not being able to ask GitHub fails" refuses_to_list
+export RELEASES=$QUOKKA_OUT
 declare_plugin moono synth_plugin Moono 1.2
 check "a version that is not three numbers fails" refuses_to_list
 declare_plugin moono synth_plugin Moono 1.2.0
@@ -87,6 +120,8 @@ in_order() { # TEXT...: the release job has them all, in this order
     last=$line
   done
 }
+check "the plan can ask GitHub what is released" grep -q GH_TOKEN \
+  <<<"$(sed -n '/^  plan:/,/^  build:/p' "$WORKFLOW")"
 check "looks for the tag before touching the certificates" in_order \
   'scripts/publish-plugin needed' 'secrets.DEVELOPER_ID' 'scripts/plugin-package release' \
   'scripts/publish-plugin publish'
@@ -103,20 +138,6 @@ check "and does nothing more if it is out" [ -z "$(ungated)" ]
 echo "publish-plugin"
 
 PUBLISH=$REPO/scripts/publish-plugin
-mkdir "$WORK/gh"
-cat > "$WORK/gh/gh" <<'STUB'
-#!/bin/bash
-case "$1 $2" in
-  "release view")
-    [ -n "${RELEASED:-}" ] || { echo "release not found" >&2; exit 1; }
-    echo "$RELEASED"
-    ;;
-  "release create") echo "$*" >> "$CREATED" ;;
-esac
-STUB
-chmod +x "$WORK/gh/gh"
-export CREATED=$WORK/created
-: > "$CREATED"
 git init -q --bare "$WORK/releases"
 git -C "$WORK/tree" remote set-url origin "$WORK/releases"
 mkdir "$WORK/built"
@@ -127,12 +148,7 @@ needed() { publish_plugin needed moono-v1.2.0 Moono-1.2.0.pkg && [ "$(tail -1 "$
 publish() { publish_plugin publish Moono moono-v1.2.0 abc123 "$WORK/built/Moono-1.2.0.pkg"; }
 stops() { ! "$@" && grep -q "::error::.*$EXPECT" "$WORK/said"; }
 created() { [ "$(wc -l < "$CREATED")" -eq "$1" ]; }
-release_json() { # DRAFT ASSET...
-  local draft=$1
-  shift
-  printf '%s\n' "$@" | jq -Rnc --argjson draft "$draft" '{isDraft: $draft, assets: [inputs | {name: .}]}'
-}
-COMPLETE=$(release_json false Moono-1.2.0.pkg Moono-1.2.0.pkg.sha256)
+COMPLETE=$(release_json moono-v1.2.0 false Moono-1.2.0.pkg Moono-1.2.0.pkg.sha256)
 
 check "a version with no tag is needed" needed true
 check "and published" publish
@@ -145,20 +161,26 @@ check "with its checksum" \
 git -C "$WORK/tree" push -q origin HEAD:refs/tags/moono-v1.2.0-old 2>/dev/null
 check "another tag that starts the same doesn't count" needed true
 git -C "$WORK/tree" push -q origin HEAD:refs/tags/moono-v1.2.0 2>/dev/null
-RELEASED=$COMPLETE check "a retry after a later run released it has nothing to do" needed false
-RELEASED=$COMPLETE check "nor to publish" publish
-EXPECT="moono-v1.2.0"
+RELEASES=$COMPLETE check "a retry after a later run released it has nothing to do" needed false
+RELEASES=$COMPLETE check "nor to publish" publish
+EXPECT="no finished release"
 check "a tag with no release stops before signing" stops needed true
 check "and stops publishing" stops publish
-RELEASED=$(release_json true Moono-1.2.0.pkg Moono-1.2.0.pkg.sha256) \
+RELEASES=$(release_json moono-v1.2.0 true Moono-1.2.0.pkg Moono-1.2.0.pkg.sha256) \
   check "so does a draft" stops needed true
-RELEASED=$(release_json false Moono-1.2.0.pkg) \
+RELEASES=$(release_json moono-v1.2.0 false Moono-1.2.0.pkg) \
   check "and a release missing a file" stops needed true
+RELEASES=$(release_json moono-v1.2.0-old false Moono-1.2.0.pkg Moono-1.2.0.pkg.sha256) \
+  check "and another tag's release" stops needed true
+EXPECT="Couldn't ask.*HTTP 503"
+GH_DOWN="HTTP 503" check "GitHub being down is not a missing release" stops needed true
+GH_DOWN="HTTP 503" check "when publishing either" stops publish
+check "and doesn't suggest deleting anything" bash -c '! grep -q "finished release" "$1"' _ "$WORK/said"
 check "none of which published anything" created 0
 git -C "$WORK/tree" remote set-url origin "$WORK/missing"
-unreachable() { ! "$@" && grep -q "does not appear to be a git repository" "$WORK/said"; }
-check "an unreachable origin stops rather than signing" unreachable needed true
-check "or publishing" unreachable publish
+EXPECT="Couldn't ask.*does not appear to be a git repository"
+check "an unreachable origin stops rather than signing" stops needed true
+check "or publishing" stops publish
 check "still without publishing anything" created 0
 
 # ---------------------------------------------------------------- the package

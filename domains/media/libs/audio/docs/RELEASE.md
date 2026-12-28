@@ -10,8 +10,8 @@ synth_plugin(
 )
 ```
 
-Once `main` is green, `release-plugins.yml` finds versions with no tag, such as
-`moono-v1.0.0`. It signs, notarizes and checks a package for each, then publishes it as
+Once `main` is green, `release-plugins.yml` finds versions with no finished release,
+tagged like `moono-v1.0.0`. It signs, notarizes and checks a package for each, then publishes it as
 a beta. A plug-in that declares no version is never released,
 and its builds say 0.0.1.
 
@@ -27,9 +27,12 @@ The tag comes last, so a failed release leaves none. Fix the cause, then either:
   does nothing and passes.
 - **Let the next green `main` try**, if the fix was a commit. A re-run wouldn't have it.
 
+"Couldn't ask GitHub" says nothing about the release itself. Re-run the failed jobs, and delete nothing.
+
 "Tagged, but has no finished release" means someone made the tag by hand, or removed the release
-or one of its files. The release stops, since it would publish whatever the tag points at. If
-nobody has downloaded that version, delete any release and the tag, then re-run:
+or one of its files. Releasing would publish whatever the tag points at, so every green `main`
+fails this way until it is settled. If nobody has downloaded that version, delete any release and
+the tag, then re-run:
 
 ```sh
 gh release delete moono-v1.0.0 --repo muchq/MoonBase   # if there is one
