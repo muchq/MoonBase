@@ -129,7 +129,7 @@ TEST(EqualizerTest, FlatBandsLeaveTheSoundUntouched) {
                          {.shape = BandShape::kHighShelf, .hz = hz, .octaves = octaves}}};
       EXPECT_EQ(Equalized(in, settings), in) << hz << " " << octaves;
       const EqualizerCurve curve(settings, kRate);
-      EXPECT_EQ(curve.Db(hz), 0.0f);
+      EXPECT_EQ(curve.Db(StereoPart::kMid, hz), 0.0f);
     }
 }
 
@@ -139,7 +139,7 @@ TEST(EqualizerTest, ABandThatIsOffDoesNothing) {
     EXPECT_NE(Equalized(in, Only(band)), in);
     band.on = false;
     EXPECT_EQ(Equalized(in, Only(band)), in);
-    EXPECT_EQ(EqualizerCurve(Only(band), kRate).Db(1000.0f), 0.0f);
+    EXPECT_EQ(EqualizerCurve(Only(band), kRate).Db(StereoPart::kMid, 1000.0f), 0.0f);
   }
 }
 
@@ -155,8 +155,8 @@ TEST(EqualizerTest, TheCurveIsWhatTheFiltersDo) {
           const EqualizerCurve curve(Only(band), rate);
           for (float at : {25.0f, 200.0f, 1100.0f, 7000.0f, 15000.0f, 20000.0f, hz}) {
             // Far below that, what is left is rounding.
-            if (curve.Db(at) > -70.0f)
-              EXPECT_NEAR(Measured(out, at, rate), curve.Db(at), 0.05f)
+            if (curve.Db(StereoPart::kMid, at) > -70.0f)
+              EXPECT_NEAR(Measured(out, at, rate), curve.Db(StereoPart::kMid, at), 0.05f)
                   << Describe(band, rate) << ", measured at " << at;
           }
         }
@@ -175,7 +175,7 @@ TEST(EqualizerTest, TheCurveOfAllIsTheBandsAddedUp) {
   for (float hz : {40.0f, 300.0f, 1200.0f, 3000.0f, 16000.0f}) {
     float sum = 0.0f;
     for (size_t b = 0; b < EqualizerSettings::kBands; ++b) sum += curve.Db(b, hz);
-    EXPECT_NEAR(curve.Db(hz), sum, 1e-3f);
+    EXPECT_NEAR(curve.Db(StereoPart::kMid, hz), sum, 1e-3f);
     EXPECT_NEAR(Measured(out, hz, kRate), sum, 0.05f) << hz;
   }
 }
@@ -200,7 +200,7 @@ TEST(EqualizerTest, ItKeepsTheTextbookShapeUpToTheTop) {
           for (float next = 20.0f; next < 20600.0f; next *= 1.03f) {
             const float at = std::min(next, 20000.0f);
             const float book = Textbook(band, at);
-            const float off = std::abs(curve.Db(at) - book);
+            const float off = std::abs(curve.Db(StereoPart::kMid, at) - book);
             if (book > -24.0f && off > worst) worst = off, where = at;
           }
           EXPECT_LT(worst, allowed) << Describe(band, rate) << ", worst at " << where;
@@ -227,7 +227,9 @@ TEST(EqualizerTest, ABellIsAsWideAsItSays) {
     for (float gain : {-12.0f, 12.0f}) {
       const EqualizerCurve curve(Only({.hz = 500.0f, .gain_db = gain, .octaves = octaves}), kRate);
       for (float side : {-0.5f, 0.5f})
-        EXPECT_NEAR(curve.Db(500.0f * std::exp2(side * octaves)), gain / 2.0f, 0.1f) << octaves;
+        EXPECT_NEAR(curve.Db(StereoPart::kMid, 500.0f * std::exp2(side * octaves)), gain / 2.0f,
+                    0.1f)
+            << octaves;
     }
 }
 
@@ -236,10 +238,12 @@ TEST(EqualizerTest, ACutFallsAtItsSlope) {
   for (size_t i = 0; i < std::size(kSlopes); ++i) {
     const EqualizerBand low{.shape = BandShape::kLowCut, .slope = kSlopes[i], .hz = 1000.0f};
     const EqualizerCurve under(Only(low), kRate);
-    EXPECT_NEAR(under.Db(200.0f) - under.Db(100.0f), kFalls[i], 0.5f);
+    EXPECT_NEAR(under.Db(StereoPart::kMid, 200.0f) - under.Db(StereoPart::kMid, 100.0f), kFalls[i],
+                0.5f);
     const EqualizerBand high{.shape = BandShape::kHighCut, .slope = kSlopes[i], .hz = 1000.0f};
     const EqualizerCurve over(Only(high), 192000.0f);
-    EXPECT_NEAR(over.Db(5000.0f) - over.Db(10000.0f), kFalls[i], 0.5f);
+    EXPECT_NEAR(over.Db(StereoPart::kMid, 5000.0f) - over.Db(StereoPart::kMid, 10000.0f), kFalls[i],
+                0.5f);
   }
 }
 
@@ -250,9 +254,10 @@ TEST(EqualizerTest, ASmoothCutOrShelfHasNoBump) {
       const EqualizerCurve curve(Only(band), kRate);
       const float top = std::max(band.gain_db, 0.0f), bottom = std::min(band.gain_db, 0.0f);
       for (float at = 20.0f; at <= 20000.0f; at *= 1.05f) {
-        EXPECT_LT(curve.Db(at), top + 0.1f) << Describe(band, kRate) << " " << at;
+        EXPECT_LT(curve.Db(StereoPart::kMid, at), top + 0.1f) << Describe(band, kRate) << " " << at;
         if (band.shape == BandShape::kLowShelf || band.shape == BandShape::kHighShelf)
-          EXPECT_GT(curve.Db(at), bottom - 0.1f) << Describe(band, kRate) << " " << at;
+          EXPECT_GT(curve.Db(StereoPart::kMid, at), bottom - 0.1f)
+              << Describe(band, kRate) << " " << at;
       }
     }
 }
@@ -360,10 +365,125 @@ TEST(EqualizerTest, TheSidesAreAlikeAndApart) {
   EXPECT_EQ(left, Equalized(in, settings));
   EXPECT_EQ(Peak(right), 0.0f);
   equalizer.Reset();
+  // And each comes out as it would by itself, to the last bit.
+  left = in, right = Sine(4800, 777.0f, 0.4f);
+  const Sound other = right;
+  equalizer.Process(settings, left.data(), right.data(), 4800);
+  EXPECT_EQ(left, Equalized(in, settings));
+  EXPECT_EQ(right, Equalized(other, settings));
+  equalizer.Reset();
   left.assign(4800, 0.0f), right = in;
   equalizer.Process(settings, left.data(), right.data(), 4800);
   EXPECT_EQ(right, Equalized(in, settings));
   EXPECT_EQ(Peak(left), 0.0f);
+}
+
+struct Pair {
+  Sound left, right;
+  bool operator==(const Pair&) const = default;
+};
+Pair Equalized(Pair sound, const EqualizerSettings& settings) {
+  Equalizer equalizer;
+  equalizer.Prepare(kRate);
+  equalizer.Process(settings, sound.left.data(), sound.right.data(),
+                    static_cast<int>(sound.left.size()));
+  return sound;
+}
+EqualizerBand On(StereoPart part, EqualizerBand band) {
+  band.on_mid = part == StereoPart::kMid;
+  band.on_side = part == StereoPart::kSide;
+  return band;
+}
+Pair Opposite(const Sound& left) {
+  Sound right = left;
+  for (float& s : right) s = -s;
+  return {left, right};
+}
+
+TEST(EqualizerTest, ABandOnThePartThatIsntThereLeavesTheSoundUntouched) {
+  const Sound noise = Noise(4800, 0.5f);
+  const Pair middle{noise, noise}, sides = Opposite(noise);
+  for (const EqualizerBand& band : Kinds(1000.0f, 0.5f)) {
+    EXPECT_EQ(Equalized(middle, Only(On(StereoPart::kSide, band))), middle);
+    EXPECT_EQ(Equalized(sides, Only(On(StereoPart::kMid, band))), sides);
+    // And on its own part, it is the band that it is on both.
+    EXPECT_EQ(Equalized(middle, Only(On(StereoPart::kMid, band))), Equalized(middle, Only(band)));
+    EXPECT_EQ(Equalized(sides, Only(On(StereoPart::kSide, band))), Equalized(sides, Only(band)));
+  }
+}
+
+TEST(EqualizerTest, ABandTakenOffAPartForgetsWhatItHeardThere) {
+  const EqualizerBand band{.hz = 60.0f, .gain_db = 18.0f};
+  const auto side = Only(On(StereoPart::kSide, band)), mid = Only(On(StereoPart::kMid, band));
+  Equalizer equalizer;
+  equalizer.Prepare(kRate);
+  Pair loud = Opposite(Sine(24000, 60.0f, 0.5f));
+  equalizer.Process(side, loud.left.data(), loud.right.data(), 24000);
+  Pair silence{Sound(72000), Sound(72000)};
+  equalizer.Process(mid, silence.left.data(), silence.right.data(), 72000);
+  silence = {Sound(24000), Sound(24000)};
+  equalizer.Process(side, silence.left.data(), silence.right.data(), 24000);
+  EXPECT_EQ(Peak(silence.left), 0.0f);
+}
+
+TEST(EqualizerTest, MidAndSideAreEqualizedApart) {
+  EqualizerSettings settings;
+  settings.bands = {
+      {On(StereoPart::kSide, {.shape = BandShape::kLowCut, .hz = 150.0f}),
+       {.hz = 500.0f, .gain_db = -4.0f},
+       On(StereoPart::kMid, {.hz = 2000.0f, .gain_db = 6.0f}),
+       On(StereoPart::kSide, {.shape = BandShape::kHighShelf, .hz = 8000.0f, .gain_db = 9.0f})}};
+  Sound click(48000);
+  click[0] = 1.0f;
+  const EqualizerCurve curve(settings, kRate);
+  const Sound middle = Equalized(Pair{click, click}, settings).left;
+  const Sound sides = Equalized(Opposite(click), settings).left;
+  for (float hz : {60.0f, 150.0f, 500.0f, 2000.0f, 8000.0f, 16000.0f}) {
+    EXPECT_NEAR(Measured(middle, hz, kRate), curve.Db(StereoPart::kMid, hz), 0.05f) << hz;
+    EXPECT_NEAR(Measured(sides, hz, kRate), curve.Db(StereoPart::kSide, hz), 0.05f) << hz;
+  }
+  EXPECT_NEAR(curve.Db(StereoPart::kMid, 2000.0f) - curve.Db(StereoPart::kSide, 2000.0f), 6.0f,
+              0.5f);
+}
+
+TEST(EqualizerTest, MonoIsAllMiddle) {
+  const Sound in = Noise(4800, 0.3f);
+  const EqualizerBand band{.hz = 800.0f, .gain_db = 9.0f};
+  EXPECT_EQ(Equalized(in, Only(On(StereoPart::kMid, band))), Equalized(in, Only(band)));
+  EXPECT_EQ(Equalized(in, Only(On(StereoPart::kSide, band))), in);
+}
+
+TEST(EqualizerTest, NothingClicksBetweenStereoMidAndSide) {
+  Pair in{Sine(28800, 100.0f, 0.1f), Sine(28800, 100.0f, 0.03f)};
+  for (const EqualizerBand& band : Kinds(90.0f, 1.0f)) {
+    const EqualizerSettings places[] = {Only(band), Only(On(StereoPart::kMid, band)),
+                                        Only(On(StereoPart::kSide, band))};
+    for (const auto& from : places)
+      for (const auto& to : places) {
+        Equalizer equalizer;
+        equalizer.Prepare(kRate);
+        Pair out = in;
+        // At a peak, and back again before it has arrived.
+        int at = 0;
+        for (const auto& [settings, until] :
+             {std::pair{&from, 14520}, {&to, 14900}, {&from, 15300}, {&to, 28800}}) {
+          equalizer.Process(*settings, out.left.data() + at, out.right.data() + at, until - at);
+          at = until;
+        }
+        for (const Sound* side : {&out.left, &out.right}) {
+          const float steady = std::max(Roughness({side->begin() + 9600, side->begin() + 14400}),
+                                        Roughness({side->begin() + 24000, side->end()}));
+          EXPECT_LT(Roughness({side->begin() + 14510, side->end()}), 4.0f * steady + 0.001f)
+              << Describe(band, kRate);
+        }
+        // It has arrived, and is what it would have been from the start.
+        const Pair straight = Equalized(in, to);
+        for (size_t i = 27000; i < in.left.size(); ++i) {
+          ASSERT_NEAR(out.left[i], straight.left[i], 1e-5f) << Describe(band, kRate);
+          ASSERT_NEAR(out.right[i], straight.right[i], 1e-5f) << Describe(band, kRate);
+        }
+      }
+  }
 }
 
 TEST(EqualizerTest, ABypassIsWhatCameIn) {

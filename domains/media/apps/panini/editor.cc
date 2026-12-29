@@ -71,6 +71,23 @@ audio::Sketch Bend(bool low, size_t kind) {
   };
 }
 
+// Two sides in line with what it works on: both, what they share, or what sets them apart.
+audio::Sketch Spread(size_t channel) {
+  return [channel](juce::Graphics& g, juce::Rectangle<int> area) {
+    const auto middle = area.toFloat().getCentre();
+    constexpr float kTall = 2.0f * kGrid, kThick = audio::look::kStroke;
+    const auto bar = [&](float x, float tall, bool lit) {
+      const juce::Graphics::ScopedSaveState saved(g);
+      if (!lit) g.setOpacity(0.3f);
+      g.fillRoundedRectangle(
+          juce::Rectangle<float>(kThick * 1.5f, tall).withCentre(middle.translated(x, 0.0f)),
+          0.75f * kThick);
+    };
+    bar(0.0f, kTall, channel != 2);
+    for (float x : {-1.0f, 1.0f}) bar(x * kGrid, 0.7f * kTall, channel != 1);
+  };
+}
+
 class Editor final : private HoldsArt, public audio::Editor {
  public:
   Editor(juce::AudioProcessorValueTreeState& state, audio::Presets& presets,
@@ -88,6 +105,9 @@ class Editor final : private HoldsArt, public audio::Editor {
         }),
         scene_(state, recent, art_->backdrop) {
     scene_.on_hint = [this](const juce::String& text) { Hint(text); };
+    scene_.on_mono = [this](bool mono) {
+      for (audio::Control* channel : channels_) channel->SetUnused(mono ? "Mono" : "");
+    };
     AddRow(CardFor(kBands[0]), CardFor(kBands[1]));
     AddRow(CardFor(kBands[2]), CardFor(kBands[3]),
            Titled("Output", Knobs({kOutput}, audio::kNarrow)));
@@ -111,6 +131,10 @@ class Editor final : private HoldsArt, public audio::Editor {
       for (size_t i = 0; i < kKinds.size(); ++i) bends.push_back(Bend(&ids == &kBands[0], i));
       controls.push_back(Drop(ids.shape, audio::Dropdown::kWidth, std::move(bends)));
     }
+    std::vector<audio::Sketch> spreads;
+    for (size_t i = 0; i < kChannels.size(); ++i) spreads.push_back(Spread(i));
+    controls.push_back(Drop(ids.channel, audio::Dropdown::kWidth, std::move(spreads)));
+    channels_.push_back(controls.back().get());
     auto card = Titled(
         ids.name,
         Together(std::move(controls), Knobs({ids.freq, ids.gain, ids.width}, audio::kNarrow),
@@ -120,6 +144,7 @@ class Editor final : private HoldsArt, public audio::Editor {
   }
 
   Scene scene_;
+  std::vector<audio::Control*> channels_;
   std::vector<std::unique_ptr<juce::ParameterAttachment>> cuts_;
 };
 

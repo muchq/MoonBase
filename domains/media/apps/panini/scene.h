@@ -3,6 +3,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -20,6 +21,9 @@ namespace panini {
 // each band. The one under the mouse shows what it does by itself, and how wide it is if it is a
 // bell. One that is off is hollow, and is where it would be if it were on.
 //
+// Once one is set to the mid or the side, there is a line for each of those, dashed for the
+// side, and every point is on its own. One on both is on the mid's.
+//
 // Dragging one moves its band, and scrolling over it sets the width.
 class Scene final : public juce::Component, private juce::Timer {
  public:
@@ -28,6 +32,8 @@ class Scene final : public juce::Component, private juce::Timer {
 
   // Called with what to tell the player, and with nothing once that is over.
   std::function<void(const juce::String&)> on_hint = [](const juce::String&) {};
+  // Called when the track turns out to be mono, or not to be any more. It starts as stereo.
+  std::function<void(bool)> on_mono = [](bool) {};
 
   // All of these must outlive it.
   Scene(juce::AudioProcessorValueTreeState& state, const audio::Recent& recent,
@@ -42,7 +48,9 @@ class Scene final : public juce::Component, private juce::Timer {
   float X(float hz) const;
   float Hz(float x) const;
   float Y(float db) const;
-  float CurveDb(float hz) const { return curve_.Db(hz); }
+  float CurveDb(audio::StereoPart part, float hz) const { return curve_.Db(part, hz); }
+  // Whether the mid and the side each have a line.
+  bool split() const;
   // In dB of the spectrum.
   float SpectrumY(float db) const;
   // Where a band's point is.
@@ -61,6 +69,10 @@ class Scene final : public juce::Component, private juce::Timer {
     audio::BandShape shape;
   };
 
+  // As they are heard: nothing in mono is on the side.
+  audio::EqualizerSettings Heard() const;
+  // Which line its point is on.
+  audio::StereoPart LineOf(size_t band) const;
   // The curve is worked out again only when something has changed.
   void Refresh();
   // Ends a drag, if there is one.
@@ -68,8 +80,9 @@ class Scene final : public juce::Component, private juce::Timer {
   float SampleRate() const;
   std::optional<size_t> Under(juce::Point<float> at) const;
   void Tell();
-  void resized() override { line_.clear(); }
-  juce::Path Line();
+  void resized() override { lines_ = {}; }
+  // The outline of its stroke.
+  const juce::Path& Line(audio::StereoPart part);
   bool hitTest(int x, int y) override;
   void mouseMove(const juce::MouseEvent& event) override;
   void mouseExit(const juce::MouseEvent& event) override;
@@ -82,6 +95,8 @@ class Scene final : public juce::Component, private juce::Timer {
   void paint(juce::Graphics& g) override;
   void DrawSpectrum(juce::Graphics& g) const;
   void DrawScale(juce::Graphics& g) const;
+  void DrawLines(juce::Graphics& g);
+  void DrawNames(juce::Graphics& g) const;
   void DrawReach(juce::Graphics& g, size_t band) const;
   void DrawPoint(juce::Graphics& g, size_t band) const;
   void DrawWidth(juce::Graphics& g, size_t band) const;
@@ -96,8 +111,9 @@ class Scene final : public juce::Component, private juce::Timer {
   audio::EqualizerSettings settings_;
   float sample_rate_;
   audio::EqualizerCurve curve_;
-  audio::EqualizerCurve all_on_;  // As if every band were.
-  juce::Path line_;
+  audio::EqualizerCurve all_on_;     // As if every band were.
+  std::array<juce::Path, 2> lines_;  // By StereoPart.
+  bool mono_ = false;
   audio::Spectrum spectrum_;
 
   std::optional<size_t> over_;
