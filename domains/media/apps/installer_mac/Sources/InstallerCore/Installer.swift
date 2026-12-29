@@ -1,14 +1,23 @@
 import Foundation
 
+/// What is on this Mac of one plug-in.
+struct InstalledCopy: Equatable, Sendable {
+    var vst3: Version?
+    var audioUnit: Version?
+    /// Of both formats, in bytes.
+    var size: Int64 = 0
+}
+
 /// What the window shows for one plug-in.
 public struct Plugin: Equatable, Sendable {
     public let name: String
-    let vst3: Version?
-    let audioUnit: Version?
+    let copy: InstalledCopy
     /// The newest version on the channel, which may be older than the one installed.
     public let offered: Release?
-    /// What its installed formats take up, in bytes.
-    let onDisk: Int64
+
+    var vst3: Version? { copy.vst3 }
+    var audioUnit: Version? { copy.audioUnit }
+    var onDisk: Int64 { copy.size }
 
     /// The older of its two formats, if they differ.
     public var installed: Version? { versions.min() }
@@ -103,15 +112,25 @@ struct Installer: Sendable {
         return found
     }
 
-    func plugins(from releases: [Release], on channel: Channel) -> [Plugin] {
+    func plugins(from releases: [Release], on channel: Channel, copies: [String: InstalledCopy]) -> [Plugin] {
         Dictionary(grouping: releases, by: \.plugin).map { name, releases in
             let offered = releases.filter { channel == .beta || !$0.isBeta }.max { $0.version < $1.version }
-            // Someone else's bundle counts as not installed. Installing says why it can't.
-            let installed = (try? installedVersions(of: name)) ?? [:]
-            return Plugin(
-                name: name, vst3: installed[.vst3], audioUnit: installed[.component], offered: offered,
-                onDisk: installed.keys.map { sizeOnDisk(plugIns.appending(path: $0.path(name))) }.reduce(0, +))
+            return Plugin(name: name, copy: copies[name] ?? InstalledCopy(), offered: offered)
         }.sorted { $0.name < $1.name }
+    }
+
+    /// Reads all of its files, to measure them.
+    func copy(of plugin: String) -> InstalledCopy {
+        // Someone else's bundle counts as not installed. Installing says why it can't.
+        let installed = (try? installedVersions(of: plugin)) ?? [:]
+        return InstalledCopy(
+            vst3: installed[.vst3], audioUnit: installed[.component],
+            size: installed.keys.map { sizeOnDisk(plugIns.appending(path: $0.path(plugin))) }.reduce(0, +))
+    }
+
+    /// One for each plug-in in the releases.
+    func copies(of releases: [Release]) -> [String: InstalledCopy] {
+        Dictionary(uniqueKeysWithValues: Set(releases.map(\.plugin)).map { ($0, copy(of: $0)) })
     }
 
     /// Installs or updates both formats, or changes nothing. Reports each step from any thread.

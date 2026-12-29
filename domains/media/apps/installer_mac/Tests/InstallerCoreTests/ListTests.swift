@@ -6,7 +6,8 @@ import XCTest
 final class ListTests: MacTestCase {
     func plugins(_ channel: Channel) async throws -> [Plugin] {
         let installer = installer()
-        return installer.plugins(from: try await installer.releases(), on: channel)
+        let releases = try await installer.releases()
+        return installer.plugins(from: releases, on: channel, copies: installer.copies(of: releases))
     }
 
     func testListsEachPluginWithItsVersionsAndWhatChanged() async throws {

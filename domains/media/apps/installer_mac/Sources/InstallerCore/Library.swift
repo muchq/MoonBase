@@ -21,6 +21,7 @@ public final class Library {
     public var updates: [Plugin] { plugins.filter { $0.installed != nil && $0.action != nil } }
 
     private var releases: [Release] = []
+    private var copies: [String: InstalledCopy] = [:]
     private let installer: Installer
     private let defaults: UserDefaults
     private static let channelKey = "channel"
@@ -45,6 +46,8 @@ public final class Library {
             do { self.releases = try await self.installer.releases() } catch {
                 self.problem = error.localizedDescription
             }
+            self.copies = self.installer.copies(of: self.releases)
+            self.show()
         }
     }
 
@@ -83,6 +86,7 @@ public final class Library {
                 } catch {
                     problems.append("\(plugin.name): \(error.localizedDescription)")
                 }
+                self.copies[plugin.name] = self.installer.copy(of: plugin.name)
                 self.show()
             }
             self.working = nil
@@ -96,11 +100,10 @@ public final class Library {
         isBusy = true
         problem = nil
         await body()
-        show()
         isBusy = false
     }
 
-    private func show() { plugins = installer.plugins(from: releases, on: channel) }
+    private func show() { plugins = installer.plugins(from: releases, on: channel, copies: copies) }
 }
 
 extension Step {

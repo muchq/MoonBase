@@ -34,7 +34,7 @@ final class TrustTests: MacTestCase {
         let offered = try await installer.releases()
         try await installer.install(try XCTUnwrap(offered.first))
 
-        let found = installer.plugins(from: offered, on: .stable)
+        let found = installer.plugins(from: offered, on: .stable, copies: installer.copies(of: offered))
         XCTAssertEqual(found.map(\.installed), [Version("1.0.0")])
         XCTAssertEqual(found.map(\.canInstall), [false])
 
