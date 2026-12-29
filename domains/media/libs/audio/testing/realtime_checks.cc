@@ -69,8 +69,9 @@ TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   // More than a synth has voices for.
   for (int note = 30; note < 90; ++note)
     midi.addEvent(juce::MidiMessage::noteOn(1, note, juce::uint8{100}), 310);
-  juce::AudioBuffer<float> audio(2, 512);
   const std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
+  ASSERT_TRUE(plugin->enableAllBuses());
+  juce::AudioBuffer<float> audio(juce::jmax(2, plugin->getTotalNumInputChannels()), 512);
   plugin->prepareToPlay(48000, 512);
   PlayHead host;
   host.Play(150.0, 3.0);
@@ -78,7 +79,7 @@ TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   // For an effect to work on. A synth ignores it.
   const auto fill = [&] {
     juce::Random random(1);
-    for (int c = 0; c < 2; ++c)
+    for (int c = 0; c < audio.getNumChannels(); ++c)
       for (int i = 0; i < 512; ++i) audio.setSample(c, i, 4.0f * random.nextFloat() - 2.0f);
   };
   const auto play = [&] {

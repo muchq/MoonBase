@@ -6,6 +6,8 @@ page_sources(name = "sources")
 cc_library(
     name = "dsp",
     srcs = [
+        "amplitude.cc",
+        "compressor.cc",
         "distortion.cc",
         "drive.cc",
         "envelope.cc",
@@ -21,13 +23,17 @@ cc_library(
         "unison.cc",
     ],
     hdrs = [
+        "amplitude.h",
+        "compressor.h",
         "distortion.h",
         "drive.h",
         "envelope.h",
         "filter.h",
         "ladder.h",
+        "level.h",
         "lfo.h",
         "limiter.h",
+        "most.h",
         "notches.h",
         "note_stack.h",
         "oscillator.h",
@@ -41,6 +47,27 @@ cc_library(
     # Plug-ins share a host, and one must never use another's copy of this.
     copts = ["-fvisibility=hidden"],
     visibility = ["//domains/media:__subpackages__"],
+)
+
+cc_test(
+    name = "amplitude_test",
+    size = "small",
+    srcs = ["amplitude_test.cc"],
+    deps = [
+        ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "compressor_test",
+    size = "medium",
+    srcs = ["compressor_test.cc"],
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_test(

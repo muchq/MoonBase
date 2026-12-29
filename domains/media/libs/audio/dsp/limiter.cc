@@ -5,13 +5,14 @@
 #include <cmath>
 #include <numbers>
 
+#include "domains/media/libs/audio/dsp/level.h"
+
 namespace audio {
 namespace {
 
 // It aims this far under the ceiling. The wave between samples can only be
 // worked out so closely, and the last bit of a float rounds either way.
 constexpr float kRoomDb = 0.1f;
-constexpr float kLargest = 1e4f;  // Of what comes in. 80 dB over is a fault, not a sound.
 
 constexpr float kLookAhead = 0.0015f;  // Seconds.
 
@@ -55,8 +56,6 @@ const Weights& SincWeights() {
   }();
   return kWeights;
 }
-
-float Gain(float db) { return std::pow(10.0f, db / 20.0f); }
 
 // What is left of anything after one sample of falling for this long.
 double Fall(double seconds, double sample_rate) { return std::exp(-1.0 / (seconds * sample_rate)); }
@@ -187,7 +186,7 @@ LimiterLevels Limiter::Process(const LimiterSettings& settings, float* left, flo
     for (size_t s = 0; s < sides_used_; ++s) {
       const float in = sounds[s][n];
       Side& side = sides_[s];
-      side.dry[now_] = std::isfinite(in) ? std::clamp(in, -kLargest, kLargest) : 0.0f;
+      side.dry[now_] = Clean(in);
       side.driven[now_] = side.driven[now_ + size_] = raise * side.dry[now_];
     }
     const float peak = Peak();
