@@ -4,12 +4,12 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
-#include <atomic>
-#include <functional>
-#include <optional>
 
 #include "domains/media/libs/audio/dsp/limiter.h"
+#include "domains/media/libs/audio/dsp/most.h"
 #include "domains/media/libs/audio/ui/backdrop.h"
+#include "domains/media/libs/audio/ui/draggable.h"
+#include "domains/media/libs/audio/ui/reduction_tag.h"
 
 namespace quokka {
 
@@ -20,7 +20,7 @@ class Meter {
   audio::LimiterLevels Take();
 
  private:
-  std::atomic<float> out_{0.0f}, reduction_db_{0.0f};
+  audio::Most out_, reduction_db_;
 };
 
 // For the sign. All of them are in the public domain, and worded as they were published.
@@ -48,15 +48,10 @@ void DrawQuokka(juce::Graphics& g, juce::Rectangle<float> area, float reduction_
 // the beam is how far down the last few seconds were turned, to the same scale.
 //
 // Dragging the quokka sets the threshold, and dragging the beam the ceiling.
-class Scene final : public juce::Component, private juce::Timer {
+class Scene final : public audio::Draggable, private juce::Timer {
  public:
-  // Called with what to tell the player, and with nothing once that is over.
-  std::function<void(const juce::String&)> on_hint = [](const juce::String&) {};
-
   // All of these must outlive it.
   Scene(juce::AudioProcessorValueTreeState& state, Meter& meter, audio::look::Backdrop& backdrop);
-  // Ends a drag that is still going.
-  ~Scene() override;
 
   // Puts it on the sign. A new scene has one at random.
   void Say(const Quote& quote);
@@ -72,27 +67,12 @@ class Scene final : public juce::Component, private juce::Timer {
   juce::Rectangle<float> Tag() const;
   float Height(float db) const;
   // What the tag says.
-  juce::String Reduction() const;
+  juce::String Reduction() const { return tag_.Text(); }
 
  private:
-  struct Handle {
-    juce::RangedAudioParameter& parameter;
-    juce::ParameterAttachment attachment;
-    float direction;  // Of the parameter, as the mouse goes up.
-  };
-
   // How far down the picture that much of a reduction reaches.
   float Drop(float db) const;
-  Handle* Under(juce::Point<float> at);
-  void Tell();
-  bool hitTest(int x, int y) override;
-  void mouseMove(const juce::MouseEvent& event) override;
-  void mouseExit(const juce::MouseEvent& event) override;
-  void mouseDown(const juce::MouseEvent& event) override;
-  void mouseDrag(const juce::MouseEvent& event) override;
-  void mouseUp(const juce::MouseEvent& event) override;
-  void mouseDoubleClick(const juce::MouseEvent& event) override;
-
+  Handle* Under(juce::Point<float> at) override;
   void paint(juce::Graphics& g) override;
   void DrawShore(juce::Graphics& g) const;
   void DrawScale(juce::Graphics& g) const;
@@ -105,14 +85,11 @@ class Scene final : public juce::Component, private juce::Timer {
   juce::StringArray quote_;  // A line each.
   juce::String who_;
   audio::look::Backdrop& backdrop_;
-  Handle threshold_, ceiling_;
-  Handle* over_ = nullptr;
-  std::optional<float> start_;  // What was set as the drag began. Nothing between drags.
+  Handle &threshold_, &ceiling_;
 
-  float out_db_;                   // As shown: up at once, and down slowly.
-  float reduction_db_ = 0.0f;      // The same.
-  float worst_db_ = 0.0f;          // On the tag, for long enough to read.
-  int worst_for_ = 0;              // Frames left of that.
+  float out_db_;               // As shown: up at once, and down slowly.
+  float reduction_db_ = 0.0f;  // The same.
+  audio::ReductionTag tag_;
   std::array<float, 150> past_{};  // Reductions, a frame each, the last one newest.
 };
 

@@ -63,9 +63,9 @@ TEST_F(EffectTest, MonoSoundsAsBothSidesAlikeDo) {
   auto same = Noise(2048);
   same.copyFrom(1, 0, same, 0, 0, 2048);
   const auto stereo = Play(same);
-  juce::AudioProcessor::BusesLayout layout;
-  layout.inputBuses.add(juce::AudioChannelSet::mono());
-  layout.outputBuses.add(juce::AudioChannelSet::mono());
+  auto layout = plugin->getBusesLayout();
+  layout.getChannelSet(true, 0) = juce::AudioChannelSet::mono();
+  layout.getChannelSet(false, 0) = juce::AudioChannelSet::mono();
   ASSERT_TRUE(plugin->setBusesLayout(layout));
   plugin->prepareToPlay(kRate, 512);
   same.setSize(1, 2048, true);

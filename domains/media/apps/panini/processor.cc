@@ -27,11 +27,11 @@ class Processor final : public audio::Effect {
     return 0;
   }
   void Silence() override { equalizer_.Reset(); }
-  void Process(float* left, float* right, int samples, bool bypassed) override {
+  void Process(const audio::Block& block) override {
     audio::EqualizerSettings settings = reader_.Read();
-    settings.bypassed = bypassed;
-    equalizer_.Process(settings, left, right, samples);
-    recent_.Add(left, right, samples);
+    settings.bypassed = block.bypassed;
+    equalizer_.Process(settings, block.left, block.right, block.samples);
+    recent_.Add(block.left, block.right, block.samples);
   }
 
   const SettingsReader reader_{state()};

@@ -56,4 +56,8 @@ flatter its quokka.
 A four-band equalizer, in the same formats. Each band is a point on
 the curve to drag.
 
+## [Squish](apps/squish/README.md)
+
+A compressor with a sidechain, in the same formats. It sets a moon on its curve, and squashes it.
+
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).

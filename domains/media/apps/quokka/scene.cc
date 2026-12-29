@@ -36,30 +36,23 @@ float ToDb(float gain) {
 
 juce::Font Letters(float height) { return audio::look::Type().withPointHeight(height); }
 
-// Keeps the most of what is written until it is read.
-void Raise(std::atomic<float>& most, float value) {
-  if (value > most.load(std::memory_order_relaxed)) most.store(value, std::memory_order_relaxed);
-}
-
 }  // namespace
 
 void Meter::Add(const audio::LimiterLevels& levels) {
-  Raise(out_, levels.out);
-  Raise(reduction_db_, levels.reduction_db);
+  out_.Add(levels.out);
+  reduction_db_.Add(levels.reduction_db);
 }
 
-audio::LimiterLevels Meter::Take() { return {out_.exchange(0.0f), reduction_db_.exchange(0.0f)}; }
+audio::LimiterLevels Meter::Take() { return {out_.Take(), reduction_db_.Take()}; }
 
 Scene::Scene(juce::AudioProcessorValueTreeState& state, Meter& meter,
              audio::look::Backdrop& backdrop)
     : meter_(meter),
       backdrop_(backdrop),
-      threshold_{*state.getParameter(id::kThreshold),
-                 {*state.getParameter(id::kThreshold), [this](float) { repaint(); }},
-                 -1.0f},
-      ceiling_{*state.getParameter(id::kCeiling),
-               {*state.getParameter(id::kCeiling), [this](float) { repaint(); }},
-               1.0f},
+      threshold_(AddHandle(*state.getParameter(id::kThreshold),
+                           [this](float start, float up) { return start - up / Drop(1.0f); })),
+      ceiling_(AddHandle(*state.getParameter(id::kCeiling),
+                         [this](float start, float up) { return start + up / Drop(1.0f); })),
       out_db_(kFloorDb) {
   setComponentID("scene");
   auto& random = juce::Random::getSystemRandom();
@@ -77,22 +70,15 @@ void Scene::Say(const Quote& quote) {
 
 juce::Font Scene::SignLetters() { return Letters(14.5f); }
 
-Scene::~Scene() {
-  if (start_) over_->attachment.endGesture();
-}
-
 void Scene::timerCallback() {
   const audio::LimiterLevels levels = meter_.Take();
-  const auto still = std::tuple(out_db_, reduction_db_, worst_db_, past_);
+  const auto still = std::tuple(out_db_, reduction_db_, Reduction(), past_);
   out_db_ = std::max(ToDb(levels.out), out_db_ - kFallDb);
   reduction_db_ = std::max(levels.reduction_db, reduction_db_ - kFallDb);
-  if (levels.reduction_db >= worst_db_ || --worst_for_ <= 0) {
-    worst_db_ = levels.reduction_db;
-    worst_for_ = static_cast<int>(1.5f * kFramesPerSecond);
-  }
+  tag_.Add(levels.reduction_db);
   std::shift_left(past_.begin(), past_.end(), 1);
   past_.back() = levels.reduction_db;
-  if (still != std::tuple(out_db_, reduction_db_, worst_db_, past_)) repaint();
+  if (still != std::tuple(out_db_, reduction_db_, Reduction(), past_)) repaint();
 }
 
 float Scene::Height(float db) const {
@@ -103,7 +89,7 @@ float Scene::Height(float db) const {
 float Scene::Drop(float db) const { return Height(-db) - Height(0.0f); }
 
 juce::Rectangle<float> Scene::Beam() const {
-  const float under = Height(ceiling_.parameter.convertFrom0to1(ceiling_.parameter.getValue()));
+  const float under = Height(ceiling_.Value());
   return {0.0f, under - kBeamDepth, static_cast<float>(getWidth()), kBeamDepth};
 }
 
@@ -116,64 +102,9 @@ juce::Rectangle<float> Scene::Quokka() const {
   return {0.57f * static_cast<float>(getWidth()) - width / 2.0f, top, width, height};
 }
 
-Scene::Handle* Scene::Under(juce::Point<float> at) {
+audio::Draggable::Handle* Scene::Under(juce::Point<float> at) {
   if (Beam().expanded(0.0f, kGrid / 2.0f).contains(at)) return &ceiling_;
   return Quokka().contains(at) ? &threshold_ : nullptr;
-}
-
-bool Scene::hitTest(int x, int y) {
-  return start_ || Under(juce::Point<int>(x, y).toFloat()) != nullptr;
-}
-
-void Scene::Tell() {
-  setMouseCursor(over_ == nullptr ? juce::MouseCursor::NormalCursor
-                                  : juce::MouseCursor::UpDownResizeCursor);
-  if (over_ == nullptr) return on_hint({});
-  on_hint(over_->parameter.getName(32) + " " + over_->parameter.getCurrentValueAsText() +
-          juce::String(juce::CharPointer_UTF8(" \u00b7 drag \u2195 \u00b7 double-click to reset")));
-}
-
-// A second finger can do any of these three while the first one drags.
-void Scene::mouseMove(const juce::MouseEvent& event) {
-  if (start_) return;
-  over_ = Under(event.position);
-  Tell();
-}
-
-void Scene::mouseExit(const juce::MouseEvent&) {
-  if (start_) return;
-  over_ = nullptr;
-  Tell();
-}
-
-void Scene::mouseDown(const juce::MouseEvent& event) {
-  if (start_) return;
-  over_ = Under(event.position);
-  if (over_ == nullptr) return;
-  start_ = over_->parameter.convertFrom0to1(over_->parameter.getValue());
-  over_->attachment.beginGesture();
-}
-
-void Scene::mouseDrag(const juce::MouseEvent& event) {
-  if (!start_) return;
-  const float up = static_cast<float>(-event.getDistanceFromDragStartY()) / Drop(1.0f);
-  const auto& range = over_->parameter.getNormalisableRange();
-  over_->attachment.setValueAsPartOfGesture(
-      std::clamp(*start_ + over_->direction * up, range.start, range.end));
-  Tell();
-}
-
-void Scene::mouseUp(const juce::MouseEvent& event) {
-  if (!start_) return;
-  over_->attachment.endGesture();
-  start_.reset();
-  mouseMove(event);
-}
-
-void Scene::mouseDoubleClick(const juce::MouseEvent& event) {
-  if (Handle* const handle = Under(event.position))
-    handle->attachment.setValueAsCompleteGesture(
-        handle->parameter.convertFrom0to1(handle->parameter.getDefaultValue()));
 }
 
 void Scene::paint(juce::Graphics& g) {
@@ -283,17 +214,13 @@ void Scene::DrawBeam(juce::Graphics& g) const {
       grain.lineTo(x, y + std::sin(x / 31.0f + 2.0f * static_cast<float>(line)));
     g.strokePath(grain, juce::PathStrokeType(0.8f));
   }
-  g.setColour(kLetters.withAlpha(over_ == &ceiling_ ? 0.9f : 0.35f));
+  g.setColour(kLetters.withAlpha(over() == &ceiling_ ? 0.9f : 0.35f));
   g.fillRect(beam.withHeight(1.0f));
-}
-
-juce::String Scene::Reduction() const {
-  return (worst_db_ < 0.05f ? "0.0" : "-" + juce::String(worst_db_, 1)) + " dB";
 }
 
 juce::Rectangle<float> Scene::Tag() const {
   const auto beam = Beam();
-  return juce::Rectangle<float>(11.0f * kGrid, 5.0f * kGrid)
+  return juce::Rectangle<float>(11.0f * kGrid, audio::ReductionTag::kHeight)
       .withCentre({beam.getRight() - kTagWidth / 2.0f, beam.getBottom() + 36.0f});
 }
 
@@ -302,17 +229,7 @@ void Scene::DrawTag(juce::Graphics& g) const {
   const auto beam = Beam(), tag = Tag();
   g.setColour(kInk);
   g.drawLine(tag.getCentreX(), beam.getBottom() - 4.0f, tag.getCentreX(), tag.getY(), 1.5f);
-  g.setColour(kLetters);
-  g.fillRoundedRectangle(tag, 4.0f);
-  g.setColour(kInk.withAlpha(0.35f));
-  g.drawRoundedRectangle(tag, 4.0f, 1.0f);
-  g.setColour(kInk);
-  auto text = tag.reduced(0.0f, 4.0f);
-  g.setFont(Letters(11.0f));
-  g.drawText("Gain reduction", text.removeFromTop(1.75f * kGrid), juce::Justification::centred,
-             false);
-  g.setFont(audio::look::Type());
-  g.drawText(Reduction(), text, juce::Justification::centred, false);
+  tag_.Draw(g, tag, kInk, kLetters);
 }
 
 void DrawQuokka(juce::Graphics& g, juce::Rectangle<float> area, float reduction_db, bool blink) {
