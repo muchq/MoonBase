@@ -3,6 +3,7 @@
 A four-band equalizer. Each band is a point on the curve to drag, or a row of knobs.
 
 ![A cut, a dip, a bump and a shelf, over the spectrum](docs/working.png)
+![The lows cut from the sides, and the highs lifted there](docs/sides.png)
 ![About: click the mark to press it flat](docs/about.png)
 
 **On a Mac:** [download Panini 1.0.0](https://github.com/muchq/MoonBase/releases/tag/panini-v1.0.0)
@@ -53,6 +54,10 @@ Each band has a frequency, a width and a switch, and up to 18 dB of gain either 
   has half its gain at its frequency.
 - A shelf or a cut is as sharp as it can be without a bump at 1.90 oct, where they start.
   Narrower, it has one.
+- **Channel** puts a band on just the middle of a stereo track, which both sides share, or on
+  just the sides, which are what sets them apart. Cut the lows from the sides to keep the bass in
+  the middle, or lift the highs there for width with the vocal left alone. A mono track is all
+  middle, so a band on the sides does nothing to it.
 - **With every band flat, what comes out is what went in,** to the last bit.
 - It adds no delay.
 - A moved control takes about 40 ms to arrive, so nothing clicks, even a narrow band at
@@ -80,6 +85,8 @@ That is down to −24 dB, and leaves out low cuts above 16 kHz, which have littl
 - **Each band has a colour,** on its point and its card. Under the mouse, a point shows what the
   band does by itself, and a bracket for how wide a bell is. One that is off is hollow, where it
   would be if it were on.
+- **With a band on the middle or the sides, there are two curves:** a solid one for the middle and
+  a dashed one for the sides. Each point is on its own, and those on both are on the middle's.
 - **The spectrum** is of what comes out, from both sides together. It falls by 30 dB a second.
   Pink noise is flat, except below about 150 Hz, where it rises to the left.
 

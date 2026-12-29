@@ -6,7 +6,9 @@ namespace panini {
 namespace {
 
 constexpr float kMostGain = 18.0f;
+constexpr int k110 = 2;  // The version of what came with 1.1.0.
 constexpr float kShelf = 1.0f, kCut12 = 2.0f, kCut24 = 3.0f, kCut48 = 4.0f;  // Of kKinds.
+constexpr float kSide = 2.0f;                                                // Of kChannels.
 constexpr float kSmooth = audio::EqualizerBand::kSmooth;
 
 }  // namespace
@@ -30,6 +32,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
   add(kBands[1], 400.0f, 1.0f);
   add(kBands[2], 2500.0f, 1.0f);
   add(kBands[3], 8000.0f, kSmooth);
+  juce::StringArray channels;
+  for (const char* name : kChannels) channels.add(name);
+  for (const auto& ids : kBands)
+    layout.add(audio::Choice(ids.channel, juce::String(ids.name) + " Channel", channels, 0, k110));
   layout.add(
       audio::Float(kOutput, "Output Level", {-kMostGain, kMostGain, 0.0f}, 0.0f, audio::kGain));
   return layout;
@@ -83,6 +89,14 @@ const std::vector<audio::FactorySound>& FactorySounds() {
         {"high_mid_freq", 5000.0f},
         {"high_mid_gain", 4.0f}}},
       {"No Rumble", {{"low_shape", kCut48}, {"low_freq", 35.0f}}},
+      {"Bass in the Middle", {{"low_shape", kCut24}, {"low_freq", 120.0f}, {"low_channel", kSide}}},
+      {"Wide Air",
+       {{"high_freq", 9000.0f},
+        {"high_gain", 4.0f},
+        {"high_channel", kSide},
+        {"low_mid_freq", 250.0f},
+        {"low_mid_gain", -2.5f},
+        {"low_mid_channel", kSide}}},
       {"Telephone",
        {{"low_shape", kCut24},
         {"low_freq", 400.0f},
@@ -105,7 +119,7 @@ SettingsReader::SettingsReader(const juce::AudioProcessorValueTreeState& state)
   };
   for (const auto& ids : kBands)
     bands_.push_back({ids.shape == nullptr ? nullptr : &choice(ids.shape), amount(ids.freq),
-                      amount(ids.gain), amount(ids.width), choice(ids.on)});
+                      amount(ids.gain), amount(ids.width), choice(ids.on), choice(ids.channel)});
 }
 
 audio::EqualizerSettings SettingsReader::Read() const {
@@ -117,6 +131,8 @@ audio::EqualizerSettings SettingsReader::Read() const {
     settings.bands[i] = {.shape = i == 0 ? kind.low : kind.high,
                          .slope = kind.slope,
                          .on = band.on.getIndex() == 1,
+                         .on_mid = band.channel.getIndex() != 2,
+                         .on_side = band.channel.getIndex() != 1,
                          .hz = band.freq,
                          .gain_db = band.gain,
                          .octaves = band.width};

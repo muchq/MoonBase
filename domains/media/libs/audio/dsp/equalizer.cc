@@ -253,10 +253,17 @@ void Equalizer::Aim(Band& band, const EqualizerBand& target) const {
     for (size_t i = 0; i < to.size(); ++i) band.ways[i] = {to[i], to[i], to[i]};
     band.target = target;
     band.moving = false;
+    band.alike = band.ways[0].next == band.ways[1].next;
+    band.still = true;
     return;
   }
+  if (band.still && target == band.target) return;
   for (Band::Way& way : band.ways) way.now = way.next;
-  if (!band.moving && target == band.target) return;
+  band.still = !band.moving && target == band.target;
+  if (band.still) {
+    band.alike = band.ways[0].next == band.ways[1].next;
+    return;
+  }
   band.target = target;
   // The controls move, and the filters follow them, so that a change of shape or
   // switching off is as smooth as a turn of a knob.
@@ -291,6 +298,7 @@ void Equalizer::Aim(Band& band, const EqualizerBand& target) const {
   if (arrived)
     for (size_t w = 0; w < to.size(); ++w) band.ways[w].next = band.ways[w].eased = to[w];
   band.moving = !arrived;
+  band.alike = band.ways[0].now == band.ways[1].now && band.ways[0].next == band.ways[1].next;
 }
 
 void Equalizer::Aim(const EqualizerSettings& settings) {
@@ -337,8 +345,7 @@ void Equalizer::Run(const EqualizerStage& now, const EqualizerStage& next, State
 void Equalizer::Run(Band& band, double* left, double* right, int samples) const {
   // The same filters on the left and right do as much to the mid and side, and what they
   // remember turns from one to the other just as the sound does. So nothing is heard of it.
-  const bool apart = right != nullptr && (band.ways[0].now != band.ways[1].now ||
-                                          band.ways[0].next != band.ways[1].next);
+  const bool apart = right != nullptr && !band.alike;
   if (apart != band.apart) {
     const double share = apart ? 0.5 : 1.0;
     for (size_t s = 0; s < band.states[0].size(); ++s) {

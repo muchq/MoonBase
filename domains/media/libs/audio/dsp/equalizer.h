@@ -123,6 +123,8 @@ class Equalizer {
     };
     std::array<Way, 2> ways;
     bool moving = false;
+    bool alike = true;   // Whether the two ways are the same.
+    bool still = false;  // Whether each goes from where it is to the same place.
     // Of the left and right, or while the two ways differ, of the mid and side.
     std::array<std::array<State, std::tuple_size_v<EqualizerStages>>, 2> states;
     bool apart = false;
