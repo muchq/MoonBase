@@ -17,7 +17,8 @@ and its builds say 0.0.1, so no release can.
 
 The same pull request points the download link in the plug-in's README at that version, and renames
 `Unreleased` in its `CHANGELOG.md` to it.
-Players read it under **About**, beside the version, and `<Name>_about_test` fails without it.
+Players read it under **About**, beside the version, and on the release itself.
+`<Name>_about_test` fails without it.
 Until that release is finished, add new items under its version too. A later commit may be what
 gets released, and its players would read `Unreleased`.
 

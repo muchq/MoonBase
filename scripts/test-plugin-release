@@ -49,7 +49,10 @@ case "$*" in
     [ -z "${GH_DOWN:-}" ] || { echo "gh: $GH_DOWN" >&2; exit 1; }
     echo "${RELEASES:-[]}"
     ;;
-  "release create "*) echo "$*" >> "$CREATED" ;;
+  "release create "*)
+    echo "$*" >> "$CREATED"
+    case "$*" in *" --notes-file - "*) cat ;; esac > "$CREATED.notes"
+    ;;
   *) echo "unexpected: gh $*" >&2; exit 1 ;;
 esac
 STUB
@@ -169,6 +172,9 @@ git init -q --bare "$WORK/releases"
 git -C "$WORK/tree" remote set-url origin "$WORK/releases"
 mkdir "$WORK/built"
 echo package > "$WORK/built/Moono-1.2.0.pkg"
+CHANGELOG=$WORK/tree/domains/media/apps/moono/CHANGELOG.md
+printf '%s\n' '# Moono' '' '## 1.3.0' '' '- Newer.' '' '## 1.2.0' '' '- Louder.' '- Drag `LFO` to a knob.' '' \
+  '## 1.1.0' '' '- Older.' > "$CHANGELOG"
 
 publish_plugin() { (cd "$WORK/tree" && PATH="$WORK/gh:$PATH" "$PUBLISH" "$@") > "$WORK/said" 2>&1; }
 needed() { publish_plugin needed moono-v1.2.0 Moono-1.2.0.pkg && [ "$(tail -1 "$WORK/said")" = "$1" ]; }
@@ -181,10 +187,33 @@ check "a version with no tag is needed" needed true
 check "and published" publish
 check "to beta, for someone to promote" grep -q -- '--prerelease' "$CREATED"
 check "at the commit that was built" grep -q -- 'moono-v1.2.0 .*--target abc123 ' "$CREATED"
+changes() { sed '/^---$/,$d' "$CREATED.notes"; } # what the notes say before how to install it
+check "saying what changed in this version alone" \
+  [ "$(changes)" = '- Louder.
+- Drag `LFO` to a knob.' ]
+check "and then what it needs" grep -q '^For macOS 26 ' "$CREATED.notes"
 check "with its checksum" \
   bash -c 'cd "$1" && shasum -a 256 -c Moono-1.2.0.pkg.sha256 >/dev/null' _ "$WORK/built"
 
 : > "$CREATED"
+EXPECT="CHANGELOG.md says nothing under 1.2.0"
+sed -i.bak '/^## 1.2.0/d' "$CHANGELOG"
+check "a version the changelog doesn't have stops" stops publish
+printf '%s\n' '## 1.2.0' '' '## 1.1.0' '- Older.' > "$CHANGELOG"
+check "so does one with nothing under it" stops publish
+printf '%s\n' '## 1.2.0' '' '<!-- TODO -->' '' '## 1.1.0' '- Older.' > "$CHANGELOG"
+check "or with no items" stops publish
+rm "$CHANGELOG"
+check "and no changelog at all" stops publish
+mv "$CHANGELOG.bak" "$CHANGELOG"
+check "none of which published anything" created 0
+unnoted() { # released plug-ins with no release notes
+  while read -r name tag; do
+    (cd "$REPO" && "$PUBLISH" notes "$name" "$tag" | grep -q '^- ') || echo "$tag"
+  done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" | jq -r '.[] | "\(.name) \(.tag)"')
+}
+UNNOTED=$(unnoted 2>/dev/null | paste -sd' ' -)
+check "every plug-in here has notes: $UNNOTED" [ -z "$UNNOTED" ]
 git -C "$WORK/tree" push -q origin HEAD:refs/tags/moono-v1.2.0-old 2>/dev/null
 check "another tag that starts the same doesn't count" needed true
 git -C "$WORK/tree" push -q origin HEAD:refs/tags/moono-v1.2.0 2>/dev/null
