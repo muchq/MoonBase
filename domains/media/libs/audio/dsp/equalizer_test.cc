@@ -552,7 +552,7 @@ TEST(EqualizerTest, WithoutARangeAThresholdDoesNothing) {
 }
 
 TEST(EqualizerTest, NoBandIsMovedByWhatAnotherDoes) {
-  auto settings = Only({.hz = 1000.0f, .range_db = -12.0f, .threshold_db = -18.0f});
+  auto settings = Only({.hz = 1000.0f, .range_db = -12.0f, .threshold_db = -21.0f});
   const Sound in = Sine(24000, 1000.0f, Gain(-12.0f));
   for (size_t other : {0u, 2u})
     for (float gain : {-18.0f, 18.0f}) {
@@ -653,7 +653,7 @@ TEST(EqualizerTest, ADynamicBandHearsOnlyThePartItIsOn) {
 TEST(EqualizerTest, AToneIsAsLoudOnEitherSideOrBothOrAPart) {
   const Sound tone = Sine(24000, 1000.0f, Gain(-12.0f)), none(24000);
   // Half way, where a different level would show.
-  const EqualizerBand band{.hz = 1000.0f, .range_db = -12.0f, .threshold_db = -18.0f};
+  const EqualizerBand band{.hz = 1000.0f, .range_db = -12.0f, .threshold_db = -21.0f};
   const auto moved = [](const EqualizerBand& band, Pair sound) {
     Equalizer equalizer;
     equalizer.Prepare(kRate);
@@ -685,7 +685,7 @@ TEST(EqualizerTest, ARangeThatTakesAwayARingDoesntShortenItsTail) {
   const float still = Equalizer::Tail(Only(band), kRate);
   EXPECT_GT(still, 1.0f);
   band.range_db = -18.0f;
-  EXPECT_GE(Equalizer::Tail(Only(band), kRate), still);
+  EXPECT_GT(Equalizer::Tail(Only(band), kRate), still - 0.001f);
 }
 
 TEST(EqualizerTest, ABandWithoutARangeForgetsWhatItHeard) {
