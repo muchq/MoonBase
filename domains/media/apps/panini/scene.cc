@@ -35,14 +35,16 @@ float Within(const juce::RangedAudioParameter& parameter, float value) {
 }  // namespace
 
 Scene::Scene(juce::AudioProcessorValueTreeState& state, const audio::Recent& recent,
-             audio::look::Backdrop& backdrop)
+             const Moves& moves, audio::look::Backdrop& backdrop)
     : state_(state),
       reader_(state),
       recent_(recent),
+      moves_(moves),
       backdrop_(backdrop),
       settings_(Heard()),
       sample_rate_(SampleRate()),
       curve_(settings_, sample_rate_),
+      rest_(curve_),
       all_on_(AllOn(settings_), sample_rate_) {
   setComponentID("scene");
   setTitle("Equalizer curve");
@@ -52,7 +54,7 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, const audio::Recent& rec
          &width = *state.getParameter(ids.width);
     bands_.push_back(std::unique_ptr<Band>(
         new Band{freq, gain, width, {freq, refresh}, {gain, refresh}, {width, refresh}}));
-    for (const char* id : {ids.shape, ids.on, ids.channel})
+    for (const char* id : {ids.shape, ids.on, ids.channel, ids.range})
       if (id != nullptr)
         others_.push_back(
             std::make_unique<juce::ParameterAttachment>(*state.getParameter(id), refresh));
@@ -102,14 +104,40 @@ void Scene::Refresh() {
   if (settings == settings_ && rate == sample_rate_) return;
   settings_ = settings;
   sample_rate_ = rate;
-  curve_ = {settings, rate};
+  rest_ = {settings, rate};
+  curve_ = Now();
   all_on_ = {AllOn(settings), rate};
+  lines_ = {};
+  repaint();
+}
+
+audio::EqualizerCurve Scene::Now() const {
+  auto settings = settings_;
+  for (size_t i = 0; i < moved_.size(); ++i) settings.bands[i].gain_db += moved_[i];
+  return {settings, sample_rate_};
+}
+
+void Scene::Follow() {
+  constexpr float kGone = 0.2f;  // Seconds, which is longer than between any blocks.
+  constexpr float kStep = 0.1f;  // dB, which is less than shows.
+  const std::uint32_t count = recent_.count();
+  since_ = count == count_ ? since_ + 1.0f / kFramesPerSecond : 0.0f;
+  count_ = count;
+  auto moved = moved_;
+  for (size_t i = 0; i < moved.size(); ++i) {
+    const float to = since_ < kGone ? moves_[i].load(std::memory_order_relaxed) : 0.8f * moved[i];
+    moved[i] = kStep * std::trunc(to / kStep);
+  }
+  if (moved == moved_) return;
+  moved_ = moved;
+  curve_ = Now();
   lines_ = {};
   repaint();
 }
 
 void Scene::timerCallback() {
   Refresh();
+  Follow();
   if (spectrum_.Update(recent_, sample_rate_, 1.0f / kFramesPerSecond, isVisible())) repaint();
 }
 
@@ -136,7 +164,7 @@ float Scene::SpectrumY(float db) const {
 juce::Point<float> Scene::At(size_t band) const {
   const float hz = settings_.bands[band].hz;
   const float own = settings_.bands[band].on ? 0.0f : all_on_.Db(band, hz);
-  return {X(hz), Y(std::clamp(CurveDb(LineOf(band), hz) + own, -kMostDb, kMostDb))};
+  return {X(hz), Y(std::clamp(rest_.Db(LineOf(band), hz) + own, -kMostDb, kMostDb))};
 }
 
 std::optional<size_t> Scene::Under(juce::Point<float> at) const {
@@ -270,6 +298,7 @@ void Scene::paint(juce::Graphics& g) {
                            .reduced(juce::roundToInt(kSide), 0));
     if (over_) DrawReach(g, *over_);
     DrawLines(g);
+    for (size_t i = 0; i < bands_.size(); ++i) DrawRange(g, i);
     if (over_ && settings_.bands[*over_].shape == audio::BandShape::kBell) DrawWidth(g, *over_);
   }
   if (split()) DrawNames(g);
@@ -395,6 +424,18 @@ void Scene::DrawPoint(juce::Graphics& g, size_t band) const {
   g.fillEllipse(circle(size + 4.0f));
   g.setColour(kBandColours[band]);
   settings_.bands[band].on ? g.fillEllipse(circle(size)) : g.drawEllipse(circle(size - 2.0f), 2.0f);
+}
+
+void Scene::DrawRange(juce::Graphics& g, size_t band) const {
+  const auto& settings = settings_.bands[band];
+  if (!settings.on || audio::IsCut(settings.shape) || settings.range_db == 0.0f) return;
+  // A shelf is half way up at its frequency.
+  const float far = settings.shape == audio::BandShape::kBell ? 1.0f : 0.5f;
+  const auto at = At(band);
+  const float to = std::clamp(at.y + Y(far * settings.range_db) - Y(0.0f), Y(kMostDb), Y(-kMostDb));
+  g.setColour(kBandColours[band]);
+  g.fillRect(juce::Rectangle<float>({at.x - 1.0f, at.y}, {at.x + 1.0f, to}));
+  g.fillRect(juce::Rectangle<float>(10.0f, 2.0f).withCentre({at.x, to}));
 }
 
 // Between where a bell has half its gain.

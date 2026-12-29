@@ -503,6 +503,8 @@ TEST(EqualizerTest, ABandMovesByItsRangeAndNoFurther) {
           return Db(Peak({out.begin() + 24000, out.end()}) / Gain(level_db));
         };
         EXPECT_NEAR(db(-31.0f), gain, 0.1f) << Describe(band, kRate);
+        // It sets off gently.
+        EXPECT_NEAR(db(-30.0f + kFar / 4.0f), gain + 0.156f * range, 0.3f) << Describe(band, kRate);
         EXPECT_NEAR(db(-30.0f + kFar / 2.0f), gain + range / 2.0f, 0.3f) << Describe(band, kRate);
         for (float over : {1.0f, 12.0f, 18.0f})
           EXPECT_NEAR(db(-30.0f + kFar + over), gain + range, 0.1f) << Describe(band, kRate);
@@ -593,6 +595,12 @@ TEST(EqualizerTest, ADynamicBandHearsOnlyThePartItIsOn) {
     EXPECT_NEAR(equalizer.MovedDb(1), moved, 0.05f);
     if (moved == 0.0f) EXPECT_EQ(out, *sound);
   }
+  // Mono has no side to hear.
+  Equalizer mono;
+  mono.Prepare(kRate);
+  Sound out = tone;
+  mono.Process(Only(On(StereoPart::kSide, band)), out.data(), nullptr, 9600);
+  EXPECT_EQ(mono.MovedDb(1), 0.0f);
   // One on both hears the louder side.
   Equalizer equalizer;
   equalizer.Prepare(kRate);

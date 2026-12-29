@@ -35,7 +35,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
   juce::StringArray channels;
   for (const char* name : kChannels) channels.add(name);
   for (const auto& ids : kBands)
-    layout.add(audio::Choice(ids.channel, juce::String(ids.name) + " Channel", channels, 0, k110));
+    layout.add(audio::Choice(ids.channel, juce::String(ids.name) + " Channel", channels, 0, k110),
+               audio::Float(ids.range, juce::String(ids.name) + " Range",
+                            {-kMostGain, kMostGain, 0.0f}, 0.0f, audio::kGain, k110),
+               audio::Float(ids.threshold, juce::String(ids.name) + " Threshold",
+                            {-60.0f, 0.0f, -30.0f}, -24.0f, audio::kGain, k110));
   layout.add(
       audio::Float(kOutput, "Output Level", {-kMostGain, kMostGain, 0.0f}, 0.0f, audio::kGain));
   return layout;
@@ -97,6 +101,16 @@ const std::vector<audio::FactorySound>& FactorySounds() {
         {"low_mid_freq", 250.0f},
         {"low_mid_gain", -2.5f},
         {"low_mid_channel", kSide}}},
+      {"De-Ess",
+       {{"high_mid_freq", 6500.0f},
+        {"high_mid_width", 1.2f},
+        {"high_mid_range", -9.0f},
+        {"high_mid_threshold", -36.0f}}},
+      {"Tame the Boom",
+       {{"low_mid_freq", 120.0f},
+        {"low_mid_width", 1.4f},
+        {"low_mid_range", -8.0f},
+        {"low_mid_threshold", -26.0f}}},
       {"Telephone",
        {{"low_shape", kCut24},
         {"low_freq", 400.0f},
@@ -119,7 +133,8 @@ SettingsReader::SettingsReader(const juce::AudioProcessorValueTreeState& state)
   };
   for (const auto& ids : kBands)
     bands_.push_back({ids.shape == nullptr ? nullptr : &choice(ids.shape), amount(ids.freq),
-                      amount(ids.gain), amount(ids.width), choice(ids.on), choice(ids.channel)});
+                      amount(ids.gain), amount(ids.width), choice(ids.on), choice(ids.channel),
+                      amount(ids.range), amount(ids.threshold)});
 }
 
 audio::EqualizerSettings SettingsReader::Read() const {
@@ -135,7 +150,9 @@ audio::EqualizerSettings SettingsReader::Read() const {
                          .on_side = band.channel.getIndex() != 1,
                          .hz = band.freq,
                          .gain_db = band.gain,
-                         .octaves = band.width};
+                         .octaves = band.width,
+                         .range_db = band.range,
+                         .threshold_db = band.threshold};
   }
   settings.output_db = output_;
   return settings;
