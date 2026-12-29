@@ -78,7 +78,11 @@ cc_library(
     deps = [
         ":AudioAssets",
         ":product",
-        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/dsp:filter",
+        "//domains/media/libs/audio/dsp:lfo",
+        "//domains/media/libs/audio/dsp:oscillator",
+        "//domains/media/libs/audio/dsp:song",
+        "//domains/media/libs/audio/dsp:unison",
         "//domains/media/libs/audio/presets",
         "@rules_juce//juce:processors",
     ],
@@ -104,7 +108,7 @@ cc_library(
     deps = [
         ":SpaceAssets",
         ":ui",
-        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/dsp:filter",
         "@rules_juce//juce:processors",
     ],
 )

@@ -11,7 +11,16 @@ cc_library(
     # Plug-ins share a host, and one must never use another's copy of this.
     copts = ["-fvisibility=hidden"],
     deps = [
-        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/dsp:drive",
+        "//domains/media/libs/audio/dsp:envelope",
+        "//domains/media/libs/audio/dsp:filter",
+        "//domains/media/libs/audio/dsp:lfo",
+        "//domains/media/libs/audio/dsp:noise",
+        "//domains/media/libs/audio/dsp:note_stack",
+        "//domains/media/libs/audio/dsp:oscillator",
+        "//domains/media/libs/audio/dsp:smoothing",
+        "//domains/media/libs/audio/dsp:song",
+        "//domains/media/libs/audio/dsp:unison",
         "//domains/media/libs/audio/routing",
     ],
 )
@@ -46,7 +55,7 @@ synth_plugin(
     version = "1.0.1",
     deps = [
         ":voice",
-        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/dsp:lfo",
         "//domains/media/libs/audio/plugin",
         "//domains/media/libs/audio/presets",
         "//domains/media/libs/audio/ui",

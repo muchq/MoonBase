@@ -12,6 +12,7 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
   true-peak limiter, a four-band equalizer, a delay, envelope, LFO, smoothing, panning, the stack
   of held keys, and which voice plays each note of a chord. No allocation and no locks, so all of
   it can run on the audio thread. The spectrum listens there and is worked out on the editor's.
+  Each part is a library of its own: depend on the ones you include.
 - **`routing`**: what can move what, and how the depths add up. Each synth supplies
   its own tables of sources and controls. The depths are shared by every voice, and
   a voice brings the levels of its own sources.
