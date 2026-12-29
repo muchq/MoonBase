@@ -579,10 +579,16 @@ void Section::Widen(int width) {
 
 void Section::paint(juce::Graphics& g) {
   const look::Theme& theme = look::ThemeOf(*this);
-  if (handle_ == nullptr)
-    DrawText(g, theme, title_, theme.muted,
-             getLocalBounds().reduced(2 * kPad, kPad).removeFromTop(kTextRow),
-             juce::Justification::centredLeft);
+  if (handle_ != nullptr) return;
+  auto row = getLocalBounds().reduced(2 * kPad, kPad).removeFromTop(kTextRow);
+  if (!dot.isTransparent()) {
+    g.setColour(dot);
+    g.fillEllipse(row.removeFromLeft(3 * kGrid / 2)
+                      .toFloat()
+                      .withSizeKeepingCentre(kGrid, kGrid)
+                      .withX(static_cast<float>(2 * kPad)));
+  }
+  DrawText(g, theme, title_, theme.muted, row, juce::Justification::centredLeft);
 }
 
 }  // namespace audio

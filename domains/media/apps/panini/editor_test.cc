@@ -15,6 +15,7 @@
 
 #include "domains/media/apps/panini/scene.h"
 #include "domains/media/libs/audio/ui/brand.h"
+#include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/editor.h"
 
 namespace panini {
@@ -126,21 +127,21 @@ TEST_F(SceneTest, TheCurveIsWhatTheFiltersDo) {
   }
 }
 
-// It is the only thing there with much colour.
+// It is the only thing there that is so dark.
 TEST_F(SceneTest, TheCurveIsDrawnWhereItIs) {
   const auto drawn = [&](float hz) {
     const auto picture = Picture(scene);
     const int x = juce::roundToInt(scene.X(hz)), y = juce::roundToInt(scene.Y(scene.CurveDb(hz)));
-    float most = 0.0f;
+    float least = 1.0f;
     for (int near = y - 1; near <= y + 1; ++near)
-      most = std::max(most, picture.getPixelAt(x, near).getSaturation());
-    return most;
+      least = std::min(least, picture.getPixelAt(x, near).getBrightness());
+    return least;
   };
-  // Clear of the slices and their bars.
+  // Clear of the points and their widths.
   for (float gain : {0.0f, 12.0f, -12.0f}) {
     Set("high_mid_gain", gain);
     for (float hz : {40.0f, 200.0f, 1500.0f, 4000.0f, 18000.0f})
-      EXPECT_GT(drawn(hz), 0.5f) << hz << " with " << gain;
+      EXPECT_LT(drawn(hz), 0.35f) << hz << " with " << gain;
   }
 }
 
@@ -207,7 +208,7 @@ TEST_F(SceneTest, ABareNumberIsInTheUnitShownWhereItFits) {
   EXPECT_NEAR(typed(400.0f, "2.5k"), 2500.0f, 1.0f);
 }
 
-TEST_F(SceneTest, EachSliceIsOnTheCurve) {
+TEST_F(SceneTest, EachPointIsOnTheCurve) {
   Set("low_mid_gain", 6.0f);
   Set("high_mid_gain", -9.0f);
   Set("high_gain", 5.0f);
@@ -222,7 +223,7 @@ TEST_F(SceneTest, EachSliceIsOnTheCurve) {
     Set(ids.freq, 20000.0f);
     Set(ids.gain, 18.0f);
   }
-  EXPECT_GE(scene.At(1).y, Scene::kSlice / 2.0f);
+  EXPECT_GE(scene.At(1).y, Scene::kPoint / 2.0f);
   EXPECT_LE(scene.At(1).x, static_cast<float>(scene.getWidth()));
   for (const auto& ids : kBands) {
     Set(ids.freq, 20.0f);
@@ -305,14 +306,14 @@ TEST_F(SceneTest, ASecondFingerOrAHostLeavesADragWhole) {
   Recorder first, second;
   Parameter("low_mid_gain").addListener(&first);
   Parameter("high_mid_gain").addListener(&second);
-  const auto slice = scene.At(1);
-  AsMouse().mouseDown(Mouse(scene, slice));
+  const auto point = scene.At(1);
+  AsMouse().mouseDown(Mouse(scene, point));
   AsMouse().mouseDown(Mouse(scene, scene.At(2)));
   AsMouse().mouseDown(Mouse(scene, {1.0f, 1.0f}));  // On nothing.
   AsMouse().mouseMove(Mouse(scene, scene.At(2)));
   AsMouse().mouseExit(Mouse(scene, {}));
   Scroll(scene.At(2), 1.0f);
-  AsMouse().mouseUp(Mouse(scene, slice));
+  AsMouse().mouseUp(Mouse(scene, point));
   Parameter("low_mid_gain").removeListener(&first);
   Parameter("high_mid_gain").removeListener(&second);
   EXPECT_EQ(first.log, "()");
@@ -350,7 +351,7 @@ TEST_F(SceneTest, TheNearestIsTheOneThatMoves) {
 
 TEST_F(SceneTest, TheHintSaysWhatTheMouseIsOver) {
   auto& hint = Find<juce::Label>("hint");
-  EXPECT_TRUE(hint.getText().startsWith("Drag a slice")) << hint.getText();
+  EXPECT_TRUE(hint.getText().startsWith("Drag a point")) << hint.getText();
   AsMouse().mouseMove(Mouse(scene, scene.At(1)));
   EXPECT_TRUE(hint.getText().startsWith("Low Mid 400 Hz")) << hint.getText();
   EXPECT_TRUE(hint.getText().contains("0.00 dB")) << hint.getText();
@@ -360,7 +361,7 @@ TEST_F(SceneTest, TheHintSaysWhatTheMouseIsOver) {
   AsMouse().mouseMove(Mouse(scene, scene.At(0)));
   EXPECT_FALSE(hint.getText().contains("dB")) << "A cut has no gain: " << hint.getText();
   AsMouse().mouseExit(Mouse(scene, {}));
-  EXPECT_TRUE(hint.getText().startsWith("Drag a slice"));
+  EXPECT_TRUE(hint.getText().startsWith("Drag a point"));
   EXPECT_FALSE(AsMouse().hitTest(juce::roundToInt(scene.X(1000.0f)), 10));
 }
 
@@ -379,41 +380,29 @@ TEST_F(SceneTest, ACutHasNoUseForItsGain) {
   }
 }
 
-TEST_F(SceneTest, EachLightsUpWhenThereIsSomethingAtItsFrequency) {
-  auto tone = Tone(2500.0f, 0.3f, 0.5f);
-  Play(tone);
-  EXPECT_GT(scene.Level(2), 0.9f);
-  EXPECT_LT(scene.Level(0), 0.1f);
-  const auto loud = Picture(scene);
-  std::vector<float> silence(4 * kRate);
-  Play(silence);
-  EXPECT_EQ(scene.Level(2), 0.0f);
-  EXPECT_FALSE(Same(loud, Picture(scene)));
-}
-
 // After the filters, so a player sees what was done to it.
 TEST_F(SceneTest, TheSpectrumIsWhatComesOut) {
   const auto level = [&] {
     auto tone = Tone(2500.0f, 0.01f, 0.5f);
     Play(tone);
-    return scene.Level(2);
+    return scene.spectrum().db()[84];  // 2.56 kHz.
   };
   const float before = level();
   Set("high_mid_gain", 12.0f);
-  EXPECT_NEAR(level(), before + 12.0f / 30.0f, 0.05f);
+  EXPECT_NEAR(level(), before + 12.0f, 0.5f);
 }
 
 TEST_F(SceneTest, OneThatIsOffLooksIt) {
-  const auto slice = [&] {
-    return Picture(scene).getClippedImage(juce::Rectangle<float>(Scene::kSlice, Scene::kSlice)
+  const auto point = [&] {
+    return Picture(scene).getClippedImage(juce::Rectangle<float>(Scene::kPoint, Scene::kPoint)
                                               .withCentre(scene.At(1))
                                               .toNearestInt());
   };
-  const auto on = slice();
+  const auto on = point();
   Set("low_mid_on", 0.0f);
-  EXPECT_FALSE(Same(on, slice()));
+  EXPECT_FALSE(Same(on, point()));
   Set("low_mid_on", 1.0f);
-  EXPECT_TRUE(Same(on, slice()));
+  EXPECT_TRUE(Same(on, point()));
 }
 
 // So that a drag shows what it does, though nobody can hear it yet.
@@ -429,17 +418,33 @@ TEST_F(SceneTest, OneThatIsOffIsWhereItWouldBe) {
   EXPECT_NEAR(scene.At(1).y, off.y, 0.01f);
 }
 
-TEST_F(SceneTest, TheBarIsAsWideAsTheBand) {
-  Set("low_freq", 20.0f);
+TEST_F(SceneTest, TheMouseShowsHowWideABandIs) {
   Set("low_mid_width", 2.0f);
-  const auto bar = [&](float hz) {
+  Set("low_mid_gain", 6.0f);
+  const auto before = Picture(scene);
+  AsMouse().mouseMove(Mouse(scene, scene.At(1)));
+  const auto over = Picture(scene);
+  // Above what the band does there, which shows too.
+  const auto changed = [&](float hz) {
     const auto at = juce::Point<float>(scene.X(hz), scene.At(1).y).roundToInt();
-    return Picture(scene).getPixelAt(at.x, at.y).getBrightness() < 0.45f;
+    return before.getPixelAt(at.x, at.y) != over.getPixelAt(at.x, at.y);
   };
-  EXPECT_TRUE(bar(400.0f / 1.9f));
-  EXPECT_TRUE(bar(400.0f * 1.9f));
-  EXPECT_FALSE(bar(400.0f / 2.2f));
-  EXPECT_FALSE(bar(400.0f * 2.2f));
+  EXPECT_TRUE(changed(400.0f / 1.9f));
+  EXPECT_TRUE(changed(400.0f * 1.9f));
+  EXPECT_FALSE(changed(400.0f / 2.2f));
+  EXPECT_FALSE(changed(400.0f * 2.2f));
+}
+
+TEST_F(SceneTest, EachBandsCardIsMarkedInItsColour) {
+  const auto picture = Picture(*editor);
+  for (size_t i = 0; i < kBands.size(); ++i) {
+    const auto at = scene.At(i) + scene.getPosition().toFloat();
+    const auto colour = picture.getPixelAt(juce::roundToInt(at.x), juce::roundToInt(at.y));
+    const auto* card = Find(kBands[i].freq).findParentComponentOfClass<audio::Section>();
+    ASSERT_NE(card, nullptr);
+    EXPECT_GT(Pixels(Picture(*const_cast<audio::Section*>(card)), card->dot), 20);
+    EXPECT_LT(std::abs(colour.getHue() - card->dot.getHue()), 0.05f) << kBands[i].name;
+  }
 }
 
 TEST_F(SceneTest, NothingIsDrawnAgainUntilSomethingMoves) {
@@ -468,16 +473,17 @@ TEST_F(SceneTest, ItRingsForAsLongAsItSays) {
   EXPECT_GT(plugin->getTailLengthSeconds(), 1.0);
 }
 
-TEST_F(SceneTest, ItsMarkIsAToastedSandwich) {
+TEST_F(SceneTest, ItsMarkIsTwoHalvesWithACurveBetween) {
   const auto mark = Picture(Find("brand"), 2.0f).getClippedImage(audio::Brand::Mark() * 2);
   const auto at = [&](float x, float y) {
     return mark.getPixelAt(juce::roundToInt(x * static_cast<float>(mark.getWidth())),
                            juce::roundToInt(y * static_cast<float>(mark.getHeight())));
   };
-  EXPECT_EQ(Pieces(mark), 1);
-  EXPECT_EQ(at(0.17f, 0.35f), Theme().ink) << "the bread";
-  EXPECT_LT(at(0.5f, 0.5f).getAlpha(), 20) << "between the slices";
-  for (float x : {0.285f, 0.505f, 0.725f}) EXPECT_EQ(at(x, 0.3f).getAlpha(), 0) << "from the press";
+  EXPECT_EQ(Pieces(mark), 2);
+  EXPECT_EQ(at(0.3f, 0.3f), Theme().ink);
+  EXPECT_EQ(at(0.58f, 0.7f), Theme().ink);
+  EXPECT_EQ(at(0.15f, 0.6f).getAlpha(), 0);
+  EXPECT_EQ(at(0.58f, 0.36f).getAlpha(), 0);
 }
 
 // For the README, and for looking at.

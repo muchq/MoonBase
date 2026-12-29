@@ -1,10 +1,9 @@
 # Panini
 
-A four-band equalizer. Each band is a slice of a filling on the curve. Drag a slice, and the
-curve goes with it.
+A four-band equalizer. Each band is a point on the curve to drag, or a row of knobs.
 
 ![A cut, a dip, a bump and a shelf, over the spectrum](docs/working.png)
-![About: click it to close the press](docs/about.png)
+![About: click it to press it](docs/about.png)
 
 **On a Mac:** [download Panini 1.0.0](https://github.com/muchq/MoonBase/releases/tag/panini-v1.0.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
@@ -74,21 +73,21 @@ That is down to −24 dB, and leaves out low cuts above 16 kHz, which have littl
 
 - **The curve is what the filters do** at the sample rate you are at, not the textbook's. A
   test plays a click through the plug-in and compares them.
-- **Drag a slice** to move its band. For a cut, up and down bends the corner. **Scroll** over
+- **Drag a point** to move its band. For a cut, up and down bends the corner. **Scroll** over
   it for the width, and **double-click** to put it back.
 - **Click the number under a knob** to type one. By itself it is in the unit shown, so `10`
   over `8.00 kHz` is 10 kHz, unless that is further than the knob goes: `500` is 500 Hz.
-- **The bar across a slice** is the band's width, and its ring is how much there is to hear
-  at its frequency. A band that is off is grey, where it would be if it were on.
+- **Each band has a colour,** on its point and its card. Under the mouse, a point shows the
+  band's width and what it does by itself. One that is off is hollow, where it would be if it
+  were on.
 - **The spectrum** is of what comes out, from both sides together. It falls by 30 dB a second.
   Pink noise is flat, except below about 150 Hz, where it rises to the left.
-- Mozzarella is Low, tomato Low Mid, basil High Mid and olive High.
 
 The output level isn't in the curve, only in the spectrum.
 
 ## Code
 
-`scene.h` is the picture and `fillings.h` the slices. The sound is
+`scene.h` is the picture. The sound is
 [`equalizer.h`](../../libs/audio/dsp/equalizer.h) and the spectrum is
 [`spectrum.h`](../../libs/audio/dsp/spectrum.h), both without any JUCE. The rest is from
 [`libs/audio`](../../libs/audio/README.md) too.

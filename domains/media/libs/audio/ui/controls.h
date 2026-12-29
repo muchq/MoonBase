@@ -270,6 +270,8 @@ class Section final : public juce::Component {
 
   // How many columns it covers.
   int span = 1;
+  // Of a dot before its title, for what is in this colour elsewhere. None if clear.
+  juce::Colour dot = {};
 
   // Puts these at the right of its title.
   void AddKeys(std::vector<std::unique_ptr<Key>> keys);

@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-#include "domains/media/apps/panini/fillings.h"
+#include "domains/media/apps/panini/colours.h"
 #include "domains/media/apps/panini/parameters.h"
 #include "domains/media/apps/panini/poster.h"
 #include "domains/media/apps/panini/scene.h"
@@ -17,10 +17,9 @@ namespace {
 using audio::look::kGrid;
 using audio::look::Theme;
 
-// Paper, iron and toast.
-const Theme kPaper = [] {
+const Theme kTheme = [] {
   Theme theme = audio::look::kDay;
-  theme.ink = juce::Colour(0xff2b2622);
+  theme.ink = kInk;
   theme.muted = juce::Colour(0xff5a524a);
   theme.track = juce::Colour(0xffd5ccbd);
   theme.blue = juce::Colour(0xff96500f);
@@ -35,11 +34,11 @@ const Theme kPaper = [] {
 
 struct Art {
   // Upright, so its right edge is the top.
-  audio::look::Backdrop backdrop{kPaper, [] {
+  audio::look::Backdrop backdrop{kTheme, [] {
                                    juce::Image paper(juce::Image::RGB, 180, 320, true);
                                    juce::Graphics g(paper);
-                                   g.setGradientFill({juce::Colour(0xffebe6dc), 180.0f, 0.0f,
-                                                      juce::Colour(0xffd6cbb9), 0.0f, 0.0f, false});
+                                   g.setGradientFill({juce::Colour(0xfff0ede7), 180.0f, 0.0f,
+                                                      juce::Colour(0xffdfd9ce), 0.0f, 0.0f, false});
                                    g.fillAll();
                                    return paper;
                                  }};
@@ -49,27 +48,28 @@ struct HoldsArt {
   const juce::SharedResourcePointer<Art> art_;
 };
 
-// Toasted, with what is in it showing.
-audio::Sketch Sandwich() {
+// Two halves, with a curve between.
+audio::Sketch Mark() {
   return [](juce::Graphics& g, juce::Rectangle<int> area) {
     const auto box = area.toFloat();
-    const auto part = [&](float x, float y, float wide, float high) {
-      return box.getProportion(juce::Rectangle<float>(x, y, wide, high));
-    };
     const float side = box.getWidth();
-    juce::Path panini;
-    panini.addRoundedRectangle(part(0.03f, 0.17f, 0.94f, 0.66f), 0.2f * side);
-    juce::Path gaps;
-    gaps.addRectangle(box);
-    for (const auto& gap : {part(0.11f, 0.47f, 0.78f, 0.05f), part(0.11f, 0.6f, 0.78f, 0.05f)})
-      gaps.addRoundedRectangle(gap, 0.02f * side);
-    for (float x : {0.24f, 0.46f, 0.68f})
-      gaps.addLineSegment({box.getRelativePoint(x, 0.37f), box.getRelativePoint(x + 0.09f, 0.23f)},
-                          0.055f * side);
-    gaps.setUsingNonZeroWinding(false);
+    juce::Path curve;
+    curve.startNewSubPath(box.getRelativePoint(-0.1f, 0.6f));
+    curve.lineTo(box.getRelativePoint(0.2f, 0.6f));
+    curve.cubicTo(box.getRelativePoint(0.44f, 0.6f), box.getRelativePoint(0.4f, 0.36f),
+                  box.getRelativePoint(0.58f, 0.36f));
+    curve.cubicTo(box.getRelativePoint(0.76f, 0.36f), box.getRelativePoint(0.72f, 0.6f),
+                  box.getRelativePoint(0.96f, 0.6f));
+    curve.lineTo(box.getRelativePoint(1.1f, 0.6f));
+    juce::Path gap;
+    juce::PathStrokeType(0.12f * side).createStrokedPath(gap, curve);
+    juce::Path around;
+    around.addRectangle(box.expanded(side));
+    around.addPath(gap);
+    around.setUsingNonZeroWinding(false);
     const juce::Graphics::ScopedSaveState saved(g);
-    g.reduceClipRegion(gaps);
-    g.fillPath(panini);
+    g.reduceClipRegion(around);
+    g.fillRoundedRectangle(box.reduced(0.04f * side), 0.24f * side);
   };
 }
 
@@ -105,10 +105,10 @@ class Editor final : private HoldsArt, public audio::Editor {
             .presets = presets,
             .backdrop = art_->backdrop,
             .window_height = 38 * kGrid,
-            .invitation = "Drag a slice to shape the sound, or click a number to type one",
+            .invitation = "Drag a point to shape the sound, or click a number to type one",
             .sources = {},
             .routes = {},
-            .mark = Sandwich(),
+            .mark = Mark(),
             .poster = AboutPoster(),
         }),
         scene_(state, recent, art_->backdrop) {
@@ -135,10 +135,12 @@ class Editor final : private HoldsArt, public audio::Editor {
       for (size_t i = 0; i < kKinds.size(); ++i) bends.push_back(Bend(&ids == &kBands[0], i));
       controls.push_back(Drop(ids.shape, audio::Dropdown::kWidth, std::move(bends)));
     }
-    return Titled(
+    auto card = Titled(
         ids.name,
         Together(std::move(controls), Knobs({ids.freq, ids.gain, ids.width}, audio::kNarrow),
                  Pick(ids.on, audio::Picker::kNumber, {audio::Words("Off"), audio::Words("On")})));
+    card->dot = kBandColours[static_cast<size_t>(&ids - kBands.data())];
+    return card;
   }
 
   Scene scene_;

@@ -53,7 +53,7 @@ flatter its quokka.
 
 ## [Panini](apps/panini/README.md)
 
-A four-band equalizer, in the same formats. Each band is a slice of a
-filling, on the curve to drag.
+A four-band equalizer, in the same formats. Each band is a point on
+the curve to drag.
 
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).

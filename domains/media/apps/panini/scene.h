@@ -3,7 +3,6 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <array>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -17,16 +16,15 @@
 
 namespace panini {
 
-// The curve of what the filters do, over the spectrum of what comes out, with a slice of a
-// filling on it for each band. The bar across a slice is the band's width, and its ring is
-// how much there is to hear at its frequency. One that is off is grey, and is where it would
-// be if it were on.
+// The curve of what the filters do, over the spectrum of what comes out, with a point on it for
+// each band. The one under the mouse shows its width, and what it does by itself. One that is
+// off is hollow, and is where it would be if it were on.
 //
 // Dragging one moves its band, and scrolling over it sets the width.
 class Scene final : public juce::Component, private juce::Timer {
  public:
   static constexpr float kMostDb = 24.0f;  // Up or down, in the picture.
-  static constexpr float kSlice = 24.0f;   // Across.
+  static constexpr float kPoint = 16.0f;   // Across.
 
   // Called with what to tell the player, and with nothing once that is over.
   std::function<void(const juce::String&)> on_hint = [](const juce::String&) {};
@@ -47,10 +45,9 @@ class Scene final : public juce::Component, private juce::Timer {
   float CurveDb(float hz) const { return curve_.Db(hz); }
   // In dB of the spectrum.
   float SpectrumY(float db) const;
-  // The middle of a band's slice.
+  // Where a band's point is.
   juce::Point<float> At(size_t band) const;
-  // How much there is to hear at a band's frequency, up to 1.
-  float Level(size_t band) const { return levels_[band]; }
+  const audio::Spectrum& spectrum() const { return spectrum_; }
 
  private:
   struct Band {
@@ -86,6 +83,7 @@ class Scene final : public juce::Component, private juce::Timer {
   void DrawSpectrum(juce::Graphics& g) const;
   void DrawScale(juce::Graphics& g) const;
   void DrawReach(juce::Graphics& g, size_t band) const;
+  void DrawWidth(juce::Graphics& g, size_t band) const;
 
   const juce::AudioProcessorValueTreeState& state_;
   const SettingsReader reader_;
@@ -100,7 +98,6 @@ class Scene final : public juce::Component, private juce::Timer {
   audio::EqualizerCurve all_on_;  // As if every band were.
   juce::Path line_;
   audio::Spectrum spectrum_;
-  std::array<float, kBands.size()> levels_{};
 
   std::optional<size_t> over_;
   std::optional<Drag> drag_;  // Nothing between drags.

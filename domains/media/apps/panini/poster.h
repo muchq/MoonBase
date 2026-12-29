@@ -5,7 +5,7 @@
 
 namespace panini {
 
-// One in layers, which a click presses together.
+// The mark, with a layer for each band. A click presses it.
 audio::Poster AboutPoster();
 
 }  // namespace panini

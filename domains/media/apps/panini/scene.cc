@@ -4,7 +4,7 @@
 #include <cmath>
 #include <utility>
 
-#include "domains/media/apps/panini/fillings.h"
+#include "domains/media/apps/panini/colours.h"
 #include "domains/media/libs/audio/ui/look.h"
 
 namespace panini {
@@ -17,10 +17,6 @@ constexpr float kFramesPerSecond = 30.0f;
 constexpr float kSide = 5.0f * kGrid;    // Past each end of the curve, for the levels.
 constexpr float kGround = 4.0f * kGrid;  // High.
 constexpr float kReach = 24.0f;          // From the middle of one, for the mouse.
-
-const juce::Colour kInk{0xff2b2622};
-const juce::Colour kIron{0xff3a3633};
-const juce::Colour kToast{0xffb0661a};
 
 audio::EqualizerSettings AllOn(audio::EqualizerSettings settings) {
   for (auto& band : settings.bands) band.on = true;
@@ -48,8 +44,7 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, const audio::Recent& rec
       curve_(settings_, sample_rate_),
       all_on_(AllOn(settings_), sample_rate_) {
   setComponentID("scene");
-  setTitle("Curve of " + juce::String(kFillings[0].name) + ", " + kFillings[1].name + ", " +
-           kFillings[2].name + " and " + kFillings[3].name);
+  setTitle("Curve");
   const auto refresh = [this](float) { Refresh(); };
   for (const auto& ids : kBands) {
     auto &freq = *state.getParameter(ids.freq), &gain = *state.getParameter(ids.gain),
@@ -93,14 +88,7 @@ void Scene::Refresh() {
 
 void Scene::timerCallback() {
   Refresh();
-  bool moved = spectrum_.Update(recent_, sample_rate_, 1.0f / kFramesPerSecond);
-  for (size_t i = 0; i < levels_.size(); ++i) {
-    const auto point = std::lround(12.0f * std::log2(settings_.bands[i].hz / kLowest));
-    const float db = spectrum_.db()[static_cast<size_t>(point)];
-    const float level = std::clamp((db + 54.0f) / 30.0f, 0.0f, 1.0f);
-    moved |= std::exchange(levels_[i], level) != level;
-  }
-  if (moved) repaint();
+  if (spectrum_.Update(recent_, sample_rate_, 1.0f / kFramesPerSecond)) repaint();
 }
 
 float Scene::X(float hz) const {
@@ -246,35 +234,33 @@ juce::Path Scene::Line() {
 }
 
 void Scene::paint(juce::Graphics& g) {
-  g.fillAll(juce::Colour(0x8cfbf8f1));
+  g.fillAll(kPaper.withAlpha(0.6f));
   DrawSpectrum(g);
   DrawScale(g);
   if (over_) DrawReach(g, *over_);
   {
     const juce::Graphics::ScopedSaveState saved(g);
     g.reduceClipRegion(getLocalBounds().withTrimmedBottom(juce::roundToInt(kGround)));
-    g.setColour(kToast);
-    g.strokePath(Line(), juce::PathStrokeType(3.0f, juce::PathStrokeType::curved));
+    g.setColour(kInk);
+    g.strokePath(Line(), juce::PathStrokeType(2.5f, juce::PathStrokeType::curved));
   }
+  if (over_) DrawWidth(g, *over_);
   for (size_t i = 0; i < bands_.size(); ++i) {
-    const auto& band = settings_.bands[i];
-    const auto at = At(i);
-    const float half = 0.5f * (X(2.0f * kLowest) - X(kLowest)) * band.octaves;
-    g.setColour(kIron.withAlpha(band.on ? 0.8f : 0.35f));
-    g.fillRoundedRectangle(juce::Rectangle<float>(2.0f * half, 3.0f).withCentre(at), 1.5f);
-    if (band.on) {
-      g.setColour(kToast.withAlpha(0.35f * levels_[i]));
-      g.fillEllipse(juce::Rectangle<float>(1.6f * kSlice, 1.6f * kSlice).withCentre(at));
-    }
-    DrawSlice(g, i, at, over_ == i ? 1.15f * kSlice : kSlice, band.on);
+    const auto point = [&](float size) {
+      return juce::Rectangle<float>(size, size).withCentre(At(i));
+    };
+    const float size = over_ == i ? 1.25f * kPoint : kPoint;
+    // Paper round it, to lift it off the curve.
+    g.setColour(kPaper);
+    g.fillEllipse(point(size + 4.0f));
+    g.setColour(kBandColours[i]);
+    settings_.bands[i].on ? g.fillEllipse(point(size)) : g.drawEllipse(point(size - 2.0f), 2.0f);
   }
   audio::look::Place(g, backdrop_.Glass(), getLocalBounds());
 }
 
-// And the plate under it.
 void Scene::DrawSpectrum(juce::Graphics& g) const {
   const auto width = static_cast<float>(getWidth()), height = static_cast<float>(getHeight());
-  const float ground = height - kGround;
   // Worn down, as the lowest notes come in steps.
   auto levels = spectrum_.db();
   for (int pass = 0; pass < 3; ++pass)
@@ -292,11 +278,11 @@ void Scene::DrawSpectrum(juce::Graphics& g) const {
   area.lineTo(top(levels.size() - 1));
   area.lineTo(width - kSide, height);
   area.closeSubPath();
-  g.setGradientFill(juce::ColourGradient::vertical(juce::Colour(0x66c99a5c), SpectrumY(0.0f),
-                                                   juce::Colour(0x40c99a5c), ground));
+  const juce::Graphics::ScopedSaveState saved(g);
+  g.reduceClipRegion(getLocalBounds().withTrimmedBottom(juce::roundToInt(kGround)));
+  g.setGradientFill(juce::ColourGradient::vertical(juce::Colour(0x48a08f78), SpectrumY(0.0f),
+                                                   juce::Colour(0x20a08f78), height - kGround));
   g.fillPath(area);
-  g.setColour(kIron);
-  g.fillRect(0.0f, ground, width, kGround);
 }
 
 void Scene::DrawScale(juce::Graphics& g) const {
@@ -304,9 +290,9 @@ void Scene::DrawScale(juce::Graphics& g) const {
   g.setFont(audio::look::Type());
   for (int db = -18; db <= 18; db += 6) {
     const float y = Y(static_cast<float>(db));
-    g.setColour(kInk.withAlpha(db == 0 ? 0.3f : 0.1f));
+    g.setColour(kInk.withAlpha(db == 0 ? 0.25f : 0.08f));
     g.fillRect(kSide, y - 0.5f, width - 2.0f * kSide, 1.0f);
-    g.setColour(kInk.withAlpha(0.85f));
+    g.setColour(kInk.withAlpha(0.75f));
     g.drawText((db > 0 ? "+" : "") + juce::String(db),
                juce::Rectangle<float>(0.0f, y - kGrid, kSide - kGrid, 2.0f * kGrid),
                juce::Justification::centredRight, false);
@@ -320,9 +306,9 @@ void Scene::DrawScale(juce::Graphics& g) const {
                                  {5000.0f, "5k"},
                                  {10000.0f, "10k"}}) {
     const float x = X(hz);
-    g.setColour(kInk.withAlpha(0.1f));
+    g.setColour(kInk.withAlpha(0.08f));
     g.fillRect(x - 0.5f, Y(kMostDb), 1.0f, height - kGround - Y(kMostDb));
-    g.setColour(juce::Colour(0xfff3eee4));
+    g.setColour(kInk.withAlpha(0.75f));
     g.drawText(
         text,
         juce::Rectangle<float>(6.0f * kGrid, 2.0f * kGrid).withCentre({x, height - kGround / 2.0f}),
@@ -339,8 +325,18 @@ void Scene::DrawReach(juce::Graphics& g, size_t band) const {
     reach.lineTo(x, Y(std::clamp(all_on_.Db(band, Hz(x)), -1.5f * kMostDb, 1.5f * kMostDb)));
   reach.lineTo(right, Y(0.0f));
   reach.closeSubPath();
-  g.setColour(kFillings[band].colour.withAlpha(0.4f));
+  g.setColour(kBandColours[band].withAlpha(0.25f));
   g.fillPath(reach);
+}
+
+// Between where a bell has half its gain. For the rest, wider is gentler.
+void Scene::DrawWidth(juce::Graphics& g, size_t band) const {
+  const auto at = At(band);
+  const float half = 0.5f * (X(2.0f * kLowest) - X(kLowest)) * settings_.bands[band].octaves;
+  g.setColour(kBandColours[band]);
+  g.fillRect(juce::Rectangle<float>(2.0f * half, 1.5f).withCentre(at));
+  for (float side : {-half, half})
+    g.fillRect(juce::Rectangle<float>(1.5f, 9.0f).withCentre(at.translated(side, 0.0f)));
 }
 
 }  // namespace panini
