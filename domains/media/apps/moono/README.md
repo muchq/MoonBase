@@ -15,8 +15,8 @@ checked in Ableton Live yet; its predecessor, Monosynth, passed. Built on JUCE 9
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
-To remove it, delete `VST3/Moono.vst3` and `Components/Moono.component` from
-`~/Library/Audio/Plug-Ins`, then restart your DAW. Your presets stay.
+To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
+`VST3/Moono.vst3` and `Components/Moono.component`, then restart your DAW. Your presets stay.
 
 To build it instead:
 

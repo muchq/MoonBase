@@ -12,8 +12,8 @@ over its head.
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
-To remove it, delete `VST3/Quokka.vst3` and `Components/Quokka.component` from
-`~/Library/Audio/Plug-Ins`, then restart your DAW. Your presets stay.
+To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
+`VST3/Quokka.vst3` and `Components/Quokka.component`, then restart your DAW. Your presets stay.
 
 To build it instead:
 

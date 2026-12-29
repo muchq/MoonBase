@@ -117,12 +117,12 @@ git -C "$WORK/real" remote add origin "$WORK/untagged"
 ln -s "$REPO/domains" "$WORK/real/domains"
 UNLINKED=$(unlinked | paste -sd' ' -)
 check "READMEs link to the version declared: $UNLINKED" [ -z "$UNLINKED" ]
-irremovable() { # released plug-ins whose README doesn't name both bundles to delete
-  local name readme
+irremovable() { # released plug-ins whose README doesn't say which two bundles to delete, and where
+  local name
   while read -r name; do
-    readme=$REPO/domains/media/apps/${name,,}/README.md
-    grep -qF "\`VST3/$name.vst3\`" "$readme" &&
-      grep -qF "\`Components/$name.component\`" "$readme" || echo "$name"
+    tr '\n' ' ' < "$REPO/domains/media/apps/${name,,}/README.md" | grep -qF \
+      "paste \`~/Library/Audio/Plug-Ins\`. Delete \`VST3/$name.vst3\` and \`Components/$name.component\`" ||
+      echo "$name"
   done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" | jq -r '.[].name')
 }
 IRREMOVABLE=$(irremovable | paste -sd' ' -)
