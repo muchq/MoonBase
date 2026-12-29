@@ -110,7 +110,7 @@ const std::vector<audio::FactorySound>& FactorySounds() {
        {{"low_mid_freq", 120.0f},
         {"low_mid_width", 1.4f},
         {"low_mid_range", -8.0f},
-        {"low_mid_threshold", -26.0f}}},
+        {"low_mid_threshold", -20.0f}}},
       {"Telephone",
        {{"low_shape", kCut24},
         {"low_freq", 400.0f},

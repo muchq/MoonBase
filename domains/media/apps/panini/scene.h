@@ -64,9 +64,11 @@ class Scene final : public juce::Component, private juce::Timer {
 
  private:
   struct Band {
-    juce::RangedAudioParameter &freq, &gain, &width;
-    juce::ParameterAttachment set_freq, set_gain, set_width;
+    juce::RangedAudioParameter &freq, &gain, &width, &range;
+    juce::ParameterAttachment set_freq, set_gain, set_width, set_range;
   };
+  static constexpr float kGone = 0.2f;  // Seconds, which is longer than between any blocks.
+
   // What was there as it began, and stays so whatever a host changes meanwhile.
   struct Drag {
     float hz;
@@ -78,7 +80,8 @@ class Scene final : public juce::Component, private juce::Timer {
   audio::EqualizerSettings Heard() const;
   // Which line its point is on.
   audio::StereoPart LineOf(size_t band) const;
-  audio::EqualizerCurve Now() const;
+  // With what each band has moved.
+  audio::EqualizerSettings Now() const;
   // Sees how far the bands have moved.
   void Follow();
   // The curve is worked out again only when something has changed.
@@ -121,10 +124,10 @@ class Scene final : public juce::Component, private juce::Timer {
   audio::EqualizerSettings settings_;
   float sample_rate_;
   std::array<float, audio::EqualizerSettings::kBands> moved_{};
-  std::uint32_t count_ = 0;  // Of what was played,
-  float since_ = 0.0f;       // and seconds without any more.
+  std::uint32_t count_;  // Of what was played,
+  float since_ = kGone;  // and seconds without any more.
   audio::EqualizerCurve curve_, rest_;
-  audio::EqualizerCurve all_on_;     // As if every band were.
+  audio::EqualizerCurve all_on_;     // As it is, if every band were.
   std::array<juce::Path, 2> lines_;  // By StereoPart.
   bool mono_ = false;
   audio::Spectrum spectrum_;

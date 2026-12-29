@@ -61,10 +61,11 @@ Each band has a frequency, a width and a switch, and up to 18 dB of gain either 
   silent there, and its point is hollow.
 - **Range** makes a bell or a shelf move with the sound: as what it works on gets loud, its gain
   goes that much further, up or down. It sets off at the **Threshold** and is there 12 dB above
-  it. A negative range tames harshness or boom only while it is there; a positive one brings out
+  it, or later for a range over 8 dB, so that a louder sound never comes out quieter. A negative range tames harshness or boom only while it is there; a positive one brings out
   hits. At 0 the band stays put.
 - A band moves for what comes in at its own frequencies, on its own channel, whatever the other
-  bands do. It is two thirds of the way after about 11 ms, and as far back after 130 ms.
+  bands do. It is two thirds of the way after about 11 ms, and as far back after 130 ms. A low and
+  narrow one takes longer, as it takes longer to hear.
 - **With every band flat and no range, what comes out is what went in,** to the last bit.
 - It adds no delay.
 - A moved control takes about 40 ms to arrive, so nothing clicks, even a narrow band at
@@ -90,7 +91,7 @@ That is down to −24 dB, and leaves out low cuts above 16 kHz, which have littl
 - **Click the number under a knob** to type one. By itself it is in the unit shown, so `10`
   over `8.00 kHz` is 10 kHz, unless that is further than the knob goes: `500` is 500 Hz.
 - **Each band has a colour,** on its point and its card. Under the mouse, a point shows what the
-  band does by itself, and a bracket for how wide a bell is. One that is off is hollow, where it
+  band does by itself just now, and a bracket for how wide a bell is. One that is off is hollow, where it
   would be if it were on.
 - **With a band on the mid or the side, there are two curves:** a solid one for the mid and a dashed
   one for the side. Each point is on its own, and those on both are on the mid's.

@@ -1,7 +1,9 @@
 #ifndef DOMAINS_MEDIA_LIBS_AUDIO_DSP_EQUALIZER_H
 #define DOMAINS_MEDIA_LIBS_AUDIO_DSP_EQUALIZER_H
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <tuple>
@@ -41,11 +43,12 @@ struct EqualizerBand {
   static constexpr float kSmooth = 1.9f;
 
   // How much further the gain of a bell or a shelf goes, up or down, as what is in the band
-  // gets loud. It sets off at the threshold, for the height of a tone, and is there kSpanDb
+  // gets loud. It sets off at the threshold, for the height of a tone, and is there SpanDb
   // over it. A cut has no gain to move.
   float range_db = 0.0f;
   float threshold_db = -24.0f;
-  static constexpr float kSpanDb = 12.0f;
+  // Long enough that a sound that gets louder never comes out quieter.
+  float SpanDb() const { return std::max(12.0f, 1.5f * std::abs(range_db)); }
 
   bool operator==(const EqualizerBand&) const = default;
 };

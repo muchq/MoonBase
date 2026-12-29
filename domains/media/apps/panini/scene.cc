@@ -52,6 +52,7 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, const audio::Recent& rec
       backdrop_(backdrop),
       settings_(Heard()),
       sample_rate_(SampleRate()),
+      count_(recent.count()),
       curve_(settings_, sample_rate_),
       rest_(curve_),
       all_on_(AllOn(settings_), sample_rate_) {
@@ -60,10 +61,16 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, const audio::Recent& rec
   const auto refresh = [this](float) { Refresh(); };
   for (const auto& ids : kBands) {
     auto &freq = *state.getParameter(ids.freq), &gain = *state.getParameter(ids.gain),
-         &width = *state.getParameter(ids.width);
-    bands_.push_back(std::unique_ptr<Band>(
-        new Band{freq, gain, width, {freq, refresh}, {gain, refresh}, {width, refresh}}));
-    for (const char* id : {ids.shape, ids.on, ids.channel, ids.range})
+         &width = *state.getParameter(ids.width), &range = *state.getParameter(ids.range);
+    bands_.push_back(std::unique_ptr<Band>(new Band{freq,
+                                                    gain,
+                                                    width,
+                                                    range,
+                                                    {freq, refresh},
+                                                    {gain, refresh},
+                                                    {width, refresh},
+                                                    {range, refresh}}));
+    for (const char* id : {ids.shape, ids.on, ids.channel})
       if (id != nullptr)
         others_.push_back(
             std::make_unique<juce::ParameterAttachment>(*state.getParameter(id), refresh));
@@ -114,20 +121,19 @@ void Scene::Refresh() {
   settings_ = settings;
   sample_rate_ = rate;
   rest_ = {settings, rate};
-  curve_ = Now();
-  all_on_ = {AllOn(settings), rate};
+  curve_ = {Now(), rate};
+  all_on_ = {AllOn(Now()), rate};
   lines_ = {};
   repaint();
 }
 
-audio::EqualizerCurve Scene::Now() const {
+audio::EqualizerSettings Scene::Now() const {
   auto settings = settings_;
   for (size_t i = 0; i < moved_.size(); ++i) settings.bands[i].gain_db += moved_[i];
-  return {settings, sample_rate_};
+  return settings;
 }
 
 void Scene::Follow() {
-  constexpr float kGone = 0.2f;  // Seconds, which is longer than between any blocks.
   constexpr float kStep = 0.1f;  // dB, which is less than shows.
   const std::uint32_t count = recent_.count();
   since_ = count == count_ ? since_ + 1.0f / kFramesPerSecond : 0.0f;
@@ -139,7 +145,8 @@ void Scene::Follow() {
   }
   if (moved == moved_) return;
   moved_ = moved;
-  curve_ = Now();
+  curve_ = {Now(), sample_rate_};
+  all_on_ = {AllOn(Now()), sample_rate_};
   lines_ = {};
   repaint();
 }
@@ -203,7 +210,11 @@ void Scene::Tell() {
   if (const auto set = reader_.Read().bands[*over_]; set.on_mid != set.on_side)
     text << (set.on_mid ? " (Mid)" : mono_ ? " (Side, silent in mono)" : " (Side)");
   text << " " << band.freq.getCurrentValueAsText();
-  if (!audio::IsCut(settings.shape)) text << dot << band.gain.getCurrentValueAsText();
+  if (!audio::IsCut(settings.shape)) {
+    text << dot << band.gain.getCurrentValueAsText();
+    if (settings.range_db != 0.0f)
+      text << ", " << band.range.getCurrentValueAsText() << " when loud";
+  }
   on_hint(text + dot + band.width.getCurrentValueAsText() + dot + "scroll for width" + dot +
           "double-click to reset");
 }
@@ -272,6 +283,7 @@ void Scene::mouseDoubleClick(const juce::MouseEvent& event) {
   reset(bands_[*band]->freq, bands_[*band]->set_freq);
   reset(bands_[*band]->gain, bands_[*band]->set_gain);
   reset(bands_[*band]->width, bands_[*band]->set_width);
+  reset(bands_[*band]->range, bands_[*band]->set_range);
 }
 
 void Scene::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) {
@@ -445,11 +457,14 @@ void Scene::DrawRange(juce::Graphics& g, size_t band) const {
   if (!settings.on || audio::IsCut(settings.shape) || settings.range_db == 0.0f) return;
   // A shelf is half way up at its frequency.
   const float far = settings.shape == audio::BandShape::kBell ? 1.0f : 0.5f;
-  const auto at = At(band);
-  const float to = std::clamp(at.y + Y(far * settings.range_db) - Y(0.0f), Y(kMostDb), Y(-kMostDb));
+  const float rest = rest_.Db(LineOf(band), settings.hz), end = rest + far * settings.range_db;
+  const auto within = [this](float db) { return Y(std::clamp(db, -kMostDb, kMostDb)); };
+  const float x = X(settings.hz);
   g.setColour(kBandColours[band]);
-  g.fillRect(juce::Rectangle<float>({at.x - 1.0f, at.y}, {at.x + 1.0f, to}));
-  g.fillRect(juce::Rectangle<float>(10.0f, 2.0f).withCentre({at.x, to}));
+  g.fillRect(juce::Rectangle<float>({x - 1.0f, within(rest)}, {x + 1.0f, within(end)}));
+  // One that goes on past the picture has no end in it.
+  if (std::abs(end) <= kMostDb)
+    g.fillRect(juce::Rectangle<float>(10.0f, 2.0f).withCentre({x, Y(end)}));
 }
 
 // Between where a bell has half its gain.

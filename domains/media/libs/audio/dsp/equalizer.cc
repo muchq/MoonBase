@@ -18,6 +18,7 @@ constexpr double kQuickest = 0.004;  // Seconds, for what is left to fall by a f
 // A move is heard two of kQuickest after this, as the filters follow it.
 constexpr double kAttack = 0.003;
 constexpr double kRelease = 0.12;
+constexpr double kHighest = 0.47;      // Of the sample rate, for a band.
 constexpr double kMovingTail = 0.15;   // Seconds until a move is over.
 constexpr double kLoudest = 10'000.0;  // Of a sample that comes in.
 const double kSixtyDb = std::log(1000.0);
@@ -181,7 +182,7 @@ double SharpnessOf(double octaves) { return 0.5 / std::sinh(std::numbers::ln2 / 
 double OctavesOf(double sharpness) { return 2.0 / std::numbers::ln2 * std::asinh(0.5 / sharpness); }
 
 EqualizerStages DesignBand(const EqualizerBand& band, float sample_rate) {
-  const double w = 2.0 * kPi * std::min(static_cast<double>(band.hz) / sample_rate, 0.47);
+  const double w = 2.0 * kPi * std::min(static_cast<double>(band.hz) / sample_rate, kHighest);
   EqualizerStages stages;
   if (IsCut(band.shape)) {
     const auto slope = static_cast<size_t>(band.slope);
@@ -250,14 +251,26 @@ void Equalizer::Mover::Reset() {
 
 void Equalizer::Mover::Tune(const EqualizerBand& band) {
   tuned_ = band;
-  pitch_ = Poles::Pitch(band.hz, sample_rate_);
+  // Up to where the filters go, and as wide as a bell is, which a plain filter isn't near the top.
+  const auto pitch = [this](double hz, double most) {
+    return std::tan(kPi * std::min(hz / sample_rate_, most));
+  };
+  const double middle = pitch(band.hz, kHighest), ratio = std::exp2(0.5 * band.octaves);
+  pitch_ = static_cast<float>(middle);
   damping_ = static_cast<float>(
-      1.0 / (band.shape == BandShape::kBell ? SharpnessOf(band.octaves) : kSmoothQ));
+      band.shape == BandShape::kBell
+          ? (pitch(band.hz * ratio, 0.49) - pitch(band.hz / ratio, 0.49)) / middle
+          : 1.0 / kSmoothQ);
 }
 
 void Equalizer::Mover::Hear(const EqualizerBand& band, const double* left, const double* right,
                             int samples) {
-  if (!CanMove(band)) return;
+  if (!CanMove(band) || (right == nullptr && !band.on_mid)) {
+    // So that what it heard before isn't heard again.
+    poles_ = {};
+    amplitude_.Reset();
+    return;
+  }
   if (band != tuned_) Tune(band);
   const auto within = [&](float in, std::array<Poles, 2>& poles) {
     for (Poles& two : poles) {
@@ -269,7 +282,6 @@ void Equalizer::Mover::Hear(const EqualizerBand& band, const double* left, const
     return in;
   };
   const bool both = right == nullptr || (band.on_mid && band.on_side);
-  if (right == nullptr && !band.on_mid) return;
   for (int i = 0; i < samples; ++i) {
     const double other = right != nullptr ? right[i] : 0.0;
     const double first = both          ? left[i]
@@ -286,7 +298,7 @@ bool Equalizer::Mover::Move(const EqualizerBand& band) {
   double to = 0.0;
   if (CanMove(band)) {
     const double over = 20.0 * std::log10(loudest_ + 1e-9) - band.threshold_db;
-    const double x = std::clamp(over / EqualizerBand::kSpanDb, 0.0, 1.0);
+    const double x = std::clamp(over / band.SpanDb(), 0.0, 1.0);
     to = band.range_db * x * x * (3.0 - 2.0 * x);
   }
   loudest_ = 0.0f;
