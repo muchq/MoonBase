@@ -91,7 +91,7 @@ audio::Sketch Spread(size_t channel) {
 class Editor final : private HoldsArt, public audio::Editor {
  public:
   Editor(juce::AudioProcessorValueTreeState& state, audio::Presets& presets,
-         const audio::Recent& recent)
+         const audio::Recent& recent, const Moves& moves)
       : audio::Editor({
             .state = state,
             .presets = presets,
@@ -103,7 +103,7 @@ class Editor final : private HoldsArt, public audio::Editor {
             .mark = Mark(),
             .poster = AboutPoster(),
         }),
-        scene_(state, recent, art_->backdrop) {
+        scene_(state, recent, moves, art_->backdrop) {
     scene_.on_hint = [this](const juce::String& text) { Hint(text); };
     scene_.on_mono = [this](bool mono) {
       for (audio::Control* channel : channels_) channel->SetUnused(mono ? "Mono" : "");
@@ -112,13 +112,22 @@ class Editor final : private HoldsArt, public audio::Editor {
     AddRow(CardFor(kBands[2]), CardFor(kBands[3]),
            Titled("Output", Knobs({kOutput}, audio::kNarrow)));
     for (const auto& ids : kBands) {
-      if (ids.shape == nullptr) continue;
-      auto& cut = *cuts_.emplace_back(std::make_unique<juce::ParameterAttachment>(
-          *state.getParameter(ids.shape), [this, &ids](float kind) {
-            const bool cuts = audio::IsCut(kKinds[static_cast<size_t>(std::lround(kind))].low);
-            KnobFor(ids.gain).SetUnused(cuts ? "Cut" : "");
-          }));
-      cut.sendInitialUpdate();
+      const auto refresh = [this, &state, &ids](float) {
+        const auto value = [&state](const char* id) {
+          return state.getParameter(id)->convertFrom0to1(state.getParameter(id)->getValue());
+        };
+        const bool cuts =
+            ids.shape != nullptr &&
+            audio::IsCut(kKinds[static_cast<size_t>(std::lround(value(ids.shape)))].low);
+        KnobFor(ids.gain).SetUnused(cuts ? "Cut" : "");
+        KnobFor(ids.range).SetUnused(cuts ? "Cut" : "");
+        KnobFor(ids.threshold).SetUnused(cuts ? "Cut" : value(ids.range) == 0.0f ? "No range" : "");
+      };
+      for (const char* id : {ids.shape, ids.range})
+        if (id != nullptr)
+          unused_.push_back(
+              std::make_unique<juce::ParameterAttachment>(*state.getParameter(id), refresh));
+      refresh(0.0f);
     }
     Finish(scene_);
   }
@@ -137,7 +146,8 @@ class Editor final : private HoldsArt, public audio::Editor {
     channels_.push_back(controls.back().get());
     auto card = Titled(
         ids.name,
-        Together(std::move(controls), Knobs({ids.freq, ids.gain, ids.width}, audio::kNarrow),
+        Together(std::move(controls),
+                 Knobs({ids.freq, ids.gain, ids.width, ids.range, ids.threshold}, audio::kNarrow),
                  Pick(ids.on, audio::Picker::kNumber, {audio::Words("Off"), audio::Words("On")})));
     card->dot = kBandColours[static_cast<size_t>(&ids - kBands.data())];
     return card;
@@ -145,15 +155,16 @@ class Editor final : private HoldsArt, public audio::Editor {
 
   Scene scene_;
   std::vector<audio::Control*> channels_;
-  std::vector<std::unique_ptr<juce::ParameterAttachment>> cuts_;
+  std::vector<std::unique_ptr<juce::ParameterAttachment>> unused_;
 };
 
 }  // namespace
 
 std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(juce::AudioProcessorValueTreeState& state,
                                                          audio::Presets& presets,
-                                                         const audio::Recent& recent) {
-  return std::make_unique<Editor>(state, presets, recent);
+                                                         const audio::Recent& recent,
+                                                         const Moves& moves) {
+  return std::make_unique<Editor>(state, presets, recent, moves);
 }
 
 }  // namespace panini

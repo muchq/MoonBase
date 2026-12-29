@@ -1,10 +1,12 @@
 # Panini
 
-## Unreleased
+## 1.1.0
 
-- Each band can work on just the middle or the sides of a stereo track. The curve splits in two
-  to show it.
-- Two presets that do: Bass in the Middle and Wide Air.
+- Each band can work on just the mid or the side of a stereo track. The curve splits in two to
+  show it.
+- Each bell or shelf can have a range, to move with how loud the sound is there. The curve moves
+  with it.
+- Presets that use them: Bass in the Middle, Wide Air, De-Ess and Tame the Boom.
 
 ## 1.0.0
 
