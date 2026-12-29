@@ -31,29 +31,32 @@ jobs:
       - run: |
           mkdir screenshots
           sips -s format png "out/MuchQ Installer.app/Contents/Resources/AppIcon.icns" --out screenshots/Icon.png
-      # What a player sees on each channel, from the real list. GitHub limits
-      # requests by address, which these runners share, so a refusal passes too.
+      # What a player sees on each channel, from the real list.
       - name: Open the app
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           swiftc domains/media/apps/installer_mac/window.swift -o out/window
           for channel in Stable Beta; do
-            open -n "out/MuchQ Installer.app" --args -channel "$(tr '[:upper:]' '[:lower:]' <<<"$channel")"
+            open -n --env GITHUB_TOKEN="$GITHUB_TOKEN" "out/MuchQ Installer.app" --args -channel "$(tr '[:upper:]' '[:lower:]' <<<"$channel")"
             for _ in {1..30}; do
               sleep 1
               text=$(out/window) || continue
-              ! grep -qE 'Moono|GitHub refused' <<<"$text" || break
+              ! grep -q Moono <<<"$text" || break
             done
             screencapture -x "screenshots/$channel.png"
             pkill -x MuchQInstaller
             echo "$text"
-            grep -qE 'Moono|GitHub refused' <<<"$text"
+            grep -q Moono <<<"$text"
             grep -qE "^AXRadioButton\|.*$channel.*\|1$" <<<"$text"
             # VoiceOver has to say which plug-in a button is for.
-            [ "$channel" = Stable ] || ! grep -q Moono <<<"$text" || grep -qE '^AXButton\|.*Install Moono' <<<"$text"
+            [ "$channel" = Stable ] || grep -qE '^AXButton\|.*Install Moono' <<<"$text"
           done
       # The real Moono, through the real buttons. Twice, since a dialog that
       # thinks it is still open doesn't open again.
       - name: Install and remove a plug-in twice
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           press() {
             for _ in {1..60}; do
@@ -66,16 +69,7 @@ jobs:
             return 1
           }
           moono=~/Library/Audio/Plug-Ins/VST3/Moono.vst3
-          open -n "out/MuchQ Installer.app" --args -channel beta
-          for _ in {1..30}; do
-            sleep 1
-            text=$(out/window) || continue
-            ! grep -qE 'Moono|GitHub refused' <<<"$text" || break
-          done
-          if grep -q 'GitHub refused' <<<"$text"; then
-            echo "::warning::GitHub refused the list, so installing and removing weren't tried"
-            exit
-          fi
+          open -n --env GITHUB_TOKEN="$GITHUB_TOKEN" "out/MuchQ Installer.app" --args -channel beta
           press "What’s new in Moono 1.0.0"
           sleep 1
           out/window | grep 'The first version: one voice'

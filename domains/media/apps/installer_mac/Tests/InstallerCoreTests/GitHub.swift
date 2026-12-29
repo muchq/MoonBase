@@ -14,6 +14,8 @@ final class GitHub: URLProtocol {
 
     static let list = URL(string: "https://github.test/releases")!
     static var answers: [URL: Answer] = [:]
+    /// Who each request said it was from, in order.
+    static var authorizations: [String?] = []
 
     static var session: URLSession {
         let configuration = URLSessionConfiguration.ephemeral
@@ -53,6 +55,7 @@ final class GitHub: URLProtocol {
     override func stopLoading() {}
 
     override func startLoading() {
+        Self.authorizations.append(request.value(forHTTPHeaderField: "Authorization"))
         let answer = Self.answers[request.url!] ?? Answer(status: 404)
         var headers = answer.headers
         headers["Content-Length"] = "\(answer.body.count)"
@@ -79,6 +82,7 @@ class MacTestCase: XCTestCase {
         root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         GitHub.answers = [:]
+        GitHub.authorizations = []
     }
 
     override func tearDownWithError() throws {
@@ -87,8 +91,10 @@ class MacTestCase: XCTestCase {
     }
 
     /// Accepts any signature unless told otherwise, since only a release has ours.
-    func installer(trust: @escaping @Sendable (URL) throws -> Void = { _ in }) -> Installer {
-        Installer(list: GitHub.list, home: home, session: GitHub.session, trust: trust)
+    func installer(
+        token: String? = nil, trust: @escaping @Sendable (URL) throws -> Void = { _ in }
+    ) -> Installer {
+        Installer(list: GitHub.list, token: token, home: home, session: GitHub.session, trust: trust)
     }
 
     static func paths(_ plugin: String) -> [String] {

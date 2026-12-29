@@ -51,6 +51,7 @@ struct Installer: Sendable {
     static let folder = "Library/Audio/Plug-Ins"
 
     private let list: URL
+    private let token: String?
     private let plugIns: URL
     private let session: URLSession
     private let trust: @Sendable (URL) throws -> Void
@@ -58,14 +59,16 @@ struct Installer: Sendable {
     init() {
         self.init(
             list: URL(string: "https://api.github.com/repos/muchq/MoonBase/releases")!,
+            token: ProcessInfo.processInfo.environment["GITHUB_TOKEN"],
             home: .homeDirectory, session: .shared)
     }
 
     init(
-        list: URL, home: URL, session: URLSession,
+        list: URL, token: String? = nil, home: URL, session: URLSession,
         trust: @escaping @Sendable (URL) throws -> Void = { try Trust.check($0) }
     ) {
         self.list = list
+        self.token = token
         self.plugIns = home.appending(path: Self.folder)
         self.session = session
         self.trust = trust
@@ -81,7 +84,9 @@ struct Installer: Sendable {
             let url = list.appending(queryItems: [
                 URLQueryItem(name: "per_page", value: "100"), URLQueryItem(name: "page", value: "\(page)"),
             ])
-            let (data, response) = try await session.data(from: url)
+            var request = URLRequest(url: url)
+            if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            let (data, response) = try await session.data(for: request)
             let answer = try accepted(response)
             found += try decoder.decode([GitHubRelease].self, from: data).compactMap(Release.init)
             guard answer.value(forHTTPHeaderField: "Link")?.contains("rel=\"next\"") == true else { break }

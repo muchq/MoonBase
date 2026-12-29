@@ -11,6 +11,7 @@ your Applications folder, and open it. To update the app itself, download it aga
 
 - **The list is GitHub Releases.** `Installer.releases()` reads it, and `plugins(from:on:)` picks what the
   stable or beta channel offers. A new plug-in needs no change here.
+  GitHub limits anonymous requests by address, so on a shared one, like CI's, set `GITHUB_TOKEN`.
 - **It installs from the released `.pkg`,** into the same folder the package uses.
 - **Nothing is replaced until the new bundles are checked:** signed by our team, notarized, and the plug-in
   and version they were offered as. The two formats are then swapped in together, or neither is.

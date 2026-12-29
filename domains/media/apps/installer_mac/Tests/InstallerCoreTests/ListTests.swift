@@ -62,6 +62,16 @@ final class ListTests: MacTestCase {
         await assertThrows(.refused(status: 403)) { _ = try await self.plugins(.stable) }
     }
 
+    func testSignsInOnlyForTheListAndOnlyWithAToken() async throws {
+        let release = try await offer("Moono", "1.0.0")
+        try GitHub.publish([GitHub.release("Moono", "1.0.0")])
+        for installer in [installer(), installer(token: "secret")] {
+            _ = try await installer.releases()
+            try await installer.install(release)
+        }
+        XCTAssertEqual(GitHub.authorizations, [nil, nil, "Bearer secret", nil])
+    }
+
     func testStableNeverOffersABeta() async throws {
         try GitHub.publish([
             GitHub.release("Moono", "1.1.0", beta: true), GitHub.release("Moono", "1.0.0"),
