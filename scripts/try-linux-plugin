@@ -74,7 +74,8 @@ apt-get install -y -qq --no-install-recommends libfontconfig1 libfreetype6 \
   libasound2 libatomic1 python3-pip xauth xvfb > /dev/null
 pip3 install -q pedalboard==0.9.26
 timeout 60 python3 /work/play.py "$bundle" || stop "makes no sound, or too much"
-timeout 300 xvfb-run -a /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
+# On the host network, plug-ins tried at once would share local X sockets.
+timeout 300 xvfb-run -a -s "-screen 0 1280x1024x24 -nolisten local" /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
   cat /tmp/log
   stop "was refused by pluginval"
 }

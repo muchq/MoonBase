@@ -165,13 +165,17 @@ DISTRO=$(grep -oE 'ubuntu:[0-9.]+' "$REPO/scripts/try-linux-plugin" | tr : ' ')
 linux_command() { # README
   awk '/^[*][*]On Linux:/ { linux = 1 } linux && /^```$/ { exit } on; linux && /^```sh$/ { on = 1 }' "$1"
 }
+INSTALLER=domains/media/apps/installer_linux/muchq-plugins
+check "the Linux installer is where players download it from" [ -f "$REPO/$INSTALLER" ]
+INSTALLER=https://raw.githubusercontent.com/muchq/MoonBase/main/$INSTALLER
+check "and its own README downloads it too" \
+  grep -qxF "wget -nv -O ~/.local/bin/muchq-plugins $INSTALLER" "$REPO/domains/media/apps/installer_linux/README.md"
 unlinuxed() { # released plug-ins whose README doesn't say how to install and remove it, and what CI tries it on
   local tag name readme
   while read -r tag name; do
     readme=$REPO/domains/media/apps/${tag%-v*}/README.md
-    [[ "$(linux_command "$readme")" == *" | python3 - install ${name,,}" ]] &&
-      [ "$(linux_command "$readme")" = "$(linux_command "$REPO/domains/media/apps/moono/README.md" |
-        sed "s/moono/${name,,}/")" ] &&
+    # -I, or Python would import a json.py from the folder the player is in.
+    [ "$(linux_command "$readme")" = "wget -nv -O - $INSTALLER | python3 -I - install ${name,,}" ] &&
       grep -qF "delete \`~/.vst3/$name.vst3\`" "$readme" &&
       grep -qF "for x86_64, from ${DISTRO^} or Debian" "$readme" &&
       grep -qF "It needs X11 or XWayland, FreeType, Fontconfig and Python," "$readme" || echo "$name"
@@ -180,11 +184,6 @@ unlinuxed() { # released plug-ins whose README doesn't say how to install and re
 }
 UNLINUXED=$(unlinuxed | paste -sd' ' -)
 check "READMEs install and remove it on Linux: $UNLINUXED" [ -z "$UNLINUXED" ]
-
-INSTALLER=$(linux_command "$REPO/domains/media/apps/moono/README.md" | grep -oE 'MoonBase/main/[^ ]+')
-check "the installer they download is here" [ -f "$REPO/${INSTALLER#*/main/}" ]
-check "and its own README downloads it too" \
-  grep -qF "https://raw.githubusercontent.com/muchq/$INSTALLER" "$REPO/domains/media/apps/installer_linux/README.md"
 
 # A workflow_run always counts as main, whichever branch set it off, so the
 # environment's branch rule can't keep another branch from the certificates.
@@ -278,6 +277,7 @@ check "saying what changed in this version alone" \
 - Drag `LFO` to a knob.' ]
 check "and then what it needs" grep -q '^For macOS 26 .* Installs the VST3 and the Audio Unit' "$CREATED.notes"
 check "on Linux too" grep -q "^For Linux .* ${DISTRO^} .*"'`Moono-1.2.0-linux-x86_64.tar.gz`' "$CREATED.notes"
+check "which has an installer" grep -qF '(https://github.com/muchq/MoonBase/tree/main/domains/media/apps/installer_linux)' "$CREATED.notes"
 check "with their checksums" \
   bash -c 'cd "$1" && shasum -a 256 -c ./*.sha256 >/dev/null' _ "$WORK/built"
 

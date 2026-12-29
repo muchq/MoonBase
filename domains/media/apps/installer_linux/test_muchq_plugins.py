@@ -7,6 +7,7 @@ import io
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -23,6 +24,8 @@ import importlib.machinery, os, pathlib, signal, sys
 script = importlib.machinery.SourceFileLoader("script", {script!r}).load_module()
 rename = pathlib.Path.rename
 def sabotaged(self, target):
+    if self.name == "old":
+        os.kill(os.getpid(), signal.SIGHUP)
     if self.name == "Moono.vst3" and self.parent.name.startswith(".muchq-"):
         {trouble}
     return rename(self, target)
@@ -47,9 +50,12 @@ def archive(name, content=b"MuchQ", extra=None):
 class GitHub(http.server.ThreadingHTTPServer):
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
-        self.releases, self.files, self.status = [], {}, 200
+        self.releases, self.files, self.status, self.raw = [], {}, 200, None
         self.url = f"http://127.0.0.1:{self.server_address[1]}"
         threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
+
+    def page(self, start, end):
+        return (json.dumps(self.releases[start:end]) if self.raw is None else self.raw).encode()
 
     def release(self, name, version, beta=False, data=None, checksum=None, linux=True):
         file = f"{name}-{version}-linux-x86_64.tar.gz"
@@ -74,7 +80,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if url.path == "/releases":
             query = {key: int(value) for key, value in urllib.parse.parse_qsl(url.query)}
             start = (query["page"] - 1) * query["per_page"]
-            status, body = github.status, json.dumps(github.releases[start:start + query["per_page"]]).encode()
+            status, body = github.status, github.page(start, start + query["per_page"])
         else:
             status, body = (200, github.files[url.path]) if url.path in github.files else (404, b"")
         self.send_response(status)
@@ -96,10 +102,10 @@ class PluginsTest(unittest.TestCase):
         self.addCleanup(self.github.server_close)
         self.addCleanup(self.github.shutdown)
 
-    def run_script(self, *args, command=None, stdin=None):
+    def run_script(self, *args, command=None, stdin=None, cwd=None, **env):
         env = {**os.environ, "HOME": str(self.home), "MUCHQ_RELEASES": f"{self.github.url}/releases",
-               "no_proxy": "127.0.0.1"}
-        return subprocess.run(command or [sys.executable, str(SCRIPT), *args], env=env, input=stdin,
+               "no_proxy": "127.0.0.1", "TMPDIR": "/dev/shm", **env}  # As where /tmp is another disk.
+        return subprocess.run(command or [sys.executable, str(SCRIPT), *args], env=env, input=stdin, cwd=cwd,
                               capture_output=True, text=True, timeout=30)
 
     def succeeds(self, *args):
@@ -144,18 +150,25 @@ class PluginsTest(unittest.TestCase):
     def test_says_when_there_is_only_a_beta(self):
         self.github.release("Moono", "1.0.0", beta=True)
         self.assertIn("--beta", self.fails("install", "moono"))
+        self.by_hand("Moono", "MuchQ by hand")
+        self.assertIn("1.0.0 is out as a beta", self.succeeds("update"))
+        self.holds("Moono", "MuchQ by hand")
 
     def test_says_when_an_installed_beta_has_a_newer_one(self):
         self.github.release("Moono", "1.0.0", beta=True)
         self.succeeds("install", "moono", "--beta")
         self.assertIn("up to date", self.succeeds("update"))
         self.github.release("Moono", "1.0.1", beta=True)
-        self.assertIn("1.0.1 is a beta. Add --beta", self.succeeds("update"))
+        self.assertIn("1.0.1 is out as a beta", self.succeeds("update"))
+        self.assertIn("1.0.0, and 1.0.1 is out as a beta", self.succeeds("list"))
+        self.github.release("Moono", "0.9.0")
+        self.assertIn("1.0.1 is out as a beta", self.succeeds("update"))
         self.holds("Moono", "MuchQ Moono 1.0.0")
 
     def test_an_unknown_name_doesnt_stop_the_others(self):
         self.github.release("Moono", "1.0.0")
-        self.assertIn("nothing", self.fails("install", "nothing", "moono"))
+        self.github.release("Trucks", "1.0.0", beta=True)
+        self.assertIn("nothing. There are: Moono, Trucks.", self.fails("install", "nothing", "moono"))
         self.holds("Moono", "MuchQ Moono 1.0.0")
 
     def test_finds_plugins_behind_a_page_of_other_apps(self):
@@ -175,7 +188,10 @@ class PluginsTest(unittest.TestCase):
 
     def test_runs_piped_into_python(self):
         self.github.release("Moono", "1.0.0")
-        result = self.run_script(command=[sys.executable, "-", "install", "moono"], stdin=SCRIPT.read_text())
+        # Beside a file that Python would import without -I.
+        (self.home / "json.py").write_text("raise SystemExit('hijacked')")
+        result = self.run_script(command=[sys.executable, "-I", "-", "install", "moono"],
+                                 stdin=SCRIPT.read_text(), cwd=self.home)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.holds("Moono", "MuchQ Moono 1.0.0")
 
@@ -195,7 +211,7 @@ class PluginsTest(unittest.TestCase):
         self.succeeds("install", "moono")
         self.github.release("Moono", "1.0.1")
         self.github.release("Trucks", "1.0.0")
-        self.assertIn("1.0.0 → 1.0.1", self.succeeds("update"))
+        self.assertIn("from 1.0.0 to 1.0.1", self.succeeds("update"))
         self.holds("Moono", "MuchQ Moono 1.0.1")
         self.assertFalse((self.folder / "Trucks.vst3").exists())
 
@@ -211,6 +227,7 @@ class PluginsTest(unittest.TestCase):
         self.github.release("Moono", "1.0.0")
         self.github.release("Moono", "1.1.0", beta=True)
         self.succeeds("install", "moono", "--beta")
+        self.assertEqual(self.succeeds("list").split(), ["Moono", "1.1.0"])
         for args in (["update"], ["install", "moono"]):
             self.succeeds(*args)
             self.holds("Moono", "MuchQ Moono 1.1.0")
@@ -225,11 +242,21 @@ class PluginsTest(unittest.TestCase):
         self.succeeds("install", "moono")
         self.assertIn("up to date", self.succeeds("update"))
 
-    def test_updates_one_unpacked_by_hand(self):
+    def test_updates_one_of_an_unknown_version(self):
         self.github.release("Moono", "1.0.0")
         self.by_hand("Moono", "MuchQ by hand")
+        self.assertIn("version unknown, and 1.0.0 is out", self.succeeds("list"))
         self.succeeds("update")
         self.holds("Moono", "MuchQ Moono 1.0.0")
+        (self.folder / "Moono.vst3/Contents/Resources/muchq-version").write_text("garbage")
+        self.assertIn("version unknown, and 1.0.0 is out", self.succeeds("list"))
+
+    def test_a_terminal_without_unicode_stops_nothing(self):
+        self.github.release("Moono", "1.0.0")
+        self.succeeds("install", "moono")
+        self.github.release("Moono", "1.0.1")
+        result = self.run_script("update", PYTHONIOENCODING="ascii")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     # What goes wrong leaves the installed one working
 
@@ -260,28 +287,39 @@ class PluginsTest(unittest.TestCase):
         self.fails("update")
         self.holds("Moono", "MuchQ old")
 
-    def test_an_interrupted_swap_puts_the_old_one_back(self):
+    def sabotage(self, trouble):
+        code = SABOTAGE.format(script=str(SCRIPT), trouble=trouble)
+        return self.fails(command=[sys.executable, "-B", "-W", "ignore", "-c", code])
+
+    def test_a_failed_swap_puts_the_old_one_back(self):
         self.by_hand("Moono", "MuchQ old")
         self.github.release("Moono", "1.0.0")
-        for trouble in ("raise OSError('No space left on device')", "os.kill(os.getpid(), signal.SIGTERM)",
-                        "os.kill(os.getpid(), signal.SIGINT)", "os.kill(os.getpid(), signal.SIGHUP)"):
-            with self.subTest(trouble):
-                code = SABOTAGE.format(script=str(SCRIPT), trouble=trouble)
-                self.fails(command=[sys.executable, "-B", "-W", "ignore", "-c", code])
-                self.holds("Moono", "MuchQ old")
+        self.sabotage("raise OSError('No space left on device')")
+        self.holds("Moono", "MuchQ old")
+
+    def test_a_swap_finishes_before_stopping(self):
+        self.github.release("Moono", "1.0.0")
+        for stop in ("SIGTERM", "SIGINT", "SIGHUP"):
+            with self.subTest(stop):
+                shutil.rmtree(self.folder, ignore_errors=True)
+                self.by_hand("Moono", "MuchQ old")
+                self.assertIn("Stopped", self.sabotage(f"os.kill(os.getpid(), signal.{stop})"))
+                self.holds("Moono", "MuchQ Moono 1.0.0")
 
     def test_another_install_that_finishes_first_is_left_whole(self):
         self.by_hand("Moono", "MuchQ old")
         self.github.release("Moono", "1.0.0")
         trouble = "os.makedirs(target); (target / 'theirs').touch()"
-        self.fails(command=[sys.executable, "-B", "-W", "ignore", "-c",
-                            SABOTAGE.format(script=str(SCRIPT), trouble=trouble)])
+        self.sabotage(trouble)
         self.assertEqual([p.name for p in self.folder.iterdir()], ["Moono.vst3"])
         self.assertEqual([p.name for p in (self.folder / "Moono.vst3").iterdir()], ["theirs"])
 
     def test_says_why_github_cant_be_read(self):
-        self.github.status = 403
-        self.assertIn("hour", self.fails("list"))
+        for self.github.status in (403, 429):
+            self.assertIn("hour", self.fails("list"))
+        self.github.status = 200
+        for self.github.raw in ('{"message": "no"}', "<html>", "[{}]"):
+            self.assertIn("can't be read", self.fails("list"))
         self.github.status = 500
         self.assertIn("500", self.fails("list"))
         self.github.shutdown()
@@ -294,7 +332,7 @@ class PluginsTest(unittest.TestCase):
         self.github.release("Trucks", "1.0.0")
         self.by_hand("Trucks", "another maker's")
         for command in ("install", "remove"):
-            self.assertIn("isn't MuchQ's", self.fails(command, "trucks"))
+            self.assertIn("doesn't look like MuchQ's", self.fails(command, "trucks"))
             self.holds("Trucks", "another maker's")
         self.succeeds("update")
         self.holds("Trucks", "another maker's")
@@ -315,6 +353,12 @@ class PluginsTest(unittest.TestCase):
         self.assertTrue(presets.exists())
         self.assertIn("isn't installed", self.fails("remove", "moono"))
 
+    def test_removes_the_one_named_exactly(self):
+        self.by_hand("Moono", "MuchQ")
+        self.by_hand("moono", "MuchQ")
+        self.succeeds("remove", "moono")
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["Moono.vst3"])
+
     def test_removes_a_link_and_not_what_it_points_to(self):
         self.by_hand("Moono", "MuchQ build")
         build = self.home / "build"
@@ -334,18 +378,20 @@ class PluginsTest(unittest.TestCase):
         self.github.release("Moono", "1.0.1")
         self.assertEqual([line.split(None, 1) for line in self.succeeds().splitlines()], [
             ["Moono", "1.0.0, and 1.0.1 is out"],
-            ["Panini", "not installed, and only a beta (1.0.0) is out"],
+            ["Panini", "not installed (1.0.0, a beta)"],
             ["Quokka", "1.0.0"],
             ["Trucks", "not installed (1.0.0)"],
         ])
         self.assertEqual(self.succeeds(), self.succeeds("list"))
-        self.assertIn("Panini    not installed (1.0.0)", self.succeeds("list", "--beta"))
+        for args in (["list", "--beta"], ["--beta"]):
+            self.assertIn("Panini    not installed (1.0.0)", self.succeeds(*args))
 
     def test_refuses_other_systems(self):
         self.github.release("Moono", "1.0.0")
-        code = SABOTAGE.format(script=str(SCRIPT), trouble="pass").replace(
-            "rename =", "import platform; platform.machine = lambda: 'aarch64'\nrename =", 1)
-        self.assertIn("x86_64", self.fails(command=[sys.executable, "-B", "-W", "ignore", "-c", code]))
+        for other in ("machine = lambda: 'aarch64'", "system = lambda: 'Darwin'"):
+            code = SABOTAGE.format(script=str(SCRIPT), trouble="pass").replace(
+                "rename =", f"import platform; platform.{other}\nrename =", 1)
+            self.assertIn("x86_64", self.fails(command=[sys.executable, "-B", "-W", "ignore", "-c", code]))
 
 
 if __name__ == "__main__":

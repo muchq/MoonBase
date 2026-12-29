@@ -15,10 +15,10 @@ To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Dele
 `VST3/Panini.vst3` and `Components/Panini.component`, then restart your DAW. Your presets stay.
 
 **On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Panini, or updates it, with
-[`muchq-plugins`](../installer_linux/README.md). Add `--beta` for a beta. Rescan in your DAW to load it.
+[`muchq-plugins`](../installer_linux/README.md). Add `--beta` at the end for a beta. Rescan in your DAW to load it.
 
 ```sh
-wget -nv -O - https://raw.githubusercontent.com/muchq/MoonBase/main/domains/media/apps/installer_linux/muchq-plugins | python3 - install panini
+wget -nv -O - https://raw.githubusercontent.com/muchq/MoonBase/main/domains/media/apps/installer_linux/muchq-plugins | python3 -I - install panini
 ```
 
 It needs X11 or XWayland, FreeType, Fontconfig and Python, which desktops already have. To remove it,

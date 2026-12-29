@@ -22,6 +22,7 @@ FOLDER = pathlib.Path.home() / ".vst3"
 # Written on installing. A bundle unpacked by hand has none, and counts as older than any release.
 VERSION = "Contents/Resources/muchq-version"
 ENDING = "-linux-x86_64.tar.gz"
+STOPS = {signal.SIGTERM, signal.SIGHUP, signal.SIGINT}
 
 
 class Refused(Exception):
@@ -48,9 +49,12 @@ def finished_releases():
     """Every finished release with a Linux file, as (name, version, release)."""
     page = 1
     while True:
-        releases = json.loads(download(f"{RELEASES}?per_page=100&page={page}"))
-        for release in releases:
-            files = {asset["name"]: asset for asset in release["assets"]}
+        try:
+            releases = json.loads(download(f"{RELEASES}?per_page=100&page={page}"))
+            listed = [(release, {asset["name"]: asset for asset in release["assets"]}) for release in releases]
+        except (ValueError, TypeError, KeyError) as error:
+            raise Refused("GitHub's list of releases can't be read. Try again later.") from error
+        for release, files in listed:
             for file in files:
                 match = re.fullmatch(r"([A-Za-z0-9]+)-(\d+\.\d+\.\d+)" + re.escape(ENDING), file)
                 if match and file + ".sha256" in files:
@@ -62,13 +66,18 @@ def finished_releases():
 
 
 def newest(beta):
-    """The newest version of each plug-in on a channel, and the names that only have a beta."""
+    """The newest version of each plug-in on a channel, and any newer beta that the channel leaves out."""
     offered, betas = {}, {}
     for name, version, release in finished_releases():
         found = betas if release["prerelease"] and not beta else offered
         if name not in found or numbers(version) > numbers(found[name][0]):
             found[name] = (version, release)
-    return offered, {name: found[0] for name, found in betas.items() if name not in offered}
+    return offered, {name: version for name, (version, _) in betas.items()
+                     if name not in offered or numbers(version) > numbers(offered[name][0])}
+
+
+def is_newer(version, than):
+    return bool(version) and (not than or numbers(version) > numbers(than))
 
 
 def is_ours(bundle):
@@ -92,13 +101,14 @@ def installed():
 
 
 def named(wanted, names):
-    return next((name for name in names if name.lower() == wanted.lower()), None)
+    names = list(names)
+    return wanted if wanted in names else next((name for name in names if name.lower() == wanted.lower()), None)
 
 
 def refuse_others(name):
     bundle = FOLDER / f"{name}.vst3"
     if os.path.lexists(bundle) and not is_ours(bundle):
-        raise Refused(f"{bundle} isn't MuchQ's, so it was left alone.")
+        raise Refused(f"{bundle} doesn't look like MuchQ's, so it was left alone. To use ours, move it first.")
 
 
 def staging():
@@ -139,6 +149,8 @@ def install(name, version, release):
             raise Refused(f"The download of {name} isn't a MuchQ plug-in, so it wasn't installed.")
         (new / VERSION).parent.mkdir(parents=True, exist_ok=True)
         (new / VERSION).write_text(version + "\n")
+        # Being stopped waits until there is a whole plug-in in place.
+        signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
         try:
             if os.path.lexists(target):
                 target.rename(old)
@@ -146,6 +158,7 @@ def install(name, version, release):
         finally:
             if os.path.lexists(old) and not os.path.lexists(target):
                 old.rename(target)
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
 
 
 def remove(wanted):
@@ -165,25 +178,23 @@ def bring_up_to_date(wanted, beta):
     here = installed()
 
     def one(wanted):
-        name = named(wanted, offered)
-        only = named(wanted, betas)
-        if not name and not only:
-            raise Refused(f"There is no plug-in called {wanted}. To see them all, use list.")
-        version, release = offered.get(name) or (betas[only], None)
-        before = here.get(name or only)
-        if before and numbers(before) >= numbers(version):
-            print(f"{name or only} {before} is up to date.")
-            return False
+        name = named(wanted, {**here, **offered, **betas})
         if not name:
-            message = f"{only} {version} is a beta. Add --beta to install it."
-            if only not in here:
-                raise Refused(message)
-            print(message)
-            return False
-        install(name, version, release)
-        print(f"{'Updated' if name in here else 'Installed'} {name} "
-              f"{f'{before} → ' if before else ''}{version}. What's new: {release['html_url']}")
-        return True
+            raise Refused(f"There is no plug-in called {wanted}. There are: {', '.join(sorted({**offered, **betas}))}.")
+        before = here.get(name)
+        version, release = offered.get(name, (None, None))
+        if is_newer(version, before):
+            install(name, version, release)
+            print(f"{'Updated' if name in here else 'Installed'} {name} "
+                  f"{f'from {before} to ' if before else ''}{version}. What's new: {release['html_url']}")
+            return True
+        message = f"{name} {before} is up to date." if before else f"{name} has no stable version yet."
+        if is_newer(betas.get(name), before):
+            message += f" {betas[name]} is out as a beta. Add --beta to get it."
+        if name not in here:
+            raise Refused(message)
+        print(message)
+        return False
 
     if wanted is None:
         wanted = list(here)
@@ -200,17 +211,19 @@ def show(beta):
     here = installed()
     names = sorted({*offered, *betas, *here})
     for name in names:
-        latest = offered.get(name, [None])[0]
+        latest, beta = offered.get(name, [None])[0], betas.get(name)
         if name in here:
             state = here[name] or "installed, version unknown"
-            if latest and (not here[name] or numbers(latest) > numbers(here[name])):
+            if is_newer(latest, here[name]):
                 state += f", and {latest} is out"
+            elif is_newer(beta, here[name]):
+                state += f", and {beta} is out as a beta"
         elif os.path.lexists(FOLDER / f"{name}.vst3"):
             state = "the one installed isn't MuchQ's"
         elif latest:
             state = f"not installed ({latest})"
         else:
-            state = f"not installed, and only a beta ({betas[name]}) is out"
+            state = f"not installed ({beta}, a beta)"
         print(f"{name:{max(map(len, names)) + 4}}{state}")
 
 
@@ -237,10 +250,10 @@ def main(arguments):
     removing = commands.add_parser("remove", help="remove plug-ins, but not their presets")
     for command in (installing, removing):
         command.add_argument("names", nargs="+", metavar="NAME")
-    options = parser.parse_args(arguments or ["list"])
+    options = parser.parse_args(["list", *arguments] if arguments in ([], ["--beta"]) else arguments)
 
-    # So that being stopped puts back what was being replaced.
-    for stop in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+    # So that being stopped cleans up.
+    for stop in STOPS:
         signal.signal(stop, lambda *_: sys.exit("Stopped."))
     try:
         if options.command == "list":

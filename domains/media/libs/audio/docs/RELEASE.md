@@ -32,8 +32,8 @@ Later versions need new ones only if the poster changes. Players see them from t
 MuchQ Installer, so raise its version too if that matters now.
 
 The package installs the VST3 and the Audio Unit in the player's own
-`~/Library/Audio/Plug-Ins`, which needs no password. The Linux file holds the VST3, for the player to
-unpack into `~/.vst3`. Nothing in it is signed.
+`~/Library/Audio/Plug-Ins`, which needs no password. The Linux file holds the VST3, for
+`muchq-plugins` to unpack into `~/.vst3`. Nothing in it is signed.
 
 ## The Mac app
 
