@@ -17,7 +17,7 @@ constexpr float kFramesPerSecond = 30.0f;
 constexpr float kFallDb = 24.0f / kFramesPerSecond;  // A frame.
 constexpr int kLongestBlock = 8;                     // Frames. 8192 samples take 6.
 constexpr int kSilence = 30;                         // Frames, before it says so.
-constexpr float kMoon = 6.0f * kGrid;                // Its width, left alone.
+constexpr float kMoon = 5.0f * kGrid;                // Its width, left alone.
 constexpr float kDusk = 0.75f * kGrid;  // How much night there is with nothing turned down.
 
 float ToDb(float gain) {

@@ -108,6 +108,11 @@ TEST_F(SceneTest, TheMoonSitsWhereTheSoundIsOnTheCurve) {
   EXPECT_NEAR(scene.At(-18.0f).y, scene.Height(-18.5f), 0.1f) << "In the middle of the knee";
 }
 
+TEST_F(SceneTest, TheMoonKeepsOffTheNumbers) {
+  Play(20, -100.0f);
+  EXPECT_GE(scene.Moon().getX(), scene.History().getRight() + 3.5f * audio::look::kGrid);
+}
+
 TEST_F(SceneTest, TheHarderItSqueezesTheFlatterTheMoon) {
   Play(20, -30.0f);
   float before = Shape();
