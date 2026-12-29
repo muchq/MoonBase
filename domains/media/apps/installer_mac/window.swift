@@ -1,5 +1,5 @@
 // Prints what is in the app's window, a line for each element: role|title|description|value.
-// Given a label, presses the button that has it instead, or fails if none can be pressed.
+// Given a label, presses the button that has it instead, or fails if there is none enabled.
 // In Swift because AppleScript can't read SwiftUI's button labels.
 import AppKit
 import ApplicationServices
@@ -27,11 +27,11 @@ func press(_ label: String, in element: AXUIElement) -> Bool {
         ["AXTitle", "AXDescription"].contains(where: { attribute($0, of: element) as? String == label }),
         attribute("AXEnabled", of: element) as? Bool == true
     {
+        // SwiftUI can report an error for a press that worked, such as one that closes
+        // its own dialog. So whoever presses a button has to check what it did.
         let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
         if result != .success { print("Pressing \(label) returned \(result.rawValue)") }
-        // The second is for a button that takes its window away before it can answer.
-        // Whoever presses it has to check what it did.
-        return result == .success || result == .cannotComplete
+        return true
     }
     return (attribute("AXChildren", of: element) as? [AXUIElement] ?? []).contains { press(label, in: $0) }
 }
