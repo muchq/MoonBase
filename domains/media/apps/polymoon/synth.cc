@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <numbers>
 
 namespace polymoon {
 namespace {
@@ -24,6 +26,7 @@ Controls::Values Targets(const Patch& patch) {
           .first_level = patch.first_level,
           .interval = patch.interval_semitones,
           .second_level = patch.second_level,
+          .noise_level = patch.noise_level,
           .cutoff_log2 = std::log2(patch.cutoff_hz),
           .resonance = patch.resonance,
           .key_track = patch.key_track,
@@ -45,8 +48,9 @@ void Controls::Follow(const Patch& patch, float coefficient) {
   const Values to = Targets(patch);
   for (float Values::*value :
        {&Values::tune, &Values::detune, &Values::width, &Values::first_level, &Values::interval,
-        &Values::second_level, &Values::cutoff_log2, &Values::resonance, &Values::key_track,
-        &Values::drive_gain, &Values::level, &Values::spread, &Values::stereo, &Values::velocity})
+        &Values::second_level, &Values::noise_level, &Values::cutoff_log2, &Values::resonance,
+        &Values::key_track, &Values::drive_gain, &Values::level, &Values::spread, &Values::stereo,
+        &Values::velocity})
     now.*value += coefficient * (to.*value - now.*value);
   depths.Follow(patch, coefficient);
 }
@@ -55,6 +59,8 @@ void Voice::Start(int note, float velocity, float from, float place) {
   if (loudness_.idle()) {
     first_.Reset();
     second_.Reset(true);
+    // The same each time a key is struck, and another for each key of a chord.
+    noise_ = audio::Random(static_cast<std::uint32_t>(note));
     first_filter_.Reset();
     second_filter_.Reset();
     drive_.Reset();
@@ -92,7 +98,7 @@ void Voice::Drop() {
 }
 
 Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float bend_semitones,
-                  float sample_rate, float smoothing) {
+                  float sample_rate, float noise_gain, float smoothing) {
   const float loudness = loudness_.Next(Settings(patch.loudness), sample_rate);
   // In the order of kSources.
   const std::array levels{lfo, loudness,
@@ -125,11 +131,17 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
   const auto play = [&](audio::Unison& oscillator, Wave wave, float pitch) {
     return oscillator.Next(wave, increment(pitch), width, patch.unison, now.detune, smoothing);
   };
+  // Each side has noise of its own, so that Stereo widens it. The two are as loud as one.
+  const float noise_level =
+      share(now.noise_level, &Depths::noise_level) / std::numbers::sqrt2_v<float>;
+  const auto noise = [&] { return noise_level * noise_gain * noise_.Signed(); };
   const float first = filtered(
-      first_filter_, share(now.first_level, &Depths::first_level) * play(first_, patch.wave, note));
+      first_filter_,
+      share(now.first_level, &Depths::first_level) * play(first_, patch.wave, note) + noise());
   const float second =
       filtered(second_filter_, share(now.second_level, &Depths::second_level) *
-                                   play(second_, patch.second_wave, note + interval));
+                                       play(second_, patch.second_wave, note + interval) +
+                                   noise());
 
   const float softened = 1.0f - now.velocity * (1.0f - gain_.Next(velocity_, smoothing));
   const float gain =
@@ -156,6 +168,7 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
 
 void Synth::Prepare(float sample_rate) {
   sample_rate_ = sample_rate;
+  noise_gain_ = audio::WhiteGain(sample_rate);
   smoothing_ = Approach(0.02f, 0.01f, sample_rate);
   Silence();
 }
@@ -180,7 +193,8 @@ Frame Synth::Next(const Patch& patch) {
   }
   Frame mix;
   voices_.Each([&](Voice& voice) {
-    const Frame out = voice.Next(patch, controls_, lfo, bend_semitones_, sample_rate_, smoothing_);
+    const Frame out =
+        voice.Next(patch, controls_, lfo, bend_semitones_, sample_rate_, noise_gain_, smoothing_);
     mix.left += out.left;
     mix.right += out.right;
   });

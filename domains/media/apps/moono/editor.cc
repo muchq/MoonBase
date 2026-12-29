@@ -71,9 +71,10 @@ class Editor final : private HoldsArt, public audio::Editor {
     envelope.push_back(Pick(id::kRetrigger, Picker::kNumber, {Words("Off"), Words("On")}));
 
     AddRow(Titled("Oscillator", std::move(oscillator)), Titled("Sub", std::move(sub)),
-           Titled("Glide", std::move(glide)), Titled("Output", Knobs({id::kLevel})));
+           Titled("Glide", std::move(glide)), Titled("Noise", Knobs({id::kNoiseLevel})));
     AddRow(Titled("Filter", std::move(filter)),
-           Across(3, Moving(kLfo.index, Swings(id::kShape, id::kSync, id::kRate))));
+           Across(2, Moving(kLfo.index, Swings(id::kShape, id::kSync, id::kRate))),
+           Titled("Output", Knobs({id::kLevel})));
     AddRow(
         Moving(kEnvelope.index, std::move(envelope)),
         Across(3, Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,

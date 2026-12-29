@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <random>
@@ -208,6 +209,7 @@ class RetriggerTest : public SynthTest {
     patch.wave = patch.second_wave = Wave::kSaw;
     patch.interval_semitones = 0.1f;
     patch.second_level = 0.7f;
+    patch.noise_level = 0.5f;
     patch.unison = 3;
     patch.cutoff_hz = 300.0f;
     patch.resonance = 0.5f;
@@ -659,6 +661,84 @@ TEST_F(StereoTest, UnisonMakesTwoOscillatorsInTuneWide) {
   EXPECT_LT(width(), 1e-3f);
 }
 
+class NoiseTest : public SynthTest {
+ protected:
+  // With both oscillators down, and quiet enough not to distort.
+  NoiseTest() {
+    patch.first_level = patch.second_level = 0.0f;
+    patch.noise_level = 0.1f;
+    patch.level = 1.0f;
+  }
+  struct Sides {
+    float left = 0.0f, right = 0.0f, apart = 0.0f;
+  };
+  // How loud these notes are together, and how much the sides differ.
+  Sides Hear(std::initializer_list<int> notes) {
+    synth.Prepare(rate);
+    for (int note : notes) synth.NoteOn(note, 1.0f);
+    Render(patch, 0.1f);
+    Sides sides;
+    constexpr int kSamples = 48000;
+    for (int i = 0; i < kSamples; ++i) {
+      const auto [left, right] = synth.Next(patch);
+      sides.left += left * left / kSamples;
+      sides.right += right * right / kSamples;
+      sides.apart += (left - right) * (left - right) / kSamples;
+    }
+    return {std::sqrt(sides.left), std::sqrt(sides.right), std::sqrt(sides.apart)};
+  }
+
+  float rate = kRate;
+  Patch patch = plain;
+};
+
+TEST_F(NoiseTest, ItIsAsLoudAsOneOscillator) {
+  const auto noise = Hear({60});
+  patch.noise_level = 0.0f;
+  EXPECT_EQ(Hear({60}).left, 0.0f);
+  patch.wave = Wave::kSaw;
+  patch.first_level = 0.1f;
+  const auto saw = Hear({60});
+  EXPECT_NEAR(noise.left, saw.left, 0.2f * saw.left);
+  EXPECT_NEAR(noise.right, saw.right, 0.2f * saw.right);
+}
+
+TEST_F(NoiseTest, TheFilterShapesIt) {
+  const float open = Hear({60}).left;
+  patch.cutoff_hz = 500.0f;
+  EXPECT_LT(Hear({60}).left, 0.3f * open);
+}
+
+TEST_F(NoiseTest, StereoMakesItWideAndNoLouder) {
+  const auto middle = Hear({60});
+  EXPECT_GT(middle.left, 0.001f);
+  EXPECT_LT(middle.apart, 1e-6f);
+  patch.stereo = 1.0f;
+  const auto wide = Hear({60});
+  EXPECT_NEAR(wide.apart, std::hypot(wide.left, wide.right), 0.05f * wide.left);
+  EXPECT_NEAR(std::hypot(wide.left, wide.right), std::hypot(middle.left, middle.right),
+              0.05f * middle.left);
+}
+
+// The same noise twice is twice as loud, and hollow if it is a little late.
+TEST_F(NoiseTest, TheNotesOfAChordShareNone) {
+  const float one = Hear({60}).left;
+  EXPECT_GT(one, 0.001f);
+  EXPECT_NEAR(Hear({60, 61}).left, std::sqrt(2.0f) * one, 0.05f * one);
+  EXPECT_NEAR(Hear({48, 55, 64, 71}).left, 2.0f * one, 0.1f * one);
+}
+
+// A host can change the rate of one that is already playing.
+TEST_F(NoiseTest, ItIsAsLoudAtAnySampleRate) {
+  patch.cutoff_hz = 2000.0f;
+  const float usual = Hear({60}).left;
+  ASSERT_GT(usual, 0.001f);
+  for (float each : {44100.0f, 96000.0f, 192000.0f, kRate}) {
+    rate = each;
+    EXPECT_NEAR(Hear({60}).left, usual, 0.1f * usual) << rate;
+  }
+}
+
 TEST_F(SynthTest, UnisonSpreadsBothOscillators) {
   Patch patch = plain;
   patch.interval_semitones = 7.0f;
@@ -929,6 +1009,29 @@ TEST_F(SynthTest, ChangingTheFilterOrDriveDoesNotClick) {
   const float driven = step([](Patch&) {});
   from.drive_db = 0.0f;
   EXPECT_LT(step([](Patch& p) { p.drive_db = 24.0f; }), driven + 0.002f);
+}
+
+TEST_F(SynthTest, EveryKnobReachesAHeldNote) {
+  using All = std::array<float, sizeof(Controls::Values) / sizeof(float)>;
+  Controls controls, there;
+  controls.Snap(plain);
+  const auto from = std::bit_cast<All>(controls.now);
+  Patch turned;
+  turned.tune_semitones = 5.0f;
+  turned.pulse_width = 0.9f;
+  turned.detune_cents = 40.0f;
+  turned.first_level = 0.3f;
+  turned.noise_level = 0.6f;
+  turned.resonance = 0.8f;
+  turned.drive_db = 12.0f;
+  turned.stereo = 0.4f;
+  there.Snap(turned);
+  controls.Follow(turned, 1.0f);
+  const auto to = std::bit_cast<All>(there.now), now = std::bit_cast<All>(controls.now);
+  for (size_t i = 0; i < to.size(); ++i) {
+    EXPECT_NE(from[i], to[i]) << "knob " << i << " wasn't turned";
+    EXPECT_NEAR(now[i], to[i], 1e-4f) << "knob " << i;
+  }
 }
 
 TEST_F(SynthTest, TurningUpTheDriveReachesAHeldNote) {

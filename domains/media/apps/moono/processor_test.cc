@@ -103,14 +103,16 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
     ids.add(dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID());
   EXPECT_EQ(
       ids.joinIntoString(" "),
-      "wave tune unison detune width sub_shape sub_octave sub_level glide glide_mode "
+      "wave tune unison detune width sub_shape sub_octave sub_level noise_level glide "
+      "glide_mode "
       "filter_type filter_slope cutoff resonance filter_key_track filter_drive rate shape sync "
       "attack decay sustain release attack_2 decay_2 sustain_2 release_2 retrigger level "
       "lfo_tune lfo_width lfo_cutoff lfo_resonance lfo_level lfo_sub_level "
+      "lfo_noise_level "
       "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level "
-      "envelope_sub_level "
+      "envelope_sub_level envelope_noise_level "
       "envelope_2_tune envelope_2_width envelope_2_cutoff envelope_2_resonance envelope_2_level "
-      "envelope_2_sub_level");
+      "envelope_2_sub_level envelope_2_noise_level");
 }
 
 // An Audio Unit numbers its parameters in the order of their versions, so one
@@ -119,14 +121,15 @@ TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
     const bool later = id.contains("sub_") || id == "glide_mode";
-    const int version = id == "unison" || id == "detune" ? 8
-                        : id.contains("_2")              ? 7
-                        : id == "retrigger"              ? 6
-                        : id == "sync"                   ? 5
-                        : id.startsWith("filter_")       ? 4
-                        : id == "shape"                  ? 3
-                        : later                          ? 2
-                                                         : 1;
+    const int version = id.contains("noise")               ? 9
+                        : id == "unison" || id == "detune" ? 8
+                        : id.contains("_2")                ? 7
+                        : id == "retrigger"                ? 6
+                        : id == "sync"                     ? 5
+                        : id.startsWith("filter_")         ? 4
+                        : id == "shape"                    ? 3
+                        : later                            ? 2
+                                                           : 1;
     EXPECT_EQ(parameter->getVersionHint(), version) << id;
   }
 }
@@ -160,7 +163,11 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
                          "envelope_2_cutoff",
                          "envelope_2_resonance",
                          "envelope_2_level",
-                         "envelope_2_sub_level"}) {
+                         "envelope_2_sub_level",
+                         "noise_level",
+                         "lfo_noise_level",
+                         "envelope_noise_level",
+                         "envelope_2_noise_level"}) {
     auto* parameter = xml->getChildByAttribute("id", id);
     ASSERT_NE(parameter, nullptr) << id;
     xml->removeChildElement(parameter, true);
@@ -171,6 +178,9 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   EXPECT_EQ(Parameter("sub_level").getCurrentValueAsText(), "0%");
   EXPECT_EQ(Parameter("lfo_sub_level").getCurrentValueAsText(), "0%");
   EXPECT_EQ(Parameter("envelope_sub_level").getCurrentValueAsText(), "0%");
+  EXPECT_EQ(Parameter("noise_level").getCurrentValueAsText(), "0%");
+  EXPECT_EQ(Parameter("lfo_noise_level").getCurrentValueAsText(), "0%");
+  EXPECT_EQ(Parameter("envelope_noise_level").getCurrentValueAsText(), "0%");
   for (const Route& route : kRoutes)
     EXPECT_EQ(Parameter(route.ids[kSecondEnvelope.index]).getValue(), 0.5f) << route.id;
   EXPECT_EQ(Parameter("glide_mode").getCurrentValueAsText(), "Legato");
@@ -228,6 +238,7 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   set(id::kSubShape, 2);
   set(id::kSubOctave, 1);
   set(id::kSubLevel, 0.35f);
+  set(id::kNoiseLevel, 0.25f);
   set(id::kFilterType, 2);
   set(id::kFilterSlope, 1);
   set(id::kCutoff, 300);
@@ -252,7 +263,7 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   set(id::kLevel, -20);
   float depth = 0.0f;
   for (const Source& source : kSources)
-    for (const Route& route : kRoutes) set(route.ids[source.index], depth += 0.03f);
+    for (const Route& route : kRoutes) set(route.ids[source.index], depth += 0.02f);
   const Patch patch = PatchReader(state).Read();
   EXPECT_EQ(patch.wave, Wave::kTriangle);
   EXPECT_NEAR(patch.glide_s, 0.1f, 1e-3f);
@@ -260,6 +271,7 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   EXPECT_EQ(patch.sub_wave, Wave::kSine);
   EXPECT_EQ(patch.sub_octave, 2);
   EXPECT_NEAR(patch.sub_level, 0.35f, 1e-3f);
+  EXPECT_NEAR(patch.noise_level, 0.25f, 1e-3f);
   EXPECT_EQ(patch.filter_type, FilterType::kBandPass);
   EXPECT_EQ(patch.filter_slope, FilterSlope::k24);
   EXPECT_NEAR(patch.cutoff_hz, 300, 0.1f);
@@ -273,28 +285,31 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   EXPECT_NEAR(patch.lfo_hz, 4, 1e-3f);
   EXPECT_EQ(patch.lfo_shape, LfoShape::kRandom);
   EXPECT_EQ(patch.lfo_sync, 11);
-  EXPECT_NEAR(patch.lfo.tune_semitones, 0.03f, 1e-3f);
-  EXPECT_NEAR(patch.lfo.pulse_width, 0.06f, 1e-3f);
-  EXPECT_NEAR(patch.lfo.cutoff_octaves, 0.09f, 1e-3f);
-  EXPECT_NEAR(patch.lfo.resonance, 0.12f, 1e-3f);
-  EXPECT_NEAR(patch.lfo.level_db, 0.15f, 1e-3f);
-  EXPECT_NEAR(patch.lfo.sub_level, 0.18f, 1e-3f);
-  EXPECT_NEAR(patch.envelope.tune_semitones, 0.21f, 1e-3f);
-  EXPECT_NEAR(patch.envelope.pulse_width, 0.24f, 1e-3f);
-  EXPECT_NEAR(patch.envelope.cutoff_octaves, 0.27f, 1e-3f);
-  EXPECT_NEAR(patch.envelope.resonance, 0.30f, 1e-3f);
-  EXPECT_NEAR(patch.envelope.level_db, 0.33f, 1e-3f);
-  EXPECT_NEAR(patch.envelope.sub_level, 0.36f, 1e-3f);
+  EXPECT_NEAR(patch.lfo.tune_semitones, 0.02f, 1e-3f);
+  EXPECT_NEAR(patch.lfo.pulse_width, 0.04f, 1e-3f);
+  EXPECT_NEAR(patch.lfo.cutoff_octaves, 0.06f, 1e-3f);
+  EXPECT_NEAR(patch.lfo.resonance, 0.08f, 1e-3f);
+  EXPECT_NEAR(patch.lfo.level_db, 0.10f, 1e-3f);
+  EXPECT_NEAR(patch.lfo.sub_level, 0.12f, 1e-3f);
+  EXPECT_NEAR(patch.lfo.noise_level, 0.14f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.tune_semitones, 0.16f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.pulse_width, 0.18f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.cutoff_octaves, 0.20f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.resonance, 0.22f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.level_db, 0.24f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.sub_level, 0.26f, 1e-3f);
+  EXPECT_NEAR(patch.envelope.noise_level, 0.28f, 1e-3f);
   EXPECT_NEAR(patch.attack_s, 0.4f, 1e-3f);
   EXPECT_NEAR(patch.decay_s, 0.5f, 1e-3f);
   EXPECT_NEAR(patch.sustain, 0.6f, 1e-3f);
   EXPECT_NEAR(patch.release_s, 0.7f, 1e-3f);
-  EXPECT_NEAR(patch.second_envelope.tune_semitones, 0.39f, 1e-3f);
-  EXPECT_NEAR(patch.second_envelope.pulse_width, 0.42f, 1e-3f);
-  EXPECT_NEAR(patch.second_envelope.cutoff_octaves, 0.45f, 1e-3f);
-  EXPECT_NEAR(patch.second_envelope.resonance, 0.48f, 1e-3f);
-  EXPECT_NEAR(patch.second_envelope.level_db, 0.51f, 1e-3f);
-  EXPECT_NEAR(patch.second_envelope.sub_level, 0.54f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.tune_semitones, 0.30f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.pulse_width, 0.32f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.cutoff_octaves, 0.34f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.resonance, 0.36f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.level_db, 0.38f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.sub_level, 0.40f, 1e-3f);
+  EXPECT_NEAR(patch.second_envelope.noise_level, 0.42f, 1e-3f);
   EXPECT_NEAR(patch.second.attack_s, 0.8f, 1e-3f);
   EXPECT_NEAR(patch.second.decay_s, 0.9f, 1e-3f);
   EXPECT_NEAR(patch.second.sustain, 0.15f, 1e-3f);
