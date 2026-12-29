@@ -412,6 +412,20 @@ TEST(EqualizerTest, ABandOnThePartThatIsntThereLeavesTheSoundUntouched) {
   }
 }
 
+TEST(EqualizerTest, ABandTakenOffAPartForgetsWhatItHeardThere) {
+  const EqualizerBand band{.hz = 60.0f, .gain_db = 18.0f};
+  const auto side = Only(On(StereoPart::kSide, band)), mid = Only(On(StereoPart::kMid, band));
+  Equalizer equalizer;
+  equalizer.Prepare(kRate);
+  Pair loud = Opposite(Sine(24000, 60.0f, 0.5f));
+  equalizer.Process(side, loud.left.data(), loud.right.data(), 24000);
+  Pair silence{Sound(72000), Sound(72000)};
+  equalizer.Process(mid, silence.left.data(), silence.right.data(), 72000);
+  silence = {Sound(24000), Sound(24000)};
+  equalizer.Process(side, silence.left.data(), silence.right.data(), 24000);
+  EXPECT_EQ(Peak(silence.left), 0.0f);
+}
+
 TEST(EqualizerTest, MidAndSideAreEqualizedApart) {
   EqualizerSettings settings;
   settings.bands = {
