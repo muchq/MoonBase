@@ -215,6 +215,26 @@ TEST(SpectrumTest, FallsOnceNothingComesAnyMore) {
   EXPECT_EQ(watched.spectrum.db()[60], Spectrum::kFloorDb);
 }
 
+TEST(SpectrumTest, IsNoDifferentForNotBeingLookedAt) {
+  const auto recent = std::make_unique<Recent>();
+  const auto sound = Sine(1000.0f, 0.5f, 48000.0f);
+  for (int stopped : {0, 3, 30, 90}) {
+    Spectrum seen, unseen;
+    recent->Add(sound.data(), sound.data(), static_cast<int>(sound.size()));
+    seen.Update(*recent, 48000.0f, kFrame);
+    unseen.Update(*recent, 48000.0f, kFrame, false);
+    EXPECT_EQ(unseen.db(), Spectrum().db()) << "Nobody looked";
+    for (int i = 0; i < stopped; ++i) {
+      seen.Update(*recent, 48000.0f, kFrame);
+      unseen.Update(*recent, 48000.0f, kFrame, false);
+    }
+    seen.Update(*recent, 48000.0f, kFrame);
+    unseen.Update(*recent, 48000.0f, kFrame);
+    for (size_t i = 0; i < Spectrum::kPoints; ++i)
+      EXPECT_NEAR(unseen.db()[i], seen.db()[i], 0.001f) << stopped << " at " << Spectrum::Hz(i);
+  }
+}
+
 TEST(SpectrumTest, IsFiniteWhateverPlays) {
   for (float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
                     1e38f, 0.0f}) {

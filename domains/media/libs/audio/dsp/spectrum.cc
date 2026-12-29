@@ -64,7 +64,7 @@ Spectrum::Spectrum() { db_.fill(kFloorDb); }
 
 float Spectrum::Hz(size_t point) { return 20.0f * std::exp2(static_cast<float>(point) / 12.0f); }
 
-bool Spectrum::Update(const Recent& recent, float sample_rate, float seconds) {
+bool Spectrum::Update(const Recent& recent, float sample_rate, float seconds, bool looking) {
   const std::uint32_t count = recent.count();
   const float waited = since_;
   since_ = count == count_ ? since_ + seconds : 0.0f;
@@ -75,7 +75,10 @@ bool Spectrum::Update(const Recent& recent, float sample_rate, float seconds) {
                                          : seconds;
   const auto before = db_;
   for (float& db : db_) db = std::max(kFloorDb, db - kFallDb * falling);
-  if (since_ > 0.0f) return db_ != before;
+  unseen_ |= since_ == 0.0f;
+  fallen_ = since_ == 0.0f ? 0.0f : fallen_ + kFallDb * falling;
+  if (!looking || !unseen_) return db_ != before;
+  unseen_ = false;
 
   // Near enough a sixth of a second at any rate.
   const size_t size = sample_rate <= 50'000.0f ? Recent::kSize / 4 : Recent::kSize / 2;
@@ -101,7 +104,8 @@ bool Spectrum::Update(const Recent& recent, float sample_rate, float seconds) {
       power += std::norm(sound_[static_cast<size_t>(bin)]) +
                std::norm(sound_[size - static_cast<size_t>(bin)]);
     const double full = 3.0 / 8.0 * static_cast<double>(length) * static_cast<double>(length);
-    db_[point] = std::max(db_[point], static_cast<float>(10.0 * std::log10(power / full + 1e-12)));
+    db_[point] =
+        std::max(db_[point], static_cast<float>(10.0 * std::log10(power / full + 1e-12)) - fallen_);
   }
   return db_ != before;
 }

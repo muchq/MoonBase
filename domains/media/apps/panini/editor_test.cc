@@ -406,16 +406,22 @@ TEST_F(SceneTest, TheSpectrumWaitsWhileHidden) {
   constexpr size_t kLow = 48, kHigh = 84;  // 320 Hz and 2.56 kHz.
   auto low = Tone(320.0f, 0.5f, 0.3f), high = Tone(2560.0f, 0.5f, 3.0f);
   Play(low);
-  const auto shown = scene.spectrum().db();
-  EXPECT_GT(shown[kLow], -20.0f);
+  EXPECT_GT(scene.spectrum().db()[kLow], -20.0f);
   scene.setVisible(false);
   Play(high);
-  EXPECT_EQ(scene.spectrum().db(), shown);
+  EXPECT_LT(scene.spectrum().db()[kHigh], -40.0f);
   // Back to what there is now, with nothing left of what there was.
   scene.setVisible(true);
   scene.timerCallback();
   EXPECT_LT(scene.spectrum().db()[kLow], -60.0f);
   EXPECT_GT(scene.spectrum().db()[kHigh], -20.0f);
+  // Or with nothing at all, if a host has long stopped.
+  scene.setVisible(false);
+  Play(low);
+  for (int i = 0; i < 90; ++i) scene.timerCallback();
+  scene.setVisible(true);
+  scene.timerCallback();
+  for (float db : scene.spectrum().db()) EXPECT_EQ(db, audio::Spectrum::kFloorDb);
 }
 
 // After the filters, so a player sees what was done to it.
