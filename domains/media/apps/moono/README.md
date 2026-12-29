@@ -104,7 +104,7 @@ too. Envelope 2 starts unrouted. Drag it onto Cutoff to pluck the filter while t
 holds, as in Tech Bass. Every control and depth is a host parameter, so it can be automated.
 
 - **Velocity** is how hard the key is struck. On Cutoff it gives a line accents, as in Accent Bass.
-  It always sets the loudness too.
+  It always sets the loudness too. A held note you go back to keeps the last key's velocity.
 - **Mod Wheel** moves the note that plays, and stays put between notes. In most of the basses it
   already opens the filter. At rest it does nothing.
 

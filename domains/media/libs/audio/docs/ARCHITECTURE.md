@@ -31,7 +31,7 @@ flowchart TB
     presets["Presets<br/>files and projects"]
   end
   midi --> instrument
-  instrument -->|"notes, bend, song"| engine
+  instrument -->|"notes, bend, wheel, song"| engine
   engine --> speakers
   automation --> parameters
   controls <--> parameters
@@ -137,6 +137,18 @@ Dragging a source onto a knob is the same again: each route's depth is a paramet
 6. The synth's page and README: they say what can be routed.
 
 The parameters, their reading, the marks beside the knob and the dice's use of it all come from the row.
+
+**A new source**, such as aftertouch. A knob has room for five marks, and Moono and Polymoon use them
+all, so a sixth there needs another way to show them first.
+
+1. `patch.h`: a `Source` with a new version, its place in `kSources`, its own `Depths` in `Patch`, and
+   an ID and a starting depth in each row of `kRoutes`.
+2. The engine: its level in what `moved` adds up, smoothed if a jump would click. If it comes from
+   MIDI, [`instrument.cc`](../plugin/instrument.cc) passes it on, as with `Wheel`.
+3. [`controls.cc`](../ui/controls.cc): a mark of its own. [`space.cc`](../ui/space.cc): a colour.
+4. `editor.cc`: a handle to drag.
+5. `chances.cc`: whether the dice may use it.
+6. Tests and pages: as for a route.
 
 **A new control:**
 

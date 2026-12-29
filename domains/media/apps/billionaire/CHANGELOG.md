@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Click the number under a knob to type a value.
+- A host's "reset all controllers" puts the pitch wheel back.
 
 ## 1.0.1
 
