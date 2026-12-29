@@ -12,6 +12,8 @@
 # invisible to every undeclared job. So every workflow declares its shell,
 # once, at the top, and this refuses one that does not.
 #
+# It also refuses a Bazel disk cache name that begins another (#2086).
+#
 # Pinned binaries, fetched once per machine into a cache and verified on
 # every run, so the local run and the CI run lint with the same versions.
 set -euo pipefail
@@ -95,31 +97,24 @@ done
 
 # setup-bazel falls back to the newest cache whose key starts with
 # "<disk-cache>-", so a name that begins another restores that one's cache:
-# gigabytes of another configuration's output. Any workflow can restore
-# main's caches, so names are compared across all of them. github.workflow
-# is resolved; any other expression is compared as written.
+# gigabytes of another configuration's output. Workflows share main's caches,
+# so names are compared across every file given. The file's path stands in for
+# github.workflow; any other expression is compared as written.
 awk '
-  function scalar(s) {
-    sub(/^[^:]*:[[:space:]]*/, "", s)
-    if (s ~ /^["\047]/) {
-      q = substr(s, 1, 1)
-      s = substr(s, 2)
-      return substr(s, 1, index(s, q) - 1)
-    }
-    sub(/[[:space:]]+#.*/, "", s)
-    sub(/[[:space:]]+$/, "", s)
-    return s
+  /^ +disk-cache:/ {
+    sub(/^ +disk-cache: */, "")
+    sub(/ +#.*/, "")
+    gsub(/["\047\r]/, "")
+    file[++n] = FILENAME
+    name[n] = $0
+    gsub(/\$\{\{ *github\.workflow *\}\}/, FILENAME)
+    key[n] = $0 "-"
   }
-  /^name:/ { workflow[FILENAME] = scalar($0) }
-  /^ +disk-cache:/ { n++; cache[n] = scalar($0); file[n] = FILENAME }
   END {
     for (i = 1; i <= n; i++)
-      while (match(cache[i], /\$\{\{ *github\.workflow *\}\}/))
-        cache[i] = substr(cache[i], 1, RSTART - 1) workflow[file[i]] substr(cache[i], RSTART + RLENGTH)
-    for (i = 1; i <= n; i++)
       for (j = 1; j <= n; j++)
-        if (cache[i] != "false" && cache[i] != cache[j] && index(cache[j] "-", cache[i] "-") == 1) {
-          printf "%s: disk-cache \047%s\047 would also restore \047%s\047 (%s); rename it so neither begins the other\n", file[i], cache[i], cache[j], file[j]
+        if (key[i] != key[j] && index(key[j], key[i]) == 1) {
+          printf "%s: disk-cache \047%s\047 would also restore \047%s\047 from %s; rename it so neither begins the other\n", file[i], name[i], name[j], file[j]
           bad = 1
         }
     exit bad
