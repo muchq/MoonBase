@@ -351,15 +351,19 @@ cp -R "$HOME"/unpacked/*.pkg/Payload/* "$HOME/Library/Audio/Plug-Ins/"
 STUB
 stub open <<'STUB'
 echo "open $*" >> "$CALLS"
+[ -n "${APP_DIED:-}" ] || echo "${*: -1}/Contents/MacOS/MuchQInstaller" >> "$RUNNING"
 STUB
 stub sleep <<'STUB'
 exit 0
 STUB
+# RUNNING lists each process by path. -x matches its name, -f any of it.
 stub pgrep <<'STUB'
-[ "$*" = "-x MuchQInstaller" ] && [ -z "${APP_DIED:-}" ] && grep -q '^open ' "$CALLS"
+[ "$1" = -x ] && set -- -f "/$2\$"
+grep -- "$2" "$RUNNING"
 STUB
 stub pkill <<'STUB'
-[ "$*" = "-x MuchQInstaller" ]
+[ "$1" = -x ] && set -- -f "/$2\$"
+grep -q -- "$2" "$RUNNING" && sed -i.bak "\\|$2|d" "$RUNNING"
 STUB
 stub killall <<'STUB'
 exit 1
@@ -399,7 +403,7 @@ done
 chmod -R a-w "$BUNDLES"
 trap 'chmod -R u+w "$WORK"; rm -rf "$WORK"' EXIT
 
-export CALLS=$WORK/calls
+export CALLS=$WORK/calls RUNNING=$WORK/running
 package() { PATH="$STUBS:$PATH" "$PACKAGE" "$@" > "$WORK/output" 2>&1; }
 said() { grep -q -- "$1" "$WORK/output"; }
 called() { grep -q -- "$1" "$CALLS"; }
@@ -543,8 +547,13 @@ mkdir "$WORK/nothing" && tar -cf "$WORK/nothing.zip" -C "$WORK/nothing" .
 check "refuses a zip with no app" fails package verify "$WORK/nothing.zip"
 check "and says so" said "FAIL  app: present"
 : > "$CALLS"
+# Someone rehearsing on their own Mac may have it open already.
+MINE="/Applications/MuchQ Installer.app/Contents/MacOS/MuchQInstaller"
+echo "$MINE" > "$RUNNING"
 check "try opens it" package try "$ZIP"
 check "the app it unzipped" called 'open .*MuchQ Installer.app'
+check "and closes only that one" [ "$(cat "$RUNNING")" = "$MINE" ]
+echo "$MINE" > "$RUNNING"
 APP_DIED=1 check "fails when it doesn't stay open" fails package try "$ZIP"
 
 if [ "$FAILURES" -ne 0 ]; then
