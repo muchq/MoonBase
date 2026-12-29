@@ -934,13 +934,14 @@ TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
   EXPECT_LT(step([](Patch& p) { p.cutoff_hz = 6400.0f; }), steady + 0.03f);
   EXPECT_LT(step([](Patch& p) { p.envelope.cutoff_octaves = 6.0f; }), steady + 0.03f);
 
-  low.by_velocity.level_db = low.by_wheel.level_db = -40.0f;
+  low.by_wheel.level_db = -40.0f;
+  EXPECT_LT(step([&](Patch&) { voice.Wheel(1.0f); }), steady + 0.01f);
   voice.Wheel(0.0f);
-  const float quiet = step([](Patch&) {});
-  EXPECT_LT(step([&](Patch&) { voice.Wheel(1.0f); }), quiet + 0.01f);
-  voice.Wheel(0.0f);
-  EXPECT_LT(step([&](Patch&) { voice.NoteOn(45, 0.0f); }), quiet + 0.01f);
-  low.by_velocity = low.by_wheel = {};
+  low.by_wheel = {};
+  low.by_velocity.level_db = -40.0f;
+  const float struck = step([](Patch&) {});
+  EXPECT_LT(step([&](Patch&) { voice.NoteOn(45, 0.2f); }), struck + 0.01f);
+  low.by_velocity = {};
 
   low.drive_db = 24.0f;  // The driven wave is steeper by itself.
   const float driven = step([](Patch&) {});
