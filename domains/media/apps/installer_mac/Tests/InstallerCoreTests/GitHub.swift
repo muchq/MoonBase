@@ -80,7 +80,7 @@ class MacTestCase: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        try run("/bin/chmod", "-R", "u+w", root.path)
+        try execute("/bin/chmod", "-R", "u+w", root.path)
         try FileManager.default.removeItem(at: root)
     }
 
@@ -106,7 +106,7 @@ class MacTestCase: XCTestCase {
         ]
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
             .write(to: bundle.appending(path: "Contents/Info.plist"))
-        try run("/usr/bin/codesign", "--force", "--sign", "-", bundle.path)
+        try execute("/usr/bin/codesign", "--force", "--sign", "-", bundle.path)
     }
 
     /// Copied in by hand. The package puts them in the same place.
@@ -131,10 +131,10 @@ class MacTestCase: XCTestCase {
         }
         let component = work.appending(path: "\(plugin).pkg")
         let package = work.appending(path: "out.pkg")
-        try run(
+        try execute(
             "/usr/bin/pkgbuild", "--root", payload.path, "--identifier", "test.pkg", "--version", version,
             "--install-location", "/Library/Audio/Plug-Ins", component.path)
-        try run("/usr/bin/productbuild", "--package", component.path, package.path)
+        try execute("/usr/bin/productbuild", "--package", component.path, package.path)
         GitHub.answers[packageURL(plugin, version)] = GitHub.Answer(body: try Data(contentsOf: package))
         return Release(
             plugin: plugin, version: Version(version)!, isBeta: false, changes: "", package: packageURL(plugin, version))

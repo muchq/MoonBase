@@ -29,7 +29,7 @@ final class TrustTests: MacTestCase {
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
         GitHub.answers[packageURL("Moono", "1.0.0")] = GitHub.Answer(body: body)
         try GitHub.publish([GitHub.release("Moono", "1.0.0")])
-        let installer = installer(trust: Trust.check)
+        let installer = installer { try Trust.check($0) }
 
         let offered = try await installer.releases()
         try await installer.install(try XCTUnwrap(offered.first))
@@ -42,7 +42,7 @@ final class TrustTests: MacTestCase {
         let package = root.appending(path: "Moono.pkg")
         let expanded = root.appending(path: "expanded")
         try body.write(to: package)
-        try run("/usr/sbin/pkgutil", "--expand", package.path, expanded.path)
+        try execute("/usr/sbin/pkgutil", "--expand", package.path, expanded.path)
         let info = try String(contentsOf: expanded.appending(path: "Moono.pkg/PackageInfo"), encoding: .utf8)
         XCTAssertTrue(info.contains("install-location=\"/\(Installer.folder)\""), info)
 

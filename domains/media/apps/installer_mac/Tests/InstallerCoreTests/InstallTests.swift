@@ -29,7 +29,7 @@ final class InstallTests: MacTestCase {
         let release = try await offer("Moono", "1.0.0")
         try await installer().install(release)
         assertInstalled("Moono", "1.0.0")
-        try run("/usr/bin/codesign", "--verify", "--strict", plugIns.appending(path: "VST3/Moono.vst3").path)
+        try execute("/usr/bin/codesign", "--verify", "--strict", plugIns.appending(path: "VST3/Moono.vst3").path)
     }
 
     func testUpdatesOneInstalledByHand() async throws {
@@ -127,10 +127,10 @@ final class InstallTests: MacTestCase {
         try putInPlace("Moono", "1.0.0")
         let release = try await offer("Moono", "1.1.0")
         let components = plugIns.appending(path: "Components")
-        try run("/bin/chmod", "a-w", components.path)
+        try execute("/bin/chmod", "a-w", components.path)
         try await assertChangesNothing { try await self.installer().install(release) }
 
-        try run("/bin/chmod", "u+w", components.path)
+        try execute("/bin/chmod", "u+w", components.path)
         try await installer().install(release)
         assertInstalled("Moono", "1.1.0")
     }
@@ -173,7 +173,7 @@ final class InstallTests: MacTestCase {
 
     func testRemovesBothFormatsOrNeither() async throws {
         try putInPlace("Moono", "1.0.0")
-        try run("/bin/chmod", "a-w", plugIns.appending(path: "Components").path)
+        try execute("/bin/chmod", "a-w", plugIns.appending(path: "Components").path)
         try await assertChangesNothing { try self.installer().remove("Moono") }
     }
 

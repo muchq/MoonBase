@@ -24,7 +24,7 @@ struct CommandFailed: LocalizedError {
     var errorDescription: String? { "\(command) failed: \(output)" }
 }
 
-func run(_ command: String, _ arguments: String...) throws {
+func execute(_ command: String, _ arguments: String...) throws {
     let process = Process()
     let output = Pipe()
     process.executableURL = URL(filePath: command)
