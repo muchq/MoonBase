@@ -33,19 +33,21 @@ jobs:
       - name: Open the app
         run: |
           mkdir screenshots
+          swiftc domains/media/apps/installer_mac/window-text.swift -o out/window-text
           for channel in Stable Beta; do
             open -n "out/MuchQ Installer.app" --args -channel "$(tr '[:upper:]' '[:lower:]' <<<"$channel")"
             for _ in {1..30}; do
               sleep 1
-              text=$(domains/media/apps/installer_mac/window-text) || continue
+              text=$(out/window-text) || continue
               ! grep -qE 'Moono|GitHub refused' <<<"$text" || break
             done
             screencapture -x "screenshots/$channel.png"
-            swift domains/media/apps/installer_mac/probe.swift || true # TEMPORARY
             pkill -x MuchQInstaller
             echo "$text"
             grep -qE 'Moono|GitHub refused' <<<"$text"
-            grep -qE "^AXRadioButton\|.*$channel.*\|(1|true)$" <<<"$text"
+            grep -qE "^AXRadioButton\|.*$channel.*\|1$" <<<"$text"
+            # VoiceOver has to say which plug-in a button is for.
+            [ "$channel" = Stable ] || ! grep -q Moono <<<"$text" || grep -qE '^AXButton\|.*Install Moono' <<<"$text"
           done
       - uses: actions/upload-artifact@v7
         if: always()
