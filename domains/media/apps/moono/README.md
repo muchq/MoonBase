@@ -1,7 +1,7 @@
 # Moono
 
-A one-voice subtractive synth plug-in: VST3 on Linux x86_64, VST3 and Audio Unit
-on macOS 26 or later with Apple silicon. CI builds the macOS bundles,
+A one-voice subtractive synth: a VST3 and an app on Linux x86_64, and a VST3, an Audio Unit and
+an app on macOS 26 or later with Apple silicon. CI builds the macOS bundles,
 and runs `auval` on them when their build or packaging changes. Moono hasn't been
 checked in Ableton Live yet; its predecessor, Monosynth, passed. Built on JUCE 9 through
 [rules_juce](https://github.com/muchq/rules_juce).
@@ -10,6 +10,7 @@ checked in Ableton Live yet; its predecessor, Monosynth, passed. Built on JUCE 9
 ![A pulse over a square sub, with three copies in unison, a band-pass filter and a sample-and-hold LFO on pulse width, tune and cutoff](docs/routed.png)
 ![The filter type menu, open](docs/filter_type.png)
 ![About: click the moon to pluck its ring](docs/about.png)
+![The app: the same editor over a piano](docs/app.png)
 
 **On a Mac:** [download Moono 1.1.0](https://github.com/muchq/MoonBase/releases/tag/moono-v1.1.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
