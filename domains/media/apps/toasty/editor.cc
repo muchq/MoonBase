@@ -70,9 +70,10 @@ audio::Sketch SliceWithACurve() {
 // Each shape as its own curve, driven far enough to tell it from the rest.
 std::vector<audio::Sketch> Shapes() {
   std::vector<audio::Sketch> sketches;
-  for (size_t i = 0; i < audio::kShapes; ++i) {
-    const auto shape = static_cast<audio::Shape>(i);
-    const audio::OverdriveCurve curve(shape, shape == audio::Shape::kFold ? 17.0f : 8.0f, 1.0f);
+  for (size_t i = 0; i < audio::kOverdriveShapes; ++i) {
+    const auto shape = static_cast<audio::OverdriveShape>(i);
+    const audio::OverdriveCurve curve(shape, shape == audio::OverdriveShape::kFold ? 17.0f : 8.0f,
+                                      1.0f);
     sketches.push_back(
         audio::Plot([=](float along) { return 0.85f * curve.At(2.0f * along - 1.0f); }));
   }

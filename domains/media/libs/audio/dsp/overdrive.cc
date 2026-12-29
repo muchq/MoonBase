@@ -21,34 +21,21 @@ constexpr float kUsualDb = -12.0f;  // Of a sound that drive leaves as loud.
 
 // Folded by all of the drive, a high note is noise, and more of it than there is room for.
 constexpr float kFoldShare = 0.75f;
-float Push(Shape shape, float drive_db) {
-  return Gain(shape == Shape::kFold ? kFoldShare * drive_db : drive_db);
+float Push(OverdriveShape shape, float drive_db) {
+  return Gain(shape == OverdriveShape::kFold ? kFoldShare * drive_db : drive_db);
 }
 
-float Bend(float x) { return x / std::sqrt(1.0f + x * x); }
-
-float Bias(Shape shape, float height) {
-  return shape == Shape::kTube ? kLean + kLeanMore * height : 0.0f;
-}
-
-float Shaped(Shape shape, float x, float bias) {
-  switch (shape) {
-    case Shape::kTape:
-      return Bend(x);
-    case Shape::kTube:
-      return Bend(x + bias) - Bend(kLean);
-    case Shape::kClip:
-      return std::clamp(x, -1.0f, 1.0f);
-    case Shape::kFold:
-      return std::sin(x);
-  }
-  return x;
+float Bias(OverdriveShape shape, float height) {
+  return shape == OverdriveShape::kTube ? kLean + kLeanMore * height : 0.0f;
 }
 
 // The mean of each shape on the way from `a` to `b`. Taking that in place of its height at
 // `b` keeps most of what is out of range from folding back, for half a sample of delay.
 float MeanBend(float a, float b) {
   return (a + b) / (std::sqrt(1.0f + a * a) + std::sqrt(1.0f + b * b));
+}
+float MeanLean(float a, float b, float bias) {
+  return MeanBend(a + bias, b + bias) - MeanBend(kLean, kLean);
 }
 float MeanClip(float a, float b) {
   const auto [low, high] = std::minmax(a, b);
@@ -65,11 +52,25 @@ float MeanFold(float a, float b) {
   return std::sin((a + b) / 2.0f) * part;
 }
 
+float Shaped(OverdriveShape shape, float x, float bias) {
+  switch (shape) {
+    case OverdriveShape::kTape:
+      return MeanBend(x, x);
+    case OverdriveShape::kTube:
+      return MeanLean(x, x, bias);
+    case OverdriveShape::kClip:
+      return MeanClip(x, x);
+    case OverdriveShape::kFold:
+      return MeanFold(x, x);
+  }
+  return x;
+}
+
 struct Steady {
   float offset, size;  // The mean of it, and the root mean square of the rest.
 };
 // What becomes of a sine this high.
-Steady SteadyOf(Shape shape, float height) {
+Steady SteadyOf(OverdriveShape shape, float height) {
   constexpr int kPlaces = 256;
   const float bias = Bias(shape, height * 2.0f / std::numbers::pi_v<float>);
   double sum = 0.0, squares = 0.0;
@@ -88,9 +89,9 @@ class Makeup {
  public:
   Makeup() {
     const float usual = Gain(kUsualDb);
-    for (size_t s = 0; s < kShapes; ++s)
+    for (size_t s = 0; s < kOverdriveShapes; ++s)
       for (size_t i = 0; i < kSteps; ++i) {
-        const auto shape = static_cast<Shape>(s);
+        const auto shape = static_cast<OverdriveShape>(s);
         const float height = usual * Push(shape, static_cast<float>(i) / kPerDb);
         gains_[s][i] = usual / std::numbers::sqrt2_v<float> / SteadyOf(shape, height).size;
       }
@@ -104,7 +105,7 @@ class Makeup {
  private:
   static constexpr float kPerDb = 4.0f;
   static constexpr size_t kSteps = static_cast<size_t>(kMostDriveDb * kPerDb) + 1;
-  std::array<std::array<float, kSteps>, kShapes> gains_;
+  std::array<std::array<float, kSteps>, kOverdriveShapes> gains_;
 };
 const Makeup& Makeups() {
   static const Makeup kMakeup;
@@ -124,7 +125,7 @@ double Window(double at) {
 
 }  // namespace
 
-OverdriveCurve::OverdriveCurve(Shape shape, float drive_db, float peak)
+OverdriveCurve::OverdriveCurve(OverdriveShape shape, float drive_db, float peak)
     : shape_(shape),
       gain_(Push(shape, drive_db)),
       bias_(Bias(shape, gain_ * peak * 2.0f / std::numbers::pi_v<float>)),
@@ -185,18 +186,17 @@ float Overdrive::Next(Side& side, const Shares& shares, float fold) const {
   side.last = to[times_ - 1];
 
   side.height += leaning_ * (std::abs(*driven) - side.height);
-  const float bias = Bias(Shape::kTube, side.height);
+  const float bias = Bias(OverdriveShape::kTube, side.height);
   Frame shaped{};
-  const auto add = [&](Shape shape, const auto& mean) {
+  const auto add = [&](OverdriveShape shape, const auto& mean) {
     const float share = shares[static_cast<size_t>(shape)];
     if (share == 0.0f) return;
     for (size_t p = 0; p < times_; ++p) shaped[p] += share * mean(from[p], to[p]);
   };
-  add(Shape::kTape, MeanBend);
-  add(Shape::kTube,
-      [&](float a, float b) { return MeanBend(a + bias, b + bias) - MeanBend(kLean, kLean); });
-  add(Shape::kClip, MeanClip);
-  add(Shape::kFold, [&](float a, float b) { return MeanFold(fold * a, fold * b); });
+  add(OverdriveShape::kTape, MeanBend);
+  add(OverdriveShape::kTube, [&](float a, float b) { return MeanLean(a, b, bias); });
+  add(OverdriveShape::kClip, MeanClip);
+  add(OverdriveShape::kFold, [&](float a, float b) { return MeanFold(fold * a, fold * b); });
   side.shaped[now_] = side.shaped[now_ + kReach] = shaped;
 
   Frame sums{};
@@ -219,7 +219,7 @@ float Overdrive::Process(const OverdriveSettings& settings, float* left, float* 
     return shape == static_cast<size_t>(settings.shape) ? 1.0f : 0.0f;
   };
   if (fresh_) {
-    for (size_t s = 0; s < kShapes; ++s) shares_[s].Snap(share(s));
+    for (size_t s = 0; s < kOverdriveShapes; ++s) shares_[s].Snap(share(s));
     drive_db_.Snap(settings.drive_db);
     tone_hz_.Snap(settings.tone_hz);
     toned_.Snap(toned ? 1.0f : 0.0f);
@@ -228,16 +228,17 @@ float Overdrive::Process(const OverdriveSettings& settings, float* left, float* 
     on_.Snap(settings.bypassed ? 0.0f : 1.0f);
     fresh_ = false;
   }
-  // While it fades out, it stays where it was.
+  // It fades in where it is going, and out where it was.
+  if (toned && toned_.value() < 1e-3f) tone_hz_.Snap(settings.tone_hz);
   const float tone_hz = toned ? settings.tone_hz : tone_hz_.value();
 
   float peak = 0.0f;
   for (int n = 0; n < samples; ++n) {
     now_ = now_ + 1 == kReach ? 0 : now_ + 1;
     const float drive_db = drive_db_.Next(settings.drive_db, smoothing_);
-    const float gain = Gain(drive_db), fold = Push(Shape::kFold, drive_db) / gain;
+    const float gain = Gain(drive_db), fold = Push(OverdriveShape::kFold, drive_db) / gain;
     Shares shares;
-    for (size_t s = 0; s < kShapes; ++s) {
+    for (size_t s = 0; s < kOverdriveShapes; ++s) {
       if (shares_[s].Next(share(s), smoothing_) < 1e-5f) shares_[s].Snap(0.0f);
       shares[s] =
           shares_[s].value() == 0.0f ? 0.0f : shares_[s].value() * Makeups().At(s, drive_db);

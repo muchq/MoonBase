@@ -16,7 +16,7 @@ constinit const audio::Unit kTones = {
       return text.containsIgnoreCase("open") ? kOpen : audio::kHertz.parse(text);
     }};
 
-float Of(audio::Shape shape) { return static_cast<float>(shape); }
+float Of(audio::OverdriveShape shape) { return static_cast<float>(shape); }
 
 }  // namespace
 
@@ -35,24 +35,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
 }
 
 const std::vector<audio::FactorySound>& FactorySounds() {
-  using audio::Shape;
+  using audio::OverdriveShape;
   static const std::vector<audio::FactorySound> kSounds{
       {"Init", {}},
       {"Barely Toasted", {{id::kDrive, 6.0f}, {id::kTone, 14000.0f}}},
-      {"Golden Brown", {{id::kDrive, 14.0f}, {id::kShape, Of(Shape::kTube)}, {id::kTone, 9000.0f}}},
+      {"Golden Brown",
+       {{id::kDrive, 14.0f}, {id::kShape, Of(OverdriveShape::kTube)}, {id::kTone, 9000.0f}}},
       {"Buttered Bass",
        {{id::kDrive, 20.0f},
-        {id::kShape, Of(Shape::kTube)},
+        {id::kShape, Of(OverdriveShape::kTube)},
         {id::kTone, 2500.0f},
         {id::kMix, 0.6f}}},
       {"Crunchy Drums",
        {{id::kDrive, 22.0f},
-        {id::kShape, Of(Shape::kClip)},
+        {id::kShape, Of(OverdriveShape::kClip)},
         {id::kTone, 11000.0f},
         {id::kMix, 0.4f}}},
-      {"Folded Over", {{id::kDrive, 24.0f}, {id::kShape, Of(Shape::kFold)}, {id::kTone, 7000.0f}}},
+      {"Folded Over",
+       {{id::kDrive, 24.0f}, {id::kShape, Of(OverdriveShape::kFold)}, {id::kTone, 7000.0f}}},
       {"Left It In Too Long", {{id::kDrive, 30.0f}, {id::kTone, 6000.0f}}},
-      {"Smoke Alarm", {{id::kDrive, 36.0f}, {id::kShape, Of(Shape::kClip)}}},
+      {"Smoke Alarm", {{id::kDrive, 36.0f}, {id::kShape, Of(OverdriveShape::kClip)}}},
   };
   return kSounds;
 }
@@ -66,7 +68,7 @@ SettingsReader::SettingsReader(const juce::AudioProcessorValueTreeState& state)
 
 audio::OverdriveSettings SettingsReader::Read() const {
   const float tone = tone_;
-  return {.shape = static_cast<audio::Shape>(juce::roundToInt(shape_.load())),
+  return {.shape = static_cast<audio::OverdriveShape>(juce::roundToInt(shape_.load())),
           .drive_db = drive_,
           .tone_hz = tone > kNearlyOpen ? 0.0f : tone,
           .output_db = output_,

@@ -54,8 +54,8 @@ TEST_F(ToastyTest, DriveFlattensTheWaveWithoutMakingItLouder) {
 
 TEST_F(ToastyTest, EachShapeIsTheOneItSays) {
   Set(id::kDrive, 12.0f);
-  float peaks[audio::kShapes];
-  for (size_t i = 0; i < audio::kShapes; ++i) {
+  float peaks[audio::kOverdriveShapes];
+  for (size_t i = 0; i < audio::kOverdriveShapes; ++i) {
     dynamic_cast<juce::AudioParameterChoice&>(Parameter(id::kShape)) = static_cast<int>(i);
     const float quiet = Play(200.0f, 0.2f);
     peaks[i] = peak / quiet;

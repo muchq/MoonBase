@@ -19,7 +19,8 @@ namespace {
 using testing::LargestStep;
 
 constexpr double kTwoPi = 2.0 * std::numbers::pi;
-constexpr Shape kAll[] = {Shape::kTape, Shape::kTube, Shape::kClip, Shape::kFold};
+constexpr OverdriveShape kAll[] = {OverdriveShape::kTape, OverdriveShape::kTube,
+                                   OverdriveShape::kClip, OverdriveShape::kFold};
 constexpr float kRates[] = {44100.0f, 48000.0f, 96000.0f, 192000.0f};
 
 float Db(double gain) { return static_cast<float>(20.0 * std::log10(std::max(gain, 1e-12))); }
@@ -113,7 +114,7 @@ TEST_F(OverdriveTest, TapeAddsOddHarmonicsThatGrowWithTheDrive) {
 }
 
 TEST_F(OverdriveTest, TubeAddsEvenHarmonicsAsWellAtAnyDrive) {
-  settings.shape = Shape::kTube;
+  settings.shape = OverdriveShape::kTube;
   for (float drive : {0.0f, 6.0f, 12.0f, 24.0f, 36.0f}) {
     settings.drive_db = drive;
     const auto h = Harmonics(200.0f, 0.25f);
@@ -125,7 +126,7 @@ TEST_F(OverdriveTest, TubeAddsEvenHarmonicsAsWellAtAnyDrive) {
 }
 
 TEST_F(OverdriveTest, ClipLeavesASoundAloneUntilItReachesTheTop) {
-  settings.shape = Shape::kClip;
+  settings.shape = OverdriveShape::kClip;
   settings.drive_db = 12.0f;
   const auto under = Harmonics(200.0f, 0.24f);
   for (size_t i = 1; i < under.size(); ++i) EXPECT_LT(Db(under[i] / under[0]), -100.0f) << i;
@@ -135,7 +136,7 @@ TEST_F(OverdriveTest, ClipLeavesASoundAloneUntilItReachesTheTop) {
 }
 
 TEST_F(OverdriveTest, FoldMovesTheSoundUpIntoItsHarmonics) {
-  settings.shape = Shape::kFold;
+  settings.shape = OverdriveShape::kFold;
   settings.drive_db = 23.6f;  // Where the note itself all but goes.
   const auto h = Harmonics(200.0f, 0.5f);
   EXPECT_LT(h[0], 0.05 * h[2]);
@@ -151,12 +152,12 @@ TEST_F(OverdriveTest, TheHarmonicsAreThoseOfTheShape) {
       [](double x) { return std::clamp(x, -1.0, 1.0); },
       [](double x) { return std::sin(x); },
   };
-  for (Shape shape : {Shape::kTape, Shape::kClip, Shape::kFold})
+  for (OverdriveShape shape : {OverdriveShape::kTape, OverdriveShape::kClip, OverdriveShape::kFold})
     for (float rate : kRates)
       for (float drive : {12.0f, 36.0f}) {
         settings = {.shape = shape, .drive_db = drive};
         const auto h = Harmonics(800.0f, 1.0f, rate);
-        const float gain = Gain(shape == Shape::kFold ? 0.75f * drive : drive);
+        const float gain = Gain(shape == OverdriveShape::kFold ? 0.75f * drive : drive);
         const auto strength = [&](size_t harmonic) {
           constexpr int kSteps = 20000;
           double sum = 0.0;
@@ -181,8 +182,8 @@ TEST_F(OverdriveTest, AHighNoteAtFullDriveFoldsNothingBackThatCanBeHeard) {
     float hz, under_db, any_db;
   };
   for (const Case& c : {Case{4190.0f, -68.0f, -64.0f}, Case{8370.0f, -60.0f, -59.0f}})
-    for (Shape shape : kAll)
-      for (float rate : {44100.0f, 48000.0f, 96000.0f}) {
+    for (OverdriveShape shape : kAll)
+      for (float rate : kRates) {
         settings = {.shape = shape, .drive_db = 36.0f};
         const auto spectrum = Spectrum(Tone(c.hz, 1.0f, rate));
         const auto which = ::testing::Message()
@@ -199,7 +200,7 @@ TEST_F(OverdriveTest, ShapedPlainlyAHighNoteFoldsBackALot) {
 }
 
 TEST_F(OverdriveTest, NoShapeLeavesAnOffset) {
-  for (Shape shape : kAll)
+  for (OverdriveShape shape : kAll)
     for (float drive : {0.0f, 12.0f, 36.0f}) {
       settings = {.shape = shape, .drive_db = drive};
       EXPECT_NEAR(Mean(Tone(200.0f, 0.5f)), 0.0, 1e-3) << static_cast<int>(shape) << " " << drive;
@@ -258,13 +259,20 @@ TEST_F(OverdriveTest, WithNoneOfItMixedInTheSoundIsOnlyLate) {
 }
 
 TEST_F(OverdriveTest, MoreDriveIsNoLouder) {
-  for (Shape shape : kAll)
-    for (float drive = 0.0f; drive <= 36.0f; drive += 1.5f) {
-      settings = {.shape = shape, .drive_db = drive};
-      const auto in = Sine(200.0f, Gain(-12.0f), 4800, 48000.0f);
-      EXPECT_NEAR(Db(Rms(Tone(200.0f, Gain(-12.0f))) / Rms(in)), 0.0f, 0.25f)
-          << static_cast<int>(shape) << " " << drive;
-    }
+  for (OverdriveShape shape : kAll)
+    for (float hz : {200.0f, 3000.0f, 10000.0f})
+      for (float drive = 0.0f; drive <= 36.0f; drive += 1.5f) {
+        settings = {.shape = shape, .drive_db = drive};
+        const float db = Db(Rms(Tone(hz, Gain(-12.0f))) * std::numbers::sqrt2) + 12.0f;
+        const auto which = ::testing::Message()
+                           << static_cast<int>(shape) << " " << hz << " " << drive;
+        EXPECT_LT(db, 0.25f) << which;
+        // What folding makes of a high note is mostly too high to hear.
+        if (hz < 5000.0f)
+          EXPECT_GT(db, -0.25f) << which;
+        else if (shape != OverdriveShape::kFold)
+          EXPECT_GT(db, -1.0f) << which;
+      }
 }
 
 TEST_F(OverdriveTest, AnEvenlyMixedSoundIsNearlyAsLoudAtAnyDrive) {
@@ -275,7 +283,7 @@ TEST_F(OverdriveTest, AnEvenlyMixedSoundIsNearlyAsLoudAtAnyDrive) {
   for (float& s : in) s = low += 0.05f * (noise(random) - low);
   const float size = Gain(-15.0f) / static_cast<float>(Rms(in));
   for (float& s : in) s *= size;
-  for (Shape shape : kAll)
+  for (OverdriveShape shape : kAll)
     for (float drive : {0.0f, 9.0f, 18.0f, 27.0f, 36.0f}) {
       settings = {.shape = shape, .drive_db = drive};
       EXPECT_NEAR(Db(Rms(Play(in)) / Rms(in)), 0.0f, 2.0f)
@@ -284,7 +292,7 @@ TEST_F(OverdriveTest, AnEvenlyMixedSoundIsNearlyAsLoudAtAnyDrive) {
 }
 
 TEST_F(OverdriveTest, ToneTakesTheTopOffTheDrivenSoundOnly) {
-  settings = {.shape = Shape::kClip, .drive_db = 36.0f};
+  settings = {.shape = OverdriveShape::kClip, .drive_db = 36.0f};
   const auto open = Harmonics(200.0f);
   settings.tone_hz = 2000.0f;
   const auto dark = Harmonics(200.0f);
@@ -304,7 +312,7 @@ TEST_F(OverdriveTest, OutputTurnsAllOfItUpOrDown) {
 }
 
 TEST_F(OverdriveTest, SoundsTheSameAtAnySampleRate) {
-  for (Shape shape : kAll) {
+  for (OverdriveShape shape : kAll) {
     settings = {.shape = shape, .drive_db = 24.0f};
     const auto at = Harmonics(500.0f, 0.5f, 48000.0f);
     for (float rate : kRates) {
@@ -323,9 +331,9 @@ TEST_F(OverdriveTest, MovingAnythingNeverClicks) {
     return settings;
   };
   const OverdriveSettings moved[] = {
-      change([](auto& s) { s.shape = Shape::kTube; }),
-      change([](auto& s) { s.shape = Shape::kClip; }),
-      change([](auto& s) { s.shape = Shape::kFold; }),
+      change([](auto& s) { s.shape = OverdriveShape::kTube; }),
+      change([](auto& s) { s.shape = OverdriveShape::kClip; }),
+      change([](auto& s) { s.shape = OverdriveShape::kFold; }),
       change([](auto& s) { s.drive_db = 18.0f; }),
       change([](auto& s) { s.tone_hz = 500.0f; }),
       change([](auto& s) { s.output_db = 6.0f; }),
@@ -351,20 +359,45 @@ TEST_F(OverdriveTest, MovingAnythingNeverClicks) {
     }
 }
 
-TEST_F(OverdriveTest, OpeningTheToneHardlyDips) {
-  auto sound = Sine(400.0f, 0.1f, 14400, 48000.0f);
-  Overdrive overdrive;
-  overdrive.Prepare(48000.0f);
-  overdrive.Process({.tone_hz = 500.0f}, sound.data(), nullptr, 9600);
-  overdrive.Process({}, sound.data() + 9600, nullptr, 4800);
-  // Each cycle is 120 samples. Half open, the two are a little out of step.
-  const auto cycle = [&](size_t at) {
-    const auto start = sound.begin() + static_cast<std::ptrdiff_t>(at);
-    return testing::Peak({start, start + 120});
+TEST_F(OverdriveTest, OpeningOrClosingTheToneHardlyDips) {
+  struct Case {
+    float hz, tone_hz;
   };
-  const float before = cycle(9480);
-  for (size_t at = 9600; at < 14400; at += 120) EXPECT_GT(cycle(at), 0.9f * before) << at;
-  EXPECT_GT(cycle(14280), 1.1f * before);
+  for (const Case& c : {Case{400.0f, 500.0f}, Case{1000.0f, 2000.0f}, Case{10000.0f, 19000.0f}})
+    for (bool opening : {false, true}) {
+      auto sound = Sine(c.hz, 0.1f, 14400, 48000.0f);
+      const OverdriveSettings open, closed{.tone_hz = c.tone_hz};
+      Overdrive overdrive;
+      overdrive.Prepare(48000.0f);
+      overdrive.Process(opening ? closed : open, sound.data(), nullptr, 9600);
+      overdrive.Process(opening ? open : closed, sound.data() + 9600, nullptr, 4800);
+      // Whole cycles of each. Half open, the two are a little out of step.
+      const auto size = [&](size_t at) {
+        const auto start = sound.begin() + static_cast<std::ptrdiff_t>(at);
+        return Rms({start, start + 240});
+      };
+      const double before = size(9360), after = size(14160);
+      for (size_t at = 9600; at < 14400; at += 24)
+        if (at + 240 <= 14400)
+          EXPECT_GT(size(at), 0.85 * std::min(before, after))
+              << c.hz << " " << opening << " " << at;
+      EXPECT_GT(opening ? after / before : before / after, 1.001) << c.hz;
+    }
+}
+
+TEST_F(OverdriveTest, EachSideIsDrivenByItself) {
+  const auto left = Sine(300.0f, 0.2f, 9600, 48000.0f);
+  const auto right = Sine(700.0f, 0.8f, 9600, 48000.0f);
+  for (OverdriveShape shape : kAll) {
+    settings = {.shape = shape, .drive_db = 24.0f, .tone_hz = 3000.0f, .mix = 0.8f};
+    auto l = left, r = right;
+    Overdrive overdrive;
+    overdrive.Prepare(48000.0f);
+    EXPECT_NEAR(overdrive.Process(settings, l.data(), r.data(), 9600), 0.8f, 1e-3f)
+        << "The higher of the two";
+    EXPECT_EQ(l, Play(left)) << static_cast<int>(shape);
+    EXPECT_EQ(r, Play(right)) << static_cast<int>(shape);
+  }
 }
 
 TEST_F(OverdriveTest, SaysHowHighTheSoundGoesIn) {
@@ -374,7 +407,7 @@ TEST_F(OverdriveTest, SaysHowHighTheSoundGoesIn) {
 
 // It is what the picture shows.
 TEST_F(OverdriveTest, TheCurveIsWhatASteadyToneGoesThrough) {
-  for (Shape shape : kAll)
+  for (OverdriveShape shape : kAll)
     for (float drive : {3.0f, 12.0f, 20.0f})
       for (float size : {0.2f, 0.9f}) {
         settings = {.shape = shape, .drive_db = drive};

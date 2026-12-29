@@ -9,16 +9,16 @@
 
 namespace audio {
 
-enum class Shape {
+enum class OverdriveShape {
   kTape,  // Bends the peaks over, alike on both sides.
   kTube,  // The same, but leaning to one side, further the louder it is.
   kClip,  // Leaves everything alone up to a level, and cuts it off there.
   kFold,  // Turns the peaks back on themselves.
 };
-inline constexpr size_t kShapes = 4;
+inline constexpr size_t kOverdriveShapes = 4;
 
 struct OverdriveSettings {
-  Shape shape = Shape::kTape;
+  OverdriveShape shape = OverdriveShape::kTape;
   float drive_db = 12.0f;  // 0 to kMostDriveDb.
   float tone_hz = 0.0f;    // The driven sound ends here, or if 0, has everything.
   float output_db = 0.0f;
@@ -30,21 +30,22 @@ inline constexpr float kMostDriveDb = 36.0f;
 // What a shape does to a steady tone with this peak, before it goes in.
 class OverdriveCurve {
  public:
-  OverdriveCurve(Shape shape, float drive_db, float peak);
+  OverdriveCurve(OverdriveShape shape, float drive_db, float peak);
   // Where a height of the wave ends up.
   float At(float in) const;
   // The same, as loud as it is played and with its offset taken away.
   float Played(float in) const { return makeup_ * (At(in) - offset_); }
 
  private:
-  Shape shape_;
+  OverdriveShape shape_;
   float gain_, bias_, makeup_;
   float offset_ = 0.0f;
 };
 
 // Pushes a sound into one of four shapes. More drive changes the sound but not how loud a
-// tone at -12 dB comes out. It works at 352.8 kHz or more, where the harmonics have room, so
-// next to nothing folds back. The dry sound is as late as the driven one.
+// tone at -12 dB comes out, up to 3 kHz. Over that, folding can move most of it out of range.
+// From 44.1 kHz up it works at 352.8 kHz or more, where the harmonics have room, so next to
+// nothing folds back. The dry sound is as late as the driven one.
 class Overdrive {
  public:
   // Nothing here allocates.
@@ -62,7 +63,7 @@ class Overdrive {
   static constexpr size_t kMost = 8;    // Times the sample rate.
   using Frame = std::array<float, kMost>;
   using Weights = std::array<Frame, kReach>;
-  using Shares = std::array<float, kShapes>;
+  using Shares = std::array<float, kOverdriveShapes>;
 
   struct Side {
     // In rings. All but the first are written twice, so that any stretch is in one piece.
@@ -86,7 +87,7 @@ class Overdrive {
 
   std::array<Side, 2> sides_;
   size_t now_ = 0;
-  std::array<Smoothed, kShapes> shares_;  // How much of each shape is heard.
+  std::array<Smoothed, kOverdriveShapes> shares_;  // How much of each shape is heard.
   Smoothed drive_db_, tone_hz_, toned_, output_, mix_, on_;
 };
 
