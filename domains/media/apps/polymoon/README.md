@@ -6,12 +6,32 @@ oscillators, and an envelope of its own for the filter or anything else.
 ![A chord on two oscillators in unison, with all three sources routed](docs/chord.png)
 ![About: click it to throw the moons out](docs/about.png)
 
-**On a Mac:** [download Polymoon 1.0.0](https://github.com/muchq/MoonBase/releases/tag/polymoon-v1.0.0)
+**On a Mac:** [download Polymoon 1.0.1](https://github.com/muchq/MoonBase/releases/tag/polymoon-v1.0.1)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
 To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
 `VST3/Polymoon.vst3` and `Components/Polymoon.component`, then restart your DAW. Your presets stay.
+
+**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Polymoon 1.0.1, or updates
+it. An update that fails leaves the old one. Rescan in your DAW to load it.
+
+```sh
+(
+  set -e
+  mkdir -p ~/.vst3
+  cd ~/.vst3
+  new=$(mktemp -d .Polymoon.XXXXXX)
+  trap '[ -e Polymoon.vst3 ] || [ ! -e $new/old ] || mv $new/old Polymoon.vst3; rm -rf $new' EXIT
+  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/polymoon-v1.0.1/Polymoon-1.0.1-linux-x86_64.tar.gz
+  tar -xzf $new/download -C $new
+  [ ! -e Polymoon.vst3 ] || mv Polymoon.vst3 $new/old
+  mv -T $new/Polymoon.vst3 Polymoon.vst3
+)
+```
+
+It needs X11 or XWayland, FreeType and Fontconfig, which desktops already have. To remove it,
+delete `~/.vst3/Polymoon.vst3`. Your presets stay.
 
 To build it instead:
 
