@@ -121,7 +121,7 @@ inline constexpr std::array<Route, 7> kRoutes{{
      &Depths::tune_semitones,
      24.0f,
      {"lfo_tune", "envelope_tune", "envelope_2_tune", "velocity_tune", "wheel_tune"},
-     {0.15f, 12.0f, 12.0f, 1.0f, 12.0f}},
+     {0.15f, 12.0f, 12.0f, 0.15f, 12.0f}},
     {id::kWidth,
      "Pulse Width",
      &Depths::pulse_width,

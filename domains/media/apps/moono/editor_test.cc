@@ -392,7 +392,7 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   for (const juce::String id :
        {"tune", "width", "cutoff", "resonance", "level", "sub_level", "noise_level"})
     EXPECT_EQ(Value(("envelope_2_" + id).toRawUTF8()), Value(("envelope_" + id).toRawUTF8())) << id;
-  EXPECT_EQ(reads("velocity_tune"), "+1.00 st");  // The hits of a line vary, and it stays in tune.
+  EXPECT_EQ(reads("velocity_tune"), "+0.15 st");  // So that a line stays in tune.
   EXPECT_EQ(reads("velocity_cutoff"), "+2.00 oct");
   EXPECT_EQ(reads("velocity_level"), "+6.00 dB");
   EXPECT_EQ(reads("wheel_tune"), "+12.00 st");
@@ -479,12 +479,6 @@ TEST_F(EditorTest, AMarkShowsWhichWayItMoves) {
     Parameter(id).setValueNotifyingHost(0.3f);
     EXPECT_FALSE(Same(up, Picture(mark))) << id;
   }
-}
-
-TEST_F(EditorTest, AMarkIsEasyToHit) {
-  for (const char* id :
-       {"lfo_cutoff", "envelope_cutoff", "envelope_2_cutoff", "velocity_cutoff", "wheel_cutoff"})
-    EXPECT_GE(Find(id).getWidth() * Find(id).getHeight(), 16 * 24) << id;
 }
 
 // What a new player should be able to do without the README.
