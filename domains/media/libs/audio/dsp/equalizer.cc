@@ -138,6 +138,10 @@ Biquad Shape(const EqualizerBand& band, double w) {
   return up ? shelf.Inverse().Louder(gain) : shelf.Louder(1.0 / gain);
 }
 
+bool IsOn(const EqualizerBand& band, StereoPart part) {
+  return part == StereoPart::kMid ? band.on_mid : band.on_side;
+}
+
 double Power(const EqualizerStage& stage, double tan) {
   const double u = tan / stage.pitch, rest = 1.0 - u * u;
   const double over = stage.dry * rest + stage.low;
@@ -190,16 +194,18 @@ EqualizerStages DesignBand(const EqualizerBand& band, float sample_rate) {
 }
 
 EqualizerCurve::EqualizerCurve(const EqualizerSettings& settings, float sample_rate)
-    : sample_rate_(sample_rate) {
+    : settings_(settings), sample_rate_(sample_rate) {
   for (size_t i = 0; i < bands_.size(); ++i) bands_[i] = DesignBand(settings.bands[i], sample_rate);
 }
 
-float EqualizerCurve::Db(float hz) const {
+float EqualizerCurve::Db(StereoPart part, float hz) const {
   const double tan = Tangent(hz, sample_rate_);
   double power = 1.0;
-  for (const EqualizerStages& band : bands_)
-    for (const EqualizerStage& stage : band)
+  for (size_t i = 0; i < bands_.size(); ++i) {
+    if (!IsOn(settings_.bands[i], part)) continue;
+    for (const EqualizerStage& stage : bands_[i])
       if (!stage.Idle()) power *= Power(stage, tan);
+  }
   return PowerDb(power);
 }
 
@@ -226,9 +232,16 @@ void Equalizer::Prepare(float sample_rate) {
 }
 
 void Equalizer::Reset() {
-  for (Band& band : bands_) band.states = {};
+  for (Band& band : bands_) band.states = {}, band.apart = false;
   at_ = 0;
   fresh_ = true;
+}
+
+std::array<EqualizerStages, 2> Equalizer::Designs(const EqualizerBand& band) const {
+  const EqualizerStages stages = DesignBand(band, sample_rate_);
+  EqualizerStages resting = stages;
+  for (EqualizerStage& stage : resting) stage.Rest();
+  return {band.on_mid ? stages : resting, band.on_side ? stages : resting};
 }
 
 void Equalizer::Aim(Band& band, const EqualizerBand& target) const {
@@ -236,12 +249,13 @@ void Equalizer::Aim(Band& band, const EqualizerBand& target) const {
   const double gain = target.gain_db;
   if (fresh_) {
     band.pitch = pitch, band.gain_db = gain, band.width = width;
-    band.now = band.eased = band.next = DesignBand(target, sample_rate_);
+    const auto to = Designs(target);
+    for (size_t i = 0; i < to.size(); ++i) band.ways[i] = {to[i], to[i], to[i]};
     band.target = target;
     band.moving = false;
     return;
   }
-  band.now = band.next;
+  for (Band::Way& way : band.ways) way.now = way.next;
   if (!band.moving && target == band.target) return;
   band.target = target;
   // The controls move, and the filters follow them, so that a change of shape or
@@ -260,20 +274,22 @@ void Equalizer::Aim(Band& band, const EqualizerBand& target) const {
     on_the_way.gain_db = static_cast<float>(band.gain_db);
     on_the_way.octaves = static_cast<float>(std::exp2(band.width));
   }
-  const EqualizerStages to = DesignBand(on_the_way, sample_rate_);
+  const auto to = Designs(on_the_way);
   const auto follow = [this](double& eased, double& value, double aim) {
     eased += share_ * (aim - eased);
     value += share_ * (eased - value);
     return std::abs(aim - eased) + std::abs(aim - value) <= 1e-5 * (1.0 + std::abs(aim));
   };
   bool arrived = there;
-  for (size_t i = 0; i < to.size(); ++i) {
-    for (double EqualizerStage::*part :
-         {&EqualizerStage::pitch, &EqualizerStage::damping, &EqualizerStage::dry,
-          &EqualizerStage::low, &EqualizerStage::band})
-      arrived = follow(band.eased[i].*part, band.next[i].*part, to[i].*part) && arrived;
-  }
-  if (arrived) band.next = band.eased = to;
+  for (size_t w = 0; w < to.size(); ++w)
+    for (size_t i = 0; i < to[w].size(); ++i)
+      for (double EqualizerStage::*part :
+           {&EqualizerStage::pitch, &EqualizerStage::damping, &EqualizerStage::dry,
+            &EqualizerStage::low, &EqualizerStage::band})
+        arrived = follow(band.ways[w].eased[i].*part, band.ways[w].next[i].*part, to[w][i].*part) &&
+                  arrived;
+  if (arrived)
+    for (size_t w = 0; w < to.size(); ++w) band.ways[w].next = band.ways[w].eased = to[w];
   band.moving = !arrived;
 }
 
@@ -318,33 +334,63 @@ void Equalizer::Run(const EqualizerStage& now, const EqualizerStage& next, State
   state = {.band = band, .low = low};
 }
 
+void Equalizer::Run(Band& band, double* left, double* right, int samples) const {
+  // The same filters on the left and right do as much to the mid and side, and what they
+  // remember turns from one to the other just as the sound does. So nothing is heard of it.
+  const bool apart = right != nullptr && (band.ways[0].now != band.ways[1].now ||
+                                          band.ways[0].next != band.ways[1].next);
+  if (apart != band.apart) {
+    const double share = apart ? 0.5 : 1.0;
+    for (size_t s = 0; s < band.states[0].size(); ++s) {
+      State &a = band.states[0][s], &b = band.states[1][s];
+      const State sum{share * (a.band + b.band), share * (a.low + b.low)};
+      b = {share * (a.band - b.band), share * (a.low - b.low)};
+      a = sum;
+    }
+    band.apart = apart;
+  }
+  const auto turn = [&](double share) {
+    for (int i = 0; i < samples; ++i) {
+      const double sum = share * (left[i] + right[i]);
+      right[i] = share * (left[i] - right[i]);
+      left[i] = sum;
+    }
+  };
+  if (apart) turn(0.5);
+  const std::array<double*, 2> sounds{left, right};
+  for (size_t side = 0; side < (right != nullptr ? 2u : 1u); ++side) {
+    const Band::Way& way = band.ways[apart ? side : 0];
+    for (size_t s = 0; s < way.now.size(); ++s) {
+      if (way.now[s].Idle() && way.next[s].Idle())
+        band.states[side][s] = {};
+      else
+        Run(way.now[s], way.next[s], band.states[side][s], sounds[side], samples);
+    }
+  }
+  if (apart) turn(1.0);
+}
+
 void Equalizer::Process(const EqualizerSettings& settings, float* left, float* right, int samples) {
-  std::array<float*, 2> sides{left, right};
+  const std::array<float*, 2> sides{left, right};
+  const size_t count = right != nullptr ? 2 : 1;
   for (int done = 0; done < samples;) {
     if (at_ == 0) Aim(settings);
     const int size = std::min(interval_ - at_, samples - done);
-    for (size_t side = 0; side < (right != nullptr ? 2u : 1u); ++side) {
-      float* const sound = sides[side] + done;
-      std::array<double, kMostInterval> dry, wet;
+    std::array<std::array<double, kMostInterval>, 2> dry, wet;
+    for (size_t side = 0; side < count; ++side)
       for (int i = 0; i < size; ++i) {
-        const double in = sound[i];
-        dry[i] = std::isnan(in) ? 0.0 : std::clamp(in, -kLoudest, kLoudest);
+        const double in = sides[side][done + i];
+        wet[side][i] = dry[side][i] = std::isnan(in) ? 0.0 : std::clamp(in, -kLoudest, kLoudest);
       }
-      wet = dry;
-      for (Band& band : bands_)
-        for (size_t s = 0; s < band.now.size(); ++s) {
-          if (band.now[s].Idle() && band.next[s].Idle())
-            band.states[s][side] = {};
-          else
-            Run(band.now[s], band.next[s], band.states[s][side], wet.data(), size);
-        }
+    for (Band& band : bands_) Run(band, wet[0].data(), count == 2 ? wet[1].data() : nullptr, size);
+    for (size_t side = 0; side < count; ++side)
       for (int i = 0; i < size; ++i) {
         const double along = static_cast<double>(at_ + i + 1) / interval_;
         const double level = output_.now + along * (output_.next - output_.now);
         const double share = wet_.now + along * (wet_.next - wet_.now);
-        sound[i] = static_cast<float>(share * level * wet[i] + (1.0 - share) * dry[i]);
+        sides[side][done + i] =
+            static_cast<float>(share * level * wet[side][i] + (1.0 - share) * dry[side][i]);
       }
-    }
     at_ = (at_ + size) % interval_;
     done += size;
   }

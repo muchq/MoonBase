@@ -21,10 +21,15 @@ inline constexpr bool IsCut(BandShape shape) {
 double SharpnessOf(double octaves);
 double OctavesOf(double sharpness);
 
+// What both sides have in common, and what sets them apart.
+enum class StereoPart : std::uint8_t { kMid, kSide };
+
 struct EqualizerBand {
   BandShape shape = BandShape::kBell;
   FilterSlope slope = FilterSlope::k12;  // Of a cut.
   bool on = true;
+  // A band on both is one on the left and right alike. Mono is all mid.
+  bool on_mid = true, on_side = true;
   float hz = 1000.0f;    // A bell's middle, half way up a shelf, or a cut's corner.
   float gain_db = 0.0f;  // Of a bell or a shelf.
   // A bell's, between where it has half its gain. A cut or a shelf bends as sharply
@@ -69,11 +74,13 @@ EqualizerStages DesignBand(const EqualizerBand& band, float sample_rate);
 class EqualizerCurve {
  public:
   EqualizerCurve(const EqualizerSettings& settings, float sample_rate);
-  // All of them together, without the output level.
-  float Db(float hz) const;
+  // All of them together on that part, without the output level.
+  float Db(StereoPart part, float hz) const;
+  // One by itself, on whichever part it is.
   float Db(size_t band, float hz) const;
 
  private:
+  EqualizerSettings settings_;
   std::array<EqualizerStages, EqualizerSettings::kBands> bands_;
   float sample_rate_;
 };
@@ -110,15 +117,24 @@ class Equalizer {
     EqualizerBand target;
     // What DesignBand is given on the way there, the frequency and width in octaves.
     double pitch = 0.0, gain_db = 0.0, width = 0.0;
-    EqualizerStages now, next, eased;
+    // For the mid and the side. They stay the same for a band on both.
+    struct Way {
+      EqualizerStages now, next, eased;
+    };
+    std::array<Way, 2> ways;
     bool moving = false;
-    std::array<std::array<State, 2>, std::tuple_size_v<EqualizerStages>> states;
+    // Of the left and right, or while the two ways differ, of the mid and side.
+    std::array<std::array<State, std::tuple_size_v<EqualizerStages>>, 2> states;
+    bool apart = false;
   };
 
+  // For the mid and the side.
+  std::array<EqualizerStages, 2> Designs(const EqualizerBand& band) const;
   // Where to be at the end of the next interval.
   void Aim(const EqualizerSettings& settings);
   void Aim(Band& band, const EqualizerBand& target) const;
-  // Part of an interval, from `at_`.
+  // Part of an interval, from `at_`. `right` is null for mono.
+  void Run(Band& band, double* left, double* right, int samples) const;
   void Run(const EqualizerStage& now, const EqualizerStage& next, State& state, double* sound,
            int samples) const;
 
