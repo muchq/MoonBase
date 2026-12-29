@@ -3,26 +3,42 @@ import SwiftUI
 
 struct LibraryView: View {
     let library: Library
+    @State private var removing: Plugin?
+    @State private var isRemoving = false
 
     var body: some View {
-        List(library.plugins, id: \.name) { PluginRow(plugin: $0, library: library) }
-            .overlay { if library.plugins.isEmpty { empty } }
-            .safeAreaInset(edge: .bottom) {
-                if library.needsRestart {
-                    Label(restart, systemImage: "arrow.clockwise.circle")
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(.bar)
-                }
+        List(library.plugins, id: \.name) { plugin in
+            PluginRow(plugin: plugin, library: library) {
+                removing = plugin
+                isRemoving = true
             }
-            .toolbar { toolbar }
-            .onChange(of: library.completed) {
-                AccessibilityNotification.Announcement("Done. \(restart)").post()
+        }
+        .overlay { if library.plugins.isEmpty { empty } }
+        .safeAreaInset(edge: .bottom) {
+            if library.needsRestart {
+                Label(restart, systemImage: "arrow.clockwise.circle")
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(.bar)
             }
-            .alert("There was a problem", isPresented: hasProblem) {
-            } message: {
-                Text(library.problem ?? "")
-            }
+        }
+        .toolbar { toolbar }
+        .onChange(of: library.completed) {
+            AccessibilityNotification.Announcement("Done. \(restart)").post()
+        }
+        // Not on the row's button. That goes once the plug-in is removed, and
+        // the dialog would never be told it had closed.
+        .confirmationDialog(
+            "Remove \(removing?.name ?? "")?", isPresented: $isRemoving, presenting: removing
+        ) { plugin in
+            Button("Remove", role: .destructive) { Task { await library.remove(plugin) } }
+        } message: { _ in
+            Text("Your presets stay.")
+        }
+        .alert("There was a problem", isPresented: hasProblem) {
+        } message: {
+            Text(library.problem ?? "")
+        }
     }
 
     private let restart = "Restart your DAW to load the changes."
@@ -70,7 +86,8 @@ struct LibraryView: View {
 private struct PluginRow: View {
     let plugin: Plugin
     let library: Library
-    @State private var isRemoving = false
+    let remove: () -> Void
+    @State private var isShowingNews = false
 
     var body: some View {
         VStack(alignment: .leading) {
@@ -87,16 +104,25 @@ private struct PluginRow: View {
                 }
             }
             if let offered = plugin.offered, !plugin.news.isEmpty {
-                DisclosureGroup {
+                // A DisclosureGroup has no arrow in a list's row.
+                Button {
+                    isShowingNews.toggle()
+                } label: {
+                    Label(
+                        "What’s new in \(offered.version.description)",
+                        systemImage: isShowingNews ? "chevron.down" : "chevron.right")
+                }
+                .buttonStyle(.link)
+                .font(.callout)
+                .accessibilityLabel("What’s new in \(plugin.name) \(offered.version.description)")
+                .accessibilityValue(isShowingNews ? "Shown" : "Hidden")
+                if isShowingNews {
                     ForEach(plugin.news, id: \.self) { change in
                         Text("• \(markdown(change))")
+                            .font(.callout)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                } label: {
-                    Text("What’s new in \(offered.version.description)")
-                        .accessibilityLabel("What’s new in \(plugin.name) \(offered.version.description)")
                 }
-                .font(.callout)
             }
         }
         .padding(.vertical, 6)
@@ -104,13 +130,8 @@ private struct PluginRow: View {
 
     @ViewBuilder private var buttons: some View {
         if plugin.installed != nil {
-            Button("Remove") { isRemoving = true }
+            Button("Remove", action: remove)
                 .accessibilityLabel("Remove \(plugin.name)")
-                .confirmationDialog("Remove \(plugin.name)?", isPresented: $isRemoving) {
-                    Button("Remove", role: .destructive) { Task { await library.remove(plugin) } }
-                } message: {
-                    Text("Your presets stay.")
-                }
         }
         if let action = plugin.action {
             Button(action.rawValue) { Task { await library.install([plugin]) } }

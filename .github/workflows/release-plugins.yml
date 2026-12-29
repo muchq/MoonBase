@@ -122,9 +122,9 @@ jobs:
 
   release:
     needs: [plan, build, build-app]
-    # Only what is being released is built, so either build may be skipped.
+    # Either build may be skipped or fail without holding up what the other made.
     if: >-
-      !cancelled() && !failure() &&
+      !cancelled() &&
       github.event_name == 'workflow_run' &&
       needs.plan.result == 'success' &&
       needs.plan.outputs.plugins != '[]'
@@ -158,8 +158,13 @@ jobs:
         if: steps.tag.outputs.needed == 'true'
         with:
           merge-multiple: true
-      - run: for built in *.tar.gz; do tar -xzf "$built"; done
+      - name: Unpack what was built
         if: steps.tag.outputs.needed == 'true'
+        env:
+          NAME: ${{ matrix.plugin.name }}
+        run: |
+          for built in *.tar.gz; do tar -xzf "$built"; done
+          [ -d "bundles/${NAME}_macos" ] || { echo "::error::$NAME wasn't built"; exit 1; }
 
       - name: Import the certificates and the notary's key
         if: steps.tag.outputs.needed == 'true'

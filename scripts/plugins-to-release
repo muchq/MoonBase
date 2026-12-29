@@ -1,7 +1,8 @@
 #!/bin/bash
 # Prints, as a JSON array, the plug-ins whose BUILD.bazel declares a version
-# with no finished release, and the Mac app if its Info.plist does. One whose tag is in the way is listed too, for its own
-# release job to stop and say so. One that declares no version is never released.
+# with no finished release, and the Mac app if its Info.plist does. One whose tag
+# is in the way is listed too, for its own release job to stop and say so. A
+# plug-in that declares no version is never released.
 set -euo pipefail
 
 PUBLISH=$(cd "$(dirname "$0")" && pwd)/publish-plugin
@@ -22,7 +23,7 @@ declared() { # a line for each: FILE|VERSION|NAME|TAG'S PREFIX|PACKAGE'S EXTENSI
   [ ! -f "$APP" ] || awk -F'[<>]' -v name="MuchQ Installer" '
     after { version = $3; after = 0 }
     /<key>CFBundleShortVersionString</ { after = 1 }
-    END { if (version != "0.0.1") print FILENAME "|" version "|" name "|installer_mac|zip" }
+    END { print FILENAME "|" version "|" name "|installer_mac|zip" }
   ' "$APP"
 }
 

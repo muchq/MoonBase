@@ -7,8 +7,9 @@
 #   plugin-package try FILE              installs it for this user and runs auval, or opens the app
 #
 # BUNDLES has a plug-in's .vst3 and .component, which go to OUT as
-# <name>-<version>.pkg, or the .app, which goes there as a .zip. `release` needs both Developer ID certificates in a
-# keychain, and NOTARY_KEY (a .p8 file), NOTARY_KEY_ID and NOTARY_ISSUER.
+# <name>-<version>.pkg, or the .app, which goes there as a .zip. `release` needs
+# both Developer ID certificates in a keychain (the app only the Application one),
+# and NOTARY_KEY (a .p8 file), NOTARY_KEY_ID and NOTARY_ISSUER.
 # See domains/media/libs/audio/docs/RELEASE.md.
 set -euo pipefail
 

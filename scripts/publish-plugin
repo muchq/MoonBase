@@ -56,7 +56,7 @@ notes() { # NAME TAG
     return 1
   fi
   if [ "$1" = "MuchQ Installer" ]; then
-    install="Unzip it, move MuchQ Installer to your Applications folder, and open it."
+    install="Unzip \`MuchQ-Installer-$version.zip\`, move MuchQ Installer to your Applications folder, and open it."
   else
     install="Installs the VST3 and the Audio Unit for you alone, without a password. Restart your DAW to load it."
   fi

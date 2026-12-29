@@ -32,8 +32,10 @@ differences:
 
 - Its version is `CFBundleShortVersionString` in its `Info.plist`, and its tags look like
   `installer_mac-v1.0.0`.
+- Its download link is in its own README, and players read its changelog only on the release.
+  `scripts/test-plugin-release` fails without either.
 - It is a notarized `.zip`, which needs no Developer ID Installer certificate.
-- To try a beta, open the app and install a plug-in with it.
+- To try a beta, download it in a browser, open it, and install a plug-in with it.
 
 ## If a release fails
 
@@ -190,11 +192,12 @@ revoked](https://developer.apple.com/support/certificates/).
 - A release fails unless `scripts/plugin-package verify` passes: Gatekeeper accepts the package as
   notarized, the package and both bundles are stapled, both signatures are valid, and the only place it can
   install to is the player's own plug-in folder. The package is
-  then installed on the runner, and `auval` has to pass. The Mac app's `.zip` has to pass the same
-  checks, and then open.
+  then installed on the runner, and `auval` has to pass. The Mac app has to be notarized,
+  stapled and validly signed, and then open.
 - A pull request that touches packaging or a plug-in's `BUILD.bazel` rehearses all of them on a
   Mac without certificates. It shows that `verify` refuses unsigned and ad-hoc signed builds, then
-  installs each one and runs `auval`.
+  installs each one and runs `auval`. A change to the Mac app's version or `build-app` does the same,
+  and opens the app.
 - `scripts/test-plugin-release` covers the scripts on Linux, with stand-ins for Apple's tools.
 
 To try a package from your own build:
