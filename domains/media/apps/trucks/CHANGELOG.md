@@ -1,7 +1,9 @@
 # Trucks
 
-## Unreleased
+## 1.1.0
 
+- An app for Mac and Linux, to play without a DAW.
+- The sustain pedal holds a hit that Choke would cut off.
 - Click the number under a knob to type a value.
 - A host's "reset all controllers" puts the pitch wheel back.
 
