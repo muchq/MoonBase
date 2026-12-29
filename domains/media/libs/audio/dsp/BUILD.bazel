@@ -18,6 +18,7 @@ cc_library(
         "note_stack.cc",
         "oscillator.cc",
         "smoothing.cc",
+        "spectrum.cc",
         "stereo.cc",
         "unison.cc",
     ],
@@ -36,6 +37,7 @@ cc_library(
         "poles.h",
         "smoothing.h",
         "song.h",
+        "spectrum.h",
         "stereo.h",
         "unison.h",
         "voices.h",
@@ -123,6 +125,16 @@ cc_test(
     name = "smoothing_test",
     size = "small",
     srcs = ["smoothing_test.cc"],
+    deps = [
+        ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "spectrum_test",
+    size = "small",
+    srcs = ["spectrum_test.cc"],
     deps = [
         ":dsp",
         "@googletest//:gtest_main",
