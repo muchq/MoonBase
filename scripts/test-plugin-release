@@ -161,13 +161,16 @@ irremovable() { # released plug-ins whose README doesn't say which two bundles t
 IRREMOVABLE=$(irremovable | paste -sd' ' -)
 check "READMEs say what to delete to remove one: $IRREMOVABLE" [ -z "$IRREMOVABLE" ]
 
-unlinuxed() { # released plug-ins whose README doesn't have the command for the version declared, or how to remove it
+DISTRO=$(grep -oE 'ubuntu:[0-9.]+' "$REPO/scripts/try-linux-plugin" | tr : ' ')
+unlinuxed() { # released plug-ins whose README doesn't say how to install and remove this version, and what CI tries it on
   local tag name version readme
   while read -r tag name; do
     version=${tag##*-v}
     readme=$REPO/domains/media/apps/${tag%-v*}/README.md
-    grep -qxF "mkdir -p ~/.vst3 && curl -fL https://github.com/muchq/MoonBase/releases/download/$tag/$name-$version-linux-x86_64.tar.gz | tar -xzC ~/.vst3" "$readme" &&
-      grep -qF "delete \`~/.vst3/$name.vst3\`" "$readme" || echo "$name"
+    grep -qxF "mkdir -p ~/.vst3 && wget -nv -O- https://github.com/muchq/MoonBase/releases/download/$tag/$name-$version-linux-x86_64.tar.gz | tar -xzC ~/.vst3" "$readme" &&
+      grep -qF "delete \`~/.vst3/$name.vst3\`" "$readme" &&
+      grep -qF "for x86_64, from ${DISTRO^} or Debian" "$readme" &&
+      grep -qF "It needs X11 or XWayland, FreeType and Fontconfig," "$readme" || echo "$name"
   done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" |
     jq -r '.[] | select(.package | endswith(".pkg")) | "\(.tag) \(.name)"')
 }
@@ -202,13 +205,23 @@ check "and only after a plan" grep -qF "needs.plan.result == 'success'" \
 RELEASE_IF=$(sed -n '/^  release:/,/runs-on/p' "$WORKFLOW")
 check "even if nothing else needed building" grep -qF '!cancelled()' <<<"$RELEASE_IF"
 check "or the other build failed" bash -c '! grep -qF "failure()" <<<"$1"' _ "$RELEASE_IF"
-check "looks for the tag and the build before touching the certificates, and checks before publishing" in_order \
-  'scripts/publish-plugin needed' '[ -d "bundles/${NAME}_macos" ]' 'secrets.DEVELOPER_ID' \
+check "looks for the tag and both builds before touching the certificates, and checks before publishing" in_order \
+  'scripts/publish-plugin needed' '[ -d "bundles/${NAME}_macos" ]' 'cp bundles/linux/"$NAME"-*' 'secrets.DEVELOPER_ID' \
   'scripts/plugin-package release' 'scripts/plugin-package verify' 'scripts/plugin-package try' \
   'scripts/publish-plugin publish'
 BUILD_JOB=$(sed -n '/^  build:/,/^  build-app:/p' "$WORKFLOW")
-check "plays the Linux files before handing them over" bash -c \
-  'grep -oE "scripts/try-linux-plugin|upload-artifact" <<<"$1" | paste -sd" " - | grep -qx "scripts/try-linux-plugin upload-artifact"' _ "$BUILD_JOB"
+# What the step does, with a Trucks that can't be played.
+mkdir -p "$WORK/ci/scripts" "$WORK/ci/bundles/linux"
+touch "$WORK/ci/bundles/linux/"{Moono,Trucks}-1.2.0-linux-x86_64.tar.gz
+printf '#!/bin/bash\n[[ "$1" != *Trucks* ]]\n' > "$WORK/ci/scripts/try-linux-plugin"
+chmod +x "$WORK/ci/scripts/try-linux-plugin"
+step() { awk -v name="      - name: $1" '$0 == name { on = 1; next } /^      - / { on = 0 } on' <<<"$BUILD_JOB" | sed '1,/run: |/d'; }
+run_step() { [ -n "$(step "$1")" ] && (cd "$WORK/ci" && bash -eo pipefail -c "$(step "$1")") >/dev/null 2>&1; }
+check "plays each Linux file" run_step "Play the Linux files on the oldest distro they support"
+handed_over() { [ "$(tar -tzf "$WORK/ci/bundles.tar.gz" | grep -oE '[A-Z][a-z]+-' | paste -sd' ' -)" = "$1" ]; }
+check "and hands over all but one that fails, to stop only its own release" handed_over "Moono-"
+refused() { [ -n "$(step "Fail if one was refused")" ] && ! run_step "Fail if one was refused"; }
+check "then fails, for a pull request to notice" refused
 ungated() { # steps that would still run for a version that is already out
   awk '/^      - /{ if (step != "" && !gated) print step; step = $0; gated = 0 }
     /if: steps.tag.outputs.needed == .true.$/ { gated = 1 }
@@ -246,7 +259,7 @@ check "but not published without its Linux file" stops publish
 check "at all" created 0
 mv "$WORK/linux-file" "$WORK/built/Moono-1.2.0-linux-x86_64.tar.gz"
 check "and published" publish
-attached() { local file; for file in $(files Moono-1.2.0.pkg); do grep -qF " $WORK/built/$file" "$CREATED" || return; done; }
+attached() { local file; for file in $(files Moono-1.2.0.pkg); do tr ' ' '\n' < "$CREATED" | grep -xF "$WORK/built/$file" >/dev/null || return; done; }
 check "with every file a finished release has" attached
 check "to beta, for someone to promote" grep -q -- '--prerelease' "$CREATED"
 check "at the commit that was built" grep -q -- 'moono-v1.2.0 .*--target abc123 ' "$CREATED"
@@ -255,7 +268,7 @@ check "saying what changed in this version alone" \
   [ "$(changes)" = '- Louder.
 - Drag `LFO` to a knob.' ]
 check "and then what it needs" grep -q '^For macOS 26 .* Installs the VST3 and the Audio Unit' "$CREATED.notes"
-check "on Linux too" grep -q '^For Linux .*`Moono-1.2.0-linux-x86_64.tar.gz`' "$CREATED.notes"
+check "on Linux too" grep -q "^For Linux .* ${DISTRO^} .*"'`Moono-1.2.0-linux-x86_64.tar.gz`' "$CREATED.notes"
 check "with their checksums" \
   bash -c 'cd "$1" && shasum -a 256 -c ./*.sha256 >/dev/null' _ "$WORK/built"
 
