@@ -86,9 +86,11 @@ private struct Sidebar: View {
                     Text(isWorking ? library.step?.title ?? plugin.summary : plugin.summary)
                         .monospacedDigit()
                         .font(.callout)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .foregroundStyle(plugin.installed != nil && plugin.action != nil ? .primary : .secondary)
                 }
-                Spacer()
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if isWorking {
                     ProgressView(value: library.step?.fraction)
                         .progressViewStyle(.circular)

@@ -84,19 +84,21 @@ final class LibraryTests: MacTestCase {
     }
 
     @MainActor func testShowsHowFarAnInstallHasGot() async throws {
-        try GitHub.publish([GitHub.release("Moono", "1.0.0")])
-        let release = try await offer("Moono", "1.0.0")
+        try GitHub.publish(["Moono", "Quokka"].map { GitHub.release($0, "1.0.0") })
+        _ = try await offer("Moono", "1.0.0")
+        // The second, so it can't be showing how far the first got.
+        let release = try await offer("Quokka", "1.0.0")
         let half = DispatchSemaphore(value: 0)
         let checked = DispatchSemaphore(value: 0)
         GitHub.answers[release.package]?.hold = half
-        let library = library(trust: { if $0.lastPathComponent == "Moono.vst3" { checked.wait() } })
+        let library = library(trust: { if $0.lastPathComponent == "Quokka.vst3" { checked.wait() } })
         await library.refresh()
         XCTAssertNil(library.step)
 
         let installing = Task { await library.install(library.plugins) }
         for _ in 0..<1000 where library.working == nil { await Task.yield() }
         XCTAssertNotNil(library.step, "Says so before any of it arrives.")
-        for _ in 0..<250 where library.step?.fraction ?? 0 < 0.4 { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<250 where library.working != "Quokka" || library.step?.fraction ?? 0 < 0.4 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(library.step?.fraction ?? 0, 0.5, accuracy: 0.1)
         half.signal()
         for _ in 0..<250 where library.step != .installing { try await Task.sleep(for: .milliseconds(20)) }

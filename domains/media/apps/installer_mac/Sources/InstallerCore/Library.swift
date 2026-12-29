@@ -52,6 +52,7 @@ public final class Library {
     public func install(_ plugins: [Plugin]) async {
         await change(plugins) { plugin in
             guard let offered = plugin.offered else { return }
+            self.step = .downloading(0)
             try await self.installer.install(offered) { step in
                 Task { @MainActor in self.reach(step, of: plugin.name) }
             }
