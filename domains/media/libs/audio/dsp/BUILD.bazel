@@ -30,6 +30,7 @@ cc_library(
         "envelope.h",
         "filter.h",
         "ladder.h",
+        "level.h",
         "lfo.h",
         "limiter.h",
         "most.h",

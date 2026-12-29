@@ -111,21 +111,33 @@ float ReductionAfter(float before_db, float after_db, float after,
 TEST(CompressorTest, AttackAndReleaseTakeTheTimeTheySay) {
   const float whole = 15.0f;  // 20 dB over, at 4:1.
   for (float rate : {44100.0f, 48000.0f, 192000.0f}) {
-    for (float attack : {0.003f, 0.03f, 0.2f}) {
+    for (float attack : {0.001f, 0.003f, 0.03f, 0.2f}) {
       const CompressorSettings settings{
           .threshold_db = -20.0f, .ratio = 4.0f, .knee_db = 0.0f, .attack_s = attack};
       EXPECT_NEAR(ReductionAfter(-60.0f, 0.0f, attack, settings, rate) / whole,
-                  1.0f - std::exp(-1.0f), 0.03f)
+                  1.0f - std::exp(-1.0f), attack < 0.002f ? 0.07f : 0.03f)
           << attack << " at " << rate;
     }
-    for (float release : {0.02f, 0.1f, 1.0f}) {
+    for (float release : {0.005f, 0.02f, 0.1f, 1.0f}) {
       const CompressorSettings settings{
           .threshold_db = -20.0f, .ratio = 4.0f, .knee_db = 0.0f, .release_s = release};
       EXPECT_NEAR(ReductionAfter(0.0f, -60.0f, release, settings, rate) / whole, std::exp(-1.0f),
-                  0.04f)
+                  release < 0.01f ? 0.07f : 0.04f)
           << release << " at " << rate;
     }
   }
+}
+
+// The price of following the height of a low wave, and not each swing of it.
+TEST(CompressorTest, AfterALowNoteStopsDeadItLetsGoLittleMoreThanAWaveOrThreeLate) {
+  const CompressorSettings settings{
+      .threshold_db = -40.0f, .ratio = 8.0f, .knee_db = 0.0f, .release_s = 0.005f};
+  Compressor compressor;
+  compressor.Prepare(kRate);
+  Sound note = Sine(48000, 50.0f, 1.0f), gap(3120, 0.0f), sample(1, 0.0f);
+  Play(compressor, settings, note);
+  Play(compressor, settings, gap);  // 65 ms.
+  EXPECT_LT(Play(compressor, settings, sample).reduction_db, 35.0f * std::exp(-1.0f));
 }
 
 // Each step of a long release at a high rate is tiny next to the reduction.
@@ -282,6 +294,8 @@ TEST(CompressorTest, ABypassSwitchedOnMidSongBecomesExact) {
 
 // What moves is a level, so a jump in it would be a click on a steady tone.
 TEST(CompressorTest, NothingClicksWhenAControlMoves) {
+  // At the top of a wave, where a jump shows. Between waves there is nothing to jump.
+  constexpr int kMoves = 9720;
   // As quick as it goes, so that the attack hides nothing.
   const CompressorSettings quick{.threshold_db = -10.0f, .attack_s = 0.0001f, .release_s = 0.005f};
   const auto with = [&](auto change) {
@@ -300,8 +314,9 @@ TEST(CompressorTest, NothingClicksWhenAControlMoves) {
       Compressor compressor;
       compressor.Prepare(kRate);
       Sound tone = Sine(19200, 100.0f, 0.5f);
-      compressor.Process(from, tone.data(), nullptr, side.data(), nullptr, 9600);
-      compressor.Process(to, tone.data() + 9600, nullptr, side.data() + 9600, nullptr, 9600);
+      compressor.Process(from, tone.data(), nullptr, side.data(), nullptr, kMoves);
+      compressor.Process(to, tone.data() + kMoves, nullptr, side.data() + kMoves, nullptr,
+                         19200 - kMoves);
       const float steady = std::max(LargestStep({tone.begin() + 4800, tone.begin() + 9600}),
                                     LargestStep({tone.begin() + 14400, tone.end()}));
       EXPECT_LT(LargestStep({tone.begin() + 9500, tone.begin() + 14400}), 1.5f * steady + 0.002f);

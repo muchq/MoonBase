@@ -4,16 +4,13 @@
 #include <cmath>
 #include <numbers>
 
+#include "domains/media/libs/audio/dsp/level.h"
+
 namespace audio {
 namespace {
 
-constexpr float kLargest = 1e4f;  // Of what comes in. 80 dB over is a fault, not a sound.
 constexpr float kSmallest = 1e-6f;
 constexpr float kFlat = std::numbers::sqrt2_v<float>;  // Damping that leaves no peak.
-
-float Clean(float in) { return std::isfinite(in) ? std::clamp(in, -kLargest, kLargest) : 0.0f; }
-
-float Gain(float db) { return std::pow(10.0f, db / 20.0f); }
 
 // How much less comes out for each dB more in.
 float Slope(float ratio) { return 1.0f - 1.0f / ratio; }

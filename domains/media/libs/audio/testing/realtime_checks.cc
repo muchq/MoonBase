@@ -70,7 +70,7 @@ TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   for (int note = 30; note < 90; ++note)
     midi.addEvent(juce::MidiMessage::noteOn(1, note, juce::uint8{100}), 310);
   const std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
-  plugin->enableAllBuses();
+  ASSERT_TRUE(plugin->enableAllBuses());
   juce::AudioBuffer<float> audio(juce::jmax(2, plugin->getTotalNumInputChannels()), 512);
   plugin->prepareToPlay(48000, 512);
   PlayHead host;
