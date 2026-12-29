@@ -111,12 +111,11 @@ extension Plugin {
 
     /// In a word or two, for the list.
     public var summary: String {
-        guard installed != nil else { return offered.map { "\($0.version)\($0.isBeta ? " beta" : "")" } ?? "Only in beta" }
-        switch action {
-        case .update: return offered.map { "Update to \($0.version)" } ?? "Installed"
-        case .repair: return "Needs repair"
-        default: return "Installed"
-        }
+        let version = offered.map { "\($0.version)\($0.isBeta ? " beta" : "")" }
+        guard installed != nil else { return version ?? "Only in beta" }
+        if action == .update, let version { return "Update to \(version)" }
+        if vst3 == nil { return "VST3 missing" }
+        return audioUnit == nil ? "Audio Unit missing" : "Installed"
     }
 
     public var status: String {

@@ -45,7 +45,7 @@ final class LibraryTests: MacTestCase {
             ])
         XCTAssertEqual(
             library.plugins.map(\.summary),
-            ["Installed", "Update to 1.1.0", "Installed", "Installed", "Needs repair", "1.0.0"])
+            ["Audio Unit missing", "Update to 1.1.0", "Installed", "Installed", "Audio Unit missing", "1.0.0"])
         XCTAssertEqual(library.updates.map(\.name), ["Moono", "Quokka"])
         XCTAssertFalse(library.isBusy)
         XCTAssertNil(library.problem)
@@ -210,6 +210,7 @@ final class LibraryTests: MacTestCase {
         library.choose(.beta)
         XCTAssertEqual(
             library.plugins.map(\.status), ["VST3 1.0.0 and Audio Unit 1.1.0 installed, 1.1.0 beta available"])
+        XCTAssertEqual(library.plugins.map(\.summary), ["Update to 1.1.0 beta"])
         await library.updateAll()
 
         XCTAssertNil(library.problem)

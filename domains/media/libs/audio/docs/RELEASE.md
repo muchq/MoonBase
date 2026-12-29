@@ -24,7 +24,8 @@ gets released, and its players would read `Unreleased`.
 
 It also needs `docs/poster.jpg` and `docs/poster.json`, which are its About without the words, for
 MuchQ Installer to show. `<Name>_poster_test` draws them, and says where to copy them from.
-Later versions need new ones only if the poster changes.
+Later versions need new ones only if the poster changes. Players see them from the next release of
+MuchQ Installer, so raise its version too if that matters now.
 
 The package installs the VST3 and the Audio Unit in the player's own
 `~/Library/Audio/Plug-Ins`, which needs no password.

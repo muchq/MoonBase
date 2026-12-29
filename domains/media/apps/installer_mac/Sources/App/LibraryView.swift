@@ -86,13 +86,17 @@ private struct Sidebar: View {
                         .font(.callout)
                         .foregroundStyle(plugin.installed != nil && plugin.action != nil ? .primary : .secondary)
                 }
+                if library.working == plugin.name {
+                    Spacer()
+                    ProgressView().controlSize(.small).accessibilityLabel("Changing \(plugin.name)")
+                }
             }
             .padding(.vertical, 4)
         }
         .listStyle(.sidebar)
         // Below the window's buttons.
-        .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 36) }
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .top, spacing: 0) { Color.clear.frame(height: 36) }
+        .safeAreaBar(edge: .bottom) {
             VStack(spacing: 12) {
                 if !library.updates.isEmpty {
                     Button {
@@ -137,6 +141,7 @@ private struct PluginPage: View {
     let plugin: Plugin
     let library: Library
     let remove: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let poster = PosterView.poster(of: plugin.name)
@@ -149,12 +154,13 @@ private struct PluginPage: View {
                 .accessibilityAddTraits(.isHeader)
             if !poster.line.isEmpty { Text(poster.line).font(.title3.weight(.medium)).padding(.top, 2) }
             Text(plugin.status)
-                .foregroundStyle(Color(poster.quiet))
+                .foregroundStyle(Color(contrast == .increased ? poster.ink : poster.quiet))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
             HStack(spacing: 8) {
                 if library.working == plugin.name {
-                    ProgressView().controlSize(.small).accessibilityLabel("Changing \(plugin.name)")
+                    // The list says so to VoiceOver.
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
                 } else {
                     buttons(poster).disabled(library.isBusy)
                 }
@@ -177,6 +183,7 @@ private struct PluginPage: View {
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .id(plugin.name)  // Each starts at the top.
                 .padding(.top, 8)
             }
             Spacer(minLength: 0)
@@ -214,6 +221,7 @@ private struct PosterButton: ButtonStyle {
     let text: Color
     let fill: Color
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -222,7 +230,10 @@ private struct PosterButton: ButtonStyle {
             .padding(.horizontal, 22)
             .frame(height: 36)
             .background(fill, in: .rect(cornerRadius: 10))
+            .overlay { if contrast == .increased { RoundedRectangle(cornerRadius: 10).strokeBorder(text, lineWidth: 2) } }
             .contentShape(.rect(cornerRadius: 10))
-            .opacity(!isEnabled ? 0.5 : configuration.isPressed ? 0.75 : 1)
+            // Pressing doesn't fade it, which would make it harder to read.
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(isEnabled ? 1 : 0.5)
     }
 }
