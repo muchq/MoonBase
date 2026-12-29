@@ -116,6 +116,8 @@ cc_test(
     name = "equalizer_test",
     size = "medium",
     srcs = ["equalizer_test.cc"],
+    # Too much sound to make in one go under a sanitizer.
+    shard_count = 4,
     deps = [
         ":dsp",
         "//domains/media/libs/audio/testing:signal",

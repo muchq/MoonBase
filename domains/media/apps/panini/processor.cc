@@ -18,7 +18,7 @@ class Processor final : public audio::Effect {
     return audio::Equalizer::Tail(reader_.Read(), rate > 0.0 ? static_cast<float>(rate) : 48000.0f);
   }
   juce::AudioProcessorEditor* createEditor() override {
-    return CreateEditor(state(), presets(), recent_).release();
+    return CreateEditor(state(), presets(), recent_, moves_).release();
   }
 
  private:
@@ -26,17 +26,26 @@ class Processor final : public audio::Effect {
     equalizer_.Prepare(sample_rate);
     return 0;
   }
-  void Silence() override { equalizer_.Reset(); }
+  void Silence() override {
+    equalizer_.Reset();
+    Show();
+  }
   void Process(const audio::Block& block) override {
     audio::EqualizerSettings settings = reader_.Read();
     settings.bypassed = block.bypassed;
     equalizer_.Process(settings, block.left, block.right, block.samples);
+    Show();
     recent_.Add(block.left, block.right, block.samples);
+  }
+  void Show() {
+    for (size_t i = 0; i < moves_.size(); ++i)
+      moves_[i].store(equalizer_.MovedDb(i), std::memory_order_relaxed);
   }
 
   const SettingsReader reader_{state()};
   audio::Equalizer equalizer_;
   audio::Recent recent_;
+  Moves moves_{};
 };
 
 }  // namespace

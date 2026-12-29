@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
+#include <atomic>
 #include <vector>
 
 #include "domains/media/libs/audio/dsp/equalizer.h"
@@ -20,14 +21,18 @@ struct BandIds {
   const char* width;
   const char* on;
   const char* channel;
+  const char* range;
+  const char* threshold;
 };
 inline constexpr std::array<BandIds, audio::EqualizerSettings::kBands> kBands{{
-    {"Low", "low_shape", "low_freq", "low_gain", "low_width", "low_on", "low_channel"},
+    {"Low", "low_shape", "low_freq", "low_gain", "low_width", "low_on", "low_channel", "low_range",
+     "low_threshold"},
     {"Low Mid", nullptr, "low_mid_freq", "low_mid_gain", "low_mid_width", "low_mid_on",
-     "low_mid_channel"},
+     "low_mid_channel", "low_mid_range", "low_mid_threshold"},
     {"High Mid", nullptr, "high_mid_freq", "high_mid_gain", "high_mid_width", "high_mid_on",
-     "high_mid_channel"},
-    {"High", "high_shape", "high_freq", "high_gain", "high_width", "high_on", "high_channel"},
+     "high_mid_channel", "high_mid_range", "high_mid_threshold"},
+    {"High", "high_shape", "high_freq", "high_gain", "high_width", "high_on", "high_channel",
+     "high_range", "high_threshold"},
 }};
 inline constexpr char kOutput[] = "output";
 
@@ -47,6 +52,9 @@ inline constexpr std::array kKinds{
 // What a band works on, in the order of its choices.
 inline constexpr std::array kChannels{"Stereo", "Mid", "Side"};
 
+// How far each band has gone of its range, in dB, for the window to show.
+using Moves = std::array<std::atomic<float>, audio::EqualizerSettings::kBands>;
+
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
 const std::vector<audio::FactorySound>& FactorySounds();
 
@@ -64,6 +72,7 @@ class SettingsReader {
     const juce::AudioParameterChoice* shape;
     const juce::AudioParameterFloat &freq, &gain, &width;
     const juce::AudioParameterChoice &on, &channel;
+    const juce::AudioParameterFloat &range, &threshold;
   };
   std::vector<Band> bands_;
   const juce::AudioParameterFloat& output_;
