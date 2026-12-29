@@ -6,7 +6,9 @@
 #include <cstdint>
 #include <tuple>
 
+#include "domains/media/libs/audio/dsp/amplitude.h"
 #include "domains/media/libs/audio/dsp/filter.h"
+#include "domains/media/libs/audio/dsp/poles.h"
 
 namespace audio {
 
@@ -37,6 +39,13 @@ struct EqualizerBand {
   float octaves = 1.0f;
 
   static constexpr float kSmooth = 1.9f;
+
+  // How much further the gain of a bell or a shelf goes, up or down, as what is in the band
+  // gets loud. It sets off at the threshold, for the height of a tone, and is there kSpanDb
+  // over it. A cut has no gain to move.
+  float range_db = 0.0f;
+  float threshold_db = -24.0f;
+  static constexpr float kSpanDb = 12.0f;
 
   bool operator==(const EqualizerBand&) const = default;
 };
@@ -96,12 +105,40 @@ class Equalizer {
   // In place. `right` is null for mono.
   void Process(const EqualizerSettings& settings, float* left, float* right, int samples);
 
+  // How far a band has gone of its range, in dB, as of the last sample.
+  float MovedDb(size_t band) const { return static_cast<float>(bands_[band].mover.db()); }
+
   // How many seconds a full-scale sound takes to fall by 60 dB once it stops, even if it
   // only now moved to these settings.
   static double Tail(const EqualizerSettings& settings, float sample_rate);
 
  private:
   static constexpr int kMostInterval = 64;
+
+  // Hears how loud the sound is where a band works, and moves its gain. It hears what
+  // comes in, so that no band is moved by what another does.
+  class Mover {
+   public:
+    void Prepare(float sample_rate, int interval);
+    void Reset();
+    void Hear(const EqualizerBand& band, const double* left, const double* right, int samples);
+    // Moves for an interval, by what was heard since the last. False if it stayed put.
+    bool Move(const EqualizerBand& band);
+    double db() const { return db_; }
+
+   private:
+    // How it listens, for the band it was last given.
+    void Tune(const EqualizerBand& band);
+
+    float sample_rate_ = 48000.0f;
+    double attack_ = 1.0, release_ = 1.0;
+    EqualizerBand tuned_;
+    float pitch_ = 0.0f, damping_ = 0.0f;
+    std::array<std::array<Poles, 2>, 2> poles_;
+    Amplitude amplitude_;
+    float loudest_ = 0.0f;
+    double db_ = 0.0;
+  };
 
   // Moves to a target in straight lines, one for each interval, so that it is the same
   // in any blocks. It sets off as gently as it arrives, by way of `eased`.
@@ -122,6 +159,7 @@ class Equalizer {
       EqualizerStages now, next, eased;
     };
     std::array<Way, 2> ways;
+    Mover mover;
     bool moving = false;
     bool alike = true;   // Whether the two ways are the same.
     bool still = false;  // Whether each goes from where it is to the same place.
@@ -134,7 +172,7 @@ class Equalizer {
   std::array<EqualizerStages, 2> Designs(const EqualizerBand& band) const;
   // Where to be at the end of the next interval.
   void Aim(const EqualizerSettings& settings);
-  void Aim(Band& band, const EqualizerBand& target) const;
+  void Aim(Band& band, const EqualizerBand& target);
   // Part of an interval, from `at_`. `right` is null for mono.
   void Run(Band& band, double* left, double* right, int samples) const;
   void Run(const EqualizerStage& now, const EqualizerStage& next, State& state, double* sound,
