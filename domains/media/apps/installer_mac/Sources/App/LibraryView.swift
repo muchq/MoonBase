@@ -42,6 +42,7 @@ struct LibraryView: View {
                 Text("Stable").tag(Channel.stable)
                 Text("Beta").tag(Channel.beta)
             }
+            .pickerStyle(.segmented)
             .help("Betas come out first, and are less tested.")
         }
         ToolbarItem {
