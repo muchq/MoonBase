@@ -5,19 +5,13 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "domains/media/libs/audio/dsp/noise.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 
 // What Trucks shapes: noise, and metal.
 namespace trucks {
 
-class Random {
- public:
-  float Share();   // 0..1
-  float Signed();  // -1..1
-
- private:
-  std::uint32_t state_ = 1;
-};
+using audio::Random;
 
 // A sound in stereo, as two that have nothing in common. `middle` alone is mono.
 struct Wide {

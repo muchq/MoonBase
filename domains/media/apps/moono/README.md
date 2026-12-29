@@ -58,7 +58,7 @@ separate plug-in, so it won't open Monosynth's instances or their automation.
 
 ## Sound
 
-Saw, pulse or triangle, and a sub oscillator, into a filter, into an envelope for
+Saw, pulse or triangle, a sub oscillator and noise, into a filter, into an envelope for
 loudness. A second envelope is there for the filter or anything else.
 
 - The newest held note plays. Releasing it returns to the one before.
@@ -66,6 +66,8 @@ loudness. A second envelope is there for the filter or anything else.
   Detune is how far apart they are, up to a semitone each way. Two make a reese, as in
   Reese Bass. The sub stays one clean tone.
 - The sub is a square, triangle or sine, one or two octaves down. It starts at 0%.
+- Noise is white, and at 100% as loud as the oscillator. The filter shapes it with the rest, as
+  in Grit Bass. It starts at 0%, and every note has the same noise.
 - The filter is a low-pass, high-pass, band-pass or notch, at 12, 24 or 48 dB per
   octave. A band-pass splits that between its two sides, and a notch gets wider
   instead. Resonance peaks as loud at every slope, and narrows a notch.
@@ -83,8 +85,8 @@ loudness. A second envelope is there for the filter or anything else.
 
 ### Routing
 
-The LFO and the two envelopes can each move Tune, Pulse Width, Cutoff, Resonance, Level
-and the sub's Level, any number at once, whatever the wave.
+The LFO and the two envelopes can each move Tune, Pulse Width, Cutoff, Resonance, Level,
+and the levels of the sub and the noise, any number at once, whatever the wave.
 
 - **Route:** drag **LFO**, **Envelope 1** or **Envelope 2** onto a knob.
 - **Set how far:** drag the small mark beside the knob, round for the LFO, a
