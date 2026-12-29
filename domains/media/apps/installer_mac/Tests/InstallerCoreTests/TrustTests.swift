@@ -10,16 +10,16 @@ final class TrustTests: MacTestCase {
     func testRefusesABuildNobodyReleased() async throws {
         let bundle = root.appending(path: "Moono.vst3")
         try makeBundle(at: bundle, "Moono", "1.0.0")
-        // Each alone, so that neither is only covered by the other.
-        for requirement in [Trust.ours, Trust.notarized] {
-            await assertThrows { try Trust.check(bundle, meets: requirement) }
-        }
         await assertThrows { try Trust.check(bundle) }
+
+        // Unless told otherwise, this is what an installer checks.
+        let installer = Installer(list: GitHub.list, home: home, session: GitHub.session)
+        let release = try await offer("Moono", "1.0.0")
+        await assertThrows(.untrusted("Moono")) { try await installer.install(release) }
     }
 
     func testRefusesSomeoneElsesSignature() async throws {
         try Trust.check(someoneElses, meets: "anchor apple")
-        await assertThrows { try Trust.check(self.someoneElses, meets: Trust.ours) }
         await assertThrows { try Trust.check(self.someoneElses) }
     }
 
@@ -29,7 +29,7 @@ final class TrustTests: MacTestCase {
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
         GitHub.answers[packageURL("Moono", "1.0.0")] = GitHub.Answer(body: body)
         try GitHub.publish([GitHub.release("Moono", "1.0.0")])
-        let installer = installer { try Trust.check($0) }
+        let installer = Installer(list: GitHub.list, home: home, session: GitHub.session)
 
         let offered = try await installer.releases()
         try await installer.install(try XCTUnwrap(offered.first))
@@ -45,6 +45,12 @@ final class TrustTests: MacTestCase {
         try execute("/usr/sbin/pkgutil", "--expand", package.path, expanded.path)
         let info = try String(contentsOf: expanded.appending(path: "Moono.pkg/PackageInfo"), encoding: .utf8)
         XCTAssertTrue(info.contains("install-location=\"/\(Installer.folder)\""), info)
+
+        // Every part of the requirement counts: change one, and even this is refused.
+        for (part, other) in [("7GFCSF3JE2", "AAAAAAAAAA"), ("6.1.13", "6.1.99"), ("notarized", "! notarized")] {
+            let changed = Trust.requirement.replacingOccurrences(of: part, with: other)
+            await assertThrows { try Trust.check(self.plugIns.appending(path: "VST3/Moono.vst3"), meets: changed) }
+        }
 
         // The signature covers the version, so it can't be passed off as another.
         let bundle = plugIns.appending(path: "VST3/Moono.vst3")

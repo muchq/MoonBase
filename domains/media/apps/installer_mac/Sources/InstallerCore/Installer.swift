@@ -13,16 +13,25 @@ public struct Plugin: Equatable, Sendable {
 
 public enum InstallerError: LocalizedError, Equatable {
     case refused(status: Int)
+    case unpackable(String)
+    case untrusted(String)
     case notAsOffered(String)
     case older(String)
     case notOurs(String)
+    case cannotChange(reason: String)
 
     public var errorDescription: String? {
         switch self {
         case .refused(let status): "GitHub refused the request (\(status)). Try again later."
+        case .unpackable(let name):
+            "\(name) couldn't be unpacked. The download may be damaged, or the disk full."
+        case .untrusted(let name):
+            "The download of \(name) isn't signed by MuchQ and notarized by Apple, so it wasn't installed."
         case .notAsOffered(let name): "The download isn't the version of \(name) it was offered as."
         case .older(let name): "A newer version of \(name) is already installed."
         case .notOurs(let path): "\(path) isn't a MuchQ plug-in, so it was left alone."
+        case .cannotChange(let reason):
+            "The plug-in folder can't be changed (\(reason)). Check that you can write to ~/Library/Audio/Plug-Ins, and that all of it is on one disk."
         }
     }
 }
@@ -39,10 +48,13 @@ public struct Installer: Sendable {
     public init() {
         self.init(
             list: URL(string: "https://api.github.com/repos/muchq/MoonBase/releases")!,
-            home: .homeDirectory, session: .shared, trust: Trust.check)
+            home: .homeDirectory, session: .shared)
     }
 
-    init(list: URL, home: URL, session: URLSession, trust: @escaping @Sendable (URL) throws -> Void) {
+    init(
+        list: URL, home: URL, session: URLSession,
+        trust: @escaping @Sendable (URL) throws -> Void = { _ in }
+    ) {
         self.list = list
         self.plugIns = home.appending(path: Self.folder)
         self.session = session
@@ -62,7 +74,7 @@ public struct Installer: Sendable {
             let (data, response) = try await session.data(from: url)
             let answer = try accepted(response)
             found += try decoder.decode([GitHubRelease].self, from: data).compactMap(Release.init)
-            guard answer.value(forHTTPHeaderField: "Link")?.contains("rel=\"next\"") == true else { break }
+            guard answer.value(forHTTPHeaderField: "Link") != nil else { break }
         }
         return found
     }
@@ -74,10 +86,10 @@ public struct Installer: Sendable {
             let installed = (try? installedVersions(of: name)) ?? []
             let complete = installed.count == Format.allCases.count
             return Plugin(
-                name: name, installed: installed.min(), offered: offered,
+                name: name, installed: installed.max(), offered: offered,
                 canInstall: offered.map { offered in
                     installed.allSatisfy { $0 <= offered.version }
-                        && !(complete && installed.allSatisfy { $0 == offered.version })
+                        && !(complete && installed.contains(offered.version))
                 } ?? false)
         }.sorted { $0.name < $1.name }
     }
@@ -92,19 +104,21 @@ public struct Installer: Sendable {
         try FileManager.default.moveItem(at: download, to: package)
         _ = try accepted(response)
         let expanded = stage.appending(path: "expanded")
-        try execute("/usr/sbin/pkgutil", "--expand-full", package.path, expanded.path)
+        do {
+            try execute("/usr/sbin/pkgutil", "--expand-full", package.path, expanded.path)
+        } catch {
+            throw error
+        }
 
         let payload = expanded.appending(path: "\(release.plugin).pkg/Payload")
         for format in Format.allCases {
             let bundle = payload.appending(path: format.path(release.plugin))
             try trust(bundle)
-            // A link could point at anything by the time it is loaded.
-            let isLink = try bundle.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink
-            guard isLink != true, let found = Identity(of: bundle), found.identifier == identifier(of: release.plugin),
+            guard let found = Identity(of: bundle), found.identifier == identifier(of: release.plugin),
                 found.version == release.version
             else { throw InstallerError.notAsOffered(release.plugin) }
         }
-        guard try installedVersions(of: release.plugin).allSatisfy({ $0 <= release.version }) else {
+        guard try installedVersions(of: release.plugin).min().map({ $0 <= release.version }) ?? true else {
             throw InstallerError.older(release.plugin)
         }
         try move(
@@ -131,16 +145,14 @@ public struct Installer: Sendable {
         try Format.allCases.compactMap { format in
             let bundle = plugIns.appending(path: format.path(plugin))
             guard exists(bundle) else { return nil }
-            // A link could point at anything by the time it is loaded.
-            let isLink = try bundle.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink
-            guard isLink != true, let found = Identity(of: bundle), found.identifier == identifier(of: plugin) else {
+            guard let found = Identity(of: bundle), found.identifier == identifier(of: plugin) else {
                 throw InstallerError.notOurs(bundle.path)
             }
             return found.version
         }
     }
 
-    /// On the same disk as the plug-ins, so that moving between them is a rename.
+    /// On the same disk as the plug-in folder, so that moving between them is a rename.
     private func makeStage() throws -> URL {
         try FileManager.default.createDirectory(at: plugIns, withIntermediateDirectories: true)
         return try FileManager.default.url(
@@ -162,7 +174,10 @@ private enum Format: CaseIterable {
 private struct Identity {
     let identifier: String
     let version: Version
+    /// The formats share an identifier, but only this one lists its audio components.
+    let isAudioUnit: Bool
 
+    /// Nil for a link too, which could point at anything by the time it is loaded.
     /// Not `Bundle`, which remembers what was at a path before.
     init?(of bundle: URL) {
         guard let data = try? Data(contentsOf: bundle.appending(path: "Contents/Info.plist")),
@@ -172,6 +187,7 @@ private struct Identity {
         else { return nil }
         self.identifier = identifier
         self.version = version
+        self.isAudioUnit = plist["AudioComponents"] != nil
     }
 }
 
@@ -204,11 +220,6 @@ private func move(_ moves: [(from: URL, to: URL)]) throws {
 
 private func rename(_ from: URL, _ to: URL, _ flags: Int32) throws {
     guard renamex_np(from.path, to.path, UInt32(flags)) == 0 else {
-        throw CocoaError(
-            .fileWriteUnknown,
-            userInfo: [
-                NSFilePathErrorKey: to.path,
-                NSUnderlyingErrorKey: POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO),
-            ])
+        throw CocoaError(.fileWriteUnknown)
     }
 }

@@ -106,6 +106,15 @@ final class ListTests: MacTestCase {
         XCTAssertEqual(found.map(\.canInstall), [false])
     }
 
+    func testOffersToUpdateTheOlderFormat() async throws {
+        try GitHub.publish([GitHub.release("Moono", "1.1.0")])
+        try makeBundle(at: plugIns.appending(path: "VST3/Moono.vst3"), "Moono", "1.0.0")
+        try makeBundle(at: plugIns.appending(path: "Components/Moono.component"), "Moono", "1.1.0")
+        let found = try await plugins(.stable)
+        XCTAssertEqual(found.map(\.installed), [Version("1.0.0")])
+        XCTAssertEqual(found.map(\.canInstall), [true])
+    }
+
     func testOffersToRepairAMissingFormat() async throws {
         try GitHub.publish([GitHub.release("Moono", "1.0.0")])
         try makeBundle(at: plugIns.appending(path: "VST3/Moono.vst3"), "Moono", "1.0.0")

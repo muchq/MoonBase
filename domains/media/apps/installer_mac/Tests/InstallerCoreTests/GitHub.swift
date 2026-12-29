@@ -26,9 +26,11 @@ final class GitHub: URLProtocol {
     /// Publishes releases, a page for each array.
     static func publish(_ pages: [[String: Any]]...) throws {
         for (index, releases) in pages.enumerated() {
-            let next = "<\(page(index + 2))>; rel=\"next\""
+            // The last page has a link too, as GitHub's does.
+            let isLast = index + 1 == pages.count
+            let link = "<\(page(isLast ? index : index + 2))>; rel=\"\(isLast ? "prev" : "next")\""
             answers[page(index + 1)] = Answer(
-                headers: index + 1 < pages.count ? ["Link": next] : [:],
+                headers: pages.count > 1 ? ["Link": link] : [:],
                 body: try JSONSerialization.data(withJSONObject: releases))
         }
     }
@@ -99,11 +101,12 @@ class MacTestCase: XCTestCase {
         try files.createDirectory(at: bundle.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
         try files.copyItem(
             at: URL(filePath: "/usr/bin/true"), to: bundle.appending(path: "Contents/MacOS/\(plugin)"))
-        let plist = [
+        var plist: [String: Any] = [
             "CFBundleIdentifier": identifier ?? "com.muchq.\(plugin.lowercased())",
             "CFBundleShortVersionString": version, "CFBundleVersion": version, "CFBundleExecutable": plugin,
             "CFBundlePackageType": "BNDL", "CFBundleName": plugin,
         ]
+        if bundle.pathExtension == "component" { plist["AudioComponents"] = [["name": plugin]] }
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
             .write(to: bundle.appending(path: "Contents/Info.plist"))
         try execute("/usr/bin/codesign", "--force", "--sign", "-", bundle.path)
