@@ -300,8 +300,8 @@ TEST_F(PresetBarTest, TheNameOpensTheMenuInsideTheWindow) {
 // The visual language, as README.md states it.
 
 TEST_F(EditorTest, WhatThePlayerSetIsBlue) {
-  for (const char* id : {"glide", "sub_level", "filter_key_track", "filter_drive", "rate", "attack",
-                         "decay", "sustain", "release"}) {
+  for (const char* id : {"glide", "sub_level", "noise_level", "filter_key_track", "filter_drive",
+                         "rate", "attack", "decay", "sustain", "release"}) {
     auto& knob = Find(id);
     Parameter(id).setValueNotifyingHost(0.0f);
     EXPECT_EQ(Pixels(Picture(knob), Theme().blue), 0) << id;
@@ -327,7 +327,8 @@ TEST_F(EditorTest, ARoutedKnobShowsHowFarEachSourceMovesIt) {
   for (const auto& [source, colour] : {std::pair{"lfo_", ColourOf("LFO")},
                                        {"envelope_", ColourOf("Envelope 1")},
                                        {"envelope_2_", ColourOf("Envelope 2")}}) {
-    for (const juce::String id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"}) {
+    for (const juce::String id :
+         {"tune", "width", "cutoff", "resonance", "level", "sub_level", "noise_level"}) {
       Parameter(id).setValueNotifyingHost(0.5f);
       auto& column = *Find(id).getParentComponent();
       auto& depth = Parameter(source + id);
@@ -361,7 +362,8 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
     if (dynamic_cast<audio::DepthDial*>(&Find(ranged.getParameterID())) != nullptr)
       ranged.setValueNotifyingHost(0.5f);
   }
-  for (const char* id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"}) {
+  for (const char* id :
+       {"tune", "width", "cutoff", "resonance", "level", "sub_level", "noise_level"}) {
     DragSource("LFO", Find(id));
     DragSource("Envelope 1", Find(id));
     DragSource("Envelope 2", Find(id));
@@ -381,7 +383,10 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   EXPECT_EQ(reads("envelope_level"), "+3.00 dB");
   EXPECT_EQ(reads("lfo_sub_level"), "+20%");
   EXPECT_EQ(reads("envelope_sub_level"), "+50%");
-  for (const juce::String id : {"tune", "width", "cutoff", "resonance", "level", "sub_level"})
+  EXPECT_EQ(reads("lfo_noise_level"), "+20%");
+  EXPECT_EQ(reads("envelope_noise_level"), "+50%");
+  for (const juce::String id :
+       {"tune", "width", "cutoff", "resonance", "level", "sub_level", "noise_level"})
     EXPECT_EQ(Value(("envelope_2_" + id).toRawUTF8()), Value(("envelope_" + id).toRawUTF8())) << id;
 }
 
@@ -684,6 +689,7 @@ TEST_F(EditorTest, WritesPictures) {
                                   {"unison", 0.334f},
                                   {"sub_level", 0.6f},
                                   {"sub_octave", 1.0f},
+                                  {"noise_level", 0.35f},
                                   {"shape", 1.0f},
                                   {"envelope_sub_level", 0.3f},
                                   {"glide", 0.4f},

@@ -4,11 +4,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "domains/media/apps/moono/chances.h"
 #include "domains/media/apps/moono/factory_sounds.h"
 #include "domains/media/apps/moono/parameters.h"
 
@@ -34,7 +36,7 @@ class PresetsTest : public ::testing::Test {
     explicit Instance(const juce::File& folder)
         : processor(std::make_unique<juce::AudioProcessorGraph>()),
           state(*processor, nullptr, "Moono", CreateParameters()),
-          presets(state, FactorySounds(), folder) {}
+          presets(state, FactorySounds(), folder, NewSounds()) {}
 
     juce::RangedAudioParameter& Parameter(const char* id) { return *state.getParameter(id); }
     std::vector<float> Values() const {
@@ -141,6 +143,23 @@ TEST_F(PresetsTest, ThePluginOpensWithTheDefault) {
     if (parameter->getName(32) == "Cutoff") {
       EXPECT_NEAR(parameter->getValue(), 0.9f, 1e-4f);
     }
+}
+
+// The dice leave the level alone, so from a loud sound the LFO has no room to add to it.
+TEST_F(PresetsTest, TheDiceNeverSwingTheLevelNearFull) {
+  int swings = 0;
+  for (const float level : {-12.0f, -3.0f, -1.0f, 0.0f}) {
+    auto& knob = plugin->Parameter(id::kLevel);
+    auto& depth = plugin->Parameter("lfo_level");
+    for (std::uint32_t seed = 0; seed < 100; ++seed) {
+      knob.setValueNotifyingHost(knob.convertTo0to1(level));
+      presets().Randomize(1.0f, seed);
+      const float swing = std::abs(depth.convertFrom0to1(depth.getValue()));
+      swings += swing > 0.01f;
+      EXPECT_LE(level + swing, std::max(level, -1.0f) + 0.01f) << level << " " << seed;
+    }
+  }
+  EXPECT_GT(swings, 10);
 }
 
 TEST_F(PresetsTest, FactorySoundsAreAllDifferentAndSetEverything) {

@@ -16,6 +16,7 @@ cc_library(
         "ladder.cc",
         "lfo.cc",
         "limiter.cc",
+        "noise.cc",
         "notches.cc",
         "note_stack.cc",
         "oscillator.cc",
@@ -36,6 +37,7 @@ cc_library(
         "lfo.h",
         "limiter.h",
         "most.h",
+        "noise.h",
         "notches.h",
         "note_stack.h",
         "oscillator.h",
@@ -130,6 +132,16 @@ cc_test(
     name = "note_stack_test",
     size = "small",
     srcs = ["note_stack_test.cc"],
+    deps = [
+        ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "noise_test",
+    size = "small",
+    srcs = ["noise_test.cc"],
     deps = [
         ":dsp",
         "@googletest//:gtest_main",

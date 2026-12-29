@@ -15,6 +15,7 @@ flowchart TB
       pitch --> first["Osc 1 × level<br/>up to 7 copies"] --> filter1["Filter"]
       pitch -->|Interval| second["Osc 2 × level<br/>up to 7 copies"] --> filter2["Filter"]
       pitch -->|"Key Track"| filter1 & filter2
+      noise["Noise × level<br/>its own for each side"] --> filter1 & filter2
       filter1 & filter2 --> drive["Drive, one for the pair"]
       drive --> pan["Place each<br/>Spread, Stereo"]
       pan --> loudness["× Envelope 1<br/>× Level × velocity"]
@@ -25,6 +26,7 @@ flowchart TB
       routes -.->|Tune| pitch
       routes -.->|"Osc 1 Level, Pulse Width"| first
       routes -.->|"Osc 2 Level, Interval, Pulse Width"| second
+      routes -.->|"Noise Level"| noise
       routes -.->|"Cutoff, Resonance"| filter1 & filter2
       routes -.->|"Spread, Stereo"| pan
       routes -.->|Level| loudness
@@ -51,6 +53,9 @@ What to know before changing it:
 - **The two oscillators stay apart** until they are placed left and right, with a filter each. The
   drive turns both down alike, by how loud they will be together, so that it doesn't move either:
   `DrivePair`, in [`drive.h`](../../../libs/audio/dsp/drive.h).
+- **Each key has noise of its own**, the same at every strike, so that repeats match and a chord's
+  notes don't add up to one louder noise:
+  [`NoiseTest.TheNotesOfAChordShareNone`](../synth_test.cc).
 - **A voice taken over carries on** from where it is, so that it doesn't click:
   [`SynthTest.TakingOverAVoiceDoesNotClick`](../synth_test.cc). Only an idle one starts afresh,
   unless Retrigger is on. Then `Voice::Drop` empties it first, and fades the last sample it played

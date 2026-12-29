@@ -103,7 +103,7 @@ TEST_F(EditorTest, EachCardsKnobsAreAPlanetOfItsOwn) {
     EXPECT_EQ(cards.try_emplace(dial->cap.getARGB(), card).first->second, card)
         << dial->getComponentID();
   }
-  EXPECT_EQ(cards.size(), 8u);
+  EXPECT_EQ(cards.size(), 9u);
   for (const auto& [id, source] :
        {std::pair{"rate", "LFO"}, {"attack", "Envelope 1"}, {"attack_2", "Envelope 2"}})
     EXPECT_EQ(Find<audio::look::Dial>(id).cap, ColourOf(source)) << id;
@@ -132,10 +132,11 @@ TEST_F(EditorTest, CardsLineUpInColumns) {
     if (dynamic_cast<audio::Section*>(child) != nullptr)
       rows[child->getY()].push_back(child->getX());
   ASSERT_EQ(rows.size(), 3u);
-  const auto oscillators = rows.begin()->second;
+  const auto sounds = rows.begin()->second;
   const auto filter = std::next(rows.begin())->second;
-  EXPECT_EQ(rows.rbegin()->second, oscillators);
-  EXPECT_EQ(filter, (std::vector{oscillators.front(), oscillators.back()}));
+  ASSERT_EQ(sounds.size(), 4u);
+  EXPECT_EQ(filter, (std::vector{sounds[0], sounds[3]}));
+  EXPECT_EQ(rows.rbegin()->second, (std::vector{sounds[0], sounds[1], sounds[3]}));
 }
 
 TEST_F(EditorTest, EachOfThreeSourcesShowsOnAKnob) {
@@ -144,8 +145,8 @@ TEST_F(EditorTest, EachOfThreeSourcesShowsOnAKnob) {
       {"lfo_", ColourOf("LFO")},
       {"envelope_", ColourOf("Envelope 1")},
       {"envelope_2_", ColourOf("Envelope 2")}};
-  for (const char* id : {"tune", "width", "level_1", "interval", "level_2", "cutoff", "resonance",
-                         "level", "spread", "stereo"}) {
+  for (const char* id : {"tune", "width", "level_1", "interval", "level_2", "noise_level", "cutoff",
+                         "resonance", "level", "spread", "stereo"}) {
     for (const auto& source : sources) Parameter(source.first + id).setValueNotifyingHost(0.5f);
     Parameter(id).setValueNotifyingHost(0.5f);
     for (const auto& source : sources) Parameter(source.first + id).setValueNotifyingHost(0.85f);
@@ -188,6 +189,7 @@ TEST_F(EditorTest, Pictures) {
   DragSource("Envelope 1", Find("level_2"));
   DragSource("Envelope 2", Find("spread"));
   Parameter("stereo").setValueNotifyingHost(0.4f);
+  Parameter("noise_level").setValueNotifyingHost(0.25f);
   auto& sync = dynamic_cast<juce::AudioParameterChoice&>(Parameter("sync"));
   sync = sync.choices.indexOf("1/8 dotted");
   save("chord.png");

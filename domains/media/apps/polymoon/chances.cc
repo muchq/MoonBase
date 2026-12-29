@@ -10,6 +10,7 @@ audio::Chances NewSounds() {
   return {
       .spans = {{id::kFirstLevel, 0.7f, 1.0f},
                 {id::kSecondLevel, 0.0f, 1.0f},
+                {id::kNoiseLevel, 0.0f, 0.5f, 3.0f},
                 {id::kDetune, 4.0f, 30.0f},
                 {id::kWidth, 0.5f, 0.9f},
                 {id::kCutoff, 450.0f, 6000.0f},

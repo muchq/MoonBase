@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <memory>
+#include <vector>
 
 #include "domains/media/apps/polymoon/factory_sounds.h"
 #include "domains/media/apps/polymoon/parameters.h"
@@ -73,17 +74,18 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
     ids.add(dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID());
   EXPECT_EQ(
       ids.joinIntoString(" "),
-      "wave level_1 wave_2 interval level_2 tune unison detune width glide "
+      "wave level_1 wave_2 interval level_2 noise_level tune unison detune width glide "
       "filter_type filter_slope cutoff resonance filter_key_track filter_drive rate shape sync "
       "level spread stereo velocity retrigger "
       "attack decay sustain release attack_2 decay_2 sustain_2 release_2 "
       "lfo_tune lfo_width lfo_level_1 lfo_interval lfo_level_2 lfo_cutoff lfo_resonance "
-      "lfo_level lfo_spread lfo_stereo "
+      "lfo_level lfo_spread lfo_stereo lfo_noise_level "
       "envelope_tune envelope_width envelope_level_1 envelope_interval envelope_level_2 "
       "envelope_cutoff envelope_resonance envelope_level envelope_spread envelope_stereo "
+      "envelope_noise_level "
       "envelope_2_tune envelope_2_width envelope_2_level_1 envelope_2_interval "
       "envelope_2_level_2 envelope_2_cutoff envelope_2_resonance envelope_2_level "
-      "envelope_2_spread envelope_2_stereo");
+      "envelope_2_spread envelope_2_stereo envelope_2_noise_level");
 }
 
 // An Audio Unit numbers its parameters in the order of their versions, so one
@@ -91,7 +93,8 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
 TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
-    const int version = id == "retrigger"                  ? 5
+    const int version = id.contains("noise")               ? 6
+                        : id == "retrigger"                ? 5
                         : id == "unison" || id == "detune" ? 4
                         : id == "sync"                     ? 3
                         : id.contains("stereo")            ? 2
@@ -105,6 +108,12 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   plugin->getStateInformation(saved);
   const auto xml =
       juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+  const std::vector<const char*> kNoise{"noise_level", "lfo_noise_level", "envelope_noise_level",
+                                        "envelope_2_noise_level"};
+  for (const char* id : kNoise) {
+    xml->removeChildElement(xml->getChildByAttribute("id", id), true);
+    Parameter(id).setValueNotifyingHost(1.0f);
+  }
   for (const char* id : {"unison", "retrigger"}) {
     auto* const later = xml->getChildByAttribute("id", id);
     ASSERT_NE(later, nullptr) << id;
@@ -116,6 +125,7 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   plugin->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
   for (const char* id : {"unison", "retrigger"})
     EXPECT_EQ(Parameter(id).getCurrentValueAsText(), "Off") << id;
+  for (const char* id : kNoise) EXPECT_EQ(Parameter(id).getCurrentValueAsText(), "0%") << id;
 }
 
 TEST_F(ProcessorTest, WithRetriggerAKeyStruckAgainSoundsTheSame) {

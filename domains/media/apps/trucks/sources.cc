@@ -29,17 +29,6 @@ constexpr float kHigh = 0.48f;
 
 }  // namespace
 
-float Random::Share() {
-  // SplitMix32.
-  std::uint32_t mixed = state_ += 0x9e3779b9u;
-  mixed = (mixed ^ (mixed >> 16)) * 0x21f0aaadu;
-  mixed = (mixed ^ (mixed >> 15)) * 0x735a2d97u;
-  mixed ^= mixed >> 15;
-  return static_cast<float>(mixed >> 8) / static_cast<float>(1u << 24);
-}
-
-float Random::Signed() { return 2.0f * Share() - 1.0f; }
-
 float Grains::Coloured(Side& side, float white, float colour) const {
   side.low += dark_ * (white - side.low);
   // As steep under its corner at any rate.
