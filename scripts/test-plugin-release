@@ -189,7 +189,7 @@ unlinuxed() { # released plug-ins whose README doesn't say how to install and re
   done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" |
     jq -r '.[] | select(.package | endswith(".pkg")) | "\(.tag) \(.name)"')
 }
-unopened() { # released synths whose README doesn't name both apps of this version, or says something else of them than Moono's
+unopened() { # released synths whose README doesn't name both apps of this version
   local tag name version folder
   app_section() { awk '/^## / { on = $0 == "## Without a DAW"; next } on' "$1"; }
   while read -r tag name; do
@@ -197,9 +197,7 @@ unopened() { # released synths whose README doesn't name both apps of this versi
     folder=$REPO/domains/media/apps/${tag%-v*}
     grep -q '^synth_plugin(' "$folder/BUILD.bazel" || continue
     app_section "$folder/README.md" | grep -qF "\`$name-$version-app.zip\`" &&
-      app_section "$folder/README.md" | grep -qF "\`$name-$version-app-linux-x86_64.tar.gz\`" &&
-      [ "$(app_section "$folder/README.md")" = "$(app_section "$REPO/domains/media/apps/moono/README.md" |
-        sed "s/Moono/$name/g; s/-[0-9.]*-app/-$version-app/g")" ] || echo "$name"
+      app_section "$folder/README.md" | grep -qF "\`$name-$version-app-linux-x86_64.tar.gz\`" || echo "$name"
   done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" |
     jq -r '.[] | select(.package | endswith(".pkg")) | "\(.tag) \(.name)"')
 }

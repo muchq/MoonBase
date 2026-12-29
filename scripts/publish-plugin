@@ -24,7 +24,7 @@ ask() { # COMMAND...
 }
 
 is_synth() { # TAG
-  grep -q '^synth_plugin($' "domains/media/apps/${1%-v*}/BUILD.bazel" 2>/dev/null
+  grep -q '^synth_plugin($' "domains/media/apps/${1%-v*}/BUILD.bazel"
 }
 
 files() { # TAG PACKAGE: what a release needs, each with a .sha256

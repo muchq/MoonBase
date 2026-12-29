@@ -52,11 +52,7 @@ Billionaire is an app of its own too, on the same release, with the same presets
 - **On Linux:** unpack `Billionaire-1.1.0-app-linux-x86_64.tar.gz` and run `Billionaire`. It needs ALSA as well,
   which desktops already have.
 
-It plays every MIDI keyboard you plug in, with nothing to set up. Without one, click the piano or use
-your computer's keys: `A` to `;` are the white keys, the row above has the black ones, and `Z` and
-`X` change the octave. **Audio and MIDI** chooses the sound output, the buffer and the MIDI inputs.
-It opens with the sound and the settings you left. On Linux, restart it to see a sound output that you
-connect later.
+[Moono's README](../moono/README.md#without-a-daw) says how to play it.
 
 ## Sound
 

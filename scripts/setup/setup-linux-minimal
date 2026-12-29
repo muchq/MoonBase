@@ -9,7 +9,7 @@ echo "[setup-linux-minimal] >> installing only missing packages"
 MISSING_PACKAGES=""
 
 # Add packages that are typically not pre-installed
-for pkg in clang-format-18 podman libdecor-0-dev liburing-dev libpipewire-0.3-dev; do
+for pkg in clang-format-18 podman libdecor-0-dev liburing-dev libpipewire-0.3-dev libasound2t64; do
     if ! dpkg -l | grep -q "^ii  $pkg"; then
         MISSING_PACKAGES="$MISSING_PACKAGES $pkg"
     fi

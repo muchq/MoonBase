@@ -7,7 +7,7 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 _APP = "//domains/media/libs/audio/app"
 _TESTING = "//domains/media/libs/audio/testing:"
 
-# No microphone: nothing here listens, and macOS would ask the player about it.
+# No reason to use the microphone, as nothing here opens an input.
 _PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">

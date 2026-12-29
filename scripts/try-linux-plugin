@@ -38,6 +38,8 @@ install() { # PACKAGE...
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends "$@" > /dev/null
 }
+# They share the network, and with it the displays of the others.
+display=$((RANDOM % 9000 + 100))
 COMMON
 
 if [[ "$1" = *-app-linux-* ]]; then
@@ -48,7 +50,7 @@ CARD
   cat > "$WORK/play" <<'PLAY'
 "$HOME/$NAME" &
 app=$!
-window=$(timeout 30 xdotool search --sync --onlyvisible --name "^$NAME\$" | head -1)
+window=$(timeout 30 xdotool search --sync --onlyvisible --name "^$NAME\$" | head -1) || true
 [ -n "$window" ] || stop "opens no window"
 xdotool windowfocus --sync "$window"
 sleep 2
@@ -60,6 +62,17 @@ sleep 1
 xdotool keyup a
 sleep 1
 heard || stop "makes no sound for a key"
+# Nothing says that a key came up once another window has the keys.
+quiet() { [ "$(tail -c 19200 /tmp/sound | tr -d '\0' | head -c 1 | wc -c)" = 0 ]; }
+xdotool mousemove 1599 1199 keydown a
+sleep 1
+xdotool windowfocus "$(xdotool search --maxdepth 0 '')"
+for _ in {1..20}; do
+  quiet && break
+  sleep 1
+done
+quiet || stop "holds a key after another window gets the keys"
+xdotool keyup a
 for _ in {1..20}; do
   [ -s "$HOME/.config/MuchQ/$NAME/App.settings" ] && break
   sleep 1
@@ -75,7 +88,7 @@ needs_only "$HOME/$NAME" "libasound.so.2 libfontconfig.so.1 libfreetype.so.6"
 install libasound2 libfontconfig1 libfreetype6 xauth xdotool xvfb
 echo 'pcm.!default { type file, slave.pcm null, file "| bash /work/card", format raw }' > "$HOME/.asoundrc"
 export -f stop
-timeout 120 xvfb-run -a -s "-screen 0 1600x1200x24" bash -euo pipefail /work/play
+timeout 120 xvfb-run -a -n "$display" -s "-screen 0 1600x1200x24" bash -euo pipefail /work/play
 INSIDE
   try inside
   exit
@@ -127,7 +140,7 @@ needs_only "$library" "libfontconfig.so.1 libfreetype.so.6"
 install libfontconfig1 libfreetype6 libasound2 libatomic1 python3-pip xauth xvfb
 pip3 install -q pedalboard==0.9.26
 timeout 60 python3 /work/play.py "$bundle" || stop "makes no sound, or too much"
-timeout 300 xvfb-run -a /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
+timeout 300 xvfb-run -a -n "$display" /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
   cat /tmp/log
   stop "was refused by pluginval"
 }
