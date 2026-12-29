@@ -72,16 +72,13 @@ juce::Font Scene::SignLetters() { return Letters(14.5f); }
 
 void Scene::timerCallback() {
   const audio::LimiterLevels levels = meter_.Take();
-  const auto still = std::tuple(out_db_, reduction_db_, worst_db_, past_);
+  const auto still = std::tuple(out_db_, reduction_db_, Reduction(), past_);
   out_db_ = std::max(ToDb(levels.out), out_db_ - kFallDb);
   reduction_db_ = std::max(levels.reduction_db, reduction_db_ - kFallDb);
-  if (levels.reduction_db >= worst_db_ || --worst_for_ <= 0) {
-    worst_db_ = levels.reduction_db;
-    worst_for_ = static_cast<int>(1.5f * kFramesPerSecond);
-  }
+  tag_.Add(levels.reduction_db);
   std::shift_left(past_.begin(), past_.end(), 1);
   past_.back() = levels.reduction_db;
-  if (still != std::tuple(out_db_, reduction_db_, worst_db_, past_)) repaint();
+  if (still != std::tuple(out_db_, reduction_db_, Reduction(), past_)) repaint();
 }
 
 float Scene::Height(float db) const {
@@ -221,13 +218,9 @@ void Scene::DrawBeam(juce::Graphics& g) const {
   g.fillRect(beam.withHeight(1.0f));
 }
 
-juce::String Scene::Reduction() const {
-  return (worst_db_ < 0.05f ? "0.0" : "-" + juce::String(worst_db_, 1)) + " dB";
-}
-
 juce::Rectangle<float> Scene::Tag() const {
   const auto beam = Beam();
-  return juce::Rectangle<float>(11.0f * kGrid, 5.0f * kGrid)
+  return juce::Rectangle<float>(11.0f * kGrid, audio::ReductionTag::kHeight)
       .withCentre({beam.getRight() - kTagWidth / 2.0f, beam.getBottom() + 36.0f});
 }
 
@@ -236,17 +229,7 @@ void Scene::DrawTag(juce::Graphics& g) const {
   const auto beam = Beam(), tag = Tag();
   g.setColour(kInk);
   g.drawLine(tag.getCentreX(), beam.getBottom() - 4.0f, tag.getCentreX(), tag.getY(), 1.5f);
-  g.setColour(kLetters);
-  g.fillRoundedRectangle(tag, 4.0f);
-  g.setColour(kInk.withAlpha(0.35f));
-  g.drawRoundedRectangle(tag, 4.0f, 1.0f);
-  g.setColour(kInk);
-  auto text = tag.reduced(0.0f, 4.0f);
-  g.setFont(Letters(11.0f));
-  g.drawText("Gain reduction", text.removeFromTop(1.75f * kGrid), juce::Justification::centred,
-             false);
-  g.setFont(audio::look::Type());
-  g.drawText(Reduction(), text, juce::Justification::centred, false);
+  tag_.Draw(g, tag, kInk, kLetters);
 }
 
 void DrawQuokka(juce::Graphics& g, juce::Rectangle<float> area, float reduction_db, bool blink) {

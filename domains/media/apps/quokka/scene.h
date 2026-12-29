@@ -9,6 +9,7 @@
 #include "domains/media/libs/audio/dsp/most.h"
 #include "domains/media/libs/audio/ui/backdrop.h"
 #include "domains/media/libs/audio/ui/draggable.h"
+#include "domains/media/libs/audio/ui/reduction_tag.h"
 
 namespace quokka {
 
@@ -66,7 +67,7 @@ class Scene final : public audio::Draggable, private juce::Timer {
   juce::Rectangle<float> Tag() const;
   float Height(float db) const;
   // What the tag says.
-  juce::String Reduction() const;
+  juce::String Reduction() const { return tag_.Text(); }
 
  private:
   // How far down the picture that much of a reduction reaches.
@@ -86,10 +87,9 @@ class Scene final : public audio::Draggable, private juce::Timer {
   audio::look::Backdrop& backdrop_;
   Handle &threshold_, &ceiling_;
 
-  float out_db_;                   // As shown: up at once, and down slowly.
-  float reduction_db_ = 0.0f;      // The same.
-  float worst_db_ = 0.0f;          // On the tag, for long enough to read.
-  int worst_for_ = 0;              // Frames left of that.
+  float out_db_;               // As shown: up at once, and down slowly.
+  float reduction_db_ = 0.0f;  // The same.
+  audio::ReductionTag tag_;
   std::array<float, 150> past_{};  // Reductions, a frame each, the last one newest.
 };
 
