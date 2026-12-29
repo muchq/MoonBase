@@ -1,7 +1,6 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
-#include <atomic>
 
 #include "domains/media/apps/hopscotch/editor.h"
 #include "domains/media/apps/hopscotch/parameters.h"
@@ -17,8 +16,8 @@ class Processor final : public audio::Effect {
 
   double getTailLengthSeconds() const override {
     audio::DelaySettings settings = reader_.Read(meter_.song());
-    // Hosts say the tempo only in a block. Until then, leave room for any.
-    if (reader_.synced() && !played_) settings.time_s = audio::Delay::kLongest;
+    // The host can change the tempo without a word until the next block, so leave room for any.
+    if (reader_.synced()) settings.time_s = audio::Delay::kLongest;
     return audio::Delay::Tail(settings);
   }
   juce::AudioProcessorEditor* createEditor() override {
@@ -28,14 +27,12 @@ class Processor final : public audio::Effect {
  private:
   int Prepare(float sample_rate) override {
     delay_.Prepare(sample_rate);
-    played_ = false;
     return 0;
   }
   void Silence() override { delay_.Reset(); }
   void Process(const audio::Block& block) override {
     meter_.Add(block.bypassed ? 0.0f : std::max(Peak(block.left, block), Peak(block.right, block)),
                song());
-    played_ = true;
     audio::DelaySettings settings = reader_.Read(song());
     settings.bypassed = block.bypassed;
     delay_.Process(settings, block.left, block.right, block.samples);
@@ -50,7 +47,6 @@ class Processor final : public audio::Effect {
   const SettingsReader reader_{state()};
   audio::Delay delay_;
   Meter meter_;
-  std::atomic<bool> played_{false};  // Since the host last started.
 };
 
 }  // namespace

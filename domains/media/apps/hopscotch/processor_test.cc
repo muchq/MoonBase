@@ -125,54 +125,24 @@ TEST_F(ProcessorTest, ATempoChangeWhilePlayingSlidesWithoutAClick) {
   EXPECT_EQ(Lands(47214), std::vector<size_t>{47213}) << "It ends up in time";
 }
 
-TEST_F(ProcessorTest, TheHostIsToldHowLongTheTailIs) {
+// Hosts may slow down while stopped, and ask before the next block says so.
+TEST_F(ProcessorTest, WithSyncTheTailHasRoomForAnyTempo) {
   SetNote("1/4");
   Set(id::kFeedback, 0.5f);
+  const double longest = 14.0 * audio::Delay::kLongest;
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), longest, 1e-3);
   host.Play(120.0, 0.0);
   Render(512);
-  EXPECT_NEAR(plugin->getTailLengthSeconds(), 7.0, 1e-3);
-  host.Play(60.0, 0.0);
-  Render(512);
-  EXPECT_NEAR(plugin->getTailLengthSeconds(), 14.0, 1e-3);
-  // Hosts ask from any thread, and may not have played anything since.
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), longest, 1e-3);
+}
+
+TEST_F(ProcessorTest, WithoutSyncTheTailIsAsLongAsItsTimeNeeds) {
   SetNote("Off");
   Set(id::kTime, 0.1f);
   Set(id::kFeedback, 0.0f);
   EXPECT_NEAR(plugin->getTailLengthSeconds(), 0.1, 1e-3);
   Set(id::kFeedback, 1.0f);
   EXPECT_EQ(plugin->getTailLengthSeconds(), std::numeric_limits<double>::infinity());
-}
-
-// Hosts say the tempo only in a block, and some ask for the tail before one.
-TEST_F(ProcessorTest, BeforeTheTempoIsKnownTheTailHasRoomForAny) {
-  SetNote("1/4");
-  Set(id::kFeedback, 0.5f);
-  host.Play(60.0, 0.0);
-  EXPECT_NEAR(plugin->getTailLengthSeconds(), 14.0 * audio::Delay::kLongest, 1e-3);
-  Render(512);
-  EXPECT_NEAR(plugin->getTailLengthSeconds(), 14.0, 1e-3);
-}
-
-// The tempo may have changed since, and some hosts ask only here.
-TEST_F(ProcessorTest, StartingAgainForgetsTheTempo) {
-  SetNote("1/4");
-  Set(id::kFeedback, 0.5f);
-  host.Play(120.0, 0.0);
-  Render(512);
-  EXPECT_NEAR(plugin->getTailLengthSeconds(), 7.0, 1e-3);
-  host.Play(60.0, 0.0);
-  plugin->releaseResources();
-  plugin->prepareToPlay(kRate, 512);
-  EXPECT_NEAR(plugin->getTailLengthSeconds(), 14.0 * audio::Delay::kLongest, 1e-3);
-  Render(512);
-  EXPECT_NEAR(plugin->getTailLengthSeconds(), 14.0, 1e-3);
-}
-
-TEST_F(ProcessorTest, WithoutSyncTheTailNeedsNoTempo) {
-  SetNote("Off");
-  Set(id::kTime, 0.1f);
-  Set(id::kFeedback, 0.0f);
-  EXPECT_NEAR(plugin->getTailLengthSeconds(), 0.1, 1e-3);
 }
 
 TEST_F(ProcessorTest, NothingComesOutLate) { EXPECT_EQ(plugin->getLatencySamples(), 0); }
