@@ -904,19 +904,23 @@ TEST_F(SheetTest, SaveTheirPictures) {
 
 TEST_F(EditorTest, EverythingSitsOnTheGrid) {
   const auto on_grid = [](int length) { return length % look::kGrid == 0; };
-  // A mark at the bottom of a dial, where its ring is open.
+  // A mark at the bottom of a dial, where its ring is open, half a cell down to clear the cap.
   const auto in_the_gap = [](const juce::Component& mark, const juce::Component& dial) {
     return dynamic_cast<const DepthDial*>(&mark) != nullptr &&
            dynamic_cast<const look::Dial*>(&dial) != nullptr &&
            mark.getBounds().getCentreX() == dial.getBounds().getCentreX() &&
-           mark.getBottom() == dial.getBottom() && mark.getHeight() == kDepth;
+           mark.getBottom() == dial.getBottom() + look::kGrid / 2 && mark.getHeight() == kDepth;
   };
   EXPECT_TRUE(on_grid(editor->getWidth()) && on_grid(editor->getHeight()));
   ASSERT_FALSE(Descendants().empty());
   for (auto* component : Descendants()) {
     const auto bounds =
         editor->getLocalArea(component->getParentComponent(), component->getBounds());
-    EXPECT_TRUE(on_grid(bounds.getX()) && on_grid(bounds.getY()) && on_grid(bounds.getWidth()) &&
+    const bool lowered =
+        std::ranges::any_of(component->getParentComponent()->getChildren(),
+                            [&](const auto* sibling) { return in_the_gap(*component, *sibling); });
+    const int top = bounds.getY() - (lowered ? look::kGrid / 2 : 0);
+    EXPECT_TRUE(on_grid(bounds.getX()) && on_grid(top) && on_grid(bounds.getWidth()) &&
                 on_grid(bounds.getHeight()))
         << component->getComponentID() << " " << bounds.toString();
     EXPECT_FALSE(bounds.isEmpty()) << component->getComponentID();
@@ -982,6 +986,55 @@ TEST_F(EditorTest, EverySourceHasAHandleAndAMarkOfItsOwn) {
       taken.add(area);
     }
     EXPECT_EQ(marks, handles) << knob->id();
+  }
+}
+
+// A mark in the gap of its ring leaves the whole cap to turn the knob with.
+TEST_F(EditorTest, ACapTurnsItsKnobWhereverItIsTaken) {
+  for (auto* component : Descendants()) {
+    auto* const dial = dynamic_cast<look::Dial*>(component);
+    if (dial == nullptr) continue;
+    const int radius = dial->getWidth() / 2 - static_cast<int>(4.0f * look::kStroke);
+    auto& knob = *dial->getParentComponent();
+    for (int x = -radius; x < radius; ++x)
+      for (int y = -radius; y < radius; ++y) {
+        if (x * x + y * y >= radius * radius) continue;
+        const auto at = dial->getBounds().getCentre() + juce::Point(x, y);
+        ASSERT_EQ(knob.getComponentAt(at), dial) << dial->getTitle() << " " << at.toString();
+      }
+  }
+}
+
+// A knob can have the same name as what moves it.
+TEST_F(EditorTest, AHandleIsNotTakenForAKnob) {
+  std::set<juce::String> names;
+  for (auto* component : Descendants())
+    if (dynamic_cast<look::Dial*>(component) != nullptr) names.insert(component->getTitle());
+  for (auto* component : Descendants())
+    if (dynamic_cast<SourceHandle*>(component) != nullptr)
+      EXPECT_FALSE(names.contains(component->getTitle())) << component->getTitle();
+}
+
+// Over the dial, which is darker or lighter than the card.
+TEST_F(EditorTest, AMarkInADialIsReadable) {
+  std::vector<std::pair<juce::Rectangle<int>, juce::Colour>> marks;
+  for (auto* component : Descendants()) {
+    auto* const mark = dynamic_cast<DepthDial*>(component);
+    if (mark == nullptr) continue;
+    auto& knob = *mark->getParentComponent();
+    for (auto* child : knob.getChildren())
+      if (dynamic_cast<look::Dial*>(child) != nullptr &&
+          child->getBounds().intersects(mark->getBounds()))
+        marks.emplace_back(editor->getLocalArea(mark, mark->getLocalBounds())
+                               .removeFromBottom(kDepth)
+                               .withSizeKeepingCentre(look::kGrid, look::kGrid),
+                           mark->source().colour);
+    mark->setVisible(false);
+  }
+  const auto dials = Picture(*editor);
+  for (const auto& [area, colour] : marks) {
+    EXPECT_GE(LeastContrast(dials, area, colour), 3.0f) << area.toString();
+    EXPECT_GE(LeastContrast(dials, area, Theme().muted), 3.0f) << area.toString();
   }
 }
 

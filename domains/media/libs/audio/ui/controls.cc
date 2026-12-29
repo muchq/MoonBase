@@ -181,8 +181,10 @@ void Knob::resized() {
   auto left = body.removeFromLeft(kDepth), right = body.removeFromRight(kDepth);
   const size_t count = depths_.size();
   if (count > 4)
-    depths_[4]->setBounds(
-        slider_.getBounds().removeFromBottom(kDepth).withSizeKeepingCentre(3 * kGrid, kDepth));
+    depths_[4]->setBounds(slider_.getBounds()
+                              .removeFromBottom(kDepth)
+                              .withSizeKeepingCentre(3 * kGrid, kDepth)
+                              .translated(0, kGrid / 2));  // Clear of the cap and its shadow.
   if (count > 3) depths_[3]->setBounds(left.removeFromTop(3 * kGrid));
   if (count > 2) depths_[1]->setBounds(right.removeFromTop(3 * kGrid));
   if (count > 1) depths_[count > 2 ? 2 : 1]->setBounds(right);
@@ -194,7 +196,7 @@ void Knob::paintOverChildren(juce::Graphics& g) {
   const auto dial = slider_.getBounds().toFloat();
   const auto travel = slider_.getRotaryParameters();
   if (offered_) look::DrawArc(g, dial, 0.0f, travel, 0.0f, 1.0f, *offered_);
-  // Three fit round the cap, and more get thinner to share the room.
+  // More than three get thinner to share the room.
   const auto routed =
       std::ranges::count_if(depths_, [](const auto& depth) { return depth->depth() != 0.0f; });
   const float step = 3.0f * (look::kStroke + 1.0f) / static_cast<float>(std::max<long>(routed, 3));
@@ -326,7 +328,7 @@ float Knob::Position(float depth) const {
 
 SourceHandle::SourceHandle(const SourceView& source) : source_(source) {
   setComponentID(source.name + " source");
-  setTitle(source.name);
+  setTitle(source.name + " source");  // A knob can have the same name.
   setMouseCursor(juce::MouseCursor::DraggingHandCursor);
   // Its mark, its name and as much room again.
   const float width =
