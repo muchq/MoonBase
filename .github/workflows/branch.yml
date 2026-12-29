@@ -377,7 +377,7 @@ jobs:
   #
   # Past the gate, scripts/sanitize-targets narrows the run to the tests
   # bazel-diff finds impacted, or all of them on a config or toolchain change.
-  # A few plug-ins run the checks that every plug-in repeats for all of them.
+  # Three plug-ins stand in for the rest on the checks they all repeat.
   # Each leg hashes for itself, which puts two //... hash runs ahead of every
   # leg's build. A separate job feeding the matrix would hash once, but would
   # turn a failed resolve into skipped — passing — sanitize checks.

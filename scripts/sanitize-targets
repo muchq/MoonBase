@@ -17,22 +17,4 @@ BASE_REVISION=${1:?usage: sanitize-targets <base-revision> <out-file>}
 OUT=${2:?usage: sanitize-targets <base-revision> <out-file>}
 require_base_revision "$BASE_REVISION"
 
-IMPACTED=-
-if [ "$(sanitize_mode "$BASE_REVISION")" = diff ]; then
-  IMPACTED=/tmp/sanitize_impacted.txt
-  bazel_diff_impacted "$BASE_REVISION" "$IMPACTED"
-else
-  echo "--- [sanitize-targets] config or toolchain changed; sanitizing every test"
-fi
-
-UNIVERSE=/tmp/sanitize_universe.txt
-bazel query "$SANITIZE_UNIVERSE_QUERY" > "$UNIVERSE"
-select_sanitize_targets "$UNIVERSE" "$IMPACTED" "$OUT"
-if [ "$IMPACTED" != - ]; then
-  REPEATED=/tmp/sanitize_repeated.txt
-  CHANGED=/tmp/sanitize_changed.txt
-  bazel query "$SANITIZE_REPEATED_QUERY" > "$REPEATED"
-  git diff --name-only --no-renames "$BASE_REVISION...HEAD" > "$CHANGED"
-  drop_repeated_checks "$OUT" "$REPEATED" "$CHANGED"
-fi
-echo "--- [sanitize-targets] $(grep -c . "$OUT" || true) of $(grep -c . "$UNIVERSE") tests"
+resolve_sanitize_targets "$BASE_REVISION" "$OUT"

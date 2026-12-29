@@ -112,36 +112,57 @@ SANITIZE_STAND_INS=(
 )
 
 # Drops from <selected>, in place, each check in <repeated> that a stand-in is
-# running too, unless a file in <changed> is in its plug-in's own package. A
-# change that reaches no stand-in, such as to DSP only one plug-in uses, drops
-# nothing. Fails when a stand-in has none of the checks: a rename would
-# otherwise bring them all back unnoticed.
+# running too, unless a file in <changed> is in its plug-in's own package. So a
+# change to DSP only one plug-in uses keeps that plug-in's checks, but not if the
+# same PR also reaches a stand-in. Fails when a stand-in has none of the checks: a
+# rename would otherwise bring them all back unnoticed.
 drop_repeated_checks() { # drop_repeated_checks <selected> <repeated> <changed>
-  local selected=$1 repeated=$2 changed=$3 stand_in
+  local selected=$1 repeated=$2 changed=$3
+  local stand_in label package check stood_in=" " kept=()
   for stand_in in "${SANITIZE_STAND_INS[@]}"; do
     if ! grep -q "^//$stand_in:" "$repeated"; then
       echo "ERROR: $stand_in has none of the checks every plug-in repeats" >&2
       return 1
     fi
+    # Trucks_checks_test and Example_checks_test are both checks_test.
+    while read -r label; do
+      stood_in+="${label#*:*_} "
+    done < <(grep "^//$stand_in:" "$selected")
   done
-  awk -v stand_ins="${SANITIZE_STAND_INS[*]}" '
-    function package(label) { sub(/^\/\//, "", label); sub(/:.*/, "", label); return label }
-    function check(label) { sub(/^.*:[^_]*/, "", label); return label }
-    BEGIN { n = split(stand_ins, each, " "); for (i = 1; i <= n; i++) is_stand_in[each[i]] = 1 }
-    FILENAME == ARGV[1] { repeated[$0] = 1; next }
-    FILENAME == ARGV[2] { path = $0; while (sub(/\/[^\/]*$/, "", path)) own[path] = 1; next }
-    /./ {
-      label[++count] = $0
-      if ($0 in repeated && package($0) in is_stand_in) stood_in[check($0)] = 1
-    }
-    END {
-      for (i = 1; i <= count; i++) {
-        l = label[i]
-        if (l in repeated && !(package(l) in is_stand_in) && !(package(l) in own) &&
-            check(l) in stood_in) continue
-        print l
-      }
-    }
-  ' "$repeated" "$changed" "$selected" > "$selected.kept"
-  mv "$selected.kept" "$selected"
+
+  while read -r label; do
+    package=${label#//}
+    package=${package%%:*}
+    check=${label#*:*_}
+    if grep -Fxq "$label" "$repeated" \
+      && [[ " ${SANITIZE_STAND_INS[*]} " != *" $package "* ]] \
+      && [[ "$stood_in" == *" $check "* ]] \
+      && ! grep -q "^$package/" "$changed"; then
+      continue
+    fi
+    kept+=("$label")
+  done < <(grep . "$selected")
+  printf '%s\n' "${kept[@]}" | sed '/^$/d' > "$selected"
+}
+
+# Writes the tests to sanitize for HEAD to <out>, one label per line. Its working
+# files go beside it.
+resolve_sanitize_targets() { # resolve_sanitize_targets <base> <out>
+  local base=$1 out=$2 impacted=-
+  if [ "$(sanitize_mode "$base")" = diff ]; then
+    impacted=$out.impacted
+    bazel_diff_impacted "$base" "$impacted"
+  else
+    echo "--- [sanitize-targets] config or toolchain changed; sanitizing every test"
+  fi
+
+  bazel query "$SANITIZE_UNIVERSE_QUERY" > "$out.universe"
+  select_sanitize_targets "$out.universe" "$impacted" "$out"
+  if [ "$impacted" != - ]; then
+    bazel query "$SANITIZE_REPEATED_QUERY" > "$out.repeated"
+    # A file moved out of a plug-in is a change to it.
+    git diff --name-only --no-renames "$base...HEAD" > "$out.changed"
+    drop_repeated_checks "$out" "$out.repeated" "$out.changed"
+  fi
+  echo "--- [sanitize-targets] $(grep -c . "$out" || true) of $(grep -c . "$out.universe") tests"
 }
