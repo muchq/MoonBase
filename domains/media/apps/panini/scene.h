@@ -89,7 +89,8 @@ class Scene final : public juce::Component, private juce::Timer {
   std::optional<size_t> Under(juce::Point<float> at) const;
   void Tell();
   void resized() override { lines_ = {}; }
-  juce::Path Line(audio::StereoPart part);
+  // The outline of its stroke.
+  const juce::Path& Line(audio::StereoPart part);
   bool hitTest(int x, int y) override;
   void mouseMove(const juce::MouseEvent& event) override;
   void mouseExit(const juce::MouseEvent& event) override;

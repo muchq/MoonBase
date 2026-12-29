@@ -27,14 +27,14 @@ audio::EqualizerSettings AllOn(audio::EqualizerSettings settings) {
 float ValueOf(const juce::RangedAudioParameter& parameter) {
   return parameter.convertFrom0to1(parameter.getValue());
 }
-// The side's is dashed.
-void Stroke(juce::Graphics& g, const juce::Path& line, StereoPart part) {
+// The outline of a line, which is dashed for the side.
+juce::Path Stroked(const juce::Path& line, StereoPart part) {
   constexpr float kDashes[] = {7.0f, 4.0f};
   const juce::PathStrokeType stroke(2.5f, juce::PathStrokeType::curved);
-  if (part == StereoPart::kMid) return g.strokePath(line, stroke);
-  juce::Path dashed;
-  stroke.createDashedStroke(dashed, line, kDashes, 2);
-  g.fillPath(dashed);
+  juce::Path outline;
+  part == StereoPart::kMid ? stroke.createStrokedPath(outline, line)
+                           : stroke.createDashedStroke(outline, line, kDashes, 2);
+  return outline;
 }
 float Within(const juce::RangedAudioParameter& parameter, float value) {
   const auto& range = parameter.getNormalisableRange();
@@ -286,16 +286,18 @@ void Scene::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheel
   Tell();
 }
 
-juce::Path Scene::Line(StereoPart part) {
-  juce::Path& line = lines_[static_cast<size_t>(part)];
-  if (!line.isEmpty()) return line;
+const juce::Path& Scene::Line(StereoPart part) {
+  juce::Path& outline = lines_[static_cast<size_t>(part)];
+  if (!outline.isEmpty()) return outline;
   const float right = static_cast<float>(getWidth()) - kSide;
+  juce::Path line;
   for (float x = kSide; x <= right; ++x) {
     const juce::Point<float> at(
         x, Y(std::clamp(CurveDb(part, Hz(x)), -2.0f * kMostDb, 2.0f * kMostDb)));
     x == kSide ? line.startNewSubPath(at) : line.lineTo(at);
   }
-  return line;
+  outline = Stroked(line, part);
+  return outline;
 }
 
 void Scene::paint(juce::Graphics& g) {
@@ -379,8 +381,8 @@ void Scene::DrawScale(juce::Graphics& g) const {
 // The mid's is on top where they meet.
 void Scene::DrawLines(juce::Graphics& g) {
   g.setColour(kInk);
-  if (split()) Stroke(g, Line(StereoPart::kSide), StereoPart::kSide);
-  Stroke(g, Line(StereoPart::kMid), StereoPart::kMid);
+  if (split()) g.fillPath(Line(StereoPart::kSide));
+  g.fillPath(Line(StereoPart::kMid));
 }
 
 // Beside where each line ends at rest, over a piece of it.
@@ -409,7 +411,7 @@ void Scene::DrawNames(juce::Graphics& g) const {
     juce::Path piece;
     piece.startNewSubPath(area.getX(), area.getY() + 2.0f * kGrid);
     piece.lineTo(area.getRight(), area.getY() + 2.0f * kGrid);
-    Stroke(g, piece, part);
+    g.fillPath(Stroked(piece, part));
   }
 }
 
