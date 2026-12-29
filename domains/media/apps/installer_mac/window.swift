@@ -1,4 +1,5 @@
 // Prints what is in the app's window, a line for each element: role|title|description|value.
+// Given a label, presses the button that has it instead, or fails if none can be pressed.
 // In Swift because AppleScript can't read SwiftUI's button labels.
 import AppKit
 import ApplicationServices
@@ -21,8 +22,21 @@ func show(_ element: AXUIElement) {
     for child in attribute("AXChildren", of: element) as? [AXUIElement] ?? [] { show(child) }
 }
 
+func press(_ label: String, in element: AXUIElement) -> Bool {
+    if attribute("AXRole", of: element) as? String == "AXButton",
+        ["AXTitle", "AXDescription"].contains(where: { attribute($0, of: element) as? String == label }),
+        attribute("AXEnabled", of: element) as? Bool == true
+    {
+        return AXUIElementPerformAction(element, kAXPressAction as CFString) == .success
+    }
+    return (attribute("AXChildren", of: element) as? [AXUIElement] ?? []).contains { press(label, in: $0) }
+}
+
 let windows = NSRunningApplication.runningApplications(withBundleIdentifier: "com.muchq.installer").flatMap {
     attribute("AXWindows", of: AXUIElementCreateApplication($0.processIdentifier)) as? [AXUIElement] ?? []
+}
+if CommandLine.arguments.count > 1 {
+    exit(windows.contains { press(CommandLine.arguments[1], in: $0) } ? 0 : 1)
 }
 windows.forEach(show)
 exit(windows.isEmpty ? 1 : 0)

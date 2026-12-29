@@ -35,12 +35,12 @@ jobs:
       # requests by address, which these runners share, so a refusal passes too.
       - name: Open the app
         run: |
-          swiftc domains/media/apps/installer_mac/window-text.swift -o out/window-text
+          swiftc domains/media/apps/installer_mac/window.swift -o out/window
           for channel in Stable Beta; do
             open -n "out/MuchQ Installer.app" --args -channel "$(tr '[:upper:]' '[:lower:]' <<<"$channel")"
             for _ in {1..30}; do
               sleep 1
-              text=$(out/window-text) || continue
+              text=$(out/window) || continue
               ! grep -qE 'Moono|GitHub refused' <<<"$text" || break
             done
             screencapture -x "screenshots/$channel.png"
@@ -51,6 +51,40 @@ jobs:
             # VoiceOver has to say which plug-in a button is for.
             [ "$channel" = Stable ] || ! grep -q Moono <<<"$text" || grep -qE '^AXButton\|.*Install Moono' <<<"$text"
           done
+      # The real Moono, through the real buttons. Twice, since a dialog that
+      # thinks it is still open doesn't open again.
+      - name: Install and remove a plug-in twice
+        run: |
+          press() {
+            for _ in {1..60}; do
+              ! out/window "$1" || return 0
+              sleep 1
+            done
+            screencapture -x "screenshots/No $1.png"
+            out/window
+            echo "::error::There was no \"$1\" to press"
+            return 1
+          }
+          moono=~/Library/Audio/Plug-Ins/VST3/Moono.vst3
+          open -n "out/MuchQ Installer.app" --args -channel beta
+          for _ in {1..30}; do
+            sleep 1
+            text=$(out/window) || continue
+            ! grep -qE 'Moono|GitHub refused' <<<"$text" || break
+          done
+          if grep -q 'GitHub refused' <<<"$text"; then
+            echo "::warning::GitHub refused the list, so installing and removing weren't tried"
+            exit
+          fi
+          for _ in 1 2; do
+            press "Install Moono"
+            press "Remove Moono"
+            [ -d "$moono" ]
+            press "Remove"
+          done
+          for _ in {1..10}; do [ -d "$moono" ] || break; sleep 1; done
+          [ ! -d "$moono" ]
+          pkill -x MuchQInstaller
       - uses: actions/upload-artifact@v7
         if: always()
         with:
