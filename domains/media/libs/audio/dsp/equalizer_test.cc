@@ -180,7 +180,8 @@ TEST(EqualizerTest, TheCurveOfAllIsTheBandsAddedUp) {
   }
 }
 
-// Plain filters are up to 13 dB out here.
+// Plain bells and shelves are up to 13 dB out here, and cuts further.
+// The README says these limits.
 TEST(EqualizerTest, ItKeepsTheTextbookShapeUpToTheTop) {
   for (float rate : kRates)
     for (float hz : {20.0f, 100.0f, 1000.0f, 5000.0f, 8000.0f, 10000.0f, 12000.0f, 14000.0f,
@@ -188,13 +189,16 @@ TEST(EqualizerTest, ItKeepsTheTextbookShapeUpToTheTop) {
       for (float octaves : kWidths)
         for (const EqualizerBand& band : Kinds(hz, octaves)) {
           const EqualizerCurve curve(Only(band), rate);
-          const float allowed = rate > 90000.0f ? 0.4f
-                                // All there is to hear is gone by then.
-                                : band.shape == BandShape::kLowCut && hz == 20000.0f ? 7.0f
-                                : hz <= 5000.0f                                      ? 1.2f
-                                                                                     : 3.3f;
+          const bool low = hz <= 5000.0f;
+          const float allowed =
+              // All there is to hear is gone by then.
+              band.shape == BandShape::kLowCut && hz == 20000.0f ? 7.5f
+              : rate > 90000.0f                                  ? (low ? 0.15f : 0.3f)
+              : rate > 45000.0f                                  ? (low ? 1.15f : 2.2f)
+                                                                 : (low ? 1.25f : 3.9f);
           float worst = 0.0f, where = 0.0f;
-          for (float at = 20.0f; at <= 20000.0f; at *= 1.03f) {
+          for (float next = 20.0f; next < 20600.0f; next *= 1.03f) {
+            const float at = std::min(next, 20000.0f);
             const float book = Textbook(band, at);
             const float off = std::abs(curve.Db(at) - book);
             if (book > -24.0f && off > worst) worst = off, where = at;

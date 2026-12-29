@@ -13,6 +13,14 @@ namespace audio {
 // Which side a shelf raises or a cut removes is in its name.
 enum class BandShape : std::uint8_t { kBell, kLowShelf, kHighShelf, kLowCut, kHighCut };
 
+inline constexpr bool IsCut(BandShape shape) {
+  return shape == BandShape::kLowCut || shape == BandShape::kHighCut;
+}
+
+// What a width comes to as a Q, which is also how high a cut is at its corner, and back.
+double SharpnessOf(double octaves);
+double OctavesOf(double sharpness);
+
 struct EqualizerBand {
   BandShape shape = BandShape::kBell;
   FilterSlope slope = FilterSlope::k12;  // Of a cut.

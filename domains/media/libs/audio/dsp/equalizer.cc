@@ -18,10 +18,6 @@ constexpr double kMovingTail = 0.15;   // Seconds until a move is over.
 constexpr double kLoudest = 10'000.0;  // Of a sample that comes in.
 const double kSixtyDb = std::log(1000.0);
 
-bool IsCut(BandShape shape) { return shape == BandShape::kLowCut || shape == BandShape::kHighCut; }
-
-double QOf(double octaves) { return 0.5 / std::sinh(std::numbers::ln2 / 2.0 * octaves); }
-
 // z^2 + a1 z + a2 over the zeros: (b0 z^2 + b1 z + b2) / (z^2 + a1 z + a2).
 struct Biquad {
   double b0, b1, b2, a1, a2;
@@ -129,7 +125,7 @@ EqualizerStage AsStage(const Biquad& z) {
 }
 
 Biquad Shape(const EqualizerBand& band, double w) {
-  const double q = QOf(band.octaves), boost = std::abs(band.gain_db);
+  const double q = SharpnessOf(band.octaves), boost = std::abs(band.gain_db);
   const bool up = band.gain_db > 0.0f;
   if (band.shape == BandShape::kBell) {
     const Biquad bell = Bell(w, q, boost);
@@ -168,6 +164,10 @@ double Seconds(const EqualizerStage& stage, float sample_rate) {
 
 }  // namespace
 
+double SharpnessOf(double octaves) { return 0.5 / std::sinh(std::numbers::ln2 / 2.0 * octaves); }
+
+double OctavesOf(double sharpness) { return 2.0 / std::numbers::ln2 * std::asinh(0.5 / sharpness); }
+
 EqualizerStages DesignBand(const EqualizerBand& band, float sample_rate) {
   const double w = 2.0 * kPi * std::min(static_cast<double>(band.hz) / sample_rate, 0.47);
   EqualizerStages stages;
@@ -176,7 +176,7 @@ EqualizerStages DesignBand(const EqualizerBand& band, float sample_rate) {
     const size_t count = size_t{1} << slope;
     for (size_t i = 0; i < count; ++i) {
       double q = kCutQ[slope][i];
-      if (i + 1 == count) q *= QOf(band.octaves) / kSmoothQ;
+      if (i + 1 == count) q *= SharpnessOf(band.octaves) / kSmoothQ;
       stages[i] = AsStage(band.shape == BandShape::kLowCut ? LowCut(w, q) : HighCut(w, q));
     }
     std::fill(stages.begin() + static_cast<std::ptrdiff_t>(count), stages.end(), stages[0]);
