@@ -22,7 +22,7 @@ struct NoteLength {
   double In(const Song& song) const { return in_bars ? quarters * song.bar : quarters; }
 };
 
-// What an LFO can last. Projects store the order: only add to the end.
+// What an LFO or an echo can last. Projects store the order: only add to the end.
 inline constexpr std::array<NoteLength, 19> kNoteLengths{{
     {"Off", "Off"},
     {"4 bars", "4 bars", 4.0, true},

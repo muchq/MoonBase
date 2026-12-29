@@ -1,5 +1,10 @@
 # MuchQ Installer
 
+## 1.0.2
+
+- Panini, the new equalizer, Hopscotch, the new delay, and Toasty, the new saturator, have their own
+  pages.
+
 ## 1.0.1
 
 - Squish, the new compressor, has its own page.

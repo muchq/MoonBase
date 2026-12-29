@@ -9,9 +9,10 @@ Draggable::~Draggable() {
   if (start_) over_->attachment.endGesture();
 }
 
-Draggable::Handle& Draggable::AddHandle(juce::RangedAudioParameter& parameter, Dragged dragged) {
+Draggable::Handle& Draggable::AddHandle(juce::RangedAudioParameter& parameter, Dragged dragged,
+                                        Way way) {
   return *handles_.emplace_back(
-      new Handle{parameter, {parameter, [this](float) { repaint(); }}, std::move(dragged)});
+      new Handle{parameter, {parameter, [this](float) { repaint(); }}, std::move(dragged), way});
 }
 
 bool Draggable::hitTest(int x, int y) {
@@ -19,11 +20,16 @@ bool Draggable::hitTest(int x, int y) {
 }
 
 void Draggable::Tell() {
-  setMouseCursor(over_ == nullptr ? juce::MouseCursor::NormalCursor
-                                  : juce::MouseCursor::UpDownResizeCursor);
-  if (over_ == nullptr) return on_hint({});
+  if (over_ == nullptr) {
+    setMouseCursor(juce::MouseCursor::NormalCursor);
+    return on_hint({});
+  }
+  const bool up = over_->way == Way::kUp;
+  setMouseCursor(up ? juce::MouseCursor::UpDownResizeCursor
+                    : juce::MouseCursor::LeftRightResizeCursor);
   on_hint(over_->parameter.getName(32) + " " + over_->parameter.getCurrentValueAsText() +
-          juce::String(juce::CharPointer_UTF8(" \u00b7 drag \u2195 \u00b7 double-click to reset")));
+          juce::String(juce::CharPointer_UTF8(up ? " \u00b7 drag \u2195" : " \u00b7 drag \u2194")) +
+          juce::String(juce::CharPointer_UTF8(" \u00b7 double-click to reset")));
 }
 
 // A second finger can do any of these three while the first one drags.
@@ -50,9 +56,10 @@ void Draggable::mouseDown(const juce::MouseEvent& event) {
 void Draggable::mouseDrag(const juce::MouseEvent& event) {
   if (!start_) return;
   const auto& range = over_->parameter.getNormalisableRange();
+  const int moved = over_->way == Way::kUp ? -event.getDistanceFromDragStartY()
+                                           : event.getDistanceFromDragStartX();
   over_->attachment.setValueAsPartOfGesture(
-      std::clamp(over_->dragged(*start_, static_cast<float>(-event.getDistanceFromDragStartY())),
-                 range.start, range.end));
+      std::clamp(over_->dragged(*start_, static_cast<float>(moved)), range.start, range.end));
   Tell();
 }
 
