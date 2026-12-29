@@ -12,8 +12,7 @@ class Processor final : public audio::Effect {
  public:
   Processor() : Effect("Toasty", CreateParameters(), FactorySounds()) {}
 
-  // The host knows how late the sound is, and what rings on after that is too short to hear.
-  double getTailLengthSeconds() const override { return 0.0; }
+  double getTailLengthSeconds() const override { return audio::Overdrive::tail_seconds(); }
   juce::AudioProcessorEditor* createEditor() override {
     return CreateEditor(state(), presets(), meter_).release();
   }

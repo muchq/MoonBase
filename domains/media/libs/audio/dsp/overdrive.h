@@ -54,6 +54,8 @@ class Overdrive {
   void Reset();
   // How many samples late the sound comes out, bypassed or not.
   static constexpr int latency() { return static_cast<int>(kReach) - 1; }
+  // How long it can be heard after the sound stops.
+  static constexpr double tail_seconds() { return 0.5; }
 
   // In place. `right` is null for mono. Returns the peak of what came in, as a gain.
   float Process(const OverdriveSettings& settings, float* left, float* right, int samples);

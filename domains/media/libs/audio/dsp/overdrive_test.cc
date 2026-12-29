@@ -400,6 +400,21 @@ TEST_F(OverdriveTest, EachSideIsDrivenByItself) {
   }
 }
 
+// Most of it is the tube standing up straight again.
+TEST_F(OverdriveTest, NothingIsHeardAfterTheTail) {
+  for (OverdriveShape shape : kAll)
+    for (float drive : {0.0f, 30.0f, 36.0f})
+      for (float hz : {50.0f, 1000.0f}) {
+        settings = {.shape = shape, .drive_db = drive, .tone_hz = 500.0f};
+        auto sound = Sine(hz, 2.0f, 24000, 48000.0f);
+        sound.resize(72000);
+        const auto out = Play(sound);
+        const auto end = 24000 + static_cast<std::ptrdiff_t>(Overdrive::tail_seconds() * 48000.0);
+        EXPECT_LT(testing::Peak({out.begin() + end, out.end()}), Gain(-100.0f))
+            << static_cast<int>(shape) << " " << drive << " " << hz;
+      }
+}
+
 TEST_F(OverdriveTest, SaysHowHighTheSoundGoesIn) {
   Play(Sine(200.0f, 0.5f, 4800, 48000.0f));
   EXPECT_NEAR(peak, 0.5f, 1e-3f);

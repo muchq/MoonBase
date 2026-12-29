@@ -43,6 +43,20 @@ TEST_F(ToastyTest, TellsTheHostHowLateItIs) {
   EXPECT_EQ(plugin->getLatencySamples(), audio::Overdrive::latency());
 }
 
+// Or a host that stops there cuts it off.
+TEST_F(ToastyTest, TheHostKnowsHowLongItRingsOn) {
+  dynamic_cast<juce::AudioParameterChoice&>(Parameter(id::kShape)) = 1;
+  Set(id::kDrive, 30.0f);
+  Play(1000.0f, 0.5f);
+  juce::AudioBuffer<float> after(2, kRate);
+  after.clear();
+  juce::MidiBuffer midi;
+  plugin->processBlock(after, midi);
+  EXPECT_GT(after.getMagnitude(kRate / 100, 1), 0.05f);
+  const int tail = juce::roundToInt(plugin->getTailLengthSeconds() * kRate);
+  EXPECT_LT(after.getMagnitude(tail, kRate - tail), 1e-5f);
+}
+
 TEST_F(ToastyTest, DriveFlattensTheWaveWithoutMakingItLouder) {
   Set(id::kDrive, 0.0f);
   const float before = Play(200.0f);
