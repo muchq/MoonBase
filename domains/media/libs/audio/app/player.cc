@@ -6,7 +6,8 @@
 namespace audio {
 namespace {
 
-constexpr int kSaveEveryMs = 5000;
+// Longer than any output takes to start.
+constexpr int kTickMs = 5000;
 
 juce::PropertiesFile::Options Kept() {
   juce::PropertiesFile::Options options;
@@ -16,7 +17,22 @@ juce::PropertiesFile::Options Kept() {
 
 double Now() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
 
+juce::MidiMessage AtRest() { return juce::MidiMessage::allControllersOff(1).withTimeStamp(Now()); }
+
 }  // namespace
+
+void Player::Output::audioDeviceAboutToStart(juce::AudioIODevice* device) {
+  AudioProcessorPlayer::audioDeviceAboutToStart(device);
+  getMidiMessageCollector().addMessageToQueue(AtRest());
+  ++beats;
+}
+
+void Player::Output::audioDeviceIOCallbackWithContext(
+    const float* const* in, int ins, float* const* out, int outs, int samples,
+    const juce::AudioIODeviceCallbackContext& context) {
+  ++beats;
+  AudioProcessorPlayer::audioDeviceIOCallbackWithContext(in, ins, out, outs, samples, context);
+}
 
 Player::Player(juce::AudioProcessor& synth, MidiPorts& ports, const juce::File& file,
                std::unique_ptr<juce::AudioIODeviceType> outputs)
@@ -33,24 +49,19 @@ Player::Player(juce::AudioProcessor& synth, MidiPorts& ports, const juce::File& 
   devices_.addAudioCallback(&player_);
   if (outputs != nullptr) devices_.addAudioDeviceType(std::move(outputs));
   devices_.getAvailableDeviceTypes();  // Looks for them.
-  outputs_ = Outputs();
-  juce::AudioDeviceManager::AudioDeviceSetup setup;
-  setup.outputDeviceName = Wanted();
-  setup.bufferSize = buffer_;
-  devices_.initialise(0, 2, nullptr, false, {}, &setup);
-  if (Playing().isEmpty()) OpenOutput();
+  OpenOutput();
   devices_.addChangeListener(this);
 
-  keyboard_.addListener(this);
+  keyboard_.addListener(&player_.getMidiMessageCollector());
   ports_.on_change = [this] { OpenInputs(); };
   OpenInputs();
-  startTimer(kSaveEveryMs);
+  startTimer(kTickMs);
 }
 
 Player::~Player() {
   ports_.on_change = [] {};
   inputs_.clear();
-  keyboard_.removeListener(this);
+  keyboard_.removeListener(&player_.getMidiMessageCollector());
   devices_.removeChangeListener(this);
   devices_.removeAudioCallback(&player_);
   player_.setProcessor(nullptr);
@@ -83,7 +94,8 @@ void Player::OpenOutput() {
     return Playing().isNotEmpty();
   };
   outputs_ = Outputs();
-  if (open(Wanted())) return;
+  wanted_ = Wanted();
+  if (open(wanted_)) return;
   for (const auto& name : outputs_)
     if (open(name)) return;
 }
@@ -120,12 +132,17 @@ void Player::SetBufferSize(int samples) {
   on_change();
 }
 
+void Player::FollowOutput() {
+  // Only when something has changed, as one that won't open would be tried for ever.
+  const bool changed = Outputs() != outputs_ || Wanted() != wanted_;
+  if (changed && (Playing().isEmpty() || Playing() != Wanted())) OpenOutput();
+  outputs_ = Outputs();
+  wanted_ = Wanted();
+}
+
 // JUCE calls this for what this class does too, when there is nothing left to do.
 void Player::changeListenerCallback(juce::ChangeBroadcaster*) {
-  // One that has come or gone may be the one to play through. Only then, as one that won't open
-  // would be tried for ever.
-  if (Outputs() != outputs_ && (Playing().isEmpty() || Playing() != Wanted())) OpenOutput();
-  outputs_ = Outputs();
+  FollowOutput();
   on_change();
 }
 
@@ -148,7 +165,9 @@ void Player::OpenInputs() {
   std::map<juce::String, juce::String> wanted;  // Names by ID.
   for (const auto& device : ports_.Available())
     if (!off_.contains(device.name)) wanted[device.identifier] = device.name;
-  if (std::erase_if(inputs_, [&](const auto& open) { return !wanted.contains(open.first); }) > 0)
+  if (std::erase_if(inputs_, [&](const auto& open) {
+        return !wanted.contains(open.first) || !open.second->alive();
+      }) > 0)
     LetGo();
   for (const auto& [id, name] : wanted) {
     if (inputs_.contains(id)) continue;
@@ -171,18 +190,20 @@ void Player::Receive(const juce::MidiMessage& message) {
 
 void Player::LetGo() {
   keyboard_.allNotesOff(0);
-  player_.getMidiMessageCollector().addMessageToQueue(
-      juce::MidiMessage::allControllersOff(1).withTimeStamp(Now()));
+  player_.getMidiMessageCollector().addMessageToQueue(AtRest());
 }
 
-void Player::handleNoteOn(juce::MidiKeyboardState*, int channel, int note, float velocity) {
-  player_.getMidiMessageCollector().addMessageToQueue(
-      juce::MidiMessage::noteOn(channel, note, velocity).withTimeStamp(Now()));
-}
-
-void Player::handleNoteOff(juce::MidiKeyboardState*, int channel, int note, float velocity) {
-  player_.getMidiMessageCollector().addMessageToQueue(
-      juce::MidiMessage::noteOff(channel, note, velocity).withTimeStamp(Now()));
+void Player::Tick() {
+  Save();
+  // Nothing says that one has stopped on Linux, or that a Mac has another for its own.
+  if (Playing().isNotEmpty() && player_.beats == beats_) {
+    devices_.closeAudioDevice();  // Or it would count as open already.
+    OpenOutput();
+    on_change();
+  } else {
+    FollowOutput();
+  }
+  beats_ = player_.beats;
 }
 
 void Player::Save() {

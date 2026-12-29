@@ -70,6 +70,7 @@ void Instrument::Handle(const juce::MidiMessage& message) {
   if (message.isNoteOn()) {
     if (sustained_[note]) NoteOff(message.getNoteNumber());
     sustained_[note] = false;
+    struck_[note] = ++strikes_;
     NoteOn(message.getNoteNumber(), message.getFloatVelocity());
   } else if (message.isNoteOff()) {
     if (pedal_) {
@@ -99,9 +100,15 @@ void Instrument::Handle(const juce::MidiMessage& message) {
 void Instrument::Pedal(bool down) {
   pedal_ = down;
   if (down) return;
-  for (size_t note = 0; note < sustained_.size(); ++note)
-    if (sustained_[note]) NoteOff(static_cast<int>(note));
-  sustained_.reset();
+  // The newest last, or a synth with one voice would go back to an older one as they end.
+  while (sustained_.any()) {
+    size_t oldest = 0;
+    for (size_t note = 0; note < sustained_.size(); ++note)
+      if (sustained_[note] && (!sustained_[oldest] || struck_[note] < struck_[oldest]))
+        oldest = note;
+    sustained_[oldest] = false;
+    NoteOff(static_cast<int>(oldest));
+  }
 }
 
 }  // namespace audio

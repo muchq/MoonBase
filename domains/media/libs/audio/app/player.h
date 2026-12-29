@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -15,9 +16,7 @@ namespace audio {
 
 // What a host does for a synth, for one that is on its own: sound out, MIDI in, and
 // remembering the sound. It never opens an audio input. Message thread only, but for the MIDI.
-class Player final : private juce::ChangeListener,
-                     private juce::MidiKeyboardState::Listener,
-                     private juce::Timer {
+class Player final : private juce::ChangeListener, private juce::Timer {
  public:
   // Starts as `file` was left. The synth and the ports must outlive this. Without `outputs`,
   // the system's.
@@ -55,19 +54,21 @@ class Player final : private juce::ChangeListener,
   void SetInput(const juce::String& name, bool on);
 
   void Save();
+  // Every so often: saves, and looks for what nothing tells of.
+  void Tick();
 
  private:
   juce::String Wanted() const;
   void OpenOutput();
+  // If there is a better one to play through than what does.
+  void FollowOutput();
   void OpenInputs();
   void Receive(const juce::MidiMessage& message);
   // Of every key, the pedal and the wheels, as whatever holds them may be gone.
   void LetGo();
 
   void changeListenerCallback(juce::ChangeBroadcaster*) override;
-  void handleNoteOn(juce::MidiKeyboardState*, int channel, int note, float velocity) override;
-  void handleNoteOff(juce::MidiKeyboardState*, int channel, int note, float velocity) override;
-  void timerCallback() override { Save(); }
+  void timerCallback() override { Tick(); }
 
   juce::AudioProcessor& synth_;
   MidiPorts& ports_;
@@ -77,8 +78,21 @@ class Player final : private juce::ChangeListener,
   juce::StringArray off_;
 
   juce::AudioDeviceManager devices_;
-  juce::AudioProcessorPlayer player_;
+  // A start loses what was on its way, such as a wheel's return, so each starts from rest.
+  class Output final : public juce::AudioProcessorPlayer {
+   public:
+    std::atomic<int> beats = 0;  // Moves for as long as it plays.
+
+   private:
+    void audioDeviceAboutToStart(juce::AudioIODevice* device) override;
+    void audioDeviceIOCallbackWithContext(
+        const float* const* in, int ins, float* const* out, int outs, int samples,
+        const juce::AudioIODeviceCallbackContext& context) override;
+  };
+  Output player_;
+  int beats_ = 0;  // As they were last.
   juce::MidiKeyboardState keyboard_;
+  juce::String wanted_;                                                    // As it was last.
   juce::StringArray outputs_;                                              // As they were last.
   std::map<juce::String, std::unique_ptr<MidiPorts::Connection>> inputs_;  // By ID.
 };

@@ -202,6 +202,14 @@ TEST_F(PedalTest, LeavesAKeyThatIsStillDown) {
   EXPECT_EQ(Play({Off(60)}), "off 60");
 }
 
+// Or a synth with one voice would go back to an older one as they end.
+TEST_F(PedalTest, LetsGoOfTheNewestLast) {
+  Play({Pedal(127), On(62), Off(62), On(64), Off(64), On(60), Off(60)});
+  EXPECT_EQ(Play({Pedal(0)}), "off 62, off 64, off 60");
+  Play({Pedal(127), On(62), On(60), Off(60), Off(62)});
+  EXPECT_EQ(Play({Pedal(0)}), "off 62, off 60");
+}
+
 TEST_F(PedalTest, AKeyStruckAgainIsANewNote) {
   EXPECT_EQ(Play({Pedal(127), On(60), Off(60), On(60)}), "on 60 1.00, off 60, on 60 1.00");
   EXPECT_EQ(Play({Pedal(0)}), "");  // It is down.

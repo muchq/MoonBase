@@ -58,9 +58,10 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
 
 [Quokka](../../apps/quokka/README.md), [Squish](../../apps/squish/README.md),
 [Panini](../../apps/panini/README.md), [Hopscotch](../../apps/hopscotch/README.md) and
-[Toasty](../../apps/toasty/README.md) are five. Each has the same parts but the third and fifth, derives its
-processor from `Effect`, and is built by `effect_plugin` from `effect.bzl`. Its checks ask that a
-bypass is as late as the host is told, and that no input, however broken, leaves anything infinite.
+[Toasty](../../apps/toasty/README.md) are five. Each has the same parts but the third and fifth,
+derives its processor from `Effect`, and is built by `effect_plugin` from `effect.bzl`. Its checks
+ask that a bypass is as late as the host is told, and that no input, however broken, leaves anything
+infinite.
 
 `song()` has the host's tempo, in an `Effect` as in an `Instrument`.
 

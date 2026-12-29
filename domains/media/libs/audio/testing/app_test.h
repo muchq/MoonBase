@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,6 +28,7 @@ struct Outputs {
   static constexpr int kBlock = 512, kRate = 48000;
 
   juce::StringArray names{"Speakers", "Headphones"};
+  int by_default = 0;
   juce::StringArray broken;  // Listed, but they don't open.
   juce::AudioIODeviceCallback* playing = nullptr;
   std::string opened;  // In order.
@@ -95,7 +97,7 @@ struct Outputs {
     juce::StringArray getDeviceNames(bool input) const override {
       return input ? juce::StringArray{"Microphone"} : outputs_.names;
     }
-    int getDefaultDeviceIndex(bool) const override { return 0; }
+    int getDefaultDeviceIndex(bool) const override { return outputs_.by_default; }
     int getIndexOfDevice(juce::AudioIODevice* device, bool) const override {
       return device == nullptr ? -1 : outputs_.names.indexOf(device->getName());
     }
@@ -110,6 +112,9 @@ struct Outputs {
    private:
     Outputs& outputs_;
   };
+
+  // As pulling out one that nothing watches does.
+  void Die() { playing = nullptr; }
 
   void Become(const juce::StringArray& now) {
     names = now;
@@ -133,15 +138,23 @@ class Keyboards final : public MidiPorts {
     struct Open final : Connection {
       Open(Keyboards& from, juce::String its) : keyboards(from), id(std::move(its)) {}
       ~Open() override { keyboards.open_.erase(id); }
+      bool alive() const override { return !keyboards.dead_.contains(id); }
       Keyboards& keyboards;
       const juce::String id;
     };
+    dead_.erase(id);
     open_[id] = std::move(receive);
     return std::make_unique<Open>(*this, id);
   }
 
   void Plug(const juce::String& name) { names.add(name), on_change(); }
   void Unplug(const juce::String& name) { names.removeString(name), on_change(); }
+  // Faster than anything looks, so what was open is dead.
+  void Replug(const juce::String& name) {
+    dead_.insert("id of " + name);
+    open_.erase("id of " + name);
+    on_change();
+  }
   // What nothing has opened is lost.
   void Play(const juce::String& name, const juce::MidiMessage& message) {
     if (const auto it = open_.find("id of " + name); it != open_.end()) it->second(message);
@@ -152,6 +165,35 @@ class Keyboards final : public MidiPorts {
 
  private:
   std::map<juce::String, Receive> open_;
+  std::set<juce::String> dead_;
+};
+
+// Hears what a synth would be sent.
+class Ear final : public juce::AudioProcessor {
+ public:
+  Ear() : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo())) {}
+
+  std::string heard;
+
+  const juce::String getName() const override { return "Ear"; }
+  void prepareToPlay(double, int) override {}
+  void releaseResources() override {}
+  using AudioProcessor::processBlock;
+  void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer& midi) override {
+    for (const auto event : midi) heard += event.getMessage().getDescription().toStdString() + "\n";
+  }
+  double getTailLengthSeconds() const override { return 0.0; }
+  bool acceptsMidi() const override { return true; }
+  bool producesMidi() const override { return false; }
+  juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+  bool hasEditor() const override { return false; }
+  int getNumPrograms() override { return 1; }
+  int getCurrentProgram() override { return 0; }
+  void setCurrentProgram(int) override {}
+  const juce::String getProgramName(int) override { return {}; }
+  void changeProgramName(int, const juce::String&) override {}
+  void getStateInformation(juce::MemoryBlock&) override {}
+  void setStateInformation(const void*, int) override {}
 };
 
 // An app with the synth it is linked with, but for its window.

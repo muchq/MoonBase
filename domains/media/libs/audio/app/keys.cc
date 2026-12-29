@@ -106,20 +106,21 @@ void Keys::LetGo() {
     if (note) held_.noteOff(1, *std::exchange(note, std::nullopt), 0.0f);
 }
 
-bool Keys::Typing(const juce::Component* focused) {
-  return dynamic_cast<const juce::TextEditor*>(focused) != nullptr;
-}
-
 bool Keys::keyPressed(const juce::KeyPress& key, juce::Component*) {
-  if (typing()) return false;
-  for (const auto [name, step] : {std::pair{kDown, -12}, {kUp, 12}})
-    if (key == juce::KeyPress(name, 0, 0)) return SetOctave(octave_ + step), true;
-  return std::ranges::any_of(kTyped, [&](char name) { return key == juce::KeyPress(name, 0, 0); });
+  if (Typing()) return false;
+  const auto is = [&](char name) { return key == juce::KeyPress(name, 0, 0); };
+  return is(kDown) || is(kUp) || std::ranges::any_of(kTyped, is);
 }
 
 bool Keys::keyStateChanged(bool, juce::Component*) {
-  if (typing()) return LetGo(), false;
+  if (Typing()) return LetGo(), false;
   bool used = false;
+  for (const bool up : {false, true}) {
+    const bool held = is_down({up ? kUp : kDown, 0, 0});
+    if (held == std::exchange(stepping_[up], held)) continue;
+    used = true;
+    if (held) SetOctave(octave_ + (up ? 12 : -12));
+  }
   for (size_t i = 0; i < kTyped.size(); ++i) {
     auto& note = typed_[i];
     const bool down = is_down({kTyped[i], 0, 0});

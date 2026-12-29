@@ -3,7 +3,9 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
 #include <bitset>
+#include <cstdint>
 #include <vector>
 
 #include "domains/media/libs/audio/plugin/plugin.h"
@@ -56,6 +58,9 @@ class Instrument : public Plugin {
   // comes up.
   bool pedal_ = false;
   std::bitset<128> sustained_;
+  // When each key was last struck, counted in keys.
+  std::array<uint64_t, 128> struck_{};
+  uint64_t strikes_ = 0;
 };
 
 }  // namespace audio

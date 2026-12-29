@@ -29,8 +29,6 @@ class Keys final : public juce::Component, public juce::KeyListener {
     juce::Colour key, name;
   };
   static Colours ColoursOf(const look::Theme& theme, bool black, bool held);
-  // Whether what has the focus takes letters itself.
-  static bool Typing(const juce::Component* focused);
 
   // `held` is what the piano plays and shows.
   Keys(juce::MidiKeyboardState& held, look::Backdrop& backdrop, std::function<void()> settings);
@@ -50,10 +48,13 @@ class Keys final : public juce::Component, public juce::KeyListener {
   std::function<bool(const juce::KeyPress&)> is_down = [](const juce::KeyPress& key) {
     return key.isCurrentlyDown();
   };
-  std::function<bool()> typing = [] { return Typing(getCurrentlyFocusedComponent()); };
+  std::function<juce::Component*()> focused = [] { return getCurrentlyFocusedComponent(); };
 
  private:
   class Piano;
+
+  // Whether what has the focus takes letters itself.
+  bool Typing() const { return dynamic_cast<juce::TextEditor*>(focused()) != nullptr; }
 
   void paint(juce::Graphics& g) override;
   void resized() override;
@@ -64,6 +65,7 @@ class Keys final : public juce::Component, public juce::KeyListener {
   std::unique_ptr<Piano> piano_;
   Key lower_, higher_, settings_;
   int octave_ = 48;
+  std::array<bool, 2> stepping_{};                       // Whether kDown and kUp are held.
   std::array<std::optional<int>, kTyped.size()> typed_;  // The note each is holding.
 };
 

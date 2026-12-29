@@ -18,6 +18,8 @@ class MidiPorts {
   class Connection {
    public:
     virtual ~Connection() = default;
+    // Not once the device has gone, even if it is back.
+    virtual bool alive() const = 0;
   };
 
   virtual ~MidiPorts() = default;
@@ -30,12 +32,17 @@ class MidiPorts {
   std::function<void()> on_change = [] {};
 };
 
-class SystemMidi final : public MidiPorts {
+class SystemMidi final : public MidiPorts, private juce::AsyncUpdater {
  public:
+  ~SystemMidi() override { cancelPendingUpdate(); }
+
   std::vector<juce::MidiDeviceInfo> Available() override;
   std::unique_ptr<Connection> Open(const juce::String& id, Receive receive) override;
 
  private:
+  // Later, as it closes the port that is calling.
+  void handleAsyncUpdate() override { on_change(); }
+
   const juce::MidiDeviceListConnection changes_ =
       juce::MidiDeviceListConnection::make([this] { on_change(); });
 };

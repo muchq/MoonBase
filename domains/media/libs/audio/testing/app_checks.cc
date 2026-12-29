@@ -65,6 +65,40 @@ TEST_F(AppTest, UnpluggingAKeyboardLetsGoOfItsKeysAndItsPedal) {
   EXPECT_GT(Listen(), 0.01f);  // Back again.
 }
 
+TEST_F(AppTest, UnpluggingAKeyboardResetsItsWheels) {
+  const auto kReset = juce::MidiMessage::allControllersOff(1).getDescription().toStdString();
+  Quit();
+  Ear ear;
+  player.emplace(ear, keyboards, file.getFile(), std::make_unique<Outputs::Type>(outputs));
+  keyboards.Plug("One");
+  Listen(1);
+  ear.heard.clear();
+  keyboards.Unplug("One");
+  Listen(1);
+  EXPECT_NE(ear.heard.find(kReset), std::string::npos) << ear.heard;
+
+  // Also one that takes the output with it, as an interface with keys does.
+  keyboards.Plug("One");
+  outputs.Become({});
+  Settle();
+  keyboards.Unplug("One");
+  ear.heard.clear();
+  outputs.Become({"Speakers"});
+  Settle();
+  Listen(1);
+  EXPECT_NE(ear.heard.find(kReset), std::string::npos) << ear.heard;
+  player.reset();
+}
+
+TEST_F(AppTest, AKeyboardThatGoesAndComesBackAtOncePlaysOn) {
+  keyboards.Plug("One");
+  keyboards.Play("One", On());
+  keyboards.Replug("One");
+  EXPECT_FALSE(player->keyboard().isNoteOn(1, 48));
+  keyboards.Play("One", On(50));
+  EXPECT_TRUE(player->keyboard().isNoteOn(1, 50));
+}
+
 TEST_F(AppTest, PluggingInAnotherLeavesWhatIsHeld) {
   keyboards.Plug("One");
   keyboards.Play("One", On());
@@ -156,6 +190,53 @@ TEST_F(AppTest, AnOutputThatGoesFallsBackAndComesBack) {
   EXPECT_EQ(player->output(), "Headphones");
 }
 
+// Nothing says that it changes.
+TEST_F(AppTest, FollowsTheSystemsOutput) {
+  outputs.by_default = 1;
+  player->Tick();
+  EXPECT_EQ(player->Playing(), "Headphones");
+  // And when the list changes first.
+  outputs.Become({"Speakers", "Headphones", "Television"});
+  Settle();
+  outputs.by_default = 2;
+  player->Tick();
+  EXPECT_EQ(player->Playing(), "Television");
+  player->SetOutput("Speakers");
+  outputs.by_default = 1;
+  player->Tick();
+  EXPECT_EQ(player->Playing(), "Speakers");
+}
+
+// As one does on Linux when it is pulled out, and nothing says so.
+TEST_F(AppTest, AnOutputThatStopsFallsBack) {
+  player->SetOutput("Headphones");
+  Listen(1);
+  player->Tick();
+  outputs.Die();
+  outputs.broken = {"Headphones"};
+  player->Tick();
+  EXPECT_EQ(player->Playing(), "Speakers");
+  Listen(1);
+  player->Tick();
+
+  outputs.Die();
+  outputs.broken = {"Speakers", "Headphones"};
+  player->Tick();
+  EXPECT_EQ(player->Playing(), "");
+}
+
+TEST_F(AppTest, LeavesAnOutputThatPlays) {
+  outputs.broken = {"Speakers"};
+  Launch();
+  EXPECT_EQ(player->Playing(), "Headphones");
+  outputs.opened.clear();
+  for (int i = 0; i < 4; ++i) {
+    Listen(1);
+    player->Tick();
+  }
+  EXPECT_EQ(outputs.opened, "");
+}
+
 TEST_F(AppTest, AnOutputPluggedInLaterPlays) {
   outputs.names = {};
   Launch();
@@ -202,7 +283,7 @@ TEST_F(AppTest, RemembersTheSound) {
 TEST_F(AppTest, SavesTheSoundWhileItIsOpen) {
   auto& parameter = *synth->getParameters().getFirst();
   parameter.setValueNotifyingHost(1.0f);
-  player->Save();
+  player->Tick();
   juce::MemoryBlock saved;
   synth->getStateInformation(saved);
   EXPECT_TRUE(file.getFile().loadFileAsString().contains(saved.toBase64Encoding()));
@@ -305,16 +386,21 @@ TEST_F(FaceTest, TheComputersKeysPlay) {
 
 TEST_F(FaceTest, AKeyHeldAsTheOctaveChangesIsLetGo) {
   Hold({'a'});
-  EXPECT_TRUE(Press(Keys::kUp));
+  EXPECT_TRUE(Press(Keys::kUp));  // Or a Mac beeps.
+  Hold({'a', Keys::kUp});
+  Hold({'a', Keys::kUp});  // One octave, however long it is held.
   EXPECT_EQ(face->keys().octave(), 60);
   EXPECT_TRUE(Sounds(48));
   Hold({});
   EXPECT_FALSE(Sounds(48));
   Hold({'a'});
   EXPECT_TRUE(Sounds(60));
-  for (int i = 0; i < 20; ++i) Press(Keys::kDown);
+  const auto tap = [&](char key) {
+    for (int i = 0; i < 20; ++i) Hold({key}), Hold({});
+  };
+  tap(Keys::kDown);
   EXPECT_EQ(face->keys().octave(), Keys::kLowest);
-  for (int i = 0; i < 20; ++i) Press(Keys::kUp);
+  tap(Keys::kUp);
   // Every one of them is on the piano.
   EXPECT_LE(face->keys().octave() + static_cast<int>(Keys::kTyped.size()) - 1, Keys::kHighest);
 }
@@ -328,15 +414,17 @@ TEST_F(FaceTest, AnotherWindowGettingTheKeysLeavesNothingHeld) {
 
 TEST_F(FaceTest, TypingDoesNotPlay) {
   juce::TextEditor typed;
-  EXPECT_FALSE(Keys::Typing(nullptr));
-  EXPECT_FALSE(Keys::Typing(face.get()));
-  EXPECT_TRUE(Keys::Typing(&typed));
-  face->keys().typing = [] { return true; };
+  face->keys().focused = [&] { return &typed; };
   Hold({'a'});
   EXPECT_FALSE(Sounds(48));
   EXPECT_FALSE(Press('a'));
   EXPECT_FALSE(Press(Keys::kUp));
+  Hold({Keys::kUp});
   EXPECT_EQ(face->keys().octave(), 48);
+  Hold({});
+  face->keys().focused = [&] { return face.get(); };
+  Hold({'a'});
+  EXPECT_TRUE(Sounds(48));
 }
 
 TEST_F(FaceTest, ThePianoPlaysAndShowsWhatIsPlayed) {
