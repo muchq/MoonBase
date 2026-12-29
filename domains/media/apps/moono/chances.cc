@@ -1,5 +1,7 @@
 #include "domains/media/apps/moono/chances.h"
 
+#include <algorithm>
+
 #include "domains/media/apps/moono/patch.h"
 #include "domains/media/libs/audio/plugin/chances.h"
 
@@ -11,6 +13,7 @@ audio::Chances NewSounds() {
       .spans = {{id::kDetune, 4.0f, 30.0f},
                 {id::kWidth, 0.5f, 0.9f},
                 {id::kSubLevel, 0.0f, 0.8f},
+                {id::kNoiseLevel, 0.0f, 0.5f, 3.0f},
                 {id::kCutoff, 450.0f, 6000.0f},
                 {id::kResonance, 0.0f, 0.65f, 1.5f},
                 {id::kKeyTrack, 0.5f, 1.0f},
@@ -38,6 +41,10 @@ audio::Chances NewSounds() {
       .mend =
           [](audio::Sound& sound) {
             audio::OpenFilter(sound, static_cast<FilterType>(sound[id::kFilterType]));
+            // The level stays as it was, which can be nearly full.
+            const float room = std::max(-1.0f - sound[id::kLevel], 0.0f);
+            float& swing = sound["lfo_level"];
+            swing = std::clamp(swing, -room, room);
           },
   };
 }
