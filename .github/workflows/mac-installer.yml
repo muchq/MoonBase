@@ -76,6 +76,9 @@ jobs:
             echo "::warning::GitHub refused the list, so installing and removing weren't tried"
             exit
           fi
+          press "What’s new in Moono 1.0.0"
+          sleep 1
+          out/window | grep 'The first version: one voice'
           for _ in 1 2; do
             press "Install Moono"
             press "Remove Moono"
