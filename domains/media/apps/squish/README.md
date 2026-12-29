@@ -15,6 +15,26 @@ Audio Unit for you alone, without a password. Restart your DAW to load it.
 To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
 `VST3/Squish.vst3` and `Components/Squish.component`, then restart your DAW. Your presets stay.
 
+**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Squish 1.0.0, or updates
+it. An update that fails leaves the old one. Rescan in your DAW to load it.
+
+```sh
+(
+  set -e
+  mkdir -p ~/.vst3
+  cd ~/.vst3
+  new=$(mktemp -d .Squish.XXXXXX)
+  trap '[ -e Squish.vst3 ] || [ ! -e $new/old ] || mv $new/old Squish.vst3; rm -rf $new' EXIT
+  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/squish-v1.0.0/Squish-1.0.0-linux-x86_64.tar.gz
+  tar -xzf $new/download -C $new
+  [ ! -e Squish.vst3 ] || mv Squish.vst3 $new/old
+  mv -T $new/Squish.vst3 Squish.vst3
+)
+```
+
+It needs X11 or XWayland, FreeType and Fontconfig, which desktops already have. To remove it,
+delete `~/.vst3/Squish.vst3`. Your presets stay.
+
 To build it instead:
 
 ```sh
