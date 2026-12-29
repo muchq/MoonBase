@@ -115,6 +115,9 @@ void Delay::Process(const DelaySettings& settings, float* left, float* right, in
     fresh_ = false;
   }
 
+  // Smoothing stalls just short, which adds up over enough repeats.
+  if (std::abs(settings.feedback - feedback_.value()) < 1e-4f) feedback_.Snap(settings.feedback);
+
   const int length = static_cast<int>(line_[0].size());
   for (int n = 0; n < samples; ++n) {
     if (delay_ != delay) Slide(delay);

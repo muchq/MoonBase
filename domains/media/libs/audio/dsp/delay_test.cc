@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -122,6 +123,17 @@ TEST(DelayTest, FullFeedbackHoldsASoundAsItIs) {
   for (size_t k = 1; k <= 200; ++k) ASSERT_FLOAT_EQ(out[k * 480], 0.7f) << k;
 }
 
+TEST(DelayTest, FullFeedbackHoldsASoundHoweverItGotThere) {
+  Delay delay = Ready(192000.0f);
+  Sound silence(192000), sound = Click(20 * 192000 + 1);
+  Play(delay, {.time_s = 0.001f, .feedback = 0.4f, .mix = 1.0f}, silence);
+  const DelaySettings full{.time_s = 0.001f, .feedback = 1.0f, .mix = 1.0f};
+  silence.assign(192000, 0.0f);
+  Play(delay, full, silence);
+  Play(delay, full, sound);
+  EXPECT_NEAR(sound.back(), 1.0f, 0.01f);
+}
+
 TEST(DelayTest, FullFeedbackNeverRunsAway) {
   for (bool ping_pong : {false, true}) {
     Delay delay = Ready();
@@ -230,6 +242,23 @@ TEST(DelayTest, ASlideNeverClicks) {
     EXPECT_LE(LargestStep(Changed(from, to, kHz, 9 * kSecond)), 2.05f * step) << from << to;
 }
 
+TEST(DelayTest, ASlideNeverClicksWithSoundOnOneSide) {
+  const Sound tone = Sine(2 * kSecond, 200.0f, 0.5f);
+  for (size_t side : {0u, 1u}) {
+    Delay delay = Ready();
+    std::array<Sound, 2> sides{Sound(2 * kSecond), Sound(2 * kSecond)};
+    sides[side] = tone;
+    const auto play = [&](float time, size_t from) {
+      delay.Process({.time_s = time, .feedback = 0.0f, .mix = 1.0f}, sides[0].data() + from,
+                    sides[1].data() + from, kSecond);
+    };
+    play(0.5f, 0);
+    play(0.3012f, kSecond);
+    EXPECT_LE(LargestStep(Part(sides[side], kSecond - 1, kSecond)), 2.05f * LargestStep(tone))
+        << side;
+  }
+}
+
 TEST(DelayTest, ASlideEndsOnTheSample) {
   for (const auto& [from, to] : {std::pair(0.5f, 0.3f), {0.3f, 0.5f}, {0.3f, 0.30001f}}) {
     Delay delay = Ready();
@@ -285,6 +314,21 @@ TEST(DelayTest, NoOtherControlClicks) {
         EXPECT_LE(LargestStep(Part(side, kSecond - 1, 9600)), 3.0f * step) << name;
     }
   }
+}
+
+TEST(DelayTest, MovingACutThatIsOnDoesNotClick) {
+  const float step = LargestStep(Sine(kSecond, 100.0f, 0.5f));
+  for (float DelaySettings::*cut : {&DelaySettings::low_cut_hz, &DelaySettings::high_cut_hz})
+    for (const auto& [from, to] : {std::pair(100.0f, 1000.0f), {1000.0f, 100.0f}}) {
+      Delay delay = Ready();
+      DelaySettings settings{.time_s = 0.1f, .feedback = 0.0f, .mix = 1.0f};
+      Sound tone = Sine(2 * kSecond, 100.0f, 0.5f);
+      settings.*cut = from;
+      delay.Process(settings, tone.data(), nullptr, kSecond);
+      settings.*cut = to;
+      delay.Process(settings, tone.data() + kSecond, nullptr, kSecond);
+      EXPECT_LE(LargestStep(Part(tone, kSecond - 1, kSecond)), 2.5f * step) << from << to;
+    }
 }
 
 TEST(DelayTest, ABypassLeavesTheSoundAloneAndTheRepeatsGoOnUnheard) {
