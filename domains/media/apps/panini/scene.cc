@@ -88,7 +88,9 @@ void Scene::Refresh() {
 
 void Scene::timerCallback() {
   Refresh();
-  if (spectrum_.Update(recent_, sample_rate_, 1.0f / kFramesPerSecond)) repaint();
+  since_ += 1.0f / kFramesPerSecond;
+  if (isVisible() && spectrum_.Update(recent_, sample_rate_, std::exchange(since_, 0.0f)))
+    repaint();
 }
 
 float Scene::X(float hz) const {

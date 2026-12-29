@@ -99,6 +99,7 @@ class Scene final : public juce::Component, private juce::Timer {
   audio::EqualizerCurve all_on_;  // As if every band were.
   juce::Path line_;
   audio::Spectrum spectrum_;
+  float since_ = 0.0f;  // Seconds it has yet to move on by, as it waits while hidden.
 
   std::optional<size_t> over_;
   std::optional<Drag> drag_;  // Nothing between drags.

@@ -401,6 +401,23 @@ TEST_F(SceneTest, ACutHasNoUseForItsGain) {
   }
 }
 
+// As it is under About, where working it out would be for nobody.
+TEST_F(SceneTest, TheSpectrumWaitsWhileHidden) {
+  constexpr size_t kLow = 48, kHigh = 84;  // 320 Hz and 2.56 kHz.
+  auto low = Tone(320.0f, 0.5f, 0.3f), high = Tone(2560.0f, 0.5f, 3.0f);
+  Play(low);
+  const auto shown = scene.spectrum().db();
+  EXPECT_GT(shown[kLow], -20.0f);
+  scene.setVisible(false);
+  Play(high);
+  EXPECT_EQ(scene.spectrum().db(), shown);
+  // Back to what there is now, with nothing left of what there was.
+  scene.setVisible(true);
+  scene.timerCallback();
+  EXPECT_LT(scene.spectrum().db()[kLow], -60.0f);
+  EXPECT_GT(scene.spectrum().db()[kHigh], -20.0f);
+}
+
 // After the filters, so a player sees what was done to it.
 TEST_F(SceneTest, TheSpectrumIsWhatComesOut) {
   const auto level = [&] {
