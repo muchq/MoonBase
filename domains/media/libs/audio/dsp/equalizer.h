@@ -47,7 +47,8 @@ struct EqualizerBand {
   // over it. A cut has no gain to move.
   float range_db = 0.0f;
   float threshold_db = -24.0f;
-  // Long enough that a sound that gets louder never comes out quieter.
+  // Long enough that by itself it never makes a louder sound come out quieter. Bands that overlap
+  // add up, and can.
   float SpanDb() const { return std::max(12.0f, 1.5f * std::abs(range_db)); }
 
   bool operator==(const EqualizerBand&) const = default;

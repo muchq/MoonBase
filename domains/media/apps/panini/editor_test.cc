@@ -492,6 +492,8 @@ TEST_F(SceneTest, TheCurveMovesWithTheSound) {
   Set("low_mid_threshold", -40.0f);
   const auto rest = scene.At(1);
   EXPECT_NEAR(scene.CurveDb(StereoPart::kMid, 1000.0f), 3.0f, 0.1f);
+  // So that only the sound is left to draw it again.
+  scene.timerCallback();
   const auto still = Picture(scene);
   auto tone = Tone(1000.0f, 0.5f, 0.3f);
   Play(tone);
@@ -513,6 +515,81 @@ TEST_F(SceneTest, TheCurveMovesWithTheSound) {
   // It goes back once a host stops, without another block.
   for (int i = 0; i < 60; ++i) scene.timerCallback();
   EXPECT_NEAR(scene.CurveDb(StereoPart::kMid, 1000.0f), 3.0f, 0.01f);
+}
+
+TEST_F(SceneTest, AMovedCurveStaysThroughAKnobOrALongBlock) {
+  Set("low_mid_freq", 1000.0f);
+  Set("low_mid_range", -12.0f);
+  Set("low_mid_threshold", -40.0f);
+  auto tone = Tone(1000.0f, 0.5f, 0.3f);
+  Play(tone);
+  const auto moved = [&] { return scene.CurveDb(StereoPart::kMid, 1000.0f); };
+  Set("output", 1.0f);
+  scene.timerCallback();
+  EXPECT_NEAR(moved(), -12.0f, 0.2f);
+  // 8192 samples take five of these.
+  for (int i = 0; i < 4; ++i) scene.timerCallback();
+  EXPECT_NEAR(moved(), -12.0f, 0.2f);
+}
+
+TEST_F(SceneTest, EachBandMovesByItsOwnKnobs) {
+  const std::array<float, 4> at{30.0f, 400.0f, 2500.0f, 15000.0f};
+  Set("low_freq", 400.0f);
+  Set("high_freq", 2000.0f);
+  for (size_t i = 0; i < kBands.size(); ++i) {
+    const auto& ids = kBands[i];
+    const auto db = [&] {
+      plugin->reset();
+      auto tone = Tone(at[i], 0.1f, 0.5f);
+      Play(tone);
+      return scene.CurveDb(StereoPart::kMid, at[i]);
+    };
+    Set(ids.range, -12.0f);
+    Set(ids.threshold, -40.0f);
+    EXPECT_NEAR(db(), -12.0f, 0.6f) << ids.name;
+    Set(ids.threshold, 0.0f);
+    EXPECT_NEAR(db(), 0.0f, 0.2f) << ids.name;
+    Set(ids.range, 0.0f);
+  }
+}
+
+TEST_F(SceneTest, PresetsTameOnlyWhatIsLoud) {
+  auto& presets = dynamic_cast<audio::Plugin&>(*plugin).presets();
+  for (const auto& [name, hz] : {std::pair{"De-Ess", 6500.0f}, {"Tame the Boom", 120.0f}}) {
+    ASSERT_TRUE(presets.Load({name, true}));
+    const auto db = [&, hz = hz](float level) {
+      plugin->reset();
+      auto tone = Tone(hz, level, 0.5f);
+      Play(tone);
+      return juce::Decibels::gainToDecibels(*std::max_element(tone.end() - 1600, tone.end()) /
+                                            level);
+    };
+    const float quiet = db(0.003f);
+    EXPECT_NEAR(quiet, scene.CurveDb(StereoPart::kMid, hz), 0.3f) << name;
+    EXPECT_LT(db(0.7f), quiet - 3.0f) << name;
+  }
+}
+
+TEST_F(SceneTest, AShelfsLineEndsWhereItsCurveDoes) {
+  const auto shows = [&](float db) {
+    const auto at = [&] {
+      return Picture(scene).getPixelAt(juce::roundToInt(scene.At(0).x) - 1,
+                                       juce::roundToInt(scene.Y(db)));
+    };
+    Set("low_range", 0.0f);
+    const auto without = at();
+    Set("low_range", -12.0f);
+    return Apart(at(), without) > 0.1f;
+  };
+  Set("low_freq", 130.0f);
+  Set("low_gain", 6.0f);
+  // Half way up it, where its point is.
+  EXPECT_TRUE(shows(-2.0f));
+  EXPECT_FALSE(shows(-5.0f));
+  // A cut goes nowhere.
+  Set("low_shape", 2.0f);
+  Set("low_width", 1.9f);
+  EXPECT_FALSE(shows(-8.0f));
 }
 
 TEST_F(SceneTest, ALineShowsHowFarABandGoes) {
@@ -634,9 +711,11 @@ TEST_F(SceneTest, ARangeIsForWhatHasAGainAndAThresholdForWhatHasARange) {
   const auto lit = [&](const char* id) {
     return Pixels(Picture(*Find(id).getParentComponent()), Theme().blue) > 20;
   };
-  EXPECT_FALSE(lit("low_threshold"));
-  Set("low_range", 6.0f);
-  EXPECT_TRUE(lit("low_threshold"));
+  for (const auto& ids : kBands) {
+    EXPECT_FALSE(lit(ids.threshold)) << ids.name;
+    Set(ids.range, 6.0f);
+    EXPECT_TRUE(lit(ids.threshold)) << ids.name;
+  }
   Set("low_shape", 2.0f);
   EXPECT_FALSE(lit("low_threshold"));
   EXPECT_FALSE(lit("low_range"));

@@ -60,9 +60,10 @@ Each band has a frequency, a width and a switch, and up to 18 dB of gain either 
   highs for width with the vocal left alone. A mono track is all mid, so a band on the side is
   silent there, and its point is hollow.
 - **Range** makes a bell or a shelf move with the sound: as what it works on gets loud, its gain
-  goes that much further, up or down. It sets off at the **Threshold** and is there 12 dB above
-  it, or later for a range over 8 dB, so that a louder sound never comes out quieter. A negative range tames harshness or boom only while it is there; a positive one brings out
-  hits. At 0 the band stays put.
+  goes that much further, up or down. It sets off at the **Threshold** and is there 12 dB above it,
+  or later for a range over 8 dB, so that one band never makes a louder sound come out quieter.
+  Bands that overlap add up, and can. A negative range tames harshness or boom only while it is
+  there; a positive one brings out hits. At 0 the band stays put.
 - A band moves for what comes in at its own frequencies, on its own channel, whatever the other
   bands do. It is two thirds of the way after about 11 ms, and as far back after 130 ms. A low and
   narrow one takes longer, as it takes longer to hear.

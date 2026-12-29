@@ -551,10 +551,40 @@ TEST(EqualizerTest, WithoutARangeAThresholdDoesNothing) {
   }
 }
 
+TEST(EqualizerTest, NoBandIsMovedByWhatAnotherDoes) {
+  auto settings = Only({.hz = 1000.0f, .range_db = -12.0f, .threshold_db = -18.0f});
+  const Sound in = Sine(24000, 1000.0f, Gain(-12.0f));
+  for (size_t other : {0u, 2u})
+    for (float gain : {-18.0f, 18.0f}) {
+      auto both = settings;
+      both.bands[other] = {.hz = 1000.0f, .gain_db = gain};
+      EXPECT_NEAR(Moves(both, in).back(), -6.0f, 0.3f) << other << " by " << gain;
+    }
+}
+
+TEST(EqualizerTest, ABandHearsWhereItHasBeenMovedTo) {
+  auto settings = Only({.hz = 200.0f, .range_db = -12.0f, .threshold_db = -30.0f});
+  Sound in = Sine(72000, 4000.0f, Gain(-6.0f));
+  Equalizer equalizer;
+  equalizer.Prepare(kRate);
+  size_t at = 0;
+  for (const auto& [hz, moved] : {std::pair{200.0f, 0.0f}, {4000.0f, -12.0f}, {200.0f, 0.0f}}) {
+    settings.bands[1].hz = hz;
+    // Long enough to have let go.
+    Play(equalizer, settings, in, at, at + 24000);
+    EXPECT_NEAR(equalizer.MovedDb(1), moved, 0.3f) << at;
+    at += 24000;
+  }
+}
+
 // Until what is heard is two thirds of the way, and back by as much.
 TEST(EqualizerTest, ABandTakesAsLongAtAnyRate) {
-  for (float rate : kRates) {
-    const auto settings = Only({.hz = 2000.0f, .range_db = -12.0f, .threshold_db = -40.0f});
+  for (const auto& [rate, range] : {std::pair{kRates[0], -12.0f},
+                                    {kRates[1], -12.0f},
+                                    {kRates[2], -12.0f},
+                                    {kRates[0], 12.0f},
+                                    {kRates[2], 12.0f}}) {
+    const auto settings = Only({.hz = 2000.0f, .range_db = range, .threshold_db = -40.0f});
     const auto half = static_cast<size_t>(rate / 2.0f);
     const auto level = [&](size_t i) { return i < half ? 0.5f : 0.001f; };
     // A quarter of a cycle apart, so that together they give the height at each sample.
@@ -570,8 +600,11 @@ TEST(EqualizerTest, ABandTakesAsLongAtAnyRate) {
       while (i + 1 < 2 * half && !there(Db(std::hypot(outs[0][i], outs[1][i]) / level(i)))) ++i;
       return static_cast<float>(i - start) / rate;
     };
-    EXPECT_NEAR(after(0, [](float db) { return db < -7.585f; }), 0.011f, 0.0015f) << rate;
-    EXPECT_NEAR(after(half, [](float db) { return db > -4.415f; }), 0.13f, 0.006f) << rate;
+    const auto share = [range = range](float db) { return db / range; };
+    EXPECT_NEAR(after(0, [&](float db) { return share(db) > 0.632f; }), 0.011f, 0.0015f)
+        << range << ", " << rate;
+    EXPECT_NEAR(after(half, [&](float db) { return share(db) < 0.368f; }), 0.13f, 0.006f)
+        << range << ", " << rate;
   }
 }
 
@@ -615,12 +648,44 @@ TEST(EqualizerTest, ADynamicBandHearsOnlyThePartItIsOn) {
   Sound out = tone;
   mono.Process(Only(On(StereoPart::kSide, band)), out.data(), nullptr, 9600);
   EXPECT_EQ(mono.MovedDb(1), 0.0f);
-  // One on both hears the louder side.
+}
+
+TEST(EqualizerTest, AToneIsAsLoudOnEitherSideOrBothOrAPart) {
+  const Sound tone = Sine(24000, 1000.0f, Gain(-12.0f)), none(24000);
+  // Half way, where a different level would show.
+  const EqualizerBand band{.hz = 1000.0f, .range_db = -12.0f, .threshold_db = -18.0f};
+  const auto moved = [](const EqualizerBand& band, Pair sound) {
+    Equalizer equalizer;
+    equalizer.Prepare(kRate);
+    equalizer.Process(Only(band), sound.left.data(), sound.right.data(), 24000);
+    return equalizer.MovedDb(1);
+  };
+  EXPECT_NEAR(moved(band, {tone, tone}), -6.0f, 0.3f);
+  EXPECT_NEAR(moved(band, {tone, none}), -6.0f, 0.3f);
+  EXPECT_NEAR(moved(band, {none, tone}), -6.0f, 0.3f);
+  EXPECT_NEAR(moved(On(StereoPart::kMid, band), {tone, tone}), -6.0f, 0.3f);
+  EXPECT_NEAR(moved(On(StereoPart::kSide, band), Opposite(tone)), -6.0f, 0.3f);
+}
+
+TEST(EqualizerTest, ANewRateIsAFreshStart) {
+  const auto settings = Only({.hz = 3000.0f, .range_db = -12.0f, .threshold_db = -30.0f});
+  // Not a whole number of steps, so that it stops within one.
+  const Sound in = Noise(8007, 0.2f), expected = Equalized(in, settings, 96000.0f);
   Equalizer equalizer;
-  equalizer.Prepare(kRate);
-  Pair right{Sound(9600), tone};
-  equalizer.Process(Only(band), right.left.data(), right.right.data(), 9600);
-  EXPECT_NEAR(equalizer.MovedDb(1), -12.0f, 0.05f);
+  for (float rate : {44100.0f, 96000.0f, 96000.0f}) {
+    equalizer.Prepare(rate);
+    Sound out = in;
+    Play(equalizer, settings, out);
+    EXPECT_EQ(out == expected, rate == 96000.0f);
+  }
+}
+
+TEST(EqualizerTest, ARangeThatTakesAwayARingDoesntShortenItsTail) {
+  EqualizerBand band{.hz = 30.0f, .gain_db = 18.0f, .octaves = 0.1f};
+  const float still = Equalizer::Tail(Only(band), kRate);
+  EXPECT_GT(still, 1.0f);
+  band.range_db = -18.0f;
+  EXPECT_GE(Equalizer::Tail(Only(band), kRate), still);
 }
 
 TEST(EqualizerTest, ABandWithoutARangeForgetsWhatItHeard) {
@@ -645,7 +710,7 @@ TEST(EqualizerTest, ABandWithoutARangeForgetsWhatItHeard) {
   }
 }
 
-TEST(EqualizerTest, WhatGetsLouderNeverComesOutQuieter) {
+TEST(EqualizerTest, OneBandNeverMakesWhatIsLouderComeOutQuieter) {
   for (float range : {-18.0f, -9.0f, -3.0f}) {
     float before = -100.0f;
     for (float level = -32.0f; level <= 0.0f; level += 2.0f) {
