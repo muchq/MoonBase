@@ -63,9 +63,11 @@ To make a bass dip whenever the kick hits:
 The kick is only listened to, never heard through Squish. A mono sidechain works on a stereo
 track, and the other way round.
 
-The words under the picture say what Squish is hearing. If they say the sidechain is silent, the
-DAW isn't sending it anything, and Squish leaves the track alone until it does, or until you turn
-**Sidechain** off.
+The words under the picture say what Squish is hearing. If they say:
+
+- **The sidechain is silent:** the DAW isn't sending it anything. Nothing is turned down until it
+  does, or until you turn **Sidechain** off, but **Makeup** still makes the track louder.
+- **There is no sidechain:** the DAW hasn't connected one, so Squish listens to the track itself.
 
 The steps for Live are from [its manual](https://www.ableton.com/en/live-manual/12/using-plug-ins/),
 and for Bitwig from [its tutorial](https://www.bitwig.com/learnings/sidechaining-tutorial-49/).
