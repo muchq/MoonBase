@@ -46,6 +46,7 @@ class Voice {
   float Fade();
 
   float sample_rate_ = 44100.0f;
+  float noise_gain_ = audio::WhiteGain(sample_rate_);
   float smoothing_ = 1.0f;
 
   audio::NoteStack held_;

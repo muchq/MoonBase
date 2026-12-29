@@ -50,7 +50,7 @@ class Voice {
   // Silences it, but fades what it played under its next note.
   void Drop();
   Frame Next(const Patch& patch, const Controls& controls, float lfo, float bend_semitones,
-             float sample_rate, float smoothing);
+             float sample_rate, float noise_gain, float smoothing);
 
   int note() const { return note_; }
   bool held() const { return held_; }
@@ -104,6 +104,7 @@ class Synth {
   audio::Voices<Voice, kVoices> voices_;
   float bend_semitones_ = 0.0f;
   float sample_rate_ = 44100.0f;
+  float noise_gain_ = audio::WhiteGain(sample_rate_);
   float smoothing_ = 1.0f;
   audio::Lfo lfo_;
   bool quiet_ = true;  // Whether the last sample had no notes in it.

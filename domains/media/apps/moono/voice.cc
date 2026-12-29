@@ -10,6 +10,7 @@ using audio::Approach;
 
 void Voice::Prepare(float sample_rate) {
   sample_rate_ = sample_rate;
+  noise_gain_ = audio::WhiteGain(sample_rate);
   smoothing_ = Approach(0.02f, 0.01f, sample_rate);
   Silence();
 }
@@ -113,7 +114,7 @@ float Voice::Next(const Patch& patch) {
   const float sub = sub_.Next(patch.sub_wave, std::ldexp(increment, -patch.sub_octave), 0.5f);
   const float main = oscillator_.Next(patch.wave, increment, width, patch.unison,
                                       detune_.Next(patch.detune_cents, smoothing_), smoothing_);
-  const float raw = main + sub_level * sub + noise_level * audio::White(noise_, sample_rate_);
+  const float raw = main + sub_level * sub + noise_level * noise_gain_ * noise_.Signed();
 
   constexpr float kMiddleC = 60.0f;  // Where key tracking leaves the cutoff alone.
   const float tracked = key_track_.Next(patch.key_track, smoothing_) * (note - kMiddleC) / 12.0f;

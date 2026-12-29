@@ -15,7 +15,7 @@ constexpr float kRate = 48000.0f;
 std::vector<float> Hiss(std::uint32_t seed, float seconds, float sample_rate = kRate) {
   Random random(seed);
   std::vector<float> noise(static_cast<size_t>(seconds * sample_rate));
-  for (float& sample : noise) sample = White(random, sample_rate);
+  for (float& sample : noise) sample = WhiteGain(sample_rate) * random.Signed();
   return noise;
 }
 

@@ -15,10 +15,10 @@ float Random::Share() {
 
 float Random::Signed() { return 2.0f * Share() - 1.0f; }
 
-float White(Random& random, float sample_rate) {
+float WhiteGain(float sample_rate) {
   // The same loudness spreads over more pitches at a higher rate.
   constexpr float kUsual = 48000.0f;
-  return std::sqrt(sample_rate / kUsual) * random.Signed();
+  return std::sqrt(sample_rate / kUsual);
 }
 
 }  // namespace audio

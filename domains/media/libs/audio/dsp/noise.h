@@ -18,8 +18,9 @@ class Random {
   std::uint32_t state_ = 1;
 };
 
-// White noise, as loud as a saw. What a filter leaves of it is as loud at any sample rate.
-float White(Random& random, float sample_rate);
+// How far white noise, which is Random::Signed(), is turned up. It is as loud as a saw, and
+// what a filter leaves of it is as loud at any sample rate.
+float WhiteGain(float sample_rate);
 
 }  // namespace audio
 

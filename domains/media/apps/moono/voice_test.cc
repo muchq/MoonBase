@@ -654,7 +654,7 @@ class NoiseTest : public VoiceTest {
  protected:
   // Half a second of A3, once it has settled.
   std::vector<float> Note(const Patch& patch) {
-    voice.Prepare(kRate);
+    voice.Prepare(rate);
     voice.NoteOn(57, 1.0f);
     Render(patch, 0.1f);
     return Render(patch, 0.5f);
@@ -675,6 +675,7 @@ class NoiseTest : public VoiceTest {
   }
   NoiseTest() { patch.wave = Wave::kSaw; }
 
+  float rate = kRate;
   Patch patch = Plain();
 };
 
@@ -706,6 +707,18 @@ TEST_F(NoiseTest, TheLevelCanBeRouted) {
   patch.noise_level = 0.0f;  // Nor below nothing, which would bring it back.
   patch.envelope.noise_level = -1.0f;
   EXPECT_LT(Rms(Noise(patch)), 1e-6f);
+}
+
+// A host can change the rate of one that is already playing.
+TEST_F(NoiseTest, ItIsAsLoudAtAnySampleRate) {
+  patch.noise_level = 0.1f;
+  patch.cutoff_hz = 2000.0f;
+  const float usual = Rms(Noise(patch));
+  ASSERT_GT(usual, 0.001f);
+  for (float each : {44100.0f, 96000.0f, 192000.0f, kRate}) {
+    rate = each;
+    EXPECT_NEAR(Rms(Noise(patch)), usual, 0.1f * usual) << rate;
+  }
 }
 
 class UnisonTest : public VoiceTest {

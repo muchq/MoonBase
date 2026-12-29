@@ -98,7 +98,7 @@ void Voice::Drop() {
 }
 
 Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float bend_semitones,
-                  float sample_rate, float smoothing) {
+                  float sample_rate, float noise_gain, float smoothing) {
   const float loudness = loudness_.Next(Settings(patch.loudness), sample_rate);
   // In the order of kSources.
   const std::array levels{lfo, loudness,
@@ -134,7 +134,7 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
   // Each side has noise of its own, so that Stereo widens it. The two are as loud as one.
   const float noise_level =
       share(now.noise_level, &Depths::noise_level) / std::numbers::sqrt2_v<float>;
-  const auto noise = [&] { return noise_level * audio::White(noise_, sample_rate); };
+  const auto noise = [&] { return noise_level * noise_gain * noise_.Signed(); };
   const float first = filtered(
       first_filter_,
       share(now.first_level, &Depths::first_level) * play(first_, patch.wave, note) + noise());
@@ -168,6 +168,7 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
 
 void Synth::Prepare(float sample_rate) {
   sample_rate_ = sample_rate;
+  noise_gain_ = audio::WhiteGain(sample_rate);
   smoothing_ = Approach(0.02f, 0.01f, sample_rate);
   Silence();
 }
@@ -192,7 +193,8 @@ Frame Synth::Next(const Patch& patch) {
   }
   Frame mix;
   voices_.Each([&](Voice& voice) {
-    const Frame out = voice.Next(patch, controls_, lfo, bend_semitones_, sample_rate_, smoothing_);
+    const Frame out =
+        voice.Next(patch, controls_, lfo, bend_semitones_, sample_rate_, noise_gain_, smoothing_);
     mix.left += out.left;
     mix.right += out.right;
   });

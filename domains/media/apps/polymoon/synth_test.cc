@@ -674,7 +674,7 @@ class NoiseTest : public SynthTest {
   };
   // How loud these notes are together, and how much the sides differ.
   Sides Hear(std::initializer_list<int> notes) {
-    synth.Prepare(kRate);
+    synth.Prepare(rate);
     for (int note : notes) synth.NoteOn(note, 1.0f);
     Render(patch, 0.1f);
     Sides sides;
@@ -688,6 +688,7 @@ class NoiseTest : public SynthTest {
     return {std::sqrt(sides.left), std::sqrt(sides.right), std::sqrt(sides.apart)};
   }
 
+  float rate = kRate;
   Patch patch = plain;
 };
 
@@ -725,6 +726,17 @@ TEST_F(NoiseTest, TheNotesOfAChordShareNone) {
   EXPECT_GT(one, 0.001f);
   EXPECT_NEAR(Hear({60, 61}).left, std::sqrt(2.0f) * one, 0.05f * one);
   EXPECT_NEAR(Hear({48, 55, 64, 71}).left, 2.0f * one, 0.1f * one);
+}
+
+// A host can change the rate of one that is already playing.
+TEST_F(NoiseTest, ItIsAsLoudAtAnySampleRate) {
+  patch.cutoff_hz = 2000.0f;
+  const float usual = Hear({60}).left;
+  ASSERT_GT(usual, 0.001f);
+  for (float each : {44100.0f, 96000.0f, 192000.0f, kRate}) {
+    rate = each;
+    EXPECT_NEAR(Hear({60}).left, usual, 0.1f * usual) << rate;
+  }
 }
 
 TEST_F(SynthTest, UnisonSpreadsBothOscillators) {
