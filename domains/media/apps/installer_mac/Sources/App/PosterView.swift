@@ -13,32 +13,35 @@ struct PosterView: View {
     static func poster(of plugin: String) -> Poster { all[plugin.lowercased()]?.poster ?? .plain }
 
     let plugin: String
+    var scale: CGFloat = 1
 
     var body: some View {
         Group {
             if let picture = Self.all[plugin.lowercased()]?.picture {
-                Image(nsImage: picture).resizable()
+                Image(nsImage: picture).resizable().interpolation(.high)
             } else {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
-                    .frame(width: 320, height: 320)
-                    .position(x: 634, y: 280)
+                    .interpolation(.high)
+                    .frame(width: 320 * scale, height: 320 * scale)
+                    .position(x: Self.subject * scale, y: Self.size.height / 2 * scale)
                     .background(Color(red: 0.11, green: 0.09, blue: 0.25))
             }
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: Self.size.width * scale, height: Self.size.height * scale)
         .accessibilityHidden(true)
     }
 
-    /// What the poster is of, which is in the same place on each.
+    /// How far across the middle of what the poster is of is, on every one.
+    private static let subject: CGFloat = 634
+
     struct Thumbnail: View {
         let plugin: String
 
         var body: some View {
-            let scale = 40.0 / 370
-            PosterView(plugin: plugin)
-                .scaleEffect(scale)
-                .offset(x: (PosterView.size.width / 2 - 634) * scale)
+            let scale: CGFloat = 40 / 370
+            PosterView(plugin: plugin, scale: scale)
+                .offset(x: (PosterView.size.width / 2 - PosterView.subject) * scale)
                 .frame(width: 40, height: 40)
                 .clipShape(.rect(cornerRadius: 9))
         }

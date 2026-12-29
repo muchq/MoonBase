@@ -8,6 +8,8 @@ struct LibraryView: View {
     @AppStorage("plugin") private var selected = ""
     @State private var removing: Plugin?
     @State private var isRemoving = false
+    /// The height of the title bar, which the window adds to the height we ask for.
+    @State private var titleBar: CGFloat = 0
 
     private var shown: Plugin? {
         library.plugins.first { $0.name == selected } ?? library.plugins.first
@@ -31,6 +33,8 @@ struct LibraryView: View {
         }
         .frame(height: PosterView.size.height)
         .ignoresSafeArea()
+        .frame(height: PosterView.size.height - titleBar)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { titleBar = $0 }
         .onChange(of: library.completed) {
             AccessibilityNotification.Announcement("Done. \(PluginPage.restart)").post()
         }
@@ -164,8 +168,11 @@ private struct PluginPage: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(plugin.news, id: \.self) { change in
-                            Text("• \(markdown(change))")
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("•").foregroundStyle(Color(poster.accent)).accessibilityHidden(true)
+                                Text(markdown(change))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
