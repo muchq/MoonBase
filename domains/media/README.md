@@ -51,6 +51,11 @@ A percussion synth of noise and metal, for cymbals, claps, booms and rattles.
 A true-peak limiter for the end of a mix, in the same formats. The harder it works, the
 flatter its quokka.
 
+## [Panini](apps/panini/README.md)
+
+A four-band equalizer, in the same formats. Each band is a point on
+the curve to drag.
+
 ## [Squish](apps/squish/README.md)
 
 A compressor with a sidechain, in the same formats. It sets a moon on its curve, and squashes it.

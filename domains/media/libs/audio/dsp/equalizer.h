@@ -1,0 +1,136 @@
+#ifndef DOMAINS_MEDIA_LIBS_AUDIO_DSP_EQUALIZER_H
+#define DOMAINS_MEDIA_LIBS_AUDIO_DSP_EQUALIZER_H
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <tuple>
+
+#include "domains/media/libs/audio/dsp/filter.h"
+
+namespace audio {
+
+// Which side a shelf raises or a cut removes is in its name.
+enum class BandShape : std::uint8_t { kBell, kLowShelf, kHighShelf, kLowCut, kHighCut };
+
+inline constexpr bool IsCut(BandShape shape) {
+  return shape == BandShape::kLowCut || shape == BandShape::kHighCut;
+}
+
+// What a width comes to as a Q, which is also how high a cut is at its corner, and back.
+double SharpnessOf(double octaves);
+double OctavesOf(double sharpness);
+
+struct EqualizerBand {
+  BandShape shape = BandShape::kBell;
+  FilterSlope slope = FilterSlope::k12;  // Of a cut.
+  bool on = true;
+  float hz = 1000.0f;    // A bell's middle, half way up a shelf, or a cut's corner.
+  float gain_db = 0.0f;  // Of a bell or a shelf.
+  // A bell's, between where it has half its gain. A cut or a shelf bends as sharply
+  // as it can without a bump at kSmooth, and has one if it is narrower.
+  float octaves = 1.0f;
+
+  static constexpr float kSmooth = 1.9f;
+
+  bool operator==(const EqualizerBand&) const = default;
+};
+
+struct EqualizerSettings {
+  static constexpr size_t kBands = 4;
+
+  std::array<EqualizerBand, kBands> bands;
+  float output_db = 0.0f;
+  bool bypassed = false;
+
+  bool operator==(const EqualizerSettings&) const = default;
+};
+
+// Two poles and two zeros, as a state-variable filter whose parts are added to the
+// sound: `dry` of it, and so much of the low and band outputs. Any of these can move
+// while it plays and it stays stable, as long as pitch and damping are above 0.
+struct EqualizerStage {
+  double pitch = 1.0, damping = 1.0, dry = 1.0, low = 0.0, band = 0.0;
+
+  // Whether it leaves the sound alone.
+  bool Idle() const { return dry == 1.0 && low == 0.0 && band == 0.0; }
+  void Rest() { dry = 1.0, low = 0.0, band = 0.0; }
+  bool operator==(const EqualizerStage&) const = default;
+};
+
+// A cut of 48 dB an octave takes them all, and anything else leaves some idle.
+using EqualizerStages = std::array<EqualizerStage, 4>;
+
+// The filters for a band. They follow the textbook curve up to the top of the range,
+// where plain ones get narrower.
+EqualizerStages DesignBand(const EqualizerBand& band, float sample_rate);
+
+// What the bands do to each frequency, worked out from the filters that do it.
+class EqualizerCurve {
+ public:
+  EqualizerCurve(const EqualizerSettings& settings, float sample_rate);
+  // All of them together, without the output level.
+  float Db(float hz) const;
+  float Db(size_t band, float hz) const;
+
+ private:
+  std::array<EqualizerStages, EqualizerSettings::kBands> bands_;
+  float sample_rate_;
+};
+
+// Bands in a row, with no delay. With all of them flat, what comes out is what went in,
+// to the last bit.
+class Equalizer {
+ public:
+  void Prepare(float sample_rate);
+  // Forgets the sound, and starts at the next settings instead of moving to them.
+  void Reset();
+
+  // In place. `right` is null for mono.
+  void Process(const EqualizerSettings& settings, float* left, float* right, int samples);
+
+  // How many seconds a full-scale sound takes to fall by 60 dB once it stops, even if it
+  // only now moved to these settings.
+  static double Tail(const EqualizerSettings& settings, float sample_rate);
+
+ private:
+  static constexpr int kMostInterval = 64;
+
+  // Moves to a target in straight lines, one for each interval, so that it is the same
+  // in any blocks. It sets off as gently as it arrives, by way of `eased`.
+  struct Glide {
+    double now = 0.0, next = 0.0, eased = 0.0;
+    void Snap(double target) { now = next = eased = target; }
+    void Aim(double target, double share);
+  };
+  struct State {
+    double band = 0.0, low = 0.0;
+  };
+  struct Band {
+    EqualizerBand target;
+    // What DesignBand is given on the way there, the frequency and width in octaves.
+    double pitch = 0.0, gain_db = 0.0, width = 0.0;
+    EqualizerStages now, next, eased;
+    bool moving = false;
+    std::array<std::array<State, 2>, std::tuple_size_v<EqualizerStages>> states;
+  };
+
+  // Where to be at the end of the next interval.
+  void Aim(const EqualizerSettings& settings);
+  void Aim(Band& band, const EqualizerBand& target) const;
+  // Part of an interval, from `at_`.
+  void Run(const EqualizerStage& now, const EqualizerStage& next, State& state, double* sound,
+           int samples) const;
+
+  float sample_rate_ = 48000.0f;
+  int interval_ = 16;
+  int at_ = 0;  // Into the interval.
+  double share_ = 1.0;
+  bool fresh_ = true;
+  std::array<Band, EqualizerSettings::kBands> bands_;
+  Glide output_, wet_;
+};
+
+}  // namespace audio
+
+#endif

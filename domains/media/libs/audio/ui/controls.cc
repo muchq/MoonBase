@@ -143,6 +143,8 @@ Knob::Knob(juce::AudioProcessorValueTreeState& state, const juce::String& id,
   setSize(kColumn, kControlHeight);
 }
 
+Knob::~Knob() { juce::Desktop::getInstance().removeGlobalMouseListener(this); }
+
 void Knob::Connect(const SourceView& source) {
   const auto& dial = *depths_[source.index];
   if (dial.depth() == 0.0f) {
@@ -192,6 +194,7 @@ void Knob::paintOverChildren(juce::Graphics& g) {
 }
 
 void Knob::DrawReading(juce::Graphics& g, juce::Rectangle<int> area) {
+  if (typing()) return;
   const look::Theme& theme = look::ThemeOf(*this);
   for (const auto& depth : depths_)
     if (depth->isMouseOverOrDragging())
@@ -203,13 +206,98 @@ void Knob::DrawReading(juce::Graphics& g, juce::Rectangle<int> area) {
   Control::DrawReading(g, area);
 }
 
+juce::Rectangle<int> Knob::Reading() const { return getLocalBounds().removeFromBottom(kTextRow); }
+
+juce::MouseCursor Knob::getMouseCursor() {
+  return Reading().contains(getMouseXYRelative()) ? juce::MouseCursor::IBeamCursor
+                                                  : juce::MouseCursor::NormalCursor;
+}
+
+void Knob::Type() {
+  if (typed_ == nullptr) {
+    typed_ = std::make_unique<juce::TextEditor>();
+    typed_->setComponentID(id() + " typed");
+    typed_->setTitle(parameter_.getName(32));
+    typed_->setPopupMenuEnabled(false);
+    typed_->setJustification(juce::Justification::centred);
+    typed_->onReturnKey = [this] { TakeTyped(); };
+    typed_->onEscapeKey = [this] { StopTyping(); };
+    typed_->onFocusLost = [this] { TakeTyped(); };
+  }
+  addAndMakeVisible(*typed_);
+  typed_->setColour(juce::TextEditor::backgroundColourId, look::ThemeOf(*this).menu);
+  typed_->setBounds(Reading());
+  typed_->applyFontToAllText(look::Type());
+  shown_ = parameter_.getCurrentValueAsText();
+  typed_->setText(shown_, juce::dontSendNotification);
+  typed_->selectAll();
+  typed_->grabKeyboardFocus();
+  // Nothing else wants the keys, so a click elsewhere wouldn't take them away.
+  juce::Desktop::getInstance().addGlobalMouseListener(this);
+  repaint();
+}
+
+void Knob::TakeTyped() {
+  if (!typing()) return;
+  auto text = typed_->getText().trim().replaceCharacter(juce::juce_wchar{0x2212}, '-');
+  StopTyping();
+  if (text == shown_) return;
+  // A number by itself is in the unit that was there, unless there is no such value: 500 is in
+  // Hz, even over 8 kHz.
+  const juce::String number("+-.0123456789");
+  if (text.isNotEmpty() && text.containsOnly(number) && shown_.containsAnyOf("0123456789")) {
+    const auto unit = shown_.trimCharactersAtStart(number), most = parameter_.getText(1.0f, 0);
+    if (most.trimCharactersAtStart(number) != unit || text.getFloatValue() <= most.getFloatValue())
+      text << unit;
+  }
+  const float value = parameter_.getValueForText(text);
+  // Without a number it has to be a word that the control reads as.
+  if (!text.containsAnyOf("0123456789") && !text.equalsIgnoreCase(parameter_.getText(value, 0)))
+    return;
+  parameter_.beginChangeGesture();
+  parameter_.setValueNotifyingHost(std::clamp(value, 0.0f, 1.0f));
+  parameter_.endChangeGesture();
+}
+
+void Knob::StopTyping() {
+  if (!typing()) return;
+  juce::Desktop::getInstance().removeGlobalMouseListener(this);
+  removeChildComponent(typed_.get());
+  repaint();
+}
+
+void Knob::mouseDown(const juce::MouseEvent& event) {
+  if (typing()) {
+    if (event.eventComponent != typed_.get() && !typed_->isParentOf(event.eventComponent))
+      TakeTyped();
+  }
+}
+
+// Not as it goes down, which every listener on the desktop hears of after this, and it would
+// be a click elsewhere.
+void Knob::mouseUp(const juce::MouseEvent& event) {
+  repaint();
+  if (!typing() && event.eventComponent == this && Reading().contains(event.getPosition()) &&
+      Reading().contains(event.getMouseDownPosition()))
+    Type();
+}
+
+void Knob::mouseMove(const juce::MouseEvent& event) {
+  const bool over = event.eventComponent == this && Reading().contains(event.getPosition());
+  if (over == over_reading_) return;
+  over_reading_ = over;
+  on_hint(over ? parameter_.getName(32) + Utf8(" \u00b7 click to type a value") : juce::String());
+}
+
 void Knob::mouseEnter(const juce::MouseEvent& event) {
   if (const auto* dial = dynamic_cast<DepthDial*>(event.eventComponent)) on_hint(dial->Hint());
   repaint();
 }
 
 void Knob::mouseExit(const juce::MouseEvent& event) {
-  if (dynamic_cast<DepthDial*>(event.eventComponent) != nullptr) on_hint({});
+  if (std::exchange(over_reading_, false) ||
+      dynamic_cast<DepthDial*>(event.eventComponent) != nullptr)
+    on_hint({});
   repaint();
 }
 
@@ -491,10 +579,14 @@ void Section::Widen(int width) {
 
 void Section::paint(juce::Graphics& g) {
   const look::Theme& theme = look::ThemeOf(*this);
-  if (handle_ == nullptr)
-    DrawText(g, theme, title_, theme.muted,
-             getLocalBounds().reduced(2 * kPad, kPad).removeFromTop(kTextRow),
-             juce::Justification::centredLeft);
+  if (handle_ != nullptr) return;
+  auto row = getLocalBounds().reduced(2 * kPad, kPad).removeFromTop(kTextRow);
+  if (!dot.isTransparent()) {
+    g.setColour(dot);
+    g.fillEllipse(row.removeFromLeft(kGrid).withSizeKeepingCentre(kGrid, kGrid).toFloat());
+    row.removeFromLeft(kGrid / 2);
+  }
+  DrawText(g, theme, title_, theme.muted, row, juce::Justification::centredLeft);
 }
 
 }  // namespace audio

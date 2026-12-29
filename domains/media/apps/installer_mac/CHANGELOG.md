@@ -2,7 +2,7 @@
 
 ## 1.0.2
 
-- Hopscotch, the new delay, has its own page.
+- Panini, the new equalizer, and Hopscotch, the new delay, have their own pages.
 
 ## 1.0.1
 
