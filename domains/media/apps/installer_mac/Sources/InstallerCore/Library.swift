@@ -73,7 +73,7 @@ public final class Library {
                 self.show()
             }
             self.working = nil
-            if !problems.isEmpty { self.problem = problems.joined(separator: "\n") }
+            if problems.isEmpty { self.completed += 1 } else { self.problem = problems.joined(separator: "\n") }
         }
     }
 
@@ -105,15 +105,22 @@ extension Plugin {
 
     /// What changed in the version offered, unless a newer one is installed.
     public var news: [String] {
-        guard let offered, installed.map({ $0 <= offered.version }) ?? true else { return [] }
+        guard let offered, versions.allSatisfy({ $0 <= offered.version }) else { return [] }
         return offered.changes
     }
 
     public var status: String {
         let available = offered.map { "\($0.version)\($0.isBeta ? " beta" : "") available" }
-        guard let installed else { return available ?? "Only in beta" }
-        if action == .update, let available { return "\(installed) installed, \(available)" }
-        if isMissingAFormat { return "\(installed) installed, part of it is missing" }
-        return installed == offered?.version ? "\(installed) installed, up to date" : "\(installed) installed"
+        guard let installed else { return available ?? "Only in beta: choose Beta above" }
+        let present =
+            if let vst3, let audioUnit, vst3 != audioUnit {
+                "VST3 \(vst3) and Audio Unit \(audioUnit) installed"
+            } else {
+                "\(installed) installed"
+            }
+        if action == .update, let available { return "\(present), \(available)" }
+        if vst3 == nil { return "\(present), VST3 missing" }
+        if audioUnit == nil { return "\(present), Audio Unit missing" }
+        return versions.allSatisfy { $0 == offered?.version } ? "\(present), up to date" : present
     }
 }

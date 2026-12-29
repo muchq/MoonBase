@@ -3,14 +3,22 @@ import Foundation
 /// What the window shows for one plug-in.
 public struct Plugin: Equatable, Sendable {
     public let name: String
-    /// The older of its two formats, if they differ.
-    public let installed: Version?
+    let vst3: Version?
+    let audioUnit: Version?
     /// The newest version on the channel, which may be older than the one installed.
     public let offered: Release?
-    /// Whether it is installed as only one of the two.
-    let isMissingAFormat: Bool
-    /// Whether installing the offered version would change anything.
-    let canInstall: Bool
+
+    /// The older of its two formats, if they differ.
+    public var installed: Version? { versions.min() }
+
+    /// Whether installing the offered version would change anything, and take neither format back.
+    var canInstall: Bool {
+        guard let offered else { return false }
+        return versions.allSatisfy { $0 <= offered.version }
+            && (versions.count < Format.allCases.count || versions.contains { $0 < offered.version })
+    }
+
+    var versions: [Version] { [vst3, audioUnit].compactMap(\.self) }
 }
 
 enum InstallerError: LocalizedError, Equatable {
@@ -85,13 +93,9 @@ struct Installer: Sendable {
         Dictionary(grouping: releases, by: \.plugin).map { name, releases in
             let offered = releases.filter { channel == .beta || !$0.isBeta }.max { $0.version < $1.version }
             // Someone else's bundle counts as not installed. Installing says why it can't.
-            let installed = (try? installedVersions(of: name)) ?? []
+            let installed = (try? installedVersions(of: name)) ?? [:]
             return Plugin(
-                name: name, installed: installed.min(), offered: offered, isMissingAFormat: installed.count == 1,
-                canInstall: offered.map { offered in
-                    installed.allSatisfy { $0 <= offered.version }
-                        && (installed.count < Format.allCases.count || installed.contains { $0 < offered.version })
-                } ?? false)
+                name: name, vst3: installed[.vst3], audioUnit: installed[.component], offered: offered)
         }.sorted { $0.name < $1.name }
     }
 
@@ -119,7 +123,7 @@ struct Installer: Sendable {
                 found.version == release.version, found.isAudioUnit == (format == .component)
             else { throw InstallerError.notAsOffered(release.plugin) }
         }
-        guard try installedVersions(of: release.plugin).allSatisfy({ $0 <= release.version }) else {
+        guard try installedVersions(of: release.plugin).values.allSatisfy({ $0 <= release.version }) else {
             throw InstallerError.older(release.plugin)
         }
         try move(
@@ -142,15 +146,17 @@ struct Installer: Sendable {
     }
 
     /// One for each format present. Throws if one of them isn't ours.
-    private func installedVersions(of plugin: String) throws -> [Version] {
-        try Format.allCases.compactMap { format in
+    private func installedVersions(of plugin: String) throws -> [Format: Version] {
+        var versions: [Format: Version] = [:]
+        for format in Format.allCases {
             let bundle = plugIns.appending(path: format.path(plugin))
-            guard exists(bundle) else { return nil }
+            guard exists(bundle) else { continue }
             guard let found = Identity(of: bundle), found.identifier == identifier(of: plugin) else {
                 throw InstallerError.notOurs(bundle.path)
             }
-            return found.version
+            versions[format] = found.version
         }
+        return versions
     }
 
     /// On the same disk as the plug-in folder, so that moving between them is a rename.

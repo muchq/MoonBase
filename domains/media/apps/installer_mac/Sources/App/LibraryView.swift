@@ -16,8 +16,7 @@ struct LibraryView: View {
                 }
             }
             .toolbar { toolbar }
-            .onChange(of: library.working) { before, now in
-                guard before != nil, now == nil, library.problem == nil else { return }
+            .onChange(of: library.completed) {
                 AccessibilityNotification.Announcement("Done. \(restart)").post()
             }
             .alert("There was a problem", isPresented: hasProblem) {

@@ -13,6 +13,19 @@ end field
 set found to {}
 tell application "System Events" to set elements to entire contents of window 1 of process "MuchQInstaller"
 repeat with element in elements
+	-- TEMPORARY: what does a button expose?
+	if field(element, "AXRole") is "AXButton" then
+		tell application "System Events"
+			set attributeNames to name of every attribute of element
+			set seen to properties of element
+		end tell
+		repeat with attributeName in attributeNames
+			set end of found to "  " & attributeName & "=" & field(element, attributeName as text)
+		end repeat
+		try
+			set end of found to "  name=" & (name of seen as text) & " description=" & (description of seen as text) & " title=" & (title of seen as text)
+		end try
+	end if
 	set end of found to field(element, "AXRole") & "|" & field(element, "AXTitle") & "|" & field(element, "AXDescription") & "|" & field(element, "AXValue")
 end repeat
 set AppleScript's text item delimiters to linefeed
