@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "domains/media/apps/hopscotch/parameters.h"
+#include "domains/media/libs/audio/dsp/delay.h"
 #include "domains/media/libs/audio/plugin/effect.h"
 #include "domains/media/libs/audio/testing/play_head.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
@@ -140,6 +141,23 @@ TEST_F(ProcessorTest, TheHostIsToldHowLongTheTailIs) {
   EXPECT_NEAR(plugin->getTailLengthSeconds(), 0.1, 1e-3);
   Set(id::kFeedback, 1.0f);
   EXPECT_EQ(plugin->getTailLengthSeconds(), std::numeric_limits<double>::infinity());
+}
+
+// Hosts say the tempo only in a block, and some ask for the tail before one.
+TEST_F(ProcessorTest, BeforeTheTempoIsKnownTheTailHasRoomForAny) {
+  SetNote("1/4");
+  Set(id::kFeedback, 0.5f);
+  host.Play(60.0, 0.0);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 14.0 * audio::Delay::kLongest, 1e-3);
+  Render(512);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 14.0, 1e-3);
+}
+
+TEST_F(ProcessorTest, WithoutSyncTheTailNeedsNoTempo) {
+  SetNote("Off");
+  Set(id::kTime, 0.1f);
+  Set(id::kFeedback, 0.0f);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 0.1, 1e-3);
 }
 
 TEST_F(ProcessorTest, NothingComesOutLate) { EXPECT_EQ(plugin->getLatencySamples(), 0); }

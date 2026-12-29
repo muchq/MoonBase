@@ -1,6 +1,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <atomic>
 
 #include "domains/media/apps/hopscotch/editor.h"
 #include "domains/media/apps/hopscotch/parameters.h"
@@ -15,7 +16,10 @@ class Processor final : public audio::Effect {
   Processor() : Effect("Hopscotch", CreateParameters(), FactorySounds()) {}
 
   double getTailLengthSeconds() const override {
-    return audio::Delay::Tail(reader_.Read(meter_.song()));
+    audio::DelaySettings settings = reader_.Read(meter_.song());
+    // Hosts say the tempo only in a block. Until then, leave room for any.
+    if (reader_.synced() && !played_) settings.time_s = audio::Delay::kLongest;
+    return audio::Delay::Tail(settings);
   }
   juce::AudioProcessorEditor* createEditor() override {
     return CreateEditor(state(), presets(), meter_).release();
@@ -30,6 +34,7 @@ class Processor final : public audio::Effect {
   void Process(const audio::Block& block) override {
     meter_.Add(block.bypassed ? 0.0f : std::max(Peak(block.left, block), Peak(block.right, block)),
                song());
+    played_ = true;
     audio::DelaySettings settings = reader_.Read(song());
     settings.bypassed = block.bypassed;
     delay_.Process(settings, block.left, block.right, block.samples);
@@ -44,6 +49,7 @@ class Processor final : public audio::Effect {
   const SettingsReader reader_{state()};
   audio::Delay delay_;
   Meter meter_;
+  std::atomic<bool> played_{false};
 };
 
 }  // namespace
