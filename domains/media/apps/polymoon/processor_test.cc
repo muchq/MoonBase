@@ -157,6 +157,13 @@ TEST_F(ProcessorTest, WithRetriggerAKeyStruckAgainSoundsTheSame) {
   EXPECT_GT(twice(false), 0.02f);
 }
 
+// So a session or a sound from before them is as it was.
+TEST_F(ProcessorTest, VelocityAndTheWheelMoveNothingUntilRouted) {
+  for (const Source& source : {kVelocity, kWheel})
+    for (const Route& route : kRoutes)
+      EXPECT_EQ(Parameter(route.ids[source.index]).getDefaultValue(), 0.5f) << route.id;
+}
+
 TEST(ChancesTest, TheDiceLeaveVelocityAndTheWheelAlone) {
   const auto kept = NewSounds().kept;
   for (const Source& source : {kVelocity, kWheel})
@@ -286,9 +293,17 @@ TEST_F(SoundsTest, TheWheelOpensEverySoundItIsRoutedIn) {
     ++found;
     const auto down = Strike(45, 100, 0), up = Strike(45, 100, 127);
     EXPECT_GT(up.brightness, 1.1f * down.brightness) << name;
-    EXPECT_LT(up.peak, 0.95f) << name;
+    EXPECT_LT(Strike(45, 127, 127).peak, 0.95f) << name;
   }
   EXPECT_GE(found, 8);
+}
+
+TEST_F(SoundsTest, AChordHasRoomWithTheWheelUp) {
+  for (const auto& sound : FactorySounds()) {
+    LoadSound(sound.name);
+    Render(512, At(0, juce::MidiMessage::controllerEvent(1, 1, 127)));
+    EXPECT_LT(Render(2 * kRate, Chord()).getMagnitude(0, 2 * kRate), 0.95f) << sound.name;
+  }
 }
 
 // Brighter, and not only louder.

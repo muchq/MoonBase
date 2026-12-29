@@ -8,6 +8,7 @@
 #include "domains/media/apps/moono/chances.h"
 #include "domains/media/apps/moono/factory_sounds.h"
 #include "domains/media/apps/moono/parameters.h"
+#include "domains/media/libs/audio/plugin/plugin.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
 
 namespace moono {
@@ -91,6 +92,13 @@ TEST_F(ProcessorTest, EveryNoteOfAPsyBassLineStartsTheSame) {
   }
 }
 
+// So a session or a sound from before them is as it was.
+TEST_F(ProcessorTest, VelocityAndTheWheelMoveNothingUntilRouted) {
+  for (const Source& source : {kVelocity, kWheel})
+    for (const Route& route : kRoutes)
+      EXPECT_EQ(Parameter(route.ids[source.index]).getDefaultValue(), 0.5f) << route.id;
+}
+
 TEST(ChancesTest, TheDiceLeaveVelocityAndTheWheelAlone) {
   const auto kept = NewSounds().kept;
   for (const Source& source : {kVelocity, kWheel})
@@ -109,16 +117,19 @@ TEST_F(ProcessorTest, TheModWheelMovesWhatItIsRoutedTo) {
   EXPECT_GT(Render(4800).getMagnitude(0, 4800), 0.05f);
 }
 
+TEST_F(ProcessorTest, TheModWheelIsHeardWhileBypassedAndKeptWhenTheRateChanges) {
+  Parameter("wheel_level").setValueNotifyingHost(0.0f);
+  juce::AudioBuffer<float> audio(plugin->getTotalNumOutputChannels(), 512);
+  auto midi = At(0, juce::MidiMessage::controllerEvent(1, 1, 127));
+  plugin->processBlockBypassed(audio, midi);
+  plugin->prepareToPlay(2 * kRate, 512);
+  EXPECT_LT(Render(9600, At(0, Note())).getMagnitude(0, 9600), 0.001f);
+}
+
 class SoundsTest : public ProcessorTest {
  protected:
-  void Set(const audio::FactorySound& sound) {
-    for (auto* parameter : plugin->getParameters())
-      parameter->setValueNotifyingHost(parameter->getDefaultValue());
-    for (const auto& [id, value] : sound.settings) {
-      auto& parameter = Parameter(id);
-      parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
-    }
-    plugin->reset();
+  void LoadSound(const char* name) {
+    ASSERT_TRUE(dynamic_cast<audio::Plugin&>(*plugin).presets().Load({name, true})) << name;
   }
 };
 
@@ -126,26 +137,20 @@ TEST_F(SoundsTest, TheWheelOpensEverySoundItIsRoutedIn) {
   int found = 0;
   for (const auto& sound : FactorySounds()) {
     const juce::String name(sound.name);
-    Set(sound);
+    LoadSound(sound.name);
     if (Parameter("wheel_cutoff").getCurrentValueAsText() == "0.00 oct") continue;
     ++found;
     const auto down = Strike(45, 100, 0), up = Strike(45, 100, 127);
     EXPECT_GT(up.brightness, 1.1f * down.brightness) << name;
-    EXPECT_LT(up.peak, 0.95f) << name;
+    EXPECT_LT(Strike(45, 127, 127).peak, 0.95f) << name;
   }
   EXPECT_GE(found, 9);
 }
 
 // Brighter, and not only louder.
 TEST_F(SoundsTest, AnAccentIsBrighter) {
-  int found = 0;
-  for (const auto& sound : FactorySounds()) {
-    if (!juce::String(sound.name).contains("Accent")) continue;
-    ++found;
-    Set(sound);
-    EXPECT_GT(Strike(45, 120, 0).brightness, 1.5f * Strike(45, 60, 0).brightness);
-  }
-  EXPECT_EQ(found, 1);
+  LoadSound("Accent Bass");
+  EXPECT_GT(Strike(45, 120, 0).brightness, 1.5f * Strike(45, 60, 0).brightness);
 }
 
 TEST_F(ProcessorTest, TheLevelControlTurnsItOff) {

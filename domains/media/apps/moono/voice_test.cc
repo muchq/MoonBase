@@ -901,6 +901,23 @@ TEST_F(VoiceTest, WorksAtEverySampleRate) {
   }
 }
 
+// As with its loudness: the last key struck says how hard.
+TEST_F(VoiceTest, ANoteGoneBackToKeepsTheLastVelocity) {
+  Patch patch = Plain();
+  patch.by_velocity.level_db = -40.0f;
+  const auto loudest = [&] {
+    Render(patch, 0.2f);  // Until it settles.
+    return std::ranges::max(Render(patch, 0.2f));
+  };
+  voice.NoteOn(45, 0.25f);
+  const float soft = loudest();
+  voice.NoteOn(57, 1.0f);
+  const float hard = loudest();
+  voice.NoteOff(57);
+  EXPECT_NEAR(loudest(), hard, 0.2f * hard);
+  EXPECT_GT(soft, 2.0f * hard);
+}
+
 TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
   Patch low = Plain();
   low.wave = Wave::kTriangle;
@@ -911,6 +928,7 @@ TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
     for (int eighth = 0; eighth < 8; ++eighth) {
       Patch patch = low;
       voice.Silence();
+      voice.Wheel(0.0f);
       voice.NoteOn(45, 1.0f);
       auto across = Render(patch, 0.2f + static_cast<float>(eighth) / (8 * 110.0f));
       across.erase(across.begin(), across.end() - 1);  // The jump is right after this sample.
@@ -936,7 +954,6 @@ TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
 
   low.by_wheel.level_db = -40.0f;
   EXPECT_LT(step([&](Patch&) { voice.Wheel(1.0f); }), steady + 0.01f);
-  voice.Wheel(0.0f);
   low.by_wheel = {};
   low.by_velocity.level_db = -40.0f;
   const float struck = step([](Patch&) {});

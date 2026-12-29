@@ -10,6 +10,7 @@ namespace {
 
 constexpr std::array kDiced{kLfo, kEnvelope, kSecondEnvelope};
 constexpr std::array kPlayed{kVelocity, kWheel};
+static_assert(kDiced.size() + kPlayed.size() == kSources.size());
 
 }  // namespace
 
