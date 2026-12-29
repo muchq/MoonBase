@@ -78,17 +78,22 @@ private struct Sidebar: View {
 
     var body: some View {
         List(library.plugins, id: \.name, selection: $selection) { plugin in
+            let isWorking = library.working == plugin.name
             HStack(spacing: 10) {
                 PosterView.Thumbnail(plugin: plugin.name)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(plugin.name).fontWeight(.semibold)
-                    Text(plugin.summary)
+                    Text(isWorking ? library.step?.title ?? plugin.summary : plugin.summary)
+                        .monospacedDigit()
                         .font(.callout)
                         .foregroundStyle(plugin.installed != nil && plugin.action != nil ? .primary : .secondary)
                 }
                 Spacer()
-                if library.working == plugin.name {
-                    ProgressView().controlSize(.small).accessibilityLabel("Changing \(plugin.name)")
+                if isWorking {
+                    ProgressView(value: library.step?.fraction)
+                        .progressViewStyle(.circular)
+                        .controlSize(.small)
+                        .accessibilityHidden(true)
                 } else if plugin.installed != nil {
                     Image(systemName: "checkmark.circle.fill").accessibilityLabel("\(plugin.name) installed")
                 }
@@ -155,14 +160,23 @@ private struct PluginPage: View {
                 .minimumScaleFactor(0.5)
                 .accessibilityAddTraits(.isHeader)
             if !poster.line.isEmpty { Text(poster.line).font(.title3.weight(.medium)).padding(.top, 2) }
-            Text(plugin.status)
-                .foregroundStyle(Color(contrast == .increased ? poster.ink : poster.quiet))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 6)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(plugin.status)
+                if !plugin.size.isEmpty { Text(plugin.size) }
+            }
+            .foregroundStyle(Color(contrast == .increased ? poster.ink : poster.quiet))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 6)
             HStack(spacing: 8) {
                 if library.working == plugin.name {
-                    // The list says so to VoiceOver.
-                    ProgressView().controlSize(.small).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(library.step?.title ?? "").fontWeight(.medium).monospacedDigit()
+                        ProgressView(value: library.step?.fraction)
+                            .progressViewStyle(.linear)
+                            .tint(Color(poster.accent))
+                            .frame(width: 200)
+                            .accessibilityHidden(true)
+                    }
                 } else {
                     buttons(poster).disabled(library.isBusy)
                 }

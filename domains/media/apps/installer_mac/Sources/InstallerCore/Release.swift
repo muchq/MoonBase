@@ -29,12 +29,15 @@ public struct Release: Equatable, Sendable {
     /// Each in Markdown. Empty if the release doesn't say.
     public let changes: [String]
     let package: URL
+    /// In bytes.
+    let size: Int64
 }
 
 struct GitHubRelease: Decodable {
     struct Asset: Decodable {
         let name: String
         let browserDownloadUrl: URL
+        let size: Int64
     }
 
     let tagName: String
@@ -67,7 +70,8 @@ extension Release {
             version: version,
             isBeta: release.prerelease,
             changes: line.map { items(in: notes[..<$0.lowerBound]) } ?? [],
-            package: asset.browserDownloadUrl)
+            package: asset.browserDownloadUrl,
+            size: asset.size)
     }
 }
 

@@ -86,6 +86,7 @@ jobs:
           out/window | sed -n '/^AXHeading.* new in /,$p' | grep '^AXStaticText'
           for _ in 1 2; do
             press "Install Moono"
+            screencapture -x screenshots/Installing.png
             press "Remove Moono"
             screencapture -x screenshots/Installed.png
             [ -d "$moono" ]

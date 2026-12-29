@@ -10,6 +10,8 @@ final class GitHub: URLProtocol {
         var headers: [String: String] = [:]
         var body = Data()
         var dropsHalfway = false
+        /// The second half waits for this.
+        var hold: DispatchSemaphore?
     }
 
     static let list = URL(string: "https://github.test/releases")!
@@ -45,7 +47,7 @@ final class GitHub: URLProtocol {
         return [
             "tag_name": tag ?? "\(plugin.lowercased())-v\(version)", "prerelease": beta, "draft": draft, "body": body,
             "assets": [file + ".sha256", file].map {
-                ["name": $0, "browser_download_url": "https://github.test/\($0)"]
+                ["name": $0, "browser_download_url": "https://github.test/\($0)", "size": 5_000_000]
             },
         ]
     }
@@ -65,6 +67,15 @@ final class GitHub: URLProtocol {
         guard !answer.dropsHalfway else {
             client?.urlProtocol(self, didLoad: answer.body.prefix(answer.body.count / 2))
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
+        }
+        if let hold = answer.hold {
+            client?.urlProtocol(self, didLoad: answer.body.prefix(answer.body.count / 2))
+            DispatchQueue.global().async {
+                hold.wait()
+                self.client?.urlProtocol(self, didLoad: answer.body.dropFirst(answer.body.count / 2))
+                self.client?.urlProtocolDidFinishLoading(self)
+            }
             return
         }
         client?.urlProtocol(self, didLoad: answer.body)
@@ -146,7 +157,8 @@ class MacTestCase: XCTestCase {
         try execute("/usr/bin/productbuild", "--package", component.path, package.path)
         GitHub.answers[packageURL(plugin, version)] = GitHub.Answer(body: try Data(contentsOf: package))
         return Release(
-            plugin: plugin, version: Version(version)!, isBeta: false, changes: [], package: packageURL(plugin, version))
+            plugin: plugin, version: Version(version)!, isBeta: false, changes: [], package: packageURL(plugin, version),
+            size: 0)
     }
 
     func packageURL(_ plugin: String, _ version: String) -> URL {

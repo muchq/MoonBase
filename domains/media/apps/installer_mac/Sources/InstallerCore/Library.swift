@@ -10,6 +10,8 @@ public final class Library {
     public private(set) var isBusy = false
     /// The plug-in being changed.
     public private(set) var working: String?
+    /// How far installing it has got.
+    public private(set) var step: Step?
     /// Whether anything has changed since the app opened, which a DAW that is open won't have noticed.
     public private(set) var needsRestart = false
     /// Goes up with each change that worked.
@@ -49,7 +51,10 @@ public final class Library {
     /// Installs or updates each. One that fails doesn't stop the rest.
     public func install(_ plugins: [Plugin]) async {
         await change(plugins) { plugin in
-            if let offered = plugin.offered { try await self.installer.install(offered) }
+            guard let offered = plugin.offered else { return }
+            try await self.installer.install(offered) { step in
+                Task { @MainActor in self.reach(step, of: plugin.name) }
+            }
         }
     }
 
@@ -59,11 +64,18 @@ public final class Library {
         await change([plugin]) { try self.installer.remove($0.name) }
     }
 
+    /// Reports can arrive out of order, or once it is done.
+    private func reach(_ step: Step, of plugin: String) {
+        guard working == plugin, self.step.map({ $0 < step }) ?? true else { return }
+        self.step = step
+    }
+
     private func change(_ plugins: [Plugin], _ body: @MainActor (Plugin) async throws -> Void) async {
         await perform {
             var problems: [String] = []
             for plugin in plugins {
                 self.working = plugin.name
+                self.step = nil
                 do {
                     try await body(plugin)
                     self.needsRestart = true
@@ -73,6 +85,7 @@ public final class Library {
                 self.show()
             }
             self.working = nil
+            self.step = nil
             if problems.isEmpty { self.completed += 1 } else { self.problem = problems.joined(separator: "\n") }
         }
     }
@@ -87,6 +100,16 @@ public final class Library {
     }
 
     private func show() { plugins = installer.plugins(from: releases, on: channel) }
+}
+
+extension Step {
+    /// Nil if there is no telling.
+    public var fraction: Double? { if case .downloading(let fraction) = self { fraction } else { nil } }
+
+    public var title: String {
+        guard let fraction else { return "Installing" }
+        return "Downloading \(fraction.formatted(.percent.precision(.fractionLength(0))))"
+    }
 }
 
 extension Plugin {
@@ -116,6 +139,13 @@ extension Plugin {
         if action == .update, let version { return "Update to \(version)" }
         if vst3 == nil { return "VST3 missing" }
         return audioUnit == nil ? "Audio Unit missing" : "Installed"
+    }
+
+    /// What it takes up, and what the action would download.
+    public var size: String {
+        [
+            installed != nil ? "\(onDisk.formatted(.byteCount(style: .file))) on disk" : nil,
+        ].compactMap(\.self).joined(separator: ", ")
     }
 
     public var status: String {

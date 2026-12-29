@@ -83,6 +83,49 @@ final class LibraryTests: MacTestCase {
         XCTAssertTrue(library.needsRestart)
     }
 
+    @MainActor func testShowsHowFarAnInstallHasGot() async throws {
+        try GitHub.publish([GitHub.release("Moono", "1.0.0")])
+        let release = try await offer("Moono", "1.0.0")
+        let half = DispatchSemaphore(value: 0)
+        let checked = DispatchSemaphore(value: 0)
+        GitHub.answers[release.package]?.hold = half
+        let library = library(trust: { if $0.lastPathComponent == "Moono.vst3" { checked.wait() } })
+        await library.refresh()
+        XCTAssertNil(library.step)
+
+        let installing = Task { await library.install(library.plugins) }
+        for _ in 0..<250 where library.step?.fraction ?? 0 < 0.4 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(library.step?.fraction ?? 0, 0.5, accuracy: 0.1)
+        half.signal()
+        for _ in 0..<250 where library.step != .installing { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(library.step, .installing)
+        checked.signal()
+        await installing.value
+
+        XCTAssertNil(library.problem)
+        XCTAssertNil(library.step)
+        XCTAssertEqual(
+            [Step.downloading(0), .downloading(0.426), .installing].map(\.title),
+            ["Downloading 0%", "Downloading 43%", "Installing"])
+    }
+
+    @MainActor func testSaysHowBigEachIs() async throws {
+        try GitHub.publish(["Moono", "Quokka", "Trucks"].map { GitHub.release($0, "1.1.0") })
+        try putInPlace("Moono", "1.0.0")
+        try putInPlace("Quokka", "1.1.0")
+        for path in Self.paths("Moono") {
+            try Data(count: 50_000_000).write(to: plugIns.appending(path: "\(path)/Contents/sound"))
+        }
+        let library = library()
+        await library.refresh()
+
+        // Both formats, and a little for the rest of each bundle.
+        XCTAssertEqual(Double(library.plugins[0].onDisk), 100_000_000, accuracy: 2_000_000)
+        XCTAssertEqual(
+            library.plugins.map { $0.size.replacing(/^[0-9.]+ [kM]B on disk/, with: "Some on disk") },
+            ["Some on disk, 5 MB to download", "Some on disk", "5 MB to download"])
+    }
+
     @MainActor func testSaysEachThingThatFailed() async throws {
         try GitHub.publish([GitHub.release("Moono", "1.1.0"), GitHub.release("Quokka", "1.1.0")])
         try putInPlace("Moono", "1.0.0")

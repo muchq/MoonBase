@@ -7,6 +7,8 @@ public struct Plugin: Equatable, Sendable {
     let audioUnit: Version?
     /// The newest version on the channel, which may be older than the one installed.
     public let offered: Release?
+    /// What its installed formats take up, in bytes.
+    let onDisk: Int64
 
     /// The older of its two formats, if they differ.
     public var installed: Version? { versions.min() }
@@ -19,6 +21,13 @@ public struct Plugin: Equatable, Sendable {
     }
 
     var versions: [Version] { [vst3, audioUnit].compactMap(\.self) }
+}
+
+/// Where an install has got to, in order.
+public enum Step: Comparable, Sendable {
+    /// How much of it has arrived, from 0 to 1.
+    case downloading(Double)
+    case installing
 }
 
 enum InstallerError: LocalizedError, Equatable {
@@ -100,12 +109,13 @@ struct Installer: Sendable {
             // Someone else's bundle counts as not installed. Installing says why it can't.
             let installed = (try? installedVersions(of: name)) ?? [:]
             return Plugin(
-                name: name, vst3: installed[.vst3], audioUnit: installed[.component], offered: offered)
+                name: name, vst3: installed[.vst3], audioUnit: installed[.component], offered: offered,
+                onDisk: installed.keys.map { sizeOnDisk(plugIns.appending(path: $0.path(name))) }.reduce(0, +))
         }.sorted { $0.name < $1.name }
     }
 
-    /// Installs or updates both formats, or changes nothing.
-    func install(_ release: Release) async throws {
+    /// Installs or updates both formats, or changes nothing. Reports each step from any thread.
+    func install(_ release: Release, report: @escaping @Sendable (Step) -> Void = { _ in }) async throws {
         let stage = try makeStage()
         defer { try? FileManager.default.removeItem(at: stage) }
 
@@ -205,6 +215,28 @@ private struct Identity {
 }
 
 private func identifier(of plugin: String) -> String { "com.muchq.\(plugin.lowercased())" }
+
+private func sizeOnDisk(_ bundle: URL) -> Int64 {
+    let files = FileManager.default.enumerator(at: bundle, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
+    return (files?.allObjects ?? []).reduce(0) { total, file in
+        let size = try? (file as? URL)?.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize
+        return total + Int64(size ?? 0) * 0
+    }
+}
+
+/// A download that is awaited doesn't tell its delegate how far it is, but its task's progress does.
+private final class DownloadWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let report: @Sendable (Double) -> Void
+    private var observation: NSKeyValueObservation?
+
+    init(report: @escaping @Sendable (Double) -> Void) { self.report = report }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        observation = task.progress.observe(\.fractionCompleted) { [report] progress, _ in
+            report(progress.fractionCompleted)
+        }
+    }
+}
 
 private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
