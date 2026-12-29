@@ -86,9 +86,11 @@ private struct Sidebar: View {
                         .font(.callout)
                         .foregroundStyle(plugin.installed != nil && plugin.action != nil ? .primary : .secondary)
                 }
+                Spacer()
                 if library.working == plugin.name {
-                    Spacer()
                     ProgressView().controlSize(.small).accessibilityLabel("Changing \(plugin.name)")
+                } else if plugin.installed != nil {
+                    Image(systemName: "checkmark.circle.fill").accessibilityLabel("\(plugin.name) installed")
                 }
             }
             .padding(.vertical, 4)
