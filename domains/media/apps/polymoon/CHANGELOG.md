@@ -1,5 +1,9 @@
 # Polymoon
 
+## Unreleased
+
+- Click the number under a knob to type a value.
+
 ## 1.0.0
 
 - The first version: Moono's sound for chords, eight notes at once, with two oscillators each.

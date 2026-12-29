@@ -1,5 +1,9 @@
 # Trucks
 
+## Unreleased
+
+- Click the number under a knob to type a value.
+
 ## 1.0.0
 
 - The first version: noise, metal and a boom, through a shell and a drive.

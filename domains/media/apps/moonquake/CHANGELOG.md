@@ -1,5 +1,9 @@
 # Moonquake
 
+## Unreleased
+
+- Click the number under a knob to type a value.
+
 ## 1.0.0
 
 - The first version: one kick drum at a time, drawn as you shape it.

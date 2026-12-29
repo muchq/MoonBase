@@ -1,5 +1,9 @@
 # Moono
 
+## Unreleased
+
+- Click the number under a knob to type a value.
+
 ## 1.0.0
 
 - The first version: one voice, with an oscillator, a sub, a filter, two envelopes and an LFO.

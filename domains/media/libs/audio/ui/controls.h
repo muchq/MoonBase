@@ -116,6 +116,7 @@ class Knob final : public Control {
   // The views must outlive it. Without a `route`, nothing can move it.
   Knob(juce::AudioProcessorValueTreeState& state, const juce::String& id,
        const std::vector<SourceView>& sources, const RouteView* route);
+  ~Knob() override;
 
   juce::String id() const { return parameter_.getParameterID(); }
   bool routable() const { return route_ != nullptr; }
@@ -132,12 +133,23 @@ class Knob final : public Control {
 
   void SetUnused(const juce::String& why) override;
 
+  juce::MouseCursor getMouseCursor() override;
   void resized() override;
   // The range each source covers, on rings inside the knob's own.
   void paintOverChildren(juce::Graphics& g) override;
 
  private:
   void DrawReading(juce::Graphics& g, juce::Rectangle<int> area) override;
+  juce::Rectangle<int> Reading() const;
+  // The reading opens to type a value in, and closes with what is there now or as it was.
+  void Type();
+  void TakeTyped();
+  void StopTyping();
+  bool typing() const { return typed_ != nullptr && typed_->getParentComponent() == this; }
+
+  void mouseMove(const juce::MouseEvent& event) override;
+  // From anywhere at all while something is being typed.
+  void mouseDown(const juce::MouseEvent& event) override;
   // From the knob and its marks.
   void mouseEnter(const juce::MouseEvent& event) override;
   void mouseExit(const juce::MouseEvent& event) override;
@@ -150,6 +162,8 @@ class Knob final : public Control {
   const RouteView* const route_;
   std::vector<std::unique_ptr<DepthDial>> depths_;
   std::optional<juce::Colour> offered_;
+  std::unique_ptr<juce::TextEditor> typed_;  // Made when it is first wanted.
+  bool over_reading_ = false;
 };
 
 // A source's name, to drag onto the knobs it should move.

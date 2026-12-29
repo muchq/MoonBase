@@ -1,5 +1,9 @@
 # Billionaire
 
+## Unreleased
+
+- Click the number under a knob to type a value.
+
 ## 1.0.0
 
 - The first version: four operators that modulate each other, then a filter and distortion.
