@@ -109,9 +109,19 @@ extension Plugin {
         return offered.changes
     }
 
+    /// In a word or two, for the list.
+    public var summary: String {
+        guard installed != nil else { return offered.map { "\($0.version)\($0.isBeta ? " beta" : "")" } ?? "Only in beta" }
+        switch action {
+        case .update: return offered.map { "Update to \($0.version)" } ?? "Installed"
+        case .repair: return "Needs repair"
+        default: return "Installed"
+        }
+    }
+
     public var status: String {
         let available = offered.map { "\($0.version)\($0.isBeta ? " beta" : "") available" }
-        guard let installed else { return available ?? "Only in beta: choose Beta above" }
+        guard let installed else { return available ?? "Only in beta: choose Beta to get it" }
         let present =
             if let vst3, let audioUnit, vst3 != audioUnit {
                 "VST3 \(vst3) and Audio Unit \(audioUnit) installed"

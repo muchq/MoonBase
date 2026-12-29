@@ -9,9 +9,9 @@ struct InstallerApp: App {
         // Closing the only window quits, so nothing is left running.
         Window("MuchQ Installer", id: "main") {
             LibraryView(library: library)
-                .frame(minWidth: 520, minHeight: 360)
                 .task { await library.refresh() }
         }
-        .defaultSize(width: 600, height: 520)
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
     }
 }

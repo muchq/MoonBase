@@ -22,6 +22,10 @@ Players read it under **About**, beside the version, and on the release itself.
 Until that release is finished, add new items under its version too. A later commit may be what
 gets released, and its players would read `Unreleased`.
 
+It also needs `docs/poster.jpg` and `docs/poster.json`, which are its About without the words, for
+MuchQ Installer to show. `<Name>_poster_test` draws them, and says where to copy them from.
+Later versions need new ones only if the poster changes.
+
 The package installs the VST3 and the Audio Unit in the player's own
 `~/Library/Audio/Plug-Ins`, which needs no password.
 

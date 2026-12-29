@@ -26,6 +26,7 @@ class About final : public Sheet, private juce::Timer {
   ~About() override { Wait(); }
 
   juce::String Detail() const;  // The version, the format and the maker.
+  const juce::String& line() const { return poster_.line; }
 
   // Shows it as it is then, until the next frame.
   void Set(const Moment& moment);

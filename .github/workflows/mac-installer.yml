@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/mac-installer.yml
       - domains/media/apps/installer_mac/**
+      - domains/media/apps/*/docs/poster.*
 
 concurrency:
   group: mac-installer-${{ github.ref }}
@@ -49,8 +50,6 @@ jobs:
             echo "$text"
             grep -q Moono <<<"$text"
             grep -qE "^AXRadioButton\|.*$channel.*\|1$" <<<"$text"
-            # VoiceOver has to say which plug-in a button is for.
-            [ "$channel" = Stable ] || grep -qE '^AXButton\|.*Install Moono' <<<"$text"
           done
       # The real Moono, through the real buttons. Twice, since a dialog that
       # thinks it is still open doesn't open again.
@@ -70,18 +69,21 @@ jobs:
           }
           moono=~/Library/Audio/Plug-Ins/VST3/Moono.vst3
           open -n --env GITHUB_TOKEN="$GITHUB_TOKEN" "out/MuchQ Installer.app" --args -channel beta
-          # Whichever version is the newest now.
-          for _ in {1..30}; do
-            news=$(out/window | sed -n 's/^AXButton||\(What[^|]* new in Moono [^|]*\)|Hidden$/\1/p') && [ -n "$news" ] && break
+          # Each on its own poster.
+          for plugin in Billionaire Moonquake Polymoon Quokka Trucks Moono; do
+            press "$plugin"
             sleep 1
+            screencapture -x "screenshots/$plugin.png"
+            # VoiceOver has to say which plug-in a button is for.
+            out/window | grep -E "^AXButton\|.*Install $plugin"
           done
-          press "${news:?Moono has no notes to open}"
-          sleep 1
-          out/window | grep -F "|$news|Shown"
-          out/window | grep '^AXStaticText|||• '
+          text=$(out/window)
+          grep "What’s new in" <<<"$text"
+          grep '• ' <<<"$text"
           for _ in 1 2; do
             press "Install Moono"
             press "Remove Moono"
+            screencapture -x screenshots/Installed.png
             [ -d "$moono" ]
             press "Remove"
           done

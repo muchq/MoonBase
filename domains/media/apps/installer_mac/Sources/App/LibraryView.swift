@@ -1,32 +1,40 @@
 import InstallerCore
 import SwiftUI
 
+/// The plug-ins, beside the poster of the one selected.
 struct LibraryView: View {
     let library: Library
+    /// The last one looked at, even after quitting.
+    @AppStorage("plugin") private var selected = ""
     @State private var removing: Plugin?
     @State private var isRemoving = false
 
+    private var shown: Plugin? {
+        library.plugins.first { $0.name == selected } ?? library.plugins.first
+    }
+
     var body: some View {
-        List(library.plugins, id: \.name) { plugin in
-            PluginRow(plugin: plugin, library: library) {
-                removing = plugin
-                isRemoving = true
+        HStack(spacing: 0) {
+            Sidebar(library: library, selection: Binding(get: { shown?.name }, set: { selected = $0 ?? selected }))
+                .frame(width: 220)
+            Group {
+                if let shown {
+                    PluginPage(plugin: shown, library: library) {
+                        removing = shown
+                        isRemoving = true
+                    }
+                } else {
+                    empty
+                }
             }
+            .frame(width: PosterView.size.width, height: PosterView.size.height)
         }
-        .overlay { if library.plugins.isEmpty { empty } }
-        .safeAreaInset(edge: .bottom) {
-            if library.needsRestart {
-                Label(restart, systemImage: "arrow.clockwise.circle")
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(.bar)
-            }
-        }
-        .toolbar { toolbar }
+        .frame(height: PosterView.size.height)
+        .ignoresSafeArea()
         .onChange(of: library.completed) {
-            AccessibilityNotification.Announcement("Done. \(restart)").post()
+            AccessibilityNotification.Announcement("Done. \(PluginPage.restart)").post()
         }
-        // Not on the row's button. That goes once the plug-in is removed, and
+        // Not on the page's button. That goes once the plug-in is removed, and
         // the dialog would never be told it had closed.
         .confirmationDialog(
             "Remove \(removing?.name ?? "")?", isPresented: $isRemoving, presenting: removing
@@ -40,8 +48,6 @@ struct LibraryView: View {
             Text(library.problem ?? "")
         }
     }
-
-    private let restart = "Restart your DAW to load the changes."
 
     @ViewBuilder private var empty: some View {
         if library.isBusy {
@@ -57,91 +63,159 @@ struct LibraryView: View {
         }
     }
 
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem {
-            Picker("Channel", selection: Binding(get: { library.channel }, set: { library.choose($0) })) {
-                Text("Stable").tag(Channel.stable)
-                Text("Beta").tag(Channel.beta)
-            }
-            .pickerStyle(.segmented)
-            .disabled(library.isBusy)
-            .help("Betas come out first, and are less tested.")
-        }
-        ToolbarItem {
-            Button("Check for Updates", systemImage: "arrow.clockwise") { Task { await library.refresh() } }
-                .keyboardShortcut("r")
-                .disabled(library.isBusy)
-        }
-        ToolbarItem {
-            Button("Update All") { Task { await library.updateAll() } }
-                .disabled(library.isBusy || library.updates.isEmpty)
-        }
-    }
-
     private var hasProblem: Binding<Bool> {
         Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })
     }
 }
 
-private struct PluginRow: View {
+private struct Sidebar: View {
+    let library: Library
+    @Binding var selection: String?
+
+    var body: some View {
+        List(library.plugins, id: \.name, selection: $selection) { plugin in
+            HStack(spacing: 10) {
+                PosterView.Thumbnail(plugin: plugin.name)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(plugin.name).fontWeight(.semibold)
+                    Text(plugin.summary)
+                        .font(.callout)
+                        .foregroundStyle(plugin.installed != nil && plugin.action != nil ? .primary : .secondary)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        .listStyle(.sidebar)
+        // Below the window's buttons.
+        .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 36) }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 12) {
+                if !library.updates.isEmpty {
+                    Button {
+                        Task { await library.updateAll() }
+                    } label: {
+                        Text("Update All").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(library.isBusy)
+                }
+                HStack {
+                    Picker(
+                        "Channel", selection: Binding(get: { library.channel }, set: { library.choose($0) })
+                    ) {
+                        Text("Stable").tag(Channel.stable)
+                        Text("Beta").tag(Channel.beta)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .help("Betas come out first, and are less tested.")
+                    Spacer()
+                    Button("Check for Updates", systemImage: "arrow.clockwise") {
+                        Task { await library.refresh() }
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .keyboardShortcut("r")
+                    .help("Check for updates")
+                }
+                .disabled(library.isBusy)
+            }
+            .padding(14)
+        }
+        .background(.background.secondary)
+    }
+}
+
+private struct PluginPage: View {
+    static let restart = "Restart your DAW to load the changes."
+
     let plugin: Plugin
     let library: Library
     let remove: () -> Void
-    @State private var isShowingNews = false
 
     var body: some View {
-        VStack(alignment: .leading) {
-            HStack {
-                VStack(alignment: .leading) {
-                    Text(plugin.name).font(.headline)
-                    Text(plugin.status).foregroundStyle(.secondary)
-                }
-                Spacer()
+        let poster = PosterView.poster(of: plugin.name)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(plugin.name)
+                .font(.system(size: 54, weight: .medium))
+                .tracking(-1)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .accessibilityAddTraits(.isHeader)
+            if !poster.line.isEmpty { Text(poster.line).font(.title3.weight(.medium)).padding(.top, 2) }
+            Text(plugin.status)
+                .foregroundStyle(Color(poster.quiet))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6)
+            HStack(spacing: 8) {
                 if library.working == plugin.name {
                     ProgressView().controlSize(.small).accessibilityLabel("Changing \(plugin.name)")
                 } else {
-                    buttons.disabled(library.isBusy)
+                    buttons(poster).disabled(library.isBusy)
                 }
             }
+            .frame(height: 36)
+            .padding(.vertical, 20)
             if let offered = plugin.offered, !plugin.news.isEmpty {
-                // A DisclosureGroup has no arrow in a list's row.
-                Button {
-                    isShowingNews.toggle()
-                } label: {
-                    Label(
-                        "What’s new in \(offered.version.description)",
-                        systemImage: isShowingNews ? "chevron.down" : "chevron.right")
-                }
-                // Not .link, which VoiceOver would call a link.
-                .buttonStyle(.borderless)
-                .foregroundStyle(.tint)
-                .font(.callout)
-                .accessibilityLabel("What’s new in \(plugin.name) \(offered.version.description)")
-                .accessibilityValue(isShowingNews ? "Shown" : "Hidden")
-                if isShowingNews {
-                    ForEach(plugin.news, id: \.self) { change in
-                        Text("• \(markdown(change))")
-                            .font(.callout)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                Text("What’s new in \(offered.version.description)")
+                    .fontWeight(.semibold)
+                    .accessibilityAddTraits(.isHeader)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(plugin.news, id: \.self) { change in
+                            Text("• \(markdown(change))")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .padding(.top, 8)
+            }
+            Spacer(minLength: 0)
+            if library.needsRestart {
+                Label(Self.restart, systemImage: "arrow.clockwise").fontWeight(.medium).padding(.top, 12)
             }
         }
-        .padding(.vertical, 6)
+        .foregroundStyle(Color(poster.ink))
+        .frame(width: PosterView.words.width, height: PosterView.words.height, alignment: .topLeading)
+        .offset(x: PosterView.words.minX, y: PosterView.words.minY)
+        .frame(width: PosterView.size.width, height: PosterView.size.height, alignment: .topLeading)
+        .background { PosterView(plugin: plugin.name) }
+        .environment(\.colorScheme, poster.isDark ? .dark : .light)
     }
 
-    @ViewBuilder private var buttons: some View {
-        if plugin.installed != nil {
-            Button("Remove", action: remove)
-                .accessibilityLabel("Remove \(plugin.name)")
-        }
+    @ViewBuilder private func buttons(_ poster: Poster) -> some View {
         if let action = plugin.action {
             Button(action.rawValue) { Task { await library.install([plugin]) } }
                 .accessibilityLabel("\(action.rawValue) \(plugin.name)")
+                .buttonStyle(PosterButton(text: Color(poster.onAccent), fill: Color(poster.accent)))
+        }
+        if plugin.installed != nil {
+            Button("Remove", action: remove)
+                .accessibilityLabel("Remove \(plugin.name)")
+                .buttonStyle(PosterButton(text: Color(poster.ink), fill: Color(poster.ink).opacity(0.14)))
         }
     }
 
     private func markdown(_ text: String) -> AttributedString {
         (try? AttributedString(markdown: text)) ?? AttributedString(text)
+    }
+}
+
+private struct PosterButton: ButtonStyle {
+    let text: Color
+    let fill: Color
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.semibold)
+            .foregroundStyle(text)
+            .padding(.horizontal, 22)
+            .frame(height: 36)
+            .background(fill, in: .rect(cornerRadius: 10))
+            .contentShape(.rect(cornerRadius: 10))
+            .opacity(!isEnabled ? 0.5 : configuration.isPressed ? 0.75 : 1)
     }
 }

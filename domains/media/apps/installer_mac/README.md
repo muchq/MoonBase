@@ -10,8 +10,11 @@ MuchQ Installer to your Applications folder, and open it. To update the app itse
 [RELEASE.md](../../libs/audio/docs/RELEASE.md) says how it is released.
 
 - **The list is GitHub Releases.** `Installer.releases()` reads it, and `plugins(from:on:)` picks what the
-  stable or beta channel offers. A new plug-in needs no change here.
+  stable or beta channel offers. A new plug-in is listed without a change here, on a plain page until the
+  next release of this app has its poster.
   GitHub limits anonymous requests by address, so on a shared one, like CI's, set `GITHUB_TOKEN`.
+- **Each plug-in's page is its About.** `copy-posters` takes the picture, line and colours from its
+  `docs/poster.*`, which `poster_checks.cc` keeps up to date and readable.
 - **It installs from the released `.pkg`,** into the same folder the package uses.
 - **Nothing is replaced until the new bundles are checked:** signed by our team, notarized, and the plug-in
   and version they were offered as. The two formats are then swapped in together, or neither is.

@@ -12,6 +12,7 @@ exports_files(
         "macos_checks.cc",
         "page_checks.cc",
         "plugin_checks.cc",
+        "poster_checks.cc",
         "randomize_checks.cc",
         "realtime_checks.cc",
         "state_checks.cc",

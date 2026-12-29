@@ -16,5 +16,6 @@ xcrun actool AppIcon.icon --compile "$app/Contents/Resources" --app-icon AppIcon
   --platform macosx --minimum-deployment-target 26.0 --errors --warnings \
   --output-partial-info-plist "$binaries/AppIcon.plist"
 [ -f "$app/Contents/Resources/AppIcon.icns" ]
+./copy-posters "$app/Contents/Resources/Posters"
 cp "$binaries/MuchQInstaller" "$app/Contents/MacOS/"
 codesign --force --options runtime --sign - "$app"

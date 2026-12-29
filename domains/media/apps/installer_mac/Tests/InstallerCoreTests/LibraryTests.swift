@@ -43,6 +43,9 @@ final class LibraryTests: MacTestCase {
                 "Quokka: 1.0.0 installed, Audio Unit missing; Repair",
                 "Trucks: 1.0.0 available; Install",
             ])
+        XCTAssertEqual(
+            library.plugins.map(\.summary),
+            ["Installed", "Update to 1.1.0", "Installed", "Installed", "Needs repair", "1.0.0"])
         XCTAssertEqual(library.updates.map(\.name), ["Moono", "Quokka"])
         XCTAssertFalse(library.isBusy)
         XCTAssertNil(library.problem)
@@ -53,11 +56,13 @@ final class LibraryTests: MacTestCase {
         let library = library()
         await library.refresh()
         XCTAssertEqual(library.channel, .stable)
-        XCTAssertEqual(library.plugins.map(\.status), ["Only in beta: choose Beta above"])
+        XCTAssertEqual(library.plugins.map(\.status), ["Only in beta: choose Beta to get it"])
+        XCTAssertEqual(library.plugins.map(\.summary), ["Only in beta"])
 
         library.choose(.beta)
 
         XCTAssertEqual(library.plugins.map(\.status), ["1.0.0 beta available"])
+        XCTAssertEqual(library.plugins.map(\.summary), ["1.0.0 beta"])
         XCTAssertEqual(self.library().channel, .beta)
     }
 
