@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Noise, for the filter to shape and the LFO and envelopes to move, as in the new Grit Bass and Solar Wind.
+- Velocity and the mod wheel are sources to drag onto a knob, as in the new Accent Pluck. The wheel
+  opens the filter in most of the basses and some leads.
 
 ## 1.0.1
 

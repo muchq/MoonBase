@@ -4,6 +4,8 @@
 
 - Noise, for the filter to shape and the LFO and envelopes to move, as in the new Grit Bass.
 - The dice no longer let the LFO push a loud sound to full level.
+- Velocity and the mod wheel are sources to drag onto a knob, as in the new Accent Bass. The wheel
+  opens the filter in most of the basses.
 
 ## 1.0.1
 

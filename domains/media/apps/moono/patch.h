@@ -61,11 +61,12 @@ struct Patch {
   float lfo_hz = 0.6f;
   LfoShape lfo_shape = LfoShape::kTriangle;
   int lfo_sync = 0;  // Which of kNoteLengths it lasts, or 0 for lfo_hz.
-  // The LFO swings each way from where a control is set. An envelope moves it
-  // one way.
+  // The LFO swings each way from where a control is set. The rest move it one way.
   Depths lfo{.pulse_width = 0.2f};
   Depths envelope{.cutoff_octaves = 2.0f};
   Depths second_envelope{};
+  Depths by_velocity{};
+  Depths by_wheel{};
 
   bool operator==(const Patch&) const = default;
 };
@@ -108,7 +109,10 @@ using Source = audio::Source<Patch, Depths>;
 inline constexpr Source kLfo{"LFO", &Patch::lfo, 0};
 inline constexpr Source kEnvelope{"Envelope 1", &Patch::envelope, 1};
 inline constexpr Source kSecondEnvelope{"Envelope 2", &Patch::second_envelope, 2, 7};
-inline constexpr std::array kSources{kLfo, kEnvelope, kSecondEnvelope};
+// What the player's hands do.
+inline constexpr Source kVelocity{"Velocity", &Patch::by_velocity, 3, 10};
+inline constexpr Source kWheel{"Mod Wheel", &Patch::by_wheel, 4, 10};
+inline constexpr std::array kSources{kLfo, kEnvelope, kSecondEnvelope, kVelocity, kWheel};
 
 using Route = audio::Route<Depths, kSources.size()>;
 inline constexpr std::array<Route, 7> kRoutes{{
@@ -116,45 +120,48 @@ inline constexpr std::array<Route, 7> kRoutes{{
      "Tune",
      &Depths::tune_semitones,
      24.0f,
-     {"lfo_tune", "envelope_tune", "envelope_2_tune"},
-     {0.15f, 12.0f, 12.0f}},
+     {"lfo_tune", "envelope_tune", "envelope_2_tune", "velocity_tune", "wheel_tune"},
+     {0.15f, 12.0f, 12.0f, 1.0f, 12.0f}},
     {id::kWidth,
      "Pulse Width",
      &Depths::pulse_width,
      0.45f,
-     {"lfo_width", "envelope_width", "envelope_2_width"},
-     {0.2f, 0.25f, 0.25f}},
+     {"lfo_width", "envelope_width", "envelope_2_width", "velocity_width", "wheel_width"},
+     {0.2f, 0.25f, 0.25f, 0.25f, 0.25f}},
     {id::kCutoff,
      "Cutoff",
      &Depths::cutoff_octaves,
      9.96578f,  // 20 Hz to 20 kHz.
-     {"lfo_cutoff", "envelope_cutoff", "envelope_2_cutoff"},
-     {1.0f, 2.0f, 2.0f}},
+     {"lfo_cutoff", "envelope_cutoff", "envelope_2_cutoff", "velocity_cutoff", "wheel_cutoff"},
+     {1.0f, 2.0f, 2.0f, 2.0f, 2.0f}},
     {id::kResonance,
      "Resonance",
      &Depths::resonance,
      1.0f,
-     {"lfo_resonance", "envelope_resonance", "envelope_2_resonance"},
-     {0.2f, 0.3f, 0.3f}},
+     {"lfo_resonance", "envelope_resonance", "envelope_2_resonance", "velocity_resonance",
+      "wheel_resonance"},
+     {0.2f, 0.3f, 0.3f, 0.3f, 0.3f}},
     {id::kLevel,
      "Level",
      &Depths::level_db,
      60.0f,
-     {"lfo_level", "envelope_level", "envelope_2_level"},
-     {3.0f, 3.0f, 3.0f}},
+     {"lfo_level", "envelope_level", "envelope_2_level", "velocity_level", "wheel_level"},
+     {3.0f, 3.0f, 3.0f, 6.0f, 6.0f}},
     {id::kSubLevel,
      "Sub Level",
      &Depths::sub_level,
      1.0f,
-     {"lfo_sub_level", "envelope_sub_level", "envelope_2_sub_level"},
-     {0.2f, 0.5f, 0.5f},
+     {"lfo_sub_level", "envelope_sub_level", "envelope_2_sub_level", "velocity_sub_level",
+      "wheel_sub_level"},
+     {0.2f, 0.5f, 0.5f, 0.5f, 0.5f},
      2},
     {id::kNoiseLevel,
      "Noise Level",
      &Depths::noise_level,
      1.0f,
-     {"lfo_noise_level", "envelope_noise_level", "envelope_2_noise_level"},
-     {0.2f, 0.5f, 0.5f},
+     {"lfo_noise_level", "envelope_noise_level", "envelope_2_noise_level", "velocity_noise_level",
+      "wheel_noise_level"},
+     {0.2f, 0.5f, 0.5f, 0.5f, 0.5f},
      9},
 }};
 

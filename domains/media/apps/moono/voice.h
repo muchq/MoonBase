@@ -30,6 +30,8 @@ class Voice {
   void ReleaseAll();
   void Silence();
   void Bend(float semitones) { bend_semitones_ = semitones; }
+  // From 0 to 1.
+  void Wheel(float amount) { wheel_ = amount; }
   // Call as each block starts, for an LFO that keeps to the song.
   void Follow(const audio::Song& song, int lfo_sync) { lfo_.Follow(song, lfo_sync); }
 
@@ -55,6 +57,7 @@ class Voice {
   float glide_ = 0.0f;    // Semitones still to go. Shrinks to nothing.
   float bend_semitones_ = 0.0f;
   float velocity_ = 0.0f;
+  float wheel_ = 0.0f;
 
   audio::Unison oscillator_;
   audio::Oscillator sub_;
@@ -74,6 +77,8 @@ class Voice {
   audio::Smoothed sub_level_;
   audio::Smoothed noise_level_;
   audio::Smoothed gain_;
+  audio::Smoothed struck_;  // The velocity, as a source.
+  audio::Smoothed wheel_now_;
   audio::Modulation<kSources, kRoutes> modulation_;
   audio::Filter filter_;
   audio::Drive drive_;

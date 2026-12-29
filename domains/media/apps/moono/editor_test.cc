@@ -326,7 +326,9 @@ TEST_F(EditorTest, ARoutedKnobShowsHowFarEachSourceMovesIt) {
   Parameter("wave").setValueNotifyingHost(0.5f);  // Pulse.
   for (const auto& [source, colour] : {std::pair{"lfo_", ColourOf("LFO")},
                                        {"envelope_", ColourOf("Envelope 1")},
-                                       {"envelope_2_", ColourOf("Envelope 2")}}) {
+                                       {"envelope_2_", ColourOf("Envelope 2")},
+                                       {"velocity_", ColourOf("Velocity")},
+                                       {"wheel_", ColourOf("Mod Wheel")}}) {
     for (const juce::String id :
          {"tune", "width", "cutoff", "resonance", "level", "sub_level", "noise_level"}) {
       Parameter(id).setValueNotifyingHost(0.5f);
@@ -367,6 +369,8 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
     DragSource("LFO", Find(id));
     DragSource("Envelope 1", Find(id));
     DragSource("Envelope 2", Find(id));
+    DragSource("Velocity", Find(id));
+    DragSource("Mod Wheel", Find(id));
   }
   const auto reads = [&](const char* id) {
     return Parameter(id).getCurrentValueAsText().toStdString();
@@ -388,6 +392,11 @@ TEST_F(EditorTest, ANewRouteStartsAtAPlayableDepth) {
   for (const juce::String id :
        {"tune", "width", "cutoff", "resonance", "level", "sub_level", "noise_level"})
     EXPECT_EQ(Value(("envelope_2_" + id).toRawUTF8()), Value(("envelope_" + id).toRawUTF8())) << id;
+  EXPECT_EQ(reads("velocity_tune"), "+1.00 st");  // The hits of a line vary, and it stays in tune.
+  EXPECT_EQ(reads("velocity_cutoff"), "+2.00 oct");
+  EXPECT_EQ(reads("velocity_level"), "+6.00 dB");
+  EXPECT_EQ(reads("wheel_tune"), "+12.00 st");
+  EXPECT_EQ(reads("wheel_cutoff"), "+2.00 oct");
 }
 
 // How far the least gray pixel is from gray, out of 255.
@@ -446,7 +455,7 @@ TEST_F(EditorTest, HoveringASourceShowsWhereItCanGo) {
 TEST_F(EditorTest, TheHintExplainsRouting) {
   const auto hint = [&] { return Find<juce::Label>("hint").getText(); };
   const auto resting = hint();
-  EXPECT_TRUE(resting.contains("LFO, Envelope 1 or Envelope 2")) << resting;
+  EXPECT_TRUE(resting.contains("LFO, Envelope 1, Envelope 2, Velocity or Mod Wheel")) << resting;
   DragSource("LFO", Find("tune"));
   const juce::String route = juce::CharPointer_UTF8("LFO \u2192 Tune \u00b7 +0.15 st");
   EXPECT_TRUE(hint().startsWith(route)) << hint();
@@ -462,7 +471,8 @@ TEST_F(EditorTest, TheHintExplainsRouting) {
 }
 
 TEST_F(EditorTest, AMarkShowsWhichWayItMoves) {
-  for (const char* id : {"lfo_cutoff", "envelope_cutoff", "envelope_2_cutoff"}) {
+  for (const char* id :
+       {"lfo_cutoff", "envelope_cutoff", "envelope_2_cutoff", "velocity_cutoff", "wheel_cutoff"}) {
     auto& mark = Find(id);
     Parameter(id).setValueNotifyingHost(0.7f);
     const auto up = Picture(mark);
@@ -472,7 +482,8 @@ TEST_F(EditorTest, AMarkShowsWhichWayItMoves) {
 }
 
 TEST_F(EditorTest, AMarkIsEasyToHit) {
-  for (const char* id : {"lfo_cutoff", "envelope_cutoff", "envelope_2_cutoff"})
+  for (const char* id :
+       {"lfo_cutoff", "envelope_cutoff", "envelope_2_cutoff", "velocity_cutoff", "wheel_cutoff"})
     EXPECT_GE(Find(id).getWidth() * Find(id).getHeight(), 16 * 24) << id;
 }
 
@@ -710,6 +721,8 @@ TEST_F(EditorTest, WritesPictures) {
                                   {"envelope_resonance", 0.25f},
                                   {"decay_2", 0.35f},
                                   {"envelope_2_cutoff", 0.75f},
+                                  {"velocity_cutoff", 0.7f},
+                                  {"wheel_resonance", 0.7f},
                                   {"lfo_level", 0.4f}})
     Parameter(id).setValueNotifyingHost(value);
   DragSource("LFO", Find("tune"));  // Leaves its hint up.

@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 
+#include "domains/media/apps/moono/chances.h"
 #include "domains/media/apps/moono/factory_sounds.h"
 #include "domains/media/apps/moono/parameters.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
@@ -90,6 +91,63 @@ TEST_F(ProcessorTest, EveryNoteOfAPsyBassLineStartsTheSame) {
   }
 }
 
+TEST(ChancesTest, TheDiceLeaveVelocityAndTheWheelAlone) {
+  const auto kept = NewSounds().kept;
+  for (const Source& source : {kVelocity, kWheel})
+    for (const Route& route : kRoutes)
+      EXPECT_EQ(std::ranges::count(kept, route.ids[source.index]), 1) << route.name;
+}
+
+TEST_F(ProcessorTest, TheModWheelMovesWhatItIsRoutedTo) {
+  Parameter("wheel_level").setValueNotifyingHost(0.0f);  // All the way down.
+  const auto turn = [](int to) { return At(0, juce::MidiMessage::controllerEvent(1, 1, to)); };
+  Render(4800, At(0, Note()));
+  EXPECT_GT(Render(4800).getMagnitude(0, 4800), 0.05f);
+  Render(4800, turn(127));
+  EXPECT_LT(Render(4800).getMagnitude(0, 4800), 0.001f);
+  Render(4800, turn(0));
+  EXPECT_GT(Render(4800).getMagnitude(0, 4800), 0.05f);
+}
+
+class SoundsTest : public ProcessorTest {
+ protected:
+  void Set(const audio::FactorySound& sound) {
+    for (auto* parameter : plugin->getParameters())
+      parameter->setValueNotifyingHost(parameter->getDefaultValue());
+    for (const auto& [id, value] : sound.settings) {
+      auto& parameter = Parameter(id);
+      parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
+    }
+    plugin->reset();
+  }
+};
+
+TEST_F(SoundsTest, TheWheelOpensEverySoundItIsRoutedIn) {
+  int found = 0;
+  for (const auto& sound : FactorySounds()) {
+    const juce::String name(sound.name);
+    Set(sound);
+    if (Parameter("wheel_cutoff").getCurrentValueAsText() == "0.00 oct") continue;
+    ++found;
+    const auto down = Strike(45, 100, 0), up = Strike(45, 100, 127);
+    EXPECT_GT(up.brightness, 1.1f * down.brightness) << name;
+    EXPECT_LT(up.peak, 0.95f) << name;
+  }
+  EXPECT_GE(found, 9);
+}
+
+// Brighter, and not only louder.
+TEST_F(SoundsTest, AnAccentIsBrighter) {
+  int found = 0;
+  for (const auto& sound : FactorySounds()) {
+    if (!juce::String(sound.name).contains("Accent")) continue;
+    ++found;
+    Set(sound);
+    EXPECT_GT(Strike(45, 120, 0).brightness, 1.5f * Strike(45, 60, 0).brightness);
+  }
+  EXPECT_EQ(found, 1);
+}
+
 TEST_F(ProcessorTest, TheLevelControlTurnsItOff) {
   Parameter("level").setValueNotifyingHost(0.0f);
   EXPECT_EQ(Render(4800, At(0, Note())).getMagnitude(0, 4800), 0.0f);
@@ -112,7 +170,11 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
       "envelope_tune envelope_width envelope_cutoff envelope_resonance envelope_level "
       "envelope_sub_level envelope_noise_level "
       "envelope_2_tune envelope_2_width envelope_2_cutoff envelope_2_resonance envelope_2_level "
-      "envelope_2_sub_level envelope_2_noise_level");
+      "envelope_2_sub_level envelope_2_noise_level "
+      "velocity_tune velocity_width velocity_cutoff velocity_resonance velocity_level "
+      "velocity_sub_level velocity_noise_level "
+      "wheel_tune wheel_width wheel_cutoff wheel_resonance wheel_level "
+      "wheel_sub_level wheel_noise_level");
 }
 
 // An Audio Unit numbers its parameters in the order of their versions, so one
@@ -121,7 +183,9 @@ TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
     const bool later = id.contains("sub_") || id == "glide_mode";
-    const int version = id.contains("noise")               ? 9
+    const bool played = id.startsWith("velocity_") || id.startsWith("wheel_");
+    const int version = played                             ? 10
+                        : id.contains("noise")             ? 9
                         : id == "unison" || id == "detune" ? 8
                         : id.contains("_2")                ? 7
                         : id == "retrigger"                ? 6
@@ -167,7 +231,9 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
                          "noise_level",
                          "lfo_noise_level",
                          "envelope_noise_level",
-                         "envelope_2_noise_level"}) {
+                         "envelope_2_noise_level",
+                         "velocity_cutoff",
+                         "wheel_cutoff"}) {
     auto* parameter = xml->getChildByAttribute("id", id);
     ASSERT_NE(parameter, nullptr) << id;
     xml->removeChildElement(parameter, true);
@@ -183,6 +249,8 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   EXPECT_EQ(Parameter("envelope_noise_level").getCurrentValueAsText(), "0%");
   for (const Route& route : kRoutes)
     EXPECT_EQ(Parameter(route.ids[kSecondEnvelope.index]).getValue(), 0.5f) << route.id;
+  for (const char* id : {"velocity_cutoff", "wheel_cutoff"})
+    EXPECT_EQ(Parameter(id).getCurrentValueAsText(), "0.00 oct") << id;
   EXPECT_EQ(Parameter("glide_mode").getCurrentValueAsText(), "Legato");
   EXPECT_EQ(Parameter("shape").getCurrentValueAsText(), "Triangle");
   EXPECT_EQ(Parameter("sync").getCurrentValueAsText(), "Off");
@@ -314,6 +382,10 @@ TEST_F(ProcessorTest, EveryControlReachesItsOwnSetting) {
   EXPECT_NEAR(patch.second.decay_s, 0.9f, 1e-3f);
   EXPECT_NEAR(patch.second.sustain, 0.15f, 1e-3f);
   EXPECT_NEAR(patch.second.release_s, 1.1f, 1e-3f);
+  EXPECT_NEAR(patch.by_velocity.tune_semitones, 0.44f, 1e-3f);
+  EXPECT_NEAR(patch.by_velocity.noise_level, 0.56f, 1e-3f);
+  EXPECT_NEAR(patch.by_wheel.tune_semitones, 0.58f, 1e-3f);
+  EXPECT_NEAR(patch.by_wheel.noise_level, 0.70f, 1e-3f);
   EXPECT_NEAR(patch.level, 0.1f, 1e-3f);
 }
 

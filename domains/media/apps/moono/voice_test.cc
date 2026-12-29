@@ -232,6 +232,20 @@ TEST_F(RetriggerTest, EveryNoteStartsAsIfFromSilence) {
   }
 }
 
+TEST_F(RetriggerTest, AnAccentIsTheSameAfterAnyNote) {
+  patch.by_velocity.cutoff_octaves = 3.0f;
+  patch.by_wheel.resonance = 0.5f;
+  voice.Wheel(0.6f);
+  const auto first = Strike(33);
+  for (float before : {0.1f, 0.6f}) {
+    voice.Wheel(before);
+    voice.NoteOn(33, before, false, true);
+    Render(patch, 0.0637f);
+    voice.Wheel(0.6f);
+    EXPECT_EQ(Apart(Strike(33), first), 0.0f) << before;
+  }
+}
+
 TEST_F(RetriggerTest, CuttingANoteShortDoesNotClick) {
   patch.level = 0.5f;
   patch.attack_s = 0.01f;
@@ -498,6 +512,32 @@ TEST_F(SecondEnvelopeTest, StartsFromNothingAfterSilence) {
   EXPECT_NEAR(Pitch(), first, 0.1f);
 }
 
+TEST_F(VoiceTest, VelocityMovesAControlByHowHardTheKeyIsStruck) {
+  Patch patch = Plain();
+  patch.by_velocity.tune_semitones = 12.0f;
+  for (const auto& [velocity, hz] : {std::pair{1.0f, 440.0f}, {0.5f, 311.13f}, {0.25f, 261.63f}}) {
+    voice.Silence();
+    voice.NoteOn(57, velocity);
+    EXPECT_NEAR(Pitch(patch), hz, 1.0f) << velocity;
+  }
+  voice.NoteOn(57, 1.0f);  // Legato, it glides to the new one.
+  Render(patch, 0.1f);
+  EXPECT_NEAR(Pitch(patch), 440.0f, 1.0f);
+}
+
+TEST_F(VoiceTest, TheWheelMovesAControlOfTheNoteThatPlays) {
+  Patch patch = Plain();
+  patch.by_wheel.tune_semitones = 12.0f;
+  voice.NoteOn(57, 1.0f);
+  EXPECT_NEAR(Pitch(patch), 220.0f, 1.0f);
+  voice.Wheel(0.5f);
+  Render(patch, 0.1f);
+  EXPECT_NEAR(Pitch(patch), 311.13f, 1.0f);
+  voice.Silence();  // Nobody moved the wheel.
+  voice.NoteOn(57, 1.0f);
+  EXPECT_NEAR(Pitch(patch, 0.05f), 311.13f, 1.0f);
+}
+
 TEST_F(VoiceTest, ResonanceAndLevelCanBeRouted) {
   // How much louder the note settles when the envelope moves a control.
   const auto change = [&](Patch patch, Depths depths) {
@@ -538,9 +578,10 @@ TEST_F(VoiceTest, EverythingRoutedFullyStaysBounded) {
     patch.wave = Wave::kPulse;
     patch.level = 1.0f;
     patch.lfo_hz = 20.0f;
-    patch.lfo = patch.envelope = patch.second_envelope = {
-        24.0f * sign, 0.45f * sign, 10.0f * sign, sign, 60.0f * sign, sign, sign};
+    patch.lfo = patch.envelope = patch.second_envelope = patch.by_velocity =
+        patch.by_wheel = {24.0f * sign, 0.45f * sign, 10.0f * sign, sign, 60.0f * sign, sign, sign};
     voice.Prepare(kRate);
+    voice.Wheel(1.0f);
     voice.NoteOn(127, 1.0f);
     for (float s : Render(patch, 1.0f)) {
       ASSERT_TRUE(std::isfinite(s));
@@ -892,6 +933,14 @@ TEST_F(VoiceTest, JumpingAControlDoesNotClick) {
   EXPECT_LT(step([](Patch& p) { p.unison = 7; }), steady + 0.01f);
   EXPECT_LT(step([](Patch& p) { p.cutoff_hz = 6400.0f; }), steady + 0.03f);
   EXPECT_LT(step([](Patch& p) { p.envelope.cutoff_octaves = 6.0f; }), steady + 0.03f);
+
+  low.by_velocity.level_db = low.by_wheel.level_db = -40.0f;
+  voice.Wheel(0.0f);
+  const float quiet = step([](Patch&) {});
+  EXPECT_LT(step([&](Patch&) { voice.Wheel(1.0f); }), quiet + 0.01f);
+  voice.Wheel(0.0f);
+  EXPECT_LT(step([&](Patch&) { voice.NoteOn(45, 0.0f); }), quiet + 0.01f);
+  low.by_velocity = low.by_wheel = {};
 
   low.drive_db = 24.0f;  // The driven wave is steeper by itself.
   const float driven = step([](Patch&) {});
