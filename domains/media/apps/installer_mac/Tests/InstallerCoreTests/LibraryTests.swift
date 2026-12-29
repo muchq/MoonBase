@@ -122,7 +122,7 @@ final class LibraryTests: MacTestCase {
         // Both formats, and a little for the rest of each bundle.
         XCTAssertEqual(Double(library.plugins[0].onDisk), 100_000_000, accuracy: 2_000_000)
         XCTAssertEqual(
-            library.plugins.map { $0.size.replacing(/^[0-9.]+ [kM]B on disk/, with: "Some on disk") },
+            library.plugins.map { $0.size.replacing(#/^[0-9.]+ [kM]B on disk/#, with: "Some on disk") },
             ["Some on disk, 5 MB to download", "Some on disk", "5 MB to download"])
     }
 
