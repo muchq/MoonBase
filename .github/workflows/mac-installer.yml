@@ -41,6 +41,7 @@ jobs:
               ! grep -qE 'Moono|GitHub refused' <<<"$text" || break
             done
             screencapture -x "screenshots/$channel.png"
+            swift domains/media/apps/installer_mac/probe.swift || true # TEMPORARY
             pkill -x MuchQInstaller
             echo "$text"
             grep -qE 'Moono|GitHub refused' <<<"$text"
