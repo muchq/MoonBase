@@ -24,7 +24,9 @@ final class PosterTests: MacTestCase {
     }
 
     func testLeavesOutOneItCannotRead() throws {
-        let good = #"{"line": "", "ink": "#FF8000", "quiet": "#000000", "accent": "#000000", "onAccent": "#000000"}"#
+        let good = """
+            {"line": "", "ink": "#FF8000", "quiet": "#000000", "accent": "#000000", "onAccent": "#000000"}
+            """
         for (name, facts) in [
             ("good", good), ("colour", good.replacing("#FF8000", with: "orange")), ("missing", "{}"), ("bare", good),
         ] {
