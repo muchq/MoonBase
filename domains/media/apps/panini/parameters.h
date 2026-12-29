@@ -19,12 +19,15 @@ struct BandIds {
   const char* gain;
   const char* width;
   const char* on;
+  const char* channel;
 };
 inline constexpr std::array<BandIds, audio::EqualizerSettings::kBands> kBands{{
-    {"Low", "low_shape", "low_freq", "low_gain", "low_width", "low_on"},
-    {"Low Mid", nullptr, "low_mid_freq", "low_mid_gain", "low_mid_width", "low_mid_on"},
-    {"High Mid", nullptr, "high_mid_freq", "high_mid_gain", "high_mid_width", "high_mid_on"},
-    {"High", "high_shape", "high_freq", "high_gain", "high_width", "high_on"},
+    {"Low", "low_shape", "low_freq", "low_gain", "low_width", "low_on", "low_channel"},
+    {"Low Mid", nullptr, "low_mid_freq", "low_mid_gain", "low_mid_width", "low_mid_on",
+     "low_mid_channel"},
+    {"High Mid", nullptr, "high_mid_freq", "high_mid_gain", "high_mid_width", "high_mid_on",
+     "high_mid_channel"},
+    {"High", "high_shape", "high_freq", "high_gain", "high_width", "high_on", "high_channel"},
 }};
 inline constexpr char kOutput[] = "output";
 
@@ -41,6 +44,9 @@ inline constexpr std::array kKinds{
     Kind{"Cut 24", audio::BandShape::kLowCut, audio::BandShape::kHighCut, audio::FilterSlope::k24},
     Kind{"Cut 48", audio::BandShape::kLowCut, audio::BandShape::kHighCut, audio::FilterSlope::k48},
 };
+// What a band works on, in the order of its choices.
+inline constexpr std::array kChannels{"Stereo", "Mid", "Side"};
+
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
 const std::vector<audio::FactorySound>& FactorySounds();
 
@@ -57,7 +63,7 @@ class SettingsReader {
   struct Band {
     const juce::AudioParameterChoice* shape;
     const juce::AudioParameterFloat &freq, &gain, &width;
-    const juce::AudioParameterChoice& on;
+    const juce::AudioParameterChoice &on, &channel;
   };
   std::vector<Band> bands_;
   const juce::AudioParameterFloat& output_;
