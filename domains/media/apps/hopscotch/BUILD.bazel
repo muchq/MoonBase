@@ -51,6 +51,7 @@ cc_test(
     deps = [
         ":Hopscotch_processor",
         "//domains/media/libs/audio/testing:plugin",
+        "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
 )

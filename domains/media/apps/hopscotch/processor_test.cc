@@ -12,6 +12,7 @@
 #include "domains/media/libs/audio/plugin/effect.h"
 #include "domains/media/libs/audio/testing/play_head.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
+#include "domains/media/libs/audio/testing/signal.h"
 
 namespace hopscotch {
 namespace {
@@ -154,17 +155,14 @@ TEST_F(ProcessorTest, AShorterTimeStillLeavesRoomForTheEchoOnItsWay) {
   Set(id::kFeedback, 0.0f);
   Set(id::kMix, 1.0f);
   std::vector<float> click(512);
-  click.back() = 1.0f;
+  click.back() = -1.0f;
   Play(click);
   Set(id::kTime, 0.001f);
   const auto tail = static_cast<size_t>(plugin->getTailLengthSeconds() * kRate);
   const auto out = Play(std::vector<float>(tail + 2 * kRate));
   const auto end = out.begin() + static_cast<std::ptrdiff_t>(tail);
-  const auto loudest = [](auto from, auto to) {
-    return from == to ? 0.0f : std::abs(*std::max_element(from, to));
-  };
-  EXPECT_GT(loudest(out.begin(), end), 0.5f);
-  EXPECT_LT(loudest(end, out.end()), 1e-4f);
+  EXPECT_GT(audio::testing::Peak({out.begin(), end}), 0.5f);
+  EXPECT_LT(audio::testing::Peak({end, out.end()}), 1e-4f);
   EXPECT_LT(plugin->getTailLengthSeconds(), 0.1) << "Once it is out, the tail is short again";
 }
 
