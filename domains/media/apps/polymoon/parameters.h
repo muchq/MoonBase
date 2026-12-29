@@ -36,7 +36,7 @@ class PatchReader {
   Value sync_;
   Value retrigger_;
   Value level_;
-  std::array<std::pair<Value, float Patch::*>, 15> controls_;
+  std::array<std::pair<Value, float Patch::*>, 16> controls_;
   Contours loudness_;
   Contours second_;
   audio::DepthReader<kSources, kRoutes> depths_;

@@ -24,6 +24,7 @@ struct Depths {
   float first_level = 0.0f;
   float interval_semitones = 0.0f;
   float second_level = 0.0f;
+  float noise_level = 0.0f;
   float cutoff_octaves = 0.0f;
   float resonance = 0.0f;
   float level_db = 0.0f;
@@ -53,6 +54,7 @@ struct Patch {
   Wave second_wave = Wave::kSaw;
   float interval_semitones = 0.08f;  // From the first oscillator to the second.
   float second_level = 0.7f;         // 0..1
+  float noise_level = 0.0f;          // 0..1, as loud as one oscillator.
   float glide_s = 0.0f;              // From the last note struck.
   FilterType filter_type = FilterType::kLowPass;
   FilterSlope filter_slope = FilterSlope::k12;
@@ -90,6 +92,7 @@ inline constexpr char kFirstLevel[] = "level_1";
 inline constexpr char kSecondWave[] = "wave_2";
 inline constexpr char kInterval[] = "interval";
 inline constexpr char kSecondLevel[] = "level_2";
+inline constexpr char kNoiseLevel[] = "noise_level";
 inline constexpr char kGlide[] = "glide";
 inline constexpr char kFilterType[] = "filter_type";
 inline constexpr char kFilterSlope[] = "filter_slope";
@@ -123,7 +126,7 @@ inline constexpr Source kSecondEnvelope{"Envelope 2", &Patch::second_envelope, 2
 inline constexpr std::array kSources{kLfo, kEnvelope, kSecondEnvelope};
 
 using Route = audio::Route<Depths, kSources.size()>;
-inline constexpr std::array<Route, 10> kRoutes{{
+inline constexpr std::array<Route, 11> kRoutes{{
     {id::kTune,
      "Tune",
      &Depths::tune_semitones,
@@ -185,6 +188,13 @@ inline constexpr std::array<Route, 10> kRoutes{{
      {"lfo_stereo", "envelope_stereo", "envelope_2_stereo"},
      {0.3f, 0.5f, 0.5f},
      2},
+    {id::kNoiseLevel,
+     "Noise Level",
+     &Depths::noise_level,
+     1.0f,
+     {"lfo_noise_level", "envelope_noise_level", "envelope_2_noise_level"},
+     {0.2f, 0.5f, 0.5f},
+     6},
 }};
 
 }  // namespace polymoon
