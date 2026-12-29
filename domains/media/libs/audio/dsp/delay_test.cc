@@ -405,6 +405,35 @@ TEST(DelayTest, TheTailHasRoomForTheCutsToRing) {
       }
 }
 
+TEST(DelayTest, TheTailAfterAChangeHasRoomForWhatWasOnItsWay) {
+  const std::vector<DelaySettings> all{
+      {.time_s = 0.2f, .feedback = 0.0f, .mix = 1.0f},
+      {.time_s = 0.001f, .feedback = 0.0f, .mix = 1.0f},
+      {.time_s = 0.001f, .feedback = 0.8f, .mix = 1.0f},
+      {.time_s = 0.1f, .feedback = 0.6f, .mix = 1.0f},
+      {.time_s = 0.05f, .feedback = 0.6f, .high_cut_hz = 200.0f, .mix = 1.0f},
+      {.time_s = 0.05f, .feedback = 0.6f, .low_cut_hz = 21.0f, .ping_pong = true, .mix = 1.0f}};
+  for (size_t from = 0; from < all.size(); ++from)
+    for (size_t to = 0; to < all.size(); ++to) {
+      Delay delay = Ready();
+      // The last sample, so all of it is still to come.
+      Sound click(512);
+      click.back() = 1.0f;
+      Play(delay, all[from], click);
+      // It may have been part of the way to another time.
+      for (int blocks : {0, 1, 8}) {
+        Delay now = delay;
+        Sound silence(static_cast<size_t>(blocks) * 512);
+        Play(now, all[to], silence);
+        const double seconds = Delay::TailAfterAChange(all[to], now.behind_s());
+        const auto tail = static_cast<size_t>(std::lround(seconds * kRate));
+        Sound out(tail + kSecond / 4);
+        Play(now, all[to], out);
+        EXPECT_LT(Peak(Part(out, tail, kSecond / 4)), 1e-4f) << from << to << " " << blocks;
+      }
+    }
+}
+
 TEST(DelayTest, NothingBrokenStaysInTheLine) {
   constexpr float kInfinity = std::numeric_limits<float>::infinity();
   Sound sound = Noise(kSecond, 0.5f);

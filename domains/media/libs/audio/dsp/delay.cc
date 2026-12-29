@@ -14,6 +14,7 @@ namespace {
 constexpr float kFlat = std::numbers::sqrt2_v<float>;  // Damping that leaves no peak.
 constexpr float kQuiet = 1e-5f;                        // Below hearing.
 constexpr double kTailDb = 80.0;
+constexpr float kSmoothing = 0.02f;  // Seconds to within 1%.
 // How far a slide moves in each sample. The most is an octave either way, and the least
 // makes it arrive.
 constexpr double kMostLonger = 0.5, kMostShorter = 1.0, kLeast = 0.001;
@@ -58,9 +59,16 @@ double Delay::Tail(const DelaySettings& settings) {
   return seconds <= 3600.0 ? seconds : kForever;
 }
 
+double Delay::TailAfterAChange(const DelaySettings& settings, float behind_s) {
+  DelaySettings longest = settings;
+  longest.time_s = std::max(settings.time_s, behind_s);
+  // Two of the steps that smoothing takes to 1% are 80 dB.
+  return Tail(longest) + 2.0 * kSmoothing;
+}
+
 void Delay::Prepare(float sample_rate) {
   sample_rate_ = sample_rate;
-  smoothing_ = Approach(0.02f, 0.01f, sample_rate);
+  smoothing_ = Approach(kSmoothing, 0.01f, sample_rate);
   easing_ = Approach(0.06f, 1.0f / std::numbers::e_v<float>, sample_rate);
   // With room for the cubic.
   const auto longest = static_cast<size_t>(std::ceil(kLongest * sample_rate)) + 4;

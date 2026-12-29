@@ -126,10 +126,13 @@ TEST_F(ProcessorTest, ATempoChangeWhilePlayingSlidesWithoutAClick) {
 }
 
 // Hosts may slow down while stopped, and ask before the next block says so.
+// Seconds that the tail leaves for a control that has just moved.
+constexpr double kSettling = 0.04;
+
 TEST_F(ProcessorTest, WithSyncTheTailHasRoomForAnyTempo) {
   SetNote("1/4");
   Set(id::kFeedback, 0.5f);
-  const double longest = 14.0 * audio::Delay::kLongest;
+  const double longest = 14.0 * audio::Delay::kLongest + kSettling;
   EXPECT_NEAR(plugin->getTailLengthSeconds(), longest, 1e-3);
   host.Play(120.0, 0.0);
   Render(512);
@@ -140,9 +143,29 @@ TEST_F(ProcessorTest, WithoutSyncTheTailIsAsLongAsItsTimeNeeds) {
   SetNote("Off");
   Set(id::kTime, 0.1f);
   Set(id::kFeedback, 0.0f);
-  EXPECT_NEAR(plugin->getTailLengthSeconds(), 0.1, 1e-3);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 0.1 + kSettling, 1e-3);
   Set(id::kFeedback, 1.0f);
   EXPECT_EQ(plugin->getTailLengthSeconds(), std::numeric_limits<double>::infinity());
+}
+
+TEST_F(ProcessorTest, AShorterTimeStillLeavesRoomForTheEchoOnItsWay) {
+  SetNote("Off");
+  Set(id::kTime, 1.0f);
+  Set(id::kFeedback, 0.0f);
+  Set(id::kMix, 1.0f);
+  std::vector<float> click(512);
+  click.back() = 1.0f;
+  Play(click);
+  Set(id::kTime, 0.001f);
+  const auto tail = static_cast<size_t>(plugin->getTailLengthSeconds() * kRate);
+  const auto out = Play(std::vector<float>(tail + 2 * kRate));
+  const auto end = out.begin() + static_cast<std::ptrdiff_t>(tail);
+  const auto loudest = [](auto from, auto to) {
+    return from == to ? 0.0f : std::abs(*std::max_element(from, to));
+  };
+  EXPECT_GT(loudest(out.begin(), end), 0.5f);
+  EXPECT_LT(loudest(end, out.end()), 1e-4f);
+  EXPECT_LT(plugin->getTailLengthSeconds(), 0.1) << "Once it is out, the tail is short again";
 }
 
 TEST_F(ProcessorTest, NothingComesOutLate) { EXPECT_EQ(plugin->getLatencySamples(), 0); }

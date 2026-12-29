@@ -64,8 +64,9 @@ seconds. The same goes for a change of tempo. With nothing left to hear, it chan
 
 Repeats land on the sample, and nothing comes out late. The host is told how long they take to fade
 by 80 dB, the ringing of the cuts included, so an export can wait for them. With Sync on, it is told
-the longest they could take at any tempo, so an export may end in silence. At 100% that is forever,
-and the host decides when to stop.
+the longest they could take at any tempo, so an export may end in silence. After the time gets
+shorter, the old one counts until the slide is over. At 100% feedback they take forever, and the host
+decides when to stop.
 
 ## The window
 

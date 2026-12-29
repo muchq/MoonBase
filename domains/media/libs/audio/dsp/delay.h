@@ -30,6 +30,8 @@ class Delay {
   static float SecondsOf(const NoteLength& note, const Song& song);
   // How long after a sound its repeats are 80 dB down. Over an hour counts as infinite.
   static double Tail(const DelaySettings& settings);
+  // The same when the settings have only just changed, and its repeats came from `behind_s` ago.
+  static double TailAfterAChange(const DelaySettings& settings, float behind_s);
 
   // Only this allocates.
   void Prepare(float sample_rate);
@@ -37,6 +39,8 @@ class Delay {
   void Reset();
   // In place. `right` is null for mono.
   void Process(const DelaySettings& settings, float* left, float* right, int samples);
+  // How long ago what repeats now came in, in seconds. On the way to a new time, it is between.
+  float behind_s() const { return static_cast<float>(delay_ / sample_rate_); }
 
  private:
   using Sides = std::array<float, 2>;

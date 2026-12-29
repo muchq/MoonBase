@@ -1,6 +1,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <atomic>
 
 #include "domains/media/apps/hopscotch/editor.h"
 #include "domains/media/apps/hopscotch/parameters.h"
@@ -18,7 +19,7 @@ class Processor final : public audio::Effect {
     audio::DelaySettings settings = reader_.Read(meter_.song());
     // The host can change the tempo without a word until the next block, so leave room for any.
     if (reader_.synced()) settings.time_s = audio::Delay::kLongest;
-    return audio::Delay::Tail(settings);
+    return audio::Delay::TailAfterAChange(settings, behind_s_);
   }
   juce::AudioProcessorEditor* createEditor() override {
     return CreateEditor(state(), presets(), meter_).release();
@@ -27,6 +28,7 @@ class Processor final : public audio::Effect {
  private:
   int Prepare(float sample_rate) override {
     delay_.Prepare(sample_rate);
+    behind_s_ = 0.0f;
     return 0;
   }
   void Silence() override { delay_.Reset(); }
@@ -36,6 +38,7 @@ class Processor final : public audio::Effect {
     audio::DelaySettings settings = reader_.Read(song());
     settings.bypassed = block.bypassed;
     delay_.Process(settings, block.left, block.right, block.samples);
+    behind_s_ = delay_.behind_s();
   }
 
   static float Peak(const float* side, const audio::Block& block) {
@@ -46,6 +49,7 @@ class Processor final : public audio::Effect {
 
   const SettingsReader reader_{state()};
   audio::Delay delay_;
+  std::atomic<float> behind_s_{0.0f};  // As of the last block, for any thread.
   Meter meter_;
 };
 
