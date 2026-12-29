@@ -6,7 +6,7 @@ namespace panini {
 namespace {
 
 constexpr float kMostGain = 18.0f;
-constexpr int k110 = 2;  // The version of what came with 1.1.0.
+constexpr int kLater = 2;  // After those of 1.0.0, so that an Audio Unit keeps their numbers.
 constexpr float kShelf = 1.0f, kCut12 = 2.0f, kCut24 = 3.0f, kCut48 = 4.0f;  // Of kKinds.
 constexpr float kSide = 2.0f;                                                // Of kChannels.
 constexpr float kSmooth = audio::EqualizerBand::kSmooth;
@@ -35,11 +35,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
   juce::StringArray channels;
   for (const char* name : kChannels) channels.add(name);
   for (const auto& ids : kBands)
-    layout.add(audio::Choice(ids.channel, juce::String(ids.name) + " Channel", channels, 0, k110),
+    layout.add(audio::Choice(ids.channel, juce::String(ids.name) + " Channel", channels, 0, kLater),
                audio::Float(ids.range, juce::String(ids.name) + " Range",
-                            {-kMostGain, kMostGain, 0.0f}, 0.0f, audio::kGain, k110),
+                            {-kMostGain, kMostGain, 0.0f}, 0.0f, audio::kGain, kLater),
                audio::Float(ids.threshold, juce::String(ids.name) + " Threshold",
-                            {-60.0f, 0.0f, -30.0f}, -24.0f, audio::kGain, k110));
+                            {-60.0f, 0.0f, -30.0f}, -24.0f, audio::kGain, kLater));
   layout.add(
       audio::Float(kOutput, "Output Level", {-kMostGain, kMostGain, 0.0f}, 0.0f, audio::kGain));
   return layout;

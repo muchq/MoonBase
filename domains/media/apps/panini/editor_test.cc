@@ -11,6 +11,7 @@
 #include <numbers>
 #include <random>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -295,39 +296,51 @@ TEST_F(SceneTest, MidAndSideEachHaveALine) {
   EXPECT_NEAR(scene.CurveDb(StereoPart::kSide, 400.0f), 0.0f, 0.2f);
 }
 
-TEST_F(SceneTest, TheNamesOfTheLinesAreBesideThemAndApart) {
-  // The rows with a name on them, right of the plot, from the first.
-  const auto rows = [&] {
+TEST_F(SceneTest, EachLineIsNamedBesideItsEnd) {
+  // A name is over a piece of its line: how much of the darkest row there is dark, from the
+  // highest name to the lowest.
+  const auto names = [&] {
     const auto picture = Picture(scene);
-    std::vector<int> found;
-    for (int y = 0; y < scene.getHeight(); ++y)
-      for (int x = juce::roundToInt(scene.X(20000.0f)) + 3; x < scene.getWidth(); ++x)
-        if (picture.getPixelAt(x, y).getBrightness() < 0.4f) {
-          found.push_back(y);
-          break;
-        }
+    const int left = juce::roundToInt(scene.X(20000.0f)) + 4;
+    std::vector<std::pair<int, int>> found;  // Where it is, and how dark.
+    for (int y = 0; y < scene.getHeight(); ++y) {
+      int dark = 0;
+      for (int x = left; x < scene.getWidth(); ++x)
+        dark += picture.getPixelAt(x, y).getBrightness() < 0.4f;
+      if (dark >= 18 && (found.empty() || y > found.back().first + 3)) found.push_back({y, dark});
+    }
     return found;
   };
-  EXPECT_TRUE(rows().empty());
-  // On one another, then far apart, then both off the top.
-  for (const auto& [mid, side] : {std::pair{0.0f, 0.0f}, {0.0f, -18.0f}, {18.0f, 18.0f}}) {
-    Set("low_mid_channel", 2.0f);
-    Set("high_channel", 1.0f);
+  EXPECT_TRUE(names().empty());
+  Set("low_mid_channel", 2.0f);
+  Set("low_mid_freq", 14000.0f);  // Clear of the names.
+  Set("high_channel", 1.0f);
+  Set("high_freq", 3000.0f);
+  // Together, apart either way up, and off the top and the bottom either way up.
+  for (const auto& [mid, side, others] : {std::tuple{0.0f, 0.0f, 0.0f},
+                                          {0.0f, -18.0f, 0.0f},
+                                          {0.0f, 18.0f, 0.0f},
+                                          {18.0f, 9.0f, 18.0f},
+                                          {9.0f, 18.0f, 18.0f},
+                                          {-9.0f, -18.0f, -18.0f},
+                                          {-18.0f, -9.0f, -18.0f}}) {
     Set("high_gain", mid);
-    Set("high_freq", 3000.0f);
     Set("low_mid_gain", side);
-    Set("low_mid_freq", 20000.0f);
-    const auto found = rows();
-    ASSERT_FALSE(found.empty());
-    int gaps = 0;
-    for (size_t i = 1; i < found.size(); ++i) gaps += found[i] > found[i - 1] + 1;
-    EXPECT_EQ(gaps, 1) << mid << " " << side;
-    EXPECT_GE(found.front(), 1);
-    EXPECT_LT(found.back(), scene.getHeight() - 32);
-    if (side != mid) {
-      EXPECT_NEAR(found.back(), scene.Y(scene.CurveDb(StereoPart::kSide, 20000.0f)), 8.0f);
-      EXPECT_NEAR(found.front(), scene.Y(scene.CurveDb(StereoPart::kMid, 20000.0f)), 8.0f);
-    }
+    Set("high_mid_freq", 14000.0f);
+    Set("high_mid_width", 4.0f);
+    Set("high_mid_gain", others);
+    const auto found = names();
+    ASSERT_EQ(found.size(), 2u) << mid << " " << side;
+    EXPECT_GE(found[1].first - found[0].first, 16);
+    EXPECT_GE(found[0].first, 16);
+    EXPECT_LT(found[1].first, scene.getHeight() - 32);
+    // The side's has gaps in it.
+    const bool side_first = found[0].second < found[1].second;
+    EXPECT_EQ(side_first, side > mid) << mid << " " << side;
+    if (others == 0.0f && side != mid)
+      for (const auto& [part, name] : {std::pair{StereoPart::kMid, found[side_first ? 1 : 0]},
+                                       {StereoPart::kSide, found[side_first ? 0 : 1]}})
+        EXPECT_NEAR(name.first, scene.Y(scene.CurveDb(part, 20000.0f)), 10.0f);
   }
 }
 
@@ -400,6 +413,9 @@ TEST_F(SceneTest, AMonoTrackHasNoSides) {
     EXPECT_NEAR(scene.CurveDb(StereoPart::kMid, 400.0f), 0.0f, 0.3f);
     EXPECT_NEAR(scene.CurveDb(StereoPart::kMid, 2500.0f), 6.0f, 0.1f);
     EXPECT_EQ(lit() > 20, !mono);
+    AsMouse().mouseMove(Mouse(scene, scene.At(1)));
+    EXPECT_TRUE(Find<juce::Label>("hint").getText().startsWith(
+        mono ? "Low Mid (Side, silent in mono) 400" : "Low Mid (Side) 400"));
   }
 }
 
