@@ -59,6 +59,8 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, Meter& meter,
       feedback_(AddHandle(*state.getParameter(id::kFeedback),
                           [](float start, float up) { return start + up / kHop; })),
       ping_pong_(*state.getParameter(id::kPingPong), [this](float) { repaint(); }),
+      low_cut_(*state.getParameter(id::kLowCut), [this](float) { repaint(); }),
+      high_cut_(*state.getParameter(id::kHighCut), [this](float) { repaint(); }),
       song_(meter.song()) {
   setComponentID("scene");
   setTitle("A square for each repeat, where it lands, and a stone that hops between them");

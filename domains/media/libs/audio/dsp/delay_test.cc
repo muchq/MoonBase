@@ -377,6 +377,34 @@ TEST(DelayTest, TheTailIsAsLongAsTheRepeatsAreHeard) {
   EXPECT_EQ(Delay::Tail({.time_s = 4.0f, .feedback = 0.9995f}), kForever);
 }
 
+TEST(DelayTest, TheTailHasRoomForTheCutsToRing) {
+  const auto left = [](const Sound& sound, const DelaySettings& settings) {
+    const auto tail = static_cast<size_t>(std::lround(Delay::Tail(settings) * kRate));
+    Sound out = sound;
+    out.resize(sound.size() + tail + kSecond);
+    out = Delayed(out, settings);
+    return Peak(Part(out, sound.size() + tail, kSecond));
+  };
+  for (float time : {0.001f, 0.1f})
+    for (float feedback : {0.0f, 0.7f})
+      for (const auto& [low, high] : {std::pair(0.0f, 200.0f),
+                                      {0.0f, 15000.0f},
+                                      {0.0f, 19990.0f},
+                                      {21.0f, 0.0f},
+                                      {500.0f, 0.0f},
+                                      {21.0f, 200.0f}}) {
+        const DelaySettings settings{.time_s = time,
+                                     .feedback = feedback,
+                                     .low_cut_hz = low,
+                                     .high_cut_hz = high,
+                                     .mix = 1.0f};
+        EXPECT_LT(left(Click(1), settings), 1e-4f) << time << " " << feedback << low << high;
+        // What is held piles up with feedback, so there is more to lose.
+        EXPECT_LT(left(Sound(kSecond / 4, 1.0f), settings), 4e-4f)
+            << time << " " << feedback << low << high;
+      }
+}
+
 TEST(DelayTest, NothingBrokenStaysInTheLine) {
   constexpr float kInfinity = std::numeric_limits<float>::infinity();
   Sound sound = Noise(kSecond, 0.5f);

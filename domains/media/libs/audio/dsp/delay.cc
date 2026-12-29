@@ -44,7 +44,16 @@ double Delay::Tail(const DelaySettings& settings) {
   constexpr double kForever = std::numeric_limits<double>::infinity();
   if (settings.feedback >= 1.0f) return kForever;
   const double drop_db = -20.0 * std::log10(std::max(settings.feedback, 1e-5f));
-  const double seconds = settings.time_s * (1.0 + std::floor(kTailDb / drop_db));
+  const double repeats = 1.0 + std::floor(kTailDb / drop_db);
+  // A cut falls by e in this long. The high one also holds each repeat up by as much.
+  const auto falls = [](float hz) {
+    return hz > 0.0f ? std::numbers::sqrt2 / (2.0 * std::numbers::pi * hz) : 0.0;
+  };
+  const double low = falls(settings.low_cut_hz), high = falls(settings.high_cut_hz);
+  const double rings = kTailDb / 20.0 * std::numbers::ln10 * (low + high);
+  // Near the top of what the sample rate can hold, a cut rings for longer than its pitch says.
+  const double spare = settings.high_cut_hz > 0.0f ? 0.001 : 0.0;
+  const double seconds = repeats * (settings.time_s + high) + rings + spare;
   // Hosts count it in samples, which an int can't hold much more of.
   return seconds <= 3600.0 ? seconds : kForever;
 }

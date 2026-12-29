@@ -277,13 +277,13 @@ TEST_F(SceneTest, AFrameWithNoBlockIsNotSilence) {
 }
 
 TEST_F(SceneTest, EveryControlOfThePictureRedrawsIt) {
-  for (const char* id : {"note", "feedback", "ping_pong", "time"}) {
+  for (const char* id : {"note", "feedback", "ping_pong", "low_cut", "high_cut", "time"}) {
     if (juce::String(id) == "time") Set("note", 0.0f);
     const auto before = Picture(scene);
     const auto repaints = std::make_shared<audio::testing::RepaintRecorder::Areas>();
     scene.setCachedComponentImage(
         new audio::testing::RepaintRecorder(scene.getLocalBounds(), repaints));
-    Parameter(id).setValueNotifyingHost(Parameter(id).getValue() > 0.7f ? 0.3f : 0.9f);
+    Parameter(id).setValueNotifyingHost(Parameter(id).getValue() > 0.7f ? 0.0f : 0.9f);
     EXPECT_FALSE(repaints->isEmpty()) << id;
     scene.setCachedComponentImage(nullptr);
     EXPECT_FALSE(Same(before, Picture(scene))) << id;

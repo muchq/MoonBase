@@ -85,7 +85,7 @@ class Scene final : public audio::Draggable, private juce::Timer {
   audio::look::Backdrop& backdrop_;
   const juce::SharedResourcePointer<Box> box_;
   Handle &note_, &time_, &feedback_;
-  juce::ParameterAttachment ping_pong_;
+  juce::ParameterAttachment ping_pong_, low_cut_, high_cut_;
 
   audio::Song song_;
   int frame_ = 0;
