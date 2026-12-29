@@ -62,7 +62,6 @@ class Scene final : public audio::Draggable, private juce::Timer {
   // The words underneath.
   juce::String Every() const;
   juce::String Fades() const;
-  static juce::Font Letters() { return audio::look::Type(); }
 
  private:
   static constexpr int kFramesPerSecond = 30;

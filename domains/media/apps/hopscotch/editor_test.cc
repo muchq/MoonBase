@@ -128,7 +128,7 @@ TEST_F(SceneTest, DustBlowsAcrossWithTheSound) {
 }
 
 TEST_F(SceneTest, PingPongHasRoomForItsName) {
-  EXPECT_LE(juce::GlyphArrangement::getStringWidth(Scene::Letters(), "Ping-Pong"),
+  EXPECT_LE(juce::GlyphArrangement::getStringWidth(audio::look::Type(), "Ping-Pong"),
             static_cast<float>(Find("ping_pong").getWidth()));
 }
 
@@ -185,6 +185,21 @@ TEST_F(SceneTest, WithASongToKeepToItStepsThroughTheNotes) {
   Drag(First(), {-2000.0f, 0.0f});
   EXPECT_EQ(Reads("note"), "1/32 triplet") << "And never lets go of the song";
   EXPECT_EQ(Value("time"), time);
+}
+
+// Slowly enough, a long note is halved to where a shorter one is.
+TEST_F(SceneTest, WhereTwoNotesMeetItKeepsTheOneItHas) {
+  host.Play(50.0, 0.0);
+  Play(1, 0.0f);
+  for (const char* note : {"1 bar", "1/2"}) {
+    auto& choice = dynamic_cast<juce::AudioParameterChoice&>(Parameter("note"));
+    Set("note", static_cast<float>(choice.choices.indexOf(note)));
+    Drag(First(), {1.0f, 0.0f});
+    EXPECT_EQ(Reads("note"), note);
+  }
+  Set("note", 12.0f);
+  Drag(First(), {scene.Across(2.4f) - First().x, 0.0f});
+  EXPECT_EQ(Reads("note"), "1/2") << "The one that isn't halved";
 }
 
 TEST_F(SceneTest, DraggingTheStoneSetsTheFeedbackWithTheMouse) {
@@ -288,6 +303,8 @@ TEST_F(SceneTest, ItSaysHowLongTheRepeatsTake) {
   EXPECT_EQ(scene.Fades(), "Fades in 4.5 min");
   Set("feedback", 1.0f);
   EXPECT_EQ(scene.Fades(), "Never fades");
+  Set("time", 0.9996f);
+  EXPECT_EQ(scene.Every(), "A hop every " + Reads("time"));
 }
 
 TEST_F(SceneTest, ASongLeavesTimeUnused) {

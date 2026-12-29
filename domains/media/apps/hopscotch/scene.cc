@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "domains/media/libs/audio/dsp/delay.h"
+#include "domains/media/libs/audio/plugin/parameters.h"
 #include "domains/media/libs/audio/ui/look.h"
 
 namespace hopscotch {
@@ -105,7 +106,7 @@ std::vector<Scene::Square> Scene::Squares() const {
     const float seconds = settings.time_s * static_cast<float>(i);
     if (seconds > Delay::kLongest * 1.0001f) break;
     const float room = Across(seconds + settings.time_s) - Across(seconds);
-    // As the ear has it, half as loud is a tenth of the level.
+    // Gentler than the level, so that the quiet ones can still be seen.
     const float size = std::min(kSquare * std::pow(level, 0.4f), 0.92f * room);
     if (i > 1 && size < kSmallest) break;
     const float side = settings.ping_pong ? (i % 2 == 1 ? -kApart : kApart) : 0.0f;
@@ -121,8 +122,8 @@ juce::Rectangle<float> Scene::Stone() const {
   const auto settings = Settings();
   const float to = std::min(2.0f * settings.time_s, Delay::kLongest);
   return juce::Rectangle<float>(2.75f * kGrid, 2.75f * kGrid)
-      .withCentre({(Across(settings.time_s) + std::max(Across(to), Across(settings.time_s))) / 2.0f,
-                   Ground() - kHop * settings.feedback});
+      .withCentre(
+          {(Across(settings.time_s) + Across(to)) / 2.0f, Ground() - kHop * settings.feedback});
 }
 
 float Scene::Loudness(float seconds, float gain) const {
@@ -132,12 +133,13 @@ float Scene::Loudness(float seconds, float gain) const {
   return std::clamp(1.0f - db / kFloorDb, 0.0f, 1.0f);
 }
 
-// The nearest to where the mouse is. Never "Off", which has no place.
+// The nearest to where the mouse is. Never "Off", which has no place. Where notes meet, it is
+// the one it was, or else the shortest, which isn't halved.
 float Scene::Note(float start, float right) const {
   const auto place = [&](size_t i) { return Across(Delay::SecondsOf(kNotes[i], song_)); };
-  const float to = place(static_cast<size_t>(juce::roundToInt(start)) - 1) + right;
-  size_t nearest = 0;
-  for (size_t i = 1; i < kNotes.size(); ++i)
+  size_t nearest = static_cast<size_t>(juce::roundToInt(start)) - 1;
+  const float to = place(nearest) + right;
+  for (size_t i = kNotes.size(); i-- > 0;)
     if (std::abs(place(i) - to) < std::abs(place(nearest) - to)) nearest = i;
   return static_cast<float>(nearest + 1);
 }
@@ -149,11 +151,7 @@ audio::Draggable::Handle* Scene::Under(juce::Point<float> at) {
 }
 
 juce::String Scene::Every() const {
-  const float seconds = Settings().time_s;
-  return "A hop every " + (seconds < 0.00995f ? juce::String(seconds * 1000.0f, 1) + " ms"
-                           : seconds < 1.0f
-                               ? juce::String(juce::roundToInt(seconds * 1000.0f)) + " ms"
-                               : juce::String(seconds, 2) + " s");
+  return "A hop every " + audio::kQuickSeconds.format(Settings().time_s, 0);
 }
 
 juce::String Scene::Fades() const {
