@@ -1,28 +1,28 @@
-# Galah
+# Panini
 
-A four-band equalizer. The curve is a wire across the outback, and each band is a bird
-on it. Drag a bird, and the wire goes with it.
+A four-band equalizer. The curve is melted cheese between the halves of a panini, and each
+band is a filling sitting on it. Drag a filling, and the cheese goes with it.
 
 ![A cut, a dip, a bump and a shelf, with the spectrum behind](docs/working.png)
-![About: click it to send them up](docs/about.png)
+![About: click it to pull it apart](docs/about.png)
 
-**On a Mac:** [download Galah 1.0.0](https://github.com/muchq/MoonBase/releases/tag/galah-v1.0.0)
+**On a Mac:** [download Panini 1.0.0](https://github.com/muchq/MoonBase/releases/tag/panini-v1.0.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
 To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
-`VST3/Galah.vst3` and `Components/Galah.component`, then restart your DAW. Your presets stay.
+`VST3/Panini.vst3` and `Components/Panini.component`, then restart your DAW. Your presets stay.
 
 To build it instead:
 
 ```sh
-bazel test //domains/media/apps/galah/...
-bazel build --remote_download_outputs=toplevel //domains/media/apps/galah:Galah_vst3    # Linux
-bazel build --remote_download_outputs=toplevel //domains/media/apps/galah:Galah_macos   # both macOS bundles
+bazel test //domains/media/apps/panini/...
+bazel build --remote_download_outputs=toplevel //domains/media/apps/panini:Panini_vst3    # Linux
+bazel build --remote_download_outputs=toplevel //domains/media/apps/panini:Panini_macos   # both macOS bundles
 ```
 
 [Moono's README](../moono/README.md) says how to install a bundle and what the presets
-do. Galah's are in a folder of the same kind, named `Galah`.
+do. Panini's are in a folder of the same kind, named `Panini`.
 
 ## Sound
 
@@ -45,29 +45,28 @@ textbook curve. These are fitted to it instead. The worst they are out, up to 20
 | | 44.1 kHz | 48 kHz | 96 kHz |
 |---|---|---|---|
 | Bands up to 5 kHz | 1.1 dB | 1.1 dB | 0.1 dB |
-| Bands up to 20 kHz | 2.7 dB | 2.0 dB | 0.2 dB |
+| Bands up to 20 kHz | 3.2 dB | 2.0 dB | 0.2 dB |
 
 That is down to −24 dB, and leaves out low cuts above 16 kHz, which have little left to hear.
 
 ## The window
 
-- **The wire is what the filters do** at the sample rate you are at, not the textbook's
+- **The cheese is what the filters do** at the sample rate you are at, not the textbook's
   curve. A test plays a click through the plug-in and compares them.
-- **Drag a bird** to move its band. For a cut, up and down bends the corner. **Scroll** over
-  it for the width, and **double-click** to put it back.
+- **Drag a filling** to move its band. For a cut, up and down bends the corner. **Scroll**
+  over it for the width, and **double-click** to put it back.
 - **Click the number under a knob** to type one, such as `2.5k` or `-3`.
-- **A wide band has a fat bird,** and one that is off has a sleeping one. A bird sings when
-  there is something to hear at its frequency.
-- **The hills are the spectrum** of what comes out, from both sides together. They fall by
+- **A wide band has a fat filling,** and one that is off has a sleeping one. A filling sings
+  when there is something to hear at its frequency.
+- **The flames are the spectrum** of what comes out, from both sides together. They fall by
   30 dB a second. Pink noise is flat, except below about 150 Hz, where they rise to the left.
-- The kookaburra is Low, the galah Low Mid, the rainbow lorikeet High Mid and the
-  fairy-wren High.
+- The mozzarella is Low, the tomato Low Mid, the basil High Mid and the olive High.
 
-The output level isn't in the wire, only in the hills.
+The output level isn't in the cheese, only in the flames.
 
 ## Code
 
-`scene.h` is the picture and `bird.h` the birds. The sound is
-[`equalizer.h`](../../libs/audio/dsp/equalizer.h) and the hills are
+`scene.h` is the picture and `food.h` the fillings. The sound is
+[`equalizer.h`](../../libs/audio/dsp/equalizer.h) and the flames are
 [`spectrum.h`](../../libs/audio/dsp/spectrum.h), both without any JUCE. The rest is from
 [`libs/audio`](../../libs/audio/README.md) too.

@@ -1,17 +1,17 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include "domains/media/apps/galah/editor.h"
-#include "domains/media/apps/galah/parameters.h"
+#include "domains/media/apps/panini/editor.h"
+#include "domains/media/apps/panini/parameters.h"
 #include "domains/media/libs/audio/dsp/equalizer.h"
 #include "domains/media/libs/audio/dsp/spectrum.h"
 #include "domains/media/libs/audio/plugin/effect.h"
 
-namespace galah {
+namespace panini {
 namespace {
 
 class Processor final : public audio::Effect {
  public:
-  Processor() : Effect("Galah", CreateParameters(), FactorySounds()) {}
+  Processor() : Effect("Panini", CreateParameters(), FactorySounds()) {}
 
   double getTailLengthSeconds() const override {
     const double rate = getSampleRate();
@@ -40,6 +40,6 @@ class Processor final : public audio::Effect {
 };
 
 }  // namespace
-}  // namespace galah
+}  // namespace panini
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new galah::Processor; }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new panini::Processor; }

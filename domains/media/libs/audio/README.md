@@ -50,7 +50,7 @@ and [Trucks](../../apps/trucks/README.md) share.
 
 ## Making an effect
 
-[Quokka](../../apps/quokka/README.md) and [Galah](../../apps/galah/README.md) are two. Each
+[Quokka](../../apps/quokka/README.md) and [Panini](../../apps/panini/README.md) are two. Each
 has the same parts but the third, derives its processor from `Effect`, and is built by
 `effect_plugin` from `effect.bzl`. Its checks ask that a bypass is as late as the host is told,
 and that no input, however broken, leaves anything infinite.

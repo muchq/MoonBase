@@ -2,12 +2,12 @@ load("@rules_cc//cc:defs.bzl", "cc_test")
 load("//domains/media/libs/audio:effect.bzl", "effect_plugin")
 
 effect_plugin(
-    name = "Galah",
+    name = "Panini",
     srcs = [
-        "bird.cc",
-        "bird.h",
         "editor.cc",
         "editor.h",
+        "food.cc",
+        "food.h",
         "parameters.cc",
         "poster.cc",
         "poster.h",
@@ -18,7 +18,7 @@ effect_plugin(
         "parameters.h",
         "scene.h",
     ],
-    plugin_code = "Glah",
+    plugin_code = "Pani",
     version = "1.0.0",
     deps = [
         "//domains/media/libs/audio/dsp",
@@ -36,7 +36,7 @@ cc_test(
     env = {"HOME": "/nonexistent"},
     linkstatic = True,
     deps = [
-        ":Galah_processor",
+        ":Panini_processor",
         "//domains/media/libs/audio/testing:plugin",
         "@googletest//:gtest_main",
     ],

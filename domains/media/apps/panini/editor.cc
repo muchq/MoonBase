@@ -1,53 +1,52 @@
-#include "domains/media/apps/galah/editor.h"
+#include "domains/media/apps/panini/editor.h"
 
 #include <cmath>
 #include <memory>
 #include <utility>
 #include <vector>
 
-#include "domains/media/apps/galah/bird.h"
-#include "domains/media/apps/galah/parameters.h"
-#include "domains/media/apps/galah/poster.h"
-#include "domains/media/apps/galah/scene.h"
+#include "domains/media/apps/panini/food.h"
+#include "domains/media/apps/panini/parameters.h"
+#include "domains/media/apps/panini/poster.h"
+#include "domains/media/apps/panini/scene.h"
 #include "domains/media/libs/audio/ui/editor.h"
 
-namespace galah {
+namespace panini {
 namespace {
 
 using audio::look::kGrid;
 using audio::look::Theme;
 
-// The end of a hot day, a long way inland.
-const Theme kDusk = [] {
+// A small kitchen with green tiles.
+const Theme kTrattoria = [] {
   Theme theme = audio::look::kDay;
-  theme.ink = juce::Colour(0xff2a1626);
-  theme.muted = juce::Colour(0xff634353);
-  theme.track = juce::Colour(0xffe3c6bd);
-  theme.blue = juce::Colour(0xffb32a58);
-  theme.menu = juce::Colour(0xfffdf1e8);
-  theme.panel = juce::Colour(0x99fff1e6);
-  theme.card = juce::Colour(0xc8fff6ef);
-  theme.well = juce::Colour(0x4de0b4a4);
-  theme.key_down = juce::Colour(0xb3f8cfd6);
-  theme.knob = juce::Colour(0xfff7e2d4);
+  theme.ink = juce::Colour(0xff2b1a12);
+  theme.muted = juce::Colour(0xff5d4a3c);
+  theme.track = juce::Colour(0xffddceb4);
+  theme.blue = juce::Colour(0xffb5301c);
+  theme.menu = juce::Colour(0xfffbf5e6);
+  theme.panel = juce::Colour(0x99fdf6e6);
+  theme.card = juce::Colour(0xc8fffaee);
+  theme.well = juce::Colour(0x4dcdbf98);
+  theme.key_down = juce::Colour(0xb3f7d3c4);
+  theme.knob = juce::Colour(0xfff3e6cc);
   return theme;
 }();
 
 struct Art {
   // Upright, so its right edge is the top of the sky.
-  audio::look::Backdrop backdrop{kDusk, [] {
-                                   juce::Image dusk(juce::Image::RGB, 180, 320, true);
-                                   juce::Graphics g(dusk);
-                                   juce::ColourGradient light(juce::Colour(0xff8f8fd0), 180.0f,
-                                                              0.0f, juce::Colour(0xffd9825a), 0.0f,
+  audio::look::Backdrop backdrop{kTrattoria, [] {
+                                   juce::Image tiles(juce::Image::RGB, 180, 320, true);
+                                   juce::Graphics g(tiles);
+                                   juce::ColourGradient light(juce::Colour(0xff86bda6), 180.0f,
+                                                              0.0f, juce::Colour(0xffcf8d55), 0.0f,
                                                               0.0f, false);
-                                   light.addColour(0.22, juce::Colour(0xffd3a5d3));
-                                   light.addColour(0.42, juce::Colour(0xfff6b7b4));
-                                   light.addColour(0.62, juce::Colour(0xffffd19c));
-                                   light.addColour(0.70, juce::Colour(0xffffdf9f));
+                                   light.addColour(0.35, juce::Colour(0xffc3dcc0));
+                                   light.addColour(0.6, juce::Colour(0xfff6ecc9));
+                                   light.addColour(0.8, juce::Colour(0xfff3d49a));
                                    g.setGradientFill(light);
                                    g.fillAll();
-                                   return dusk;
+                                   return tiles;
                                  }};
 };
 // Here first, for the base below to draw with.
@@ -55,54 +54,32 @@ struct HoldsArt {
   const juce::SharedResourcePointer<Art> art_;
 };
 
-// A galah on a wire.
-audio::Sketch OnAWire() {
+// Toasted, with what is in it showing and some of the cheese getting out.
+audio::Sketch Sandwich() {
   return [](juce::Graphics& g, juce::Rectangle<int> area) {
     const auto box = area.toFloat();
-    juce::Path bird;
-    bird.setUsingNonZeroWinding(true);
-    const auto at = [&](float x, float y) { return box.getRelativePoint(x, y); };
-    const auto blob = [&](float x, float y, float wide, float high, float turn) {
-      juce::Path path;
-      path.addEllipse(-wide / 2.0f, -high / 2.0f, wide, high);
-      path.applyTransform(juce::AffineTransform::rotation(turn)
-                              .translated(x, y)
-                              .scaled(box.getWidth(), box.getHeight())
-                              .translated(box.getPosition()));
-      bird.addPath(path);
+    const auto part = [&](float x, float y, float wide, float high) {
+      return box.getProportion(juce::Rectangle<float>(x, y, wide, high));
     };
-    blob(0.47f, 0.52f, 0.42f, 0.58f, 0.45f);
-    blob(0.61f, 0.25f, 0.34f, 0.31f, 0.0f);
-    juce::Path parts;
-    parts.startNewSubPath(at(0.42f, 0.56f));  // Its tail.
-    parts.lineTo(at(0.06f, 0.96f));
-    parts.lineTo(at(0.2f, 0.99f));
-    parts.lineTo(at(0.54f, 0.72f));
-    parts.closeSubPath();
-    parts.startNewSubPath(at(0.47f, 0.22f));  // Its crest.
-    parts.quadraticTo(at(0.4f, 0.06f), at(0.5f, 0.0f));
-    parts.quadraticTo(at(0.55f, 0.08f), at(0.72f, 0.13f));
-    parts.closeSubPath();
-    parts.startNewSubPath(at(0.72f, 0.17f));  // Its beak.
-    parts.quadraticTo(at(0.96f, 0.16f), at(0.9f, 0.4f));
-    parts.quadraticTo(at(0.84f, 0.32f), at(0.72f, 0.34f));
-    parts.closeSubPath();
-    parts.addRectangle(juce::Rectangle<float>(at(0.0f, 0.79f), at(1.0f, 0.86f)));
-    bird.addPath(parts);
-    // Its eye is a hole.
-    g.saveState();
-    juce::Path eye;
-    eye.addRectangle(box);
-    eye.addEllipse(juce::Rectangle(0.09f, 0.09f).withCentre({0.66f, 0.22f}) * box.getWidth() +
-                   box.getPosition());
-    eye.setUsingNonZeroWinding(false);
-    g.reduceClipRegion(eye);
-    g.fillPath(bird);
-    g.restoreState();
+    const float side = box.getWidth();
+    juce::Path panini;
+    panini.addRoundedRectangle(part(0.03f, 0.16f, 0.94f, 0.66f), 0.2f * side);
+    panini.addRoundedRectangle(part(0.6f, 0.5f, 0.13f, 0.47f), 0.065f * side);
+    juce::Path gaps;
+    gaps.addRectangle(box);
+    for (const auto& gap : {part(0.11f, 0.45f, 0.78f, 0.05f), part(0.11f, 0.58f, 0.46f, 0.05f)})
+      gaps.addRoundedRectangle(gap, 0.02f * side);
+    for (float x : {0.24f, 0.46f, 0.68f})
+      gaps.addLineSegment({box.getRelativePoint(x, 0.37f), box.getRelativePoint(x + 0.09f, 0.23f)},
+                          0.055f * side);
+    gaps.setUsingNonZeroWinding(false);
+    const juce::Graphics::ScopedSaveState saved(g);
+    g.reduceClipRegion(gaps);
+    g.fillPath(panini);
   };
 }
 
-// As it is on the wire: a bump, a step, or a slope down to the ground.
+// As it is in the picture: a bump, a step, or a slope down to the ground.
 audio::Sketch Bend(bool low, size_t kind) {
   const auto level = [kind](float x) {  // Up to 1, for x from the end that bends.
     if (kind == 0) return 0.25f + 0.75f * std::exp(-30.0f * (x - 0.4f) * (x - 0.4f));
@@ -134,10 +111,10 @@ class Editor final : private HoldsArt, public audio::Editor {
             .presets = presets,
             .backdrop = art_->backdrop,
             .window_height = 38 * kGrid,
-            .invitation = "Drag a bird to shape the sound, or click a number to type one",
+            .invitation = "Drag one to shape the sound, or click a number to type one",
             .sources = {},
             .routes = {},
-            .mark = OnAWire(),
+            .mark = Sandwich(),
             .poster = AboutPoster(),
         }),
         scene_(state, recent, art_->backdrop) {
@@ -182,4 +159,4 @@ std::unique_ptr<juce::AudioProcessorEditor> CreateEditor(juce::AudioProcessorVal
   return std::make_unique<Editor>(state, presets, recent);
 }
 
-}  // namespace galah
+}  // namespace panini

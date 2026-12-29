@@ -1,5 +1,5 @@
-#ifndef DOMAINS_MEDIA_APPS_GALAH_PARAMETERS_H
-#define DOMAINS_MEDIA_APPS_GALAH_PARAMETERS_H
+#ifndef DOMAINS_MEDIA_APPS_PANINI_PARAMETERS_H
+#define DOMAINS_MEDIA_APPS_PANINI_PARAMETERS_H
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -9,7 +9,7 @@
 #include "domains/media/libs/audio/dsp/equalizer.h"
 #include "domains/media/libs/audio/presets/presets.h"
 
-namespace galah {
+namespace panini {
 
 // Never change one: projects and presets are saved by them.
 struct BandIds {
@@ -67,6 +67,6 @@ class SettingsReader {
   const juce::AudioParameterFloat& output_;
 };
 
-}  // namespace galah
+}  // namespace panini
 
 #endif

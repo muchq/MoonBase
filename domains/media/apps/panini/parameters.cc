@@ -1,8 +1,8 @@
-#include "domains/media/apps/galah/parameters.h"
+#include "domains/media/apps/panini/parameters.h"
 
 #include "domains/media/libs/audio/plugin/parameters.h"
 
-namespace galah {
+namespace panini {
 namespace {
 
 constexpr float kMostGain = 18.0f;
@@ -124,4 +124,4 @@ audio::EqualizerSettings SettingsReader::Read() const {
   return settings;
 }
 
-}  // namespace galah
+}  // namespace panini

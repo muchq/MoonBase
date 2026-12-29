@@ -13,11 +13,11 @@
 #include <utility>
 #include <vector>
 
-#include "domains/media/apps/galah/scene.h"
+#include "domains/media/apps/panini/scene.h"
 #include "domains/media/libs/audio/ui/brand.h"
 #include "domains/media/libs/audio/ui/editor.h"
 
-namespace galah {
+namespace panini {
 namespace {
 
 constexpr int kRate = 48000;
@@ -55,8 +55,8 @@ class SceneTest : public audio::testing::EditorTest {
     return sound;
   }
 
-  juce::Point<float> Bird(size_t band) const {
-    return scene.Feet(band).translated(0.0f, -Scene::kBird / 2.0f);
+  juce::Point<float> Food(size_t band) const {
+    return scene.Foot(band).translated(0.0f, -Scene::kFood / 2.0f);
   }
   juce::MouseEvent Moved(juce::Point<float> from, juce::Point<float> by) {
     const auto now = juce::Time::getCurrentTime();
@@ -85,7 +85,7 @@ class SceneTest : public audio::testing::EditorTest {
     AsMouse().mouseWheelMove(Mouse(scene, at), {0.0f, up, false, true, false});
   }
   juce::Component& AsMouse() { return scene; }
-  // So that every bird is where it has room.
+  // That far down the picture.
   float Down(float db) const { return scene.Y(-db) - scene.Y(0.0f); }
 
   void Save(const juce::String& name) {
@@ -98,8 +98,8 @@ class SceneTest : public audio::testing::EditorTest {
   Scene& scene = Find<Scene>("scene");
 };
 
-// What comes out after a click, beside where the wire is drawn.
-TEST_F(SceneTest, TheWireIsWhatTheFiltersDo) {
+// What comes out after a click, beside where the cheese is drawn.
+TEST_F(SceneTest, TheCheeseIsWhatTheFiltersDo) {
   for (float rate : {44100.0f, 48000.0f, 96000.0f}) {
     plugin->prepareToPlay(rate, 1600);
     plugin->setRateAndBufferSizeDetails(rate, 1600);
@@ -123,20 +123,20 @@ TEST_F(SceneTest, TheWireIsWhatTheFiltersDo) {
           sum += static_cast<double>(click[i]) *
                  std::polar(1.0, -2.0 * std::numbers::pi * hz * static_cast<double>(i) / rate);
         const auto db = static_cast<float>(20.0 * std::log10(std::abs(sum)));
-        if (db > -60.0f) EXPECT_NEAR(scene.WireDb(hz), db, 0.05f) << hz << " at " << rate;
+        if (db > -60.0f) EXPECT_NEAR(scene.CheeseDb(hz), db, 0.05f) << hz << " at " << rate;
       }
     }
   }
 }
 
-TEST_F(SceneTest, TheBirdsStandOnTheWire) {
+TEST_F(SceneTest, TheFoodSitsOnTheCheese) {
   Set("low_mid_gain", 6.0f);
   Set("high_mid_gain", -9.0f);
   Set("high_gain", 5.0f);
   for (size_t i = 0; i < kBands.size(); ++i) {
     const float hz = Value(kBands[i].freq);
-    EXPECT_NEAR(scene.Feet(i).x, scene.X(hz), 0.01f);
-    EXPECT_NEAR(scene.Feet(i).y, scene.Y(scene.WireDb(hz)), 0.01f);
+    EXPECT_NEAR(scene.Foot(i).x, scene.X(hz), 0.01f);
+    EXPECT_NEAR(scene.Foot(i).y, scene.Y(scene.CheeseDb(hz)), 0.01f);
     EXPECT_NEAR(scene.Hz(scene.X(hz)), hz, 0.01f * hz);
   }
   // And stay in the picture, wherever it goes.
@@ -144,28 +144,28 @@ TEST_F(SceneTest, TheBirdsStandOnTheWire) {
     Set(ids.freq, 20000.0f);
     Set(ids.gain, 18.0f);
   }
-  EXPECT_GE(scene.Feet(1).y, Scene::kBird);
-  EXPECT_LE(scene.Feet(1).x, static_cast<float>(scene.getWidth()));
+  EXPECT_GE(scene.Foot(1).y, Scene::kFood);
+  EXPECT_LE(scene.Foot(1).x, static_cast<float>(scene.getWidth()));
   for (const auto& ids : kBands) {
     Set(ids.freq, 20.0f);
     Set(ids.gain, -18.0f);
   }
-  EXPECT_LE(scene.Feet(1).y, static_cast<float>(scene.getHeight()));
-  EXPECT_GE(scene.Feet(1).x, 0.0f);
+  EXPECT_LE(scene.Foot(1).y, static_cast<float>(scene.getHeight()));
+  EXPECT_GE(scene.Foot(1).x, 0.0f);
 }
 
-TEST_F(SceneTest, ABirdGoesWithTheMouse) {
+TEST_F(SceneTest, EachGoesWithTheMouse) {
   for (size_t i = 0; i < kBands.size(); ++i) {
     const auto& ids = kBands[i];
     const float hz = Value(ids.freq);
     const juce::Point<float> by(scene.X(1.5f * hz) - scene.X(hz), Down(5.0f));
-    const auto feet = scene.Feet(i);
-    Drag(Bird(i), by);
+    const auto feet = scene.Foot(i);
+    Drag(Food(i), by);
     EXPECT_NEAR(Value(ids.freq), 1.5f * hz, 0.02f * hz) << ids.name;
     // A shelf has only half its gain there.
     EXPECT_NEAR(Value(ids.gain), ids.shape == nullptr ? -5.0f : -10.0f, 0.1f) << ids.name;
-    EXPECT_LT(scene.Feet(i).getDistanceFrom(feet + by), 6.0f) << ids.name;
-    Drag(Bird(i), {-3000.0f, -3000.0f});
+    EXPECT_LT(scene.Foot(i).getDistanceFrom(feet + by), 6.0f) << ids.name;
+    Drag(Food(i), {-3000.0f, -3000.0f});
     EXPECT_EQ(Value(ids.freq), 20.0f);
     EXPECT_EQ(Value(ids.gain), 18.0f);
     Set(ids.freq, hz);
@@ -173,23 +173,23 @@ TEST_F(SceneTest, ABirdGoesWithTheMouse) {
   }
 }
 
-TEST_F(SceneTest, ACutsBirdBendsItsCorner) {
+TEST_F(SceneTest, DraggingACutBendsItsCorner) {
   Set("low_shape", 3.0f);
-  const float up = scene.WireDb(100.0f);
-  Drag(Bird(0), {0.0f, -Down(9.0f)});
-  EXPECT_NEAR(scene.WireDb(100.0f), up + 9.0f, 0.2f);
+  const float up = scene.CheeseDb(100.0f);
+  Drag(Food(0), {0.0f, -Down(9.0f)});
+  EXPECT_NEAR(scene.CheeseDb(100.0f), up + 9.0f, 0.2f);
   EXPECT_EQ(Value("low_gain"), 0.0f);
-  Drag(Bird(0), {0.0f, 3000.0f});
+  Drag(Food(0), {0.0f, 3000.0f});
   EXPECT_EQ(Value("low_width"), 4.0f);
 }
 
 TEST_F(SceneTest, ScrollingWidensItsBand) {
-  Scroll(Bird(1), 0.5f);
+  Scroll(Food(1), 0.5f);
   EXPECT_NEAR(Value("low_mid_width"), std::numbers::sqrt2_v<float>, 0.01f);
-  Scroll(Bird(1), -0.5f);
-  Scroll(Bird(1), -0.5f);
+  Scroll(Food(1), -0.5f);
+  Scroll(Food(1), -0.5f);
   EXPECT_NEAR(Value("low_mid_width"), 1.0f / std::numbers::sqrt2_v<float>, 0.01f);
-  for (int i = 0; i < 20; ++i) Scroll(Bird(1), -1.0f);
+  for (int i = 0; i < 20; ++i) Scroll(Food(1), -1.0f);
   EXPECT_NEAR(Value("low_mid_width"), 0.1f, 1e-4f);
   Scroll({scene.X(1000.0f), scene.Y(-20.0f)}, 1.0f);  // On nothing.
   EXPECT_EQ(Value("high_mid_width"), 1.0f);
@@ -200,7 +200,7 @@ TEST_F(SceneTest, ADoubleClickPutsItBack) {
   Set("high_mid_gain", 9.0f);
   Set("high_mid_width", 3.0f);
   Set("low_gain", 3.0f);
-  AsMouse().mouseDoubleClick(Mouse(scene, Bird(2)));
+  AsMouse().mouseDoubleClick(Mouse(scene, Food(2)));
   EXPECT_NEAR(Value("high_mid_freq"), 2500.0f, 1.0f);
   EXPECT_NEAR(Value("high_mid_gain"), 0.0f, 1e-4f);
   EXPECT_NEAR(Value("high_mid_width"), 1.0f, 1e-3f);
@@ -211,7 +211,7 @@ TEST_F(SceneTest, ADragIsOneGestureOfWhatItMoves) {
   const auto seen = [&](const char* id) {
     Recorder recorder;
     Parameter(id).addListener(&recorder);
-    Drag(Bird(0), {20.0f, 20.0f});
+    Drag(Food(0), {20.0f, 20.0f});
     Parameter(id).removeListener(&recorder);
     return recorder.log;
   };
@@ -227,14 +227,14 @@ TEST_F(SceneTest, ASecondFingerOrAHostLeavesADragWhole) {
   Recorder first, second;
   Parameter("low_mid_gain").addListener(&first);
   Parameter("high_mid_gain").addListener(&second);
-  const auto bird = Bird(1);
-  AsMouse().mouseDown(Mouse(scene, bird));
-  AsMouse().mouseDown(Mouse(scene, Bird(2)));
+  const auto food = Food(1);
+  AsMouse().mouseDown(Mouse(scene, food));
+  AsMouse().mouseDown(Mouse(scene, Food(2)));
   AsMouse().mouseDown(Mouse(scene, {1.0f, 1.0f}));  // On nothing.
-  AsMouse().mouseMove(Mouse(scene, Bird(2)));
+  AsMouse().mouseMove(Mouse(scene, Food(2)));
   AsMouse().mouseExit(Mouse(scene, {}));
-  Scroll(Bird(2), 1.0f);
-  AsMouse().mouseUp(Mouse(scene, bird));
+  Scroll(Food(2), 1.0f);
+  AsMouse().mouseUp(Mouse(scene, food));
   Parameter("low_mid_gain").removeListener(&first);
   Parameter("high_mid_gain").removeListener(&second);
   EXPECT_EQ(first.log, "()");
@@ -244,9 +244,9 @@ TEST_F(SceneTest, ASecondFingerOrAHostLeavesADragWhole) {
   Recorder gain, width;
   Parameter("low_gain").addListener(&gain);
   Parameter("low_width").addListener(&width);
-  AsMouse().mouseDown(Mouse(scene, Bird(0)));
+  AsMouse().mouseDown(Mouse(scene, Food(0)));
   Set("low_shape", 2.0f);
-  AsMouse().mouseUp(Mouse(scene, Bird(0)));
+  AsMouse().mouseUp(Mouse(scene, Food(0)));
   Parameter("low_gain").removeListener(&gain);
   Parameter("low_width").removeListener(&width);
   EXPECT_EQ(gain.log, "()");
@@ -256,33 +256,33 @@ TEST_F(SceneTest, ASecondFingerOrAHostLeavesADragWhole) {
 TEST_F(SceneTest, ClosingTheWindowEndsADrag) {
   Recorder recorder;
   Parameter("high_freq").addListener(&recorder);
-  AsMouse().mouseDown(Mouse(scene, Bird(3)));
+  AsMouse().mouseDown(Mouse(scene, Food(3)));
   Close();
   Parameter("high_freq").removeListener(&recorder);
   EXPECT_EQ(recorder.log, "()");
 }
 
-TEST_F(SceneTest, TheNearestBirdIsTheOneThatMoves) {
+TEST_F(SceneTest, TheNearestIsTheOneThatMoves) {
   Set("low_mid_freq", 1000.0f);
   Set("high_mid_freq", 1100.0f);
-  Drag(Bird(1).translated(-6.0f, 0.0f), {0.0f, Down(3.0f)});
+  Drag(Food(1).translated(-6.0f, 0.0f), {0.0f, Down(3.0f)});
   EXPECT_NEAR(Value("low_mid_gain"), -3.0f, 0.1f);
   EXPECT_EQ(Value("high_mid_gain"), 0.0f);
 }
 
 TEST_F(SceneTest, TheHintSaysWhatTheMouseIsOver) {
   auto& hint = Find<juce::Label>("hint");
-  EXPECT_TRUE(hint.getText().startsWith("Drag a bird")) << hint.getText();
-  AsMouse().mouseMove(Mouse(scene, Bird(1)));
+  EXPECT_TRUE(hint.getText().startsWith("Drag one")) << hint.getText();
+  AsMouse().mouseMove(Mouse(scene, Food(1)));
   EXPECT_TRUE(hint.getText().startsWith("Low Mid 400 Hz")) << hint.getText();
   EXPECT_TRUE(hint.getText().contains("0.00 dB")) << hint.getText();
   EXPECT_LE(juce::GlyphArrangement::getStringWidth(hint.getFont(), hint.getText()),
             static_cast<float>(hint.getWidth()));
   Set("low_shape", 2.0f);
-  AsMouse().mouseMove(Mouse(scene, Bird(0)));
+  AsMouse().mouseMove(Mouse(scene, Food(0)));
   EXPECT_FALSE(hint.getText().contains("dB")) << "A cut has no gain: " << hint.getText();
   AsMouse().mouseExit(Mouse(scene, {}));
-  EXPECT_TRUE(hint.getText().startsWith("Drag a bird"));
+  EXPECT_TRUE(hint.getText().startsWith("Drag one"));
   EXPECT_FALSE(AsMouse().hitTest(juce::roundToInt(scene.X(1000.0f)), 10));
 }
 
@@ -301,7 +301,7 @@ TEST_F(SceneTest, ACutHasNoUseForItsGain) {
   }
 }
 
-TEST_F(SceneTest, ABirdSingsWhenThereIsSomethingAtItsFrequency) {
+TEST_F(SceneTest, EachSingsWhenThereIsSomethingAtItsFrequency) {
   auto tone = Tone(2500.0f, 0.3f, 0.5f);
   Play(tone);
   EXPECT_GT(scene.Song(2), 0.9f);
@@ -314,29 +314,29 @@ TEST_F(SceneTest, ABirdSingsWhenThereIsSomethingAtItsFrequency) {
 }
 
 // After the filters, so a player sees what was done to it.
-TEST_F(SceneTest, TheHillsAreWhatComesOut) {
-  const auto hill = [&] {
+TEST_F(SceneTest, TheFlamesAreWhatComesOut) {
+  const auto flame = [&] {
     auto tone = Tone(2500.0f, 0.01f, 0.5f);
     Play(tone);
     return scene.Song(2);
   };
-  const float before = hill();
+  const float before = flame();
   Set("high_mid_gain", 12.0f);
-  EXPECT_NEAR(hill(), before + 12.0f / 30.0f, 0.05f);
+  EXPECT_NEAR(flame(), before + 12.0f / 30.0f, 0.05f);
 }
 
-TEST_F(SceneTest, ABirdThatIsOffLooksIt) {
-  const auto bird = [&] {
+TEST_F(SceneTest, OneThatIsOffLooksIt) {
+  const auto food = [&] {
     return Picture(scene).getClippedImage(
-        juce::Rectangle<float>(60.0f, 60.0f).withCentre(Bird(1)).toNearestInt());
+        juce::Rectangle<float>(60.0f, 60.0f).withCentre(Food(1)).toNearestInt());
   };
-  const auto awake = bird();
+  const auto awake = food();
   Set("low_mid_on", 0.0f);
-  EXPECT_FALSE(Same(awake, bird()));
+  EXPECT_FALSE(Same(awake, food()));
   Set("low_mid_on", 1.0f);
-  EXPECT_TRUE(Same(awake, bird()));
+  EXPECT_TRUE(Same(awake, food()));
   Set("low_mid_width", 3.0f);
-  EXPECT_FALSE(Same(awake, bird())) << "Nor is it any fatter";
+  EXPECT_FALSE(Same(awake, food())) << "Nor is it any fatter";
 }
 
 TEST_F(SceneTest, NothingIsDrawnAgainUntilSomethingMoves) {
@@ -365,17 +365,17 @@ TEST_F(SceneTest, ItRingsForAsLongAsItSays) {
   EXPECT_GT(plugin->getTailLengthSeconds(), 1.0);
 }
 
-TEST_F(SceneTest, ItsMarkIsABirdOnAWire) {
+TEST_F(SceneTest, ItsMarkIsAToastedSandwich) {
   const auto mark = Picture(Find("brand"), 2.0f).getClippedImage(audio::Brand::Mark() * 2);
   const auto at = [&](float x, float y) {
     return mark.getPixelAt(juce::roundToInt(x * static_cast<float>(mark.getWidth())),
                            juce::roundToInt(y * static_cast<float>(mark.getHeight())));
   };
   EXPECT_EQ(Pieces(mark), 1);
-  EXPECT_EQ(at(0.47f, 0.55f), Theme().ink) << "its body";
-  EXPECT_EQ(at(0.8f, 0.24f), Theme().ink) << "its beak";
-  EXPECT_EQ(at(0.66f, 0.22f).getAlpha(), 0) << "its eye";
-  for (float x : {0.04f, 0.95f}) EXPECT_EQ(at(x, 0.825f), Theme().ink) << "the wire";
+  EXPECT_EQ(at(0.17f, 0.35f), Theme().ink) << "the bread";
+  EXPECT_EQ(at(0.665f, 0.9f), Theme().ink) << "the cheese";
+  EXPECT_EQ(at(0.5f, 0.475f).getAlpha(), 0) << "between them";
+  for (float x : {0.285f, 0.505f, 0.725f}) EXPECT_EQ(at(x, 0.3f).getAlpha(), 0) << "from the press";
 }
 
 // For the README, and for looking at.
@@ -406,15 +406,15 @@ TEST_F(SceneTest, Pictures) {
   Set("high_freq", 10000.0f);
   Set("high_gain", 5.0f);
   Play(music);
-  AsMouse().mouseMove(Mouse(scene, Bird(2)));
+  AsMouse().mouseMove(Mouse(scene, Food(2)));
   Save("working");
   Set("high_on", 0.0f);
   Set("high_mid_width", 0.1f);
   Set("high_mid_gain", 18.0f);
   Set("low_mid_width", 4.0f);
-  AsMouse().mouseMove(Mouse(scene, Bird(1)));
+  AsMouse().mouseMove(Mouse(scene, Food(1)));
   Save("extremes");
 }
 
 }  // namespace
-}  // namespace galah
+}  // namespace panini

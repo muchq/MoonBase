@@ -1,27 +1,26 @@
-#include "domains/media/apps/galah/scene.h"
+#include "domains/media/apps/panini/scene.h"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <utility>
 
-#include "domains/media/apps/galah/bird.h"
+#include "domains/media/apps/panini/food.h"
 #include "domains/media/libs/audio/ui/look.h"
 
-namespace galah {
+namespace panini {
 namespace {
 
 using audio::look::kGrid;
 
 constexpr float kLowest = 20.0f, kHighest = 20000.0f;
 constexpr float kFramesPerSecond = 30.0f;
-constexpr float kSide = 5.0f * kGrid;    // Past each end of the wire that counts, for a pole.
+constexpr float kSide = 5.0f * kGrid;    // Past each end of the cheese that counts, for the bread.
 constexpr float kGround = 4.0f * kGrid;  // High.
-constexpr float kReach = 30.0f;          // From a bird's middle, for the mouse.
+constexpr float kReach = 30.0f;          // From the middle of one, for the mouse.
 
-const juce::Colour kInk{0xff2a1626};
-const juce::Colour kEarth{0xffa8452c};
-const juce::Colour kHills{0xff6b3a78};
+const juce::Colour kInk{0xff2b1a12};
+const juce::Colour kIron{0xff3b3230};
 
 float Q(float octaves) { return 0.5f / std::sinh(std::numbers::ln2_v<float> / 2.0f * octaves); }
 float Octaves(float q) { return 2.0f / std::numbers::ln2_v<float> * std::asinh(0.5f / q); }
@@ -46,8 +45,8 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, const audio::Recent& rec
       sample_rate_(SampleRate()),
       curve_(settings_, sample_rate_) {
   setComponentID("scene");
-  setTitle("Four birds on a wire: " + juce::String(kBirds[0].name) + ", " + kBirds[1].name + ", " +
-           kBirds[2].name + " and " + kBirds[3].name);
+  setTitle("On melted cheese: " + juce::String(kFoods[0].name) + ", " + kFoods[1].name + ", " +
+           kFoods[2].name + " and " + kFoods[3].name);
   const auto refresh = [this](float) { Refresh(); };
   for (const auto& ids : kBands) {
     auto &freq = *state.getParameter(ids.freq), &gain = *state.getParameter(ids.gain),
@@ -84,7 +83,7 @@ void Scene::Refresh() {
   settings_ = settings;
   sample_rate_ = rate;
   curve_ = {settings, rate};
-  wire_.clear();
+  cheese_.clear();
   repaint();
 }
 
@@ -111,18 +110,18 @@ float Scene::Hz(float x) const {
 }
 
 float Scene::Y(float db) const {
-  return juce::jmap(db, kMostDb, -kMostDb, kBird + kGrid,
+  return juce::jmap(db, kMostDb, -kMostDb, kFood + kGrid,
                     static_cast<float>(getHeight()) - kGround - kGrid);
 }
 
-float Scene::HillY(float db) const {
+float Scene::FlameY(float db) const {
   return juce::jmap(db, audio::Spectrum::kFloorDb, 0.0f,
                     static_cast<float>(getHeight()) - kGround + 2.0f, 6.0f * kGrid);
 }
 
-juce::Point<float> Scene::Feet(size_t band) const {
+juce::Point<float> Scene::Foot(size_t band) const {
   const float hz = settings_.bands[band].hz;
-  return {X(hz), Y(std::clamp(WireDb(hz), -kMostDb, kMostDb))};
+  return {X(hz), Y(std::clamp(CheeseDb(hz), -kMostDb, kMostDb))};
 }
 
 std::optional<size_t> Scene::Under(juce::Point<float> at) const {
@@ -130,7 +129,7 @@ std::optional<size_t> Scene::Under(juce::Point<float> at) const {
   float least = kReach;
   // The last is drawn on top.
   for (size_t i = bands_.size(); i-- > 0;) {
-    const float away = Feet(i).translated(0.0f, -kBird / 2.0f).getDistanceFrom(at);
+    const float away = Foot(i).translated(0.0f, -kFood / 2.0f).getDistanceFrom(at);
     if (away < least) nearest = i, least = away;
   }
   return nearest;
@@ -185,7 +184,7 @@ void Scene::mouseDrag(const juce::MouseEvent& event) {
   const auto moved = event.position - event.mouseDownPosition;
   band.set_freq.setValueAsPartOfGesture(
       Within(band.freq, drag_->hz * Hz(kSide + moved.x) / kLowest));
-  // So that a bird by itself stays under the mouse.
+  // So that one by itself stays under the mouse.
   const float up = moved.y / (Y(1.0f) - Y(0.0f));
   if (IsCut(drag_->shape)) {
     band.set_width.setValueAsPartOfGesture(Within(
@@ -228,49 +227,43 @@ void Scene::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheel
   Tell();
 }
 
-juce::Path Scene::Wire() {
-  if (!wire_.isEmpty()) return wire_;
+juce::Path Scene::Cheese() {
+  if (!cheese_.isEmpty()) return cheese_;
   const auto width = static_cast<float>(getWidth());
   const auto at = [&](float x) {
     const float hz = std::clamp(Hz(x), kLowest, kHighest);
-    return Y(std::clamp(WireDb(hz), -2.0f * kMostDb, 2.0f * kMostDb));
+    return Y(std::clamp(CheeseDb(hz), -2.0f * kMostDb, 2.0f * kMostDb));
   };
-  wire_.startNewSubPath(0.0f, at(0.0f));
-  for (float x = 1.0f; x <= width; ++x) wire_.lineTo(x, at(x));
-  return wire_;
+  cheese_.startNewSubPath(0.0f, at(0.0f));
+  for (float x = 1.0f; x <= width; ++x) cheese_.lineTo(x, at(x));
+  return cheese_;
 }
 
 void Scene::paint(juce::Graphics& g) {
   const auto area = getLocalBounds().toFloat();
-  // A low sun.
-  const juce::Point<float> sun(0.5f * area.getWidth(), area.getBottom() - kGround - 6.0f);
-  g.setGradientFill({juce::Colour(0xb0fff2b8), sun, juce::Colour(0x00ffd98a),
-                     sun.translated(0.0f, -0.6f * area.getHeight()), true});
+  // The heat of the press.
+  const juce::Point<float> middle(0.5f * area.getWidth(), area.getBottom() - kGround);
+  g.setGradientFill({juce::Colour(0x90ffd9a0), middle, juce::Colour(0x00ffd9a0),
+                     middle.translated(0.0f, -0.7f * area.getHeight()), true});
   g.fillRect(area);
-  g.setColour(juce::Colour(0xfffff3c4));
-  g.fillEllipse(juce::Rectangle(72.0f, 72.0f).withCentre(sun));
-  DrawHills(g);
+  DrawFlames(g);
   DrawScale(g);
   if (over_) DrawReach(g, *over_);
-  DrawPoles(g);
-  const auto wire = Wire();
-  g.setColour(juce::Colours::white.withAlpha(0.55f));  // Lit from above.
-  g.strokePath(wire, juce::PathStrokeType(2.5f), juce::AffineTransform::translation(0.0f, -1.2f));
-  g.setColour(kInk);
-  g.strokePath(wire, juce::PathStrokeType(2.5f));
+  DrawBreads(g);
+  DrawCheese(g, Cheese(), 6.5f);
   for (size_t i = 0; i < bands_.size(); ++i) {
     const auto& band = settings_.bands[i];
-    DrawBird(g, kBirds[i], Feet(i), kBird,
+    DrawFood(g, i, Foot(i).translated(0.0f, -1.5f), kFood,
              {.wide = std::clamp(1.0f + 0.22f * std::log2(band.octaves), 0.45f, 1.45f),
-              .sing = band.on ? songs_[i] : 0.0f,
-              .left = X(band.hz) > area.getCentreX(),
+              .sing = songs_[i],
+              .look = X(band.hz) > area.getCentreX() ? -1.0f : 1.0f,
               .asleep = !band.on});
   }
   audio::look::Place(g, backdrop_.Glass(), getLocalBounds());
 }
 
-// The spectrum, and the red earth in front of it.
-void Scene::DrawHills(juce::Graphics& g) const {
+// The spectrum, and the ridges of the press in front of it.
+void Scene::DrawFlames(juce::Graphics& g) const {
   const auto width = static_cast<float>(getWidth()), height = static_cast<float>(getHeight());
   const float ground = height - kGround;
   // Worn down, as the lowest notes come in steps.
@@ -279,23 +272,26 @@ void Scene::DrawHills(juce::Graphics& g) const {
     for (size_t i = 1; i + 1 < levels.size(); ++i)
       levels[i] = 0.25f * (levels[i - 1] + levels[i + 1]) + 0.5f * levels[i];
   const auto top = [&](size_t i) {
-    return juce::Point<float>(X(audio::Spectrum::Hz(i)), HillY(std::min(levels[i], 0.0f)));
+    return juce::Point<float>(X(audio::Spectrum::Hz(i)), FlameY(std::min(levels[i], 0.0f)));
   };
-  juce::Path hills;
-  hills.startNewSubPath(0.0f, height);
-  hills.lineTo(0.0f, top(0).y);
+  juce::Path flames;
+  flames.startNewSubPath(0.0f, height);
+  flames.lineTo(0.0f, top(0).y);
   for (size_t i = 0; i + 1 < levels.size(); ++i)
-    hills.quadraticTo(top(i), (top(i) + top(i + 1)) / 2.0f);
-  hills.lineTo(width, top(levels.size() - 1).y);
-  hills.lineTo(width, height);
-  hills.closeSubPath();
-  g.setGradientFill(juce::ColourGradient::vertical(kHills.withAlpha(0.5f), HillY(0.0f),
-                                                   kHills.withAlpha(0.3f), ground));
-  g.fillPath(hills);
-  g.setColour(kHills.withAlpha(0.6f));
-  g.strokePath(hills, juce::PathStrokeType(1.0f));
-  g.setGradientFill(juce::ColourGradient::vertical(kEarth, ground, kEarth.darker(0.45f), height));
+    flames.quadraticTo(top(i), (top(i) + top(i + 1)) / 2.0f);
+  flames.lineTo(width, top(levels.size() - 1).y);
+  flames.lineTo(width, height);
+  flames.closeSubPath();
+  g.setGradientFill(juce::ColourGradient::vertical(juce::Colour(0x70ffb030), FlameY(0.0f),
+                                                   juce::Colour(0xb0f0512a), ground));
+  g.fillPath(flames);
+  g.setColour(juce::Colour(0xb0d9481c));
+  g.strokePath(flames, juce::PathStrokeType(1.2f));
+  g.setGradientFill(
+      juce::ColourGradient::vertical(kIron.brighter(0.2f), ground, kIron.darker(0.4f), height));
   g.fillRect(0.0f, ground, width, kGround);
+  g.setColour(kIron.brighter(0.6f));
+  g.fillRect(0.0f, ground, width, 2.0f);
 }
 
 void Scene::DrawScale(juce::Graphics& g) const {
@@ -317,7 +313,7 @@ void Scene::DrawScale(juce::Graphics& g) const {
     const float x = X(hz);
     g.setColour(kInk.withAlpha(0.1f));
     g.fillRect(x - 0.5f, Y(kMostDb), 1.0f, height - kGround - Y(kMostDb));
-    g.setColour(juce::Colour(0xfffff3e2));
+    g.setColour(juce::Colour(0xfffbeedb));
     g.drawText(
         text,
         juce::Rectangle<float>(6.0f * kGrid, 2.0f * kGrid).withCentre({x, height - kGround / 2.0f}),
@@ -325,16 +321,14 @@ void Scene::DrawScale(juce::Graphics& g) const {
   }
 }
 
-// One at each end, marked with the levels, above their lines so that the wire is clear of them.
-void Scene::DrawPoles(juce::Graphics& g) const {
+// A half at each end, and the levels beside it, above their lines so the cheese is clear of them.
+void Scene::DrawBreads(juce::Graphics& g) const {
   const auto width = static_cast<float>(getWidth()), height = static_cast<float>(getHeight());
-  const juce::Colour wood(0xff5b3a31);
-  for (float x : {0.5f * kGrid, width - 1.5f * kGrid}) {
-    const juce::Rectangle<float> pole(x, 2.0f * kGrid, kGrid, height - 3.0f * kGrid);
-    g.setGradientFill(juce::ColourGradient::horizontal(wood.brighter(0.35f), pole.getX(),
-                                                       wood.darker(0.3f), pole.getRight()));
-    g.fillRect(pole);
-  }
+  for (bool left : {true, false})
+    DrawBread(g,
+              {left ? -0.5f * kGrid : width - 1.5f * kGrid, 3.0f * kGrid, 2.0f * kGrid,
+               height - 3.0f * kGrid - kGround},
+              left);
   g.setColour(kInk.withAlpha(0.85f));
   g.setFont(audio::look::Type());
   for (int db = -18; db <= 18; db += 6)
@@ -353,8 +347,8 @@ void Scene::DrawReach(juce::Graphics& g, size_t band) const {
     reach.lineTo(x, Y(std::clamp(curve_.Db(band, Hz(x)), -1.5f * kMostDb, 1.5f * kMostDb)));
   reach.lineTo(right, Y(0.0f));
   reach.closeSubPath();
-  g.setColour(kBirds[band].face.withAlpha(0.45f));
+  g.setColour(kFoods[band].colour.withAlpha(0.45f));
   g.fillPath(reach);
 }
 
-}  // namespace galah
+}  // namespace panini
