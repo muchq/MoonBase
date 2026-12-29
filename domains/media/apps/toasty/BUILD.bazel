@@ -1,0 +1,47 @@
+load("@rules_cc//cc:defs.bzl", "cc_test")
+load("//domains/media/libs/audio:effect.bzl", "effect_plugin")
+
+effect_plugin(
+    name = "Toasty",
+    srcs = [
+        "editor.cc",
+        "editor.h",
+        "parameters.cc",
+        "poster.cc",
+        "poster.h",
+        "processor.cc",
+        "scene.cc",
+    ],
+    hdrs = [
+        "parameters.h",
+        "scene.h",
+    ],
+    plugin_code = "Tsty",
+    version = "1.0.0",
+    deps = [
+        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/presets",
+        "//domains/media/libs/audio/ui",
+    ],
+)
+
+[
+    cc_test(
+        name = name,
+        size = "small",
+        srcs = [name + ".cc"],
+        # Away from any presets of the person running it.
+        env = {"HOME": "/nonexistent"},
+        linkstatic = True,
+        deps = [
+            ":Toasty_processor",
+            "//domains/media/libs/audio/testing:plugin",
+            "@googletest//:gtest_main",
+        ],
+    )
+    for name in [
+        "editor_test",
+        "processor_test",
+    ]
+]
