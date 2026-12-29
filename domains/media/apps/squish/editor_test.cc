@@ -47,7 +47,7 @@ class SceneTest : public audio::testing::EditorTest {
     }
   }
 
-  float Shape() const { return scene.Jelly().getWidth() / scene.Jelly().getHeight(); }
+  float Shape() const { return scene.Moon().getWidth() / scene.Moon().getHeight(); }
 
   // Presses the left button at `from`, moves `up` and lets go.
   void Drag(juce::Point<float> from, float up) {
@@ -62,13 +62,24 @@ class SceneTest : public audio::testing::EditorTest {
   }
   juce::Component& AsMouse() { return scene; }
 
-  // Of a colour in a column of the levels, `back` frames ago.
-  int Filled(juce::Colour colour, int back) {
+  // How much there is of either in a column of the levels, `back` frames ago.
+  int Mist(int back) {
+    return Column(back,
+                  [](juce::Colour c) { return c.getBrightness() > 0.9f && c.getAlpha() > 170; });
+  }
+  int Night(int back) {
+    return Column(back,
+                  [](juce::Colour c) { return c.getBrightness() < 0.6f && c.getAlpha() > 170; });
+  }
+  template <typename Is>
+  int Column(int back, Is is) {
     const auto area = scene.History();
     const float x = area.getRight() - (static_cast<float>(back) + 0.5f) * area.getWidth() / 150.0f;
-    return Pixels(Picture(scene).getClippedImage(
-                      juce::Rectangle<float>(x, 0.0f, 1.0f, area.getBottom()).toNearestInt()),
-                  colour);
+    const auto picture = Picture(scene);
+    int found = 0;
+    for (int y = 0; y < juce::roundToInt(area.getBottom()); ++y)
+      found += is(picture.getPixelAt(juce::roundToInt(x), y)) ? 1 : 0;
+    return found;
   }
 
   void Save(const juce::String& name) {
@@ -84,11 +95,11 @@ class SceneTest : public audio::testing::EditorTest {
   int played_ = 0;
 };
 
-TEST_F(SceneTest, TheJellySitsWhereTheSoundIsOnTheCurve) {
+TEST_F(SceneTest, TheMoonSitsWhereTheSoundIsOnTheCurve) {
   for (float db : {-40.0f, -18.0f, -6.0f, 0.0f}) {
     Play(40, -100.0f);
     Play(20, db);
-    const auto foot = juce::Point(scene.Jelly().getCentreX(), scene.Jelly().getBottom());
+    const auto foot = juce::Point(scene.Moon().getCentreX(), scene.Moon().getBottom());
     EXPECT_LT(foot.getDistanceFrom(scene.At(db)), 2.0f) << db;
   }
   // With no makeup, the curve is where the sound comes out.
@@ -97,7 +108,7 @@ TEST_F(SceneTest, TheJellySitsWhereTheSoundIsOnTheCurve) {
   EXPECT_NEAR(scene.At(-18.0f).y, scene.Height(-18.5f), 0.1f) << "In the middle of the knee";
 }
 
-TEST_F(SceneTest, TheHarderItSqueezesTheFlatterTheJelly) {
+TEST_F(SceneTest, TheHarderItSqueezesTheFlatterTheMoon) {
   Play(20, -30.0f);
   float before = Shape();
   for (float threshold : {-10.0f, -20.0f, -40.0f}) {
@@ -117,44 +128,44 @@ TEST_F(SceneTest, TheLevelsAreToTheScale) {
   Set("threshold", 0.0f);
   const float floor = scene.History().getBottom();
   for (float db : {-30.0f, -12.0f}) {
-    Play(20, db);
-    EXPECT_NEAR(Filled(kJam, 3), floor - scene.Height(db), 6.0f) << db;
+    Play(40, db);
+    EXPECT_NEAR(Mist(20), floor - scene.Height(db), 6.0f) << db;
   }
 }
 
-// Which is how it looks when it ducks: custard for the kick, and less jam for the bass.
+// Which is how it looks when it ducks: more night for the kick, and less mist for the bass.
 TEST_F(SceneTest, TheLevelsAreOfWhatItHearsAndWhatComesOut) {
   Connect();
   Set("sidechain", 1.0f);
   Set("threshold", -30.0f);
   Set("ratio", 8.0f);
   Play(20, -10.0f, -200.0f);
-  const int before = Filled(kJam, 3), icing = Filled(kIcing, 3);
+  const int before = Mist(3), night = Night(3);
   Play(20, -10.0f, -4.0f);
-  EXPECT_LT(Filled(kJam, 3), before - 40);
-  EXPECT_GT(Filled(kIcing, 3), icing + 40);
+  EXPECT_LT(Mist(3), before - 40);
+  EXPECT_GT(Night(3), night + 40);
 }
 
 // To set the line against, whatever else is there.
-TEST_F(SceneTest, WhatItHearsShowsOverTheIcingAndTheJam) {
+TEST_F(SceneTest, WhatItHearsShowsOverTheNightAndTheMist) {
   const auto edge = [&](float db) {
     const auto picture = Picture(scene);
     int found = 0;
     for (int y = -2; y <= 2; ++y)
       found += picture.getPixelAt(juce::roundToInt(scene.History().getRight()) - 12,
-                                  juce::roundToInt(scene.Height(db)) + y) == kCustard;
+                                  juce::roundToInt(scene.Height(db)) + y) == kHeard;
     return found;
   };
   Set("makeup", 24.0f);
   Play(20, -30.0f);
-  EXPECT_GE(edge(-30.0f), 1) << "Under the jam";
+  EXPECT_GE(edge(-30.0f), 1) << "Under the mist";
   Set("makeup", 0.0f);
   Connect();
   Set("sidechain", 1.0f);
   Set("threshold", -40.0f);
   Set("ratio", 20.0f);
   Play(20, -10.0f, -10.0f);
-  EXPECT_GE(edge(-10.0f), 1) << "Under the icing";
+  EXPECT_GE(edge(-10.0f), 1) << "Under the night";
 }
 
 // A host's block can last longer than a frame.
@@ -164,21 +175,21 @@ TEST_F(SceneTest, AFrameWithNoBlockIsNotSilence) {
     scene.timerCallback();
     scene.timerCallback();
   }
-  EXPECT_GT(Filled(kJam, 1), 100);
-  EXPECT_GT(Filled(kJam, 2), 100);
-  EXPECT_GT(Filled(kJam, 3), 100);
+  EXPECT_GT(Mist(1), 100);
+  EXPECT_GT(Mist(2), 100);
+  EXPECT_GT(Mist(3), 100);
   for (int i = 0; i < 20; ++i) scene.timerCallback();
-  EXPECT_LT(Filled(kJam, 1), 8) << "Once the host has stopped";
+  EXPECT_LT(Mist(1), 8) << "Once the host has stopped";
 }
 
-TEST_F(SceneTest, IcingIsTheLastFiveSeconds) {
+TEST_F(SceneTest, NightIsTheLastFiveSeconds) {
   Play(1, -100.0f);
-  const int none = Filled(kIcing, 60);
+  const int none = Night(60);
   Play(10, 0.0f);
   Play(55, -100.0f);
-  EXPECT_GT(Filled(kIcing, 60), none + 20);
+  EXPECT_GT(Night(60), none + 20);
   Play(150, -100.0f);
-  EXPECT_EQ(Filled(kIcing, 60), none);
+  EXPECT_EQ(Night(60), none);
 }
 
 TEST_F(SceneTest, DraggingTheLineMovesTheThresholdWithTheMouse) {

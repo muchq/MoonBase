@@ -10,9 +10,9 @@
 #include "domains/media/apps/squish/parameters.h"
 #include "domains/media/libs/audio/dsp/compressor.h"
 #include "domains/media/libs/audio/dsp/most.h"
-#include "domains/media/libs/audio/ui/backdrop.h"
 #include "domains/media/libs/audio/ui/draggable.h"
 #include "domains/media/libs/audio/ui/reduction_tag.h"
+#include "domains/media/libs/audio/ui/space.h"
 
 namespace squish {
 
@@ -30,33 +30,21 @@ class Meter {
   std::atomic<bool> added_{false}, sidechain_{false};
 };
 
-// The jelly's colours, for whatever stands beside it.
-inline const juce::Colour kPlum{0xff3b1024};
-inline const juce::Colour kJam{0xffc2184b};
-inline const juce::Colour kIcing{0xfff7a8c8};
-inline const juce::Colour kCustard{0xfff6c95c};
-inline const juce::Colour kCream{0xfffaf0e3};
-
-struct Mood {
-  float squash = 0.0f;  // 0 to 1, for how much it minds.
-  float wobble = 0.0f;  // How far its top leans, as a part of its width.
-  bool blink = false;
-};
-// A jelly with a cherry on it that fills an area.
-void DrawJelly(juce::Graphics& g, juce::Rectangle<float> area, const Mood& mood);
-// Checks that are only just there.
-void DrawGingham(juce::Graphics& g, juce::Rectangle<float> area, float check);
+// What it hears, and the night that comes down as far as it is turned down.
+inline const juce::Colour kHeard{0xff6a2bd0};
+inline const juce::Colour kNightfall{0xe0251c57};
 
 // Levels over the last five seconds, and beside them, the curve that turns them down. Both
-// go by the scale between them. Custard is what it listens to, jam is what comes out, and
-// icing drips from the top as far as it is turned down. The jelly on the curve is the sound
-// now, squashed by as much.
+// go by the scale between them. Mist is what comes out, the violet line over it is what it
+// listens to, and night falls from the top as far as it is turned down. The moon on the curve
+// is the sound now, squashed by as much.
 //
 // Dragging the line across the levels sets the threshold, and the end of the curve the ratio.
 class Scene final : public audio::Draggable, private juce::Timer {
  public:
   // All of these must outlive it.
-  Scene(juce::AudioProcessorValueTreeState& state, Meter& meter, audio::look::Backdrop& backdrop);
+  Scene(juce::AudioProcessorValueTreeState& state, Meter& meter, const audio::Space& space,
+        const juce::Image& moon);
 
   // Takes the levels and moves on by a frame.
   void timerCallback() override;
@@ -67,7 +55,7 @@ class Scene final : public audio::Draggable, private juce::Timer {
   juce::Rectangle<float> Curve() const;
   juce::Rectangle<float> Line() const;
   juce::Rectangle<float> Bead() const;
-  juce::Rectangle<float> Jelly() const;
+  juce::Rectangle<float> Moon() const;
   // On the curve, for a level that comes in.
   juce::Point<float> At(float in_db) const;
 
@@ -92,7 +80,7 @@ class Scene final : public audio::Draggable, private juce::Timer {
   void paint(juce::Graphics& g) override;
   void DrawScale(juce::Graphics& g) const;
   void DrawLevel(juce::Graphics& g, float Frame::*level, juce::Colour colour) const;
-  void DrawIcing(juce::Graphics& g) const;
+  void DrawNight(juce::Graphics& g) const;
   void DrawHeard(juce::Graphics& g) const;
   juce::Path Top(float Frame::*level) const;
   void DrawLine(juce::Graphics& g) const;
@@ -102,7 +90,8 @@ class Scene final : public audio::Draggable, private juce::Timer {
 
   const SettingsReader reader_;
   Meter& meter_;
-  audio::look::Backdrop& backdrop_;
+  const audio::Space& space_;
+  const juce::Image& moon_;
   Handle &threshold_, &ratio_;
   juce::ParameterAttachment knee_, sidechain_;
 

@@ -53,6 +53,6 @@ flatter its quokka.
 
 ## [Squish](apps/squish/README.md)
 
-A compressor with a sidechain, in the same formats. It sets a jelly on its curve, and squashes it.
+A compressor with a sidechain, in the same formats. It sets a moon on its curve, and squashes it.
 
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).

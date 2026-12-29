@@ -1,12 +1,12 @@
 # Squish
 
 A compressor with a sidechain. It turns down whatever is over the threshold, by the ratio
-you choose, and can listen to one track while it turns down another. A jelly sits on the
+you choose, and can listen to one track while it turns down another. A moon sits on the
 curve and is squashed as the sound is.
 
 ![Turning drums down by about 9 dB](docs/working.png)
 ![Ducking a bass for a kick in the sidechain](docs/ducking.png)
-![About: click it to squeeze the jelly](docs/about.png)
+![About: click it to squeeze the moon](docs/about.png)
 
 **On a Mac:** [download Squish 1.0.0](https://github.com/muchq/MoonBase/releases/tag/squish-v1.0.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
@@ -72,13 +72,16 @@ what gives drums their snap. For a ceiling that nothing passes, put
 
 ## The window
 
-- **The yellow** is what Squish hears, over the last five seconds, and **the red** is what comes
-  out, on the scale beside them. The yellow's edge shows over everything, to set the line by.
-- **The icing** drips by as much as the sound is turned down, to the same scale. The tag says the
-  most of it lately.
-- **The curve** is what it makes of each level it hears, before Makeup and Mix. The jelly sits at the level now,
+It wears [Moono's](../moono/README.md#visual-language) Deep Space in Light, and blue is what you
+set here too.
+
+- **The violet line** is what Squish hears, over the last five seconds, and **the mist** is what
+  comes out, on the scale beside them. The line shows over everything, to set the threshold by.
+- **Night falls** from the top by as much as the sound is turned down, to the same scale. The tag
+  says the most of it lately.
+- **The curve** is what it makes of each level it hears, before Makeup and Mix. The moon sits at the level now,
   and the more is turned down, the flatter it gets.
-- **Drag the line** to set the threshold, or **the end of the curve** for the ratio. Double-click
+- **Drag the blue line** to set the threshold, or **the end of the curve** for the ratio. Double-click
   either to put it back.
 - **Its mark** is a full moon under a weight.
 

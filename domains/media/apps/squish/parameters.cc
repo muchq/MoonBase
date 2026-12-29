@@ -91,7 +91,7 @@ const std::vector<audio::FactorySound>& FactorySounds() {
         {id::kAttack, 0.001f},
         {id::kRelease, 0.16f},
         {id::kSidechain, 1.0f}}},
-      {"Jelly Mould",
+      {"Pancake Moon",
        {{id::kThreshold, -40.0f},
         {id::kRatio, 20.0f},
         {id::kKnee, 0.0f},
