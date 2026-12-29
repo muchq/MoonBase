@@ -50,7 +50,7 @@ notes() { # NAME TAG
   changelog=domains/media/apps/$(tr '[:upper:]' '[:lower:]' <<<"$1")/CHANGELOG.md
   changes=$(awk -v heading="## $version" \
     '/^## / { inside = $0 == heading; next } inside && NF' "$changelog") || true
-  if [ -z "$changes" ]; then
+  if ! grep -q '^- ' <<<"$changes"; then
     echo "::error::$changelog says nothing under $version" >&2
     return 1
   fi

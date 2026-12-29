@@ -51,7 +51,7 @@ case "$*" in
     ;;
   "release create "*)
     echo "$*" >> "$CREATED"
-    cat > "$CREATED.notes"
+    case "$*" in *" --notes-file - "*) cat ;; esac > "$CREATED.notes"
     ;;
   *) echo "unexpected: gh $*" >&2; exit 1 ;;
 esac
@@ -201,6 +201,8 @@ sed -i.bak '/^## 1.2.0/d' "$CHANGELOG"
 check "a version the changelog doesn't have stops" stops publish
 printf '%s\n' '## 1.2.0' '' '## 1.1.0' '- Older.' > "$CHANGELOG"
 check "so does one with nothing under it" stops publish
+printf '%s\n' '## 1.2.0' '' '<!-- TODO -->' '' '## 1.1.0' '- Older.' > "$CHANGELOG"
+check "or with no items" stops publish
 rm "$CHANGELOG"
 check "and no changelog at all" stops publish
 mv "$CHANGELOG.bak" "$CHANGELOG"
