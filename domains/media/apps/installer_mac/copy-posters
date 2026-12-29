@@ -1,0 +1,9 @@
+#!/bin/bash
+# Copies each plug-in's poster to the folder given, as its name in lower case.
+set -euo pipefail
+
+out=$(mkdir -p "${1:?usage: copy-posters OUT}" && cd "$1" && pwd)
+cd "$(dirname "$0")/.."
+for poster in */docs/poster.{jpg,json}; do
+  cp "$poster" "$out/${poster%%/*}.${poster##*.}"
+done

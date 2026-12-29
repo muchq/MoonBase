@@ -10,7 +10,8 @@ _TESTING = "//domains/media/libs/audio/testing:"
 def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], version = None):
     """Declares a plug-in, its bundles, and the checks it runs.
 
-    Use synth_plugin or effect_plugin. It needs a CHANGELOG.md, which its About shows.
+    Use synth_plugin or effect_plugin. It needs a CHANGELOG.md, which its About shows, and
+    with a version, a docs/poster.jpg and docs/poster.json: see docs/RELEASE.md.
 
     Makes `<name>_vst3` for this machine, `<name>_macos` with both macOS bundles
     from any host, `<name>_processor` for the plug-in's own tests, and tests named
@@ -30,6 +31,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
     """
     if version == "0.0.1":
         fail("0.0.1 is what a plug-in that isn't released says. Declare a higher version.")
+    released = version != None
     version = version or "0.0.1"
     namespace = name.lower()
     changes = name + "Changes"
@@ -152,6 +154,26 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         ],
         deps = ["@googletest//:gtest_main"],
     )
+
+    if released:
+        cc_test(
+            name = name + "_poster_test",
+            size = "small",
+            timeout = "moderate",  # Under a sanitizer.
+            srcs = [_TESTING + "poster_checks.cc"],
+            data = native.glob(["docs/poster.*"], allow_empty = True),
+            env = {
+                "DOCS": native.package_name() + "/docs",
+                "HOME": "/nonexistent",
+            },
+            linkstatic = True,
+            deps = [
+                ":%s_processor" % name,
+                _TESTING + "plugin",
+                "//domains/media/libs/audio/ui",
+                "@googletest//:gtest_main",
+            ],
+        )
 
     native.genquery(
         name = name + "_bundled",

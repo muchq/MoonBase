@@ -1,7 +1,7 @@
 #!/bin/bash
 # On a Mac, with Apple's real tools and no certificate: shows that verify
 # refuses an unsigned build and an ad-hoc signed one, then installs each plug-in
-# and runs auval. Leaves them installed.
+# and runs auval, or opens the app. Leaves the plug-ins installed.
 #
 #   rehearse-plugin-package DIR     DIR has a <name>_macos folder per plug-in
 set -euo pipefail
@@ -29,6 +29,19 @@ spctl --status
 for bundles in "$1"/*_macos; do
   name=$(basename "$bundles" _macos)
   echo "::group::$name"
+
+  if [ -d "$bundles/$name.app" ]; then
+    "$PACKAGE" build "$bundles" "$WORK/out"
+    adhoc=$(echo "$WORK/out/${name// /-}"-*.zip)
+    refused "$adhoc"
+    reports "ok    app: present"
+    reports "ok    app: signature"
+    reports "FAIL  app: Gatekeeper"
+    reports "FAIL  app: stapled"
+    "$PACKAGE" try "$adhoc"
+    echo "::endgroup::"
+    continue
+  fi
 
   mkdir -p "$WORK/$name/VST3" "$WORK/$name/Components"
   cp -RL "$bundles/$name.vst3" "$WORK/$name/VST3/"

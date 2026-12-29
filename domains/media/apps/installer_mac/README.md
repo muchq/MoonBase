@@ -1,10 +1,20 @@
 # MuchQ Installer
 
 A Mac app that installs, updates and removes MuchQ plug-ins
-([#2039](https://github.com/muchq/MoonBase/issues/2039)). It isn't released yet.
+([#2039](https://github.com/muchq/MoonBase/issues/2039)).
 
-- **The list is GitHub Releases.** `Installer.releases()` reads it, and `plugins(from:on:)` picks what the
-  stable or beta channel offers. A new plug-in needs no change here.
+[Download MuchQ Installer 1.0.0](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.0.0)
+(`MuchQ-Installer-1.0.0.zip` under **Assets**), for macOS 26 or later on Apple silicon. Unzip it, move
+MuchQ Installer to your Applications folder, and open it. To update the app itself, download it again.
+
+[RELEASE.md](../../libs/audio/docs/RELEASE.md) says how it is released.
+
+- **The list is GitHub Releases.** `Installer.releases()` reads it, and `plugins(from:on:copies:)` picks what the
+  stable or beta channel offers. A new plug-in is listed without a change here, on a plain page until the
+  next release of this app has its poster.
+  GitHub limits anonymous requests by address, so on a shared one, like CI's, set `GITHUB_TOKEN`.
+- **Each plug-in's page is its About.** `copy-posters` takes the picture, line and colours from its
+  `docs/poster.*`, which `poster_checks.cc` keeps up to date and readable.
 - **It installs from the released `.pkg`,** into the same folder the package uses.
 - **Nothing is replaced until the new bundles are checked:** signed by our team, notarized, and the plug-in
   and version they were offered as. The two formats are then swapped in together, or neither is.

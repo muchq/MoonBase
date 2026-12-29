@@ -43,6 +43,9 @@ final class LibraryTests: MacTestCase {
                 "Quokka: 1.0.0 installed, Audio Unit missing; Repair",
                 "Trucks: 1.0.0 available; Install",
             ])
+        XCTAssertEqual(
+            library.plugins.map(\.summary),
+            ["Audio Unit missing", "Update to 1.1.0", "Installed", "Installed", "Audio Unit missing", "1.0.0"])
         XCTAssertEqual(library.updates.map(\.name), ["Moono", "Quokka"])
         XCTAssertFalse(library.isBusy)
         XCTAssertNil(library.problem)
@@ -53,11 +56,13 @@ final class LibraryTests: MacTestCase {
         let library = library()
         await library.refresh()
         XCTAssertEqual(library.channel, .stable)
-        XCTAssertEqual(library.plugins.map(\.status), ["Only in beta: choose Beta above"])
+        XCTAssertEqual(library.plugins.map(\.status), ["Only in beta: choose Beta to get it"])
+        XCTAssertEqual(library.plugins.map(\.summary), ["Only in beta"])
 
         library.choose(.beta)
 
         XCTAssertEqual(library.plugins.map(\.status), ["1.0.0 beta available"])
+        XCTAssertEqual(library.plugins.map(\.summary), ["1.0.0 beta"])
         XCTAssertEqual(self.library().channel, .beta)
     }
 
@@ -76,6 +81,68 @@ final class LibraryTests: MacTestCase {
         XCTAssertFalse(library.isBusy)
         await library.refresh()
         XCTAssertTrue(library.needsRestart)
+    }
+
+    @MainActor func testShowsHowFarAnInstallHasGot() async throws {
+        try GitHub.publish(["Moono", "Quokka"].map { GitHub.release($0, "1.0.0") })
+        _ = try await offer("Moono", "1.0.0")
+        // The second, so it can't be showing how far the first got.
+        let release = try await offer("Quokka", "1.0.0")
+        let half = DispatchSemaphore(value: 0)
+        let checked = DispatchSemaphore(value: 0)
+        GitHub.answers[release.package]?.hold = half
+        let library = library(trust: { if $0.lastPathComponent == "Quokka.vst3" { checked.wait() } })
+        await library.refresh()
+        XCTAssertNil(library.step)
+
+        let installing = Task { await library.install(library.plugins) }
+        for _ in 0..<1000 where library.working == nil { await Task.yield() }
+        XCTAssertNotNil(library.step, "Says so before any of it arrives.")
+        for _ in 0..<250 where library.working != "Quokka" || library.step?.fraction ?? 0 < 0.4 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(library.step?.fraction ?? 0, 0.5, accuracy: 0.1)
+        half.signal()
+        for _ in 0..<250 where library.step != .installing { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(library.step, .installing)
+        checked.signal()
+        await installing.value
+
+        XCTAssertNil(library.problem)
+        XCTAssertNil(library.step)
+        XCTAssertEqual(
+            [Step.downloading(0), .downloading(0.426), .installing].map(\.title),
+            ["Downloading 0%", "Downloading 43%", "Installing"])
+    }
+
+    @MainActor func testSaysHowBigEachIs() async throws {
+        try GitHub.publish(["Moono", "Quokka", "Trucks"].map { GitHub.release($0, "1.1.0") })
+        try putInPlace("Moono", "1.0.0")
+        try putInPlace("Quokka", "1.1.0")
+        for path in Self.paths("Moono") {
+            try Data(count: 50_000_000).write(to: plugIns.appending(path: "\(path)/Contents/sound"))
+        }
+        let library = library()
+        await library.refresh()
+
+        // Both formats, and a little for the rest of each bundle.
+        XCTAssertEqual(Double(library.plugins[0].onDisk), 100_000_000, accuracy: 2_000_000)
+        XCTAssertEqual(
+            library.plugins.map { $0.size.replacing(#/^[0-9.]+ [kM]B on disk/#, with: "Some on disk") },
+            ["Some on disk, 5 MB to download", "Some on disk", "5 MB to download"])
+    }
+
+    @MainActor func testOnlyARefreshLooksAtEveryPluginOnDisk() async throws {
+        try GitHub.publish(["Moono", "Quokka"].map { GitHub.release($0, "1.0.0") })
+        try putInPlace("Moono", "1.0.0")
+        let library = library()
+        await library.refresh()
+        try putInPlace("Quokka", "1.0.0")
+
+        library.choose(.beta)
+        XCTAssertEqual(library.plugins.map(\.summary), ["Installed", "1.0.0"])
+        await library.remove(library.plugins[0])
+        XCTAssertEqual(library.plugins.map(\.summary), ["1.0.0", "1.0.0"])
+        await library.refresh()
+        XCTAssertEqual(library.plugins.map(\.summary), ["1.0.0", "Installed"])
     }
 
     @MainActor func testSaysEachThingThatFailed() async throws {
@@ -205,6 +272,7 @@ final class LibraryTests: MacTestCase {
         library.choose(.beta)
         XCTAssertEqual(
             library.plugins.map(\.status), ["VST3 1.0.0 and Audio Unit 1.1.0 installed, 1.1.0 beta available"])
+        XCTAssertEqual(library.plugins.map(\.summary), ["Update to 1.1.0 beta"])
         await library.updateAll()
 
         XCTAssertNil(library.problem)

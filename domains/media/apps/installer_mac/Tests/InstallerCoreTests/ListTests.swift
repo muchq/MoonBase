@@ -6,7 +6,8 @@ import XCTest
 final class ListTests: MacTestCase {
     func plugins(_ channel: Channel) async throws -> [Plugin] {
         let installer = installer()
-        return installer.plugins(from: try await installer.releases(), on: channel)
+        let releases = try await installer.releases()
+        return installer.plugins(from: releases, on: channel, copies: installer.copies(of: releases))
     }
 
     func testListsEachPluginWithItsVersionsAndWhatChanged() async throws {
@@ -60,6 +61,16 @@ final class ListTests: MacTestCase {
     func testARefusalIsNotAnEmptyList() async throws {
         GitHub.answers[GitHub.page(1)] = GitHub.Answer(status: 403, body: Data("[]".utf8))
         await assertThrows(.refused(status: 403)) { _ = try await self.plugins(.stable) }
+    }
+
+    func testSignsInOnlyForTheListAndOnlyWithAToken() async throws {
+        let release = try await offer("Moono", "1.0.0")
+        try GitHub.publish([GitHub.release("Moono", "1.0.0")])
+        for installer in [installer(), installer(token: "secret")] {
+            _ = try await installer.releases()
+            try await installer.install(release)
+        }
+        XCTAssertEqual(GitHub.authorizations, [nil, nil, "Bearer secret", nil])
     }
 
     func testStableNeverOffersABeta() async throws {

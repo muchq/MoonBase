@@ -22,8 +22,25 @@ Players read it under **About**, beside the version, and on the release itself.
 Until that release is finished, add new items under its version too. A later commit may be what
 gets released, and its players would read `Unreleased`.
 
+It also needs `docs/poster.jpg` and `docs/poster.json`, which are its About without the words, for
+MuchQ Installer to show. `<Name>_poster_test` draws them, and says where to copy them from.
+Later versions need new ones only if the poster changes. Players see them from the next release of
+MuchQ Installer, so raise its version too if that matters now.
+
 The package installs the VST3 and the Audio Unit in the player's own
 `~/Library/Audio/Plug-Ins`, which needs no password.
+
+## The Mac app
+
+[MuchQ Installer](../../../apps/installer_mac/README.md) is released the same way, with these
+differences:
+
+- Its version is `CFBundleShortVersionString` in its `Info.plist`, and its tags look like
+  `installer_mac-v1.0.0`.
+- Its download link is in its own README, and players read its changelog only on the release.
+  `scripts/test-plugin-release` fails without either.
+- It is a notarized `.zip`, which needs no Developer ID Installer certificate.
+- To try a beta, download it in a browser, open it, and install a plug-in with it.
 
 ## If a release fails
 
@@ -65,8 +82,7 @@ Every release starts as a beta, which is a GitHub pre-release. To make it stable
 That changes no files, so what was tried is what everyone gets. If a beta is bad, leave it
 and release a higher version.
 
-The Mac app ([#2039](https://github.com/muchq/MoonBase/issues/2039)) will offer both: stable has
-the newest promoted version, and beta has the newest of all.
+The Mac app offers both: stable has the newest promoted version, and beta has the newest of all.
 
 ## Before the first release
 
@@ -181,10 +197,12 @@ revoked](https://developer.apple.com/support/certificates/).
 - A release fails unless `scripts/plugin-package verify` passes: Gatekeeper accepts the package as
   notarized, the package and both bundles are stapled, both signatures are valid, and the only place it can
   install to is the player's own plug-in folder. The package is
-  then installed on the runner, and `auval` has to pass.
+  then installed on the runner, and `auval` has to pass. The Mac app has to be notarized,
+  stapled and validly signed, and then open.
 - A pull request that touches packaging or a plug-in's `BUILD.bazel` rehearses all of them on a
   Mac without certificates. It shows that `verify` refuses unsigned and ad-hoc signed builds, then
-  installs each one and runs `auval`.
+  installs each one and runs `auval`. A change to the Mac app's version or `build-app` does the same,
+  and opens the app.
 - `scripts/test-plugin-release` covers the scripts on Linux, with stand-ins for Apple's tools.
 
 To try a package from your own build:

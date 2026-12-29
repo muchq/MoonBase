@@ -1,14 +1,15 @@
 #!/bin/bash
-# Makes the Mac installer for a plug-in, and checks one. Needs a Mac.
+# Makes the download for a plug-in or for the Mac app, and checks one. Needs a Mac.
 #
 #   plugin-package build BUNDLES OUT     an unsigned one, for trying out
 #   plugin-package release BUNDLES OUT   signed and notarized
-#   plugin-package verify PKG            fails unless it is fit to publish
-#   plugin-package try PKG               installs it for this user, runs auval
+#   plugin-package verify FILE           fails unless it is fit to publish
+#   plugin-package try FILE              installs it for this user and runs auval, or opens the app
 #
-# BUNDLES has a plug-in's .vst3 and .component. The package is written to OUT as
-# <name>-<version>.pkg. `release` needs both Developer ID certificates in a
-# keychain, and NOTARY_KEY (a .p8 file), NOTARY_KEY_ID and NOTARY_ISSUER.
+# BUNDLES has a plug-in's .vst3 and .component, which go to OUT as
+# <name>-<version>.pkg, or the .app, which goes there as a .zip. `release` needs
+# both Developer ID certificates in a keychain (the app only the Application one),
+# and NOTARY_KEY (a .p8 file), NOTARY_KEY_ID and NOTARY_ISSUER.
 # See domains/media/libs/audio/docs/RELEASE.md.
 set -euo pipefail
 
@@ -39,6 +40,30 @@ one_identity() { # KIND: codesign can't choose between two
     echo "::error::expected one valid \"$1\" certificate with its private key, found $found" >&2
     return 1
   }
+}
+
+make_app() { # MODE BUNDLES OUT
+  local app version zip
+  cp -RL "$2"/*.app "$WORK/"
+  app=$(echo "$WORK"/*.app)
+  chmod -R u+w "$app"
+  version=$(plist "$app" CFBundleShortVersionString)
+  zip=$(basename "$app" .app)
+  zip=${zip// /-}-$version.zip
+  if [ "$1" = release ]; then
+    : "${NOTARY_KEY:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER:?}"
+    one_identity "Developer ID Application"
+    codesign --force --options runtime --timestamp --sign "Developer ID Application" "$app"
+    ditto -c -k --keepParent "$app" "$WORK/submitted.zip"
+    notarize "$WORK/submitted.zip"
+    xcrun stapler staple "$app"
+  else
+    codesign --force --options runtime --sign - "$app"
+  fi
+  ditto -c -k --keepParent "$app" "$WORK/$zip"
+  mkdir -p "$3"
+  mv "$WORK/$zip" "$3/"
+  echo "$3/$zip"
 }
 
 make_package() { # MODE BUNDLES OUT
@@ -111,9 +136,9 @@ XML
   echo "$out/$name-$version.pkg"
 }
 
-gatekeeper() { # PKG
+gatekeeper() { # TYPE FILE
   local answer
-  answer=$(spctl --assess --type install -vv "$1" 2>&1) || { echo "$answer"; return 1; }
+  answer=$(spctl --assess --type "$1" -vv "$2" 2>&1) || { echo "$answer"; return 1; }
   echo "$answer"
   # With Gatekeeper off it accepts anything, and doesn't name a source.
   grep -q '^source=Notarized Developer ID$' <<<"$answer"
@@ -173,9 +198,20 @@ check() { # DESCRIPTION COMMAND...
   fi
 }
 
+verify_app() { # ZIP
+  local app
+  ditto -x -k "$1" "$WORK/unzipped"
+  app=$(find "$WORK/unzipped" -maxdepth 1 -name "*.app")
+  check "app: present" [ -d "$app" ]
+  check "app: Gatekeeper" gatekeeper execute "$app"
+  check "app: signature" codesign --verify --strict --verbose=2 "$app"
+  check "app: stapled" xcrun stapler validate "$app"
+  return "$FAILED"
+}
+
 verify() { # PKG
   local extension bundle
-  check "package: Gatekeeper" gatekeeper "$1"
+  check "package: Gatekeeper" gatekeeper install "$1"
   check "package: stapled" xcrun stapler validate "$1"
   pkgutil --expand-full "$1" "$WORK/expanded"
   check "package: installs where it says" destination "$WORK/expanded"
@@ -186,6 +222,21 @@ verify() { # PKG
     check "$extension: stapled" xcrun stapler validate "$bundle"
   done
   return "$FAILED"
+}
+
+try_app() { # ZIP
+  local app process
+  ditto -x -k "$1" "$WORK/opened"
+  app=$(echo "$WORK"/opened/*.app)
+  # By path, since another copy may be open.
+  process="$WORK/opened/.*/$(plist "$app" CFBundleExecutable)"
+  open -n "$app"
+  sleep 5
+  pgrep -f "$process" || {
+    echo "::error::$(basename "$app") didn't stay open" >&2
+    return 1
+  }
+  pkill -f "$process"
 }
 
 try() { # PKG
@@ -204,10 +255,17 @@ try() { # PKG
     "$(plist "$audio_unit" AudioComponents.0.manufacturer)"
 }
 
-case "${1:-} $#" in
-  "build 3" | "release 3") make_package "$@" ;;
-  "verify 2") verify "$2" ;;
-  "try 2") try "$2" ;;
+kind=
+if [ $# -gt 1 ] && { [[ "$2" = *.zip ]] || compgen -G "$2/*.app" >/dev/null; }; then
+  kind=app
+fi
+case "${1:-} $# $kind" in
+  "build 3 app" | "release 3 app") make_app "$@" ;;
+  "verify 2 app") verify_app "$2" ;;
+  "try 2 app") try_app "$2" ;;
+  "build 3 " | "release 3 ") make_package "$@" ;;
+  "verify 2 ") verify "$2" ;;
+  "try 2 ") try "$2" ;;
   *)
     sed -n '4,7s/^# *//p' "$0" >&2
     exit 2

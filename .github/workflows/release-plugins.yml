@@ -1,8 +1,8 @@
 name: Release plug-ins
 
 # After each green main build, releases every plug-in that declares a version
-# with no finished release. The tag is made last, with the release, so a failed run can
-# be run again. See domains/media/libs/audio/docs/RELEASE.md.
+# with no finished release, and the Mac app if it does. The tag is made last,
+# with the release, so a failed run can be run again. See domains/media/libs/audio/docs/RELEASE.md.
 on:
   workflow_run:
     workflows: ["Test and Publish"]
@@ -17,6 +17,8 @@ on:
       - scripts/plugins-to-release
       - scripts/rehearse-plugin-package
       - domains/media/apps/*/BUILD.bazel
+      - domains/media/apps/installer_mac/Info.plist
+      - domains/media/apps/installer_mac/build-app
       - '!domains/media/apps/podcasts_ios/**'
       - domains/media/libs/audio/*.bzl
       - bazel/juce.MODULE.bazel
@@ -64,7 +66,7 @@ jobs:
   # On Linux, as CI tests them, and away from the certificates.
   build:
     needs: plan
-    if: github.event_name == 'pull_request' || needs.plan.outputs.plugins != '[]'
+    if: github.event_name == 'pull_request' || contains(needs.plan.outputs.plugins, '.pkg"')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -88,8 +90,24 @@ jobs:
           name: bundles
           path: bundles.tar.gz
 
+  build-app:
+    needs: plan
+    if: github.event_name == 'pull_request' || contains(needs.plan.outputs.plugins, '.zip"')
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - run: domains/media/apps/installer_mac/build-app "bundles/MuchQ Installer_macos"
+      - run: tar -czf app.tar.gz bundles
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app
+          path: app.tar.gz
+
   rehearse:
-    needs: build
+    needs: [build, build-app]
     if: github.event_name == 'pull_request'
     runs-on: xcode-27
     timeout-minutes: 30
@@ -97,14 +115,19 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: bundles
-      - run: tar -xzf bundles.tar.gz
+          merge-multiple: true
+      - run: for built in *.tar.gz; do tar -xzf "$built"; done
       - name: Package, refuse, install and validate
         run: scripts/rehearse-plugin-package bundles
 
   release:
-    needs: [plan, build]
-    if: github.event_name == 'workflow_run'
+    needs: [plan, build, build-app]
+    # Either build may be skipped or fail without holding up what the other made.
+    if: >-
+      !cancelled() &&
+      github.event_name == 'workflow_run' &&
+      needs.plan.result == 'success' &&
+      needs.plan.outputs.plugins != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -134,9 +157,14 @@ jobs:
       - uses: actions/download-artifact@v8
         if: steps.tag.outputs.needed == 'true'
         with:
-          name: bundles
-      - run: tar -xzf bundles.tar.gz
+          merge-multiple: true
+      - name: Unpack what was built
         if: steps.tag.outputs.needed == 'true'
+        env:
+          NAME: ${{ matrix.plugin.name }}
+        run: |
+          for built in *.tar.gz; do tar -xzf "$built"; done
+          [ -d "bundles/${NAME}_macos" ] || { echo "::error::$NAME wasn't built"; exit 1; }
 
       - name: Import the certificates and the notary's key
         if: steps.tag.outputs.needed == 'true'
@@ -185,7 +213,7 @@ jobs:
         if: steps.tag.outputs.needed == 'true'
         run: scripts/plugin-package verify "$PACKAGE"
 
-      - name: Install, and validate the Audio Unit
+      - name: Install and validate the Audio Unit, or open the app
         if: steps.tag.outputs.needed == 'true'
         run: scripts/plugin-package try "$PACKAGE"
 

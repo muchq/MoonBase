@@ -105,14 +105,31 @@ declare_plugin moono synth_plugin Moono 1.2.0
 git -C "$WORK/tree" remote set-url origin "$WORK/missing"
 check "an unreachable origin fails rather than releasing" refuses_to_list
 
+git -C "$WORK/tree" remote set-url origin "$WORK/origin"
+
+declare_app() { # VERSION: the Mac installer, in its Info.plist
+  mkdir -p "$WORK/tree/domains/media/apps/installer_mac"
+  printf '\t<key>%s</key>\n\t<string>%s</string>\n' CFBundleName "MuchQ Installer" \
+    CFBundleShortVersionString "$1" LSMinimumSystemVersion 26.0 \
+    > "$WORK/tree/domains/media/apps/installer_mac/Info.plist"
+}
+declare_app 1.0.0
+check "the Mac app is released like a plug-in" lists \
+  "[$MOONO,"'{"name":"MuchQ Installer","tag":"installer_mac-v1.0.0","package":"MuchQ-Installer-1.0.0.zip"}]'
+declare_app 1.0
+check "its version has to be three numbers too" refuses_to_list
+declare_app ""
+check "and has to be there" refuses_to_list
+rm -r "$WORK/tree/domains/media/apps/installer_mac"
+
 # This repository's own plug-ins, as if none were out yet.
 unlinked() { # released plug-ins whose README doesn't link to the version declared
   local declared tag
   declared=$(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST") || echo "unreadable"
-  while read -r name tag; do
-    grep -qF "[download $name ${tag##*-v}](https://github.com/muchq/MoonBase/releases/tag/$tag)" \
-      "$REPO/domains/media/apps/${name,,}/README.md" || echo "$tag"
-  done < <(jq -r '.[] | "\(.name) \(.tag)"' <<<"$declared")
+  while read -r tag name; do
+    grep -qiF "[download $name ${tag##*-v}](https://github.com/muchq/MoonBase/releases/tag/$tag)" \
+      "$REPO/domains/media/apps/${tag%-v*}/README.md" || echo "$tag"
+  done < <(jq -r '.[] | "\(.tag) \(.name)"' <<<"$declared")
 }
 git init -q "$WORK/real"
 git init -q --bare "$WORK/untagged"
@@ -123,10 +140,10 @@ check "READMEs link to the version declared: $UNLINKED" [ -z "$UNLINKED" ]
 irremovable() { # released plug-ins whose README doesn't say which two bundles to delete, and where
   local name
   while read -r name; do
-    tr '\n' ' ' < "$REPO/domains/media/apps/${name,,}/README.md" | grep -qF \
-      "paste \`~/Library/Audio/Plug-Ins\`. Delete \`VST3/$name.vst3\` and \`Components/$name.component\`" ||
+    tr '\n' ' ' < "$REPO/domains/media/apps/${name,,}/README.md" | grep -F \
+      "paste \`~/Library/Audio/Plug-Ins\`. Delete \`VST3/$name.vst3\` and \`Components/$name.component\`" >/dev/null ||
       echo "$name"
-  done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" | jq -r '.[].name')
+  done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" | jq -r '.[] | select(.package | endswith(".pkg")).name')
 }
 IRREMOVABLE=$(irremovable | paste -sd' ' -)
 check "READMEs say what to delete to remove one: $IRREMOVABLE" [ -z "$IRREMOVABLE" ]
@@ -152,8 +169,16 @@ in_order() { # TEXT...: the release job has them all, in this order
 }
 check "the plan can ask GitHub what is released" grep -q GH_TOKEN \
   <<<"$(sed -n '/^  plan:/,/^  build:/p' "$WORKFLOW")"
-check "looks for the tag before touching the certificates" in_order \
-  'scripts/publish-plugin needed' 'secrets.DEVELOPER_ID' 'scripts/plugin-package release' \
+# A status function in `if` turns off the default of needing every job before it.
+check "and only after a plan" grep -qF "needs.plan.result == 'success'" \
+  <<<"$(sed -n '/^  release:/,/runs-on/p' "$WORKFLOW")"
+# Pull requests build both, so a rehearsal never sees one skipped or failed.
+RELEASE_IF=$(sed -n '/^  release:/,/runs-on/p' "$WORKFLOW")
+check "even if nothing else needed building" grep -qF '!cancelled()' <<<"$RELEASE_IF"
+check "or the other build failed" bash -c '! grep -qF "failure()" <<<"$1"' _ "$RELEASE_IF"
+check "looks for the tag and the build before touching the certificates, and checks before publishing" in_order \
+  'scripts/publish-plugin needed' '[ -d "bundles/${NAME}_macos" ]' 'secrets.DEVELOPER_ID' \
+  'scripts/plugin-package release' 'scripts/plugin-package verify' 'scripts/plugin-package try' \
   'scripts/publish-plugin publish'
 ungated() { # steps that would still run for a version that is already out
   awk '/^      - /{ if (step != "" && !gated) print step; step = $0; gated = 0 }
@@ -191,7 +216,7 @@ changes() { sed '/^---$/,$d' "$CREATED.notes"; } # what the notes say before how
 check "saying what changed in this version alone" \
   [ "$(changes)" = '- Louder.
 - Drag `LFO` to a knob.' ]
-check "and then what it needs" grep -q '^For macOS 26 ' "$CREATED.notes"
+check "and then what it needs" grep -q '^For macOS 26 .* Installs the VST3 and the Audio Unit' "$CREATED.notes"
 check "with its checksum" \
   bash -c 'cd "$1" && shasum -a 256 -c Moono-1.2.0.pkg.sha256 >/dev/null' _ "$WORK/built"
 
@@ -207,10 +232,23 @@ rm "$CHANGELOG"
 check "and no changelog at all" stops publish
 mv "$CHANGELOG.bak" "$CHANGELOG"
 check "none of which published anything" created 0
+mkdir -p "$WORK/tree/domains/media/apps/installer_mac"
+printf '%s\n' '## 1.0.0' '' '- The first version.' > "$WORK/tree/domains/media/apps/installer_mac/CHANGELOG.md"
+app_notes() { publish_plugin notes "MuchQ Installer" installer_mac-v1.0.0; }
+check "the Mac app has notes too" app_notes
+check "saying what changed" grep -qx -- '- The first version.' "$WORK/said"
+check "and how to install an app" grep -q 'Applications folder' "$WORK/said"
+# GitHub lists a zip of the source beside it.
+check "from which file" grep -qF 'MuchQ-Installer-1.0.0.zip' "$WORK/said"
+APP_VERSION=$(sed -n '/CFBundleShortVersionString/{n;s:.*<string>\(.*\)</string>:\1:p;}' \
+  "$REPO/domains/media/apps/installer_mac/Info.plist")
+check "as its README says too" \
+  grep -qF "MuchQ-Installer-$APP_VERSION.zip" "$REPO/domains/media/apps/installer_mac/README.md"
+check "not a plug-in" bash -c '! grep -q "Audio Unit" "$1"' _ "$WORK/said"
 unnoted() { # released plug-ins with no release notes
-  while read -r name tag; do
-    (cd "$REPO" && "$PUBLISH" notes "$name" "$tag" | grep -q '^- ') || echo "$tag"
-  done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" | jq -r '.[] | "\(.name) \(.tag)"')
+  while read -r tag name; do
+    (cd "$REPO" && "$PUBLISH" notes "$name" "$tag" | grep '^- ' >/dev/null) || echo "$tag"
+  done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" | jq -r '.[] | "\(.tag) \(.name)"')
 }
 UNNOTED=$(unnoted 2>/dev/null | paste -sd' ' -)
 check "every plug-in here has notes: $UNNOTED" [ -z "$UNNOTED" ]
@@ -264,6 +302,10 @@ case " $* " in
 esac
 STUB
 stub ditto <<'STUB'
+if [ "$1" = -x ]; then
+  mkdir -p "$4" && tar -xf "$3" -C "$4"
+  exit
+fi
 tar -cf "${@: -1}" -C "$(dirname "${*: -2:1}")" "$(basename "${*: -2:1}")"
 STUB
 stub pkgbuild <<'STUB'
@@ -307,6 +349,22 @@ tar -xf "$2" -C "$HOME/unpacked"
 cp -R "$HOME"/unpacked/*.pkg/Payload/* "$HOME/Library/Audio/Plug-Ins/"
 [ -z "${MISINSTALL:-}" ] || echo old > "$HOME/Library/Audio/Plug-Ins/VST3/Moono.vst3/Contents/MacOS/Moono"
 STUB
+stub open <<'STUB'
+echo "open $*" >> "$CALLS"
+[ -n "${APP_DIED:-}" ] || echo "${*: -1}/Contents/MacOS/MuchQInstaller" >> "$RUNNING"
+STUB
+stub sleep <<'STUB'
+exit 0
+STUB
+# RUNNING lists each process by path. -x matches its name, -f any of it.
+stub pgrep <<'STUB'
+[ "$1" = -x ] && set -- -f "/$2\$"
+grep -- "$2" "$RUNNING"
+STUB
+stub pkill <<'STUB'
+[ "$1" = -x ] && set -- -f "/$2\$"
+grep -q -- "$2" "$RUNNING" && sed -i.bak "\\|$2|d" "$RUNNING"
+STUB
 stub killall <<'STUB'
 exit 1
 STUB
@@ -324,6 +382,7 @@ case "$1 $2" in
   "vtool -show-build") echo "    minos 26.0" ;;
   "notarytool submit") echo "{\"id\":\"abc\",\"status\":\"${NOTARY_SAYS:-Accepted}\"}" ;;
   "notarytool log") echo "the binary is not signed" ;;
+  "stapler staple") [ ! -d "$3" ] || touch "$3/Contents/stapled" ;;
   "stapler validate") case "$3" in *"${REJECT_STAPLE:-nothing}") exit 65 ;; esac ;;
 esac
 STUB
@@ -344,7 +403,7 @@ done
 chmod -R a-w "$BUNDLES"
 trap 'chmod -R u+w "$WORK"; rm -rf "$WORK"' EXIT
 
-export CALLS=$WORK/calls
+export CALLS=$WORK/calls RUNNING=$WORK/running
 package() { PATH="$STUBS:$PATH" "$PACKAGE" "$@" > "$WORK/output" 2>&1; }
 said() { grep -q -- "$1" "$WORK/output"; }
 called() { grep -q -- "$1" "$CALLS"; }
@@ -452,6 +511,50 @@ new_home 2
 AUVAL_EXIT=1 check "fails when auval does" fails package try "$RELEASE"
 new_home 3
 MISINSTALL=1 check "fails when something else is installed" fails package try "$RELEASE"
+
+APP=$WORK/app
+mkdir -p "$APP/MuchQ Installer.app/Contents/MacOS"
+echo code > "$APP/MuchQ Installer.app/Contents/MacOS/MuchQInstaller"
+cat > "$APP/MuchQ Installer.app/Contents/Info.plist" <<'PLIST'
+    <key>CFBundleExecutable</key><string>MuchQInstaller</string>
+    <key>CFBundleShortVersionString</key><string>1.0.0</string>
+PLIST
+chmod -R a-w "$APP"
+: > "$CALLS"
+check "builds an unsigned Mac app" package build "$APP" "$WORK/app-out"
+check "zipped, and named for its version" [ -f "$WORK/app-out/MuchQ-Installer-1.0.0.zip" ]
+check "without asking Apple" fails called notarytool
+mkdir "$WORK/tried" && tar -xf "$WORK/app-out/MuchQ-Installer-1.0.0.zip" -C "$WORK/tried"
+check "with the hardened runtime, as a release has" \
+  grep -q -- '--options runtime' "$WORK/tried/MuchQ Installer.app/Contents/signed"
+: > "$CALLS"
+NO_INSTALLER=1 check "releases it, with no package to sign" package release "$APP" "$WORK/app-signed"
+ZIP=$WORK/app-signed/MuchQ-Installer-1.0.0.zip
+mkdir "$WORK/unzipped" && tar -xf "$ZIP" -C "$WORK/unzipped"
+SIGNATURE="$WORK/unzipped/MuchQ Installer.app/Contents/signed"
+check "signed as Developer ID" grep -q -- '--sign Developer ID Application' "$SIGNATURE"
+check "with the hardened runtime" grep -q -- '--options runtime' "$SIGNATURE"
+check "and a timestamp" grep -q -- '--timestamp ' "$SIGNATURE"
+check "and stapled before it is zipped" [ -f "$WORK/unzipped/MuchQ Installer.app/Contents/stapled" ]
+NOTARY_SAYS=Invalid check "a refusal by the notary fails it" fails package release "$APP" "$WORK/app-refused"
+check "and leaves no zip" [ ! -e "$WORK/app-refused/MuchQ-Installer-1.0.0.zip" ]
+check "verify accepts a good app" package verify "$ZIP"
+REJECT_CODESIGN=1 check "refuses a bad signature" refuses "app: signature" "$ZIP"
+REJECT_STAPLE=.app check "refuses an app with no ticket" refuses "app: stapled" "$ZIP"
+SPCTL_EXIT=3 check "refuses what Gatekeeper refuses" refuses "app: Gatekeeper" "$ZIP"
+SPCTL_SAYS="override=security disabled" check "refuses when Gatekeeper is off" refuses "app: Gatekeeper" "$ZIP"
+mkdir "$WORK/nothing" && tar -cf "$WORK/nothing.zip" -C "$WORK/nothing" .
+check "refuses a zip with no app" fails package verify "$WORK/nothing.zip"
+check "and says so" said "FAIL  app: present"
+: > "$CALLS"
+# Someone rehearsing on their own Mac may have it open already.
+MINE="/Applications/MuchQ Installer.app/Contents/MacOS/MuchQInstaller"
+echo "$MINE" > "$RUNNING"
+check "try opens it" package try "$ZIP"
+check "the app it unzipped" called 'open .*MuchQ Installer.app'
+check "and closes only that one" [ "$(cat "$RUNNING")" = "$MINE" ]
+echo "$MINE" > "$RUNNING"
+APP_DIED=1 check "fails when it doesn't stay open" fails package try "$ZIP"
 
 if [ "$FAILURES" -ne 0 ]; then
   echo "$FAILURES failure(s)"

@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/mac-installer.yml
       - domains/media/apps/installer_mac/**
+      - domains/media/apps/*/docs/poster.*
 
 concurrency:
   group: mac-installer-${{ github.ref }}
@@ -28,27 +29,74 @@ jobs:
         working-directory: domains/media/apps/installer_mac
       - run: domains/media/apps/installer_mac/build-app out
       - run: codesign --verify --strict "out/MuchQ Installer.app"
-      # What a player sees on each channel, from the real list. GitHub limits
-      # requests by address, which these runners share, so a refusal passes too.
-      - name: Open the app
-        run: |
+      - run: |
           mkdir screenshots
-          swiftc domains/media/apps/installer_mac/window-text.swift -o out/window-text
+          sips -s format png "out/MuchQ Installer.app/Contents/Resources/AppIcon.icns" --out screenshots/Icon.png
+      # What a player sees on each channel, from the real list.
+      - name: Open the app
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          swiftc domains/media/apps/installer_mac/window.swift -o out/window
           for channel in Stable Beta; do
-            open -n "out/MuchQ Installer.app" --args -channel "$(tr '[:upper:]' '[:lower:]' <<<"$channel")"
+            open -n --env GITHUB_TOKEN="$GITHUB_TOKEN" "out/MuchQ Installer.app" --args -channel "$(tr '[:upper:]' '[:lower:]' <<<"$channel")"
             for _ in {1..30}; do
               sleep 1
-              text=$(out/window-text) || continue
-              ! grep -qE 'Moono|GitHub refused' <<<"$text" || break
+              text=$(out/window) || continue
+              ! grep -q Moono <<<"$text" || break
             done
             screencapture -x "screenshots/$channel.png"
             pkill -x MuchQInstaller
             echo "$text"
-            grep -qE 'Moono|GitHub refused' <<<"$text"
+            grep -q Moono <<<"$text"
+            # A poster and the list, with nothing round them.
+            grep -qE '^AXWindow\|.*\|1100x560$' <<<"$text"
             grep -qE "^AXRadioButton\|.*$channel.*\|1$" <<<"$text"
-            # VoiceOver has to say which plug-in a button is for.
-            [ "$channel" = Stable ] || ! grep -q Moono <<<"$text" || grep -qE '^AXButton\|.*Install Moono' <<<"$text"
           done
+      # The real Moono, through the real buttons. Twice, since a dialog that
+      # thinks it is still open doesn't open again.
+      - name: Install and remove a plug-in twice
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          press() {
+            for _ in {1..60}; do
+              if out/window "$1"; then echo "Pressed $1"; return; fi
+              sleep 1
+            done
+            screencapture -x "screenshots/No $1.png"
+            out/window
+            echo "::error::There was no \"$1\" to press"
+            return 1
+          }
+          moono=~/Library/Audio/Plug-Ins/VST3/Moono.vst3
+          open -n --env GITHUB_TOKEN="$GITHUB_TOKEN" "out/MuchQ Installer.app" --args -channel beta
+          # Each on its own poster.
+          for plugin in Billionaire Moonquake Polymoon Quokka Trucks Moono; do
+            press "$plugin"
+            sleep 1
+            screencapture -x "screenshots/$plugin.png"
+            # VoiceOver has to say which plug-in a button is for.
+            out/window | grep -E "^AXButton\|.*Install $plugin"
+            # Its line shows only when the app has read its poster.
+            folder=$(tr '[:upper:]' '[:lower:]' <<<"$plugin")
+            out/window | grep -F "|$(plutil -extract line raw "domains/media/apps/$folder/docs/poster.json")"
+          done
+          # The list of what is new has something in it.
+          out/window | sed -n '/^AXHeading.* new in /,$p' | grep '^AXStaticText'
+          for _ in 1 2; do
+            press "Install Moono"
+            screencapture -x screenshots/Installing.png
+            press "Remove Moono"
+            screencapture -x screenshots/Installed.png
+            [ -d "$moono" ]
+            # The list marks what is installed, and nothing else.
+            [ "$(out/window | grep '^AXImage.* installed|')" = "AXImage||Moono installed|" ]
+            press "Remove"
+          done
+          for _ in {1..10}; do [ -d "$moono" ] || break; sleep 1; done
+          [ ! -d "$moono" ]
+          pkill -x MuchQInstaller
       - uses: actions/upload-artifact@v7
         if: always()
         with:

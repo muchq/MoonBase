@@ -21,6 +21,10 @@ the [release guide](apps/podcasts_ios/docs/RELEASE.md) for TestFlight, and
 See the [TippyCasts site](apps/tippycasts_site/README.md) for the landing page,
 support and privacy policy.
 
+## [MuchQ Installer](apps/installer_mac/README.md)
+
+A Mac app that installs, updates and removes the plug-ins below.
+
 ## [Moono](apps/moono/README.md)
 
 A one-voice synth plug-in for music software: VST3 on Linux x86_64, VST3 and

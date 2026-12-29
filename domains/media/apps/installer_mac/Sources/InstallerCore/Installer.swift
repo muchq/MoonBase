@@ -1,12 +1,23 @@
 import Foundation
 
+/// What is on this Mac of one plug-in.
+struct InstalledCopy: Equatable, Sendable {
+    var vst3: Version?
+    var audioUnit: Version?
+    /// Of both formats, in bytes.
+    var size: Int64 = 0
+}
+
 /// What the window shows for one plug-in.
 public struct Plugin: Equatable, Sendable {
     public let name: String
-    let vst3: Version?
-    let audioUnit: Version?
+    let copy: InstalledCopy
     /// The newest version on the channel, which may be older than the one installed.
     public let offered: Release?
+
+    var vst3: Version? { copy.vst3 }
+    var audioUnit: Version? { copy.audioUnit }
+    var onDisk: Int64 { copy.size }
 
     /// The older of its two formats, if they differ.
     public var installed: Version? { versions.min() }
@@ -19,6 +30,13 @@ public struct Plugin: Equatable, Sendable {
     }
 
     var versions: [Version] { [vst3, audioUnit].compactMap(\.self) }
+}
+
+/// Where an install has got to, in order.
+public enum Step: Comparable, Sendable {
+    /// How much of it has arrived, from 0 to 1.
+    case downloading(Double)
+    case installing
 }
 
 enum InstallerError: LocalizedError, Equatable {
@@ -51,6 +69,7 @@ struct Installer: Sendable {
     static let folder = "Library/Audio/Plug-Ins"
 
     private let list: URL
+    private let token: String?
     private let plugIns: URL
     private let session: URLSession
     private let trust: @Sendable (URL) throws -> Void
@@ -58,14 +77,16 @@ struct Installer: Sendable {
     init() {
         self.init(
             list: URL(string: "https://api.github.com/repos/muchq/MoonBase/releases")!,
+            token: ProcessInfo.processInfo.environment["GITHUB_TOKEN"],
             home: .homeDirectory, session: .shared)
     }
 
     init(
-        list: URL, home: URL, session: URLSession,
+        list: URL, token: String? = nil, home: URL, session: URLSession,
         trust: @escaping @Sendable (URL) throws -> Void = { try Trust.check($0) }
     ) {
         self.list = list
+        self.token = token
         self.plugIns = home.appending(path: Self.folder)
         self.session = session
         self.trust = trust
@@ -81,7 +102,9 @@ struct Installer: Sendable {
             let url = list.appending(queryItems: [
                 URLQueryItem(name: "per_page", value: "100"), URLQueryItem(name: "page", value: "\(page)"),
             ])
-            let (data, response) = try await session.data(from: url)
+            var request = URLRequest(url: url)
+            if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            let (data, response) = try await session.data(for: request)
             let answer = try accepted(response)
             found += try decoder.decode([GitHubRelease].self, from: data).compactMap(Release.init)
             guard answer.value(forHTTPHeaderField: "Link")?.contains("rel=\"next\"") == true else { break }
@@ -89,22 +112,35 @@ struct Installer: Sendable {
         return found
     }
 
-    func plugins(from releases: [Release], on channel: Channel) -> [Plugin] {
+    func plugins(from releases: [Release], on channel: Channel, copies: [String: InstalledCopy]) -> [Plugin] {
         Dictionary(grouping: releases, by: \.plugin).map { name, releases in
             let offered = releases.filter { channel == .beta || !$0.isBeta }.max { $0.version < $1.version }
-            // Someone else's bundle counts as not installed. Installing says why it can't.
-            let installed = (try? installedVersions(of: name)) ?? [:]
-            return Plugin(
-                name: name, vst3: installed[.vst3], audioUnit: installed[.component], offered: offered)
+            return Plugin(name: name, copy: copies[name] ?? InstalledCopy(), offered: offered)
         }.sorted { $0.name < $1.name }
     }
 
-    /// Installs or updates both formats, or changes nothing.
-    func install(_ release: Release) async throws {
+    /// Reads all of its files, to measure them.
+    func copy(of plugin: String) -> InstalledCopy {
+        // Someone else's bundle counts as not installed. Installing says why it can't.
+        let installed = (try? installedVersions(of: plugin)) ?? [:]
+        return InstalledCopy(
+            vst3: installed[.vst3], audioUnit: installed[.component],
+            size: installed.keys.map { sizeOnDisk(plugIns.appending(path: $0.path(plugin))) }.reduce(0, +))
+    }
+
+    /// One for each plug-in in the releases.
+    func copies(of releases: [Release]) -> [String: InstalledCopy] {
+        Dictionary(uniqueKeysWithValues: Set(releases.map(\.plugin)).map { ($0, copy(of: $0)) })
+    }
+
+    /// Installs or updates both formats, or changes nothing. Reports each step from any thread.
+    func install(_ release: Release, report: @escaping @Sendable (Step) -> Void = { _ in }) async throws {
         let stage = try makeStage()
         defer { try? FileManager.default.removeItem(at: stage) }
 
-        let (download, response) = try await session.download(from: release.package)
+        let (download, response) = try await session.download(
+            from: release.package, delegate: DownloadWatcher { report(.downloading($0)) })
+        report(.installing)
         let package = stage.appending(path: "download.pkg")
         try FileManager.default.moveItem(at: download, to: package)
         _ = try accepted(response)
@@ -200,6 +236,28 @@ private struct Identity {
 }
 
 private func identifier(of plugin: String) -> String { "com.muchq.\(plugin.lowercased())" }
+
+private func sizeOnDisk(_ bundle: URL) -> Int64 {
+    let files = FileManager.default.enumerator(at: bundle, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
+    return (files?.allObjects ?? []).reduce(0) { total, file in
+        let size = try? (file as? URL)?.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize
+        return total + Int64(size ?? 0)
+    }
+}
+
+/// A download that is awaited doesn't tell its delegate how far it is, but its task's progress does.
+private final class DownloadWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let report: @Sendable (Double) -> Void
+    private var observation: NSKeyValueObservation?
+
+    init(report: @escaping @Sendable (Double) -> Void) { self.report = report }
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        observation = task.progress.observe(\.fractionCompleted) { [report] progress, _ in
+            report(progress.fractionCompleted)
+        }
+    }
+}
 
 private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 

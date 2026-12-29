@@ -8,7 +8,14 @@ cd "$(dirname "$0")"
 swift build -c release --arch arm64 --product MuchQInstaller
 binaries=$(swift build -c release --arch arm64 --show-bin-path)
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/"
+plutil -insert CFBundleVersion \
+  -string "$(plutil -extract CFBundleShortVersionString raw -o - Info.plist)" "$app/Contents/Info.plist"
+xcrun actool AppIcon.icon --compile "$app/Contents/Resources" --app-icon AppIcon \
+  --platform macosx --minimum-deployment-target 26.0 --errors --warnings \
+  --output-partial-info-plist "$binaries/AppIcon.plist"
+[ -f "$app/Contents/Resources/AppIcon.icns" ]
+./copy-posters "$app/Contents/Resources/Posters"
 cp "$binaries/MuchQInstaller" "$app/Contents/MacOS/"
-codesign --force --sign - "$app"
+codesign --force --options runtime --sign - "$app"
