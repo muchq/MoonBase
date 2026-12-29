@@ -48,36 +48,31 @@ if [[ "$1" = *-app-linux-* ]]; then
 while [ "$(head -c 19200 | tee -a /tmp/sound | wc -c)" = 19200 ]; do sleep 0.05; done
 CARD
   cat > "$WORK/play" <<'PLAY'
+. /work/common
+soon() { # COMMAND... Whether it does within 20 seconds, as the machine may be busy.
+  for _ in {1..20}; do
+    "$@" && return
+    sleep 1
+  done
+  return 1
+}
 "$HOME/$NAME" &
 app=$!
 window=$(timeout 30 xdotool search --sync --onlyvisible --name "^$NAME\$" | head -1) || true
 [ -n "$window" ] || stop "opens no window"
 xdotool windowfocus --sync "$window"
-sleep 2
-[ -s /tmp/sound ] || stop "doesn't open the sound card"
+soon [ -s /tmp/sound ] || stop "doesn't open the sound card"
+sleep 1
 heard() { [ "$(tr -d '\0' < /tmp/sound | head -c 1 | wc -c)" = 1 ]; }
-! heard || stop "makes a sound before a key is pressed"
-xdotool keydown a
-sleep 1
-xdotool keyup a
-sleep 1
-heard || stop "makes no sound for a key"
-# Nothing says that a key came up once another window has the keys.
 quiet() { [ "$(tail -c 19200 /tmp/sound | tr -d '\0' | head -c 1 | wc -c)" = 0 ]; }
+! heard || stop "makes a sound before a key is pressed"
 xdotool mousemove 1599 1199 keydown a
-sleep 1
+soon heard || stop "makes no sound for a key"
+# Nothing says that the key came up once another window has the keys.
 xdotool windowfocus "$(xdotool search --maxdepth 0 '')"
-for _ in {1..20}; do
-  quiet && break
-  sleep 1
-done
-quiet || stop "holds a key after another window gets the keys"
+soon quiet || stop "holds a key after another window gets the keys"
 xdotool keyup a
-for _ in {1..20}; do
-  [ -s "$HOME/.config/MuchQ/$NAME/App.settings" ] && break
-  sleep 1
-done
-[ -s "$HOME/.config/MuchQ/$NAME/App.settings" ] || stop "doesn't keep its settings"
+soon [ -s "$HOME/.config/MuchQ/$NAME/App.settings" ] || stop "doesn't keep its settings"
 kill -0 "$app" || stop "didn't stay open"
 echo "$NAME plays"
 PLAY
@@ -87,8 +82,7 @@ tar -xzf "/work/$NAME"-*-app-linux-x86_64.tar.gz -C "$HOME"
 needs_only "$HOME/$NAME" "libasound.so.2 libfontconfig.so.1 libfreetype.so.6"
 install libasound2 libfontconfig1 libfreetype6 xauth xdotool xvfb
 echo 'pcm.!default { type file, slave.pcm null, file "| bash /work/card", format raw }' > "$HOME/.asoundrc"
-export -f stop
-timeout 120 xvfb-run -a -n "$display" -s "-screen 0 1600x1200x24" bash -euo pipefail /work/play
+timeout 120 xvfb-run -a -n "$display" -s "-screen 0 1600x1200x24" bash /work/play
 INSIDE
   try inside
   exit
