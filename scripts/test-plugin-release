@@ -209,11 +209,23 @@ install_on_linux "$WORK/cut.tar.gz"
 check "an update cut short leaves the old one" holds old
 WGET_EXIT=4 install_on_linux "$WORK/whole.tar.gz"
 check "so does one wget gives up on" holds old
-printf '#!/bin/bash\n[ "$1" != .Moono/Moono.vst3 ] && /bin/mv "$@"\n' > "$WORK/wget/mv"
+printf '#!/bin/bash\n[[ "${*: -2:1}" != */Moono.vst3 ]] && /bin/mv "$@"\n' > "$WORK/wget/mv"
 chmod +x "$WORK/wget/mv"
 install_on_linux "$WORK/whole.tar.gz"
 check "and one that can't be put in place" holds old
+cat > "$WORK/wget/mv" <<'STUB'
+#!/bin/bash
+[[ "${*: -2:1}" != */Moono.vst3 ]] || { mkdir -p Moono.vst3/Contents; echo other > Moono.vst3/Contents/Moono.so; }
+/bin/mv "$@"
+STUB
+install_on_linux "$WORK/whole.tar.gz"
+check "another install that finishes first is left whole" holds other
 rm "$WORK/wget/mv"
+mkdir "$WORK/player/.vst3/.Moono"
+echo mine > "$WORK/player/.vst3/.Moono/file"
+WGET_EXIT=4 install_on_linux "$WORK/whole.tar.gz"
+check "and so is a folder that was already there" grep -qx mine "$WORK/player/.vst3/.Moono/file"
+rm -rf "$WORK/player/.vst3/.Moono"
 mkdir "$WORK/player/.vst3/Moono.vst3/Old"
 install_on_linux "$WORK/whole.tar.gz"
 check "and a whole one replaces all of it" holds "$(seq 100000)"

@@ -21,13 +21,14 @@ it. An update that fails leaves the old one. Rescan in your DAW to load it.
 ```sh
 (
   set -e
-  mkdir -p ~/.vst3/.Quokka
+  mkdir -p ~/.vst3
   cd ~/.vst3
-  trap '[ -e Quokka.vst3 ] || [ ! -e .Quokka/old ] || mv .Quokka/old Quokka.vst3; rm -rf .Quokka' EXIT
-  wget -nv -O .Quokka/download https://github.com/muchq/MoonBase/releases/download/quokka-v1.0.1/Quokka-1.0.1-linux-x86_64.tar.gz
-  tar -xzf .Quokka/download -C .Quokka
-  [ ! -e Quokka.vst3 ] || mv Quokka.vst3 .Quokka/old
-  mv .Quokka/Quokka.vst3 Quokka.vst3
+  new=$(mktemp -d .Quokka.XXXXXX)
+  trap '[ -e Quokka.vst3 ] || [ ! -e $new/old ] || mv $new/old Quokka.vst3; rm -rf $new' EXIT
+  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/quokka-v1.0.1/Quokka-1.0.1-linux-x86_64.tar.gz
+  tar -xzf $new/download -C $new
+  [ ! -e Quokka.vst3 ] || mv Quokka.vst3 $new/old
+  mv -T $new/Quokka.vst3 Quokka.vst3
 )
 ```
 

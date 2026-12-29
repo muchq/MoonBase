@@ -19,13 +19,14 @@ it. An update that fails leaves the old one. Rescan in your DAW to load it.
 ```sh
 (
   set -e
-  mkdir -p ~/.vst3/.Polymoon
+  mkdir -p ~/.vst3
   cd ~/.vst3
-  trap '[ -e Polymoon.vst3 ] || [ ! -e .Polymoon/old ] || mv .Polymoon/old Polymoon.vst3; rm -rf .Polymoon' EXIT
-  wget -nv -O .Polymoon/download https://github.com/muchq/MoonBase/releases/download/polymoon-v1.0.1/Polymoon-1.0.1-linux-x86_64.tar.gz
-  tar -xzf .Polymoon/download -C .Polymoon
-  [ ! -e Polymoon.vst3 ] || mv Polymoon.vst3 .Polymoon/old
-  mv .Polymoon/Polymoon.vst3 Polymoon.vst3
+  new=$(mktemp -d .Polymoon.XXXXXX)
+  trap '[ -e Polymoon.vst3 ] || [ ! -e $new/old ] || mv $new/old Polymoon.vst3; rm -rf $new' EXIT
+  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/polymoon-v1.0.1/Polymoon-1.0.1-linux-x86_64.tar.gz
+  tar -xzf $new/download -C $new
+  [ ! -e Polymoon.vst3 ] || mv Polymoon.vst3 $new/old
+  mv -T $new/Polymoon.vst3 Polymoon.vst3
 )
 ```
 

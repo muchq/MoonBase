@@ -19,13 +19,14 @@ it. An update that fails leaves the old one. Rescan in your DAW to load it.
 ```sh
 (
   set -e
-  mkdir -p ~/.vst3/.Trucks
+  mkdir -p ~/.vst3
   cd ~/.vst3
-  trap '[ -e Trucks.vst3 ] || [ ! -e .Trucks/old ] || mv .Trucks/old Trucks.vst3; rm -rf .Trucks' EXIT
-  wget -nv -O .Trucks/download https://github.com/muchq/MoonBase/releases/download/trucks-v1.0.1/Trucks-1.0.1-linux-x86_64.tar.gz
-  tar -xzf .Trucks/download -C .Trucks
-  [ ! -e Trucks.vst3 ] || mv Trucks.vst3 .Trucks/old
-  mv .Trucks/Trucks.vst3 Trucks.vst3
+  new=$(mktemp -d .Trucks.XXXXXX)
+  trap '[ -e Trucks.vst3 ] || [ ! -e $new/old ] || mv $new/old Trucks.vst3; rm -rf $new' EXIT
+  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/trucks-v1.0.1/Trucks-1.0.1-linux-x86_64.tar.gz
+  tar -xzf $new/download -C $new
+  [ ! -e Trucks.vst3 ] || mv Trucks.vst3 $new/old
+  mv -T $new/Trucks.vst3 Trucks.vst3
 )
 ```
 

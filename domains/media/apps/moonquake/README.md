@@ -19,13 +19,14 @@ it. An update that fails leaves the old one. Rescan in your DAW to load it.
 ```sh
 (
   set -e
-  mkdir -p ~/.vst3/.Moonquake
+  mkdir -p ~/.vst3
   cd ~/.vst3
-  trap '[ -e Moonquake.vst3 ] || [ ! -e .Moonquake/old ] || mv .Moonquake/old Moonquake.vst3; rm -rf .Moonquake' EXIT
-  wget -nv -O .Moonquake/download https://github.com/muchq/MoonBase/releases/download/moonquake-v1.0.1/Moonquake-1.0.1-linux-x86_64.tar.gz
-  tar -xzf .Moonquake/download -C .Moonquake
-  [ ! -e Moonquake.vst3 ] || mv Moonquake.vst3 .Moonquake/old
-  mv .Moonquake/Moonquake.vst3 Moonquake.vst3
+  new=$(mktemp -d .Moonquake.XXXXXX)
+  trap '[ -e Moonquake.vst3 ] || [ ! -e $new/old ] || mv $new/old Moonquake.vst3; rm -rf $new' EXIT
+  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/moonquake-v1.0.1/Moonquake-1.0.1-linux-x86_64.tar.gz
+  tar -xzf $new/download -C $new
+  [ ! -e Moonquake.vst3 ] || mv Moonquake.vst3 $new/old
+  mv -T $new/Moonquake.vst3 Moonquake.vst3
 )
 ```
 

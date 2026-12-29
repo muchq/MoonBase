@@ -19,13 +19,14 @@ it. An update that fails leaves the old one. Rescan in your DAW to load it.
 ```sh
 (
   set -e
-  mkdir -p ~/.vst3/.Billionaire
+  mkdir -p ~/.vst3
   cd ~/.vst3
-  trap '[ -e Billionaire.vst3 ] || [ ! -e .Billionaire/old ] || mv .Billionaire/old Billionaire.vst3; rm -rf .Billionaire' EXIT
-  wget -nv -O .Billionaire/download https://github.com/muchq/MoonBase/releases/download/billionaire-v1.0.1/Billionaire-1.0.1-linux-x86_64.tar.gz
-  tar -xzf .Billionaire/download -C .Billionaire
-  [ ! -e Billionaire.vst3 ] || mv Billionaire.vst3 .Billionaire/old
-  mv .Billionaire/Billionaire.vst3 Billionaire.vst3
+  new=$(mktemp -d .Billionaire.XXXXXX)
+  trap '[ -e Billionaire.vst3 ] || [ ! -e $new/old ] || mv $new/old Billionaire.vst3; rm -rf $new' EXIT
+  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/billionaire-v1.0.1/Billionaire-1.0.1-linux-x86_64.tar.gz
+  tar -xzf $new/download -C $new
+  [ ! -e Billionaire.vst3 ] || mv Billionaire.vst3 $new/old
+  mv -T $new/Billionaire.vst3 Billionaire.vst3
 )
 ```
 

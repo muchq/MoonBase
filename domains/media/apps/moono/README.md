@@ -24,13 +24,14 @@ it. An update that fails leaves the old one. Rescan in your DAW to load it.
 ```sh
 (
   set -e
-  mkdir -p ~/.vst3/.Moono
+  mkdir -p ~/.vst3
   cd ~/.vst3
-  trap '[ -e Moono.vst3 ] || [ ! -e .Moono/old ] || mv .Moono/old Moono.vst3; rm -rf .Moono' EXIT
-  wget -nv -O .Moono/download https://github.com/muchq/MoonBase/releases/download/moono-v1.0.1/Moono-1.0.1-linux-x86_64.tar.gz
-  tar -xzf .Moono/download -C .Moono
-  [ ! -e Moono.vst3 ] || mv Moono.vst3 .Moono/old
-  mv .Moono/Moono.vst3 Moono.vst3
+  new=$(mktemp -d .Moono.XXXXXX)
+  trap '[ -e Moono.vst3 ] || [ ! -e $new/old ] || mv $new/old Moono.vst3; rm -rf $new' EXIT
+  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/moono-v1.0.1/Moono-1.0.1-linux-x86_64.tar.gz
+  tar -xzf $new/download -C $new
+  [ ! -e Moono.vst3 ] || mv Moono.vst3 $new/old
+  mv -T $new/Moono.vst3 Moono.vst3
 )
 ```
 
