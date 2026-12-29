@@ -65,4 +65,8 @@ A compressor with a sidechain, in the same formats. It sets a moon on its curve,
 An echo that follows the song's tempo, in the same formats. Each repeat is a chalk square, and a
 stone hops between them.
 
+## [Toasty](apps/toasty/README.md)
+
+A saturator and distortion, in the same formats. The harder it is driven, the browner its toast.
+
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).

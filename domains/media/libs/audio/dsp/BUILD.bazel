@@ -21,6 +21,7 @@ cc_library(
         "notches.cc",
         "note_stack.cc",
         "oscillator.cc",
+        "overdrive.cc",
         "smoothing.cc",
         "spectrum.cc",
         "stereo.cc",
@@ -44,6 +45,7 @@ cc_library(
         "notches.h",
         "note_stack.h",
         "oscillator.h",
+        "overdrive.h",
         "poles.h",
         "smoothing.h",
         "song.h",
@@ -169,6 +171,18 @@ cc_test(
     srcs = ["oscillator_test.cc"],
     deps = [
         ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "overdrive_test",
+    size = "medium",
+    srcs = ["overdrive_test.cc"],
+    shard_count = 4,  # Unoptimized, for the sanitizers, it takes minutes.
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
 )

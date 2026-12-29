@@ -2,7 +2,8 @@
 
 ## 1.0.2
 
-- Panini, the new equalizer, and Hopscotch, the new delay, have their own pages.
+- Panini, the new equalizer, Hopscotch, the new delay, and Toasty, the new saturator, have their own
+  pages.
 
 ## 1.0.1
 
