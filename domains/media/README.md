@@ -60,4 +60,8 @@ the curve to drag.
 
 A compressor with a sidechain, in the same formats. It sets a moon on its curve, and squashes it.
 
+## [Toasty](apps/toasty/README.md)
+
+A saturator and distortion, in the same formats. The harder it is driven, the browner its toast.
+
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).
