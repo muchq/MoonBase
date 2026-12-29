@@ -60,13 +60,14 @@ do. Toasty's are in a folder of the same kind, named `Toasty`.
 - **Mix** blends in the untouched sound. The two line up, so nothing is hollowed out half way,
   though a low **Tone** moves the driven sound a little.
 
-**More drive isn't louder.** A tone that peaks at -12 dB comes out as loud at any drive, in any
-shape. Quieter sounds still come up as they are driven and louder ones go down, as with any
-distortion, so set **Output** by ear if yours are far from that.
+**More drive isn't louder.** A tone up to 3 kHz that peaks at -12 dB comes out as loud at any
+drive, in any shape. Quieter sounds still come up as they are driven and louder ones go down, as
+with any distortion, so set **Output** by ear if yours are far from that. **Fold** can move most of
+a higher note up out of hearing.
 
 **High notes stay clean.** It works at eight times the usual sample rate, so harmonics that don't
 fit aren't folded back as wrong notes. For the top C of a piano, at full level and full drive,
-anything that is folded back is at least 64 dB down.
+anything that is folded back is at least 64 dB under the loudest harmonic.
 
 Everything comes out 47 samples late, which is 1 ms at 48 kHz. The host is told, and lines it up
 with the other tracks.
@@ -75,7 +76,7 @@ with the other tracks.
 
 - **The curve on the toast** is what each height of the wave becomes, from the lowest on the left
   to the highest on the right. It is heavier as far as the sound now goes.
-- **The toast browns** as the sound is pushed harder.
+- **The toast browns** as the sound is pushed harder. Bypassed, it is bread again.
 - **The lever** is the drive: push it down for more, and double-click to put it back.
 - **The wave** is a pure tone as loud as your sound, before and after, without **Tone** and
   **Output**. With nothing playing, it is at -12 dB.

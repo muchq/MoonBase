@@ -134,22 +134,24 @@ void Scene::timerCallback() {
   }
   const float level_db =
       std::max(juce::Decibels::gainToDecibels(last_, kFloorDb), level_db_ - kFallDb);
-  if (std::abs(level_db - level_db_) < 0.01f) return;
+  const bool bypassed = meter_.bypassed();
+  if (level_db == level_db_ && bypassed == bypassed_) return;
   level_db_ = level_db;
+  bypassed_ = bypassed;
   repaint();
 }
 
 float Scene::Reach() const { return juce::Decibels::decibelsToGain(level_db_, kFloorDb); }
 
 float Scene::Burnt() const {
-  if (level_db_ <= kFloorDb) return 0.0f;
+  if (bypassed_ || level_db_ <= kFloorDb) return 0.0f;
   return std::clamp((level_db_ + drive_.Value() - kBreadDb) / (kCharcoalDb - kBreadDb), 0.0f, 1.0f);
 }
 
 Scene::Tone Scene::Now() const {
   const auto settings = reader_.Read();
   const float peak = level_db_ > kFloorDb ? Reach() : kUsual;
-  Tone tone{{settings.shape, settings.drive_db, peak}, peak, settings.mix};
+  Tone tone{{settings.shape, settings.drive_db, peak}, peak, bypassed_ ? 0.0f : settings.mix};
   float tallest = peak;
   constexpr int kPlaces = 200;
   for (int i = 0; i < kPlaces; ++i)

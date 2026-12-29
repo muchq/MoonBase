@@ -12,7 +12,7 @@ class Processor final : public audio::Effect {
  public:
   Processor() : Effect("Toasty", CreateParameters(), FactorySounds()) {}
 
-  // The host knows how late the sound is, and there is nothing after that.
+  // The host knows how late the sound is, and what rings on after that is too short to hear.
   double getTailLengthSeconds() const override { return 0.0; }
   juce::AudioProcessorEditor* createEditor() override {
     return CreateEditor(state(), presets(), meter_).release();
@@ -27,7 +27,8 @@ class Processor final : public audio::Effect {
   void Process(const audio::Block& block) override {
     audio::OverdriveSettings settings = reader_.Read();
     settings.bypassed = block.bypassed;
-    meter_.Add(overdrive_.Process(settings, block.left, block.right, block.samples));
+    meter_.Add(overdrive_.Process(settings, block.left, block.right, block.samples),
+               block.bypassed);
   }
 
   const SettingsReader reader_{state()};

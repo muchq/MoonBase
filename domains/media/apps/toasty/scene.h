@@ -14,11 +14,13 @@
 
 namespace toasty {
 
-// How high the sound went in since it was last looked at. One thread adds and another takes.
+// How high the sound went in since it was last looked at, and if it is bypassed. One thread
+// adds and another takes.
 class Meter {
  public:
-  void Add(float peak) {
+  void Add(float peak, bool bypassed) {
     peak_.Add(peak);
+    bypassed_ = bypassed;
     added_ = true;
   }
   // Nothing, if nothing was added.
@@ -26,10 +28,11 @@ class Meter {
     if (!added_.exchange(false)) return std::nullopt;
     return peak_.Take();
   }
+  bool bypassed() const { return bypassed_; }
 
  private:
   audio::Most peak_;
-  std::atomic<bool> added_{false};
+  std::atomic<bool> added_{false}, bypassed_{false};
 };
 
 inline const juce::Colour kEnamel{0xffbf2f1b};  // Of the toaster, and all that the player sets.
@@ -45,6 +48,7 @@ void DrawLever(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour face
 // A toaster with a glass front, and beside it a wave. On the slice is the curve that each
 // height of the wave goes through, heavier where the sound now reaches. The slice browns as the
 // sound is pushed harder. The wave is a pure tone as loud as the sound, before and after.
+// Bypassed, nothing is toasted and the wave comes out as it went in.
 //
 // Dragging the lever sets the drive.
 class Scene final : public audio::Draggable, private juce::Timer {
@@ -106,6 +110,7 @@ class Scene final : public audio::Draggable, private juce::Timer {
   float level_db_;     // As shown: up at once, and down slowly.
   float last_ = 0.0f;  // What the meter last said.
   int waited_ = 0;     // Frames since that was new.
+  bool bypassed_ = false;
 };
 
 }  // namespace toasty

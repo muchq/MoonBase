@@ -25,7 +25,7 @@ class SceneTest : public audio::testing::EditorTest {
   }
 
   // A tone, for as many frames of the picture.
-  void Play(int frames, float level_db) {
+  void Play(int frames, float level_db, bool bypassed = false) {
     juce::AudioBuffer<float> audio(2, kRate / 30);
     juce::MidiBuffer midi;
     for (int f = 0; f < frames; ++f) {
@@ -34,7 +34,7 @@ class SceneTest : public audio::testing::EditorTest {
           audio.setSample(c, i,
                           juce::Decibels::decibelsToGain(level_db, -150.0f) *
                               std::sin(static_cast<float>(i % 48) * 0.1308997f));
-      plugin->processBlock(audio, midi);
+      bypassed ? plugin->processBlockBypassed(audio, midi) : plugin->processBlock(audio, midi);
       scene.timerCallback();
     }
   }
@@ -137,6 +137,38 @@ TEST_F(SceneTest, TheWavesAreOfAToneAsLoudAsTheSound) {
   EXPECT_NEAR(height(scene.ComesOut(0.125f)), (peak + peak_in) / 2.0f, 0.5f);
   Set("mix", 0.0f);
   EXPECT_NEAR(height(scene.ComesOut(0.04f)), in, 0.01f);
+}
+
+TEST_F(SceneTest, WithNothingPlayingTheWaveIsAtMinus12) {
+  Set("drive", 24.0f);
+  const auto fresh = scene.ComesOut(0.04f);
+  // Falling from here, it comes within a rounding error of the bottom before it gets there.
+  Play(5, 0.0f);
+  EXPECT_GT(fresh.getDistanceFrom(scene.ComesOut(0.04f)), 5.0f);
+  Play(100, -150.0f);
+  EXPECT_EQ(scene.ComesOut(0.04f), fresh);
+  Play(5, -12.0f);
+  EXPECT_NEAR(scene.ComesOut(0.04f).y, fresh.y, 0.5f);
+}
+
+TEST_F(SceneTest, TheWavesAreWithoutToneAndOutput) {
+  Play(5, 0.0f);
+  const auto before = scene.ComesOut(0.04f);
+  Set("tone", 1000.0f);
+  Set("output", -12.0f);
+  EXPECT_EQ(scene.ComesOut(0.04f), before);
+}
+
+TEST_F(SceneTest, BypassedNothingIsToastedOrBent) {
+  Set("drive", 36.0f);
+  Play(5, 0.0f, true);
+  EXPECT_EQ(scene.Burnt(), 0.0f);
+  EXPECT_EQ(scene.ComesOut(0.04f), scene.GoesIn(0.04f));
+  const auto before = Picture(scene);
+  Play(1, 0.0f);
+  EXPECT_EQ(scene.Burnt(), 1.0f);
+  EXPECT_NE(scene.ComesOut(0.04f), scene.GoesIn(0.04f));
+  EXPECT_FALSE(Same(before, Picture(scene)));
 }
 
 TEST_F(SceneTest, TheWavesStayInTheirPane) {
@@ -250,13 +282,16 @@ TEST_F(SceneTest, ItsMarkIsASliceWithACurveCutOut) {
 TEST(MeterTest, KeepsTheMostUntilItIsTaken) {
   Meter meter;
   EXPECT_FALSE(meter.Take().has_value());
-  meter.Add(0.2f);
-  meter.Add(0.5f);
-  meter.Add(0.1f);
+  meter.Add(0.2f, false);
+  meter.Add(0.5f, false);
+  meter.Add(0.1f, false);
   EXPECT_EQ(meter.Take(), 0.5f);
   EXPECT_FALSE(meter.Take().has_value());
-  meter.Add(0.0f);
+  meter.Add(0.0f, false);
   EXPECT_EQ(meter.Take(), 0.0f) << "Silence is something";
+  EXPECT_FALSE(meter.bypassed());
+  meter.Add(0.0f, true);
+  EXPECT_TRUE(meter.bypassed());
 }
 
 // For the README, and for looking at.
