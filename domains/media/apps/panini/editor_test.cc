@@ -437,19 +437,27 @@ TEST_F(SceneTest, AProjectFrom100OpensAsItSounded) {
   plugin->getStateInformation(saved);
   const auto xml =
       juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
-  for (const auto& ids : kBands) {
-    auto* const later = xml->getChildByAttribute("id", ids.channel);
-    ASSERT_NE(later, nullptr);
-    xml->removeChildElement(later, true);
-    Set(ids.channel, 2.0f);
-  }
+  const auto starts = [](const BandIds& ids) {
+    return std::vector<std::pair<const char*, float>>{
+        {ids.channel, 0.0f}, {ids.range, 0.0f}, {ids.threshold, -24.0f}};
+  };
+  for (const auto& ids : kBands)
+    for (const auto& [id, start] : starts(ids)) {
+      auto* const later = xml->getChildByAttribute("id", id);
+      ASSERT_NE(later, nullptr);
+      xml->removeChildElement(later, true);
+      Set(id, 2.0f);
+    }
   juce::AudioProcessor::copyXmlToBinary(*xml, saved);
   plugin->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-  for (const auto& ids : kBands) EXPECT_EQ(Value(ids.channel), 0.0f) << ids.name;
+  for (const auto& ids : kBands)
+    for (const auto& [id, start] : starts(ids)) EXPECT_NEAR(Value(id), start, 1e-4f) << id;
   // An Audio Unit's automation finds the ones from then by their place among them.
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
-    EXPECT_EQ(parameter->getVersionHint(), id.endsWith("_channel") ? 2 : 1) << id;
+    const bool later =
+        id.endsWith("_channel") || id.endsWith("_range") || id.endsWith("_threshold");
+    EXPECT_EQ(parameter->getVersionHint(), later ? 2 : 1) << id;
   }
 }
 
@@ -475,6 +483,242 @@ TEST_F(SceneTest, AMonoTrackHasNoSides) {
     EXPECT_TRUE(Find<juce::Label>("hint").getText().startsWith(
         mono ? "Low Mid (Side, silent in mono) 400" : "Low Mid (Side) 400"));
   }
+}
+
+TEST_F(SceneTest, TheCurveMovesWithTheSound) {
+  Set("low_mid_freq", 1000.0f);
+  Set("low_mid_gain", 3.0f);
+  Set("low_mid_range", -12.0f);
+  Set("low_mid_threshold", -40.0f);
+  const auto rest = scene.At(1);
+  EXPECT_NEAR(scene.CurveDb(StereoPart::kMid, 1000.0f), 3.0f, 0.1f);
+  // So that only the sound is left to draw it again.
+  scene.timerCallback();
+  const auto still = Picture(scene);
+  auto tone = Tone(1000.0f, 0.5f, 0.3f);
+  Play(tone);
+  const float moved = scene.CurveDb(StereoPart::kMid, 1000.0f);
+  EXPECT_NEAR(moved, -9.0f, 0.2f);
+  // What is heard is what is shown.
+  EXPECT_NEAR(
+      juce::Decibels::gainToDecibels(*std::max_element(tone.end() - 1600, tone.end()) / 0.5f),
+      moved, 0.2f);
+  // The line goes, and the point stays, as that is what the mouse holds.
+  EXPECT_EQ(scene.At(1), rest);
+  const auto there = [&](const juce::Image& picture) {
+    const float x = std::round(scene.X(1000.0f)) + 14.0f;  // Clear of the point's line.
+    const float y = scene.Y(scene.CurveDb(StereoPart::kMid, scene.Hz(x)));
+    return picture.getPixelAt(static_cast<int>(x), static_cast<int>(y)).getBrightness();
+  };
+  EXPECT_LT(there(Picture(scene)), 0.35f);
+  EXPECT_GT(there(still), 0.6f);
+  // It goes back once a host stops, without another block.
+  for (int i = 0; i < 60; ++i) scene.timerCallback();
+  EXPECT_NEAR(scene.CurveDb(StereoPart::kMid, 1000.0f), 3.0f, 0.01f);
+}
+
+TEST_F(SceneTest, AMovedCurveStaysThroughAKnobOrALongBlock) {
+  Set("low_mid_freq", 1000.0f);
+  Set("low_mid_range", -12.0f);
+  Set("low_mid_threshold", -40.0f);
+  auto tone = Tone(1000.0f, 0.5f, 0.3f);
+  Play(tone);
+  const auto moved = [&] { return scene.CurveDb(StereoPart::kMid, 1000.0f); };
+  Set("output", 1.0f);
+  scene.timerCallback();
+  EXPECT_NEAR(moved(), -12.0f, 0.2f);
+  // 8192 samples take five of these.
+  for (int i = 0; i < 4; ++i) scene.timerCallback();
+  EXPECT_NEAR(moved(), -12.0f, 0.2f);
+}
+
+TEST_F(SceneTest, EachBandMovesByItsOwnKnobs) {
+  const std::array<float, 4> at{30.0f, 400.0f, 2500.0f, 15000.0f};
+  Set("low_freq", 400.0f);
+  Set("high_freq", 2000.0f);
+  for (size_t i = 0; i < kBands.size(); ++i) {
+    const auto& ids = kBands[i];
+    const auto db = [&] {
+      plugin->reset();
+      auto tone = Tone(at[i], 0.1f, 0.5f);
+      Play(tone);
+      return scene.CurveDb(StereoPart::kMid, at[i]);
+    };
+    Set(ids.range, -12.0f);
+    Set(ids.threshold, -40.0f);
+    EXPECT_NEAR(db(), -12.0f, 0.6f) << ids.name;
+    Set(ids.threshold, 0.0f);
+    EXPECT_NEAR(db(), 0.0f, 0.2f) << ids.name;
+    Set(ids.range, 0.0f);
+  }
+}
+
+TEST_F(SceneTest, PresetsTameOnlyWhatIsLoud) {
+  auto& presets = dynamic_cast<audio::Plugin&>(*plugin).presets();
+  for (const auto& [name, hz] : {std::pair{"De-Ess", 6500.0f}, {"Tame the Boom", 120.0f}}) {
+    ASSERT_TRUE(presets.Load({name, true}));
+    const auto db = [&, hz = hz](float level) {
+      plugin->reset();
+      auto tone = Tone(hz, level, 0.5f);
+      Play(tone);
+      return juce::Decibels::gainToDecibels(*std::max_element(tone.end() - 1600, tone.end()) /
+                                            level);
+    };
+    const float quiet = db(0.003f);
+    EXPECT_NEAR(quiet, scene.CurveDb(StereoPart::kMid, hz), 0.3f) << name;
+    EXPECT_LT(db(0.7f), quiet - 3.0f) << name;
+  }
+}
+
+TEST_F(SceneTest, AShelfsLineEndsWhereItsCurveDoes) {
+  const auto shows = [&](float db) {
+    const auto at = [&] {
+      return Picture(scene).getPixelAt(juce::roundToInt(scene.At(0).x) - 1,
+                                       juce::roundToInt(scene.Y(db)));
+    };
+    Set("low_range", 0.0f);
+    const auto without = at();
+    Set("low_range", -12.0f);
+    return Apart(at(), without) > 0.1f;
+  };
+  Set("low_freq", 130.0f);
+  Set("low_gain", 6.0f);
+  // Half way up it, where its point is.
+  EXPECT_TRUE(shows(-2.0f));
+  EXPECT_FALSE(shows(-5.0f));
+  // A cut goes nowhere.
+  Set("low_shape", 2.0f);
+  Set("low_width", 1.9f);
+  EXPECT_FALSE(shows(-8.0f));
+}
+
+TEST_F(SceneTest, ALineShowsHowFarABandGoes) {
+  // The column through a point, at a level.
+  const auto shows = [&](float db) {
+    const auto at = [&](const juce::Image& picture) {
+      return picture.getPixelAt(juce::roundToInt(scene.At(1).x) - 1, juce::roundToInt(scene.Y(db)));
+    };
+    Set("low_mid_range", 0.0f);
+    const auto without = at(Picture(scene));
+    Set("low_mid_range", -12.0f);
+    return Apart(at(Picture(scene)), without) > 0.1f;
+  };
+  Set("low_mid_freq", 700.0f);
+  Set("low_mid_gain", 3.0f);
+  EXPECT_TRUE(shows(-4.0f));
+  EXPECT_TRUE(shows(-8.5f));
+  EXPECT_FALSE(shows(-10.5f));
+  Set("low_mid_on", 0.0f);
+  EXPECT_FALSE(shows(-4.0f));
+}
+
+TEST_F(SceneTest, TheNamesStayWhileTheirLinesMove) {
+  Set("low_channel", 1.0f);
+  for (float channel : {1.0f, 2.0f}) {
+    Set("high_channel", channel);
+    Set("high_freq", 4000.0f);
+    Set("high_range", -12.0f);
+    Set("high_threshold", -60.0f);
+    const auto names = [&] {
+      const auto picture = Picture(scene);
+      std::vector<juce::uint32> found;
+      for (int y = 0; y < scene.getHeight(); ++y)
+        for (int x = juce::roundToInt(scene.X(20000.0f)) + 4; x < scene.getWidth(); ++x)
+          found.push_back(picture.getPixelAt(x, y).getARGB());
+      return found;
+    };
+    for (int i = 0; i < 60; ++i) scene.timerCallback();
+    const auto still = names();
+    auto tone = Tone(10000.0f, 0.5f, 0.3f);
+    // Out of step on the right, for the side to have some of it.
+    juce::AudioBuffer<float> audio(2, static_cast<int>(tone.size()));
+    audio.copyFrom(0, 0, tone.data(), audio.getNumSamples());
+    audio.clear(1, 0, audio.getNumSamples());
+    juce::MidiBuffer midi;
+    plugin->prepareToPlay(kRate, audio.getNumSamples());
+    plugin->processBlock(audio, midi);
+    scene.timerCallback();
+    EXPECT_LT(scene.CurveDb(channel == 1.0f ? StereoPart::kMid : StereoPart::kSide, 20000.0f),
+              -11.0f);
+    EXPECT_EQ(names(), still);
+  }
+}
+
+TEST_F(SceneTest, ARangesLineEndsOnlyWhereItsBandDoes) {
+  // How many pixels of its colour there are on a row, by a level.
+  const auto across = [&](float db) {
+    const auto picture = Picture(scene);
+    const auto at = scene.At(1);
+    int count = 0;
+    for (int x = -8; x <= 8; ++x)
+      count += Apart(picture.getPixelAt(juce::roundToInt(at.x) + x, juce::roundToInt(scene.Y(db))),
+                     kBandColours[1]) < 0.2f;
+    return count;
+  };
+  Set("low_mid_freq", 700.0f);
+  Set("low_mid_range", 18.0f);
+  EXPECT_GE(across(18.0f), 8);
+  // It goes further than the picture does.
+  Set("low_mid_gain", 12.0f);
+  EXPECT_GE(across(22.0f), 1);
+  EXPECT_LE(across(23.9f), 3);
+  // It starts from far below, and never comes into the picture.
+  Set("low_mid_gain", 0.0f);
+  Set("low_shape", 4.0f);
+  Set("low_freq", 4000.0f);
+  EXPECT_EQ(across(-16.0f), 0);
+}
+
+TEST_F(SceneTest, TheMouseShowsWhatAMovingBandDoes) {
+  auto& hint = Find<juce::Label>("hint");
+  Set("low_mid_freq", 1000.0f);
+  Set("low_mid_range", -12.0f);
+  Set("low_mid_threshold", -40.0f);
+  const juce::Point<float> below{scene.X(1000.0f) + 12.0f, scene.Y(-6.0f)};
+  EXPECT_FALSE(Shows(1, below));
+  EXPECT_TRUE(hint.getText().contains("-12.00 dB when loud")) << hint.getText();
+  Set("low_mid_freq", 10000.0f);
+  Set("low_mid_channel", 2.0f);
+  Set("low_mid_gain", -17.99f);
+  AsMouse().mouseMove(Mouse(scene, scene.At(1)));
+  EXPECT_LE(juce::GlyphArrangement::getStringWidth(hint.getFont(), hint.getText()),
+            static_cast<float>(hint.getWidth()));
+  Set("low_mid_freq", 1000.0f);
+  Set("low_mid_channel", 0.0f);
+  Set("low_mid_gain", 0.0f);
+  auto tone = Tone(1000.0f, 0.5f, 0.3f);
+  Play(tone);
+  EXPECT_TRUE(Shows(1, below));
+  // And puts it back where it neither is nor goes anywhere.
+  AsMouse().mouseDoubleClick(Mouse(scene, scene.At(1)));
+  EXPECT_EQ(Value("low_mid_range"), 0.0f);
+}
+
+TEST_F(SceneTest, AWindowOpenedInSilenceIsAtRest) {
+  Set("low_mid_freq", 1000.0f);
+  Set("low_mid_range", -12.0f);
+  Set("low_mid_threshold", -40.0f);
+  auto tone = Tone(1000.0f, 0.5f, 0.3f);
+  Play(tone);
+  Close();
+  editor.reset(plugin->createEditorAndMakeActive());
+  auto& other = Find<Scene>("scene");
+  other.timerCallback();
+  EXPECT_NEAR(other.CurveDb(StereoPart::kMid, 1000.0f), 0.0f, 0.01f);
+}
+
+TEST_F(SceneTest, ARangeIsForWhatHasAGainAndAThresholdForWhatHasARange) {
+  const auto lit = [&](const char* id) {
+    return Pixels(Picture(*Find(id).getParentComponent()), Theme().blue) > 20;
+  };
+  for (const auto& ids : kBands) {
+    EXPECT_FALSE(lit(ids.threshold)) << ids.name;
+    Set(ids.range, 6.0f);
+    EXPECT_TRUE(lit(ids.threshold)) << ids.name;
+  }
+  Set("low_shape", 2.0f);
+  EXPECT_FALSE(lit("low_threshold"));
+  EXPECT_FALSE(lit("low_range"));
 }
 
 TEST_F(SceneTest, EachGoesWithTheMouse) {
@@ -923,6 +1167,11 @@ TEST_F(SceneTest, Pictures) {
   Set("high_mid_width", 0.8f);
   Set("high_mid_gain", 4.0f);
   Save("sides");
+  Set("high_mid_range", -12.0f);
+  Set("high_mid_threshold", -40.0f);
+  Set("low_mid_range", 6.0f);
+  Play(music);
+  Save("dynamic");
 }
 
 }  // namespace
