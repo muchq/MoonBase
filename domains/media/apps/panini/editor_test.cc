@@ -175,9 +175,9 @@ TEST_F(SceneTest, TheSpectrumIsDrawnWhereItIs) {
   };
   EXPECT_TRUE(changed(-60.0f));
   EXPECT_FALSE(changed(-10.0f));
-  // Nor under the plot, below the number.
-  const int foot = scene.getHeight() - 5;
-  EXPECT_EQ(before.getPixelAt(x, foot), after.getPixelAt(x, foot));
+  // It ends above the frequencies, so nothing there shows where its sides are.
+  const int side = juce::roundToInt(scene.X(20000.0f)), foot = scene.getHeight() - 16;
+  EXPECT_LT(Apart(after.getPixelAt(side - 4, foot), after.getPixelAt(side + 4, foot)), 0.01f);
 }
 
 TEST_F(SceneTest, OutputIsHeardButIsNotInTheCurve) {
