@@ -89,6 +89,8 @@ jobs:
             press "Remove Moono"
             screencapture -x screenshots/Installed.png
             [ -d "$moono" ]
+            # The list marks what is installed, and nothing else.
+            [ "$(out/window | grep '^AXImage.* installed|')" = "AXImage||Moono installed|" ]
             press "Remove"
           done
           for _ in {1..10}; do [ -d "$moono" ] || break; sleep 1; done
