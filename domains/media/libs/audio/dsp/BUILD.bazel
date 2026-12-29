@@ -8,6 +8,7 @@ cc_library(
     srcs = [
         "amplitude.cc",
         "compressor.cc",
+        "delay.cc",
         "distortion.cc",
         "drive.cc",
         "envelope.cc",
@@ -29,6 +30,7 @@ cc_library(
     hdrs = [
         "amplitude.h",
         "compressor.h",
+        "delay.h",
         "distortion.h",
         "drive.h",
         "envelope.h",
@@ -71,6 +73,17 @@ cc_test(
     name = "compressor_test",
     size = "medium",
     srcs = ["compressor_test.cc"],
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "delay_test",
+    size = "small",
+    srcs = ["delay_test.cc"],
     deps = [
         ":dsp",
         "//domains/media/libs/audio/testing:signal",

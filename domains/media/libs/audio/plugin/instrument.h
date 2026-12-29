@@ -5,7 +5,6 @@
 
 #include <vector>
 
-#include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/plugin/plugin.h"
 
 namespace audio {
@@ -28,10 +27,6 @@ class Instrument : public Plugin {
 
   bool acceptsMidi() const final { return true; }
 
- protected:
-  // As the block being played starts.
-  const Song& song() const { return song_; }
-
  private:
   virtual void Prepare(float sample_rate) = 0;
   // At once, forgetting any notes.
@@ -52,9 +47,6 @@ class Instrument : public Plugin {
   virtual void Bend(float semitones) = 0;
 
   void Handle(const juce::MidiMessage& message);
-  void AskTheHost();
-
-  Song song_;
 };
 
 }  // namespace audio

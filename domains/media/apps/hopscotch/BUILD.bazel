@@ -1,0 +1,57 @@
+load("@rules_cc//cc:defs.bzl", "cc_test")
+load("//domains/media/libs/audio:effect.bzl", "effect_plugin")
+
+effect_plugin(
+    name = "Hopscotch",
+    srcs = [
+        "chalk.cc",
+        "chalk.h",
+        "editor.cc",
+        "editor.h",
+        "parameters.cc",
+        "poster.cc",
+        "poster.h",
+        "processor.cc",
+        "scene.cc",
+    ],
+    hdrs = [
+        "parameters.h",
+        "scene.h",
+    ],
+    plugin_code = "Hops",
+    version = "1.0.0",
+    deps = [
+        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/presets",
+        "//domains/media/libs/audio/ui",
+    ],
+)
+
+cc_test(
+    name = "editor_test",
+    size = "small",
+    srcs = ["editor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":Hopscotch_processor",
+        "//domains/media/libs/audio/testing:plugin",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "processor_test",
+    size = "small",
+    srcs = ["processor_test.cc"],
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":Hopscotch_processor",
+        "//domains/media/libs/audio/testing:plugin",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)

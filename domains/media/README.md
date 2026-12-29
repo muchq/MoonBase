@@ -60,6 +60,11 @@ the curve to drag.
 
 A compressor with a sidechain, in the same formats. It sets a moon on its curve, and squashes it.
 
+## [Hopscotch](apps/hopscotch/README.md)
+
+An echo that follows the song's tempo, in the same formats. Each repeat is a chalk square, and a
+stone hops between them.
+
 ## [Toasty](apps/toasty/README.md)
 
 A saturator and distortion, in the same formats. The harder it is driven, the browner its toast.
