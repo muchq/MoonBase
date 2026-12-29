@@ -1,5 +1,10 @@
 # Polymoon
 
+## Unreleased
+
+- Click the number under a knob to type a value.
+- Noise, for the filter to shape and the LFO and envelopes to move, as in the new Grit Bass and Solar Wind.
+
 ## 1.0.1
 
 - A download for Linux. The Mac version is unchanged.

@@ -38,6 +38,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Choice(id::kSubOctave, "Sub Octave", {"-1 oct", "-2 oct"}, initial.sub_octave - 1, 2),
       audio::Float(id::kSubLevel, "Sub Level", {0.0f, 1.0f, 0.5f}, initial.sub_level,
                    audio::kPercent, 2),
+      audio::Float(id::kNoiseLevel, "Noise Level", {0.0f, 1.0f, 0.5f}, initial.noise_level,
+                   audio::kPercent, 9),
       audio::Float(id::kGlide, "Glide Time", {0.0f, 1.0f, 0.2f}, initial.glide_s, audio::kSeconds),
       audio::Choice(id::kGlideMode, "Glide Mode", {"Legato", "Always"}, initial.glide_always, 2),
       // Both in the order of their enums.
@@ -100,6 +102,7 @@ PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state)
                  {state.getRawParameterValue(id::kDetune), &Patch::detune_cents},
                  {state.getRawParameterValue(id::kWidth), &Patch::pulse_width},
                  {state.getRawParameterValue(id::kSubLevel), &Patch::sub_level},
+                 {state.getRawParameterValue(id::kNoiseLevel), &Patch::noise_level},
                  {state.getRawParameterValue(id::kGlide), &Patch::glide_s},
                  {state.getRawParameterValue(id::kCutoff), &Patch::cutoff_hz},
                  {state.getRawParameterValue(id::kResonance), &Patch::resonance},

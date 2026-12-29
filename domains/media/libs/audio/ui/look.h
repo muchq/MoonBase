@@ -74,8 +74,8 @@ inline const Theme kNight{
     .key = juce::Colour(0xff24105c),
     .key_down = juce::Colour(0xff160a3a),
     .knob = juce::Colour(0xff3d3570),
-    .caps = {juce::Colour(0xffff4fa0), juce::Colour(0xff4b7bff), juce::Colour(0xff9be84a),
-             juce::Colour(0xffffc53a), juce::Colour(0xffc9d6ff)},
+    .caps = {juce::Colour(0xffff4fa0), juce::Colour(0xff4b7bff), juce::Colour(0xffb0603c),
+             juce::Colour(0xff9be84a), juce::Colour(0xffffc53a), juce::Colour(0xffc9d6ff)},
     .glow = juce::Colour(0xffff3fc8),
 };
 // A control panel left out in the rain.

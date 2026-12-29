@@ -199,6 +199,177 @@ TEST_F(EditorTest, ADropdownOpensItsMenuInsideTheWindow) {
   }
 }
 
+class TypingTest : public EditorTest {
+ protected:
+  struct Recorder final : juce::AudioProcessorParameter::Listener {
+    void parameterValueChanged(int, float) override { log += 'v'; }
+    void parameterGestureChanged(int, bool starting) override { log += starting ? '(' : ')'; }
+    std::string log;
+  };
+  std::vector<Knob*> Knobs() const {
+    std::vector<Knob*> knobs;
+    for (auto* component : Descendants())
+      if (auto* knob = dynamic_cast<Knob*>(component)) knobs.push_back(knob);
+    return knobs;
+  }
+  static juce::MouseEvent OnReading(Knob& knob) {
+    return Mouse(knob, knob.getLocalBounds().removeFromBottom(kTextRow).getCentre().toFloat());
+  }
+  // Twice each, as whoever listens to every click by then hears of the one that made it listen.
+  static void Click(juce::Component& on, const juce::MouseEvent& event) {
+    for (int i = 0; i < 2; ++i) on.mouseDown(event);
+    for (int i = 0; i < 2; ++i) on.mouseUp(event);
+  }
+  // Clicks what a knob reads, which opens it to type in.
+  juce::TextEditor& Open(Knob& knob) const {
+    Click(knob, OnReading(knob));
+    return Find<juce::TextEditor>(knob.id() + " typed");
+  }
+  bool IsOpen(Knob& knob) const {
+    for (auto* child : knob.getChildren())
+      if (child->getComponentID() == knob.id() + " typed") return true;
+    return false;
+  }
+  // What a host sees of what `act` does.
+  std::string Seen(Knob& knob, const std::function<void()>& act) {
+    Recorder recorder;
+    Parameter(knob.id()).addListener(&recorder);
+    act();
+    Parameter(knob.id()).removeListener(&recorder);
+    return recorder.log;
+  }
+};
+
+TEST_F(TypingTest, AReadingTakesANumber) {
+  for (auto* knob : Knobs()) {
+    auto& parameter = Parameter(knob->id());
+    parameter.setValueNotifyingHost(0.8f);
+    const auto wanted = parameter.getText(0.3f, 0);
+    EXPECT_FALSE(IsOpen(*knob));
+    const auto seen = Seen(*knob, [&] {
+      auto& typed = Open(*knob);
+      EXPECT_EQ(typed.getText(), parameter.getCurrentValueAsText());
+      EXPECT_EQ(typed.getHighlightedText(), typed.getText()) << "Typing replaces it";
+      typed.setText(wanted, juce::dontSendNotification);
+      typed.onReturnKey();
+    });
+    EXPECT_EQ(seen, "(v)") << knob->id();
+    EXPECT_EQ(parameter.getCurrentValueAsText(), wanted) << knob->id();
+    EXPECT_FALSE(IsOpen(*knob));
+  }
+}
+
+TEST_F(TypingTest, ABareNumberIsInTheUnitShown) {
+  const auto unit = [](const juce::String& text) {
+    return text.trimCharactersAtStart("+-.0123456789");
+  };
+  for (auto* knob : Knobs()) {
+    auto& parameter = Parameter(knob->id());
+    const auto wanted = parameter.getText(0.75f, 0);
+    parameter.setValueNotifyingHost(0.8f);
+    if (unit(wanted) != unit(parameter.getCurrentValueAsText())) continue;
+    auto& typed = Open(*knob);
+    typed.setText(wanted.dropLastCharacters(unit(wanted).length()), juce::dontSendNotification);
+    typed.onReturnKey();
+    EXPECT_EQ(parameter.getCurrentValueAsText(), wanted) << knob->id();
+  }
+}
+
+// By automation, with it open.
+TEST_F(TypingTest, WhatWasShownCountsEvenIfTheKnobMoves) {
+  const auto unit = [](const juce::String& text) {
+    return text.trimCharactersAtStart("+-.0123456789");
+  };
+  for (auto* knob : Knobs()) {
+    auto& parameter = Parameter(knob->id());
+    const auto after = [&](const juce::String& text) {
+      parameter.setValueNotifyingHost(0.8f);
+      auto& typed = Open(*knob);
+      parameter.setValueNotifyingHost(0.4f);
+      if (text.isNotEmpty()) typed.setText(text, juce::dontSendNotification);
+      return Seen(*knob, [&] { typed.onFocusLost(); });
+    };
+    EXPECT_EQ(after({}), "") << "Nothing was typed: " << knob->id();
+    parameter.setValueNotifyingHost(0.8f);
+    const auto shown = parameter.getCurrentValueAsText(), wanted = parameter.getText(0.75f, 0);
+    if (unit(wanted) != unit(shown)) continue;
+    after(wanted.dropLastCharacters(unit(wanted).length()));
+    EXPECT_EQ(parameter.getCurrentValueAsText(), wanted) << knob->id();
+  }
+}
+
+// A click on it would be one elsewhere, and end the typing before it did anything.
+TEST_F(TypingTest, ItHasNoMenu) { EXPECT_FALSE(Open(*Knobs().front()).isPopupMenuEnabled()); }
+
+TEST_F(TypingTest, OnlyANumberCounts) {
+  for (auto* knob : Knobs()) {
+    const auto type = [&](const char* text, auto end) {
+      return Seen(*knob, [&] {
+        auto& typed = Open(*knob);
+        if (text != nullptr) typed.setText(text, juce::dontSendNotification);
+        end(typed);
+        EXPECT_FALSE(IsOpen(*knob));
+      });
+    };
+    const auto enter = [](auto& typed) { typed.onReturnKey(); };
+    Parameter(knob->id()).setValueNotifyingHost(0.4f);
+    EXPECT_EQ(type("", enter), "") << knob->id();
+    EXPECT_EQ(type("loud", enter), "") << knob->id();
+    EXPECT_EQ(type(nullptr, enter), "") << "Nothing was typed: " << knob->id();
+    EXPECT_EQ(type("1", [](auto& typed) { typed.onEscapeKey(); }), "") << knob->id();
+    // As far as the knob goes and no further.
+    for (const char* text : {"-1000000", "1000000", "0"}) {
+      type(text, enter);
+      const float value = Parameter(knob->id()).getValue();
+      EXPECT_TRUE(value >= 0.0f && value <= 1.0f) << knob->id() << " " << text;
+    }
+  }
+}
+
+TEST_F(TypingTest, AClickElsewhereIsAReturnToo) {
+  for (auto* knob : Knobs()) {
+    auto& parameter = Parameter(knob->id());
+    parameter.setValueNotifyingHost(0.8f);
+    const auto wanted = parameter.getText(0.3f, 0);
+    auto& typed = Open(*knob);
+    typed.setText(wanted, juce::dontSendNotification);
+    Click(*knob, Mouse(typed, {2.0f, 2.0f}));
+    EXPECT_TRUE(IsOpen(*knob)) << "That was to move the caret";
+    Click(*knob, Mouse(*editor, {2.0f, 2.0f}));
+    EXPECT_FALSE(IsOpen(*knob));
+    EXPECT_EQ(parameter.getCurrentValueAsText(), wanted) << knob->id();
+  }
+}
+
+// The host's keys may be playing notes.
+TEST_F(TypingTest, OnlyWhatIsBeingTypedWantsTheKeys) {
+  for (auto* knob : Knobs()) {
+    EXPECT_FALSE(knob->getWantsKeyboardFocus());
+    EXPECT_FALSE(Find(knob->id()).getWantsKeyboardFocus()) << knob->id();
+    EXPECT_TRUE(Open(*knob).getWantsKeyboardFocus());
+  }
+}
+
+TEST_F(TypingTest, ClosingTheWindowDropsIt) {
+  auto* const knob = Knobs().front();
+  auto& parameter = Parameter(knob->id());
+  parameter.setValueNotifyingHost(0.8f);
+  const float before = parameter.getValue();  // Some go in steps.
+  Open(*knob).setText(parameter.getText(0.3f, 0), juce::dontSendNotification);
+  Close();
+  EXPECT_EQ(parameter.getValue(), before);
+}
+
+TEST_F(TypingTest, TheHintSaysSo) {
+  auto& hint = Find<juce::Label>("hint");
+  const auto before = hint.getText();
+  juce::Component& knob = *Knobs().front();
+  knob.mouseMove(OnReading(*Knobs().front()));
+  EXPECT_TRUE(hint.getText().contains("click to type")) << hint.getText();
+  knob.mouseMove(Mouse(knob, {4.0f, 4.0f}));
+  EXPECT_EQ(hint.getText(), before);
+}
+
 class DiceTest : public EditorTest {
  protected:
   void SetUp() override {

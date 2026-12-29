@@ -53,9 +53,9 @@ class Editor final : private HoldsArt, public audio::Editor {
     // The sound's path, then what moves it.
     AddRow(Titled("Osc 1", With(Wave3(id::kWave), Knobs({id::kFirstLevel}))),
            Titled("Osc 2", With(Wave3(id::kSecondWave), Knobs({id::kInterval, id::kSecondLevel}))),
-           Titled("Global", std::move(global)));
+           Titled("Noise", Knobs({id::kNoiseLevel})), Titled("Global", std::move(global)));
     AddRow(
-        Across(2,
+        Across(3,
                Titled("Filter",
                       With(Drop(id::kFilterType, Dropdown::kWidth,
                                 {Response(FilterType::kLowPass), Response(FilterType::kHighPass),
@@ -67,7 +67,7 @@ class Editor final : private HoldsArt, public audio::Editor {
     auto envelope = Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease});
     envelope.push_back(Pick(id::kRetrigger, Picker::kNumber, {Words("Off"), Words("On")}));
     AddRow(Moving(kLfo.index, Swings(id::kShape, id::kSync, id::kRate)),
-           Moving(kEnvelope.index, std::move(envelope)),
+           Across(2, Moving(kEnvelope.index, std::move(envelope))),
            Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,
                                                 id::kSecondSustain, id::kSecondRelease})));
     wave_.sendInitialUpdate();

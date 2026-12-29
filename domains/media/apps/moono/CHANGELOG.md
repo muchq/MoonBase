@@ -1,5 +1,11 @@
 # Moono
 
+## Unreleased
+
+- Click the number under a knob to type a value.
+- Noise, for the filter to shape and the LFO and envelopes to move, as in the new Grit Bass.
+- The dice no longer let the LFO push a loud sound to full level.
+
 ## 1.0.1
 
 - A download for Linux. The Mac version is unchanged.

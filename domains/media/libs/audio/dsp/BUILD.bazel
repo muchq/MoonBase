@@ -11,14 +11,17 @@ cc_library(
         "distortion.cc",
         "drive.cc",
         "envelope.cc",
+        "equalizer.cc",
         "filter.cc",
         "ladder.cc",
         "lfo.cc",
         "limiter.cc",
+        "noise.cc",
         "notches.cc",
         "note_stack.cc",
         "oscillator.cc",
         "smoothing.cc",
+        "spectrum.cc",
         "stereo.cc",
         "unison.cc",
     ],
@@ -28,18 +31,21 @@ cc_library(
         "distortion.h",
         "drive.h",
         "envelope.h",
+        "equalizer.h",
         "filter.h",
         "ladder.h",
         "level.h",
         "lfo.h",
         "limiter.h",
         "most.h",
+        "noise.h",
         "notches.h",
         "note_stack.h",
         "oscillator.h",
         "poles.h",
         "smoothing.h",
         "song.h",
+        "spectrum.h",
         "stereo.h",
         "unison.h",
         "voices.h",
@@ -92,6 +98,17 @@ cc_test(
 )
 
 cc_test(
+    name = "equalizer_test",
+    size = "medium",
+    srcs = ["equalizer_test.cc"],
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "filter_test",
     size = "small",
     srcs = ["filter_test.cc"],
@@ -124,6 +141,16 @@ cc_test(
 )
 
 cc_test(
+    name = "noise_test",
+    size = "small",
+    srcs = ["noise_test.cc"],
+    deps = [
+        ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "oscillator_test",
     size = "small",
     srcs = ["oscillator_test.cc"],
@@ -137,6 +164,16 @@ cc_test(
     name = "smoothing_test",
     size = "small",
     srcs = ["smoothing_test.cc"],
+    deps = [
+        ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "spectrum_test",
+    size = "small",
+    srcs = ["spectrum_test.cc"],
     deps = [
         ":dsp",
         "@googletest//:gtest_main",
