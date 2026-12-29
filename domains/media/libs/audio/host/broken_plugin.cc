@@ -6,6 +6,8 @@ extern "C" {
 __attribute__((visibility("default"))) bool ModuleEntry(void*) {
 #ifdef CRASHES
   std::abort();
+#elif defined(EXITS)
+  std::_Exit(255);
 #else
   for (;;) pause();
 #endif

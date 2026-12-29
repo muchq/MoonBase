@@ -7,7 +7,21 @@
 #include <string>
 #include <vector>
 
+#include "domains/media/libs/audio/host/loader.h"
 #include "domains/media/libs/audio/testing/allocations.h"
+
+// Every call in the process, from the host and the plug-in both.
+extern "C" {
+void* __libc_malloc(size_t size);
+void* __libc_calloc(size_t count, size_t size);
+void* __libc_realloc(void* old, size_t size);
+void* __real_malloc(size_t size) { return __libc_malloc(size); }
+void* __real_calloc(size_t count, size_t size) { return __libc_calloc(count, size); }
+void* __real_realloc(void* old, size_t size) { return __libc_realloc(old, size); }
+void* malloc(size_t size) noexcept { return __wrap_malloc(size); }
+void* calloc(size_t count, size_t size) noexcept { return __wrap_calloc(count, size); }
+void* realloc(void* old, size_t size) noexcept { return __wrap_realloc(old, size); }
+}
 
 // What a DAW does with the finished .vst3, through the code ours will use.
 namespace audio::testing {
@@ -28,9 +42,8 @@ class HostTest : public ::testing::Test {
 
   std::unique_ptr<juce::AudioPluginInstance> Load() {
     juce::String error;
-    auto loaded = format.createInstanceFromDescription(*found[0], kRate, kBlock, error);
+    auto loaded = host::Load(format, *found[0], kRate, kBlock, error);
     EXPECT_NE(loaded, nullptr) << error;
-    if (loaded != nullptr) loaded->prepareToPlay(kRate, kBlock);
     return loaded;
   }
 
@@ -74,14 +87,20 @@ TEST_F(HostTest, IsListedByItsNameAndKind) {
 TEST_F(HostTest, PlaysFromTheSampleItIsTold) {
   Fill(300);
   plugin->processBlock(audio, midi);
-  EXPECT_EQ(audio.getMagnitude(0, 0, 300), 0.0f);
   // An effect may be late, by what it tells the host.
-  for (int late = plugin->getLatencySamples(); late > 0; late -= kBlock) {
-    audio.clear();
-    midi.clear();
-    plugin->processBlock(audio, midi);
+  const int late = plugin->getLatencySamples();
+  int first = 0;
+  for (int block = 0; block * kBlock <= 300 + late; ++block) {
+    if (block > 0) {
+      audio.clear();
+      midi.clear();
+      plugin->processBlock(audio, midi);
+    }
+    for (int i = 0; i < kBlock && audio.getSample(0, i) == 0.0f; ++i) ++first;
+    if (first < (block + 1) * kBlock) break;
   }
-  EXPECT_GT(audio.getMagnitude(0, 0, kBlock), 0.01f);
+  EXPECT_GE(first, 300);
+  EXPECT_LE(first, 300 + late + 16);
 }
 
 TEST_F(HostTest, ASavedSoundOpensInANewInstance) {
@@ -105,13 +124,21 @@ TEST_F(HostTest, ASavedSoundOpensInANewInstance) {
   EXPECT_EQ(saved, again);
 }
 
-// Of the host's side: its lists of notes and parameter changes.
-TEST_F(HostTest, HostingNeverAllocatesWhilePlaying) {
-  Fill(0);
-  plugin->processBlock(audio, midi);
+TEST_F(HostTest, TheCounterSeesInsideThePlugin) {
+  EXPECT_GT(AllocationsIn([&] { plugin->prepareToPlay(2 * kRate, kBlock); }), 0);
+}
+
+TEST_F(HostTest, NothingAllocatesWhilePlayingFromTheFirstNote) {
+  const auto chord = [&] {
+    Fill(100);
+    for (int note = 30; synth && note < 90; ++note)
+      midi.addEvent(juce::MidiMessage::noteOn(1, note, juce::uint8{100}), 200);
+  };
+  chord();
+  EXPECT_EQ(AllocationsIn([&] { plugin->processBlock(audio, midi); }), 0);
   for (float setting : {0.25f, 0.75f}) {
     for (auto* control : Controls(*plugin)) control->setValue(setting);
-    Fill(100);
+    chord();
     EXPECT_EQ(AllocationsIn([&] { plugin->processBlock(audio, midi); }), 0);
   }
 }

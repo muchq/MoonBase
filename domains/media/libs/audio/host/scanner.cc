@@ -6,9 +6,6 @@
 namespace audio::host {
 namespace {
 
-// What juce::ChildProcess says of a program that never started.
-constexpr juce::uint32 kNeverRan = 255;
-
 constexpr char kReport[] = "PLUGINS";
 
 }  // namespace
@@ -19,11 +16,15 @@ Scanner::Scanner(juce::File program, juce::RelativeTime patience)
 bool Scanner::findPluginTypesFor(juce::AudioPluginFormat& format,
                                  juce::OwnedArray<juce::PluginDescription>& found,
                                  const juce::String& plugin) {
-  // A file, as a plug-in may print whatever it likes.
-  const juce::TemporaryFile report(".xml");
+  // A file, as a plug-in may print whatever it likes. ScanPlugin makes it just before it opens
+  // the plug-in, and fills it in at the end.
+  const juce::TemporaryFile temporary(".xml");
+  const auto& report = temporary.getFile();
   juce::ChildProcess process;
+  // It gives up by itself a little later, in case the app isn't there to stop it.
+  const auto limit = static_cast<int>(patience_.inSeconds()) + 5;
   if (!process.start(juce::StringArray{program_.getFullPathName(), format.getName(), plugin,
-                                       report.getFile().getFullPathName()},
+                                       report.getFullPathName(), juce::String(limit)},
                      0))
     return true;
   const auto deadline = juce::Time::getMillisecondCounterHiRes() + patience_.inMilliseconds();
@@ -32,11 +33,11 @@ bool Scanner::findPluginTypesFor(juce::AudioPluginFormat& format,
     if (!cancelled && juce::Time::getMillisecondCounterHiRes() < deadline) continue;
     process.kill();
     process.waitForProcessToFinish(1000);
-    return cancelled;
+    if (cancelled) return true;
+    break;
   }
-  // Only a scan that got to the end leaves a whole report.
-  const auto plugins = juce::parseXMLIfTagMatches(report.getFile(), kReport);
-  if (plugins == nullptr) return process.getExitCode() == kNeverRan;
+  const auto plugins = juce::parseXMLIfTagMatches(report, kReport);
+  if (plugins == nullptr) return !report.existsAsFile();
   for (const auto* entry : plugins->getChildIterator()) {
     auto description = std::make_unique<juce::PluginDescription>();
     if (description->loadFromXml(*entry)) found.add(std::move(description));
@@ -48,6 +49,7 @@ int ScanPlugin(const juce::String& format, const juce::String& plugin, const juc
   juce::AudioPluginFormatManager formats;
   juce::addHeadlessDefaultFormatsToManager(formats);
   juce::XmlElement plugins(kReport);
+  if (report.create().failed()) return 1;
   for (auto* candidate : formats.getFormats()) {
     if (candidate->getName() != format) continue;
     juce::OwnedArray<juce::PluginDescription> found;
@@ -55,7 +57,9 @@ int ScanPlugin(const juce::String& format, const juce::String& plugin, const juc
     for (const auto* description : found)
       plugins.addChildElement(description->createXml().release());
   }
-  return plugins.writeTo(report) ? 0 : 1;
+  if (plugins.writeTo(report)) return 0;
+  report.deleteFile();  // The disk is full, and that isn't the plug-in's fault.
+  return 1;
 }
 
 }  // namespace audio::host

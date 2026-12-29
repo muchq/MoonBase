@@ -25,7 +25,7 @@ and [Squish](../../apps/squish/README.md) share.
   **Licenses**, with the terms of all that is compiled in. `ui:space` adds the sky by day and
   by night, for the synths that wear it. Uses JUCE.
 - **`host`**: the other side, for an app that loads plug-ins. `Scanner` opens each in a process of
-  its own, so one that crashes or hangs is skipped. The first part of the
+  its own, so one that crashes or hangs is skipped. `Load` gets one ready to play. The first part of the
   [workstation](../../docs/WORKSTATION.md). Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every plug-in has to pass.
 

@@ -169,12 +169,6 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
             "IS_SYNTH": str(int(is_synth)),
             "PRODUCT": name,
         },
-        # Counts what the host's side allocates. The plug-in's own is in its realtime_test.
-        linkopts = [
-            "-Wl,--wrap=malloc",
-            "-Wl,--wrap=calloc",
-            "-Wl,--wrap=realloc",
-        ],
         linkstatic = True,
         tags = ["no-sanitize"],  # As above.
         target_compatible_with = [
@@ -182,9 +176,9 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
             "@platforms//os:linux",
         ],
         deps = [
+            "//domains/media/libs/audio/host:loader",
             _TESTING + "allocations",
             "@googletest//:gtest_main",
-            "@rules_juce//juce:processors",
         ],
     )
 
