@@ -6,14 +6,14 @@ rattles.
 ![Five bounces of noise over a boom, with a board riding them](docs/playing.png)
 ![About: click it to ollie](docs/about.png)
 
-**On a Mac:** [download Trucks 1.0.1](https://github.com/muchq/MoonBase/releases/tag/trucks-v1.0.1)
+**On a Mac:** [download Trucks 1.1.0](https://github.com/muchq/MoonBase/releases/tag/trucks-v1.1.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
 To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
 `VST3/Trucks.vst3` and `Components/Trucks.component`, then restart your DAW. Your presets stay.
 
-**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Trucks 1.0.1, or updates
+**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Trucks 1.1.0, or updates
 it. An update that fails leaves the old one. Rescan in your DAW to load it.
 
 ```sh
@@ -23,7 +23,7 @@ it. An update that fails leaves the old one. Rescan in your DAW to load it.
   cd ~/.vst3
   new=$(mktemp -d .Trucks.XXXXXX)
   trap '[ -e Trucks.vst3 ] || [ ! -e $new/old ] || mv $new/old Trucks.vst3; rm -rf $new' EXIT
-  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/trucks-v1.0.1/Trucks-1.0.1-linux-x86_64.tar.gz
+  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/trucks-v1.1.0/Trucks-1.1.0-linux-x86_64.tar.gz
   tar -xzf $new/download -C $new
   [ ! -e Trucks.vst3 ] || mv Trucks.vst3 $new/old
   mv -T $new/Trucks.vst3 Trucks.vst3
@@ -38,11 +38,25 @@ To build it instead:
 ```sh
 bazel test //domains/media/apps/trucks/...
 bazel build --remote_download_outputs=toplevel //domains/media/apps/trucks:Trucks_vst3    # Linux
-bazel build --remote_download_outputs=toplevel //domains/media/apps/trucks:Trucks_macos   # both macOS bundles
+bazel build --remote_download_outputs=toplevel //domains/media/apps/trucks:Trucks_macos   # the macOS bundles
 ```
 
 [Moono's README](../moono/README.md) says how to install a bundle and what the presets
 and the dice do. Trucks' are in a folder of the same kind, named `Trucks`.
+
+## Without a DAW
+
+Trucks is an app of its own too, on the same release, with the same presets.
+
+- **On a Mac:** unzip `Trucks-1.1.0-app.zip`, move Trucks to your Applications folder and open it.
+- **On Linux:** unpack `Trucks-1.1.0-app-linux-x86_64.tar.gz` and run `Trucks`. It needs ALSA as well,
+  which desktops already have.
+
+It plays every MIDI keyboard you plug in, with nothing to set up. Without one, click the piano or use
+your computer's keys: `A` to `;` are the white keys, the row above has the black ones, and `Z` and
+`X` change the octave. **Audio and MIDI** chooses the sound output, the buffer and the MIDI inputs.
+It opens with the sound and the settings you left. On Linux, restart it to see a sound output that you
+connect later.
 
 ## Sound
 

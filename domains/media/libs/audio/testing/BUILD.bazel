@@ -6,6 +6,7 @@ load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 exports_files(
     [
         "about_checks.cc",
+        "app_checks.cc",
         "bundle_checks.cc",
         "editor_checks.cc",
         "effect_checks.cc",
@@ -18,6 +19,18 @@ exports_files(
         "state_checks.cc",
     ],
     visibility = ["//domains/media:__subpackages__"],
+)
+
+cc_library(
+    name = "app",
+    testonly = True,
+    hdrs = ["app_test.h"],
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "//domains/media/libs/audio/app",
+        "@googletest//:gtest",
+        "@rules_juce//juce:app",
+    ],
 )
 
 cc_library(

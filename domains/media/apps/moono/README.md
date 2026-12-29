@@ -11,14 +11,14 @@ checked in Ableton Live yet; its predecessor, Monosynth, passed. Built on JUCE 9
 ![The filter type menu, open](docs/filter_type.png)
 ![About: click the moon to pluck its ring](docs/about.png)
 
-**On a Mac:** [download Moono 1.0.1](https://github.com/muchq/MoonBase/releases/tag/moono-v1.0.1)
+**On a Mac:** [download Moono 1.1.0](https://github.com/muchq/MoonBase/releases/tag/moono-v1.1.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
 To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
 `VST3/Moono.vst3` and `Components/Moono.component`, then restart your DAW. Your presets stay.
 
-**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Moono 1.0.1, or updates
+**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Moono 1.1.0, or updates
 it. An update that fails leaves the old one. Rescan in your DAW to load it.
 
 ```sh
@@ -28,7 +28,7 @@ it. An update that fails leaves the old one. Rescan in your DAW to load it.
   cd ~/.vst3
   new=$(mktemp -d .Moono.XXXXXX)
   trap '[ -e Moono.vst3 ] || [ ! -e $new/old ] || mv $new/old Moono.vst3; rm -rf $new' EXIT
-  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/moono-v1.0.1/Moono-1.0.1-linux-x86_64.tar.gz
+  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/moono-v1.1.0/Moono-1.1.0-linux-x86_64.tar.gz
   tar -xzf $new/download -C $new
   [ ! -e Moono.vst3 ] || mv Moono.vst3 $new/old
   mv -T $new/Moono.vst3 Moono.vst3
@@ -43,7 +43,7 @@ To build it instead:
 ```sh
 bazel test //domains/media/apps/moono/...
 bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_vst3   # Linux
-bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_macos      # both macOS bundles
+bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_macos      # the macOS bundles
 ```
 
 To play it, copy the bundle out of `bazel-bin/domains/media/apps/moono/`:
@@ -55,6 +55,20 @@ To play it, copy the bundle out of `bazel-bin/domains/media/apps/moono/`:
 
 **Coming from Monosynth?** Keep it installed for your old projects. Moono is a
 separate plug-in, so it won't open Monosynth's instances or their automation.
+
+## Without a DAW
+
+Moono is an app of its own too, on the same release, with the same presets.
+
+- **On a Mac:** unzip `Moono-1.1.0-app.zip`, move Moono to your Applications folder and open it.
+- **On Linux:** unpack `Moono-1.1.0-app-linux-x86_64.tar.gz` and run `Moono`. It needs ALSA as well,
+  which desktops already have.
+
+It plays every MIDI keyboard you plug in, with nothing to set up. Without one, click the piano or use
+your computer's keys: `A` to `;` are the white keys, the row above has the black ones, and `Z` and
+`X` change the octave. **Audio and MIDI** chooses the sound output, the buffer and the MIDI inputs.
+It opens with the sound and the settings you left. On Linux, restart it to see a sound output that you
+connect later.
 
 ## Sound
 
@@ -81,7 +95,7 @@ loudness. A second envelope is there for the filter or anything else.
   LFO runs on, so sync it if it moves anything.
 - Glide has two modes. Legato glides only between overlapping notes. Always glides
   between separate ones too, from wherever the last one had got to.
-- The pitch wheel bends two semitones. The sustain pedal does nothing yet.
+- The pitch wheel bends two semitones. The sustain pedal holds notes.
 
 ### Routing
 

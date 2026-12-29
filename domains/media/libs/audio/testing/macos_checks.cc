@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 #include <cstdint>
 #include <cstdlib>
@@ -10,6 +11,23 @@
 #include <vector>
 
 namespace {
+
+std::string Read(const std::string& path) {
+  std::ifstream file(path, std::ios::binary);
+  return {std::istreambuf_iterator<char>(file), {}};
+}
+
+// The VST3 and the Audio Unit, and a synth's app.
+std::vector<std::string> Bundles() {
+  std::istringstream bundles(std::getenv("BUNDLES"));
+  std::vector<std::string> all{std::istream_iterator<std::string>(bundles), {}};
+  EXPECT_EQ(std::to_string(all.size()), std::getenv("COUNT"));
+  return all;
+}
+
+std::string Executable(const std::string& bundle) {
+  return bundle + "/Contents/MacOS/" + std::getenv("PRODUCT");
+}
 
 std::uint32_t Word(const std::string& bytes, size_t offset) {
   std::uint32_t word = 0;
@@ -54,42 +72,45 @@ std::vector<std::string> Exports(const std::string& binary) {
 }
 
 // macOS can merge what two plug-ins in a host both export, and they may not be
-// the same version of it.
+// the same version of it. An app has no such company.
 TEST(MacosTest, SharedCodeStaysPrivate) {
   const std::vector<std::string> namespaces{"5audio", "4juce", std::getenv("NAMESPACE")};
-  std::istringstream bundles(std::getenv("BUNDLES"));
-  for (std::string bundle; bundles >> bundle;) {
-    std::ifstream file(bundle + "/Contents/MacOS/" + std::getenv("PRODUCT"), std::ios::binary);
-    const auto exports = Exports({std::istreambuf_iterator<char>(file), {}});
+  for (const auto& bundle : Bundles()) {
+    if (bundle.ends_with(".app")) continue;
+    const auto exports = Exports(Read(Executable(bundle)));
     EXPECT_FALSE(exports.empty()) << bundle;
     for (const auto& name : exports)
       for (const auto& space : namespaces) EXPECT_EQ(name.find(space), std::string::npos) << name;
   }
 }
 
-TEST(MacosTest, BothBundlesNeedMacos26) {
-  std::istringstream bundles(std::getenv("BUNDLES"));
-  int count = 0;
-  for (std::string bundle; bundles >> bundle; ++count) {
-    std::ifstream file(bundle + "/Contents/MacOS/" + std::getenv("PRODUCT"), std::ios::binary);
-    const std::string binary{std::istreambuf_iterator<char>(file), {}};
-    EXPECT_EQ(MinimumMacos(binary), "26.0") << bundle;
-  }
-  EXPECT_EQ(count, 2);
+TEST(MacosTest, EveryBundleNeedsMacos26) {
+  for (const auto& bundle : Bundles())
+    EXPECT_EQ(MinimumMacos(Read(Executable(bundle))), "26.0") << bundle;
 }
 
-TEST(MacosTest, BothBundlesCarryTheVersion) {
+TEST(MacosTest, EveryBundleCarriesTheVersion) {
   const std::string version = std::getenv("VERSION");
-  std::istringstream bundles(std::getenv("BUNDLES"));
-  int count = 0;
-  for (std::string bundle; bundles >> bundle; ++count) {
-    std::ifstream file(bundle + "/Contents/Info.plist");
-    const std::string plist{std::istreambuf_iterator<char>(file), {}};
+  for (const auto& bundle : Bundles()) {
+    const auto plist = Read(bundle + "/Contents/Info.plist");
     EXPECT_NE(plist.find("<key>CFBundleShortVersionString</key><string>" + version + "</string>"),
               std::string::npos)
         << plist;
   }
-  EXPECT_EQ(count, 2);
+}
+
+TEST(MacosTest, AnAppIsApartFromItsPlugIn) {
+  const std::string id = std::string("<string>") + std::getenv("BUNDLE_ID") + ".app</string>";
+  for (const auto& bundle : Bundles()) {
+    if (!bundle.ends_with(".app")) continue;
+    const auto plist = Read(bundle + "/Contents/Info.plist");
+    EXPECT_NE(plist.find("<key>CFBundleIdentifier</key>" + id), std::string::npos) << plist;
+    EXPECT_NE(plist.find("<key>CFBundleIconFile</key><string>icon</string>"), std::string::npos);
+    EXPECT_EQ(Read(bundle + "/Contents/Resources/icon.icns").substr(0, 4), "icns");
+    EXPECT_EQ(access(Executable(bundle).c_str(), X_OK), 0);
+    // Without one, macOS ends an app that tries, rather than asking.
+    EXPECT_EQ(plist.find("NSMicrophoneUsageDescription"), std::string::npos) << plist;
+  }
 }
 
 }  // namespace

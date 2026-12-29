@@ -6,14 +6,14 @@ oscillators, and an envelope of its own for the filter or anything else.
 ![A chord on two oscillators in unison, with every source routed](docs/chord.png)
 ![About: click it to throw the moons out](docs/about.png)
 
-**On a Mac:** [download Polymoon 1.0.1](https://github.com/muchq/MoonBase/releases/tag/polymoon-v1.0.1)
+**On a Mac:** [download Polymoon 1.1.0](https://github.com/muchq/MoonBase/releases/tag/polymoon-v1.1.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
 To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
 `VST3/Polymoon.vst3` and `Components/Polymoon.component`, then restart your DAW. Your presets stay.
 
-**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Polymoon 1.0.1, or updates
+**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Polymoon 1.1.0, or updates
 it. An update that fails leaves the old one. Rescan in your DAW to load it.
 
 ```sh
@@ -23,7 +23,7 @@ it. An update that fails leaves the old one. Rescan in your DAW to load it.
   cd ~/.vst3
   new=$(mktemp -d .Polymoon.XXXXXX)
   trap '[ -e Polymoon.vst3 ] || [ ! -e $new/old ] || mv $new/old Polymoon.vst3; rm -rf $new' EXIT
-  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/polymoon-v1.0.1/Polymoon-1.0.1-linux-x86_64.tar.gz
+  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/polymoon-v1.1.0/Polymoon-1.1.0-linux-x86_64.tar.gz
   tar -xzf $new/download -C $new
   [ ! -e Polymoon.vst3 ] || mv Polymoon.vst3 $new/old
   mv -T $new/Polymoon.vst3 Polymoon.vst3
@@ -38,11 +38,25 @@ To build it instead:
 ```sh
 bazel test //domains/media/apps/polymoon/...
 bazel build --remote_download_outputs=toplevel //domains/media/apps/polymoon:Polymoon_vst3    # Linux
-bazel build --remote_download_outputs=toplevel //domains/media/apps/polymoon:Polymoon_macos   # both macOS bundles
+bazel build --remote_download_outputs=toplevel //domains/media/apps/polymoon:Polymoon_macos   # the macOS bundles
 ```
 
 Moono's README says how to install a bundle and what the presets and the dice do.
 Polymoon's presets are in a folder of the same kind, named `Polymoon`.
+
+## Without a DAW
+
+Polymoon is an app of its own too, on the same release, with the same presets.
+
+- **On a Mac:** unzip `Polymoon-1.1.0-app.zip`, move Polymoon to your Applications folder and open it.
+- **On Linux:** unpack `Polymoon-1.1.0-app-linux-x86_64.tar.gz` and run `Polymoon`. It needs ALSA as well,
+  which desktops already have.
+
+It plays every MIDI keyboard you plug in, with nothing to set up. Without one, click the piano or use
+your computer's keys: `A` to `;` are the white keys, the row above has the black ones, and `Z` and
+`X` change the octave. **Audio and MIDI** chooses the sound output, the buffer and the MIDI inputs.
+It opens with the sound and the settings you left. On Linux, restart it to see a sound output that you
+connect later.
 
 ## Sound
 

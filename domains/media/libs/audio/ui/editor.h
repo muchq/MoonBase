@@ -34,6 +34,11 @@ class Editor : public juce::AudioProcessorEditor {
   // About the plug-in itself, rather than its sound.
   juce::PopupMenu More();
 
+  look::Backdrop& backdrop() const { return backdrop_; }
+  const Sketch& mark() const { return mark_; }
+  // Covers it with a page. `closed` is for when that is put away.
+  void Open(Sheet& page, std::function<void()> closed = [] {});
+
  protected:
   // What this refers to must outlive the editor.
   struct Setup {
@@ -118,8 +123,6 @@ class Editor : public juce::AudioProcessorEditor {
   void Show(Section& section);
   // The light from under what is lit, on the panel round it.
   void DrawLights(juce::Graphics& g);
-  // `closed` is for when it is put away.
-  void Open(Sheet& page, std::function<void()> closed = [] {});
   void ShowAbout();
   void ShowLicenses(std::function<void()> closed = [] {});
 

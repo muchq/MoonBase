@@ -1,0 +1,39 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//domains/media/libs/audio:architecture.bzl", "page_sources")
+
+# Each synth compiles it, as it opens the synth it is linked with: see app.bzl.
+exports_files(
+    ["main.cc"],
+    visibility = ["//domains/media:__subpackages__"],
+)
+
+cc_library(
+    name = "app",
+    srcs = [
+        "face.cc",
+        "icon.cc",
+        "keys.cc",
+        "midi_ports.cc",
+        "player.cc",
+        "settings.cc",
+    ],
+    hdrs = [
+        "face.h",
+        "icon.h",
+        "keys.h",
+        "midi_ports.h",
+        "player.h",
+        "settings.h",
+    ],
+    # As in the rest of a plug-in.
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "//domains/media/libs/audio/ui",
+        "@rules_juce//juce:app",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+page_sources(name = "sources")

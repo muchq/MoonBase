@@ -15,8 +15,9 @@ tagged like `moono-v1.0.0`. It signs, notarizes and checks a package for each, t
 a beta. A plug-in that declares no version is never released,
 and its builds say 0.0.1, so no release can.
 
-Each release has a package for Mac and a `.tar.gz` for Linux, and isn't finished without both, so
-one that fails holds back the other. They share a version, and a promotion covers both.
+Each release has a package for Mac and a `.tar.gz` for Linux. A synth's also has its app for each.
+It isn't finished without all of them, so one that fails holds back the rest. They share a version,
+and a promotion covers them all.
 
 The same pull request points the download link and the Linux command in the plug-in's README at that version, and renames
 `Unreleased` in its `CHANGELOG.md` to it.
@@ -25,6 +26,9 @@ Players read it under **About**, beside the version, and on the release itself.
 Until that release is finished, add new items under its version too. A later commit may be what
 gets released, and its players would read `Unreleased`.
 
+A synth's README names its apps, and it needs a `docs/icon.icns`. `<Name>_app_test` draws it, and says
+where to copy it from.
+
 It also needs `docs/poster.jpg` and `docs/poster.json`, which are its About without the words, for
 MuchQ Installer to show. `<Name>_poster_test` draws them, and says where to copy them from.
 Later versions need new ones only if the poster changes. Players see them from the next release of
@@ -32,9 +36,10 @@ MuchQ Installer, so raise its version too if that matters now.
 
 The package installs the VST3 and the Audio Unit in the player's own
 `~/Library/Audio/Plug-Ins`, which needs no password. The Linux file holds the VST3, for the player to
-unpack into `~/.vst3`. Nothing in it is signed.
+unpack into `~/.vst3`. The Mac app is a notarized `.zip`, and the Linux one is a single file to run.
+Nothing for Linux is signed. MuchQ Installer offers only the plug-ins.
 
-## The Mac app
+## MuchQ Installer
 
 [MuchQ Installer](../../../apps/installer_mac/README.md) is released the same way, with these
 differences:
@@ -48,8 +53,8 @@ differences:
 
 ## If a release fails
 
-Each plug-in is released on its own, so one can fail while the others go out. One whose Linux file
-is refused stops before signing, and the `build` job says why. Its README's download
+Each plug-in is released on its own, so one can fail while the others go out. One with a Linux file
+that is refused stops before signing, and the `build` job says why. Its README's download
 link is dead until it succeeds. They are built together, so a build that fails stops them all.
 
 The tag comes last, so a failed release leaves none. Fix the cause, then either:
@@ -78,7 +83,7 @@ If anyone might have it, leave it and release a higher version.
 Every release starts as a beta, which is a GitHub pre-release. To make it stable:
 
 1. Download the package in a browser, install it, and play a note in a DAW. Do the same on Linux with
-   the command in the README.
+   the command in the README. Open a synth's app on both, and play it with a MIDI keyboard.
 2. Promote it:
 
    ```sh
@@ -88,7 +93,7 @@ Every release starts as a beta, which is a GitHub pre-release. To make it stable
 That changes no files, so what was tried is what everyone gets. If a beta is bad, leave it
 and release a higher version.
 
-The Mac app offers both: stable has the newest promoted version, and beta has the newest of all.
+MuchQ Installer offers both: stable has the newest promoted version, and beta has the newest of all.
 
 ## Before the first release
 
@@ -203,16 +208,18 @@ revoked](https://developer.apple.com/support/certificates/).
 - A release fails unless `scripts/plugin-package verify` passes: Gatekeeper accepts the package as
   notarized, the package and both bundles are stapled, both signatures are valid, and the only place it can
   install to is the player's own plug-in folder. The package is
-  then installed on the runner, and `auval` has to pass. The Mac app has to be notarized,
+  then installed on the runner, and `auval` has to pass. An app has to be notarized,
   stapled and validly signed, and then open.
 - `scripts/try-linux-plugin` runs each README's command on a bare Ubuntu 22.04, the oldest distro
   they name. It fails if a plug-in needs a newer glibc or a library its README doesn't list, or if
-  one host gets no sound from it or another can't open its window. Our builds need glibc 2.27, so
+  one host gets no sound from it or another can't open its window. An app has to open its window and
+  make a sound when a key is pressed, with a file for a sound card. Our builds need glibc 2.27, so
   older distros may work, but nothing checks that.
 - A pull request that touches packaging or a plug-in's `BUILD.bazel` rehearses all of them on a
   Mac without certificates. It shows that `verify` refuses unsigned and ad-hoc signed builds, then
-  installs each one and runs `auval`. A change to the Mac app's version or `build-app` does the same,
-  and opens the app.
+  installs each one, runs `auval` and opens the apps. A change to MuchQ Installer's version or
+  `build-app` does the same.
+- Nothing checks a real sound card or MIDI keyboard. `<Name>_app_test` has stand-ins for both.
 - `scripts/test-plugin-release` covers the scripts on Linux, with stand-ins for Apple's tools.
 
 To try a package from your own build:
@@ -220,12 +227,12 @@ To try a package from your own build:
 ```sh
 bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_macos
 scripts/plugin-package build bazel-bin/domains/media/apps/moono/Moono_macos /tmp/out
-scripts/plugin-package try /tmp/out/Moono-*.pkg
+scripts/plugin-package try /tmp/out/Moono-*.pkg   # or the app's .zip
 ```
 
 Or on Linux, with Docker:
 
 ```sh
-bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_linux
-scripts/try-linux-plugin bazel-bin/domains/media/apps/moono/Moono-*-linux-x86_64.tar.gz
+bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_linux   # or Moono_app_linux
+scripts/try-linux-plugin bazel-bin/domains/media/apps/moono/Moono-1.1.0-linux-x86_64.tar.gz
 ```

@@ -3,6 +3,7 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_juce//juce:defs.bzl", "juce_binary_data", "juce_plugin")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load(":app.bzl", "synth_app")
 load(":macos.bzl", "macos_bundles")
 
 _UI = "//domains/media/libs/audio/ui:"
@@ -14,9 +15,9 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
     Use synth_plugin or effect_plugin. It needs a CHANGELOG.md, which its About shows, and
     with a version, a docs/poster.jpg and docs/poster.json: see docs/RELEASE.md.
 
-    Makes `<name>_vst3` for this machine, `<name>_macos` with both macOS bundles
-    from any host, with a version `<name>_linux` as Linux players download it,
-    `<name>_processor` for the plug-in's own tests, and tests named
+    Makes `<name>_vst3` for this machine, `<name>_macos` with the macOS bundles
+    from any host, with a version `<name>_linux` as Linux players download it, for a synth
+    its app (see app.bzl), `<name>_processor` for the plug-in's own tests, and tests named
     `<name>_*_test`.
 
     Args:
@@ -76,9 +77,16 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         srcs = [
             ":%s_au" % name,
             ":%s_vst3" % name,
-        ],
+        ] + ([":%s_app" % name] if is_synth else []),
         minimum_os = "26.0",
     )
+    if is_synth:
+        synth_app(
+            name = name,
+            bundle_id = "com.muchq.%s.app" % namespace,
+            released = released,
+            version = version,
+        )
 
     cc_test(
         name = name + "_checks_test",
@@ -228,6 +236,8 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         data = [":%s_macos" % name],
         env = {
             "BUNDLES": "$(rootpaths :%s_macos)" % name,
+            "BUNDLE_ID": "com.muchq." + namespace,
+            "COUNT": "3" if is_synth else "2",
             # As it is in a mangled name.
             "NAMESPACE": "%d%s" % (len(namespace), namespace),
             "PRODUCT": name,
