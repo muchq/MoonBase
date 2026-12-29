@@ -27,6 +27,15 @@ audio::EqualizerSettings AllOn(audio::EqualizerSettings settings) {
 float ValueOf(const juce::RangedAudioParameter& parameter) {
   return parameter.convertFrom0to1(parameter.getValue());
 }
+// The side's is dashed.
+void Stroke(juce::Graphics& g, const juce::Path& line, StereoPart part) {
+  constexpr float kDashes[] = {7.0f, 4.0f};
+  const juce::PathStrokeType stroke(2.5f, juce::PathStrokeType::curved);
+  if (part == StereoPart::kMid) return g.strokePath(line, stroke);
+  juce::Path dashed;
+  stroke.createDashedStroke(dashed, line, kDashes, 2);
+  g.fillPath(dashed);
+}
 float Within(const juce::RangedAudioParameter& parameter, float value) {
   const auto& range = parameter.getNormalisableRange();
   return std::clamp(value, range.start, range.end);
@@ -162,7 +171,9 @@ void Scene::Tell() {
   const Band& band = *bands_[*over_];
   juce::String text = kBands[*over_].name;
   const auto& settings = settings_.bands[*over_];
-  if (settings.on_mid != settings.on_side) text << (settings.on_mid ? " (Mid)" : " (Side)");
+  // Of what is set, as in mono neither is shown.
+  if (const auto set = reader_.Read().bands[*over_]; set.on_mid != set.on_side)
+    text << (set.on_mid ? " (Mid)" : mono_ ? " (Side, silent in mono)" : " (Side)");
   text << " " << band.freq.getCurrentValueAsText();
   if (!audio::IsCut(settings.shape)) text << dot << band.gain.getCurrentValueAsText();
   on_hint(text + dot + band.width.getCurrentValueAsText() + dot + "scroll for width" + dot +
@@ -338,38 +349,39 @@ void Scene::DrawScale(juce::Graphics& g) const {
 
 // The mid's is on top where they meet.
 void Scene::DrawLines(juce::Graphics& g) {
-  constexpr float kDashes[] = {7.0f, 4.0f};
-  const juce::PathStrokeType stroke(2.5f, juce::PathStrokeType::curved);
   g.setColour(kInk);
-  if (split()) {
-    juce::Path dashed;
-    stroke.createDashedStroke(dashed, Line(StereoPart::kSide), kDashes, 2);
-    g.fillPath(dashed);
-  }
-  g.strokePath(Line(StereoPart::kMid), stroke);
+  if (split()) Stroke(g, Line(StereoPart::kSide), StereoPart::kSide);
+  Stroke(g, Line(StereoPart::kMid), StereoPart::kMid);
 }
 
-// Beside where each line ends.
+// Beside where each line ends, over a piece of it.
 void Scene::DrawNames(juce::Graphics& g) const {
+  constexpr float kTall = 2.5f * kGrid;
   const float right = static_cast<float>(getWidth()) - kSide;
-  const float top = Y(kMostDb) + kGrid, bottom = Y(-kMostDb) - kGrid;
-  const auto end = [&](StereoPart part) {
-    return std::clamp(Y(CurveDb(part, Hz(right))), top, bottom);
-  };
-  float mid = end(StereoPart::kMid), side = end(StereoPart::kSide);
+  const float top = Y(kMostDb), bottom = Y(-kMostDb) - kTall;
+  const float mid = Y(CurveDb(StereoPart::kMid, Hz(right)));
+  const float side = Y(CurveDb(StereoPart::kSide, Hz(right)));
+  const auto place = [&](float y) { return std::clamp(y - 0.5f * kTall, top, bottom); };
   // Apart enough to read, and still in the picture.
-  const float middle = std::clamp((mid + side) / 2.0f, top + kGrid, bottom - kGrid);
-  if (std::abs(mid - side) < 2.0f * kGrid) {
-    const float down = side >= mid ? kGrid : -kGrid;
-    mid = middle - down, side = middle + down;
+  float upper = place(std::min(mid, side)), lower = place(std::max(mid, side));
+  if (lower - upper < kTall) {
+    upper = std::clamp(0.5f * (upper + lower - kTall), top, bottom - kTall);
+    lower = upper + kTall;
   }
   g.setFont(audio::look::Type());
   g.setColour(kInk);
-  for (const auto& [y, name] : {std::pair{mid, "Mid"}, {side, "Side"}})
-    g.drawText(
-        name,
-        juce::Rectangle<float>(right + 0.5f * kGrid, y - kGrid, kSide - 0.5f * kGrid, 2.0f * kGrid),
-        juce::Justification::centredLeft, false);
+  for (StereoPart part : {StereoPart::kMid, StereoPart::kSide}) {
+    const bool is_mid = part == StereoPart::kMid;
+    const juce::Rectangle<float> area(right + 0.5f * kGrid,
+                                      std::round(is_mid == (mid <= side) ? upper : lower),
+                                      kSide - 1.5f * kGrid, kTall);
+    g.drawText(is_mid ? "Mid" : "Side", area.withHeight(2.0f * kGrid).withRight(right + kSide),
+               juce::Justification::centredLeft, false);
+    juce::Path piece;
+    piece.startNewSubPath(area.getX(), area.getY() + 2.0f * kGrid);
+    piece.lineTo(area.getRight(), area.getY() + 2.0f * kGrid);
+    Stroke(g, piece, part);
+  }
 }
 
 // What this band does by itself.
