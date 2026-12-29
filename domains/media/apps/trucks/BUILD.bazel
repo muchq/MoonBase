@@ -124,34 +124,10 @@ cc_test(
     ],
 )
 
-_SANITIZED_TESTS = [
-    ":Trucks_checks_test",
-    ":burst_test",
-    ":editor_test",
-    ":processor_test",
-    ":shell_test",
-    ":sources_test",
-    ":synth_test",
-]
-
-genquery(
-    name = "tests_depend_on",
-    testonly = True,
-    expression = "deps(set(%s))" % " ".join([
-        str(package_relative_label(test))
-        for test in _SANITIZED_TESTS
-    ]),
-    opts = [
-        "--noimplicit_deps",
-        "--notool_deps",
-    ],
-    scope = _SANITIZED_TESTS,
-)
-
 sh_test(
-    name = "tests_depend_on_test",
+    name = "dsp_test",
     size = "small",
-    srcs = ["tests_depend_on_test.sh"],
-    args = ["$(rootpath :tests_depend_on)"],
-    data = [":tests_depend_on"],
+    srcs = ["dsp_test.sh"],
+    args = ["$(rootpath :Trucks_bundled)"],
+    data = [":Trucks_bundled"],
 )
