@@ -1,6 +1,6 @@
-#include "domains/media/libs/audio/host/loader.h"
+#include "domains/media/libs/engine/loader.h"
 
-namespace audio::host {
+namespace engine {
 
 std::unique_ptr<juce::AudioPluginInstance> Load(juce::AudioPluginFormat& format,
                                                 const juce::PluginDescription& plugin, double rate,
@@ -22,4 +22,4 @@ std::unique_ptr<juce::AudioPluginInstance> Load(juce::AudioPluginFormat& format,
   return loaded;
 }
 
-}  // namespace audio::host
+}  // namespace engine

@@ -1,9 +1,9 @@
-#include "domains/media/libs/audio/host/scanner.h"
+#include "domains/media/libs/engine/scanner.h"
 
 #include <memory>
 #include <utility>
 
-namespace audio::host {
+namespace engine {
 namespace {
 
 constexpr char kReport[] = "PLUGINS";
@@ -62,4 +62,4 @@ int ScanPlugin(const juce::String& format, const juce::String& plugin, const juc
   return 1;
 }
 
-}  // namespace audio::host
+}  // namespace engine

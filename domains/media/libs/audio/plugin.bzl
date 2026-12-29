@@ -176,7 +176,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
             "@platforms//os:linux",
         ],
         deps = [
-            "//domains/media/libs/audio/host:loader",
+            "//domains/media/libs/engine:loader",
             _TESTING + "allocations",
             "@googletest//:gtest_main",
         ],

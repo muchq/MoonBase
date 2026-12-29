@@ -1,4 +1,4 @@
-#include "domains/media/libs/audio/host/scanner.h"
+#include "domains/media/libs/engine/scanner.h"
 
 #include <gtest/gtest.h>
 #include <sys/resource.h>
@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <memory>
 
-namespace audio::host {
+namespace engine {
 namespace {
 
 juce::File Runfile(const char* variable) {
@@ -173,4 +173,4 @@ TEST_F(ScannerTest, ACancelledScanStopsSoonAndBlamesNoPlugin) {
 }
 
 }  // namespace
-}  // namespace audio::host
+}  // namespace engine

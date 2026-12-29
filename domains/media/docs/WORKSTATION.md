@@ -10,21 +10,51 @@ open it, a synth is already on a track, and what they play can be kept, arranged
 Live, Bitwig and Reaper win on breadth, so anything that doesn't shorten the way from an idea to
 a file waits.
 
+Later it should also suit **mastering** and **jamming**. Neither gets a phase yet, but both rule
+things out: the engine can't assume a sample rate, a block size or that the song is playing, and a
+track's clips can't exist only on the timeline.
+
 It also plays every plug-in here in a host on each pull request, not only at release.
 
 ## Decisions
 
-These are proposals until #2020 says otherwise. Only the first two are built on so far.
+The purpose, the engine and surviving a crash are settled. The rest are proposals.
 
 | Question | Proposal | Why |
 |---|---|---|
-| Engine | Our own, on JUCE | Tracktion Engine is GPL or paid, and [our licensing](../apps/moono/README.md#licensing) excludes GPL. JUCE already loads plug-ins, lists them and opens audio devices |
+| Engine | Our own, on JUCE, as a library that other projects can use | Tracktion Engine is GPL or paid, and [our licensing](../apps/moono/README.md#licensing) excludes GPL. JUCE already loads plug-ins, lists them and opens audio devices |
 | A plug-in that crashes in a scan | Each is opened in a process of its own | One bad plug-in would otherwise stop the app from starting |
-| A plug-in that crashes while playing | It takes the app down, and autosave limits the loss | A process each costs latency and a lot of work. The engine only sees `juce::AudioPluginInstance`, so one that talks to another process can stand in later |
+| A plug-in that crashes while playing | The app and the song survive, and the sound comes back without it | [Two processes](#surviving-a-crash) |
 | Timeline or clip view first | Timeline | It is what exports a song. A track owns its clips and the timeline refers to them, so a grid can refer to the same ones |
 | Project format | A folder: `project.json`, with a version, and audio files beside it | Readable, and it diffs |
 | Formats | VST3 on both, Audio Units later | All of ours are VST3. Audio Units wait for [rules_juce#27](https://github.com/muchq/rules_juce/issues/27) |
 | Name | Open. Needed by 1d | It goes in the bundle ID and the project's file type, which can't change later |
+
+## Surviving a crash
+
+The app is two processes. One has the window and the song. The other is the engine, with the sound
+card, every plug-in and the plug-ins' own windows.
+
+- **It costs no latency.** Sound never crosses between them, only edits, meters and saved settings.
+- **When a plug-in crashes**, the app starts the engine again from the song and the last settings it
+  was sent. The plug-in to blame stays off until the player turns it back on.
+- **Knowing which one:** before running a plug-in, the engine writes its number to memory both
+  processes share, which outlives it. If the number stops changing, that plug-in has hung.
+
+What it doesn't do:
+
+- All sound stops until the plug-ins have loaded again.
+- A plug-in can still damage another's memory, so the wrong one can get the blame.
+- Knob turns made in a plug-in's window since its settings were last sent are lost.
+
+If that isn't enough, for jamming above all, a plug-in that has crashed can get an engine of its
+own. That one does cost time in every block, to pass the sound over, so it is only for those.
+
+## The engine
+
+[`libs/engine`](../libs/engine) is for any project that plays plug-ins. It depends on JUCE and on
+nothing else in this repo, which `engine:independence_test` checks. It moves to a repo of its own
+when a second project wants it.
 
 ## Phases
 
@@ -34,14 +64,14 @@ Each is useful alone. Phase 1 is four PRs, and the rest get an issue each when t
 
 - **1a. Find and load.** Scan in a separate process, load a VST3, play it, restore its sound.
   No window and no sound card, so CI covers it on Linux. macOS
-  has to wait for 1d, which gives CI an app to build there. In [`libs/audio/host`](../libs/audio/host).
+  has to wait for 1d, which gives CI an app to build there. In [`libs/engine`](../libs/engine).
 - **1b. Project.** One track with an instrument, saved and reopened. A missing plug-in is named,
   and its settings survive another save. Autosave starts here.
-- **1c. Play it.** Audio out, and MIDI from every keyboard, plugged in at any time. #2067 needs
-  the same for the standalone synths, so it goes in `libs/audio`.
+- **1c. Play it.** The engine in its own process, started again when it dies. Audio out, and MIDI
+  from every keyboard, plugged in at any time. #2067 needs the last two for the standalone synths.
 - **1d. A window.** Pick a plug-in, open its editor, save and open. Needs
   [rules_juce#28](https://github.com/muchq/rules_juce/issues/28) for the app itself. The app can run
-  itself to scan, as JUCE's own host does, which saves shipping a second program.
+  itself as the scanner and the engine, which saves shipping three programs.
 
 **2. Sequence.** MIDI tracks, recorded or drawn, on a timeline with a piano roll. Tempo, time
 signature, loop, metronome, quantize and undo. Offline render of the song, a selection or each
@@ -69,6 +99,7 @@ possible measures it.
 | Scanning a plug-in, in its own process | 100 ms | 16 ms | 1a |
 | Allocations while playing, from the first note | None | None, in a test | 1a |
 | Opening the app with nothing new to scan | No plug-in opened | | 1b |
+| From a crash to sound again, with 8 of our synths | 1 s | | 1c |
 | 32 empty tracks | 5% of a block | | 2 |
 | Offline render | No sleeping and no real-time clock | | 2 |
 
@@ -92,6 +123,7 @@ plug-in together. No test looks for locks, so that is for review.
 | Promise in #2020 | Test | Phase |
 |---|---|---|
 | A plug-in that hangs or crashes in a scan is skipped | Two plug-ins built to do that | 1a |
+| A plug-in that crashes or hangs while playing loses nothing in the song, and the rest play on | Two plug-ins built to do that on a note | 1c |
 | Nothing allocates while playing | Count every call to `malloc`, the plug-in's too | 1a, then each phase |
 | A missing plug-in keeps its settings | Open and save without it, then open with it | 1b |
 | Linux projects open on macOS | A saved project in the repo, opened on both | 1b |

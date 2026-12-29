@@ -85,3 +85,28 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Everything here that an app links, and what that needs from this repo.
+genquery(
+    name = "needs",
+    testonly = True,
+    expression = "filter('^//', deps(set(//domains/media/libs/engine:loader //domains/media/libs/engine:scan_plugin //domains/media/libs/engine:scanner)))",
+    opts = [
+        "--noimplicit_deps",
+        "--notool_deps",
+    ],
+    scope = [
+        ":loader",
+        ":scan_plugin",
+        ":scanner",
+    ],
+)
+
+cc_test(
+    name = "independence_test",
+    size = "small",
+    srcs = ["independence_test.cc"],
+    data = [":needs"],
+    env = {"NEEDS": "$(rootpath :needs)"},
+    deps = ["@googletest//:gtest_main"],
+)

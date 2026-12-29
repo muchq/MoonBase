@@ -1,9 +1,9 @@
-#ifndef DOMAINS_MEDIA_LIBS_AUDIO_HOST_SCANNER_H
-#define DOMAINS_MEDIA_LIBS_AUDIO_HOST_SCANNER_H
+#ifndef DOMAINS_MEDIA_LIBS_ENGINE_SCANNER_H
+#define DOMAINS_MEDIA_LIBS_ENGINE_SCANNER_H
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-namespace audio::host {
+namespace engine {
 
 // Opens each plug-in in a process of its own, so one that crashes or hangs is skipped and
 // the rest still load. Give it to a juce::KnownPluginList, which remembers the ones to skip.
@@ -27,6 +27,6 @@ class Scanner final : public juce::KnownPluginList::CustomScanner {
 // What scan_plugin does: writes what `plugin` has in it to `report`. Returns its exit code.
 int ScanPlugin(const juce::String& format, const juce::String& plugin, const juce::File& report);
 
-}  // namespace audio::host
+}  // namespace engine
 
 #endif

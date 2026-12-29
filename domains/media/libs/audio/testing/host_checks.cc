@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include "domains/media/libs/audio/host/loader.h"
 #include "domains/media/libs/audio/testing/allocations.h"
+#include "domains/media/libs/engine/loader.h"
 
 // Every call in the process, from the host and the plug-in both.
 extern "C" {
@@ -42,7 +42,7 @@ class HostTest : public ::testing::Test {
 
   std::unique_ptr<juce::AudioPluginInstance> Load() {
     juce::String error;
-    auto loaded = host::Load(format, *found[0], kRate, kBlock, error);
+    auto loaded = engine::Load(format, *found[0], kRate, kBlock, error);
     EXPECT_NE(loaded, nullptr) << error;
     return loaded;
   }

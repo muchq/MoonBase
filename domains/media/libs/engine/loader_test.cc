@@ -1,8 +1,8 @@
-#include "domains/media/libs/audio/host/loader.h"
+#include "domains/media/libs/engine/loader.h"
 
 #include <gtest/gtest.h>
 
-namespace audio::host {
+namespace engine {
 namespace {
 
 // <Name>_host_test has the rest: every plug-in here goes through Load.
@@ -18,4 +18,4 @@ TEST(LoaderTest, SaysWhyAPluginIsNotThere) {
 }
 
 }  // namespace
-}  // namespace audio::host
+}  // namespace engine
