@@ -27,7 +27,11 @@ func press(_ label: String, in element: AXUIElement) -> Bool {
         ["AXTitle", "AXDescription"].contains(where: { attribute($0, of: element) as? String == label }),
         attribute("AXEnabled", of: element) as? Bool == true
     {
-        return AXUIElementPerformAction(element, kAXPressAction as CFString) == .success
+        let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
+        if result != .success { print("Pressing \(label) returned \(result.rawValue)") }
+        // The second is for a button that takes its window away before it can answer.
+        // Whoever presses it has to check what it did.
+        return result == .success || result == .cannotComplete
     }
     return (attribute("AXChildren", of: element) as? [AXUIElement] ?? []).contains { press(label, in: $0) }
 }
