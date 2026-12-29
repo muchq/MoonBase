@@ -6,6 +6,7 @@
 #include "domains/media/libs/audio/dsp/envelope.h"
 #include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
+#include "domains/media/libs/audio/dsp/noise.h"
 #include "domains/media/libs/audio/dsp/note_stack.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
@@ -13,7 +14,7 @@
 #include "domains/media/libs/audio/dsp/unison.h"
 #include "domains/media/libs/audio/routing/routing.h"
 
-// The synth engine: an oscillator and its sub, a filter and two envelopes. No
+// The synth engine: an oscillator and its sub, noise, a filter and two envelopes. No
 // JUCE, no allocation and no locks, so any of it can run on the audio thread.
 namespace moono {
 
@@ -56,6 +57,7 @@ class Voice {
 
   audio::Unison oscillator_;
   audio::Oscillator sub_;
+  audio::Random noise_;
   audio::Lfo lfo_;
   float last_ = 0.0f;       // What came out.
   float cut_ = 0.0f;        // And when a new note cut it off.
@@ -69,6 +71,7 @@ class Voice {
   audio::Smoothed drive_gain_;
   audio::Smoothed pulse_width_;
   audio::Smoothed sub_level_;
+  audio::Smoothed noise_level_;
   audio::Smoothed gain_;
   audio::Modulation<kSources, kRoutes> modulation_;
   audio::Filter filter_;

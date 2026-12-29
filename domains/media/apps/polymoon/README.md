@@ -26,7 +26,7 @@ Polymoon's presets are in a folder of the same kind, named `Polymoon`.
 
 ## Sound
 
-Each note has two oscillators into a filter, in stereo, and an envelope for loudness.
+Each note has two oscillators and noise into a filter, in stereo, and an envelope for loudness.
 
 - **Eight notes.** One more takes over the voice released longest ago, or else the
   one held longest, without a click. Striking a sounding note again reuses its voice.
@@ -38,6 +38,8 @@ Each note has two oscillators into a filter, in stereo, and an envelope for loud
 - **Unison** plays up to seven copies of each oscillator, about as loud together as one.
   **Detune** is how far apart they are, up to a semitone each way. With both
   oscillators on a saw it makes a supersaw, and **Stereo** makes that wide.
+- **Noise** is white, and at 100% as loud as one oscillator. The filter shapes it with the
+  rest, and it can play alone, as in Solar Wind. A key has the same noise each time it's struck.
 - **Glide** slides each new note from the last one struck, held or not.
 - **The filter and its drive** are [Moono's](../moono/README.md#sound), one for each
   note. So a driven chord thickens note by note, and its notes don't distort each other.
@@ -47,7 +49,7 @@ Each note has two oscillators into a filter, in stereo, and an envelope for loud
   keeps its place until it ends. In mono you hear both sides.
 - **Stereo** moves a note's two oscillators apart, the first to the left and the
   second to the right, so that even one note is wide. It needs both to be heard, and
-  a little **Interval** makes it widest.
+  a little **Interval** makes it widest. It widens the noise too.
 - **Velocity** is how much softer a soft note is.
 
 ## Routing
@@ -58,7 +60,7 @@ Drag LFO, Envelope 1 or Envelope 2 onto a knob, or drag one of the marks beside 
   place in the spread. Envelope 1 always shapes the loudness too.
 - **They share one LFO,** so a chord sways together. It can keep to the song, as
   [Moono's](../moono/README.md#routing) does.
-- Each pair of source and knob is a parameter a host can automate: 30 in all. A synth
+- Each pair of source and knob is a parameter a host can automate: 33 in all. A synth
   with many more would want a list of slots instead.
 
 ## Code

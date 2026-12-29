@@ -36,6 +36,7 @@ void Voice::NoteOn(int note, float velocity, bool glide, bool retrigger) {
     second_envelope_.Reset();
     oscillator_.Reset();
     sub_.Reset();
+    noise_ = {};  // The same in every note.
     filter_.Reset();
     drive_.Reset();
     snap_controls_ = true;
@@ -81,6 +82,7 @@ float Voice::Next(const Patch& patch) {
     detune_.Snap(patch.detune_cents);
     pulse_width_.Snap(patch.pulse_width);
     sub_level_.Snap(patch.sub_level);
+    noise_level_.Snap(patch.noise_level);
     cutoff_log2_.Snap(cutoff_log2);
     resonance_.Snap(patch.resonance);
     key_track_.Snap(patch.key_track);
@@ -104,12 +106,14 @@ float Voice::Next(const Patch& patch) {
       pulse_width_.Next(patch.pulse_width, smoothing_) + moved(&Depths::pulse_width), 0.5f, 0.95f);
   const float sub_level = std::clamp(
       sub_level_.Next(patch.sub_level, smoothing_) + moved(&Depths::sub_level), 0.0f, 1.0f);
+  const float noise_level = std::clamp(
+      noise_level_.Next(patch.noise_level, smoothing_) + moved(&Depths::noise_level), 0.0f, 1.0f);
   // Changing how fast its phase moves, and not the phase, keeps a new octave
   // from clicking.
   const float sub = sub_.Next(patch.sub_wave, std::ldexp(increment, -patch.sub_octave), 0.5f);
   const float main = oscillator_.Next(patch.wave, increment, width, patch.unison,
                                       detune_.Next(patch.detune_cents, smoothing_), smoothing_);
-  const float raw = main + sub_level * sub;
+  const float raw = main + sub_level * sub + noise_level * audio::White(noise_, sample_rate_);
 
   constexpr float kMiddleC = 60.0f;  // Where key tracking leaves the cutoff alone.
   const float tracked = key_track_.Next(patch.key_track, smoothing_) * (note - kMiddleC) / 12.0f;

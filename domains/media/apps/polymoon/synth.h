@@ -9,6 +9,7 @@
 #include "domains/media/libs/audio/dsp/envelope.h"
 #include "domains/media/libs/audio/dsp/filter.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
+#include "domains/media/libs/audio/dsp/noise.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
 #include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/dsp/stereo.h"
@@ -24,8 +25,8 @@ namespace polymoon {
 struct Controls {
   // What the knobs stand at, in the units that add up with the depths.
   struct Values {
-    float tune, detune, width, first_level, interval, second_level, cutoff_log2, resonance,
-        key_track, drive_gain, level, spread, stereo, velocity;
+    float tune, detune, width, first_level, interval, second_level, noise_level, cutoff_log2,
+        resonance, key_track, drive_gain, level, spread, stereo, velocity;
   };
 
   void Snap(const Patch& patch);
@@ -37,7 +38,7 @@ struct Controls {
 
 using audio::Frame;
 
-// One note: two oscillators, each with a filter, the drive they share and two envelopes.
+// One note: two oscillators, each with noise and a filter, the drive they share and two envelopes.
 class Voice {
  public:
   // Slides from `from` over the patch's glide. One still sounding carries on from
@@ -65,6 +66,7 @@ class Voice {
   audio::Smoothed moving_;  // Towards its place.
   audio::Unison first_;
   audio::Unison second_;
+  audio::Random noise_;
   audio::Filter first_filter_;
   audio::Filter second_filter_;
   audio::DrivePair drive_;

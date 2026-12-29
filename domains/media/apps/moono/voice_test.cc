@@ -193,6 +193,7 @@ class RetriggerTest : public VoiceTest {
     patch.envelope.cutoff_octaves = 2.0f;
     patch.second_envelope.cutoff_octaves = 2.0f;
     patch.sub_level = 0.5f;
+    patch.noise_level = 0.5f;
     patch.decay_s = 0.1f;
     patch.sustain = 0.5f;
   }
@@ -537,8 +538,8 @@ TEST_F(VoiceTest, EverythingRoutedFullyStaysBounded) {
     patch.wave = Wave::kPulse;
     patch.level = 1.0f;
     patch.lfo_hz = 20.0f;
-    patch.lfo = patch.envelope = patch.second_envelope = {24.0f * sign, 0.45f * sign, 10.0f * sign,
-                                                          sign,         60.0f * sign, sign};
+    patch.lfo = patch.envelope = patch.second_envelope = {
+        24.0f * sign, 0.45f * sign, 10.0f * sign, sign, 60.0f * sign, sign, sign};
     voice.Prepare(kRate);
     voice.NoteOn(127, 1.0f);
     for (float s : Render(patch, 1.0f)) {
@@ -647,6 +648,64 @@ TEST_F(SubTest, TheLevelCanBeRouted) {
   patch.sub_level = 0.0f;  // Never below nothing, which would bring it back.
   EXPECT_GT(half, 0.1f);
   EXPECT_LT(Tone(Note(), 110.0f), 1e-3f);
+}
+
+class NoiseTest : public VoiceTest {
+ protected:
+  // Half a second of A3, once it has settled.
+  std::vector<float> Note(const Patch& patch) {
+    voice.Prepare(kRate);
+    voice.NoteOn(57, 1.0f);
+    Render(patch, 0.1f);
+    return Render(patch, 0.5f);
+  }
+  // Only the noise: the rest plays the same without it.
+  std::vector<float> Noise(Patch patch) {
+    auto out = Note(patch);
+    patch.noise_level = 0.0f;
+    patch.lfo.noise_level = patch.envelope.noise_level = 0.0f;
+    const auto rest = Note(patch);
+    for (size_t i = 0; i < out.size(); ++i) out[i] -= rest[i];
+    return out;
+  }
+  static float Rms(const std::vector<float>& sound) {
+    float sum = 0.0f;
+    for (float sample : sound) sum += sample * sample;
+    return std::sqrt(sum / static_cast<float>(sound.size()));
+  }
+  NoiseTest() { patch.wave = Wave::kSaw; }
+
+  Patch patch = Plain();
+};
+
+TEST_F(NoiseTest, AllTheWayUpItIsAsLoudAsTheOscillator) {
+  const float saw = Rms(Note(patch));
+  patch.noise_level = 1.0f;
+  // Less what the soft clipping takes from the two together.
+  const float full = Rms(Noise(patch));
+  EXPECT_NEAR(full, saw, 0.3f * saw);
+  patch.noise_level = 0.5f;
+  EXPECT_NEAR(Rms(Noise(patch)), 0.5f * full, 0.05f * full);
+}
+
+TEST_F(NoiseTest, TheFilterShapesIt) {
+  patch.noise_level = 1.0f;
+  const float open = Rms(Noise(patch));
+  patch.cutoff_hz = 500.0f;
+  EXPECT_LT(Rms(Noise(patch)), 0.3f * open);
+}
+
+TEST_F(NoiseTest, TheLevelCanBeRouted) {
+  patch.noise_level = 1.0f;
+  const float full = Rms(Noise(patch));
+  patch.noise_level = 0.0f;
+  patch.envelope.noise_level = 1.0f;
+  EXPECT_NEAR(Rms(Noise(patch)), full, 0.01f * full);
+  patch.noise_level = 1.0f;  // And no further.
+  EXPECT_NEAR(Rms(Noise(patch)), full, 0.01f * full);
+  patch.noise_level = 0.0f;  // Nor below nothing, which would bring it back.
+  patch.envelope.noise_level = -1.0f;
+  EXPECT_LT(Rms(Noise(patch)), 1e-6f);
 }
 
 class UnisonTest : public VoiceTest {

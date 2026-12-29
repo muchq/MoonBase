@@ -208,6 +208,7 @@ class RetriggerTest : public SynthTest {
     patch.wave = patch.second_wave = Wave::kSaw;
     patch.interval_semitones = 0.1f;
     patch.second_level = 0.7f;
+    patch.noise_level = 0.5f;
     patch.unison = 3;
     patch.cutoff_hz = 300.0f;
     patch.resonance = 0.5f;
@@ -657,6 +658,72 @@ TEST_F(StereoTest, UnisonMakesTwoOscillatorsInTuneWide) {
   EXPECT_GT(width(), 0.4f);
   patch.stereo = 0.0f;
   EXPECT_LT(width(), 1e-3f);
+}
+
+class NoiseTest : public SynthTest {
+ protected:
+  // With both oscillators down, and quiet enough not to distort.
+  NoiseTest() {
+    patch.first_level = patch.second_level = 0.0f;
+    patch.noise_level = 0.1f;
+    patch.level = 1.0f;
+  }
+  struct Sides {
+    float left = 0.0f, right = 0.0f, apart = 0.0f;
+  };
+  // How loud these notes are together, and how much the sides differ.
+  Sides Hear(std::initializer_list<int> notes) {
+    synth.Prepare(kRate);
+    for (int note : notes) synth.NoteOn(note, 1.0f);
+    Render(patch, 0.1f);
+    Sides sides;
+    constexpr int kSamples = 48000;
+    for (int i = 0; i < kSamples; ++i) {
+      const auto [left, right] = synth.Next(patch);
+      sides.left += left * left / kSamples;
+      sides.right += right * right / kSamples;
+      sides.apart += (left - right) * (left - right) / kSamples;
+    }
+    return {std::sqrt(sides.left), std::sqrt(sides.right), std::sqrt(sides.apart)};
+  }
+
+  Patch patch = plain;
+};
+
+TEST_F(NoiseTest, ItIsAsLoudAsOneOscillator) {
+  const auto noise = Hear({60});
+  patch.noise_level = 0.0f;
+  EXPECT_EQ(Hear({60}).left, 0.0f);
+  patch.wave = Wave::kSaw;
+  patch.first_level = 0.1f;
+  const auto saw = Hear({60});
+  EXPECT_NEAR(noise.left, saw.left, 0.2f * saw.left);
+  EXPECT_NEAR(noise.right, saw.right, 0.2f * saw.right);
+}
+
+TEST_F(NoiseTest, TheFilterShapesIt) {
+  const float open = Hear({60}).left;
+  patch.cutoff_hz = 500.0f;
+  EXPECT_LT(Hear({60}).left, 0.3f * open);
+}
+
+TEST_F(NoiseTest, StereoMakesItWideAndNoLouder) {
+  const auto middle = Hear({60});
+  EXPECT_GT(middle.left, 0.001f);
+  EXPECT_LT(middle.apart, 1e-6f);
+  patch.stereo = 1.0f;
+  const auto wide = Hear({60});
+  EXPECT_NEAR(wide.apart, std::hypot(wide.left, wide.right), 0.05f * wide.left);
+  EXPECT_NEAR(std::hypot(wide.left, wide.right), std::hypot(middle.left, middle.right),
+              0.05f * middle.left);
+}
+
+// The same noise twice is twice as loud, and hollow if it is a little late.
+TEST_F(NoiseTest, TheNotesOfAChordShareNone) {
+  const float one = Hear({60}).left;
+  EXPECT_GT(one, 0.001f);
+  EXPECT_NEAR(Hear({60, 61}).left, std::sqrt(2.0f) * one, 0.05f * one);
+  EXPECT_NEAR(Hear({48, 55, 64, 71}).left, 2.0f * one, 0.1f * one);
 }
 
 TEST_F(SynthTest, UnisonSpreadsBothOscillators) {
