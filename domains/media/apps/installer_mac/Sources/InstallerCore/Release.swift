@@ -78,6 +78,8 @@ private func items(in text: Substring) -> [String] {
             items.append(String(line.dropFirst(2)))
         } else if let last = items.popLast() {
             items.append("\(last) \(line.trimmingCharacters(in: .whitespaces))")
+        } else {
+            items.append(String(line))
         }
     }
 }

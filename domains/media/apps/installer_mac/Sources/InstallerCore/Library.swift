@@ -50,6 +50,8 @@ public final class Library {
         }
     }
 
+    public func updateAll() async { await install(plugins) }
+
     public func remove(_ plugin: Plugin) async {
         await change([plugin]) { try self.installer.remove($0.name) }
     }
@@ -63,7 +65,7 @@ public final class Library {
                     try await body(plugin)
                     self.needsRestart = true
                 } catch {
-                    problems.append("\(plugin.name): \(error.localizedDescription)")
+                    problems = ["\(plugin.name): \(error.localizedDescription)"]
                 }
             }
             self.working = nil
@@ -72,9 +74,9 @@ public final class Library {
     }
 
     private func perform(_ body: @MainActor () async -> Void) async {
-        guard !isBusy else { return }
         isBusy = true
         problem = nil
+        needsRestart = false
         await body()
         show()
         isBusy = false
@@ -96,6 +98,8 @@ extension Plugin {
         guard let installed else { return .install }
         return installed == offered?.version ? .repair : .update
     }
+
+    public var news: [String] { offered?.changes ?? [] }
 
     public var status: String {
         let available = offered.map { "\($0.version)\($0.isBeta ? " beta" : "") available" }

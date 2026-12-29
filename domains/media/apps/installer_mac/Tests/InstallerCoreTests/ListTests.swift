@@ -12,7 +12,7 @@ final class ListTests: MacTestCase {
     func testListsEachPluginWithItsVersionsAndWhatChanged() async throws {
         try GitHub.publish([
             GitHub.release("Quokka", "1.0.0"),
-            GitHub.release("Moono", "1.10.0", body: "- Louder,\r\n  too.\r\n- Wider.\r\n\r\n---\r\n\r\n- For macOS."),
+            GitHub.release("Moono", "1.10.0", body: "In this version:\r\n\r\n- Louder,\r\n  too.\r\n- Wider.\r\n\r\n---\r\n\r\n- For macOS."),
             GitHub.release("Moono", "1.9.0"),
         ])
         try putInPlace("Moono", "1.9.0")
