@@ -65,8 +65,8 @@ track, and the other way round.
 
 The words under the picture say what Squish is hearing. If they say:
 
-- **The sidechain is silent:** the DAW isn't sending it anything. Nothing is turned down until it
-  does, or until you turn **Sidechain** off, but **Makeup** still makes the track louder.
+- **The sidechain is silent:** the DAW isn't sending it anything. Any gain reduction fades by
+  **Release**, and **Makeup** still applies. Turn **Sidechain** off to listen to the track.
 - **There is no sidechain:** the DAW hasn't connected one, so Squish listens to the track itself.
 
 The steps for Live are from [its manual](https://www.ableton.com/en/live-manual/12/using-plug-ins/),
