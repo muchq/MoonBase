@@ -49,6 +49,8 @@ jobs:
             pkill -x MuchQInstaller
             echo "$text"
             grep -q Moono <<<"$text"
+            # A poster and the list, with nothing round them.
+            grep -qE '^AXWindow\|.*\|1100x560$' <<<"$text"
             grep -qE "^AXRadioButton\|.*$channel.*\|1$" <<<"$text"
           done
       # The real Moono, through the real buttons. Twice, since a dialog that
@@ -77,9 +79,8 @@ jobs:
             # VoiceOver has to say which plug-in a button is for.
             out/window | grep -E "^AXButton\|.*Install $plugin"
           done
-          text=$(out/window)
-          grep "What’s new in" <<<"$text"
-          grep '• ' <<<"$text"
+          # The list of what is new has something in it.
+          out/window | sed -n '/^AXHeading.* new in /,$p' | grep '^AXStaticText'
           for _ in 1 2; do
             press "Install Moono"
             press "Remove Moono"

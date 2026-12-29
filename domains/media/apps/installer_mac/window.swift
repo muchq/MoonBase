@@ -1,4 +1,5 @@
-// Prints what is in the app's window, a line for each element: role|title|description|value.
+// Prints what is in the app's window, a line for each element: role|title|description|value. The
+// window's own value is its size.
 // Given a label, presses the button that has it instead, or selects the row that says it, or fails
 // if there is neither enabled.
 // In Swift because AppleScript can't read SwiftUI's button labels.
@@ -12,12 +13,17 @@ func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
 }
 
 func show(_ element: AXUIElement) {
-    let fields = ["AXRole", "AXTitle", "AXDescription", "AXValue"].map { name in
+    var fields = ["AXRole", "AXTitle", "AXDescription", "AXValue"].map { name in
         switch attribute(name, of: element) {
         case let text as String: text
         case let number as NSNumber: number.stringValue
         default: ""
         }
+    }
+    if fields[0] == "AXWindow", let value = attribute("AXSize", of: element) {
+        var size = CGSize.zero
+        AXValueGetValue(value as! AXValue, .cgSize, &size)
+        fields[3] = "\(Int(size.width))x\(Int(size.height))"
     }
     print(fields.joined(separator: "|"))
     for child in attribute("AXChildren", of: element) as? [AXUIElement] ?? [] { show(child) }
