@@ -228,7 +228,8 @@ void Knob::Type() {
   typed_->setColour(juce::TextEditor::backgroundColourId, look::ThemeOf(*this).menu);
   typed_->setBounds(Reading());
   typed_->applyFontToAllText(look::Type());
-  typed_->setText(parameter_.getCurrentValueAsText(), juce::dontSendNotification);
+  shown_ = parameter_.getCurrentValueAsText();
+  typed_->setText(shown_, juce::dontSendNotification);
   typed_->selectAll();
   typed_->grabKeyboardFocus();
   // Nothing else wants the keys, so a click elsewhere wouldn't take them away.
@@ -240,13 +241,12 @@ void Knob::TakeTyped() {
   if (!typing()) return;
   auto text = typed_->getText().trim().replaceCharacter(juce::juce_wchar{0x2212}, '-');
   StopTyping();
-  const auto reading = parameter_.getCurrentValueAsText();
-  if (text == reading) return;
+  if (text == shown_) return;
   // A number by itself is in the unit that was there, unless there is no such value: 500 is in
   // Hz, even over 8 kHz.
   const juce::String number("+-.0123456789");
-  if (text.isNotEmpty() && text.containsOnly(number) && reading.containsAnyOf("0123456789")) {
-    const auto unit = reading.trimCharactersAtStart(number), most = parameter_.getText(1.0f, 0);
+  if (text.isNotEmpty() && text.containsOnly(number) && shown_.containsAnyOf("0123456789")) {
+    const auto unit = shown_.trimCharactersAtStart(number), most = parameter_.getText(1.0f, 0);
     if (most.trimCharactersAtStart(number) != unit || text.getFloatValue() <= most.getFloatValue())
       text << unit;
   }

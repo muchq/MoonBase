@@ -275,6 +275,29 @@ TEST_F(TypingTest, ABareNumberIsInTheUnitShown) {
   }
 }
 
+// By automation, with it open.
+TEST_F(TypingTest, WhatWasShownCountsEvenIfTheKnobMoves) {
+  const auto unit = [](const juce::String& text) {
+    return text.trimCharactersAtStart("+-.0123456789");
+  };
+  for (auto* knob : Knobs()) {
+    auto& parameter = Parameter(knob->id());
+    const auto after = [&](const juce::String& text) {
+      parameter.setValueNotifyingHost(0.8f);
+      auto& typed = Open(*knob);
+      parameter.setValueNotifyingHost(0.4f);
+      if (text.isNotEmpty()) typed.setText(text, juce::dontSendNotification);
+      return Seen(*knob, [&] { typed.onFocusLost(); });
+    };
+    EXPECT_EQ(after({}), "") << "Nothing was typed: " << knob->id();
+    parameter.setValueNotifyingHost(0.8f);
+    const auto shown = parameter.getCurrentValueAsText(), wanted = parameter.getText(0.75f, 0);
+    if (unit(wanted) != unit(shown)) continue;
+    after(wanted.dropLastCharacters(unit(wanted).length()));
+    EXPECT_EQ(parameter.getCurrentValueAsText(), wanted) << knob->id();
+  }
+}
+
 // A click on it would be one elsewhere, and end the typing before it did anything.
 TEST_F(TypingTest, ItHasNoMenu) { EXPECT_FALSE(Open(*Knobs().front()).isPopupMenuEnabled()); }
 

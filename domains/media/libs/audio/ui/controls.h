@@ -163,6 +163,7 @@ class Knob final : public Control {
   std::vector<std::unique_ptr<DepthDial>> depths_;
   std::optional<juce::Colour> offered_;
   std::unique_ptr<juce::TextEditor> typed_;  // Made when it is first wanted.
+  juce::String shown_;                       // As it opened, whatever moves the knob meanwhile.
   bool over_reading_ = false;
 };
 
