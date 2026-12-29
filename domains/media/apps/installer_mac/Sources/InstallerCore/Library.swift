@@ -10,7 +10,7 @@ public final class Library {
     public private(set) var isBusy = false
     /// The plug-in being changed.
     public private(set) var working: String?
-    /// Whether a DAW that is open could have an old version loaded.
+    /// Whether anything has changed since the app opened, which a DAW that is open won't have noticed.
     public private(set) var needsRestart = false
     public var problem: String?
 
@@ -30,6 +30,7 @@ public final class Library {
     }
 
     public func choose(_ channel: Channel) {
+        guard !isBusy else { return }
         self.channel = channel
         defaults.set(channel.rawValue, forKey: Self.channelKey)
         show()
@@ -50,7 +51,7 @@ public final class Library {
         }
     }
 
-    public func updateAll() async { await install(plugins) }
+    public func updateAll() async { await install(updates) }
 
     public func remove(_ plugin: Plugin) async {
         await change([plugin]) { try self.installer.remove($0.name) }
@@ -65,18 +66,19 @@ public final class Library {
                     try await body(plugin)
                     self.needsRestart = true
                 } catch {
-                    problems = ["\(plugin.name): \(error.localizedDescription)"]
+                    problems.append("\(plugin.name): \(error.localizedDescription)")
                 }
+                self.show()
             }
             self.working = nil
-            self.problem = problems.isEmpty ? nil : problems.joined(separator: "\n")
+            if !problems.isEmpty { self.problem = problems.joined(separator: "\n") }
         }
     }
 
     private func perform(_ body: @MainActor () async -> Void) async {
+        guard !isBusy else { return }
         isBusy = true
         problem = nil
-        needsRestart = false
         await body()
         show()
         isBusy = false
@@ -99,15 +101,17 @@ extension Plugin {
         return installed == offered?.version ? .repair : .update
     }
 
-    public var news: [String] { offered?.changes ?? [] }
+    /// What changed in the version offered, unless a newer one is installed.
+    public var news: [String] {
+        guard let offered, installed.map({ $0 <= offered.version }) ?? true else { return [] }
+        return offered.changes
+    }
 
     public var status: String {
         let available = offered.map { "\($0.version)\($0.isBeta ? " beta" : "") available" }
         guard let installed else { return available ?? "Only in beta" }
-        return switch action {
-        case .update: "\(installed) installed, \(available ?? "")"
-        case .repair: "\(installed) installed, one format missing"
-        default: "\(installed) installed"
-        }
+        if action == .update, let available { return "\(installed) installed, \(available)" }
+        if isMissingAFormat { return "\(installed) installed, part of it is missing" }
+        return installed == offered?.version ? "\(installed) installed, up to date" : "\(installed) installed"
     }
 }

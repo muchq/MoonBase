@@ -27,19 +27,27 @@ jobs:
       - run: swift test
         working-directory: domains/media/apps/installer_mac
       - run: domains/media/apps/installer_mac/build-app out
-      # What a player sees on each channel, from the real list.
+      - run: codesign --verify --strict "out/MuchQ Installer.app"
+      # What a player sees on each channel, from the real list. GitHub limits
+      # requests by address, which these runners share, so a refusal passes too.
       - name: Open the app
         run: |
-          mkdir windows
-          for channel in stable beta; do
-            open -n "out/MuchQ Installer.app" --args -channel "$channel"
-            sleep 15
-            pgrep -x MuchQInstaller
-            screencapture -x "windows/$channel.png"
+          mkdir screenshots
+          for channel in Stable Beta; do
+            open -n "out/MuchQ Installer.app" --args -channel "$(tr '[:upper:]' '[:lower:]' <<<"$channel")"
+            for _ in {1..30}; do
+              sleep 1
+              text=$(domains/media/apps/installer_mac/window-text) || continue
+              ! grep -qE 'Moono|GitHub refused' <<<"$text" || break
+            done
+            screencapture -x "screenshots/$channel.png"
             pkill -x MuchQInstaller
-            sleep 2
+            echo "$text"
+            grep -qE 'Moono|GitHub refused' <<<"$text"
+            grep -qE "^AXRadioButton\|.*$channel.*\|(1|true)$" <<<"$text"
           done
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
-          name: windows
-          path: windows
+          name: mac-installer-screenshots
+          path: screenshots

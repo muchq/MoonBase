@@ -7,11 +7,13 @@ public struct Plugin: Equatable, Sendable {
     public let installed: Version?
     /// The newest version on the channel, which may be older than the one installed.
     public let offered: Release?
+    /// Whether it is installed as only one of the two.
+    let isMissingAFormat: Bool
     /// Whether installing the offered version would change anything.
-    public let canInstall: Bool
+    let canInstall: Bool
 }
 
-public enum InstallerError: LocalizedError, Equatable {
+enum InstallerError: LocalizedError, Equatable {
     case refused(status: Int)
     case unpackable(String)
     case untrusted(String)
@@ -29,14 +31,14 @@ public enum InstallerError: LocalizedError, Equatable {
             "The download of \(name) isn't signed by MuchQ and notarized by Apple, so it wasn't installed."
         case .notAsOffered(let name): "The download isn't the version of \(name) it was offered as."
         case .older(let name): "A newer version of \(name) is already installed."
-        case .notOurs(let path): "\(path) isn't a MuchQ plug-in, so it was left alone."
+        case .notOurs(let path): "\(path) doesn't look like a MuchQ plug-in, so it was left alone. To install ours, move it out of that folder first."
         case .cannotChange(let reason):
             "The plug-in folder can't be changed (\(reason)). Check that you can write to ~/Library/Audio/Plug-Ins, and that all of it is on one disk."
         }
     }
 }
 
-public struct Installer: Sendable {
+struct Installer: Sendable {
     /// In the player's home, so it needs no password. The packages use it too.
     static let folder = "Library/Audio/Plug-Ins"
 
@@ -45,7 +47,7 @@ public struct Installer: Sendable {
     private let session: URLSession
     private let trust: @Sendable (URL) throws -> Void
 
-    public init() {
+    init() {
         self.init(
             list: URL(string: "https://api.github.com/repos/muchq/MoonBase/releases")!,
             home: .homeDirectory, session: .shared)
@@ -62,7 +64,7 @@ public struct Installer: Sendable {
     }
 
     /// Every version of every plug-in.
-    public func releases() async throws -> [Release] {
+    func releases() async throws -> [Release] {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         var found: [Release] = []
@@ -79,23 +81,22 @@ public struct Installer: Sendable {
         return found
     }
 
-    public func plugins(from releases: [Release], on channel: Channel) -> [Plugin] {
+    func plugins(from releases: [Release], on channel: Channel) -> [Plugin] {
         Dictionary(grouping: releases, by: \.plugin).map { name, releases in
             let offered = releases.filter { channel == .beta || !$0.isBeta }.max { $0.version < $1.version }
             // Someone else's bundle counts as not installed. Installing says why it can't.
             let installed = (try? installedVersions(of: name)) ?? []
-            let complete = installed.count == Format.allCases.count
             return Plugin(
-                name: name, installed: installed.min(), offered: offered,
+                name: name, installed: installed.min(), offered: offered, isMissingAFormat: installed.count == 1,
                 canInstall: offered.map { offered in
                     installed.allSatisfy { $0 <= offered.version }
-                        && !(complete && installed.allSatisfy { $0 == offered.version })
+                        && (installed.count < Format.allCases.count || installed.contains { $0 < offered.version })
                 } ?? false)
         }.sorted { $0.name < $1.name }
     }
 
     /// Installs or updates both formats, or changes nothing.
-    public func install(_ release: Release) async throws {
+    func install(_ release: Release) async throws {
         let stage = try makeStage()
         defer { try? FileManager.default.removeItem(at: stage) }
 
@@ -129,7 +130,7 @@ public struct Installer: Sendable {
     }
 
     /// Removes both formats, or changes nothing. Presets stay.
-    public func remove(_ plugin: String) throws {
+    func remove(_ plugin: String) throws {
         _ = try installedVersions(of: plugin)
         let stage = try makeStage()
         defer { try? FileManager.default.removeItem(at: stage) }

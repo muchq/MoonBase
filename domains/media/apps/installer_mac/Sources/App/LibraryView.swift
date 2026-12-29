@@ -2,34 +2,40 @@ import InstallerCore
 import SwiftUI
 
 struct LibraryView: View {
-    @Bindable var library: Library
+    let library: Library
 
     var body: some View {
         List(library.plugins, id: \.name) { PluginRow(plugin: $0, library: library) }
             .overlay { if library.plugins.isEmpty { empty } }
             .safeAreaInset(edge: .bottom) {
                 if library.needsRestart {
-                    Label("Restart your DAW to load the changes.", systemImage: "arrow.clockwise.circle")
+                    Label(restart, systemImage: "arrow.clockwise.circle")
                         .frame(maxWidth: .infinity)
                         .padding()
                         .background(.bar)
                 }
             }
             .toolbar { toolbar }
-            .alert("That didn’t work", isPresented: hasProblem) {
+            .onChange(of: library.working) { before, now in
+                guard before != nil, now == nil, library.problem == nil else { return }
+                AccessibilityNotification.Announcement("Done. \(restart)").post()
+            }
+            .alert("There was a problem", isPresented: hasProblem) {
             } message: {
                 Text(library.problem ?? "")
             }
     }
+
+    private let restart = "Restart your DAW to load the changes."
 
     @ViewBuilder private var empty: some View {
         if library.isBusy {
             ProgressView()
         } else {
             ContentUnavailableView {
-                Label("No Plug-ins to Show", systemImage: "wifi.slash")
+                Label("Couldn’t Load the Plug-ins", systemImage: "exclamationmark.triangle")
             } description: {
-                Text("The list comes from GitHub.")
+                Text("Check your internet connection, then try again.")
             } actions: {
                 Button("Try Again") { Task { await library.refresh() } }
             }
@@ -43,6 +49,7 @@ struct LibraryView: View {
                 Text("Beta").tag(Channel.beta)
             }
             .pickerStyle(.segmented)
+            .disabled(library.isBusy)
             .help("Betas come out first, and are less tested.")
         }
         ToolbarItem {
@@ -51,7 +58,7 @@ struct LibraryView: View {
                 .disabled(library.isBusy)
         }
         ToolbarItem {
-            Button("Update All") { Task { await library.install(library.updates) } }
+            Button("Update All") { Task { await library.updateAll() } }
                 .disabled(library.isBusy || library.updates.isEmpty)
         }
     }
@@ -75,17 +82,20 @@ private struct PluginRow: View {
                 }
                 Spacer()
                 if library.working == plugin.name {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).accessibilityLabel("Changing \(plugin.name)")
                 } else {
                     buttons.disabled(library.isBusy)
                 }
             }
-            if let offered = plugin.offered, !offered.changes.isEmpty {
-                DisclosureGroup("What’s new in \(offered.version.description)") {
-                    ForEach(offered.changes, id: \.self) { change in
+            if let offered = plugin.offered, !plugin.news.isEmpty {
+                DisclosureGroup {
+                    ForEach(plugin.news, id: \.self) { change in
                         Text("• \(markdown(change))")
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                } label: {
+                    Text("What’s new in \(offered.version.description)")
+                        .accessibilityLabel("What’s new in \(plugin.name) \(offered.version.description)")
                 }
                 .font(.callout)
             }
@@ -96,6 +106,7 @@ private struct PluginRow: View {
     @ViewBuilder private var buttons: some View {
         if plugin.installed != nil {
             Button("Remove") { isRemoving = true }
+                .accessibilityLabel("Remove \(plugin.name)")
                 .confirmationDialog("Remove \(plugin.name)?", isPresented: $isRemoving) {
                     Button("Remove", role: .destructive) { Task { await library.remove(plugin) } }
                 } message: {
@@ -104,6 +115,7 @@ private struct PluginRow: View {
         }
         if let action = plugin.action {
             Button(action.rawValue) { Task { await library.install([plugin]) } }
+                .accessibilityLabel("\(action.rawValue) \(plugin.name)")
         }
     }
 

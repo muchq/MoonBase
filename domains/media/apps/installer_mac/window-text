@@ -1,0 +1,19 @@
+#!/usr/bin/osascript
+-- Prints what is in the app's window, a line for each element: role|title|description|value.
+on field(element, attributeName)
+	tell application "System Events"
+		try
+			return (value of attribute attributeName of element) as text
+		on error
+			return ""
+		end try
+	end tell
+end field
+
+set found to {}
+tell application "System Events" to set elements to entire contents of window 1 of process "MuchQInstaller"
+repeat with element in elements
+	set end of found to field(element, "AXRole") & "|" & field(element, "AXTitle") & "|" & field(element, "AXDescription") & "|" & field(element, "AXValue")
+end repeat
+set AppleScript's text item delimiters to linefeed
+return found as text
