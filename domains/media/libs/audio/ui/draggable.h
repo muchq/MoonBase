@@ -10,8 +10,8 @@
 
 namespace audio {
 
-// A picture with parts to drag up and down, each of which sets a parameter. A double-click
-// puts it back. The rest of the picture leaves the mouse alone.
+// A picture with parts to drag, up and down or across, each of which sets a parameter. A
+// double-click puts it back. The rest of the picture leaves the mouse alone.
 class Draggable : public juce::Component {
  public:
   // Called with what to tell the player, and with nothing once that is over.
@@ -21,17 +21,20 @@ class Draggable : public juce::Component {
   ~Draggable() override;
 
  protected:
-  // Where a drag has got to, from what was set as it began and how far up the mouse is.
-  using Dragged = std::function<float(float start, float up)>;
+  enum class Way { kUp, kAcross };
+  // Where a drag has got to, from what was set as it began and how far up the mouse is, or
+  // how far to the right.
+  using Dragged = std::function<float(float start, float moved)>;
   struct Handle {
     float Value() const { return parameter.convertFrom0to1(parameter.getValue()); }
 
     juce::RangedAudioParameter& parameter;
     juce::ParameterAttachment attachment;
     Dragged dragged;
+    Way way;
   };
   // The parameter must outlive this, which is drawn again whenever it changes.
-  Handle& AddHandle(juce::RangedAudioParameter& parameter, Dragged dragged);
+  Handle& AddHandle(juce::RangedAudioParameter& parameter, Dragged dragged, Way way = Way::kUp);
 
   // The one at a point, or null.
   virtual Handle* Under(juce::Point<float> at) = 0;

@@ -1,6 +1,5 @@
 #include "domains/media/libs/audio/plugin/instrument.h"
 
-#include <cmath>
 #include <utility>
 
 namespace audio {
@@ -38,7 +37,7 @@ void Instrument::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&
   audio.clear();
   if (audio.getNumChannels() == 0) return;
 
-  AskTheHost();
+  AskForTheSong();
   StartBlock();
   float* const left = audio.getWritePointer(0);
   float* const right = audio.getNumChannels() > 1 ? audio.getWritePointer(1) : nullptr;
@@ -58,21 +57,6 @@ void Instrument::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&
     if (event.numBytes <= 3) Handle(event.getMessage());
   }
   render_until(audio.getNumSamples());
-}
-
-// What it doesn't say, or can't mean, stays as it was.
-void Instrument::AskTheHost() {
-  song_.position.reset();
-  const auto* const host = getPlayHead();
-  const auto now = host == nullptr ? juce::nullopt : host->getPosition();
-  if (!now) return;
-  if (const auto bpm = now->getBpm(); bpm && *bpm >= 1.0 && *bpm <= 1000.0) song_.bpm = *bpm;
-  if (const auto time = now->getTimeSignature();
-      time && time->numerator > 0 && time->denominator > 0)
-    song_.bar = 4.0 * time->numerator / time->denominator;
-  constexpr double kLongest = 1e9;
-  if (const auto at = now->getPpqPosition(); at && now->getIsPlaying() && std::abs(*at) < kLongest)
-    song_.position = *at;
 }
 
 // Plays on unheard, so that a key released during a bypass is released.

@@ -4,14 +4,14 @@
 #include <cmath>
 
 namespace audio::look {
-namespace {
 
-// The same for the same whole numbers, 0..1.
 float Hash(int x, int y) {
   auto h = static_cast<juce::uint32>(x) * 374761393u + static_cast<juce::uint32>(y) * 668265263u;
   h = (h ^ (h >> 13)) * 1274126177u;
   return static_cast<float>((h ^ (h >> 16)) & 0xffffu) / 65535.0f;
 }
+
+namespace {
 
 // Smooth between them.
 float Noise(juce::Point<float> at) {

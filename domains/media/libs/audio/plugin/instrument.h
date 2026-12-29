@@ -6,7 +6,6 @@
 #include <bitset>
 #include <vector>
 
-#include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/plugin/plugin.h"
 
 namespace audio {
@@ -28,10 +27,6 @@ class Instrument : public Plugin {
   using AudioProcessor::processBlockBypassed;
 
   bool acceptsMidi() const final { return true; }
-
- protected:
-  // As the block being played starts.
-  const Song& song() const { return song_; }
 
  private:
   virtual void Prepare(float sample_rate) = 0;
@@ -56,9 +51,7 @@ class Instrument : public Plugin {
 
   void Handle(const juce::MidiMessage& message);
   void Pedal(bool down);
-  void AskTheHost();
 
-  Song song_;
   // The sustain pedal, and the keys released while it was down. The synth hears of those as it
   // comes up.
   bool pedal_ = false;

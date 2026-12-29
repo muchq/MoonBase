@@ -6,6 +6,7 @@
 #include <string>
 
 #include "domains/media/libs/audio/plugin/parameters.h"
+#include "domains/media/libs/audio/testing/play_head.h"
 
 namespace audio {
 namespace {
@@ -21,6 +22,7 @@ class Toy final : public Effect {
 
   float sample_rate = 0.0f;
   int silenced = 0;
+  Song heard;                                 // As the last block played.
   float side_left = 0.0f, side_right = 0.0f;  // The first of each, or -1 with none.
 
  private:
@@ -39,6 +41,7 @@ class Toy final : public Effect {
       std::transform(side, side + block.samples, side,
                      [&](float s) { return block.bypassed ? s : s * by; });
     };
+    heard = song();
     scale(block.left, 0.5f);
     if (block.right != nullptr) scale(block.right, 0.25f);
     side_left = block.side_left == nullptr ? -1.0f : block.side_left[0];
@@ -97,6 +100,17 @@ TEST_F(EffectTest, ABypassPlaysOnThroughAReset) {
   Play(2, true);
   Play(2);
   EXPECT_EQ(toy.silenced, 0);
+}
+
+TEST_F(EffectTest, KnowsTheSongBypassedOrNot) {
+  testing::PlayHead host;
+  toy.setPlayHead(&host);
+  for (bool bypassed : {false, true}) {
+    host.Play(bypassed ? 90.0 : 174.0, 9.5);
+    Play(2, bypassed);
+    EXPECT_EQ(toy.heard.bpm, bypassed ? 90.0 : 174.0);
+    EXPECT_EQ(toy.heard.position, 9.5);
+  }
 }
 
 TEST_F(EffectTest, AsManyChannelsComeOutAsGoIn) {
