@@ -12,6 +12,8 @@ public final class Library {
     public private(set) var working: String?
     /// Whether anything has changed since the app opened, which a DAW that is open won't have noticed.
     public private(set) var needsRestart = false
+    /// Goes up with each change that worked.
+    public private(set) var completed = 0
     public var problem: String?
 
     public var updates: [Plugin] { plugins.filter { $0.installed != nil && $0.action != nil } }
