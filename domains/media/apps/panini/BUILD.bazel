@@ -18,7 +18,7 @@ effect_plugin(
         "scene.h",
     ],
     plugin_code = "Pani",
-    version = "1.0.0",
+    version = "1.1.0",
     deps = [
         "//domains/media/libs/audio/dsp",
         "//domains/media/libs/audio/plugin",
