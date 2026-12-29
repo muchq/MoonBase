@@ -112,7 +112,9 @@ private struct PluginRow: View {
                         "What’s new in \(offered.version.description)",
                         systemImage: isShowingNews ? "chevron.down" : "chevron.right")
                 }
-                .buttonStyle(.link)
+                // Not .link, which VoiceOver would call a link.
+                .buttonStyle(.borderless)
+                .foregroundStyle(.tint)
                 .font(.callout)
                 .accessibilityLabel("What’s new in \(plugin.name) \(offered.version.description)")
                 .accessibilityValue(isShowingNews ? "Shown" : "Hidden")
