@@ -9,6 +9,7 @@ cc_library(
         "distortion.cc",
         "drive.cc",
         "envelope.cc",
+        "equalizer.cc",
         "filter.cc",
         "ladder.cc",
         "lfo.cc",
@@ -24,6 +25,7 @@ cc_library(
         "distortion.h",
         "drive.h",
         "envelope.h",
+        "equalizer.h",
         "filter.h",
         "ladder.h",
         "lfo.h",
@@ -60,6 +62,17 @@ cc_test(
     srcs = ["envelope_test.cc"],
     deps = [
         ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "equalizer_test",
+    size = "medium",
+    srcs = ["equalizer_test.cc"],
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
 )
