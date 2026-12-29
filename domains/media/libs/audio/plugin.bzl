@@ -83,7 +83,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
     cc_test(
         name = name + "_checks_test",
         size = "small",
-        timeout = "moderate",  # Under a sanitizer.
+        timeout = "long",  # Under a sanitizer.
         srcs = [
             _TESTING + "editor_checks.cc",
             _TESTING + "state_checks.cc",
@@ -104,7 +104,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         cc_test(
             name = name + "_randomize_test",
             size = "small",
-            timeout = "moderate",  # Under a sanitizer.
+            timeout = "long",  # Under a sanitizer.
             srcs = [_TESTING + "randomize_checks.cc"],
             env = {"HOME": "/nonexistent"},
             linkstatic = True,
