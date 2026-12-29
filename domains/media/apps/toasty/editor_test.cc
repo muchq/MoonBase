@@ -24,16 +24,16 @@ class SceneTest : public audio::testing::EditorTest {
     parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
   }
 
-  // A tone, for as many frames of the picture.
+  // A tone, for as many frames of the picture. One cycle in each is enough to see how high it is.
   void Play(int frames, float level_db, bool bypassed = false) {
-    juce::AudioBuffer<float> audio(2, kRate / 30);
+    juce::AudioBuffer<float> audio(2, 48);
     juce::MidiBuffer midi;
     for (int f = 0; f < frames; ++f) {
       for (int i = 0; i < audio.getNumSamples(); ++i)
         for (int c = 0; c < 2; ++c)
           audio.setSample(c, i,
                           juce::Decibels::decibelsToGain(level_db, -150.0f) *
-                              std::sin(static_cast<float>(i % 48) * 0.1308997f));
+                              std::sin(static_cast<float>(i) * 0.1308997f));
       bypassed ? plugin->processBlockBypassed(audio, midi) : plugin->processBlock(audio, midi);
       scene.timerCallback();
     }

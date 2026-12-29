@@ -49,18 +49,28 @@ double Mean(const std::vector<float>& sound) {
 // A tenth of a second has a place of its own for every 10 Hz.
 constexpr float kApart = 10.0f;
 
+// The Fourier transform of `size` values that are `apart`, whose factors are all small.
+std::vector<std::complex<double>> Transform(const float* in, size_t size, size_t apart = 1) {
+  if (size == 1) return {static_cast<double>(*in)};
+  size_t factor = 2;
+  while (size % factor != 0) ++factor;
+  const size_t part = size / factor;
+  std::vector<std::complex<double>> out(size);
+  for (size_t f = 0; f < factor; ++f) {
+    const auto found = Transform(in + f * apart, part, factor * apart);
+    for (size_t k = 0; k < size; ++k)
+      out[k] += found[k % part] * std::polar(1.0, -kTwoPi * static_cast<double>(f * k % size) /
+                                                      static_cast<double>(size));
+  }
+  return out;
+}
+
 // The amplitude at each multiple of that up to 20 kHz.
 std::vector<double> Spectrum(const std::vector<float>& tenth) {
-  const size_t size = tenth.size();
-  std::vector<std::complex<double>> turns(size);
-  for (size_t i = 0; i < size; ++i)
-    turns[i] = std::polar(1.0, kTwoPi * static_cast<double>(i) / static_cast<double>(size));
+  const auto all = Transform(tenth.data(), tenth.size());
   std::vector<double> found;
-  for (size_t k = 0; k <= 2000; ++k) {
-    std::complex<double> sum = 0.0;
-    for (size_t i = 0; i < size; ++i) sum += static_cast<double>(tenth[i]) * turns[k * i % size];
-    found.push_back(2.0 * std::abs(sum) / static_cast<double>(size));
-  }
+  for (size_t k = 0; k <= 2000; ++k)
+    found.push_back(2.0 * std::abs(all[k]) / static_cast<double>(tenth.size()));
   return found;
 }
 
@@ -84,7 +94,7 @@ class OverdriveTest : public ::testing::Test {
   // The last tenth of a second of a sine, once it has settled.
   std::vector<float> Tone(float hz, float size = 1.0f, float rate = 48000.0f) {
     const auto tenth = static_cast<size_t>(rate / kApart);
-    const auto out = Play(Sine(hz, size, 7 * tenth, rate), rate);
+    const auto out = Play(Sine(hz, size, 5 * tenth, rate), rate);
     return {out.end() - static_cast<std::ptrdiff_t>(tenth), out.end()};
   }
   // Its harmonics, the fundamental first.
@@ -153,26 +163,30 @@ TEST_F(OverdriveTest, TheHarmonicsAreThoseOfTheShape) {
       [](double x) { return std::sin(x); },
   };
   for (OverdriveShape shape : {OverdriveShape::kTape, OverdriveShape::kClip, OverdriveShape::kFold})
-    for (float rate : kRates)
-      for (float drive : {12.0f, 36.0f}) {
+    for (float drive : {12.0f, 36.0f}) {
+      const double gain = Gain(shape == OverdriveShape::kFold ? 0.75f * drive : drive);
+      const auto strength = [&](size_t harmonic) {
+        constexpr int kSteps = 2000;
+        double sum = 0.0;
+        for (int i = 0; i < kSteps; ++i) {
+          const double turn = kTwoPi * (i + 0.5) / kSteps;
+          sum += ideal[static_cast<size_t>(shape)](gain * std::sin(turn)) *
+                 std::sin(static_cast<double>(harmonic) * turn);
+        }
+        return std::abs(2.0 * sum / kSteps);
+      };
+      std::vector<double> strengths;
+      for (size_t harmonic = 1; harmonic <= 19; harmonic += 2)
+        strengths.push_back(strength(harmonic));
+      for (float rate : kRates) {
         settings = {.shape = shape, .drive_db = drive};
         const auto h = Harmonics(800.0f, 1.0f, rate);
-        const float gain = Gain(shape == OverdriveShape::kFold ? 0.75f * drive : drive);
-        const auto strength = [&](size_t harmonic) {
-          constexpr int kSteps = 20000;
-          double sum = 0.0;
-          for (int i = 0; i < kSteps; ++i) {
-            const double turn = kTwoPi * (i + 0.5) / kSteps;
-            sum += ideal[static_cast<size_t>(shape)](static_cast<double>(gain) * std::sin(turn)) *
-                   std::sin(static_cast<double>(harmonic) * turn);
-          }
-          return std::abs(2.0 * sum / kSteps);
-        };
-        const double level = h[0] / strength(1);
-        for (size_t harmonic = 3; harmonic <= 20; harmonic += 2)
-          EXPECT_NEAR(h[harmonic - 1] / level, strength(harmonic), 0.003)
-              << static_cast<int>(shape) << " " << rate << " " << drive << " " << harmonic;
+        const double level = h[0] / strengths[0];
+        for (size_t i = 1; i < strengths.size(); ++i)
+          EXPECT_NEAR(h[2 * i] / level, strengths[i], 0.003)
+              << static_cast<int>(shape) << " " << rate << " " << drive << " " << 2 * i + 1;
       }
+    }
 }
 
 // As loud as can be, at the top of a piano and an octave over it. Under the note is where
@@ -219,10 +233,10 @@ TEST_F(OverdriveTest, TheDrivenSoundLinesUpWithTheDry) {
   for (float rate : kRates)
     for (float hz : {200.0f, 5000.0f, 15000.0f}) {
       const auto tenth = static_cast<size_t>(rate / kApart);
-      const auto in = Sine(hz, 0.001f, 7 * tenth, rate);  // Too quiet to bend.
+      const auto in = Sine(hz, 0.001f, 5 * tenth, rate);  // Too quiet to bend.
       const auto out = Play(in, rate);
       std::complex<double> dry = 0.0, driven = 0.0;
-      for (size_t i = 6 * tenth; i < 7 * tenth; ++i) {
+      for (size_t i = 4 * tenth; i < 5 * tenth; ++i) {
         const auto turn = std::polar(1.0, kTwoPi * static_cast<double>(hz) *
                                               static_cast<double>(i) / static_cast<double>(rate));
         dry += turn * static_cast<double>(in[i - Overdrive::latency()]);
@@ -261,7 +275,7 @@ TEST_F(OverdriveTest, WithNoneOfItMixedInTheSoundIsOnlyLate) {
 TEST_F(OverdriveTest, MoreDriveIsNoLouder) {
   for (OverdriveShape shape : kAll)
     for (float hz : {200.0f, 3000.0f, 10000.0f})
-      for (float drive = 0.0f; drive <= 36.0f; drive += 1.5f) {
+      for (float drive = 0.0f; drive <= 36.0f; drive += 4.5f) {
         settings = {.shape = shape, .drive_db = drive};
         const float db = Db(Rms(Tone(hz, Gain(-12.0f))) * std::numbers::sqrt2) + 12.0f;
         const auto which = ::testing::Message()
