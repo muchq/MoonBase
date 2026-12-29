@@ -41,10 +41,6 @@ inline constexpr std::array kKinds{
     Kind{"Cut 24", audio::BandShape::kLowCut, audio::BandShape::kHighCut, audio::FilterSlope::k24},
     Kind{"Cut 48", audio::BandShape::kLowCut, audio::BandShape::kHighCut, audio::FilterSlope::k48},
 };
-inline constexpr bool IsCut(audio::BandShape shape) {
-  return shape == audio::BandShape::kLowCut || shape == audio::BandShape::kHighCut;
-}
-
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
 const std::vector<audio::FactorySound>& FactorySounds();
 

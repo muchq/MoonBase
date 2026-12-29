@@ -4,6 +4,6 @@
 
 - The first version: a four-band equalizer, with a filling for each band.
 - Shelves or cuts at both ends, down to 48 dB an octave.
-- The spectrum of what comes out, as flames.
+- The spectrum of what comes out, behind the curve.
 - Click the number under a knob to type a value.
 - Presets of your own, and some built in.

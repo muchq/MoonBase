@@ -17,16 +17,16 @@
 
 namespace panini {
 
-// Melted cheese pulled between the halves of a panini, as high at each frequency as the
-// filters make it, with something on it for each band. A wide band has a fat one, one that
-// is off a sleeping one, and one with something to hear at its frequency sings. The flames
-// are the spectrum.
+// The curve of what the filters do, over the spectrum of what comes out, with a slice of a
+// filling on it for each band. The bar across a slice is the band's width, and its ring is
+// how much there is to hear at its frequency. One that is off is grey, and is where it would
+// be if it were on.
 //
 // Dragging one moves its band, and scrolling over it sets the width.
 class Scene final : public juce::Component, private juce::Timer {
  public:
   static constexpr float kMostDb = 24.0f;  // Up or down, in the picture.
-  static constexpr float kFood = 46.0f;    // Its height.
+  static constexpr float kSlice = 24.0f;   // Across.
 
   // Called with what to tell the player, and with nothing once that is over.
   std::function<void(const juce::String&)> on_hint = [](const juce::String&) {};
@@ -40,16 +40,17 @@ class Scene final : public juce::Component, private juce::Timer {
   // Takes the sound and moves on by a frame.
   void timerCallback() override;
 
-  // Where each frequency and level is, and how high the cheese is there.
+  // Where each frequency and level is, and how high the curve is there.
   float X(float hz) const;
   float Hz(float x) const;
   float Y(float db) const;
-  float CheeseDb(float hz) const { return curve_.Db(hz); }
-  // Of the flames, in dB of the spectrum.
-  float FlameY(float db) const;
-  // Where a band's food sits.
-  juce::Point<float> Foot(size_t band) const;
-  float Song(size_t band) const { return songs_[band]; }
+  float CurveDb(float hz) const { return curve_.Db(hz); }
+  // In dB of the spectrum.
+  float SpectrumY(float db) const;
+  // The middle of a band's slice.
+  juce::Point<float> At(size_t band) const;
+  // How much there is to hear at a band's frequency, up to 1.
+  float Level(size_t band) const { return levels_[band]; }
 
  private:
   struct Band {
@@ -63,15 +64,15 @@ class Scene final : public juce::Component, private juce::Timer {
     audio::BandShape shape;
   };
 
-  // The cheese is worked out again only when something has changed.
+  // The curve is worked out again only when something has changed.
   void Refresh();
   // Ends a drag, if there is one.
   void LetGo();
   float SampleRate() const;
   std::optional<size_t> Under(juce::Point<float> at) const;
   void Tell();
-  void resized() override { cheese_.clear(); }
-  juce::Path Cheese();
+  void resized() override { line_.clear(); }
+  juce::Path Line();
   bool hitTest(int x, int y) override;
   void mouseMove(const juce::MouseEvent& event) override;
   void mouseExit(const juce::MouseEvent& event) override;
@@ -82,9 +83,8 @@ class Scene final : public juce::Component, private juce::Timer {
   void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
 
   void paint(juce::Graphics& g) override;
-  void DrawFlames(juce::Graphics& g) const;
+  void DrawSpectrum(juce::Graphics& g) const;
   void DrawScale(juce::Graphics& g) const;
-  void DrawBreads(juce::Graphics& g) const;
   void DrawReach(juce::Graphics& g, size_t band) const;
 
   const juce::AudioProcessorValueTreeState& state_;
@@ -97,9 +97,10 @@ class Scene final : public juce::Component, private juce::Timer {
   audio::EqualizerSettings settings_;
   float sample_rate_;
   audio::EqualizerCurve curve_;
-  juce::Path cheese_;
+  audio::EqualizerCurve all_on_;  // As if every band were.
+  juce::Path line_;
   audio::Spectrum spectrum_;
-  std::array<float, kBands.size()> songs_{};
+  std::array<float, kBands.size()> levels_{};
 
   std::optional<size_t> over_;
   std::optional<Drag> drag_;  // Nothing between drags.

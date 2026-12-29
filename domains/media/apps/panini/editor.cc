@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-#include "domains/media/apps/panini/food.h"
+#include "domains/media/apps/panini/fillings.h"
 #include "domains/media/apps/panini/parameters.h"
 #include "domains/media/apps/panini/poster.h"
 #include "domains/media/apps/panini/scene.h"
@@ -17,36 +17,31 @@ namespace {
 using audio::look::kGrid;
 using audio::look::Theme;
 
-// A small kitchen with green tiles.
-const Theme kTrattoria = [] {
+// Paper, iron and toast.
+const Theme kPaper = [] {
   Theme theme = audio::look::kDay;
-  theme.ink = juce::Colour(0xff2b1a12);
-  theme.muted = juce::Colour(0xff5d4a3c);
-  theme.track = juce::Colour(0xffddceb4);
-  theme.blue = juce::Colour(0xffb5301c);
-  theme.menu = juce::Colour(0xfffbf5e6);
-  theme.panel = juce::Colour(0x99fdf6e6);
-  theme.card = juce::Colour(0xc8fffaee);
-  theme.well = juce::Colour(0x4dcdbf98);
-  theme.key_down = juce::Colour(0xb3f7d3c4);
-  theme.knob = juce::Colour(0xfff3e6cc);
+  theme.ink = juce::Colour(0xff2b2622);
+  theme.muted = juce::Colour(0xff5a524a);
+  theme.track = juce::Colour(0xffd5ccbd);
+  theme.blue = juce::Colour(0xff96500f);
+  theme.menu = juce::Colour(0xfff9f6ef);
+  theme.panel = juce::Colour(0x99fbf8f1);
+  theme.card = juce::Colour(0xd0fdfbf7);
+  theme.well = juce::Colour(0x4dbdb19c);
+  theme.key_down = juce::Colour(0xb3ecd9bd);
+  theme.knob = juce::Colour(0xffefe9de);
   return theme;
 }();
 
 struct Art {
-  // Upright, so its right edge is the top of the sky.
-  audio::look::Backdrop backdrop{kTrattoria, [] {
-                                   juce::Image tiles(juce::Image::RGB, 180, 320, true);
-                                   juce::Graphics g(tiles);
-                                   juce::ColourGradient light(juce::Colour(0xff86bda6), 180.0f,
-                                                              0.0f, juce::Colour(0xffcf8d55), 0.0f,
-                                                              0.0f, false);
-                                   light.addColour(0.35, juce::Colour(0xffc3dcc0));
-                                   light.addColour(0.6, juce::Colour(0xfff6ecc9));
-                                   light.addColour(0.8, juce::Colour(0xfff3d49a));
-                                   g.setGradientFill(light);
+  // Upright, so its right edge is the top.
+  audio::look::Backdrop backdrop{kPaper, [] {
+                                   juce::Image paper(juce::Image::RGB, 180, 320, true);
+                                   juce::Graphics g(paper);
+                                   g.setGradientFill({juce::Colour(0xffebe6dc), 180.0f, 0.0f,
+                                                      juce::Colour(0xffd6cbb9), 0.0f, 0.0f, false});
                                    g.fillAll();
-                                   return tiles;
+                                   return paper;
                                  }};
 };
 // Here first, for the base below to draw with.
@@ -54,7 +49,7 @@ struct HoldsArt {
   const juce::SharedResourcePointer<Art> art_;
 };
 
-// Toasted, with what is in it showing and some of the cheese getting out.
+// Toasted, with what is in it showing.
 audio::Sketch Sandwich() {
   return [](juce::Graphics& g, juce::Rectangle<int> area) {
     const auto box = area.toFloat();
@@ -63,11 +58,10 @@ audio::Sketch Sandwich() {
     };
     const float side = box.getWidth();
     juce::Path panini;
-    panini.addRoundedRectangle(part(0.03f, 0.16f, 0.94f, 0.66f), 0.2f * side);
-    panini.addRoundedRectangle(part(0.6f, 0.5f, 0.13f, 0.47f), 0.065f * side);
+    panini.addRoundedRectangle(part(0.03f, 0.17f, 0.94f, 0.66f), 0.2f * side);
     juce::Path gaps;
     gaps.addRectangle(box);
-    for (const auto& gap : {part(0.11f, 0.45f, 0.78f, 0.05f), part(0.11f, 0.58f, 0.46f, 0.05f)})
+    for (const auto& gap : {part(0.11f, 0.47f, 0.78f, 0.05f), part(0.11f, 0.6f, 0.78f, 0.05f)})
       gaps.addRoundedRectangle(gap, 0.02f * side);
     for (float x : {0.24f, 0.46f, 0.68f})
       gaps.addLineSegment({box.getRelativePoint(x, 0.37f), box.getRelativePoint(x + 0.09f, 0.23f)},
@@ -111,7 +105,7 @@ class Editor final : private HoldsArt, public audio::Editor {
             .presets = presets,
             .backdrop = art_->backdrop,
             .window_height = 38 * kGrid,
-            .invitation = "Drag one to shape the sound, or click a number to type one",
+            .invitation = "Drag a slice to shape the sound, or click a number to type one",
             .sources = {},
             .routes = {},
             .mark = Sandwich(),
@@ -125,7 +119,7 @@ class Editor final : private HoldsArt, public audio::Editor {
       if (ids.shape == nullptr) continue;
       auto& cut = *cuts_.emplace_back(std::make_unique<juce::ParameterAttachment>(
           *state.getParameter(ids.shape), [this, &ids](float kind) {
-            const bool cuts = IsCut(kKinds[static_cast<size_t>(std::lround(kind))].low);
+            const bool cuts = audio::IsCut(kKinds[static_cast<size_t>(std::lround(kind))].low);
             KnobFor(ids.gain).SetUnused(cuts ? "Cut" : "");
           }));
       cut.sendInitialUpdate();

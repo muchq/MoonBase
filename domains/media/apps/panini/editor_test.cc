@@ -55,9 +55,6 @@ class SceneTest : public audio::testing::EditorTest {
     return sound;
   }
 
-  juce::Point<float> Food(size_t band) const {
-    return scene.Foot(band).translated(0.0f, -Scene::kFood / 2.0f);
-  }
   juce::MouseEvent Moved(juce::Point<float> from, juce::Point<float> by) {
     const auto now = juce::Time::getCurrentTime();
     return {juce::Desktop::getInstance().getMainMouseSource(),
@@ -98,8 +95,8 @@ class SceneTest : public audio::testing::EditorTest {
   Scene& scene = Find<Scene>("scene");
 };
 
-// What comes out after a click, beside where the cheese is drawn.
-TEST_F(SceneTest, TheCheeseIsWhatTheFiltersDo) {
+// What comes out after a click, beside where the curve is drawn.
+TEST_F(SceneTest, TheCurveIsWhatTheFiltersDo) {
   for (float rate : {44100.0f, 48000.0f, 96000.0f}) {
     plugin->prepareToPlay(rate, 1600);
     plugin->setRateAndBufferSizeDetails(rate, 1600);
@@ -123,20 +120,101 @@ TEST_F(SceneTest, TheCheeseIsWhatTheFiltersDo) {
           sum += static_cast<double>(click[i]) *
                  std::polar(1.0, -2.0 * std::numbers::pi * hz * static_cast<double>(i) / rate);
         const auto db = static_cast<float>(20.0 * std::log10(std::abs(sum)));
-        if (db > -60.0f) EXPECT_NEAR(scene.CheeseDb(hz), db, 0.05f) << hz << " at " << rate;
+        if (db > -60.0f) EXPECT_NEAR(scene.CurveDb(hz), db, 0.05f) << hz << " at " << rate;
       }
     }
   }
 }
 
-TEST_F(SceneTest, TheFoodSitsOnTheCheese) {
+// It is the only thing there with much colour.
+TEST_F(SceneTest, TheCurveIsDrawnWhereItIs) {
+  const auto drawn = [&](float hz) {
+    const auto picture = Picture(scene);
+    const int x = juce::roundToInt(scene.X(hz)), y = juce::roundToInt(scene.Y(scene.CurveDb(hz)));
+    float most = 0.0f;
+    for (int near = y - 1; near <= y + 1; ++near)
+      most = std::max(most, picture.getPixelAt(x, near).getSaturation());
+    return most;
+  };
+  // Clear of the slices and their bars.
+  for (float gain : {0.0f, 12.0f, -12.0f}) {
+    Set("high_mid_gain", gain);
+    for (float hz : {40.0f, 200.0f, 1500.0f, 4000.0f, 18000.0f})
+      EXPECT_GT(drawn(hz), 0.5f) << hz << " with " << gain;
+  }
+}
+
+TEST_F(SceneTest, TheSpectrumIsDrawnWhereItIs) {
+  auto tone = Tone(1000.0f, 0.1f, 0.5f);
+  const auto before = Picture(scene);
+  Play(tone);
+  const auto after = Picture(scene);
+  const int x = juce::roundToInt(scene.X(1000.0f));
+  const auto changed = [&](float db) {
+    const int y = juce::roundToInt(scene.SpectrumY(db));
+    return before.getPixelAt(x, y) != after.getPixelAt(x, y);
+  };
+  EXPECT_TRUE(changed(-60.0f));
+  EXPECT_FALSE(changed(-10.0f));
+}
+
+TEST_F(SceneTest, OutputIsHeardButIsNotInTheCurve) {
+  const auto peak = [&] {
+    plugin->reset();
+    auto tone = Tone(1000.0f, 0.5f, 0.2f);
+    Play(tone);
+    return *std::max_element(tone.begin(), tone.end());
+  };
+  EXPECT_NEAR(peak(), 0.5f, 0.001f);
+  Set("output", -6.0f);
+  EXPECT_NEAR(peak(), 0.5f * juce::Decibels::decibelsToGain(-6.0f), 0.001f);
+  EXPECT_EQ(scene.CurveDb(1000.0f), 0.0f);
+}
+
+TEST_F(SceneTest, ABypassIsWhatCameIn) {
+  Set("low_mid_gain", 12.0f);
+  Set("output", -6.0f);
+  const auto tone = Tone(400.0f, 0.3f, 0.03f);
+  for (bool bypassed : {true, false}) {
+    plugin->reset();
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> audio(2, 1440);
+    for (int c = 0; c < 2; ++c) audio.copyFrom(c, 0, tone.data(), 1440);
+    bypassed ? plugin->processBlockBypassed(audio, midi) : plugin->processBlock(audio, midi);
+    EXPECT_EQ(std::equal(tone.begin(), tone.end(), audio.getReadPointer(1)), bypassed);
+  }
+}
+
+TEST_F(SceneTest, ABareNumberIsInTheUnitShownWhereItFits) {
+  const auto typed = [&](float hz, const char* text) {
+    Set("high_freq", hz);
+    auto& knob = dynamic_cast<audio::Knob&>(*Find("high_freq").getParentComponent());
+    juce::Component& mouse = knob;
+    const auto at = Mouse(knob, {knob.getWidth() / 2.0f, knob.getHeight() - 4.0f});
+    mouse.mouseDown(at);
+    mouse.mouseUp(at);
+    auto& box = Find<juce::TextEditor>("high_freq typed");
+    box.setText(text, juce::dontSendNotification);
+    box.onReturnKey();
+    return Value("high_freq");
+  };
+  EXPECT_NEAR(typed(8000.0f, "10"), 10000.0f, 1.0f);
+  EXPECT_NEAR(typed(8000.0f, "20"), 20000.0f, 1.0f);
+  EXPECT_NEAR(typed(8000.0f, "0.5"), 500.0f, 1.0f);
+  EXPECT_NEAR(typed(8000.0f, "500"), 500.0f, 1.0f) << "There is no 500 kHz";
+  EXPECT_NEAR(typed(8000.0f, "500 Hz"), 500.0f, 1.0f);
+  EXPECT_NEAR(typed(400.0f, "600"), 600.0f, 1.0f);
+  EXPECT_NEAR(typed(400.0f, "2.5k"), 2500.0f, 1.0f);
+}
+
+TEST_F(SceneTest, EachSliceIsOnTheCurve) {
   Set("low_mid_gain", 6.0f);
   Set("high_mid_gain", -9.0f);
   Set("high_gain", 5.0f);
   for (size_t i = 0; i < kBands.size(); ++i) {
     const float hz = Value(kBands[i].freq);
-    EXPECT_NEAR(scene.Foot(i).x, scene.X(hz), 0.01f);
-    EXPECT_NEAR(scene.Foot(i).y, scene.Y(scene.CheeseDb(hz)), 0.01f);
+    EXPECT_NEAR(scene.At(i).x, scene.X(hz), 0.01f);
+    EXPECT_NEAR(scene.At(i).y, scene.Y(scene.CurveDb(hz)), 0.01f);
     EXPECT_NEAR(scene.Hz(scene.X(hz)), hz, 0.01f * hz);
   }
   // And stay in the picture, wherever it goes.
@@ -144,14 +222,14 @@ TEST_F(SceneTest, TheFoodSitsOnTheCheese) {
     Set(ids.freq, 20000.0f);
     Set(ids.gain, 18.0f);
   }
-  EXPECT_GE(scene.Foot(1).y, Scene::kFood);
-  EXPECT_LE(scene.Foot(1).x, static_cast<float>(scene.getWidth()));
+  EXPECT_GE(scene.At(1).y, Scene::kSlice / 2.0f);
+  EXPECT_LE(scene.At(1).x, static_cast<float>(scene.getWidth()));
   for (const auto& ids : kBands) {
     Set(ids.freq, 20.0f);
     Set(ids.gain, -18.0f);
   }
-  EXPECT_LE(scene.Foot(1).y, static_cast<float>(scene.getHeight()));
-  EXPECT_GE(scene.Foot(1).x, 0.0f);
+  EXPECT_LE(scene.At(1).y, static_cast<float>(scene.getHeight()));
+  EXPECT_GE(scene.At(1).x, 0.0f);
 }
 
 TEST_F(SceneTest, EachGoesWithTheMouse) {
@@ -159,13 +237,13 @@ TEST_F(SceneTest, EachGoesWithTheMouse) {
     const auto& ids = kBands[i];
     const float hz = Value(ids.freq);
     const juce::Point<float> by(scene.X(1.5f * hz) - scene.X(hz), Down(5.0f));
-    const auto feet = scene.Foot(i);
-    Drag(Food(i), by);
+    const auto was = scene.At(i);
+    Drag(scene.At(i), by);
     EXPECT_NEAR(Value(ids.freq), 1.5f * hz, 0.02f * hz) << ids.name;
     // A shelf has only half its gain there.
     EXPECT_NEAR(Value(ids.gain), ids.shape == nullptr ? -5.0f : -10.0f, 0.1f) << ids.name;
-    EXPECT_LT(scene.Foot(i).getDistanceFrom(feet + by), 6.0f) << ids.name;
-    Drag(Food(i), {-3000.0f, -3000.0f});
+    EXPECT_LT(scene.At(i).getDistanceFrom(was + by), 6.0f) << ids.name;
+    Drag(scene.At(i), {-3000.0f, -3000.0f});
     EXPECT_EQ(Value(ids.freq), 20.0f);
     EXPECT_EQ(Value(ids.gain), 18.0f);
     Set(ids.freq, hz);
@@ -175,21 +253,21 @@ TEST_F(SceneTest, EachGoesWithTheMouse) {
 
 TEST_F(SceneTest, DraggingACutBendsItsCorner) {
   Set("low_shape", 3.0f);
-  const float up = scene.CheeseDb(100.0f);
-  Drag(Food(0), {0.0f, -Down(9.0f)});
-  EXPECT_NEAR(scene.CheeseDb(100.0f), up + 9.0f, 0.2f);
+  const float up = scene.CurveDb(100.0f);
+  Drag(scene.At(0), {0.0f, -Down(9.0f)});
+  EXPECT_NEAR(scene.CurveDb(100.0f), up + 9.0f, 0.2f);
   EXPECT_EQ(Value("low_gain"), 0.0f);
-  Drag(Food(0), {0.0f, 3000.0f});
+  Drag(scene.At(0), {0.0f, 3000.0f});
   EXPECT_EQ(Value("low_width"), 4.0f);
 }
 
 TEST_F(SceneTest, ScrollingWidensItsBand) {
-  Scroll(Food(1), 0.5f);
+  Scroll(scene.At(1), 0.5f);
   EXPECT_NEAR(Value("low_mid_width"), std::numbers::sqrt2_v<float>, 0.01f);
-  Scroll(Food(1), -0.5f);
-  Scroll(Food(1), -0.5f);
+  Scroll(scene.At(1), -0.5f);
+  Scroll(scene.At(1), -0.5f);
   EXPECT_NEAR(Value("low_mid_width"), 1.0f / std::numbers::sqrt2_v<float>, 0.01f);
-  for (int i = 0; i < 20; ++i) Scroll(Food(1), -1.0f);
+  for (int i = 0; i < 20; ++i) Scroll(scene.At(1), -1.0f);
   EXPECT_NEAR(Value("low_mid_width"), 0.1f, 1e-4f);
   Scroll({scene.X(1000.0f), scene.Y(-20.0f)}, 1.0f);  // On nothing.
   EXPECT_EQ(Value("high_mid_width"), 1.0f);
@@ -200,7 +278,7 @@ TEST_F(SceneTest, ADoubleClickPutsItBack) {
   Set("high_mid_gain", 9.0f);
   Set("high_mid_width", 3.0f);
   Set("low_gain", 3.0f);
-  AsMouse().mouseDoubleClick(Mouse(scene, Food(2)));
+  AsMouse().mouseDoubleClick(Mouse(scene, scene.At(2)));
   EXPECT_NEAR(Value("high_mid_freq"), 2500.0f, 1.0f);
   EXPECT_NEAR(Value("high_mid_gain"), 0.0f, 1e-4f);
   EXPECT_NEAR(Value("high_mid_width"), 1.0f, 1e-3f);
@@ -211,7 +289,7 @@ TEST_F(SceneTest, ADragIsOneGestureOfWhatItMoves) {
   const auto seen = [&](const char* id) {
     Recorder recorder;
     Parameter(id).addListener(&recorder);
-    Drag(Food(0), {20.0f, 20.0f});
+    Drag(scene.At(0), {20.0f, 20.0f});
     Parameter(id).removeListener(&recorder);
     return recorder.log;
   };
@@ -227,14 +305,14 @@ TEST_F(SceneTest, ASecondFingerOrAHostLeavesADragWhole) {
   Recorder first, second;
   Parameter("low_mid_gain").addListener(&first);
   Parameter("high_mid_gain").addListener(&second);
-  const auto food = Food(1);
-  AsMouse().mouseDown(Mouse(scene, food));
-  AsMouse().mouseDown(Mouse(scene, Food(2)));
+  const auto slice = scene.At(1);
+  AsMouse().mouseDown(Mouse(scene, slice));
+  AsMouse().mouseDown(Mouse(scene, scene.At(2)));
   AsMouse().mouseDown(Mouse(scene, {1.0f, 1.0f}));  // On nothing.
-  AsMouse().mouseMove(Mouse(scene, Food(2)));
+  AsMouse().mouseMove(Mouse(scene, scene.At(2)));
   AsMouse().mouseExit(Mouse(scene, {}));
-  Scroll(Food(2), 1.0f);
-  AsMouse().mouseUp(Mouse(scene, food));
+  Scroll(scene.At(2), 1.0f);
+  AsMouse().mouseUp(Mouse(scene, slice));
   Parameter("low_mid_gain").removeListener(&first);
   Parameter("high_mid_gain").removeListener(&second);
   EXPECT_EQ(first.log, "()");
@@ -244,9 +322,9 @@ TEST_F(SceneTest, ASecondFingerOrAHostLeavesADragWhole) {
   Recorder gain, width;
   Parameter("low_gain").addListener(&gain);
   Parameter("low_width").addListener(&width);
-  AsMouse().mouseDown(Mouse(scene, Food(0)));
+  AsMouse().mouseDown(Mouse(scene, scene.At(0)));
   Set("low_shape", 2.0f);
-  AsMouse().mouseUp(Mouse(scene, Food(0)));
+  AsMouse().mouseUp(Mouse(scene, scene.At(0)));
   Parameter("low_gain").removeListener(&gain);
   Parameter("low_width").removeListener(&width);
   EXPECT_EQ(gain.log, "()");
@@ -256,7 +334,7 @@ TEST_F(SceneTest, ASecondFingerOrAHostLeavesADragWhole) {
 TEST_F(SceneTest, ClosingTheWindowEndsADrag) {
   Recorder recorder;
   Parameter("high_freq").addListener(&recorder);
-  AsMouse().mouseDown(Mouse(scene, Food(3)));
+  AsMouse().mouseDown(Mouse(scene, scene.At(3)));
   Close();
   Parameter("high_freq").removeListener(&recorder);
   EXPECT_EQ(recorder.log, "()");
@@ -265,24 +343,24 @@ TEST_F(SceneTest, ClosingTheWindowEndsADrag) {
 TEST_F(SceneTest, TheNearestIsTheOneThatMoves) {
   Set("low_mid_freq", 1000.0f);
   Set("high_mid_freq", 1100.0f);
-  Drag(Food(1).translated(-6.0f, 0.0f), {0.0f, Down(3.0f)});
+  Drag(scene.At(1).translated(-6.0f, 0.0f), {0.0f, Down(3.0f)});
   EXPECT_NEAR(Value("low_mid_gain"), -3.0f, 0.1f);
   EXPECT_EQ(Value("high_mid_gain"), 0.0f);
 }
 
 TEST_F(SceneTest, TheHintSaysWhatTheMouseIsOver) {
   auto& hint = Find<juce::Label>("hint");
-  EXPECT_TRUE(hint.getText().startsWith("Drag one")) << hint.getText();
-  AsMouse().mouseMove(Mouse(scene, Food(1)));
+  EXPECT_TRUE(hint.getText().startsWith("Drag a slice")) << hint.getText();
+  AsMouse().mouseMove(Mouse(scene, scene.At(1)));
   EXPECT_TRUE(hint.getText().startsWith("Low Mid 400 Hz")) << hint.getText();
   EXPECT_TRUE(hint.getText().contains("0.00 dB")) << hint.getText();
   EXPECT_LE(juce::GlyphArrangement::getStringWidth(hint.getFont(), hint.getText()),
             static_cast<float>(hint.getWidth()));
   Set("low_shape", 2.0f);
-  AsMouse().mouseMove(Mouse(scene, Food(0)));
+  AsMouse().mouseMove(Mouse(scene, scene.At(0)));
   EXPECT_FALSE(hint.getText().contains("dB")) << "A cut has no gain: " << hint.getText();
   AsMouse().mouseExit(Mouse(scene, {}));
-  EXPECT_TRUE(hint.getText().startsWith("Drag one"));
+  EXPECT_TRUE(hint.getText().startsWith("Drag a slice"));
   EXPECT_FALSE(AsMouse().hitTest(juce::roundToInt(scene.X(1000.0f)), 10));
 }
 
@@ -301,42 +379,67 @@ TEST_F(SceneTest, ACutHasNoUseForItsGain) {
   }
 }
 
-TEST_F(SceneTest, EachSingsWhenThereIsSomethingAtItsFrequency) {
+TEST_F(SceneTest, EachLightsUpWhenThereIsSomethingAtItsFrequency) {
   auto tone = Tone(2500.0f, 0.3f, 0.5f);
   Play(tone);
-  EXPECT_GT(scene.Song(2), 0.9f);
-  EXPECT_LT(scene.Song(0), 0.1f);
+  EXPECT_GT(scene.Level(2), 0.9f);
+  EXPECT_LT(scene.Level(0), 0.1f);
   const auto loud = Picture(scene);
   std::vector<float> silence(4 * kRate);
   Play(silence);
-  EXPECT_EQ(scene.Song(2), 0.0f);
+  EXPECT_EQ(scene.Level(2), 0.0f);
   EXPECT_FALSE(Same(loud, Picture(scene)));
 }
 
 // After the filters, so a player sees what was done to it.
-TEST_F(SceneTest, TheFlamesAreWhatComesOut) {
-  const auto flame = [&] {
+TEST_F(SceneTest, TheSpectrumIsWhatComesOut) {
+  const auto level = [&] {
     auto tone = Tone(2500.0f, 0.01f, 0.5f);
     Play(tone);
-    return scene.Song(2);
+    return scene.Level(2);
   };
-  const float before = flame();
+  const float before = level();
   Set("high_mid_gain", 12.0f);
-  EXPECT_NEAR(flame(), before + 12.0f / 30.0f, 0.05f);
+  EXPECT_NEAR(level(), before + 12.0f / 30.0f, 0.05f);
 }
 
 TEST_F(SceneTest, OneThatIsOffLooksIt) {
-  const auto food = [&] {
-    return Picture(scene).getClippedImage(
-        juce::Rectangle<float>(60.0f, 60.0f).withCentre(Food(1)).toNearestInt());
+  const auto slice = [&] {
+    return Picture(scene).getClippedImage(juce::Rectangle<float>(Scene::kSlice, Scene::kSlice)
+                                              .withCentre(scene.At(1))
+                                              .toNearestInt());
   };
-  const auto awake = food();
+  const auto on = slice();
   Set("low_mid_on", 0.0f);
-  EXPECT_FALSE(Same(awake, food()));
+  EXPECT_FALSE(Same(on, slice()));
   Set("low_mid_on", 1.0f);
-  EXPECT_TRUE(Same(awake, food()));
-  Set("low_mid_width", 3.0f);
-  EXPECT_FALSE(Same(awake, food())) << "Nor is it any fatter";
+  EXPECT_TRUE(Same(on, slice()));
+}
+
+// So that a drag shows what it does, though nobody can hear it yet.
+TEST_F(SceneTest, OneThatIsOffIsWhereItWouldBe) {
+  Set("low_mid_on", 0.0f);
+  const auto was = scene.At(1);
+  Drag(was, {0.0f, Down(5.0f)});
+  EXPECT_NEAR(Value("low_mid_gain"), -5.0f, 0.1f);
+  EXPECT_NEAR(scene.CurveDb(400.0f), 0.0f, 0.01f);
+  const auto off = scene.At(1);
+  EXPECT_NEAR(off.y, was.y + Down(5.0f), 1.0f);
+  Set("low_mid_on", 1.0f);
+  EXPECT_NEAR(scene.At(1).y, off.y, 0.01f);
+}
+
+TEST_F(SceneTest, TheBarIsAsWideAsTheBand) {
+  Set("low_freq", 20.0f);
+  Set("low_mid_width", 2.0f);
+  const auto bar = [&](float hz) {
+    const auto at = juce::Point<float>(scene.X(hz), scene.At(1).y).roundToInt();
+    return Picture(scene).getPixelAt(at.x, at.y).getBrightness() < 0.45f;
+  };
+  EXPECT_TRUE(bar(400.0f / 1.9f));
+  EXPECT_TRUE(bar(400.0f * 1.9f));
+  EXPECT_FALSE(bar(400.0f / 2.2f));
+  EXPECT_FALSE(bar(400.0f * 2.2f));
 }
 
 TEST_F(SceneTest, NothingIsDrawnAgainUntilSomethingMoves) {
@@ -373,8 +476,7 @@ TEST_F(SceneTest, ItsMarkIsAToastedSandwich) {
   };
   EXPECT_EQ(Pieces(mark), 1);
   EXPECT_EQ(at(0.17f, 0.35f), Theme().ink) << "the bread";
-  EXPECT_EQ(at(0.665f, 0.9f), Theme().ink) << "the cheese";
-  EXPECT_EQ(at(0.5f, 0.475f).getAlpha(), 0) << "between them";
+  EXPECT_LT(at(0.5f, 0.5f).getAlpha(), 20) << "between the slices";
   for (float x : {0.285f, 0.505f, 0.725f}) EXPECT_EQ(at(x, 0.3f).getAlpha(), 0) << "from the press";
 }
 
@@ -406,13 +508,13 @@ TEST_F(SceneTest, Pictures) {
   Set("high_freq", 10000.0f);
   Set("high_gain", 5.0f);
   Play(music);
-  AsMouse().mouseMove(Mouse(scene, Food(2)));
+  AsMouse().mouseMove(Mouse(scene, scene.At(2)));
   Save("working");
   Set("high_on", 0.0f);
   Set("high_mid_width", 0.1f);
   Set("high_mid_gain", 18.0f);
   Set("low_mid_width", 4.0f);
-  AsMouse().mouseMove(Mouse(scene, Food(1)));
+  AsMouse().mouseMove(Mouse(scene, scene.At(1)));
   Save("extremes");
 }
 

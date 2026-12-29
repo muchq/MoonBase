@@ -6,8 +6,8 @@ effect_plugin(
     srcs = [
         "editor.cc",
         "editor.h",
-        "food.cc",
-        "food.h",
+        "fillings.cc",
+        "fillings.h",
         "parameters.cc",
         "poster.cc",
         "poster.h",

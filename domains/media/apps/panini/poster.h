@@ -5,7 +5,7 @@
 
 namespace panini {
 
-// It, pulled apart, with the four of them on the cheese. A click pulls harder.
+// One in layers, which a click presses together.
 audio::Poster AboutPoster();
 
 }  // namespace panini
