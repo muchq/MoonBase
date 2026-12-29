@@ -1,30 +1,27 @@
 #!/bin/bash
-# Plays plug-ins as Linux players download them, on the oldest distro their
-# READMEs name, without Bazel. Needs Docker.
+# Plays a plug-in as Linux players download it, on the oldest distro its README
+# names, without Bazel. Needs Docker.
 #
-#   try-linux-plugin FILE...     each <name>-<version>-linux-x86_64.tar.gz
+#   try-linux-plugin FILE     <name>-<version>-linux-x86_64.tar.gz
 #
-# Fails if one needs a newer glibc or a library its README doesn't list, if its
+# Fails if it needs a newer glibc, or other libraries than its README says, if the
 # README's command doesn't install it, or if a host can't get sound out of it or
 # open its window.
 set -euo pipefail
 
-[ $# -gt 0 ] || { sed -n '5s/^# *//p' "$0" >&2; exit 2; }
+[ $# = 1 ] || { sed -n '5s/^# *//p' "$0" >&2; exit 2; }
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-mkdir "$WORK/files" "$WORK/readmes"
-for file in "$@"; do
-  name=$(basename "$file")
-  name=${name%%-*}
-  cp "$file" "$WORK/files/"
-  cp "$REPO/domains/media/apps/${name,,}/README.md" "$WORK/readmes/$name.md"
-done
+NAME=$(basename "$1")
+NAME=${NAME%%-*}
+cp "$1" "$WORK/"
+cp "$REPO/domains/media/apps/${NAME,,}/README.md" "$WORK/"
 
 curl -fsSL --retry 3 -o "$WORK/pluginval.zip" \
   https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
-echo "c01c49d8063965c4c2dea8324468336768f5c9139e0b1caebde14c2400b55352  $WORK/pluginval.zip" | sha256sum -c -
+echo "c01c49d8063965c4c2dea8324468336768f5c9139e0b1caebde14c2400b55352  $WORK/pluginval.zip" | sha256sum -c --quiet -
 unzip -q "$WORK/pluginval.zip" -d "$WORK"
 
 cat > "$WORK/play.py" <<'PYTHON'
@@ -46,36 +43,32 @@ PYTHON
 
 cat > "$WORK/inside" <<'INSIDE'
 set -euo pipefail
-# The README's command, with the file from here in place of the release's.
-curl() { cat "/work/files/$(basename "${!#}")"; }
-for readme in /work/readmes/*; do
-  name=$(basename "$readme" .md)
-  eval "$(grep '^mkdir -p ~/.vst3 && curl ' "$readme")"
-  library=$HOME/.vst3/$name.vst3/Contents/x86_64-linux/$name.so
-  # Before anything else is installed. A newer glibc is "not found" here too.
-  missing=$(ldd "$library" 2>&1 | grep 'not found' | awk '{ print $1 }' | sort | paste -sd' ' -)
-  [ "$missing" = "libfontconfig.so.1 libfreetype.so.6" ] || {
-    echo "::error::$name needs more than its README says: $(ldd "$library" 2>&1 | grep 'not found')"
-    exit 1
-  }
-  echo "$name is installed, and needs what its README says"
-done
+stop() { echo "::error::$NAME $1"; exit 1; }
+
+# A bare image has no wget, which desktops do. This one gets the file being
+# tried, by the name the README gives the release's.
+wget() { cat "/work/$(basename "${!#}")"; }
+eval "$(grep '^mkdir -p ~/.vst3 && ' /work/README.md)"
+bundle=$HOME/.vst3/$NAME.vst3
+library=$bundle/Contents/x86_64-linux/$NAME.so
+[ -f "$library" ] || stop "isn't installed by its README's command"
+# Before anything else is installed. A newer glibc is "not found" here too.
+missing=$(ldd "$library" 2>&1 | grep 'not found' || true)
+[ "$(awk '{ print $1 }' <<<"$missing" | sort | paste -sd' ' -)" = "libfontconfig.so.1 libfreetype.so.6" ] ||
+  stop "needs something else than FreeType and Fontconfig: $missing"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-# The first two are the plug-ins', and the rest the hosts'.
+# The first two are the plug-in's, and the rest the hosts'.
 apt-get install -y -qq --no-install-recommends libfontconfig1 libfreetype6 \
-  libasound2 libatomic1 python3-pip xauth xvfb > /dev/null 2>&1
-pip3 install -q --no-warn-script-location pedalboard==0.9.26
-for bundle in "$HOME"/.vst3/*.vst3; do
-  python3 /work/play.py "$bundle"
-  xvfb-run -a timeout 120 /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
-    cat /tmp/log
-    echo "::error::pluginval refused $(basename "$bundle")"
-    exit 1
-  }
-  echo "$(basename "$bundle") opens its window"
-done
+  libasound2 libatomic1 python3-pip xauth xvfb > /dev/null
+pip3 install -q pedalboard==0.9.26
+timeout 60 python3 /work/play.py "$bundle" || stop "makes no sound, or too much"
+timeout 300 xvfb-run -a /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
+  cat /tmp/log
+  stop "was refused by pluginval"
+}
+echo "$NAME opens its window"
 INSIDE
 
-docker run --rm --network host -v "$WORK:/work:ro" ubuntu:22.04 bash /work/inside
+docker run --rm --network host -e NAME="$NAME" -v "$WORK:/work:ro" ubuntu:22.04 bash /work/inside

@@ -215,7 +215,7 @@ mkdir -p "$WORK/ci/scripts" "$WORK/ci/bundles/linux"
 touch "$WORK/ci/bundles/linux/"{Moono,Trucks}-1.2.0-linux-x86_64.tar.gz
 printf '#!/bin/bash\n[[ "$1" != *Trucks* ]]\n' > "$WORK/ci/scripts/try-linux-plugin"
 chmod +x "$WORK/ci/scripts/try-linux-plugin"
-step() { awk -v name="      - name: $1" '$0 == name { on = 1; next } /^      - / { on = 0 } on' <<<"$BUILD_JOB" | sed '1,/run: |/d'; }
+step() { awk -v name="      - name: $1" '/^      - / { on = $0 == name; next } on && !/^        run: [|]$/' <<<"$BUILD_JOB"; }
 run_step() { [ -n "$(step "$1")" ] && (cd "$WORK/ci" && bash -eo pipefail -c "$(step "$1")") >/dev/null 2>&1; }
 check "plays each Linux file" run_step "Play the Linux files on the oldest distro they support"
 handed_over() { [ "$(tar -tzf "$WORK/ci/bundles.tar.gz" | grep -oE '[A-Z][a-z]+-' | paste -sd' ' -)" = "$1" ]; }

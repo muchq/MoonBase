@@ -48,7 +48,8 @@ differences:
 
 ## If a release fails
 
-Each plug-in is released on its own, so one can fail while the others go out. Its README's download
+Each plug-in is released on its own, so one can fail while the others go out. One whose Linux file
+is refused stops before signing, and the `build` job says why. Its README's download
 link is dead until it succeeds.
 
 The tag comes last, so a failed release leaves none. Fix the cause, then either:
@@ -76,7 +77,8 @@ If anyone might have it, leave it and release a higher version.
 
 Every release starts as a beta, which is a GitHub pre-release. To make it stable:
 
-1. Download the package in a browser, install it, and play a note in a DAW.
+1. Download the package in a browser, install it, and play a note in a DAW. Do the same on Linux with
+   the command in the README.
 2. Promote it:
 
    ```sh
