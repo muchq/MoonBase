@@ -131,6 +131,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         linkstatic = True,
         target_compatible_with = ["@platforms//os:linux"],
         deps = [
+            _TESTING + "allocations",
             _TESTING + "play_head",
             ":%s_processor" % name,
             "@googletest//:gtest_main",
@@ -155,6 +156,36 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
             "@platforms//os:linux",
         ],
         deps = ["@googletest//:gtest_main"],
+    )
+
+    cc_test(
+        name = name + "_host_test",
+        size = "small",
+        srcs = [_TESTING + "host_checks.cc"],
+        data = [":%s_vst3" % name],
+        env = {
+            "BUNDLE": "$(rootpath :%s_vst3)" % name,
+            "HOME": "/nonexistent",
+            "IS_SYNTH": str(int(is_synth)),
+            "PRODUCT": name,
+        },
+        # Counts what the host's side allocates. The plug-in's own is in its realtime_test.
+        linkopts = [
+            "-Wl,--wrap=malloc",
+            "-Wl,--wrap=calloc",
+            "-Wl,--wrap=realloc",
+        ],
+        linkstatic = True,
+        tags = ["no-sanitize"],  # As above.
+        target_compatible_with = [
+            "@platforms//cpu:x86_64",
+            "@platforms//os:linux",
+        ],
+        deps = [
+            _TESTING + "allocations",
+            "@googletest//:gtest_main",
+            "@rules_juce//juce:processors",
+        ],
     )
 
     if released:

@@ -1,5 +1,7 @@
 load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
 
+package(default_visibility = ["//domains/media/libs/audio/host:__pkg__"])
+
 # Not for playing: it shows that the libraries make a synth without Moono, and
 # that a new one passes every check from its first day.
 synth_plugin(

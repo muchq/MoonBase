@@ -1,0 +1,63 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+
+cc_library(
+    name = "scanner",
+    srcs = ["scanner.cc"],
+    hdrs = ["scanner.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = ["@rules_juce//juce:processors"],
+)
+
+cc_binary(
+    name = "scan_plugin",
+    srcs = ["scan_plugin.cc"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [":scanner"],
+)
+
+# Plug-ins that misbehave as soon as a host opens them.
+[
+    cc_binary(
+        name = "%s.so" % name,
+        testonly = True,
+        srcs = ["broken_plugin.cc"],
+        linkshared = True,
+        local_defines = ["%s=1" % name.upper()],
+    )
+    for name in [
+        "crashes",
+        "hangs",
+    ]
+]
+
+cc_test(
+    name = "scanner_test",
+    size = "small",
+    srcs = ["scanner_test.cc"],
+    data = [
+        ":crashes.so",
+        ":hangs.so",
+        ":scan_plugin",
+        "//domains/media/libs/audio/example:Example_vst3",
+    ],
+    env = {
+        "CRASHES": "$(rootpath :crashes.so)",
+        "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "HANGS": "$(rootpath :hangs.so)",
+        "SCAN_PLUGIN": "$(rootpath :scan_plugin)",
+    },
+    linkstatic = True,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":scanner",
+        "@googletest//:gtest_main",
+    ],
+)

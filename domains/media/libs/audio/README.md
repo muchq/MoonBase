@@ -24,6 +24,9 @@ and [Squish](../../apps/squish/README.md) share.
   opens **About**, with the version, format and changelog beside a moving poster, and
   **Licenses**, with the terms of all that is compiled in. `ui:space` adds the sky by day and
   by night, for the synths that wear it. Uses JUCE.
+- **`host`**: the other side, for an app that loads plug-ins. `Scanner` opens each in a process of
+  its own, so one that crashes or hangs is skipped. The first part of the
+  [workstation](../../docs/WORKSTATION.md). Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every plug-in has to pass.
 
 ## Making a synth
@@ -46,8 +49,8 @@ and [Squish](../../apps/squish/README.md) share.
 5. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3` and `<name>_macos`,
    and runs the checks: notes on their sample, state that survives a session, no
    allocation while playing, sound that stays in range, controls for every
-   parameter, random sounds that are heard and end, readable text on the grid, and
-   private symbols.
+   parameter, random sounds that are heard and end, readable text on the grid,
+   private symbols, and that the finished VST3 plays in a host.
 
 ## Making an effect
 

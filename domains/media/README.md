@@ -56,3 +56,5 @@ flatter its quokka.
 A compressor with a sidechain, in the same formats. It sets a moon on its curve, and squashes it.
 
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).
+
+[An app to play and record them in](docs/WORKSTATION.md) is being built, in phases.

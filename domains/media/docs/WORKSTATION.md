@@ -1,0 +1,91 @@
+# Music workstation
+
+The plan for [#2020](https://github.com/muchq/MoonBase/issues/2020): record, arrange and mix
+notes and audio through plug-ins, on Linux and macOS.
+
+## What for
+
+**For people who have our synths and no DAW, or a DAW that is slow to start a song in.** They
+open it, a synth is already on a track, and what they play can be kept, arranged and exported.
+Live, Bitwig and Reaper win on breadth, so anything that doesn't shorten the way from an idea to
+a file waits.
+
+It also gives every plug-in here a real host in CI. Until now, nothing tested them in one.
+
+## Decisions
+
+These are proposals until #2020 says otherwise. Only the first two are built on so far.
+
+| Question | Proposal | Why |
+|---|---|---|
+| Engine | Our own, on JUCE | Tracktion Engine is GPL or paid, and [our licensing](../apps/moono/README.md#licensing) excludes GPL. JUCE already loads plug-ins, lists them and opens audio devices |
+| A plug-in that crashes in a scan | Each is opened in a process of its own | One bad plug-in would otherwise stop the app from starting |
+| A plug-in that crashes while playing | It takes the app down, and autosave limits the loss | A process each costs latency and a lot of work. The engine only sees `juce::AudioPluginInstance`, so one that talks to another process can stand in later |
+| Timeline or clip view first | Timeline | It is what exports a song. A track owns its clips and the timeline refers to them, so a grid can refer to the same ones |
+| Project format | A folder: `project.json`, with a version, and audio files beside it | Readable, and it diffs |
+| Formats | VST3 on both, Audio Units later | All of ours are VST3. Audio Units wait for [rules_juce#27](https://github.com/muchq/rules_juce/issues/27) |
+| Name | Open. Needed by 1d | It goes in the bundle ID and the project's file type, which can't change later |
+
+## Phases
+
+Each is useful alone. Phase 1 is four PRs, and the rest get an issue each when they are next.
+
+**1. Play one plug-in**
+
+- **1a. Find and load.** Scan in a separate process, load a VST3, play it, restore its sound.
+  No window and no sound card, so CI covers all of it. In [`libs/audio/host`](../libs/audio/host).
+- **1b. Project.** One track with an instrument, saved and reopened. A missing plug-in is named,
+  and its settings survive another save.
+- **1c. Play it.** Audio out, and MIDI from every keyboard, plugged in at any time. #2067 needs
+  the same for the standalone synths, so it goes in `libs/audio`.
+- **1d. A window.** Pick a plug-in, open its editor, save and open. Needs
+  [rules_juce#28](https://github.com/muchq/rules_juce/issues/28) for the app itself.
+
+**2. Sequence.** MIDI tracks, transport, tempo, timeline, piano roll, undo and offline render.
+The first version that can make a song.
+
+**3. Mix.** Effects, sends, returns, groups, automation and delay compensation.
+
+**Then stop and make a song with it.** What got in the way decides whether 4 and 5 are next, or
+something not listed here.
+
+**4. Audio.** Recording, audio clips and bounce in place.
+
+**5. Clip view.**
+
+## Performance
+
+Budgets are for one core at 48 kHz and 64 samples, where a block is 1,333 µs. Each PR that makes one
+possible measures it.
+
+| What | Budget | Measured | From |
+|---|---|---|---|
+| What hosting adds to a plug-in's own time | 1% of a block | 1.6 µs, 0.1% | 1a |
+| Moving every control of Moono each block, before a note | 3% of a block | 24 µs, 1.8% | 1a |
+| Scanning a plug-in, in its own process | 100 ms | 16 ms | 1a |
+| Allocations on the audio thread | None | None, in a test | 1a |
+| Opening the app with nothing new to scan | No plug-in opened | | 1b |
+| 32 empty tracks | 5% of a block | | 2 |
+| Offline render | No sleeping and no real-time clock | | 2 |
+
+Measured on a 4-core Linux cloud VM. No test looks for locks, so that is for review.
+
+- **One audio thread until a real song needs more.** The engine works from a list of what to run
+  in order, rebuilt off the audio thread and swapped in whole. That is also what running tracks in
+  parallel would need.
+- **Only automate what a plug-in offers.** JUCE gives every synth 2,080 hidden parameters for MIDI
+  controllers, and moving them all takes longer than three blocks last. `isAutomatable` leaves them out.
+- **Live and offline share one render function**, so they can't differ and one benchmark covers both.
+
+## How each promise is tested
+
+| Promise in #2020 | Test | Phase |
+|---|---|---|
+| A plug-in that hangs or crashes in a scan is skipped | Two plug-ins built to do that | 1a |
+| Nothing allocates while playing | Count every call to `malloc` | 1a, then each phase |
+| A missing plug-in keeps its settings | Open and save without it, then open with it | 1b |
+| Linux projects open on macOS | A saved project in the repo, opened on both | 1b |
+| Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2 |
+| An offline render matches live | The same song in blocks of several sizes, compared sample by sample | 2 |
+| Tracks stay lined up | A plug-in that is late by a known amount, on a track, a send and a return | 3 |
+| A bounced track leaves the mix the same | Render before and after | 4 |
