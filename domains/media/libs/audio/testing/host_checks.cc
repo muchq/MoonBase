@@ -124,6 +124,40 @@ TEST_F(HostTest, ASavedSoundOpensInANewInstance) {
   EXPECT_EQ(saved, again);
 }
 
+// Getting it ready mustn't leave it ramping from its default sound to the saved one.
+TEST_F(HostTest, ASavedSoundPlaysRightFromItsFirstSample) {
+  juce::Random random(1);
+  for (auto* control : Controls(*plugin)) control->setValue(random.nextFloat());
+  Fill(0);
+  plugin->processBlock(audio, midi);
+  juce::MemoryBlock saved;
+  plugin->getStateInformation(saved);
+
+  const auto play = [&](juce::AudioPluginInstance& from) {
+    from.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    std::vector<float> heard;
+    for (int block = 0; block < 4; ++block) {
+      Fill(0);
+      if (block > 0) midi.clear();
+      from.processBlock(audio, midi);
+      heard.insert(heard.end(), audio.getReadPointer(0), audio.getReadPointer(0) + kBlock);
+    }
+    return heard;
+  };
+  juce::String error;
+  const auto untouched = format.createInstanceFromDescription(*found[0], kRate, kBlock, error);
+  ASSERT_NE(untouched, nullptr) << error;
+  untouched->prepareToPlay(kRate, kBlock);
+  const auto loaded = Load();
+  ASSERT_NE(loaded, nullptr);
+  const auto expected = play(*untouched), actual = play(*loaded);
+  EXPECT_NE(expected, std::vector<float>(expected.size()));  // Or the rest shows nothing.
+  // A synth's LFO runs from the moment it loads, so it is a sample further on.
+  const float close = synth ? 0.01f : 1e-6f;
+  for (size_t i = 0; i < expected.size(); ++i)
+    ASSERT_NEAR(actual[i], expected[i], close) << "at sample " << i;
+}
+
 TEST_F(HostTest, TheCounterSeesInsideThePlugin) {
   EXPECT_GT(AllocationsIn([&] { plugin->prepareToPlay(2 * kRate, kBlock); }), 0);
 }
