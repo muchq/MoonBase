@@ -1,5 +1,9 @@
 # Trucks
 
+## Unreleased
+
+- Click the number under a knob to type a value.
+
 ## 1.0.1
 
 - A download for Linux. The Mac version is unchanged.

@@ -1,5 +1,6 @@
 #include "domains/media/libs/audio/plugin/parameters.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "domains/media/libs/audio/dsp/song.h"
@@ -45,6 +46,8 @@ constinit const Unit kSemitones = {[](float value, int) { return Signed(value) +
 constinit const Unit kCents = {[](float value, int) { return juce::String(value, 1) + " ct"; },
                                Number};
 constinit const Unit kOctaves = {[](float value, int) { return Signed(value) + " oct"; }, Number};
+constinit const Unit kWidth = {[](float value, int) { return juce::String(value, 2) + " oct"; },
+                               Number};
 constinit const Unit kGain = {[](float value, int) { return Signed(value) + " dB"; }, Number};
 constinit const Unit kShare = {
     [](float value, int) {
@@ -107,7 +110,7 @@ juce::NormalisableRange<float> Ratios(float low, float high) {
   return {low, high,
           [](float from, float to, float along) { return from * std::pow(to / from, along); },
           [](float from, float to, float value) {
-            return std::log(value / from) / std::log(to / from);
+            return std::log(std::max(value, from) / from) / std::log(to / from);
           }};
 }
 

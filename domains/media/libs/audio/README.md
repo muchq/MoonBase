@@ -2,14 +2,15 @@
 
 What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.md),
 [Billionaire](../../apps/billionaire/README.md), [Moonquake](../../apps/moonquake/README.md),
-[Trucks](../../apps/trucks/README.md), [Quokka](../../apps/quokka/README.md)
-and [Squish](../../apps/squish/README.md) share.
+[Trucks](../../apps/trucks/README.md), [Quokka](../../apps/quokka/README.md),
+[Squish](../../apps/squish/README.md) and [Panini](../../apps/panini/README.md) share.
 [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
 - **`dsp`**: oscillator, unison, a clean filter, a saturating one and moving notches,
-  drive, distortion, a compressor with a sidechain, a true-peak limiter, envelope, LFO,
-  smoothing, panning, the stack of held keys, and which voice plays each note of a chord.
-  No allocation and no locks, so all of it can run on the audio thread.
+  drive, distortion, a compressor with a sidechain, a true-peak limiter, a four-band
+  equalizer, envelope, LFO, smoothing, panning, the stack of held keys, and which voice plays
+  each note of a chord. No allocation and no locks, so all of it can run on the audio thread.
+  The spectrum listens there and is worked out on the editor's.
 - **`routing`**: what can move what, and how the depths add up. Each synth supplies
   its own tables of sources and controls. The depths are shared by every voice, and
   a voice brings the levels of its own sources.
@@ -18,12 +19,12 @@ and [Squish](../../apps/squish/README.md) share.
   chance may do. Uses JUCE.
 - **`plugin`**: `Instrument` and `Effect`, the sides of a synth and an effect that face
   the host, and parameters that read well, including one for every route. Uses JUCE.
-- **`ui`**: the editor. Knobs with their route marks, pickers, dropdowns, cards,
-  source handles to drag, a picture with handles of its own, a tag for gain reduction, the
-  preset bar, the plug-in's name and mark, and the look they share. The key after the presets
-  opens **About**, with the version, format and changelog beside a moving poster, and
-  **Licenses**, with the terms of all that is compiled in. `ui:space` adds the sky by day and
-  by night, for the synths that wear it. Uses JUCE.
+- **`ui`**: the editor. Knobs with their route marks and a reading to type into, pickers,
+  dropdowns, cards, source handles to drag, a picture with handles of its own, a tag for gain
+  reduction, the preset bar, the plug-in's name and mark, and the look they share. The key
+  after the presets opens **About**, with the version, format and changelog beside a moving
+  poster, and **Licenses**, with the terms of all that is compiled in. `ui:space` adds the sky
+  by day and by night, for the synths that wear it. Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every plug-in has to pass.
 
 ## Making a synth
@@ -51,10 +52,11 @@ and [Squish](../../apps/squish/README.md) share.
 
 ## Making an effect
 
-[Quokka](../../apps/quokka/README.md) and [Squish](../../apps/squish/README.md) are two. They have
-the same parts but the third, derive their processors from `Effect`, and are built by
-`effect_plugin` from `effect.bzl`. Its checks ask that a bypass is as late as the host is told,
-and that no input, however broken, leaves anything infinite.
+[Quokka](../../apps/quokka/README.md), [Squish](../../apps/squish/README.md) and
+[Panini](../../apps/panini/README.md) are three. Each has the same parts but the third, derives
+its processor from `Effect`, and is built by `effect_plugin` from `effect.bzl`. Its checks ask
+that a bypass is as late as the host is told, and that no input, however broken, leaves
+anything infinite.
 
 An `Effect` that asks for `Sidechain::kOptional` has a second input. Its sides are null in a
 `Block` when the host leaves it off. Most hosts send silence instead.
