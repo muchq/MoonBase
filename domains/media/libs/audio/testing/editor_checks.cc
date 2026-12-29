@@ -331,9 +331,10 @@ TEST_F(TypingTest, ClosingTheWindowDropsIt) {
   auto* const knob = Knobs().front();
   auto& parameter = Parameter(knob->id());
   parameter.setValueNotifyingHost(0.8f);
+  const float before = parameter.getValue();  // Some go in steps.
   Open(*knob).setText(parameter.getText(0.3f, 0), juce::dontSendNotification);
   Close();
-  EXPECT_NEAR(parameter.getValue(), 0.8f, 1e-4f);
+  EXPECT_EQ(parameter.getValue(), before);
 }
 
 TEST_F(TypingTest, TheHintSaysSo) {
