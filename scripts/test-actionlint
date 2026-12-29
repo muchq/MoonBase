@@ -130,6 +130,8 @@ check "names that only share a beginning pass" \
   accepted "$(caches siblings CI Build-test Build-sanitize)"
 check "a name that ends mid-word in another passes" \
   accepted "$(caches midword CI Build Builder)"
+check "a name that ends another passes" \
+  accepted "$(caches suffix CI sanitize Build-sanitize)"
 check "github.workflow is the workflow's name" \
   refused "$(caches expr CI '${{ github.workflow }}' 'CI-sanitize-${{ matrix.leg }}')"
 check "so two workflows' own caches are not confused" \
