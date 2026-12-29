@@ -80,7 +80,7 @@ Shared, in [`libs/audio`](../README.md):
 
 1. The host calls `processBlock` in [`instrument.cc`](../plugin/instrument.cc) with a block of
    audio to fill and its MIDI.
-2. `AskTheHost` notes the tempo and position, and `StartBlock` reads every parameter into a
+2. `AskForTheSong` notes the tempo and position, and `StartBlock` reads every parameter into a
    `Patch`.
 3. It renders up to the note's sample, calls `NoteOn`, and renders on. So a note starts on its
    sample, however long the block.

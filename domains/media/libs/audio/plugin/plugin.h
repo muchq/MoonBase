@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/presets/presets.h"
 #include "domains/media/libs/audio/presets/randomize.h"
 
@@ -40,10 +41,16 @@ class Plugin : public juce::AudioProcessor {
   const juce::AudioProcessorValueTreeState& state() const { return state_; }
   juce::AudioProcessorValueTreeState& state() { return state_; }
 
+  // As the block being played starts. For the audio thread alone, as is the next.
+  const Song& song() const { return song_; }
+  // Before anything else in a block.
+  void AskForTheSong();
+
  private:
   const juce::String name_;
   juce::AudioProcessorValueTreeState state_;
   Presets presets_;
+  Song song_;
 };
 
 }  // namespace audio

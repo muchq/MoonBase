@@ -49,6 +49,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":plugin",
+        "//domains/media/libs/audio/testing:play_head",
         "@googletest//:gtest_main",
     ],
 )
