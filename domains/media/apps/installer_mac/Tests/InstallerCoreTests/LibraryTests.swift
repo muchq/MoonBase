@@ -94,6 +94,8 @@ final class LibraryTests: MacTestCase {
         XCTAssertNil(library.step)
 
         let installing = Task { await library.install(library.plugins) }
+        for _ in 0..<1000 where library.working == nil { await Task.yield() }
+        XCTAssertNotNil(library.step, "Says so before any of it arrives.")
         for _ in 0..<250 where library.step?.fraction ?? 0 < 0.4 { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertEqual(library.step?.fraction ?? 0, 0.5, accuracy: 0.1)
         half.signal()
