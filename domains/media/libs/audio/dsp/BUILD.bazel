@@ -13,6 +13,7 @@ _PARTS = {
         "poles",
         "smoothing",
     ],
+    "copies": [],
     "delay": [
         "level",
         "poles",
@@ -65,11 +66,15 @@ _PARTS = {
     "song": [],
     "spectrum": [],
     "stereo": [],
-    "unison": ["oscillator"],
+    "unison": [
+        "copies",
+        "oscillator",
+    ],
     "voices": [],
 }
 
 _HEADER_ONLY = [
+    "copies",
     "level",
     "most",
     "poles",
@@ -259,6 +264,7 @@ cc_test(
     size = "small",
     srcs = ["unison_test.cc"],
     deps = [
+        ":copies",
         ":unison",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",

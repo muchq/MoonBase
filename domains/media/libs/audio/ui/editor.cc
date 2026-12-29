@@ -4,8 +4,8 @@
 #include <functional>
 #include <utility>
 
+#include "domains/media/libs/audio/dsp/copies.h"
 #include "domains/media/libs/audio/dsp/song.h"
-#include "domains/media/libs/audio/dsp/unison.h"
 
 namespace audio {
 namespace {
@@ -200,7 +200,7 @@ Editor::Controls Editor::Swings(const char* shape, const char* sync, const char*
 Editor::Controls Editor::Copies(const char* unison, const char* detune) {
   Controls controls = Knobs({detune});
   std::vector<Sketch> counts{Words("Off")};
-  for (int copies = 2; copies <= Unison::kMost; ++copies)
+  for (int copies = 2; copies <= kMostCopies; ++copies)
     counts.push_back(Words(juce::String(juce::CharPointer_UTF8("\u00d7")) + juce::String(copies)));
   controls.insert(controls.begin(), Drop(unison, Dropdown::kWidth, std::move(counts)));
   unison_ = std::make_unique<juce::ParameterAttachment>(

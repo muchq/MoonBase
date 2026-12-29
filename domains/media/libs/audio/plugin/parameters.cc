@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "domains/media/libs/audio/dsp/copies.h"
 #include "domains/media/libs/audio/dsp/song.h"
-#include "domains/media/libs/audio/dsp/unison.h"
 
 namespace audio {
 namespace {
@@ -109,7 +109,7 @@ std::unique_ptr<juce::RangedAudioParameter> Choice(const juce::String& id, const
 std::unique_ptr<juce::RangedAudioParameter> UnisonOf(const juce::String& id, int initial,
                                                      int version) {
   juce::StringArray names{"Off"};
-  for (int copies = 2; copies <= Unison::kMost; ++copies) names.add(juce::String(copies));
+  for (int copies = 2; copies <= kMostCopies; ++copies) names.add(juce::String(copies));
   return Choice(id, "Unison", names, initial - 1, version);
 }
 
