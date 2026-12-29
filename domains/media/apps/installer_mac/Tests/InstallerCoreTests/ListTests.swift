@@ -12,7 +12,7 @@ final class ListTests: MacTestCase {
     func testListsEachPluginWithItsVersionsAndWhatChanged() async throws {
         try GitHub.publish([
             GitHub.release("Quokka", "1.0.0"),
-            GitHub.release("Moono", "1.10.0", body: "- Louder.\r\n- Wider.\r\n\r\n---\r\n\r\nFor macOS."),
+            GitHub.release("Moono", "1.10.0", body: "- Louder,\r\n  too.\r\n- Wider.\r\n\r\n---\r\n\r\n- For macOS."),
             GitHub.release("Moono", "1.9.0"),
         ])
         try putInPlace("Moono", "1.9.0")
@@ -22,7 +22,7 @@ final class ListTests: MacTestCase {
         XCTAssertEqual(found.map(\.name), ["Moono", "Quokka"])
         XCTAssertEqual(found.map(\.installed), [Version("1.9.0"), nil])
         XCTAssertEqual(found.map(\.offered?.version), [Version("1.10.0"), Version("1.0.0")])
-        XCTAssertEqual(found.first?.offered?.changes, "- Louder.\n- Wider.")
+        XCTAssertEqual(found.first?.offered?.changes, ["Louder, too.", "Wider."])
         XCTAssertEqual(found.map(\.canInstall), [true, true])
     }
 
@@ -54,7 +54,7 @@ final class ListTests: MacTestCase {
             GitHub.release("Quokka", "1.0.0", body: NSNull()),
         ])
         let found = try await plugins(.stable)
-        XCTAssertEqual(found.map(\.offered?.changes), ["", ""])
+        XCTAssertEqual(found.map(\.offered?.changes), [[], []])
     }
 
     func testARefusalIsNotAnEmptyList() async throws {

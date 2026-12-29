@@ -26,8 +26,8 @@ public struct Release: Equatable, Sendable {
     public let plugin: String
     public let version: Version
     public let isBeta: Bool
-    /// Markdown, or empty if the release doesn't say.
-    public let changes: String
+    /// Each in Markdown. Empty if the release doesn't say.
+    public let changes: [String]
     let package: URL
 }
 
@@ -66,7 +66,7 @@ extension Release {
             plugin: plugin,
             version: version,
             isBeta: release.prerelease,
-            changes: line.map { notes[..<$0.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines) } ?? "",
+            changes: line.map { _ in [] } ?? [],
             package: asset.browserDownloadUrl)
     }
 }
