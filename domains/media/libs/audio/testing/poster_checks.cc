@@ -15,7 +15,7 @@
 namespace audio::testing {
 namespace {
 
-// As LibraryView.swift has them.
+// As PosterView.swift has them.
 constexpr int kWidth = 880, kHeight = 560;
 const juce::Rectangle<int> kWords{40, 40, 332, 480};
 
@@ -63,7 +63,7 @@ TEST_F(PosterTest, WordsRead) {
   EXPECT_GE(LeastContrast(picture, words, Theme().ink), 4.5f);
   EXPECT_GE(LeastContrast(picture, words, Brand::Quiet(Theme())), 4.5f);
   EXPECT_GE(Contrast(accent, on_accent), 4.5f);
-  // The other buttons are a wash of ink.
+  // The other buttons are a wash of ink, as LibraryView.swift has it.
   auto washed = picture.createCopy();
   {
     juce::Graphics g(washed);
@@ -100,7 +100,7 @@ TEST_F(PosterTest, TheInstallersIsUpToDate) {
           apart[2] += a.getBlue() - b.getBlue();
         }
       changed +=
-          std::ranges::any_of(apart, [](int sum) { return std::abs(sum) > 4 * kBlock * kBlock; });
+          std::ranges::any_of(apart, [](int sum) { return std::abs(sum) > 2 * kBlock * kBlock; });
     }
   EXPECT_LE(changed, 5) << "blocks look different. " << advice;
 }

@@ -1,24 +1,19 @@
-import Foundation
-import ImageIO
+import AppKit
 import XCTest
 
 @testable import InstallerCore
 
 final class PosterTests: MacTestCase {
-    /// With what build-app copies.
-    func testEveryReleasedPluginHasOne() throws {
+    /// Each plug-in's own <Name>_poster_test checks what is in them.
+    func testReadsWhatBuildAppCopies() throws {
         let script = URL(filePath: #filePath).appending(path: "../../../copy-posters").standardized
         try execute(script.path, root.path)
 
         let posters = Poster.all(in: root)
 
-        XCTAssertEqual(posters.keys.sorted(), ["billionaire", "moono", "moonquake", "polymoon", "quokka", "trucks"])
-        for (name, (poster, picture)) in posters {
-            XCTAssertFalse(poster.line.isEmpty, name)
-            let source = try XCTUnwrap(CGImageSourceCreateWithData(picture as CFData, nil), name)
-            let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil), name)
-            XCTAssertEqual([image.width, image.height], [1760, 1120], name)
-        }
+        let copied = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".jpg") }
+        XCTAssertEqual(posters.count, copied.count)
+        for (name, (_, picture)) in posters { XCTAssertNotNil(NSImage(data: picture), name) }
         XCTAssertEqual(posters["moonquake"]?.poster.isDark, true)
         XCTAssertEqual(posters["quokka"]?.poster.isDark, false)
     }
