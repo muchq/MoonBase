@@ -50,7 +50,7 @@ differences:
 
 Each plug-in is released on its own, so one can fail while the others go out. One whose Linux file
 is refused stops before signing, and the `build` job says why. Its README's download
-link is dead until it succeeds.
+link is dead until it succeeds. They are built together, so a build that fails stops them all.
 
 The tag comes last, so a failed release leaves none. Fix the cause, then either:
 

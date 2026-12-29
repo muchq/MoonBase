@@ -14,10 +14,19 @@ To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Dele
 `VST3/Billionaire.vst3` and `Components/Billionaire.component`, then restart your DAW. Your presets stay.
 
 **On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Billionaire 1.0.1, or updates
-it. If it stops partway, run it again. Rescan in your DAW to load it.
+it. An update that fails leaves the old one. Rescan in your DAW to load it.
 
 ```sh
-mkdir -p ~/.vst3 && wget -nv -O- https://github.com/muchq/MoonBase/releases/download/billionaire-v1.0.1/Billionaire-1.0.1-linux-x86_64.tar.gz | tar -xzC ~/.vst3
+(
+  set -e
+  mkdir -p ~/.vst3/.Billionaire
+  cd ~/.vst3
+  trap '[ -e Billionaire.vst3 ] || [ ! -e .Billionaire/old ] || mv .Billionaire/old Billionaire.vst3; rm -rf .Billionaire' EXIT
+  wget -nv -O .Billionaire/download https://github.com/muchq/MoonBase/releases/download/billionaire-v1.0.1/Billionaire-1.0.1-linux-x86_64.tar.gz
+  tar -xzf .Billionaire/download -C .Billionaire
+  [ ! -e Billionaire.vst3 ] || mv Billionaire.vst3 .Billionaire/old
+  mv .Billionaire/Billionaire.vst3 Billionaire.vst3
+)
 ```
 
 It needs X11 or XWayland, FreeType and Fontconfig, which desktops already have. To remove it,

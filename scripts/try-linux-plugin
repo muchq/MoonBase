@@ -17,7 +17,8 @@ trap 'rm -rf "$WORK"' EXIT
 NAME=$(basename "$1")
 NAME=${NAME%%-*}
 cp "$1" "$WORK/"
-cp "$REPO/domains/media/apps/${NAME,,}/README.md" "$WORK/"
+awk '/^[*][*]On Linux:/ { linux = 1 } linux && /^```$/ { exit } on; linux && /^```sh$/ { on = 1 }' \
+  "$REPO/domains/media/apps/${NAME,,}/README.md" > "$WORK/install"
 
 curl -fsSL --retry 3 -o "$WORK/pluginval.zip" \
   https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
@@ -47,8 +48,13 @@ stop() { echo "::error::$NAME $1"; exit 1; }
 
 # A bare image has no wget, which desktops do. This one gets the file being
 # tried, by the name the README gives the release's.
-wget() { cat "/work/$(basename "${!#}")"; }
-eval "$(grep '^mkdir -p ~/.vst3 && ' /work/README.md)"
+wget() {
+  local url=${!#}
+  while [ "$1" != -O ]; do shift; done
+  cp "/work/${url##*/}" "$2"
+}
+export -f wget
+bash /work/install
 bundle=$HOME/.vst3/$NAME.vst3
 library=$bundle/Contents/x86_64-linux/$NAME.so
 [ -f "$library" ] || stop "isn't installed by its README's command"

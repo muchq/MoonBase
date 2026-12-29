@@ -162,12 +162,16 @@ IRREMOVABLE=$(irremovable | paste -sd' ' -)
 check "READMEs say what to delete to remove one: $IRREMOVABLE" [ -z "$IRREMOVABLE" ]
 
 DISTRO=$(grep -oE 'ubuntu:[0-9.]+' "$REPO/scripts/try-linux-plugin" | tr : ' ')
+linux_command() { # README
+  awk '/^[*][*]On Linux:/ { linux = 1 } linux && /^```$/ { exit } on; linux && /^```sh$/ { on = 1 }' "$1"
+}
 unlinuxed() { # released plug-ins whose README doesn't say how to install and remove this version, and what CI tries it on
   local tag name version readme
   while read -r tag name; do
     version=${tag##*-v}
     readme=$REPO/domains/media/apps/${tag%-v*}/README.md
-    grep -qxF "mkdir -p ~/.vst3 && wget -nv -O- https://github.com/muchq/MoonBase/releases/download/$tag/$name-$version-linux-x86_64.tar.gz | tar -xzC ~/.vst3" "$readme" &&
+    [ "$(linux_command "$readme")" = "$(linux_command "$REPO/domains/media/apps/moono/README.md" |
+      sed "s/Moono/$name/g; s/moono-v[0-9.]*/$tag/; s/-[0-9.]*-linux/-$version-linux/")" ] &&
       grep -qF "delete \`~/.vst3/$name.vst3\`" "$readme" &&
       grep -qF "for x86_64, from ${DISTRO^} or Debian" "$readme" &&
       grep -qF "It needs X11 or XWayland, FreeType and Fontconfig," "$readme" || echo "$name"
@@ -176,6 +180,43 @@ unlinuxed() { # released plug-ins whose README doesn't say how to install and re
 }
 UNLINUXED=$(unlinuxed | paste -sd' ' -)
 check "READMEs install and remove it on Linux: $UNLINUXED" [ -z "$UNLINUXED" ]
+
+# Moono's command, run here with a stand-in for wget. The others are the same but for the name.
+mkdir -p "$WORK/wget" "$WORK/new/Moono.vst3/Contents" "$WORK/player"
+seq 100000 > "$WORK/new/Moono.vst3/Contents/Moono.so"
+tar -czf "$WORK/whole.tar.gz" -C "$WORK/new" Moono.vst3
+head -c 65536 "$WORK/whole.tar.gz" > "$WORK/cut.tar.gz"
+cat > "$WORK/wget/wget" <<'STUB'
+#!/bin/bash
+url=${!#}
+while [ "$1" != -O ]; do shift; done
+[[ "$url" == */Moono-*-linux-x86_64.tar.gz ]] && cat "$DOWNLOAD" > "$2"
+exit "${WGET_EXIT:-0}"
+STUB
+chmod +x "$WORK/wget/wget"
+install_on_linux() { # DOWNLOAD
+  HOME=$WORK/player DOWNLOAD=$1 PATH="$WORK/wget:$PATH" \
+    bash -c "$(linux_command "$REPO/domains/media/apps/moono/README.md")" >/dev/null 2>&1 || true
+}
+holds() { # TEXT: the player's copy is this, with nothing left beside it
+  [ "$(ls -A "$WORK/player/.vst3")" = Moono.vst3 ] && [ "$(ls -A "$WORK/player/.vst3/Moono.vst3")" = Contents ] &&
+    [ "$(cat "$WORK/player/.vst3/Moono.vst3/Contents/Moono.so")" = "$1" ]
+}
+install_on_linux "$WORK/whole.tar.gz"
+check "the command installs it" holds "$(seq 100000)"
+echo old > "$WORK/player/.vst3/Moono.vst3/Contents/Moono.so"
+install_on_linux "$WORK/cut.tar.gz"
+check "an update cut short leaves the old one" holds old
+WGET_EXIT=4 install_on_linux "$WORK/whole.tar.gz"
+check "so does one wget gives up on" holds old
+printf '#!/bin/bash\n[ "$1" != .Moono/Moono.vst3 ] && /bin/mv "$@"\n' > "$WORK/wget/mv"
+chmod +x "$WORK/wget/mv"
+install_on_linux "$WORK/whole.tar.gz"
+check "and one that can't be put in place" holds old
+rm "$WORK/wget/mv"
+mkdir "$WORK/player/.vst3/Moono.vst3/Old"
+install_on_linux "$WORK/whole.tar.gz"
+check "and a whole one replaces all of it" holds "$(seq 100000)"
 
 # A workflow_run always counts as main, whichever branch set it off, so the
 # environment's branch rule can't keep another branch from the certificates.

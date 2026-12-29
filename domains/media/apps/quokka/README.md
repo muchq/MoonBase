@@ -16,10 +16,19 @@ To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Dele
 `VST3/Quokka.vst3` and `Components/Quokka.component`, then restart your DAW. Your presets stay.
 
 **On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Quokka 1.0.1, or updates
-it. If it stops partway, run it again. Rescan in your DAW to load it.
+it. An update that fails leaves the old one. Rescan in your DAW to load it.
 
 ```sh
-mkdir -p ~/.vst3 && wget -nv -O- https://github.com/muchq/MoonBase/releases/download/quokka-v1.0.1/Quokka-1.0.1-linux-x86_64.tar.gz | tar -xzC ~/.vst3
+(
+  set -e
+  mkdir -p ~/.vst3/.Quokka
+  cd ~/.vst3
+  trap '[ -e Quokka.vst3 ] || [ ! -e .Quokka/old ] || mv .Quokka/old Quokka.vst3; rm -rf .Quokka' EXIT
+  wget -nv -O .Quokka/download https://github.com/muchq/MoonBase/releases/download/quokka-v1.0.1/Quokka-1.0.1-linux-x86_64.tar.gz
+  tar -xzf .Quokka/download -C .Quokka
+  [ ! -e Quokka.vst3 ] || mv Quokka.vst3 .Quokka/old
+  mv .Quokka/Quokka.vst3 Quokka.vst3
+)
 ```
 
 It needs X11 or XWayland, FreeType and Fontconfig, which desktops already have. To remove it,

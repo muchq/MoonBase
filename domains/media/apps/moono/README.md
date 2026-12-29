@@ -19,10 +19,19 @@ To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Dele
 `VST3/Moono.vst3` and `Components/Moono.component`, then restart your DAW. Your presets stay.
 
 **On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Moono 1.0.1, or updates
-it. If it stops partway, run it again. Rescan in your DAW to load it.
+it. An update that fails leaves the old one. Rescan in your DAW to load it.
 
 ```sh
-mkdir -p ~/.vst3 && wget -nv -O- https://github.com/muchq/MoonBase/releases/download/moono-v1.0.1/Moono-1.0.1-linux-x86_64.tar.gz | tar -xzC ~/.vst3
+(
+  set -e
+  mkdir -p ~/.vst3/.Moono
+  cd ~/.vst3
+  trap '[ -e Moono.vst3 ] || [ ! -e .Moono/old ] || mv .Moono/old Moono.vst3; rm -rf .Moono' EXIT
+  wget -nv -O .Moono/download https://github.com/muchq/MoonBase/releases/download/moono-v1.0.1/Moono-1.0.1-linux-x86_64.tar.gz
+  tar -xzf .Moono/download -C .Moono
+  [ ! -e Moono.vst3 ] || mv Moono.vst3 .Moono/old
+  mv .Moono/Moono.vst3 Moono.vst3
+)
 ```
 
 It needs X11 or XWayland, FreeType and Fontconfig, which desktops already have. To remove it,

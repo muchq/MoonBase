@@ -14,10 +14,19 @@ To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Dele
 `VST3/Trucks.vst3` and `Components/Trucks.component`, then restart your DAW. Your presets stay.
 
 **On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Trucks 1.0.1, or updates
-it. If it stops partway, run it again. Rescan in your DAW to load it.
+it. An update that fails leaves the old one. Rescan in your DAW to load it.
 
 ```sh
-mkdir -p ~/.vst3 && wget -nv -O- https://github.com/muchq/MoonBase/releases/download/trucks-v1.0.1/Trucks-1.0.1-linux-x86_64.tar.gz | tar -xzC ~/.vst3
+(
+  set -e
+  mkdir -p ~/.vst3/.Trucks
+  cd ~/.vst3
+  trap '[ -e Trucks.vst3 ] || [ ! -e .Trucks/old ] || mv .Trucks/old Trucks.vst3; rm -rf .Trucks' EXIT
+  wget -nv -O .Trucks/download https://github.com/muchq/MoonBase/releases/download/trucks-v1.0.1/Trucks-1.0.1-linux-x86_64.tar.gz
+  tar -xzf .Trucks/download -C .Trucks
+  [ ! -e Trucks.vst3 ] || mv Trucks.vst3 .Trucks/old
+  mv .Trucks/Trucks.vst3 Trucks.vst3
+)
 ```
 
 It needs X11 or XWayland, FreeType and Fontconfig, which desktops already have. To remove it,

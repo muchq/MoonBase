@@ -14,10 +14,19 @@ To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Dele
 `VST3/Polymoon.vst3` and `Components/Polymoon.component`, then restart your DAW. Your presets stay.
 
 **On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Polymoon 1.0.1, or updates
-it. If it stops partway, run it again. Rescan in your DAW to load it.
+it. An update that fails leaves the old one. Rescan in your DAW to load it.
 
 ```sh
-mkdir -p ~/.vst3 && wget -nv -O- https://github.com/muchq/MoonBase/releases/download/polymoon-v1.0.1/Polymoon-1.0.1-linux-x86_64.tar.gz | tar -xzC ~/.vst3
+(
+  set -e
+  mkdir -p ~/.vst3/.Polymoon
+  cd ~/.vst3
+  trap '[ -e Polymoon.vst3 ] || [ ! -e .Polymoon/old ] || mv .Polymoon/old Polymoon.vst3; rm -rf .Polymoon' EXIT
+  wget -nv -O .Polymoon/download https://github.com/muchq/MoonBase/releases/download/polymoon-v1.0.1/Polymoon-1.0.1-linux-x86_64.tar.gz
+  tar -xzf .Polymoon/download -C .Polymoon
+  [ ! -e Polymoon.vst3 ] || mv Polymoon.vst3 .Polymoon/old
+  mv .Polymoon/Polymoon.vst3 Polymoon.vst3
+)
 ```
 
 It needs X11 or XWayland, FreeType and Fontconfig, which desktops already have. To remove it,
