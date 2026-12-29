@@ -122,8 +122,8 @@ macros) skip the instrumented rebuilds. Past the gate, `scripts/sanitize-targets
 runs only the tests bazel-diff finds impacted, or all of them when the config
 class, a registered toolchain, or TSan's `--run_under` wrapper changed. Of the
 checks every audio plug-in repeats, it runs Example's, Polymoon's and Squish's,
-and those of a plug-in whose own files changed or that none of the three can stand
-in for; `build-and-test` still runs them all, unsanitized. Running a heavier
+and those of a plug-in whose own files changed or that uses something changed that
+none of the three uses; `build-and-test` still runs them all, unsanitized. Running a heavier
 target locally is just the flag above. The legs don't fail fast, because one sanitizer's finding
 shouldn't hide the other two, and ASan and TSan can't be linked into the same
 binary anyway.

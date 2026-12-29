@@ -111,38 +111,52 @@ SANITIZE_STAND_INS=(
   domains/media/apps/squish
 )
 
-# Drops from <selected>, in place, each check in <repeated> that a stand-in is
-# running too, unless a file in <changed> is in its plug-in's own package. So a
-# change to DSP only one plug-in uses keeps that plug-in's checks, but not if the
-# same PR also reaches a stand-in. Fails when a stand-in has none of the checks: a
-# rename would otherwise bring them all back unnoticed.
-drop_repeated_checks() { # drop_repeated_checks <selected> <repeated> <changed>
-  local selected=$1 repeated=$2 changed=$3
-  local stand_in label package check stood_in=" " kept=()
+# Drops from <selected>, in place, each check in <repeated> that a stand-in runs
+# for it. It stays when a file in <changed> is in its plug-in's own package, or
+# when it uses something in <impacted> that the stand-ins' same check doesn't.
+# Fails when a stand-in has none of the checks: a rename would otherwise bring
+# them all back unnoticed.
+drop_repeated_checks() { # drop_repeated_checks <selected> <repeated> <changed> <impacted>
+  local selected=$1 repeated=$2 changed=$3 impacted=$4
+  local stand_in label package check running shared stand_ins others uncovered dropped=()
   for stand_in in "${SANITIZE_STAND_INS[@]}"; do
     if ! grep -q "^//$stand_in:" "$repeated"; then
       echo "ERROR: $stand_in has none of the checks every plug-in repeats" >&2
       return 1
     fi
-    # Trucks_checks_test and Example_checks_test are both checks_test.
-    while read -r label; do
-      stood_in+="${label#*:*_} "
-    done < <(grep "^//$stand_in:" "$selected")
   done
 
-  while read -r label; do
-    package=${label#//}
-    package=${package%%:*}
-    check=${label#*:*_}
-    if grep -Fxq "$label" "$repeated" \
-      && [[ " ${SANITIZE_STAND_INS[*]} " != *" $package "* ]] \
-      && [[ "$stood_in" == *" $check "* ]] \
-      && ! grep -q "^$package/" "$changed"; then
-      continue
-    fi
-    kept+=("$label")
-  done < <(grep . "$selected")
-  printf '%s\n' "${kept[@]}" | sed '/^$/d' > "$selected"
+  running=$(grep -Fx -f "$repeated" "$selected" || true)
+  # A plug-in's own targets are impacted by any shared change it uses.
+  shared=$(grep '^//' "$impacted" | grep -v -F -f <(sed 's/:.*/:/' "$repeated") | tr '\n' ' ' || true)
+  # Trucks_checks_test and Example_checks_test are both checks_test.
+  for check in $(sed 's/^[^:]*:[^_]*_//' <<<"$running" | sort -u); do
+    stand_ins="" others=""
+    while read -r label; do
+      package=${label#//}
+      package=${package%%:*}
+      if [[ "${label#*:*_}" != "$check" ]]; then
+        continue
+      elif [[ " ${SANITIZE_STAND_INS[*]} " == *" $package "* ]]; then
+        stand_ins+="$label "
+      elif ! grep -q "^$package/" "$changed"; then
+        others+="$label "
+      fi
+    done <<<"$running"
+    if [ -z "$stand_ins" ] || [ -z "$others" ]; then continue; fi
+
+    printf '%s\n' "rdeps(set($others), set($shared) except deps(set($stand_ins))) intersect set($others)" \
+      > "$selected.query"
+    uncovered=$(run_impact_query "$selected.query") || return $?
+    for label in $others; do
+      if ! grep -Fxq "$label" <<<"$uncovered"; then dropped+=("$label"); fi
+    done
+  done
+
+  if [ ${#dropped[@]} -gt 0 ]; then
+    { grep -vFx -f <(printf '%s\n' "${dropped[@]}") "$selected" || true; } > "$selected.kept"
+    mv "$selected.kept" "$selected"
+  fi
 }
 
 # Writes the tests to sanitize for HEAD to <out>, one label per line. Its working
@@ -162,7 +176,7 @@ resolve_sanitize_targets() { # resolve_sanitize_targets <base> <out>
     bazel query "$SANITIZE_REPEATED_QUERY" > "$out.repeated"
     # A file moved out of a plug-in is a change to it.
     git diff --name-only --no-renames "$base...HEAD" > "$out.changed"
-    drop_repeated_checks "$out" "$out.repeated" "$out.changed"
+    drop_repeated_checks "$out" "$out.repeated" "$out.changed" "$impacted"
   fi
   echo "--- [sanitize-targets] $(grep -c . "$out" || true) of $(grep -c . "$out.universe") tests"
 }

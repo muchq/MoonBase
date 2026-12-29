@@ -254,14 +254,43 @@ printf '%s\n' "$EXAMPLE"_{checks,randomize}_test $APPS/polymoon:Polymoon_{checks
   $APPS/squish:Squish_checks_test $APPS/trucks:Trucks_{checks,randomize}_test \
   $APPS/panini:Panini_checks_test > "$REPEATED"
 
-# kept <changed-file> <label...>: what is left of the labels when that file changes.
-kept() {
-  echo "$1" > "$CHANGED"
-  shift
-  printf '%s\n' "$@" > "$SELECTED"
-  drop_repeated_checks "$SELECTED" "$REPEATED" "$CHANGED" && cat "$SELECTED"
-}
 SHARED=domains/media/libs/audio/ui/controls.cc
+EQUALIZER=domains/media/libs/audio/dsp/equalizer.cc
+label_of() { echo "//$(dirname "$1"):$(basename "$1")"; }
+
+# Answers the one form of query that drop_repeated_checks writes, for a build
+# where every check uses $SHARED and only Panini's use the equalizer too:
+#   rdeps(set(CHECKS), set(TARGETS) except deps(set(STAND_INS))) intersect ...
+query_uses() { # query_uses <query-file>
+  local query checks targets stand_ins check target
+  query=$(cat "$1")
+  [[ "$query" =~ ^rdeps\(set\(([^\)]*)\),\ set\(([^\)]*)\)\ except\ deps\(set\(([^\)]*)\)\)\)\ intersect ]] || return 1
+  checks=${BASH_REMATCH[1]} targets=${BASH_REMATCH[2]} stand_ins=${BASH_REMATCH[3]}
+  uses() { # uses <target> <check...>
+    case $1 in
+      "$(label_of $SHARED)") [ $# -gt 1 ] ;;
+      "$(label_of $EQUALIZER)") [[ "$*" == *Panini_* ]] ;;
+      *) return 1 ;;
+    esac
+  }
+  for check in $checks; do
+    for target in $targets; do
+      if uses "$target" "$check" && ! uses "$target" $stand_ins; then echo "$check"; break; fi
+    done
+  done
+}
+
+# kept <changed-files> <label...>: what is left of the labels when those change.
+kept() {
+  local file
+  printf '%s\n' $1 > "$CHANGED"
+  printf '%s\n' "${@:2}" | sed '/^$/d' > "$SELECTED"
+  { cat "$SELECTED"; for file in $1; do label_of "$file"; done; } > "$IMPACTED"
+  (
+    bazel() { query_uses "${2#--query_file=}"; }
+    drop_repeated_checks "$SELECTED" "$REPEATED" "$CHANGED" "$IMPACTED"
+  ) && cat "$SELECTED"
+}
 
 check "a shared change leaves the repeated checks to the stand-ins" \
   test "$(kept $SHARED $(cat "$REPEATED"))" = "$(printf '%s\n' "$EXAMPLE"_{checks,randomize}_test \
@@ -279,12 +308,14 @@ done
 check "a package that only starts with the plug-in's name is not its own" \
   test "$(kept domains/media/apps/trucks_two/a.cc $TRUCKS)" = "${EXAMPLE}_checks_test"
 
+PANINI=$(printf '%s\n' "${EXAMPLE}_checks_test" $APPS/panini:Panini_checks_test)
 check "a change that reaches no stand-in keeps every check" \
-  test "$(kept domains/media/libs/audio/dsp/equalizer.cc $APPS/panini:Panini_checks_test)" \
-  = "$APPS/panini:Panini_checks_test"
-check "it keeps none once the same change reaches a stand-in too" \
-  test "$(kept domains/media/libs/audio/dsp/equalizer.cc "${EXAMPLE}_checks_test" \
-    $APPS/panini:Panini_checks_test)" = "${EXAMPLE}_checks_test"
+  test "$(kept $EQUALIZER $APPS/panini:Panini_checks_test)" = "$APPS/panini:Panini_checks_test"
+check "a stand-in covers only what it uses, whatever else is shared" \
+  test "$(kept "$EQUALIZER $SHARED" $PANINI $APPS/trucks:Trucks_checks_test)" = "$PANINI"
+SQUISH=$(printf '%s\n' $APPS/squish:Squish_checks_test $APPS/panini:Panini_checks_test)
+check "a stand-in's own change covers nobody else's" \
+  test "$(kept "$EQUALIZER domains/media/apps/squish/parameters.cc" $SQUISH)" = "$SQUISH"
 check "a stand-in's other check does not stand in" \
   test "$(kept $SHARED "${EXAMPLE}_checks_test" $APPS/trucks:Trucks_randomize_test)" \
   = "$(printf '%s\n' "${EXAMPLE}_checks_test" $APPS/trucks:Trucks_randomize_test)"
@@ -296,13 +327,17 @@ check "nothing selected stays nothing" test "$(kept $SHARED && echo ran)" = ran
 
 sed -i.bak '/Squish/d' "$REPEATED"
 check "a stand-in that no longer has the checks fails" \
-  fails_saying "squish" drop_repeated_checks "$SELECTED" "$REPEATED" "$CHANGED"
+  fails_saying "squish" drop_repeated_checks "$SELECTED" "$REPEATED" "$CHANGED" "$IMPACTED"
+no_bazel() { ( bazel() { echo "query refused" >&2; return 7; }; drop_repeated_checks "$SELECTED" "$REPEATED" "$CHANGED" "$IMPACTED" ); }
+mv "$REPEATED.bak" "$REPEATED"
+printf '%s\n' $TRUCKS > "$SELECTED"
+check "a query bazel refuses fails" fails_saying "query refused" no_bazel
 
 echo "resolving the targets"
 
 # resolved: what the matrix runs for HEAD, with bazel standing by.
 printf '%s\n' "${EXAMPLE}"_checks_test $APPS/{polymoon:Polymoon,squish:Squish}_checks_test \
-  $APPS/{trucks:Trucks,moono:Moono}_checks_test > "$REPEATED"
+  $APPS/{trucks:Trucks,panini:Panini}_checks_test > "$REPEATED"
 cp "$REPEATED" "$UNIVERSE"
 printf '%s\n' //domains/a:a_test $APPS/trucks:own_checks_test >> "$UNIVERSE"
 resolved() {
@@ -311,10 +346,13 @@ resolved() {
       case $2 in
         "$SANITIZE_UNIVERSE_QUERY") cat "$UNIVERSE" ;;
         "$SANITIZE_REPEATED_QUERY") cat "$REPEATED" ;;
+        --query_file=*) query_uses "${2#--query_file=}" ;;
         *) return 1 ;;
       esac
     }
-    bazel_diff_impacted() { cp "$UNIVERSE" "$2"; }
+    bazel_diff_impacted() {
+      { cat "$UNIVERSE"; label_of "$(git diff --name-only "$1...HEAD" | tail -1)"; } > "$2"
+    }
     resolve_sanitize_targets "$BASE" "$SELECTED" > /dev/null
   ) && sort "$SELECTED"
 }
@@ -323,11 +361,16 @@ check "the checks every plug-in repeats are asked for by plugin.bzl's tag" \
   grep -q "$(sed -n 's/^_REPEATED = \["\(.*\)"\]$/\1/p' "$REPO/domains/media/libs/audio/plugin.bzl")" \
   <<<"$SANITIZE_REPEATED_QUERY"
 
-STOOD_IN=$({ grep -v 'trucks\|moono' "$REPEATED"; echo //domains/a:a_test; echo $APPS/trucks:own_checks_test; } | sort)
+STOOD_IN=$({ grep -v 'trucks\|panini' "$REPEATED"; echo //domains/a:a_test; echo $APPS/trucks:own_checks_test; } | sort)
 reset_to_base
 commit_change_to $SHARED 'shared changed'
 check "a shared change runs the stand-ins' checks and every other test" \
   test "$(resolved)" = "$STOOD_IN"
+
+reset_to_base
+commit_change_to $EQUALIZER 'equalizer changed'
+check "a shared change no stand-in uses runs the checks of the plug-in that does" \
+  test "$(resolved)" = "$({ echo "$STOOD_IN"; echo $APPS/panini:Panini_checks_test; } | sort)"
 
 reset_to_base
 commit_change_to domains/media/apps/trucks/synth.cc 'synth changed'
