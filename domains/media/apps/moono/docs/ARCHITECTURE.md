@@ -11,6 +11,7 @@ flowchart TB
     keys -->|"1 or 2 octaves down"| sub["Sub"]
     oscillator --> mix(("+"))
     sub -->|"Sub Level"| mix
+    noise["Noise"] -->|"Noise Level"| mix
     mix --> filter["Filter"]
     filter --> drive["Drive"]
     drive --> loudness["× Envelope 1<br/>× Level × velocity"]
@@ -28,6 +29,7 @@ flowchart TB
   routes -.->|Tune| keys
   routes -.->|"Pulse Width"| oscillator
   routes -.->|"Sub Level"| sub
+  routes -.->|"Noise Level"| noise
   routes -.->|"Cutoff, Resonance"| filter
   routes -.->|Level| loudness
   clamp --> out["Both sides"]
@@ -44,7 +46,7 @@ It is all in `Voice::Next`, in [`voice.cc`](../voice.cc), in the order it is dra
 - **The LFO never stops**, so a note comes in wherever it has got to. With Sync on it keeps the
   song's tempo, and while the song plays, `Follow` also sets its place as each block starts.
 - **A note from silence starts afresh**, and with Retrigger on, so does every other. The envelopes,
-  oscillators, filter and drive reset, and `snap_controls_` skips the smoothing. What Retrigger
+  oscillators, noise, filter and drive reset, and `snap_controls_` skips the smoothing. What Retrigger
   cuts off fades for 2 ms under the new note: `Fade`.
 - **The scene** gets the LFO's phase, for the moon. It works out the rest from the parameters, in
   [`space.h`](../../../libs/audio/ui/space.h).

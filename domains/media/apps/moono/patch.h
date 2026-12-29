@@ -26,6 +26,7 @@ struct Depths {
   float resonance = 0.0f;
   float level_db = 0.0f;
   float sub_level = 0.0f;
+  float noise_level = 0.0f;
 
   bool operator==(const Depths&) const = default;
 };
@@ -40,6 +41,7 @@ struct Patch {
   Wave sub_wave = Wave::kPulse;  // Always even.
   int sub_octave = 1;            // How many below the main oscillator.
   float sub_level = 0.0f;        // 0..1, as loud as the main oscillator.
+  float noise_level = 0.0f;      // 0..1, as loud as the main oscillator.
   float glide_s = 0.0f;
   bool glide_always = false;  // Between separate notes too.
   FilterType filter_type = FilterType::kLowPass;
@@ -78,6 +80,7 @@ inline constexpr char kDetune[] = "detune";
 inline constexpr char kSubShape[] = "sub_shape";
 inline constexpr char kSubOctave[] = "sub_octave";
 inline constexpr char kSubLevel[] = "sub_level";
+inline constexpr char kNoiseLevel[] = "noise_level";
 inline constexpr char kGlide[] = "glide";
 inline constexpr char kGlideMode[] = "glide_mode";
 inline constexpr char kFilterType[] = "filter_type";
@@ -108,7 +111,7 @@ inline constexpr Source kSecondEnvelope{"Envelope 2", &Patch::second_envelope, 2
 inline constexpr std::array kSources{kLfo, kEnvelope, kSecondEnvelope};
 
 using Route = audio::Route<Depths, kSources.size()>;
-inline constexpr std::array<Route, 6> kRoutes{{
+inline constexpr std::array<Route, 7> kRoutes{{
     {id::kTune,
      "Tune",
      &Depths::tune_semitones,
@@ -146,6 +149,13 @@ inline constexpr std::array<Route, 6> kRoutes{{
      {"lfo_sub_level", "envelope_sub_level", "envelope_2_sub_level"},
      {0.2f, 0.5f, 0.5f},
      2},
+    {id::kNoiseLevel,
+     "Noise Level",
+     &Depths::noise_level,
+     1.0f,
+     {"lfo_noise_level", "envelope_noise_level", "envelope_2_noise_level"},
+     {0.2f, 0.5f, 0.5f},
+     9},
 }};
 
 }  // namespace moono
