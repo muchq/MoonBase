@@ -91,9 +91,10 @@ TEST_F(SceneTest, TheJellySitsWhereTheSoundIsOnTheCurve) {
     const auto foot = juce::Point(scene.Jelly().getCentreX(), scene.Jelly().getBottom());
     EXPECT_LT(foot.getDistanceFrom(scene.At(db)), 2.0f) << db;
   }
-  // The curve is where the sound comes out, too.
+  // With no makeup, the curve is where the sound comes out.
   EXPECT_NEAR(scene.At(0.0f).y, scene.Height(-12.0f), 0.5f);
   EXPECT_NEAR(scene.At(-40.0f).y, scene.Height(-40.0f), 0.5f);
+  EXPECT_NEAR(scene.At(-18.0f).y, scene.Height(-18.5f), 0.1f) << "In the middle of the knee";
 }
 
 TEST_F(SceneTest, TheHarderItSqueezesTheFlatterTheJelly) {
@@ -134,6 +135,42 @@ TEST_F(SceneTest, TheLevelsAreOfWhatItHearsAndWhatComesOut) {
   EXPECT_GT(Filled(kIcing, 3), icing + 40);
 }
 
+// To set the line against, whatever else is there.
+TEST_F(SceneTest, WhatItHearsShowsOverTheIcingAndTheJam) {
+  const auto edge = [&](float db) {
+    const auto picture = Picture(scene);
+    int found = 0;
+    for (int y = -2; y <= 2; ++y)
+      found += picture.getPixelAt(juce::roundToInt(scene.History().getRight()) - 12,
+                                  juce::roundToInt(scene.Height(db)) + y) == kCustard;
+    return found;
+  };
+  Set("makeup", 24.0f);
+  Play(20, -30.0f);
+  EXPECT_GE(edge(-30.0f), 1) << "Under the jam";
+  Set("makeup", 0.0f);
+  Connect();
+  Set("sidechain", 1.0f);
+  Set("threshold", -40.0f);
+  Set("ratio", 20.0f);
+  Play(20, -10.0f, -10.0f);
+  EXPECT_GE(edge(-10.0f), 1) << "Under the icing";
+}
+
+// A host's block can last longer than a frame.
+TEST_F(SceneTest, AFrameWithNoBlockIsNotSilence) {
+  for (int i = 0; i < 10; ++i) {
+    Play(1, -10.0f);
+    scene.timerCallback();
+    scene.timerCallback();
+  }
+  EXPECT_GT(Filled(kJam, 1), 100);
+  EXPECT_GT(Filled(kJam, 2), 100);
+  EXPECT_GT(Filled(kJam, 3), 100);
+  for (int i = 0; i < 20; ++i) scene.timerCallback();
+  EXPECT_LT(Filled(kJam, 1), 8) << "Once the host has stopped";
+}
+
 TEST_F(SceneTest, IcingIsTheLastFiveSeconds) {
   Play(1, -100.0f);
   const int none = Filled(kIcing, 60);
@@ -166,8 +203,21 @@ TEST_F(SceneTest, DraggingTheEndOfTheCurveMovesTheRatioWithTheMouse) {
   EXPECT_EQ(Value("ratio"), 20.0f);
 }
 
+TEST_F(SceneTest, TheEndOfTheCurveStaysUnderTheMouseInAWideKnee) {
+  Set("knee", 24.0f);
+  for (float threshold : {-2.0f, 0.0f}) {
+    Set("threshold", threshold);
+    Set("ratio", 3.0f);
+    const auto bead = scene.Bead().getCentre();
+    const float up = scene.Height(-1.0f) - scene.Height(-0.5f);
+    Drag(bead, up);
+    EXPECT_NEAR(scene.Bead().getCentreY(), bead.y - up, 0.5f) << threshold;
+  }
+}
+
 // All ratios are alike there, so there is nowhere to drag it.
-TEST_F(SceneTest, WithTheThresholdAtTheTopTheRatioStays) {
+TEST_F(SceneTest, WithTheThresholdAtTheTopAndNoKneeTheRatioStays) {
+  Set("knee", 0.0f);
   Set("threshold", 0.0f);
   Drag(scene.Bead().getCentre(), -30.0f);
   EXPECT_NEAR(Value("ratio"), 3.0f, 0.01f);
@@ -195,8 +245,8 @@ TEST_F(SceneTest, TheHintSaysWhatTheMouseIsOver) {
 }
 
 TEST_F(SceneTest, EveryKnobOfTheCurveRedrawsIt) {
-  const auto before = Picture(scene);
   for (const char* id : {"threshold", "ratio", "knee"}) {
+    const auto before = Picture(scene);
     const auto repaints = std::make_shared<audio::testing::RepaintRecorder::Areas>();
     scene.setCachedComponentImage(
         new audio::testing::RepaintRecorder(scene.getLocalBounds(), repaints));
@@ -257,10 +307,13 @@ TEST(MeterTest, KeepsTheMostUntilItIsTaken) {
   meter.Add({.heard = 0.5f, .out = 0.1f, .reduction_db = 0.0f}, false);
   EXPECT_FALSE(meter.sidechain());
   const auto most = meter.Take();
-  EXPECT_EQ(most.heard, 0.5f);
-  EXPECT_EQ(most.out, 0.4f);
-  EXPECT_EQ(most.reduction_db, 1.0f);
-  EXPECT_EQ(meter.Take().heard, 0.0f);
+  ASSERT_TRUE(most.has_value());
+  EXPECT_EQ(most->heard, 0.5f);
+  EXPECT_EQ(most->out, 0.4f);
+  EXPECT_EQ(most->reduction_db, 1.0f);
+  EXPECT_FALSE(meter.Take().has_value());
+  meter.Add({}, false);
+  EXPECT_EQ(meter.Take().value().heard, 0.0f) << "Silence is something";
 }
 
 // For the README, and for looking at.

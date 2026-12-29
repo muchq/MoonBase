@@ -5,12 +5,14 @@
 
 #include <array>
 #include <atomic>
+#include <optional>
 
 #include "domains/media/apps/squish/parameters.h"
 #include "domains/media/libs/audio/dsp/compressor.h"
 #include "domains/media/libs/audio/dsp/most.h"
 #include "domains/media/libs/audio/ui/backdrop.h"
 #include "domains/media/libs/audio/ui/draggable.h"
+#include "domains/media/libs/audio/ui/reduction_tag.h"
 
 namespace squish {
 
@@ -18,13 +20,14 @@ namespace squish {
 class Meter {
  public:
   void Add(const audio::CompressorLevels& levels, bool sidechain);
-  audio::CompressorLevels Take();
+  // Nothing, if nothing was added.
+  std::optional<audio::CompressorLevels> Take();
   // Whether the host had a sidechain for it at last.
   bool sidechain() const { return sidechain_; }
 
  private:
   audio::Most heard_, out_, reduction_db_;
-  std::atomic<bool> sidechain_{false};
+  std::atomic<bool> added_{false}, sidechain_{false};
 };
 
 // The jelly's colours, for whatever stands beside it.
@@ -45,7 +48,7 @@ void DrawJelly(juce::Graphics& g, juce::Rectangle<float> area, const Mood& mood)
 void DrawGingham(juce::Graphics& g, juce::Rectangle<float> area, float check);
 
 // Levels over the last five seconds, and beside them, the curve that turns them down. Both
-// go by the scale at the right. Custard is what it listens to, jam is what comes out, and
+// go by the scale between them. Custard is what it listens to, jam is what comes out, and
 // icing drips from the top as far as it is turned down. The jelly on the curve is the sound
 // now, squashed by as much.
 //
@@ -69,7 +72,7 @@ class Scene final : public audio::Draggable, private juce::Timer {
   juce::Point<float> At(float in_db) const;
 
   // What the tag and the key under the levels say.
-  juce::String Reduction() const;
+  juce::String Reduction() const { return tag_.Text(); }
   juce::String Hears() const;
   static juce::Font Letters() { return audio::look::Type(); }
   juce::Rectangle<float> HearsArea() const;
@@ -90,6 +93,8 @@ class Scene final : public audio::Draggable, private juce::Timer {
   void DrawScale(juce::Graphics& g) const;
   void DrawLevel(juce::Graphics& g, float Frame::*level, juce::Colour colour) const;
   void DrawIcing(juce::Graphics& g) const;
+  void DrawHeard(juce::Graphics& g) const;
+  juce::Path Top(float Frame::*level) const;
   void DrawLine(juce::Graphics& g) const;
   void DrawCurve(juce::Graphics& g) const;
   void DrawTag(juce::Graphics& g) const;
@@ -101,9 +106,10 @@ class Scene final : public audio::Draggable, private juce::Timer {
   Handle &threshold_, &ratio_;
   juce::ParameterAttachment knee_, sidechain_;
 
-  Frame now_;              // As shown on the curve: up at once, and down slowly.
-  float worst_db_ = 0.0f;  // On the tag, for long enough to read.
-  int worst_for_ = 0;      // Frames left of that.
+  Frame now_;  // As shown on the curve: up at once, and down slowly.
+  audio::ReductionTag tag_;
+  audio::CompressorLevels last_;
+  int waited_ = 0;  // Frames since that was new.
   bool connected_ = false;
   int silent_for_;                     // Frames since it last heard anything.
   std::array<Frame, kFrames> past_{};  // The last one newest.

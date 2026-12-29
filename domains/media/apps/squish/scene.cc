@@ -4,6 +4,7 @@
 #include <cmath>
 #include <functional>
 #include <initializer_list>
+#include <limits>
 #include <tuple>
 
 #include "domains/media/libs/audio/ui/look.h"
@@ -16,6 +17,7 @@ using audio::look::kGrid;
 constexpr float kFloorDb = -54.0f;
 constexpr float kFramesPerSecond = 30.0f;
 constexpr float kFallDb = 24.0f / kFramesPerSecond;  // A frame.
+constexpr int kLongestBlock = 8;                     // Frames. 8192 samples take 6.
 constexpr int kSilence = 30;                         // Frames, before it says so.
 constexpr float kJelly = 6.0f * kGrid;               // Its height, left alone.
 constexpr float kDrip = 1.25f * kGrid;               // The icing's, with nothing turned down.
@@ -39,10 +41,13 @@ void Meter::Add(const audio::CompressorLevels& levels, bool sidechain) {
   out_.Add(levels.out);
   reduction_db_.Add(levels.reduction_db);
   sidechain_ = sidechain;
+  added_ = true;
 }
 
-audio::CompressorLevels Meter::Take() {
-  return {.heard = heard_.Take(), .out = out_.Take(), .reduction_db = reduction_db_.Take()};
+std::optional<audio::CompressorLevels> Meter::Take() {
+  if (!added_.exchange(false)) return std::nullopt;
+  return audio::CompressorLevels{
+      .heard = heard_.Take(), .out = out_.Take(), .reduction_db = reduction_db_.Take()};
 }
 
 Scene::Scene(juce::AudioProcessorValueTreeState& state, Meter& meter,
@@ -66,21 +71,23 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, Meter& meter,
 }
 
 void Scene::timerCallback() {
-  const audio::CompressorLevels levels = meter_.Take();
-  const Frame frame{ToDb(levels.heard), ToDb(levels.out), levels.reduction_db};
-  const auto still = std::tuple(now_, worst_db_, past_, Hears());
+  if (const auto levels = meter_.Take()) {
+    last_ = *levels;
+    waited_ = 0;
+  } else if (++waited_ > kLongestBlock) {
+    last_ = {};
+  }
+  const Frame frame{ToDb(last_.heard), ToDb(last_.out), last_.reduction_db};
+  const auto still = std::tuple(now_, Reduction(), past_, Hears());
   now_ = {std::max(frame.heard_db, now_.heard_db - kFallDb),
           std::max(frame.out_db, now_.out_db - kFallDb),
           std::max(frame.reduction_db, now_.reduction_db - kFallDb)};
-  if (frame.reduction_db >= worst_db_ || --worst_for_ <= 0) {
-    worst_db_ = frame.reduction_db;
-    worst_for_ = static_cast<int>(1.5f * kFramesPerSecond);
-  }
+  tag_.Add(frame.reduction_db);
   std::shift_left(past_.begin(), past_.end(), 1);
   past_.back() = frame;
   connected_ = meter_.sidechain();
-  silent_for_ = levels.heard > 1e-4f ? 0 : std::min(silent_for_ + 1, kSilence);
-  if (still != std::tuple(now_, worst_db_, past_, Hears())) repaint();
+  silent_for_ = last_.heard > 1e-4f ? 0 : std::min(silent_for_ + 1, kSilence);
+  if (still != std::tuple(now_, Reduction(), past_, Hears())) repaint();
 }
 
 float Scene::Height(float db) const {
@@ -120,21 +127,20 @@ juce::Rectangle<float> Scene::Jelly() const {
   return {At(in_db).x - width / 2.0f, foot - height, width, height};
 }
 
-// What comes in at 0 dB comes out at the threshold less a part in `ratio` of it.
+// The end of the curve is down by a part of what it would be if nothing more came out, and
+// the ratio sets which part.
 float Scene::Ratio(float start, float up) const {
-  const float threshold = threshold_.Value();
-  if (threshold > -0.1f) return start;
-  const float out = threshold * (1.0f - 1.0f / start) + up / Drop(1.0f);
-  return 1.0f / std::clamp(1.0f - out / threshold, 0.01f, 1.0f);
+  auto settings = reader_.Read();
+  settings.ratio = std::numeric_limits<float>::infinity();
+  const float most = audio::Compressor::ReductionAt(0.0f, settings);
+  if (most < 0.1f) return start;
+  const float part = 1.0f - 1.0f / start - up / Drop(1.0f) / most;
+  return 1.0f / std::clamp(1.0f - part, 0.01f, 1.0f);
 }
 
 audio::Draggable::Handle* Scene::Under(juce::Point<float> at) {
   if (Bead().expanded(0.75f * kGrid).contains(at)) return &ratio_;
   return Line().expanded(0.0f, 0.75f * kGrid).contains(at) ? &threshold_ : nullptr;
-}
-
-juce::String Scene::Reduction() const {
-  return (worst_db_ < 0.05f ? "0.0" : "-" + juce::String(worst_db_, 1)) + " dB";
 }
 
 juce::String Scene::Hears() const {
@@ -151,6 +157,7 @@ void Scene::paint(juce::Graphics& g) {
   DrawLevel(g, &Frame::heard_db, kCustard);
   DrawLevel(g, &Frame::out_db, kJam);
   DrawIcing(g);
+  DrawHeard(g);
   DrawLine(g);
   DrawKey(g);
   DrawCurve(g);
@@ -185,23 +192,36 @@ void Scene::DrawScale(juce::Graphics& g) const {
   }
 }
 
-void Scene::DrawLevel(juce::Graphics& g, float Frame::*level, juce::Colour colour) const {
+juce::Path Scene::Top(float Frame::*level) const {
   const auto area = History();
   const float each = area.getWidth() / static_cast<float>(past_.size());
   juce::Path top;
-  top.startNewSubPath(0.0f, Height(past_.front().*level));
+  top.startNewSubPath(0.0f, std::max(3.0f, Height(past_.front().*level)));
   for (size_t i = 0; i < past_.size(); ++i)
     top.lineTo((static_cast<float>(i) + 0.5f) * each, std::max(3.0f, Height(past_[i].*level)));
   top.lineTo(area.getRight(), std::max(3.0f, Height(past_.back().*level)));
-  juce::Path filled = top;
-  filled.lineTo(area.getRight(), area.getBottom());
-  filled.lineTo(0.0f, area.getBottom());
+  return top;
+}
+
+void Scene::DrawLevel(juce::Graphics& g, float Frame::*level, juce::Colour colour) const {
+  const auto area = History();
+  juce::Path filled = Top(level);
+  filled.lineTo(area.getBottomRight());
+  filled.lineTo(area.getBottomLeft());
   filled.closeSubPath();
   g.setColour(colour);
   g.fillPath(filled);
-  // A wet edge.
-  g.setColour(colour.brighter(0.5f));
-  g.strokePath(top, juce::PathStrokeType(1.5f));
+}
+
+// Over the icing and the jam, as the line is set against it.
+void Scene::DrawHeard(juce::Graphics& g) const {
+  const juce::Graphics::ScopedSaveState clip(g);
+  g.reduceClipRegion(History().toNearestInt());
+  const auto top = Top(&Frame::heard_db);
+  g.setColour(kPlum.withAlpha(0.6f));
+  g.strokePath(top, juce::PathStrokeType(4.5f, juce::PathStrokeType::curved));
+  g.setColour(kCustard);
+  g.strokePath(top, juce::PathStrokeType(2.5f, juce::PathStrokeType::curved));
 }
 
 void Scene::DrawIcing(juce::Graphics& g) const {
@@ -277,19 +297,9 @@ void Scene::DrawCurve(juce::Graphics& g) const {
 }
 
 void Scene::DrawTag(juce::Graphics& g) const {
-  const auto tag = juce::Rectangle<float>(13.0f * kGrid, 5.0f * kGrid)
+  const auto tag = juce::Rectangle<float>(13.0f * kGrid, audio::ReductionTag::kHeight)
                        .withPosition(Curve().getPosition().translated(kGrid, -2.0f * kGrid));
-  g.setColour(kCream);
-  g.fillRoundedRectangle(tag, 6.0f);
-  g.setColour(kPlum.withAlpha(0.35f));
-  g.drawRoundedRectangle(tag, 6.0f, 1.0f);
-  g.setColour(kPlum);
-  auto text = tag.reduced(0.0f, 4.0f);
-  g.setFont(Letters().withPointHeight(11.0f));
-  g.drawText("Gain reduction", text.removeFromTop(1.75f * kGrid), juce::Justification::centred,
-             false);
-  g.setFont(Letters());
-  g.drawText(Reduction(), text, juce::Justification::centred, false);
+  tag_.Draw(g, tag, kPlum, kCream);
 }
 
 juce::Rectangle<float> Scene::HearsArea() const {
