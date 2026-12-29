@@ -1,6 +1,6 @@
 #!/bin/bash
 # Prints, as a JSON array, the plug-ins whose BUILD.bazel declares a version
-# with no finished release, and the Mac app if its Info.plist does. One whose tag
+# with no finished release, and MuchQ Installer if its Info.plist does. One whose tag
 # is in the way is listed too, for its own release job to stop and say so. A
 # plug-in that declares no version is never released.
 set -euo pipefail

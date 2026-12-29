@@ -1,12 +1,13 @@
 #!/bin/bash
-# Plays a plug-in as Linux players download it, on the oldest distro its README
-# names, without Bazel. Needs Docker.
+# Plays a plug-in or an app as Linux players download it, on the oldest distro its
+# README names, without Bazel. Needs Docker.
 #
-#   try-linux-plugin FILE     <name>-<version>-linux-x86_64.tar.gz
+#   try-linux-plugin FILE     <name>-<version>[-app]-linux-x86_64.tar.gz
 #
-# Fails if it needs a newer glibc, or other libraries than its README says, if the
-# README's command doesn't install it, or if a host can't get sound out of it or
-# open its window.
+# Fails if it needs a newer glibc, or other libraries than its README says. A plug-in
+# also fails if the README's command doesn't install it, or if a host can't get sound out
+# of it or open its window, and an app if a key of the computer's doesn't play it or
+# it keeps no settings.
 set -euo pipefail
 
 [ $# = 1 ] || { sed -n '5s/^# *//p' "$0" >&2; exit 2; }
@@ -17,6 +18,69 @@ trap 'rm -rf "$WORK"' EXIT
 NAME=$(basename "$1")
 NAME=${NAME%%-*}
 cp "$1" "$WORK/"
+
+try() { # SCRIPT
+  docker run --rm --network host -e NAME="$NAME" -v "$WORK:/work:ro" ubuntu:22.04 bash "/work/$1"
+}
+
+cat > "$WORK/common" <<'COMMON'
+set -euo pipefail
+stop() { echo "::error::$NAME $1"; exit 1; }
+# Before anything is installed. A newer glibc is "not found" here too.
+needs_only() { # FILE LIBRARIES
+  local missing
+  missing=$(ldd "$1" 2>&1 | grep 'not found' || true)
+  [ "$(awk '{ print $1 }' <<<"$missing" | sort | paste -sd' ' -)" = "$2" ] ||
+    stop "needs something else than its README says: $missing"
+}
+install() { # PACKAGE...
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends "$@" > /dev/null
+}
+COMMON
+
+if [[ "$1" = *-app-linux-* ]]; then
+  # The far end of a sound card, which takes a second to play a second.
+  cat > "$WORK/card" <<'CARD'
+while [ "$(head -c 19200 | tee -a /tmp/sound | wc -c)" = 19200 ]; do sleep 0.05; done
+CARD
+  cat > "$WORK/play" <<'PLAY'
+"$HOME/$NAME" &
+app=$!
+window=$(timeout 30 xdotool search --sync --onlyvisible --name "^$NAME\$" | head -1)
+[ -n "$window" ] || stop "opens no window"
+xdotool windowfocus --sync "$window"
+sleep 2
+[ -s /tmp/sound ] || stop "doesn't open the sound card"
+heard() { [ "$(tr -d '\0' < /tmp/sound | head -c 1 | wc -c)" = 1 ]; }
+! heard || stop "makes a sound before a key is pressed"
+xdotool keydown a
+sleep 1
+xdotool keyup a
+sleep 1
+heard || stop "makes no sound for a key"
+for _ in {1..20}; do
+  [ -s "$HOME/.config/MuchQ/$NAME/App.settings" ] && break
+  sleep 1
+done
+[ -s "$HOME/.config/MuchQ/$NAME/App.settings" ] || stop "doesn't keep its settings"
+kill -0 "$app" || stop "didn't stay open"
+echo "$NAME plays"
+PLAY
+  cat > "$WORK/inside" <<'INSIDE'
+. /work/common
+tar -xzf "/work/$NAME"-*-app-linux-x86_64.tar.gz -C "$HOME"
+needs_only "$HOME/$NAME" "libasound.so.2 libfontconfig.so.1 libfreetype.so.6"
+install libasound2 libfontconfig1 libfreetype6 xauth xdotool xvfb
+echo 'pcm.!default { type file, slave.pcm null, file "| bash /work/card", format raw }' > "$HOME/.asoundrc"
+export -f stop
+timeout 120 xvfb-run -a -s "-screen 0 1600x1200x24" bash -euo pipefail /work/play
+INSIDE
+  try inside
+  exit
+fi
+
 awk '/^[*][*]On Linux:/ { linux = 1 } linux && /^```$/ { exit } on; linux && /^```sh$/ { on = 1 }' \
   "$REPO/domains/media/apps/${NAME,,}/README.md" > "$WORK/install"
 
@@ -43,8 +107,7 @@ sys.exit(not 0.01 < peak < 2)
 PYTHON
 
 cat > "$WORK/inside" <<'INSIDE'
-set -euo pipefail
-stop() { echo "::error::$NAME $1"; exit 1; }
+. /work/common
 
 # A bare image has no wget, which desktops do. This one gets the file being
 # tried, by the name the README gives the release's.
@@ -58,16 +121,10 @@ bash /work/install
 bundle=$HOME/.vst3/$NAME.vst3
 library=$bundle/Contents/x86_64-linux/$NAME.so
 [ -f "$library" ] || stop "isn't installed by its README's command"
-# Before anything else is installed. A newer glibc is "not found" here too.
-missing=$(ldd "$library" 2>&1 | grep 'not found' || true)
-[ "$(awk '{ print $1 }' <<<"$missing" | sort | paste -sd' ' -)" = "libfontconfig.so.1 libfreetype.so.6" ] ||
-  stop "needs something else than FreeType and Fontconfig: $missing"
+needs_only "$library" "libfontconfig.so.1 libfreetype.so.6"
 
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
 # The first two are the plug-in's, and the rest the hosts'.
-apt-get install -y -qq --no-install-recommends libfontconfig1 libfreetype6 \
-  libasound2 libatomic1 python3-pip xauth xvfb > /dev/null
+install libfontconfig1 libfreetype6 libasound2 libatomic1 python3-pip xauth xvfb
 pip3 install -q pedalboard==0.9.26
 timeout 60 python3 /work/play.py "$bundle" || stop "makes no sound, or too much"
 timeout 300 xvfb-run -a /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
@@ -77,4 +134,4 @@ timeout 300 xvfb-run -a /work/pluginval --strictness-level 5 --validate "$bundle
 echo "$NAME opens its window"
 INSIDE
 
-docker run --rm --network host -e NAME="$NAME" -v "$WORK:/work:ro" ubuntu:22.04 bash /work/inside
+try inside
