@@ -15,7 +15,8 @@ tagged like `moono-v1.0.0`. It signs, notarizes and checks a package for each, t
 a beta. A plug-in that declares no version is never released,
 and its builds say 0.0.1, so no release can.
 
-The same pull request renames `Unreleased` in the plug-in's `CHANGELOG.md` to that version.
+The same pull request points the download link in the plug-in's README at that version, and renames
+`Unreleased` in its `CHANGELOG.md` to it.
 Players read it under **About**, beside the version, and `<Name>_about_test` fails without it.
 Until that release is finished, add new items under its version too. A later commit may be what
 gets released, and its players would read `Unreleased`.
@@ -24,6 +25,9 @@ The package installs the VST3 and the Audio Unit in the player's own
 `~/Library/Audio/Plug-Ins`, which needs no password.
 
 ## If a release fails
+
+Each plug-in is released on its own, so one can fail while the others go out. Its README's download
+link is dead until it succeeds.
 
 The tag comes last, so a failed release leaves none. Fix the cause, then either:
 

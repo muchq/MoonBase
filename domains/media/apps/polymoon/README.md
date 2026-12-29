@@ -6,6 +6,12 @@ oscillators, and an envelope of its own for the filter or anything else.
 ![A chord on two oscillators in unison, with all three sources routed](docs/chord.png)
 ![About: click it to throw the moons out](docs/about.png)
 
+**On a Mac:** [download Polymoon 1.0.0](https://github.com/muchq/MoonBase/releases/tag/polymoon-v1.0.0)
+(the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
+Audio Unit for you alone, without a password. Restart your DAW to load it.
+
+To build it instead:
+
 ```sh
 bazel test //domains/media/apps/polymoon/...
 bazel build --remote_download_outputs=toplevel //domains/media/apps/polymoon:Polymoon_vst3    # Linux

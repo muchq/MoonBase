@@ -45,6 +45,7 @@ synth_plugin(
         "parameters.h",
     ],
     plugin_code = "Plym",
+    version = "1.0.0",
     deps = [
         ":synth",
         "//domains/media/libs/audio/plugin",
