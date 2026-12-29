@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <new>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -732,6 +733,13 @@ TEST_F(SheetTest, SaveTheirPictures) {
 
 TEST_F(EditorTest, EverythingSitsOnTheGrid) {
   const auto on_grid = [](int length) { return length % look::kGrid == 0; };
+  // A mark at the bottom of a dial, where its ring is open.
+  const auto in_the_gap = [](const juce::Component& mark, const juce::Component& dial) {
+    return dynamic_cast<const DepthDial*>(&mark) != nullptr &&
+           dynamic_cast<const look::Dial*>(&dial) != nullptr &&
+           mark.getBounds().getCentreX() == dial.getBounds().getCentreX() &&
+           mark.getBottom() == dial.getBottom() && mark.getHeight() == kDepth;
+  };
   EXPECT_TRUE(on_grid(editor->getWidth()) && on_grid(editor->getHeight()));
   ASSERT_FALSE(Descendants().empty());
   for (auto* component : Descendants()) {
@@ -744,6 +752,7 @@ TEST_F(EditorTest, EverythingSitsOnTheGrid) {
     EXPECT_TRUE(editor->getLocalBounds().contains(bounds)) << component->getComponentID();
     for (auto* sibling : component->getParentComponent()->getChildren())
       EXPECT_TRUE(sibling == component || !sibling->isVisible() || !component->isVisible() ||
+                  in_the_gap(*sibling, *component) || in_the_gap(*component, *sibling) ||
                   !sibling->getBounds().intersects(component->getBounds()))
           << component->getComponentID() << " overlaps " << sibling->getComponentID();
   }
@@ -766,6 +775,7 @@ TEST_F(EditorTest, ACardSpreadsItsSpareRoomEvenly) {
     for (auto* control : child->getChildren())
       if (dynamic_cast<Control*>(control) != nullptr)
         edges.insert(edges.end(), {control->getX(), control->getRight()});
+    if (edges.empty()) continue;  // Handles alone.
     edges.push_back(child->getWidth() - edges.front());
     std::vector<int> gaps;  // After each control, in cells.
     for (size_t i = 1; i < edges.size(); i += 2)
@@ -773,6 +783,34 @@ TEST_F(EditorTest, ACardSpreadsItsSpareRoomEvenly) {
     const auto [least, most] = std::ranges::minmax(gaps);
     EXPECT_GE(least, 0) << child->getBounds().toString();
     EXPECT_LE(most - least, 1) << child->getBounds().toString();
+  }
+}
+
+// Whatever can move a knob can be dragged there, and its mark is easy to hit.
+TEST_F(EditorTest, EverySourceHasAHandleAndAMarkOfItsOwn) {
+  std::set<juce::String> handles;
+  std::set<SourceView::Mark> shapes;
+  for (auto* component : Descendants())
+    if (const auto* handle = dynamic_cast<SourceHandle*>(component)) {
+      handles.insert(handle->source().name);
+      EXPECT_TRUE(shapes.insert(handle->source().mark).second) << handle->source().name;
+    }
+  for (auto* component : Descendants()) {
+    auto* const knob = dynamic_cast<Knob*>(component);
+    if (knob == nullptr || !knob->routable()) continue;
+    std::set<juce::String> marks;
+    juce::RectangleList<int> taken;
+    for (auto* child : knob->getChildren()) {
+      const auto* const mark = dynamic_cast<DepthDial*>(child);
+      if (mark == nullptr) continue;
+      marks.insert(mark->source().name);
+      const auto area = mark->getBounds();
+      EXPECT_GE(area.getWidth() * area.getHeight(), 16 * 24) << mark->getComponentID();
+      EXPECT_FALSE(taken.intersectsRectangle(area)) << mark->getComponentID();
+      EXPECT_EQ(knob->getComponentAt(area.getCentre()), mark) << mark->getComponentID();
+      taken.add(area);
+    }
+    EXPECT_EQ(marks, handles) << knob->id();
   }
 }
 

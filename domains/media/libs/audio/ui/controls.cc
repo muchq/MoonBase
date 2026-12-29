@@ -24,6 +24,10 @@ void DrawMark(juce::Graphics& g, const look::Theme& theme, const SourceView& sou
   } else if (source.mark == SourceView::Mark::kDiamond) {
     mark.addQuadrilateral(box.getCentreX(), box.getY(), box.getRight(), box.getCentreY(),
                           box.getCentreX(), box.getBottom(), box.getX(), box.getCentreY());
+  } else if (source.mark == SourceView::Mark::kStar) {
+    mark.addStar(centre, 5, 0.27f * kGrid, 0.62f * kGrid);
+  } else if (source.mark == SourceView::Mark::kSquare) {
+    mark.addRectangle(box.reduced(0.5f));
   } else {
     mark.addTriangle(box.getBottomLeft(), {box.getCentreX(), box.getY()}, box.getBottomRight());
   }
@@ -128,7 +132,7 @@ Knob::Knob(juce::AudioProcessorValueTreeState& state, const juce::String& id,
   slider_.addMouseListener(this, false);
   addAndMakeVisible(slider_);
   if (route_ != nullptr) {
-    jassert(sources.size() <= 3);
+    jassert(sources.size() <= 5);
     for (const auto& source : sources) {
       auto& dial = depths_.emplace_back(std::make_unique<DepthDial>(
           source, *route_, *state.getParameter(route_->ids[source.index])));
@@ -168,26 +172,38 @@ void Knob::SetUnused(const juce::String& why) {
 }
 
 void Knob::resized() {
-  auto body = Body();
-  if (!depths_.empty()) depths_[0]->setBounds(body.removeFromLeft(kDepth));
-  auto right = body.removeFromRight(kDepth);
-  if (depths_.size() == 3) depths_[1]->setBounds(right.removeFromTop(3 * kGrid));
-  if (depths_.size() >= 2) depths_.back()->setBounds(right);
   slider_.setBounds(Body().withSizeKeepingCentre(kKnob, kKnob));
+  // The first and fourth on the left, the second and third on the right, and the fifth in
+  // the gap at the bottom of the ring.
+  auto body = Body();
+  auto left = body.removeFromLeft(kDepth), right = body.removeFromRight(kDepth);
+  const size_t count = depths_.size();
+  if (count > 4)
+    depths_[4]->setBounds(
+        slider_.getBounds().removeFromBottom(kDepth).withSizeKeepingCentre(3 * kGrid, kDepth));
+  if (count > 3) depths_[3]->setBounds(left.removeFromTop(3 * kGrid));
+  if (count > 2) depths_[1]->setBounds(right.removeFromTop(3 * kGrid));
+  if (count > 1) depths_[count > 2 ? 2 : 1]->setBounds(right);
+  if (count > 0) depths_[0]->setBounds(left);
 }
 
 void Knob::paintOverChildren(juce::Graphics& g) {
   const look::Theme& theme = look::ThemeOf(*this);
   const auto dial = slider_.getBounds().toFloat();
   const auto travel = slider_.getRotaryParameters();
-  if (offered_) look::DrawArc(g, dial, 0, travel, 0.0f, 1.0f, *offered_);
+  if (offered_) look::DrawArc(g, dial, 0.0f, travel, 0.0f, 1.0f, *offered_);
+  // Three fit round the cap, and more get thinner to share the room.
+  const auto routed =
+      std::ranges::count_if(depths_, [](const auto& depth) { return depth->depth() != 0.0f; });
+  const float step = 3.0f * (look::kStroke + 1.0f) / static_cast<float>(std::max<long>(routed, 3));
+  float inset = 0.0f;
   for (const auto& depth : depths_) {
     if (depth->depth() == 0.0f) continue;
     const float a = depth->source().both_ways ? Position(-depth->depth()) : Position(0.0f);
     const float b = Position(depth->depth());
-    look::DrawArc(g, dial, static_cast<int>(depth->source().index) + 1, travel, std::min(a, b),
-                  std::max(a, b),
-                  unused_.isEmpty() ? depth->source().colour : theme.muted.withAlpha(kUnusedAlpha));
+    look::DrawArc(g, dial, inset += step, travel, std::min(a, b), std::max(a, b),
+                  unused_.isEmpty() ? depth->source().colour : theme.muted.withAlpha(kUnusedAlpha),
+                  true, step * look::kStroke / (look::kStroke + 1.0f));
   }
 }
 
@@ -224,6 +240,11 @@ SourceHandle::SourceHandle(const SourceView& source) : source_(source) {
   setComponentID(source.name + " source");
   setTitle(source.name);
   setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+  // Its mark, its name and as much room again.
+  const float width =
+      3.5f * kGrid + juce::GlyphArrangement::getStringWidth(juce::Font(look::Type()), source.name);
+  const int cells = static_cast<int>(std::ceil(width / kGrid));
+  setSize(std::max(kColumn, cells * kGrid), kTextRow);
 }
 
 void SourceHandle::paint(juce::Graphics& g) {
@@ -457,11 +478,7 @@ Section::Section(const juce::String& title, std::unique_ptr<SourceHandle> handle
   setSize(x + kPad, kSectionHeight);
   if (handle_ != nullptr) {
     addAndMakeVisible(*handle_);
-    // Its mark, its name and as much room again.
-    const float width =
-        3.5f * kGrid + juce::GlyphArrangement::getStringWidth(juce::Font(look::Type()), title_);
-    const int cells = static_cast<int>(std::ceil(width / kGrid));
-    handle_->setBounds(kPad, kPad, std::max(kColumn, cells * kGrid), kTextRow);
+    handle_->setTopLeftPosition(kPad, kPad);
   }
 }
 
@@ -469,6 +486,18 @@ void Section::AddKeys(std::vector<std::unique_ptr<Key>> keys) {
   keys_ = std::move(keys);
   for (auto& key : keys_) addAndMakeVisible(*key);
   resized();
+}
+
+void Section::AddHandles(std::vector<std::unique_ptr<SourceHandle>> handles) {
+  handles_ = std::move(handles);
+  int width = getWidth(), y = kPad + kTextRow + 2 * kGrid;
+  for (auto& handle : handles_) {
+    addAndMakeVisible(*handle);
+    handle->setTopLeftPosition(kPad, y);
+    y += handle->getHeight() + 2 * kGrid;
+    width = std::max(width, handle->getWidth() + 2 * kPad);
+  }
+  setSize(width, getHeight());
 }
 
 void Section::resized() {
