@@ -51,4 +51,8 @@ A percussion synth of noise and metal, for cymbals, claps, booms and rattles.
 A true-peak limiter for the end of a mix, in the same formats. The harder it works, the
 flatter its quokka.
 
+## [Squish](apps/squish/README.md)
+
+A compressor with a sidechain, in the same formats. It sets a jelly on its curve, and squashes it.
+
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).
