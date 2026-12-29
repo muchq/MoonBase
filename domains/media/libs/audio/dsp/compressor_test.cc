@@ -370,6 +370,30 @@ TEST(CompressorTest, AfterAResetItStartsAtTheNewSettings) {
   EXPECT_EQ(out, Compressed(in, after));
 }
 
+TEST(CompressorTest, AResetForgetsALowCutThatIsNowOff) {
+  const CompressorSettings before{.threshold_db = -40.0f, .low_cut_hz = 500.0f},
+      off{.threshold_db = -40.0f}, on{.threshold_db = -40.0f, .low_cut_hz = 80.0f};
+  const auto play = [&](Compressor& compressor) {
+    Sound first = Sine(128, 60.0f, 0.5f), then = Sine(4000, 60.0f, 0.5f);
+    Play(compressor, off, first);
+    Play(compressor, on, then);
+    return then;
+  };
+  Compressor used, fresh;
+  used.Prepare(kRate);
+  fresh.Prepare(kRate);
+  Sound sound = Noise(4000, 0.5f);
+  Play(used, before, sound);
+  used.Reset();
+  EXPECT_EQ(play(used), play(fresh));
+}
+
+TEST(CompressorTest, ASilentSidechainLeavesTheMakeup) {
+  const CompressorSettings settings{.threshold_db = -40.0f, .makeup_db = 6.0f, .external = true};
+  const Sound in = Sine(4000, 200.0f, 0.4f), silence(4000);
+  EXPECT_NEAR(Db(Peak(Compressed(in, settings, &silence)) / Peak(in)), 6.0f, 0.01f);
+}
+
 TEST(CompressorTest, ItIsTheSameInAnyBlocks) {
   const Sound in = Noise(4000, 0.5f), side = Noise(4000, 0.5f, 2);
   const Sound whole = Compressed(in, kDucks, &side);

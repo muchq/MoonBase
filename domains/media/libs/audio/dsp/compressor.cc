@@ -47,8 +47,6 @@ CompressorLevels Compressor::Process(const CompressorSettings& settings, float* 
   const float mix = settings.bypassed ? 0.0f : settings.mix;
   const float external = settings.external && side_left != nullptr ? 1.0f : 0.0f;
   const bool cuts = settings.low_cut_hz > 0.0f;
-  // While it fades out, it stays where it was.
-  const float cut_hz = cuts ? settings.low_cut_hz : cut_hz_.value();
   if (fresh_) {
     threshold_.Snap(settings.threshold_db);
     slope_.Snap(slope);
@@ -60,6 +58,8 @@ CompressorLevels Compressor::Process(const CompressorSettings& settings, float* 
     cut_hz_.Snap(settings.low_cut_hz);
     fresh_ = false;
   }
+  // While it fades out, it stays where it was.
+  const float cut_hz = cuts ? settings.low_cut_hz : cut_hz_.value();
   const double attack = Approach(settings.attack_s, 1.0f / std::numbers::e_v<float>, sample_rate_);
   const double release =
       Approach(settings.release_s, 1.0f / std::numbers::e_v<float>, sample_rate_);
