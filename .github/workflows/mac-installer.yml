@@ -70,9 +70,15 @@ jobs:
           }
           moono=~/Library/Audio/Plug-Ins/VST3/Moono.vst3
           open -n --env GITHUB_TOKEN="$GITHUB_TOKEN" "out/MuchQ Installer.app" --args -channel beta
-          press "What’s new in Moono 1.0.0"
+          # Whichever version is the newest now.
+          for _ in {1..30}; do
+            news=$(out/window | sed -n 's/^AXButton||\(What[^|]* new in Moono [^|]*\)|Hidden$/\1/p') && [ -n "$news" ] && break
+            sleep 1
+          done
+          press "${news:?Moono has no notes to open}"
           sleep 1
-          out/window | grep 'The first version: one voice'
+          out/window | grep -F "|$news|Shown"
+          out/window | grep '^AXStaticText|||• '
           for _ in 1 2; do
             press "Install Moono"
             press "Remove Moono"

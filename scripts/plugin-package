@@ -228,14 +228,15 @@ try_app() { # ZIP
   local app process
   ditto -x -k "$1" "$WORK/opened"
   app=$(echo "$WORK"/opened/*.app)
-  process=$(plist "$app" CFBundleExecutable)
+  # By path, since another copy may be open.
+  process="$WORK/opened/.*/$(plist "$app" CFBundleExecutable)"
   open -n "$app"
   sleep 5
-  pgrep -x "$process" || {
+  pgrep -f "$process" || {
     echo "::error::$(basename "$app") didn't stay open" >&2
     return 1
   }
-  pkill -x "$process"
+  pkill -f "$process"
 }
 
 try() { # PKG
