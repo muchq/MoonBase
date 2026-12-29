@@ -1,10 +1,10 @@
 #!/bin/bash
 # Writes the tests the sanitize matrix runs to <out-file>, one label per line:
-# the sanitizable tests bazel-diff finds impacted since <base-revision>, or all
-# of them when a config or toolchain change makes that set untrustworthy. An
-# empty file means the change reaches no sanitizable test. Used by the
-# sanitize job in .github/workflows/branch.yml once scripts/sanitize-needed
-# says it should run.
+# the sanitizable tests bazel-diff finds impacted since <base-revision>, less the
+# checks that a few plug-ins run for them all, or every test when a config or
+# toolchain change makes that set untrustworthy. An empty file means the change
+# reaches no sanitizable test. Used by the sanitize job in
+# .github/workflows/branch.yml once scripts/sanitize-needed says it should run.
 #
 # Hashing the base checks it out with --force: like diff-build, CI only.
 set -euo pipefail
@@ -28,4 +28,11 @@ fi
 UNIVERSE=/tmp/sanitize_universe.txt
 bazel query "$SANITIZE_UNIVERSE_QUERY" > "$UNIVERSE"
 select_sanitize_targets "$UNIVERSE" "$IMPACTED" "$OUT"
+if [ "$IMPACTED" != - ]; then
+  REPEATED=/tmp/sanitize_repeated.txt
+  CHANGED=/tmp/sanitize_changed.txt
+  bazel query "$SANITIZE_REPEATED_QUERY" > "$REPEATED"
+  git diff --name-only --no-renames "$BASE_REVISION...HEAD" > "$CHANGED"
+  drop_repeated_checks "$OUT" "$REPEATED" "$CHANGED"
+fi
 echo "--- [sanitize-targets] $(grep -c . "$OUT" || true) of $(grep -c . "$UNIVERSE") tests"

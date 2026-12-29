@@ -1,7 +1,8 @@
 #!/bin/bash
 # Pins which path changes force the sanitize matrix on, which of those widen
 # it to every sanitizable test instead of trusting bazel-diff, and how the
-# impacted set narrows the targets. No real workspace and no real bazel: a
+# impacted set narrows the targets, down to the checks every plug-in repeats.
+# No real workspace and no real bazel: a
 # throwaway repo with a base commit and a HEAD that touches one file, driven
 # through scripts/sanitize-needed and the functions in sanitize-needed-lib.sh.
 set -uo pipefail
@@ -242,6 +243,57 @@ check "an empty universe fails rather than passing vacuously" \
   fails_saying "universe is empty" select_sanitize_targets "$UNIVERSE" "$IMPACTED" "$SELECTED"
 check "an empty universe fails in full mode too" \
   fails_saying "universe is empty" select_sanitize_targets "$UNIVERSE" - "$SELECTED"
+
+echo "checks every plug-in repeats"
+
+APPS=//domains/media/apps
+EXAMPLE=//domains/media/libs/audio/example:Example
+REPEATED=$WORK/repeated.txt
+CHANGED=$WORK/changed.txt
+printf '%s\n' "$EXAMPLE"_{checks,randomize}_test $APPS/polymoon:Polymoon_{checks,randomize}_test \
+  $APPS/squish:Squish_checks_test $APPS/trucks:Trucks_{checks,randomize}_test \
+  $APPS/panini:Panini_checks_test > "$REPEATED"
+
+# kept <changed-file> <label...>: what is left of the labels when that file changes.
+kept() {
+  echo "$1" > "$CHANGED"
+  shift
+  printf '%s\n' "$@" > "$SELECTED"
+  drop_repeated_checks "$SELECTED" "$REPEATED" "$CHANGED" && cat "$SELECTED"
+}
+SHARED=domains/media/libs/audio/ui/controls.cc
+
+check "a shared change leaves the repeated checks to the stand-ins" \
+  test "$(kept $SHARED $(cat "$REPEATED"))" = "$(printf '%s\n' "$EXAMPLE"_{checks,randomize}_test \
+    $APPS/polymoon:Polymoon_{checks,randomize}_test $APPS/squish:Squish_checks_test)"
+
+check "a plug-in's own tests always stay" \
+  test "$(kept $SHARED "${EXAMPLE}_checks_test" $APPS/trucks:synth_test)" \
+  = "$(printf '%s\n' "${EXAMPLE}_checks_test" $APPS/trucks:synth_test)"
+
+TRUCKS=$(printf '%s\n' "${EXAMPLE}_checks_test" $APPS/trucks:Trucks_checks_test)
+for own in parameters.cc BUILD.bazel docs/poster.json; do
+  check "a plug-in whose own $own changed keeps its checks" \
+    test "$(kept domains/media/apps/trucks/$own $TRUCKS)" = "$TRUCKS"
+done
+check "a package that only starts with the plug-in's name is not its own" \
+  test "$(kept domains/media/apps/trucks_two/a.cc $TRUCKS)" = "${EXAMPLE}_checks_test"
+
+check "a change that reaches no stand-in keeps every check" \
+  test "$(kept domains/media/libs/audio/dsp/equalizer.cc $APPS/panini:Panini_checks_test)" \
+  = "$APPS/panini:Panini_checks_test"
+check "a stand-in's other check does not stand in" \
+  test "$(kept $SHARED "${EXAMPLE}_checks_test" $APPS/trucks:Trucks_randomize_test)" \
+  = "$(printf '%s\n' "${EXAMPLE}_checks_test" $APPS/trucks:Trucks_randomize_test)"
+echo $APPS/new_synth:Newer_checks_test >> "$REPEATED"
+check "a plug-in in a package with an underscore is stood in for" \
+  test "$(kept $SHARED "${EXAMPLE}_checks_test" $APPS/new_synth:Newer_checks_test)" \
+  = "${EXAMPLE}_checks_test"
+check "nothing selected stays nothing" test "$(kept $SHARED && echo ran)" = ran
+
+sed -i.bak '/Squish/d' "$REPEATED"
+check "a stand-in that no longer has the checks fails" \
+  fails_saying "squish" drop_repeated_checks "$SELECTED" "$REPEATED" "$CHANGED"
 
 echo "base revision resolution"
 

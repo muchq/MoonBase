@@ -98,3 +98,50 @@ select_sanitize_targets() { # select_sanitize_targets <universe> <impacted|-> <o
     { grep -Fx -f <(printf '%s\n' "$labels") "$impacted" || [ $? -eq 1 ]; } | sort -u > "$out"
   fi
 }
+
+# The checks that libs/audio/plugin.bzl gives every plug-in, tagged there.
+SANITIZE_REPEATED_QUERY='attr(tags, "\bevery-plugin\b", kind(cc_test, //domains/media/...))'
+
+# Whose repeated checks run for all the others when only shared code changes: the
+# smallest plug-in, a synth and an effect, which between them wear the space
+# pictures, play chords and take a sidechain.
+SANITIZE_STAND_INS=(
+  domains/media/libs/audio/example
+  domains/media/apps/polymoon
+  domains/media/apps/squish
+)
+
+# Drops from <selected>, in place, each check in <repeated> that a stand-in is
+# running too, unless a file in <changed> is in its plug-in's own package. A
+# change that reaches no stand-in, such as to DSP only one plug-in uses, drops
+# nothing. Fails when a stand-in has none of the checks: a rename would
+# otherwise bring them all back unnoticed.
+drop_repeated_checks() { # drop_repeated_checks <selected> <repeated> <changed>
+  local selected=$1 repeated=$2 changed=$3 stand_in
+  for stand_in in "${SANITIZE_STAND_INS[@]}"; do
+    if ! grep -q "^//$stand_in:" "$repeated"; then
+      echo "ERROR: $stand_in has none of the checks every plug-in repeats" >&2
+      return 1
+    fi
+  done
+  awk -v stand_ins="${SANITIZE_STAND_INS[*]}" '
+    function package(label) { sub(/^\/\//, "", label); sub(/:.*/, "", label); return label }
+    function check(label) { sub(/^.*:[^_]*/, "", label); return label }
+    BEGIN { n = split(stand_ins, each, " "); for (i = 1; i <= n; i++) is_stand_in[each[i]] = 1 }
+    FILENAME == ARGV[1] { repeated[$0] = 1; next }
+    FILENAME == ARGV[2] { path = $0; while (sub(/\/[^\/]*$/, "", path)) own[path] = 1; next }
+    /./ {
+      label[++count] = $0
+      if ($0 in repeated && package($0) in is_stand_in) stood_in[check($0)] = 1
+    }
+    END {
+      for (i = 1; i <= count; i++) {
+        l = label[i]
+        if (l in repeated && !(package(l) in is_stand_in) && !(package(l) in own) &&
+            check(l) in stood_in) continue
+        print l
+      }
+    }
+  ' "$repeated" "$changed" "$selected" > "$selected.kept"
+  mv "$selected.kept" "$selected"
+}
