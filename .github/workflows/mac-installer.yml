@@ -28,11 +28,13 @@ jobs:
         working-directory: domains/media/apps/installer_mac
       - run: domains/media/apps/installer_mac/build-app out
       - run: codesign --verify --strict "out/MuchQ Installer.app"
+      - run: |
+          mkdir screenshots
+          sips -s format png "out/MuchQ Installer.app/Contents/Resources/AppIcon.icns" --out screenshots/Icon.png
       # What a player sees on each channel, from the real list. GitHub limits
       # requests by address, which these runners share, so a refusal passes too.
       - name: Open the app
         run: |
-          mkdir screenshots
           swiftc domains/media/apps/installer_mac/window-text.swift -o out/window-text
           for channel in Stable Beta; do
             open -n "out/MuchQ Installer.app" --args -channel "$(tr '[:upper:]' '[:lower:]' <<<"$channel")"

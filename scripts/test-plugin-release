@@ -128,10 +128,10 @@ rm -r "$WORK/tree/domains/media/apps/installer_mac"
 unlinked() { # released plug-ins whose README doesn't link to the version declared
   local declared tag
   declared=$(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST") || echo "unreadable"
-  while read -r name tag; do
-    grep -qF "[download $name ${tag##*-v}](https://github.com/muchq/MoonBase/releases/tag/$tag)" \
+  while read -r tag name; do
+    grep -qiF "[download $name ${tag##*-v}](https://github.com/muchq/MoonBase/releases/tag/$tag)" \
       "$REPO/domains/media/apps/${tag%-v*}/README.md" || echo "$tag"
-  done < <(jq -r '.[] | "\(.name) \(.tag)"' <<<"$declared")
+  done < <(jq -r '.[] | "\(.tag) \(.name)"' <<<"$declared")
 }
 git init -q "$WORK/real"
 git init -q --bare "$WORK/untagged"
@@ -237,9 +237,9 @@ check "saying what changed" grep -qx -- '- The first version.' "$WORK/said"
 check "and how to install an app" grep -q 'Applications folder' "$WORK/said"
 check "not a plug-in" bash -c '! grep -q "Audio Unit" "$1"' _ "$WORK/said"
 unnoted() { # released plug-ins with no release notes
-  while read -r name tag; do
+  while read -r tag name; do
     (cd "$REPO" && "$PUBLISH" notes "$name" "$tag" | grep -q '^- ') || echo "$tag"
-  done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" | jq -r '.[] | "\(.name) \(.tag)"')
+  done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" | jq -r '.[] | "\(.tag) \(.name)"')
 }
 UNNOTED=$(unnoted 2>/dev/null | paste -sd' ' -)
 check "every plug-in here has notes: $UNNOTED" [ -z "$UNNOTED" ]
