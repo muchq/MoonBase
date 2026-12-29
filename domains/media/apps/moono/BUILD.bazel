@@ -43,7 +43,7 @@ synth_plugin(
         "parameters.h",
     ],
     plugin_code = "Moon",
-    version = "1.0.0",
+    version = "1.0.1",
     deps = [
         ":voice",
         "//domains/media/libs/audio/dsp",

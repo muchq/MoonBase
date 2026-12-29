@@ -1,4 +1,4 @@
-# Releasing a plug-in for Mac
+# Releasing a plug-in
 
 A plug-in is released by the `version` in its `BUILD.bazel`:
 
@@ -15,7 +15,10 @@ tagged like `moono-v1.0.0`. It signs, notarizes and checks a package for each, t
 a beta. A plug-in that declares no version is never released,
 and its builds say 0.0.1, so no release can.
 
-The same pull request points the download link in the plug-in's README at that version, and renames
+Each release has a package for Mac and a `.tar.gz` for Linux, and isn't finished without both, so
+one that fails holds back the other. They share a version, and a promotion covers both.
+
+The same pull request points the download link and the Linux command in the plug-in's README at that version, and renames
 `Unreleased` in its `CHANGELOG.md` to it.
 Players read it under **About**, beside the version, and on the release itself.
 `<Name>_about_test` fails without it.
@@ -28,7 +31,8 @@ Later versions need new ones only if the poster changes. Players see them from t
 MuchQ Installer, so raise its version too if that matters now.
 
 The package installs the VST3 and the Audio Unit in the player's own
-`~/Library/Audio/Plug-Ins`, which needs no password.
+`~/Library/Audio/Plug-Ins`, which needs no password. The Linux file holds the VST3, for the player to
+unpack into `~/.vst3`. Nothing in it is signed.
 
 ## The Mac app
 
@@ -199,6 +203,10 @@ revoked](https://developer.apple.com/support/certificates/).
   install to is the player's own plug-in folder. The package is
   then installed on the runner, and `auval` has to pass. The Mac app has to be notarized,
   stapled and validly signed, and then open.
+- `scripts/try-linux-plugin` runs each README's command on a bare Ubuntu 22.04, the oldest distro
+  they name. It fails if a plug-in needs a newer glibc or a library its README doesn't list, or if
+  one host gets no sound from it or another can't open its window. Our builds need glibc 2.27, so
+  older distros may work, but nothing checks that.
 - A pull request that touches packaging or a plug-in's `BUILD.bazel` rehearses all of them on a
   Mac without certificates. It shows that `verify` refuses unsigned and ad-hoc signed builds, then
   installs each one and runs `auval`. A change to the Mac app's version or `build-app` does the same,
@@ -211,4 +219,11 @@ To try a package from your own build:
 bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_macos
 scripts/plugin-package build bazel-bin/domains/media/apps/moono/Moono_macos /tmp/out
 scripts/plugin-package try /tmp/out/Moono-*.pkg
+```
+
+Or on Linux, with Docker:
+
+```sh
+bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_linux
+scripts/try-linux-plugin bazel-bin/domains/media/apps/moono/Moono-*-linux-x86_64.tar.gz
 ```

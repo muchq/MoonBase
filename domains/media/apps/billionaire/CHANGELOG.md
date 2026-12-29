@@ -1,5 +1,9 @@
 # Billionaire
 
+## 1.0.1
+
+- A download for Linux. The Mac version is unchanged.
+
 ## 1.0.0
 
 - The first version: four operators that modulate each other, then a filter and distortion.

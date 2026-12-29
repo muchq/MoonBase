@@ -6,12 +6,22 @@ each other, a filter and distortion after them, and eight notes at once.
 ![A note on two stacks through the filter, with both LFOs routed](docs/playing.png)
 ![About: click it for other ratios](docs/about.png)
 
-**On a Mac:** [download Billionaire 1.0.0](https://github.com/muchq/MoonBase/releases/tag/billionaire-v1.0.0)
+**On a Mac:** [download Billionaire 1.0.1](https://github.com/muchq/MoonBase/releases/tag/billionaire-v1.0.1)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
 To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
 `VST3/Billionaire.vst3` and `Components/Billionaire.component`, then restart your DAW. Your presets stay.
+
+**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Billionaire 1.0.1, or updates
+it. Rescan in your DAW to load it.
+
+```sh
+mkdir -p ~/.vst3 && curl -fL https://github.com/muchq/MoonBase/releases/download/billionaire-v1.0.1/Billionaire-1.0.1-linux-x86_64.tar.gz | tar -xzC ~/.vst3
+```
+
+It needs X11 or XWayland, FreeType and Fontconfig, which desktops already have. To remove it,
+delete `~/.vst3/Billionaire.vst3`. Your presets stay.
 
 To build it instead:
 

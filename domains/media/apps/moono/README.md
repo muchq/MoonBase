@@ -11,12 +11,22 @@ checked in Ableton Live yet; its predecessor, Monosynth, passed. Built on JUCE 9
 ![The filter type menu, open](docs/filter_type.png)
 ![About: click the moon to pluck its ring](docs/about.png)
 
-**On a Mac:** [download Moono 1.0.0](https://github.com/muchq/MoonBase/releases/tag/moono-v1.0.0)
+**On a Mac:** [download Moono 1.0.1](https://github.com/muchq/MoonBase/releases/tag/moono-v1.0.1)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
 To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
 `VST3/Moono.vst3` and `Components/Moono.component`, then restart your DAW. Your presets stay.
+
+**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Moono 1.0.1, or updates
+it. Rescan in your DAW to load it.
+
+```sh
+mkdir -p ~/.vst3 && curl -fL https://github.com/muchq/MoonBase/releases/download/moono-v1.0.1/Moono-1.0.1-linux-x86_64.tar.gz | tar -xzC ~/.vst3
+```
+
+It needs X11 or XWayland, FreeType and Fontconfig, which desktops already have. To remove it,
+delete `~/.vst3/Moono.vst3`. Your presets stay.
 
 To build it instead:
 

@@ -68,5 +68,5 @@ JUCE's come from `rules_juce`.
 
 ## Releasing
 
-[Releasing a plug-in](docs/RELEASE.md) covers the Mac installer, and the certificates and
+[Releasing a plug-in](docs/RELEASE.md) covers the Mac and Linux downloads, and the certificates and
 secrets it needs.

@@ -2,6 +2,7 @@
 
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_juce//juce:defs.bzl", "juce_binary_data", "juce_plugin")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load(":macos.bzl", "macos_bundles")
 
 _UI = "//domains/media/libs/audio/ui:"
@@ -14,7 +15,8 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
     with a version, a docs/poster.jpg and docs/poster.json: see docs/RELEASE.md.
 
     Makes `<name>_vst3` for this machine, `<name>_macos` with both macOS bundles
-    from any host, `<name>_processor` for the plug-in's own tests, and tests named
+    from any host, with a version `<name>_linux` as Linux players download it,
+    `<name>_processor` for the plug-in's own tests, and tests named
     `<name>_*_test`.
 
     Args:
@@ -156,6 +158,18 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
     )
 
     if released:
+        pkg_tar(
+            name = name + "_linux",
+            srcs = [":%s_vst3" % name],
+            extension = "tar.gz",
+            mode = "0644",
+            package_file_name = "%s-%s-linux-x86_64.tar.gz" % (name, version),
+            target_compatible_with = [
+                "@platforms//cpu:x86_64",
+                "@platforms//os:linux",
+            ],
+        )
+
         cc_test(
             name = name + "_poster_test",
             size = "small",

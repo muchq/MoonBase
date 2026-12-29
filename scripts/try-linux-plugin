@@ -1,0 +1,81 @@
+#!/bin/bash
+# Plays plug-ins as Linux players download them, on the oldest distro their
+# READMEs name, without Bazel. Needs Docker.
+#
+#   try-linux-plugin FILE...     each <name>-<version>-linux-x86_64.tar.gz
+#
+# Fails if one needs a newer glibc or a library its README doesn't list, if its
+# README's command doesn't install it, or if a host can't get sound out of it or
+# open its window.
+set -euo pipefail
+
+[ $# -gt 0 ] || { sed -n '5s/^# *//p' "$0" >&2; exit 2; }
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+mkdir "$WORK/files" "$WORK/readmes"
+for file in "$@"; do
+  name=$(basename "$file")
+  name=${name%%-*}
+  cp "$file" "$WORK/files/"
+  cp "$REPO/domains/media/apps/${name,,}/README.md" "$WORK/readmes/$name.md"
+done
+
+curl -fsSL --retry 3 -o "$WORK/pluginval.zip" \
+  https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
+echo "c01c49d8063965c4c2dea8324468336768f5c9139e0b1caebde14c2400b55352  $WORK/pluginval.zip" | sha256sum -c -
+unzip -q "$WORK/pluginval.zip" -d "$WORK"
+
+cat > "$WORK/play.py" <<'PYTHON'
+import sys
+
+import numpy
+from pedalboard import load_plugin
+
+plugin = load_plugin(sys.argv[1])
+if plugin.is_instrument:
+    sound = plugin([([0x90, 48, 100], 0.0), ([0x80, 48, 0], 0.5)], duration=1, sample_rate=48000)
+else:
+    tone = 0.5 * numpy.sin(2 * numpy.pi * 220 * numpy.arange(48000) / 48000)
+    sound = plugin(numpy.float32([tone, tone]), 48000)
+peak = float(abs(sound).max())
+print(f"{plugin.name} {plugin.version} peaks at {peak:.2f}")
+sys.exit(not 0.01 < peak < 2)
+PYTHON
+
+cat > "$WORK/inside" <<'INSIDE'
+set -euo pipefail
+# The README's command, with the file from here in place of the release's.
+curl() { cat "/work/files/$(basename "${!#}")"; }
+for readme in /work/readmes/*; do
+  name=$(basename "$readme" .md)
+  eval "$(grep '^mkdir -p ~/.vst3 && curl ' "$readme")"
+  library=$HOME/.vst3/$name.vst3/Contents/x86_64-linux/$name.so
+  # Before anything else is installed. A newer glibc is "not found" here too.
+  missing=$(ldd "$library" 2>&1 | grep 'not found' | awk '{ print $1 }' | sort | paste -sd' ' -)
+  [ "$missing" = "libfontconfig.so.1 libfreetype.so.6" ] || {
+    echo "::error::$name needs more than its README says: $(ldd "$library" 2>&1 | grep 'not found')"
+    exit 1
+  }
+  echo "$name is installed, and needs what its README says"
+done
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+# The first two are the plug-ins', and the rest the hosts'.
+apt-get install -y -qq --no-install-recommends libfontconfig1 libfreetype6 \
+  libasound2 libatomic1 python3-pip xauth xvfb > /dev/null 2>&1
+pip3 install -q --no-warn-script-location pedalboard==0.9.26
+for bundle in "$HOME"/.vst3/*.vst3; do
+  python3 /work/play.py "$bundle"
+  xvfb-run -a timeout 120 /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
+    cat /tmp/log
+    echo "::error::pluginval refused $(basename "$bundle")"
+    exit 1
+  }
+  echo "$(basename "$bundle") opens its window"
+done
+INSIDE
+
+docker run --rm --network host -v "$WORK:/work:ro" ubuntu:22.04 bash /work/inside
