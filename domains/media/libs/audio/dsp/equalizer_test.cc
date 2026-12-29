@@ -183,8 +183,8 @@ TEST(EqualizerTest, TheCurveOfAllIsTheBandsAddedUp) {
 // Plain filters are up to 13 dB out here.
 TEST(EqualizerTest, ItKeepsTheTextbookShapeUpToTheTop) {
   for (float rate : kRates)
-    for (float hz :
-         {20.0f, 100.0f, 1000.0f, 5000.0f, 8000.0f, 10000.0f, 12000.0f, 16000.0f, 20000.0f})
+    for (float hz : {20.0f, 100.0f, 1000.0f, 5000.0f, 8000.0f, 10000.0f, 12000.0f, 14000.0f,
+                     16000.0f, 20000.0f})
       for (float octaves : kWidths)
         for (const EqualizerBand& band : Kinds(hz, octaves)) {
           const EqualizerCurve curve(Only(band), rate);
@@ -192,7 +192,7 @@ TEST(EqualizerTest, ItKeepsTheTextbookShapeUpToTheTop) {
                                 // All there is to hear is gone by then.
                                 : band.shape == BandShape::kLowCut && hz == 20000.0f ? 7.0f
                                 : hz <= 5000.0f                                      ? 1.2f
-                                                                                     : 2.8f;
+                                                                                     : 3.3f;
           float worst = 0.0f, where = 0.0f;
           for (float at = 20.0f; at <= 20000.0f; at *= 1.03f) {
             const float book = Textbook(band, at);

@@ -51,4 +51,9 @@ A percussion synth of noise and metal, for cymbals, claps, booms and rattles.
 A true-peak limiter for the end of a mix, in the same formats. The harder it works, the
 flatter its quokka.
 
+## [Galah](apps/galah/README.md)
+
+A four-band equalizer, in the same formats. The curve is a wire, and each band is a bird
+on it to drag.
+
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).

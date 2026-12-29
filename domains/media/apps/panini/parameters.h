@@ -1,0 +1,72 @@
+#ifndef DOMAINS_MEDIA_APPS_GALAH_PARAMETERS_H
+#define DOMAINS_MEDIA_APPS_GALAH_PARAMETERS_H
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <array>
+#include <vector>
+
+#include "domains/media/libs/audio/dsp/equalizer.h"
+#include "domains/media/libs/audio/presets/presets.h"
+
+namespace galah {
+
+// Never change one: projects and presets are saved by them.
+struct BandIds {
+  const char* name;   // What the player reads.
+  const char* shape;  // Null for one that is always a bell.
+  const char* freq;
+  const char* gain;
+  const char* width;
+  const char* on;
+};
+inline constexpr std::array<BandIds, audio::EqualizerSettings::kBands> kBands{{
+    {"Low", "low_shape", "low_freq", "low_gain", "low_width", "low_on"},
+    {"Low Mid", nullptr, "low_mid_freq", "low_mid_gain", "low_mid_width", "low_mid_on"},
+    {"High Mid", nullptr, "high_mid_freq", "high_mid_gain", "high_mid_width", "high_mid_on"},
+    {"High", "high_shape", "high_freq", "high_gain", "high_width", "high_on"},
+}};
+inline constexpr char kOutput[] = "output";
+
+// What an outer band can be, in the order of its choices.
+struct Kind {
+  const char* name;
+  audio::BandShape low, high;
+  audio::FilterSlope slope = audio::FilterSlope::k12;
+};
+inline constexpr std::array kKinds{
+    Kind{"Bell", audio::BandShape::kBell, audio::BandShape::kBell},
+    Kind{"Shelf", audio::BandShape::kLowShelf, audio::BandShape::kHighShelf},
+    Kind{"Cut 12", audio::BandShape::kLowCut, audio::BandShape::kHighCut, audio::FilterSlope::k12},
+    Kind{"Cut 24", audio::BandShape::kLowCut, audio::BandShape::kHighCut, audio::FilterSlope::k24},
+    Kind{"Cut 48", audio::BandShape::kLowCut, audio::BandShape::kHighCut, audio::FilterSlope::k48},
+};
+inline constexpr bool IsCut(audio::BandShape shape) {
+  return shape == audio::BandShape::kLowCut || shape == audio::BandShape::kHighCut;
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
+const std::vector<audio::FactorySound>& FactorySounds();
+
+// Reads them. Looking one up is slow, so it does that once.
+class SettingsReader {
+ public:
+  explicit SettingsReader(const juce::AudioProcessorValueTreeState& state);
+  // Safe on any thread: it takes no lock and allocates nothing.
+  audio::EqualizerSettings Read() const;
+
+ private:
+  // Not the values that the state keeps, which are a step behind while it tells its
+  // listeners about a change.
+  struct Band {
+    const juce::AudioParameterChoice* shape;
+    const juce::AudioParameterFloat &freq, &gain, &width;
+    const juce::AudioParameterChoice& on;
+  };
+  std::vector<Band> bands_;
+  const juce::AudioParameterFloat& output_;
+};
+
+}  // namespace galah
+
+#endif
