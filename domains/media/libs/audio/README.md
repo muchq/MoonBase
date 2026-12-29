@@ -3,14 +3,15 @@
 What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.md),
 [Billionaire](../../apps/billionaire/README.md), [Moonquake](../../apps/moonquake/README.md),
 [Trucks](../../apps/trucks/README.md), [Quokka](../../apps/quokka/README.md),
-[Squish](../../apps/squish/README.md) and [Panini](../../apps/panini/README.md) share.
+[Squish](../../apps/squish/README.md), [Panini](../../apps/panini/README.md) and
+[Toasty](../../apps/toasty/README.md) share.
 [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
 - **`dsp`**: oscillator, unison, a clean filter, a saturating one and moving notches,
-  drive, distortion, a compressor with a sidechain, a true-peak limiter, a four-band
-  equalizer, envelope, LFO, smoothing, panning, the stack of held keys, and which voice plays
-  each note of a chord. No allocation and no locks, so all of it can run on the audio thread.
-  The spectrum listens there and is worked out on the editor's.
+  drive, distortion, an oversampled overdrive of four shapes, a compressor with a sidechain, a
+  true-peak limiter, a four-band equalizer, envelope, LFO, smoothing, panning, the stack of held
+  keys, and which voice plays each note of a chord. No allocation and no locks, so all of it can
+  run on the audio thread. The spectrum listens there and is worked out on the editor's.
 - **`routing`**: what can move what, and how the depths add up. Each synth supplies
   its own tables of sources and controls. The depths are shared by every voice, and
   a voice brings the levels of its own sources.
@@ -52,11 +53,11 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
 
 ## Making an effect
 
-[Quokka](../../apps/quokka/README.md), [Squish](../../apps/squish/README.md) and
-[Panini](../../apps/panini/README.md) are three. Each has the same parts but the third, derives
-its processor from `Effect`, and is built by `effect_plugin` from `effect.bzl`. Its checks ask
-that a bypass is as late as the host is told, and that no input, however broken, leaves
-anything infinite.
+[Quokka](../../apps/quokka/README.md), [Squish](../../apps/squish/README.md),
+[Panini](../../apps/panini/README.md) and [Toasty](../../apps/toasty/README.md) are four. Each has
+the same parts but the third, derives its processor from `Effect`, and is built by `effect_plugin`
+from `effect.bzl`. Its checks ask that a bypass is as late as the host is told, and that no input,
+however broken, leaves anything infinite.
 
 An `Effect` that asks for `Sidechain::kOptional` has a second input. Its sides are null in a
 `Block` when the host leaves it off. Most hosts send silence instead.
