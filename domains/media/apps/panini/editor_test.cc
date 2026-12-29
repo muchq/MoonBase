@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <cstdlib>
@@ -13,6 +14,8 @@
 #include <utility>
 #include <vector>
 
+#include "domains/media/apps/panini/colours.h"
+#include "domains/media/apps/panini/poster.h"
 #include "domains/media/apps/panini/scene.h"
 #include "domains/media/libs/audio/ui/brand.h"
 #include "domains/media/libs/audio/ui/controls.h"
@@ -83,6 +86,21 @@ class SceneTest : public audio::testing::EditorTest {
     AsMouse().mouseWheelMove(Mouse(scene, at), {0.0f, up, false, true, false});
   }
   juce::Component& AsMouse() { return scene; }
+  // How far apart two are, in the channel where they are furthest.
+  static float Apart(juce::Colour a, juce::Colour b) {
+    return std::max({std::abs(a.getFloatRed() - b.getFloatRed()),
+                     std::abs(a.getFloatGreen() - b.getFloatGreen()),
+                     std::abs(a.getFloatBlue() - b.getFloatBlue())});
+  }
+  // Whether the mouse on a band changes the picture there.
+  bool Shows(size_t band, juce::Point<float> where) {
+    AsMouse().mouseExit(Mouse(scene, {}));
+    const auto before = Picture(scene);
+    AsMouse().mouseMove(Mouse(scene, scene.At(band)));
+    const auto over = Picture(scene);
+    const auto at = where.toInt();
+    return Apart(before.getPixelAt(at.x, at.y), over.getPixelAt(at.x, at.y)) > 0.02f;
+  }
   // That far down the picture.
   float Down(float db) const { return scene.Y(-db) - scene.Y(0.0f); }
 
@@ -157,6 +175,10 @@ TEST_F(SceneTest, TheSpectrumIsDrawnWhereItIs) {
   };
   EXPECT_TRUE(changed(-60.0f));
   EXPECT_FALSE(changed(-10.0f));
+  // Nor under the frequencies, beside the number.
+  const auto foot =
+      juce::Point<float>(scene.X(1300.0f), static_cast<float>(scene.getHeight()) - 16.0f).toInt();
+  EXPECT_EQ(before.getPixelAt(foot.x, foot.y), after.getPixelAt(foot.x, foot.y));
 }
 
 TEST_F(SceneTest, OutputIsHeardButIsNotInTheCurve) {
@@ -392,17 +414,16 @@ TEST_F(SceneTest, TheSpectrumIsWhatComesOut) {
   EXPECT_NEAR(level(), before + 12.0f, 0.5f);
 }
 
-TEST_F(SceneTest, OneThatIsOffLooksIt) {
-  const auto point = [&] {
-    return Picture(scene).getClippedImage(juce::Rectangle<float>(Scene::kPoint, Scene::kPoint)
-                                              .withCentre(scene.At(1))
-                                              .toNearestInt());
+TEST_F(SceneTest, OneThatIsOffIsHollow) {
+  const auto colour = [&](float out) {
+    const auto at = scene.At(1).translated(out, 0.0f).toInt();
+    return Picture(scene).getPixelAt(at.x, at.y);
   };
-  const auto on = point();
+  const float ring = Scene::kPoint / 2.0f - 1.0f;
+  EXPECT_LT(Apart(colour(0.0f), kBandColours[1]), 0.05f);
   Set("low_mid_on", 0.0f);
-  EXPECT_FALSE(Same(on, point()));
-  Set("low_mid_on", 1.0f);
-  EXPECT_TRUE(Same(on, point()));
+  EXPECT_LT(Apart(colour(0.0f), kPaper), 0.05f);
+  EXPECT_LT(Apart(colour(ring), kBandColours[1]), 0.15f);
 }
 
 // So that a drag shows what it does, though nobody can hear it yet.
@@ -418,33 +439,119 @@ TEST_F(SceneTest, OneThatIsOffIsWhereItWouldBe) {
   EXPECT_NEAR(scene.At(1).y, off.y, 0.01f);
 }
 
-TEST_F(SceneTest, TheMouseShowsHowWideABandIs) {
+TEST_F(SceneTest, TheMouseShowsHowWideABellIs) {
   Set("low_mid_width", 2.0f);
   Set("low_mid_gain", 6.0f);
-  const auto before = Picture(scene);
-  AsMouse().mouseMove(Mouse(scene, scene.At(1)));
-  const auto over = Picture(scene);
   // Above what the band does there, which shows too.
-  const auto changed = [&](float hz) {
-    const auto at = juce::Point<float>(scene.X(hz), scene.At(1).y).roundToInt();
-    return before.getPixelAt(at.x, at.y) != over.getPixelAt(at.x, at.y);
-  };
-  EXPECT_TRUE(changed(400.0f / 1.9f));
-  EXPECT_TRUE(changed(400.0f * 1.9f));
-  EXPECT_FALSE(changed(400.0f / 2.2f));
-  EXPECT_FALSE(changed(400.0f * 2.2f));
+  const auto shows = [&](float hz) { return Shows(1, {scene.X(hz), scene.At(1).y}); };
+  EXPECT_TRUE(shows(400.0f / 1.9f));
+  EXPECT_TRUE(shows(400.0f * 1.9f));
+  EXPECT_FALSE(shows(400.0f / 2.2f));
+  EXPECT_FALSE(shows(400.0f * 2.2f));
+  // The sharpness of a shelf's corner isn't between two frequencies.
+  Set("low_gain", 6.0f);
+  EXPECT_FALSE(Shows(0, {scene.X(180.0f), scene.At(0).y}));
 }
 
-TEST_F(SceneTest, EachBandsCardIsMarkedInItsColour) {
-  const auto picture = Picture(*editor);
-  for (size_t i = 0; i < kBands.size(); ++i) {
-    const auto at = scene.At(i) + scene.getPosition().toFloat();
-    const auto colour = picture.getPixelAt(juce::roundToInt(at.x), juce::roundToInt(at.y));
-    const auto* card = Find(kBands[i].freq).findParentComponentOfClass<audio::Section>();
-    ASSERT_NE(card, nullptr);
-    EXPECT_GT(Pixels(Picture(*const_cast<audio::Section*>(card)), card->dot), 20);
-    EXPECT_LT(std::abs(colour.getHue() - card->dot.getHue()), 0.05f) << kBands[i].name;
+TEST_F(SceneTest, WhatTheMouseShowsStaysOnThePlot) {
+  Set("high_mid_freq", 15000.0f);
+  Set("high_mid_width", 4.0f);
+  Set("high_mid_gain", 6.0f);
+  EXPECT_TRUE(Shows(2, {scene.X(19000.0f), scene.At(2).y}));
+  EXPECT_FALSE(Shows(2, {scene.X(20000.0f) + 10.0f, scene.At(2).y}));
+  // A cut goes on down for ever, but not over the frequencies.
+  Set("low_shape", 3.0f);
+  Set("low_freq", 80.0f);
+  const float ground = static_cast<float>(scene.getHeight()) - 32.0f;
+  EXPECT_TRUE(Shows(0, {scene.X(22.0f), ground - 4.0f}));
+  EXPECT_FALSE(Shows(0, {scene.X(22.0f), ground + 4.0f}));
+}
+
+TEST_F(SceneTest, TheMouseShowsWhatABandDoesByItself) {
+  Set("low_mid_gain", 12.0f);
+  Set("high_mid_gain", -12.0f);
+  for (float on : {1.0f, 0.0f}) {
+    Set("low_mid_on", on);
+    EXPECT_TRUE(Shows(1, {scene.X(370.0f), scene.Y(3.0f)}));
+    EXPECT_FALSE(Shows(1, {scene.X(370.0f), scene.Y(-3.0f)}));
+    EXPECT_FALSE(Shows(1, {scene.X(2300.0f), scene.Y(-3.0f)}));
   }
+}
+
+TEST_F(SceneTest, TheOneUnderTheMouseIsOnTop) {
+  Set("low_mid_freq", 1000.0f);
+  Set("high_mid_freq", 1100.0f);
+  AsMouse().mouseMove(Mouse(scene, scene.At(1).translated(-4.0f, 0.0f)));
+  const auto between = ((scene.At(1) + scene.At(2)) / 2.0f).toInt();
+  EXPECT_LT(Apart(Picture(scene).getPixelAt(between.x, between.y), kBandColours[1]), 0.05f);
+}
+
+TEST_F(SceneTest, EachBandHasAColourOnItsPointAndItsCard) {
+  const auto picture = Picture(scene);
+  for (size_t i = 0; i < kBands.size(); ++i) {
+    const auto at = scene.At(i).toInt();
+    EXPECT_LT(Apart(picture.getPixelAt(at.x, at.y), kBandColours[i]), 0.05f) << kBands[i].name;
+    auto* card = Find(kBands[i].freq).findParentComponentOfClass<audio::Section>();
+    ASSERT_NE(card, nullptr);
+    EXPECT_GT(Pixels(Picture(*card), kBandColours[i]), 20) << kBands[i].name;
+  }
+}
+
+TEST_F(SceneTest, OnlyADotMovesACardsTitle) {
+  constexpr int kEdge = 2 * audio::kPad;
+  const auto starts = [&](const juce::String& id) {
+    auto* card = Find(id).findParentComponentOfClass<audio::Section>();
+    const auto title =
+        Picture(*card).getClippedImage({kEdge - 4, audio::kPad, 80, audio::kTextRow});
+    for (int x = 0; x < title.getWidth(); ++x)
+      for (int y = 0; y < title.getHeight(); ++y)
+        if (Apart(title.getPixelAt(x, y), Theme().muted) < 0.25f) return x - 4;
+    return -1;
+  };
+  EXPECT_LE(starts(kOutput), 3);
+  EXPECT_GE(starts(kOutput), 0);
+  EXPECT_GE(starts(kBands[1].freq), audio::look::kGrid + 2);
+}
+
+// As the common kinds of colour blindness have it, by Machado's matrices, on paper.
+TEST_F(SceneTest, TheColoursCanBeToldApart) {
+  using Rows = std::array<std::array<float, 3>, 3>;
+  constexpr Rows kAll{{{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}};
+  constexpr Rows kNoRed{
+      {{0.152f, 1.053f, -0.205f}, {0.115f, 0.786f, 0.099f}, {-0.004f, -0.048f, 1.052f}}};
+  constexpr Rows kNoGreen{
+      {{0.367f, 0.861f, -0.228f}, {0.280f, 0.673f, 0.047f}, {-0.012f, 0.043f, 0.969f}}};
+  const auto light = [](float x) {
+    return x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f);
+  };
+  // In CIE Lab.
+  const auto seen = [&](juce::Colour colour, const Rows& rows) {
+    const std::array in{light(colour.getFloatRed()), light(colour.getFloatGreen()),
+                        light(colour.getFloatBlue())};
+    std::array<float, 3> c{};
+    for (size_t i = 0; i < 3; ++i)
+      c[i] = std::clamp(rows[i][0] * in[0] + rows[i][1] * in[1] + rows[i][2] * in[2], 0.0f, 1.0f);
+    const auto root = [](float t) {
+      return t > 0.008856f ? std::cbrt(t) : 7.787f * t + 16.0f / 116.0f;
+    };
+    const float x = root((0.4124f * c[0] + 0.3576f * c[1] + 0.1805f * c[2]) / 0.9505f);
+    const float y = root(0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]);
+    const float z = root((0.0193f * c[0] + 0.1192f * c[1] + 0.9505f * c[2]) / 1.089f);
+    return std::array{116.0f * y - 16.0f, 500.0f * (x - y), 200.0f * (y - z)};
+  };
+  for (const auto& rows : {kAll, kNoRed, kNoGreen})
+    for (size_t i = 0; i < kBandColours.size(); ++i)
+      for (size_t j = 0; j < i; ++j) {
+        const auto a = seen(kBandColours[i], rows), b = seen(kBandColours[j], rows);
+        EXPECT_GT(std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), 18.0f) << i << " and " << j;
+      }
+  const auto picture = Picture(scene);
+  const auto bare =
+      picture.getPixelAt(juce::roundToInt(scene.X(700.0f)), juce::roundToInt(scene.Y(9.0f)));
+  const auto lit = [&](juce::Colour colour) {
+    return std::pow((seen(colour, kAll)[0] + 16.0f) / 116.0f, 3.0f) + 0.05f;
+  };
+  for (const auto& colour : kBandColours) EXPECT_GE(lit(bare) / lit(colour), 3.0f);
 }
 
 TEST_F(SceneTest, NothingIsDrawnAgainUntilSomethingMoves) {
@@ -455,6 +562,16 @@ TEST_F(SceneTest, NothingIsDrawnAgainUntilSomethingMoves) {
   scene.timerCallback();
   EXPECT_TRUE(areas->isEmpty());
   Set("low_gain", 2.0f);
+  EXPECT_FALSE(areas->isEmpty());
+  areas->clear();
+  AsMouse().mouseMove(Mouse(scene, scene.At(1)));
+  EXPECT_FALSE(areas->isEmpty());
+  areas->clear();
+  AsMouse().mouseExit(Mouse(scene, {}));
+  EXPECT_FALSE(areas->isEmpty());
+  areas->clear();
+  auto tone = Tone(1000.0f, 0.1f, 0.1f);
+  Play(tone);
   EXPECT_FALSE(areas->isEmpty());
   areas->clear();
   // A host may change its rate with the window open, and the top of the curve with it.
@@ -484,6 +601,24 @@ TEST_F(SceneTest, ItsMarkIsTwoHalvesWithACurveBetween) {
   EXPECT_EQ(at(0.58f, 0.7f), Theme().ink);
   EXPECT_EQ(at(0.15f, 0.6f).getAlpha(), 0);
   EXPECT_EQ(at(0.58f, 0.36f).getAlpha(), 0);
+}
+
+TEST_F(SceneTest, AClickPressesTheLayersTogetherForAWhile) {
+  // From the top of the first to the bottom of the last, at one side.
+  const auto thick = [](float poked) {
+    juce::Image image(juce::Image::ARGB, 800, 600, true);
+    juce::Graphics g(image);
+    AboutPoster().draw(g, image.getBounds().toFloat(), {.poked = poked});
+    int first = 600, last = 0;
+    for (int y = 0; y < 600; ++y)
+      for (const auto& colour : kBandColours)
+        if (image.getPixelAt(550, y) == colour) first = std::min(first, y), last = y;
+    return last - first;
+  };
+  const int rest = thick(1000.0f);
+  EXPECT_GT(rest, 40);
+  EXPECT_LT(thick(0.6f), rest * 3 / 4);
+  EXPECT_EQ(thick(3.0f), rest);
 }
 
 // For the README, and for looking at.

@@ -30,7 +30,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
   add(kBands[1], 400.0f, 1.0f);
   add(kBands[2], 2500.0f, 1.0f);
   add(kBands[3], 8000.0f, kSmooth);
-  layout.add(audio::Float(kOutput, "Output", {-kMostGain, kMostGain, 0.0f}, 0.0f, audio::kGain));
+  layout.add(
+      audio::Float(kOutput, "Output Level", {-kMostGain, kMostGain, 0.0f}, 0.0f, audio::kGain));
   return layout;
 }
 

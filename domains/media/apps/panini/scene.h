@@ -17,8 +17,8 @@
 namespace panini {
 
 // The curve of what the filters do, over the spectrum of what comes out, with a point on it for
-// each band. The one under the mouse shows its width, and what it does by itself. One that is
-// off is hollow, and is where it would be if it were on.
+// each band. The one under the mouse shows what it does by itself, and how wide it is if it is a
+// bell. One that is off is hollow, and is where it would be if it were on.
 //
 // Dragging one moves its band, and scrolling over it sets the width.
 class Scene final : public juce::Component, private juce::Timer {
@@ -83,6 +83,7 @@ class Scene final : public juce::Component, private juce::Timer {
   void DrawSpectrum(juce::Graphics& g) const;
   void DrawScale(juce::Graphics& g) const;
   void DrawReach(juce::Graphics& g, size_t band) const;
+  void DrawPoint(juce::Graphics& g, size_t band) const;
   void DrawWidth(juce::Graphics& g, size_t band) const;
 
   const juce::AudioProcessorValueTreeState& state_;

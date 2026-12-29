@@ -14,8 +14,8 @@ inline const juce::Colour kPaper{0xfffbf9f4};
 
 // Of each band, wherever it is: mustard, tomato, basil and red onion.
 inline const std::array<juce::Colour, audio::EqualizerSettings::kBands> kBandColours{
-    juce::Colour(0xffc4902f), juce::Colour(0xffb84a35), juce::Colour(0xff58783f),
-    juce::Colour(0xff7a5478)};
+    juce::Colour(0xffb07c1a), juce::Colour(0xffa93a2a), juce::Colour(0xff4f8a5b),
+    juce::Colour(0xff6b4a86)};
 
 }  // namespace panini
 

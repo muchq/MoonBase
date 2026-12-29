@@ -3,7 +3,7 @@
 A four-band equalizer. Each band is a point on the curve to drag, or a row of knobs.
 
 ![A cut, a dip, a bump and a shelf, over the spectrum](docs/working.png)
-![About: click it to press it](docs/about.png)
+![About: click the mark to press it flat](docs/about.png)
 
 **On a Mac:** [download Panini 1.0.0](https://github.com/muchq/MoonBase/releases/tag/panini-v1.0.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
@@ -77,9 +77,9 @@ That is down to −24 dB, and leaves out low cuts above 16 kHz, which have littl
   it for the width, and **double-click** to put it back.
 - **Click the number under a knob** to type one. By itself it is in the unit shown, so `10`
   over `8.00 kHz` is 10 kHz, unless that is further than the knob goes: `500` is 500 Hz.
-- **Each band has a colour,** on its point and its card. Under the mouse, a point shows the
-  band's width and what it does by itself. One that is off is hollow, where it would be if it
-  were on.
+- **Each band has a colour,** on its point and its card. Under the mouse, a point shows what the
+  band does by itself, and a bracket for how wide a bell is. One that is off is hollow, where it
+  would be if it were on.
 - **The spectrum** is of what comes out, from both sides together. It falls by 30 dB a second.
   Pink noise is flat, except below about 150 Hz, where it rises to the left.
 

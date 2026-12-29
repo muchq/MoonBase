@@ -4,17 +4,17 @@ load("//domains/media/libs/audio:effect.bzl", "effect_plugin")
 effect_plugin(
     name = "Panini",
     srcs = [
-        "colours.h",
         "editor.cc",
         "editor.h",
         "parameters.cc",
         "poster.cc",
-        "poster.h",
         "processor.cc",
         "scene.cc",
     ],
     hdrs = [
+        "colours.h",
         "parameters.h",
+        "poster.h",
         "scene.h",
     ],
     plugin_code = "Pani",

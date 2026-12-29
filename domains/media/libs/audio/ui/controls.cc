@@ -583,10 +583,8 @@ void Section::paint(juce::Graphics& g) {
   auto row = getLocalBounds().reduced(2 * kPad, kPad).removeFromTop(kTextRow);
   if (!dot.isTransparent()) {
     g.setColour(dot);
-    g.fillEllipse(row.removeFromLeft(3 * kGrid / 2)
-                      .toFloat()
-                      .withSizeKeepingCentre(kGrid, kGrid)
-                      .withX(static_cast<float>(2 * kPad)));
+    g.fillEllipse(row.removeFromLeft(kGrid).withSizeKeepingCentre(kGrid, kGrid).toFloat());
+    row.removeFromLeft(kGrid / 2);
   }
   DrawText(g, theme, title_, theme.muted, row, juce::Justification::centredLeft);
 }

@@ -48,31 +48,6 @@ struct HoldsArt {
   const juce::SharedResourcePointer<Art> art_;
 };
 
-// Two halves, with a curve between.
-audio::Sketch Mark() {
-  return [](juce::Graphics& g, juce::Rectangle<int> area) {
-    const auto box = area.toFloat();
-    const float side = box.getWidth();
-    juce::Path curve;
-    curve.startNewSubPath(box.getRelativePoint(-0.1f, 0.6f));
-    curve.lineTo(box.getRelativePoint(0.2f, 0.6f));
-    curve.cubicTo(box.getRelativePoint(0.44f, 0.6f), box.getRelativePoint(0.4f, 0.36f),
-                  box.getRelativePoint(0.58f, 0.36f));
-    curve.cubicTo(box.getRelativePoint(0.76f, 0.36f), box.getRelativePoint(0.72f, 0.6f),
-                  box.getRelativePoint(0.96f, 0.6f));
-    curve.lineTo(box.getRelativePoint(1.1f, 0.6f));
-    juce::Path gap;
-    juce::PathStrokeType(0.12f * side).createStrokedPath(gap, curve);
-    juce::Path around;
-    around.addRectangle(box.expanded(side));
-    around.addPath(gap);
-    around.setUsingNonZeroWinding(false);
-    const juce::Graphics::ScopedSaveState saved(g);
-    g.reduceClipRegion(around);
-    g.fillRoundedRectangle(box.reduced(0.04f * side), 0.24f * side);
-  };
-}
-
 // As it is in the picture: a bump, a step, or a slope down to the ground.
 audio::Sketch Bend(bool low, size_t kind) {
   const auto level = [kind](float x) {  // Up to 1, for x from the end that bends.
@@ -114,7 +89,8 @@ class Editor final : private HoldsArt, public audio::Editor {
         scene_(state, recent, art_->backdrop) {
     scene_.on_hint = [this](const juce::String& text) { Hint(text); };
     AddRow(CardFor(kBands[0]), CardFor(kBands[1]));
-    AddRow(CardFor(kBands[2]), CardFor(kBands[3]), Titled("All", Knobs({kOutput}, audio::kNarrow)));
+    AddRow(CardFor(kBands[2]), CardFor(kBands[3]),
+           Titled("Output", Knobs({kOutput}, audio::kNarrow)));
     for (const auto& ids : kBands) {
       if (ids.shape == nullptr) continue;
       auto& cut = *cuts_.emplace_back(std::make_unique<juce::ParameterAttachment>(

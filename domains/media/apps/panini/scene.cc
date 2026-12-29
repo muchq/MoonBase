@@ -14,9 +14,9 @@ using audio::look::kGrid;
 
 constexpr float kLowest = 20.0f, kHighest = 20000.0f;
 constexpr float kFramesPerSecond = 30.0f;
-constexpr float kSide = 5.0f * kGrid;    // Past each end of the curve, for the levels.
-constexpr float kGround = 4.0f * kGrid;  // High.
-constexpr float kReach = 24.0f;          // From the middle of one, for the mouse.
+constexpr float kSide = 5.0f * kGrid;  // Past each end of the curve, for the levels.
+constexpr float kFoot = 4.0f * kGrid;  // Below the plot, for the frequencies.
+constexpr float kReach = 24.0f;        // From the middle of one, for the mouse.
 
 audio::EqualizerSettings AllOn(audio::EqualizerSettings settings) {
   for (auto& band : settings.bands) band.on = true;
@@ -44,7 +44,7 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, const audio::Recent& rec
       curve_(settings_, sample_rate_),
       all_on_(AllOn(settings_), sample_rate_) {
   setComponentID("scene");
-  setTitle("Curve");
+  setTitle("Equalizer curve");
   const auto refresh = [this](float) { Refresh(); };
   for (const auto& ids : kBands) {
     auto &freq = *state.getParameter(ids.freq), &gain = *state.getParameter(ids.gain),
@@ -103,12 +103,12 @@ float Scene::Hz(float x) const {
 
 float Scene::Y(float db) const {
   return juce::jmap(db, kMostDb, -kMostDb, 2.0f * kGrid,
-                    static_cast<float>(getHeight()) - kGround - kGrid);
+                    static_cast<float>(getHeight()) - kFoot - kGrid);
 }
 
 float Scene::SpectrumY(float db) const {
   return juce::jmap(db, audio::Spectrum::kFloorDb, 0.0f,
-                    static_cast<float>(getHeight()) - kGround + 2.0f, 6.0f * kGrid);
+                    static_cast<float>(getHeight()) - kFoot + 2.0f, 6.0f * kGrid);
 }
 
 juce::Point<float> Scene::At(size_t band) const {
@@ -141,7 +141,7 @@ void Scene::Tell() {
   auto text = kBands[*over_].name + juce::String(" ") + band.freq.getCurrentValueAsText();
   if (!audio::IsCut(settings_.bands[*over_].shape))
     text << dot << band.gain.getCurrentValueAsText();
-  on_hint(text + dot + band.width.getCurrentValueAsText() + dot + "scroll to widen" + dot +
+  on_hint(text + dot + band.width.getCurrentValueAsText() + dot + "scroll for width" + dot +
           "double-click to reset");
 }
 
@@ -237,25 +237,19 @@ void Scene::paint(juce::Graphics& g) {
   g.fillAll(kPaper.withAlpha(0.6f));
   DrawSpectrum(g);
   DrawScale(g);
-  if (over_) DrawReach(g, *over_);
   {
     const juce::Graphics::ScopedSaveState saved(g);
-    g.reduceClipRegion(getLocalBounds().withTrimmedBottom(juce::roundToInt(kGround)));
+    g.reduceClipRegion(getLocalBounds()
+                           .withTrimmedBottom(juce::roundToInt(kFoot))
+                           .reduced(juce::roundToInt(kSide), 0));
+    if (over_) DrawReach(g, *over_);
     g.setColour(kInk);
     g.strokePath(Line(), juce::PathStrokeType(2.5f, juce::PathStrokeType::curved));
+    if (over_ && settings_.bands[*over_].shape == audio::BandShape::kBell) DrawWidth(g, *over_);
   }
-  if (over_) DrawWidth(g, *over_);
-  for (size_t i = 0; i < bands_.size(); ++i) {
-    const auto point = [&](float size) {
-      return juce::Rectangle<float>(size, size).withCentre(At(i));
-    };
-    const float size = over_ == i ? 1.25f * kPoint : kPoint;
-    // Paper round it, to lift it off the curve.
-    g.setColour(kPaper);
-    g.fillEllipse(point(size + 4.0f));
-    g.setColour(kBandColours[i]);
-    settings_.bands[i].on ? g.fillEllipse(point(size)) : g.drawEllipse(point(size - 2.0f), 2.0f);
-  }
+  for (size_t i = 0; i < bands_.size(); ++i)
+    if (over_ != i) DrawPoint(g, i);
+  if (over_) DrawPoint(g, *over_);
   audio::look::Place(g, backdrop_.Glass(), getLocalBounds());
 }
 
@@ -279,9 +273,9 @@ void Scene::DrawSpectrum(juce::Graphics& g) const {
   area.lineTo(width - kSide, height);
   area.closeSubPath();
   const juce::Graphics::ScopedSaveState saved(g);
-  g.reduceClipRegion(getLocalBounds().withTrimmedBottom(juce::roundToInt(kGround)));
+  g.reduceClipRegion(getLocalBounds().withTrimmedBottom(juce::roundToInt(kFoot)));
   g.setGradientFill(juce::ColourGradient::vertical(juce::Colour(0x48a08f78), SpectrumY(0.0f),
-                                                   juce::Colour(0x20a08f78), height - kGround));
+                                                   juce::Colour(0x20a08f78), height - kFoot));
   g.fillPath(area);
 }
 
@@ -307,11 +301,11 @@ void Scene::DrawScale(juce::Graphics& g) const {
                                  {10000.0f, "10k"}}) {
     const float x = X(hz);
     g.setColour(kInk.withAlpha(0.08f));
-    g.fillRect(x - 0.5f, Y(kMostDb), 1.0f, height - kGround - Y(kMostDb));
+    g.fillRect(x - 0.5f, Y(kMostDb), 1.0f, height - kFoot - Y(kMostDb));
     g.setColour(kInk.withAlpha(0.75f));
     g.drawText(
         text,
-        juce::Rectangle<float>(6.0f * kGrid, 2.0f * kGrid).withCentre({x, height - kGround / 2.0f}),
+        juce::Rectangle<float>(6.0f * kGrid, 2.0f * kGrid).withCentre({x, height - kFoot / 2.0f}),
         juce::Justification::centred, false);
   }
 }
@@ -329,7 +323,19 @@ void Scene::DrawReach(juce::Graphics& g, size_t band) const {
   g.fillPath(reach);
 }
 
-// Between where a bell has half its gain. For the rest, wider is gentler.
+void Scene::DrawPoint(juce::Graphics& g, size_t band) const {
+  const auto circle = [&](float size) {
+    return juce::Rectangle<float>(size, size).withCentre(At(band));
+  };
+  const float size = over_ == band ? 1.25f * kPoint : kPoint;
+  // Paper around it lifts it off the curve.
+  g.setColour(kPaper);
+  g.fillEllipse(circle(size + 4.0f));
+  g.setColour(kBandColours[band]);
+  settings_.bands[band].on ? g.fillEllipse(circle(size)) : g.drawEllipse(circle(size - 2.0f), 2.0f);
+}
+
+// Between where a bell has half its gain.
 void Scene::DrawWidth(juce::Graphics& g, size_t band) const {
   const auto at = At(band);
   const float half = 0.5f * (X(2.0f * kLowest) - X(kLowest)) * settings_.bands[band].octaves;

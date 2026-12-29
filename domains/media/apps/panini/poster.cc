@@ -17,7 +17,35 @@ float Pressed(float poked) {
   return ease(poked / 0.3f) * (1.0f - ease((poked - 0.9f) / 0.9f));
 }
 
+// Of the curve in the mark, in fractions of its width.
+constexpr float kPeak = 0.58f;
+float Bump(float along, float peak) {
+  const float x = (along - peak) / 0.17f;
+  return std::exp(-x * x);
+}
+
 }  // namespace
+
+audio::Sketch Mark() {
+  return [](juce::Graphics& g, juce::Rectangle<int> area) {
+    const auto box = area.toFloat();
+    const float side = box.getWidth();
+    juce::Path halves;
+    halves.addRectangle(box);
+    const auto edge = [&](float along, float off) {
+      return box.getRelativePoint(along, 0.6f + off - 0.24f * Bump(along, kPeak));
+    };
+    constexpr int kSteps = 32;
+    halves.startNewSubPath(edge(0.0f, -0.06f));
+    for (int i = 1; i <= kSteps; ++i) halves.lineTo(edge(static_cast<float>(i) / kSteps, -0.06f));
+    for (int i = kSteps; i >= 0; --i) halves.lineTo(edge(static_cast<float>(i) / kSteps, 0.06f));
+    halves.closeSubPath();
+    halves.setUsingNonZeroWinding(false);
+    const juce::Graphics::ScopedSaveState saved(g);
+    g.reduceClipRegion(halves);
+    g.fillRoundedRectangle(box.reduced(0.04f * side), 0.24f * side);
+  };
+}
 
 audio::Poster AboutPoster() {
   return {"Four bands. No latency.",
@@ -40,12 +68,11 @@ audio::Poster AboutPoster() {
             const auto wave = [&](float hz) {
               return std::sin(juce::MathConstants<float>::twoPi * hz * now.seconds);
             };
-            const float peak = 0.58f + 0.03f * wave(0.06f);
+            const float peak = kPeak + 0.03f * wave(0.06f);
             const float high =
                 0.17f * side * (1.0f - 0.35f * pressed) * (1.0f + 0.08f * wave(0.1f));
             const auto y = [&](float along) {
-              const float bump = (along - peak) / 0.17f;
-              return area.getCentreY() + 0.4f * high - high * std::exp(-bump * bump);
+              return area.getCentreY() + 0.4f * high - high * Bump(along, peak);
             };
             // From `top` to `bottom` of that.
             const auto between = [&](float top, float bottom) {
