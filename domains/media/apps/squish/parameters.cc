@@ -5,19 +5,9 @@
 namespace squish {
 namespace {
 
-constexpr float kNoCut = 20.0f;  // Where the low cut reads "Off".
-
 constinit const audio::Unit kRatios = {
     [](float ratio, int) { return juce::String(ratio, 1) + ":1"; },
     [](const juce::String& text) { return text.getFloatValue(); }};
-
-constinit const audio::Unit kCut = {
-    [](float hz, int length) {
-      return hz < kNoCut + 0.5f ? juce::String("Off") : audio::kHertz.format(hz, length);
-    },
-    [](const juce::String& text) {
-      return text.containsIgnoreCase("off") ? kNoCut : audio::kHertz.parse(text);
-    }};
 
 }  // namespace
 
@@ -34,7 +24,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::FloatOn(id::kRelease, "Release", audio::Ratios(0.005f, 2.0f), initial.release_s,
                      audio::kQuickSeconds),
       audio::Choice(id::kSidechain, "Sidechain", {"Off", "On"}, initial.external ? 1 : 0),
-      audio::FloatOn(id::kLowCut, "Low Cut", audio::Ratios(kNoCut, 500.0f), kNoCut, kCut),
+      audio::FloatOn(id::kLowCut, "Low Cut", audio::Ratios(audio::kNoLowCut, 500.0f),
+                     audio::kNoLowCut, audio::kLowCut),
       audio::Float(id::kMakeup, "Makeup", {0.0f, 24.0f, 9.0f}, initial.makeup_db, audio::kDecibels),
       audio::Float(id::kMix, "Mix", {0.0f, 1.0f, 0.5f}, initial.mix, audio::kPercent));
   return layout;
@@ -112,7 +103,7 @@ audio::CompressorSettings SettingsReader::Read() const {
           .knee_db = knee_,
           .attack_s = attack_,
           .release_s = release_,
-          .low_cut_hz = low_cut < kNoCut + 0.5f ? 0.0f : low_cut,
+          .low_cut_hz = low_cut < audio::kNoLowCut + 0.5f ? 0.0f : low_cut,
           .makeup_db = makeup_,
           .mix = mix_,
           .external = sidechain_ >= 0.5f};

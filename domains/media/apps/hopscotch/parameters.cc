@@ -7,19 +7,12 @@
 namespace hopscotch {
 namespace {
 
-// Where each cut reads "Off".
-constexpr float kNoLowCut = 20.0f, kNoHighCut = 20000.0f;
+// Where the high cut reads "Off".
+constexpr float kNoHighCut = 20000.0f;
 
-bool CutsLow(float hz) { return hz >= kNoLowCut + 0.5f; }
+bool CutsLow(float hz) { return hz >= audio::kNoLowCut + 0.5f; }
 bool CutsHigh(float hz) { return hz <= kNoHighCut - 5.0f; }
 
-constinit const audio::Unit kLowCuts = {
-    [](float hz, int length) {
-      return CutsLow(hz) ? audio::kHertz.format(hz, length) : juce::String("Off");
-    },
-    [](const juce::String& text) {
-      return text.containsIgnoreCase("off") ? kNoLowCut : audio::kHertz.parse(text);
-    }};
 constinit const audio::Unit kHighCuts = {
     [](float hz, int length) {
       return CutsHigh(hz) ? audio::kHertz.format(hz, length) : juce::String("Off");
@@ -49,8 +42,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
                             initial.time_s, audio::kQuickSeconds),
              audio::Float(id::kFeedback, "Feedback", {0.0f, 1.0f, 0.5f}, initial.feedback,
                           audio::kPercent),
-             audio::FloatOn(id::kLowCut, "Low Cut", audio::Ratios(kNoLowCut, 2000.0f), kNoLowCut,
-                            kLowCuts),
+             audio::FloatOn(id::kLowCut, "Low Cut", audio::Ratios(audio::kNoLowCut, 2000.0f),
+                            audio::kNoLowCut, audio::kLowCut),
              audio::FloatOn(id::kHighCut, "High Cut", audio::Ratios(200.0f, kNoHighCut), kNoHighCut,
                             kHighCuts),
              audio::Choice(id::kPingPong, "Ping-Pong", {"Off", "On"}, initial.ping_pong ? 1 : 0),

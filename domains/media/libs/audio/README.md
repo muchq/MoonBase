@@ -53,8 +53,9 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
 
 [Quokka](../../apps/quokka/README.md), [Squish](../../apps/squish/README.md) and
 [Hopscotch](../../apps/hopscotch/README.md) are three. They have the same parts but the third, derive
-their processors from `Effect`, and are built by `effect_plugin` from `effect.bzl`. Its checks ask that a bypass is as late as the host is told,
-and that no input, however broken, leaves anything infinite.
+their processors from `Effect`, and are built by `effect_plugin` from `effect.bzl`. Its checks ask
+that a bypass is as late as the host is told, and that no input, however broken, leaves anything
+infinite.
 
 `song()` has the host's tempo, in an `Effect` as in an `Instrument`.
 

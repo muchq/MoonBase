@@ -51,7 +51,7 @@ do. Hopscotch's are in a folder of the same kind, named `Hopscotch`.
   **Time**, from 1 ms to 4 s. A note longer than 4 s, such as a bar under 60 BPM, is halved until it
   fits, so it stays on the beat.
 - **Feedback** is how loud each repeat is next to the one before. At 0% there is one repeat. At 100%
-  they never fade, and what you add piles up until it saturates, at most 6 dB over full scale.
+  they never fade, and what you add piles up until it saturates, about 6 dB over full scale.
 - **Low Cut** and **High Cut** thin out the repeats, and more so each time round. They leave the
   sound that comes in alone. Each falls by 12 dB an octave.
 - **Ping-Pong** sends the repeats left, then right, and so on, wherever the sound is. A mono track

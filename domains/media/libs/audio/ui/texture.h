@@ -6,6 +6,9 @@
 // What things are made of, to draw a Block with.
 namespace audio::look {
 
+// The same for the same whole numbers, 0..1.
+float Hash(int x, int y);
+
 // A banded gas giant, mostly of one colour, whose radius is 1.
 juce::Colour Planet(juce::Colour colour, juce::Point<float> at);
 

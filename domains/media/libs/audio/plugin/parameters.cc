@@ -43,6 +43,14 @@ constinit const Unit kHertz = {
       return text.getFloatValue() * (text.containsIgnoreCase("k") ? 1000.0f : 1.0f);
     }};
 
+constinit const Unit kLowCut = {
+    [](float hz, int length) {
+      return hz < kNoLowCut + 0.5f ? juce::String("Off") : kHertz.format(hz, length);
+    },
+    [](const juce::String& text) {
+      return text.containsIgnoreCase("off") ? kNoLowCut : kHertz.parse(text);
+    }};
+
 constinit const Unit kPercent = {
     [](float value, int) { return juce::String(juce::roundToInt(value * 100.0f)) + "%"; },
     [](const juce::String& text) { return text.getFloatValue() / 100.0f; }};

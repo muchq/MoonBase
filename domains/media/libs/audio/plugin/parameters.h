@@ -18,10 +18,12 @@ struct Unit {
 };
 
 inline constexpr float kSilentDb = -60.0f;  // Where a level reads "Off".
+inline constexpr float kNoLowCut = 20.0f;   // Where a low cut does, up to half a hertz over.
 
 extern const Unit kSeconds;
 extern const Unit kQuickSeconds;  // For where tenths of a millisecond count.
 extern const Unit kHertz;
+extern const Unit kLowCut;
 extern const Unit kSlowHertz;  // For what is counted in seconds.
 extern const Unit kPercent;
 extern const Unit kDecibels;

@@ -69,7 +69,7 @@ audio::Poster AboutPoster() {
               juce::Path square;
               square.addRoundedRectangle(area.reduced(0.035f * size), 0.06f * size);
               // Lit as it is landed on, and then for less and less.
-              const float since = std::fmod(hops - static_cast<float>(i) + 8.0f * 1000.0f, 8.0f);
+              const float since = std::fmod(hops - static_cast<float>(i), 8.0f);
               const float lit = hops < static_cast<float>(i) ? 0.0f : std::exp(-0.55f * since);
               g.setFillType(court->box->Stick(i, there * (0.12f + 0.88f * lit)));
               g.fillPath(square);
