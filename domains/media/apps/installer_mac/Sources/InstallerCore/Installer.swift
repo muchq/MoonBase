@@ -3,15 +3,25 @@ import Foundation
 /// What the window shows for one plug-in.
 public struct Plugin: Equatable, Sendable {
     public let name: String
-    /// The older of its two formats, if they differ.
-    public let installed: Version?
+    let vst3: Version?
+    let audioUnit: Version?
     /// The newest version on the channel, which may be older than the one installed.
     public let offered: Release?
-    /// Whether installing the offered version would change anything.
-    public let canInstall: Bool
+
+    /// The older of its two formats, if they differ.
+    public var installed: Version? { versions.min() }
+
+    /// Whether installing the offered version would change anything, and take neither format back.
+    var canInstall: Bool {
+        guard let offered else { return false }
+        return versions.allSatisfy { $0 <= offered.version }
+            && (versions.count < Format.allCases.count || versions.contains { $0 < offered.version })
+    }
+
+    var versions: [Version] { [vst3, audioUnit].compactMap(\.self) }
 }
 
-public enum InstallerError: LocalizedError, Equatable {
+enum InstallerError: LocalizedError, Equatable {
     case refused(status: Int)
     case unpackable(String)
     case untrusted(String)
@@ -29,14 +39,14 @@ public enum InstallerError: LocalizedError, Equatable {
             "The download of \(name) isn't signed by MuchQ and notarized by Apple, so it wasn't installed."
         case .notAsOffered(let name): "The download isn't the version of \(name) it was offered as."
         case .older(let name): "A newer version of \(name) is already installed."
-        case .notOurs(let path): "\(path) isn't a MuchQ plug-in, so it was left alone."
+        case .notOurs(let path): "\(path) doesn't look like a MuchQ plug-in, so it was left alone. To install ours, move it out of that folder first."
         case .cannotChange(let reason):
             "The plug-in folder can't be changed (\(reason)). Check that you can write to ~/Library/Audio/Plug-Ins, and that all of it is on one disk."
         }
     }
 }
 
-public struct Installer: Sendable {
+struct Installer: Sendable {
     /// In the player's home, so it needs no password. The packages use it too.
     static let folder = "Library/Audio/Plug-Ins"
 
@@ -45,7 +55,7 @@ public struct Installer: Sendable {
     private let session: URLSession
     private let trust: @Sendable (URL) throws -> Void
 
-    public init() {
+    init() {
         self.init(
             list: URL(string: "https://api.github.com/repos/muchq/MoonBase/releases")!,
             home: .homeDirectory, session: .shared)
@@ -62,7 +72,7 @@ public struct Installer: Sendable {
     }
 
     /// Every version of every plug-in.
-    public func releases() async throws -> [Release] {
+    func releases() async throws -> [Release] {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         var found: [Release] = []
@@ -79,23 +89,18 @@ public struct Installer: Sendable {
         return found
     }
 
-    public func plugins(from releases: [Release], on channel: Channel) -> [Plugin] {
+    func plugins(from releases: [Release], on channel: Channel) -> [Plugin] {
         Dictionary(grouping: releases, by: \.plugin).map { name, releases in
             let offered = releases.filter { channel == .beta || !$0.isBeta }.max { $0.version < $1.version }
             // Someone else's bundle counts as not installed. Installing says why it can't.
-            let installed = (try? installedVersions(of: name)) ?? []
-            let complete = installed.count == Format.allCases.count
+            let installed = (try? installedVersions(of: name)) ?? [:]
             return Plugin(
-                name: name, installed: installed.min(), offered: offered,
-                canInstall: offered.map { offered in
-                    installed.allSatisfy { $0 <= offered.version }
-                        && !(complete && installed.allSatisfy { $0 == offered.version })
-                } ?? false)
+                name: name, vst3: installed[.vst3], audioUnit: installed[.component], offered: offered)
         }.sorted { $0.name < $1.name }
     }
 
     /// Installs or updates both formats, or changes nothing.
-    public func install(_ release: Release) async throws {
+    func install(_ release: Release) async throws {
         let stage = try makeStage()
         defer { try? FileManager.default.removeItem(at: stage) }
 
@@ -118,7 +123,7 @@ public struct Installer: Sendable {
                 found.version == release.version, found.isAudioUnit == (format == .component)
             else { throw InstallerError.notAsOffered(release.plugin) }
         }
-        guard try installedVersions(of: release.plugin).allSatisfy({ $0 <= release.version }) else {
+        guard try installedVersions(of: release.plugin).values.allSatisfy({ $0 <= release.version }) else {
             throw InstallerError.older(release.plugin)
         }
         try move(
@@ -129,7 +134,7 @@ public struct Installer: Sendable {
     }
 
     /// Removes both formats, or changes nothing. Presets stay.
-    public func remove(_ plugin: String) throws {
+    func remove(_ plugin: String) throws {
         _ = try installedVersions(of: plugin)
         let stage = try makeStage()
         defer { try? FileManager.default.removeItem(at: stage) }
@@ -141,15 +146,17 @@ public struct Installer: Sendable {
     }
 
     /// One for each format present. Throws if one of them isn't ours.
-    private func installedVersions(of plugin: String) throws -> [Version] {
-        try Format.allCases.compactMap { format in
+    private func installedVersions(of plugin: String) throws -> [Format: Version] {
+        var versions: [Format: Version] = [:]
+        for format in Format.allCases {
             let bundle = plugIns.appending(path: format.path(plugin))
-            guard exists(bundle) else { return nil }
+            guard exists(bundle) else { continue }
             guard let found = Identity(of: bundle), found.identifier == identifier(of: plugin) else {
                 throw InstallerError.notOurs(bundle.path)
             }
-            return found.version
+            versions[format] = found.version
         }
+        return versions
     }
 
     /// On the same disk as the plug-in folder, so that moving between them is a rename.

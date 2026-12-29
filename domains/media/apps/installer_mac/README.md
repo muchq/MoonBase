@@ -1,7 +1,7 @@
 # MuchQ Installer
 
-The core of a Mac app that will install, update and remove MuchQ plug-ins
-([#2039](https://github.com/muchq/MoonBase/issues/2039)). It has no window yet.
+A Mac app that installs, updates and removes MuchQ plug-ins
+([#2039](https://github.com/muchq/MoonBase/issues/2039)). It isn't released yet.
 
 - **The list is GitHub Releases.** `Installer.releases()` reads it, and `plugins(from:on:)` picks what the
   stable or beta channel offers. A new plug-in needs no change here.
@@ -14,5 +14,6 @@ The core of a Mac app that will install, update and remove MuchQ plug-ins
   player an old release or a beta. They couldn't install something we didn't sign.
 
 ```sh
-swift test   # on a Mac; one test downloads Moono 1.0.0
+swift test        # on a Mac; one test downloads Moono 1.0.0
+./build-app out   # out/MuchQ Installer.app
 ```

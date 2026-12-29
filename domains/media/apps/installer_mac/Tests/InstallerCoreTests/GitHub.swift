@@ -140,7 +140,7 @@ class MacTestCase: XCTestCase {
         try execute("/usr/bin/productbuild", "--package", component.path, package.path)
         GitHub.answers[packageURL(plugin, version)] = GitHub.Answer(body: try Data(contentsOf: package))
         return Release(
-            plugin: plugin, version: Version(version)!, isBeta: false, changes: "", package: packageURL(plugin, version))
+            plugin: plugin, version: Version(version)!, isBeta: false, changes: [], package: packageURL(plugin, version))
     }
 
     func packageURL(_ plugin: String, _ version: String) -> URL {

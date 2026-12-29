@@ -10,6 +10,12 @@ let package = Package(
             path: "Sources/InstallerCore",
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
+        .executableTarget(
+            name: "MuchQInstaller",
+            dependencies: ["InstallerCore"],
+            path: "Sources/App",
+            swiftSettings: [.treatAllWarnings(as: .error)]
+        ),
         .testTarget(
             name: "InstallerCoreTests",
             dependencies: ["InstallerCore"],
