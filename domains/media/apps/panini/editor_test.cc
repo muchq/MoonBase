@@ -175,10 +175,9 @@ TEST_F(SceneTest, TheSpectrumIsDrawnWhereItIs) {
   };
   EXPECT_TRUE(changed(-60.0f));
   EXPECT_FALSE(changed(-10.0f));
-  // Nor under the frequencies, beside the number.
-  const auto foot =
-      juce::Point<float>(scene.X(1300.0f), static_cast<float>(scene.getHeight()) - 16.0f).toInt();
-  EXPECT_EQ(before.getPixelAt(foot.x, foot.y), after.getPixelAt(foot.x, foot.y));
+  // Nor under the plot, below the number.
+  const int foot = scene.getHeight() - 5;
+  EXPECT_EQ(before.getPixelAt(x, foot), after.getPixelAt(x, foot));
 }
 
 TEST_F(SceneTest, OutputIsHeardButIsNotInTheCurve) {
