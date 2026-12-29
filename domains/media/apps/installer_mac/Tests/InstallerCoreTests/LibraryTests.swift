@@ -130,6 +130,21 @@ final class LibraryTests: MacTestCase {
             ["Some on disk, 5 MB to download", "Some on disk", "5 MB to download"])
     }
 
+    @MainActor func testOnlyARefreshLooksAtEveryPluginOnDisk() async throws {
+        try GitHub.publish(["Moono", "Quokka"].map { GitHub.release($0, "1.0.0") })
+        try putInPlace("Moono", "1.0.0")
+        let library = library()
+        await library.refresh()
+        try putInPlace("Quokka", "1.0.0")
+
+        library.choose(.beta)
+        XCTAssertEqual(library.plugins.map(\.summary), ["Installed", "1.0.0"])
+        await library.remove(library.plugins[0])
+        XCTAssertEqual(library.plugins.map(\.summary), ["1.0.0", "1.0.0"])
+        await library.refresh()
+        XCTAssertEqual(library.plugins.map(\.summary), ["1.0.0", "Installed"])
+    }
+
     @MainActor func testSaysEachThingThatFailed() async throws {
         try GitHub.publish([GitHub.release("Moono", "1.1.0"), GitHub.release("Quokka", "1.1.0")])
         try putInPlace("Moono", "1.0.0")
