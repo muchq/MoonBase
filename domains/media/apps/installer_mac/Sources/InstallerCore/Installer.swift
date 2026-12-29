@@ -119,7 +119,9 @@ struct Installer: Sendable {
         let stage = try makeStage()
         defer { try? FileManager.default.removeItem(at: stage) }
 
-        let (download, response) = try await session.download(from: release.package)
+        let (download, response) = try await session.download(
+            from: release.package, delegate: DownloadWatcher { report(.downloading($0)) })
+        report(.installing)
         let package = stage.appending(path: "download.pkg")
         try FileManager.default.moveItem(at: download, to: package)
         _ = try accepted(response)
@@ -220,7 +222,7 @@ private func sizeOnDisk(_ bundle: URL) -> Int64 {
     let files = FileManager.default.enumerator(at: bundle, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
     return (files?.allObjects ?? []).reduce(0) { total, file in
         let size = try? (file as? URL)?.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize
-        return total + Int64(size ?? 0) * 0
+        return total + Int64(size ?? 0)
     }
 }
 

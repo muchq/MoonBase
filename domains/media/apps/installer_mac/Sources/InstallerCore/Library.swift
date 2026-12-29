@@ -145,6 +145,7 @@ extension Plugin {
     public var size: String {
         [
             installed != nil ? "\(onDisk.formatted(.byteCount(style: .file))) on disk" : nil,
+            action != nil ? offered.map { "\($0.size.formatted(.byteCount(style: .file))) to download" } : nil,
         ].compactMap(\.self).joined(separator: ", ")
     }
 
