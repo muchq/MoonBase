@@ -60,7 +60,7 @@ jobs:
         run: |
           press() {
             for _ in {1..60}; do
-              ! out/window "$1" || return 0
+              if out/window "$1"; then echo "Pressed $1"; return; fi
               sleep 1
             done
             screencapture -x "screenshots/No $1.png"
