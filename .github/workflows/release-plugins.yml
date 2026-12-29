@@ -16,12 +16,14 @@ on:
       - scripts/plugin-package
       - scripts/plugins-to-release
       - scripts/rehearse-plugin-package
+      - scripts/try-linux-plugin
       - domains/media/apps/*/BUILD.bazel
       - domains/media/apps/installer_mac/Info.plist
       - domains/media/apps/installer_mac/build-app
       - '!domains/media/apps/podcasts_ios/**'
       - domains/media/libs/audio/*.bzl
       - bazel/juce.MODULE.bazel
+      - bazel/tools.MODULE.bazel
 
 permissions:
   contents: read
@@ -68,6 +70,7 @@ jobs:
     needs: plan
     if: github.event_name == 'pull_request' || contains(needs.plan.outputs.plugins, '.pkg"')
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -77,18 +80,30 @@ jobs:
           bazelisk-cache: true
           disk-cache: release-plugins
           repository-cache: true
-      - name: Build the macOS bundles
+      - name: Build the macOS bundles and the Linux files
         run: |
-          bazel query 'kind(macos_bundles, //domains/media/apps/...)' > "$RUNNER_TEMP/targets"
+          bazel query 'kind(macos_bundles, //domains/media/apps/...) union
+            filter("_linux$", kind(pkg_tar, //domains/media/apps/...))' > "$RUNNER_TEMP/targets"
           bazel build --remote_download_outputs=toplevel --target_pattern_file="$RUNNER_TEMP/targets"
-          mkdir bundles
+          mkdir -p bundles/linux
           cp -RL bazel-bin/domains/media/apps/*/*_macos bundles/
+          cp -L bazel-bin/domains/media/apps/*/*-linux-x86_64.tar.gz bundles/linux/
+      - name: Play the Linux files on the oldest distro they support
+        run: |
+          # One that fails is left out, which stops its own release and no other.
+          for file in bundles/linux/*; do
+            scripts/try-linux-plugin "$file" || { rm "$file"; basename "$file" >> refused; } &
+          done
+          wait
           # An artifact alone would lose the executable bits.
           tar -czf bundles.tar.gz bundles
       - uses: actions/upload-artifact@v7
         with:
           name: bundles
           path: bundles.tar.gz
+      - name: Fail if one was refused
+        run: |
+          [ ! -f refused ] || { echo "::error::Refused: $(paste -sd' ' refused)"; exit 1; }
 
   build-app:
     needs: plan
@@ -165,6 +180,11 @@ jobs:
         run: |
           for built in *.tar.gz; do tar -xzf "$built"; done
           [ -d "bundles/${NAME}_macos" ] || { echo "::error::$NAME wasn't built"; exit 1; }
+          mkdir out
+          [[ "$PACKAGE" != *.pkg ]] || cp bundles/linux/"$NAME"-* out/ || {
+            echo "::error::$NAME has no Linux file. The build job says why."
+            exit 1
+          }
 
       - name: Import the certificates and the notary's key
         if: steps.tag.outputs.needed == 'true'
