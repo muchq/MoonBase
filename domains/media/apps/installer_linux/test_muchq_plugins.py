@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+"""Runs muchq-plugins as players do, against a stand-in for GitHub."""
+
+import hashlib
+import http.server
+import io
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import unittest
+import urllib.parse
+
+SCRIPT = pathlib.Path(__file__).with_name("muchq-plugins")
+
+# Runs the script with something going wrong as the new bundle is put in place.
+SABOTAGE = """
+import importlib.machinery, os, pathlib, signal, sys
+script = importlib.machinery.SourceFileLoader("script", {script!r}).load_module()
+rename = pathlib.Path.rename
+def sabotaged(self, target):
+    if self.name == "Moono.vst3" and self.parent.name.startswith(".muchq-"):
+        {trouble}
+    return rename(self, target)
+pathlib.Path.rename = sabotaged
+sys.exit(script.main(["install", "moono"]))
+"""
+
+
+def archive(name, content=b"MuchQ", extra=None):
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as tar:
+        members = [(f"{name}.vst3/Contents/x86_64-linux/{name}.so", content)]
+        for path, data in members + ([extra] if extra else []):
+            member = tarfile.TarInfo(path)
+            if data is None:
+                member.type, member.linkname = tarfile.SYMTYPE, "/etc/passwd"
+            member.size = len(data or b"")
+            tar.addfile(member, io.BytesIO(data or b""))
+    return out.getvalue()
+
+
+class GitHub(http.server.ThreadingHTTPServer):
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), Handler)
+        self.releases, self.files, self.status = [], {}, 200
+        self.url = f"http://127.0.0.1:{self.server_address[1]}"
+        threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
+
+    def release(self, name, version, beta=False, data=None, checksum=None, linux=True):
+        file = f"{name}-{version}-linux-x86_64.tar.gz"
+        data = data or archive(name, f"MuchQ {name} {version}".encode())
+        checksum = checksum or f"{hashlib.sha256(data).hexdigest()}  {file}\n"
+        assets = {f"{name}-{version}.pkg": b"mac"}
+        if linux:
+            assets.update({file: data, f"{file}.sha256": checksum.encode()})
+        tag = f"{name.lower()}-v{version}"
+        self.files.update({f"/{tag}/{asset}": body for asset, body in assets.items()})
+        self.releases.insert(0, {
+            "tag_name": tag, "prerelease": beta, "html_url": f"https://notes/{tag}",
+            "assets": [{"name": asset, "size": len(body), "browser_download_url": f"{self.url}/{tag}/{asset}"}
+                       for asset, body in assets.items()],
+        })
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        url = urllib.parse.urlparse(self.path)
+        github = self.server
+        if url.path == "/releases":
+            query = {key: int(value) for key, value in urllib.parse.parse_qsl(url.query)}
+            start = (query["page"] - 1) * query["per_page"]
+            status, body = github.status, json.dumps(github.releases[start:start + query["per_page"]]).encode()
+        else:
+            status, body = (200, github.files[url.path]) if url.path in github.files else (404, b"")
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body[:-1] if url.path.endswith(getattr(github, "cut", "nothing")) else body)
+
+    def log_message(self, *args):
+        pass
+
+
+class PluginsTest(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        self.home = pathlib.Path(home.name)
+        self.folder = self.home / ".vst3"
+        self.github = GitHub()
+        self.addCleanup(self.github.server_close)
+        self.addCleanup(self.github.shutdown)
+
+    def run_script(self, *args, command=None, stdin=None):
+        env = {**os.environ, "HOME": str(self.home), "MUCHQ_RELEASES": f"{self.github.url}/releases",
+               "no_proxy": "127.0.0.1"}
+        return subprocess.run(command or [sys.executable, str(SCRIPT), *args], env=env, input=stdin,
+                              capture_output=True, text=True, timeout=30)
+
+    def succeeds(self, *args):
+        result = self.run_script(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def fails(self, *args, **kwargs):
+        result = self.run_script(*args, **kwargs)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("Traceback", result.stderr)
+        return result.stderr
+
+    def holds(self, name, content):
+        library = self.folder / f"{name}.vst3/Contents/x86_64-linux/{name}.so"
+        self.assertEqual(library.read_text(), content)
+        self.assertEqual([p.name for p in self.folder.iterdir() if p.name.startswith(".")], [], "left behind")
+
+    def by_hand(self, name, content):
+        library = self.folder / f"{name}.vst3/Contents/x86_64-linux/{name}.so"
+        library.parent.mkdir(parents=True)
+        library.write_text(content)
+
+    # Installing
+
+    def test_installs_the_newest_stable_version_by_any_case(self):
+        for version in ("1.9.0", "1.10.0", "1.2.0"):
+            self.github.release("Moono", version)
+        self.github.release("Moono", "2.0.0", beta=True)
+        self.assertIn("https://notes/moono-v1.10.0", self.succeeds("install", "MOONO"))
+        self.holds("Moono", "MuchQ Moono 1.10.0")
+
+    def test_beta_offers_the_newest_of_all(self):
+        self.github.release("Moono", "1.0.0", beta=True)
+        self.github.release("Moono", "1.0.1")
+        self.succeeds("install", "moono", "--beta")
+        self.holds("Moono", "MuchQ Moono 1.0.1")
+        self.github.release("Moono", "1.1.0", beta=True)
+        self.succeeds("update", "--beta")
+        self.holds("Moono", "MuchQ Moono 1.1.0")
+
+    def test_says_when_there_is_only_a_beta(self):
+        self.github.release("Moono", "1.0.0", beta=True)
+        self.assertIn("--beta", self.fails("install", "moono"))
+
+    def test_says_when_an_installed_beta_has_a_newer_one(self):
+        self.github.release("Moono", "1.0.0", beta=True)
+        self.succeeds("install", "moono", "--beta")
+        self.assertIn("up to date", self.succeeds("update"))
+        self.github.release("Moono", "1.0.1", beta=True)
+        self.assertIn("1.0.1 is a beta. Add --beta", self.succeeds("update"))
+        self.holds("Moono", "MuchQ Moono 1.0.0")
+
+    def test_an_unknown_name_doesnt_stop_the_others(self):
+        self.github.release("Moono", "1.0.0")
+        self.assertIn("nothing", self.fails("install", "nothing", "moono"))
+        self.holds("Moono", "MuchQ Moono 1.0.0")
+
+    def test_finds_plugins_behind_a_page_of_other_apps(self):
+        self.github.release("Moono", "1.0.0")
+        for n in range(100):
+            self.github.release("Other", f"1.0.{n}", linux=False)
+        self.succeeds("install", "moono")
+        self.holds("Moono", "MuchQ Moono 1.0.0")
+
+    def test_passes_over_releases_without_a_linux_file_and_its_checksum(self):
+        self.github.release("Moono", "1.0.0")
+        self.github.release("Moono", "1.0.1", linux=False)
+        self.github.release("Moono", "1.0.2")
+        self.github.releases[0]["assets"].pop()
+        self.succeeds("install", "moono")
+        self.holds("Moono", "MuchQ Moono 1.0.0")
+
+    def test_runs_piped_into_python(self):
+        self.github.release("Moono", "1.0.0")
+        result = self.run_script(command=[sys.executable, "-", "install", "moono"], stdin=SCRIPT.read_text())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.holds("Moono", "MuchQ Moono 1.0.0")
+
+    def test_does_nothing_if_the_piped_script_is_cut_short(self):
+        self.github.release("Moono", "1.0.0")
+        source = SCRIPT.read_text()
+        for tenth in range(10):
+            self.run_script(command=[sys.executable, "-", "install", "moono"],
+                            stdin=source[:len(source) * tenth // 10])
+        self.run_script(command=[sys.executable, "-", "install", "moono"], stdin=source.rstrip().rpartition("\n")[0])
+        self.assertFalse(self.folder.exists())
+
+    # Updating
+
+    def test_updates_what_is_installed_and_nothing_else(self):
+        self.github.release("Moono", "1.0.0")
+        self.succeeds("install", "moono")
+        self.github.release("Moono", "1.0.1")
+        self.github.release("Trucks", "1.0.0")
+        self.assertIn("1.0.0 → 1.0.1", self.succeeds("update"))
+        self.holds("Moono", "MuchQ Moono 1.0.1")
+        self.assertFalse((self.folder / "Trucks.vst3").exists())
+
+    def test_replaces_the_whole_bundle(self):
+        self.github.release("Moono", "1.0.0")
+        self.succeeds("install", "moono")
+        (self.folder / "Moono.vst3/stale").touch()
+        self.github.release("Moono", "1.0.1")
+        self.succeeds("update")
+        self.assertFalse((self.folder / "Moono.vst3/stale").exists())
+
+    def test_leaves_an_installed_beta_until_stable_catches_up(self):
+        self.github.release("Moono", "1.0.0")
+        self.github.release("Moono", "1.1.0", beta=True)
+        self.succeeds("install", "moono", "--beta")
+        for args in (["update"], ["install", "moono"]):
+            self.succeeds(*args)
+            self.holds("Moono", "MuchQ Moono 1.1.0")
+        self.github.release("Moono", "1.2.0")
+        self.succeeds("update")
+        self.holds("Moono", "MuchQ Moono 1.2.0")
+
+    def test_doesnt_download_what_is_already_there(self):
+        self.github.release("Moono", "1.0.0")
+        self.succeeds("install", "moono")
+        self.github.files.clear()
+        self.succeeds("install", "moono")
+        self.assertIn("up to date", self.succeeds("update"))
+
+    def test_updates_one_unpacked_by_hand(self):
+        self.github.release("Moono", "1.0.0")
+        self.by_hand("Moono", "MuchQ by hand")
+        self.succeeds("update")
+        self.holds("Moono", "MuchQ Moono 1.0.0")
+
+    # What goes wrong leaves the installed one working
+
+    def test_refuses_a_bad_download(self):
+        self.by_hand("Moono", "MuchQ old")
+        cases = {
+            "a wrong checksum": {"checksum": "0" * 64},
+            "an unreadable checksum": {"checksum": "\n"},
+            "not an archive": {"data": b"not an archive"},
+            "a path outside": {"data": archive("Moono", extra=("Moono.vst3/../../outside", b"x"))},
+            "an absolute path": {"data": archive("Moono", extra=(f"{self.home}/outside", b"x"))},
+            "a link": {"data": archive("Moono", extra=("Moono.vst3/link", None))},
+            "another plug-in": {"data": archive("Trucks")},
+            "not a MuchQ plug-in": {"data": archive("Moono", b"else")},
+        }
+        for case, release in cases.items():
+            with self.subTest(case):
+                self.github.releases.clear()
+                self.github.release("Moono", "1.0.0", **release)
+                self.assertIn("Moono", self.fails("install", "moono"))
+                self.holds("Moono", "MuchQ old")
+                self.assertFalse((self.home / "outside").exists())
+
+    def test_a_download_cut_short_leaves_the_old_one(self):
+        self.by_hand("Moono", "MuchQ old")
+        self.github.release("Moono", "1.0.0")
+        self.github.cut = ".tar.gz"
+        self.fails("update")
+        self.holds("Moono", "MuchQ old")
+
+    def test_an_interrupted_swap_puts_the_old_one_back(self):
+        self.by_hand("Moono", "MuchQ old")
+        self.github.release("Moono", "1.0.0")
+        for trouble in ("raise OSError('No space left on device')", "os.kill(os.getpid(), signal.SIGTERM)",
+                        "os.kill(os.getpid(), signal.SIGINT)", "os.kill(os.getpid(), signal.SIGHUP)"):
+            with self.subTest(trouble):
+                code = SABOTAGE.format(script=str(SCRIPT), trouble=trouble)
+                self.fails(command=[sys.executable, "-B", "-W", "ignore", "-c", code])
+                self.holds("Moono", "MuchQ old")
+
+    def test_another_install_that_finishes_first_is_left_whole(self):
+        self.by_hand("Moono", "MuchQ old")
+        self.github.release("Moono", "1.0.0")
+        trouble = "os.makedirs(target); (target / 'theirs').touch()"
+        self.fails(command=[sys.executable, "-B", "-W", "ignore", "-c",
+                            SABOTAGE.format(script=str(SCRIPT), trouble=trouble)])
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["Moono.vst3"])
+        self.assertEqual([p.name for p in (self.folder / "Moono.vst3").iterdir()], ["theirs"])
+
+    def test_says_why_github_cant_be_read(self):
+        self.github.status = 403
+        self.assertIn("hour", self.fails("list"))
+        self.github.status = 500
+        self.assertIn("500", self.fails("list"))
+        self.github.shutdown()
+        self.github.server_close()
+        self.assertIn("GitHub", self.fails("list"))
+
+    # Someone else's
+
+    def test_leaves_someone_elses_bundle_alone(self):
+        self.github.release("Trucks", "1.0.0")
+        self.by_hand("Trucks", "another maker's")
+        for command in ("install", "remove"):
+            self.assertIn("isn't MuchQ's", self.fails(command, "trucks"))
+            self.holds("Trucks", "another maker's")
+        self.succeeds("update")
+        self.holds("Trucks", "another maker's")
+        self.assertIn("isn't MuchQ's", self.succeeds("list"))
+
+    # Removing
+
+    def test_removes_offline_and_leaves_everything_else(self):
+        self.github.release("Moono", "1.0.0")
+        self.succeeds("install", "moono")
+        self.by_hand("Other", "another maker's")
+        presets = self.home / ".config/MuchQ/Moono"
+        presets.mkdir(parents=True)
+        self.github.shutdown()
+        self.github.server_close()
+        self.succeeds("remove", "moono")
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["Other.vst3"])
+        self.assertTrue(presets.exists())
+        self.assertIn("isn't installed", self.fails("remove", "moono"))
+
+    def test_removes_a_link_and_not_what_it_points_to(self):
+        self.by_hand("Moono", "MuchQ build")
+        build = self.home / "build"
+        (self.folder / "Moono.vst3").rename(build)
+        (self.folder / "Moono.vst3").symlink_to(build)
+        self.succeeds("remove", "moono")
+        self.assertEqual(list(self.folder.iterdir()), [])
+        self.assertTrue((build / "Contents/x86_64-linux/Moono.so").exists())
+
+    # Listing
+
+    def test_lists_what_is_installed_and_what_is_newer(self):
+        for name in ("Moono", "Quokka", "Trucks"):
+            self.github.release(name, "1.0.0")
+        self.github.release("Panini", "1.0.0", beta=True)
+        self.succeeds("install", "moono", "quokka")
+        self.github.release("Moono", "1.0.1")
+        self.assertEqual([line.split(None, 1) for line in self.succeeds().splitlines()], [
+            ["Moono", "1.0.0, and 1.0.1 is out"],
+            ["Panini", "not installed, and only a beta (1.0.0) is out"],
+            ["Quokka", "1.0.0"],
+            ["Trucks", "not installed (1.0.0)"],
+        ])
+        self.assertEqual(self.succeeds(), self.succeeds("list"))
+        self.assertIn("Panini    not installed (1.0.0)", self.succeeds("list", "--beta"))
+
+    def test_refuses_other_systems(self):
+        self.github.release("Moono", "1.0.0")
+        code = SABOTAGE.format(script=str(SCRIPT), trouble="pass").replace(
+            "rename =", "import platform; platform.machine = lambda: 'aarch64'\nrename =", 1)
+        self.assertIn("x86_64", self.fails(command=[sys.executable, "-B", "-W", "ignore", "-c", code]))
+
+
+if __name__ == "__main__":
+    unittest.main()

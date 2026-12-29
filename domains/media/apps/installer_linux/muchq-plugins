@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Installs, updates and removes MuchQ plug-ins for you alone, in ~/.vst3."""
+
+import argparse
+import hashlib
+import http.client
+import io
+import json
+import os
+import pathlib
+import platform
+import re
+import signal
+import sys
+import tarfile
+import tempfile
+import urllib.error
+import urllib.request
+
+RELEASES = os.environ.get("MUCHQ_RELEASES", "https://api.github.com/repos/muchq/MoonBase/releases")
+FOLDER = pathlib.Path.home() / ".vst3"
+# Written on installing. A bundle unpacked by hand has none, and counts as older than any release.
+VERSION = "Contents/Resources/muchq-version"
+ENDING = "-linux-x86_64.tar.gz"
+
+
+class Refused(Exception):
+    pass
+
+
+def download(url):
+    try:
+        with urllib.request.urlopen(url, timeout=30) as reply:
+            return reply.read()
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 429):
+            raise Refused("GitHub has had too many requests from your network. Try again in an hour.") from error
+        raise Refused(f"GitHub answered with an error ({error.code}). Try again later.") from error
+    except (OSError, http.client.HTTPException) as error:
+        raise Refused(f"Couldn't download from GitHub: {error}") from error
+
+
+def numbers(version):
+    return tuple(int(part) for part in version.split("."))
+
+
+def finished_releases():
+    """Every finished release with a Linux file, as (name, version, release)."""
+    page = 1
+    while True:
+        releases = json.loads(download(f"{RELEASES}?per_page=100&page={page}"))
+        for release in releases:
+            files = {asset["name"]: asset for asset in release["assets"]}
+            for file in files:
+                match = re.fullmatch(r"([A-Za-z0-9]+)-(\d+\.\d+\.\d+)" + re.escape(ENDING), file)
+                if match and file + ".sha256" in files:
+                    yield match[1], match[2], {**release, "files": files}
+        # Most releases in the repository are other apps', so ours can be on any page.
+        if len(releases) < 100:
+            return
+        page += 1
+
+
+def newest(beta):
+    """The newest version of each plug-in on a channel, and the names that only have a beta."""
+    offered, betas = {}, {}
+    for name, version, release in finished_releases():
+        found = betas if release["prerelease"] and not beta else offered
+        if name not in found or numbers(version) > numbers(found[name][0]):
+            found[name] = (version, release)
+    return offered, {name: found[0] for name, found in betas.items() if name not in offered}
+
+
+def is_ours(bundle):
+    try:
+        return b"MuchQ" in (bundle / f"Contents/x86_64-linux/{bundle.stem}.so").read_bytes()
+    except OSError:
+        return False
+
+
+def installed():
+    """The name of each of our plug-ins in the folder, with its version, or None if that's unknown."""
+    found = {}
+    for bundle in sorted(FOLDER.glob("*.vst3")):
+        if is_ours(bundle):
+            try:
+                found[bundle.stem] = (bundle / VERSION).read_text().strip()
+                numbers(found[bundle.stem])
+            except (OSError, ValueError):
+                found[bundle.stem] = None
+    return found
+
+
+def named(wanted, names):
+    return next((name for name in names if name.lower() == wanted.lower()), None)
+
+
+def refuse_others(name):
+    bundle = FOLDER / f"{name}.vst3"
+    if os.path.lexists(bundle) and not is_ours(bundle):
+        raise Refused(f"{bundle} isn't MuchQ's, so it was left alone.")
+
+
+def staging():
+    # Beside the bundles, so that moving one in or out can't stop halfway.
+    return tempfile.TemporaryDirectory(prefix=".muchq-", dir=FOLDER)
+
+
+def unpack(data, name, stage):
+    """Unpacks a plug-in's archive, which can hold only files inside its own bundle."""
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            for member in tar:
+                parts = pathlib.PurePosixPath(member.name).parts
+                if parts[:1] != (f"{name}.vst3",) or ".." in parts or not (member.isdir() or member.isfile()):
+                    raise Refused(f"The download of {name} holds something it shouldn't, so it wasn't installed.")
+                path = stage.joinpath(*parts)
+                (path if member.isdir() else path.parent).mkdir(parents=True, exist_ok=True)
+                if member.isfile():
+                    path.write_bytes(tar.extractfile(member).read())
+    except (tarfile.TarError, EOFError) as error:
+        raise Refused(f"The download of {name} can't be unpacked, so it wasn't installed.") from error
+
+
+def install(name, version, release):
+    refuse_others(name)
+    file = f"{name}-{version}{ENDING}"
+    asset, checksum = release["files"][file], release["files"][file + ".sha256"]
+    print(f"Downloading {name} {version} ({asset['size'] / 1e6:.1f} MB)", flush=True)
+    data = download(asset["browser_download_url"])
+    if download(checksum["browser_download_url"]).split()[:1] != [hashlib.sha256(data).hexdigest().encode()]:
+        raise Refused(f"The download of {name} is damaged, so it wasn't installed.")
+    FOLDER.mkdir(exist_ok=True)
+    with staging() as folder:
+        stage = pathlib.Path(folder)
+        unpack(data, name, stage)
+        new, old, target = stage / f"{name}.vst3", stage / "old", FOLDER / f"{name}.vst3"
+        if not is_ours(new):
+            raise Refused(f"The download of {name} isn't a MuchQ plug-in, so it wasn't installed.")
+        (new / VERSION).parent.mkdir(parents=True, exist_ok=True)
+        (new / VERSION).write_text(version + "\n")
+        try:
+            if os.path.lexists(target):
+                target.rename(old)
+            new.rename(target)
+        finally:
+            if os.path.lexists(old) and not os.path.lexists(target):
+                old.rename(target)
+
+
+def remove(wanted):
+    name = named(wanted, [bundle.stem for bundle in FOLDER.glob("*.vst3")])
+    if not name:
+        raise Refused(f"{wanted} isn't installed.")
+    refuse_others(name)
+    with staging() as folder:
+        (FOLDER / f"{name}.vst3").rename(pathlib.Path(folder) / "old")
+    print(f"Removed {name}. Your presets are still there.")
+
+
+def bring_up_to_date(wanted, beta):
+    if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
+        raise Refused("This is for Linux on x86_64. For a Mac, get MuchQ Installer.")
+    offered, betas = newest(beta)
+    here = installed()
+
+    def one(wanted):
+        name = named(wanted, offered)
+        only = named(wanted, betas)
+        if not name and not only:
+            raise Refused(f"There is no plug-in called {wanted}. To see them all, use list.")
+        version, release = offered.get(name) or (betas[only], None)
+        before = here.get(name or only)
+        if before and numbers(before) >= numbers(version):
+            print(f"{name or only} {before} is up to date.")
+            return False
+        if not name:
+            message = f"{only} {version} is a beta. Add --beta to install it."
+            if only not in here:
+                raise Refused(message)
+            print(message)
+            return False
+        install(name, version, release)
+        print(f"{'Updated' if name in here else 'Installed'} {name} "
+              f"{f'{before} → ' if before else ''}{version}. What's new: {release['html_url']}")
+        return True
+
+    if wanted is None:
+        wanted = list(here)
+        if not wanted:
+            print("No MuchQ plug-ins are installed.")
+    done, worked = each(wanted, one)
+    if any(done):
+        print("Rescan plug-ins in your DAW to load the new version.")
+    return worked
+
+
+def show(beta):
+    offered, betas = newest(beta)
+    here = installed()
+    names = sorted({*offered, *betas, *here})
+    for name in names:
+        latest = offered.get(name, [None])[0]
+        if name in here:
+            state = here[name] or "installed, version unknown"
+            if latest and (not here[name] or numbers(latest) > numbers(here[name])):
+                state += f", and {latest} is out"
+        elif os.path.lexists(FOLDER / f"{name}.vst3"):
+            state = "the one installed isn't MuchQ's"
+        elif latest:
+            state = f"not installed ({latest})"
+        else:
+            state = f"not installed, and only a beta ({betas[name]}) is out"
+        print(f"{name:{max(map(len, names)) + 4}}{state}")
+
+
+def each(names, action):
+    """Tries every one, so that one that fails doesn't stop the others."""
+    done, worked = [], True
+    for name in names:
+        try:
+            done.append(action(name))
+        except (Refused, OSError) as error:
+            worked = False
+            print(error if isinstance(error, Refused) else f"{name}: {error}", file=sys.stderr)
+    return done, worked
+
+
+def main(arguments):
+    parser = argparse.ArgumentParser(prog="muchq-plugins", description=__doc__)
+    commands = parser.add_subparsers(dest="command", metavar="COMMAND")
+    channel = argparse.ArgumentParser(add_help=False)
+    channel.add_argument("--beta", action="store_true", help="offer betas too")
+    commands.add_parser("list", parents=[channel], help="show every plug-in, and what is installed")
+    installing = commands.add_parser("install", parents=[channel], help="install plug-ins, or update them")
+    commands.add_parser("update", parents=[channel], help="update every plug-in that is installed")
+    removing = commands.add_parser("remove", help="remove plug-ins, but not their presets")
+    for command in (installing, removing):
+        command.add_argument("names", nargs="+", metavar="NAME")
+    options = parser.parse_args(arguments or ["list"])
+
+    # So that being stopped puts back what was being replaced.
+    for stop in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(stop, lambda *_: sys.exit("Stopped."))
+    try:
+        if options.command == "list":
+            show(options.beta)
+            return 0
+        if options.command == "remove":
+            return 0 if each(options.names, remove)[1] else 1
+        return 0 if bring_up_to_date(getattr(options, "names", None), options.beta) else 1
+    except Refused as error:
+        return str(error)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

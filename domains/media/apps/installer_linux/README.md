@@ -1,0 +1,35 @@
+# muchq-plugins
+
+Installs, updates and removes MuchQ plug-ins on Linux, from a terminal. It is for x86_64, from
+Ubuntu 22.04 or Debian 12 on, and needs Python 3.10, which their desktops already have.
+
+```sh
+mkdir -p ~/.local/bin
+wget -nv -O ~/.local/bin/muchq-plugins https://raw.githubusercontent.com/muchq/MoonBase/main/domains/media/apps/installer_linux/muchq-plugins
+chmod +x ~/.local/bin/muchq-plugins
+```
+
+If your terminal can't find it, log out and in again. To update it, download it again.
+
+```sh
+muchq-plugins                        # every plug-in, and what is installed
+muchq-plugins install moono trucks
+muchq-plugins update                 # everything installed
+muchq-plugins remove moono           # but not its presets
+```
+
+Add `--beta` to the first three for betas. Without it, an installed beta stays until a stable version catches up.
+Rescan in your DAW after a change.
+
+- **The list is GitHub Releases,** as for [MuchQ Installer](../installer_mac/README.md): each release
+  with a Linux file and its checksum. A new plug-in is listed without a change here.
+- **Plug-ins go in `~/.vst3`,** for you alone. A failed or interrupted update leaves the old one.
+- **Someone else's bundle is left alone,** even if it has the name of one of our plug-ins.
+- **Nothing is signed.** The checksum comes from the same release, so it catches a damaged download and not a
+  tampered release.
+- **Players run this file from `main`,** so a change is live once it merges.
+
+```sh
+./test_muchq_plugins.py              # against a stand-in for GitHub
+scripts/try-linux-plugin FILE        # a plug-in's Linux file, on a bare Ubuntu 22.04; needs Docker
+```
