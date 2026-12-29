@@ -1,5 +1,11 @@
 # Panini
 
+## Unreleased
+
+- Each band can work on just the middle or the sides of a stereo track. The curve splits in two
+  to show it.
+- Two presets that do: Bass in the Middle and Wide Air.
+
 ## 1.0.0
 
 - The first version: a four-band equalizer, with a point on the curve for each band.

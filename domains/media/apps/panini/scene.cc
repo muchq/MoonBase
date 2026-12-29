@@ -10,6 +10,7 @@
 namespace panini {
 namespace {
 
+using audio::StereoPart;
 using audio::look::kGrid;
 
 constexpr float kLowest = 20.0f, kHighest = 20000.0f;
@@ -26,6 +27,15 @@ audio::EqualizerSettings AllOn(audio::EqualizerSettings settings) {
 float ValueOf(const juce::RangedAudioParameter& parameter) {
   return parameter.convertFrom0to1(parameter.getValue());
 }
+// The outline of a line, which is dashed for the side.
+juce::Path Stroked(const juce::Path& line, StereoPart part) {
+  constexpr float kDashes[] = {7.0f, 4.0f};
+  const juce::PathStrokeType stroke(2.5f, juce::PathStrokeType::curved);
+  juce::Path outline;
+  part == StereoPart::kMid ? stroke.createStrokedPath(outline, line)
+                           : stroke.createDashedStroke(outline, line, kDashes, 2);
+  return outline;
+}
 float Within(const juce::RangedAudioParameter& parameter, float value) {
   const auto& range = parameter.getNormalisableRange();
   return std::clamp(value, range.start, range.end);
@@ -39,7 +49,7 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, const audio::Recent& rec
       reader_(state),
       recent_(recent),
       backdrop_(backdrop),
-      settings_(reader_.Read()),
+      settings_(Heard()),
       sample_rate_(SampleRate()),
       curve_(settings_, sample_rate_),
       all_on_(AllOn(settings_), sample_rate_) {
@@ -51,7 +61,7 @@ Scene::Scene(juce::AudioProcessorValueTreeState& state, const audio::Recent& rec
          &width = *state.getParameter(ids.width);
     bands_.push_back(std::unique_ptr<Band>(
         new Band{freq, gain, width, {freq, refresh}, {gain, refresh}, {width, refresh}}));
-    for (const char* id : {ids.shape, ids.on})
+    for (const char* id : {ids.shape, ids.on, ids.channel})
       if (id != nullptr)
         others_.push_back(
             std::make_unique<juce::ParameterAttachment>(*state.getParameter(id), refresh));
@@ -74,15 +84,36 @@ float Scene::SampleRate() const {
   return rate > 0.0 ? static_cast<float>(rate) : 48000.0f;
 }
 
+audio::EqualizerSettings Scene::Heard() const {
+  auto settings = reader_.Read();
+  if (state_.processor.getMainBusNumOutputChannels() != 1) return settings;
+  for (auto& band : settings.bands) {
+    band.on = band.on && band.on_mid;
+    band.on_mid = band.on_side = true;
+  }
+  return settings;
+}
+
+bool Scene::split() const {
+  return std::ranges::any_of(settings_.bands,
+                             [](const auto& band) { return band.on_mid != band.on_side; });
+}
+
+StereoPart Scene::LineOf(size_t band) const {
+  return settings_.bands[band].on_mid ? StereoPart::kMid : StereoPart::kSide;
+}
+
 void Scene::Refresh() {
-  const auto settings = reader_.Read();
+  const bool mono = state_.processor.getMainBusNumOutputChannels() == 1;
+  if (mono != mono_) on_mono(mono_ = mono);
+  const auto settings = Heard();
   const float rate = SampleRate();
   if (settings == settings_ && rate == sample_rate_) return;
   settings_ = settings;
   sample_rate_ = rate;
   curve_ = {settings, rate};
   all_on_ = {AllOn(settings), rate};
-  line_.clear();
+  lines_ = {};
   repaint();
 }
 
@@ -114,7 +145,7 @@ float Scene::SpectrumY(float db) const {
 juce::Point<float> Scene::At(size_t band) const {
   const float hz = settings_.bands[band].hz;
   const float own = settings_.bands[band].on ? 0.0f : all_on_.Db(band, hz);
-  return {X(hz), Y(std::clamp(CurveDb(hz) + own, -kMostDb, kMostDb))};
+  return {X(hz), Y(std::clamp(CurveDb(LineOf(band), hz) + own, -kMostDb, kMostDb))};
 }
 
 std::optional<size_t> Scene::Under(juce::Point<float> at) const {
@@ -138,9 +169,13 @@ void Scene::Tell() {
   if (!over_) return on_hint({});
   const auto dot = juce::String(juce::CharPointer_UTF8(" \u00b7 "));
   const Band& band = *bands_[*over_];
-  auto text = kBands[*over_].name + juce::String(" ") + band.freq.getCurrentValueAsText();
-  if (!audio::IsCut(settings_.bands[*over_].shape))
-    text << dot << band.gain.getCurrentValueAsText();
+  juce::String text = kBands[*over_].name;
+  const auto& settings = settings_.bands[*over_];
+  // Of what is set, as in mono neither is shown.
+  if (const auto set = reader_.Read().bands[*over_]; set.on_mid != set.on_side)
+    text << (set.on_mid ? " (Mid)" : mono_ ? " (Side, silent in mono)" : " (Side)");
+  text << " " << band.freq.getCurrentValueAsText();
+  if (!audio::IsCut(settings.shape)) text << dot << band.gain.getCurrentValueAsText();
   on_hint(text + dot + band.width.getCurrentValueAsText() + dot + "scroll for width" + dot +
           "double-click to reset");
 }
@@ -223,14 +258,18 @@ void Scene::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheel
   Tell();
 }
 
-juce::Path Scene::Line() {
-  if (!line_.isEmpty()) return line_;
+const juce::Path& Scene::Line(StereoPart part) {
+  juce::Path& outline = lines_[static_cast<size_t>(part)];
+  if (!outline.isEmpty()) return outline;
   const float right = static_cast<float>(getWidth()) - kSide;
+  juce::Path line;
   for (float x = kSide; x <= right; ++x) {
-    const juce::Point<float> at(x, Y(std::clamp(CurveDb(Hz(x)), -2.0f * kMostDb, 2.0f * kMostDb)));
-    x == kSide ? line_.startNewSubPath(at) : line_.lineTo(at);
+    const juce::Point<float> at(
+        x, Y(std::clamp(CurveDb(part, Hz(x)), -2.0f * kMostDb, 2.0f * kMostDb)));
+    x == kSide ? line.startNewSubPath(at) : line.lineTo(at);
   }
-  return line_;
+  outline = Stroked(line, part);
+  return outline;
 }
 
 void Scene::paint(juce::Graphics& g) {
@@ -243,10 +282,10 @@ void Scene::paint(juce::Graphics& g) {
                            .withTrimmedBottom(juce::roundToInt(kFoot))
                            .reduced(juce::roundToInt(kSide), 0));
     if (over_) DrawReach(g, *over_);
-    g.setColour(kInk);
-    g.strokePath(Line(), juce::PathStrokeType(2.5f, juce::PathStrokeType::curved));
+    DrawLines(g);
     if (over_ && settings_.bands[*over_].shape == audio::BandShape::kBell) DrawWidth(g, *over_);
   }
+  if (split()) DrawNames(g);
   for (size_t i = 0; i < bands_.size(); ++i)
     if (over_ != i) DrawPoint(g, i);
   if (over_) DrawPoint(g, *over_);
@@ -307,6 +346,43 @@ void Scene::DrawScale(juce::Graphics& g) const {
         text,
         juce::Rectangle<float>(6.0f * kGrid, 2.0f * kGrid).withCentre({x, height - kFoot / 2.0f}),
         juce::Justification::centred, false);
+  }
+}
+
+// The mid's is on top where they meet.
+void Scene::DrawLines(juce::Graphics& g) {
+  g.setColour(kInk);
+  if (split()) g.fillPath(Line(StereoPart::kSide));
+  g.fillPath(Line(StereoPart::kMid));
+}
+
+// Beside where each line ends, over a piece of it.
+void Scene::DrawNames(juce::Graphics& g) const {
+  constexpr float kTall = 2.5f * kGrid;
+  const float right = static_cast<float>(getWidth()) - kSide;
+  const float top = Y(kMostDb), bottom = Y(-kMostDb) - kTall;
+  const float mid = Y(CurveDb(StereoPart::kMid, Hz(right)));
+  const float side = Y(CurveDb(StereoPart::kSide, Hz(right)));
+  const auto place = [&](float y) { return std::clamp(y - 0.5f * kTall, top, bottom); };
+  // Apart enough to read, and still in the picture.
+  float upper = place(std::min(mid, side)), lower = place(std::max(mid, side));
+  if (lower - upper < kTall) {
+    upper = std::clamp(0.5f * (upper + lower - kTall), top, bottom - kTall);
+    lower = upper + kTall;
+  }
+  g.setFont(audio::look::Type());
+  g.setColour(kInk);
+  for (StereoPart part : {StereoPart::kMid, StereoPart::kSide}) {
+    const bool is_mid = part == StereoPart::kMid;
+    const juce::Rectangle<float> area(right + 0.5f * kGrid,
+                                      std::round(is_mid == (mid <= side) ? upper : lower),
+                                      kSide - 1.5f * kGrid, kTall);
+    g.drawText(is_mid ? "Mid" : "Side", area.withHeight(2.0f * kGrid).withRight(right + kSide),
+               juce::Justification::centredLeft, false);
+    juce::Path piece;
+    piece.startNewSubPath(area.getX(), area.getY() + 2.0f * kGrid);
+    piece.lineTo(area.getRight(), area.getY() + 2.0f * kGrid);
+    g.fillPath(Stroked(piece, part));
   }
 }
 
