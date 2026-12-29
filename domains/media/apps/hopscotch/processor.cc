@@ -28,6 +28,7 @@ class Processor final : public audio::Effect {
  private:
   int Prepare(float sample_rate) override {
     delay_.Prepare(sample_rate);
+    played_ = false;
     return 0;
   }
   void Silence() override { delay_.Reset(); }
@@ -49,7 +50,7 @@ class Processor final : public audio::Effect {
   const SettingsReader reader_{state()};
   audio::Delay delay_;
   Meter meter_;
-  std::atomic<bool> played_{false};
+  std::atomic<bool> played_{false};  // Since the host last started.
 };
 
 }  // namespace

@@ -153,6 +153,21 @@ TEST_F(ProcessorTest, BeforeTheTempoIsKnownTheTailHasRoomForAny) {
   EXPECT_NEAR(plugin->getTailLengthSeconds(), 14.0, 1e-3);
 }
 
+// The tempo may have changed since, and some hosts ask only here.
+TEST_F(ProcessorTest, StartingAgainForgetsTheTempo) {
+  SetNote("1/4");
+  Set(id::kFeedback, 0.5f);
+  host.Play(120.0, 0.0);
+  Render(512);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 7.0, 1e-3);
+  host.Play(60.0, 0.0);
+  plugin->releaseResources();
+  plugin->prepareToPlay(kRate, 512);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 14.0 * audio::Delay::kLongest, 1e-3);
+  Render(512);
+  EXPECT_NEAR(plugin->getTailLengthSeconds(), 14.0, 1e-3);
+}
+
 TEST_F(ProcessorTest, WithoutSyncTheTailNeedsNoTempo) {
   SetNote("Off");
   Set(id::kTime, 0.1f);
