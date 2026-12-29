@@ -51,21 +51,79 @@ public struct Installer: Sendable {
 
     /// Every version of every plug-in.
     public func releases() async throws -> [Release] {
-        []
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        var found: [Release] = []
+        // Most releases in the repository are other apps', so ours can be on any page.
+        for page in 1... {
+            let url = list.appending(queryItems: [
+                URLQueryItem(name: "per_page", value: "100"), URLQueryItem(name: "page", value: "\(page)"),
+            ])
+            let (data, response) = try await session.data(from: url)
+            let answer = try accepted(response)
+            found += try decoder.decode([GitHubRelease].self, from: data).compactMap(Release.init)
+            guard answer.value(forHTTPHeaderField: "Link")?.contains("rel=\"next\"") == true else { break }
+        }
+        return found
     }
 
     public func plugins(from releases: [Release], on channel: Channel) -> [Plugin] {
-        []
+        Dictionary(grouping: releases, by: \.plugin).map { name, releases in
+            let offered = releases.filter { channel == .beta || !$0.isBeta }.max { $0.version < $1.version }
+            // Someone else's bundle counts as not installed. Installing says why it can't.
+            let installed = (try? installedVersions(of: name)) ?? []
+            let complete = installed.count == Format.allCases.count
+            return Plugin(
+                name: name, installed: installed.min(), offered: offered,
+                canInstall: offered.map { offered in
+                    installed.allSatisfy { $0 <= offered.version }
+                        && !(complete && installed.allSatisfy { $0 == offered.version })
+                } ?? false)
+        }.sorted { $0.name < $1.name }
     }
 
     /// Installs or updates both formats, or changes nothing.
     public func install(_ release: Release) async throws {
+        let stage = try makeStage()
+        defer { try? FileManager.default.removeItem(at: stage) }
 
+        let (download, response) = try await session.download(from: release.package)
+        let package = stage.appending(path: "download.pkg")
+        try FileManager.default.moveItem(at: download, to: package)
+        _ = try accepted(response)
+        let expanded = stage.appending(path: "expanded")
+        try execute("/usr/sbin/pkgutil", "--expand-full", package.path, expanded.path)
+
+        let payload = expanded.appending(path: "\(release.plugin).pkg/Payload")
+        for format in Format.allCases {
+            let bundle = payload.appending(path: format.path(release.plugin))
+            try trust(bundle)
+            // A link could point at anything by the time it is loaded.
+            let isLink = try bundle.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink
+            guard isLink != true, let found = Identity(of: bundle), found.identifier == identifier(of: release.plugin),
+                found.version == release.version
+            else { throw InstallerError.notAsOffered(release.plugin) }
+        }
+        guard try installedVersions(of: release.plugin).allSatisfy({ $0 <= release.version }) else {
+            throw InstallerError.older(release.plugin)
+        }
+        try move(
+            Format.allCases.map { format in
+                let path = format.path(release.plugin)
+                return (payload.appending(path: path), plugIns.appending(path: path))
+            })
     }
 
     /// Removes both formats, or changes nothing. Presets stay.
     public func remove(_ plugin: String) throws {
-
+        _ = try installedVersions(of: plugin)
+        let stage = try makeStage()
+        defer { try? FileManager.default.removeItem(at: stage) }
+        try move(
+            Format.allCases.map { format in
+                let path = format.path(plugin)
+                return (plugIns.appending(path: path), stage.appending(path: path))
+            }.filter { exists($0.0) })
     }
 
     /// One for each format present. Throws if one of them isn't ours.

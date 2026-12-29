@@ -13,7 +13,7 @@ enum Trust {
     }
 
     static func check(_ bundle: URL, meets requirement: String) throws {
-
+        try execute("/usr/bin/codesign", "--verify", "--strict", "-R=\(requirement)", bundle.path)
     }
 }
 
