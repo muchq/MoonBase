@@ -118,7 +118,7 @@ Biquad HighCut(double w, double q) {
 
 Biquad LowCut(double w, double q) { return Match(w, q).FromNothing(w, q * q); }
 
-Stage AsStage(const Biquad& z) {
+EqualizerStage AsStage(const Biquad& z) {
   const double at_0 = 1.0 + z.a1 + z.a2, at_top = 1.0 - z.a1 + z.a2;
   const double scale = 4.0 / at_top, pitch = std::sqrt(at_0 / at_top);
   const double damping = (1.0 - z.a2) * scale / (2.0 * pitch);
@@ -142,7 +142,7 @@ Biquad Shape(const EqualizerBand& band, double w) {
   return up ? shelf.Inverse().Louder(gain) : shelf.Louder(1.0 / gain);
 }
 
-double Power(const Stage& stage, double tan) {
+double Power(const EqualizerStage& stage, double tan) {
   const double u = tan / stage.pitch, rest = 1.0 - u * u;
   const double over = stage.dry * rest + stage.low;
   const double over_turned = (stage.dry * stage.damping + stage.band) * u;
@@ -154,7 +154,7 @@ double Tangent(float hz, float sample_rate) {
 }
 float PowerDb(double power) { return static_cast<float>(10.0 * std::log10(power + 1e-30)); }
 
-double Seconds(const Stage& stage, float sample_rate) {
+double Seconds(const EqualizerStage& stage, float sample_rate) {
   const double g = stage.pitch, k = stage.damping;
   const double all = 1.0 + g * k + g * g;
   const double middle = (1.0 - g * g) / all, square = (1.0 - g * k + g * g) / all;
@@ -168,9 +168,9 @@ double Seconds(const Stage& stage, float sample_rate) {
 
 }  // namespace
 
-Stages Design(const EqualizerBand& band, float sample_rate) {
+EqualizerStages DesignBand(const EqualizerBand& band, float sample_rate) {
   const double w = 2.0 * kPi * std::min(static_cast<double>(band.hz) / sample_rate, 0.47);
-  Stages stages;
+  EqualizerStages stages;
   if (IsCut(band.shape)) {
     const auto slope = static_cast<size_t>(band.slope);
     const size_t count = size_t{1} << slope;
@@ -191,14 +191,14 @@ Stages Design(const EqualizerBand& band, float sample_rate) {
 
 EqualizerCurve::EqualizerCurve(const EqualizerSettings& settings, float sample_rate)
     : sample_rate_(sample_rate) {
-  for (size_t i = 0; i < bands_.size(); ++i) bands_[i] = Design(settings.bands[i], sample_rate);
+  for (size_t i = 0; i < bands_.size(); ++i) bands_[i] = DesignBand(settings.bands[i], sample_rate);
 }
 
 float EqualizerCurve::Db(float hz) const {
   const double tan = Tangent(hz, sample_rate_);
   double power = 1.0;
-  for (const Stages& band : bands_)
-    for (const Stage& stage : band)
+  for (const EqualizerStages& band : bands_)
+    for (const EqualizerStage& stage : band)
       if (!stage.Idle()) power *= Power(stage, tan);
   return PowerDb(power);
 }
@@ -206,7 +206,7 @@ float EqualizerCurve::Db(float hz) const {
 float EqualizerCurve::Db(size_t band, float hz) const {
   const double tan = Tangent(hz, sample_rate_);
   double power = 1.0;
-  for (const Stage& stage : bands_[band])
+  for (const EqualizerStage& stage : bands_[band])
     if (!stage.Idle()) power *= Power(stage, tan);
   return PowerDb(power);
 }
@@ -236,7 +236,7 @@ void Equalizer::Aim(Band& band, const EqualizerBand& target) const {
   const double gain = target.gain_db;
   if (fresh_) {
     band.pitch = pitch, band.gain_db = gain, band.width = width;
-    band.now = band.eased = band.next = Design(target, sample_rate_);
+    band.now = band.eased = band.next = DesignBand(target, sample_rate_);
     band.target = target;
     band.moving = false;
     return;
@@ -260,7 +260,7 @@ void Equalizer::Aim(Band& band, const EqualizerBand& target) const {
     on_the_way.gain_db = static_cast<float>(band.gain_db);
     on_the_way.octaves = static_cast<float>(std::exp2(band.width));
   }
-  const Stages to = Design(on_the_way, sample_rate_);
+  const EqualizerStages to = DesignBand(on_the_way, sample_rate_);
   const auto follow = [this](double& eased, double& value, double aim) {
     eased += share_ * (aim - eased);
     value += share_ * (eased - value);
@@ -268,8 +268,9 @@ void Equalizer::Aim(Band& band, const EqualizerBand& target) const {
   };
   bool arrived = there;
   for (size_t i = 0; i < to.size(); ++i) {
-    for (double Stage::*part :
-         {&Stage::pitch, &Stage::damping, &Stage::dry, &Stage::low, &Stage::band})
+    for (double EqualizerStage::*part :
+         {&EqualizerStage::pitch, &EqualizerStage::damping, &EqualizerStage::dry,
+          &EqualizerStage::low, &EqualizerStage::band})
       arrived = follow(band.eased[i].*part, band.next[i].*part, to[i].*part) && arrived;
   }
   if (arrived) band.next = band.eased = to;
@@ -290,11 +291,11 @@ void Equalizer::Aim(const EqualizerSettings& settings) {
   fresh_ = false;
 }
 
-void Equalizer::Run(const Stage& now, const Stage& next, State& state, double* sound,
-                    int samples) const {
+void Equalizer::Run(const EqualizerStage& now, const EqualizerStage& next, State& state,
+                    double* sound, int samples) const {
   double low = state.low, band = state.band;
   // Trapezoids, which stay stable whatever pitch and damping do.
-  const auto step = [&](double in, const Stage& s, double share) {
+  const auto step = [&](double in, const EqualizerStage& s, double share) {
     const double middle = share * (band + s.pitch * (in - low));
     const double bottom = low + s.pitch * middle;
     band = 2.0 * middle - band;
@@ -308,9 +309,9 @@ void Equalizer::Run(const Stage& now, const Stage& next, State& state, double* s
     for (int i = 0; i < samples; ++i) {
       const double along = static_cast<double>(at_ + i + 1) / interval_;
       const auto between = [along](double from, double to) { return from + along * (to - from); };
-      const Stage s{between(now.pitch, next.pitch), between(now.damping, next.damping),
-                    between(now.dry, next.dry), between(now.low, next.low),
-                    between(now.band, next.band)};
+      const EqualizerStage s{between(now.pitch, next.pitch), between(now.damping, next.damping),
+                             between(now.dry, next.dry), between(now.low, next.low),
+                             between(now.band, next.band)};
       sound[i] = step(sound[i], s, 1.0 / (1.0 + s.pitch * (s.pitch + s.damping)));
     }
   }
@@ -352,7 +353,7 @@ void Equalizer::Process(const EqualizerSettings& settings, float* left, float* r
 double Equalizer::Tail(const EqualizerSettings& settings, float sample_rate) {
   double seconds = 0.0, slowest = 0.0;
   for (const EqualizerBand& band : settings.bands)
-    for (const Stage& stage : Design(band, sample_rate)) {
+    for (const EqualizerStage& stage : DesignBand(band, sample_rate)) {
       if (stage.Idle()) continue;
       const double each = Seconds(stage, sample_rate);
       seconds += each;

@@ -41,21 +41,21 @@ struct EqualizerSettings {
 // Two poles and two zeros, as a state-variable filter whose parts are added to the
 // sound: `dry` of it, and so much of the low and band outputs. Any of these can move
 // while it plays and it stays stable, as long as pitch and damping are above 0.
-struct Stage {
+struct EqualizerStage {
   double pitch = 1.0, damping = 1.0, dry = 1.0, low = 0.0, band = 0.0;
 
   // Whether it leaves the sound alone.
   bool Idle() const { return dry == 1.0 && low == 0.0 && band == 0.0; }
   void Rest() { dry = 1.0, low = 0.0, band = 0.0; }
-  bool operator==(const Stage&) const = default;
+  bool operator==(const EqualizerStage&) const = default;
 };
 
 // A cut of 48 dB an octave takes them all, and anything else leaves some idle.
-using Stages = std::array<Stage, 4>;
+using EqualizerStages = std::array<EqualizerStage, 4>;
 
 // The filters for a band. They follow the textbook curve up to the top of the range,
 // where plain ones get narrower.
-Stages Design(const EqualizerBand& band, float sample_rate);
+EqualizerStages DesignBand(const EqualizerBand& band, float sample_rate);
 
 // What the bands do to each frequency, worked out from the filters that do it.
 class EqualizerCurve {
@@ -66,7 +66,7 @@ class EqualizerCurve {
   float Db(size_t band, float hz) const;
 
  private:
-  std::array<Stages, EqualizerSettings::kBands> bands_;
+  std::array<EqualizerStages, EqualizerSettings::kBands> bands_;
   float sample_rate_;
 };
 
@@ -100,18 +100,19 @@ class Equalizer {
   };
   struct Band {
     EqualizerBand target;
-    // What Design is given on the way there, the frequency and width in octaves.
+    // What DesignBand is given on the way there, the frequency and width in octaves.
     double pitch = 0.0, gain_db = 0.0, width = 0.0;
-    Stages now, next, eased;
+    EqualizerStages now, next, eased;
     bool moving = false;
-    std::array<std::array<State, 2>, std::tuple_size_v<Stages>> states;
+    std::array<std::array<State, 2>, std::tuple_size_v<EqualizerStages>> states;
   };
 
   // Where to be at the end of the next interval.
   void Aim(const EqualizerSettings& settings);
   void Aim(Band& band, const EqualizerBand& target) const;
   // Part of an interval, from `at_`.
-  void Run(const Stage& now, const Stage& next, State& state, double* sound, int samples) const;
+  void Run(const EqualizerStage& now, const EqualizerStage& next, State& state, double* sound,
+           int samples) const;
 
   float sample_rate_ = 48000.0f;
   int interval_ = 16;
