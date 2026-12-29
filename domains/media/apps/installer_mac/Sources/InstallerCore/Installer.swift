@@ -1,0 +1,156 @@
+import Foundation
+
+/// What the window shows for one plug-in.
+public struct Plugin: Equatable, Sendable {
+    public let name: String
+    /// The older of its two formats, if they differ.
+    public let installed: Version?
+    /// The newest version on the channel, which may be older than the one installed.
+    public let offered: Release?
+    /// Whether installing the offered version would change anything.
+    public let canInstall: Bool
+}
+
+public enum InstallerError: LocalizedError, Equatable {
+    case refused(status: Int)
+    case notAsOffered(String)
+    case older(String)
+    case notOurs(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .refused(let status): "GitHub refused the request (\(status)). Try again later."
+        case .notAsOffered(let name): "The download isn't the version of \(name) it was offered as."
+        case .older(let name): "A newer version of \(name) is already installed."
+        case .notOurs(let path): "\(path) isn't a MuchQ plug-in, so it was left alone."
+        }
+    }
+}
+
+public struct Installer: Sendable {
+    /// In the player's home, so it needs no password. The packages use it too.
+    static let folder = "Library/Audio/Plug-Ins"
+
+    private let list: URL
+    private let plugIns: URL
+    private let session: URLSession
+    private let trust: @Sendable (URL) throws -> Void
+
+    public init() {
+        self.init(
+            list: URL(string: "https://api.github.com/repos/muchq/MoonBase/releases")!,
+            home: .homeDirectory, session: .shared, trust: Trust.check)
+    }
+
+    init(list: URL, home: URL, session: URLSession, trust: @escaping @Sendable (URL) throws -> Void) {
+        self.list = list
+        self.plugIns = home.appending(path: Self.folder)
+        self.session = session
+        self.trust = trust
+    }
+
+    /// Every version of every plug-in.
+    public func releases() async throws -> [Release] {
+        []
+    }
+
+    public func plugins(from releases: [Release], on channel: Channel) -> [Plugin] {
+        []
+    }
+
+    /// Installs or updates both formats, or changes nothing.
+    public func install(_ release: Release) async throws {
+
+    }
+
+    /// Removes both formats, or changes nothing. Presets stay.
+    public func remove(_ plugin: String) throws {
+
+    }
+
+    /// One for each format present. Throws if one of them isn't ours.
+    private func installedVersions(of plugin: String) throws -> [Version] {
+        try Format.allCases.compactMap { format in
+            let bundle = plugIns.appending(path: format.path(plugin))
+            guard exists(bundle) else { return nil }
+            // A link could point at anything by the time it is loaded.
+            let isLink = try bundle.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink
+            guard isLink != true, let found = Identity(of: bundle), found.identifier == identifier(of: plugin) else {
+                throw InstallerError.notOurs(bundle.path)
+            }
+            return found.version
+        }
+    }
+
+    /// On the same disk as the plug-ins, so that moving between them is a rename.
+    private func makeStage() throws -> URL {
+        try FileManager.default.createDirectory(at: plugIns, withIntermediateDirectories: true)
+        return try FileManager.default.url(
+            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: plugIns, create: true)
+    }
+}
+
+private enum Format: CaseIterable {
+    case vst3, component
+
+    func path(_ plugin: String) -> String {
+        switch self {
+        case .vst3: "VST3/\(plugin).vst3"
+        case .component: "Components/\(plugin).component"
+        }
+    }
+}
+
+private struct Identity {
+    let identifier: String
+    let version: Version
+
+    /// Not `Bundle`, which remembers what was at a path before.
+    init?(of bundle: URL) {
+        guard let data = try? Data(contentsOf: bundle.appending(path: "Contents/Info.plist")),
+            let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+            let identifier = plist["CFBundleIdentifier"] as? String,
+            let version = Version(plist["CFBundleShortVersionString"] as? String ?? "")
+        else { return nil }
+        self.identifier = identifier
+        self.version = version
+    }
+}
+
+private func identifier(of plugin: String) -> String { "com.muchq.\(plugin.lowercased())" }
+
+private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
+
+private func accepted(_ response: URLResponse) throws -> HTTPURLResponse {
+    guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    guard response.statusCode == 200 else { throw InstallerError.refused(status: response.statusCode) }
+    return response
+}
+
+/// Does every move or none. What was at a destination ends up at its source.
+private func move(_ moves: [(from: URL, to: URL)]) throws {
+    var done: [(from: URL, to: URL, flags: Int32)] = []
+    do {
+        for (from, to) in moves {
+            try FileManager.default.createDirectory(
+                at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let flags = exists(to) ? RENAME_SWAP : RENAME_EXCL
+            try rename(from, to, flags)
+            done.append((from, to, flags))
+        }
+    } catch {
+        for (from, to, flags) in done.reversed() { try? rename(to, from, flags) }
+        throw error
+    }
+}
+
+private func rename(_ from: URL, _ to: URL, _ flags: Int32) throws {
+    guard renamex_np(from.path, to.path, UInt32(flags)) == 0 else {
+        throw CocoaError(
+            .fileWriteUnknown,
+            userInfo: [
+                NSFilePathErrorKey: to.path,
+                NSUnderlyingErrorKey: POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO),
+            ])
+    }
+}

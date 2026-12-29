@@ -1,0 +1,28 @@
+name: Mac installer
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/mac-installer.yml
+      - domains/media/apps/installer_mac/**
+
+concurrency:
+  group: mac-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Every workflow declares its shell; see branch.yml.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test
+        working-directory: domains/media/apps/installer_mac
