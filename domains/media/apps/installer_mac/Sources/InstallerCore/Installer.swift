@@ -53,7 +53,7 @@ public struct Installer: Sendable {
 
     init(
         list: URL, home: URL, session: URLSession,
-        trust: @escaping @Sendable (URL) throws -> Void = { _ in }
+        trust: @escaping @Sendable (URL) throws -> Void = { try Trust.check($0) }
     ) {
         self.list = list
         self.plugIns = home.appending(path: Self.folder)
@@ -74,7 +74,7 @@ public struct Installer: Sendable {
             let (data, response) = try await session.data(from: url)
             let answer = try accepted(response)
             found += try decoder.decode([GitHubRelease].self, from: data).compactMap(Release.init)
-            guard answer.value(forHTTPHeaderField: "Link") != nil else { break }
+            guard answer.value(forHTTPHeaderField: "Link")?.contains("rel=\"next\"") == true else { break }
         }
         return found
     }
@@ -86,10 +86,10 @@ public struct Installer: Sendable {
             let installed = (try? installedVersions(of: name)) ?? []
             let complete = installed.count == Format.allCases.count
             return Plugin(
-                name: name, installed: installed.max(), offered: offered,
+                name: name, installed: installed.min(), offered: offered,
                 canInstall: offered.map { offered in
                     installed.allSatisfy { $0 <= offered.version }
-                        && !(complete && installed.contains(offered.version))
+                        && !(complete && installed.allSatisfy { $0 == offered.version })
                 } ?? false)
         }.sorted { $0.name < $1.name }
     }
@@ -107,18 +107,18 @@ public struct Installer: Sendable {
         do {
             try execute("/usr/sbin/pkgutil", "--expand-full", package.path, expanded.path)
         } catch {
-            throw error
+            throw InstallerError.unpackable(release.plugin)
         }
 
         let payload = expanded.appending(path: "\(release.plugin).pkg/Payload")
         for format in Format.allCases {
             let bundle = payload.appending(path: format.path(release.plugin))
-            try trust(bundle)
+            do { try trust(bundle) } catch { throw InstallerError.untrusted(release.plugin) }
             guard let found = Identity(of: bundle), found.identifier == identifier(of: release.plugin),
-                found.version == release.version
+                found.version == release.version, found.isAudioUnit == (format == .component)
             else { throw InstallerError.notAsOffered(release.plugin) }
         }
-        guard try installedVersions(of: release.plugin).min().map({ $0 <= release.version }) ?? true else {
+        guard try installedVersions(of: release.plugin).allSatisfy({ $0 <= release.version }) else {
             throw InstallerError.older(release.plugin)
         }
         try move(
@@ -180,7 +180,8 @@ private struct Identity {
     /// Nil for a link too, which could point at anything by the time it is loaded.
     /// Not `Bundle`, which remembers what was at a path before.
     init?(of bundle: URL) {
-        guard let data = try? Data(contentsOf: bundle.appending(path: "Contents/Info.plist")),
+        guard (try? bundle.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+            let data = try? Data(contentsOf: bundle.appending(path: "Contents/Info.plist")),
             let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
             let identifier = plist["CFBundleIdentifier"] as? String,
             let version = Version(plist["CFBundleShortVersionString"] as? String ?? "")
@@ -220,6 +221,6 @@ private func move(_ moves: [(from: URL, to: URL)]) throws {
 
 private func rename(_ from: URL, _ to: URL, _ flags: Int32) throws {
     guard renamex_np(from.path, to.path, UInt32(flags)) == 0 else {
-        throw CocoaError(.fileWriteUnknown)
+        throw InstallerError.cannotChange(reason: String(cString: strerror(errno)))
     }
 }

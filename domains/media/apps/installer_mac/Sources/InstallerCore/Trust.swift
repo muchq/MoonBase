@@ -3,7 +3,8 @@ import Foundation
 enum Trust {
     /// Our team, a Developer ID Application certificate, and a pass from Apple's notary.
     static let requirement = """
-        anchor apple generic
+        anchor apple generic and certificate leaf[subject.OU] = "7GFCSF3JE2" \
+        and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and notarized
         """
 
     static func check(_ bundle: URL, meets requirement: String = Trust.requirement) throws {
