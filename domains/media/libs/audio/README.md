@@ -2,12 +2,12 @@
 
 What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.md),
 [Billionaire](../../apps/billionaire/README.md), [Moonquake](../../apps/moonquake/README.md),
-[Trucks](../../apps/trucks/README.md), [Quokka](../../apps/quokka/README.md)
-and [Squish](../../apps/squish/README.md) share.
+[Trucks](../../apps/trucks/README.md), [Quokka](../../apps/quokka/README.md),
+[Squish](../../apps/squish/README.md) and [Hopscotch](../../apps/hopscotch/README.md) share.
 [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
 - **`dsp`**: oscillator, unison, a clean filter, a saturating one and moving notches,
-  drive, distortion, a compressor with a sidechain, a true-peak limiter, envelope, LFO,
+  drive, distortion, a compressor with a sidechain, a true-peak limiter, a delay, envelope, LFO,
   smoothing, panning, the stack of held keys, and which voice plays each note of a chord.
   No allocation and no locks, so all of it can run on the audio thread.
 - **`routing`**: what can move what, and how the depths add up. Each synth supplies
@@ -51,10 +51,12 @@ and [Squish](../../apps/squish/README.md) share.
 
 ## Making an effect
 
-[Quokka](../../apps/quokka/README.md) and [Squish](../../apps/squish/README.md) are two. They have
-the same parts but the third, derive their processors from `Effect`, and are built by
-`effect_plugin` from `effect.bzl`. Its checks ask that a bypass is as late as the host is told,
+[Quokka](../../apps/quokka/README.md), [Squish](../../apps/squish/README.md) and
+[Hopscotch](../../apps/hopscotch/README.md) are three. They have the same parts but the third, derive
+their processors from `Effect`, and are built by `effect_plugin` from `effect.bzl`. Its checks ask that a bypass is as late as the host is told,
 and that no input, however broken, leaves anything infinite.
+
+`song()` has the host's tempo, in an `Effect` as in an `Instrument`.
 
 An `Effect` that asks for `Sidechain::kOptional` has a second input. Its sides are null in a
 `Block` when the host leaves it off. Most hosts send silence instead.

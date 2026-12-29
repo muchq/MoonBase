@@ -1,5 +1,9 @@
 # MuchQ Installer
 
+## 1.0.2
+
+- Hopscotch, the new delay, has its own page.
+
 ## 1.0.1
 
 - Squish, the new compressor, has its own page.

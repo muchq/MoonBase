@@ -55,4 +55,9 @@ flatter its quokka.
 
 A compressor with a sidechain, in the same formats. It sets a moon on its curve, and squashes it.
 
+## [Hopscotch](apps/hopscotch/README.md)
+
+An echo that follows the song's tempo, in the same formats. Each repeat is a chalk square, and a
+stone hops between them.
+
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).
