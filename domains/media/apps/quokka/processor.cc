@@ -24,10 +24,10 @@ class Processor final : public audio::Effect {
     return limiter_.latency();
   }
   void Silence() override { limiter_.Reset(); }
-  void Process(float* left, float* right, int samples, bool bypassed) override {
+  void Process(const audio::Block& block) override {
     audio::LimiterSettings settings = reader_.Read();
-    settings.bypassed = bypassed;
-    meter_.Add(limiter_.Process(settings, left, right, samples));
+    settings.bypassed = block.bypassed;
+    meter_.Add(limiter_.Process(settings, block.left, block.right, block.samples));
   }
 
   const SettingsReader reader_{state()};

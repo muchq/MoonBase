@@ -57,7 +57,7 @@ synth_plugin(
         "scene.h",
     ],
     plugin_code = "Bllr",
-    version = "1.0.0",
+    version = "1.0.1",
     deps = [
         ":synth",
         "//domains/media/libs/audio/plugin",

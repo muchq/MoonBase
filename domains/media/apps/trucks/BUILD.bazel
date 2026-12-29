@@ -69,7 +69,7 @@ synth_plugin(
         "ramps.h",
     ],
     plugin_code = "Trck",
-    version = "1.0.0",
+    version = "1.0.1",
     deps = [
         ":synth",
         "//domains/media/libs/audio/plugin",
