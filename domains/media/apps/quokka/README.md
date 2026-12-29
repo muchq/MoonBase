@@ -8,12 +8,32 @@ over its head.
 ![Squashed by 26 dB, and still smiling](docs/squashed.png)
 ![About: click it to hop](docs/about.png)
 
-**On a Mac:** [download Quokka 1.0.0](https://github.com/muchq/MoonBase/releases/tag/quokka-v1.0.0)
+**On a Mac:** [download Quokka 1.0.1](https://github.com/muchq/MoonBase/releases/tag/quokka-v1.0.1)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
 To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
 `VST3/Quokka.vst3` and `Components/Quokka.component`, then restart your DAW. Your presets stay.
+
+**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Quokka 1.0.1, or updates
+it. An update that fails leaves the old one. Rescan in your DAW to load it.
+
+```sh
+(
+  set -e
+  mkdir -p ~/.vst3
+  cd ~/.vst3
+  new=$(mktemp -d .Quokka.XXXXXX)
+  trap '[ -e Quokka.vst3 ] || [ ! -e $new/old ] || mv $new/old Quokka.vst3; rm -rf $new' EXIT
+  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/quokka-v1.0.1/Quokka-1.0.1-linux-x86_64.tar.gz
+  tar -xzf $new/download -C $new
+  [ ! -e Quokka.vst3 ] || mv Quokka.vst3 $new/old
+  mv -T $new/Quokka.vst3 Quokka.vst3
+)
+```
+
+It needs X11 or XWayland, FreeType and Fontconfig, which desktops already have. To remove it,
+delete `~/.vst3/Quokka.vst3`. Your presets stay.
 
 To build it instead:
 

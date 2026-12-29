@@ -1,0 +1,80 @@
+#!/bin/bash
+# Plays a plug-in as Linux players download it, on the oldest distro its README
+# names, without Bazel. Needs Docker.
+#
+#   try-linux-plugin FILE     <name>-<version>-linux-x86_64.tar.gz
+#
+# Fails if it needs a newer glibc, or other libraries than its README says, if the
+# README's command doesn't install it, or if a host can't get sound out of it or
+# open its window.
+set -euo pipefail
+
+[ $# = 1 ] || { sed -n '5s/^# *//p' "$0" >&2; exit 2; }
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+NAME=$(basename "$1")
+NAME=${NAME%%-*}
+cp "$1" "$WORK/"
+awk '/^[*][*]On Linux:/ { linux = 1 } linux && /^```$/ { exit } on; linux && /^```sh$/ { on = 1 }' \
+  "$REPO/domains/media/apps/${NAME,,}/README.md" > "$WORK/install"
+
+curl -fsSL --retry 3 -o "$WORK/pluginval.zip" \
+  https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
+echo "c01c49d8063965c4c2dea8324468336768f5c9139e0b1caebde14c2400b55352  $WORK/pluginval.zip" | sha256sum -c --quiet -
+unzip -q "$WORK/pluginval.zip" -d "$WORK"
+
+cat > "$WORK/play.py" <<'PYTHON'
+import sys
+
+import numpy
+from pedalboard import load_plugin
+
+plugin = load_plugin(sys.argv[1])
+if plugin.is_instrument:
+    sound = plugin([([0x90, 48, 100], 0.0), ([0x80, 48, 0], 0.5)], duration=1, sample_rate=48000)
+else:
+    tone = 0.5 * numpy.sin(2 * numpy.pi * 220 * numpy.arange(48000) / 48000)
+    sound = plugin(numpy.float32([tone, tone]), 48000)
+peak = float(abs(sound).max())
+print(f"{plugin.name} {plugin.version} peaks at {peak:.2f}")
+sys.exit(not 0.01 < peak < 2)
+PYTHON
+
+cat > "$WORK/inside" <<'INSIDE'
+set -euo pipefail
+stop() { echo "::error::$NAME $1"; exit 1; }
+
+# A bare image has no wget, which desktops do. This one gets the file being
+# tried, by the name the README gives the release's.
+wget() {
+  local url=${!#}
+  while [ "$1" != -O ]; do shift; done
+  cp "/work/${url##*/}" "$2"
+}
+export -f wget
+bash /work/install
+bundle=$HOME/.vst3/$NAME.vst3
+library=$bundle/Contents/x86_64-linux/$NAME.so
+[ -f "$library" ] || stop "isn't installed by its README's command"
+# Before anything else is installed. A newer glibc is "not found" here too.
+missing=$(ldd "$library" 2>&1 | grep 'not found' || true)
+[ "$(awk '{ print $1 }' <<<"$missing" | sort | paste -sd' ' -)" = "libfontconfig.so.1 libfreetype.so.6" ] ||
+  stop "needs something else than FreeType and Fontconfig: $missing"
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+# The first two are the plug-in's, and the rest the hosts'.
+apt-get install -y -qq --no-install-recommends libfontconfig1 libfreetype6 \
+  libasound2 libatomic1 python3-pip xauth xvfb > /dev/null
+pip3 install -q pedalboard==0.9.26
+timeout 60 python3 /work/play.py "$bundle" || stop "makes no sound, or too much"
+timeout 300 xvfb-run -a /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
+  cat /tmp/log
+  stop "was refused by pluginval"
+}
+echo "$NAME opens its window"
+INSIDE
+
+docker run --rm --network host -e NAME="$NAME" -v "$WORK:/work:ro" ubuntu:22.04 bash /work/inside

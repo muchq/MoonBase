@@ -80,14 +80,23 @@ check "effects are released too" \
   lists "[$MOONO,"'{"name":"Quokka","tag":"quokka-v2.0.0","package":"Quokka-2.0.0.pkg"}]'
 git -C "$WORK/tree" push -q origin HEAD:refs/tags/quokka-v2.0.0 2>/dev/null
 QUOKKA='{"name":"Quokka","tag":"quokka-v2.0.0","package":"Quokka-2.0.0.pkg"}'
-QUOKKA_OUT=$(release_json quokka-v2.0.0 false Quokka-2.0.0.pkg Quokka-2.0.0.pkg.sha256)
+files() { # PACKAGE: everything a release of it has
+  local linux=${1%.pkg}-linux-x86_64.tar.gz
+  echo "$1 $1.sha256 $linux $linux.sha256"
+}
+# shellcheck disable=SC2046 # Each is a word.
+QUOKKA_OUT=$(release_json quokka-v2.0.0 false $(files Quokka-2.0.0.pkg))
 RELEASES=$QUOKKA_OUT check "a released version is not released again" lists "[$MOONO]"
 # Its own release job then stops and says why, and holds up no other plug-in.
 check "a tag with no release is not skipped" lists "[$MOONO,$QUOKKA]"
-RELEASES=$(release_json quokka-v2.0.0 true Quokka-2.0.0.pkg Quokka-2.0.0.pkg.sha256) \
+# shellcheck disable=SC2046
+RELEASES=$(release_json quokka-v2.0.0 true $(files Quokka-2.0.0.pkg)) \
   check "nor one with a draft" lists "[$MOONO,$QUOKKA]"
-RELEASES=$(release_json quokka-v2.0.0 false Quokka-2.0.0.pkg) \
-  check "nor one missing a file" lists "[$MOONO,$QUOKKA]"
+for missing in $(files Quokka-2.0.0.pkg); do
+  # shellcheck disable=SC2046
+  RELEASES=$(release_json quokka-v2.0.0 false $(files Quokka-2.0.0.pkg | tr ' ' '\n' | grep -vxF "$missing")) \
+    check "nor one missing $missing" lists "[$MOONO,$QUOKKA]"
+done
 GH_DOWN="HTTP 503" check "not being able to ask GitHub fails" refuses_to_list
 RELEASES='[{"tag_name":' check "nor being able to read its reply" refuses_to_list
 export RELEASES=$QUOKKA_OUT
@@ -118,6 +127,10 @@ check "the Mac app is released like a plug-in" lists \
   "[$MOONO,"'{"name":"MuchQ Installer","tag":"installer_mac-v1.0.0","package":"MuchQ-Installer-1.0.0.zip"}]'
 declare_app 1.0
 check "its version has to be three numbers too" refuses_to_list
+declare_app 1.0.0
+git -C "$WORK/tree" push -q origin HEAD:refs/tags/installer_mac-v1.0.0 2>/dev/null
+RELEASES=$(release_json installer_mac-v1.0.0 false MuchQ-Installer-1.0.0.zip MuchQ-Installer-1.0.0.zip.sha256) \
+  check "it has no Linux file to wait for" lists "[$MOONO,$QUOKKA]"
 declare_app ""
 check "and has to be there" refuses_to_list
 rm -r "$WORK/tree/domains/media/apps/installer_mac"
@@ -148,6 +161,75 @@ irremovable() { # released plug-ins whose README doesn't say which two bundles t
 IRREMOVABLE=$(irremovable | paste -sd' ' -)
 check "READMEs say what to delete to remove one: $IRREMOVABLE" [ -z "$IRREMOVABLE" ]
 
+DISTRO=$(grep -oE 'ubuntu:[0-9.]+' "$REPO/scripts/try-linux-plugin" | tr : ' ')
+linux_command() { # README
+  awk '/^[*][*]On Linux:/ { linux = 1 } linux && /^```$/ { exit } on; linux && /^```sh$/ { on = 1 }' "$1"
+}
+unlinuxed() { # released plug-ins whose README doesn't say how to install and remove this version, and what CI tries it on
+  local tag name version readme
+  while read -r tag name; do
+    version=${tag##*-v}
+    readme=$REPO/domains/media/apps/${tag%-v*}/README.md
+    [ "$(linux_command "$readme")" = "$(linux_command "$REPO/domains/media/apps/moono/README.md" |
+      sed "s/Moono/$name/g; s/moono-v[0-9.]*/$tag/; s/-[0-9.]*-linux/-$version-linux/")" ] &&
+      grep -qF "delete \`~/.vst3/$name.vst3\`" "$readme" &&
+      grep -qF "for x86_64, from ${DISTRO^} or Debian" "$readme" &&
+      grep -qF "It needs X11 or XWayland, FreeType and Fontconfig," "$readme" || echo "$name"
+  done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" |
+    jq -r '.[] | select(.package | endswith(".pkg")) | "\(.tag) \(.name)"')
+}
+UNLINUXED=$(unlinuxed | paste -sd' ' -)
+check "READMEs install and remove it on Linux: $UNLINUXED" [ -z "$UNLINUXED" ]
+
+# Moono's command, run here with a stand-in for wget. The others are the same but for the name.
+mkdir -p "$WORK/wget" "$WORK/new/Moono.vst3/Contents" "$WORK/player"
+seq 100000 > "$WORK/new/Moono.vst3/Contents/Moono.so"
+tar -czf "$WORK/whole.tar.gz" -C "$WORK/new" Moono.vst3
+head -c 65536 "$WORK/whole.tar.gz" > "$WORK/cut.tar.gz"
+cat > "$WORK/wget/wget" <<'STUB'
+#!/bin/bash
+url=${!#}
+while [ "$1" != -O ]; do shift; done
+[[ "$url" == */Moono-*-linux-x86_64.tar.gz ]] && cat "$DOWNLOAD" > "$2"
+exit "${WGET_EXIT:-0}"
+STUB
+chmod +x "$WORK/wget/wget"
+install_on_linux() { # DOWNLOAD
+  HOME=$WORK/player DOWNLOAD=$1 PATH="$WORK/wget:$PATH" \
+    bash -c "$(linux_command "$REPO/domains/media/apps/moono/README.md")" >/dev/null 2>&1 || true
+}
+holds() { # TEXT: the player's copy is this, with nothing left beside it
+  [ "$(ls -A "$WORK/player/.vst3")" = Moono.vst3 ] && [ "$(ls -A "$WORK/player/.vst3/Moono.vst3")" = Contents ] &&
+    [ "$(cat "$WORK/player/.vst3/Moono.vst3/Contents/Moono.so")" = "$1" ]
+}
+install_on_linux "$WORK/whole.tar.gz"
+check "the command installs it" holds "$(seq 100000)"
+echo old > "$WORK/player/.vst3/Moono.vst3/Contents/Moono.so"
+install_on_linux "$WORK/cut.tar.gz"
+check "an update cut short leaves the old one" holds old
+WGET_EXIT=4 install_on_linux "$WORK/whole.tar.gz"
+check "so does one wget gives up on" holds old
+printf '#!/bin/bash\n[[ "${*: -2:1}" != */Moono.vst3 ]] && /bin/mv "$@"\n' > "$WORK/wget/mv"
+chmod +x "$WORK/wget/mv"
+install_on_linux "$WORK/whole.tar.gz"
+check "and one that can't be put in place" holds old
+cat > "$WORK/wget/mv" <<'STUB'
+#!/bin/bash
+[[ "${*: -2:1}" != */Moono.vst3 ]] || { mkdir -p Moono.vst3/Contents; echo other > Moono.vst3/Contents/Moono.so; }
+/bin/mv "$@"
+STUB
+install_on_linux "$WORK/whole.tar.gz"
+check "another install that finishes first is left whole" holds other
+rm "$WORK/wget/mv"
+mkdir "$WORK/player/.vst3/.Moono"
+echo mine > "$WORK/player/.vst3/.Moono/file"
+WGET_EXIT=4 install_on_linux "$WORK/whole.tar.gz"
+check "and so is a folder that was already there" grep -qx mine "$WORK/player/.vst3/.Moono/file"
+rm -rf "$WORK/player/.vst3/.Moono"
+mkdir "$WORK/player/.vst3/Moono.vst3/Old"
+install_on_linux "$WORK/whole.tar.gz"
+check "and a whole one replaces all of it" holds "$(seq 100000)"
+
 # A workflow_run always counts as main, whichever branch set it off, so the
 # environment's branch rule can't keep another branch from the certificates.
 WORKFLOW=$REPO/.github/workflows/release-plugins.yml
@@ -176,10 +258,23 @@ check "and only after a plan" grep -qF "needs.plan.result == 'success'" \
 RELEASE_IF=$(sed -n '/^  release:/,/runs-on/p' "$WORKFLOW")
 check "even if nothing else needed building" grep -qF '!cancelled()' <<<"$RELEASE_IF"
 check "or the other build failed" bash -c '! grep -qF "failure()" <<<"$1"' _ "$RELEASE_IF"
-check "looks for the tag and the build before touching the certificates, and checks before publishing" in_order \
-  'scripts/publish-plugin needed' '[ -d "bundles/${NAME}_macos" ]' 'secrets.DEVELOPER_ID' \
+check "looks for the tag and both builds before touching the certificates, and checks before publishing" in_order \
+  'scripts/publish-plugin needed' '[ -d "bundles/${NAME}_macos" ]' 'cp bundles/linux/"$NAME"-*' 'secrets.DEVELOPER_ID' \
   'scripts/plugin-package release' 'scripts/plugin-package verify' 'scripts/plugin-package try' \
   'scripts/publish-plugin publish'
+BUILD_JOB=$(sed -n '/^  build:/,/^  build-app:/p' "$WORKFLOW")
+# What the step does, with a Trucks that can't be played.
+mkdir -p "$WORK/ci/scripts" "$WORK/ci/bundles/linux"
+touch "$WORK/ci/bundles/linux/"{Moono,Trucks}-1.2.0-linux-x86_64.tar.gz
+printf '#!/bin/bash\n[[ "$1" != *Trucks* ]]\n' > "$WORK/ci/scripts/try-linux-plugin"
+chmod +x "$WORK/ci/scripts/try-linux-plugin"
+step() { awk -v name="      - name: $1" '/^      - / { on = $0 == name; next } on && !/^        run: [|]$/' <<<"$BUILD_JOB"; }
+run_step() { [ -n "$(step "$1")" ] && (cd "$WORK/ci" && bash -eo pipefail -c "$(step "$1")") >/dev/null 2>&1; }
+check "plays each Linux file" run_step "Play the Linux files on the oldest distro they support"
+handed_over() { [ "$(tar -tzf "$WORK/ci/bundles.tar.gz" | grep -oE '[A-Z][a-z]+-' | paste -sd' ' -)" = "$1" ]; }
+check "and hands over all but one that fails, to stop only its own release" handed_over "Moono-"
+refused() { [ -n "$(step "Fail if one was refused")" ] && ! run_step "Fail if one was refused"; }
+check "then fails, for a pull request to notice" refused
 ungated() { # steps that would still run for a version that is already out
   awk '/^      - /{ if (step != "" && !gated) print step; step = $0; gated = 0 }
     /if: steps.tag.outputs.needed == .true.$/ { gated = 1 }
@@ -197,6 +292,7 @@ git init -q --bare "$WORK/releases"
 git -C "$WORK/tree" remote set-url origin "$WORK/releases"
 mkdir "$WORK/built"
 echo package > "$WORK/built/Moono-1.2.0.pkg"
+echo archive > "$WORK/built/Moono-1.2.0-linux-x86_64.tar.gz"
 CHANGELOG=$WORK/tree/domains/media/apps/moono/CHANGELOG.md
 printf '%s\n' '# Moono' '' '## 1.3.0' '' '- Newer.' '' '## 1.2.0' '' '- Louder.' '- Drag `LFO` to a knob.' '' \
   '## 1.1.0' '' '- Older.' > "$CHANGELOG"
@@ -206,10 +302,18 @@ needed() { publish_plugin needed moono-v1.2.0 Moono-1.2.0.pkg && [ "$(tail -1 "$
 publish() { publish_plugin publish Moono moono-v1.2.0 abc123 "$WORK/built/Moono-1.2.0.pkg"; }
 stops() { ! "$@" && grep -q "::error::.*$EXPECT" "$WORK/said"; }
 created() { [ "$(wc -l < "$CREATED")" -eq "$1" ]; }
-COMPLETE=$(release_json moono-v1.2.0 false Moono-1.2.0.pkg Moono-1.2.0.pkg.sha256)
+# shellcheck disable=SC2046
+COMPLETE=$(release_json moono-v1.2.0 false $(files Moono-1.2.0.pkg))
 
 check "a version with no tag is needed" needed true
+mv "$WORK/built/Moono-1.2.0-linux-x86_64.tar.gz" "$WORK/linux-file"
+EXPECT="no Moono-1.2.0-linux-x86_64.tar.gz"
+check "but not published without its Linux file" stops publish
+check "at all" created 0
+mv "$WORK/linux-file" "$WORK/built/Moono-1.2.0-linux-x86_64.tar.gz"
 check "and published" publish
+attached() { local file; for file in $(files Moono-1.2.0.pkg); do tr ' ' '\n' < "$CREATED" | grep -xF "$WORK/built/$file" >/dev/null || return; done; }
+check "with every file a finished release has" attached
 check "to beta, for someone to promote" grep -q -- '--prerelease' "$CREATED"
 check "at the commit that was built" grep -q -- 'moono-v1.2.0 .*--target abc123 ' "$CREATED"
 changes() { sed '/^---$/,$d' "$CREATED.notes"; } # what the notes say before how to install it
@@ -217,8 +321,9 @@ check "saying what changed in this version alone" \
   [ "$(changes)" = '- Louder.
 - Drag `LFO` to a knob.' ]
 check "and then what it needs" grep -q '^For macOS 26 .* Installs the VST3 and the Audio Unit' "$CREATED.notes"
-check "with its checksum" \
-  bash -c 'cd "$1" && shasum -a 256 -c Moono-1.2.0.pkg.sha256 >/dev/null' _ "$WORK/built"
+check "on Linux too" grep -q "^For Linux .* ${DISTRO^} .*"'`Moono-1.2.0-linux-x86_64.tar.gz`' "$CREATED.notes"
+check "with their checksums" \
+  bash -c 'cd "$1" && shasum -a 256 -c ./*.sha256 >/dev/null' _ "$WORK/built"
 
 : > "$CREATED"
 EXPECT="CHANGELOG.md says nothing under 1.2.0"
@@ -244,7 +349,7 @@ APP_VERSION=$(sed -n '/CFBundleShortVersionString/{n;s:.*<string>\(.*\)</string>
   "$REPO/domains/media/apps/installer_mac/Info.plist")
 check "as its README says too" \
   grep -qF "MuchQ-Installer-$APP_VERSION.zip" "$REPO/domains/media/apps/installer_mac/README.md"
-check "not a plug-in" bash -c '! grep -q "Audio Unit" "$1"' _ "$WORK/said"
+check "not a plug-in" bash -c '! grep -qE "Audio Unit|Linux" "$1"' _ "$WORK/said"
 unnoted() { # released plug-ins with no release notes
   while read -r tag name; do
     (cd "$REPO" && "$PUBLISH" notes "$name" "$tag" | grep '^- ' >/dev/null) || echo "$tag"
@@ -260,11 +365,13 @@ RELEASES=$COMPLETE check "nor to publish" publish
 EXPECT="no finished release"
 check "a tag with no release stops before signing" stops needed true
 check "and stops publishing" stops publish
-RELEASES=$(release_json moono-v1.2.0 true Moono-1.2.0.pkg Moono-1.2.0.pkg.sha256) \
+# shellcheck disable=SC2046
+RELEASES=$(release_json moono-v1.2.0 true $(files Moono-1.2.0.pkg)) \
   check "so does a draft" stops needed true
-RELEASES=$(release_json moono-v1.2.0 false Moono-1.2.0.pkg) \
+RELEASES=$(release_json moono-v1.2.0 false Moono-1.2.0.pkg Moono-1.2.0.pkg.sha256) \
   check "and a release missing a file" stops needed true
-RELEASES=$(release_json moono-v1.2.0-old false Moono-1.2.0.pkg Moono-1.2.0.pkg.sha256) \
+# shellcheck disable=SC2046
+RELEASES=$(release_json moono-v1.2.0-old false $(files Moono-1.2.0.pkg)) \
   check "and another tag's release" stops needed true
 EXPECT="Couldn't ask.*HTTP 503"
 GH_DOWN="HTTP 503" check "GitHub being down is not a missing release" stops needed true
