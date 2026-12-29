@@ -186,6 +186,22 @@ TEST(SpectrumTest, RisesAtOnceAndFallsSlowly) {
   EXPECT_FALSE(watched.spectrum.Update(*watched.recent, 48000.0f, kFrame)) << "Nothing to draw";
 }
 
+TEST(SpectrumTest, FallsAsFastInAnyBlocks) {
+  for (int frames : {1, 2, 3, 5}) {
+    Watched watched;
+    const auto tone = Sine(Spectrum::Hz(60), 1.0f, 48000.0f);
+    watched.Play(tone, tone);
+    watched.spectrum.Update(*watched.recent, 48000.0f, kFrame);
+    const float top = watched.spectrum.db()[60];
+    const Sound silence(Recent::kSize);
+    for (int i = 1; i <= 30; ++i) {
+      if (i % frames == 0) watched.Play(silence, silence);
+      watched.spectrum.Update(*watched.recent, 48000.0f, kFrame);
+    }
+    EXPECT_NEAR(watched.spectrum.db()[60], top - Spectrum::kFallDb, 0.1f) << frames;
+  }
+}
+
 // Some hosts stop calling when the song does, and others call seldom, with a lot.
 TEST(SpectrumTest, FallsOnceNothingComesAnyMore) {
   Watched watched;

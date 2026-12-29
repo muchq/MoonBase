@@ -66,11 +66,15 @@ float Spectrum::Hz(size_t point) { return 20.0f * std::exp2(static_cast<float>(p
 
 bool Spectrum::Update(const Recent& recent, float sample_rate, float seconds) {
   const std::uint32_t count = recent.count();
+  const float waited = since_;
   since_ = count == count_ ? since_ + seconds : 0.0f;
   count_ = count;
+  // It holds between blocks, and makes up for that with the next.
+  const float falling = since_ == 0.0f   ? seconds + (waited < kGone ? waited : 0.0f)
+                        : since_ < kGone ? 0.0f
+                                         : seconds;
   const auto before = db_;
-  for (float& db : db_)
-    db = std::max(kFloorDb, db - (since_ > 0.0f && since_ < kGone ? 0.0f : kFallDb * seconds));
+  for (float& db : db_) db = std::max(kFloorDb, db - kFallDb * falling);
   if (since_ > 0.0f) return db_ != before;
 
   // Near enough a sixth of a second at any rate.
