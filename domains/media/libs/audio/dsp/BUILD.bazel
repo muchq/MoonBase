@@ -11,6 +11,7 @@ cc_library(
         "distortion.cc",
         "drive.cc",
         "envelope.cc",
+        "equalizer.cc",
         "filter.cc",
         "ladder.cc",
         "lfo.cc",
@@ -21,6 +22,7 @@ cc_library(
         "oscillator.cc",
         "overdrive.cc",
         "smoothing.cc",
+        "spectrum.cc",
         "stereo.cc",
         "unison.cc",
     ],
@@ -30,6 +32,7 @@ cc_library(
         "distortion.h",
         "drive.h",
         "envelope.h",
+        "equalizer.h",
         "filter.h",
         "ladder.h",
         "level.h",
@@ -44,6 +47,7 @@ cc_library(
         "poles.h",
         "smoothing.h",
         "song.h",
+        "spectrum.h",
         "stereo.h",
         "unison.h",
         "voices.h",
@@ -91,6 +95,17 @@ cc_test(
     srcs = ["envelope_test.cc"],
     deps = [
         ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "equalizer_test",
+    size = "medium",
+    srcs = ["equalizer_test.cc"],
+    deps = [
+        ":dsp",
+        "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
 )
@@ -163,6 +178,16 @@ cc_test(
     name = "smoothing_test",
     size = "small",
     srcs = ["smoothing_test.cc"],
+    deps = [
+        ":dsp",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "spectrum_test",
+    size = "small",
+    srcs = ["spectrum_test.cc"],
     deps = [
         ":dsp",
         "@googletest//:gtest_main",
