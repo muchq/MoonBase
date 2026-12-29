@@ -120,6 +120,7 @@ TEST_F(OverdriveTest, TubeAddsEvenHarmonicsAsWellAtAnyDrive) {
     EXPECT_GT(Db(h[1] / h[0]), -35.0f) << drive;
     EXPECT_GT(Db(h[2] / h[0]), -60.0f) << drive;
     if (drive < 10.0f) EXPECT_GT(h[1], h[2]) << drive;
+    if (drive > 20.0f) EXPECT_GT(Db(h[1] / h[0]), -20.0f) << drive;
   }
 }
 
@@ -348,6 +349,22 @@ TEST_F(OverdriveTest, MovingAnythingNeverClicks) {
       EXPECT_LT(LargestStep({out.begin() + 9000, out.end()}), 1.6f * most)
           << &to - moved << " " << back;
     }
+}
+
+TEST_F(OverdriveTest, OpeningTheToneNeverDullsIt) {
+  auto sound = Sine(400.0f, 0.1f, 14400, 48000.0f);
+  Overdrive overdrive;
+  overdrive.Prepare(48000.0f);
+  overdrive.Process({.tone_hz = 500.0f}, sound.data(), nullptr, 9600);
+  overdrive.Process({}, sound.data() + 9600, nullptr, 4800);
+  // Each cycle is 120 samples.
+  const auto cycle = [&](size_t at) {
+    const auto start = sound.begin() + static_cast<std::ptrdiff_t>(at);
+    return testing::Peak({start, start + 120});
+  };
+  const float before = cycle(9480);
+  for (size_t at = 9600; at < 14400; at += 120) EXPECT_GT(cycle(at), 0.98f * before) << at;
+  EXPECT_GT(cycle(14280), 1.1f * before);
 }
 
 TEST_F(OverdriveTest, SaysHowHighTheSoundGoesIn) {
