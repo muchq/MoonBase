@@ -63,7 +63,8 @@ gets longer, by an octave at most. A long way takes a while: from 4 s to 1 s tak
 seconds. The same goes for a change of tempo. With nothing left to hear, it changes at once.
 
 Repeats land on the sample, and nothing comes out late. The host is told how long they take to fade
-by 80 dB, the ringing of the cuts included, so an export can wait for them. At 100% that is forever,
+by 80 dB, the ringing of the cuts included, so an export can wait for them. With Sync on, it is told
+the longest they could take at any tempo, so an export may end in silence. At 100% that is forever,
 and the host decides when to stop.
 
 ## The window
