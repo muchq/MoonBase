@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <random>
@@ -996,6 +997,29 @@ TEST_F(SynthTest, ChangingTheFilterOrDriveDoesNotClick) {
   const float driven = step([](Patch&) {});
   from.drive_db = 0.0f;
   EXPECT_LT(step([](Patch& p) { p.drive_db = 24.0f; }), driven + 0.002f);
+}
+
+TEST_F(SynthTest, EveryKnobReachesAHeldNote) {
+  using All = std::array<float, sizeof(Controls::Values) / sizeof(float)>;
+  Controls controls, there;
+  controls.Snap(plain);
+  const auto from = std::bit_cast<All>(controls.now);
+  Patch turned;
+  turned.tune_semitones = 5.0f;
+  turned.pulse_width = 0.9f;
+  turned.detune_cents = 40.0f;
+  turned.first_level = 0.3f;
+  turned.noise_level = 0.6f;
+  turned.resonance = 0.8f;
+  turned.drive_db = 12.0f;
+  turned.stereo = 0.4f;
+  there.Snap(turned);
+  controls.Follow(turned, 1.0f);
+  const auto to = std::bit_cast<All>(there.now), now = std::bit_cast<All>(controls.now);
+  for (size_t i = 0; i < to.size(); ++i) {
+    EXPECT_NE(from[i], to[i]) << "knob " << i << " wasn't turned";
+    EXPECT_NEAR(now[i], to[i], 1e-4f) << "knob " << i;
+  }
 }
 
 TEST_F(SynthTest, TurningUpTheDriveReachesAHeldNote) {
