@@ -11,14 +11,6 @@ constinit const audio::Unit kRatios = {
     [](float ratio, int) { return juce::String(ratio, 1) + ":1"; },
     [](const juce::String& text) { return text.getFloatValue(); }};
 
-// Tenths count for a quick attack.
-constinit const audio::Unit kQuickSeconds = {
-    [](float s, int length) {
-      return s < 0.00995f ? juce::String(s * 1000.0f, 1) + " ms"
-                          : audio::kSeconds.format(s, length);
-    },
-    [](const juce::String& text) { return audio::kSeconds.parse(text); }};
-
 constinit const audio::Unit kCut = {
     [](float hz, int length) {
       return hz < kNoCut + 0.5f ? juce::String("Off") : audio::kHertz.format(hz, length);
@@ -38,9 +30,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Float(id::kRatio, "Ratio", {1.0f, 20.0f, 4.0f}, initial.ratio, kRatios),
       audio::Float(id::kKnee, "Knee", {0.0f, 24.0f, 12.0f}, initial.knee_db, audio::kDecibels),
       audio::FloatOn(id::kAttack, "Attack", audio::Ratios(0.0001f, 0.2f), initial.attack_s,
-                     kQuickSeconds),
+                     audio::kQuickSeconds),
       audio::FloatOn(id::kRelease, "Release", audio::Ratios(0.005f, 2.0f), initial.release_s,
-                     kQuickSeconds),
+                     audio::kQuickSeconds),
       audio::Choice(id::kSidechain, "Sidechain", {"Off", "On"}, initial.external ? 1 : 0),
       audio::FloatOn(id::kLowCut, "Low Cut", audio::Ratios(kNoCut, 500.0f), kNoCut, kCut),
       audio::Float(id::kMakeup, "Makeup", {0.0f, 24.0f, 9.0f}, initial.makeup_db, audio::kDecibels),

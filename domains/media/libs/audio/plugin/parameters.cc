@@ -28,6 +28,12 @@ constinit const Unit kSeconds = {
       return text.getFloatValue() / (seconds ? 1.0f : 1000.0f);
     }};
 
+constinit const Unit kQuickSeconds = {
+    [](float s, int length) {
+      return s < 0.00995f ? juce::String(s * 1000.0f, 1) + " ms" : kSeconds.format(s, length);
+    },
+    [](const juce::String& text) { return kSeconds.parse(text); }};
+
 constinit const Unit kHertz = {
     [](float hz, int) {
       const int whole = juce::roundToInt(hz);

@@ -20,6 +20,7 @@ struct Unit {
 inline constexpr float kSilentDb = -60.0f;  // Where a level reads "Off".
 
 extern const Unit kSeconds;
+extern const Unit kQuickSeconds;  // For where tenths of a millisecond count.
 extern const Unit kHertz;
 extern const Unit kSlowHertz;  // For what is counted in seconds.
 extern const Unit kPercent;

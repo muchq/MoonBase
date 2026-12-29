@@ -37,6 +37,7 @@ void Effect::Process(juce::AudioBuffer<float>& audio, bool bypassed) {
   if (reset_.exchange(false) && !bypassed) Silence();
   const int channels = std::min(audio.getNumChannels(), getMainBusNumOutputChannels());
   if (channels == 0) return;
+  AskForTheSong();
   // The host puts it after the sound itself.
   const int side = getChannelCountOfBus(true, 1);
   const auto from_side = [&](int channel) {
