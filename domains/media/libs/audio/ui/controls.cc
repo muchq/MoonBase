@@ -218,6 +218,7 @@ void Knob::Type() {
     typed_ = std::make_unique<juce::TextEditor>();
     typed_->setComponentID(id() + " typed");
     typed_->setTitle(parameter_.getName(32));
+    typed_->setPopupMenuEnabled(false);
     typed_->setJustification(juce::Justification::centred);
     typed_->onReturnKey = [this] { TakeTyped(); };
     typed_->onEscapeKey = [this] { StopTyping(); };
@@ -237,9 +238,18 @@ void Knob::Type() {
 
 void Knob::TakeTyped() {
   if (!typing()) return;
-  const auto text = typed_->getText().trim().replaceCharacter(juce::juce_wchar{0x2212}, '-');
+  auto text = typed_->getText().trim().replaceCharacter(juce::juce_wchar{0x2212}, '-');
   StopTyping();
-  if (text == parameter_.getCurrentValueAsText()) return;
+  const auto reading = parameter_.getCurrentValueAsText();
+  if (text == reading) return;
+  // A number by itself is in the unit that was there, unless there is no such value: 500 is in
+  // Hz, even over 8 kHz.
+  const juce::String number("+-.0123456789");
+  if (text.isNotEmpty() && text.containsOnly(number) && reading.containsAnyOf("0123456789")) {
+    const auto unit = reading.trimCharactersAtStart(number), most = parameter_.getText(1.0f, 0);
+    if (most.trimCharactersAtStart(number) != unit || text.getFloatValue() <= most.getFloatValue())
+      text << unit;
+  }
   const float value = parameter_.getValueForText(text);
   // Without a number it has to be a word that the control reads as.
   if (!text.containsAnyOf("0123456789") && !text.equalsIgnoreCase(parameter_.getText(value, 0)))
@@ -260,9 +270,16 @@ void Knob::mouseDown(const juce::MouseEvent& event) {
   if (typing()) {
     if (event.eventComponent != typed_.get() && !typed_->isParentOf(event.eventComponent))
       TakeTyped();
-  } else if (event.eventComponent == this && Reading().contains(event.getPosition())) {
-    Type();
   }
+}
+
+// Not as it goes down, which every listener on the desktop hears of after this, and it would
+// be a click elsewhere.
+void Knob::mouseUp(const juce::MouseEvent& event) {
+  repaint();
+  if (!typing() && event.eventComponent == this && Reading().contains(event.getPosition()) &&
+      Reading().contains(event.getMouseDownPosition()))
+    Type();
 }
 
 void Knob::mouseMove(const juce::MouseEvent& event) {

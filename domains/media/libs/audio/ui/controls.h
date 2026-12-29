@@ -150,10 +150,10 @@ class Knob final : public Control {
   void mouseMove(const juce::MouseEvent& event) override;
   // From anywhere at all while something is being typed.
   void mouseDown(const juce::MouseEvent& event) override;
+  void mouseUp(const juce::MouseEvent& event) override;
   // From the knob and its marks.
   void mouseEnter(const juce::MouseEvent& event) override;
   void mouseExit(const juce::MouseEvent& event) override;
-  void mouseUp(const juce::MouseEvent&) override { repaint(); }
   // Where on the knob's travel its value lands when moved by `depth`.
   float Position(float depth) const;
 

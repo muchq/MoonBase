@@ -215,7 +215,11 @@ class TypingTest : public EditorTest {
   static juce::MouseEvent OnReading(Knob& knob) {
     return Mouse(knob, knob.getLocalBounds().removeFromBottom(kTextRow).getCentre().toFloat());
   }
-  static void Click(juce::Component& on, const juce::MouseEvent& event) { on.mouseDown(event); }
+  // Twice each, as whoever listens to every click by then hears of the one that made it listen.
+  static void Click(juce::Component& on, const juce::MouseEvent& event) {
+    for (int i = 0; i < 2; ++i) on.mouseDown(event);
+    for (int i = 0; i < 2; ++i) on.mouseUp(event);
+  }
   // Clicks what a knob reads, which opens it to type in.
   juce::TextEditor& Open(Knob& knob) const {
     Click(knob, OnReading(knob));
@@ -254,6 +258,25 @@ TEST_F(TypingTest, AReadingTakesANumber) {
     EXPECT_FALSE(IsOpen(*knob));
   }
 }
+
+TEST_F(TypingTest, ABareNumberIsInTheUnitShown) {
+  const auto unit = [](const juce::String& text) {
+    return text.trimCharactersAtStart("+-.0123456789");
+  };
+  for (auto* knob : Knobs()) {
+    auto& parameter = Parameter(knob->id());
+    const auto wanted = parameter.getText(0.75f, 0);
+    parameter.setValueNotifyingHost(0.8f);
+    if (unit(wanted) != unit(parameter.getCurrentValueAsText())) continue;
+    auto& typed = Open(*knob);
+    typed.setText(wanted.dropLastCharacters(unit(wanted).length()), juce::dontSendNotification);
+    typed.onReturnKey();
+    EXPECT_EQ(parameter.getCurrentValueAsText(), wanted) << knob->id();
+  }
+}
+
+// A click on it would be one elsewhere, and end the typing before it did anything.
+TEST_F(TypingTest, ItHasNoMenu) { EXPECT_FALSE(Open(*Knobs().front()).isPopupMenuEnabled()); }
 
 TEST_F(TypingTest, OnlyANumberCounts) {
   for (auto* knob : Knobs()) {
