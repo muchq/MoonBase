@@ -76,6 +76,11 @@ void Instrument::Handle(const juce::MidiMessage& message) {
     NoteOff(message.getNoteNumber());
   } else if (message.isPitchWheel()) {
     Bend(static_cast<float>(message.getPitchWheelValue() - 8192) / 8192.0f * kBendRange);
+  } else if (message.isControllerOfType(1)) {
+    Wheel(static_cast<float>(message.getControllerValue()) / 127.0f);
+  } else if (message.isResetAllControllers()) {
+    Bend(0.0f);
+    Wheel(0.0f);
   } else if (message.isAllNotesOff()) {
     ReleaseAll();
   } else if (message.isAllSoundOff()) {
