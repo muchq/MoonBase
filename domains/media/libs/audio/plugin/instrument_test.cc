@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -160,6 +161,74 @@ TEST_F(InstrumentTest, AResetPutsBothWheelsBack) {
   midi.addEvent(juce::MidiMessage::controllerEvent(1, 121, 0), 0);
   Render(16, midi);
   EXPECT_EQ(toy.played, "bend 0.00, wheel 0.00");
+}
+
+class PedalTest : public InstrumentTest {
+ protected:
+  static juce::MidiMessage On(int note) {
+    return juce::MidiMessage::noteOn(1, note, juce::uint8{127});
+  }
+  static juce::MidiMessage Off(int note) { return juce::MidiMessage::noteOff(1, note); }
+  static juce::MidiMessage Pedal(int value) {
+    return juce::MidiMessage::controllerEvent(1, 64, value);
+  }
+  std::string Play(std::initializer_list<juce::MidiMessage> messages) {
+    juce::MidiBuffer midi;
+    int at = 0;
+    for (const auto& message : messages) midi.addEvent(message, at++);
+    toy.played.clear();
+    Render(16, midi);
+    return toy.played;
+  }
+};
+
+TEST_F(PedalTest, HoldsKeysReleasedWhileItIsDown) {
+  EXPECT_EQ(Play({On(60), Pedal(127), Off(60)}), "on 60 1.00");
+  EXPECT_EQ(Play({}), "");
+  EXPECT_EQ(Play({Pedal(0)}), "off 60");
+  EXPECT_EQ(Play({Pedal(0)}), "");
+  EXPECT_EQ(Play({On(60), Off(60)}), "on 60 1.00, off 60");
+}
+
+TEST_F(PedalTest, IsDownFromHalfway) {
+  EXPECT_EQ(Play({Pedal(63), On(60), Off(60)}), "on 60 1.00, off 60");
+  EXPECT_EQ(Play({Pedal(64), On(60), Off(60)}), "on 60 1.00");
+  EXPECT_EQ(Play({Pedal(63)}), "off 60");
+}
+
+TEST_F(PedalTest, LeavesAKeyThatIsStillDown) {
+  EXPECT_EQ(Play({Pedal(127), On(60), On(64), Off(64), Pedal(0)}),
+            "on 60 1.00, on 64 1.00, off 64");
+  EXPECT_EQ(Play({Off(60)}), "off 60");
+}
+
+TEST_F(PedalTest, AKeyStruckAgainIsANewNote) {
+  EXPECT_EQ(Play({Pedal(127), On(60), Off(60), On(60)}), "on 60 1.00, off 60, on 60 1.00");
+  EXPECT_EQ(Play({Pedal(0)}), "");  // It is down.
+  EXPECT_EQ(Play({Off(60)}), "off 60");
+}
+
+TEST_F(PedalTest, IsLiftedByAResetOfTheControllers) {
+  Play({Pedal(127), On(60), Off(60)});
+  EXPECT_EQ(Play({juce::MidiMessage::allControllersOff(1)}), "bend 0.00, wheel 0.00, off 60");
+  EXPECT_EQ(Play({On(60), Off(60)}), "on 60 1.00, off 60");
+}
+
+TEST_F(PedalTest, HoldsNothingOnceEverythingIsOff) {
+  for (const auto& off : {juce::MidiMessage::allNotesOff(1), juce::MidiMessage::allSoundOff(1)}) {
+    Play({Pedal(127), On(60), Off(60), off});
+    EXPECT_EQ(Play({Pedal(0)}), "");
+  }
+}
+
+// A host that stops with it down may never say that it came up.
+TEST_F(PedalTest, AHostsResetLiftsIt) {
+  Play({Pedal(127), On(60), Off(60)});
+  toy.reset();
+  EXPECT_EQ(Play({On(64), Off(64)}), "on 64 1.00, off 64");
+  Play({Pedal(127), On(60), Off(60)});
+  toy.prepareToPlay(48000.0, 512);
+  EXPECT_EQ(Play({On(64), Off(64)}), "on 64 1.00, off 64");
 }
 
 TEST_F(InstrumentTest, ALateMessageOrNoChannelsIsSafe) {

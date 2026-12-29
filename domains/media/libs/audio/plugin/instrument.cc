@@ -21,6 +21,18 @@ bool Instrument::isBusesLayoutSupported(const BusesLayout& layout) const {
   return out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo();
 }
 
+void Instrument::prepareToPlay(double sample_rate, int) {
+  pedal_ = false;
+  sustained_.reset();
+  Prepare(static_cast<float>(sample_rate));
+}
+
+void Instrument::reset() {
+  pedal_ = false;
+  sustained_.reset();
+  Silence();
+}
+
 void Instrument::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
   const juce::ScopedNoDenormals no_denormals;
   audio.clear();
@@ -70,22 +82,42 @@ void Instrument::processBlockBypassed(juce::AudioBuffer<float>& audio, juce::Mid
 }
 
 void Instrument::Handle(const juce::MidiMessage& message) {
+  const auto note = static_cast<size_t>(message.getNoteNumber());
   if (message.isNoteOn()) {
+    if (sustained_[note]) NoteOff(message.getNoteNumber());
+    sustained_[note] = false;
     NoteOn(message.getNoteNumber(), message.getFloatVelocity());
   } else if (message.isNoteOff()) {
-    NoteOff(message.getNoteNumber());
+    if (pedal_) {
+      sustained_[note] = true;
+    } else {
+      NoteOff(message.getNoteNumber());
+    }
   } else if (message.isPitchWheel()) {
     Bend(static_cast<float>(message.getPitchWheelValue() - 8192) / 8192.0f * kBendRange);
   } else if (message.isControllerOfType(1)) {
     Wheel(static_cast<float>(message.getControllerValue()) / 127.0f);
+  } else if (message.isControllerOfType(64)) {
+    Pedal(message.getControllerValue() >= 64);
   } else if (message.isResetAllControllers()) {
     Bend(0.0f);
     Wheel(0.0f);
+    Pedal(false);
   } else if (message.isAllNotesOff()) {
+    sustained_.reset();
     ReleaseAll();
   } else if (message.isAllSoundOff()) {
+    sustained_.reset();
     Silence();
   }
+}
+
+void Instrument::Pedal(bool down) {
+  pedal_ = down;
+  if (down) return;
+  for (size_t note = 0; note < sustained_.size(); ++note)
+    if (sustained_[note]) NoteOff(static_cast<int>(note));
+  sustained_.reset();
 }
 
 }  // namespace audio
