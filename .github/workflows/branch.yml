@@ -296,7 +296,7 @@ jobs:
           # publish.yml's, which builds this configuration on every merge.
           disk-cache: build-and-test
           repository-cache: true
-          # Only main fills the caches; scripts/actionlint says why.
+          # What a run saves here is worth less than its room in the limit.
           cache-save: false
           bazelrc: |
             # Public-repo ubuntu-latest runners are 4 vCPU / 16 GB; leave
@@ -452,11 +452,12 @@ jobs:
         if: steps.filter.outputs.changed == 'true'
         with:
           bazelisk-cache: true
-          # sanitize-main.yml's. One per sanitizer: the three configs share
-          # no object tree.
+          # A PR starts from what sanitize-main.yml saved with -main, then saves
+          # its own for its next push. One per sanitizer: the three configs
+          # share no object tree.
           disk-cache: sanitize-${{ matrix.sanitizer }}
-          repository-cache: true
-          cache-save: false
+          # Downloads are 4 GB to save a minute or two.
+          repository-cache: false
           bazelrc: |
             build --local_resources=cpu=4
             build --local_resources=memory=12288

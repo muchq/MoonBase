@@ -127,6 +127,10 @@ check "a name that begins another is refused" \
 check "and both are named" grep -q "'Build'.*'Build-sanitize'" "$WORK/out.txt"
 check "in either order" \
   refused "$(caches prefix CI Build-sanitize Build)"
+check "a name and its -main pass" \
+  accepted "$(caches main CI Build Build-main)"
+check "but not a longer name that begins with -main" \
+  refused "$(caches mainly CI Build Build-mainly)"
 check "names that only share a beginning pass" \
   accepted "$(caches siblings CI Build-test Build-sanitize)"
 check "a name that ends mid-word in another passes" \
@@ -151,40 +155,29 @@ f=$(caches crlf CI Build Build-sanitize)
 awk '{ printf "%s\r\n", $0 }' "$f" > "$f.crlf" && mv "$f.crlf" "$f"
 check "nor is a CRLF line ending" refused "$f"
 
-echo "caches a PR fills"
+echo "caches main fills"
 
-setup() { # setup <file> <trigger> <runner> <cache-save|none>: lint one workflow with one setup-bazel step
-  local f=$WORK/.github/workflows/$1.yml
-  {
-    printf 'on:\n  %s:\n    branches: [main]\ndefaults:\n  run:\n    shell: bash\njobs:\n' "$2"
-    printf '  j:\n    runs-on: %s\n    steps:\n      - uses: bazel-contrib/setup-bazel@0.19.2\n        with:\n          disk-cache: a\n' "$3"
-    [ "$4" = none ] || printf '          cache-save: %s\n' "$4"
-    printf '      - run: "true"\n'
-  } > "$f"
-  echo "$f"
+only() { # only <file> <trigger> <runner> <disk-cache>: add a workflow with one setup-bazel step
+  printf 'on:\n  %s:\n    branches: [main]\ndefaults:\n  run:\n    shell: bash\njobs:\n  j:\n    runs-on: %s\n    steps:\n      - uses: bazel-contrib/setup-bazel@0.19.2\n        with:\n          disk-cache: %s\n' \
+    "$2" "$3" "$4" > "$WORK/.github/workflows/$1.yml"
 }
-saves() { ! "$REPO/scripts/actionlint" "$@" > "$WORK/out.txt" 2>&1 && grep -q "cache-save: false" "$WORK/out.txt"; }
-
-check "a PR's Linux job that would save its caches is refused" \
-  saves "$(setup pr pull_request ubuntu-latest none)"
-check "so is one that says so" saves "$(setup pr pull_request ubuntu-latest true)"
-check "one that only reads them passes" accepted "$(setup pr pull_request ubuntu-latest false)"
-check "main saves" accepted "$(setup main push ubuntu-latest none)"
-check "a macOS job, whose caches main doesn't fill, saves" \
-  accepted "$(setup mac pull_request macos-26 none)"
-f=$(setup two pull_request ubuntu-latest false)
-sed -n '/^      - uses/,/disk-cache/p' "$f" >> "$f"
-check "each step is asked, not the file" saves "$f"
-check "a workflow that also runs on main may save there" \
-  accepted "$(setup both pull_request ubuntu-latest "\${{ github.event_name != 'pull_request' }}")"
+everything() { ACTIONLINT_REPO="$WORK" "$REPO/scripts/actionlint" > "$WORK/out.txt" 2>&1; }
+unfilled() { ! everything && grep -q "nothing on main fills" "$WORK/out.txt"; }
 
 rm "$WORK"/.github/workflows/*
-setup pr pull_request ubuntu-latest false > /dev/null
-everything() { ACTIONLINT_REPO="$WORK" "$REPO/scripts/actionlint" > "$WORK/out.txt" 2>&1; }
-unfilled() { ! everything && grep -q "nothing on main saves" "$WORK/out.txt"; }
-check "a cache only PRs read is refused" unfilled
-setup main push ubuntu-latest none > /dev/null
+only pr pull_request ubuntu-latest a
+check "a Linux cache that only PRs fill is refused" unfilled
+only main push ubuntu-latest a
 check "one that main fills passes" everything
+only main push ubuntu-latest a-main
+check "so does one that main fills under its -main name" everything
+only main push ubuntu-latest b-main
+check "but not under another's" unfilled
+only main pull_request ubuntu-latest a-main
+check "nor when only a PR fills that" unfilled
+rm "$WORK/.github/workflows/main.yml"
+only pr pull_request macos-26 a
+check "a macOS cache is let off" everything
 
 echo "paths"
 

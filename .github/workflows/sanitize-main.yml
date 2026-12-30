@@ -1,7 +1,7 @@
 name: "Sanitize main"
 
 # Every sanitizable test on main, nightly. It fills the disk caches that the
-# sanitize jobs in branch.yml read: most of a cold run is building the
+# sanitize jobs in branch.yml start from: most of a cold run is building the
 # toolchain's own instrumented runtimes, which no PR changes. It also runs the
 # checks a PR leaves to three stand-in plug-ins (scripts/sanitize-targets).
 on:
@@ -55,8 +55,8 @@ jobs:
       - uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
-          disk-cache: sanitize-${{ matrix.sanitizer }}
-          repository-cache: true
+          disk-cache: sanitize-${{ matrix.sanitizer }}-main
+          repository-cache: false
           bazelrc: |
             build --local_resources=cpu=4
             build --local_resources=memory=12288
