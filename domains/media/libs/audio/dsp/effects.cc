@@ -72,9 +72,10 @@ void Effects::Process(const EffectsSettings& settings, float* left, float* right
   if (samples == 0) return;
   const bool on = !settings.delay.bypassed || !settings.reverb.bypassed;
   if (delay_.left == 0 && reverb_.left == 0) ceiling_.Snap(0.0f);
-  const int played =
-      std::max(delay_.Process(settings.delay, left, right, samples, fresh_, smoothing_, fade_),
-               reverb_.Process(settings.reverb, left, right, samples, fresh_, smoothing_, fade_));
+  // Not as two arguments, which a compiler may run in either order.
+  int played = delay_.Process(settings.delay, left, right, samples, fresh_, smoothing_, fade_);
+  played = std::max(
+      played, reverb_.Process(settings.reverb, left, right, samples, fresh_, smoothing_, fade_));
   fresh_ = false;
   for (int i = 0; i < played; ++i) {
     const float ceiling = ceiling_.Next(on ? 1.0f : 0.0f, smoothing_);
