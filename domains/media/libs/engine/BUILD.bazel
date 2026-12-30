@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load(":alsa.bzl", "ALSA_LINKOPTS")
 
 cc_library(
     name = "audio_out",
@@ -16,11 +17,7 @@ cc_test(
     name = "audio_out_test",
     size = "small",
     srcs = ["audio_out_test.cc"],
-    linkopts = select({
-        # ALSA may be newer than what this links with.
-        "@platforms//os:linux": ["-Wl,--allow-shlib-undefined"],
-        "//conditions:default": [],
-    }),
+    linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = [
         ":audio_out",
@@ -76,6 +73,21 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "messages_test",
+    size = "small",
+    srcs = [
+        "messages.h",
+        "messages_test.cc",
+    ],
+    linkstatic = True,
+    deps = [
+        ":devices",
+        "@googletest//:gtest_main",
+        "@rules_juce//juce:processors",
+    ],
+)
+
 cc_library(
     name = "midi_in",
     srcs = ["midi_in.cc"],
@@ -94,11 +106,7 @@ cc_test(
     name = "midi_in_test",
     size = "small",
     srcs = ["midi_in_test.cc"],
-    linkopts = select({
-        # ALSA may be newer than what this links with.
-        "@platforms//os:linux": ["-Wl,--allow-shlib-undefined"],
-        "//conditions:default": [],
-    }),
+    linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = [
         ":midi_in",
@@ -217,11 +225,7 @@ cc_test(
     name = "rack_player_test",
     size = "small",
     srcs = ["rack_player_test.cc"],
-    linkopts = select({
-        # ALSA may be newer than what this links with.
-        "@platforms//os:linux": ["-Wl,--allow-shlib-undefined"],
-        "//conditions:default": [],
-    }),
+    linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = [
         ":audio_out",

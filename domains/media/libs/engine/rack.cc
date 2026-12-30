@@ -42,6 +42,10 @@ void Rack::Prepare(double rate, int block) {
     unit->MakeRoom(block);
     unit->midi.clear();
     unit->midi.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+    // Each on its own too, as a plug-in may not know the message for all of them.
+    unit->midi.addEvent(juce::MidiMessage::controllerEvent(1, 64, 0), 0);
+    unit->midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 0), 0);
+    unit->midi.addEvent(juce::MidiMessage::pitchWheel(1, 8192), 0);
     unit->midi.addEvent(juce::MidiMessage::allControllersOff(1), 0);
   }
 }

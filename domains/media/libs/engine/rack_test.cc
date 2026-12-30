@@ -76,6 +76,9 @@ class RackTest : public ::testing::Test {
   static juce::MidiMessage Note(double at = 0.0) {
     return juce::MidiMessage::noteOn(1, 60, juce::uint8{100}).withTimeStamp(at);
   }
+  static std::string Said(const juce::MidiMessage& message) {
+    return message.getDescription().toStdString() + "\n";
+  }
   void Press(int track) { rack.Send(track, Note()); }
   // The last sample on each side. What was there before must not matter.
   std::array<float, 2> Hear(int samples = kBlock, double now = 0.0) {
@@ -192,9 +195,11 @@ TEST_F(RackTest, StartsFromRestWithoutWhatCameWhileNothingPlayed) {
   rack.Prepare(48000, kBlock);
   tone.heard.clear();
   EXPECT_EQ(Hear(), (Sides{0.0f, 0.0f}));
-  EXPECT_EQ(tone.heard, juce::MidiMessage::allNotesOff(1).getDescription().toStdString() + "\n" +
-                            juce::MidiMessage::allControllersOff(1).getDescription().toStdString() +
-                            "\n");
+  EXPECT_EQ(tone.heard, Said(juce::MidiMessage::allNotesOff(1)) +
+                            Said(juce::MidiMessage::controllerEvent(1, 64, 0)) +
+                            Said(juce::MidiMessage::controllerEvent(1, 1, 0)) +
+                            Said(juce::MidiMessage::pitchWheel(1, 8192)) +
+                            Said(juce::MidiMessage::allControllersOff(1)));
   Press(1);
   EXPECT_EQ(Hear(), (Sides{0.25f, 0.25f}));
 }

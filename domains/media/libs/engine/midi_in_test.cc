@@ -237,10 +237,12 @@ TEST_F(MidiInTest, NothingStaysHeldOnTheInstrumentItLeaves) {
 TEST_F(MidiInTest, NothingStaysHeldWhenItLeavesAsKeysArePressed) {
   keyboards.Plug("One");
   std::array<std::bitset<128>, 200> held;  // On each instrument.
-  std::atomic<bool> done = false;
+  std::atomic<bool> begun = false, done = false;
+  in->SendTo([&](const Message&) { begun = true; });
   std::thread playing([&] {
     for (int note = 0; !done; note = (note + 1) % 128) keyboards.Play("One", On(note));
   });
+  while (!begun) std::this_thread::yield();
   for (auto& notes : held) {
     in->SendTo([&notes](const Message& message) {
       if (message.isNoteOnOrOff())

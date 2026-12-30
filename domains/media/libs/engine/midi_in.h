@@ -41,7 +41,7 @@ class MidiIn final : private juce::MidiKeyboardState::Listener {
   void TurnOff(juce::StringArray names);  // Only these.
   const juce::StringArray& off() const { return off_; }
 
-  // Plays another instrument from now on. Nothing stays held on the last one.
+  // Plays another instrument from now on. Nothing stays held on the last one. On any thread.
   void SendTo(Send send);
 
  private:

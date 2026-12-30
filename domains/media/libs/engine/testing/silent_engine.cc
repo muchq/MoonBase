@@ -15,8 +15,8 @@
 
 namespace {
 
-// Plays to nowhere, at the pace of a sound card. The headset is pulled out after a second, and
-// nothing says so.
+// Plays to nowhere, at the pace of a sound card. The headset is pulled out after a second, and is
+// back once something has tried to open it. Nothing says either.
 class Nowhere final : public juce::AudioIODevice {
  public:
   explicit Nowhere(const juce::String& name) : AudioIODevice(name, "Nowhere") {}
@@ -29,7 +29,7 @@ class Nowhere final : public juce::AudioIODevice {
   int getDefaultBufferSize() override { return 480; }
   juce::String open(const juce::BigInteger&, const juce::BigInteger& out, double,
                     int samples) override {
-    if (pulled_out_ && getName() == "Headset") return "It has gone";
+    if (getName() == "Headset" && pulled_out_.exchange(false)) return "It has gone";
     channels_ = out;
     samples_ = samples;
     open_ = true;

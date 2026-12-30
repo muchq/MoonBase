@@ -89,6 +89,7 @@ TEST_F(AudioOutTest, FollowsTheSystemsOutput) {
   outputs.Become({"Speakers", "Headphones", "Television"});
   Settle();
   outputs.by_default = 2;
+  Play();  // Or it would count as one that has stopped.
   out->Tick();
   EXPECT_EQ(out->Playing(), "Television");
   out->Choose("Speakers", 0);
@@ -125,6 +126,13 @@ TEST_F(AudioOutTest, LeavesAnOutputThatPlays) {
     out->Tick();
   }
   EXPECT_EQ(outputs.opened, "");
+}
+
+TEST_F(AudioOutTest, LeavesAnOutputThatIsOnlySlowToStart) {
+  outputs.opened.clear();
+  Launch();
+  out->Tick();
+  EXPECT_EQ(outputs.opened, "Speakers");
 }
 
 TEST_F(AudioOutTest, AnOutputPluggedInLaterPlays) {

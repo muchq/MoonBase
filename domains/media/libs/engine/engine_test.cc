@@ -84,18 +84,24 @@ class EngineTest : public ::testing::Test {
   }
   void StrikeOn(int note = kNote) { Strike(juce::MidiMessage::noteOn(1, note, juce::uint8{100})); }
   void StrikeOff(int note = kNote) { Strike(juce::MidiMessage::noteOff(1, note)); }
-  // Settles at this level, whatever the peak was before.
-  [[nodiscard]] bool Hears(float level) {
-    return Until([&] { return std::abs(engine->TakePeak() - level) < 1e-4f; }, 10);
+  // That one peak is this, which may be left from before.
+  [[nodiscard]] bool Hears(float level, int seconds = 10) {
+    return Until([&] { return std::abs(engine->TakePeak() - level) < 1e-4f; }, seconds);
   }
   // For a second. One peak of 0 may only mean that no block has played since the last.
   [[nodiscard]] bool Silent() {
     engine->TakePeak();
     return !Until([&] { return engine->TakePeak() > 0.0f; }, 1);
   }
-  void Listen(int track) {
-    engine->Listen(track);
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));  // It has heard.
+  // Whether the track that listens has this level. What it is told is on its way, so more than
+  // once.
+  [[nodiscard]] bool KeyboardPlays(float level, int note = kNote) {
+    for (int i = 0; i < 30; ++i) {
+      StrikeOff(note);
+      StrikeOn(note);
+      if (Hears(level, 1)) return true;
+    }
+    return false;
   }
   [[nodiscard]] bool KeyboardIsOpen() {
     return Until(
@@ -173,13 +179,11 @@ TEST_F(EngineTest, TheKeyboardPlaysOnlyTheTrackThatListens) {
   EXPECT_TRUE(Silent());
   StrikeOff();
 
-  Listen(1);
-  StrikeOn();
-  EXPECT_TRUE(Hears(0.5f));
-  Listen(2);  // With the key still down.
-  EXPECT_TRUE(Silent());
-  StrikeOn(kNote + 1);
-  EXPECT_TRUE(Hears(0.2f));
+  engine->Listen(1);
+  EXPECT_TRUE(KeyboardPlays(0.5f));
+  engine->Listen(2);  // With the key still down.
+  EXPECT_TRUE(Until([&] { return Silent(); }));
+  EXPECT_TRUE(KeyboardPlays(0.2f, kNote + 1));
 }
 
 TEST_F(EngineTest, ATrackListensBeforeAndAfterItsPluginIsReplaced) {
@@ -187,8 +191,7 @@ TEST_F(EngineTest, ATrackListensBeforeAndAfterItsPluginIsReplaced) {
   for (const float level : {0.5f, 0.2f}) {
     engine->Set(1, plugin, Saved(level));
     ASSERT_TRUE(Playing(1) && KeyboardIsOpen());
-    StrikeOn();
-    EXPECT_TRUE(Hears(level));
+    EXPECT_TRUE(KeyboardPlays(level));
     StrikeOff();
   }
 }
@@ -206,8 +209,7 @@ TEST_F(EngineTest, PlaysOnFromTheKeyboardThroughTheChosenOutputAfterACrash) {
   ASSERT_TRUE(Playing(1) && KeyboardIsOpen());
   EXPECT_EQ(engine->devices().playing, "Headphones");
   EXPECT_EQ(engine->devices().buffer, 256);
-  StrikeOn();
-  EXPECT_TRUE(Hears(0.5f));
+  EXPECT_TRUE(KeyboardPlays(0.5f));
 }
 
 TEST_F(EngineTest, SaysWhatThereIsAndTakesAChoice) {
@@ -227,11 +229,13 @@ TEST_F(EngineTest, SaysWhatThereIsAndTakesAChoice) {
 }
 
 TEST_F(EngineTest, OpensNothingButWhatWasChosenBeforeItBegan) {
-  engine = Make(juce::RelativeTime::seconds(30), Runfile("SILENT_ENGINE"), {"Headphones", 0, {}});
+  engine = Make(juce::RelativeTime::seconds(30), Runfile("SILENT_ENGINE"),
+                {"Headphones", 0, {"Keyboard"}});
   juce::StringArray played;
   engine->on_change = [&] { played.addIfNotAlreadyThere(engine->devices().playing); };
-  ASSERT_TRUE(KeyboardIsOpen());
+  ASSERT_TRUE(Until([&] { return !engine->devices().inputs.empty(); }));
   EXPECT_EQ(played, juce::StringArray("Headphones"));
+  EXPECT_EQ(engine->devices().inputs, (std::vector<Input>{{"Keyboard", false, 1, 0}}));
 }
 
 TEST_F(EngineTest, TurningAKeyboardOffLeavesTheSoundAlone) {
@@ -241,6 +245,7 @@ TEST_F(EngineTest, TurningAKeyboardOffLeavesTheSoundAlone) {
   ASSERT_TRUE(Hears(0.5f));
   engine->Choose({{}, 0, {"Keyboard"}});
   ASSERT_TRUE(Until([&] { return !engine->devices().inputs[0].on; }));
+  engine->TakePeak();        // From before.
   EXPECT_TRUE(Hears(0.5f));  // Opening an output again would have ended the note.
 }
 
@@ -251,6 +256,17 @@ TEST_F(EngineTest, PlaysOnThroughAnotherOutputWhenOneIsPulledOutUnannounced) {
   ASSERT_TRUE(Until([&] { return engine->devices().playing == "Headset"; }));
   ASSERT_TRUE(Until([&] { return engine->devices().playing == "Speakers"; }));
   EXPECT_TRUE(Sounds(1, 0.5f));
+  engine->Choose(engine->choice());  // As the player does once it is back.
+  EXPECT_TRUE(Until([&] { return engine->devices().playing == "Headset"; }));
+}
+
+TEST_F(EngineTest, AnotherTrackListensAtOnceWhileOthersLoad) {
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1) && KeyboardIsOpen());
+  for (const int track : {2, 3, 4, 5}) engine->Set(track, plugin, Saved(testing::kSlowLevel));
+  engine->Listen(1);
+  EXPECT_TRUE(KeyboardPlays(0.5f));
+  EXPECT_EQ(StateOf(5), State::kLoading);
 }
 
 // Whatever there are here, or none.

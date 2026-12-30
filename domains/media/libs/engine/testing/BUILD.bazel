@@ -1,5 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("@rules_juce//juce:defs.bzl", "juce_plugin")
+load("//domains/media/libs/engine:alsa.bzl", "ALSA_LINKOPTS")
 
 package(
     default_testonly = True,
@@ -40,11 +41,7 @@ juce_plugin(
 cc_binary(
     name = "silent_engine",
     srcs = ["silent_engine.cc"],
-    linkopts = select({
-        # ALSA may be newer than what this links with.
-        "@platforms//os:linux": ["-Wl,--allow-shlib-undefined"],
-        "//conditions:default": [],
-    }),
+    linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = ["//domains/media/libs/engine:server"],
 )
@@ -53,11 +50,7 @@ cc_binary(
 cc_binary(
     name = "system_engine",
     srcs = ["system_engine.cc"],
-    linkopts = select({
-        # ALSA may be newer than what this links with.
-        "@platforms//os:linux": ["-Wl,--allow-shlib-undefined"],
-        "//conditions:default": [],
-    }),
+    linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = ["//domains/media/libs/engine:server"],
 )

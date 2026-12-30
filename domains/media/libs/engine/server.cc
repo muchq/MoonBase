@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <thread>
 #include <utility>
@@ -80,10 +81,11 @@ class Server final : private juce::Timer {
               message.plugin,
               juce::MidiMessage(message.rest.getData(), static_cast<int>(message.rest.getSize()),
                                 juce::Time::getMillisecondCounterHiRes() * 0.001));
+        } else if (message.kind == Kind::kListen) {
+          Listen(message.plugin);  // Here, as the message thread may be busy with loading.
         } else {
           juce::MessageManager::callAsync([this, message] {
             if (message.kind == Kind::kChoose) Choose(ReadChoice(message.rest));
-            if (message.kind == Kind::kListen) Listen(message.plugin);
             if (message.kind == Kind::kLoad) Load(message);
             if (message.kind == Kind::kRemove) Remove(message.plugin);
           });
@@ -97,14 +99,20 @@ class Server final : private juce::Timer {
   void Choose(const Choice& choice) {
     if (!out_) {
       out_.emplace(player_, choice.output, choice.buffer, std::move(outputs_));
-      in_.emplace(*ports_, choice.off, [](const auto&) {});
+      {
+        const std::scoped_lock lock(listening_lock_);
+        in_.emplace(*ports_, choice.off, To(listening_));
+      }
       out_->on_change = in_->on_change = [this] { SayDevices(); };
       return SayDevices();
     }
-    // It would start again, and end every note.
-    if (choice.output != out_->output() || choice.buffer != out_->buffer())
+    const bool keyboards = choice.off != in_->off();
+    if (keyboards) in_->TurnOff(choice.off);
+    // Only if need be, as it starts the sound again and ends every note. The same choice again is
+    // to try for an output that wasn't there.
+    if (choice.output != out_->output() || choice.buffer != out_->buffer() ||
+        (!keyboards && choice.output.isNotEmpty() && choice.output != out_->Playing()))
       out_->Choose(choice.output, choice.buffer);
-    if (choice.off != in_->off()) in_->TurnOff(choice.off);
   }
 
   void SayDevices() {
@@ -115,8 +123,15 @@ class Server final : private juce::Timer {
     channel_.Send(Pack({Kind::kDevices, 0, Write(devices)}));
   }
 
+  MidiIn::Send To(int number) {
+    return [this, number](const auto& message) { rack_.Send(number, message); };
+  }
+
+  // On any thread.
   void Listen(int number) {
-    in_->SendTo([this, number](const auto& message) { rack_.Send(number, message); });
+    const std::scoped_lock lock(listening_lock_);
+    listening_ = number;
+    if (in_) in_->SendTo(To(number));
   }
 
   void Remove(int number) {
@@ -173,7 +188,9 @@ class Server final : private juce::Timer {
   std::unique_ptr<juce::AudioIODeviceType> outputs_;  // Until it has begun.
   const std::unique_ptr<MidiPorts> ports_;
   std::optional<AudioOut> out_;
+  std::mutex listening_lock_;  // For these two. Once `in_` is there it stays.
   std::optional<MidiIn> in_;
+  int listening_ = 0;
   Devices said_;
   int ticks_ = 0;
   std::map<int, std::unique_ptr<Loaded>> loaded_;

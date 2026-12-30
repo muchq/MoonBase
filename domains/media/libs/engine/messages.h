@@ -49,11 +49,23 @@ inline Message Unpack(const juce::MemoryBlock& packed) {
   return message;
 }
 
+// Counted, as a name can have anything in it.
+inline void Write(const juce::StringArray& names, juce::OutputStream& out) {
+  out.writeInt(names.size());
+  for (const auto& name : names) out.writeString(name);
+}
+
+inline juce::StringArray ReadNames(juce::InputStream& in) {
+  juce::StringArray names;
+  for (int left = in.readInt(); left > 0; --left) names.add(in.readString());
+  return names;
+}
+
 inline juce::MemoryBlock Write(const Choice& choice) {
   juce::MemoryOutputStream out;
   out.writeString(choice.output);
   out.writeInt(choice.buffer);
-  out.writeString(choice.off.joinIntoString("\n"));
+  Write(choice.off, out);
   return out.getMemoryBlock();
 }
 
@@ -62,13 +74,13 @@ inline Choice ReadChoice(const juce::MemoryBlock& written) {
   Choice choice;
   choice.output = in.readString();
   choice.buffer = in.readInt();
-  choice.off = juce::StringArray::fromLines(in.readString());
+  choice.off = ReadNames(in);
   return choice;
 }
 
 inline juce::MemoryBlock Write(const Devices& devices) {
   juce::MemoryOutputStream out;
-  out.writeString(devices.outputs.joinIntoString("\n"));
+  Write(devices.outputs, out);
   out.writeString(devices.playing);
   out.writeDouble(devices.rate);
   out.writeInt(devices.buffer);
@@ -87,7 +99,7 @@ inline juce::MemoryBlock Write(const Devices& devices) {
 inline Devices ReadDevices(const juce::MemoryBlock& written) {
   juce::MemoryInputStream in(written, false);
   Devices devices;
-  devices.outputs = juce::StringArray::fromLines(in.readString());
+  devices.outputs = ReadNames(in);
   devices.playing = in.readString();
   devices.rate = in.readDouble();
   devices.buffer = in.readInt();
