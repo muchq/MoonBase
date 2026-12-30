@@ -7,6 +7,16 @@ package(
 )
 
 cc_library(
+    name = "devices",
+    hdrs = ["devices.h"],
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "//domains/media/libs/engine:midi_ports",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_library(
     name = "faults",
     hdrs = ["faults.h"],
 )

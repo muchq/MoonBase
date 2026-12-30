@@ -1,8 +1,8 @@
-#include "domains/media/libs/audio/app/midi_ports.h"
+#include "domains/media/libs/engine/midi_ports.h"
 
 #include <utility>
 
-namespace audio {
+namespace engine {
 namespace {
 
 class Port final : public MidiPorts::Connection,
@@ -53,4 +53,4 @@ std::unique_ptr<MidiPorts::Connection> SystemMidi::Open(const juce::String& id, 
   return port;
 }
 
-}  // namespace audio
+}  // namespace engine

@@ -1,5 +1,5 @@
-#ifndef DOMAINS_MEDIA_LIBS_AUDIO_APP_MIDI_PORTS_H
-#define DOMAINS_MEDIA_LIBS_AUDIO_APP_MIDI_PORTS_H
+#ifndef DOMAINS_MEDIA_LIBS_ENGINE_MIDI_PORTS_H
+#define DOMAINS_MEDIA_LIBS_ENGINE_MIDI_PORTS_H
 
 #include <juce_audio_devices/juce_audio_devices.h>
 
@@ -7,9 +7,9 @@
 #include <memory>
 #include <vector>
 
-namespace audio {
+namespace engine {
 
-// Where an app's MIDI comes from: the system's inputs, or a test's.
+// Where MIDI comes from: the system's inputs, or a test's.
 class MidiPorts {
  public:
   // Called on any thread.
@@ -47,6 +47,6 @@ class SystemMidi final : public MidiPorts, private juce::AsyncUpdater {
       juce::MidiDeviceListConnection::make([this] { on_change(); });
 };
 
-}  // namespace audio
+}  // namespace engine
 
 #endif

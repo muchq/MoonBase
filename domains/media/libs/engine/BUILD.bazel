@@ -1,6 +1,35 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 cc_library(
+    name = "audio_out",
+    srcs = ["audio_out.cc"],
+    hdrs = ["audio_out.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "audio_out_test",
+    size = "small",
+    srcs = ["audio_out_test.cc"],
+    linkopts = select({
+        # ALSA may be newer than what this links with.
+        "@platforms//os:linux": ["-Wl,--allow-shlib-undefined"],
+        "//conditions:default": [],
+    }),
+    linkstatic = True,
+    deps = [
+        ":audio_out",
+        "//domains/media/libs/engine/testing:devices",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "board",
     srcs = ["board.cc"],
     hdrs = ["board.h"],
@@ -35,6 +64,58 @@ cc_test(
     deps = [
         ":channel",
         "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "devices",
+    hdrs = ["devices.h"],
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "midi_in",
+    srcs = ["midi_in.cc"],
+    hdrs = ["midi_in.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":devices",
+        ":midi_ports",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "midi_in_test",
+    size = "small",
+    srcs = ["midi_in_test.cc"],
+    linkopts = select({
+        # ALSA may be newer than what this links with.
+        "@platforms//os:linux": ["-Wl,--allow-shlib-undefined"],
+        "//conditions:default": [],
+    }),
+    linkstatic = True,
+    deps = [
+        ":midi_in",
+        "//domains/media/libs/engine/testing:devices",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "midi_ports",
+    srcs = ["midi_ports.cc"],
+    hdrs = ["midi_ports.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "@rules_juce//juce:app",
     ],
 )
 

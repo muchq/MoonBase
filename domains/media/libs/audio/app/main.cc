@@ -5,6 +5,7 @@
 #include "domains/media/libs/audio/app/face.h"
 #include "domains/media/libs/audio/app/icon.h"
 #include "domains/media/libs/audio/ui/product.h"
+#include "domains/media/libs/engine/midi_ports.h"
 
 // The synth this is linked with, as an app of its own.
 namespace audio {
@@ -71,7 +72,7 @@ class App final : public juce::JUCEApplication {
 #if JUCE_MAC
     folder = folder.getChildFile("Application Support");
 #endif
-    ports_ = std::make_unique<SystemMidi>();
+    ports_ = std::make_unique<engine::SystemMidi>();
     player_ = std::make_unique<Player>(
         *synth_, *ports_,
         folder.getChildFile("MuchQ").getChildFile(JucePlugin_Name).getChildFile("App.settings"));
@@ -87,7 +88,7 @@ class App final : public juce::JUCEApplication {
 
  private:
   std::unique_ptr<juce::AudioProcessor> synth_;
-  std::unique_ptr<SystemMidi> ports_;
+  std::unique_ptr<engine::SystemMidi> ports_;
   std::unique_ptr<Player> player_;
   std::unique_ptr<Window> window_;
 };
