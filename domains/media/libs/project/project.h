@@ -79,6 +79,11 @@ struct Project {
   bool operator==(const Project&) const = default;
 };
 
+// The loop that it plays, unless that is off.
+inline std::optional<engine::Loop> LoopOf(const Project& project) {
+  return project.loops ? project.loop : std::nullopt;
+}
+
 // Nothing in a song is later than this, which is days.
 inline constexpr engine::Tick kLongest = engine::Tick{1} << 30;
 inline constexpr engine::Tick kShortestClip = engine::kTicksPerBeat / 8;

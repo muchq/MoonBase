@@ -15,19 +15,11 @@ constexpr int kFramesPerSecond = 30;
 constexpr float kQuietest = -60.0f;  // Decibels, at the foot of the meter.
 constexpr float kFall = 0.03f;       // Of the meter, in a frame.
 
-// `text` may change later.
-audio::Sketch Showing(const juce::String& text) {
-  return [&text](juce::Graphics& g, juce::Rectangle<int> area) {
-    g.setFont(look::Type());
-    g.drawText(text, area.reduced(kGrid, 0), juce::Justification::centred, true);
-  };
-}
-
 }  // namespace
 
 Desk::Desk(Session& session, Transport& transport)
     : session_(session),
-      choose_("instrument", "Instrument", Showing(instrument_),
+      choose_("instrument", "Instrument", audio::Showing(instrument_),
               [this] {
                 Instruments().showMenuAsync(
                     juce::PopupMenu::Options().withTargetComponent(choose_).withMinimumWidth(
@@ -70,7 +62,9 @@ void Desk::Refresh() {
   turn_on_.setVisible(session_.off());
   bar_.Refresh();
   arrangement_.Refresh();
-  repaint();
+  // Not all of it, as each note that is recorded comes here.
+  choose_.repaint();
+  repaint(words_);
 }
 
 juce::PopupMenu Desk::Instruments() {
@@ -78,9 +72,7 @@ juce::PopupMenu Desk::Instruments() {
 
   const auto* const now = session_.instrument();
   for (const auto& plugin : session_.Instruments()) {
-    const auto described = project::Describe(plugin);
-    const bool chosen = now && now->format == described.format && now->name == described.name &&
-                        now->manufacturer == described.manufacturer && now->id == described.id;
+    const bool chosen = now && now->SameAs(project::Describe(plugin));
     menu.addItem(plugin.name, true, chosen, [this, plugin] { session_.SetInstrument(plugin); });
   }
   if (menu.getNumItems() == 0) menu.addItem("No instruments are installed", false, false, nullptr);

@@ -55,15 +55,16 @@ class Arrangement final : public juce::Component {
  private:
   class Canvas;
   class Line;
-  enum class Drag { kNone, kMoves, kStretches, kLoops };
 
   engine::Tick Snap(double tick) const;  // To the nearest beat.
   void ZoomAround(int x, double by);
+  void Stray() { strayed_ = !InSight(transport_.position()); }
   void Look(double left, int down);  // From here, as far as there is anything to see.
   bool InSight(double tick) const { return XOf(tick) >= kHeads && XOf(tick) < getWidth(); }
   // The track at this height, counted from the top. Below them all, there may be no such one.
   size_t RowAt(int y) const;
   std::optional<Chosen> ClipAt(juce::Point<int> at) const;
+  bool OnEdge(const std::optional<Chosen>& clip, int x) const;
   void Change(const juce::String& what, const std::optional<project::Place>& to);
   void resized() override;
 
@@ -74,9 +75,11 @@ class Arrangement final : public juce::Component {
   int shown_ = 0;                // The track that was last brought into sight.
   bool strayed_ = false;         // The player looks elsewhere than where the song is.
   std::optional<Chosen> chosen_;
-  Drag drag_ = Drag::kNone;
-  project::Place dragged_;            // What the clip that moves or stretches would be.
-  std::optional<engine::Loop> loop_;  // What the loop would be.
+  // Where the mouse went down, and whether that was on the edge of the clip.
+  double pressed_ = 0;
+  bool stretches_ = false;
+  std::optional<project::Place> dragged_;  // What the clip that moves or stretches would be.
+  std::optional<engine::Loop> loop_;       // What the loop would be.
   std::unique_ptr<Canvas> canvas_;
   std::unique_ptr<Line> line_;
 };

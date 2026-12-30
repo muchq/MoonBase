@@ -114,6 +114,46 @@ TEST_F(BarTest, TheTempoIsWhatIsTypedIfItIsOne) {
   EXPECT_EQ(bar.tempo().getText(), "120");
 }
 
+TEST_F(BarTest, AChangeElsewhereLeavesTheTempoBeingTyped) {
+  auto& tempo = bar.tempo();
+  tempo.showEditor();
+  ASSERT_NE(tempo.getCurrentTextEditor(), nullptr);
+  tempo.getCurrentTextEditor()->setText("93", false);
+  session.AddTrack();
+  ASSERT_NE(tempo.getCurrentTextEditor(), nullptr);
+  EXPECT_EQ(tempo.getCurrentTextEditor()->getText(), "93");
+  tempo.hideEditor(false);
+  EXPECT_EQ(session.song().tempo, (std::vector<Tempo>{{0, 93}}));
+  EXPECT_EQ(tempo.getText(), "93");
+}
+
+TEST_F(BarTest, ACommaIsAPointToo) {
+  Type("98,5");
+  EXPECT_EQ(session.song().tempo, (std::vector<Tempo>{{0, 98.5}}));
+}
+
+TEST_F(BarTest, OfTwoTimeSignaturesInOnePlaceTheOneThatIsHeardShowsAndChanges) {
+  session.Edit("two", [](auto& song) { song.meters = {{0, 3, 4}, {0, 5, 4}}; });
+  const auto ticked = [&] {
+    const auto menu = bar.Meters();
+    for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
+      if (each.getItem().isTicked) return each.getItem().text;
+    return juce::String();
+  };
+  EXPECT_EQ(ticked(), "5/4");
+  const auto menu = bar.Meters();
+  for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
+    if (each.getItem().text == "7/8") each.getItem().action();
+  EXPECT_EQ(ticked(), "7/8");
+}
+
+TEST_F(BarTest, SaysItsNamesAndWhatIsOn) {
+  EXPECT_EQ(bar.tempo().getDescription(), "Tempo");
+  for (const char* const id : {"play", "record", "loop", "metronome", "count in"})
+    EXPECT_TRUE(KeyOf(id).isToggleable()) << id;
+  EXPECT_FALSE(KeyOf("to start").isToggleable());
+}
+
 TEST_F(BarTest, LeavesTheTemposAfterTheFirst) {
   session.Edit("two", [](auto& song) {
     song.tempo = {{kBar, 90}, {0, 100}};
@@ -129,6 +169,23 @@ TEST_F(BarTest, LeavesTheTemposAfterTheFirst) {
   }
   EXPECT_EQ(session.song().meters, (std::vector<Meter>{{kBar, 5, 4}, {0, 7, 8}}));
   EXPECT_EQ(session.undoes(), "changing the time signature");
+}
+
+TEST_F(BarTest, ThePlaceIsPaintedAgainAsItChanges) {
+  juce::Component window;
+  window.setSize(bar.getWidth(), bar.getHeight());
+  window.addAndMakeVisible(bar);
+  bar.setBufferedToImage(true);
+  const auto shot = [&] { return window.createComponentSnapshot(window.getLocalBounds()); };
+  const auto before = shot();
+  transport.GoTo(2 * kBar);
+  bar.Tick();
+  const auto after = shot();
+  bool same = true;
+  for (int y = 0; y < before.getHeight(); ++y)
+    for (int x = 0; x < before.getWidth(); ++x)
+      same = same && before.getPixelAt(x, y) == after.getPixelAt(x, y);
+  EXPECT_FALSE(same);
 }
 
 }  // namespace

@@ -13,6 +13,8 @@
 #include <thread>
 #include <vector>
 
+#include "domains/media/libs/engine/testing/faults.h"
+
 namespace studio {
 namespace {
 
@@ -65,13 +67,28 @@ class TransportTest : public ::testing::Test {
     EXPECT_EQ(mkfifo(pipe.c_str(), 0600), 0);
     return pipe;
   }
-  // On the keyboard that is plugged in, a key and then its end.
-  void Strike(int key) {
+  // On the keyboard that is plugged in.
+  void Send(const juce::MidiMessage& message) {
     const int keyboard = open(std::getenv("KEYBOARD"), O_RDWR);
-    for (const auto& message :
-         {juce::MidiMessage::noteOn(1, key, juce::uint8{90}), juce::MidiMessage::noteOff(1, key)})
-      EXPECT_EQ(write(keyboard, message.getRawData(), 3), 3);
+    EXPECT_EQ(write(keyboard, message.getRawData(), 3), 3);
     close(keyboard);
+  }
+  void Strike(int key) {
+    Send(juce::MidiMessage::noteOn(1, key, juce::uint8{90}));
+    Send(juce::MidiMessage::noteOff(1, key));
+  }
+  // Records, with a key of that keyboard held.
+  void Hold(int key) {
+    transport.SetCountsIn(false);
+    transport.Record();
+    // Until it is open, nothing is heard.
+    ASSERT_TRUE(Until([&] {
+      Strike(key);
+      Wait(100);
+      return !Notes().empty();
+    }));
+    Send(juce::MidiMessage::noteOn(1, key, juce::uint8{90}));
+    Wait(300);
   }
 
   const juce::ScopedJuceInitialiser_GUI juce_;
@@ -115,7 +132,10 @@ TEST_F(TransportTest, GoesElsewhereAsItPlays) {
   transport.GoTo(100 * kBar);
   EXPECT_TRUE(transport.playing());
   EXPECT_EQ(transport.position(), 100 * kBar);
-  ASSERT_TRUE(Passes(100 * kBar));
+  ASSERT_TRUE(Until([&] {
+    EXPECT_EQ(transport.count(), 0);
+    return transport.position() > 100 * kBar;
+  }));
 }
 
 TEST_F(TransportTest, RecordsWhatIsPlayedAfterTheCountAsOneStep) {
@@ -210,6 +230,28 @@ TEST_F(TransportTest, GoingElsewhereEndsWhatIsHeldThere) {
   EXPECT_LT(Notes()[0].start + Notes()[0].length, 2 * kBar);
 }
 
+TEST_F(TransportTest, AKeyHeldRoundTheLoopEndsWithItHoweverTheTakeDoes) {
+  transport.SetCountsIn(false);
+  session.Edit("a loop", [](auto& song) { song.loop = Loop{0, kBar}; });
+  const std::vector<std::function<void()>> ends{
+      [&] { transport.Stop(); }, [&] { transport.Record(); }, [&] { transport.GoTo(0); }};
+  for (const auto& end : ends) {
+    transport.Stop();
+    transport.GoTo(2 * kBeat);
+    transport.Record();
+    ASSERT_TRUE(Passes(2 * kBeat));
+    Press();
+    ASSERT_TRUE(Until([&] { return session.engine().pass() > 0; }));
+    end();
+    ASSERT_TRUE(Until([&] { return Notes().size() == 1; }));
+    EXPECT_EQ(Notes()[0].start + Notes()[0].length, kBar);
+    LetGo();
+    transport.Stop();
+    session.Undo();
+    ASSERT_TRUE(Notes().empty());
+  }
+}
+
 TEST_F(TransportTest, ALoopIsHeardAgainWithWhatWasPlayedOnIt) {
   transport.SetCountsIn(false);
   session.Edit("a loop", [](auto& song) { song.loop = Loop{0, kBar}; });
@@ -254,9 +296,70 @@ TEST_F(TransportTest, RecordsTheKeyboardOnTheTrackThatIsChosen) {
   ASSERT_TRUE(Passes(0));
   ASSERT_TRUE(plays(1, 60));
   EXPECT_TRUE(Notes(0).empty());
+  transport.Stop();
+  const double stopped = transport.position();
   session.Select(1);
+  transport.Record();
+  ASSERT_TRUE(Passes(stopped));  // So the engine has heard of the choice, which came before.
   ASSERT_TRUE(plays(0, 62));
   EXPECT_NE(Notes(1).back().key, 62);
+}
+
+TEST_F(TransportTest, AKeyThatIsHeldEndsOnTheTrackThatItBeganOn) {
+  session.AddTrack();
+  ASSERT_TRUE(Until([&] { return session.playing(); }));
+  transport.SetCountsIn(false);
+  transport.Record();
+  ASSERT_TRUE(Passes(0));
+  Press();
+  Wait(200);
+  session.Select(1);
+  LetGo();
+  EXPECT_TRUE(Until([&] { return Notes(1).size() == 1; }, 3));
+  Press();  // And the next is on the other.
+  LetGo();
+  EXPECT_TRUE(Until([&] { return Notes(0).size() == 1; }, 3));
+}
+
+// Nothing says that it is let go of after that.
+TEST_F(TransportTest, AKeyHeldAsAPluginCrashesEndsThere) {
+  Hold(60);
+  const auto before = Notes().size();
+  const double at = transport.position();
+  Press(engine::testing::kAborts);
+  ASSERT_TRUE(Until([&] { return session.off(); }));
+  Send(juce::MidiMessage::noteOff(1, 60));
+  ASSERT_TRUE(Until([&] { return Notes().size() > before; }, 5));
+  EXPECT_TRUE(transport.recording());
+  const auto notes = Notes();
+  const auto last = std::ranges::find(notes.rbegin(), notes.rend(), 60, &Note::key);
+  ASSERT_NE(last, notes.rend());
+  EXPECT_NEAR(static_cast<double>(last->start + last->length), at, 2 * kBeat);
+}
+
+TEST_F(TransportTest, AKeyHeldAsTheInstrumentGoesEndsThere) {
+  Hold(60);
+  const auto before = Notes().size();
+  const auto plugin = session.engine().tracks().at(1).plugin;
+  session.engine().Set(1, plugin, {});
+  EXPECT_TRUE(Until([&] { return Notes().size() > before; }, 5));
+  EXPECT_TRUE(transport.recording());
+}
+
+// As when the engine can't go on.
+TEST_F(TransportTest, RecordingEndsIfTheSongStopsByItself) {
+  transport.SetCountsIn(false);
+  transport.Record();
+  ASSERT_TRUE(Passes(kBeat));
+  Press();
+  Wait(200);
+  int changes = 0;
+  transport.on_change = [&] { ++changes; };
+  session.engine().StopSong();
+  transport.Tick();
+  EXPECT_FALSE(transport.recording());
+  EXPECT_EQ(Notes().size(), 1u);
+  EXPECT_EQ(changes, 1);
 }
 
 TEST_F(TransportTest, CountsInByTheTimeSignature) {
@@ -301,6 +404,16 @@ TEST_F(TransportTest, TheLoopIsTheBarsFromHereUntilThereIsAnother) {
   transport.GoTo(0);
   transport.SetLooping(true);
   EXPECT_EQ(session.song().loop, (Loop{5 * kBar, 9 * kBar}));
+}
+
+TEST_F(TransportTest, GoingElsewhereDoesNotCountInAgain) {
+  transport.Record();
+  ASSERT_TRUE(Passes(0));
+  transport.GoTo(100 * kBar);
+  ASSERT_TRUE(Until([&] {
+    EXPECT_EQ(transport.count(), 0);
+    return transport.position() > 100 * kBar;
+  }));
 }
 
 }  // namespace

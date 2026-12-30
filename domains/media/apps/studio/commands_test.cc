@@ -90,6 +90,31 @@ TEST_F(CommandsTest, PlaysAndRecords) {
   EXPECT_EQ(arrangement.XOf(960) - arrangement.XOf(0), 8);
 }
 
+// Which comes as more presses.
+TEST_F(CommandsTest, AKeyThatIsHeldTogglesOnce) {
+  bool down = true;
+  commands.is_down = [&](const juce::KeyPress&) { return down; };
+  const auto state = [&] { commands.keys().keyStateChanged(down, &window); };
+  const auto hold = [&](int key, int modifiers) {
+    for (int i = 0; i < 4; ++i) state(), Press(key, modifiers);
+  };
+  hold(juce::KeyPress::spaceKey, 0);
+  EXPECT_TRUE(transport.playing());
+  const auto menu = commands.getMenuForIndex(3, "Play");
+  juce::PopupMenu::MenuItemIterator first(menu);
+  ASSERT_TRUE(first.next());
+  first.getItem().commandManager->invokeDirectly(first.getItem().itemID, false);
+  EXPECT_FALSE(transport.playing());  // The menu is no key.
+  transport.Play();
+  down = false, state(), down = true;
+  hold(juce::KeyPress::spaceKey, 0);
+  EXPECT_FALSE(transport.playing());
+  hold('l', juce::ModifierKeys::commandModifier);
+  EXPECT_TRUE(transport.looping());
+  hold('-', juce::ModifierKeys::commandModifier);  // This one goes on.
+  EXPECT_EQ(arrangement.XOf(3840) - arrangement.XOf(0), 8);
+}
+
 TEST_F(CommandsTest, AddsAndDeletesTracks) {
   EXPECT_EQ(Items("Track"), "Add track, Delete track");
   Press('t');
@@ -109,28 +134,32 @@ TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
   });
   const juce::Point<float> at(static_cast<float>(arrangement.XOf(960)), Arrangement::kRuler + 5.0f);
   const auto now = juce::Time::getCurrentTime();
-  arrangement.mouseDown({juce::Desktop::getInstance().getMainMouseSource(),
-                         at,
-                         {},
-                         0.0f,
-                         0.0f,
-                         0.0f,
-                         0.0f,
-                         0.0f,
-                         &arrangement,
-                         &arrangement,
-                         now,
-                         at,
-                         now,
-                         1,
-                         false});
+  const juce::MouseEvent press{juce::Desktop::getInstance().getMainMouseSource(),
+                               at,
+                               {},
+                               0.0f,
+                               0.0f,
+                               0.0f,
+                               0.0f,
+                               0.0f,
+                               &arrangement,
+                               &arrangement,
+                               now,
+                               at,
+                               now,
+                               1,
+                               false};
+  arrangement.mouseDown(press);
   EXPECT_TRUE(Items("Edit").endsWith("Duplicate clip, Delete clip"));
   Press('d');
   EXPECT_EQ(session.song().tracks[0].places.size(), 2u);
   Press(juce::KeyPress::backspaceKey, 0);
   EXPECT_EQ(session.song().tracks[0].places.size(), 1u);
   Press('z');
-  Press(juce::KeyPress::deleteKey, 0);
+  EXPECT_EQ(session.song().tracks[0].places.size(), 2u);
+  arrangement.mouseDown(press);
+  Press(juce::KeyPress::deleteKey, 0);  // PC keyboards have both.
+  EXPECT_EQ(session.song().tracks[0].places.size(), 1u);
   session.on_change = [] {};
 }
 

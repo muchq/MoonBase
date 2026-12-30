@@ -199,6 +199,7 @@ using Sketch = std::function<void(juce::Graphics&, juce::Rectangle<int>)>;
 Sketch Cycles(Wave wave, float width, bool backwards = false);
 Sketch Response(FilterType type);
 Sketch Words(const juce::String& text);
+Sketch Showing(const juce::String& text);  // Which may change later, and must outlive it.
 Sketch Steps();
 // A line at `level`, -1 to 1, for each place along it, 0 to 1.
 Sketch Plot(std::function<float(float)> level);

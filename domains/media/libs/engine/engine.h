@@ -54,6 +54,9 @@ class Engine final : private juce::Timer {
     juce::MidiMessage message;
   };
   std::function<void(const Heard&)> on_played = [](const Heard&) {};
+  // The plug-in of this track has gone, and every key that was held on it with it. None of them is
+  // heard to end.
+  std::function<void(int track)> on_cut = [](int) {};
 
   // By number, from 1.
   const std::map<int, Track>& tracks() const { return tracks_; }

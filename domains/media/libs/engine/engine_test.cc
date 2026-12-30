@@ -16,6 +16,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "domains/media/libs/engine/testing/faults.h"
@@ -782,6 +783,24 @@ TEST_F(EngineTest, SaysNothingOfAKeyFromBeforeItWentElsewhereOrOnATrackThatHasGo
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
   engine->Remove(1);
   EXPECT_FALSE(Until([&] { return heard > 0; }, 1));
+}
+
+// Nothing says that those are let go of.
+TEST_F(EngineTest, SaysWhenTheKeysThatATrackHoldsAreCutOff) {
+  std::vector<int> cut;
+  engine->on_cut = [&](int track) { cut.push_back(track); };
+  for (const int track : {1, 2}) engine->Set(track, plugin, {});
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  EXPECT_TRUE(cut.empty());
+  engine->Set(1, plugin, {});
+  EXPECT_EQ(std::exchange(cut, {}), (std::vector<int>{1}));
+  ASSERT_TRUE(Playing(1));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  EXPECT_EQ(std::exchange(cut, {}), (std::vector<int>{1, 2}));
+  ASSERT_TRUE(Playing(1));
+  engine->Remove(1);
+  EXPECT_EQ(cut, (std::vector<int>{1}));
 }
 
 TEST_F(EngineTest, TheLoopIsCountedOnThroughACrash) {

@@ -48,6 +48,7 @@ TEST_F(TakeTest, ANoteGoesWhereItWasPlayedInAClipOfItsBar) {
   ASSERT_EQ(track().places.size(), 1u);
   EXPECT_EQ(track().places[0], (project::Place{11, kBar, kBar}));
   EXPECT_EQ(track().clips[0].length, kBar);
+  EXPECT_EQ(track().clips[0].name, "Track 1");
   EXPECT_FALSE(Write());
   EXPECT_TRUE(project::Valid(song));
 }
@@ -89,13 +90,40 @@ TEST_F(TakeTest, RoundsOfALoopAddUpAndANoteEndsWithItsRound) {
   EXPECT_EQ(track().places.size(), 1u);
 }
 
-// It counts on through a crash of the engine too, without a loop.
-TEST_F(TakeTest, ANoteThatWasHeldThroughACrashEndsWhereItWasLetGo) {
+TEST_F(TakeTest, ANoteThatIsNotOnTheLoopEndsWhereItWasLetGo) {
   Press(100, 60, 0), LetGo(200, 60, 1);
   loop = Loop{0, kBar};
   Press(2 * kBar, 64, 1), LetGo(2 * kBar + 50, 64, 2);  // Past the loop.
   ASSERT_TRUE(Write());
   EXPECT_EQ(Notes(), (std::vector<Note>{{100, 100, 60, 90}, {2 * kBar, 50, 64, 90}}));
+}
+
+TEST_F(TakeTest, AHeldNoteEndsWithTheLoopThatItWentRound) {
+  loop = Loop{0, kBar};
+  Press(100, 60, 0), Press(200, 64, 0);
+  loop = Loop{4 * kBar, 8 * kBar};
+  LetGo(50, 60, 1);
+  loop = {};
+  LetGo(50, 64, 1);
+  ASSERT_TRUE(Write());
+  EXPECT_EQ(Notes(), (std::vector<Note>{{100, kBar - 100, 60, 90}, {200, kBar - 200, 64, 90}}));
+}
+
+TEST_F(TakeTest, OrWithTheOneThatCameMeanwhile) {
+  Press(100, 60, 0);
+  loop = Loop{0, kBar};
+  LetGo(50, 60, 1);
+  ASSERT_TRUE(Write());
+  EXPECT_EQ(Notes(), (std::vector<Note>{{100, kBar - 100, 60, 90}}));
+}
+
+// The song is only known to be where the screen last showed it, which may be a round ago.
+TEST_F(TakeTest, AKeyFromALaterRoundThanTheEndIsShort) {
+  loop = Loop{0, kBar};
+  Press(5, 60, 1);
+  take.End(kBar - 10, 0, loop);
+  ASSERT_TRUE(Write());
+  EXPECT_EQ(Notes(), (std::vector<Note>{{5, 1, 60, 90}}));
 }
 
 TEST_F(TakeTest, EveryNoteHasSomeLength) {
@@ -123,6 +151,18 @@ TEST_F(TakeTest, EndingLetsGoOfEveryKey) {
   EXPECT_EQ(Notes(2), (std::vector<Note>{{300, 200, 60, 90}}));
   take.End(600, 0, loop);
   EXPECT_FALSE(Write());
+}
+
+TEST_F(TakeTest, OneTrackCanEndByItself) {
+  Press(100, 60), Press(200, 60, 0, 2);
+  take.End(300, 0, loop, 1);
+  LetGo(400, 60);
+  ASSERT_TRUE(Write());
+  EXPECT_EQ(Notes(), (std::vector<Note>{{100, 200, 60, 90}}));
+  EXPECT_TRUE(Notes(2).empty());
+  LetGo(400, 60, 0, 2);
+  ASSERT_TRUE(Write());
+  EXPECT_EQ(Notes(2), (std::vector<Note>{{200, 200, 60, 90}}));
 }
 
 TEST_F(TakeTest, OnlyNotesAreKept) {
@@ -181,6 +221,21 @@ TEST_F(TakeTest, AnEditCanBeMadeAgainAndOfATrackThatHasGone) {
   edit(song);
   EXPECT_EQ(Notes().size(), 1u);
   EXPECT_EQ(track().places.size(), 1u);
+}
+
+TEST_F(TakeTest, AKeyHeldPastTheRoundEndsWithItAsTheSongStops) {
+  loop = Loop{0, kBar};
+  Press(kBar - 100);
+  take.End(50, 1, loop);
+  ASSERT_TRUE(Write());
+  EXPECT_EQ(Notes(), (std::vector<Note>{{kBar - 100, 100, 60, 90}}));
+}
+
+TEST_F(TakeTest, TheClipIsCalledAsItsTrack) {
+  Press(100.6), LetGo(200);
+  ASSERT_TRUE(Write());
+  EXPECT_EQ(track().clips[0].name, "Track 1");
+  EXPECT_EQ(Notes()[0].start, 101);
 }
 
 }  // namespace

@@ -10,7 +10,6 @@ namespace studio {
 namespace {
 
 using audio::look::kGrid;
-using engine::kTicksPerBeat;
 
 // Filled, in the middle of a key.
 audio::Sketch Filled(std::function<void(juce::Path&, juce::Rectangle<float>)> shape) {
@@ -29,14 +28,6 @@ void ToTheStart(juce::Path& path, juce::Rectangle<float> area) {
 }
 void Circle(juce::Path& path, juce::Rectangle<float> area) { path.addEllipse(area); }
 
-// `text` may change later.
-audio::Sketch Showing(const juce::String& text) {
-  return [&text](juce::Graphics& g, juce::Rectangle<int> area) {
-    g.setFont(audio::look::Type());
-    g.drawText(text, area, juce::Justification::centred, false);
-  };
-}
-
 juce::String TextOf(const engine::Meter& meter) {
   return juce::String(meter.beats) + "/" + juce::String(meter.unit);
 }
@@ -44,8 +35,9 @@ juce::String TextOf(const engine::Meter& meter) {
 // Puts `value` where the song begins, instead of what is there.
 template <typename Each>
 void SetFirst(std::vector<Each>& all, Each value) {
-  const auto first = std::ranges::min_element(all, {}, &Each::at);
-  first == all.end() ? all.push_back(value) : void(*first = value);
+  if (all.empty()) return all.push_back(value);
+  const auto first = std::ranges::min(all, {}, &Each::at).at;
+  std::ranges::replace(all, first, value, &Each::at);
 }
 
 }  // namespace
@@ -62,12 +54,12 @@ Bar::Bar(Session& session, Transport& transport)
              [this] { session_.SetMetronome(!session_.metronome()); }),
       count_("count in", "Count in", audio::Words("Count in"),
              [this] { transport_.SetCountsIn(!transport_.counts_in()); }),
-      meter_("meter", "Time signature", Showing(time_), [this] {
+      meter_("meter", "Time signature", audio::Showing(time_), [this] {
         Meters().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(meter_));
       }) {
   setComponentID("bar");
   tempo_.setComponentID("tempo");
-  tempo_.setTitle("Tempo");
+  tempo_.setDescription("Tempo");  // Its title is what it shows.
   tempo_.setEditable(true);
   tempo_.setFont(audio::look::Type());
   tempo_.setJustificationType(juce::Justification::centredRight);
@@ -75,13 +67,8 @@ Bar::Bar(Session& session, Transport& transport)
   for (juce::Component* const each : std::initializer_list<juce::Component*>{
            &start_, &play_, &record_, &loop_, &click_, &count_, &tempo_, &meter_})
     addAndMakeVisible(*each);
+  for (auto* const each : {&play_, &record_, &loop_, &click_, &count_}) each->setToggleable(true);
   Refresh();
-}
-
-engine::Meter Bar::meter() const {
-  const auto& meters = session_.song().meters;
-  return meters.empty() ? engine::Meter{}
-                        : *std::ranges::min_element(meters, {}, &engine::Meter::at);
 }
 
 void Bar::Refresh() {
@@ -93,9 +80,10 @@ void Bar::Refresh() {
   light(loop_, transport_.looping());
   light(click_, session_.metronome());
   light(count_, transport_.counts_in());
-  time_ = TextOf(meter());
-  tempo_.setText(juce::String(engine::TempoMap(session_.song().tempo).stretches()[0].bpm),
-                 juce::dontSendNotification);
+  time_ = TextOf(engine::MeterMap(session_.song().meters).At(0));
+  if (!tempo_.isBeingEdited())  // Or that would be lost.
+    tempo_.setText(juce::String(engine::TempoMap(session_.song().tempo).stretches()[0].bpm),
+                   juce::dontSendNotification);
   meter_.repaint();
   Tick();
 }
@@ -116,7 +104,7 @@ void Bar::Tick() {
 }
 
 void Bar::SetTempo() {
-  const double typed = tempo_.getText().getDoubleValue();
+  const double typed = tempo_.getText().replaceCharacter(',', '.').getDoubleValue();
   if (typed > 0)
     session_.Edit("changing the tempo",
                   [bpm = std::clamp(typed, engine::TempoMap::kSlowest, engine::TempoMap::kFastest)](

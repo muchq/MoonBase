@@ -9,6 +9,9 @@ Transport::Transport(Session& session) : session_(session) {
   session_.engine().on_played = [this](const auto& heard) {
     if (take_) take_->Hear(heard, Loop());
   };
+  session_.engine().on_cut = [this](int track) {
+    if (take_) take_->End(position(), session_.engine().pass(), Loop(), track);
+  };
   // Which stops the song itself.
   session_.on_leave = [this] {
     take_.reset();
@@ -19,6 +22,7 @@ Transport::Transport(Session& session) : session_(session) {
 
 Transport::~Transport() {
   session_.engine().on_played = [](const auto&) {};
+  session_.engine().on_cut = [](int) {};
   session_.on_leave = [] {};
 }
 
@@ -27,16 +31,14 @@ void Transport::Play() {
 }
 
 void Transport::Stop() {
-  const double at = position();
-  const int pass = session_.engine().pass();
   session_.engine().StopSong();
-  EndTake(at, pass);
+  EndTake();
   on_change();
 }
 
 void Transport::Record() {
   if (take_) {
-    EndTake(position(), session_.engine().pass());
+    EndTake();
     return on_change();
   }
   take_.emplace();
@@ -61,15 +63,21 @@ void Transport::GoTo(engine::Tick tick) {
   if (take_) take_->End(at, pass, Loop());
 }
 
-void Transport::EndTake(double at, int pass) {
+void Transport::EndTake() {
   if (!take_) return;
-  take_->End(at, pass, Loop());
-  Tick();
+  take_->End(position(), session_.engine().pass(), Loop());
+  Write();
   take_.reset();
 }
 
 void Transport::Tick() {
   if (!take_) return;
+  if (playing()) return Write();
+  EndTake();
+  on_change();
+}
+
+void Transport::Write() {
   if (auto edit = take_->Write([&session = session_] { return session.NewId(); }))
     session_.Edit("recording", std::move(edit), takes_);
 }
@@ -87,10 +95,6 @@ void Transport::SetLooping(bool on) {
     song.loops = on;
     if (on && !song.loop) song.loop = here;
   });
-}
-
-std::optional<engine::Loop> Transport::Loop() const {
-  return looping() ? session_.song().loop : std::nullopt;
 }
 
 }  // namespace studio

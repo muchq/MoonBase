@@ -204,5 +204,15 @@ TEST_F(DeskTest, LetsGoOfTypedNotesUnderAMenu) {
   menu.exitModalState(0);
 }
 
+TEST_F(DeskTest, CountsInAndThenShowsWhereTheSongIs) {
+  Install();
+  const auto& bar = dynamic_cast<Bar&>(*desk.findChildWithID("bar"));
+  const auto& line = *desk.arrangement().getChildComponent(1);
+  transport.Record();
+  EXPECT_TRUE(Until([&] { return bar.place().startsWith("-"); }));
+  EXPECT_TRUE(Until([&] { return bar.place() == "1.2"; }));
+  EXPECT_GT(line.getX(), desk.arrangement().XOf(0));
+}
+
 }  // namespace
 }  // namespace studio

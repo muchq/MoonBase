@@ -132,6 +132,24 @@ TEST_F(SessionTest, ANewSongStartsWithAnInstrumentAndNothingToSave) {
   EXPECT_FALSE(session->changed());
 }
 
+TEST_F(SessionTest, ASongThatWasEditedBeforeThePluginsWereFoundStillGetsInstruments) {
+  session->Edit("the tempo", [](auto& song) { song.tempo = {{0, 90}}; });
+  session->AddTrack();
+  session->SetInstalled({example});
+  for (const auto& track : session->song().tracks) {
+    ASSERT_TRUE(track.instrument) << track.id;
+    EXPECT_EQ(track.instrument->name, "Example");
+  }
+  session->Undo();  // Which doesn't take them away.
+  ASSERT_EQ(session->song().tracks.size(), 1u);
+  EXPECT_NE(session->instrument(), nullptr);
+  session->Undo();
+  EXPECT_NE(session->instrument(), nullptr);
+  session->Redo();
+  session->Redo();
+  EXPECT_NE(session->instrument(), nullptr);
+}
+
 TEST_F(SessionTest, ANewSongStartsWithTheFavouriteOrOneOfOurs) {
   auto theirs = example;
   theirs.name = "Another";
@@ -847,7 +865,6 @@ TEST_F(SessionTest, AnOpenedSongPlaysAsItWasSaved) {
   EXPECT_FALSE(Until([&] { return session->engine().position() > 960; }, 1));
 }
 
-// A sampler's settings can be tens of megabytes.
 // How many a track plays, wherever they are.
 void AddNote(project::Project& song) {
   auto& track = song.tracks.at(0);
@@ -1025,6 +1042,7 @@ TEST_F(SessionTest, TheMetronomeClicksAndIsNoPartOfTheSong) {
   EXPECT_TRUE(Sounds());  // An edit leaves it on.
 }
 
+// A sampler's settings can be tens of megabytes.
 TEST_F(SessionTest, AutosavingNeverHoldsUpTheWindow) {
   Begin();
   std::promise<void> let_go;
@@ -1094,6 +1112,45 @@ TEST_F(SessionTest, SaysOnceThatASavedSongHasChanged) {
   session->on_change = [&] { ++changes; };
   Turn();
   EXPECT_EQ(changes, 1);
+}
+
+TEST_F(SessionTest, AGroupGoesOnAfterItIsDoneAgain) {
+  for (int i = 0; i < 2; ++i) session->Edit("recording", AddNote, 7);
+  session->Undo();
+  session->Redo();
+  session->Edit("recording", AddNote, 7);
+  session->Undo();
+  EXPECT_EQ(session->undoes(), "");
+}
+
+TEST_F(SessionTest, BlamesNoPluginWhileItWaitsForMoreThanOne) {
+  Begin();
+  AddATrack();
+  session->Select(1);
+  Press(Fault::kSlowWhenAsked);
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  bool done = false;
+  session->Fetch([&] { done = true; });
+  session->Tick();
+  EXPECT_EQ(session->Status(), "Waiting for the plug-ins' settings");
+  ASSERT_TRUE(Until([&] { return done; }));
+}
+
+TEST_F(SessionTest, AnInstrumentForATrackThatIsGoingComesToNothing) {
+  Begin();
+  session->DeleteTrack();
+  EXPECT_TRUE(session->waits());
+  session->SetInstrument(example);
+  ASSERT_TRUE(Until([&] { return !session->waits(); }));
+  EXPECT_TRUE(session->song().tracks.empty());
+  EXPECT_EQ(session->undoes(), "deleting Track 1");
+}
+
+TEST_F(SessionTest, DeletingTheLastOfThreeLeavesTheOneBeforeIt) {
+  session->AddTrack();
+  session->AddTrack();
+  session->DeleteTrack();
+  EXPECT_EQ(session->track(), 2);
 }
 
 }  // namespace

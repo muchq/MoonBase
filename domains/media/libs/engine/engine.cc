@@ -90,6 +90,7 @@ void Engine::Unload(int track) {
     process_->channel().Send(Pack({Kind::kRemove, number->second}));
   }
   numbers_.erase(number);
+  on_cut(track);
 }
 
 void Engine::Remove(int track) {
@@ -239,6 +240,7 @@ void Engine::Tick() {
   // After that, so as to hear its last words, which may be a plug-in's latest settings.
   for (const auto& message : process_->channel().Receive(0)) Hear(message);
   if (death) {
+    for (const auto& [track, state] : tracks_) on_cut(track);
     process_.reset();
     devices_ = {};
     changed_ = true;

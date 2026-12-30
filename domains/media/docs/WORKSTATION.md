@@ -93,8 +93,8 @@ track. The first version that can make a song.
 - **2b. The song.** Clips, tempo and time signature in the project, tracks that keep their ID, and
   undo. Autosave writes only the settings that changed, and not on the message thread.
 - **2c. A timeline.** Several tracks, recording from a keyboard, the loop and a metronome. Each note
-  is in the song as soon as it ends, so a loop plays it the next time round and a crash can't take it.
-  In [`apps/studio`](../apps/studio).
+  is in the song as soon as it ends, so a loop plays it the next time round and a plug-in's crash
+  can't take it. In [`apps/studio`](../apps/studio).
 - **2d. A piano roll.** Drawing and quantizing notes, and rendering to a file.
 
 **3. Mix.** Effects, sends, returns, groups, meters, automation and delay compensation. Audio Units on

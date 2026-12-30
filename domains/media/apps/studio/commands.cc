@@ -12,7 +12,6 @@ constexpr int kPlain = 0, kCommand = juce::ModifierKeys::commandModifier,
               kWithShift = kCommand | juce::ModifierKeys::shiftModifier;
 
 bool Always() { return true; }
-bool Never() { return false; }
 
 }  // namespace
 
@@ -22,7 +21,7 @@ struct Commands::Command {
   int key, modifiers;
   std::function<void()> run;
   std::function<bool()> can = Always;
-  std::function<bool()> on = Never;
+  std::function<bool()> on = {};  // If it turns something on and off.
   // What it would do, to say after its name.
   std::function<juce::String()> what = [] { return juce::String(); };
 };
@@ -34,11 +33,21 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
           {"File", "Open...", 'o', kCommand, [&] { files.Open(); }},
           {"File", "Save", 's', kCommand, [&] { files.Save(); }},
           {"File", "Save as...", 's', kWithShift, [&] { files.SaveAs(); }},
-          {"Edit", "Undo", 'z', kCommand, [&] { session.Undo(); },
-           [&] { return session.waits() || session.undoes().isNotEmpty(); }, Never,
+          {"Edit",
+           "Undo",
+           'z',
+           kCommand,
+           [&] { session.Undo(); },
+           [&] { return session.waits() || session.undoes().isNotEmpty(); },
+           {},
            [&] { return session.undoes(); }},
-          {"Edit", "Redo", 'z', kWithShift, [&] { session.Redo(); },
-           [&] { return session.waits() || session.redoes().isNotEmpty(); }, Never,
+          {"Edit",
+           "Redo",
+           'z',
+           kWithShift,
+           [&] { session.Redo(); },
+           [&] { return session.waits() || session.redoes().isNotEmpty(); },
+           {},
            [&] { return session.redoes(); }},
           {"Edit", "Duplicate clip", 'd', kCommand, [&] { arrangement.DuplicateClip(); },
            [&] { return arrangement.chosen().has_value(); }},
@@ -99,13 +108,28 @@ void Commands::getCommandInfo(juce::CommandID id, juce::ApplicationCommandInfo& 
   info.setInfo((juce::String(command.name) + " " + command.what()).trim(), command.name,
                command.menu, 0);
   info.setActive(command.can());
-  info.setTicked(command.on());
+  info.setTicked(command.on && command.on());
   info.addDefaultKeypress(command.key, command.modifiers);
+  if (command.key == juce::KeyPress::backspaceKey)
+    info.addDefaultKeypress(juce::KeyPress::deleteKey, command.modifiers);
 }
 
 bool Commands::perform(const InvocationInfo& info) {
-  Of(info.commandID).run();
+  const auto& command = Of(info.commandID);
+  if (!command.on || !repeats_) command.run();
   return true;
+}
+
+bool Commands::keyPressed(const juce::KeyPress& key, juce::Component* from) {
+  repeats_ = key == std::exchange(held_, key);
+  const bool used = manager_.getKeyMappings()->keyPressed(key, from);
+  repeats_ = false;
+  return used;
+}
+
+bool Commands::keyStateChanged(bool down, juce::Component* from) {
+  if (!is_down(held_)) held_ = {};
+  return manager_.getKeyMappings()->keyStateChanged(down, from);
 }
 
 }  // namespace studio

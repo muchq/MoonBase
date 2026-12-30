@@ -385,6 +385,13 @@ Sketch Words(const juce::String& text) {
   };
 }
 
+Sketch Showing(const juce::String& text) {
+  return [&text](juce::Graphics& g, juce::Rectangle<int> area) {
+    g.setFont(look::Type());
+    g.drawText(text, area.reduced(look::kGrid, 0), juce::Justification::centred, true);
+  };
+}
+
 Sketch Steps() {
   return [](juce::Graphics& g, juce::Rectangle<int> area) {
     juce::Path path;

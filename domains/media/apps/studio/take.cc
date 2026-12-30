@@ -56,29 +56,31 @@ void Take::Hear(const engine::Engine::Heard& heard, const std::optional<engine::
   const int key = message.getNoteNumber();
   LetGo(heard.track, key, heard.tick, heard.pass, loop);
   if (message.isNoteOn())
-    held_[{heard.track, key}] = {std::llround(heard.tick), heard.pass, message.getVelocity()};
+    held_[{heard.track, key}] = {std::llround(heard.tick), heard.pass, message.getVelocity(), loop};
 }
 
-void Take::End(double tick, int pass, const std::optional<engine::Loop>& loop) {
-  while (!held_.empty()) {
-    const auto [track, key] = held_.begin()->first;
-    LetGo(track, key, tick, pass, loop);
-  }
+void Take::End(double tick, int pass, const std::optional<engine::Loop>& loop,
+               std::optional<int> track) {
+  for (const auto& [where, held] : std::map(held_))
+    if (!track || where.first == *track) LetGo(where.first, where.second, tick, pass, loop);
 }
 
 void Take::LetGo(int track, int key, double tick, int pass,
                  const std::optional<engine::Loop>& loop) {
   const auto found = held_.find({track, key});
   if (found == held_.end()) return;
-  auto [start, began, velocity] = found->second;
+  auto [start, began, velocity, round] = found->second;
   held_.erase(found);
+  if (!round) round = loop;
   Tick end = std::llround(tick);
-  if (loop && pass > began && start <= loop->end) {
-    end = loop->end;
+  if (round && pass > began && start <= round->end) {
+    end = round->end;
     start = std::min(start, end - 1);  // As it may have been rounded to there.
+  } else if (pass < began) {           // `tick` is from before it.
+    end = start;
   }
-  ended_[track].push_back({start, std::max(end - start, Tick{1}), static_cast<std::uint8_t>(key),
-                           static_cast<std::uint8_t>(velocity)});
+  ended_[track].push_back(
+      {start, std::max(end - start, Tick{1}), static_cast<std::uint8_t>(key), velocity});
 }
 
 std::function<void(project::Project&)> Take::Write(std::function<int()> new_id) {

@@ -274,6 +274,7 @@ cc_test(
     ],
     deps = [
         ":transport",
+        "//domains/media/libs/engine/testing:faults",
         "@googletest//:gtest_main",
     ],
 )

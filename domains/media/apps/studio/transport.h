@@ -38,21 +38,23 @@ class Transport final : private juce::Timer {
 
   // Around the loop that there is, or the bars from here on if there is none.
   void SetLooping(bool on);
-  bool looping() const { return session_.song().loops && session_.song().loop; }
+  bool looping() const { return Loop().has_value(); }
   static constexpr int kLoopBars = 4;
 
   // Whether Record does, when it starts the song.
   void SetCountsIn(bool on);
   bool counts_in() const { return counts_in_; }
 
-  // Every kTickMs, by itself: writes what has been recorded.
+  // Every kTickMs, by itself: writes what has been recorded, and stops that if the song has
+  // stopped.
   void Tick();
   static constexpr int kTickMs = 50;
 
  private:
   void Start(bool count_in);
-  void EndTake(double at, int pass);
-  std::optional<engine::Loop> Loop() const;
+  void EndTake();
+  void Write();
+  std::optional<engine::Loop> Loop() const { return project::LoopOf(session_.song()); }
   void timerCallback() override { Tick(); }
 
   Session& session_;

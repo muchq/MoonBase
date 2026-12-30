@@ -171,6 +171,13 @@ void Session::SetInstalled(const juce::Array<juce::PluginDescription>& plugins) 
   installed_.clear();
   for (const auto& plugin : plugins) installed_.addType(plugin);
   looked_ = true;
+  // One that was begun before there were any.
+  if (changed_) {
+    GiveInstruments(song_);
+    for (auto* const steps : {&undo_, &redo_})
+      for (auto& step : *steps) GiveInstruments(step.song);
+    kept_ = false;
+  }
   Load();
   on_change();
 }
@@ -188,13 +195,18 @@ juce::Array<juce::PluginDescription> Session::Instruments() const {
 }
 
 void Session::Load() {
-  if (!folder_ && !changed_ && !instrument())
-    if (const auto plugin = First()) song_.tracks[0].instrument = project::Describe(*plugin);
+  if (!folder_ && !changed_) GiveInstruments(song_);
   for (const auto& track : song_.tracks) {
     if (!track.instrument || engine_.tracks().contains(track.id)) continue;
     if (const auto plugin = Which(*track.instrument))
       engine_.Set(track.id, *plugin, *track.instrument->settings);
   }
+}
+
+void Session::GiveInstruments(project::Project& song) const {
+  if (const auto plugin = First())
+    for (auto& track : song.tracks)
+      if (!track.instrument) track.instrument = project::Describe(*plugin);
 }
 
 std::optional<juce::PluginDescription> Session::Which(const project::Plugin& plugin) const {
@@ -246,6 +258,7 @@ void Session::SetMetronome(bool on) {
 
 void Session::SetInstrument(const juce::PluginDescription& plugin) {
   favourite = plugin.createIdentifierString();
+  if (track_ == 0) return AddTrack();
   const int track = track_;
   if (choosing_ == track && next_.empty()) return Choose(track, plugin);
   if (!next_.empty() && next_.back().choice == track) next_.pop_back();
@@ -265,11 +278,8 @@ void Session::Choose(int id, const juce::PluginDescription& plugin) {
         on_change();
       });
   }
-  // Without a track, it brings one.
-  Change("choosing " + plugin.name, [id, plugin, added = id == 0 ? NewId() : 0](auto& song) {
-    if (added > 0) song.tracks.push_back({.name = "Track 1", .instrument = {}, .id = added});
-    if (auto* const track = project::Find(song, std::max(id, added)))
-      track->instrument = project::Describe(plugin);
+  Change("choosing " + plugin.name, [id, plugin](auto& song) {
+    if (auto* const track = project::Find(song, id)) track->instrument = project::Describe(plugin);
   });
 }
 
@@ -416,8 +426,8 @@ void Session::Tell(const project::Project& last) {
     if (!was || was->clips != track.clips || was->places != track.places || !Stays(*was, song_))
       engine_.SetNotes(track.id, project::NotesOf(track));
   }
-  const engine::Timeline timeline{song_.tempo, song_.loops ? song_.loop : std::nullopt,
-                                  song_.meters, timeline_.metronome};
+  const engine::Timeline timeline{song_.tempo, project::LoopOf(song_), song_.meters,
+                                  timeline_.metronome};
   if (std::exchange(timeline_, timeline) != timeline) engine_.SetTimeline(timeline);
   engine_.Listen(track_);
 }
@@ -494,6 +504,15 @@ bool Session::off() const {
   const auto loaded = engine_.tracks().find(track());
   return loaded != engine_.tracks().end() && loaded->second.state != State::kPlaying &&
          loaded->second.state != State::kLoading;
+}
+
+void Session::Play(const juce::MidiMessage& message) {
+  int track = track_;
+  const std::pair key{message.getChannel(), message.getNoteNumber()};
+  if (message.isNoteOn()) held_[key] = track;
+  if (message.isNoteOff())
+    if (const auto held = held_.extract(key)) track = held.mapped();
+  engine_.Play(track, message);
 }
 
 void Session::TurnOn() {

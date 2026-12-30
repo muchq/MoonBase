@@ -27,7 +27,6 @@ class Bar final : public juce::Component {
 
  private:
   void SetTempo();
-  engine::Meter meter() const;
   void paint(juce::Graphics& g) override;
   void resized() override;
 

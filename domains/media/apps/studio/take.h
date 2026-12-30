@@ -1,6 +1,7 @@
 #ifndef DOMAINS_MEDIA_APPS_STUDIO_TAKE_H
 #define DOMAINS_MEDIA_APPS_STUDIO_TAKE_H
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -19,11 +20,12 @@ class Take {
  public:
   // `loop` as it is now, if the song goes round one.
   void Hear(const engine::Engine::Heard& heard, const std::optional<engine::Loop>& loop);
-  // Lets go of every key that is held.
-  void End(double tick, int pass, const std::optional<engine::Loop>& loop);
+  // Lets go of every key that is held, or of those on one track.
+  void End(double tick, int pass, const std::optional<engine::Loop>& loop,
+           std::optional<int> track = {});
 
   // An edit that adds the notes that have ended since the last one, or nothing if none have. It can
-  // be made more than once, as Session::Edit may. `new_id` must outlive it.
+  // be made more than once, as Session::Edit may. What `new_id` uses must outlive it.
   std::function<void(project::Project&)> Write(std::function<int()> new_id);
 
  private:
@@ -31,6 +33,7 @@ class Take {
     engine::Tick start;
     int pass;
     std::uint8_t velocity;
+    std::optional<engine::Loop> loop;  // As it was then.
   };
   void LetGo(int track, int key, double tick, int pass, const std::optional<engine::Loop>& loop);
 

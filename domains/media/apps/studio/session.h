@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <future>
+#include <map>
 #include <optional>
 #include <set>
 #include <utility>
@@ -116,7 +117,8 @@ class Session final : private juce::Timer {
   bool off() const;
   void TurnOn();
   void ShowEditor() { engine_.Show(track()); }
-  void Play(const juce::MidiMessage& message) { engine_.Play(track(), message); }
+  // On the chosen track. A key ends on the one that it began on.
+  void Play(const juce::MidiMessage& message);
 
   engine::Engine& engine() { return engine_; }
 
@@ -129,6 +131,8 @@ class Session final : private juce::Timer {
 
   void Replace(project::Project song, std::optional<juce::File> folder, bool changed);
   void Load();  // What isn't in the engine yet.
+  // Those of its tracks that have none. The player can't choose that.
+  void GiveInstruments(project::Project& song) const;
   // What a new track plays, if there is anything.
   std::optional<juce::PluginDescription> First() const;
 
@@ -173,6 +177,7 @@ class Session final : private juce::Timer {
   std::future<juce::Result> keeping_;  // The autosave that is under way.
   engine::Timeline timeline_;          // As the engine has it.
   int track_ = 1;
+  std::map<std::pair<int, int>, int> held_;  // The track of each key, by channel and key.
   int fetches_ = 0;
   std::set<int> asked_;   // The tracks that those are of.
   bool slow_ = false;     // As one of them is.
