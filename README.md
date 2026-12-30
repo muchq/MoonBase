@@ -29,13 +29,11 @@ services in `apis/`, and reusable code in `libs/`. Each domain uses the director
 
 | Domain | What lives here |
 | --- | --- |
-| [AI](domains/ai/README.md) | Model training and inference with microgpt, next-concept models, and [impact-mcp](docs/IMPACT_MCP.md). |
-| [Chat](domains/chat/README.md) | The Yochat real-time chat server and its library. |
+| [AI](domains/ai/README.md) | Model training and inference with microgpt, and [impact-mcp](docs/IMPACT_MCP.md). |
 | [Education](domains/edu/README.md) | The ast.lol course and its browser-based grader. |
 | [Games](domains/games/README.md) | Word Chains, chess indexing, chess and Go engines, and multiplayer rooms. |
 | [Graphics](domains/graphics/README.md) | Ray tracing, image filters, and rendering tools. |
 | [iili](domains/iili/README.md) | The URL shortener and its standalone web client. |
-| [Leet](domains/leet/README.md) | C++ algorithm exercises and C string utilities. |
 | [Media](domains/media/README.md) | [TippyCasts](domains/media/apps/podcasts_ios/README.md), an iPhone app that combines podcasts, local music, and timed sound mixes in one queue. |
 | [Platform](domains/platform/README.md) | Shared HTTP libraries, logging, metrics, and service usage statistics. |
 

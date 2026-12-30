@@ -10,16 +10,13 @@ Computer graphics, image processing, and rendering.
 ## Apps
 
 - [**Tracy Demo**](apps/tracy_demo): Demo for the Tracy ray tracer.
-- [**Sobel CLI**](apps/sobel_cli): Command-line tool for Sobel edge detection.
 
 ## Libraries
 
-- [**Tracy (Go)**](libs/tracy_go): Ray tracer implementation in Go.
 - [**Tracy (C++)**](libs/tracy_cpp): Ray tracer implementation in C++.
-- [**Scraphics**](libs/scraphics): Ray tracer implementation in Scala.
-- [**Imagine**](libs/imagine): Image processing utilities in Java, Go, and Rust.
+- [**Imagine**](libs/imagine_rust): Image processing utilities in Rust.
 - [**Image Core**](libs/image_core): Fundamental C++ image processing library.
 - [**PNG++**](libs/png_plusplus): C++ wrapper for libpng.
 
-The SDL3 and raylib demos (Mandelbrot, Tubing, Raylib Example, Trill) live in
+The SDL3 and raylib demos, the Go and Scala ray tracers, and Imagine in Go and Java live in
 [muchq/experimental](https://github.com/muchq/experimental).
