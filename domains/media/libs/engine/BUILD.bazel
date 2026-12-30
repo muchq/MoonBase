@@ -1,6 +1,44 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 cc_library(
+    name = "finder",
+    srcs = ["finder.cc"],
+    hdrs = ["finder.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = ["@rules_juce//juce:processors"],
+)
+
+cc_test(
+    name = "finder_test",
+    size = "small",
+    srcs = ["finder_test.cc"],
+    data = [
+        ":crashes.so",
+        ":scan_plugin",
+        "//domains/media/libs/audio/example:Example_vst3",
+    ],
+    env = {
+        "CRASHES": "$(rootpath :crashes.so)",
+        "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "SCAN_PLUGIN": "$(rootpath :scan_plugin)",
+    },
+    linkstatic = True,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":finder",
+        ":scanner",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "loader",
     srcs = ["loader.cc"],
     hdrs = ["loader.h"],
@@ -90,12 +128,13 @@ cc_test(
 genquery(
     name = "needs",
     testonly = True,
-    expression = "filter('^//', deps(set(//domains/media/libs/engine:loader //domains/media/libs/engine:scan_plugin //domains/media/libs/engine:scanner)))",
+    expression = "filter('^//', deps(set(//domains/media/libs/engine:finder //domains/media/libs/engine:loader //domains/media/libs/engine:scan_plugin //domains/media/libs/engine:scanner)))",
     opts = [
         "--noimplicit_deps",
         "--notool_deps",
     ],
     scope = [
+        ":finder",
         ":loader",
         ":scan_plugin",
         ":scanner",
