@@ -1,6 +1,26 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 cc_library(
+    name = "files",
+    srcs = ["files.cc"],
+    hdrs = ["files.h"],
+    linkstatic = True,
+    deps = [":session"],
+)
+
+cc_test(
+    name = "files_test",
+    size = "small",
+    srcs = ["files_test.cc"],
+    env = {"DISPLAY": "none"},
+    linkstatic = True,
+    deps = [
+        ":files",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "session",
     srcs = ["session.cc"],
     hdrs = ["session.h"],
