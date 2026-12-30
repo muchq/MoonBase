@@ -46,11 +46,13 @@ class Recorder final : public testing::Instrument {
   };
   std::vector<Heard> heard;
   std::vector<Place> places;  // One for each block.
+  int fullest = 0;            // That its events came, in bytes.
 
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
     if (const auto place = getPlayHead() ? getPlayHead()->getPosition() : juce::nullopt)
       places.push_back({played_, place->getPpqPosition().orFallback(-1),
                         place->getBpm().orFallback(-1), place->getIsPlaying()});
+    fullest = std::max(fullest, midi.data.size());
     for (const auto event : midi) {
       const auto message = event.getMessage();
       if (!message.isNoteOnOrOff()) continue;
@@ -295,6 +297,17 @@ TEST_F(SongTest, ANewSampleRateKeepsThePlace) {
   EXPECT_EQ(one.Starts(), (std::vector<std::int64_t>{kBeatSamples / 2 + kBeatSamples}));
 }
 
+// The sound output has ended every note as it began again. Another end would cut off a key.
+TEST_F(SongTest, EndsNoNoteTwiceWhenTheOutputChanges) {
+  rack.SetNotes(1, {{0, kBeat, 60}});
+  rack.PlaySong(0);
+  Play(kBlock);
+  rack.Prepare(kRate, kBlock);
+  one.heard.clear();
+  Play(2 * kBeatSamples);
+  EXPECT_TRUE(one.heard.empty());
+}
+
 // So an offline render has the samples that were heard.
 TEST_F(SongTest, SoundsTheSameInBlocksOfAnySize) {
   const Timeline timeline{.tempo = {{0, 133}, {kBeat, 97.3}, {3 * kBeat, 171}},
@@ -349,6 +362,12 @@ TEST_F(SongTest, KeepsNotesForOneThatIsStillLoading) {
   Play(kBlock);
   EXPECT_EQ(two.heard, (std::vector<Heard>{{0, 62, true}}));
   rack.Remove(2);
+  two.heard.clear();
+  rack.Add(2, two);  // Its notes went with it.
+  rack.PlaySong(0);
+  Play(kBlock);
+  EXPECT_TRUE(two.heard.empty());
+  rack.Remove(2);
 }
 
 // For the thread sanitizer.
@@ -389,6 +408,7 @@ TEST_F(SongTest, NothingAllocatesHoweverManyNotesThereAreAndNoneStick) {
               for (int i = 0; i < 500; ++i) rack.Play(out.data(), 2, kBlock, 0.0);
             }),
             0);
+  EXPECT_LE(one.fullest, NotePlayer::kRoom);
   rack.StopSong();
   Play(kBlock);
   std::array<bool, 128> held{};

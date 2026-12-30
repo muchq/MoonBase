@@ -87,6 +87,13 @@ Each is useful alone. Phase 1 is several PRs, and the rest get an issue each whe
 signature, loop, metronome, quantize and undo. Offline render of the song, a selection or each
 track. The first version that can make a song.
 
+- **2a. The engine keeps time.** Notes on any number of tracks, tempo changes, a loop, start and
+  stop. No window, so CI covers it. In [`libs/engine`](../libs/engine).
+- **2b. The song.** Clips, tempo and time signature in the project, tracks that keep their ID, and
+  undo. Autosave writes only what changed, and not on the message thread.
+- **2c. A timeline.** Several tracks, recording from a keyboard, the loop and a metronome.
+- **2d. A piano roll.** Drawing and quantizing notes, and rendering to a file.
+
 **3. Mix.** Effects, sends, returns, groups, meters, automation and delay compensation. Audio Units on
 macOS, if anyone needs one by then. JUCE's ID for one is weaker than for a VST3, so the project saves
 its three codes as well.
@@ -111,7 +118,7 @@ possible measures it.
 | Allocations while playing, from the first note | None | None, in a test | 1a |
 | Opening the app with nothing new to scan | No plug-in opened | None, in a test | 1b |
 | From a crash to sound again, with 8 of our synths | 1 s | 0.2 s, without a sound card to open | 1c |
-| 32 empty tracks | 5% of a block | | 2 |
+| 32 empty tracks | 5% of a block | 1.5 µs, 0.1%. With 10,000 notes on each, 4 µs, 0.3% | 2a |
 | Offline render | No sleeping and no real-time clock | | 2 |
 
 Times were taken by hand on a 4-core Linux cloud VM. The allocation test counts the host and the
@@ -127,9 +134,9 @@ plug-in together. No test looks for locks, so that is for review.
 - **Only automate what a plug-in offers.** JUCE gives every synth 2,080 hidden parameters for MIDI
   controllers, and moving them all takes longer than three blocks last. `isAutomatable` leaves them out.
 - **Live and offline share one render function**, so they can't differ and one benchmark covers both.
-- **It takes a block of any length, from phase 2.** JUCE applies every parameter change at the start
-  of a block, so automation lands on its sample only if the engine splits the block there. Each
-  split costs the hosting time again.
+- **It takes a block of any length.** A loop splits one where it goes round. JUCE applies every
+  parameter change at the start of a block, so automation lands on its sample only if the engine
+  splits the block there. Each split costs the hosting time again.
 
 ## How each promise is tested
 
@@ -143,8 +150,8 @@ plug-in together. No test looks for locks, so that is for review.
 | A missing plug-in keeps its settings | Open and save without it, then open with it | 1b |
 | Linux projects open on macOS | A saved project in the repo, opened on Linux from 1b. On macOS by hand, until CI runs tests there | 1b |
 | Saving never loses work | A disk that fills up partway | 1b |
-| Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2 |
-| An offline render matches live | The same song in blocks of several sizes, compared sample by sample | 2 |
+| Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2a |
+| An offline render matches live | The same song in blocks of several sizes, compared sample by sample | 2a |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |
 | Starting, stopping, adding a track or loading a plug-in never clicks | Do each while a held tone plays, and look for a jump | 2 |
 | Tracks stay lined up | A plug-in that is late by a known amount, on a track, a send and a return | 3 |

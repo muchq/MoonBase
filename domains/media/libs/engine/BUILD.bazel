@@ -252,6 +252,7 @@ cc_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":rack",
+        ":sequencer",
         "//domains/media/libs/audio/testing:allocations",
         "//domains/media/libs/engine/testing:instrument",
         "@googletest//:gtest_main",
