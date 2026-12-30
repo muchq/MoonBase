@@ -8,7 +8,7 @@ curve and is squashed as the sound is.
 ![Ducking a bass for a kick in the sidechain](docs/ducking.png)
 ![About: click it to squeeze the moon](docs/about.png)
 
-**On a Mac:** [download Squish 1.0.0](https://github.com/muchq/MoonBase/releases/tag/squish-v1.0.0)
+**On a Mac:** [download Squish 1.1.0](https://github.com/muchq/MoonBase/releases/tag/squish-v1.1.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 

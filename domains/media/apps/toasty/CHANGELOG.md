@@ -1,6 +1,6 @@
 # Toasty
 
-## Unreleased
+## 1.0.1
 
 - Presets save on a Mac where another installer has locked the usual folder. If a preset can't be
   saved, a message under its name says which folder to check.

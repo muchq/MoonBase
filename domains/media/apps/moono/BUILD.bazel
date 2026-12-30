@@ -52,7 +52,7 @@ synth_plugin(
         "parameters.h",
     ],
     plugin_code = "Moon",
-    version = "1.1.0",
+    version = "1.2.0",
     deps = [
         ":voice",
         "//domains/media/libs/audio/dsp:lfo",

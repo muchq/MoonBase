@@ -18,7 +18,7 @@ effect_plugin(
         "scene.h",
     ],
     plugin_code = "Pani",
-    version = "1.1.0",
+    version = "1.1.1",
     deps = [
         "//domains/media/libs/audio/dsp:equalizer",
         "//domains/media/libs/audio/dsp:spectrum",
