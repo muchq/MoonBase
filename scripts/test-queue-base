@@ -10,6 +10,8 @@ WORKFLOWS=$(cd "$(dirname "$0")/../.github/workflows" && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 BASE="github.event.merge_group.base_sha || format('{0}^1', github.sha) }}"
+# A push to main has neither: it is compared with the commit before it.
+PUSH="github.event_name == 'push' && github.event.before || "
 
 check_workflows() { # check_workflows <dir>
   local workflow failed=0
@@ -19,9 +21,13 @@ check_workflows() { # check_workflows <dir>
       failed=1
     fi
     # Unset, it makes the checks find no changes and pass.
-    if grep -q 'BASE_REVISION"' "$workflow" \
-      && ! grep -E '^ *BASE_REVISION:' "$workflow" | grep -qF "$BASE"; then
-      echo "$workflow: uses \$BASE_REVISION without setting it to $BASE"
+    if grep -q 'BASE_REVISION"' "$workflow" && ! grep -qE '^ *BASE_REVISION:' "$workflow"; then
+      echo "$workflow: uses \$BASE_REVISION without setting it"
+      failed=1
+    fi
+    if grep -E '^ *BASE_REVISION:' "$workflow" | sed 's/^ *//' \
+      | grep -vxF -e "BASE_REVISION: \${{ $BASE" -e "BASE_REVISION: \${{ $PUSH$BASE"; then
+      echo "$workflow: set BASE_REVISION to \${{ $BASE"
       failed=1
     fi
     if grep -nE 'echo .*\$\(\./scripts/' "$workflow"; then
@@ -58,8 +64,10 @@ refuses "a comparison with main" "not origin/main" 's|diff-build "$BASE_REVISION
 refuses "a base that is not set" "without setting it" '/^  BASE_REVISION:/d'
 refuses "a base that is commented out" "without setting it" 's/^  BASE_REVISION:/  # &/'
 refuses "main as a pull request's base" "not origin/main" "s/|| format.*/|| 'origin\/main' }}/"
-refuses "a pull request's recorded base" "without setting it" "s/|| format.*/|| github.event.pull_request.base.sha }}/"
-refuses "a base that moves with HEAD" "without setting it" "s/|| format.*/|| 'HEAD^1' }}/"
+refuses "a pull request's recorded base" "set BASE_REVISION to" "s/|| format.*/|| github.event.pull_request.base.sha }}/"
+refuses "a recorded base ahead of the right one" "set BASE_REVISION to" 's/^  BASE_REVISION: ${{ /&github.event.pull_request.base.sha || /'
+refuses "a second, wrong base" "set BASE_REVISION to" '/name: Impacted services/a\          BASE_REVISION: ${{ github.event.pull_request.base.sha }}'
+refuses "a base that moves with HEAD" "set BASE_REVISION to" "s/|| format.*/|| 'HEAD^1' }}/"
 refuses "a hidden failure" "echo hides" 's|changed=$(./scripts/sanitize-needed|echo "&|'
 refuses "impacted services in the queue" "pull requests only" "s/ && github.event_name == 'pull_request'//"
 

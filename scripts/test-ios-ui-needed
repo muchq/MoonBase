@@ -326,12 +326,14 @@ expect_event false "a queue entry doesn't own the one ahead of it" \
 # The merged tree matches main, but not the branch the pull request goes into.
 git update-ref refs/remotes/origin/main "$ROOT"
 merge_into "$with_app" "$revert"
+# before is the pull request's own previous head.
 expect_event true "a stacked pull request that reverts its target's app change runs tests" \
-  pull_request "{\"pull_request\": {\"base\": {\"sha\": \"$with_app\"}}}"
+  pull_request "{\"before\": \"$revert\", \"pull_request\": {\"base\": {\"sha\": \"$with_app\"}}}"
 if [ "$workflow" = ios-ui-tests.yml ]; then
   git update-ref refs/remotes/origin/main "$with_app"
   git checkout -q "$with_app"
-  expect_event true 'a push to main is compared with the commit before it' push "{\"before\": \"$ROOT\"}"
+  commit_file docs/event.md
+  expect_event true 'a push to main answers for every commit in it' push "{\"before\": \"$ROOT\"}"
 fi
 
 echo "$gate_job reports on every pull request"
