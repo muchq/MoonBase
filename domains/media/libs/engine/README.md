@@ -5,16 +5,20 @@ Plays plug-ins, for any app that wants to. The first is the
 [synths' own apps](../audio/app) use its output and keyboards.
 
 - **`scanner`**: opens each plug-in in a process of its own, so one that crashes or hangs is
-  skipped and the rest still load. `scan_plugin` is that process.
+  skipped and the rest still load.
 - **`finder`**: lists the plug-ins in some folders. It remembers them, so only new and changed ones
   are opened the next time.
 - **`engine`**: plays plug-ins in a process of its own, for the app. When one crashes or hangs, it
-  starts again and loads the rest with their latest settings, and that one stays off.
+  starts again and loads the rest with their latest settings, and that one stays off. It shows the
+  plug-ins' own windows too.
 - **`server`**: what that process does. It has the sound output and the keyboards too, so a key
   that is pressed never waits for the app.
+- **`helper`**: what the app's own program calls first, so that it can be both of those processes.
 - **`audio_out`**: plays through the output that the player chose, or the system's while that is
   gone.
 - **`midi_in`**: plays one instrument from every keyboard at once, plugged in at any time.
 - **`loader`**: gets a plug-in ready to play, so that its first notes don't allocate.
 
 It uses JUCE and nothing else in this repo.
+
+Its tests open windows on a virtual screen, so they need Xvfb: `apt install xvfb`.

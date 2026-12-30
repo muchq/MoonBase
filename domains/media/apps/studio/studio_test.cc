@@ -1,0 +1,183 @@
+#include <gtest/gtest.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "domains/media/libs/engine/testing/screen.h"
+#include "domains/media/libs/project/project.h"
+
+extern char** environ;
+
+namespace {
+
+juce::File Runfile(const char* variable) {
+  return juce::File::getCurrentWorkingDirectory().getChildFile(std::getenv(variable));
+}
+
+bool Until(const std::function<bool()>& so, int seconds = 30) {
+  const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+  while (std::chrono::steady_clock::now() < end) {
+    if (so()) return true;
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  return false;
+}
+
+// The app itself, on a screen, for a player who has a plug-in.
+class StudioTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    home.deleteRecursively();
+    setenv("HOME", home.getFullPathName().toRawUTF8(), 1);
+    unsetenv("XDG_CONFIG_HOME");
+    ASSERT_TRUE(Runfile("EXAMPLE").copyDirectoryTo(home.getChildFile(".vst3/Example.vst3")));
+    ASSERT_TRUE(kept.createDirectory().wasOk());
+  }
+  void TearDown() override {
+    if (app != 0) Crash();
+    home.deleteRecursively();
+  }
+
+  void Open() {
+    auto program = Runfile("STUDIO").getFullPathName().toStdString();
+    char* const arguments[] = {program.data(), nullptr};
+    ASSERT_EQ(posix_spawn(&app, program.c_str(), nullptr, nullptr, arguments, environ), 0);
+  }
+  void Crash() {
+    kill(app, SIGKILL);
+    waitpid(app, nullptr, 0);
+    app = 0;
+  }
+  juce::String Settings() const { return kept.getChildFile("Studio.settings").loadFileAsString(); }
+  static project::Project Song() {
+    return {{{"Track 1", project::Plugin{"VST3", "Gone", "Nobody", 1, {}}}}};
+  }
+  // Its exit code, once it has gone.
+  int Ends() {
+    int status = -1;
+    if (!Until([&] { return waitpid(app, &status, WNOHANG) == app; })) return -1;
+    app = 0;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+  }
+  // The processes that the app started as this.
+  std::vector<int> Running(const std::string& mode) const {
+    std::vector<int> found;
+    for (const auto& process : std::filesystem::directory_iterator("/proc")) {
+      std::ifstream command(process.path() / "cmdline"), environment(process.path() / "environ");
+      std::string program, argument;
+      std::getline(command, program, '\0');
+      std::getline(command, argument, '\0');
+      const std::string variables(std::istreambuf_iterator<char>(environment), {});
+      if (argument == mode && program.ends_with("/MuchQ-Studio") &&
+          variables.find("HOME=" + home.getFullPathName().toStdString()) != std::string::npos)
+        found.push_back(std::stoi(process.path().filename()));
+    }
+    return found;
+  }
+
+  const juce::ScopedJuceInitialiser_GUI juce_;
+  const juce::File home = juce::File(::testing::TempDir()).getChildFile("home");
+  const juce::File kept = home.getChildFile(".config/MuchQ/Studio");
+  engine::testing::Screen screen;
+  pid_t app = 0;
+};
+
+TEST_F(StudioTest, OpensReadyToPlayAndCloses) {
+  Open();
+  EXPECT_TRUE(Until([&] { return screen.Shows("Untitled - MuchQ Studio"); }));
+  EXPECT_EQ(Running("--engine").size(), 1u);
+  // It finds the plug-in and puts it on the song, and the engine shows its editor.
+  EXPECT_TRUE(Until([&] {
+    screen.Click("Untitled - MuchQ Studio", 290, 80);
+    return screen.Shows("Example");
+  }));
+  screen.Close("Untitled - MuchQ Studio");
+  EXPECT_EQ(Ends(), 0);
+  EXPECT_TRUE(Until([&] { return Running("--engine").empty(); }));
+  EXPECT_FALSE(project::HasAutosave(kept.getChildFile("Untitled.mqstudio")));
+}
+
+// Whichever of these the player hits without reading.
+class WorkTest : public StudioTest, public ::testing::WithParamInterface<const char*> {};
+INSTANTIATE_TEST_SUITE_P(Keys, WorkTest, ::testing::Values("Return", "Escape"));
+
+TEST_P(WorkTest, IsNotLostWithoutAsking) {
+  ASSERT_TRUE(project::Autosave(Song(), kept.getChildFile("Untitled.mqstudio")).wasOk());
+  Open();
+  // What it kept is offered over the window.
+  ASSERT_TRUE(Until([&] { return screen.Shows("MuchQ Studio"); }));
+  screen.Press("MuchQ Studio", GetParam());
+  EXPECT_TRUE(Until([&] { return screen.Shows("Untitled (not saved) - MuchQ Studio"); }));
+  screen.Close("Untitled (not saved) - MuchQ Studio");
+  ASSERT_TRUE(Until([&] { return screen.Shows("MuchQ Studio"); }));
+  screen.Press("MuchQ Studio", "Escape");  // To cancel.
+  EXPECT_TRUE(Until([&] { return !screen.Shows("MuchQ Studio"); }));
+  EXPECT_TRUE(screen.Shows("Untitled (not saved) - MuchQ Studio"));
+  EXPECT_TRUE(project::HasAutosave(kept.getChildFile("Untitled.mqstudio")));
+}
+
+TEST_F(StudioTest, KeepsWorkByItselfAndOffersItAfterACrash) {
+  ASSERT_TRUE(Runfile("FAULTY").copyDirectoryTo(home.getChildFile(".vst3/Faulty.vst3")));
+  Open();
+  // The other instrument, from the menu.
+  EXPECT_TRUE(Until([&] {
+    screen.Click("Untitled - MuchQ Studio", 130, 80);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    screen.Press("Untitled - MuchQ Studio", "Up");
+    screen.Press("Untitled - MuchQ Studio", "Return");
+    return screen.Shows("Untitled (not saved) - MuchQ Studio");
+  }));
+  EXPECT_TRUE(Until([&] { return project::HasAutosave(kept.getChildFile("Untitled.mqstudio")); }));
+  EXPECT_TRUE(Settings().contains("VST3-Faulty"));  // What the next song starts with.
+  Crash();
+  EXPECT_TRUE(Until([&] { return Running("--engine").empty(); }));
+  Open();
+  EXPECT_TRUE(Until([&] { return screen.Shows("MuchQ Studio"); }));
+}
+
+TEST_F(StudioTest, OffersTheLastSongsWorkUntilItIsAnswered) {
+  const auto song = home.getChildFile("Song.mqstudio");
+  ASSERT_TRUE(project::Save(Song(), song).wasOk());
+  ASSERT_TRUE(project::Autosave(Song(), song).wasOk());
+  ASSERT_TRUE(kept.getChildFile("Studio.settings")
+                  .replaceWithText("<PROPERTIES><VALUE name=\"song\" val=\"" +
+                                   song.getFullPathName() + "\"/></PROPERTIES>"));
+  Open();
+  EXPECT_TRUE(Until([&] { return screen.Shows("MuchQ Studio"); }));
+  Crash();
+  EXPECT_TRUE(Until([&] { return !screen.Shows("MuchQ Studio"); }));
+  Open();
+  EXPECT_TRUE(Until([&] { return screen.Shows("MuchQ Studio"); }));
+  screen.Press("MuchQ Studio", "Return");
+  EXPECT_TRUE(Until([&] { return screen.Shows("Song (not saved) - MuchQ Studio"); }));
+}
+
+TEST_F(StudioTest, RemembersTheChoicesOfTheLastTime) {
+  const juce::String choices =
+      R"(<VALUE name="output" val="Gone"/><VALUE name="buffer" val="96"/>)"
+      R"(<VALUE name="keyboards off" val="Broken"/><VALUE name="instrument" val="Unknown"/>)";
+  ASSERT_TRUE(kept.getChildFile("Studio.settings")
+                  .replaceWithText("<PROPERTIES>" + choices + "</PROPERTIES>"));
+  Open();
+  EXPECT_TRUE(Until([&] { return screen.Shows("Untitled - MuchQ Studio"); }));
+  screen.Close("Untitled - MuchQ Studio");
+  EXPECT_EQ(Ends(), 0);
+  for (const char* const each :
+       {R"("output" val="Gone")", R"("buffer" val="96")", R"("keyboards off" val="Broken")",
+        R"("instrument" val="Unknown")"})
+    EXPECT_TRUE(Settings().contains(each)) << each;
+}
+
+}  // namespace

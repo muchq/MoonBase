@@ -1,0 +1,145 @@
+#include "domains/media/apps/studio/files.h"
+
+#include "domains/media/libs/project/project.h"
+
+namespace studio {
+
+void Files::Tell(const juce::String& what) {
+  dialogs_.Ask(what, {"OK"}, 0, [this](int) { End(); });
+}
+
+void Files::Start(const juce::File& last) {
+  if (!Begin()) return;
+  const auto offer_last = [this, last] {
+    if (last == juce::File() || !project::HasAutosave(last)) return End();
+    Offer(last, [this, last](bool open) {
+      if (open) return Recover(last);
+      project::DropAutosave(last);
+      End();
+    });
+  };
+  const auto untitled = session_.place();
+  if (!project::HasAutosave(untitled)) return offer_last();
+  Offer(untitled, [this, untitled, offer_last](bool open) {
+    if (open) return Recover(untitled);
+    project::DropAutosave(untitled);
+    offer_last();
+  });
+}
+
+void Files::Offer(const juce::File& folder, std::function<void(bool)> answer) {
+  dialogs_.Ask("MuchQ Studio closed before " + folder.getFileNameWithoutExtension() +
+                   " was saved. It kept the work.",
+               {"Delete it", "Open it"}, 1,
+               [answer = std::move(answer)](int button) { answer(button == 1); });
+}
+
+void Files::Recover(const juce::File& folder) {
+  const auto opened = session_.Recover(folder);
+  if (opened.wasOk()) return End();
+  Tell(opened.getErrorMessage() + "\nIt is still in " +
+       project::SetAsideAutosave(folder).getFullPathName());
+}
+
+void Files::New() {
+  if (!Begin()) return;
+  Finish([this] {
+    session_.New();
+    End();
+  });
+}
+
+void Files::Open() {
+  if (!Begin()) return;
+  dialogs_.ChooseToOpen(last_, [this](const juce::File& folder) {
+    if (folder == juce::File()) return End();
+    last_ = folder.getParentDirectory();
+    // What is kept of the song that is open is what the player lets go of now.
+    const bool from_before = folder != session_.place() || !session_.changed();
+    if (!from_before || !project::HasAutosave(folder))
+      return Finish([this, folder] {
+        const auto opened = session_.Open(folder);
+        opened.wasOk() ? End() : Tell(opened.getErrorMessage());
+      });
+    Offer(folder, [this, folder](bool kept) {
+      Finish([this, folder, kept] {
+        if (kept) return Recover(folder);
+        const auto opened = session_.Open(folder);
+        if (opened.failed()) return Tell(opened.getErrorMessage());
+        project::DropAutosave(folder);
+        End();
+      });
+    });
+  });
+}
+
+void Files::Save() {
+  if (!Begin()) return;
+  SaveThen([this] { End(); });
+}
+
+void Files::SaveAs() {
+  if (!Begin()) return;
+  SaveAsThen([this] { End(); });
+}
+
+void Files::Quit(std::function<void()> quit) {
+  if (!Begin()) return;
+  Finish([this, quit = std::move(quit)] {
+    session_.Discard();
+    End();
+    quit();
+  });
+}
+
+void Files::Finish(Then then) {
+  // Only then is it known whether anything has changed.
+  session_.Fetch([this, then = std::move(then)] {
+    if (!session_.changed()) return then();
+    dialogs_.Ask("Save the changes to " + session_.name() + "?", {"Save", "Don't save", "Cancel"},
+                 0, [this, then](int button) {
+                   if (button == 0) return SaveThen(then);
+                   if (button == 1) return then();
+                   End();
+                 });
+  });
+}
+
+void Files::SaveThen(Then then) {
+  if (const auto& folder = session_.folder()) return SaveIn(*folder, std::move(then));
+  SaveAsThen(std::move(then));
+}
+
+void Files::SaveAsThen(Then then) {
+  // One that is there already would open, and the song would go inside it.
+  dialogs_.ChooseToSave(
+      last_.getNonexistentChildFile(session_.name(), kExtension),
+      [this, then = std::move(then)](const juce::File& chosen) {
+        if (chosen == juce::File()) return End();
+        last_ = chosen.getParentDirectory();
+        for (auto outer = last_; !outer.isRoot(); outer = outer.getParentDirectory()) {
+          if (!outer.hasFileExtension(kExtension)) continue;
+          last_ = outer.getParentDirectory();
+          return Tell("That is inside another song, " + outer.getFileNameWithoutExtension() +
+                      ". Choose another folder.");
+        }
+        const auto folder = chosen.hasFileExtension(kExtension)
+                                ? chosen
+                                : chosen.getSiblingFile(chosen.getFileName() + kExtension);
+        if (!folder.exists() || folder == session_.folder()) return SaveIn(folder, then);
+        dialogs_.Ask("There is already a " + folder.getFileNameWithoutExtension() + ". Replace it?",
+                     {"Replace", "Cancel"}, 1, [this, folder, then](int button) {
+                       if (button == 0) return SaveIn(folder, then);
+                       End();
+                     });
+      });
+}
+
+void Files::SaveIn(const juce::File& folder, Then then) {
+  session_.Save(folder, [this, then = std::move(then)](const juce::Result& saved) {
+    if (saved.failed()) return Tell(saved.getErrorMessage());
+    then();
+  });
+}
+
+}  // namespace studio

@@ -42,7 +42,9 @@ card, every plug-in and the plug-ins' own windows.
 - **Knowing which one:** before running a plug-in, the engine writes its number to memory both
   processes share, which outlives it. If it stays in one call for a second while playing, or 30
   while loading, that plug-in has hung.
-- **When nobody is to blame**, as when a plug-in crashes on a thread of its own, they all load again.
+- **A plug-in's window, timers and threads** run outside those calls. There the engine looks for whose
+  code it was in. When two tracks have the same plug-in, it is the one with its window open.
+- **When nobody is to blame**, as when something else ends the engine, they all load again.
   After the third time in a row, each within 10 seconds of playing, the engine stays off until the
   player starts it.
 
@@ -51,6 +53,7 @@ What it doesn't do:
 - All sound stops until the plug-ins have loaded again.
 - A plug-in can still damage another's memory, so the wrong one can get the blame.
 - Knob turns made in a plug-in's window since its settings were last sent are lost.
+- An Audio Unit doesn't say where its code is, so outside those calls nobody is to blame for it.
 
 If that isn't enough, for jamming above all, a plug-in that has crashed can get an engine of its
 own. That one does cost time in every block, to pass the sound over, so it is only for those.
@@ -68,21 +71,17 @@ Each is useful alone. Phase 1 is several PRs, and the rest get an issue each whe
 **1. Play one plug-in**
 
 - **1a. Find and load.** Scan in a separate process, load a VST3, play it, restore its sound.
-  No window and no sound card, so CI covers it on Linux. macOS
-  has to wait for 1d, which gives CI an app to build there. In [`libs/engine`](../libs/engine).
+  No window and no sound card, so CI covers it on Linux. In
+  [`libs/engine`](../libs/engine).
 - **1b. Project.** One track with an instrument, saved and reopened. A missing plug-in is named,
   and its settings survive another save. Work that isn't saved goes in a file beside the project. In
   [`libs/project`](../libs/project).
 - **1c. Play it.** The engine in its own process, started again when it dies, in
   [`libs/engine`](../libs/engine). It has the sound card and every keyboard, plugged in at any time,
   so a key reaches its plug-in without going through the app. The synths' own apps use the same code.
-- **1d. A window.** Pick a plug-in, open its editor, save and open. Autosave as the song changes,
-  and offer what it kept, or turn it down. A place for a song that was never saved, so it has an
-  autosave too. Saving first asks the engine for the latest settings, as the last tenth of a second
-  of them may be on its way. A plug-in's window runs its code outside the calls the engine makes, so it has to
-  learn whose window it is that crashed or hung. Needs
-  [rules_juce#28](https://github.com/muchq/rules_juce/issues/28) for the app itself. The app can run
-  itself as the scanner and the engine, which saves shipping three programs.
+- **1d. A window.** Pick a plug-in, open its editor, save and open. It keeps the song as it changes,
+  one that was never saved too, and offers that back after a crash. One program is the app, the engine
+  and the scanner. In [`apps/studio`](../apps/studio). CI opens it on a Mac.
 
 **2. Sequence.** MIDI tracks, recorded or drawn, on a timeline with a piano roll. Tempo, time
 signature, loop, metronome, quantize and undo. Offline render of the song, a selection or each
@@ -137,11 +136,12 @@ plug-in together. No test looks for locks, so that is for review.
 | Promise in #2020 | Test | Phase |
 |---|---|---|
 | A plug-in that hangs or crashes in a scan is skipped | Two plug-ins built to do that | 1a |
+| After a crash of the app itself, the work of all but the last two seconds is offered back | The app is killed on a virtual screen | 1d |
 | A plug-in that crashes or hangs while playing loses nothing in the song, and the rest play on | Two plug-ins built to do that on a note | 1c |
 | A key plays on time | Notes sent at known times, and the samples they land on | 1c |
 | Nothing allocates while playing | Count every call to `malloc`, the plug-in's too | 1a, then each phase |
 | A missing plug-in keeps its settings | Open and save without it, then open with it | 1b |
-| Linux projects open on macOS | A saved project in the repo, opened on Linux from 1b and on macOS from 1d | 1b, 1d |
+| Linux projects open on macOS | A saved project in the repo, opened on Linux from 1b. On macOS by hand, until CI runs tests there | 1b |
 | Saving never loses work | A disk that fills up partway | 1b |
 | Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2 |
 | An offline render matches live | The same song in blocks of several sizes, compared sample by sample | 2 |

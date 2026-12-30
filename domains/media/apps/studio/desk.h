@@ -1,0 +1,60 @@
+#ifndef DOMAINS_MEDIA_APPS_STUDIO_DESK_H
+#define DOMAINS_MEDIA_APPS_STUDIO_DESK_H
+
+#include <juce_audio_utils/juce_audio_utils.h>
+
+#include "domains/media/apps/studio/session.h"
+#include "domains/media/libs/audio/app/keys.h"
+#include "domains/media/libs/audio/ui/backdrop.h"
+#include "domains/media/libs/audio/ui/controls.h"
+
+namespace studio {
+
+// What the window shows: the instrument, how it is doing, how loud it is, and keys to play it.
+class Desk final : public juce::Component,
+                   private juce::MidiKeyboardState::Listener,
+                   private juce::Timer {
+ public:
+  static constexpr int kWidth = 120 * audio::look::kGrid;
+  static constexpr int kTop = 14 * audio::look::kGrid;
+
+  // The session must outlive this.
+  explicit Desk(Session& session);
+  ~Desk() override;
+
+  audio::Keys& keys() { return keys_; }
+  const audio::look::Theme& theme() const { return backdrop_.theme(); }
+
+  // After a change in the session.
+  void Refresh();
+
+  juce::PopupMenu Instruments();
+  const juce::String& instrument() const { return instrument_; }
+  const juce::String& status() const { return status_; }
+  float level() const { return level_; }  // 0 to 1 along the meter.
+  void Tick();
+
+ private:
+  void handleNoteOn(juce::MidiKeyboardState*, int channel, int note, float velocity) override;
+  void handleNoteOff(juce::MidiKeyboardState*, int channel, int note, float velocity) override;
+  void timerCallback() override { Tick(); }
+  void paint(juce::Graphics& g) override;
+  void resized() override;
+
+  Session& session_;
+  audio::look::Backdrop backdrop_{audio::look::kRust};
+  audio::look::LookAndFeel look_{backdrop_.theme()};
+  juce::MidiKeyboardState held_;
+  juce::String instrument_, status_;  // As shown.
+  float level_ = 0.0f;
+  audio::Key choose_, edit_, turn_on_;
+  audio::Keys keys_;
+  juce::Rectangle<int> card_, words_, meter_;
+};
+
+// Where it plays, how quickly, and what plays it.
+juce::PopupMenu SoundMenu(engine::Engine& engine);
+
+}  // namespace studio
+
+#endif

@@ -79,17 +79,16 @@ TEST_F(ReopenTest, AMissingPluginGetsItsSoundBackWhenItReturns) {
   before->getStateInformation(song.tracks[0].instrument->settings);
   ASSERT_TRUE(Save(song, folder).wasOk());
 
-  // On a computer without it: named, renamed and saved.
+  // On a computer without it: renamed and saved.
   Project without;
   ASSERT_TRUE(Open(folder, without).wasOk());
-  EXPECT_EQ(Missing(without, {}).joinIntoString(" "), "Example");
+  EXPECT_FALSE(Find(*without.tracks[0].instrument, {}));
   without.tracks[0].name = "Renamed";
   ASSERT_TRUE(Save(without, folder).wasOk());
 
   Project again;
   ASSERT_TRUE(Open(folder, again).wasOk());
   EXPECT_EQ(again.tracks[0].name, "Renamed");
-  EXPECT_TRUE(Missing(again, installed).isEmpty());
   const auto after = Load(again);
   ASSERT_NE(after, nullptr);
   const auto expected = Play(*Load(song)), actual = Play(*after);

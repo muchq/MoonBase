@@ -1,0 +1,224 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_juce//juce:defs.bzl", "juce_app")
+load("//domains/media/libs/audio:macos.bzl", "macos_bundles")
+load("//domains/media/libs/engine:alsa.bzl", "ALSA_LINKOPTS")
+
+_VERSION = "0.1.0"
+
+cc_library(
+    name = "app",
+    srcs = [
+        "commands.cc",
+        "dialogs.cc",
+        "search.cc",
+    ],
+    hdrs = [
+        "commands.h",
+        "dialogs.h",
+        "search.h",
+    ],
+    linkstatic = True,
+    deps = [
+        ":desk",
+        ":files",
+        ":session",
+        "//domains/media/libs/engine:finder",
+        "//domains/media/libs/engine:scanner",
+        "@rules_juce//juce:app",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "commands_test",
+    size = "small",
+    srcs = ["commands_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":answers",
+        ":app",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "version",
+    defines = ['STUDIO_VERSION=\\"%s\\"' % _VERSION],
+)
+
+juce_app(
+    name = "MuchQ-Studio",
+    srcs = ["main.cc"],
+    bundle_id = "com.muchq.studio",
+    info = {
+        "CFBundleDisplayName": "MuchQ Studio",
+        "LSApplicationCategoryType": "public.app-category.music",
+    },
+    version = _VERSION,
+    deps = [
+        ":app",
+        ":desk",
+        ":files",
+        ":session",
+        ":version",
+        "//domains/media/libs/engine:helper",
+    ],
+)
+
+# Cross-compiled, so that a build of //... on Linux covers it.
+macos_bundles(
+    name = "MuchQ-Studio_macos",
+    srcs = [":MuchQ-Studio_app"],
+    minimum_os = "26.0",
+)
+
+cc_test(
+    name = "studio_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["studio_test.cc"],
+    data = [
+        ":MuchQ-Studio",
+        "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+    ],
+    env = {
+        "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        # Overwrites what is freed, so that using it shows.
+        "MALLOC_PERTURB_": "85",
+        "STUDIO": "$(rootpath :MuchQ-Studio)",
+    },
+    linkstatic = True,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = [
+        "exclusive",  # The app opens only once.
+        "no-sanitize",
+    ],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        "//domains/media/libs/engine/testing:screen",
+        "//domains/media/libs/project",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "desk",
+    srcs = ["desk.cc"],
+    hdrs = ["desk.h"],
+    linkstatic = True,
+    deps = [
+        ":session",
+        "//domains/media/libs/audio/app:keys",
+        "//domains/media/libs/audio/ui",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "desk_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["desk_test.cc"],
+    data = [
+        "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:silent_engine",
+    ],
+    env = {
+        "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+    },
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    shard_count = 4,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":desk",
+        "//domains/media/libs/engine/testing:faults",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "files",
+    srcs = ["files.cc"],
+    hdrs = ["files.h"],
+    linkstatic = True,
+    deps = [":session"],
+)
+
+cc_library(
+    name = "answers",
+    testonly = True,
+    hdrs = ["answers.h"],
+    deps = [
+        ":files",
+        "@googletest//:gtest",
+    ],
+)
+
+cc_test(
+    name = "files_test",
+    size = "small",
+    srcs = ["files_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":answers",
+        ":files",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "session",
+    srcs = ["session.cc"],
+    hdrs = ["session.h"],
+    linkstatic = True,
+    deps = [
+        "//domains/media/libs/engine",
+        "//domains/media/libs/project",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "session_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["session_test.cc"],
+    data = [
+        "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:silent_engine",
+    ],
+    env = {
+        "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+    },
+    linkstatic = True,
+    shard_count = 4,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":session",
+        "//domains/media/libs/engine/testing:faults",
+        "@googletest//:gtest_main",
+    ],
+)

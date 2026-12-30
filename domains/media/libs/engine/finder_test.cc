@@ -27,7 +27,7 @@ class Counting final : public juce::KnownPluginList::CustomScanner {
 
  private:
   int& opened_;
-  Scanner scanner_{Runfile("SCAN_PLUGIN")};
+  Scanner scanner_{Runfile("HELPER")};
 };
 
 class FinderTest : public ::testing::Test {

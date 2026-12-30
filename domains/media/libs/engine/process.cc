@@ -9,9 +9,11 @@
 
 #include <cerrno>
 #include <csignal>
+#include <string>
 #include <utility>
 
 #include "domains/media/libs/engine/messages.h"
+#include "domains/media/libs/engine/modes.h"
 
 extern char** environ;
 
@@ -66,7 +68,8 @@ std::unique_ptr<Process> Process::Start(const juce::File& program) {
   posix_spawn_file_actions_adddup2(&files, theirs.get(), kChannelFile);
   posix_spawn_file_actions_adddup2(&files, shared.get(), kBoardFile);
   auto path = program.getFullPathName().toStdString();
-  char* const arguments[] = {path.data(), nullptr};
+  std::string mode = kEngineMode;
+  char* const arguments[] = {path.data(), mode.data(), nullptr};
   const int failed = posix_spawn(&process->id_, path.c_str(), &files, nullptr, arguments, environ);
   posix_spawn_file_actions_destroy(&files);
   if (failed != 0) process->id_ = 0;
@@ -80,6 +83,10 @@ Process::~Process() {
     }
   }
   munmap(board_, sizeof(Board));
+}
+
+void Process::Interrupt() {
+  if (id_ != 0) kill(id_, SIGABRT);
 }
 
 std::optional<int> Process::Status() {

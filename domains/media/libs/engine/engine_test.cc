@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "domains/media/libs/engine/testing/faults.h"
+#include "domains/media/libs/engine/testing/screen.h"
 
 namespace engine {
 namespace {
@@ -282,7 +283,7 @@ TEST_F(EngineTest, AnotherTrackListensAtOnceWhileOthersLoad) {
 
 // Whatever there are here, or none.
 TEST_F(EngineTest, RunsWithTheSystemsDevices) {
-  engine = Make(juce::RelativeTime::seconds(30), Runfile("SYSTEM_ENGINE"));
+  engine = Make(juce::RelativeTime::seconds(30), Runfile("HELPER"));
   engine->Set(1, plugin, Saved(0.5f));
   ASSERT_TRUE(Playing(1));
   engine->Choose({"Nothing", 256, {"Nobody"}});
@@ -407,9 +408,229 @@ TEST_F(EngineTest, OneThatHangsOnItsTimerHoldsUpTheRestOnlyForAWhile) {
   engine->Set(1, plugin, Saved(0.5f));
   ASSERT_TRUE(Playing(1));
   Press(1, testing::kHangsOnItsTimer);
-  ASSERT_TRUE(Until([&] { return StateOf(1) == State::kLoading; }));
+  ASSERT_TRUE(Until([&] { return StateOf(1) != State::kPlaying; }));
+  EXPECT_EQ(StateOf(1), State::kHung);
+  engine->Set(2, plugin, Saved(1.0f));
+  ASSERT_TRUE(Playing(2));
+}
+
+TEST_F(EngineTest, BlamesTheOneWhoseCodeCrashedWhateverCalledIt) {
+  // Another plug-in, as far as anyone can tell.
+  const auto copy = juce::File(::testing::TempDir() + "elsewhere/Faulty.vst3");
+  ASSERT_TRUE(juce::File(plugin.fileOrIdentifier).copyDirectoryTo(copy));
+  auto other = plugin;
+  other.fileOrIdentifier = copy.getFullPathName();
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->Set(2, other, Saved(1.0f));
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  Press(2, testing::kAbortsOnAThreadOfItsOwn);
+  ASSERT_TRUE(Until([&] { return StateOf(2) != State::kPlaying; }));
+  EXPECT_EQ(StateOf(2), State::kCrashed);
+  EXPECT_EQ(StateOf(1), State::kLoading);
+  ASSERT_TRUE(Playing(1));
+}
+
+TEST_F(EngineTest, BlamesTheOneThatCrashesOnAThreadOfItsOwnAsItLoads) {
+  engine->Set(1, plugin, Saved(testing::kDeadlyThreadLevel));
+  ASSERT_TRUE(Until([&] { return StateOf(1) == State::kCrashed; }));
+  EXPECT_FALSE(engine->stopped());
+}
+
+// ------------------------------------------------------------------ Its latest settings
+
+TEST_F(EngineTest, OneThatOnlySavesTheSameOtherwiseHasNotChanged) {
+  const auto settings = Saved(testing::kRewritesLevel);
+  engine->Set(1, plugin, settings);
+  ASSERT_TRUE(Playing(1));
+  bool fetched = false;
+  engine->Fetch([&] { fetched = true; });
+  ASSERT_TRUE(Until([&] { return fetched; }));
+  EXPECT_EQ(engine->tracks().at(1).settings, settings);
+  Press(1, testing::kTurnsUp);
+  EXPECT_TRUE(Until([&] { return engine->tracks().at(1).settings != settings; }));
+}
+
+TEST_F(EngineTest, FetchesWhatThePluginNeverSaidHadChanged) {
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  Press(1, testing::kTurnsQuietly);
+  const auto quiet = Saved(0.75f);
+  EXPECT_FALSE(Until([&] { return engine->tracks().at(1).settings == quiet; }, 1));
+  bool fetched = false;
+  engine->Fetch([&] {
+    fetched = true;
+    EXPECT_EQ(engine->tracks().at(1).settings, quiet);
+  });
+  EXPECT_FALSE(fetched);
+  EXPECT_TRUE(Until([&] { return fetched; }));
+}
+
+TEST_F(EngineTest, FetchingWaitsForOneThatIsSlowToSave) {
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  Press(1, testing::kTurnsQuietly);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  Press(1, testing::kSlowWhenAsked);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));  // It means it by now.
+  bool fetched = false;
+  engine->Fetch([&] {
+    fetched = true;
+    EXPECT_EQ(engine->tracks().at(1).settings, Saved(0.75f));
+  });
+  EXPECT_TRUE(Until([&] { return fetched; }));
+}
+
+// So that the app can close while one loads.
+TEST_F(EngineTest, FetchingDoesNotWaitWhileNoneHasPlayed) {
+  engine->Set(1, plugin, Saved(testing::kSlowLevel));
+  bool fetched = false;
+  engine->Fetch([&] { fetched = true; });
+  EXPECT_TRUE(Until([&] { return fetched; }, 1));
+  EXPECT_EQ(StateOf(1), State::kLoading);
+}
+
+TEST_F(EngineTest, SaysWhoseSettingsChangedAndNothingElse) {
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->Set(2, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  int changes = 0, heard = 0;
+  engine->on_change = [&] { ++changes; };
+  engine->on_settings = [&](int track) { heard = track; };
+  Press(2, testing::kTurnsUp);
+  EXPECT_TRUE(Until([&] { return heard != 0; }));
+  EXPECT_EQ(heard, 2);
+  EXPECT_EQ(changes, 0);
+}
+
+TEST_F(EngineTest, FetchingEndsWhateverHappens) {
+  int fetched = 0;
+  const auto fetch = [&] { engine->Fetch([&] { ++fetched; }); };
+  engine = Make(juce::RelativeTime::seconds(2));
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  Press(1, testing::kHangsWhenAsked);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));  // It means it by now.
+  fetch();
+  EXPECT_TRUE(Until([&] { return fetched == 1; }));
+  EXPECT_EQ(StateOf(1), State::kHung);
+  engine = Make();
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  Press(1, testing::kAbortsWhenAsked);
+  fetch();
+  EXPECT_TRUE(Until([&] { return fetched == 2; }));
+  engine = Make({}, juce::File("/nonexistent/engine"));
+  fetch();
+  EXPECT_TRUE(Until([&] { return fetched == 3; }, 1));
+}
+
+// ------------------------------------------------------------------ Its window
+
+class WindowTest : public EngineTest {
+ protected:
+  // Whether its window has been on the screen since its settings were these.
+  [[nodiscard]] bool Seen(int track) {
+    const auto seen = Saved(testing::kSeenLevel);
+    return Until([&] {
+      if (!asking) engine->Fetch([this] { asking = false; });
+      asking = true;
+      return engine->tracks().at(track).settings == seen;
+    });
+  }
+
+  testing::Screen screen;
+  bool asking = false;
+};
+
+TEST_F(WindowTest, OneThatFailsAsItGoesIsNotTheFaultOfOneWithAWindow) {
+  for (const auto fault : {testing::kAbortsAsItGoes, testing::kHangsAsItGoes}) {
+    engine = Make(juce::RelativeTime::seconds(2));
+    engine->Set(1, plugin, Saved(0.5f));
+    engine->Set(2, plugin, Saved(1.0f));
+    ASSERT_TRUE(Playing(1) && Playing(2));
+    engine->Show(2);
+    ASSERT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
+    Press(1, fault);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));  // It means it by now.
+    engine->Remove(1);
+    ASSERT_TRUE(Until([&] { return StateOf(2) != State::kPlaying; }));
+    EXPECT_EQ(StateOf(2), State::kLoading) << fault;
+    EXPECT_TRUE(Playing(2));
+  }
+}
+
+TEST_F(WindowTest, ClosesAndOpensAgainOrGoesWithThePlugin) {
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  for (int i = 0; i < 2; ++i) {
+    engine->Show(1);
+    EXPECT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
+    screen.Close("Faulty");
+    EXPECT_TRUE(Until([&] { return !screen.Shows("Faulty"); }));
+  }
+  engine->Show(1);
+  EXPECT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
+  engine->Remove(1);
+  EXPECT_TRUE(Until([&] { return !screen.Shows("Faulty"); }));
+}
+
+TEST_F(WindowTest, MayCloseAsThePluginGoes) {
+  engine->Set(1, plugin, Saved(0.5f));
   engine->Set(2, plugin, Saved(1.0f));
   ASSERT_TRUE(Playing(1) && Playing(2));
+  engine->Show(1);
+  ASSERT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
+  // It looks at the screen between the two, with the rest waiting behind the second.
+  for (const int slow : {3, 4}) engine->Set(slow, plugin, Saved(testing::kSlowLevel));
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  screen.Close("Faulty");
+
+  engine->Remove(1);
+  ASSERT_TRUE(
+      Until([&] { return StateOf(4) == State::kPlaying || StateOf(2) != State::kPlaying; }));
+  EXPECT_FALSE(Until([&] { return StateOf(2) != State::kPlaying; }, 1));
+  EXPECT_FALSE(screen.Shows("Faulty"));
+}
+
+TEST_F(WindowTest, AMistakeWithTheScreenEndsNothing) {
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  engine->Show(1);
+  ASSERT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
+  Press(1, testing::kUpsetsTheScreen);
+  EXPECT_FALSE(Until([&] { return StateOf(1) != State::kPlaying; }, 1));
+}
+
+TEST_F(WindowTest, OpensOnlyWhenAsked) {
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  EXPECT_TRUE(Sounds(1, 0.5f));
+  engine->Show(1);
+  EXPECT_TRUE(Seen(1));
+  engine->Show(1);                      // To the front.
+  engine->Set(1, plugin, Saved(1.0f));  // It goes with the plug-in.
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 1.0f));
+}
+
+// Both have the same code.
+TEST_F(WindowTest, OneThatFailsInItsWindowIsToBlame) {
+  for (const auto& [fault, state] : {std::pair{testing::kAbortsInItsWindow, State::kCrashed},
+                                     std::pair{testing::kHangsInItsWindow, State::kHung}}) {
+    engine = Make(juce::RelativeTime::seconds(2));
+    engine->Set(1, plugin, Saved(0.5f));
+    engine->Set(2, plugin, Saved(1.0f));
+    ASSERT_TRUE(Playing(1) && Playing(2));
+    asking = false;
+    engine->Show(2);
+    ASSERT_TRUE(Seen(2));
+    Press(2, fault);
+    ASSERT_TRUE(Until([&] { return StateOf(2) != State::kPlaying; }));
+    EXPECT_EQ(StateOf(2), state);
+    ASSERT_TRUE(Playing(1));
+    EXPECT_TRUE(Sounds(1, 0.5f));
+  }
 }
 
 TEST_F(EngineTest, OneThatFailsAsItIsReplacedIsNotTheNewOnesFault) {

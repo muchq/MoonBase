@@ -81,3 +81,8 @@ A saturator and distortion, in the same formats. The harder it is driven, the br
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).
 
 [An app to play and record them in](docs/WORKSTATION.md) is being built, in phases.
+
+## [MuchQ Studio](apps/studio/README.md)
+
+A music workstation for Linux and macOS, so far for one synth at a time. See
+[the plan](docs/WORKSTATION.md).

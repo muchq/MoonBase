@@ -12,14 +12,12 @@ cc_library(
     srcs = [
         "face.cc",
         "icon.cc",
-        "keys.cc",
         "player.cc",
         "settings.cc",
     ],
     hdrs = [
         "face.h",
         "icon.h",
-        "keys.h",
         "player.h",
         "settings.h",
     ],
@@ -28,9 +26,24 @@ cc_library(
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
     deps = [
+        ":keys",
         "//domains/media/libs/audio/ui",
         "//domains/media/libs/engine:audio_out",
         "//domains/media/libs/engine:midi_in",
+        "@rules_juce//juce:app",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "keys",
+    srcs = ["keys.cc"],
+    hdrs = ["keys.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "//domains/media/libs/audio/ui",
         "@rules_juce//juce:app",
         "@rules_juce//juce:processors",
     ],

@@ -8,7 +8,7 @@ ENV LC_ALL=C.UTF-8
 RUN apt-get update && \
     apt-get install -y \
     curl wget docker.io clang-format-18 build-essential git jq make zstd \
-    libasound2t64 \
+    libasound2t64 xvfb \
     openjdk-21-jdk && \
     ln -s "$(which clang-format-18)" /usr/local/bin/clang-format && \
     apt-get clean && \

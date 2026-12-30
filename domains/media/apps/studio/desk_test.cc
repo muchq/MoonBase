@@ -1,0 +1,183 @@
+#include "domains/media/apps/studio/desk.h"
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstdlib>
+#include <functional>
+#include <thread>
+#include <vector>
+
+#include "domains/media/libs/engine/testing/faults.h"
+
+namespace studio {
+namespace {
+
+juce::File Runfile(const char* variable) {
+  return juce::File::getCurrentWorkingDirectory().getChildFile(std::getenv(variable));
+}
+
+struct Item {
+  juce::String text;
+  bool enabled, ticked;
+  std::function<void()> action;
+};
+std::vector<Item> Items(const juce::PopupMenu& menu, const juce::String& under = {}) {
+  std::vector<Item> items;
+  for (juce::PopupMenu::MenuItemIterator each(menu); each.next();) {
+    const auto& item = each.getItem();
+    if (item.subMenu != nullptr)
+      for (auto& inner : Items(*item.subMenu, item.text + "/")) items.push_back(inner);
+    else if (!item.isSeparator)
+      items.push_back({under + item.text, item.isEnabled, item.isTicked, item.action});
+  }
+  return items;
+}
+
+class DeskTest : public ::testing::Test {
+ protected:
+  DeskTest() {
+    setenv("KEYBOARD", "/dev/null", 1);
+    session.on_change = [this] { desk.Refresh(); };
+
+    juce::VST3PluginFormatHeadless format;
+    for (const char* const each : {"FAULTY", "EXAMPLE"})
+      format.findAllTypesForFile(found, Runfile(each).getFullPathName());
+  }
+  void Install() {
+    session.SetInstalled({*found[0], *found[1]});
+    ASSERT_TRUE(Until([&] { return session.playing(); }));
+  }
+  [[nodiscard]] bool Until(const std::function<bool()>& so, int seconds = 30) {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+    while (std::chrono::steady_clock::now() < end) {
+      if (so()) return true;
+      session.engine().Tick();
+      desk.Tick();
+      std::this_thread::sleep_for(std::chrono::milliseconds(engine::Engine::kTickMs));
+    }
+    return false;
+  }
+  audio::Key& KeyOf(const char* id) {
+    auto* const key = dynamic_cast<audio::Key*>(desk.findChildWithID(id));
+    EXPECT_NE(key, nullptr) << id;
+    return *key;
+  }
+  void Choose(const juce::PopupMenu& menu, const juce::String& text) {
+    for (const auto& item : Items(menu))
+      if (item.text == text) return item.action();
+    ADD_FAILURE() << "no " << text;
+  }
+
+  const juce::ScopedJuceInitialiser_GUI juce_;
+  juce::OwnedArray<juce::PluginDescription> found;
+  Session session{Runfile("SILENT_ENGINE"),
+                  juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
+  Desk desk{session};
+};
+
+TEST_F(DeskTest, ShowsTheInstrumentAndHowItIsDoing) {
+  desk.Refresh();
+  EXPECT_EQ(desk.instrument(), "No instrument");
+  EXPECT_EQ(desk.status(), "Looking for plug-ins");
+  EXPECT_FALSE(KeyOf("editor").isEnabled());
+  Install();
+  EXPECT_EQ(desk.instrument(), "Example");
+  EXPECT_TRUE(KeyOf("editor").isEnabled());
+  EXPECT_FALSE(KeyOf("turn on").isVisible());
+  EXPECT_TRUE(Until([&] { return desk.status() == "Playing through Speakers"; })) << desk.status();
+}
+
+TEST_F(DeskTest, HasRoomForEverything) {
+  for (const auto* const each : desk.getChildren()) {
+    EXPECT_GE(each->getWidth(), 12 * audio::look::kGrid) << each->getComponentID();
+    EXPECT_GE(each->getHeight(), 5 * audio::look::kGrid) << each->getComponentID();
+    EXPECT_TRUE(desk.getLocalBounds().contains(each->getBounds())) << each->getComponentID();
+    for (const auto* const other : desk.getChildren())
+      EXPECT_TRUE(other == each || !other->getBounds().intersects(each->getBounds()));
+  }
+}
+
+TEST_F(DeskTest, OffersEveryInstrument) {
+  Install();
+  const auto items = Items(desk.Instruments());
+  ASSERT_EQ(items.size(), 2u);
+  EXPECT_EQ(items[0].text, "Example");
+  EXPECT_TRUE(items[0].ticked);
+  EXPECT_FALSE(items[1].ticked);
+  items[1].action();
+  EXPECT_TRUE(Until([&] { return desk.instrument() == "Faulty"; }));
+}
+
+TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
+  Install();
+  EXPECT_EQ(desk.level(), 0.0f);
+  desk.keys().is_down = [](const juce::KeyPress& key) { return key.getKeyCode() == 'a'; };
+  desk.keys().keyStateChanged(true, nullptr);
+  EXPECT_TRUE(Until([&] { return desk.level() > 0.1f; }));
+  desk.keys().LetGo();
+  EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
+}
+
+TEST_F(DeskTest, TurnsOnAPluginThatCrashed) {
+  Install();
+  session.SetInstrument(*found[0]);
+  ASSERT_TRUE(Until([&] { return desk.instrument() == "Faulty" && session.playing(); }));
+  session.Play(juce::MidiMessage::noteOn(1, engine::testing::kAborts, juce::uint8{100}));
+  ASSERT_TRUE(Until([&] { return KeyOf("turn on").isVisible(); }));
+  EXPECT_FALSE(KeyOf("editor").isEnabled());
+  EXPECT_EQ(desk.status(), "Faulty crashed, so it is off");
+  KeyOf("turn on").onClick();
+  EXPECT_TRUE(Until([&] { return session.playing(); }));
+  EXPECT_FALSE(KeyOf("turn on").isVisible());
+}
+
+TEST_F(DeskTest, TheSoundMenuChoosesWhereAndHowQuickly) {
+  EXPECT_FALSE(Items(SoundMenu(session.engine())).empty());
+  Install();
+  ASSERT_TRUE(Until([&] { return session.engine().devices().playing.isNotEmpty(); }));
+  auto menu = SoundMenu(session.engine());
+  EXPECT_TRUE(Items(menu)[0].ticked);
+  EXPECT_EQ(Items(menu)[0].text, "Output/System output");
+  Choose(menu, "Output/Headphones");
+  EXPECT_TRUE(Until([&] { return session.engine().devices().playing == "Headphones"; }));
+  Choose(SoundMenu(session.engine()), "Buffer/256 samples (5.3 ms)");
+  EXPECT_TRUE(Until([&] { return session.engine().devices().buffer == 256; }));
+  EXPECT_EQ(session.engine().choice().output, "Headphones");
+}
+
+TEST_F(DeskTest, TheSoundMenuTurnsKeyboardsOffAndOn) {
+  ASSERT_TRUE(Until([&] { return !session.engine().devices().inputs.empty(); }));
+  Choose(SoundMenu(session.engine()), "Keyboards/Keyboard");
+  EXPECT_EQ(session.engine().choice().off, juce::StringArray("Keyboard"));
+  ASSERT_TRUE(Until([&] { return !session.engine().devices().inputs[0].on; }));
+  Choose(SoundMenu(session.engine()), "Keyboards/Keyboard");
+  EXPECT_TRUE(session.engine().choice().off.isEmpty());
+}
+
+TEST_F(DeskTest, AnOutputThatHasGoneStaysChosen) {
+  ASSERT_TRUE(Until([&] { return session.engine().devices().playing.isNotEmpty(); }));
+  session.engine().Choose({"Old headphones", 0, {}});
+  bool shown = false;
+  for (const auto& item : Items(SoundMenu(session.engine())))
+    if (item.text == "Output/Old headphones (not connected)") shown = item.ticked;
+  EXPECT_TRUE(shown);
+}
+
+// A menu gets the rest of the keys, so the desk would never hear that this one came up.
+TEST_F(DeskTest, LetsGoOfTypedNotesUnderAMenu) {
+  Install();
+  bool down = true;
+  desk.keys().is_down = [&](const juce::KeyPress& key) { return down && key.getKeyCode() == 'a'; };
+  desk.keys().keyStateChanged(true, nullptr);
+  desk.Tick();
+  EXPECT_TRUE(desk.keys().holding());
+  juce::Component menu;
+  menu.enterModalState(false);
+  desk.Tick();
+  EXPECT_FALSE(desk.keys().holding());
+  menu.exitModalState(0);
+}
+
+}  // namespace
+}  // namespace studio

@@ -109,14 +109,6 @@ std::optional<juce::PluginDescription> Find(const Plugin& plugin,
   return ambiguous ? std::nullopt : changed;
 }
 
-juce::StringArray Missing(const Project& project, const juce::KnownPluginList& installed) {
-  juce::StringArray names;
-  for (const auto& track : project.tracks)
-    if (track.instrument && !Find(*track.instrument, installed))
-      names.addIfNotAlreadyThere(track.instrument->name);
-  return names;
-}
-
 juce::Result Autosave(const Project& project, const juce::File& folder) {
   if (const auto made = folder.createDirectory(); made.failed()) return made;
   const auto text = juce::JSON::toString(ToJson(project)) + "\n";
@@ -152,6 +144,14 @@ bool HasAutosave(const juce::File& folder) { return Unsaved(folder).existsAsFile
 
 juce::Result OpenAutosave(const juce::File& folder, Project& project) {
   return Load(Unsaved(folder), project);
+}
+
+void DropAutosave(const juce::File& folder) { Unsaved(folder).deleteFile(); }
+
+juce::File SetAsideAutosave(const juce::File& folder) {
+  const auto kept = Unsaved(folder);
+  const auto aside = folder.getNonexistentChildFile("Kept", ".json");
+  return kept.moveFileTo(aside) ? aside : kept;
 }
 
 }  // namespace project

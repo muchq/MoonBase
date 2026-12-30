@@ -21,16 +21,19 @@ enum class Kind : std::uint8_t {
   kPlay,    // A MIDI message.
   kListen,  // The plug-in that the keyboards play from now on.
   kChoose,  // What to play through and from. The first of all.
+  kShow,    // Its window.
+  kFetch,   // Every plug-in's latest settings, then kFetched.
   // To the app:
   kPlaying,
   kFailed,    // Why.
   kSettings,  // All of them.
   kDevices,
+  kFetched,
 };
 
 struct Message {
   Kind kind;
-  int plugin;  // By the number it was loaded with, or 0 if it is about none.
+  int plugin;  // By the number it was loaded with, or 0 if it is about none. A fetch has its own.
   juce::MemoryBlock rest = {};
 };
 

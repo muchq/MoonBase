@@ -4,13 +4,12 @@ load("//domains/media/libs/engine:alsa.bzl", "ALSA_LINKOPTS")
 
 package(
     default_testonly = True,
-    default_visibility = ["//domains/media/libs/engine:__pkg__"],
+    default_visibility = ["//domains/media:__subpackages__"],
 )
 
 cc_library(
     name = "devices",
     hdrs = ["devices.h"],
-    visibility = ["//domains/media:__subpackages__"],
     deps = [
         "//domains/media/libs/engine:midi_ports",
         "@rules_juce//juce:app",
@@ -20,6 +19,12 @@ cc_library(
 cc_library(
     name = "faults",
     hdrs = ["faults.h"],
+)
+
+cc_library(
+    name = "screen",
+    hdrs = ["screen.h"],
+    deps = ["@rules_juce//juce:processors"],
 )
 
 # A plug-in that does something else wrong for each low note.
@@ -33,7 +38,7 @@ juce_plugin(
     manufacturer_code = "MchQ",
     midi_input = True,
     plugin_code = "Flty",
-    visibility = ["//domains/media/libs/engine:__pkg__"],
+    visibility = ["//domains/media:__subpackages__"],
     deps = [":faults"],
 )
 
@@ -46,11 +51,11 @@ cc_binary(
     deps = ["//domains/media/libs/engine:server"],
 )
 
-# The engine as an app has it.
+# The engine and the scanner as an app has them.
 cc_binary(
-    name = "system_engine",
-    srcs = ["system_engine.cc"],
+    name = "helper",
+    srcs = ["helper.cc"],
     linkopts = ALSA_LINKOPTS,
     linkstatic = True,
-    deps = ["//domains/media/libs/engine:server"],
+    deps = ["//domains/media/libs/engine:helper"],
 )

@@ -7,6 +7,8 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
+#include <vector>
 
 #include "domains/media/libs/engine/devices.h"
 
@@ -32,21 +34,30 @@ class Engine final : private juce::Timer {
     juce::String error = {};
   };
 
-  // `program` calls Serve. A plug-in may take `patience` to load or to hand over its settings.
+  // `program` calls Help. A plug-in may take `patience` to load or to hand over its settings.
   explicit Engine(juce::File program, Choice choice = {},
                   juce::RelativeTime patience = juce::RelativeTime::seconds(30));
   ~Engine() override;
 
-  // A track, a device or the engine has changed.
+  // A track, a device or the engine has changed, other than settings.
   std::function<void()> on_change = [] {};
+  // The settings of this track have.
+  std::function<void(int track)> on_settings = [](int) {};
 
   // By number, from 1.
   const std::map<int, Track>& tracks() const { return tracks_; }
   // Loads a plug-in, in place of any that the track has.
   void Set(int track, const juce::PluginDescription& plugin, const juce::MemoryBlock& settings);
   void Remove(int track);
-  // Tries one that is off again.
+  // Tries one that is off, or that couldn't be loaded, again.
   void TurnOn(int track);
+
+  // Opens the plug-in's own window, or brings it to the front. The player closes it.
+  void Show(int track);
+
+  // Calls `done` once `tracks` has the latest settings, those that a plug-in didn't say it had
+  // changed too. One that is slow to save is waited for until it counts as hung.
+  void Fetch(std::function<void()> done);
 
   // A note, or anything else of up to three bytes.
   void Play(int track, const juce::MidiMessage& message);
@@ -85,6 +96,7 @@ class Engine final : private juce::Timer {
   void SendListening();
   // Or the end, if it is of a plug-in that has gone.
   std::map<int, Track>::iterator TrackOf(int plugin);
+  void Fetched();
   void Hear(const juce::MemoryBlock& message);
   void timerCallback() override { Tick(); }
 
@@ -102,6 +114,10 @@ class Engine final : private juce::Timer {
   int played_ = 0;       // For how long, once all had loaded, in ticks.
   int unexplained_ = 0;  // Deaths in a row that no plug-in is to blame for.
   bool changed_ = false;
+  std::set<int> heard_;       // The tracks whose settings have.
+  bool interrupted_ = false;  // As it hung somewhere that it hadn't said.
+  std::vector<std::function<void()>> fetching_;
+  int asked_ = 0, answered_ = 0;  // The last of them, by number.
   // How long each thread has been in the same call, in ticks.
   struct Watch {
     unsigned turns = 0;

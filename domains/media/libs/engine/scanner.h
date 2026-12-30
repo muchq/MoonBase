@@ -9,7 +9,7 @@ namespace engine {
 // the rest still load. Give it to a juce::KnownPluginList, which remembers the ones to skip.
 class Scanner final : public juce::KnownPluginList::CustomScanner {
  public:
-  // `program` is scan_plugin, wherever the app keeps it.
+  // `program` calls Help.
   explicit Scanner(juce::File program,
                    juce::RelativeTime patience = juce::RelativeTime::seconds(30));
 
@@ -24,7 +24,7 @@ class Scanner final : public juce::KnownPluginList::CustomScanner {
   const juce::RelativeTime patience_;
 };
 
-// What scan_plugin does: writes what `plugin` has in it to `report`. Returns its exit code.
+// What Help does for a Scanner: writes what `plugin` has in it to `report`. Returns its exit code.
 int ScanPlugin(const juce::String& format, const juce::String& plugin, const juce::File& report);
 
 }  // namespace engine
