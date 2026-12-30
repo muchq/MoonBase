@@ -769,7 +769,7 @@ TEST_F(EngineTest, SaysWhatWasPlayedJustBeforeItStoppedOrStartedAgain) {
   EXPECT_EQ(heard[1].getChannelPressureValue(), 50);
 }
 
-TEST_F(EngineTest, SaysNothingOfAKeyFromBeforeItWentElsewhereOrOnATrackThatHasGone) {
+TEST_F(EngineTest, SaysNothingOfAKeyFromBeforeItWentElsewhere) {
   engine->Set(1, plugin, {});
   ASSERT_TRUE(Playing(1));
   int heard = 0;
@@ -779,10 +779,23 @@ TEST_F(EngineTest, SaysNothingOfAKeyFromBeforeItWentElsewhereOrOnATrackThatHasGo
   Press(1);
   engine->PlaySong(100 * kTicksPerBeat);  // Before the engine has played on.
   EXPECT_FALSE(Until([&] { return heard > 0; }, 1));
+}
+
+TEST_F(EngineTest, SaysWhatWasPlayedOnAPluginJustBeforeItWent) {
+  engine->Set(1, plugin, {});
+  ASSERT_TRUE(Playing(1));
+  std::vector<bool> heard;  // Whether each is a key that goes down.
+  engine->on_played = [&](const auto& each) { heard.push_back(each.message.isNoteOn()); };
+  size_t before = 0;
+  engine->on_cut = [&](int) { before = heard.size(); };
+  engine->PlaySong(0);
+  ASSERT_TRUE(Until([&] { return engine->position() > 0; }));
   Press(1);
-  std::this_thread::sleep_for(std::chrono::milliseconds(300));
-  engine->Remove(1);
-  EXPECT_FALSE(Until([&] { return heard > 0; }, 1));
+  engine->Play(1, juce::MidiMessage::noteOff(1, kNote));
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));  // As the app does something else.
+  engine->Set(1, plugin, {});
+  EXPECT_EQ(heard, (std::vector<bool>{true, false}));
+  EXPECT_EQ(before, 2u);
 }
 
 // Nothing says that those are let go of.

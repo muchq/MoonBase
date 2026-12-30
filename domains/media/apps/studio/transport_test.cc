@@ -364,6 +364,19 @@ TEST_F(TransportTest, AKeyHeldAsTheInstrumentGoesEndsThere) {
   EXPECT_TRUE(transport.recording());
 }
 
+TEST_F(TransportTest, ANotePlayedJustBeforeTheInstrumentGoesIsKept) {
+  transport.SetCountsIn(false);
+  transport.Record();
+  ASSERT_TRUE(Passes(0));
+  Press(), LetGo();
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  const auto plugin = session.engine().tracks().at(1).plugin;
+  session.engine().Set(1, plugin, {});
+  transport.Tick();
+  ASSERT_EQ(Notes().size(), 1u);
+  EXPECT_LT(Notes()[0].length, kBeat / 4);
+}
+
 // As when the engine can't go on.
 TEST_F(TransportTest, RecordingEndsIfTheSongStopsByItself) {
   transport.SetCountsIn(false);
