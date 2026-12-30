@@ -6,7 +6,6 @@
 
 #include <csignal>
 #include <cstdlib>
-#include <filesystem>
 #include <string>
 #include <thread>
 
@@ -68,7 +67,7 @@ TEST_F(BoardTest, KnowsEveryWayToCrash) {
 std::string Here() {
   Dl_info here;
   EXPECT_NE(dladdr(reinterpret_cast<void*>(&Here), &here), 0);
-  return std::filesystem::absolute(here.dli_fname);
+  return here.dli_fname;
 }
 
 TEST_F(BoardTest, BlamesTheOneWhoseCodeItWasOutsideAnyCall) {
