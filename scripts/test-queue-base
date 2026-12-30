@@ -1,0 +1,59 @@
+#!/bin/bash
+# In the merge queue, each entry must be compared with the one ahead of it.
+# Against origin/main it rebuilds and retests everything ahead of it too.
+set -euo pipefail
+
+WORKFLOWS=$(cd "$(dirname "$0")/../.github/workflows" && pwd)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+check_workflows() { # check_workflows <dir>
+  local workflow failed=0
+  while IFS= read -r workflow; do
+    if grep -n 'origin/main' "$workflow" | grep -v 'merge_group\.base_sha'; then
+      echo "$workflow: compare with \$BASE_REVISION, not origin/main"
+      failed=1
+    fi
+    # Unset, it makes the checks find no changes and pass.
+    if grep -q 'BASE_REVISION"' "$workflow" \
+      && ! grep -qE '^ *BASE_REVISION:.*merge_group\.base_sha' "$workflow"; then
+      echo "$workflow: uses \$BASE_REVISION without setting it to merge_group.base_sha"
+      failed=1
+    fi
+    if grep -nE 'echo .*\$\(\./scripts/' "$workflow"; then
+      echo "$workflow: assign the script's output first, as echo hides its failure"
+      failed=1
+    fi
+  done < <(grep -lE '^  merge_group:|^on:.*merge_group' "$1"/*.yml)
+
+  # Only labels use it, and in the queue it would wait for images of a base that
+  # has not landed.
+  if ! grep -A1 'name: Impacted services' "$1/branch.yml" \
+    | grep -q "github.event_name == 'pull_request'"; then
+    echo "$1/branch.yml: compute impacted services for pull requests only"
+    failed=1
+  fi
+  return "$failed"
+}
+
+FAILURES=0
+if ! check_workflows "$WORKFLOWS"; then FAILURES=1; fi
+
+refuses() { # refuses <what> <message> <sed>: branch.yml, changed so, is refused for that
+  local output
+  cp "$WORKFLOWS"/*.yml "$WORK"
+  sed "$3" "$WORKFLOWS/branch.yml" > "$WORK/branch.yml"
+  if ! output=$(check_workflows "$WORK") && grep -q "$2" <<<"$output"; then
+    echo "  ok    refuses $1"
+  else
+    echo "  FAIL  refuses $1"
+    FAILURES=1
+  fi
+}
+refuses "a comparison with main" "not origin/main" 's|diff-build "$BASE_REVISION"|diff-build origin/main|'
+refuses "a base that is not set" "without setting it" '/^  BASE_REVISION:/d'
+refuses "a base that is commented out" "without setting it" 's/^  BASE_REVISION:/  # &/'
+refuses "a hidden failure" "echo hides" 's|changed=$(./scripts/sanitize-needed|echo "&|'
+refuses "impacted services in the queue" "pull requests only" "s/ && github.event_name == 'pull_request'//"
+
+exit "$FAILURES"

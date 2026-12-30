@@ -23,6 +23,10 @@ defaults:
 env:
   DO_NOT_TRACK: "1"
   HOMEBREW_NO_ANALYTICS: "1"
+  # The commit just ahead in the merge queue, so an entry tests only itself.
+  # Needs the queue's "Require all queue entries to pass required checks", or
+  # one that fails can land with the next.
+  BASE_REVISION: ${{ github.event.merge_group.base_sha || 'origin/main' }}
 
 jobs:
   # On macos-26 (Xcode 26.6, iOS 26.5) until actions/runner-images#15553 is
@@ -40,9 +44,9 @@ jobs:
       - name: Check for iOS changes
         id: filter
         run: |
-          wordchains=$(./scripts/ios-ui-needed origin/main wordchains)
-          podcasts=$(./scripts/ios-ui-needed origin/main podcasts)
-          if git diff --name-only --no-renames origin/main...HEAD -- \
+          wordchains=$(./scripts/ios-ui-needed "$BASE_REVISION" wordchains)
+          podcasts=$(./scripts/ios-ui-needed "$BASE_REVISION" podcasts)
+          if git diff --name-only --no-renames "$BASE_REVISION"...HEAD -- \
             .github/workflows/ios.yml scripts/warm-xcode scripts/test-warm-xcode \
             | grep -q .; then
             infra=true
