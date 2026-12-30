@@ -71,6 +71,7 @@ TEST_F(ProjectTest, SavesTheSameTextForTheSameProject) {
 TEST_F(ProjectTest, SaysNothingOfWhereAPluginIs) {
   const Project song{{{"Lead", Describe(Installed("Moono", 5, "/home/me/Moono.vst3"))}}};
   EXPECT_EQ(song.tracks[0].instrument->name, "Moono");
+  EXPECT_EQ(song.tracks[0].instrument->manufacturer, "MuchQ");
   ASSERT_TRUE(Save(song, folder).wasOk());
   EXPECT_FALSE(saved.loadFileAsString().contains("/home"));
 }
@@ -92,6 +93,21 @@ TEST_F(ProjectTest, FindsOnlyTheSameFormat) {
   installed.addType(unit);
   EXPECT_FALSE(Find(Describe(Installed("Moono", 5)), installed).has_value());
   EXPECT_TRUE(Find(Describe(unit), installed).has_value());
+}
+
+// JUCE's IDs are short hashes, so two plug-ins can have the same one.
+TEST_F(ProjectTest, TellsApartTwoPluginsWithOneId) {
+  auto stranger = Installed("Stranger", 5, "/a/Stranger.vst3");
+  stranger.manufacturerName = "Someone";
+  juce::KnownPluginList installed;
+  installed.addType(stranger);
+  EXPECT_FALSE(Find(Describe(Installed("Moono", 5)), installed).has_value());
+
+  installed.addType(Installed("Squish", 5, "/a/Squish.vst3"));
+  installed.addType(Installed("Moono", 5, "/a/Moono.vst3"));
+  const auto found = Find(Describe(Installed("Moono", 5)), installed);
+  ASSERT_TRUE(found.has_value());
+  EXPECT_EQ(found->name, "Moono");
 }
 
 TEST_F(ProjectTest, NamesEachMissingPluginOnce) {
@@ -117,6 +133,8 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
         good.dropLastCharacters(good.length() / 2), without("\"version\": 1", "\"version\": \"1\""),
         without("\"tracks\"", "\"trucks\""), without("\"Lead\"", "7"),
         without("\"format\"", "\"farmat\""), without("\"id\": \"", "\"id\": \"x"),
+        without("\"id\": \"fffffffb\"", "\"id\": \"\""),
+        without("\"instrument\": {", "\"instrument\": 7, \"was\": {"),
         without("\"settings\": \"", "\"settings\": \"*")}) {
     Write(text);
     if (text.isEmpty()) EXPECT_TRUE(saved.create().wasOk());
@@ -138,7 +156,8 @@ TEST_F(ProjectTest, RefusesOneFromANewerVersion) {
 
 TEST_F(ProjectTest, SaysWhenThereIsNoProject) {
   Project opened;
-  EXPECT_TRUE(Open(folder, opened).getErrorMessage().contains(folder.getFullPathName()));
+  EXPECT_EQ(Open(folder, opened).getErrorMessage(),
+            "There is no project in " + folder.getFullPathName());
 }
 
 TEST_F(ProjectTest, AnAutosaveLeavesTheProjectAlone) {
@@ -179,6 +198,19 @@ TEST_F(ProjectTest, AFullDiskLosesNothing) {
   EXPECT_EQ(opened, Full("Saved"));
   ASSERT_TRUE(OpenAutosave(folder, opened).wasOk());
   EXPECT_EQ(opened, Full("Later"));
+}
+
+TEST_F(ProjectTest, SaysWhenItCannotReplaceTheLastOne) {
+  ASSERT_TRUE(saved.getChildFile("a folder in the way").createDirectory().wasOk());
+  EXPECT_TRUE(Save(Full(), folder).failed());
+  Project opened;
+  ASSERT_TRUE(OpenAutosave(folder, opened).wasOk());
+  EXPECT_EQ(opened, Full());
+}
+
+TEST_F(ProjectTest, SaysWhenItCannotReplaceTheLastAutosave) {
+  ASSERT_TRUE(folder.getChildFile("autosave.json/in the way").createDirectory().wasOk());
+  EXPECT_TRUE(Autosave(Full(), folder).failed());
 }
 
 TEST_F(ProjectTest, SaysWhenItCannotSave) {

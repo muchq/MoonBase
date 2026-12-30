@@ -18,7 +18,7 @@ It also plays every plug-in here in a host on each pull request, not only at rel
 
 ## Decisions
 
-The purpose, the engine and surviving a crash are settled. The rest are proposals.
+The purpose, the engine, surviving a crash and the project format are settled. The rest are proposals.
 
 | Question | Proposal | Why |
 |---|---|---|
@@ -71,16 +71,17 @@ Each is useful alone. Phase 1 is four PRs, and the rest get an issue each when t
 - **1c. Play it.** The engine in its own process, started again when it dies. Audio out, and MIDI
   from every keyboard, plugged in at any time. #2067 needs the last two for the standalone synths.
 - **1d. A window.** Pick a plug-in, open its editor, save and open. Autosave as the song changes,
-  and offer what it kept. A way to try a plug-in that was skipped again, after an update. Needs
-  [rules_juce#28](https://github.com/muchq/rules_juce/issues/28) for the app itself. The app can run
-  itself as the scanner and the engine, which saves shipping three programs.
+  and offer what it kept, or turn it down. A place for a song that was never saved, so it has an
+  autosave too. Needs [rules_juce#28](https://github.com/muchq/rules_juce/issues/28) for the app
+  itself. The app can run itself as the scanner and the engine, which saves shipping three programs.
 
 **2. Sequence.** MIDI tracks, recorded or drawn, on a timeline with a piano roll. Tempo, time
 signature, loop, metronome, quantize and undo. Offline render of the song, a selection or each
 track. The first version that can make a song.
 
 **3. Mix.** Effects, sends, returns, groups, meters, automation and delay compensation. Audio Units on
-macOS, if anyone needs one by then.
+macOS, if anyone needs one by then. JUCE's ID for one is weaker than for a VST3, so the project saves
+its three codes as well.
 
 **Then stop and make a song with it.** What got in the way decides whether 4 and 5 are next, or
 something not listed here.

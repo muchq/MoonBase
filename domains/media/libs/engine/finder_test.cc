@@ -38,24 +38,34 @@ class FinderTest : public ::testing::Test {
   juce::File InstallExample(const juce::String& name = "Example") {
     const auto bundle = plugins_.getChildFile(name + ".vst3");
     EXPECT_TRUE(Runfile("EXAMPLE").copyDirectoryTo(bundle));
-    const auto binary = bundle.getChildFile("Contents/x86_64-linux/Example.so");
-    EXPECT_TRUE(binary.moveFileTo(binary.getSiblingFile(name + ".so")));
+    EXPECT_TRUE(bundle.getChildFile("Contents/x86_64-linux/Example.so").moveFileTo(Binary(bundle)));
     return bundle;
   }
-  juce::File InstallCrashes() {
-    const auto bundle = plugins_.getChildFile("Crashes.vst3");
-    const auto binary = bundle.getChildFile("Contents/x86_64-linux/Crashes.so");
-    EXPECT_TRUE(binary.getParentDirectory().createDirectory().wasOk());
-    EXPECT_TRUE(Runfile("CRASHES").copyFileTo(binary));
+  juce::File InstallCrashes(const juce::String& name = "Crashes") {
+    const auto bundle = plugins_.getChildFile(name + ".vst3");
+    EXPECT_TRUE(Binary(bundle).getParentDirectory().createDirectory().wasOk());
+    EXPECT_TRUE(Runfile("CRASHES").copyFileTo(Binary(bundle)));
     return bundle;
+  }
+  static juce::File Binary(const juce::File& bundle) {
+    return bundle.getChildFile("Contents/x86_64-linux")
+        .getChildFile(bundle.getFileNameWithoutExtension() + ".so");
+  }
+  // Without touching the bundle's folder, as copying a new one over it doesn't.
+  static void Update(const juce::File& bundle, const juce::File& binary) {
+    const auto before = bundle.getLastModificationTime();
+    EXPECT_TRUE(binary.copyFileTo(Binary(bundle)));
+    EXPECT_TRUE(Binary(bundle).setLastModificationTime(before + juce::RelativeTime::hours(1)));
+    EXPECT_EQ(bundle.getLastModificationTime(), before);
   }
 
   // What an app does each time it opens. Returns the plug-ins it opened.
-  int Find() {
+  int Find(const juce::String& within = "") {
     int opened = 0;
     list = std::make_unique<juce::KnownPluginList>();
     list->setCustomScanner(std::make_unique<Counting>(opened));
-    FindPlugins(*list, format, juce::FileSearchPath(plugins_.getFullPathName()), remembered);
+    FindPlugins(*list, format,
+                juce::FileSearchPath(plugins_.getChildFile(within).getFullPathName()), remembered);
     list->setCustomScanner(nullptr);
     return opened;
   }
@@ -91,6 +101,50 @@ TEST_F(FinderTest, OpensOnlyTheNewOne) {
   EXPECT_EQ(list->getNumTypes(), 2);
 }
 
+TEST_F(FinderTest, FindsOnesInAFolderOfTheirOwn) {
+  InstallExample("MuchQ/Example");
+  EXPECT_EQ(Find(), 1);
+  EXPECT_EQ(list->getNumTypes(), 1);
+}
+
+TEST_F(FinderTest, OpensOneUpdatedInPlace) {
+  const auto example = InstallExample();
+  Find();
+  Update(example, Runfile("EXAMPLE").getChildFile("Contents/x86_64-linux/Example.so"));
+  EXPECT_EQ(Find(), 1);
+  EXPECT_EQ(Find(), 0);
+  EXPECT_EQ(list->getNumTypes(), 1);
+}
+
+TEST_F(FinderTest, DropsOneThatAnUpdateBroke) {
+  const auto example = InstallExample();
+  Find();
+  Update(example, Runfile("CRASHES"));
+  EXPECT_EQ(Find(), 1);
+  EXPECT_EQ(list->getNumTypes(), 0);
+  EXPECT_EQ(Find(), 0);
+}
+
+// Or a song could open with a different one each time.
+TEST_F(FinderTest, KeepsTwoCopiesInTheSameOrder) {
+  InstallExample("One");
+  InstallExample("Two");
+  Find();
+  ASSERT_EQ(list->getNumTypes(), 2);
+  const auto first = list->getTypes()[0].fileOrIdentifier;
+  Find();
+  EXPECT_EQ(list->getTypes()[0].fileOrIdentifier, first);
+}
+
+TEST_F(FinderTest, ForgetsAFolderItIsNoLongerGiven) {
+  InstallExample("Old/Example");
+  InstallExample("New/Example");
+  Find("Old");
+  EXPECT_EQ(Find("New"), 1);
+  ASSERT_EQ(list->getNumTypes(), 1);
+  EXPECT_TRUE(list->getTypes()[0].fileOrIdentifier.contains("/New/"));
+}
+
 TEST_F(FinderTest, OpensOneThatChanged) {
   const auto example = InstallExample();
   Find();
@@ -113,6 +167,24 @@ TEST_F(FinderTest, DoesNotOpenOneThatCrashedAgain) {
   EXPECT_EQ(Find(), 1);
   EXPECT_EQ(Find(), 0);
   EXPECT_EQ(list->getBlacklistedFiles().joinIntoString(" "), crashes.getFullPathName());
+}
+
+TEST_F(FinderTest, TriesACrashedOneAgainOnceItIsUpdated) {
+  const auto plugin = InstallCrashes("Example");
+  Find();
+  Update(plugin, Runfile("EXAMPLE").getChildFile("Contents/x86_64-linux/Example.so"));
+  EXPECT_EQ(Find(), 1);
+  EXPECT_EQ(list->getNumTypes(), 1);
+  EXPECT_TRUE(list->getBlacklistedFiles().isEmpty());
+}
+
+TEST_F(FinderTest, ForgetsEveryCrashedOneThatIsGone) {
+  const auto one = InstallCrashes("One"), two = InstallCrashes("Two");
+  EXPECT_EQ(Find(), 2);
+  EXPECT_TRUE(one.deleteRecursively());
+  EXPECT_TRUE(two.deleteRecursively());
+  Find();
+  EXPECT_TRUE(list->getBlacklistedFiles().isEmpty());
 }
 
 TEST_F(FinderTest, TriesAReinstalledOneAgain) {

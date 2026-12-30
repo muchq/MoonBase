@@ -97,7 +97,7 @@ TEST_F(ReopenTest, AMissingPluginGetsItsSoundBackWhenItReturns) {
   EXPECT_EQ(actual, expected);
 }
 
-// Saved on Linux by the first version. Never save it again: projects like it are out there.
+// Saved on Linux by the first version. Never save it again: it stands for all of theirs.
 TEST_F(ReopenTest, TheFirstVersionStillOpens) {
   Project song;
   const auto result = Open(Runfile("FIRST").getParentDirectory(), song);

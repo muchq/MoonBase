@@ -90,10 +90,14 @@ Plugin Describe(const juce::PluginDescription& plugin) {
 
 std::optional<juce::PluginDescription> Find(const Plugin& plugin,
                                             const juce::KnownPluginList& installed) {
-  for (const auto& candidate : installed.getTypes())
-    if (candidate.pluginFormatName == plugin.format && candidate.uniqueId == plugin.id)
-      return candidate;
-  return std::nullopt;
+  // JUCE's ID is a short hash, so another plug-in can have it too.
+  std::optional<juce::PluginDescription> renamed;
+  for (const auto& candidate : installed.getTypes()) {
+    if (candidate.pluginFormatName != plugin.format || candidate.uniqueId != plugin.id) continue;
+    if (candidate.name == plugin.name) return candidate;
+    if (!renamed && candidate.manufacturerName == plugin.manufacturer) renamed = candidate;
+  }
+  return renamed;
 }
 
 juce::StringArray Missing(const Project& project, const juce::KnownPluginList& installed) {
