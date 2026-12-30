@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 
 #include "domains/media/apps/magpie/chances.h"
 #include "domains/media/apps/magpie/deck.h"
@@ -20,15 +21,22 @@ class Processor final : public audio::Instrument {
 
   double getTailLengthSeconds() const override {
     const Patch patch = reader_.Slowest();
-    return static_cast<double>(patch.envelope.release_s) + Effects::Tail(patch.effects);
+    return static_cast<double>(patch.envelope.release_s) +
+           Effects::Tail(patch.effects, echo_behind_s_);
   }
   juce::AudioProcessorEditor* createEditor() override {
     return CreateEditor(state(), presets(), deck_).release();
   }
 
  private:
-  void Prepare(float sample_rate) override { synth_.Prepare(sample_rate); }
-  void Silence() override { synth_.Silence(); }
+  void Prepare(float sample_rate) override {
+    synth_.Prepare(sample_rate);
+    echo_behind_s_ = 0.0f;
+  }
+  void Silence() override {
+    synth_.Silence();
+    echo_behind_s_ = 0.0f;
+  }
   void StartBlock() override {
     patch_ = reader_.Read(song());
     synth_.Use(deck_.Take());
@@ -46,6 +54,7 @@ class Processor final : public audio::Instrument {
   void RenderStereo(float* left, float* right, int samples) override {
     synth_.Render(patch_, left, right, samples);
     deck_.place.store(synth_.place(), std::memory_order_relaxed);
+    echo_behind_s_ = synth_.echo_behind_s();
   }
   void NoteOn(int note, float velocity) override { synth_.NoteOn(note, velocity); }
   void NoteOff(int note) override { synth_.NoteOff(note); }
@@ -57,6 +66,7 @@ class Processor final : public audio::Instrument {
   Patch patch_;  // For the block being played.
   Deck deck_{presets()};
   Synth synth_;
+  std::atomic<float> echo_behind_s_{0.0f};  // As of the last block, for any thread.
 };
 
 }  // namespace

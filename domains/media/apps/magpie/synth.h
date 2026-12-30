@@ -123,6 +123,8 @@ class Synth {
 
   // Where the last note struck is in the recording, 0..1, or below 0 once it is over.
   float place() const;
+  // How long ago the echo now came in: see Effects.
+  float echo_behind_s() const { return effects_.behind_s(); }
 
  private:
   Frame Mix(const Patch& patch);

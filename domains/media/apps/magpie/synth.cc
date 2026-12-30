@@ -240,7 +240,8 @@ void Synth::Render(const Patch& patch, float* left, float* right, int samples) {
       l[i] = Contain(l[i]);
       r[i] = Contain(r[i]);
     }
-    if (since_ > effects_.TailNow(patch.effects) * static_cast<double>(sample_rate_)) {
+    if (since_ >
+        Effects::Tail(patch.effects, effects_.behind_s()) * static_cast<double>(sample_rate_)) {
       effects_.Reset();
       ringing_ = false;
     }

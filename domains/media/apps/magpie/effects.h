@@ -17,10 +17,10 @@ class Effects {
  public:
   static constexpr int kMost = 64;  // Samples at a time.
 
-  // How long after a sound its effects are 80 dB down.
-  static double Tail(const EffectSettings& settings);
-  // The same, when the echo may still be on its way from another time.
-  double TailNow(const EffectSettings& settings) const;
+  // How long after a sound its effects are 80 dB down, when the echo now comes from `behind_s` ago.
+  static double Tail(const EffectSettings& settings, float behind_s = 0.0f);
+  // That long ago, which is still on its way to a new time after a change. 0 with nothing in it.
+  float behind_s() const { return fresh_ ? 0.0f : echo_.behind_s(); }
 
   // Only this allocates.
   void Prepare(float sample_rate);

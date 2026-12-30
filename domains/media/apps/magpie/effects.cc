@@ -16,20 +16,14 @@ audio::ReverbSettings ReverbOf(const EffectSettings& settings) {
   return {.size_m = settings.reverb_size_m, .decay_s = settings.reverb_decay_s, .mix = 1.0f};
 }
 
-double TailOf(const EffectSettings& settings, double echo) {
-  // Long enough for a level that has just been turned down to get there.
-  return 2.0 * kSmoothing + (settings.echo > 0.0f ? echo : 0.0) +
-         (settings.reverb > 0.0f ? audio::Reverb::Tail(ReverbOf(settings)) : 0.0);
-}
-
 }  // namespace
 
-double Effects::Tail(const EffectSettings& settings) {
-  return TailOf(settings, audio::Delay::Tail(EchoOf(settings)));
-}
-
-double Effects::TailNow(const EffectSettings& settings) const {
-  return TailOf(settings, audio::Delay::TailAfterAChange(EchoOf(settings), echo_.behind_s()));
+double Effects::Tail(const EffectSettings& settings, float behind_s) {
+  const double echo =
+      settings.echo > 0.0f ? audio::Delay::TailAfterAChange(EchoOf(settings), behind_s) : 0.0;
+  const double reverb = settings.reverb > 0.0f ? audio::Reverb::Tail(ReverbOf(settings)) : 0.0;
+  // Long enough for a level that has just been turned down to get there.
+  return 2.0 * kSmoothing + echo + reverb;
 }
 
 void Effects::Prepare(float sample_rate) {

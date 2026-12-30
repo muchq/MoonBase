@@ -107,6 +107,26 @@ TEST_F(ProcessorTest, WithSyncTheTailHasRoomForAnyTempo) {
   EXPECT_GT(plugin->getTailLengthSeconds(), std::max(free, double{audio::Delay::kLongest}));
 }
 
+// Or an export would cut it off.
+TEST_F(ProcessorTest, AShorterEchoTimeLeavesTheHostRoomForTheEchoOnItsWay) {
+  const auto set = [&](const char* id, float value) {
+    auto& parameter = dynamic_cast<juce::RangedAudioParameter&>(Parameter(id));
+    parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
+  };
+  set("echo", 1.0f);
+  set("echo_time", 2.0f);
+  set("echo_feedback", 0.0f);
+  set("release", 0.005f);
+  Render(kRate / 10, At(0, Note()));
+  Render(kRate / 10, At(0, juce::MidiMessage::noteOff(1, 60)));
+  set("echo_time", 0.01f);
+  const auto tail = static_cast<int>(plugin->getTailLengthSeconds() * kRate);
+  const auto out = Render(tail + 3 * kRate);
+  EXPECT_GT(out.getMagnitude(0, tail), 0.1f);
+  EXPECT_LT(out.getMagnitude(tail, 3 * kRate), 1e-3f);
+  EXPECT_LT(plugin->getTailLengthSeconds(), 0.1) << "Once it is out, the tail is short again";
+}
+
 TEST_F(ProcessorTest, AQuietRecordingPlaysAsLoudAsAnother) {
   auto quiet = Sine(700.0f);
   for (float& sample : quiet) sample /= 30.0f;
