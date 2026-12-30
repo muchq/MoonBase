@@ -4,8 +4,10 @@
 #include <juce_core/juce_core.h>
 
 #include <cstdint>
+#include <vector>
 
 #include "domains/media/libs/engine/devices.h"
+#include "domains/media/libs/engine/timeline.h"
 
 namespace engine {
 
@@ -23,6 +25,10 @@ enum class Kind : std::uint8_t {
   kChoose,  // What to play through and from. The first of all.
   kShow,    // Its window.
   kFetch,   // Every plug-in's latest settings, then kFetched.
+  kNotes,   // All that it plays of the song.
+  kTimeline,
+  kPlaySong,  // From where, in ticks.
+  kStopSong,
   // To the app:
   kPlaying,
   kFailed,    // Why.
@@ -116,6 +122,69 @@ inline Devices ReadDevices(const juce::MemoryBlock& written) {
     input.open = in.readInt();
   }
   return devices;
+}
+
+inline juce::MemoryBlock Write(const std::vector<Note>& notes) {
+  juce::MemoryOutputStream out;
+  for (const auto& note : notes) {
+    out.writeInt64(note.start);
+    out.writeInt64(note.length);
+    out.writeByte(static_cast<char>(note.key));
+    out.writeByte(static_cast<char>(note.velocity));
+  }
+  return out.getMemoryBlock();
+}
+
+inline std::vector<Note> ReadNotes(const juce::MemoryBlock& written) {
+  juce::MemoryInputStream in(written, false);
+  std::vector<Note> notes;
+  while (!in.isExhausted()) {
+    auto& note = notes.emplace_back();
+    note.start = in.readInt64();
+    note.length = in.readInt64();
+    note.key = static_cast<std::uint8_t>(in.readByte());
+    note.velocity = static_cast<std::uint8_t>(in.readByte());
+  }
+  return notes;
+}
+
+inline juce::MemoryBlock Write(const Timeline& timeline) {
+  juce::MemoryOutputStream out;
+  const auto loop = timeline.loop.value_or(Loop());
+  out.writeBool(timeline.loop.has_value());
+  out.writeInt64(loop.start);
+  out.writeInt64(loop.end);
+  for (const auto& tempo : timeline.tempo) {
+    out.writeInt64(tempo.at);
+    out.writeDouble(tempo.bpm);
+  }
+  return out.getMemoryBlock();
+}
+
+inline Timeline ReadTimeline(const juce::MemoryBlock& written) {
+  juce::MemoryInputStream in(written, false);
+  Timeline timeline;
+  const bool loops = in.readBool();
+  Loop loop;
+  loop.start = in.readInt64();
+  loop.end = in.readInt64();
+  if (loops) timeline.loop = loop;
+  while (!in.isExhausted()) {
+    auto& tempo = timeline.tempo.emplace_back();
+    tempo.at = in.readInt64();
+    tempo.bpm = in.readDouble();
+  }
+  return timeline;
+}
+
+inline juce::MemoryBlock Write(double ticks) {
+  juce::MemoryOutputStream out;
+  out.writeDouble(ticks);
+  return out.getMemoryBlock();
+}
+
+inline double ReadTicks(const juce::MemoryBlock& written) {
+  return juce::MemoryInputStream(written, false).readDouble();
 }
 
 }  // namespace engine

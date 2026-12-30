@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "domains/media/libs/engine/devices.h"
+#include "domains/media/libs/engine/timeline.h"
 
 namespace engine {
 
@@ -62,6 +63,16 @@ class Engine final : private juce::Timer {
   // A note, or anything else of up to three bytes.
   void Play(int track, const juce::MidiMessage& message);
 
+  // What a track plays of the song, whichever plug-in it has. There need be none on it yet.
+  void SetNotes(int track, std::vector<Note> notes);
+  void SetTimeline(const Timeline& timeline);
+  // From here on, in ticks. If a plug-in crashes it goes on from there once the rest have loaded.
+  void PlaySong(double from);
+  void StopSong();
+  bool playing() const { return playing_; }
+  // How far the song is, or where it stopped. For the screen: it is up to kTickMs old.
+  double position() const { return position_; }
+
   // Plays this track from the keyboards, and no other. There need be nothing on it yet.
   void Listen(int track);
 
@@ -93,6 +104,8 @@ class Engine final : private juce::Timer {
   void Load(int track);
   void Unload(int track);
   void SendChoice();
+  void SendNotes(int track);
+  void SendTimeline();
   void SendListening();
   // Or the end, if it is of a plug-in that has gone.
   std::map<int, Track>::iterator TrackOf(int plugin);
@@ -111,6 +124,12 @@ class Engine final : private juce::Timer {
   std::map<int, int> numbers_;
   int last_number_ = 0;
   std::unique_ptr<Process> process_;
+  std::map<int, std::vector<Note>> notes_;
+  Timeline timeline_;
+  bool playing_ = false;
+  bool resuming_ = false;  // Once all have loaded.
+  double position_ = 0.0;
+  int told_ = 0;         // How often this process was, to play or stop.
   int played_ = 0;       // For how long, once all had loaded, in ticks.
   int unexplained_ = 0;  // Deaths in a row that no plug-in is to blame for.
   bool changed_ = false;
