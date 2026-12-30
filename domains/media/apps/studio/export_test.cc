@@ -163,7 +163,39 @@ TEST_F(ExportTest, WritesEachTrackThatHasNotes) {
   EXPECT_EQ(At(three, 0), 0.0f);
   EXPECT_NEAR(At(three, kBeatSamples), 0.25f, 1e-4f);
   EXPECT_EQ(one.getNumSamples(), three.getNumSamples());
+  EXPECT_GT(one.getNumSamples(), 4 * kBeatSamples);
   EXPECT_EQ(dialogs.folder.getNumberOfChildFiles(juce::File::findFilesAndDirectories), 2);
+}
+
+TEST_F(ExportTest, NamesTracksSoThatTheyStayInOrder) {
+  Write(0);
+  for (int i = 1; i < 10; ++i) AddBareTrack("Bare");
+  ASSERT_TRUE(Until([&] {
+    return session->engine().tracks().begin()->second.state == engine::Engine::State::kPlaying;
+  }));
+  session->Edit("naming", [](auto& song) { song.tracks[0].instrument->name = "A/B"; });
+  ASSERT_TRUE(Until([&] {
+    return session->song().tracks[0].instrument->name == "A/B" &&
+           session->engine().tracks().begin()->second.state == engine::Engine::State::kPlaying;
+  }));
+  const auto order = Place(*session, Part::kEachTrack, home);
+  ASSERT_EQ(order.job.outputs.size(), 1u);
+  EXPECT_EQ(order.job.outputs[0].file.getFullPathName(),
+            home.getChildFile("01 AB.wav").getFullPathName());
+}
+
+TEST_F(ExportTest, HasTheTempoOfTheSong) {
+  session->Edit("slowing", [](auto& song) {
+    song.tempo = {{0, 60}};
+    song.meters = {{0, 3, 4}};
+  });
+  Write(kBeat);
+  ASSERT_TRUE(Playing());
+  Export(Part::kSong);
+  const auto audio = Read(wav);
+  EXPECT_EQ(At(audio, 2 * kBeatSamples - kBlock), 0.0f);
+  EXPECT_NEAR(At(audio, 2 * kBeatSamples), 0.25f, 1e-4f);
+  EXPECT_EQ(Place(*session, Part::kSong, wav).job.timeline.meters, session->song().meters);
 }
 
 TEST_F(ExportTest, HasTheRateOfTheOutput) {
@@ -202,12 +234,18 @@ TEST_F(ExportTest, AsksBeforeItReplacesAnything) {
   Export(Part::kSong);
   EXPECT_NEAR(At(Read(wav), 0), 0.25f, 1e-4f);
 
+  dialogs.folder = home.getChildFile("Song");
+  dialogs.answers = {"Cancel"};
+  files->Export(Part::kSong);
+  EXPECT_EQ(dialogs.asked[2], "There is already a Song.wav. Replace it?");
+
   const auto folder = home.getChildFile("Tracks");
   ASSERT_TRUE(folder.getChildFile("Notes.txt").create().wasOk());
   dialogs.folder = folder;
   dialogs.answers = {"Replace"};
   Export(Part::kEachTrack);
-  EXPECT_EQ(dialogs.asked[2], "There is already a Tracks. Replace the tracks in it?");
+  EXPECT_EQ(dialogs.asked[3],
+            "There is already a Tracks. Replace the tracks in it? Any other files there stay.");
   EXPECT_TRUE(folder.getChildFile("1 Faulty.wav").existsAsFile());
   EXPECT_TRUE(folder.getChildFile("Notes.txt").existsAsFile());
 }
@@ -244,9 +282,32 @@ TEST_F(ExportTest, SaysWhenNothingPlays) {
     files->Export(part);
     ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
     EXPECT_EQ(dialogs.asked[0],
-              "None of the instruments is playing, so there is nothing to export.");
+              "There is nothing to export, as the instrument isn't playing: Track 1.");
   }
   EXPECT_FALSE(wav.exists());
+}
+
+TEST_F(ExportTest, SaysWhenAnInstrumentIsStillLoading) {
+  Write(0);
+  dialogs.answers = {"OK"};
+  files->Export(Part::kSong);
+  ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
+  EXPECT_EQ(dialogs.asked[0], "Still loading: Track 1. Export again in a moment.");
+  ASSERT_TRUE(Playing());
+  Export(Part::kSong);
+  EXPECT_TRUE(wav.exists());
+}
+
+// One that is there already would open, and the tracks would go inside it.
+TEST_F(ExportTest, SuggestsAFolderThatIsNotThere) {
+  Write(0);
+  ASSERT_TRUE(Playing());
+  dialogs.folder = home.getChildFile("Untitled tracks");
+  Export(Part::kEachTrack);
+  EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled tracks");
+  dialogs.folder = juce::File();
+  files->Export(Part::kEachTrack);
+  EXPECT_EQ(dialogs.suggested, home.getChildFile("Untitled tracks(2)"));
 }
 
 TEST_F(ExportTest, TheNextGoesWhereTheLastOneDid) {

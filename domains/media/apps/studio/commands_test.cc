@@ -25,6 +25,14 @@ class CommandsTest : public ::testing::Test {
     return texts.joinIntoString(", ");
   }
 
+  void Choose(const juce::String& name, const juce::String& text) {
+    const int index = commands.getMenuBarNames().indexOf(name);
+    const auto menu = commands.getMenuForIndex(index, name);
+    for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
+      if (each.getItem().text == text)
+        each.getItem().commandManager->invokeDirectly(each.getItem().itemID, false);
+  }
+
   const juce::ScopedJuceInitialiser_GUI juce_;
   const juce::File home = juce::File(::testing::TempDir()).getChildFile("home");
   const juce::File song = home.getChildFile("Song.mqstudio");
@@ -75,6 +83,8 @@ TEST_F(CommandsTest, ExportsWhatThereIs) {
   EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled.wav");
   Press('e', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
   EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled loop.wav");
+  Choose("File", "Export each track...");
+  EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled tracks");
 }
 
 TEST_F(CommandsTest, PlaysAndRecords) {

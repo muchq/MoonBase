@@ -34,12 +34,27 @@ void ScreenDialogs::ChooseToSave(const juce::String& title, const juce::File& su
          std::move(answer));
 }
 
+namespace {
+
+class Progress final : public juce::AlertWindow {
+ public:
+  explicit Progress(const juce::String& what)
+      : AlertWindow("MuchQ Studio", what, juce::MessageBoxIconType::NoIcon) {}
+
+  // Return presses its only button otherwise.
+  bool keyPressed(const juce::KeyPress& key) override {
+    return key == juce::KeyPress::returnKey || AlertWindow::keyPressed(key);
+  }
+};
+
+}  // namespace
+
 void ScreenDialogs::ShowProgress(const juce::String& what, double& progress,
                                  std::function<void()> cancel) {
-  progress_ =
-      std::make_unique<juce::AlertWindow>("MuchQ Studio", what, juce::MessageBoxIconType::NoIcon);
+  progress_ = std::make_unique<Progress>(what);
   progress_->addProgressBarComponent(progress);
   progress_->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+  progress_->getButton(0)->setWantsKeyboardFocus(false);  // Or Return would press it.
   // It hears this too when EndProgress closes it.
   progress_->enterModalState(true, juce::ModalCallbackFunction::create(
                                        [window = juce::Component::SafePointer(progress_.get()),

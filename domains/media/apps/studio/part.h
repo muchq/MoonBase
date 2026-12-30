@@ -16,8 +16,9 @@ enum class Part { kSong, kLoop, kEachTrack };
 bool Has(const Session& session, Part part);
 
 struct Order {
-  engine::Job job;           // Without outputs if nothing plays.
-  juce::StringArray silent;  // The tracks that should be in it, but whose instrument doesn't play.
+  engine::Job job;  // Without outputs if nothing plays.
+  // The tracks that should be in it, but whose instrument doesn't play, or not yet.
+  juce::StringArray silent, loading;
 };
 // To the file `where`, or in that folder for each track.
 Order Place(Session& session, Part part, const juce::File& where);

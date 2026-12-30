@@ -94,7 +94,7 @@ Each is useful alone. Phase 1 is several PRs, and the rest get an issue each whe
   and the scanner. In [`apps/studio`](../apps/studio). CI opens it on a Mac.
 
 **2. Sequence.** MIDI tracks, recorded or drawn, on a timeline with a piano roll. Tempo, time
-signature, loop, metronome, quantize and undo. Offline render of the song, a selection or each
+signature, loop, metronome, quantize and undo. Offline render of the song, its loop or each
 track. The first version that can make a song.
 
 - **2a. The engine keeps time.** Notes on any number of tracks, tempo changes, a loop, start and

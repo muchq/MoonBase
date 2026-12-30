@@ -73,7 +73,7 @@ class Files final {
   void Recover(const juce::File& folder);
 
   void ExportTo(Part part, const juce::File& where);
-  void Render(const engine::Job& job, const juce::String& name);
+  void Render(engine::Job job, const juce::String& name);
   void Exported(const engine::Exporter::End& end);
 
   Session& session_;

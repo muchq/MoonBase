@@ -148,6 +148,7 @@ void Files::SaveIn(const juce::File& folder, Then then) {
 void Files::Export(Part part) {
   if (!Has(session_, part) || !Begin()) return;
   const bool folder = part == Part::kEachTrack;
+  const auto in = exports_ == juce::File() ? last_ : exports_;
   const auto name = session_.name() + (part == Part::kSong   ? ".wav"
                                        : part == Part::kLoop ? " loop.wav"
                                                              : " tracks");
@@ -155,7 +156,8 @@ void Files::Export(Part part) {
       part == Part::kSong   ? "Export the song"
       : part == Part::kLoop ? "Export the loop"
                             : "Export each track to a folder",
-      (exports_ == juce::File() ? last_ : exports_).getChildFile(name),
+      // A folder that is there already would open, and the tracks would go inside it.
+      folder ? in.getNonexistentChildFile(name, "") : in.getChildFile(name),
       [this, part, folder](const juce::File& chosen) {
         if (chosen == juce::File()) return End();
         exports_ = chosen.getParentDirectory();
@@ -164,7 +166,8 @@ void Files::Export(Part part) {
                                : chosen.getSiblingFile(chosen.getFileName() + ".wav");
         if (!where.exists()) return ExportTo(part, where);
         dialogs_.Ask("There is already a " + where.getFileName() +
-                         (folder ? ". Replace the tracks in it?" : ". Replace it?"),
+                         (folder ? ". Replace the tracks in it? Any other files there stay."
+                                 : ". Replace it?"),
                      {"Replace", "Cancel"}, 1, [this, part, where](int button) {
                        button == 0 ? ExportTo(part, where) : End();
                      });
@@ -173,20 +176,24 @@ void Files::Export(Part part) {
 
 void Files::ExportTo(Part part, const juce::File& where) {
   session_.Fetch([this, part, where] {
-    const auto [job, silent] = Place(session_, part, where);
+    auto [job, silent, loading] = Place(session_, part, where);
+    if (!loading.isEmpty())
+      return Tell("Still loading: " + loading.joinIntoString(", ") + ". Export again in a moment.");
     if (job.outputs.empty())
-      return Tell("None of the instruments is playing, so there is nothing to export.");
+      return Tell("There is nothing to export, as the instrument isn't playing: " +
+                  silent.joinIntoString(", ") + ".");
     const auto name = where.getFileNameWithoutExtension();
-    if (silent.isEmpty()) return Render(job, name);
+    if (silent.isEmpty()) return Render(std::move(job), name);
     dialogs_.Ask("Left out, as the instrument isn't playing: " + silent.joinIntoString(", ") +
                      ". Export anyway?",
-                 {"Export", "Cancel"}, 1,
-                 [this, job, name](int button) { button == 0 ? Render(job, name) : End(); });
+                 {"Export", "Cancel"}, 1, [this, job = std::move(job), name](int button) {
+                   button == 0 ? Render(job, name) : End();
+                 });
   });
 }
 
-void Files::Render(const engine::Job& job, const juce::String& name) {
-  exporter_ = std::make_unique<engine::Exporter>(session_.engine().program(), job,
+void Files::Render(engine::Job job, const juce::String& name) {
+  exporter_ = std::make_unique<engine::Exporter>(session_.engine().program(), std::move(job),
                                                  [this](const auto& end) { Exported(end); });
   dialogs_.ShowProgress("Exporting " + name, exporter_->progress, [this] {
     dialogs_.EndProgress();

@@ -53,6 +53,17 @@ TEST_F(DialogsTest, EscapeCancelsWhatIsUnderWay) {
   EXPECT_EQ(cancelled, 1);
 }
 
+// Which is a key of the player's too, so it may be meant for that.
+TEST_F(DialogsTest, ReturnCancelsNothing) {
+  Show();
+  int after = 0;
+  RunUntil([&] {
+    if (Shows() && after < 10) screen_.Press("MuchQ Studio", "Return");
+    return Shows() && ++after > 20;
+  });
+  EXPECT_EQ(cancelled, 0);
+}
+
 TEST_F(DialogsTest, WhatHasEndedIsNotCancelled) {
   Show();
   bool ended = false;

@@ -40,9 +40,12 @@ Order Place(Session& session, Part part, const juce::File& where) {
     const bool has_any = std::ranges::any_of(
         notes, [&](const auto& note) { return note.start >= from && note.start < to; });
     const auto loaded = session.engine().tracks().find(track.id);
-    if (loaded == session.engine().tracks().end() || !track.instrument ||
-        loaded->second.state != engine::Engine::State::kPlaying) {
-      if (has_any) order.silent.add(track.name);
+    using State = engine::Engine::State;
+    const auto state = loaded == session.engine().tracks().end() || !track.instrument
+                           ? State::kFailed
+                           : loaded->second.state;
+    if (state != State::kPlaying) {
+      if (has_any) (state == State::kLoading ? order.loading : order.silent).add(track.name);
       continue;
     }
     if (part == Part::kEachTrack) {
