@@ -112,7 +112,7 @@ func (m *LoggingMiddleware) Wrap(next http.HandlerFunc) http.HandlerFunc {
 ### Example: Rate Limiting Middleware
 
 ```go
-import "github.com/muchq/moonbase/domains/platform/libs/resilience4g/rate_limit"
+import "github.com/muchq/experimental/platform/libs/resilience4g/rate_limit"
 
 // Create rate limiter middleware
 config := &rate_limit.DefaultRateLimitConfig{
@@ -186,7 +186,7 @@ Built-in error constructors:
 
 ### 1. Machine Learning Inference API
 
-Used in [`mnist_production.go`](../../../../domains/ai/libs/neuro/examples/mnist_production.go):
+Used in [`mnist_production.go`](https://github.com/muchq/experimental/blob/main/ai/libs/neuro/examples/mnist_production.go):
 
 ```go
 m := mucks.NewJsonMucks()
@@ -253,7 +253,7 @@ func TestHandler(t *testing.T) {
 
 ## Related Libraries
 
-- [`resilience4g`](../resilience4g/) - Rate limiting, circuit breakers, retry patterns
+- [`resilience4g`](https://github.com/muchq/experimental/tree/main/platform/libs/resilience4g) - Rate limiting, circuit breakers, retry patterns
 - [`server_pal`](../server_pal/) - Rust HTTP server utilities
 - [`aura`](../aura/) - C++ serving chain for opal-cpp services
 
