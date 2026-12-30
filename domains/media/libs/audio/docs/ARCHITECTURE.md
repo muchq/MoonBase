@@ -205,8 +205,8 @@ in the window:
 
 [`effects.cc`](../dsp/effects.cc) has the sound of `Fx`, with no JUCE in it.
 
-- **Off costs nothing** and changes no sample: `EffectsTest.OffTheyLeaveEverySampleAlone`, in
-  [`effects_test.cc`](../dsp/effects_test.cc).
+- **Off costs nothing** and changes no sample:
+  [`EffectsTest.OffTheyLeaveEverySampleAlone`](../dsp/effects_test.cc).
 - **Each fades in and out**, in what goes into it as well as what comes out, so a switch doesn't click
   even in its echoes. Once out it stops, and starts empty the next time.
 - **Both sides stay within ±1**, as an engine's do, since echoes add up.
