@@ -3,6 +3,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -86,6 +87,9 @@ class Presets {
   // What the player last chose. Message thread only.
   float amount() const { return amount_; }
   void SetAmount(float amount) { amount_ = amount; }
+  // Whether the editor's effects row is open: kept with the project, but no part of the sound.
+  bool fx_open() const { return fx_open_; }
+  void SetFxOpen(bool open);
   // Back to before the last Randomize, once, and until another sound is loaded.
   void Undo();
   bool CanUndo() const;
@@ -118,6 +122,7 @@ class Presets {
   Preset current_;
   const Chances chances_;
   float amount_ = 1.0f;
+  std::atomic<bool> fx_open_ = false;
   std::vector<float> before_;  // The last Randomize, or nothing.
   std::vector<float> loaded_;  // The sound as loaded, or nothing if it isn't known.
 };

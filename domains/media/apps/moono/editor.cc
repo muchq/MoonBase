@@ -83,6 +83,7 @@ class Editor final : private HoldsArt, public audio::Editor {
         Across(2, Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,
                                                        id::kSecondSustain, id::kSecondRelease}))),
         Handles("Play", {kVelocity.index, kWheel.index}));
+    AddFx();
     wave_.sendInitialUpdate();
     Finish(*scene_);
   }

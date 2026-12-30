@@ -9,10 +9,6 @@ using audio::Reverb;
 
 constexpr float kInitialLowCut = 90.0f;
 
-constinit const audio::Unit kMetres = {
-    [](float metres, int) { return juce::String(metres, metres < 9.95f ? 1 : 0) + " m"; },
-    [](const juce::String& text) { return text.getFloatValue(); }};
-
 }  // namespace
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
@@ -22,7 +18,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
   };
   juce::AudioProcessorValueTreeState::ParameterLayout layout;
   layout.add(audio::FloatOn(id::kSize, "Size", audio::Ratios(Reverb::kSmallest, Reverb::kLargest),
-                            initial.size_m, kMetres),
+                            initial.size_m, audio::kMetres),
              audio::FloatOn(id::kDecay, "Decay", audio::Ratios(Reverb::kShortest, Reverb::kLongest),
                             initial.decay_s, audio::kSeconds),
              audio::Float(id::kPreDelay, "Pre-Delay", {0.0f, Reverb::kLongestPreDelay, 0.05f},

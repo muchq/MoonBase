@@ -29,6 +29,7 @@ extern const Unit kPercent;
 extern const Unit kDecibels;
 extern const Unit kCents;
 extern const Unit kWidth;  // Of a band, in octaves.
+extern const Unit kMetres;
 // These always have a sign.
 extern const Unit kSemitones;
 extern const Unit kOctaves;

@@ -22,6 +22,11 @@ _PARTS = {
     ],
     "distortion": ["poles"],
     "drive": [],
+    "effects": [
+        "delay",
+        "reverb",
+        "smoothing",
+    ],
     "envelope": ["smoothing"],
     "equalizer": [
         "amplitude",
@@ -141,6 +146,17 @@ cc_test(
     deps = [
         ":drive",
         "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "effects_test",
+    size = "small",
+    srcs = ["effects_test.cc"],
+    deps = [
+        ":effects",
+        ":smoothing",
         "@googletest//:gtest_main",
     ],
 )

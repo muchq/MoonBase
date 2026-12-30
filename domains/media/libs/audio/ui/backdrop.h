@@ -29,6 +29,7 @@ class Backdrop {
     juce::Rectangle<int> window;
     std::vector<juce::Rectangle<int>> cards;
     juce::Rectangle<int> bar;  // The name and the presets, over the window.
+    int tallest = 0;           // If the editor can grow, so that its sky stays where it is.
     bool operator==(const Layout&) const = default;
   };
   const juce::Image& Panel(const Layout& layout);

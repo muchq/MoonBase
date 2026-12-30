@@ -39,12 +39,12 @@ juce::Image Backdrop::DrawGlass() {
     g.addTransform(juce::AffineTransform::scale(kScale));
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     const auto size = layout_.editor.toFloat();
-    const float scale = size.getHeight() / static_cast<float>(from.getWidth());
+    const float height = std::max(size.getHeight(), static_cast<float>(layout_.tallest));
+    const float scale = height / static_cast<float>(from.getWidth());
     const float length = scale * static_cast<float>(from.getHeight());
-    g.drawImageTransformed(from,
-                           juce::AffineTransform::scale(scale)
-                               .rotated(-juce::MathConstants<float>::halfPi)
-                               .translated((size.getWidth() - length) / 2.0f, size.getHeight()));
+    g.drawImageTransformed(from, juce::AffineTransform::scale(scale)
+                                     .rotated(-juce::MathConstants<float>::halfPi)
+                                     .translated((size.getWidth() - length) / 2.0f, height));
   };
   auto sky = Canvas(layout_.editor.getWidth(), layout_.editor.getHeight());
   paint(sky, picture);

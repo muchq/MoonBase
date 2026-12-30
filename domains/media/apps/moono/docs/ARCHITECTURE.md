@@ -33,10 +33,11 @@ flowchart TB
   routes -.->|"Noise Level"| noise
   routes -.->|"Cutoff, Resonance"| filter
   routes -.->|Level| loudness
-  clamp --> out["Both sides"]
+  clamp --> both["Both sides"] --> effects["Fx<br/>Delay, then Reverb"] --> out["Left and right"]
 ```
 
-It is all in `Voice::Next`, in [`voice.cc`](../voice.cc), in the order it is drawn.
+It is all in `Voice::Next`, in [`voice.cc`](../voice.cc), in the order it is drawn, but for `Fx`, in
+[`fx.h`](../../../libs/audio/plugin/fx.h): see [the effects](../../../libs/audio/docs/ARCHITECTURE.md#the-effects).
 
 - **Held notes** are a stack, [`note_stack.h`](../../../libs/audio/dsp/note_stack.h). Letting go of
   the newest returns to the one before. Notes that overlap share one run of the envelopes, unless

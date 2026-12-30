@@ -4,6 +4,7 @@
 
 #include "domains/media/apps/polymoon/patch.h"
 #include "domains/media/libs/audio/plugin/chances.h"
+#include "domains/media/libs/audio/plugin/fx.h"
 
 namespace polymoon {
 namespace {
@@ -51,8 +52,8 @@ audio::Chances NewSounds() {
       .ways = audio::WaysOf<kDiced, kRoutes>({"envelope_tune", "envelope_2_tune", "envelope_level",
                                               "envelope_2_level", "envelope_interval",
                                               "envelope_2_interval"}),
-      .kept = audio::Keeping<kPlayed, kRoutes>(
-          {id::kRetrigger, id::kTune, id::kGlide, id::kLevel, id::kVelocity}),
+      .kept = audio::WithFx(audio::Keeping<kPlayed, kRoutes>(
+          {id::kRetrigger, id::kTune, id::kGlide, id::kLevel, id::kVelocity})),
       .mend =
           [](audio::Sound& sound) {
             audio::OpenFilter(sound, static_cast<FilterType>(sound[id::kFilterType]));
