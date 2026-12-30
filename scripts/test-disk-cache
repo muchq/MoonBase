@@ -89,6 +89,10 @@ check "it tests everything" has publish.yml 'bazel test --config=ci //...'
 check "and stops at the first failure" has publish.yml 'bash -euc'
 check "and builds with it" has publish.yml 'build --disk_cache=${{ steps.disk.outputs.path }}'
 
+# Without it, actions/cache falls back to gzip on one core, and the next publish waits.
+check "the image can compress it quickly" \
+  grep -qE '^ +([^#]* )?zstd( |$)' "$REPO/.github/docker/Dockerfile.ci"
+
 if [ "$FAILURES" -eq 0 ]; then
   echo "All tests passed."
   exit 0

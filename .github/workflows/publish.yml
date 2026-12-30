@@ -107,7 +107,7 @@ jobs:
         run: |
           bazel query 'kind(oci_push, //...)' | xargs -n1 -I{} bazel run {} -- --tag "${{ github.sha }}"
 
-      # Last, so that no image waits for it.
+      # Last, so that this run's images don't wait for it.
       - name: Save the disk cache
         if: ${{ !cancelled() && steps.test.outputs.added == 'true' }}
         uses: actions/cache/save@v5
