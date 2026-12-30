@@ -12,11 +12,11 @@
 
 namespace engine {
 
-// A program that calls Serve, for as long as this is here.
+// A program that calls Help, for as long as this is here.
 class Process {
  public:
-  // Null if it can't be started.
-  static std::unique_ptr<Process> Start(const juce::File& program);
+  // `mode` is kEngineMode or kRenderMode. Null if it can't be started.
+  static std::unique_ptr<Process> Start(const juce::File& program, const char* mode);
   // Returns once it has gone.
   ~Process();
   Process(const Process&) = delete;

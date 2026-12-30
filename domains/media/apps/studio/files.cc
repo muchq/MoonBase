@@ -1,5 +1,6 @@
 #include "domains/media/apps/studio/files.h"
 
+#include "domains/media/apps/studio/part.h"
 #include "domains/media/libs/project/project.h"
 
 namespace studio {
@@ -115,7 +116,7 @@ void Files::SaveThen(Then then) {
 void Files::SaveAsThen(Then then) {
   // One that is there already would open, and the song would go inside it.
   dialogs_.ChooseToSave(
-      last_.getNonexistentChildFile(session_.name(), kExtension),
+      "Save the song", last_.getNonexistentChildFile(session_.name(), kExtension),
       [this, then = std::move(then)](const juce::File& chosen) {
         if (chosen == juce::File()) return End();
         last_ = chosen.getParentDirectory();
@@ -142,6 +143,67 @@ void Files::SaveIn(const juce::File& folder, Then then) {
     if (saved.failed()) return Tell(saved.getErrorMessage());
     then();
   });
+}
+
+void Files::Export(Part part) {
+  if (!Has(session_, part) || !Begin()) return;
+  const bool folder = part == Part::kEachTrack;
+  const auto name = session_.name() + (part == Part::kSong   ? ".wav"
+                                       : part == Part::kLoop ? " loop.wav"
+                                                             : " tracks");
+  dialogs_.ChooseToSave(
+      part == Part::kSong   ? "Export the song"
+      : part == Part::kLoop ? "Export the loop"
+                            : "Export each track to a folder",
+      (exports_ == juce::File() ? last_ : exports_).getChildFile(name),
+      [this, part, folder](const juce::File& chosen) {
+        if (chosen == juce::File()) return End();
+        exports_ = chosen.getParentDirectory();
+        const auto where = folder || chosen.hasFileExtension("wav")
+                               ? chosen
+                               : chosen.getSiblingFile(chosen.getFileName() + ".wav");
+        if (!where.exists()) return ExportTo(part, where);
+        dialogs_.Ask("There is already a " + where.getFileName() +
+                         (folder ? ". Replace the tracks in it?" : ". Replace it?"),
+                     {"Replace", "Cancel"}, 1, [this, part, where](int button) {
+                       button == 0 ? ExportTo(part, where) : End();
+                     });
+      });
+}
+
+void Files::ExportTo(Part part, const juce::File& where) {
+  session_.Fetch([this, part, where] {
+    const auto [job, silent] = Place(session_, part, where);
+    if (job.outputs.empty())
+      return Tell("None of the instruments is playing, so there is nothing to export.");
+    const auto name = where.getFileNameWithoutExtension();
+    if (silent.isEmpty()) return Render(job, name);
+    dialogs_.Ask("Left out, as the instrument isn't playing: " + silent.joinIntoString(", ") +
+                     ". Export anyway?",
+                 {"Export", "Cancel"}, 1,
+                 [this, job, name](int button) { button == 0 ? Render(job, name) : End(); });
+  });
+}
+
+void Files::Render(const engine::Job& job, const juce::String& name) {
+  exporter_ = std::make_unique<engine::Exporter>(session_.engine().program(), job,
+                                                 [this](const auto& end) { Exported(end); });
+  dialogs_.ShowProgress("Exporting " + name, exporter_->progress, [this] {
+    dialogs_.EndProgress();
+    exporter_.reset();
+    End();
+  });
+}
+
+void Files::Exported(const engine::Exporter::End& end) {
+  dialogs_.EndProgress();
+  exporter_.reset();
+  if (end.how.failed()) return Tell("The export failed: " + end.how.getErrorMessage());
+  const auto over = juce::Decibels::gainToDecibels(end.peak);
+  if (over < 0.1f) return End();
+  Tell("It is exported, but it is " + juce::String(over, 1) +
+       " dB too loud, so most players will distort it. Turn the instruments down and export it "
+       "again.");
 }
 
 }  // namespace studio

@@ -78,6 +78,13 @@ TEST_P(ThemeTest, MenusAreReadable) {
 }
 
 // What is drawn on a key is as clear as on a card.
+TEST_P(ThemeTest, ProgressShows) {
+  const look::LookAndFeel looks(theme);
+  const auto done = looks.findColour(juce::ProgressBar::foregroundColourId);
+  const auto left = looks.findColour(juce::ProgressBar::backgroundColourId);
+  EXPECT_GT(Contrast(done, left), 3.0f);
+}
+
 TEST_P(ThemeTest, KeysAreReadable) {
   const juce::SharedResourcePointer<look::Parts> art;
   const auto card = (&theme == &look::kDay ? juce::Colours::white : juce::Colours::black);

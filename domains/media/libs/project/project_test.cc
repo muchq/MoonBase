@@ -593,6 +593,13 @@ TEST_F(ProjectTest, SavingRepairsSettingsThatWereCutShort) {
   EXPECT_EQ(opened, song);
 }
 
+TEST_F(ProjectTest, EndsWithItsLastClip) {
+  EXPECT_EQ(EndOf({}), 0);
+  Project song{{{.name = "A", .instrument = {}, .places = {{1, 5000, 1000}, {1, 0, 960}}},
+                {.name = "B", .instrument = {}, .id = 2, .places = {{1, 5500, 400}}}}};
+  EXPECT_EQ(EndOf(song), 6000);
+}
+
 TEST_F(ProjectTest, SaysWhichSettingsAreMissing) {
   ASSERT_TRUE(Save(Full(), folder).wasOk());
   const auto file = SettingsIn(folder).at(0);

@@ -8,6 +8,7 @@
 namespace studio {
 namespace {
 
+constexpr int kNone = 0;  // Of the keys.
 constexpr int kPlain = 0, kCommand = juce::ModifierKeys::commandModifier,
               kWithShift = kCommand | juce::ModifierKeys::shiftModifier;
 
@@ -33,6 +34,12 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
           {"File", "Open...", 'o', kCommand, [&] { files.Open(); }},
           {"File", "Save", 's', kCommand, [&] { files.Save(); }},
           {"File", "Save as...", 's', kWithShift, [&] { files.SaveAs(); }},
+          {"File", "Export song...", 'e', kCommand, [&] { files.Export(Part::kSong); },
+           [&] { return Has(session, Part::kSong); }},
+          {"File", "Export loop...", 'e', kWithShift, [&] { files.Export(Part::kLoop); },
+           [&] { return Has(session, Part::kLoop); }},
+          {"File", "Export each track...", kNone, kPlain, [&] { files.Export(Part::kEachTrack); },
+           [&] { return Has(session, Part::kEachTrack); }},
           {"Edit",
            "Undo",
            'z',
@@ -109,7 +116,7 @@ void Commands::getCommandInfo(juce::CommandID id, juce::ApplicationCommandInfo& 
                command.menu, 0);
   info.setActive(command.can());
   info.setTicked(command.on && command.on());
-  info.addDefaultKeypress(command.key, command.modifiers);
+  if (command.key != kNone) info.addDefaultKeypress(command.key, command.modifiers);
   if (command.key == juce::KeyPress::backspaceKey)
     info.addDefaultKeypress(juce::KeyPress::deleteKey, command.modifiers);
 }

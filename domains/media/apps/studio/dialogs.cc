@@ -26,12 +26,26 @@ void ScreenDialogs::ChooseToOpen(const juce::File& start, std::function<void(juc
          std::move(answer));
 }
 
-void ScreenDialogs::ChooseToSave(const juce::File& suggested,
+void ScreenDialogs::ChooseToSave(const juce::String& title, const juce::File& suggested,
                                  std::function<void(juce::File)> answer) {
-  Choose("Save the song", suggested,
+  Choose(title, suggested,
          juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
              juce::FileBrowserComponent::canSelectDirectories,
          std::move(answer));
+}
+
+void ScreenDialogs::ShowProgress(const juce::String& what, double& progress,
+                                 std::function<void()> cancel) {
+  progress_ =
+      std::make_unique<juce::AlertWindow>("MuchQ Studio", what, juce::MessageBoxIconType::NoIcon);
+  progress_->addProgressBarComponent(progress);
+  progress_->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+  // It hears this too when EndProgress closes it.
+  progress_->enterModalState(true, juce::ModalCallbackFunction::create(
+                                       [window = juce::Component::SafePointer(progress_.get()),
+                                        cancel = std::move(cancel)](int) {
+                                         if (window != nullptr) cancel();
+                                       }));
 }
 
 void ScreenDialogs::Choose(const juce::String& title, const juce::File& suggested, int flags,

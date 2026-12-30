@@ -1,13 +1,12 @@
 #include "domains/media/libs/engine/engine.h"
 
-#include <sys/wait.h>
-
 #include <algorithm>
-#include <csignal>
 #include <utility>
 
 #include "domains/media/libs/engine/messages.h"
+#include "domains/media/libs/engine/modes.h"
 #include "domains/media/libs/engine/process.h"
+#include "domains/media/libs/engine/watchdog.h"
 
 namespace engine {
 namespace {
@@ -42,12 +41,11 @@ void Engine::Start() {
 
 void Engine::Launch() {
   played_ = 0;
-  audio_ = message_ = {};
-  interrupted_ = false;
   told_ = 0;
   resuming_ = playing_;
   passes_ = playing_ && !counts_in_ ? pass_ + 1 : 0;
-  process_ = Process::Start(program_);
+  process_ = Process::Start(program_, kEngineMode);
+  if (process_ != nullptr) watchdog_.emplace(*process_, kLongestBlock, patience_);
   SendChoice();
   SendTimeline();
   for (const auto& [track, state] : tracks_)
@@ -237,7 +235,7 @@ void Engine::Tick() {
     counts_in_ = counts_in_ && count_ > 0;
   }
   TakePlayed();
-  const auto death = FindDeath();
+  const auto death = watchdog_->Look();
   // After that, so as to hear its last words, which may be a plug-in's latest settings.
   for (const auto& message : process_->channel().Receive(0)) Hear(message);
   if (death) {
@@ -248,7 +246,7 @@ void Engine::Tick() {
     for (auto& [track, state] : tracks_)
       if (!Off(state.state)) state.state = State::kLoading;
     if (const auto blamed = TrackOf(death->plugin); blamed != tracks_.end()) {
-      blamed->second.state = death->state;
+      blamed->second.state = death->hung ? State::kHung : State::kCrashed;
       unexplained_ = 0;
     } else {
       unexplained_ = played_ > kSoon ? 1 : unexplained_ + 1;
@@ -262,38 +260,6 @@ void Engine::Tick() {
   const bool none = std::ranges::none_of(
       tracks_, [](const auto& track) { return track.second.state == State::kPlaying; });
   if (!fetching_.empty() && (death || none || answered_ == asked_)) Fetched();
-}
-
-std::optional<Engine::Death> Engine::FindDeath() {
-  const auto status = process_->Status();  // First, as it records a crash before it goes.
-  const auto& board = process_->board();
-  if (const int crashed = board.crashed; crashed != 0)
-    return Death{std::max(crashed, 0), interrupted_ ? State::kHung : State::kCrashed};
-  if (status) {
-    // One that left without a crash of its own to record: a plug-in ended it, or used up its stack.
-    // macOS says SIGILL for the last. Anything else that ends it comes from outside.
-    const bool from_within = WIFEXITED(*status) || WTERMSIG(*status) == SIGSEGV ||
-                             WTERMSIG(*status) == SIGBUS || WTERMSIG(*status) == SIGILL;
-    // The message thread is seldom in a plug-in, so one that it was in is the likelier.
-    const int running = board.message.plugin != 0 ? board.message.plugin : board.audio.plugin;
-    return Death{from_within ? running : 0, State::kCrashed};
-  }
-  const auto still = [](Watch& watch, unsigned turns) {
-    watch.still = turns == watch.turns ? watch.still + 1 : 0;
-    watch.turns = turns;
-    return watch.still;
-  };
-  const int playing = board.audio.plugin;
-  if (still(audio_, board.audio.turns) > kLongestBlock && playing != 0)
-    return Death{playing, State::kHung};
-  if (still(message_, board.message.turns) > patience_) {
-    const int asked = board.message.plugin;
-    if (asked != 0 || interrupted_) return Death{asked, State::kHung};
-    process_->Interrupt();
-    interrupted_ = true;
-    message_.still -= kLongestBlock;  // Which is long enough to say it.
-  }
-  return std::nullopt;
 }
 
 void Engine::Hear(const juce::MemoryBlock& packed) {

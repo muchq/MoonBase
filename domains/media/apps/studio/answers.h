@@ -27,15 +27,30 @@ class Answers final : public Dialogs {
     if (chooses_later) return choosing = std::move(answer), void();
     answer(folder);
   }
-  void ChooseToSave(const juce::File& where, std::function<void(juce::File)> answer) override {
+  void ChooseToSave(const juce::String&, const juce::File& where,
+                    std::function<void(juce::File)> answer) override {
     suggested = where;
     answer(folder);
   }
+
+  void ShowProgress(const juce::String& what, double& how_far,
+                    std::function<void()> on_cancel) override {
+    EXPECT_EQ(progress, nullptr);
+    exporting = what;
+    ++exports;
+    progress = &how_far;
+    cancel = std::move(on_cancel);
+  }
+  void EndProgress() override { progress = nullptr; }
 
   std::deque<const char*> answers;
   juce::File folder, suggested;
   juce::StringArray asked;
   std::function<void(int)> waiting;
+  juce::String exporting;
+  int exports = 0;
+  double* progress = nullptr;  // While it is shown.
+  std::function<void()> cancel;
   bool chooses_later = false;
   std::function<void(juce::File)> choosing;
 };

@@ -15,13 +15,18 @@ class ScreenDialogs final : public Dialogs {
   void Ask(const juce::String& question, const juce::StringArray& buttons, int enter,
            std::function<void(int)> answer) override;
   void ChooseToOpen(const juce::File& start, std::function<void(juce::File)> answer) override;
-  void ChooseToSave(const juce::File& suggested, std::function<void(juce::File)> answer) override;
+  void ChooseToSave(const juce::String& title, const juce::File& suggested,
+                    std::function<void(juce::File)> answer) override;
+  void ShowProgress(const juce::String& what, double& progress,
+                    std::function<void()> cancel) override;
+  void EndProgress() override { progress_.reset(); }
 
  private:
   void Choose(const juce::String& title, const juce::File& suggested, int flags,
               std::function<void(juce::File)> answer);
 
   std::unique_ptr<juce::FileChooser> chooser_;
+  std::unique_ptr<juce::AlertWindow> progress_;
 };
 
 }  // namespace studio

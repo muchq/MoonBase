@@ -1,0 +1,310 @@
+#include <gtest/gtest.h>
+#include <juce_audio_formats/juce_audio_formats.h>
+
+#include <chrono>
+#include <cstdlib>
+#include <functional>
+#include <memory>
+#include <thread>
+
+#include "domains/media/apps/studio/answers.h"
+#include "domains/media/apps/studio/files.h"
+#include "domains/media/apps/studio/part.h"
+#include "domains/media/apps/studio/session.h"
+#include "domains/media/libs/engine/testing/faults.h"
+
+namespace studio {
+namespace {
+
+namespace faults = engine::testing;
+constexpr engine::Tick kBeat = engine::kTicksPerBeat;
+constexpr int kBlock = 512;          // What the plug-in here changes its level by.
+constexpr int kBeatSamples = 24000;  // At 120, and at the 48,000 of the output that it plays to.
+
+juce::File Runfile(const char* variable) {
+  return juce::File::getCurrentWorkingDirectory().getChildFile(std::getenv(variable));
+}
+
+class ExportTest : public ::testing::Test {
+ protected:
+  ExportTest() {
+    setenv("KEYBOARD", "/dev/null", 1);
+    home.deleteRecursively();
+    home.createDirectory();
+    juce::VST3PluginFormatHeadless format;
+    juce::OwnedArray<juce::PluginDescription> found;
+    format.findAllTypesForFile(found, Runfile("FAULTY").getFullPathName());
+    faulty = *found[0];
+    dialogs.folder = wav;
+    Open();
+  }
+  ~ExportTest() override {
+    EXPECT_TRUE(dialogs.answers.empty());
+    files.reset();
+    session.reset();
+    home.deleteRecursively();
+  }
+
+  void Open() {
+    files.reset();
+    session =
+        std::make_unique<Session>(Runfile("SILENT_ENGINE"), home.getChildFile("Untitled.mqstudio"));
+    files = std::make_unique<Files>(*session, dialogs);
+    session->SetInstalled({faulty});
+  }
+  // Has no instrument, and is chosen.
+  void AddBareTrack(const juce::String& name) {
+    session->Edit("adding", [&, id = session->NewId()](auto& song) {
+      song.tracks.push_back({.name = name, .instrument = {}, .id = id});
+    });
+  }
+  // One note of a beat on the chosen track, in a clip of two.
+  void Write(engine::Tick at, int note = 60) {
+    const int track = session->track(), clip = session->NewId();
+    session->Edit("writing", [=](auto& song) {
+      auto& on = *project::Find(song, track);
+      on.clips.push_back(
+          {.id = clip,
+           .name = "",
+           .length = 2 * kBeat,
+           .notes = std::vector<engine::Note>{{0, kBeat, static_cast<std::uint8_t>(note), 100}}});
+      on.places.push_back({clip, at, 2 * kBeat});
+    });
+  }
+  [[nodiscard]] bool Until(const std::function<bool()>& so, int seconds = 30) {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+    while (std::chrono::steady_clock::now() < end) {
+      if (so()) return true;
+      session->engine().Tick();
+      files->Tick();
+      std::this_thread::sleep_for(std::chrono::milliseconds(engine::Engine::kTickMs));
+    }
+    return false;
+  }
+  [[nodiscard]] bool Playing() {
+    return Until([&] { return session->playing() && session->engine().devices().rate > 0; });
+  }
+  // Until it has ended, one way or another.
+  void Export(Part part) {
+    const int before = dialogs.exports;
+    files->Export(part);
+    ASSERT_TRUE(Until([&] { return dialogs.exports > before; }));
+    ASSERT_TRUE(Until([&] { return dialogs.progress == nullptr; }));
+  }
+  static juce::AudioBuffer<float> Read(const juce::File& file) {
+    juce::WavAudioFormat format;
+    const std::unique_ptr<juce::AudioFormatReader> reader(
+        format.createReaderFor(file.createInputStream().release(), true));
+    if (reader == nullptr) return {2, 0};
+    juce::AudioBuffer<float> audio(2, static_cast<int>(reader->lengthInSamples));
+    reader->read(&audio, 0, audio.getNumSamples(), 0, true, true);
+    return audio;
+  }
+  static float At(const juce::AudioBuffer<float>& audio, int sample) {
+    return sample < audio.getNumSamples() ? audio.getSample(0, sample) : -1.0f;
+  }
+
+  const juce::ScopedJuceInitialiser_GUI juce_;
+  const juce::File home = juce::File(::testing::TempDir()).getChildFile("home");
+  const juce::File wav = home.getChildFile("Song.wav");
+  juce::PluginDescription faulty;
+  Answers dialogs;
+  std::unique_ptr<Session> session;
+  std::unique_ptr<Files> files;
+};
+
+TEST_F(ExportTest, WritesTheSongWithItsLatestSound) {
+  Write(kBeat);
+  ASSERT_TRUE(Playing());
+  // It doesn't say that it has changed, so it has to be asked.
+  session->Play(juce::MidiMessage::noteOn(1, faults::kTurnsQuietly, juce::uint8{100}));
+  dialogs.folder = home.getChildFile("Song");  // It gets its extension.
+  ASSERT_TRUE(Until([&] { return session->playing(); }));
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  Export(Part::kSong);
+  EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled.wav");
+  EXPECT_EQ(dialogs.exporting, "Exporting Song");
+  EXPECT_TRUE(dialogs.asked.isEmpty()) << dialogs.asked[0];
+  const auto audio = Read(wav);
+  EXPECT_EQ(At(audio, kBeatSamples - kBlock), 0.0f);
+  EXPECT_NEAR(At(audio, kBeatSamples), 0.75f, 1e-4f);
+  EXPECT_EQ(At(audio, 2 * kBeatSamples + kBlock), 0.0f);
+  EXPECT_GT(audio.getNumSamples(), 4 * kBeatSamples);  // It rings out.
+}
+
+TEST_F(ExportTest, WritesTheLoopAsLongAsItIs) {
+  Write(kBeat);
+  EXPECT_FALSE(Has(*session, Part::kLoop));
+  session->Edit("looping", [](auto& song) { song.loop = engine::Loop{kBeat, 2 * kBeat}; });
+  EXPECT_TRUE(Has(*session, Part::kLoop));
+  ASSERT_TRUE(Playing());
+  AddBareTrack("Later");  // Nothing of it would be missing.
+  Write(2 * kBeat);
+  Export(Part::kLoop);
+  EXPECT_TRUE(dialogs.asked.isEmpty()) << dialogs.asked[0];
+  EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled loop.wav");
+  const auto audio = Read(wav);
+  EXPECT_EQ(audio.getNumSamples(), kBeatSamples);
+  EXPECT_NEAR(At(audio, 0), 0.25f, 1e-4f);
+}
+
+TEST_F(ExportTest, WritesEachTrackThatHasNotes) {
+  Write(0);
+  session->AddTrack();
+  session->AddTrack();
+  Write(kBeat);
+  ASSERT_TRUE(Playing());
+  dialogs.folder = home.getChildFile("Song tracks");
+  Export(Part::kEachTrack);
+  EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled tracks");
+  const auto one = Read(dialogs.folder.getChildFile("1 Faulty.wav"));
+  const auto three = Read(dialogs.folder.getChildFile("3 Faulty.wav"));
+  EXPECT_NEAR(At(one, 0), 0.25f, 1e-4f);
+  EXPECT_EQ(At(three, 0), 0.0f);
+  EXPECT_NEAR(At(three, kBeatSamples), 0.25f, 1e-4f);
+  EXPECT_EQ(one.getNumSamples(), three.getNumSamples());
+  EXPECT_EQ(dialogs.folder.getNumberOfChildFiles(juce::File::findFilesAndDirectories), 2);
+}
+
+TEST_F(ExportTest, HasTheRateOfTheOutput) {
+  setenv("RATE", "44100", 1);
+  Open();
+  unsetenv("RATE");
+  Write(0);
+  ASSERT_TRUE(Playing());
+  Export(Part::kSong);
+  juce::WavAudioFormat format;
+  const std::unique_ptr<juce::AudioFormatReader> reader(
+      format.createReaderFor(wav.createInputStream().release(), true));
+  ASSERT_NE(reader, nullptr);
+  EXPECT_EQ(reader->sampleRate, 44100);
+}
+
+TEST_F(ExportTest, ThereIsNothingOfAnEmptySong) {
+  for (const auto part : {Part::kSong, Part::kLoop, Part::kEachTrack}) {
+    EXPECT_FALSE(Has(*session, part));
+    files->Export(part);
+  }
+  Write(0);
+  EXPECT_TRUE(Has(*session, Part::kSong));
+  EXPECT_TRUE(Has(*session, Part::kEachTrack));
+}
+
+TEST_F(ExportTest, AsksBeforeItReplacesAnything) {
+  Write(0);
+  ASSERT_TRUE(Playing());
+  ASSERT_TRUE(wav.replaceWithText("The last one"));
+  dialogs.answers = {"Cancel"};
+  files->Export(Part::kSong);
+  EXPECT_EQ(dialogs.asked[0], "There is already a Song.wav. Replace it?");
+  EXPECT_EQ(wav.loadFileAsString(), "The last one");
+  dialogs.answers = {"Replace"};
+  Export(Part::kSong);
+  EXPECT_NEAR(At(Read(wav), 0), 0.25f, 1e-4f);
+
+  const auto folder = home.getChildFile("Tracks");
+  ASSERT_TRUE(folder.getChildFile("Notes.txt").create().wasOk());
+  dialogs.folder = folder;
+  dialogs.answers = {"Replace"};
+  Export(Part::kEachTrack);
+  EXPECT_EQ(dialogs.asked[2], "There is already a Tracks. Replace the tracks in it?");
+  EXPECT_TRUE(folder.getChildFile("1 Faulty.wav").existsAsFile());
+  EXPECT_TRUE(folder.getChildFile("Notes.txt").existsAsFile());
+}
+
+TEST_F(ExportTest, SaysWhichTracksWouldBeMissing) {
+  Write(0);
+  ASSERT_TRUE(Playing());
+  session->AddTrack();
+  ASSERT_TRUE(Playing());
+  Write(0);
+  session->Play(juce::MidiMessage::noteOn(1, faults::kAborts, juce::uint8{100}));
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  AddBareTrack("Empty");
+  session->Select(1);
+  ASSERT_TRUE(Playing());
+  dialogs.answers = {"Cancel"};
+  files->Export(Part::kSong);
+  ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
+  EXPECT_EQ(dialogs.asked[0], "Left out, as the instrument isn't playing: Track 2. Export anyway?");
+  EXPECT_FALSE(wav.exists());
+  dialogs.answers = {"Export"};
+  Export(Part::kSong);
+  EXPECT_NEAR(At(Read(wav), 0), 0.25f, 1e-4f);
+}
+
+TEST_F(ExportTest, SaysWhenNothingPlays) {
+  Write(0);
+  ASSERT_TRUE(Playing());
+  session->Play(juce::MidiMessage::noteOn(1, faults::kAborts, juce::uint8{100}));
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  for (const auto part : {Part::kSong, Part::kEachTrack}) {
+    dialogs.asked.clear();
+    dialogs.answers = {"OK"};
+    files->Export(part);
+    ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
+    EXPECT_EQ(dialogs.asked[0],
+              "None of the instruments is playing, so there is nothing to export.");
+  }
+  EXPECT_FALSE(wav.exists());
+}
+
+TEST_F(ExportTest, TheNextGoesWhereTheLastOneDid) {
+  Write(0);
+  ASSERT_TRUE(Playing());
+  dialogs.folder = home.getChildFile("Mixes/One.wav");
+  Export(Part::kSong);
+  EXPECT_TRUE(dialogs.folder.existsAsFile());
+  dialogs.folder = juce::File();
+  files->Export(Part::kSong);
+  EXPECT_EQ(dialogs.suggested, home.getChildFile("Mixes/Untitled.wav"));
+  EXPECT_NE(session->place().getParentDirectory(), dialogs.suggested.getParentDirectory());
+}
+
+TEST_F(ExportTest, SaysWhenItIsTooLoud) {
+  for (int i = 0; i < 6; ++i) {
+    if (i > 0) session->AddTrack();
+    Write(0);
+  }
+  ASSERT_TRUE(Playing());
+  dialogs.answers = {"OK"};
+  Export(Part::kSong);
+  ASSERT_EQ(dialogs.asked.size(), 1);
+  EXPECT_EQ(dialogs.asked[0],
+            "It is exported, but it is 3.5 dB too loud, so most players will distort it. Turn the "
+            "instruments down and export it again.");
+  EXPECT_NEAR(At(Read(wav), 0), 1.5f, 1e-4f);
+}
+
+TEST_F(ExportTest, CanBeCancelledAndDoneAgain) {
+  Write(0, faults::kFallsBehind);
+  Write(400 * kBeat);
+  ASSERT_TRUE(Playing());
+  files->Export(Part::kSong);
+  ASSERT_TRUE(Until([&] { return dialogs.progress != nullptr && *dialogs.progress > 0; }));
+  files->Export(Part::kSong);  // Which does nothing meanwhile.
+  dialogs.cancel();
+  EXPECT_EQ(dialogs.progress, nullptr);
+  EXPECT_FALSE(wav.exists());
+  EXPECT_EQ(home.findChildFiles(juce::File::findFiles, false, "*.wav").size(), 0);
+  session->Undo();
+  session->Undo();
+  Write(0);
+  Export(Part::kSong);
+  EXPECT_TRUE(wav.exists());
+  EXPECT_TRUE(dialogs.asked.isEmpty());
+}
+
+TEST_F(ExportTest, APluginThatCrashesThereLeavesTheSongPlaying) {
+  Write(0);
+  Write(4 * kBeat, faults::kAborts);
+  ASSERT_TRUE(Playing());
+  dialogs.answers = {"OK"};
+  Export(Part::kSong);
+  EXPECT_EQ(dialogs.asked[0], "The export failed: Faulty crashed");
+  EXPECT_FALSE(wav.exists());
+  EXPECT_TRUE(session->playing());
+}
+
+}  // namespace
+}  // namespace studio

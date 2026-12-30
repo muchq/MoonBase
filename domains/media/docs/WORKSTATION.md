@@ -59,6 +59,15 @@ What it doesn't do:
 If that isn't enough, for jamming above all, a plug-in that has crashed can get an engine of its
 own. That one does cost time in every block, to pass the sound over, so it is only for those.
 
+## Exporting
+
+A third process renders, with its own copies of the plug-ins and the settings they have at that
+moment. A plug-in that crashes there ends the export and nothing else, and files that were there
+stay as they were.
+
+The files are 32-bit floating point, at the rate of the output that plays. So they have the samples
+that the player hears, and one that is too loud can still be turned down.
+
 ## The engine
 
 [`libs/engine`](../libs/engine) is for any project that plays plug-ins. It depends on JUCE and on
@@ -95,7 +104,8 @@ track. The first version that can make a song.
 - **2c. A timeline.** Several tracks, recording from a keyboard, the loop and a metronome. Each note
   is in the song as soon as it ends, so a loop plays it the next time round and a plug-in's crash
   can't take it. In [`apps/studio`](../apps/studio).
-- **2d. A piano roll.** Drawing and quantizing notes, and rendering to a file.
+- **2d. Export and a piano roll.** The song, its loop or each track to WAV files, then drawing and
+  quantizing notes.
 
 **3. Mix.** Effects, sends, returns, groups, meters, automation and delay compensation. Audio Units on
 macOS, if anyone needs one by then. JUCE's ID for one is weaker than for a VST3, so the project saves
@@ -124,7 +134,7 @@ possible measures it.
 | 32 empty tracks | 5% of a block | 1.5 µs, 0.1%. With 10,000 notes on each, 4 µs, 0.3% | 2a |
 | Autosave after an edit | Off the message thread. All of the notes, but only the settings that changed | 9 ms for 10,000 notes beside 80 MB of settings, 0.3 s for 320,000 | 2b |
 | Writing a recorded note into the song | 10 ms of the message thread | 0.4 ms on a track of 10,000 notes, 5 ms on one of 100,000 | 2c |
-| Offline render | No sleeping and no real-time clock | | 2 |
+| Offline render | No sleeping and no real-time clock | 8 times as fast as it plays, for 8 of our synths with 8 notes a second each | 2d |
 
 Times were taken by hand on a 4-core Linux cloud VM. The allocation test counts the host and the
 plug-in together. No test looks for locks, so that is for review.
@@ -157,7 +167,7 @@ plug-in together. No test looks for locks, so that is for review.
 | Saving never loses work | A disk that fills up partway | 1b |
 | Undo never loses a sound | A knob turned between an edit and its undo, and a deleted track brought back | 2b |
 | Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2a |
-| An offline render matches live | The same song in blocks of several sizes, compared sample by sample | 2a |
+| An offline render matches live | A file of a song, compared sample by sample with the engine playing it in blocks of several sizes | 2d |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |
 | Starting, stopping, adding a track or loading a plug-in never clicks | Do each while a held tone plays, and look for a jump |2c |
 | Tracks stay lined up | A plug-in that is late by a known amount, on a track, a send and a return | 3 |

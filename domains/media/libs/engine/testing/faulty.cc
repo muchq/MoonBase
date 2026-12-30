@@ -101,6 +101,9 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
       case kIsKilled:
         std::raise(SIGKILL);
         break;
+      case kSoundsOffline:
+        held_ = isNonRealtime();
+        break;
       case kFallsBehind:
         behind_ = true;
         break;

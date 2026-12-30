@@ -141,6 +141,8 @@ LookAndFeel::LookAndFeel(const Theme& theme) : theme_(theme) {
   setColour(juce::TextEditor::textColourId, theme.ink);
   setColour(juce::TextEditor::highlightColourId, theme.track);
   setColour(juce::TextEditor::highlightedTextColourId, theme.ink);
+  setColour(juce::ProgressBar::backgroundColourId, theme.track);
+  setColour(juce::ProgressBar::foregroundColourId, theme.blue);
   setColour(juce::ScrollBar::thumbColourId, theme.muted);
   setColour(juce::CaretComponent::caretColourId, theme.blue);
 }

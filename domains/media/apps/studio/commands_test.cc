@@ -57,11 +57,24 @@ TEST_F(CommandsTest, EachKeyDoesWhatItSays) {
 }
 
 TEST_F(CommandsTest, TheMenuHasThemAll) {
-  juce::StringArray items;
-  const auto menu = commands.getMenuForIndex(0, "File");
-  for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
-    if (!each.getItem().isSeparator) items.add(each.getItem().text);
-  EXPECT_EQ(items.joinIntoString(", "), "New, Open..., Save, Save as..., Quit");
+  EXPECT_EQ(Items("File"),
+            "New, Open..., Save, Save as..., Export song... (off), Export loop... (off), "
+            "Export each track... (off), Quit");
+}
+
+TEST_F(CommandsTest, ExportsWhatThereIs) {
+  session.Edit("writing", [](auto& song) {
+    song.tracks[0].clips = {{.id = 1, .name = "", .length = 960}};
+    song.tracks[0].places = {{1, 0, 960}};
+  });
+  EXPECT_TRUE(
+      Items("File").contains("Export song..., Export loop... (off), Export each track..., Quit"));
+  Press('l');
+  EXPECT_TRUE(Items("File").contains("Export song..., Export loop..., Export each track..., Quit"));
+  Press('e');
+  EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled.wav");
+  Press('e', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+  EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled loop.wav");
 }
 
 TEST_F(CommandsTest, PlaysAndRecords) {
