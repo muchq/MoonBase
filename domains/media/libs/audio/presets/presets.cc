@@ -39,10 +39,24 @@ Presets::Presets(juce::AudioProcessorValueTreeState& state,
 juce::File Presets::DefaultFolder(const juce::String& plugin) {
   const auto home = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
 #if JUCE_MAC
-  return home.getChildFile("Audio/Presets/MuchQ").getChildFile(plugin);
+  return MacFolder(home, plugin);
 #else
   return home.getChildFile("MuchQ").getChildFile(plugin).getChildFile("Presets");
 #endif
+}
+
+juce::File Presets::MacFolder(const juce::File& library, const juce::String& plugin) {
+  const auto usual = library.getChildFile("Audio/Presets/MuchQ").getChildFile(plugin);
+  if (usual.isDirectory()) return usual;
+  return library.getChildFile("Application Support/MuchQ")
+      .getChildFile(plugin)
+      .getChildFile("Presets");
+}
+
+juce::File Presets::NearestFolder() const {
+  auto nearest = folder_;
+  while (!nearest.exists() && !nearest.isRoot()) nearest = nearest.getParentDirectory();
+  return nearest;
 }
 
 std::vector<Preset> Presets::All() const {

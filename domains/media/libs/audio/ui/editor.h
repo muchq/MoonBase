@@ -106,6 +106,7 @@ class Editor : public juce::AudioProcessorEditor {
 
   // Says what the mouse is over, or with nothing to say, how to begin.
   void Hint(const juce::String& text);
+  void Note(const juce::String& text);
 
   // Sets where everything goes, and shows `window`, the picture, which must outlive this.
   void Finish(juce::Component& window);
@@ -142,6 +143,7 @@ class Editor : public juce::AudioProcessorEditor {
   std::unique_ptr<About> about_;
   std::unique_ptr<Licenses> licenses_;
   juce::Label hint_;
+  std::unique_ptr<juce::Label> note_;  // Over the picture, under the preset's name.
   std::vector<Knob*> knobs_;
   std::vector<std::unique_ptr<juce::ParameterAttachment>> syncs_;  // One for each LFO.
   std::unique_ptr<juce::ParameterAttachment> unison_;

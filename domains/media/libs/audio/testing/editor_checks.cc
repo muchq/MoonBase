@@ -1087,6 +1087,42 @@ TEST_F(EditorTest, ItsNameIsAtTheLeftOfThePresetsAndNoButton) {
   EXPECT_FALSE(brand.hitTest(brand.getWidth() / 2, brand.getHeight() / 2));
 }
 
+TEST_F(EditorTest, ASoundOfYoursIsSavedOrItSaysWhyNot) {
+  const juce::String before(std::getenv("HOME"));
+  const auto home = juce::File(::testing::TempDir()).getNonexistentChildFile("home", "", false);
+  const auto open = [&] {
+    Close();
+    plugin.reset(createPluginFilter());
+    editor.reset(plugin->createEditorAndMakeActive());
+  };
+  const auto save_as = [&](const char* name) {
+    Find<juce::Button>("preset save").onClick();
+    auto& typed = Find<juce::TextEditor>("preset typed");
+    typed.setText(name);
+    typed.onReturnKey();
+  };
+  setenv("HOME", home.getFullPathName().toRawUTF8(), 1);
+  open();
+  save_as("Mine");
+  const auto files = home.findChildFiles(juce::File::findFiles, true, "Mine.*");
+  ASSERT_EQ(files.size(), 1);
+  EXPECT_EQ(Find<juce::Button>("preset name").getButtonText(), "Mine");
+
+  const auto folder = files[0].getParentDirectory();
+  ASSERT_TRUE(folder.deleteRecursively());
+  ASSERT_TRUE(folder.create());  // A file is in the way.
+  open();
+  save_as("Mine");
+  const auto& note = Find<juce::Label>("preset note");
+  EXPECT_TRUE(note.isVisible());
+  EXPECT_TRUE(note.getText().endsWith("~/" + folder.getRelativePathFrom(home))) << note.getText();
+  EXPECT_TRUE(editor->getLocalBounds().contains(note.getBounds())) << note.getBounds().toString();
+
+  Close();
+  setenv("HOME", before.toRawUTF8(), 1);
+  home.deleteRecursively();
+}
+
 TEST_F(EditorTest, TextIsReadable) {
   // Where names, readings and titles go, by what is drawn there.
   std::vector<juce::Rectangle<int>> names, readings, titles, marks;

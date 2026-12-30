@@ -254,6 +254,29 @@ TEST_F(PresetsTest, EachPluginHasItsOwnFolder) {
   EXPECT_NE(Presets::DefaultFolder("Drum"), Presets::DefaultFolder("Organ"));
 }
 
+// Its usual place for presets can belong to root, and then nothing can be saved there.
+TEST_F(PresetsTest, OnAMacANewFolderIsOutOfOtherInstallersWay) {
+  const auto library = folder.getChildFile("Library");
+  ASSERT_TRUE(library.getChildFile("Audio/Presets/Someone Else").createDirectory());
+  EXPECT_EQ(Presets::MacFolder(library, "Organ"),
+            library.getChildFile("Application Support/MuchQ/Organ/Presets"));
+}
+
+TEST_F(PresetsTest, OnAMacAFolderFromBeforeStaysInUse) {
+  const auto library = folder.getChildFile("Library");
+  const auto before = library.getChildFile("Audio/Presets/MuchQ/Organ");
+  ASSERT_TRUE(before.createDirectory());
+  EXPECT_EQ(Presets::MacFolder(library, "Organ"), before);
+  EXPECT_NE(Presets::MacFolder(library, "Drum").getParentDirectory(), before.getParentDirectory());
+}
+
+TEST_F(PresetsTest, ItKnowsHowMuchOfItsFolderExists) {
+  ASSERT_TRUE(home.createDirectory());
+  EXPECT_EQ(presets().NearestFolder(), home);
+  ASSERT_EQ(presets().SaveAs("Mine"), Saved::kYes);
+  EXPECT_EQ(presets().NearestFolder(), folder);
+}
+
 TEST_F(PresetsTest, AnOlderPresetLoadsNewSettingsAtTheirDefaults) {
   ASSERT_EQ(presets().SaveAs("Old"), Saved::kYes);
   const auto xml = juce::parseXML(File("Old"));

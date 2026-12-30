@@ -50,7 +50,12 @@ class Presets {
 
   // Where a plug-in of this name keeps the player's.
   static juce::File DefaultFolder(const juce::String& plugin);
+  // The same on a Mac, given ~/Library. Audio/Presets is the usual place, but some
+  // installers leave it writable only by root. A folder already there stays in use.
+  static juce::File MacFolder(const juce::File& library, const juce::String& plugin);
   const juce::File& folder() const { return folder_; }
+  // That folder, or the nearest above it that exists: where a save that fails was stopped.
+  juce::File NearestFolder() const;
 
   // The built-in ones, then the player's by name, as the folder is now.
   std::vector<Preset> All() const;

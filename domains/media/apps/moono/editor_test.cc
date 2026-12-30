@@ -124,6 +124,11 @@ class PresetBarTest : public EditorTest {
 
   juce::String Name() const { return Find<juce::Button>("preset name").getButtonText(); }
   juce::String Hint() const { return Find<juce::Label>("hint").getText(); }
+  // What is said under the name, if anything.
+  juce::String Note() const {
+    const auto& note = Find<juce::Label>("preset note");
+    return note.isVisible() ? note.getText() : juce::String();
+  }
   void Press(const char* key) { Find<juce::Button>(juce::String("preset ") + key).onClick(); }
   void Type(const juce::String& name) {
     auto& typed = Find<juce::TextEditor>("preset typed");
@@ -234,7 +239,7 @@ TEST_F(PresetBarTest, ATakenNameNeedsReturnTwice) {
   Press("save");
   Type("Mine");
   EXPECT_TRUE(Typing());
-  EXPECT_TRUE(Hint().contains("again to replace"));
+  EXPECT_TRUE(Note().contains("again to replace"));
   Type("Other");  // A new name starts over.
   EXPECT_EQ(Name(), "Other");
   Line("Save as...").action();
@@ -267,13 +272,52 @@ TEST_F(PresetBarTest, OnlyYourOwnCanBeRenamedOrDeleted) {
 }
 
 TEST_F(PresetBarTest, ItSaysWhenASaveFails) {
-  const auto file = home.getChildFile("in the way");
-  ASSERT_TRUE(file.create());
-  Reopen(file.getFullPathName());
+#if JUCE_MAC
+  const char* const above = "Library";
+#else
+  const char* const above = ".config";
+#endif
+  ASSERT_TRUE(home.getChildFile(above).create());  // A file is in the way.
+  Press("save");
+  EXPECT_EQ(Note(), "Type a name, then press Return");
+  Type("Mine");
+  EXPECT_TRUE(Typing());
+  EXPECT_TRUE(Note().startsWith("Couldn't save")) << Note();
+  EXPECT_TRUE(Note().endsWith(juce::String("write to\n~/") + above)) << Note();
+
+  // By the name and in front of the picture, wherever the mouse goes.
+  Find("cutoff").mouseEnter(Mouse(Find("cutoff"), {5.0f, 5.0f}));
+  EXPECT_TRUE(Note().startsWith("Couldn't save"));
+  const auto& note = Find("preset note");
+  const auto& bar = Find("presets");
+  EXPECT_GE(note.getY(), bar.getBottom());
+  EXPECT_LE(note.getY(), bar.getBottom() + 3 * look::kGrid);
+  EXPECT_NEAR(note.getBounds().getCentreX(),
+              editor->getLocalArea(&bar, Find("preset typed").getBounds()).getCentreX(),
+              look::kGrid);
+  EXPECT_EQ(editor->getChildren().getLast(), &note);
+  if (const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
+    juce::FileOutputStream out(juce::File(dir).getChildFile("save_failed.png"));
+    EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
+  }
+
+  Find<juce::TextEditor>("preset typed").onTextChange();
+  EXPECT_EQ(Note(), "Type a name, then press Return");
+  Find<juce::TextEditor>("preset typed").onEscapeKey();
+  EXPECT_EQ(Note(), "");
+}
+
+TEST_F(PresetBarTest, SavingOverYourOwnSaysWhenItFails) {
   Press("save");
   Type("Mine");
-  EXPECT_TRUE(Hint().startsWith("Couldn't save"));
-  EXPECT_TRUE(Typing());
+  EXPECT_EQ(Note(), "");
+  const auto folder =
+      home.findChildFiles(juce::File::findFiles, true, "Mine.moono")[0].getParentDirectory();
+  ASSERT_TRUE(folder.deleteRecursively());
+  ASSERT_TRUE(folder.create());  // A file is in the way.
+  Press("save");
+  EXPECT_TRUE(Note().startsWith("Couldn't save")) << Note();
+  EXPECT_TRUE(Typing());  // To save it by another name, or press Escape.
 }
 
 TEST_F(PresetBarTest, AnEditedSoundSaysSo) {
