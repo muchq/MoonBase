@@ -560,6 +560,7 @@ Fold::Fold(const juce::String& id, const juce::String& title, const Switches& sw
   setComponentID(id);
   setClickingTogglesState(true);
   setWantsKeyboardFocus(false);  // The host's keys may be playing notes.
+  startTimerHz(10);
   for (size_t i = 0; i < parts_.size(); ++i) {
     auto& part = parts_[i];
     part.name = switches[i].first;
@@ -570,6 +571,26 @@ Fold::Fold(const juce::String& id, const juce::String& title, const Switches& sw
         });
     part.attachment->sendInitialUpdate();
   }
+}
+
+std::unique_ptr<juce::AccessibilityHandler> Fold::createAccessibilityHandler() {
+  class Handler final : public juce::AccessibilityHandler {
+   public:
+    explicit Handler(Fold& fold)
+        : AccessibilityHandler(
+              fold, juce::AccessibilityRole::button,
+              juce::AccessibilityActions().addAction(juce::AccessibilityActionType::press,
+                                                     [&fold] { fold.triggerClick(); })),
+          fold_(fold) {}
+    juce::AccessibleState getCurrentState() const override {
+      const auto state = AccessibilityHandler::getCurrentState().withExpandable();
+      return fold_.getToggleState() ? state.withExpanded() : state.withCollapsed();
+    }
+
+   private:
+    const Fold& fold_;
+  };
+  return std::make_unique<Handler>(*this);
 }
 
 // For a screen reader, which can't see the lights.

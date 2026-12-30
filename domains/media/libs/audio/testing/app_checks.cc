@@ -433,6 +433,15 @@ TEST_F(FaceTest, TheKeysStayUnderAnEditorThatGrows) {
   }
 }
 
+TEST(RaisedTest, AWindowThatGrowsStaysInReachAndOtherwiseWhereItIs) {
+  const juce::Rectangle<int> screen{1920, 40, 1440, 800};
+  using Box = juce::Rectangle<int>;
+  EXPECT_EQ(Raised({2000, 100, 1200, 700}, screen), (Box{2000, 100, 1200, 700}));
+  EXPECT_EQ(Raised({2000, 200, 1200, 700}, screen), (Box{2000, 140, 1200, 700}));
+  EXPECT_EQ(Raised({2000, 200, 1200, 900}, screen), (Box{2000, 40, 1200, 900}));
+  EXPECT_EQ(Raised({1500, 100, 1200, 700}, screen), (Box{1500, 100, 1200, 700})) << "Off the side";
+}
+
 TEST_F(FaceTest, SettingsChooseTheOutput) {
   auto& settings = OpenSettings();
   EXPECT_EQ(Read(settings.Outputs()), "*System output, Speakers, Headphones");

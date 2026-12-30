@@ -24,8 +24,8 @@ inline constexpr char kPingPong[] = "ping_pong";
 inline constexpr char kMix[] = "mix";
 }  // namespace id
 
-// What Sync offers after "Off", which leaves it to Time. Two bars and more are too long.
-inline constexpr std::span kNotes = std::span(audio::kNoteLengths).subspan(3);
+// What Sync offers after "Off", which leaves it to Time.
+inline constexpr std::span kNotes = audio::kEchoLengths;
 
 juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters();
 const std::vector<audio::FactorySound>& FactorySounds();

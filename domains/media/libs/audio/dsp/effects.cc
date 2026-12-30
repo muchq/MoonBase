@@ -57,6 +57,7 @@ int Effects::Stage<Effect>::Process(auto settings, float* left_side, float* righ
 void Effects::Prepare(float sample_rate) {
   delay_.effect.Prepare(sample_rate);
   reverb_.effect.Prepare(sample_rate);
+  rate_ = sample_rate;
   smoothing_ = Approach(0.02f, 0.01f, sample_rate);
   fade_ = static_cast<int>(kFade * sample_rate);
   Reset();

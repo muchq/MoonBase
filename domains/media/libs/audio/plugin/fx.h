@@ -27,7 +27,7 @@ class Fx {
   // Only this allocates.
   void Prepare(float sample_rate);
   // At once, with whatever still rings.
-  void Silence() { effects_.Reset(); }
+  void Silence();
   // Reads the parameters.
   void StartBlock(const Song& song) { settings_ = Read(song); }
   // In place. `right` is null for mono.
@@ -45,7 +45,8 @@ class Fx {
   Value reverb_, size_, decay_, damping_, reverb_mix_;
   EffectsSettings settings_;  // For the block being played.
   Effects effects_;
-  std::atomic<float> behind_s_{0.0f};  // As of the last block, for any thread.
+  // As of the last block, for any thread.
+  std::atomic<float> behind_s_{0.0f}, fading_s_{0.0f};
 };
 
 }  // namespace audio

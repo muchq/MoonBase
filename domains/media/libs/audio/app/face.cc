@@ -4,6 +4,12 @@
 
 namespace audio {
 
+juce::Rectangle<int> Raised(juce::Rectangle<int> window, juce::Rectangle<int> screen) {
+  const int over = window.getBottom() - screen.getBottom();
+  const int above = std::max(0, window.getY() - screen.getY());
+  return window.translated(0, -std::clamp(over, 0, above));
+}
+
 Face::Face(Player& player, juce::Rectangle<int> room)
     : player_(player),
       room_(room),

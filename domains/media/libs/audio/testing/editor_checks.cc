@@ -971,11 +971,11 @@ class FoldTest : public EditorTest {
 TEST_F(FoldTest, ItIsShutUntilItIsClickedAndTheWindowGrowsToHoldIt) {
   const auto shut = editor->getBounds();
   const auto hint = shut.getHeight() - Find("hint").getY();
-  for (const char* id : {"delay", "reverb"}) EXPECT_FALSE(Card(id).isVisible());
+  for (const char* id : {"delay_on", "reverb_on"}) EXPECT_FALSE(Card(id).isVisible());
   Click();
   EXPECT_EQ(editor->getWidth(), shut.getWidth());
   EXPECT_EQ(editor->getHeight() - Find("hint").getY(), hint);
-  for (const char* id : {"delay", "reverb"}) {
+  for (const char* id : {"delay_on", "reverb_on"}) {
     EXPECT_TRUE(Card(id).isVisible());
     EXPECT_GE(Card(id).getY(), Bar().getBottom());
     EXPECT_LE(Card(id).getBottom(), Find("hint").getY());
@@ -990,7 +990,7 @@ TEST_F(FoldTest, ItIsTheSameInTheNextWindowAndTheNextProject) {
   const int open = editor->getHeight();
   Reopen();
   EXPECT_EQ(editor->getHeight(), open);
-  EXPECT_TRUE(Card("reverb").isVisible());
+  EXPECT_TRUE(Card("reverb_on").isVisible());
   juce::MemoryBlock project;
   plugin->getStateInformation(project);
   Close();
@@ -1000,15 +1000,51 @@ TEST_F(FoldTest, ItIsTheSameInTheNextWindowAndTheNextProject) {
   EXPECT_EQ(editor->getHeight(), open);
 }
 
+TEST_F(FoldTest, ItFollowsAProjectOpenedUnderTheWindow) {
+  juce::MemoryBlock shut;
+  plugin->getStateInformation(shut);
+  const int height = editor->getHeight();
+  Click();
+  plugin->setStateInformation(shut.getData(), static_cast<int>(shut.getSize()));
+  Bar().timerCallback();
+  EXPECT_EQ(editor->getHeight(), height);
+  EXPECT_FALSE(Bar().getToggleState());
+  EXPECT_FALSE(Card("reverb_on").isVisible());
+}
+
+TEST_F(FoldTest, TheSkyStaysWhereItIs) {
+  const auto sky = Find<Fold>("fx").getY() / 2;
+  const auto above = [&] {
+    return Picture(*editor).getClippedImage(
+        {look::kGrid, look::kGrid, editor->getWidth() / 2, sky});
+  };
+  const auto shut = above();
+  Click();
+  const auto open = above();
+  int moved = 0;
+  for (int y = 0; y < sky; ++y)
+    for (int x = 0; x < shut.getWidth(); ++x)
+      moved += shut.getPixelAt(x, y) != open.getPixelAt(x, y);
+  EXPECT_EQ(moved, 0);
+}
+
+TEST_F(FoldTest, AScreenReaderHearsWhetherItIsOpen) {
+  const auto state = [&] { return Bar().createAccessibilityHandler()->getCurrentState(); };
+  EXPECT_TRUE(state().isCollapsed());
+  Click();
+  EXPECT_TRUE(state().isExpanded());
+  EXPECT_FALSE(state().isCheckable()) << "Or it is heard as on, beside effects that are off";
+}
+
 TEST_F(FoldTest, ItSaysWhatIsOnEvenShut) {
   const auto blue = [&] { return Pixels(Picture(Bar(), 2.0f), Theme().blue); };
   EXPECT_EQ(Bar().getTitle(), "FX: Delay off, Reverb off");
   EXPECT_EQ(blue(), 0);
-  Parameter("reverb").setValueNotifyingHost(1.0f);
+  Parameter("reverb_on").setValueNotifyingHost(1.0f);
   EXPECT_EQ(Bar().getTitle(), "FX: Delay off, Reverb on");
   const int one = blue();
   EXPECT_GT(one, 20);
-  Parameter("delay").setValueNotifyingHost(1.0f);
+  Parameter("delay_on").setValueNotifyingHost(1.0f);
   EXPECT_EQ(Bar().getTitle(), "FX: Delay on, Reverb on");
   EXPECT_GT(blue(), one);
 }
@@ -1017,13 +1053,19 @@ TEST_F(FoldTest, KnobsSayWhenNothingUsesThem) {
   const auto used = [&](const char* id) {
     return dynamic_cast<Knob&>(*Find(id).getParentComponent()).in_use();
   };
-  for (const char* id : {"delay_time", "delay_mix", "reverb_size", "reverb_mix"})
-    EXPECT_FALSE(used(id)) << id;
-  Parameter("reverb").setValueNotifyingHost(1.0f);
-  EXPECT_TRUE(used("reverb_size"));
-  EXPECT_FALSE(used("delay_mix"));
-  Parameter("delay").setValueNotifyingHost(1.0f);
-  EXPECT_TRUE(used("delay_mix"));
+  const auto delay = [&](bool on) {
+    for (const char* id : {"delay_feedback", "delay_mix"}) EXPECT_EQ(used(id), on) << id;
+  };
+  const auto reverb = [&](bool on) {
+    for (const char* id : {"reverb_size", "reverb_decay", "reverb_damping", "reverb_mix"})
+      EXPECT_EQ(used(id), on) << id;
+  };
+  delay(false), reverb(false);
+  EXPECT_FALSE(used("delay_time"));
+  Parameter("reverb_on").setValueNotifyingHost(1.0f);
+  delay(false), reverb(true);
+  Parameter("delay_on").setValueNotifyingHost(1.0f);
+  delay(true), reverb(true);
   EXPECT_FALSE(used("delay_time")) << "Synced";
   Parameter("delay_sync").setValueNotifyingHost(0.0f);
   EXPECT_TRUE(used("delay_time"));
@@ -1033,7 +1075,7 @@ TEST_F(FoldTest, ItReadsOnThePanelOpenAndShut) {
   for (int i = 0; i < 2; ++i) {
     std::vector<juce::Rectangle<int>> words{Bar().getBounds().reduced(kPad)};
     if (i == 1)
-      for (const char* id : {"delay", "reverb"})
+      for (const char* id : {"delay_on", "reverb_on"})
         for (auto* control : Card(id).getChildren())
           if (dynamic_cast<Control*>(control) != nullptr) {
             auto area = editor->getLocalArea(control, control->getLocalBounds());
@@ -1056,7 +1098,7 @@ TEST_F(FoldTest, SavesItsPictures) {
     juce::FileOutputStream out(juce::File(dir).getChildFile(name));
     EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
   };
-  Parameter("reverb").setValueNotifyingHost(1.0f);
+  Parameter("reverb_on").setValueNotifyingHost(1.0f);
   save("fx-shut.png");
   Click();
   save("fx-open.png");

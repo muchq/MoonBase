@@ -226,7 +226,7 @@ std::unique_ptr<juce::XmlElement> Presets::Session() {
   xml->setAttribute(kNameKey, preset.name);
   xml->setAttribute(kFactoryKey, preset.factory ? 1 : 0);
   xml->setAttribute(kChangedKey, Changed() ? 1 : 0);
-  xml->setAttribute(kFxOpenKey, fx_open_ ? 1 : 0);
+  if (fx_open_) xml->setAttribute(kFxOpenKey, 1);
   return xml;
 }
 

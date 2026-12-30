@@ -108,12 +108,12 @@ TEST_F(EditorTest, EachCardsKnobsAreAPlanetOfItsOwn) {
   EXPECT_EQ(caps.size(), 11u);
   std::set<juce::uint32> sounds, effects;
   for (const auto& [card, cap] : caps)
-    EXPECT_TRUE(
-        (card == Find("delay").getParentComponent() || card == Find("reverb").getParentComponent()
-             ? effects
-             : sounds)
-            .insert(cap)
-            .second);
+    EXPECT_TRUE((card == Find("delay_on").getParentComponent() ||
+                         card == Find("reverb_on").getParentComponent()
+                     ? effects
+                     : sounds)
+                    .insert(cap)
+                    .second);
   for (const auto& [id, source] :
        {std::pair{"rate", "LFO"}, {"attack", "Envelope 1"}, {"attack_2", "Envelope 2"}})
     EXPECT_EQ(Find<audio::look::Dial>(id).cap, ColourOf(source)) << id;

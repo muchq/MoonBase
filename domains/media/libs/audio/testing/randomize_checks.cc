@@ -45,6 +45,8 @@ class RandomizeTest : public PluginTest {
     float after = 0.0f;  // The peak once its release is over.
   };
   Played Play(int note) {
+    // By its Time, as in step with the song its tail has minutes of room for a slower one.
+    if (Values().contains("delay_sync")) Parameter("delay_sync").setValueNotifyingHost(0.0f);
     plugin->reset();
     Played played;
     const int window = kRate / 20;
@@ -133,7 +135,7 @@ TEST_F(RandomizeTest, EveryNewSoundIsHeardUnclippedAndEnds) {
     // An effect rings on, but by the end of the tail it is 80 dB down.
     const auto now = Values();
     const auto on = [&](const char* id) { return now.contains(id) && now.at(id) > 0.0f; };
-    const float most = on("delay") || on("reverb") ? 1e-4f * played.peak : 0.0f;
+    const float most = on("delay_on") || on("reverb_on") ? 1e-4f * played.peak : 0.0f;
     EXPECT_LE(played.after, most) << seed << " at " << note << Sound();
   }
 }

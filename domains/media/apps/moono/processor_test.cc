@@ -180,8 +180,8 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
       "velocity_sub_level velocity_noise_level "
       "wheel_tune wheel_width wheel_cutoff wheel_resonance wheel_level "
       "wheel_sub_level wheel_noise_level "
-      "delay delay_sync delay_time delay_feedback delay_ping_pong delay_mix "
-      "reverb reverb_size reverb_decay reverb_damping reverb_mix");
+      "delay_on delay_sync delay_time delay_feedback delay_ping_pong delay_mix "
+      "reverb_on reverb_size reverb_decay reverb_damping reverb_mix");
 }
 
 // An Audio Unit numbers its parameters in the order of their versions, so one
@@ -191,7 +191,7 @@ TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
     const bool later = id.contains("sub_") || id == "glide_mode";
     const bool played = id.startsWith("velocity_") || id.startsWith("wheel_");
-    const bool effect = id.startsWith("delay") || id.startsWith("reverb");
+    const bool effect = id.startsWith("delay_") || id.startsWith("reverb_");
     const int version = effect                             ? 11
                         : played                           ? 10
                         : id.contains("noise")             ? 9

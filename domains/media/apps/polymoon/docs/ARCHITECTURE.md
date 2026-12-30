@@ -40,8 +40,9 @@ flowchart TB
   limit --> effects["Fx<br/>Delay, then Reverb"] --> out["Left and right"]
 ```
 
-It is all in [`synth.cc`](../synth.cc), but for `Fx`, in
-[`fx.h`](../../../libs/audio/plugin/fx.h): see [the effects](../../../libs/audio/docs/ARCHITECTURE.md#the-effects). [`synth.h`](../synth.h) splits it in three:
+It is all in [`synth.cc`](../synth.cc), but for `Fx`, in [`fx.h`](../../../libs/audio/plugin/fx.h):
+see [the effects](../../../libs/audio/docs/ARCHITECTURE.md#the-effects). [`synth.h`](../synth.h)
+splits it in three:
 
 - **`Synth`** owns the voices, the LFO and the mix. `Voices`, in
   [`voices.h`](../../../libs/audio/dsp/voices.h), picks which one plays a note: the note's own, then a

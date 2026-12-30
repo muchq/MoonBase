@@ -98,7 +98,8 @@ open it. The bar shows which of them is on even when it is shut, and both start 
   seconds. Ping-Pong sends each echo to the other side from the last.
 - **Reverb** goes from a 3 m closet to a 40 m cathedral. It is [Belfry](../belfry/README.md)'s, without
   the bats.
-- Moono is one sound in the middle without them, and wide with them, as in Dub Chime and Far Side.
+- Moono is one sound in the middle. Ping-Pong or the reverb makes it wide, as in Dub Chime and Far
+  Side.
 - Each control is a host parameter, but no source can be dragged onto one.
 - A project remembers whether the row was open. A preset doesn't.
 

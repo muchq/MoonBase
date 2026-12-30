@@ -1,6 +1,8 @@
 #ifndef DOMAINS_MEDIA_LIBS_AUDIO_DSP_EFFECTS_H
 #define DOMAINS_MEDIA_LIBS_AUDIO_DSP_EFFECTS_H
 
+#include <algorithm>
+
 #include "domains/media/libs/audio/dsp/delay.h"
 #include "domains/media/libs/audio/dsp/reverb.h"
 #include "domains/media/libs/audio/dsp/smoothing.h"
@@ -22,6 +24,8 @@ class Effects {
   void Reset();
   // In place, and within +/- 1 if it came in so. `right` is null for mono.
   void Process(const EffectsSettings& settings, float* left, float* right, int samples);
+  // How long one that is on would still sound if it were turned off, or one that has been does.
+  float fading_s() const { return static_cast<float>(std::max(delay_.left, reverb_.left)) / rate_; }
   // See Delay.
   float behind_s() const { return delay_.effect.behind_s(); }
 
@@ -43,7 +47,7 @@ class Effects {
   Stage<Reverb> reverb_;
   int fade_ = 0;
   bool fresh_ = true;
-  float smoothing_ = 1.0f;
+  float rate_ = 1.0f, smoothing_ = 1.0f;
   Smoothed ceiling_;
 };
 

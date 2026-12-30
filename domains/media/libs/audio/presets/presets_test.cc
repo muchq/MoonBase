@@ -468,9 +468,11 @@ TEST_F(PresetsTest, TheHostHearsThatTheProjectChanged) {
   EXPECT_EQ(host.count, 3);
   presets().Delete();
   EXPECT_EQ(host.count, 4);
+  presets().SetFxOpen(true);
+  EXPECT_EQ(host.count, 5);
   // Opening a project is not a change to it.
   presets().Restore(*presets().Session());
-  EXPECT_EQ(host.count, 4);
+  EXPECT_EQ(host.count, 5);
   plugin->processor->removeListener(&host);
 }
 

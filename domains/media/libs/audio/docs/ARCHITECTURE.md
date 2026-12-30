@@ -45,8 +45,8 @@ flowchart TB
 ```
 
 Only two things cross between the threads, both as atomics: parameter values, and what is sounding,
-for the scene to draw and to tell the host how long a drum or an echo will ring. A host may save or open a project on a thread of its own, so `Presets`
-has a lock. The audio thread never takes it.
+for the scene to draw and to tell the host how long a drum or an echo will ring. A host may save or
+open a project on a thread of its own, so `Presets` has a lock. The audio thread never takes it.
 
 ## What each piece does
 
@@ -209,7 +209,8 @@ in the window:
   [`EffectsTest.OffTheyLeaveEverySampleAlone`](../dsp/effects_test.cc).
 - **Each fades in and out**, in what goes into it as well as what comes out, so a switch doesn't click
   even in its echoes. Once out it stops, and starts empty the next time.
-- **Both sides stay within ±1**, as an engine's do, since echoes add up.
+- **Both sides stay within ±1**, as an engine's do, since echoes add up. So with either on, what is
+  over 0.7 is bent in under it.
 - **One folding row**: [`presets.h`](../presets/presets.h) keeps whether it is open with the project,
   and the window grows to hold it.
 

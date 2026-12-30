@@ -3,6 +3,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 
 namespace audio {
 
@@ -44,6 +45,9 @@ inline constexpr std::array<NoteLength, 19> kNoteLengths{{
     {"1/32", "1/32", 0.125},
     {"1/32 triplet", "1/32T", 1.0 / 12.0},
 }};
+
+// The notes an echo can last. Two bars and more are too long. Projects store the order.
+inline constexpr std::span kEchoLengths = std::span(kNoteLengths).subspan(3);
 
 }  // namespace audio
 

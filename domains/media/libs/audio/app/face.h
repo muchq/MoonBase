@@ -10,6 +10,9 @@
 
 namespace audio {
 
+// Where a window goes when it has grown under the bottom of its screen: up, but not off the top.
+juce::Rectangle<int> Raised(juce::Rectangle<int> window, juce::Rectangle<int> screen);
+
 // All that an app's window shows: the synth's editor over the keys.
 class Face final : public juce::Component {
  public:

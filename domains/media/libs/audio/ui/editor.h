@@ -125,8 +125,8 @@ class Editor : public juce::AudioProcessorEditor {
   void Add(Row row);
   void OpenFx(bool open);
   bool Shut() const { return fold_ != nullptr && !fold_->getToggleState(); }
-  // For what is open.
-  int Height() const;
+  // With its last row open or shut, if there is a bar to shut it.
+  int Height(bool open) const;
   // Below what is there, with its knobs in the next colour.
   void Show(Section& section);
   // The light from under what is lit, on the panel round it.
@@ -156,7 +156,7 @@ class Editor : public juce::AudioProcessorEditor {
   juce::Label hint_;
   std::unique_ptr<juce::Label> note_;  // Over the picture, under the preset's name.
   std::vector<Knob*> knobs_;
-  std::vector<std::unique_ptr<juce::ParameterAttachment>> syncs_;  // One for each LFO.
+  std::vector<std::unique_ptr<juce::ParameterAttachment>> grays_;  // Knobs that nothing uses.
   std::unique_ptr<juce::ParameterAttachment> unison_;
   std::vector<Row> rows_;
   Row more_pages_;  // Under the only section of row `paged_`.

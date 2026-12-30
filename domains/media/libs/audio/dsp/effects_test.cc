@@ -131,18 +131,28 @@ TEST_F(EffectsTest, AResetSilencesThem) {
 }
 
 TEST_F(EffectsTest, NothingGoesOverFullScale) {
-  for (const float mix : {0.35f, 1.0f}) {
-    EffectsSettings loud = kBothOn;
-    loud.delay = {.time_s = 0.1f, .feedback = 0.95f, .mix = mix};  // In step with the note.
-    loud.reverb.decay_s = 30.0f;
-    loud.reverb.mix = mix;
-    effects.Reset();
-    const auto out = Play(loud, Sine(3 * kRate, 1.0f));
-    EXPECT_GT(Peak(out), 0.8f);
-    EXPECT_LE(Peak(out), 1.0f);
-    // On the way out, too.
-    EXPECT_LE(Peak(Play(kOff, Sine(kRate, 1.0f))), 1.0f);
-  }
+  for (const auto& on : {kDelayOn, kReverbOn, kBothOn})
+    for (const float mix : {0.35f, 1.0f}) {
+      EffectsSettings loud = on;
+      loud.delay.time_s = 0.1f;  // In step with the note.
+      loud.delay.feedback = 0.95f;
+      loud.reverb.decay_s = 30.0f;
+      loud.delay.mix = loud.reverb.mix = mix;
+      effects.Reset();
+      const float most = Peak(Play(loud, Sine(3 * kRate, 1.0f)));
+      EXPECT_GT(most, 0.8f);
+      EXPECT_LE(most, 1.0f);
+      // On the way out, too.
+      EXPECT_LE(Peak(Play(kOff, Sine(kRate, 1.0f))), 1.0f);
+    }
+}
+
+TEST_F(EffectsTest, WhatIsALittleTooLoudIsBentInNotCutOff) {
+  EffectsSettings settings = kDelayOn;
+  settings.delay = {.time_s = 0.1f, .feedback = 0.0f, .mix = 0.35f};  // Adds up to 1.35.
+  const float most = Peak(Play(settings, Sine(kRate, 1.0f)));
+  EXPECT_GT(most, 0.9f);
+  EXPECT_LT(most, 1.0f);
 }
 
 TEST_F(EffectsTest, BlocksOfAnySizeSoundTheSame) {
@@ -157,10 +167,14 @@ TEST_F(EffectsTest, BlocksOfAnySizeSoundTheSame) {
 }
 
 TEST_F(EffectsTest, MonoIsPlayedToo) {
-  auto in = Sine(kRate, 0.9f);
-  const auto dry = in.left;
-  effects.Process(kBothOn, in.left.data(), nullptr, kRate);
-  EXPECT_NE(in.left, dry);
+  EffectsSettings settings = kDelayOn;
+  settings.delay.ping_pong = false;
+  auto mono = Sine(kRate, 0.9f).left;
+  const auto both = Play(settings, {mono, mono});
+  effects.Reset();
+  effects.Process(settings, mono.data(), nullptr, kRate);
+  EXPECT_EQ(mono, both.left);
+  EXPECT_NE(mono, Sine(kRate, 0.9f).left);
 }
 
 }  // namespace

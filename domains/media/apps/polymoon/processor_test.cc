@@ -37,7 +37,7 @@ TEST(ParametersTest, EachParameterChangesThePatch) {
   for (auto* parameter : host.getParameters()) {
     // The effects have a part of their own: see FxTest.
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
-    if (id.startsWith("delay") || id.startsWith("reverb")) continue;
+    if (id.startsWith("delay_") || id.startsWith("reverb_")) continue;
     const float before = parameter->getValue();
     parameter->setValueNotifyingHost(before > 0.5f ? 0.0f : 1.0f);
     EXPECT_NE(reader.Read(), initial) << parameter->getName(64);
@@ -96,8 +96,8 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
       "velocity_noise_level "
       "wheel_tune wheel_width wheel_level_1 wheel_interval wheel_level_2 "
       "wheel_cutoff wheel_resonance wheel_level wheel_spread wheel_stereo wheel_noise_level "
-      "delay delay_sync delay_time delay_feedback delay_ping_pong delay_mix "
-      "reverb reverb_size reverb_decay reverb_damping reverb_mix");
+      "delay_on delay_sync delay_time delay_feedback delay_ping_pong delay_mix "
+      "reverb_on reverb_size reverb_decay reverb_damping reverb_mix");
 }
 
 // An Audio Unit numbers its parameters in the order of their versions, so one
@@ -106,7 +106,7 @@ TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
     const bool played = id.startsWith("velocity_") || id.startsWith("wheel_");
-    const bool effect = id.startsWith("delay") || id.startsWith("reverb");
+    const bool effect = id.startsWith("delay_") || id.startsWith("reverb_");
     const int version = effect                             ? 8
                         : played                           ? 7
                         : id.contains("noise")             ? 6

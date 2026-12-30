@@ -267,13 +267,19 @@ class Dropdown final : public Control {
 };
 
 // A bar over a row of cards that opens and shuts it. Either way, it says what in there is on.
-class Fold final : public juce::Button {
+class Fold final : public juce::Button, private juce::Timer {
  public:
   static constexpr int kHeight = kPad + kTextRow + kPad;
 
   // `switches` are what each part is called, and the parameter that is on past halfway.
   using Switches = std::vector<std::pair<juce::String, juce::RangedAudioParameter*>>;
   Fold(const juce::String& id, const juce::String& title, const Switches& switches);
+
+  // Called often, to follow what else can open it.
+  std::function<void()> on_tick = [] {};
+  void timerCallback() override { on_tick(); }
+  // Open or shut, where a button is on or off.
+  std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
  private:
   struct Part {
