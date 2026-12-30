@@ -1,11 +1,12 @@
 #!/bin/bash
 # Runs <command>, then deletes what it didn't use from Bazel's disk cache in <cache>, which
 # otherwise only grows: Bazel touches each entry that it reuses. Says in $GITHUB_OUTPUT whether
-# the run added anything. If the command fails nothing is deleted, as it may not have got to
-# everything. Used by sanitize-cache.yml.
+# the run added anything. If the command fails, so does this, and nothing is deleted, as it may
+# not have got to everything. Used by sanitize-cache.yml and publish.yml.
 set -euo pipefail
 
 CACHE=${1:?usage: trim-disk-cache <cache> <command...>}
+: "${2:?usage: trim-disk-cache <cache> <command...>}"
 shift
 
 WORK=$(mktemp -d)
@@ -15,10 +16,12 @@ entries() { find "$CACHE" -type f | sort; }
 
 entries > "$WORK/before"
 touch "$WORK/started"
-"$@"
-find "$CACHE" -type f ! -newer "$WORK/started" -delete
+status=0
+"$@" || status=$?
+if [ "$status" -eq 0 ]; then find "$CACHE" -type f ! -newer "$WORK/started" -delete; fi
 entries > "$WORK/after"
 
 if [ -n "$(comm -13 "$WORK/before" "$WORK/after")" ]; then added=true; else added=false; fi
 echo "added=$added" >> "$GITHUB_OUTPUT"
 echo "$(wc -l < "$WORK/before") entries before, $(wc -l < "$WORK/after") after: $(du -sh "$CACHE" | cut -f1)"
+exit "$status"
