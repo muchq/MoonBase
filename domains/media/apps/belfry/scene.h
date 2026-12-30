@@ -13,14 +13,16 @@
 #include "domains/media/libs/audio/dsp/most.h"
 #include "domains/media/libs/audio/ui/backdrop.h"
 #include "domains/media/libs/audio/ui/draggable.h"
+#include "domains/media/libs/audio/ui/poster.h"
 
 namespace belfry {
 
 // How loud the sound went in since it was last looked at. One thread adds and another takes.
 class Meter {
  public:
-  void Add(float peak) {
+  void Add(float peak, bool bypassed) {
     peak_.Add(peak);
+    bypassed_ = bypassed;
     added_ = true;
   }
   // Nothing, if nothing was added.
@@ -28,10 +30,11 @@ class Meter {
     if (!added_.exchange(false)) return std::nullopt;
     return peak_.Take();
   }
+  bool bypassed() const { return bypassed_; }
 
  private:
   audio::Most peak_;
-  std::atomic<bool> added_{false};
+  std::atomic<bool> added_{false}, bypassed_{false};
 };
 
 // Looking out of the belfry at dusk. Time goes from left to right, closer together the longer
@@ -67,6 +70,9 @@ class Scene final : public audio::Draggable, private juce::Timer {
   // How awake a bat is, 0..1: how loud what has got to it is.
   float Awake(const Bat& bat) const;
 
+  // How far round the bell is, in radians.
+  float Swing() const;
+
   // The words underneath.
   juce::String Tower() const;
   juce::String Fades() const;
@@ -79,12 +85,14 @@ class Scene final : public audio::Draggable, private juce::Timer {
                        (audio::Reverb::kLongest + audio::Reverb::kLongestPreDelay)) +
       2;
 
+  // Whether any bat could be.
+  bool AnyAwake() const;
   float Horizon() const;
   Handle* Under(juce::Point<float> at) override;
 
   void paint(juce::Graphics& g) override;
   void DrawTown(juce::Graphics& g) const;
-  void DrawTower(juce::Graphics& g) const;
+  void DrawTower(juce::Graphics& g);
   void DrawFlock(juce::Graphics& g) const;
   void DrawWords(juce::Graphics& g) const;
 
@@ -95,10 +103,14 @@ class Scene final : public audio::Draggable, private juce::Timer {
   Handle &size_, &decay_;
   juce::ParameterAttachment pre_delay_, damping_, flutter_, bats_, width_;
 
-  int frame_ = 0;
+  // Kept, as large ones are slow to make.
+  audio::Halo moonlight_, under_bell_;
+
+  int frame_ = 0;  // Of those with anything moving.
+  bool moving_ = false;
   float last_ = 0.0f;
   int waited_ = 0;                     // Frames since that was new.
-  float ringing_ = 0.0f;               // How far the bell swings, 0..1.
+  float ringing_ = 0.0f;               // How hard the bell swings, 0..1.
   std::array<float, kFrames> past_{};  // What came in, the newest first.
 };
 

@@ -26,7 +26,7 @@ class Processor final : public audio::Effect {
   }
   void Silence() override { reverb_.Reset(); }
   void Process(const audio::Block& block) override {
-    meter_.Add(block.bypassed ? 0.0f : std::max(Peak(block.left, block), Peak(block.right, block)));
+    meter_.Add(std::max(Peak(block.left, block), Peak(block.right, block)), block.bypassed);
     audio::ReverbSettings settings = reader_.Read();
     settings.bypassed = block.bypassed;
     reverb_.Process(settings, block.left, block.right, block.samples);

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 #include "domains/media/apps/belfry/night.h"
 #include "domains/media/libs/audio/ui/look.h"
@@ -116,7 +117,7 @@ void DrawHanging(juce::Graphics& g, juce::Point<float> from, float size, float a
 audio::Poster AboutPoster() {
   return {
       "Bats included.",
-      [scenery = juce::SharedResourcePointer<Scenery>()](
+      [scenery = juce::SharedResourcePointer<Scenery>(), halo = std::make_shared<audio::Halo>()](
           juce::Graphics& g, juce::Rectangle<float> window, const audio::Moment& now) {
         const auto whole = audio::Stage(window);
         const auto stage = whole.reduced(0.05f * whole.getWidth(), 0.0f);
@@ -130,7 +131,7 @@ audio::Poster AboutPoster() {
           audio::DrawStars(g, opening.getBounds().withHeight(0.6f * size), now,
                            kParchment.withAlpha(0.8f));
           const auto moon = stage.getRelativePoint(0.68f, 0.5f) - now.lean * 5.0f;
-          audio::DrawHalo(g, moon, 0.5f * size, kParchment.withAlpha(0.45f));
+          halo->Draw(g, moon, 0.5f * size, kParchment.withAlpha(0.45f));
           g.setOpacity(1.0f);
           g.drawImage(scenery->moon,
                       juce::Rectangle<float>(0.5f * size, 0.5f * size).withCentre(moon));

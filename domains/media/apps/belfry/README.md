@@ -46,7 +46,8 @@ do. Belfry's are in a folder of the same kind, named `Belfry`.
 - **Damping** makes the highs fade sooner. At 100% the very highest take a tenth of the time.
 - **Low Cut** thins out the tail by 12 dB an octave. It leaves the sound that comes in alone.
 - **Flutter** is how far the walls sway. At 0% the tail is still, and in a small tower it rings.
-  Turned up, it wavers in pitch like an old chorus, and loses a little of the top.
+  Turned up, it wavers in pitch like an old chorus. With any at all, the very highest notes fade
+  sooner, most of all in a small tower with a long decay.
 - **Bats** is how much of the tail takes off. Short grains of it are played back twice as fast, so
   they come out an octave higher, go round again, and climb until there is no higher to go. The
   more that fly, the sooner the note itself is gone. At 0% none do.

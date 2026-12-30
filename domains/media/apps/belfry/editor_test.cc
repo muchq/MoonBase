@@ -215,6 +215,8 @@ TEST_F(SceneTest, BatsWakeAsTheSoundGetsToThem) {
   EXPECT_EQ(Awake(0.0f, 5.0f), 0.0f);
   Play(30, 0.9f, true);
   EXPECT_EQ(Awake(0.0f, 5.0f), 0.0f) << "Bypassed, there is no tail";
+  Play(1, 0.0f);
+  EXPECT_GT(Awake(0.0f, 0.5f), 0.5f) << "But it went on, and is still there after";
 }
 
 // A host's block can last longer than a frame.
@@ -242,6 +244,52 @@ TEST_F(SceneTest, TheBellSwingsWithTheSoundAndComesToRest) {
   scene.setCachedComponentImage(nullptr);
 }
 
+TEST_F(SceneTest, ABellSwingsInsideTheWindowAndNeverJumps) {
+  const auto window = scene.getLocalBounds().toFloat();
+  for (float size : {3.0f, 20.0f, 40.0f}) {
+    Set("size", size);
+    const auto rest = scene.Bell();
+    float widest = 0.0f;
+    for (int early = 0; early < 38; early += 5) {
+      Play(60 * 3 + early, 0.0f);
+      float last = scene.Swing();
+      for (int i = 0; i < 40; ++i) {
+        Play(1, i < 30 ? 1.0f : 0.0f);
+        EXPECT_LT(std::abs(scene.Swing() - last), 0.1f) << size << " m";
+        last = scene.Swing();
+        widest = std::max(widest, std::abs(last));
+        juce::Path rim;
+        rim.addRectangle(rest);
+        rim.applyTransform(juce::AffineTransform::rotation(last, rest.getCentreX(), rest.getY()));
+        EXPECT_GE(rim.getBounds().getX(), window.getX()) << size << " m";
+      }
+    }
+    EXPECT_GT(widest, 0.05f) << size << " m";
+  }
+  Play(10, 1.0f, true);
+  Play(100, 1.0f, true);
+  EXPECT_EQ(scene.Swing(), 0.0f) << "Bypassed, it comes to rest";
+}
+
+TEST_F(SceneTest, OnceTheTailIsGoneThereIsNothingToDraw) {
+  Set("decay", 0.3f);
+  Play(1, 0.9f);
+  // The bell takes the longest, at three seconds.
+  Play(100, 0.0f);
+  auto repaints = Watch();
+  Play(3, 0.0f);
+  Play(3, 1e-6f);
+  EXPECT_TRUE(repaints->isEmpty()) << "Nor for what nobody can hear";
+  Play(1, 0.5f);
+  EXPECT_FALSE(repaints->isEmpty());
+  scene.setCachedComponentImage(nullptr);
+  // A sound from before is where it would be by now.
+  Play(59, 0.0f);
+  Set("decay", 10.0f);
+  EXPECT_GT(Awake(1.8f, 2.2f), 0.3f);
+  EXPECT_EQ(Awake(0.0f, 1.5f), 0.0f);
+}
+
 TEST_F(SceneTest, EveryControlOfThePictureRedrawsIt) {
   Set("bats", 0.3f);
   for (const char* id : {"size", "decay", "pre_delay", "damping", "flutter", "bats", "width"}) {
@@ -267,11 +315,11 @@ TEST_F(SceneTest, ItsMarkIsABat) {
 TEST(MeterTest, KeepsTheMostUntilItIsTaken) {
   Meter meter;
   EXPECT_FALSE(meter.Take().has_value());
-  meter.Add(0.5f);
-  meter.Add(0.2f);
+  meter.Add(0.5f, false);
+  meter.Add(0.2f, false);
   EXPECT_EQ(meter.Take(), 0.5f);
   EXPECT_FALSE(meter.Take().has_value());
-  meter.Add(0.0f);
+  meter.Add(0.0f, false);
   EXPECT_EQ(meter.Take(), 0.0f) << "Silence is something";
 }
 

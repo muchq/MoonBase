@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <iterator>
+#include <utility>
 
 #include "domains/media/apps/belfry/night.h"
 #include "domains/media/libs/audio/ui/look.h"
@@ -72,15 +75,15 @@ void Scene::timerCallback() {
   } else if (++waited_ > kLongestBlock) {
     last_ = 0.0f;
   }
-  const bool still = ringing_ == 0.0f && last_ == 0.0f &&
-                     std::ranges::all_of(past_, [](float level) { return level == 0.0f; });
-  if (still) return;
   std::shift_right(past_.begin(), past_.end(), 1);
   past_.front() = last_;
-  ringing_ = std::max(0.95f * ringing_, std::min(last_, 1.0f));
+  // Not at once, or it would jump.
+  const float pull = meter_.bypassed() ? 0.0f : std::min(last_, 1.0f);
+  ringing_ = std::max(0.95f * ringing_, std::min(pull, ringing_ + 0.12f));
   if (ringing_ < 0.01f) ringing_ = 0.0f;
-  ++frame_;
-  repaint();
+  const bool moved = std::exchange(moving_, ringing_ > 0.0f || AnyAwake());
+  if (moving_) ++frame_;
+  if (moving_ || moved) repaint();
 }
 
 // The cube root, so that a closet has room and half a minute fits.
@@ -115,7 +118,7 @@ std::vector<Scene::Bat> Scene::Flock() const {
   const float top = 2.5f * kGrid, bottom = Horizon() - 1.5f * kGrid;
   const float middle = (top + bottom) / 2.0f + kGrid;
   // How much sooner than the rest the highs are gone.
-  const float highs = 1.0f - 0.9f * settings.damping;
+  const float highs = Reverb::HighsLast(settings);
   std::vector<Bat> flock;
   flock.reserve(kBats);
   juce::Random random(3);  // The same flock every time.
@@ -149,10 +152,27 @@ std::vector<Scene::Bat> Scene::Flock() const {
 }
 
 float Scene::Awake(const Bat& bat) const {
+  if (meter_.bypassed()) return 0.0f;
   const auto frame = static_cast<size_t>(std::lround(bat.seconds * kFramesPerSecond));
   const float db = juce::Decibels::gainToDecibels(
       past_[std::min(frame, past_.size() - 1)] * bat.level, kFloorDb);
   return std::clamp(1.0f - db / kFloorDb, 0.0f, 1.0f);
+}
+
+bool Scene::AnyAwake() const {
+  if (meter_.bypassed()) return false;
+  const auto settings = reader_.Read();
+  const auto last =
+      static_cast<std::ptrdiff_t>((settings.pre_delay_s + settings.decay_s) * kFramesPerSecond) + 2;
+  return std::ranges::any_of(
+      past_.begin(), past_.begin() + std::min(last, std::ssize(past_)),
+      [](float level) { return level > juce::Decibels::decibelsToGain(kFloorDb, 2 * kFloorDb); });
+}
+
+// Less for a larger one, which has less room.
+float Scene::Swing() const {
+  const float most = 0.25f * kSmallBell / Bell().getHeight();
+  return most * ringing_ * std::sin(kTwoPi * 0.8f * static_cast<float>(frame_) / kFramesPerSecond);
 }
 
 audio::Draggable::Handle* Scene::Under(juce::Point<float> at) {
@@ -171,7 +191,7 @@ juce::String Scene::Fades() const {
 void Scene::paint(juce::Graphics& g) {
   DrawSky(g, getLocalBounds().toFloat().withBottom(Horizon() + 3.0f * kGrid));
   const auto moon = Moon();
-  audio::DrawHalo(g, moon.getCentre(), (over() == &decay_ ? 1.9f : 1.5f) * kMoon,
+  moonlight_.Draw(g, moon.getCentre(), (over() == &decay_ ? 1.9f : 1.5f) * kMoon,
                   kParchment.withAlpha(0.5f));
   g.setOpacity(1.0f);
   g.drawImage(moon_, moon);
@@ -213,7 +233,7 @@ void Scene::DrawTown(juce::Graphics& g) const {
 }
 
 // The opening that the bell hangs in, from inside.
-void Scene::DrawTower(juce::Graphics& g) const {
+void Scene::DrawTower(juce::Graphics& g) {
   const float high = static_cast<float>(getHeight()), side = kStart - 1.5f * kGrid;
   g.setColour(kInk);
   g.fillRect(juce::Rectangle<float>(0.0f, 0.0f, 1.5f * kGrid, high));
@@ -230,10 +250,8 @@ void Scene::DrawTower(juce::Graphics& g) const {
   g.fillRect(juce::Rectangle<float>(0.0f, kBeam - 0.75f * kGrid, side, 0.75f * kGrid));
   const auto bell = Bell();
   if (over() == &size_)
-    audio::DrawHalo(g, bell.getCentre(), 0.8f * bell.getHeight(), kGlowworm.withAlpha(0.4f));
-  const float angle =
-      0.3f * ringing_ * std::sin(kTwoPi * 0.8f * static_cast<float>(frame_) / kFramesPerSecond);
-  DrawBell(g, {kBellAt, kBeam}, bell.getHeight(), angle);
+    under_bell_.Draw(g, bell.getCentre(), 0.8f * bell.getHeight(), kGlowworm.withAlpha(0.4f));
+  DrawBell(g, {kBellAt, kBeam}, bell.getHeight(), Swing());
 }
 
 void Scene::DrawFlock(juce::Graphics& g) const {
