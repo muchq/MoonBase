@@ -45,6 +45,7 @@ Desk::Desk(Session& session, std::function<void(audio::Key&)> sound)
        std::initializer_list<juce::Component*>{&choose_, &edit_, &turn_on_, &keys_})
     addAndMakeVisible(*each);
   held_.addListener(this);
+  setSize(kWidth, kTop + audio::Keys::kHeight);
   Refresh();
   startTimerHz(kFramesPerSecond);
 }

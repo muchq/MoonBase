@@ -39,7 +39,7 @@ class DeskTest : public ::testing::Test {
   DeskTest() {
     setenv("KEYBOARD", "/dev/null", 1);
     session.on_change = [this] { desk.Refresh(); };
-    desk.setSize(Desk::kWidth, Desk::kTop + audio::Keys::kHeight);
+
     juce::VST3PluginFormatHeadless format;
     for (const char* const each : {"FAULTY", "EXAMPLE"})
       format.findAllTypesForFile(found, Runfile(each).getFullPathName());
@@ -86,6 +86,16 @@ TEST_F(DeskTest, ShowsTheInstrumentAndHowItIsDoing) {
   EXPECT_TRUE(KeyOf("editor").isEnabled());
   EXPECT_FALSE(KeyOf("turn on").isVisible());
   EXPECT_TRUE(Until([&] { return desk.status() == "Playing through Speakers"; })) << desk.status();
+}
+
+TEST_F(DeskTest, HasRoomForEverything) {
+  for (const auto* const each : desk.getChildren()) {
+    EXPECT_GE(each->getWidth(), 12 * audio::look::kGrid) << each->getComponentID();
+    EXPECT_GE(each->getHeight(), 5 * audio::look::kGrid) << each->getComponentID();
+    EXPECT_TRUE(desk.getLocalBounds().contains(each->getBounds())) << each->getComponentID();
+    for (const auto* const other : desk.getChildren())
+      EXPECT_TRUE(other == each || !other->getBounds().intersects(each->getBounds()));
+  }
 }
 
 TEST_F(DeskTest, OffersEveryInstrument) {

@@ -12,7 +12,7 @@ namespace {
 // Answers as the test said it would, in turn.
 class Answers final : public Dialogs {
  public:
-  void Ask(const juce::String& question, const juce::StringArray& buttons,
+  void Ask(const juce::String& question, const juce::StringArray& buttons, int,
            std::function<void(int)> answer) override {
     asked.add(question);
     if (answers.empty()) return waiting = std::move(answer), void();

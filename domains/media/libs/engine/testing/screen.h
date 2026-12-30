@@ -53,6 +53,42 @@ class Screen {
       X11<decltype(XSendEvent)>("XSendEvent")(display, window, False, NoEventMask, &event);
     });
   }
+  // Types a key, by its name in X, into the one with this title.
+  void Press(const std::string& title, const char* key) {
+    ForEach([&](Display* display, Window window, const std::string& its) {
+      if (its != title) return;
+      XEvent event{};
+      event.xkey.display = display;
+      event.xkey.window = window;
+      event.xkey.root = X11<decltype(XDefaultRootWindow)>("XDefaultRootWindow")(display);
+      event.xkey.same_screen = True;
+      event.xkey.keycode = X11<decltype(XKeysymToKeycode)>("XKeysymToKeycode")(
+          display, X11<decltype(XStringToKeysym)>("XStringToKeysym")(key));
+      for (const int type : {KeyPress, KeyRelease}) {
+        event.type = type;
+        X11<decltype(XSendEvent)>("XSendEvent")(display, window, True, KeyPressMask, &event);
+      }
+    });
+  }
+  // Clicks this far into the one with this title.
+  void Click(const std::string& title, int x, int y) {
+    ForEach([&](Display* display, Window window, const std::string& its) {
+      if (its != title) return;
+      XEvent event{};
+      event.xbutton.display = display;
+      event.xbutton.window = window;
+      event.xbutton.root = X11<decltype(XDefaultRootWindow)>("XDefaultRootWindow")(display);
+      event.xbutton.same_screen = True;
+      event.xbutton.x = x;
+      event.xbutton.y = y;
+      event.xbutton.button = Button1;
+      for (const int type : {ButtonPress, ButtonRelease}) {
+        event.type = type;
+        X11<decltype(XSendEvent)>("XSendEvent")(display, window, True, ButtonPressMask, &event);
+        event.xbutton.state = Button1Mask;
+      }
+    });
+  }
 
  private:
   template <typename Function>

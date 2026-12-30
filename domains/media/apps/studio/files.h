@@ -14,8 +14,9 @@ namespace studio {
 class Dialogs {
  public:
   virtual ~Dialogs() = default;
-  // Answers with the index of a button. Closing it is the last, so that has to be harmless.
-  virtual void Ask(const juce::String& question, const juce::StringArray& buttons,
+  // Answers with the index of a button. `enter` is the one that Return presses. Closing it is the
+  // last. Both have to be harmless.
+  virtual void Ask(const juce::String& question, const juce::StringArray& buttons, int enter,
                    std::function<void(int)> answer) = 0;
   // Answers with a folder, or with File() if the player chose none.
   virtual void ChooseToOpen(std::function<void(juce::File)> answer) = 0;

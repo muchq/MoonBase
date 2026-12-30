@@ -5,7 +5,7 @@
 namespace studio {
 
 void Files::Tell(const juce::String& what) {
-  dialogs_.Ask(what, {"OK"}, [this](int) { End(); });
+  dialogs_.Ask(what, {"OK"}, 0, [this](int) { End(); });
 }
 
 void Files::Start(const juce::File& last) {
@@ -21,7 +21,7 @@ void Files::Start(const juce::File& last) {
 void Files::Offer(const juce::File& folder, Then then) {
   dialogs_.Ask("MuchQ Studio closed before " + folder.getFileNameWithoutExtension() +
                    " was saved. It kept the work.",
-               {"Delete it", "Open it"}, [this, folder, then = std::move(then)](int button) {
+               {"Delete it", "Open it"}, 1, [this, folder, then = std::move(then)](int button) {
                  if (button == 0) {
                    project::DropAutosave(folder);
                    return then();
@@ -86,7 +86,7 @@ void Files::Finish(Then then) {
   session_.Fetch([this, then = std::move(then)] {
     if (!session_.changed()) return then();
     dialogs_.Ask("Save the changes to " + session_.name() + "?", {"Save", "Don't save", "Cancel"},
-                 [this, then](int button) {
+                 0, [this, then](int button) {
                    if (button == 0) return SaveThen(then);
                    if (button == 1) return then();
                    End();
@@ -107,7 +107,7 @@ void Files::SaveAsThen(Then then) {
                             : chosen.getSiblingFile(chosen.getFileName() + kExtension);
     if (!folder.exists() || folder == session_.folder()) return SaveIn(folder, then);
     dialogs_.Ask("There is already a " + folder.getFileNameWithoutExtension() + ". Replace it?",
-                 {"Replace", "Cancel"}, [this, folder, then](int button) {
+                 {"Replace", "Cancel"}, 1, [this, folder, then](int button) {
                    if (button == 0) return SaveIn(folder, then);
                    End();
                  });
