@@ -45,8 +45,10 @@ struct Controls {
     float tune, cutoff_log2, resonance, drive_gain, driven, level, velocity;
   };
 
-  void Snap(const Patch& patch);
-  void Follow(const Patch& patch, float coefficient);
+  // Where the patch has them.
+  static Values Targets(const Patch& patch);
+  void Snap(const Patch& patch, const Values& to);
+  void Follow(const Patch& patch, const Values& to, float coefficient);
 
   Values now{};
   audio::Modulation<kSources, kRoutes> depths;
@@ -127,7 +129,7 @@ class Synth {
   float echo_behind_s() const { return effects_.behind_s(); }
 
  private:
-  Frame Mix(const Patch& patch);
+  Frame Mix(const Patch& patch, const Controls::Values& to);
 
   const Recording nothing_{Samples{}};
   const Recording* recording_ = &nothing_;

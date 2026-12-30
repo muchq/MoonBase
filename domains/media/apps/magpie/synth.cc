@@ -15,17 +15,8 @@ constexpr float kHeadroom = 0.5f;
 constexpr float kFade = 0.002f;
 constexpr float kLoopFade = 0.03f;      // Seconds of the recording, at most.
 constexpr double kShortestLoop = 32.0;  // Samples.
+constexpr float kUndriven = 1e-5f;      // Of it in the mix: too little to hear it go.
 constexpr float kFullyDrivenDb = 6.0f;  // Less than this mixes with the clean sound.
-
-Controls::Values Targets(const Patch& patch) {
-  return {.tune = patch.tune_semitones,
-          .cutoff_log2 = std::log2(patch.cutoff_hz),
-          .resonance = patch.resonance,
-          .drive_gain = std::pow(10.0f, patch.drive_db / 20.0f),
-          .driven = std::min(patch.drive_db / kFullyDrivenDb, 1.0f),
-          .level = patch.level,
-          .velocity = patch.velocity};
-}
 
 // Leaves a sound alone up to half of full scale, and holds the rest under it.
 float Contain(float in) {
@@ -46,13 +37,22 @@ Stretch::Stretch(const Patch& patch, const Recording& recording) {
       {static_cast<double>(kLoopFade * recording.rate()), (end - loop_start) / 2.0, loop_start});
 }
 
-void Controls::Snap(const Patch& patch) {
-  now = Targets(patch);
+Controls::Values Controls::Targets(const Patch& patch) {
+  return {.tune = patch.tune_semitones,
+          .cutoff_log2 = std::log2(patch.cutoff_hz),
+          .resonance = patch.resonance,
+          .drive_gain = std::pow(10.0f, patch.drive_db / 20.0f),
+          .driven = std::min(patch.drive_db / kFullyDrivenDb, 1.0f),
+          .level = patch.level,
+          .velocity = patch.velocity};
+}
+
+void Controls::Snap(const Patch& patch, const Values& to) {
+  now = to;
   depths.Snap(patch);
 }
 
-void Controls::Follow(const Patch& patch, float coefficient) {
-  const Values to = Targets(patch);
+void Controls::Follow(const Patch& patch, const Values& to, float coefficient) {
   for (float Values::*value :
        {&Values::tune, &Values::cutoff_log2, &Values::resonance, &Values::drive_gain,
         &Values::driven, &Values::level, &Values::velocity})
@@ -154,6 +154,10 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, const Shared& sh
       audio::Filter::Cutoff{audio::Poles::Pitch(settings.cutoff_hz, shared.sample_rate)};
   const auto shape = [&](size_t side, float in) {
     const float clean = filters_[side].Process(in, settings, pitch, shared.smoothing);
+    if (now.driven < kUndriven) {
+      drives_[side].Reset();
+      return clean;
+    }
     const float driven = drives_[side].Next(clean, now.drive_gain, shared.sample_rate);
     return clean + now.driven * (driven - clean);
   };
@@ -184,17 +188,17 @@ void Synth::Silence() {
   ringing_ = false;
 }
 
-Frame Synth::Mix(const Patch& patch) {
+Frame Synth::Mix(const Patch& patch, const Controls::Values& to) {
   if (voices_.sounding() == 0) {
     quiet_ = true;
     return {};
   }
   if (quiet_) {  // Nobody hears a knob jump.
-    controls_.Snap(patch);
+    controls_.Snap(patch, to);
     wheel_now_.Snap(wheel_);
     quiet_ = false;
   } else {
-    controls_.Follow(patch, smoothing_);
+    controls_.Follow(patch, to, smoothing_);
   }
   since_ = 0.0;
   ringing_ = true;
@@ -223,12 +227,13 @@ void Synth::Render(const Patch& patch, float* left, float* right, int samples) {
     turned_ = patch.effects;
     since_ = 0.0;
   }
+  const Controls::Values to = Controls::Targets(patch);
   for (int done = 0; done < samples;) {
     const int count = std::min(samples - done, Effects::kMost);
     float* const l = left + done;
     float* const r = right + done;
     for (int i = 0; i < count; ++i) {
-      const Frame frame = Mix(patch);
+      const Frame frame = Mix(patch, to);
       l[i] = frame.left;
       r[i] = frame.right;
       since_ += 1.0;
