@@ -20,6 +20,8 @@ class Keys final : public juce::Component, public juce::KeyListener {
  public:
   static constexpr int kHeight = 14 * look::kGrid;
   static constexpr int kLowest = 24, kHighest = 96;  // C to C, six octaves.
+  // Of the computer's keys and of the mouse, in `held`.
+  static constexpr int kTypedChannel = 1, kMouseChannel = 2;
   // From a C. The row above has the black ones.
   static constexpr std::string_view kTyped = "awsedftgyhujkolp;";
   static constexpr char kDown = 'z', kUp = 'x';

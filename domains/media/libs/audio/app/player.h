@@ -4,10 +4,12 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 
+#include <array>
 #include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "domains/media/libs/audio/app/midi_ports.h"
@@ -16,7 +18,9 @@ namespace audio {
 
 // What a host does for a synth, for one that is on its own: sound out, MIDI in, and
 // remembering the sound. It never opens an audio input. Message thread only, but for the MIDI.
-class Player final : private juce::ChangeListener, private juce::Timer {
+class Player final : private juce::ChangeListener,
+                     private juce::Timer,
+                     private juce::MidiKeyboardState::Listener {
  public:
   // Starts as `file` was left. The synth and the ports must outlive this. Without `outputs`,
   // the system's.
@@ -26,8 +30,11 @@ class Player final : private juce::ChangeListener, private juce::Timer {
   ~Player() override;
 
   juce::AudioProcessor& synth() { return synth_; }
-  // What is held, wherever it is played. The keys on the screen play this.
+  // What is held, wherever it is played. Each thing that plays has a channel of its own here, and
+  // a note ends once none of them holds it. The app's own keys have those before kFirstInput.
   juce::MidiKeyboardState& keyboard() { return keyboard_; }
+
+  static constexpr int kFirstInput = 3, kLastInput = 16;
 
   // An output or an input has changed, or what there are of them.
   std::function<void()> on_change = [] {};
@@ -63,9 +70,14 @@ class Player final : private juce::ChangeListener, private juce::Timer {
   // If there is a better one to play through than what does.
   void FollowOutput();
   void OpenInputs();
-  void Receive(const juce::MidiMessage& message);
-  // Of every key, the pedal and the wheels, as whatever holds them may be gone.
-  void LetGo();
+  // From the input with this channel. On any thread.
+  void Receive(int channel, const juce::MidiMessage& message);
+  // Lets go of its pedal and wheels, but for what another holds.
+  void Rest(int channel);
+  void Send(const juce::MidiMessage& message);
+
+  void handleNoteOn(juce::MidiKeyboardState*, int, int note, float velocity) override;
+  void handleNoteOff(juce::MidiKeyboardState*, int, int note, float velocity) override;
 
   void changeListenerCallback(juce::ChangeBroadcaster*) override;
   void timerCallback() override { Tick(); }
@@ -92,9 +104,23 @@ class Player final : private juce::ChangeListener, private juce::Timer {
   Output player_;
   int beats_ = 0;  // As they were last.
   juce::MidiKeyboardState keyboard_;
-  juce::String wanted_;                                                    // As it was last.
-  juce::StringArray outputs_;                                              // As they were last.
-  std::map<juce::String, std::unique_ptr<MidiPorts::Connection>> inputs_;  // By ID.
+  juce::String wanted_;        // As it was last.
+  juce::StringArray outputs_;  // As they were last.
+
+  // How an input has its pedal and wheels.
+  struct Controls {
+    bool pedal = false;
+    int bend = kStraight, wheel = 0;
+  };
+  static constexpr int kStraight = 8192;
+  std::mutex controls_lock_;                         // Never held while a port closes.
+  std::array<Controls, kLastInput + 1> controls_{};  // By channel.
+
+  struct Port {
+    int channel;
+    std::unique_ptr<MidiPorts::Connection> connection;
+  };
+  std::map<juce::String, Port> inputs_;  // By ID.
 };
 
 }  // namespace audio

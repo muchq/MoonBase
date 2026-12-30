@@ -236,6 +236,9 @@ class AppTest : public ::testing::Test {
     return Listen() == 0.0f;
   }
 
+  // Whether anything holds it.
+  bool Held(int note) { return player->keyboard().isNoteOnForChannels(0xffff, note); }
+
   static juce::MidiMessage On(int note = 48) {
     return juce::MidiMessage::noteOn(1, note, juce::uint8{100});
   }

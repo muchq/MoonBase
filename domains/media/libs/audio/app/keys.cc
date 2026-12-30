@@ -36,6 +36,7 @@ class Keys::Piano final : public juce::MidiKeyboardComponent {
     setComponentID("piano");
     setTitle("Piano");
     clearKeyMappings();
+    setMidiChannel(kMouseChannel);
     setWantsKeyboardFocus(false);
     setMouseClickGrabsKeyboardFocus(false);
     setAvailableRange(kLowest, kHighest);
@@ -103,7 +104,7 @@ void Keys::SetOctave(int note) {
 
 void Keys::LetGo() {
   for (auto& note : typed_)
-    if (note) held_.noteOff(1, *std::exchange(note, std::nullopt), 0.0f);
+    if (note) held_.noteOff(kTypedChannel, *std::exchange(note, std::nullopt), 0.0f);
 }
 
 bool Keys::keyPressed(const juce::KeyPress& key, juce::Component*) {
@@ -128,9 +129,9 @@ bool Keys::keyStateChanged(bool, juce::Component*) {
     used = true;
     if (down) {
       note = octave_ + static_cast<int>(i);
-      held_.noteOn(1, *note, kVelocity);
+      held_.noteOn(kTypedChannel, *note, kVelocity);
     } else {
-      held_.noteOff(1, *std::exchange(note, std::nullopt), 0.0f);
+      held_.noteOff(kTypedChannel, *std::exchange(note, std::nullopt), 0.0f);
     }
   }
   return used;

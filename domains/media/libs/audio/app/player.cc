@@ -1,6 +1,7 @@
 #include "domains/media/libs/audio/app/player.h"
 
 #include <algorithm>
+#include <set>
 #include <utility>
 
 namespace audio {
@@ -52,7 +53,7 @@ Player::Player(juce::AudioProcessor& synth, MidiPorts& ports, const juce::File& 
   OpenOutput();
   devices_.addChangeListener(this);
 
-  keyboard_.addListener(&player_.getMidiMessageCollector());
+  keyboard_.addListener(this);
   ports_.on_change = [this] { OpenInputs(); };
   OpenInputs();
   startTimer(kTickMs);
@@ -61,7 +62,7 @@ Player::Player(juce::AudioProcessor& synth, MidiPorts& ports, const juce::File& 
 Player::~Player() {
   ports_.on_change = [] {};
   inputs_.clear();
-  keyboard_.removeListener(&player_.getMidiMessageCollector());
+  keyboard_.removeListener(this);
   devices_.removeChangeListener(this);
   devices_.removeAudioCallback(&player_);
   player_.setProcessor(nullptr);
@@ -162,35 +163,83 @@ void Player::SetInput(const juce::String& name, bool on) {
 }
 
 void Player::OpenInputs() {
-  std::map<juce::String, juce::String> wanted;  // Names by ID.
+  std::set<juce::String> wanted;  // By ID.
   for (const auto& device : ports_.Available())
-    if (!off_.contains(device.name)) wanted[device.identifier] = device.name;
-  if (std::erase_if(inputs_, [&](const auto& open) {
-        return !wanted.contains(open.first) || !open.second->alive();
-      }) > 0)
-    LetGo();
-  for (const auto& [id, name] : wanted) {
+    if (!off_.contains(device.name)) wanted.insert(device.identifier);
+  for (auto it = inputs_.begin(); it != inputs_.end();) {
+    if (wanted.contains(it->first) && it->second.connection->alive()) {
+      ++it;
+      continue;
+    }
+    const int channel = it->second.channel;
+    it = inputs_.erase(it);  // First, so that nothing more comes from it.
+    keyboard_.allNotesOff(channel);
+    Rest(channel);
+  }
+  for (const auto& id : wanted) {
     if (inputs_.contains(id)) continue;
-    if (auto port = ports_.Open(id, [this](const auto& message) { Receive(message); }))
-      inputs_[id] = std::move(port);
+    int channel = kFirstInput;
+    // More than there are channels for share the last.
+    while (channel < kLastInput && std::ranges::any_of(inputs_, [&](const auto& open) {
+             return open.second.channel == channel;
+           }))
+      ++channel;
+    if (auto port =
+            ports_.Open(id, [this, channel](const auto& message) { Receive(channel, message); }))
+      inputs_[id] = {channel, std::move(port)};
   }
   on_change();
 }
 
-void Player::Receive(const juce::MidiMessage& message) {
+void Player::Receive(int channel, const juce::MidiMessage& message) {
   if (message.getRawDataSize() > 3) return;  // No synth here uses them.
-  const int channel = message.getChannel();
   if (message.isNoteOn())
     return keyboard_.noteOn(channel, message.getNoteNumber(), message.getFloatVelocity());
   if (message.isNoteOff())
     return keyboard_.noteOff(channel, message.getNoteNumber(), message.getFloatVelocity());
-  if (message.isAllNotesOff() || message.isAllSoundOff()) keyboard_.allNotesOff(channel);
+  if (message.isAllNotesOff()) return keyboard_.allNotesOff(channel);
+  if (message.isResetAllControllers()) return Rest(channel);
+  if (message.isAllSoundOff()) keyboard_.allNotesOff(0);  // Everyone's, as nothing sounds.
+
+  const std::scoped_lock lock(controls_lock_);
+  auto& controls = controls_[static_cast<size_t>(channel)];
+  if (message.isPitchWheel()) controls.bend = message.getPitchWheelValue();
+  if (message.isControllerOfType(1)) controls.wheel = message.getControllerValue();
+  if (message.isControllerOfType(64)) {
+    controls.pedal = message.getControllerValue() >= 64;
+    if (!controls.pedal && std::ranges::any_of(controls_, &Controls::pedal)) return;
+  }
+  Send(message);
+}
+
+void Player::Rest(int channel) {
+  const std::scoped_lock lock(controls_lock_);
+  const auto was = std::exchange(controls_[static_cast<size_t>(channel)], {});
+  // As another has it, or at rest.
+  const auto left = [&](int Controls::*control) {
+    const int rest = Controls().*control;
+    for (const auto& each : controls_)
+      if (each.*control != rest) return each.*control;
+    return rest;
+  };
+  if (was.bend != kStraight) Send(juce::MidiMessage::pitchWheel(1, left(&Controls::bend)));
+  if (was.wheel != 0) Send(juce::MidiMessage::controllerEvent(1, 1, left(&Controls::wheel)));
+  if (was.pedal && std::ranges::none_of(controls_, &Controls::pedal))
+    Send(juce::MidiMessage::controllerEvent(1, 64, 0));
+}
+
+void Player::Send(const juce::MidiMessage& message) {
   player_.getMidiMessageCollector().addMessageToQueue(message.withTimeStamp(Now()));
 }
 
-void Player::LetGo() {
-  keyboard_.allNotesOff(0);
-  player_.getMidiMessageCollector().addMessageToQueue(AtRest());
+void Player::handleNoteOn(juce::MidiKeyboardState*, int, int note, float velocity) {
+  Send(juce::MidiMessage::noteOn(1, note, velocity));
+}
+
+// It has gone from the channel that let go of it by now.
+void Player::handleNoteOff(juce::MidiKeyboardState*, int, int note, float velocity) {
+  if (!keyboard_.isNoteOnForChannels(0xffff, note))
+    Send(juce::MidiMessage::noteOff(1, note, velocity));
 }
 
 void Player::Tick() {

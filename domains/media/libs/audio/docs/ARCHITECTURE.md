@@ -107,8 +107,9 @@ of its format in About.
 
 - **It never opens a sound input**, or macOS would ask about the microphone:
   [`AppTest.NeverOpensAnInput`](../testing/app_checks.cc).
-- **A keyboard that is unplugged leaves nothing held**:
-  [`AppTest.UnpluggingAKeyboardLetsGoOfItsKeysAndItsPedal`](../testing/app_checks.cc).
+- **A keyboard that is unplugged leaves nothing held, and the rest play on**:
+  [`AppTest.UnpluggingAKeyboardLetsGoOfItsKeysAndItsPedal`](../testing/app_checks.cc) and
+  [`AppTest.LosingAKeyboardLeavesWhatTheRestHold`](../testing/app_checks.cc).
 - **Its bundle ID is its plug-in's with `.app` after it**, so that macOS keeps the two apart:
   [`MacosTest.AnAppIsApartFromItsPlugIn`](../testing/macos_checks.cc).
 

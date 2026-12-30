@@ -7,6 +7,8 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "domains/media/libs/audio/app/face.h"
@@ -21,6 +23,27 @@ namespace audio::testing {
 namespace {
 
 // ------------------------------------------------------------------ MIDI to sound
+
+// With something that hears what a synth would be sent.
+class EarTest : public AppTest {
+ protected:
+  void SetUp() override {
+    player.emplace(ear, keyboards, file.getFile(), std::make_unique<Outputs::Type>(outputs));
+    Hear();
+  }
+  void TearDown() override { player.reset(); }
+
+  // Since it was last asked.
+  std::string Hear() {
+    Listen(1);
+    return std::exchange(ear.heard, {});
+  }
+  static std::string Said(const juce::MidiMessage& message) {
+    return message.getDescription().toStdString() + "\n";
+  }
+
+  Ear ear;
+};
 
 TEST_F(AppTest, AKeyboardPluggedInBeforeOrAfterItOpensPlays) {
   EXPECT_EQ(Listen(), 0.0f);
@@ -41,8 +64,8 @@ TEST_F(AppTest, EveryKeyboardPlaysAtOnce) {
   keyboards.Plug("Two");
   keyboards.Play("One", On(48));
   keyboards.Play("Two", On(52));
-  EXPECT_TRUE(player->keyboard().isNoteOn(1, 48));
-  EXPECT_TRUE(player->keyboard().isNoteOn(1, 52));
+  EXPECT_TRUE(Held(48));
+  EXPECT_TRUE(Held(52));
 }
 
 TEST_F(AppTest, UnpluggingAKeyboardLetsGoOfItsKeysAndItsPedal) {
@@ -50,7 +73,7 @@ TEST_F(AppTest, UnpluggingAKeyboardLetsGoOfItsKeysAndItsPedal) {
   keyboards.Play("One", On());
   Listen(1);
   keyboards.Unplug("One");
-  EXPECT_FALSE(player->keyboard().isNoteOn(1, 48));
+  EXPECT_FALSE(Held(48));
   EXPECT_TRUE(Ends());
 
   keyboards.Plug("One");
@@ -65,45 +88,147 @@ TEST_F(AppTest, UnpluggingAKeyboardLetsGoOfItsKeysAndItsPedal) {
   EXPECT_GT(Listen(), 0.01f);  // Back again.
 }
 
-TEST_F(AppTest, UnpluggingAKeyboardResetsItsWheels) {
-  const auto kReset = juce::MidiMessage::allControllersOff(1).getDescription().toStdString();
-  Quit();
-  Ear ear;
-  player.emplace(ear, keyboards, file.getFile(), std::make_unique<Outputs::Type>(outputs));
-  keyboards.Plug("One");
-  Listen(1);
-  ear.heard.clear();
-  keyboards.Unplug("One");
-  Listen(1);
-  EXPECT_NE(ear.heard.find(kReset), std::string::npos) << ear.heard;
+TEST_F(AppTest, LosingAKeyboardLeavesWhatTheRestHold) {
+  for (const bool unplugged : {true, false}) {
+    Launch();
+    keyboards.names = {"One", "Two"};
+    keyboards.on_change();
+    keyboards.Play("One", On(48));
+    keyboards.Play("Two", On(48));
+    keyboards.Play("Two", On(52));
+    player->keyboard().noteOn(1, 55, 0.8f);  // As the computer's keys do.
+    Listen(1);
+    if (unplugged) {
+      keyboards.Unplug("Two");
+    } else {
+      player->SetInput("Two", false);
+    }
+    EXPECT_TRUE(Held(48));
+    EXPECT_FALSE(Held(52));
+    EXPECT_TRUE(Held(55));
+    keyboards.Play("One", Off(48));
+    player->keyboard().noteOff(1, 55, 0.0f);
+    EXPECT_TRUE(Ends());
+  }
+}
 
-  // Also one that takes the output with it, as an interface with keys does.
+TEST_F(EarTest, ANoteEndsWithTheLastKeyThatHoldsIt) {
   keyboards.Plug("One");
+  keyboards.Plug("Two");
+  keyboards.Play("One", On());
+  keyboards.Play("Two", On());
+  Hear();
+  keyboards.Play("One", Off());
+  EXPECT_EQ(Hear(), "");
+  EXPECT_TRUE(Held(48));
+  player->keyboard().noteOn(1, 48, 0.8f);
+  Hear();
+  keyboards.Play("Two", juce::MidiMessage::allNotesOff(1));  // As some do for the last key.
+  EXPECT_EQ(Hear(), "");
+  player->keyboard().noteOff(1, 48, 0.0f);
+  EXPECT_EQ(Hear(), Said(Off()));
+}
+
+TEST_F(EarTest, ThePedalIsUpOnceEveryoneLetsGo) {
+  keyboards.Plug("One");
+  keyboards.Plug("Two");
+  keyboards.Play("One", Pedal(true));
+  keyboards.Play("Two", Pedal(true));
+  EXPECT_EQ(Hear(), Said(Pedal(true)) + Said(Pedal(true)));
+  keyboards.Play("One", Pedal(false));
+  EXPECT_EQ(Hear(), "");
+  keyboards.Play("One", Pedal(true));
+  Hear();
+  keyboards.Unplug("Two");
+  EXPECT_EQ(Hear(), "");
+  keyboards.Play("One", Pedal(false));
+  EXPECT_EQ(Hear(), Said(Pedal(false)));
+}
+
+TEST_F(EarTest, UnpluggingAKeyboardResetsItsWheelsAndPedal) {
+  const auto bend = [](int to) { return juce::MidiMessage::pitchWheel(1, to); };
+  const auto wheel = [](int to) { return juce::MidiMessage::controllerEvent(1, 1, to); };
+  for (const bool unplugged : {true, false}) {
+    keyboards.names = {"One", "Two"};
+    keyboards.on_change();
+    for (const auto& message : {bend(9000), wheel(20), Pedal(true)}) keyboards.Play("One", message);
+    Hear();
+    if (unplugged) {
+      keyboards.Unplug("One");
+    } else {
+      keyboards.Play("One", juce::MidiMessage::allControllersOff(1));
+    }
+    EXPECT_EQ(Hear(), Said(bend(8192)) + Said(wheel(0)) + Said(Pedal(false)));
+  }
+
+  // But the other's stay.
+  keyboards.Play("Two", bend(10000));
+  keyboards.Play("Two", wheel(30));
+  Hear();
+  keyboards.Unplug("One");
+  EXPECT_EQ(Hear(), "");
+  keyboards.Plug("One");
+  keyboards.Play("One", bend(9000));
+  keyboards.Play("One", wheel(20));
+  Hear();
+  keyboards.Unplug("One");
+  EXPECT_EQ(Hear(), Said(bend(10000)) + Said(wheel(30)));
+}
+
+// Each calls from a thread of its own.
+TEST_F(EarTest, TwoKeyboardsPlayedAtOnceLeaveNothingHeld) {
+  keyboards.Plug("One");
+  keyboards.Plug("Two");
+  const auto play = [this](const char* name) {
+    for (int i = 0; i < 200; ++i)
+      for (const auto& message : {Pedal(true), On(), Off(), Pedal(false)})
+        keyboards.Play(name, message);
+  };
+  std::thread one(play, "One"), two(play, "Two");
+  one.join();
+  two.join();
+  EXPECT_FALSE(Held(48));
+  EXPECT_TRUE(Hear().ends_with(Said(Pedal(false))));
+}
+
+// As an interface with keys does.
+TEST_F(EarTest, AKeyboardThatTakesTheOutputWithItLeavesNothingBent) {
+  keyboards.Plug("One");
+  keyboards.Play("One", juce::MidiMessage::pitchWheel(1, 9000));
   outputs.Become({});
   Settle();
   keyboards.Unplug("One");
   ear.heard.clear();
   outputs.Become({"Speakers"});
   Settle();
-  Listen(1);
-  EXPECT_NE(ear.heard.find(kReset), std::string::npos) << ear.heard;
-  player.reset();
+  EXPECT_EQ(Hear(), Said(juce::MidiMessage::allControllersOff(1)));
+}
+
+TEST_F(EarTest, AllSoundOffFromAKeyboardStopsEverything) {
+  keyboards.Plug("One");
+  keyboards.Plug("Two");
+  keyboards.Play("Two", On());
+  Hear();
+  const auto panic = juce::MidiMessage::allSoundOff(1);
+  keyboards.Play("One", panic);
+  EXPECT_FALSE(Held(48));
+  EXPECT_NE(Hear().find(Said(panic)), std::string::npos);
 }
 
 TEST_F(AppTest, AKeyboardThatGoesAndComesBackAtOncePlaysOn) {
   keyboards.Plug("One");
   keyboards.Play("One", On());
   keyboards.Replug("One");
-  EXPECT_FALSE(player->keyboard().isNoteOn(1, 48));
+  EXPECT_FALSE(Held(48));
   keyboards.Play("One", On(50));
-  EXPECT_TRUE(player->keyboard().isNoteOn(1, 50));
+  EXPECT_TRUE(Held(50));
 }
 
 TEST_F(AppTest, PluggingInAnotherLeavesWhatIsHeld) {
   keyboards.Plug("One");
   keyboards.Play("One", On());
   keyboards.Plug("Two");
-  EXPECT_TRUE(player->keyboard().isNoteOn(1, 48));
+  EXPECT_TRUE(Held(48));
 }
 
 TEST_F(AppTest, OneTurnedOffStaysOffAndTheRestPlay) {
@@ -111,19 +236,19 @@ TEST_F(AppTest, OneTurnedOffStaysOffAndTheRestPlay) {
   keyboards.Plug("Two");
   keyboards.Play("One", On());
   player->SetInput("One", false);
-  EXPECT_FALSE(player->keyboard().isNoteOn(1, 48));
+  EXPECT_FALSE(Held(48));
   Launch();
   keyboards.Play("One", On());
-  EXPECT_FALSE(player->keyboard().isNoteOn(1, 48));
+  EXPECT_FALSE(Held(48));
   keyboards.Play("Two", On());
-  EXPECT_TRUE(player->keyboard().isNoteOn(1, 48));
+  EXPECT_TRUE(Held(48));
   keyboards.Unplug("One");
   keyboards.Plug("One");
   keyboards.Play("One", On(50));
-  EXPECT_FALSE(player->keyboard().isNoteOn(1, 50));
+  EXPECT_FALSE(Held(50));
   player->SetInput("One", true);
   keyboards.Play("One", On(50));
-  EXPECT_TRUE(player->keyboard().isNoteOn(1, 50));
+  EXPECT_TRUE(Held(50));
 }
 
 TEST_F(AppTest, OneThatIsBusySaysSoAndIsTriedAgain) {
@@ -141,7 +266,7 @@ TEST_F(AppTest, AllNotesOffFromAKeyboardIsSeenToo) {
   keyboards.Plug("One");
   keyboards.Play("One", On());
   keyboards.Play("One", juce::MidiMessage::allNotesOff(1));
-  EXPECT_FALSE(player->keyboard().isNoteOn(1, 48));
+  EXPECT_FALSE(Held(48));
   EXPECT_TRUE(Ends());
 }
 
@@ -327,7 +452,6 @@ class FaceTest : public AppTest {
     face->keys().keyStateChanged(more, nullptr);
   }
   bool Press(char key) { return face->keys().keyPressed({key, 0, 0}, nullptr); }
-  bool Sounds(int note) { return player->keyboard().isNoteOn(1, note); }
 
   static std::vector<juce::Component*> Under(juce::Component& parent) {
     std::vector<juce::Component*> all;
@@ -371,13 +495,13 @@ class FaceTest : public AppTest {
 
 TEST_F(FaceTest, TheComputersKeysPlay) {
   Hold({'a'});
-  EXPECT_TRUE(Sounds(48));
+  EXPECT_TRUE(Held(48));
   EXPECT_GT(Listen(), 0.01f);
   Hold({'a', 'w'});
-  EXPECT_TRUE(Sounds(49));
+  EXPECT_TRUE(Held(49));
   Hold({'w'});
-  EXPECT_FALSE(Sounds(48));
-  EXPECT_TRUE(Sounds(49));
+  EXPECT_FALSE(Held(48));
+  EXPECT_TRUE(Held(49));
   Hold({});
   EXPECT_TRUE(Ends());
   for (const char key : Keys::kTyped) EXPECT_TRUE(Press(key)) << key;  // Or a Mac beeps.
@@ -390,11 +514,11 @@ TEST_F(FaceTest, AKeyHeldAsTheOctaveChangesIsLetGo) {
   Hold({'a', Keys::kUp});
   Hold({'a', Keys::kUp});  // One octave, however long it is held.
   EXPECT_EQ(face->keys().octave(), 60);
-  EXPECT_TRUE(Sounds(48));
+  EXPECT_TRUE(Held(48));
   Hold({});
-  EXPECT_FALSE(Sounds(48));
+  EXPECT_FALSE(Held(48));
   Hold({'a'});
-  EXPECT_TRUE(Sounds(60));
+  EXPECT_TRUE(Held(60));
   const auto tap = [&](char key) {
     for (int i = 0; i < 20; ++i) Hold({key}), Hold({});
   };
@@ -405,18 +529,28 @@ TEST_F(FaceTest, AKeyHeldAsTheOctaveChangesIsLetGo) {
   EXPECT_LE(face->keys().octave() + static_cast<int>(Keys::kTyped.size()) - 1, Keys::kHighest);
 }
 
+TEST_F(FaceTest, TheMouseAndTheComputersKeysHoldANoteEach) {
+  auto& piano = Find<juce::MidiKeyboardComponent>("piano");
+  Hold({'a'});
+  player->keyboard().noteOn(piano.getMidiChannel(), 48, 0.8f);
+  player->keyboard().noteOff(piano.getMidiChannel(), 48, 0.0f);
+  EXPECT_TRUE(Held(48));
+  Hold({});
+  EXPECT_FALSE(Held(48));
+}
+
 TEST_F(FaceTest, AnotherWindowGettingTheKeysLeavesNothingHeld) {
   Hold({'a', 'd'});
   face->keys().LetGo();
-  EXPECT_FALSE(Sounds(48));
-  EXPECT_FALSE(Sounds(52));
+  EXPECT_FALSE(Held(48));
+  EXPECT_FALSE(Held(52));
 }
 
 TEST_F(FaceTest, TypingDoesNotPlay) {
   juce::TextEditor typed;
   face->keys().focused = [&] { return &typed; };
   Hold({'a'});
-  EXPECT_FALSE(Sounds(48));
+  EXPECT_FALSE(Held(48));
   EXPECT_FALSE(Press('a'));
   EXPECT_FALSE(Press(Keys::kUp));
   Hold({Keys::kUp});
@@ -424,7 +558,7 @@ TEST_F(FaceTest, TypingDoesNotPlay) {
   Hold({});
   face->keys().focused = [&] { return face.get(); };
   Hold({'a'});
-  EXPECT_TRUE(Sounds(48));
+  EXPECT_TRUE(Held(48));
 }
 
 TEST_F(FaceTest, ThePianoPlaysAndShowsWhatIsPlayed) {
