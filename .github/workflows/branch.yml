@@ -24,6 +24,8 @@ env:
   DO_NOT_TRACK: "1"
   HOMEBREW_NO_ANALYTICS: "1"
   # The commit just ahead in the merge queue, so an entry tests only itself.
+  # Needs the queue's "Require all queue entries to pass required checks", or
+  # one that fails can land with the next.
   BASE_REVISION: ${{ github.event.merge_group.base_sha || 'origin/main' }}
 
 jobs:
@@ -441,7 +443,9 @@ jobs:
 
       - name: Check for sanitizer-relevant changes
         id: filter
-        run: echo "changed=$(./scripts/sanitize-needed "$BASE_REVISION")" >> "$GITHUB_OUTPUT"
+        run: |
+          changed=$(./scripts/sanitize-needed "$BASE_REVISION")
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       - name: Free up disk space
         if: steps.filter.outputs.changed == 'true'
