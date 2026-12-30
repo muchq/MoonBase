@@ -277,10 +277,10 @@ EVENT_NAME=workflow_dispatch BASE_REVISION='' GITHUB_OUTPUT=$WORK/output \
 
 echo "What each event compares with: $workflow"
 base_of() { # base_of <event name> <event json>: the workflow's BASE_REVISION for it
-  python3 -I - "$REPO/.github/workflows/$workflow" "$1" "$2" <<'PY'
+  python3 -I - "$REPO/.github/workflows/$workflow" "$1" "$2" "$(git rev-parse HEAD)" <<'PY'
 import json, re, sys
 text = open(sys.argv[1]).read()
-github = {"event_name": sys.argv[2], "event": json.loads(sys.argv[3])}
+github = {"event_name": sys.argv[2], "event": json.loads(sys.argv[3]), "sha": sys.argv[4]}
 def lookup(match):
     value = github
     for key in match[1].split("."):
@@ -288,7 +288,7 @@ def lookup(match):
     return repr(value)
 expression = re.search(r"BASE_REVISION: \$\{\{ (.*) \}\}", text)[1]
 expression = re.sub(r"github\.([\w.]+)", lookup, expression)
-print(eval(expression.replace("&&", " and ").replace("||", " or ")) or "")
+print(eval(expression.replace("&&", " and ").replace("||", " or "), {"format": str.format}) or "")
 PY
 }
 expect_event() { # expect_event <needed> <what> <event name> <event json>

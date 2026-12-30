@@ -37,7 +37,7 @@ jobs:
         id: filter
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_REVISION: ${{ github.event_name == 'push' && github.event.before || github.event.merge_group.base_sha || 'HEAD^1' }}
+          BASE_REVISION: ${{ github.event_name == 'push' && github.event.before || github.event.merge_group.base_sha || format('{0}^1', github.sha) }}
         run: |
           if [ "$EVENT_NAME" = workflow_dispatch ]; then
             needed=true

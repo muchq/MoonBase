@@ -165,6 +165,37 @@ check "an unresolvable base does not report diff" \
 check "an unresolvable base names the failure" \
   grep -q 'does not resolve' "$BAD_OUT"
 
+echo "a pull request's base"
+
+# The base branch.yml gives a pull request, whose merge commit is $1.
+pull_request_base() {
+  local fallback
+  fallback=$(sed -n 's/^  BASE_REVISION:.*|| \(.*\) }}$/\1/p' "$REPO/.github/workflows/branch.yml")
+  case $fallback in
+    "format('{0}^1', github.sha)") echo "$1^1" ;;
+    \'*\') tr -d "'" <<<"$fallback" ;;
+    *) echo "unknown base: $fallback" ;;
+  esac
+}
+reset_to_base
+commit_change_to README.md 'the pull request'
+PR=$(git rev-parse HEAD)
+reset_to_base
+commit_change_to .bazelrc 'landed before the merge'
+TARGET=$(git rev-parse HEAD)
+git merge -q --no-ff --no-edit "$PR"
+MERGE=$(git rev-parse HEAD)
+git checkout -q "$TARGET"
+commit_change_to .bazelversion '9.2.0'
+git update-ref refs/remotes/origin/main HEAD
+git checkout -q "$MERGE"
+check "a pull request doesn't answer for what lands on main during its run" \
+  test "$("$DECIDE" "$(pull_request_base "$MERGE")")" = "diff"
+# A failed hash leaves the base checked out, and impacted-services still runs.
+git checkout -q "$TARGET"
+check "nor for its target's own change when HEAD is left on the target" \
+  test "$("$DECIDE" "$(pull_request_base "$MERGE")")" = "diff"
+
 echo "impact queries"
 
 # A bazel that records every call and answers as told: call n's argv lands
