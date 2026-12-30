@@ -3,38 +3,26 @@
 #
 #   run-pluginval PLUGINVAL BUNDLE
 #
-# Its JUCE can call an event handler of a plug-in that has just been closed. That crash is
-# tried again. Any other fails, as does a plug-in that pluginval refuses. Needs gdb.
-# The JUCE that these plug-ins are built with doesn't do this, so nor will a pluginval
-# that has it.
+# Its JUCE can look for a plug-in's event handlers in a map that closing the plug-in has
+# freed. Only a crash in that search is tried again. Needs gdb. A pluginval whose JUCE
+# checks that the map is still there doesn't need this.
 set -uo pipefail
 
 [ $# = 2 ] || { sed -n '4s/^# *//p' "$0" >&2; exit 2; }
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
-LOG=$WORK/log
+LOG=$(mktemp)
+trap 'rm -f "$LOG"' EXIT
 
-cat > "$WORK/commands" <<'GDB'
-set debuginfod enabled off
-handle SIGPIPE nostop noprint pass
-run
-if $_isvoid($_exitcode)
-  backtrace
-end
-GDB
-
-# In pluginval's own code, with nothing of the plug-in's having called it or been called.
 own_crash() {
-  ! grep -qE '^#[0-9]+ .* from .*\.vst3/' "$LOG" &&
-    grep -E '^#[01] ' "$LOG" | grep -qF 'juce::RunLoop::Impl::registerEventHandler('
+  grep -q '^#0 .*std::__detail::_Map_base<int,' "$LOG" &&
+    grep -qF 'juce::RunLoop::Impl::registerEventHandler(' <(grep '^#1 ' "$LOG")
 }
 
 for try in {1..5}; do
-  gdb -q -batch -x "$WORK/commands" --args "$1" --strictness-level 5 --validate "$2" \
-    > "$LOG" 2>&1 < /dev/null
-  grep -q '^\[Inferior 1 .* exited normally\]$' "$LOG" && exit
+  # gdb would stop at a SIGPIPE that is ignored.
+  gdb -q -batch -ex 'handle SIGPIPE nostop noprint pass' -ex run -ex backtrace \
+    --args "$1" --strictness-level 5 --validate "$2" 2>&1 < /dev/null | tee "$LOG"
+  grep -q '\[Inferior 1 .* exited normally\]$' "$LOG" && exit
   own_crash || break
   [ "$try" = 5 ] || echo "pluginval crashed by itself, trying again"
 done
-cat "$LOG"
 exit 1

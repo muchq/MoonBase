@@ -148,6 +148,7 @@ timeout 300 xvfb-run -a -s "$SCREEN" /work/run-pluginval /work/pluginval "$bundl
   cat /tmp/log
   stop "was refused by pluginval"
 }
+grep "trying again" /tmp/log || true
 echo "$NAME opens its window"
 INSIDE
 
