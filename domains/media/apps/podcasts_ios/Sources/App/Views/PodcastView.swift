@@ -5,7 +5,6 @@ struct PodcastView: View {
     @Environment(AppModel.self) private var model
     let podcast: Podcast
     @State private var opened: Episode?
-    @Environment(\.colorScheme) private var scheme
     @State private var pastel: Int?
     @State private var settingsOpen = false
     @State private var searching = false
@@ -43,17 +42,7 @@ struct PodcastView: View {
         .background {
             ZStack {
                 Color(uiColor: .systemBackground)
-                if let pastel {
-                    let name = "Pastel\(pastel)" + (scheme == .dark ? "Dark" : "Light")
-                    if let image = UIImage(named: name) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .accessibilityElement()
-                            .accessibilityIdentifier("podcast-pastel")
-                            .accessibilityValue(name)
-                            .accessibilityHidden(!model.isDemo)
-                    }
-                }
+                if let pastel { PastelGradient(number: pastel, id: "podcast-pastel") }
             }
             .ignoresSafeArea()
         }

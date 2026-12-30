@@ -78,6 +78,7 @@ final class FolderUITests: XCTestCase {
         app.buttons["Add Podcasts…"].tap()
         XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
         assertOrder(["Dad Joke Theory", "Morning Brief", "Night Sky", "Slow Cooking"], in: app)
+        XCTAssertTrue(app.descendants(matching: .any)["add-podcasts-pastel"].exists, "the gradient behind the list")
 
         let search = app.searchFields["Find a podcast"]
         search.tap()
