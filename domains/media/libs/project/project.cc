@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <concepts>
+#include <iterator>
+#include <map>
 #include <memory>
 #include <set>
 #include <string_view>
@@ -320,32 +322,68 @@ bool Valid(const Clip& clip) {
          std::ranges::all_of(*clip.controls, valid);
 }
 
-const Clip* ClipOf(const Track& track, const Place& place) {
-  const auto found = std::ranges::find(track.clips, place.clip, &Clip::id);
-  return found == track.clips.end() ? nullptr : &*found;
-}
-
 bool Valid(const Track& track) {
-  std::set<int> ids;
+  std::map<int, engine::Tick> lengths;
   for (const auto& clip : track.clips)
-    if (!Valid(clip) || !ids.insert(clip.id).second) return false;
+    if (!Valid(clip) || !lengths.emplace(clip.id, clip.length).second) return false;
   return track.id >= 1 && track.id <= kHighestId &&
          std::ranges::all_of(track.places, [&](const Place& place) {
-           const auto* const clip = ClipOf(track, place);
-           return clip != nullptr && Valid(place.start) && Valid(place.length) &&
+           const auto length = lengths.find(place.clip);
+           return length != lengths.end() && Valid(place.start) && Valid(place.length) &&
                   place.length > 0 && Valid(place.start + place.length) && place.offset >= 0 &&
-                  place.offset < clip->length;
+                  place.offset < length->second;
          });
 }
 
-// How many notes a valid track plays, or more.
+// The notes that a clip plays, in order, over and over.
+class Turns {
+ public:
+  explicit Turns(const Clip& clip) : length_(clip.length) {
+    std::ranges::copy_if(*clip.notes, std::back_inserter(notes_),
+                         [&](const auto& note) { return note.start < length_; });
+    if (!std::ranges::is_sorted(notes_, {}, &engine::Note::start))
+      std::ranges::stable_sort(notes_, {}, &engine::Note::start);
+  }
+
+  // How many begin before `at`, from the beginning of the first turn.
+  juce::int64 Before(engine::Tick at) const {
+    const auto rest = std::ranges::lower_bound(notes_, at % length_, {}, &engine::Note::start);
+    return at / length_ * std::ssize(notes_) + (rest - notes_.begin());
+  }
+
+  // The one that has `index` before it.
+  engine::Note At(juce::int64 index) const {
+    const auto turn = index / std::ssize(notes_) * length_;
+    auto note = notes_[static_cast<size_t>(index % std::ssize(notes_))];
+    note.length = std::min(note.length, length_ - note.start);
+    note.start += turn;
+    return note;
+  }
+
+ private:
+  engine::Tick length_;
+  std::vector<engine::Note> notes_;
+};
+
+// Calls `with` with each place of a valid track, the turns of its clip, and the first of their
+// notes that it plays and the one after the last.
+template <typename With>
+void ForEachPlace(const Track& track, With with) {
+  std::map<int, const Clip*> clips;
+  for (const auto& clip : track.clips) clips.emplace(clip.id, &clip);
+  std::map<int, Turns> all;
+  for (const auto& place : track.places) {
+    const auto& turns = all.try_emplace(place.clip, *clips.at(place.clip)).first->second;
+    with(place, turns, turns.Before(place.offset), turns.Before(place.offset + place.length));
+  }
+}
+
+// How many notes a valid track plays.
 juce::int64 CountNotes(const Track& track) {
   juce::int64 notes = 0;
-  for (const auto& place : track.places) {
-    const auto& clip = *ClipOf(track, place);
-    const auto turns = (place.offset + place.length - 1) / clip.length + 1;
-    notes += turns * static_cast<juce::int64>(clip.notes->size());
-  }
+  ForEachPlace(track, [&](const Place&, const Turns&, juce::int64 first, juce::int64 end) {
+    notes += end - first;
+  });
   return notes;
 }
 
@@ -474,20 +512,15 @@ Track* Find(Project& project, int track) {
 
 std::vector<engine::Note> NotesOf(const Track& track) {
   std::vector<engine::Note> all;
-  for (const auto& place : track.places) {
-    const auto* const clip = ClipOf(track, place);
-    if (clip == nullptr || clip->notes->empty()) continue;
-    const auto end = place.start + place.length;
-    for (auto start = place.start - place.offset; start < end; start += clip->length) {
-      const auto stop = std::min(start + clip->length, end);
-      for (auto note : *clip->notes) {
-        note.start += start;
-        if (note.start < place.start || note.start >= stop) continue;
-        note.length = std::min(note.length, stop - note.start);
-        all.push_back(note);
-      }
-    }
-  }
+  ForEachPlace(track,
+               [&](const Place& place, const Turns& turns, juce::int64 first, juce::int64 end) {
+                 for (auto index = first; index < end; ++index) {
+                   auto note = turns.At(index);
+                   note.length = std::min(note.length, place.offset + place.length - note.start);
+                   note.start += place.start - place.offset;
+                   all.push_back(note);
+                 }
+               });
   return all;
 }
 

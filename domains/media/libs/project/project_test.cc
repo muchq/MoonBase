@@ -5,10 +5,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <cmath>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -193,6 +195,69 @@ TEST(NotesOfTest, ASongCanOnlyPlaySoMany) {
   two.tracks.push_back(two.tracks[0]);
   two.tracks[1].id = 2;
   EXPECT_FALSE(Valid(two));
+}
+
+TEST(NotesOfTest, TrimmedNotesDoNotCount) {
+  Notes chord(10'000, {500, 10, 60});
+  chord.push_back({0, 10, 62});  // Out of order, as they may be.
+  Track track{"", {}, 1, {{.id = 5, .name = "", .length = 960, .notes = chord}}, {}};
+  for (int i = 0; i < 101; ++i) track.places.push_back({5, i * 240, 240});
+  EXPECT_TRUE(Valid(Project{{track}}));
+  EXPECT_EQ(NotesOf(track).size(), 101u);
+}
+
+TEST(NotesOfTest, CountsPartsOfAClipExactly) {
+  Notes notes(100, {0, 10, 60});
+  notes.push_back({60, 10, 62});
+  const auto song = [&](engine::Tick length, int more) {
+    Track track{"",
+                {},
+                1,
+                {{.id = 5, .name = "", .length = 120, .notes = notes},
+                 {.id = 6, .name = "", .length = 120, .notes = Notes(more)}},
+                {}};
+    track.places = {{5, 0, length, 60}, {6, 0, 120}};
+    return Project{{track}};
+  };
+  // The note at 60, then 9,900 whole turns of 101.
+  const engine::Tick length = 60 + 9'900 * 120;
+  EXPECT_EQ(NotesOf(song(length, 0).tracks[0]).size(), 999'901u);
+  EXPECT_TRUE(Valid(song(length, 99)));
+  EXPECT_FALSE(Valid(song(length, 100)));
+  EXPECT_FALSE(Valid(song(length + 1, 0)));
+}
+
+double Seconds(const std::function<void()>& what) {
+  const auto start = std::chrono::steady_clock::now();
+  what();
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+// Every edit checks the song. Looking through the clips for each place would take many times this.
+TEST(NotesOfTest, ManyClipsInManyPlacesAreQuick) {
+  Track track{"", {}, 1, {}, {}};
+  for (int i = 1; i <= 50'000; ++i) {
+    track.clips.push_back({.id = i, .name = "", .length = 960});
+    track.places.push_back({50'000, i * 960, 960});
+  }
+  const Project song{{track}};
+  EXPECT_LT(Seconds([&] {
+              EXPECT_TRUE(Valid(song));
+              EXPECT_EQ(NotesOf(song.tracks[0]), Notes{});
+            }),
+            2);
+}
+
+// They are kept, for when the clip is made longer again.
+TEST(NotesOfTest, RepeatingNotesPastTheEndOfTheirClipIsQuick) {
+  Track track{"", {}, 1, {{.id = 5, .name = "", .length = 120, .notes = Notes{{120, 10, 60}}}}, {}};
+  for (int i = 0; i < 100; ++i) track.places.push_back({5, 0, kLongest});
+  const Project song{{track}};
+  EXPECT_LT(Seconds([&] {
+              EXPECT_TRUE(Valid(song));
+              EXPECT_EQ(NotesOf(song.tracks[0]), Notes{});
+            }),
+            2);
 }
 
 TEST(SharedTest, CopiesAreTheSameUntilOneIsReplaced) {

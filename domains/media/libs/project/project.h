@@ -100,8 +100,8 @@ inline bool Valid(const Project& project) { return Check(project).wasOk(); }
 const Track* Find(const Project& project, int track);
 Track* Find(Project& project, int track);
 
-// All that `track` plays, from the start of the song. A note ends with its clip and with its place,
-// and one that began before its place isn't played.
+// All that `track`, a valid one, plays, from the start of the song. A note ends with its clip and
+// with its place, and one that began before its place isn't played.
 std::vector<engine::Note> NotesOf(const Track& track);
 
 Plugin Describe(const juce::PluginDescription& plugin);
