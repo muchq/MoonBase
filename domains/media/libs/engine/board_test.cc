@@ -4,6 +4,8 @@
 #include <gtest/gtest.h>
 #include <sys/mman.h>
 
+#include <atomic>
+#include <chrono>
 #include <csignal>
 #include <cstdlib>
 #include <string>
@@ -95,8 +97,8 @@ TEST_F(BoardTest, OfThoseWithTheSameCodeBlamesTheOneWithAWindow) {
           RecordCrashes(board);
           Suspect one(1, Here());
           Suspect two(2, Here());
-          two.has_window = true;
-          one.has_window = both;
+          two.SetWindow(true);
+          one.SetWindow(both);
           std::abort();
         },
         ::testing::KilledBySignal(SIGABRT), "");
@@ -113,6 +115,23 @@ TEST_F(BoardTest, BlamesNoneThatHasGone) {
       },
       ::testing::KilledBySignal(SIGABRT), "");
   EXPECT_EQ(board.crashed, Board::kNobody);
+}
+
+// One thread crashes as another unloads a plug-in. Only tsan is sure to notice.
+TEST_F(BoardTest, LooksForWhoseCodeItIsAsPluginsGo) {
+  std::atomic<bool> done = false;
+  std::thread unloading([&] {
+    for (int i = 0; i < 2000; ++i) {
+      const Suspect gone(2, Here());
+      std::this_thread::sleep_for(std::chrono::microseconds(10));
+    }
+    done = true;
+  });
+  while (!done) {
+    const int blamed = WhoseCode();
+    EXPECT_TRUE(blamed == 2 || blamed == Board::kNobody) << blamed;
+  }
+  unloading.join();
 }
 
 // A plug-in may run the message loop as it loads, and that asks another for its settings.

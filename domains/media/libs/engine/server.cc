@@ -60,10 +60,10 @@ class Loaded final : private juce::AudioProcessorListener {
 
   void Show() {
     if (window_ == nullptr) {
-      suspect_->has_window = true;
+      suspect_->SetWindow(true);
       window_ = std::make_unique<Window>(*plugin_, [this] {
         window_.reset();
-        suspect_->has_window = false;
+        suspect_->SetWindow(false);
       });
     }
 #if JUCE_MAC
