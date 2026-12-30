@@ -22,6 +22,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
   const auto percent = [](const char* id, const char* name, float value) {
     return Float(id, name, {0.0f, 1.0f, 0.5f}, value, audio::kPercent);
   };
+  juce::StringArray notes{"Off"};
+  for (const auto& note : audio::kEchoLengths) notes.add(note.name);
   juce::AudioProcessorValueTreeState::ParameterLayout layout{
       Float(id::kTune, "Tune", {-48.0f, 48.0f, 0.0f}, initial.tune_semitones, audio::kSemitones),
       percent(id::kStart, "Start", initial.start),
@@ -46,7 +48,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
             juce::Decibels::gainToDecibels(initial.level), audio::kDecibels),
       percent(id::kVelocity, "Velocity", initial.velocity),
       percent(id::kEcho, "Echo Level", initial.effects.echo),
-      audio::Sync(id::kEchoSync, "Echo Sync", 0, 1),
+      audio::Choice(id::kEchoSync, "Echo Sync", notes, 0),
       Float(id::kEchoTime, "Echo Time", {0.01f, 2.0f, 0.3f}, initial.effects.echo_time_s,
             audio::kSeconds),
       // Less than all of it, so that every echo ends.
@@ -103,7 +105,7 @@ Patch PatchReader::Read(const audio::Song& song) const {
   for (const auto& [value, stage] : envelope_) patch.envelope.*stage = value->load();
   for (const auto& [value, control] : effects_) patch.effects.*control = value->load();
   if (const size_t note = EchoNote(); note != 0)
-    patch.effects.echo_time_s = audio::Delay::SecondsOf(audio::kNoteLengths[note], song);
+    patch.effects.echo_time_s = audio::Delay::SecondsOf(audio::kEchoLengths[note - 1], song);
   depths_.Read(patch);
   return patch;
 }

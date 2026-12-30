@@ -192,7 +192,7 @@ TEST_F(EditorTest, Pictures) {
                                   {"drive", 0.4f},
                                   {"echo", 0.5f},
                                   {"reverb", 0.4f},
-                                  {"echo_sync", 0.55f}})
+                                  {"echo_sync", 0.5f}})
     Parameter(id).setValueNotifyingHost(value);
   DragSource("Envelope", Find("cutoff"));
   DragSource("Velocity", Find("cutoff"));
