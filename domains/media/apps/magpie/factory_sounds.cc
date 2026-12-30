@@ -1,0 +1,77 @@
+#include "domains/media/apps/magpie/factory_sounds.h"
+
+#include "domains/media/apps/magpie/patch.h"
+
+namespace magpie {
+
+const std::vector<audio::FactorySound>& FactorySounds() {
+  static const std::vector<audio::FactorySound> kSounds{
+      {"Init", {}},
+      {"In the Chapel", {{id::kReverb, 0.5f}, {id::kReverbSize, 14.0f}, {id::kReverbDecay, 2.8f}}},
+      {"Tape Echo",
+       {{id::kCutoff, 6000.0f},
+        {id::kDrive, 5.0f},
+        {id::kEcho, 0.5f},
+        {id::kEchoTime, 0.33f},
+        {id::kEchoFeedback, 0.5f},
+        {id::kReverb, 0.12f}}},
+      {"Slow Dawn",
+       {{id::kLoop, 1},
+        {id::kAttack, 0.9f},
+        {id::kRelease, 1.5f},
+        {id::kCutoff, 2500.0f},
+        {id::kReverb, 0.6f},
+        {id::kReverbSize, 26.0f},
+        {id::kReverbDecay, 5.0f},
+        {"velocity_cutoff", 1.5f}}},
+      {"Quick Pluck",
+       {{id::kDecay, 0.25f},
+        {id::kSustain, 0.0f},
+        {id::kRelease, 0.15f},
+        {id::kCutoff, 1200.0f},
+        {id::kResonance, 0.2f},
+        {"envelope_cutoff", 2.5f},
+        {"velocity_cutoff", 1.0f}}},
+      {"Eighths",
+       {{id::kDecay, 0.4f},
+        {id::kSustain, 0.0f},
+        {id::kEcho, 0.6f},
+        {id::kEchoSync, 10},  // 1/8 dotted.
+        {id::kEchoFeedback, 0.45f},
+        {id::kReverb, 0.15f}}},
+      {"Down the Phone",
+       {{id::kFilterType, 2},
+        {id::kCutoff, 1500.0f},
+        {id::kResonance, 0.25f},
+        {id::kDrive, 15.0f}}},
+      {"Crushed Velvet",
+       {{id::kDrive, 20.0f},
+        {id::kCutoff, 3000.0f},
+        {id::kLevel, -7.0f},
+        {"envelope_cutoff", 1.0f},
+        {"wheel_cutoff", 2.0f}}},
+      {"Under the Ice",
+       {{id::kCutoff, 450.0f},
+        {id::kResonance, 0.35f},
+        {id::kAttack, 0.03f},
+        {id::kEcho, 0.3f},
+        {id::kEchoTime, 0.47f},
+        {id::kReverb, 0.7f},
+        {id::kReverbSize, 34.0f},
+        {id::kReverbDecay, 7.0f},
+        {"wheel_cutoff", 3.0f}}},
+      {"Tin Shed",
+       {{id::kFilterType, 1},
+        {id::kCutoff, 300.0f},
+        {id::kDrive, 8.0f},
+        {id::kEcho, 0.45f},
+        {id::kEchoTime, 0.045f},
+        {id::kEchoFeedback, 0.6f},
+        {id::kReverb, 0.3f},
+        {id::kReverbSize, 4.0f},
+        {id::kReverbDecay, 0.8f}}},
+  };
+  return kSounds;
+}
+
+}  // namespace magpie

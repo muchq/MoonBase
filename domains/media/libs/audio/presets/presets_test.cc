@@ -536,5 +536,136 @@ TEST_F(PresetsTest, RandomizingIsOneGestureForEachParameterThatMoves) {
   for (auto* parameter : plugin->processor->getParameters()) parameter->removeListener(&recorder);
 }
 
+// ------------------------------------------------------------------ attachments
+
+const Attachment kBell{"bell.wav", "QmVsbA=="}, kDrip{"drip.wav", "RHJpcA=="};
+
+TEST_F(PresetsTest, AProjectCarriesWhatIsAttached) {
+  presets().Attach(kBell);
+  const auto session = presets().Session();
+  const auto other = Open();
+  EXPECT_EQ(other->presets.attachment(), Attachment{});
+  ASSERT_TRUE(other->presets.Restore(*session));
+  EXPECT_EQ(other->presets.attachment(), kBell);
+}
+
+TEST_F(PresetsTest, AProjectWithNothingAttachedTakesAwayWhatWas) {
+  const auto bare = presets().Session();
+  presets().Attach(kBell);
+  ASSERT_TRUE(presets().Restore(*bare));
+  EXPECT_EQ(presets().attachment(), Attachment{});
+  // Nor does any of it linger in what is saved next.
+  EXPECT_FALSE(presets().Session()->toString().contains(kBell.data));
+}
+
+TEST_F(PresetsTest, APresetOfYoursCarriesWhatIsAttached) {
+  presets().Attach(kBell);
+  ASSERT_EQ(presets().SaveAs("Bell"), Saved::kYes);
+  presets().Attach(kDrip);
+  ASSERT_EQ(presets().SaveAs("Drip"), Saved::kYes);
+  ASSERT_TRUE(presets().Load({"Bell"}));
+  EXPECT_EQ(presets().attachment(), kBell);
+  EXPECT_FALSE(presets().Changed());
+  ASSERT_TRUE(presets().Load({"Drip"}));
+  EXPECT_EQ(presets().attachment(), kDrip);
+}
+
+TEST_F(PresetsTest, ABuiltInSoundLeavesWhatIsAttached) {
+  presets().Attach(kBell);
+  ASSERT_TRUE(presets().Load({"Loud", true}));
+  EXPECT_EQ(presets().attachment(), kBell);
+}
+
+// One saved with nothing attached is something to do to whatever is.
+TEST_F(PresetsTest, APresetOfYoursWithNothingAttachedLeavesWhatIs) {
+  ASSERT_EQ(presets().SaveAs("Bare"), Saved::kYes);
+  presets().Attach(kBell);
+  ASSERT_TRUE(presets().Load({"Bare"}));
+  EXPECT_EQ(presets().attachment(), kBell);
+}
+
+TEST_F(PresetsTest, SettingsOfWhatIsAttachedStayWithIt) {
+  presets().OnAttachment([](const Attachment&) {}, {"warm"});
+  auto& warm = plugin->Parameter("warm");
+  const auto set = [&](float value) { plugin->SetAll(value); };
+  set(0.6f);
+  ASSERT_EQ(presets().SaveAs("Bare"), Saved::kYes);
+  presets().Attach(kBell);
+  set(0.7f);
+  ASSERT_EQ(presets().SaveAs("Bell"), Saved::kYes);
+  // Whatever the sound says of them.
+  for (const Preset& preset : {Preset{"Plain", true}, {"Both", true}, {"Bare"}}) {
+    set(0.8f);
+    ASSERT_TRUE(presets().Load(preset));
+    EXPECT_NEAR(warm.getValue(), 0.8f, 1e-4f) << preset.name;
+    EXPECT_LT(loud().getValue(), 0.7f) << preset.name;
+    EXPECT_FALSE(presets().Changed()) << preset.name;
+  }
+  // One with something attached brings its own.
+  ASSERT_TRUE(presets().Load({"Bell"}));
+  EXPECT_NEAR(warm.getValue(), 0.7f, 1e-4f);
+  // And with nothing attached, they are settings like the rest.
+  presets().Attach({});
+  ASSERT_TRUE(presets().Load({"Plain", true}));
+  EXPECT_EQ(warm.getValue(), 0.0f);
+}
+
+TEST_F(PresetsTest, TheDiceLeaveWhatIsAttached) {
+  presets().Attach(kBell);
+  presets().Randomize(1.0f, 1);
+  EXPECT_EQ(presets().attachment(), kBell);
+  presets().Undo();
+  EXPECT_EQ(presets().attachment(), kBell);
+}
+
+TEST_F(PresetsTest, AttachingChangesTheSoundUntilItIsSaved) {
+  ASSERT_EQ(presets().SaveAs("Mine"), Saved::kYes);
+  EXPECT_FALSE(presets().Changed());
+  presets().Attach(kBell);
+  EXPECT_TRUE(presets().Changed());
+  const auto other = Open();
+  ASSERT_TRUE(other->presets.Restore(*presets().Session()));
+  EXPECT_TRUE(other->presets.Changed());
+  ASSERT_EQ(presets().Save(), Saved::kYes);
+  EXPECT_FALSE(presets().Changed());
+}
+
+// Working one out can take a while.
+TEST_F(PresetsTest, SaysWhatIsAttachedOnlyWhenItIsAnother) {
+  presets().Attach(kBell);
+  std::vector<juce::String> heard;
+  presets().OnAttachment([&](const Attachment& now) { heard.push_back(now.name); });
+  presets().Attach(kBell);
+  presets().Restore(*presets().Session());
+  presets().Attach(kDrip);
+  presets().Load({"Plain", true});
+  presets().Attach({});
+  EXPECT_EQ(heard, (std::vector<juce::String>{"bell.wav", "drip.wav", ""}));
+}
+
+// Which is made before anyone can listen.
+TEST_F(PresetsTest, TheDefaultPresetsAttachmentIsHeardOf) {
+  presets().Attach(kBell);
+  ASSERT_EQ(presets().SaveAs(Presets::kDefault), Saved::kYes);
+  const auto other = Open();
+  Attachment heard;
+  other->presets.OnAttachment([&](const Attachment& now) { heard = now; });
+  EXPECT_EQ(heard, kBell);
+}
+
+TEST_F(PresetsTest, TheHostHearsOfAnAttachment) {
+  struct Host : juce::AudioProcessorListener {
+    void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails& details) override {
+      changes += details.nonParameterStateChanged;
+    }
+    int changes = 0;
+  } host;
+  plugin->processor->addListener(&host);
+  presets().Attach(kBell);
+  EXPECT_EQ(host.changes, 1);
+  plugin->processor->removeListener(&host);
+}
+
 }  // namespace
 }  // namespace audio

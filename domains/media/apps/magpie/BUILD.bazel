@@ -1,0 +1,132 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
+
+cc_library(
+    name = "synth",
+    srcs = [
+        "effects.cc",
+        "files.cc",
+        "recording.cc",
+        "synth.cc",
+    ],
+    hdrs = [
+        "effects.h",
+        "files.h",
+        "handoff.h",
+        "patch.h",
+        "recording.h",
+        "synth.h",
+    ],
+    # Plug-ins share a host, and one must never use another's copy of this.
+    copts = ["-fvisibility=hidden"],
+    deps = [
+        "//domains/media/libs/audio/dsp:delay",
+        "//domains/media/libs/audio/dsp:drive",
+        "//domains/media/libs/audio/dsp:envelope",
+        "//domains/media/libs/audio/dsp:filter",
+        "//domains/media/libs/audio/dsp:level",
+        "//domains/media/libs/audio/dsp:reverb",
+        "//domains/media/libs/audio/dsp:smoothing",
+        "//domains/media/libs/audio/dsp:stereo",
+        "//domains/media/libs/audio/dsp:voices",
+        "//domains/media/libs/audio/routing",
+    ],
+)
+
+cc_library(
+    name = "testing",
+    testonly = True,
+    hdrs = ["testing.h"],
+)
+
+[
+    cc_test(
+        name = name + "_test",
+        size = "small",
+        srcs = [name + "_test.cc"],
+        data = glob(["testdata/*"]) if name == "files" else [],
+        deps = [
+            ":synth",
+            ":testing",
+            "//domains/media/libs/audio/testing:signal",
+            "@googletest//:gtest_main",
+        ],
+    )
+    for name in [
+        "effects",
+        "files",
+        "handoff",
+        "recording",
+        "synth",
+    ]
+]
+
+synth_plugin(
+    name = "Magpie",
+    srcs = [
+        "bird.cc",
+        "chances.cc",
+        "deck.cc",
+        "editor.cc",
+        "editor.h",
+        "factory_sounds.cc",
+        "parameters.cc",
+        "processor.cc",
+        "scene.cc",
+    ],
+    hdrs = [
+        "bird.h",
+        "chances.h",
+        "deck.h",
+        "factory_sounds.h",
+        "parameters.h",
+        "scene.h",
+    ],
+    plugin_code = "Mgpi",
+    deps = [
+        ":synth",
+        "//domains/media/libs/audio/dsp:delay",
+        "//domains/media/libs/audio/dsp:reverb",
+        "//domains/media/libs/audio/dsp:song",
+        "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/presets",
+        "//domains/media/libs/audio/ui",
+        "//domains/media/libs/audio/ui:space",
+    ],
+)
+
+cc_test(
+    name = "processor_test",
+    size = "small",
+    # Slow under a sanitizer.
+    timeout = "moderate",
+    srcs = ["processor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":Magpie_processor",
+        ":testing",
+        "//domains/media/libs/audio/dsp:delay",
+        "//domains/media/libs/audio/testing:plugin",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "editor_test",
+    size = "small",
+    # Slow under a sanitizer.
+    timeout = "moderate",
+    srcs = ["editor_test.cc"],
+    # Away from any presets of the person running it.
+    env = {"HOME": "/nonexistent"},
+    linkstatic = True,
+    deps = [
+        ":Magpie_processor",
+        ":testing",
+        "//domains/media/libs/audio/testing:plugin",
+        "@googletest//:gtest_main",
+    ],
+)

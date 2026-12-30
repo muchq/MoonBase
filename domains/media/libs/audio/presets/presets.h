@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -22,6 +23,14 @@ struct Preset {
 struct Setting {
   const char* id;
   float value;  // In the parameter's own units, or a choice's place in its list.
+};
+
+// A file that a sound needs besides its settings, such as a recording.
+struct Attachment {
+  juce::String name;
+  juce::String data;  // In base64.
+
+  bool operator==(const Attachment&) const = default;
 };
 
 struct FactorySound {
@@ -94,6 +103,17 @@ class Presets {
   void Undo();
   bool CanUndo() const;
 
+  // Projects and the player's own presets carry it whole, so it can't go missing. The built-in
+  // sounds, and presets saved with nothing attached, leave whichever is there.
+  void Attach(Attachment attachment);
+  Attachment attachment() const;
+  // Calls `changed` at once with what is there, and then with every other that replaces it, on
+  // whatever thread that is. It must not ask the host for anything. `settings` are the IDs of
+  // those that say something of what is attached, not of the sound. So where a sound leaves that
+  // alone, it leaves them too.
+  void OnAttachment(std::function<void(const Attachment&)> changed,
+                    std::vector<juce::String> settings = {});
+
   // What a host keeps in its project: the sound, and which preset it was.
   std::unique_ptr<juce::XmlElement> Session();
   bool Restore(const juce::XmlElement& session);
@@ -102,6 +122,11 @@ class Presets {
   std::vector<float> Values() const;
   bool Open(const Preset& preset);
   bool Replace(juce::XmlElement sound);
+  // The sound with what is attached, and the other way.
+  std::unique_ptr<juce::XmlElement> Whole() const;
+  void TakeAttachment(const juce::XmlElement& sound);
+  // For a sound that leaves it alone.
+  void KeepAttachmentSettings(juce::XmlElement& sound) const;
   // Tells the host about each that changes, so never with the lock held.
   void MoveTo(const std::vector<float>& values);
   void SetCurrent(const Preset& preset, std::vector<float> values);
@@ -124,6 +149,9 @@ class Presets {
   float amount_ = 1.0f;
   std::atomic<bool> fx_open_ = false;
   std::vector<float> before_;  // The last Randomize, or nothing.
+  Attachment attachment_;
+  std::function<void(const Attachment&)> attachment_changed_ = [](const Attachment&) {};
+  std::vector<juce::String> attachment_settings_;
   std::vector<float> loaded_;  // The sound as loaded, or nothing if it isn't known.
 };
 

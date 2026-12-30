@@ -5,7 +5,8 @@ page draws what happens inside the engine: [Moono](../../../apps/moono/docs/ARCH
 [Polymoon](../../../apps/polymoon/docs/ARCHITECTURE.md),
 [Billionaire](../../../apps/billionaire/docs/ARCHITECTURE.md),
 [Moonquake](../../../apps/moonquake/docs/ARCHITECTURE.md),
-[Trucks](../../../apps/trucks/docs/ARCHITECTURE.md). The smallest is
+[Trucks](../../../apps/trucks/docs/ARCHITECTURE.md),
+[Magpie](../../../apps/magpie/docs/ARCHITECTURE.md). The smallest is
 [Example](../example/docs/ARCHITECTURE.md), to copy from.
 
 ```mermaid
@@ -44,9 +45,10 @@ flowchart TB
   project <--> presets
 ```
 
-Only two things cross between the threads, both as atomics: parameter values, and what is sounding,
-for the scene to draw and to tell the host how long a drum or an echo will ring. A host may save or
-open a project on a thread of its own, so `Presets` has a lock. The audio thread never takes it.
+In every synth two things cross between the threads, both as atomics: parameter values, and what is
+sounding, for the scene to draw and to tell the host how long a drum or an echo will ring. In Magpie
+a third does, a recording, by an atomic pointer. A host may save or open a project on a thread of
+its own, so `Presets` has a lock. The audio thread never takes it.
 
 ## What each piece does
 
@@ -72,7 +74,7 @@ Shared, in [`libs/audio`](../README.md):
 | [`routing.h`](../routing/routing.h) | Adds up what the sources do to each control |
 | [`depths.h`](../plugin/depths.h) | Makes a parameter for every pair of source and control, from the tables |
 | [`fx.h`](../plugin/fx.h) | The delay and reverb after the engine, with their parameters |
-| [`presets.h`](../presets/presets.h) | The built-in sounds, the player's files, and which one a project came from |
+| [`presets.h`](../presets/presets.h) | The built-in sounds, the player's files, which one a project came from, and a file attached to the sound |
 | [`randomize.h`](../presets/randomize.h) | Rolls a new sound from a synth's chances |
 | [`editor.h`](../ui/editor.h) and [`controls.h`](../ui/controls.h) | The window, its controls, and dragging a source onto a knob |
 | [`look.h`](../ui/look.h) and [`space.h`](../ui/space.h) | Colours and type, and the pictures that open editors share |
@@ -124,7 +126,7 @@ of its format in About.
   [`ProcessorTest.ParameterIdsAreStable`](../../../apps/moono/processor_test.cc).
 - **A parameter added later has a later version**, or an Audio Unit renumbers the rest:
   [`ProcessorTest.LaterParametersHaveLaterVersions`](../../../apps/moono/processor_test.cc).
-  Moonquake and Trucks have added none yet, so the first to do so brings the test.
+  Moonquake, Trucks and Magpie have added none yet, so the first to do so brings the test.
 - **Choices are only added at the end**, as projects store their place in the list. A longer
   list still shifts a VST3's automation of it, which is a fraction of the list.
 - **Every parameter has a control**:

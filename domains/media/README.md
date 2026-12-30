@@ -50,6 +50,11 @@ An FM synth of four operators and eight notes, for torn basses, bells and plucks
 
 A percussion synth of noise and metal, for cymbals, claps, booms and rattles.
 
+## [Magpie](apps/magpie/README.md)
+
+A sampler, to play your own recordings across the keyboard, with a filter, a drive, an echo and a
+reverb. It isn't released yet.
+
 ## [Quokka](apps/quokka/README.md)
 
 A true-peak limiter for the end of a mix, in the same formats. The harder it works, the
