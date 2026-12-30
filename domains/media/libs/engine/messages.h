@@ -24,7 +24,7 @@ enum class Kind : std::uint8_t {
   kListen,  // The plug-in that the keyboards play from now on.
   kChoose,  // What to play through and from. The first of all.
   kShow,    // Its window.
-  kFetch,   // Every plug-in's latest settings, then kFetched.
+  kFetch,   // The latest settings of these plug-ins, or of all if it names none, then kFetched.
   kNotes,   // All that it plays of the song.
   kTimeline,
   kPlaySong,  // From where, in ticks.
