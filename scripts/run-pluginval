@@ -1,0 +1,40 @@
+#!/bin/bash
+# Checks a plug-in with pluginval 1.0.4, which now and then crashes by itself.
+#
+#   run-pluginval PLUGINVAL BUNDLE
+#
+# Its JUCE can call an event handler of a plug-in that has just been closed. That crash is
+# tried again. Any other fails, as does a plug-in that pluginval refuses. Needs gdb.
+# The JUCE that these plug-ins are built with doesn't do this, so nor will a pluginval
+# that has it.
+set -uo pipefail
+
+[ $# = 2 ] || { sed -n '4s/^# *//p' "$0" >&2; exit 2; }
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+LOG=$WORK/log
+
+cat > "$WORK/commands" <<'GDB'
+set debuginfod enabled off
+handle SIGPIPE nostop noprint pass
+run
+if $_isvoid($_exitcode)
+  backtrace
+end
+GDB
+
+# In pluginval's own code, with nothing of the plug-in's having called it or been called.
+own_crash() {
+  ! grep -qE '^#[0-9]+ .* from .*\.vst3/' "$LOG" &&
+    grep -E '^#[01] ' "$LOG" | grep -qF 'juce::RunLoop::Impl::registerEventHandler('
+}
+
+for try in {1..5}; do
+  gdb -q -batch -x "$WORK/commands" --args "$1" --strictness-level 5 --validate "$2" \
+    > "$LOG" 2>&1 < /dev/null
+  grep -q '^\[Inferior 1 .* exited normally\]$' "$LOG" && exit
+  own_crash || break
+  [ "$try" = 5 ] || echo "pluginval crashed by itself, trying again"
+done
+cat "$LOG"
+exit 1

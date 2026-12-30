@@ -1,0 +1,97 @@
+#!/bin/bash
+# Tests scripts/run-pluginval against a stand-in that crashes where pluginval and plug-ins
+# do. Needs g++ and gdb.
+set -uo pipefail
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+mkdir "$WORK/Toasty.vst3"
+cat > "$WORK/plugin.cpp" <<'CPP'
+extern "C" void Crash() { *static_cast<volatile int*>(nullptr) = 1; }
+CPP
+cat > "$WORK/pluginval.cpp" <<'CPP'
+#include <cstdlib>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <string>
+
+extern "C" void Crash();
+void CrashElsewhere() { *static_cast<volatile int*>(nullptr) = 1; }
+
+namespace juce {
+struct RunLoop {
+  struct Impl {
+    std::function<void(int)> registerEventHandler(bool plugin, int buckets = 1) {
+      return [plugin, buckets](int fd) {
+        if (plugin) Crash();
+        fd %= buckets;
+        *static_cast<volatile int*>(nullptr) = fd;
+      };
+    }
+  };
+};
+}  // namespace juce
+
+// Does what the word for this run in $RUNS says, and the last one's from then on.
+int main() {
+  std::ofstream(std::getenv("COUNT"), std::ios::app) << "run\n";
+  std::ifstream count(std::getenv("COUNT")), runs(std::getenv("RUNS"));
+  std::string line, word, next;
+  while (std::getline(count, line))
+    if (runs >> next) word = next;
+  std::cout << "Validating: " << word << std::endl;
+  if (word == "refuses") return 1;
+  if (word == "aborts") std::abort();
+  if (word == "elsewhere") CrashElsewhere();
+  if (word == "plugin") Crash();
+  if (word == "plugin-event") juce::RunLoop::Impl().registerEventHandler(true)(3);
+  if (word == "own-divides") juce::RunLoop::Impl().registerEventHandler(false, 0)(3);
+  if (word == "own") juce::RunLoop::Impl().registerEventHandler(false)(3);
+}
+CPP
+g++ -shared -fPIC -o "$WORK/Toasty.vst3/Toasty.so" "$WORK/plugin.cpp" &&
+  g++ -o "$WORK/pluginval" "$WORK/pluginval.cpp" "$WORK/Toasty.vst3/Toasty.so" \
+    -Wl,-rpath,"$WORK/Toasty.vst3" || exit 1
+
+export COUNT=$WORK/count RUNS=$WORK/runs
+FAILURES=0
+expect() { # DESCRIPTION STATUS TIMES OUTPUT WORD...
+  local desc=$1 status=$2 times=$3 output=$4 got out
+  shift 4
+  : > "$COUNT"
+  echo "$@" > "$RUNS"
+  out=$("$REPO/scripts/run-pluginval" "$WORK/pluginval" "$WORK/Toasty.vst3" 2>&1)
+  got="$? after $(wc -l < "$COUNT") runs"
+  if [ "$got" = "$status after $times runs" ] && [[ "$out" = *"$output"* ]]; then
+    echo "  ok    $desc"
+  else
+    echo "  FAIL  $desc: $got, not $status after $times"
+    echo "$out" | tail -20
+    FAILURES=$((FAILURES + 1))
+  fi
+}
+
+expect "a plug-in that passes is tried once" 0 1 "" passes
+expect "one that is refused is refused, with pluginval's log" 1 1 "Validating: refuses" refuses
+expect "a crash of pluginval's own is tried again" 0 3 "trying again" own own passes
+expect "whatever it finds in the memory" 0 2 "trying again" own-divides passes
+expect "a refusal after one still counts" 1 2 "Validating: refuses" own refuses
+expect "it gives up in the end" 1 5 "registerEventHandler" own
+expect "a crash in the plug-in is refused" 1 1 "Toasty.so" plugin passes
+expect "so is one in the plug-in's handling of an event" 1 1 "Toasty.so" plugin-event passes
+expect "so is any other crash" 1 1 "CrashElsewhere" elsewhere passes
+expect "and an abort" 1 1 "SIGABRT" aborts passes
+
+chmod -x "$WORK/pluginval"
+expect "one that can't run passes nothing" 1 0 "" passes
+# As gdb 12 does.
+mkdir "$WORK/bin"
+printf '#!/bin/sh\necho "ptrace: Operation not permitted."\n' > "$WORK/bin/gdb"
+chmod +x "$WORK/bin/gdb"
+PATH=$WORK/bin:$PATH expect "nor does a gdb that can't run it" 1 0 "not permitted" passes
+
+[ "$FAILURES" = 0 ] || { echo "$FAILURES failure(s)"; exit 1; }
+echo "all passed"
