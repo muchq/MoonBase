@@ -98,10 +98,11 @@ common --bes_upload_mode=fully_async
 # use-after-free fix whose test could only pin the recovery shape, because
 # the buggy and correct orderings are indistinguishable from outside.
 #
-# compilation_mode=dbg deliberately overrides the repo-wide opt above: a
-# report whose stack has been inlined away names the wrong function, which
-# is the difference between a lead and a shrug.
+# compilation_mode=dbg deliberately overrides the repo-wide opt above, for
+# its assertions and debug info. O1 because tests run three times as fast as
+# at O0: a report still names a function that was inlined, from the debug info.
 build:sanitizer --compilation_mode=dbg
+build:sanitizer --copt=-O1
 build:sanitizer --strip=never
 # Clang's thread-safety analysis, fatal for our own code.
 #
