@@ -80,7 +80,6 @@ jobs:
     outputs:
       signed: ${{ steps.signing.outputs.enabled }}
       ipa: ${{ steps.stage.outputs.ipa }}
-      sha: ${{ steps.stage.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -112,8 +111,8 @@ jobs:
       # Imports the distribution certificate into a throwaway keychain and
       # decodes the provisioning profile where BUILD.bazel's
       # :provisioning_profile filegroup picks it up. When the signing secrets
-      # aren't configured yet, fall back to an unsigned simulator build so the
-      # GitHub Release still gets an artifact (not App Store uploadable).
+      # aren't configured yet, fall back to an unsigned simulator build, which
+      # still becomes the run's artifact (not App Store uploadable).
       # See domains/games/apps/wordchains_ios/docs/RELEASE.md for setup.
       - name: Set up code signing
         id: signing
@@ -174,13 +173,10 @@ jobs:
 
           cp bazel-bin/domains/games/apps/wordchains_ios/WordChains.ipa \
             "WordChains-${VERSION}-${BUILD}.ipa"
-          shasum -a 256 "WordChains-${VERSION}-${BUILD}.ipa" | awk '{print $1}' > "WordChains-${VERSION}-${BUILD}.sha256.txt"
 
           echo "IPA_FILE=WordChains-${VERSION}-${BUILD}.ipa" >> "$GITHUB_ENV"
-          echo "SHA_FILE=WordChains-${VERSION}-${BUILD}.sha256.txt" >> "$GITHUB_ENV"
-          # The release job names these files rather than globbing for them.
+          # The release job names this file rather than globbing for it.
           echo "ipa=WordChains-${VERSION}-${BUILD}.ipa" >> "$GITHUB_OUTPUT"
-          echo "sha=WordChains-${VERSION}-${BUILD}.sha256.txt" >> "$GITHUB_OUTPUT"
 
       - name: Clean up signing keychain
         if: always()
@@ -191,9 +187,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: wordchains-ios-ipa
-          path: |
-            ${{ env.IPA_FILE }}
-            ${{ env.SHA_FILE }}
+          path: ${{ env.IPA_FILE }}
 
   release:
     needs: [check-and-tag, build]
@@ -202,30 +196,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Named, the artifact's files land directly in artifacts/, so the
-      # release names them from the build's outputs: no glob to match.
+      # Named, the artifact's file lands directly in artifacts/, so the
+      # upload names it from the build's output: no glob to match.
       - uses: actions/download-artifact@v8
         with:
           name: wordchains-ios-ipa
           path: artifacts
-
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION="${{ needs.check-and-tag.outputs.version }}"
-          TAG="${{ needs.check-and-tag.outputs.tag }}"
-          IPA="artifacts/${{ needs.build.outputs.ipa }}"
-          SHA="artifacts/${{ needs.build.outputs.sha }}"
-          if [ ! -f "$IPA" ] || [ ! -f "$SHA" ]; then
-            echo "::error::$IPA or $SHA missing from the downloaded artifact"
-            ls -R artifacts
-            exit 1
-          fi
-          gh release create "$TAG" \
-            --title "wordchains-ios v${VERSION}" \
-            --generate-notes \
-            "$IPA" "$SHA"
 
       # Upload to App Store Connect (TestFlight) with fastlane pilot, which is
       # preinstalled on GitHub macOS runners and uses the App Store Connect

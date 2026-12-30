@@ -194,6 +194,12 @@ for condition in "conclusion == 'success'" "event == 'push'" "head_branch == 'ma
   check "only releases when $condition" grep -qF "github.event.workflow_run.$condition" <<<"$GATE"
 done
 
+# muchq.com/audio, MuchQ Installer and muchq-plugins look for plug-ins in the list of
+# releases, 100 to a request, and GitHub allows each visitor 60 an hour. An iOS build
+# goes to TestFlight, and nobody can install its IPA from a release.
+IOS_RELEASES=$(cd "$REPO/.github/workflows" && grep -lE 'gh release create|softprops/action-gh-release' ./*ios*.yml | paste -sd' ' -)
+check "iOS builds stay out of the list of releases: $IOS_RELEASES" [ -z "$IOS_RELEASES" ]
+
 # "Re-run failed jobs" reuses the old plan, so the release job looks for itself.
 RELEASE_JOB=$(sed -n '/^  release:/,$p' "$WORKFLOW")
 in_order() { # TEXT...: the release job has them all, in this order
