@@ -20,20 +20,16 @@ audio::Chances NewSounds() {
                 {id::kClickTone, 800.0f, 8000.0f},
                 {id::kClickDecay, 0.002f, 0.04f},
                 {id::kDrive, 0.0f, 18.0f},
-                {id::kDipTime, 0.0f, 0.12f, 2.0f},
-                {id::kStart, 0.4f, 1.0f},
+                {id::kDipStart, 0.4f, 1.0f},
                 {id::kDipLevel, 0.0f, 0.4f},
-                {id::kRise, 0.02f, 0.15f}},
+                {id::kDipRise, 0.02f, 0.15f}},
       .picks = {{id::kHarmonicsType, in_order({2, 1, 1})},
                 {id::kClickType, in_order({1, 1})},
-                {id::kDriveType, in_order({3, 2, 1})}},
+                {id::kDriveType, in_order({3, 2, 1})},
+                // Or none. Picked, as a little of one is still all of it.
+                {id::kDipTime, {{0.0f, 6}, {0.04f, 1}, {0.08f, 1}, {0.12f, 1}}}},
       // The pitch stays in tune with the song.
       .kept = {id::kTune, id::kKeyTrack, id::kVelocity, id::kLevel},
-      // Most kicks have no dip.
-      .mend =
-          [](audio::Sound& sound) {
-            if (sound[id::kDipTime] < 0.03f) sound[id::kDipTime] = 0.0f;
-          },
   };
 }
 

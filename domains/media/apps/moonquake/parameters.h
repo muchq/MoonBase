@@ -34,9 +34,9 @@ inline constexpr char kDrive[] = "drive";
 inline constexpr char kVelocity[] = "velocity";
 inline constexpr char kLevel[] = "level";
 inline constexpr char kDipTime[] = "dip_time";
-inline constexpr char kStart[] = "start";
+inline constexpr char kDipStart[] = "dip_start";
 inline constexpr char kDipLevel[] = "dip_level";
-inline constexpr char kRise[] = "rise";
+inline constexpr char kDipRise[] = "dip_rise";
 }  // namespace id
 
 // Every control but the choices, and what it sets.
@@ -53,8 +53,8 @@ inline constexpr std::array kDials{
     Dial{id::kClick, &Patch::click},         Dial{id::kClickTone, &Patch::click_hz},
     Dial{id::kClickDecay, &Patch::click_s},  Dial{id::kDrive, &Patch::drive_db},
     Dial{id::kVelocity, &Patch::velocity},   Dial{id::kLevel, &Patch::level_db},
-    Dial{id::kDipTime, &Patch::dip_s},       Dial{id::kStart, &Patch::start},
-    Dial{id::kDipLevel, &Patch::dip},        Dial{id::kRise, &Patch::rise_s}};
+    Dial{id::kDipTime, &Patch::dip_s},       Dial{id::kDipStart, &Patch::start},
+    Dial{id::kDipLevel, &Patch::dip},        Dial{id::kDipRise, &Patch::rise_s}};
 
 // With the nearest note, and a + or - if it is over or under, to tune a kick to the song.
 juce::String PitchName(float hz);

@@ -90,7 +90,7 @@ key that plays at Tune.
 - ✓ **Drag a corner** to shape the kick, or double-click it to put it back. It stops at the edge
   of the paper.
 - ✓ **Without a dip, the blue corner at the front makes one:** drag it right and down. Two more then set
-  Start and Rise.
+  Start and Rise. With no Hold either, that corner sets Hold, so turn up Dip Time instead.
 - ✓ **The paper is as long as the kick needs,** in steps, and keeps still while you drag.
 - ✓ **A line crosses it** as the kick sounds.
 - ✓ **Its mark is a cracked moon.**

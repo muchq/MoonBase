@@ -51,7 +51,8 @@ struct Patch {
   bool operator==(const Patch&) const = default;
 };
 
-inline constexpr int kRoot = 36;  // The key that plays at `tune_hz`, tracked or not.
+inline constexpr int kRoot = 36;               // The key that plays at `tune_hz`, tracked or not.
+inline constexpr float kShortestDip = 0.002f;  // Any less is a click, so it is no dip.
 inline constexpr float kSilentDb = -60.0f;
 
 struct Hit {

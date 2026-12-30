@@ -90,7 +90,7 @@ class Editor final : private HoldsArt, public audio::Editor {
                    KnobFor(id).SetUnused(level == 0.0f ? "No click" : "");
                }),
         dip_(*state.getParameter(id::kDipTime), [this](float seconds) {
-          for (const char* id : {id::kStart, id::kDipLevel, id::kRise})
+          for (const char* id : {id::kDipStart, id::kDipLevel, id::kDipRise})
             KnobFor(id).SetUnused(seconds == 0.0f ? "No dip" : "");
         }) {
     scope_.on_hint = [this](const juce::String& text) { Hint(text); };
@@ -108,12 +108,13 @@ class Editor final : private HoldsArt, public audio::Editor {
            Titled("Click", Together(Pick(id::kClickType, Picker::kWide,
                                          {Cycles(audio::Wave::kSine, 0.5f), Hiss()}),
                                     Knobs({id::kClick, id::kClickTone, id::kClickDecay}))));
-    AddRow(Titled("Loudness", Knobs({id::kAttack, id::kHold, id::kDecay, id::kDecayCurve})),
-           Across(2, Titled("Dip", Knobs({id::kStart, id::kDipTime, id::kDipLevel, id::kRise}))),
-           Titled("Output", Together(Drop(id::kDriveType, Dropdown::kWidth,
-                                          {Clip(DriveType::kSoft), Clip(DriveType::kHard),
-                                           Clip(DriveType::kFold)}),
-                                     Knobs({id::kDrive, id::kVelocity, id::kLevel}))));
+    AddRow(
+        Titled("Loudness", Knobs({id::kAttack, id::kHold, id::kDecay, id::kDecayCurve})),
+        Across(2, Titled("Dip", Knobs({id::kDipStart, id::kDipTime, id::kDipLevel, id::kDipRise}))),
+        Titled("Output", Together(Drop(id::kDriveType, Dropdown::kWidth,
+                                       {Clip(DriveType::kSoft), Clip(DriveType::kHard),
+                                        Clip(DriveType::kFold)}),
+                                  Knobs({id::kDrive, id::kVelocity, id::kLevel}))));
     click_.sendInitialUpdate();
     dip_.sendInitialUpdate();
     Finish(window_);

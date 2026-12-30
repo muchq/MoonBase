@@ -364,15 +364,35 @@ TEST(KickTest, ClicksThenGoesQuietThenComesBack) {
   EXPECT_GT(peak(0.15f, 0.25f), 0.6f);
 }
 
+TEST(KickTest, TheClickDoesNotDip) {
+  auto patch = Body();
+  patch.dip_s = 0.05f;
+  patch.dip = 0.0f;
+  patch.click_type = ClickType::kTick;
+  patch.click_s = 0.1f;
+  const auto bottom = [&] {
+    const auto out = Play(patch, 0.055f);
+    return Peak({out.begin() + Samples(0.045f), out.end()});
+  };
+  EXPECT_LT(bottom(), 0.03f);
+  patch.click = 1.0f;
+  EXPECT_GT(bottom(), 0.1f);
+}
+
+// Wherever in a cycle it comes.
 TEST(KickTest, EvenTheQuickestDipDoesNotClick) {
   auto patch = Body();
   patch.drop_semitones = 0.0f;
   patch.hold_s = 0.2f;
   const float step = LargestStep(Play(patch, 0.2f));
-  patch.dip_s = 0.05f;
+  patch.dip_s = kShortestDip;
+  patch.start = 1.0f;
   patch.dip = 0.0f;
   patch.rise_s = 0.005f;
-  EXPECT_LT(LargestStep(Play(patch, 0.2f)), 4.0f * step);
+  for (float attack = 0.0f; attack < 0.04f; attack += 0.001f) {
+    patch.attack_s = attack;
+    EXPECT_LT(LargestStep(Play(patch, 0.2f)), 4.0f * step) << attack;
+  }
 }
 
 TEST(KickTest, EndsWhenItsLengthIsOver) {

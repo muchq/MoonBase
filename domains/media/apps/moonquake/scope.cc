@@ -34,7 +34,7 @@ float LengthFor(const Patch& patch) {
 // Where the pitch curve does.
 float PitchEnd(const Patch& patch) { return std::max(BodyLength(patch), patch.drop_s); }
 
-// Without a dip only the corner that makes one is there.
+// Without a dip the corner that makes one is alone, and the rest of its own would cover it.
 bool Shown(Scope::Corner corner, const Patch& patch) {
   return patch.dip_s > 0.0f || (corner != Scope::kStart && corner != Scope::kRisen);
 }
@@ -163,12 +163,10 @@ Scope::Moves Scope::MovedBy(Corner corner) const {
 
 std::optional<Scope::Corner> Scope::Under(juce::Point<int> at) const {
   std::optional<Corner> nearest;
-  const Patch patch = reader_.Read();
   float least = kReach;
   for (int i = 0; i < kCorners; ++i) {
     const auto corner = static_cast<Corner>(i);
-    if (!Shown(corner, patch)) continue;
-    const float away = Place(corner, patch).getDistanceFrom(at.toFloat());
+    const float away = At(corner).getDistanceFrom(at.toFloat());
     if (away >= least) continue;
     least = away;
     nearest = corner;

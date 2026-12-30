@@ -1,5 +1,6 @@
 #include "domains/media/apps/moonquake/parameters.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "domains/media/libs/audio/plugin/parameters.h"
@@ -9,6 +10,18 @@ namespace {
 
 constexpr audio::Unit kPitch = {[](float hz, int) { return PitchName(hz); },
                                 [](const juce::String& text) { return text.getFloatValue(); }};
+
+// Where one too quick to hear is none, for the knob and the sound to agree.
+juce::NormalisableRange<float> DipTimes() {
+  juce::NormalisableRange<float> scale(0.0f, 0.5f);
+  scale.setSkewForCentre(0.08f);
+  return {scale.start, scale.end,
+          [scale](float, float, float along) { return scale.convertFrom0to1(along); },
+          [scale](float, float, float seconds) { return scale.convertTo0to1(seconds); },
+          [](float low, float high, float seconds) {
+            return seconds < kShortestDip ? low : std::min(seconds, high);
+          }};
+}
 
 }  // namespace
 
@@ -58,11 +71,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Float(id::kVelocity, "Velocity", kShare, initial.velocity, audio::kPercent),
       audio::Float(id::kLevel, "Level", {audio::kSilentDb, 0.0f, -12.0f}, initial.level_db,
                    audio::kDecibels),
-      audio::Float(id::kDipTime, "Dip Time", {0.0f, 0.5f, 0.08f}, initial.dip_s, audio::kSeconds,
-                   2),
-      audio::Float(id::kStart, "Start", kShare, initial.start, audio::kPercent, 2),
+      audio::FloatOn(id::kDipTime, "Dip Time", DipTimes(), initial.dip_s, audio::kSeconds, 2),
+      audio::Float(id::kDipStart, "Dip Start", kShare, initial.start, audio::kPercent, 2),
       audio::Float(id::kDipLevel, "Dip Level", kShare, initial.dip, audio::kPercent, 2),
-      audio::Float(id::kRise, "Rise", {0.005f, 0.5f, 0.1f}, initial.rise_s, audio::kSeconds, 2),
+      audio::Float(id::kDipRise, "Dip Rise", {0.005f, 0.5f, 0.1f}, initial.rise_s, audio::kSeconds,
+                   2),
   };
 }
 
