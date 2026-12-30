@@ -18,6 +18,7 @@ on:
       - scripts/rehearse-plugin-package
       - scripts/try-linux-plugin
       - domains/media/apps/*/BUILD.bazel
+      - domains/media/apps/installer_linux/muchq-plugins
       - domains/media/apps/installer_mac/Info.plist
       - domains/media/apps/installer_mac/build-app
       - '!domains/media/apps/podcasts_ios/**'

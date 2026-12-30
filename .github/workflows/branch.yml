@@ -128,6 +128,8 @@ jobs:
         run: ./scripts/test-ui-failure-attachments
       - name: Test plug-in release scripts
         run: ./scripts/test-plugin-release
+      - name: Test the Linux plug-in installer
+        run: ./domains/media/apps/installer_linux/test_muchq_plugins.py
 
   # The workflows themselves (#1061): actionlint, with shellcheck over every
   # run block in the shell the workflow declares. Its own job so it never
