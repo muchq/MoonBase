@@ -1,14 +1,15 @@
 #!/bin/bash
-# Makes the download for a plug-in or for the Mac app, and checks one. Needs a Mac.
+# Makes the downloads for a plug-in or for the Mac installer, and checks one. Needs a Mac.
 #
-#   plugin-package build BUNDLES OUT     an unsigned one, for trying out
+#   plugin-package build BUNDLES OUT     unsigned ones, for trying out
 #   plugin-package release BUNDLES OUT   signed and notarized
 #   plugin-package verify FILE           fails unless it is fit to publish
 #   plugin-package try FILE              installs it for this user and runs auval, or opens the app
 #
 # BUNDLES has a plug-in's .vst3 and .component, which go to OUT as
-# <name>-<version>.pkg, or the .app, which goes there as a .zip. `release` needs
-# both Developer ID certificates in a keychain (the app only the Application one),
+# <name>-<version>.pkg, or an .app, which goes there as a .zip, or all three. The
+# app of a plug-in goes as <name>-<version>-app.zip. `release` needs
+# both Developer ID certificates in a keychain (an app only the Application one),
 # and NOTARY_KEY (a .p8 file), NOTARY_KEY_ID and NOTARY_ISSUER.
 # See domains/media/libs/audio/docs/RELEASE.md.
 set -euo pipefail
@@ -17,6 +18,8 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 FOLDER=Library/Audio/Plug-Ins
+
+has() { compgen -G "$1/*.$2" > /dev/null; } # BUNDLES EXTENSION
 
 plist() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist"; }
 
@@ -49,7 +52,9 @@ make_app() { # MODE BUNDLES OUT
   chmod -R u+w "$app"
   version=$(plist "$app" CFBundleShortVersionString)
   zip=$(basename "$app" .app)
-  zip=${zip// /-}-$version.zip
+  zip=${zip// /-}-$version
+  if has "$2" component; then zip+=-app; fi
+  zip+=.zip
   if [ "$1" = release ]; then
     : "${NOTARY_KEY:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER:?}"
     one_identity "Developer ID Application"
@@ -255,17 +260,16 @@ try() { # PKG
     "$(plist "$audio_unit" AudioComponents.0.manufacturer)"
 }
 
-kind=
-if [ $# -gt 1 ] && { [[ "$2" = *.zip ]] || compgen -G "$2/*.app" >/dev/null; }; then
-  kind=app
-fi
-case "${1:-} $# $kind" in
-  "build 3 app" | "release 3 app") make_app "$@" ;;
-  "verify 2 app") verify_app "$2" ;;
-  "try 2 app") try_app "$2" ;;
-  "build 3 " | "release 3 ") make_package "$@" ;;
-  "verify 2 ") verify "$2" ;;
-  "try 2 ") try "$2" ;;
+case "${1:-} $# ${2:-}" in
+  "build 3 "* | "release 3 "*)
+    has "$2" component || has "$2" app || { echo "::error::$2 has nothing to package" >&2; exit 1; }
+    if has "$2" component; then make_package "$@"; fi
+    if has "$2" app; then make_app "$@"; fi
+    ;;
+  "verify 2 "*.zip) verify_app "$2" ;;
+  "try 2 "*.zip) try_app "$2" ;;
+  "verify 2 "*) verify "$2" ;;
+  "try 2 "*) try "$2" ;;
   *)
     sed -n '4,7s/^# *//p' "$0" >&2
     exit 2

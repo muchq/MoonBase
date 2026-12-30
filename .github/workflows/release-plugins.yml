@@ -1,7 +1,7 @@
 name: Release plug-ins
 
 # After each green main build, releases every plug-in that declares a version
-# with no finished release, and the Mac app if it does. The tag is made last,
+# with no finished release, and MuchQ Installer if it does. The tag is made last,
 # with the release, so a failed run can be run again. See domains/media/libs/audio/docs/RELEASE.md.
 on:
   workflow_run:
@@ -23,6 +23,7 @@ on:
       - domains/media/apps/installer_mac/build-app
       - '!domains/media/apps/podcasts_ios/**'
       - domains/media/libs/audio/*.bzl
+      - domains/media/libs/audio/app/**
       - bazel/juce.MODULE.bazel
       - bazel/tools.MODULE.bazel
 
@@ -93,9 +94,12 @@ jobs:
         run: |
           # One that fails is left out, which stops its own release and no other.
           for file in bundles/linux/*; do
-            scripts/try-linux-plugin "$file" || { rm "$file"; basename "$file" >> refused; } &
+            scripts/try-linux-plugin "$file" || basename "$file" >> refused &
           done
           wait
+          if [ -f refused ]; then
+            while read -r file; do rm -f "bundles/linux/${file%%-*}"-*; done < refused
+          fi
           # An artifact alone would lose the executable bits.
           tar -czf bundles.tar.gz bundles
       - uses: actions/upload-artifact@v7
@@ -183,7 +187,7 @@ jobs:
           [ -d "bundles/${NAME}_macos" ] || { echo "::error::$NAME wasn't built"; exit 1; }
           mkdir out
           [[ "$PACKAGE" != *.pkg ]] || cp bundles/linux/"$NAME"-* out/ || {
-            echo "::error::$NAME has no Linux file. The build job says why."
+            echo "::error::$NAME has no Linux files. The build job says why."
             exit 1
           }
 
@@ -232,11 +236,15 @@ jobs:
 
       - name: Verify
         if: steps.tag.outputs.needed == 'true'
-        run: scripts/plugin-package verify "$PACKAGE"
+        run: |
+          shopt -s nullglob
+          for file in out/*.pkg out/*.zip; do scripts/plugin-package verify "$file"; done
 
-      - name: Install and validate the Audio Unit, or open the app
+      - name: Install and validate the Audio Unit, and open the app
         if: steps.tag.outputs.needed == 'true'
-        run: scripts/plugin-package try "$PACKAGE"
+        run: |
+          shopt -s nullglob
+          for file in out/*.pkg out/*.zip; do scripts/plugin-package try "$file"; done
 
       # RELEASE.md says how a beta becomes stable.
       - name: Publish to beta

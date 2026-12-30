@@ -6,7 +6,7 @@ rattles.
 ![Five bounces of noise over a boom, with a board riding them](docs/playing.png)
 ![About: click it to ollie](docs/about.png)
 
-**On a Mac:** [download Trucks 1.0.1](https://github.com/muchq/MoonBase/releases/tag/trucks-v1.0.1)
+**On a Mac:** [download Trucks 1.1.0](https://github.com/muchq/MoonBase/releases/tag/trucks-v1.1.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
@@ -28,11 +28,21 @@ To build it instead:
 ```sh
 bazel test //domains/media/apps/trucks/...
 bazel build --remote_download_outputs=toplevel //domains/media/apps/trucks:Trucks_vst3    # Linux
-bazel build --remote_download_outputs=toplevel //domains/media/apps/trucks:Trucks_macos   # both macOS bundles
+bazel build --remote_download_outputs=toplevel //domains/media/apps/trucks:Trucks_macos   # the macOS bundles
 ```
 
 [Moono's README](../moono/README.md) says how to install a bundle and what the presets
 and the dice do. Trucks' are in a folder of the same kind, named `Trucks`.
+
+## Without a DAW
+
+Trucks is an app of its own too, on the same release, with the same presets.
+
+- **On a Mac:** unzip `Trucks-1.1.0-app.zip`, move Trucks to your Applications folder and open it.
+- **On Linux:** unpack `Trucks-1.1.0-app-linux-x86_64.tar.gz` and run `Trucks`. It needs ALSA as well,
+  which desktops already have.
+
+[Moono's README](../moono/README.md#without-a-daw) says how to play it.
 
 ## Sound
 

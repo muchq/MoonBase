@@ -207,6 +207,15 @@ class PluginsTest(unittest.TestCase):
         self.succeeds("install", "moono")
         self.holds("Moono", "MuchQ Moono 1.0.0")
 
+    def test_doesnt_take_an_app_for_a_plugin(self):
+        self.github.release("Moono", "1.0.0")
+        self.github.release("Moono", "1.0.1", linux=False)
+        file = "Moono-1.0.1-app-linux-x86_64.tar.gz"
+        self.github.releases[0]["assets"] += [{"name": name, "size": 3, "browser_download_url": self.github.url}
+                                              for name in (file, file + ".sha256")]
+        self.succeeds("install", "moono")
+        self.holds("Moono", "MuchQ Moono 1.0.0")
+
     def test_runs_piped_into_python(self):
         self.github.release("Moono", "1.0.0")
         # Beside a file that Python would import without -I.

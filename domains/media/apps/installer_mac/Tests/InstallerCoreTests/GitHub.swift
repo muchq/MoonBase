@@ -43,10 +43,13 @@ final class GitHub: URLProtocol {
         _ plugin: String, _ version: String, beta: Bool = false, draft: Bool = false, tag: String? = nil,
         body: Any = "- Something.\n\n---\n\nFor macOS."
     ) -> [String: Any] {
-        let file = "\(plugin)-\(version).pkg"
+        // As a synth's are, with its apps first.
+        let names = ["-app.zip", "-app-linux-x86_64.tar.gz", "-linux-x86_64.tar.gz", ".pkg"].map {
+            "\(plugin)-\(version)\($0)"
+        }
         return [
             "tag_name": tag ?? "\(plugin.lowercased())-v\(version)", "prerelease": beta, "draft": draft, "body": body,
-            "assets": [file + ".sha256", file].map {
+            "assets": names.flatMap { [$0 + ".sha256", $0] }.map {
                 ["name": $0, "browser_download_url": "https://github.test/\($0)", "size": 5_000_000]
             },
         ]

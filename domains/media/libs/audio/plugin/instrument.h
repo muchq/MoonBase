@@ -3,6 +3,9 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
+#include <bitset>
+#include <cstdint>
 #include <vector>
 
 #include "domains/media/libs/audio/plugin/plugin.h"
@@ -18,8 +21,8 @@ class Instrument : public Plugin {
              const std::vector<FactorySound>& factory, Chances chances = {});
 
   bool isBusesLayoutSupported(const BusesLayout& layout) const final;
-  void prepareToPlay(double sample_rate, int) final { Prepare(static_cast<float>(sample_rate)); }
-  void reset() final { Silence(); }
+  void prepareToPlay(double sample_rate, int) final;
+  void reset() final;
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) final;
   using AudioProcessor::processBlock;
   void processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) final;
@@ -49,6 +52,15 @@ class Instrument : public Plugin {
   virtual void Wheel(float) {}
 
   void Handle(const juce::MidiMessage& message);
+  void Pedal(bool down);
+
+  // The sustain pedal, and the keys released while it was down. The synth hears of those as it
+  // comes up.
+  bool pedal_ = false;
+  std::bitset<128> sustained_;
+  // When each key was last struck, counted in keys.
+  std::array<uint64_t, 128> struck_{};
+  uint64_t strikes_ = 0;
 };
 
 }  // namespace audio

@@ -1,12 +1,13 @@
 #!/bin/bash
-# Plays a plug-in as Linux players download it, on the oldest distro its README
-# names, without Bazel. Needs Docker.
+# Plays a plug-in or an app as Linux players download it, on the oldest distro its
+# README names, without Bazel. Needs Docker.
 #
-#   try-linux-plugin FILE     <name>-<version>-linux-x86_64.tar.gz
+#   try-linux-plugin FILE     <name>-<version>[-app]-linux-x86_64.tar.gz
 #
-# Fails if it needs a newer glibc, or other libraries than its README says, if the
-# README's command doesn't install it, or if a host can't get sound out of it or
-# open its window.
+# Fails if it needs a newer glibc, or other libraries than its README says. A plug-in
+# also fails if the README's command doesn't install it, or if a host can't get sound out
+# of it or open its window, and an app if a key of the computer's doesn't play it or
+# it keeps no settings.
 set -euo pipefail
 
 [ $# = 1 ] || { sed -n '5s/^# *//p' "$0" >&2; exit 2; }
@@ -14,11 +15,87 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
+NAME=$(basename "$1")
+NAME=${NAME%%-*}
+cp "$1" "$WORK/"
+
+try() { # SCRIPT
+  docker run --rm --network host -e NAME="$NAME" -v "$WORK:/work:ro" ubuntu:22.04 bash "/work/$1"
+}
+
+cat > "$WORK/common" <<'COMMON'
+set -euo pipefail
+stop() { echo "::error::$NAME $1"; exit 1; }
+# Before anything is installed. A newer glibc is "not found" here too.
+needs_only() { # FILE LIBRARIES
+  local missing
+  missing=$(ldd "$1" 2>&1 | grep 'not found' || true)
+  [ "$(awk '{ print $1 }' <<<"$missing" | sort | paste -sd' ' -)" = "$2" ] ||
+    stop "needs something else than its README says: $missing"
+}
+install() { # PACKAGE...
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends "$@" > /dev/null
+}
+# On the host network, files tried at once would share local X sockets.
+SCREEN="-screen 0 1600x1200x24 -nolisten local"
+COMMON
+
+if [[ "$1" = *-app-linux-* ]]; then
+  # The far end of a sound card, which takes a second to play a second.
+  cat > "$WORK/card" <<'CARD'
+while [ "$(head -c 19200 | tee -a /tmp/sound | wc -c)" = 19200 ]; do sleep 0.05; done
+CARD
+  cat > "$WORK/play" <<'PLAY'
+. /work/common
+soon() { # COMMAND... Whether it does within 30 seconds, as the machine may be busy.
+  for _ in {1..30}; do
+    "$@" && return
+    sleep 1
+  done
+  return 1
+}
+"$HOME/$NAME" &
+app=$!
+# Either step dies if its window closes, as some do while the app starts.
+focused() {
+  local window
+  window=$(xdotool search --onlyvisible --name "^$NAME\$" | head -1) && [ -n "$window" ] &&
+    xdotool windowfocus --sync "$window"
+}
+soon [ -s /tmp/sound ] || stop "doesn't open the sound card"
+sleep 1
+heard() { [ "$(tr -d '\0' < /tmp/sound | head -c 1 | wc -c)" = 1 ]; }
+quiet() { [ "$(tail -c 19200 /tmp/sound | tr -d '\0' | head -c 1 | wc -c)" = 0 ]; }
+! heard || stop "makes a sound before a key is pressed"
+soon focused || stop "opens no window"
+xdotool mousemove 1599 1199 keydown a
+soon heard || stop "makes no sound for a key"
+# Nothing says that the key came up once another window has the keys.
+xdotool windowfocus "$(xdotool search --maxdepth 0 '')"
+soon quiet || stop "holds a key after another window gets the keys"
+xdotool keyup a
+soon [ -s "$HOME/.config/MuchQ/$NAME/App.settings" ] || stop "doesn't keep its settings"
+kill -0 "$app" || stop "didn't stay open"
+echo "$NAME plays"
+PLAY
+  cat > "$WORK/inside" <<'INSIDE'
+. /work/common
+tar -xzf "/work/$NAME"-*-app-linux-x86_64.tar.gz -C "$HOME"
+needs_only "$HOME/$NAME" "libasound.so.2 libfontconfig.so.1 libfreetype.so.6"
+install libasound2 libfontconfig1 libfreetype6 xauth xdotool xvfb
+echo 'pcm.!default { type file, slave.pcm null, file "| bash /work/card", format raw }' > "$HOME/.asoundrc"
+timeout 120 xvfb-run -a -s "$SCREEN" bash /work/play
+INSIDE
+  try inside
+  exit
+fi
+
 FILE=$(basename "$1")
-NAME=${FILE%%-*}
 VERSION=${FILE#*-}
 VERSION=${VERSION%%-*}
-cp "$1" "$REPO/domains/media/apps/installer_linux/muchq-plugins" "$WORK/"
+cp "$REPO/domains/media/apps/installer_linux/muchq-plugins" "$WORK/"
 (cd "$WORK" && sha256sum "$FILE" > "$FILE.sha256")
 # GitHub's list, with only the file being tried.
 jq -n --arg tag "${NAME,,}-v$VERSION" --arg file "$FILE" '[{tag_name: $tag, prerelease: false, html_url: $tag,
@@ -50,36 +127,28 @@ sys.exit(not 0.01 < peak < 2)
 PYTHON
 
 cat > "$WORK/inside" <<'INSIDE'
-set -euo pipefail
-stop() { echo "::error::$NAME $1"; exit 1; }
+. /work/common
 
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
 # A bare image has no Python or wget, which desktops do. This wget gets the
 # installer from this commit.
-apt-get install -y -qq --no-install-recommends python3 > /dev/null
+install python3
 wget() { local url=${!#}; cat "/work/${url##*/}"; }
 export -f wget
 MUCHQ_RELEASES=file:///work/releases bash /work/install
 bundle=$HOME/.vst3/$NAME.vst3
 library=$bundle/Contents/x86_64-linux/$NAME.so
 [ -f "$library" ] || stop "isn't installed by its README's command"
-# Before the libraries below are installed. A newer glibc is "not found" here too.
-missing=$(ldd "$library" 2>&1 | grep 'not found' || true)
-[ "$(awk '{ print $1 }' <<<"$missing" | sort | paste -sd' ' -)" = "libfontconfig.so.1 libfreetype.so.6" ] ||
-  stop "needs something else than FreeType and Fontconfig: $missing"
+needs_only "$library" "libfontconfig.so.1 libfreetype.so.6"
 
 # The first two are the plug-in's, and the rest the hosts'.
-apt-get install -y -qq --no-install-recommends libfontconfig1 libfreetype6 \
-  libasound2 libatomic1 python3-pip xauth xvfb > /dev/null
+install libfontconfig1 libfreetype6 libasound2 libatomic1 python3-pip xauth xvfb
 pip3 install -q pedalboard==0.9.26
 timeout 60 python3 /work/play.py "$bundle" || stop "makes no sound, or too much"
-# On the host network, plug-ins tried at once would share local X sockets.
-timeout 300 xvfb-run -a -s "-screen 0 1280x1024x24 -nolisten local" /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
+timeout 300 xvfb-run -a -s "$SCREEN" /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
   cat /tmp/log
   stop "was refused by pluginval"
 }
 echo "$NAME opens its window"
 INSIDE
 
-docker run --rm --network host -e NAME="$NAME" -v "$WORK:/work:ro" ubuntu:22.04 bash /work/inside
+try inside

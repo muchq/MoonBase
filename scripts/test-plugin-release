@@ -80,9 +80,11 @@ check "effects are released too" \
   lists "[$MOONO,"'{"name":"Quokka","tag":"quokka-v2.0.0","package":"Quokka-2.0.0.pkg"}]'
 git -C "$WORK/tree" push -q origin HEAD:refs/tags/quokka-v2.0.0 2>/dev/null
 QUOKKA='{"name":"Quokka","tag":"quokka-v2.0.0","package":"Quokka-2.0.0.pkg"}'
-files() { # PACKAGE: everything a release of it has
-  local linux=${1%.pkg}-linux-x86_64.tar.gz
-  echo "$1 $1.sha256 $linux $linux.sha256"
+files() { # PACKAGE: everything a release of it has. Quokka is an effect, which has no app
+  local base=${1%.pkg} file
+  local all=("$1" "$base-linux-x86_64.tar.gz")
+  [[ "$1" = Quokka-* ]] || all+=("$base-app.zip" "$base-app-linux-x86_64.tar.gz")
+  for file in "${all[@]}"; do echo "$file" "$file.sha256"; done | paste -sd' ' -
 }
 # shellcheck disable=SC2046 # Each is a word.
 QUOKKA_OUT=$(release_json quokka-v2.0.0 false $(files Quokka-2.0.0.pkg))
@@ -97,6 +99,15 @@ for missing in $(files Quokka-2.0.0.pkg); do
   RELEASES=$(release_json quokka-v2.0.0 false $(files Quokka-2.0.0.pkg | tr ' ' '\n' | grep -vxF "$missing")) \
     check "nor one missing $missing" lists "[$MOONO,$QUOKKA]"
 done
+git -C "$WORK/tree" push -q origin HEAD:refs/tags/moono-v1.2.0 2>/dev/null
+# shellcheck disable=SC2046
+RELEASES=$(release_json moono-v1.2.0 false $(files Moono-1.2.0.pkg)) check "nor is a synth that is out" lists "[$QUOKKA]"
+for missing in $(files Moono-1.2.0.pkg); do
+  # shellcheck disable=SC2046
+  RELEASES=$(release_json moono-v1.2.0 false $(files Moono-1.2.0.pkg | tr ' ' '\n' | grep -vxF "$missing")) \
+    check "but one missing $missing isn't finished" lists "[$MOONO,$QUOKKA]"
+done
+git -C "$WORK/tree" push -q origin :refs/tags/moono-v1.2.0 2>/dev/null
 GH_DOWN="HTTP 503" check "not being able to ask GitHub fails" refuses_to_list
 RELEASES='[{"tag_name":' check "nor being able to read its reply" refuses_to_list
 export RELEASES=$QUOKKA_OUT
@@ -123,7 +134,7 @@ declare_app() { # VERSION: the Mac installer, in its Info.plist
     > "$WORK/tree/domains/media/apps/installer_mac/Info.plist"
 }
 declare_app 1.0.0
-check "the Mac app is released like a plug-in" lists \
+check "MuchQ Installer is released like a plug-in" lists \
   "[$MOONO,"'{"name":"MuchQ Installer","tag":"installer_mac-v1.0.0","package":"MuchQ-Installer-1.0.0.zip"}]'
 declare_app 1.0
 check "its version has to be three numbers too" refuses_to_list
@@ -182,6 +193,20 @@ unlinuxed() { # released plug-ins whose README doesn't say how to install and re
   done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" |
     jq -r '.[] | select(.package | endswith(".pkg")) | "\(.tag) \(.name)"')
 }
+unopened() { # released synths whose README doesn't name both apps of this version
+  local tag name version folder
+  app_section() { awk '/^## / { on = $0 == "## Without a DAW"; next } on' "$1"; }
+  while read -r tag name; do
+    version=${tag##*-v}
+    folder=$REPO/domains/media/apps/${tag%-v*}
+    grep -q '^synth_plugin(' "$folder/BUILD.bazel" || continue
+    app_section "$folder/README.md" | grep -qF "\`$name-$version-app.zip\`" &&
+      app_section "$folder/README.md" | grep -qF "\`$name-$version-app-linux-x86_64.tar.gz\`" || echo "$name"
+  done < <(cd "$WORK/real" && RELEASES='[]' PATH="$WORK/gh:$PATH" "$LIST" |
+    jq -r '.[] | select(.package | endswith(".pkg")) | "\(.tag) \(.name)"')
+}
+UNOPENED=$(unopened | paste -sd' ' -)
+check "READMEs of synths say how to get the apps: $UNOPENED" [ -z "$UNOPENED" ]
 UNLINUXED=$(unlinuxed | paste -sd' ' -)
 check "READMEs install and remove it on Linux: $UNLINUXED" [ -z "$UNLINUXED" ]
 
@@ -218,18 +243,34 @@ check "looks for the tag and both builds before touching the certificates, and c
   'scripts/plugin-package release' 'scripts/plugin-package verify' 'scripts/plugin-package try' \
   'scripts/publish-plugin publish'
 BUILD_JOB=$(sed -n '/^  build:/,/^  build-app:/p' "$WORKFLOW")
-# What the step does, with a Trucks that can't be played.
+# What the step does, with a Trucks whose app can't be played.
 mkdir -p "$WORK/ci/scripts" "$WORK/ci/bundles/linux"
-touch "$WORK/ci/bundles/linux/"{Moono,Trucks}-1.2.0-linux-x86_64.tar.gz
-printf '#!/bin/bash\n[[ "$1" != *Trucks* ]]\n' > "$WORK/ci/scripts/try-linux-plugin"
+touch "$WORK/ci/bundles/linux/"{Moono,Trucks}-1.2.0{,-app}-linux-x86_64.tar.gz
+printf '#!/bin/bash\n[[ "$1" != *Trucks*-app-* ]]\n' > "$WORK/ci/scripts/try-linux-plugin"
 chmod +x "$WORK/ci/scripts/try-linux-plugin"
-step() { awk -v name="      - name: $1" '/^      - / { on = $0 == name; next } on && !/^        run: [|]$/' <<<"$BUILD_JOB"; }
+step() { # NAME [JOB]: what it runs
+  awk -v name="      - name: $1" '/^      - / { on = $0 == name; ran = 0; next } on && ran
+    on && /^        run: [|]$/ { ran = 1 }' <<<"${2:-$BUILD_JOB}"
+}
 run_step() { [ -n "$(step "$1")" ] && (cd "$WORK/ci" && bash -eo pipefail -c "$(step "$1")") >/dev/null 2>&1; }
 check "plays each Linux file" run_step "Play the Linux files on the oldest distro they support"
 handed_over() { [ "$(tar -tzf "$WORK/ci/bundles.tar.gz" | grep -oE '[A-Z][a-z]+-' | paste -sd' ' -)" = "$1" ]; }
-check "and hands over all but one that fails, to stop only its own release" handed_over "Moono-"
+check "and hands over all but one that fails, to stop only its own release" handed_over "Moono- Moono-"
 refused() { [ -n "$(step "Fail if one was refused")" ] && ! run_step "Fail if one was refused"; }
 check "then fails, for a pull request to notice" refused
+each_file() { # VERB STEP: that step does it to the package and the app
+  mkdir -p "$WORK/ci/out" && touch "$WORK/ci/out/"{Moono-1.2.0.pkg,Moono-1.2.0-app.zip,Moono-1.2.0-linux-x86_64.tar.gz}
+  printf '#!/bin/bash\necho "$@" >> did\n[ "$2" != "${REFUSED:-}" ]\n' > "$WORK/ci/scripts/plugin-package"
+  chmod +x "$WORK/ci/scripts/plugin-package"
+  local run
+  run=$(step "$2" "$RELEASE_JOB")
+  [ -n "$run" ] || return
+  (cd "$WORK/ci" && rm -f did && bash -eo pipefail -c "$run" &&
+    [ "$(cat did)" = "$1 out/Moono-1.2.0.pkg"$'\n'"$1 out/Moono-1.2.0-app.zip" ] &&
+    ! REFUSED=out/Moono-1.2.0.pkg bash -eo pipefail -c "$run")
+}
+check "verifies the package and the app" each_file verify "Verify"
+check "and tries both" each_file try "Install and validate the Audio Unit, and open the app"
 ungated() { # steps that would still run for a version that is already out
   awk '/^      - /{ if (step != "" && !gated) print step; step = $0; gated = 0 }
     /if: steps.tag.outputs.needed == .true.$/ { gated = 1 }
@@ -248,6 +289,8 @@ git -C "$WORK/tree" remote set-url origin "$WORK/releases"
 mkdir "$WORK/built"
 echo package > "$WORK/built/Moono-1.2.0.pkg"
 echo archive > "$WORK/built/Moono-1.2.0-linux-x86_64.tar.gz"
+echo app > "$WORK/built/Moono-1.2.0-app.zip"
+echo app > "$WORK/built/Moono-1.2.0-app-linux-x86_64.tar.gz"
 CHANGELOG=$WORK/tree/domains/media/apps/moono/CHANGELOG.md
 printf '%s\n' '# Moono' '' '## 1.3.0' '' '- Newer.' '' '## 1.2.0' '' '- Louder.' '- Drag `LFO` to a knob.' '' \
   '## 1.1.0' '' '- Older.' > "$CHANGELOG"
@@ -261,11 +304,13 @@ created() { [ "$(wc -l < "$CREATED")" -eq "$1" ]; }
 COMPLETE=$(release_json moono-v1.2.0 false $(files Moono-1.2.0.pkg))
 
 check "a version with no tag is needed" needed true
-mv "$WORK/built/Moono-1.2.0-linux-x86_64.tar.gz" "$WORK/linux-file"
-EXPECT="no Moono-1.2.0-linux-x86_64.tar.gz"
-check "but not published without its Linux file" stops publish
+for missing in linux-x86_64.tar.gz app.zip app-linux-x86_64.tar.gz; do
+  mv "$WORK/built/Moono-1.2.0-$missing" "$WORK/missing-file"
+  EXPECT="no Moono-1.2.0-$missing"
+  check "but not published without its $missing" stops publish
+  mv "$WORK/missing-file" "$WORK/built/Moono-1.2.0-$missing"
+done
 check "at all" created 0
-mv "$WORK/linux-file" "$WORK/built/Moono-1.2.0-linux-x86_64.tar.gz"
 check "and published" publish
 attached() { local file; for file in $(files Moono-1.2.0.pkg); do tr ' ' '\n' < "$CREATED" | grep -xF "$WORK/built/$file" >/dev/null || return; done; }
 check "with every file a finished release has" attached
@@ -277,6 +322,12 @@ check "saying what changed in this version alone" \
 - Drag `LFO` to a knob.' ]
 check "and then what it needs" grep -q '^For macOS 26 .* Installs the VST3 and the Audio Unit' "$CREATED.notes"
 check "on Linux too" grep -q "^For Linux .* ${DISTRO^} .*"'`Moono-1.2.0-linux-x86_64.tar.gz`' "$CREATED.notes"
+check "and how to do without a DAW" grep -q 'Without a DAW.*`Moono-1.2.0-app.zip`.*`Moono-1.2.0-app-linux-x86_64.tar.gz`' "$CREATED.notes"
+quokka_notes() {
+  printf '%s\n' '## 2.0.0' '' '- Echoes.' > "$WORK/tree/domains/media/apps/quokka/CHANGELOG.md"
+  publish_plugin notes Quokka quokka-v2.0.0 && ! grep -q -- '-app' "$WORK/said"
+}
+check "which an effect can't" quokka_notes
 check "which has an installer" grep -qF '(https://github.com/muchq/MoonBase/tree/main/domains/media/apps/installer_linux)' "$CREATED.notes"
 check "with their checksums" \
   bash -c 'cd "$1" && shasum -a 256 -c ./*.sha256 >/dev/null' _ "$WORK/built"
@@ -296,7 +347,7 @@ check "none of which published anything" created 0
 mkdir -p "$WORK/tree/domains/media/apps/installer_mac"
 printf '%s\n' '## 1.0.0' '' '- The first version.' > "$WORK/tree/domains/media/apps/installer_mac/CHANGELOG.md"
 app_notes() { publish_plugin notes "MuchQ Installer" installer_mac-v1.0.0; }
-check "the Mac app has notes too" app_notes
+check "MuchQ Installer has notes too" app_notes
 check "saying what changed" grep -qx -- '- The first version.' "$WORK/said"
 check "and how to install an app" grep -q 'Applications folder' "$WORK/said"
 # GitHub lists a zip of the source beside it.
@@ -462,6 +513,13 @@ for format in vst3 component; do
         <key>subtype</key><string>Moon</string>
 PLIST
 done
+mkdir -p "$BUNDLES/Moono.app/Contents/MacOS"
+echo code > "$BUNDLES/Moono.app/Contents/MacOS/Moono"
+cat > "$BUNDLES/Moono.app/Contents/Info.plist" <<'PLIST'
+    <key>CFBundleExecutable</key><string>Moono</string>
+    <key>CFBundleIdentifier</key><string>com.muchq.moono.app</string>
+    <key>CFBundleShortVersionString</key><string>1.2.0</string>
+PLIST
 # As Bazel leaves its outputs.
 chmod -R a-w "$BUNDLES"
 trap 'chmod -R u+w "$WORK"; rm -rf "$WORK"' EXIT
@@ -479,6 +537,7 @@ refuses() { # EXPECTED PKG: verify fails on these checks and no others
 check "builds an unsigned package" package build "$BUNDLES" "$WORK/out"
 UNSIGNED=$WORK/out/Moono-1.2.0.pkg
 check "named for the version in the bundles" [ -f "$UNSIGNED" ]
+check "and the app beside it, not to be taken for it" [ -f "$WORK/out/Moono-1.2.0-app.zip" ]
 check "without asking Apple" fails called notarytool
 mkdir "$WORK/opened" && tar -xf "$UNSIGNED" -C "$WORK/opened"
 check "installs in the player's own folder only" \
@@ -507,6 +566,9 @@ check "and a timestamp" grep -q -- '--timestamp ' "$SIGNATURE"
 check "in a package signed for the installer" called 'productbuild .*--sign Developer ID Installer'
 check "the package is stapled" called 'stapler staple .*Moono-1.2.0.pkg'
 check "and so is the Audio Unit" called 'stapler staple .*Moono.component'
+check "and the app" called 'stapler staple .*Moono.app'
+check "which verify accepts" package verify "$WORK/signed/Moono-1.2.0-app.zip"
+check "the package has no app in it" bash -c '! find "$1" -name "*.app" | grep -q .' _ "$WORK/released"
 
 RENEWED=1 check "two certificates of a kind fail rather than being ambiguous" \
   fails package release "$BUNDLES" "$WORK/ambiguous"
@@ -574,6 +636,11 @@ new_home 2
 AUVAL_EXIT=1 check "fails when auval does" fails package try "$RELEASE"
 new_home 3
 MISINSTALL=1 check "fails when something else is installed" fails package try "$RELEASE"
+
+EFFECT=$WORK/Effect_macos
+mkdir "$EFFECT" && cp -R "$BUNDLES"/Moono.{vst3,component} "$EFFECT/"
+check "an effect has a package and no app" package build "$EFFECT" "$WORK/effect-out"
+check "and nothing else" [ "$(ls "$WORK/effect-out")" = Moono-1.2.0.pkg ]
 
 APP=$WORK/app
 mkdir -p "$APP/MuchQ Installer.app/Contents/MacOS"

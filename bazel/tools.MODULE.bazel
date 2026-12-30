@@ -33,6 +33,7 @@ osx.frameworks(names = [
     "Cocoa",
     "ColorSync",
     "CoreAudio",
+    "CoreAudioKit",
     "CoreAudioTypes",
     "CoreData",
     "CoreGraphics",
@@ -42,6 +43,7 @@ osx.frameworks(names = [
     "CoreServices",
     "CoreText",
     "CoreVideo",
+    "DiscRecording",
     "DiskArbitration",
     "FontServices",  # Private; ApplicationServices has links into it.
     "IOKit",

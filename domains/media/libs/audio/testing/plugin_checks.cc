@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "domains/media/libs/audio/testing/plugin_test.h"
@@ -50,6 +51,26 @@ TEST_F(PluginTest, NoteOffAndAllNotesOffRelease) {
     EXPECT_GT(Render(512, At(0, off)).getMagnitude(0, 512), 0.01f);
     Render(kRate);
     EXPECT_EQ(Render(512).getMagnitude(0, 512), 0.0f);
+  }
+}
+
+TEST_F(PluginTest, ThePedalHoldsANoteLikeItsKey) {
+  const auto play = [&](bool pedal) {
+    plugin->reset();
+    auto midi = At(0, Note());
+    if (pedal) {
+      midi.addEvent(juce::MidiMessage::controllerEvent(1, 64, 127), 10);
+      midi.addEvent(juce::MidiMessage::noteOff(1, 60), 100);
+    }
+    auto held = Render(kRate / 4, midi);
+    auto let_go = Render(kRate / 4, At(0, pedal ? juce::MidiMessage::controllerEvent(1, 64, 0)
+                                                : juce::MidiMessage::noteOff(1, 60)));
+    return std::pair(std::move(held), std::move(let_go));
+  };
+  const auto key = play(false), pedal = play(true);
+  for (int i = 0; i < kRate / 4; ++i) {
+    ASSERT_EQ(key.first.getSample(0, i), pedal.first.getSample(0, i)) << i;
+    ASSERT_EQ(key.second.getSample(0, i), pedal.second.getSample(0, i)) << i;
   }
 }
 

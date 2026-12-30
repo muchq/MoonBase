@@ -1,0 +1,162 @@
+#include "domains/media/libs/audio/app/keys.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace audio {
+namespace {
+
+using look::kGrid;
+
+constexpr int kMargin = 2 * kGrid;
+constexpr int kSide = 18 * kGrid;  // For the keys beside the piano.
+constexpr int kKey = 5 * kGrid;
+constexpr float kVelocity = 0.8f;
+
+Sketch Turned(float turns) {
+  return [=](juce::Graphics& g, juce::Rectangle<int> area) {
+    look::DrawChevron(g, area.toFloat().getCentre(), turns);
+  };
+}
+
+}  // namespace
+
+Keys::Colours Keys::ColoursOf(const look::Theme& theme, bool black, bool held) {
+  auto pale = theme.menu, dark = theme.ink;
+  if (pale.getPerceivedBrightness() < dark.getPerceivedBrightness()) std::swap(pale, dark);
+  if (held) return {theme.blue, theme.name};
+  return black ? Colours{dark, pale} : Colours{pale, dark};
+}
+
+// The computer's keys are not left to JUCE's, which holds a note for ever if the octave
+// changes under it.
+class Keys::Piano final : public juce::MidiKeyboardComponent {
+ public:
+  explicit Piano(Keys& keys) : MidiKeyboardComponent(keys.held_, horizontalKeyboard), keys_(keys) {
+    setComponentID("piano");
+    setTitle("Piano");
+    clearKeyMappings();
+    setMidiChannel(kMouseChannel);
+    setWantsKeyboardFocus(false);
+    setMouseClickGrabsKeyboardFocus(false);
+    setAvailableRange(kLowest, kHighest);
+    setLowestVisibleKey(kLowest);
+    setScrollButtonsVisible(false);
+    setVelocity(kVelocity, true);
+    setColour(whiteNoteColourId, ColoursOf(keys.backdrop_.theme(), true, false).key);  // Between.
+    setColour(keySeparatorLineColourId, {});
+    setColour(shadowColourId, {});
+  }
+
+ private:
+  void drawWhiteNote(int note, juce::Graphics& g, juce::Rectangle<float> area, bool down, bool over,
+                     juce::Colour, juce::Colour) override {
+    DrawKey(g, note, area.reduced(0.5f, 0.0f), false, down, over);
+  }
+  void drawBlackNote(int note, juce::Graphics& g, juce::Rectangle<float> area, bool down, bool over,
+                     juce::Colour) override {
+    DrawKey(g, note, area, true, down, over);
+  }
+
+  void DrawKey(juce::Graphics& g, int note, juce::Rectangle<float> area, bool black, bool down,
+               bool over) {
+    const auto colours = ColoursOf(look::ThemeOf(*this), black, down);
+    juce::Path shape;
+    shape.addRoundedRectangle(area.getX(), area.getY(), area.getWidth(), area.getHeight(), 3.0f,
+                              3.0f, false, false, true, true);
+    g.setColour(over && !down ? colours.key.interpolatedWith(look::ThemeOf(*this).blue, 0.25f)
+                              : colours.key);
+    g.fillPath(shape);
+    g.setColour(colours.name);
+    g.setFont(look::Type());
+    if (const int typed = note - keys_.octave_; typed >= 0 && typed < std::ssize(kTyped))
+      g.drawText(juce::String::charToString(kTyped[static_cast<size_t>(typed)]).toUpperCase(),
+                 // A W is wider than a black key.
+                 area.withTrimmedBottom(4.0f).removeFromBottom(16.0f).expanded(4.0f, 0.0f),
+                 juce::Justification::centred, false);
+  }
+
+  const Keys& keys_;
+};
+
+Keys::Keys(juce::MidiKeyboardState& held, look::Backdrop& backdrop, std::function<void()> settings)
+    : held_(held),
+      backdrop_(backdrop),
+      look_(backdrop.theme()),
+      piano_(std::make_unique<Piano>(*this)),
+      lower_("octave down", "Octave down", Turned(0.25f), [this] { SetOctave(octave_ - 12); }),
+      higher_("octave up", "Octave up", Turned(-0.25f), [this] { SetOctave(octave_ + 12); }),
+      settings_("app settings", "Audio and MIDI", Words("Audio and MIDI"), std::move(settings)) {
+  setLookAndFeel(&look_);
+  addAndMakeVisible(*piano_);
+  addAndMakeVisible(lower_);
+  addAndMakeVisible(higher_);
+  addAndMakeVisible(settings_);
+}
+
+Keys::~Keys() { setLookAndFeel(nullptr); }
+
+void Keys::SetOctave(int note) {
+  constexpr int kMost = kHighest - 24;  // The last key typed is more than an octave above.
+  octave_ = std::clamp(note, kLowest, kMost);
+  piano_->repaint();
+}
+
+void Keys::LetGo() {
+  for (auto& note : typed_)
+    if (note) held_.noteOff(kTypedChannel, *std::exchange(note, std::nullopt), 0.0f);
+}
+
+bool Keys::keyPressed(const juce::KeyPress& key, juce::Component*) {
+  if (Typing()) return false;
+  const auto is = [&](char name) { return key == juce::KeyPress(name, 0, 0); };
+  return is(kDown) || is(kUp) || std::ranges::any_of(kTyped, is);
+}
+
+bool Keys::keyStateChanged(bool, juce::Component*) {
+  if (Typing()) return LetGo(), false;
+  bool used = false;
+  for (const bool up : {false, true}) {
+    const bool held = is_down({up ? kUp : kDown, 0, 0});
+    if (held == std::exchange(stepping_[up], held)) continue;
+    used = true;
+    if (held) SetOctave(octave_ + (up ? 12 : -12));
+  }
+  for (size_t i = 0; i < kTyped.size(); ++i) {
+    auto& note = typed_[i];
+    const bool down = is_down({kTyped[i], 0, 0});
+    if (down == note.has_value()) continue;
+    used = true;
+    if (down) {
+      note = octave_ + static_cast<int>(i);
+      held_.noteOn(kTypedChannel, *note, kVelocity);
+    } else {
+      held_.noteOff(kTypedChannel, *std::exchange(note, std::nullopt), 0.0f);
+    }
+  }
+  return used;
+}
+
+void Keys::resized() {
+  auto area = getLocalBounds().withTrimmedTop(kGrid).reduced(kMargin, 0).withTrimmedBottom(kMargin);
+  auto side = area.removeFromRight(kSide);
+  area.removeFromRight(kMargin);
+  settings_.setBounds(side.removeFromTop(kKey));
+  side = side.removeFromBottom(kKey);
+  lower_.setBounds(side.removeFromLeft(kSide / 2 / kGrid * kGrid));
+  higher_.setBounds(side);
+  piano_->setBounds(area.reduced(kGrid));
+  // Its white keys, which are seven to an octave and one more.
+  constexpr int kWhite = (kHighest - kLowest) / 12 * 7 + 1;
+  piano_->setKeyWidth(static_cast<float>(piano_->getWidth()) / kWhite);
+}
+
+void Keys::paint(juce::Graphics& g) {
+  // The foot of something as tall as an editor, or the picture would not reach the sides.
+  const int above = getWidth() * 2 / 3 / kGrid * kGrid - getHeight();
+  const auto whole = getLocalBounds().withHeight(above + getHeight());
+  const auto well = piano_->getBounds().expanded(kGrid).translated(0, above);
+  look::Place(g, backdrop_.PageFor({whole, well, {}, {}}).panel, whole.translated(0, -above));
+}
+
+}  // namespace audio

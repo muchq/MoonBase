@@ -79,7 +79,7 @@ synth_plugin(
         "ramps.h",
     ],
     plugin_code = "Trck",
-    version = "1.0.1",
+    version = "1.1.0",
     deps = [
         ":synth",
         "//domains/media/libs/audio/dsp:filter",
