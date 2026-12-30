@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "domains/media/libs/audio/plugin/fx_ids.h"
+#include "domains/media/libs/audio/plugin/plugin.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
 
 // What every synth has to do, whatever it sounds like.
@@ -308,6 +309,26 @@ TEST_F(FxTest, TheTailHasRoomForWhatChangesUnderIt) {
   Set("delay_time", 0.05f);
   tail = plugin->getTailLengthSeconds();
   EXPECT_LT(quiet_after(tail), 1e-4f * loud) << "A shorter time";
+}
+
+// Its other settings do nothing without it.
+TEST_F(FxTest, ASoundThatSetsAnEffectHasItOn) {
+  auto& presets = dynamic_cast<Plugin&>(*plugin).presets();
+  std::set<juce::String> heard;
+  for (const auto& sound : presets.All()) {
+    ASSERT_TRUE(presets.Load(sound));
+    for (const juce::String effect : {"delay_", "reverb_"}) {
+      const bool on = Parameter(effect + "on").getValue() > 0.5f;
+      if (on) heard.insert(effect);
+      for (auto* parameter : plugin->getParameters()) {
+        const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
+        if (!on && id.startsWith(effect))
+          EXPECT_NEAR(parameter->getValue(), parameter->getDefaultValue(), 1e-6f)
+              << sound.name << " " << id;
+      }
+    }
+  }
+  EXPECT_EQ(heard.size(), 2u);
 }
 
 TEST_F(FxTest, TheTailAlwaysEnds) {

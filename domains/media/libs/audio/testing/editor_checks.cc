@@ -953,7 +953,7 @@ TEST_F(EditorTest, EverythingSitsOnTheGrid) {
 }
 
 // The row of effects, in an editor that has one.
-class FoldTest : public EditorTest {
+class FoldTest : public SheetTest {
  protected:
   void SetUp() override {
     if (editor->findChildWithID("fx") == nullptr) GTEST_SKIP() << "no effects";
@@ -1011,6 +1011,21 @@ TEST_F(FoldTest, ItFollowsAProjectOpenedUnderTheWindow) {
   EXPECT_EQ(editor->getHeight(), height);
   EXPECT_FALSE(Bar().getToggleState());
   EXPECT_FALSE(Card("reverb_on").isVisible());
+}
+
+TEST_F(FoldTest, APageCoversTheWindowAsAProjectFoldsIt) {
+  juce::MemoryBlock shut, open;
+  plugin->getStateInformation(shut);
+  Click();
+  plugin->getStateInformation(open);
+  auto& about = Open<About>("About");
+  for (const auto* project : {&shut, &open}) {
+    const int before = editor->getHeight();
+    plugin->setStateInformation(project->getData(), static_cast<int>(project->getSize()));
+    Bar().timerCallback();
+    EXPECT_NE(editor->getHeight(), before);
+    EXPECT_EQ(about.getBounds(), editor->getLocalBounds());
+  }
 }
 
 TEST_F(FoldTest, WhatIsAboveStaysWhereItIs) {
@@ -1275,25 +1290,21 @@ TEST_F(EditorTest, ASoundOfYoursIsSavedOrItSaysWhyNot) {
   home.deleteRecursively();
 }
 
-TEST_F(EditorTest, TextIsReadable) {
+class TextTest : public EditorTest {
+ protected:
+  void ExpectReadable();
+};
+
+void TextTest::ExpectReadable() {
   // Where names, readings and titles go, by what is drawn there.
   std::vector<juce::Rectangle<int>> names, readings, titles, marks;
-  if (auto* const fold = dynamic_cast<Fold*>(editor->findChildWithID("fx"))) {
-    fold->setToggleState(true, juce::sendNotificationSync);
-    // It has a plate of its own, whose edges have no words.
-    const auto drawn = fold->createComponentSnapshot(fold->getLocalBounds());
-    juce::RectangleList<int> words;
-    for (int y = 0; y < drawn.getHeight(); ++y)
-      for (int x = 0; x < drawn.getWidth(); ++x)
-        if (drawn.getPixelAt(x, y).getAlpha() > 0) words.addWithoutMerging({x, y, 1, 1});
-    ASSERT_FALSE(words.isEmpty());
-    titles.push_back(words.getBounds() + fold->getPosition());
-  }
   std::vector<SourceView> sources;
   const auto line = [](juce::Rectangle<int> row) {  // The letters, in the middle of it.
     return row.withSizeKeepingCentre(row.getWidth(), 2 * look::kGrid);
   };
   for (auto* component : Descendants()) {
+    const auto* const card = component->findParentComponentOfClass<Section>();
+    if (!component->isVisible() || (card != nullptr && !card->isVisible())) continue;
     auto area = editor->getLocalArea(component, component->getLocalBounds());
     if (dynamic_cast<Control*>(component) != nullptr) {
       names.push_back(line(area.removeFromTop(kTextRow)));
@@ -1309,6 +1320,16 @@ TEST_F(EditorTest, TextIsReadable) {
       sources.push_back(handle->source());
   }
   ASSERT_FALSE(names.empty() || readings.empty() || titles.empty());
+  if (auto* const fold = dynamic_cast<Fold*>(editor->findChildWithID("fx"))) {
+    // It has a plate of its own, whose edges have no words.
+    const auto drawn = fold->createComponentSnapshot(fold->getLocalBounds());
+    juce::RectangleList<int> words;
+    for (int y = 0; y < drawn.getHeight(); ++y)
+      for (int x = 0; x < drawn.getWidth(); ++x)
+        if (drawn.getPixelAt(x, y).getAlpha() > 0) words.addWithoutMerging({x, y, 1, 1});
+    ASSERT_FALSE(words.isEmpty());
+    titles.push_back(words.getBounds() + fold->getPosition());
+  }
   const auto hint = Find("hint").getBounds();
   const auto& brand = Find<Brand>("brand");
   const auto name = brand.Name() + brand.getPosition();
@@ -1335,6 +1356,15 @@ TEST_F(EditorTest, TextIsReadable) {
   }
   for (const auto& source : sources)
     EXPECT_GE(Contrast(Theme().name, source.colour), 4.5f) << source.name;
+}
+
+TEST_F(TextTest, IsReadable) { ExpectReadable(); }
+
+TEST_F(TextTest, IsReadableWithTheEffectsOpen) {
+  auto* const fold = dynamic_cast<Fold*>(editor->findChildWithID("fx"));
+  if (fold == nullptr) GTEST_SKIP() << "nothing to open";
+  fold->setToggleState(true, juce::sendNotificationSync);
+  ExpectReadable();
 }
 
 }  // namespace
