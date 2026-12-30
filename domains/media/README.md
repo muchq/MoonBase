@@ -70,3 +70,5 @@ stone hops between them.
 A saturator and distortion, in the same formats. The harder it is driven, the browner its toast.
 
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).
+
+[An app to play and record them in](docs/WORKSTATION.md) is being built, in phases.
