@@ -32,6 +32,7 @@ struct Outputs {
 
   juce::StringArray names{"Speakers", "Headphones"};
   int by_default = 0;
+  int delay = 0;
   juce::StringArray broken;  // Listed, but they don't open.
   juce::AudioIODeviceCallback* playing = nullptr;
   std::string opened;  // In order.
@@ -77,7 +78,7 @@ struct Outputs {
     int getCurrentBitDepth() override { return 32; }
     juce::BigInteger getActiveOutputChannels() const override { return channels_; }
     juce::BigInteger getActiveInputChannels() const override { return {}; }
-    int getOutputLatencyInSamples() override { return 0; }
+    int getOutputLatencyInSamples() override { return outputs_.delay; }
     int getInputLatencyInSamples() override { return 0; }
 
    private:

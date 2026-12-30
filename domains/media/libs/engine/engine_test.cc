@@ -486,7 +486,7 @@ TEST_F(EngineTest, FetchingOneDoesNotWaitForTheRest) {
   engine->Set(2, plugin, Saved(0.5f));
   ASSERT_TRUE(Playing(1) && Playing(2));
   Press(2, testing::kSlowWhenAsked);
-  std::this_thread::sleep_for(std::chrono::seconds(4));  // It has been asked once, as it said so.
+  std::this_thread::sleep_for(std::chrono::seconds(7));  // It has been asked twice, as it said so.
   Press(1, testing::kTurnsQuietly);
   std::this_thread::sleep_for(std::chrono::milliseconds(500));
   bool fetched = false;
@@ -710,6 +710,135 @@ TEST_F(EngineTest, PlaysASongFromAnywhereAndSaysWhereItIs) {
   EXPECT_FALSE(Until([&] { return engine->position() != stopped; }, 1));
 }
 
+// Notes all the way, so that it is heard wherever it plays.
+std::vector<Note> Quarters() {
+  std::vector<Note> notes;
+  for (int i = 0; i < 1000; ++i)
+    notes.push_back({i * kTicksPerBeat / 4, kTicksPerBeat / 4, static_cast<std::uint8_t>(kNote)});
+  return notes;
+}
+
+TEST_F(EngineTest, SaysWhereInTheSongAKeyWasPlayed) {
+  engine->Set(2, plugin, {});
+  ASSERT_TRUE(Playing(2));
+  engine->Listen(2);
+  ASSERT_TRUE(KeyboardIsOpen());
+  std::vector<Engine::Heard> heard;
+  engine->on_played = [&](const auto& each) { heard.push_back(each); };
+  ASSERT_TRUE(KeyboardPlays(0.25f));
+  engine->Tick();
+  EXPECT_TRUE(heard.empty());  // As the song doesn't play.
+  StrikeOff();
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));  // Or it is early for the start.
+
+  engine->SetTimeline({.tempo = {}, .loop = Loop{0, kTicksPerBeat}});
+  engine->PlaySong(0);
+  ASSERT_TRUE(Until([&] { return engine->position() > 0; }));
+  ASSERT_TRUE(Until([&] { return engine->pass() == 2; }));
+  StrikeOn();
+  engine->Play(2, juce::MidiMessage::noteOff(1, kNote));
+  ASSERT_TRUE(Until([&] { return heard.size() == 2; }));
+  for (const auto& each : heard) {
+    EXPECT_EQ(each.track, 2);
+    EXPECT_GE(each.tick, 0);
+    EXPECT_LT(each.tick, kTicksPerBeat);
+    EXPECT_GE(each.pass, 2);
+    EXPECT_EQ(each.message.getNoteNumber(), kNote);
+  }
+}
+
+TEST_F(EngineTest, SaysWhatWasPlayedJustBeforeItStoppedOrStartedAgain) {
+  engine->Set(1, plugin, {});
+  ASSERT_TRUE(Playing(1));
+  std::vector<juce::MidiMessage> heard;
+  engine->on_played = [&](const auto& each) { heard.push_back(each.message); };
+  engine->PlaySong(0);
+  ASSERT_TRUE(Until([&] { return engine->position() > kTicksPerBeat; }));
+  const auto wait = [] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); };
+  Press(1);
+  wait();  // As the app does something else.
+  engine->PlaySong(0);
+  EXPECT_EQ(heard.size(), 1u);
+  ASSERT_TRUE(Until([&] { return engine->position() > kTicksPerBeat; }));
+  engine->Play(1, juce::MidiMessage::channelPressureChange(1, 50));
+  wait();
+  engine->StopSong();
+  ASSERT_EQ(heard.size(), 2u);
+  EXPECT_EQ(heard[1].getRawDataSize(), 2);
+  EXPECT_EQ(heard[1].getChannelPressureValue(), 50);
+}
+
+TEST_F(EngineTest, SaysNothingOfAKeyFromBeforeItWentElsewhereOrOnATrackThatHasGone) {
+  engine->Set(1, plugin, {});
+  ASSERT_TRUE(Playing(1));
+  int heard = 0;
+  engine->on_played = [&](const auto&) { ++heard; };
+  engine->PlaySong(0);
+  ASSERT_TRUE(Until([&] { return engine->position() > kTicksPerBeat; }));
+  Press(1);
+  engine->PlaySong(100 * kTicksPerBeat);  // Before the engine has played on.
+  EXPECT_FALSE(Until([&] { return heard > 0; }, 1));
+  Press(1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  engine->Remove(1);
+  EXPECT_FALSE(Until([&] { return heard > 0; }, 1));
+}
+
+TEST_F(EngineTest, TheLoopIsCountedOnThroughACrash) {
+  for (const int track : {1, 2}) engine->Set(track, plugin, {});
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  engine->SetTimeline({.tempo = {{0, 240}}, .loop = Loop{0, kTicksPerBeat}});
+  std::vector<int> passes;
+  engine->on_played = [&](const auto& each) { passes.push_back(each.pass); };
+  engine->PlaySong(0);
+  ASSERT_TRUE(Until([&] { return engine->pass() == 2; }));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  const int crashed = engine->pass();
+  EXPECT_GE(crashed, 2);
+  ASSERT_TRUE(Playing(1));
+  ASSERT_TRUE(Until([&] {
+    EXPECT_GE(engine->pass(), crashed);
+    return engine->pass() > crashed;
+  }));
+  passes.clear();  // Of what crashed it.
+  Press(1);
+  ASSERT_TRUE(Until([&] { return !passes.empty(); }));
+  EXPECT_GT(passes.back(), crashed);
+  engine->PlaySong(0);
+  EXPECT_EQ(engine->pass(), 0);
+}
+
+TEST_F(EngineTest, CountsInAgainIfACrashCutTheCountShort) {
+  for (const int track : {1, 2}) engine->Set(track, plugin, {});
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  engine->PlaySong(0, true);
+  ASSERT_TRUE(Until([&] { return engine->count() == 3; }));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  EXPECT_TRUE(Until([&] { return engine->count() == 4; }));
+  EXPECT_EQ(engine->position(), 0);
+  engine->StopSong();
+  EXPECT_EQ(engine->count(), 0);
+}
+
+TEST_F(EngineTest, CountsInButNotAgainAfterACrash) {
+  for (const int track : {1, 2}) engine->Set(track, plugin, {});
+  engine->SetNotes(1, Quarters());
+  engine->SetTimeline({.tempo = {{0, 240}}});
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  engine->PlaySong(0, true);  // For a second.
+  EXPECT_TRUE(Until([&] { return engine->count() == 2; }));
+  EXPECT_EQ(engine->position(), 0);
+  EXPECT_TRUE(engine->playing());
+  ASSERT_TRUE(Until([&] { return engine->position() > kTicksPerBeat; }));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  const double crashed = engine->position();
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Until([&] { return engine->position() > crashed + kTicksPerBeat / 4; }, 1));
+}
+
 TEST_F(EngineTest, AnotherInstrumentPlaysTheSameNotesAndARemovedTrackNone) {
   engine->Set(1, plugin, {});
   engine->SetNotes(1, {{0, kTicksPerBeat / 4, kNote}});
@@ -723,14 +852,6 @@ TEST_F(EngineTest, AnotherInstrumentPlaysTheSameNotesAndARemovedTrackNone) {
   ASSERT_TRUE(Playing(1));
   engine->PlaySong(0);
   EXPECT_TRUE(Silent());
-}
-
-// Notes all the way, so that it is heard wherever it plays.
-std::vector<Note> Quarters() {
-  std::vector<Note> notes;
-  for (int i = 0; i < 1000; ++i)
-    notes.push_back({i * kTicksPerBeat / 4, kTicksPerBeat / 4, static_cast<std::uint8_t>(kNote)});
-  return notes;
 }
 
 TEST_F(EngineTest, TheSongGoesOnFromWhereAPluginCrashedOnceTheRestAreThere) {
@@ -754,10 +875,10 @@ TEST_F(EngineTest, TheSongGoesOnFromWhereAPluginCrashedOnceTheRestAreThere) {
   ASSERT_TRUE(Playing(3));
   EXPECT_TRUE(Hears(0.25f));
   // Longer than the loop, at the tempo that it had.
-  const double before = engine->position();
+  const int before = engine->pass();
   EXPECT_FALSE(Until([&] { return engine->position() >= 101 * kTicksPerBeat; }, 2));
   EXPECT_GE(engine->position(), 100 * kTicksPerBeat);
-  EXPECT_NE(engine->position(), before);
+  EXPECT_GT(engine->pass(), before);
 }
 
 TEST_F(EngineTest, StoppingAfterACrashKeepsThePlace) {

@@ -146,8 +146,8 @@ class Server final : private juce::Timer {
           rack_.SetNotes(message.plugin, ReadNotes(message.rest));
         } else if (message.kind == Kind::kTimeline) {
           rack_.SetTimeline(ReadTimeline(message.rest));
-        } else if (message.kind == Kind::kPlaySong) {
-          rack_.PlaySong(ReadTicks(message.rest));
+        } else if (message.kind == Kind::kPlaySong || message.kind == Kind::kCountIn) {
+          rack_.PlaySong(ReadTicks(message.rest), message.kind == Kind::kCountIn);
         } else if (message.kind == Kind::kStopSong) {
           rack_.StopSong();
         } else {

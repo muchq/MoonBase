@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 
 #include <limits>
+#include <utility>
+#include <vector>
 
 namespace engine {
 namespace {
@@ -53,6 +55,48 @@ TEST(TempoMapTest, NeverStandsStillOrRunsAway) {
     EXPECT_GT(map.SecondsAt(kBeat), 0.05) << odd;
     EXPECT_LT(map.SecondsAt(kBeat), 10.0) << odd;
   }
+}
+
+// Where the next beats are, and which begin a bar.
+std::vector<std::pair<Tick, bool>> Beats(const MeterMap& map, Tick from, int count) {
+  std::vector<std::pair<Tick, bool>> beats;
+  while (count-- > 0) {
+    const auto [at, first] = map.Next(from);
+    beats.emplace_back(at, first);
+    from = at + 1;
+  }
+  return beats;
+}
+using AllBeats = std::vector<std::pair<Tick, bool>>;
+
+TEST(MeterMapTest, CountsFourUntilToldOtherwise) {
+  EXPECT_EQ(Beats(MeterMap(), 0, 5),
+            (AllBeats{{0, true}, {960, false}, {1920, false}, {2880, false}, {3840, true}}));
+  EXPECT_EQ(Beats(MeterMap(), -5, 1), (AllBeats{{0, true}}));
+}
+
+TEST(MeterMapTest, EachBeginsABarAndLastsUntilTheNext) {
+  // One and a half bars of 3/8, then 2/2.
+  const MeterMap map({{2160, 2, 2}, {0, 3, 8}});
+  EXPECT_EQ(Beats(map, 481, 7), (AllBeats{{960, false},
+                                          {1440, true},
+                                          {1920, false},
+                                          {2160, true},
+                                          {4080, false},
+                                          {6000, true},
+                                          {7920, false}}));
+}
+
+TEST(MeterMapTest, TheFirstCountsForWhatIsBeforeItAndTheLastOfTwoWins) {
+  EXPECT_EQ(Beats(MeterMap({{960, 4, 4}, {960, 2, 4}}), 960, 3),
+            (AllBeats{{960, true}, {1920, false}, {2880, true}}));
+  EXPECT_EQ(Beats(MeterMap({{960, 3, 4}}), 0, 4),
+            (AllBeats{{0, true}, {960, true}, {1920, false}, {2880, false}}));
+}
+
+TEST(MeterMapTest, MovesOnWhateverItIsTold) {
+  EXPECT_EQ(Beats(MeterMap({{0, 0, 0}}), 0, 2), (AllBeats{{0, true}, {3840, true}}));
+  EXPECT_EQ(Beats(MeterMap({{0, -1, 1 << 30}}), 0, 2), (AllBeats{{0, true}, {60, true}}));
 }
 
 }  // namespace

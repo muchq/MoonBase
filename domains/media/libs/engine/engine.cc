@@ -46,6 +46,7 @@ void Engine::Launch() {
   interrupted_ = false;
   told_ = 0;
   resuming_ = playing_;
+  passes_ = playing_ && !counts_in_ ? pass_ + 1 : 0;
   process_ = Process::Start(program_);
   SendChoice();
   SendTimeline();
@@ -134,15 +135,35 @@ void Engine::SendTimeline() {
   if (process_ != nullptr) process_->channel().Send(Pack({Kind::kTimeline, 0, Write(timeline_)}));
 }
 
-void Engine::PlaySong(double from) {
+void Engine::PlaySong(double from, bool count_in) {
+  TakePlayed();
   playing_ = true;
   position_ = from;
-  if (process_ == nullptr || resuming_) return;
-  process_->channel().Send(Pack({Kind::kPlaySong, 0, Write(from)}));
+  counts_in_ = count_in;
+  pass_ = passes_ = count_ = 0;
+  if (!resuming_) SendPlay();
+}
+
+void Engine::SendPlay() {
+  if (process_ == nullptr) return;
+  const auto kind = counts_in_ ? Kind::kCountIn : Kind::kPlaySong;
+  process_->channel().Send(Pack({kind, 0, Write(position_)}));
   ++told_;
 }
 
+void Engine::TakePlayed() {
+  if (process_ == nullptr) return;
+  process_->board().played.Take([&](const Played& played) {
+    const auto track = TrackOf(played.plugin);
+    if (played.told != told_ || track == tracks_.end()) return;
+    const int size = juce::MidiMessage::getMessageLengthFromFirstByte(played.data[0]);
+    on_played({track->first, played.tick, passes_ + played.pass, {played.data.data(), size}});
+  });
+}
+
 void Engine::StopSong() {
+  TakePlayed();
+  count_ = 0;
   // One that has yet to go on after a crash isn't playing in this process, which doesn't know the
   // place.
   const bool plays = std::exchange(playing_, false) && !std::exchange(resuming_, false);
@@ -204,10 +225,16 @@ void Engine::Tick() {
   if (std::ranges::none_of(
           tracks_, [](const auto& track) { return track.second.state == State::kLoading; })) {
     ++played_;
-    if (std::exchange(resuming_, false)) PlaySong(position_);
+    if (std::exchange(resuming_, false)) SendPlay();
   }
   // Until it has done as it was told, it says where it was before.
-  if (process_->board().told == told_ && told_ > 0) position_ = process_->board().position;
+  if (const auto& board = process_->board(); board.told == told_ && told_ > 0) {
+    position_ = board.position;
+    pass_ = passes_ + board.pass;
+    count_ = board.count;
+    counts_in_ = counts_in_ && count_ > 0;
+  }
+  TakePlayed();
   const auto death = FindDeath();
   // After that, so as to hear its last words, which may be a plug-in's latest settings.
   for (const auto& message : process_->channel().Receive(0)) Hear(message);

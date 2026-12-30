@@ -1,10 +1,47 @@
 #ifndef DOMAINS_MEDIA_LIBS_ENGINE_BOARD_H
 #define DOMAINS_MEDIA_LIBS_ENGINE_BOARD_H
 
+#include <array>
 #include <atomic>
+#include <cstdint>
 #include <string>
 
 namespace engine {
+
+// What someone played by hand, and where in the song they heard it.
+struct Played {
+  double tick;
+  int pass;  // How many times the loop had gone round since the song last started.
+  int plugin;
+  int told;  // What the board said while that played.
+  std::array<std::uint8_t, 3> data;
+};
+
+// Those that the app has yet to take. One thread adds them and one takes them.
+class Captures {
+ public:
+  static constexpr unsigned kMost = 1024;
+
+  // Lost if there is no room.
+  void Add(const Played& played) {
+    const unsigned end = end_.load(std::memory_order_relaxed);
+    if (end - begin_.load(std::memory_order_acquire) == kMost) return;
+    all_[end % kMost] = played;
+    end_.store(end + 1, std::memory_order_release);
+  }
+  template <typename Each>
+  void Take(const Each& each) {
+    const unsigned end = end_.load(std::memory_order_acquire);
+    unsigned begin = begin_.load(std::memory_order_relaxed);
+    if (end - begin > kMost) begin = end;  // A plug-in wrote over it.
+    for (; begin != end; ++begin) each(all_[begin % kMost]);
+    begin_.store(end, std::memory_order_release);
+  }
+
+ private:
+  std::atomic<unsigned> begin_, end_;
+  std::array<Played, kMost> all_;
+};
 
 // Memory that the app and the engine share, so that what the engine was doing outlives it.
 // All zeros to begin with.
@@ -22,6 +59,9 @@ struct Board {
   // Where the song is, in ticks, since it was last told to play or stop. `told` counts those.
   std::atomic<double> position;
   std::atomic<int> told;
+  std::atomic<int> pass;   // How many times the loop has gone round since the song started.
+  std::atomic<int> count;  // The beats left of the count before it starts.
+  Captures played;
 };
 static_assert(std::atomic<int>::is_always_lock_free && std::atomic<float>::is_always_lock_free &&
               std::atomic<double>::is_always_lock_free);

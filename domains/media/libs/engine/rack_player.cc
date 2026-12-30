@@ -3,7 +3,8 @@
 namespace engine {
 
 void RackPlayer::audioDeviceAboutToStart(juce::AudioIODevice* device) {
-  rack_.Prepare(device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples());
+  rack_.Prepare(device->getCurrentSampleRate(), device->getCurrentBufferSizeSamples(),
+                device->getOutputLatencyInSamples());
 }
 
 void RackPlayer::audioDeviceIOCallbackWithContext(const float* const*, int, float* const* out,

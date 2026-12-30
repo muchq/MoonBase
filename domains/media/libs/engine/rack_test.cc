@@ -2,9 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
+#include <cmath>
 #include <functional>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -314,6 +318,65 @@ TEST_F(RackTest, NothingPlaysOneThatWasRemovedWhileItPlayed) {
   }
   done = true;
   audio.join();
+}
+
+// A jump in the sound is heard as a click.
+TEST_F(RackTest, NothingClicksAsTracksComeAndGoAndTheSongStartsAndStops) {
+  Tone held(0.25f), other(0.5f);
+  rack.Prepare(48000, 48000);  // Or Remove gives up on a machine that is slow.
+  rack.Add(1, held);
+  Press(1);
+  Hear();
+  std::atomic<bool> done = false;
+  std::vector<float> sound;
+  sound.reserve(48000 * 20);
+  std::thread audio([&] {
+    std::array<float, kBlock> left, right;
+    const std::array out{left.data(), right.data()};
+    while (!done) {
+      rack.Play(out.data(), 2, kBlock, 0.0);
+      if (sound.size() + kBlock <= sound.capacity())
+        sound.insert(sound.end(), left.begin(), left.end());
+      std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
+  });
+  const auto wait = [] { std::this_thread::sleep_for(std::chrono::milliseconds(20)); };
+  wait();
+  rack.Add(2, other);
+  wait();
+  rack.PlaySong(0);
+  wait();
+  rack.StopSong();
+  wait();
+  const auto start = std::chrono::steady_clock::now();
+  rack.Remove(1);                                                                // As it sounds.
+  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(2));  // Not all it may.
+  wait();
+  done = true;
+  audio.join();
+  EXPECT_EQ(sound.front(), 0.25f);
+  EXPECT_EQ(sound.back(), 0.0f);
+  float jump = 0.0f;
+  for (size_t i = 1; i < sound.size(); ++i)
+    jump = std::max(jump, std::abs(sound[i] - sound[i - 1]));
+  EXPECT_LT(jump, 0.25f / 100);
+  const auto fading =
+      std::ranges::count_if(sound, [](float each) { return each > 0.0f && each < 0.25f; });
+  EXPECT_NEAR(fading, 480, kBlock);
+}
+
+// As when a song with many tracks is closed.
+TEST_F(RackTest, RemovingManyWaitsOnceAtMostForAnOutputThatHasStopped) {
+  std::vector<std::unique_ptr<Tone>> tones;
+  for (int i = 0; i < 40; ++i) rack.Add(i, *tones.emplace_back(std::make_unique<Tone>(0.01f)));
+  const auto remove = [&](int from, int to) {
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = from; i < to; ++i) rack.Remove(i);
+    return std::chrono::steady_clock::now() - start;
+  };
+  EXPECT_LT(remove(0, 20), std::chrono::milliseconds(60));  // Less than one wait.
+  Hear();
+  EXPECT_LT(remove(20, 40), std::chrono::milliseconds(600));  // And than half of 20.
 }
 
 }  // namespace

@@ -28,6 +28,7 @@ enum class Kind : std::uint8_t {
   kNotes,   // All that it plays of the song.
   kTimeline,
   kPlaySong,  // From where, in ticks.
+  kCountIn,   // The same, after a bar of clicks.
   kStopSong,
   // To the app:
   kPlaying,
@@ -154,6 +155,13 @@ inline juce::MemoryBlock Write(const Timeline& timeline) {
   out.writeBool(timeline.loop.has_value());
   out.writeInt64(loop.start);
   out.writeInt64(loop.end);
+  out.writeBool(timeline.metronome);
+  out.writeInt(static_cast<int>(timeline.meters.size()));
+  for (const auto& meter : timeline.meters) {
+    out.writeInt64(meter.at);
+    out.writeInt(meter.beats);
+    out.writeInt(meter.unit);
+  }
   for (const auto& tempo : timeline.tempo) {
     out.writeInt64(tempo.at);
     out.writeDouble(tempo.bpm);
@@ -169,6 +177,13 @@ inline Timeline ReadTimeline(const juce::MemoryBlock& written) {
   loop.start = in.readInt64();
   loop.end = in.readInt64();
   if (loops) timeline.loop = loop;
+  timeline.metronome = in.readBool();
+  timeline.meters.resize(static_cast<size_t>(in.readInt()));
+  for (auto& meter : timeline.meters) {
+    meter.at = in.readInt64();
+    meter.beats = in.readInt();
+    meter.unit = in.readInt();
+  }
   while (!in.isExhausted()) {
     auto& tempo = timeline.tempo.emplace_back();
     tempo.at = in.readInt64();
