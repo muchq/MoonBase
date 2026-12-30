@@ -1,7 +1,6 @@
 #include "domains/media/libs/audio/dsp/reverb.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <numbers>
 
@@ -25,7 +24,7 @@ constexpr double kSettling = 0.4;
 constexpr int kGainsEvery = 16;  // Samples.
 // How far a wall moves in each sample. So a tail bends by a few semitones and never runs
 // backwards.
-constexpr float kFastest = 0.25f;
+constexpr double kFastest = 0.25;
 
 // How long each line is, next to the average. In no simple ratio, or echoes would pile up.
 constexpr std::array<float, 16> kWalls{0.553f, 1.427f, 0.812f, 1.169f, 0.618f, 1.523f,
@@ -68,28 +67,38 @@ float Between(float before, float from, float to, float after, float along) {
          a * b * c / 6.0f * after;
 }
 
+// How loud to play the loop, given how long it takes to go round and to fall by 60 dB. So what the
+// tail of a sound adds up to is the same for any.
+float Level(float trip_s, float decay_s) {
+  return std::sqrt((1.0f - std::exp(-6.0f * std::numbers::ln10_v<float> * trip_s / decay_s)) /
+                   2.0f);
+}
+
 // From -1 to 1 and back as `phase` does from -1 to 1. Near enough to a sine.
 float Swing(float phase) { return 4.0f * phase * (1.0f - std::abs(phase)); }
 
 }  // namespace
 
-template <size_t kLines>
-void History<kLines>::Prepare(int longest) {
-  past_.assign(std::bit_ceil(static_cast<size_t>(longest) + 8), Frame{});
-  next_ = 0;
-}
-
-template <size_t kLines>
-void Distances<kLines>::Slide(float easing) {
-  for (size_t i = 0; i < kLines; ++i) {
-    const float away = to[i] - now[i];
-    now[i] =
-        std::abs(away) < 0.002f ? to[i] : now[i] + std::clamp(easing * away, -kFastest, kFastest);
+template <size_t kCount>
+void Reverb::Lines<kCount>::Slide(double easing) {
+  for (size_t i = 0; i < kCount; ++i) {
+    const double away = to_[i] - back_[i];
+    back_[i] =
+        std::abs(away) < 0.002 ? to_[i] : back_[i] + std::clamp(easing * away, -kFastest, kFastest);
   }
 }
 
 double Reverb::Tail(const ReverbSettings& settings) {
-  return kSettling + 80.0 / 60.0 * std::clamp(settings.decay_s, kShortest, kLongest);
+  const float decay = std::clamp(settings.decay_s, kShortest, kLongest);
+  const float size = std::clamp(settings.size_m, kSmallest, kLargest);
+  // A change can turn up what is there already, from the quietest there is.
+  const double louder = 20.0 * std::log10(Level(size / kSpeedOfSound, decay) /
+                                          Level(kSmallest / kSpeedOfSound, kLongest));
+  return kSettling + (80.0 + louder) / 60.0 * decay;
+}
+
+float Reverb::HighsLast(const ReverbSettings& settings) {
+  return 1.0f - (1.0f - kLeastOfDecay) * std::clamp(settings.damping, 0.0f, 1.0f);
 }
 
 void Reverb::Prepare(float sample_rate) {
@@ -99,8 +108,7 @@ void Reverb::Prepare(float sample_rate) {
   damping_ = 1.0f - std::exp(-2.0f * std::numbers::pi_v<float> * kDampedOver / sample_rate);
   const float trip = kLargest / kSpeedOfSound * sample_rate;
   waiting_.Prepare(static_cast<int>(kLongestPreDelay * sample_rate));
-  for (size_t i = 0; i < kScatters; ++i)
-    scatters_[i].past.Prepare(static_cast<int>(kSpreads[i] * trip));
+  for (size_t i = 0; i < kScatters; ++i) scatters_[i].Prepare(static_cast<int>(kSpreads[i] * trip));
   const float detour = std::ranges::max(kGrains) + kCross + kSway;
   loop_.Prepare(static_cast<int>(kFurthest * trip + detour * sample_rate));
   for (size_t i = 0; i < kLines; ++i) {
@@ -113,7 +121,7 @@ void Reverb::Prepare(float sample_rate) {
 
 void Reverb::Reset() {
   waiting_.Clear();
-  for (auto& scatter : scatters_) scatter.past.Clear();
+  for (auto& scatter : scatters_) scatter.Clear();
   loop_.Clear();
   lows_ = {};
   low_cut_ = {};
@@ -128,11 +136,11 @@ void Reverb::Aim(const ReverbSettings& settings) {
   const float size = std::clamp(settings.size_m, kSmallest, kLargest);
   const float trip = size / kSpeedOfSound * sample_rate_;
   const float wait = std::clamp(settings.pre_delay_s, 0.0f, kLongestPreDelay) * sample_rate_;
-  for (size_t side = 0; side < 2; ++side) pre_delay_.Aim(side, 1.0f + wait);
+  for (size_t side = 0; side < 2; ++side) waiting_.Aim(side, 1.0f + wait);
   for (size_t i = 0; i < kLines; ++i) {
-    walls_.Aim(i, kWalls[i] * trip);
+    loop_.Aim(i, kWalls[i] * trip);
     for (size_t s = 0; s < kScatters; ++s)
-      scatters_[s].back.Aim(i, 1.0f + kPlaces[s][i] * kSpreads[s] * trip);
+      scatters_[s].Aim(i, 1.0f + kPlaces[s][i] * kSpreads[s] * trip);
   }
 }
 
@@ -140,15 +148,15 @@ void Reverb::SetGains(const ReverbSettings& settings) {
   // 60 dB, over the samples it takes.
   const float decay = std::clamp(settings.decay_s, kShortest, kLongest);
   const float low = -3.0f * std::numbers::ln10_v<float> / (decay * sample_rate_);
-  const float high = low / (1.0f - (1.0f - kLeastOfDecay) * settings.damping);
+  const float high = low / HighsLast(settings);
   float trip = 0.0f;
   for (size_t i = 0; i < kLines; ++i) {
-    low_to_[i] = std::exp(low * walls_.now[i]);
-    high_to_[i] = std::exp(high * walls_.now[i]);
-    trip += walls_.now[i] / kLines;
+    const auto back = static_cast<float>(loop_.back(i));
+    low_to_[i] = std::exp(low * back);
+    high_to_[i] = std::exp(high * back);
+    trip += back / kLines;
   }
-  // So that what the tail of a sound adds up to is the same.
-  level_to_ = std::sqrt((1.0f - std::exp(2.0f * low * trip)) / 2.0f);
+  level_to_ = Level(trip / sample_rate_, decay);
   for (size_t i = 0; i < kFlying; ++i) {
     // On average a grain that flies comes from half its length further back.
     climb_[i] = std::exp(low * 0.5f * (kGrains[i] + kCross) * sample_rate_);
@@ -158,25 +166,17 @@ void Reverb::SetGains(const ReverbSettings& settings) {
 
 // Every echo becomes sixteen, spread out.
 void Reverb::Diffuse(Frame& frame) {
-  for (auto& [past, back] : scatters_) {
-    past.Add(frame);
-    for (size_t i = 0; i < kLines; ++i) {
-      const int whole = static_cast<int>(back.now[i]);
-      const float along = back.now[i] - static_cast<float>(whole);
-      frame[i] = past.At(i, whole);
-      if (along > 0.0f) frame[i] += along * (past.At(i, whole + 1) - frame[i]);
-    }
+  for (auto& scatter : scatters_) {
+    scatter.Add(frame);
+    for (size_t i = 0; i < kLines; ++i) frame[i] = scatter.Read(i);
     Mix(frame);
   }
 }
 
 float Reverb::Roosting(size_t line, float sway) const {
-  const float far = walls_.now[line];
-  const float whole = std::floor(far);
-  const float over = far - whole + sway;
-  const float more = std::floor(over);
-  const float along = over - more;
-  const int ago = static_cast<int>(whole) + static_cast<int>(more);
+  const double far = loop_.back(line) + sway;
+  const int ago = static_cast<int>(far);
+  const auto along = static_cast<float>(far - ago);
   if (along == 0.0f) return loop_.At(line, ago);
   return Between(loop_.At(line, ago - 1), loop_.At(line, ago), loop_.At(line, ago + 1),
                  loop_.At(line, ago + 2), along);
@@ -191,15 +191,14 @@ float Reverb::Flying(size_t line, Grain& grain) const {
   return 0.5f * loop_.At(line, ago) + 9.0f / 32.0f * pair(1) - 1.0f / 32.0f * pair(3);
 }
 
-float Reverb::Fly(size_t line, float roosting, float flight) {
+float Reverb::Fly(size_t line, float roosting) {
   auto& [last, now, age] = wings_[line];
   const int cross = static_cast<int>(kCross * sample_rate_);
   const int length = static_cast<int>(kGrains[line] * sample_rate_);
   if (age == 0) {
     last = now;
-    const bool flies =
-        std::uniform_real_distribution<float>(0.0f, 1.0f)(random_) < chance_[line] && flight > 0.0f;
-    now = {flies, static_cast<int>(walls_.now[line]) + length + cross};
+    const bool flies = std::uniform_real_distribution<float>(0.0f, 1.0f)(random_) < chance_[line];
+    now = {flies, static_cast<int>(loop_.back(line)) + length + cross};
   }
   const float to = now.flies ? climb_[line] * Flying(line, now) : roosting;
   float out = to;
@@ -220,7 +219,7 @@ Reverb::Frame Reverb::Heard(const ReverbSettings& settings) {
     if (phase_[i] >= 1.0f) phase_[i] -= 2.0f;
     heard[i] = Roosting(i, sway * Swing(phase_[i]));
   }
-  for (size_t i = 0; i < kFlying; ++i) heard[i] = Fly(i, heard[i], settings.flight);
+  for (size_t i = 0; i < kFlying; ++i) heard[i] = Fly(i, heard[i]);
   for (size_t i = 0; i < kLines; ++i) {
     low_gain_[i] += smoothing_ * (low_to_[i] - low_gain_[i]);
     high_gain_[i] += smoothing_ * (high_to_[i] - high_gain_[i]);
@@ -239,9 +238,9 @@ void Reverb::Process(const ReverbSettings& settings, float* left, float* right, 
   const float low_pitch =
       cuts_low || fresh_ ? Poles::Pitch(settings.low_cut_hz, sample_rate_) : low_pitch_.value();
   if (fresh_) {
-    pre_delay_.Snap();
-    walls_.Snap();
-    for (auto& scatter : scatters_) scatter.back.Snap();
+    waiting_.Snap();
+    loop_.Snap();
+    for (auto& scatter : scatters_) scatter.Snap();
     SetGains(settings);
     low_gain_ = low_to_;
     high_gain_ = high_to_;
@@ -259,19 +258,13 @@ void Reverb::Process(const ReverbSettings& settings, float* left, float* right, 
       SetGains(settings);
       until_gains_ = kGainsEvery - 1;
     }
-    pre_delay_.Slide(easing_);
-    walls_.Slide(easing_);
-    for (auto& scatter : scatters_) scatter.back.Slide(easing_);
+    waiting_.Slide(easing_);
+    loop_.Slide(easing_);
+    for (auto& scatter : scatters_) scatter.Slide(easing_);
 
     const std::array<float, 2> in{Clean(left[n]), Clean(right == nullptr ? left[n] : right[n])};
     waiting_.Add(in);
-    std::array<float, 2> waited;
-    for (size_t side = 0; side < 2; ++side) {
-      const int whole = static_cast<int>(pre_delay_.now[side]);
-      const float along = pre_delay_.now[side] - static_cast<float>(whole);
-      waited[side] = waiting_.At(side, whole);
-      if (along > 0.0f) waited[side] += along * (waiting_.At(side, whole + 1) - waited[side]);
-    }
+    const std::array<float, 2> waited{waiting_.Read(0), waiting_.Read(1)};
 
     Frame frame;
     for (size_t i = 0; i < kLines; ++i) frame[i] = waited[i % 2] * (0.5f / kFlat);

@@ -8,7 +8,6 @@
 #include <limits>
 #include <numbers>
 #include <random>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -146,14 +145,48 @@ TEST(ReverbTest, DampingTakesTheHighsSoonerAndLeavesTheLows) {
   EXPECT_LT(lasts(1.0f, 8000.0f), 0.6);
 }
 
+// Walls that move are never on a whole sample for long, and what is between two of them is a
+// little duller each time round.
+TEST(ReverbTest, FlutterFadesTheHighestSooner) {
+  const auto lasts = [](float size, float hz) {
+    const auto out =
+        Reverberate(Click(4 * kSecond),
+                    Plain([&](auto& s) { s.decay_s = 3.0f, s.size_m = size, s.flutter = 0.25f; }));
+    return SixtyDown(Band(out.left, hz)) / 3.0;
+  };
+  for (float size : {3.0f, 12.0f, 40.0f})
+    for (float hz : {125.0f, 500.0f, 2000.0f}) EXPECT_NEAR(lasts(size, hz), 1.0, 0.15) << hz;
+  EXPECT_GT(lasts(12.0f, 8000.0f), 0.7);
+  EXPECT_GT(lasts(3.0f, 8000.0f), 0.4);
+}
+
+TEST(ReverbTest, SettingsSoundTheSameHoweverTheyWereReached) {
+  for (float rate : {48000.0f, 192000.0f})
+    for (float from : {Reverb::kSmallest, Reverb::kLargest}) {
+      const auto to = Plain([](auto& s) { s.decay_s = 1.0f, s.pre_delay_s = 0.1f; });
+      const auto silence = Samples(5.0f, rate);
+      Reverb reverb = Ready(rate);
+      Stereo sound{Sound(1), Sound(1)};
+      Play(reverb, Plain([&](auto& s) { s.decay_s = 1.0f, s.size_m = from; }), sound);
+      sound = {Sound(silence), Sound(silence)};
+      Play(reverb, to, sound);
+      const Sound click = Click(Samples(1.0f, rate));
+      sound = {click, click};
+      Play(reverb, to, sound);
+      const Sound fresh = Reverberate(click, to, rate).left;
+      double off = 0.0;
+      for (size_t i = 0; i < fresh.size(); ++i) off += std::pow(sound.left[i] - fresh[i], 2.0);
+      EXPECT_LT(Db(off / static_cast<double>(fresh.size()) / Power(fresh)), -40.0)
+          << from << " m at " << rate;
+    }
+}
+
 // Smooth noise has a kurtosis of 3, and separate echoes have far more.
 TEST(ReverbTest, NoEchoStandsOut) {
   for (float size : {3.0f, 12.0f, 40.0f}) {
     const auto out = Reverberate(Click(2 * kSecond), Plain([&](auto& s) { s.size_m = size; }));
-    // Once the first sound has been to the nearest walls and back.
-    const size_t settled = Samples(0.01f + 2.0f * size / 343.0f);
     constexpr size_t kPart = 960;
-    for (size_t at = settled; at + kPart < kSecond; at += kPart) {
+    for (size_t at = kPart; at + kPart < kSecond; at += kPart) {
       const double power = Power(out.left, at, kPart);
       double fourth = 0.0;
       for (size_t i = at; i < at + kPart; ++i) fourth += std::pow(out.left[i], 4.0);
@@ -162,7 +195,7 @@ TEST(ReverbTest, NoEchoStandsOut) {
   }
 }
 
-// A note that rings stands out of a spectrum. In noise, the strongest of this many is about 10 dB
+// A note that rings stands out of a spectrum. In noise, the strongest of this many is about 12 dB
 // over the average.
 TEST(ReverbTest, NoNoteRings) {
   for (float size : {3.0f, 12.0f, 40.0f})
@@ -174,12 +207,12 @@ TEST(ReverbTest, NoNoteRings) {
       const Sound late(out.left.begin() + kSecond, out.left.begin() + kSecond + kSecond / 2);
       double most = 0.0, sum = 0.0;
       int count = 0;
-      for (float hz = 200.0f; hz < 2200.0f; hz += 4.0f, ++count) {
+      for (float hz = 200.0f; hz < 8000.0f; hz += 4.0f, ++count) {
         const double tone = Tone(late, hz, kRate);
         most = std::max(most, tone * tone);
         sum += tone * tone;
       }
-      EXPECT_LT(Db(most / (sum / count)), 13.5) << size << " m, " << flutter;
+      EXPECT_LT(Db(most / (sum / count)), 14.0) << size << " m, " << flutter;
     }
 }
 
@@ -203,17 +236,24 @@ TEST(ReverbTest, TheLongestDecayNeverGrows) {
 }
 
 TEST(ReverbTest, NorDoesItWhileTheWallsMove) {
-  Reverb reverb = Ready();
-  Stereo sound{Burst(kSecond), Burst(kSecond)};
-  auto settings = Plain([](auto& s) { s.decay_s = Reverb::kLongest, s.size_m = 12.0f; });
-  Play(reverb, settings, sound);
-  const double before = Power(sound.left, kSecond / 2, kSecond / 2);
-  for (int i = 0; i < 40; ++i) {
-    settings.size_m = i % 2 == 0 ? Reverb::kLargest : Reverb::kSmallest;
-    sound = {Sound(kSecond / 4), Sound(kSecond / 4)};
+  for (float flight : {0.0f, 1.0f}) {
+    Reverb reverb = Ready();
+    Stereo sound{Burst(kSecond), Burst(kSecond)};
+    auto settings = Plain([&](auto& s) { s.decay_s = Reverb::kLongest, s.flight = flight; });
     Play(reverb, settings, sound);
-    // It is as loud with less of it, so give that room.
-    EXPECT_LT(Db(Power(sound.left) / before), 6.0) << i;
+    const double before = Power(sound.left, kSecond / 2, kSecond / 2);
+    double first = 0.0, last = 0.0;  // After moves the same way.
+    for (int i = 0; i < 40; ++i) {
+      settings.size_m = i % 2 == 0 ? Reverb::kLargest : Reverb::kSmallest;
+      sound = {Sound(kSecond / 4), Sound(kSecond / 4)};
+      Play(reverb, settings, sound);
+      // It is as loud with less of it, so give that room.
+      EXPECT_LT(Db(Power(sound.left) / before), 6.0) << i;
+      if (i == 1) first = Power(sound.left);
+      last = Power(sound.left);
+    }
+    // 9.5 seconds of 30 is 19 dB.
+    EXPECT_LT(Db(last / first), -15.0) << flight;
   }
 }
 
@@ -390,6 +430,8 @@ TEST(ReverbTest, MixGoesFromTheSoundToItsTail) {
 // A step in a low note is a click. All of it is over 6 kHz, where the note has nothing.
 TEST(ReverbTest, NoKnobClicks) {
   const auto from = Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f; });
+  const auto cut = Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f, s.low_cut_hz = 60.0f; });
+  const auto cuts = Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f, s.low_cut_hz = 900.0f; });
   const std::vector<std::pair<const char*, ReverbSettings>> moves{
       {"size", Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f, s.size_m = 40.0f; })},
       {"smaller", Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f, s.size_m = 3.0f; })},
@@ -397,13 +439,11 @@ TEST(ReverbTest, NoKnobClicks) {
       {"pre-delay", Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f, s.pre_delay_s = 0.2f; })},
       {"damping", Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f, s.damping = 1.0f; })},
       {"flutter", Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f, s.flutter = 1.0f; })},
-      {"cut", Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f, s.low_cut_hz = 900.0f; })},
-      {"low cut", Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f, s.low_cut_hz = 900.0f; })},
+      {"cut", cuts},
       {"width", Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f, s.width = 0.0f; })},
       {"mix", Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 1.0f; })},
       {"bypass", Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f, s.bypassed = true; })}};
-  const auto cut = Plain([](auto& s) { s.decay_s = 1.0f, s.mix = 0.5f, s.low_cut_hz = 60.0f; });
-  for (const auto& [name, to] : moves) {
+  const auto play = [](const ReverbSettings& from, const ReverbSettings& to) {
     Reverb reverb = Ready();
     const Sound tone = Sine(4 * kSecond, 150.0f, 0.5f);
     Sound out;
@@ -411,12 +451,14 @@ TEST(ReverbTest, NoKnobClicks) {
       const auto start = tone.begin() + static_cast<std::ptrdiff_t>(second * kSecond);
       const Sound part(start, start + kSecond);
       Stereo sound{part, part};
-      Play(reverb, second % 2 == 1 ? to : std::string_view(name) == "cut" ? cut : from, sound);
+      Play(reverb, second % 2 == 1 ? to : from, sound);
       out.insert(out.end(), sound.left.begin(), sound.left.end());
     }
     const Sound rest = Above(out, 6000.0f);
-    EXPECT_LT(Peak({rest.begin() + kSecond / 2, rest.end()}), 0.004f) << name;
-  }
+    return Peak({rest.begin() + kSecond / 2, rest.end()});
+  };
+  for (const auto& [name, to] : moves) EXPECT_LT(play(from, to), 0.004f) << name;
+  EXPECT_LT(play(cut, cuts), 0.004f) << "from one cut to another";
 }
 
 // What flies does reach that high, so this asks for less, and of a tail that is soon gone.
@@ -425,6 +467,21 @@ TEST(ReverbTest, NoGrainClicks) {
       Reverberate(Sine(4 * kSecond, 60.0f, 0.5f),
                   Plain([](auto& s) { s.decay_s = 0.5f, s.flight = 1.0f, s.size_m = 40.0f; }));
   EXPECT_LT(Peak(Band(out.left, 12000.0f)), 0.003f);
+}
+
+TEST(ReverbTest, NorDoesTheKnobThatSendsThem) {
+  Reverb reverb = Ready();
+  for (int i = 0; i < 8; ++i) {
+    const Sound part = Sine(kSecond / 2, 60.0f, 0.5f);
+    Stereo sound{part, part};
+    Play(reverb, Plain([&](auto& s) {
+           s.decay_s = 0.5f, s.size_m = 40.0f, s.flight = i % 2 == 0 ? 0.0f : 1.0f;
+         }),
+         sound);
+    const Sound high = Band(sound.left, 12000.0f);
+    // The filter hears its own start.
+    EXPECT_LT(Peak({high.begin() + 480, high.end()}), 0.003f) << i;
+  }
 }
 
 TEST(ReverbTest, TheTailItReportsIsEighty) {
@@ -442,22 +499,36 @@ TEST(ReverbTest, TheTailItReportsIsEighty) {
         const double loud = Power(out.left, kSecond / 2, kSecond / 2);
         EXPECT_LT(Db(Power(out.left, kSecond + tail, 480) / loud), -80.0) << size << " " << decay;
       }
-  // From the longest pre-delay and the largest size, to the least of both.
-  Reverb reverb = Ready();
-  Stereo sound{Noise(kSecond, 0.5f), Noise(kSecond, 0.5f)};
-  Play(reverb, Plain([](auto& s) {
-         s.size_m = Reverb::kLargest, s.decay_s = Reverb::kLongest;
-         s.pre_delay_s = Reverb::kLongestPreDelay;
-       }),
-       sound);
-  const double loud = Power(sound.left, kSecond / 2, kSecond / 2);
-  const auto least =
-      Plain([](auto& s) { s.size_m = Reverb::kSmallest, s.decay_s = Reverb::kShortest; });
-  const auto tail = Samples(static_cast<float>(Reverb::Tail(least)));
-  sound = {Sound(tail + 4800), Sound(tail + 4800)};
-  Play(reverb, least, sound);
-  EXPECT_LT(Db(Power(sound.left, tail, 480) / loud), -80.0);
+}
+
+TEST(ReverbTest, TheTailItReportsIsEnoughWhateverCameBefore) {
+  const auto at = [](float size, float decay, float pre_delay) {
+    return Plain([&](auto& s) { s.size_m = size, s.decay_s = decay, s.pre_delay_s = pre_delay; });
+  };
+  const auto least = at(Reverb::kSmallest, Reverb::kShortest, 0.0f);
+  for (const auto& [from, to] :
+       {std::pair{at(Reverb::kLargest, Reverb::kLongest, Reverb::kLongestPreDelay), least},
+        {at(Reverb::kSmallest, Reverb::kLongest, 0.0f), at(Reverb::kLargest, 6.0f, 0.25f)},
+        {at(Reverb::kSmallest, Reverb::kLongest, 0.0f), at(Reverb::kLargest, 2.0f, 0.0f)}}) {
+    Reverb reverb = Ready();
+    Stereo sound{Noise(4 * kSecond, 0.5f), Noise(4 * kSecond, 0.5f, 2)};
+    Play(reverb, from, sound);
+    const double loud = Power(sound.left, 3 * kSecond, kSecond);
+    const auto tail = Samples(static_cast<float>(Reverb::Tail(to)));
+    sound = {Sound(tail + 4800), Sound(tail + 4800)};
+    Play(reverb, to, sound);
+    EXPECT_LT(Db(Power(sound.left, tail, 4800) / loud), -80.0) << to.size_m << " " << to.decay_s;
+  }
   EXPECT_LT(Reverb::Tail(least), 2.0) << "And no longer than it needs";
+  EXPECT_LT(Reverb::Tail(at(12.0f, 2.5f, 0.0f)), 6.0);
+}
+
+TEST(ReverbTest, DampingStopsAtAllOfIt) {
+  const auto damped = [](float damping) {
+    return Reverberate(Click(kSecond), Plain([&](auto& s) { s.damping = damping; })).left;
+  };
+  EXPECT_EQ(damped(1.2f), damped(1.0f));
+  EXPECT_EQ(damped(-1.0f), damped(0.0f));
 }
 
 TEST(ReverbTest, AResetForgetsTheTailAndStartsTheSameAgain) {

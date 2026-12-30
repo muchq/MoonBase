@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -27,50 +28,13 @@ struct ReverbSettings {
   bool bypassed = false;
 };
 
-// Samples that went by, for each of a number of lines.
-template <size_t kLines>
-class History {
- public:
-  using Frame = std::array<float, kLines>;
-
-  // Only this allocates.
-  void Prepare(int longest);
-  // At once, however long it is.
-  void Clear() { filled_ = 0; }
-  void Add(const Frame& frame) {
-    past_[next_] = frame;
-    next_ = (next_ + 1) & (past_.size() - 1);
-    filled_ = std::min(filled_ + 1, static_cast<int>(past_.size()));
-  }
-  // What a line was given that many frames ago, the last being 1.
-  float At(size_t line, int ago) const {
-    if (ago > filled_) return 0.0f;
-    return past_[(next_ - static_cast<size_t>(ago)) & (past_.size() - 1)][line];
-  }
-
- private:
-  std::vector<Frame> past_;  // A power of two long.
-  size_t next_ = 0;
-  int filled_ = 0;  // Frames since it was cleared.
-};
-
-// How far back each of a number of lines is heard, in samples. A new distance slides there, in
-// pitch, and ends on a whole sample.
-template <size_t kLines>
-struct Distances {
-  void Aim(size_t line, float samples) { to[line] = std::round(samples); }
-  void Snap() { now = to; }
-  void Slide(float easing);
-
-  std::array<float, kLines> now{}, to{};
-};
-
 // A tail for any sound: sixteen echoes that feed each other, after enough of a scatter that
 // none stands out.
 //
-// Nothing in the loop can add to the sound. The sixteen are mixed by a rotation, what is read
-// between two samples is never louder than they are, and a grain that takes off replaces one that
-// would have stayed. So whatever the settings, each time round is quieter than the last.
+// Nothing in the loop adds to the sound. The sixteen are mixed by a rotation, and what is read
+// between two samples is never louder than they are, so each time round is quieter than the last.
+// With grains in flight that is so on average: one that takes off can repeat a little of what was
+// just heard, and leaves out as much elsewhere.
 class Reverb {
  public:
   static constexpr float kSmallest = 3.0f, kLargest = 40.0f;  // Metres.
@@ -79,6 +43,8 @@ class Reverb {
 
   // How long after a sound its tail is 80 dB down, wherever the controls were before.
   static double Tail(const ReverbSettings& settings);
+  // How long the very highest take to fall by 60 dB, next to the rest.
+  static float HighsLast(const ReverbSettings& settings);
 
   // Only this allocates.
   void Prepare(float sample_rate);
@@ -93,9 +59,48 @@ class Reverb {
   static constexpr size_t kFlying = 4;  // The first lines, whose grains can take off.
   using Frame = std::array<float, kLines>;
 
-  struct Scatter {
-    History<kLines> past;
-    Distances<kLines> back;
+  // Lines that each hold what went by, and how far back it is heard. A new distance slides there,
+  // in pitch, and ends on a whole sample.
+  template <size_t kCount>
+  class Lines {
+   public:
+    using Values = std::array<float, kCount>;
+
+    // Only this allocates.
+    void Prepare(int longest) {
+      past_.assign(std::bit_ceil(static_cast<size_t>(longest) + 8), Values{});
+      next_ = 0;
+    }
+    // At once, however long it is.
+    void Clear() { filled_ = 0; }
+    void Add(const Values& frame) {
+      past_[next_] = frame;
+      next_ = (next_ + 1) & (past_.size() - 1);
+      filled_ = std::min(filled_ + 1, static_cast<int>(past_.size()));
+    }
+    // What a line was given that many samples ago, the last being 1.
+    float At(size_t line, int ago) const {
+      if (ago > filled_) return 0.0f;
+      return past_[(next_ - static_cast<size_t>(ago)) & (past_.size() - 1)][line];
+    }
+
+    void Aim(size_t line, float samples) { to_[line] = std::round(samples); }
+    void Snap() { back_ = to_; }
+    void Slide(double easing);
+    double back(size_t line) const { return back_[line]; }
+    // What it hears, on a straight line between two samples.
+    float Read(size_t line) const {
+      const int whole = static_cast<int>(back_[line]);
+      const float along = static_cast<float>(back_[line] - whole), from = At(line, whole);
+      return along == 0.0f ? from : from + along * (At(line, whole + 1) - from);
+    }
+
+   private:
+    std::vector<Values> past_;  // A power of two long.
+    size_t next_ = 0;
+    int filled_ = 0;  // Samples since it was cleared.
+    // In double, as the last steps of a slide are too small for a float this large.
+    std::array<double, kCount> back_{}, to_{};
   };
   // A stretch of a line, as it is or read at twice the speed.
   struct Grain {
@@ -114,17 +119,16 @@ class Reverb {
   Frame Heard(const ReverbSettings& settings);
   float Roosting(size_t line, float sway) const;
   float Flying(size_t line, Grain& grain) const;
-  float Fly(size_t line, float roosting, float flight);
+  float Fly(size_t line, float roosting);
 
   float sample_rate_ = 48000.0f;
-  float smoothing_ = 1.0f, easing_ = 1.0f, damping_ = 1.0f;
+  float smoothing_ = 1.0f, damping_ = 1.0f;
+  double easing_ = 1.0;
   bool fresh_ = true;
 
-  History<2> waiting_;
-  Distances<2> pre_delay_;
-  std::array<Scatter, kScatters> scatters_;
-  History<kLines> loop_;
-  Distances<kLines> walls_;
+  Lines<2> waiting_;
+  std::array<Lines<kLines>, kScatters> scatters_;
+  Lines<kLines> loop_;
 
   int until_gains_ = 0;
   Frame low_gain_{}, high_gain_{}, low_to_{}, high_to_{};
