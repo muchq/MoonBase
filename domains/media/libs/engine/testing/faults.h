@@ -14,20 +14,30 @@ enum Fault : int {
   kFallsBehind,  // Each block takes longer than it lasts, from now on.
   // On the message thread, a moment later:
   kHangsOnItsTimer,
-  kTurnsUp,      // To 0.75.
-  kTurnsUpLate,  // The same, but its settings say so only the second time they are asked for.
-  kFidgets,      // Says over and over that something has changed, when nothing has.
+  kTurnsUp,       // To 0.75.
+  kTurnsUpLate,   // The same, but its settings say so only the second time they are asked for.
+  kTurnsQuietly,  // To 0.75, and doesn't say so.
+  kFidgets,       // Says over and over that something has changed, when nothing has.
   // The next time that:
   kAbortsWhenAsked,  // For its settings.
   kExitsWhenAsked,
   kHangsWhenAsked,
   kAbortsAsItGoes,  // It is unloaded.
   kHangsAsItGoes,
+  // While its window is open:
+  kAbortsInItsWindow,
+  kHangsInItsWindow,
+  kUpsetsTheScreen,  // With a mistake in what it asks of X.
   kFaults,
 };
 
 // What it does as its settings are restored, if they have this level.
 constexpr float kDeadlyLevel = 0.9f, kSlowLevel = 0.8f;  // The second takes two seconds.
+constexpr float kDeadlyThreadLevel = 0.65f;              // Aborts on a thread of its own.
+constexpr float kRewritesLevel = 0.7f;                   // Saves the same otherwise from then on.
+
+// Its level once its window has been on the screen, and it doesn't say so.
+constexpr float kSeenLevel = 0.6f;
 
 }  // namespace engine::testing
 

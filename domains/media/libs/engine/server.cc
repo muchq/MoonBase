@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstdlib>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -24,9 +25,11 @@ namespace {
 // Notices when a plug-in's settings change, on any thread.
 class Loaded final : private juce::AudioProcessorListener {
  public:
-  // The app has these settings already, if there are any.
-  Loaded(std::unique_ptr<juce::AudioPluginInstance> plugin, juce::MemoryBlock settings)
-      : plugin_(std::move(plugin)),
+  // `settings` are how it saves those that the app has, if it has any.
+  Loaded(std::unique_ptr<Suspect> suspect, std::unique_ptr<juce::AudioPluginInstance> plugin,
+         juce::MemoryBlock settings)
+      : suspect_(std::move(suspect)),
+        plugin_(std::move(plugin)),
         settings_(std::move(settings)),
         fetches_(settings_.isEmpty() ? 1 : 0) {
     plugin_->addListener(this);
@@ -36,23 +39,70 @@ class Loaded final : private juce::AudioProcessorListener {
   juce::AudioPluginInstance& plugin() { return *plugin_; }
 
   // If they aren't what the app has.
-  bool TakeSettings(juce::MemoryBlock& settings) {
+  bool TakeSettings(juce::MemoryBlock& settings, bool said_nothing = false) {
     int fetches = fetches_;
-    if (fetches == 0) return false;
-    fetches_.compare_exchange_strong(fetches, fetches - 1);  // Unless they have changed again.
+    if (fetches == 0 && !said_nothing) return false;
+    if (fetches > 0)
+      fetches_.compare_exchange_strong(fetches, fetches - 1);  // Unless they have changed again.
     plugin_->getStateInformation(settings);
     if (settings == settings_) return false;
     settings_ = settings;
     return true;
   }
 
+  void Show() {
+    if (window_ == nullptr) {
+      suspect_->has_window = true;
+      window_ = std::make_unique<Window>(*plugin_, [this] {
+        window_.reset();
+        suspect_->has_window = false;
+      });
+    }
+#if JUCE_MAC
+    juce::Process::makeForegroundProcess();
+#endif
+    window_->setMinimised(false);
+    window_->toFront(true);
+  }
+
  private:
+  // The plug-in's own, or its controls in a list if it has none.
+  class Window final : public juce::DocumentWindow {
+   public:
+    Window(juce::AudioPluginInstance& plugin, std::function<void()> on_close)
+        : DocumentWindow(plugin.getName(), juce::Colours::black, minimiseButton | closeButton),
+          on_close_(std::move(on_close)) {
+      setUsingNativeTitleBar(true);
+      auto* editor = plugin.createEditorAndMakeActive();
+      if (editor == nullptr) editor = new juce::GenericAudioProcessorEditor(plugin);
+      setContentOwned(editor, true);
+      setResizable(editor->isResizable(), false);
+      centreWithSize(getWidth(), getHeight());
+      setVisible(true);
+    }
+    ~Window() override { clearContentComponent(); }
+
+   private:
+    // Later, as this is still running. The plug-in may be gone by then.
+    void closeButtonPressed() override {
+      juce::MessageManager::callAsync([window = SafePointer<Window>(this)] {
+        if (window == nullptr) return;
+        const auto on_close = window->on_close_;  // Which ends it.
+        on_close();
+      });
+    }
+
+    const std::function<void()> on_close_;
+  };
+
   // Twice, as a plug-in can say so before the part of it that is saved has changed.
   void Changed() { fetches_ = 2; }
   void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override { Changed(); }
   void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override { Changed(); }
 
+  const std::unique_ptr<Suspect> suspect_;  // Until all of its code has run.
   const std::unique_ptr<juce::AudioPluginInstance> plugin_;
+  std::unique_ptr<Window> window_;
   juce::MemoryBlock settings_;
   std::atomic<int> fetches_;
 };
@@ -67,7 +117,7 @@ class Server final : private juce::Timer {
         player_(rack_),
         outputs_(std::move(outputs)),
         ports_(std::move(ports)) {
-    juce::addHeadlessDefaultFormatsToManager(formats_);
+    juce::addDefaultFormatsToManager(formats_);
     startTimer(100);
   }
 
@@ -88,6 +138,8 @@ class Server final : private juce::Timer {
             if (message.kind == Kind::kChoose) Choose(ReadChoice(message.rest));
             if (message.kind == Kind::kLoad) Load(message);
             if (message.kind == Kind::kRemove) Remove(message.plugin);
+            if (message.kind == Kind::kShow) Show(message.plugin);
+            if (message.kind == Kind::kFetch) Fetch(message.plugin);
           });
         }
       }
@@ -142,6 +194,25 @@ class Server final : private juce::Timer {
     loaded_.erase(loaded);  // The app has let go of it already, so nobody is to blame for this.
   }
 
+  void Show(int number) {
+    const auto loaded = loaded_.find(number);
+    if (loaded == loaded_.end()) return;
+    const Running running(board_.message, number);
+    loaded->second->Show();
+  }
+
+  void Fetch(int request) {
+    for (const auto& [number, loaded] : loaded_) SendSettings(number, *loaded, true);
+    channel_.Send(Pack({Kind::kFetched, request}));
+  }
+
+  void SendSettings(int number, Loaded& loaded, bool said_nothing) {
+    juce::MemoryBlock settings;
+    const Running running(board_.message, number);
+    if (loaded.TakeSettings(settings, said_nothing))
+      channel_.Send(Pack({Kind::kSettings, number, settings}));
+  }
+
   void Load(const Message& message) {
     const int number = message.plugin;
     juce::MemoryInputStream in(message.rest, false);
@@ -154,13 +225,18 @@ class Server final : private juce::Timer {
     std::unique_ptr<Loaded> loaded;
     {
       const Running running(board_.message, number);
+      auto suspect = std::make_unique<Suspect>(number, description.fileOrIdentifier.toStdString());
       for (auto* const format : formats_.getFormats()) {
         if (format->getName() != description.pluginFormatName) continue;
         auto plugin = engine::Load(*format, description, rack_.rate(), rack_.block(), error);
         if (plugin == nullptr) continue;
-        if (!settings.isEmpty())
+        if (!settings.isEmpty()) {
           plugin->setStateInformation(settings.getData(), static_cast<int>(settings.getSize()));
-        loaded = std::make_unique<Loaded>(std::move(plugin), settings);
+          settings.reset();
+          plugin->getStateInformation(settings);  // It may save the same otherwise.
+        }
+        loaded = std::make_unique<Loaded>(std::move(suspect), std::move(plugin), settings);
+        break;
       }
     }
     if (loaded == nullptr)
@@ -174,11 +250,7 @@ class Server final : private juce::Timer {
   void timerCallback() override {
     if (out_ && ++ticks_ % (AudioOut::kTickMs / getTimerInterval()) == 0) out_->Tick();
     ++board_.message.turns;  // A plug-in can hang this thread in a timer of its own too.
-    for (const auto& [number, loaded] : loaded_) {
-      juce::MemoryBlock settings;
-      const Running running(board_.message, number);
-      if (loaded->TakeSettings(settings)) channel_.Send(Pack({Kind::kSettings, number, settings}));
-    }
+    for (const auto& [number, loaded] : loaded_) SendSettings(number, *loaded, false);
   }
 
   Board& board_;
@@ -206,7 +278,14 @@ int Serve(const std::function<std::unique_ptr<juce::AudioIODeviceType>()>& outpu
   if (shared == MAP_FAILED) return 1;
   auto& board = *static_cast<Board*>(shared);
   RecordCrashes(board);
+  // As far as JUCE knows this is an app, or a mistake that a plug-in makes with X would end it.
+  juce::JUCEApplicationBase::createInstance = []() -> juce::JUCEApplicationBase* {
+    return nullptr;
+  };
   const juce::ScopedJuceInitialiser_GUI juce;
+#if JUCE_MAC
+  juce::Process::setDockIconVisible(false);  // The app has the only one.
+#endif
   Server server(board, kChannelFile, outputs ? outputs() : nullptr,
                 ports ? ports() : std::make_unique<SystemMidi>());
   std::thread([&] { server.Listen(); }).detach();

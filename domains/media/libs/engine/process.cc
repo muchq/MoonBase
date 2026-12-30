@@ -82,6 +82,10 @@ Process::~Process() {
   munmap(board_, sizeof(Board));
 }
 
+void Process::Interrupt() {
+  if (id_ != 0) kill(id_, SIGABRT);
+}
+
 std::optional<int> Process::Status() {
   int status;
   if (id_ != 0 && waitpid(id_, &status, WNOHANG) == id_) {

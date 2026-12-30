@@ -2,6 +2,7 @@
 #define DOMAINS_MEDIA_LIBS_ENGINE_BOARD_H
 
 #include <atomic>
+#include <string>
 
 namespace engine {
 
@@ -32,6 +33,22 @@ class Running {
  private:
   Board::Thread& thread_;
   const int before_;
+};
+
+// Knows a plug-in by its code, for as long as this is here. A window, a timer or a thread of its
+// own runs that outside any call that we make.
+class Suspect {
+ public:
+  // `path` is the plug-in's file or bundle. An Audio Unit goes by another name, so nobody is
+  // blamed for its code.
+  Suspect(int plugin, const std::string& path);
+  ~Suspect();
+  Suspect(const Suspect&) = delete;
+  Suspect& operator=(const Suspect&) = delete;
+
+  const int plugin;
+  const std::string path;
+  std::atomic<bool> has_window = false;  // Of several with the same code, that one did it.
 };
 
 // From now on, a crash of this process says on `board` whose it was.

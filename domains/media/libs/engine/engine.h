@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "domains/media/libs/engine/devices.h"
 
@@ -48,6 +49,14 @@ class Engine final : private juce::Timer {
   // Tries one that is off again.
   void TurnOn(int track);
 
+  // Opens the plug-in's own window, or brings it to the front. The player closes it.
+  void Show(int track);
+
+  // Calls `done` once `tracks` has the latest settings, those that a plug-in didn't say it had
+  // changed too. Never later than kLongestFetchMs, with what there is by then.
+  void Fetch(std::function<void()> done);
+  static constexpr int kLongestFetchMs = 2000;
+
   // A note, or anything else of up to three bytes.
   void Play(int track, const juce::MidiMessage& message);
 
@@ -85,6 +94,7 @@ class Engine final : private juce::Timer {
   void SendListening();
   // Or the end, if it is of a plug-in that has gone.
   std::map<int, Track>::iterator TrackOf(int plugin);
+  void Fetched();
   void Hear(const juce::MemoryBlock& message);
   void timerCallback() override { Tick(); }
 
@@ -102,6 +112,10 @@ class Engine final : private juce::Timer {
   int played_ = 0;       // For how long, once all had loaded, in ticks.
   int unexplained_ = 0;  // Deaths in a row that no plug-in is to blame for.
   bool changed_ = false;
+  bool interrupted_ = false;  // As it hung somewhere that it hadn't said.
+  std::vector<std::function<void()>> fetching_;
+  int asked_ = 0, answered_ = 0;  // The last of them, by number.
+  int fetch_ticks_ = 0;           // Since then.
   // How long each thread has been in the same call, in ticks.
   struct Watch {
     unsigned turns = 0;

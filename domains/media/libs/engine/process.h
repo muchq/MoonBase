@@ -25,6 +25,9 @@ class Process {
   Board& board() { return *board_; }
   Channel& channel() { return channel_; }
 
+  // Makes it crash, so as to say where it was stuck.
+  void Interrupt();
+
   // How it ended, as waitpid says it, if it has.
   std::optional<int> Status();
 

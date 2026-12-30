@@ -158,7 +158,11 @@ cc_test(
         "//domains/media/libs/engine/testing:system_engine",
     ],
     env = {
+        # No screen, or JUCE looks for one at :0, which may be another test's.
+        "DISPLAY": "none",
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        # Overwrites what is freed, so that using it shows.
+        "MALLOC_PERTURB_": "85",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
         "SYSTEM_ENGINE": "$(rootpath //domains/media/libs/engine/testing:system_engine)",
     },
@@ -173,6 +177,7 @@ cc_test(
     deps = [
         ":engine",
         "//domains/media/libs/engine/testing:faults",
+        "//domains/media/libs/engine/testing:screen",
         "@googletest//:gtest_main",
     ],
 )

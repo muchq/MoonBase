@@ -43,6 +43,7 @@ void Engine::Start() {
 void Engine::Launch() {
   played_ = 0;
   audio_ = message_ = {};
+  interrupted_ = false;
   process_ = Process::Start(program_);
   SendChoice();
   for (const auto& [track, state] : tracks_)
@@ -99,6 +100,23 @@ void Engine::Play(int track, const juce::MidiMessage& message) {
             {message.getRawData(), static_cast<size_t>(message.getRawDataSize())}}));
 }
 
+void Engine::Show(int track) {
+  const auto number = numbers_.find(track);
+  if (process_ == nullptr || number == numbers_.end()) return;
+  process_->channel().Send(Pack({Kind::kShow, number->second}));
+}
+
+void Engine::Fetch(std::function<void()> done) {
+  fetching_.push_back(std::move(done));
+  fetch_ticks_ = 0;
+  if (process_ == nullptr) return;
+  process_->channel().Send(Pack({Kind::kFetch, ++asked_}));
+}
+
+void Engine::Fetched() {
+  for (const auto& done : std::exchange(fetching_, {})) done();
+}
+
 void Engine::Listen(int track) {
   listening_ = track;
   SendListening();
@@ -125,7 +143,10 @@ float Engine::TakePeak() {
 }
 
 void Engine::Tick() {
-  if (process_ == nullptr) return;
+  if (process_ == nullptr) {
+    if (!fetching_.empty()) Fetched();
+    return;
+  }
   if (std::ranges::none_of(tracks_,
                            [](const auto& track) { return track.second.state == State::kLoading; }))
     ++played_;
@@ -147,13 +168,16 @@ void Engine::Tick() {
     if (unexplained_ < kMostUnexplained) Launch();
   }
   if (std::exchange(changed_, false)) on_change();
+  if (!fetching_.empty() &&
+      (death || answered_ == asked_ || ++fetch_ticks_ > kLongestFetchMs / kTickMs))
+    Fetched();
 }
 
 std::optional<Engine::Death> Engine::FindDeath() {
   const auto status = process_->Status();  // First, as it records a crash before it goes.
   const auto& board = process_->board();
   if (const int crashed = board.crashed; crashed != 0)
-    return Death{std::max(crashed, 0), State::kCrashed};
+    return Death{std::max(crashed, 0), interrupted_ ? State::kHung : State::kCrashed};
   if (status) {
     // One that left without a crash of its own to record: a plug-in ended it, or used up its stack.
     // macOS says SIGILL for the last. Anything else that ends it comes from outside.
@@ -171,13 +195,22 @@ std::optional<Engine::Death> Engine::FindDeath() {
   const int playing = board.audio.plugin;
   if (still(audio_, board.audio.turns) > kLongestBlock && playing != 0)
     return Death{playing, State::kHung};
-  if (still(message_, board.message.turns) > patience_)
-    return Death{board.message.plugin, State::kHung};
+  if (still(message_, board.message.turns) > patience_) {
+    const int asked = board.message.plugin;
+    if (asked != 0 || interrupted_) return Death{asked, State::kHung};
+    process_->Interrupt();
+    interrupted_ = true;
+    message_.still -= kLongestBlock;  // Which is long enough to say it.
+  }
   return std::nullopt;
 }
 
 void Engine::Hear(const juce::MemoryBlock& packed) {
   const auto message = Unpack(packed);
+  if (message.kind == Kind::kFetched) {
+    answered_ = message.plugin;
+    return;
+  }
   if (message.kind == Kind::kDevices) {
     devices_ = ReadDevices(message.rest);
     changed_ = true;
