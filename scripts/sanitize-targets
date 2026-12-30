@@ -5,6 +5,7 @@
 # toolchain change makes that set untrustworthy. An empty file means the change
 # reaches no sanitizable test. Used by the sanitize job in
 # .github/workflows/branch.yml once scripts/sanitize-needed says it should run.
+# A <base-revision> of "-" is every test, for sanitize-cache.yml.
 #
 # Hashing the base checks it out with --force: like diff-build, CI only.
 set -euo pipefail
@@ -15,6 +16,6 @@ source "$SCRIPT_DIR/sanitize-needed-lib.sh"
 
 BASE_REVISION=${1:?usage: sanitize-targets <base-revision> <out-file>}
 OUT=${2:?usage: sanitize-targets <base-revision> <out-file>}
-require_base_revision "$BASE_REVISION"
+[ "$BASE_REVISION" = - ] || require_base_revision "$BASE_REVISION"
 
 resolve_sanitize_targets "$BASE_REVISION" "$OUT"
