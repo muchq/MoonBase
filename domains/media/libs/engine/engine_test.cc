@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -85,14 +86,16 @@ class EngineTest : public ::testing::Test {
     engine->Play(track, juce::MidiMessage::noteOn(1, note, juce::uint8{100}));
   }
   void LetGo(int track) { engine->Play(track, juce::MidiMessage::noteOff(1, kNote)); }
-  // That a note there reaches this level, and no more.
+  // That a note there settles at this level. The first peak may be left over from an earlier note:
+  // one of 0 means silence only if a block was played since the last.
   [[nodiscard]] bool Sounds(int track, float level) {
     Press(track);
     float peak = 0.0f;
-    const bool loud = Until([&] { return (peak = engine->TakePeak()) > 0.0f; });
-    EXPECT_NEAR(peak, level, 1e-4f);
+    const bool settled =
+        Until([&] { return std::abs((peak = engine->TakePeak()) - level) < 1e-4f; });
+    EXPECT_TRUE(settled) << peak << " and not " << level;
     LetGo(track);
-    return loud && Until([&] { return engine->TakePeak() == 0.0f; });
+    return settled && Until([&] { return engine->TakePeak() == 0.0f; });
   }
   // Settings for a level, as the plug-in saves them.
   juce::MemoryBlock Saved(float level) {
