@@ -54,6 +54,11 @@ class Engine final : private juce::Timer {
     juce::MidiMessage message;
   };
   std::function<void(const Heard&)> on_played = [](const Heard&) {};
+  // Calls it for all that there is so far, as Tick does.
+  void TakePlayed();
+  // The plug-in of this track has gone, and every key that was held on it with it. None of them is
+  // heard to end.
+  std::function<void(int track)> on_cut = [](int) {};
 
   // By number, from 1.
   const std::map<int, Track>& tracks() const { return tracks_; }
@@ -127,7 +132,6 @@ class Engine final : private juce::Timer {
   std::map<int, Track>::iterator TrackOf(int plugin);
   void Fetched();
   void SendPlay();
-  void TakePlayed();
   void Hear(const juce::MemoryBlock& message);
   void timerCallback() override { Tick(); }
 

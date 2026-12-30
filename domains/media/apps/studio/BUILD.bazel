@@ -19,9 +19,11 @@ cc_library(
     ],
     linkstatic = True,
     deps = [
+        ":arrangement",
         ":desk",
         ":files",
         ":session",
+        ":transport",
         "//domains/media/libs/engine:finder",
         "//domains/media/libs/engine:scanner",
         "@rules_juce//juce:app",
@@ -61,6 +63,7 @@ juce_app(
         ":desk",
         ":files",
         ":session",
+        ":transport",
         ":version",
         "//domains/media/libs/engine:helper",
     ],
@@ -113,7 +116,10 @@ cc_library(
     hdrs = ["desk.h"],
     linkstatic = True,
     deps = [
+        ":arrangement",
+        ":bar",
         ":session",
+        ":transport",
         "//domains/media/libs/audio/app:keys",
         "//domains/media/libs/audio/ui",
         "@rules_juce//juce:app",
@@ -152,6 +158,56 @@ cc_test(
 )
 
 cc_library(
+    name = "arrangement",
+    srcs = ["arrangement.cc"],
+    hdrs = ["arrangement.h"],
+    linkstatic = True,
+    deps = [
+        ":session",
+        ":transport",
+        "//domains/media/libs/audio/ui",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "arrangement_test",
+    size = "small",
+    srcs = ["arrangement_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":arrangement",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "bar",
+    srcs = ["bar.cc"],
+    hdrs = ["bar.h"],
+    linkstatic = True,
+    deps = [
+        ":session",
+        ":transport",
+        "//domains/media/libs/audio/ui",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "bar_test",
+    size = "small",
+    srcs = ["bar_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":bar",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "files",
     srcs = ["files.cc"],
     hdrs = ["files.h"],
@@ -177,6 +233,72 @@ cc_test(
     deps = [
         ":answers",
         ":files",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "transport",
+    srcs = ["transport.cc"],
+    hdrs = ["transport.h"],
+    linkstatic = True,
+    deps = [
+        ":session",
+        ":take",
+        "//domains/media/libs/engine",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "transport_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["transport_test.cc"],
+    data = [
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:silent_engine",
+    ],
+    env = {
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+    },
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    shard_count = 2,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":transport",
+        "//domains/media/libs/engine/testing:faults",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "take",
+    srcs = ["take.cc"],
+    hdrs = ["take.h"],
+    linkstatic = True,
+    deps = [
+        "//domains/media/libs/engine",
+        "//domains/media/libs/engine:timeline",
+        "//domains/media/libs/project",
+    ],
+)
+
+cc_test(
+    name = "take_test",
+    size = "small",
+    srcs = ["take_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":take",
         "@googletest//:gtest_main",
     ],
 )

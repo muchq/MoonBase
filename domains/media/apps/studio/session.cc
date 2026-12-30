@@ -59,6 +59,7 @@ juce::Result Session::Recover(const juce::File& folder) {
 }
 
 void Session::Replace(project::Project song, std::optional<juce::File> folder, bool changed) {
+  on_leave();
   Settle();
   StopWaiting();
   undo_.clear();
@@ -70,6 +71,7 @@ void Session::Replace(project::Project song, std::optional<juce::File> folder, b
   engine_.StopSong();
   for (const auto& track : song_.tracks) engine_.Remove(track.id);
   song_ = std::move(song);
+  track_ = song_.tracks.empty() ? 0 : song_.tracks[0].id;
   folder_ = std::move(folder);
   changed_ = changed;
   kept_ = true;  // Either it is saved, or this is what was kept.
@@ -81,7 +83,8 @@ void Session::Replace(project::Project song, std::optional<juce::File> folder, b
 }
 
 void Session::StopWaiting() {
-  waits_ = choosing_ = false;
+  waits_ = false;
+  choosing_ = {};
   leaving_ = {};
   next_.clear();
   refusal_.clear();
@@ -105,9 +108,11 @@ void Session::Fetch(std::function<void()> done) {
 
 void Session::Ask(std::function<void()> done, const std::set<int>& only) {
   ++fetches_;
+  for (const auto& [track, loaded] : engine_.tracks())
+    if (only.empty() || only.contains(track)) asked_.insert(track);
   engine_.Fetch(
       [this, done = std::move(done)] {
-        --fetches_;
+        if (--fetches_ == 0) asked_.clear();
         if (std::exchange(slow_, false)) on_change();
         done();
       },
@@ -166,6 +171,13 @@ void Session::SetInstalled(const juce::Array<juce::PluginDescription>& plugins) 
   installed_.clear();
   for (const auto& plugin : plugins) installed_.addType(plugin);
   looked_ = true;
+  // One that was begun before there were any.
+  if (changed_) {
+    GiveInstruments(song_);
+    for (auto* const steps : {&undo_, &redo_})
+      for (auto& step : *steps) GiveInstruments(step.song);
+    kept_ = false;
+  }
   Load();
   on_change();
 }
@@ -183,12 +195,18 @@ juce::Array<juce::PluginDescription> Session::Instruments() const {
 }
 
 void Session::Load() {
-  if (!folder_ && !changed_ && !instrument()) StartWithOne();
+  if (!folder_ && !changed_) GiveInstruments(song_);
   for (const auto& track : song_.tracks) {
     if (!track.instrument || engine_.tracks().contains(track.id)) continue;
     if (const auto plugin = Which(*track.instrument))
       engine_.Set(track.id, *plugin, *track.instrument->settings);
   }
+}
+
+void Session::GiveInstruments(project::Project& song) const {
+  if (const auto plugin = First())
+    for (auto& track : song.tracks)
+      if (!track.instrument) track.instrument = project::Describe(*plugin);
 }
 
 std::optional<juce::PluginDescription> Session::Which(const project::Plugin& plugin) const {
@@ -198,46 +216,76 @@ std::optional<juce::PluginDescription> Session::Which(const project::Plugin& plu
   return project::Find(plugin, installed_);
 }
 
-void Session::StartWithOne() {
+std::optional<juce::PluginDescription> Session::First() const {
   const auto instruments = Instruments();
-  if (instruments.isEmpty()) return;
-  const auto favourite_one = std::ranges::find(
+  if (instruments.isEmpty()) return {};
+  const auto found = std::ranges::find(
       instruments, favourite, [](const auto& each) { return each.createIdentifierString(); });
-  Put(favourite_one == instruments.end() ? instruments.getFirst() : *favourite_one, song_);
+  return found == instruments.end() ? instruments.getFirst() : *found;
 }
 
-void Session::Put(const juce::PluginDescription& plugin, project::Project& song) {
-  if (song.tracks.empty()) {
-    song.tracks = Blank().tracks;
-    song.tracks[0].id = NewId();
-  }
-  song.tracks[0].instrument = project::Describe(plugin);
+void Session::Select(int track) {
+  if (track == track_ || project::Find(song_, track) == nullptr) return;
+  track_ = track;
+  engine_.Listen(track);
+  on_change();
+}
+
+void Session::AddTrack() {
+  const auto plugin = First();
+  Edit("adding a track", [id = NewId(), plugin](auto& song) {
+    song.tracks.push_back(
+        {.name = "Track " + juce::String(song.tracks.size() + 1),
+         .instrument = plugin ? std::optional(project::Describe(*plugin)) : std::nullopt,
+         .id = id});
+  });
+}
+
+void Session::DeleteTrack() {
+  const auto* const gone = project::Find(song_, track_);
+  if (gone == nullptr) return;
+  Edit("deleting " + gone->name, [id = track_](auto& song) {
+    std::erase_if(song.tracks, [&](const auto& track) { return track.id == id; });
+  });
+}
+
+void Session::SetMetronome(bool on) {
+  if (on == timeline_.metronome) return;
+  timeline_.metronome = on;
+  engine_.SetTimeline(timeline_);
+  on_change();
 }
 
 void Session::SetInstrument(const juce::PluginDescription& plugin) {
   favourite = plugin.createIdentifierString();
-  if (choosing_ && next_.empty()) return Choose(plugin);
-  if (!next_.empty() && next_.back().choice) next_.pop_back();
-  Do({[this, plugin] { Choose(plugin); }, true});
-  choosing_ = waits_ && next_.empty();
+  if (track_ == 0) return AddTrack();
+  const int track = track_;
+  if (choosing_ == track && next_.empty()) return Choose(track, plugin);
+  if (!next_.empty() && next_.back().choice == track) next_.pop_back();
+  Do({[this, track, plugin] { Choose(track, plugin); }, track});
+  if (waits_ && next_.empty()) choosing_ = track;
 }
 
-void Session::Choose(const juce::PluginDescription& plugin) {
+void Session::Choose(int id, const juce::PluginDescription& plugin) {
   leaving_ = {};
-  const auto loaded = engine_.tracks().find(track());
+  const auto loaded = engine_.tracks().find(id);
   if (loaded != engine_.tracks().end()) {
     if (loaded->second.plugin.isDuplicateOf(plugin)) return;
-    if (instrument()->SameAs(project::Describe(plugin)))
-      return Wait({track()}, [this, plugin] {
-        engine_.Set(track(), plugin, *instrument()->settings);
+    const auto now = [this, id] { return project::Find(song_, id)->instrument; };
+    if (now()->SameAs(project::Describe(plugin)))
+      return Wait({id}, [this, id, plugin, now] {
+        engine_.Set(id, plugin, *now()->settings);
         on_change();
       });
   }
-  Change("choosing " + plugin.name, [this, plugin](auto& song) { Put(plugin, song); });
+  Change("choosing " + plugin.name, [id, plugin](auto& song) {
+    if (auto* const track = project::Find(song, id)) track->instrument = project::Describe(plugin);
+  });
 }
 
-void Session::Edit(const juce::String& what, std::function<void(project::Project&)> change) {
-  Do({[this, what, change = std::move(change)] { Change(what, change); }});
+void Session::Edit(const juce::String& what, std::function<void(project::Project&)> change,
+                   int group) {
+  Do({[this, what, change = std::move(change), group] { Change(what, change, group); }});
 }
 
 void Session::Undo() {
@@ -253,8 +301,8 @@ void Session::Do(Next next) {
   next.change();
 }
 
-void Session::Change(const juce::String& what,
-                     const std::function<void(project::Project&)>& change) {
+void Session::Change(const juce::String& what, const std::function<void(project::Project&)>& change,
+                     int group) {
   const auto made = [this, change] {
     auto next = song_;
     change(next);
@@ -264,8 +312,9 @@ void Session::Change(const juce::String& what,
     return next == song_ || checked.failed() ? std::nullopt : std::optional(next);
   };
   leaving_ = {};
-  const auto apply = [this, what](project::Project next) {
-    undo_.push_back({what, WithoutSettings(song_)});
+  const auto apply = [this, what, group](project::Project next) {
+    const bool more = group != 0 && redo_.empty() && !undo_.empty() && undo_.back().group == group;
+    if (!more) undo_.push_back({what, group, WithoutSettings(song_)});
     if (undo_.size() > kMostSteps) undo_.erase(undo_.begin());
     redo_.clear();
     Become(std::move(next));
@@ -285,7 +334,7 @@ void Session::Move(std::vector<Step>& from, std::vector<Step>& to) {
   Wait(Leaving(from.back().song), [this, &from, &to] {
     auto step = std::move(from.back());
     from.pop_back();
-    to.push_back({step.what, WithoutSettings(song_)});
+    to.push_back({step.what, step.group, WithoutSettings(song_)});
     Become(std::move(step.song));
   });
 }
@@ -308,7 +357,8 @@ void Session::Wait(const std::set<int>& tracks, std::function<void()> apply) {
   if (std::exchange(waits_, true)) return;
   Ask(
       [this] {
-        waits_ = choosing_ = false;
+        waits_ = false;
+        choosing_ = {};
         if (const auto change = std::exchange(leaving_, {})) change();
         while (!waits_ && !next_.empty()) {
           const auto next = std::move(next_.front());
@@ -331,6 +381,15 @@ void Session::Become(project::Project next) {
   }
   CarrySettings(next);
   const auto last = std::exchange(song_, std::move(next));
+  const auto came = std::ranges::find_if(
+      song_.tracks, [&](const auto& track) { return project::Find(last, track.id) == nullptr; });
+  if (came != song_.tracks.end()) {
+    track_ = came->id;
+  } else if (project::Find(song_, track_) == nullptr) {  // The one in its place, or the last.
+    const auto place = std::ranges::find(last.tracks, track_, &project::Track::id);
+    const auto at = static_cast<size_t>(place - last.tracks.begin());
+    track_ = song_.tracks.empty() ? 0 : song_.tracks[std::min(at, song_.tracks.size() - 1)].id;
+  }
   std::erase_if(gone_, [&](const auto& gone) {
     const auto has = [&](const auto& song) { return project::Find(song, gone.first) != nullptr; };
     return !has(song_) && std::ranges::none_of(undo_, has, &Step::song) &&
@@ -367,14 +426,15 @@ void Session::Tell(const project::Project& last) {
     if (!was || was->clips != track.clips || was->places != track.places || !Stays(*was, song_))
       engine_.SetNotes(track.id, project::NotesOf(track));
   }
-  const engine::Timeline timeline{song_.tempo, song_.loops ? song_.loop : std::nullopt};
+  const engine::Timeline timeline{song_.tempo, project::LoopOf(song_), song_.meters,
+                                  timeline_.metronome};
   if (std::exchange(timeline_, timeline) != timeline) engine_.SetTimeline(timeline);
-  engine_.Listen(track());
+  engine_.Listen(track_);
 }
 
 const project::Plugin* Session::instrument() const {
-  return song_.tracks.empty() || !song_.tracks[0].instrument ? nullptr
-                                                             : &*song_.tracks[0].instrument;
+  const auto* const track = project::Find(song_, track_);
+  return track == nullptr || !track->instrument ? nullptr : &*track->instrument;
 }
 
 void Session::Take(int id) {
@@ -398,27 +458,40 @@ juce::String Session::Status() const {
     if (!looked_) return "Looking for plug-ins";
     return Instruments().isEmpty() ? "No instruments are installed" : "Choose an instrument";
   }
-  const auto& name = plugin->name;
-  const auto loaded = engine_.tracks().find(track());
+  if (slow_) {
+    // Whichever of them it is.
+    const auto* const slow = asked_.size() == 1 ? project::Find(song_, *asked_.begin()) : nullptr;
+    return slow && slow->instrument ? "Waiting for " + slow->instrument->name + "'s settings"
+                                    : "Waiting for the plug-ins' settings";
+  }
+  if (const auto trouble = Trouble(track_); trouble.isNotEmpty()) return trouble;
+  if (const auto loaded = engine_.tracks().find(track_);
+      loaded == engine_.tracks().end() || loaded->second.state == State::kLoading)
+    return (looked_ ? "Loading " : "Looking for ") + plugin->name;
+  if (refusal_.isNotEmpty()) return refusal_;
+  return trouble_.isEmpty() ? juce::String()
+                            : "This song can't be kept safe until it is saved: " + trouble_;
+}
+
+juce::String Session::Trouble(int id) const {
+  const auto* const track = project::Find(song_, id);
+  if (track == nullptr || !track->instrument) return {};
+  const auto& name = track->instrument->name;
+  const auto loaded = engine_.tracks().find(id);
   if (loaded == engine_.tracks().end())
-    return looked_ ? name + " isn't installed. The song keeps its settings."
-                   : "Looking for " + name;
-  if (slow_) return "Waiting for " + name + "'s settings";
+    return looked_ ? name + " isn't installed. The song keeps its settings." : juce::String();
   switch (loaded->second.state) {
-    case State::kLoading:
-      return "Loading " + name;
     case State::kFailed:
       return name + " can't be loaded: " + loaded->second.error;
     case State::kCrashed:
       return name + " crashed, so it is off";
     case State::kHung:
       return name + " stopped answering, so it is off";
+    case State::kLoading:
     case State::kPlaying:
       break;
   }
-  if (refusal_.isNotEmpty()) return refusal_;
-  return trouble_.isEmpty() ? juce::String()
-                            : "This song can't be kept safe until it is saved: " + trouble_;
+  return {};
 }
 
 bool Session::playing() const {
@@ -431,6 +504,15 @@ bool Session::off() const {
   const auto loaded = engine_.tracks().find(track());
   return loaded != engine_.tracks().end() && loaded->second.state != State::kPlaying &&
          loaded->second.state != State::kLoading;
+}
+
+void Session::Play(const juce::MidiMessage& message) {
+  int track = track_;
+  const std::pair key{message.getChannel(), message.getNoteNumber()};
+  if (message.isNoteOn()) held_[key] = track;
+  if (message.isNoteOff())
+    if (const auto held = held_.extract(key)) track = held.mapped();
+  engine_.Play(track, message);
 }
 
 void Session::TurnOn() {

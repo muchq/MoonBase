@@ -16,6 +16,14 @@ class CommandsTest : public ::testing::Test {
     commands.keys().keyPressed({key, modifiers, 0}, &window);
     for (int i = 0; i < 5; ++i) session.engine().Tick();
   }
+  juce::String Items(const juce::String& name) {
+    juce::StringArray texts;
+    const auto menu = commands.getMenuForIndex(commands.getMenuBarNames().indexOf(name), name);
+    for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
+      if (const auto& item = each.getItem(); !item.isSeparator)
+        texts.add(item.text + (item.isEnabled ? "" : " (off)") + (item.isTicked ? " (on)" : ""));
+    return texts.joinIntoString(", ");
+  }
 
   const juce::ScopedJuceInitialiser_GUI juce_;
   const juce::File home = juce::File(::testing::TempDir()).getChildFile("home");
@@ -24,7 +32,9 @@ class CommandsTest : public ::testing::Test {
   Session session{juce::File("/nonexistent/engine"), home.getChildFile("Untitled.mqstudio")};
   Answers dialogs;
   Files files{session, dialogs};
-  Commands commands{session, files};
+  Transport transport{session};
+  Arrangement arrangement{session, transport};
+  Commands commands{session, files, transport, arrangement};
   juce::Component window;
 };
 
@@ -54,21 +64,114 @@ TEST_F(CommandsTest, TheMenuHasThemAll) {
   EXPECT_EQ(items.joinIntoString(", "), "New, Open..., Save, Save as..., Quit");
 }
 
-TEST_F(CommandsTest, UndoSaysWhatItTakesBack) {
-  const auto items = [&] {
-    juce::StringArray texts;
-    const auto menu = commands.getMenuForIndex(1, "Edit");
-    for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
-      texts.add(each.getItem().text + (each.getItem().isEnabled ? "" : " (off)"));
-    return texts.joinIntoString(", ");
+TEST_F(CommandsTest, PlaysAndRecords) {
+  EXPECT_EQ(Items("Play"),
+            "Play, Back to the start, Record, Loop, Metronome, Count in (on), Zoom in, Zoom out");
+  Press(juce::KeyPress::spaceKey, 0);
+  EXPECT_TRUE(transport.playing());
+  Press('r');
+  EXPECT_TRUE(transport.recording());
+  Press('l');
+  Press('k');
+  EXPECT_EQ(Items("Play"),
+            "Play (on), Back to the start, Record (on), Loop (on), Metronome (on), Count in (on), "
+            "Zoom in, Zoom out");
+  Press(juce::KeyPress::spaceKey, 0);
+  EXPECT_FALSE(transport.playing());
+  Press('k', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+  EXPECT_FALSE(transport.counts_in());
+  transport.GoTo(5000);
+  Press(juce::KeyPress::returnKey, 0);
+  EXPECT_EQ(transport.position(), 0);
+  Press('=');
+  EXPECT_EQ(arrangement.XOf(960) - arrangement.XOf(0), 32);
+  Press('-');
+  Press('-');
+  EXPECT_EQ(arrangement.XOf(960) - arrangement.XOf(0), 8);
+}
+
+// Which comes as more presses.
+TEST_F(CommandsTest, AKeyThatIsHeldTogglesOnce) {
+  bool down = true;
+  commands.is_down = [&](const juce::KeyPress&) { return down; };
+  const auto state = [&] { commands.keys().keyStateChanged(down, &window); };
+  const auto hold = [&](int key, int modifiers) {
+    for (int i = 0; i < 4; ++i) state(), Press(key, modifiers);
   };
+  hold(juce::KeyPress::spaceKey, 0);
+  EXPECT_TRUE(transport.playing());
+  const auto menu = commands.getMenuForIndex(3, "Play");
+  juce::PopupMenu::MenuItemIterator first(menu);
+  ASSERT_TRUE(first.next());
+  first.getItem().commandManager->invokeDirectly(first.getItem().itemID, false);
+  EXPECT_FALSE(transport.playing());  // The menu is no key.
+  transport.Play();
+  down = false, state(), down = true;
+  hold(juce::KeyPress::spaceKey, 0);
+  EXPECT_FALSE(transport.playing());
+  hold('l', juce::ModifierKeys::commandModifier);
+  EXPECT_TRUE(transport.looping());
+  hold('-', juce::ModifierKeys::commandModifier);  // This one goes on.
+  EXPECT_EQ(arrangement.XOf(3840) - arrangement.XOf(0), 8);
+}
+
+TEST_F(CommandsTest, AddsAndDeletesTracks) {
+  EXPECT_EQ(Items("Track"), "Add track, Delete track");
+  Press('t');
+  EXPECT_EQ(session.song().tracks.size(), 2u);
+  Press(juce::KeyPress::backspaceKey);
+  Press(juce::KeyPress::backspaceKey);
+  EXPECT_TRUE(session.song().tracks.empty());
+  EXPECT_EQ(Items("Track"), "Add track, Delete track (off)");
+}
+
+TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
+  arrangement.setSize(800, 200);
+  session.on_change = [this] { arrangement.Refresh(); };
+  session.Edit("a clip", [](auto& song) {
+    song.tracks[0].clips = {{.id = 2, .name = "", .length = 3840}};
+    song.tracks[0].places = {{.clip = 2, .start = 0, .length = 3840}};
+  });
+  const juce::Point<float> at(static_cast<float>(arrangement.XOf(960)), Arrangement::kRuler + 5.0f);
+  const auto now = juce::Time::getCurrentTime();
+  const juce::MouseEvent press{juce::Desktop::getInstance().getMainMouseSource(),
+                               at,
+                               {},
+                               0.0f,
+                               0.0f,
+                               0.0f,
+                               0.0f,
+                               0.0f,
+                               &arrangement,
+                               &arrangement,
+                               now,
+                               at,
+                               now,
+                               1,
+                               false};
+  arrangement.mouseDown(press);
+  EXPECT_TRUE(Items("Edit").endsWith("Duplicate clip, Delete clip"));
+  Press('d');
+  EXPECT_EQ(session.song().tracks[0].places.size(), 2u);
+  Press(juce::KeyPress::backspaceKey, 0);
+  EXPECT_EQ(session.song().tracks[0].places.size(), 1u);
+  Press('z');
+  EXPECT_EQ(session.song().tracks[0].places.size(), 2u);
+  arrangement.mouseDown(press);
+  Press(juce::KeyPress::deleteKey, 0);  // PC keyboards have both.
+  EXPECT_EQ(session.song().tracks[0].places.size(), 1u);
+  session.on_change = [] {};
+}
+
+TEST_F(CommandsTest, UndoSaysWhatItTakesBack) {
+  const auto items = [&] { return Items("Edit"); };
   const auto name = [&] { return session.song().tracks[0].name; };
-  EXPECT_EQ(items(), "Undo (off), Redo (off)");
+  EXPECT_EQ(items(), "Undo (off), Redo (off), Duplicate clip (off), Delete clip (off)");
   session.Edit("renaming", [](auto& song) { song.tracks[0].name = "Lead"; });
-  EXPECT_EQ(items(), "Undo renaming, Redo (off)");
+  EXPECT_EQ(items(), "Undo renaming, Redo (off), Duplicate clip (off), Delete clip (off)");
   Press('z');
   EXPECT_EQ(name(), "Track 1");
-  EXPECT_EQ(items(), "Undo (off), Redo renaming");
+  EXPECT_EQ(items(), "Undo (off), Redo renaming, Duplicate clip (off), Delete clip (off)");
   Press('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
   EXPECT_EQ(name(), "Lead");
 }

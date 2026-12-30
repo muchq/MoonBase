@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <limits>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -92,6 +93,21 @@ TEST(MeterMapTest, TheFirstCountsForWhatIsBeforeItAndTheLastOfTwoWins) {
             (AllBeats{{960, true}, {1920, false}, {2880, true}}));
   EXPECT_EQ(Beats(MeterMap({{960, 3, 4}}), 0, 4),
             (AllBeats{{0, true}, {960, true}, {1920, false}, {2880, false}}));
+}
+
+TEST(MeterMapTest, KnowsEachBarAndItsNumber) {
+  const MeterMap map({{0, 3, 4}, {4000, 2, 4}, {4000 + 3 * 1920, 4, 4}});
+  using Bar = std::tuple<Tick, Tick, int>;
+  const auto at = [&](Tick tick) {
+    const auto bar = map.BarAt(tick);
+    return Bar{bar.start, bar.end, bar.number};
+  };
+  EXPECT_EQ(at(-5), Bar(0, 2880, 1));
+  EXPECT_EQ(at(2879), Bar(0, 2880, 1));
+  EXPECT_EQ(at(2880), Bar(2880, 4000, 2));  // Cut short.
+  EXPECT_EQ(at(4000), Bar(4000, 5920, 3));
+  EXPECT_EQ(at(9759), Bar(7840, 9760, 5));
+  EXPECT_EQ(at(9760), Bar(9760, 13600, 6));
 }
 
 TEST(MeterMapTest, MovesOnWhateverItIsTold) {

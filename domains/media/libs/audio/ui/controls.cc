@@ -385,6 +385,13 @@ Sketch Words(const juce::String& text) {
   };
 }
 
+Sketch Showing(const juce::String& text) {
+  return [&text](juce::Graphics& g, juce::Rectangle<int> area) {
+    g.setFont(look::Type());
+    g.drawText(text, area.reduced(look::kGrid, 0), juce::Justification::centred, true);
+  };
+}
+
 Sketch Steps() {
   return [](juce::Graphics& g, juce::Rectangle<int> area) {
     juce::Path path;
@@ -439,9 +446,10 @@ Key::Key(const juce::String& id, const juce::String& title, Sketch picture,
 
 void Key::paintButton(juce::Graphics& g, bool highlighted, bool pressed) {
   const look::Theme& theme = look::ThemeOf(*this);
-  look::Place(g, parts_->Key(theme, getWidth(), getHeight(), pressed), getLocalBounds());
-  g.setColour(highlighted ? theme.ink : theme.muted);
-  picture_(g, getLocalBounds().translated(0, pressed ? 1 : 0));
+  const bool down = getToggleState() || pressed;
+  look::Place(g, parts_->Key(theme, getWidth(), getHeight(), down), getLocalBounds());
+  g.setColour(getToggleState() ? theme.blue : highlighted ? theme.ink : theme.muted);
+  picture_(g, getLocalBounds().translated(0, down ? 1 : 0));
 }
 
 void OpenMenu(juce::PopupMenu menu, Key& key) {

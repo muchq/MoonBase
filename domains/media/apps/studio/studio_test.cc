@@ -109,6 +109,19 @@ TEST_F(StudioTest, OpensReadyToPlayAndCloses) {
   EXPECT_FALSE(project::HasAutosave(kept.getChildFile("Untitled.mqstudio")));
 }
 
+TEST_F(StudioTest, AClickUnderTheTracksAddsAnother) {
+  Open();
+  EXPECT_TRUE(Until([&] {
+    screen.Click("Untitled - MuchQ Studio", 80, 277);
+    return screen.Shows("Untitled (not saved) - MuchQ Studio");
+  }));
+  project::Project song;
+  EXPECT_TRUE(Until([&] {
+    return project::OpenAutosave(kept.getChildFile("Untitled.mqstudio"), song).wasOk() &&
+           song.tracks.size() >= 2;
+  }));
+}
+
 // Whichever of these the player hits without reading.
 class WorkTest : public StudioTest, public ::testing::WithParamInterface<const char*> {};
 INSTANTIATE_TEST_SUITE_P(Keys, WorkTest, ::testing::Values("Return", "Escape"));
@@ -167,7 +180,8 @@ TEST_F(StudioTest, OffersTheLastSongsWorkUntilItIsAnswered) {
 TEST_F(StudioTest, RemembersTheChoicesOfTheLastTime) {
   const juce::String choices =
       R"(<VALUE name="output" val="Gone"/><VALUE name="buffer" val="96"/>)"
-      R"(<VALUE name="keyboards off" val="Broken"/><VALUE name="instrument" val="Unknown"/>)";
+      R"(<VALUE name="keyboards off" val="Broken"/><VALUE name="instrument" val="Unknown"/>)"
+      R"(<VALUE name="metronome" val="1"/><VALUE name="count in" val="0"/>)";
   ASSERT_TRUE(kept.getChildFile("Studio.settings")
                   .replaceWithText("<PROPERTIES>" + choices + "</PROPERTIES>"));
   Open();
@@ -176,7 +190,7 @@ TEST_F(StudioTest, RemembersTheChoicesOfTheLastTime) {
   EXPECT_EQ(Ends(), 0);
   for (const char* const each :
        {R"("output" val="Gone")", R"("buffer" val="96")", R"("keyboards off" val="Broken")",
-        R"("instrument" val="Unknown")"})
+        R"("instrument" val="Unknown")", R"("metronome" val="1")", R"("count in" val="0")"})
     EXPECT_TRUE(Settings().contains(each)) << each;
 }
 

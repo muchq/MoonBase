@@ -1,0 +1,567 @@
+#include "domains/media/apps/studio/arrangement.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+namespace studio {
+namespace {
+
+using engine::Loop;
+using engine::Note;
+using project::Place;
+
+constexpr engine::Tick kBeat = engine::kTicksPerBeat, kBar = 4 * kBeat;
+
+class ArrangementTest : public ::testing::Test {
+ protected:
+  ArrangementTest() {
+    view.setLookAndFeel(&look);
+    session.on_change = [this] { view.Refresh(); };
+    view.setSize(Arrangement::kHeads + 640, Arrangement::kRuler + 5 * Arrangement::kRow);
+    session.Edit("two tracks", [](auto& song) {
+      song.tracks.push_back({.name = "Track 2", .instrument = {}, .id = 2});
+      for (auto& track : song.tracks) {
+        track.clips = {
+            {.id = 9, .name = "Riff", .length = kBar, .notes = std::vector<Note>{{0, 9}}}};
+        track.places = {{.clip = 9, .start = kBar, .length = kBar}};
+      }
+    });
+    session.Select(1);
+  }
+  ~ArrangementTest() override {
+    session.on_change = [] {};
+  }
+
+  juce::MouseEvent Event(juce::Point<int> at, juce::Point<int> from, int modifiers = 0) {
+    const auto now = juce::Time::getCurrentTime();
+    return {juce::Desktop::getInstance().getMainMouseSource(),
+            at.toFloat(),
+            juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier | modifiers),
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            &view,
+            &view,
+            now,
+            from.toFloat(),
+            now,
+            1,
+            at != from};
+  }
+  void Press(juce::Point<int> at) { view.mouseDown(Event(at, at)); }
+  void Drag(juce::Point<int> from, juce::Point<int> to, int modifiers = 0) {
+    Press(from);
+    view.mouseDrag(Event(to, from, modifiers));
+    view.mouseUp(Event(to, from, modifiers));
+  }
+  void Click(juce::Point<int> at) {
+    Press(at);
+    view.mouseUp(Event(at, at));
+  }
+  // The middle of a track, at a tick.
+  juce::Point<int> At(size_t row, double tick) const {
+    return {view.XOf(tick), Arrangement::kRuler + static_cast<int>(row) * Arrangement::kRow +
+                                Arrangement::kRow / 2};
+  }
+  juce::Point<int> Ruler(double tick) const { return {view.XOf(tick), Arrangement::kRuler / 2}; }
+  const std::vector<Place>& Places(size_t row = 0) const {
+    return session.song().tracks[row].places;
+  }
+
+  const juce::ScopedJuceInitialiser_GUI juce_;
+  Session session{juce::File("/nonexistent/engine"),
+                  juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
+  Transport transport{session};
+  audio::look::LookAndFeel look{audio::look::kRust};
+  Arrangement view{session, transport};
+};
+
+TEST_F(ArrangementTest, EachPixelIsATick) {
+  EXPECT_EQ(view.XOf(0), Arrangement::kHeads);
+  EXPECT_EQ(view.XOf(kBeat), Arrangement::kHeads + 16);
+  EXPECT_EQ(view.TickAt(Arrangement::kHeads + 32), 2 * kBeat);
+}
+
+TEST_F(ArrangementTest, AClickChoosesATrackAndItsClip) {
+  Click({10, At(1, 0).y});
+  EXPECT_EQ(session.track(), 2);
+  EXPECT_FALSE(view.chosen());
+  Click(At(0, 1.5 * kBar));
+  EXPECT_EQ(session.track(), 1);
+  EXPECT_EQ(view.chosen(), (Arrangement::Chosen{1, {9, kBar, kBar}}));
+  Click(At(0, 3 * kBar));
+  EXPECT_FALSE(view.chosen());
+  EXPECT_EQ(session.undoes(), "two tracks");  // Neither is an edit.
+}
+
+TEST_F(ArrangementTest, UnderTheTracksIsAnother) {
+  Click({10, At(2, 0).y});
+  EXPECT_EQ(session.song().tracks.size(), 3u);
+  EXPECT_EQ(session.track(), session.song().tracks[2].id);
+  Click(At(3, kBar));  // But not where the clips would be.
+  Click({10, At(4, 0).y});
+  EXPECT_EQ(session.song().tracks.size(), 3u);
+}
+
+TEST_F(ArrangementTest, AClipMovesByBeats) {
+  Drag(At(0, 1.5 * kBar), At(0, 1.5 * kBar + 2.3 * kBeat));
+  EXPECT_EQ(Places(), (std::vector<Place>{{9, kBar + 2 * kBeat, kBar}}));
+  EXPECT_EQ(Places(1), (std::vector<Place>{{9, kBar, kBar}}));
+  EXPECT_EQ(session.undoes(), "moving a clip");
+  EXPECT_EQ(view.chosen()->place, Places()[0]);
+  Drag(At(0, 2 * kBar), At(0, -10 * kBar));
+  EXPECT_EQ(Places()[0].start, 0);
+  session.Undo();
+  EXPECT_EQ(Places()[0].start, kBar + 2 * kBeat);
+}
+
+TEST_F(ArrangementTest, OrAnywhereWithAlt) {
+  Drag(At(0, 1.5 * kBar), At(0, 1.5 * kBar + 2.25 * kBeat), juce::ModifierKeys::altModifier);
+  EXPECT_EQ(Places()[0].start, kBar + 9 * kBeat / 4);
+}
+
+TEST_F(ArrangementTest, StretchingAClipRepeatsIt) {
+  const auto edge = At(0, 2 * kBar).translated(-3, 0);
+  Drag(edge, At(0, 5 * kBar));
+  EXPECT_EQ(Places(), (std::vector<Place>{{9, kBar, 4 * kBar}}));
+  EXPECT_EQ(session.undoes(), "stretching a clip");
+  EXPECT_EQ(project::NotesOf(session.song().tracks[0]).size(), 4u);
+  Drag(At(0, 5 * kBar).translated(-3, 0), At(0, 0));
+  EXPECT_EQ(Places()[0].length, kBeat);  // The least.
+}
+
+TEST_F(ArrangementTest, PressingAClipDoesNotMoveIt) {
+  session.Edit("off the beat", [](auto& song) { song.tracks[0].places[0].start = 100; });
+  Click(At(0, kBeat));
+  EXPECT_EQ(Places()[0].start, 100);
+  EXPECT_EQ(session.undoes(), "off the beat");
+}
+
+TEST_F(ArrangementTest, AShakyClickIsNotADrag) {
+  session.Edit("off the beat", [](auto& song) { song.tracks[0].places[0].start = 100; });
+  Drag(At(0, kBeat), At(0, kBeat).translated(2, 1));
+  EXPECT_EQ(Places()[0].start, 100);
+  Drag(Ruler(2.4 * kBeat), Ruler(2.4 * kBeat).translated(3, 0));
+  EXPECT_FALSE(session.song().loop);
+  EXPECT_EQ(transport.position(), 3 * kBeat);
+}
+
+TEST_F(ArrangementTest, AStretchIsByHowFarTheMouseGoes) {
+  view.Zoom(0.5);  // 8 pixels to a beat.
+  view.mouseWheelMove(Event({}, {}), {10.0f, 0.0f, false, true, false});
+  const auto edge = At(0, 2 * kBar).translated(-3, 0);
+  Drag(edge, edge.translated(-4, 0));  // Which is half of one, and not where the mouse is.
+  EXPECT_EQ(Places()[0].length, kBar);
+  Drag(edge, edge.translated(8, 0));
+  EXPECT_EQ(Places()[0].length, kBar + kBeat);
+}
+
+TEST_F(ArrangementTest, AShortClipStillMovesWhenFarAway) {
+  view.Zoom(0.125);  // 8 pixels to a bar.
+  view.mouseWheelMove(Event({}, {}), {10.0f, 0.0f, false, true, false});
+  const auto middle = At(0, 1.5 * kBar);
+  Drag(middle, middle.translated(8, 0));
+  EXPECT_EQ(Places(), (std::vector<Place>{{9, 2 * kBar, kBar}}));
+  Drag(At(0, 3 * kBar).translated(-1, 0), At(0, 4 * kBar).translated(-1, 0));
+  EXPECT_EQ(Places(), (std::vector<Place>{{9, 2 * kBar, 2 * kBar}}));
+}
+
+TEST_F(ArrangementTest, ADragFromTheCornerDoesNothing) {
+  Click(At(0, 1.5 * kBar));
+  Drag({10, Arrangement::kRuler / 2}, {Arrangement::kHeads + 200, Arrangement::kRuler / 2});
+  EXPECT_EQ(Places(), (std::vector<Place>{{9, kBar, kBar}}));
+  EXPECT_FALSE(session.song().loop);
+}
+
+TEST_F(ArrangementTest, ScrollingDuringADragKeepsWhereItBegan) {
+  const juce::MouseWheelDetails along{-0.25f, 0.0f, false, true, false};  // 4 beats of 16 pixels.
+  const auto drag = [&](juce::Point<int> from) {
+    Press(from);
+    const auto to = from.translated(64, 0);
+    view.mouseDrag(Event(to, from));
+    view.mouseWheelMove(Event(to, from), along);
+    view.mouseDrag(Event(to, from));
+    view.mouseUp(Event(to, from));
+  };
+  const auto from = Ruler(kBar);
+  drag(from);
+  EXPECT_EQ(session.song().loop, (Loop{kBar, 3 * kBar}));
+  view.mouseWheelMove(Event({}, {}), {10.0f, 0.0f, false, true, false});
+  drag(At(0, 1.5 * kBar));
+  EXPECT_EQ(Places(), (std::vector<Place>{{9, 3 * kBar, kBar}}));
+}
+
+TEST_F(ArrangementTest, TheTopOneOfTwoIsTheOneToClick) {
+  session.Edit("one over it", [](auto& song) {
+    song.tracks[0].places.push_back({.clip = 9, .start = kBar + kBeat, .length = kBar});
+  });
+  Click(At(0, 1.5 * kBar));
+  EXPECT_EQ(view.chosen()->place.start, kBar + kBeat);
+}
+
+TEST_F(ArrangementTest, DeletesAClipAndWhatOnlyItPlayed) {
+  view.DeleteClip();  // None is chosen.
+  EXPECT_EQ(session.undoes(), "two tracks");
+  Click(At(0, 1.5 * kBar));
+  view.DuplicateClip();
+  EXPECT_EQ(Places(), (std::vector<Place>{{9, kBar, kBar}, {9, 2 * kBar, kBar}}));
+  EXPECT_EQ(view.chosen()->place.start, 2 * kBar);
+  EXPECT_EQ(session.undoes(), "duplicating a clip");
+  view.DeleteClip();
+  EXPECT_EQ(Places(), (std::vector<Place>{{9, kBar, kBar}}));
+  EXPECT_FALSE(view.chosen());
+  EXPECT_EQ(session.song().tracks[0].clips.size(), 1u);
+  EXPECT_EQ(session.undoes(), "deleting a clip");
+  Click(At(0, 1.5 * kBar));
+  view.DeleteClip();
+  EXPECT_TRUE(Places().empty());
+  EXPECT_TRUE(session.song().tracks[0].clips.empty());
+}
+
+TEST_F(ArrangementTest, ForgetsAClipThatHasGone) {
+  Click(At(0, 1.5 * kBar));
+  session.Edit("clearing", [](auto& song) { song.tracks[0].places.clear(); });
+  EXPECT_FALSE(view.chosen());
+  session.Undo();
+  Press(At(0, 1.5 * kBar));  // As it is dragged, too.
+  session.Undo();
+  view.mouseDrag(Event(At(0, 3 * kBar), At(0, 1.5 * kBar)));
+  view.mouseUp(Event(At(0, 3 * kBar), At(0, 1.5 * kBar)));
+  EXPECT_EQ(session.undoes(), "");
+}
+
+TEST_F(ArrangementTest, AClickOnTheRulerGoesThere) {
+  Click(Ruler(2 * kBar + 0.4 * kBeat));
+  EXPECT_EQ(transport.position(), 2 * kBar);
+  EXPECT_FALSE(session.song().loop);
+  Click(Ruler(0.6 * kBeat));  // To the nearest beat.
+  EXPECT_EQ(transport.position(), kBeat);
+}
+
+TEST_F(ArrangementTest, ADragAlongTheRulerIsTheLoop) {
+  session.Edit("no loop", [](auto& song) { song.loops = false; });
+  Drag(Ruler(4 * kBar), Ruler(2 * kBar + 0.2 * kBeat));  // Either way.
+  EXPECT_EQ(session.song().loop, (Loop{2 * kBar, 4 * kBar}));
+  EXPECT_TRUE(transport.looping());
+  EXPECT_EQ(session.undoes(), "looping");
+  EXPECT_EQ(transport.position(), 0);
+  Drag(Ruler(kBar), Ruler(kBar + 0.3 * kBeat));  // Which is no beat long.
+  EXPECT_EQ(session.song().loop, (Loop{2 * kBar, 4 * kBar}));
+  EXPECT_EQ(transport.position(), kBar);
+}
+
+TEST_F(ArrangementTest, SnapsToTheBeatsOfTheTimeSignature) {
+  session.Edit("6/8", [](auto& song) { song.meters = {{0, 6, 8}}; });
+  Click(Ruler(1.6 * kBeat));
+  EXPECT_EQ(transport.position(), 1.5 * kBeat);
+}
+
+TEST_F(ArrangementTest, ZoomsAroundTheMiddleAndNoFurtherThanItCanShow) {
+  const int middle = Arrangement::kHeads + 320;
+  view.Zoom(2);
+  EXPECT_EQ(view.TickAt(middle), 20 * kBeat);
+  EXPECT_EQ(view.XOf(21 * kBeat) - view.XOf(20 * kBeat), 32);
+  for (int i = 0; i < 20; ++i) view.Zoom(2);
+  EXPECT_EQ(view.XOf(21 * kBeat) - view.XOf(20 * kBeat), Arrangement::kNearest);
+  for (int i = 0; i < 20; ++i) view.Zoom(0.5);
+  EXPECT_EQ(view.XOf(0), Arrangement::kHeads);  // Nothing is before the start.
+  EXPECT_EQ(view.XOf(kBeat) - view.XOf(0), Arrangement::kFarthest);
+}
+
+TEST_F(ArrangementTest, FollowsTheSongAsItPlays) {
+  transport.GoTo(100 * kBar + kBeat);
+  view.Tick();
+  EXPECT_EQ(view.TickAt(Arrangement::kHeads), 0);
+  transport.Play();
+  view.Tick();
+  EXPECT_EQ(view.TickAt(Arrangement::kHeads), 100 * kBar);
+  transport.GoTo(0);
+  view.Tick();
+  EXPECT_EQ(view.TickAt(Arrangement::kHeads), 0);
+}
+
+TEST_F(ArrangementTest, ButNotWhileThePlayerLooksElsewhere) {
+  const auto left = [&] { return view.TickAt(Arrangement::kHeads); };
+  const auto look = [&](float by) {
+    view.mouseWheelMove(Event({}, {}), {by, 0.0f, false, true, false});
+    view.Tick();
+  };
+  transport.Play();
+  look(-10);
+  EXPECT_GT(left(), 10 * kBar);
+  look(10);  // Back to it, and it is followed again.
+  EXPECT_EQ(left(), 0);
+  transport.GoTo(100 * kBar);
+  view.Tick();
+  EXPECT_EQ(left(), 100 * kBar);
+  look(-10);
+  const double there = left();
+  transport.Stop();
+  view.Tick();
+  EXPECT_EQ(left(), there);
+  transport.Play();
+  view.Tick();
+  EXPECT_EQ(left(), 100 * kBar);
+}
+
+TEST_F(ArrangementTest, ZoomingInElsewhereIsLookingElsewhere) {
+  transport.Play();
+  const int right = Arrangement::kHeads + 600;
+  const double there = view.TickAt(right);
+  view.mouseWheelMove(Event({right, 50}, {right, 50}, juce::ModifierKeys::commandModifier),
+                      {0.0f, 2.0f, false, true, false});
+  view.Tick();
+  EXPECT_NEAR(view.TickAt(right), there, 1);
+  view.Zoom(0.25);
+  view.Tick();
+  view.mouseMagnify(Event({right, 50}, {right, 50}), 4.0f);
+  const double left = view.TickAt(Arrangement::kHeads);
+  EXPECT_GT(left, 0);
+  view.Tick();
+  EXPECT_EQ(view.TickAt(Arrangement::kHeads), left);
+}
+
+TEST_F(ArrangementTest, FollowsTheSongThroughABarThatDoesNotFit) {
+  session.Edit("12/4", [](auto& song) { song.meters = {{0, 12, 4}}; });
+  for (int i = 0; i < 3; ++i) view.Zoom(2);
+  transport.GoTo(11 * kBeat);
+  transport.Play();
+  view.Tick();
+  EXPECT_GE(view.XOf(11 * kBeat), Arrangement::kHeads);
+  EXPECT_LT(view.XOf(11 * kBeat), view.getWidth());
+}
+
+TEST_F(ArrangementTest, TheWheelScrollsAlongAndDown) {
+  const juce::MouseWheelDetails along{-0.25f, 0.0f, false, true, false};
+  const juce::MouseWheelDetails down{0.0f, -10.0f, false, true, false};
+  view.mouseWheelMove(Event({}, {}), along);
+  EXPECT_GT(view.TickAt(Arrangement::kHeads), 0);
+  view.mouseWheelMove(Event({}, {}), down);  // As there is room for all of the tracks.
+  Click({10, At(1, 0).y});
+  EXPECT_EQ(session.track(), 2);
+  for (int i = 0; i < 6; ++i) session.AddTrack();
+  view.mouseWheelMove(Event({}, {}), down);  // 8 tracks and the place for another, 5 at a time.
+  Click({10, At(3, 0).y});
+  EXPECT_EQ(session.track(), session.song().tracks[7].id);
+}
+
+TEST_F(ArrangementTest, ATrackThatComesOrIsChosenIsInSight) {
+  for (int i = 0; i < 6; ++i) session.AddTrack();
+  Click({10, At(4, 0).y});  // The last one that shows.
+  EXPECT_EQ(session.track(), session.song().tracks[7].id);
+  session.Select(2);
+  Click({10, At(0, 0).y});
+  EXPECT_EQ(session.track(), 2);
+}
+
+TEST_F(ArrangementTest, HidesANoteThatBeganBeforeItsPlaceAsItIsNotHeard) {
+  const auto shot = [&](const std::vector<Note>& notes) {
+    session.Edit("notes", [&](auto& song) {
+      song.tracks[0].clips[0].notes = notes;
+      song.tracks[0].places[0].offset = kBeat;
+    });
+    return view.createComponentSnapshot(view.getLocalBounds());
+  };
+  const auto same = [](const juce::Image& a, const juce::Image& b) {
+    for (int y = 0; y < a.getHeight(); ++y)
+      for (int x = 0; x < a.getWidth(); ++x)
+        if (a.getPixelAt(x, y) != b.getPixelAt(x, y)) return false;
+    return true;
+  };
+  // It ends before the clip comes round again.
+  session.Edit("shorter", [](auto& song) { song.tracks[0].places[0].length = 3 * kBeat; });
+  const Note heard{2 * kBeat, 9};
+  EXPECT_TRUE(same(shot({heard}), shot({heard, {0, 2 * kBeat - 1}})));
+  EXPECT_FALSE(same(shot({heard}), shot({heard, {kBeat, 2 * kBeat - 1}})));
+}
+
+TEST_F(ArrangementTest, ShowsNotesWhereTheyAre) {
+  const auto differs = [&](const juce::Image& a, const juce::Image& b) {
+    juce::Rectangle<int> area;
+    for (int y = 0; y < a.getHeight(); ++y)
+      for (int x = 0; x < a.getWidth(); ++x)
+        if (a.getPixelAt(x, y) != b.getPixelAt(x, y)) area = area.getUnion({x, y, 1, 1});
+    return area;
+  };
+  const auto shot = [&] { return view.createComponentSnapshot(view.getLocalBounds()); };
+  const auto before = shot();
+  session.Edit("a note", [](auto& song) {
+    song.tracks[1].clips[0].notes = std::vector<Note>{{0, 9}, {2 * kBeat, kBeat}};
+  });
+  const auto changed = differs(before, shot());
+  EXPECT_FALSE(changed.isEmpty());
+  EXPECT_GE(changed.getX(), At(1, kBar).x);
+  EXPECT_LE(changed.getRight(), At(1, 2 * kBar).x);
+  EXPECT_GE(changed.getY(), At(1, 0).y - Arrangement::kRow / 2);
+  EXPECT_LE(changed.getBottom(), At(1, 0).y + Arrangement::kRow / 2);
+}
+
+juce::Image Shot(juce::Component& of) { return of.createComponentSnapshot(of.getLocalBounds()); }
+
+// Where they differ, between these columns.
+juce::Rectangle<int> Changed(const juce::Image& a, const juce::Image& b, int from = 0,
+                             int to = 1 << 20) {
+  juce::Rectangle<int> area;
+  for (int y = 0; y < a.getHeight(); ++y)
+    for (int x = from; x < std::min(to, a.getWidth()); ++x)
+      if (a.getPixelAt(x, y) != b.getPixelAt(x, y)) area = area.getUnion({x, y, 1, 1});
+  return area;
+}
+
+TEST_F(ArrangementTest, AClickOnAHeadChoosesNoClipThatIsUnderIt) {
+  view.mouseWheelMove(Event({}, {}), {-0.375f, 0.0f, false, true, false});
+  ASSERT_LT(view.XOf(kBar), Arrangement::kHeads - 10);
+  Click({Arrangement::kHeads - 10, At(0, 0).y});
+  EXPECT_FALSE(view.chosen());
+}
+
+TEST_F(ArrangementTest, AHandThatShakesDoesNotMoveAClip) {
+  session.Edit("off the beat", [](auto& song) { song.tracks[0].places[0].start = 100; });
+  const auto at = At(0, kBeat);
+  Press(at);
+  view.mouseDrag(Event(at, at));  // Too little to count as one.
+  view.mouseUp(Event(at, at));
+  EXPECT_EQ(Places()[0].start, 100);
+  EXPECT_EQ(session.undoes(), "off the beat");
+}
+
+TEST_F(ArrangementTest, AnEditDoesNotScrollBackToTheTrack) {
+  for (int i = 0; i < 6; ++i) session.AddTrack();
+  session.Select(1);
+  view.mouseWheelMove(Event({}, {}), {0.0f, -10.0f, false, true, false});
+  session.Edit("renaming", [](auto& song) { song.tracks[0].name = "Lead"; });
+  Click({10, At(3, 0).y});
+  EXPECT_EQ(session.track(), session.song().tracks[7].id);
+}
+
+TEST_F(ArrangementTest, StaysWhileAClipOrTheLoopIsDragged) {
+  transport.Play();
+  for (const auto& [from, to] : {std::pair(At(0, 1.5 * kBar), At(0, 3 * kBar)),
+                                 std::pair(Ruler(1.5 * kBar), Ruler(3 * kBar))}) {
+    transport.GoTo(0);
+    view.Tick();
+    Press(from);
+    view.mouseDrag(Event(to, from));
+    transport.GoTo(100 * kBar);
+    view.Tick();
+    EXPECT_EQ(view.TickAt(Arrangement::kHeads), 0);
+    view.mouseUp(Event(to, from));
+    view.Tick();
+    EXPECT_EQ(view.TickAt(Arrangement::kHeads), 100 * kBar);
+  }
+}
+
+TEST_F(ArrangementTest, ShowsAClipAndALoopWhereTheyWouldBeAsTheyAreDragged) {
+  for (const auto& [from, to] : {std::pair(At(0, 1.5 * kBar), At(0, 3.5 * kBar)),
+                                 std::pair(At(0, 4 * kBar).translated(-3, 0), At(0, 6 * kBar)),
+                                 std::pair(Ruler(kBar), Ruler(3 * kBar))}) {
+    Press(from);
+    const auto before = Shot(view);
+    view.mouseDrag(Event(to, from));
+    const auto during = Shot(view);
+    view.mouseUp(Event(to, from));
+    EXPECT_FALSE(Changed(before, during).isEmpty());
+    EXPECT_TRUE(Changed(during, Shot(view)).isEmpty());
+  }
+}
+
+TEST_F(ArrangementTest, ShowsTheNotesOfEachRepeatAndHigherOnesHigher) {
+  const auto shot = [&](const std::vector<Note>& notes) {
+    session.Edit("notes", [&](auto& song) {
+      song.tracks[0].clips[0].notes = notes;
+      song.tracks[0].places[0].length = 3 * kBar;
+    });
+    return Shot(view);
+  };
+  const auto none = shot({});
+  const auto some = shot({{0, kBeat, 60}, {2 * kBeat, kBeat, 71}});
+  for (const int bar : {1, 2, 3}) {
+    const int start = view.XOf(bar * kBar), half = view.XOf(bar * kBar + 2 * kBeat);
+    const auto low = Changed(none, some, start, half);
+    const auto high = Changed(none, some, half, view.XOf((bar + 1) * kBar));
+    ASSERT_FALSE(low.isEmpty()) << bar;
+    ASSERT_FALSE(high.isEmpty()) << bar;
+    EXPECT_LT(high.getBottom(), low.getY()) << bar;
+  }
+}
+
+TEST_F(ArrangementTest, ZoomsAroundThePointer) {
+  const auto at = At(0, 10 * kBeat);
+  view.mouseWheelMove(Event(at, at, juce::ModifierKeys::commandModifier),
+                      {0.0f, 1.0f, false, true, false});
+  EXPECT_EQ(view.TickAt(at.x), 10 * kBeat);
+  EXPECT_EQ(view.XOf(kBeat) - view.XOf(0), 32);
+  view.mouseMagnify(Event(at, at), 2);
+  EXPECT_EQ(view.TickAt(at.x), 10 * kBeat);
+  EXPECT_EQ(view.XOf(kBeat) - view.XOf(0), 64);
+}
+
+TEST_F(ArrangementTest, TheWheelScrollsAlongWithShift) {
+  view.mouseWheelMove(Event({}, {}, juce::ModifierKeys::shiftModifier),
+                      {0.0f, -0.25f, false, true, false});
+  EXPECT_EQ(view.TickAt(Arrangement::kHeads), kBar);
+}
+
+TEST_F(ArrangementTest, SnapsNoFurtherThanTheNextTimeSignature) {
+  session.Edit("cut short", [](auto& song) { song.meters = {{0, 3, 4}, {19 * kBeat / 4, 4, 4}}; });
+  Click(Ruler(4.7 * kBeat));
+  EXPECT_EQ(transport.position(), 4.75 * kBeat);
+}
+
+TEST_F(ArrangementTest, ThePointerSaysWhereAClipStretches) {
+  const auto cursor = [&](juce::Point<int> at) {
+    view.mouseMove(Event(at, at));
+    return view.getMouseCursor();
+  };
+  EXPECT_TRUE(cursor(At(0, 2 * kBar).translated(-3, 0)) ==
+              juce::MouseCursor::LeftRightResizeCursor);
+  EXPECT_TRUE(cursor(At(0, 1.5 * kBar)) == juce::MouseCursor::NormalCursor);
+}
+
+TEST_F(ArrangementTest, TheLineIsWhereTheSongIsAndRedAsItRecords) {
+  transport.on_change = [this] { view.Refresh(); };
+  auto& line = *view.getChildComponent(1);
+  transport.GoTo(2 * kBar);
+  view.Tick();
+  EXPECT_TRUE(line.isVisible());
+  EXPECT_EQ(line.getX(), view.XOf(2 * kBar));
+  const auto before = Shot(line);
+  transport.Record();
+  EXPECT_FALSE(Changed(before, Shot(line)).isEmpty());
+  transport.Stop();
+  EXPECT_TRUE(Changed(before, Shot(line)).isEmpty());
+  view.mouseWheelMove(Event({}, {}), {-10.0f, 0.0f, false, true, false});
+  view.Tick();
+  EXPECT_FALSE(line.isVisible());  // Not over the heads.
+}
+
+TEST_F(ArrangementTest, AClickOnTheRulerLeavesTheTrack) {
+  session.Select(2);
+  Click(Ruler(kBar));
+  EXPECT_EQ(session.track(), 2);
+}
+
+TEST_F(ArrangementTest, NothingMovesBeforeTheStartWithAltEither) {
+  Drag(At(0, 1.5 * kBar), At(0, 0), juce::ModifierKeys::altModifier);
+  EXPECT_EQ(Places()[0].start, 0);
+}
+
+TEST_F(ArrangementTest, TheGridHasTheBeatsOfTheTimeSignature) {
+  const auto lined = [&](double tick) {
+    const auto shot = Shot(view);
+    const auto at = At(4, tick);
+    return shot.getPixelAt(at.x, at.y) != shot.getPixelAt(at.x + 3, at.y);
+  };
+  EXPECT_TRUE(lined(kBeat));
+  EXPECT_FALSE(lined(kBeat / 2));
+  session.Edit("6/8", [](auto& song) { song.meters = {{0, 6, 8}}; });
+  EXPECT_TRUE(lined(kBeat / 2));
+}
+
+}  // namespace
+}  // namespace studio

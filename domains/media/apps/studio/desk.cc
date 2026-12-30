@@ -15,19 +15,11 @@ constexpr int kFramesPerSecond = 30;
 constexpr float kQuietest = -60.0f;  // Decibels, at the foot of the meter.
 constexpr float kFall = 0.03f;       // Of the meter, in a frame.
 
-// `text` may change later.
-audio::Sketch Showing(const juce::String& text) {
-  return [&text](juce::Graphics& g, juce::Rectangle<int> area) {
-    g.setFont(look::Type());
-    g.drawText(text, area.reduced(kGrid, 0), juce::Justification::centred, true);
-  };
-}
-
 }  // namespace
 
-Desk::Desk(Session& session)
+Desk::Desk(Session& session, Transport& transport)
     : session_(session),
-      choose_("instrument", "Instrument", Showing(instrument_),
+      choose_("instrument", "Instrument", audio::Showing(instrument_),
               [this] {
                 Instruments().showMenuAsync(
                     juce::PopupMenu::Options().withTargetComponent(choose_).withMinimumWidth(
@@ -36,17 +28,19 @@ Desk::Desk(Session& session)
       edit_("editor", "Open editor", audio::Words("Open editor"),
             [this] { session_.ShowEditor(); }),
       turn_on_("turn on", "Turn on", audio::Words("Turn on"), [this] { session_.TurnOn(); }),
+      bar_(session, transport),
+      arrangement_(session, transport),
       keys_(held_, backdrop_, [this] {
         SoundMenu(session_.engine())
             .showMenuAsync(juce::PopupMenu::Options().withTargetComponent(
                 keys_.findChildWithID("app settings")));
       }) {
   setLookAndFeel(&look_);
-  for (juce::Component* const each :
-       std::initializer_list<juce::Component*>{&choose_, &edit_, &turn_on_, &keys_})
+  for (juce::Component* const each : std::initializer_list<juce::Component*>{
+           &choose_, &edit_, &turn_on_, &bar_, &arrangement_, &keys_})
     addAndMakeVisible(*each);
   held_.addListener(this);
-  setSize(kWidth, kTop + audio::Keys::kHeight);
+  setSize(kWidth, kTop + kSong + audio::Keys::kHeight);
   Refresh();
   startTimerHz(kFramesPerSecond);
 }
@@ -66,7 +60,11 @@ void Desk::Refresh() {
   }
   edit_.setEnabled(session_.playing());
   turn_on_.setVisible(session_.off());
-  repaint();
+  bar_.Refresh();
+  arrangement_.Refresh();
+  // Not all of it, as each note that is recorded comes here.
+  choose_.repaint();
+  repaint(words_);
 }
 
 juce::PopupMenu Desk::Instruments() {
@@ -74,9 +72,7 @@ juce::PopupMenu Desk::Instruments() {
 
   const auto* const now = session_.instrument();
   for (const auto& plugin : session_.Instruments()) {
-    const auto described = project::Describe(plugin);
-    const bool chosen = now && now->format == described.format && now->name == described.name &&
-                        now->manufacturer == described.manufacturer && now->id == described.id;
+    const bool chosen = now && now->SameAs(project::Describe(plugin));
     menu.addItem(plugin.name, true, chosen, [this, plugin] { session_.SetInstrument(plugin); });
   }
   if (menu.getNumItems() == 0) menu.addItem("No instruments are installed", false, false, nullptr);
@@ -85,6 +81,8 @@ juce::PopupMenu Desk::Instruments() {
 
 void Desk::Tick() {
   if (juce::Component::getCurrentlyModalComponent() != nullptr) keys_.LetGo();
+  bar_.Tick();
+  arrangement_.Tick();
   const float decibels = juce::Decibels::gainToDecibels(session_.engine().TakePeak(), kQuietest);
   const float level =
       std::max(std::clamp(1.0f - decibels / kQuietest, 0.0f, 1.0f), std::max(0.0f, level_ - kFall));
@@ -102,7 +100,8 @@ void Desk::handleNoteOff(juce::MidiKeyboardState*, int channel, int note, float 
 
 void Desk::paint(juce::Graphics& g) {
   const auto& theme = backdrop_.theme();
-  look::Place(g, backdrop_.PageFor({getLocalBounds(), {}, {card_}, {}}).panel, getLocalBounds());
+  look::Place(g, backdrop_.PageFor({getLocalBounds(), {}, {card_, song_}, {}}).panel,
+              getLocalBounds());
   g.setFont(look::Type());
   audio::DrawText(g, theme, status_, theme.ink, words_, juce::Justification::centredLeft);
   g.setColour(theme.track);
@@ -115,6 +114,11 @@ void Desk::paint(juce::Graphics& g) {
 void Desk::resized() {
   auto area = getLocalBounds();
   keys_.setBounds(area.removeFromBottom(audio::Keys::kHeight));
+  song_ = area.removeFromBottom(kSong).reduced(2 * kGrid, kGrid);
+  auto song = song_.reduced(2 * kGrid, kGrid);
+  bar_.setBounds(song.removeFromTop(kKeyHeight));
+  song.removeFromTop(kGrid);
+  arrangement_.setBounds(song);
   card_ = area.reduced(2 * kGrid).withTrimmedBottom(-kGrid);
   auto inside = card_.reduced(2 * kGrid, kGrid);
   meter_ = inside.removeFromBottom(kGrid);

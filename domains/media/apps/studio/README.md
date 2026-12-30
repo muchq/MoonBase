@@ -1,6 +1,6 @@
 # MuchQ Studio
 
-A synth, ready to play, in a song that is never lost. What it becomes is in
+Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md). It has no release yet.
 
 ```bash
@@ -10,7 +10,10 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`session`**: the song, undo, and the [engine](../../libs/engine) that plays it. `Edit` is the way
   to change a song.
 - **`files`**: the File menu, and what it asks before it lets go of work.
-- **`desk`**: what the window shows.
+- **`transport`**: plays the song, and records onto it with **`take`**, which makes clips of what is
+  played.
+- **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, and the row of
+  keys above them is **`bar`**.
 - **`main`**: the app, which starts itself again as the engine and as the scanner.
 
 It keeps its settings, and a song that was never saved, in `~/.config/MuchQ/Studio` on Linux and in
