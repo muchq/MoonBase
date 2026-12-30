@@ -53,6 +53,7 @@ class Processor final : public audio::Instrument {
   void NoteOff(int note) override { synth_.NoteOff(note); }
   void ReleaseAll() override { synth_.ReleaseAll(); }
   void Bend(float semitones) override { synth_.Bend(semitones); }
+  void Wheel(float amount) override { synth_.Wheel(amount); }
 
   void MoveMoons() {
     moons_.phase.store(synth_.lfo_phase(), std::memory_order_relaxed);

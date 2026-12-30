@@ -26,6 +26,14 @@ std::vector<Chances::Way> WaysOf(const std::vector<juce::String>& never) {
   return ways;
 }
 
+// The same depths, for sources that chance leaves alone: what the player's hands do.
+template <const auto& kSources, const auto& kRoutes>
+std::vector<const char*> Keeping(std::vector<const char*> kept) {
+  for (const auto& source : kSources)
+    for (const auto& route : kRoutes) kept.push_back(route.ids[source.index]);
+  return kept;
+}
+
 // Mostly smooth.
 Chances::Pick ShapeOf(const char* id);
 // Mostly free, or else a length to dance to.

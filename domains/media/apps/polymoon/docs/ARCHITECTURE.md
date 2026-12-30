@@ -10,6 +10,7 @@ flowchart TB
   subgraph synth["Synth, every sample"]
     controls["Controls<br/>smoothed knobs and depths"]
     lfo["LFO"]
+    wheel["Mod Wheel"]
     subgraph voice["Voice, for each of up to 8 notes"]
       pitch["Pitch<br/>note, glide, bend, Tune"]
       pitch --> first["Osc 1 × level<br/>up to 7 copies"] --> filter1["Filter"]
@@ -20,9 +21,10 @@ flowchart TB
       drive --> pan["Place each<br/>Spread, Stereo"]
       pan --> loudness["× Envelope 1<br/>× Level × velocity"]
       envelopes["Envelopes 1 and 2"]
+      velocity["Velocity"]
       routes["Routes<br/>level × depth, added up"]
       envelopes --> loudness
-      envelopes --> routes
+      envelopes & velocity --> routes
       routes -.->|Tune| pitch
       routes -.->|"Osc 1 Level, Pulse Width"| first
       routes -.->|"Osc 2 Level, Interval, Pulse Width"| second
@@ -34,7 +36,7 @@ flowchart TB
     loudness --> mix(("+")) --> limit["Soft limit"]
   end
   controls --> voice
-  lfo --> routes
+  lfo & wheel --> routes
   limit --> out["Left and right"]
 ```
 
@@ -45,7 +47,8 @@ It is all in [`synth.cc`](../synth.cc). [`synth.h`](../synth.h) splits it in thr
   free one, then the one released longest ago, then the one held longest.
 - **`Controls`** smooths each knob and depth once a sample for all the voices, instead of eight
   times.
-- **`Voice`** is one note. It adds what its own envelopes and the shared LFO do to each control:
+- **`Voice`** is one note. It adds what its own envelopes and velocity do to each control, and
+  what the LFO and wheel they all share do:
   `moved` in the code.
 
 What to know before changing it:

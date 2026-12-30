@@ -23,9 +23,12 @@ constexpr int kRate = 48000;
 constexpr int kLength = kRate * 6 / 5;
 constexpr int kEvery = 61;  // Keeps the recording small. A change lasts longer than this.
 
-// A phrase with a slide, a bend and a tail. `halfway` happens as it plays.
-std::vector<float> Play(juce::AudioProcessor& plugin, const std::function<void()>& halfway) {
+// A phrase with a slide, a bend and a tail, and maybe a turn of the mod wheel. `halfway`
+// happens as it plays.
+std::vector<float> Play(juce::AudioProcessor& plugin, bool wheel,
+                        const std::function<void()>& halfway) {
   juce::MidiBuffer midi;
+  if (wheel) midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 64), kRate / 10);
   midi.addEvent(juce::MidiMessage::noteOn(1, 45, juce::uint8{100}), 0);
   midi.addEvent(juce::MidiMessage::noteOn(1, 57, juce::uint8{127}), kRate * 3 / 10);
   midi.addEvent(juce::MidiMessage::noteOff(1, 57), kRate / 2);
@@ -71,7 +74,7 @@ TEST(SoundsTest, EverySoundIsAsRecorded) {
     juce::MemoryBlock session;
     juce::AudioProcessor::copyXmlToBinary(*presets.Session(), session);
     plugin->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
-    const auto out = Play(*plugin, [&] {
+    const auto out = Play(*plugin, reroute, [&] {
       if (!reroute) return;
       for (auto* parameter : plugin->getParameters())
         if (parameter->getName(64).contains(" to ")) parameter->setValueNotifyingHost(0.4f);

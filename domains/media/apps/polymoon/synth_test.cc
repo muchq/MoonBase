@@ -282,6 +282,17 @@ TEST_F(RetriggerTest, ANoteThatTakesOverAVoiceStartsAsIfFromSilenceAtAnyRate) {
   }
 }
 
+TEST_F(RetriggerTest, AnAccentIsTheSameAfterAnyStrike) {
+  patch.by_velocity.cutoff_octaves = 3.0f;
+  patch.by_wheel.resonance = 0.5f;
+  synth.Wheel(0.6f);
+  const auto first = Strike();
+  synth.NoteOn(45, 0.2f, true);
+  Render(patch, 0.0637f);
+  const auto again = Strike();
+  for (size_t i = kGone; i < first.size(); ++i) ASSERT_EQ(again[i], first[i]) << i;
+}
+
 TEST_F(RetriggerTest, CuttingANoteShortDoesNotClick) {
   patch = plain;  // Dull, so that a click would stand out.
   patch.loudness.attack_s = 0.01f;
@@ -853,6 +864,7 @@ TEST_F(SynthTest, EveryControlCanBeRouted) {
     synth.Prepare(kRate);
     synth.NoteOn(60, 1.0f);
     synth.NoteOn(67, 1.0f);  // Spread leaves a single note alone.
+    synth.Wheel(1.0f);
     return Render(patch, 0.3f);
   };
   const auto before = play(still);
@@ -864,6 +876,30 @@ TEST_F(SynthTest, EveryControlCanBeRouted) {
       EXPECT_NE(play(patch), before) << source.name << " to " << route.name;
     }
   }
+}
+
+TEST_F(SynthTest, VelocityMovesEachNoteByItself) {
+  Patch patch = plain;
+  patch.velocity = 0.0f;
+  patch.by_velocity.tune_semitones = 12.0f;
+  synth.NoteOn(48, 1.0f);
+  synth.NoteOn(55, 0.5f);
+  for (float note : {60.0f, 61.0f}) EXPECT_GT(Loudness(patch, note), kAudible) << note;
+  for (float note : {48.0f, 54.0f, 55.0f, 67.0f}) EXPECT_LT(Loudness(patch, note), kGone) << note;
+}
+
+TEST_F(SynthTest, TheWheelMovesEveryNoteThatPlays) {
+  Patch patch = plain;
+  patch.by_wheel.tune_semitones = 12.0f;
+  for (int note : {48, 55}) synth.NoteOn(note, 1.0f);
+  for (float note : {48.0f, 55.0f}) EXPECT_GT(Loudness(patch, note), kAudible) << note;
+  synth.Wheel(0.5f);
+  Render(patch, 0.1f);
+  for (float note : {54.0f, 61.0f}) EXPECT_GT(Loudness(patch, note), kAudible) << note;
+  EXPECT_LT(Loudness(patch, 48.0f), kGone);
+  synth.Silence();  // Nobody moved the wheel.
+  synth.NoteOn(48, 1.0f);
+  EXPECT_GT(Loudness(patch, 54.0f), kAudible);
 }
 
 TEST_F(SynthTest, EveryNoteGoesThroughTheChosenFilter) {
@@ -988,6 +1024,23 @@ TEST_F(SynthTest, MovingAKnobDoesNotClick) {
   }
 }
 
+TEST_F(SynthTest, AJumpOfTheWheelOrVelocityDoesNotClick) {
+  Patch patch = plain;
+  patch.velocity = 0.0f;
+  patch.by_velocity.level_db = patch.by_wheel.level_db = -40.0f;
+  synth.NoteOn(45, 0.0f);
+  auto out = Render(patch, 0.5f);
+  const float before = LargestStep(out);
+  for (const auto& jump : std::vector<void (*)(Synth&)>{
+           [](Synth& s) { s.Wheel(1.0f); }, [](Synth& s) { s.Wheel(0.0f); },
+           [](Synth& s) { s.NoteOn(45, 1.0f); }, [](Synth& s) { s.NoteOn(45, 0.0f); }}) {
+    jump(synth);
+    out = {out.back()};
+    for (float sample : Render(patch, 0.1f)) out.push_back(sample);
+    EXPECT_LT(LargestStep(out), 1.5f * before);
+  }
+}
+
 TEST_F(SynthTest, ChangingTheFilterOrDriveDoesNotClick) {
   Patch from = plain;
   from.cutoff_hz = 100.0f;
@@ -1072,6 +1125,7 @@ TEST_F(SynthTest, AnythingStaysFiniteAndBoundedAtEverySampleRate) {
         for (const Route& route : kRoutes)
           patch.*source.depths.*route.depth = along(-route.span, route.span);
       synth.NoteOn(static_cast<int>(random() % 128), along(0, 1));
+      synth.Wheel(along(0, 1));
       for (int s = 0; s < 1000; ++s) {
         const Frame frame = synth.Next(patch);
         for (float sample : {frame.left, frame.right}) {

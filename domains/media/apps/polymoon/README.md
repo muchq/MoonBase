@@ -3,7 +3,7 @@
 [Moono](../moono/README.md)'s sound for chords: eight notes at once, two
 oscillators, and an envelope of its own for the filter or anything else.
 
-![A chord on two oscillators in unison, with all three sources routed](docs/chord.png)
+![A chord on two oscillators in unison, with every source routed](docs/chord.png)
 ![About: click it to throw the moons out](docs/about.png)
 
 **On a Mac:** [download Polymoon 1.0.1](https://github.com/muchq/MoonBase/releases/tag/polymoon-v1.0.1)
@@ -70,17 +70,21 @@ Each note has two oscillators and noise into a filter, in stereo, and an envelop
 - **Stereo** moves a note's two oscillators apart, the first to the left and the
   second to the right, so that even one note is wide. It needs both to be heard, and
   a little **Interval** makes it widest. It widens the noise too.
-- **Velocity** is how much softer a soft note is.
+- **Velocity**, the knob, is how much softer a soft note is.
 
 ## Routing
 
-Drag LFO, Envelope 1 or Envelope 2 onto a knob, or drag one of the marks beside it.
+Drag LFO, Envelope 1, Envelope 2, Velocity or Mod Wheel onto a knob, or drag one of the marks by it.
 
 - **Every note has its own envelopes,** so each one moves its own pitch, filter or
   place in the spread. Envelope 1 always shapes the loudness too.
 - **They share one LFO,** so a chord sways together. It can keep to the song, as
   [Moono's](../moono/README.md#routing) does.
-- Each pair of source and knob is a parameter a host can automate: 33 in all. A synth
+- **Each note has its own velocity,** so a chord's hard notes can be its bright ones, as in Accent
+  Pluck.
+- **They share the mod wheel,** which moves held notes too. In most of the basses and
+  some leads it already opens the filter.
+- Each pair of source and knob is a parameter a host can automate: 55 in all. A synth
   with many more would want a list of slots instead.
 
 ## Code

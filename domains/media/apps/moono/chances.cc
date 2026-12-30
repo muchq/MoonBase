@@ -1,11 +1,19 @@
 #include "domains/media/apps/moono/chances.h"
 
 #include <algorithm>
+#include <array>
 
 #include "domains/media/apps/moono/patch.h"
 #include "domains/media/libs/audio/plugin/chances.h"
 
 namespace moono {
+namespace {
+
+constexpr std::array kDiced{kLfo, kEnvelope, kSecondEnvelope};
+constexpr std::array kPlayed{kVelocity, kWheel};
+static_assert(kDiced.size() + kPlayed.size() == kSources.size());
+
+}  // namespace
 
 audio::Chances NewSounds() {
   const auto in_order = audio::Chances::InOrder;
@@ -35,9 +43,10 @@ audio::Chances NewSounds() {
                 {id::kFilterSlope, in_order({1, 2, 1})},
                 audio::ShapeOf(id::kShape),
                 audio::SyncOf(id::kSync)},
-      .ways = audio::WaysOf<kSources, kRoutes>(
+      .ways = audio::WaysOf<kDiced, kRoutes>(
           {"envelope_tune", "envelope_2_tune", "envelope_level", "envelope_2_level"}),
-      .kept = {id::kTune, id::kGlide, id::kGlideMode, id::kRetrigger, id::kLevel},
+      .kept = audio::Keeping<kPlayed, kRoutes>(
+          {id::kTune, id::kGlide, id::kGlideMode, id::kRetrigger, id::kLevel}),
       .mend =
           [](audio::Sound& sound) {
             audio::OpenFilter(sound, static_cast<FilterType>(sound[id::kFilterType]));

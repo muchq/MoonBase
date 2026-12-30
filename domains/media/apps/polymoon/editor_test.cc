@@ -20,7 +20,7 @@ using audio::testing::EditorTest;
 
 TEST_F(EditorTest, TheHintNamesEverySource) {
   EXPECT_EQ(Find<juce::Label>("hint").getText(),
-            "Drag LFO, Envelope 1 or Envelope 2 onto a knob to move it");
+            "Drag LFO, Envelope 1, Envelope 2, Velocity or Mod Wheel onto a knob to move it");
 }
 
 class MoonsTest : public EditorTest {
@@ -135,23 +135,33 @@ TEST_F(EditorTest, CardsLineUpInColumns) {
   const auto sounds = rows.begin()->second;
   const auto filter = std::next(rows.begin())->second;
   ASSERT_EQ(sounds.size(), 4u);
-  EXPECT_EQ(filter, (std::vector{sounds[0], sounds[3]}));
+  EXPECT_EQ(filter, (std::vector{sounds[0], sounds[2], sounds[3]}));
   EXPECT_EQ(rows.rbegin()->second, (std::vector{sounds[0], sounds[1], sounds[3]}));
 }
 
-TEST_F(EditorTest, EachOfThreeSourcesShowsOnAKnob) {
+TEST_F(EditorTest, EachSourceShowsOnAKnobWithAllTheRest) {
   Parameter("wave").setValueNotifyingHost(0.5f);  // Pulse.
   const std::vector<std::pair<juce::String, juce::Colour>> sources{
       {"lfo_", ColourOf("LFO")},
       {"envelope_", ColourOf("Envelope 1")},
-      {"envelope_2_", ColourOf("Envelope 2")}};
+      {"envelope_2_", ColourOf("Envelope 2")},
+      {"velocity_", ColourOf("Velocity")},
+      {"wheel_", ColourOf("Mod Wheel")}};
   for (const char* id : {"tune", "width", "level_1", "interval", "level_2", "noise_level", "cutoff",
                          "resonance", "level", "spread", "stereo"}) {
     for (const auto& source : sources) Parameter(source.first + id).setValueNotifyingHost(0.5f);
     Parameter(id).setValueNotifyingHost(0.5f);
+    // Its middle, where it says how far it is turned.
+    const auto middle = [&] {
+      auto& column = *Find(id).getParentComponent();
+      const auto centre = Find(id).getBounds().getCentre() * 2;
+      return Picture(column, 2.0f).getClippedImage(juce::Rectangle(24, 24).withCentre(centre));
+    };
+    const auto bare = middle();
     for (const auto& source : sources) Parameter(source.first + id).setValueNotifyingHost(0.85f);
     const auto picture = Picture(*Find(id).getParentComponent(), 2.0f);  // All at once.
     for (const auto& [name, colour] : sources) EXPECT_GT(Pixels(picture, colour), 60) << name << id;
+    EXPECT_TRUE(Same(middle(), bare)) << id;
   }
 }
 
@@ -188,6 +198,9 @@ TEST_F(EditorTest, Pictures) {
   DragSource("Envelope 1", Find("cutoff"));
   DragSource("Envelope 1", Find("level_2"));
   DragSource("Envelope 2", Find("spread"));
+  DragSource("Velocity", Find("cutoff"));
+  DragSource("Mod Wheel", Find("resonance"));
+  DragSource("Mod Wheel", Find("noise_level"));
   Parameter("stereo").setValueNotifyingHost(0.4f);
   Parameter("noise_level").setValueNotifyingHost(0.25f);
   auto& sync = dynamic_cast<juce::AudioParameterChoice&>(Parameter("sync"));

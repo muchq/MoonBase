@@ -79,6 +79,9 @@ class Editor : public juce::AudioProcessorEditor {
   static std::unique_ptr<Section> Titled(const juce::String& title, Controls controls);
   // Under the handle of the source they shape.
   std::unique_ptr<Section> Moving(size_t source, Controls controls);
+  // Of sources with nothing to shape: what the player's hands do, say.
+  std::unique_ptr<Section> Handles(const juce::String& title,
+                                   std::initializer_list<size_t> sources);
 
   static std::unique_ptr<Section> Across(int columns, std::unique_ptr<Section> section) {
     section->span = columns;
@@ -108,6 +111,7 @@ class Editor : public juce::AudioProcessorEditor {
   void Finish(juce::Component& window);
 
  private:
+  std::unique_ptr<SourceHandle> HandleFor(size_t source);
   using Row = std::vector<std::unique_ptr<Section>>;
   void Add(Row row);
   // Below what is there, with its knobs in the next colour.
@@ -144,7 +148,7 @@ class Editor : public juce::AudioProcessorEditor {
   std::vector<Row> rows_;
   Row more_pages_;  // Under the only section of row `paged_`.
   size_t paged_ = 0;
-  size_t titled_ = 0;  // Sections without a source.
+  size_t titled_ = 0;  // Sections with knobs and no source.
   int bottom_;         // Below the last row.
 };
 

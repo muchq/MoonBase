@@ -65,7 +65,7 @@ void Voice::Start(int note, float velocity, float from, float place) {
     second_filter_.Reset();
     drive_.Reset();
     second_envelope_.Reset();
-    gain_.Snap(velocity);
+    struck_.Snap(velocity);
     moving_.Snap(place);
   }
   note_ = note;
@@ -97,12 +97,14 @@ void Voice::Drop() {
   fading_ = 1.0f;
 }
 
-Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float bend_semitones,
+Frame Voice::Next(const Patch& patch, const Controls& controls, const Shared& shared,
                   float sample_rate, float noise_gain, float smoothing) {
   const float loudness = loudness_.Next(Settings(patch.loudness), sample_rate);
+  const float struck = struck_.Next(velocity_, smoothing);
   // In the order of kSources.
-  const std::array levels{lfo, loudness,
-                          second_envelope_.Next(Settings(patch.second), sample_rate)};
+  const std::array levels{shared.lfo, loudness,
+                          second_envelope_.Next(Settings(patch.second), sample_rate), struck,
+                          shared.wheel};
   const auto moved = [&](float Depths::*depth) { return controls.depths.Of(depth, levels); };
   const auto share = [&](float knob, float Depths::*depth) {
     return std::clamp(knob + moved(depth), 0.0f, 1.0f);
@@ -110,7 +112,7 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
   const Controls::Values& now = controls.now;
 
   glide_ -= Approach(patch.glide_s, 0.01f, sample_rate) * glide_;
-  const float note = static_cast<float>(note_) + glide_ + bend_semitones + now.tune +
+  const float note = static_cast<float>(note_) + glide_ + shared.bend_semitones + now.tune +
                      moved(&Depths::tune_semitones);
   const auto increment = [&](float pitch) {
     return std::min(440.0f * std::exp2((pitch - 69.0f) / 12.0f) / sample_rate, 0.5f);
@@ -143,7 +145,7 @@ Frame Voice::Next(const Patch& patch, const Controls& controls, float lfo, float
                                        play(second_, patch.second_wave, note + interval) +
                                    noise());
 
-  const float softened = 1.0f - now.velocity * (1.0f - gain_.Next(velocity_, smoothing));
+  const float softened = 1.0f - now.velocity * (1.0f - struck);
   const float gain =
       std::min(now.level * softened * std::pow(10.0f, moved(&Depths::level_db) / 20.0f), 1.0f);
   const float apart = std::clamp(now.stereo + moved(&Depths::stereo), -1.0f, 1.0f);
@@ -187,14 +189,16 @@ Frame Synth::Next(const Patch& patch) {
   if (quiet_) {  // Nobody hears a knob jump.
     controls_.Snap(patch);
     lfo = lfo_.Settle(patch.lfo_shape, sample_rate_, smoothing_);
+    wheel_now_.Snap(wheel_);
     quiet_ = false;
   } else {
     controls_.Follow(patch, smoothing_);
   }
+  const Shared shared{
+      .lfo = lfo, .wheel = wheel_now_.Next(wheel_, smoothing_), .bend_semitones = bend_semitones_};
   Frame mix;
   voices_.Each([&](Voice& voice) {
-    const Frame out =
-        voice.Next(patch, controls_, lfo, bend_semitones_, sample_rate_, noise_gain_, smoothing_);
+    const Frame out = voice.Next(patch, controls_, shared, sample_rate_, noise_gain_, smoothing_);
     mix.left += out.left;
     mix.right += out.right;
   });
