@@ -1,4 +1,5 @@
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <sys/resource.h>
 
 #include <atomic>
 #include <chrono>
@@ -102,7 +103,7 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
         std::raise(SIGKILL);
         break;
       case kSoundsOffline:
-        held_ = isNonRealtime();
+        held_ = isNonRealtime() && getpriority(PRIO_PROCESS, 0) > 0;
         break;
       case kFallsBehind:
         behind_ = true;

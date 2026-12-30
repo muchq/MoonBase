@@ -1,6 +1,7 @@
 #include "domains/media/libs/engine/exporter.h"
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 #include "domains/media/libs/engine/messages.h"
@@ -10,11 +11,7 @@
 
 namespace engine {
 
-Exporter::Folders::~Folders() {
-  for (const auto& folder : made) folder.deleteFile();  // Which leaves it if it isn't empty.
-}
-
-Exporter::Exporter(const juce::File& program, const Job& job, std::function<void(const End&)> done,
+Exporter::Exporter(const juce::File& program, Job job, std::function<void(const End&)> done,
                    juce::RelativeTime patience)
     : done_(std::move(done)),
       from_(static_cast<double>(job.from)),
@@ -24,23 +21,28 @@ Exporter::Exporter(const juce::File& program, const Job& job, std::function<void
   if (process_ == nullptr) return;
   const int ticks = static_cast<int>(patience.inMilliseconds()) / kTickMs;
   watchdog_ = std::make_unique<Watchdog>(*process_, ticks, ticks);
-  auto written = job;
-  for (auto& output : written.outputs) {
+  for (auto& output : job.outputs) {
     const auto folder = output.file.getParentDirectory();
-    if (!folder.exists() && folder.createDirectory().wasOk()) folders_.made.push_back(folder);
+    if (!folder.exists() && folder.createDirectory().wasOk()) folders_.push_back(folder);
     files_.push_back(std::make_unique<juce::TemporaryFile>(output.file));
     output.file = files_.back()->getFile();
     for (const auto& track : output.tracks) names_.add(track.plugin.name);
   }
-  process_->channel().Send(Pack({Kind::kRender, 0, Write(written)}));
+  // The settings can be large, and the message thread has a window to draw.
+  packed_ = std::async(std::launch::async,
+                       [job = std::move(job)] { return Pack({Kind::kRender, 0, Write(job)}); });
 }
 
 Exporter::~Exporter() {
   process_.reset();  // Before what it writes to goes.
+  files_.clear();
+  for (const auto& folder : folders_) folder.deleteFile();  // Which leaves it if it isn't empty.
 }
 
 void Exporter::Tick() {
   if (process_ == nullptr) return Finish(juce::Result::fail("The export can't be started"));
+  if (packed_.valid() && packed_.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    process_->channel().Send(packed_.get());
   const auto& board = process_->board();
   if (board.told > 0 && to_ > from_)
     progress = std::clamp((board.position - from_) / (to_ - from_), 0.0, 1.0);
@@ -64,9 +66,26 @@ void Exporter::Tick() {
 
 juce::Result Exporter::Keep() {
   peak_ = process_->board().peak;
-  for (const auto& file : files_)
-    if (!file->overwriteTargetFileWithTemporary())
-      return juce::Result::fail("Can't write to " + file->getTargetFile().getFullPathName());
+  struct Kept {
+    juce::File target, before;  // What was there, if anything.
+  };
+  std::vector<Kept> kept;
+  for (const auto& file : files_) {
+    const auto target = file->getTargetFile();
+    const auto before =
+        target.getSiblingFile("." + target.getFileName() + ".before").getNonexistentSibling();
+    // The last needs none, as nothing can go wrong after it.
+    const bool aside = file == files_.back() || !target.existsAsFile() || target.moveFileTo(before);
+    if (aside && file->overwriteTargetFileWithTemporary()) {
+      kept.push_back({target, before});
+      continue;
+    }
+    if (before.exists()) before.moveFileTo(target);
+    for (const auto& each : kept)
+      each.before.exists() ? each.before.replaceFileIn(each.target) : each.target.deleteFile();
+    return juce::Result::fail("Can't write to " + target.getFullPathName());
+  }
+  for (const auto& each : kept) each.before.deleteFile();
   return juce::Result::ok();
 }
 

@@ -43,7 +43,8 @@ class Wav {
   bool Finish() {
     writer_->flush();
     file_->flush();
-    return file_->getStatus().wasOk();
+    // A write that was cut short is no error to it, though it goes on as if it had written it all.
+    return file_->getStatus().wasOk() && file_->getFile().getSize() == file_->getPosition();
   }
 
  private:

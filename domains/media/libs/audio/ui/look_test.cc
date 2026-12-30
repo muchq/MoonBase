@@ -77,7 +77,6 @@ TEST_P(ThemeTest, MenusAreReadable) {
   EXPECT_GE(Contrast(theme.ink, theme.track), 7.0f);  // The one under the mouse.
 }
 
-// What is drawn on a key is as clear as on a card.
 TEST_P(ThemeTest, ProgressShows) {
   const look::LookAndFeel looks(theme);
   const auto done = looks.findColour(juce::ProgressBar::foregroundColourId);
@@ -85,6 +84,7 @@ TEST_P(ThemeTest, ProgressShows) {
   EXPECT_GT(Contrast(done, left), 3.0f);
 }
 
+// What is drawn on a key is as clear as on a card.
 TEST_P(ThemeTest, KeysAreReadable) {
   const juce::SharedResourcePointer<look::Parts> art;
   const auto card = (&theme == &look::kDay ? juce::Colours::white : juce::Colours::black);

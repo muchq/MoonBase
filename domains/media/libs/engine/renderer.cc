@@ -1,6 +1,7 @@
 #include "domains/media/libs/engine/renderer.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <sys/resource.h>
 
 #include <cstdlib>
 #include <memory>
@@ -28,18 +29,19 @@ class Renderer final : private juce::Timer {
   [[noreturn]] void Listen() {
     while (!channel_.closed())
       for (const auto& packed : channel_.Receive(50))
-        juce::MessageManager::callAsync([this, job = ReadJob(Unpack(packed).rest)] { Do(job); });
+        juce::MessageManager::callAsync(
+            [this, job = ReadJob(Unpack(packed).rest)]() mutable { Do(std::move(job)); });
     std::_Exit(0);  // The app has what it wants, or doesn't want it any more.
   }
 
  private:
   // It renders on another thread, as a plug-in may need this one meanwhile.
-  void Do(const Job& job) {
+  void Do(Job job) {
     std::vector<std::vector<juce::AudioProcessor*>> plugins;
     int number = 0;
-    for (const auto& output : job.outputs) {
+    for (auto& output : job.outputs) {
       auto& these = plugins.emplace_back();
-      for (const auto& track : output.tracks) {
+      for (auto& track : output.tracks) {
         const Running running(board_.message, ++number);
         suspects_.push_back(
             std::make_unique<Suspect>(number, track.plugin.fileOrIdentifier.toStdString()));
@@ -47,11 +49,12 @@ class Renderer final : private juce::Timer {
         auto plugin = Load(formats_, track.plugin, track.settings, job.rate, kRenderBlock, error,
                            Pace::kOffline);
         if (plugin == nullptr) return Say(Kind::kFailed, number, error);
+        track.settings.reset();  // Which can be large.
         these.push_back(plugin.get());
         plugins_.push_back(std::move(plugin));
       }
     }
-    std::thread([this, job, plugins] {
+    std::thread([this, job = std::move(job), plugins] {
       Say(Kind::kRendered, 0, Render(job, plugins, board_).getErrorMessage());
     }).detach();
   }
@@ -72,6 +75,7 @@ class Renderer final : private juce::Timer {
 }  // namespace
 
 int ServeRender() {
+  setpriority(PRIO_PROCESS, 0, 10);  // The engine comes first. First here, as threads inherit it.
   auto* const board = Attach();
   if (board == nullptr) return 1;
   Renderer renderer(*board, kChannelFile);

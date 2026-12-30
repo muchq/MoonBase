@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <functional>
+#include <future>
 #include <memory>
 #include <vector>
 
@@ -24,7 +25,7 @@ class Exporter final : private juce::Timer {
   };
   // `program` calls Help. `done` hears how it ended, once, and may delete this. A plug-in may take
   // `patience` over anything that it is asked.
-  Exporter(const juce::File& program, const Job& job, std::function<void(const End&)> done,
+  Exporter(const juce::File& program, Job job, std::function<void(const End&)> done,
            juce::RelativeTime patience = juce::RelativeTime::seconds(30));
   // Before it has ended, this cancels it. Unless it went well, every file is as it was before.
   ~Exporter() override;
@@ -41,16 +42,13 @@ class Exporter final : private juce::Timer {
   juce::Result Keep();
   void timerCallback() override { Tick(); }
 
-  // Folders that it made, which go again if nothing is in them.
-  struct Folders {
-    ~Folders();
-    std::vector<juce::File> made;
-  } folders_;
+  std::vector<juce::File> folders_;  // That it made.
   std::vector<std::unique_ptr<juce::TemporaryFile>> files_;
   juce::StringArray names_;  // Of the plug-ins, in order.
   std::function<void(const End&)> done_;
   const double from_, to_;
   float peak_ = 0.0f;
+  std::future<juce::MemoryBlock> packed_;  // The job, until it is sent.
   std::unique_ptr<Process> process_;
   std::unique_ptr<Watchdog> watchdog_;
 };

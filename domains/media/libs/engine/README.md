@@ -19,7 +19,7 @@ Plays plug-ins, for any app that wants to. The first is the
 - **`exporter`**: writes a song to WAV files, in another process with its own copies of the plug-ins.
   The sound that plays goes on meanwhile, whatever happens there. **`render`** is what it does, with
   the same code that plays live, so the samples are the same.
-- **`server`**: what that process does. It has the sound output and the keyboards too, so a key
+- **`server`**: what the engine's process does. It has the sound output and the keyboards too, so a key
   that is pressed never waits for the app.
 - **`helper`**: what the app's own program calls first, so that it can be all of those processes.
 - **`audio_out`**: plays through the output that the player chose, or the system's while that is

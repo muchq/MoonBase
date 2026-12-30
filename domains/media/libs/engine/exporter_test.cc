@@ -193,6 +193,38 @@ TEST_F(ExporterTest, SaysWhenItCannotWriteOrStart) {
   EXPECT_EQ(Ends(), "The export can't be started");
 }
 
+TEST_F(ExporterTest, ReplacesAllOfThemOrNone) {
+  const auto file = [&](int number) { return folder.getChildFile(juce::String(number) + ".wav"); };
+  ASSERT_TRUE(file(1).replaceWithText("The last one"));
+  ASSERT_TRUE(file(3).getChildFile("In the way").create().wasOk());
+  Job job{.to = kBeat};
+  for (int i = 1; i <= 4; ++i) job.outputs.push_back({file(i), {}});
+  Start(job);
+  EXPECT_TRUE(Ends().contains(file(3).getFullPathName())) << Ends();
+  EXPECT_EQ(file(1).loadFileAsString(), "The last one");
+  EXPECT_EQ(Files(), 2);
+  ASSERT_TRUE(file(3).deleteRecursively());
+  Start(job);
+  EXPECT_EQ(Ends(), "");
+  EXPECT_EQ(LevelAt(file(1), 0), 0.0f);
+  EXPECT_EQ(Files(), 4);
+}
+
+TEST_F(ExporterTest, MayTakeLongerThanAnyOfItsSteps) {
+  auto job = One(Track(testing::kFallsBehind));
+  job.to = 7 * kBeat;  // Five seconds of it.
+  Start(job, juce::RelativeTime::seconds(2));
+  EXPECT_EQ(Ends(), "");
+}
+
+TEST_F(ExporterTest, TellsThePluginsTheRate) {
+  auto job = One(Track());
+  job.rate = 44100;  // At which this one is silent.
+  Start(job);
+  EXPECT_EQ(Ends(), "");
+  EXPECT_EQ(LevelAt(song, 12000), 0.0f);
+}
+
 TEST_F(ExporterTest, TellsThePluginsThatNobodyWaits) {
   Start(One(Track(testing::kSoundsOffline)));
   EXPECT_EQ(Ends(), "");

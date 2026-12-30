@@ -2,10 +2,12 @@
 
 #include <gtest/gtest.h>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <sys/resource.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <csignal>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -66,12 +68,12 @@ class RenderTest : public ::testing::Test {
     for (auto& notes : tracks) output.tracks.push_back({{}, {}, std::move(notes)});
     return output;
   }
-  static juce::AudioBuffer<float> Read(const juce::File& file) {
+  static juce::AudioBuffer<float> Read(const juce::File& file, double rate = kRate) {
     juce::WavAudioFormat wav;
     const std::unique_ptr<juce::AudioFormatReader> reader(
         wav.createReaderFor(file.createInputStream().release(), true));
     if (reader == nullptr) return {};
-    EXPECT_EQ(reader->sampleRate, kRate);
+    EXPECT_EQ(reader->sampleRate, rate);
     EXPECT_EQ(reader->numChannels, 2u);
     EXPECT_TRUE(reader->usesFloatingPointData);
     juce::AudioBuffer<float> audio(2, static_cast<int>(reader->lengthInSamples));
@@ -82,7 +84,7 @@ class RenderTest : public ::testing::Test {
   juce::AudioBuffer<float> Live(const Job& job, const std::vector<juce::AudioProcessor*>& plugins,
                                 int samples, int block) {
     Rack rack(board);
-    rack.Prepare(kRate, block);
+    rack.Prepare(job.rate, block);
     rack.SetTimeline(job.timeline);
     for (size_t i = 0; i < plugins.size(); ++i) {
       rack.Add(static_cast<int>(i) + 1, *plugins[i]);
@@ -92,7 +94,7 @@ class RenderTest : public ::testing::Test {
     juce::AudioBuffer<float> audio(2, samples);
     for (int at = 0; at < samples; at += block) {
       const std::array out{audio.getWritePointer(0, at), audio.getWritePointer(1, at)};
-      rack.Play(out.data(), 2, std::min(block, samples - at), at / kRate);
+      rack.Play(out.data(), 2, std::min(block, samples - at), at / job.rate);
     }
     return audio;
   }
@@ -124,6 +126,27 @@ TEST_F(RenderTest, HasTheSamplesOfPlayingItLive) {
     Tone c(0.999), d(0.99);
     ExpectSame(rendered, Live(job, {&c, &d}, rendered.getNumSamples(), block));
   }
+}
+
+TEST_F(RenderTest, HasThemAtAnotherRateToo) {
+  const Job job{.outputs = {Output(song, {{{0, kBeat, 60, 100}, {kBeat + 7, 333, 64, 100}}})},
+                .to = 2 * kBeat,
+                .rate = 44100};
+  Tone tone(0.999), live(0.999);
+  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  const auto rendered = Read(song, 44100);
+  EXPECT_EQ(rendered.getNumSamples(), 44100);
+  ExpectSame(rendered, Live(job, {&live}, 44100, 64));
+}
+
+TEST_F(RenderTest, APartHasTheTempoThatItHasThere) {
+  const Job job{.outputs = {Output(song, {{}})},
+                .timeline = {.tempo = {{0, 120}, {kBeat, 60}}},
+                .from = kBeat,
+                .to = 2 * kBeat};
+  Tone tone;
+  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  EXPECT_EQ(Read(song).getNumSamples(), 2 * kBeatSamples);
 }
 
 TEST_F(RenderTest, APartIsAsLongAsItIs) {
@@ -171,7 +194,7 @@ TEST_F(RenderTest, OneThatNeverFallsSilentFadesOut) {
   Tone tone(1.0), live(1.0);
   ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
   const auto rendered = Read(song);
-  const int length = kBeatSamples + static_cast<int>(kLongestRing * kRate);
+  const int length = kBeatSamples + 30 * static_cast<int>(kRate);
   ASSERT_EQ(rendered.getNumSamples(), length);
   const auto played = Live(job, {&live}, length, 64);
   const int second = static_cast<int>(kRate);
@@ -235,6 +258,22 @@ TEST_F(RenderTest, SaysWhenItCannotWrite) {
   EXPECT_TRUE(Render(job, {{&tone}}, board).failed());
   job.to = 1;  // Which fits in what waits to be written.
   EXPECT_TRUE(Render(job, {{&tone}}, board).failed());
+}
+
+// Then the last write is cut short, and nothing after it goes wrong.
+TEST_F(RenderTest, SaysWhenOnlyItsVeryEndHasNoRoom) {
+  Tone tone;
+  const Job job{.outputs = {Output(song, {{}})}, .to = kBeat};
+  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  rlimit before;
+  getrlimit(RLIMIT_FSIZE, &before);
+  const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+  const rlimit less{static_cast<rlim_t>(song.getSize() - 100), before.rlim_max};
+  setrlimit(RLIMIT_FSIZE, &less);
+  const auto how = Render(job, {{&tone}}, board);
+  setrlimit(RLIMIT_FSIZE, &before);
+  std::signal(SIGXFSZ, handler);
+  EXPECT_TRUE(how.failed());
 }
 
 }  // namespace
