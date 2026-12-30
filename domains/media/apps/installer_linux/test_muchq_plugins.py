@@ -34,10 +34,10 @@ sys.exit(script.main(["install", "moono"]))
 """
 
 
-def archive(name, content=b"MuchQ", extra=None):
+def archive(name, content=b"MuchQ", extra=None, library=None):
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode="w:gz") as tar:
-        members = [(f"{name}.vst3/Contents/x86_64-linux/{name}.so", content)]
+        members = [(f"{name}.vst3/Contents/x86_64-linux/{library or name}.so", content)]
         for path, data in members + ([extra] if extra else []):
             member = tarfile.TarInfo(path)
             if data is None:
@@ -129,6 +129,15 @@ class PluginsTest(unittest.TestCase):
         library.parent.mkdir(parents=True)
         library.write_text(content)
 
+    def record(self, name, version):
+        record = self.folder / f"{name}.vst3/Contents/Resources/muchq-version"
+        record.parent.mkdir(exist_ok=True)
+        record.write_text(version)
+
+    def installed(self, name, content, version="0.1.0"):
+        self.by_hand(name, content)
+        self.record(name, version)
+
     # Installing
 
     def test_installs_the_newest_stable_version_by_any_case(self):
@@ -149,10 +158,7 @@ class PluginsTest(unittest.TestCase):
 
     def test_says_when_there_is_only_a_beta(self):
         self.github.release("Moono", "1.0.0", beta=True)
-        self.assertIn("--beta", self.fails("install", "moono"))
-        self.by_hand("Moono", "MuchQ by hand")
-        self.assertIn("1.0.0 is out as a beta", self.succeeds("update"))
-        self.holds("Moono", "MuchQ by hand")
+        self.assertIn("1.0.0 is out as a beta. Add --beta", self.fails("install", "moono"))
 
     def test_says_when_an_installed_beta_has_a_newer_one(self):
         self.github.release("Moono", "1.0.0", beta=True)
@@ -242,15 +248,6 @@ class PluginsTest(unittest.TestCase):
         self.succeeds("install", "moono")
         self.assertIn("up to date", self.succeeds("update"))
 
-    def test_updates_one_of_an_unknown_version(self):
-        self.github.release("Moono", "1.0.0")
-        self.by_hand("Moono", "MuchQ by hand")
-        self.assertIn("version unknown, and 1.0.0 is out", self.succeeds("list"))
-        self.succeeds("update")
-        self.holds("Moono", "MuchQ Moono 1.0.0")
-        (self.folder / "Moono.vst3/Contents/Resources/muchq-version").write_text("garbage")
-        self.assertIn("version unknown, and 1.0.0 is out", self.succeeds("list"))
-
     def test_a_terminal_without_unicode_stops_nothing(self):
         self.github.release("Moono", "1.0.0")
         self.succeeds("install", "moono")
@@ -261,7 +258,7 @@ class PluginsTest(unittest.TestCase):
     # What goes wrong leaves the installed one working
 
     def test_refuses_a_bad_download(self):
-        self.by_hand("Moono", "MuchQ old")
+        self.installed("Moono", "MuchQ old")
         cases = {
             "a wrong checksum": {"checksum": "0" * 64},
             "an unreadable checksum": {"checksum": "\n"},
@@ -270,7 +267,7 @@ class PluginsTest(unittest.TestCase):
             "an absolute path": {"data": archive("Moono", extra=(f"{self.home}/outside", b"x"))},
             "a link": {"data": archive("Moono", extra=("Moono.vst3/link", None))},
             "another plug-in": {"data": archive("Trucks")},
-            "not a MuchQ plug-in": {"data": archive("Moono", b"else")},
+            "no plug-in": {"data": archive("Moono", library="Other")},
         }
         for case, release in cases.items():
             with self.subTest(case):
@@ -281,7 +278,7 @@ class PluginsTest(unittest.TestCase):
                 self.assertFalse((self.home / "outside").exists())
 
     def test_a_download_cut_short_leaves_the_old_one(self):
-        self.by_hand("Moono", "MuchQ old")
+        self.installed("Moono", "MuchQ old")
         self.github.release("Moono", "1.0.0")
         self.github.cut = ".tar.gz"
         self.fails("update")
@@ -292,7 +289,7 @@ class PluginsTest(unittest.TestCase):
         return self.fails(command=[sys.executable, "-B", "-W", "ignore", "-c", code])
 
     def test_a_failed_swap_puts_the_old_one_back(self):
-        self.by_hand("Moono", "MuchQ old")
+        self.installed("Moono", "MuchQ old")
         self.github.release("Moono", "1.0.0")
         self.sabotage("raise OSError('No space left on device')")
         self.holds("Moono", "MuchQ old")
@@ -302,12 +299,12 @@ class PluginsTest(unittest.TestCase):
         for stop in ("SIGTERM", "SIGINT", "SIGHUP"):
             with self.subTest(stop):
                 shutil.rmtree(self.folder, ignore_errors=True)
-                self.by_hand("Moono", "MuchQ old")
+                self.installed("Moono", "MuchQ old")
                 self.assertIn("Stopped", self.sabotage(f"os.kill(os.getpid(), signal.{stop})"))
                 self.holds("Moono", "MuchQ Moono 1.0.0")
 
     def test_another_install_that_finishes_first_is_left_whole(self):
-        self.by_hand("Moono", "MuchQ old")
+        self.installed("Moono", "MuchQ old")
         self.github.release("Moono", "1.0.0")
         trouble = "os.makedirs(target); (target / 'theirs').touch()"
         self.sabotage(trouble)
@@ -326,17 +323,41 @@ class PluginsTest(unittest.TestCase):
         self.github.server_close()
         self.assertIn("GitHub", self.fails("list"))
 
-    # Someone else's
+    # What it didn't install
 
-    def test_leaves_someone_elses_bundle_alone(self):
-        self.github.release("Trucks", "1.0.0")
-        self.by_hand("Trucks", "another maker's")
-        for command in ("install", "remove"):
-            self.assertIn("doesn't look like MuchQ's", self.fails(command, "trucks"))
-            self.holds("Trucks", "another maker's")
-        self.succeeds("update")
-        self.holds("Trucks", "another maker's")
-        self.assertIn("isn't MuchQ's", self.succeeds("list"))
+    def test_leaves_alone_what_it_didnt_install(self):
+        self.github.release("Moono", "1.0.0")
+        self.github.release("Moono", "2.0.0", beta=True)
+        cases = {
+            "another maker's": ("Other vendor. Compatible with MuchQ", None),
+            "a newer beta unpacked by hand": ("MuchQ Moono 2.0.0", None),
+            "an unreadable record": ("MuchQ Moono 2.0.0", "garbage"),
+        }
+        for case, (content, version) in cases.items():
+            with self.subTest(case):
+                shutil.rmtree(self.folder, ignore_errors=True)
+                self.by_hand("Moono", content)
+                if version:
+                    self.record("Moono", version)
+                why = "muchq-plugins didn't install"
+                self.assertIn(why, self.succeeds("update"))
+                self.assertIn(why, self.fails("install", "moono"))
+                self.assertIn(why, self.fails("remove", "moono"))
+                self.assertIn(why, self.succeeds("list"))
+                self.holds("Moono", content)
+
+    def test_says_nothing_of_plugins_with_other_names(self):
+        self.github.release("Moono", "1.0.0")
+        self.by_hand("Other", "another maker's")
+        self.assertNotIn("Other", self.succeeds("update") + self.succeeds("list"))
+
+    def test_installs_once_the_other_is_gone(self):
+        self.github.release("Moono", "1.0.0")
+        self.by_hand("Moono", "MuchQ by hand")
+        self.assertIn("Delete it", self.fails("install", "moono"))
+        shutil.rmtree(self.folder / "Moono.vst3")
+        self.succeeds("install", "moono")
+        self.holds("Moono", "MuchQ Moono 1.0.0")
 
     # Removing
 
@@ -354,13 +375,13 @@ class PluginsTest(unittest.TestCase):
         self.assertIn("isn't installed", self.fails("remove", "moono"))
 
     def test_removes_the_one_named_exactly(self):
-        self.by_hand("Moono", "MuchQ")
-        self.by_hand("moono", "MuchQ")
+        self.installed("Moono", "MuchQ")
+        self.installed("moono", "MuchQ")
         self.succeeds("remove", "moono")
         self.assertEqual([p.name for p in self.folder.iterdir()], ["Moono.vst3"])
 
     def test_removes_a_link_and_not_what_it_points_to(self):
-        self.by_hand("Moono", "MuchQ build")
+        self.installed("Moono", "MuchQ build")
         build = self.home / "build"
         (self.folder / "Moono.vst3").rename(build)
         (self.folder / "Moono.vst3").symlink_to(build)
