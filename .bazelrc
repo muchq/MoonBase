@@ -125,7 +125,8 @@ build --per_file_copt=^domains/.*@-Wall,-Wextra,-Werror
 # -isystem, where warnings are suppressed.
 build --features=external_include_paths
 
-build:sanitizer --copt=-g
+# Lines and functions, which is all a report needs, in half the space of -g.
+build:sanitizer --copt=-gline-tables-only
 build:sanitizer --copt=-fno-omit-frame-pointer
 build:sanitizer --copt=-fno-optimize-sibling-calls
 # Sanitized runs are slow enough to trip the default small/medium timeouts
