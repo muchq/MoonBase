@@ -146,6 +146,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         tags = _REPEATED,
         target_compatible_with = ["@platforms//os:linux"],
         deps = [
+            _TESTING + "allocations",
             _TESTING + "play_head",
             ":%s_processor" % name,
             "@googletest//:gtest_main",
@@ -170,6 +171,30 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
             "@platforms//os:linux",
         ],
         deps = ["@googletest//:gtest_main"],
+    )
+
+    cc_test(
+        name = name + "_host_test",
+        size = "small",
+        srcs = [_TESTING + "host_checks.cc"],
+        data = [":%s_vst3" % name],
+        env = {
+            "BUNDLE": "$(rootpath :%s_vst3)" % name,
+            "HOME": "/nonexistent",
+            "IS_SYNTH": str(int(is_synth)),
+            "PRODUCT": name,
+        },
+        linkstatic = True,
+        tags = ["no-sanitize"],  # As above.
+        target_compatible_with = [
+            "@platforms//cpu:x86_64",
+            "@platforms//os:linux",
+        ],
+        deps = [
+            "//domains/media/libs/engine:loader",
+            _TESTING + "allocations",
+            "@googletest//:gtest_main",
+        ],
     )
 
     if released:

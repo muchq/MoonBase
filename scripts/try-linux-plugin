@@ -38,8 +38,8 @@ install() { # PACKAGE...
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends "$@" > /dev/null
 }
-# They share the network, and with it the displays of the others.
-display=$((RANDOM % 9000 + 100))
+# On the host network, files tried at once would share local X sockets.
+SCREEN="-screen 0 1600x1200x24 -nolisten local"
 COMMON
 
 if [[ "$1" = *-app-linux-* ]]; then
@@ -82,12 +82,21 @@ tar -xzf "/work/$NAME"-*-app-linux-x86_64.tar.gz -C "$HOME"
 needs_only "$HOME/$NAME" "libasound.so.2 libfontconfig.so.1 libfreetype.so.6"
 install libasound2 libfontconfig1 libfreetype6 xauth xdotool xvfb
 echo 'pcm.!default { type file, slave.pcm null, file "| bash /work/card", format raw }' > "$HOME/.asoundrc"
-timeout 120 xvfb-run -a -n "$display" -s "-screen 0 1600x1200x24" bash /work/play
+timeout 120 xvfb-run -a -s "$SCREEN" bash /work/play
 INSIDE
   try inside
   exit
 fi
 
+FILE=$(basename "$1")
+VERSION=${FILE#*-}
+VERSION=${VERSION%%-*}
+cp "$REPO/domains/media/apps/installer_linux/muchq-plugins" "$WORK/"
+(cd "$WORK" && sha256sum "$FILE" > "$FILE.sha256")
+# GitHub's list, with only the file being tried.
+jq -n --arg tag "${NAME,,}-v$VERSION" --arg file "$FILE" '[{tag_name: $tag, prerelease: false, html_url: $tag,
+  assets: [$file, $file + ".sha256" | {name: ., size: 0, browser_download_url: "file:///work/\(.)"}]}]' \
+  > "$WORK/releases?per_page=100&page=1"
 awk '/^[*][*]On Linux:/ { linux = 1 } linux && /^```$/ { exit } on; linux && /^```sh$/ { on = 1 }' \
   "$REPO/domains/media/apps/${NAME,,}/README.md" > "$WORK/install"
 
@@ -116,15 +125,12 @@ PYTHON
 cat > "$WORK/inside" <<'INSIDE'
 . /work/common
 
-# A bare image has no wget, which desktops do. This one gets the file being
-# tried, by the name the README gives the release's.
-wget() {
-  local url=${!#}
-  while [ "$1" != -O ]; do shift; done
-  cp "/work/${url##*/}" "$2"
-}
+# A bare image has no Python or wget, which desktops do. This wget gets the
+# installer from this commit.
+install python3
+wget() { local url=${!#}; cat "/work/${url##*/}"; }
 export -f wget
-bash /work/install
+MUCHQ_RELEASES=file:///work/releases bash /work/install
 bundle=$HOME/.vst3/$NAME.vst3
 library=$bundle/Contents/x86_64-linux/$NAME.so
 [ -f "$library" ] || stop "isn't installed by its README's command"
@@ -134,7 +140,7 @@ needs_only "$library" "libfontconfig.so.1 libfreetype.so.6"
 install libfontconfig1 libfreetype6 libasound2 libatomic1 python3-pip xauth xvfb
 pip3 install -q pedalboard==0.9.26
 timeout 60 python3 /work/play.py "$bundle" || stop "makes no sound, or too much"
-timeout 300 xvfb-run -a -n "$display" /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
+timeout 300 xvfb-run -a -s "$SCREEN" /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
   cat /tmp/log
   stop "was refused by pluginval"
 }

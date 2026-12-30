@@ -19,8 +19,9 @@ Each release has a package for Mac and a `.tar.gz` for Linux. A synth's also has
 It isn't finished without all of them, so one that fails holds back the rest. They share a version,
 and a promotion covers them all.
 
-The same pull request points the download link and the Linux command in the plug-in's README at that version, and renames
-`Unreleased` in its `CHANGELOG.md` to it.
+The same pull request points the download link in the plug-in's README at that version, and renames
+`Unreleased` in its `CHANGELOG.md` to it. Linux players get it from
+[`muchq-plugins`](../../../apps/installer_linux/README.md), which reads GitHub's list of releases.
 Players read it under **About**, beside the version, and on the release itself.
 `<Name>_about_test` fails without it.
 Until that release is finished, add new items under its version too. A later commit may be what
@@ -35,9 +36,10 @@ Later versions need new ones only if the poster changes. Players see them from t
 MuchQ Installer, so raise its version too if that matters now.
 
 The package installs the VST3 and the Audio Unit in the player's own
-`~/Library/Audio/Plug-Ins`, which needs no password. The Linux file holds the VST3, for the player to
-unpack into `~/.vst3`. The Mac app is a notarized `.zip`, and the Linux one is a single file to run.
-Nothing for Linux is signed. MuchQ Installer offers only the plug-ins.
+`~/Library/Audio/Plug-Ins`, which needs no password. The Linux file holds the VST3, for
+`muchq-plugins` to unpack into `~/.vst3`. The Mac app is a notarized `.zip`, and the Linux one is a
+single file to run. Nothing for Linux is signed. MuchQ Installer and `muchq-plugins` offer only the
+plug-ins.
 
 ## MuchQ Installer
 
@@ -83,7 +85,7 @@ If anyone might have it, leave it and release a higher version.
 Every release starts as a beta, which is a GitHub pre-release. To make it stable:
 
 1. Download the package in a browser, install it, and play a note in a DAW. Do the same on Linux with
-   the command in the README. Open a synth's app on both, and play it with a MIDI keyboard.
+   the command in the README and `--beta`. Open a synth's app on both, and play it with a MIDI keyboard.
 2. Promote it:
 
    ```sh
@@ -210,7 +212,7 @@ revoked](https://developer.apple.com/support/certificates/).
   install to is the player's own plug-in folder. The package is
   then installed on the runner, and `auval` has to pass. An app has to be notarized,
   stapled and validly signed, and then open.
-- `scripts/try-linux-plugin` runs each README's command on a bare Ubuntu 22.04, the oldest distro
+- `scripts/try-linux-plugin` runs each README's command, and so `muchq-plugins`, on a bare Ubuntu 22.04, the oldest distro
   they name. It fails if a plug-in needs a newer glibc or a library its README doesn't list, or if
   one host gets no sound from it or another can't open its window. An app has to open its window and
   make a sound when a key is pressed, with a file for a sound card. Our builds need glibc 2.27, so

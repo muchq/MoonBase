@@ -10,6 +10,7 @@ exports_files(
         "bundle_checks.cc",
         "editor_checks.cc",
         "effect_checks.cc",
+        "host_checks.cc",
         "macos_checks.cc",
         "page_checks.cc",
         "plugin_checks.cc",
@@ -18,6 +19,13 @@ exports_files(
         "realtime_checks.cc",
         "state_checks.cc",
     ],
+    visibility = ["//domains/media:__subpackages__"],
+)
+
+cc_library(
+    name = "allocations",
+    testonly = True,
+    hdrs = ["allocations.h"],
     visibility = ["//domains/media:__subpackages__"],
 )
 

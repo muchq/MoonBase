@@ -6,6 +6,7 @@ name: iOS
 on:
   pull_request:
     branches: [ "main" ]
+  merge_group:
 
 concurrency:
   group: ios-${{ github.ref }}

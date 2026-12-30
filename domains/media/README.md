@@ -25,6 +25,10 @@ support and privacy policy.
 
 A Mac app that installs, updates and removes the plug-ins below.
 
+## [`muchq-plugins`](apps/installer_linux/README.md)
+
+The same for Linux, in a terminal.
+
 ## [Moono](apps/moono/README.md)
 
 A one-voice synth plug-in for music software: VST3 on Linux x86_64, VST3 and
@@ -70,3 +74,5 @@ stone hops between them.
 A saturator and distortion, in the same formats. The harder it is driven, the browner its toast.
 
 What the plug-ins share is in [`libs/audio`](libs/audio/README.md).
+
+[An app to play and record them in](docs/WORKSTATION.md) is being built, in phases.

@@ -52,8 +52,8 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
 6. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3`, `<name>_macos` and the app, `<name>`,
    and runs the checks: notes on their sample, state that survives a session, no
    allocation while playing, sound that stays in range, controls for every
-   parameter, random sounds that are heard and end, readable text on the grid, and
-   private symbols.
+   parameter, random sounds that are heard and end, readable text on the grid,
+   private symbols, and that the finished VST3 plays in a host.
 
 ## Making an effect
 
