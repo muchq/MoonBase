@@ -1,6 +1,7 @@
 #!/bin/bash
 # In the merge queue, each entry must be compared with the one ahead of it.
-# Against origin/main it rebuilds and retests everything ahead of it too.
+# Against origin/main it rebuilds and retests everything ahead of it too. A pull
+# request is compared with origin/main.
 set -euo pipefail
 
 WORKFLOWS=$(cd "$(dirname "$0")/../.github/workflows" && pwd)
@@ -18,6 +19,12 @@ check_workflows() { # check_workflows <dir>
     if grep -q 'BASE_REVISION"' "$workflow" \
       && ! grep -qE '^ *BASE_REVISION:.*merge_group\.base_sha' "$workflow"; then
       echo "$workflow: uses \$BASE_REVISION without setting it to merge_group.base_sha"
+      failed=1
+    fi
+    # It is main as it was when the PR last changed, but the PR is tested merged
+    # with main as it is now: what landed between would count as the PR's.
+    if grep -n 'pull_request\.base\.sha' "$workflow"; then
+      echo "$workflow: compare pull requests with origin/main, not their base.sha"
       failed=1
     fi
     if grep -nE 'echo .*\$\(\./scripts/' "$workflow"; then
@@ -53,6 +60,7 @@ refuses() { # refuses <what> <message> <sed>: branch.yml, changed so, is refused
 refuses "a comparison with main" "not origin/main" 's|diff-build "$BASE_REVISION"|diff-build origin/main|'
 refuses "a base that is not set" "without setting it" '/^  BASE_REVISION:/d'
 refuses "a base that is commented out" "without setting it" 's/^  BASE_REVISION:/  # &/'
+refuses "a pull request's old base" "not their base.sha" "s/|| 'origin\/main'/|| github.event.pull_request.base.sha/"
 refuses "a hidden failure" "echo hides" 's|changed=$(./scripts/sanitize-needed|echo "&|'
 refuses "impacted services in the queue" "pull requests only" "s/ && github.event_name == 'pull_request'//"
 
