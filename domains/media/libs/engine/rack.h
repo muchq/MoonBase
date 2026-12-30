@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 #include "domains/media/libs/engine/board.h"
@@ -22,7 +23,8 @@ class Rack {
 
   // For the message thread. Each plug-in has a number of its own, from 1.
 
-  // How it will be played: `block` is the most samples at once. Not while it plays.
+  // How it will be played: `block` is the most samples at once. Not while it plays. What waits is
+  // lost, so each plug-in starts with nothing held.
   void Prepare(double rate, int block);
   double rate() const { return rate_; }
   int block() const { return block_; }
@@ -31,11 +33,12 @@ class Rack {
   // Once this returns, nothing plays it.
   void Remove(int number);
 
-  // On any thread. A message of up to three bytes, for the next block.
+  // On any thread. A message of up to three bytes, for the next block. It lands as far into that as
+  // its time was into the last one, so every note is equally late and rhythm survives long blocks.
   void Send(int number, const juce::MidiMessage& message);
 
-  // For the audio thread. Fills all of `out`.
-  void Play(float* const* out, int channels, int samples);
+  // For the audio thread. Fills all of `out`. `now` is on the clock of the messages' times.
+  void Play(float* const* out, int channels, int samples, double now);
 
  private:
   struct Unit;
@@ -52,8 +55,11 @@ class Rack {
   std::atomic<const Units*> units_ = nullptr;
   std::atomic<const Units*> in_use_ = nullptr;  // By the audio thread.
 
+  std::optional<double> last_;  // When the last block played, if one has since Prepare.
+
   struct Event {
     int number, size;
+    double time;
     std::array<juce::uint8, 3> data;
   };
   static constexpr int kMostEvents = 1024;
