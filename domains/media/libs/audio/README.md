@@ -2,7 +2,7 @@
 
 What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.md),
 [Billionaire](../../apps/billionaire/README.md), [Moonquake](../../apps/moonquake/README.md),
-[Trucks](../../apps/trucks/README.md), [Quokka](../../apps/quokka/README.md),
+[Trucks](../../apps/trucks/README.md), [Magpie](../../apps/magpie/README.md), [Quokka](../../apps/quokka/README.md),
 [Squish](../../apps/squish/README.md), [Panini](../../apps/panini/README.md),
 [Hopscotch](../../apps/hopscotch/README.md), [Toasty](../../apps/toasty/README.md) and
 [Belfry](../../apps/belfry/README.md) share.
@@ -19,7 +19,8 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
   its own tables of sources and controls. The depths are shared by every voice, and
   a voice brings the levels of its own sources.
 - **`presets`**: a plug-in's built-in sounds and the player's own, a file each, and
-  which one a project came from. Also new sounds at random, from what each synth says
+  which one a project came from. A sound can have a file attached, such as a recording,
+  which goes wherever it does. Also new sounds at random, from what each synth says
   chance may do. Uses JUCE.
 - **`plugin`**: `Instrument` and `Effect`, the sides of a synth and an effect that face
   the host, and parameters that read well, including one for every route. Uses JUCE.
