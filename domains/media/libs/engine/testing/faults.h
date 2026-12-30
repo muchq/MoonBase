@@ -1,0 +1,34 @@
+#ifndef DOMAINS_MEDIA_LIBS_ENGINE_TESTING_FAULTS_H
+#define DOMAINS_MEDIA_LIBS_ENGINE_TESTING_FAULTS_H
+
+namespace engine::testing {
+
+// The notes on which Faulty does something else. On any other it holds its level, 0.25 at first.
+enum Fault : int {
+  kAborts = 1,
+  kHangs,
+  kExits,
+  kOverflowsTheStack,
+  kAbortsOnAThreadOfItsOwn,
+  kIsKilled,
+  kFallsBehind,  // Each block takes longer than it lasts, from now on.
+  // On the message thread, a moment later:
+  kHangsOnItsTimer,
+  kTurnsUp,      // To 0.75.
+  kTurnsUpLate,  // The same, but its settings say so only the second time they are asked for.
+  kFidgets,      // Says over and over that something has changed, when nothing has.
+  // The next time that:
+  kAbortsWhenAsked,  // For its settings.
+  kExitsWhenAsked,
+  kHangsWhenAsked,
+  kAbortsAsItGoes,  // It is unloaded.
+  kHangsAsItGoes,
+  kFaults,
+};
+
+// What it does as its settings are restored, if they have this level.
+constexpr float kDeadlyLevel = 0.9f, kSlowLevel = 0.8f;  // The second takes two seconds.
+
+}  // namespace engine::testing
+
+#endif

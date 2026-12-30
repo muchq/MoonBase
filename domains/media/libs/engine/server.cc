@@ -1,0 +1,150 @@
+#include "domains/media/libs/engine/server.h"
+
+#include <sys/mman.h>
+
+#include <atomic>
+#include <cstdlib>
+#include <map>
+#include <memory>
+#include <thread>
+#include <utility>
+
+#include "domains/media/libs/engine/channel.h"
+#include "domains/media/libs/engine/loader.h"
+#include "domains/media/libs/engine/messages.h"
+
+namespace engine {
+namespace {
+
+// Notices when a plug-in's settings change, on any thread.
+class Loaded final : private juce::AudioProcessorListener {
+ public:
+  // The app has these settings already, if there are any.
+  Loaded(std::unique_ptr<juce::AudioPluginInstance> plugin, juce::MemoryBlock settings)
+      : plugin_(std::move(plugin)),
+        settings_(std::move(settings)),
+        fetches_(settings_.isEmpty() ? 1 : 0) {
+    plugin_->addListener(this);
+  }
+  ~Loaded() override { plugin_->removeListener(this); }
+
+  juce::AudioPluginInstance& plugin() { return *plugin_; }
+
+  // If they aren't what the app has.
+  bool TakeSettings(juce::MemoryBlock& settings) {
+    int fetches = fetches_;
+    if (fetches == 0) return false;
+    fetches_.compare_exchange_strong(fetches, fetches - 1);  // Unless they have changed again.
+    plugin_->getStateInformation(settings);
+    if (settings == settings_) return false;
+    settings_ = settings;
+    return true;
+  }
+
+ private:
+  // Twice, as a plug-in can say so before the part of it that is saved has changed.
+  void Changed() { fetches_ = 2; }
+  void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override { Changed(); }
+  void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override { Changed(); }
+
+  const std::unique_ptr<juce::AudioPluginInstance> plugin_;
+  juce::MemoryBlock settings_;
+  std::atomic<int> fetches_;
+};
+
+class Server final : private juce::Timer {
+ public:
+  Server(Board& board, int socket) : board_(board), channel_(socket), rack_(board) {
+    juce::addHeadlessDefaultFormatsToManager(formats_);
+    startTimer(100);
+  }
+
+  Rack& rack() { return rack_; }
+
+  // On a thread of its own. Doesn't return.
+  [[noreturn]] void Listen() {
+    while (!channel_.closed())
+      for (const auto& packed : channel_.Receive(50)) {
+        auto message = Unpack(packed);
+        if (message.kind == Kind::kPlay) {
+          rack_.Send(message.plugin, juce::MidiMessage(message.rest.getData(),
+                                                       static_cast<int>(message.rest.getSize())));
+        } else {
+          juce::MessageManager::callAsync([this, message] {
+            message.kind == Kind::kLoad ? Load(message) : Remove(message.plugin);
+          });
+        }
+      }
+    std::_Exit(0);  // The app has gone. A plug-in may hang, so none is asked.
+  }
+
+ private:
+  void Remove(int number) {
+    const auto loaded = loaded_.find(number);
+    if (loaded == loaded_.end()) return;
+    rack_.Remove(number);
+    loaded_.erase(loaded);  // The app has let go of it already, so nobody is to blame for this.
+  }
+
+  void Load(const Message& message) {
+    const int number = message.plugin;
+    juce::MemoryInputStream in(message.rest, false);
+    juce::PluginDescription description;
+    if (const auto xml = juce::parseXML(in.readString())) description.loadFromXml(*xml);
+    juce::MemoryBlock settings;
+    in.readIntoMemoryBlock(settings);
+
+    juce::String error = "There is nothing here that plays " + description.pluginFormatName;
+    std::unique_ptr<Loaded> loaded;
+    {
+      const Running running(board_.message, number);
+      for (auto* const format : formats_.getFormats()) {
+        if (format->getName() != description.pluginFormatName) continue;
+        auto plugin = engine::Load(*format, description, rack_.rate(), rack_.block(), error);
+        if (plugin == nullptr) continue;
+        if (!settings.isEmpty())
+          plugin->setStateInformation(settings.getData(), static_cast<int>(settings.getSize()));
+        loaded = std::make_unique<Loaded>(std::move(plugin), settings);
+      }
+    }
+    if (loaded == nullptr)
+      return channel_.Send(
+          Pack({Kind::kFailed, number, {error.toRawUTF8(), error.getNumBytesAsUTF8()}}));
+    rack_.Add(number, loaded->plugin());
+    loaded_[number] = std::move(loaded);
+    channel_.Send(Pack({Kind::kPlaying, number}));
+  }
+
+  void timerCallback() override {
+    ++board_.message.turns;  // A plug-in can hang this thread in a timer of its own too.
+    for (const auto& [number, loaded] : loaded_) {
+      juce::MemoryBlock settings;
+      const Running running(board_.message, number);
+      if (loaded->TakeSettings(settings)) channel_.Send(Pack({Kind::kSettings, number, settings}));
+    }
+  }
+
+  Board& board_;
+  Channel channel_;
+  juce::AudioPluginFormatManager formats_;
+  Rack rack_;
+  std::map<int, std::unique_ptr<Loaded>> loaded_;
+};
+
+}  // namespace
+
+int Serve(const std::function<void(Rack&)>& start) {
+  void* const shared =
+      mmap(nullptr, sizeof(Board), PROT_READ | PROT_WRITE, MAP_SHARED, kBoardFile, 0);
+  if (shared == MAP_FAILED) return 1;
+  auto& board = *static_cast<Board*>(shared);
+  RecordCrashes(board);
+  const juce::ScopedJuceInitialiser_GUI juce;
+  Server server(board, kChannelFile);
+  start(server.rack());
+  std::thread([&] { server.Listen(); }).detach();
+  juce::MessageManager::getInstance()->runDispatchLoop();
+  std::_Exit(0);
+}
+
+}  // namespace engine

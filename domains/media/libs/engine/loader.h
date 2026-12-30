@@ -13,6 +13,9 @@ std::unique_ptr<juce::AudioPluginInstance> Load(juce::AudioPluginFormat& format,
                                                 const juce::PluginDescription& plugin, double rate,
                                                 int block, juce::String& error);
 
+// Gets one ready again, for another rate or a longer block.
+void Prepare(juce::AudioProcessor& plugin, double rate, int block);
+
 }  // namespace engine
 
 #endif

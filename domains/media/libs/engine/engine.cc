@@ -1,0 +1,168 @@
+#include "domains/media/libs/engine/engine.h"
+
+#include <sys/wait.h>
+
+#include <algorithm>
+#include <csignal>
+#include <utility>
+
+#include "domains/media/libs/engine/messages.h"
+#include "domains/media/libs/engine/process.h"
+
+namespace engine {
+namespace {
+
+// A plug-in that takes this long over a block, which lasts a few milliseconds, has hung.
+constexpr int kLongestBlock = 1000 / Engine::kTickMs;
+// Dying within this much play counts towards giving up.
+constexpr int kSoon = 10'000 / Engine::kTickMs;
+constexpr int kMostUnexplained = 3;
+
+bool Off(Engine::State state) {
+  return state == Engine::State::kCrashed || state == Engine::State::kHung;
+}
+
+}  // namespace
+
+Engine::Engine(juce::File program, juce::RelativeTime patience)
+    : program_(std::move(program)),
+      patience_(static_cast<int>(patience.inMilliseconds()) / kTickMs) {
+  Start();
+  startTimer(kTickMs);
+}
+
+Engine::~Engine() = default;
+
+void Engine::Start() {
+  if (process_ != nullptr) return;
+  unexplained_ = 0;
+  Launch();
+}
+
+void Engine::Launch() {
+  played_ = 0;
+  audio_ = message_ = {};
+  process_ = Process::Start(program_);
+  for (const auto& [track, state] : tracks_)
+    if (!Off(state.state)) Load(track);
+}
+
+void Engine::Set(int track, const juce::PluginDescription& plugin,
+                 const juce::MemoryBlock& settings) {
+  Unload(track);
+  tracks_[track] = {plugin, settings};
+  Load(track);
+}
+
+void Engine::Load(int track) {
+  auto& loading = tracks_.at(track);
+  loading.state = State::kLoading;
+  loading.error.clear();
+  const int number = numbers_[track] = ++last_number_;
+  if (process_ == nullptr) return;
+  juce::MemoryOutputStream out;
+  out.writeString(loading.plugin.createXml()->toString());
+  out << loading.settings;
+  process_->channel().Send(Pack({Kind::kLoad, number, out.getMemoryBlock()}));
+}
+
+void Engine::Unload(int track) {
+  const auto number = numbers_.find(track);
+  if (number == numbers_.end()) return;
+  if (process_ != nullptr) process_->channel().Send(Pack({Kind::kRemove, number->second}));
+  numbers_.erase(number);
+}
+
+void Engine::Remove(int track) {
+  Unload(track);
+  tracks_.erase(track);
+}
+
+void Engine::TurnOn(int track) {
+  if (Off(tracks_.at(track).state)) Load(track);
+}
+
+void Engine::Play(int track, const juce::MidiMessage& message) {
+  const auto number = numbers_.find(track);
+  if (process_ == nullptr || number == numbers_.end()) return;
+  process_->channel().Send(
+      Pack({Kind::kPlay,
+            number->second,
+            {message.getRawData(), static_cast<size_t>(message.getRawDataSize())}}));
+}
+
+std::map<int, Engine::Track>::iterator Engine::TrackOf(int plugin) {
+  const auto number = std::ranges::find(numbers_, plugin, &std::pair<const int, int>::second);
+  return number == numbers_.end() ? tracks_.end() : tracks_.find(number->first);
+}
+
+float Engine::TakePeak() {
+  return process_ == nullptr ? 0.0f : process_->board().peak.exchange(0.0f);
+}
+
+void Engine::Tick() {
+  if (process_ == nullptr) return;
+  if (std::ranges::none_of(tracks_,
+                           [](const auto& track) { return track.second.state == State::kLoading; }))
+    ++played_;
+  const auto death = FindDeath();
+  // After that, so as to hear its last words, which may be a plug-in's latest settings.
+  for (const auto& message : process_->channel().Receive(0)) Hear(message);
+  if (death) {
+    process_.reset();
+    changed_ = true;
+    for (auto& [track, state] : tracks_)
+      if (!Off(state.state)) state.state = State::kLoading;
+    if (const auto blamed = TrackOf(death->plugin); blamed != tracks_.end()) {
+      blamed->second.state = death->state;
+      unexplained_ = 0;
+    } else {
+      unexplained_ = played_ > kSoon ? 1 : unexplained_ + 1;
+    }
+    if (unexplained_ < kMostUnexplained) Launch();
+  }
+  if (std::exchange(changed_, false)) on_change();
+}
+
+std::optional<Engine::Death> Engine::FindDeath() {
+  const auto status = process_->Status();  // First, as it records a crash before it goes.
+  const auto& board = process_->board();
+  if (const int crashed = board.crashed; crashed != 0)
+    return Death{std::max(crashed, 0), State::kCrashed};
+  if (status) {
+    // One that left without a crash of its own to record: a plug-in ended it, or used up its stack.
+    // macOS says SIGILL for the last. Anything else that ends it comes from outside.
+    const bool from_within = WIFEXITED(*status) || WTERMSIG(*status) == SIGSEGV ||
+                             WTERMSIG(*status) == SIGBUS || WTERMSIG(*status) == SIGILL;
+    // The message thread is seldom in a plug-in, so one that it was in is the likelier.
+    const int running = board.message.plugin != 0 ? board.message.plugin : board.audio.plugin;
+    return Death{from_within ? running : 0, State::kCrashed};
+  }
+  const auto still = [](Watch& watch, unsigned turns) {
+    watch.still = turns == watch.turns ? watch.still + 1 : 0;
+    watch.turns = turns;
+    return watch.still;
+  };
+  const int playing = board.audio.plugin;
+  if (still(audio_, board.audio.turns) > kLongestBlock && playing != 0)
+    return Death{playing, State::kHung};
+  if (still(message_, board.message.turns) > patience_)
+    return Death{board.message.plugin, State::kHung};
+  return std::nullopt;
+}
+
+void Engine::Hear(const juce::MemoryBlock& packed) {
+  const auto message = Unpack(packed);
+  const auto found = TrackOf(message.plugin);
+  if (found == tracks_.end()) return;
+  auto& track = found->second;
+  if (message.kind == Kind::kPlaying) track.state = State::kPlaying;
+  if (message.kind == Kind::kFailed) {
+    track.state = State::kFailed;
+    track.error = message.rest.toString();
+  }
+  if (message.kind == Kind::kSettings) track.settings = message.rest;
+  changed_ = true;
+}
+
+}  // namespace engine

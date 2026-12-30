@@ -1,6 +1,142 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 cc_library(
+    name = "board",
+    srcs = ["board.cc"],
+    hdrs = ["board.h"],
+    linkstatic = True,
+)
+
+cc_test(
+    name = "board_test",
+    size = "small",
+    srcs = ["board_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":board",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "channel",
+    srcs = ["channel.cc"],
+    hdrs = ["channel.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = ["@rules_juce//juce:processors"],
+)
+
+cc_test(
+    name = "channel_test",
+    size = "small",
+    srcs = ["channel_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":channel",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "engine",
+    srcs = [
+        "engine.cc",
+        "messages.h",
+        "process.cc",
+        "process.h",
+    ],
+    hdrs = ["engine.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":board",
+        ":channel",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "engine_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["engine_test.cc"],
+    data = [
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:silent_engine",
+    ],
+    env = {
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+    },
+    linkstatic = True,
+    shard_count = 4,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":engine",
+        "//domains/media/libs/engine/testing:faults",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "rack",
+    srcs = ["rack.cc"],
+    hdrs = ["rack.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = [
+        ":board",
+        ":loader",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "rack_test",
+    size = "small",
+    srcs = ["rack_test.cc"],
+    # Counts allocations: see plugin.bzl.
+    linkopts = [
+        "-Wl,--wrap=malloc",
+        "-Wl,--wrap=calloc",
+        "-Wl,--wrap=realloc",
+    ],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":rack",
+        "//domains/media/libs/audio/testing:allocations",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "server",
+    srcs = [
+        "messages.h",
+        "server.cc",
+    ],
+    hdrs = ["server.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":board",
+        ":channel",
+        ":loader",
+        ":rack",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
     name = "finder",
     srcs = ["finder.cc"],
     hdrs = ["finder.h"],
@@ -128,16 +264,18 @@ cc_test(
 genquery(
     name = "needs",
     testonly = True,
-    expression = "filter('^//', deps(set(//domains/media/libs/engine:finder //domains/media/libs/engine:loader //domains/media/libs/engine:scan_plugin //domains/media/libs/engine:scanner)))",
+    expression = "filter('^//', deps(set(//domains/media/libs/engine:engine //domains/media/libs/engine:finder //domains/media/libs/engine:loader //domains/media/libs/engine:scan_plugin //domains/media/libs/engine:scanner //domains/media/libs/engine:server)))",
     opts = [
         "--noimplicit_deps",
         "--notool_deps",
     ],
     scope = [
+        ":engine",
         ":finder",
         ":loader",
         ":scan_plugin",
         ":scanner",
+        ":server",
     ],
 )
 
