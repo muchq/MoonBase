@@ -48,7 +48,7 @@ bool Read(const juce::var& json, Plugin& plugin) {
       !Read(json["manufacturer"], plugin.manufacturer) || !Read(json["id"], id) ||
       !Read(json["settings"], settings))
     return false;
-  if (id.isEmpty() || !id.containsOnly("0123456789abcdef")) return false;
+  if (id.isEmpty() || id.length() > 8 || !id.containsOnly("0123456789abcdef")) return false;
   plugin.id = id.getHexValue32();
   juce::MemoryOutputStream decoded(plugin.settings, false);
   return juce::Base64::convertFromBase64(decoded, settings);
@@ -90,14 +90,23 @@ Plugin Describe(const juce::PluginDescription& plugin) {
 
 std::optional<juce::PluginDescription> Find(const Plugin& plugin,
                                             const juce::KnownPluginList& installed) {
-  // JUCE's ID is a short hash, so another plug-in can have it too.
-  std::optional<juce::PluginDescription> renamed;
+  // JUCE's ID is a short hash, so another plug-in can have it too. One whose name or maker has
+  // changed will do, unless two could be it.
+  std::optional<juce::PluginDescription> changed;
+  bool ambiguous = false;
   for (const auto& candidate : installed.getTypes()) {
     if (candidate.pluginFormatName != plugin.format || candidate.uniqueId != plugin.id) continue;
-    if (candidate.name == plugin.name) return candidate;
-    if (!renamed && candidate.manufacturerName == plugin.manufacturer) renamed = candidate;
+    const bool same_name = candidate.name == plugin.name;
+    const bool same_maker = candidate.manufacturerName == plugin.manufacturer;
+    if (same_name && same_maker) return candidate;
+    if (!same_name && !same_maker) continue;
+    if (!changed)
+      changed = candidate;
+    else if (candidate.name != changed->name ||
+             candidate.manufacturerName != changed->manufacturerName)
+      ambiguous = true;
   }
-  return renamed;
+  return ambiguous ? std::nullopt : changed;
 }
 
 juce::StringArray Missing(const Project& project, const juce::KnownPluginList& installed) {

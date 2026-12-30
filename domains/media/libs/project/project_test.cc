@@ -6,6 +6,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <string>
+#include <utility>
 
 namespace project {
 namespace {
@@ -110,6 +111,40 @@ TEST_F(ProjectTest, TellsApartTwoPluginsWithOneId) {
   EXPECT_EQ(found->name, "Moono");
 }
 
+juce::PluginDescription By(const char* manufacturer, const char* name, const char* file) {
+  auto plugin = Installed(name, 5, file);
+  plugin.manufacturerName = manufacturer;
+  return plugin;
+}
+
+TEST_F(ProjectTest, PrefersAnExactMatchToAPartialOneInAnyOrder) {
+  const auto exact = By("MuchQ", "Moono", "/a/Moono.vst3");
+  for (const auto& partial :
+       {By("Someone", "Moono", "/b/Moono.vst3"), By("MuchQ", "Mono", "/b/Mono.vst3")}) {
+    for (const auto& order : {std::pair{exact, partial}, std::pair{partial, exact}}) {
+      juce::KnownPluginList installed;
+      installed.addType(order.first);
+      installed.addType(order.second);
+      const auto found = Find(Describe(exact), installed);
+      ASSERT_TRUE(found.has_value());
+      EXPECT_EQ(found->fileOrIdentifier, exact.fileOrIdentifier);
+    }
+  }
+}
+
+// Its settings in the wrong plug-in would be worse than none.
+TEST_F(ProjectTest, IsMissingIfTwoOthersCouldBeIt) {
+  const auto moono = Describe(Installed("Moono", 5));
+  juce::KnownPluginList installed;
+  installed.addType(By("MuchQ", "Mono", "/a/Mono.vst3"));
+  EXPECT_TRUE(Find(moono, installed).has_value());
+  installed.addType(By("MuchQ", "Mono", "/b/Mono.vst3"));
+  EXPECT_TRUE(Find(moono, installed).has_value()) << "one plug-in in two folders";
+  installed.addType(By("Someone", "Moono", "/a/Moono.vst3"));
+  EXPECT_FALSE(Find(moono, installed).has_value());
+  EXPECT_EQ(Missing({{{"", moono}}}, installed).joinIntoString(" "), "Moono");
+}
+
 TEST_F(ProjectTest, NamesEachMissingPluginOnce) {
   juce::KnownPluginList installed;
   installed.addType(Installed("Here", 1));
@@ -134,6 +169,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
         without("\"tracks\"", "\"trucks\""), without("\"Lead\"", "7"),
         without("\"format\"", "\"farmat\""), without("\"id\": \"", "\"id\": \"x"),
         without("\"id\": \"fffffffb\"", "\"id\": \"\""),
+        without("\"id\": \"fffffffb\"", "\"id\": \"1fffffffb\""),
         without("\"instrument\": {", "\"instrument\": 7, \"was\": {"),
         without("\"settings\": \"", "\"settings\": \"*")}) {
     Write(text);

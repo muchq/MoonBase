@@ -33,7 +33,7 @@ struct Project {
 
 Plugin Describe(const juce::PluginDescription& plugin);
 
-// The plug-in to load for `plugin`, if it is installed.
+// The plug-in to load for `plugin`, if it is installed and it's clear which one it is.
 std::optional<juce::PluginDescription> Find(const Plugin& plugin,
                                             const juce::KnownPluginList& installed);
 
