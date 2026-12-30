@@ -25,8 +25,9 @@ env:
   HOMEBREW_NO_ANALYTICS: "1"
   # The commit just ahead in the merge queue, so an entry tests only itself.
   # Needs the queue's "Require all queue entries to pass required checks", or
-  # one that fails can land with the next.
-  BASE_REVISION: ${{ github.event.merge_group.base_sha || 'origin/main' }}
+  # one that fails can land with the next. For a pull request, the commit it is
+  # merged into; not HEAD^1, as diff-build moves HEAD.
+  BASE_REVISION: ${{ github.event.merge_group.base_sha || format('{0}^1', github.sha) }}
 
 jobs:
   # The image the container jobs below run on: ci-base tagged by this
