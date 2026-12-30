@@ -38,8 +38,8 @@ struct Inks {
 // swings. Dragging their corners sets the knobs.
 class Scope final : public juce::Component, private juce::Timer {
  public:
-  enum Corner { kDrop, kDropBend, kLanding, kTail, kPeak, kDecayBend, kEnd };
-  static constexpr int kCorners = 7;
+  enum Corner { kDrop, kDropBend, kLanding, kTail, kPeak, kDecayBend, kEnd, kDip, kStart, kRisen };
+  static constexpr int kCorners = 10;
 
   // Called with what to tell the player, and with nothing once that is over.
   std::function<void(const juce::String&)> on_hint = [](const juce::String&) {};

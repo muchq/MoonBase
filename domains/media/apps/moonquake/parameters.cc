@@ -58,6 +58,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       audio::Float(id::kVelocity, "Velocity", kShare, initial.velocity, audio::kPercent),
       audio::Float(id::kLevel, "Level", {audio::kSilentDb, 0.0f, -12.0f}, initial.level_db,
                    audio::kDecibels),
+      audio::Float(id::kDipTime, "Dip Time", {0.0f, 0.5f, 0.08f}, initial.dip_s, audio::kSeconds,
+                   2),
+      audio::Float(id::kStart, "Start", kShare, initial.start, audio::kPercent, 2),
+      audio::Float(id::kDipLevel, "Dip Level", kShare, initial.dip, audio::kPercent, 2),
+      audio::Float(id::kRise, "Rise", {0.005f, 0.5f, 0.1f}, initial.rise_s, audio::kSeconds, 2),
   };
 }
 

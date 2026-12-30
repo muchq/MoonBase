@@ -23,7 +23,7 @@ constexpr float kReach = 1.75f * kGrid;  // Of a corner, for the mouse.
 constexpr float kBend = 0.25f;
 
 // The paper's lengths.
-constexpr std::array kLengths{0.04f, 0.1f, 0.2f, 0.4f, 0.6f, 0.8f, 1.2f, 1.6f, 2.4f, 4.0f};
+constexpr std::array kLengths{0.04f, 0.1f, 0.2f, 0.4f, 0.6f, 0.8f, 1.2f, 1.6f, 2.4f, 4.0f, 6.0f};
 
 float LengthFor(const Patch& patch) {
   const float needed = Length(patch) / 0.85f;  // With room to pull the end further.
@@ -33,6 +33,11 @@ float LengthFor(const Patch& patch) {
 
 // Where the pitch curve does.
 float PitchEnd(const Patch& patch) { return std::max(BodyLength(patch), patch.drop_s); }
+
+// Without a dip only the corner that makes one is there.
+bool Shown(Scope::Corner corner, const Patch& patch) {
+  return patch.dip_s > 0.0f || (corner != Scope::kStart && corner != Scope::kRisen);
+}
 
 }  // namespace
 
@@ -116,6 +121,12 @@ juce::Point<float> Scope::Place(Corner corner, const Patch& patch) const {
       return on_loudness(DecayStart(patch) + kBend * patch.decay_s);
     case kEnd:
       return on_loudness(BodyLength(patch));
+    case kDip:
+      return on_loudness(patch.attack_s + patch.dip_s);
+    case kStart:
+      return on_loudness(patch.attack_s);
+    case kRisen:
+      return on_loudness(patch.attack_s + DipLength(patch));
   }
   return {};
 }
@@ -140,16 +151,24 @@ Scope::Moves Scope::MovedBy(Corner corner) const {
       return {nullptr, of(&Patch::decay_curve)};
     case kEnd:
       return {of(&Patch::decay_s), nullptr};
+    case kDip:
+      return {of(&Patch::dip_s), of(&Patch::dip)};
+    case kStart:
+      return {nullptr, of(&Patch::start)};
+    case kRisen:
+      return {of(&Patch::rise_s), nullptr};
   }
   return {};
 }
 
 std::optional<Scope::Corner> Scope::Under(juce::Point<int> at) const {
   std::optional<Corner> nearest;
+  const Patch patch = reader_.Read();
   float least = kReach;
   for (int i = 0; i < kCorners; ++i) {
     const auto corner = static_cast<Corner>(i);
-    const float away = At(corner).getDistanceFrom(at.toFloat());
+    if (!Shown(corner, patch)) continue;
+    const float away = Place(corner, patch).getDistanceFrom(at.toFloat());
     if (away >= least) continue;
     least = away;
     nearest = corner;
@@ -414,6 +433,7 @@ void Scope::DrawCurves(juce::Graphics& g, const Patch& patch) const {
   }
   for (int i = 0; i < kCorners; ++i) {
     const auto corner = static_cast<Corner>(i);
+    if (!Shown(corner, patch)) continue;
     const bool over = over_ == corner;
     const float size = over ? 13.0f : 10.0f;
     const auto dot = juce::Rectangle<float>(size, size).withCentre(Place(corner, patch));

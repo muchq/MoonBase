@@ -129,6 +129,21 @@ const std::vector<audio::FactorySound>& FactorySounds() {
         {id::kDriveType, 2},
         {id::kDrive, 10.0f},
         {id::kLevel, -5.0f}}},
+      // Quiet between the click and the boom.
+      {"Undertow",
+       {{id::kDrop, 72.0f},
+        {id::kDropTime, 0.25f},
+        {id::kDropCurve, 0.7f},
+        {id::kStart, 0.5f},
+        {id::kDipTime, 0.08f},
+        {id::kDipLevel, 0.25f},
+        {id::kRise, 0.14f},
+        {id::kHold, 0.1f},
+        {id::kDecay, 0.15f},
+        {id::kDecayCurve, 0.0f},
+        {id::kClick, 0.8f},
+        {id::kDriveType, 1},
+        {id::kDrive, 1.0f}}},
   };
   return kSounds;
 }

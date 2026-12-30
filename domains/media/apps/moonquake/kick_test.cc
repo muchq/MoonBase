@@ -152,6 +152,10 @@ TEST(KickTest, TheBodySwingsAsFarAsLoudnessSays) {
       }
     }
   }
+  auto dipped = Body();
+  dipped.dip_s = 0.08f;
+  dipped.rise_s = 0.14f;
+  check(dipped, 1.0f);
   for (auto overtones : {Overtones::kTriangle, Overtones::kSquare, Overtones::kSaw}) {
     for (float harmonics : {0.5f, 1.0f}) {
       auto patch = Body();
@@ -308,6 +312,67 @@ TEST(LoudnessTest, HoldsThenDecaysToNothing) {
   EXPECT_EQ(Loudness(patch, {}, 9.0f), 0.0f);
   patch.decay_curve = 1.0f;
   EXPECT_LT(Loudness(patch, {}, 0.2f), 0.05f);
+}
+
+TEST(LoudnessTest, DipsFromItsStartThenRisesToFullForTheHold) {
+  Patch patch;
+  patch.attack_s = 0.01f;
+  patch.start = 0.51f;
+  patch.dip = 0.27f;
+  patch.dip_s = 0.08f;
+  patch.rise_s = 0.14f;
+  patch.hold_s = 0.2f;
+  patch.decay_s = 0.05f;
+  patch.drive_type = DriveType::kHard;
+  patch.drive_db = 0.0f;
+  EXPECT_NEAR(Loudness(patch, {}, 0.005f), 0.255f, 1e-4f);
+  EXPECT_NEAR(Loudness(patch, {}, 0.01f), 0.51f, 1e-4f);
+  EXPECT_NEAR(Loudness(patch, {}, 0.09f), 0.27f, 1e-4f);
+  EXPECT_NEAR(Loudness(patch, {}, 0.23f), 1.0f, 1e-4f);
+  EXPECT_NEAR(Loudness(patch, {}, 0.43f), 1.0f, 1e-4f);
+  EXPECT_NEAR(BodyLength(patch), 0.48f, 1e-6f);
+  for (float at = 0.012f; at < 0.09f; at += 0.002f)
+    EXPECT_LT(Loudness(patch, {}, at), Loudness(patch, {}, at - 0.002f)) << at;
+  for (float at = 0.092f; at < 0.23f; at += 0.002f)
+    EXPECT_GT(Loudness(patch, {}, at), Loudness(patch, {}, at - 0.002f)) << at;
+}
+
+TEST(LoudnessTest, WithNoDipTimeItStartsInFull) {
+  Patch patch;
+  const float length = Length(patch);
+  const auto plain = Play(patch, length);
+  patch.start = 0.1f;
+  patch.dip = 0.0f;
+  patch.rise_s = 0.5f;
+  EXPECT_EQ(Length(patch), length);
+  EXPECT_EQ(Play(patch, length), plain);
+}
+
+TEST(KickTest, ClicksThenGoesQuietThenComesBack) {
+  Patch patch;
+  patch.click = 1.0f;
+  patch.dip_s = 0.05f;
+  patch.dip = 0.0f;
+  patch.rise_s = 0.1f;
+  patch.hold_s = 0.1f;
+  const auto out = Play(patch, Length(patch));
+  const auto peak = [&](float from, float to) {
+    return Peak({out.begin() + Samples(from), out.begin() + Samples(to)});
+  };
+  EXPECT_GT(peak(0.0f, 0.01f), 0.4f);
+  EXPECT_LT(peak(0.045f, 0.06f), 0.05f);
+  EXPECT_GT(peak(0.15f, 0.25f), 0.6f);
+}
+
+TEST(KickTest, EvenTheQuickestDipDoesNotClick) {
+  auto patch = Body();
+  patch.drop_semitones = 0.0f;
+  patch.hold_s = 0.2f;
+  const float step = LargestStep(Play(patch, 0.2f));
+  patch.dip_s = 0.05f;
+  patch.dip = 0.0f;
+  patch.rise_s = 0.005f;
+  EXPECT_LT(LargestStep(Play(patch, 0.2f)), 4.0f * step);
 }
 
 TEST(KickTest, EndsWhenItsLengthIsOver) {

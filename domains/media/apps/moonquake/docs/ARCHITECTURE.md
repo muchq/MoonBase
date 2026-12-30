@@ -9,7 +9,7 @@ flowchart TB
   strike["Note on"] -->|"note, velocity, and<br/>a copy of the knobs"| kick
   subgraph kick["Kick, every sample"]
     pitch["Pitch<br/>Tune, Drop, Tail, Key Track"] -->|"× bend"| body["Sine and Harmonics"]
-    body --> swing["× Attack, Hold, Decay<br/>× velocity"]
+    body --> swing["× Attack, Dip, Hold, Decay<br/>× velocity"]
     swing --> sum(("+"))
     click["Click<br/>× its decay × velocity"] --> sum
     sum --> drive["Drive"]
@@ -37,6 +37,8 @@ What to know before changing it:
 - **A corner of the curves has no formula.** `Scope::Bring` tries settings of a knob until the
   corner is under the mouse. So a new corner needs its `Place` and what it is `MovedBy`, and no sums
   that go the other way.
+- **With no Dip Time there is no dip**, whatever its other knobs say, so older projects sound the same:
+  [`KickPluginTest.AnOlderSessionOpensAsItSounded`](../processor_test.cc).
 - **Nothing can be routed.** It has no LFO, and its envelopes only do what they are for.
 - **A new knob** is a row in `kDials` in `parameters.h`, besides its field in `Patch` and its
-  place in `CreateParameters`. `PatchReader` reads all of `kDials`.
+  place in `CreateParameters`, with a version above the last. `PatchReader` reads all of `kDials`.
