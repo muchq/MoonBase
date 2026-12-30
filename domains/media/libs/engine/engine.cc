@@ -24,9 +24,10 @@ bool Off(Engine::State state) {
 
 }  // namespace
 
-Engine::Engine(juce::File program, juce::RelativeTime patience)
+Engine::Engine(juce::File program, Choice choice, juce::RelativeTime patience)
     : program_(std::move(program)),
-      patience_(static_cast<int>(patience.inMilliseconds()) / kTickMs) {
+      patience_(static_cast<int>(patience.inMilliseconds()) / kTickMs),
+      choice_(std::move(choice)) {
   Start();
   startTimer(kTickMs);
 }
@@ -43,8 +44,13 @@ void Engine::Launch() {
   played_ = 0;
   audio_ = message_ = {};
   process_ = Process::Start(program_);
+  SendChoice();
   for (const auto& [track, state] : tracks_)
     if (!Off(state.state)) Load(track);
+}
+
+void Engine::SendChoice() {
+  if (process_ != nullptr) process_->channel().Send(Pack({Kind::kChoose, 0, Write(choice_)}));
 }
 
 void Engine::Set(int track, const juce::PluginDescription& plugin,
@@ -63,6 +69,8 @@ void Engine::Load(int track) {
   juce::MemoryOutputStream out;
   out.writeString(loading.plugin.createXml()->toString());
   out << loading.settings;
+  // First, so that once it plays it has the keyboards.
+  if (track == listening_) SendListening();
   process_->channel().Send(Pack({Kind::kLoad, number, out.getMemoryBlock()}));
 }
 
@@ -91,6 +99,22 @@ void Engine::Play(int track, const juce::MidiMessage& message) {
             {message.getRawData(), static_cast<size_t>(message.getRawDataSize())}}));
 }
 
+void Engine::Listen(int track) {
+  listening_ = track;
+  SendListening();
+}
+
+void Engine::SendListening() {
+  const auto number = numbers_.find(listening_);
+  if (process_ != nullptr)
+    process_->channel().Send(Pack({Kind::kListen, number == numbers_.end() ? 0 : number->second}));
+}
+
+void Engine::Choose(const Choice& choice) {
+  choice_ = choice;
+  SendChoice();
+}
+
 std::map<int, Engine::Track>::iterator Engine::TrackOf(int plugin) {
   const auto number = std::ranges::find(numbers_, plugin, &std::pair<const int, int>::second);
   return number == numbers_.end() ? tracks_.end() : tracks_.find(number->first);
@@ -110,6 +134,7 @@ void Engine::Tick() {
   for (const auto& message : process_->channel().Receive(0)) Hear(message);
   if (death) {
     process_.reset();
+    devices_ = {};
     changed_ = true;
     for (auto& [track, state] : tracks_)
       if (!Off(state.state)) state.state = State::kLoading;
@@ -153,6 +178,11 @@ std::optional<Engine::Death> Engine::FindDeath() {
 
 void Engine::Hear(const juce::MemoryBlock& packed) {
   const auto message = Unpack(packed);
+  if (message.kind == Kind::kDevices) {
+    devices_ = ReadDevices(message.rest);
+    changed_ = true;
+    return;
+  }
   const auto found = TrackOf(message.plugin);
   if (found == tracks_.end()) return;
   auto& track = found->second;

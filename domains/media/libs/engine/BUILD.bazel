@@ -1,4 +1,30 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load(":alsa.bzl", "ALSA_LINKOPTS")
+
+cc_library(
+    name = "audio_out",
+    srcs = ["audio_out.cc"],
+    hdrs = ["audio_out.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "audio_out_test",
+    size = "small",
+    srcs = ["audio_out_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":audio_out",
+        "//domains/media/libs/engine/testing:devices",
+        "@googletest//:gtest_main",
+    ],
+)
 
 cc_library(
     name = "board",
@@ -39,6 +65,69 @@ cc_test(
 )
 
 cc_library(
+    name = "devices",
+    hdrs = ["devices.h"],
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "messages_test",
+    size = "small",
+    srcs = [
+        "messages.h",
+        "messages_test.cc",
+    ],
+    linkstatic = True,
+    deps = [
+        ":devices",
+        "@googletest//:gtest_main",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "midi_in",
+    srcs = ["midi_in.cc"],
+    hdrs = ["midi_in.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":devices",
+        ":midi_ports",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "midi_in_test",
+    size = "small",
+    srcs = ["midi_in_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":midi_in",
+        "//domains/media/libs/engine/testing:devices",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "midi_ports",
+    srcs = ["midi_ports.cc"],
+    hdrs = ["midi_ports.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_library(
     name = "engine",
     srcs = [
         "engine.cc",
@@ -53,6 +142,7 @@ cc_library(
     deps = [
         ":board",
         ":channel",
+        ":devices",
         "@rules_juce//juce:processors",
     ],
 )
@@ -65,10 +155,12 @@ cc_test(
     data = [
         "//domains/media/libs/engine/testing:Faulty_vst3",
         "//domains/media/libs/engine/testing:silent_engine",
+        "//domains/media/libs/engine/testing:system_engine",
     ],
     env = {
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+        "SYSTEM_ENGINE": "$(rootpath //domains/media/libs/engine/testing:system_engine)",
     },
     linkstatic = True,
     shard_count = 4,
@@ -118,6 +210,32 @@ cc_test(
 )
 
 cc_library(
+    name = "rack_player",
+    srcs = ["rack_player.cc"],
+    hdrs = ["rack_player.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = [
+        ":rack",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "rack_player_test",
+    size = "small",
+    srcs = ["rack_player_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":audio_out",
+        ":rack_player",
+        "//domains/media/libs/engine/testing:devices",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "server",
     srcs = [
         "messages.h",
@@ -128,10 +246,16 @@ cc_library(
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
     deps = [
+        ":audio_out",
         ":board",
         ":channel",
+        ":devices",
         ":loader",
+        ":midi_in",
+        ":midi_ports",
         ":rack",
+        ":rack_player",
+        "@rules_juce//juce:app",
         "@rules_juce//juce:processors",
     ],
 )

@@ -1,20 +1,143 @@
+#include <fcntl.h>
+#include <poll.h>
+#include <unistd.h>
+
 #include <array>
+#include <atomic>
 #include <chrono>
+#include <cstdlib>
+#include <memory>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "domains/media/libs/engine/server.h"
 
-int main() {
-  return engine::Serve([](engine::Rack& rack) {
-    constexpr int kRate = 48000, kBlock = 480;
-    rack.Prepare(kRate, kBlock);
-    std::thread([&rack] {
-      std::array<std::array<float, kBlock>, 2> audio;
-      const std::array out{audio[0].data(), audio[1].data()};
-      for (auto next = std::chrono::steady_clock::now();;) {
-        rack.Play(out.data(), 2, kBlock);
-        std::this_thread::sleep_until(next += std::chrono::milliseconds(1000 * kBlock / kRate));
+namespace {
+
+// Plays to nowhere, at the pace of a sound card. The headset is pulled out after a second, and is
+// back once something has tried to open it. Nothing says either.
+class Nowhere final : public juce::AudioIODevice {
+ public:
+  explicit Nowhere(const juce::String& name) : AudioIODevice(name, "Nowhere") {}
+  ~Nowhere() override { close(); }
+
+  juce::StringArray getOutputChannelNames() override { return {"Left", "Right"}; }
+  juce::StringArray getInputChannelNames() override { return {}; }
+  juce::Array<double> getAvailableSampleRates() override { return {kRate}; }
+  juce::Array<int> getAvailableBufferSizes() override { return {256, 480}; }
+  int getDefaultBufferSize() override { return 480; }
+  juce::String open(const juce::BigInteger&, const juce::BigInteger& out, double,
+                    int samples) override {
+    if (getName() == "Headset" && pulled_out_.exchange(false)) return "It has gone";
+    channels_ = out;
+    samples_ = samples;
+    open_ = true;
+    return {};
+  }
+  void close() override { stop(), open_ = false; }
+  bool isOpen() override { return open_; }
+  void start(juce::AudioIODeviceCallback* callback) override {
+    callback->audioDeviceAboutToStart(this);
+    callback_ = callback;
+    playing_ = true;
+    thread_ = std::thread([this] { Play(); });
+  }
+  void stop() override {
+    playing_ = false;
+    if (thread_.joinable()) thread_.join();
+    if (callback_ != nullptr) std::exchange(callback_, nullptr)->audioDeviceStopped();
+  }
+  bool isPlaying() override { return playing_; }
+  juce::String getLastError() override { return {}; }
+  int getCurrentBufferSizeSamples() override { return samples_; }
+  double getCurrentSampleRate() override { return kRate; }
+  int getCurrentBitDepth() override { return 32; }
+  juce::BigInteger getActiveOutputChannels() const override { return channels_; }
+  juce::BigInteger getActiveInputChannels() const override { return {}; }
+  int getOutputLatencyInSamples() override { return 0; }
+  int getInputLatencyInSamples() override { return 0; }
+
+ private:
+  static constexpr double kRate = 48000;
+
+  void Play() {
+    std::vector<float> left(static_cast<size_t>(samples_)), right = left;
+    const std::array out{left.data(), right.data()};
+    const auto begun = std::chrono::steady_clock::now();
+    for (auto next = begun; playing_;) {
+      if (getName() == "Headset" && next > begun + std::chrono::seconds(1)) {
+        pulled_out_ = true;
+        return;
       }
-    }).detach();
-  });
+      callback_->audioDeviceIOCallbackWithContext(nullptr, 0, out.data(), 2, samples_, {});
+      std::this_thread::sleep_until(
+          next += std::chrono::microseconds(static_cast<int>(1e6 * samples_ / kRate)));
+    }
+  }
+
+  inline static std::atomic<bool> pulled_out_ = false;
+  juce::BigInteger channels_;
+  int samples_ = 0;
+  bool open_ = false;
+  std::atomic<bool> playing_ = false;
+  juce::AudioIODeviceCallback* callback_ = nullptr;
+  std::thread thread_;
+};
+
+class NowhereType final : public juce::AudioIODeviceType {
+ public:
+  NowhereType() : AudioIODeviceType("Nowhere") {}
+  void scanForDevices() override {}
+  juce::StringArray getDeviceNames(bool input) const override {
+    return input ? juce::StringArray() : juce::StringArray{"Speakers", "Headphones", "Headset"};
+  }
+  int getDefaultDeviceIndex(bool) const override { return 0; }
+  int getIndexOfDevice(juce::AudioIODevice* device, bool input) const override {
+    return device == nullptr ? -1 : getDeviceNames(input).indexOf(device->getName());
+  }
+  bool hasSeparateInputsAndOutputs() const override { return true; }
+  juce::AudioIODevice* createDevice(const juce::String& output, const juce::String&) override {
+    return new Nowhere(output);
+  }
+};
+
+// One keyboard, played by whoever writes messages of three bytes to the pipe called $KEYBOARD.
+class Pipe final : public engine::MidiPorts {
+ public:
+  std::vector<juce::MidiDeviceInfo> Available() override { return {{"Keyboard", "pipe"}}; }
+  std::unique_ptr<Connection> Open(const juce::String&, Receive receive) override {
+    return std::make_unique<Reader>(std::move(receive));
+  }
+
+ private:
+  class Reader final : public Connection {
+   public:
+    explicit Reader(Receive receive)
+        : file_(open(std::getenv("KEYBOARD"), O_RDWR)), thread_([this, receive] {
+            pollfd wait{file_, POLLIN, 0};
+            std::array<juce::uint8, 3> bytes;
+            while (!done_)
+              if (poll(&wait, 1, 10) == 1 && read(file_, bytes.data(), 3) == 3)
+                receive({bytes.data(), 3});
+          }) {}
+    ~Reader() override {
+      done_ = true;
+      thread_.join();
+      close(file_);
+    }
+    bool alive() const override { return true; }
+
+   private:
+    const int file_;
+    std::atomic<bool> done_ = false;
+    std::thread thread_;
+  };
+};
+
+}  // namespace
+
+int main() {
+  return engine::Serve([] { return std::make_unique<NowhereType>(); },
+                       [] { return std::make_unique<Pipe>(); });
 }

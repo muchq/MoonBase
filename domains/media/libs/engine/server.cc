@@ -6,12 +6,17 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <thread>
 #include <utility>
 
+#include "domains/media/libs/engine/audio_out.h"
 #include "domains/media/libs/engine/channel.h"
 #include "domains/media/libs/engine/loader.h"
 #include "domains/media/libs/engine/messages.h"
+#include "domains/media/libs/engine/midi_in.h"
+#include "domains/media/libs/engine/rack_player.h"
 
 namespace engine {
 namespace {
@@ -54,12 +59,17 @@ class Loaded final : private juce::AudioProcessorListener {
 
 class Server final : private juce::Timer {
  public:
-  Server(Board& board, int socket) : board_(board), channel_(socket), rack_(board) {
+  Server(Board& board, int socket, std::unique_ptr<juce::AudioIODeviceType> outputs,
+         std::unique_ptr<MidiPorts> ports)
+      : board_(board),
+        channel_(socket),
+        rack_(board),
+        player_(rack_),
+        outputs_(std::move(outputs)),
+        ports_(std::move(ports)) {
     juce::addHeadlessDefaultFormatsToManager(formats_);
     startTimer(100);
   }
-
-  Rack& rack() { return rack_; }
 
   // On a thread of its own. Doesn't return.
   [[noreturn]] void Listen() {
@@ -67,11 +77,17 @@ class Server final : private juce::Timer {
       for (const auto& packed : channel_.Receive(50)) {
         auto message = Unpack(packed);
         if (message.kind == Kind::kPlay) {
-          rack_.Send(message.plugin, juce::MidiMessage(message.rest.getData(),
-                                                       static_cast<int>(message.rest.getSize())));
+          rack_.Send(
+              message.plugin,
+              juce::MidiMessage(message.rest.getData(), static_cast<int>(message.rest.getSize()),
+                                juce::Time::getMillisecondCounterHiRes() * 0.001));
+        } else if (message.kind == Kind::kListen) {
+          Listen(message.plugin);  // Here, as the message thread may be busy with loading.
         } else {
           juce::MessageManager::callAsync([this, message] {
-            message.kind == Kind::kLoad ? Load(message) : Remove(message.plugin);
+            if (message.kind == Kind::kChoose) Choose(ReadChoice(message.rest));
+            if (message.kind == Kind::kLoad) Load(message);
+            if (message.kind == Kind::kRemove) Remove(message.plugin);
           });
         }
       }
@@ -79,6 +95,46 @@ class Server final : private juce::Timer {
   }
 
  private:
+  // The first thing that the app says, so nothing opens that wasn't chosen.
+  void Choose(const Choice& choice) {
+    if (!out_) {
+      out_.emplace(player_, choice.output, choice.buffer, std::move(outputs_));
+      {
+        const std::scoped_lock lock(listening_lock_);
+        in_.emplace(*ports_, choice.off, To(listening_));
+      }
+      out_->on_change = in_->on_change = [this] { SayDevices(); };
+      return SayDevices();
+    }
+    const bool keyboards = choice.off != in_->off();
+    if (keyboards) in_->TurnOff(choice.off);
+    // Only if need be, as it starts the sound again and ends every note. The same choice again is
+    // to try for an output that wasn't there.
+    if (choice.output != out_->output() || choice.buffer != out_->buffer() ||
+        (!keyboards && choice.output.isNotEmpty() && choice.output != out_->Playing()))
+      out_->Choose(choice.output, choice.buffer);
+  }
+
+  void SayDevices() {
+    const Devices devices{out_->Outputs(),    out_->Playing(),     out_->SampleRate(),
+                          out_->BufferSize(), out_->BufferSizes(), in_->Inputs()};
+    if (devices == said_) return;
+    said_ = devices;
+    channel_.Send(Pack({Kind::kDevices, 0, Write(devices)}));
+  }
+
+  MidiIn::Send To(int number) {
+    return [this, number](const auto& message) { rack_.Send(number, message); };
+  }
+
+  // On any thread.
+  void Listen(int number) {
+    const std::scoped_lock lock(listening_lock_);
+    // It would let go of what is held.
+    if (std::exchange(listening_, number) == number) return;
+    if (in_) in_->SendTo(To(number));
+  }
+
   void Remove(int number) {
     const auto loaded = loaded_.find(number);
     if (loaded == loaded_.end()) return;
@@ -116,6 +172,7 @@ class Server final : private juce::Timer {
   }
 
   void timerCallback() override {
+    if (out_ && ++ticks_ % (AudioOut::kTickMs / getTimerInterval()) == 0) out_->Tick();
     ++board_.message.turns;  // A plug-in can hang this thread in a timer of its own too.
     for (const auto& [number, loaded] : loaded_) {
       juce::MemoryBlock settings;
@@ -128,20 +185,30 @@ class Server final : private juce::Timer {
   Channel channel_;
   juce::AudioPluginFormatManager formats_;
   Rack rack_;
+  RackPlayer player_;
+  std::unique_ptr<juce::AudioIODeviceType> outputs_;  // Until it has begun.
+  const std::unique_ptr<MidiPorts> ports_;
+  std::optional<AudioOut> out_;
+  std::mutex listening_lock_;  // For these two. Once `in_` is there it stays.
+  std::optional<MidiIn> in_;
+  int listening_ = 0;
+  Devices said_;
+  int ticks_ = 0;
   std::map<int, std::unique_ptr<Loaded>> loaded_;
 };
 
 }  // namespace
 
-int Serve(const std::function<void(Rack&)>& start) {
+int Serve(const std::function<std::unique_ptr<juce::AudioIODeviceType>()>& outputs,
+          const std::function<std::unique_ptr<MidiPorts>()>& ports) {
   void* const shared =
       mmap(nullptr, sizeof(Board), PROT_READ | PROT_WRITE, MAP_SHARED, kBoardFile, 0);
   if (shared == MAP_FAILED) return 1;
   auto& board = *static_cast<Board*>(shared);
   RecordCrashes(board);
   const juce::ScopedJuceInitialiser_GUI juce;
-  Server server(board, kChannelFile);
-  start(server.rack());
+  Server server(board, kChannelFile, outputs ? outputs() : nullptr,
+                ports ? ports() : std::make_unique<SystemMidi>());
   std::thread([&] { server.Listen(); }).detach();
   juce::MessageManager::getInstance()->runDispatchLoop();
   std::_Exit(0);

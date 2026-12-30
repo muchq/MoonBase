@@ -1,9 +1,20 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("@rules_juce//juce:defs.bzl", "juce_plugin")
+load("//domains/media/libs/engine:alsa.bzl", "ALSA_LINKOPTS")
 
 package(
     default_testonly = True,
     default_visibility = ["//domains/media/libs/engine:__pkg__"],
+)
+
+cc_library(
+    name = "devices",
+    hdrs = ["devices.h"],
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "//domains/media/libs/engine:midi_ports",
+        "@rules_juce//juce:app",
+    ],
 )
 
 cc_library(
@@ -26,10 +37,20 @@ juce_plugin(
     deps = [":faults"],
 )
 
-# The engine without a sound card: it plays to nowhere, at the pace of one.
+# The engine without a sound card or a keyboard: it plays to nowhere, and from a pipe.
 cc_binary(
     name = "silent_engine",
     srcs = ["silent_engine.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = ["//domains/media/libs/engine:server"],
+)
+
+# The engine as an app has it.
+cc_binary(
+    name = "system_engine",
+    srcs = ["system_engine.cc"],
+    linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = ["//domains/media/libs/engine:server"],
 )

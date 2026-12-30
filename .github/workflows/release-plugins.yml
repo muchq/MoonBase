@@ -24,6 +24,7 @@ on:
       - '!domains/media/apps/podcasts_ios/**'
       - domains/media/libs/audio/*.bzl
       - domains/media/libs/audio/app/**
+      - domains/media/libs/engine/**
       - bazel/juce.MODULE.bazel
       - bazel/tools.MODULE.bazel
 

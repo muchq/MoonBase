@@ -8,6 +8,8 @@
 #include <memory>
 #include <optional>
 
+#include "domains/media/libs/engine/devices.h"
+
 namespace engine {
 
 class Process;
@@ -31,11 +33,11 @@ class Engine final : private juce::Timer {
   };
 
   // `program` calls Serve. A plug-in may take `patience` to load or to hand over its settings.
-  explicit Engine(juce::File program,
+  explicit Engine(juce::File program, Choice choice = {},
                   juce::RelativeTime patience = juce::RelativeTime::seconds(30));
   ~Engine() override;
 
-  // A track or the engine has changed.
+  // A track, a device or the engine has changed.
   std::function<void()> on_change = [] {};
 
   // By number, from 1.
@@ -48,6 +50,14 @@ class Engine final : private juce::Timer {
 
   // A note, or anything else of up to three bytes.
   void Play(int track, const juce::MidiMessage& message);
+
+  // Plays this track from the keyboards, and no other. There need be nothing on it yet.
+  void Listen(int track);
+
+  // What there is to play through and from, once the engine has said so.
+  const Devices& devices() const { return devices_; }
+  void Choose(const Choice& choice);
+  const Choice& choice() const { return choice_; }
 
   // The loudest sample since the last call.
   float TakePeak();
@@ -71,6 +81,8 @@ class Engine final : private juce::Timer {
   std::optional<Death> FindDeath();
   void Load(int track);
   void Unload(int track);
+  void SendChoice();
+  void SendListening();
   // Or the end, if it is of a plug-in that has gone.
   std::map<int, Track>::iterator TrackOf(int plugin);
   void Hear(const juce::MemoryBlock& message);
@@ -78,6 +90,9 @@ class Engine final : private juce::Timer {
 
   const juce::File program_;
   const int patience_;  // In ticks.
+  Choice choice_;
+  Devices devices_;
+  int listening_ = 0;  // Or 0 for none.
   std::map<int, Track> tracks_;
   // The engine's number for each track's plug-in. Never used again, so nothing is taken for the
   // next one's.

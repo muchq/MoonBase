@@ -5,6 +5,7 @@
 #include <array>
 #include <atomic>
 #include <functional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -25,6 +26,9 @@ class Tone : public juce::AudioProcessor {
 
   std::function<void()> on_block = [] {};
   std::vector<int> blocks;
+  std::vector<int> positions;  // Of its events, in the block they came in.
+  std::string heard;           // Since it was last cleared, if it is to keep it.
+  bool keeps = false;
   double rate = 0;
   int block = 0, events = 0;
 
@@ -34,6 +38,8 @@ class Tone : public juce::AudioProcessor {
     for (const auto event : midi) {
       held_ = event.getMessage().isNoteOn();
       ++events;
+      if (positions.size() < positions.capacity()) positions.push_back(event.samplePosition);
+      if (keeps) heard += event.getMessage().getDescription().toStdString() + "\n";
     }
     // On top of what is there, as an effect would.
     for (int c = 0; held_ && c < audio.getNumChannels(); ++c)
@@ -67,13 +73,19 @@ class RackTest : public ::testing::Test {
  protected:
   RackTest() { rack.Prepare(48000, kBlock); }
 
-  void Press(int track) { rack.Send(track, juce::MidiMessage::noteOn(1, 60, juce::uint8{100})); }
+  static juce::MidiMessage Note(double at = 0.0) {
+    return juce::MidiMessage::noteOn(1, 60, juce::uint8{100}).withTimeStamp(at);
+  }
+  static std::string Said(const juce::MidiMessage& message) {
+    return message.getDescription().toStdString() + "\n";
+  }
+  void Press(int track) { rack.Send(track, Note()); }
   // The last sample on each side. What was there before must not matter.
-  std::array<float, 2> Hear(int samples = kBlock) {
+  std::array<float, 2> Hear(int samples = kBlock, double now = 0.0) {
     std::array<std::vector<float>, 2> audio;
     for (auto& side : audio) side.assign(static_cast<size_t>(samples), 9.0f);
     const std::array out{audio[0].data(), audio[1].data()};
-    rack.Play(out.data(), 2, samples);
+    rack.Play(out.data(), 2, samples, now);
     return {audio[0].back(), audio[1].back()};
   }
   using Sides = std::array<float, 2>;
@@ -134,6 +146,77 @@ TEST_F(RackTest, PreparesItsPluginsAgainForANewRate) {
   EXPECT_EQ(tone.block, 2 * kBlock);
   Press(1);
   EXPECT_EQ(Hear(2 * kBlock), (Sides{0.25f, 0.25f}));
+}
+
+// As far into the next block as they came into the last.
+TEST_F(RackTest, EventsLandOnTheirSample) {
+  constexpr double kSample = 1.0 / 48000, kStart = 100.0;
+  Tone tone(0.25f);
+  tone.positions.reserve(8);
+  rack.Add(1, tone);
+  Hear(kBlock, kStart);
+  for (const double at : {0.5, 10.5, 40.5}) rack.Send(1, Note(kStart + at * kSample));
+  Hear(kBlock, kStart + kBlock * kSample);
+  EXPECT_EQ(tone.positions, (std::vector{0, 10, 40}));
+}
+
+TEST_F(RackTest, EventsFromOutsideTheLastBlockLandAtItsNearestEndInOrder) {
+  constexpr double kStart = 100.0;
+  Tone tone(0.25f);
+  tone.positions.reserve(8);
+  rack.Add(1, tone);
+  rack.Send(1, Note(kStart));  // Before there was one.
+  Hear(kBlock, kStart);
+  for (const double at : {-5.0, 5.0, 0.0}) rack.Send(1, Note(kStart + at));
+  Hear(kBlock, kStart + 1.0);
+  EXPECT_EQ(tone.positions, (std::vector{0, 0, kBlock - 1, kBlock - 1}));
+}
+
+TEST_F(RackTest, EventsLandOnTheirSampleInABlockLongerThanItWasTold) {
+  constexpr double kSample = 1.0 / 48000, kStart = 100.0;
+  Tone tone(0.25f);
+  tone.positions.reserve(8);
+  rack.Add(1, tone);
+  Hear(3 * kBlock, kStart);
+  for (const double at : {3.5, kBlock + 5.5, 2 * kBlock + 7.5})
+    rack.Send(1, Note(kStart + at * kSample));
+  Hear(3 * kBlock, kStart + 3 * kBlock * kSample);
+  EXPECT_EQ(tone.positions, (std::vector{3, 5, 7}));
+}
+
+// The last block may have been long ago.
+TEST_F(RackTest, WhatComesBeforeTheFirstBlockLandsAtItsStart) {
+  constexpr double kStart = 100.0;
+  Tone tone(0.25f);
+  rack.Add(1, tone);
+  Hear(kBlock, kStart);
+  rack.Prepare(48000, kBlock);
+  Hear(kBlock, kStart);  // Takes what puts it to rest.
+  rack.Prepare(48000, kBlock);
+  tone.positions.reserve(8);
+  rack.Send(1, Note(kStart + 5.0));
+  Hear(kBlock, kStart + 5.1);
+  EXPECT_EQ(tone.positions, (std::vector{0, 0, 0, 0, 0, 0}));
+}
+
+// Nothing took them, so a key's release may be lost.
+TEST_F(RackTest, StartsFromRestWithoutWhatCameWhileNothingPlayed) {
+  Tone tone(0.25f);
+  tone.keeps = true;
+  rack.Add(1, tone);
+  Press(1);
+  Hear();
+  for (int i = 0; i < 5000; ++i) Press(1);
+  rack.Prepare(48000, kBlock);
+  tone.heard.clear();
+  EXPECT_EQ(Hear(), (Sides{0.0f, 0.0f}));
+  EXPECT_EQ(tone.heard, Said(juce::MidiMessage::allNotesOff(1)) +
+                            Said(juce::MidiMessage::controllerEvent(1, 64, 0)) +
+                            Said(juce::MidiMessage::controllerEvent(1, 1, 0)) +
+                            Said(juce::MidiMessage::pitchWheel(1, 8192)) +
+                            Said(juce::MidiMessage::allControllersOff(1)));
+  Press(1);
+  EXPECT_EQ(Hear(), (Sides{0.25f, 0.25f}));
 }
 
 TEST_F(RackTest, SaysWhichIsRunningAndHowLoudItGot) {
@@ -206,7 +289,7 @@ TEST_F(RackTest, PlaysToAnyNumberOfOutputs) {
     std::vector<std::vector<float>> audio(4, std::vector<float>(kBlock, 9.0f));
     std::vector<float*> out;
     for (int c = 0; c < channels; ++c) out.push_back(audio[static_cast<size_t>(c)].data());
-    rack.Play(out.data(), channels, kBlock);
+    rack.Play(out.data(), channels, kBlock, 0.0);
     for (int c = 0; c < 4; ++c)
       EXPECT_EQ(audio[static_cast<size_t>(c)].back(), c >= channels ? 9.0f : c < 2 ? 0.25f : 0.0f);
   }
@@ -219,7 +302,7 @@ TEST_F(RackTest, NothingAllocatesWhilePlayingEvenWhenItIsFull) {
   for (int i = 0; i < 5000; ++i) Press(2);
   std::array<std::array<float, kBlock>, 2> audio;
   const std::array out{audio[0].data(), audio[1].data()};
-  EXPECT_EQ(audio::testing::AllocationsIn([&] { rack.Play(out.data(), 2, kBlock); }), 0);
+  EXPECT_EQ(audio::testing::AllocationsIn([&] { rack.Play(out.data(), 2, kBlock, 0.0); }), 0);
 }
 
 // The rest is for the thread sanitizer.

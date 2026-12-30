@@ -18,7 +18,8 @@ It also plays every plug-in here in a host on each pull request, not only at rel
 
 ## Decisions
 
-The purpose, the engine, surviving a crash and the project format are settled. The rest are proposals.
+The purpose, the engine, surviving a crash, the project format and the name are settled. The rest are
+proposals.
 
 | Question | Proposal | Why |
 |---|---|---|
@@ -28,7 +29,7 @@ The purpose, the engine, surviving a crash and the project format are settled. T
 | Timeline or clip view first | Timeline | It is what exports a song. A track owns its clips and the timeline refers to them, so a grid can refer to the same ones |
 | Project format | A folder: `project.json`, with a version, and audio files beside it | Readable, and it diffs |
 | Formats | VST3 on both, Audio Units later | All of ours are VST3. Audio Units wait for [rules_juce#27](https://github.com/muchq/rules_juce/issues/27) |
-| Name | Open. Needed by 1d | It goes in the bundle ID and the project's file type, which can't change later |
+| Name | MuchQ Studio | It goes in the bundle ID and the project's file type, which can't change later |
 
 ## Surviving a crash
 
@@ -73,8 +74,8 @@ Each is useful alone. Phase 1 is several PRs, and the rest get an issue each whe
   and its settings survive another save. Work that isn't saved goes in a file beside the project. In
   [`libs/project`](../libs/project).
 - **1c. Play it.** The engine in its own process, started again when it dies, in
-  [`libs/engine`](../libs/engine). Then audio out, and MIDI from every keyboard, plugged in at any
-  time: both are in #2087 for the standalone synths, and move to the engine once that has merged.
+  [`libs/engine`](../libs/engine). It has the sound card and every keyboard, plugged in at any time,
+  so a key reaches its plug-in without going through the app. The synths' own apps use the same code.
 - **1d. A window.** Pick a plug-in, open its editor, save and open. Autosave as the song changes,
   and offer what it kept, or turn it down. A place for a song that was never saved, so it has an
   autosave too. Saving first asks the engine for the latest settings, as the last tenth of a second
@@ -120,6 +121,8 @@ plug-in together. No test looks for locks, so that is for review.
 - **One audio thread until a real song needs more.** The engine works from a list of what to run
   in order, rebuilt off the audio thread and swapped in whole. That is also what running tracks in
   parallel would need.
+- **A note is one block late, always.** It lands as far into a block as it came into the last one.
+  Playing it at the start of the next would be sooner on average and uneven, which is worse to play.
 - **Warm a plug-in up before it plays.** JUCE's lists of notes grow as they fill, on the audio
   thread. `Load` fills them first.
 - **Only automate what a plug-in offers.** JUCE gives every synth 2,080 hidden parameters for MIDI
@@ -135,6 +138,7 @@ plug-in together. No test looks for locks, so that is for review.
 |---|---|---|
 | A plug-in that hangs or crashes in a scan is skipped | Two plug-ins built to do that | 1a |
 | A plug-in that crashes or hangs while playing loses nothing in the song, and the rest play on | Two plug-ins built to do that on a note | 1c |
+| A key plays on time | Notes sent at known times, and the samples they land on | 1c |
 | Nothing allocates while playing | Count every call to `malloc`, the plug-in's too | 1a, then each phase |
 | A missing plug-in keeps its settings | Open and save without it, then open with it | 1b |
 | Linux projects open on macOS | A saved project in the repo, opened on Linux from 1b and on macOS from 1d | 1b, 1d |
