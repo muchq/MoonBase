@@ -20,13 +20,17 @@ do. Magpie is an app of its own too, `//domains/media/apps/magpie`.
 
 - **Drop a file anywhere on the window**, or open one with the folder key. The × goes back to the
   shiny thing.
-- **WAV and AIFF**, of 8 to 32 bits or floats, mono or stereo, up to a minute and 32 MB. Anything
-  else is refused, with the reason under the wave, and the last recording stays.
+- **WAV and AIFF**, of 8 to 32 bits or floats, up to a minute and 32 MB. Of more channels than two,
+  it plays the first two. Anything else is refused, with the reason under the wave, and the last
+  recording stays.
+- **A quiet one is turned up** to full level, by up to 40 dB.
+- **A new one starts untrimmed**, with Tune, Start, End and Loop Start back where they began.
 - **The project keeps the recording itself**, not where it was. So it can't go missing, and the
   project opens on another computer. It also makes the project a third bigger than the file. Your
-  own presets keep it too.
-- **The built-in sounds leave your recording where it is.** They are things to do to it.
-- **The dice do too**, and leave Tune, the markers and the loop alone.
+  own presets keep it too. Going to another recording can't be undone in Magpie.
+- **The built-in sounds leave your recording as it is**, with its Tune and markers. They are things
+  to do to it. A preset of your own that you saved without a recording is one too.
+- **The dice do the same**, and leave Loop alone as well.
 
 ## Sound
 

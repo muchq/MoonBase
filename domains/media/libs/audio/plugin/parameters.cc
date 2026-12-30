@@ -60,6 +60,8 @@ constinit const Unit kSemitones = {[](float value, int) { return Signed(value) +
 constinit const Unit kCents = {[](float value, int) { return juce::String(value, 1) + " ct"; },
                                Number};
 constinit const Unit kOctaves = {[](float value, int) { return Signed(value) + " oct"; }, Number};
+constinit const Unit kMetres = {
+    [](float value, int) { return juce::String(value, value < 9.95f ? 1 : 0) + " m"; }, Number};
 constinit const Unit kWidth = {[](float value, int) { return juce::String(value, 2) + " oct"; },
                                Number};
 constinit const Unit kGain = {[](float value, int) { return Signed(value) + " dB"; }, Number};

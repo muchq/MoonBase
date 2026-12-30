@@ -45,9 +45,9 @@ flowchart TB
   project <--> presets
 ```
 
-Only two things cross between the threads, both as atomics: parameter values, and what is sounding,
-for the scene to draw and for a drum to tell the host how long it will ring. Magpie hands over
-recordings as well, by a pointer. A host may save or open a project on a thread of its own, so `Presets`
+In every synth two things cross between the threads, both as atomics: parameter values, and what is sounding,
+for the scene to draw and for a drum to tell the host how long it will ring. In Magpie a
+third does, a recording, by an atomic pointer. A host may save or open a project on a thread of its own, so `Presets`
 has a lock. The audio thread never takes it.
 
 ## What each piece does

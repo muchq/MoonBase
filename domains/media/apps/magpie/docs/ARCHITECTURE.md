@@ -10,7 +10,7 @@ flowchart TB
   project["Project or preset"] <-->|"the file itself"| presets["Presets"]
   subgraph message["Message thread, or the host's"]
     deck["Deck"] -->|Attach| presets
-    presets -->|OnAttachment| decode["Decode"] --> recording["Recording<br/>and at half the rate, and half again"]
+    presets -->|OnAttachment| decode["Decode<br/>and turn up"] --> recording["Recording<br/>and at half the rate, and half that..."]
   end
   recording --> handoff[("Handoff")]
   notes["Note on"] -->|"picks a voice"| read
@@ -32,17 +32,19 @@ flowchart TB
 
 - **`Decode`**, in [`files.h`](../files.h), reads WAV and AIFF. It is ours because JUCE's readers
   come with its sound devices, which would have the plug-in need ALSA. It takes files from anywhere,
-  so any damage has to be harmless: [`FilesTest.NoDamageIsTooMuch`](../files_test.cc).
+  so any damage has to be harmless: [`FilesTest.NoDamageIsTooMuch`](../files_test.cc). `testdata` has
+  files by FFmpeg, to check it by another's reading of the formats.
 - **`Recording`**, in [`recording.h`](../recording.h), can be read at any speed. Faster than twice, it
-  reads a copy at half the rate, or half that. What would be too high to play is left out:
+  reads a copy at half the rate, or half that, and so on. What would be too high to play is left out:
   [`RecordingTest.WhatIsTooHighToPlayThatFastIsLeftOut`](../recording_test.cc). It never changes, so
   threads can share it.
 - **`Deck`**, in [`deck.h`](../deck.h), follows what is attached to the sound, on whatever thread that
   changes. The attachment is `Presets`' own, so any plug-in could have one: see
-  [`presets.h`](../../../libs/audio/presets/presets.h).
+  [`presets.h`](../../../libs/audio/presets/presets.h). `kOfTheRecording`, in [`patch.h`](../patch.h),
+  are the settings that stay with it.
 - **`Handoff`**, in [`handoff.h`](../handoff.h), gets it to the audio thread, which never waits or
-  frees for it: [`HandoffTest.TakingNeverFrees`](../handoff_test.cc). So the last recording but one
-  stays in memory until the next is loaded.
+  frees for it: [`HandoffTest.TakingNeverFrees`](../handoff_test.cc). So a recording
+  that was replaced stays in memory until the next is loaded.
 - **One that can't be read is silence, and stays in the project**:
   [`ProcessorTest.WhatCannotBePlayedIsSilentAndKept`](../processor_test.cc).
 
@@ -60,6 +62,7 @@ flowchart TB
 ## The effects
 
 [`effects.h`](../effects.h) adds an echo and then a reverb to the notes, which go through as they
-are. Either costs nothing at 0. Once the tail that the host is told of is over, both are emptied, so
+are. Either costs nothing at 0, and hears nothing. Once the tail is over, from the last note or the last
+turn of an effect, both are emptied, so
 that silence is silence:
 [`SynthTest.EchoesOutliveTheNoteAndThenThereIsExactlyNothing`](../synth_test.cc).

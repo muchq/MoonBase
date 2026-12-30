@@ -7,10 +7,6 @@
 namespace magpie {
 namespace {
 
-constinit const audio::Unit kMetres = {
-    [](float metres, int) { return juce::String(metres, metres < 9.95f ? 1 : 0) + " m"; },
-    [](const juce::String& text) { return text.getFloatValue(); }};
-
 const audio::Unit& DepthUnit(const Route& route) {
   if (route.depth == &Depths::tune_semitones) return audio::kSemitones;
   if (route.depth == &Depths::cutoff_octaves) return audio::kOctaves;
@@ -59,7 +55,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
       percent(id::kReverb, "Reverb Level", initial.effects.reverb),
       audio::FloatOn(id::kReverbSize, "Reverb Size",
                      audio::Ratios(audio::Reverb::kSmallest, audio::Reverb::kLargest),
-                     initial.effects.reverb_size_m, kMetres),
+                     initial.effects.reverb_size_m, audio::kMetres),
       audio::FloatOn(id::kReverbDecay, "Reverb Decay",
                      audio::Ratios(audio::Reverb::kShortest, 10.0f), initial.effects.reverb_decay_s,
                      audio::kSeconds),
