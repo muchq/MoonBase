@@ -1,4 +1,51 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/engine:alsa.bzl", "ALSA_LINKOPTS")
+
+cc_library(
+    name = "desk",
+    srcs = ["desk.cc"],
+    hdrs = ["desk.h"],
+    linkstatic = True,
+    deps = [
+        ":session",
+        "//domains/media/libs/audio/app:keys",
+        "//domains/media/libs/audio/ui",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "desk_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["desk_test.cc"],
+    data = [
+        "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:silent_engine",
+    ],
+    env = {
+        # No screen, or JUCE looks for one at :0, which may be another test's.
+        "DISPLAY": "none",
+        "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+    },
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    shard_count = 4,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":desk",
+        "//domains/media/libs/engine/testing:faults",
+        "@googletest//:gtest_main",
+    ],
+)
 
 cc_library(
     name = "files",
