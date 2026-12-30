@@ -24,6 +24,10 @@ class FilesTest : public ::testing::Test {
     plugin.isInstrument = true;
     return plugin;
   }
+  void Keep() {
+    session.Autosave();
+    session.Settle();
+  }
   static project::Project Song(const juce::String& name) {
     return {{{.name = "Track 1", .instrument = project::Describe(Plugin(name))}}};
   }
@@ -136,7 +140,7 @@ TEST_F(FilesTest, WorkIsSavedBeforeTheNextSong) {
 
 TEST_F(FilesTest, WorkThatIsNotWantedGoes) {
   Change("One");
-  session.Autosave();
+  Keep();
   dialogs.answers = {"Don't save"};
   files.Quit([&] { ++quits; });
   Wait();
@@ -146,7 +150,7 @@ TEST_F(FilesTest, WorkThatIsNotWantedGoes) {
 
 TEST_F(FilesTest, CancellingLeavesTheSongOpen) {
   Change("One");
-  session.Autosave();
+  Keep();
   dialogs.answers = {"Cancel"};
   files.New();
   Wait();
@@ -156,7 +160,7 @@ TEST_F(FilesTest, CancellingLeavesTheSongOpen) {
 
 TEST_F(FilesTest, ChoosingNoSongToOpenKeepsTheWork) {
   Change("One");
-  session.Autosave();
+  Keep();
   files.Open();
   Wait();
   EXPECT_EQ(Instrument(), "One");
@@ -261,7 +265,7 @@ TEST_F(FilesTest, OpeningTheSameSongAgainOffersNothing) {
   files.Open();
   Wait();
   Change("Two");
-  session.Autosave();
+  Keep();
   dialogs.answers = {"Don't save"};
   files.Open();
   Wait();
@@ -273,7 +277,7 @@ TEST_F(FilesTest, NothingIsWrittenOverWorkThatIsStillOffered) {
   ASSERT_TRUE(project::Autosave(Song("Kept"), untitled).wasOk());
   files.Start({});
   Change("One");
-  session.Autosave();
+  Keep();
   ASSERT_TRUE(dialogs.waiting != nullptr);
   dialogs.waiting(1);  // Open it.
   EXPECT_EQ(Instrument(), "Kept");
@@ -289,7 +293,7 @@ TEST_F(FilesTest, KeptWorkThatCannotBeOpenedStays) {
   dialogs.answers = {"Open it", "OK"};
   files.Start({});
   Change("One");
-  session.Autosave();
+  Keep();
   EXPECT_TRUE(project::HasAutosave(untitled));
   int left = 0;
   for (const auto& file : untitled.findChildFiles(juce::File::findFiles, false)) {
@@ -298,6 +302,23 @@ TEST_F(FilesTest, KeptWorkThatCannotBeOpenedStays) {
     EXPECT_TRUE(dialogs.asked[1].contains(file.getFullPathName())) << dialogs.asked[1];
   }
   EXPECT_EQ(left, 1);
+}
+
+// A folder that is shared can be here only in part, for now.
+TEST_F(FilesTest, KeptWorkWhoseSettingsAreNotHereYetIsOfferedAgain) {
+  auto kept = Song("Kept");
+  kept.tracks[0].instrument->settings = juce::MemoryBlock("sound", 5);
+  ASSERT_TRUE(project::Save(Song("Saved"), song).wasOk());
+  ASSERT_TRUE(project::Autosave(kept, song).wasOk());
+  const auto settings = song.getChildFile("settings"), away = home.getChildFile("away");
+  ASSERT_TRUE(settings.moveFileTo(away));
+  dialogs.answers = {"Open it", "OK"};
+  files.Start(song);
+  EXPECT_TRUE(dialogs.asked[1].contains("autosave.json")) << dialogs.asked[1];
+  ASSERT_TRUE(away.moveFileTo(settings));
+  dialogs.answers = {"Open it"};
+  files.Start(song);
+  EXPECT_EQ(session.song(), kept);
 }
 
 // A chooser that starts on a folder that is there opens it.

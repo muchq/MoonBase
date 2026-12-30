@@ -57,8 +57,9 @@ class Engine final : private juce::Timer {
   void Show(int track);
 
   // Calls `done` once `tracks` has the latest settings, those that a plug-in didn't say it had
-  // changed too. One that is slow to save is waited for until it counts as hung.
-  void Fetch(std::function<void()> done);
+  // changed too. One that is slow to save is waited for until it counts as hung. With `only`, just
+  // those tracks have theirs.
+  void Fetch(std::function<void()> done, const std::set<int>& only = {});
 
   // A note, or anything else of up to three bytes.
   void Play(int track, const juce::MidiMessage& message);

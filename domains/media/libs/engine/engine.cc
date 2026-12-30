@@ -157,10 +157,14 @@ void Engine::Show(int track) {
   process_->channel().Send(Pack({Kind::kShow, number->second}));
 }
 
-void Engine::Fetch(std::function<void()> done) {
+void Engine::Fetch(std::function<void()> done, const std::set<int>& only) {
   fetching_.push_back(std::move(done));
   if (process_ == nullptr) return;
-  process_->channel().Send(Pack({Kind::kFetch, ++asked_}));
+  juce::MemoryOutputStream plugins;
+  for (const int track : only)
+    if (const auto number = numbers_.find(track); number != numbers_.end())
+      plugins.writeInt(number->second);
+  process_->channel().Send(Pack({Kind::kFetch, ++asked_, plugins.getMemoryBlock()}));
 }
 
 void Engine::Fetched() {

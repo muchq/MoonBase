@@ -3,8 +3,12 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <cstdint>
 #include <optional>
 #include <vector>
+
+#include "domains/media/libs/engine/timeline.h"
+#include "domains/media/libs/project/shared.h"
 
 namespace project {
 
@@ -13,23 +17,92 @@ namespace project {
 struct Plugin {
   juce::String format, name, manufacturer;
   int id = 0;
-  juce::MemoryBlock settings;
+  Settings settings;
 
+  // Whatever their settings.
+  bool SameAs(const Plugin& other) const {
+    return format == other.format && name == other.name && manufacturer == other.manufacturer &&
+           id == other.id;
+  }
   bool operator==(const Plugin&) const = default;
+};
+
+// A controller, pitch bend, or the pressure on all of the keys.
+struct Control {
+  static constexpr int kBend = 128, kPressure = 129;
+
+  engine::Tick at = 0;
+  int what = 0;  // A MIDI controller up to 127, or one of those.
+  int value = 0;
+
+  bool operator==(const Control&) const = default;
+};
+
+// A part of a track. What is in it counts from its start.
+struct Clip {
+  int id = 0;  // From 1. It never changes, and no other clip of its track has it.
+  juce::String name;
+  engine::Tick length = 0;
+  Shared<std::vector<engine::Note>> notes = {};
+  Shared<std::vector<Control>> controls = {};  // Kept, but nothing plays them yet.
+
+  bool operator==(const Clip&) const = default;
+};
+
+// Where a clip is on the timeline. It can be in several places, or in none.
+struct Place {
+  int clip = 0;  // By ID.
+  engine::Tick start = 0;
+  engine::Tick length = 0;  // Longer than the clip repeats it.
+  engine::Tick offset = 0;  // How far into the clip it begins.
+
+  bool operator==(const Place&) const = default;
 };
 
 struct Track {
   juce::String name;
   std::optional<Plugin> instrument;
+  int id = 1;  // From 1. It never changes, and no other track has it.
+  std::vector<Clip> clips = {};
+  std::vector<Place> places = {};
 
   bool operator==(const Track&) const = default;
 };
 
+// A time signature, from here to the next. The first also counts for what is before it, and the
+// last of two in one place wins, as for tempo. A beat of the engine's is always a quarter.
+struct Meter {
+  engine::Tick at = 0;
+  int beats = 4, unit = 4;
+
+  bool operator==(const Meter&) const = default;
+};
+
 struct Project {
   std::vector<Track> tracks;
+  std::vector<engine::Tempo> tempo = {};  // 120 if there is none.
+  std::vector<Meter> meters = {};         // 4/4 if there is none.
+  std::optional<engine::Loop> loop = {};
+  bool loops = true;  // Or the loop is off, and only kept.
 
   bool operator==(const Project&) const = default;
 };
+
+// Nothing in a song is later than this, which is days.
+inline constexpr engine::Tick kLongest = engine::Tick{1} << 30;
+inline constexpr engine::Tick kShortestClip = engine::kTicksPerBeat / 8;
+inline constexpr int kMostNotes = 1'000'000;  // That a song plays, each repeat's too.
+inline constexpr int kHighestId = 1 << 30;
+// Whether it could be opened again once it is saved, and if not, why.
+juce::Result Check(const Project& project);
+inline bool Valid(const Project& project) { return Check(project).wasOk(); }
+
+const Track* Find(const Project& project, int track);
+Track* Find(Project& project, int track);
+
+// All that `track`, a valid one, plays, from the start of the song. A note ends with its clip and
+// with its place, and one that began before its place isn't played.
+std::vector<engine::Note> NotesOf(const Track& track);
 
 Plugin Describe(const juce::PluginDescription& plugin);
 
@@ -37,7 +110,8 @@ Plugin Describe(const juce::PluginDescription& plugin);
 std::optional<juce::PluginDescription> Find(const Plugin& plugin,
                                             const juce::KnownPluginList& installed);
 
-// A project is a folder. A save that fails leaves the last one as it was.
+// A project is a folder. A save that fails leaves the last one as it was. Each plug-in's settings
+// are a file there, which is written once and goes when nothing in the folder needs it.
 juce::Result Save(const Project& project, const juce::File& folder);
 // `project` is changed only if this works.
 juce::Result Open(const juce::File& folder, Project& project);
@@ -45,6 +119,7 @@ juce::Result Open(const juce::File& folder, Project& project);
 // Work that isn't saved yet goes beside the project, and stays until the next Save or Drop.
 juce::Result Autosave(const Project& project, const juce::File& folder);
 bool HasAutosave(const juce::File& folder);
+juce::File AutosaveOf(const juce::File& folder);
 juce::Result OpenAutosave(const juce::File& folder, Project& project);
 void DropAutosave(const juce::File& folder);
 // Moves it to where no autosave goes, or leaves it if it can't. Returns where it is.

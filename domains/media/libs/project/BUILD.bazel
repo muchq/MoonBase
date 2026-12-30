@@ -3,17 +3,28 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 cc_library(
     name = "project",
     srcs = ["project.cc"],
-    hdrs = ["project.h"],
+    hdrs = [
+        "project.h",
+        "shared.h",
+    ],
     copts = ["-fvisibility=hidden"],
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
-    deps = ["@rules_juce//juce:processors"],
+    deps = [
+        "//domains/media/libs/engine:timeline",
+        "@rules_juce//juce:processors",
+    ],
 )
 
 cc_test(
     name = "project_test",
     size = "small",
     srcs = ["project_test.cc"],
+    data = [
+        "testdata/second/project.json",
+        "testdata/second/settings/dd770ed7c75f4918aaa9144f6a79e8ed.bin",
+    ],
+    env = {"SECOND": "$(rootpath testdata/second/project.json)"},
     linkstatic = True,
     deps = [
         ":project",

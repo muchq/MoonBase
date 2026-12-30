@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <thread>
 #include <utility>
 
@@ -163,7 +164,7 @@ class Server final : private juce::Timer {
     if (message.kind == Kind::kLoad) Load(message);
     if (message.kind == Kind::kRemove) Remove(message.plugin);
     if (message.kind == Kind::kShow) Show(message.plugin);
-    if (message.kind == Kind::kFetch) Fetch(message.plugin);
+    if (message.kind == Kind::kFetch) Fetch(message.plugin, message.rest);
   }
 
   // The first thing that the app says, so nothing opens that wasn't chosen.
@@ -222,8 +223,12 @@ class Server final : private juce::Timer {
     loaded->second->Show();
   }
 
-  void Fetch(int request) {
-    for (const auto& [number, loaded] : loaded_) SendSettings(number, *loaded, true);
+  void Fetch(int request, const juce::MemoryBlock& plugins) {
+    std::set<int> only;
+    juce::MemoryInputStream in(plugins, false);
+    while (!in.isExhausted()) only.insert(in.readInt());
+    for (const auto& [number, loaded] : loaded_)
+      if (only.empty() || only.contains(number)) SendSettings(number, *loaded, true);
     channel_.Send(Pack({Kind::kFetched, request}));
   }
 

@@ -27,7 +27,7 @@ proposals.
 | A plug-in that crashes in a scan | Each is opened in a process of its own | One bad plug-in would otherwise stop the app from starting |
 | A plug-in that crashes while playing | The app and the song survive, and the sound comes back without it | [Two processes](#surviving-a-crash) |
 | Timeline or clip view first | Timeline | It is what exports a song. A track owns its clips and the timeline refers to them, so a grid can refer to the same ones |
-| Project format | A folder: `project.json`, with a version, and audio files beside it | Readable, and it diffs |
+| Project format | A folder: `project.json`, with a version, and beside it the plug-ins' settings and audio files | Readable, and it diffs |
 | Formats | VST3 on both, Audio Units later | All of ours are VST3. Audio Units wait for [rules_juce#27](https://github.com/muchq/rules_juce/issues/27) |
 | Name | MuchQ Studio | It goes in the bundle ID and the project's file type, which can't change later |
 
@@ -91,7 +91,7 @@ track. The first version that can make a song.
 - **2a. The engine keeps time.** Notes on any number of tracks, tempo changes, a loop, start and
   stop. No window, so CI covers it. In [`libs/engine`](../libs/engine).
 - **2b. The song.** Clips, tempo and time signature in the project, tracks that keep their ID, and
-  undo. Autosave writes only what changed, and not on the message thread.
+  undo. Autosave writes only the settings that changed, and not on the message thread.
 - **2c. A timeline.** Several tracks, recording from a keyboard, the loop and a metronome.
 - **2d. A piano roll.** Drawing and quantizing notes, and rendering to a file.
 
@@ -120,6 +120,7 @@ possible measures it.
 | Opening the app with nothing new to scan | No plug-in opened | None, in a test | 1b |
 | From a crash to sound again, with 8 of our synths | 1 s | 0.2 s, without a sound card to open | 1c |
 | 32 empty tracks | 5% of a block | 1.5 µs, 0.1%. With 10,000 notes on each, 4 µs, 0.3% | 2a |
+| Autosave after an edit | Off the message thread. All of the notes, but only the settings that changed | 9 ms for 10,000 notes beside 80 MB of settings, 0.3 s for 320,000 | 2b |
 | Offline render | No sleeping and no real-time clock | | 2 |
 
 Times were taken by hand on a 4-core Linux cloud VM. The allocation test counts the host and the
@@ -151,6 +152,7 @@ plug-in together. No test looks for locks, so that is for review.
 | A missing plug-in keeps its settings | Open and save without it, then open with it | 1b |
 | Linux projects open on macOS | A saved project in the repo, opened on Linux from 1b. On macOS by hand, until CI runs tests there | 1b |
 | Saving never loses work | A disk that fills up partway | 1b |
+| Undo never loses a sound | A knob turned between an edit and its undo, and a deleted track brought back | 2b |
 | Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2a |
 | An offline render matches live | The same song in blocks of several sizes, compared sample by sample | 2a |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |

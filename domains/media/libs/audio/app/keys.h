@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string_view>
 
 #include "domains/media/libs/audio/ui/backdrop.h"
@@ -62,6 +63,9 @@ class Keys final : public juce::Component, public juce::KeyListener {
   // Whether what has the focus takes letters itself.
   bool Typing() const { return dynamic_cast<juce::TextEditor*>(focused()) != nullptr; }
 
+  // For the piano, and not as a shortcut.
+  bool Down(char key);
+
   void paint(juce::Graphics& g) override;
   void resized() override;
 
@@ -71,7 +75,8 @@ class Keys final : public juce::Component, public juce::KeyListener {
   std::unique_ptr<Piano> piano_;
   Key lower_, higher_, settings_;
   int octave_ = 48;
-  std::array<bool, 2> stepping_{};                       // Whether kDown and kUp are held.
+  std::set<char> shortcuts_;        // The keys that went down with Ctrl or such, until they are up.
+  std::array<bool, 2> stepping_{};  // Whether kDown and kUp are held.
   std::array<std::optional<int>, kTyped.size()> typed_;  // The note each is holding.
 };
 

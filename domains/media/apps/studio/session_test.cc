@@ -3,12 +3,18 @@
 #include <gtest/gtest.h>
 #include <sys/stat.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <functional>
+#include <future>
 #include <memory>
 #include <thread>
+#include <utility>
+#include <vector>
 
+#include "domains/media/apps/studio/answers.h"
+#include "domains/media/apps/studio/commands.h"
 #include "domains/media/libs/engine/testing/faults.h"
 
 namespace studio {
@@ -64,7 +70,11 @@ class SessionTest : public ::testing::Test {
     EXPECT_TRUE(Until([&] { return result.has_value(); }));
     return result.value_or(juce::Result::fail("It never said"));
   }
-  juce::MemoryBlock Settings() const { return session->song().tracks.at(0).instrument->settings; }
+  void Keep() {
+    session->Autosave();
+    session->Settle();
+  }
+  juce::MemoryBlock Settings() const { return *session->song().tracks.at(0).instrument->settings; }
   // A new song that plays the faulty one, with its first settings heard.
   void Begin() {
     session->SetInstalled({faulty, example});
@@ -77,6 +87,26 @@ class SessionTest : public ::testing::Test {
     session->SetInstrument(plugin);
     ASSERT_TRUE(Until([&] { return session->instrument()->name == plugin.name; }));
   }
+  [[nodiscard]] bool Sounds() {
+    return Until([&] { return session->engine().TakePeak() > 0.0f; }, 10);
+  }
+  [[nodiscard]] bool FallsSilent() {
+    EXPECT_FALSE(Until([] { return false; }, 1));
+    session->engine().TakePeak();
+    return !Until([&] { return session->engine().TakePeak() > 0.0f; }, 1);
+  }
+  // A second track that plays the faulty one.
+  void AddATrack() {
+    session->Edit("adding a track", [&](auto& song) {
+      song.tracks.push_back({"Track 2", project::Describe(faulty), 2});
+    });
+    ASSERT_TRUE(Until([&] {
+      const auto& track = session->engine().tracks().at(2);
+      return track.state == engine::Engine::State::kPlaying && !track.settings.isEmpty();
+    }));
+  }
+  static void DeleteTheFirst(project::Project& song) { song.tracks.erase(song.tracks.begin()); }
+  void Wait(double seconds) { std::this_thread::sleep_for(std::chrono::duration<double>(seconds)); }
   // The player turns a knob.
   void Turn() {
     const auto before = Settings();
@@ -178,10 +208,10 @@ TEST_F(SessionTest, KeepsTheSettingsOfAPluginThatIsNotHere) {
 
 TEST_F(SessionTest, KeepsWorkUntilItIsSaved) {
   Begin();
-  session->Autosave();
+  Keep();
   EXPECT_TRUE(project::HasAutosave(untitled));
   Turn();
-  session->Autosave();
+  Keep();
   const auto work = session->song();
 
   session = Start();  // As after a crash.
@@ -201,7 +231,7 @@ TEST_F(SessionTest, KeepsWorkOnASavedSongBesideIt) {
   Begin();
   ASSERT_TRUE(Save(song).wasOk());
   Switch(example);
-  session->Autosave();
+  Keep();
   EXPECT_TRUE(project::HasAutosave(song));
   EXPECT_FALSE(project::HasAutosave(untitled));
 
@@ -218,10 +248,10 @@ TEST_F(SessionTest, KeepsWorkOnASavedSongBesideIt) {
 
 TEST_F(SessionTest, AutosavesOnlyWhatChanged) {
   session->SetInstalled({example});
-  session->Autosave();
+  Keep();
   EXPECT_FALSE(project::HasAutosave(untitled));
   session->SetInstrument(example);  // Which it has already.
-  session->Autosave();
+  Keep();
   EXPECT_FALSE(project::HasAutosave(untitled));
 }
 
@@ -229,23 +259,23 @@ TEST_F(SessionTest, SaysWhenItCannotKeepTheWork) {
   ASSERT_TRUE(home.createDirectory().wasOk());
   ASSERT_TRUE(untitled.create().wasOk());  // A file is in the way.
   Begin();
-  session->Autosave();
+  Keep();
   EXPECT_TRUE(session->Status().startsWith("This song can't be kept safe until it is saved: "));
   ASSERT_TRUE(untitled.deleteFile());
-  session->Autosave();
+  Keep();
   EXPECT_EQ(session->Status(), "");
 }
 
 TEST_F(SessionTest, KeepsTheWorkAgainOnceItCan) {
   Begin();
-  session->Autosave();
+  Keep();
   const auto autosave = untitled.findChildFiles(juce::File::findFiles, false)[0];
   ASSERT_TRUE(autosave.deleteFile() && autosave.getChildFile("in the way").createDirectory());
   Turn();
-  session->Autosave();
+  Keep();
   EXPECT_TRUE(session->Status().startsWith("This song can't be kept safe"));
   ASSERT_TRUE(autosave.deleteRecursively() && autosave.replaceWithText("old"));
-  session->Autosave();
+  Keep();
   project::Project kept;
   ASSERT_TRUE(project::OpenAutosave(untitled, kept).wasOk());
   EXPECT_EQ(kept, session->song());
@@ -253,7 +283,7 @@ TEST_F(SessionTest, KeepsTheWorkAgainOnceItCan) {
 
 TEST_F(SessionTest, TheNextSongTakesNothingFromTheLast) {
   Begin();
-  session->Autosave();
+  Keep();
   session->New();
   EXPECT_FALSE(session->changed());
   EXPECT_FALSE(project::HasAutosave(untitled));
@@ -264,7 +294,7 @@ TEST_F(SessionTest, TheNextSongTakesNothingFromTheLast) {
 
 TEST_F(SessionTest, ASongThatCannotBeOpenedChangesNothing) {
   Begin();
-  session->Autosave();
+  Keep();
   const auto before = session->song();
   EXPECT_TRUE(session->Open(home.getChildFile("Nowhere.mqstudio")).failed());
   EXPECT_TRUE(session->Recover(home.getChildFile("Nowhere.mqstudio")).failed());
@@ -279,7 +309,7 @@ TEST_F(SessionTest, OpeningASongAgainGoesBackToHowItWasSaved) {
   ASSERT_TRUE(Save(song).wasOk());
   const auto saved = session->song();
   Turn();
-  session->Autosave();
+  Keep();
   ASSERT_TRUE(session->Open(song).wasOk());
   EXPECT_EQ(session->song(), saved);
   EXPECT_FALSE(session->changed());
@@ -288,18 +318,33 @@ TEST_F(SessionTest, OpeningASongAgainGoesBackToHowItWasSaved) {
 
 TEST_F(SessionTest, AFailedSaveKeepsTheWork) {
   Begin();
-  session->Autosave();
+  Keep();
   EXPECT_TRUE(Save(juce::File("/dev/null/Song.mqstudio")).failed());
   EXPECT_TRUE(session->changed());
   EXPECT_FALSE(session->folder());
   EXPECT_TRUE(project::HasAutosave(untitled));
 }
 
+TEST_F(SessionTest, KeepsWorkAfterASaveThatCouldNotReplaceTheSong) {
+  Begin();
+  ASSERT_TRUE(Save(song).wasOk());
+  ASSERT_TRUE(session->Open(song).wasOk());
+  ASSERT_TRUE(Playing());
+  const auto saved = song.getChildFile("project.json");
+  ASSERT_TRUE(saved.deleteFile() && saved.getChildFile("in the way").createDirectory().wasOk());
+  EXPECT_TRUE(Save(song).failed());
+  Turn();
+  Keep();
+  project::Project kept;
+  ASSERT_TRUE(project::OpenAutosave(song, kept).wasOk());
+  EXPECT_EQ(kept, session->song());
+}
+
 TEST_F(SessionTest, DiscardingLeavesNothingToRecover) {
   Begin();
-  session->Autosave();
+  Keep();
   session->Discard();
-  session->Autosave();
+  Keep();
   EXPECT_FALSE(project::HasAutosave(untitled));
 }
 
@@ -352,6 +397,7 @@ TEST_F(SessionTest, ComingBackToAnInstrumentBringsItsSoundBack) {
   EXPECT_EQ(Settings(), sound);
   ASSERT_TRUE(Playing());
   EXPECT_FALSE(Until([&] { return Settings() != sound; }, 1));
+  Switch(example);
   session->New();
   Switch(faulty);
   EXPECT_NE(Settings(), sound);  // That was another song's.
@@ -372,7 +418,8 @@ TEST_F(SessionTest, OnlyTheLastChoiceCounts) {
   Begin();
   session->SetInstrument(example);
   session->SetInstrument(faulty);  // The player thinks better of it.
-  EXPECT_FALSE(Until([&] { return session->instrument()->name != "Faulty"; }, 1));
+  EXPECT_FALSE(
+      Until([&] { return !session->playing() || session->instrument()->name != "Faulty"; }, 1));
 }
 
 TEST_F(SessionTest, AChoiceForTheLastSongIsNotForTheNext) {
@@ -403,9 +450,9 @@ TEST_F(SessionTest, AnotherSongsInstrumentIsNotTheFavourite) {
 TEST_F(SessionTest, KeepsTheFirstSettingsOfAnInstrumentToo) {
   session->SetInstalled({faulty, example});
   session->SetInstrument(faulty);
-  session->Autosave();
+  Keep();
   ASSERT_TRUE(Until([&] { return !Settings().isEmpty(); }));
-  session->Autosave();
+  Keep();
   project::Project kept;
   ASSERT_TRUE(project::OpenAutosave(untitled, kept).wasOk());
   EXPECT_EQ(kept, session->song());
@@ -427,6 +474,429 @@ TEST_F(SessionTest, WaitsForAPluginThatIsSlowToSave) {
   EXPECT_TRUE(saved->wasOk());
   EXPECT_NE(Settings(), before);
   EXPECT_EQ(session->Status(), "");
+}
+
+// The first track plays this again and again for 1,000 beats.
+void Play(project::Project& song, const std::vector<engine::Note>& notes) {
+  song.tracks.at(0).clips = {{.id = 9, .name = "", .length = 960, .notes = notes}};
+  song.tracks.at(0).places = {{.clip = 9, .start = 0, .length = 960'000}};
+}
+// Without a gap.
+void Sustain(project::Project& song) { Play(song, {{0, 960, 60}}); }
+
+TEST_F(SessionTest, AnEditIsHeardAndCanBeTakenBackAndDoneAgain) {
+  Begin();
+  EXPECT_FALSE(session->engine().playing());
+  const auto before = session->song();
+  session->engine().PlaySong(0);
+  session->Edit("drawing a note", [](auto& song) {
+    song.tempo = {{0, 240}};
+    Play(song, {{0, 240, 60}, {480, 240, 60}});
+  });
+  const auto after = session->song();
+  EXPECT_NE(after, before);
+  EXPECT_TRUE(session->changed());
+  EXPECT_EQ(session->undoes(), "drawing a note");
+  EXPECT_EQ(session->redoes(), "");
+  EXPECT_TRUE(Sounds());
+
+  session->Undo();
+  EXPECT_EQ(session->song(), before);
+  EXPECT_EQ(session->undoes(), "choosing Faulty");
+  EXPECT_EQ(session->redoes(), "drawing a note");
+  EXPECT_TRUE(FallsSilent());
+  session->Redo();
+  EXPECT_EQ(session->song(), after);
+  EXPECT_EQ(session->undoes(), "drawing a note");
+  EXPECT_EQ(session->redoes(), "");
+  EXPECT_TRUE(Sounds());
+}
+
+TEST_F(SessionTest, AClipTakenOffTheTimelineIsNotHeard) {
+  Begin();
+  session->Edit("one", Sustain);
+  session->engine().PlaySong(0);
+  ASSERT_TRUE(Sounds());
+  session->Edit("two", [](auto& song) { song.tracks[0].places.clear(); });
+  EXPECT_TRUE(FallsSilent());
+}
+
+TEST_F(SessionTest, AnotherEditIsInsteadOfWhatWasTakenBack) {
+  Begin();
+  session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
+  session->Undo();
+  session->Edit("two", [](auto& song) { song.tracks[0].name = "Two"; });
+  EXPECT_EQ(session->redoes(), "");
+  session->Redo();
+  EXPECT_EQ(session->song().tracks[0].name, "Two");
+}
+
+TEST_F(SessionTest, UndoLeavesTheKnobsWhereTheyAre) {
+  Begin();
+  session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
+  Turn();
+  const auto turned = Settings();
+  session->Undo();
+  EXPECT_EQ(session->song().tracks[0].name, "Track 1");
+  EXPECT_EQ(Settings(), turned);
+  EXPECT_TRUE(session->playing());  // It was never loaded again.
+  session->Redo();
+  EXPECT_EQ(Settings(), turned);
+}
+
+TEST_F(SessionTest, UndoBringsBackATrackWithItsLatestSound) {
+  Begin();
+  Press(Fault::kTurnsQuietly);  // Which nobody hears of until it is asked.
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  const auto before = Settings();
+  session->Edit("deleting Track 1", [](auto& song) { song.tracks.clear(); });
+  ASSERT_TRUE(Until([&] { return session->song().tracks.empty(); }));
+  EXPECT_TRUE(session->engine().tracks().empty());
+  session->Undo();
+  ASSERT_EQ(session->song().tracks.size(), 1u);
+  EXPECT_NE(Settings(), before);
+  EXPECT_TRUE(Playing());
+}
+
+// A quick undo is of the last thing done, even if that waits for a plug-in.
+TEST_F(SessionTest, EditsAndUndoHappenInTheirOrder) {
+  Begin();
+  session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
+  session->Edit("deleting", [](auto& song) { song.tracks.clear(); });
+  session->Undo();
+  session->Edit("two", [](auto& song) { song.tracks.at(0).name += " two"; });
+  ASSERT_TRUE(Until([&] { return session->undoes() == "two"; }));
+  EXPECT_EQ(session->song().tracks.at(0).name, "One two");
+}
+
+TEST_F(SessionTest, UndoTakesBackAnInstrumentAndItsSound) {
+  Begin();
+  Turn();
+  const auto sound = Settings();
+  Switch(example);
+  EXPECT_EQ(session->undoes(), "choosing Example");
+  ASSERT_TRUE(Playing());
+  session->Undo();
+  ASSERT_TRUE(Until([&] { return session->instrument()->name == "Faulty"; }));
+  EXPECT_EQ(Settings(), sound);
+  EXPECT_TRUE(Playing());
+  session->Redo();
+  ASSERT_TRUE(Until([&] { return session->instrument()->name == "Example"; }));
+  EXPECT_TRUE(Playing());
+}
+
+TEST_F(SessionTest, AnotherInstrumentPlaysTheSameNotes) {
+  Begin();
+  session->Edit("one", Sustain);
+  Switch(example);
+  ASSERT_TRUE(Playing());
+  session->engine().PlaySong(0);
+  EXPECT_TRUE(Sounds());
+}
+
+TEST_F(SessionTest, EachTrackPlaysItsOwn) {
+  Begin();
+  const int id = session->NewId();
+  EXPECT_EQ(id, 2);
+  session->Edit("adding a track", [&](auto& song) {
+    song.tracks.push_back({"Track 2", project::Describe(example), id});
+    song.tracks.push_back({"Track 3", {}, session->NewId()});
+  });
+  EXPECT_TRUE(Until([&] {
+    const auto& tracks = session->engine().tracks();
+    return tracks.contains(2) && tracks.at(2).state == engine::Engine::State::kPlaying;
+  }));
+  EXPECT_EQ(session->engine().tracks().at(2).plugin.name, "Example");
+  EXPECT_FALSE(session->engine().tracks().contains(3));
+  // Its settings go to it, wherever it is now.
+  session->Edit("moving a track",
+                [](auto& song) { std::swap(song.tracks.at(0), song.tracks.at(1)); });
+  EXPECT_TRUE(Until([&] { return !session->song().tracks[0].instrument->settings->isEmpty(); }));
+  EXPECT_EQ(session->song().tracks[0].id, 2);
+  EXPECT_TRUE(session->engine().tracks().contains(1));
+}
+
+TEST_F(SessionTest, ChoosingARenamedInstrumentThatPlaysKeepsItsSound) {
+  Begin();
+  Turn();
+  ASSERT_TRUE(Save(song).wasOk());
+  const auto sound = Settings();
+  auto old = session->song();
+  old.tracks[0].instrument->name = "What it was called";
+  ASSERT_TRUE(project::Save(old, song).wasOk());
+  ASSERT_TRUE(session->Open(song).wasOk());
+  ASSERT_TRUE(Playing());
+  session->SetInstrument(faulty);
+  EXPECT_FALSE(Until([&] { return !session->playing(); }, 1));
+  EXPECT_EQ(Settings(), sound);
+}
+
+TEST_F(SessionTest, ChoosingTheOtherCopyOfAPluginLoadsThatOne) {
+  auto broken = faulty;
+  broken.fileOrIdentifier = "/nonexistent/Faulty.vst3";
+  for (const auto& installed :
+       {juce::Array<juce::PluginDescription>{faulty, broken}, {broken, faulty}}) {
+    session = Start();
+    session->SetInstalled(installed);
+    session->SetInstrument(broken);
+    ASSERT_TRUE(Until([&] { return session->off(); }));
+    session->SetInstrument(faulty);
+    EXPECT_TRUE(Playing());
+    session->New();
+    EXPECT_TRUE(Playing());
+  }
+}
+
+TEST_F(SessionTest, SavingWaitsForEveryEditBeforeIt) {
+  Begin();
+  AddATrack();
+  session->Edit("deleting", DeleteTheFirst);
+  session->Edit("deleting", DeleteTheFirst);
+  ASSERT_TRUE(Save(song).wasOk());
+  project::Project saved;
+  ASSERT_TRUE(project::Open(song, saved).wasOk());
+  EXPECT_TRUE(saved.tracks.empty());
+  EXPECT_FALSE(session->changed());
+}
+
+TEST_F(SessionTest, DeletingATrackWaitsOnlyForItsOwnPlugin) {
+  Begin();
+  AddATrack();
+  session->engine().Play(2, juce::MidiMessage::noteOn(1, Fault::kSlowWhenAsked, juce::uint8{100}));
+  Wait(7);  // It has been asked as often as it said so.
+  session->Edit("deleting", DeleteTheFirst);
+  EXPECT_TRUE(Until([&] { return session->song().tracks.size() == 1; }, 2));
+}
+
+TEST_F(SessionTest, MovingAPluginToAnotherTrackTakesItsLatestSound) {
+  Begin();
+  Press(Fault::kTurnsQuietly);
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  const auto before = Settings();
+  session->Edit("moving", [](auto& song) { song.tracks[0].id = 5; });
+  ASSERT_TRUE(Until([&] { return session->song().tracks[0].id == 5; }));
+  EXPECT_NE(Settings(), before);
+}
+
+TEST_F(SessionTest, UndoTakesBackAChoiceThatStillWaits) {
+  Begin();
+  ASSERT_TRUE(Save(song).wasOk());
+  ASSERT_TRUE(session->Open(song).wasOk());
+  ASSERT_TRUE(Playing());
+  Answers dialogs;
+  Files files(*session, dialogs);
+  Commands commands(*session, files);
+  juce::Component window;
+  session->SetInstrument(example);
+  EXPECT_TRUE(session->waits());
+  commands.keys().keyPressed({'z', juce::ModifierKeys::commandModifier, 0}, &window);
+  ASSERT_TRUE(Until([&] { return !session->waits(); }));
+  EXPECT_EQ(session->instrument()->name, "Faulty");
+  EXPECT_EQ(session->redoes(), "choosing Example");
+}
+
+TEST_F(SessionTest, DiscardingAlsoLetsGoOfAChangeThatWaits) {
+  Begin();
+  session->Edit("deleting", DeleteTheFirst);
+  session->Discard();
+  EXPECT_FALSE(Until([&] { return session->changed(); }, 1));
+}
+
+TEST_F(SessionTest, OnlyTheLastOfTwoQueuedChoicesCounts) {
+  Begin();
+  Switch(example);
+  ASSERT_TRUE(Playing());
+  session->Undo();  // Which waits.
+  session->SetInstrument(example);
+  session->SetInstrument(faulty);
+  ASSERT_TRUE(Until([&] { return !session->waits(); }));
+  EXPECT_EQ(session->instrument()->name, "Faulty");
+  EXPECT_EQ(session->redoes(), "choosing Example");
+}
+
+TEST_F(SessionTest, ForgetsASoundThatCannotComeBack) {
+  Begin();
+  const auto before = session->remembered();
+  AddATrack();
+  session->Undo();
+  ASSERT_TRUE(Until([&] { return session->song().tracks.size() == 1; }));
+  EXPECT_EQ(session->remembered(), before + 1);  // For Redo.
+  session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
+  EXPECT_EQ(session->remembered(), before);
+}
+
+TEST_F(SessionTest, ForgetsTheSoundOfATrackWhoseUndoHasExpired) {
+  Begin();
+  AddATrack();
+  const auto before = session->remembered();
+  session->Edit("deleting", [](auto& song) { song.tracks.pop_back(); });
+  ASSERT_TRUE(Until([&] { return session->song().tracks.size() == 1; }));
+  EXPECT_EQ(session->remembered(), before + 1);
+  for (size_t i = 0; i < Session::kMostSteps - 1; ++i)
+    session->Edit("renaming", [&](auto& song) { song.tracks[0].name = juce::String(i); });
+  EXPECT_EQ(session->remembered(), before + 1);  // Undo still could.
+  session->Edit("one more", [](auto& song) { song.tracks[0].name = "Last"; });
+  EXPECT_EQ(session->remembered(), before);
+}
+
+// Or it would get the sound of the one that had it.
+TEST_F(SessionTest, AnIdIsNeverUsedAgain) {
+  Begin();
+  const auto add = [&] {
+    const int id = session->NewId();
+    session->Edit("adding a track",
+                  [&](auto& song) { song.tracks.push_back({"", project::Describe(faulty), id}); });
+    return id;
+  };
+  EXPECT_EQ(add(), 2);
+  session->Undo();
+  EXPECT_EQ(add(), 3);
+}
+
+TEST_F(SessionTest, ALoopCanBeOff) {
+  Begin();
+  session->Edit("one", [](auto& song) {
+    song.loop = engine::Loop{0, 240};
+    song.loops = false;
+  });
+  session->engine().PlaySong(0);
+  EXPECT_TRUE(Until([&] { return session->engine().position() > 480; }));
+  session->Edit("two", [](auto& song) { song.loops = true; });
+  session->engine().PlaySong(0);
+  ASSERT_TRUE(Until([&] { return session->engine().position() < 240; }));
+  EXPECT_FALSE(Until([&] { return session->engine().position() > 240; }, 1));
+}
+
+TEST_F(SessionTest, RefusesAnEditThatCouldNotBeSaved) {
+  Begin();
+  const auto before = session->song();
+  session->Edit("breaking it", [](auto& song) { song.tracks.push_back(song.tracks[0]); });
+  EXPECT_EQ(session->song(), before);
+  EXPECT_NE(session->undoes(), "breaking it");
+}
+
+TEST_F(SessionTest, SaysWhyItRefusesAnEditUntilTheNext) {
+  Begin();
+  const auto before = session->song();
+  session->Edit("a long repeat", [](auto& song) {
+    Sustain(song);
+    song.tracks[0].clips[0].length = project::kShortestClip;
+    song.tracks[0].places[0].length = project::kLongest;
+  });
+  EXPECT_EQ(session->song(), before);
+  EXPECT_TRUE(session->Status().contains("more than 1000000 notes")) << session->Status();
+  session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
+  EXPECT_EQ(session->Status(), "");
+}
+
+TEST_F(SessionTest, AnEditThatChangesNothingIsNoStep) {
+  Begin();
+  session->Edit("nothing", [](auto&) {});
+  EXPECT_NE(session->undoes(), "nothing");
+}
+
+TEST_F(SessionTest, RemembersOnlySoManySteps) {
+  Begin();
+  for (size_t i = 0; i < 2 * Session::kMostSteps; ++i)
+    session->Edit("renaming", [&](auto& song) { song.tracks[0].name = juce::String(i); });
+  for (size_t i = 0; i < Session::kMostSteps; ++i) session->Undo();
+  EXPECT_EQ(session->undoes(), "");
+  EXPECT_EQ(session->song().tracks[0].name, juce::String(Session::kMostSteps - 1));
+}
+
+TEST_F(SessionTest, UndoStopsAtTheSongThatIsOpen) {
+  Begin();
+  session->Edit("one", Sustain);
+  session->engine().PlaySong(0);
+  session->New();
+  EXPECT_FALSE(session->engine().playing());
+  EXPECT_EQ(session->undoes(), "");
+  const auto before = session->song();
+  session->Undo();
+  EXPECT_EQ(session->song(), before);
+}
+
+TEST_F(SessionTest, AnEditOfTheLastSongIsNotForTheNext) {
+  Begin();
+  ASSERT_TRUE(Save(song).wasOk());
+  session->Edit("deleting", [](auto& song) { song.tracks.clear(); });
+  ASSERT_TRUE(session->Open(song).wasOk());
+  EXPECT_FALSE(Until([&] { return session->song().tracks.empty(); }, 1));
+  EXPECT_FALSE(session->changed());
+  session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
+  EXPECT_EQ(session->song().tracks[0].name, "One");
+}
+
+TEST_F(SessionTest, AnOpenedSongPlaysAsItWasSaved) {
+  Begin();
+  session->Edit("one", [](auto& song) {
+    Sustain(song);
+    song.loop = engine::Loop{0, 960};
+    song.tracks[0].id = 5;
+  });
+  ASSERT_TRUE(Save(song).wasOk());
+  session = Start();
+  ASSERT_TRUE(session->Open(song).wasOk());
+  EXPECT_EQ(session->NewId(), 10);           // After its clip's.
+  session->SetInstalled({faulty, example});  // Later than its notes.
+  ASSERT_TRUE(Playing());
+  session->engine().PlaySong(0);
+  EXPECT_TRUE(Sounds());
+  EXPECT_FALSE(Until([&] { return session->engine().position() > 960; }, 1));
+}
+
+// A sampler's settings can be tens of megabytes.
+TEST_F(SessionTest, AutosavingNeverHoldsUpTheWindow) {
+  Begin();
+  std::promise<void> let_go;
+  std::atomic<int> times = 0;
+  session->keep = [&, held = let_go.get_future().share()](const auto& song, const auto& folder) {
+    ++times;
+    held.wait();
+    return project::Autosave(song, folder);
+  };
+  session->Autosave();
+  session->Edit("another", [](auto& song) { song.tracks[0].name = "Later"; });
+  session->Autosave();  // While it is still at the first.
+  EXPECT_FALSE(project::HasAutosave(untitled));
+  let_go.set_value();
+  Keep();
+  EXPECT_LE(times, 2);
+  Keep();
+  EXPECT_EQ(times, 2);
+  project::Project kept;
+  ASSERT_TRUE(project::OpenAutosave(untitled, kept).wasOk());
+  EXPECT_EQ(kept, session->song());
+}
+
+TEST_F(SessionTest, WhatIsStillBeingKeptIsGoneOnceItIsLetGo) {
+  session->SetInstalled({});
+  const auto keep = [&] {
+    session->Edit("a large one", [](auto& song) {
+      song.tracks[0].instrument =
+          project::Plugin{"VST3", "Gone", "Nobody", 1, juce::MemoryBlock(30'000'000, true)};
+    });
+    session->Autosave();
+  };
+  const auto kept = [&] {
+    session->Settle();
+    return project::HasAutosave(untitled);
+  };
+  keep();
+  EXPECT_TRUE(kept());
+  session->Discard();
+  EXPECT_FALSE(kept());
+  session->New();
+  keep();
+  session->Discard();
+  EXPECT_FALSE(kept());
+  session->New();
+  keep();
+  session->New();
+  EXPECT_FALSE(kept());
+  keep();
+  ASSERT_TRUE(Save(song).wasOk());
+  EXPECT_FALSE(kept());
 }
 
 // Drawing it all again for each step of a knob would be too much.

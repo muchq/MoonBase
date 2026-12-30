@@ -1,16 +1,63 @@
 #include "domains/media/libs/project/project.h"
 
+#include <algorithm>
+#include <concepts>
+#include <iterator>
+#include <map>
 #include <memory>
+#include <set>
+#include <string_view>
 #include <utility>
 
 namespace project {
 namespace {
 
 // Goes up with any change to what is in the file, as an older app would lose what it can't read.
-constexpr int kVersion = 1;
+constexpr int kVersion = 2;
+
+constexpr char kBend[] = "bend", kPressure[] = "pressure";
 
 juce::File Saved(const juce::File& folder) { return folder.getChildFile("project.json"); }
 juce::File Unsaved(const juce::File& folder) { return folder.getChildFile("autosave.json"); }
+juce::File SettingsOf(const juce::File& folder) { return folder.getChildFile("settings"); }
+juce::File FileOf(const Settings& settings, const juce::File& folder) {
+  return SettingsOf(folder).getChildFile(settings.name() + ".bin");
+}
+
+bool IsName(const juce::String& text) {
+  return text.length() == 32 && text.containsOnly("0123456789abcdef");
+}
+
+juce::Result Write(const void* data, size_t size, const juce::File& target) {
+  const juce::TemporaryFile temporary(target);
+  {
+    juce::FileOutputStream out(temporary.getFile());
+    if (out.openedOk()) out.write(data, size);
+    out.flush();
+    if (out.getStatus().failed()) return out.getStatus();
+  }
+  // On a full disk JUCE can write half of it and call that a success.
+  if (temporary.getFile().getSize() != static_cast<juce::int64>(size) ||
+      !temporary.overwriteTargetFileWithTemporary())
+    return juce::Result::fail("Can't write " + target.getFullPathName());
+  return juce::Result::ok();
+}
+
+juce::Result WriteSettings(const Project& project, const juce::File& folder) {
+  for (const auto& track : project.tracks) {
+    if (!track.instrument || track.instrument->settings.name().isEmpty()) continue;
+    const auto& settings = track.instrument->settings;
+    const auto file = FileOf(settings, folder);
+    // Of another size, it was cut short by something else.
+    if (file.existsAsFile() && file.getSize() == static_cast<juce::int64>(settings->getSize()))
+      continue;
+    if (const auto made = file.getParentDirectory().createDirectory(); made.failed()) return made;
+    if (const auto written = Write(settings->getData(), settings->getSize(), file);
+        written.failed())
+      return written;
+  }
+  return juce::Result::ok();
+}
 
 juce::var ToJson(const Plugin& plugin) {
   auto json = std::make_unique<juce::DynamicObject>();
@@ -18,22 +65,99 @@ juce::var ToJson(const Plugin& plugin) {
   json->setProperty("name", plugin.name);
   json->setProperty("manufacturer", plugin.manufacturer);
   json->setProperty("id", juce::String::toHexString(plugin.id));
-  json->setProperty("settings",
-                    juce::Base64::toBase64(plugin.settings.getData(), plugin.settings.getSize()));
+  json->setProperty("settings", plugin.settings.name());
+  return json.release();
+}
+
+juce::var ToJson(const engine::Tempo& tempo) {
+  auto json = std::make_unique<juce::DynamicObject>();
+  json->setProperty("at", juce::int64{tempo.at});
+  json->setProperty("bpm", tempo.bpm);
+  return json.release();
+}
+
+juce::var ToJson(const Meter& meter) {
+  auto json = std::make_unique<juce::DynamicObject>();
+  json->setProperty("at", juce::int64{meter.at});
+  json->setProperty("beats", meter.beats);
+  json->setProperty("unit", meter.unit);
+  return json.release();
+}
+
+juce::var ToJson(const engine::Loop& loop) {
+  auto json = std::make_unique<juce::DynamicObject>();
+  json->setProperty("start", juce::int64{loop.start});
+  json->setProperty("end", juce::int64{loop.end});
+  return json.release();
+}
+
+// Text, so that each is a line of the file.
+juce::var ToJson(const engine::Note& note) {
+  juce::String text;
+  text << juce::int64{note.start} << ' ' << juce::int64{note.length} << ' ' << int{note.key} << ' '
+       << int{note.velocity};
+  return text;
+}
+
+juce::var ToJson(const Control& control) {
+  juce::String text;
+  text << juce::int64{control.at} << ' ';
+  if (control.what == Control::kBend)
+    text << kBend;
+  else if (control.what == Control::kPressure)
+    text << kPressure;
+  else
+    text << control.what;
+  return text << ' ' << control.value;
+}
+
+juce::var ToJson(const Clip& clip);
+juce::var ToJson(const Place& place);
+juce::var ToJson(const Track& track);
+template <typename T>
+juce::var ToJson(const std::vector<T>& all) {
+  juce::Array<juce::var> json;
+  for (const auto& each : all) json.add(ToJson(each));
+  return json;
+}
+
+juce::var ToJson(const Clip& clip) {
+  auto json = std::make_unique<juce::DynamicObject>();
+  json->setProperty("id", clip.id);
+  json->setProperty("name", clip.name);
+  json->setProperty("length", juce::int64{clip.length});
+  json->setProperty("notes", ToJson(*clip.notes));
+  json->setProperty("controls", ToJson(*clip.controls));
+  return json.release();
+}
+
+juce::var ToJson(const Place& place) {
+  auto json = std::make_unique<juce::DynamicObject>();
+  json->setProperty("clip", place.clip);
+  json->setProperty("start", juce::int64{place.start});
+  json->setProperty("length", juce::int64{place.length});
+  json->setProperty("offset", juce::int64{place.offset});
+  return json.release();
+}
+
+juce::var ToJson(const Track& track) {
+  auto json = std::make_unique<juce::DynamicObject>();
+  json->setProperty("id", track.id);
+  json->setProperty("name", track.name);
+  if (track.instrument) json->setProperty("instrument", ToJson(*track.instrument));
+  json->setProperty("clips", ToJson(track.clips));
+  json->setProperty("places", ToJson(track.places));
   return json.release();
 }
 
 juce::var ToJson(const Project& project) {
-  juce::Array<juce::var> tracks;
-  for (const auto& track : project.tracks) {
-    auto json = std::make_unique<juce::DynamicObject>();
-    json->setProperty("name", track.name);
-    if (track.instrument) json->setProperty("instrument", ToJson(*track.instrument));
-    tracks.add(json.release());
-  }
   auto json = std::make_unique<juce::DynamicObject>();
   json->setProperty("version", kVersion);
-  json->setProperty("tracks", tracks);
+  json->setProperty("tempo", ToJson(project.tempo));
+  json->setProperty("meters", ToJson(project.meters));
+  if (project.loop) json->setProperty("loop", ToJson(*project.loop));
+  json->setProperty("loops", project.loops);
+  json->setProperty("tracks", ToJson(project.tracks));
   return json.release();
 }
 
@@ -50,39 +174,355 @@ bool Read(const juce::var& json, Plugin& plugin) {
     return false;
   if (id.isEmpty() || id.length() > 8 || !id.containsOnly("0123456789abcdef")) return false;
   plugin.id = id.getHexValue32();
-  juce::MemoryOutputStream decoded(plugin.settings, false);
-  return juce::Base64::convertFromBase64(decoded, settings);
+  plugin.settings = {{}, settings};  // Only their name, for now.
+  return true;
 }
 
-bool Read(const juce::var& json, Project& project) {
-  const auto* tracks = json["tracks"].getArray();
-  if (tracks == nullptr) return false;
-  for (const auto& entry : *tracks) {
-    Track track;
-    if (!Read(entry["name"], track.name)) return false;
-    if (entry.hasProperty("instrument") && !Read(entry["instrument"], track.instrument.emplace()))
+// What it reads may still be out of range: Valid says so for all of it.
+template <std::integral Int>
+  requires(!std::same_as<Int, bool>)
+bool Read(const juce::var& json, Int& number) {
+  if (!json.isInt() && !json.isInt64()) return false;
+  const auto read = static_cast<juce::int64>(json);
+  number = static_cast<Int>(read);
+  return number == read;
+}
+
+bool Read(const juce::var& json, double& number) {
+  number = json;
+  return json.isDouble() || json.isInt();
+}
+
+bool Read(const juce::var& json, bool& on) {
+  on = json;
+  return json.isBool();
+}
+
+bool Read(const juce::var& json, engine::Tempo& tempo) {
+  return Read(json["at"], tempo.at) && Read(json["bpm"], tempo.bpm);
+}
+
+bool Read(const juce::var& json, Meter& meter) {
+  return Read(json["at"], meter.at) && Read(json["beats"], meter.beats) &&
+         Read(json["unit"], meter.unit);
+}
+
+bool Read(const juce::var& json, engine::Loop& loop) {
+  return Read(json["start"], loop.start) && Read(json["end"], loop.end);
+}
+
+template <std::integral Int>
+bool Read(const juce::String& word, Int& number) {
+  if (word.isEmpty() || !word.containsOnly("0123456789")) return false;
+  const auto read = word.getLargeIntValue();
+  number = static_cast<Int>(read);
+  return number == read;
+}
+
+bool Read(const juce::var& json, engine::Note& note) {
+  const auto words = juce::StringArray::fromTokens(json.toString(), " ", "");
+  return json.isString() && words.size() == 4 && Read(words[0], note.start) &&
+         Read(words[1], note.length) && Read(words[2], note.key) && Read(words[3], note.velocity);
+}
+
+bool Read(const juce::var& json, Control& control) {
+  const auto words = juce::StringArray::fromTokens(json.toString(), " ", "");
+  if (!json.isString() || words.size() != 3 || !Read(words[0], control.at) ||
+      !Read(words[2], control.value))
+    return false;
+  if (words[1] == kBend) return control.what = Control::kBend, true;
+  if (words[1] == kPressure) return control.what = Control::kPressure, true;
+  return Read(words[1], control.what) && control.what < 128;
+}
+
+bool Read(const juce::var& json, Clip& clip);
+bool Read(const juce::var& json, Place& place);
+bool Read(const juce::var& json, Track& track);
+template <typename T>
+bool Read(const juce::var& json, std::vector<T>& all) {
+  const auto* const entries = json.getArray();
+  if (entries == nullptr) return false;
+  for (const auto& entry : *entries)
+    if (!Read(entry, all.emplace_back())) return false;
+  return true;
+}
+
+template <typename T>
+bool Read(const juce::var& json, Shared<std::vector<T>>& shared) {
+  std::vector<T> all;
+  if (!Read(json, all)) return false;
+  shared = std::move(all);
+  return true;
+}
+
+bool Read(const juce::var& json, Clip& clip) {
+  return Read(json["id"], clip.id) && Read(json["name"], clip.name) &&
+         Read(json["length"], clip.length) && Read(json["notes"], clip.notes) &&
+         Read(json["controls"], clip.controls);
+}
+
+bool Read(const juce::var& json, Place& place) {
+  return Read(json["clip"], place.clip) && Read(json["start"], place.start) &&
+         Read(json["length"], place.length) && Read(json["offset"], place.offset);
+}
+
+bool Read(const juce::var& json, Track& track) {
+  return Read(json["name"], track.name) &&
+         (!json.hasProperty("instrument") || Read(json["instrument"], track.instrument.emplace()));
+}
+
+bool Read(const juce::var& json, int version, Project& project) {
+  if (!Read(json["tracks"], project.tracks)) return false;
+  for (size_t i = 0; i < project.tracks.size(); ++i) {
+    auto& track = project.tracks[i];
+    const auto& entry = json["tracks"][static_cast<int>(i)];
+    if (version == 1)
+      track.id = static_cast<int>(i) + 1;
+    else if (!Read(entry["id"], track.id) || !Read(entry["clips"], track.clips) ||
+             !Read(entry["places"], track.places))
       return false;
-    project.tracks.push_back(std::move(track));
+  }
+  if (version == 1) return true;
+  for (const auto& track : project.tracks)
+    if (track.instrument && track.instrument->settings.name().isNotEmpty() &&
+        !IsName(track.instrument->settings.name()))
+      return false;
+  return Read(json["tempo"], project.tempo) && Read(json["meters"], project.meters) &&
+         (!json.hasProperty("loop") || Read(json["loop"], project.loop.emplace())) &&
+         Read(json["loops"], project.loops);
+}
+
+bool Valid(engine::Tick at) { return at >= 0 && at <= kLongest; }
+
+bool Valid(const engine::Tempo& tempo) {
+  return Valid(tempo.at) && tempo.bpm >= engine::TempoMap::kSlowest &&
+         tempo.bpm <= engine::TempoMap::kFastest;
+}
+
+bool Valid(const Meter& meter) {
+  return Valid(meter.at) && meter.beats >= 1 && meter.beats <= 64 && meter.unit >= 1 &&
+         meter.unit <= 64 && juce::isPowerOfTwo(meter.unit);
+}
+
+bool Valid(const engine::Note& note) {
+  return Valid(note.start) && Valid(note.length) && note.key < 128 && note.velocity >= 1 &&
+         note.velocity < 128;
+}
+
+bool Valid(const Control& control) {
+  const int most = control.what == Control::kBend ? 16383 : 127;
+  return Valid(control.at) && control.what >= 0 && control.what <= Control::kPressure &&
+         control.value >= 0 && control.value <= most;
+}
+
+bool Valid(const Clip& clip) {
+  const auto valid = [](const auto& each) { return Valid(each); };
+  return clip.id >= 1 && clip.id <= kHighestId && Valid(clip.length) &&
+         clip.length >= kShortestClip && std::ranges::all_of(*clip.notes, valid) &&
+         std::ranges::all_of(*clip.controls, valid);
+}
+
+bool Valid(const Track& track) {
+  std::map<int, engine::Tick> lengths;
+  for (const auto& clip : track.clips)
+    if (!Valid(clip) || !lengths.emplace(clip.id, clip.length).second) return false;
+  return track.id >= 1 && track.id <= kHighestId &&
+         std::ranges::all_of(track.places, [&](const Place& place) {
+           const auto length = lengths.find(place.clip);
+           return length != lengths.end() && Valid(place.start) && Valid(place.length) &&
+                  place.length > 0 && Valid(place.start + place.length) && place.offset >= 0 &&
+                  place.offset < length->second;
+         });
+}
+
+// The notes that a clip plays, in order, over and over.
+class Turns {
+ public:
+  explicit Turns(const Clip& clip) : length_(clip.length) {
+    std::ranges::copy_if(*clip.notes, std::back_inserter(notes_),
+                         [&](const auto& note) { return note.start < length_; });
+    if (!std::ranges::is_sorted(notes_, {}, &engine::Note::start))
+      std::ranges::stable_sort(notes_, {}, &engine::Note::start);
+  }
+
+  // How many begin before `at`, from the beginning of the first turn.
+  juce::int64 Before(engine::Tick at) const {
+    const auto rest = std::ranges::lower_bound(notes_, at % length_, {}, &engine::Note::start);
+    return at / length_ * std::ssize(notes_) + (rest - notes_.begin());
+  }
+
+  // The one that has `index` before it.
+  engine::Note At(juce::int64 index) const {
+    const auto turn = index / std::ssize(notes_) * length_;
+    auto note = notes_[static_cast<size_t>(index % std::ssize(notes_))];
+    note.length = std::min(note.length, length_ - note.start);
+    note.start += turn;
+    return note;
+  }
+
+ private:
+  engine::Tick length_;
+  std::vector<engine::Note> notes_;
+};
+
+// Calls `with` with each place of a valid track, the turns of its clip, and the first of their
+// notes that it plays and the one after the last.
+template <typename With>
+void ForEachPlace(const Track& track, With with) {
+  std::map<int, const Clip*> clips;
+  for (const auto& clip : track.clips) clips.emplace(clip.id, &clip);
+  std::map<int, Turns> all;
+  for (const auto& place : track.places) {
+    const auto& turns = all.try_emplace(place.clip, *clips.at(place.clip)).first->second;
+    with(place, turns, turns.Before(place.offset), turns.Before(place.offset + place.length));
+  }
+}
+
+// How many notes a valid track plays.
+juce::int64 CountNotes(const Track& track) {
+  juce::int64 notes = 0;
+  ForEachPlace(track, [&](const Place&, const Turns&, juce::int64 first, juce::int64 end) {
+    notes += end - first;
+  });
+  return notes;
+}
+
+// The first version had them as text.
+bool ReadFirstSettings(Project& project) {
+  for (auto& track : project.tracks) {
+    if (!track.instrument || track.instrument->settings.name().isEmpty()) continue;
+    juce::MemoryBlock bytes;
+    {
+      juce::MemoryOutputStream decoded(bytes, false);
+      if (!juce::Base64::convertFromBase64(decoded, track.instrument->settings.name()))
+        return false;
+    }
+    track.instrument->settings = std::move(bytes);
   }
   return true;
 }
 
+juce::Result ReadSettings(Project& project, const juce::File& folder) {
+  for (auto& track : project.tracks) {
+    if (!track.instrument || track.instrument->settings.name().isEmpty()) continue;
+    auto& settings = track.instrument->settings;
+    const auto file = FileOf(settings, folder);
+    juce::MemoryBlock bytes;
+    if (!file.loadFileAsData(bytes))
+      return juce::Result::fail("Can't read " + file.getFullPathName());
+    settings = {std::move(bytes), settings.name()};
+  }
+  return juce::Result::ok();
+}
+
 juce::Result Load(const juce::File& file, Project& project) {
+  const auto folder = file.getParentDirectory();
   if (!file.existsAsFile())
-    return juce::Result::fail("There is no project in " +
-                              file.getParentDirectory().getFullPathName());
+    return juce::Result::fail("There is no project in " + folder.getFullPathName());
   const auto json = juce::JSON::parse(file);
-  const auto version = json["version"];
-  if (version.isInt() && static_cast<int>(version) > kVersion)
+  const int version = json["version"].isInt() ? static_cast<int>(json["version"]) : 0;
+  if (version > kVersion)
     return juce::Result::fail("This project was saved by a newer version of the app");
   Project read;
-  if (!version.isInt() || !Read(json, read))
+  if (version < 1 || !Read(json, version, read) || (version == 1 && !ReadFirstSettings(read)))
     return juce::Result::fail(file.getFullPathName() + " is damaged");
+  if (const auto checked = Check(read); checked.failed()) return checked;
+  if (version > 1)
+    if (const auto all = ReadSettings(read, folder); all.failed()) return all;
   project = std::move(read);
   return juce::Result::ok();
 }
 
+// Every name of settings in the text of a project, each of which is a string of its own there.
+void FindNames(const juce::MemoryBlock& text, std::set<juce::String>& names) {
+  constexpr size_t kLength = 32;
+  const auto* const start = static_cast<const char*>(text.getData());
+  const std::string_view all(start, text.getSize());
+  for (auto at = all.find('"'); at != std::string_view::npos; at = all.find('"', at + 1)) {
+    if (at + kLength + 1 >= all.size() || all[at + kLength + 1] != '"') continue;
+    const juce::String name(start + at + 1, kLength);
+    if (IsName(name)) names.insert(name);
+  }
+}
+
+// Deletes the settings that none of the projects in `folder` needs, those set aside among them, and
+// what a save left that was cut short. If it can't tell, it deletes nothing.
+void DropSettings(const juce::File& folder) {
+  const auto files = SettingsOf(folder).findChildFiles(juce::File::findFiles, false, "*.bin");
+  if (files.isEmpty()) return;
+  std::set<juce::String> needed;
+  bool looked = false;
+  for (const auto& file : folder.findChildFiles(juce::File::findFilesAndDirectories, false)) {
+    looked = looked || file == SettingsOf(folder);
+    if (!file.existsAsFile() || !file.hasFileExtension(".json")) continue;
+    if (file.getFileName().startsWith("autosave_temp")) {
+      file.deleteFile();
+      continue;
+    }
+    juce::MemoryBlock text;
+    if (!file.loadFileAsData(text) || text.isEmpty()) return;
+    FindNames(text, needed);
+  }
+  if (!looked) return;
+  for (const auto& file : files) {
+    const auto name = file.getFileNameWithoutExtension();
+    if (IsName(name.upToFirstOccurrenceOf("_temp", false, false)) && !needed.contains(name))
+      file.deleteFile();
+  }
+}
+
+juce::Result WriteUnsaved(const Project& project, const juce::File& folder) {
+  if (const auto made = folder.createDirectory(); made.failed()) return made;
+  // First, so that there is never a project without them.
+  if (const auto written = WriteSettings(project, folder); written.failed()) return written;
+  const auto text = juce::JSON::toString(ToJson(project)) + "\n";
+  return Write(text.toRawUTF8(), text.getNumBytesAsUTF8(), Unsaved(folder));
+}
+
 }  // namespace
+
+juce::Result Check(const Project& project) {
+  const auto valid = [](const auto& each) { return Valid(each); };
+  const auto damaged = juce::Result::fail("This song is damaged");
+  std::set<int> ids;
+  juce::int64 notes = 0;
+  for (const auto& track : project.tracks) {
+    if (!Valid(track) || !ids.insert(track.id).second) return damaged;
+    notes += CountNotes(track);
+  }
+  const auto& loop = project.loop;
+  if (!std::ranges::all_of(project.tempo, valid) || !std::ranges::all_of(project.meters, valid) ||
+      (loop && (!Valid(loop->start) || !Valid(loop->end) ||
+                loop->end - loop->start < engine::kShortestLoop)))
+    return damaged;
+  if (notes > kMostNotes)
+    return juce::Result::fail("This song would play more than " + juce::String(kMostNotes) +
+                              " notes, repeats included, which is the most it can");
+  return juce::Result::ok();
+}
+
+const Track* Find(const Project& project, int track) {
+  const auto found = std::ranges::find(project.tracks, track, &Track::id);
+  return found == project.tracks.end() ? nullptr : &*found;
+}
+
+Track* Find(Project& project, int track) {
+  return const_cast<Track*>(Find(std::as_const(project), track));
+}
+
+std::vector<engine::Note> NotesOf(const Track& track) {
+  std::vector<engine::Note> all;
+  ForEachPlace(track,
+               [&](const Place& place, const Turns& turns, juce::int64 first, juce::int64 end) {
+                 for (auto index = first; index < end; ++index) {
+                   auto note = turns.At(index);
+                   note.length = std::min(note.length, place.offset + place.length - note.start);
+                   note.start += place.start - place.offset;
+                   all.push_back(note);
+                 }
+               });
+  return all;
+}
 
 Plugin Describe(const juce::PluginDescription& plugin) {
   return {plugin.pluginFormatName, plugin.name, plugin.manufacturerName, plugin.uniqueId, {}};
@@ -110,29 +550,17 @@ std::optional<juce::PluginDescription> Find(const Plugin& plugin,
 }
 
 juce::Result Autosave(const Project& project, const juce::File& folder) {
-  if (const auto made = folder.createDirectory(); made.failed()) return made;
-  const auto text = juce::JSON::toString(ToJson(project)) + "\n";
-  const auto target = Unsaved(folder);
-  const juce::TemporaryFile temporary(target);
-  const auto size = text.getNumBytesAsUTF8();
-  {
-    juce::FileOutputStream out(temporary.getFile());
-    if (out.openedOk()) out.write(text.toRawUTF8(), size);
-    out.flush();
-    if (out.getStatus().failed()) return out.getStatus();
-  }
-  // On a full disk JUCE can write half of it and call that a success.
-  if (temporary.getFile().getSize() != static_cast<juce::int64>(size) ||
-      !temporary.overwriteTargetFileWithTemporary())
-    return juce::Result::fail("Can't write " + target.getFullPathName());
-  return juce::Result::ok();
+  const auto written = WriteUnsaved(project, folder);
+  if (written.wasOk()) DropSettings(folder);
+  return written;
 }
 
 juce::Result Save(const Project& project, const juce::File& folder) {
   // At every moment one of the two files has all of the work, and neither is half written.
-  if (const auto written = Autosave(project, folder); written.failed()) return written;
+  if (const auto written = WriteUnsaved(project, folder); written.failed()) return written;
   if (!Unsaved(folder).replaceFileIn(Saved(folder)))
     return juce::Result::fail("Can't write " + Saved(folder).getFullPathName());
+  DropSettings(folder);
   return juce::Result::ok();
 }
 
@@ -140,13 +568,18 @@ juce::Result Open(const juce::File& folder, Project& project) {
   return Load(Saved(folder), project);
 }
 
+juce::File AutosaveOf(const juce::File& folder) { return Unsaved(folder); }
+
 bool HasAutosave(const juce::File& folder) { return Unsaved(folder).existsAsFile(); }
 
 juce::Result OpenAutosave(const juce::File& folder, Project& project) {
   return Load(Unsaved(folder), project);
 }
 
-void DropAutosave(const juce::File& folder) { Unsaved(folder).deleteFile(); }
+void DropAutosave(const juce::File& folder) {
+  Unsaved(folder).deleteFile();
+  DropSettings(folder);
+}
 
 juce::File SetAsideAutosave(const juce::File& folder) {
   const auto kept = Unsaved(folder);

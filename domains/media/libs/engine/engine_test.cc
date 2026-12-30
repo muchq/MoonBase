@@ -481,6 +481,20 @@ TEST_F(EngineTest, FetchingWaitsForOneThatIsSlowToSave) {
 }
 
 // So that the app can close while one loads.
+TEST_F(EngineTest, FetchingOneDoesNotWaitForTheRest) {
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->Set(2, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  Press(2, testing::kSlowWhenAsked);
+  std::this_thread::sleep_for(std::chrono::seconds(4));  // It has been asked once, as it said so.
+  Press(1, testing::kTurnsQuietly);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  bool fetched = false;
+  engine->Fetch([&] { fetched = true; }, {1});
+  EXPECT_TRUE(Until([&] { return fetched; }, 2));
+  EXPECT_EQ(engine->tracks().at(1).settings, Saved(0.75f));
+}
+
 TEST_F(EngineTest, FetchingDoesNotWaitWhileNoneHasPlayed) {
   engine->Set(1, plugin, Saved(testing::kSlowLevel));
   bool fetched = false;
