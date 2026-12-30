@@ -106,7 +106,7 @@ TEST_F(DeskTest, OffersEveryInstrument) {
   EXPECT_TRUE(items[0].ticked);
   EXPECT_FALSE(items[1].ticked);
   items[1].action();
-  EXPECT_EQ(desk.instrument(), "Faulty");
+  EXPECT_TRUE(Until([&] { return desk.instrument() == "Faulty"; }));
 }
 
 TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
@@ -122,7 +122,7 @@ TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
 TEST_F(DeskTest, TurnsOnAPluginThatCrashed) {
   Install();
   session.SetInstrument(*found[0]);
-  ASSERT_TRUE(Until([&] { return session.playing(); }));
+  ASSERT_TRUE(Until([&] { return desk.instrument() == "Faulty" && session.playing(); }));
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kAborts, juce::uint8{100}));
   ASSERT_TRUE(Until([&] { return KeyOf("turn on").isVisible(); }));
   EXPECT_FALSE(KeyOf("editor").isEnabled());

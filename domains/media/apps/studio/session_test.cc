@@ -72,6 +72,11 @@ class SessionTest : public ::testing::Test {
     ASSERT_TRUE(Playing());
     ASSERT_TRUE(Until([&] { return !Settings().isEmpty(); }));
   }
+  // In place of one that plays, which hands over its settings first.
+  void Switch(const juce::PluginDescription& plugin) {
+    session->SetInstrument(plugin);
+    ASSERT_TRUE(Until([&] { return session->instrument()->name == plugin.name; }));
+  }
   // The player turns a knob.
   void Turn() {
     const auto before = Settings();
@@ -195,7 +200,7 @@ TEST_F(SessionTest, KeepsWorkUntilItIsSaved) {
 TEST_F(SessionTest, KeepsWorkOnASavedSongBesideIt) {
   Begin();
   ASSERT_TRUE(Save(song).wasOk());
-  session->SetInstrument(example);
+  Switch(example);
   session->Autosave();
   EXPECT_TRUE(project::HasAutosave(song));
   EXPECT_FALSE(project::HasAutosave(untitled));
@@ -330,7 +335,7 @@ TEST_F(SessionTest, SaysWhenTheEngineCannotRun) {
 TEST_F(SessionTest, ChoosingAnotherInstrumentStartsItAfresh) {
   Begin();
   Turn();
-  session->SetInstrument(example);
+  Switch(example);
   EXPECT_EQ(session->instrument()->name, "Example");
   EXPECT_TRUE(Settings().isEmpty());
   ASSERT_TRUE(Playing());
@@ -341,15 +346,42 @@ TEST_F(SessionTest, ComingBackToAnInstrumentBringsItsSoundBack) {
   Begin();
   Turn();
   const auto sound = Settings();
-  session->SetInstrument(example);
+  Switch(example);
   ASSERT_TRUE(Playing());
-  session->SetInstrument(faulty);
+  Switch(faulty);
   EXPECT_EQ(Settings(), sound);
   ASSERT_TRUE(Playing());
   EXPECT_FALSE(Until([&] { return Settings() != sound; }, 1));
   session->New();
-  session->SetInstrument(faulty);
+  Switch(faulty);
   EXPECT_NE(Settings(), sound);  // That was another song's.
+}
+
+TEST_F(SessionTest, ComingBackBringsWhatAPluginNeverSaidHadChanged) {
+  Begin();
+  const auto before = Settings();
+  Press(Fault::kTurnsQuietly);
+  EXPECT_FALSE(Until([&] { return Settings() != before; }, 1));
+  Switch(example);
+  ASSERT_TRUE(Playing());
+  Switch(faulty);
+  EXPECT_NE(Settings(), before);
+}
+
+TEST_F(SessionTest, OnlyTheLastChoiceCounts) {
+  Begin();
+  session->SetInstrument(example);
+  session->SetInstrument(faulty);  // The player thinks better of it.
+  EXPECT_FALSE(Until([&] { return session->instrument()->name != "Faulty"; }, 1));
+}
+
+TEST_F(SessionTest, AChoiceForTheLastSongIsNotForTheNext) {
+  Begin();
+  ASSERT_TRUE(Save(song).wasOk());
+  session->SetInstrument(example);
+  ASSERT_TRUE(session->Open(song).wasOk());
+  EXPECT_FALSE(Until([&] { return session->instrument()->name != "Faulty"; }, 1));
+  EXPECT_FALSE(session->changed());
 }
 
 TEST_F(SessionTest, ANewSongStartsWithTheLastInstrumentChosen) {

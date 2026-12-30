@@ -42,6 +42,7 @@ juce::Result Session::Recover(const juce::File& folder) {
 }
 
 void Session::Replace(project::Project song, std::optional<juce::File> folder, bool changed) {
+  ++choices_;
   const auto last = place();
   const bool drop = changed_ && ours_;
   for (int track = 1; track <= static_cast<int>(song_.tracks.size()); ++track)
@@ -146,9 +147,17 @@ void Session::Put(const juce::PluginDescription& plugin) {
 }
 
 void Session::SetInstrument(const juce::PluginDescription& plugin) {
+  const int choice = ++choices_;
   favourite = plugin.createIdentifierString();
   const auto loaded = engine_.tracks().find(kTrack);
   if (loaded != engine_.tracks().end() && loaded->second.plugin.isDuplicateOf(plugin)) return;
+  if (!playing()) return Switch(plugin);
+  Fetch([this, plugin, choice] {
+    if (choice == choices_) Switch(plugin);
+  });
+}
+
+void Session::Switch(const juce::PluginDescription& plugin) {
   if (const auto* const last = instrument()) others_.push_back(*last);
   Put(plugin);
   auto& now = *song_.tracks[0].instrument;

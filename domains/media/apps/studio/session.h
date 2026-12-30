@@ -55,7 +55,8 @@ class Session final : private juce::Timer {
   // By its createIdentifierString, what a new song starts with if it is installed: the last that
   // the player chose.
   juce::String favourite;
-  // With the sound that it had in this song, if it was there before.
+  // With the sound that it had in this song, if it was there before. The one that plays goes once
+  // it has handed over its own, unless there is another choice or song by then.
   void SetInstrument(const juce::PluginDescription& plugin);
   // The one that plays, or that would.
   const project::Plugin* instrument() const;
@@ -79,6 +80,7 @@ class Session final : private juce::Timer {
   void Load();  // What isn't in the engine yet.
   void StartWithOne();
   void Put(const juce::PluginDescription& plugin);
+  void Switch(const juce::PluginDescription& plugin);
   void Take(int track);  // The settings that the engine has heard.
   void timerCallback() override { Tick(); }
 
@@ -89,6 +91,7 @@ class Session final : private juce::Timer {
   bool kept_ = true;                     // Or it has changed since the last autosave too.
   bool ours_ = false;                    // What is kept, if anything.
   std::vector<project::Plugin> others_;  // That were chosen in this song before.
+  int choices_ = 0;                      // Of an instrument or a song, so far.
   int fetches_ = 0;
   bool slow_ = false;     // As one of them is.
   juce::String trouble_;  // Why it can't be.
