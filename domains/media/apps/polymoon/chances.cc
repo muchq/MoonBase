@@ -1,9 +1,18 @@
 #include "domains/media/apps/polymoon/chances.h"
 
+#include <array>
+
 #include "domains/media/apps/polymoon/patch.h"
 #include "domains/media/libs/audio/plugin/chances.h"
 
 namespace polymoon {
+namespace {
+
+constexpr std::array kDiced{kLfo, kEnvelope, kSecondEnvelope};
+constexpr std::array kPlayed{kVelocity, kWheel};
+static_assert(kDiced.size() + kPlayed.size() == kSources.size());
+
+}  // namespace
 
 audio::Chances NewSounds() {
   const auto in_order = audio::Chances::InOrder;
@@ -39,10 +48,11 @@ audio::Chances NewSounds() {
            {id::kFilterSlope, in_order({1, 2, 1})},
            audio::ShapeOf(id::kShape),
            audio::SyncOf(id::kSync)},
-      .ways = audio::WaysOf<kSources, kRoutes>({"envelope_tune", "envelope_2_tune",
-                                                "envelope_level", "envelope_2_level",
-                                                "envelope_interval", "envelope_2_interval"}),
-      .kept = {id::kRetrigger, id::kTune, id::kGlide, id::kLevel, id::kVelocity},
+      .ways = audio::WaysOf<kDiced, kRoutes>({"envelope_tune", "envelope_2_tune", "envelope_level",
+                                              "envelope_2_level", "envelope_interval",
+                                              "envelope_2_interval"}),
+      .kept = audio::Keeping<kPlayed, kRoutes>(
+          {id::kRetrigger, id::kTune, id::kGlide, id::kLevel, id::kVelocity}),
       .mend =
           [](audio::Sound& sound) {
             audio::OpenFilter(sound, static_cast<FilterType>(sound[id::kFilterType]));

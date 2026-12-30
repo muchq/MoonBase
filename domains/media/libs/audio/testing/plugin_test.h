@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <cmath>
 #include <memory>
 #include <stdexcept>
 
@@ -45,6 +46,26 @@ class PluginTest : public ::testing::Test {
 
   static juce::MidiMessage Note(int note = 60) {
     return juce::MidiMessage::noteOn(1, note, juce::uint8{127});
+  }
+
+  // Half a second of a note, with the mod wheel already there.
+  struct Struck {
+    float brightness;  // How fast it moves for how loud it is.
+    float peak;
+  };
+  Struck Strike(int note, int velocity, int wheel) {
+    plugin->reset();
+    auto midi = At(0, juce::MidiMessage::controllerEvent(1, 1, wheel));
+    midi.addEvent(juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(velocity)), 0);
+    const auto audio = Render(kRate / 2, midi);
+    float moved = 0.0f, all = 0.0f, last = 0.0f;
+    for (int i = 0; i < audio.getNumSamples(); ++i) {
+      const float now = audio.getSample(0, i);
+      moved += (now - last) * (now - last);
+      all += now * now;
+      last = now;
+    }
+    return {std::sqrt(moved / all), audio.getMagnitude(0, audio.getNumSamples())};
   }
 
   juce::ScopedJuceInitialiser_GUI juce_;

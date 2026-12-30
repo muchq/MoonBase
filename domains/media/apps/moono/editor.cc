@@ -37,7 +37,10 @@ class Editor final : private HoldsArt, public audio::Editor {
                         {kEnvelope.name, art_->envelope, art_->envelope_text,
                          SourceView::Mark::kPeak, false},
                         {kSecondEnvelope.name, art_->second_envelope, art_->second_envelope,
-                         SourceView::Mark::kDiamond, false}},
+                         SourceView::Mark::kDiamond, false},
+                        {kVelocity.name, art_->velocity, art_->velocity, SourceView::Mark::kStar,
+                         false},
+                        {kWheel.name, art_->wheel, art_->wheel, SourceView::Mark::kSquare, false}},
             .routes = audio::ViewsOf<kRoutes>(
                 [](const Route& route) { return route.depth == &Depths::cutoff_octaves; }),
             .poster = audio::MoonPoster("One voice in all that space.", *art_),
@@ -77,8 +80,9 @@ class Editor final : private HoldsArt, public audio::Editor {
            Titled("Output", Knobs({id::kLevel})));
     AddRow(
         Moving(kEnvelope.index, std::move(envelope)),
-        Across(3, Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,
-                                                       id::kSecondSustain, id::kSecondRelease}))));
+        Across(2, Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,
+                                                       id::kSecondSustain, id::kSecondRelease}))),
+        Handles("Play", {kVelocity.index, kWheel.index}));
     wave_.sendInitialUpdate();
     Finish(*scene_);
   }

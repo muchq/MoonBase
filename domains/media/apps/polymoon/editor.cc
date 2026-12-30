@@ -36,7 +36,10 @@ class Editor final : private HoldsArt, public audio::Editor {
                         {kEnvelope.name, art_->envelope, art_->envelope_text,
                          SourceView::Mark::kPeak, false},
                         {kSecondEnvelope.name, art_->second_envelope, art_->second_envelope,
-                         SourceView::Mark::kDiamond, false}},
+                         SourceView::Mark::kDiamond, false},
+                        {kVelocity.name, art_->velocity, art_->velocity, SourceView::Mark::kStar,
+                         false},
+                        {kWheel.name, art_->wheel, art_->wheel, SourceView::Mark::kSquare, false}},
             .routes = audio::ViewsOf<kRoutes>(
                 [](const Route& route) { return route.depth == &Depths::cutoff_octaves; }),
             .mark = audio::Phases({{{0.35f, 0.37f}, 0.32f, 0.35f},
@@ -55,7 +58,7 @@ class Editor final : private HoldsArt, public audio::Editor {
            Titled("Osc 2", With(Wave3(id::kSecondWave), Knobs({id::kInterval, id::kSecondLevel}))),
            Titled("Noise", Knobs({id::kNoiseLevel})), Titled("Global", std::move(global)));
     AddRow(
-        Across(3,
+        Across(2,
                Titled("Filter",
                       With(Drop(id::kFilterType, Dropdown::kWidth,
                                 {Response(FilterType::kLowPass), Response(FilterType::kHighPass),
@@ -63,6 +66,7 @@ class Editor final : private HoldsArt, public audio::Editor {
                            With(Drop(id::kFilterSlope, Dropdown::kWidth,
                                      {Words("12"), Words("24"), Words("48")}),
                                 Knobs({id::kCutoff, id::kResonance, id::kKeyTrack, id::kDrive}))))),
+        Handles("Play", {kVelocity.index, kWheel.index}),
         Titled("Output", Knobs({id::kLevel, id::kSpread, id::kStereo, id::kVelocity})));
     auto envelope = Knobs({id::kAttack, id::kDecay, id::kSustain, id::kRelease});
     envelope.push_back(Pick(id::kRetrigger, Picker::kNumber, {Words("Off"), Words("On")}));

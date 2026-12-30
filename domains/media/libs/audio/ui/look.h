@@ -141,11 +141,10 @@ void Place(juce::Graphics& g, const juce::Image& picture, juce::Rectangle<int> a
 // Points down, or turned clockwise from there.
 void DrawChevron(juce::Graphics& g, juce::Point<float> centre, float turns);
 
-// The arc of a dial, `ring` steps in from the edge, between two positions on
-// its travel.
-void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, int ring,
+// The arc of a dial, `inset` from its edge, between two positions on its travel.
+void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, float inset,
              juce::Slider::RotaryParameters travel, float from, float to, juce::Colour colour,
-             bool lit = true);
+             bool lit = true, float width = kStroke);
 
 class LookAndFeel final : public juce::LookAndFeel_V4 {
  public:

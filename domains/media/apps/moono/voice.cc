@@ -89,13 +89,16 @@ float Voice::Next(const Patch& patch) {
     key_track_.Snap(patch.key_track);
     drive_gain_.Snap(drive_gain);
     gain_.Snap(gain);
+    struck_.Snap(velocity_);
+    wheel_now_.Snap(wheel_);
     modulation_.Snap(patch);
   }
 
   const float envelope =
       envelope_.Next({patch.attack_s, patch.decay_s, patch.sustain, patch.release_s}, sample_rate_);
   // In the order of kSources.
-  const std::array levels{lfo, envelope, second_envelope_.Next(patch.second, sample_rate_)};
+  const std::array levels{lfo, envelope, second_envelope_.Next(patch.second, sample_rate_),
+                          struck_.Next(velocity_, smoothing_), wheel_now_.Next(wheel_, smoothing_)};
   modulation_.Follow(patch, smoothing_);
   const auto moved = [&](float Depths::*depth) { return modulation_.Of(depth, levels); };
 

@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <vector>
 
+#include "domains/media/apps/polymoon/chances.h"
 #include "domains/media/apps/polymoon/factory_sounds.h"
 #include "domains/media/apps/polymoon/parameters.h"
 #include "domains/media/libs/audio/dsp/filter.h"
@@ -85,7 +87,12 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
       "envelope_noise_level "
       "envelope_2_tune envelope_2_width envelope_2_level_1 envelope_2_interval "
       "envelope_2_level_2 envelope_2_cutoff envelope_2_resonance envelope_2_level "
-      "envelope_2_spread envelope_2_stereo envelope_2_noise_level");
+      "envelope_2_spread envelope_2_stereo envelope_2_noise_level "
+      "velocity_tune velocity_width velocity_level_1 velocity_interval velocity_level_2 "
+      "velocity_cutoff velocity_resonance velocity_level velocity_spread velocity_stereo "
+      "velocity_noise_level "
+      "wheel_tune wheel_width wheel_level_1 wheel_interval wheel_level_2 "
+      "wheel_cutoff wheel_resonance wheel_level wheel_spread wheel_stereo wheel_noise_level");
 }
 
 // An Audio Unit numbers its parameters in the order of their versions, so one
@@ -93,7 +100,9 @@ TEST_F(ProcessorTest, ParameterIdsAreStable) {
 TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
-    const int version = id.contains("noise")               ? 6
+    const bool played = id.startsWith("velocity_") || id.startsWith("wheel_");
+    const int version = played                             ? 7
+                        : id.contains("noise")             ? 6
                         : id == "retrigger"                ? 5
                         : id == "unison" || id == "detune" ? 4
                         : id == "sync"                     ? 3
@@ -110,7 +119,10 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
       juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
   const std::vector<const char*> kNoise{"noise_level", "lfo_noise_level", "envelope_noise_level",
                                         "envelope_2_noise_level"};
-  for (const char* id : kNoise) {
+  const std::vector<const char*> kPlayed{"velocity_cutoff", "wheel_cutoff"};
+  auto added = kNoise;
+  added.insert(added.end(), kPlayed.begin(), kPlayed.end());
+  for (const char* id : added) {
     xml->removeChildElement(xml->getChildByAttribute("id", id), true);
     Parameter(id).setValueNotifyingHost(1.0f);
   }
@@ -126,6 +138,7 @@ TEST_F(ProcessorTest, AnOlderSessionOpensAsItSounded) {
   for (const char* id : {"unison", "retrigger"})
     EXPECT_EQ(Parameter(id).getCurrentValueAsText(), "Off") << id;
   for (const char* id : kNoise) EXPECT_EQ(Parameter(id).getCurrentValueAsText(), "0%") << id;
+  for (const char* id : kPlayed) EXPECT_EQ(Parameter(id).getCurrentValueAsText(), "0.00 oct") << id;
 }
 
 TEST_F(ProcessorTest, WithRetriggerAKeyStruckAgainSoundsTheSame) {
@@ -142,6 +155,31 @@ TEST_F(ProcessorTest, WithRetriggerAKeyStruckAgainSoundsTheSame) {
   };
   EXPECT_LT(twice(true), 1e-4f);
   EXPECT_GT(twice(false), 0.02f);
+}
+
+// So a session or a sound from before them is as it was.
+TEST_F(ProcessorTest, VelocityAndTheWheelMoveNothingUntilRouted) {
+  for (const Source& source : {kVelocity, kWheel})
+    for (const Route& route : kRoutes)
+      EXPECT_EQ(Parameter(route.ids[source.index]).getDefaultValue(), 0.5f) << route.id;
+}
+
+TEST(ChancesTest, TheDiceLeaveVelocityAndTheWheelAlone) {
+  const auto kept = NewSounds().kept;
+  for (const Source& source : {kVelocity, kWheel})
+    for (const Route& route : kRoutes)
+      EXPECT_EQ(std::ranges::count(kept, route.ids[source.index]), 1) << route.name;
+}
+
+TEST_F(ProcessorTest, TheModWheelMovesWhatItIsRoutedTo) {
+  Parameter("wheel_level").setValueNotifyingHost(0.0f);  // All the way down.
+  const auto turn = [](int to) { return At(0, juce::MidiMessage::controllerEvent(1, 1, to)); };
+  Render(4800, Chord());
+  EXPECT_GT(Render(4800).getMagnitude(0, 4800), 0.05f);
+  Render(4800, turn(127));
+  EXPECT_LT(Render(4800).getMagnitude(0, 4800), 0.001f);
+  Render(4800, turn(0));
+  EXPECT_GT(Render(4800).getMagnitude(0, 4800), 0.05f);
 }
 
 TEST_F(ProcessorTest, AChordIsWideAndMonoStillHasAllOfIt) {
@@ -244,6 +282,34 @@ TEST_F(SoundsTest, APluckDiesAwayUnderAHeldKey) {
     EXPECT_LT(peak(2 * kRate, kRate), 0.1f * peak(0, kRate)) << sound.name;
   }
   EXPECT_GE(plucks, 5);
+}
+
+TEST_F(SoundsTest, TheWheelOpensEverySoundItIsRoutedIn) {
+  int found = 0;
+  for (const auto& sound : FactorySounds()) {
+    const juce::String name(sound.name);
+    LoadSound(sound.name);
+    if (Parameter("wheel_cutoff").getCurrentValueAsText() == "0.00 oct") continue;
+    ++found;
+    const auto down = Strike(45, 100, 0), up = Strike(45, 100, 127);
+    EXPECT_GT(up.brightness, 1.1f * down.brightness) << name;
+    EXPECT_LT(Strike(45, 127, 127).peak, 0.95f) << name;
+  }
+  EXPECT_GE(found, 8);
+}
+
+TEST_F(SoundsTest, AChordHasRoomWithTheWheelUp) {
+  for (const auto& sound : FactorySounds()) {
+    LoadSound(sound.name);
+    Render(512, At(0, juce::MidiMessage::controllerEvent(1, 1, 127)));
+    EXPECT_LT(Render(2 * kRate, Chord()).getMagnitude(0, 2 * kRate), 0.95f) << sound.name;
+  }
+}
+
+// Brighter, and not only louder.
+TEST_F(SoundsTest, AnAccentIsBrighter) {
+  LoadSound("Accent Pluck");
+  EXPECT_GT(Strike(45, 120, 0).brightness, 1.5f * Strike(45, 60, 0).brightness);
 }
 
 // A club plays the lows in mono, so they have to survive that.

@@ -45,6 +45,8 @@ class Instrument : public Plugin {
   virtual void NoteOff(int note) = 0;
   virtual void ReleaseAll() = 0;
   virtual void Bend(float semitones) = 0;
+  // The mod wheel, from 0 to 1.
+  virtual void Wheel(float) {}
 
   void Handle(const juce::MidiMessage& message);
 };

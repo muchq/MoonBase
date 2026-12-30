@@ -220,7 +220,7 @@ std::unique_ptr<Section> Editor::Titled(const juce::String& title, Controls cont
   return std::make_unique<Section>(title, nullptr, std::move(controls));
 }
 
-std::unique_ptr<Section> Editor::Moving(size_t source, Controls controls) {
+std::unique_ptr<SourceHandle> Editor::HandleFor(size_t source) {
   auto handle = std::make_unique<SourceHandle>(sources_[source]);
   handle->on_drag = [this](const SourceView& from, const juce::MouseEvent& event, bool dropped) {
     const auto at = event.getEventRelativeTo(this).getPosition();
@@ -243,7 +243,20 @@ std::unique_ptr<Section> Editor::Moving(size_t source, Controls controls) {
       Hint({});
     }
   };
-  return std::make_unique<Section>(sources_[source].name, std::move(handle), std::move(controls));
+  return handle;
+}
+
+std::unique_ptr<Section> Editor::Moving(size_t source, Controls controls) {
+  return std::make_unique<Section>(sources_[source].name, HandleFor(source), std::move(controls));
+}
+
+std::unique_ptr<Section> Editor::Handles(const juce::String& title,
+                                         std::initializer_list<size_t> sources) {
+  auto section = Titled(title, {});
+  std::vector<std::unique_ptr<SourceHandle>> handles;
+  for (const size_t source : sources) handles.push_back(HandleFor(source));
+  section->AddHandles(std::move(handles));
+  return section;
 }
 
 void Editor::Add(Row row) {
@@ -256,10 +269,14 @@ void Editor::Show(Section& section) {
   addAndMakeVisible(section);
   section.setTopLeftPosition(kMargin, bottom_);
   const auto& caps = look_.theme().caps;
-  if (caps.empty()) return;
+  const auto& inside = section.getChildren();
+  if (caps.empty() || std::ranges::none_of(inside, [](const juce::Component* child) {
+        return dynamic_cast<const Knob*>(child) != nullptr;
+      }))
+    return;
   const auto cap = section.handle() != nullptr ? section.handle()->source().colour
                                                : caps[titled_++ % caps.size()];
-  for (auto* child : section.getChildren())
+  for (auto* child : inside)
     if (auto* const knob = dynamic_cast<Knob*>(child)) knob->SetCap(cap);
 }
 
