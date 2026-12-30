@@ -27,6 +27,8 @@ TEST(UnitsTest, ValuesReadInTheirUnitsAndTypeBackIn) {
   }
   EXPECT_EQ(kSeconds.format(0.9999f, 0), "1.00 s");
   EXPECT_EQ(kSemitones.format(-0.001f, 0), "0.00 st");  // Not "-0.00".
+  EXPECT_EQ(kMetres.format(9.94f, 0), "9.9 m");
+  EXPECT_EQ(kMetres.format(17.2384f, 0), "17 m");
 }
 
 TEST(ParametersTest, AControlIsCentredWhereItSays) {

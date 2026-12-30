@@ -63,7 +63,11 @@ constinit const Unit kOctaves = {[](float value, int) { return Signed(value) + "
 constinit const Unit kWidth = {[](float value, int) { return juce::String(value, 2) + " oct"; },
                                Number};
 constinit const Unit kMetres = {
-    [](float metres, int) { return juce::String(metres, metres < 9.95f ? 1 : 0) + " m"; }, Number};
+    [](float metres, int) {
+      return (metres < 9.95f ? juce::String(metres, 1) : juce::String(juce::roundToInt(metres))) +
+             " m";
+    },
+    Number};
 constinit const Unit kGain = {[](float value, int) { return Signed(value) + " dB"; }, Number};
 constinit const Unit kShare = {
     [](float value, int) {
