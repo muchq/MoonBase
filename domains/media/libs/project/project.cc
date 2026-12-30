@@ -386,9 +386,9 @@ juce::Result Load(const juce::File& file, Project& project) {
   if (version > kVersion)
     return juce::Result::fail("This project was saved by a newer version of the app");
   Project read;
-  if (version < 1 || !Read(json, version, read) || !Valid(read) ||
-      (version == 1 && !ReadFirstSettings(read)))
+  if (version < 1 || !Read(json, version, read) || (version == 1 && !ReadFirstSettings(read)))
     return juce::Result::fail(file.getFullPathName() + " is damaged");
+  if (const auto checked = Check(read); checked.failed()) return checked;
   if (version > 1)
     if (const auto all = ReadSettings(read, folder); all.failed()) return all;
   project = std::move(read);
@@ -443,19 +443,24 @@ juce::Result WriteUnsaved(const Project& project, const juce::File& folder) {
 
 }  // namespace
 
-bool Valid(const Project& project) {
+juce::Result Check(const Project& project) {
   const auto valid = [](const auto& each) { return Valid(each); };
+  const auto damaged = juce::Result::fail("This song is damaged");
   std::set<int> ids;
   juce::int64 notes = 0;
   for (const auto& track : project.tracks) {
-    if (!Valid(track) || !ids.insert(track.id).second) return false;
+    if (!Valid(track) || !ids.insert(track.id).second) return damaged;
     notes += CountNotes(track);
-    if (notes > kMostNotes) return false;
   }
   const auto& loop = project.loop;
-  return std::ranges::all_of(project.tempo, valid) && std::ranges::all_of(project.meters, valid) &&
-         (!loop || (Valid(loop->start) && Valid(loop->end) &&
-                    loop->end - loop->start >= engine::kShortestLoop));
+  if (!std::ranges::all_of(project.tempo, valid) || !std::ranges::all_of(project.meters, valid) ||
+      (loop && (!Valid(loop->start) || !Valid(loop->end) ||
+                loop->end - loop->start < engine::kShortestLoop)))
+    return damaged;
+  if (notes > kMostNotes)
+    return juce::Result::fail("This song would play more than " + juce::String(kMostNotes) +
+                              " notes, repeats included, which is the most it can");
+  return juce::Result::ok();
 }
 
 const Track* Find(const Project& project, int track) {

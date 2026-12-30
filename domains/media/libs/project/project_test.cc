@@ -376,6 +376,18 @@ TEST_F(ProjectTest, RefusesOneFromANewerVersion) {
   EXPECT_TRUE(result.getErrorMessage().contains("newer version")) << result.getErrorMessage();
 }
 
+TEST_F(ProjectTest, SaysWhenASongPlaysTooManyNotes) {
+  ASSERT_TRUE(Save(Full(), folder).wasOk());
+  Write(saved.loadFileAsString()
+            .replace("\"start\": 3840", "\"start\": 0")
+            .replace("\"length\": 7680", "\"length\": 1073741824"));
+  auto opened = Full("Before");
+  EXPECT_EQ(
+      Open(folder, opened).getErrorMessage(),
+      "This song would play more than 1000000 notes, repeats included, which is the most it can");
+  EXPECT_EQ(opened, Full("Before"));
+}
+
 TEST_F(ProjectTest, SaysWhenThereIsNoProject) {
   Project opened;
   EXPECT_EQ(Open(folder, opened).getErrorMessage(),

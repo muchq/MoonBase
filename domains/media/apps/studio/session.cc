@@ -84,6 +84,7 @@ void Session::StopWaiting() {
   waits_ = choosing_ = false;
   leaving_ = {};
   next_.clear();
+  refusal_.clear();
 }
 
 void Session::Discard() {
@@ -258,7 +259,9 @@ void Session::Change(const juce::String& what,
     auto next = song_;
     change(next);
     CarrySettings(next);
-    return next == song_ || !project::Valid(next) ? std::nullopt : std::optional(next);
+    const auto checked = project::Check(next);
+    if (std::exchange(refusal_, checked.getErrorMessage()) != refusal_) on_change();
+    return next == song_ || checked.failed() ? std::nullopt : std::optional(next);
   };
   leaving_ = {};
   const auto apply = [this, what](project::Project next) {
@@ -277,7 +280,8 @@ void Session::Change(const juce::String& what,
 }
 
 void Session::Move(std::vector<Step>& from, std::vector<Step>& to) {
-  if (from.empty()) return;
+  refusal_.clear();
+  if (from.empty()) return on_change();
   Wait(Leaving(from.back().song), [this, &from, &to] {
     auto step = std::move(from.back());
     from.pop_back();
@@ -412,6 +416,7 @@ juce::String Session::Status() const {
     case State::kPlaying:
       break;
   }
+  if (refusal_.isNotEmpty()) return refusal_;
   return trouble_.isEmpty() ? juce::String()
                             : "This song can't be kept safe until it is saved: " + trouble_;
 }

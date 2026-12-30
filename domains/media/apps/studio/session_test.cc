@@ -725,6 +725,20 @@ TEST_F(SessionTest, ForgetsASoundThatCannotComeBack) {
   EXPECT_EQ(session->remembered(), before);
 }
 
+TEST_F(SessionTest, ForgetsTheSoundOfATrackWhoseUndoHasExpired) {
+  Begin();
+  AddATrack();
+  const auto before = session->remembered();
+  session->Edit("deleting", [](auto& song) { song.tracks.pop_back(); });
+  ASSERT_TRUE(Until([&] { return session->song().tracks.size() == 1; }));
+  EXPECT_EQ(session->remembered(), before + 1);
+  for (size_t i = 0; i < Session::kMostSteps - 1; ++i)
+    session->Edit("renaming", [&](auto& song) { song.tracks[0].name = juce::String(i); });
+  EXPECT_EQ(session->remembered(), before + 1);  // Undo still could.
+  session->Edit("one more", [](auto& song) { song.tracks[0].name = "Last"; });
+  EXPECT_EQ(session->remembered(), before);
+}
+
 // Or it would get the sound of the one that had it.
 TEST_F(SessionTest, AnIdIsNeverUsedAgain) {
   Begin();
@@ -759,6 +773,20 @@ TEST_F(SessionTest, RefusesAnEditThatCouldNotBeSaved) {
   session->Edit("breaking it", [](auto& song) { song.tracks.push_back(song.tracks[0]); });
   EXPECT_EQ(session->song(), before);
   EXPECT_NE(session->undoes(), "breaking it");
+}
+
+TEST_F(SessionTest, SaysWhyItRefusesAnEditUntilTheNext) {
+  Begin();
+  const auto before = session->song();
+  session->Edit("a long repeat", [](auto& song) {
+    Sustain(song);
+    song.tracks[0].clips[0].length = project::kShortestClip;
+    song.tracks[0].places[0].length = project::kLongest;
+  });
+  EXPECT_EQ(session->song(), before);
+  EXPECT_TRUE(session->Status().contains("more than 1000000 notes")) << session->Status();
+  session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
+  EXPECT_EQ(session->Status(), "");
 }
 
 TEST_F(SessionTest, AnEditThatChangesNothingIsNoStep) {

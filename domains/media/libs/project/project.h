@@ -93,8 +93,9 @@ inline constexpr engine::Tick kLongest = engine::Tick{1} << 30;
 inline constexpr engine::Tick kShortestClip = engine::kTicksPerBeat / 8;
 inline constexpr int kMostNotes = 1'000'000;  // That a song plays, each repeat's too.
 inline constexpr int kHighestId = 1 << 30;
-// Whether it could be opened again once it is saved.
-bool Valid(const Project& project);
+// Whether it could be opened again once it is saved, and if not, why.
+juce::Result Check(const Project& project);
+inline bool Valid(const Project& project) { return Check(project).wasOk(); }
 
 const Track* Find(const Project& project, int track);
 Track* Find(Project& project, int track);

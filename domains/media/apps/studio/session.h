@@ -59,9 +59,9 @@ class Session final : private juce::Timer {
 
   // Makes `change` to the song, which Undo takes back. `what` is said after "Undo". Plug-ins that
   // go hand over their settings first, and until then other changes wait too. One that would make a
-  // song that couldn't be saved does nothing. After a wait, `change` is made again to the song as
-  // it is by then. A plug-in that stays keeps its settings, whatever `change` does, and one that
-  // was on its track before has its last ones back.
+  // song that couldn't be saved does nothing, and Status says why until the next. After a wait,
+  // `change` is made again to the song as it is by then. A plug-in that stays keeps its settings,
+  // whatever `change` does, and one that was on its track before has its last ones back.
   void Edit(const juce::String& what, std::function<void(project::Project&)> change);
   // For a new track or clip. None in this song has ever had it.
   int NewId() { return ++last_id_; }
@@ -147,6 +147,7 @@ class Session final : private juce::Timer {
   int last_id_ = 0;
   // The last settings of each plug-in that has gone from a track, in case it comes back.
   std::vector<std::pair<int, project::Plugin>> gone_;
+  juce::String refusal_;
   bool waits_ = false;                 // A change does, for a plug-in to hand over.
   std::function<void()> leaving_;      // That one, unless it came to nothing.
   bool choosing_ = false;              // It is of an instrument.
