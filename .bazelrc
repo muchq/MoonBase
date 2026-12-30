@@ -124,6 +124,9 @@ build --per_file_copt=^domains/.*@-Wall,-Wextra,-Werror
 # -isystem, where warnings are suppressed.
 build --features=external_include_paths
 
+# Linked tests are most of what a sanitized build would cache, and a changed
+# test relinks anyway. Without them main's three caches fit GitHub's limit.
+build:sanitizer --modify_execution_info=CppLink=+no-cache
 build:sanitizer --copt=-g
 build:sanitizer --copt=-fno-omit-frame-pointer
 build:sanitizer --copt=-fno-optimize-sibling-calls
