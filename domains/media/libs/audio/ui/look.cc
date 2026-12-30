@@ -107,27 +107,26 @@ juce::Font Type() {
   return juce::Font(juce::FontOptions(inter->typeface).withPointHeight(kTextSize));
 }
 
-void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, int ring,
+void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, float inset,
              juce::Slider::RotaryParameters travel, float from, float to, juce::Colour colour,
-             bool lit) {
-  const float radius =
-      dial.getWidth() / 2.0f - kStroke - static_cast<float>(ring) * (kStroke + 1.0f);
+             bool lit, float width) {
+  const float radius = dial.getWidth() / 2.0f - kStroke - inset;
   const auto angle = [&](float position) {
     return juce::jmap(position, travel.startAngleRadians, travel.endAngleRadians);
   };
   juce::Path path;
   path.addCentredArc(dial.getCentreX(), dial.getCentreY(), radius, radius, 0.0f, angle(from),
                      angle(to), true);
-  const auto stroke = [&](float width) {
-    g.strokePath(path, juce::PathStrokeType(width, juce::PathStrokeType::curved,
+  const auto stroke = [&](float across) {
+    g.strokePath(path, juce::PathStrokeType(across, juce::PathStrokeType::curved,
                                             juce::PathStrokeType::rounded));
   };
   if (lit) {  // It glows a little on what is round it.
     g.setColour(colour.withMultipliedAlpha(0.18f));
-    stroke(2.4f * kStroke);
+    stroke(2.4f * width);
   }
   g.setColour(colour);
-  stroke(kStroke);
+  stroke(width);
 }
 
 LookAndFeel::LookAndFeel(const Theme& theme) : theme_(theme) {
@@ -163,9 +162,9 @@ void Dial::paint(juce::Graphics& g) {
   const auto travel = getRotaryParameters();
   const auto position = static_cast<float>(valueToProportionOfLength(getValue()));
   Place(g, parts_->Dial(theme, getWidth(), cap), getLocalBounds());
-  DrawArc(g, dial, 0, travel, 0.0f, 1.0f, theme.track, false);
+  DrawArc(g, dial, 0.0f, travel, 0.0f, 1.0f, theme.track, false);
   if (position > 0.0f)
-    DrawArc(g, dial, 0, travel, 0.0f, position, in_use ? theme.blue : theme.muted);
+    DrawArc(g, dial, 0.0f, travel, 0.0f, position, in_use ? theme.blue : theme.muted);
 
   const auto centre = dial.getCentre();
   const float reach = dial.getWidth() / 2.0f - 4.0f * kStroke;

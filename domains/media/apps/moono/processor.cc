@@ -36,6 +36,7 @@ class Processor final : public audio::Instrument {
   void NoteOff(int note) override { voice_.NoteOff(note); }
   void ReleaseAll() override { voice_.ReleaseAll(); }
   void Bend(float semitones) override { voice_.Bend(semitones); }
+  void Wheel(float amount) override { voice_.Wheel(amount); }
 
   const PatchReader reader_{state()};
   Patch patch_;  // For the block being played.

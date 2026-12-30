@@ -36,6 +36,11 @@ struct Controls {
   audio::Modulation<kSources, kRoutes> depths;
 };
 
+// What moves every voice alike.
+struct Shared {
+  float lfo, wheel, bend_semitones;
+};
+
 using audio::Frame;
 
 // One note: two oscillators, each with noise and a filter, the drive they share and two envelopes.
@@ -49,8 +54,8 @@ class Voice {
   void Silence();
   // Silences it, but fades what it played under its next note.
   void Drop();
-  Frame Next(const Patch& patch, const Controls& controls, float lfo, float bend_semitones,
-             float sample_rate, float noise_gain, float smoothing);
+  Frame Next(const Patch& patch, const Controls& controls, const Shared& shared, float sample_rate,
+             float noise_gain, float smoothing);
 
   int note() const { return note_; }
   bool held() const { return held_; }
@@ -62,7 +67,7 @@ class Voice {
   float glide_ = 0.0f;  // Semitones still to go. Shrinks to nothing.
   float velocity_ = 0.0f;
   float place_ = 0.0f;
-  audio::Smoothed gain_;
+  audio::Smoothed struck_;  // The velocity.
   audio::Smoothed moving_;  // Towards its place.
   audio::Unison first_;
   audio::Unison second_;
@@ -89,6 +94,8 @@ class Synth {
   void ReleaseAll() { voices_.ReleaseAll(); }
   void Silence();
   void Bend(float semitones) { bend_semitones_ = semitones; }
+  // From 0 to 1.
+  void Wheel(float amount) { wheel_ = amount; }
   // Call as each block starts, for an LFO that keeps to the song.
   void Follow(const audio::Song& song, int lfo_sync) { lfo_.Follow(song, lfo_sync); }
 
@@ -103,6 +110,8 @@ class Synth {
  private:
   audio::Voices<Voice, kVoices> voices_;
   float bend_semitones_ = 0.0f;
+  float wheel_ = 0.0f;
+  audio::Smoothed wheel_now_;
   float sample_rate_ = 44100.0f;
   float noise_gain_ = audio::WhiteGain(sample_rate_);
   float smoothing_ = 1.0f;

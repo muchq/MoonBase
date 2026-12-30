@@ -22,9 +22,10 @@ flowchart TB
     lfo["LFO"]
     first["Envelope 1"]
     second["Envelope 2"]
+    hands["Velocity<br/>Mod Wheel"]
   end
   routes["Routes<br/>level × depth, added up"]
-  lfo & first & second --> routes
+  lfo & first & second & hands --> routes
   first --> loudness
   routes -.->|Tune| keys
   routes -.->|"Pulse Width"| oscillator
@@ -45,6 +46,7 @@ It is all in `Voice::Next`, in [`voice.cc`](../voice.cc), in the order it is dra
   Cutoff in octaves and Level in dB. Envelope 1 also multiplies the loudness, routed or not.
 - **The LFO never stops**, so a note comes in wherever it has got to. With Sync on it keeps the
   song's tempo, and while the song plays, `Follow` also sets its place as each block starts.
+- **Velocity and the wheel are smoothed**, so that a legato note or a jump of the wheel doesn't click.
 - **A note from silence starts afresh**, and with Retrigger on, so does every other. The envelopes,
   oscillators, noise, filter and drive reset, and `snap_controls_` skips the smoothing. What Retrigger
   cuts off fades for 2 ms under the new note: `Fade`.

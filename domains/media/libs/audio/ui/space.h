@@ -21,6 +21,8 @@ struct Space {
   juce::Colour envelope;
   juce::Colour envelope_text;
   juce::Colour second_envelope;
+  juce::Colour velocity;
+  juce::Colour wheel;
   // The curves in the window, over the nebula.
   juce::Colour veil;  // The envelope, further off.
   juce::Colour mist;

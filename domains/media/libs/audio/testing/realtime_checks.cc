@@ -27,6 +27,7 @@ TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{127}), 100);
   midi.addEvent(juce::MidiMessage::createSysExMessage(dump.data(), 1000), 200);
   midi.addEvent(juce::MidiMessage::pitchWheel(1, 0), 250);
+  midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 90), 260);
   midi.addEvent(juce::MidiMessage::noteOff(1, 60), 300);
   // More than a synth has voices for.
   for (int note = 30; note < 90; ++note)

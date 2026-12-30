@@ -85,22 +85,28 @@ loudness. A second envelope is there for the filter or anything else.
 
 ### Routing
 
-The LFO and the two envelopes can each move Tune, Pulse Width, Cutoff, Resonance, Level,
-and the levels of the sub and the noise, any number at once, whatever the wave.
+The LFO, the two envelopes, velocity and the mod wheel can each move Tune, Pulse Width, Cutoff,
+Resonance, Level, and the levels of the sub and the noise, any number at once, whatever the wave.
 
-- **Route:** drag **LFO**, **Envelope 1** or **Envelope 2** onto a knob.
-- **Set how far:** drag the small mark beside the knob, round for the LFO, a
-  triangle for Envelope 1 and a diamond for Envelope 2. Below zero it moves the other way, and the mark is
-  underlined.
+- **Route:** drag **LFO**, **Envelope 1**, **Envelope 2**, **Velocity** or **Mod Wheel** onto a
+  knob.
+- **Set how far:** drag the small mark by the knob: round for the LFO, a triangle for Envelope 1,
+  a diamond for Envelope 2, a star for velocity and a square for the wheel. Below zero it moves the
+  other way, and the mark is underlined.
 - **Unroute:** double-click the mark.
 
 The line at the bottom of the window says the same as you go. Pulse Width only matters to
 the pulse, so on the other waves it is gray and reads "Pulse only".
 
 The arcs inside a knob show the range each source covers. The LFO swings both ways
-from the knob, and an envelope moves it one way. Envelope 1 always shapes the loudness
+from the knob, and the rest move it one way. Envelope 1 always shapes the loudness
 too. Envelope 2 starts unrouted. Drag it onto Cutoff to pluck the filter while the note
 holds, as in Tech Bass. Every control and depth is a host parameter, so it can be automated.
+
+- **Velocity** is how hard the key is struck. On Cutoff it gives a line accents, as in Accent Bass.
+  It always sets the loudness too. A held note you go back to keeps the last key's velocity.
+- **Mod Wheel** moves the note that plays, and stays put between notes. In most of the basses it
+  already opens the filter. At rest it does nothing.
 
 The LFO is a triangle, square, rising or falling saw, or one of five that are random:
 
@@ -151,7 +157,8 @@ of the built-in ones and yours.
 
 **The dice** make a new sound at random, and the amount beside them says how much of
 one. 100% changes everything but the level, tuning and how it plays. Up to 50% only the
-knobs move, that far toward the new sound. The arrow brings back the sound before.
+knobs move, that far toward the new sound. What velocity and the wheel do is left alone.
+The arrow brings back the sound before.
 
 `factory_sounds.cc` has the built-in sounds, as differences from the defaults.
 `chances.cc` says where a random one may land.
@@ -165,7 +172,8 @@ sources' in [`space.h`](../../libs/audio/ui/space.h).
 `editor_test.cc` and the shared `editor_checks.cc` enforce the rules marked ✓.
 
 - ✓ **Blue is what the player set.** Violet and a round mark are the LFO, rust and a
-  triangle Envelope 1, teal and a diamond Envelope 2.
+  triangle Envelope 1, teal and a diamond Envelope 2, crimson and a star velocity, olive and
+  a square the mod wheel.
 - **The picture is the sound.** The mist is the filter's response, the bank behind it
   sketches Envelope 1, the planet climbs with resonance, and its moon goes round
   with the LFO.

@@ -74,6 +74,7 @@ class Toy : public Instrument {
   void NoteOff(int note) override { Play("off " + std::to_string(note)), held_ = false; }
   void ReleaseAll() override { Play("release"), held_ = false; }
   void Bend(float semitones) override { Play("bend " + juce::String(semitones, 2).toStdString()); }
+  void Wheel(float amount) override { Play("wheel " + juce::String(amount, 2).toStdString()); }
   void Play(const std::string& what) { played += (played.empty() ? "" : ", ") + what; }
 
   const std::atomic<float>* const level_ = state().getRawParameterValue("level");
@@ -141,6 +142,24 @@ TEST_F(InstrumentTest, EveryMessageReachesTheSynth) {
   toy.played.clear();
   toy.reset();
   EXPECT_EQ(toy.played, "silence");
+}
+
+TEST_F(InstrumentTest, TheModWheelReachesTheSynth) {
+  toy.played.clear();
+  juce::MidiBuffer midi;
+  midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
+  midi.addEvent(juce::MidiMessage::controllerEvent(1, 7, 127), 1);  // Another control.
+  midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 0), 2);
+  Render(16, midi);
+  EXPECT_EQ(toy.played, "wheel 1.00, wheel 0.00");
+}
+
+TEST_F(InstrumentTest, AResetPutsBothWheelsBack) {
+  toy.played.clear();
+  juce::MidiBuffer midi;
+  midi.addEvent(juce::MidiMessage::controllerEvent(1, 121, 0), 0);
+  Render(16, midi);
+  EXPECT_EQ(toy.played, "bend 0.00, wheel 0.00");
 }
 
 TEST_F(InstrumentTest, ALateMessageOrNoChannelsIsSafe) {
