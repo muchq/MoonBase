@@ -104,8 +104,11 @@ final class FolderUITests: XCTestCase {
     /// Button Shapes underlines Cancel and Add, which then need more room.
     /// The gradient behind them follows light and dark.
     func testButtonShapesGetsWiderBarButtons() {
-        func widths(_ extra: [String]) -> (cancel: CGFloat, add: CGFloat) {
-            let app = launch(extra)
+        let appearance = XCUIDevice.shared.appearance
+        defer { XCUIDevice.shared.appearance = appearance }
+        XCUIDevice.shared.appearance = .light
+        func widths(shapes: Bool) -> (cancel: CGFloat, add: CGFloat) {
+            let app = launch([shapes ? "-buttonShapes" : "-noButtonShapes"])
             XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
             openFolder("Tech", in: app)
             app.buttons["folder-menu"].tap()
@@ -113,7 +116,7 @@ final class FolderUITests: XCTestCase {
             XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
             text("Night Sky", in: app).tap()
             XCTAssertTrue(app.buttons["Add 1"].appears(timeout: 5))
-            if extra.isEmpty {
+            if !shapes {
                 let gradient = app.descendants(matching: .any)["add-podcasts-pastel"]
                 XCTAssertTrue((gradient.value as? String)?.hasSuffix("Light") ?? false)
                 XCUIDevice.shared.appearance = .dark
@@ -125,7 +128,7 @@ final class FolderUITests: XCTestCase {
             }
             return (app.buttons["Cancel"].frame.width, app.buttons["Add 1"].frame.width)
         }
-        let plain = widths([]), roomy = widths(["-buttonShapes"])
+        let plain = widths(shapes: false), roomy = widths(shapes: true)
         XCTAssertEqual(roomy.cancel - plain.cancel, 16, accuracy: 1)
         XCTAssertEqual(roomy.add - plain.add, 16, accuracy: 1)
     }

@@ -9,10 +9,13 @@ extension View {
 
 private struct ButtonShapesRoom: ViewModifier {
     @Environment(\.accessibilityShowButtonShapes) private var shapes
-    /// `-buttonShapes`: UI tests can't switch the system setting.
-    private static let forced = ProcessInfo.processInfo.arguments.contains("-buttonShapes")
+    /// `-buttonShapes` or `-noButtonShapes`: UI tests can't switch the system setting.
+    private static let forced: Bool? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.contains("-buttonShapes") ? true : arguments.contains("-noButtonShapes") ? false : nil
+    }()
 
     func body(content: Content) -> some View {
-        content.padding(.horizontal, shapes || Self.forced ? 8 : 0)
+        content.padding(.horizontal, Self.forced ?? shapes ? 8 : 0)
     }
 }
