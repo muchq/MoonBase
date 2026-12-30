@@ -1,0 +1,28 @@
+#!/bin/bash
+# Checks a plug-in with pluginval 1.0.4, which now and then crashes by itself.
+#
+#   run-pluginval PLUGINVAL BUNDLE
+#
+# Its JUCE can look for a plug-in's event handlers in a map that closing the plug-in has
+# freed. Only a crash in that search is tried again. Needs gdb. A pluginval whose JUCE
+# checks that the map is still there doesn't need this.
+set -uo pipefail
+
+[ $# = 2 ] || { sed -n '4s/^# *//p' "$0" >&2; exit 2; }
+LOG=$(mktemp)
+trap 'rm -f "$LOG"' EXIT
+
+own_crash() {
+  grep -q '^#0 .*std::__detail::_Map_base<int,' "$LOG" &&
+    grep -qF 'juce::RunLoop::Impl::registerEventHandler(' <(grep '^#1 ' "$LOG")
+}
+
+for try in {1..5}; do
+  # gdb would stop at a SIGPIPE that is ignored.
+  gdb -q -batch -ex 'handle SIGPIPE nostop noprint pass' -ex run -ex backtrace \
+    --args "$1" --strictness-level 5 --validate "$2" 2>&1 < /dev/null | tee "$LOG"
+  grep -q '\[Inferior 1 .* exited normally\]$' "$LOG" && exit
+  own_crash || break
+  [ "$try" = 5 ] || echo "pluginval crashed by itself, trying again"
+done
+exit 1

@@ -16,6 +16,8 @@ on:
       - scripts/plugin-package
       - scripts/plugins-to-release
       - scripts/rehearse-plugin-package
+      - scripts/run-pluginval
+      - scripts/test-run-pluginval
       - scripts/try-linux-plugin
       - domains/media/apps/*/BUILD.bazel
       - domains/media/apps/studio/**
@@ -84,6 +86,10 @@ jobs:
           bazelisk-cache: true
           disk-cache: release-plugins
           repository-cache: true
+      - name: Test run-pluginval
+        run: |
+          command -v gdb || { sudo apt-get update -qq; sudo apt-get install -y -qq gdb; }
+          scripts/test-run-pluginval
       - name: Build the macOS bundles and the Linux files
         run: |
           bazel query 'kind(macos_bundles, //domains/media/apps/...) union
