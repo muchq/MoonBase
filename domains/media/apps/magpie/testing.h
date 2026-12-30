@@ -101,7 +101,7 @@ inline Bytes Aiff(const std::vector<float>& samples, const Format& format = {},
     Put(about, 0, 2, true);
   }
   Bytes sound(8);
-  const Bytes data = Data(samples, format, kind != "sowt", false);
+  const Bytes data = Data(samples, format, kind != "sowt", kind == "raw ");
   sound.insert(sound.end(), data.begin(), data.end());
   Bytes body;
   Put(body, kind.empty() ? "AIFF" : "AIFC");

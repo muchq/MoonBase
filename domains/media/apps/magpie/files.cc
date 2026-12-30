@@ -1,6 +1,7 @@
 #include "domains/media/apps/magpie/files.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <string_view>
@@ -29,7 +30,11 @@ Bytes Chunk(Bytes file, std::string_view name, bool big) {
   for (size_t at = 12; at + 8 <= file.size();) {
     const Bytes rest = file.subspan(at + 8);
     const size_t size = Number(file, at + 4, 4, big);
-    if (Says(file, at, name)) return rest.first(std::min(size, rest.size()));
+    if (Says(file, at, name)) {
+      // Lengths are often written last, so without any it goes on to the end.
+      const bool begun = size == 0 && Number(file, 4, 4, big) <= at;
+      return begun ? rest : rest.first(std::min(size, rest.size()));
+    }
     at += 8 + size + size % 2;
   }
   return {};
@@ -72,8 +77,11 @@ Layout AiffLayout(Bytes file) {
   if (Says(file, 8, "AIFF")) return layout;
   const auto is = [&](std::string_view kind) { return Says(about, 18, kind); };
   layout.big = !is("sowt");
+  layout.offset = is("raw ");
   layout.floats = is("fl32") || is("FL32") || is("fl64") || is("FL64");
-  layout.compressed = !layout.floats && layout.big && !is("NONE") && !is("twos");
+  layout.compressed = std::ranges::none_of(
+      std::array{"NONE", "twos", "sowt", "raw ", "in24", "in32", "fl32", "FL32", "fl64", "FL64"},
+      is);
   return layout;
 }
 

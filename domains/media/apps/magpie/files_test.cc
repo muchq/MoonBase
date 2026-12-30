@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <random>
 #include <string>
@@ -48,6 +50,53 @@ TEST(FilesTest, EveryKindOfSampleIsRead) {
   }
 }
 
+// Of one sound, by FFmpeg 6.1.1, which knows nothing of testing.h.
+TEST(FilesTest, FilesFromElsewhereAreRead) {
+  const std::vector<float> right{0.5f, 0.25f, 0.0f, -0.25f, -0.5f, -0.75f, -1.0f, 0.625f};
+  for (const std::string name :
+       {"u8.wav", "s16.wav", "s24.wav", "f32.wav", "s24.aiff", "sowt.aif", "f32.aif"}) {
+    std::ifstream in("domains/media/apps/magpie/testdata/ffmpeg_" + name, std::ios::binary);
+    const Bytes file{std::istreambuf_iterator<char>(in), {}};
+    const auto [samples, problem] = Decode(file);
+    EXPECT_EQ(problem, "") << name;
+    EXPECT_EQ(samples.rate, 44100.0f) << name;
+    ASSERT_EQ(samples.left.size(), kSound.size()) << name;
+    ASSERT_EQ(samples.right.size(), kSound.size()) << name;
+    const float within = name == "u8.wav" ? 1.0f / 128.0f : 1.0f / 32768.0f;
+    for (size_t i = 0; i < kSound.size(); ++i) {
+      EXPECT_NEAR(samples.left[i], kSound[i], within) << name << i;
+      EXPECT_NEAR(samples.right[i], right[i], within) << name << i;
+    }
+  }
+}
+
+TEST(FilesTest, AnAifcThatOnlySaysHowItsSamplesLieIsRead) {
+  ExpectSound(Decode(Aiff(kSound, {}, "twos")), 1e-4f, "twos");
+  ExpectSound(Decode(Aiff(kSound, {.bytes = 3}, "in24")), 1e-6f, "in24");
+  ExpectSound(Decode(Aiff(kSound, {.bytes = 4}, "in32")), 1e-6f, "in32");
+  ExpectSound(Decode(Aiff(kSound, {.bytes = 1}, "raw ")), 1.0f / 128.0f, "raw");
+  ExpectSound(Decode(Aiff(kSound, {.bytes = 4, .floats = true}, "FL32")), 0.0f, "FL32");
+  ExpectSound(Decode(Aiff(kSound, {.bytes = 8, .floats = true}, "FL64")), 0.0f, "FL64");
+}
+
+TEST(FilesTest, SamplesOfFewerBitsThanTheirBytesAreRead) {
+  Bytes wav = Wav(kSound, {.bytes = 4}, true);
+  wav[12 + 14 + 8 + 18] = 24;  // How many of the 32 count.
+  ExpectSound(Decode(wav), 1e-6f, "24 in 32");
+  Bytes aiff = Aiff(kSound);
+  aiff[aiff.size() - 18 + 7] = 12;
+  ExpectSound(Decode(aiff), 1e-3f, "12 in 16");
+}
+
+TEST(FilesTest, AnAiffsSoundCanStartLate) {
+  Bytes file = Aiff(kSound);
+  file[12 + 8 + 3] = 4;
+  const auto [samples, problem] = Decode(file);
+  EXPECT_EQ(problem, "");
+  ASSERT_EQ(samples.left.size(), kSound.size() - 2);
+  EXPECT_NEAR(samples.left[0], kSound[2], 1e-4f);
+}
+
 TEST(FilesTest, TheFirstTwoChannelsAreItsSides) {
   for (int channels : {2, 4}) {
     std::vector<float> turns;
@@ -83,6 +132,10 @@ TEST(FilesTest, OneCutShortPlaysAsFarAsItGoes) {
   const size_t size = endless.size() - 2 * kSound.size() - 4;
   for (size_t i = 0; i < 4; ++i) endless[size + i] = 0xff;
   EXPECT_EQ(Decode(endless).samples.left.size(), kSound.size());
+  // Lengths that were to be written last.
+  Bytes begun = endless;
+  for (size_t i = 0; i < 4; ++i) begun[size + i] = begun[4 + i] = 0;
+  EXPECT_EQ(Decode(begun).samples.left.size(), kSound.size());
 }
 
 TEST(FilesTest, WhatCannotBePlayedSaysWhy) {

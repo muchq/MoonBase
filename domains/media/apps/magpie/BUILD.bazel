@@ -44,6 +44,7 @@ cc_library(
         name = name + "_test",
         size = "small",
         srcs = [name + "_test.cc"],
+        data = glob(["testdata/*"]) if name == "files" else [],
         deps = [
             ":synth",
             ":testing",
@@ -106,6 +107,7 @@ cc_test(
     deps = [
         ":Magpie_processor",
         ":testing",
+        "//domains/media/libs/audio/dsp:delay",
         "//domains/media/libs/audio/testing:plugin",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
