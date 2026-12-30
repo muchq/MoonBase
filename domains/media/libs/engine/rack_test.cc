@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -322,6 +323,7 @@ TEST_F(RackTest, NothingPlaysOneThatWasRemovedWhileItPlayed) {
 // A jump in the sound is heard as a click.
 TEST_F(RackTest, NothingClicksAsTracksComeAndGoAndTheSongStartsAndStops) {
   Tone held(0.25f), other(0.5f);
+  rack.Prepare(48000, 48000);  // Or Remove gives up on a machine that is slow.
   rack.Add(1, held);
   Press(1);
   Hear();
@@ -346,7 +348,9 @@ TEST_F(RackTest, NothingClicksAsTracksComeAndGoAndTheSongStartsAndStops) {
   wait();
   rack.StopSong();
   wait();
-  rack.Remove(1);  // As it sounds.
+  const auto start = std::chrono::steady_clock::now();
+  rack.Remove(1);                                                                // As it sounds.
+  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(2));  // Not all it may.
   wait();
   done = true;
   audio.join();
@@ -356,15 +360,23 @@ TEST_F(RackTest, NothingClicksAsTracksComeAndGoAndTheSongStartsAndStops) {
   for (size_t i = 1; i < sound.size(); ++i)
     jump = std::max(jump, std::abs(sound[i] - sound[i - 1]));
   EXPECT_LT(jump, 0.25f / 100);
+  const auto fading =
+      std::ranges::count_if(sound, [](float each) { return each > 0.0f && each < 0.25f; });
+  EXPECT_NEAR(fading, 480, kBlock);
 }
 
-TEST_F(RackTest, RemovingOneWaitsForNoSoundThatIsNotThere) {
-  Tone tone(0.25f);
-  rack.Add(1, tone);
+// As when a song with many tracks is closed.
+TEST_F(RackTest, RemovingManyWaitsOnceAtMostForAnOutputThatHasStopped) {
+  std::vector<std::unique_ptr<Tone>> tones;
+  for (int i = 0; i < 40; ++i) rack.Add(i, *tones.emplace_back(std::make_unique<Tone>(0.01f)));
+  const auto remove = [&](int from, int to) {
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = from; i < to; ++i) rack.Remove(i);
+    return std::chrono::steady_clock::now() - start;
+  };
+  EXPECT_LT(remove(0, 20), std::chrono::milliseconds(60));  // Less than one wait.
   Hear();
-  const auto start = std::chrono::steady_clock::now();
-  rack.Remove(1);  // The output has stopped asking.
-  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(1));
+  EXPECT_LT(remove(20, 40), std::chrono::milliseconds(600));  // And than half of 20.
 }
 
 }  // namespace

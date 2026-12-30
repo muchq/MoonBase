@@ -11,9 +11,11 @@ Plays plug-ins, for any app that wants to. The first is the
 - **`engine`**: plays plug-ins in a process of its own, for the app. When one crashes or hangs, it
   starts again and loads the rest with their latest settings, and that one stays off. It shows the
   plug-ins' own windows too.
-- **`timeline`**: what a song is made of, for the engine: notes, tempo changes and a loop. The engine
-  plays them on their exact sample, and goes on from the same place after a crash. A note that was
-  sounding then stays silent, as does one that begins before wherever the song is started.
+- **`timeline`**: what a song is made of, for the engine: notes, tempo changes, time signatures and
+  a loop. The engine plays them on their exact sample, with a metronome and a count-in if asked, and
+  goes on from the same place after a crash. A note that was sounding then stays silent, as does one
+  that begins before wherever the song is started. It tells the app what was played by hand
+  meanwhile, and where in the song that was heard.
 - **`server`**: what that process does. It has the sound output and the keyboards too, so a key
   that is pressed never waits for the app.
 - **`helper`**: what the app's own program calls first, so that it can be both of those processes.

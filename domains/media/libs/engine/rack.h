@@ -50,7 +50,7 @@ class Rack {
   // A new tempo keeps the place in the song.
   void SetTimeline(const Timeline& timeline);
   // In ticks. Neither touches what is played by hand, unless the song sounds that key too.
-  // Counting in is a bar of clicks before it begins.
+  // Counting in is a bar of clicks before it begins, at the tempo there is as it is told.
   void PlaySong(double from, bool count_in = false);
   void StopSong();
 
@@ -94,25 +94,23 @@ class Rack {
   void Change(const std::function<void(Plan&)>& change);
   void Compile(Plan::Part& part, const TempoMap& tempo);
 
-  // From this sample of what was ever asked for, until the next that is kept.
-  struct Heard {
-    std::int64_t at;
-    double seconds;  // Of the song.
-    int pass;        // Or kNone while it doesn't play.
-    int told;
+  // What the song played in one go, at one tempo.
+  struct Stretch {
+    std::int64_t at;  // In samples of all that was ever asked for.
+    int length;
+    double tick, end;
+    int pass, told;
   };
-  static constexpr int kNone = -1;
   // A key that comes this many seconds before the song begins was meant for its start.
   static constexpr double kEarly = 0.1;
 
   // For the audio thread.
   void Follow(const Plan& plan);
-  bool Runs(const Plan& plan) const { return plan.playing && count_ >= count_end_; }
-  // From now on, what is heard is this.
-  void Keep(const Plan& plan);
-  void Add(const Heard& heard) { heard_[static_cast<size_t>(kept_++) % heard_.size()] = heard; }
+  bool Runs(const Plan& plan) const { return plan.playing && asked_ >= begins_; }
+  void Keep(const Stretch& stretch) {
+    kept_[static_cast<size_t>(keeps_++) % kept_.size()] = stretch;
+  }
   void Capture(const Plan& plan, int number, double time, const std::array<juce::uint8, 3>& data);
-  void Click(bool first, int at);
   void PlayClicks(const Plan& plan, float* const* out, int channels, int start, int samples);
   // How much of the loop is left to play, if the song is before its end.
   std::optional<std::int64_t> LeftOfLoop(const Plan& plan) const;
@@ -145,15 +143,16 @@ class Rack {
   int delay_ = 0;
   std::int64_t asked_ = 0, last_asked_ = 0;  // Samples before what plays now, and before `last_`.
   int pass_ = 0;
-  // The latest, which is further back than any output's delay. The shortest loop is 2 ms.
-  std::array<Heard, 256> heard_{};
-  std::int64_t kept_ = 0;
-  // The count, in samples, and the beats in it.
-  std::int64_t count_ = 0, count_end_ = 0;
+  // The latest, for longer than any output's delay: half a second of blocks of 32 at 192 kHz.
+  std::array<Stretch, 4096> kept_{};
+  std::int64_t keeps_ = 0;
+  // Where the song begins, in samples as `asked_`, and how long the count before that is.
+  std::int64_t begins_ = 0, count_ = 0;
   int count_beats_ = 0;
-  // The click that sounds: how far it is, and how fast.
-  int click_ = std::numeric_limits<int>::max(), click_from_ = 0;
+  int click_ = std::numeric_limits<int>::max();  // How far the one that sounds is.
   double click_step_ = 0.0;
+
+  std::atomic<bool> plays_ = false;  // As far as Remove knows.
 
   struct Event {
     int number, size;

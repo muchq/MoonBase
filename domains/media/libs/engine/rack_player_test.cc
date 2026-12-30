@@ -82,7 +82,9 @@ TEST_F(RackPlayerTest, KnowsHowMuchLaterTheOutputIsHeard) {
   AudioOut out(player, {}, 0, std::make_unique<Outputs::Type>(outputs));
   rack.PlaySong(0);
   for (int i = 0; i < 20; ++i) Play();  // More than twice that, all at once.
-  rack.Send(1, juce::MidiMessage::noteOn(1, 60, 0.8f).withTimeStamp(Now()));
+  const double before = Now();
+  Play();
+  rack.Send(1, juce::MidiMessage::noteOn(1, 60, 0.8f).withTimeStamp(before));
   Play();
   double tick = 0;
   board.played.Take([&](const Played& played) { tick = played.tick; });

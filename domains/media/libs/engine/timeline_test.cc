@@ -90,7 +90,8 @@ TEST(MeterMapTest, EachBeginsABarAndLastsUntilTheNext) {
 TEST(MeterMapTest, TheFirstCountsForWhatIsBeforeItAndTheLastOfTwoWins) {
   EXPECT_EQ(Beats(MeterMap({{960, 4, 4}, {960, 2, 4}}), 960, 3),
             (AllBeats{{960, true}, {1920, false}, {2880, true}}));
-  EXPECT_EQ(Beats(MeterMap({{960, 1, 4}}), 0, 2), (AllBeats{{0, true}, {960, true}}));
+  EXPECT_EQ(Beats(MeterMap({{960, 3, 4}}), 0, 4),
+            (AllBeats{{0, true}, {960, true}, {1920, false}, {2880, false}}));
 }
 
 TEST(MeterMapTest, MovesOnWhateverItIsTold) {

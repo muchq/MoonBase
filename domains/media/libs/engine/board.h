@@ -59,6 +59,8 @@ struct Board {
   // Where the song is, in ticks, since it was last told to play or stop. `told` counts those.
   std::atomic<double> position;
   std::atomic<int> told;
+  std::atomic<int> pass;   // How many times the loop has gone round since the song started.
+  std::atomic<int> count;  // The beats left of the count before it starts.
   Captures played;
 };
 static_assert(std::atomic<int>::is_always_lock_free && std::atomic<float>::is_always_lock_free &&

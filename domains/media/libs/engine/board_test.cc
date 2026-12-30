@@ -8,6 +8,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <thread>
 
@@ -145,6 +146,39 @@ TEST_F(BoardTest, BlamesTheOuterCallOnceTheInnerHasReturned) {
       },
       ::testing::KilledBySignal(SIGABRT), "");
   EXPECT_EQ(board.crashed, 1);
+}
+
+TEST_F(BoardTest, WhatWasPlayedArrivesInOrderAndWhole) {
+  constexpr int kAll = 200000;
+  std::atomic<bool> done = false;
+  std::thread audio([&] {
+    for (int i = 1; i <= kAll; ++i) board.played.Add({static_cast<double>(i), i, i, i, {}});
+    done = true;
+  });
+  int last = 0;
+  const auto take = [&] {
+    board.played.Take([&](const Played& played) {
+      EXPECT_GT(played.pass, last);
+      EXPECT_EQ(played.tick, played.pass);
+      EXPECT_EQ(played.told, played.pass);
+      last = played.pass;
+    });
+  };
+  while (!done) take();
+  audio.join();
+  take();
+  EXPECT_GE(last, static_cast<int>(Captures::kMost));
+}
+
+// A plug-in can write anywhere before it crashes.
+TEST_F(BoardTest, TakesNothingOnceItIsWrittenOver) {
+  std::memset(static_cast<void*>(&board.played), 0x55, sizeof(unsigned));
+  int taken = 0;
+  board.played.Take([&](const Played&) { ++taken; });
+  EXPECT_EQ(taken, 0);
+  board.played.Add({});
+  board.played.Take([&](const Played&) { ++taken; });
+  EXPECT_EQ(taken, 1);
 }
 
 }  // namespace

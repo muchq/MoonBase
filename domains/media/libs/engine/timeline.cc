@@ -41,9 +41,11 @@ double TempoMap::TickAt(double seconds) const {
 MeterMap::MeterMap(std::vector<Meter> meters) {
   std::ranges::stable_sort(meters, {}, &Meter::at);
   if (meters.empty()) meters.emplace_back();
-  for (const auto& [at, beats, unit] : meters)
-    meters_.push_back({meters_.empty() ? Tick{0} : std::max(at, Tick{0}), std::max(beats, 1),
-                       std::clamp(unit, 1, 64)});
+  for (const auto& [at, beats, unit] : meters) {
+    const Meter meter{std::max(at, Tick{0}), std::max(beats, 1), std::clamp(unit, 1, 64)};
+    if (meters_.empty()) meters_.push_back({0, meter.beats, meter.unit});
+    meters_.push_back(meter);
+  }
 }
 
 const Meter& MeterMap::At(Tick tick) const { return Find(meters_, tick, &Meter::at); }

@@ -30,10 +30,7 @@ struct Rack::Unit {
   NotePlayer player = {};
   int edit = 0;  // The last that `player` followed.
   std::atomic<bool> leaves = false;
-  std::atomic<bool> left = false;
-  float gain = 1.0f;  // Less only as it leaves.
-
-  Unit(int number, juce::AudioProcessor& plugin) : number(number), plugin(plugin) {}
+  std::atomic<float> gain = 1.0f;  // Less only as it leaves.
 
   void MakeRoom(int block) {
     audio.setSize(std::max(plugin.getTotalNumInputChannels(), plugin.getTotalNumOutputChannels()),
@@ -56,8 +53,10 @@ void Rack::Prepare(double rate, int block, int delay) {
   {
     const std::scoped_lock lock(changing_);
     clock_.Retime(*owned_->tempo, rate);
-    kept_ = 0;
-    Keep(*owned_);
+  }
+  if (const auto left = begins_ - asked_; left > 0) {
+    begins_ = asked_ + std::llround(static_cast<double>(left) * rate / rate_);
+    count_ = std::llround(static_cast<double>(count_) * rate / rate_);
   }
   rate_ = rate;
   block_ = block;
@@ -85,7 +84,7 @@ void Rack::Prepare(double rate, int block, int delay) {
 }
 
 void Rack::Add(int number, juce::AudioProcessor& plugin) {
-  auto unit = std::make_unique<Unit>(number, plugin);
+  auto unit = std::unique_ptr<Unit>(new Unit{.number = number, .plugin = plugin});
   unit->MakeRoom(block_);
   plugin.setPlayHead(&place_);
   const std::scoped_lock lock(changing_);
@@ -96,12 +95,14 @@ void Rack::Add(int number, juce::AudioProcessor& plugin) {
 
 void Rack::Remove(int number) {
   const auto unit = all_.find(number);
-  if (unit != all_.end()) {
+  if (unit != all_.end() && plays_) {
     unit->second->leaves = true;
-    // Two blocks and the fade, unless nothing plays or a plug-in is slow.
+    // Two blocks and the fade, unless a plug-in is slow. If the output has stopped asking, only the
+    // first to go waits for it.
     const auto end = std::chrono::steady_clock::now() +
                      std::chrono::duration<double>(kFade + 0.05 + 3 * block_ / rate_);
-    while (!unit->second->left && std::chrono::steady_clock::now() < end)
+    plays_ = false;
+    while (unit->second->gain > 0.0f && std::chrono::steady_clock::now() < end)
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
   {
@@ -200,6 +201,7 @@ void Rack::Play(float* const* out, int channels, int samples, double now) {
     plan = plan_;
     in_use_ = plan;
   } while (plan != plan_);
+  plays_ = true;
   Follow(*plan);
 
   int at = 0;  // Never back, so that no key is let go before it is pressed.
@@ -222,21 +224,26 @@ void Rack::Play(float* const* out, int channels, int samples, double now) {
     }
     const auto [bpm, lasts] = TempoNow(*plan);
     const bool runs = Runs(*plan);
-    const auto count = plan->playing && !runs ? count_end_ - count_ : lasts;
+    const auto count = plan->playing && !runs ? begins_ - asked_ : lasts;
     const int length = static_cast<int>(std::min(
         {std::int64_t{block_}, std::int64_t{samples - start}, lasts, count, left.value_or(lasts)}));
     place_.info.setBpm(bpm);
     PlayBlock(*plan, out, channels, start, length);
     PlayClicks(*plan, out, channels, start, length);
-    asked_ += length;
-    if (runs)
+    if (runs) {
+      const double tick = clock_.tick();
       clock_.Advance(*plan->tempo, length);
-    else if (plan->playing)
-      count_ += length;
+      const double end = left == length ? static_cast<double>(plan->loop->end) : clock_.tick();
+      Keep({asked_, length, tick, end, pass_, told_});
+    }
+    asked_ += length;
     if (left == length) GoRound(*plan);
     start += length;
   }
   board_.position = clock_.tick();
+  board_.pass = pass_;
+  const auto left = plan->playing ? begins_ - asked_ : 0;
+  board_.count = left > 0 ? static_cast<int>((left * count_beats_ + count_ - 1) / count_) : 0;
   // After that, as the app takes the position for an answer once it has been told.
   board_.told = plan->told;
   for (const auto& part : plan->parts) part.unit->midi.clear();
@@ -254,80 +261,68 @@ void Rack::Play(float* const* out, int channels, int samples, double now) {
 }
 
 void Rack::Follow(const Plan& plan) {
-  const bool told = std::exchange(told_, plan.told) != plan.told;
-  if (told) cut_ = true;
+  if (std::exchange(told_, plan.told) != plan.told) cut_ = true;
   if (std::exchange(start_, plan.start) != plan.start) {
     clock_.Start(*plan.tempo, plan.from);
     pass_ = 0;
-    count_ = count_end_ = 0;
+    begins_ = asked_;
     if (plan.count_in) {
       const auto& meter = plan.meters->At(static_cast<Tick>(plan.from));
       const auto bar = static_cast<double>(meter.beats * MeterMap::TicksPerBeat(meter));
       const double beats = bar / static_cast<double>(kTicksPerBeat);
       count_beats_ = meter.beats;
-      count_end_ = std::llround(beats * 60.0 / TempoNow(plan).first * rate_);
+      count_ = std::llround(beats * 60.0 / TempoNow(plan).first * rate_);
+      begins_ += count_;
     }
   } else if (tempo_edit_ != plan.tempo_edit) {
     clock_.Retime(*plan.tempo, rate_);
-    kept_ = 0;  // What was heard until now has moved too.
   }
-  if (told || kept_ == 0) Keep(plan);
   tempo_edit_ = plan.tempo_edit;
-}
-
-void Rack::Keep(const Plan& plan) {
-  if (!Runs(plan)) Add({asked_, clock_.seconds(), kNone, told_});
-  if (plan.playing) Add({asked_ + count_end_ - count_, clock_.seconds(), pass_, told_});
 }
 
 void Rack::Capture(const Plan& plan, int number, double time,
                    const std::array<juce::uint8, 3>& data) {
   if (!last_) return;
-  const double heard = static_cast<double>(last_asked_ - delay_) + (time - *last_) * rate_;
-  const auto kept = std::min(kept_, static_cast<std::int64_t>(heard_.size()));
-  const Heard* next = nullptr;
+  // Nothing after what was asked for has been heard, however late the next block is.
+  const double heard = std::min(static_cast<double>(last_asked_) + (time - *last_) * rate_,
+                                static_cast<double>(asked_)) -
+                       delay_;
+  const auto kept = std::min(keeps_, static_cast<std::int64_t>(kept_.size()));
   for (std::int64_t i = 1; i <= kept; ++i) {
-    const auto& each = heard_[static_cast<size_t>(kept_ - i) % heard_.size()];
-    const double into = (heard - static_cast<double>(each.at)) / rate_;
-    if (into < 0) {
-      next = &each;
-      continue;
-    }
-    if (each.pass != kNone)
-      board_.played.Add(
-          {plan.tempo->TickAt(each.seconds + into), each.pass, number, each.told, data});
-    else if (next != nullptr && next->pass != kNone)
-      break;
+    const auto& each = kept_[static_cast<size_t>(keeps_ - i) % kept_.size()];
+    const double into = (heard - static_cast<double>(each.at)) / each.length;
+    if (into < 0) continue;
+    if (into > 1) break;
+    board_.played.Add(
+        {each.tick + into * (each.end - each.tick), each.pass, number, each.told, data});
     return;
   }
-  if (next != nullptr && next->pass != kNone &&
-      (static_cast<double>(next->at) - heard) / rate_ <= kEarly)
-    board_.played.Add({plan.tempo->TickAt(next->seconds), next->pass, number, next->told, data});
-}
-
-void Rack::Click(bool first, int at) {
-  click_ = 0;
-  click_from_ = at;
-  click_step_ = 2 * std::numbers::pi * (first ? 1760.0 : 880.0) / rate_;
+  const double early = (static_cast<double>(begins_) - heard) / rate_;
+  if (plan.playing && early >= 0 && early <= kEarly)
+    board_.played.Add({plan.from, 0, number, told_, data});
 }
 
 void Rack::PlayClicks(const Plan& plan, float* const* out, int channels, int start, int samples) {
   const int lasts = static_cast<int>(kClick * rate_);
+  int from = 0;
   // What sounds, up to `end`.
   const auto play = [&](int end) {
-    for (int i = click_from_; i < end && click_ < lasts; ++i, ++click_) {
+    for (; from < end && click_ < lasts; ++from, ++click_) {
       const double fades = 1.0 - static_cast<double>(click_) / lasts;
       const auto level = static_cast<float>(0.4 * fades * fades * std::sin(click_ * click_step_));
-      for (int c = 0; c < std::min(channels, 2); ++c) out[c][start + i] += level;
+      for (int c = 0; c < std::min(channels, 2); ++c) out[c][start + from] += level;
     }
-    click_from_ = 0;
+    from = end;
+  };
+  const auto click = [&](bool first, std::int64_t at) {
+    play(static_cast<int>(at));
+    click_ = 0;
+    click_step_ = 2 * std::numbers::pi * (first ? 1760.0 : 880.0) / rate_;
   };
   if (plan.playing && !Runs(plan)) {
     for (int beat = 0; beat < count_beats_; ++beat) {
-      const auto at = count_end_ * beat / count_beats_ - count_;
-      if (at < 0 || at >= samples) continue;
-      play(static_cast<int>(at));
-      Click(beat == 0, static_cast<int>(at));
+      const auto at = begins_ - asked_ - count_ * (count_beats_ - beat) / count_beats_;
+      if (at >= 0 && at < samples) click(beat == 0, at);
     }
   } else if (plan.playing && plan.metronome) {
     // From one that has surely played, as the place is rounded.
@@ -337,8 +332,7 @@ void Rack::PlayClicks(const Plan& plan, float* const* out, int channels, int sta
       if (clock_.IsPast(beat.at, seconds)) continue;
       const auto at = clock_.SampleOf(seconds) - clock_.played();
       if (at >= samples) break;
-      play(static_cast<int>(at));
-      Click(beat.first, static_cast<int>(at));
+      click(beat.first, at);
     }
   }
   play(samples);
@@ -364,7 +358,6 @@ void Rack::GoRound(const Plan& plan) {
   clock_.Wrap(plan.loop_end, plan.loop_start, plan.loop->start);
   cut_ = true;
   ++pass_;
-  Keep(plan);
 }
 
 void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int start, int samples) {
@@ -398,10 +391,9 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
     }
     if (unit->leaves) {
       const float fades = static_cast<float>(samples / (kFade * rate_));
-      const float gain = std::max(0.0f, unit->gain - fades);
-      audio.applyGainRamp(0, samples, unit->gain, gain);
+      const float last = unit->gain, gain = std::max(0.0f, last - fades);
+      audio.applyGainRamp(0, samples, last, gain);
       unit->gain = gain;
-      if (gain == 0.0f) unit->left = true;
     }
     const int sides = std::min(2, unit->plugin.getTotalNumOutputChannels());
     for (int c = 0; sides > 0 && c < std::min(channels, 2); ++c)

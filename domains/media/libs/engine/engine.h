@@ -45,7 +45,8 @@ class Engine final : private juce::Timer {
   // The settings of this track have.
   std::function<void(int track)> on_settings = [](int) {};
 
-  // Something that was played by hand while the song was heard, and where that was.
+  // Something that was played by hand while the song was heard, and where that was. A key that is
+  // held as the song stops isn't heard to end.
   struct Heard {
     int track;
     double tick;
@@ -83,6 +84,10 @@ class Engine final : private juce::Timer {
   bool playing() const { return playing_; }
   // How far the song is, or where it stopped. For the screen: it is up to kTickMs old.
   double position() const { return position_; }
+  // How many times the loop has gone round since PlaySong, through any crash.
+  int pass() const { return pass_; }
+  // The beats left of the count before it begins.
+  int count() const { return count_; }
 
   // Plays this track from the keyboards, and no other. There need be nothing on it yet.
   void Listen(int track);
@@ -121,6 +126,8 @@ class Engine final : private juce::Timer {
   // Or the end, if it is of a plug-in that has gone.
   std::map<int, Track>::iterator TrackOf(int plugin);
   void Fetched();
+  void SendPlay();
+  void TakePlayed();
   void Hear(const juce::MemoryBlock& message);
   void timerCallback() override { Tick(); }
 
@@ -140,6 +147,9 @@ class Engine final : private juce::Timer {
   bool playing_ = false;
   bool resuming_ = false;  // Once all have loaded.
   double position_ = 0.0;
+  bool counts_in_ = false;  // It has yet to begin.
+  int pass_ = 0, count_ = 0;
+  int passes_ = 0;       // Before this process.
   int told_ = 0;         // How often this process was, to play or stop.
   int played_ = 0;       // For how long, once all had loaded, in ticks.
   int unexplained_ = 0;  // Deaths in a row that no plug-in is to blame for.
