@@ -109,22 +109,34 @@ void Keys::LetGo() {
 
 bool Keys::keyPressed(const juce::KeyPress& key, juce::Component*) {
   if (Typing()) return false;
-  const auto is = [&](char name) { return key == juce::KeyPress(name, 0, 0); };
+  const auto is = [&](char name) {
+    if (key != juce::KeyPress(name, key.getModifiers(), 0)) return false;
+    if (!key.getModifiers().isAnyModifierKeyDown()) return true;
+    shortcuts_.insert(name);
+    return false;
+  };
   return is(kDown) || is(kUp) || std::ranges::any_of(kTyped, is);
+}
+
+bool Keys::Down(char key) {
+  if (is_down({key, 0, 0})) return !shortcuts_.contains(key);
+  // Which says no as well while Ctrl is held.
+  if (!juce::ModifierKeys::currentModifiers.isAnyModifierKeyDown()) shortcuts_.erase(key);
+  return false;
 }
 
 bool Keys::keyStateChanged(bool, juce::Component*) {
   if (Typing()) return LetGo(), false;
   bool used = false;
   for (const bool up : {false, true}) {
-    const bool held = is_down({up ? kUp : kDown, 0, 0});
+    const bool held = Down(up ? kUp : kDown);
     if (held == std::exchange(stepping_[up], held)) continue;
     used = true;
     if (held) SetOctave(octave_ + (up ? 12 : -12));
   }
   for (size_t i = 0; i < kTyped.size(); ++i) {
     auto& note = typed_[i];
-    const bool down = is_down({kTyped[i], 0, 0});
+    const bool down = Down(kTyped[i]);
     if (down == note.has_value()) continue;
     used = true;
     if (down) {

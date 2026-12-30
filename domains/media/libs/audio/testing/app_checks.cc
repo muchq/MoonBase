@@ -369,6 +369,23 @@ TEST_F(FaceTest, AKeyHeldAsTheOctaveChangesIsLetGo) {
   EXPECT_LE(face->keys().octave() + static_cast<int>(Keys::kTyped.size()) - 1, Keys::kHighest);
 }
 
+// As when the player holds Undo, and lets go of Ctrl first.
+TEST_F(FaceTest, AKeyThatBeganAsAShortcutIsNotForThePiano) {
+  auto& keys = face->keys();
+  const int octave = keys.octave();
+  for (const char key : {Keys::kDown, 's'}) {
+    EXPECT_FALSE(keys.keyPressed({key, juce::ModifierKeys::commandModifier, 0}, nullptr));
+    Hold({key});
+    EXPECT_FALSE(keys.holding());
+    EXPECT_EQ(keys.octave(), octave);
+    Hold({});
+  }
+  Hold({'s'});
+  EXPECT_TRUE(keys.holding());
+  Hold({Keys::kDown});
+  EXPECT_EQ(keys.octave(), octave - 12);
+}
+
 TEST_F(FaceTest, TheMouseAndTheComputersKeysHoldANoteEach) {
   auto& piano = Find<juce::MidiKeyboardComponent>("piano");
   Hold({'a'});
