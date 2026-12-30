@@ -275,6 +275,65 @@ EVENT_NAME=workflow_dispatch BASE_REVISION='' GITHUB_OUTPUT=$WORK/output \
   bash -e "$WORK/filter"
 [ "$(cat "$WORK/output")" = needed=true ]
 
+echo "What each event compares with: $workflow"
+base_of() { # base_of <event name> <event json>: the workflow's BASE_REVISION for it
+  python3 -I - "$REPO/.github/workflows/$workflow" "$1" "$2" <<'PY'
+import json, re, sys
+text = open(sys.argv[1]).read()
+github = {"event_name": sys.argv[2], "event": json.loads(sys.argv[3])}
+def lookup(match):
+    value = github
+    for key in match[1].split("."):
+        value = value.get(key) if isinstance(value, dict) else None
+    return repr(value)
+expression = re.search(r"BASE_REVISION: \$\{\{ (.*) \}\}", text)[1]
+expression = re.sub(r"github\.([\w.]+)", lookup, expression)
+print(eval(expression.replace("&&", " and ").replace("||", " or ")) or "")
+PY
+}
+expect_event() { # expect_event <needed> <what> <event name> <event json>
+  : > "$WORK/output"
+  EVENT_NAME=$3 BASE_REVISION=$(base_of "$3" "$4") GITHUB_OUTPUT=$WORK/output bash -e "$WORK/filter"
+  if [ "$(cat "$WORK/output")" != "needed=$1" ]; then
+    echo "FAIL: $workflow: $2: expected needed=$1, got $(cat "$WORK/output")" >&2; exit 1
+  fi
+  echo "ok: $2"
+}
+merge_into() { # merge_into <target> <head>: the commit GitHub checks out for a pull request
+  git checkout -q "$1"
+  git -c core.hooksPath=/dev/null merge -q --no-ff --no-edit "$2"
+}
+case "$app" in
+  wordchains) app_file=domains/games/apps/wordchains_ios/Event.swift ;;
+  podcasts) app_file=domains/media/apps/podcasts_ios/Event.swift ;;
+esac
+git checkout -q "$ROOT"
+commit_file docs/event.md
+docs=$(git rev-parse HEAD)
+git checkout -q "$ROOT"
+commit_file "$app_file"
+with_app=$(git rev-parse HEAD)
+git rm -q "$app_file"
+git -c core.hooksPath=/dev/null commit -qm revert
+revert=$(git rev-parse HEAD)
+
+git update-ref refs/remotes/origin/main "$with_app"
+merge_into "$with_app" "$docs"
+expect_event false "a pull request doesn't own what landed on main after it" \
+  pull_request "{\"pull_request\": {\"base\": {\"sha\": \"$ROOT\"}}}"
+expect_event false "a queue entry doesn't own the one ahead of it" \
+  merge_group "{\"merge_group\": {\"base_sha\": \"$with_app\"}}"
+# The merged tree matches main, but not the branch the pull request goes into.
+git update-ref refs/remotes/origin/main "$ROOT"
+merge_into "$with_app" "$revert"
+expect_event true "a stacked pull request that reverts its target's app change runs tests" \
+  pull_request "{\"pull_request\": {\"base\": {\"sha\": \"$with_app\"}}}"
+if [ "$workflow" = ios-ui-tests.yml ]; then
+  git update-ref refs/remotes/origin/main "$with_app"
+  git checkout -q "$with_app"
+  expect_event true 'a push to main is compared with the commit before it' push "{\"before\": \"$ROOT\"}"
+fi
+
 echo "$gate_job reports on every pull request"
 # A path-filtered trigger never reports, and a required check that never
 # reports blocks every PR outside those paths.

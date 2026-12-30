@@ -49,7 +49,7 @@ jobs:
         id: filter
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_REVISION: ${{ github.event.merge_group.base_sha || 'origin/main' }}
+          BASE_REVISION: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
         run: |
           if [ "$EVENT_NAME" = workflow_dispatch ]; then
             needed=true

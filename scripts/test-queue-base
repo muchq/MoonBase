@@ -1,7 +1,6 @@
 #!/bin/bash
 # In the merge queue, each entry must be compared with the one ahead of it.
-# Against origin/main it rebuilds and retests everything ahead of it too. A pull
-# request is compared with origin/main.
+# Against origin/main it rebuilds and retests everything ahead of it too.
 set -euo pipefail
 
 WORKFLOWS=$(cd "$(dirname "$0")/../.github/workflows" && pwd)
@@ -24,7 +23,7 @@ check_workflows() { # check_workflows <dir>
     # It is main as it was when the PR last changed, but the PR is tested merged
     # with main as it is now: what landed between would count as the PR's.
     if grep -n 'pull_request\.base\.sha' "$workflow"; then
-      echo "$workflow: compare pull requests with origin/main, not their base.sha"
+      echo "$workflow: compare pull requests with HEAD^1 or origin/main, not their base.sha"
       failed=1
     fi
     if grep -nE 'echo .*\$\(\./scripts/' "$workflow"; then
