@@ -1,7 +1,9 @@
 #include "domains/media/libs/engine/engine.h"
 
+#include <fcntl.h>
 #include <gtest/gtest.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -60,12 +62,44 @@ class EngineTest : public ::testing::Test {
     format.findAllTypesForFile(found, Runfile("FAULTY").getFullPathName());
     ASSERT_EQ(found.size(), 1);
     plugin = *found[0];
+    const auto pipe = ::testing::TempDir() + "keyboard" + std::to_string(getpid());
+    setenv("KEYBOARD", pipe.c_str(), 1);
+    unlink(pipe.c_str());
+    ASSERT_EQ(mkfifo(pipe.c_str(), 0600), 0);
+    keyboard = open(pipe.c_str(), O_RDWR);  // Both ways, so that it waits for nobody.
+    ASSERT_GE(keyboard, 0);
     engine = Make();
   }
 
   static std::unique_ptr<Engine> Make(juce::RelativeTime patience = juce::RelativeTime::seconds(30),
-                                      const juce::File& program = Runfile("SILENT_ENGINE")) {
-    return std::make_unique<Engine>(program, patience);
+                                      const juce::File& program = Runfile("SILENT_ENGINE"),
+                                      const Choice& choice = {}) {
+    return std::make_unique<Engine>(program, choice, patience);
+  }
+
+  // On the keyboard of any engine that this test starts.
+  void Strike(const juce::MidiMessage& message) {
+    ASSERT_EQ(write(keyboard, message.getRawData(), static_cast<size_t>(message.getRawDataSize())),
+              message.getRawDataSize());
+  }
+  void StrikeOn(int note = kNote) { Strike(juce::MidiMessage::noteOn(1, note, juce::uint8{100})); }
+  void StrikeOff(int note = kNote) { Strike(juce::MidiMessage::noteOff(1, note)); }
+  // Settles at this level, whatever the peak was before.
+  [[nodiscard]] bool Hears(float level) {
+    return Until([&] { return std::abs(engine->TakePeak() - level) < 1e-4f; }, 10);
+  }
+  // For a second. One peak of 0 may only mean that no block has played since the last.
+  [[nodiscard]] bool Silent() {
+    engine->TakePeak();
+    return !Until([&] { return engine->TakePeak() > 0.0f; }, 1);
+  }
+  void Listen(int track) {
+    engine->Listen(track);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));  // It has heard.
+  }
+  [[nodiscard]] bool KeyboardIsOpen() {
+    return Until(
+        [&] { return !engine->devices().inputs.empty() && engine->devices().inputs[0].open; });
   }
 
   // Ticks until it is so.
@@ -113,7 +147,13 @@ class EngineTest : public ::testing::Test {
     return settings;
   }
 
+  void TearDown() override {
+    engine.reset();
+    close(keyboard);
+  }
+
   const juce::ScopedJuceInitialiser_GUI juce_;
+  int keyboard = -1;
   juce::PluginDescription plugin;
   std::unique_ptr<Engine> engine;
 };
@@ -123,6 +163,91 @@ TEST_F(EngineTest, PlaysAPluginWithItsSettings) {
   EXPECT_EQ(StateOf(1), State::kLoading);
   ASSERT_TRUE(Playing(1));
   EXPECT_TRUE(Sounds(1, 0.5f));
+}
+
+TEST_F(EngineTest, TheKeyboardPlaysOnlyTheTrackThatListens) {
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->Set(2, plugin, Saved(0.2f));
+  ASSERT_TRUE(Playing(1) && Playing(2) && KeyboardIsOpen());
+  StrikeOn();
+  EXPECT_TRUE(Silent());
+  StrikeOff();
+
+  Listen(1);
+  StrikeOn();
+  EXPECT_TRUE(Hears(0.5f));
+  Listen(2);  // With the key still down.
+  EXPECT_TRUE(Silent());
+  StrikeOn(kNote + 1);
+  EXPECT_TRUE(Hears(0.2f));
+}
+
+TEST_F(EngineTest, ATrackListensBeforeAndAfterItsPluginIsReplaced) {
+  engine->Listen(1);
+  for (const float level : {0.5f, 0.2f}) {
+    engine->Set(1, plugin, Saved(level));
+    ASSERT_TRUE(Playing(1) && KeyboardIsOpen());
+    StrikeOn();
+    EXPECT_TRUE(Hears(level));
+    StrikeOff();
+  }
+}
+
+TEST_F(EngineTest, PlaysOnFromTheKeyboardThroughTheChosenOutputAfterACrash) {
+  engine->Choose({"Headphones", 256, {}});
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->Set(2, plugin, Saved(0.2f));
+  engine->Listen(1);
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  ASSERT_TRUE(Until([&] { return engine->devices().playing == "Headphones"; }));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  EXPECT_EQ(engine->devices(), Devices{});  // Those have gone with it.
+  ASSERT_TRUE(Playing(1) && KeyboardIsOpen());
+  EXPECT_EQ(engine->devices().playing, "Headphones");
+  EXPECT_EQ(engine->devices().buffer, 256);
+  StrikeOn();
+  EXPECT_TRUE(Hears(0.5f));
+}
+
+TEST_F(EngineTest, SaysWhatThereIsAndTakesAChoice) {
+  Devices expected{{"Speakers", "Headphones"}, "Speakers", 48000, 480, {256, 480},
+                   {{"Keyboard", true, 1, 1}}};
+  EXPECT_TRUE(Until([&] { return engine->devices() == expected; }));
+  engine->Choose({"Headphones", 256, {"Keyboard"}});
+  expected.playing = "Headphones";
+  expected.buffer = 256;
+  expected.buffers = {256};
+  expected.inputs = {{"Keyboard", false, 1, 0}};
+  EXPECT_TRUE(Until([&] { return engine->devices() == expected; }));
+}
+
+TEST_F(EngineTest, OpensNothingButWhatWasChosenBeforeItBegan) {
+  engine = Make(juce::RelativeTime::seconds(30), Runfile("SILENT_ENGINE"), {"Headphones", 0, {}});
+  juce::StringArray played;
+  engine->on_change = [&] { played.addIfNotAlreadyThere(engine->devices().playing); };
+  ASSERT_TRUE(KeyboardIsOpen());
+  EXPECT_EQ(played, juce::StringArray("Headphones"));
+}
+
+TEST_F(EngineTest, TurningAKeyboardOffLeavesTheSoundAlone) {
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1) && KeyboardIsOpen());
+  Press(1);
+  ASSERT_TRUE(Hears(0.5f));
+  engine->Choose({{}, 0, {"Keyboard"}});
+  ASSERT_TRUE(Until([&] { return !engine->devices().inputs[0].on; }));
+  EXPECT_TRUE(Hears(0.5f));  // Opening an output again would have ended the note.
+}
+
+// Whatever there are here, or none.
+TEST_F(EngineTest, RunsWithTheSystemsDevices) {
+  engine = Make(juce::RelativeTime::seconds(30), Runfile("SYSTEM_ENGINE"));
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  engine->Choose({"Nothing", 256, {"Nobody"}});
+  EXPECT_FALSE(Until([&] { return StateOf(1) != State::kPlaying; }, 1));
+  EXPECT_FALSE(engine->stopped());
 }
 
 struct Case {

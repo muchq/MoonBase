@@ -134,6 +134,7 @@ cc_library(
     deps = [
         ":board",
         ":channel",
+        ":devices",
         "@rules_juce//juce:processors",
     ],
 )
@@ -146,10 +147,12 @@ cc_test(
     data = [
         "//domains/media/libs/engine/testing:Faulty_vst3",
         "//domains/media/libs/engine/testing:silent_engine",
+        "//domains/media/libs/engine/testing:system_engine",
     ],
     env = {
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+        "SYSTEM_ENGINE": "$(rootpath //domains/media/libs/engine/testing:system_engine)",
     },
     linkstatic = True,
     shard_count = 4,
@@ -199,6 +202,36 @@ cc_test(
 )
 
 cc_library(
+    name = "rack_player",
+    srcs = ["rack_player.cc"],
+    hdrs = ["rack_player.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = [
+        ":rack",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "rack_player_test",
+    size = "small",
+    srcs = ["rack_player_test.cc"],
+    linkopts = select({
+        # ALSA may be newer than what this links with.
+        "@platforms//os:linux": ["-Wl,--allow-shlib-undefined"],
+        "//conditions:default": [],
+    }),
+    linkstatic = True,
+    deps = [
+        ":audio_out",
+        ":rack_player",
+        "//domains/media/libs/engine/testing:devices",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "server",
     srcs = [
         "messages.h",
@@ -209,10 +242,16 @@ cc_library(
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
     deps = [
+        ":audio_out",
         ":board",
         ":channel",
+        ":devices",
         ":loader",
+        ":midi_in",
+        ":midi_ports",
         ":rack",
+        ":rack_player",
+        "@rules_juce//juce:app",
         "@rules_juce//juce:processors",
     ],
 )

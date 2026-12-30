@@ -1,0 +1,81 @@
+#include "domains/media/libs/engine/rack_player.h"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <memory>
+
+#include "domains/media/libs/engine/audio_out.h"
+#include "domains/media/libs/engine/testing/devices.h"
+
+namespace engine {
+namespace {
+
+using testing::Outputs;
+
+double Now() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
+
+// Says where in a block its last event was.
+class Ear final : public juce::AudioProcessor {
+ public:
+  Ear() : AudioProcessor(BusesProperties().withOutput("Out", juce::AudioChannelSet::stereo())) {}
+  int position = -1;
+
+  void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer& midi) override {
+    if (!midi.isEmpty()) position = midi.getLastEventTime();
+  }
+  const juce::String getName() const override { return "Ear"; }
+  void prepareToPlay(double, int) override {}
+  void releaseResources() override {}
+  bool acceptsMidi() const override { return true; }
+  bool producesMidi() const override { return false; }
+  double getTailLengthSeconds() const override { return 0.0; }
+  int getNumPrograms() override { return 1; }
+  int getCurrentProgram() override { return 0; }
+  void setCurrentProgram(int) override {}
+  const juce::String getProgramName(int) override { return {}; }
+  void changeProgramName(int, const juce::String&) override {}
+  bool hasEditor() const override { return false; }
+  juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+  void getStateInformation(juce::MemoryBlock&) override {}
+  void setStateInformation(const void*, int) override {}
+};
+
+class RackPlayerTest : public ::testing::Test {
+ protected:
+  void Play() {
+    std::array<float, Outputs::kBlock> side;
+    float* const sides[] = {side.data(), side.data()};
+    outputs.playing->audioDeviceIOCallbackWithContext(nullptr, 0, sides, 2, Outputs::kBlock, {});
+  }
+
+  const juce::ScopedJuceInitialiser_GUI juce_;
+  Outputs outputs;
+  Board board{};
+  Rack rack{board};
+  RackPlayer player{rack};
+};
+
+TEST_F(RackPlayerTest, GetsTheRackReadyForTheOutput) {
+  rack.Prepare(8000, 1);
+  AudioOut out(player, {}, 128, std::make_unique<Outputs::Type>(outputs));
+  EXPECT_EQ(rack.rate(), Outputs::kRate);
+  EXPECT_EQ(rack.block(), 128);
+}
+
+TEST_F(RackPlayerTest, KeepsTimeWithTheKeyboards) {
+  AudioOut out(player, {}, 0, std::make_unique<Outputs::Type>(outputs));
+  Ear ear;
+  rack.Add(1, ear);
+  const double before = Now();
+  Play();
+  const double after = Now();
+  constexpr double kLater = 0.005;  // About half of a block.
+  rack.Send(1, juce::MidiMessage::noteOn(1, 60, 0.8f).withTimeStamp(after + kLater));
+  Play();
+  EXPECT_GE(ear.position, static_cast<int>(kLater * Outputs::kRate));
+  EXPECT_LE(ear.position, static_cast<int>((after - before + kLater) * Outputs::kRate));
+}
+
+}  // namespace
+}  // namespace engine
