@@ -151,6 +151,40 @@ f=$(caches crlf CI Build Build-sanitize)
 awk '{ printf "%s\r\n", $0 }' "$f" > "$f.crlf" && mv "$f.crlf" "$f"
 check "nor is a CRLF line ending" refused "$f"
 
+echo "the merge queue"
+
+triggers() { # triggers <name> <on block, printf-formatted>
+  local f=$WORK/.github/workflows/$1.yml
+  {
+    printf "$2"
+    printf 'defaults:\n  run:\n    shell: bash\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps:\n      - run: "true"\n'
+  } > "$f"
+  echo "$f"
+}
+unqueued() { ! "$REPO/scripts/actionlint" "$@" > "$WORK/out.txt" 2>&1 && grep -q "merge_group" "$WORK/out.txt"; }
+
+check "a workflow for every pull request that skips the queue is refused" \
+  unqueued "$(triggers pr 'on:\n  pull_request:\n    branches: [ "main" ]\n')"
+check "one that runs in the queue passes" \
+  accepted "$(triggers queued 'on:\n  pull_request:\n  merge_group:\n')"
+check "one for some paths can't be a required check, and passes" \
+  accepted "$(triggers paths 'on:\n  pull_request:\n    paths:\n      - scripts/**\n')"
+check "paths of another trigger don't count" \
+  unqueued "$(triggers pushpaths 'on:\n  pull_request:\n  push:\n    paths:\n      - scripts/**\n')"
+check "a commented-out merge_group doesn't count" \
+  unqueued "$(triggers comment 'on:\n  pull_request:\n  # merge_group:\n')"
+check "the short forms are refused too" \
+  unqueued "$(triggers short 'on: [push, pull_request]\n')"
+check "and pass with merge_group" \
+  accepted "$(triggers shortq 'on: [pull_request, merge_group]\n')"
+base() { # base <expression>: a workflow in the queue that reads a pull request's base
+  triggers base "on:\n  pull_request:\n  merge_group:\nenv:\n  BASE: \${{ $1 }}\n"
+}
+check "a base only a pull request has is refused" \
+  unqueued "$(base github.event.pull_request.base.sha)"
+check "one the queue has too passes" \
+  accepted "$(base 'github.event.pull_request.base.sha || github.event.merge_group.base_sha')"
+
 echo "paths"
 
 f=$(workflow relative bash plain)

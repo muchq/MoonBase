@@ -95,6 +95,27 @@ for wf in "${WORKFLOWS[@]}"; do
 done
 [ "$undeclared" -eq 0 ] || exit 1
 
+# The merge queue waits for every required check, and one that never runs there
+# fails the merge. Which checks are required lives in GitHub's settings, so any
+# workflow for every pull request runs on merge_group too; one limited to some
+# paths can't be required. A queue run has no pull request to take a base from.
+unqueued=0
+for wf in "${WORKFLOWS[@]}"; do
+  awk '
+    /^ *#/ { next }
+    { sub(/\r$/, "") }
+    /^on:/ { on = 1; if (/pull_request([^_a-z]|$)/) pr = 1; if (/merge_group/) queue = 1; next }
+    /^[^ ]/ { on = 0 }
+    on && /^  [a-z_]+:/ { trigger = $1; if (trigger == "pull_request:") pr = 1; if (trigger == "merge_group:") queue = 1 }
+    on && trigger == "pull_request:" && /^    paths:/ { some = 1 }
+    /pull_request\.base\./ && !/merge_group\.base_/ { base = 1 }
+    END { exit pr && !some && (!queue || base) }
+  ' "$wf" && continue
+  echo "$wf: runs on every pull request, so it needs a merge_group trigger, and github.event.merge_group.base_sha wherever it reads the pull request's base" >&2
+  unqueued=$((unqueued + 1))
+done
+[ "$unqueued" -eq 0 ] || exit 1
+
 # setup-bazel falls back to the newest cache whose key starts with
 # "<disk-cache>-", so a name that begins another restores that one's cache:
 # gigabytes of another configuration's output. Workflows share main's caches,
