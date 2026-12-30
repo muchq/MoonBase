@@ -48,6 +48,8 @@ cc_test(
     name = "dialogs_test",
     size = "small",
     srcs = ["dialogs_test.cc"],
+    # X11 leaks what it knows of the locale when JUCE unloads it.
+    env = {"ASAN_OPTIONS": "detect_leaks=0"},
     linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     target_compatible_with = ["@platforms//os:linux"],
