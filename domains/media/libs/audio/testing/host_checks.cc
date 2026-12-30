@@ -152,10 +152,8 @@ TEST_F(HostTest, ASavedSoundPlaysRightFromItsFirstSample) {
   ASSERT_NE(loaded, nullptr);
   const auto expected = play(*untouched), actual = play(*loaded);
   EXPECT_NE(expected, std::vector<float>(expected.size()));  // Or the rest shows nothing.
-  // A synth's LFO runs from the moment it loads, so it is a sample further on.
-  const float close = synth ? 0.01f : 1e-6f;
   for (size_t i = 0; i < expected.size(); ++i)
-    ASSERT_NEAR(actual[i], expected[i], close) << "at sample " << i;
+    ASSERT_NEAR(actual[i], expected[i], 1e-6f) << "at sample " << i;
 }
 
 TEST_F(HostTest, TheCounterSeesInsideThePlugin) {
