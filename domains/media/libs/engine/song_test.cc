@@ -5,9 +5,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <ostream>
 #include <thread>
 #include <vector>
@@ -43,6 +45,7 @@ class Recorder final : public testing::Instrument {
     std::int64_t at;
     double beats, bpm;
     bool playing;
+    juce::Optional<juce::AudioPlayHead::LoopPoints> loop;
   };
   std::vector<Heard> heard;
   std::vector<Place> places;  // One for each block.
@@ -51,7 +54,8 @@ class Recorder final : public testing::Instrument {
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
     if (const auto place = getPlayHead() ? getPlayHead()->getPosition() : juce::nullopt)
       places.push_back({played_, place->getPpqPosition().orFallback(-1),
-                        place->getBpm().orFallback(-1), place->getIsPlaying()});
+                        place->getBpm().orFallback(-1), place->getIsPlaying(),
+                        place->getLoopPoints()});
     fullest = std::max(fullest, midi.data.size());
     for (const auto event : midi) {
       const auto message = event.getMessage();
@@ -167,7 +171,7 @@ TEST_F(SongTest, PlaysOnFromBeyondTheLoop) {
 
 TEST_F(SongTest, ALoopOfNoLengthIsNone) {
   rack.SetNotes(1, {{kBeat, 1}});
-  for (const Loop loop : {Loop{0, 0}, Loop{0, 1}, Loop{kBeat, 0}}) {
+  for (const Loop loop : {Loop{0, 0}, Loop{0, 1}, Loop{kBeat, 0}, Loop{-1000, 1}}) {
     one.heard.clear();
     rack.SetTimeline({.tempo = {}, .loop = loop});
     rack.PlaySong(0);
@@ -266,16 +270,168 @@ TEST_F(SongTest, LeavesOutWhatNoKeyboardCouldPlay) {
 }
 
 TEST_F(SongTest, TellsPluginsWhereItIs) {
-  rack.SetTimeline({.tempo = {{0, 60}, {kBeat, 120}}, .loop = Loop{0, 2 * kBeat}});
+  // The loop ends within a block.
+  const double loop = 1.5 + 0.5 / 960;
+  rack.SetTimeline({.tempo = {{0, 60}, {kBeat, 120}}, .loop = Loop{0, 2 * kBeat + 1}});
   rack.PlaySong(0);
   Play(kRate * 2);
+  EXPECT_EQ(one.places.size(), 2 * kRate / kBlock + 1);
   // Each block's place is that of its first sample, also after the loop has gone round.
   for (const auto& place : one.places) {
-    const double seconds = std::fmod(static_cast<double>(place.at) / kRate, 1.5);
+    const double seconds = std::fmod(static_cast<double>(place.at) / kRate, loop);
     EXPECT_NEAR(place.beats, seconds < 1 ? seconds : 1 + (seconds - 1) * 2, 1e-6) << place.at;
     EXPECT_EQ(place.bpm, seconds < 1 ? 60 : 120) << place.at;
     EXPECT_TRUE(place.playing);
+    ASSERT_TRUE(place.loop);
+    EXPECT_EQ(place.loop->ppqStart, 0);
+    EXPECT_EQ(place.loop->ppqEnd, 2 + 1.0 / 960);
   }
+  rack.SetTimeline({});
+  Play(kBlock);
+  EXPECT_FALSE(one.places.back().loop);
+}
+
+// A block can end a part of a sample past a note that is still to come.
+TEST_F(SongTest, GoesOnFromWhereItStoppedWithoutLosingANote) {
+  constexpr int kOddRate = 44100;
+  rack.Prepare(kOddRate, kBlock);
+  for (Tick at = 1; at < 200; ++at) {
+    const auto sample = std::llround(static_cast<double>(at) / (2 * kBeat) * kOddRate);
+    one.heard.clear();
+    rack.SetNotes(1, {{at, 1}});
+    rack.PlaySong(0);
+    Play(static_cast<int>(sample));
+    EXPECT_TRUE(one.Starts().empty());
+    rack.StopSong();
+    Play(kBlock);
+    rack.PlaySong(board.position);
+    Play(1);
+    rack.StopSong();
+    Play(kBlock);
+    rack.PlaySong(board.position);
+    Play(kBlock);
+    EXPECT_EQ(one.Starts().size(), 1u) << at;
+  }
+}
+
+TEST_F(SongTest, StoppingBeforeItBeganStaysWhereItWasToldToPlay) {
+  rack.PlaySong(0);
+  Play(kBlock);
+  rack.PlaySong(static_cast<double>(8 * kBeat));
+  rack.StopSong();
+  Play(kBlock);
+  EXPECT_EQ(board.position, static_cast<double>(8 * kBeat));
+  EXPECT_EQ(board.told, 3);
+}
+
+TEST_F(SongTest, GoesRoundFromLessThanASampleBeforeTheEndOfTheLoop) {
+  rack.SetNotes(1, {{0, 1}});
+  rack.SetTimeline({.tempo = {}, .loop = Loop{0, kBeat}});
+  rack.PlaySong(static_cast<double>(kBeat) - 0.01);
+  Play(kBlock);
+  EXPECT_EQ(one.Starts().size(), 1u);
+
+  one.heard.clear();
+  rack.SetTimeline({.tempo = {{0, 60}}, .loop = Loop{0, kBeat}});
+  rack.PlaySong(1);
+  Play(kRate - kRate / 960 - 1);
+  rack.SetTimeline({.tempo = {{0, 240}}, .loop = Loop{0, kBeat}});
+  Play(kBlock);
+  EXPECT_EQ(one.Starts().size(), 1u);
+}
+
+TEST_F(SongTest, AKeyPressedAsTheSongStopsSoundsOn) {
+  rack.SetNotes(1, {{0, 4 * kBeat, 60}});
+  rack.PlaySong(0);
+  Play(kBlock);
+  one.heard.clear();
+  rack.StopSong();
+  rack.Send(1, juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+  Play(kBlock);
+  ASSERT_EQ(one.heard.size(), 2u);
+  EXPECT_TRUE(one.heard.back().on);
+}
+
+TEST_F(SongTest, PlaysNotesAsFarAwayAsThereCanBe) {
+  constexpr Tick kLast = std::numeric_limits<Tick>::max();
+  rack.SetNotes(1, {{0, kLast, 60}, {kLast / 2, 1, 62}, {kLast, 1, 64}});
+  rack.PlaySong(0);
+  Play(2 * kBeatSamples);
+  EXPECT_EQ(one.heard, (std::vector<Heard>{{0, 60, true}}));
+}
+
+// The app has to be heard, whatever the audio thread is stuck in.
+TEST_F(SongTest, IsToldWhatToPlayWhileAPluginHangs) {
+  struct : testing::Instrument {
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {
+      hangs = true;
+      while (!released) std::this_thread::yield();
+    }
+    std::atomic<bool> hangs = false, released = false;
+  } hanging;
+  rack.Add(2, hanging);
+  std::thread audio([&] { Play(kBlock); });
+  while (!hanging.hangs) std::this_thread::yield();
+  std::atomic<bool> told = false;
+  std::thread telling([&] {
+    rack.SetNotes(1, {{0, 1}});
+    rack.SetTimeline({.tempo = {{0, 60}}});
+    rack.PlaySong(0);
+    rack.StopSong();
+    told = true;
+  });
+  for (int i = 0; i < 200 && !told; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  EXPECT_TRUE(told);
+  hanging.released = true;
+  telling.join();
+  audio.join();
+  rack.Remove(2);
+}
+
+// All tracks do so in one block when the tempo changes.
+TEST_F(SongTest, AnEditTakesNoLongerFarIntoALongSong) {
+  std::vector<Note> notes;
+  for (int i = 0; i < 2'000'000; ++i) notes.push_back({i, 1, static_cast<std::uint8_t>(i % 100)});
+  notes.push_back({0, 4'000'000, 120});
+  const TempoMap tempo;
+  const auto cues = Compile(notes, tempo);
+  Clock clock(kRate);
+  clock.Start(tempo, 0);
+  NotePlayer player;
+  juce::MidiBuffer out;
+  out.ensureSize(NotePlayer::kRoom);
+  player.Play(cues, clock, 1, out);
+  clock.Advance(tempo, 1'900'000 * 25);
+  auto quickest = std::chrono::steady_clock::duration::max();
+  for (int i = 0; i < 10; ++i) {
+    const auto start = std::chrono::steady_clock::now();
+    player.Follow(cues, clock, out);
+    quickest = std::min(quickest, std::chrono::steady_clock::now() - start);
+  }
+  EXPECT_LT(quickest, std::chrono::microseconds(500));
+}
+
+// As JUCE does with an Audio Unit that sends MIDI of its own.
+TEST_F(SongTest, StopsAllocatingEvenIfAPluginTakesTheBufferOfItsEvents) {
+  struct : testing::Instrument {
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer& midi) override {
+      midi.swapWith(own);
+    }
+    juce::MidiBuffer own;
+  } taking;
+  rack.Add(2, taking);
+  std::vector<Note> notes;
+  for (int i = 0; i < 100; ++i) notes.push_back({kBeat, 1, static_cast<std::uint8_t>(i)});
+  rack.SetNotes(2, notes);
+  rack.PlaySong(0);
+  std::array<std::array<float, kBlock>, 2> audio;
+  const std::array out{audio[0].data(), audio[1].data()};
+  for (int i = 0; i < 3; ++i) rack.Play(out.data(), 2, kBlock, 0.0);
+  EXPECT_EQ(audio::testing::AllocationsIn([&] {
+              for (int i = 0; i < 500; ++i) rack.Play(out.data(), 2, kBlock, 0.0);
+            }),
+            0);
+  rack.Remove(2);
 }
 
 TEST_F(SongTest, KeysPlayAlongAndStoppingLeavesThemHeld) {
@@ -364,6 +520,14 @@ TEST_F(SongTest, KeepsNotesForOneThatIsStillLoading) {
   rack.Remove(2);
   two.heard.clear();
   rack.Add(2, two);  // Its notes went with it.
+  rack.PlaySong(0);
+  Play(kBlock);
+  EXPECT_TRUE(two.heard.empty());
+  rack.Remove(2);
+  // Nor are they kept if it never loaded.
+  rack.SetNotes(2, {{0, kBeat, 62}});
+  rack.Remove(2);
+  rack.Add(2, two);
   rack.PlaySong(0);
   Play(kBlock);
   EXPECT_TRUE(two.heard.empty());

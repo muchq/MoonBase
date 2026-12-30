@@ -19,8 +19,10 @@ struct Cue {
   double start, end;
   std::uint8_t key, velocity;
 };
-// In the order that they start.
-using Cues = std::vector<Cue>;
+struct Cues {
+  std::vector<Cue> all;     // In the order that they start.
+  std::vector<Cue> by_key;  // The same, but all of one key and then the next.
+};
 
 // Without those that no keyboard could play.
 Cues Compile(const std::vector<Note>& notes, const TempoMap& tempo);
@@ -42,13 +44,19 @@ class Clock {
   double tick() const { return tick_; }
   double seconds() const { return origin_ + static_cast<double>(played_) / rate_; }
   std::int64_t SampleOf(double seconds) const {
-    return std::max<std::int64_t>(0, std::llround((seconds - origin_) * rate_));
+    constexpr double kNever = 1e15;  // Notes can be further away than samples can be counted.
+    return std::max<std::int64_t>(0, static_cast<std::int64_t>(std::floor(
+                                         std::min((seconds - origin_) * rate_, kNever) + kHalf)));
   }
   bool IsPast(const Cue& cue) const {
     return static_cast<double>(cue.at) < from_ || SampleOf(cue.start) < played_;
   }
 
  private:
+  // What is this far before a sample still lands on it. A bit more than half, so that what is
+  // halfway between two always lands on the second, whatever is lost in the sums.
+  static constexpr double kHalf = 0.5 + 1e-6;
+
   double rate_;
   double origin_ = 0.0;  // In seconds of the song, at sample 0.
   double from_ = 0.0;    // The first tick that hadn't played by then.

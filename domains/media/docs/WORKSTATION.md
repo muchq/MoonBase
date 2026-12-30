@@ -50,7 +50,8 @@ card, every plug-in and the plug-ins' own windows.
 
 What it doesn't do:
 
-- All sound stops until the plug-ins have loaded again.
+- All sound stops until the plug-ins have loaded again. The song goes on from there, but a note that
+  was sounding is silent until the next.
 - A plug-in can still damage another's memory, so the wrong one can get the blame.
 - Knob turns made in a plug-in's window since its settings were last sent are lost.
 - An Audio Unit doesn't say where its code is, so outside those calls nobody is to blame for it.
@@ -153,6 +154,6 @@ plug-in together. No test looks for locks, so that is for review.
 | Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2a |
 | An offline render matches live | The same song in blocks of several sizes, compared sample by sample | 2a |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |
-| Starting, stopping, adding a track or loading a plug-in never clicks | Do each while a held tone plays, and look for a jump | 2 |
+| Starting, stopping, adding a track or loading a plug-in never clicks | Do each while a held tone plays, and look for a jump |2c |
 | Tracks stay lined up | A plug-in that is late by a known amount, on a track, a send and a return | 3 |
 | A bounced track leaves the mix the same | Render before and after | 4 |

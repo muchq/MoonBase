@@ -83,7 +83,11 @@ void Engine::Load(int track) {
 void Engine::Unload(int track) {
   const auto number = numbers_.find(track);
   if (number == numbers_.end()) return;
-  if (process_ != nullptr) process_->channel().Send(Pack({Kind::kRemove, number->second}));
+  if (process_ != nullptr) {
+    // Silent at once, as removing it waits for any that is loading.
+    process_->channel().Send(Pack({Kind::kNotes, number->second, Write(std::vector<Note>())}));
+    process_->channel().Send(Pack({Kind::kRemove, number->second}));
+  }
   numbers_.erase(number);
 }
 
@@ -95,8 +99,9 @@ void Engine::Remove(int track) {
 }
 
 void Engine::TurnOn(int track) {
-  if (const auto state = tracks_.at(track).state; Off(state) || state == State::kFailed)
-    Load(track);
+  if (const auto state = tracks_.at(track).state; !Off(state) && state != State::kFailed) return;
+  Unload(track);
+  Load(track);
 }
 
 void Engine::Play(int track, const juce::MidiMessage& message) {
@@ -138,8 +143,10 @@ void Engine::PlaySong(double from) {
 }
 
 void Engine::StopSong() {
-  playing_ = resuming_ = false;
-  if (process_ == nullptr) return;
+  // One that has yet to go on after a crash isn't playing in this process, which doesn't know the
+  // place.
+  const bool plays = std::exchange(playing_, false) && !std::exchange(resuming_, false);
+  if (process_ == nullptr || !plays) return;
   process_->channel().Send(Pack({Kind::kStopSong, 0}));
   ++told_;
 }
@@ -212,10 +219,8 @@ void Engine::Tick() {
     } else {
       unexplained_ = played_ > kSoon ? 1 : unexplained_ + 1;
     }
-    if (unexplained_ < kMostUnexplained)
-      Launch();
-    else
-      playing_ = false;
+    if (unexplained_ < kMostUnexplained) Launch();
+    if (stopped()) playing_ = false;
   }
   for (const int track : std::exchange(heard_, {})) on_settings(track);
   if (std::exchange(changed_, false)) on_change();

@@ -1,5 +1,6 @@
 #include "domains/media/libs/engine/sequencer.h"
 
+#include <iterator>
 #include <limits>
 
 namespace engine {
@@ -11,29 +12,33 @@ constexpr int kEventSize = 3 + sizeof(juce::int32) + sizeof(juce::uint16);  // I
 
 Cues Compile(const std::vector<Note>& notes, const TempoMap& tempo) {
   Cues cues;
-  cues.reserve(notes.size());
+  cues.all.reserve(notes.size());
   for (const auto& note : notes) {
     if (note.key > 127 || note.velocity < 1 || note.velocity > 127 || note.start < 0) continue;
     const auto start = static_cast<double>(note.start);
     const auto length = static_cast<double>(std::max(note.length, Tick{0}));
-    cues.push_back({note.start, tempo.SecondsAt(start), tempo.SecondsAt(start + length), note.key,
-                    note.velocity});
+    cues.all.push_back({note.start, tempo.SecondsAt(start), tempo.SecondsAt(start + length),
+                        note.key, note.velocity});
   }
-  std::ranges::stable_sort(cues, {}, &Cue::at);
+  std::ranges::stable_sort(cues.all, {}, &Cue::at);
+  cues.by_key = cues.all;
+  std::ranges::stable_sort(cues.by_key, {}, &Cue::key);
   return cues;
 }
 
 void Clock::Start(const TempoMap& tempo, double tick) {
   origin_ = tempo.SecondsAt(tick);
-  from_ = next_ = tick_ = tick;
+  tick_ = tick;
+  // It may have stopped here, just past a cue that lands on this sample.
+  from_ = next_ = tempo.TickAt(origin_ - kHalf / rate_);
   played_ = 0;
 }
 
 void Clock::Retime(const TempoMap& tempo, double rate) {
   const double next = next_;
+  rate_ = rate;
   Start(tempo, tick_);
   from_ = next_ = next;
-  rate_ = rate;
 }
 
 void Clock::Wrap(double end, double start, Tick at) {
@@ -46,14 +51,14 @@ void Clock::Advance(const TempoMap& tempo, int samples) {
   played_ += samples;
   tick_ = tempo.TickAt(seconds());
   // A cue lands on the nearest sample, so what comes next begins up to half of one before it.
-  next_ = std::max(from_, tempo.TickAt(seconds() - 0.5 / rate_));
+  next_ = std::max(from_, tempo.TickAt(seconds() - kHalf / rate_));
 }
 
 void NotePlayer::Play(const Cues& cues, const Clock& clock, int samples, juce::MidiBuffer& out) {
   const auto now = clock.played(), end = now + samples;
   const auto next =
-      std::ranges::partition_point(cues, [&](const Cue& cue) { return clock.IsPast(cue); });
-  for (auto cue = next; cue != cues.end(); ++cue) {
+      std::ranges::partition_point(cues.all, [&](const Cue& cue) { return clock.IsPast(cue); });
+  for (auto cue = next; cue != cues.all.end(); ++cue) {
     const auto start = clock.SampleOf(cue->start);
     if (start >= end) break;
     // Whatever sounds has to have room to end.
@@ -83,17 +88,14 @@ void NotePlayer::EndBy(std::int64_t last, std::int64_t now, juce::MidiBuffer& ou
 
 void NotePlayer::Follow(const Cues& cues, const Clock& clock, juce::MidiBuffer& out) {
   if (sounding_ == 0) return;
-  std::array<std::int64_t, 128> ends;
-  ends.fill(0);
-  for (const auto& cue : cues) {
-    if (!clock.IsPast(cue)) break;
-    ends[cue.key] = clock.SampleOf(cue.end);  // Of several, the last to start.
-  }
   soonest_ = 0;
   for (size_t key = 0; key < ends_.size(); ++key) {
     if (ends_[key] == kSilent) continue;
-    ends_[key] = ends[key];
-    if (ends[key] <= clock.played()) End(key, 0, out);
+    const auto same = std::ranges::equal_range(cues.by_key, key, {}, &Cue::key);
+    const auto next =
+        std::ranges::partition_point(same, [&](const Cue& cue) { return clock.IsPast(cue); });
+    ends_[key] = next == same.begin() ? 0 : clock.SampleOf(std::prev(next)->end);
+    if (ends_[key] <= clock.played()) End(key, 0, out);
   }
 }
 

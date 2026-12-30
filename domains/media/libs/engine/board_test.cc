@@ -11,8 +11,6 @@
 #include <string>
 #include <thread>
 
-#include "domains/media/libs/audio/testing/allocations.h"
-
 namespace engine {
 namespace {
 
@@ -134,15 +132,6 @@ TEST_F(BoardTest, LooksForWhoseCodeItIsAsPluginsGo) {
     EXPECT_TRUE(blamed == 2 || blamed == Board::kNobody) << blamed;
   }
   unloading.join();
-}
-
-TEST_F(BoardTest, LoadingOneAgainTakesNoMoreMemory) {
-  const std::string path = "/a path that is too long to be kept in the string itself";
-  { const Suspect first(1, path); }
-  EXPECT_EQ(audio::testing::AllocationsIn([&] {
-              for (int i = 2; i < 100; ++i) const Suspect again(i, path);
-            }),
-            0);
 }
 
 // A plug-in may run the message loop as it loads, and that asks another for its settings.

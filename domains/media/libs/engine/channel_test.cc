@@ -56,6 +56,15 @@ TEST_F(ChannelTest, JoinsAMessageThatComesInPieces) {
   EXPECT_EQ(Text(heard[0]), "pieces");
 }
 
+// So that a long song doesn't wait for one tick of the app after another. By default macOS has
+// room for 8 KB.
+TEST_F(ChannelTest, HasRoomForALongSong) {
+  int room = 0;
+  socklen_t size = sizeof room;
+  ASSERT_EQ(getsockopt(raw, SOL_SOCKET, SO_SNDBUF, &room, &size), 0);
+  EXPECT_GE(room, 400'000);
+}
+
 // A sampler's settings can be large, and the app may be busy.
 TEST_F(ChannelTest, SendingNeverWaitsForTheOtherEnd) {
   const std::string large(20'000'000, 'x');

@@ -207,9 +207,9 @@ class Server final : private juce::Timer {
   }
 
   void Remove(int number) {
+    rack_.Remove(number);  // Which has its notes even if it never loaded.
     const auto loaded = loaded_.find(number);
     if (loaded == loaded_.end()) return;
-    rack_.Remove(number);
     // The app has let go of it already, so if it fails now nobody is to blame.
     const Running running(board_.message, number);
     loaded_.erase(loaded);

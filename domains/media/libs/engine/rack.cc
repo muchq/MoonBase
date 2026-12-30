@@ -8,6 +8,11 @@
 #include "domains/media/libs/engine/loader.h"
 
 namespace engine {
+namespace {
+
+double InBeats(double ticks) { return ticks / static_cast<double>(kTicksPerBeat); }
+
+}  // namespace
 
 struct Rack::Unit {
   int number;
@@ -73,14 +78,18 @@ void Rack::Add(int number, juce::AudioProcessor& plugin) {
 
 void Rack::Remove(int number) {
   const auto unit = all_.find(number);
-  if (unit == all_.end()) return;
   {
     const std::scoped_lock lock(changing_);
     notes_.erase(number);
+    if (unit == all_.end()) return;
     Change([&](Plan& plan) {
       std::erase_if(plan.parts, [&](const auto& part) { return part.unit == unit->second.get(); });
     });
   }
+  // What the audio thread takes up after this one hasn't got it.
+  const Plan* const last = in_use_;
+  while (last != nullptr && in_use_ == last)
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
   unit->second->plugin.setPlayHead(nullptr);
   all_.erase(unit);
 }
@@ -103,9 +112,9 @@ void Rack::SetTimeline(const Timeline& timeline) {
       for (auto& part : plan.parts) Compile(part, *plan.tempo);
     }
     plan.loop = timeline.loop;
-    if (plan.loop && plan.loop->end - plan.loop->start < kShortestLoop) plan.loop.reset();
     if (!plan.loop) return;
     plan.loop->start = std::max(plan.loop->start, Tick{0});
+    if (plan.loop->end - plan.loop->start < kShortestLoop) return plan.loop.reset();
     plan.loop_start = plan.tempo->SecondsAt(static_cast<double>(plan.loop->start));
     plan.loop_end = plan.tempo->SecondsAt(static_cast<double>(plan.loop->end));
   });
@@ -118,6 +127,7 @@ void Rack::PlaySong(double from) {
     plan.playing = true;
     plan.from = std::max(from, 0.0);
     ++plan.start;
+    ++plan.told;
   });
 }
 
@@ -125,7 +135,7 @@ void Rack::StopSong() {
   const std::scoped_lock lock(changing_);
   Change([](Plan& plan) {
     plan.playing = false;
-    ++plan.start;
+    ++plan.told;
   });
 }
 
@@ -138,9 +148,9 @@ void Rack::Change(const std::function<void(Plan&)>& change) {
   auto plan = owned_ == nullptr ? std::make_unique<Plan>() : std::make_unique<Plan>(*owned_);
   change(*plan);
   plan_ = plan.get();
-  while (owned_ != nullptr && in_use_ == owned_.get())
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  if (owned_ != nullptr) old_.push_back(std::move(owned_));
   owned_ = std::move(plan);
+  std::erase_if(old_, [&](const auto& old) { return in_use_ != old.get(); });
 }
 
 void Rack::Send(int number, const juce::MidiMessage& message) {
@@ -173,11 +183,21 @@ void Rack::Play(float* const* out, int channels, int samples, double now) {
   });
   last_ = now;
   for (int start = 0; start < samples;) {
-    const int length = UntilLoop(*plan, std::min(block_, samples - start));
+    int length = std::min(block_, samples - start);
+    const auto left = LeftOfLoop(*plan);
+    if (left == 0) {
+      GoRound(*plan);
+      continue;
+    }
+    if (left) length = static_cast<int>(std::min<std::int64_t>(*left, length));
     PlayBlock(*plan, out, channels, start, length);
-    Move(*plan, length);
+    if (plan->playing) clock_.Advance(*plan->tempo, length);
+    if (left == length) GoRound(*plan);
     start += length;
   }
+  board_.position = clock_.tick();
+  // After that, as the app takes the position for an answer once it has been told.
+  board_.told = plan->told;
   for (const auto& part : plan->parts) part.unit->midi.clear();
   in_use_ = nullptr;
 
@@ -193,42 +213,34 @@ void Rack::Play(float* const* out, int channels, int samples, double now) {
 }
 
 void Rack::Follow(const Plan& plan) {
-  if (std::exchange(start_, plan.start) != plan.start) {
-    playing_ = plan.playing;
-    cut_ = true;
-    if (playing_) {
-      clock_.Start(*plan.tempo, plan.from);
-      board_.position = plan.from;
-    }
-    board_.told = plan.start;
-  } else if (tempo_edit_ != plan.tempo_edit) {
+  if (std::exchange(told_, plan.told) != plan.told) cut_ = true;
+  if (std::exchange(start_, plan.start) != plan.start)
+    clock_.Start(*plan.tempo, plan.from);
+  else if (tempo_edit_ != plan.tempo_edit)
     clock_.Retime(*plan.tempo, rate_);
-  }
   tempo_edit_ = plan.tempo_edit;
 }
 
-int Rack::UntilLoop(const Plan& plan, int samples) const {
-  if (!playing_ || !plan.loop) return samples;
-  const auto left = clock_.SampleOf(plan.loop_end) - clock_.played();
-  return left > 0 ? static_cast<int>(std::min<std::int64_t>(left, samples)) : samples;
+std::optional<std::int64_t> Rack::LeftOfLoop(const Plan& plan) const {
+  if (!plan.playing || !plan.loop || clock_.tick() >= static_cast<double>(plan.loop->end))
+    return std::nullopt;
+  return std::max<std::int64_t>(0, clock_.SampleOf(plan.loop_end) - clock_.played());
 }
 
-void Rack::Move(const Plan& plan, int samples) {
-  if (!playing_) return;
-  const bool before = clock_.SampleOf(plan.loop_end) > clock_.played();
-  clock_.Advance(*plan.tempo, samples);
-  if (plan.loop && before && clock_.SampleOf(plan.loop_end) == clock_.played()) {
-    clock_.Wrap(plan.loop_end, plan.loop_start, plan.loop->start);
-    cut_ = true;
-  }
-  board_.position = clock_.tick();
+void Rack::GoRound(const Plan& plan) {
+  clock_.Wrap(plan.loop_end, plan.loop_start, plan.loop->start);
+  cut_ = true;
 }
 
 void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int start, int samples) {
-  place_.info.setIsPlaying(playing_);
+  place_.info.setIsPlaying(plan.playing);
   place_.info.setIsLooping(plan.loop.has_value());
+  place_.info.setLoopPoints(plan.loop ? juce::makeOptional(juce::AudioPlayHead::LoopPoints{
+                                            InBeats(static_cast<double>(plan.loop->start)),
+                                            InBeats(static_cast<double>(plan.loop->end))})
+                                      : juce::nullopt);
   place_.info.setBpm(plan.tempo->BpmAt(clock_.tick()));
-  place_.info.setPpqPosition(clock_.tick() / static_cast<double>(kTicksPerBeat));
+  place_.info.setPpqPosition(InBeats(clock_.tick()));
   place_.info.setTimeInSeconds(clock_.seconds());
   place_.info.setTimeInSamples(std::llround(clock_.seconds() * rate_));
 
@@ -238,13 +250,13 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
                                    unit->audio.getNumChannels(), samples);
     audio.clear();
     unit->now.clear();
-    unit->now.addEvents(unit->midi, start, samples, -start);
+    unit->now.ensureSize(NotePlayer::kRoom);  // JUCE may have given it to the plug-in for another.
     const bool edited = std::exchange(unit->edit, edit) != edit;
     if (cut_) unit->player.LetGo(unit->now);
-    if (playing_) {
-      if (edited) unit->player.Follow(*cues, clock_, unit->now);
-      unit->player.Play(*cues, clock_, samples, unit->now);
-    }
+    if (plan.playing && edited) unit->player.Follow(*cues, clock_, unit->now);
+    // After what those end, so that a key that is pressed now sounds.
+    unit->now.addEvents(unit->midi, start, samples, -start);
+    if (plan.playing) unit->player.Play(*cues, clock_, samples, unit->now);
     {
       const Running running(board_.audio, unit->number);
       unit->plugin.processBlock(audio, unit->now);
