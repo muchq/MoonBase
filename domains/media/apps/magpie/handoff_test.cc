@@ -5,6 +5,7 @@
 #include <atomic>
 #include <memory>
 #include <thread>
+#include <vector>
 
 namespace magpie {
 namespace {
@@ -52,6 +53,39 @@ TEST(HandoffTest, LeavesNothingBehind) {
     EXPECT_GT(thing.use_count(), 1);
   }
   EXPECT_EQ(thing.use_count(), 1);
+}
+
+// Or a file dropped at the wrong moment would be shown but not heard.
+TEST(HandoffTest, TheLastIsTakenHoweverTheTwoMeet) {
+  constexpr int kRounds = 100000;
+  std::vector<std::unique_ptr<Handoff<int>>> rounds(kRounds);
+  for (auto& handoff : rounds) {
+    handoff = std::make_unique<Handoff<int>>();
+    handoff->Give(std::make_shared<int>(1));
+    handoff->Take();
+    handoff->Give(std::make_shared<int>(2));
+  }
+  std::atomic<int> audio_at{-1}, other_at{-1};
+  const auto meet = [](std::atomic<int>& mine, const std::atomic<int>& theirs, int round) {
+    mine = round;
+    while (theirs < round) {
+    }
+  };
+  std::thread audio([&] {
+    for (int i = 0; i < kRounds; ++i) {
+      meet(audio_at, other_at, i);
+      rounds[static_cast<size_t>(i)]->Take();
+    }
+  });
+  const auto last = std::make_shared<int>(3);
+  for (int i = 0; i < kRounds; ++i) {
+    meet(other_at, audio_at, i);
+    rounds[static_cast<size_t>(i)]->Give(last);
+  }
+  audio.join();
+  int missed = 0;
+  for (auto& handoff : rounds) missed += *handoff->Take() != 3;
+  EXPECT_EQ(missed, 0);
 }
 
 // For the thread and address sanitizers to watch.

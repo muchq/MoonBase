@@ -20,31 +20,41 @@ class Handoff {
   // Once the audio has stopped.
   ~Handoff() {
     delete next_.load();
-    delete done_.load();
+    Free(done_.load());
     delete now_;
   }
 
   // From any thread but that one, and one at a time.
   void Give(Held thing) {
-    delete next_.exchange(new Held(std::move(thing)));
-    // After that, so that it can be taken.
-    delete done_.exchange(nullptr);
+    delete next_.exchange(new Node{std::move(thing)});
+    Free(done_.exchange(nullptr));
   }
 
   // The last one given, on the audio thread. Good until it next asks. Null if there is none.
   const T* Take() {
-    if (done_.load() == nullptr) {
-      if (Held* const next = next_.exchange(nullptr)) {
+    if (Node* const next = next_.exchange(nullptr)) {
+      if (now_ != nullptr) {
+        // Nobody else adds to these, so there are none to miss in between.
+        now_->before = done_.exchange(nullptr);
         done_ = now_;
-        now_ = next;
       }
+      now_ = next;
     }
-    return now_ == nullptr ? nullptr : now_->get();
+    return now_ == nullptr ? nullptr : now_->held.get();
   }
 
  private:
-  std::atomic<Held*> next_{nullptr}, done_{nullptr};
-  Held* now_ = nullptr;  // The audio thread's.
+  struct Node {
+    Held held;
+    Node* before = nullptr;
+  };
+  static void Free(Node* last) {
+    while (last != nullptr) delete std::exchange(last, last->before);
+  }
+
+  std::atomic<Node*> next_{nullptr};
+  std::atomic<Node*> done_{nullptr};  // The last of them.
+  Node* now_ = nullptr;               // The audio thread's.
 };
 
 }  // namespace magpie
