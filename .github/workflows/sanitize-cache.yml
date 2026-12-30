@@ -65,11 +65,14 @@ jobs:
             build --local_resources=cpu=4
             build --local_resources=memory=12288
 
+      - name: Find the disk cache
+        id: disk
+        run: echo "path=$HOME/.cache/bazel-disk" >> "$GITHUB_OUTPUT"
+
       # Every test, so that everything still in use is kept.
       - name: Test under ${{ matrix.sanitizer }}
         id: test
         run: |
-          echo "cache=$HOME/.cache/bazel-disk" >> "$GITHUB_OUTPUT"
           ./scripts/sanitize-targets - /tmp/sanitize_targets.txt
           ./scripts/trim-disk-cache "$HOME/.cache/bazel-disk" \
             bazel test --config=${{ matrix.sanitizer }} --target_pattern_file=/tmp/sanitize_targets.txt
@@ -80,5 +83,5 @@ jobs:
         if: steps.test.outputs.added == 'true'
         uses: actions/cache/save@v5
         with:
-          path: ${{ steps.test.outputs.cache }}
+          path: ${{ steps.disk.outputs.path }}
           key: setup-bazel-1-linux-x64-disk-sanitize-${{ matrix.sanitizer }}-${{ github.run_id }}-${{ github.run_attempt }}

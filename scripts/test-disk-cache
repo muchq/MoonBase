@@ -1,0 +1,78 @@
+#!/bin/bash
+# Pins what scripts/trim-disk-cache keeps, and that each cache a pull request starts from is
+# one that main saves, whole.
+set -uo pipefail
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+FAILURES=0
+check() {
+  local desc=$1
+  shift
+  if "$@"; then
+    echo "  ok    $desc"
+  else
+    echo "  FAIL  $desc"
+    FAILURES=$((FAILURES + 1))
+  fi
+}
+
+echo "keeping only what a run used"
+
+CACHE=$WORK/cache
+mkdir -p "$CACHE/cas"
+trim() { GITHUB_OUTPUT=$WORK/out "$REPO/scripts/trim-disk-cache" "$CACHE" bash -c "$1" > /dev/null; }
+holds() { test "$(cd "$CACHE/cas" && echo *)" = "$1"; }
+said() { test "$(cat "$WORK/out")" = "$1"; }
+touch -d '1 hour ago' "$CACHE"/cas/{reused,unused}
+: > "$WORK/out"
+trim "sleep 0.1; touch $CACHE/cas/reused"
+check "a run drops what it didn't use" holds reused
+check "and has nothing new to save" said added=false
+: > "$WORK/out"
+trim "sleep 0.1; touch $CACHE/cas/{reused,built}"
+check "a run keeps what it built" holds "built reused"
+check "and has something new to save" said added=true
+: > "$WORK/out"
+fails_as_run() { ! trim "exit 3"; }
+check "a failed run fails" fails_as_run
+check "and drops nothing" holds "built reused"
+check "and saves nothing" said ""
+
+# has <workflow> <text>: outside a comment, on one line.
+has() { grep -v '^ *#' "$REPO/.github/workflows/$1" | grep -qF -- "$2"; }
+lacks() { ! has "$@"; }
+triggers_of() { sed -n '/^on:/,/^$/p' "$REPO/.github/workflows/$1" | tr -d ' \n'; }
+# Main's alone can be read from every branch, and enough of the others would push it out.
+only_reads() { grep -A3 "disk-cache: $2\$" "$REPO/.github/workflows/$1" | grep -qE '^ +cache-save: false'; }
+
+saved_from_main() { # saved_from_main <name> <workflow>
+  echo "the $1 cache"
+  check "branch.yml reads it and doesn't save it" only_reads branch.yml "$1"
+  check "$2 runs on main alone" test "$(triggers_of "$2")" = 'on:push:branches:["main"]'
+  # setup-bazel restores by the start of the key, and a cache can't be saved over.
+  check "it saves under a new key each time" \
+    has "$2" "key: setup-bazel-1-linux-x64-disk-$1-\${{ github.run_id }}-\${{ github.run_attempt }}"
+  check "but only if the run added something" has "$2" "if: steps.test.outputs.added == 'true'"
+  check "it finds the folder that setup-bazel restores" \
+    has "$2" 'echo "path=$HOME/.cache/bazel-disk" >> "$GITHUB_OUTPUT"'
+  check "and trims that one" has "$2" 'scripts/trim-disk-cache "$HOME/.cache/bazel-disk"'
+  check "and saves that one" has "$2" 'path: ${{ steps.disk.outputs.path }}'
+  # With remote_download_outputs=minimal, a remote hit leaves its result here and its files there.
+  check "it holds every file, as no remote cache has some" lacks "$2" --remote_cache
+}
+saved_from_main 'sanitize-${{ matrix.sanitizer }}' sanitize-cache.yml
+check "it runs every test" has sanitize-cache.yml 'scripts/sanitize-targets - '
+saved_from_main build-test publish.yml
+check "publish.yml starts from the last one" \
+  has publish.yml 'restore-keys: setup-bazel-1-linux-x64-disk-build-test-'
+check "and builds with it" has publish.yml 'build --disk_cache=${{ steps.disk.outputs.path }}'
+
+if [ "$FAILURES" -eq 0 ]; then
+  echo "All tests passed."
+  exit 0
+fi
+echo "$FAILURES failure(s)."
+exit 1

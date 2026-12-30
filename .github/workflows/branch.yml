@@ -80,6 +80,11 @@ jobs:
       - name: Test sanitize-needed
         run: ./scripts/test-sanitize-needed
 
+      # A cache that main stops saving, or saves with files missing, leaves
+      # every pull request to compile from nothing, or fail to.
+      - name: Test disk-cache
+        run: ./scripts/test-disk-cache
+
       # TSan needs ADDR_NO_RANDOMIZE on the test process (#1706). The wrapper
       # and its --run_under line are what stop CI aborting before any race
       # check; losing either looks like a green config and a red sanitize
@@ -294,7 +299,9 @@ jobs:
       - uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
-          disk-cache: ${{ github.workflow }}-test
+          # Saved by publish.yml, from main, which is the only one all can read.
+          disk-cache: build-test
+          cache-save: false
           repository-cache: true
           bazelrc: |
             # Public-repo ubuntu-latest runners are 4 vCPU / 16 GB; leave
