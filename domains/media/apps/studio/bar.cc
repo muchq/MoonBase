@@ -45,9 +45,7 @@ juce::String TextOf(const engine::Meter& meter) {
 template <typename Each>
 void SetFirst(std::vector<Each>& all, Each value) {
   const auto first = std::ranges::min_element(all, {}, &Each::at);
-  if (first == all.end()) return all.push_back(value);
-  value.at = first->at;
-  *first = value;
+  first == all.end() ? all.push_back(value) : void(*first = value);
 }
 
 }  // namespace

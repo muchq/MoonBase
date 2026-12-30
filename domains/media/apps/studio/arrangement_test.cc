@@ -183,6 +183,8 @@ TEST_F(ArrangementTest, AClickOnTheRulerGoesThere) {
   Click(Ruler(2 * kBar + 0.4 * kBeat));
   EXPECT_EQ(transport.position(), 2 * kBar);
   EXPECT_FALSE(session.song().loop);
+  Click(Ruler(0.6 * kBeat));  // To the nearest beat.
+  EXPECT_EQ(transport.position(), kBeat);
 }
 
 TEST_F(ArrangementTest, ADragAlongTheRulerIsTheLoop) {
@@ -272,6 +274,27 @@ TEST_F(ArrangementTest, ATrackThatComesOrIsChosenIsInSight) {
   session.Select(2);
   Click({10, At(0, 0).y});
   EXPECT_EQ(session.track(), 2);
+}
+
+TEST_F(ArrangementTest, HidesANoteThatBeganBeforeItsPlaceAsItIsNotHeard) {
+  const auto shot = [&](const std::vector<Note>& notes) {
+    session.Edit("notes", [&](auto& song) {
+      song.tracks[0].clips[0].notes = notes;
+      song.tracks[0].places[0].offset = kBeat;
+    });
+    return view.createComponentSnapshot(view.getLocalBounds());
+  };
+  const auto same = [](const juce::Image& a, const juce::Image& b) {
+    for (int y = 0; y < a.getHeight(); ++y)
+      for (int x = 0; x < a.getWidth(); ++x)
+        if (a.getPixelAt(x, y) != b.getPixelAt(x, y)) return false;
+    return true;
+  };
+  // It ends before the clip comes round again.
+  session.Edit("shorter", [](auto& song) { song.tracks[0].places[0].length = 3 * kBeat; });
+  const Note heard{2 * kBeat, 9};
+  EXPECT_TRUE(same(shot({heard}), shot({heard, {0, 2 * kBeat - 1}})));
+  EXPECT_FALSE(same(shot({heard}), shot({heard, {kBeat, 2 * kBeat - 1}})));
 }
 
 TEST_F(ArrangementTest, ShowsNotesWhereTheyAre) {

@@ -974,6 +974,7 @@ TEST_F(SessionTest, AChoiceIsForTheTrackThatWasChosenThen) {
   session->Select(1);
   session->SetInstrument(example);  // Another, not in place of that.
   session->Select(2);
+  session->SetInstrument(example);  // Nor is this in place of the last.
   ASSERT_TRUE(Until([&] {
     const auto& tracks = session->song().tracks;
     return tracks[0].instrument->name == "Example" && tracks[1].instrument->name == "Example";
@@ -1019,6 +1020,7 @@ TEST_F(SessionTest, TheMetronomeClicksAndIsNoPartOfTheSong) {
   EXPECT_EQ(session->song(), before);
   EXPECT_FALSE(session->changed());
   session->Edit("slower", [](auto& song) { song.tempo = {{0, 100}}; });
+  EXPECT_TRUE(session->metronome());
   session->engine().TakePeak();
   EXPECT_TRUE(Sounds());  // An edit leaves it on.
 }

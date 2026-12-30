@@ -1,10 +1,15 @@
 #include "domains/media/apps/studio/transport.h"
 
+#include <fcntl.h>
 #include <gtest/gtest.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <functional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -54,9 +59,24 @@ class TransportTest : public ::testing::Test {
     return project::NotesOf(session.song().tracks.at(track));
   }
 
+  static std::string Pipe() {
+    const auto pipe = ::testing::TempDir() + "keyboard" + std::to_string(getpid());
+    unlink(pipe.c_str());
+    EXPECT_EQ(mkfifo(pipe.c_str(), 0600), 0);
+    return pipe;
+  }
+  // On the keyboard that is plugged in, a key and then its end.
+  void Strike(int key) {
+    const int keyboard = open(std::getenv("KEYBOARD"), O_RDWR);
+    for (const auto& message :
+         {juce::MidiMessage::noteOn(1, key, juce::uint8{90}), juce::MidiMessage::noteOff(1, key)})
+      EXPECT_EQ(write(keyboard, message.getRawData(), 3), 3);
+    close(keyboard);
+  }
+
   const juce::ScopedJuceInitialiser_GUI juce_;
   Session session{[] {
-                    setenv("KEYBOARD", "/dev/null", 1);
+                    setenv("KEYBOARD", Pipe().c_str(), 1);
                     return Runfile("SILENT_ENGINE");
                   }(),
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
@@ -217,6 +237,37 @@ TEST_F(TransportTest, FollowsTheTrackThatIsPlayed) {
   Press(62), LetGo(62);
   ASSERT_TRUE(Until([&] { return Notes(0).size() == 1; }));
   EXPECT_EQ(Notes(1).size(), 1u);
+}
+
+TEST_F(TransportTest, RecordsTheKeyboardOnTheTrackThatIsChosen) {
+  const auto plays = [&](size_t track, int key) {
+    return Until([&] {
+      Strike(key);
+      Wait(100);
+      return !Notes(track).empty() && Notes(track).back().key == key;
+    });
+  };
+  session.AddTrack();
+  ASSERT_TRUE(Until([&] { return session.playing(); }));
+  transport.SetCountsIn(false);
+  transport.Record();
+  ASSERT_TRUE(Passes(0));
+  ASSERT_TRUE(plays(1, 60));
+  EXPECT_TRUE(Notes(0).empty());
+  session.Select(1);
+  ASSERT_TRUE(plays(0, 62));
+  EXPECT_NE(Notes(1).back().key, 62);
+}
+
+TEST_F(TransportTest, CountsInByTheTimeSignature) {
+  session.Edit("a waltz", [](auto& song) { song.meters = {{0, 3, 4}}; });
+  transport.Record();
+  int most = 0;
+  ASSERT_TRUE(Until([&] {
+    most = std::max(most, transport.count());
+    return transport.position() > 0;
+  }));
+  EXPECT_EQ(most, 3);
 }
 
 TEST_F(TransportTest, AnotherSongStartsAtItsStartAndIsNotRecordedOn) {
