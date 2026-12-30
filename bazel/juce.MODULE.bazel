@@ -4,9 +4,9 @@ bazel_dep(name = "rules_juce", version = "0.0.0")
 # is AGPL-3 or commercial: https://github.com/juce-framework/JUCE/blob/9.0.7/LICENSE.md
 archive_override(
     module_name = "rules_juce",
-    integrity = "sha256-dOnZf096x/420SJBS7cdvXXYHbWABdBibs5GVrx99l0=",
-    strip_prefix = "rules_juce-91d9968f582e71e36bf1917fcacd2f9d5e638a71",
-    urls = ["https://github.com/muchq/rules_juce/archive/91d9968f582e71e36bf1917fcacd2f9d5e638a71.tar.gz"],
+    integrity = "sha256-sNR2bFoNl9EPI3eNTXIQq3SUZ94WblIZ0AfDp7vnhVo=",
+    strip_prefix = "rules_juce-baf7a91cb55cd774f8eac3484acb9caa8b6e6e44",
+    urls = ["https://github.com/muchq/rules_juce/archive/baf7a91cb55cd774f8eac3484acb9caa8b6e6e44.tar.gz"],
 )
 
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")

@@ -99,6 +99,17 @@ TEST(MacosTest, EveryBundleCarriesTheVersion) {
   }
 }
 
+TEST(MacosTest, AnAppSaysWhatItIsAndWhereItRuns) {
+  for (const auto& bundle : Bundles()) {
+    if (!bundle.ends_with(".app")) continue;
+    const auto plist = Read(bundle + "/Contents/Info.plist");
+    for (const std::string entry :
+         {"<key>LSApplicationCategoryType</key><string>public.app-category.music</string>",
+          "<key>LSMinimumSystemVersion</key><string>26.0</string>"})
+      EXPECT_NE(plist.find(entry), std::string::npos) << entry << " in " << plist;
+  }
+}
+
 TEST(MacosTest, AnAppIsApartFromItsPlugIn) {
   const std::string id = std::string("<string>") + std::getenv("BUNDLE_ID") + ".app</string>";
   for (const auto& bundle : Bundles()) {
