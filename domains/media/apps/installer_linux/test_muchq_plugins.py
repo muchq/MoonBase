@@ -34,6 +34,10 @@ sys.exit(script.main(["install", "moono"]))
 """
 
 
+def digest(content):
+    return hashlib.sha256(content.encode()).hexdigest()
+
+
 def archive(name, content=b"MuchQ", extra=None, library=None):
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode="w:gz") as tar:
@@ -51,6 +55,7 @@ class GitHub(http.server.ThreadingHTTPServer):
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
         self.releases, self.files, self.status, self.raw = [], {}, 200, None
+        self.meanwhile = lambda: None  # Happens during each download of an archive.
         self.url = f"http://127.0.0.1:{self.server_address[1]}"
         threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
 
@@ -83,6 +88,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             status, body = github.status, github.page(start, start + query["per_page"])
         else:
             status, body = (200, github.files[url.path]) if url.path in github.files else (404, b"")
+            if url.path.endswith(".tar.gz"):
+                github.meanwhile()
         self.send_response(status)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -129,6 +136,10 @@ class PluginsTest(unittest.TestCase):
         library.parent.mkdir(parents=True)
         library.write_text(content)
 
+    def unpack_over(self, name, content):
+        with tarfile.open(fileobj=io.BytesIO(archive(name, content.encode()))) as tar:
+            tar.extractall(self.folder)
+
     def record(self, name, version):
         record = self.folder / f"{name}.vst3/Contents/Resources/muchq-version"
         record.parent.mkdir(exist_ok=True)
@@ -136,7 +147,7 @@ class PluginsTest(unittest.TestCase):
 
     def installed(self, name, content, version="0.1.0"):
         self.by_hand(name, content)
-        self.record(name, f"{version} {hashlib.sha256(content.encode()).hexdigest()}")
+        self.record(name, f"{version} {digest(content)}")
 
     # Installing
 
@@ -146,6 +157,10 @@ class PluginsTest(unittest.TestCase):
         self.github.release("Moono", "2.0.0", beta=True)
         self.assertIn("https://notes/moono-v1.10.0", self.succeeds("install", "MOONO"))
         self.holds("Moono", "MuchQ Moono 1.10.0")
+
+    def test_installs_one_named_twice_once(self):
+        self.github.release("Moono", "1.0.0")
+        self.assertEqual(self.succeeds("install", "moono", "Moono").count("Downloading"), 1)
 
     def test_beta_offers_the_newest_of_all(self):
         self.github.release("Moono", "1.0.0", beta=True)
@@ -351,13 +366,35 @@ class PluginsTest(unittest.TestCase):
         self.github.release("Moono", "1.0.0")
         self.succeeds("install", "moono")
         self.github.release("Moono", "1.1.0")
-        with tarfile.open(fileobj=io.BytesIO(archive("Moono", b"MuchQ Moono 2.0.0"))) as tar:
-            tar.extractall(self.folder)
+        self.unpack_over("Moono", "MuchQ Moono 2.0.0")
         why = "muchq-plugins didn't install this copy"
         self.assertIn(why, self.succeeds("update"))
         self.assertIn(why, self.fails("install", "moono"))
         self.assertIn(why, self.fails("remove", "moono"))
         self.holds("Moono", "MuchQ Moono 2.0.0")
+
+    def test_leaves_alone_what_changes_during_the_download(self):
+        self.github.release("Moono", "1.1.0")
+        bundle = self.folder / "Moono.vst3"
+        ours, theirs = "MuchQ Moono 1.0.0", "MuchQ Moono 2.0.0"
+        cases = {
+            "another copy unpacked over it": (ours, lambda: self.unpack_over("Moono", theirs), theirs),
+            "one unpacked where there was none": (None, lambda: self.unpack_over("Moono", theirs), theirs),
+            "another version installed": (ours, lambda: self.record("Moono", "2.0.0 " + digest(ours)), ours),
+            "the one there deleted": (ours, lambda: shutil.rmtree(bundle), None),
+        }
+        for case, (before, meanwhile, after) in cases.items():
+            with self.subTest(case):
+                shutil.rmtree(self.folder, ignore_errors=True)
+                self.folder.mkdir()
+                if before:
+                    self.installed("Moono", before, "1.0.0")
+                self.github.meanwhile = meanwhile
+                self.assertIn("changed during the download", self.fails("install", "moono"))
+                if after:
+                    self.holds("Moono", after)
+                else:
+                    self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_says_nothing_of_plugins_with_other_names(self):
         self.github.release("Moono", "1.0.0")

@@ -100,9 +100,8 @@ def installed():
     return {name: version for name, version in versions.items() if version}
 
 
-def is_someone_elses(name):
-    bundle = FOLDER / f"{name}.vst3"
-    return os.path.lexists(bundle) and not installed_version(bundle)
+def is_someone_elses(name, here):
+    return name not in here and os.path.lexists(FOLDER / f"{name}.vst3")
 
 
 def named(wanted, names):
@@ -113,11 +112,6 @@ def named(wanted, names):
 def left_alone(name):
     return (f"{FOLDER / name}.vst3 was left alone, as muchq-plugins didn't install this copy. "
             "Delete it yourself to install ours.")
-
-
-def refuse_others(name):
-    if is_someone_elses(name):
-        raise Refused(left_alone(name))
 
 
 def staging():
@@ -141,7 +135,8 @@ def unpack(data, name, stage):
         raise Refused(f"The download of {name} can't be unpacked, so it wasn't installed.") from error
 
 
-def install(name, version, release):
+def install(name, before, version, release):
+    """Puts a version in place of the one before, or where there was none."""
     file = f"{name}-{version}{ENDING}"
     asset, checksum = release["files"][file], release["files"][file + ".sha256"]
     print(f"Downloading {name} {version} ({asset['size'] / 1e6:.1f} MB)", flush=True)
@@ -162,7 +157,9 @@ def install(name, version, release):
         # Being stopped waits until there is a whole plug-in in place.
         signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
         try:
-            if os.path.lexists(target):
+            if installed_version(target) != before or (not before and os.path.lexists(target)):
+                raise Refused(f"{target} changed during the download, so it was left alone.")
+            if before:
                 target.rename(old)
             new.rename(target)
         finally:
@@ -175,9 +172,11 @@ def remove(wanted):
     name = named(wanted, [bundle.stem for bundle in FOLDER.glob("*.vst3")])
     if not name:
         raise Refused(f"{wanted} isn't installed.")
-    refuse_others(name)
+    bundle = FOLDER / f"{name}.vst3"
     with staging() as folder:
-        (FOLDER / f"{name}.vst3").rename(pathlib.Path(folder) / "old")
+        if not installed_version(bundle):
+            raise Refused(left_alone(name))
+        bundle.rename(pathlib.Path(folder) / "old")
     print(f"Removed {name}. Your presets are still there.")
 
 
@@ -191,11 +190,13 @@ def bring_up_to_date(wanted, beta):
         name = named(wanted, {**here, **offered, **betas})
         if not name:
             raise Refused(f"There is no plug-in called {wanted}. There are: {', '.join(sorted({**offered, **betas}))}.")
-        refuse_others(name)
+        if is_someone_elses(name, here):
+            raise Refused(left_alone(name))
         before = here.get(name)
         version, release = offered.get(name, (None, None))
         if is_newer(version, before):
-            install(name, version, release)
+            install(name, before, version, release)
+            here[name] = version
             print(f"{f'Updated {name} from {before} to' if before else f'Installed {name}'} {version}. "
                   f"What's new: {release['html_url']}")
             return True
@@ -212,7 +213,7 @@ def bring_up_to_date(wanted, beta):
         if not wanted:
             print("There is nothing here for muchq-plugins to update.")
         for name in sorted({**offered, **betas}):
-            if is_someone_elses(name):
+            if is_someone_elses(name, here):
                 print(left_alone(name))
     done, worked = each(wanted, one)
     if any(done):
@@ -232,7 +233,7 @@ def show(beta):
                 state += f", and {latest} is out"
             elif is_newer(beta, here[name]):
                 state += f", and {beta} is out as a beta"
-        elif is_someone_elses(name):
+        elif is_someone_elses(name, here):
             state = "left alone, as muchq-plugins didn't install this copy"
         elif latest:
             state = f"not installed ({latest})"
