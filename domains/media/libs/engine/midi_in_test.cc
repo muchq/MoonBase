@@ -234,6 +234,29 @@ TEST_F(MidiInTest, NothingStaysHeldOnTheInstrumentItLeaves) {
   EXPECT_EQ(next, Said(On(60)));
 }
 
+// What was held before says nothing about the instrument that plays now.
+TEST_F(MidiInTest, WhatIsHeldFromBeforeTheSwitchHoldsNothingOnTheNextInstrument) {
+  keyboards.Plug("One");
+  keyboards.Plug("Two");
+  for (const auto& message : {On(), Pedal(true), Bend(9000)}) keyboards.Play("One", message);
+  std::string next;
+  in->SendTo(To(next));
+  for (const auto& message : {On(), Off(), Pedal(true), Pedal(false)})
+    keyboards.Play("Two", message);
+  EXPECT_EQ(std::exchange(next, {}),
+            Said(On()) + Said(Off()) + Said(Pedal(true)) + Said(Pedal(false)));
+  keyboards.Play("Two", Bend(10000));
+  keyboards.Unplug("Two");
+  EXPECT_EQ(std::exchange(next, {}), Said(Bend(10000)) + Said(Bend(8192)));
+  // And letting go of it doesn't end what another holds now.
+  in->keyboard().noteOn(1, 48, 0.8f);
+  next.clear();
+  keyboards.Play("One", Off());
+  EXPECT_EQ(next, "");
+  in->keyboard().noteOff(1, 48, 0.0f);
+  EXPECT_EQ(next, Said(Off()));
+}
+
 TEST_F(MidiInTest, NothingStaysHeldWhenItLeavesAsKeysArePressed) {
   keyboards.Plug("One");
   std::array<std::bitset<128>, 200> held;  // On each instrument.

@@ -130,7 +130,8 @@ class Server final : private juce::Timer {
   // On any thread.
   void Listen(int number) {
     const std::scoped_lock lock(listening_lock_);
-    listening_ = number;
+    // It would let go of what is held.
+    if (std::exchange(listening_, number) == number) return;
     if (in_) in_->SendTo(To(number));
   }
 

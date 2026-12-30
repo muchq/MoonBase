@@ -184,6 +184,21 @@ TEST_F(RackTest, EventsLandOnTheirSampleInABlockLongerThanItWasTold) {
   EXPECT_EQ(tone.positions, (std::vector{3, 5, 7}));
 }
 
+// The last block may have been long ago.
+TEST_F(RackTest, WhatComesBeforeTheFirstBlockLandsAtItsStart) {
+  constexpr double kStart = 100.0;
+  Tone tone(0.25f);
+  rack.Add(1, tone);
+  Hear(kBlock, kStart);
+  rack.Prepare(48000, kBlock);
+  Hear(kBlock, kStart);  // Takes what puts it to rest.
+  rack.Prepare(48000, kBlock);
+  tone.positions.reserve(8);
+  rack.Send(1, Note(kStart + 5.0));
+  Hear(kBlock, kStart + 5.1);
+  EXPECT_EQ(tone.positions, (std::vector{0, 0, 0, 0, 0, 0}));
+}
+
 // Nothing took them, so a key's release may be lost.
 TEST_F(RackTest, StartsFromRestWithoutWhatCameWhileNothingPlayed) {
   Tone tone(0.25f);

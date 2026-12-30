@@ -35,6 +35,7 @@ void Rack::Prepare(double rate, int block) {
     const std::scoped_lock lock(sending_);
     waiting_.reset();
   }
+  last_.reset();
   for (const auto& [number, unit] : all_) {
     const Running running(board_.message, number);
     unit->plugin.releaseResources();

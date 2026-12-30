@@ -61,7 +61,7 @@ class MidiIn final : private juce::MidiKeyboardState::Listener {
   juce::StringArray off_;
   juce::MidiKeyboardState keyboard_;
 
-  // How an input has its pedal and wheels.
+  // How an input has moved its pedal and wheels for the instrument that plays now.
   struct Controls {
     struct Wheel {
       int at;
@@ -77,7 +77,8 @@ class MidiIn final : private juce::MidiKeyboardState::Listener {
 
   std::mutex send_lock_;  // The last to be taken.
   Send send_;
-  std::bitset<128> sounding_;  // Notes that `send_` was told to begin and not to end.
+  // The channels that hold each note that `send_` was told to begin and not to end.
+  std::array<std::bitset<kLastInput + 1>, 128> holding_;
 
   struct Port {
     int channel;

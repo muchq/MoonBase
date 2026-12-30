@@ -260,6 +260,17 @@ TEST_F(EngineTest, PlaysOnThroughAnotherOutputWhenOneIsPulledOutUnannounced) {
   EXPECT_TRUE(Until([&] { return engine->devices().playing == "Headset"; }));
 }
 
+TEST_F(EngineTest, ListeningToTheSameTrackAgainLeavesWhatIsHeld) {
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1) && KeyboardIsOpen());
+  engine->Listen(1);
+  ASSERT_TRUE(KeyboardPlays(0.5f));
+  engine->Listen(1);
+  juce::Thread::sleep(500);
+  engine->TakePeak();  // From before.
+  EXPECT_TRUE(Hears(0.5f, 1));
+}
+
 TEST_F(EngineTest, AnotherTrackListensAtOnceWhileOthersLoad) {
   engine->Set(1, plugin, Saved(0.5f));
   ASSERT_TRUE(Playing(1) && KeyboardIsOpen());

@@ -106,16 +106,16 @@ void MidiIn::Pass(juce::MidiMessage message) {
 }
 
 void MidiIn::Say(juce::MidiMessage message) {
-  if (message.isNoteOnOrOff())
-    sounding_[static_cast<size_t>(message.getNoteNumber())] = message.isNoteOn();
   message.setChannel(1);
   send_(message.withTimeStamp(juce::Time::getMillisecondCounterHiRes() * 0.001));
 }
 
 void MidiIn::SendTo(Send send) {
-  const std::scoped_lock lock(send_lock_);
+  const std::scoped_lock lock(controls_lock_, send_lock_);
+  controls_ = {};
   for (int note = 0; note < 128; ++note)
-    if (sounding_[static_cast<size_t>(note)]) Say(juce::MidiMessage::noteOff(1, note));
+    if (std::exchange(holding_[static_cast<size_t>(note)], {}).any())
+      Say(juce::MidiMessage::noteOff(1, note));
   // Each on its own, as a plug-in may not know the message for all of them.
   Say(juce::MidiMessage::controllerEvent(1, 64, 0));
   Say(juce::MidiMessage::controllerEvent(1, 1, 0));
@@ -123,14 +123,18 @@ void MidiIn::SendTo(Send send) {
   send_ = std::move(send);
 }
 
-void MidiIn::handleNoteOn(juce::MidiKeyboardState*, int, int note, float velocity) {
-  Pass(juce::MidiMessage::noteOn(1, note, velocity));
+void MidiIn::handleNoteOn(juce::MidiKeyboardState*, int channel, int note, float velocity) {
+  const std::scoped_lock lock(send_lock_);
+  holding_[static_cast<size_t>(note)].set(static_cast<size_t>(channel));
+  Say(juce::MidiMessage::noteOn(1, note, velocity));
 }
 
-// It has gone from the channel that let go of it by now.
-void MidiIn::handleNoteOff(juce::MidiKeyboardState*, int, int note, float velocity) {
-  if (!keyboard_.isNoteOnForChannels(0xffff, note))
-    Pass(juce::MidiMessage::noteOff(1, note, velocity));
+void MidiIn::handleNoteOff(juce::MidiKeyboardState*, int channel, int note, float velocity) {
+  const std::scoped_lock lock(send_lock_);
+  auto& holding = holding_[static_cast<size_t>(note)];
+  if (!holding.test(static_cast<size_t>(channel))) return;  // Pressed for the last instrument.
+  holding.reset(static_cast<size_t>(channel));
+  if (holding.none()) Say(juce::MidiMessage::noteOff(1, note, velocity));
 }
 
 }  // namespace engine
