@@ -62,6 +62,11 @@ _PARTS = {
         "smoothing",
     ],
     "poles": [],
+    "reverb": [
+        "level",
+        "poles",
+        "smoothing",
+    ],
     "smoothing": [],
     "song": [],
     "spectrum": [],
@@ -320,6 +325,19 @@ cc_test(
     srcs = ["limiter_test.cc"],
     deps = [
         ":limiter",
+        "//domains/media/libs/audio/testing:signal",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "reverb_test",
+    size = "medium",
+    srcs = ["reverb_test.cc"],
+    shard_count = 4,
+    deps = [
+        ":poles",
+        ":reverb",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],

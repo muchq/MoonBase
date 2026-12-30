@@ -69,6 +69,11 @@ A compressor with a sidechain, in the same formats. It sets a moon on its curve,
 An echo that follows the song's tempo, in the same formats. Each repeat is a chalk square, and a
 stone hops between them.
 
+## [Belfry](apps/belfry/README.md)
+
+A reverb, in the same formats. Its tail is a flock of bats that leaves the bell for the moon, and
+some of them take it up an octave at a time.
+
 ## [Toasty](apps/toasty/README.md)
 
 A saturator and distortion, in the same formats. The harder it is driven, the browner its toast.
