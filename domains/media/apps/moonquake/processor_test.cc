@@ -2,10 +2,13 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
+#include "domains/media/apps/moonquake/chances.h"
 #include "domains/media/apps/moonquake/factory_sounds.h"
 #include "domains/media/apps/moonquake/kick.h"
 #include "domains/media/apps/moonquake/parameters.h"
@@ -76,12 +79,70 @@ TEST_F(KickPluginTest, ParameterIdsAndChoicesAreStable) {
   EXPECT_EQ(ids.joinIntoString(" "),
             "tune drop drop_time drop_curve tail key_track harmonics_type harmonics attack hold "
             "decay decay_curve click_type click click_tone click_decay drive_type drive velocity "
-            "level");
+            "level dip_time dip_start dip_level dip_rise");
   EXPECT_EQ(choices.joinIntoString("\n"),
             "key_track: Off|On\n"
             "harmonics_type: Triangle|Square|Saw\n"
             "click_type: Tick|Noise\n"
             "drive_type: Soft|Hard|Fold");
+}
+
+constexpr std::array kAdded{id::kDipTime, id::kDipStart, id::kDipLevel, id::kDipRise};
+
+TEST_F(KickPluginTest, LaterParametersHaveLaterVersions) {
+  for (auto* parameter : plugin->getParameters()) {
+    const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
+    const bool added = std::ranges::any_of(kAdded, [&](const char* each) { return id == each; });
+    EXPECT_EQ(parameter->getVersionHint(), added ? 2 : 1) << id;
+  }
+}
+
+TEST_F(KickPluginTest, AnOlderSessionOpensAsItSounded) {
+  ASSERT_EQ(Parameter(id::kDipTime).getDefaultValue(), 0.0f);  // As it was before there was one.
+  const auto before = Hear(kRate, At(0, Note(36)));
+  juce::MemoryBlock saved;
+  plugin->getStateInformation(saved);
+  const auto xml =
+      juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+  for (const char* id : kAdded) {
+    auto* const later = xml->getChildByAttribute("id", id);
+    ASSERT_NE(later, nullptr) << id;
+    xml->removeChildElement(later, true);
+    Parameter(id).setValueNotifyingHost(0.4f);
+  }
+  EXPECT_NE(Hear(kRate, At(0, Note(36))), before);
+  juce::AudioProcessor::copyXmlToBinary(*xml, saved);
+  plugin->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+  plugin->reset();
+  EXPECT_EQ(Hear(kRate, At(0, Note(36))), before);
+}
+
+TEST_F(KickPluginTest, ADipTooQuickToHearIsNone) {
+  const auto time = [&](float seconds) {
+    Set(id::kDipTime, seconds);
+    return Parameter(id::kDipTime).convertFrom0to1(Parameter(id::kDipTime).getValue());
+  };
+  EXPECT_EQ(time(1e-7f), 0.0f);
+  EXPECT_EQ(time(0.9f * kShortestDip), 0.0f);
+  EXPECT_NEAR(time(1.1f * kShortestDip), 1.1f * kShortestDip, 1e-5f);
+  EXPECT_NEAR(time(0.5f), 0.5f, 1e-5f);
+}
+
+// Or a kick a little like this one would lose its front.
+TEST_F(KickPluginTest, OnlyDiceThatGoFarMakeADip) {
+  juce::AudioProcessorGraph host;
+  const juce::AudioProcessorValueTreeState state(host, nullptr, "Moonquake", CreateParameters());
+  const auto at = static_cast<size_t>(state.getParameter(id::kDipTime)->getParameterIndex());
+  const auto dips = [&](float amount) {
+    int count = 0;
+    for (std::uint32_t seed = 0; seed < 300; ++seed)
+      count += audio::Roll(state, NewSounds(), amount, seed)[at] > 0.0f;
+    return count;
+  };
+  EXPECT_EQ(dips(0.1f), 0);
+  EXPECT_EQ(dips(0.5f), 0);
+  EXPECT_GT(dips(1.0f), 30);
+  EXPECT_LT(dips(1.0f), 150);
 }
 
 TEST_F(KickPluginTest, PitchWheelBendsTwoSemitones) {
@@ -188,7 +249,7 @@ TEST_F(KickPluginTest, EveryBuiltInSoundIsLoudAndOver) {
     Hear(2 * kRate);
     EXPECT_EQ(std::ranges::count(Hear(512), 0.0f), 512) << preset.name;
   }
-  EXPECT_EQ(heard.size(), 11u);
+  EXPECT_EQ(heard.size(), 12u);
 }
 
 }  // namespace

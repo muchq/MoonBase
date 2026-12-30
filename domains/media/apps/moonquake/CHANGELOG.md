@@ -1,5 +1,12 @@
 # Moonquake
 
+## 1.2.0
+
+- Dip: the kick starts with a click, goes quiet, then comes back louder. Turn up Dip Time, or drag
+  the blue corner at the front of the picture.
+- A new built-in sound that uses it, Undertow.
+- The cards under the picture have moved to make room.
+
 ## 1.1.0
 
 - An app for Mac and Linux, to play without a DAW.

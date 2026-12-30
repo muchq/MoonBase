@@ -1,0 +1,126 @@
+#!/bin/bash
+# Tests scripts/run-pluginval against a stand-in that crashes where pluginval and plug-ins
+# do. Needs g++ and gdb.
+set -uo pipefail
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+mkdir "$WORK/Toasty.vst3"
+cat > "$WORK/plugin.cpp" <<'CPP'
+extern "C" void Crash() { *static_cast<volatile int*>(nullptr) = 1; }
+CPP
+cat > "$WORK/pluginval.cpp" <<'CPP'
+#include <signal.h>
+#include <unistd.h>
+
+#include <cstdlib>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <string>
+
+extern "C" void Crash();
+
+// Looks a handler up, by the name that this has in pluginval 1.0.4.
+int Find(const int* map, int fd) asm(
+    "_ZNSt8__detail9_Map_baseIiSt4pairIKiSt6vectorIPN9Steinberg5Linux13IEventHandlerESaIS7_EEESaISA_ENS_10_Select1stESt8equal_toIiESt4hashIiENS_18_Mod_range_hashingENS_20_Default_ranged_hashENS_20_Prime_rehash_policyENS_17_Hashtable_traitsILb0ELb0ELb1EEELb1EEixERS2_");
+int Find(const int* map, int fd) { return fd % *const_cast<const volatile int*>(map); }
+
+namespace juce {
+void CrashElsewhere() { *static_cast<volatile int*>(nullptr) = 1; }
+struct RunLoop {
+  struct Impl {
+    std::function<void(int)> registerEventHandler(const int* map, void (*handler)() = nullptr) {
+      return [=](int fd) {
+        if (handler) handler();
+        Find(map, fd);
+      };
+    }
+  };
+};
+}  // namespace juce
+
+// Does what the word for this run in $RUNS says, and the last one's from then on.
+int main(int argc, char** argv) {
+  std::ofstream(std::getenv("COUNT"), std::ios::app) << "run\n";
+  std::ifstream count(std::getenv("COUNT")), runs(std::getenv("RUNS"));
+  std::string line, word, next, args;
+  while (std::getline(count, line))
+    if (runs >> next) word = next;
+  for (int i = 1; i < argc; ++i) args += std::string(argv[i]) + "|";
+  if (args != "--strictness-level|5|--validate|" + std::string(std::getenv("BUNDLE")) + "|") return 1;
+  const int zero = 0;
+  juce::RunLoop::Impl loop;
+  std::cout << "Validating: " << word << std::endl;
+  if (word == "refuses") return 1;
+  if (word == "hangs") sleep(60);
+  if (word == "aborts") std::abort();
+  if (word == "elsewhere") juce::CrashElsewhere();
+  if (word == "plugin") Crash();
+  if (word == "plugin-event") loop.registerEventHandler(&zero, Crash)(3);
+  // As with a handler of a plug-in's that is no more.
+  if (word == "event") loop.registerEventHandler(&zero, juce::CrashElsewhere)(3);
+  if (word == "handler") loop.registerEventHandler(&zero, reinterpret_cast<void (*)()>(8))(3);
+  if (word == "find") Find(&zero, 3);
+  if (word == "event-find") loop.registerEventHandler(&zero, [] { Find(nullptr, 3); })(3);
+  if (word == "own") loop.registerEventHandler(nullptr)(3);
+  if (word == "own-divides") loop.registerEventHandler(&zero)(3);
+  if (word == "pipe") {
+    signal(SIGPIPE, SIG_IGN);
+    raise(SIGPIPE);
+  }
+  if (word == "unfinished") std::cout << "closing";
+}
+CPP
+g++ -shared -fPIC -o "$WORK/Toasty.vst3/Toasty.so" "$WORK/plugin.cpp" &&
+  g++ -o "$WORK/pluginval" "$WORK/pluginval.cpp" "$WORK/Toasty.vst3/Toasty.so" \
+    -Wl,-rpath,"$WORK/Toasty.vst3" || exit 1
+
+export COUNT=$WORK/count RUNS=$WORK/runs BUNDLE=$WORK/Toasty.vst3
+FAILURES=0
+expect() { # DESCRIPTION STATUS TIMES OUTPUT WORD...
+  local desc=$1 status=$2 times=$3 output=$4 got out
+  shift 4
+  : > "$COUNT"
+  echo "$@" > "$RUNS"
+  out=$(timeout "${LIMIT:-60}" "$REPO/scripts/run-pluginval" "$WORK/pluginval" "$BUNDLE" 2>&1)
+  got="$? after $(wc -l < "$COUNT") runs"
+  if [ "$got" = "$status after $times runs" ] && [[ "$out" = *"$output"* ]]; then
+    echo "  ok    $desc"
+  else
+    echo "  FAIL  $desc: $got, not $status after $times"
+    echo "$out" | tail -20
+    FAILURES=$((FAILURES + 1))
+  fi
+}
+
+expect "a plug-in that passes is tried once" 0 1 "" passes
+expect "an ignored signal is no crash" 0 1 "" pipe
+expect "nor is a last line without an end" 0 1 "" unfinished
+expect "one that is refused is refused, with pluginval's log" 1 1 "Validating: refuses" refuses
+expect "a crash of pluginval's own is tried again" 0 3 "trying again" own own passes
+expect "whatever it finds in the memory" 0 2 "trying again" own-divides passes
+expect "a refusal after one still counts" 1 2 "Validating: refuses" own refuses
+expect "it gives up in the end" 1 5 "registerEventHandler" own
+LIMIT=5 expect "a plug-in that hangs is refused, with the log so far" 124 1 "Validating: hangs" hangs
+expect "a crash in the plug-in is refused" 1 1 "Toasty.so" plugin passes
+expect "so is one in the plug-in's handling of an event" 1 1 "Toasty.so" plugin-event passes
+expect "so is one in what an event calls" 1 1 "CrashElsewhere" event passes
+expect "or that calls what is no more" 1 1 "registerEventHandler" handler passes
+expect "so is a lookup for anything else" 1 1 "_Map_base" find passes
+expect "or for something else during an event" 1 1 "_Map_base" event-find passes
+expect "so is any other crash" 1 1 "CrashElsewhere" elsewhere passes
+expect "and an abort" 1 1 "SIGABRT" aborts passes
+
+chmod -x "$WORK/pluginval"
+expect "one that can't run passes nothing" 1 0 "" passes
+# As gdb 12 does.
+mkdir "$WORK/bin"
+printf '#!/bin/sh\necho "ptrace: Operation not permitted."\n' > "$WORK/bin/gdb"
+chmod +x "$WORK/bin/gdb"
+PATH=$WORK/bin:$PATH expect "nor does a gdb that can't run it" 1 0 "not permitted" passes
+
+[ "$FAILURES" = 0 ] || { echo "$FAILURES failure(s)"; exit 1; }
+echo "all passed"

@@ -22,13 +22,22 @@ float Strength(const Patch& patch, const Hit& hit) {
   return 1.0f - patch.velocity * (1.0f - hit.velocity);
 }
 
+// What the dip leaves of the body, from the end of the attack.
+float Dipped(const Patch& patch, float seconds) {
+  if (seconds >= DipLength(patch)) return 1.0f;
+  const bool falling = seconds < patch.dip_s;
+  const float away =  // From the bottom, where it is level.
+      falling ? 1.0f - seconds / patch.dip_s : (seconds - patch.dip_s) / patch.rise_s;
+  return std::lerp(patch.dip, falling ? patch.start : 1.0f, away * away);
+}
+
 // How far the body swings before the drive.
 float Swing(const Patch& patch, const Hit& hit, float seconds) {
   const float strength = Strength(patch, hit);
   const float risen = seconds < patch.attack_s ? seconds / patch.attack_s : 1.0f;
   const float fallen = (seconds - DecayStart(patch)) / patch.decay_s;
   const float left = fallen <= 0.0f ? 1.0f : Fall(fallen, patch.decay_curve);
-  return strength * risen * left;
+  return strength * risen * Dipped(patch, std::max(seconds - patch.attack_s, 0.0f)) * left;
 }
 
 // How much of its `n`th harmonic a wave has, against the first.
@@ -94,7 +103,11 @@ float Loudness(const Patch& patch, const Hit& hit, float seconds) {
   return Driven(patch, swing);
 }
 
-float DecayStart(const Patch& patch) { return patch.attack_s + patch.hold_s; }
+float DipLength(const Patch& patch) {
+  return patch.dip_s > 0.0f ? patch.dip_s + patch.rise_s : 0.0f;
+}
+
+float DecayStart(const Patch& patch) { return patch.attack_s + DipLength(patch) + patch.hold_s; }
 
 float BodyLength(const Patch& patch) { return DecayStart(patch) + patch.decay_s; }
 

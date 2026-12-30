@@ -126,7 +126,7 @@ of its format in About.
   [`ProcessorTest.ParameterIdsAreStable`](../../../apps/moono/processor_test.cc).
 - **A parameter added later has a later version**, or an Audio Unit renumbers the rest:
   [`ProcessorTest.LaterParametersHaveLaterVersions`](../../../apps/moono/processor_test.cc).
-  Moonquake, Trucks and Magpie have added none yet, so the first to do so brings the test.
+  Trucks and Magpie have added none yet, so the first to do so brings the test.
 - **Choices are only added at the end**, as projects store their place in the list. A longer
   list still shifts a VST3's automation of it, which is a fraction of the list.
 - **Every parameter has a control**:

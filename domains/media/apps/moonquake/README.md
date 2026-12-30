@@ -4,9 +4,10 @@ A synth that makes one kick drum at a time, and draws it as you shape it.
 
 ![The editor as it opens](docs/initial.png)
 ![A saw mixed in, folded over by the drive, with a tail that slides on down, a fifth of a second into a hit](docs/folded.png)
+![A dip after the click, before the boom](docs/dipped.png)
 ![About: click it to kick](docs/about.png)
 
-**On a Mac:** [download Moonquake 1.1.0](https://github.com/muchq/MoonBase/releases/tag/moonquake-v1.1.0)
+**On a Mac:** [download Moonquake 1.2.0](https://github.com/muchq/MoonBase/releases/tag/moonquake-v1.2.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
@@ -38,8 +39,8 @@ and the dice do. Moonquake's are in a folder of the same kind, named `Moonquake`
 
 Moonquake is an app of its own too, on the same release, with the same presets.
 
-- **On a Mac:** unzip `Moonquake-1.1.0-app.zip`, move Moonquake to your Applications folder and open it.
-- **On Linux:** unpack `Moonquake-1.1.0-app-linux-x86_64.tar.gz` and run `Moonquake`. It needs ALSA as well,
+- **On a Mac:** unzip `Moonquake-1.2.0-app.zip`, move Moonquake to your Applications folder and open it.
+- **On Linux:** unpack `Moonquake-1.2.0-app-linux-x86_64.tar.gz` and run `Moonquake`. It needs ALSA as well,
   which desktops already have.
 
 [Moono's README](../moono/README.md#without-a-daw) says how to play it.
@@ -59,6 +60,9 @@ A sine that falls to its pitch, with a click on the front, into a drive.
   small speaker has something to play.
 - **Loudness** rises over **Attack**, if there is any, stays up for **Hold**, then falls to
   nothing over **Decay**.
+- **Dip** makes the kick go quiet after the click, then come back. With any **Dip Time**, it begins at
+  **Start**, takes that long to fall to **Dip Level**, then rises to full over **Rise**. Hold begins
+  there, so the kick is that much longer. The click doesn't dip.
 - **Click** is a tick, which is a short tone, or noise. **Tone** is its pitch, or where the
   noise is centred. It is the same noise in every hit.
 - **Drive** pushes the kick by up to 24 dB. Soft and hard round it off and cut it off at the
@@ -85,6 +89,8 @@ key that plays at Tune.
   if there is one. One that would cover another is left out.
 - ✓ **Drag a corner** to shape the kick, or double-click it to put it back. It stops at the edge
   of the paper.
+- ✓ **Without a dip, the blue corner at the front makes one:** drag it right and down. Two more then set
+  Start and Rise. With no Hold either, that corner sets Hold, so turn up Dip Time instead.
 - ✓ **The paper is as long as the kick needs,** in steps, and keeps still while you drag.
 - ✓ **A line crosses it** as the kick sounds.
 - ✓ **Its mark is a cracked moon.**

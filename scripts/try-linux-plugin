@@ -95,7 +95,7 @@ fi
 FILE=$(basename "$1")
 VERSION=${FILE#*-}
 VERSION=${VERSION%%-*}
-cp "$REPO/domains/media/apps/installer_linux/muchq-plugins" "$WORK/"
+cp "$REPO/domains/media/apps/installer_linux/muchq-plugins" "$REPO/scripts/run-pluginval" "$WORK/"
 (cd "$WORK" && sha256sum "$FILE" > "$FILE.sha256")
 # GitHub's list, with only the file being tried.
 jq -n --arg tag "${NAME,,}-v$VERSION" --arg file "$FILE" '[{tag_name: $tag, prerelease: false, html_url: $tag,
@@ -141,13 +141,14 @@ library=$bundle/Contents/x86_64-linux/$NAME.so
 needs_only "$library" "libfontconfig.so.1 libfreetype.so.6"
 
 # The first two are the plug-in's, and the rest the hosts'.
-install libfontconfig1 libfreetype6 libasound2 libatomic1 python3-pip xauth xvfb
+install gdb libfontconfig1 libfreetype6 libasound2 libatomic1 python3-pip xauth xvfb
 pip3 install -q pedalboard==0.9.26
 timeout 60 python3 /work/play.py "$bundle" || stop "makes no sound, or too much"
-timeout 300 xvfb-run -a -s "$SCREEN" /work/pluginval --strictness-level 5 --validate "$bundle" > /tmp/log 2>&1 || {
+timeout 300 xvfb-run -a -s "$SCREEN" /work/run-pluginval /work/pluginval "$bundle" > /tmp/log 2>&1 || {
   cat /tmp/log
   stop "was refused by pluginval"
 }
+grep "trying again" /tmp/log || true
 echo "$NAME opens its window"
 INSIDE
 
