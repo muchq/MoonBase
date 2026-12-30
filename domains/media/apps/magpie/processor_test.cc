@@ -99,6 +99,14 @@ TEST_F(ProcessorTest, AnEchoInSyncKeepsToTheSong) {
   }
 }
 
+// Projects store the place in the list.
+TEST_F(ProcessorTest, SyncKeepsItsOrder) {
+  const auto& sync = dynamic_cast<juce::AudioParameterChoice&>(Parameter("echo_sync"));
+  EXPECT_EQ(sync.choices.joinIntoString(", ").toStdString(),
+            "Off, 1 bar, 1/2 dotted, 1/2, 1/2 triplet, 1/4 dotted, 1/4, 1/4 triplet, 1/8 dotted, "
+            "1/8, 1/8 triplet, 1/16 dotted, 1/16, 1/16 triplet, 1/32 dotted, 1/32, 1/32 triplet");
+}
+
 TEST_F(ProcessorTest, WithSyncTheTailHasRoomForAnyTempo) {
   Parameter("echo").setValueNotifyingHost(1.0f);
   const double free = plugin->getTailLengthSeconds();

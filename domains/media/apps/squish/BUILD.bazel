@@ -17,7 +17,7 @@ effect_plugin(
         "scene.h",
     ],
     plugin_code = "Sqsh",
-    version = "1.0.0",
+    version = "1.1.0",
     deps = [
         "//domains/media/libs/audio/dsp:compressor",
         "//domains/media/libs/audio/dsp:most",

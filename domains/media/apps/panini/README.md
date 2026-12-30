@@ -7,7 +7,7 @@ A four-band equalizer. Each band is a point on the curve to drag, or a row of kn
 ![Bands with a range: the lines show how far each can go](docs/dynamic.png)
 ![About: click the mark to press it flat](docs/about.png)
 
-**On a Mac:** [download Panini 1.1.0](https://github.com/muchq/MoonBase/releases/tag/panini-v1.1.0)
+**On a Mac:** [download Panini 1.1.1](https://github.com/muchq/MoonBase/releases/tag/panini-v1.1.1)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 

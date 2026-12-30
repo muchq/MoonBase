@@ -7,7 +7,7 @@ lands and as big as it is loud, and a stone hops from one to the next.
 ![Ping-pong, from side to side](docs/ping_pong.png)
 ![About: click it for a ring, and its echoes](docs/about.png)
 
-**On a Mac:** [download Hopscotch 1.0.0](https://github.com/muchq/MoonBase/releases/tag/hopscotch-v1.0.0)
+**On a Mac:** [download Hopscotch 1.0.1](https://github.com/muchq/MoonBase/releases/tag/hopscotch-v1.0.1)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 

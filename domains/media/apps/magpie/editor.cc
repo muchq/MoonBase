@@ -92,8 +92,8 @@ class Editor final : private HoldsArt, public audio::Editor, public juce::FileDr
                                                 [this] { Eject(); }));
     sample->AddKeys(std::move(keys));
 
-    std::vector<audio::Sketch> lengths;
-    for (const auto& length : audio::kNoteLengths) lengths.push_back(Words(length.label));
+    std::vector<audio::Sketch> lengths{Words("Off")};
+    for (const auto& length : audio::kEchoLengths) lengths.push_back(Words(length.label));
     // The sound's path, and what moves it on the way.
     AddRow(Across(2, std::move(sample)),
            Titled("Filter",

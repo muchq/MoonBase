@@ -148,6 +148,16 @@ TEST_F(PresetsTest, AProjectRemembersItsOpenRowAndAPresetDoesNot) {
   EXPECT_TRUE(other->presets.fx_open());
 }
 
+TEST_F(PresetsTest, ARowClosedAfterReopeningStaysClosed) {
+  presets().SetFxOpen(true);
+  const auto reopened = Open();
+  ASSERT_TRUE(reopened->presets.Restore(*presets().Session()));
+  reopened->presets.SetFxOpen(false);
+  const auto again = Open();
+  ASSERT_TRUE(again->presets.Restore(*reopened->presets.Session()));
+  EXPECT_FALSE(again->presets.fx_open());
+}
+
 TEST_F(PresetsTest, AProjectFromBeforePresetsHasNone) {
   EXPECT_TRUE(presets().Restore(*plugin->state.copyState().createXml()));
   EXPECT_EQ(presets().current(), Preset{});

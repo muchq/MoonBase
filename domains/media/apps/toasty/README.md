@@ -7,7 +7,7 @@ browner its toast.
 ![Folding a loud sound back on itself](docs/folded.png)
 ![About: click the toaster to pop it](docs/about.png)
 
-**On a Mac:** [download Toasty 1.0.0](https://github.com/muchq/MoonBase/releases/tag/toasty-v1.0.0)
+**On a Mac:** [download Toasty 1.0.1](https://github.com/muchq/MoonBase/releases/tag/toasty-v1.0.1)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 

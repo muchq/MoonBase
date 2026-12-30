@@ -1,6 +1,6 @@
 # Moono
 
-## Unreleased
+## 1.2.0
 
 - An FX row at the bottom of the window, with a delay and a reverb. Click its bar to open it. Both
   start off, so your sounds are as they were. The new Dub Chime and Far Side use them.

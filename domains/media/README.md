@@ -53,7 +53,7 @@ A percussion synth of noise and metal, for cymbals, claps, booms and rattles.
 ## [Magpie](apps/magpie/README.md)
 
 A sampler, to play your own recordings across the keyboard, with a filter, a drive, an echo and a
-reverb. It isn't released yet.
+reverb.
 
 ## [Quokka](apps/quokka/README.md)
 

@@ -7,7 +7,7 @@ each other, a filter and distortion after them, and eight notes at once.
 ![The FX row, open](docs/fx.png)
 ![About: click it for other ratios](docs/about.png)
 
-**On a Mac:** [download Billionaire 1.1.0](https://github.com/muchq/MoonBase/releases/tag/billionaire-v1.1.0)
+**On a Mac:** [download Billionaire 1.2.0](https://github.com/muchq/MoonBase/releases/tag/billionaire-v1.2.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
@@ -39,8 +39,8 @@ and the dice do. Billionaire's are in a folder of the same kind, named `Billiona
 
 Billionaire is an app of its own too, on the same release, with the same presets.
 
-- **On a Mac:** unzip `Billionaire-1.1.0-app.zip`, move Billionaire to your Applications folder and open it.
-- **On Linux:** unpack `Billionaire-1.1.0-app-linux-x86_64.tar.gz` and run `Billionaire`. It needs ALSA as well,
+- **On a Mac:** unzip `Billionaire-1.2.0-app.zip`, move Billionaire to your Applications folder and open it.
+- **On Linux:** unpack `Billionaire-1.2.0-app-linux-x86_64.tar.gz` and run `Billionaire`. It needs ALSA as well,
   which desktops already have.
 
 [Moono's README](../moono/README.md#without-a-daw) says how to play it.

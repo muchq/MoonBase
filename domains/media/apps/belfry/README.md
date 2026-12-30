@@ -8,7 +8,7 @@ an octave at a time.
 ![Most of the bats take off](docs/bats.png)
 ![About: click it to ring the bell](docs/about.png)
 
-**On a Mac:** [download Belfry 1.0.0](https://github.com/muchq/MoonBase/releases/tag/belfry-v1.0.0)
+**On a Mac:** [download Belfry 1.0.1](https://github.com/muchq/MoonBase/releases/tag/belfry-v1.0.1)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 

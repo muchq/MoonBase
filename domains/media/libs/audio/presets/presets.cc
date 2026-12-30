@@ -318,8 +318,7 @@ std::vector<float> Presets::Values() const {
 bool Presets::Replace(juce::XmlElement sound) {
   if (!sound.hasTagName(type_)) return false;
   // Kept here alone, or a sound without one would still have the last.
-  sound.removeAttribute(kAttachedKey);
-  sound.removeAttribute(kAttachedDataKey);
+  for (const char* key : {kAttachedKey, kAttachedDataKey, kFxOpenKey}) sound.removeAttribute(key);
   // One NaN would stick in a filter for good. Without a value, a parameter
   // loads its default.
   for (auto* parameter : sound.getChildIterator())

@@ -36,7 +36,7 @@ const std::vector<audio::FactorySound>& FactorySounds() {
        {{id::kDecay, 0.4f},
         {id::kSustain, 0.0f},
         {id::kEcho, 0.6f},
-        {id::kEchoSync, 10},  // 1/8 dotted.
+        {id::kEchoSync, 8},  // 1/8 dotted.
         {id::kEchoFeedback, 0.45f},
         {id::kReverb, 0.15f}}},
       {"Down the Phone",
