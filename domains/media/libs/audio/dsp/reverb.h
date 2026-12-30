@@ -35,19 +35,23 @@ class History {
 
   // Only this allocates.
   void Prepare(int longest);
-  void Clear() { std::ranges::fill(past_, Frame{}); }
+  // At once, however long it is.
+  void Clear() { filled_ = 0; }
   void Add(const Frame& frame) {
     past_[next_] = frame;
     next_ = (next_ + 1) & (past_.size() - 1);
+    filled_ = std::min(filled_ + 1, static_cast<int>(past_.size()));
   }
   // What a line was given that many frames ago, the last being 1.
   float At(size_t line, int ago) const {
+    if (ago > filled_) return 0.0f;
     return past_[(next_ - static_cast<size_t>(ago)) & (past_.size() - 1)][line];
   }
 
  private:
   std::vector<Frame> past_;  // A power of two long.
   size_t next_ = 0;
+  int filled_ = 0;  // Frames since it was cleared.
 };
 
 // How far back each of a number of lines is heard, in samples. A new distance slides there, in
