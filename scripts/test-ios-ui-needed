@@ -347,7 +347,9 @@ for job in changes "$test_job"; do
     { echo "FAIL: $workflow has no $job job" >&2; exit 1; }
 done
 awk -v job="  $test_job:" '$0 == job {j=1; next} j && /^  [A-Za-z0-9_-]+:$/ {exit} j' \
-  "$REPO/.github/workflows/$workflow" | grep -q "if: needs.changes.outputs.needed == 'true'" ||
+  "$REPO/.github/workflows/$workflow" > "$WORK/test-job"
+# From a file: grep -q ends a pipe early, and pipefail reads that as no match.
+grep -q "if: needs.changes.outputs.needed == 'true'" "$WORK/test-job" ||
   { echo "FAIL: $test_job does not wait for the filter" >&2; exit 1; }
 awk -v job="  $gate_job:" '$0 == job {j=1; next} j && /^  [A-Za-z0-9_-]+:$/ {exit} j' \
   "$REPO/.github/workflows/$workflow" > "$WORK/gate-job"
