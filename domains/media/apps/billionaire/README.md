@@ -110,7 +110,7 @@ Foundry.
 
 Drag LFO 1 or LFO 2 onto a knob. They reach every ratio, fine and level, feedback, tune,
 cutoff, resonance, both drives, tone, the level and the spread, but not the envelopes, glide,
-velocity or key track.
+velocity, key track or FX.
 
 Their shapes are [Moono's](../moono/README.md#sound), five of them random. With Sync on and
 Run on Free, the same place in a song always gets the same levels, so a bounce matches what
