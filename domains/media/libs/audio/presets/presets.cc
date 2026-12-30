@@ -12,6 +12,7 @@ namespace {
 constexpr char kNameKey[] = "preset";
 constexpr char kFactoryKey[] = "preset_factory";
 constexpr char kChangedKey[] = "preset_changed";
+constexpr char kFxOpenKey[] = "fx_open";
 
 juce::String Safe(const juce::String& name) {
   // A leading dot would hide the file.
@@ -225,6 +226,7 @@ std::unique_ptr<juce::XmlElement> Presets::Session() {
   xml->setAttribute(kNameKey, preset.name);
   xml->setAttribute(kFactoryKey, preset.factory ? 1 : 0);
   xml->setAttribute(kChangedKey, Changed() ? 1 : 0);
+  xml->setAttribute(kFxOpenKey, fx_open_ ? 1 : 0);
   return xml;
 }
 
@@ -235,8 +237,14 @@ bool Presets::Restore(const juce::XmlElement& session) {
   // Only a name in the folder, since saving writes to it.
   if (FileOf(preset.name).getParentDirectory() != folder_) preset = {};
   SetCurrent(preset, session.getBoolAttribute(kChangedKey) ? std::vector<float>{} : Values());
+  fx_open_ = session.getBoolAttribute(kFxOpenKey);
   before_.clear();
   return true;
+}
+
+void Presets::SetFxOpen(bool open) {
+  fx_open_ = open;
+  TellHost();
 }
 
 std::vector<float> Presets::Values() const {

@@ -22,7 +22,8 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
   which one a project came from. Also new sounds at random, from what each synth says
   chance may do. Uses JUCE.
 - **`plugin`**: `Instrument` and `Effect`, the sides of a synth and an effect that face
-  the host, and parameters that read well, including one for every route. Uses JUCE.
+  the host, and parameters that read well, including one for every route. `Fx` is a delay and a reverb for
+  the end of a synth. Uses JUCE.
 - **`ui`**: the editor. Knobs with their route marks and a reading to type into, pickers,
   dropdowns, cards, source handles to drag, a picture with handles of its own, a tag for gain
   reduction, the preset bar, the plug-in's name and mark, and the look they share. The key

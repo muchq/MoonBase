@@ -42,6 +42,11 @@ class Window final : public juce::DocumentWindow {
                ? juce::Rectangle<int>(4000, 4000)
                : display->userBounds.getSmallestIntegerContainer().withTrimmedTop(kTitleBar);
   }
+  // One that opens a row may otherwise end up with its keys below the screen.
+  void childBoundsChanged(juce::Component* child) override {
+    DocumentWindow::childBoundsChanged(child);
+    if (isVisible()) setBounds(getBounds().constrainedWithin(Room()));
+  }
   void closeButtonPressed() override {
     juce::JUCEApplicationBase::getInstance()->systemRequestedQuit();
   }

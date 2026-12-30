@@ -167,5 +167,121 @@ TEST_F(PluginTest, AnySettingsStayFiniteAndBounded) {
   }
 }
 
+// For a synth with a delay and a reverb at the end of it.
+class FxTest : public PluginTest {
+ protected:
+  void SetUp() override {
+    for (auto* parameter : plugin->getParameters())
+      if (parameter->getName(32) == "Reverb Switch") return;
+    GTEST_SKIP() << "no effects";
+  }
+
+  void Set(const char* id, float value) {
+    auto& parameter = Parameter(id);
+    parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
+  }
+  float Peak(const juce::AudioBuffer<float>& audio) {
+    return audio.getMagnitude(0, audio.getNumSamples());
+  }
+  // With whatever a note leaves behind it before it.
+  float AfterANote(const juce::MidiMessage& end) {
+    plugin->reset();
+    Render(kRate / 2, At(0, Note()));
+    Render(kRate, At(0, end));
+    return Peak(Render(kRate));
+  }
+};
+
+TEST_F(FxTest, BothStartOffWithTheirSettingsReady) {
+  EXPECT_EQ(Parameter("delay").getValue(), 0.0f);
+  EXPECT_EQ(Parameter("reverb").getValue(), 0.0f);
+  EXPECT_EQ(AfterANote(juce::MidiMessage::noteOff(1, 60)), 0.0f);
+  for (const char* id : {"delay_mix", "reverb_mix"}) EXPECT_GT(Parameter(id).getValue(), 0.1f);
+}
+
+TEST_F(FxTest, EachRingsOnAfterTheNoteHoweverItIsLetGo) {
+  for (const char* effect : {"delay", "reverb"}) {
+    Set(effect, 1.0f);
+    for (const auto& end : {juce::MidiMessage::noteOff(1, 60), juce::MidiMessage::allNotesOff(1)})
+      EXPECT_GT(AfterANote(end), 0.001f) << effect;
+    Set(effect, 0.0f);
+  }
+}
+
+TEST_F(FxTest, AllSoundOffAndResetSilenceThem) {
+  for (const char* effect : {"delay", "reverb"}) Set(effect, 1.0f);
+  EXPECT_EQ(AfterANote(juce::MidiMessage::allSoundOff(1)), 0.0f);
+  Render(kRate / 2, At(0, Note()));
+  plugin->reset();
+  EXPECT_EQ(Peak(Render(kRate)), 0.0f);
+}
+
+TEST_F(FxTest, TheDelayIsAsLongAsItSays) {
+  const auto dry = Render(kRate, At(0, Note()));
+  PlayHead host;
+  plugin->setPlayHead(&host);
+  host.Play(150.0, 0.0);
+  Set("delay", 1.0f);
+  Set("delay_mix", 1.0f);
+  Set("delay_feedback", 0.0f);
+  Set("delay_time", 0.25f);
+  auto& sync = dynamic_cast<juce::AudioParameterChoice&>(Parameter("delay_sync"));
+  for (const auto& [note, late] : {std::pair{"Off", kRate / 4}, {"1/8", kRate / 5}}) {
+    sync = sync.choices.indexOf(note);
+    plugin->reset();
+    const auto echo = Render(kRate, At(0, Note()));
+    EXPECT_EQ(echo.getMagnitude(0, late), 0.0f) << note;
+    for (int i = late; i < kRate; ++i)
+      ASSERT_NEAR(echo.getSample(1, i), dry.getSample(1, i - late), 1e-6f) << note << " " << i;
+  }
+}
+
+TEST_F(FxTest, EveryKnobIsHeard) {
+  for (const char* effect : {"delay", "reverb"}) Set(effect, 1.0f);
+  Set("delay_sync", 0.0f);
+  const auto play = [&] {
+    plugin->reset();
+    return Render(kRate, At(0, Note()));
+  };
+  const auto before = play();
+  for (auto* parameter : plugin->getParameters()) {
+    const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
+    if (!id.startsWith("delay") && !id.startsWith("reverb")) continue;
+    const float was = parameter->getValue();
+    parameter->setValueNotifyingHost(was > 0.5f ? 0.1f : 0.9f);
+    auto after = play();
+    for (int c = 0; c < 2; ++c) after.addFrom(c, 0, before, c, 0, kRate, -1.0f);
+    EXPECT_GT(Peak(after), 0.005f) << id;
+    parameter->setValueNotifyingHost(was);
+  }
+}
+
+TEST_F(FxTest, TheTailCoversThem) {
+  const double alone = plugin->getTailLengthSeconds();
+  Set("delay_sync", 0.0f);
+  Set("delay_time", 0.4f);
+  for (const auto& [delay, reverb] : {std::pair{1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}}) {
+    Set("delay", delay);
+    Set("reverb", reverb);
+    plugin->reset();
+    const float loud = Peak(Render(kRate, At(0, Note())));
+    Render(kRate, At(0, juce::MidiMessage::noteOff(1, 60)));
+    const double tail = plugin->getTailLengthSeconds();
+    EXPECT_GT(tail, alone + 1.0);
+    EXPECT_LT(tail, 20.0);
+    Render(juce::roundToInt(tail * kRate) - kRate);
+    EXPECT_LT(Peak(Render(kRate)), 0.001f * loud) << delay << reverb;
+  }
+}
+
+TEST_F(FxTest, TheyPlayInMonoToo) {
+  juce::AudioProcessor::BusesLayout mono;
+  mono.outputBuses.add(juce::AudioChannelSet::mono());
+  ASSERT_TRUE(plugin->setBusesLayout(mono));
+  plugin->prepareToPlay(kRate, 512);
+  for (const char* effect : {"delay", "reverb"}) Set(effect, 1.0f);
+  EXPECT_GT(AfterANote(juce::MidiMessage::noteOff(1, 60)), 0.001f);
+}
+
 }  // namespace
 }  // namespace audio::testing

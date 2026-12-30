@@ -555,6 +555,63 @@ void Dropdown::SetUnused(const juce::String& why) {
 
 void Dropdown::resized() { key_->setBounds(Body()); }
 
+Fold::Fold(const juce::String& id, const juce::String& title, const Switches& switches)
+    : Button(title), title_(title), parts_(switches.size()) {
+  setComponentID(id);
+  setClickingTogglesState(true);
+  setWantsKeyboardFocus(false);  // The host's keys may be playing notes.
+  for (size_t i = 0; i < parts_.size(); ++i) {
+    auto& part = parts_[i];
+    part.name = switches[i].first;
+    part.attachment =
+        std::make_unique<juce::ParameterAttachment>(*switches[i].second, [this, &part](float on) {
+          part.on = on >= 0.5f;
+          Describe();
+        });
+    part.attachment->sendInitialUpdate();
+  }
+}
+
+// For a screen reader, which can't see the lights.
+void Fold::Describe() {
+  juce::StringArray states;
+  for (const auto& part : parts_) states.add(part.name + (part.on ? " on" : " off"));
+  setTitle(title_ + ": " + states.joinIntoString(", "));
+  repaint();
+}
+
+void Fold::paintButton(juce::Graphics& g, bool highlighted, bool) {
+  const look::Theme& theme = look::ThemeOf(*this);
+  auto row = getLocalBounds().reduced(2 * kPad, kPad);
+  juce::Path arrow;
+  arrow.addTriangle({-3.0f, -4.5f}, {4.0f, 0.0f}, {-3.0f, 4.5f});
+  if (getToggleState())
+    arrow.applyTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::halfPi));
+  g.setColour(highlighted ? theme.ink : theme.muted);
+  g.fillPath(arrow, juce::AffineTransform::translation(
+                        row.removeFromLeft(2 * kGrid).toFloat().getCentre()));
+  const auto write = [&](const juce::String& text, juce::Colour colour) {
+    const int width = juce::roundToInt(
+        std::ceil(juce::GlyphArrangement::getStringWidth(juce::Font(look::Type()), text)));
+    DrawText(g, theme, text, colour, row.removeFromLeft(width), juce::Justification::centredLeft);
+  };
+  row.removeFromLeft(kGrid / 2);
+  write(title_, highlighted ? theme.ink : theme.muted);
+  for (const auto& part : parts_) {
+    row.removeFromLeft(3 * kGrid);
+    const auto light =
+        row.removeFromLeft(kGrid).withSizeKeepingCentre(kGrid, kGrid).toFloat().reduced(0.75f);
+    g.setColour(part.on ? theme.blue : theme.muted);
+    if (part.on) {
+      g.fillEllipse(light);
+    } else {
+      g.drawEllipse(light, 1.5f);
+    }
+    row.removeFromLeft(kGrid / 2);
+    write(part.name, part.on ? theme.ink : theme.muted);
+  }
+}
+
 Section::Section(const juce::String& title, std::unique_ptr<SourceHandle> handle,
                  std::vector<std::unique_ptr<Control>> controls)
     : title_(title), handle_(std::move(handle)), controls_(std::move(controls)) {

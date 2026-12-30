@@ -129,6 +129,25 @@ TEST_F(PresetsTest, AProjectRemembersItsPreset) {
   EXPECT_FALSE(reopen());
 }
 
+// Which row of the editor is open is no part of the sound.
+TEST_F(PresetsTest, AProjectRemembersItsOpenRowAndAPresetDoesNot) {
+  EXPECT_FALSE(presets().fx_open());
+  presets().SetFxOpen(true);
+  EXPECT_FALSE(presets().Changed());
+  const auto other = Open();
+  EXPECT_TRUE(other->presets.Restore(*presets().Session()));
+  EXPECT_TRUE(other->presets.fx_open());
+  EXPECT_FALSE(other->presets.Changed());
+  ASSERT_EQ(presets().SaveAs("Mine"), Saved::kYes);
+  presets().SetFxOpen(false);
+  ASSERT_TRUE(presets().Load({"Plain", true}));
+  EXPECT_FALSE(presets().fx_open());
+  ASSERT_TRUE(presets().Load({"Mine"}));
+  EXPECT_FALSE(presets().fx_open());
+  ASSERT_TRUE(other->presets.Load({"Mine"}));
+  EXPECT_TRUE(other->presets.fx_open());
+}
+
 TEST_F(PresetsTest, AProjectFromBeforePresetsHasNone) {
   EXPECT_TRUE(presets().Restore(*plugin->state.copyState().createXml()));
   EXPECT_EQ(presets().current(), Preset{});

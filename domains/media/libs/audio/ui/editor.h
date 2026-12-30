@@ -106,6 +106,9 @@ class Editor : public juce::AudioProcessorEditor {
   void AddPages(std::vector<std::unique_ptr<Section>> pages);
   void ShowPage(size_t page);
 
+  // The delay and reverb of fx.h, last of all, in a row that folds away under a bar.
+  void AddFx();
+
   // As a source is dragged over the window, before it is offered to the knobs.
   virtual void DraggedOver(juce::Point<int>) {}
 
@@ -120,6 +123,10 @@ class Editor : public juce::AudioProcessorEditor {
   std::unique_ptr<SourceHandle> HandleFor(size_t source);
   using Row = std::vector<std::unique_ptr<Section>>;
   void Add(Row row);
+  void OpenFx(bool open);
+  bool Shut() const { return fold_ != nullptr && !fold_->getToggleState(); }
+  // For what is open.
+  int Height() const;
   // Below what is there, with its knobs in the next colour.
   void Show(Section& section);
   // The light from under what is lit, on the panel round it.
@@ -128,6 +135,7 @@ class Editor : public juce::AudioProcessorEditor {
   void ShowLicenses(std::function<void()> closed = [] {});
 
   juce::AudioProcessorValueTreeState& state_;
+  Presets& kept_;
   look::Backdrop& backdrop_;
   juce::Component* window_ = nullptr;
   const int window_height_;
@@ -155,6 +163,8 @@ class Editor : public juce::AudioProcessorEditor {
   size_t paged_ = 0;
   size_t titled_ = 0;  // Sections with knobs and no source.
   int bottom_;         // Below the last row.
+  // The bar over the last row, which it opens. Null without one.
+  std::unique_ptr<Fold> fold_;
 };
 
 // The routes in a table, as an editor shows them. `in_octaves` says which have

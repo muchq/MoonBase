@@ -9,6 +9,7 @@ checked in Ableton Live yet; its predecessor, Monosynth, passed. Built on JUCE 9
 ![The editor as it opens](docs/initial.png)
 ![A pulse over a square sub, with three copies in unison, a band-pass filter and a sample-and-hold LFO on pulse width, tune and cutoff](docs/routed.png)
 ![The filter type menu, open](docs/filter_type.png)
+![The FX row, open](docs/fx.png)
 ![About: click the moon to pluck its ring](docs/about.png)
 ![The app: the same editor over a piano](docs/app.png)
 
@@ -88,6 +89,19 @@ loudness. A second envelope is there for the filter or anything else.
   between separate ones too, from wherever the last one had got to.
 - The pitch wheel bends two semitones. The sustain pedal holds notes.
 
+### FX
+
+The **FX** row at the bottom has a delay and then a reverb, for the whole sound. Click its bar to
+open it. The bar shows which of them is on even when it is shut, and both start off.
+
+- **Delay** echoes in time with the song, a dotted eighth to begin with. Turn Sync off to set Time in
+  seconds. Ping-Pong sends each echo to the other side from the last.
+- **Reverb** goes from a 3 m closet to a 40 m cathedral. It is [Belfry](../belfry/README.md)'s, without
+  the bats.
+- Moono is one sound in the middle without them, and wide with them, as in Dub Chime and Far Side.
+- Each control is a host parameter, but no source can be dragged onto one.
+- A project remembers whether the row was open. A preset doesn't.
+
 ### Routing
 
 The LFO, the two envelopes, velocity and the mod wheel can each move Tune, Pulse Width, Cutoff,
@@ -164,7 +178,8 @@ of the built-in ones and yours.
 
 **The dice** make a new sound at random, and the amount beside them says how much of
 one. 100% changes everything but the level, tuning and how it plays. Up to 50% only the
-knobs move, that far toward the new sound. What velocity and the wheel do is left alone.
+knobs move, that far toward the new sound. What velocity and the wheel do is left
+alone, and so is FX.
 The arrow brings back the sound before.
 
 `factory_sounds.cc` has the built-in sounds, as differences from the defaults.

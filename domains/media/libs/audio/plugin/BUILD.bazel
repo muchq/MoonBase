@@ -6,6 +6,7 @@ cc_library(
     srcs = [
         "chances.cc",
         "effect.cc",
+        "fx.cc",
         "instrument.cc",
         "parameters.cc",
         "plugin.cc",
@@ -14,6 +15,7 @@ cc_library(
         "chances.h",
         "depths.h",
         "effect.h",
+        "fx.h",
         "instrument.h",
         "parameters.h",
         "plugin.h",
@@ -24,6 +26,7 @@ cc_library(
     visibility = ["//domains/media:__subpackages__"],
     deps = [
         "//domains/media/libs/audio/dsp:copies",
+        "//domains/media/libs/audio/dsp:effects",
         "//domains/media/libs/audio/dsp:filter",
         "//domains/media/libs/audio/dsp:song",
         "//domains/media/libs/audio/presets",

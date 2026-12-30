@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "domains/media/libs/audio/dsp/filter.h"
@@ -60,6 +61,8 @@ class Control : public juce::Component {
   void ShortenUnder(const juce::String& title) {
     if (label_.startsWith(title + " ")) label_ = label_.substring(title.length() + 1);
   }
+
+  const juce::String& label() const { return label_; }
 
   // Grays it, and reads as `why`, when the sound doesn't use it. It still works, for
   // setting it first. Nothing brings it back.
@@ -261,6 +264,28 @@ class Dropdown final : public Control {
   size_t choice_ = 0;
   std::unique_ptr<Key> key_;
   juce::ParameterAttachment attachment_;
+};
+
+// A bar over a row of cards that opens and shuts it. Either way, it says what in there is on.
+class Fold final : public juce::Button {
+ public:
+  static constexpr int kHeight = kPad + kTextRow + kPad;
+
+  // `switches` are what each part is called, and the parameter that is on past halfway.
+  using Switches = std::vector<std::pair<juce::String, juce::RangedAudioParameter*>>;
+  Fold(const juce::String& id, const juce::String& title, const Switches& switches);
+
+ private:
+  struct Part {
+    juce::String name;
+    bool on = false;
+    std::unique_ptr<juce::ParameterAttachment> attachment;
+  };
+  void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override;
+  void Describe();
+
+  const juce::String title_;
+  std::vector<Part> parts_;
 };
 
 // A card of controls, under a title or the handle of the source they shape.

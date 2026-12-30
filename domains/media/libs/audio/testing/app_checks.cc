@@ -413,6 +413,26 @@ TEST_F(FaceTest, FitsASmallScreen) {
             small.getHeight());
 }
 
+TEST_F(FaceTest, TheKeysStayUnderAnEditorThatGrows) {
+  auto* const fold = dynamic_cast<Fold*>(face->editor().findChildWithID("fx"));
+  if (fold == nullptr) GTEST_SKIP() << "nothing to open";
+  for (const auto& room : {kRoom, {1200, 700}}) {
+    face.reset();
+    face = std::make_unique<Face>(*player, room);
+    auto& bar = dynamic_cast<Fold&>(*face->editor().findChildWithID("fx"));
+    const int before = face->editor().getHeight();
+    for (const bool open : {!bar.getToggleState(), bar.getToggleState()}) {
+      bar.setToggleState(open, juce::sendNotificationSync);
+      EXPECT_EQ(face->keys().getY(), face->editor().getHeight());
+      EXPECT_LE(face->getWidth(), room.getWidth());
+      EXPECT_LE(face->getHeight(), room.getHeight());
+      EXPECT_NEAR(face->getLocalArea(&face->keys(), face->keys().getLocalBounds()).getBottom(),
+                  face->getHeight(), 1);
+    }
+    EXPECT_EQ(face->editor().getHeight(), before);
+  }
+}
+
 TEST_F(FaceTest, SettingsChooseTheOutput) {
   auto& settings = OpenSettings();
   EXPECT_EQ(Read(settings.Outputs()), "*System output, Speakers, Headphones");

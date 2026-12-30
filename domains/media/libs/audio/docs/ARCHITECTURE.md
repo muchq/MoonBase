@@ -45,7 +45,7 @@ flowchart TB
 ```
 
 Only two things cross between the threads, both as atomics: parameter values, and what is sounding,
-for the scene to draw and for a drum to tell the host how long it will ring. A host may save or open a project on a thread of its own, so `Presets`
+for the scene to draw and to tell the host how long a drum or an echo will ring. A host may save or open a project on a thread of its own, so `Presets`
 has a lock. The audio thread never takes it.
 
 ## What each piece does
@@ -71,6 +71,7 @@ Shared, in [`libs/audio`](../README.md):
 | [`plugin.h`](../plugin/plugin.h) | What a synth and an effect have in common: parameters, presets and saved state |
 | [`routing.h`](../routing/routing.h) | Adds up what the sources do to each control |
 | [`depths.h`](../plugin/depths.h) | Makes a parameter for every pair of source and control, from the tables |
+| [`fx.h`](../plugin/fx.h) | The delay and reverb after the engine, with their parameters |
 | [`presets.h`](../presets/presets.h) | The built-in sounds, the player's files, and which one a project came from |
 | [`randomize.h`](../presets/randomize.h) | Rolls a new sound from a synth's chances |
 | [`editor.h`](../ui/editor.h) and [`controls.h`](../ui/controls.h) | The window, its controls, and dragging a source onto a knob |
@@ -188,6 +189,29 @@ The others have waves of their own.
    place in `Wave`, and the next place is `kSine`, which only the sub offers. So give the list a
    table first, as `kSubWaves` is for the sub.
 3. `editor.cc`: a sketch of it, from `Cycles`.
+
+**The effects**, for a synth that hasn't got them. `Fx` follows the engine, and its row is the last
+in the window:
+
+1. `parameters.cc`: `AddFx` at the end of `CreateParameters`, with a new version.
+2. `processor.cc`: an `Fx`, which gets each block after the engine, and whose `Tail` adds to the
+   release.
+3. `editor.cc`: `AddFx` after the last row.
+4. `chances.cc`: `WithFx` round what the dice leave alone.
+5. Tests and pages: as for a route. `FxTest` and `FoldTest`, in [`testing`](../testing), start to run
+   by themselves.
+
+## The effects
+
+[`effects.cc`](../dsp/effects.cc) has the sound of `Fx`, with no JUCE in it.
+
+- **Off costs nothing** and changes no sample: `EffectsTest.OffTheyLeaveEverySampleAlone`, in
+  [`effects_test.cc`](../dsp/effects_test.cc).
+- **Each fades in and out**, in what goes into it as well as what comes out, so a switch doesn't click
+  even in its echoes. Once out it stops, and starts empty the next time.
+- **Both sides stay within ±1**, as an engine's do, since echoes add up.
+- **One folding row**: [`presets.h`](../presets/presets.h) keeps whether it is open with the project,
+  and the window grows to hold it.
 
 ## The build
 

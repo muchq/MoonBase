@@ -21,7 +21,11 @@ class Face final : public juce::Component {
   Keys& keys() { return keys_; }
 
  private:
+  void childBoundsChanged(juce::Component* child) override;
+  void Fit();
+
   Player& player_;
+  const juce::Rectangle<int> room_;
   const std::unique_ptr<Editor> editor_;
   Keys keys_;
   std::unique_ptr<Settings> settings_;  // Made when it is first wanted.

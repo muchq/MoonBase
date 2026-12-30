@@ -130,7 +130,11 @@ TEST_F(RandomizeTest, EveryNewSoundIsHeardUnclippedAndEnds) {
         << seed << " at " << note << Sound();
     if (from == 0) EXPECT_LT(played.loudest, loudest + 6.0f) << seed << " at " << note << Sound();
     EXPECT_LT(played.peak, 0.95f) << seed << " at " << note << Sound();
-    EXPECT_EQ(played.after, 0.0f) << seed << " at " << note << Sound();
+    // An effect rings on, but by the end of the tail it is 80 dB down.
+    const auto now = Values();
+    const auto on = [&](const char* id) { return now.contains(id) && now.at(id) > 0.0f; };
+    const float most = on("delay") || on("reverb") ? 1e-4f * played.peak : 0.0f;
+    EXPECT_LE(played.after, most) << seed << " at " << note << Sound();
   }
 }
 

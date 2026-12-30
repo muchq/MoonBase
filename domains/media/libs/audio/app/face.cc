@@ -6,6 +6,7 @@ namespace audio {
 
 Face::Face(Player& player, juce::Rectangle<int> room)
     : player_(player),
+      room_(room),
       editor_(&dynamic_cast<Editor&>(*player.synth().createEditorAndMakeActive())),
       keys_(player.keyboard(), editor_->backdrop(), [this] {
         if (settings_ == nullptr)
@@ -15,17 +16,26 @@ Face::Face(Player& player, juce::Rectangle<int> room)
       }) {
   addAndMakeVisible(*editor_);
   addAndMakeVisible(keys_);
-  const int width = editor_->getWidth(), height = editor_->getHeight() + Keys::kHeight;
-  keys_.setBounds(0, editor_->getHeight(), width, Keys::kHeight);
-  const float scale =
-      std::min({1.0f, static_cast<float>(room.getWidth()) / static_cast<float>(width),
-                static_cast<float>(room.getHeight()) / static_cast<float>(height)});
-  for (auto* child : getChildren()) child->setTransform(juce::AffineTransform::scale(scale));
-  setSize(static_cast<int>(scale * static_cast<float>(width)),
-          static_cast<int>(scale * static_cast<float>(height)));
+  Fit();
   player_.on_change = [this] {
     if (settings_ != nullptr) settings_->Refresh();
   };
+}
+
+// The editor grows and shrinks as its rows open and shut.
+void Face::childBoundsChanged(juce::Component* child) {
+  if (child == editor_.get()) Fit();
+}
+
+void Face::Fit() {
+  const int width = editor_->getWidth(), height = editor_->getHeight() + Keys::kHeight;
+  keys_.setBounds(0, editor_->getHeight(), width, Keys::kHeight);
+  const float scale =
+      std::min({1.0f, static_cast<float>(room_.getWidth()) / static_cast<float>(width),
+                static_cast<float>(room_.getHeight()) / static_cast<float>(height)});
+  for (auto* child : getChildren()) child->setTransform(juce::AffineTransform::scale(scale));
+  setSize(static_cast<int>(scale * static_cast<float>(width)),
+          static_cast<int>(scale * static_cast<float>(height)));
 }
 
 Face::~Face() {

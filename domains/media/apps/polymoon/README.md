@@ -4,6 +4,7 @@
 oscillators, and an envelope of its own for the filter or anything else.
 
 ![A chord on two oscillators in unison, with every source routed](docs/chord.png)
+![The FX row, open](docs/fx.png)
 ![About: click it to throw the moons out](docs/about.png)
 
 **On a Mac:** [download Polymoon 1.1.0](https://github.com/muchq/MoonBase/releases/tag/polymoon-v1.1.0)
@@ -71,6 +72,13 @@ Each note has two oscillators and noise into a filter, in stereo, and an envelop
   second to the right, so that even one note is wide. It needs both to be heard, and
   a little **Interval** makes it widest. It widens the noise too.
 - **Velocity**, the knob, is how much softer a soft note is.
+
+## FX
+
+The **FX** row at the bottom has a delay and then a reverb, for the whole sound. Click its bar to
+open it. The bar shows which of them is on even when it is shut, and both start off.
+They are [Moono's](../moono/README.md#fx), one of each for the whole chord, as in Moonlit Keys and
+Cathedral.
 
 ## Routing
 
