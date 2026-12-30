@@ -2,7 +2,8 @@
 # Pins that scripts/actionlint catches the class of bug it exists for: a
 # bash-only line in a job GitHub runs under sh (#1061, #1515). The linter
 # only sees it when the shell is declared, so the guard that every workflow
-# declares one is the load-bearing half.
+# declares one is the load-bearing half. Also pins that it refuses a disk
+# cache name that begins another (#2086).
 set -uo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -101,6 +102,54 @@ f=$(workflow crlf bash plain)
 awk '{ printf "%s\r\n", $0 }' "$f" > "$f.crlf" && mv "$f.crlf" "$f"
 lint "$f"
 check "CRLF line endings are a declaration" test $? -eq 0
+
+echo "disk cache names"
+
+caches() { # caches <file> <workflow name> <disk-cache>...: lint one workflow with a job per cache
+  local f=$WORK/.github/workflows/$1.yml n=0
+  {
+    printf 'name: "%s"\non: push\ndefaults:\n  run:\n    shell: bash\njobs:\n' "$2"
+    shift 2
+    for cache in "$@"; do
+      n=$((n + 1))
+      printf '  j%s:\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        leg: [a, b]\n' "$n"
+      printf '    steps:\n      - uses: bazel-contrib/setup-bazel@0.19.2\n        with:\n          disk-cache: %s\n' "$cache"
+    done
+  } > "$f"
+  echo "$f"
+}
+# The refusal, not just a failure: the linter behind it can fail for its own reasons.
+refused() { ! "$REPO/scripts/actionlint" "$@" > "$WORK/out.txt" 2>&1 && grep -q "would also restore" "$WORK/out.txt"; }
+accepted() { "$REPO/scripts/actionlint" "$@" > "$WORK/out.txt" 2>&1; }
+
+check "a name that begins another is refused" \
+  refused "$(caches prefix CI Build Build-sanitize)"
+check "and both are named" grep -q "'Build'.*'Build-sanitize'" "$WORK/out.txt"
+check "in either order" \
+  refused "$(caches prefix CI Build-sanitize Build)"
+check "names that only share a beginning pass" \
+  accepted "$(caches siblings CI Build-test Build-sanitize)"
+check "a name that ends mid-word in another passes" \
+  accepted "$(caches midword CI Build Builder)"
+check "a name that ends another passes" \
+  accepted "$(caches suffix CI sanitize Build-sanitize)"
+check "github.workflow begins a longer name in the same workflow" \
+  refused "$(caches expr CI '${{ github.workflow }}' '${{ github.workflow }}-sanitize-${{ matrix.leg }}')"
+check "so two workflows' own caches are not confused" \
+  accepted "$(caches one One '${{ github.workflow }}')" "$(caches two Two '${{ github.workflow }}-x')"
+check "a prefix in another workflow is refused" \
+  refused "$(caches one One Build)" "$(caches two Two Build-ios)"
+check "and each name is reported with its file" \
+  grep -q "one.yml: .*'Build' .*'Build-ios' from .*two.yml" "$WORK/out.txt"
+check "one name shared by two workflows passes" \
+  accepted "$(caches one One Build)" "$(caches two Two Build)"
+check "quotes and a trailing comment are not part of the name" \
+  refused "$(caches quoted CI '"Build"  # a comment' "'Build-sanitize'")"
+check "nor is a comment after an unquoted name" \
+  refused "$(caches comment CI 'Build  # a comment' Build-sanitize)"
+f=$(caches crlf CI Build Build-sanitize)
+awk '{ printf "%s\r\n", $0 }' "$f" > "$f.crlf" && mv "$f.crlf" "$f"
+check "nor is a CRLF line ending" refused "$f"
 
 echo "paths"
 
