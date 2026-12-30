@@ -46,11 +46,17 @@ juce::File Presets::DefaultFolder(const juce::String& plugin) {
 }
 
 juce::File Presets::MacFolder(const juce::File& library, const juce::String& plugin) {
+  const auto ours = library.getChildFile("Application Support/MuchQ")
+                        .getChildFile(plugin)
+                        .getChildFile("Presets");
   const auto usual = library.getChildFile("Audio/Presets/MuchQ").getChildFile(plugin);
-  if (usual.isDirectory()) return usual;
-  return library.getChildFile("Application Support/MuchQ")
-      .getChildFile(plugin)
-      .getChildFile("Presets");
+  // One that can't be read would look empty.
+  if (ours.exists() || !usual.isDirectory() || !usual.hasReadAccess()) return ours;
+  // By a name of its own, since another instance may be doing the same, and into place
+  // only once it is whole.
+  const auto copy = ours.getSiblingFile(juce::Uuid().toString());
+  if (!usual.copyDirectoryTo(copy) || !copy.moveFileTo(ours)) copy.deleteRecursively();
+  return ours;
 }
 
 juce::File Presets::NearestFolder() const {

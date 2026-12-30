@@ -139,7 +139,7 @@ of the built-in ones and yours.
 
 - **Yours are files,** one each, in `~/Library/Application Support/MuchQ/Moono/Presets` on
   macOS and `~/.config/MuchQ/Moono/Presets` on Linux. Copy one in and it joins the menu.
-  If you have a `~/Library/Audio/Presets/MuchQ/Moono`, Moono uses that instead.
+  Any from an older version, in `~/Library/Audio/Presets/MuchQ/Moono`, are copied there once.
   If one can't be saved, [a message](docs/save_failed.png) says which folder to check.
 - **Name one "Default"** and new instances open with it.
 - **A project keeps its own sound,** and which preset it came from, whatever

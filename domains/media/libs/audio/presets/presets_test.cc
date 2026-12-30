@@ -262,12 +262,50 @@ TEST_F(PresetsTest, OnAMacANewFolderIsOutOfOtherInstallersWay) {
             library.getChildFile("Application Support/MuchQ/Organ/Presets"));
 }
 
-TEST_F(PresetsTest, OnAMacAFolderFromBeforeStaysInUse) {
+TEST_F(PresetsTest, OnAMacTheFolderStaysTheSameWhenTheUsualOneAppears) {
   const auto library = folder.getChildFile("Library");
-  const auto before = library.getChildFile("Audio/Presets/MuchQ/Organ");
-  ASSERT_TRUE(before.createDirectory());
-  EXPECT_EQ(Presets::MacFolder(library, "Organ"), before);
-  EXPECT_NE(Presets::MacFolder(library, "Drum").getParentDirectory(), before.getParentDirectory());
+  const auto first = Presets::MacFolder(library, "Organ");
+  ASSERT_TRUE(first.createDirectory());
+  const auto usual = library.getChildFile("Audio/Presets/MuchQ/Organ");
+  ASSERT_TRUE(usual.getChildFile("Mine.organ").create());
+  EXPECT_EQ(Presets::MacFolder(library, "Organ"), first);
+  EXPECT_EQ(first.getNumberOfChildFiles(juce::File::findFiles), 0);
+}
+
+TEST_F(PresetsTest, OnAMacPresetsFromBeforeAreCopiedOnce) {
+  const auto library = folder.getChildFile("Library");
+  const auto usual = library.getChildFile("Audio/Presets/MuchQ/Organ");
+  for (const char* name : {"Mine.organ", "Deleted/Gone.organ"}) {
+    ASSERT_TRUE(usual.getChildFile(name).create());
+    ASSERT_TRUE(usual.getChildFile(name).replaceWithText(name));
+  }
+  const auto ours = Presets::MacFolder(library, "Organ");
+  ASSERT_NE(ours, usual);
+  for (const char* name : {"Mine.organ", "Deleted/Gone.organ"}) {
+    EXPECT_EQ(ours.getChildFile(name).loadFileAsString(), name);
+    EXPECT_EQ(usual.getChildFile(name).loadFileAsString(), name);
+  }
+  EXPECT_EQ(ours.getParentDirectory().getNumberOfChildFiles(juce::File::findFilesAndDirectories),
+            1);
+
+  ASSERT_TRUE(ours.getChildFile("Mine.organ").deleteFile());
+  Presets::MacFolder(library, "Organ");
+  EXPECT_FALSE(ours.getChildFile("Mine.organ").exists());
+}
+
+TEST_F(PresetsTest, OnAMacACopyThatFailsPartwayIsTriedAgain) {
+  const auto library = folder.getChildFile("Library");
+  const auto usual = library.getChildFile("Audio/Presets/MuchQ/Organ");
+  ASSERT_TRUE(usual.getChildFile("Mine.organ").create());
+  const auto broken = usual.getChildFile("Broken.organ");
+  ASSERT_TRUE(folder.getChildFile("nothing").createSymbolicLink(broken, false));
+  const auto ours = Presets::MacFolder(library, "Organ");
+  EXPECT_FALSE(ours.exists());
+  EXPECT_EQ(ours.getParentDirectory().getNumberOfChildFiles(juce::File::findFilesAndDirectories),
+            0);
+  ASSERT_TRUE(broken.deleteFile());
+  Presets::MacFolder(library, "Organ");
+  EXPECT_TRUE(ours.getChildFile("Mine.organ").exists());
 }
 
 TEST_F(PresetsTest, ItKnowsHowMuchOfItsFolderExists) {
