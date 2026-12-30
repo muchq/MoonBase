@@ -36,11 +36,20 @@ class Window final : public juce::DocumentWindow {
 
  private:
   static juce::Rectangle<int> Room() {
+    return Room(juce::Desktop::getInstance().getDisplays().getPrimaryDisplay());
+  }
+  static juce::Rectangle<int> Room(const juce::Displays::Display* display) {
     constexpr int kTitleBar = 40;
-    const auto* const display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
     return display == nullptr
                ? juce::Rectangle<int>(4000, 4000)
                : display->userBounds.getSmallestIntegerContainer().withTrimmedTop(kTitleBar);
+  }
+  void childBoundsChanged(juce::Component* child) override {
+    DocumentWindow::childBoundsChanged(child);
+    if (isVisible())
+      setBounds(
+          Raised(getBounds(),
+                 Room(juce::Desktop::getInstance().getDisplays().getDisplayForRect(getBounds()))));
   }
   void closeButtonPressed() override {
     juce::JUCEApplicationBase::getInstance()->systemRequestedQuit();

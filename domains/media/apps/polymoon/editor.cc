@@ -74,6 +74,7 @@ class Editor final : private HoldsArt, public audio::Editor {
            Across(2, Moving(kEnvelope.index, std::move(envelope))),
            Moving(kSecondEnvelope.index, Knobs({id::kSecondAttack, id::kSecondDecay,
                                                 id::kSecondSustain, id::kSecondRelease})));
+    AddFx();
     wave_.sendInitialUpdate();
     second_wave_.sendInitialUpdate();
     Finish(*scene_);

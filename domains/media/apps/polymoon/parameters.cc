@@ -1,6 +1,7 @@
 #include "domains/media/apps/polymoon/parameters.h"
 
 #include "domains/media/libs/audio/dsp/lfo.h"
+#include "domains/media/libs/audio/plugin/fx.h"
 #include "domains/media/libs/audio/plugin/parameters.h"
 
 namespace polymoon {
@@ -82,6 +83,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
   add(kSecondEnvelope.name, initial.second, id::kSecondAttack, id::kSecondDecay, id::kSecondSustain,
       id::kSecondRelease);
   audio::AddDepths<kSources, kRoutes>(layout, initial, DepthUnit);
+  audio::AddFx(layout, 8);
   return layout;
 }
 

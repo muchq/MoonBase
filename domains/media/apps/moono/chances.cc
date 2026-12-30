@@ -5,6 +5,7 @@
 
 #include "domains/media/apps/moono/patch.h"
 #include "domains/media/libs/audio/plugin/chances.h"
+#include "domains/media/libs/audio/plugin/fx.h"
 
 namespace moono {
 namespace {
@@ -45,8 +46,8 @@ audio::Chances NewSounds() {
                 audio::SyncOf(id::kSync)},
       .ways = audio::WaysOf<kDiced, kRoutes>(
           {"envelope_tune", "envelope_2_tune", "envelope_level", "envelope_2_level"}),
-      .kept = audio::Keeping<kPlayed, kRoutes>(
-          {id::kTune, id::kGlide, id::kGlideMode, id::kRetrigger, id::kLevel}),
+      .kept = audio::WithFx(audio::Keeping<kPlayed, kRoutes>(
+          {id::kTune, id::kGlide, id::kGlideMode, id::kRetrigger, id::kLevel})),
       .mend =
           [](audio::Sound& sound) {
             audio::OpenFilter(sound, static_cast<FilterType>(sound[id::kFilterType]));

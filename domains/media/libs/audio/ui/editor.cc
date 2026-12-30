@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <span>
 #include <utility>
 
 #include "domains/media/libs/audio/dsp/copies.h"
 #include "domains/media/libs/audio/dsp/song.h"
+#include "domains/media/libs/audio/plugin/fx_ids.h"
 
 namespace audio {
 namespace {
@@ -66,6 +68,7 @@ std::vector<SourceView> Numbered(std::vector<SourceView> sources) {
 Editor::Editor(Setup setup)
     : AudioProcessorEditor(setup.state.processor),
       state_(setup.state),
+      kept_(setup.presets),
       backdrop_(setup.backdrop),
       window_height_(setup.window_height),
       invitation_(setup.invitation),
@@ -181,7 +184,12 @@ void Editor::resized() {
   look::Backdrop::Layout layout{
       getLocalBounds(), window_->getBounds(), {}, more_.getBounds().getUnion(brand_.getBounds())};
   for (const auto& row : rows_)
-    for (const auto& section : row) layout.cards.push_back(section->getBounds());
+    for (const auto& section : row)
+      if (!Shut() || &row != &rows_.back()) layout.cards.push_back(section->getBounds());
+  if (fold_ != nullptr) {
+    layout.cards.push_back(fold_->getBounds());
+    layout.tallest = Height(true);
+  }
   panel_ = backdrop_.Panel(layout);
 }
 
@@ -210,24 +218,32 @@ std::unique_ptr<Control> Editor::Drop(const char* id, int width, std::vector<Ske
   return std::make_unique<Dropdown>(*state_.getParameter(id), width, std::move(sketches));
 }
 
+namespace {
+
+std::vector<Sketch> Labels(std::span<const NoteLength> notes) {
+  std::vector<Sketch> labels;
+  for (const auto& note : notes) labels.push_back(Words(note.label));
+  return labels;
+}
+
+}  // namespace
+
 Editor::Controls Editor::Swings(const char* shape, const char* sync, const char* rate,
                                 const char* run) {
   Controls controls = run == nullptr ? Knobs({rate}) : Knobs({rate}, kNarrow);
-  std::vector<Sketch> lengths;
-  for (const auto& length : kNoteLengths) lengths.push_back(Words(length.label));
   if (run != nullptr) {
     std::vector<Sketch> runs;
     for (const char* name : kLfoRuns) runs.push_back(Words(name));
     controls.insert(controls.begin(), Drop(run, 9 * kGrid, std::move(runs)));
   }
-  controls.insert(controls.begin(), Drop(sync, 10 * kGrid, std::move(lengths)));
+  controls.insert(controls.begin(), Drop(sync, 10 * kGrid, Labels(kNoteLengths)));
   controls.insert(
       controls.begin(),
       Drop(shape, run == nullptr ? 14 * kGrid : 9 * kGrid,
            {Cycles(Wave::kTriangle, 0.5f), Cycles(Wave::kPulse, 0.5f), Cycles(Wave::kSaw, 0.5f),
             Cycles(Wave::kSaw, 0.5f, true), Steps(), Swinging(LfoShape::kSmooth),
             Swinging(LfoShape::kPerlin), Swinging(LfoShape::kWalk), Swinging(LfoShape::kCoin)}));
-  auto& follows = syncs_.emplace_back(std::make_unique<juce::ParameterAttachment>(
+  auto& follows = grays_.emplace_back(std::make_unique<juce::ParameterAttachment>(
       *state_.getParameter(sync), [&knob = KnobFor(rate)](float length) {
         knob.SetUnused(juce::roundToInt(length) == 0 ? "" : "Synced");
       }));
@@ -335,6 +351,68 @@ void Editor::ShowPage(size_t page) {
   for (size_t i = 0; i < more_pages_.size(); ++i) more_pages_[i]->setVisible(page == i + 1);
 }
 
+void Editor::AddFx() {
+  const auto toggle = [&](const char* id, int width = Picker::kNumber) {
+    return Pick(id, width, {Words("Off"), Words("On")});
+  };
+  auto lengths = Labels(kEchoLengths);
+  lengths.insert(lengths.begin(), Words("Off"));
+  auto delay = Titled(
+      "Delay", Together(toggle(fx::kDelayOn), Drop(fx::kDelaySync, 10 * kGrid, std::move(lengths)),
+                        Knobs({fx::kDelayTime, fx::kDelayFeedback}, kNarrow),
+                        toggle(fx::kDelayPingPong, 5 * kGrid), Knobs({fx::kDelayMix}, kNarrow)));
+  auto reverb =
+      Titled("Reverb", Together(toggle(fx::kReverbOn), Knobs({fx::kReverbSize, fx::kReverbDecay,
+                                                              fx::kReverbDamping, fx::kReverbMix},
+                                                             kNarrow)));
+  const auto on = [this](const char* id) { return state_.getParameter(id)->getValue() > 0.0f; };
+  const auto follow = [&](const char* id, std::function<void()> show) {
+    grays_
+        .emplace_back(std::make_unique<juce::ParameterAttachment>(
+            *state_.getParameter(id), [show = std::move(show)](float) { show(); }))
+        ->sendInitialUpdate();
+  };
+  const auto show_delay = [this, on] {
+    const juce::String off = on(fx::kDelayOn) ? "" : "Off";
+    for (const char* id : {fx::kDelayFeedback, fx::kDelayMix}) KnobFor(id).SetUnused(off);
+    KnobFor(fx::kDelayTime)
+        .SetUnused(off.isEmpty() && on(fx::kDelaySync) ? juce::String("Synced") : off);
+  };
+  follow(fx::kDelayOn, show_delay);
+  follow(fx::kDelaySync, show_delay);
+  follow(fx::kReverbOn, [this, on] {
+    for (const char* id : {fx::kReverbSize, fx::kReverbDecay, fx::kReverbDamping, fx::kReverbMix})
+      KnobFor(id).SetUnused(on(fx::kReverbOn) ? "" : "Off");
+  });
+
+  fold_ = std::make_unique<Fold>("fx", "FX",
+                                 Fold::Switches{{"Delay", state_.getParameter(fx::kDelayOn)},
+                                                {"Reverb", state_.getParameter(fx::kReverbOn)}});
+  fold_->setTopLeftPosition(kMargin, bottom_);
+  fold_->setToggleState(kept_.fx_open(), juce::dontSendNotification);
+  fold_->onClick = [this] {
+    kept_.SetFxOpen(fold_->getToggleState());
+    OpenFx(fold_->getToggleState());
+  };
+  // The host may open another project under this window.
+  fold_->on_tick = [this] {
+    if (kept_.fx_open() != fold_->getToggleState()) OpenFx(kept_.fx_open());
+  };
+  addAndMakeVisible(*fold_);
+  bottom_ += Fold::kHeight + kGrid;
+  AddRow(Across(2, std::move(delay)), Across(2, std::move(reverb)));
+}
+
+void Editor::OpenFx(bool open) {
+  fold_->setToggleState(open, juce::dontSendNotification);
+  for (auto& section : rows_.back()) section->setVisible(open);
+  setSize(getWidth(), Height(!Shut()));
+}
+
+int Editor::Height(bool open) const {
+  return (!open ? fold_->getBottom() : bottom_ - kMargin) + kGrid + kTextRow + kGrid;
+}
+
 void Editor::Finish(juce::Component& window) {
   window_ = &window;
   addAndMakeVisible(window);
@@ -377,7 +455,11 @@ void Editor::Finish(juce::Component& window) {
     page->setTopLeftPosition(first.getPosition());
     page->Widen(first.getWidth());
   }
-  setSize(width, bottom_ - kMargin + kGrid + kTextRow + kGrid);
+  if (fold_ != nullptr) {
+    fold_->setSize(width - 2 * kMargin, Fold::kHeight);
+    for (auto& section : rows_.back()) section->setVisible(fold_->getToggleState());
+  }
+  setSize(width, Height(!Shut()));
 }
 
 void Editor::Hint(const juce::String& text) {

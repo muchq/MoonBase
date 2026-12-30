@@ -1,6 +1,7 @@
 #include "domains/media/apps/polymoon/factory_sounds.h"
 
 #include "domains/media/apps/polymoon/patch.h"
+#include "domains/media/libs/audio/plugin/fx.h"
 
 namespace polymoon {
 
@@ -465,6 +466,38 @@ const std::vector<audio::FactorySound>& FactorySounds() {
         {id::kStereo, 1.0f},
         {"lfo_cutoff", 0.8f},
         {"envelope_2_cutoff", 0.0f}}},
+      {"Moonlit Keys",
+       {{id::kWave, 2},
+        {id::kSecondWave, 1},
+        {id::kSecondLevel, 0.35f},
+        {id::kInterval, 12.0f},
+        {id::kCutoff, 1600.0f},
+        {id::kAttack, 0.003f},
+        {id::kDecay, 0.9f},
+        {id::kSustain, 0.0f},
+        {id::kRelease, 0.5f},
+        {id::kStereo, 0.4f},
+        {audio::fx::kDelayOn, 1},
+        {audio::fx::kDelayFeedback, 0.45f},
+        {audio::fx::kDelayPingPong, 1},
+        {audio::fx::kDelayMix, 0.3f},
+        {audio::fx::kReverbOn, 1},
+        {audio::fx::kReverbMix, 0.2f}}},
+      {"Cathedral",
+       {{id::kInterval, 0.1f},
+        {id::kSecondLevel, 0.8f},
+        {id::kCutoff, 1100.0f},
+        {id::kAttack, 0.6f},
+        {id::kSustain, 0.9f},
+        {id::kRelease, 1.2f},
+        {id::kStereo, 0.8f},
+        {id::kSpread, 0.7f},
+        {"envelope_2_cutoff", 1.0f},
+        {audio::fx::kReverbOn, 1},
+        {audio::fx::kReverbSize, 38.0f},
+        {audio::fx::kReverbDecay, 8.0f},
+        {audio::fx::kReverbDamping, 0.55f},
+        {audio::fx::kReverbMix, 0.5f}}},
   };
   return kSounds;
 }

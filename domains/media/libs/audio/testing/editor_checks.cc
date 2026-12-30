@@ -155,6 +155,14 @@ TEST_F(EditorTest, ADropdownHasRoomForEachReading) {
           << id << " " << name;
 }
 
+TEST_F(EditorTest, AControlHasRoomForItsName) {
+  for (auto* component : Descendants())
+    if (const auto* control = dynamic_cast<Control*>(component))
+      EXPECT_LE(juce::GlyphArrangement::getStringWidth(juce::Font(look::Type()), control->label()),
+                static_cast<float>(control->getWidth()))
+          << control->label();
+}
+
 TEST_F(EditorTest, ASyncedLfoHasNoUseForItsRate) {
   const auto ids = Dropdowns();
   if (std::ranges::find(ids, juce::String("sync")) == ids.end()) GTEST_SKIP() << "no LFO";
@@ -911,26 +919,190 @@ TEST_F(EditorTest, EverythingSitsOnTheGrid) {
            mark.getBounds().getCentreX() == dial.getBounds().getCentreX() &&
            mark.getBottom() == dial.getBottom() + look::kGrid / 2 && mark.getHeight() == kDepth;
   };
-  EXPECT_TRUE(on_grid(editor->getWidth()) && on_grid(editor->getHeight()));
-  ASSERT_FALSE(Descendants().empty());
-  for (auto* component : Descendants()) {
-    const auto bounds =
-        editor->getLocalArea(component->getParentComponent(), component->getBounds());
-    const bool lowered =
-        std::ranges::any_of(component->getParentComponent()->getChildren(),
-                            [&](const auto* sibling) { return in_the_gap(*component, *sibling); });
-    const int top = bounds.getY() - (lowered ? look::kGrid / 2 : 0);
-    EXPECT_TRUE(on_grid(bounds.getX()) && on_grid(top) && on_grid(bounds.getWidth()) &&
-                on_grid(bounds.getHeight()))
-        << component->getComponentID() << " " << bounds.toString();
-    EXPECT_FALSE(bounds.isEmpty()) << component->getComponentID();
-    EXPECT_TRUE(editor->getLocalBounds().contains(bounds)) << component->getComponentID();
-    for (auto* sibling : component->getParentComponent()->getChildren())
-      EXPECT_TRUE(sibling == component || !sibling->isVisible() || !component->isVisible() ||
-                  in_the_gap(*sibling, *component) || in_the_gap(*component, *sibling) ||
-                  !sibling->getBounds().intersects(component->getBounds()))
-          << component->getComponentID() << " overlaps " << sibling->getComponentID();
+  const auto in_sight = [&](const juce::Component* component) {
+    for (; component != editor.get(); component = component->getParentComponent())
+      if (!component->isVisible()) return false;
+    return true;
+  };
+  for (const bool open : {false, true}) {
+    auto* const fold = dynamic_cast<Fold*>(editor->findChildWithID("fx"));
+    if (fold != nullptr) fold->setToggleState(open, juce::sendNotificationSync);
+    EXPECT_TRUE(on_grid(editor->getWidth()) && on_grid(editor->getHeight()));
+    ASSERT_FALSE(Descendants().empty());
+    for (auto* component : Descendants()) {
+      // A shut row is below the window.
+      if (fold != nullptr && !open && !in_sight(component)) continue;
+      const auto bounds =
+          editor->getLocalArea(component->getParentComponent(), component->getBounds());
+      const bool lowered = std::ranges::any_of(
+          component->getParentComponent()->getChildren(),
+          [&](const auto* sibling) { return in_the_gap(*component, *sibling); });
+      const int top = bounds.getY() - (lowered ? look::kGrid / 2 : 0);
+      EXPECT_TRUE(on_grid(bounds.getX()) && on_grid(top) && on_grid(bounds.getWidth()) &&
+                  on_grid(bounds.getHeight()))
+          << component->getComponentID() << " " << bounds.toString();
+      EXPECT_FALSE(bounds.isEmpty()) << component->getComponentID();
+      EXPECT_TRUE(editor->getLocalBounds().contains(bounds)) << component->getComponentID();
+      for (auto* sibling : component->getParentComponent()->getChildren())
+        EXPECT_TRUE(sibling == component || !sibling->isVisible() || !component->isVisible() ||
+                    in_the_gap(*sibling, *component) || in_the_gap(*component, *sibling) ||
+                    !sibling->getBounds().intersects(component->getBounds()))
+            << component->getComponentID() << " overlaps " << sibling->getComponentID();
+    }
   }
+}
+
+// The row of effects, in an editor that has one.
+class FoldTest : public EditorTest {
+ protected:
+  void SetUp() override {
+    if (editor->findChildWithID("fx") == nullptr) GTEST_SKIP() << "no effects";
+  }
+  Fold& Bar() const { return Find<Fold>("fx"); }
+  void Click() const { Bar().setToggleState(!Bar().getToggleState(), juce::sendNotificationSync); }
+  // The card a control is on.
+  juce::Component& Card(const char* id) const { return *Find(id).getParentComponent(); }
+  void Reopen() {
+    Close();
+    editor.reset(plugin->createEditorAndMakeActive());
+  }
+};
+
+TEST_F(FoldTest, ItIsShutUntilItIsClickedAndTheWindowGrowsToHoldIt) {
+  const auto shut = editor->getBounds();
+  const auto hint = shut.getHeight() - Find("hint").getY();
+  for (const char* id : {"delay_on", "reverb_on"}) EXPECT_FALSE(Card(id).isVisible());
+  Click();
+  EXPECT_EQ(editor->getWidth(), shut.getWidth());
+  EXPECT_EQ(editor->getHeight() - Find("hint").getY(), hint);
+  for (const char* id : {"delay_on", "reverb_on"}) {
+    EXPECT_TRUE(Card(id).isVisible());
+    EXPECT_GE(Card(id).getY(), Bar().getBottom());
+    EXPECT_LE(Card(id).getBottom(), Find("hint").getY());
+  }
+  Click();
+  EXPECT_EQ(editor->getBounds(), shut);
+  EXPECT_LE(Bar().getBottom(), Find("hint").getY());
+}
+
+TEST_F(FoldTest, ItIsTheSameInTheNextWindowAndTheNextProject) {
+  Click();
+  const int open = editor->getHeight();
+  Reopen();
+  EXPECT_EQ(editor->getHeight(), open);
+  EXPECT_TRUE(Card("reverb_on").isVisible());
+  juce::MemoryBlock project;
+  plugin->getStateInformation(project);
+  Close();
+  plugin.reset(createPluginFilter());
+  plugin->setStateInformation(project.getData(), static_cast<int>(project.getSize()));
+  editor.reset(plugin->createEditorAndMakeActive());
+  EXPECT_EQ(editor->getHeight(), open);
+}
+
+TEST_F(FoldTest, ItFollowsAProjectOpenedUnderTheWindow) {
+  juce::MemoryBlock shut;
+  plugin->getStateInformation(shut);
+  const int height = editor->getHeight();
+  Click();
+  plugin->setStateInformation(shut.getData(), static_cast<int>(shut.getSize()));
+  EXPECT_TRUE(Bar().isTimerRunning());
+  Bar().timerCallback();
+  EXPECT_EQ(editor->getHeight(), height);
+  EXPECT_FALSE(Bar().getToggleState());
+  EXPECT_FALSE(Card("reverb_on").isVisible());
+}
+
+TEST_F(FoldTest, TheSkyStaysWhereItIs) {
+  const auto sky = Find<Fold>("fx").getY() / 2;
+  const auto above = [&] {
+    return Picture(*editor).getClippedImage(
+        {look::kGrid, look::kGrid, editor->getWidth() / 2, sky});
+  };
+  const auto shut = above();
+  Click();
+  const auto open = above();
+  int moved = 0;
+  for (int y = 0; y < sky; ++y)
+    for (int x = 0; x < shut.getWidth(); ++x)
+      moved += shut.getPixelAt(x, y) != open.getPixelAt(x, y);
+  EXPECT_EQ(moved, 0);
+}
+
+TEST_F(FoldTest, AScreenReaderHearsWhetherItIsOpen) {
+  const auto state = [&] { return Bar().createAccessibilityHandler()->getCurrentState(); };
+  EXPECT_TRUE(state().isCollapsed());
+  Click();
+  EXPECT_TRUE(state().isExpanded());
+  EXPECT_FALSE(state().isCheckable()) << "Or it is heard as on, beside effects that are off";
+}
+
+TEST_F(FoldTest, ItSaysWhatIsOnEvenShut) {
+  const auto blue = [&] { return Pixels(Picture(Bar(), 2.0f), Theme().blue); };
+  EXPECT_EQ(Bar().getTitle(), "FX: Delay off, Reverb off");
+  EXPECT_EQ(blue(), 0);
+  Parameter("reverb_on").setValueNotifyingHost(1.0f);
+  EXPECT_EQ(Bar().getTitle(), "FX: Delay off, Reverb on");
+  const int one = blue();
+  EXPECT_GT(one, 20);
+  Parameter("delay_on").setValueNotifyingHost(1.0f);
+  EXPECT_EQ(Bar().getTitle(), "FX: Delay on, Reverb on");
+  EXPECT_GT(blue(), one);
+}
+
+TEST_F(FoldTest, KnobsSayWhenNothingUsesThem) {
+  const auto used = [&](const char* id) {
+    return dynamic_cast<Knob&>(*Find(id).getParentComponent()).in_use();
+  };
+  const auto delay = [&](bool on) {
+    for (const char* id : {"delay_feedback", "delay_mix"}) EXPECT_EQ(used(id), on) << id;
+  };
+  const auto reverb = [&](bool on) {
+    for (const char* id : {"reverb_size", "reverb_decay", "reverb_damping", "reverb_mix"})
+      EXPECT_EQ(used(id), on) << id;
+  };
+  delay(false), reverb(false);
+  EXPECT_FALSE(used("delay_time"));
+  Parameter("reverb_on").setValueNotifyingHost(1.0f);
+  delay(false), reverb(true);
+  Parameter("delay_on").setValueNotifyingHost(1.0f);
+  delay(true), reverb(true);
+  EXPECT_FALSE(used("delay_time")) << "Synced";
+  Parameter("delay_sync").setValueNotifyingHost(0.0f);
+  EXPECT_TRUE(used("delay_time"));
+}
+
+TEST_F(FoldTest, ItReadsOnThePanelOpenAndShut) {
+  for (int i = 0; i < 2; ++i) {
+    std::vector<juce::Rectangle<int>> words{Bar().getBounds().reduced(kPad)};
+    if (i == 1)
+      for (const char* id : {"delay_on", "reverb_on"})
+        for (auto* control : Card(id).getChildren())
+          if (dynamic_cast<Control*>(control) != nullptr) {
+            auto area = editor->getLocalArea(control, control->getLocalBounds());
+            words.push_back(area.removeFromTop(kTextRow));
+            words.push_back(area.removeFromBottom(kTextRow));
+          }
+    const juce::Image panel(juce::Image::ARGB, editor->getWidth(), editor->getHeight(), true);
+    juce::Graphics g(panel);
+    editor->paint(g);
+    for (const auto& area : words)
+      EXPECT_GE(LeastContrast(panel, area, Theme().muted), 4.5f) << i << area.toString();
+    Click();
+  }
+}
+
+TEST_F(FoldTest, SavesItsPictures) {
+  const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
+  if (dir == nullptr) GTEST_SKIP() << "nowhere to put them";
+  const auto save = [&](const char* name) {
+    juce::FileOutputStream out(juce::File(dir).getChildFile(name));
+    EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
+  };
+  Parameter("reverb_on").setValueNotifyingHost(1.0f);
+  save("fx-shut.png");
+  Click();
+  save("fx-open.png");
 }
 
 TEST_F(EditorTest, EveryRowEndsAtTheRightEdge) {
@@ -1124,6 +1296,8 @@ TEST_F(EditorTest, ASoundOfYoursIsSavedOrItSaysWhyNot) {
 }
 
 TEST_F(EditorTest, TextIsReadable) {
+  if (auto* const fold = dynamic_cast<Fold*>(editor->findChildWithID("fx")))
+    fold->setToggleState(true, juce::sendNotificationSync);
   // Where names, readings and titles go, by what is drawn there.
   std::vector<juce::Rectangle<int>> names, readings, titles, marks;
   std::vector<SourceView> sources;

@@ -10,6 +10,9 @@
 
 namespace audio {
 
+// Where a window goes when it has grown under the bottom of its screen: up, but not off the top.
+juce::Rectangle<int> Raised(juce::Rectangle<int> window, juce::Rectangle<int> screen);
+
 // All that an app's window shows: the synth's editor over the keys.
 class Face final : public juce::Component {
  public:
@@ -21,7 +24,11 @@ class Face final : public juce::Component {
   Keys& keys() { return keys_; }
 
  private:
+  void childBoundsChanged(juce::Component* child) override;
+  void Fit();
+
   Player& player_;
+  const juce::Rectangle<int> room_;
   const std::unique_ptr<Editor> editor_;
   Keys keys_;
   std::unique_ptr<Settings> settings_;  // Made when it is first wanted.

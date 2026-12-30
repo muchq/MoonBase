@@ -2,6 +2,7 @@
 
 #include "domains/media/libs/audio/dsp/lfo.h"
 #include "domains/media/libs/audio/plugin/depths.h"
+#include "domains/media/libs/audio/plugin/fx.h"
 #include "domains/media/libs/audio/plugin/parameters.h"
 
 namespace moono {
@@ -83,6 +84,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
              audio::Float(id::kLevel, "Level", {audio::kSilentDb, 0.0f, -12.0f},
                           juce::Decibels::gainToDecibels(initial.level), audio::kDecibels));
   audio::AddDepths<kSources, kRoutes>(layout, initial, DepthUnit);
+  audio::AddFx(layout, 11);
   return layout;
 }
 

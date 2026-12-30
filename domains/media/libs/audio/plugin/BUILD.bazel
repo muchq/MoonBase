@@ -31,6 +31,28 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "fx",
+    srcs = ["fx.cc"],
+    hdrs = ["fx.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":fx_ids",
+        ":plugin",
+        "//domains/media/libs/audio/dsp:effects",
+        "//domains/media/libs/audio/dsp:song",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "fx_ids",
+    hdrs = ["fx_ids.h"],
+    visibility = ["//domains/media:__subpackages__"],
+)
+
 cc_test(
     name = "chances_test",
     size = "small",

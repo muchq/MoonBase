@@ -1,6 +1,7 @@
 #include "domains/media/apps/moono/factory_sounds.h"
 
 #include "domains/media/apps/moono/patch.h"
+#include "domains/media/libs/audio/plugin/fx.h"
 
 namespace moono {
 
@@ -235,6 +236,37 @@ const std::vector<audio::FactorySound>& FactorySounds() {
         {id::kRelease, 0.12f},
         {"envelope_tune", 24.0f},
         {"envelope_cutoff", 1.0f}}},
+      {"Dub Chime",
+       {{id::kWave, 1},
+        {id::kWidth, 0.3f},
+        {id::kCutoff, 700.0f},
+        {id::kResonance, 0.45f},
+        {id::kAttack, 0.002f},
+        {id::kDecay, 0.18f},
+        {id::kSustain, 0.0f},
+        {id::kRelease, 0.18f},
+        {"envelope_cutoff", 2.5f},
+        {audio::fx::kDelayOn, 1},
+        {audio::fx::kDelayFeedback, 0.6f},
+        {audio::fx::kDelayPingPong, 1},
+        {audio::fx::kDelayMix, 0.4f},
+        {audio::fx::kReverbOn, 1},
+        {audio::fx::kReverbSize, 18.0f},
+        {audio::fx::kReverbDecay, 3.0f},
+        {audio::fx::kReverbMix, 0.2f}}},
+      {"Far Side",
+       {{id::kWave, 2},
+        {id::kCutoff, 1800.0f},
+        {id::kAttack, 0.05f},
+        {id::kSustain, 0.8f},
+        {id::kRelease, 0.5f},
+        {id::kGlide, 0.12f},
+        {id::kRate, 4.5f},
+        {"lfo_tune", 0.15f},
+        {audio::fx::kReverbOn, 1},
+        {audio::fx::kReverbSize, 35.0f},
+        {audio::fx::kReverbDecay, 7.0f},
+        {audio::fx::kReverbMix, 0.45f}}},
   };
   return kSounds;
 }

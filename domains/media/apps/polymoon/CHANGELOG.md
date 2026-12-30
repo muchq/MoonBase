@@ -1,5 +1,10 @@
 # Polymoon
 
+## Unreleased
+
+- An FX row at the bottom of the window, with a delay and a reverb. Click its bar to open it. Both
+  start off, so your sounds are as they were. The new Moonlit Keys and Cathedral use them.
+
 ## 1.1.0
 
 - An app for Mac and Linux, to play without a DAW.

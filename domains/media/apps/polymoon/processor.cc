@@ -7,6 +7,7 @@
 #include "domains/media/apps/polymoon/factory_sounds.h"
 #include "domains/media/apps/polymoon/parameters.h"
 #include "domains/media/apps/polymoon/synth.h"
+#include "domains/media/libs/audio/plugin/fx.h"
 #include "domains/media/libs/audio/plugin/instrument.h"
 
 namespace polymoon {
@@ -20,23 +21,33 @@ class Processor final : public audio::Instrument {
     moons_.out = 0;  // Until a note plays.
   }
 
-  double getTailLengthSeconds() const override { return reader_.Read().loudness.release_s; }
+  double getTailLengthSeconds() const override {
+    return reader_.Read().loudness.release_s + fx_.Tail();
+  }
   juce::AudioProcessorEditor* createEditor() override {
     return CreateEditor(state(), presets(), moons_).release();
   }
 
  private:
-  void Prepare(float sample_rate) override { synth_.Prepare(sample_rate); }
-  void Silence() override { synth_.Silence(); }
+  void Prepare(float sample_rate) override {
+    synth_.Prepare(sample_rate);
+    fx_.Prepare(sample_rate);
+  }
+  void Silence() override {
+    synth_.Silence();
+    fx_.Silence();
+  }
   void StartBlock() override {
     patch_ = reader_.Read();
     synth_.Follow(song(), patch_.lfo_sync);
+    fx_.StartBlock(song());
   }
   void Render(float* out, int samples) override {
     std::generate_n(out, samples, [&] {
       const Frame frame = synth_.Next(patch_);
       return (frame.left + frame.right) / 2.0f;
     });
+    fx_.Process(out, nullptr, samples);
     MoveMoons();
   }
   void RenderStereo(float* left, float* right, int samples) override {
@@ -45,6 +56,7 @@ class Processor final : public audio::Instrument {
       left[i] = frame.left;
       right[i] = frame.right;
     }
+    fx_.Process(left, right, samples);
     MoveMoons();
   }
   void NoteOn(int note, float velocity) override {
@@ -63,6 +75,7 @@ class Processor final : public audio::Instrument {
   const PatchReader reader_{state()};
   Patch patch_;  // For the block being played.
   Synth synth_;
+  audio::Fx fx_{state()};
   audio::Moons moons_;  // For the editor to draw.
 };
 

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <map>
+#include <set>
 #include <vector>
 
 #include "domains/media/libs/audio/ui/brand.h"
@@ -87,23 +88,32 @@ TEST_F(EditorTest, TheWidthIsGrayUntilEitherOscillatorIsAPulse) {
   }
 }
 
-TEST_F(EditorTest, EveryChoiceButRetriggerIsADropdown) {
-  EXPECT_EQ(Dropdowns(), (std::vector<juce::String>{"wave", "wave_2", "unison", "filter_type",
-                                                    "filter_slope", "shape", "sync"}));
+TEST_F(EditorTest, EveryChoiceButASwitchIsADropdown) {
+  EXPECT_EQ(Dropdowns(),
+            (std::vector<juce::String>{"wave", "wave_2", "unison", "filter_type", "filter_slope",
+                                       "shape", "sync", "delay_sync"}));
 }
 
-// By colour: a source's own, and one apiece for the rest.
+// By colour: a source's own, and the rest in turn, so that none is like the one beside it.
 TEST_F(EditorTest, EachCardsKnobsAreAPlanetOfItsOwn) {
-  std::map<juce::uint32, juce::Component*> cards;
+  std::map<juce::Component*, juce::uint32> caps;
   for (auto* component : Descendants()) {
     auto* const dial = dynamic_cast<audio::look::Dial*>(component);
     if (dial == nullptr) continue;
     auto* const card = dial->findParentComponentOfClass<audio::Section>();
     EXPECT_TRUE(dial->cap.isOpaque()) << dial->getComponentID();
-    EXPECT_EQ(cards.try_emplace(dial->cap.getARGB(), card).first->second, card)
+    EXPECT_EQ(caps.try_emplace(card, dial->cap.getARGB()).first->second, dial->cap.getARGB())
         << dial->getComponentID();
   }
-  EXPECT_EQ(cards.size(), 9u);
+  EXPECT_EQ(caps.size(), 11u);
+  std::set<juce::uint32> sounds, effects;
+  for (const auto& [card, cap] : caps)
+    EXPECT_TRUE((card == Find("delay_on").getParentComponent() ||
+                         card == Find("reverb_on").getParentComponent()
+                     ? effects
+                     : sounds)
+                    .insert(cap)
+                    .second);
   for (const auto& [id, source] :
        {std::pair{"rate", "LFO"}, {"attack", "Envelope 1"}, {"attack_2", "Envelope 2"}})
     EXPECT_EQ(Find<audio::look::Dial>(id).cap, ColourOf(source)) << id;
@@ -131,12 +141,13 @@ TEST_F(EditorTest, CardsLineUpInColumns) {
   for (auto* child : editor->getChildren())
     if (dynamic_cast<audio::Section*>(child) != nullptr)
       rows[child->getY()].push_back(child->getX());
-  ASSERT_EQ(rows.size(), 3u);
+  ASSERT_EQ(rows.size(), 4u);
   const auto sounds = rows.begin()->second;
   const auto filter = std::next(rows.begin())->second;
   ASSERT_EQ(sounds.size(), 4u);
   EXPECT_EQ(filter, (std::vector{sounds[0], sounds[2], sounds[3]}));
-  EXPECT_EQ(rows.rbegin()->second, (std::vector{sounds[0], sounds[1], sounds[3]}));
+  EXPECT_EQ(std::next(rows.begin(), 2)->second, (std::vector{sounds[0], sounds[1], sounds[3]}));
+  EXPECT_EQ(rows.rbegin()->second, (std::vector{sounds[0], sounds[2]})) << "The effects";
 }
 
 TEST_F(EditorTest, EachSourceShowsOnAKnobWithAllTheRest) {
