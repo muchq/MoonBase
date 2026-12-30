@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -16,7 +17,7 @@ namespace audio {
 
 // What a host does for a synth, for one that is on its own: sound out, MIDI in, and
 // remembering the sound. It never opens an audio input. Message thread only, but for the MIDI.
-class Player final : private juce::Timer {
+class Player final : private juce::Timer, private juce::AudioProcessorListener {
  public:
   // Starts as `file` was left. The synth and the ports must outlive this. Without `outputs`,
   // the system's.
@@ -54,9 +55,17 @@ class Player final : private juce::Timer {
 
  private:
   void timerCallback() override { Tick(); }
+  // From any thread.
+  void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {
+    changed_ = true;
+  }
+  void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {
+    changed_ = true;
+  }
 
   juce::AudioProcessor& synth_;
   juce::PropertiesFile file_;
+  std::atomic<bool> changed_{true};  // The sound, since it was last saved.
   // A start loses what was on its way, such as a wheel's return, so each starts from rest.
   class Sound final : public juce::AudioProcessorPlayer {
     void audioDeviceAboutToStart(juce::AudioIODevice* device) override;

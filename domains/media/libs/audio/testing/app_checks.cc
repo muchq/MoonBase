@@ -228,6 +228,32 @@ TEST_F(AppTest, SavesTheSoundWhileItIsOpen) {
   EXPECT_TRUE(file.getFile().loadFileAsString().contains(saved.toBase64Encoding()));
 }
 
+// With a recording in it, that is slow enough to see.
+TEST_F(AppTest, WorksOutTheSoundToSaveOnlyWhenItHasChanged) {
+  struct Counted final : juce::AudioProcessorGraph {
+    Counted() { addParameter(knob = new juce::AudioParameterBool({"knob", 1}, "Knob", false)); }
+    void getStateInformation(juce::MemoryBlock&) override { ++saved; }
+    juce::AudioParameterBool* knob;
+    int saved = 0;
+  } counted;
+  player.emplace(counted, keyboards, file.getFile(), std::make_unique<Outputs::Type>(outputs));
+  player->Tick();
+  counted.saved = 0;
+  player->Tick();
+  player->Tick();
+  EXPECT_EQ(counted.saved, 0);
+  *counted.knob = true;
+  player->Tick();
+  EXPECT_EQ(counted.saved, 1);
+  counted.updateHostDisplay(
+      juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged(true));
+  player->Tick();
+  EXPECT_EQ(counted.saved, 2);
+  // Whatever didn't say that it changed.
+  player.reset();
+  EXPECT_EQ(counted.saved, 3);
+}
+
 TEST_F(AppTest, OpensWithWhateverIsInTheFile) {
   std::vector<float> plain;
   for (auto* parameter : synth->getParameters()) plain.push_back(parameter->getValue());

@@ -26,6 +26,7 @@ Player::Player(juce::AudioProcessor& synth, engine::MidiPorts& ports, const juce
   if (juce::MemoryBlock sound; sound.fromBase64Encoding(file_.getValue("sound")))
     synth_.setStateInformation(sound.getData(), static_cast<int>(sound.getSize()));
 
+  synth_.addListener(this);
   sound_.setProcessor(&synth_);
   out_.emplace(sound_, file_.getValue("output"), std::max(0, file_.getIntValue("buffer")),
                std::move(outputs));
@@ -38,6 +39,8 @@ Player::Player(juce::AudioProcessor& synth, engine::MidiPorts& ports, const juce
 
 Player::~Player() {
   out_->on_change = in_->on_change = [] {};
+  synth_.removeListener(this);
+  changed_ = true;  // Or something in it did without saying.
   Save();
   in_.reset();
   out_.reset();
@@ -57,9 +60,11 @@ void Player::Tick() {
 }
 
 void Player::Save() {
-  juce::MemoryBlock sound;
-  synth_.getStateInformation(sound);
-  file_.setValue("sound", sound.toBase64Encoding());
+  if (changed_.exchange(false)) {
+    juce::MemoryBlock sound;
+    synth_.getStateInformation(sound);
+    file_.setValue("sound", sound.toBase64Encoding());
+  }
   file_.setValue("output", out_->output());
   file_.setValue("buffer", out_->buffer());
   file_.setValue("inputs off", in_->off().joinIntoString("\n"));
