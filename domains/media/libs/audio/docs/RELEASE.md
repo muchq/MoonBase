@@ -18,8 +18,9 @@ and its builds say 0.0.1, so no release can.
 Each release has a package for Mac and a `.tar.gz` for Linux, and isn't finished without both, so
 one that fails holds back the other. They share a version, and a promotion covers both.
 
-The same pull request points the download link and the Linux command in the plug-in's README at that version, and renames
-`Unreleased` in its `CHANGELOG.md` to it.
+The same pull request points the download link in the plug-in's README at that version, and renames
+`Unreleased` in its `CHANGELOG.md` to it. Linux players get it from
+[`muchq-plugins`](../../../apps/installer_linux/README.md), which reads GitHub's list of releases.
 Players read it under **About**, beside the version, and on the release itself.
 `<Name>_about_test` fails without it.
 Until that release is finished, add new items under its version too. A later commit may be what
@@ -31,8 +32,8 @@ Later versions need new ones only if the poster changes. Players see them from t
 MuchQ Installer, so raise its version too if that matters now.
 
 The package installs the VST3 and the Audio Unit in the player's own
-`~/Library/Audio/Plug-Ins`, which needs no password. The Linux file holds the VST3, for the player to
-unpack into `~/.vst3`. Nothing in it is signed.
+`~/Library/Audio/Plug-Ins`, which needs no password. The Linux file holds the VST3, for
+`muchq-plugins` to unpack into `~/.vst3`. Nothing in it is signed.
 
 ## The Mac app
 
@@ -78,7 +79,7 @@ If anyone might have it, leave it and release a higher version.
 Every release starts as a beta, which is a GitHub pre-release. To make it stable:
 
 1. Download the package in a browser, install it, and play a note in a DAW. Do the same on Linux with
-   the command in the README.
+   the command in the README and `--beta`.
 2. Promote it:
 
    ```sh
@@ -205,7 +206,7 @@ revoked](https://developer.apple.com/support/certificates/).
   install to is the player's own plug-in folder. The package is
   then installed on the runner, and `auval` has to pass. The Mac app has to be notarized,
   stapled and validly signed, and then open.
-- `scripts/try-linux-plugin` runs each README's command on a bare Ubuntu 22.04, the oldest distro
+- `scripts/try-linux-plugin` runs each README's command, and so `muchq-plugins`, on a bare Ubuntu 22.04, the oldest distro
   they name. It fails if a plug-in needs a newer glibc or a library its README doesn't list, or if
   one host gets no sound from it or another can't open its window. Our builds need glibc 2.27, so
   older distros may work, but nothing checks that.

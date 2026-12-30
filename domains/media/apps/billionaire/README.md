@@ -13,24 +13,14 @@ Audio Unit for you alone, without a password. Restart your DAW to load it.
 To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
 `VST3/Billionaire.vst3` and `Components/Billionaire.component`, then restart your DAW. Your presets stay.
 
-**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Billionaire 1.0.1, or updates
-it. An update that fails leaves the old one. Rescan in your DAW to load it.
+**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Billionaire, or updates it, with
+[`muchq-plugins`](../installer_linux/README.md). Add `--beta` at the end for a beta. Rescan in your DAW to load it.
 
 ```sh
-(
-  set -e
-  mkdir -p ~/.vst3
-  cd ~/.vst3
-  new=$(mktemp -d .Billionaire.XXXXXX)
-  trap '[ -e Billionaire.vst3 ] || [ ! -e $new/old ] || mv $new/old Billionaire.vst3; rm -rf $new' EXIT
-  wget -nv -O $new/download https://github.com/muchq/MoonBase/releases/download/billionaire-v1.0.1/Billionaire-1.0.1-linux-x86_64.tar.gz
-  tar -xzf $new/download -C $new
-  [ ! -e Billionaire.vst3 ] || mv Billionaire.vst3 $new/old
-  mv -T $new/Billionaire.vst3 Billionaire.vst3
-)
+wget -nv -O - https://raw.githubusercontent.com/muchq/MoonBase/main/domains/media/apps/installer_linux/muchq-plugins | python3 -I - install billionaire
 ```
 
-It needs X11 or XWayland, FreeType and Fontconfig, which desktops already have. To remove it,
+It needs X11 or XWayland, FreeType, Fontconfig and Python, which desktops already have. To remove it,
 delete `~/.vst3/Billionaire.vst3`. Your presets stay.
 
 To build it instead:

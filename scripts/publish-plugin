@@ -66,7 +66,7 @@ notes() { # NAME TAG
     install="Unzip \`MuchQ-Installer-$version.zip\`, move MuchQ Installer to your Applications folder, and open it."
   else
     install="Installs the VST3 and the Audio Unit for you alone, without a password. Restart your DAW to load it."
-    linux="For Linux on x86_64, from Ubuntu 22.04 or Debian 12 on. Unpack \`$1-$version-linux-x86_64.tar.gz\` into \`~/.vst3\`, and rescan in your DAW."
+    linux="For Linux on x86_64, from Ubuntu 22.04 or Debian 12 on. Install it with [\`muchq-plugins\`](https://github.com/muchq/MoonBase/tree/main/domains/media/apps/installer_linux), or unpack \`$1-$version-linux-x86_64.tar.gz\` into \`~/.vst3\`, and rescan in your DAW."
   fi
   printf '%s\n\n---\n\n%s\n' "$changes" "For macOS 26 or later on Apple silicon. $install"
   [ -z "$linux" ] || printf '\n%s\n' "$linux"
