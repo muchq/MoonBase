@@ -15,7 +15,8 @@
 
 namespace {
 
-// Plays to nowhere, at the pace of a sound card.
+// Plays to nowhere, at the pace of a sound card. The headset is pulled out after a second, and
+// nothing says so.
 class Nowhere final : public juce::AudioIODevice {
  public:
   explicit Nowhere(const juce::String& name) : AudioIODevice(name, "Nowhere") {}
@@ -28,6 +29,7 @@ class Nowhere final : public juce::AudioIODevice {
   int getDefaultBufferSize() override { return 480; }
   juce::String open(const juce::BigInteger&, const juce::BigInteger& out, double,
                     int samples) override {
+    if (pulled_out_ && getName() == "Headset") return "It has gone";
     channels_ = out;
     samples_ = samples;
     open_ = true;
@@ -62,13 +64,19 @@ class Nowhere final : public juce::AudioIODevice {
   void Play() {
     std::vector<float> left(static_cast<size_t>(samples_)), right = left;
     const std::array out{left.data(), right.data()};
-    for (auto next = std::chrono::steady_clock::now(); playing_;) {
+    const auto begun = std::chrono::steady_clock::now();
+    for (auto next = begun; playing_;) {
+      if (getName() == "Headset" && next > begun + std::chrono::seconds(1)) {
+        pulled_out_ = true;
+        return;
+      }
       callback_->audioDeviceIOCallbackWithContext(nullptr, 0, out.data(), 2, samples_, {});
       std::this_thread::sleep_until(
           next += std::chrono::microseconds(static_cast<int>(1e6 * samples_ / kRate)));
     }
   }
 
+  inline static std::atomic<bool> pulled_out_ = false;
   juce::BigInteger channels_;
   int samples_ = 0;
   bool open_ = false;
@@ -82,7 +90,7 @@ class NowhereType final : public juce::AudioIODeviceType {
   NowhereType() : AudioIODeviceType("Nowhere") {}
   void scanForDevices() override {}
   juce::StringArray getDeviceNames(bool input) const override {
-    return input ? juce::StringArray() : juce::StringArray{"Speakers", "Headphones"};
+    return input ? juce::StringArray() : juce::StringArray{"Speakers", "Headphones", "Headset"};
   }
   int getDefaultDeviceIndex(bool) const override { return 0; }
   int getIndexOfDevice(juce::AudioIODevice* device, bool input) const override {

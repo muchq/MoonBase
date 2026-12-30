@@ -1,7 +1,8 @@
 # Engine
 
 Plays plug-ins, for any app that wants to. The first is the
-[music workstation](../../docs/WORKSTATION.md), whose plan says what comes next.
+[music workstation](../../docs/WORKSTATION.md), whose plan says what comes next. The
+[synths' own apps](../audio/app) use its output and keyboards.
 
 - **`scanner`**: opens each plug-in in a process of its own, so one that crashes or hangs is
   skipped and the rest still load. `scan_plugin` is that process.
@@ -9,7 +10,11 @@ Plays plug-ins, for any app that wants to. The first is the
   are opened the next time.
 - **`engine`**: plays plug-ins in a process of its own, for the app. When one crashes or hangs, it
   starts again and loads the rest with their latest settings, and that one stays off.
-- **`server`**: what that process does. The program that calls it opens the sound.
+- **`server`**: what that process does. It has the sound output and the keyboards too, so a key
+  that is pressed never waits for the app.
+- **`audio_out`**: plays through the output that the player chose, or the system's while that is
+  gone.
+- **`midi_in`**: plays one instrument from every keyboard at once, plugged in at any time.
 - **`loader`**: gets a plug-in ready to play, so that its first notes don't allocate.
 
 It uses JUCE and nothing else in this repo.

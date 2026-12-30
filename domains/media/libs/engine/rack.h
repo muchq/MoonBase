@@ -55,7 +55,7 @@ class Rack {
   std::atomic<const Units*> units_ = nullptr;
   std::atomic<const Units*> in_use_ = nullptr;  // By the audio thread.
 
-  std::optional<double> last_;  // When the last block played, if one has since Prepare.
+  std::optional<double> last_;  // When the last block played, if one has.
 
   struct Event {
     int number, size;

@@ -7,7 +7,6 @@
 #include <set>
 #include <stdexcept>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -150,6 +149,14 @@ TEST_F(AppTest, PlaysWithNoMidiDevice) {
 }
 
 // ------------------------------------------------------------------ outputs
+
+TEST_F(AppTest, NeverOpensAnInput) {
+  player->SetOutput("Headphones");
+  player->SetBufferSize(128);
+  outputs.Become({"Speakers"});
+  Settle();
+  EXPECT_EQ(outputs.inputs, "");
+}
 
 TEST_F(AppTest, PlaysThroughTheSystemsOutputUntilOneIsChosen) {
   EXPECT_EQ(player->Playing(), "Speakers");

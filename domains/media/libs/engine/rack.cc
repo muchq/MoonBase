@@ -31,7 +31,6 @@ Rack::~Rack() = default;
 void Rack::Prepare(double rate, int block) {
   rate_ = rate;
   block_ = block;
-  last_ = std::nullopt;
   {
     const std::scoped_lock lock(sending_);
     waiting_.reset();

@@ -211,7 +211,11 @@ TEST_F(EngineTest, PlaysOnFromTheKeyboardThroughTheChosenOutputAfterACrash) {
 }
 
 TEST_F(EngineTest, SaysWhatThereIsAndTakesAChoice) {
-  Devices expected{{"Speakers", "Headphones"}, "Speakers", 48000, 480, {256, 480},
+  Devices expected{{"Speakers", "Headphones", "Headset"},
+                   "Speakers",
+                   48000,
+                   480,
+                   {256, 480},
                    {{"Keyboard", true, 1, 1}}};
   EXPECT_TRUE(Until([&] { return engine->devices() == expected; }));
   engine->Choose({"Headphones", 256, {"Keyboard"}});
@@ -238,6 +242,15 @@ TEST_F(EngineTest, TurningAKeyboardOffLeavesTheSoundAlone) {
   engine->Choose({{}, 0, {"Keyboard"}});
   ASSERT_TRUE(Until([&] { return !engine->devices().inputs[0].on; }));
   EXPECT_TRUE(Hears(0.5f));  // Opening an output again would have ended the note.
+}
+
+TEST_F(EngineTest, PlaysOnThroughAnotherOutputWhenOneIsPulledOutUnannounced) {
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->Choose({"Headset", 0, {}});
+  ASSERT_TRUE(Playing(1));
+  ASSERT_TRUE(Until([&] { return engine->devices().playing == "Headset"; }));
+  ASSERT_TRUE(Until([&] { return engine->devices().playing == "Speakers"; }));
+  EXPECT_TRUE(Sounds(1, 0.5f));
 }
 
 // Whatever there are here, or none.
