@@ -14,12 +14,10 @@ project::Project Blank() { return {{{.name = "Track 1", .instrument = {}}}}; }
 
 Session::Session(const juce::File& program, juce::File untitled, const engine::Choice& choice)
     : untitled_(std::move(untitled)), song_(Blank()), engine_(program, choice) {
-  engine_.on_change = [this] {
-    Take();
-    on_change();
-  };
+  engine_.on_change = [this] { on_change(); };
+  engine_.on_settings = [this](int track) { Take(track); };
   engine_.Listen(kTrack);
-  startTimer(kAutosaveMs);
+  startTimer(kTickMs);
 }
 
 juce::String Session::name() const {
@@ -45,39 +43,41 @@ juce::Result Session::Recover(const juce::File& folder) {
 
 void Session::Replace(project::Project song, std::optional<juce::File> folder, bool changed) {
   const auto last = place();
-  const bool drop = changed_;
+  const bool drop = changed_ && ours_;
   for (int track = 1; track <= static_cast<int>(song_.tracks.size()); ++track)
     engine_.Remove(track);
   song_ = std::move(song);
-  ++songs_;
+  others_.clear();
   folder_ = std::move(folder);
   changed_ = changed;
   kept_ = true;  // Either it is saved, or this is what was kept.
   trouble_.clear();
-  // Unless it is what was recovered. Before there was a change, it can only be from the last time.
-  if (drop && !(changed && place() == last)) project::DropAutosave(last);
+  if (drop && !(changed && place() == last)) project::DropAutosave(last);  // Or it is this song's.
+  ours_ = changed;
   Load();
   on_change();
 }
 
 void Session::Discard() {
-  if (std::exchange(changed_, false)) project::DropAutosave(place());
+  if (std::exchange(changed_, false) && ours_) project::DropAutosave(place());
   kept_ = true;
 }
 
 void Session::Fetch(std::function<void()> done) {
+  ++fetches_;
   engine_.Fetch([this, done = std::move(done)] {
-    Take();
+    --fetches_;
+    if (std::exchange(slow_, false)) on_change();
     done();
   });
 }
 
 void Session::Save(const juce::File& folder, std::function<void(juce::Result)> done) {
-  Fetch([this, folder, done = std::move(done), song = songs_] {
-    if (song != songs_) return;
+  Fetch([this, folder, done = std::move(done)] {
     const auto saved = project::Save(song_, folder);
     if (saved.wasOk()) {
-      if (folder != place()) project::DropAutosave(place());
+      if (folder != place() && ours_) project::DropAutosave(place());
+      ours_ = true;
       folder_ = folder;
       changed_ = false;
       kept_ = true;
@@ -88,10 +88,16 @@ void Session::Save(const juce::File& folder, std::function<void(juce::Result)> d
   });
 }
 
+void Session::Tick() {
+  Autosave();
+  if (fetches_ > 0 && !std::exchange(slow_, true)) on_change();
+}
+
 void Session::Autosave() {
-  if (kept_) return;
+  if (kept_ || (!ours_ && project::HasAutosave(place()))) return;
   const auto kept = project::Autosave(song_, place());
   kept_ = kept.wasOk();
+  ours_ = ours_ || kept_;
   if (std::exchange(trouble_, kept.getErrorMessage()) != trouble_) on_change();
 }
 
@@ -140,35 +146,44 @@ void Session::Put(const juce::PluginDescription& plugin) {
 }
 
 void Session::SetInstrument(const juce::PluginDescription& plugin) {
+  favourite = plugin.createIdentifierString();
   const auto loaded = engine_.tracks().find(kTrack);
   if (loaded != engine_.tracks().end() && loaded->second.plugin.isDuplicateOf(plugin)) return;
+  if (const auto* const last = instrument()) others_.push_back(*last);
   Put(plugin);
+  auto& now = *song_.tracks[0].instrument;
+  std::erase_if(others_, [&](auto& other) {
+    auto same = now;
+    same.settings = other.settings;
+    if (other != same) return false;
+    now = other;
+    return true;
+  });
   changed_ = true;
   kept_ = false;
-  engine_.Set(kTrack, plugin, {});
+  engine_.Set(kTrack, plugin, now.settings);
   on_change();
 }
 
-std::optional<project::Plugin> Session::instrument() const {
-  return song_.tracks.empty() ? std::nullopt : song_.tracks[0].instrument;
+const project::Plugin* Session::instrument() const {
+  return song_.tracks.empty() || !song_.tracks[0].instrument ? nullptr
+                                                             : &*song_.tracks[0].instrument;
 }
 
-void Session::Take() {
-  for (const auto& [track, loaded] : engine_.tracks()) {
-    auto& instrument = song_.tracks[static_cast<size_t>(track) - 1].instrument;
-    if (loaded.settings == instrument->settings) continue;
-    // The first ones of a plug-in that had none are how it starts, which nobody chose.
-    if (!instrument->settings.isEmpty()) {
-      changed_ = true;
-      kept_ = false;
-    }
-    instrument->settings = loaded.settings;
-    if (changed_) kept_ = false;
-  }
+void Session::Take(int track) {
+  const auto& settings = engine_.tracks().at(track).settings;
+  auto& now = song_.tracks[static_cast<size_t>(track) - 1].instrument->settings;
+  if (settings == now) return;
+  // The first ones of a plug-in that had none are how it starts, which nobody chose.
+  const bool first = now.isEmpty();
+  now = settings;
+  if (first && !changed_) return;
+  kept_ = false;
+  if (!std::exchange(changed_, true)) on_change();
 }
 
 juce::String Session::Status() const {
-  const auto plugin = instrument();
+  const auto* const plugin = instrument();
   if (engine_.stopped()) return "The sound engine has stopped";
   if (!plugin) {
     if (!looked_) return "Looking for plug-ins";
@@ -179,6 +194,7 @@ juce::String Session::Status() const {
   if (loaded == engine_.tracks().end())
     return looked_ ? name + " isn't installed. The song keeps its settings."
                    : "Looking for " + name;
+  if (slow_) return "Waiting for " + name + "'s settings";
   switch (loaded->second.state) {
     case State::kLoading:
       return "Loading " + name;

@@ -73,7 +73,7 @@ class DeskTest : public ::testing::Test {
   juce::OwnedArray<juce::PluginDescription> found;
   Session session{Runfile("SILENT_ENGINE"),
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
-  Desk desk{session, [](audio::Key&) {}};
+  Desk desk{session};
 };
 
 TEST_F(DeskTest, ShowsTheInstrumentAndHowItIsDoing) {
@@ -162,6 +162,21 @@ TEST_F(DeskTest, AnOutputThatHasGoneStaysChosen) {
   for (const auto& item : Items(SoundMenu(session.engine())))
     if (item.text == "Output/Old headphones (not connected)") shown = item.ticked;
   EXPECT_TRUE(shown);
+}
+
+// A menu gets the rest of the keys, so the desk would never hear that this one came up.
+TEST_F(DeskTest, LetsGoOfTypedNotesUnderAMenu) {
+  Install();
+  bool down = true;
+  desk.keys().is_down = [&](const juce::KeyPress& key) { return down && key.getKeyCode() == 'a'; };
+  desk.keys().keyStateChanged(true, nullptr);
+  desk.Tick();
+  EXPECT_TRUE(desk.keys().holding());
+  juce::Component menu;
+  menu.enterModalState(false);
+  desk.Tick();
+  EXPECT_FALSE(desk.keys().holding());
+  menu.exitModalState(0);
 }
 
 }  // namespace

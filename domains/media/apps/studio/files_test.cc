@@ -2,37 +2,10 @@
 
 #include <gtest/gtest.h>
 
-#include <deque>
-#include <functional>
-#include <utility>
+#include "domains/media/apps/studio/answers.h"
 
 namespace studio {
 namespace {
-
-// Answers as the test said it would, in turn.
-class Answers final : public Dialogs {
- public:
-  void Ask(const juce::String& question, const juce::StringArray& buttons, int,
-           std::function<void(int)> answer) override {
-    asked.add(question);
-    if (answers.empty()) return waiting = std::move(answer), void();
-    const int button = buttons.indexOf(answers.front());
-    EXPECT_GE(button, 0) << question << ": " << buttons.joinIntoString(", ");
-    answers.pop_front();
-    answer(button);
-  }
-  void ChooseToOpen(std::function<void(juce::File)> answer) override { answer(folder); }
-  void ChooseToSave(const juce::String& name, std::function<void(juce::File)> answer) override {
-    suggested = name;
-    answer(folder);
-  }
-
-  std::deque<const char*> answers;
-  juce::File folder;
-  juce::String suggested;
-  juce::StringArray asked;
-  std::function<void(int)> waiting;
-};
 
 // No plug-in is needed, as nothing here plays.
 class FilesTest : public ::testing::Test {
@@ -63,7 +36,7 @@ class FilesTest : public ::testing::Test {
     for (int i = 0; i < 5; ++i) session.engine().Tick();
   }
   juce::String Instrument() const {
-    const auto instrument = session.instrument();
+    const auto* const instrument = session.instrument();
     return instrument ? instrument->name : juce::String();
   }
   juce::String Saved(const juce::File& folder) const {
@@ -88,7 +61,7 @@ TEST_F(FilesTest, SavingAsksWhereOnlyTheFirstTime) {
   dialogs.folder = home.getChildFile("Song");  // It gets its extension.
   files.Save();
   Wait();
-  EXPECT_EQ(dialogs.suggested, "Untitled");
+  EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled.mqstudio");
   EXPECT_EQ(Saved(song), "One");
   dialogs.folder = other;
   Change("Two");
@@ -98,7 +71,7 @@ TEST_F(FilesTest, SavingAsksWhereOnlyTheFirstTime) {
   EXPECT_FALSE(other.exists());
   files.SaveAs();
   Wait();
-  EXPECT_EQ(dialogs.suggested, "Song");
+  EXPECT_EQ(dialogs.suggested.getParentDirectory(), home);
   EXPECT_EQ(Saved(other), "Two");
   EXPECT_EQ(session.folder(), other);
   EXPECT_TRUE(dialogs.asked.isEmpty());
@@ -181,16 +154,46 @@ TEST_F(FilesTest, CancellingLeavesTheSongOpen) {
   EXPECT_TRUE(project::HasAutosave(untitled));
 }
 
-// The work that wasn't wanted is still the song that is open.
 TEST_F(FilesTest, ChoosingNoSongToOpenKeepsTheWork) {
   Change("One");
   session.Autosave();
-  dialogs.answers = {"Don't save"};
   files.Open();
   Wait();
   EXPECT_EQ(Instrument(), "One");
   EXPECT_TRUE(session.changed());
   EXPECT_TRUE(project::HasAutosave(untitled));
+  EXPECT_TRUE(dialogs.asked.isEmpty());
+}
+
+// The window still works while the system's own chooser is open.
+TEST_F(FilesTest, WorkDoneWhileChoosingASongIsAskedAbout) {
+  ASSERT_TRUE(project::Save(Song("Theirs"), song).wasOk());
+  dialogs.chooses_later = true;
+  files.Open();
+  Wait();
+  Change("One");
+  dialogs.answers = {"Cancel"};
+  ASSERT_TRUE(dialogs.choosing != nullptr);
+  dialogs.choosing(song);
+  Wait();
+  EXPECT_EQ(dialogs.asked[0], "Save the changes to Untitled?");
+  EXPECT_EQ(Instrument(), "One");
+}
+
+TEST_F(FilesTest, WorkDoneWhileAskedAboutKeptWorkIsAskedAboutToo) {
+  ASSERT_TRUE(project::Save(Song("Saved"), song).wasOk());
+  ASSERT_TRUE(project::Autosave(Song("Kept"), song).wasOk());
+  dialogs.folder = song;
+  files.Open();
+  Wait();
+  Change("One");
+  dialogs.answers = {"Cancel"};
+  ASSERT_TRUE(dialogs.waiting != nullptr);
+  dialogs.waiting(0);  // Delete it.
+  Wait();
+  EXPECT_EQ(dialogs.asked[1], "Save the changes to Untitled?");
+  EXPECT_EQ(Instrument(), "One");
+  EXPECT_TRUE(project::HasAutosave(song));  // As it was never opened.
 }
 
 TEST_F(FilesTest, SaysWhyASongCannotBeOpened) {
@@ -264,6 +267,62 @@ TEST_F(FilesTest, OpeningTheSameSongAgainOffersNothing) {
   Wait();
   EXPECT_EQ(Instrument(), "Saved");
   EXPECT_EQ(dialogs.asked.size(), 1);
+}
+
+TEST_F(FilesTest, NothingIsWrittenOverWorkThatIsStillOffered) {
+  ASSERT_TRUE(project::Autosave(Song("Kept"), untitled).wasOk());
+  files.Start({});
+  Change("One");
+  session.Autosave();
+  ASSERT_TRUE(dialogs.waiting != nullptr);
+  dialogs.waiting(1);  // Open it.
+  EXPECT_EQ(Instrument(), "Kept");
+  EXPECT_TRUE(project::HasAutosave(untitled));
+}
+
+// As after going back to an older version of the app.
+TEST_F(FilesTest, KeptWorkThatCannotBeOpenedStays) {
+  ASSERT_TRUE(untitled.createDirectory().wasOk());
+  ASSERT_TRUE(project::Autosave(Song("Kept"), untitled).wasOk());
+  const auto kept = untitled.findChildFiles(juce::File::findFiles, false)[0];
+  ASSERT_TRUE(kept.replaceWithText(R"({"version": 1000})"));
+  dialogs.answers = {"Open it", "OK"};
+  files.Start({});
+  Change("One");
+  session.Autosave();
+  EXPECT_TRUE(project::HasAutosave(untitled));
+  int left = 0;
+  for (const auto& file : untitled.findChildFiles(juce::File::findFiles, false)) {
+    if (!file.loadFileAsString().contains("1000")) continue;
+    ++left;
+    EXPECT_TRUE(dialogs.asked[1].contains(file.getFullPathName())) << dialogs.asked[1];
+  }
+  EXPECT_EQ(left, 1);
+}
+
+// A chooser that starts on a folder that is there opens it.
+TEST_F(FilesTest, SuggestsANameThatIsFree) {
+  Change("One");
+  dialogs.folder = song;
+  files.Save();
+  Wait();
+  files.SaveAs();
+  Wait();
+  EXPECT_EQ(dialogs.suggested.getParentDirectory(), home);
+  EXPECT_EQ(dialogs.suggested.getFileExtension(), kExtension);
+  EXPECT_FALSE(dialogs.suggested.exists());
+}
+
+TEST_F(FilesTest, ASongDoesNotGoInsideAnother) {
+  ASSERT_TRUE(project::Save(Song("Theirs"), song).wasOk());
+  Change("One");
+  dialogs.folder = song.getChildFile("Mine");
+  dialogs.answers = {"OK"};
+  files.Save();
+  Wait();
+  EXPECT_FALSE(session.folder());
+  EXPECT_FALSE(song.getChildFile("Mine.mqstudio").exists());
+  EXPECT_EQ(dialogs.asked[0], "That is inside another song, Song. Choose another folder.");
 }
 
 TEST_F(FilesTest, OneQuestionAtATime) {

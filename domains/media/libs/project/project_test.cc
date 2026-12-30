@@ -142,18 +142,17 @@ TEST_F(ProjectTest, IsMissingIfTwoOthersCouldBeIt) {
   EXPECT_TRUE(Find(moono, installed).has_value()) << "one plug-in in two folders";
   installed.addType(By("Someone", "Moono", "/a/Moono.vst3"));
   EXPECT_FALSE(Find(moono, installed).has_value());
-  EXPECT_EQ(Missing({{{"", moono}}}, installed).joinIntoString(" "), "Moono");
 }
 
-TEST_F(ProjectTest, NamesEachMissingPluginOnce) {
-  juce::KnownPluginList installed;
-  installed.addType(Installed("Here", 1));
-  const auto track = [](const char* name, int id) {
-    return Track{"", Describe(Installed(name, id))};
-  };
-  const Project song{
-      {track("Gone", 2), track("Here", 1), Track{}, track("Gone", 2), track("Lost", 3)}};
-  EXPECT_EQ(Missing(song, installed).joinIntoString(" "), "Gone Lost");
+TEST_F(ProjectTest, WorkSetAsideStaysWhateverIsKeptLater) {
+  ASSERT_TRUE(Autosave(Full(), folder).wasOk());
+  const auto first = SetAsideAutosave(folder);
+  EXPECT_FALSE(HasAutosave(folder));
+  const auto kept = first.loadFileAsString();
+  EXPECT_TRUE(kept.isNotEmpty());
+  ASSERT_TRUE(Autosave({}, folder).wasOk());
+  EXPECT_NE(SetAsideAutosave(folder), first);
+  EXPECT_EQ(first.loadFileAsString(), kept);
 }
 
 TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {

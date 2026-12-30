@@ -58,6 +58,7 @@ void Engine::Set(int track, const juce::PluginDescription& plugin,
                  const juce::MemoryBlock& settings) {
   Unload(track);
   tracks_[track] = {plugin, settings};
+  heard_.erase(track);
   Load(track);
 }
 
@@ -85,6 +86,7 @@ void Engine::Unload(int track) {
 void Engine::Remove(int track) {
   Unload(track);
   tracks_.erase(track);
+  heard_.erase(track);
 }
 
 void Engine::TurnOn(int track) {
@@ -109,7 +111,6 @@ void Engine::Show(int track) {
 
 void Engine::Fetch(std::function<void()> done) {
   fetching_.push_back(std::move(done));
-  fetch_ticks_ = 0;
   if (process_ == nullptr) return;
   process_->channel().Send(Pack({Kind::kFetch, ++asked_}));
 }
@@ -168,10 +169,12 @@ void Engine::Tick() {
     }
     if (unexplained_ < kMostUnexplained) Launch();
   }
+  for (const int track : std::exchange(heard_, {})) on_settings(track);
   if (std::exchange(changed_, false)) on_change();
-  if (!fetching_.empty() &&
-      (death || answered_ == asked_ || ++fetch_ticks_ > kLongestFetchMs / kTickMs))
-    Fetched();
+  // One that hasn't played yet has nothing new to save.
+  const bool none = std::ranges::none_of(
+      tracks_, [](const auto& track) { return track.second.state == State::kPlaying; });
+  if (!fetching_.empty() && (death || none || answered_ == asked_)) Fetched();
 }
 
 std::optional<Engine::Death> Engine::FindDeath() {
@@ -225,7 +228,11 @@ void Engine::Hear(const juce::MemoryBlock& packed) {
     track.state = State::kFailed;
     track.error = message.rest.toString();
   }
-  if (message.kind == Kind::kSettings) track.settings = message.rest;
+  if (message.kind == Kind::kSettings) {
+    track.settings = message.rest;
+    heard_.insert(found->first);
+    return;
+  }
   changed_ = true;
 }
 

@@ -17,7 +17,15 @@
 #include "domains/media/libs/engine/loader.h"
 #include "domains/media/libs/engine/messages.h"
 #include "domains/media/libs/engine/midi_in.h"
+#include "domains/media/libs/engine/one_at_a_time.h"
 #include "domains/media/libs/engine/rack_player.h"
+
+#if JUCE_MAC
+// JUCE calls it from an app's `main`, and has it in no header.
+namespace juce {
+void initialiseNSApplication();
+}
+#endif
 
 namespace engine {
 namespace {
@@ -134,19 +142,22 @@ class Server final : private juce::Timer {
         } else if (message.kind == Kind::kListen) {
           Listen(message.plugin);  // Here, as the message thread may be busy with loading.
         } else {
-          juce::MessageManager::callAsync([this, message] {
-            if (message.kind == Kind::kChoose) Choose(ReadChoice(message.rest));
-            if (message.kind == Kind::kLoad) Load(message);
-            if (message.kind == Kind::kRemove) Remove(message.plugin);
-            if (message.kind == Kind::kShow) Show(message.plugin);
-            if (message.kind == Kind::kFetch) Fetch(message.plugin);
-          });
+          juce::MessageManager::callAsync(
+              [this, message] { tasks_.Run([this, message] { Do(message); }); });
         }
       }
     std::_Exit(0);  // The app has gone. A plug-in may hang, so none is asked.
   }
 
  private:
+  void Do(const Message& message) {
+    if (message.kind == Kind::kChoose) Choose(ReadChoice(message.rest));
+    if (message.kind == Kind::kLoad) Load(message);
+    if (message.kind == Kind::kRemove) Remove(message.plugin);
+    if (message.kind == Kind::kShow) Show(message.plugin);
+    if (message.kind == Kind::kFetch) Fetch(message.plugin);
+  }
+
   // The first thing that the app says, so nothing opens that wasn't chosen.
   void Choose(const Choice& choice) {
     if (!out_) {
@@ -191,7 +202,9 @@ class Server final : private juce::Timer {
     const auto loaded = loaded_.find(number);
     if (loaded == loaded_.end()) return;
     rack_.Remove(number);
-    loaded_.erase(loaded);  // The app has let go of it already, so nobody is to blame for this.
+    // The app has let go of it already, so if it fails now nobody is to blame.
+    const Running running(board_.message, number);
+    loaded_.erase(loaded);
   }
 
   void Show(int number) {
@@ -250,7 +263,10 @@ class Server final : private juce::Timer {
   void timerCallback() override {
     if (out_ && ++ticks_ % (AudioOut::kTickMs / getTimerInterval()) == 0) out_->Tick();
     ++board_.message.turns;  // A plug-in can hang this thread in a timer of its own too.
-    for (const auto& [number, loaded] : loaded_) SendSettings(number, *loaded, false);
+    if (tasks_.busy()) return;
+    tasks_.Run([this] {
+      for (const auto& [number, loaded] : loaded_) SendSettings(number, *loaded, false);
+    });
   }
 
   Board& board_;
@@ -266,6 +282,7 @@ class Server final : private juce::Timer {
   int listening_ = 0;
   Devices said_;
   int ticks_ = 0;
+  OneAtATime tasks_;
   std::map<int, std::unique_ptr<Loaded>> loaded_;
 };
 
@@ -282,6 +299,9 @@ int Serve(const std::function<std::unique_ptr<juce::AudioIODeviceType>()>& outpu
   juce::JUCEApplicationBase::createInstance = []() -> juce::JUCEApplicationBase* {
     return nullptr;
   };
+#if JUCE_MAC
+  juce::initialiseNSApplication();  // Or there is no message loop to run.
+#endif
   const juce::ScopedJuceInitialiser_GUI juce;
 #if JUCE_MAC
   juce::Process::setDockIconVisible(false);  // The app has the only one.

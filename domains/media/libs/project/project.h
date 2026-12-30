@@ -37,9 +37,6 @@ Plugin Describe(const juce::PluginDescription& plugin);
 std::optional<juce::PluginDescription> Find(const Plugin& plugin,
                                             const juce::KnownPluginList& installed);
 
-// The names of the plug-ins that aren't, once each.
-juce::StringArray Missing(const Project& project, const juce::KnownPluginList& installed);
-
 // A project is a folder. A save that fails leaves the last one as it was.
 juce::Result Save(const Project& project, const juce::File& folder);
 // `project` is changed only if this works.
@@ -50,6 +47,8 @@ juce::Result Autosave(const Project& project, const juce::File& folder);
 bool HasAutosave(const juce::File& folder);
 juce::Result OpenAutosave(const juce::File& folder, Project& project);
 void DropAutosave(const juce::File& folder);
+// Moves it to where no autosave goes, or leaves it if it can't. Returns where it is.
+juce::File SetAsideAutosave(const juce::File& folder);
 
 }  // namespace project
 

@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <optional>
+#include <vector>
 
 #include "domains/media/libs/engine/engine.h"
 #include "domains/media/libs/project/project.h"
@@ -37,22 +38,27 @@ class Session final : private juce::Timer {
   juce::Result Recover(const juce::File& folder);  // With the work that it kept there.
   void Discard();                                  // For good, as the app closes.
 
-  // Calls `done` once `song` has the plug-ins' latest settings.
+  // Calls `done` once `song` has the plug-ins' latest settings. New, Open and Recover have to wait
+  // for that, and for Save.
   void Fetch(std::function<void()> done);
   // `done` hears how it went.
   void Save(const juce::File& folder, std::function<void(juce::Result)> done);
-  // Keeps the work that isn't saved. By itself too, soon after each change.
+  // Keeps the work that isn't saved, but never over what was kept there before it.
   void Autosave();
-  static constexpr int kAutosaveMs = 2000;
+  // Every kTickMs, by itself: keeps what has changed, and says so if a plug-in is slow to save.
+  void Tick();
+  static constexpr int kTickMs = 2000;
 
   // Every plug-in that there is. The song's are loaded once they are among them.
   void SetInstalled(const juce::Array<juce::PluginDescription>& plugins);
   juce::Array<juce::PluginDescription> Instruments() const;
-  // By its createIdentifierString, what a new song starts with if it is installed.
+  // By its createIdentifierString, what a new song starts with if it is installed: the last that
+  // the player chose.
   juce::String favourite;
+  // With the sound that it had in this song, if it was there before.
   void SetInstrument(const juce::PluginDescription& plugin);
   // The one that plays, or that would.
-  std::optional<project::Plugin> instrument() const;
+  const project::Plugin* instrument() const;
 
   // How the instrument is doing, in words, or nothing if all is well.
   juce::String Status() const;
@@ -73,15 +79,18 @@ class Session final : private juce::Timer {
   void Load();  // What isn't in the engine yet.
   void StartWithOne();
   void Put(const juce::PluginDescription& plugin);
-  void Take();  // What the engine has heard from the plug-ins.
-  void timerCallback() override { Autosave(); }
+  void Take(int track);  // The settings that the engine has heard.
+  void timerCallback() override { Tick(); }
 
   const juce::File untitled_;
   project::Project song_;
   std::optional<juce::File> folder_;
-  int songs_ = 0;  // How many have been open.
   bool changed_ = false;
-  bool kept_ = true;      // Or it has changed since the last autosave too.
+  bool kept_ = true;                     // Or it has changed since the last autosave too.
+  bool ours_ = false;                    // What is kept, if anything.
+  std::vector<project::Plugin> others_;  // That were chosen in this song before.
+  int fetches_ = 0;
+  bool slow_ = false;     // As one of them is.
   juce::String trouble_;  // Why it can't be.
   bool looked_ = false;   // For the plug-ins.
   juce::KnownPluginList installed_;

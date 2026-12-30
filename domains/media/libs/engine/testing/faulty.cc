@@ -130,6 +130,7 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
     if (later_ == kAbortsWhenAsked) std::abort();
     if (later_ == kExitsWhenAsked) std::_Exit(0);
     if (later_ == kHangsWhenAsked) Hang();
+    if (later_ == kSlowWhenAsked) std::this_thread::sleep_for(std::chrono::seconds(3));
     juce::MemoryOutputStream out(settings, false);
     out.writeFloat(level_->get());
     if (rewrites_) out.writeInt(1);

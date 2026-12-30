@@ -12,5 +12,5 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`desk`**: what the window shows.
 - **`main`**: the app, which starts itself again as the engine and as the scanner.
 
-It keeps its settings, and a song that was never saved, in `~/.config/muchq-studio` on Linux and in
-`~/Library/Application Support/MuchQ Studio` on a Mac. A song is a folder that ends in `.mqstudio`.
+It keeps its settings, and a song that was never saved, in `~/.config/MuchQ/Studio` on Linux and in
+`~/Library/Application Support/MuchQ/Studio` on a Mac. A song is a folder that ends in `.mqstudio`.

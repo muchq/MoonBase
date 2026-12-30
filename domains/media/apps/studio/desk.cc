@@ -25,7 +25,7 @@ audio::Sketch Showing(const juce::String& text) {
 
 }  // namespace
 
-Desk::Desk(Session& session, std::function<void(audio::Key&)> sound)
+Desk::Desk(Session& session)
     : session_(session),
       choose_("instrument", "Instrument", Showing(instrument_),
               [this] {
@@ -36,9 +36,10 @@ Desk::Desk(Session& session, std::function<void(audio::Key&)> sound)
       edit_("editor", "Open editor", audio::Words("Open editor"),
             [this] { session_.ShowEditor(); }),
       turn_on_("turn on", "Turn on", audio::Words("Turn on"), [this] { session_.TurnOn(); }),
-      keys_(held_, backdrop_, [this, sound = std::move(sound)] {
-        if (auto* const key = dynamic_cast<audio::Key*>(keys_.findChildWithID("app settings")))
-          sound(*key);
+      keys_(held_, backdrop_, [this] {
+        SoundMenu(session_.engine())
+            .showMenuAsync(juce::PopupMenu::Options().withTargetComponent(
+                keys_.findChildWithID("app settings")));
       }) {
   setLookAndFeel(&look_);
   for (juce::Component* const each :
@@ -56,7 +57,7 @@ Desk::~Desk() {
 }
 
 void Desk::Refresh() {
-  const auto instrument = session_.instrument();
+  const auto* const instrument = session_.instrument();
   instrument_ = instrument ? instrument->name : "No instrument";
   status_ = session_.Status();
   if (status_.isEmpty()) {
@@ -70,8 +71,8 @@ void Desk::Refresh() {
 
 juce::PopupMenu Desk::Instruments() {
   juce::PopupMenu menu;
-  menu.setLookAndFeel(&look_);
-  const auto now = session_.instrument();
+
+  const auto* const now = session_.instrument();
   for (const auto& plugin : session_.Instruments()) {
     const auto described = project::Describe(plugin);
     const bool chosen = now && now->format == described.format && now->name == described.name &&
@@ -83,6 +84,7 @@ juce::PopupMenu Desk::Instruments() {
 }
 
 void Desk::Tick() {
+  if (juce::Component::getCurrentlyModalComponent() != nullptr) keys_.LetGo();
   const float decibels = juce::Decibels::gainToDecibels(session_.engine().TakePeak(), kQuietest);
   const float level =
       std::max(std::clamp(1.0f - decibels / kQuietest, 0.0f, 1.0f), std::max(0.0f, level_ - kFall));

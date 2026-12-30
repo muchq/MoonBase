@@ -29,6 +29,19 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "commands_test",
+    size = "small",
+    srcs = ["commands_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":answers",
+        ":app",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "version",
     defines = ['STUDIO_VERSION=\\"%s\\"' % _VERSION],
@@ -68,17 +81,21 @@ cc_test(
     data = [
         ":MuchQ-Studio",
         "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:Faulty_vst3",
     ],
     env = {
-        "DISPLAY": "none",
         "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
         # Overwrites what is freed, so that using it shows.
         "MALLOC_PERTURB_": "85",
         "STUDIO": "$(rootpath :MuchQ-Studio)",
     },
     linkstatic = True,
     # As a plug-in cannot link with a sanitizer: see plugin.bzl.
-    tags = ["no-sanitize"],
+    tags = [
+        "exclusive",  # The app opens only once.
+        "no-sanitize",
+    ],
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
@@ -114,8 +131,6 @@ cc_test(
         "//domains/media/libs/engine/testing:silent_engine",
     ],
     env = {
-        # No screen, or JUCE looks for one at :0, which may be another test's.
-        "DISPLAY": "none",
         "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
@@ -144,13 +159,23 @@ cc_library(
     deps = [":session"],
 )
 
+cc_library(
+    name = "answers",
+    testonly = True,
+    hdrs = ["answers.h"],
+    deps = [
+        ":files",
+        "@googletest//:gtest",
+    ],
+)
+
 cc_test(
     name = "files_test",
     size = "small",
     srcs = ["files_test.cc"],
-    env = {"DISPLAY": "none"},
     linkstatic = True,
     deps = [
+        ":answers",
         ":files",
         "@googletest//:gtest_main",
     ],
@@ -179,8 +204,6 @@ cc_test(
         "//domains/media/libs/engine/testing:silent_engine",
     ],
     env = {
-        # No screen, or JUCE looks for one at :0, which may be another test's.
-        "DISPLAY": "none",
         "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",

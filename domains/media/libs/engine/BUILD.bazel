@@ -159,8 +159,6 @@ cc_test(
         "//domains/media/libs/engine/testing:silent_engine",
     ],
     env = {
-        # No screen, or JUCE looks for one at :0, which may be another test's.
-        "DISPLAY": "none",
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
         # Overwrites what is freed, so that using it shows.
         "MALLOC_PERTURB_": "85",
@@ -259,6 +257,7 @@ cc_library(
         ":loader",
         ":midi_in",
         ":midi_ports",
+        ":one_at_a_time",
         ":rack",
         ":rack_player",
         "@rules_juce//juce:app",
@@ -300,6 +299,22 @@ cc_test(
     deps = [
         ":finder",
         ":scanner",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "one_at_a_time",
+    hdrs = ["one_at_a_time.h"],
+)
+
+cc_test(
+    name = "one_at_a_time_test",
+    size = "small",
+    srcs = ["one_at_a_time_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":one_at_a_time",
         "@googletest//:gtest_main",
     ],
 )

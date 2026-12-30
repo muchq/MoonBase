@@ -231,13 +231,28 @@ TEST_F(SessionTest, SaysWhenItCannotKeepTheWork) {
   EXPECT_EQ(session->Status(), "");
 }
 
+TEST_F(SessionTest, KeepsTheWorkAgainOnceItCan) {
+  Begin();
+  session->Autosave();
+  const auto autosave = untitled.findChildFiles(juce::File::findFiles, false)[0];
+  ASSERT_TRUE(autosave.deleteFile() && autosave.getChildFile("in the way").createDirectory());
+  Turn();
+  session->Autosave();
+  EXPECT_TRUE(session->Status().startsWith("This song can't be kept safe"));
+  ASSERT_TRUE(autosave.deleteRecursively() && autosave.replaceWithText("old"));
+  session->Autosave();
+  project::Project kept;
+  ASSERT_TRUE(project::OpenAutosave(untitled, kept).wasOk());
+  EXPECT_EQ(kept, session->song());
+}
+
 TEST_F(SessionTest, TheNextSongTakesNothingFromTheLast) {
   Begin();
   session->Autosave();
   session->New();
   EXPECT_FALSE(session->changed());
   EXPECT_FALSE(project::HasAutosave(untitled));
-  EXPECT_EQ(session->instrument()->name, "Example");
+  EXPECT_EQ(session->instrument()->name, "Faulty");
   ASSERT_TRUE(Playing());
   EXPECT_FALSE(Until([&] { return session->changed(); }, 1));
 }
@@ -273,16 +288,6 @@ TEST_F(SessionTest, AFailedSaveKeepsTheWork) {
   EXPECT_TRUE(session->changed());
   EXPECT_FALSE(session->folder());
   EXPECT_TRUE(project::HasAutosave(untitled));
-}
-
-TEST_F(SessionTest, SavesTheSongThatWasOpenWhenItWasAsked) {
-  Begin();
-  bool done = false;
-  session->Save(song, [&](const juce::Result&) { done = true; });
-  session->New();
-  EXPECT_FALSE(Until([&] { return done; }, 3));
-  EXPECT_FALSE(song.exists());
-  EXPECT_FALSE(session->folder());
 }
 
 TEST_F(SessionTest, DiscardingLeavesNothingToRecover) {
@@ -330,6 +335,84 @@ TEST_F(SessionTest, ChoosingAnotherInstrumentStartsItAfresh) {
   EXPECT_TRUE(Settings().isEmpty());
   ASSERT_TRUE(Playing());
   EXPECT_TRUE(Until([&] { return !Settings().isEmpty(); }));
+}
+
+TEST_F(SessionTest, ComingBackToAnInstrumentBringsItsSoundBack) {
+  Begin();
+  Turn();
+  const auto sound = Settings();
+  session->SetInstrument(example);
+  ASSERT_TRUE(Playing());
+  session->SetInstrument(faulty);
+  EXPECT_EQ(Settings(), sound);
+  ASSERT_TRUE(Playing());
+  EXPECT_FALSE(Until([&] { return Settings() != sound; }, 1));
+  session->New();
+  session->SetInstrument(faulty);
+  EXPECT_NE(Settings(), sound);  // That was another song's.
+}
+
+TEST_F(SessionTest, ANewSongStartsWithTheLastInstrumentChosen) {
+  Begin();
+  EXPECT_EQ(session->favourite, faulty.createIdentifierString());
+  session->New();
+  EXPECT_EQ(session->instrument()->name, "Faulty");
+}
+
+TEST_F(SessionTest, AnotherSongsInstrumentIsNotTheFavourite) {
+  Begin();
+  ASSERT_TRUE(Save(song).wasOk());
+  session = Start();
+  session->SetInstalled({faulty, example});
+  ASSERT_TRUE(session->Open(song).wasOk());
+  EXPECT_EQ(session->favourite, "");
+}
+
+TEST_F(SessionTest, KeepsTheFirstSettingsOfAnInstrumentToo) {
+  session->SetInstalled({faulty, example});
+  session->SetInstrument(faulty);
+  session->Autosave();
+  ASSERT_TRUE(Until([&] { return !Settings().isEmpty(); }));
+  session->Autosave();
+  project::Project kept;
+  ASSERT_TRUE(project::OpenAutosave(untitled, kept).wasOk());
+  EXPECT_EQ(kept, session->song());
+}
+
+TEST_F(SessionTest, WaitsForAPluginThatIsSlowToSave) {
+  Begin();
+  Press(Fault::kTurnsQuietly);
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  Press(Fault::kSlowWhenAsked);
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  const auto before = Settings();
+  std::optional<juce::Result> saved;
+  session->Save(song, [&](const juce::Result& how) { saved = how; });
+  EXPECT_EQ(session->Status(), "");
+  session->Tick();
+  EXPECT_EQ(session->Status(), "Waiting for Faulty's settings");
+  ASSERT_TRUE(Until([&] { return saved.has_value(); }));
+  EXPECT_TRUE(saved->wasOk());
+  EXPECT_NE(Settings(), before);
+  EXPECT_EQ(session->Status(), "");
+}
+
+// Drawing it all again for each step of a knob would be too much.
+TEST_F(SessionTest, TurningAKnobFurtherChangesNothingThatShows) {
+  Begin();
+  int changes = 0;
+  session->on_change = [&] { ++changes; };
+  Turn();
+  EXPECT_EQ(changes, 0);  // It had changed already.
+}
+
+TEST_F(SessionTest, SaysOnceThatASavedSongHasChanged) {
+  Begin();
+  ASSERT_TRUE(Save(song).wasOk());
+  int changes = 0;
+  session->on_change = [&] { ++changes; };
+  Turn();
+  EXPECT_EQ(changes, 1);
 }
 
 }  // namespace

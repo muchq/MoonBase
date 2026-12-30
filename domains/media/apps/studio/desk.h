@@ -18,8 +18,8 @@ class Desk final : public juce::Component,
   static constexpr int kWidth = 120 * audio::look::kGrid;
   static constexpr int kTop = 14 * audio::look::kGrid;
 
-  // The session must outlive this. `sound` opens its menu, beside the key it is given.
-  Desk(Session& session, std::function<void(audio::Key&)> sound);
+  // The session must outlive this.
+  explicit Desk(Session& session);
   ~Desk() override;
 
   audio::Keys& keys() { return keys_; }

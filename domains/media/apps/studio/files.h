@@ -19,8 +19,9 @@ class Dialogs {
   virtual void Ask(const juce::String& question, const juce::StringArray& buttons, int enter,
                    std::function<void(int)> answer) = 0;
   // Answers with a folder, or with File() if the player chose none.
-  virtual void ChooseToOpen(std::function<void(juce::File)> answer) = 0;
-  virtual void ChooseToSave(const juce::String& name, std::function<void(juce::File)> answer) = 0;
+  virtual void ChooseToOpen(const juce::File& start, std::function<void(juce::File)> answer) = 0;
+  virtual void ChooseToSave(const juce::File& suggested,
+                            std::function<void(juce::File)> answer) = 0;
 };
 
 // The File menu. No work is lost here unless the player says so.
@@ -51,13 +52,16 @@ class Files final {
   void SaveThen(Then then);
   void SaveAsThen(Then then);
   void SaveIn(const juce::File& folder, Then then);
-  void OpenIn(const juce::File& folder);
-  // The work kept in `folder`. If it isn't wanted, `then`.
-  void Offer(const juce::File& folder, Then then);
+  // Asks whether to open the work kept in `folder` or to delete it.
+  void Offer(const juce::File& folder, std::function<void(bool open)> answer);
+  // Opens it. If it can't be, it stays where nothing is written over it.
+  void Recover(const juce::File& folder);
 
   Session& session_;
   Dialogs& dialogs_;
   bool busy_ = false;
+  // Where the last song was found or put.
+  juce::File last_ = juce::File::getSpecialLocation(juce::File::userMusicDirectory);
 };
 
 }  // namespace studio

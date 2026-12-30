@@ -3,6 +3,7 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <memory>
@@ -40,6 +41,9 @@ class Keys final : public juce::Component, public juce::KeyListener {
   void SetOctave(int note);
   // Of what the computer's keys hold, as another window may get the rest of them.
   void LetGo();
+  bool holding() const {  // Any of them.
+    return std::ranges::any_of(typed_, [](const auto& note) { return note.has_value(); });
+  }
 
   // For the window, so that it hears them wherever the focus is.
   using juce::Component::keyPressed;

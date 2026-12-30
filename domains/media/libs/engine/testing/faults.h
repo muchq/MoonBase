@@ -22,6 +22,7 @@ enum Fault : int {
   kAbortsWhenAsked,  // For its settings.
   kExitsWhenAsked,
   kHangsWhenAsked,
+  kSlowWhenAsked,   // Takes three seconds.
   kAbortsAsItGoes,  // It is unloaded.
   kHangsAsItGoes,
   // While its window is open:
