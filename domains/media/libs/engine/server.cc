@@ -19,30 +19,37 @@ namespace {
 // Notices when a plug-in's settings change, on any thread.
 class Loaded final : private juce::AudioProcessorListener {
  public:
-  // `changed` if the app hasn't had them yet.
-  Loaded(std::unique_ptr<juce::AudioPluginInstance> plugin, int request, bool changed)
-      : request(request), plugin_(std::move(plugin)), changed_(changed) {
+  // The app has these settings already, if there are any.
+  Loaded(std::unique_ptr<juce::AudioPluginInstance> plugin, juce::MemoryBlock settings)
+      : plugin_(std::move(plugin)),
+        settings_(std::move(settings)),
+        fetches_(settings_.isEmpty() ? 1 : 0) {
     plugin_->addListener(this);
   }
   ~Loaded() override { plugin_->removeListener(this); }
 
   juce::AudioPluginInstance& plugin() { return *plugin_; }
 
-  // Since the last call.
-  bool TakeChanged() { return changed_.exchange(false); }
-
-  const int request;
+  // If they aren't what the app has.
+  bool TakeSettings(juce::MemoryBlock& settings) {
+    int fetches = fetches_;
+    if (fetches == 0) return false;
+    fetches_.compare_exchange_strong(fetches, fetches - 1);  // Unless they have changed again.
+    plugin_->getStateInformation(settings);
+    if (settings == settings_) return false;
+    settings_ = settings;
+    return true;
+  }
 
  private:
-  void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {
-    changed_ = true;
-  }
-  void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {
-    changed_ = true;
-  }
+  // Twice, as a plug-in can say so before the part of it that is saved has changed.
+  void Changed() { fetches_ = 2; }
+  void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override { Changed(); }
+  void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override { Changed(); }
 
   const std::unique_ptr<juce::AudioPluginInstance> plugin_;
-  std::atomic<bool> changed_;
+  juce::MemoryBlock settings_;
+  std::atomic<int> fetches_;
 };
 
 class Server final : private juce::Timer {
@@ -60,31 +67,27 @@ class Server final : private juce::Timer {
       for (const auto& packed : channel_.Receive(50)) {
         auto message = Unpack(packed);
         if (message.kind == Kind::kPlay) {
-          rack_.Send(message.track, juce::MidiMessage(message.rest.getData(),
-                                                      static_cast<int>(message.rest.getSize())));
+          rack_.Send(message.plugin, juce::MidiMessage(message.rest.getData(),
+                                                       static_cast<int>(message.rest.getSize())));
         } else {
-          juce::MessageManager::callAsync([this, message] { Do(message); });
+          juce::MessageManager::callAsync([this, message] {
+            message.kind == Kind::kLoad ? Load(message) : Remove(message.plugin);
+          });
         }
       }
     std::_Exit(0);  // The app has gone. A plug-in may hang, so none is asked.
   }
 
  private:
-  void Do(const Message& message) {
-    Remove(message.track);
-    if (message.kind == Kind::kSet) Load(message);
-  }
-
-  void Remove(int track) {
-    const auto loaded = loaded_.find(track);
+  void Remove(int number) {
+    const auto loaded = loaded_.find(number);
     if (loaded == loaded_.end()) return;
-    rack_.Remove(track);
-    const Running running(board_.message, track);
-    loaded_.erase(loaded);
+    rack_.Remove(number);
+    loaded_.erase(loaded);  // The app has let go of it already, so nobody is to blame for this.
   }
 
   void Load(const Message& message) {
-    const int track = message.track;
+    const int number = message.plugin;
     juce::MemoryInputStream in(message.rest, false);
     juce::PluginDescription description;
     if (const auto xml = juce::parseXML(in.readString())) description.loadFromXml(*xml);
@@ -92,36 +95,32 @@ class Server final : private juce::Timer {
     in.readIntoMemoryBlock(settings);
 
     juce::String error = "There is nothing here that plays " + description.pluginFormatName;
+    std::unique_ptr<Loaded> loaded;
     {
-      const Running running(board_.message, track);
+      const Running running(board_.message, number);
       for (auto* const format : formats_.getFormats()) {
         if (format->getName() != description.pluginFormatName) continue;
         auto plugin = engine::Load(*format, description, rack_.rate(), rack_.block(), error);
         if (plugin == nullptr) continue;
         if (!settings.isEmpty())
           plugin->setStateInformation(settings.getData(), static_cast<int>(settings.getSize()));
-        loaded_[track] =
-            std::make_unique<Loaded>(std::move(plugin), message.request, settings.isEmpty());
+        loaded = std::make_unique<Loaded>(std::move(plugin), settings);
       }
     }
-    if (const auto loaded = loaded_.find(track); loaded != loaded_.end()) {
-      rack_.Add(track, loaded->second->plugin());
-      channel_.Send(Pack({Kind::kPlaying, track, message.request}));
-    } else {
-      channel_.Send(Pack(
-          {Kind::kFailed, track, message.request, {error.toRawUTF8(), error.getNumBytesAsUTF8()}}));
-    }
+    if (loaded == nullptr)
+      return channel_.Send(
+          Pack({Kind::kFailed, number, {error.toRawUTF8(), error.getNumBytesAsUTF8()}}));
+    rack_.Add(number, loaded->plugin());
+    loaded_[number] = std::move(loaded);
+    channel_.Send(Pack({Kind::kPlaying, number}));
   }
 
   void timerCallback() override {
-    for (const auto& [track, loaded] : loaded_) {
-      if (!loaded->TakeChanged()) continue;
+    ++board_.message.turns;  // A plug-in can hang this thread in a timer of its own too.
+    for (const auto& [number, loaded] : loaded_) {
       juce::MemoryBlock settings;
-      {
-        const Running running(board_.message, track);
-        loaded->plugin().getStateInformation(settings);
-      }
-      channel_.Send(Pack({Kind::kSettings, track, loaded->request, settings}));
+      const Running running(board_.message, number);
+      if (loaded->TakeSettings(settings)) channel_.Send(Pack({Kind::kSettings, number, settings}));
     }
   }
 

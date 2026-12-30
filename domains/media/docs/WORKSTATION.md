@@ -38,11 +38,12 @@ card, every plug-in and the plug-ins' own windows.
 - **It costs no latency.** Sound never crosses between them, only edits, meters and saved settings.
 - **When a plug-in crashes**, the app starts the engine again from the song and the last settings it
   was sent. The plug-in to blame stays off until the player turns it back on.
-- **Knowing which one:** before running a plug-in, the engine writes its track to memory both
+- **Knowing which one:** before running a plug-in, the engine writes its number to memory both
   processes share, which outlives it. If it stays in one call for a second while playing, or 30
   while loading, that plug-in has hung.
 - **When nobody is to blame**, as when a plug-in crashes on a thread of its own, they all load again.
-  After the third time in a row the engine stays off until the player starts it.
+  After the third time in a row, each within 10 seconds of playing, the engine stays off until the
+  player starts it.
 
 What it doesn't do:
 
@@ -61,7 +62,7 @@ when a second project wants it.
 
 ## Phases
 
-Each is useful alone. Phase 1 is four PRs, and the rest get an issue each when they are next.
+Each is useful alone. Phase 1 is several PRs, and the rest get an issue each when they are next.
 
 **1. Play one plug-in**
 
@@ -76,7 +77,8 @@ Each is useful alone. Phase 1 is four PRs, and the rest get an issue each when t
   time: both are in #2087 for the standalone synths, and move to the engine once that has merged.
 - **1d. A window.** Pick a plug-in, open its editor, save and open. Autosave as the song changes,
   and offer what it kept, or turn it down. A place for a song that was never saved, so it has an
-  autosave too. A plug-in's window runs its code outside the calls the engine makes, so it has to
+  autosave too. Saving first asks the engine for the latest settings, as the last tenth of a second
+  of them may be on its way. A plug-in's window runs its code outside the calls the engine makes, so it has to
   learn whose window it is that crashed or hung. Needs
   [rules_juce#28](https://github.com/muchq/rules_juce/issues/28) for the app itself. The app can run
   itself as the scanner and the engine, which saves shipping three programs.

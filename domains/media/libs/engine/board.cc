@@ -7,7 +7,7 @@
 namespace engine {
 namespace {
 
-constinit thread_local int running = 0;  // The track, on this thread.
+constinit thread_local int running = 0;  // The plug-in, on this thread.
 Board* crashes = nullptr;
 
 void Record(int signal) {
@@ -17,15 +17,15 @@ void Record(int signal) {
 
 }  // namespace
 
-Running::Running(Board::Thread& thread, int track) : thread_(thread) {
-  running = track;
+Running::Running(Board::Thread& thread, int plugin) : thread_(thread), before_(running) {
+  running = plugin;
   ++thread_.turns;
-  thread_.track = track;
+  thread_.plugin = plugin;
 }
 
 Running::~Running() {
-  thread_.track = 0;
-  running = 0;
+  thread_.plugin = before_;
+  running = before_;
 }
 
 void RecordCrashes(Board& board) {

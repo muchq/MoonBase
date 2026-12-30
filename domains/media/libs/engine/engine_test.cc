@@ -35,6 +35,21 @@ juce::MemoryBlock At(float level) {
   return settings;
 }
 
+// The engines that this test started.
+std::vector<pid_t> Engines() {
+  const auto name = Runfile("SILENT_ENGINE").getFileName();
+  const auto mark = "ENGINE_TEST=" + std::string(std::getenv("ENGINE_TEST"));
+  std::vector<pid_t> found;
+  for (const auto& process : std::filesystem::directory_iterator("/proc")) {
+    std::ifstream command(process.path() / "cmdline"), variables(process.path() / "environ");
+    std::string word;
+    if (!std::getline(command, word, '\0') || !juce::String(word).endsWith(name)) continue;
+    while (std::getline(variables, word, '\0'))
+      if (word == mark) found.push_back(std::stoi(process.path().filename()));
+  }
+  return found;
+}
+
 class EngineTest : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -73,7 +88,9 @@ class EngineTest : public ::testing::Test {
   // That a note there reaches this level, and no more.
   [[nodiscard]] bool Sounds(int track, float level) {
     Press(track);
-    const bool loud = Until([&] { return std::abs(engine->TakePeak() - level) < 1e-4f; });
+    float peak = 0.0f;
+    const bool loud = Until([&] { return (peak = engine->TakePeak()) > 0.0f; });
+    EXPECT_NEAR(peak, level, 1e-4f);
     LetGo(track);
     return loud && Until([&] { return engine->TakePeak() == 0.0f; });
   }
@@ -112,12 +129,12 @@ struct Case {
 class FaultTest : public EngineTest, public ::testing::WithParamInterface<Case> {};
 
 TEST_P(FaultTest, IsTurnedOffAndLosesNothingAndTheRestPlayOn) {
-  engine = Make(juce::RelativeTime::seconds(2));
+  const bool waits = GetParam().fault == testing::kHangsWhenAsked;
+  engine = Make(juce::RelativeTime::seconds(waits ? 2 : 30));
   engine->Set(1, plugin, Saved(0.5f));
   engine->Set(2, plugin, Saved(0.2f));
   engine->Set(3, plugin, Saved(1.0f));
   for (const int track : {1, 2, 3}) ASSERT_TRUE(Playing(track));
-  ASSERT_TRUE(Until([&] { return !engine->tracks().at(2).settings.isEmpty(); }));
   const auto settings = engine->tracks().at(2).settings;
 
   Press(2, GetParam().fault);
@@ -141,6 +158,7 @@ INSTANTIATE_TEST_SUITE_P(Faults, FaultTest,
                                            Case{testing::kExits, State::kCrashed},
                                            Case{testing::kHangs, State::kHung},
                                            Case{testing::kAbortsWhenAsked, State::kCrashed},
+                                           Case{testing::kExitsWhenAsked, State::kCrashed},
                                            Case{testing::kHangsWhenAsked, State::kHung}));
 
 TEST_F(EngineTest, KeepsWhatAPluginChangedInItselfThroughAnothersCrash) {
@@ -159,16 +177,85 @@ TEST_F(EngineTest, KeepsWhatAPluginChangedInItselfThroughAnothersCrash) {
 TEST_F(EngineTest, HearsWhatItSaidJustBeforeItCrashed) {
   engine->Set(1, plugin, Saved(0.5f));
   ASSERT_TRUE(Playing(1));
-  const auto pause = [] { std::this_thread::sleep_for(std::chrono::milliseconds(500)); };
   Press(1, testing::kTurnsUp);
-  pause();
+  std::this_thread::sleep_for(std::chrono::seconds(2));  // It has said it, unheard.
   Press(1, testing::kAborts);
-  pause();
+  while (!Engines().empty()) std::this_thread::sleep_for(std::chrono::milliseconds(20));
   engine->Tick();
   ASSERT_EQ(StateOf(1), State::kCrashed);
   engine->TurnOn(1);
   ASSERT_TRUE(Playing(1));
   EXPECT_TRUE(Sounds(1, 0.75f));
+}
+
+// Its knob may move before the part of it that is saved does.
+TEST_F(EngineTest, AsksAgainInCaseItAskedTooSoon) {
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  Press(1, testing::kTurnsUpLate);
+  const auto late = Saved(0.75f);
+  EXPECT_TRUE(Until([&] { return engine->tracks().at(1).settings == late; }));
+}
+
+TEST_F(EngineTest, SaysNothingWhenThePluginOnlyThinksItChanged) {
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  int changes = 0;
+  engine->on_change = [&] { ++changes; };
+  Press(1, testing::kFidgets);
+  EXPECT_FALSE(Until([&] { return changes > 0; }, 1));
+}
+
+// A busy track 1 would look guilty: it is nearly always running.
+TEST_F(EngineTest, BlamesTheOneThatWasAskedSomethingBeforeOneThatPlayed) {
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->Set(2, plugin, Saved(1.0f));
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  Press(1, testing::kFallsBehind);
+  Press(2, testing::kExitsWhenAsked);
+  ASSERT_TRUE(Until([&] { return StateOf(1) != State::kPlaying; }));
+  EXPECT_EQ(StateOf(1), State::kLoading);
+  EXPECT_EQ(StateOf(2), State::kCrashed);
+}
+
+TEST_F(EngineTest, OneThatIsSlowHasNotHung) {
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  Press(1, testing::kFallsBehind);
+  engine->Set(2, plugin, Saved(testing::kSlowLevel));
+  EXPECT_FALSE(Until([&] { return StateOf(1) != State::kPlaying; }, 4));
+  EXPECT_EQ(StateOf(2), State::kPlaying);
+}
+
+TEST_F(EngineTest, NothingToDoIsNotHanging) {
+  engine = Make(juce::RelativeTime::seconds(1));
+  const auto before = Engines();
+  ASSERT_EQ(before.size(), 1);
+  EXPECT_FALSE(Until([&] { return Engines() != before; }, 3));
+}
+
+TEST_F(EngineTest, OneThatHangsOnItsTimerHoldsUpTheRestOnlyForAWhile) {
+  engine = Make(juce::RelativeTime::seconds(2));
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  Press(1, testing::kHangsOnItsTimer);
+  ASSERT_TRUE(Until([&] { return StateOf(1) == State::kLoading; }));
+  engine->Set(2, plugin, Saved(1.0f));
+  ASSERT_TRUE(Playing(1) && Playing(2));
+}
+
+TEST_F(EngineTest, OneThatFailsAsItIsReplacedIsNotTheNewOnesFault) {
+  for (const auto fault : {testing::kAbortsAsItGoes, testing::kHangsAsItGoes}) {
+    engine = Make(juce::RelativeTime::seconds(2));
+    engine->Set(1, plugin, Saved(0.5f));
+    ASSERT_TRUE(Playing(1));
+    Press(1, fault);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));  // It means it by now.
+    engine->Set(1, plugin, Saved(1.0f));
+    ASSERT_TRUE(Until([&] { return StateOf(1) != State::kLoading; }));
+    EXPECT_EQ(StateOf(1), State::kPlaying);
+    EXPECT_TRUE(Sounds(1, 1.0f));
+  }
 }
 
 // A new song's plug-in, so that the song can be saved whole.
@@ -228,6 +315,45 @@ TEST_F(EngineTest, StopsWhenItKeepsDyingWithNobodyToBlameUntilItIsStarted) {
   EXPECT_FALSE(engine->stopped());
 }
 
+TEST_F(EngineTest, DoesNotStopForDeathsThatAreFarApartOrExplained) {
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->Set(2, plugin, Saved(1.0f));
+  const auto die = [&](testing::Fault fault) {
+    ASSERT_TRUE(Playing(1));
+    Press(1, fault);
+    ASSERT_TRUE(Until([&] { return StateOf(1) != State::kPlaying; }));
+    ASSERT_FALSE(engine->stopped());
+    engine->TurnOn(1);
+  };
+  die(testing::kIsKilled);
+  die(testing::kIsKilled);
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  for (int i = 0; i < 600; ++i) {  // As if for 12 seconds.
+    engine->Tick();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  die(testing::kIsKilled);
+  die(testing::kIsKilled);
+  die(testing::kAborts);
+  die(testing::kIsKilled);
+  die(testing::kIsKilled);
+}
+
+// Or a song that takes long to load would never count as dying soon.
+TEST_F(EngineTest, TimeSpentLoadingIsNotTimeSpentPlaying) {
+  engine->Set(1, plugin, Saved(testing::kSlowLevel));
+  for (int death = 1; death <= 3; ++death) {
+    while (StateOf(1) == State::kLoading) {  // Quickly, for more ticks than it takes to be late.
+      engine->Tick();
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    ASSERT_EQ(StateOf(1), State::kPlaying);
+    Press(1, testing::kIsKilled);
+    ASSERT_TRUE(Until([&] { return StateOf(1) == State::kLoading; }));
+  }
+  EXPECT_TRUE(engine->stopped());
+}
+
 TEST_F(EngineTest, StopsWhenTheProgramCannotRun) {
   engine = Make({}, juce::File("/nonexistent/engine"));
   EXPECT_TRUE(engine->stopped());
@@ -272,7 +398,7 @@ TEST_F(EngineTest, RemoveSilencesIt) {
   EXPECT_TRUE(Sounds(2, 1.0f));
 }
 
-TEST_F(EngineTest, TellsTheAppOnceForEachThingThatChanges) {
+TEST_F(EngineTest, TellsTheAppWhenSomethingChangesAndNotOtherwise) {
   int changes = 0;
   engine->on_change = [&] { ++changes; };
   engine->Set(1, plugin, Saved(0.5f));
@@ -282,21 +408,6 @@ TEST_F(EngineTest, TellsTheAppOnceForEachThingThatChanges) {
   EXPECT_FALSE(Until([&] { return changes > 0; }, 1));
   Press(1, testing::kAborts);
   EXPECT_TRUE(Until([&] { return changes > 0; }));
-}
-
-// Those that this test started.
-std::vector<pid_t> Engines() {
-  const auto name = Runfile("SILENT_ENGINE").getFileName();
-  const auto mark = "ENGINE_TEST=" + std::string(std::getenv("ENGINE_TEST"));
-  std::vector<pid_t> found;
-  for (const auto& process : std::filesystem::directory_iterator("/proc")) {
-    std::ifstream command(process.path() / "cmdline"), variables(process.path() / "environ");
-    std::string word;
-    if (!std::getline(command, word, '\0') || !juce::String(word).endsWith(name)) continue;
-    while (std::getline(variables, word, '\0'))
-      if (word == mark) found.push_back(std::stoi(process.path().filename()));
-  }
-  return found;
 }
 
 TEST_F(EngineTest, LeavesNoProcessBehind) {
@@ -311,6 +422,7 @@ TEST_F(EngineTest, LeavesNoProcessBehind) {
   waitpid(id, nullptr, WUNTRACED);
   engine.reset();
   EXPECT_TRUE(Engines().empty());
+  EXPECT_EQ(kill(id, 0), -1);  // Not even a zombie.
 }
 
 TEST_F(EngineTest, EndsWhenTheAppCrashes) {

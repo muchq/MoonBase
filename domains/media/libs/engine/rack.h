@@ -7,31 +7,32 @@
 #include <atomic>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "domains/media/libs/engine/board.h"
 
 namespace engine {
 
-// Plays the plug-in on each track and mixes them. The audio thread never waits for the others.
+// Plays plug-ins side by side and mixes them. The audio thread never waits for the others.
 class Rack {
  public:
   explicit Rack(Board& board);
   ~Rack();
 
-  // For the message thread. Tracks are numbered from 1.
+  // For the message thread. Each plug-in has a number of its own, from 1.
 
   // How it will be played: `block` is the most samples at once. Not while it plays.
   void Prepare(double rate, int block);
   double rate() const { return rate_; }
   int block() const { return block_; }
-  // `plugin` is ready to play, and outlives its place here. The track has none yet.
-  void Add(int track, juce::AudioProcessor& plugin);
+  // `plugin` is ready to play, and outlives its place here.
+  void Add(int number, juce::AudioProcessor& plugin);
   // Once this returns, nothing plays it.
-  void Remove(int track);
+  void Remove(int number);
 
-  // On any one thread. A message of up to three bytes, for the next block.
-  void Send(int track, const juce::MidiMessage& message);
+  // On any thread. A message of up to three bytes, for the next block.
+  void Send(int number, const juce::MidiMessage& message);
 
   // For the audio thread. Fills all of `out`.
   void Play(float* const* out, int channels, int samples);
@@ -52,10 +53,11 @@ class Rack {
   std::atomic<const Units*> in_use_ = nullptr;  // By the audio thread.
 
   struct Event {
-    int track, size;
+    int number, size;
     std::array<juce::uint8, 3> data;
   };
   static constexpr int kMostEvents = 1024;
+  std::mutex sending_;  // Only among those that do.
   juce::AbstractFifo waiting_{kMostEvents};
   std::array<Event, kMostEvents> events_{};
 };

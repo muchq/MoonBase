@@ -1,5 +1,6 @@
 #include "domains/media/libs/engine/channel.h"
 
+#include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -14,9 +15,9 @@ using Size = juce::uint32;
 constexpr Size kMostBytes = 1u << 30;
 
 #ifdef MSG_NOSIGNAL
-constexpr int kFlags = MSG_DONTWAIT | MSG_NOSIGNAL;
+constexpr int kFlags = MSG_NOSIGNAL;
 #else
-constexpr int kFlags = MSG_DONTWAIT;
+constexpr int kFlags = 0;  // The socket says so itself.
 #endif
 
 bool Later() { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR; }
@@ -24,6 +25,8 @@ bool Later() { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
 }  // namespace
 
 Channel::Channel(int socket) : socket_(socket) {
+  // For all of its calls, as macOS sends and waits in spite of MSG_DONTWAIT.
+  fcntl(socket_, F_SETFL, fcntl(socket_, F_GETFL) | O_NONBLOCK);
 #ifdef SO_NOSIGPIPE
   const int on = 1;
   setsockopt(socket_, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
@@ -69,7 +72,7 @@ std::vector<juce::MemoryBlock> Channel::Receive(int wait_ms) {
   // At most this much, so that one that never stops can't keep the caller here.
   for (int i = 0; i < 64 && !closed_; ++i) {
     char bytes[65536];
-    const auto received = recv(socket_, bytes, sizeof bytes, MSG_DONTWAIT);
+    const auto received = recv(socket_, bytes, sizeof bytes, 0);
     if (received < 0 && Later()) break;
     if (received <= 0) {
       closed_ = true;

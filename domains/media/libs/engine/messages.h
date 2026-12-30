@@ -14,7 +14,7 @@ constexpr int kChannelFile = 3, kBoardFile = 4;
 
 enum class Kind : std::uint8_t {
   // To the engine:
-  kSet,  // The plug-in as XML, then its settings.
+  kLoad,  // The plug-in as XML, then its settings.
   kRemove,
   kPlay,  // A MIDI message.
   // To the app:
@@ -25,23 +25,21 @@ enum class Kind : std::uint8_t {
 
 struct Message {
   Kind kind;
-  int track;
-  int request = 0;  // Which Set it is about.
+  int plugin;  // By the number it was loaded with.
   juce::MemoryBlock rest = {};
 };
 
 inline juce::MemoryBlock Pack(const Message& message) {
   juce::MemoryOutputStream out;
   out.writeByte(static_cast<char>(message.kind));
-  out.writeInt(message.track);
-  out.writeInt(message.request);
+  out.writeInt(message.plugin);
   out << message.rest;
   return out.getMemoryBlock();
 }
 
 inline Message Unpack(const juce::MemoryBlock& packed) {
   juce::MemoryInputStream in(packed, false);
-  Message message{static_cast<Kind>(in.readByte()), in.readInt(), in.readInt()};
+  Message message{static_cast<Kind>(in.readByte()), in.readInt()};
   in.readIntoMemoryBlock(message.rest);
   return message;
 }

@@ -25,10 +25,9 @@ class Engine final : private juce::Timer {
   };
   struct Track {
     juce::PluginDescription plugin;
-    juce::MemoryBlock settings;  // As the plug-in last had them, even one that crashed.
+    juce::MemoryBlock settings;  // As the plug-in last sent them, soon after each change.
     State state = State::kLoading;
     juce::String error = {};
-    int request = 0;  // Tells what an earlier plug-in here still had to say from this one's.
   };
 
   // `program` calls Serve. A plug-in may take `patience` to load or to hand over its settings.
@@ -53,7 +52,8 @@ class Engine final : private juce::Timer {
   // The loudest sample since the last call.
   float TakePeak();
 
-  // It can't run, or keeps dying with no plug-in to blame. Nothing plays until Start.
+  // It can't run, or died soon after it began to play three times in a row with no plug-in to
+  // blame. Nothing plays until Start.
   bool stopped() const { return process_ == nullptr; }
   void Start();
 
@@ -63,22 +63,28 @@ class Engine final : private juce::Timer {
 
  private:
   struct Death {
-    int track;  // Or 0 if nobody is to blame.
+    int plugin;  // Or 0 if nobody is to blame.
     State state;
   };
   void Launch();
   // If the engine has died, or might as well have.
   std::optional<Death> FindDeath();
   void Load(int track);
+  void Unload(int track);
+  // Or the end, if it is of a plug-in that has gone.
+  std::map<int, Track>::iterator TrackOf(int plugin);
   void Hear(const juce::MemoryBlock& message);
   void timerCallback() override { Tick(); }
 
   const juce::File program_;
   const int patience_;  // In ticks.
   std::map<int, Track> tracks_;
-  int requests_ = 0;
+  // The engine's number for each track's plug-in. Never used again, so nothing is taken for the
+  // next one's.
+  std::map<int, int> numbers_;
+  int last_number_ = 0;
   std::unique_ptr<Process> process_;
-  int age_ = 0;          // Of the process, in ticks.
+  int played_ = 0;       // For how long, once all had loaded, in ticks.
   int unexplained_ = 0;  // Deaths in a row that no plug-in is to blame for.
   bool changed_ = false;
   // How long each thread has been in the same call, in ticks.

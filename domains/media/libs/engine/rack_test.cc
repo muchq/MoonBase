@@ -26,7 +26,7 @@ class Tone : public juce::AudioProcessor {
   std::function<void()> on_block = [] {};
   std::vector<int> blocks;
   double rate = 0;
-  int events = 0;
+  int block = 0, events = 0;
 
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
     on_block();
@@ -35,11 +35,14 @@ class Tone : public juce::AudioProcessor {
       held_ = event.getMessage().isNoteOn();
       ++events;
     }
-    for (int c = 0; c < audio.getNumChannels(); ++c)
-      juce::FloatVectorOperations::fill(audio.getWritePointer(c), held_ ? level_ : 0.0f,
-                                        audio.getNumSamples());
+    // On top of what is there, as an effect would.
+    for (int c = 0; held_ && c < audio.getNumChannels(); ++c)
+      juce::FloatVectorOperations::add(audio.getWritePointer(c), level_, audio.getNumSamples());
   }
-  void prepareToPlay(double to, int) override { rate = to; }
+  void prepareToPlay(double to, int most) override {
+    rate = to;
+    block = most;
+  }
   const juce::String getName() const override { return "Tone"; }
   void releaseResources() override {}
   bool acceptsMidi() const override { return true; }
@@ -128,6 +131,7 @@ TEST_F(RackTest, PreparesItsPluginsAgainForANewRate) {
   rack.Add(1, tone);
   rack.Prepare(96000, 2 * kBlock);
   EXPECT_EQ(tone.rate, 96000);
+  EXPECT_EQ(tone.block, 2 * kBlock);
   Press(1);
   EXPECT_EQ(Hear(2 * kBlock), (Sides{0.25f, 0.25f}));
 }
@@ -135,7 +139,7 @@ TEST_F(RackTest, PreparesItsPluginsAgainForANewRate) {
 TEST_F(RackTest, SaysWhichIsRunningAndHowLoudItGot) {
   Tone one(0.25f), two(0.5f);
   std::vector<int> ran;
-  one.on_block = two.on_block = [&] { ran.push_back(board.audio.track); };
+  one.on_block = two.on_block = [&] { ran.push_back(board.audio.plugin); };
   rack.Add(1, one);
   rack.Add(2, two);
   const unsigned before = board.audio.turns;
@@ -143,7 +147,7 @@ TEST_F(RackTest, SaysWhichIsRunningAndHowLoudItGot) {
   Hear();
   EXPECT_EQ(ran, (std::vector{1, 2}));
   EXPECT_EQ(board.audio.turns, before + 2);
-  EXPECT_EQ(board.audio.track, 0);
+  EXPECT_EQ(board.audio.plugin, 0);
   rack.Send(2, juce::MidiMessage::noteOff(1, 60));
   Hear();
   EXPECT_EQ(board.peak, 0.5f);
@@ -162,6 +166,50 @@ TEST_F(RackTest, DropsNotesRatherThanWaitWhenThereAreTooMany) {
   rack.Add(1, tone);
   for (int i = 0; i < 5000; ++i) Press(1);
   EXPECT_EQ(Hear(), (Sides{0.25f, 0.25f}));
+  EXPECT_GT(tone.events, 1000);  // All that fit, at once.
+}
+
+TEST_F(RackTest, ManyThreadsCanSend) {
+  Tone tone(0.25f);
+  rack.Add(1, tone);
+  for (int round = 1; round <= 100; ++round) {
+    std::atomic<int> ready = 0;
+    const auto send = [&] {
+      ++ready;
+      while (ready < 2) {
+      }
+      for (int i = 0; i < 400; ++i) Press(1);
+    };
+    std::thread a(send), b(send);
+    a.join();
+    b.join();
+    Hear();
+    ASSERT_EQ(tone.events, 800 * round);
+  }
+}
+
+TEST_F(RackTest, IgnoresAMessageThatIsTooLong) {
+  Tone tone(0.25f);
+  rack.Add(1, tone);
+  const std::vector<juce::uint8> many(1000, 1);
+  rack.Send(1, juce::MidiMessage::createSysExMessage(many.data(), static_cast<int>(many.size())));
+  Press(1);
+  EXPECT_EQ(Hear(), (Sides{0.25f, 0.25f}));
+  EXPECT_EQ(tone.events, 1);
+}
+
+TEST_F(RackTest, PlaysToAnyNumberOfOutputs) {
+  Tone tone(0.25f);
+  rack.Add(1, tone);
+  Press(1);
+  for (const int channels : {1, 2, 4}) {
+    std::vector<std::vector<float>> audio(4, std::vector<float>(kBlock, 9.0f));
+    std::vector<float*> out;
+    for (int c = 0; c < channels; ++c) out.push_back(audio[static_cast<size_t>(c)].data());
+    rack.Play(out.data(), channels, kBlock);
+    for (int c = 0; c < 4; ++c)
+      EXPECT_EQ(audio[static_cast<size_t>(c)].back(), c >= channels ? 9.0f : c < 2 ? 0.25f : 0.0f);
+  }
 }
 
 TEST_F(RackTest, NothingAllocatesWhilePlayingEvenWhenItIsFull) {
