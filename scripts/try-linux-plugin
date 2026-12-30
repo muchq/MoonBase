@@ -49,8 +49,8 @@ while [ "$(head -c 19200 | tee -a /tmp/sound | wc -c)" = 19200 ]; do sleep 0.05;
 CARD
   cat > "$WORK/play" <<'PLAY'
 . /work/common
-soon() { # COMMAND... Whether it does within 20 seconds, as the machine may be busy.
-  for _ in {1..20}; do
+soon() { # COMMAND... Whether it does within 30 seconds, as the machine may be busy.
+  for _ in {1..30}; do
     "$@" && return
     sleep 1
   done
@@ -58,14 +58,18 @@ soon() { # COMMAND... Whether it does within 20 seconds, as the machine may be b
 }
 "$HOME/$NAME" &
 app=$!
-window=$(timeout 30 xdotool search --sync --onlyvisible --name "^$NAME\$" | head -1) || true
-[ -n "$window" ] || stop "opens no window"
-xdotool windowfocus --sync "$window"
+# Either step dies if its window closes, as some do while the app starts.
+focused() {
+  local window
+  window=$(xdotool search --onlyvisible --name "^$NAME\$" | head -1) && [ -n "$window" ] &&
+    xdotool windowfocus --sync "$window"
+}
 soon [ -s /tmp/sound ] || stop "doesn't open the sound card"
 sleep 1
 heard() { [ "$(tr -d '\0' < /tmp/sound | head -c 1 | wc -c)" = 1 ]; }
 quiet() { [ "$(tail -c 19200 /tmp/sound | tr -d '\0' | head -c 1 | wc -c)" = 0 ]; }
 ! heard || stop "makes a sound before a key is pressed"
+soon focused || stop "opens no window"
 xdotool mousemove 1599 1199 keydown a
 soon heard || stop "makes no sound for a key"
 # Nothing says that the key came up once another window has the keys.
