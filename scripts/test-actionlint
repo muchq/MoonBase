@@ -173,6 +173,8 @@ check "paths of another trigger don't count" \
   unqueued "$(triggers pushpaths 'on:\n  pull_request:\n  push:\n    paths:\n      - scripts/**\n')"
 check "a commented-out merge_group doesn't count" \
   unqueued "$(triggers comment 'on:\n  pull_request:\n  # merge_group:\n')"
+check "nor does one in a comment after the triggers" \
+  unqueued "$(triggers trailing 'on: [pull_request] # add merge_group later\n')"
 check "the short forms are refused too" \
   unqueued "$(triggers short 'on: [push, pull_request]\n')"
 check "and pass with merge_group" \
