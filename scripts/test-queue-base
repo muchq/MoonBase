@@ -1,0 +1,23 @@
+#!/bin/bash
+# In the merge queue, each entry must be compared with the one ahead of it.
+# Against origin/main it rebuilds and retests everything ahead of it too.
+set -euo pipefail
+
+cd "$(dirname "$0")/../.github/workflows"
+
+failed=0
+while IFS= read -r workflow; do
+  if grep -n 'origin/main' "$workflow" | grep -v 'merge_group\.base_sha'; then
+    echo "$workflow: compare with \$BASE_REVISION, not origin/main" >&2
+    failed=1
+  fi
+done < <(grep -l '^  merge_group:' ./*.yml)
+
+# Only labels use it, and in the queue it would wait for images of a base that
+# has not landed.
+if ! grep -A1 'name: Impacted services' branch.yml | grep -q "github.event_name == 'pull_request'"; then
+  echo "branch.yml: compute impacted services for pull requests only" >&2
+  failed=1
+fi
+
+exit "$failed"

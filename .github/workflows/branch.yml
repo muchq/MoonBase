@@ -23,6 +23,8 @@ defaults:
 env:
   DO_NOT_TRACK: "1"
   HOMEBREW_NO_ANALYTICS: "1"
+  # The commit just ahead in the merge queue, so an entry tests only itself.
+  BASE_REVISION: ${{ github.event.merge_group.base_sha || 'origin/main' }}
 
 jobs:
   # The image the container jobs below run on: ci-base tagged by this
@@ -147,6 +149,9 @@ jobs:
       - name: Check CI telemetry opt-outs
         run: ./scripts/test-ci-telemetry
 
+      - name: Check what the merge queue compares with
+        run: ./scripts/test-queue-base
+
   # deploy_config_test pins the text of the collector config, which can only
   # catch mistakes someone already knew to look for: `match_type: glob` passed
   # review and passed the line-presence test that existed at the time, and would
@@ -167,7 +172,7 @@ jobs:
       - name: Check for collector config changes
         id: filter
         run: |
-          CHANGED=$(git diff --name-only origin/main...HEAD -- \
+          CHANGED=$(git diff --name-only "$BASE_REVISION"...HEAD -- \
             deploy/consolidated/o11y/otel-collector.yml \
             deploy/consolidated/docker-compose.observability.yml \
             scripts/validate-otel-config)
@@ -195,7 +200,7 @@ jobs:
       - name: Check for deploy changes
         id: filter
         run: |
-          CHANGED=$(git diff --name-only origin/main...HEAD -- deploy/ scripts/test-deploy scripts/image-lib.sh)
+          CHANGED=$(git diff --name-only "$BASE_REVISION"...HEAD -- deploy/ scripts/test-deploy scripts/image-lib.sh)
           if [ -n "$CHANGED" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
@@ -309,20 +314,20 @@ jobs:
           mkdir -p bazel-diff-output
       - name: bazel-diff-build-and-test
         run: |
-          ./scripts/diff-build origin/main
+          ./scripts/diff-build "$BASE_REVISION"
 
       # The services whose image this change reaches (#1214), from the impact
       # set diff-build wrote. Runs after a red build too — the labels say what
       # a change touches, not whether it passed — and can never make one red:
       # an unknown answer is no file, and its own failure is not the job's.
       - name: Impacted services
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         continue-on-error: true
         # Bounded: it builds the candidate images (a cache hit after a green
         # diff-build), waits a few minutes for a base image that publish has
         # not pushed yet, and talks to the registry.
         timeout-minutes: 20
-        run: ./scripts/impacted-services origin/main /tmp/impacted_targets.txt /tmp/impacted_services.txt
+        run: ./scripts/impacted-services "$BASE_REVISION" /tmp/impacted_targets.txt /tmp/impacted_services.txt
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
@@ -436,7 +441,7 @@ jobs:
 
       - name: Check for sanitizer-relevant changes
         id: filter
-        run: echo "changed=$(./scripts/sanitize-needed origin/main)" >> "$GITHUB_OUTPUT"
+        run: echo "changed=$(./scripts/sanitize-needed "$BASE_REVISION")" >> "$GITHUB_OUTPUT"
 
       - name: Free up disk space
         if: steps.filter.outputs.changed == 'true'
@@ -468,7 +473,7 @@ jobs:
         id: targets
         if: steps.filter.outputs.changed == 'true'
         run: |
-          ./scripts/sanitize-targets origin/main /tmp/sanitize_targets.txt
+          ./scripts/sanitize-targets "$BASE_REVISION" /tmp/sanitize_targets.txt
           sed 's/^/Sanitizing: /' /tmp/sanitize_targets.txt
           if [ -s /tmp/sanitize_targets.txt ]; then
             echo "any=true" >> "$GITHUB_OUTPUT"
@@ -500,7 +505,7 @@ jobs:
       - name: Check for microgpt changes
         id: filter
         run: |
-          CHANGED=$(git diff --name-only origin/main...HEAD -- domains/ai/libs/microgpt/ domains/ai/apps/microgpt_cli/)
+          CHANGED=$(git diff --name-only "$BASE_REVISION"...HEAD -- domains/ai/libs/microgpt/ domains/ai/apps/microgpt_cli/)
           if [ -n "$CHANGED" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
