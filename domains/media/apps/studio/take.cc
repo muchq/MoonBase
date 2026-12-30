@@ -35,6 +35,7 @@ int Add(project::Track& track, int into, const std::vector<Note>& notes,
     start = std::min(start, meters.BarAt(note.start).start);
     end = std::max(end, meters.BarAt(note.start + note.length - 1).end);
   }
+  end = std::max(end, start + project::kShortestClip);  // As bars can be shorter.
   auto all = *clip->notes;
   for (auto& note : all) note.start += place->start - start;
   for (auto note : notes) {

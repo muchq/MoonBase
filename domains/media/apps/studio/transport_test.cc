@@ -175,6 +175,24 @@ TEST_F(TransportTest, NeedNotCountIn) {
   }));
 }
 
+TEST_F(TransportTest, WhatWasPlayedJustBeforeRecordIsPressedCountsAsBefore) {
+  // While the app does something else.
+  const auto play = [&] {
+    Press(), LetGo();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  };
+  transport.Play();
+  ASSERT_TRUE(Passes(0));
+  play();
+  transport.Record();
+  Wait(200);
+  EXPECT_TRUE(Notes().empty());
+  play();
+  transport.Record();
+  EXPECT_FALSE(transport.recording());
+  EXPECT_EQ(Notes().size(), 1u);
+}
+
 TEST_F(TransportTest, KeepsAKeyThatIsHeldAsItStops) {
   transport.SetCountsIn(false);
   transport.Record();

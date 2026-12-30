@@ -37,6 +37,7 @@ void Transport::Stop() {
 }
 
 void Transport::Record() {
+  session_.engine().TakePlayed();  // Which was before this.
   if (take_) {
     EndTake();
     return on_change();

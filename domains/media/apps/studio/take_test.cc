@@ -72,6 +72,15 @@ TEST_F(TakeTest, ANoteThatEndsWithItsBarNeedsNoMore) {
   EXPECT_EQ(track().places[0].length, kBar);
 }
 
+TEST_F(TakeTest, AClipIsNeverTooShortForASong) {
+  song.meters = {{0, 1, 64}};
+  Press(10), LetGo(40);
+  ASSERT_TRUE(Write());
+  EXPECT_EQ(track().places[0], (project::Place{11, 0, project::kShortestClip}));
+  EXPECT_TRUE(project::Valid(song));
+  EXPECT_EQ(Notes(), (std::vector<Note>{{10, 30, 60, 90}}));
+}
+
 TEST_F(TakeTest, FollowsTheTimeSignature) {
   song.meters = {{0, 3, 4}};
   Press(3 * kBeat), LetGo(4 * kBeat);
