@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <vector>
@@ -183,7 +184,7 @@ TEST_F(SynthTest, ALoopIsAsLongAsItsMarkersSay) {
   const auto out = Render(patch, 3.0f);
   // Half a second round, from three quarters of one on.
   for (size_t at : {20000u, 40000u, 64000u, 100000u})
-    EXPECT_NEAR(out[at + 24000], out[at], at < 40000 ? 0.6f : 1e-3f) << at;
+    EXPECT_NEAR(out[at + 24000], out[at], 1e-3f) << at;
   EXPECT_NEAR(out[36000 + 100], kHeadroom * (0.25f + 100.0f / 48000.0f), 0.005f);
 }
 
@@ -291,6 +292,151 @@ TEST_F(SynthTest, HoweverLoudItStaysWithinFullScale) {
   synth.Use(loud);
   for (int note = 0; note < Synth::kVoices; ++note) synth.NoteOn(60 + 12 * (note % 3) + note, 1.0f);
   EXPECT_LE(Peak(Render(patch, 2.0f)), 1.0f);
+}
+
+TEST_F(SynthTest, EveryControlCanBeRouted) {
+  Patch still = plain;
+  still.level = 0.3f;
+  still.cutoff_hz = 800.0f;
+  still.resonance = 0.3f;
+  const auto play = [&](const Patch& patch) {
+    synth.Silence();
+    synth.NoteOn(60, 1.0f);
+    synth.Wheel(1.0f);
+    return Render(patch, 0.3f);
+  };
+  play(still);  // The wheel gets there.
+  const auto before = play(still);
+  EXPECT_EQ(play(still), before);
+  for (const Source& source : kSources) {
+    for (const Route& route : kRoutes) {
+      Patch patch = still;
+      patch.*source.depths.*route.depth = route.starts[source.index];
+      EXPECT_NE(play(patch), before) << source.name << " to " << route.name;
+    }
+  }
+}
+
+TEST_F(SynthTest, VelocityMovesEachNoteByItself) {
+  Patch patch = plain;
+  patch.velocity = 0.0f;
+  patch.by_velocity.tune_semitones = 12.0f;
+  synth.NoteOn(60, 1.0f);
+  synth.NoteOn(48, 0.5f);
+  Render(patch, 0.1f);
+  const auto out = Render(patch, 1.0f);
+  EXPECT_NEAR(Tone(out, 800.0f, kRate), 0.25f, 0.02f);
+  EXPECT_NEAR(Tone(out, 282.84f, kRate), 0.25f, 0.02f);
+  EXPECT_LT(Tone(out, 400.0f, kRate), 0.01f);
+}
+
+TEST_F(SynthTest, EveryNoteGoesThroughTheChosenFilter) {
+  Patch patch = plain;
+  patch.cutoff_hz = 400.0f;
+  // At 200, 400 and 1600 Hz.
+  const auto play = [&](FilterType type) {
+    patch.filter_type = type;
+    synth.Silence();
+    for (int note : {48, 60, 84}) synth.NoteOn(note, 1.0f);
+    Render(patch, 0.1f);
+    const auto out = Render(patch, 0.5f);
+    return std::array{Tone(out, 200.0f, kRate), Tone(out, 400.0f, kRate),
+                      Tone(out, 1600.0f, kRate)};
+  };
+  const auto low = play(FilterType::kLowPass), high = play(FilterType::kHighPass),
+             band = play(FilterType::kBandPass), notch = play(FilterType::kNotch);
+  EXPECT_GT(low[0], 5.0f * low[2]);
+  EXPECT_GT(high[2], 2.0f * high[0]);
+  EXPECT_GT(band[1], 1.2f * band[0]);
+  EXPECT_GT(band[1], 1.5f * band[2]);
+  EXPECT_LT(notch[1], 0.2f * std::min(notch[0], notch[2]));
+}
+
+TEST_F(SynthTest, DriveThickensEachNoteByItself) {
+  Patch patch = plain;
+  patch.level = 0.1f;  // Where the chord doesn't bend.
+  patch.drive_db = 24.0f;
+  for (int note : {60, 67}) synth.NoteOn(note, 1.0f);
+  Render(patch, 0.1f);
+  const auto out = Render(patch, 1.0f);
+  EXPECT_GT(Tone(out, 1200.0f, kRate), 0.05f * Tone(out, 400.0f, kRate));
+  // Where the two would meet, if they shared one.
+  const float fifth = 400.0f * std::exp2(7.0f / 12.0f);
+  for (float hz : {800.0f - fifth, 2.0f * fifth - 400.0f, 800.0f + fifth})
+    EXPECT_LT(Tone(out, hz, kRate), 0.002f * Tone(out, 400.0f, kRate)) << hz;
+}
+
+TEST_F(SynthTest, AKeyStruckAgainStartsAsIfFromSilence) {
+  Patch patch = plain;
+  patch.cutoff_hz = 300.0f;  // With plenty for the filter to remember.
+  patch.resonance = 0.9f;
+  patch.drive_db = 12.0f;
+  synth.NoteOn(60, 1.0f);
+  const auto first = Render(patch, 0.1f);
+  Render(patch, 0.1337f);
+  synth.NoteOn(60, 1.0f);
+  const auto again = Render(patch, 0.1f);
+  for (size_t i = 100; i < first.size(); ++i) ASSERT_EQ(again[i], first[i]) << i;
+}
+
+TEST_F(SynthTest, MovingAKnobDoesNotClick) {
+  synth.NoteOn(60, 1.0f);
+  Patch patch = plain;
+  patch.cutoff_hz = 1000.0f;
+  auto out = Render(patch, 0.5f);
+  const float before = LargestStep(out);
+  for (const auto& move : std::vector<void (*)(Patch&)>{
+           [](Patch& p) { p.level = 0.02f; }, [](Patch& p) { p.level = 1.0f; },
+           [](Patch& p) { p.cutoff_hz = 300.0f; }, [](Patch& p) { p.resonance = 0.5f; },
+           [](Patch& p) { p.drive_db = 12.0f; }, [](Patch& p) { p.drive_db = 0.0f; },
+           [](Patch& p) { p.by_envelope.level_db = -20.0f; }}) {
+    move(patch);
+    out = {out.back()};
+    for (float sample : Render(patch, 0.1008f)) out.push_back(sample);
+    EXPECT_LT(LargestStep(out), 4.0f * before);
+  }
+}
+
+// As a preset or a host may, long after the last note.
+TEST_F(SynthTest, TurningAnEffectDownInItsTailDoesNotCutItOff) {
+  const EffectSettings loud{.echo = 1.0f,
+                            .echo_time_s = 0.3f,
+                            .echo_feedback = 0.9f,
+                            .reverb = 1.0f,
+                            .reverb_decay_s = 10.0f};
+  for (const auto& turn : std::vector<void (*)(EffectSettings&)>{
+           [](EffectSettings& e) { e.echo = e.reverb = 0.0f; },
+           [](EffectSettings& e) { e.echo_feedback = 0.0f, e.reverb = 0.0f; },
+           [](EffectSettings& e) { e.reverb_decay_s = 0.2f, e.echo = 0.0f; }}) {
+    Patch patch = plain;
+    patch.effects = loud;
+    synth.Silence();
+    synth.NoteOn(60, 1.0f);
+    Render(patch, 0.5f);
+    synth.NoteOff(60);
+    auto out = Render(patch, 3.0037f);
+    const float before = LargestStep({out.end() - 9600, out.end()});
+    ASSERT_GT(before, 0.001f);
+    turn(patch.effects);
+    out = {out.back()};
+    for (float sample : Render(patch, 0.5f)) out.push_back(sample);
+    EXPECT_LT(LargestStep(out), 2.0f * before);
+    EXPECT_GT(Peak({out.begin() + 200, out.begin() + 700}), 0.001f);
+    // And it still ends.
+    Render(patch, static_cast<float>(Effects::Tail(patch.effects)) + 0.5f);
+    EXPECT_EQ(Peak(Render(patch, 0.1f)), 0.0f);
+  }
+}
+
+TEST_F(SynthTest, AShorterEchoStillLeavesRoomForTheOneOnItsWay) {
+  Patch patch = plain;
+  patch.effects = {.echo = 1.0f, .echo_time_s = 1.0f, .echo_feedback = 0.0f};
+  synth.NoteOn(60, 1.0f);
+  Render(patch, 0.1f);
+  synth.NoteOff(60);
+  Render(patch, 0.1f);
+  patch.effects.echo_time_s = 0.01f;
+  EXPECT_GT(Peak(Render(patch, 1.5f)), 0.05f);
 }
 
 TEST_F(SynthTest, EchoesOutliveTheNoteAndThenThereIsExactlyNothing) {

@@ -32,14 +32,20 @@ class Effects {
  private:
   using Buffer = std::array<float, static_cast<size_t>(kMost)>;
 
-  // Adds what `effect` makes of the sound to it, at a level that moves smoothly.
+  // The level of an effect, which moves smoothly, and of what it hears. That fades in when it is
+  // turned on, or it would play the start as a click.
+  struct Send {
+    audio::Smoothed level, heard;
+  };
+
+  // Adds what `effect` makes of the sound to it.
   template <typename Effect, typename Settings>
-  void Add(Effect& effect, const Settings& settings, float to, audio::Smoothed& level, float* left,
+  void Add(Effect& effect, const Settings& settings, float to, Send& send, float* left,
            float* right, int samples);
 
   audio::Delay echo_;
   audio::Reverb reverb_;
-  audio::Smoothed echo_level_, reverb_level_;
+  Send echo_send_, reverb_send_;
   float smoothing_ = 1.0f;
   bool fresh_ = true;
 };

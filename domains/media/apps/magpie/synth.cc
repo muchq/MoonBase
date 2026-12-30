@@ -219,6 +219,10 @@ void Synth::Render(const Patch& patch, float* left, float* right, int samples) {
     voices_.Each([&](Voice& voice) { voice.Follow(stretch_, stretch); });
     stretch_ = stretch;
   }
+  if (patch.effects != turned_) {
+    turned_ = patch.effects;
+    since_ = 0.0;
+  }
   for (int done = 0; done < samples;) {
     const int count = std::min(samples - done, Effects::kMost);
     float* const l = left + done;

@@ -1,7 +1,7 @@
 #include "domains/media/apps/magpie/effects.h"
 
-#include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace magpie {
 namespace {
@@ -46,33 +46,40 @@ void Effects::Reset() {
 }
 
 template <typename Effect, typename Settings>
-void Effects::Add(Effect& effect, const Settings& settings, float to, audio::Smoothed& level,
-                  float* left, float* right, int samples) {
-  if (to == 0.0f && level.value() == 0.0f) return;
+void Effects::Add(Effect& effect, const Settings& settings, float to, Send& send, float* left,
+                  float* right, int samples) {
+  if (to == 0.0f && send.level.value() == 0.0f) return;
   Buffer wet_left, wet_right;
-  std::copy_n(left, samples, wet_left.begin());
-  std::copy_n(right, samples, wet_right.begin());
+  for (int i = 0; i < samples; ++i) {
+    const float heard = send.heard.Next(to > 0.0f ? 1.0f : 0.0f, smoothing_);
+    wet_left[static_cast<size_t>(i)] = heard * left[i];
+    wet_right[static_cast<size_t>(i)] = heard * right[i];
+  }
   effect.Process(settings, wet_left.data(), wet_right.data(), samples);
   for (int i = 0; i < samples; ++i) {
-    const float now = level.Next(to, smoothing_);
+    const float now = send.level.Next(to, smoothing_);
     left[i] += now * wet_left[static_cast<size_t>(i)];
     right[i] += now * wet_right[static_cast<size_t>(i)];
   }
   // Too quiet to hear it stop. Turned up again, it starts with nothing in it.
-  if (to == 0.0f && level.value() < 1e-5f) {
-    level.Snap(0.0f);
+  if (to == 0.0f && send.level.value() < 1e-5f) {
+    send.level.Snap(0.0f);
+    send.heard.Snap(0.0f);
     effect.Reset();
   }
 }
 
 void Effects::Process(const EffectSettings& settings, float* left, float* right, int samples) {
   if (fresh_) {
-    echo_level_.Snap(settings.echo);
-    reverb_level_.Snap(settings.reverb);
+    for (auto [send, to] :
+         {std::pair{&echo_send_, settings.echo}, {&reverb_send_, settings.reverb}}) {
+      send->level.Snap(to);
+      send->heard.Snap(to > 0.0f ? 1.0f : 0.0f);
+    }
     fresh_ = false;
   }
-  Add(echo_, EchoOf(settings), settings.echo, echo_level_, left, right, samples);
-  Add(reverb_, ReverbOf(settings), settings.reverb, reverb_level_, left, right, samples);
+  Add(echo_, EchoOf(settings), settings.echo, echo_send_, left, right, samples);
+  Add(reverb_, ReverbOf(settings), settings.reverb, reverb_send_, left, right, samples);
 }
 
 }  // namespace magpie

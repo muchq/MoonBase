@@ -71,17 +71,16 @@ TEST_F(EffectsTest, TheReverbHearsTheEcho) {
 }
 
 TEST_F(EffectsTest, TurningThemUpAndDownDoesNotClick) {
-  EffectSettings settings{.echo_time_s = 0.05f};
-  const auto in = Hum(0.4f);
-  const float steepest = LargestStep(in);
+  const auto hum = Hum(2.0f);
   std::vector<float> out;
-  for (float level : {0.0f, 1.0f, 0.0f, 0.7f}) {
-    settings.echo = settings.reverb = level;
-    const auto part = Process(settings, in);
-    // Where one part of the hum meets the next is no fault of the effects.
-    out.assign(part.begin(), part.begin() + 2000);
-    EXPECT_LT(LargestStep(out), 6.0f * steepest) << level;
+  for (float level : {0.0f, 1.0f, 0.0f, 0.7f, 0.2f}) {
+    const EffectSettings settings{.echo = level, .echo_time_s = 0.05f, .reverb = level};
+    const auto part = Process(settings, {hum.begin() + static_cast<std::ptrdiff_t>(out.size()),
+                                         hum.begin() + static_cast<std::ptrdiff_t>(out.size()) +
+                                             Effects::kMost * 200 + 17});
+    out.insert(out.end(), part.begin(), part.end());
   }
+  EXPECT_LT(LargestStep(out), 4.0f * LargestStep(hum));
 }
 
 TEST_F(EffectsTest, OnceTurnedOffTheyForget) {

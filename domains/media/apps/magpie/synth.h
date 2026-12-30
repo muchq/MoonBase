@@ -138,9 +138,10 @@ class Synth {
   audio::Smoothed wheel_now_;
   float sample_rate_ = 48000.0f;
   float smoothing_ = 1.0f;
-  bool quiet_ = true;     // Whether the last sample had no notes in it.
-  double since_ = 0.0;    // Samples since it had.
-  bool ringing_ = false;  // Whether the effects may still have something to say.
+  bool quiet_ = true;      // Whether the last sample had no notes in it.
+  EffectSettings turned_;  // What the effects were at.
+  double since_ = 0.0;     // Samples since it had, or since they were turned.
+  bool ringing_ = false;   // Whether the effects may still have something to say.
 };
 
 }  // namespace magpie
