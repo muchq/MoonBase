@@ -20,3 +20,5 @@ Plays plug-ins, for any app that wants to. The first is the
 - **`loader`**: gets a plug-in ready to play, so that its first notes don't allocate.
 
 It uses JUCE and nothing else in this repo.
+
+Its tests open windows on a virtual screen, so they need Xvfb: `apt install xvfb`.

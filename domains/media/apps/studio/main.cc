@@ -80,7 +80,9 @@ class Studio final {
                  {settings_.getValue("output"), settings_.getIntValue("buffer"),
                   juce::StringArray::fromLines(settings_.getValue("keyboards off"))}) {
     session_.favourite = settings_.getValue("instrument");
-    juce::LookAndFeel::setDefaultLookAndFeel(&look_);  // For the menus and the questions.
+    // For the menus and the questions.
+    look_.setDefaultSansSerifTypeface(inter_->typeface);
+    juce::LookAndFeel::setDefaultLookAndFeel(&look_);
     session_.on_change = [this] { Refresh(); };
     Refresh();
     files_.Start(juce::File::createFileWithoutCheckingPath(last_));
@@ -118,6 +120,7 @@ class Studio final {
   const juce::String last_ = settings_.getValue("song");  // Before this one takes its place.
   Session session_;
   Desk desk_{session_};
+  const juce::SharedResourcePointer<audio::look::Inter> inter_;
   audio::look::LookAndFeel look_{desk_.theme()};
   ScreenDialogs dialogs_;
   Files files_{session_, dialogs_};

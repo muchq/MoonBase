@@ -136,6 +136,7 @@ plug-in together. No test looks for locks, so that is for review.
 | Promise in #2020 | Test | Phase |
 |---|---|---|
 | A plug-in that hangs or crashes in a scan is skipped | Two plug-ins built to do that | 1a |
+| After a crash of the app itself, the work of all but the last two seconds is offered back | The app is killed on a virtual screen | 1d |
 | A plug-in that crashes or hangs while playing loses nothing in the song, and the rest play on | Two plug-ins built to do that on a note | 1c |
 | A key plays on time | Notes sent at known times, and the samples they land on | 1c |
 | Nothing allocates while playing | Count every call to `malloc`, the plug-in's too | 1a, then each phase |
