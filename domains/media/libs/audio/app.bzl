@@ -124,6 +124,7 @@ def synth_app(name, bundle_id, version, released):
             "//conditions:default": [],
         }),
         linkstatic = True,
+        tags = ["every-plugin"],  # As in plugin.bzl.
         deps = [
             ":%s_processor" % name,
             _APP,

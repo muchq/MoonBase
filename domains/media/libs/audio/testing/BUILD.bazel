@@ -22,6 +22,14 @@ exports_files(
 )
 
 cc_library(
+    name = "contrast",
+    testonly = True,
+    hdrs = ["contrast.h"],
+    visibility = ["//domains/media:__subpackages__"],
+    deps = ["@rules_juce//juce:processors"],
+)
+
+cc_library(
     name = "app",
     testonly = True,
     hdrs = ["app_test.h"],
@@ -31,14 +39,6 @@ cc_library(
         "@googletest//:gtest",
         "@rules_juce//juce:app",
     ],
-)
-
-cc_library(
-    name = "contrast",
-    testonly = True,
-    hdrs = ["contrast.h"],
-    visibility = ["//domains/media:__subpackages__"],
-    deps = ["@rules_juce//juce:processors"],
 )
 
 cc_library(
