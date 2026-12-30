@@ -136,7 +136,7 @@ class PluginsTest(unittest.TestCase):
 
     def installed(self, name, content, version="0.1.0"):
         self.by_hand(name, content)
-        self.record(name, version)
+        self.record(name, f"{version} {hashlib.sha256(content.encode()).hexdigest()}")
 
     # Installing
 
@@ -332,6 +332,7 @@ class PluginsTest(unittest.TestCase):
             "another maker's": ("Other vendor. Compatible with MuchQ", None),
             "a newer beta unpacked by hand": ("MuchQ Moono 2.0.0", None),
             "an unreadable record": ("MuchQ Moono 2.0.0", "garbage"),
+            "a record without a digest": ("MuchQ Moono 2.0.0", "0.1.0"),
         }
         for case, (content, version) in cases.items():
             with self.subTest(case):
@@ -339,12 +340,24 @@ class PluginsTest(unittest.TestCase):
                 self.by_hand("Moono", content)
                 if version:
                     self.record("Moono", version)
-                why = "muchq-plugins didn't install"
+                why = "muchq-plugins didn't install this copy"
                 self.assertIn(why, self.succeeds("update"))
                 self.assertIn(why, self.fails("install", "moono"))
                 self.assertIn(why, self.fails("remove", "moono"))
                 self.assertIn(why, self.succeeds("list"))
                 self.holds("Moono", content)
+
+    def test_leaves_alone_what_was_unpacked_over_what_it_installed(self):
+        self.github.release("Moono", "1.0.0")
+        self.succeeds("install", "moono")
+        self.github.release("Moono", "1.1.0")
+        with tarfile.open(fileobj=io.BytesIO(archive("Moono", b"MuchQ Moono 2.0.0"))) as tar:
+            tar.extractall(self.folder)
+        why = "muchq-plugins didn't install this copy"
+        self.assertIn(why, self.succeeds("update"))
+        self.assertIn(why, self.fails("install", "moono"))
+        self.assertIn(why, self.fails("remove", "moono"))
+        self.holds("Moono", "MuchQ Moono 2.0.0")
 
     def test_says_nothing_of_plugins_with_other_names(self):
         self.github.release("Moono", "1.0.0")

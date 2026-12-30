@@ -24,9 +24,9 @@ Rescan in your DAW after a change.
 - **The list is GitHub Releases,** as for [MuchQ Installer](../installer_mac/README.md): each release
   with a Linux file and its checksum. A new plug-in is listed without a change here.
 - **Plug-ins go in `~/.vst3`,** for you alone. A failed or interrupted update leaves the old one.
-- **It touches only what it installed,** which it knows by a record it leaves in each bundle. Another maker's
-  plug-in with the same name is left alone, and so is one of ours that was unpacked by hand. To have it look after
-  that one, delete it and install it again. Your presets stay.
+- **It touches only what it installed,** which it knows by a version and a digest it leaves in each bundle. Another
+  maker's plug-in with the same name is left alone, and so is one of ours that was unpacked by hand, even over one it
+  installed. To have it look after that one, delete it and install it again. Your presets stay.
 - **Nothing is signed.** The checksum comes from the same release, so it catches a damaged download and not a
   tampered release.
 - **Players run this file from `main`,** so a change is live once it merges.

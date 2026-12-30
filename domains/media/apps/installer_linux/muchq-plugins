@@ -19,7 +19,8 @@ import urllib.request
 
 RELEASES = os.environ.get("MUCHQ_RELEASES", "https://api.github.com/repos/muchq/MoonBase/releases")
 FOLDER = pathlib.Path.home() / ".vst3"
-# Written into each bundle on installing. Only a bundle that has it is ever replaced or removed.
+# Written into each bundle on installing: its version, and a digest of its library. Only a bundle that still
+# matches is ever replaced or removed, as another copy can be unpacked over it.
 RECORD = "Contents/Resources/muchq-version"
 ENDING = "-linux-x86_64.tar.gz"
 STOPS = {signal.SIGTERM, signal.SIGHUP, signal.SIGINT}
@@ -80,12 +81,16 @@ def is_newer(version, than):
     return bool(version) and (not than or numbers(version) > numbers(than))
 
 
+def digest(bundle):
+    return hashlib.sha256((bundle / f"Contents/x86_64-linux/{bundle.stem}.so").read_bytes()).hexdigest()
+
+
 def installed_version(bundle):
     """The version of a bundle that this installed, or None for any other."""
     try:
-        version = (bundle / RECORD).read_text().strip()
+        version, recorded = (bundle / RECORD).read_text().split()
         numbers(version)
-        return version
+        return version if recorded == digest(bundle) else None
     except (OSError, ValueError):
         return None
 
@@ -106,7 +111,7 @@ def named(wanted, names):
 
 
 def left_alone(name):
-    return (f"{FOLDER / name}.vst3 was left alone, as muchq-plugins didn't install it. "
+    return (f"{FOLDER / name}.vst3 was left alone, as muchq-plugins didn't install this copy. "
             "Delete it yourself to install ours.")
 
 
@@ -148,10 +153,12 @@ def install(name, version, release):
         stage = pathlib.Path(folder)
         unpack(data, name, stage)
         new, old, target = stage / f"{name}.vst3", stage / "old", FOLDER / f"{name}.vst3"
-        if not (new / f"Contents/x86_64-linux/{name}.so").is_file():
-            raise Refused(f"The download of {name} holds no plug-in, so it wasn't installed.")
+        try:
+            record = f"{version} {digest(new)}\n"
+        except FileNotFoundError as error:
+            raise Refused(f"The download of {name} holds no plug-in, so it wasn't installed.") from error
         (new / RECORD).parent.mkdir(parents=True, exist_ok=True)
-        (new / RECORD).write_text(version + "\n")
+        (new / RECORD).write_text(record)
         # Being stopped waits until there is a whole plug-in in place.
         signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
         try:
@@ -203,7 +210,7 @@ def bring_up_to_date(wanted, beta):
     if wanted is None:
         wanted = list(here)
         if not wanted:
-            print("muchq-plugins hasn't installed anything yet.")
+            print("There is nothing here for muchq-plugins to update.")
         for name in sorted({**offered, **betas}):
             if is_someone_elses(name):
                 print(left_alone(name))
@@ -226,7 +233,7 @@ def show(beta):
             elif is_newer(beta, here[name]):
                 state += f", and {beta} is out as a beta"
         elif is_someone_elses(name):
-            state = "left alone, as muchq-plugins didn't install the one there"
+            state = "left alone, as muchq-plugins didn't install this copy"
         elif latest:
             state = f"not installed ({latest})"
         else:
