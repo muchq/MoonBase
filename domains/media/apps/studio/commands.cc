@@ -62,7 +62,7 @@ void Commands::getCommandInfo(juce::CommandID command, juce::ApplicationCommandI
   const auto& [menu, name, key, shift, run, what] = CommandOf(command);
   const auto text = what ? (juce::String(name) + " " + what(session_)).trim() : name;
   info.setInfo(text, name, menu, 0);
-  info.setActive(!what || what(session_).isNotEmpty());
+  info.setActive(!what || session_.waits() || what(session_).isNotEmpty());
   info.addDefaultKeypress(
       key, juce::ModifierKeys::commandModifier | (shift ? juce::ModifierKeys::shiftModifier : 0));
 }

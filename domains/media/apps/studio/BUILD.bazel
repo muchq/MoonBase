@@ -208,6 +208,7 @@ cc_test(
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
     },
+    linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     shard_count = 4,
     # As a plug-in cannot link with a sanitizer: see plugin.bzl.
@@ -217,6 +218,8 @@ cc_test(
         "@platforms//os:linux",
     ],
     deps = [
+        ":answers",
+        ":app",
         ":session",
         "//domains/media/libs/engine/testing:faults",
         "@googletest//:gtest_main",

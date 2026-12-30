@@ -6,6 +6,7 @@
 #include <functional>
 #include <future>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -48,6 +49,8 @@ class Session final : private juce::Timer {
   // Keeps the work that isn't saved, but never over what was kept there before it. On a thread of
   // its own, as a sampler's settings can take seconds.
   void Autosave();
+  // What does it there. A test can hold it up.
+  std::function<juce::Result(const project::Project&, const juce::File&)> keep = project::Autosave;
   // Waits for that, if it is still at it.
   void Settle();
   // Every kTickMs, by itself: keeps what has changed, and says so if a plug-in is slow to save.
@@ -56,18 +59,24 @@ class Session final : private juce::Timer {
 
   // Makes `change` to the song, which Undo takes back. `what` is said after "Undo". Plug-ins that
   // go hand over their settings first, and until then other changes wait too. One that would make a
-  // song that couldn't be saved does nothing. A plug-in that stays keeps its settings, whatever
-  // `change` does, and one that was on its track before has its last ones back.
+  // song that couldn't be saved does nothing. After a wait, `change` is made again to the song as
+  // it is by then. A plug-in that stays keeps its settings, whatever `change` does, and one that
+  // was on its track before has its last ones back.
   void Edit(const juce::String& what, std::function<void(project::Project&)> change);
-  // For a new track. No track in this song has ever had it.
+  // For a new track or clip. None in this song has ever had it.
   int NewId() { return ++last_id_; }
   // Neither turns a plug-in's knobs back, or does anything if there is nothing to do.
   void Undo();
   void Redo();
   // What each would take back or do again, or nothing.
-  juce::String undoes() const { return undo_.empty() ? juce::String() : undo_.back().what; }
-  juce::String redoes() const { return redo_.empty() ? juce::String() : redo_.back().what; }
+  juce::String undoes() const { return waits_ || undo_.empty() ? "" : undo_.back().what; }
+  juce::String redoes() const { return waits_ || redo_.empty() ? "" : redo_.back().what; }
   static constexpr size_t kMostSteps = 200;
+  // Whether a change waits for a plug-in, so that there is no telling yet what Undo would take
+  // back.
+  bool waits() const { return waits_; }
+  // How many plug-ins that have gone could still come back with their sound.
+  size_t remembered() const { return gone_.size(); }
 
   // Every plug-in that there is. The song's are loaded once they are among them.
   void SetInstalled(const juce::Array<juce::PluginDescription>& plugins);
@@ -75,7 +84,8 @@ class Session final : private juce::Timer {
   // By its createIdentifierString, what a new song starts with if it is installed: the last that
   // the player chose.
   juce::String favourite;
-  // An edit. If the player chooses again while the last choice still waits, only this one counts.
+  // An edit, unless it is of another copy of the one that is there. If the player chooses again
+  // while the last choice still waits, only this one counts.
   void SetInstrument(const juce::PluginDescription& plugin);
   // The one that plays, or that would.
   const project::Plugin* instrument() const;
@@ -105,11 +115,21 @@ class Session final : private juce::Timer {
   void StartWithOne();
   void Put(const juce::PluginDescription& plugin, project::Project& song);
 
-  void Do(std::function<void()> change);  // Once those before it are done.
+  struct Next {
+    std::function<void()> change;
+    bool choice = false;  // Of an instrument.
+  };
+  void Do(Next next);  // Once those before it are done.
+  void Choose(const juce::PluginDescription& plugin);
+  // The one to load for `plugin`: the copy that the player chose last, if there are more.
+  std::optional<juce::PluginDescription> Which(const project::Plugin& plugin) const;
   void Change(const juce::String& what, const std::function<void(project::Project&)>& change);
   void Move(std::vector<Step>& from, std::vector<Step>& to);
-  // Calls `apply` once every plug-in that isn't in `next` has handed over its settings.
-  void Leave(const project::Project& next, std::function<void()> apply);
+  std::set<int> Leaving(const project::Project& next) const;  // The tracks whose plug-ins go.
+  // Calls `apply` once the plug-ins of `tracks` have handed over their settings.
+  void Wait(const std::set<int>& tracks, std::function<void()> apply);
+  void StopWaiting();
+  void Ask(std::function<void()> done, const std::set<int>& only);
   void Become(project::Project next);
   void CarrySettings(project::Project& next) const;
   void Tell(const project::Project& last);  // Tells the engine what has changed since.
@@ -127,12 +147,12 @@ class Session final : private juce::Timer {
   int last_id_ = 0;
   // The last settings of each plug-in that has gone from a track, in case it comes back.
   std::vector<std::pair<int, project::Plugin>> gone_;
-  bool waits_ = false;                       // A change does, for a plug-in to hand over.
-  std::function<void()> leaving_;            // That one, unless it came to nothing.
-  bool choosing_ = false;                    // It is of an instrument.
-  std::vector<std::function<void()>> next_;  // The changes after it.
-  std::future<juce::Result> keeping_;        // The autosave that is under way.
-  engine::Timeline timeline_;                // As the engine has it.
+  bool waits_ = false;                 // A change does, for a plug-in to hand over.
+  std::function<void()> leaving_;      // That one, unless it came to nothing.
+  bool choosing_ = false;              // It is of an instrument.
+  std::vector<Next> next_;             // The changes after it.
+  std::future<juce::Result> keeping_;  // The autosave that is under way.
+  engine::Timeline timeline_;          // As the engine has it.
   int fetches_ = 0;
   bool slow_ = false;     // As one of them is.
   juce::String trouble_;  // Why it can't be.

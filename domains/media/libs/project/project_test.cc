@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <cmath>
 #include <csignal>
@@ -17,21 +19,22 @@ namespace {
 // A project that uses everything the format has, bytes that aren't text among it.
 Project Full(const juce::String& name = "Lead") {
   const char settings[] = "\0\xff\"\n settings";
-  const Clip clip{.name = "Verse",
-                  .start = 3840,
-                  .length = 7680,
-                  .repeat = 1920,
+  const Clip clip{.id = 9,
+                  .name = "Verse",
+                  .length = 1920,
                   .notes = std::vector<engine::Note>{{0, 480, 60, 100}, {480, 0, 127, 1}},
                   .controls = std::vector<Control>{
                       {0, 1, 127}, {5, Control::kBend, 16383}, {6, Control::kPressure, 0}}};
   return {{{name,
             Plugin{"VST3", "Moono", "MuchQ", -5, juce::MemoryBlock(settings, sizeof(settings))},
             7,
-            {clip, {.name = "", .start = kLongest - 1, .length = 1}}},
+            {clip, {.id = 11, .name = "", .length = 960}},
+            {{9, 3840, 7680, 480}, {9, kLongest - 1, 1, 0}}},
            {juce::CharPointer_UTF8("Bläser \"2\"\n"), {}, 3}},
           {{0, 97.3}, {960, 1000.0 / 7}},
           {{0, 7, 8}, {3360, 4, 4}},
-          engine::Loop{960, 4800}};
+          engine::Loop{960, 4800},
+          false};
 }
 
 juce::PluginDescription Installed(const char* name, int id, const char* file = "/a/A.vst3") {
@@ -116,11 +119,16 @@ TEST_F(ProjectTest, KnowsWhatItCouldNotOpenAgain) {
   EXPECT_FALSE(valid([](auto& song) { song.tempo[0].bpm = 9; }));
   EXPECT_FALSE(valid([](auto& song) { song.tempo[1].at = -1; }));
   EXPECT_FALSE(valid([](auto& song) { song.meters[0].unit = 3; }));
+  EXPECT_FALSE(valid([](auto& song) { song.meters[0].unit = 0; }));
   EXPECT_FALSE(valid([](auto& song) { song.meters[0].beats = 65; }));
   EXPECT_FALSE(valid([](auto& song) { song.loop->end = song.loop->start; }));
-  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].clips[0].length = 0; }));
-  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].clips[1].length = 2; }));
-  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].clips[0].repeat = kShortestRepeat - 1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].clips[0].length = kShortestClip - 1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].clips[0].id = 0; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].clips[1].id = 9; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].places[0].clip = 3; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].places[0].length = 0; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].places[0].offset = -1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].places[1].length = 2; }));
   EXPECT_FALSE(valid(
       [](auto& song) { song.tracks[0].clips[0].notes = std::vector<engine::Note>{{0, 1, 128}}; }));
   EXPECT_FALSE(valid(
@@ -129,33 +137,62 @@ TEST_F(ProjectTest, KnowsWhatItCouldNotOpenAgain) {
 
 using Notes = std::vector<engine::Note>;
 
-TEST(NotesOfTest, CountFromTheStartOfTheirClip) {
-  const Clip one{
-      .name = "", .start = 100, .length = 1000, .notes = Notes{{0, 10, 60}, {50, 10, 62}}};
-  auto two = one;
-  two.start = 5000;
-  EXPECT_EQ(NotesOf({"", {}, 1, {one, two}}),
+// What `place` plays of a clip that is 200 long.
+Notes Of(Notes notes, Place place) {
+  place.clip = 5;
+  return NotesOf(
+      {"", {}, 1, {{.id = 5, .name = "", .length = 200, .notes = std::move(notes)}}, {place}});
+}
+
+TEST(NotesOfTest, AClipPlaysWhereverItIs) {
+  const Clip one{.id = 5, .name = "", .length = 200, .notes = Notes{{0, 10, 60}, {50, 10, 62}}};
+  EXPECT_EQ(NotesOf({"", {}, 1, {one}, {{5, 100, 200}, {5, 5000, 200}}}),
             (Notes{{100, 10, 60}, {150, 10, 62}, {5000, 10, 60}, {5050, 10, 62}}));
+  EXPECT_EQ(NotesOf({"", {}, 1, {one}, {}}), Notes{});
 }
 
-TEST(NotesOfTest, EndWithTheirClip) {
-  const Clip clip{
-      .name = "", .start = 100, .length = 1000, .notes = Notes{{900, 500, 60}, {1000, 10, 62}}};
-  EXPECT_EQ(NotesOf({"", {}, 1, {clip}}), (Notes{{1000, 100, 60}}));
+TEST(NotesOfTest, EndWithTheirPlace) {
+  EXPECT_EQ(Of({{90, 500, 60}, {100, 10, 62}}, {.start = 1000, .length = 100}),
+            (Notes{{1090, 10, 60}}));
 }
 
-TEST(NotesOfTest, RepeatUntilTheEndOfTheClip) {
-  const Clip clip{.name = "",
-                  .start = 100,
-                  .length = 500,
-                  .repeat = 200,
-                  .notes = Notes{{0, 10, 60}, {90, 500, 62}, {200, 10, 64}}};
-  EXPECT_EQ(NotesOf({"", {}, 1, {clip}}), (Notes{{100, 10, 60},
-                                                 {190, 110, 62},
-                                                 {300, 10, 60},
-                                                 {390, 110, 62},
-                                                 {500, 10, 60},
-                                                 {590, 10, 62}}));
+TEST(NotesOfTest, RepeatUntilTheEndOfTheirPlace) {
+  EXPECT_EQ(Of({{0, 10, 60}, {90, 500, 62}, {200, 10, 64}}, {.start = 100, .length = 500}),
+            (Notes{{100, 10, 60},
+                   {190, 110, 62},
+                   {300, 10, 60},
+                   {390, 110, 62},
+                   {500, 10, 60},
+                   {590, 10, 62}}));
+}
+
+// So a place can be trimmed from the left with the clip as it is.
+TEST(NotesOfTest, CanBeginPartwayThroughTheClip) {
+  EXPECT_EQ(Of({{0, 100, 60}, {90, 10, 62}}, {.start = 1000, .length = 300, .offset = 50}),
+            (Notes{{1040, 10, 62}, {1150, 100, 60}, {1240, 10, 62}}));
+}
+
+TEST(NotesOfTest, OverlapAndHaveNoLengthIfTheySaySo) {
+  const Clip one{.id = 5, .name = "", .length = 200, .notes = Notes{{0, 0, 60}}};
+  EXPECT_EQ(NotesOf({"", {}, 1, {one}, {{5, 0, 200}, {5, 0, 200}}}),
+            (Notes{{0, 0, 60}, {0, 0, 60}}));
+}
+
+// The engine has to be told of each one.
+TEST(NotesOfTest, ASongCanOnlyPlaySoMany) {
+  const auto song = [](engine::Tick turns) {
+    return Project{{{"",
+                     {},
+                     1,
+                     {{.id = 5, .name = "", .length = 120, .notes = Notes(100)}},
+                     {{5, 0, 120 * turns}}}}};
+  };
+  EXPECT_TRUE(Valid(song(kMostNotes / 100)));
+  EXPECT_FALSE(Valid(song(kMostNotes / 100 + 1)));
+  auto two = song(kMostNotes / 100);
+  two.tracks.push_back(two.tracks[0]);
+  two.tracks[1].id = 2;
+  EXPECT_FALSE(Valid(two));
 }
 
 TEST(SharedTest, CopiesAreTheSameUntilOneIsReplaced) {
@@ -297,11 +334,15 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            without("97.299999999999997", "\"97.3\""),
                            without("\"unit\": 8", "\"unit\": 7"),
                            without("\"beats\": 7", "\"beats\": 0"),
-                           without("\"end\": 4800", "\"end\": 900"),
+                           without("\"end\": 4800", "\"end\": 961"),
                            without("\"end\"", "\"and\""),
-                           without("\"repeat\": 1920", "\"repeat\": 1"),
-                           without("\"length\": 7680", "\"length\": 0"),
-                           without("\"length\": 7680", "\"length\": 76800000000"),
+                           without("\"loops\": false", "\"loops\": 0"),
+                           without("\"length\": 1920", "\"length\": 1"),
+                           without("\"length\": 1920", "\"length\": 19200000000"),
+                           without("\"id\": 9", "\"id\": 11"),
+                           without("\"clip\": 9", "\"clip\": 7"),
+                           without("\"places\"", "\"spaces\""),
+                           without("\"offset\": 480", "\"offset\": 1920"),
                            without("\"start\": 3840", "\"start\": -1"),
                            without("\"start\": 3840", "\"start\": 1.5"),
                            without("0 480 60 100", "0 480 60"),
@@ -433,6 +474,48 @@ TEST_F(ProjectTest, DeletesNoSettingsBesideAProjectThatItCannotRead) {
   EXPECT_EQ(SettingsIn(folder).size(), 1u);
 }
 
+#if JUCE_LINUX
+TEST_F(ProjectTest, DeletesNoSettingsBesideAProjectThatItReadsOnlyPartOf) {
+  ASSERT_TRUE(Autosave(Full(), folder).wasOk());
+  // Which has another size than what there is to read.
+  ASSERT_TRUE(juce::File("/proc/version").createSymbolicLink(folder.getChildFile("a.json"), true));
+  DropAutosave(folder);
+  EXPECT_EQ(SettingsIn(folder).size(), 1u);
+}
+#endif
+
+TEST_F(ProjectTest, DeletesNoSettingsIfItCannotLookForProjects) {
+  if (geteuid() == 0) GTEST_SKIP() << "root can always look";
+  ASSERT_TRUE(Save(Full(), folder).wasOk());
+  ASSERT_EQ(chmod(folder.getFullPathName().toRawUTF8(), 0300), 0);
+  DropAutosave(folder);
+  ASSERT_EQ(chmod(folder.getFullPathName().toRawUTF8(), 0700), 0);
+  EXPECT_EQ(SettingsIn(folder).size(), 1u);
+}
+
+TEST_F(ProjectTest, CleansUpAfterACrashInTheMiddleOfAnAutosave) {
+  ASSERT_TRUE(Save(Full(), folder).wasOk());
+  const auto settings = folder.getChildFile("settings");
+  const auto half = juce::Uuid().toString() + "_temp1f.bin";
+  ASSERT_TRUE(folder.getChildFile("autosave_temp1f.json").create().wasOk());
+  ASSERT_TRUE(settings.getChildFile(half).create().wasOk());
+  const auto unused = settings.getChildFile(juce::Uuid().toString() + ".bin");
+  ASSERT_TRUE(unused.create().wasOk());
+  ASSERT_TRUE(Save(Full(), folder).wasOk());
+  EXPECT_EQ(folder.getNumberOfChildFiles(juce::File::findFiles), 1);
+  EXPECT_EQ(SettingsIn(folder).size(), 1u);
+}
+
+TEST_F(ProjectTest, SavingRepairsSettingsThatWereCutShort) {
+  const auto song = Full();
+  ASSERT_TRUE(Save(song, folder).wasOk());
+  ASSERT_TRUE(SettingsIn(folder).at(0).replaceWithText("half"));
+  ASSERT_TRUE(Save(song, folder).wasOk());
+  Project opened;
+  ASSERT_TRUE(Open(folder, opened).wasOk());
+  EXPECT_EQ(opened, song);
+}
+
 TEST_F(ProjectTest, SaysWhichSettingsAreMissing) {
   ASSERT_TRUE(Save(Full(), folder).wasOk());
   const auto file = SettingsIn(folder).at(0);
@@ -464,7 +547,9 @@ TEST_F(ProjectTest, ACopyElsewhereHasItsSettingsToo) {
 
 TEST_F(ProjectTest, AFullDiskLosesNothing) {
   ASSERT_TRUE(Save(Full("Saved"), folder).wasOk());
-  ASSERT_TRUE(Autosave(Full("Later"), folder).wasOk());
+  auto later = Full("Later");
+  ASSERT_TRUE(Autosave(later, folder).wasOk());
+  later.tracks[0].name = "Lost";
   // Files can be made, but only this much written to them.
   rlimit before;
   ASSERT_EQ(getrlimit(RLIMIT_FSIZE, &before), 0);
@@ -472,6 +557,8 @@ TEST_F(ProjectTest, AFullDiskLosesNothing) {
   const auto handler = std::signal(SIGXFSZ, SIG_IGN);
   ASSERT_EQ(setrlimit(RLIMIT_FSIZE, &full), 0);
   const auto save = Save(Full("Lost"), folder), autosave = Autosave(Full("Lost"), folder);
+  // Whose settings are there already.
+  EXPECT_TRUE(Autosave(later, folder).failed());
   setrlimit(RLIMIT_FSIZE, &before);
   std::signal(SIGXFSZ, handler);
   EXPECT_TRUE(save.failed());

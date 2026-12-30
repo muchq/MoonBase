@@ -37,8 +37,10 @@ void Files::Offer(const juce::File& folder, std::function<void(bool)> answer) {
 void Files::Recover(const juce::File& folder) {
   const auto opened = session_.Recover(folder);
   if (opened.wasOk()) return End();
-  Tell(opened.getErrorMessage() + "\nIt is still in " +
-       project::SetAsideAutosave(folder).getFullPathName());
+  // Out of the way only if this song's would go there. What is missing may come yet.
+  const auto kept =
+      folder == session_.place() ? project::SetAsideAutosave(folder) : project::AutosaveOf(folder);
+  Tell(opened.getErrorMessage() + "\nIt is still in " + kept.getFullPathName());
 }
 
 void Files::New() {

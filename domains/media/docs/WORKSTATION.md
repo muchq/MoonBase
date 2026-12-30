@@ -91,7 +91,7 @@ track. The first version that can make a song.
 - **2a. The engine keeps time.** Notes on any number of tracks, tempo changes, a loop, start and
   stop. No window, so CI covers it. In [`libs/engine`](../libs/engine).
 - **2b. The song.** Clips, tempo and time signature in the project, tracks that keep their ID, and
-  undo. Autosave writes only what changed, and not on the message thread.
+  undo. Autosave writes only the settings that changed, and not on the message thread.
 - **2c. A timeline.** Several tracks, recording from a keyboard, the loop and a metronome.
 - **2d. A piano roll.** Drawing and quantizing notes, and rendering to a file.
 
@@ -120,7 +120,7 @@ possible measures it.
 | Opening the app with nothing new to scan | No plug-in opened | None, in a test | 1b |
 | From a crash to sound again, with 8 of our synths | 1 s | 0.2 s, without a sound card to open | 1c |
 | 32 empty tracks | 5% of a block | 1.5 µs, 0.1%. With 10,000 notes on each, 4 µs, 0.3% | 2a |
-| Autosave after an edit | Off the message thread, and only what changed | 9 ms for 10,000 notes beside 80 MB of settings | 2b |
+| Autosave after an edit | Off the message thread. All of the notes, but only the settings that changed | 9 ms for 10,000 notes beside 80 MB of settings, 0.3 s for 320,000 | 2b |
 | Offline render | No sleeping and no real-time clock | | 2 |
 
 Times were taken by hand on a 4-core Linux cloud VM. The allocation test counts the host and the

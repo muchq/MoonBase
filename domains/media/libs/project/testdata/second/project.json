@@ -26,6 +26,7 @@
     "start": 960,
     "end": 4800
   },
+  "loops": false,
   "tracks": [
     {
       "id": 7,
@@ -39,10 +40,9 @@
       },
       "clips": [
         {
+          "id": 9,
           "name": "Verse",
-          "start": 3840,
-          "length": 7680,
-          "repeat": 1920,
+          "length": 1920,
           "notes": [
             "0 480 60 100",
             "480 0 127 1"
@@ -54,19 +54,33 @@
           ]
         },
         {
+          "id": 11,
           "name": "",
-          "start": 1073741823,
-          "length": 1,
-          "repeat": 0,
+          "length": 960,
           "notes": [],
           "controls": []
+        }
+      ],
+      "places": [
+        {
+          "clip": 9,
+          "start": 3840,
+          "length": 7680,
+          "offset": 480
+        },
+        {
+          "clip": 9,
+          "start": 1073741823,
+          "length": 1,
+          "offset": 0
         }
       ]
     },
     {
       "id": 3,
       "name": "Bläser \"2\"\n",
-      "clips": []
+      "clips": [],
+      "places": []
     }
   ]
 }
