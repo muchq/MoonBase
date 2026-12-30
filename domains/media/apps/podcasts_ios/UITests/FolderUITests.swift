@@ -78,6 +78,7 @@ final class FolderUITests: XCTestCase {
         app.buttons["Add Podcasts…"].tap()
         XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
         assertOrder(["Dad Joke Theory", "Morning Brief", "Night Sky", "Slow Cooking"], in: app)
+        XCTAssertTrue(app.descendants(matching: .any)["add-podcasts-pastel"].exists, "the gradient behind the list")
 
         let search = app.searchFields["Find a podcast"]
         search.tap()
@@ -98,6 +99,51 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Tech"].appears(timeout: 5))
         XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
         XCTAssertTrue(text("Slow Cooking", in: app).exists)
+    }
+
+    /// Button Shapes underlines Cancel and Add, which then need more room.
+    func testButtonShapesGetsWiderBarButtons() {
+        func widths(_ shapes: String) -> (cancel: CGFloat, add: CGFloat) {
+            let app = launch([shapes])
+            XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
+            openFolder("Tech", in: app)
+            pickNightSky(in: app)
+            return (app.buttons["Cancel"].frame.width, app.buttons["Add 1"].frame.width)
+        }
+        let plain = widths("-noButtonShapes"), roomy = widths("-buttonShapes")
+        capture("102-button-shapes")
+        XCTAssertEqual(roomy.cancel - plain.cancel, 16, accuracy: 1)
+        XCTAssertEqual(roomy.add - plain.add, 16, accuracy: 1)
+    }
+
+    func testTheAddPodcastsGradientFollowsLightAndDark() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
+        openFolder("Tech", in: app)
+        for mode in ["Light", "Dark"] {
+            app.buttons["folder-menu"].tap()
+            XCTAssertTrue(app.buttons["Settings"].appears(timeout: 5))
+            app.buttons["Settings"].tap()
+            XCTAssertTrue(app.buttons["settings-appearance"].appears(timeout: 5))
+            app.buttons["settings-appearance"].tap()
+            app.segmentedControls.buttons[mode].tap()
+            app.closeSettings()
+            pickNightSky(in: app)
+            let gradient = app.descendants(matching: .any)["add-podcasts-pastel"]
+            wait(for: [expectation(for: NSPredicate(format: "value ENDSWITH %@", mode), evaluatedWith: gradient)], timeout: 10)
+            capture(mode == "Dark" ? "103-add-podcasts-dark" : "104-add-podcasts-light")
+            app.buttons["Cancel"].tap()
+            XCTAssertTrue(gradient.disappears(timeout: 5))
+        }
+    }
+
+    /// Add Podcasts, from a folder, with one podcast picked.
+    private func pickNightSky(in app: XCUIApplication) {
+        app.buttons["folder-menu"].tap()
+        app.buttons["Add Podcasts…"].tap()
+        XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
+        text("Night Sky", in: app).tap()
+        XCTAssertTrue(app.buttons["Add 1"].appears(timeout: 5))
     }
 
     /// However far a long list scrolls, Add, Cancel and search stay on screen.

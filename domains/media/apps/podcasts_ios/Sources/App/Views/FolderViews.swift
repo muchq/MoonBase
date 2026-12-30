@@ -100,6 +100,7 @@ struct AddPodcastsSheet: View {
     let folderID: Int64
     @State private var selection = Set<Int64>()
     @State private var query = ""
+    @State private var pastel = Int.random(in: 1...8)
 
     var body: some View {
         let names = Dictionary(uniqueKeysWithValues: model.folders.map { ($0.id, $0.name) })
@@ -116,17 +117,21 @@ struct AddPodcastsSheet: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
+            .scrollContentBackground(.hidden)
+            .background { PastelGradient(number: pastel, id: "add-podcasts-pastel").ignoresSafeArea() }
             .searchable(text: $query, prompt: "Find a podcast")
             // Searching hides the bar by default, and Add with it.
             .searchPresentationToolbarBehavior(.avoidHidingContent)
             .navigationTitle("Add Podcasts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Text("Cancel").roomForButtonShapes() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(selection.isEmpty ? "Add" : "Add \(selection.count)") {
+                    Button {
                         model.move(Array(selection), to: folderID)
                         dismiss()
+                    } label: {
+                        Text(selection.isEmpty ? "Add" : "Add \(selection.count)").roomForButtonShapes()
                     }
                     .disabled(selection.isEmpty)
                 }

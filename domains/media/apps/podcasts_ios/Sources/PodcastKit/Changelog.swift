@@ -7,6 +7,10 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.16", notes: [
+            "Adding podcasts to a folder has a splash of color.",
+            "Buttons at the top of a screen have room for the underline Button Shapes gives them.",
+        ]),
         Release(version: "1.0.15", notes: [
             "The Add button stays put when you search for podcasts to put in a folder.",
         ]),
