@@ -98,6 +98,7 @@ struct AddPodcastsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let folderID: Int64
+    @Environment(\.accessibilityShowButtonShapes) private var shapes
     @State private var selection = Set<Int64>()
     @State private var query = ""
 
@@ -119,12 +120,12 @@ struct AddPodcastsSheet: View {
             .searchable(text: $query, prompt: "Find a podcast")
             // Searching hides the bar by default, and Add with it.
             .searchPresentationToolbarBehavior(.avoidHidingContent)
-            .navigationTitle("Add Podcasts")
+            .navigationTitle("shapes \(shapes ? "on" : "off")")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { ProbeButton(title: "Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(selection.isEmpty ? "Add" : "Add \(selection.count)") {
+                    ProbeButton(title: selection.isEmpty ? "Add" : "Add \(selection.count)") {
                         model.move(Array(selection), to: folderID)
                         dismiss()
                     }
@@ -264,4 +265,19 @@ private struct FolderNameAlert: ViewModifier {
     }
 
     private var taken: Bool { model.isFolderNameTaken(name, except: renaming) }
+}
+
+struct ProbeButton: View {
+    let title: String
+    let action: () -> Void
+    private var variant: Int { UserDefaults.standard.integer(forKey: "barVariant") }
+
+    var body: some View {
+        switch variant {
+        case 1: Button(action: action) { Text(title).padding(.horizontal, 8) }
+        case 2: Button(title, action: action).padding(.horizontal, 8)
+        case 3: Button(title, action: action).buttonStyle(.plain).padding(.horizontal, 8)
+        default: Button(title, action: action)
+        }
+    }
 }

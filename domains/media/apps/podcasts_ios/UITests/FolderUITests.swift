@@ -7,6 +7,20 @@ final class FolderUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testBarVariants() {
+        for variant in 0...3 {
+            let app = launch(["-barVariant", "\(variant)"])
+            openFolder("Tech", in: app)
+            app.buttons["folder-menu"].tap()
+            app.buttons["Add Podcasts…"].tap()
+            XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
+            text("Night Sky", in: app).tap()
+            capture("20\(variant)-variant")
+            print("PROBE", variant, app.buttons["Cancel"].frame, app.buttons["Add 1"].frame)
+            app.terminate()
+        }
+    }
+
     func testFilingPodcastsInAFolder() {
         let app = launch()
 
