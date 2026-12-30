@@ -171,6 +171,8 @@ check "one for some paths can't be a required check, and passes" \
   accepted "$(triggers paths 'on:\n  pull_request:\n    paths:\n      - scripts/**\n')"
 check "paths of another trigger don't count" \
   unqueued "$(triggers pushpaths 'on:\n  pull_request:\n  push:\n    paths:\n      - scripts/**\n')"
+check "CRLF line endings don't hide a workflow" \
+  unqueued "$(triggers crlf_pr 'on:\r\n  pull_request:\r\n')"
 check "a commented-out merge_group doesn't count" \
   unqueued "$(triggers comment 'on:\n  pull_request:\n  # merge_group:\n')"
 check "nor does one in a comment after the triggers" \

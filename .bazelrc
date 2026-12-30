@@ -99,8 +99,8 @@ common --bes_upload_mode=fully_async
 # the buggy and correct orderings are indistinguishable from outside.
 #
 # compilation_mode=dbg deliberately overrides the repo-wide opt above, for
-# its assertions and debug info. O1 because tests run three times as fast as
-# at O0: a report still names a function that was inlined, from the debug info.
+# its assertions. O1 because tests run three times as fast as at O0: a report
+# still names a function that was inlined, from the line tables.
 build:sanitizer --compilation_mode=dbg
 build:sanitizer --copt=-O1
 build:sanitizer --strip=never
@@ -125,7 +125,7 @@ build --per_file_copt=^domains/.*@-Wall,-Wextra,-Werror
 # -isystem, where warnings are suppressed.
 build --features=external_include_paths
 
-# Lines and functions, which is all a report needs, in half the space of -g.
+# Lines and functions, in half the space of -g.
 build:sanitizer --copt=-gline-tables-only
 build:sanitizer --copt=-fno-omit-frame-pointer
 build:sanitizer --copt=-fno-optimize-sibling-calls

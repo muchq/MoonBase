@@ -167,7 +167,7 @@ resolve_sanitize_targets() { # resolve_sanitize_targets <base> <out>
     impacted=$out.impacted
     bazel_diff_impacted "$base" "$impacted"
   else
-    echo "--- [sanitize-targets] config or toolchain changed; sanitizing every test"
+    echo "--- [sanitize-targets] sanitizing every test: no base, or the config or toolchain changed"
   fi
 
   bazel query "$SANITIZE_UNIVERSE_QUERY" > "$out.universe"
