@@ -36,8 +36,8 @@ class ReopenTest : public ::testing::Test {
     auto loaded = engine::Load(format, *plugin, kRate, kBlock, error);
     EXPECT_NE(loaded, nullptr) << error;
     if (loaded != nullptr)
-      loaded->setStateInformation(saved.settings.getData(),
-                                  static_cast<int>(saved.settings.getSize()));
+      loaded->setStateInformation(saved.settings->getData(),
+                                  static_cast<int>(saved.settings->getSize()));
     return loaded;
   }
 
@@ -76,7 +76,9 @@ TEST_F(ReopenTest, AMissingPluginGetsItsSoundBackWhenItReturns) {
   ASSERT_NE(before, nullptr);
   const auto plain = Play(*before);
   Control(*before, "Pitch")->setValue(0.9f);
-  before->getStateInformation(song.tracks[0].instrument->settings);
+  juce::MemoryBlock settings;
+  before->getStateInformation(settings);
+  song.tracks[0].instrument->settings = settings;
   ASSERT_TRUE(Save(song, folder).wasOk());
 
   // On a computer without it: renamed and saved.

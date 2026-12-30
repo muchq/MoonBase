@@ -3,10 +3,13 @@
 #include <gtest/gtest.h>
 #include <sys/resource.h>
 
+#include <cmath>
 #include <csignal>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace project {
 namespace {
@@ -14,8 +17,21 @@ namespace {
 // A project that uses everything the format has, bytes that aren't text among it.
 Project Full(const juce::String& name = "Lead") {
   const char settings[] = "\0\xff\"\n settings";
-  return {{{name, Plugin{"VST3", "Moono", "MuchQ", -5, {settings, sizeof(settings)}}},
-           {juce::CharPointer_UTF8("Bläser \"2\"\n"), {}}}};
+  const Clip clip{.name = "Verse",
+                  .start = 3840,
+                  .length = 7680,
+                  .repeat = 1920,
+                  .notes = std::vector<engine::Note>{{0, 480, 60, 100}, {480, 0, 127, 1}},
+                  .controls = std::vector<Control>{
+                      {0, 1, 127}, {5, Control::kBend, 16383}, {6, Control::kPressure, 0}}};
+  return {{{name,
+            Plugin{"VST3", "Moono", "MuchQ", -5, juce::MemoryBlock(settings, sizeof(settings))},
+            7,
+            {clip, {.name = "", .start = kLongest - 1, .length = 1}}},
+           {juce::CharPointer_UTF8("Bläser \"2\"\n"), {}, 3}},
+          {{0, 97.3}, {960, 1000.0 / 7}},
+          {{0, 7, 8}, {3360, 4, 4}},
+          engine::Loop{960, 4800}};
 }
 
 juce::PluginDescription Installed(const char* name, int id, const char* file = "/a/A.vst3") {
@@ -56,6 +72,101 @@ TEST_F(ProjectTest, AnEmptyOneOpensToo) {
   auto opened = Full();
   ASSERT_TRUE(Open(folder, opened).wasOk());
   EXPECT_EQ(opened, Project{});
+}
+
+TEST_F(ProjectTest, OpensWhatTheFirstVersionSaved) {
+  Write(R"({"version": 1, "tracks": [{"name": "Lead"}, {"name": "Bass"}]})");
+  Project opened;
+  ASSERT_TRUE(Open(folder, opened).wasOk());
+  EXPECT_EQ(opened, (Project{{{.name = "Lead", .instrument = {}, .id = 1},
+                              {.name = "Bass", .instrument = {}, .id = 2}}}));
+}
+
+TEST_F(ProjectTest, OpensWhatTheSecondVersionSaved) {
+  Project opened;
+  const auto result = Open(juce::File::getCurrentWorkingDirectory()
+                               .getChildFile(std::getenv("SECOND"))
+                               .getParentDirectory(),
+                           opened);
+  ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
+  EXPECT_EQ(opened, Full());
+}
+
+// One line for each, so that git can show what changed.
+TEST_F(ProjectTest, ANoteIsALine) {
+  ASSERT_TRUE(Save(Full(), folder).wasOk());
+  EXPECT_TRUE(juce::StringArray::fromLines(saved.loadFileAsString())
+                  .contains("            \"0 480 60 100\","))
+      << saved.loadFileAsString();
+}
+
+// What it can't open again must never be saved.
+TEST_F(ProjectTest, KnowsWhatItCouldNotOpenAgain) {
+  EXPECT_TRUE(Valid({}));
+  EXPECT_TRUE(Valid(Full()));
+  const auto valid = [](auto change) {
+    auto song = Full();
+    change(song);
+    return Valid(song);
+  };
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[1].id = 7; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[1].id = 0; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[1].id = kHighestId + 1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tempo[0].bpm = std::nan(""); }));
+  EXPECT_FALSE(valid([](auto& song) { song.tempo[0].bpm = 9; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tempo[1].at = -1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.meters[0].unit = 3; }));
+  EXPECT_FALSE(valid([](auto& song) { song.meters[0].beats = 65; }));
+  EXPECT_FALSE(valid([](auto& song) { song.loop->end = song.loop->start; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].clips[0].length = 0; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].clips[1].length = 2; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].clips[0].repeat = kShortestRepeat - 1; }));
+  EXPECT_FALSE(valid(
+      [](auto& song) { song.tracks[0].clips[0].notes = std::vector<engine::Note>{{0, 1, 128}}; }));
+  EXPECT_FALSE(valid(
+      [](auto& song) { song.tracks[0].clips[0].controls = std::vector<Control>{{0, 130, 0}}; }));
+}
+
+using Notes = std::vector<engine::Note>;
+
+TEST(NotesOfTest, CountFromTheStartOfTheirClip) {
+  const Clip one{
+      .name = "", .start = 100, .length = 1000, .notes = Notes{{0, 10, 60}, {50, 10, 62}}};
+  auto two = one;
+  two.start = 5000;
+  EXPECT_EQ(NotesOf({"", {}, 1, {one, two}}),
+            (Notes{{100, 10, 60}, {150, 10, 62}, {5000, 10, 60}, {5050, 10, 62}}));
+}
+
+TEST(NotesOfTest, EndWithTheirClip) {
+  const Clip clip{
+      .name = "", .start = 100, .length = 1000, .notes = Notes{{900, 500, 60}, {1000, 10, 62}}};
+  EXPECT_EQ(NotesOf({"", {}, 1, {clip}}), (Notes{{1000, 100, 60}}));
+}
+
+TEST(NotesOfTest, RepeatUntilTheEndOfTheClip) {
+  const Clip clip{.name = "",
+                  .start = 100,
+                  .length = 500,
+                  .repeat = 200,
+                  .notes = Notes{{0, 10, 60}, {90, 500, 62}, {200, 10, 64}}};
+  EXPECT_EQ(NotesOf({"", {}, 1, {clip}}), (Notes{{100, 10, 60},
+                                                 {190, 110, 62},
+                                                 {300, 10, 60},
+                                                 {390, 110, 62},
+                                                 {500, 10, 60},
+                                                 {590, 10, 62}}));
+}
+
+TEST(SharedTest, CopiesAreTheSameUntilOneIsReplaced) {
+  const Shared<std::vector<int>> one(std::vector{1, 2});
+  auto two = one;
+  EXPECT_EQ(&*one, &*two);
+  two = std::vector{1, 2};
+  EXPECT_NE(&*one, &*two);
+  EXPECT_EQ(one, two);
+  two = std::vector{3};
+  EXPECT_FALSE(one == two);
 }
 
 // Or a project in git would change each time it is saved.
@@ -162,15 +273,50 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
     EXPECT_TRUE(good.contains(from)) << from;
     return good.replaceFirstOccurrenceOf(from, to);
   };
-  for (const auto& text :
-       {juce::String(), juce::String("[]"), juce::String("null"), juce::String("{}"),
-        good.dropLastCharacters(good.length() / 2), without("\"version\": 1", "\"version\": \"1\""),
-        without("\"tracks\"", "\"trucks\""), without("\"Lead\"", "7"),
-        without("\"format\"", "\"farmat\""), without("\"id\": \"", "\"id\": \"x"),
-        without("\"id\": \"fffffffb\"", "\"id\": \"\""),
-        without("\"id\": \"fffffffb\"", "\"id\": \"1fffffffb\""),
-        without("\"instrument\": {", "\"instrument\": 7, \"was\": {"),
-        without("\"settings\": \"", "\"settings\": \"*")}) {
+  for (const auto& text : {juce::String(),
+                           juce::String("[]"),
+                           juce::String("null"),
+                           juce::String("{}"),
+                           good.dropLastCharacters(good.length() / 2),
+                           without("\"version\": 2", "\"version\": \"2\""),
+                           without("\"tracks\"", "\"trucks\""),
+                           without("\"Lead\"", "7"),
+                           without("\"format\"", "\"farmat\""),
+                           without("\"id\": \"", "\"id\": \"x"),
+                           without("\"id\": \"fffffffb\"", "\"id\": \"\""),
+                           without("\"id\": \"fffffffb\"", "\"id\": \"1fffffffb\""),
+                           without("\"instrument\": {", "\"instrument\": 7, \"was\": {"),
+                           without("\"settings\": \"", "\"settings\": \"*"),
+                           without("\"id\": 7", "\"id\": \"7\""),
+                           without("\"id\": 7", "\"id\": 3"),
+                           without("\"id\": 7", "\"id\": 0"),
+                           without("\"clips\"", "\"clops\""),
+                           without("\"tempo\"", "\"temper\""),
+                           without("\"meters\"", "\"metres\""),
+                           without("97.299999999999997", "1097.3"),
+                           without("97.299999999999997", "\"97.3\""),
+                           without("\"unit\": 8", "\"unit\": 7"),
+                           without("\"beats\": 7", "\"beats\": 0"),
+                           without("\"end\": 4800", "\"end\": 900"),
+                           without("\"end\"", "\"and\""),
+                           without("\"repeat\": 1920", "\"repeat\": 1"),
+                           without("\"length\": 7680", "\"length\": 0"),
+                           without("\"length\": 7680", "\"length\": 76800000000"),
+                           without("\"start\": 3840", "\"start\": -1"),
+                           without("\"start\": 3840", "\"start\": 1.5"),
+                           without("0 480 60 100", "0 480 60"),
+                           without("0 480 60 100", "0 480 60 100 1"),
+                           without("0 480 60 100", "0 480 128 100"),
+                           without("0 480 60 100", "0 480 60 0"),
+                           without("0 480 60 100", "-1 480 60 100"),
+                           without("0 480 60 100", "0 480 6O 100"),
+                           without("0 480 60 100", "0 480 60 99999999999999999999"),
+                           without("\"0 480 60 100\"", "480"),
+                           without("5 bend 16383", "5 bend 16384"),
+                           without("5 bend 16383", "5 band 1"),
+                           without("5 bend 16383", "5 128 1"),
+                           without("0 480 60 100", "0 480 60 18446744073709551716"),
+                           without("0 1 127", "0 1 128")}) {
     Write(text);
     if (text.isEmpty()) EXPECT_TRUE(saved.create().wasOk());
     auto opened = Full("Before");
@@ -183,7 +329,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
 
 // Reading what it knows and saving that would lose the rest.
 TEST_F(ProjectTest, RefusesOneFromANewerVersion) {
-  Write(R"({"version": 2, "tracks": "whatever these become"})");
+  Write(R"({"version": 3, "tracks": "whatever these become"})");
   Project opened;
   const auto result = Open(folder, opened);
   EXPECT_TRUE(result.getErrorMessage().contains("newer version")) << result.getErrorMessage();
@@ -212,6 +358,108 @@ TEST_F(ProjectTest, SavingLeavesNoAutosaveBehind) {
   ASSERT_TRUE(Save(Full("Saved"), folder).wasOk());
   EXPECT_FALSE(HasAutosave(folder));
   EXPECT_EQ(folder.getNumberOfChildFiles(juce::File::findFiles), 1);
+}
+
+std::vector<juce::File> SettingsIn(const juce::File& folder) {
+  std::vector<juce::File> files;
+  for (const auto& file :
+       folder.getChildFile("settings").findChildFiles(juce::File::findFiles, false))
+    files.push_back(file);
+  return files;
+}
+
+// A sampler's can be tens of megabytes, and an autosave follows every note drawn.
+TEST_F(ProjectTest, WritesSettingsOnlyOnce) {
+  auto song = Full();
+  ASSERT_TRUE(Autosave(song, folder).wasOk());
+  const auto files = SettingsIn(folder);
+  ASSERT_EQ(files.size(), 1u);
+  EXPECT_FALSE(
+      folder.getChildFile("autosave.json")
+          .loadFileAsString()
+          .contains(juce::Base64::toBase64(song.tracks[0].instrument->settings->getData(),
+                                           song.tracks[0].instrument->settings->getSize())));
+  const juce::Time then(2001, 1, 1, 1, 1);
+  ASSERT_TRUE(files[0].setLastModificationTime(then));
+  song.tracks[0].name = "Later";
+  ASSERT_TRUE(Autosave(song, folder).wasOk());
+  ASSERT_TRUE(Save(song, folder).wasOk());
+  Project opened;
+  ASSERT_TRUE(Open(folder, opened).wasOk());
+  ASSERT_TRUE(Autosave(opened, folder).wasOk());
+  EXPECT_EQ(SettingsIn(folder), files);
+  EXPECT_EQ(files[0].getLastModificationTime(), then);
+}
+
+TEST_F(ProjectTest, KeepsOnlyTheSettingsThatSomethingNeeds) {
+  auto song = Full();
+  ASSERT_TRUE(Save(song, folder).wasOk());
+  const auto turn = [&](const char* to) {
+    song.tracks[0].instrument->settings = juce::MemoryBlock(to, std::strlen(to));
+  };
+  turn("two");
+  ASSERT_TRUE(Autosave(song, folder).wasOk());
+  EXPECT_EQ(SettingsIn(folder).size(), 2u);
+  turn("three");
+  ASSERT_TRUE(Autosave(song, folder).wasOk());
+  EXPECT_EQ(SettingsIn(folder).size(), 2u);  // The saved one's and these.
+  const auto aside = SetAsideAutosave(folder);
+  turn("four");
+  ASSERT_TRUE(Save(song, folder).wasOk());
+  EXPECT_EQ(SettingsIn(folder).size(), 2u);  // These, and what was set aside.
+  ASSERT_TRUE(aside.moveFileTo(folder.getChildFile("autosave.json")));
+  Project opened;
+  ASSERT_TRUE(OpenAutosave(folder, opened).wasOk());
+  EXPECT_EQ(*opened.tracks[0].instrument->settings, juce::MemoryBlock("three", 5));
+  DropAutosave(folder);
+  EXPECT_EQ(SettingsIn(folder).size(), 1u);
+  ASSERT_TRUE(Open(folder, opened).wasOk());
+  EXPECT_EQ(opened, song);
+}
+
+TEST_F(ProjectTest, NeverDeletesAFileThatIsNotItsOwn) {
+  const auto mine = folder.getChildFile("settings/mine.bin");
+  ASSERT_TRUE(mine.create().wasOk());
+  ASSERT_TRUE(Save(Full(), folder).wasOk());
+  DropAutosave(folder);
+  EXPECT_TRUE(mine.existsAsFile());
+}
+
+// One that can't be read may need any of them.
+TEST_F(ProjectTest, DeletesNoSettingsBesideAProjectThatItCannotRead) {
+  ASSERT_TRUE(Autosave(Full(), folder).wasOk());
+  ASSERT_TRUE(folder.getChildFile("Kept.json").create().wasOk());
+  DropAutosave(folder);
+  EXPECT_EQ(SettingsIn(folder).size(), 1u);
+}
+
+TEST_F(ProjectTest, SaysWhichSettingsAreMissing) {
+  ASSERT_TRUE(Save(Full(), folder).wasOk());
+  const auto file = SettingsIn(folder).at(0);
+  ASSERT_TRUE(file.deleteFile());
+  auto opened = Full("Before");
+  EXPECT_EQ(Open(folder, opened).getErrorMessage(), "Can't read " + file.getFullPathName());
+  EXPECT_EQ(opened, Full("Before"));
+}
+
+// Or a project from somebody else could read any file here.
+TEST_F(ProjectTest, ReadsSettingsFromNowhereElse) {
+  ASSERT_TRUE(Save(Full(), folder).wasOk());
+  const auto name = SettingsIn(folder).at(0).getFileNameWithoutExtension();
+  ASSERT_TRUE(folder.getChildFile("other").replaceWithText("secret"));
+  Write(saved.loadFileAsString().replace(name, "../other"));
+  Project opened;
+  EXPECT_TRUE(Open(folder, opened).getErrorMessage().contains("damaged"));
+}
+
+TEST_F(ProjectTest, ACopyElsewhereHasItsSettingsToo) {
+  ASSERT_TRUE(Save(Full(), folder).wasOk());
+  Project opened, copied;
+  ASSERT_TRUE(Open(folder, opened).wasOk());
+  const auto copy = folder.getChildFile("copy");
+  ASSERT_TRUE(Save(opened, copy).wasOk());
+  ASSERT_TRUE(Open(copy, copied).wasOk());
+  EXPECT_EQ(copied, opened);
 }
 
 TEST_F(ProjectTest, AFullDiskLosesNothing) {

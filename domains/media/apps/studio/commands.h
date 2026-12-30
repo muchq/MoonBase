@@ -17,7 +17,7 @@ class Commands final : public juce::MenuBarModel, public juce::ApplicationComman
 
   juce::KeyListener& keys() { return *manager_.getKeyMappings(); }
 
-  juce::StringArray getMenuBarNames() override { return {"File", "Sound"}; }
+  juce::StringArray getMenuBarNames() override { return {"File", "Edit", "Sound"}; }
   juce::PopupMenu getMenuForIndex(int index, const juce::String&) override;
   void menuItemSelected(int, int) override {}
 

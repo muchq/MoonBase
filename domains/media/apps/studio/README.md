@@ -7,7 +7,8 @@ A synth, ready to play, in a song that is never lost. What it becomes is in
 bazel run //domains/media/apps/studio:MuchQ-Studio
 ```
 
-- **`session`**: the song, and the [engine](../../libs/engine) that plays it.
+- **`session`**: the song, undo, and the [engine](../../libs/engine) that plays it. `Edit` is the way
+  to change a song.
 - **`files`**: the File menu, and what it asks before it lets go of work.
 - **`desk`**: what the window shows.
 - **`main`**: the app, which starts itself again as the engine and as the scanner.

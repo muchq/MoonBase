@@ -54,5 +54,24 @@ TEST_F(CommandsTest, TheMenuHasThemAll) {
   EXPECT_EQ(items.joinIntoString(", "), "New, Open..., Save, Save as..., Quit");
 }
 
+TEST_F(CommandsTest, UndoSaysWhatItTakesBack) {
+  const auto items = [&] {
+    juce::StringArray texts;
+    const auto menu = commands.getMenuForIndex(1, "Edit");
+    for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
+      texts.add(each.getItem().text + (each.getItem().isEnabled ? "" : " (off)"));
+    return texts.joinIntoString(", ");
+  };
+  const auto name = [&] { return session.song().tracks[0].name; };
+  EXPECT_EQ(items(), "Undo (off), Redo (off)");
+  session.Edit("renaming", [](auto& song) { song.tracks[0].name = "Lead"; });
+  EXPECT_EQ(items(), "Undo renaming, Redo (off)");
+  Press('z');
+  EXPECT_EQ(name(), "Track 1");
+  EXPECT_EQ(items(), "Undo (off), Redo renaming");
+  Press('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+  EXPECT_EQ(name(), "Lead");
+}
+
 }  // namespace
 }  // namespace studio

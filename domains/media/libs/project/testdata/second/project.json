@@ -1,0 +1,72 @@
+{
+  "version": 2,
+  "tempo": [
+    {
+      "at": 0,
+      "bpm": 97.299999999999997
+    },
+    {
+      "at": 960,
+      "bpm": 142.857142857142861
+    }
+  ],
+  "meters": [
+    {
+      "at": 0,
+      "beats": 7,
+      "unit": 8
+    },
+    {
+      "at": 3360,
+      "beats": 4,
+      "unit": 4
+    }
+  ],
+  "loop": {
+    "start": 960,
+    "end": 4800
+  },
+  "tracks": [
+    {
+      "id": 7,
+      "name": "Lead",
+      "instrument": {
+        "format": "VST3",
+        "name": "Moono",
+        "manufacturer": "MuchQ",
+        "id": "fffffffb",
+        "settings": "dd770ed7c75f4918aaa9144f6a79e8ed"
+      },
+      "clips": [
+        {
+          "name": "Verse",
+          "start": 3840,
+          "length": 7680,
+          "repeat": 1920,
+          "notes": [
+            "0 480 60 100",
+            "480 0 127 1"
+          ],
+          "controls": [
+            "0 1 127",
+            "5 bend 16383",
+            "6 pressure 0"
+          ]
+        },
+        {
+          "name": "",
+          "start": 1073741823,
+          "length": 1,
+          "repeat": 0,
+          "notes": [],
+          "controls": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Bläser \"2\"\n",
+      "clips": []
+    }
+  ]
+}
