@@ -25,8 +25,6 @@ Game engines, services, and libraries.
 ## Libraries
 
 - [**Cards**](libs/cards): C++ library for card game logic and deck management.
-- [**Cards Java**](libs/cards_java): Java implementation of card game utilities.
-- [**Toyfish**](libs/toyfish): Toy chess engine in Go.
 - [**Chess.com Client**](libs/chess_com_client): API client for interacting with Chess.com.
 - [**Chess.com C++ Client**](libs/chess_com_cpp): Smithy-generated client for the Chess.com endpoints used by the C++ index worker.
 - [**ChessQL**](libs/chessql): Query language/engine for chess data.

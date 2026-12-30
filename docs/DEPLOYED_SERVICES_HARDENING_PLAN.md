@@ -41,15 +41,10 @@ Services in the consolidated deploy:
 
 ## Phase 1b: Rate Limiting and Abuse Protection Libraries
 
-### Go `resilience4g/rate_limit`
-- **Fix Memory Leak**: The current `RateLimiterMiddleware` stores limiters in an unbounded map.
-- Add `last_access` timestamps to tracked keys.
-- Implement a cleanup mechanism (e.g., a background goroutine or lazy eviction during `Wrap`) that removes keys older than a configurable TTL.
-- Handle empty/invalid keys (explicit 400 or safe fallback).
-- Keys on the socket peer and never reads `X-Forwarded-For`. A trusted-proxy
-  walk (opal-cpp ADR-0012, as aura and server_pal do it) waits for a Go
-  service that sits behind Caddy with a per-client limiter; none does.
-- Add `Retry-After` headers and configurable burst handling.
+### Go
+- No Go service has a per-client limiter. One would start from `resilience4g/rate_limit`
+  in [muchq/experimental](https://github.com/muchq/experimental), which keeps limiters in
+  an unbounded map and keys on the socket peer.
 
 ### C++ `domains/platform/libs/futility/rate_limiter`
 - Make key limits, cleanup interval, and TTL configurable via env or config file.

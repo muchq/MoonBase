@@ -22,7 +22,6 @@ directories:
   domains/graphics/apis
   domains/graphics/apps
   domains/graphics/libs
-  domains/leet/libs
   domains/platform/libs
 
 # Picks up every cc_* target under the directories above.
