@@ -299,6 +299,8 @@ TEST_F(PresetBarTest, ItSaysWhenASaveFails) {
               editor->getLocalArea(&bar, Find("preset typed").getBounds()).getCentreX(),
               look::kGrid);
   EXPECT_EQ(editor->getChildren().getLast(), &note);
+  EXPECT_GE(note.getHeight(), juce::StringArray::fromLines(Note()).size() *
+                                  juce::roundToInt(look::Type().getHeight()));
   const auto plate = Picture(Find("preset note"));
   EXPECT_GT(Pixels(plate, Theme().menu), plate.getWidth() * plate.getHeight() / 2);
   const int half = plate.getHeight() / 2;
