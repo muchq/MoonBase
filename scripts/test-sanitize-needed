@@ -460,6 +460,10 @@ check "branch.yml doesn't save it" saves_none branch.yml
 check "sanitize-cache.yml leaves saving to a step of its own" saves_none sanitize-cache.yml
 check "it saves under a new key each time, that setup-bazel restores by its start" sanitize_cache_has \
   'key: setup-bazel-1-linux-x64-disk-sanitize-${{ matrix.sanitizer }}-${{ github.run_id }}-${{ github.run_attempt }}'
+check "it saves only what a run added to" sanitize_cache_has "if: steps.test.outputs.added == 'true'"
+check "it saves the folder that setup-bazel restores" sanitize_cache_has 'echo "cache=$HOME/.cache/bazel-disk" >> "$GITHUB_OUTPUT"'
+check "and trims that one" sanitize_cache_has 'scripts/trim-disk-cache "$HOME/.cache/bazel-disk"'
+check "and saves that one" sanitize_cache_has 'path: ${{ steps.test.outputs.cache }}'
 check "it runs every test" sanitize_cache_has 'scripts/sanitize-targets - '
 check "sanitize-cache.yml runs on main alone" \
   test "$(triggers_of sanitize-cache.yml)" = 'on:push:branches:["main"]'
