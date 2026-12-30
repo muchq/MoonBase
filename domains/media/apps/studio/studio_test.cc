@@ -109,6 +109,19 @@ TEST_F(StudioTest, OpensReadyToPlayAndCloses) {
   EXPECT_FALSE(project::HasAutosave(kept.getChildFile("Untitled.mqstudio")));
 }
 
+TEST_F(StudioTest, AClickUnderTheTracksAddsAnother) {
+  Open();
+  EXPECT_TRUE(Until([&] {
+    screen.Click("Untitled - MuchQ Studio", 80, 277);
+    return screen.Shows("Untitled (not saved) - MuchQ Studio");
+  }));
+  project::Project song;
+  EXPECT_TRUE(Until([&] {
+    return project::OpenAutosave(kept.getChildFile("Untitled.mqstudio"), song).wasOk() &&
+           song.tracks.size() >= 2;
+  }));
+}
+
 // Whichever of these the player hits without reading.
 class WorkTest : public StudioTest, public ::testing::WithParamInterface<const char*> {};
 INSTANTIATE_TEST_SUITE_P(Keys, WorkTest, ::testing::Values("Return", "Escape"));

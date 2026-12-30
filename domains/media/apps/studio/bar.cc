@@ -67,6 +67,7 @@ Bar::Bar(Session& session, Transport& transport)
       meter_("meter", "Time signature", Showing(time_), [this] {
         Meters().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(meter_));
       }) {
+  setComponentID("bar");
   tempo_.setComponentID("tempo");
   tempo_.setTitle("Tempo");
   tempo_.setEditable(true);

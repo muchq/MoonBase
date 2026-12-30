@@ -12,8 +12,9 @@ using look::kGrid;
 constexpr double kWheel = 256;            // Pixels, for all of one turn.
 constexpr int kFewestPixels = 5 * kGrid;  // From one number on the ruler to the next.
 
-juce::Colour ColourOf(const look::Theme& theme, int track) {
-  return theme.caps[static_cast<size_t>(track - 1) % theme.caps.size()];
+// So that neighbours differ.
+juce::Colour ColourOf(const look::Theme& theme, size_t row) {
+  return theme.caps[row % theme.caps.size()];
 }
 
 double PixelsPerTick(double zoom) { return zoom / static_cast<double>(engine::kTicksPerBeat); }
@@ -45,7 +46,8 @@ class Arrangement::Canvas final : public juce::Component {
           g.fillRect(RowOf(i));
         }
       DrawGrid(g, theme, song, false);
-      for (size_t i = 0; i < song.tracks.size(); ++i) DrawClips(g, theme, song.tracks[i], RowOf(i));
+      for (size_t i = 0; i < song.tracks.size(); ++i)
+        DrawClips(g, theme, song.tracks[i], ColourOf(theme, i), RowOf(i));
     }
     {
       const juce::Graphics::ScopedSaveState saved(g);
@@ -56,7 +58,7 @@ class Arrangement::Canvas final : public juce::Component {
     const juce::Graphics::ScopedSaveState saved(g);
     g.reduceClipRegion(getLocalBounds().withTrimmedTop(kRuler).withWidth(kHeads));
     for (size_t i = 0; i < song.tracks.size(); ++i)
-      DrawHead(g, theme, song.tracks[i], RowOf(i).withX(0).withWidth(kHeads));
+      DrawHead(g, theme, song.tracks[i], ColourOf(theme, i), RowOf(i).withX(0).withWidth(kHeads));
     g.setColour(theme.muted);
     g.drawText("+ Add a track", RowOf(song.tracks.size()).withX(0).withWidth(kHeads).reduced(kGrid),
                juce::Justification::centredLeft, true);
@@ -104,11 +106,11 @@ class Arrangement::Canvas final : public juce::Component {
   }
 
   void DrawHead(juce::Graphics& g, const look::Theme& theme, const project::Track& track,
-                juce::Rectangle<int> area) {
+                juce::Colour colour, juce::Rectangle<int> area) {
     const bool chosen = track.id == view_.session_.track();
     g.setColour(chosen ? theme.card : theme.card.darker(0.5f));
     g.fillRect(area.withTrimmedBottom(1));
-    g.setColour(ColourOf(theme, track.id));
+    g.setColour(colour);
     g.fillRect(area.removeFromLeft(kGrid / 2).withTrimmedBottom(1));
     area = area.reduced(kGrid, 2);
     g.setColour(chosen ? theme.ink : theme.muted);
@@ -121,7 +123,7 @@ class Arrangement::Canvas final : public juce::Component {
   }
 
   void DrawClips(juce::Graphics& g, const look::Theme& theme, const project::Track& track,
-                 juce::Rectangle<int> row) {
+                 juce::Colour colour, juce::Rectangle<int> row) {
     for (const auto& there : track.places) {
       const bool chosen = view_.chosen_ == Chosen{track.id, there};
       const bool dragged =
@@ -132,7 +134,6 @@ class Arrangement::Canvas final : public juce::Component {
       const int end = view_.XOf(static_cast<double>(place.start + place.length));
       const auto area = row.withX(x).withRight(std::max(end, x + 2)).reduced(0, 2);
       if (!g.clipRegionIntersects(area)) continue;
-      const auto colour = ColourOf(theme, track.id);
       g.setColour(colour.withAlpha(0.55f));  // So that one under another shows.
       g.fillRoundedRectangle(area.toFloat(), 3.0f);
       const juce::Graphics::ScopedSaveState saved(g);

@@ -38,7 +38,7 @@ class DeskTest : public ::testing::Test {
  protected:
   DeskTest() {
     setenv("KEYBOARD", "/dev/null", 1);
-    session.on_change = [this] { desk.Refresh(); };
+    session.on_change = transport.on_change = [this] { desk.Refresh(); };
 
     juce::VST3PluginFormatHeadless format;
     for (const char* const each : {"FAULTY", "EXAMPLE"})
@@ -97,6 +97,30 @@ TEST_F(DeskTest, HasRoomForEverything) {
     for (const auto* const other : desk.getChildren())
       EXPECT_TRUE(other == each || !other->getBounds().intersects(each->getBounds()));
   }
+}
+
+TEST_F(DeskTest, RecordsWhatIsTypedOntoTheTimeline) {
+  Install();
+  auto* const bar = desk.findChildWithID("bar");
+  ASSERT_NE(bar, nullptr);
+  auto* const record = dynamic_cast<audio::Key*>(bar->findChildWithID("record"));
+  ASSERT_NE(record, nullptr);
+  transport.SetCountsIn(false);
+  record->onClick();
+  EXPECT_TRUE(record->getToggleState());
+  ASSERT_TRUE(Until([&] { return transport.position() > 0; }));
+  bool down = true;
+  desk.keys().is_down = [&](const juce::KeyPress& key) { return down && key.getKeyCode() == 'a'; };
+  desk.keys().keyStateChanged(true, nullptr);
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  down = false;
+  desk.keys().keyStateChanged(false, nullptr);
+  ASSERT_TRUE(Until([&] {
+    transport.Tick();
+    return !session.song().tracks[0].places.empty();
+  }));
+  record->onClick();
+  EXPECT_FALSE(record->getToggleState());
 }
 
 TEST_F(DeskTest, OffersEveryInstrument) {
