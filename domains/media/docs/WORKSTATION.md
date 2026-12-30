@@ -135,9 +135,9 @@ plug-in together. No test looks for locks, so that is for review.
 - **Only automate what a plug-in offers.** JUCE gives every synth 2,080 hidden parameters for MIDI
   controllers, and moving them all takes longer than three blocks last. `isAutomatable` leaves them out.
 - **Live and offline share one render function**, so they can't differ and one benchmark covers both.
-- **It takes a block of any length.** A loop splits one where it goes round. JUCE applies every
-  parameter change at the start of a block, so automation lands on its sample only if the engine
-  splits the block there. Each split costs the hosting time again.
+- **It takes a block of any length.** One is split where a loop goes round or the tempo changes.
+  JUCE applies every parameter change at the start of a block, so automation lands on its sample
+  only if the engine splits the block there. Each split costs the hosting time again.
 
 ## How each promise is tested
 

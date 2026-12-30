@@ -38,6 +38,4 @@ double TempoMap::TickAt(double seconds) const {
   return in.tick + (seconds - in.seconds) / in.SecondsPerTick();
 }
 
-double TempoMap::BpmAt(double tick) const { return Find(stretches_, tick, &Stretch::tick).bpm; }
-
 }  // namespace engine

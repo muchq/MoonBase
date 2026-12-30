@@ -88,6 +88,7 @@ class NotePlayer {
   void EndBy(std::int64_t last, std::int64_t now, juce::MidiBuffer& out);
 
   std::array<std::int64_t, 128> ends_;  // By key, in the clock's samples.
+  std::array<Tick, 128> began_{};       // The start of what sounds.
   int sounding_ = 0;
   std::int64_t soonest_ = 0;  // None ends before this.
 };

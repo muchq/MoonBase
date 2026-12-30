@@ -80,6 +80,15 @@ class Recorder final : public testing::Instrument {
   std::int64_t played_ = 0;
 };
 
+// Sounds at the level of the tempo that it is told, as one that keeps time with it would change.
+class Follower final : public testing::Instrument {
+  void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
+    const auto bpm = static_cast<float>(getPlayHead()->getPosition()->getBpm().orFallback(0));
+    for (int c = 0; c < 2; ++c)
+      juce::FloatVectorOperations::fill(audio.getWritePointer(c), bpm, audio.getNumSamples());
+  }
+};
+
 class SongTest : public ::testing::Test {
  protected:
   SongTest() {
@@ -226,6 +235,34 @@ TEST_F(SongTest, AnotherTempoKeepsThePlaceInTheSong) {
   EXPECT_EQ(one.heard,
             (std::vector<Heard>{
                 {0, 60, true}, {36000, 62, true}, {84000, 60, false}, {84000, 62, false}}));
+}
+
+TEST_F(SongTest, ANoteThatIsReplacedByOneThatWouldHaveBegunEnds) {
+  rack.SetNotes(1, {{0, 4 * kBeat, 60}});
+  rack.PlaySong(0);
+  Play(kBeatSamples);
+  rack.SetNotes(1, {{kBeat / 2, 4 * kBeat, 60}});
+  Play(5 * kBeatSamples);
+  EXPECT_EQ(one.heard, (std::vector<Heard>{{0, 60, true}, {kBeatSamples, 60, false}}));
+}
+
+TEST_F(SongTest, ANoteGoesOnThoughOneWithItsKeyIsPutAfterItsStart) {
+  rack.SetNotes(1, {{0, 4 * kBeat, 60}});
+  rack.PlaySong(0);
+  Play(kBeatSamples);
+  rack.SetNotes(1, {{0, 4 * kBeat, 60}, {kBeat / 2, kBeat / 4, 60}});
+  Play(4 * kBeatSamples);
+  EXPECT_EQ(one.heard, (std::vector<Heard>{{0, 60, true}, {4 * kBeatSamples, 60, false}}));
+}
+
+TEST_F(SongTest, TellsPluginsAnotherTempoOnItsSample) {
+  Follower follower;
+  rack.Add(2, follower);
+  rack.SetTimeline({.tempo = {{0, 120}, {1, 60}}});
+  rack.PlaySong(0);
+  const auto left = Play(kBlock);
+  for (size_t i = 0; i < left.size(); ++i) EXPECT_EQ(left[i], i < 25 ? 120 : 60) << i;
+  rack.Remove(2);
 }
 
 // Wherever the tempo changes, each note plays once.
@@ -466,7 +503,7 @@ TEST_F(SongTest, EndsNoNoteTwiceWhenTheOutputChanges) {
 
 // So an offline render has the samples that were heard.
 TEST_F(SongTest, SoundsTheSameInBlocksOfAnySize) {
-  const Timeline timeline{.tempo = {{0, 133}, {kBeat, 97.3}, {3 * kBeat, 171}},
+  const Timeline timeline{.tempo = {{0, 133}, {1, 150}, {kBeat, 97.3}, {3 * kBeat, 171}},
                           .loop = Loop{kBeat / 3, 5 * kBeat}};
   std::vector<Note> notes;
   for (int i = 0; i < 300; ++i)
@@ -478,8 +515,10 @@ TEST_F(SongTest, SoundsTheSameInBlocksOfAnySize) {
     Board other_board{};
     Rack other(other_board);
     Recorder recorder;
+    Follower follower;
     other.Prepare(kRate, std::min(block, 512));
     other.Add(1, recorder);
+    other.Add(2, follower);
     other.SetTimeline(timeline);
     other.SetNotes(1, notes);
     other.PlaySong(0);

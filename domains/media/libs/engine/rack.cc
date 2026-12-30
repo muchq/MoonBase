@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <iterator>
+#include <limits>
 #include <thread>
 #include <utility>
 
@@ -183,13 +185,15 @@ void Rack::Play(float* const* out, int channels, int samples, double now) {
   });
   last_ = now;
   for (int start = 0; start < samples;) {
-    int length = std::min(block_, samples - start);
     const auto left = LeftOfLoop(*plan);
     if (left == 0) {
       GoRound(*plan);
       continue;
     }
-    if (left) length = static_cast<int>(std::min<std::int64_t>(*left, length));
+    const auto [bpm, lasts] = TempoNow(*plan);
+    const int length = static_cast<int>(std::min(
+        {std::int64_t{block_}, std::int64_t{samples - start}, lasts, left.value_or(lasts)}));
+    place_.info.setBpm(bpm);
     PlayBlock(*plan, out, channels, start, length);
     if (plan->playing) clock_.Advance(*plan->tempo, length);
     if (left == length) GoRound(*plan);
@@ -227,6 +231,16 @@ std::optional<std::int64_t> Rack::LeftOfLoop(const Plan& plan) const {
   return std::max<std::int64_t>(0, clock_.SampleOf(plan.loop_end) - clock_.played());
 }
 
+std::pair<double, std::int64_t> Rack::TempoNow(const Plan& plan) const {
+  const auto& all = plan.tempo->stretches();
+  const auto next = std::partition_point(all.begin() + 1, all.end(), [&](const auto& stretch) {
+    return clock_.SampleOf(stretch.seconds) <= clock_.played();
+  });
+  return {std::prev(next)->bpm, plan.playing && next != all.end()
+                                    ? clock_.SampleOf(next->seconds) - clock_.played()
+                                    : std::numeric_limits<std::int64_t>::max()};
+}
+
 void Rack::GoRound(const Plan& plan) {
   clock_.Wrap(plan.loop_end, plan.loop_start, plan.loop->start);
   cut_ = true;
@@ -239,7 +253,6 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
                                             InBeats(static_cast<double>(plan.loop->start)),
                                             InBeats(static_cast<double>(plan.loop->end))})
                                       : juce::nullopt);
-  place_.info.setBpm(plan.tempo->BpmAt(clock_.tick()));
   place_.info.setPpqPosition(InBeats(clock_.tick()));
   place_.info.setTimeInSeconds(clock_.seconds());
   place_.info.setTimeInSamples(std::llround(clock_.seconds() * rate_));

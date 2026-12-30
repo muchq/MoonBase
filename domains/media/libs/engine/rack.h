@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "domains/media/libs/engine/board.h"
@@ -40,8 +41,8 @@ class Rack {
   // while a plug-in hangs.
 
   // What `number` plays of the song. There need be no such plug-in yet. One that sounds goes on if
-  // it is still among them and no other with its key has begun since. Any that would have begun
-  // already waits for the next time round.
+  // it is still among them, though it may end elsewhere. Any other that would have begun already
+  // waits for the next time round.
   void SetNotes(int number, std::vector<Note> notes);
   // A new tempo keeps the place in the song.
   void SetTimeline(const Timeline& timeline);
@@ -89,6 +90,9 @@ class Rack {
   void Follow(const Plan& plan);
   // How much of the loop is left to play, if the song is before its end.
   std::optional<std::int64_t> LeftOfLoop(const Plan& plan) const;
+  // Plug-ins hear of a tempo only as a block begins, so one never plays across a change.
+  // The tempo, and how many samples it lasts.
+  std::pair<double, std::int64_t> TempoNow(const Plan& plan) const;
   void GoRound(const Plan& plan);
   void PlayBlock(const Plan& plan, float* const* out, int channels, int start, int samples);
 

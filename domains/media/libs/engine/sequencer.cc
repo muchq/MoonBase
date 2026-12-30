@@ -1,6 +1,5 @@
 #include "domains/media/libs/engine/sequencer.h"
 
-#include <iterator>
 #include <limits>
 
 namespace engine {
@@ -69,6 +68,7 @@ void NotePlayer::Play(const Cues& cues, const Clock& clock, int samples, juce::M
     const std::array<juce::uint8, 3> on{0x90, cue->key, cue->velocity};
     out.addEvent(on.data(), static_cast<int>(on.size()), static_cast<int>(start - now));
     ends = std::max(clock.SampleOf(cue->end), start + 1);
+    began_[cue->key] = cue->at;
     soonest_ = sounding_++ == 0 ? ends : std::min(soonest_, ends);
   }
   EndBy(end - 1, now, out);
@@ -92,9 +92,9 @@ void NotePlayer::Follow(const Cues& cues, const Clock& clock, juce::MidiBuffer& 
   for (size_t key = 0; key < ends_.size(); ++key) {
     if (ends_[key] == kSilent) continue;
     const auto same = std::ranges::equal_range(cues.by_key, key, {}, &Cue::key);
-    const auto next =
-        std::ranges::partition_point(same, [&](const Cue& cue) { return clock.IsPast(cue); });
-    ends_[key] = next == same.begin() ? 0 : clock.SampleOf(std::prev(next)->end);
+    // Of several that start at once, the last is what sounds.
+    const auto it = std::ranges::equal_range(same, began_[key], {}, &Cue::at);
+    ends_[key] = it.empty() ? 0 : clock.SampleOf(it.back().end);
     if (ends_[key] <= clock.played()) End(key, 0, out);
   }
 }

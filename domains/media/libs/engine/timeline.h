@@ -45,6 +45,11 @@ struct Timeline {
 // Between ticks and seconds from the start of the song.
 class TempoMap {
  public:
+  // One tempo, from here until the next.
+  struct Stretch {
+    double tick, seconds, bpm;
+    double SecondsPerTick() const { return 60.0 / bpm / static_cast<double>(kTicksPerBeat); }
+  };
   static constexpr double kSlowest = 10, kFastest = 999;
 
   // In any order. The first also counts for what is before it, and without any it is 120.
@@ -52,13 +57,10 @@ class TempoMap {
 
   double SecondsAt(double tick) const;
   double TickAt(double seconds) const;
-  double BpmAt(double tick) const;
+  // In order. The first begins at 0.
+  const std::vector<Stretch>& stretches() const { return stretches_; }
 
  private:
-  struct Stretch {
-    double tick, seconds, bpm;
-    double SecondsPerTick() const { return 60.0 / bpm / static_cast<double>(kTicksPerBeat); }
-  };
   std::vector<Stretch> stretches_;
 };
 
