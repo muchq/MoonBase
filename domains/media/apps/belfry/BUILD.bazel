@@ -19,7 +19,7 @@ effect_plugin(
         "scene.h",
     ],
     plugin_code = "Blfy",
-    version = "1.0.0",
+    version = "1.0.1",
     deps = [
         "//domains/media/libs/audio/dsp:most",
         "//domains/media/libs/audio/dsp:reverb",

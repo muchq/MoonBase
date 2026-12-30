@@ -31,7 +31,7 @@ bazel build --remote_download_outputs=toplevel //domains/media/apps/magpie:Magpi
 ```
 
 [Moono's README](../moono/README.md) says how to install a bundle and what the presets and the dice
-do.
+do. Magpie's are in a folder of the same kind, named `Magpie`.
 
 ## Without a DAW
 
