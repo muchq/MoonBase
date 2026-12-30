@@ -3,8 +3,8 @@
 A Mac app that installs, updates and removes MuchQ plug-ins
 ([#2039](https://github.com/muchq/MoonBase/issues/2039)).
 
-[Download MuchQ Installer 1.0.2](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.0.2)
-(`MuchQ-Installer-1.0.2.zip` under **Assets**), for macOS 26 or later on Apple silicon. Unzip it, move
+[Download MuchQ Installer 1.0.3](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.0.3)
+(`MuchQ-Installer-1.0.3.zip` under **Assets**), for macOS 26 or later on Apple silicon. Unzip it, move
 MuchQ Installer to your Applications folder, and open it. To update the app itself, download it again.
 
 [RELEASE.md](../../libs/audio/docs/RELEASE.md) says how it is released.

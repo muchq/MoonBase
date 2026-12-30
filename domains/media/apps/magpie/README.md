@@ -5,7 +5,24 @@ filter, a drive, an echo and a reverb. Until you do, it plays something shiny of
 
 ![A looped recording, with the magpie walking along it](docs/looped.png)
 
-It isn't released yet. To build it:
+**On a Mac:** [download Magpie 1.0.0](https://github.com/muchq/MoonBase/releases/tag/magpie-v1.0.0)
+(the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
+Audio Unit for you alone, without a password. Restart your DAW to load it.
+
+To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
+`VST3/Magpie.vst3` and `Components/Magpie.component`, then restart your DAW. Your presets stay.
+
+**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs Magpie, or updates it, with
+[`muchq-plugins`](../installer_linux/README.md). Add `--beta` at the end for a beta. Rescan in your DAW to load it.
+
+```sh
+wget -nv -O - https://raw.githubusercontent.com/muchq/MoonBase/main/domains/media/apps/installer_linux/muchq-plugins | python3 -I - install magpie
+```
+
+It needs X11 or XWayland, FreeType, Fontconfig and Python, which desktops already have. To remove it,
+delete `~/.vst3/Magpie.vst3`. Your presets stay.
+
+To build it instead:
 
 ```sh
 bazel test //domains/media/apps/magpie/...
@@ -14,7 +31,17 @@ bazel build --remote_download_outputs=toplevel //domains/media/apps/magpie:Magpi
 ```
 
 [Moono's README](../moono/README.md) says how to install a bundle and what the presets and the dice
-do. Magpie is an app of its own too, `//domains/media/apps/magpie`.
+do.
+
+## Without a DAW
+
+Magpie is an app of its own too, on the same release, with the same presets.
+
+- **On a Mac:** unzip `Magpie-1.0.0-app.zip`, move Magpie to your Applications folder and open it.
+- **On Linux:** unpack `Magpie-1.0.0-app-linux-x86_64.tar.gz` and run `Magpie`. It needs ALSA as well,
+  which desktops already have.
+
+[Moono's README](../moono/README.md#without-a-daw) says how to play it.
 
 ## Recordings
 

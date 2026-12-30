@@ -83,6 +83,7 @@ synth_plugin(
         "scene.h",
     ],
     plugin_code = "Mgpi",
+    version = "1.0.0",
     deps = [
         ":synth",
         "//domains/media/libs/audio/dsp:delay",
