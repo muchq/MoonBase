@@ -62,7 +62,6 @@ flowchart TB
 ## The effects
 
 [`effects.h`](../effects.h) adds an echo and then a reverb to the notes, which go through as they
-are. Either costs nothing at 0, and hears nothing. Once the tail is over, from the last note or the last
-turn of an effect, both are emptied, so
-that silence is silence:
+are. Either costs nothing at 0, and hears nothing. Once the tail is over, from the last note or the
+last turn of an effect, both are emptied, so that silence is silence:
 [`SynthTest.EchoesOutliveTheNoteAndThenThereIsExactlyNothing`](../synth_test.cc).
