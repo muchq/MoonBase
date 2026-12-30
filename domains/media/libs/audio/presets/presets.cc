@@ -12,6 +12,9 @@ namespace {
 constexpr char kNameKey[] = "preset";
 constexpr char kFactoryKey[] = "preset_factory";
 constexpr char kChangedKey[] = "preset_changed";
+// And a preset too, what is attached.
+constexpr char kAttachedKey[] = "attached";
+constexpr char kAttachedDataKey[] = "attached_data";
 
 juce::String Safe(const juce::String& name) {
   // A leading dot would hide the file.
@@ -111,6 +114,7 @@ bool Presets::Open(const Preset& preset) {
   } else {
     const auto xml = juce::parseXML(FileOf(preset.name));
     if (xml == nullptr || !Replace(*xml)) return false;
+    TakeAttachment(*xml);
   }
   SetCurrent(preset, Values());
   before_.clear();
@@ -151,7 +155,7 @@ Presets::Saved Presets::SaveAs(const juce::String& name, bool replace) {
 
 Presets::Saved Presets::Write(const Preset& preset) {
   const juce::ScopedLock locked(lock_);
-  const auto xml = state_.copyState().createXml();
+  const auto xml = Whole();
   const auto values = Values();
   if (!folder_.createDirectory() || !xml->writeTo(FileOf(preset.name))) return Saved::kFailed;
   SetCurrent(preset, values);
@@ -218,9 +222,47 @@ void Presets::MoveTo(const std::vector<float>& values) {
   }
 }
 
+void Presets::Attach(Attachment attachment) {
+  {
+    const juce::ScopedLock locked(lock_);
+    if (attachment == attachment_) return;
+    attachment_ = std::move(attachment);
+    loaded_.clear();
+    attachment_changed_(attachment_);
+  }
+  TellHost();
+}
+
+Attachment Presets::attachment() const {
+  const juce::ScopedLock locked(lock_);
+  return attachment_;
+}
+
+void Presets::OnAttachment(std::function<void(const Attachment&)> changed) {
+  const juce::ScopedLock locked(lock_);
+  attachment_changed_ = std::move(changed);
+  attachment_changed_(attachment_);
+}
+
+std::unique_ptr<juce::XmlElement> Presets::Whole() const {
+  auto xml = state_.copyState().createXml();
+  if (attachment_ == Attachment{}) return xml;
+  xml->setAttribute(kAttachedKey, attachment_.name);
+  xml->setAttribute(kAttachedDataKey, attachment_.data);
+  return xml;
+}
+
+void Presets::TakeAttachment(const juce::XmlElement& sound) {
+  Attachment attachment{sound.getStringAttribute(kAttachedKey),
+                        sound.getStringAttribute(kAttachedDataKey)};
+  if (attachment == attachment_) return;
+  attachment_ = std::move(attachment);
+  attachment_changed_(attachment_);
+}
+
 std::unique_ptr<juce::XmlElement> Presets::Session() {
   const juce::ScopedLock locked(lock_);
-  auto xml = state_.copyState().createXml();
+  auto xml = Whole();
   const auto preset = current();
   xml->setAttribute(kNameKey, preset.name);
   xml->setAttribute(kFactoryKey, preset.factory ? 1 : 0);
@@ -231,6 +273,7 @@ std::unique_ptr<juce::XmlElement> Presets::Session() {
 bool Presets::Restore(const juce::XmlElement& session) {
   const juce::ScopedLock locked(lock_);
   if (!Replace(session)) return false;
+  TakeAttachment(session);
   Preset preset{session.getStringAttribute(kNameKey), session.getBoolAttribute(kFactoryKey)};
   // Only a name in the folder, since saving writes to it.
   if (FileOf(preset.name).getParentDirectory() != folder_) preset = {};
@@ -248,6 +291,9 @@ std::vector<float> Presets::Values() const {
 
 bool Presets::Replace(juce::XmlElement sound) {
   if (!sound.hasTagName(type_)) return false;
+  // Kept here alone, or a sound without one would still have the last.
+  sound.removeAttribute(kAttachedKey);
+  sound.removeAttribute(kAttachedDataKey);
   // One NaN would stick in a filter for good. Without a value, a parameter
   // loads its default.
   for (auto* parameter : sound.getChildIterator())
