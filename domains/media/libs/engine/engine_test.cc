@@ -671,6 +671,160 @@ TEST_F(EngineTest, SaysWhyOneCouldNotBeLoaded) {
   EXPECT_EQ(engine->tracks().at(1).settings, At(0.5f));
 }
 
+TEST_F(EngineTest, PlaysASongFromAnywhereAndSaysWhereItIs) {
+  // Before there is anything to play them.
+  engine->SetNotes(1, {{4 * kTicksPerBeat, 1000 * kTicksPerBeat, kNote}});
+  engine->SetTimeline({.tempo = {{0, 240}}});
+  engine->Set(1, plugin, {});
+  ASSERT_TRUE(Playing(1));
+  EXPECT_FALSE(engine->playing());
+  EXPECT_TRUE(Silent());
+
+  engine->PlaySong(3 * kTicksPerBeat);
+  EXPECT_TRUE(engine->playing());
+  EXPECT_EQ(engine->position(), 3 * kTicksPerBeat);
+  EXPECT_TRUE(Hears(0.25f));
+  EXPECT_TRUE(Until([&] { return engine->position() > 4 * kTicksPerBeat; }, 1));
+  EXPECT_LT(engine->position(), 100 * kTicksPerBeat);
+
+  engine->StopSong();
+  EXPECT_FALSE(engine->playing());
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  EXPECT_TRUE(Silent());
+  const double stopped = engine->position();
+  EXPECT_GE(stopped, 4 * kTicksPerBeat);
+  EXPECT_FALSE(Until([&] { return engine->position() != stopped; }, 1));
+}
+
+TEST_F(EngineTest, AnotherInstrumentPlaysTheSameNotesAndARemovedTrackNone) {
+  engine->Set(1, plugin, {});
+  engine->SetNotes(1, {{0, kTicksPerBeat / 4, kNote}});
+  engine->SetTimeline({.tempo = {}, .loop = Loop{0, 100 * kTicksPerBeat}});
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  engine->PlaySong(0);
+  EXPECT_TRUE(Hears(0.5f));
+  engine->Remove(1);
+  engine->Set(1, plugin, {});
+  ASSERT_TRUE(Playing(1));
+  engine->PlaySong(0);
+  EXPECT_TRUE(Silent());
+}
+
+// Notes all the way, so that it is heard wherever it plays.
+std::vector<Note> Quarters() {
+  std::vector<Note> notes;
+  for (int i = 0; i < 1000; ++i)
+    notes.push_back({i * kTicksPerBeat / 4, kTicksPerBeat / 4, static_cast<std::uint8_t>(kNote)});
+  return notes;
+}
+
+TEST_F(EngineTest, TheSongGoesOnFromWhereAPluginCrashedOnceTheRestAreThere) {
+  engine->SetTimeline({.tempo = {{0, 60}}, .loop = Loop{100 * kTicksPerBeat, 101 * kTicksPerBeat}});
+  engine->SetNotes(1, Quarters());
+  engine->Set(1, plugin, {});
+  engine->Set(2, plugin, {});
+  engine->Set(3, plugin, Saved(testing::kSlowLevel));
+  ASSERT_TRUE(Playing(1) && Playing(2) && Playing(3));
+  engine->PlaySong(100 * kTicksPerBeat);
+  ASSERT_TRUE(Hears(0.25f));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  const double crashed = engine->position();
+  EXPECT_GE(crashed, 100 * kTicksPerBeat);
+  EXPECT_TRUE(engine->playing());
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Silent());
+  EXPECT_EQ(StateOf(3), State::kLoading);
+  EXPECT_EQ(engine->position(), crashed);
+  ASSERT_TRUE(Playing(3));
+  EXPECT_TRUE(Hears(0.25f));
+  // Longer than the loop, at the tempo that it had.
+  const double before = engine->position();
+  EXPECT_FALSE(Until([&] { return engine->position() >= 101 * kTicksPerBeat; }, 2));
+  EXPECT_GE(engine->position(), 100 * kTicksPerBeat);
+  EXPECT_NE(engine->position(), before);
+}
+
+TEST_F(EngineTest, StoppingAfterACrashKeepsThePlace) {
+  engine->SetNotes(1, Quarters());
+  engine->Set(1, plugin, {});
+  engine->Set(2, plugin, {});
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  engine->PlaySong(100 * kTicksPerBeat);
+  ASSERT_TRUE(Hears(0.25f));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  const double crashed = engine->position();
+  engine->StopSong();
+  ASSERT_TRUE(Playing(1));
+  engine->StopSong();  // Again, now that it could play.
+  EXPECT_TRUE(Silent());
+  EXPECT_FALSE(engine->playing());
+  EXPECT_EQ(engine->position(), crashed);
+}
+
+TEST_F(EngineTest, ARemovedTrackFallsSilentWhileAnotherLoads) {
+  engine->SetNotes(1, Quarters());
+  engine->Set(1, plugin, {});
+  ASSERT_TRUE(Playing(1));
+  engine->PlaySong(0);
+  ASSERT_TRUE(Hears(0.25f));
+  engine->Set(2, plugin, Saved(testing::kSlowLevel));
+  engine->Remove(1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  EXPECT_TRUE(Silent());
+  EXPECT_EQ(StateOf(2), State::kLoading);
+}
+
+TEST_F(EngineTest, TheSongHasStoppedIfItCannotStartAgain) {
+  const auto program = juce::File(::testing::TempDir()).getChildFile("engine that goes");
+  program.deleteFile();
+  ASSERT_EQ(symlink(Runfile("SILENT_ENGINE").getFullPathName().toRawUTF8(),
+                    program.getFullPathName().toRawUTF8()),
+            0);
+  engine = Make(juce::RelativeTime::seconds(30), program);
+  engine->Set(1, plugin, {});
+  ASSERT_TRUE(Playing(1));
+  engine->PlaySong(0);
+  ASSERT_TRUE(program.deleteFile());
+  Press(1, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(1) == State::kCrashed; }));
+  ASSERT_TRUE(Until([&] { return engine->stopped(); }));
+  EXPECT_FALSE(engine->playing());
+}
+
+TEST_F(EngineTest, StopsAtOnceWhileAPluginIsSlowToLoad) {
+  engine->Set(1, plugin, {});
+  engine->SetNotes(1, {{0, 1000 * kTicksPerBeat, kNote}});
+  ASSERT_TRUE(Playing(1));
+  engine->PlaySong(0);
+  ASSERT_TRUE(Hears(0.25f));
+  engine->Set(2, plugin, Saved(testing::kSlowLevel));
+  engine->StopSong();
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  EXPECT_TRUE(Silent());
+  EXPECT_EQ(StateOf(2), State::kLoading);
+}
+
+TEST_F(EngineTest, ASongThatStoppedStaysStoppedAfterACrash) {
+  engine->Set(1, plugin, {});
+  engine->SetNotes(1, Quarters());
+  engine->Set(2, plugin, {});
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  engine->PlaySong(0);
+  ASSERT_TRUE(Hears(0.25f) && Until([&] { return engine->position() > 0; }));
+  engine->StopSong();
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  ASSERT_TRUE(Playing(1));
+  const double stopped = engine->position();
+  EXPECT_TRUE(Silent());
+  EXPECT_FALSE(engine->playing());
+  EXPECT_EQ(engine->position(), stopped);
+  EXPECT_GT(stopped, 0);
+}
+
 TEST_F(EngineTest, BlamesNobodyWhenItCannotKnow) {
   for (const auto fault : {testing::kAbortsOnAThreadOfItsOwn, testing::kIsKilled}) {
     engine = Make();

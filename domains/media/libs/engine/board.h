@@ -19,8 +19,12 @@ struct Board {
   static constexpr int kNobody = -1;
   std::atomic<int> crashed;  // The plug-in, or kNobody if it was none that we ran.
   std::atomic<float> peak;   // The loudest since the app last took it.
+  // Where the song is, in ticks, since it was last told to play or stop. `told` counts those.
+  std::atomic<double> position;
+  std::atomic<int> told;
 };
-static_assert(std::atomic<int>::is_always_lock_free && std::atomic<float>::is_always_lock_free);
+static_assert(std::atomic<int>::is_always_lock_free && std::atomic<float>::is_always_lock_free &&
+              std::atomic<double>::is_always_lock_free);
 
 // Around every call to a plug-in.
 class Running {
@@ -52,6 +56,8 @@ class Suspect {
   struct Known;
 
  private:
+  static Known& Take(int plugin, const std::string& path);
+
   Known& known_;
 };
 

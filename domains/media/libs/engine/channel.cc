@@ -27,6 +27,9 @@ bool Later() { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
 Channel::Channel(int socket) : socket_(socket) {
   // For all of its calls, as macOS sends and waits in spite of MSG_DONTWAIT.
   fcntl(socket_, F_SETFL, fcntl(socket_, F_GETFL) | O_NONBLOCK);
+  const int room = 1 << 20;  // The system may allow less.
+  setsockopt(socket_, SOL_SOCKET, SO_SNDBUF, &room, sizeof room);
+  setsockopt(socket_, SOL_SOCKET, SO_RCVBUF, &room, sizeof room);
 #ifdef SO_NOSIGPIPE
   const int on = 1;
   setsockopt(socket_, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);

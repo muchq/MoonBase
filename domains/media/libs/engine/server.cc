@@ -140,7 +140,15 @@ class Server final : private juce::Timer {
               juce::MidiMessage(message.rest.getData(), static_cast<int>(message.rest.getSize()),
                                 juce::Time::getMillisecondCounterHiRes() * 0.001));
         } else if (message.kind == Kind::kListen) {
-          Listen(message.plugin);  // Here, as the message thread may be busy with loading.
+          Listen(message.plugin);  // These here, as the message thread may be busy with loading.
+        } else if (message.kind == Kind::kNotes) {
+          rack_.SetNotes(message.plugin, ReadNotes(message.rest));
+        } else if (message.kind == Kind::kTimeline) {
+          rack_.SetTimeline(ReadTimeline(message.rest));
+        } else if (message.kind == Kind::kPlaySong) {
+          rack_.PlaySong(ReadTicks(message.rest));
+        } else if (message.kind == Kind::kStopSong) {
+          rack_.StopSong();
         } else {
           juce::MessageManager::callAsync(
               [this, message] { tasks_.Run([this, message] { Do(message); }); });
@@ -199,9 +207,9 @@ class Server final : private juce::Timer {
   }
 
   void Remove(int number) {
+    rack_.Remove(number);  // Which has its notes even if it never loaded.
     const auto loaded = loaded_.find(number);
     if (loaded == loaded_.end()) return;
-    rack_.Remove(number);
     // The app has let go of it already, so if it fails now nobody is to blame.
     const Running running(board_.message, number);
     loaded_.erase(loaded);

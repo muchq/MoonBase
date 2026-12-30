@@ -44,8 +44,11 @@ void Engine::Launch() {
   played_ = 0;
   audio_ = message_ = {};
   interrupted_ = false;
+  told_ = 0;
+  resuming_ = playing_;
   process_ = Process::Start(program_);
   SendChoice();
+  SendTimeline();
   for (const auto& [track, state] : tracks_)
     if (!Off(state.state)) Load(track);
 }
@@ -74,24 +77,31 @@ void Engine::Load(int track) {
   // First, so that once it plays it has the keyboards.
   if (track == listening_) SendListening();
   process_->channel().Send(Pack({Kind::kLoad, number, out.getMemoryBlock()}));
+  SendNotes(track);
 }
 
 void Engine::Unload(int track) {
   const auto number = numbers_.find(track);
   if (number == numbers_.end()) return;
-  if (process_ != nullptr) process_->channel().Send(Pack({Kind::kRemove, number->second}));
+  if (process_ != nullptr) {
+    // Silent at once, as removing it waits for any that is loading.
+    process_->channel().Send(Pack({Kind::kNotes, number->second, Write(std::vector<Note>())}));
+    process_->channel().Send(Pack({Kind::kRemove, number->second}));
+  }
   numbers_.erase(number);
 }
 
 void Engine::Remove(int track) {
   Unload(track);
   tracks_.erase(track);
+  notes_.erase(track);
   heard_.erase(track);
 }
 
 void Engine::TurnOn(int track) {
-  if (const auto state = tracks_.at(track).state; Off(state) || state == State::kFailed)
-    Load(track);
+  if (const auto state = tracks_.at(track).state; !Off(state) && state != State::kFailed) return;
+  Unload(track);
+  Load(track);
 }
 
 void Engine::Play(int track, const juce::MidiMessage& message) {
@@ -101,6 +111,44 @@ void Engine::Play(int track, const juce::MidiMessage& message) {
       Pack({Kind::kPlay,
             number->second,
             {message.getRawData(), static_cast<size_t>(message.getRawDataSize())}}));
+}
+
+void Engine::SetNotes(int track, std::vector<Note> notes) {
+  notes_[track] = std::move(notes);
+  SendNotes(track);
+}
+
+void Engine::SendNotes(int track) {
+  const auto number = numbers_.find(track);
+  const auto notes = notes_.find(track);
+  if (process_ == nullptr || number == numbers_.end() || notes == notes_.end()) return;
+  process_->channel().Send(Pack({Kind::kNotes, number->second, Write(notes->second)}));
+}
+
+void Engine::SetTimeline(const Timeline& timeline) {
+  timeline_ = timeline;
+  SendTimeline();
+}
+
+void Engine::SendTimeline() {
+  if (process_ != nullptr) process_->channel().Send(Pack({Kind::kTimeline, 0, Write(timeline_)}));
+}
+
+void Engine::PlaySong(double from) {
+  playing_ = true;
+  position_ = from;
+  if (process_ == nullptr || resuming_) return;
+  process_->channel().Send(Pack({Kind::kPlaySong, 0, Write(from)}));
+  ++told_;
+}
+
+void Engine::StopSong() {
+  // One that has yet to go on after a crash isn't playing in this process, which doesn't know the
+  // place.
+  const bool plays = std::exchange(playing_, false) && !std::exchange(resuming_, false);
+  if (process_ == nullptr || !plays) return;
+  process_->channel().Send(Pack({Kind::kStopSong, 0}));
+  ++told_;
 }
 
 void Engine::Show(int track) {
@@ -149,9 +197,13 @@ void Engine::Tick() {
     if (!fetching_.empty()) Fetched();
     return;
   }
-  if (std::ranges::none_of(tracks_,
-                           [](const auto& track) { return track.second.state == State::kLoading; }))
+  if (std::ranges::none_of(
+          tracks_, [](const auto& track) { return track.second.state == State::kLoading; })) {
     ++played_;
+    if (std::exchange(resuming_, false)) PlaySong(position_);
+  }
+  // Until it has done as it was told, it says where it was before.
+  if (process_->board().told == told_ && told_ > 0) position_ = process_->board().position;
   const auto death = FindDeath();
   // After that, so as to hear its last words, which may be a plug-in's latest settings.
   for (const auto& message : process_->channel().Receive(0)) Hear(message);
@@ -168,6 +220,7 @@ void Engine::Tick() {
       unexplained_ = played_ > kSoon ? 1 : unexplained_ + 1;
     }
     if (unexplained_ < kMostUnexplained) Launch();
+    if (stopped()) playing_ = false;
   }
   for (const int track : std::exchange(heard_, {})) on_settings(track);
   if (std::exchange(changed_, false)) on_change();

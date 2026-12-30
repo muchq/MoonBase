@@ -44,6 +44,25 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "board_memory_test",
+    size = "small",
+    srcs = ["board_memory_test.cc"],
+    # Counts allocations: see plugin.bzl.
+    linkopts = [
+        "-Wl,--wrap=malloc",
+        "-Wl,--wrap=calloc",
+        "-Wl,--wrap=realloc",
+    ],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":board",
+        "//domains/media/libs/audio/testing:allocations",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "channel",
     srcs = ["channel.cc"],
@@ -83,6 +102,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":devices",
+        ":timeline",
         "@googletest//:gtest_main",
         "@rules_juce//juce:processors",
     ],
@@ -144,6 +164,7 @@ cc_library(
         ":board",
         ":channel",
         ":devices",
+        ":timeline",
         "@rules_juce//juce:processors",
     ],
 )
@@ -190,6 +211,8 @@ cc_library(
     deps = [
         ":board",
         ":loader",
+        ":sequencer",
+        ":timeline",
         "@rules_juce//juce:processors",
     ],
 )
@@ -209,6 +232,59 @@ cc_test(
     deps = [
         ":rack",
         "//domains/media/libs/audio/testing:allocations",
+        "//domains/media/libs/engine/testing:instrument",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "sequencer",
+    srcs = ["sequencer.cc"],
+    hdrs = ["sequencer.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = [
+        ":timeline",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "song_test",
+    size = "small",
+    srcs = ["song_test.cc"],
+    # Counts allocations: see plugin.bzl.
+    linkopts = [
+        "-Wl,--wrap=malloc",
+        "-Wl,--wrap=calloc",
+        "-Wl,--wrap=realloc",
+    ],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":rack",
+        ":sequencer",
+        "//domains/media/libs/audio/testing:allocations",
+        "//domains/media/libs/engine/testing:instrument",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "timeline",
+    srcs = ["timeline.cc"],
+    hdrs = ["timeline.h"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+)
+
+cc_test(
+    name = "timeline_test",
+    size = "small",
+    srcs = ["timeline_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":timeline",
         "@googletest//:gtest_main",
     ],
 )
@@ -260,6 +336,7 @@ cc_library(
         ":one_at_a_time",
         ":rack",
         ":rack_player",
+        ":timeline",
         "@rules_juce//juce:app",
         "@rules_juce//juce:processors",
     ],

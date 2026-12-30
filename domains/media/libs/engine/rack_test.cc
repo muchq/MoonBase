@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "domains/media/libs/audio/testing/allocations.h"
+#include "domains/media/libs/engine/testing/instrument.h"
 
 namespace engine {
 namespace {
@@ -17,12 +18,9 @@ namespace {
 constexpr int kBlock = 64;
 
 // Holds a level for as long as it has a note.
-class Tone : public juce::AudioProcessor {
+class Tone : public testing::Instrument {
  public:
-  explicit Tone(float level, int channels = 2)
-      : AudioProcessor(BusesProperties().withOutput(
-            "Out", juce::AudioChannelSet::canonicalChannelSet(channels))),
-        level_(level) {}
+  explicit Tone(float level, int channels = 2) : Instrument(channels), level_(level) {}
 
   std::function<void()> on_block = [] {};
   std::vector<int> blocks;
@@ -49,20 +47,6 @@ class Tone : public juce::AudioProcessor {
     rate = to;
     block = most;
   }
-  const juce::String getName() const override { return "Tone"; }
-  void releaseResources() override {}
-  bool acceptsMidi() const override { return true; }
-  bool producesMidi() const override { return false; }
-  double getTailLengthSeconds() const override { return 0.0; }
-  int getNumPrograms() override { return 1; }
-  int getCurrentProgram() override { return 0; }
-  void setCurrentProgram(int) override {}
-  const juce::String getProgramName(int) override { return {}; }
-  void changeProgramName(int, const juce::String&) override {}
-  bool hasEditor() const override { return false; }
-  juce::AudioProcessorEditor* createEditor() override { return nullptr; }
-  void getStateInformation(juce::MemoryBlock&) override {}
-  void setStateInformation(const void*, int) override {}
 
  private:
   const float level_;

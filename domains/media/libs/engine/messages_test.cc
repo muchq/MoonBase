@@ -24,5 +24,14 @@ TEST(MessagesTest, DevicesArriveAsTheyAre) {
   EXPECT_EQ(ReadDevices(Write(Devices{})), Devices{});
 }
 
+TEST(MessagesTest, ASongArrivesAsItIs) {
+  const std::vector<Note> notes{{0, 960, 60, 1}, {Tick{1} << 40, -1, 127, 127}};
+  EXPECT_EQ(ReadNotes(Write(notes)), notes);
+  EXPECT_EQ(ReadNotes(Write(std::vector<Note>())), std::vector<Note>());
+  for (const auto& timeline : {Timeline{}, Timeline{.tempo = {{0, 97.3}, {960, 120}}},
+                               Timeline{.tempo = {}, .loop = Loop{960, 1920}}})
+    EXPECT_EQ(ReadTimeline(Write(timeline)), timeline);
+}
+
 }  // namespace
 }  // namespace engine
