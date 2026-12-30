@@ -9,6 +9,10 @@ load(":macos.bzl", "macos_bundles")
 _UI = "//domains/media/libs/audio/ui:"
 _TESTING = "//domains/media/libs/audio/testing:"
 
+# When only shared code changes, a few plug-ins run these under the sanitizers for
+# all of them: see drop_repeated_checks in scripts/sanitize-needed-lib.sh.
+_REPEATED = ["every-plugin"]
+
 def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], version = None):
     """Declares a plug-in, its bundles, and the checks it runs.
 
@@ -100,6 +104,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         # Away from any presets of the person running it.
         env = {"HOME": "/nonexistent"},
         linkstatic = True,
+        tags = _REPEATED,
         deps = [
             ":%s_processor" % name,
             _TESTING + "plugin",
@@ -118,6 +123,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
             linkstatic = True,
             # Hundreds of sounds, each played through.
             shard_count = 6,
+            tags = _REPEATED,
             deps = [
                 ":%s_processor" % name,
                 _TESTING + "plugin",
@@ -137,6 +143,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
             "-Wl,--wrap=realloc",
         ],
         linkstatic = True,
+        tags = _REPEATED,
         target_compatible_with = ["@platforms//os:linux"],
         deps = [
             _TESTING + "play_head",
@@ -189,6 +196,7 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
                 "HOME": "/nonexistent",
             },
             linkstatic = True,
+            tags = _REPEATED,
             deps = [
                 ":%s_processor" % name,
                 _TESTING + "plugin",

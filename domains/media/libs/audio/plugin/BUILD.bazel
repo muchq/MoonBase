@@ -23,7 +23,9 @@ cc_library(
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
     deps = [
-        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/dsp:copies",
+        "//domains/media/libs/audio/dsp:filter",
+        "//domains/media/libs/audio/dsp:song",
         "//domains/media/libs/audio/presets",
         "@rules_juce//juce:processors",
     ],

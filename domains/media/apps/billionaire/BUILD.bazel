@@ -15,7 +15,17 @@ cc_library(
     # Plug-ins share a host, and one must never use another's copy of this.
     copts = ["-fvisibility=hidden"],
     deps = [
-        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/dsp:distortion",
+        "//domains/media/libs/audio/dsp:envelope",
+        "//domains/media/libs/audio/dsp:filter",
+        "//domains/media/libs/audio/dsp:ladder",
+        "//domains/media/libs/audio/dsp:lfo",
+        "//domains/media/libs/audio/dsp:notches",
+        "//domains/media/libs/audio/dsp:note_stack",
+        "//domains/media/libs/audio/dsp:smoothing",
+        "//domains/media/libs/audio/dsp:song",
+        "//domains/media/libs/audio/dsp:stereo",
+        "//domains/media/libs/audio/dsp:voices",
         "//domains/media/libs/audio/routing",
     ],
 )
@@ -60,6 +70,9 @@ synth_plugin(
     version = "1.1.0",
     deps = [
         ":synth",
+        "//domains/media/libs/audio/dsp:lfo",
+        "//domains/media/libs/audio/dsp:notches",
+        "//domains/media/libs/audio/dsp:song",
         "//domains/media/libs/audio/plugin",
         "//domains/media/libs/audio/presets",
         "//domains/media/libs/audio/ui",
@@ -78,6 +91,8 @@ cc_test(
     shard_count = 4,
     deps = [
         ":Billionaire_processor",
+        "//domains/media/libs/audio/dsp:filter",
+        "//domains/media/libs/audio/dsp:song",
         "//domains/media/libs/audio/testing:plugin",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
