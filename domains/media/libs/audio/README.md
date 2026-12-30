@@ -3,7 +3,8 @@
 What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.md),
 [Billionaire](../../apps/billionaire/README.md), [Moonquake](../../apps/moonquake/README.md),
 [Trucks](../../apps/trucks/README.md), [Magpie](../../apps/magpie/README.md),
-[Quokka](../../apps/quokka/README.md), [Squish](../../apps/squish/README.md), [Panini](../../apps/panini/README.md),
+[Quokka](../../apps/quokka/README.md), [Squish](../../apps/squish/README.md),
+[Panini](../../apps/panini/README.md),
 [Hopscotch](../../apps/hopscotch/README.md), [Toasty](../../apps/toasty/README.md) and
 [Belfry](../../apps/belfry/README.md) share.
 [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.

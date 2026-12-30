@@ -29,7 +29,7 @@ class SceneTest : public audio::testing::EditorTest {
 
   // As many frames of the picture, of a steady level.
   void Play(int frames, float level, bool bypassed = false) {
-    juce::AudioBuffer<float> audio(2, kRate / 30);
+    juce::AudioBuffer<float> audio(2, 32);  // Only its peak is drawn.
     juce::MidiBuffer midi;
     for (int f = 0; f < frames; ++f) {
       for (int c = 0; c < 2; ++c)
@@ -250,8 +250,8 @@ TEST_F(SceneTest, ABellSwingsInsideTheWindowAndNeverJumps) {
     Set("size", size);
     const auto rest = scene.Bell();
     float widest = 0.0f;
-    for (int early = 0; early < 38; early += 5) {
-      Play(60 * 3 + early, 0.0f);
+    for (int rest_for = 0; rest_for < 40; rest_for += 5) {  // Struck again anywhere in a swing.
+      Play(rest_for, 0.0f);
       float last = scene.Swing();
       for (int i = 0; i < 40; ++i) {
         Play(1, i < 30 ? 1.0f : 0.0f);
