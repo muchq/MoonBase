@@ -19,7 +19,8 @@ final class LibraryGridUITests: XCTestCase {
         // Typing without tapping the field fails unless Search focused it.
         let field = app.searchFields["Search podcasts or add RSS URL"]
         field.typeText("sky")
-        XCTAssertEqual(field.value as? String, "sky")
+        // The last letter can land after typeText returns.
+        wait(for: [expectation(for: NSPredicate(format: "value == 'sky'"), evaluatedWith: field)], timeout: 10)
     }
 
     /// One launch, in order: the grid itself, a folder's covers and menu, then filing by menu,
