@@ -21,7 +21,9 @@ effect_plugin(
     plugin_code = "Hops",
     version = "1.0.0",
     deps = [
-        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/dsp:delay",
+        "//domains/media/libs/audio/dsp:most",
+        "//domains/media/libs/audio/dsp:song",
         "//domains/media/libs/audio/plugin",
         "//domains/media/libs/audio/presets",
         "//domains/media/libs/audio/ui",
@@ -50,6 +52,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":Hopscotch_processor",
+        "//domains/media/libs/audio/dsp:delay",
         "//domains/media/libs/audio/testing:plugin",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",

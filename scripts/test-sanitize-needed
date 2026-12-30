@@ -1,9 +1,10 @@
 #!/bin/bash
 # Pins which path changes force the sanitize matrix on, which of those widen
 # it to every sanitizable test instead of trusting bazel-diff, and how the
-# impacted set narrows the targets. No real workspace and no real bazel: a
-# throwaway repo with a base commit and a HEAD that touches one file, driven
-# through scripts/sanitize-needed and the functions in sanitize-needed-lib.sh.
+# impacted set narrows the targets, down to the checks every plug-in repeats.
+# No real workspace and no real bazel: a throwaway repo with a base commit and a
+# HEAD that touches one file, driven through scripts/sanitize-needed and the
+# functions in sanitize-needed-lib.sh.
 set -uo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -242,6 +243,154 @@ check "an empty universe fails rather than passing vacuously" \
   fails_saying "universe is empty" select_sanitize_targets "$UNIVERSE" "$IMPACTED" "$SELECTED"
 check "an empty universe fails in full mode too" \
   fails_saying "universe is empty" select_sanitize_targets "$UNIVERSE" - "$SELECTED"
+
+echo "checks every plug-in repeats"
+
+APPS=//domains/media/apps
+EXAMPLE=//domains/media/libs/audio/example:Example
+REPEATED=$WORK/repeated.txt
+CHANGED=$WORK/changed.txt
+printf '%s\n' "$EXAMPLE"_{checks,randomize}_test $APPS/polymoon:Polymoon_{checks,randomize}_test \
+  $APPS/squish:Squish_checks_test $APPS/trucks:Trucks_{checks,randomize}_test \
+  $APPS/panini:Panini_checks_test > "$REPEATED"
+
+SHARED=domains/media/libs/audio/ui/controls.cc
+EQUALIZER=domains/media/libs/audio/dsp/equalizer.cc
+label_of() { echo "//$(dirname "$1"):$(basename "$1")"; }
+
+# Answers the one form of query that drop_repeated_checks writes, for a build
+# where every check uses $SHARED and only Panini's use the equalizer too:
+#   rdeps(set(CHECKS), set(TARGETS) except deps(set(STAND_INS))) intersect ...
+query_uses() { # query_uses <query-file>
+  local query checks targets stand_ins check target
+  query=$(cat "$1")
+  [[ "$query" =~ ^rdeps\(set\(([^\)]*)\),\ set\(([^\)]*)\)\ except\ deps\(set\(([^\)]*)\)\)\)\ intersect ]] || return 1
+  checks=${BASH_REMATCH[1]} targets=${BASH_REMATCH[2]} stand_ins=${BASH_REMATCH[3]}
+  uses() { # uses <target> <check...>
+    case $1 in
+      "$(label_of $SHARED)") [ $# -gt 1 ] ;;
+      "$(label_of $EQUALIZER)") [[ "$*" == *Panini_* ]] ;;
+      *) return 1 ;;
+    esac
+  }
+  for check in $checks; do
+    for target in $targets; do
+      if uses "$target" "$check" && ! uses "$target" $stand_ins; then echo "$check"; break; fi
+    done
+  done
+}
+
+# kept <changed-files> <label...>: what is left of the labels when those change.
+kept() {
+  local file
+  printf '%s\n' $1 > "$CHANGED"
+  printf '%s\n' "${@:2}" | sed '/^$/d' > "$SELECTED"
+  { cat "$SELECTED"; for file in $1; do label_of "$file"; done; } > "$IMPACTED"
+  (
+    bazel() { query_uses "${2#--query_file=}"; }
+    drop_repeated_checks "$SELECTED" "$REPEATED" "$CHANGED" "$IMPACTED"
+  ) && cat "$SELECTED"
+}
+
+check "a shared change leaves the repeated checks to the stand-ins" \
+  test "$(kept $SHARED $(cat "$REPEATED"))" = "$(printf '%s\n' "$EXAMPLE"_{checks,randomize}_test \
+    $APPS/polymoon:Polymoon_{checks,randomize}_test $APPS/squish:Squish_checks_test)"
+
+check "a plug-in's own tests always stay" \
+  test "$(kept $SHARED "${EXAMPLE}_checks_test" $APPS/trucks:own_checks_test)" \
+  = "$(printf '%s\n' "${EXAMPLE}_checks_test" $APPS/trucks:own_checks_test)"
+
+TRUCKS=$(printf '%s\n' "${EXAMPLE}_checks_test" $APPS/trucks:Trucks_checks_test)
+for own in parameters.cc BUILD.bazel docs/poster.json; do
+  check "a plug-in whose own $own changed keeps its checks" \
+    test "$(kept domains/media/apps/trucks/$own $TRUCKS)" = "$TRUCKS"
+done
+check "a package that only starts with the plug-in's name is not its own" \
+  test "$(kept domains/media/apps/trucks_two/a.cc $TRUCKS)" = "${EXAMPLE}_checks_test"
+
+PANINI=$(printf '%s\n' "${EXAMPLE}_checks_test" $APPS/panini:Panini_checks_test)
+check "a change that reaches no stand-in keeps every check" \
+  test "$(kept $EQUALIZER $APPS/panini:Panini_checks_test)" = "$APPS/panini:Panini_checks_test"
+check "a stand-in covers only what it uses, whatever else is shared" \
+  test "$(kept "$EQUALIZER $SHARED" $PANINI $APPS/trucks:Trucks_checks_test)" = "$PANINI"
+SQUISH=$(printf '%s\n' $APPS/squish:Squish_checks_test $APPS/panini:Panini_checks_test)
+check "a stand-in's own change covers nobody else's" \
+  test "$(kept "$EQUALIZER domains/media/apps/squish/parameters.cc" $SQUISH)" = "$SQUISH"
+check "a stand-in's other check does not stand in" \
+  test "$(kept $SHARED "${EXAMPLE}_checks_test" $APPS/trucks:Trucks_randomize_test)" \
+  = "$(printf '%s\n' "${EXAMPLE}_checks_test" $APPS/trucks:Trucks_randomize_test)"
+echo $APPS/new_synth:Newer_checks_test >> "$REPEATED"
+check "a plug-in in a package with an underscore is stood in for" \
+  test "$(kept $SHARED "${EXAMPLE}_checks_test" $APPS/new_synth:Newer_checks_test)" \
+  = "${EXAMPLE}_checks_test"
+check "nothing selected stays nothing" test "$(kept $SHARED && echo ran)" = ran
+
+sed -i.bak '/Squish/d' "$REPEATED"
+check "a stand-in that no longer has the checks fails" \
+  fails_saying "squish" drop_repeated_checks "$SELECTED" "$REPEATED" "$CHANGED" "$IMPACTED"
+no_bazel() { ( bazel() { echo "query refused" >&2; return 7; }; drop_repeated_checks "$SELECTED" "$REPEATED" "$CHANGED" "$IMPACTED" ); }
+mv "$REPEATED.bak" "$REPEATED"
+printf '%s\n' $TRUCKS > "$SELECTED"
+check "a query bazel refuses fails" fails_saying "query refused" no_bazel
+
+echo "resolving the targets"
+
+# resolved: what the matrix runs for HEAD, with bazel standing by.
+printf '%s\n' "${EXAMPLE}"_checks_test $APPS/{polymoon:Polymoon,squish:Squish}_checks_test \
+  $APPS/{trucks:Trucks,panini:Panini}_checks_test > "$REPEATED"
+cp "$REPEATED" "$UNIVERSE"
+printf '%s\n' //domains/a:a_test $APPS/trucks:own_checks_test >> "$UNIVERSE"
+resolved() {
+  (
+    bazel() {
+      case $2 in
+        "$SANITIZE_UNIVERSE_QUERY") cat "$UNIVERSE" ;;
+        "$SANITIZE_REPEATED_QUERY") cat "$REPEATED" ;;
+        --query_file=*) query_uses "${2#--query_file=}" ;;
+        *) return 1 ;;
+      esac
+    }
+    bazel_diff_impacted() {
+      { cat "$UNIVERSE"; label_of "$(git diff --name-only "$1...HEAD" | tail -1)"; } > "$2"
+    }
+    resolve_sanitize_targets "$BASE" "$SELECTED" > /dev/null
+  ) && sort "$SELECTED"
+}
+
+check "the checks every plug-in repeats are asked for by plugin.bzl's tag" \
+  grep -q "$(sed -n 's/^_REPEATED = \["\(.*\)"\]$/\1/p' "$REPO/domains/media/libs/audio/plugin.bzl")" \
+  <<<"$SANITIZE_REPEATED_QUERY"
+
+STOOD_IN=$({ grep -v 'trucks\|panini' "$REPEATED"; echo //domains/a:a_test; echo $APPS/trucks:own_checks_test; } | sort)
+reset_to_base
+commit_change_to $SHARED 'shared changed'
+check "a shared change runs the stand-ins' checks and every other test" \
+  test "$(resolved)" = "$STOOD_IN"
+
+reset_to_base
+commit_change_to $EQUALIZER 'equalizer changed'
+check "a shared change no stand-in uses runs the checks of the plug-in that does" \
+  test "$(resolved)" = "$({ echo "$STOOD_IN"; echo $APPS/panini:Panini_checks_test; } | sort)"
+
+reset_to_base
+commit_change_to domains/media/apps/trucks/synth.cc 'synth changed'
+check "a plug-in's own change runs its checks too" \
+  test "$(resolved)" = "$({ echo "$STOOD_IN"; echo $APPS/trucks:Trucks_checks_test; } | sort)"
+
+git checkout -q -b moving "$BASE"
+commit_change_to domains/media/apps/trucks/moved.cc "$(seq 50)"
+MOVED_FROM=$(git rev-parse HEAD)
+mkdir -p "$(dirname $SHARED)"
+git mv domains/media/apps/trucks/moved.cc $SHARED
+git commit -q -m "move it"
+check "a file moved out of a plug-in was its own" \
+  test "$(BASE=$MOVED_FROM resolved)" \
+  = "$({ echo "$STOOD_IN"; echo $APPS/trucks:Trucks_checks_test; } | sort)"
+
+reset_to_base
+commit_change_to .bazelrc 'build --bar'
+check "a config change runs every plug-in's checks" \
+  test "$(resolved)" = "$(sort "$UNIVERSE")"
 
 echo "base revision resolution"
 

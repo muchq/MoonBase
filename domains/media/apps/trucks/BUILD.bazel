@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
 
 cc_library(
@@ -19,7 +20,16 @@ cc_library(
     # Plug-ins share a host, and one must never use another's copy of this.
     copts = ["-fvisibility=hidden"],
     deps = [
-        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/dsp:distortion",
+        "//domains/media/libs/audio/dsp:filter",
+        "//domains/media/libs/audio/dsp:lfo",
+        "//domains/media/libs/audio/dsp:noise",
+        "//domains/media/libs/audio/dsp:oscillator",
+        "//domains/media/libs/audio/dsp:poles",
+        "//domains/media/libs/audio/dsp:smoothing",
+        "//domains/media/libs/audio/dsp:song",
+        "//domains/media/libs/audio/dsp:stereo",
+        "//domains/media/libs/audio/dsp:voices",
         "//domains/media/libs/audio/routing",
     ],
 )
@@ -72,6 +82,8 @@ synth_plugin(
     version = "1.0.1",
     deps = [
         ":synth",
+        "//domains/media/libs/audio/dsp:filter",
+        "//domains/media/libs/audio/dsp:lfo",
         "//domains/media/libs/audio/plugin",
         "//domains/media/libs/audio/presets",
         "//domains/media/libs/audio/ui",
@@ -110,4 +122,12 @@ cc_test(
         "//domains/media/libs/audio/testing:plugin",
         "@googletest//:gtest_main",
     ],
+)
+
+sh_test(
+    name = "dsp_test",
+    size = "small",
+    srcs = ["dsp_test.sh"],
+    args = ["$(rootpath :Trucks_bundled)"],
+    data = [":Trucks_bundled"],
 )
