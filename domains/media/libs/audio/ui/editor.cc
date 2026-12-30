@@ -351,7 +351,7 @@ void Editor::ShowPage(size_t page) {
   for (size_t i = 0; i < more_pages_.size(); ++i) more_pages_[i]->setVisible(page == i + 1);
 }
 
-void Editor::AddFx() {
+void Editor::AddFx(int delay_columns) {
   const auto toggle = [&](const char* id, int width = Picker::kNumber) {
     return Pick(id, width, {Words("Off"), Words("On")});
   };
@@ -400,7 +400,7 @@ void Editor::AddFx() {
   };
   addAndMakeVisible(*fold_);
   bottom_ += Fold::kHeight + kGrid;
-  AddRow(Across(2, std::move(delay)), Across(2, std::move(reverb)));
+  AddRow(Across(delay_columns, std::move(delay)), Across(4 - delay_columns, std::move(reverb)));
 }
 
 void Editor::OpenFx(bool open) {

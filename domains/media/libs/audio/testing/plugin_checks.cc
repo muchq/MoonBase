@@ -178,7 +178,7 @@ class FxTest : public PluginTest {
     GTEST_SKIP() << "no effects";
   }
 
-  void Set(const char* id, float value) {
+  void Set(const juce::String& id, float value) {
     auto& parameter = Parameter(id);
     parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
   }
@@ -318,7 +318,10 @@ TEST_F(FxTest, TheTailAlwaysEnds) {
 // A host may stop calling a synth once its tail is over, and what it had left would start the
 // next note.
 TEST_F(FxTest, TheTailCoversOneTurnedOffAsItRings) {
-  Set("release", 0.01f);
+  for (auto* parameter : plugin->getParameters()) {
+    const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
+    if (id.startsWith("release")) Set(id, 0.01f);
+  }
   const double alone = plugin->getTailLengthSeconds();
   for (const char* effect : {"delay_on", "reverb_on"}) {
     Set(effect, 1.0f);

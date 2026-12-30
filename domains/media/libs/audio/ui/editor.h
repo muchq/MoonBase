@@ -106,8 +106,9 @@ class Editor : public juce::AudioProcessorEditor {
   void AddPages(std::vector<std::unique_ptr<Section>> pages);
   void ShowPage(size_t page);
 
-  // The delay and reverb of fx.h, last of all, in a row that folds away under a bar.
-  void AddFx();
+  // The delay and reverb of fx.h, last of all, in a row that folds away under a bar. Of its four
+  // columns the delay has two, or as many as you say, for the gap to line up with one above.
+  void AddFx(int delay_columns = 2);
 
   // As a source is dragged over the window, before it is offered to the knobs.
   virtual void DraggedOver(juce::Point<int>) {}

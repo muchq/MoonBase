@@ -1013,17 +1013,17 @@ TEST_F(FoldTest, ItFollowsAProjectOpenedUnderTheWindow) {
   EXPECT_FALSE(Card("reverb_on").isVisible());
 }
 
-TEST_F(FoldTest, TheSkyStaysWhereItIs) {
-  const auto sky = Find<Fold>("fx").getY() / 2;
+TEST_F(FoldTest, WhatIsAboveStaysWhereItIs) {
+  const int half = Find<Fold>("fx").getY() / 2;
   const auto above = [&] {
     return Picture(*editor).getClippedImage(
-        {look::kGrid, look::kGrid, editor->getWidth() / 2, sky});
+        {look::kGrid, look::kGrid, editor->getWidth() / 2, half});
   };
   const auto shut = above();
   Click();
   const auto open = above();
   int moved = 0;
-  for (int y = 0; y < sky; ++y)
+  for (int y = 0; y < half; ++y)
     for (int x = 0; x < shut.getWidth(); ++x)
       moved += shut.getPixelAt(x, y) != open.getPixelAt(x, y);
   EXPECT_EQ(moved, 0);
@@ -1070,26 +1070,6 @@ TEST_F(FoldTest, KnobsSayWhenNothingUsesThem) {
   EXPECT_FALSE(used("delay_time")) << "Synced";
   Parameter("delay_sync").setValueNotifyingHost(0.0f);
   EXPECT_TRUE(used("delay_time"));
-}
-
-TEST_F(FoldTest, ItReadsOnThePanelOpenAndShut) {
-  for (int i = 0; i < 2; ++i) {
-    std::vector<juce::Rectangle<int>> words{Bar().getBounds().reduced(kPad)};
-    if (i == 1)
-      for (const char* id : {"delay_on", "reverb_on"})
-        for (auto* control : Card(id).getChildren())
-          if (dynamic_cast<Control*>(control) != nullptr) {
-            auto area = editor->getLocalArea(control, control->getLocalBounds());
-            words.push_back(area.removeFromTop(kTextRow));
-            words.push_back(area.removeFromBottom(kTextRow));
-          }
-    const juce::Image panel(juce::Image::ARGB, editor->getWidth(), editor->getHeight(), true);
-    juce::Graphics g(panel);
-    editor->paint(g);
-    for (const auto& area : words)
-      EXPECT_GE(LeastContrast(panel, area, Theme().muted), 4.5f) << i << area.toString();
-    Click();
-  }
 }
 
 TEST_F(FoldTest, SavesItsPictures) {
@@ -1296,10 +1276,19 @@ TEST_F(EditorTest, ASoundOfYoursIsSavedOrItSaysWhyNot) {
 }
 
 TEST_F(EditorTest, TextIsReadable) {
-  if (auto* const fold = dynamic_cast<Fold*>(editor->findChildWithID("fx")))
-    fold->setToggleState(true, juce::sendNotificationSync);
   // Where names, readings and titles go, by what is drawn there.
   std::vector<juce::Rectangle<int>> names, readings, titles, marks;
+  if (auto* const fold = dynamic_cast<Fold*>(editor->findChildWithID("fx"))) {
+    fold->setToggleState(true, juce::sendNotificationSync);
+    // It has a plate of its own, whose edges have no words.
+    const auto drawn = fold->createComponentSnapshot(fold->getLocalBounds());
+    juce::RectangleList<int> words;
+    for (int y = 0; y < drawn.getHeight(); ++y)
+      for (int x = 0; x < drawn.getWidth(); ++x)
+        if (drawn.getPixelAt(x, y).getAlpha() > 0) words.addWithoutMerging({x, y, 1, 1});
+    ASSERT_FALSE(words.isEmpty());
+    titles.push_back(words.getBounds() + fold->getPosition());
+  }
   std::vector<SourceView> sources;
   const auto line = [](juce::Rectangle<int> row) {  // The letters, in the middle of it.
     return row.withSizeKeepingCentre(row.getWidth(), 2 * look::kGrid);

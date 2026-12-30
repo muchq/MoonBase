@@ -66,12 +66,15 @@ juce::Image Backdrop::DrawGlass() {
 juce::Image Backdrop::DrawMetal() {
   auto sheet = Whole(layout_.editor, 0.0f, theme_.card);
   // It is slow to draw, so not where a plate will be, short of the edge that rusts through.
-  sheet.texture = [&, middle = sheet.area.getCentre()](juce::Point<float> at) {
+  const auto middle = sheet.area.getCentre();
+  const float steady =
+      static_cast<float>(std::max(layout_.editor.getHeight(), layout_.tallest)) / 2;
+  sheet.texture = [&](juce::Point<float> at) {
     const auto covers = [&](const juce::Rectangle<int>& plate) {
       return plate.toFloat().reduced(8.0f).contains(at + middle);
     };
     const bool hidden = covers(layout_.window) || std::ranges::any_of(layout_.cards, covers);
-    return hidden ? theme_.card : Rust(at);
+    return hidden ? theme_.card : Rust(at + middle - juce::Point(middle.x, steady));
   };
   Draw(panel_, sheet);
   // Stripes from the presets to the corner.
