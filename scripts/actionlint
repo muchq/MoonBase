@@ -12,7 +12,8 @@
 # invisible to every undeclared job. So every workflow declares its shell,
 # once, at the top, and this refuses one that does not.
 #
-# It also refuses a Bazel disk cache name that begins another (#2086).
+# It also refuses a Bazel disk cache name that begins another, and a PR's
+# Linux job that saves its Bazel caches (#2086).
 #
 # Pinned binaries, fetched once per machine into a cache and verified on
 # every run, so the local run and the CI run lint with the same versions.
@@ -117,6 +118,42 @@ awk '
           printf "%s: disk-cache \047%s\047 would also restore \047%s\047 from %s; rename it so neither begins the other\n", file[i], name[i], name[j], file[j]
           bad = 1
         }
+    exit bad
+  }
+' "${WORKFLOWS[@]}" >&2 || exit 1
+
+# A PR's caches are readable by that PR alone, and every push's come to more
+# than GitHub keeps, so saving them evicts the ones main fills for everybody.
+# macOS jobs are let off: main fills none for them. With every workflow in
+# hand, a name a PR reads must also be one that main saves: a typo would
+# otherwise only show as slow builds.
+awk -v all="$([ $# -eq 0 ] && echo 1 || echo 0)" '
+  function step_done() {
+    if (!bazel) return
+    bazel = 0
+    if (pr && linux && !reads) {
+      printf "%s:%d: a PR saves this Bazel cache; add \047cache-save: false\047\n", FILENAME, line
+      bad = 1
+    }
+    if (pr && linux && !other) read[cache] = FILENAME ":" line
+    else saved[cache] = 1
+  }
+  FNR == 1 { pr = other = linux = 0 }
+  { sub(/\r$/, "") }
+  /^  pull_request:/ { pr = 1 }
+  /^  (push|schedule|workflow_run):/ { other = 1 }
+  /^  [^ #]/ || /^ +- / { step_done() }
+  /^    runs-on:/ { linux = /ubuntu/ }
+  /uses: *bazel-contrib\/setup-bazel@/ { bazel = 1; reads = 0; cache = ""; line = FNR }
+  /^ +disk-cache:/ { cache = $0; sub(/^ +disk-cache: */, "", cache); sub(/ +#.*/, "", cache) }
+  /^ +cache-save: *false *$/ { reads = 1 }
+  /^ +cache-save: .*github\.event_name != .pull_request./ { reads = 1 }
+  END {
+    step_done()
+    if (all) for (c in read) if (!(c in saved)) {
+      printf "%s: nothing on main saves the disk-cache \047%s\047\n", read[c], c
+      bad = 1
+    }
     exit bad
   }
 ' "${WORKFLOWS[@]}" >&2 || exit 1

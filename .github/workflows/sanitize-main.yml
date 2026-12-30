@@ -1,0 +1,68 @@
+name: "Sanitize main"
+
+# Every sanitizable test on main, nightly. It fills the disk caches that the
+# sanitize jobs in branch.yml read: most of a cold run is building the
+# toolchain's own instrumented runtimes, which no PR changes. It also runs the
+# checks a PR leaves to three stand-in plug-ins (scripts/sanitize-targets).
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: sanitize-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+# Every workflow declares its shell; see branch.yml.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ci-image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-ci-image.yml
+
+  sanitize:
+    name: sanitize (${{ matrix.sanitizer }})
+    runs-on: ubuntu-latest
+    needs: ci-image
+    container:
+      image: ${{ needs.ci-image.outputs.image }}
+      # TSan's run_under clears ASLR; see branch.yml.
+      options: --security-opt seccomp=unconfined
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [asan, ubsan, tsan]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure git safe directory
+        run: git config --global --add safe.directory /__w/MoonBase/MoonBase
+
+      - name: Free up disk space
+        run: |
+          rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          df -h
+
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: sanitize-${{ matrix.sanitizer }}
+          repository-cache: true
+          bazelrc: |
+            build --local_resources=cpu=4
+            build --local_resources=memory=12288
+
+      - name: Resolve target set
+        run: ./scripts/sanitize-targets - /tmp/sanitize_targets.txt
+
+      - name: Test under ${{ matrix.sanitizer }}
+        run: bazel test --keep_going --config=${{ matrix.sanitizer }} --target_pattern_file=/tmp/sanitize_targets.txt

@@ -80,6 +80,7 @@ jobs:
           bazelisk-cache: true
           disk-cache: release-plugins
           repository-cache: true
+          cache-save: ${{ github.event_name != 'pull_request' }}
       - name: Build the macOS bundles and the Linux files
         run: |
           bazel query 'kind(macos_bundles, //domains/media/apps/...) union

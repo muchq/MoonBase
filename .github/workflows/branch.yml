@@ -293,8 +293,11 @@ jobs:
       - uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
-          disk-cache: ${{ github.workflow }}-test
+          # publish.yml's, which builds this configuration on every merge.
+          disk-cache: build-and-test
           repository-cache: true
+          # Only main fills the caches; scripts/actionlint says why.
+          cache-save: false
           bazelrc: |
             # Public-repo ubuntu-latest runners are 4 vCPU / 16 GB; leave
             # headroom below that so concurrent -c opt compiles of the
@@ -449,12 +452,11 @@ jobs:
         if: steps.filter.outputs.changed == 'true'
         with:
           bazelisk-cache: true
-          # A key per sanitizer. Separate from build-and-test's because these
-          # are -c dbg and instrumented, and separate from each other's
-          # because the three configs share no object tree — one key would
-          # just have them evicting each other on every run.
-          disk-cache: ${{ github.workflow }}-sanitize-${{ matrix.sanitizer }}
+          # sanitize-main.yml's. One per sanitizer: the three configs share
+          # no object tree.
+          disk-cache: sanitize-${{ matrix.sanitizer }}
           repository-cache: true
+          cache-save: false
           bazelrc: |
             build --local_resources=cpu=4
             build --local_resources=memory=12288

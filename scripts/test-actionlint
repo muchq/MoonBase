@@ -2,8 +2,8 @@
 # Pins that scripts/actionlint catches the class of bug it exists for: a
 # bash-only line in a job GitHub runs under sh (#1061, #1515). The linter
 # only sees it when the shell is declared, so the guard that every workflow
-# declares one is the load-bearing half. Also pins that it refuses a disk
-# cache name that begins another (#2086).
+# declares one is the load-bearing half. Also pins what it refuses of the
+# Bazel caches (#2086).
 set -uo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -150,6 +150,41 @@ check "nor is a comment after an unquoted name" \
 f=$(caches crlf CI Build Build-sanitize)
 awk '{ printf "%s\r\n", $0 }' "$f" > "$f.crlf" && mv "$f.crlf" "$f"
 check "nor is a CRLF line ending" refused "$f"
+
+echo "caches a PR fills"
+
+setup() { # setup <file> <trigger> <runner> <cache-save|none>: lint one workflow with one setup-bazel step
+  local f=$WORK/.github/workflows/$1.yml
+  {
+    printf 'on:\n  %s:\n    branches: [main]\ndefaults:\n  run:\n    shell: bash\njobs:\n' "$2"
+    printf '  j:\n    runs-on: %s\n    steps:\n      - uses: bazel-contrib/setup-bazel@0.19.2\n        with:\n          disk-cache: a\n' "$3"
+    [ "$4" = none ] || printf '          cache-save: %s\n' "$4"
+    printf '      - run: "true"\n'
+  } > "$f"
+  echo "$f"
+}
+saves() { ! "$REPO/scripts/actionlint" "$@" > "$WORK/out.txt" 2>&1 && grep -q "cache-save: false" "$WORK/out.txt"; }
+
+check "a PR's Linux job that would save its caches is refused" \
+  saves "$(setup pr pull_request ubuntu-latest none)"
+check "so is one that says so" saves "$(setup pr pull_request ubuntu-latest true)"
+check "one that only reads them passes" accepted "$(setup pr pull_request ubuntu-latest false)"
+check "main saves" accepted "$(setup main push ubuntu-latest none)"
+check "a macOS job, whose caches main doesn't fill, saves" \
+  accepted "$(setup mac pull_request macos-26 none)"
+f=$(setup two pull_request ubuntu-latest false)
+sed -n '/^      - uses/,/disk-cache/p' "$f" >> "$f"
+check "each step is asked, not the file" saves "$f"
+check "a workflow that also runs on main may save there" \
+  accepted "$(setup both pull_request ubuntu-latest "\${{ github.event_name != 'pull_request' }}")"
+
+rm "$WORK"/.github/workflows/*
+setup pr pull_request ubuntu-latest false > /dev/null
+everything() { ACTIONLINT_REPO="$WORK" "$REPO/scripts/actionlint" > "$WORK/out.txt" 2>&1; }
+unfilled() { ! everything && grep -q "nothing on main saves" "$WORK/out.txt"; }
+check "a cache only PRs read is refused" unfilled
+setup main push ubuntu-latest none > /dev/null
+check "one that main fills passes" everything
 
 echo "paths"
 

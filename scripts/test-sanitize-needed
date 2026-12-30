@@ -391,6 +391,9 @@ reset_to_base
 commit_change_to .bazelrc 'build --bar'
 check "a config change runs every plug-in's checks" \
   test "$(resolved)" = "$(sort "$UNIVERSE")"
+reset_to_base
+check "no base runs every plug-in's checks" \
+  test "$(BASE=- resolved)" = "$(sort "$UNIVERSE")"
 
 echo "base revision resolution"
 

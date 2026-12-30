@@ -15,6 +15,6 @@ source "$SCRIPT_DIR/sanitize-needed-lib.sh"
 
 BASE_REVISION=${1:?usage: sanitize-targets <base-revision> <out-file>}
 OUT=${2:?usage: sanitize-targets <base-revision> <out-file>}
-require_base_revision "$BASE_REVISION"
+[ "$BASE_REVISION" = - ] || require_base_revision "$BASE_REVISION"
 
 resolve_sanitize_targets "$BASE_REVISION" "$OUT"
