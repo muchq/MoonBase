@@ -182,6 +182,71 @@ cc_test(
 )
 
 cc_library(
+    name = "transport",
+    srcs = ["transport.cc"],
+    hdrs = ["transport.h"],
+    linkstatic = True,
+    deps = [
+        ":session",
+        ":take",
+        "//domains/media/libs/engine",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "transport_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["transport_test.cc"],
+    data = [
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:silent_engine",
+    ],
+    env = {
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+    },
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    shard_count = 2,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":transport",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "take",
+    srcs = ["take.cc"],
+    hdrs = ["take.h"],
+    linkstatic = True,
+    deps = [
+        "//domains/media/libs/engine",
+        "//domains/media/libs/engine:timeline",
+        "//domains/media/libs/project",
+    ],
+)
+
+cc_test(
+    name = "take_test",
+    size = "small",
+    srcs = ["take_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":take",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "session",
     srcs = ["session.cc"],
     hdrs = ["session.h"],

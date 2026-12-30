@@ -26,6 +26,8 @@ class Session final : private juce::Timer {
 
   // The song, or how its instrument is doing.
   std::function<void()> on_change = [] {};
+  // Before the song that is open is let go of.
+  std::function<void()> on_leave = [] {};
 
   const project::Project& song() const { return song_; }
   // Where it is saved, if it ever was.
@@ -62,7 +64,8 @@ class Session final : private juce::Timer {
   // song that couldn't be saved does nothing, and Status says why until the next. After a wait,
   // `change` is made again to the song as it is by then. A plug-in that stays keeps its settings,
   // whatever `change` does, and one that was on its track before has its last ones back.
-  void Edit(const juce::String& what, std::function<void(project::Project&)> change);
+  // Those that share a `group` other than 0 are one step to Undo, unless something came between.
+  void Edit(const juce::String& what, std::function<void(project::Project&)> change, int group = 0);
   // For a new track or clip. None in this song has ever had it.
   int NewId() { return ++last_id_; }
   // Neither turns a plug-in's knobs back, or does anything if there is nothing to do.
@@ -78,6 +81,19 @@ class Session final : private juce::Timer {
   // How many plug-ins that have gone could still come back with their sound.
   size_t remembered() const { return gone_.size(); }
 
+  // The track that the keyboards play, and that everything below is about, or 0 if there is none. A
+  // track that has just come is it.
+  int track() const { return track_; }
+  // If there is such a track. It isn't an edit.
+  void Select(int track);
+  // With the instrument that a new song would start with. Each is an edit.
+  void AddTrack();
+  void DeleteTrack();
+
+  // Clicks on every beat while the song plays. It isn't part of the song.
+  void SetMetronome(bool on);
+  bool metronome() const { return timeline_.metronome; }
+
   // Every plug-in that there is. The song's are loaded once they are among them.
   void SetInstalled(const juce::Array<juce::PluginDescription>& plugins);
   juce::Array<juce::PluginDescription> Instruments() const;
@@ -92,6 +108,8 @@ class Session final : private juce::Timer {
 
   // How the instrument is doing, in words, or nothing if all is well.
   juce::String Status() const;
+  // What is wrong with the instrument of a track, or nothing.
+  juce::String Trouble(int track) const;
   // Whether it has an editor to open.
   bool playing() const;
   // Whether it, or all of the sound, is off until TurnOn.
@@ -105,25 +123,25 @@ class Session final : private juce::Timer {
  private:
   struct Step {
     juce::String what;
+    int group;
     project::Project song;  // On the other side of it, without the plug-ins' settings.
   };
 
-  // The one that the window shows, or 0.
-  int track() const { return song_.tracks.empty() ? 0 : song_.tracks[0].id; }
   void Replace(project::Project song, std::optional<juce::File> folder, bool changed);
   void Load();  // What isn't in the engine yet.
-  void StartWithOne();
-  void Put(const juce::PluginDescription& plugin, project::Project& song);
+  // What a new track plays, if there is anything.
+  std::optional<juce::PluginDescription> First() const;
 
   struct Next {
     std::function<void()> change;
-    bool choice = false;  // Of an instrument.
+    std::optional<int> choice = {};  // The track that it chooses an instrument for.
   };
   void Do(Next next);  // Once those before it are done.
-  void Choose(const juce::PluginDescription& plugin);
+  void Choose(int track, const juce::PluginDescription& plugin);
   // The one to load for `plugin`: the copy that the player chose last, if there are more.
   std::optional<juce::PluginDescription> Which(const project::Plugin& plugin) const;
-  void Change(const juce::String& what, const std::function<void(project::Project&)>& change);
+  void Change(const juce::String& what, const std::function<void(project::Project&)>& change,
+              int group = 0);
   void Move(std::vector<Step>& from, std::vector<Step>& to);
   std::set<int> Leaving(const project::Project& next) const;  // The tracks whose plug-ins go.
   // Calls `apply` once the plug-ins of `tracks` have handed over their settings.
@@ -150,11 +168,13 @@ class Session final : private juce::Timer {
   juce::String refusal_;
   bool waits_ = false;                 // A change does, for a plug-in to hand over.
   std::function<void()> leaving_;      // That one, unless it came to nothing.
-  bool choosing_ = false;              // It is of an instrument.
+  std::optional<int> choosing_;        // The track that it chooses an instrument for.
   std::vector<Next> next_;             // The changes after it.
   std::future<juce::Result> keeping_;  // The autosave that is under way.
   engine::Timeline timeline_;          // As the engine has it.
+  int track_ = 1;
   int fetches_ = 0;
+  std::set<int> asked_;   // The tracks that those are of.
   bool slow_ = false;     // As one of them is.
   juce::String trouble_;  // Why it can't be.
   bool looked_ = false;   // For the plug-ins.

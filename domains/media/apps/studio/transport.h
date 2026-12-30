@@ -1,0 +1,63 @@
+#ifndef DOMAINS_MEDIA_APPS_STUDIO_TRANSPORT_H
+#define DOMAINS_MEDIA_APPS_STUDIO_TRANSPORT_H
+
+#include <juce_events/juce_events.h>
+
+#include <functional>
+#include <optional>
+
+#include "domains/media/apps/studio/session.h"
+#include "domains/media/apps/studio/take.h"
+
+namespace studio {
+
+// Plays the song and records onto it. For the message thread.
+class Transport final : private juce::Timer {
+ public:
+  // The session must outlive this, which hears what is played on it.
+  explicit Transport(Session& session);
+  ~Transport() override;
+
+  // It plays, records or counts in now, or no longer.
+  std::function<void()> on_change = [] {};
+
+  void Play();
+  void Stop();  // It stays where it is.
+  // Starts to record, after a bar of clicks if `counts_in`. If the song plays already, from now on,
+  // or no more.
+  void Record();
+  // Plays on from there, if it plays.
+  void GoTo(engine::Tick tick);
+
+  bool playing() const { return session_.engine().playing(); }
+  bool recording() const { return take_.has_value(); }
+  double position() const { return place_ ? *place_ : session_.engine().position(); }
+  // The beats left before it begins.
+  int count() const { return session_.engine().count(); }
+
+  // Around the loop that there is, or the bars from here on if there is none.
+  void SetLooping(bool on);
+  bool looping() const { return session_.song().loops && session_.song().loop; }
+  static constexpr int kLoopBars = 4;
+
+  bool counts_in = true;
+
+  // Every kTickMs, by itself: writes what has been recorded.
+  void Tick();
+  static constexpr int kTickMs = 50;
+
+ private:
+  void Start(bool count_in);
+  void EndTake(double at, int pass);
+  std::optional<engine::Loop> Loop() const;
+  void timerCallback() override { Tick(); }
+
+  Session& session_;
+  std::optional<double> place_ = 0;  // If the engine hasn't been there yet.
+  std::optional<Take> take_;
+  int takes_ = 0;
+};
+
+}  // namespace studio
+
+#endif

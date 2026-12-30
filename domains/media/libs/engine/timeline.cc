@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include <utility>
 
 namespace engine {
@@ -59,6 +60,25 @@ MeterMap::Beat MeterMap::Next(Tick tick) const {
   const auto next = std::ranges::upper_bound(meters_, tick, {}, &Meter::at);
   if (next != meters_.end() && next->at <= at) return {next->at, true};
   return {at, beat % in.beats == 0};
+}
+
+MeterMap::Bar MeterMap::BarAt(Tick tick) const {
+  tick = std::max(tick, Tick{0});
+  Bar bar{0, 0, 1};
+  for (size_t i = 0; i < meters_.size(); ++i) {
+    const Tick length = meters_[i].beats * TicksPerBeat(meters_[i]);
+    const Tick next = i + 1 < meters_.size() ? meters_[i + 1].at : std::numeric_limits<Tick>::max();
+    if (tick >= next) {
+      bar.number += static_cast<int>((next - meters_[i].at + length - 1) / length);
+      continue;
+    }
+    const Tick before = (tick - meters_[i].at) / length;
+    bar.number += static_cast<int>(before);
+    bar.start = meters_[i].at + before * length;
+    bar.end = std::min(bar.start + length, next);
+    break;
+  }
+  return bar;
 }
 
 }  // namespace engine

@@ -88,6 +88,12 @@ class MeterMap {
   // The first one that isn't before `tick`.
   Beat Next(Tick tick) const;
   const Meter& At(Tick tick) const;
+  struct Bar {
+    Tick start, end;
+    int number;  // From 1.
+  };
+  // The one that `tick` is in.
+  Bar BarAt(Tick tick) const;
   static Tick TicksPerBeat(const Meter& meter) { return 4 * kTicksPerBeat / meter.unit; }
 
  private:
