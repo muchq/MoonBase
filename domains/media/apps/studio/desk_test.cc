@@ -73,7 +73,8 @@ class DeskTest : public ::testing::Test {
   juce::OwnedArray<juce::PluginDescription> found;
   Session session{Runfile("SILENT_ENGINE"),
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
-  Desk desk{session};
+  Transport transport{session};
+  Desk desk{session, transport};
 };
 
 TEST_F(DeskTest, ShowsTheInstrumentAndHowItIsDoing) {

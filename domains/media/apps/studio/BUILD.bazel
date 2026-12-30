@@ -19,9 +19,11 @@ cc_library(
     ],
     linkstatic = True,
     deps = [
+        ":arrangement",
         ":desk",
         ":files",
         ":session",
+        ":transport",
         "//domains/media/libs/engine:finder",
         "//domains/media/libs/engine:scanner",
         "@rules_juce//juce:app",
@@ -61,6 +63,7 @@ juce_app(
         ":desk",
         ":files",
         ":session",
+        ":transport",
         ":version",
         "//domains/media/libs/engine:helper",
     ],
@@ -113,7 +116,10 @@ cc_library(
     hdrs = ["desk.h"],
     linkstatic = True,
     deps = [
+        ":arrangement",
+        ":bar",
         ":session",
+        ":transport",
         "//domains/media/libs/audio/app:keys",
         "//domains/media/libs/audio/ui",
         "@rules_juce//juce:app",
@@ -147,6 +153,56 @@ cc_test(
     deps = [
         ":desk",
         "//domains/media/libs/engine/testing:faults",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "arrangement",
+    srcs = ["arrangement.cc"],
+    hdrs = ["arrangement.h"],
+    linkstatic = True,
+    deps = [
+        ":session",
+        ":transport",
+        "//domains/media/libs/audio/ui",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "arrangement_test",
+    size = "small",
+    srcs = ["arrangement_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":arrangement",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "bar",
+    srcs = ["bar.cc"],
+    hdrs = ["bar.h"],
+    linkstatic = True,
+    deps = [
+        ":session",
+        ":transport",
+        "//domains/media/libs/audio/ui",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "bar_test",
+    size = "small",
+    srcs = ["bar_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":bar",
         "@googletest//:gtest_main",
     ],
 )

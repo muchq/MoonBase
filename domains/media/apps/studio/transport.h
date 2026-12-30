@@ -18,13 +18,14 @@ class Transport final : private juce::Timer {
   explicit Transport(Session& session);
   ~Transport() override;
 
-  // It plays, records or counts in now, or no longer.
+  // It plays or records now, or no longer, or SetCountsIn.
   std::function<void()> on_change = [] {};
 
   void Play();
   void Stop();  // It stays where it is.
-  // Starts to record, after a bar of clicks if `counts_in`. If the song plays already, from now on,
-  // or no more.
+  void Toggle() { playing() ? Stop() : Play(); }
+  // Starts to record, after a bar of clicks if it counts in. If the song plays already, from now
+  // on, or no more.
   void Record();
   // Plays on from there, if it plays.
   void GoTo(engine::Tick tick);
@@ -40,7 +41,9 @@ class Transport final : private juce::Timer {
   bool looping() const { return session_.song().loops && session_.song().loop; }
   static constexpr int kLoopBars = 4;
 
-  bool counts_in = true;
+  // Whether Record does, when it starts the song.
+  void SetCountsIn(bool on);
+  bool counts_in() const { return counts_in_; }
 
   // Every kTickMs, by itself: writes what has been recorded.
   void Tick();
@@ -56,6 +59,7 @@ class Transport final : private juce::Timer {
   std::optional<double> place_ = 0;  // If the engine hasn't been there yet.
   std::optional<Take> take_;
   int takes_ = 0;
+  bool counts_in_ = true;
 };
 
 }  // namespace studio

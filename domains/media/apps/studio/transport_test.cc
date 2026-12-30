@@ -127,7 +127,7 @@ TEST_F(TransportTest, RecordsWhatIsPlayedAfterTheCountAsOneStep) {
 }
 
 TEST_F(TransportTest, NeedNotCountIn) {
-  transport.counts_in = false;
+  transport.SetCountsIn(false);
   transport.Record();
   ASSERT_TRUE(Until([&] {
     EXPECT_EQ(transport.count(), 0);
@@ -136,7 +136,7 @@ TEST_F(TransportTest, NeedNotCountIn) {
 }
 
 TEST_F(TransportTest, KeepsAKeyThatIsHeldAsItStops) {
-  transport.counts_in = false;
+  transport.SetCountsIn(false);
   transport.Record();
   ASSERT_TRUE(Passes(kBeat));
   Press();
@@ -179,7 +179,7 @@ TEST_F(TransportTest, RecordsFromAnywhereAndPlaysOn) {
 }
 
 TEST_F(TransportTest, GoingElsewhereEndsWhatIsHeldThere) {
-  transport.counts_in = false;
+  transport.SetCountsIn(false);
   transport.Record();
   ASSERT_TRUE(Passes(kBeat));
   Press();
@@ -191,7 +191,7 @@ TEST_F(TransportTest, GoingElsewhereEndsWhatIsHeldThere) {
 }
 
 TEST_F(TransportTest, ALoopIsHeardAgainWithWhatWasPlayedOnIt) {
-  transport.counts_in = false;
+  transport.SetCountsIn(false);
   session.Edit("a loop", [](auto& song) { song.loop = Loop{0, kBar}; });
   transport.Record();
   ASSERT_TRUE(Passes(kBeat));
@@ -208,7 +208,7 @@ TEST_F(TransportTest, ALoopIsHeardAgainWithWhatWasPlayedOnIt) {
 TEST_F(TransportTest, FollowsTheTrackThatIsPlayed) {
   session.AddTrack();
   ASSERT_TRUE(Until([&] { return session.playing(); }));
-  transport.counts_in = false;
+  transport.SetCountsIn(false);
   transport.Record();
   ASSERT_TRUE(Passes(0));
   Press(60), LetGo(60);
@@ -220,7 +220,7 @@ TEST_F(TransportTest, FollowsTheTrackThatIsPlayed) {
 }
 
 TEST_F(TransportTest, AnotherSongStartsAtItsStartAndIsNotRecordedOn) {
-  transport.counts_in = false;
+  transport.SetCountsIn(false);
   transport.Record();
   ASSERT_TRUE(Passes(kBeat));
   Press();

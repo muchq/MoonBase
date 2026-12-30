@@ -207,7 +207,7 @@ Sketch Swinging(LfoShape shape);
 // One note sliding up to the next, joined to it or after a gap.
 Sketch Slide(bool joined);
 
-// A button that does one thing, with a picture on it.
+// A button that does one thing, with a picture on it, which is lit while its toggle state is on.
 class Key final : public juce::Button {
  public:
   Key(const juce::String& id, const juce::String& title, Sketch picture,

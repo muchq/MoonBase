@@ -41,7 +41,7 @@ void Transport::Record() {
   }
   take_.emplace();
   ++takes_;
-  playing() ? on_change() : Start(counts_in);
+  playing() ? on_change() : Start(counts_in_);
 }
 
 void Transport::Start(bool count_in) {
@@ -72,6 +72,10 @@ void Transport::Tick() {
   if (!take_) return;
   if (auto edit = take_->Write([&session = session_] { return session.NewId(); }))
     session_.Edit("recording", std::move(edit), takes_);
+}
+
+void Transport::SetCountsIn(bool on) {
+  if (std::exchange(counts_in_, on) != on) on_change();
 }
 
 void Transport::SetLooping(bool on) {

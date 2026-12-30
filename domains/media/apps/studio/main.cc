@@ -9,6 +9,7 @@
 #include "domains/media/apps/studio/files.h"
 #include "domains/media/apps/studio/search.h"
 #include "domains/media/apps/studio/session.h"
+#include "domains/media/apps/studio/transport.h"
 #include "domains/media/libs/engine/helper.h"
 
 namespace studio {
@@ -83,12 +84,14 @@ class Studio final {
     // For the menus and the questions.
     look_.setDefaultSansSerifTypeface(inter_->typeface);
     juce::LookAndFeel::setDefaultLookAndFeel(&look_);
-    session_.on_change = [this] { Refresh(); };
+    session_.SetMetronome(settings_.getBoolValue("metronome"));
+    transport_.SetCountsIn(settings_.getBoolValue("count in", true));
+    session_.on_change = transport_.on_change = [this] { Refresh(); };
     Refresh();
     files_.Start(juce::File::createFileWithoutCheckingPath(last_));
   }
   ~Studio() {
-    session_.on_change = [] {};
+    session_.on_change = transport_.on_change = [] {};
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
   }
 
@@ -114,17 +117,20 @@ class Studio final {
     // That one's work is offered back until another is open.
     if (session_.folder()) settings_.setValue("song", session_.folder()->getFullPathName());
     settings_.setValue("instrument", session_.favourite);
+    settings_.setValue("metronome", session_.metronome());
+    settings_.setValue("count in", transport_.counts_in());
   }
 
   juce::PropertiesFile settings_{Home().getChildFile("Studio.settings"), Kept()};
   const juce::String last_ = settings_.getValue("song");  // Before this one takes its place.
   Session session_;
-  Desk desk_{session_};
+  Transport transport_{session_};
+  Desk desk_{session_, transport_};
   const juce::SharedResourcePointer<audio::look::Inter> inter_;
   audio::look::LookAndFeel look_{desk_.theme()};
   ScreenDialogs dialogs_;
   Files files_{session_, dialogs_};
-  Commands commands_{session_, files_};
+  Commands commands_{session_, files_, transport_, desk_.arrangement()};
   Window window_{desk_, commands_};
   Search search_{Program(), Home().getChildFile("Plug-ins.xml"),
                  [this](const auto& found) { session_.SetInstalled(found); }};

@@ -3,29 +3,36 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
+#include "domains/media/apps/studio/arrangement.h"
+#include "domains/media/apps/studio/bar.h"
 #include "domains/media/apps/studio/session.h"
+#include "domains/media/apps/studio/transport.h"
 #include "domains/media/libs/audio/app/keys.h"
 #include "domains/media/libs/audio/ui/backdrop.h"
 #include "domains/media/libs/audio/ui/controls.h"
 
 namespace studio {
 
-// What the window shows: the instrument, how it is doing, how loud it is, and keys to play it.
+// What the window shows: the instrument, how it is doing, how loud it is, the song, and keys to
+// play it.
 class Desk final : public juce::Component,
                    private juce::MidiKeyboardState::Listener,
                    private juce::Timer {
  public:
   static constexpr int kWidth = 120 * audio::look::kGrid;
   static constexpr int kTop = 14 * audio::look::kGrid;
+  static constexpr int kSong = 50 * audio::look::kGrid;
 
-  // The session must outlive this.
-  explicit Desk(Session& session);
+  // Both must outlive this.
+  Desk(Session& session, Transport& transport);
   ~Desk() override;
 
   audio::Keys& keys() { return keys_; }
   const audio::look::Theme& theme() const { return backdrop_.theme(); }
 
-  // After a change in the session.
+  Arrangement& arrangement() { return arrangement_; }
+
+  // After a change in either.
   void Refresh();
 
   juce::PopupMenu Instruments();
@@ -48,8 +55,10 @@ class Desk final : public juce::Component,
   juce::String instrument_, status_;  // As shown.
   float level_ = 0.0f;
   audio::Key choose_, edit_, turn_on_;
+  Bar bar_;
+  Arrangement arrangement_;
   audio::Keys keys_;
-  juce::Rectangle<int> card_, words_, meter_;
+  juce::Rectangle<int> card_, song_, words_, meter_;
 };
 
 // Where it plays, how quickly, and what plays it.

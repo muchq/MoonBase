@@ -685,7 +685,9 @@ TEST_F(SessionTest, UndoTakesBackAChoiceThatStillWaits) {
   ASSERT_TRUE(Playing());
   Answers dialogs;
   Files files(*session, dialogs);
-  Commands commands(*session, files);
+  Transport transport(*session);
+  Arrangement arrangement(*session, transport);
+  Commands commands(*session, files, transport, arrangement);
   juce::Component window;
   session->SetInstrument(example);
   EXPECT_TRUE(session->waits());
