@@ -70,6 +70,7 @@ class Editor final : private HoldsArt, public audio::Editor, public juce::FileDr
             .mark = Mark(),
             .poster = AboutPoster(art_->lfo, audio::look::kNight.name),
         }),
+        state_(state),
         deck_(deck),
         scene_(state, deck, art_->nebula, art_->lfo),
         loop_(*state.getParameter(id::kLoop),
@@ -88,7 +89,7 @@ class Editor final : private HoldsArt, public audio::Editor, public juce::FileDr
     keys.push_back(std::make_unique<audio::Key>("open", "Open a sound file", DrawFolder,
                                                 [this] { Choose(); }));
     keys.push_back(std::make_unique<audio::Key>("eject", "Go back to the built-in sound", DrawCross,
-                                                [this] { deck_.Eject(); }));
+                                                [this] { Eject(); }));
     sample->AddKeys(std::move(keys));
 
     std::vector<audio::Sketch> lengths;
@@ -116,9 +117,7 @@ class Editor final : private HoldsArt, public audio::Editor, public juce::FileDr
   }
 
  private:
-  bool isInterestedInFileDrag(const juce::StringArray& files) override {
-    return files.size() == 1 && juce::File(files[0]).hasFileExtension("wav;aif;aiff;aifc");
-  }
+  bool isInterestedInFileDrag(const juce::StringArray& files) override { return files.size() == 1; }
   void fileDragEnter(const juce::StringArray&, int, int) override { scene_.Offer(true); }
   void fileDragExit(const juce::StringArray&) override { scene_.Offer(false); }
   void filesDropped(const juce::StringArray& files, int, int) override {
@@ -126,7 +125,25 @@ class Editor final : private HoldsArt, public audio::Editor, public juce::FileDr
     Load(juce::File(files[0]));
   }
 
-  void Load(const juce::File& file) { scene_.Say(deck_.Load(file)); }
+  void Load(const juce::File& file) {
+    const auto problem = deck_.Load(file);
+    scene_.Say(problem);
+    if (problem.isEmpty()) Untrim();
+  }
+  void Eject() {
+    deck_.Eject();
+    scene_.Say({});
+    Untrim();
+  }
+  // What was right for the last recording means nothing in the next.
+  void Untrim() {
+    for (const char* id : kOfTheRecording) {
+      auto& parameter = *state_.getParameter(id);
+      parameter.beginChangeGesture();
+      parameter.setValueNotifyingHost(parameter.getDefaultValue());
+      parameter.endChangeGesture();
+    }
+  }
 
   void Choose() {
     chooser_ = std::make_unique<juce::FileChooser>("Open a sound", juce::File(), kPlayable);
@@ -137,6 +154,7 @@ class Editor final : private HoldsArt, public audio::Editor, public juce::FileDr
         });
   }
 
+  juce::AudioProcessorValueTreeState& state_;
   Deck& deck_;
   Scene scene_;
   juce::ParameterAttachment loop_, sync_;

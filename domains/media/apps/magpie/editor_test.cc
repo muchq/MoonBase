@@ -60,8 +60,8 @@ class EditorTest : public audio::testing::EditorTest {
     picture.mouseUp(end);
   }
 
-  const juce::File folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                                .getNonexistentChildFile("magpie", "");
+  const juce::File folder =
+      juce::File(::testing::TempDir()).getNonexistentChildFile("magpie", "", false);
   Scene& scene = Find<Scene>("scene");
 };
 
@@ -74,10 +74,10 @@ TEST_F(EditorTest, ADroppedFileIsPlayedAndNamed) {
   EXPECT_TRUE(scene.Title().startsWith("Something shiny"));
 }
 
-TEST_F(EditorTest, OnlyOneSoundFileAtATimeIsWelcome) {
+// Whatever it is, so that it can say what is wrong with it.
+TEST_F(EditorTest, AnyOneFileIsWelcome) {
   EXPECT_TRUE(Target().isInterestedInFileDrag({"/a/caw.WAV"}));
-  EXPECT_TRUE(Target().isInterestedInFileDrag({"/a/caw.aiff"}));
-  EXPECT_FALSE(Target().isInterestedInFileDrag({"/a/caw.txt"}));
+  EXPECT_TRUE(Target().isInterestedInFileDrag({"/a/caw.mp3"}));
   EXPECT_FALSE(Target().isInterestedInFileDrag({"/a/caw.wav", "/a/coo.wav"}));
 }
 
@@ -86,6 +86,36 @@ TEST_F(EditorTest, AFileItCannotPlaySaysWhyUntilOneItCan) {
   EXPECT_EQ(scene.Title(), "That isn't a WAV or AIFF file");
   Drop(Write("caw.wav", Recording(1.0f)));
   EXPECT_TRUE(scene.Title().startsWith("caw.wav"));
+}
+
+TEST_F(EditorTest, EjectingClearsWhatWentWrong) {
+  Drop(Write("words.wav", testing::Bytes(100, 'x')));
+  Find<juce::Button>("eject").onClick();
+  scene.timerCallback();
+  EXPECT_TRUE(scene.Title().startsWith("Something shiny"));
+}
+
+// The last one's would be anywhere in it.
+TEST_F(EditorTest, AnotherRecordingStartsUntrimmedAndInTune) {
+  const auto trim = [&] {
+    for (const char* id : {"tune", "start", "end", "loop_start"})
+      Parameter(id).setValueNotifyingHost(0.4f);
+    Parameter("cutoff").setValueNotifyingHost(0.4f);
+  };
+  const auto expect = [&](bool trimmed) {
+    for (const char* id : {"tune", "start", "end", "loop_start"})
+      EXPECT_NEAR(Parameter(id).getValue(), trimmed ? 0.4f : Parameter(id).getDefaultValue(), 1e-4f)
+          << id;
+    EXPECT_NEAR(Parameter("cutoff").getValue(), 0.4f, 1e-4f);
+  };
+  trim();
+  Drop(Write("words.wav", testing::Bytes(100, 'x')));
+  expect(true);
+  Drop(Write("caw.wav", Recording(1.0f)));
+  expect(false);
+  trim();
+  Find<juce::Button>("eject").onClick();
+  expect(false);
 }
 
 TEST_F(EditorTest, AProjectWhoseRecordingCannotBePlayedSaysSo) {
