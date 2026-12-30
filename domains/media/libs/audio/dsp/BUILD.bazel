@@ -3,68 +3,106 @@ load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 
 page_sources(name = "sources")
 
-cc_library(
-    name = "dsp",
-    srcs = [
-        "amplitude.cc",
-        "compressor.cc",
-        "delay.cc",
-        "distortion.cc",
-        "drive.cc",
-        "envelope.cc",
-        "equalizer.cc",
-        "filter.cc",
-        "ladder.cc",
-        "lfo.cc",
-        "limiter.cc",
-        "noise.cc",
-        "notches.cc",
-        "note_stack.cc",
-        "oscillator.cc",
-        "overdrive.cc",
-        "smoothing.cc",
-        "spectrum.cc",
-        "stereo.cc",
-        "unison.cc",
+# A library for each, not one of all: a change to one part then rebuilds and retests only what
+# uses it. Against each, the other parts it includes.
+_PARTS = {
+    "amplitude": [],
+    "compressor": [
+        "amplitude",
+        "level",
+        "poles",
+        "smoothing",
     ],
-    hdrs = [
-        "amplitude.h",
-        "compressor.h",
-        "delay.h",
-        "distortion.h",
-        "drive.h",
-        "envelope.h",
-        "equalizer.h",
-        "filter.h",
-        "ladder.h",
-        "level.h",
-        "lfo.h",
-        "limiter.h",
-        "most.h",
-        "noise.h",
-        "notches.h",
-        "note_stack.h",
-        "oscillator.h",
-        "overdrive.h",
-        "poles.h",
-        "smoothing.h",
-        "song.h",
-        "spectrum.h",
-        "stereo.h",
-        "unison.h",
-        "voices.h",
+    "copies": [],
+    "delay": [
+        "level",
+        "poles",
+        "smoothing",
+        "song",
     ],
-    # Plug-ins share a host, and one must never use another's copy of this.
-    copts = ["-fvisibility=hidden"],
-    visibility = ["//domains/media:__subpackages__"],
-)
+    "distortion": ["poles"],
+    "drive": [],
+    "envelope": ["smoothing"],
+    "equalizer": [
+        "amplitude",
+        "filter",
+        "poles",
+    ],
+    "filter": [
+        "poles",
+        "smoothing",
+    ],
+    "ladder": [
+        "filter",
+        "smoothing",
+    ],
+    "level": [],
+    "lfo": [
+        "oscillator",
+        "song",
+    ],
+    "limiter": [
+        "level",
+        "poles",
+        "smoothing",
+    ],
+    "most": [],
+    "noise": [],
+    "notches": [
+        "distortion",
+        "filter",
+        "poles",
+        "smoothing",
+    ],
+    "note_stack": [],
+    "oscillator": [],
+    "overdrive": [
+        "level",
+        "poles",
+        "smoothing",
+    ],
+    "poles": [],
+    "smoothing": [],
+    "song": [],
+    "spectrum": [],
+    "stereo": [],
+    "unison": [
+        "copies",
+        "oscillator",
+    ],
+    "voices": [],
+}
+
+_HEADER_ONLY = [
+    "copies",
+    "level",
+    "most",
+    "poles",
+    "song",
+    "voices",
+]
+
+[
+    cc_library(
+        name = part,
+        srcs = [] if part in _HEADER_ONLY else [part + ".cc"],
+        hdrs = [part + ".h"],
+        # Plug-ins share a host, and one must never use another's copy of this.
+        copts = ["-fvisibility=hidden"],
+        # Fails a part that includes one it doesn't list.
+        features = ["layering_check"],
+        visibility = ["//domains/media:__subpackages__"],
+        deps = [":" + other for other in others],
+    )
+    for part, others in _PARTS.items()
+]
 
 cc_test(
     name = "amplitude_test",
     size = "small",
     srcs = ["amplitude_test.cc"],
     deps = [
-        ":dsp",
+        ":amplitude",
         "@googletest//:gtest_main",
     ],
 )
@@ -74,7 +112,7 @@ cc_test(
     size = "medium",
     srcs = ["compressor_test.cc"],
     deps = [
-        ":dsp",
+        ":compressor",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
@@ -85,7 +123,7 @@ cc_test(
     size = "small",
     srcs = ["delay_test.cc"],
     deps = [
-        ":dsp",
+        ":delay",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
@@ -96,7 +134,7 @@ cc_test(
     size = "small",
     srcs = ["drive_test.cc"],
     deps = [
-        ":dsp",
+        ":drive",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
@@ -107,7 +145,7 @@ cc_test(
     size = "small",
     srcs = ["envelope_test.cc"],
     deps = [
-        ":dsp",
+        ":envelope",
         "@googletest//:gtest_main",
     ],
 )
@@ -119,7 +157,7 @@ cc_test(
     # Too much sound to make in one go under a sanitizer.
     shard_count = 4,
     deps = [
-        ":dsp",
+        ":equalizer",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
@@ -130,7 +168,8 @@ cc_test(
     size = "small",
     srcs = ["filter_test.cc"],
     deps = [
-        ":dsp",
+        ":filter",
+        ":smoothing",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
@@ -141,7 +180,7 @@ cc_test(
     size = "small",
     srcs = ["lfo_test.cc"],
     deps = [
-        ":dsp",
+        ":lfo",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
@@ -152,7 +191,7 @@ cc_test(
     size = "small",
     srcs = ["note_stack_test.cc"],
     deps = [
-        ":dsp",
+        ":note_stack",
         "@googletest//:gtest_main",
     ],
 )
@@ -162,7 +201,7 @@ cc_test(
     size = "small",
     srcs = ["noise_test.cc"],
     deps = [
-        ":dsp",
+        ":noise",
         "@googletest//:gtest_main",
     ],
 )
@@ -172,7 +211,7 @@ cc_test(
     size = "small",
     srcs = ["oscillator_test.cc"],
     deps = [
-        ":dsp",
+        ":oscillator",
         "@googletest//:gtest_main",
     ],
 )
@@ -183,7 +222,8 @@ cc_test(
     srcs = ["overdrive_test.cc"],
     shard_count = 4,  # Unoptimized, for the sanitizers, it takes minutes.
     deps = [
-        ":dsp",
+        ":level",
+        ":overdrive",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
@@ -194,7 +234,7 @@ cc_test(
     size = "small",
     srcs = ["smoothing_test.cc"],
     deps = [
-        ":dsp",
+        ":smoothing",
         "@googletest//:gtest_main",
     ],
 )
@@ -204,7 +244,7 @@ cc_test(
     size = "small",
     srcs = ["spectrum_test.cc"],
     deps = [
-        ":dsp",
+        ":spectrum",
         "@googletest//:gtest_main",
     ],
 )
@@ -214,7 +254,7 @@ cc_test(
     size = "small",
     srcs = ["stereo_test.cc"],
     deps = [
-        ":dsp",
+        ":stereo",
         "@googletest//:gtest_main",
     ],
 )
@@ -224,7 +264,8 @@ cc_test(
     size = "small",
     srcs = ["unison_test.cc"],
     deps = [
-        ":dsp",
+        ":copies",
+        ":unison",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
@@ -235,7 +276,7 @@ cc_test(
     size = "small",
     srcs = ["voices_test.cc"],
     deps = [
-        ":dsp",
+        ":voices",
         "@googletest//:gtest_main",
     ],
 )
@@ -245,7 +286,7 @@ cc_test(
     size = "small",
     srcs = ["ladder_test.cc"],
     deps = [
-        ":dsp",
+        ":ladder",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
@@ -256,7 +297,7 @@ cc_test(
     size = "small",
     srcs = ["distortion_test.cc"],
     deps = [
-        ":dsp",
+        ":distortion",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
@@ -267,7 +308,7 @@ cc_test(
     size = "small",
     srcs = ["notches_test.cc"],
     deps = [
-        ":dsp",
+        ":notches",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
@@ -278,7 +319,7 @@ cc_test(
     size = "medium",
     srcs = ["limiter_test.cc"],
     deps = [
-        ":dsp",
+        ":limiter",
         "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],

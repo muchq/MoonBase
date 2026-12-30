@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <vector>
 
+#include "domains/media/libs/audio/dsp/copies.h"
 #include "domains/media/libs/audio/testing/signal.h"
 
 namespace audio {
@@ -49,7 +50,7 @@ TEST(UnisonTest, OneCopyIsABareOscillatorWhateverTheDetune) {
 }
 
 TEST(UnisonTest, TheOutermostCopiesAreAsFarOutAsAskedEachWay) {
-  for (int copies = 2; copies <= Unison::kMost; ++copies) {
+  for (int copies = 2; copies <= kMostCopies; ++copies) {
     const auto out = Fresh(1.0f, Wave::kSine, copies, 50.0f);
     const auto at = [&](float cents) {
       return testing::Tone(out, kHz * std::exp2(cents / 1200.0f), kRate);
@@ -103,7 +104,7 @@ TEST(UnisonTest, DetuneIsInTuneAtItsWidest) {
 TEST(UnisonTest, TheStartIsAboutAsLoudAsTheRest) {
   for (Wave wave : {Wave::kSaw, Wave::kPulse, Wave::kTriangle, Wave::kSine}) {
     const float one = Power(Fresh(0.1f, wave, 1, 0.0f));
-    for (int copies = 2; copies <= Unison::kMost; ++copies)
+    for (int copies = 2; copies <= kMostCopies; ++copies)
       for (bool mirrored : {false, true})
         EXPECT_NEAR(10.0f * std::log10(Power(Fresh(0.1f, wave, copies, 0.0f, mirrored)) / one),
                     0.0f, 1.0f)
@@ -113,7 +114,7 @@ TEST(UnisonTest, TheStartIsAboutAsLoudAsTheRest) {
 
 TEST(UnisonTest, ItIsAboutAsLoudHoweverManyThereAre) {
   const float one = Power(Fresh(4.0f, Wave::kSaw, 1, 25.0f));
-  for (int copies = 2; copies <= Unison::kMost; ++copies)
+  for (int copies = 2; copies <= kMostCopies; ++copies)
     EXPECT_NEAR(Power(Fresh(4.0f, Wave::kSaw, copies, 25.0f)) / one, 1.0f, 0.2f) << copies;
 }
 
@@ -135,8 +136,8 @@ TEST(UnisonTest, EveryNoteStartsTheSame) {
 }
 
 TEST(UnisonTest, ChangingHowManyDoesNotClick) {
-  for (int from = 1; from <= Unison::kMost; ++from) {
-    for (int to = 1; to <= Unison::kMost; ++to) {
+  for (int from = 1; from <= kMostCopies; ++from) {
+    for (int to = 1; to <= kMostCopies; ++to) {
       Unison unison;
       unison.Reset();
       Play(unison, 0.3f, Wave::kSine, from, 25.0f);

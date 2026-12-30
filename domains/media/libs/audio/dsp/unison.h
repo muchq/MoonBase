@@ -3,6 +3,7 @@
 
 #include <array>
 
+#include "domains/media/libs/audio/dsp/copies.h"
 #include "domains/media/libs/audio/dsp/oscillator.h"
 
 namespace audio {
@@ -11,8 +12,6 @@ namespace audio {
 // are about as loud together as one is alone.
 class Unison {
  public:
-  static constexpr int kMost = 7;
-
   // Every note then starts the same. Of two that play together, one has to be
   // `mirrored`, or they would be one sound in mono and not a wide one in stereo.
   void Reset(bool mirrored = false);
@@ -21,8 +20,8 @@ class Unison {
   float Next(Wave wave, float increment, float width, int copies, float cents, float smoothing);
 
  private:
-  std::array<Oscillator, kMost> oscillators_;
-  std::array<float, kMost> gains_{};
+  std::array<Oscillator, kMostCopies> oscillators_;
+  std::array<float, kMostCopies> gains_{};
   bool snap_ = true;
 };
 
