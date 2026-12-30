@@ -283,10 +283,13 @@ TEST_F(PresetBarTest, ItSaysWhenASaveFails) {
   Type("Mine");
   EXPECT_TRUE(Typing());
   EXPECT_TRUE(Note().startsWith("Couldn't save")) << Note();
-  EXPECT_TRUE(Note().endsWith(juce::String("write to\n~/") + above)) << Note();
+  EXPECT_TRUE(Note().endsWith(juce::String("\n~/") + above)) << Note();
 
   // By the name and in front of the picture, wherever the mouse goes.
-  Find("cutoff").mouseEnter(Mouse(Find("cutoff"), {5.0f, 5.0f}));
+  const auto rest = Hint();
+  auto& handle = Find("LFO source");
+  handle.mouseEnter(Mouse(handle, {5.0f, 5.0f}));
+  EXPECT_NE(Hint(), rest);
   EXPECT_TRUE(Note().startsWith("Couldn't save"));
   const auto& note = Find("preset note");
   const auto& bar = Find("presets");
@@ -296,6 +299,11 @@ TEST_F(PresetBarTest, ItSaysWhenASaveFails) {
               editor->getLocalArea(&bar, Find("preset typed").getBounds()).getCentreX(),
               look::kGrid);
   EXPECT_EQ(editor->getChildren().getLast(), &note);
+  const auto plate = Picture(Find("preset note"));
+  EXPECT_GT(Pixels(plate, Theme().menu), plate.getWidth() * plate.getHeight() / 2);
+  const int half = plate.getHeight() / 2;
+  for (const int y : {0, half})
+    EXPECT_GT(Pixels(plate.getClippedImage({0, y, plate.getWidth(), half}), Theme().ink), 20) << y;
   if (const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
     juce::FileOutputStream out(juce::File(dir).getChildFile("save_failed.png"));
     EXPECT_TRUE(juce::PNGImageFormat().writeImageToStream(Picture(*editor, 2.0f), out));
@@ -305,6 +313,37 @@ TEST_F(PresetBarTest, ItSaysWhenASaveFails) {
   EXPECT_EQ(Note(), "Type a name, then press Return");
   Find<juce::TextEditor>("preset typed").onEscapeKey();
   EXPECT_EQ(Note(), "");
+}
+
+TEST_F(PresetBarTest, ANameNeedsALetterOrNumber) {
+  Press("save");
+  Type("...");
+  EXPECT_TRUE(Typing());
+  EXPECT_EQ(Note(), "Type a name with a letter or number in it");
+}
+
+// Replacing is for saving: a rename never does.
+TEST_F(PresetBarTest, RenamingToATakenNameDoesNotOfferToReplaceIt) {
+  for (const char* name : {"One", "Two"}) {
+    Line("Save as...").action();
+    Type(name);
+  }
+  Line("Rename...").action();
+  for (int i = 0; i < 2; ++i) {
+    Type("One");
+    EXPECT_TRUE(Typing());
+    EXPECT_EQ(Note(),
+              juce::String(juce::CharPointer_UTF8("There is one called \u201cOne\u201d already")));
+  }
+}
+
+TEST_F(PresetBarTest, ItSaysWhenARenameFails) {
+  Press("save");
+  Type("Mine");
+  Line("Rename...").action();
+  ASSERT_TRUE(home.findChildFiles(juce::File::findFiles, true, "Mine.moono")[0].deleteFile());
+  Type("Better");
+  EXPECT_TRUE(Note().startsWith("Couldn't rename")) << Note();
 }
 
 TEST_F(PresetBarTest, SavingOverYourOwnSaysWhenItFails) {
@@ -318,6 +357,12 @@ TEST_F(PresetBarTest, SavingOverYourOwnSaysWhenItFails) {
   Press("save");
   EXPECT_TRUE(Note().startsWith("Couldn't save")) << Note();
   EXPECT_TRUE(Typing());  // To save it by another name, or press Escape.
+
+  // It was being saved over already, so trying again doesn't ask.
+  ASSERT_TRUE(folder.deleteFile());
+  ASSERT_TRUE(folder.getChildFile("Mine.moono").create());
+  Type("Mine");
+  EXPECT_FALSE(Typing());
 }
 
 TEST_F(PresetBarTest, AnEditedSoundSaysSo) {

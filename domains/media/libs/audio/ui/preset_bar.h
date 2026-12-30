@@ -47,7 +47,8 @@ class PresetBar final : public juce::Component, private juce::Timer {
   void AskName(bool rename);
   void TakeName();
   void StopNaming();
-  juce::String Failure(const juce::String& name) const;
+  // `tried` is "save" or "rename".
+  juce::String Failure(const char* tried, const juce::String& name) const;
   void paint(juce::Graphics& g) override;
 
   Presets& presets_;

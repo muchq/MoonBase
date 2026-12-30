@@ -31,17 +31,19 @@ class Plate final : public juce::Label {
     setColour(textColourId, theme.ink);
     setJustificationType(juce::Justification::centred);
     setInterceptsMouseClicks(false, false);
-    Say({});
+    Say({}, 0);
   }
 
-  void Say(const juce::String& text) {
+  // A line too long for `most` is cut short.
+  void Say(const juce::String& text, int most) {
     setText(text, juce::dontSendNotification);
     const auto lines = juce::StringArray::fromLines(text);
     float width = 0.0f;
     for (const auto& line : lines)
       width = std::max(width, juce::GlyphArrangement::getStringWidth(getFont(), line));
     const int cells = static_cast<int>(std::ceil(width / static_cast<float>(kGrid))) + 4;
-    setSize(cells * kGrid, lines.size() * kTextRow + kGrid);
+    setSize(std::clamp(cells * kGrid, 4 * kGrid, std::max(4 * kGrid, most / kGrid * kGrid)),
+            lines.size() * kTextRow + kGrid);
   }
 
   void paint(juce::Graphics& g) override {
@@ -391,7 +393,7 @@ void Editor::Hint(const juce::String& text) {
 
 void Editor::Note(const juce::String& text) {
   auto& plate = static_cast<Plate&>(*note_);
-  plate.Say(text);
+  plate.Say(text, getWidth());
   const int x = presets_.getX() + presets_.Named().getCentreX() - plate.getWidth() / 2;
   plate.setTopLeftPosition(
       std::clamp(x / kGrid * kGrid, 0, std::max(0, getWidth() - plate.getWidth())),

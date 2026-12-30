@@ -46,7 +46,11 @@ juce::String Percent(float amount) { return juce::String(juce::roundToInt(100 * 
 constexpr char kAsk[] = "Type a name, then press Return";
 
 juce::String Quoted(const juce::String& name) {
-  return juce::String(juce::CharPointer_UTF8("\u201c")) + name +
+  constexpr int kMost = 32;
+  const auto shown = name.length() <= kMost ? name
+                                            : name.substring(0, kMost - 1).trimEnd() +
+                                                  juce::String(juce::CharPointer_UTF8("\u2026"));
+  return juce::String(juce::CharPointer_UTF8("\u201c")) + shown +
          juce::String(juce::CharPointer_UTF8("\u201d"));
 }
 
@@ -197,7 +201,9 @@ void PresetBar::Save() {
     return Refresh();
   }
   AskName(false);
-  if (saved == Presets::Saved::kFailed) on_note(Failure(presets_.current().name));
+  if (saved == Presets::Saved::kNoName) return;
+  taken_ = presets_.current().name;  // Already being replaced.
+  on_note(Failure("save", taken_));
 }
 
 void PresetBar::Randomize() {
@@ -248,7 +254,7 @@ void PresetBar::TakeName() {
                   : "There is one called " + Quoted(name) + ". Press Return again to replace it");
       break;
     case Presets::Saved::kFailed:
-      on_note(Failure(name));
+      on_note(Failure(renaming_ ? "rename" : "save", name));
       break;
   }
   Refresh();
@@ -263,10 +269,11 @@ void PresetBar::StopNaming() {
   repaint();
 }
 
-juce::String PresetBar::Failure(const juce::String& name) const {
+juce::String PresetBar::Failure(const char* tried, const juce::String& name) const {
   const auto home = juce::File::getSpecialLocation(juce::File::userHomeDirectory);
   const auto folder = presets_.NearestFolder();
-  return "Couldn't save " + Quoted(name) + ". Check that you can write to\n" +
+  return "Couldn't " + juce::String(tried) + " " + Quoted(name) +
+         ".\nThe disk may be full, or this folder locked:\n" +
          (folder.isAChildOf(home) ? "~/" + folder.getRelativePathFrom(home)
                                   : folder.getFullPathName());
 }

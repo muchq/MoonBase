@@ -1095,7 +1095,7 @@ TEST_F(EditorTest, ASoundOfYoursIsSavedOrItSaysWhyNot) {
     plugin.reset(createPluginFilter());
     editor.reset(plugin->createEditorAndMakeActive());
   };
-  const auto save_as = [&](const char* name) {
+  const auto save_as = [&](const juce::String& name) {
     Find<juce::Button>("preset save").onClick();
     auto& typed = Find<juce::TextEditor>("preset typed");
     typed.setText(name);
@@ -1112,7 +1112,7 @@ TEST_F(EditorTest, ASoundOfYoursIsSavedOrItSaysWhyNot) {
   ASSERT_TRUE(folder.deleteRecursively());
   ASSERT_TRUE(folder.create());  // A file is in the way.
   open();
-  save_as("Mine");
+  save_as(juce::String::repeatedString("Long ", 13));
   const auto& note = Find<juce::Label>("preset note");
   EXPECT_TRUE(note.isVisible());
   EXPECT_TRUE(note.getText().endsWith("~/" + folder.getRelativePathFrom(home))) << note.getText();
