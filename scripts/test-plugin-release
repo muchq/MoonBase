@@ -197,7 +197,11 @@ done
 # muchq.com/audio, MuchQ Installer and muchq-plugins look for plug-ins in the list of
 # releases, 100 to a request, and GitHub allows each visitor 60 an hour. An iOS build
 # goes to TestFlight, and nobody can install its IPA from a release.
-IOS_RELEASES=$(cd "$REPO/.github/workflows" && grep -lE 'gh release create|softprops/action-gh-release' ./*ios*.yml | paste -sd' ' -)
+IOS=$(cd "$REPO/.github/workflows" && grep -l 'fastlane pilot' ./* | paste -sd' ' -)
+check "finds the workflows that upload iOS builds" [ -n "$IOS" ]
+# shellcheck disable=SC2086 # a list of names without spaces
+IOS_RELEASES=$(cd "$REPO/.github/workflows" &&
+  grep -lE 'gh release|/releases|gh-release|release-action|release-rust-tool' /dev/null $IOS | paste -sd' ' -)
 check "iOS builds stay out of the list of releases: $IOS_RELEASES" [ -z "$IOS_RELEASES" ]
 
 # "Re-run failed jobs" reuses the old plan, so the release job looks for itself.

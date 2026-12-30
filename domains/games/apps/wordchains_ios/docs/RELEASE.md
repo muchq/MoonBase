@@ -2,7 +2,7 @@
 
 ## Overview
 
-The iOS release pipeline mirrors the wordchains CLI release process:
+Each new version goes to TestFlight:
 
 1. **Version detection** — after each green `main` build, CI reads
    `CFBundleShortVersionString` from `Info.plist` and releases it if no

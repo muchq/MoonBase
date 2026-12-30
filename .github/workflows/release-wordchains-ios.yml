@@ -32,7 +32,6 @@ jobs:
     if: github.event.workflow_run.conclusion == 'success'
     outputs:
       version: ${{ steps.version_check.outputs.version }}
-      tag: ${{ steps.version_check.outputs.tag }}
       should_release: ${{ steps.version_check.outputs.release }}
     steps:
       - uses: actions/checkout@v7
@@ -190,12 +189,9 @@ jobs:
           path: ${{ env.IPA_FILE }}
 
   release:
-    needs: [check-and-tag, build]
-    if: always() && needs.build.result == 'success'
+    needs: build
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v7
-
       # Named, the artifact's file lands directly in artifacts/, so the
       # upload names it from the build's output: no glob to match.
       - uses: actions/download-artifact@v8
