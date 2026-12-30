@@ -4,6 +4,7 @@
 
 #include "domains/media/apps/billionaire/synth.h"
 #include "domains/media/libs/audio/dsp/lfo.h"
+#include "domains/media/libs/audio/plugin/fx.h"
 #include "domains/media/libs/audio/plugin/parameters.h"
 
 namespace billionaire {
@@ -115,6 +116,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout CreateParameters() {
                              static_cast<int>(swing.run)));
   }
   audio::AddDepths<kSources, kRoutes>(layout, initial, DepthUnit);
+  audio::AddFx(layout, 3);
   return layout;
 }
 

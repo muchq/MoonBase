@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -322,8 +323,12 @@ TEST_F(EditorTest, EverySeparatorLinesUp) {
   for (auto* child : editor->getChildren())
     if (dynamic_cast<audio::Section*>(child) != nullptr)
       rows[child->getY()].push_back(child->getX());
-  ASSERT_EQ(rows.size(), 3u);
+  ASSERT_EQ(rows.size(), 4u);
   rows.erase(rows.begin());  // The operators, one over another.
+  // The effects have two of the three.
+  auto& effects = rows.rbegin()->second;
+  ASSERT_EQ(effects.size(), 2u);
+  effects.insert(std::next(effects.begin()), rows.begin()->second[1]);
   EXPECT_EQ(rows.begin()->second.size(), 3u);
   for (const auto& [top, starts] : rows) EXPECT_EQ(starts, rows.begin()->second) << top;
 }

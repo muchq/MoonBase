@@ -74,6 +74,7 @@ synth_plugin(
         "//domains/media/libs/audio/dsp:notches",
         "//domains/media/libs/audio/dsp:song",
         "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/plugin:fx",
         "//domains/media/libs/audio/presets",
         "//domains/media/libs/audio/ui",
     ],

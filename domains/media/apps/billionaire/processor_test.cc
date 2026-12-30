@@ -42,6 +42,9 @@ TEST_F(ParametersTest, EachParameterChangesThePatch) {
   EXPECT_EQ(reader.Read(), Patch());
   std::vector<Patch> seen{reader.Read()};
   for (auto* parameter : host.getParameters()) {
+    // The effects have a part of their own: see FxTest.
+    const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
+    if (id.startsWith("delay_") || id.startsWith("reverb_")) continue;
     const float before = parameter->getValue();
     parameter->setValueNotifyingHost(before > 0.5f ? 0.0f : 1.0f);
     for (const Patch& other : seen) EXPECT_NE(reader.Read(), other) << parameter->getName(64);
@@ -86,7 +89,9 @@ TEST_F(ProcessorTest, ParameterIdsAndChoicesAreStable) {
       "lfo_tone lfo_level lfo_spread lfo_2_tune lfo_2_ratio_1 lfo_2_fine_1 lfo_2_level_1 "
       "lfo_2_ratio_2 lfo_2_fine_2 lfo_2_level_2 lfo_2_ratio_3 lfo_2_fine_3 lfo_2_level_3 "
       "lfo_2_ratio_4 lfo_2_fine_4 lfo_2_level_4 lfo_2_feedback lfo_2_cutoff lfo_2_resonance "
-      "lfo_2_drive lfo_2_distortion lfo_2_tone lfo_2_level lfo_2_spread");
+      "lfo_2_drive lfo_2_distortion lfo_2_tone lfo_2_level lfo_2_spread "
+      "delay_on delay_sync delay_time delay_feedback delay_ping_pong delay_mix "
+      "reverb_on reverb_size reverb_decay reverb_damping reverb_mix");
   EXPECT_EQ(choices.joinIntoString("\n"),
             "wave_1: Sine|Half|Triangle|Saw|Square\n"
             "wave_2: Sine|Half|Triangle|Saw|Square\n"
@@ -107,7 +112,12 @@ TEST_F(ProcessorTest, ParameterIdsAndChoicesAreStable) {
             "sync_2: Off|4 bars|2 bars|1 bar|1/2 dotted|1/2|1/2 triplet|1/4 dotted|1/4|1/4 "
             "triplet|1/8 dotted|1/8|1/8 triplet|1/16 dotted|1/16|1/16 triplet|1/32 "
             "dotted|1/32|1/32 triplet\n"
-            "run_2: Free|Note|Once");
+            "run_2: Free|Note|Once\n"
+            "delay_on: Off|On\n"
+            "delay_sync: Off|1 bar|1/2 dotted|1/2|1/2 triplet|1/4 dotted|1/4|1/4 triplet|1/8 "
+            "dotted|1/8|1/8 triplet|1/16 dotted|1/16|1/16 triplet|1/32 dotted|1/32|1/32 triplet\n"
+            "delay_ping_pong: Off|On\n"
+            "reverb_on: Off|On");
 }
 
 TEST_F(ParametersTest, EachVoiceModeIsReadAsItIsNamed) {
@@ -123,7 +133,9 @@ TEST_F(ParametersTest, EachVoiceModeIsReadAsItIsNamed) {
 TEST_F(ProcessorTest, LaterParametersHaveLaterVersions) {
   for (auto* parameter : plugin->getParameters()) {
     const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
-    EXPECT_EQ(parameter->getVersionHint(), id == "voice_mode" ? 2 : 1) << id;
+    const bool effect = id.startsWith("delay_") || id.startsWith("reverb_");
+    const int version = effect ? 3 : id == "voice_mode" ? 2 : 1;
+    EXPECT_EQ(parameter->getVersionHint(), version) << id;
   }
 }
 
