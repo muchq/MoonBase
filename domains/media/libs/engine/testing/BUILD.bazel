@@ -1,0 +1,35 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_juce//juce:defs.bzl", "juce_plugin")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//domains/media/libs/engine:__pkg__"],
+)
+
+cc_library(
+    name = "faults",
+    hdrs = ["faults.h"],
+)
+
+# A plug-in that does something else wrong for each low note.
+juce_plugin(
+    name = "Faulty",
+    srcs = ["faulty.cc"],
+    bundle_id = "com.muchq.faulty",
+    formats = ["vst3"],
+    is_synth = True,
+    manufacturer = "MuchQ",
+    manufacturer_code = "MchQ",
+    midi_input = True,
+    plugin_code = "Flty",
+    visibility = ["//domains/media/libs/engine:__pkg__"],
+    deps = [":faults"],
+)
+
+# The engine without a sound card: it plays to nowhere, at the pace of one.
+cc_binary(
+    name = "silent_engine",
+    srcs = ["silent_engine.cc"],
+    linkstatic = True,
+    deps = ["//domains/media/libs/engine:server"],
+)

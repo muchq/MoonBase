@@ -38,8 +38,11 @@ card, every plug-in and the plug-ins' own windows.
 - **It costs no latency.** Sound never crosses between them, only edits, meters and saved settings.
 - **When a plug-in crashes**, the app starts the engine again from the song and the last settings it
   was sent. The plug-in to blame stays off until the player turns it back on.
-- **Knowing which one:** before running a plug-in, the engine writes its number to memory both
-  processes share, which outlives it. If the number stops changing, that plug-in has hung.
+- **Knowing which one:** before running a plug-in, the engine writes its track to memory both
+  processes share, which outlives it. If it stays in one call for a second while playing, or 30
+  while loading, that plug-in has hung.
+- **When nobody is to blame**, as when a plug-in crashes on a thread of its own, they all load again.
+  After the third time in a row the engine stays off until the player starts it.
 
 What it doesn't do:
 
@@ -68,12 +71,15 @@ Each is useful alone. Phase 1 is four PRs, and the rest get an issue each when t
 - **1b. Project.** One track with an instrument, saved and reopened. A missing plug-in is named,
   and its settings survive another save. Work that isn't saved goes in a file beside the project. In
   [`libs/project`](../libs/project).
-- **1c. Play it.** The engine in its own process, started again when it dies. Audio out, and MIDI
-  from every keyboard, plugged in at any time. #2067 needs the last two for the standalone synths.
+- **1c. Play it.** The engine in its own process, started again when it dies, in
+  [`libs/engine`](../libs/engine). Then audio out, and MIDI from every keyboard, plugged in at any
+  time: both are in #2087 for the standalone synths, and move to the engine once that has merged.
 - **1d. A window.** Pick a plug-in, open its editor, save and open. Autosave as the song changes,
   and offer what it kept, or turn it down. A place for a song that was never saved, so it has an
-  autosave too. Needs [rules_juce#28](https://github.com/muchq/rules_juce/issues/28) for the app
-  itself. The app can run itself as the scanner and the engine, which saves shipping three programs.
+  autosave too. A plug-in's window runs its code outside the calls the engine makes, so it has to
+  learn whose window it is that crashed or hung. Needs
+  [rules_juce#28](https://github.com/muchq/rules_juce/issues/28) for the app itself. The app can run
+  itself as the scanner and the engine, which saves shipping three programs.
 
 **2. Sequence.** MIDI tracks, recorded or drawn, on a timeline with a piano roll. Tempo, time
 signature, loop, metronome, quantize and undo. Offline render of the song, a selection or each
@@ -102,7 +108,7 @@ possible measures it.
 | Scanning a plug-in, in its own process | 100 ms | 16 ms | 1a |
 | Allocations while playing, from the first note | None | None, in a test | 1a |
 | Opening the app with nothing new to scan | No plug-in opened | None, in a test | 1b |
-| From a crash to sound again, with 8 of our synths | 1 s | | 1c |
+| From a crash to sound again, with 8 of our synths | 1 s | 0.2 s, without a sound card to open | 1c |
 | 32 empty tracks | 5% of a block | | 2 |
 | Offline render | No sleeping and no real-time clock | | 2 |
 

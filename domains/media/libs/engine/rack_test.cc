@@ -1,0 +1,205 @@
+#include "domains/media/libs/engine/rack.h"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <atomic>
+#include <functional>
+#include <thread>
+#include <vector>
+
+#include "domains/media/libs/audio/testing/allocations.h"
+
+namespace engine {
+namespace {
+
+constexpr int kBlock = 64;
+
+// Holds a level for as long as it has a note.
+class Tone : public juce::AudioProcessor {
+ public:
+  explicit Tone(float level, int channels = 2)
+      : AudioProcessor(BusesProperties().withOutput(
+            "Out", juce::AudioChannelSet::canonicalChannelSet(channels))),
+        level_(level) {}
+
+  std::function<void()> on_block = [] {};
+  std::vector<int> blocks;
+  double rate = 0;
+  int events = 0;
+
+  void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
+    on_block();
+    if (blocks.size() < blocks.capacity()) blocks.push_back(audio.getNumSamples());
+    for (const auto event : midi) {
+      held_ = event.getMessage().isNoteOn();
+      ++events;
+    }
+    for (int c = 0; c < audio.getNumChannels(); ++c)
+      juce::FloatVectorOperations::fill(audio.getWritePointer(c), held_ ? level_ : 0.0f,
+                                        audio.getNumSamples());
+  }
+  void prepareToPlay(double to, int) override { rate = to; }
+  const juce::String getName() const override { return "Tone"; }
+  void releaseResources() override {}
+  bool acceptsMidi() const override { return true; }
+  bool producesMidi() const override { return false; }
+  double getTailLengthSeconds() const override { return 0.0; }
+  int getNumPrograms() override { return 1; }
+  int getCurrentProgram() override { return 0; }
+  void setCurrentProgram(int) override {}
+  const juce::String getProgramName(int) override { return {}; }
+  void changeProgramName(int, const juce::String&) override {}
+  bool hasEditor() const override { return false; }
+  juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+  void getStateInformation(juce::MemoryBlock&) override {}
+  void setStateInformation(const void*, int) override {}
+
+ private:
+  const float level_;
+  bool held_ = false;
+};
+
+class RackTest : public ::testing::Test {
+ protected:
+  RackTest() { rack.Prepare(48000, kBlock); }
+
+  void Press(int track) { rack.Send(track, juce::MidiMessage::noteOn(1, 60, juce::uint8{100})); }
+  // The last sample on each side. What was there before must not matter.
+  std::array<float, 2> Hear(int samples = kBlock) {
+    std::array<std::vector<float>, 2> audio;
+    for (auto& side : audio) side.assign(static_cast<size_t>(samples), 9.0f);
+    const std::array out{audio[0].data(), audio[1].data()};
+    rack.Play(out.data(), 2, samples);
+    return {audio[0].back(), audio[1].back()};
+  }
+  using Sides = std::array<float, 2>;
+
+  Board board{};
+  Rack rack{board};
+};
+
+TEST_F(RackTest, IsSilentWithNothingInIt) { EXPECT_EQ(Hear(), (Sides{0.0f, 0.0f})); }
+
+TEST_F(RackTest, MixesTracksAndSendsEachItsOwnNotes) {
+  Tone one(0.25f), two(0.5f);
+  rack.Add(1, one);
+  rack.Add(2, two);
+  Press(1);
+  EXPECT_EQ(Hear(), (Sides{0.25f, 0.25f}));
+  Press(2);
+  EXPECT_EQ(Hear(), (Sides{0.75f, 0.75f}));
+  rack.Send(1, juce::MidiMessage::noteOff(1, 60));
+  EXPECT_EQ(Hear(), (Sides{0.5f, 0.5f}));
+  rack.Remove(2);
+  EXPECT_EQ(Hear(), (Sides{0.0f, 0.0f}));
+}
+
+TEST_F(RackTest, ANoteForNobodyIsLost) {
+  Press(1);
+  Hear();
+  Tone one(0.25f);
+  rack.Add(1, one);
+  EXPECT_EQ(Hear(), (Sides{0.0f, 0.0f}));
+}
+
+TEST_F(RackTest, PlaysMonoOnBothSidesAndTheFirstPairOfMany) {
+  Tone mono(0.25f, 1), many(0.5f, 6);
+  rack.Add(1, mono);
+  rack.Add(2, many);
+  Press(1);
+  EXPECT_EQ(Hear(), (Sides{0.25f, 0.25f}));
+  Press(2);
+  EXPECT_EQ(Hear(), (Sides{0.75f, 0.75f}));
+}
+
+TEST_F(RackTest, TakesABlockLongerThanItWasTold) {
+  Tone tone(0.25f);
+  tone.blocks.reserve(8);
+  rack.Add(1, tone);
+  Press(1);
+  EXPECT_EQ(Hear(2 * kBlock + 1), (Sides{0.25f, 0.25f}));
+  EXPECT_EQ(tone.blocks, (std::vector{kBlock, kBlock, 1}));
+  EXPECT_EQ(tone.events, 1);  // Not once for each.
+}
+
+TEST_F(RackTest, PreparesItsPluginsAgainForANewRate) {
+  Tone tone(0.25f);
+  rack.Add(1, tone);
+  rack.Prepare(96000, 2 * kBlock);
+  EXPECT_EQ(tone.rate, 96000);
+  Press(1);
+  EXPECT_EQ(Hear(2 * kBlock), (Sides{0.25f, 0.25f}));
+}
+
+TEST_F(RackTest, SaysWhichIsRunningAndHowLoudItGot) {
+  Tone one(0.25f), two(0.5f);
+  std::vector<int> ran;
+  one.on_block = two.on_block = [&] { ran.push_back(board.audio.track); };
+  rack.Add(1, one);
+  rack.Add(2, two);
+  const unsigned before = board.audio.turns;
+  Press(2);
+  Hear();
+  EXPECT_EQ(ran, (std::vector{1, 2}));
+  EXPECT_EQ(board.audio.turns, before + 2);
+  EXPECT_EQ(board.audio.track, 0);
+  rack.Send(2, juce::MidiMessage::noteOff(1, 60));
+  Hear();
+  EXPECT_EQ(board.peak, 0.5f);
+}
+
+TEST_F(RackTest, ItIsAsLoudBelowZero) {
+  Tone tone(-0.5f);
+  rack.Add(1, tone);
+  Press(1);
+  Hear();
+  EXPECT_EQ(board.peak, 0.5f);
+}
+
+TEST_F(RackTest, DropsNotesRatherThanWaitWhenThereAreTooMany) {
+  Tone tone(0.25f);
+  rack.Add(1, tone);
+  for (int i = 0; i < 5000; ++i) Press(1);
+  EXPECT_EQ(Hear(), (Sides{0.25f, 0.25f}));
+}
+
+TEST_F(RackTest, NothingAllocatesWhilePlayingEvenWhenItIsFull) {
+  Tone one(0.25f), many(0.5f, 6);
+  rack.Add(1, one);
+  rack.Add(2, many);
+  for (int i = 0; i < 5000; ++i) Press(2);
+  std::array<std::array<float, kBlock>, 2> audio;
+  const std::array out{audio[0].data(), audio[1].data()};
+  EXPECT_EQ(audio::testing::AllocationsIn([&] { rack.Play(out.data(), 2, kBlock); }), 0);
+}
+
+// The rest is for the thread sanitizer.
+TEST_F(RackTest, NothingPlaysOneThatWasRemovedWhileItPlayed) {
+  std::atomic<bool> done = false, entered = false;
+  std::thread audio([&] {
+    while (!done) Hear();
+  });
+  for (int i = 0; i < 200; ++i) {
+    std::atomic<bool> removed = false, late = false;
+    entered = false;
+    Tone tone(0.25f);
+    tone.on_block = [&] {
+      entered = true;
+      std::this_thread::yield();
+      if (removed) late = true;
+    };
+    rack.Add(1, tone);
+    Press(1);
+    while (!entered) std::this_thread::yield();
+    rack.Remove(1);
+    removed = true;
+    std::this_thread::yield();
+    EXPECT_FALSE(late);
+  }
+  done = true;
+  audio.join();
+}
+
+}  // namespace
+}  // namespace engine
