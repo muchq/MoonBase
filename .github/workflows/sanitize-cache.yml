@@ -80,7 +80,7 @@ jobs:
       # The path and the start of the key are setup-bazel's, which restores the
       # newest that matches both.
       - name: Save the cache
-        if: steps.test.outputs.added == 'true'
+        if: ${{ !cancelled() && steps.test.outputs.added == 'true' }}
         uses: actions/cache/save@v5
         with:
           path: ${{ steps.disk.outputs.path }}

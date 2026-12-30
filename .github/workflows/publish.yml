@@ -109,7 +109,7 @@ jobs:
 
       # Last, so that no image waits for it.
       - name: Save the disk cache
-        if: steps.test.outputs.added == 'true'
+        if: ${{ !cancelled() && steps.test.outputs.added == 'true' }}
         uses: actions/cache/save@v5
         with:
           path: ${{ steps.disk.outputs.path }}
