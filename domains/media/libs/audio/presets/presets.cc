@@ -110,11 +110,15 @@ bool Presets::Open(const Preset& preset) {
       parameter->setAttribute("id", setting.id);
       parameter->setAttribute("value", setting.value);
     }
+    KeepAttachmentSettings(xml);
     Replace(std::move(xml));
   } else {
     const auto xml = juce::parseXML(FileOf(preset.name));
-    if (xml == nullptr || !Replace(*xml)) return false;
-    TakeAttachment(*xml);
+    if (xml == nullptr) return false;
+    const bool attached = xml->hasAttribute(kAttachedKey);
+    if (!attached) KeepAttachmentSettings(*xml);
+    if (!Replace(*xml)) return false;
+    if (attached) TakeAttachment(*xml);
   }
   SetCurrent(preset, Values());
   before_.clear();
@@ -238,8 +242,10 @@ Attachment Presets::attachment() const {
   return attachment_;
 }
 
-void Presets::OnAttachment(std::function<void(const Attachment&)> changed) {
+void Presets::OnAttachment(std::function<void(const Attachment&)> changed,
+                           std::vector<juce::String> settings) {
   const juce::ScopedLock locked(lock_);
+  attachment_settings_ = std::move(settings);
   attachment_changed_ = std::move(changed);
   attachment_changed_(attachment_);
 }
@@ -258,6 +264,18 @@ void Presets::TakeAttachment(const juce::XmlElement& sound) {
   if (attachment == attachment_) return;
   attachment_ = std::move(attachment);
   attachment_changed_(attachment_);
+}
+
+void Presets::KeepAttachmentSettings(juce::XmlElement& sound) const {
+  if (attachment_ == Attachment{}) return;
+  for (const auto& id : attachment_settings_) {
+    auto* parameter = sound.getChildByAttribute("id", id);
+    if (parameter == nullptr) {
+      parameter = sound.createNewChildElement("PARAM");
+      parameter->setAttribute("id", id);
+    }
+    parameter->setAttribute("value", state_.getRawParameterValue(id)->load());
+  }
 }
 
 std::unique_ptr<juce::XmlElement> Presets::Session() {

@@ -137,6 +137,35 @@ TEST(RecordingTest, WhatIsNoNumberIsSilence) {
     ASSERT_LT(std::abs(recording.At(position, 3.0).left), 1.0f);
 }
 
+// Such as one turn of a wave, to loop.
+TEST(RecordingTest, NorDoesATinyOneAlias) {
+  for (size_t size : {40u, 64u, 100u, 200u}) {
+    Samples samples{.left = std::vector<float>(size)};
+    for (size_t i = 0; i < size; ++i)
+      samples.left[i] = std::sin(2.0f * std::numbers::pi_v<float> * 0.2f * static_cast<float>(i));
+    const Recording recording(std::move(samples));
+    for (double step : {8.0, 16.0}) {
+      const auto middle = static_cast<double>(size) / 2.0;
+      for (double at = middle - 8.0; at < middle + 8.0; at += 1.0)
+        EXPECT_LT(std::abs(recording.At(at, step).left), 0.15f) << size << " " << step;
+    }
+  }
+}
+
+TEST(RecordingTest, AtFullLevelItsLoudestSampleIsFullScale) {
+  Samples quiet{.left = {0.0f, 0.1f, -0.05f}, .right = {0.0f, -0.2f, 0.1f}};
+  quiet = AtFullLevel(std::move(quiet));
+  EXPECT_NEAR(quiet.right[1], -1.0f, 1e-6f);
+  EXPECT_NEAR(quiet.left[1], 0.5f, 1e-6f);  // The sides stay as they were to each other.
+  EXPECT_NEAR(AtFullLevel({.left = {8.0f, 4.0f}}).left[1], 0.5f, 1e-6f);
+  EXPECT_EQ(AtFullLevel({.left = {0.0f, 0.0f}}).left[1], 0.0f);
+  // Nothing but noise stays quiet.
+  EXPECT_NEAR(AtFullLevel({.left = {1e-5f}}).left[0], 1e-3f, 1e-6f);
+  // One bad sample doesn't hide the rest.
+  constexpr float kInfinity = std::numeric_limits<float>::infinity();
+  EXPECT_NEAR(AtFullLevel({.left = {0.5f, kInfinity}}).left[0], 1.0f, 1e-6f);
+}
+
 TEST(RecordingTest, TheShinyThingIsAMiddleCThatDiesAway) {
   const Samples shiny = Shiny();
   EXPECT_LE(Peak(shiny.left), 1.0f);

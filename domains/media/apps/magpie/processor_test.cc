@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <thread>
@@ -11,6 +12,7 @@
 #include "domains/media/apps/magpie/files.h"
 #include "domains/media/apps/magpie/parameters.h"
 #include "domains/media/apps/magpie/testing.h"
+#include "domains/media/libs/audio/dsp/delay.h"
 #include "domains/media/libs/audio/plugin/plugin.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
 #include "domains/media/libs/audio/testing/signal.h"
@@ -97,6 +99,23 @@ TEST_F(ProcessorTest, AnEchoInSyncKeepsToTheSong) {
   }
 }
 
+TEST_F(ProcessorTest, WithSyncTheTailHasRoomForAnyTempo) {
+  Parameter("echo").setValueNotifyingHost(1.0f);
+  const double free = plugin->getTailLengthSeconds();
+  auto& sync = dynamic_cast<juce::AudioParameterChoice&>(Parameter("echo_sync"));
+  sync = sync.choices.indexOf("1/16");
+  EXPECT_GT(plugin->getTailLengthSeconds(), std::max(free, double{audio::Delay::kLongest}));
+}
+
+TEST_F(ProcessorTest, AQuietRecordingPlaysAsLoudAsAnother) {
+  auto quiet = Sine(700.0f);
+  for (float& sample : quiet) sample /= 30.0f;
+  PresetsOf(*plugin).Attach(File("a.wav", testing::Wav(Sine(700.0f))));
+  const float loud = Heard(*plugin, 700.0f);
+  PresetsOf(*plugin).Attach(File("b.wav", testing::Wav(quiet)));
+  EXPECT_NEAR(Heard(*plugin, 700.0f), loud, 0.02f * loud);
+}
+
 TEST_F(ProcessorTest, ARecordingPlaysFromTheNextNote) {
   EXPECT_LT(Heard(*plugin, 700.0f), 0.01f);
   PresetsOf(*plugin).Attach(File("a.wav", testing::Wav(Sine(700.0f))));
@@ -119,8 +138,16 @@ TEST_F(ProcessorTest, AProjectHasTheRecordingInIt) {
 
 TEST_F(ProcessorTest, TheBuiltInSoundsKeepTheRecording) {
   PresetsOf(*plugin).Attach(File("a.wav", testing::Wav(Sine(700.0f))));
-  PresetsOf(*plugin).Step(1);
+  for (const char* id : {"start", "end", "loop_start"}) Parameter(id).setValueNotifyingHost(0.4f);
+  Parameter("end").setValueNotifyingHost(0.9f);
+  Parameter("cutoff").setValueNotifyingHost(0.9f);
+  ASSERT_TRUE(PresetsOf(*plugin).Load({"Init", true}));
   EXPECT_GT(Heard(*plugin, 700.0f), 0.05f);
+  // And how it is trimmed, but nothing else.
+  for (const char* id : {"start", "loop_start"})
+    EXPECT_NEAR(Parameter(id).getValue(), 0.4f, 1e-4f) << id;
+  EXPECT_NEAR(Parameter("end").getValue(), 0.9f, 1e-4f);
+  EXPECT_EQ(Parameter("cutoff").getValue(), Parameter("cutoff").getDefaultValue());
 }
 
 // Another version may read what this one can't, so it stays in the project.
@@ -160,8 +187,8 @@ class DeckTest : public ProcessorTest {
     return file;
   }
 
-  const juce::File folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                                .getNonexistentChildFile("magpie", "");
+  const juce::File folder =
+      juce::File(::testing::TempDir()).getNonexistentChildFile("magpie", "", false);
   audio::Presets& presets = PresetsOf(*plugin);
   Deck deck{presets};
 };

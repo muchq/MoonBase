@@ -555,6 +555,48 @@ TEST_F(PresetsTest, ABuiltInSoundLeavesWhatIsAttached) {
   EXPECT_EQ(presets().attachment(), kBell);
 }
 
+// One saved with nothing attached is something to do to whatever is.
+TEST_F(PresetsTest, APresetOfYoursWithNothingAttachedLeavesWhatIs) {
+  ASSERT_EQ(presets().SaveAs("Bare"), Saved::kYes);
+  presets().Attach(kBell);
+  ASSERT_TRUE(presets().Load({"Bare"}));
+  EXPECT_EQ(presets().attachment(), kBell);
+}
+
+TEST_F(PresetsTest, SettingsOfWhatIsAttachedStayWithIt) {
+  presets().OnAttachment([](const Attachment&) {}, {"warm"});
+  auto& warm = plugin->Parameter("warm");
+  const auto set = [&](float value) { plugin->SetAll(value); };
+  set(0.6f);
+  ASSERT_EQ(presets().SaveAs("Bare"), Saved::kYes);
+  presets().Attach(kBell);
+  set(0.7f);
+  ASSERT_EQ(presets().SaveAs("Bell"), Saved::kYes);
+  // Whatever the sound says of them.
+  for (const Preset& preset : {Preset{"Plain", true}, {"Both", true}, {"Bare"}}) {
+    set(0.8f);
+    ASSERT_TRUE(presets().Load(preset));
+    EXPECT_NEAR(warm.getValue(), 0.8f, 1e-4f) << preset.name;
+    EXPECT_LT(loud().getValue(), 0.7f) << preset.name;
+    EXPECT_FALSE(presets().Changed()) << preset.name;
+  }
+  // One with something attached brings its own.
+  ASSERT_TRUE(presets().Load({"Bell"}));
+  EXPECT_NEAR(warm.getValue(), 0.7f, 1e-4f);
+  // And with nothing attached, they are settings like the rest.
+  presets().Attach({});
+  ASSERT_TRUE(presets().Load({"Plain", true}));
+  EXPECT_EQ(warm.getValue(), 0.0f);
+}
+
+TEST_F(PresetsTest, TheDiceLeaveWhatIsAttached) {
+  presets().Attach(kBell);
+  presets().Randomize(1.0f, 1);
+  EXPECT_EQ(presets().attachment(), kBell);
+  presets().Undo();
+  EXPECT_EQ(presets().attachment(), kBell);
+}
+
 TEST_F(PresetsTest, AttachingChangesTheSoundUntilItIsSaved) {
   ASSERT_EQ(presets().SaveAs("Mine"), Saved::kYes);
   EXPECT_FALSE(presets().Changed());

@@ -84,6 +84,9 @@ inline constexpr char kReverbSize[] = "reverb_size";
 inline constexpr char kReverbDecay[] = "reverb_decay";
 }  // namespace id
 
+// These say something of the recording, not of what is done to it, so they stay with it.
+inline constexpr std::array kOfTheRecording{id::kTune, id::kStart, id::kEnd, id::kLoopStart};
+
 using Source = audio::Source<Patch, Depths>;
 inline constexpr Source kEnvelope{"Envelope", &Patch::by_envelope, 0};
 // What the player's hands do. The wheel is the same for every note.

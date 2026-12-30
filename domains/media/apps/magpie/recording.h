@@ -40,6 +40,9 @@ class Recording {
 // What Magpie opens with: something shiny, struck at middle C.
 Samples Shiny();
 
+// Turned up, or down, until its loudest sample is at full scale. By 40 dB at most.
+Samples AtFullLevel(Samples samples);
+
 }  // namespace magpie
 
 #endif

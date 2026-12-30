@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "domains/media/apps/magpie/files.h"
+#include "domains/media/apps/magpie/patch.h"
 
 namespace magpie {
 namespace {
@@ -21,7 +22,8 @@ std::span<const std::uint8_t> In(const void* data, size_t size) {
 }  // namespace
 
 Deck::Deck(audio::Presets& presets) : presets_(presets) {
-  presets_.OnAttachment([this](const audio::Attachment& attachment) { Follow(attachment); });
+  presets_.OnAttachment([this](const audio::Attachment& attachment) { Follow(attachment); },
+                        {kOfTheRecording.begin(), kOfTheRecording.end()});
 }
 
 Deck::~Deck() {
@@ -57,7 +59,7 @@ void Deck::Follow(const audio::Attachment& attachment) {
       decoded.problem = "What was saved is damaged";
     }
     loaded.problem = decoded.problem;
-    loaded.recording = std::make_shared<const Recording>(std::move(decoded.samples));
+    loaded.recording = std::make_shared<const Recording>(AtFullLevel(std::move(decoded.samples)));
   }
   const juce::ScopedLock lock(lock_);
   next_.Give(loaded.recording);

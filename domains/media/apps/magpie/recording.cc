@@ -16,7 +16,6 @@ using audio::Frame;
 constexpr int kReach = 16;    // Samples weighed up on either side.
 constexpr int kPhases = 256;  // Places between two samples.
 constexpr int kWidths = 12;   // Steps between a sound as it is and one an octave up.
-constexpr size_t kShortest = 64;
 
 // A windowed sinc for each width, at each place. The first width leaves a sound alone.
 class Kernel {
@@ -93,7 +92,7 @@ Recording::Recording(Samples samples) {
   for (auto* side : {&samples.left, &samples.right})
     for (float& sample : *side) sample = audio::Clean(sample);
   levels_.push_back(std::move(samples));
-  while (levels_.back().left.size() > kShortest) {
+  while (levels_.back().left.size() > 1) {
     const Samples& above = levels_.back();
     const size_t half = above.left.size() / 2;
     Samples below{.left = std::vector<float>(half),
@@ -141,6 +140,21 @@ Samples Shiny() {
              std::sin(2.0f * std::numbers::pi_v<float> * std::fmod(kMiddleC * ratio * t, 1.0f));
     samples.left[i] = 0.9f * sum * std::min((kSeconds - t) / kEnd, 1.0f);
   }
+  return samples;
+}
+
+Samples AtFullLevel(Samples samples) {
+  constexpr float kMost = 100.0f;
+  float loudest = 0.0f;
+  for (auto* side : {&samples.left, &samples.right})
+    for (float& sample : *side) {
+      sample = std::isfinite(sample) ? sample : 0.0f;
+      loudest = std::max(loudest, std::abs(sample));
+    }
+  if (loudest == 0.0f) return samples;
+  const float gain = std::min(1.0f / loudest, kMost);
+  for (auto* side : {&samples.left, &samples.right})
+    for (float& sample : *side) sample *= gain;
   return samples;
 }
 

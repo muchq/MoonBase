@@ -122,10 +122,6 @@ void Scene::Measure() {
       for (size_t at = from; at < to && !side->empty(); ++at)
         reach_[i] = std::max(reach_[i], std::abs((*side)[at]));
   }
-  // As tall as it can be, so that a quiet one can be seen too.
-  const float most = reach_.empty() ? 0.0f : *std::ranges::max_element(reach_);
-  if (most > 0.0f)
-    for (float& reach : reach_) reach /= most;
 }
 
 void Scene::resized() { Measure(); }
