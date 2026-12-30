@@ -6,6 +6,7 @@
 
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -74,7 +75,8 @@ class Player final : private juce::ChangeListener,
   void OpenInputs();
   // From the input with this channel. On any thread.
   void Receive(int channel, const juce::MidiMessage& message);
-  // Lets go of its pedal and wheels, but for what another holds.
+  // Lets go of its pedal, but for another's, and of its wheels. One that it moved last goes to
+  // where whoever moved it before has it.
   void Rest(int channel);
   void Send(const juce::MidiMessage& message);
 
@@ -111,12 +113,17 @@ class Player final : private juce::ChangeListener,
 
   // How an input has its pedal and wheels.
   struct Controls {
+    struct Wheel {
+      int at;
+      uint64_t moved = 0;  // The latest is the greatest, or 0 for never.
+    };
     bool pedal = false;
-    int bend = kStraight, wheel = 0;
+    Wheel bend{kStraight}, wheel{0};
   };
   static constexpr int kStraight = 8192;
   std::mutex controls_lock_;                         // Never held while a port closes.
   std::array<Controls, kLastInput + 1> controls_{};  // By channel.
+  uint64_t moves_ = 0;
 
   struct Port {
     int channel;

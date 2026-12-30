@@ -206,8 +206,8 @@ void Player::Receive(int channel, const juce::MidiMessage& message) {
 
   const std::scoped_lock lock(controls_lock_);
   auto& controls = controls_[static_cast<size_t>(channel)];
-  if (message.isPitchWheel()) controls.bend = message.getPitchWheelValue();
-  if (message.isControllerOfType(1)) controls.wheel = message.getControllerValue();
+  if (message.isPitchWheel()) controls.bend = {message.getPitchWheelValue(), ++moves_};
+  if (message.isControllerOfType(1)) controls.wheel = {message.getControllerValue(), ++moves_};
   if (message.isControllerOfType(64)) {
     controls.pedal = message.getControllerValue() >= 64;
     if (!controls.pedal && std::ranges::any_of(controls_, &Controls::pedal)) return;
@@ -218,15 +218,13 @@ void Player::Receive(int channel, const juce::MidiMessage& message) {
 void Player::Rest(int channel) {
   const std::scoped_lock lock(controls_lock_);
   const auto was = std::exchange(controls_[static_cast<size_t>(channel)], {});
-  // As another has it, or at rest.
-  const auto left = [&](int Controls::*control) {
-    const int rest = Controls().*control;
-    for (const auto& each : controls_)
-      if (each.*control != rest) return each.*control;
-    return rest;
+  const auto let_go = [&](Controls::Wheel Controls::*wheel, const auto& message) {
+    const auto moved = [&](const Controls& each) { return (each.*wheel).moved; };
+    const auto last = (*std::ranges::max_element(controls_, {}, moved)).*wheel;
+    if ((was.*wheel).moved > last.moved && (was.*wheel).at != last.at) Send(message(last.at));
   };
-  if (was.bend != kStraight) Send(juce::MidiMessage::pitchWheel(1, left(&Controls::bend)));
-  if (was.wheel != 0) Send(juce::MidiMessage::controllerEvent(1, 1, left(&Controls::wheel)));
+  let_go(&Controls::bend, [](int to) { return juce::MidiMessage::pitchWheel(1, to); });
+  let_go(&Controls::wheel, [](int to) { return juce::MidiMessage::controllerEvent(1, 1, to); });
   if (was.pedal && std::ranges::none_of(controls_, &Controls::pedal))
     Send(juce::MidiMessage::controllerEvent(1, 64, 0));
 }

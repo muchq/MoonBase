@@ -191,6 +191,25 @@ TEST_F(EarTest, TwoKeyboardsPlayedAtOnceLeaveNothingHeld) {
   EXPECT_TRUE(Hear().ends_with(Said(Pedal(false))));
 }
 
+TEST_F(EarTest, AWheelIsAsWhoMovedItLastHasIt) {
+  const auto bend = [](int to) { return juce::MidiMessage::pitchWheel(1, to); };
+  const auto wheel = [](int to) { return juce::MidiMessage::controllerEvent(1, 1, to); };
+  for (const char* name : {"One", "Two", "Three"}) keyboards.Plug(name);
+  keyboards.Play("One", bend(9000));
+  keyboards.Play("Two", bend(9500));
+  keyboards.Play("Three", bend(10000));
+  keyboards.Play("Three", wheel(30));  // In another order.
+  keyboards.Play("Two", wheel(20));
+  keyboards.Play("One", wheel(10));
+  Hear();
+  keyboards.Unplug("Two");
+  EXPECT_EQ(Hear(), "");
+  keyboards.Unplug("Three");
+  EXPECT_EQ(Hear(), Said(bend(9000)));
+  keyboards.Unplug("One");
+  EXPECT_EQ(Hear(), Said(bend(8192)) + Said(wheel(0)));
+}
+
 // As an interface with keys does.
 TEST_F(EarTest, AKeyboardThatTakesTheOutputWithItLeavesNothingBent) {
   keyboards.Plug("One");
