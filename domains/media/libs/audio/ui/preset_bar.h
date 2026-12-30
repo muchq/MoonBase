@@ -23,6 +23,9 @@ class PresetBar final : public juce::Component, private juce::Timer {
   explicit PresetBar(Presets& presets);
   ~PresetBar() override;
 
+  // Where the name is.
+  juce::Rectangle<int> Named() const;
+
   juce::PopupMenu Menu();
   juce::PopupMenu Amounts();
 
@@ -30,6 +33,8 @@ class PresetBar final : public juce::Component, private juce::Timer {
   void timerCallback() override { Refresh(); }
 
   std::function<void(const juce::String&)> on_hint = [](const juce::String&) {};
+  // What to say under the name until there is something else, or nothing.
+  std::function<void(const juce::String&)> on_note = [](const juce::String&) {};
 
  private:
   void Refresh();
@@ -42,6 +47,8 @@ class PresetBar final : public juce::Component, private juce::Timer {
   void AskName(bool rename);
   void TakeName();
   void StopNaming();
+  // `tried` is "save" or "rename".
+  juce::String Failure(const char* tried, const juce::String& name) const;
   void paint(juce::Graphics& g) override;
 
   Presets& presets_;

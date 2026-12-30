@@ -43,8 +43,14 @@ void DrawBack(juce::Graphics& g, juce::Rectangle<int> area) {
 
 juce::String Percent(float amount) { return juce::String(juce::roundToInt(100 * amount)) + "%"; }
 
+constexpr char kAsk[] = "Type a name, then press Return";
+
 juce::String Quoted(const juce::String& name) {
-  return juce::String(juce::CharPointer_UTF8("\u201c")) + name +
+  constexpr int kMost = 32;
+  const auto shown = name.length() <= kMost ? name
+                                            : name.substring(0, kMost - 1).trimEnd() +
+                                                  juce::String(juce::CharPointer_UTF8("\u2026"));
+  return juce::String(juce::CharPointer_UTF8("\u201c")) + shown +
          juce::String(juce::CharPointer_UTF8("\u201d"));
 }
 
@@ -107,12 +113,15 @@ PresetBar::PresetBar(Presets& presets) : presets_(presets) {
   typed_.setComponentID("preset typed");
   typed_.setJustification(juce::Justification::centred);
   typed_.onReturnKey = [this] { TakeName(); };
+  typed_.onTextChange = [this] { on_note(kAsk); };
   typed_.onEscapeKey = [this] { StopNaming(); };
   Refresh();
   startTimerHz(10);
 }
 
 PresetBar::~PresetBar() = default;
+
+juce::Rectangle<int> PresetBar::Named() const { return name_->getBounds(); }
 
 juce::PopupMenu PresetBar::Amounts() {
   juce::PopupMenu menu;
@@ -187,10 +196,14 @@ void PresetBar::Step(int direction) {
 void PresetBar::Save() {
   if (typed_.getParentComponent() != nullptr) return TakeName();
   const auto saved = presets_.Save();
-  if (saved == Presets::Saved::kNoName) return AskName(false);
-  on_hint((saved == Presets::Saved::kYes ? "Saved " : "Couldn't save ") +
-          Quoted(presets_.current().name));
-  Refresh();
+  if (saved == Presets::Saved::kYes) {
+    on_hint("Saved " + Quoted(presets_.current().name));
+    return Refresh();
+  }
+  AskName(false);
+  if (saved == Presets::Saved::kNoName) return;
+  taken_ = presets_.current().name;  // Already being replaced.
+  on_note(Failure("save", taken_));
 }
 
 void PresetBar::Randomize() {
@@ -218,7 +231,7 @@ void PresetBar::AskName(bool rename) {
   typed_.setText(presets_.current().name, juce::dontSendNotification);
   typed_.selectAll();
   typed_.grabKeyboardFocus();
-  on_hint("Type a name, then press Return");
+  on_note(kAsk);
   repaint();
 }
 
@@ -232,16 +245,16 @@ void PresetBar::TakeName() {
       on_hint("Saved " + Quoted(presets_.current().name));
       break;
     case Presets::Saved::kNoName:
-      on_hint("Type a name with a letter or number in it");
+      on_note("Type a name with a letter or number in it");
       break;
     case Presets::Saved::kExists:
       taken_ = name;
-      on_hint(renaming_
+      on_note(renaming_
                   ? "There is one called " + Quoted(name) + " already"
                   : "There is one called " + Quoted(name) + ". Press Return again to replace it");
       break;
     case Presets::Saved::kFailed:
-      on_hint("Couldn't save " + Quoted(name));
+      on_note(Failure(renaming_ ? "rename" : "save", name));
       break;
   }
   Refresh();
@@ -252,7 +265,17 @@ void PresetBar::StopNaming() {
   removeChildComponent(&typed_);
   name_->setVisible(true);
   on_hint({});
+  on_note({});
   repaint();
+}
+
+juce::String PresetBar::Failure(const char* tried, const juce::String& name) const {
+  const auto home = juce::File::getSpecialLocation(juce::File::userHomeDirectory);
+  const auto folder = presets_.NearestFolder();
+  return "Couldn't " + juce::String(tried) + " " + Quoted(name) +
+         ".\nThe disk may be full, or this folder locked:\n" +
+         (folder.isAChildOf(home) ? "~/" + folder.getRelativePathFrom(home)
+                                  : folder.getFullPathName());
 }
 
 void PresetBar::paint(juce::Graphics& g) {

@@ -1,5 +1,10 @@
 # Panini
 
+## Unreleased
+
+- Presets save on a Mac where another installer has locked the usual folder. If a preset can't be
+  saved, a message under its name says which folder to check.
+
 ## 1.1.0
 
 - Each band can work on just the mid or the side of a stereo track. The curve splits in two to

@@ -39,10 +39,30 @@ Presets::Presets(juce::AudioProcessorValueTreeState& state,
 juce::File Presets::DefaultFolder(const juce::String& plugin) {
   const auto home = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
 #if JUCE_MAC
-  return home.getChildFile("Audio/Presets/MuchQ").getChildFile(plugin);
+  return MacFolder(home, plugin);
 #else
   return home.getChildFile("MuchQ").getChildFile(plugin).getChildFile("Presets");
 #endif
+}
+
+juce::File Presets::MacFolder(const juce::File& library, const juce::String& plugin) {
+  const auto ours = library.getChildFile("Application Support/MuchQ")
+                        .getChildFile(plugin)
+                        .getChildFile("Presets");
+  const auto usual = library.getChildFile("Audio/Presets/MuchQ").getChildFile(plugin);
+  // One that can't be read would look empty.
+  if (ours.exists() || !usual.isDirectory() || !usual.hasReadAccess()) return ours;
+  // By a name of its own, since another instance may be doing the same, and into place
+  // only once it is whole.
+  const auto copy = ours.getSiblingFile(juce::Uuid().toString());
+  if (!usual.copyDirectoryTo(copy) || !copy.moveFileTo(ours)) copy.deleteRecursively();
+  return ours;
+}
+
+juce::File Presets::NearestFolder() const {
+  auto nearest = folder_;
+  while (!nearest.exists() && !nearest.isRoot()) nearest = nearest.getParentDirectory();
+  return nearest;
 }
 
 std::vector<Preset> Presets::All() const {
