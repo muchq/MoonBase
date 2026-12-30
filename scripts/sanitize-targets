@@ -3,7 +3,7 @@
 # the sanitizable tests bazel-diff finds impacted since <base-revision>, less the
 # checks that a few plug-ins run for them all, or every test when a config or
 # toolchain change makes that set untrustworthy. An empty file means the change
-# reaches no sanitizable test. Used by the sanitize job in
+# reaches no sanitizable test. A <base-revision> of "-" is every test. Used by the sanitize job in
 # .github/workflows/branch.yml once scripts/sanitize-needed says it should run.
 #
 # Hashing the base checks it out with --force: like diff-build, CI only.

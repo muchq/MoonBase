@@ -128,6 +128,10 @@ target locally is just the flag above. The legs don't fail fast, because one san
 shouldn't hide the other two, and ASan and TSan can't be linked into the same
 binary anyway.
 
+`sanitize-main.yml` runs every one of those tests on `main` each night, and fills
+the caches the PR jobs read. After a change that rebuilds the toolchain, such as a
+module pin, run it by hand from the Actions tab rather than leave PRs cold until then.
+
 When a finding has an issue but no fix yet, its target carries
 `tags = ["no-sanitize"]` with the issue number at the tag; the config filters
 those out, and removing the tag is that issue's acceptance test.
