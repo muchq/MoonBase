@@ -100,6 +100,32 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Slow Cooking", in: app).exists)
     }
 
+    /// However far a long list scrolls, Add, Cancel and search stay on screen.
+    func testAddPodcastsKeepsItsButtonsWhileScrolling() {
+        // The largest text makes the demo's few podcasts taller than the screen.
+        let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
+        openFolder("Tech", in: app)
+        app.buttons["folder-menu"].tap()
+        app.buttons["Add Podcasts…"].tap()
+        let first = text("Dad Joke Theory", in: app)
+        XCTAssertTrue(first.appears(timeout: 5))
+        first.tap()
+        app.swipeUp()
+        app.swipeUp()
+        XCTAssertFalse(first.exists && first.isHittable, "the list didn't scroll")
+        XCTAssertTrue(app.buttons["Add 1"].isHittable, "Add scrolled away")
+        XCTAssertTrue(app.buttons["Cancel"].isHittable, "Cancel scrolled away")
+        XCTAssertTrue(app.searchFields["Find a podcast"].isHittable, "search scrolled away")
+        capture("100-add-scrolled")
+    }
+
+    private func openFolder(_ name: String, in app: XCUIApplication) {
+        for _ in 0..<4 where !(text(name, in: app).exists && text(name, in: app).isHittable) { app.swipeUp() }
+        text(name, in: app).tap()
+        XCTAssertTrue(app.buttons["folder-menu"].appears(timeout: 5))
+    }
+
     /// Dragging is covered by the folder test: folders and unfiled podcasts
     /// share one ForEach and one onMove, and LibraryRowsTests covers how a
     /// drag splits into each kind's order.
