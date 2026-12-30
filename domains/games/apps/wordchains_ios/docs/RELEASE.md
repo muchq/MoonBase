@@ -2,7 +2,7 @@
 
 ## Overview
 
-The iOS release pipeline mirrors the wordchains CLI release process:
+Each new version goes to TestFlight:
 
 1. **Version detection** — after each green `main` build, CI reads
    `CFBundleShortVersionString` from `Info.plist` and releases it if no
@@ -11,8 +11,7 @@ The iOS release pipeline mirrors the wordchains CLI release process:
 3. **Build** — Bazel builds the iOS app on macOS runners (`rules_apple` + `rules_swift`).
    With the code-signing secrets configured, this is a signed **device (arm64)** build;
    without them it falls back to an unsigned simulator build (not App Store uploadable)
-4. **Release** — creates a GitHub Release with the Bazel-produced IPA artifact
-5. **App Store upload** — pushes the IPA to App Store Connect (TestFlight) via
+4. **App Store upload** — pushes the IPA to App Store Connect (TestFlight) via
    `fastlane pilot` using the App Store Connect API key (skipped with a warning
    until the secrets are configured)
 

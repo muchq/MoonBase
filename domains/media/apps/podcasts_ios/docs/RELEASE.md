@@ -2,12 +2,11 @@
 
 `.github/workflows/release-podcasts-ios.yml` runs after each green `main`
 build. If `Info.plist`'s `CFBundleShortVersionString` has no
-`podcasts-ios-v<version>` tag yet, it does four things:
+`podcasts-ios-v<version>` tag yet, it does three things:
 
 1. Tags that version.
 2. Builds a signed arm64 IPA. `CFBundleVersion` is set to the run number.
-3. Attaches the IPA to a GitHub Release.
-4. Uploads the IPA to TestFlight with `fastlane pilot`.
+3. Uploads the IPA to TestFlight with `fastlane pilot`.
 
 Ship a new version by bumping `CFBundleShortVersionString`. A tag is consumed
 even by an unsigned fallback build or a failed upload. If a release fails, fix
