@@ -241,6 +241,13 @@ try_app() { # ZIP
     echo "::error::$(basename "$app") didn't stay open" >&2
     return 1
   }
+  # Studio makes its sound in a second one, which has to last too.
+  if [ "$(plist "$app" CFBundleIdentifier)" = com.muchq.studio ]; then
+    pgrep -f "$process --engine" || {
+      echo "::error::its engine didn't stay open" >&2
+      return 1
+    }
+  fi
   pkill -f "$process"
 }
 
