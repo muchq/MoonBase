@@ -97,8 +97,10 @@ bazel test --config=ubsan //some/cc:target   # overflow, shifts, alignment
 bazel test --config=tsan  //some/cc:target   # data races
 ```
 
-These override the repo-wide `-c opt` with `-c dbg`, because a report whose
-stack has been inlined away names the wrong function.
+These override the repo-wide `-c opt` with `-c dbg`, for its assertions, at
+`-O1`, which is three times as fast as `-O0`. Reports still name functions that
+were inlined. A bad read whose value goes unused can be optimized away before
+the sanitizer sees it: `--copt=-O0` brings it back.
 
 Two findings from the day these configs landed, both of which the ordinary
 suite reported green on:
@@ -127,6 +129,9 @@ none of the three uses; `build-and-test` still runs them all, unsanitized. Runni
 target locally is just the flag above. The legs don't fail fast, because one sanitizer's finding
 shouldn't hide the other two, and ASan and TSan can't be linked into the same
 binary anyway.
+
+Every leg starts from the cache `sanitize-cache.yml` fills after each merge. That
+run sanitizes every test, so a red one there means a finding on `main`.
 
 When a finding has an issue but no fix yet, its target carries
 `tags = ["no-sanitize"]` with the issue number at the tag; the config filters

@@ -1,0 +1,24 @@
+#!/bin/bash
+# Runs <command>, then deletes what it didn't use from Bazel's disk cache in <cache>, which
+# otherwise only grows: Bazel touches each entry that it reuses. Says in $GITHUB_OUTPUT whether
+# the run added anything. If the command fails nothing is deleted, as it may not have got to
+# everything. Used by sanitize-cache.yml.
+set -euo pipefail
+
+CACHE=${1:?usage: trim-disk-cache <cache> <command...>}
+shift
+
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$CACHE"
+entries() { find "$CACHE" -type f | sort; }
+
+entries > "$WORK/before"
+touch "$WORK/started"
+"$@"
+find "$CACHE" -type f ! -newer "$WORK/started" -delete
+entries > "$WORK/after"
+
+if [ -n "$(comm -13 "$WORK/before" "$WORK/after")" ]; then added=true; else added=false; fi
+echo "added=$added" >> "$GITHUB_OUTPUT"
+echo "$(wc -l < "$WORK/before") entries before, $(wc -l < "$WORK/after") after: $(du -sh "$CACHE" | cut -f1)"

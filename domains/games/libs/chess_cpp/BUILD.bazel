@@ -153,9 +153,9 @@ filegroup(
 # stays where that test's resource wiring expects it.
 #
 # small, on measurement rather than optimism: 650 games and ~60k plies run
-# in 0.1s normally, and the sanitize job's instrumented -O0 build — which
+# in 0.1s normally, and the sanitize job's instrumented build — which
 # also turns NDEBUG back off, arming ~85 asserts in the vendored header —
-# tops out at 3.2s under tsan. Bazel warns when a test finishes this far
+# topped out at 3.2s under tsan at -O0. Bazel warns when a test finishes this far
 # inside a medium budget, and the warning would be the only thing anyone
 # ever read about it.
 cc_test(
