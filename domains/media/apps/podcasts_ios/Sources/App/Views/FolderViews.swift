@@ -117,6 +117,8 @@ struct AddPodcastsSheet: View {
             }
             .environment(\.editMode, .constant(.active))
             .searchable(text: $query, prompt: "Find a podcast")
+            // Searching hides the bar by default, and Add with it.
+            .searchPresentationToolbarBehavior(.avoidHidingContent)
             .navigationTitle("Add Podcasts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

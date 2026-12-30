@@ -27,13 +27,15 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
   after the presets opens **About**, with the version, format and changelog beside a moving
   poster, and **Licenses**, with the terms of all that is compiled in. `ui:space` adds the sky
   by day and by night, for the synths that wear it. Uses JUCE.
+- **`app`**: a synth on its own, with no DAW: sound out, every MIDI input, a piano that the
+  computer's keys play too, and settings. Uses JUCE.
 - **`testing`**: what tests ask about a sound, and checks every plug-in has to pass.
 
 ## Making a synth
 
 [How the synths fit together](docs/ARCHITECTURE.md) is the page to read first.
 
-`example` is the smallest whole one. It has five parts:
+`example` is the smallest whole one. It has six parts:
 
 1. A processor derived from `Instrument`, which fills in notes and rendering, in
    stereo if it wants.
@@ -46,7 +48,8 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
    parameter is in one of its lists, even if only to be left alone.
 4. A `CHANGELOG.md`, with an item to a line under each version, or `Unreleased`. Players
    read it, so say what changed for them.
-5. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3` and `<name>_macos`,
+5. A `docs/icon.icns` for its app, which `<name>_app_test` draws.
+6. `synth_plugin` from `synth.bzl`, which builds `<name>_vst3`, `<name>_macos` and the app, `<name>`,
    and runs the checks: notes on their sample, state that survives a session, no
    allocation while playing, sound that stays in range, controls for every
    parameter, random sounds that are heard and end, readable text on the grid,
@@ -56,9 +59,10 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
 
 [Quokka](../../apps/quokka/README.md), [Squish](../../apps/squish/README.md),
 [Panini](../../apps/panini/README.md), [Hopscotch](../../apps/hopscotch/README.md) and
-[Toasty](../../apps/toasty/README.md) are five. Each has the same parts but the third, derives its
-processor from `Effect`, and is built by `effect_plugin` from `effect.bzl`. Its checks ask that a
-bypass is as late as the host is told, and that no input, however broken, leaves anything infinite.
+[Toasty](../../apps/toasty/README.md) are five. Each has the same parts but the third and fifth,
+derives its processor from `Effect`, and is built by `effect_plugin` from `effect.bzl`. Its checks
+ask that a bypass is as late as the host is told, and that no input, however broken, leaves anything
+infinite.
 
 `song()` has the host's tempo, in an `Effect` as in an `Instrument`.
 

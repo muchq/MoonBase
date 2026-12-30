@@ -31,7 +31,7 @@ TEST(AboutTest, SaysTheVersionInTheBundles) {
       EXPECT_NE(plist.find("<key>" + std::string(key) + "</key>" + shown), std::string::npos)
           << key << " in " << plist;
   }
-  EXPECT_EQ(count, 2);
+  EXPECT_GE(count, 2);
 }
 
 // Only a plug-in that declares a version is released, and the rest are 0.0.1.

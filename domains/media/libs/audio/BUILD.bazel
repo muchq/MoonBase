@@ -15,6 +15,7 @@ architecture_test(
 page_sources(
     name = "sources",
     deps = [
+        "//domains/media/libs/audio/app:sources",
         "//domains/media/libs/audio/dsp:sources",
         "//domains/media/libs/audio/example:sources",
         "//domains/media/libs/audio/plugin:sources",

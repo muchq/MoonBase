@@ -19,6 +19,4 @@ use_repo(
     "com_github_prometheus_client_golang",
     "com_github_prometheus_common",
     "com_github_stretchr_testify",
-    "org_golang_google_grpc",
-    "org_gonum_v1_gonum",
 )

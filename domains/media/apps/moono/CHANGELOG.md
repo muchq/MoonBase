@@ -1,12 +1,16 @@
 # Moono
 
-## Unreleased
+## 1.1.0
 
+- An app for Mac and Linux, to play without a DAW.
+- The sustain pedal holds notes.
 - Click the number under a knob to type a value.
 - Noise, for the filter to shape and the LFO and envelopes to move, as in the new Grit Bass.
 - The dice no longer let the LFO push a loud sound to full level.
 - Velocity and the mod wheel are sources to drag onto a knob, as in the new Accent Bass. The wheel
   opens the filter in most of the basses.
+- Presets save on a Mac where another installer has locked the usual folder. If a preset can't be
+  saved, a message under its name says which folder to check.
 
 ## 1.0.1
 

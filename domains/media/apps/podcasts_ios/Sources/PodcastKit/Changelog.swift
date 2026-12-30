@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.15", notes: [
+            "The Add button stays put when you search for podcasts to put in a folder.",
+        ]),
         Release(version: "1.0.14", notes: [
             "Play episodes of a podcast before you subscribe to it.",
             "New libraries start as a grid of cover art. Switch between grid and list in the library's menu.",

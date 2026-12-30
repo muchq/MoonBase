@@ -86,6 +86,12 @@ commit_change_to README.md 'readme changed'
 check "an unrelated file keeps sanitizers off" \
   test "$(decide)" = "false"
 
+# The base resolves but shares no history, so git cannot diff against it.
+reset_to_base
+UNRELATED=$(git commit-tree -m unrelated "$BASE^{tree}")
+check "a diff git cannot compute fails instead of skipping" \
+  fails_saying "no merge base" "$DECIDE" "$UNRELATED"
+
 reset_to_base
 commit_change_to domains/games/Hello.java 'java changed'
 check "a Java-only domain change keeps sanitizers off" \

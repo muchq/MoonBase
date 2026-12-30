@@ -6,7 +6,7 @@ oscillators, and an envelope of its own for the filter or anything else.
 ![A chord on two oscillators in unison, with every source routed](docs/chord.png)
 ![About: click it to throw the moons out](docs/about.png)
 
-**On a Mac:** [download Polymoon 1.0.1](https://github.com/muchq/MoonBase/releases/tag/polymoon-v1.0.1)
+**On a Mac:** [download Polymoon 1.1.0](https://github.com/muchq/MoonBase/releases/tag/polymoon-v1.1.0)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
@@ -28,11 +28,21 @@ To build it instead:
 ```sh
 bazel test //domains/media/apps/polymoon/...
 bazel build --remote_download_outputs=toplevel //domains/media/apps/polymoon:Polymoon_vst3    # Linux
-bazel build --remote_download_outputs=toplevel //domains/media/apps/polymoon:Polymoon_macos   # both macOS bundles
+bazel build --remote_download_outputs=toplevel //domains/media/apps/polymoon:Polymoon_macos   # the macOS bundles
 ```
 
 Moono's README says how to install a bundle and what the presets and the dice do.
 Polymoon's presets are in a folder of the same kind, named `Polymoon`.
+
+## Without a DAW
+
+Polymoon is an app of its own too, on the same release, with the same presets.
+
+- **On a Mac:** unzip `Polymoon-1.1.0-app.zip`, move Polymoon to your Applications folder and open it.
+- **On Linux:** unpack `Polymoon-1.1.0-app-linux-x86_64.tar.gz` and run `Polymoon`. It needs ALSA as well,
+  which desktops already have.
+
+[Moono's README](../moono/README.md#without-a-daw) says how to play it.
 
 ## Sound
 

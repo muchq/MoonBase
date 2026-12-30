@@ -1,6 +1,7 @@
 #include "domains/media/libs/audio/ui/editor.h"
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <utility>
 
@@ -21,6 +22,39 @@ void DrawDots(juce::Graphics& g, juce::Rectangle<int> area) {
     g.fillEllipse(
         juce::Rectangle(4.0f, 4.0f).withCentre(area.toFloat().getCentre().translated(x, 0.0f)));
 }
+
+// Words on a plate just big enough for them.
+class Plate final : public juce::Label {
+ public:
+  explicit Plate(const look::Theme& theme) : theme_(theme) {
+    setFont(look::Type());
+    setColour(textColourId, theme.ink);
+    setJustificationType(juce::Justification::centred);
+    setInterceptsMouseClicks(false, false);
+    Say({}, 0);
+  }
+
+  // A line too long for `most` is cut short.
+  void Say(const juce::String& text, int most) {
+    setText(text, juce::dontSendNotification);
+    const auto lines = juce::StringArray::fromLines(text);
+    float width = 0.0f;
+    for (const auto& line : lines)
+      width = std::max(width, juce::GlyphArrangement::getStringWidth(getFont(), line));
+    const int cells = static_cast<int>(std::ceil(width / static_cast<float>(kGrid))) + 4;
+    setSize(std::clamp(cells * kGrid, 4 * kGrid, std::max(4 * kGrid, most / kGrid * kGrid)),
+            lines.size() * kTextRow + kGrid);
+  }
+
+  void paint(juce::Graphics& g) override {
+    g.setColour(theme_.menu);
+    g.fillRoundedRectangle(getLocalBounds().toFloat(), 6.0f);
+    Label::paint(g);
+  }
+
+ private:
+  const look::Theme& theme_;
+};
 
 std::vector<SourceView> Numbered(std::vector<SourceView> sources) {
   for (size_t i = 0; i < sources.size(); ++i) sources[i].index = i;
@@ -44,6 +78,7 @@ Editor::Editor(Setup setup)
       brand_(setup.state.processor.getName(), mark_),
       presets_(setup.presets),
       more_("more", "More", DrawDots, [this] { OpenMenu(More(), more_); }),
+      note_(std::make_unique<Plate>(look_.theme())),
       bottom_(kWindowTop + window_height_ + kMargin) {
   setLookAndFeel(&look_);
   addAndMakeVisible(brand_);
@@ -57,6 +92,9 @@ Editor::Editor(Setup setup)
   hint_.setInterceptsMouseClicks(false, false);
   addAndMakeVisible(hint_);
   Hint({});
+  presets_.on_note = [this](const juce::String& text) { Note(text); };
+  note_->setComponentID("preset note");
+  addChildComponent(*note_);
 }
 
 Editor::~Editor() { setLookAndFeel(nullptr); }
@@ -351,6 +389,17 @@ void Editor::Hint(const juce::String& text) {
                                            (names.size() > 1 ? " or " : "") +
                                            names[names.size() - 1] + " onto a knob to move it");
   hint_.setText(text.isNotEmpty() ? text : rest, juce::dontSendNotification);
+}
+
+void Editor::Note(const juce::String& text) {
+  auto& plate = static_cast<Plate&>(*note_);
+  plate.Say(text, getWidth());
+  const int x = presets_.getX() + presets_.Named().getCentreX() - plate.getWidth() / 2;
+  plate.setTopLeftPosition(
+      std::clamp(x / kGrid * kGrid, 0, std::max(0, getWidth() - plate.getWidth())),
+      kWindowTop + kGrid);
+  plate.setVisible(text.isNotEmpty());
+  plate.toFront(false);
 }
 
 }  // namespace audio

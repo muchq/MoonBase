@@ -8,7 +8,7 @@ apt update
 
 # install tools
 echo "[setup-linux] >> installing build tools"
-apt install -y curl wget podman clang-format-18 build-essential git make
+apt install -y curl wget podman clang-format-18 build-essential git make libasound2t64
 
 echo "[setup-linux] >> installing clang format"
 ln -s "$(which clang-format-18)" /usr/local/bin/clang-format

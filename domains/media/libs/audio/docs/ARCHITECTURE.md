@@ -98,6 +98,21 @@ Shared, in [`libs/audio`](../README.md):
 Automation joins at the parameter. The knob follows it, and the engine can't tell the difference.
 Dragging a source onto a knob is the same again: each route's depth is a parameter too.
 
+## On its own
+
+A synth is also an app, where [`player.h`](../app/player.h) does what a host would: it opens a sound
+output, passes on what every MIDI input sends, and keeps the sound and the settings in a file.
+[`face.h`](../app/face.h) puts the same editor over a piano. The synth can't tell, but for the name
+of its format in About.
+
+- **It never opens a sound input**, or macOS would ask about the microphone:
+  [`AppTest.NeverOpensAnInput`](../testing/app_checks.cc).
+- **A keyboard that is unplugged leaves nothing held, and the rest play on**:
+  [`AppTest.UnpluggingAKeyboardLetsGoOfItsKeysAndItsPedal`](../testing/app_checks.cc) and
+  [`AppTest.LosingAKeyboardLeavesWhatTheRestHold`](../testing/app_checks.cc).
+- **Its bundle ID is its plug-in's with `.app` after it**, so that macOS keeps the two apart:
+  [`MacosTest.AnAppIsApartFromItsPlugIn`](../testing/macos_checks.cc).
+
 ## Rules to know first
 
 - **The audio callback never allocates.**
@@ -180,12 +195,12 @@ The others have waves of their own.
 share. Most are in [`plugin.bzl`](../plugin.bzl), which effects use too. That passes the sources to
 `juce_plugin`, from
 [rules_juce](https://github.com/muchq/rules_juce), whose wrappers find the synth through
-`createPluginFilter` and make a VST3 and an Audio Unit.
+`createPluginFilter` and make a VST3 and an Audio Unit. [`app.bzl`](../app.bzl) makes the app.
 
-`<name>_macos` builds both for Apple silicon from any host: the transition in
+`<name>_macos` builds all three for Apple silicon from any host: the transition in
 [`macos.bzl`](../macos.bzl) switches to the LLVM toolchain's macOS platform. So a pull request
 tested on Linux still checks the Mac bundles, in
-[`MacosTest.BothBundlesNeedMacos26`](../testing/macos_checks.cc) and beside it. It can't open them.
+[`MacosTest.EveryBundleNeedsMacos26`](../testing/macos_checks.cc) and beside it. It can't open them.
 
 ## Keeping this true
 

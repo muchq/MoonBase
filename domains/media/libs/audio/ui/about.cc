@@ -23,6 +23,7 @@ juce::String FormatOf(const juce::AudioProcessor& plugin) {
   using Processor = juce::AudioProcessor;
   if (plugin.wrapperType == Processor::wrapperType_Undefined) return {};
   if (plugin.wrapperType == Processor::wrapperType_AudioUnit) return " Audio Unit";
+  if (plugin.wrapperType == Processor::wrapperType_Standalone) return " app";
   return " " + juce::String(Processor::getWrapperTypeDescription(plugin.wrapperType));
 }
 

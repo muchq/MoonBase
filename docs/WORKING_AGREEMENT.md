@@ -406,9 +406,9 @@ didn't. It also doesn't license pushing what nothing checked — a change that
 never compiled anywhere is a guess, not a candidate.
 
 New source files must be added to the relevant `srcs` in `BUILD.bazel` by name.
-Three subtrees glob instead — `domains/chat/libs/yochat_lib`,
-`domains/games/apps/wordchains_ios` and `domains/media/apps/podcasts_ios`, the
-iOS two because their `Package.swift` globs too — but everywhere else a file that isn't
+Two subtrees glob instead — `domains/games/apps/wordchains_ios` and
+`domains/media/apps/podcasts_ios`, because their `Package.swift` globs too — but
+everywhere else a file that isn't
 listed doesn't compile and its tests don't run, while a local `go test ./...`
 or `npm test` passes because neither reads `BUILD.bazel`.
 

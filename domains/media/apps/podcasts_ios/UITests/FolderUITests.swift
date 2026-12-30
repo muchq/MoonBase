@@ -79,10 +79,51 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
         assertOrder(["Dad Joke Theory", "Morning Brief", "Night Sky", "Slow Cooking"], in: app)
 
-        app.searchFields["Find a podcast"].tap()
-        app.searchFields["Find a podcast"].typeText("sky")
+        let search = app.searchFields["Find a podcast"]
+        search.tap()
+        search.typeText("sky")
         XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
+
+        // Add stays in reach while searching, and counts picks from an earlier search.
+        text("Night Sky", in: app).tap()
+        XCTAssertTrue(app.buttons["Add 1"].appears(timeout: 5), "no Add button while searching")
+        XCTAssertTrue(app.buttons["Add 1"].isHittable)
+        capture("99-add-while-searching")
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "slow")
+        XCTAssertTrue(text("Slow Cooking", in: app).appears(timeout: 5))
+        text("Slow Cooking", in: app).tap()
+        XCTAssertTrue(app.buttons["Add 2"].appears(timeout: 5), "a new search dropped the first pick")
+        app.buttons["Add 2"].tap()
+        XCTAssertTrue(app.navigationBars["Tech"].appears(timeout: 5))
+        XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
+        XCTAssertTrue(text("Slow Cooking", in: app).exists)
+    }
+
+    /// However far a long list scrolls, Add, Cancel and search stay on screen.
+    func testAddPodcastsKeepsItsButtonsWhileScrolling() {
+        // The largest text makes the demo's few podcasts taller than the screen.
+        let app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
+        openFolder("Tech", in: app)
+        app.buttons["folder-menu"].tap()
+        app.buttons["Add Podcasts…"].tap()
+        let first = text("Dad Joke Theory", in: app)
+        XCTAssertTrue(first.appears(timeout: 5))
+        first.tap()
+        app.swipeUp()
+        app.swipeUp()
+        XCTAssertFalse(first.exists && first.isHittable, "the list didn't scroll")
+        XCTAssertTrue(app.buttons["Add 1"].isHittable, "Add scrolled away")
+        XCTAssertTrue(app.buttons["Cancel"].isHittable, "Cancel scrolled away")
+        XCTAssertTrue(app.searchFields["Find a podcast"].isHittable, "search scrolled away")
+        capture("100-add-scrolled")
+    }
+
+    private func openFolder(_ name: String, in app: XCUIApplication) {
+        for _ in 0..<4 where !(text(name, in: app).exists && text(name, in: app).isHittable) { app.swipeUp() }
+        text(name, in: app).tap()
+        XCTAssertTrue(app.buttons["folder-menu"].appears(timeout: 5))
     }
 
     /// Dragging is covered by the folder test: folders and unfiled podcasts

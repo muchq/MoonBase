@@ -34,6 +34,11 @@ class Editor : public juce::AudioProcessorEditor {
   // About the plug-in itself, rather than its sound.
   juce::PopupMenu More();
 
+  look::Backdrop& backdrop() const { return backdrop_; }
+  const Sketch& mark() const { return mark_; }
+  // Covers it with a page. `closed` is for when that is put away.
+  void Open(Sheet& page, std::function<void()> closed = [] {});
+
  protected:
   // What this refers to must outlive the editor.
   struct Setup {
@@ -106,6 +111,7 @@ class Editor : public juce::AudioProcessorEditor {
 
   // Says what the mouse is over, or with nothing to say, how to begin.
   void Hint(const juce::String& text);
+  void Note(const juce::String& text);
 
   // Sets where everything goes, and shows `window`, the picture, which must outlive this.
   void Finish(juce::Component& window);
@@ -118,8 +124,6 @@ class Editor : public juce::AudioProcessorEditor {
   void Show(Section& section);
   // The light from under what is lit, on the panel round it.
   void DrawLights(juce::Graphics& g);
-  // `closed` is for when it is put away.
-  void Open(Sheet& page, std::function<void()> closed = [] {});
   void ShowAbout();
   void ShowLicenses(std::function<void()> closed = [] {});
 
@@ -142,6 +146,7 @@ class Editor : public juce::AudioProcessorEditor {
   std::unique_ptr<About> about_;
   std::unique_ptr<Licenses> licenses_;
   juce::Label hint_;
+  std::unique_ptr<juce::Label> note_;  // Over the picture, under the preset's name.
   std::vector<Knob*> knobs_;
   std::vector<std::unique_ptr<juce::ParameterAttachment>> syncs_;  // One for each LFO.
   std::unique_ptr<juce::ParameterAttachment> unison_;

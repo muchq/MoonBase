@@ -11,7 +11,8 @@ source "$SCRIPT_DIR/sanitize-needed-lib.sh"
 
 BASE_REVISION=${1:?usage: sanitize-needed <base-revision>}
 require_base_revision "$BASE_REVISION"
-if [ -n "$(paths_needing_sanitize "$BASE_REVISION")" ]; then
+paths=$(paths_needing_sanitize "$BASE_REVISION")  # On its own, so that it can fail.
+if [ -n "$paths" ]; then
   echo "true"
 else
   echo "false"

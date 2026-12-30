@@ -1,12 +1,13 @@
 #!/bin/bash
-# Publishes a plug-in's package, or the Mac app, to beta, unless that version is already out.
+# Publishes a plug-in's package, or MuchQ Installer, to beta, unless that version is already out.
 #
 #   publish-plugin needed TAG PACKAGE         prints true, or false if it is out
 #   publish-plugin publish NAME TAG SHA PKG   makes the release, and with it the tag
 #   publish-plugin notes NAME TAG             prints what the release says
 #
 # A tag is the folder in domains/media/apps, then -v and the version. A plug-in's
-# PACKAGE is its .pkg. Its Linux file goes in the same release, from the same folder.
+# PACKAGE is its .pkg. Its Linux file goes in the same release, from the same folder, and so
+# do a synth's apps.
 #
 # The first two exit 1 if the tag exists without a finished release, since gh would
 # release whatever the tag points at, and 3 if GitHub couldn't be asked.
@@ -22,15 +23,21 @@ ask() { # COMMAND...
   return 3
 }
 
-files() { # PACKAGE: what a release needs, each with a .sha256
-  echo "$1"
-  case "$1" in *.pkg) echo "${1%.pkg}-linux-x86_64.tar.gz" ;; esac
+is_synth() { # TAG
+  grep -q '^synth_plugin($' "domains/media/apps/${1%-v*}/BUILD.bazel"
+}
+
+files() { # TAG PACKAGE: what a release needs, each with a .sha256
+  echo "$2"
+  [[ "$2" = *.pkg ]] || return 0
+  echo "${2%.pkg}-linux-x86_64.tar.gz"
+  ! is_synth "$1" || printf '%s\n' "${2%.pkg}-app.zip" "${2%.pkg}-app-linux-x86_64.tar.gz"
 }
 
 # Callers use $(...) and ||, where set -e doesn't apply.
 needed() { # TAG PACKAGE
   local tags releases released files
-  files=$(files "$2")
+  files=$(files "$1" "$2")
   tags=$(ask git ls-remote --tags origin "refs/tags/$1") || return
   if [ -z "$tags" ]; then
     echo true
@@ -53,9 +60,9 @@ needed() { # TAG PACKAGE
   return 1
 }
 
-# What changed comes before the line, for the Mac app to show (#2039).
+# What changed comes before the line, for MuchQ Installer to show (#2039).
 notes() { # NAME TAG
-  local version=${2##*-v} changelog=domains/media/apps/${2%-v*}/CHANGELOG.md changes install linux=
+  local version=${2##*-v} changelog=domains/media/apps/${2%-v*}/CHANGELOG.md changes install linux= app=
   changes=$(awk -v heading="## $version" \
     '/^## / { inside = $0 == heading; next } inside && NF' "$changelog") || true
   if ! grep -q '^- ' <<<"$changes"; then
@@ -67,9 +74,11 @@ notes() { # NAME TAG
   else
     install="Installs the VST3 and the Audio Unit for you alone, without a password. Restart your DAW to load it."
     linux="For Linux on x86_64, from Ubuntu 22.04 or Debian 12 on. Install it with [\`muchq-plugins\`](https://github.com/muchq/MoonBase/tree/main/domains/media/apps/installer_linux), or unpack \`$1-$version-linux-x86_64.tar.gz\` into \`~/.vst3\`, and rescan in your DAW."
+    ! is_synth "$2" || app="Without a DAW: on a Mac, unzip \`$1-$version-app.zip\` and move $1 to your Applications folder. On Linux, unpack \`$1-$version-app-linux-x86_64.tar.gz\` and run \`$1\`."
   fi
   printf '%s\n\n---\n\n%s\n' "$changes" "For macOS 26 or later on Apple silicon. $install"
   [ -z "$linux" ] || printf '\n%s\n' "$linux"
+  [ -z "$app" ] || printf '\n%s\n' "$app"
 }
 
 publish() { # NAME TAG SHA PKG
@@ -79,7 +88,7 @@ publish() { # NAME TAG SHA PKG
   answer=$(needed "$2" "$package")
   [ "$answer" = true ] || return 0
   notes=$(notes "$1" "$2")
-  for file in $(files "$package"); do
+  for file in $(files "$2" "$package"); do
     [ -f "$folder/$file" ] || { echo "::error::There is no $file to publish" >&2; return 1; }
     (cd "$folder" && shasum -a 256 "$file" > "$file.sha256")
     attached+=("$folder/$file" "$folder/$file.sha256")

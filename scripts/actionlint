@@ -111,7 +111,7 @@ for wf in "${WORKFLOWS[@]}"; do
     /pull_request\.base\./ && !/merge_group\.base_/ { base = 1 }
     END { exit pr && !some && (!queue || base) }
   ' "$wf" && continue
-  echo "$wf: runs on every pull request, so it needs a merge_group trigger, and github.event.merge_group.base_sha wherever it reads the pull request's base" >&2
+  echo "$wf: runs on every pull request, so it needs a merge_group trigger, and \${{ github.event.merge_group.base_sha || format('{0}^1', github.sha) }} for the commit to compare with" >&2
   unqueued=$((unqueued + 1))
 done
 [ "$unqueued" -eq 0 ] || exit 1
