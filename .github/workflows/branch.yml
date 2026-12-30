@@ -453,8 +453,10 @@ jobs:
           # A key per sanitizer. Separate from build-and-test's because these
           # are -c dbg and instrumented, and separate from each other's
           # because the three configs share no object tree — one key would
-          # just have them evicting each other on every run.
-          disk-cache: ${{ github.workflow }}-sanitize-${{ matrix.sanitizer }}
+          # just have them evicting each other on every run. Saved by
+          # sanitize-cache.yml, from main, which is the only one all can read.
+          disk-cache: sanitize-${{ matrix.sanitizer }}
+          cache-save: false
           repository-cache: true
           bazelrc: |
             build --local_resources=cpu=4

@@ -353,7 +353,7 @@ resolved() {
     bazel_diff_impacted() {
       { cat "$UNIVERSE"; label_of "$(git diff --name-only "$1...HEAD" | tail -1)"; } > "$2"
     }
-    resolve_sanitize_targets "$BASE" "$SELECTED" > /dev/null
+    resolve_sanitize_targets "${1:-$BASE}" "$SELECTED" > /dev/null
   ) && sort "$SELECTED"
 }
 
@@ -366,6 +366,8 @@ reset_to_base
 commit_change_to $SHARED 'shared changed'
 check "a shared change runs the stand-ins' checks and every other test" \
   test "$(resolved)" = "$STOOD_IN"
+
+check "with no base, every test runs" test "$(resolved -)" = "$(sort "$UNIVERSE")"
 
 reset_to_base
 commit_change_to $EQUALIZER 'equalizer changed'
@@ -404,6 +406,18 @@ set -e
 check "an unresolvable base exits non-zero" test "$BAD_STATUS" -ne 0
 check "an unresolvable base does not print true" \
   out_lacks_true "$BAD_OUT"
+
+echo "the cache the matrix starts from"
+
+# Only main's can be read from every branch, and enough of the others would push it out.
+cache_of() { grep -oE 'disk-cache: .*sanitize.*' "$REPO/.github/workflows/$1"; }
+saves_none() { grep -A3 'disk-cache: .*sanitize' "$REPO/.github/workflows/$1" | grep -q 'cache-save: false'; }
+triggers_of() { sed -n '/^on:/,/^$/p' "$REPO/.github/workflows/$1" | tr -d ' \n'; }
+check "sanitize-cache.yml saves the one that branch.yml reads" \
+  test "$(cache_of branch.yml)" = "$(cache_of sanitize-cache.yml)"
+check "branch.yml doesn't save it" saves_none branch.yml
+check "sanitize-cache.yml runs on main alone" \
+  test "$(triggers_of sanitize-cache.yml)" = 'on:push:branches:["main"]'
 
 if [ "$FAILURES" -eq 0 ]; then
   echo "All tests passed."

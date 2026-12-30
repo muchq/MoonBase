@@ -128,6 +128,9 @@ target locally is just the flag above. The legs don't fail fast, because one san
 shouldn't hide the other two, and ASan and TSan can't be linked into the same
 binary anyway.
 
+Every leg starts from the cache `sanitize-cache.yml` fills after each merge. That
+run sanitizes every test, so a red one there means a finding on `main`.
+
 When a finding has an issue but no fix yet, its target carries
 `tags = ["no-sanitize"]` with the issue number at the tag; the config filters
 those out, and removing the tag is that issue's acceptance test.

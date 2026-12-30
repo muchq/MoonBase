@@ -159,11 +159,11 @@ drop_repeated_checks() { # drop_repeated_checks <selected> <repeated> <changed> 
   fi
 }
 
-# Writes the tests to sanitize for HEAD to <out>, one label per line. Its working
-# files go beside it.
+# Writes the tests to sanitize for HEAD to <out>, one label per line, or every
+# test if <base> is "-". Its working files go beside it.
 resolve_sanitize_targets() { # resolve_sanitize_targets <base> <out>
   local base=$1 out=$2 impacted=-
-  if [ "$(sanitize_mode "$base")" = diff ]; then
+  if [ "$base" != - ] && [ "$(sanitize_mode "$base")" = diff ]; then
     impacted=$out.impacted
     bazel_diff_impacted "$base" "$impacted"
   else

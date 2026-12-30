@@ -1,0 +1,79 @@
+name: Sanitizer cache
+
+# Fills the cache that every pull request's and merge queue run's sanitize job
+# starts from. A run can read only its own branch's caches and main's, so a
+# cache saved anywhere else helps nobody but its own branch.
+on:
+  push:
+    branches: [ "main" ]
+
+# One at a time. Of those waiting, only the newest runs.
+concurrency:
+  group: sanitize-cache
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+# Every workflow declares its shell; see branch.yml.
+defaults:
+  run:
+    shell: bash
+
+env:
+  DO_NOT_TRACK: "1"
+
+jobs:
+  ci-image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-ci-image.yml
+
+  # As branch.yml's sanitize, which says why for the image options and disk space.
+  fill:
+    name: fill (${{ matrix.sanitizer }})
+    runs-on: ubuntu-latest
+    needs: ci-image
+    container:
+      image: ${{ needs.ci-image.outputs.image }}
+      options: --security-opt seccomp=unconfined
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [asan, ubsan, tsan]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure git safe directory
+        run: git config --global --add safe.directory /__w/MoonBase/MoonBase
+
+      - name: Free up disk space
+        run: |
+          rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          df -h
+
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: sanitize-${{ matrix.sanitizer }}
+          repository-cache: true
+          bazelrc: |
+            build --local_resources=cpu=4
+            build --local_resources=memory=12288
+
+      # Every test, so that everything still in use is touched.
+      - name: Test under ${{ matrix.sanitizer }}
+        run: |
+          touch /tmp/started
+          ./scripts/sanitize-targets - /tmp/sanitize_targets.txt
+          bazel test --config=${{ matrix.sanitizer }} --target_pattern_file=/tmp/sanitize_targets.txt
+
+      # Or it would grow with every merge. Bazel touches each file it reuses.
+      # Skipped if a test failed, as the run may not have got to everything.
+      - name: Drop what nothing used
+        run: |
+          du -sh "$HOME/.cache/bazel-disk"
+          find "$HOME/.cache/bazel-disk" -type f ! -newer /tmp/started -delete
+          du -sh "$HOME/.cache/bazel-disk"
