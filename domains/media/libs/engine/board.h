@@ -56,6 +56,8 @@ class Suspect {
   struct Known;
 
  private:
+  static Known& Take(int plugin, const std::string& path);
+
   Known& known_;
 };
 

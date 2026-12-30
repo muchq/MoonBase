@@ -10,12 +10,12 @@
 
 namespace engine {
 
-// One that there is or was. It is never deleted, as a crash on another thread may be reading it.
+// One that there is, or whose place the next with its path takes. It is never deleted, as a crash
+// on another thread may be reading it.
 struct Suspect::Known {
-  const int plugin;
   const std::string path;
+  std::atomic<int> plugin = 0;  // Or 0 for none.
   std::atomic<bool> has_window = false;
-  std::atomic<bool> gone = false;
   Known* next = nullptr;
 };
 
@@ -47,9 +47,10 @@ int WhoseCode() {
     if (dladdr(calls[static_cast<size_t>(i)], &code) == 0 || code.dli_fname == nullptr) continue;
     int found = 0, last = 0, with_window = 0, last_with_window = 0;
     for (const auto* suspect = suspects.load(); suspect != nullptr; suspect = suspect->next) {
-      if (suspect->gone || !IsIn(code.dli_fname, suspect->path)) continue;
-      ++found, last = suspect->plugin;
-      if (suspect->has_window) ++with_window, last_with_window = suspect->plugin;
+      const int plugin = suspect->plugin;
+      if (plugin == 0 || !IsIn(code.dli_fname, suspect->path)) continue;
+      ++found, last = plugin;
+      if (suspect->has_window) ++with_window, last_with_window = plugin;
     }
     if (found == 1) return last;
     if (found > 1) return with_window == 1 ? last_with_window : Board::kNobody;
@@ -68,14 +69,22 @@ Running::~Running() {
   running = before_;
 }
 
-Suspect::Suspect(int plugin, const std::string& path)
-    : known_(*new Known{.plugin = plugin, .path = path}) {
-  known_.next = suspects;
-  while (!suspects.compare_exchange_weak(known_.next, &known_)) {
+Suspect::Known& Suspect::Take(int plugin, const std::string& path) {
+  for (auto* known = suspects.load(); known != nullptr; known = known->next)
+    if (int none = 0; known->path == path && known->plugin.compare_exchange_strong(none, plugin))
+      return *known;
+  auto* const known = new Known{.path = path, .plugin = plugin, .next = suspects};
+  while (!suspects.compare_exchange_weak(known->next, known)) {
   }
+  return *known;
 }
 
-Suspect::~Suspect() { known_.gone = true; }
+Suspect::Suspect(int plugin, const std::string& path) : known_(Take(plugin, path)) {}
+
+Suspect::~Suspect() {
+  known_.has_window = false;
+  known_.plugin = 0;
+}
 
 void Suspect::SetWindow(bool open) { known_.has_window = open; }
 
