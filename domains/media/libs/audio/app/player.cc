@@ -149,10 +149,13 @@ void Player::changeListenerCallback(juce::ChangeBroadcaster*) {
 
 std::vector<Player::Input> Player::Inputs() {
   std::vector<Input> all;
-  for (const auto& device : ports_.Available())
-    if (std::ranges::none_of(all, [&](const Input& input) { return input.name == device.name; }))
-      all.push_back(
-          {device.name, !off_.contains(device.name), inputs_.contains(device.identifier)});
+  for (const auto& device : ports_.Available()) {
+    auto input = std::ranges::find(all, device.name, &Input::name);
+    if (input == all.end())
+      input = all.insert(all.end(), {device.name, !off_.contains(device.name), 0, 0});
+    ++input->connected;
+    input->open += inputs_.contains(device.identifier);
+  }
   return all;
 }
 

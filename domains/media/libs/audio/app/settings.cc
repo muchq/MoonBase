@@ -1,6 +1,5 @@
 #include "domains/media/libs/audio/app/settings.h"
 
-#include <algorithm>
 #include <utility>
 
 #include "domains/media/libs/audio/ui/brand.h"
@@ -70,9 +69,16 @@ juce::PopupMenu Settings::Inputs() {
   juce::PopupMenu menu;
   const auto inputs = player_.Inputs();
   if (inputs.empty()) menu.addItem("None connected", false, false, nullptr);
-  for (const auto& input : inputs)
-    menu.addItem(input.name + (input.on && !input.open ? " (in use by another app)" : ""), true,
-                 input.on, [&player = player_, input] { player.SetInput(input.name, !input.on); });
+  for (const auto& input : inputs) {
+    const int busy = input.on ? input.connected - input.open : 0;
+    juce::StringArray notes;
+    if (input.connected > 1) notes.add(juce::String(input.connected) + " connected");
+    if (busy > 0)
+      notes.add((input.connected > 1 ? juce::String(busy) + " " : "") + "in use by another app");
+    menu.addItem(input.name + (notes.isEmpty() ? "" : " (" + notes.joinIntoString(", ") + ")"),
+                 true, input.on,
+                 [&player = player_, input] { player.SetInput(input.name, !input.on); });
+  }
   return menu;
 }
 
@@ -85,13 +91,17 @@ juce::String Settings::Status() const {
 
 void Settings::Refresh() {
   const auto inputs = player_.Inputs();
-  const auto on = std::ranges::count_if(inputs, &Player::Input::on);
+  int on = 0, connected = 0;
+  for (const auto& input : inputs) {
+    connected += input.connected;
+    if (input.on) on += input.connected;
+  }
   const int size = player_.BufferSize();
   shown_ = {player_.output().isEmpty() ? juce::String("System output") : player_.output(),
             size == 0 ? juce::String("None") : juce::String(size) + " samples",
-            inputs.empty()             ? juce::String("None connected")
-            : on == std::ssize(inputs) ? juce::String("All, " + juce::String(on))
-                                       : juce::String(on) + " of " + juce::String(inputs.size())};
+            inputs.empty()    ? juce::String("None connected")
+            : on == connected ? "All, " + juce::String(on)
+                              : juce::String(on) + " of " + juce::String(connected)};
   repaint();
 }
 

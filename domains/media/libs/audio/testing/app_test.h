@@ -125,12 +125,14 @@ struct Outputs {
   Type* type_ = nullptr;
 };
 
-// Keyboards that a test plugs in, plays and pulls out.
+// Keyboards that a test plugs in, plays and pulls out. "One#2" is another of the same name as
+// "One".
 class Keyboards final : public MidiPorts {
  public:
   std::vector<juce::MidiDeviceInfo> Available() override {
     std::vector<juce::MidiDeviceInfo> all;
-    for (const auto& name : names) all.push_back({name, "id of " + name});
+    for (const auto& name : names)
+      all.push_back({name.upToFirstOccurrenceOf("#", false, false), "id of " + name});
     return all;
   }
   std::unique_ptr<Connection> Open(const juce::String& id, Receive receive) override {

@@ -51,10 +51,12 @@ class Player final : private juce::ChangeListener,
   int BufferSize() const;
   void SetBufferSize(int samples);
 
+  // Everything of one name, as a player has nothing else to tell them by.
   struct Input {
     juce::String name;
-    bool on;    // Unless the player turned it off.
-    bool open;  // Or something else has it.
+    bool on;        // Unless the player turned it off.
+    int connected;  // How many there are.
+    int open;       // Of those. Something else has the rest.
   };
   // A new one starts on.
   std::vector<Input> Inputs();

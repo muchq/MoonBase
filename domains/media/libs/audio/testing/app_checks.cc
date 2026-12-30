@@ -633,6 +633,20 @@ TEST_F(FaceTest, SettingsChooseTheInputs) {
   EXPECT_FALSE(player->Inputs()[0].on);
 }
 
+// They go on and off together, as a player has nothing else to tell them by.
+TEST_F(FaceTest, SettingsSayHowManyShareAName) {
+  auto& settings = OpenSettings();
+  keyboards.busy = {"One#2"};
+  keyboards.names = {"One", "One#2", "One#3"};
+  keyboards.on_change();
+  EXPECT_EQ(Read(settings.Inputs()), "*One (3 connected, 1 in use by another app)");
+  Choose(settings.Inputs(), "One (3 connected, 1 in use by another app)");
+  EXPECT_EQ(Read(settings.Inputs()), "One (3 connected)");
+  keyboards.busy = {};
+  Choose(settings.Inputs(), "One (3 connected)");
+  EXPECT_EQ(Read(settings.Inputs()), "*One (3 connected)");
+}
+
 TEST_F(FaceTest, SettingsReadOnTheirCards) {
   auto& settings = OpenSettings();
   const auto theme = face->editor().backdrop().theme();
