@@ -3,6 +3,8 @@
 #include <memory>
 #include <utility>
 
+#include "domains/media/libs/engine/modes.h"
+
 namespace engine {
 namespace {
 
@@ -23,8 +25,8 @@ bool Scanner::findPluginTypesFor(juce::AudioPluginFormat& format,
   juce::ChildProcess process;
   // It gives up by itself a little later, in case the app isn't there to stop it.
   const auto limit = static_cast<int>(patience_.inSeconds()) + 5;
-  if (!process.start(juce::StringArray{program_.getFullPathName(), format.getName(), plugin,
-                                       report.getFullPathName(), juce::String(limit)},
+  if (!process.start(juce::StringArray{program_.getFullPathName(), kScanMode, format.getName(),
+                                       plugin, report.getFullPathName(), juce::String(limit)},
                      0))
     return true;
   const auto deadline = juce::Time::getMillisecondCounterHiRes() + patience_.inMilliseconds();

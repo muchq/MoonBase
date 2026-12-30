@@ -33,7 +33,7 @@ class Engine final : private juce::Timer {
     juce::String error = {};
   };
 
-  // `program` calls Serve. A plug-in may take `patience` to load or to hand over its settings.
+  // `program` calls Help. A plug-in may take `patience` to load or to hand over its settings.
   explicit Engine(juce::File program, Choice choice = {},
                   juce::RelativeTime patience = juce::RelativeTime::seconds(30));
   ~Engine() override;

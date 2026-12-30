@@ -53,11 +53,11 @@ cc_binary(
     deps = ["//domains/media/libs/engine:server"],
 )
 
-# The engine as an app has it.
+# The engine and the scanner as an app has them.
 cc_binary(
-    name = "system_engine",
-    srcs = ["system_engine.cc"],
+    name = "helper",
+    srcs = ["helper.cc"],
     linkopts = ALSA_LINKOPTS,
     linkstatic = True,
-    deps = ["//domains/media/libs/engine:server"],
+    deps = ["//domains/media/libs/engine:helper"],
 )

@@ -132,6 +132,7 @@ cc_library(
     srcs = [
         "engine.cc",
         "messages.h",
+        "modes.h",
         "process.cc",
         "process.h",
     ],
@@ -154,8 +155,8 @@ cc_test(
     srcs = ["engine_test.cc"],
     data = [
         "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:helper",
         "//domains/media/libs/engine/testing:silent_engine",
-        "//domains/media/libs/engine/testing:system_engine",
     ],
     env = {
         # No screen, or JUCE looks for one at :0, which may be another test's.
@@ -164,7 +165,7 @@ cc_test(
         # Overwrites what is freed, so that using it shows.
         "MALLOC_PERTURB_": "85",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
-        "SYSTEM_ENGINE": "$(rootpath //domains/media/libs/engine/testing:system_engine)",
+        "HELPER": "$(rootpath //domains/media/libs/engine/testing:helper)",
     },
     linkstatic = True,
     shard_count = 4,
@@ -281,13 +282,13 @@ cc_test(
     srcs = ["finder_test.cc"],
     data = [
         ":crashes.so",
-        ":scan_plugin",
         "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:helper",
     ],
     env = {
         "CRASHES": "$(rootpath :crashes.so)",
         "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
-        "SCAN_PLUGIN": "$(rootpath :scan_plugin)",
+        "HELPER": "$(rootpath //domains/media/libs/engine/testing:helper)",
     },
     linkstatic = True,
     # As a plug-in cannot link with a sanitizer: see plugin.bzl.
@@ -326,7 +327,10 @@ cc_test(
 
 cc_library(
     name = "scanner",
-    srcs = ["scanner.cc"],
+    srcs = [
+        "modes.h",
+        "scanner.cc",
+    ],
     hdrs = ["scanner.h"],
     copts = ["-fvisibility=hidden"],
     linkstatic = True,
@@ -334,12 +338,20 @@ cc_library(
     deps = ["@rules_juce//juce:processors"],
 )
 
-cc_binary(
-    name = "scan_plugin",
-    srcs = ["scan_plugin.cc"],
+cc_library(
+    name = "helper",
+    srcs = [
+        "helper.cc",
+        "modes.h",
+    ],
+    hdrs = ["helper.h"],
+    copts = ["-fvisibility=hidden"],
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
-    deps = [":scanner"],
+    deps = [
+        ":scanner",
+        ":server",
+    ],
 )
 
 # Plug-ins that misbehave as soon as a host opens them.
@@ -366,15 +378,15 @@ cc_test(
         ":crashes.so",
         ":exits.so",
         ":hangs.so",
-        ":scan_plugin",
         "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:helper",
     ],
     env = {
         "CRASHES": "$(rootpath :crashes.so)",
         "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
         "EXITS": "$(rootpath :exits.so)",
         "HANGS": "$(rootpath :hangs.so)",
-        "SCAN_PLUGIN": "$(rootpath :scan_plugin)",
+        "HELPER": "$(rootpath //domains/media/libs/engine/testing:helper)",
     },
     linkstatic = True,
     # As a plug-in cannot link with a sanitizer: see plugin.bzl.
@@ -393,7 +405,7 @@ cc_test(
 genquery(
     name = "needs",
     testonly = True,
-    expression = "filter('^//', deps(set(//domains/media/libs/engine:engine //domains/media/libs/engine:finder //domains/media/libs/engine:loader //domains/media/libs/engine:scan_plugin //domains/media/libs/engine:scanner //domains/media/libs/engine:server)))",
+    expression = "filter('^//', deps(set(//domains/media/libs/engine:engine //domains/media/libs/engine:finder //domains/media/libs/engine:loader //domains/media/libs/engine:helper //domains/media/libs/engine:scanner //domains/media/libs/engine:server)))",
     opts = [
         "--noimplicit_deps",
         "--notool_deps",
@@ -402,7 +414,7 @@ genquery(
         ":engine",
         ":finder",
         ":loader",
-        ":scan_plugin",
+        "//domains/media/libs/engine/testing:helper",
         ":scanner",
         ":server",
     ],

@@ -40,7 +40,7 @@ class ScannerTest : public ::testing::Test {
     return program;
   }
 
-  void Scan(const juce::File& program = Runfile("SCAN_PLUGIN"),
+  void Scan(const juce::File& program = Runfile("HELPER"),
             juce::RelativeTime patience = juce::RelativeTime::seconds(30)) {
     list.setCustomScanner(std::make_unique<Scanner>(program, patience));
     juce::PluginDirectoryScanner scan(list, format, juce::FileSearchPath(folder_.getFullPathName()),
@@ -83,7 +83,7 @@ TEST_F(ScannerTest, SkipsAPluginThatCrashesAndFindsTheRest) {
 TEST_F(ScannerTest, SkipsAPluginThatHangsAndFindsTheRest) {
   const auto hangs = InstallBroken("HANGS", "Hangs");
   InstallExample();
-  Scan(Runfile("SCAN_PLUGIN"), juce::RelativeTime::seconds(5));
+  Scan(Runfile("HELPER"), juce::RelativeTime::seconds(5));
   EXPECT_EQ(list.getNumTypes(), 1);
   EXPECT_EQ(list.getBlacklistedFiles().joinIntoString(" "), hangs);
 }
@@ -101,7 +101,7 @@ TEST_F(ScannerTest, SkipsAPluginThatExitsAndFindsTheRest) {
 TEST_F(ScannerTest, AScannerThatCannotRunBlamesNoPlugin) {
   const auto example = InstallExample();
   for (const auto& program :
-       {juce::File("/nonexistent/scan_plugin"), Program("not a program"),
+       {juce::File("/nonexistent/scanner"), Program("not a program"),
         Program("#!/bin/sh\nexit 127\n"), Program("#!/bin/sh\nkill -9 $$\n")}) {
     Scan(program);
     EXPECT_EQ(list.getNumTypes(), 0);
@@ -114,7 +114,7 @@ TEST_F(ScannerTest, AScannerThatCannotRunBlamesNoPlugin) {
 
 TEST_F(ScannerTest, AFullDiskBlamesNoPlugin) {
   const auto example = InstallExample();
-  // Files can be made, but nothing written to them, here or in scan_plugin.
+  // Files can be made, but nothing written to them, here or in the scanner.
   rlimit before;
   ASSERT_EQ(getrlimit(RLIMIT_FSIZE, &before), 0);
   const rlimit full{0, before.rlim_max};
@@ -130,9 +130,9 @@ TEST_F(ScannerTest, AFullDiskBlamesNoPlugin) {
 
 TEST_F(ScannerTest, KeepsWhatItFoundIfTheScannerHangsOnItsWayOut) {
   InstallExample();
-  Scan(Program("#!/bin/sh\n'" + Runfile("SCAN_PLUGIN").getFullPathName() +
-               "' \"$@\"\nexec sleep 1000\n"),
-       juce::RelativeTime::seconds(5));
+  Scan(
+      Program("#!/bin/sh\n'" + Runfile("HELPER").getFullPathName() + "' \"$@\"\nexec sleep 1000\n"),
+      juce::RelativeTime::seconds(5));
   EXPECT_EQ(list.getNumTypes(), 1);
   EXPECT_TRUE(list.getBlacklistedFiles().isEmpty());
 }
@@ -141,8 +141,8 @@ TEST_F(ScannerTest, AHungScanEndsWithoutTheApp) {
   const auto hangs = InstallBroken("HANGS", "Hangs");
   const juce::TemporaryFile report;
   juce::ChildProcess scan;
-  ASSERT_TRUE(scan.start(juce::StringArray{Runfile("SCAN_PLUGIN").getFullPathName(), "VST3", hangs,
-                                           report.getFile().getFullPathName(), "2"}));
+  ASSERT_TRUE(scan.start(juce::StringArray{Runfile("HELPER").getFullPathName(), "--scan", "VST3",
+                                           hangs, report.getFile().getFullPathName(), "2"}));
   EXPECT_FALSE(scan.waitForProcessToFinish(1000));
   EXPECT_TRUE(scan.waitForProcessToFinish(10000));
   scan.kill();
@@ -155,7 +155,7 @@ TEST_F(ScannerTest, ACancelledScanStopsSoonAndBlamesNoPlugin) {
         : ThreadPoolJob("scan"), format(f), plugin(p) {}
     JobStatus runJob() override {
       started.signal();
-      Scanner scanner(Runfile("SCAN_PLUGIN"));
+      Scanner scanner(Runfile("HELPER"));
       juce::OwnedArray<juce::PluginDescription> found;
       loaded = scanner.findPluginTypesFor(format, found, plugin);
       return jobHasFinished;

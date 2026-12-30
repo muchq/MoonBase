@@ -283,7 +283,7 @@ TEST_F(EngineTest, AnotherTrackListensAtOnceWhileOthersLoad) {
 
 // Whatever there are here, or none.
 TEST_F(EngineTest, RunsWithTheSystemsDevices) {
-  engine = Make(juce::RelativeTime::seconds(30), Runfile("SYSTEM_ENGINE"));
+  engine = Make(juce::RelativeTime::seconds(30), Runfile("HELPER"));
   engine->Set(1, plugin, Saved(0.5f));
   ASSERT_TRUE(Playing(1));
   engine->Choose({"Nothing", 256, {"Nobody"}});
