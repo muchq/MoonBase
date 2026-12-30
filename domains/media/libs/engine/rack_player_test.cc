@@ -77,5 +77,18 @@ TEST_F(RackPlayerTest, KeepsTimeWithTheKeyboards) {
   EXPECT_LE(ear.position, static_cast<int>((after - before + kLater) * Outputs::kRate));
 }
 
+TEST_F(RackPlayerTest, KnowsHowMuchLaterTheOutputIsHeard) {
+  outputs.delay = Outputs::kRate / 10;
+  AudioOut out(player, {}, 0, std::make_unique<Outputs::Type>(outputs));
+  rack.PlaySong(0);
+  for (int i = 0; i < 20; ++i) Play();  // More than twice that, all at once.
+  rack.Send(1, juce::MidiMessage::noteOn(1, 60, 0.8f).withTimeStamp(Now()));
+  Play();
+  double tick = 0;
+  board.played.Take([&](const Played& played) { tick = played.tick; });
+  EXPECT_GT(tick, 0);
+  EXPECT_LT(tick, board.position - 2 * 0.1 * kTicksPerBeat);
+}
+
 }  // namespace
 }  // namespace engine

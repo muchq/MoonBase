@@ -602,7 +602,7 @@ TEST_F(SongTest, NothingAllocatesHoweverManyNotesThereAreAndNoneStick) {
   for (int i = 0; i < 20000; ++i)
     notes.push_back({i / 5000, 1 + i % 3, static_cast<std::uint8_t>(i % 128)});
   rack.SetNotes(1, notes);
-  rack.SetTimeline({.tempo = {}, .loop = Loop{0, kBeat / 8}});
+  rack.SetTimeline({.tempo = {}, .loop = Loop{0, kBeat / 8}, .metronome = true});
   rack.PlaySong(0);
   for (int i = 0; i < 5000; ++i) rack.Send(1, juce::MidiMessage::controllerEvent(1, 1, i % 128));
   std::array<std::array<float, kBlock>, 2> audio;
@@ -618,6 +618,247 @@ TEST_F(SongTest, NothingAllocatesHoweverManyNotesThereAreAndNoneStick) {
   for (const auto& each : one.heard) held[static_cast<size_t>(each.key)] = each.on;
   EXPECT_TRUE(std::ranges::none_of(held, std::identity()));
   EXPECT_GT(one.heard.size(), 1000u);
+}
+
+// The samples that clicks begin on, and whether each is the first of a bar.
+struct Clicks {
+  std::vector<std::int64_t> all, first;
+  bool operator==(const Clicks&) const = default;
+};
+Clicks ClicksIn(const std::vector<float>& audio) {
+  Clicks clicks;
+  int quiet = 1000;
+  for (size_t i = 0; i < audio.size(); ++i) {
+    if (audio[i] == 0.0f) {
+      ++quiet;
+      continue;
+    }
+    // Each begins at a zero, so one before what is first heard. The first of a bar is higher, and
+    // so rises faster.
+    if (quiet > 100) {
+      clicks.all.push_back(static_cast<std::int64_t>(i) - 1);
+      if (audio[i] > 0.07f) clicks.first.push_back(clicks.all.back());
+    }
+    quiet = 0;
+  }
+  return clicks;
+}
+
+TEST_F(SongTest, TheMetronomeClicksOnEachBeatOfTheBar) {
+  rack.SetTimeline({.meters = {{0, 3, 4}}, .metronome = true});
+  EXPECT_EQ(ClicksIn(Play(kRate)), Clicks());  // Only while the song plays.
+  rack.PlaySong(0);
+  EXPECT_EQ(ClicksIn(Play(2 * kRate + 100)), (Clicks{{0, 24000, 48000, 72000, 96000}, {0, 72000}}));
+}
+
+TEST_F(SongTest, TheMetronomeKeepsToTempoTimeSignatureAndLoop) {
+  // Two bars of 6/8 at 60, where an eighth is 24,000 samples, then 2/4 at 120.
+  rack.SetTimeline({.tempo = {{0, 60}, {6 * kBeat, 120}},
+                    .meters = {{0, 6, 8}, {6 * kBeat, 2, 4}},
+                    .metronome = true});
+  rack.PlaySong(static_cast<double>(5 * kBeat));
+  EXPECT_EQ(ClicksIn(Play(48000 + 3 * 24000)),
+            (Clicks{{0, 24000, 48000, 72000, 96000}, {48000, 96000}}));
+  rack.SetTimeline({.loop = Loop{0, kBeat + kBeat / 2}, .metronome = true});
+  rack.PlaySong(0);
+  EXPECT_EQ(ClicksIn(Play(80000)), (Clicks{{0, 24000, 36000, 60000, 72000}, {0, 36000, 72000}}));
+}
+
+TEST_F(SongTest, TheMetronomeIsTheSameInBlocksOfAnySize) {
+  rack.SetTimeline({.tempo = {{0, 170}}, .metronome = true});
+  rack.PlaySong(0);
+  const auto once = Play(kRate);
+  for (const int block : {1, 7, 64, 480}) {
+    rack.PlaySong(0);
+    EXPECT_EQ(Play(kRate, block), once) << block;
+  }
+}
+
+TEST_F(SongTest, CountsABarInBeforeItBegins) {
+  rack.SetNotes(1, {{kBeat, kBeat}});
+  rack.SetTimeline({.meters = {{0, 3, 4}}});
+  rack.PlaySong(static_cast<double>(kBeat), true);
+  const auto clicks = ClicksIn(Play(3 * kBeatSamples));
+  EXPECT_EQ(clicks, (Clicks{{0, 24000, 48000}, {0}}));
+  EXPECT_TRUE(one.heard.empty());
+  EXPECT_FALSE(one.places.back().playing);
+  EXPECT_EQ(board.position, kBeat);
+  Play(kBeatSamples);
+  EXPECT_EQ(one.Starts(), std::vector<std::int64_t>{3 * kBeatSamples});
+}
+
+TEST_F(SongTest, StoppingAsItCountsInOrStartingWithoutEndsTheCount) {
+  rack.PlaySong(0, true);
+  Play(kBeatSamples / 2);
+  rack.StopSong();
+  EXPECT_EQ(ClicksIn(Play(4 * kBeatSamples)), Clicks());
+  rack.PlaySong(0, true);
+  Play(kBeatSamples / 2);
+  rack.SetNotes(1, {{0, kBeat}});
+  rack.PlaySong(0);
+  Play(kBlock);
+  EXPECT_EQ(one.heard.size(), 1u);
+}
+
+// Plays blocks a block's time apart, as a sound card would, and strikes keys at times of its own.
+class CaptureTest : public SongTest {
+ protected:
+  static constexpr double kSample = 1.0 / kRate;
+
+  // `samples` after the first block was asked for.
+  void Strike(std::int64_t samples, bool on = true, int number = 1) {
+    rack.Send(number, (on ? juce::MidiMessage::noteOn(1, 60, juce::uint8{100})
+                          : juce::MidiMessage::noteOff(1, 60))
+                          .withTimeStamp((static_cast<double>(samples) + 0.1) * kSample));
+  }
+  // Until the block that begins with this one has been asked for.
+  void PlayTo(std::int64_t samples) {
+    std::array<float, kBlock> side;
+    const std::array out{side.data(), side.data()};
+    for (; asked_ <= samples; asked_ += kBlock)
+      rack.Play(out.data(), 2, kBlock, static_cast<double>(asked_) * kSample);
+  }
+  static std::int64_t Samples(double ticks) {
+    return std::llround(ticks * kBeatSamples / static_cast<double>(kBeat));
+  }
+  std::vector<Played> Captured() {
+    std::vector<Played> all;
+    board.played.Take([&](const Played& played) { all.push_back(played); });
+    return all;
+  }
+
+ private:
+  std::int64_t asked_ = 0;
+};
+
+// What someone plays along to was asked for before it came out of the speakers.
+TEST_F(CaptureTest, AKeyIsWhereTheSongWasHeardWhenItWasPressed) {
+  rack.PlaySong(0);
+  PlayTo(6400);
+  Strike(6410);
+  PlayTo(6464);
+  const auto all = Captured();
+  ASSERT_EQ(all.size(), 1u);
+  EXPECT_EQ(Samples(all[0].tick), 6410);
+  EXPECT_EQ(all[0].plugin, 1);
+  EXPECT_EQ(all[0].data[1], 60);
+}
+
+TEST_F(CaptureTest, TheOutputsOwnDelayIsTakenOffToo) {
+  rack.Prepare(kRate, kBlock, 480);
+  rack.PlaySong(0);
+  PlayTo(6400);
+  Strike(6410);
+  PlayTo(6464);
+  const auto all = Captured();
+  ASSERT_EQ(all.size(), 1u);
+  EXPECT_EQ(Samples(all[0].tick), 6410 - 480);
+}
+
+TEST_F(CaptureTest, OnlyWhatIsPlayedByHandWhileTheSongPlays) {
+  rack.SetNotes(1, {{0, kBeat}});
+  PlayTo(640);
+  Strike(650);
+  PlayTo(704);
+  EXPECT_TRUE(Captured().empty());
+  rack.PlaySong(0);
+  PlayTo(6400);
+  EXPECT_TRUE(Captured().empty());
+  rack.StopSong();
+  PlayTo(6464);
+  Strike(6470);
+  PlayTo(6528);
+  EXPECT_TRUE(Captured().empty());
+}
+
+// Heard just before the loop went round, though the engine was past that by then.
+TEST_F(CaptureTest, KnowsWhichTimeRoundItWas) {
+  rack.Prepare(kRate, kBlock, 480);
+  rack.SetTimeline({.loop = Loop{kBeat, 2 * kBeat}});
+  rack.PlaySong(static_cast<double>(kBeat));
+  PlayTo(24320);
+  Strike(24330);  // 23,850 of 24,000 as it was heard.
+  PlayTo(24960);
+  Strike(24970);
+  PlayTo(25024);
+  const auto all = Captured();
+  ASSERT_EQ(all.size(), 2u);
+  EXPECT_EQ(Samples(all[0].tick), 24000 + 23850);
+  EXPECT_EQ(all[0].pass, 0);
+  EXPECT_EQ(Samples(all[1].tick), 24000 + 490);
+  EXPECT_EQ(all[1].pass, 1);
+}
+
+TEST_F(CaptureTest, AKeyJustBeforeItBeginsIsAtItsStartAndTheRestOfTheCountIsNot) {
+  rack.PlaySong(static_cast<double>(kBeat), true);
+  const std::int64_t begins = 4 * kBeatSamples;
+  PlayTo(begins - 24000);
+  Strike(begins - 23990);
+  PlayTo(begins - 2048);
+  Strike(begins - 2040);
+  PlayTo(begins + 1024);
+  Strike(begins + 1030, false);
+  PlayTo(begins + 1088);
+  const auto all = Captured();
+  ASSERT_EQ(all.size(), 2u);
+  EXPECT_EQ(all[0].tick, kBeat);
+  EXPECT_EQ(Samples(all[1].tick), 24000 + 1030);
+}
+
+TEST_F(CaptureTest, AnotherTempoOrOutputKeepsThePlace) {
+  rack.PlaySong(0);
+  PlayTo(6336);  // A block more has been asked for: 6400.
+  rack.SetTimeline({.tempo = {{0, 240}}});
+  PlayTo(12800);
+  Strike(12810);
+  PlayTo(12864);
+  rack.Prepare(kRate, kBlock);
+  PlayTo(12928);
+  Strike(12930);
+  PlayTo(12992);
+  const auto all = Captured();
+  ASSERT_EQ(all.size(), 2u);
+  EXPECT_EQ(Samples(all[0].tick), 6400 + 2 * 6410);
+  EXPECT_EQ(Samples(all[1].tick), 6400 + 2 * 6530);
+}
+
+TEST_F(CaptureTest, AnotherOutputAsItCountsInLosesNothing) {
+  rack.PlaySong(0, true);
+  PlayTo(kBeatSamples);
+  rack.Prepare(kRate, kBlock);
+  PlayTo(4 * kBeatSamples + 640);
+  Strike(4 * kBeatSamples + 650);
+  PlayTo(4 * kBeatSamples + 704);
+  const auto all = Captured();
+  ASSERT_EQ(all.size(), 1u);
+  EXPECT_EQ(Samples(all[0].tick), 650);
+}
+
+TEST_F(CaptureTest, WhatWasHeardBeforeTheSongWentElsewhereSaysSo) {
+  rack.Prepare(kRate, kBlock, 480);
+  rack.PlaySong(0);
+  PlayTo(6400);
+  const int told = board.told;
+  rack.PlaySong(static_cast<double>(8 * kBeat));
+  PlayTo(6464);
+  Strike(6470);  // While it plays from there, but isn't heard to.
+  PlayTo(6528);
+  const auto all = Captured();
+  ASSERT_EQ(all.size(), 1u);
+  EXPECT_EQ(Samples(all[0].tick), 6470 - 480);
+  EXPECT_EQ(all[0].told, told);
+  EXPECT_NE(board.told, told);
+}
+
+TEST_F(CaptureTest, OnesThatNobodyTakesAreLostAndHoldNothingUp) {
+  rack.PlaySong(0);
+  PlayTo(640);
+  for (int i = 0; i < 3 * static_cast<int>(Captures::kMost); ++i) {
+    Strike(640);
+    if (i % 100 == 0) PlayTo(1280 + i * 64);
+  }
+  EXPECT_EQ(Captured().size(), static_cast<size_t>(Captures::kMost));
+  EXPECT_TRUE(Captured().empty());
 }
 
 }  // namespace

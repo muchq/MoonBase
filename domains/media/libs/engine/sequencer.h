@@ -48,8 +48,9 @@ class Clock {
     return std::max<std::int64_t>(0, static_cast<std::int64_t>(std::floor(
                                          std::min((seconds - origin_) * rate_, kNever) + kHalf)));
   }
-  bool IsPast(const Cue& cue) const {
-    return static_cast<double>(cue.at) < from_ || SampleOf(cue.start) < played_;
+  bool IsPast(const Cue& cue) const { return IsPast(cue.at, cue.start); }
+  bool IsPast(Tick at, double start) const {
+    return static_cast<double>(at) < from_ || SampleOf(start) < played_;
   }
 
  private:

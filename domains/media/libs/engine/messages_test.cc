@@ -29,7 +29,8 @@ TEST(MessagesTest, ASongArrivesAsItIs) {
   EXPECT_EQ(ReadNotes(Write(notes)), notes);
   EXPECT_EQ(ReadNotes(Write(std::vector<Note>())), std::vector<Note>());
   for (const auto& timeline : {Timeline{}, Timeline{.tempo = {{0, 97.3}, {960, 120}}},
-                               Timeline{.tempo = {}, .loop = Loop{960, 1920}}})
+                               Timeline{.tempo = {}, .loop = Loop{960, 1920}},
+                               Timeline{.meters = {{0, 3, 4}, {960, 6, 8}}, .metronome = true}})
     EXPECT_EQ(ReadTimeline(Write(timeline)), timeline);
 }
 

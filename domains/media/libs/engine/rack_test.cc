@@ -2,8 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
+#include <cmath>
 #include <functional>
 #include <string>
 #include <thread>
@@ -314,6 +317,54 @@ TEST_F(RackTest, NothingPlaysOneThatWasRemovedWhileItPlayed) {
   }
   done = true;
   audio.join();
+}
+
+// A jump in the sound is heard as a click.
+TEST_F(RackTest, NothingClicksAsTracksComeAndGoAndTheSongStartsAndStops) {
+  Tone held(0.25f), other(0.5f);
+  rack.Add(1, held);
+  Press(1);
+  Hear();
+  std::atomic<bool> done = false;
+  std::vector<float> sound;
+  sound.reserve(48000 * 20);
+  std::thread audio([&] {
+    std::array<float, kBlock> left, right;
+    const std::array out{left.data(), right.data()};
+    while (!done) {
+      rack.Play(out.data(), 2, kBlock, 0.0);
+      if (sound.size() + kBlock <= sound.capacity())
+        sound.insert(sound.end(), left.begin(), left.end());
+      std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
+  });
+  const auto wait = [] { std::this_thread::sleep_for(std::chrono::milliseconds(20)); };
+  wait();
+  rack.Add(2, other);
+  wait();
+  rack.PlaySong(0);
+  wait();
+  rack.StopSong();
+  wait();
+  rack.Remove(1);  // As it sounds.
+  wait();
+  done = true;
+  audio.join();
+  EXPECT_EQ(sound.front(), 0.25f);
+  EXPECT_EQ(sound.back(), 0.0f);
+  float jump = 0.0f;
+  for (size_t i = 1; i < sound.size(); ++i)
+    jump = std::max(jump, std::abs(sound[i] - sound[i - 1]));
+  EXPECT_LT(jump, 0.25f / 100);
+}
+
+TEST_F(RackTest, RemovingOneWaitsForNoSoundThatIsNotThere) {
+  Tone tone(0.25f);
+  rack.Add(1, tone);
+  Hear();
+  const auto start = std::chrono::steady_clock::now();
+  rack.Remove(1);  // The output has stopped asking.
+  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(1));
 }
 
 }  // namespace

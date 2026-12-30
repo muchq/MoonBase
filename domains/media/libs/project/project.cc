@@ -76,7 +76,7 @@ juce::var ToJson(const engine::Tempo& tempo) {
   return json.release();
 }
 
-juce::var ToJson(const Meter& meter) {
+juce::var ToJson(const engine::Meter& meter) {
   auto json = std::make_unique<juce::DynamicObject>();
   json->setProperty("at", juce::int64{meter.at});
   json->setProperty("beats", meter.beats);
@@ -202,7 +202,7 @@ bool Read(const juce::var& json, engine::Tempo& tempo) {
   return Read(json["at"], tempo.at) && Read(json["bpm"], tempo.bpm);
 }
 
-bool Read(const juce::var& json, Meter& meter) {
+bool Read(const juce::var& json, engine::Meter& meter) {
   return Read(json["at"], meter.at) && Read(json["beats"], meter.beats) &&
          Read(json["unit"], meter.unit);
 }
@@ -299,7 +299,7 @@ bool Valid(const engine::Tempo& tempo) {
          tempo.bpm <= engine::TempoMap::kFastest;
 }
 
-bool Valid(const Meter& meter) {
+bool Valid(const engine::Meter& meter) {
   return Valid(meter.at) && meter.beats >= 1 && meter.beats <= 64 && meter.unit >= 1 &&
          meter.unit <= 64 && juce::isPowerOfTwo(meter.unit);
 }

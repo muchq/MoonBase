@@ -26,6 +26,14 @@ struct Tempo {
   bool operator==(const Tempo&) const = default;
 };
 
+// A time signature, from here to the next. A beat is a quarter everywhere else, whatever this says.
+struct Meter {
+  Tick at = 0;
+  int beats = 4, unit = 4;
+
+  bool operator==(const Meter&) const = default;
+};
+
 struct Loop {
   Tick start = 0, end = 0;
 
@@ -38,6 +46,8 @@ inline constexpr Tick kShortestLoop = kTicksPerBeat / 32;
 struct Timeline {
   std::vector<Tempo> tempo = {};
   std::optional<Loop> loop = {};
+  std::vector<Meter> meters = {};
+  bool metronome = false;
 
   bool operator==(const Timeline&) const = default;
 };
@@ -62,6 +72,26 @@ class TempoMap {
 
  private:
   std::vector<Stretch> stretches_;
+};
+
+// Where the beats of each bar are, as its time signature counts them.
+class MeterMap {
+ public:
+  // In any order. The first also counts for what is before it, the last of two in one place wins,
+  // and without any it is 4/4. Each begins a bar, even if that cuts the last one short.
+  explicit MeterMap(std::vector<Meter> meters = {});
+
+  struct Beat {
+    Tick at;
+    bool first;  // Of its bar.
+  };
+  // The first one that isn't before `tick`.
+  Beat Next(Tick tick) const;
+  const Meter& At(Tick tick) const;
+  static Tick TicksPerBeat(const Meter& meter) { return 4 * kTicksPerBeat / meter.unit; }
+
+ private:
+  std::vector<Meter> meters_;  // In order. The first begins at 0.
 };
 
 }  // namespace engine

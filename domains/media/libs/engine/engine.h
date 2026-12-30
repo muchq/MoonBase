@@ -45,6 +45,15 @@ class Engine final : private juce::Timer {
   // The settings of this track have.
   std::function<void(int track)> on_settings = [](int) {};
 
+  // Something that was played by hand while the song was heard, and where that was.
+  struct Heard {
+    int track;
+    double tick;
+    int pass;  // How many times the loop had gone round since PlaySong.
+    juce::MidiMessage message;
+  };
+  std::function<void(const Heard&)> on_played = [](const Heard&) {};
+
   // By number, from 1.
   const std::map<int, Track>& tracks() const { return tracks_; }
   // Loads a plug-in, in place of any that the track has.
@@ -67,8 +76,9 @@ class Engine final : private juce::Timer {
   // What a track plays of the song, whichever plug-in it has. There need be none on it yet.
   void SetNotes(int track, std::vector<Note> notes);
   void SetTimeline(const Timeline& timeline);
-  // From here on, in ticks. If a plug-in crashes it goes on from there once the rest have loaded.
-  void PlaySong(double from);
+  // From here on, in ticks, after a bar of clicks if it counts in. If a plug-in crashes it goes on
+  // from there once the rest have loaded.
+  void PlaySong(double from, bool count_in = false);
   void StopSong();
   bool playing() const { return playing_; }
   // How far the song is, or where it stopped. For the screen: it is up to kTickMs old.

@@ -10,7 +10,7 @@ namespace {
 
 // The last one that begins by `at`, or the first.
 template <typename Stretches, typename Of>
-const auto& Find(const Stretches& stretches, double at, Of of) {
+const auto& Find(const Stretches& stretches, auto at, Of of) {
   const auto next = std::ranges::upper_bound(stretches, at, {}, of);
   return next == stretches.begin() ? *next : *std::prev(next);
 }
@@ -36,6 +36,27 @@ double TempoMap::SecondsAt(double tick) const {
 double TempoMap::TickAt(double seconds) const {
   const auto& in = Find(stretches_, seconds, &Stretch::seconds);
   return in.tick + (seconds - in.seconds) / in.SecondsPerTick();
+}
+
+MeterMap::MeterMap(std::vector<Meter> meters) {
+  std::ranges::stable_sort(meters, {}, &Meter::at);
+  if (meters.empty()) meters.emplace_back();
+  for (const auto& [at, beats, unit] : meters)
+    meters_.push_back({meters_.empty() ? Tick{0} : std::max(at, Tick{0}), std::max(beats, 1),
+                       std::clamp(unit, 1, 64)});
+}
+
+const Meter& MeterMap::At(Tick tick) const { return Find(meters_, tick, &Meter::at); }
+
+MeterMap::Beat MeterMap::Next(Tick tick) const {
+  tick = std::max(tick, Tick{0});
+  const Meter& in = At(tick);
+  const Tick length = TicksPerBeat(in);
+  const Tick beat = (tick - in.at + length - 1) / length;
+  const Tick at = in.at + beat * length;
+  const auto next = std::ranges::upper_bound(meters_, tick, {}, &Meter::at);
+  if (next != meters_.end() && next->at <= at) return {next->at, true};
+  return {at, beat % in.beats == 0};
 }
 
 }  // namespace engine

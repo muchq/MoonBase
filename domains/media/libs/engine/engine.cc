@@ -134,11 +134,11 @@ void Engine::SendTimeline() {
   if (process_ != nullptr) process_->channel().Send(Pack({Kind::kTimeline, 0, Write(timeline_)}));
 }
 
-void Engine::PlaySong(double from) {
+void Engine::PlaySong(double from, bool count_in) {
   playing_ = true;
   position_ = from;
   if (process_ == nullptr || resuming_) return;
-  process_->channel().Send(Pack({Kind::kPlaySong, 0, Write(from)}));
+  process_->channel().Send(Pack({count_in ? Kind::kCountIn : Kind::kPlaySong, 0, Write(from)}));
   ++told_;
 }
 
@@ -208,6 +208,12 @@ void Engine::Tick() {
   }
   // Until it has done as it was told, it says where it was before.
   if (process_->board().told == told_ && told_ > 0) position_ = process_->board().position;
+  process_->board().played.Take([&](const Played& played) {
+    const auto track = TrackOf(played.plugin);
+    if (played.told != told_ || track == tracks_.end()) return;
+    const auto& data = played.data;
+    on_played({track->first, played.tick, played.pass, {data[0], data[1], data[2]}});
+  });
   const auto death = FindDeath();
   // After that, so as to hear its last words, which may be a plug-in's latest settings.
   for (const auto& message : process_->channel().Receive(0)) Hear(message);

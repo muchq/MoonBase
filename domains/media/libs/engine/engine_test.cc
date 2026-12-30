@@ -710,6 +710,61 @@ TEST_F(EngineTest, PlaysASongFromAnywhereAndSaysWhereItIs) {
   EXPECT_FALSE(Until([&] { return engine->position() != stopped; }, 1));
 }
 
+// Notes all the way, so that it is heard wherever it plays.
+std::vector<Note> Quarters() {
+  std::vector<Note> notes;
+  for (int i = 0; i < 1000; ++i)
+    notes.push_back({i * kTicksPerBeat / 4, kTicksPerBeat / 4, static_cast<std::uint8_t>(kNote)});
+  return notes;
+}
+
+TEST_F(EngineTest, SaysWhereInTheSongAKeyWasPlayed) {
+  engine->Set(2, plugin, {});
+  ASSERT_TRUE(Playing(2));
+  engine->Listen(2);
+  ASSERT_TRUE(KeyboardIsOpen());
+  std::vector<Engine::Heard> heard;
+  engine->on_played = [&](const auto& each) { heard.push_back(each); };
+  ASSERT_TRUE(KeyboardPlays(0.25f));
+  EXPECT_TRUE(heard.empty());  // As the song doesn't play.
+  StrikeOff();
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));  // Or it is early for the start.
+
+  engine->SetTimeline({.tempo = {}, .loop = Loop{0, kTicksPerBeat}});
+  engine->PlaySong(0);
+  ASSERT_TRUE(Until([&] { return engine->position() > 0; }));
+  std::this_thread::sleep_for(std::chrono::milliseconds(1100));  // Twice round.
+  StrikeOn();
+  engine->Play(2, juce::MidiMessage::noteOff(1, kNote));
+  ASSERT_TRUE(Until([&] { return heard.size() == 2; }));
+  for (const auto& each : heard) {
+    EXPECT_EQ(each.track, 2);
+    EXPECT_GE(each.tick, 0);
+    EXPECT_LT(each.tick, kTicksPerBeat);
+    EXPECT_GE(each.pass, 2);
+    EXPECT_EQ(each.message.getNoteNumber(), kNote);
+  }
+}
+
+TEST_F(EngineTest, CountsInButNotAgainAfterACrash) {
+  for (const int track : {1, 2}) engine->Set(track, plugin, {});
+  engine->SetNotes(1, Quarters());
+  engine->SetTimeline({.tempo = {{0, 240}}});
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  engine->PlaySong(0, true);  // For a second.
+  EXPECT_FALSE(Until([&] { return engine->position() > 0; }, 0));
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  engine->Tick();
+  EXPECT_EQ(engine->position(), 0);
+  EXPECT_TRUE(engine->playing());
+  ASSERT_TRUE(Until([&] { return engine->position() > kTicksPerBeat; }));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  const double crashed = engine->position();
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Until([&] { return engine->position() > crashed + kTicksPerBeat / 4; }, 1));
+}
+
 TEST_F(EngineTest, AnotherInstrumentPlaysTheSameNotesAndARemovedTrackNone) {
   engine->Set(1, plugin, {});
   engine->SetNotes(1, {{0, kTicksPerBeat / 4, kNote}});
@@ -723,14 +778,6 @@ TEST_F(EngineTest, AnotherInstrumentPlaysTheSameNotesAndARemovedTrackNone) {
   ASSERT_TRUE(Playing(1));
   engine->PlaySong(0);
   EXPECT_TRUE(Silent());
-}
-
-// Notes all the way, so that it is heard wherever it plays.
-std::vector<Note> Quarters() {
-  std::vector<Note> notes;
-  for (int i = 0; i < 1000; ++i)
-    notes.push_back({i * kTicksPerBeat / 4, kTicksPerBeat / 4, static_cast<std::uint8_t>(kNote)});
-  return notes;
 }
 
 TEST_F(EngineTest, TheSongGoesOnFromWhereAPluginCrashedOnceTheRestAreThere) {

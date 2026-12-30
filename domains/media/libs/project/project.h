@@ -69,19 +69,10 @@ struct Track {
   bool operator==(const Track&) const = default;
 };
 
-// A time signature, from here to the next. The first also counts for what is before it, and the
-// last of two in one place wins, as for tempo. A beat of the engine's is always a quarter.
-struct Meter {
-  engine::Tick at = 0;
-  int beats = 4, unit = 4;
-
-  bool operator==(const Meter&) const = default;
-};
-
 struct Project {
   std::vector<Track> tracks;
-  std::vector<engine::Tempo> tempo = {};  // 120 if there is none.
-  std::vector<Meter> meters = {};         // 4/4 if there is none.
+  std::vector<engine::Tempo> tempo = {};   // 120 if there is none.
+  std::vector<engine::Meter> meters = {};  // 4/4 if there is none.
   std::optional<engine::Loop> loop = {};
   bool loops = true;  // Or the loop is off, and only kept.
 
