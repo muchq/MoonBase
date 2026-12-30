@@ -18,7 +18,7 @@ It also plays every plug-in here in a host on each pull request, not only at rel
 
 ## Decisions
 
-The purpose, the engine and surviving a crash are settled. The rest are proposals.
+The purpose, the engine, surviving a crash and the project format are settled. The rest are proposals.
 
 | Question | Proposal | Why |
 |---|---|---|
@@ -66,19 +66,22 @@ Each is useful alone. Phase 1 is four PRs, and the rest get an issue each when t
   No window and no sound card, so CI covers it on Linux. macOS
   has to wait for 1d, which gives CI an app to build there. In [`libs/engine`](../libs/engine).
 - **1b. Project.** One track with an instrument, saved and reopened. A missing plug-in is named,
-  and its settings survive another save. Autosave starts here.
+  and its settings survive another save. Work that isn't saved goes in a file beside the project. In
+  [`libs/project`](../libs/project).
 - **1c. Play it.** The engine in its own process, started again when it dies. Audio out, and MIDI
   from every keyboard, plugged in at any time. #2067 needs the last two for the standalone synths.
-- **1d. A window.** Pick a plug-in, open its editor, save and open. Needs
-  [rules_juce#28](https://github.com/muchq/rules_juce/issues/28) for the app itself. The app can run
-  itself as the scanner and the engine, which saves shipping three programs.
+- **1d. A window.** Pick a plug-in, open its editor, save and open. Autosave as the song changes,
+  and offer what it kept, or turn it down. A place for a song that was never saved, so it has an
+  autosave too. Needs [rules_juce#28](https://github.com/muchq/rules_juce/issues/28) for the app
+  itself. The app can run itself as the scanner and the engine, which saves shipping three programs.
 
 **2. Sequence.** MIDI tracks, recorded or drawn, on a timeline with a piano roll. Tempo, time
 signature, loop, metronome, quantize and undo. Offline render of the song, a selection or each
 track. The first version that can make a song.
 
 **3. Mix.** Effects, sends, returns, groups, meters, automation and delay compensation. Audio Units on
-macOS, if anyone needs one by then.
+macOS, if anyone needs one by then. JUCE's ID for one is weaker than for a VST3, so the project saves
+its three codes as well.
 
 **Then stop and make a song with it.** What got in the way decides whether 4 and 5 are next, or
 something not listed here.
@@ -98,7 +101,7 @@ possible measures it.
 | Moving every control of Moono each block, before a note | 3% of a block | 24 µs, 1.8% | 1a |
 | Scanning a plug-in, in its own process | 100 ms | 16 ms | 1a |
 | Allocations while playing, from the first note | None | None, in a test | 1a |
-| Opening the app with nothing new to scan | No plug-in opened | | 1b |
+| Opening the app with nothing new to scan | No plug-in opened | None, in a test | 1b |
 | From a crash to sound again, with 8 of our synths | 1 s | | 1c |
 | 32 empty tracks | 5% of a block | | 2 |
 | Offline render | No sleeping and no real-time clock | | 2 |
@@ -126,7 +129,8 @@ plug-in together. No test looks for locks, so that is for review.
 | A plug-in that crashes or hangs while playing loses nothing in the song, and the rest play on | Two plug-ins built to do that on a note | 1c |
 | Nothing allocates while playing | Count every call to `malloc`, the plug-in's too | 1a, then each phase |
 | A missing plug-in keeps its settings | Open and save without it, then open with it | 1b |
-| Linux projects open on macOS | A saved project in the repo, opened on both | 1b |
+| Linux projects open on macOS | A saved project in the repo, opened on Linux from 1b and on macOS from 1d | 1b, 1d |
+| Saving never loses work | A disk that fills up partway | 1b |
 | Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2 |
 | An offline render matches live | The same song in blocks of several sizes, compared sample by sample | 2 |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |

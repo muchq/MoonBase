@@ -1,0 +1,48 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+cc_library(
+    name = "project",
+    srcs = ["project.cc"],
+    hdrs = ["project.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = ["@rules_juce//juce:processors"],
+)
+
+cc_test(
+    name = "project_test",
+    size = "small",
+    srcs = ["project_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":project",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "reopen_test",
+    size = "small",
+    srcs = ["reopen_test.cc"],
+    data = [
+        "testdata/first/project.json",
+        "//domains/media/libs/audio/example:Example_vst3",
+    ],
+    env = {
+        "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "FIRST": "$(rootpath testdata/first/project.json)",
+    },
+    linkstatic = True,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":project",
+        "//domains/media/libs/engine:loader",
+        "@googletest//:gtest_main",
+    ],
+)
