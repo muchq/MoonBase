@@ -18,7 +18,8 @@ namespace engine::testing {
 class Screen {
  public:
   Screen() {
-    server_.start("Xvfb -displayfd 1 -screen 0 1600x1200x24 -nolisten tcp",
+    // It would start again whenever the last window goes, and answer nobody meanwhile.
+    server_.start("Xvfb -noreset -displayfd 1 -screen 0 1600x1200x24 -nolisten tcp",
                   juce::ChildProcess::wantStdOut);
     std::string number;  // It says which it got.
     for (char next; server_.readProcessOutput(&next, 1) == 1 && next != '\n';) number += next;
