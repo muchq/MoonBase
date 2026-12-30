@@ -436,7 +436,7 @@ private struct MusicDetails: View {
             .toolbar {
                 SheetBack(label: "Close Now Playing", id: "music-close") { dismiss() }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Stop Music") { music.stop(); dismiss() }
+                    Button { music.stop(); dismiss() } label: { Text("Stop Music").roomForButtonShapes() }
                 }
             }
         }

@@ -113,13 +113,15 @@ private struct PlaylistEditor: View {
             .navigationTitle(isNew ? "New Playlist" : "Edit Playlist")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Text("Cancel").roomForButtonShapes() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button {
                         do {
                             try model.library.savePlaylist(draft)
                             dismiss()
                         } catch { problem = error.localizedDescription }
+                    } label: {
+                        Text("Save").roomForButtonShapes()
                     }
                     .disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.items.isEmpty)
                     .accessibilityIdentifier("playlist-save")

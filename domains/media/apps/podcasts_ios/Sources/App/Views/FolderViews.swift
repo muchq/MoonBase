@@ -125,11 +125,13 @@ struct AddPodcastsSheet: View {
             .navigationTitle("Add Podcasts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Text("Cancel").roomForButtonShapes() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(selection.isEmpty ? "Add" : "Add \(selection.count)") {
+                    Button {
                         model.move(Array(selection), to: folderID)
                         dismiss()
+                    } label: {
+                        Text(selection.isEmpty ? "Add" : "Add \(selection.count)").roomForButtonShapes()
                     }
                     .disabled(selection.isEmpty)
                 }

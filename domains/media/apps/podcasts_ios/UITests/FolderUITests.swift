@@ -101,6 +101,25 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Slow Cooking", in: app).exists)
     }
 
+    /// Button Shapes underlines Cancel and Add, which then need more room.
+    func testButtonShapesGetsWiderBarButtons() {
+        func widths(_ extra: [String]) -> (cancel: CGFloat, add: CGFloat) {
+            let app = launch(extra)
+            XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
+            openFolder("Tech", in: app)
+            app.buttons["folder-menu"].tap()
+            app.buttons["Add Podcasts…"].tap()
+            XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
+            text("Night Sky", in: app).tap()
+            XCTAssertTrue(app.buttons["Add 1"].appears(timeout: 5))
+            if !extra.isEmpty { capture("102-button-shapes") }
+            return (app.buttons["Cancel"].frame.width, app.buttons["Add 1"].frame.width)
+        }
+        let plain = widths([]), roomy = widths(["-buttonShapes"])
+        XCTAssertEqual(roomy.cancel - plain.cancel, 16, accuracy: 1)
+        XCTAssertEqual(roomy.add - plain.add, 16, accuracy: 1)
+    }
+
     /// However far a long list scrolls, Add, Cancel and search stay on screen.
     func testAddPodcastsKeepsItsButtonsWhileScrolling() {
         // The largest text makes the demo's few podcasts taller than the screen.

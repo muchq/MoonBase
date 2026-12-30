@@ -53,12 +53,14 @@ struct PhotoFramer: View {
             .accessibilityValue(String(format: "zoom %.1f, x %.2f, y %.2f", framing.zoom, framing.x, framing.y))
             .accessibilityIdentifier("photo-framer")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .principal) { Button("Reset") { framing = PhotoFraming() } }
+                ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Text("Cancel").roomForButtonShapes() } }
+                ToolbarItem(placement: .principal) { Button { framing = PhotoFraming() } label: { Text("Reset").roomForButtonShapes() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
+                    Button {
                         model.photoFraming = framing
                         dismiss()
+                    } label: {
+                        Text("Done").roomForButtonShapes()
                     }
                     .accessibilityIdentifier("framer-done")
                 }
