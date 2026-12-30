@@ -83,7 +83,7 @@ cc_library(
         "//domains/media/libs/audio/dsp:lfo",
         "//domains/media/libs/audio/dsp:oscillator",
         "//domains/media/libs/audio/dsp:song",
-        "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/plugin:fx_ids",
         "//domains/media/libs/audio/presets",
         "@rules_juce//juce:processors",
     ],

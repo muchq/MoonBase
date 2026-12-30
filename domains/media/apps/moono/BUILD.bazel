@@ -57,6 +57,7 @@ synth_plugin(
         ":voice",
         "//domains/media/libs/audio/dsp:lfo",
         "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/plugin:fx",
         "//domains/media/libs/audio/presets",
         "//domains/media/libs/audio/ui",
         "//domains/media/libs/audio/ui:space",

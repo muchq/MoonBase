@@ -6,7 +6,6 @@ cc_library(
     srcs = [
         "chances.cc",
         "effect.cc",
-        "fx.cc",
         "instrument.cc",
         "parameters.cc",
         "plugin.cc",
@@ -15,7 +14,6 @@ cc_library(
         "chances.h",
         "depths.h",
         "effect.h",
-        "fx.h",
         "instrument.h",
         "parameters.h",
         "plugin.h",
@@ -26,12 +24,34 @@ cc_library(
     visibility = ["//domains/media:__subpackages__"],
     deps = [
         "//domains/media/libs/audio/dsp:copies",
-        "//domains/media/libs/audio/dsp:effects",
         "//domains/media/libs/audio/dsp:filter",
         "//domains/media/libs/audio/dsp:song",
         "//domains/media/libs/audio/presets",
         "@rules_juce//juce:processors",
     ],
+)
+
+cc_library(
+    name = "fx",
+    srcs = ["fx.cc"],
+    hdrs = ["fx.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":fx_ids",
+        ":plugin",
+        "//domains/media/libs/audio/dsp:effects",
+        "//domains/media/libs/audio/dsp:song",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "fx_ids",
+    hdrs = ["fx_ids.h"],
+    copts = ["-fvisibility=hidden"],
+    visibility = ["//domains/media:__subpackages__"],
 )
 
 cc_test(

@@ -7,7 +7,7 @@
 
 #include "domains/media/libs/audio/dsp/copies.h"
 #include "domains/media/libs/audio/dsp/song.h"
-#include "domains/media/libs/audio/plugin/fx.h"
+#include "domains/media/libs/audio/plugin/fx_ids.h"
 
 namespace audio {
 namespace {

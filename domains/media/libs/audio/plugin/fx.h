@@ -3,33 +3,15 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <array>
 #include <atomic>
 #include <vector>
 
 #include "domains/media/libs/audio/dsp/effects.h"
 #include "domains/media/libs/audio/dsp/song.h"
+#include "domains/media/libs/audio/plugin/fx_ids.h"
 
 // The delay and reverb at the end of a synth, with the same controls in each.
 namespace audio {
-
-// Hosts store these IDs in saved sessions and automation: never change one.
-namespace fx {
-inline constexpr char kDelay[] = "delay";
-inline constexpr char kDelaySync[] = "delay_sync";
-inline constexpr char kDelayTime[] = "delay_time";
-inline constexpr char kDelayFeedback[] = "delay_feedback";
-inline constexpr char kDelayPingPong[] = "delay_ping_pong";
-inline constexpr char kDelayMix[] = "delay_mix";
-inline constexpr char kReverb[] = "reverb";
-inline constexpr char kReverbSize[] = "reverb_size";
-inline constexpr char kReverbDecay[] = "reverb_decay";
-inline constexpr char kReverbDamping[] = "reverb_damping";
-inline constexpr char kReverbMix[] = "reverb_mix";
-inline constexpr std::array kAll{kDelay,         kDelaySync,     kDelayTime, kDelayFeedback,
-                                 kDelayPingPong, kDelayMix,      kReverb,    kReverbSize,
-                                 kReverbDecay,   kReverbDamping, kReverbMix};
-}  // namespace fx
 
 // Both start off. `version` is the synth's for all of them: see parameters.h.
 void AddFx(juce::AudioProcessorValueTreeState::ParameterLayout& layout, int version);
