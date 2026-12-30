@@ -95,7 +95,8 @@ inline const Theme kRust{
     .knob = juce::Colour(0xff5a5a50),
     .caps = {juce::Colour(0xffd2402f), juce::Colour(0xffe0a62c), juce::Colour(0xff64964a),
              juce::Colour(0xff4478b0), juce::Colour(0xff96609a), juce::Colour(0xff2fb59a),
-             juce::Colour(0xff805036), juce::Colour(0xffd8ccb0)},
+             juce::Colour(0xff805036), juce::Colour(0xffd8ccb0), juce::Colour(0xfff080a8),
+             juce::Colour(0xff2f3c78)},
     .draw_cap = Bakelite,
     .draw_key = Steel,
 };

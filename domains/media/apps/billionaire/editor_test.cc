@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -317,13 +318,35 @@ TEST_F(EditorTest, AnOperatorsKnobsAreTheColourOfItsBall) {
       EXPECT_EQ(Find<audio::look::Dial>(id).cap, audio::look::kRust.caps[i]) << id;
 }
 
+TEST_F(EditorTest, NoOtherKnobIsTheColourOfAnOperator) {
+  const auto& caps = audio::look::kRust.caps;
+  const auto is_operators = [](const juce::String& id) {
+    return std::ranges::any_of(id::kOperator, [&](const auto& ids) {
+      return id == ids.coarse || id == ids.fine || id == ids.level || id == ids.attack ||
+             id == ids.decay || id == ids.sustain || id == ids.release;
+    });
+  };
+  int others = 0;
+  for (auto* component : Descendants()) {
+    const auto* const dial = dynamic_cast<audio::look::Dial*>(component);
+    if (dial == nullptr || is_operators(dial->getComponentID())) continue;
+    ++others;
+    for (size_t i = 0; i < kOperators; ++i) EXPECT_NE(dial->cap, caps[i]) << dial->getComponentID();
+  }
+  EXPECT_GT(others, 15);
+}
+
 TEST_F(EditorTest, EverySeparatorLinesUp) {
   std::map<int, std::vector<int>> rows;  // Where each card starts, by its row's top.
   for (auto* child : editor->getChildren())
     if (dynamic_cast<audio::Section*>(child) != nullptr)
       rows[child->getY()].push_back(child->getX());
-  ASSERT_EQ(rows.size(), 3u);
+  ASSERT_EQ(rows.size(), 4u);
   rows.erase(rows.begin());  // The operators, one over another.
+  // The effects have two of the three.
+  auto& effects = rows.rbegin()->second;
+  ASSERT_EQ(effects.size(), 2u);
+  effects.insert(std::next(effects.begin()), rows.begin()->second[1]);
   EXPECT_EQ(rows.begin()->second.size(), 3u);
   for (const auto& [top, starts] : rows) EXPECT_EQ(starts, rows.begin()->second) << top;
 }

@@ -36,12 +36,13 @@ flowchart TB
   end
   controls --> voice
   lfos --> routes
-  limit --> out["Left and right"]
+  limit --> effects["Fx<br/>Delay, then Reverb"] --> out["Left and right"]
 ```
 
 It is nearly all in [`synth.cc`](../synth.cc). `Synth` owns the voices, the LFOs and the mix,
 `Controls` smooths the knobs for every voice, and `Voice` is one note. The waves are in
-[`waves.cc`](../waves.cc).
+[`waves.cc`](../waves.cc). `Fx` is in [`fx.h`](../../../libs/audio/plugin/fx.h): see
+[the effects](../../../libs/audio/docs/ARCHITECTURE.md#the-effects).
 
 What to know before changing it:
 

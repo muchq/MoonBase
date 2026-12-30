@@ -8,6 +8,7 @@
 
 #include "domains/media/apps/billionaire/patch.h"
 #include "domains/media/libs/audio/dsp/song.h"
+#include "domains/media/libs/audio/plugin/fx.h"
 
 namespace billionaire {
 namespace {
@@ -423,6 +424,34 @@ const std::vector<audio::FactorySound>& FactorySounds() {
              {1.0f, 0.36f, {0.001f, 0.9f, 0.0f, 0.3f}},
              {7.0f, 0.4f, {0.001f, 0.08f, 0.0f, 0.1f}}},
             {{id::kSpread, 0.7f}}),
+      // The piano, down the street. Its echoes cross from side to side.
+      Sound("Rainy Piano", kTwoPairs,
+            {{1.0f, 1.0f, {0.001f, 3.0f, 0.0f, 0.4f}},
+             {1.0f, 0.3f, {0.001f, 1.5f, 0.0f, 0.3f}},
+             {1.004f, 0.75f, {0.001f, 2.2f, 0.0f, 0.4f}},
+             {14.0f, 0.22f, {0.001f, 0.25f, 0.0f, 0.2f}}},
+            {{id::kLevel, -2.0f},
+             {id::kVelocity, 0.85f},
+             {id::kSpread, 0.4f},
+             {audio::fx::kDelayOn, 1},
+             {audio::fx::kDelayFeedback, 0.45f},
+             {audio::fx::kDelayPingPong, 1},
+             {audio::fx::kDelayMix, 0.3f},
+             {audio::fx::kReverbOn, 1},
+             {audio::fx::kReverbMix, 0.25f}}),
+      // Struck once, somewhere far too big for it.
+      Sound("Foundry", kTwoPairs,
+            {{0.5f, 1.0f, {0.001f, 4.0f, 0.0f, 2.0f}},
+             {1.41f, 0.45f, {0.001f, 2.5f, 0.0f, 1.5f}},
+             {1.0f, 0.7f, {0.001f, 2.5f, 0.0f, 1.5f}},
+             {3.53f, 0.45f, {0.001f, 0.9f, 0.0f, 0.8f}}},
+            {{id::kLevel, 0.0f},
+             {id::kSpread, 0.6f},
+             {audio::fx::kReverbOn, 1},
+             {audio::fx::kReverbSize, 40.0f},
+             {audio::fx::kReverbDecay, 7.0f},
+             {audio::fx::kReverbDamping, 0.5f},
+             {audio::fx::kReverbMix, 0.45f}}),
   };
   return kSounds;
 }

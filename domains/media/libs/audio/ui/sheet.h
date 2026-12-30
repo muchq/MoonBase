@@ -28,6 +28,8 @@ class Sheet : public juce::Component {
   bool keyPressed(const juce::KeyPress& key) final;
   void mouseDown(const juce::MouseEvent& event) override;
   void resized() final;
+  // An editor can grow and shrink under it.
+  void parentSizeChanged() final { setBounds(getParentComponent()->getLocalBounds()); }
   void paint(juce::Graphics& g) final;
 
  protected:

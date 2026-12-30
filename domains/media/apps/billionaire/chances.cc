@@ -4,6 +4,7 @@
 
 #include "domains/media/apps/billionaire/patch.h"
 #include "domains/media/libs/audio/plugin/chances.h"
+#include "domains/media/libs/audio/plugin/fx.h"
 
 namespace billionaire {
 namespace {
@@ -45,7 +46,7 @@ audio::Chances NewSounds() {
       .ways = audio::WaysOf<kSources, kRoutes>({"lfo_ratio_1", "lfo_2_ratio_1", "lfo_ratio_2",
                                                 "lfo_2_ratio_2", "lfo_ratio_3", "lfo_2_ratio_3",
                                                 "lfo_ratio_4", "lfo_2_ratio_4"}),
-      .kept = {id::kTune, id::kVoiceMode, id::kGlide, id::kVelocity, id::kLevel},
+      .kept = audio::WithFx({id::kTune, id::kVoiceMode, id::kGlide, id::kVelocity, id::kLevel}),
       .mend =
           [](audio::Sound& sound) {
             MendOperators(sound);

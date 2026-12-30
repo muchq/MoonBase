@@ -198,7 +198,8 @@ in the window:
 1. `parameters.cc`: `AddFx` at the end of `CreateParameters`, with a new version.
 2. `processor.cc`: an `Fx`, which gets each block after the engine, and whose `Tail` adds to the
    release.
-3. `editor.cc`: `AddFx` after the last row.
+3. `editor.cc`: `AddFx` after the last row, with how many of four columns the delay gets if two would
+   leave a gap that lines up with none above, as in Billionaire.
 4. `chances.cc`: `WithFx` round what the dice leave alone.
 5. Tests and pages: as for a route. `FxTest` and `FoldTest`, in [`testing`](../testing), start to run
    by themselves.

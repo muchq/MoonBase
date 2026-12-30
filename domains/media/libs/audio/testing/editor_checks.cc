@@ -953,7 +953,7 @@ TEST_F(EditorTest, EverythingSitsOnTheGrid) {
 }
 
 // The row of effects, in an editor that has one.
-class FoldTest : public EditorTest {
+class FoldTest : public SheetTest {
  protected:
   void SetUp() override {
     if (editor->findChildWithID("fx") == nullptr) GTEST_SKIP() << "no effects";
@@ -1013,17 +1013,32 @@ TEST_F(FoldTest, ItFollowsAProjectOpenedUnderTheWindow) {
   EXPECT_FALSE(Card("reverb_on").isVisible());
 }
 
-TEST_F(FoldTest, TheSkyStaysWhereItIs) {
-  const auto sky = Find<Fold>("fx").getY() / 2;
+TEST_F(FoldTest, APageCoversTheWindowAsAProjectFoldsIt) {
+  juce::MemoryBlock shut, open;
+  plugin->getStateInformation(shut);
+  Click();
+  plugin->getStateInformation(open);
+  auto& about = Open<About>("About");
+  for (const auto* project : {&shut, &open}) {
+    const int before = editor->getHeight();
+    plugin->setStateInformation(project->getData(), static_cast<int>(project->getSize()));
+    Bar().timerCallback();
+    EXPECT_NE(editor->getHeight(), before);
+    EXPECT_EQ(about.getBounds(), editor->getLocalBounds());
+  }
+}
+
+TEST_F(FoldTest, WhatIsAboveStaysWhereItIs) {
+  const int half = Find<Fold>("fx").getY() / 2;
   const auto above = [&] {
     return Picture(*editor).getClippedImage(
-        {look::kGrid, look::kGrid, editor->getWidth() / 2, sky});
+        {look::kGrid, look::kGrid, editor->getWidth() / 2, half});
   };
   const auto shut = above();
   Click();
   const auto open = above();
   int moved = 0;
-  for (int y = 0; y < sky; ++y)
+  for (int y = 0; y < half; ++y)
     for (int x = 0; x < shut.getWidth(); ++x)
       moved += shut.getPixelAt(x, y) != open.getPixelAt(x, y);
   EXPECT_EQ(moved, 0);
@@ -1070,26 +1085,6 @@ TEST_F(FoldTest, KnobsSayWhenNothingUsesThem) {
   EXPECT_FALSE(used("delay_time")) << "Synced";
   Parameter("delay_sync").setValueNotifyingHost(0.0f);
   EXPECT_TRUE(used("delay_time"));
-}
-
-TEST_F(FoldTest, ItReadsOnThePanelOpenAndShut) {
-  for (int i = 0; i < 2; ++i) {
-    std::vector<juce::Rectangle<int>> words{Bar().getBounds().reduced(kPad)};
-    if (i == 1)
-      for (const char* id : {"delay_on", "reverb_on"})
-        for (auto* control : Card(id).getChildren())
-          if (dynamic_cast<Control*>(control) != nullptr) {
-            auto area = editor->getLocalArea(control, control->getLocalBounds());
-            words.push_back(area.removeFromTop(kTextRow));
-            words.push_back(area.removeFromBottom(kTextRow));
-          }
-    const juce::Image panel(juce::Image::ARGB, editor->getWidth(), editor->getHeight(), true);
-    juce::Graphics g(panel);
-    editor->paint(g);
-    for (const auto& area : words)
-      EXPECT_GE(LeastContrast(panel, area, Theme().muted), 4.5f) << i << area.toString();
-    Click();
-  }
 }
 
 TEST_F(FoldTest, SavesItsPictures) {
@@ -1295,9 +1290,12 @@ TEST_F(EditorTest, ASoundOfYoursIsSavedOrItSaysWhyNot) {
   home.deleteRecursively();
 }
 
-TEST_F(EditorTest, TextIsReadable) {
-  if (auto* const fold = dynamic_cast<Fold*>(editor->findChildWithID("fx")))
-    fold->setToggleState(true, juce::sendNotificationSync);
+class TextTest : public EditorTest {
+ protected:
+  void ExpectReadable();
+};
+
+void TextTest::ExpectReadable() {
   // Where names, readings and titles go, by what is drawn there.
   std::vector<juce::Rectangle<int>> names, readings, titles, marks;
   std::vector<SourceView> sources;
@@ -1305,6 +1303,8 @@ TEST_F(EditorTest, TextIsReadable) {
     return row.withSizeKeepingCentre(row.getWidth(), 2 * look::kGrid);
   };
   for (auto* component : Descendants()) {
+    const auto* const card = component->findParentComponentOfClass<Section>();
+    if (!component->isVisible() || (card != nullptr && !card->isVisible())) continue;
     auto area = editor->getLocalArea(component, component->getLocalBounds());
     if (dynamic_cast<Control*>(component) != nullptr) {
       names.push_back(line(area.removeFromTop(kTextRow)));
@@ -1320,6 +1320,16 @@ TEST_F(EditorTest, TextIsReadable) {
       sources.push_back(handle->source());
   }
   ASSERT_FALSE(names.empty() || readings.empty() || titles.empty());
+  if (auto* const fold = dynamic_cast<Fold*>(editor->findChildWithID("fx"))) {
+    // It has a plate of its own, whose edges have no words.
+    const auto drawn = fold->createComponentSnapshot(fold->getLocalBounds());
+    juce::RectangleList<int> words;
+    for (int y = 0; y < drawn.getHeight(); ++y)
+      for (int x = 0; x < drawn.getWidth(); ++x)
+        if (drawn.getPixelAt(x, y).getAlpha() > 0) words.addWithoutMerging({x, y, 1, 1});
+    ASSERT_FALSE(words.isEmpty());
+    titles.push_back(words.getBounds() + fold->getPosition());
+  }
   const auto hint = Find("hint").getBounds();
   const auto& brand = Find<Brand>("brand");
   const auto name = brand.Name() + brand.getPosition();
@@ -1346,6 +1356,15 @@ TEST_F(EditorTest, TextIsReadable) {
   }
   for (const auto& source : sources)
     EXPECT_GE(Contrast(Theme().name, source.colour), 4.5f) << source.name;
+}
+
+TEST_F(TextTest, IsReadable) { ExpectReadable(); }
+
+TEST_F(TextTest, IsReadableWithTheEffectsOpen) {
+  auto* const fold = dynamic_cast<Fold*>(editor->findChildWithID("fx"));
+  if (fold == nullptr) GTEST_SKIP() << "nothing to open";
+  fold->setToggleState(true, juce::sendNotificationSync);
+  ExpectReadable();
 }
 
 }  // namespace

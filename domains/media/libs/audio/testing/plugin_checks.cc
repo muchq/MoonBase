@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "domains/media/libs/audio/plugin/fx_ids.h"
+#include "domains/media/libs/audio/plugin/plugin.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
 
 // What every synth has to do, whatever it sounds like.
@@ -178,7 +179,7 @@ class FxTest : public PluginTest {
     GTEST_SKIP() << "no effects";
   }
 
-  void Set(const char* id, float value) {
+  void Set(const juce::String& id, float value) {
     auto& parameter = Parameter(id);
     parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
   }
@@ -310,6 +311,26 @@ TEST_F(FxTest, TheTailHasRoomForWhatChangesUnderIt) {
   EXPECT_LT(quiet_after(tail), 1e-4f * loud) << "A shorter time";
 }
 
+// Its other settings do nothing without it.
+TEST_F(FxTest, ASoundThatSetsAnEffectHasItOn) {
+  auto& presets = dynamic_cast<Plugin&>(*plugin).presets();
+  std::set<juce::String> heard;
+  for (const auto& sound : presets.All()) {
+    ASSERT_TRUE(presets.Load(sound));
+    for (const juce::String effect : {"delay_", "reverb_"}) {
+      const bool on = Parameter(effect + "on").getValue() > 0.5f;
+      if (on) heard.insert(effect);
+      for (auto* parameter : plugin->getParameters()) {
+        const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
+        if (!on && id.startsWith(effect))
+          EXPECT_NEAR(parameter->getValue(), parameter->getDefaultValue(), 1e-6f)
+              << sound.name << " " << id;
+      }
+    }
+  }
+  EXPECT_EQ(heard.size(), 2u);
+}
+
 TEST_F(FxTest, TheTailAlwaysEnds) {
   for (auto* parameter : plugin->getParameters()) parameter->setValueNotifyingHost(1.0f);
   EXPECT_LT(plugin->getTailLengthSeconds(), 3600.0);
@@ -318,7 +339,10 @@ TEST_F(FxTest, TheTailAlwaysEnds) {
 // A host may stop calling a synth once its tail is over, and what it had left would start the
 // next note.
 TEST_F(FxTest, TheTailCoversOneTurnedOffAsItRings) {
-  Set("release", 0.01f);
+  for (auto* parameter : plugin->getParameters()) {
+    const auto id = dynamic_cast<juce::RangedAudioParameter&>(*parameter).getParameterID();
+    if (id.startsWith("release")) Set(id, 0.01f);
+  }
   const double alone = plugin->getTailLengthSeconds();
   for (const char* effect : {"delay_on", "reverb_on"}) {
     Set(effect, 1.0f);

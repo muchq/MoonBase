@@ -131,6 +131,7 @@ class Editor final : private HoldsArt, public audio::Editor {
                                               Knobs({id::kLevel, id::kSpread}),
                                               Knobs({id::kVelocity}, kNarrow)))),
            swings(1));
+    AddFx(3);
     for (const char* id : kDistorts)
       distorts_.push_back(std::make_unique<juce::ParameterAttachment>(
           *state.getParameter(id), [this, &state](float) {

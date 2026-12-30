@@ -4,6 +4,7 @@ An FM synth for electric pianos, bells, plucks and basses: four operators that m
 each other, a filter and distortion after them, and eight notes at once.
 
 ![A note on two stacks through the filter, with both LFOs routed](docs/playing.png)
+![The FX row, open](docs/fx.png)
 ![About: click it for other ratios](docs/about.png)
 
 **On a Mac:** [download Billionaire 1.1.0](https://github.com/muchq/MoonBase/releases/tag/billionaire-v1.1.0)
@@ -98,11 +99,18 @@ note, and unlike [Moono's](../moono/README.md#sound) it isn't clean:
 After the filter. **Drive** tears at the highs harder than the lows, and **Tone** takes off
 the top of what that makes. At 0 the sound goes past it untouched.
 
+## FX
+
+The **FX** row at the bottom has a delay and then a reverb, for the whole sound. Click its bar to
+open it. The bar shows which of them is on even when it is shut, and both start off.
+They are [Moono's](../moono/README.md#fx), one of each for the whole chord, as in Rainy Piano and
+Foundry.
+
 ## Routing
 
 Drag LFO 1 or LFO 2 onto a knob. They reach every ratio, fine and level, feedback, tune,
 cutoff, resonance, both drives, tone, the level and the spread, but not the envelopes, glide,
-velocity or key track.
+velocity, key track or FX.
 
 Their shapes are [Moono's](../moono/README.md#sound), five of them random. With Sync on and
 Run on Free, the same place in a song always gets the same levels, so a bounce matches what
