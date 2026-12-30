@@ -1,0 +1,45 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+cc_library(
+    name = "session",
+    srcs = ["session.cc"],
+    hdrs = ["session.h"],
+    linkstatic = True,
+    deps = [
+        "//domains/media/libs/engine",
+        "//domains/media/libs/project",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "session_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["session_test.cc"],
+    data = [
+        "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:silent_engine",
+    ],
+    env = {
+        # No screen, or JUCE looks for one at :0, which may be another test's.
+        "DISPLAY": "none",
+        "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+    },
+    linkstatic = True,
+    shard_count = 4,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":session",
+        "//domains/media/libs/engine/testing:faults",
+        "@googletest//:gtest_main",
+    ],
+)

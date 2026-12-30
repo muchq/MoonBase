@@ -88,7 +88,8 @@ void Engine::Remove(int track) {
 }
 
 void Engine::TurnOn(int track) {
-  if (Off(tracks_.at(track).state)) Load(track);
+  if (const auto state = tracks_.at(track).state; Off(state) || state == State::kFailed)
+    Load(track);
 }
 
 void Engine::Play(int track, const juce::MidiMessage& message) {

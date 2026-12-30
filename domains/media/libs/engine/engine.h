@@ -46,7 +46,7 @@ class Engine final : private juce::Timer {
   // Loads a plug-in, in place of any that the track has.
   void Set(int track, const juce::PluginDescription& plugin, const juce::MemoryBlock& settings);
   void Remove(int track);
-  // Tries one that is off again.
+  // Tries one that is off, or that couldn't be loaded, again.
   void TurnOn(int track);
 
   // Opens the plug-in's own window, or brings it to the front. The player closes it.

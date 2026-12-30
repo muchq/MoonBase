@@ -236,6 +236,16 @@ TEST_F(ProjectTest, AFullDiskLosesNothing) {
   EXPECT_EQ(opened, Full("Later"));
 }
 
+TEST_F(ProjectTest, DroppingAnAutosaveLeavesTheProjectAlone) {
+  ASSERT_TRUE(Save(Full("Saved"), folder).wasOk());
+  ASSERT_TRUE(Autosave(Full("Later"), folder).wasOk());
+  DropAutosave(folder);
+  EXPECT_FALSE(HasAutosave(folder));
+  Project opened;
+  ASSERT_TRUE(Open(folder, opened).wasOk());
+  EXPECT_EQ(opened, Full("Saved"));
+}
+
 TEST_F(ProjectTest, SaysWhenItCannotReplaceTheLastOne) {
   ASSERT_TRUE(saved.getChildFile("a folder in the way").createDirectory().wasOk());
   EXPECT_TRUE(Save(Full(), folder).failed());

@@ -154,4 +154,6 @@ juce::Result OpenAutosave(const juce::File& folder, Project& project) {
   return Load(Unsaved(folder), project);
 }
 
+void DropAutosave(const juce::File& folder) { Unsaved(folder).deleteFile(); }
+
 }  // namespace project

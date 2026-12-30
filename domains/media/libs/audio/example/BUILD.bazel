@@ -1,6 +1,7 @@
 load("//domains/media/libs/audio:synth.bzl", "synth_plugin")
 
 package(default_visibility = [
+    "//domains/media/apps/studio:__pkg__",
     "//domains/media/libs/engine:__pkg__",
     "//domains/media/libs/project:__pkg__",
 ])

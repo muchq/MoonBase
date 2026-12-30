@@ -45,10 +45,11 @@ juce::Result Save(const Project& project, const juce::File& folder);
 // `project` is changed only if this works.
 juce::Result Open(const juce::File& folder, Project& project);
 
-// Work that isn't saved yet goes beside the project, and stays until the next Save.
+// Work that isn't saved yet goes beside the project, and stays until the next Save or Drop.
 juce::Result Autosave(const Project& project, const juce::File& folder);
 bool HasAutosave(const juce::File& folder);
 juce::Result OpenAutosave(const juce::File& folder, Project& project);
+void DropAutosave(const juce::File& folder);
 
 }  // namespace project
 
