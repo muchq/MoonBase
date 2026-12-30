@@ -293,7 +293,7 @@ jobs:
       - uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
-          disk-cache: ${{ github.workflow }}
+          disk-cache: ${{ github.workflow }}-test
           repository-cache: true
           bazelrc: |
             # Public-repo ubuntu-latest runners are 4 vCPU / 16 GB; leave
@@ -377,6 +377,7 @@ jobs:
   #
   # Past the gate, scripts/sanitize-targets narrows the run to the tests
   # bazel-diff finds impacted, or all of them on a config or toolchain change.
+  # Three plug-ins stand in for the rest on the checks they all repeat.
   # Each leg hashes for itself, which puts two //... hash runs ahead of every
   # leg's build. A separate job feeding the matrix would hash once, but would
   # turn a failed resolve into skipped — passing — sanitize checks.

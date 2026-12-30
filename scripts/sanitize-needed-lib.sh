@@ -98,3 +98,85 @@ select_sanitize_targets() { # select_sanitize_targets <universe> <impacted|-> <o
     { grep -Fx -f <(printf '%s\n' "$labels") "$impacted" || [ $? -eq 1 ]; } | sort -u > "$out"
   fi
 }
+
+# The checks that libs/audio/plugin.bzl gives every plug-in, tagged there.
+SANITIZE_REPEATED_QUERY='attr(tags, "\bevery-plugin\b", kind(cc_test, //domains/media/...))'
+
+# Whose repeated checks run for all the others when only shared code changes: the
+# smallest plug-in, a synth and an effect, which between them wear the space
+# pictures, play chords and take a sidechain.
+SANITIZE_STAND_INS=(
+  domains/media/libs/audio/example
+  domains/media/apps/polymoon
+  domains/media/apps/squish
+)
+
+# Drops from <selected>, in place, each check in <repeated> that a stand-in runs
+# for it. It stays when a file in <changed> is in its plug-in's own package, or
+# when it uses something in <impacted> that the stand-ins' same check doesn't.
+# Fails when a stand-in has none of the checks: a rename would otherwise bring
+# them all back unnoticed.
+drop_repeated_checks() { # drop_repeated_checks <selected> <repeated> <changed> <impacted>
+  local selected=$1 repeated=$2 changed=$3 impacted=$4
+  local stand_in label package check running shared stand_ins others uncovered dropped=()
+  for stand_in in "${SANITIZE_STAND_INS[@]}"; do
+    if ! grep -q "^//$stand_in:" "$repeated"; then
+      echo "ERROR: $stand_in has none of the checks every plug-in repeats" >&2
+      return 1
+    fi
+  done
+
+  running=$(grep -Fx -f "$repeated" "$selected" || true)
+  # A plug-in's own targets are impacted by any shared change it uses.
+  shared=$(grep '^//' "$impacted" | grep -v -F -f <(sed 's/:.*/:/' "$repeated") | tr '\n' ' ' || true)
+  # Trucks_checks_test and Example_checks_test are both checks_test.
+  for check in $(sed 's/^[^:]*:[^_]*_//' <<<"$running" | sort -u); do
+    stand_ins="" others=""
+    while read -r label; do
+      package=${label#//}
+      package=${package%%:*}
+      if [[ "${label#*:*_}" != "$check" ]]; then
+        continue
+      elif [[ " ${SANITIZE_STAND_INS[*]} " == *" $package "* ]]; then
+        stand_ins+="$label "
+      elif ! grep -q "^$package/" "$changed"; then
+        others+="$label "
+      fi
+    done <<<"$running"
+    if [ -z "$stand_ins" ] || [ -z "$others" ]; then continue; fi
+
+    printf '%s\n' "rdeps(set($others), set($shared) except deps(set($stand_ins))) intersect set($others)" \
+      > "$selected.query"
+    uncovered=$(run_impact_query "$selected.query") || return $?
+    for label in $others; do
+      if ! grep -Fxq "$label" <<<"$uncovered"; then dropped+=("$label"); fi
+    done
+  done
+
+  if [ ${#dropped[@]} -gt 0 ]; then
+    { grep -vFx -f <(printf '%s\n' "${dropped[@]}") "$selected" || true; } > "$selected.kept"
+    mv "$selected.kept" "$selected"
+  fi
+}
+
+# Writes the tests to sanitize for HEAD to <out>, one label per line. Its working
+# files go beside it.
+resolve_sanitize_targets() { # resolve_sanitize_targets <base> <out>
+  local base=$1 out=$2 impacted=-
+  if [ "$(sanitize_mode "$base")" = diff ]; then
+    impacted=$out.impacted
+    bazel_diff_impacted "$base" "$impacted"
+  else
+    echo "--- [sanitize-targets] config or toolchain changed; sanitizing every test"
+  fi
+
+  bazel query "$SANITIZE_UNIVERSE_QUERY" > "$out.universe"
+  select_sanitize_targets "$out.universe" "$impacted" "$out"
+  if [ "$impacted" != - ]; then
+    bazel query "$SANITIZE_REPEATED_QUERY" > "$out.repeated"
+    # A file moved out of a plug-in is a change to it.
+    git diff --name-only --no-renames "$base...HEAD" > "$out.changed"
+    drop_repeated_checks "$out" "$out.repeated" "$out.changed" "$impacted"
+  fi
+  echo "--- [sanitize-targets] $(grep -c . "$out" || true) of $(grep -c . "$out.universe") tests"
+}

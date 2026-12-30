@@ -7,7 +7,10 @@ cc_library(
     hdrs = ["kick.h"],
     # Plug-ins share a host, and one must never use another's copy of this.
     copts = ["-fvisibility=hidden"],
-    deps = ["//domains/media/libs/audio/dsp"],
+    deps = [
+        "//domains/media/libs/audio/dsp:filter",
+        "//domains/media/libs/audio/dsp:smoothing",
+    ],
 )
 
 cc_test(

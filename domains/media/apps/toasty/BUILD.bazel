@@ -19,7 +19,8 @@ effect_plugin(
     plugin_code = "Tsty",
     version = "1.0.0",
     deps = [
-        "//domains/media/libs/audio/dsp",
+        "//domains/media/libs/audio/dsp:most",
+        "//domains/media/libs/audio/dsp:overdrive",
         "//domains/media/libs/audio/plugin",
         "//domains/media/libs/audio/presets",
         "//domains/media/libs/audio/ui",

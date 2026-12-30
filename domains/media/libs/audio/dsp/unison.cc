@@ -20,8 +20,7 @@ float Offset(int copy, int copies) {
 // Where in its cycle each copy starts. Found by search: the first two, three and so on
 // up to all seven are about as loud as one, in any wave, and unlike their mirror image.
 // The first starts where a bare oscillator does.
-constexpr std::array<double, Unison::kMost> kStarts = {0.0,  0.231, 0.361, 0.954,
-                                                       0.86, 0.283, 0.397};
+constexpr std::array<double, kMostCopies> kStarts = {0.0, 0.231, 0.361, 0.954, 0.86, 0.283, 0.397};
 
 }  // namespace
 
@@ -36,7 +35,7 @@ float Unison::Next(Wave wave, float increment, float width, int copies, float ce
   const float loudness = 1.0f / std::sqrt(static_cast<float>(copies));
   const float reach = cents * std::numbers::ln2_v<float> / 1200.0f;
   float sum = 0.0f;
-  for (int i = 0; i < kMost; ++i) {
+  for (int i = 0; i < kMostCopies; ++i) {
     const auto copy = static_cast<size_t>(i);
     const bool on = i < copies;
     const float target = on ? loudness : 0.0f;
