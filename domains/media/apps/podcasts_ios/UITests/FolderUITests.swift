@@ -79,10 +79,25 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
         assertOrder(["Dad Joke Theory", "Morning Brief", "Night Sky", "Slow Cooking"], in: app)
 
-        app.searchFields["Find a podcast"].tap()
-        app.searchFields["Find a podcast"].typeText("sky")
+        let search = app.searchFields["Find a podcast"]
+        search.tap()
+        search.typeText("sky")
         XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
         XCTAssertFalse(text("Slow Cooking", in: app).exists)
+
+        // Add stays in reach while searching, and counts picks from an earlier search.
+        text("Night Sky", in: app).tap()
+        XCTAssertTrue(app.buttons["Add 1"].appears(timeout: 5), "no Add button while searching")
+        XCTAssertTrue(app.buttons["Add 1"].isHittable)
+        capture("99-add-while-searching")
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "slow")
+        XCTAssertTrue(text("Slow Cooking", in: app).appears(timeout: 5))
+        text("Slow Cooking", in: app).tap()
+        XCTAssertTrue(app.buttons["Add 2"].appears(timeout: 5), "a new search dropped the first pick")
+        app.buttons["Add 2"].tap()
+        XCTAssertTrue(app.navigationBars["Tech"].appears(timeout: 5))
+        XCTAssertTrue(text("Night Sky", in: app).appears(timeout: 5))
+        XCTAssertTrue(text("Slow Cooking", in: app).exists)
     }
 
     /// Dragging is covered by the folder test: folders and unfiled podcasts
