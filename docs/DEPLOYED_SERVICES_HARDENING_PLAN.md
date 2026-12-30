@@ -83,7 +83,7 @@ For each deployed service:
 ## Suggested Execution Order
 
 1. Add timeouts and size limits in Go services.
-2. Fix Go rate limiting library memory leak and wire into services.
+2. Add per-client rate limiting to the Go services that need it.
 3. Configure Micronaut limits and timeouts for `mcpserver`.
 4. ~~Add request limits/timeouts for C++ `portrait`.~~ Done via the opal-cpp migration.
 5. Add rate limiting in Rust `server_pal` and services.

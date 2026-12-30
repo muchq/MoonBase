@@ -1,6 +1,6 @@
 # MoonBase
 
-A polyglot Bazel monorepo: Java, C++, Go, Rust, Scala, TypeScript, Swift, Kotlin.
+A polyglot Bazel monorepo: Java, C++, Go, Rust, TypeScript, Swift, Kotlin.
 Sources live under `domains/<domain>/{libs,apis,apps}`.
 
 ## Read this first
