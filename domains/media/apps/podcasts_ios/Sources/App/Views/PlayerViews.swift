@@ -296,7 +296,7 @@ struct UpNextView: View {
                         .accessibilityIdentifier("up-next-clear")
                 }
             }
-            if !empty { ToolbarItem(placement: .topBarLeading) { EditButton().roomForButtonShapes() } }
+            if !empty { ToolbarItem(placement: .topBarLeading) { EditButton() } }
         }
         .modifier(UpNextTabMenu(inTab: inTab, confirmingClear: $confirmingClear))
         .clearUpNextConfirmation($confirmingClear)

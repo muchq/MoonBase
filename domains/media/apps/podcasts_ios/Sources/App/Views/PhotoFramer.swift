@@ -54,7 +54,7 @@ struct PhotoFramer: View {
             .accessibilityIdentifier("photo-framer")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { Text("Cancel").roomForButtonShapes() } }
-                ToolbarItem(placement: .principal) { Button { framing = PhotoFraming() } label: { Text("Reset").roomForButtonShapes() } }
+                ToolbarItem(placement: .principal) { Button("Reset") { framing = PhotoFraming() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
                         model.photoFraming = framing

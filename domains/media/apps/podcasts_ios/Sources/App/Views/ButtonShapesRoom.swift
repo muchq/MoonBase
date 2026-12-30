@@ -1,9 +1,9 @@
 import SwiftUI
 
 extension View {
-    /// For the text of a button in the top bar, or an `EditButton`. Button
-    /// Shapes underlines the text, and the button leaves the line almost
-    /// touching its edges.
+    /// For the text of a button at either end of the top bar. Button Shapes
+    /// underlines the text, and the button leaves the line almost touching its
+    /// edges. An `EditButton` makes its own room.
     func roomForButtonShapes() -> some View { modifier(ButtonShapesRoom()) }
 }
 
