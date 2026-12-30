@@ -21,8 +21,13 @@ using audio::look::Theme;
 // Dusk on the moon. The cards that shape a curve have knobs of its colour.
 const Theme kDusk = [] {
   Theme theme = audio::look::kNight;
-  theme.caps = {juce::Colour(0xffff6f5e), juce::Colour(0xff4b8bff), juce::Colour(0xffffb53a),
-                juce::Colour(0xff9be84a), juce::Colour(0xffd6d3ea)};
+  const juce::Colour loudness(0xff4b8bff);
+  theme.caps = {juce::Colour(0xffff6f5e),
+                juce::Colour(0xff9be84a),
+                juce::Colour(0xffffb53a),
+                loudness,
+                loudness,
+                juce::Colour(0xffd6d3ea)};
   theme.glow = juce::Colour(0xff8f7bff);
   return theme;
 }();
@@ -79,30 +84,39 @@ class Editor final : private HoldsArt, public audio::Editor {
         }),
         scope_(state, struck, kInks),
         window_(scope_, art_->backdrop),
-        click_(*state.getParameter(id::kClick), [this](float level) {
-          for (const char* id : {id::kClickTone, id::kClickDecay})
-            KnobFor(id).SetUnused(level == 0.0f ? "No click" : "");
+        click_(*state.getParameter(id::kClick),
+               [this](float level) {
+                 for (const char* id : {id::kClickTone, id::kClickDecay})
+                   KnobFor(id).SetUnused(level == 0.0f ? "No click" : "");
+               }),
+        dip_(*state.getParameter(id::kDipTime), [this](float seconds) {
+          for (const char* id : {id::kDipStart, id::kDipLevel, id::kDipRise})
+            KnobFor(id).SetUnused(seconds == 0.0f ? "No dip" : "");
         }) {
     scope_.on_hint = [this](const juce::String& text) { Hint(text); };
     // In the order of the theme's caps.
+    // Pitch covers Loudness and the left of Dip.
     AddRow(Across(2, Titled("Pitch", Together(Knobs({id::kTune, id::kDrop, id::kDropTime,
                                                      id::kDropCurve, id::kTail}),
                                               Pick(id::kKeyTrack, Picker::kNumber,
                                                    {Words("Off"), Words("On")})))),
-           Titled("Loudness", Knobs({id::kAttack, id::kHold, id::kDecay, id::kDecayCurve})));
-    AddRow(Titled("Click", Together(Pick(id::kClickType, Picker::kWide,
-                                         {Cycles(audio::Wave::kSine, 0.5f), Hiss()}),
-                                    Knobs({id::kClick, id::kClickTone, id::kClickDecay}))),
            Titled("Harmonics", Together(Drop(id::kHarmonicsType, Dropdown::kWidth,
                                              {Cycles(audio::Wave::kTriangle, 0.5f),
                                               Cycles(audio::Wave::kPulse, 0.5f),
                                               Cycles(audio::Wave::kSaw, 0.5f, true)}),
                                         Knobs({id::kHarmonics}))),
-           Titled("Output", Together(Drop(id::kDriveType, Dropdown::kWidth,
-                                          {Clip(DriveType::kSoft), Clip(DriveType::kHard),
-                                           Clip(DriveType::kFold)}),
-                                     Knobs({id::kDrive, id::kVelocity, id::kLevel}))));
+           Titled("Click", Together(Pick(id::kClickType, Picker::kWide,
+                                         {Cycles(audio::Wave::kSine, 0.5f), Hiss()}),
+                                    Knobs({id::kClick, id::kClickTone, id::kClickDecay}))));
+    AddRow(
+        Titled("Loudness", Knobs({id::kAttack, id::kHold, id::kDecay, id::kDecayCurve})),
+        Across(2, Titled("Dip", Knobs({id::kDipStart, id::kDipTime, id::kDipLevel, id::kDipRise}))),
+        Titled("Output", Together(Drop(id::kDriveType, Dropdown::kWidth,
+                                       {Clip(DriveType::kSoft), Clip(DriveType::kHard),
+                                        Clip(DriveType::kFold)}),
+                                  Knobs({id::kDrive, id::kVelocity, id::kLevel}))));
     click_.sendInitialUpdate();
+    dip_.sendInitialUpdate();
     Finish(window_);
   }
 
@@ -156,6 +170,7 @@ class Editor final : private HoldsArt, public audio::Editor {
   Scope scope_;
   Window window_;
   juce::ParameterAttachment click_;
+  juce::ParameterAttachment dip_;
 };
 
 }  // namespace

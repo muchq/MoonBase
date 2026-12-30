@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "domains/media/apps/moonquake/editor.h"
+#include "domains/media/apps/moonquake/factory_sounds.h"
 #include "domains/media/apps/moonquake/parameters.h"
 #include "domains/media/apps/moonquake/scope.h"
 #include "domains/media/libs/audio/testing/contrast.h"
@@ -119,6 +120,21 @@ class ScopeTest : public audio::testing::EditorTest {
                 false};
     throw std::runtime_error("no pen");
   }
+  // Drags a corner, which has to come along and set these and nothing else.
+  void ExpectFollows(Scope::Corner corner, Point by, const std::vector<const char*>& sets) {
+    std::vector<float> before;
+    for (const auto& dial : kDials) before.push_back(Value(dial.id));
+    const auto from = scope.At(corner);
+    Drag(from, from + by);
+    EXPECT_NEAR(scope.At(corner).x, from.x + by.x, 1.0f) << corner;
+    EXPECT_NEAR(scope.At(corner).y, from.y + by.y, 1.0f) << corner;
+    scope.mouseUp(Mouse(scope, from + by));
+    for (size_t i = 0; i < kDials.size(); ++i) {
+      const juce::String id(kDials[i].id);
+      const bool set = std::ranges::any_of(sets, [&](const char* each) { return id == each; });
+      EXPECT_EQ(Value(id) != before[i], set) << corner << " " << id;
+    }
+  }
   juce::String Hint() const { return Find<juce::Label>("hint").getText(); }
   int Count(juce::Colour colour) { return Pixels(Picture(scope), colour); }
 
@@ -155,6 +171,7 @@ TEST_F(ScopeTest, EveryKnobChangesThePicture) {
   Hear(64, 48, 60);  // Softer than full and above the root, for Velocity and Key Track.
   Hear(2 * kRate);
   Set(id::kHarmonics, 0.5f);  // For Overtones.
+  Set(id::kDipTime, 0.05f);   // For the rest of the dip.
   for (auto* parameter : plugin->getParameters()) {
     const auto before = Picture(scope);
     const float value = parameter->getValue();
@@ -233,29 +250,65 @@ TEST_F(ScopeTest, EachCornerFollowsTheMouse) {
       {Scope::kTail, {0.0f, -12.0f}, {id::kTail}},
       {Scope::kPeak, {25.0f, 15.0f}, {id::kHold, id::kLevel}},
       {Scope::kDecayBend, {0.0f, 10.0f}, {id::kDecayCurve}},
-      {Scope::kEnd, {-40.0f, 0.0f}, {id::kDecay}}};
+      {Scope::kEnd, {-40.0f, 0.0f}, {id::kDecay}},
+      {Scope::kDip, {90.0f, 50.0f}, {id::kDipTime, id::kDipLevel}}};
   for (const auto& [corner, by, sets] : corners) {
-    const auto values = [&] {
-      std::vector<std::pair<juce::String, float>> all;
-      for (const auto& dial : kDials) all.emplace_back(dial.id, Value(dial.id));
-      return all;
-    };
-    const auto before = values();
-    const auto from = scope.At(corner);
-    Drag(from, from + by);
-    EXPECT_NEAR(scope.At(corner).x, from.x + by.x, 1.0f) << corner;
-    EXPECT_NEAR(scope.At(corner).y, from.y + by.y, 1.0f) << corner;
-    const auto after = values();
-    for (size_t i = 0; i < before.size(); ++i) {
-      const bool set =
-          std::ranges::any_of(sets, [&](const char* id) { return before[i].first == id; });
-      EXPECT_EQ(before[i].second != after[i].second, set) << corner << " " << before[i].first;
-    }
-    scope.mouseUp(Mouse(scope, from + by));
+    ExpectFollows(corner, by, sets);
     scope.mouseDoubleClick(Mouse(scope, scope.At(corner)));
     for (const char* id : sets)
       EXPECT_NEAR(Parameter(id).getValue(), Parameter(id).getDefaultValue(), 1e-4f) << id;
   }
+}
+
+TEST_F(ScopeTest, TheCornersOfADipFollowTheMouse) {
+  Set(id::kDipTime, 0.08f);
+  Set(id::kDipRise, 0.14f);
+  Set(id::kHold, 0.1f);
+  ExpectFollows(Scope::kDip, {20.0f, 0.0f}, {id::kDipTime});
+  ExpectFollows(Scope::kDip, {0.0f, -20.0f}, {id::kDipLevel});
+  ExpectFollows(Scope::kStart, {0.0f, 15.0f}, {id::kDipStart});
+  ExpectFollows(Scope::kRisen, {-20.0f, 0.0f}, {id::kDipRise});
+  ExpectFollows(Scope::kPeak, {20.0f, 0.0f}, {id::kHold});
+}
+
+// However slowly.
+TEST_F(ScopeTest, DraggingADipBackToTheFrontRemovesIt) {
+  Set(id::kDipTime, 0.08f);
+  const auto from = scope.At(Scope::kDip);
+  constexpr float kEdge = Scope::kMargin;
+  Drag(from, from.withX(kEdge + 1.3f));
+  for (float x : {kEdge + 0.3f, kEdge, kEdge - 5.0f}) scope.mouseDrag(Mouse(scope, from.withX(x)));
+  EXPECT_EQ(Value(id::kDipTime), 0.0f);
+}
+
+TEST_F(ScopeTest, WithNoDipItsOtherCornersDontCoverTheOneThatMakesOne) {
+  const auto corner = scope.At(Scope::kDip);
+  scope.mouseMove(Mouse(scope, corner));
+  EXPECT_TRUE(Hint().contains("Dip Time")) << Hint();
+  // The ring round the one under the mouse.
+  const auto area = juce::Rectangle<float>(20.0f, 20.0f).withCentre(corner).toNearestInt();
+  const auto ring = [&] {
+    return Pixels(Picture(scope, 2.0f).getClippedImage(area * 2), kInks.text);
+  };
+  const int whole = ring();
+  EXPECT_GT(whole, 20);
+  scope.mouseExit(Mouse(scope, {}));
+  EXPECT_EQ(ring(), 0);
+}
+
+TEST_F(ScopeTest, WithNoHoldThePeakIsWhatTheMouseTakes) {
+  Set(id::kHold, 0.0f);
+  for (float dip : {0.0f, 0.08f}) {
+    Set(id::kDipTime, dip);
+    scope.mouseMove(Mouse(scope, scope.At(Scope::kPeak)));
+    EXPECT_TRUE(Hint().contains("Hold")) << Hint();
+  }
+}
+
+TEST_F(ScopeTest, TheLongestKickFitsThePaper) {
+  for (const char* id : {id::kAttack, id::kDipTime, id::kDipRise, id::kHold, id::kDecay})
+    Parameter(id).setValueNotifyingHost(1.0f);
+  EXPECT_GT(scope.seconds(), static_cast<float>(plugin->getTailLengthSeconds()));
 }
 
 TEST_F(ScopeTest, ACornerDraggedAwayStopsAtTheEdgeOfThePaper) {
@@ -594,6 +647,17 @@ TEST_F(ScopeTest, NoClickHasNoUseForItsToneOrDecay) {
   }
 }
 
+TEST_F(ScopeTest, NoDipHasNoUseForTheRestOfIt) {
+  for (const char* id : {id::kDipStart, id::kDipLevel, id::kDipRise}) {
+    auto& knob = *Find(id).getParentComponent();
+    const auto blue = [&] { return Pixels(Picture(knob), Theme().blue); };
+    Set(id::kDipTime, 0.0f);
+    EXPECT_EQ(blue(), 0) << id;
+    Set(id::kDipTime, 0.05f);
+    EXPECT_GT(blue(), 20) << id;
+  }
+}
+
 TEST_F(ScopeTest, ACrackCrossesTheDarkOfItsMoon) {
   const auto mark = Picture(Find("brand"), 2.0f).getClippedImage(audio::Brand::Mark() * 2);
   const auto at = [&](Point point) {
@@ -628,6 +692,15 @@ TEST_F(ScopeTest, Pictures) {
   Hear(kRate / 5, kRoot);
   scope.mouseMove(Mouse(scope, scope.At(Scope::kTail)));
   save("folded.png");
+  Hear(2 * kRate);
+  for (const auto& dial : kDials)
+    Parameter(dial.id).setValueNotifyingHost(Parameter(dial.id).getDefaultValue());
+  for (const char* id : {id::kDriveType, id::kHarmonicsType}) Set(id, 0.0f);
+  for (const auto& sound : FactorySounds())
+    if (juce::String(sound.name) == "Undertow")
+      for (const auto& [id, value] : sound.settings) Set(id, value);
+  scope.mouseMove(Mouse(scope, scope.At(Scope::kDip)));
+  save("dipped.png");
 }
 
 }  // namespace

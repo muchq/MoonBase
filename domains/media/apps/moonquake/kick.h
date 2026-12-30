@@ -29,7 +29,12 @@ struct Patch {
   float harmonics = 0.0f;
 
   float attack_s = 0.0f;
-  float hold_s = 0.04f;  // After the attack.
+  // After the attack it falls from `start` to `dip`, then rises to full for the hold.
+  float dip_s = 0.0f;  // To the bottom. At 0 there is no dip, and it starts in full.
+  float start = 0.7f;
+  float dip = 0.15f;
+  float rise_s = 0.1f;
+  float hold_s = 0.04f;  // At full.
   float decay_s = 0.36f;
   float decay_curve = 0.25f;
 
@@ -46,7 +51,8 @@ struct Patch {
   bool operator==(const Patch&) const = default;
 };
 
-inline constexpr int kRoot = 36;  // The key that plays at `tune_hz`, tracked or not.
+inline constexpr int kRoot = 36;               // The key that plays at `tune_hz`, tracked or not.
+inline constexpr float kShortestDip = 0.002f;  // Any less is a click, so it is no dip.
 inline constexpr float kSilentDb = -60.0f;
 
 struct Hit {
@@ -64,6 +70,8 @@ float Driven(const Patch& patch, float in);
 float Hertz(const Patch& patch, const Hit& hit, float seconds);
 // As far as the body swings each way, before the level.
 float Loudness(const Patch& patch, const Hit& hit, float seconds);
+// How long the dip is, there and back. Nothing without one.
+float DipLength(const Patch& patch);
 // When the body starts to fall, is over, and then the click too.
 float DecayStart(const Patch& patch);
 float BodyLength(const Patch& patch);
