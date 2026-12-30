@@ -267,7 +267,7 @@ class Dropdown final : public Control {
 };
 
 // A bar over a row of cards that opens and shuts it. Either way, it says what in there is on.
-class Fold final : public juce::Button, private juce::Timer {
+class Fold final : public juce::Button, public juce::Timer {
  public:
   static constexpr int kHeight = kPad + kTextRow + kPad;
 

@@ -1006,6 +1006,7 @@ TEST_F(FoldTest, ItFollowsAProjectOpenedUnderTheWindow) {
   const int height = editor->getHeight();
   Click();
   plugin->setStateInformation(shut.getData(), static_cast<int>(shut.getSize()));
+  EXPECT_TRUE(Bar().isTimerRunning());
   Bar().timerCallback();
   EXPECT_EQ(editor->getHeight(), height);
   EXPECT_FALSE(Bar().getToggleState());

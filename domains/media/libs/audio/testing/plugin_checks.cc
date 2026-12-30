@@ -267,6 +267,7 @@ TEST_F(FxTest, TheTailCoversThem) {
   const double alone = plugin->getTailLengthSeconds();
   Set("delay_sync", 0.0f);
   Set("delay_time", 0.4f);
+  std::vector<double> tails;
   for (const auto& [delay, reverb] : {std::pair{1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}}) {
     Set("delay_on", delay);
     Set("reverb_on", reverb);
@@ -274,11 +275,13 @@ TEST_F(FxTest, TheTailCoversThem) {
     const float loud = Peak(Render(kRate, At(0, Note())));
     Render(kRate, At(0, juce::MidiMessage::noteOff(1, 60)));
     const double tail = plugin->getTailLengthSeconds();
+    tails.push_back(tail - alone);
     EXPECT_GT(tail, alone + 1.0);
     EXPECT_LT(tail, 20.0);
     Render(juce::roundToInt(tail * kRate) - kRate);
     EXPECT_LT(Peak(Render(kRate)), 1e-4f * loud) << delay << reverb;
   }
+  EXPECT_NEAR(tails[2], tails[0] + tails[1], 0.2) << "The last echo rings in the reverb";
 }
 
 TEST_F(FxTest, TheTailHasRoomForWhatChangesUnderIt) {
