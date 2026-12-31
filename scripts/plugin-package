@@ -5,19 +5,27 @@
 #   plugin-package release BUNDLES OUT   signed and notarized
 #   plugin-package verify FILE           fails unless it is fit to publish
 #   plugin-package try FILE              installs it for this user and runs auval, or opens the app
+#   plugin-package build-offline VERSION PACKAGES OUT     one package with every plug-in, unsigned
+#   plugin-package release-offline VERSION PACKAGES OUT   signed and notarized
 #
 # BUNDLES has a plug-in's .vst3 and .component, which go to OUT as
 # <name>-<version>.pkg, or an .app, which goes there as a .zip, or all three. The
 # app of a plug-in goes as <name>-<version>-app.zip. `release` needs
 # both Developer ID certificates in a keychain (an app only the Application one),
 # and NOTARY_KEY (a .p8 file), NOTARY_KEY_ID and NOTARY_ISSUER.
+# PACKAGES has released .pkg files. MuchQ-Plug-Ins-<version>.pkg installs what is in them, just as it
+# was signed, and `release-offline` needs only the Installer certificate and the notary's key.
 # See domains/media/libs/audio/docs/RELEASE.md.
 set -euo pipefail
 
+REPO=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 FOLDER=Library/Audio/Plug-Ins
+# As Trust.swift has it.
+OURS='anchor apple generic and certificate leaf[subject.OU] = "7GFCSF3JE2"
+  and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and notarized'
 
 has() { compgen -G "$1/*.$2" > /dev/null; } # BUNDLES EXTENSION
 
@@ -71,9 +79,23 @@ make_app() { # MODE BUNDLES OUT
   echo "$3/$zip"
 }
 
+product() { # MODE PARTS PACKAGE OUT: from $WORK/distribution.xml
+  if [[ "$1" = release* ]]; then
+    productbuild --distribution "$WORK/distribution.xml" --package-path "$2" \
+      --sign "Developer ID Installer" --timestamp "$3"
+    notarize "$3"
+    xcrun stapler staple "$3"
+  else
+    productbuild --distribution "$WORK/distribution.xml" --package-path "$2" "$3"
+  fi
+  mkdir -p "$4"
+  mv "$3" "$4/"
+  echo "$4/$(basename "$3")"
+}
+
 make_package() { # MODE BUNDLES OUT
   local mode=$1 bundles=$2 out=$3
-  local audio_unit name version identifier minimum bundle package
+  local audio_unit name version identifier minimum bundle
   audio_unit=$(echo "$bundles"/*.component)
   name=$(basename "$audio_unit" .component)
   version=$(plist "$audio_unit" CFBundleShortVersionString)
@@ -127,18 +149,73 @@ make_package() { # MODE BUNDLES OUT
   <pkg-ref id="$identifier.pkg" version="$version">$name.pkg</pkg-ref>
 </installer-gui-script>
 XML
-  package=$WORK/$name-$version.pkg
-  if [ "$mode" = release ]; then
-    productbuild --distribution "$WORK/distribution.xml" --package-path "$WORK" \
-      --sign "Developer ID Installer" --timestamp "$package"
-    notarize "$package"
-    xcrun stapler staple "$package"
-  else
-    productbuild --distribution "$WORK/distribution.xml" --package-path "$WORK" "$package"
+  product "$mode" "$WORK" "$WORK/$name-$version.pkg" "$out"
+}
+
+component_package() { # IDENTIFIER VERSION ROOT OUT: one that leaves a newer version alone
+  pkgbuild --analyze --root "$3" "$WORK/components.plist"
+  plutil -replace 0.BundleIsRelocatable -bool NO "$WORK/components.plist"
+  plutil -replace 0.BundleIsVersionChecked -bool YES "$WORK/components.plist"
+  pkgbuild --root "$3" --component-plist "$WORK/components.plist" \
+    --install-location "/$FOLDER" --identifier "$1" --version "$2" "$4"
+}
+
+make_offline() { # MODE VERSION PACKAGES OUT
+  local package file name lower version identifier folder bundle format root about minimum=0
+  local lines='' choices='' title="MuchQ-Plug-Ins-$2"
+  if [ "$1" = release-offline ]; then
+    : "${NOTARY_KEY:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER:?}"
+    one_identity "Developer ID Installer"
   fi
-  mkdir -p "$out"
-  mv "$package" "$out/"
-  echo "$out/$name-$version.pkg"
+  has "$3" pkg || { echo "::error::$3 has no packages" >&2; return 1; }
+
+  mkdir "$WORK/from" "$WORK/roots" "$WORK/parts"
+  for package in "$3"/*.pkg; do
+    file=$(basename "$package" .pkg)
+    name=${file%-*}
+    version=${file##*-}
+    lower=$(tr '[:upper:]' '[:lower:]' <<<"$name")
+    identifier=com.muchq.$lower
+    pkgutil --expand-full "$package" "$WORK/from/$name"
+    about=$(jq -r '.about | @html' "$REPO/domains/media/apps/$lower/docs/poster.json" || true)
+    lines+="<line choice=\"$name\"/>"
+    choices+="<choice id=\"$name\" title=\"$name $version\" description=\"$about A newer version you already have is kept.\">"
+    # A version check goes by bundle ID, which the two formats share, so each has a package.
+    for format in vst3 component; do
+      folder=$([ "$format" = vst3 ] && echo VST3 || echo Components)
+      root=$WORK/roots/$name.$format
+      bundle=$root/$folder/$name.$format
+      mkdir -p "$root/$folder"
+      # A package that is another plug-in's has none by this name.
+      mv "$WORK/from/$name/$name.pkg/Payload/$folder/$name.$format" "$bundle" ||
+        { echo "::error::$file.pkg isn't $name" >&2; return 1; }
+      codesign --verify --strict "-R=$OURS" "$bundle"
+      [ "$(plist "$bundle" CFBundleIdentifier) $(plist "$bundle" CFBundleShortVersionString)" = "$identifier $version" ] ||
+        { echo "::error::$file.pkg isn't $name $version" >&2; return 1; }
+      component_package "$identifier.$format.pkg" "$version" "$root" "$WORK/parts/$name.$format.pkg"
+      choices+="<pkg-ref id=\"$identifier.$format.pkg\"/>"
+    done
+    choices+="</choice>"
+    for format in vst3 component; do
+      choices+="<pkg-ref id=\"$identifier.$format.pkg\" version=\"$version\">$name.$format.pkg</pkg-ref>"
+    done
+    choices+=$'\n'
+    # The newest that any of them needs.
+    minimum=$({ echo "$minimum"; sed -n 's/.*os-version min="\([0-9.]*\)".*/\1/p' "$WORK/from/$name/Distribution"; } |
+      sort -t. -k1,1n -k2,2n | tail -1)
+  done
+
+  cat > "$WORK/distribution.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>MuchQ plug-ins $2</title>
+  <options customize="always" require-scripts="false" hostArchitectures="arm64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+  <volume-check><allowed-os-versions><os-version min="$minimum"/></allowed-os-versions></volume-check>
+  <choices-outline>$lines</choices-outline>
+$choices</installer-gui-script>
+XML
+  product "$1" "$WORK/parts" "$WORK/$title.pkg" "$4"
 }
 
 gatekeeper() { # TYPE FILE
@@ -149,8 +226,8 @@ gatekeeper() { # TYPE FILE
   grep -q '^source=Notarized Developer ID$' <<<"$answer"
 }
 
-destination() { # EXPANDED: the player's own plug-in folder, and nowhere else
-  python3 -I - "$1" "/$FOLDER" <<'PYTHON'
+destination() { # EXPANDED SINGLE: the player's own plug-in folder, and nowhere else
+  python3 -I - "$1" "/$FOLDER" "$2" <<'PYTHON'
 import pathlib, sys
 from xml.etree import ElementTree
 
@@ -158,8 +235,8 @@ root, folder = pathlib.Path(sys.argv[1]), sys.argv[2]
 wrong = []
 
 infos = [*root.glob("PackageInfo"), *root.glob("*.pkg/PackageInfo")]
-if len(infos) != 1:
-    wrong.append(f"expected one component package, found {len(infos)}")
+if not infos or (sys.argv[3] == "true" and len(infos) != 1):
+    wrong.append(f"found {len(infos)} component packages")
 for path in infos:
     info = ElementTree.parse(path).getroot()
     if info.get("install-location") != folder:
@@ -214,17 +291,38 @@ verify_app() { # ZIP
   return "$FAILED"
 }
 
+bundles() { # EXTENSION...: those in $WORK/expanded
+  local extension
+  for extension in "$@"; do find "$WORK/expanded" -type d -name "*.$extension"; done | sort
+}
+
+every() { # EXTENSION COMMAND...: the command accepts each of those bundles, and there are some
+  local list bundle
+  list=$(bundles "$1")
+  shift
+  [ -n "$list" ] || return
+  while read -r bundle; do "$@" "$bundle" < /dev/null || return; done <<<"$list"
+}
+
+in_both_formats() { # EXTENSION SINGLE: every plug-in has this one, and there is only one if SINGLE
+  local names
+  names() { bundles "$@" | sed 's:.*/::; s:\.[^.]*$::' | sort -u; }
+  names=$(names "$1")
+  [ "$2" = false ] || [ "$(bundles "$1" | wc -l)" -le 1 ] || return
+  [ -n "$names" ] && [ "$names" = "$(names vst3 component)" ]
+}
+
 verify() { # PKG
-  local extension bundle
+  local extension single=true
+  [[ "$(basename "$1")" != MuchQ-Plug-Ins-* ]] || single=false
   check "package: Gatekeeper" gatekeeper install "$1"
   check "package: stapled" xcrun stapler validate "$1"
   pkgutil --expand-full "$1" "$WORK/expanded"
-  check "package: installs where it says" destination "$WORK/expanded"
+  check "package: installs where it says" destination "$WORK/expanded" "$single"
   for extension in vst3 component; do
-    bundle=$(find "$WORK/expanded" -type d -name "*.$extension")
-    check "$extension: present" [ -d "$bundle" ]
-    check "$extension: signature" codesign --verify --strict --verbose=2 "$bundle"
-    check "$extension: stapled" xcrun stapler validate "$bundle"
+    check "$extension: present" in_both_formats "$extension" "$single"
+    check "$extension: signature" every "$extension" codesign --verify --strict --verbose=2
+    check "$extension: stapled" every "$extension" xcrun stapler validate
   done
   return "$FAILED"
 }
@@ -251,19 +349,19 @@ try_app() { # ZIP
 }
 
 try() { # PKG
-  local payload bundle audio_unit
+  local bundle
   installer -pkg "$1" -target CurrentUserHomeDirectory
-  pkgutil --expand-full "$1" "$WORK/installed"
-  payload=$(find "$WORK/installed" -type d -name Payload)
-  for bundle in "$payload"/VST3/*.vst3 "$payload"/Components/*.component; do
-    diff -r "$bundle" "$HOME/$FOLDER/${bundle#"$payload/"}"
-  done
-  audio_unit=$(echo "$payload"/Components/*.component)
+  pkgutil --expand-full "$1" "$WORK/expanded"
+  while read -r bundle; do
+    diff -r "$bundle" "$HOME/$FOLDER/${bundle#*/Payload/}"
+  done < <(bundles vst3 component)
   # So that it finds one installed a moment ago.
   killall -9 AudioComponentRegistrar 2>/dev/null || true
-  auval -v "$(plist "$audio_unit" AudioComponents.0.type)" \
-    "$(plist "$audio_unit" AudioComponents.0.subtype)" \
-    "$(plist "$audio_unit" AudioComponents.0.manufacturer)"
+  while read -r bundle; do
+    auval -v "$(plist "$bundle" AudioComponents.0.type)" \
+      "$(plist "$bundle" AudioComponents.0.subtype)" \
+      "$(plist "$bundle" AudioComponents.0.manufacturer)" < /dev/null
+  done < <(bundles component)
 }
 
 case "${1:-} $# ${2:-}" in
@@ -272,12 +370,13 @@ case "${1:-} $# ${2:-}" in
     if has "$2" component; then make_package "$@"; fi
     if has "$2" app; then make_app "$@"; fi
     ;;
+  "build-offline 4 "* | "release-offline 4 "*) make_offline "$@" ;;
   "verify 2 "*.zip) verify_app "$2" ;;
   "try 2 "*.zip) try_app "$2" ;;
   "verify 2 "*) verify "$2" ;;
   "try 2 "*) try "$2" ;;
   *)
-    sed -n '4,7s/^# *//p' "$0" >&2
+    sed -n '4,9s/^# *//p' "$0" >&2
     exit 2
     ;;
 esac

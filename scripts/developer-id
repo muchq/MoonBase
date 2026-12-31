@@ -1,0 +1,46 @@
+#!/bin/bash
+# On a CI Mac, puts the certificates that sign our releases in a keychain of their own, and the
+# notary's key in $RUNNER_TEMP/notary.p8.
+#
+#   developer-id import   from CERTS_P12, CERTS_PASSWORD and NOTARY_KEY
+#   developer-id remove
+#
+# See domains/media/libs/audio/docs/RELEASE.md.
+set -euo pipefail
+
+import() {
+  for secret in CERTS_P12 CERTS_PASSWORD NOTARY_KEY; do
+    if [ -z "${!secret}" ]; then
+      echo "::error::The secret for $secret is not set. See domains/media/libs/audio/docs/RELEASE.md."
+      exit 1
+    fi
+  done
+  umask 077
+  echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+  echo "$CERTS_P12" | base64 --decode > "$RUNNER_TEMP/certs.p12"
+
+  KEYCHAIN="$RUNNER_TEMP/plugins.keychain-db"
+  KEYCHAIN_PASSWORD=$(uuidgen)
+  security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+  security set-keychain-settings -lut 7200 "$KEYCHAIN"
+  security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+  security import "$RUNNER_TEMP/certs.p12" -k "$KEYCHAIN" -P "$CERTS_PASSWORD" \
+    -T /usr/bin/codesign -T /usr/bin/productbuild
+  security set-key-partition-list -S apple-tool:,apple: \
+    -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+  security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+}
+
+remove() {
+  security delete-keychain "$RUNNER_TEMP/plugins.keychain-db" || true
+  rm -f "$RUNNER_TEMP/certs.p12" "$RUNNER_TEMP/notary.p8"
+}
+
+case "${1:-} $#" in
+  "import 1") import ;;
+  "remove 1") remove ;;
+  *)
+    sed -n '5,6s/^# *//p' "$0" >&2
+    exit 2
+    ;;
+esac
