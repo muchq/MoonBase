@@ -3,8 +3,11 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
+#include <algorithm>
+
 #include "domains/media/apps/studio/arrangement.h"
 #include "domains/media/apps/studio/bar.h"
+#include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/transport.h"
 #include "domains/media/libs/audio/app/keys.h"
@@ -39,7 +42,8 @@ class Desk final : public juce::Component,
   juce::PopupMenu Instruments();
   const juce::String& instrument() const { return instrument_; }
   const juce::String& status() const { return status_; }
-  float level() const { return level_; }  // 0 to 1 along the meter.
+  // 0 to 1 along the meter.
+  float level() const { return std::min(1.0f - meter_.decibels() / Meter::kQuietest, 1.0f); }
   void Tick();
 
  private:
@@ -55,12 +59,12 @@ class Desk final : public juce::Component,
   audio::look::LookAndFeel look_{backdrop_.theme()};
   juce::MidiKeyboardState held_;
   juce::String instrument_, status_;  // As shown.
-  float level_ = 0.0f;
+  Meter meter_;
   audio::Key choose_, edit_, turn_on_;
   Bar bar_;
   Arrangement arrangement_;
   audio::Keys keys_;
-  juce::Rectangle<int> card_, song_, words_, meter_;
+  juce::Rectangle<int> card_, song_, words_, level_;
 };
 
 // Where it plays, how quickly, and what plays it.

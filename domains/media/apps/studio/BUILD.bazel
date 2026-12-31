@@ -133,6 +133,7 @@ cc_library(
     deps = [
         ":arrangement",
         ":bar",
+        ":meter",
         ":session",
         ":transport",
         "//domains/media/libs/audio/app:keys",
@@ -212,11 +213,45 @@ cc_test(
 )
 
 cc_library(
+    name = "meter",
+    hdrs = ["meter.h"],
+    deps = ["@rules_juce//juce:processors"],
+)
+
+cc_library(
+    name = "heads",
+    srcs = ["heads.cc"],
+    hdrs = ["heads.h"],
+    linkstatic = True,
+    deps = [
+        ":meter",
+        ":session",
+        "//domains/media/libs/audio/ui",
+        "//domains/media/libs/engine:mix",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "heads_test",
+    size = "small",
+    srcs = ["heads_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":heads",
+        "//domains/media/libs/audio/testing:repaints",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "arrangement",
     srcs = ["arrangement.cc"],
     hdrs = ["arrangement.h"],
     linkstatic = True,
     deps = [
+        ":heads",
         ":roll",
         ":ruler",
         ":session",
@@ -234,6 +269,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":arrangement",
+        ":heads",
         "//domains/media/libs/audio/testing:repaints",
         "@googletest//:gtest_main",
     ],

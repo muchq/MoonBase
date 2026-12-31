@@ -180,6 +180,27 @@ TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
   EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
 }
 
+TEST_F(DeskTest, EachTrackHasAMeterThatFollowsItsVolume) {
+  Install();
+  const auto& heads = desk.arrangement().heads();
+  const int track = session.track();
+  session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+  EXPECT_TRUE(Until([&] { return heads.level(track) > -20.0f; }));
+  auto* const volume =
+      dynamic_cast<juce::Slider*>(desk.arrangement()
+                                      .findChildWithID("heads")
+                                      ->findChildWithID("track " + juce::String(track))
+                                      ->findChildWithID("volume"));
+  // As a drag does, which is heard before it is an edit.
+  volume->startedDragging();
+  volume->setValue(-40.0, juce::sendNotificationSync);
+  EXPECT_TRUE(Until([&] { return heads.level(track) < -40.0f && desk.level() < 1.0f / 3; }));
+  EXPECT_GT(heads.level(track), Meter::kQuietest);
+  EXPECT_EQ(session.undoes(), "");
+  session.Solo(track, true);
+  EXPECT_EQ(heads.level(track + 1), Meter::kQuietest);
+}
+
 TEST_F(DeskTest, ANoteIsHeardWhileTheMouseIsDownOnIt) {
   Install();
   session.Edit("a clip", [](auto& song) {
@@ -289,7 +310,7 @@ TEST_F(DeskTest, LetsGoOfTypedNotesUnderAMenu) {
 TEST_F(DeskTest, CountsInAndThenShowsWhereTheSongIs) {
   Install();
   const auto& bar = dynamic_cast<Bar&>(*desk.findChildWithID("bar"));
-  const auto& line = *desk.arrangement().getChildComponent(1);
+  const auto& line = *desk.arrangement().findChildWithID("line");
   transport.Record();
   EXPECT_TRUE(Until([&] { return bar.place().startsWith("-"); }));
   EXPECT_TRUE(Until([&] { return bar.place() == "1.2"; }));

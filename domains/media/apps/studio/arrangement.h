@@ -7,6 +7,7 @@
 #include <optional>
 #include <utility>
 
+#include "domains/media/apps/studio/heads.h"
 #include "domains/media/apps/studio/roll.h"
 #include "domains/media/apps/studio/ruler.h"
 #include "domains/media/apps/studio/session.h"
@@ -19,8 +20,8 @@ namespace studio {
 class Arrangement final : public juce::Component {
  public:
   static constexpr int kRuler = Ruler::kHeight;
-  static constexpr int kRow = 5 * audio::look::kGrid;
-  static constexpr int kHeads = 18 * audio::look::kGrid;  // The names of the tracks, at the left.
+  static constexpr int kRow = Heads::kRow;
+  static constexpr int kHeads = Heads::kWidth;            // At the left.
   static constexpr double kNearest = 128, kFarthest = 2;  // Pixels to a beat.
 
   // Both must outlive this.
@@ -29,7 +30,7 @@ class Arrangement final : public juce::Component {
 
   // After a change in either.
   void Refresh();
-  // Moves the line that shows where the song is, and follows it.
+  // Moves the meters and the line that shows where the song is, and follows it.
   void Tick();
   void Zoom(double by);  // What shows, around the middle.
 
@@ -51,6 +52,7 @@ class Arrangement final : public juce::Component {
   // Instead of the tracks, those of the clip that is chosen.
   void ShowNotes(bool show);
   Roll& roll() { return roll_; }
+  const Heads& heads() const { return heads_; }
 
   void mouseDown(const juce::MouseEvent& event) override;
   void mouseDrag(const juce::MouseEvent& event) override;
@@ -94,6 +96,7 @@ class Arrangement final : public juce::Component {
   bool selects_ = false, selecting_ = false;
   int song_ = 0;  // The one that was last shown, by Session::songs.
   std::unique_ptr<Canvas> canvas_;
+  Heads heads_;
   Line line_;
   Roll roll_;
 };

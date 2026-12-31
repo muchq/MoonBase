@@ -90,6 +90,17 @@ volume, which act on all of it at once.
 - A track that is muted throughout adds nothing, so it gets no file. It still plays if anything
   listens to it, as when a kick that nobody hears ducks the bass.
 
+## Mixing
+
+- **Pan is a balance.** To a side, the other side gets quieter. So a stereo synth stays stereo, a track
+  in the middle has the samples that its plug-in made, and panning never makes anything louder.
+- **Mute is part of the song, and solo is not.** Mute is saved, can be undone and is in an export. Solo
+  is for listening, and goes when another song opens.
+- **A track that is muted plays on unheard**, so it comes back in the middle of its notes. An export
+  leaves it out, so a plug-in that crashes can be muted to get the rest.
+- **A drag is heard as it moves, and is one step to undo.** Any change takes up to 20 ms, so that nothing
+  clicks.
+
 ## The engine
 
 [`libs/engine`](../libs/engine) is for any project that plays plug-ins. It depends on JUCE and on
@@ -133,6 +144,11 @@ selection or each track. The first version that can make a song.
 macOS, if anyone needs one by then. JUCE's ID for one is weaker than for a VST3, so the project saves
 its three codes as well.
 
+- **3a. A mixer.** Volume, pan, mute, solo and a meter for each track, beside its clips.
+- **3b. Effects.** A chain of them on each track and on the mix, with delay compensation.
+- **3c. Sends, returns and groups.** With files of their own in an export.
+- **3d. Automation.** Of the mixer and of any parameter that a plug-in offers.
+
 **Then stop and make a song with it.** What got in the way decides whether 4 and 5 are next, or
 something not listed here.
 
@@ -153,7 +169,7 @@ possible measures it.
 | Allocations while playing, from the first note | None | None, in a test | 1a |
 | Opening the app with nothing new to scan | No plug-in opened | None, in a test | 1b |
 | From a crash to sound again, with 8 of our synths | 1 s | 0.2 s, without a sound card to open | 1c |
-| 32 empty tracks | 5% of a block | 1.5 µs, 0.1%. With 10,000 notes on each, 4 µs, 0.3% | 2a |
+| 32 empty tracks, each with its gain and meter | 5% of a block | 1.9 µs, 0.1%. With 10,000 notes on each, 3 µs, 0.2% | 2a, then 3a |
 | Autosave after an edit | Off the message thread. All of the notes, but only the settings that changed | 9 ms for 10,000 notes beside 80 MB of settings, 0.3 s for 320,000 | 2b |
 | Writing a recorded note into the song | 10 ms of the message thread | 0.4 ms on a track of 10,000 notes, 5 ms on one of 100,000 | 2c |
 | Offline render | No sleeping and no real-time clock | 8 times as fast as it plays, for 8 of our synths with 8 notes a second each | 2d |
@@ -192,6 +208,6 @@ plug-in together. No test looks for locks, so that is for review.
 | An offline render matches live | A file of a song, compared sample by sample with the engine playing it in blocks of several sizes | 2d |
 | The files of the tracks add up to the mix | Each sample of their sum, compared with the song's file, with nothing on the mix itself | 2d, then 3 with groups and returns |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |
-| Starting, stopping, adding a track or loading a plug-in never clicks | Do each while a held tone plays, and look for a jump |2c |
+| Starting, stopping, adding a track, loading a plug-in or mixing never clicks | Do each while a held tone plays, and look for a jump | 2c, then 3a |
 | Tracks stay lined up | A plug-in that is late by a known amount, on a track, a send and a return | 3 |
 | A bounced track leaves the mix the same | Render before and after | 4 |

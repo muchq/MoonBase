@@ -12,8 +12,6 @@ using look::kGrid;
 
 constexpr int kKeyHeight = 5 * kGrid;
 constexpr int kFramesPerSecond = 30;
-constexpr float kQuietest = -60.0f;  // Decibels, at the foot of the meter.
-constexpr float kFall = 0.03f;       // Of the meter, in a frame.
 
 }  // namespace
 
@@ -83,11 +81,7 @@ void Desk::Tick() {
   if (juce::Component::getCurrentlyModalComponent() != nullptr) keys_.LetGo();
   bar_.Tick();
   arrangement_.Tick();
-  const float decibels = juce::Decibels::gainToDecibels(session_.engine().TakePeak(), kQuietest);
-  const float level =
-      std::max(std::clamp(1.0f - decibels / kQuietest, 0.0f, 1.0f), std::max(0.0f, level_ - kFall));
-  if (level == std::exchange(level_, level)) return;
-  repaint(meter_);
+  if (meter_.Take(session_.engine().TakePeak())) repaint(level_);
 }
 
 void Desk::handleNoteOn(juce::MidiKeyboardState*, int channel, int note, float velocity) {
@@ -104,10 +98,10 @@ void Desk::paint(juce::Graphics& g) {
   g.setFont(look::Type());
   audio::DrawText(g, theme, status_, theme.ink, words_, juce::Justification::centredLeft);
   g.setColour(theme.track);
-  g.fillRoundedRectangle(meter_.toFloat(), 3.0f);
-  g.setColour(level_ >= 1.0f ? theme.caps[0] : theme.blue);
-  g.fillRoundedRectangle(meter_.toFloat().withWidth(static_cast<float>(meter_.getWidth()) * level_),
-                         3.0f);
+  g.fillRoundedRectangle(level_.toFloat(), 3.0f);
+  g.setColour(level() >= 1.0f ? theme.caps[0] : theme.blue);
+  g.fillRoundedRectangle(
+      level_.toFloat().withWidth(static_cast<float>(level_.getWidth()) * level()), 3.0f);
 }
 
 void Desk::resized() {
@@ -121,7 +115,7 @@ void Desk::resized() {
   arrangement_.setBounds(song);
   card_ = area.reduced(2 * kGrid).withTrimmedBottom(-kGrid);
   auto inside = card_.reduced(2 * kGrid, kGrid);
-  meter_ = inside.removeFromBottom(kGrid);
+  level_ = inside.removeFromBottom(kGrid);
   auto row = inside.withSizeKeepingCentre(inside.getWidth(), kKeyHeight);
   choose_.setBounds(row.removeFromLeft(24 * kGrid));
   row.removeFromLeft(kGrid);

@@ -1,0 +1,185 @@
+#include "domains/media/apps/studio/heads.h"
+
+#include <gtest/gtest.h>
+
+#include <stdexcept>
+
+#include "domains/media/libs/audio/testing/repaints.h"
+
+namespace studio {
+namespace {
+
+class HeadsTest : public ::testing::Test {
+ protected:
+  HeadsTest() {
+    heads.setLookAndFeel(&look);
+    session.on_change = [this] { heads.Refresh(); };
+    heads.setSize(Heads::kWidth, 4 * Heads::kRow);
+    session.Edit("two tracks", [](auto& song) {
+      song.tracks.push_back({.name = "Bass", .instrument = {}, .id = 7});
+    });
+    session.Select(1);
+  }
+  ~HeadsTest() override {
+    session.on_change = [] {};
+  }
+
+  template <typename Part>
+  Part& Of(int track, const char* id) {
+    auto* const head = heads.findChildWithID("track " + juce::String(track));
+    auto* const part = head ? dynamic_cast<Part*>(head->findChildWithID(id)) : nullptr;
+    if (part == nullptr) throw std::runtime_error(id);
+    return *part;
+  }
+  juce::Slider& Slider(int track, const char* id) { return Of<juce::Slider>(track, id); }
+  void Click(int track, const char* id) { Of<juce::Button>(track, id).onClick(); }
+
+  static juce::MouseEvent Event(juce::Component& on, juce::Point<int> at, juce::Point<int> from,
+                                int clicks = 1) {
+    const auto now = juce::Time::getCurrentTime();
+    return {juce::Desktop::getInstance().getMainMouseSource(),
+            at.toFloat(),
+            juce::ModifierKeys::leftButtonModifier,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            &on,
+            &on,
+            now,
+            from.toFloat(),
+            now,
+            clicks,
+            at != from};
+  }
+  void ClickAt(int y) { heads.mouseDown(Event(heads, {20, y}, {20, y})); }
+  const engine::Mix& Mix(size_t row) const { return session.song().tracks[row].mix; }
+
+  const juce::ScopedJuceInitialiser_GUI juce_;
+  Session session{juce::File("/nonexistent/engine"),
+                  juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
+  audio::look::LookAndFeel look{audio::look::kRust};
+  Heads heads{session};
+};
+
+TEST_F(HeadsTest, AClickChoosesATrackOrAddsOne) {
+  ClickAt(Heads::kRow + 5);
+  EXPECT_EQ(session.track(), 7);
+  ClickAt(5);
+  EXPECT_EQ(session.track(), 1);
+  EXPECT_EQ(session.undoes(), "two tracks");  // Which is no edit.
+  ClickAt(2 * Heads::kRow + 5);
+  ASSERT_EQ(session.song().tracks.size(), 3u);
+  EXPECT_EQ(session.track(), session.song().tracks[2].id);
+  ClickAt(4 * Heads::kRow + 5);  // Under where one is added.
+  EXPECT_EQ(session.song().tracks.size(), 3u);
+}
+
+TEST_F(HeadsTest, AClickIsOnWhatHasBeenScrolledThere) {
+  heads.Scroll(Heads::kRow);
+  ClickAt(5);
+  EXPECT_EQ(session.track(), 7);
+  EXPECT_EQ(heads.findChildWithID("track 7")->getY(), 0);
+}
+
+TEST_F(HeadsTest, ADragIsOneEditOnceItEnds) {
+  for (const char* const id : {"volume", "pan"}) {
+    SCOPED_TRACE(id);
+    auto& slider = Slider(7, id);
+    const auto before = Mix(1);
+    const juce::Point from{slider.getWidth() / 2, 5};
+    slider.mouseDown(Event(slider, from, from));
+    EXPECT_EQ(Mix(1), before);  // It doesn't jump to the mouse.
+    const double start = slider.getValue();
+    for (const int x : {-4, -8, -12}) {
+      slider.mouseDrag(Event(slider, from.translated(x, 0), from));
+      heads.Refresh();  // As anything may change meanwhile.
+    }
+    EXPECT_LT(slider.getValue(), start);
+    EXPECT_EQ(Mix(1), before);
+    slider.mouseUp(Event(slider, from.translated(-12, 0), from));
+    EXPECT_EQ(juce::String(id) == "pan" ? Mix(1).pan : Mix(1).volume, slider.getValue());
+    EXPECT_EQ(Mix(0), engine::Mix());
+    session.Undo();
+    EXPECT_EQ(Mix(1), before);
+    EXPECT_EQ(slider.getValue(), start);
+    EXPECT_EQ(session.undoes(), "two tracks");
+  }
+}
+
+TEST_F(HeadsTest, ADoubleClickPutsItBack) {
+  session.Edit("mixing", [](auto& song) { song.tracks[1].mix = {-20.0, 0.5, true}; });
+  for (const char* const id : {"volume", "pan"}) {
+    auto& slider = Slider(7, id);
+    slider.mouseDoubleClick(Event(slider, {5, 5}, {5, 5}, 2));
+  }
+  EXPECT_EQ(Mix(1), (engine::Mix{0.0, 0.0, true}));
+  session.Undo();
+  EXPECT_EQ(Mix(1), (engine::Mix{0.0, 0.5, true}));
+}
+
+TEST_F(HeadsTest, SaysWhatTheyAreSetTo) {
+  EXPECT_EQ(Slider(1, "volume").getTextFromValue(-3.28), "-3.3 dB");
+  EXPECT_EQ(Slider(1, "volume").getTextFromValue(6.0), "+6.0 dB");
+  EXPECT_EQ(Slider(1, "volume").getTextFromValue(engine::Mix::kQuietest), "Silent");
+  EXPECT_EQ(Slider(1, "pan").getTextFromValue(0.0), "Centre");
+  EXPECT_EQ(Slider(1, "pan").getTextFromValue(-0.3), "30% left");
+  EXPECT_EQ(Slider(1, "pan").getTextFromValue(1.0), "100% right");
+  EXPECT_EQ(Slider(1, "volume").getTitle(), "Volume");
+}
+
+TEST_F(HeadsTest, MutingIsAnEditAndSoloingIsNot) {
+  Click(7, "mute");
+  EXPECT_TRUE(Mix(1).mute);
+  EXPECT_FALSE(Mix(0).mute);
+  EXPECT_TRUE(Of<juce::Button>(7, "mute").getToggleState());
+  EXPECT_EQ(session.undoes(), "muting Bass");
+  Click(7, "mute");
+  EXPECT_FALSE(Mix(1).mute);
+  EXPECT_EQ(session.undoes(), "unmuting Bass");
+  Click(7, "solo");
+  EXPECT_TRUE(session.soloed(7));
+  EXPECT_TRUE(Of<juce::Button>(7, "solo").getToggleState());
+  EXPECT_FALSE(Of<juce::Button>(1, "solo").getToggleState());
+  Click(7, "solo");
+  EXPECT_FALSE(session.soloed(7));
+  EXPECT_EQ(session.undoes(), "unmuting Bass");
+}
+
+TEST_F(HeadsTest, EachHeadGoesWithItsTrack) {
+  auto& bass = Slider(7, "volume");
+  session.Edit("deleting", [](auto& song) { song.tracks.erase(song.tracks.begin()); });
+  EXPECT_EQ(heads.findChildWithID("track 1"), nullptr);
+  EXPECT_EQ(heads.findChildWithID("track 7")->getY(), 0);
+  EXPECT_EQ(&Slider(7, "volume"), &bass);
+  bass.setValue(-12.0, juce::sendNotificationSync);  // As by a screen reader.
+  EXPECT_EQ(Mix(0).volume, -12.0);
+}
+
+// Each note that is recorded changes the song.
+TEST_F(HeadsTest, IsNotDrawnAgainForWhatItDoesNotShow) {
+  audio::testing::Repaints repaints(*heads.findChildWithID("track 7"));
+  session.Edit("slower", [](auto& song) { song.tempo = {{0, 100}}; });
+  EXPECT_EQ(repaints.count(), 0);
+  session.Edit("naming", [](auto& song) { song.tracks[1].name = "Lead"; });
+  EXPECT_EQ(repaints.count(), 1);
+  session.Solo(1, true);  // Which silences it.
+  EXPECT_EQ(repaints.count(), 2);
+}
+
+TEST_F(HeadsTest, HasRoomForAllOfIt) {
+  const auto* const head = heads.findChildWithID("track 7");
+  EXPECT_EQ(head->getBounds(), juce::Rectangle(0, Heads::kRow, Heads::kWidth, Heads::kRow));
+  for (const auto* const each : head->getChildren()) {
+    EXPECT_GE(each->getWidth(), 2 * audio::look::kGrid) << each->getComponentID();
+    EXPECT_GE(each->getHeight(), 2 * audio::look::kGrid) << each->getComponentID();
+    EXPECT_TRUE(head->getLocalBounds().contains(each->getBounds())) << each->getComponentID();
+    EXPECT_FALSE(each->getWantsKeyboardFocus()) << each->getComponentID();  // As keys play notes.
+    for (const auto* const other : head->getChildren())
+      EXPECT_TRUE(other == each || !other->getBounds().intersects(each->getBounds()));
+  }
+}
+
+}  // namespace
+}  // namespace studio

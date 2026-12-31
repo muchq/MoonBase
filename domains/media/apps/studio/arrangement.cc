@@ -11,11 +11,6 @@ namespace {
 namespace look = audio::look;
 using look::kGrid;
 
-// So that neighbours differ.
-juce::Colour ColourOf(const look::Theme& theme, size_t row) {
-  return theme.caps[row % theme.caps.size()];
-}
-
 }  // namespace
 
 // All but the line, kept as a picture so that moving the line over it is quick.
@@ -57,13 +52,6 @@ class Arrangement::Canvas final : public juce::Component {
       DrawLoop(g, theme, song, body.withHeight(kRuler));
       DrawNumbers(g, theme, meters, view_.ruler_, body.withHeight(kRuler));
     }
-    const juce::Graphics::ScopedSaveState saved(g);
-    g.reduceClipRegion(getLocalBounds().withTrimmedTop(kRuler).withWidth(kHeads));
-    for (size_t i = 0; i < song.tracks.size(); ++i)
-      DrawHead(g, theme, song.tracks[i], ColourOf(theme, i), RowOf(i).withX(0).withWidth(kHeads));
-    g.setColour(theme.muted);
-    g.drawText("+ Add a track", RowOf(song.tracks.size()).withX(0).withWidth(kHeads).reduced(kGrid),
-               juce::Justification::centredLeft, true);
   }
 
   juce::Rectangle<int> RowOf(size_t index) const {
@@ -78,23 +66,6 @@ class Arrangement::Canvas final : public juce::Component {
     const int x = view_.XOf(loop->start);
     g.setColour(theme.blue.withAlpha(view_.loop_ || song.loops ? 0.55f : 0.15f));
     g.fillRect(ruler.withX(x).withRight(view_.XOf(loop->end)));
-  }
-
-  void DrawHead(juce::Graphics& g, const look::Theme& theme, const project::Track& track,
-                juce::Colour colour, juce::Rectangle<int> area) {
-    const bool chosen = track.id == view_.session_.track();
-    g.setColour(chosen ? theme.card : theme.card.darker(0.5f));
-    g.fillRect(area.withTrimmedBottom(1));
-    g.setColour(colour);
-    g.fillRect(area.removeFromLeft(kGrid / 2).withTrimmedBottom(1));
-    area = area.reduced(kGrid, 2);
-    g.setColour(chosen ? theme.ink : theme.muted);
-    g.drawText(track.name, area.removeFromTop(area.getHeight() / 2),
-               juce::Justification::centredLeft, true);
-    const bool off = view_.session_.Trouble(track.id).isNotEmpty();
-    const auto name = track.instrument ? track.instrument->name : juce::String("No instrument");
-    g.setColour(off ? theme.caps[0].brighter(0.5f) : theme.muted);
-    g.drawText(off ? name + " is off" : name, area, juce::Justification::centredLeft, true);
   }
 
   void DrawClips(juce::Graphics& g, const look::Theme& theme, const project::Track& track,
@@ -159,11 +130,13 @@ Arrangement::Arrangement(Session& session, Transport& transport)
     : session_(session),
       transport_(transport),
       canvas_(std::make_unique<Canvas>(*this)),
+      heads_(session),
       roll_(session, transport) {
   setComponentID("arrangement");
   setTitle("Song");
   addAndMakeVisible(*canvas_);
   canvas_->setComponentID("canvas");
+  addAndMakeVisible(heads_);
   addChildComponent(line_);
   addChildComponent(roll_);
   Refresh();
@@ -173,6 +146,7 @@ Arrangement::~Arrangement() = default;
 
 void Arrangement::resized() {
   canvas_->setBounds(getLocalBounds());
+  heads_.setBounds(getLocalBounds().withTrimmedTop(kRuler).withWidth(kHeads));
   roll_.setBounds(getLocalBounds());
   Look(ruler_.left, down_);
 }
@@ -182,6 +156,7 @@ void Arrangement::Refresh() {
   if (song_ != session_.songs()) selection_ = {};
   song_ = session_.songs();
   roll_.Refresh();
+  heads_.Refresh();
   if (roll_.spot()) chosen_ = roll_.spot();  // Which may have moved it, or made it longer.
   if (chosen_) {
     const auto* const track = project::Find(song, chosen_->track);
@@ -200,6 +175,7 @@ void Arrangement::Refresh() {
 
 void Arrangement::Tick() {
   roll_.Tick();
+  heads_.Tick(!roll_.isVisible());
   const double at = transport_.position();
   if (!transport_.playing() || InSight(at)) strayed_ = false;
   if (transport_.playing() && !InSight(at) && !strayed_ && !dragged_ && !loop_ && !selecting_) {
@@ -215,6 +191,7 @@ void Arrangement::Look(double left, int down) {
   ruler_.left = std::clamp(left, 0.0, static_cast<double>(project::kLongest));
   const int rows = static_cast<int>(session_.song().tracks.size()) + 1;
   down_ = std::clamp(down, 0, std::max(0, kRuler + rows * kRow - getHeight()));
+  heads_.Scroll(down_);
   canvas_->repaint();
 }
 
@@ -255,14 +232,13 @@ void Arrangement::mouseDown(const juce::MouseEvent& event) {
   const auto clip = ClipAt(at);
   selects_ = event.mods.isShiftDown() || (!ruler && !clip);
   if (ruler) return;
-  if (at.x >= kHeads) selection_ = {};
+  selection_ = {};
   chosen_ = clip;
   stretches_ = OnEdge(chosen_, at.x);
   canvas_->repaint();
   const auto& tracks = session_.song().tracks;
   const auto row = RowAt(at.y);
-  if (row < tracks.size()) return session_.Select(tracks[row].id);
-  if (row == tracks.size() && at.x < kHeads) session_.AddTrack();
+  if (row < tracks.size()) session_.Select(tracks[row].id);
 }
 
 void Arrangement::mouseDrag(const juce::MouseEvent& event) {
