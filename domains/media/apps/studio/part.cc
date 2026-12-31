@@ -1,8 +1,8 @@
 #include "domains/media/apps/studio/part.h"
 
-#include <algorithm>
 #include <utility>
 
+#include "domains/media/libs/engine/sequencer.h"
 #include "domains/media/libs/project/project.h"
 
 namespace studio {
@@ -34,13 +34,12 @@ Order Place(Session& session, Part part, const juce::File& where, engine::Loop s
   if (part != Part::kEachTrack) job.outputs.push_back({where, {}});
 
   const auto digits = juce::String(song.tracks.size()).length();
+  const engine::TempoMap tempo(song.tempo);
   int number = 0;
   for (const auto& track : song.tracks) {
     ++number;
     auto notes = project::NotesOf(track);
-    const bool has_any = std::ranges::any_of(notes, [&](const auto& note) {
-      return note.start < to && (note.start >= from || note.start + note.length > from);
-    });
+    const bool has_any = engine::AnySound(notes, tempo, job.rate, {from, to});
     const auto loaded = session.engine().tracks().find(track.id);
     using State = engine::Engine::State;
     const auto state = loaded == session.engine().tracks().end() || !track.instrument

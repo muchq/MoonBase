@@ -100,6 +100,9 @@ class NotePlayer {
   std::int64_t soonest_ = 0;  // None ends before this.
 };
 
+// Whether any of the notes is heard if just this much of the song plays.
+bool AnySound(const std::vector<Note>& notes, const TempoMap& tempo, double rate, Loop part);
+
 }  // namespace engine
 
 #endif

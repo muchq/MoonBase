@@ -145,4 +145,15 @@ void NotePlayer::End(size_t key, std::int64_t at, juce::MidiBuffer& out) {
   --sounding_;
 }
 
+bool AnySound(const std::vector<Note>& notes, const TempoMap& tempo, double rate, Loop part) {
+  const auto cues = Compile(notes, tempo);
+  Clock clock(rate);
+  clock.Start(tempo, static_cast<double>(part.start));
+  juce::MidiBuffer held;
+  NotePlayer().Hold(cues, clock, held);
+  const auto next =
+      std::ranges::partition_point(cues.all, [&](const Cue& cue) { return clock.IsPast(cue); });
+  return !held.isEmpty() || (next != cues.all.end() && next->at < part.end);
+}
+
 }  // namespace engine

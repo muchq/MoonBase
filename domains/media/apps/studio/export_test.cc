@@ -205,6 +205,21 @@ TEST_F(ExportTest, HasNothingOfANoteThatEndsWhereItBegins) {
   EXPECT_EQ(dialogs.asked[0], "Left out, as the instrument isn't playing: Bare. Export anyway?");
 }
 
+TEST_F(ExportTest, MissesNothingOfAKeyThatHasEndedSince) {
+  Write(4 * kBeat);
+  ASSERT_TRUE(Playing());
+  AddBareTrack("Bare");
+  Write(0);
+  session->Edit("overlapping", [](auto& song) {
+    auto& track = song.tracks[1];
+    track.clips[0].length = track.places[0].length = 8 * kBeat;
+    track.clips[0].notes =
+        std::vector<engine::Note>{{0, 8 * kBeat, 60, 100}, {kBeat, kBeat / 2, 60, 100}};
+  });
+  Export(Part::kSelection, {2 * kBeat, 5 * kBeat});
+  EXPECT_TRUE(dialogs.asked.isEmpty()) << dialogs.asked[0];
+}
+
 TEST_F(ExportTest, SaysSoWhenNoInstrumentPlaysAnEmptySelection) {
   session->SetInstalled({});
   session->Edit("bare", [](auto& song) { song.tracks[0].instrument = {}; });
