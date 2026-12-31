@@ -11,17 +11,20 @@ section() { # REVISION FILE VERSION
   git show "$1:$2" | awk -v heading="## $3" '/^## / { inside = $0 == heading } inside && NF'
 }
 
-CHANGED=$(git diff --name-only --diff-filter=M "$BASE" HEAD -- ':/domains/media/apps/*/CHANGELOG.md')
+# A renamed plug-in's line has its old path, then its new one.
+CHANGED=$(git diff --name-status -M --diff-filter=MR "$BASE" HEAD -- ':/domains/media/apps/*/CHANGELOG.md')
 STATUS=0
-for file in $CHANGED; do
-  versions=$(git show "$BASE:$file" | sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p')
+while read -r _ old new; do
+  [ -n "$old" ] || continue
+  new=${new:-$old}
+  versions=$(git show "$BASE:$old" | sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p')
   for version in $versions; do
-    before=$(section "$BASE" "$file" "$version")
-    after=$(section HEAD "$file" "$version")
+    before=$(section "$BASE" "$old" "$version")
+    after=$(section HEAD "$new" "$version")
     [ "$before" != "$after" ] || continue
-    echo "::error file=$file::$version is already on main, so what it says can't change. Put new items under Unreleased, or a higher version."
+    echo "::error file=$new::$version is already on main, so what it says can't change. Put new items under Unreleased, or a higher version."
     diff <(echo "$before") <(echo "$after") || true
     STATUS=1
   done
-done
+done <<<"$CHANGED"
 exit "$STATUS"

@@ -459,6 +459,14 @@ in_history commit -qam late
 NOTES=domains/media/apps/installer_mac/CHANGELOG.md check "nor can MuchQ Installer's" thaws_since installer~1 1.0.0
 write_notes respaced '# Moono' '' '## 1.1.0' '- Louder.' '' '## 1.0.0' '' '- The first.'
 check "only blank lines can" frozen
+in_history checkout -q -B moved unreleased
+in_history mv domains/media/apps/moono domains/media/apps/moonu
+in_history commit -qm moved
+sed -i.bak 's/^- Louder.$/&\n- Late./' "$HISTORY/${NOTES/moono/moonu}" && rm "$HISTORY/${NOTES/moono/moonu}.bak"
+in_history commit -qam late
+check "a plug-in can be renamed, changelog and all" frozen unreleased
+check "a release merges cleanly into a branch that renamed it" merges released
+NOTES=${NOTES/moono/moonu} check "which is refused if an item landed under it" thaws 1.1.0
 in_history checkout -q -B retired released
 in_history rm -q "$NOTES" && in_history commit -qm retired
 check "a plug-in can be removed, changelog and all" frozen
