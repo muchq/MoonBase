@@ -156,11 +156,12 @@ final class LibraryTests: MacTestCase {
         try GitHub.publish([GitHub.release("Moono", "1.1.0"), GitHub.release("Quokka", "1.1.0")])
         try putInPlace("Moono", "1.0.0")
         try putInPlace("Quokka", "1.0.0")
+        GitHub.answers[packageURL("Quokka", "1.1.0")] = GitHub.Answer(status: 503)
         let library = library()
         await library.refresh()
         await library.updateAll()
-        let reason = InstallerError.refused(status: 404).localizedDescription
-        XCTAssertEqual(library.problem, "Moono: \(reason)\nQuokka: \(reason)")
+        let reasons = [404, 503].map { InstallerError.refused(status: $0).localizedDescription }
+        XCTAssertEqual(library.problem, "Moono: \(reasons[0])\nQuokka: \(reasons[1])")
     }
 
     @MainActor func testUpdatingAllInstallsNothingNewAndShowsEachAsItFinishes() async throws {
