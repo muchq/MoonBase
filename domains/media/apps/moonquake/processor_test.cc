@@ -230,6 +230,41 @@ TEST_F(KickPluginTest, TuneSaysWhichSideOfTheNoteItIs) {
   EXPECT_EQ(Parameter(id::kTune).getCurrentValueAsText(), "48.0 Hz G -");
 }
 
+// The kick it copies, by the peaks of its wave. Up and down take turns.
+TEST_F(KickPluginTest, PsyKickHasTheWaveOfTheKickItCopies) {
+  struct Peak {
+    float ms, height;
+  };
+  constexpr std::array kPeaks{
+      Peak{9.5f, 0.33f},  Peak{10.5f, 0.35f}, Peak{11.4f, 0.38f}, Peak{12.7f, 0.4f},
+      Peak{14.0f, 0.44f}, Peak{15.5f, 0.47f}, Peak{17.1f, 0.54f}, Peak{19.0f, 0.6f},
+      Peak{21.6f, 0.72f}, Peak{24.4f, 0.99f}, Peak{28.2f, 0.99f}, Peak{32.5f, 0.99f},
+      Peak{38.1f, 1.0f},  Peak{44.7f, 1.0f},  Peak{53.3f, 1.0f},  Peak{62.8f, 1.0f},
+      Peak{72.5f, 1.0f},  Peak{81.7f, 0.59f}, Peak{89.8f, 0.15f}};
+  const auto psy = std::ranges::find(FactorySounds(), juce::String("Psy Kick"),
+                                     [](const auto& sound) { return juce::String(sound.name); });
+  ASSERT_NE(psy, FactorySounds().end());
+  for (const auto& [id, value] : psy->settings) Set(id, value);
+  Set(id::kLevel, 0.0f);
+  const auto heard = Hear(kRate / 2, At(0, Note(36)));
+
+  const auto highest = [&](float from_ms, float to_ms, float sign) {
+    float most = -1.0f;
+    for (int i = juce::roundToInt(from_ms * kRate / 1000); i < to_ms * kRate / 1000; ++i)
+      most = std::max(most, sign * heard[static_cast<size_t>(i)]);
+    return most;
+  };
+  EXPECT_NEAR(highest(0.0f, 1.0f, 1.0f), 0.51f, 0.05f) << "at the front";
+  for (size_t i = 0; i < kPeaks.size(); ++i) {
+    const auto [ms, height] = kPeaks[i];
+    const float near = 0.2f * (i == 0 ? kPeaks[1].ms - ms : ms - kPeaks[i - 1].ms);
+    EXPECT_NEAR(highest(ms - near, ms + near, i % 2 == 0 ? 1.0f : -1.0f), height, 0.07f)
+        << "at " << ms << " ms";
+  }
+  EXPECT_EQ(highest(94.0f, 400.0f, 1.0f), 0.0f);
+  EXPECT_EQ(highest(94.0f, 400.0f, -1.0f), 0.0f);
+}
+
 TEST_F(KickPluginTest, EveryBuiltInSoundIsLoudAndOver) {
   juce::AudioProcessorGraph host;
   juce::AudioProcessorValueTreeState state(host, nullptr, "Moonquake", CreateParameters());

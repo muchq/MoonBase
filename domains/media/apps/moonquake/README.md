@@ -7,7 +7,7 @@ A synth that makes one kick drum at a time, and draws it as you shape it.
 ![A dip after the click, before the boom](docs/dipped.png)
 ![About: click it to kick](docs/about.png)
 
-**On a Mac:** [download Moonquake 1.2.0](https://github.com/muchq/MoonBase/releases/tag/moonquake-v1.2.0)
+**On a Mac:** [download Moonquake 1.2.1](https://github.com/muchq/MoonBase/releases/tag/moonquake-v1.2.1)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
@@ -39,8 +39,8 @@ and the dice do. Moonquake's are in a folder of the same kind, named `Moonquake`
 
 Moonquake is an app of its own too, on the same release, with the same presets.
 
-- **On a Mac:** unzip `Moonquake-1.2.0-app.zip`, move Moonquake to your Applications folder and open it.
-- **On Linux:** unpack `Moonquake-1.2.0-app-linux-x86_64.tar.gz` and run `Moonquake`. It needs ALSA as well,
+- **On a Mac:** unzip `Moonquake-1.2.1-app.zip`, move Moonquake to your Applications folder and open it.
+- **On Linux:** unpack `Moonquake-1.2.1-app-linux-x86_64.tar.gz` and run `Moonquake`. It needs ALSA as well,
   which desktops already have.
 
 [Moono's README](../moono/README.md#without-a-daw) says how to play it.
