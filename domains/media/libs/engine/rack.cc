@@ -1110,7 +1110,9 @@ void Rack::PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route
   const auto most = static_cast<float>(1 / (kFade * rate_)),
              quick = static_cast<float>(1 / (kQuickFade * rate_));
   const std::tuple set{part.mix, silent, part.moves.get()};
-  way.turns |= !pulled || std::exchange(way.set, set) != set;
+  bool turns = way.turns || !pulled || way.set != set;
+  way.set = set;
+  float step = turns ? most : quick;
   EachPlace(
       plan, part.late + route.wait, samples,
       [&](int start, int length, std::int64_t first, const Samples& by, bool played) {
@@ -1130,8 +1132,6 @@ void Rack::PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route
           const bool moves = played && (volume.first != volume.last || pan.first != pan.last);
           const auto until = played ? std::min(end, first + length) : first + length;
           const auto follow = [&](std::int64_t i, const std::array<float, 2>& wanted) {
-            const float step = way.turns ? most : quick;
-            bool there = true;
             for (size_t c = 0; c < 2; ++c) {
               const float in = from[c][start + i - first];
               auto& gain = sides[c];
@@ -1139,11 +1139,9 @@ void Rack::PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route
               gain = in == 0.0f || (jumps && start == 0 && i == first)
                          ? wanted[c]
                          : std::clamp(wanted[c], gain - step, gain + step);
-              there &= gain == wanted[c];
               // As that may be infinite.
               to[c][start + i - first] = gain == 0.0f ? 0.0f : in * gain;
             }
-            if (there && pulled) way.turns = false;
           };
           if (pulled) {
             constexpr auto kRange = static_cast<float>(Mix::kLoudest - Mix::kQuietest);
@@ -1165,6 +1163,7 @@ void Rack::PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route
               std::array wanted{gain * std::min(1.0f, 1 - side), gain * std::min(1.0f, 1 + side)};
               if (channels == 1) wanted.fill(std::max(wanted[0], wanted[1]));
               follow(i, wanted);
+              if (turns && sides == wanted) turns = false, step = quick;
             }
           } else {
             const auto gains_at = [&](std::int64_t i) { return gains(volume.At(i), pan.At(i)); };
@@ -1181,6 +1180,7 @@ void Rack::PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route
           at = until;
         }
       });
+  way.turns = turns;
 }
 
 void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int start, int samples,

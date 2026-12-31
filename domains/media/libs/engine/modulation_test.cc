@@ -277,12 +277,22 @@ TEST_F(ModulationTest, AnUnmuteAndAFaderAreAsGentleAsWithoutAnEnvelope) {
   is_gentle("volume");
   rack.SetMix(2, {.pan = 1.0});
   is_gentle("pan");
-  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, -60.0f / 66.0f}}});
+  rack.SetMix(2, {});  // Which is only the left.
+  is_gentle("centre");
+  rack.SetChains({{1, {.signals = true}}, {2, {.silent = true}}});
+  is_gentle("silent");
+  rack.SetChains({{1, {.signals = true}}});
+  is_gentle("heard");
+  rack.SetCurves(2, {.volume = {{0, 0.0f}}, .signals = {{1, 1, kVolume, {}, -60.0f / 66.0f}}});
   is_gentle("signal");
   up = false;  // And after that it is quick again.
   heard = {};
   Hear(20);
   EXPECT_GT(Jump(), 0.5f / 100);
+  up = true;
+  Hear(20);
+  rack.Remove(1);
+  is_gentle("gone");
 }
 
 TEST_F(ModulationTest, APanFollowsAsQuickly) {
