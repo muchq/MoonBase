@@ -81,23 +81,30 @@ jobs:
       - name: Open the disk image
         run: |
           scripts/plugin-package build out out/image
+          dark() { osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $1"; }
+          pixel() { # X Y: its blue, green and red
+            screencapture -x -t bmp -R "$1,$2,1,1" out/pixel.bmp
+            python3 -I -c 'import sys; b = sys.stdin.buffer.read(); at = int.from_bytes(b[10:14], "little"); print(*b[at:at + 3])' < out/pixel.bmp
+          }
           for style in Light Dark; do
-            if [ "$style" = Dark ]; then
-              defaults write -g AppleInterfaceStyle Dark
-              killall Finder
-              sleep 5
-            fi
+            [ "$style" = Light ] || dark true
             open out/image/*.dmg
             sleep 8
             screencapture -x "screenshots/Disk image $style.png"
+            # Its title bar follows the player's settings, and its picture is there in both.
+            read -r _ bar _ <<<"$(pixel 700 152)"
+            read -r blue green red <<<"$(pixel 520 500)"
+            echo "$style: title bar $bar, picture $red $green $blue"
+            if [ "$style" = Light ]; then [ "$bar" -gt 200 ]; else [ "$bar" -lt 100 ]; fi
+            [ "$blue" -gt $((green + 25)) ]
+            [ "$blue" -gt $((red + 25)) ]
             for try in {1..5}; do
               ! hdiutil detach "/Volumes/MuchQ Installer" || break
               [ "$try" != 5 ]
               sleep 3
             done
           done
-          defaults delete -g AppleInterfaceStyle
-          killall Finder
+          dark false
       # What a player sees on each channel, from the real list.
       - name: Open the app
         env:

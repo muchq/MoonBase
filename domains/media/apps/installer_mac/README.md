@@ -12,6 +12,8 @@ A Mac app that installs, updates and removes MuchQ plug-ins
 (`MuchQ-Installer-1.4.1.dmg` under **Assets**), for macOS 26 or later on Apple silicon. Open it, drag
 MuchQ Installer to Applications, and open it from there. It offers its own updates from then on.
 
+![The disk image, open](docs/disk-image.png)
+
 For a Mac that is never online, one [offline package](https://github.com/muchq/MoonBase/releases?q=offline&expanded=true) has every plug-in.
 
 [RELEASE.md](../../libs/audio/docs/RELEASE.md) says how it is released.
