@@ -75,6 +75,8 @@ public struct OwnRelease: Published, Equatable, Sendable {
     /// Each in Markdown.
     public let changes: [String]
     let zip: Download
+
+    public var page: URL { zip.url }
 }
 
 /// Everything released that this app can install.

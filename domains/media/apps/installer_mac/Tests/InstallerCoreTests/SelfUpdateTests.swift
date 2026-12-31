@@ -37,7 +37,10 @@ final class SelfUpdateTests: MacTestCase {
         let before = try everything()
         await library.updateItself { _ in XCTFail("reopened", file: file, line: line) }
         XCTAssertNotNil(library.problem, file: file, line: line)
-        if let reason { XCTAssertEqual(library.problem, reason.localizedDescription, file: file, line: line) }
+        let problem = library.problem ?? ""
+        if let reason { XCTAssertTrue(problem.hasPrefix(reason.localizedDescription), problem, file: file, line: line) }
+        // One that can't update itself can't be mended by an update either.
+        XCTAssertTrue(problem.hasSuffix("download it yourself from What’s New."), problem, file: file, line: line)
         XCTAssertEqual(try everything(), before, file: file, line: line)
         XCTAssertFalse(library.isBusy, file: file, line: line)
         XCTAssertFalse(library.isUpdatingItself, file: file, line: line)
@@ -51,7 +54,9 @@ final class SelfUpdateTests: MacTestCase {
         let library = await opened()
 
         XCTAssertEqual(library.ownUpdate?.version, Version("1.10.0"))
-        XCTAssertEqual(library.ownUpdate?.changes, ["Better."])
+        XCTAssertEqual(
+            library.ownUpdate?.page.absoluteString,
+            "https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.10.0")
         // It isn't one of the plug-ins, or one of the things that Update All updates.
         XCTAssertEqual(library.plugins.map(\.name), ["Moono"])
         XCTAssertEqual(library.updates, [])
@@ -135,8 +140,32 @@ final class SelfUpdateTests: MacTestCase {
     }
 
     @MainActor func testRefusesOneThatThisMacIsTooOldFor() async throws {
-        try GitHub.publish([offerItself("1.1.0", system: "99.0")])
-        try await assertRefuses(.needsNewerSystem("99.0"), opened())
+        try GitHub.publish([offerItself("1.2.0", system: "99.0"), offerItself("1.1.0")])
+        let library = await opened()
+        let before = try everything()
+
+        await library.updateItself { _ in XCTFail("reopened") }
+
+        XCTAssertEqual(library.problem, InstallerError.needsNewerSystem("99.0").localizedDescription)
+        XCTAssertEqual(try everything(), before)
+        // It goes on to the newest one that might open.
+        XCTAssertEqual(library.ownUpdate?.version, Version("1.1.0"))
+    }
+
+    @MainActor func testShowsHowFarItHasGot() async throws {
+        try GitHub.publish([offerItself("1.1.0")])
+        let hold = DispatchSemaphore(value: 0)
+        GitHub.answers[Self.ownURL("1.1.0")]?.hold = hold
+        let library = await opened()
+
+        let update = Task { await library.updateItself { _ in } }
+        for _ in 1...500 where (library.step?.fraction ?? 0) < 0.4 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(try XCTUnwrap(library.step?.fraction), 0.5, accuracy: 0.05)
+        hold.signal()
+        await update.value
+
+        XCTAssertNil(library.problem)
+        XCTAssertNil(library.step)
     }
 
     @MainActor func testRefusesToGoBackIfItWasReplacedMeanwhile() async throws {
@@ -156,6 +185,8 @@ final class SelfUpdateTests: MacTestCase {
             try await assertRefuses(.cannotReplaceItself(reason: "Permission denied"), library)
             try execute("/bin/chmod", "u+w", locked.path)
         }
+        // It may be in /Applications already, where only an administrator can change it.
+        XCTAssertTrue(library.problem?.contains("in your home folder") == true, library.problem ?? "")
         XCTAssertFalse(GitHub.requests.contains(Self.ownURL("1.1.0")), "it shouldn't download it first")
     }
 }
