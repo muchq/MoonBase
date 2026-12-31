@@ -7,6 +7,7 @@
 #include <optional>
 #include <utility>
 
+#include "domains/media/apps/studio/roll.h"
 #include "domains/media/apps/studio/ruler.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/transport.h"
@@ -30,24 +31,29 @@ class Arrangement final : public juce::Component {
   void Refresh();
   // Moves the line that shows where the song is, and follows it.
   void Tick();
-  void Zoom(double by);  // Around the middle.
+  void Zoom(double by);  // What shows, around the middle.
 
   int XOf(double tick) const { return ruler_.XOf(tick); }
   double TickAt(int x) const { return ruler_.TickAt(x); }
 
   // The clip that the player clicked last, while it is still there.
-  struct Chosen {
-    int track;
-    project::Place place;
-    bool operator==(const Chosen&) const = default;
-  };
+  using Chosen = Spot;
   const std::optional<Chosen>& chosen() const { return chosen_; }
   void DeleteClip();
   void DuplicateClip();  // Right after itself.
+  // So that what is written in it is only in this place.
+  void UnlinkClip();
+  bool linked() const;  // Whether it is in other places.
+
+  // Instead of the tracks, those of the clip that is chosen.
+  void ShowNotes(bool show);
+  Roll& roll() { return roll_; }
 
   void mouseDown(const juce::MouseEvent& event) override;
   void mouseDrag(const juce::MouseEvent& event) override;
   void mouseUp(const juce::MouseEvent& event) override;
+  // Opens a clip, or a new one where there is none.
+  void mouseDoubleClick(const juce::MouseEvent& event) override;
   void mouseMove(const juce::MouseEvent& event) override;
   void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
   void mouseMagnify(const juce::MouseEvent& event, float by) override;
@@ -81,6 +87,7 @@ class Arrangement final : public juce::Component {
   std::optional<engine::Loop> loop_;       // What the loop would be.
   std::unique_ptr<Canvas> canvas_;
   Line line_;
+  Roll roll_;
 };
 
 }  // namespace studio

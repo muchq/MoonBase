@@ -144,6 +144,35 @@ TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
   EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
 }
 
+TEST_F(DeskTest, ANoteIsHeardWhileTheMouseIsDownOnIt) {
+  Install();
+  session.Edit("a clip", [](auto& song) {
+    song.tracks[0].clips = {{.id = 9, .name = "", .length = 3840}};
+    song.tracks[0].places = {{9, 0, 3840}};
+  });
+  auto& roll = desk.arrangement().roll();
+  roll.Open({session.track(), {9, 0, 3840}});
+  const auto event = [&](juce::Point<int> at) {
+    const auto now = juce::Time::getCurrentTime();
+    return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at.toFloat(),
+                            juce::ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                            &roll, &roll, now, at.toFloat(), now, 1, false);
+  };
+  // On the piano beside it, then in the clip.
+  for (const int x : {10, roll.XOf(0) + 20}) {
+    roll.mouseDown(event({x, roll.YOf(60) + 5}));
+    EXPECT_TRUE(Until([&] { return desk.level() > 0.1f; }));
+    roll.mouseUp(event({x, roll.YOf(60) + 5}));
+    EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
+  }
+  session.Undo();  // As it would play what that drew.
+  transport.SetCountsIn(false);
+  transport.Record();
+  ASSERT_TRUE(Until([&] { return transport.recording() && transport.position() > 0; }));
+  roll.mouseDown(event({10, roll.YOf(60) + 5}));  // It would be recorded.
+  EXPECT_FALSE(Until([&] { return desk.level() > 0.1f; }, 1));
+}
+
 TEST_F(DeskTest, TurnsOnAPluginThatCrashed) {
   Install();
   session.SetInstrument(*found[0]);

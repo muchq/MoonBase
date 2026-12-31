@@ -186,11 +186,38 @@ cc_library(
 )
 
 cc_library(
+    name = "roll",
+    srcs = ["roll.cc"],
+    hdrs = ["roll.h"],
+    linkstatic = True,
+    deps = [
+        ":ruler",
+        ":session",
+        ":transport",
+        "//domains/media/libs/audio/ui",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "roll_test",
+    size = "small",
+    srcs = ["roll_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":roll",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "arrangement",
     srcs = ["arrangement.cc"],
     hdrs = ["arrangement.h"],
     linkstatic = True,
     deps = [
+        ":roll",
         ":ruler",
         ":session",
         ":transport",

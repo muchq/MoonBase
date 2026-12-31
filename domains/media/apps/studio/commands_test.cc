@@ -173,7 +173,7 @@ TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
                                1,
                                false};
   arrangement.mouseDown(press);
-  EXPECT_TRUE(Items("Edit").endsWith("Duplicate clip, Delete clip"));
+  EXPECT_TRUE(Items("Edit").endsWith("Duplicate clip, Unlink clip (off), Delete clip"));
   Press('d');
   EXPECT_EQ(session.song().tracks[0].places.size(), 2u);
   Press(juce::KeyPress::backspaceKey, 0);
@@ -186,15 +186,61 @@ TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
   session.on_change = [] {};
 }
 
+TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
+  arrangement.setSize(800, 200);
+  session.on_change = [this] { arrangement.Refresh(); };
+  const std::vector<engine::Note> notes{{0, 960}, {970, 960}};
+  session.Edit("a clip", [&](auto& song) {
+    song.tracks[0].clips = {{.id = 2, .name = "", .length = 3840, .notes = notes}};
+    song.tracks[0].places = {{2, 0, 3840}, {2, 3840, 3840}};
+  });
+  const auto written = [&] { return *session.song().tracks[0].clips.back().notes; };
+  const auto off =
+      "Piano roll (off), Choose all notes (off), Quantize notes (off), "
+      "Delete notes (off)";
+  EXPECT_EQ(Items("Notes"), off);
+  arrangement.roll().Open({1, {2, 0, 3840}});
+  arrangement.Refresh();
+  EXPECT_EQ(Items("Notes"),
+            "Piano roll (on), Choose all notes, Quantize notes, Delete notes (off)");
+  EXPECT_EQ(Items("Edit"),
+            "Undo a clip, Redo (off), Duplicate clip (off), Unlink clip, Delete clip (off)");
+  Press(juce::KeyPress::backspaceKey, 0);  // Not the clip.
+  EXPECT_EQ(session.undoes(), "a clip");
+  Press('u');
+  EXPECT_EQ(written()[1].start, 960);
+  Press('a');
+  EXPECT_EQ(arrangement.roll().chosen().size(), 2u);
+  Press(juce::KeyPress::backspaceKey, 0);
+  EXPECT_TRUE(written().empty());
+  EXPECT_EQ(Items("Notes"),
+            "Piano roll (on), Choose all notes (off), Quantize notes (off), "
+            "Delete notes (off)");
+  Choose("Edit", "Unlink clip");
+  EXPECT_EQ(session.undoes(), "unlinking a clip");
+  Press('p');
+  EXPECT_FALSE(arrangement.roll().isVisible());
+  EXPECT_EQ(Items("Notes"),
+            "Piano roll, Choose all notes (off), Quantize notes (off), Delete notes (off)");
+  Choose("Notes", "Piano roll");
+  EXPECT_TRUE(arrangement.roll().isVisible());
+  session.on_change = [] {};
+}
+
 TEST_F(CommandsTest, UndoSaysWhatItTakesBack) {
   const auto items = [&] { return Items("Edit"); };
   const auto name = [&] { return session.song().tracks[0].name; };
-  EXPECT_EQ(items(), "Undo (off), Redo (off), Duplicate clip (off), Delete clip (off)");
+  EXPECT_EQ(items(),
+            "Undo (off), Redo (off), Duplicate clip (off), Unlink clip (off), Delete clip (off)");
   session.Edit("renaming", [](auto& song) { song.tracks[0].name = "Lead"; });
-  EXPECT_EQ(items(), "Undo renaming, Redo (off), Duplicate clip (off), Delete clip (off)");
+  EXPECT_EQ(
+      items(),
+      "Undo renaming, Redo (off), Duplicate clip (off), Unlink clip (off), Delete clip (off)");
   Press('z');
   EXPECT_EQ(name(), "Track 1");
-  EXPECT_EQ(items(), "Undo (off), Redo renaming, Duplicate clip (off), Delete clip (off)");
+  EXPECT_EQ(
+      items(),
+      "Undo (off), Redo renaming, Duplicate clip (off), Unlink clip (off), Delete clip (off)");
   Press('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
   EXPECT_EQ(name(), "Lead");
 }

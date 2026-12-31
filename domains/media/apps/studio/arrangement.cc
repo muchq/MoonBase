@@ -150,11 +150,15 @@ class Arrangement::Canvas final : public juce::Component {
 };
 
 Arrangement::Arrangement(Session& session, Transport& transport)
-    : session_(session), transport_(transport), canvas_(std::make_unique<Canvas>(*this)) {
+    : session_(session),
+      transport_(transport),
+      canvas_(std::make_unique<Canvas>(*this)),
+      roll_(session, transport) {
   setComponentID("arrangement");
   setTitle("Song");
   addAndMakeVisible(*canvas_);
   addChildComponent(line_);
+  addChildComponent(roll_);
   Refresh();
 }
 
@@ -162,11 +166,14 @@ Arrangement::~Arrangement() = default;
 
 void Arrangement::resized() {
   canvas_->setBounds(getLocalBounds());
+  roll_.setBounds(getLocalBounds());
   Look(ruler_.left, down_);
 }
 
 void Arrangement::Refresh() {
   const auto& song = session_.song();
+  roll_.Refresh();
+  if (roll_.spot()) chosen_ = roll_.spot();  // Which may have moved it, or made it longer.
   if (chosen_) {
     const auto* const track = project::Find(song, chosen_->track);
     if (track == nullptr || std::ranges::count(track->places, chosen_->place) == 0) chosen_ = {};
@@ -183,6 +190,7 @@ void Arrangement::Refresh() {
 }
 
 void Arrangement::Tick() {
+  roll_.Tick();
   const double at = transport_.position();
   if (!transport_.playing() || InSight(at)) strayed_ = false;
   if (transport_.playing() && !InSight(at) && !strayed_ && !dragged_ && !loop_) {
@@ -201,7 +209,10 @@ void Arrangement::Look(double left, int down) {
   canvas_->repaint();
 }
 
-void Arrangement::Zoom(double by) { ZoomAround(kHeads + (getWidth() - kHeads) / 2, by); }
+void Arrangement::Zoom(double by) {
+  if (roll_.spot()) return roll_.Zoom(by);
+  ZoomAround(kHeads + (getWidth() - kHeads) / 2, by);
+}
 
 void Arrangement::ZoomAround(int x, double by) {
   ruler_.ZoomAround(x, by, kFarthest, kNearest);
@@ -318,6 +329,55 @@ void Arrangement::DuplicateClip() {
         track && std::ranges::count(track->clips, copy.clip, &project::Clip::id) > 0)
       track->places.push_back(copy);
   });
+}
+
+bool Arrangement::linked() const {
+  const auto* const track = chosen_ ? project::Find(session_.song(), chosen_->track) : nullptr;
+  return track && std::ranges::count(track->places, chosen_->place.clip, &project::Place::clip) > 1;
+}
+
+void Arrangement::UnlinkClip() {
+  if (!linked()) return;
+  const auto from = *chosen_;
+  chosen_->place.clip = session_.NewId();
+  session_.Edit("unlinking a clip", [from, id = chosen_->place.clip](auto& song) {
+    auto* const track = project::Find(song, from.track);
+    if (track == nullptr) return;
+    const auto place = std::ranges::find(track->places, from.place);
+    const auto clip = std::ranges::find(track->clips, from.place.clip, &project::Clip::id);
+    if (place == track->places.end() || clip == track->clips.end()) return;
+    auto copy = *clip;
+    place->clip = copy.id = id;
+    track->clips.push_back(std::move(copy));
+  });
+}
+
+void Arrangement::ShowNotes(bool show) {
+  if (show && chosen_)
+    roll_.Open(*chosen_);
+  else
+    roll_.Close();
+}
+
+void Arrangement::mouseDoubleClick(const juce::MouseEvent& event) {
+  const auto at = event.getPosition();
+  const auto& tracks = session_.song().tracks;
+  const auto row = RowAt(at.y);
+  if (at.x < kHeads || at.y < kRuler || row >= tracks.size()) return;
+  chosen_ = ClipAt(at);
+  if (!chosen_) {
+    const auto bar = Meters().BarAt(static_cast<engine::Tick>(TickAt(at.x)));
+    const project::Place place{session_.NewId(), bar.start,
+                               std::max(bar.end - bar.start, project::kShortestClip)};
+    chosen_ = {tracks[row].id, place};
+    session_.Edit("adding a clip", [to = *chosen_](auto& song) {
+      auto* const track = project::Find(song, to.track);
+      if (track == nullptr) return;
+      track->clips.push_back({.id = to.place.clip, .name = track->name, .length = to.place.length});
+      track->places.push_back(to.place);
+    });
+  }
+  ShowNotes(true);
 }
 
 bool Arrangement::OnEdge(const std::optional<Chosen>& clip, int x) const {
