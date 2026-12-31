@@ -7,9 +7,10 @@
 
 namespace studio {
 
-// Where the chosen track goes, in a few words, or nothing if there is none.
+// Where the chosen track goes, or how much it moves, in a few words, or nothing if there is none.
 juce::String RoutesOf(const Session& session);
-// Chooses that, and what it sends to buses besides. `session` must outlive it.
+// Chooses that, and what it sends to buses besides. Of one that moves others, how far and whose
+// notes it has. `session` must outlive it.
 juce::PopupMenu RoutesMenu(Session& session);
 
 }  // namespace studio

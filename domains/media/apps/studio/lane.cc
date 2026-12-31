@@ -44,62 +44,7 @@ Scale ScaleOf(const Target& target) {
   return {0.0, 1.0, 0.001, PartText};
 }
 
-// What the plug-in lets a curve move, if it is loaded.
-const std::vector<engine::Parameter>& OfferedBy(const Session& session, int plugin) {
-  static const std::vector<engine::Parameter> kNone;
-  const auto& all = session.engine().tracks();
-  const auto found = all.find(plugin);
-  return found == all.end() ? kNone : found->second.parameters;
-}
-
 }  // namespace
-
-juce::String VolumeText(double decibels) {
-  if (decibels <= Mix::kQuietest) return "Silent";
-  return (decibels > 0 ? "+" : "") + juce::String(decibels, 1) + " dB";
-}
-
-juce::String PanText(double pan) {
-  const int percent = juce::roundToInt(100 * std::abs(pan));
-  if (percent == 0) return "Centre";
-  return juce::String(percent) + (pan < 0 ? "% left" : "% right");
-}
-
-const Curve& CurveOf(const project::Project& song, int track, const Target& target) {
-  static const Curve kNone;
-  if (target.kind == Kind::kParameter) {
-    const auto* const plugin = project::PluginOf(song, target.plugin);
-    if (plugin == nullptr) return kNone;
-    const auto found = plugin->curves.find(target.parameter);
-    return found == plugin->curves.end() ? kNone : found->second;
-  }
-  const auto* const found = project::Find(song, track);
-  if (found == nullptr) return kNone;
-  return target.kind == Kind::kVolume ? found->curves.volume : found->curves.pan;
-}
-
-void SetCurve(project::Project& song, int track, const Target& target, Curve curve) {
-  if (target.kind == Kind::kParameter) {
-    auto* const plugin = project::PluginOf(song, target.plugin);
-    if (plugin == nullptr) return;
-    if (curve.empty())
-      plugin->curves.erase(target.parameter);
-    else
-      plugin->curves[target.parameter] = std::move(curve);
-  } else if (auto* const found = project::Find(song, track)) {
-    (target.kind == Kind::kVolume ? found->curves.volume : found->curves.pan) = std::move(curve);
-  }
-}
-
-Name NameOf(const Session& session, const Target& target) {
-  if (target.kind == Kind::kVolume) return {"Volume", {}};
-  if (target.kind == Kind::kPan) return {"Pan", {}};
-  const auto& offered = OfferedBy(session, target.plugin);
-  const auto found = std::ranges::find(offered, target.parameter, &engine::Parameter::id);
-  const auto* const plugin = project::PluginOf(session.song(), target.plugin);
-  return {juce::String(found == offered.end() ? target.parameter : found->name),
-          plugin ? plugin->name : juce::String()};
-}
 
 void Rows::Open(const project::Project& song, int track, const Target& target) {
   const auto* const plugin = project::PluginOf(song, target.plugin);
@@ -144,8 +89,9 @@ juce::PopupMenu LaneMenu(Session& session, Rows& rows, int id) {
   const auto shown = rows.Shown(session.song(), id);
   const auto add = [&](juce::PopupMenu& to, const Target& target, const juce::String& name) {
     const auto dot = " " + juce::String::charToString(0x2022);
-    to.addItem(name + (CurveOf(session.song(), id, target).empty() ? juce::String() : dot), true,
-               target == shown,
+    const bool moves = !CurveOf(session.song(), id, target).empty() ||
+                       !SignalsTo(session.song(), id, target).empty();
+    to.addItem(name + (moves ? dot : juce::String()), true, target == shown,
                [&session, &rows, id, target] { rows.Open(session.song(), id, target); });
   };
   add(menu, {Kind::kVolume}, "Volume");
@@ -163,8 +109,11 @@ juce::PopupMenu LaneMenu(Session& session, Rows& rows, int id) {
   if (track->instrument) add_plugin(id, *track->instrument);
   for (const auto& effect : track->effects) add_plugin(effect.id, effect.plugin);
   menu.addSeparator();
-  menu.addItem("Remove its curve", !CurveOf(session.song(), id, shown).empty(), false,
-               [&session, id, shown] {
+  menu.addSubMenu("Moved by", MovedByMenu(session, id, shown), true, nullptr,
+                  !SignalsTo(session.song(), id, shown).empty());
+  const bool all = shown.kind == Kind::kParameter && !SignalsTo(session.song(), id, shown).empty();
+  menu.addItem(all ? "Remove its curve and what moves it" : "Remove its curve",
+               !CurveOf(session.song(), id, shown).empty(), false, [&session, id, shown] {
                  session.Edit("removing the curve of " + NameOf(session, shown).name,
                               [id, shown](auto& song) { SetCurve(song, id, shown, {}); });
                });
@@ -188,6 +137,8 @@ void Lane::Refresh() {
     drag_ = {};
   }
   setTitle(NameOf(session_, target_).name + " of " + track->name);
+  const auto by = MovedBy(session_, track_, target_);
+  setDescription(by.isEmpty() ? by : "Moved by " + by);
   repaint();
 }
 
@@ -313,6 +264,9 @@ void Lane::paint(juce::Graphics& g) {
   g.setColour(theme.edge.withAlpha(0.5f));
   g.fillRect(getLocalBounds().withTop(getHeight() - 1));
   g.setFont(look::Type());
+  g.setColour(theme.muted);
+  g.drawText(getDescription(), getLocalBounds().reduced(kGrid), juce::Justification::topRight,
+             true);
   const auto& points = curve();
   if (points.empty()) {
     // As loud as its fader has it, and where.

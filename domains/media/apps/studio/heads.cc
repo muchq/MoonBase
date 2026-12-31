@@ -195,9 +195,13 @@ class Heads::Head final : public juce::Component {
                       trouble.has_value(),
                       track_ == session_.track(),
                       session_.heard(track_),
+                      track.mover,
                       row};
     if (std::exchange(shown_, shown) != shown) repaint();
     setTitle(track.name);
+    for (juce::Component* const each :
+         std::initializer_list<juce::Component*>{&mute_, &solo_, &volume_, &pan_})
+      each->setVisible(!track.mover);
     mute_.setToggleState(track.mix.mute, juce::dontSendNotification);
     solo_.setToggleState(session_.soloed(track_), juce::dontSendNotification);
     automation_.setToggleState(rows_.open(track_), juce::dontSendNotification);
@@ -216,7 +220,7 @@ class Heads::Head final : public juce::Component {
  private:
   struct Shown {
     juce::String name, plugin;
-    bool off = false, chosen = false, heard = false;
+    bool off = false, chosen = false, heard = false, mover = false;
     size_t row = 0;
     bool operator==(const Shown&) const = default;
   };
@@ -256,6 +260,10 @@ class Heads::Head final : public juce::Component {
                 : shown_.chosen ? theme.ink
                                 : theme.muted);
     g.drawText(shown_.name, name_, juce::Justification::centredLeft, true);
+    if (shown_.mover) {
+      g.setColour(theme.muted);
+      g.drawText("Moves others", volume_.getBounds(), juce::Justification::centredLeft, true);
+    }
     g.setColour(shown_.off ? theme.caps[0].brighter(0.5f) : theme.muted);
     g.drawText(shown_.plugin, instrument_, juce::Justification::centredLeft, true);
   }

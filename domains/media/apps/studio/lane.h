@@ -7,36 +7,14 @@
 #include <functional>
 #include <map>
 #include <optional>
-#include <string>
 
 #include "domains/media/apps/studio/ruler.h"
 #include "domains/media/apps/studio/session.h"
+#include "domains/media/apps/studio/target.h"
 #include "domains/media/libs/audio/ui/look.h"
 #include "domains/media/libs/engine/curve.h"
 
 namespace studio {
-
-juce::String VolumeText(double decibels);
-juce::String PanText(double pan);
-
-// What a curve moves: the volume or the pan of a track, or a parameter of a plug-in on it.
-struct Target {
-  enum class Kind { kVolume, kPan, kParameter };
-  Kind kind = Kind::kVolume;
-  int plugin = 0;              // As project::PluginOf has it.
-  std::string parameter = {};  // By its ID.
-
-  bool operator==(const Target&) const = default;
-};
-// The one that the song has for it, which is empty if there is none.
-const engine::Curve& CurveOf(const project::Project& song, int track, const Target& target);
-void SetCurve(project::Project& song, int track, const Target& target, engine::Curve curve);
-// Its name, and that of the plug-in that has it, if one does.
-struct Name {
-  juce::String name, plugin;
-  bool operator==(const Name&) const = default;
-};
-Name NameOf(const Session& session, const Target& target);
 
 // Where each track is, from the top of the first, as some have a lane with a curve under them. It
 // isn't part of the song.

@@ -66,6 +66,24 @@ class HeadsTest : public ::testing::Test {
   Heads heads{session, rows};
 };
 
+// It isn't heard, so there is nothing to mix.
+TEST_F(HeadsTest, ATrackThatMovesOthersHasNoFaders) {
+  const auto shows = [&](int track) {
+    int shown = 0;
+    for (const char* const id : {"mute", "solo", "volume", "pan"})
+      shown += Of<juce::Component>(track, id).isVisible();
+    return shown;
+  };
+  EXPECT_EQ(shows(7), 4);
+  session.Select(7);
+  session.SetMover(true);
+  EXPECT_EQ(shows(7), 0);
+  EXPECT_TRUE(Of<juce::Component>(7, "automation").isVisible());
+  EXPECT_EQ(shows(1), 4);
+  session.Undo();
+  EXPECT_EQ(shows(7), 4);
+}
+
 TEST_F(HeadsTest, AClickChoosesATrackOrAddsOne) {
   ClickAt(Heads::kRow + 5);
   EXPECT_EQ(session.track(), 7);
