@@ -292,15 +292,18 @@ final class LibraryTests: MacTestCase {
         try GitHub.publish(["Moono", "Quokka"].map { GitHub.release($0, "1.0.0") })
         for plugin in ["Moono", "Quokka"] { _ = try await offer(plugin, "1.0.0") }
         GitHub.answers[packageURL("Moono", "1.0.0")]?.dropsHalfway = true
-        GitHub.answers[packageURL("Moono", "1.0.0")]?.failure = .httpTooManyRedirects
         let library = library()
         await library.refresh()
 
-        await library.installAll()
-
-        XCTAssertEqual(library.installed.map(\.name), ["Quokka"])
-        XCTAssertEqual(library.problem?.hasPrefix("Moono: "), true)
-        XCTAssertEqual(library.problem?.contains("tried"), false)
+        // Either can happen while the rest of the internet is fine.
+        for failure in [URLError.httpTooManyRedirects, .timedOut] {
+            GitHub.answers[packageURL("Moono", "1.0.0")]?.failure = failure
+            await library.installAll()
+            XCTAssertEqual(library.installed.map(\.name), ["Quokka"], "\(failure)")
+            XCTAssertEqual(library.problem?.hasPrefix("Moono: "), true)
+            XCTAssertEqual(library.problem?.contains("tried"), false)
+            await library.removeAll()
+        }
     }
 
     @MainActor func testRemovesAnAppFromBothApplicationsFolders() async throws {
