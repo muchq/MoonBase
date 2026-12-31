@@ -23,10 +23,6 @@ struct Spot {
   bool operator==(const Spot&) const = default;
 };
 
-// Whether the clip there can grow with what is written past its end. Not if anything repeats it, as
-// each turn would come later.
-bool CanGrow(const project::Track& track, const project::Place& place);
-
 // The notes of one clip, by key and along the song. Two that are the same are one here, as they
 // sound like one.
 class Roll final : public juce::Component {
@@ -43,7 +39,8 @@ class Roll final : public juce::Component {
   Roll(Session& session, Transport& transport);
   ~Roll() override;
 
-  // It shows only while there is a clip to show, on the track that is chosen.
+  // It shows only while there is a clip to show, on the track that is chosen, and not to record: a
+  // take is another clip.
   void Open(const Spot& spot);
   void Close();
   // The clip that is open, wherever it has moved to.
@@ -109,7 +106,10 @@ class Roll final : public juce::Component {
   Session& session_;
   Transport& transport_;
   std::optional<Spot> spot_;
-  int song_ = 0;  // The one that it is in, by Session::songs.
+  size_t index_ = 0, places_ = 0;  // Which place it is, and of how many.
+  bool opens_ = false;             // Nothing has been clicked since.
+  bool menu_ = false;              // One was open a moment ago.
+  int song_ = 0;                   // The one that it is in, by Session::songs.
   Ruler ruler_{kPiano};
   int down_ = 0;  // How many pixels of the keys are above the top.
   engine::Tick grid_ = engine::kTicksPerBeat / 4;
@@ -119,8 +119,9 @@ class Roll final : public juce::Component {
   bool dragged_ = false;  // Further than a click may.
   double pressed_ = 0;    // The tick where the mouse went down, and the key.
   int pressed_key_ = 0;
-  engine::Note note_;    // What is drawn, or what it went down on.
-  engine::Tick by_ = 0;  // How far the chosen ones move or stretch.
+  engine::Note note_;     // What is drawn, or what it went down on.
+  engine::Tick end_ = 0;  // How far a note may stretch.
+  engine::Tick by_ = 0;   // How far the chosen ones move or stretch.
   int keys_ = 0;
   double around_ = 0;  // Where the mouse is now, as above.
   int around_key_ = 0;

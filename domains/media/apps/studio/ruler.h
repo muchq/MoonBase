@@ -22,10 +22,10 @@ struct Ruler {
   void ZoomAround(int at, double by, double farthest, double nearest);
 };
 
-// To a grid that begins at each bar. One that is 0 is the beat of the time signature.
-engine::Tick StepOf(const engine::MeterMap& meters, engine::Tick tick, engine::Tick grid);
+// To the nearest line, or the last, of a grid that begins at each bar, and at the song for what is
+// before it. One that is 0 is the beat of the time signature.
 engine::Tick Snap(const engine::MeterMap& meters, double tick, engine::Tick grid = 0);
-engine::Tick SnapBack(const engine::MeterMap& meters, double tick, engine::Tick grid = 0);
+engine::Tick SnapBack(const engine::MeterMap& meters, double tick, engine::Tick grid);
 
 // Over all that `g` shows of `area`.
 void DrawGrid(juce::Graphics& g, const audio::look::Theme& theme, const engine::MeterMap& meters,
@@ -49,8 +49,8 @@ class Line final : public juce::Component {
 
 // What the player means by a turn of the wheel.
 struct Turn {
-  double zoom = 1;
-  int along = 0, down = 0;  // Pixels.
+  double zoom = 1, along = 0;  // The second in pixels, as is the third.
+  int down = 0;
 };
 Turn TurnOf(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel);
 

@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <functional>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace studio {
@@ -36,7 +38,8 @@ class RollTest : public ::testing::Test {
     roll.setLookAndFeel(nullptr);
   }
 
-  juce::MouseEvent Event(juce::Point<int> at, juce::Point<int> from, int modifiers = 0) {
+  juce::MouseEvent Event(juce::Point<int> at, juce::Point<int> from, int modifiers = 0,
+                         int clicks = 1) {
     const auto now = juce::Time::getCurrentTime();
     if ((modifiers & juce::ModifierKeys::rightButtonModifier) == 0)
       modifiers |= juce::ModifierKeys::leftButtonModifier;
@@ -53,12 +56,12 @@ class RollTest : public ::testing::Test {
             now,
             from.toFloat(),
             now,
-            1,
+            clicks,
             at != from};
   }
-  void Click(juce::Point<int> at, int modifiers = 0) {
-    roll.mouseDown(Event(at, at, modifiers));
-    roll.mouseUp(Event(at, at, modifiers));
+  void Click(juce::Point<int> at, int modifiers = 0, int clicks = 1) {
+    roll.mouseDown(Event(at, at, modifiers, clicks));
+    roll.mouseUp(Event(at, at, modifiers, clicks));
   }
   void Drag(juce::Point<int> from, juce::Point<int> to, int modifiers = 0) {
     roll.mouseDown(Event(from, from, modifiers));
@@ -188,6 +191,13 @@ TEST_F(RollTest, TheEndOfANoteStretchesIt) {
   EXPECT_EQ(Written()[0].length, Roll::kShortest);
 }
 
+TEST_F(RollTest, TheEndOfANoteThatIsDraggedStraightDownStays) {
+  Write({{0, kBeat + 100, 60}});
+  const auto end = At(kBeat + 100, 60).translated(-4, 0);
+  Drag(end, end.translated(0, 30));
+  EXPECT_EQ(session.undoes(), "writing");
+}
+
 TEST_F(RollTest, AShakyClickOnlyChooses) {
   Write({{100, kBeat, 60}, high});
   roll.ChooseAll();
@@ -264,11 +274,22 @@ TEST_F(RollTest, QuantizesToTheGridThatIsChosen) {
   EXPECT_EQ(Written()[0].start, kBeat);
 }
 
-// Its end is where it would begin again, or where it has no more to play.
-TEST_F(RollTest, QuantizingKeepsANoteInItsClip) {
-  Write({{kBar - 20, 20, 60}});
+// As it may have been played just before the clip came round again.
+TEST_F(RollTest, ANoteNearestToTheEndGoesRoundOrStays) {
+  const Note last{kBar - 20, 20, 60};
+  Write({last});
   roll.Quantize();
-  EXPECT_EQ(Written()[0].start, kBar - kStep);
+  EXPECT_EQ(Written()[0], last);
+  session.Edit("looping", [](auto& song) { song.loop = engine::Loop{kBar, 2 * kBar}; });
+  roll.Quantize();
+  EXPECT_EQ(Written()[0].start, 0);
+  Write({last});
+  session.Edit("looping elsewhere", [](auto& song) { song.loop = engine::Loop{0, 2 * kBar}; });
+  roll.Quantize();
+  EXPECT_EQ(Written()[0], last);
+  session.Edit("repeating", [](auto& song) { song.tracks[0].places[0].length = 2 * kBar; });
+  roll.Quantize();
+  EXPECT_EQ(Written()[0].start, 0);
 }
 
 TEST_F(RollTest, TwoThatLandInOnePlaceAreOne) {
@@ -310,6 +331,23 @@ TEST_F(RollTest, WhatIsWrittenPastTheEndMakesTheClipLongerByBars) {
   EXPECT_EQ(Track().clips[0].length, 2 * kBar);
 }
 
+TEST_F(RollTest, SoDoesTheEndOfANoteThatIsDrawnOrStretched) {
+  Drag(At(3 * kBeat, 50), At(kBar + kBeat, 50));
+  EXPECT_EQ(Track().clips[0].length, 2 * kBar);
+  session.Undo();
+  const auto end = At(2 * kBeat, 64).translated(-4, 0);
+  Drag(end, end.translated(roll.XOf(3 * kBeat) - roll.XOf(0), 0));
+  EXPECT_EQ(Written().back(), (Note{kBeat, 4 * kBeat, 64}));
+  EXPECT_EQ(Track().clips[0].length, 2 * kBar);
+}
+
+TEST_F(RollTest, TheClipGrowsToTheEndOfABarOfTheSong) {
+  session.Edit("off the bar", [](auto& song) { song.tracks[0].places[0].start = kBar + kBeat; });
+  Drag(At(kBar - kBeat, 50), At(kBar + 3 * kBeat, 50));  // Which is where a bar ends.
+  EXPECT_EQ(Written().back(), (Note{kBar - kBeat, kBar, 50}));
+  EXPECT_EQ(Track().places, (std::vector<Place>{{9, kBar + kBeat, 2 * kBar - kBeat}}));
+}
+
 TEST_F(RollTest, ATailPastTheEndOfAMovedNoteDoesNot) {
   Drag(At(1.5 * kBeat, 64), At(3.5 * kBeat + 2 * kStep, 64));
   EXPECT_EQ(Written().back(), (Note{3 * kBeat + 2 * kStep, kBeat, 64}));
@@ -324,6 +362,9 @@ TEST_F(RollTest, ButNotWhereItIsRepeated) {
   EXPECT_EQ(Written().size(), 2u);
   Drag(At(1.5 * kBeat, 64), At(kBar + 3 * kBeat, 64));
   EXPECT_EQ(Written().back().start, kBar - kStep);
+  roll.ChooseAll();  // They stay as far apart.
+  Drag(At(kBeat / 2, 60), At(kBar + 3 * kBeat, 60));
+  EXPECT_EQ(Written(), (std::vector<Note>{low, {kBar - kStep, kBeat, 64}}));
   const auto last = At(kBar - kStep + kBeat, 64).translated(-4, 0);
   Drag(last, last.translated(200, 0));
   EXPECT_EQ(Written().back(), (Note{kBar - kStep, kStep, 64}));
@@ -374,6 +415,44 @@ TEST_F(RollTest, OfTwoPlacesThatBeginTogetherItStaysAtItsOwn) {
   EXPECT_EQ(roll.spot()->place.length, kBar);
 }
 
+TEST_F(RollTest, StaysWithItsClipWhereAnotherBegins) {
+  session.Edit("another", [](auto& song) {
+    song.tracks[0].clips.push_back({.id = 10, .name = "", .length = kBar});
+    song.tracks[0].places = {{10, 0, kBar}, {9, kBar, kBar}, {9, 3 * kBar, kBar}};
+  });
+  session.Edit("moving", [](auto& song) { song.tracks[0].places[1].start = 0; });
+  EXPECT_EQ(roll.spot()->place, (Place{9, 0, kBar}));
+  session.Undo();
+  EXPECT_EQ(roll.spot()->place, (Place{9, kBar, kBar}));
+  session.Edit("clearing",
+               [](auto& song) { song.tracks[0].places.erase(song.tracks[0].places.begin() + 1); });
+  EXPECT_FALSE(roll.isVisible());  // Not at its other place.
+}
+
+TEST_F(RollTest, NothingElseHappensInADrag) {
+  const auto from = At(kBeat / 2, 60), to = At(kBeat / 2, 126);
+  roll.mouseDown(Event(from, from));
+  roll.mouseDrag(Event(to, from));
+  roll.ChooseAll();
+  roll.Quantize();
+  roll.Delete();
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{low}));
+  EXPECT_EQ(session.undoes(), "a riff");
+  roll.mouseUp(Event(to, from));
+  EXPECT_EQ(Written()[0].key, 126);
+}
+
+TEST_F(RollTest, WhatIsBeforeTheSongKeepsToTheGrid) {
+  session.Edit("cut", [](auto& song) {
+    song.tracks[0].places = {{.clip = 9, .start = 0, .length = kBeat, .offset = 2 * kBeat}};
+  });
+  Write({{10, 100, 60}, {kBeat - 10, 100, 60}, {kBeat + 10, 100, 60}});
+  roll.Quantize();
+  EXPECT_EQ(Written(), (std::vector<Note>{{0, 100, 60}, {kBeat, 100, 60}}));
+  Click(At(kBeat / 2 + 10, 50));
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{{kBeat / 2, kStep, 50}}));
+}
+
 TEST_F(RollTest, AnotherSongClosesIt) {
   const auto file = juce::File(::testing::TempDir()).getChildFile("Same.mqstudio");
   ASSERT_TRUE(project::Save(session.song(), file));
@@ -398,14 +477,55 @@ TEST_F(RollTest, TheGridBeginsAtEachBar) {
   EXPECT_EQ(roll.chosen(), (Roll::Notes{{kBeat / 2, kBeat, 50}}));
 }
 
-TEST_F(RollTest, TheLineIsRedAsItRecords) {
+// The take is a clip of its own, which only the song shows.
+TEST_F(RollTest, ClosesToRecord) {
   transport.on_change = [this] { roll.Refresh(); };
-  auto& line = *roll.findChildWithID("line");
-  line.setSize(2, 10);
-  const auto shot = [&] { return line.createComponentSnapshot(line.getLocalBounds()); };
-  const auto before = shot();
   transport.Record();
-  EXPECT_FALSE(Changed(before, shot()).isEmpty());
+  EXPECT_FALSE(roll.isVisible());
+  roll.Open({1, {9, kBar, kBar}});
+  EXPECT_FALSE(roll.isVisible());
+  transport.on_change = [] {};
+}
+
+TEST_F(RollTest, TheClickThatClosesAMenuDrawsNothing) {
+  juce::Component menu;
+  menu.enterModalState(false);
+  roll.Tick();
+  menu.exitModalState(0);
+  Click(At(2 * kBeat, 50));
+  EXPECT_EQ(Written().size(), 2u);
+  roll.Tick();
+  Click(At(2 * kBeat, 50));
+  EXPECT_EQ(Written().size(), 3u);
+}
+
+TEST_F(RollTest, NorDoesTheThirdOfAFastTripleThatOpenedIt) {
+  roll.Open({1, {9, kBar, kBar}});
+  Click(At(2 * kBeat, 50), 0, 3);
+  EXPECT_EQ(Written().size(), 2u);
+  Click(At(2 * kBeat, 50));
+  Click(At(3 * kBeat, 50), 0, 2);  // As when notes are drawn quickly.
+  EXPECT_EQ(Written().size(), 4u);
+}
+
+TEST_F(RollTest, ShadesWhatItsPlaceNeverPlays) {
+  Write({});
+  const auto shades = [&](const Place& place) {
+    session.Edit("a place", [&](auto& song) { song.tracks[0].places[0] = place; });
+    roll.Open({1, place});
+    const auto shot = Shot();
+    const auto colour = [&](engine::Tick tick) {
+      return shot.getPixelAt(roll.XOf(tick) + 3, roll.YOf(60) + 4);
+    };
+    std::string beats;
+    for (int beat = 0; beat < 4; ++beat)
+      beats += colour(beat * kBeat) == audio::look::kRust.well ? '-' : 'x';
+    return beats;
+  };
+  EXPECT_EQ(shades({9, kBar, kBar}), "----");
+  EXPECT_EQ(shades({9, kBar, 3 * kBar}), "----");
+  EXPECT_EQ(shades({9, kBar, 2 * kBeat, kBeat}), "x--x");
+  EXPECT_EQ(shades({9, kBar, 2 * kBeat, 3 * kBeat}), "-xx-");  // Which goes round.
 }
 
 TEST_F(RollTest, SaysWhatElseItChanges) {
@@ -515,6 +635,38 @@ TEST_F(RollTest, TheWheelScrollsAndZooms) {
   EXPECT_NEAR(roll.XOf(kBeat) - roll.XOf(0), beat, 1);
 }
 
+TEST_F(RollTest, MagnifiesAroundThePointer) {
+  const auto at = At(2 * kBeat, 60);
+  const int beat = roll.XOf(kBeat) - roll.XOf(0);
+  roll.mouseMagnify(Event(at, at), 2);
+  EXPECT_NEAR(roll.XOf(kBeat) - roll.XOf(0), 2 * beat, 1);
+  EXPECT_NEAR(roll.XOf(2 * kBeat), at.x, 2);
+}
+
+TEST_F(RollTest, TheLineIsNeverOverThePiano) {
+  roll.Zoom(2);
+  for (int i = 0; i < 9; ++i) roll.mouseWheelMove(Event({}, {}), {-9.0f, 0, false, true, false});
+  EXPECT_EQ(roll.XOf(kBar), Roll::kPiano);  // No further than the end.
+  transport.GoTo(kBar + 3.9 * kBeat);
+  roll.Tick();
+  EXPECT_FALSE(roll.findChildWithID("line")->isVisible());
+}
+
+TEST_F(RollTest, ShowsWhatADragWouldChooseAndItsBox) {
+  const auto from = At(1.5 * kBeat, 66), to = At(3 * kBeat, 63);
+  roll.mouseDown(Event(from, from, kShift));
+  const auto before = Shot();
+  roll.mouseDrag(Event(to, from, kShift));
+  const auto during = Shot();
+  const auto differs = [&](juce::Point<int> at) {
+    return before.getPixelAt(at.x, at.y) != during.getPixelAt(at.x, at.y);
+  };
+  EXPECT_TRUE(differs({roll.XOf(kBeat) + 3, roll.YOf(64) + 5}));       // The note.
+  EXPECT_TRUE(differs({to.x, roll.YOf(65) + 5}));                      // The box.
+  EXPECT_FALSE(differs({(from.x + to.x) / 2 + 3, roll.YOf(65) + 5}));  // Not in it.
+  roll.mouseUp(Event(to, from, kShift));
+}
+
 TEST_F(RollTest, ShowsNotesWhereTheyAreAndAsTheyAreDragged) {
   const auto before = Shot();
   Write({low, high, {2 * kBeat, kBeat, 65}});
@@ -546,7 +698,8 @@ TEST_F(RollTest, ShowsWhatIsChosenAndTheGrid) {
   Choose("1/32");
   const auto fine = Shot();
   Choose("1/4");
-  EXPECT_FALSE(Changed(fine, Shot()).isEmpty());
+  const auto body = roll.getLocalBounds().withTop(Roll::kTop).withLeft(Roll::kPiano);
+  EXPECT_FALSE(Changed(fine, Shot()).getIntersection(body).isEmpty());
 }
 
 TEST_F(RollTest, ThePointerSaysWhereANoteStretches) {

@@ -61,6 +61,7 @@ class Arrangement final : public juce::Component {
  private:
   class Canvas;
 
+  engine::Tick Beat(double tick) const;  // The nearest.
   engine::MeterMap Meters() const { return engine::MeterMap(session_.song().meters); }
   void ZoomAround(int x, double by);
   void Stray() { strayed_ = !InSight(transport_.position()); }

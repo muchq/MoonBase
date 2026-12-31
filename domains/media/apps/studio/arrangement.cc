@@ -219,6 +219,8 @@ void Arrangement::ZoomAround(int x, double by) {
   Look(ruler_.left, down_);
 }
 
+engine::Tick Arrangement::Beat(double tick) const { return Snap(Meters(), std::max(tick, 0.0)); }
+
 size_t Arrangement::RowAt(int y) const {
   return static_cast<size_t>(std::max(0, (y - kRuler + down_) / kRow));
 }
@@ -256,7 +258,7 @@ void Arrangement::mouseDrag(const juce::MouseEvent& event) {
   const double tick = TickAt(event.x);
   const auto snap = [&](double to) {
     return event.mods.isAltDown() ? std::max(engine::Tick{std::llround(to)}, engine::Tick{0})
-                                  : Snap(Meters(), to);
+                                  : Beat(to);
   };
   if (from.y < kRuler) {
     if (from.x < kHeads) return;
@@ -290,7 +292,7 @@ void Arrangement::mouseUp(const juce::MouseEvent& event) {
       song.loops = true;
     });
   } else if (from.y < kRuler && from.x >= kHeads) {
-    transport_.GoTo(Snap(Meters(), TickAt(event.x)));
+    transport_.GoTo(Beat(TickAt(event.x)));
     Tick();
   } else if (dragged) {
     Change(stretches_ ? "stretching a clip" : "moving a clip", dragged);
@@ -366,9 +368,17 @@ void Arrangement::mouseDoubleClick(const juce::MouseEvent& event) {
   if (at.x < kHeads || at.y < kRuler || row >= tracks.size()) return;
   chosen_ = ClipAt(at);
   if (!chosen_) {
-    const auto bar = Meters().BarAt(static_cast<engine::Tick>(TickAt(at.x)));
-    const project::Place place{session_.NewId(), bar.start,
-                               std::max(bar.end - bar.start, project::kShortestClip)};
+    // As much of the bar as is free.
+    const auto tick = static_cast<engine::Tick>(TickAt(at.x));
+    auto [start, end, number] = Meters().BarAt(tick);
+    for (const auto& each : tracks[row].places) {
+      if (each.start <= tick)
+        start = std::max(start, each.start + each.length);
+      else
+        end = std::min(end, each.start);
+    }
+    const project::Place place{session_.NewId(), start,
+                               std::max(end - start, project::kShortestClip)};
     chosen_ = {tracks[row].id, place};
     session_.Edit("adding a clip", [to = *chosen_](auto& song) {
       auto* const track = project::Find(song, to.track);

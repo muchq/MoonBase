@@ -12,6 +12,10 @@ using audio::look::kGrid;
 constexpr double kWheel = 256;            // Pixels, for all of one turn.
 constexpr int kFewestPixels = 5 * kGrid;  // From one number to the next.
 
+engine::Tick StepOf(const engine::MeterMap& meters, engine::Tick tick, engine::Tick grid) {
+  return grid > 0 ? grid : engine::MeterMap::TicksPerBeat(meters.At(tick));
+}
+
 // Calls `with` with each bar that shows, up to `right`.
 template <typename With>
 void ForEachBar(const engine::MeterMap& meters, const Ruler& ruler, int right, With with) {
@@ -35,27 +39,25 @@ void Ruler::ZoomAround(int at, double by, double farthest, double nearest) {
   left += tick - TickAt(at);
 }
 
-engine::Tick StepOf(const engine::MeterMap& meters, engine::Tick tick, engine::Tick grid) {
-  return grid > 0 ? grid : engine::MeterMap::TicksPerBeat(meters.At(tick));
-}
-
 engine::Tick Snap(const engine::MeterMap& meters, double tick, engine::Tick grid) {
-  const auto at = std::max(static_cast<engine::Tick>(tick), engine::Tick{0});
-  const auto bar = meters.BarAt(at);
+  const auto at = static_cast<engine::Tick>(std::floor(tick));
   const auto step = StepOf(meters, at, grid);
+  if (at < 0) return SnapBack(meters, static_cast<double>(at + step / 2), grid);
+  const auto bar = meters.BarAt(at);
   return std::min(bar.start + (at - bar.start + step / 2) / step * step, bar.end);
 }
 
 engine::Tick SnapBack(const engine::MeterMap& meters, double tick, engine::Tick grid) {
-  const auto at = std::max(static_cast<engine::Tick>(tick), engine::Tick{0});
-  const auto bar = meters.BarAt(at);
+  const auto at = static_cast<engine::Tick>(std::floor(tick));
   const auto step = StepOf(meters, at, grid);
-  return bar.start + (at - bar.start) / step * step;
+  if (at < 0) return (at - step + 1) / step * step;
+  const auto start = meters.BarAt(at).start;
+  return start + (at - start) / step * step;
 }
 
 void DrawGrid(juce::Graphics& g, const audio::look::Theme& theme, const engine::MeterMap& meters,
               const Ruler& ruler, juce::Rectangle<int> area, engine::Tick grid) {
-  int drawn = area.getX() - kGrid;  // Where the last bar is.
+  int drawn = area.getX() - 2 * kGrid;  // Where the last bar is.
   ForEachBar(meters, ruler, area.getRight(), [&](const engine::MeterMap::Bar& bar) {
     const int x = ruler.XOf(static_cast<double>(bar.start));
     const auto step = StepOf(meters, bar.start, grid);
@@ -70,7 +72,7 @@ void DrawGrid(juce::Graphics& g, const audio::look::Theme& theme, const engine::
 
 void DrawNumbers(juce::Graphics& g, const audio::look::Theme& theme, const engine::MeterMap& meters,
                  const Ruler& ruler, juce::Rectangle<int> area) {
-  int drawn = area.getX() - kFewestPixels;  // Where the last one is.
+  int drawn = area.getX() - 2 * kFewestPixels;  // Where the last one is.
   g.setColour(theme.muted);
   ForEachBar(meters, ruler, area.getRight(), [&](const engine::MeterMap::Bar& bar) {
     const int x = ruler.XOf(static_cast<double>(bar.start));
@@ -93,9 +95,9 @@ void Line::paint(juce::Graphics& g) {
 
 Turn TurnOf(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) {
   if (event.mods.isCommandDown()) return {.zoom = std::exp2(wheel.deltaY)};
-  const auto pixels = [](double turned) { return static_cast<int>(std::lround(turned * -kWheel)); };
-  if (event.mods.isShiftDown() && wheel.deltaX == 0.0f) return {.along = pixels(wheel.deltaY)};
-  return {.along = pixels(wheel.deltaX), .down = pixels(wheel.deltaY)};
+  const double x = wheel.deltaX * -kWheel, y = wheel.deltaY * -kWheel;
+  if (event.mods.isShiftDown() && wheel.deltaX == 0.0f) return {.along = y};
+  return {.along = x, .down = static_cast<int>(std::lround(y))};
 }
 
 bool OnEdge(int x, int start, int end) {

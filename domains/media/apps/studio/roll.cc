@@ -38,8 +38,8 @@ Tick LastEnd(const Roll::Notes& notes) {
   return end(*std::ranges::max_element(notes, {}, end));
 }
 
-}  // namespace
-
+// Whether the clip there can grow with what is written past its end. Not if anything repeats it, as
+// each turn would come later.
 bool CanGrow(const project::Track& track, const project::Place& place) {
   const auto clip = std::ranges::find(track.clips, place.clip, &project::Clip::id);
   return clip != track.clips.end() && place.length == clip->length &&
@@ -48,7 +48,9 @@ bool CanGrow(const project::Track& track, const project::Place& place) {
          });
 }
 
-// All but the line and the keys above, kept as a picture so that moving the line over it is quick.
+}  // namespace
+
+// All but the line and the header, kept as a picture so that moving the line over it is quick.
 class Roll::Canvas final : public juce::Component {
  public:
   explicit Canvas(Roll& roll) : roll_(roll) {
@@ -75,6 +77,7 @@ class Roll::Canvas final : public juce::Component {
       DrawNotes(g, theme, *clip);
       g.setColour(theme.edge.withAlpha(0.5f));
       g.fillRect(body.withLeft(std::max(roll_.XOf(clip->length), kPiano)));
+      ShadeUnheard(g, *clip);
       if (roll_.drag_ == Drag::kAround) DrawAround(g, theme);
     }
     {
@@ -89,6 +92,19 @@ class Roll::Canvas final : public juce::Component {
 
   juce::Rectangle<int> RowOf(int key, juce::Rectangle<int> across) const {
     return across.withY(roll_.YOf(key)).withHeight(kKey);
+  }
+
+  void ShadeUnheard(juce::Graphics& g, const project::Clip& clip) {
+    const auto& place = roll_.spot_->place;
+    if (place.length >= clip.length) return;
+    const auto shade = [&](engine::Tick from, engine::Tick until) {
+      const int x = roll_.XOf(from);
+      g.fillRect(x, kTop, roll_.XOf(until) - x, getHeight() - kTop);
+    };
+    const auto end = place.offset + place.length;
+    if (end > clip.length) return shade(end - clip.length, place.offset);  // As it goes round.
+    shade(0, place.offset);
+    shade(end, clip.length);
   }
 
   void DrawPiano(juce::Graphics& g, const look::Theme& theme) {
@@ -106,18 +122,24 @@ class Roll::Canvas final : public juce::Component {
   }
 
   void DrawNotes(juce::Graphics& g, const look::Theme& theme, const project::Clip& clip) {
-    const auto draw = [&](const Note& note, bool chosen) {
+    const auto draw = [&](const Note& note, juce::Colour colour) {
       const int x = roll_.XOf(note.start), end = roll_.XOf(note.start + note.length);
       const auto area = RowOf(note.key, {x, 0, std::max(end - x - 1, 2), 0}).withTrimmedBottom(1);
       if (!g.clipRegionIntersects(area)) return;
-      g.setColour(chosen ? theme.ink : theme.blue);
+      g.setColour(colour);
       g.fillRect(area);
     };
-    const auto& chosen = roll_.drag_ == Drag::kAround ? roll_.Around() : roll_.chosen_;
-    for (const auto& note : *clip.notes)
-      if (note.start < clip.length && !chosen.contains(note)) draw(note, false);
-    for (const auto& note : chosen) draw(roll_.Dragged(note), true);
-    if (roll_.drag_ == Drag::kDraw) draw(roll_.note_, true);
+    Notes around;
+    if (roll_.drag_ == Drag::kAround) around = roll_.Around();
+    const auto& chosen = roll_.drag_ == Drag::kAround ? around : roll_.chosen_;
+    // Those that are chosen are where they are dragged to.
+    const bool drags = roll_.drag_ == Drag::kMove || roll_.drag_ == Drag::kStretch;
+    for (const auto& note : *clip.notes) {
+      if (roll_.XOf(note.start) > getWidth()) break;
+      if (note.start < clip.length && !(drags && chosen.contains(note))) draw(note, theme.blue);
+    }
+    for (const auto& note : chosen) draw(roll_.Dragged(note), theme.ink);
+    if (roll_.drag_ == Drag::kDraw) draw(roll_.note_, theme.ink);
   }
 
   void DrawAround(juce::Graphics& g, const look::Theme& theme) {
@@ -179,6 +201,8 @@ void Roll::Open(const Spot& spot) {
   Close();
   spot_ = spot;
   song_ = session_.songs();
+  places_ = 0;
+  opens_ = true;
   session_.Select(spot.track);
   Refresh();
   const auto* const clip = ClipOf();
@@ -211,25 +235,20 @@ void Roll::Close() {
 
 void Roll::Refresh() {
   const auto was = First();
-  if (const auto* const track = TrackOf();
-      track && track->id == session_.track() && song_ == session_.songs()) {
-    const auto& places = track->places;
-    auto& place = spot_->place;
-    // Where it was, unless it has moved.
-    if (std::ranges::count(places, place) == 0) {
-      auto found = std::ranges::find_if(places, [&](const auto& each) {
-        return each.clip == place.clip && each.start == place.start;
-      });
-      if (found == places.end())
-        found = std::ranges::find(places, place.start, &project::Place::start);
-      if (found == places.end())
-        found = std::ranges::find(places, place.clip, &project::Place::clip);
-      if (found == places.end()) return Close();
-      place = *found;
-    }
-  } else if (spot_) {
+  if (!spot_) return;
+  const auto* const track = TrackOf();
+  if (track == nullptr || track->id != session_.track() || song_ != session_.songs() ||
+      transport_.recording())
     return Close();
-  }
+  // An edit that changes a place leaves them in order.
+  const auto& places = track->places;
+  if (const auto found = std::ranges::find(places, spot_->place); found != places.end())
+    index_ = static_cast<size_t>(found - places.begin());
+  else if (places.size() == places_ && index_ < places.size())
+    spot_->place = places[index_];
+  else
+    return Close();
+  places_ = places.size();
   const auto* const clip = ClipOf();
   if (clip == nullptr) return;
   setVisible(true);
@@ -239,20 +258,19 @@ void Roll::Refresh() {
   }
   if ((drag_ == Drag::kMove || drag_ == Drag::kStretch) && !chosen_.contains(note_))
     drag_ = Drag::kNone;
-  const auto& track = *TrackOf();
-  words_ = track.name;
-  if (const auto others = std::ranges::count(track.places, clip->id, &project::Place::clip) - 1;
+  words_ = track->name;
+  if (const auto others = std::ranges::count(places, clip->id, &project::Place::clip) - 1;
       others > 0)
     words_ << ". The same clip is in " << static_cast<int>(others) << " other place"
            << (others > 1 ? "s" : "");
   step_ = juce::String("Grid ") + std::ranges::find(kGrids, grid_, &Grid::step)->name;
   grid_key_.repaint();
   repaint(where_);
-  line_.Record(transport_.recording());
   Look(ruler_.left + static_cast<double>(First() - was), down_);
 }
 
 void Roll::Tick() {
+  menu_ = getCurrentlyModalComponent() != nullptr;
   const auto* const clip = ClipOf();
   if (clip == nullptr) return;
   const auto& place = spot_->place;
@@ -321,7 +339,7 @@ Note Roll::Dragged(Note note) const {
     note.start += by_;
     note.key = static_cast<std::uint8_t>(note.key + keys_);
   } else if (drag_ == Drag::kStretch && by_ != 0) {
-    note.length = std::max(std::min(note.length + by_, End() - note.start), kShortest);
+    note.length = std::max(std::min(note.length + by_, end_ - note.start), kShortest);
   }
   return note;
 }
@@ -333,7 +351,10 @@ void Roll::mouseDown(const juce::MouseEvent& event) {
   keys_ = 0;
   const auto at = event.getPosition();
   const auto* const clip = ClipOf();
-  if (clip == nullptr || event.mods.isPopupMenu() || at.y < kHeader) return;
+  // The click that closes a menu is only for that, and what opened this may go on.
+  if (clip == nullptr || event.mods.isPopupMenu() || at.y < kHeader || menu_) return;
+  if (opens_ && event.getNumberOfClicks() > 1) return;
+  opens_ = false;
   pressed_ = around_ = ruler_.TickAt(at.x);
   pressed_key_ = around_key_ = KeyAt(at.y);
   if (at.y < kTop) {
@@ -346,6 +367,7 @@ void Roll::mouseDown(const juce::MouseEvent& event) {
     if (!event.mods.isShiftDown() && !chosen_.contains(*note)) chosen_.clear();
     chosen_.insert(*note);
     note_ = *note;
+    end_ = End();
     drag_ = OnEdge(note_, at.x) ? Drag::kStretch : Drag::kMove;
     Sound(note_.key);
   } else if (event.mods.isShiftDown()) {
@@ -389,7 +411,9 @@ void Roll::mouseDrag(const juce::MouseEvent& event) {
     note_.length =
         std::min(std::max(SnapTo(around_, event) - note_.start, shortest), End() - note_.start);
   } else if (drag_ == Drag::kKeys) {
-    Sound(around_key_);
+    return Sound(around_key_);
+  } else if (drag_ == Drag::kGoTo) {
+    return;
   }
   canvas_->repaint();
 }
@@ -397,9 +421,11 @@ void Roll::mouseDrag(const juce::MouseEvent& event) {
 void Roll::mouseUp(const juce::MouseEvent& event) {
   Sound({});
   Notes come;
-  std::ranges::transform(chosen_, std::inserter(come, come.end()),
-                         [this](const auto& note) { return Dragged(note); });
-  const auto around = drag_ == Drag::kAround ? Around() : chosen_;
+  if (drag_ == Drag::kAround)
+    come = Around();
+  else if (drag_ == Drag::kMove || drag_ == Drag::kStretch)
+    std::ranges::transform(chosen_, std::inserter(come, come.end()),
+                           [this](const auto& note) { return Dragged(note); });
   const auto drag = std::exchange(drag_, Drag::kNone);
   switch (drag) {
     case Drag::kMove:
@@ -415,10 +441,10 @@ void Roll::mouseUp(const juce::MouseEvent& event) {
       Replace("drawing a note", {}, {note_}, note_.start + note_.length);
       break;
     case Drag::kAround:
-      chosen_ = around;
+      chosen_ = come;
       break;
     case Drag::kGoTo:
-      transport_.GoTo(Snap(Meters(), ruler_.TickAt(event.x)));
+      transport_.GoTo(std::max(Snap(Meters(), ruler_.TickAt(event.x)), engine::Tick{0}));
       Tick();
       break;
     case Drag::kKeys:
@@ -430,7 +456,7 @@ void Roll::mouseUp(const juce::MouseEvent& event) {
 
 void Roll::Replace(const juce::String& what, const Notes& gone, const Notes& come,
                    engine::Tick reach) {
-  if (gone == come) return;
+  if (gone == come || session_.waits()) return;  // The notes may be about to change.
   const auto spot = *spot_;
   chosen_ = come;
   session_.Edit(what, [spot, gone, come, reach](auto& song) {
@@ -459,25 +485,32 @@ bool Roll::empty() const {
 
 void Roll::ChooseAll() {
   const auto* const clip = ClipOf();
-  if (clip == nullptr) return;
+  if (clip == nullptr || drag_ != Drag::kNone) return;
   chosen_ = {clip->notes->begin(), clip->notes->end()};
   std::erase_if(chosen_, [&](const auto& note) { return note.start >= clip->length; });
   canvas_->repaint();
 }
 
 void Roll::Delete() {
-  if (!chosen_.empty()) Replace("deleting notes", Notes(chosen_), {}, 0);
+  if (!chosen_.empty() && drag_ == Drag::kNone) Replace("deleting notes", Notes(chosen_), {}, 0);
 }
 
 void Roll::Quantize() {
-  if (empty()) return;
+  if (empty() || drag_ != Drag::kNone) return;
   const bool all = chosen_.empty();
   if (all) ChooseAll();
   const auto meters = Meters();
+  const auto length = ClipOf()->length;
+  const auto loop = project::LoopOf(session_.song());
+  const bool round =
+      spot_->place.length > length || loop == engine::Loop{First(), First() + length};
   Notes come;
   for (auto note : chosen_) {
     const auto to = Snap(meters, static_cast<double>(First() + note.start), grid_) - First();
-    note.start = std::clamp(to, engine::Tick{0}, LastStep());
+    if (to < length)
+      note.start = std::max(to, engine::Tick{0});
+    else if (round)
+      note.start = 0;
     come.insert(note);
   }
   Replace("quantizing", Notes(chosen_), come, 0);
@@ -495,7 +528,6 @@ juce::PopupMenu Roll::Grids() {
 }
 
 void Roll::Sound(std::optional<int> key) {
-  if (key && transport_.recording()) key = {};  // It would be recorded.
   if (key == sounding_) return;
   if (sounding_) session_.Play(juce::MidiMessage::noteOff(kChannel, *sounding_));
   sounding_ = key;

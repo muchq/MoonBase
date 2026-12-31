@@ -600,6 +600,17 @@ TEST_F(ArrangementTest, ANewClipIsNoShorterThanOneCanBe) {
   EXPECT_EQ(session.undoes(), "adding a clip");
 }
 
+TEST_F(ArrangementTest, ANewClipFillsOnlyTheRoomBetweenOthers) {
+  session.Edit("short ones",
+               [](auto& song) { song.tracks[0].places = {{9, 0, kBeat}, {9, 3 * kBeat, kBeat}}; });
+  DoubleClick(At(0, 2 * kBeat));
+  ASSERT_EQ(Places().size(), 3u);
+  EXPECT_EQ(Places()[2].start, kBeat);
+  EXPECT_EQ(Places()[2].length, 2 * kBeat);
+  session.Undo();
+  EXPECT_FALSE(view.roll().isVisible());
+}
+
 TEST_F(ArrangementTest, ButNotOnTheRulerOrANameOrUnderTheTracks) {
   for (const auto at : {Ruler(3 * kBar), juce::Point<int>(10, At(0, 0).y), At(3, 3 * kBar)}) {
     DoubleClick(at);
@@ -641,6 +652,42 @@ TEST_F(ArrangementTest, UnlinksTheClipThatIsOpen) {
   view.UnlinkClip();
   EXPECT_NE(Places()[1].clip, 9);
   EXPECT_EQ(view.roll().spot(), (Spot{1, Places()[1]}));
+}
+
+TEST_F(ArrangementTest, UnlinkingAndBackStaysAtThePlaceThatIsOpen) {
+  session.Edit("more", [](auto& song) {
+    song.tracks[0].clips.push_back({.id = 10, .name = "", .length = kBar});
+    song.tracks[0].places = {{10, 0, kBar}, {9, 0, kBar}, {9, 2 * kBar, kBar}};
+  });
+  Click(At(0, kBeat));
+  view.ShowNotes(true);
+  ASSERT_EQ(view.roll().spot()->place.clip, 9);
+  view.UnlinkClip();
+  EXPECT_EQ(view.roll().spot()->place, Places()[1]);
+  session.Undo();
+  EXPECT_EQ(view.roll().spot()->place, (Place{9, 0, kBar}));
+  session.Redo();
+  EXPECT_EQ(view.roll().spot()->place, Places()[1]);
+}
+
+TEST_F(ArrangementTest, ABarsNumberSlidesUnderTheHeads) {
+  const auto near = [&] {
+    const auto shot = Shot(view);
+    for (int y = 0; y < Arrangement::kRuler; ++y)
+      for (int x = Arrangement::kHeads; x < Arrangement::kHeads + 8; ++x)
+        if (shot.getPixelAt(x, y) != shot.getPixelAt(Arrangement::kHeads + 40, 1)) return true;
+    return false;
+  };
+  view.mouseWheelMove(Event({}, {}), {-2.0f / 256, 0.0f, false, true, false});
+  EXPECT_TRUE(near());
+  view.mouseWheelMove(Event({}, {}), {-28.0f / 256, 0.0f, false, true, false});
+  EXPECT_FALSE(near());
+}
+
+TEST_F(ArrangementTest, SlowScrollingIsNotRounded) {
+  for (int i = 0; i < 40; ++i)
+    view.mouseWheelMove(Event({}, {}), {-0.4f / 256, 0.0f, false, true, false});
+  EXPECT_NEAR(view.TickAt(Arrangement::kHeads), kBeat, 1);
 }
 
 TEST_F(ArrangementTest, ZoomsTheNotesWhileTheyAreOpen) {
