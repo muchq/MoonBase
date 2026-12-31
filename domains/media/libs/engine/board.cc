@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <execinfo.h>
 #include <signal.h>
+#include <sys/mman.h>
 
 #include <array>
 #include <cstring>
@@ -37,6 +38,38 @@ void Record(int signal) {
   raise(signal);  // Which ends it now, as this handles only the first.
 }
 
+// Where this thread records its crash, as it may have used up its own stack.
+class CrashStack {
+ public:
+  CrashStack() {
+    stack_t now;
+    if (sigaltstack(nullptr, &now) != 0 || (now.ss_flags & SS_DISABLE) == 0) return;
+    void* const memory =
+        mmap(nullptr, kSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (memory == MAP_FAILED) return;
+    stack_t mine{};
+    mine.ss_sp = memory;
+    mine.ss_size = kSize;
+    if (sigaltstack(&mine, nullptr) == 0)
+      memory_ = memory;
+    else
+      munmap(memory, kSize);
+  }
+  ~CrashStack() {
+    if (memory_ == nullptr) return;
+    stack_t none{};
+    none.ss_flags = SS_DISABLE;
+    none.ss_size = kSize;  // macOS checks it even so.
+    if (sigaltstack(&none, nullptr) == 0) munmap(memory_, kSize);
+  }
+  CrashStack(const CrashStack&) = delete;
+  CrashStack& operator=(const CrashStack&) = delete;
+
+ private:
+  static constexpr size_t kSize = 128 * 1024;
+  void* memory_ = nullptr;
+};
+
 }  // namespace
 
 int WhoseCode() {
@@ -59,6 +92,7 @@ int WhoseCode() {
 }
 
 Running::Running(Board::Thread& thread, int plugin) : thread_(thread), before_(running) {
+  thread_local const CrashStack crash_stack;
   running = plugin;
   ++thread_.turns;
   thread_.plugin = plugin;
@@ -94,7 +128,7 @@ void RecordCrashes(Board& board) {
   backtrace(&here, 1);  // The first loads what it needs, which a crash can't.
   struct sigaction action {};
   action.sa_handler = Record;
-  action.sa_flags = static_cast<int>(SA_RESETHAND | SA_NODEFER);
+  action.sa_flags = static_cast<int>(SA_RESETHAND | SA_NODEFER | SA_ONSTACK);
   for (const int signal : {SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGSEGV, SIGTRAP})
     sigaction(signal, &action, nullptr);
 }
