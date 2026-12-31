@@ -23,8 +23,8 @@ public final class Library {
     public private(set) var ownUpdate: OwnRelease?
     public var isUpdatingItself: Bool { working == OwnRelease.name }
 
-    /// Which one it is of several, as in "3 of 12".
-    public private(set) var position: String?
+    /// Which one it is of several, as in "Moono, 3 of 12".
+    public private(set) var progress: String?
 
     public var installed: [Plugin] { plugins.filter { $0.installed != nil } }
     /// What isn't installed, and comes in what is chosen.
@@ -152,7 +152,7 @@ public final class Library {
             var problems: [String] = []
             for (index, plugin) in plugins.enumerated() {
                 self.working = plugin.name
-                self.position = plugins.count > 1 ? "\(index + 1) of \(plugins.count)" : nil
+                self.progress = plugins.count > 1 ? "\(index + 1) of \(plugins.count)" : nil
                 self.step = nil
                 do {
                     self.stale.formUnion(try await body(plugin))
@@ -163,7 +163,7 @@ public final class Library {
                 self.show()
             }
             self.working = nil
-            self.position = nil
+            self.progress = nil
             self.step = nil
             if problems.isEmpty { self.completed += 1 } else { self.problem = problems.joined(separator: "\n") }
         }

@@ -154,9 +154,9 @@ private struct Sidebar: View {
                         .disabled(library.isBusy)
                     }
                 }
-                if let position = library.position {
+                if let progress = library.progress {
                     // The one being changed may be scrolled out of sight.
-                    Text("\(library.working ?? ""), \(position)").fontWeight(.medium).monospacedDigit()
+                    Text(progress).fontWeight(.medium).monospacedDigit()
                 } else if !library.updates.isEmpty {
                     everything(library.updateAllTitle) { await library.updateAll() }
                 } else if library.installed.isEmpty, !library.installs.isEmpty {

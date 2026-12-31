@@ -150,10 +150,18 @@ jobs:
             [ -z "$offered" ] || break
             sleep 1
           done
-          [ "$offered" -gt 1 ]
+          screencapture -x "screenshots/Install all.png"
+          [ -n "$offered" ] || { out/window; echo "::error::Install All didn't say how many"; exit 1; }
           press "Install All"
-          sleep 5
+          for _ in {1..60}; do
+            progress=$(out/window | grep -oE "[A-Z][a-z]+, [0-9]+ of $offered") || true
+            [ -z "$progress" ] || break
+            sleep 0.2
+          done
+          sleep 2
           screencapture -x "screenshots/Installing all.png"
+          echo "Said: $progress"
+          [ -n "$progress" ]
           for _ in {1..300}; do
             [ "$(count '*.vst3')" -lt "$offered" ] || break
             sleep 1
@@ -161,6 +169,7 @@ jobs:
           press "More"
           sleep 1
           screencapture -x "screenshots/Installed all.png"
+          out/window
           echo "$offered offered: $(count '*.vst3') VST3s, $(count '*.component') Audio Units, $(count '*.app') apps"
           [ "$(count '*.vst3')" = "$offered" ]
           [ "$(count '*.component')" = "$offered" ]

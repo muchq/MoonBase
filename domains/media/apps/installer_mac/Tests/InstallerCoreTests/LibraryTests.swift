@@ -244,19 +244,62 @@ final class LibraryTests: MacTestCase {
 
         let installing = Task { await library.installAll() }
         for _ in 0..<500 where library.working != "Quokka" { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(library.position, "2 of 2")
+        XCTAssertEqual(library.progress, "Quokka, 2 of 2")
         half.signal()
         await installing.value
-        XCTAssertNil(library.position)
+        XCTAssertNil(library.progress)
 
         // There is nothing to count with one.
         GitHub.answers[release.package.url]?.hold = half
         await library.remove(library.plugins[1])
         let alone = Task { await library.installAll() }
         for _ in 0..<500 where library.working != "Quokka" { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertNil(library.position)
+        XCTAssertEqual(library.working, "Quokka")
+        XCTAssertNil(library.progress)
         half.signal()
         await alone.value
+    }
+
+    @MainActor func testAReasonTheyShareIsSaidOnce() async throws {
+        let plugins = ["Moono", "Quokka", "Trucks"]
+        try GitHub.publish(plugins.map { GitHub.release($0, "1.0.0") })
+        let library = library()
+        await library.refresh()
+        await library.installAll()
+        XCTAssertEqual(
+            library.problem,
+            "\(plugins.formatted()): \(InstallerError.refused(status: 404).localizedDescription)")
+    }
+
+    @MainActor func testALostConnectionStopsTheRest() async throws {
+        try GitHub.publish(["Moono", "Quokka", "Trucks"].map { GitHub.release($0, "1.0.0") })
+        for plugin in ["Moono", "Quokka", "Trucks"] { _ = try await offer(plugin, "1.0.0") }
+        GitHub.answers[packageURL("Moono", "1.0.0")]?.dropsHalfway = true
+        let library = library()
+        await library.refresh()
+
+        await library.installAll()
+
+        XCTAssertFalse(GitHub.requests.contains(packageURL("Quokka", "1.0.0")))
+        XCTAssertEqual(library.installed, [])
+        XCTAssertEqual(library.problem?.hasPrefix("Moono: "), true)
+        XCTAssertEqual(library.problem?.hasSuffix("\nThe other 2 weren’t tried."), true, library.problem ?? "")
+        XCTAssertNil(library.progress)
+    }
+
+    @MainActor func testRemovesAnAppFromBothApplicationsFolders() async throws {
+        try GitHub.publish([GitHub.release("Moono", "1.0.0")])
+        for folder in [applications, sharedApplications] {
+            try makeBundle(at: folder.appending(path: "Moono.app"), "Moono", "1.0.0")
+        }
+        let library = library()
+        await library.refresh()
+
+        await library.removeAll()
+
+        XCTAssertNil(library.problem)
+        XCTAssertEqual(library.installed, [])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: sharedApplications.path), [])
     }
 
     @MainActor func testRemoveAllRemovesEveryFormatAndLeavesTheRest() async throws {
@@ -517,7 +560,7 @@ final class LibraryTests: MacTestCase {
         library.choose(.app, true)
         await library.refresh()
         XCTAssertEqual(library.updates.count, 2)
-        XCTAssertEqual(library.updateAllTitle, "Add All")
+        XCTAssertEqual(library.updateAllTitle, "Add Missing Formats")
         try FileManager.default.removeItem(at: plugIns)
         try putInPlace("Trucks", "1.0.0")
         await library.refresh()
