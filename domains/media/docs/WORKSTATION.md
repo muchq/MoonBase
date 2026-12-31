@@ -102,8 +102,8 @@ volume, which act on all of it at once.
 - **A track that is muted plays on unheard**, so it comes back in the middle of its notes. An export
   doesn't play it unless something listens to it, so a plug-in that crashes can be muted to get the
   rest.
-- **A drag is heard as it moves, and is one step to undo.** Any change takes up to 20 ms, so that nothing
-  clicks.
+- **A drag is heard as it moves, and is one step to undo.** Any change takes up to 20 ms, rounded up
+  to whole blocks, so that nothing clicks.
 
 ## The engine
 
