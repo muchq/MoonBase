@@ -86,7 +86,7 @@ jobs:
             screencapture -x -t bmp -R "$1,$2,1,1" out/pixel.bmp
             python3 -I -c 'import sys; b = sys.stdin.buffer.read(); at = int.from_bytes(b[10:14], "little"); print(*b[at:at + 3])' < out/pixel.bmp
           }
-          contrast() { # X,Y,WIDTH,HEIGHT: of black text there with what is behind it, by WCAG
+          readable() { # X,Y,WIDTH,HEIGHT: whether black text there is, which WCAG asks 4.5 of at its size
             screencapture -x -t bmp -R "$1" out/names.bmp
             python3 -I - out/names.bmp <<'PYTHON'
           import collections, struct, sys
@@ -98,7 +98,9 @@ jobs:
               return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
           lights = sorted(light(b[at + y * row + x * size:][:3]) for y in range(abs(height)) for x in range(width))
           behind = collections.Counter(round(each, 2) for each in lights).most_common(1)[0][0]
-          print(int(behind / lights[0] * 100))
+          ratio = behind / lights[0]
+          print(f"  contrast {ratio:.2f}")
+          sys.exit(ratio < 4.5)
           PYTHON
           }
           for style in Light Dark; do
@@ -113,12 +115,8 @@ jobs:
             if [ "$style" = Light ]; then [ "$bar" -gt 200 ]; else [ "$bar" -lt 100 ]; fi
             [ "$blue" -gt $((green + 25)) ]
             [ "$blue" -gt $((red + 25)) ]
-            # WCAG asks 4.5 of text this small.
-            for name in 310,444,100,16 640,444,80,16; do
-              ratio=$(contrast "$name")
-              echo "$style: name at $name, contrast ${ratio:0:-2}.${ratio: -2}"
-              [ "$ratio" -ge 450 ]
-            done
+            readable 310,444,100,16
+            readable 640,444,80,16
             for try in {1..5}; do
               ! hdiutil detach "/Volumes/MuchQ Installer" || break
               [ "$try" != 5 ]
