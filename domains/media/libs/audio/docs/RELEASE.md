@@ -57,8 +57,10 @@ differences:
   file names and its bundle ID, so changing one leaves them unable to update.
 - Before making 1.3.0 or later stable, also update to it from the version before, in your Applications folder. A
   version that can't update itself can't be mended by an update.
-- It is a notarized `.zip`, which needs no Developer ID Installer certificate.
-- To try a beta, download it in a browser, open it, and install a plug-in with it.
+- It is a notarized disk image for players, and a notarized `.zip` that it updates itself from. Neither needs a
+  Developer ID Installer certificate.
+- To try a beta, download the disk image in a browser, drag the app out, open it, and install a
+  plug-in with it.
 
 ## The offline installer
 

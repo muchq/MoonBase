@@ -10,7 +10,7 @@
 #
 # BUNDLES has a plug-in's .vst3 and .component, which go to OUT as
 # <name>-<version>.pkg, or an .app, which goes there as a .zip, or all three. The
-# app of a plug-in goes as <name>-<version>-app.zip. `release` needs
+# app of a plug-in goes as <name>-<version>-app.zip. MuchQ Installer goes as a .dmg too. `release` needs
 # both Developer ID certificates in a keychain (an app only the Application one),
 # and NOTARY_KEY (a .p8 file), NOTARY_KEY_ID and NOTARY_ISSUER.
 # PACKAGES has released .pkg files. MuchQ-Plug-Ins-<version>.pkg installs what is in them, just as it
@@ -74,9 +74,25 @@ make_app() { # MODE BUNDLES OUT
     codesign --force --options runtime --sign - "$app"
   fi
   ditto -c -k --keepParent "$app" "$WORK/$zip"
+  if [ "$(basename "$app")" = "MuchQ Installer.app" ]; then make_image "$1" "$app" "$WORK/${zip%.zip}.dmg"; fi
   mkdir -p "$3"
-  mv "$WORK/$zip" "$3/"
-  echo "$3/$zip"
+  mv "$WORK/${zip%.zip}".* "$3/"
+  ls "$3/${zip%.zip}".*
+}
+
+make_image() { # MODE APP DMG: opens as a window to drag the app to Applications in
+  local dir=$WORK/image layout=$REPO/domains/media/apps/installer_mac/disk-image
+  mkdir "$dir"
+  cp -R "$2" "$dir/"
+  ln -s /Applications "$dir/Applications"
+  cp "$layout/DS_Store" "$dir/.DS_Store"
+  cp "$layout/background.tiff" "$dir/.background.tiff"
+  # The layout finds its picture by the volume's name.
+  hdiutil create -volname "MuchQ Installer" -srcfolder "$dir" -fs HFS+ -format UDZO "$3"
+  [ "$1" = release ] || return 0
+  codesign --timestamp --sign "Developer ID Application" "$3"
+  notarize "$3"
+  xcrun stapler staple "$3"
 }
 
 product() { # MODE PARTS PACKAGE OUT: from $WORK/distribution.xml
@@ -227,7 +243,7 @@ XML
 
 gatekeeper() { # TYPE FILE
   local answer
-  answer=$(spctl --assess --type "$1" -vv "$2" 2>&1) || { echo "$answer"; return 1; }
+  answer=$(spctl --assess --type "$1" --context context:primary-signature -vv "$2" 2>&1) || { echo "$answer"; return 1; }
   echo "$answer"
   # With Gatekeeper off it accepts anything, and doesn't name a source.
   grep -q '^source=Notarized Developer ID$' <<<"$answer"
@@ -287,10 +303,36 @@ check() { # DESCRIPTION COMMAND...
   fi
 }
 
+with_image() { # DMG COMMAND...: runs it while $WORK/mounted has what is in the image
+  local result=0
+  mkdir -p "$WORK/mounted"
+  hdiutil attach -nobrowse -readonly -mountpoint "$WORK/mounted" "$1"
+  shift
+  "$@" || result=$?
+  hdiutil detach "$WORK/mounted"
+  return "$result"
+}
+
+verify_image() { # DMG
+  check "image: Gatekeeper" gatekeeper open "$1"
+  check "image: stapled" xcrun stapler validate "$1"
+  with_image "$1" verify_mounted
+}
+
+verify_mounted() {
+  check "image: leads to Applications" [ "$(readlink "$WORK/mounted/Applications")" = /Applications ]
+  check "image: laid out" [ -f "$WORK/mounted/.DS_Store" -a -f "$WORK/mounted/.background.tiff" ]
+  verify_app_in "$WORK/mounted"
+}
+
 verify_app() { # ZIP
-  local app
   ditto -x -k "$1" "$WORK/unzipped"
-  app=$(find "$WORK/unzipped" -maxdepth 1 -name "*.app")
+  verify_app_in "$WORK/unzipped"
+}
+
+verify_app_in() { # FOLDER
+  local app
+  app=$(find "$1" -maxdepth 1 -name "*.app")
   check "app: present" [ -d "$app" ]
   check "app: Gatekeeper" gatekeeper execute "$app"
   check "app: signature" codesign --verify --strict --verbose=2 "$app"
@@ -335,8 +377,18 @@ verify() { # PKG
 }
 
 try_app() { # ZIP
-  local app process
   ditto -x -k "$1" "$WORK/opened"
+  try_opened
+}
+
+try_image() { # DMG: as dragging the app out does
+  mkdir "$WORK/opened"
+  with_image "$1" cp -R "$WORK/mounted/MuchQ Installer.app" "$WORK/opened/"
+  try_opened
+}
+
+try_opened() { # the app in $WORK/opened
+  local app process
   app=$(echo "$WORK"/opened/*.app)
   # By path, since another copy may be open.
   process="$WORK/opened/.*/$(plist "$app" CFBundleExecutable)"
@@ -380,6 +432,8 @@ case "${1:-} $# ${2:-}" in
   "build-offline 4 "* | "release-offline 4 "*) make_offline "$@" ;;
   "verify 2 "*.zip) verify_app "$2" ;;
   "try 2 "*.zip) try_app "$2" ;;
+  "verify 2 "*.dmg) verify_image "$2" ;;
+  "try 2 "*.dmg) try_image "$2" ;;
   "verify 2 "*) verify "$2" ;;
   "try 2 "*) try "$2" ;;
   *)
