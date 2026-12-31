@@ -102,7 +102,9 @@ jobs:
           print(f"  contrast {ratio:.2f}")
           sys.exit(ratio < 4.5)
           PYTHON
+            readable=$((readable + 1))
           }
+          readable=0
           for style in Light Dark; do
             [ "$style" = Light ] || dark true
             open out/image/*.dmg
@@ -124,6 +126,8 @@ jobs:
             done
           done
           dark false
+          # Some errors end a loop without failing the step.
+          [ "$readable" = 4 ]
       # What a player sees on each channel, from the real list.
       - name: Open the app
         env:
