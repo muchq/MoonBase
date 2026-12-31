@@ -1,6 +1,6 @@
 {
   "line": "Four bands. No latency.",
-  "about": "An equalizer with four bands. Drag points on a curve to cut or lift parts of a sound.",
+  "about": "A four-band parametric EQ with bells, shelves and cuts of up to 48 dB an octave. Any band can work on just the mid or side, and bells and shelves can be dynamic.",
   "ink": "#2B2622",
   "quiet": "#423C36",
   "accent": "#96500F",

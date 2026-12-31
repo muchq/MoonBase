@@ -27,18 +27,30 @@ RECORD = "Contents/Resources/muchq-version"
 ENDING = "-linux-x86_64.tar.gz"
 # As each one's docs/poster.json says. One newer than this script is listed without.
 ABOUT = {
-    "belfry": "A reverb the size of a bell tower, small or huge. Its tail can climb in octaves as it fades.",
-    "billionaire": "An FM synth for electric pianos, bells, plucks and basses. It plays eight notes at once.",
-    "hopscotch": "A delay whose echoes keep time with your song, straight on or from side to side.",
-    "magpie": "A sampler. Drop a recording on it and play it across the keyboard, eight notes at once.",
-    "moono": "A synth that plays one note at a time, for basses and leads.",
-    "moonquake": "A synth for kick drums. It draws each kick as you shape it.",
-    "panini": "An equalizer with four bands. Drag points on a curve to cut or lift parts of a sound.",
-    "polymoon": "A synth that plays eight notes at once, for chords and pads.",
-    "quokka": "A limiter for the end of a mix. It makes the mix louder without going over the ceiling.",
-    "squish": "A compressor. It evens out how loud a sound is, or ducks one track under another.",
-    "toasty": "A saturator, from a little warmth to heavy distortion.",
-    "trucks": "A drum synth for hats, cymbals, claps, booms and rattles.",
+    "belfry": "An algorithmic reverb, from a 3 m closet to a 40 m tower, with damping, modulation and tails of up "
+    "to 30 seconds. Bats adds an octave-up shimmer.",
+    "billionaire": "An eight-voice, four-operator FM synth for electric pianos, bells, plucks and basses, with five "
+    "waves, a choice of algorithms, a filter and distortion.",
+    "hopscotch": "A tempo-synced delay with ping-pong, feedback up to 100%, and low and high cuts on the repeats. "
+    "Changing the time bends their pitch, as a tape echo does.",
+    "magpie": "An eight-voice sampler. Drop a recording on it and play it across the keyboard, with looping, a "
+    "filter, drive, delay and reverb.",
+    "moono": "A monophonic subtractive synth. Saw, pulse and triangle waves, a sub, noise and unison go through a "
+    "multimode filter with drive, with two envelopes and an LFO to route.",
+    "moonquake": "A kick drum synth: a sine with a pitch envelope, harmonics from a triangle, square or saw, a click, "
+    "and drive that clips or folds. It draws each kick as you shape it.",
+    "panini": "A four-band parametric EQ with bells, shelves and cuts of up to 48 dB an octave. Any band can work "
+    "on just the mid or side, and bells and shelves can be dynamic.",
+    "polymoon": "An eight-voice subtractive synth. Each voice has two oscillators with unison for supersaws, noise, "
+    "and a multimode filter with drive. Delay and reverb are built in.",
+    "quokka": "A true-peak lookahead limiter for the end of a mix. Pull the threshold down for loudness, set the "
+    "ceiling, and leave the release on auto or set your own.",
+    "squish": "A compressor with an external sidechain for ducking. It has a soft knee, a low cut for the "
+    "detector, makeup gain and a mix knob for parallel compression.",
+    "toasty": "A saturator and distortion with tape, tube, clip and fold shapes, up to 36 dB of drive, a tone "
+    "control and a dry/wet mix. It oversamples eight times to limit aliasing.",
+    "trucks": "A percussion synth for hats, cymbals, claps and rattles. Noise, 808 and 606-style metal and a sine "
+    "boom go through filters, a resonant shell and a drive.",
 }
 STOPS = {signal.SIGTERM, signal.SIGHUP, signal.SIGINT}
 

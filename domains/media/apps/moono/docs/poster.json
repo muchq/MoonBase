@@ -1,6 +1,6 @@
 {
   "line": "One voice in all that space.",
-  "about": "A synth that plays one note at a time, for basses and leads.",
+  "about": "A monophonic subtractive synth. Saw, pulse and triangle waves, a sub, noise and unison go through a multimode filter with drive, with two envelopes and an LFO to route.",
   "ink": "#1B1433",
   "quiet": "#3A3455",
   "accent": "#0A63E8",

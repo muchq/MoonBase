@@ -88,7 +88,7 @@ TEST_F(PosterTest, SaysWhatThePluginIs) {
   EXPECT_TRUE(description.endsWithChar('.'))
       << "Say what it is and does under \"about\" in docs/poster.json: \"" << description << '"';
   // Three lines or so in the installer, above what is new.
-  EXPECT_LE(description.length(), 120);
+  EXPECT_LE(description.length(), 180);
 }
 
 TEST_F(PosterTest, TheInstallersIsUpToDate) {

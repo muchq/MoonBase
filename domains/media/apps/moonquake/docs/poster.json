@@ -1,6 +1,6 @@
 {
   "line": "One small step. One very large kick.",
-  "about": "A synth for kick drums. It draws each kick as you shape it.",
+  "about": "A kick drum synth: a sine with a pitch envelope, harmonics from a triangle, square or saw, a click, and drive that clips or folds. It draws each kick as you shape it.",
   "ink": "#F1EEFF",
   "quiet": "#D5D0ED",
   "accent": "#8F7BFF",
