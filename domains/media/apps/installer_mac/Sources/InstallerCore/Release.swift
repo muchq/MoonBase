@@ -139,7 +139,10 @@ extension Download {
 extension OwnRelease {
     /// Nil for anything but this app.
     init?(_ release: GitHubRelease) {
-        return nil
+        guard let (name, version) = release.tagged, name == "installer_mac",
+            let zip = release.assets.first(where: { $0.name == "MuchQ-Installer-\(version).zip" })
+        else { return nil }
+        self.init(version: version, isBeta: release.prerelease, changes: release.changes, zip: Download(zip))
     }
 }
 

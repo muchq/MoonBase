@@ -254,6 +254,37 @@ struct Installer: Sendable {
     func updateItself(
         to release: OwnRelease, report: @escaping @Sendable (Step) -> Void = { _ in }
     ) async throws -> URL {
+        // macOS runs one that was never moved out of Downloads from a read-only place.
+        guard [itself, itself.deletingLastPathComponent()].allSatisfy({ access($0.path, W_OK) == 0 }) else {
+            throw InstallerError.cannotReplaceItself(reason: String(cString: strerror(errno)))
+        }
+        let stage = try makeStage(beside: itself)
+        defer { try? FileManager.default.removeItem(at: stage) }
+
+        let zip = stage.appending(path: "download.zip")
+        try await fetch(release.zip.url, to: zip) { report(.downloading($0)) }
+        report(.installing)
+        let unpacked = stage.appending(path: "app")
+        do { try execute("/usr/bin/ditto", "-x", "-k", zip.path, unpacked.path) } catch {
+            throw InstallerError.unpackable(OwnRelease.name)
+        }
+
+        let bundle = unpacked.appending(path: "\(OwnRelease.name).app")
+        do { try trust(bundle) } catch { throw InstallerError.untrusted(OwnRelease.name) }
+        guard let found = Identity(of: bundle), found.identifier == OwnRelease.identifier,
+            found.version == release.version
+        else { throw InstallerError.notAsOffered(OwnRelease.name) }
+        // One that can't open here couldn't put itself right.
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        let current = "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
+        if let minimum = found.minimumSystem, minimum.compare(current, options: .numeric) == .orderedDescending {
+            throw InstallerError.needsNewerSystem(minimum)
+        }
+        guard let installed = ownVersion() else { throw InstallerError.notOurs(itself.path) }
+        guard installed <= release.version else { throw InstallerError.older(OwnRelease.name) }
+        do { try move([(bundle, itself)]) } catch InstallerError.cannotChange(let reason) {
+            throw InstallerError.cannotReplaceItself(reason: reason)
+        }
         return itself
     }
 

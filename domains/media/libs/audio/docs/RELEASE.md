@@ -52,6 +52,7 @@ differences:
   `installer_mac-v1.0.0`.
 - Its download link is in its own README, and players read its changelog only on the release.
   `scripts/test-plugin-release` fails without either.
+- From 1.2.0 on it offers its own updates, by the same two channels.
 - It is a notarized `.zip`, which needs no Developer ID Installer certificate.
 - To try a beta, download it in a browser, open it, and install a plug-in with it.
 
