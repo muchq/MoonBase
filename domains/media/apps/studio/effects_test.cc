@@ -43,8 +43,8 @@ class EffectsTest : public ::testing::Test {
   static Items ItemsOf(const juce::PopupMenu& menu) {
     Items items;
     for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
-      if (!each.getItem().isSeparator)
-        items.emplace_back(each.getItem().text, each.getItem().isEnabled);
+      if (const auto& item = each.getItem(); !item.isSeparator && !item.isSectionHeader)
+        items.emplace_back(item.text + (item.isTicked ? " (ticked)" : ""), item.isEnabled);
     return items;
   }
   static void Choose(const juce::PopupMenu& menu, const juce::String& text) {
@@ -98,7 +98,7 @@ TEST_F(EffectsTest, ShowsThoseOfTheChosenTrackAndTheMix) {
   EXPECT_TRUE(Titles(track).empty() && Titles(mix).empty());
 }
 
-TEST_F(EffectsTest, EachCanBeTurnedOffMovedAndRemoved) {
+TEST_F(EffectsTest, EachCanBeBypassedMovedAndRemoved) {
   session.SetInstalled({Plugin("Toasty"), Plugin("Belfry")});
   Choose(track.Adds(), "Toasty");
   Choose(track.Adds(), "Belfry");
@@ -106,16 +106,20 @@ TEST_F(EffectsTest, EachCanBeTurnedOffMovedAndRemoved) {
   EXPECT_TRUE(KeyOf(track, toasty).getToggleState());
   // Its editor opens once it plays, which it can't here.
   EXPECT_EQ(ItemsOf(track.MenuOf(toasty)), (Items{{"Open editor", false},
-                                                  {"Turn off", true},
+                                                  {"Bypass", true},
                                                   {"Move left", false},
                                                   {"Move right", true},
                                                   {"Remove", true}}));
-  Choose(track.MenuOf(toasty), "Turn off");
+  const auto menu = track.MenuOf(toasty);
+  juce::PopupMenu::MenuItemIterator first(menu);
+  ASSERT_TRUE(first.next());
+  EXPECT_EQ(first.getItem().text, "Toasty");  // As there may be no room for all of it on its key.
+  Choose(track.MenuOf(toasty), "Bypass");
   EXPECT_FALSE(KeyOf(track, toasty).getToggleState());
   Choose(track.MenuOf(toasty), "Move right");
   EXPECT_EQ(Titles(track), (std::vector<juce::String>{"Belfry", "Toasty"}));
   EXPECT_EQ(ItemsOf(track.MenuOf(toasty)), (Items{{"Open editor", false},
-                                                  {"Turn on", true},
+                                                  {"Bypass (ticked)", true},
                                                   {"Move left", true},
                                                   {"Move right", false},
                                                   {"Remove", true}}));

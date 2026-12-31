@@ -192,6 +192,41 @@ TEST_F(RenderTest, LosesNothingOfTheRestIfOneIsLaterThanASecond) {
   ExpectSame(Read(song), plain);
 }
 
+// But for the silence at its start.
+TEST_F(RenderTest, HasTheSamplesOfPlayingLateEffectsLive) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{500, kBeat, 67, 100}}}),
+          .outputs = {{song}},
+          .to = 2 * kBeat};
+  job.tracks[0].effects = job.effects = {{}};
+  Tone a(0.99), b(0.99);
+  Late track(700), mix(33);
+  ASSERT_TRUE(Render(job, {&a, &b, &track, &mix}, board).wasOk());
+  const auto rendered = Read(song);
+  Tone c(0.99), d(0.99);
+  Late live_track(700), live_mix(33);
+  Rack rack(board);
+  rack.Prepare(kRate, 64);
+  rack.SetChains({{1, {{{3}}}}, {kMix, {{{4}}}}});
+  int number = 0;
+  for (auto* const plugin :
+       std::initializer_list<juce::AudioProcessor*>{&c, &d, &live_track, &live_mix})
+    rack.Add(++number, *plugin);
+  for (const int track_number : {1, 2})
+    rack.SetNotes(track_number, job.tracks[static_cast<size_t>(track_number - 1)].notes);
+  rack.PlaySong(0);
+  juce::AudioBuffer<float> live(2, rendered.getNumSamples() + 733);
+  for (int at = 0; at < live.getNumSamples(); at += 64) {
+    const std::array out{live.getWritePointer(0, at), live.getWritePointer(1, at)};
+    rack.Play(out.data(), 2, std::min(64, live.getNumSamples() - at), at / kRate);
+  }
+  EXPECT_EQ(live.getMagnitude(0, 733), 0.0f);
+  juce::AudioBuffer<float> heard(2, rendered.getNumSamples());
+  for (int side = 0; side < 2; ++side)
+    heard.copyFrom(side, 0, live, side, 733, heard.getNumSamples());
+  EXPECT_GT(rendered.getMagnitude(0, rendered.getNumSamples()), 0.1f);
+  ExpectSame(rendered, heard);
+}
+
 // The mix's own effects act on all of them at once, so those are in none of these files.
 TEST_F(RenderTest, TheFilesOfTracksWithEffectsLineUpWithTheSong) {
   Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 67, 100}}}),

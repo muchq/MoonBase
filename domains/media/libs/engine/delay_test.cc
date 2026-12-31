@@ -22,12 +22,17 @@ class DelayTest : public ::testing::Test {
       right.push_back(static_cast<float>(-at));
     }
     const std::array both{left.data(), right.data()};
+    // The same from one place to another.
+    std::vector<float> to(left.size()), to_right(left.size());
+    const std::array out{to.data(), to_right.data()};
+    apart.Play(both.data(), out.data(), samples, wanted, at_once);
     delay.Play(both.data(), both.data(), samples, wanted, at_once);
+    EXPECT_EQ(to, left);
     for (size_t i = 0; i < left.size(); ++i) EXPECT_EQ(left[i], -right[i]);
     return left;
   }
 
-  Delay delay{kMost, kFade};
+  Delay delay{kMost, kFade}, apart{kMost, kFade};
   int at = 1;
 };
 

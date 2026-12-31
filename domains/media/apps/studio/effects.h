@@ -34,12 +34,7 @@ class Effects final : public juce::Component {
  private:
   struct Each;
 
-  // As the session has it, or none that it knows if there is no track, as that has the mix's
-  // number.
-  int track() const {
-    if (of_ == Of::kMix) return engine::kMix;
-    return session_.track() == 0 ? -1 : session_.track();
-  }
+  int track() const { return of_ == Of::kMix ? engine::kMix : session_.track(); }
   void paint(juce::Graphics& g) override;
   void resized() override;
 

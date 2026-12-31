@@ -1324,7 +1324,28 @@ TEST_F(SessionTest, OffersInstrumentsAndEffectsApart) {
   ASSERT_EQ(session->Instruments().size(), 1);
 }
 
-TEST_F(SessionTest, AnEffectIsHeardAndCanBeTurnedOffAndRemoved) {
+// JUCE reads that in place of the plug-in, and it doesn't count the channels.
+TEST_F(SessionTest, OffersAnEffectWithAModuleInfo) {
+  const auto bundle = home.getChildFile("Fast.vst3");
+  const auto info = bundle.getChildFile("Contents/Resources/moduleinfo.json");
+  ASSERT_TRUE(info.create().wasOk());
+  ASSERT_TRUE(info.replaceWithText(R"({
+    "Name": "Fast", "Version": "1.0",
+    "Factory Info": {"Vendor": "Nobody", "URL": "", "E-Mail": "", "Flags": {"Unicode": true}},
+    "Classes": [{"CID": "ABCDEF019182FAEB4D7563684D756351", "Category": "Audio Module Class",
+                 "Name": "Fast", "Vendor": "Nobody", "Version": "1.0", "SDKVersion": "VST 3.7",
+                 "Sub Categories": ["Fx"], "Class Flags": 0, "Cardinality": 2147483647,
+                 "Snapshots": []}]})"));
+  juce::VST3PluginFormatHeadless format;
+  juce::OwnedArray<juce::PluginDescription> found;
+  format.findAllTypesForFile(found, bundle.getFullPathName());
+  ASSERT_EQ(found.size(), 1);
+  ASSERT_EQ(found[0]->numInputChannels, 0);
+  session->SetInstalled({*found[0]});
+  EXPECT_EQ(session->Effects().size(), 1);
+}
+
+TEST_F(SessionTest, AnEffectIsHeardAndCanBeBypassedAndRemoved) {
   Begin();
   session->SetInstalled({faulty, example, effect});
   Hold();
@@ -1335,13 +1356,13 @@ TEST_F(SessionTest, AnEffectIsHeardAndCanBeTurnedOffAndRemoved) {
   EXPECT_TRUE(Hears(0.0625f));
   const int first = Chain(1).at(0), mix = Chain(engine::kMix).at(0);
   session->TurnEffect(first, false);
-  EXPECT_EQ(session->undoes(), "turning off " + effect.name);
+  EXPECT_EQ(session->undoes(), "bypassing " + effect.name);
   EXPECT_TRUE(Hears(0.125f));
   session->RemoveEffect(mix);
   ASSERT_TRUE(Until([&] { return session->undoes() == "removing " + effect.name; }));
   EXPECT_TRUE(Hears(0.25f));
   session->TurnEffect(first, true);
-  EXPECT_EQ(session->undoes(), "turning on " + effect.name);
+  EXPECT_EQ(session->undoes(), "no longer bypassing " + effect.name);
   EXPECT_TRUE(Hears(0.125f));
   session->Undo();
   session->Undo();
@@ -1366,8 +1387,27 @@ TEST_F(SessionTest, AnEffectMovesAsFarAsThereIsRoom) {
   session->RemoveEffect(77);
   session->TurnEffect(77, false);
   session->AddEffect(77, effect);
+  session->AddEffect(0, effect);  // What track() is without one.
+  EXPECT_TRUE(session->song().effects.empty());
   EXPECT_EQ(Chain(1), (std::vector{all[1], all[0], all[2]}));
   EXPECT_FALSE(session->redoes().isEmpty());  // None of those was an edit.
+}
+
+// Neither can stand the sound, so the first to hear it is the one that crashes.
+TEST_F(SessionTest, AMoveIsHeardAndLoadsNothingAgain) {
+  BeginLoud();
+  session->Play(juce::MidiMessage::noteOff(1, 60));
+  ASSERT_TRUE(FallsSilent());
+  session->AddEffect(5, effect);
+  session->AddEffect(5, effect);
+  const auto all = Chain(5);
+  ASSERT_TRUE(Loaded(all[0]) && Loaded(all[1]));
+  session->MoveEffect(all[1], -1);
+  EXPECT_TRUE(session->playing(all[0]) && session->playing(all[1]));
+  EXPECT_TRUE(FallsSilent());  // Which gives it time, as a key waits for no fade.
+  Hold();
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  EXPECT_EQ(session->Trouble(5), all[1]);
 }
 
 TEST_F(SessionTest, AnEffectComesBackWithItsSound) {

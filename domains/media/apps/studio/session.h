@@ -128,7 +128,7 @@ class Session final : private juce::Timer {
   void RemoveEffect(int effect);
   // Past as many of those with it, later or earlier, as there are.
   void MoveEffect(int effect, int by);
-  // If it is off, the sound goes past it.
+  // If it isn't on it is bypassed, so the sound goes past it.
   void TurnEffect(int effect, bool on);
 
   // How the instrument is doing, and the effects that it goes through, in words, or nothing if all

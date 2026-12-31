@@ -116,8 +116,10 @@ volume, which act on all of it at once.
 - **A track's effects come before its volume, pan and mute**, and the mix's after all of the tracks. The
   metronome goes past them all, so a limiter doesn't duck for it.
 - **What is late holds up the rest.** Every track waits for the latest one, up to a second, so they
-  stay lined up. One that is bypassed is as late as before, so turning it off and on moves nothing. An
-  export leaves out the silence that this puts at its start.
+  stay lined up. One that is bypassed is as late as before, so bypassing it moves nothing. An
+  export leaves out the silence that this puts at its start, by how late they are as it begins. A key
+  played by hand waits as long, and is recorded where it was heard. The playhead doesn't wait, so it
+  is ahead by as much.
 - **Adding, removing, moving and bypassing one fades** and is a step to undo. One that comes back has the
   sound that it had.
 - **A sidechain hears nothing** until 3c has sends.

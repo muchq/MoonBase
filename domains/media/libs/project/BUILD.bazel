@@ -24,6 +24,8 @@ cc_test(
     srcs = ["project_test.cc"],
     data = [
         "testdata/fourth/project.json",
+        "testdata/fourth/settings/3b0c5d1e8f7a4c62905be1d47a6f2c83.bin",
+        "testdata/fourth/settings/9e41c7a25d8b4f0fb6320a7d5ce81f94.bin",
         "testdata/fourth/settings/dd770ed7c75f4918aaa9144f6a79e8ed.bin",
         "testdata/second/project.json",
         "testdata/second/settings/dd770ed7c75f4918aaa9144f6a79e8ed.bin",

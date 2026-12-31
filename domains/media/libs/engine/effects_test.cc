@@ -600,7 +600,7 @@ TEST_F(EffectsTest, NothingPlaysOneThatWasRemovedWhileItPlayed) {
   });
   for (int i = 0; i < 40; ++i) {
     auto effect = std::make_unique<Effect>(1.0f, 0.0f, i);
-    rack.SetChains({{i % 2, {{{10}}}}});
+    rack.SetChains({{i % 2 == 0 ? kMix : 1, {{{10}}}}});
     rack.Add(10, *effect);
     rack.SetNotes(1, {});
     effect->setLatencySamples(i + 1);

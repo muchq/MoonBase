@@ -1,6 +1,7 @@
 #ifndef DOMAINS_MEDIA_LIBS_ENGINE_CHAIN_H
 #define DOMAINS_MEDIA_LIBS_ENGINE_CHAIN_H
 
+#include <limits>
 #include <map>
 #include <vector>
 
@@ -22,10 +23,10 @@ struct Chain {
   bool operator==(const Chain&) const = default;
 };
 
-// By the number of the instrument, or kMix for all of them together. A number below that is of a
+// By the number of the instrument, or kMix for all of them together. Any other below 0 is of a
 // track without one.
 using Chains = std::map<int, Chain>;
-inline constexpr int kMix = 0;
+inline constexpr int kMix = std::numeric_limits<int>::min();
 
 }  // namespace engine
 

@@ -71,8 +71,9 @@ juce::PopupMenu Effects::MenuOf(int id) {
   if (effects == nullptr) return menu;
   const auto effect = std::ranges::find(*effects, id, &project::Effect::id);
   if (effect == effects->end()) return menu;
+  menu.addSectionHeader(effect->plugin.name);
   menu.addItem("Open editor", session_.playing(id), false, [this, id] { session_.ShowEditor(id); });
-  menu.addItem(effect->on ? "Turn off" : "Turn on",
+  menu.addItem("Bypass", true, !effect->on,
                [this, id, on = !effect->on] { session_.TurnEffect(id, on); });
   menu.addSeparator();
   menu.addItem("Move left", effect != effects->begin(), false,

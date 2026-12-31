@@ -190,7 +190,10 @@ juce::Array<juce::PluginDescription> Session::Instruments() const {
 
 juce::Array<juce::PluginDescription> Session::Effects() const {
   return Those([](const auto& plugin) {
-    return !plugin.isInstrument && plugin.numInputChannels > 0 && plugin.numOutputChannels > 0;
+    // JUCE counts neither if it only reads what the plug-in says of itself.
+    const bool counted = plugin.numInputChannels > 0 || plugin.numOutputChannels > 0;
+    return !plugin.isInstrument &&
+           (!counted || (plugin.numInputChannels > 0 && plugin.numOutputChannels > 0));
   });
 }
 
@@ -300,7 +303,7 @@ void Session::MoveEffect(int effect, int by) {
 }
 
 void Session::TurnEffect(int effect, bool on) {
-  EditEffect(on ? "turning on" : "turning off", effect,
+  EditEffect(on ? "no longer bypassing" : "bypassing", effect,
              [on](auto&, auto found) { found->on = on; });
 }
 

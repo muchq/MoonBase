@@ -376,7 +376,6 @@ cc_library(
     deps = [
         ":part",
         ":session",
-        "//domains/media/libs/engine:chain",
         "//domains/media/libs/engine:exporter",
         "//domains/media/libs/engine:job",
         "//domains/media/libs/engine:sequencer",

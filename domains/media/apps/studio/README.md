@@ -19,8 +19,8 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   wrong, and its exit code is then not 0. The first time takes longer, as it opens every plug-in.
 - **`transport`**: plays the song, and records onto it with **`take`**, which makes clips of what is
   played.
-- **`effects`**: the row of a track's effects, or of the mix's. A click on one opens its editor, turns it
-  off, moves or removes it.
+- **`effects`**: the row of a track's effects, or of the mix's. Each has a menu that opens its editor,
+  bypasses, moves or removes it.
 - **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, their names and
   mixer at the left are **`heads`**, and the row of keys above them is **`bar`**. A drag along the tracks selects time where there
   is no clip, and with Shift over a clip or the ruler too.

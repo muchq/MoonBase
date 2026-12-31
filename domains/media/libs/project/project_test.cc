@@ -127,7 +127,10 @@ TEST_F(ProjectTest, OpensWhatTheFourthVersionSaved) {
                                .getParentDirectory(),
                            opened);
   ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
-  EXPECT_EQ(opened, Full());
+  auto saved = Full();
+  saved.tracks[0].effects[1].plugin.settings = juce::MemoryBlock("eq", 2);
+  saved.effects[0].plugin.settings = juce::MemoryBlock("limit", 5);
+  EXPECT_EQ(opened, saved);
 }
 
 // One line for each, so that git can show what changed.
