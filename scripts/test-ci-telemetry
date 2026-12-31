@@ -21,6 +21,7 @@ check_opt_out() {
 
 check_opt_out branch DO_NOT_TRACK 1
 check_opt_out release-wordchains-ios FASTLANE_OPT_OUT_USAGE 1
+check_opt_out release-wordchains-android FASTLANE_OPT_OUT_USAGE 1
 check_opt_out release-podcasts-ios FASTLANE_OPT_OUT_USAGE 1
 check_opt_out semgrep SEMGREP_SEND_METRICS off
 

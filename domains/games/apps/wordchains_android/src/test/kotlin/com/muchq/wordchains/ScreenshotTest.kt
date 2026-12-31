@@ -60,9 +60,11 @@ class ScreenshotTest(private val look: String, private val qualifiers: String, p
         }
 
         play(Mode.QUICK_PLAY)
-        screen.runOnUiThread { phone.enter("cord", "zzzz") }
+        screen.runOnUiThread { phone.enter("cord", "card") }
         capture("quick-play")
-        screen.runOnUiThread { phone.enter("card", "ward", "warm") }
+        screen.runOnUiThread { phone.enter("zzzz") }
+        capture("refused-word")
+        screen.runOnUiThread { phone.enter("ward", "warm") }
         settle()
         capture("result")
         play(Mode.TIME_ATTACK)

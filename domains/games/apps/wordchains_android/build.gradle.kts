@@ -30,14 +30,28 @@ android {
         // java.time, which the rules use.
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
+        // Google Play takes a code once; the release workflow gives each build a higher one.
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
+        // A version main hasn't tagged is a release: see docs/RELEASE.md.
         versionName = "1.0.0"
     }
 
     buildFeatures.buildConfig = true
 
+    // Without a key the bundle is unsigned, and Google Play refuses it.
+    val uploadKeystore = providers.environmentVariable("UPLOAD_KEYSTORE_FILE").orNull
+    if (uploadKeystore != null) {
+        signingConfigs.create("upload") {
+            storeFile = file(uploadKeystore)
+            storePassword = providers.environmentVariable("UPLOAD_KEYSTORE_PASSWORD").get()
+            keyAlias = "upload"
+            keyPassword = storePassword
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("upload")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
