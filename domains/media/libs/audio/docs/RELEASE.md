@@ -29,6 +29,7 @@ Once a version is on `main`, what its changelog says can't change, even before i
 finished. `scripts/changelogs-frozen` fails in `test-deploy` if it does. That is usually a merge: Git
 puts an item written under `Unreleased` into the version that heading became. Move it to a new
 `Unreleased` above that version, or to a higher version if you are releasing one.
+If you revert a pull request that raised a version, keep its section, and raise the version again.
 
 A synth's README names its apps, and it needs a `docs/icon.icns`. `<Name>_app_test` draws it, and says
 where to copy it from.
