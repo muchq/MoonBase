@@ -17,10 +17,25 @@
       "allowedVersions": "/^(25|29|33|37)$/"
     },
     {
-      "description": "llvm 0.8.26 breaks macOS cc_library links (hermeticbuild/hermetic-llvm#893).",
+      "description": "curl 8.23.0 does not compile against BoringSSL (duplicate ASN1_STRING_get_length).",
       "matchManagers": ["bazel-module"],
-      "matchPackageNames": ["llvm"],
-      "allowedVersions": "!/^0\\.8\\.26$/"
+      "matchPackageNames": ["curl"],
+      "allowedVersions": "!/^8\\.23\\.0(\\.bcr\\.\\d+)?$/"
+    },
+    {
+      "description": "A Postgres major needs a data migration: a 19 image cannot start on an 18 data directory.",
+      "matchPackageNames": ["postgres", "docker.io/library/postgres"],
+      "allowedVersions": "/^18(\\.|$)/"
+    },
+    {
+      "description": "vite-plugin 2 does not read wrangler.toml.",
+      "matchPackageNames": ["@cloudflare/vite-plugin"],
+      "allowedVersions": "<2"
+    },
+    {
+      "description": "candle-core needs tokenizers 0.x, and 1.0 has no fancy-regex feature.",
+      "matchPackageNames": ["tokenizers"],
+      "allowedVersions": "<1"
     }
   ]
 }

@@ -1,7 +1,7 @@
 bazel_dep(name = "muchq_rules_gleam", version = "0.0.0", repo_name = "rules_gleam")
 git_override(
     module_name = "muchq_rules_gleam",
-    commit = "5b248d12daa30b3c3bcd514587d2edee75cb6ff8",  # v0.3.2
+    commit = "208e2acbd39f4a1e0911fb93d191be05b6969418",  # v0.4.0
     remote = "https://github.com/muchq/rules_gleam.git",
 )
 

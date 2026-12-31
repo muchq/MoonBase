@@ -23,10 +23,14 @@ fi
 #
 # Go's crypto/x509 does read the Debian bundle path, and the same shared
 # rule builds the Go images, so dropping it would break them instead.
+#
+# Listed once, not piped into grep -q: that exits on its first match, and
+# under pipefail the SIGPIPE it leaves tar with reads as a missing file.
+listing="$(tar tf "$tar_path")"
 for path in etc/ssl/cert.pem etc/ssl/certs/ca-certificates.crt; do
-  if ! tar tf "$tar_path" | grep -qx "$path"; then
+  if ! grep -qx "$path" <<<"$listing"; then
     echo "FAIL: layer does not carry $path" >&2
-    tar tf "$tar_path" >&2
+    echo "$listing" >&2
     exit 1
   fi
 

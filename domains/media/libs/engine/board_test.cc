@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <gtest/gtest.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
 
 #include <atomic>
 #include <chrono>
@@ -64,6 +65,27 @@ TEST_F(BoardTest, KnowsEveryWayToCrash) {
         ::testing::KilledBySignal(signal), "");
     EXPECT_EQ(board.crashed, 2) << signal;
   }
+}
+
+int Overflow(volatile int* above) {
+  if (above[0] < 0) return 0;
+  volatile int here[1024];
+  here[0] = above[0] + 1;
+  return Overflow(here) + here[0];
+}
+
+TEST_F(BoardTest, BlamesTheOneThatUsedUpItsStack) {
+  EXPECT_EXIT(
+      {
+        RecordCrashes(board);
+        std::thread([&] {
+          const Running running(board.audio, 2);
+          int top = 0;
+          std::_Exit(Overflow(&top));
+        }).join();
+      },
+      [](int status) { return WIFSIGNALED(status); }, "");
+  EXPECT_EQ(board.crashed, 2);
 }
 
 // This program is the plug-in.

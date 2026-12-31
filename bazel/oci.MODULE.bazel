@@ -1,11 +1,11 @@
-bazel_dep(name = "rules_pkg", version = "1.3.0")
-bazel_dep(name = "rules_oci", version = "2.3.0")
+bazel_dep(name = "rules_pkg", version = "1.4.0")
+bazel_dep(name = "rules_oci", version = "2.3.5")
 bazel_dep(name = "container_structure_test", version = "1.22.1")
 
 oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
 oci.pull(
     name = "docker_lib_ubuntu",
-    digest = "sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab00e11f4d3c",
+    digest = "sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd",
     image = "docker.io/library/ubuntu",
     platforms = [
         "linux/amd64",
@@ -18,7 +18,7 @@ oci.pull(
     # Azul's Docker Official Image (azul-zulu), not the older
     # azul/zulu-openjdk namespace — that one still ships 25.0.5.0.3 and has
     # no 25.0.5.1 tag. Digested so Renovate bumps the pin when tag 25 moves.
-    digest = "sha256:6e688994387052ff293aee39ff306684134ed868e6167fd957080874d9a0e9f9",
+    digest = "sha256:9038aee4bd416121f25f1041ef3b7406d498811354f9113f1efd5f571355b77f",
     image = "docker.io/library/azul-zulu",
     platforms = [
         "linux/amd64",
