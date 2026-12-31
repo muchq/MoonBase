@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <vector>
 
 #include "domains/media/libs/audio/testing/allocations.h"
@@ -36,6 +37,9 @@ class Knob final : public testing::Instrument {
         value(new juce::AudioParameterFloat({"value", 1}, "Value",
                                             juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f)) {
     addParameter(value);
+    addParameter(new juce::AudioParameterFloat(
+        juce::ParameterID("fixed", 1), "Fixed", juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f,
+        juce::AudioParameterFloatAttributes().withAutomatable(false)));
   }
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
     if (const auto place = getPlayHead()->getPosition())
@@ -211,6 +215,8 @@ TEST_F(AutomationTest, OnlyWhatMovesPlaysInParts) {
   EXPECT_EQ(moves.events, expected);
   for (size_t i = 0; i < moves.starts.size(); ++i)
     ASSERT_NEAR(moves.beats[i], moves.starts[i] / 24000.0, 1e-9);
+  for (size_t i = 0; i < stays.starts.size(); ++i)
+    ASSERT_NEAR(stays.beats[i], stays.starts[i] / 24000.0, 1e-9);
 }
 
 TEST_F(AutomationTest, WhatDoesNotMoveCanBeTurnedByHandOnlyWhileTheSongStandsStill) {
@@ -283,6 +289,55 @@ TEST_F(AutomationTest, AnEffectIsTurnedAsTheSoundOfThatPlaceComesToIt) {
       EXPECT_EQ(left[at], beat % 2 == 1 ? 0.0f : 0.5f) << beat;
     }
   }
+}
+
+// What it hears by then is from before the song stopped, and then from after.
+TEST_F(AutomationTest, NothingMovesPastWhereTheSongStopped) {
+  constexpr int kLate = 1000;
+  Tone tone(0.0f);
+  Effect late(1.0f, 0.0f, kLate);
+  Knob knob(2);
+  rack.SetChains({{1, {{{10}, {11}}}}});
+  rack.SetCurves(11, {.parameters = {{"value", {{0, 0.5f}, {kBeat, 0.5f}, {kBeat, 1.0f}}}}});
+  rack.Add(1, tone);
+  rack.Add(10, late);
+  rack.Add(11, knob);
+  rack.PlaySong(kBeat - 100);  // Which is 2500 samples.
+  Hear(2496 / kBlock);
+  EXPECT_EQ(heard[0].back(), 0.5f);
+  rack.StopSong();
+  EXPECT_EQ(Settles()[0], 0.5f);
+}
+
+TEST_F(AutomationTest, KeepsItsPlaceInTheSongAtAnotherTempo) {
+  Knob knob;
+  rack.Add(1, knob);
+  rack.SetCurves(1, {.parameters = {{"value", {{kBeat, 0.0f}, {kBeat, 1.0f}}}}});
+  rack.SetTimeline({.tempo = {{0, 240}}});
+  rack.PlaySong(0);
+  HearSamples(kBeatSamples);
+  EXPECT_EQ(heard[0][kBeatSamples / 2 - 1], 0.0f);
+  EXPECT_EQ(heard[0][kBeatSamples / 2], 1.0f);
+}
+
+// There can be thousands of those, and none is meant to be.
+TEST_F(AutomationTest, LeavesAloneWhatAPluginDoesNotOffer) {
+  Knob knob;
+  rack.Add(1, knob);
+  rack.SetCurves(1, {.parameters = {{"fixed", {{0, 1.0f}}}, {"value", {{0, 0.5f}}}}});
+  rack.PlaySong(0);
+  Hear();
+  EXPECT_EQ(knob.getParameters()[1]->getValue(), 0.0f);
+  EXPECT_EQ(heard[0].back(), 0.5f);
+}
+
+TEST_F(AutomationTest, APluginThatGoesWrongCanStillBeMuted) {
+  Tone wrong(std::numeric_limits<float>::infinity());
+  rack.Add(1, wrong);
+  rack.SetMix(1, {.mute = true});
+  rack.SetCurves(1, {.volume = {{0, 0.0f}}});
+  Press(1);
+  EXPECT_EQ(Settles()[0], 0.0f);
 }
 
 TEST_F(AutomationTest, KeepsItsCurvesOnlyIfItReturns) {
