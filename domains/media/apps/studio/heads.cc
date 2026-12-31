@@ -17,17 +17,6 @@ namespace look = audio::look;
 using engine::Mix;
 using look::kGrid;
 
-juce::String VolumeText(double decibels) {
-  if (decibels <= Mix::kQuietest) return "Silent";
-  return (decibels > 0 ? "+" : "") + juce::String(decibels, 1) + " dB";
-}
-
-juce::String PanText(double pan) {
-  const int percent = juce::roundToInt(100 * std::abs(pan));
-  if (percent == 0) return "Centre";
-  return juce::String(percent) + (pan < 0 ? "% left" : "% right");
-}
-
 // A letter that lights up.
 class Switch final : public juce::Button {
  public:
@@ -52,6 +41,47 @@ class Switch final : public juce::Button {
   }
 };
 
+// What a lane shows, and the menu of what else it could.
+class Choice final : public juce::Button {
+ public:
+  explicit Choice(std::function<juce::PopupMenu()> menu) : Button("Lane") {
+    setComponentID("lane");
+    setWantsKeyboardFocus(false);  // The keys may be playing notes.
+    onClick = [this, menu = std::move(menu)] {
+      menu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this));
+    };
+  }
+
+  void Show(const Name& name) {
+    setTitle("Lane: " + (name.plugin.isEmpty() ? "" : name.plugin + " ") + name.name);
+    if (std::exchange(shown_, name) != name) repaint();
+  }
+
+ private:
+  void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override {
+    const auto& theme = look::ThemeOf(*this);
+    g.setColour(pressed ? theme.key_down : theme.key);
+    g.fillRoundedRectangle(getLocalBounds().toFloat(), 3.0f);
+    auto area = getLocalBounds().reduced(kGrid, kGrid / 2);
+    juce::Path arrow;
+    const auto at = area.removeFromRight(kGrid).toFloat().withSizeKeepingCentre(8.0f, 5.0f);
+    arrow.addTriangle(at.getTopLeft(), at.getTopRight(), {at.getCentreX(), at.getBottom()});
+    g.setColour(highlighted ? theme.ink : theme.muted);
+    g.fillPath(arrow);
+    area.removeFromRight(kGrid / 2);
+    g.setFont(look::Type());
+    if (shown_.plugin.isNotEmpty()) {
+      g.setColour(theme.muted);
+      g.drawText(shown_.plugin, area.removeFromBottom(area.getHeight() / 2),
+                 juce::Justification::centredLeft, true);
+    }
+    g.setColour(theme.ink);
+    g.drawText(shown_.name, area, juce::Justification::centredLeft, true);
+  }
+
+  Name shown_;
+};
+
 // Slides from where it is, wherever it is pressed, as a jump could be loud.
 class Fader final : public juce::Slider {
  public:
@@ -71,6 +101,12 @@ class Fader final : public juce::Slider {
 
   bool dragged() const { return from_.has_value(); }
   std::function<void()> on_moved = [] {};  // After a drag, unless it ends where it began.
+  // Shows where `curve` has it if there is one, as that is then what moves it, or `set`.
+  void Follow(const engine::Curve& curve, double tick, double set) {
+    if (isEnabled() != curve.empty()) setEnabled(curve.empty());
+    if (dragged() && isEnabled()) return;
+    setValue(curve.empty() ? set : engine::ValueAt(curve, tick), juce::dontSendNotification);
+  }
   // Up to here, on its own scale.
   void Light(double to) {
     const int light = XOf(to);
@@ -97,7 +133,7 @@ class Fader final : public juce::Slider {
     if (light_ > XOf(getMinimum())) g.fillRoundedRectangle(area.withRight(light_).toFloat(), 3.0f);
     g.setColour(theme.muted);
     g.fillRect(area.withX(XOf(getDoubleClickReturnValue())).withWidth(1));
-    g.setColour(theme.ink);
+    g.setColour(isEnabled() ? theme.ink : theme.muted);
     g.fillRoundedRectangle(getLocalBounds().withX(XOf(getValue()) - 2).withWidth(4).toFloat(),
                            2.0f);
   }
@@ -110,9 +146,17 @@ class Fader final : public juce::Slider {
 
 class Heads::Head final : public juce::Component {
  public:
-  Head(Session& session, int track, juce::Component& all)
+  Head(Session& session, Rows& rows, int track, juce::Component& all)
       : session_(session),
+        rows_(rows),
         track_(track),
+        automation_("automation", "Automation",
+                    [this] {
+                      if (rows_.open(track_))
+                        rows_.Close(track_);
+                      else
+                        rows_.Open(track_);
+                    }),
         mute_("mute", "Mute",
               [this] {
                 const auto* const now = project::Find(session_.song(), track_);
@@ -123,14 +167,16 @@ class Heads::Head final : public juce::Component {
               }),
         solo_("solo", "Solo", [this] { session_.Solo(track_, !session_.soloed(track_)); }),
         volume_("volume", "Volume", {Mix::kQuietest, Mix::kLoudest}, 0.1, VolumeText, all),
-        pan_("pan", "Pan", {-1.0, 1.0}, 0.01, PanText, all) {
+        pan_("pan", "Pan", {-1.0, 1.0}, 0.01, PanText, all),
+        lane_([this] { return LaneMenu(session_, rows_, track_); }) {
     setComponentID("track " + juce::String(track));
     setInterceptsMouseClicks(false, true);
     setFocusContainerType(FocusContainerType::focusContainer);
     volume_.setSkewFactorFromMidPoint(-12.0);
     for (juce::Component* const each :
-         std::initializer_list<juce::Component*>{&mute_, &solo_, &volume_, &pan_})
+         std::initializer_list<juce::Component*>{&automation_, &mute_, &solo_, &volume_, &pan_})
       addAndMakeVisible(*each);
+    addChildComponent(lane_);
     Connect(volume_, &Mix::volume, "the volume");
     Connect(pan_, &Mix::pan, "the pan");
   }
@@ -153,13 +199,17 @@ class Heads::Head final : public juce::Component {
     setTitle(track.name);
     mute_.setToggleState(track.mix.mute, juce::dontSendNotification);
     solo_.setToggleState(session_.soloed(track_), juce::dontSendNotification);
-    if (!volume_.dragged()) volume_.setValue(track.mix.volume, juce::dontSendNotification);
-    if (!pan_.dragged()) pan_.setValue(track.mix.pan, juce::dontSendNotification);
+    automation_.setToggleState(rows_.open(track_), juce::dontSendNotification);
+    lane_.setVisible(rows_.open(track_));
+    lane_.Show(NameOf(session_, rows_.Shown(session_, track)));
+    Follow(track);
   }
 
   void Tick(bool seen) {
     meter_.Take(session_.engine().TakePeak(track_));
-    if (seen) volume_.Light(std::min<double>(level(), Mix::kLoudest));
+    if (!seen) return;
+    volume_.Light(std::min<double>(level(), Mix::kLoudest));
+    if (const auto* const track = project::Find(session_.song(), track_)) Follow(*track);
   }
 
  private:
@@ -169,6 +219,12 @@ class Heads::Head final : public juce::Component {
     size_t row = 0;
     bool operator==(const Shown&) const = default;
   };
+
+  void Follow(const project::Track& track) {
+    const double at = session_.engine().position();
+    volume_.Follow(track.curves.volume, at, track.mix.volume);
+    pan_.Follow(track.curves.pan, at, track.mix.pan);
+  }
 
   void Connect(Fader& fader, double Mix::*part, const juce::String& what) {
     fader.on_moved = [this, &fader, part, what] {
@@ -204,12 +260,16 @@ class Heads::Head final : public juce::Component {
   }
 
   void resized() override {
-    auto area = getLocalBounds().withTrimmedBottom(1).withTrimmedLeft(kGrid / 2).reduced(kGrid, 3);
+    const auto all = getLocalBounds().withTrimmedLeft(kGrid / 2);
+    lane_.setBounds(all.withTrimmedTop(kRow).reduced(kGrid, kGrid / 2));
+    auto area = all.withHeight(kRow - 1).reduced(kGrid, 3);
     auto row = [&] { return area.removeFromTop(2 * kGrid); };
     auto top = row();
     solo_.setBounds(top.removeFromRight(2 * kGrid));
     top.removeFromRight(kGrid / 2);
     mute_.setBounds(top.removeFromRight(2 * kGrid));
+    top.removeFromRight(kGrid / 2);
+    automation_.setBounds(top.removeFromRight(2 * kGrid));
     name_ = top.withTrimmedRight(kGrid / 2);
     instrument_ = row();
     auto bottom = row();
@@ -218,15 +278,17 @@ class Heads::Head final : public juce::Component {
   }
 
   Session& session_;
+  Rows& rows_;
   const int track_;
   Shown shown_;
   Meter meter_;
-  Switch mute_, solo_;
+  Switch automation_, mute_, solo_;
   Fader volume_, pan_;
+  Choice lane_;
   juce::Rectangle<int> name_, instrument_;
 };
 
-Heads::Heads(Session& session) : session_(session) {
+Heads::Heads(Session& session, Rows& rows) : session_(session), rows_(rows) {
   setComponentID("heads");
   setOpaque(true);
 }
@@ -239,13 +301,12 @@ void Heads::Refresh() {
   for (const auto& track : session_.song().tracks) {
     const auto there = std::ranges::find_if(
         last, [&](const auto& head) { return head != nullptr && head->track() == track.id; });
-    auto head =
-        there == last.end() ? std::make_unique<Head>(session_, track.id, *this) : std::move(*there);
+    auto head = there == last.end() ? std::make_unique<Head>(session_, rows_, track.id, *this)
+                                    : std::move(*there);
     addAndMakeVisible(*head);
     head->Refresh(track, heads_.size());
     heads_.push_back(std::move(head));
   }
-  if (heads_.size() != last.size()) repaint();  // As where one is added has moved.
   Scroll(down_);
 }
 
@@ -254,9 +315,13 @@ void Heads::Tick(bool seen) {
 }
 
 void Heads::Scroll(int down) {
-  if (std::exchange(down_, down) != down) repaint();
-  for (size_t i = 0; i < heads_.size(); ++i)
-    heads_[i]->setBounds(0, static_cast<int>(i) * kRow - down_, getWidth(), kRow);
+  down_ = down;
+  int top = -down_;
+  for (const auto& head : heads_) {
+    const int height = rows_.HeightOf(head->track());
+    head->setBounds(0, std::exchange(top, top + height), getWidth(), height);
+  }
+  if (std::exchange(bottom_, top) != top) repaint();  // As where one is added has moved.
 }
 
 float Heads::level(int track) const {
@@ -266,7 +331,7 @@ float Heads::level(int track) const {
 }
 
 void Heads::mouseDown(const juce::MouseEvent& event) {
-  const auto row = static_cast<size_t>((event.y + down_) / kRow);
+  const auto row = rows_.At(session_.song(), event.y + down_);
   if (row > heads_.size()) return;
   on_choose();
   if (row < heads_.size()) return session_.Select(heads_[row]->track());
@@ -278,9 +343,7 @@ void Heads::paint(juce::Graphics& g) {
   g.fillAll(theme.well);
   g.setFont(look::Type());
   g.setColour(theme.muted);
-  g.drawText("+ Add a track",
-             juce::Rectangle(0, static_cast<int>(heads_.size()) * kRow - down_, getWidth(), kRow)
-                 .reduced(kGrid),
+  g.drawText("+ Add a track", juce::Rectangle(0, bottom_, getWidth(), kRow).reduced(kGrid),
              juce::Justification::centredLeft, true);
 }
 

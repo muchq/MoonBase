@@ -14,7 +14,7 @@ class HeadsTest : public ::testing::Test {
  protected:
   HeadsTest() {
     heads.setLookAndFeel(&look);
-    session.on_change = [this] { heads.Refresh(); };
+    session.on_change = rows.on_change = [this] { heads.Refresh(); };
     heads.setSize(Heads::kWidth, 4 * Heads::kRow);
     session.Edit("two tracks", [](auto& song) {
       song.tracks.push_back({.name = "Bass", .instrument = {}, .id = 7});
@@ -62,7 +62,8 @@ class HeadsTest : public ::testing::Test {
   Session session{juce::File("/nonexistent/engine"),
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
   audio::look::LookAndFeel look{audio::look::kRust};
-  Heads heads{session};
+  Rows rows;
+  Heads heads{session, rows};
 };
 
 TEST_F(HeadsTest, AClickChoosesATrackOrAddsOne) {
@@ -164,6 +165,50 @@ TEST_F(HeadsTest, NamesThePluginThatHasTrouble) {
   EXPECT_EQ(session.Trouble(1), std::nullopt);
 }
 
+TEST_F(HeadsTest, ALaneOpensUnderItsTrack) {
+  auto& automation = Of<juce::Button>(1, "automation");
+  EXPECT_FALSE(Of<juce::Button>(1, "lane").isVisible());
+  Click(1, "automation");
+  EXPECT_TRUE(rows.open(1));
+  EXPECT_TRUE(automation.getToggleState());
+  EXPECT_TRUE(Of<juce::Button>(1, "lane").isVisible());
+  EXPECT_EQ(heads.findChildWithID("track 1")->getHeight(), 2 * Heads::kRow);
+  EXPECT_EQ(heads.findChildWithID("track 7")->getY(), 2 * Heads::kRow);
+  ClickAt(2 * Heads::kRow + 5);
+  EXPECT_EQ(session.track(), 7);
+  ClickAt(Heads::kRow + 5);
+  EXPECT_EQ(session.track(), 1);
+  ClickAt(3 * Heads::kRow + 5);
+  EXPECT_EQ(session.song().tracks.size(), 3u);
+  Click(1, "automation");
+  EXPECT_FALSE(rows.open(1));
+  EXPECT_FALSE(automation.getToggleState());
+  EXPECT_EQ(heads.findChildWithID("track 7")->getY(), Heads::kRow);
+}
+
+TEST_F(HeadsTest, SaysWhatTheLaneShows) {
+  rows.Open(7);
+  EXPECT_EQ(Of<juce::Button>(7, "lane").getTitle(), "Lane: Volume");
+  rows.Open(7, {Target::Kind::kPan});
+  EXPECT_EQ(Of<juce::Button>(7, "lane").getTitle(), "Lane: Pan");
+}
+
+TEST_F(HeadsTest, AFaderFollowsItsCurveAndCannotBeMoved) {
+  session.Edit("curves", [](auto& song) {
+    song.tracks[1].mix.volume = -3.0;
+    song.tracks[1].curves.volume = {{0, -30.0f}, {0, -20.0f}, {960, 0.0f}};
+  });
+  auto& volume = Slider(7, "volume");
+  heads.Tick(true);
+  EXPECT_NEAR(volume.getValue(), -20.0, 0.05);
+  EXPECT_FALSE(volume.isEnabled());
+  EXPECT_TRUE(Slider(7, "pan").isEnabled());
+  EXPECT_TRUE(Slider(1, "volume").isEnabled());
+  session.Edit("no curves", [](auto& song) { song.tracks[1].curves = {}; });
+  EXPECT_TRUE(volume.isEnabled());
+  EXPECT_NEAR(volume.getValue(), -3.0, 0.05);
+}
+
 TEST_F(HeadsTest, ADoubleClickPutsItBack) {
   session.Edit("mixing", [](auto& song) { song.tracks[1].mix = {-20.0, 0.5, true}; });
   for (const char* const id : {"volume", "pan"}) {
@@ -241,8 +286,9 @@ TEST_F(HeadsTest, IsNotDrawnAgainForWhatItDoesNotShow) {
 }
 
 TEST_F(HeadsTest, HasRoomForAllOfIt) {
+  rows.Open(7);
   const auto* const head = heads.findChildWithID("track 7");
-  EXPECT_EQ(head->getBounds(), juce::Rectangle(0, Heads::kRow, Heads::kWidth, Heads::kRow));
+  EXPECT_EQ(head->getBounds(), juce::Rectangle(0, Heads::kRow, Heads::kWidth, 2 * Heads::kRow));
   for (const auto* const each : head->getChildren()) {
     EXPECT_GE(each->getWidth(), 2 * audio::look::kGrid) << each->getComponentID();
     EXPECT_GE(each->getHeight(), 2 * audio::look::kGrid) << each->getComponentID();

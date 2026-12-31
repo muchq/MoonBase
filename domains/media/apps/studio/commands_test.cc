@@ -197,7 +197,7 @@ TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
   const auto now = juce::Time::getCurrentTime();
   const juce::MouseEvent press{juce::Desktop::getInstance().getMainMouseSource(),
                                at,
-                               {},
+                               juce::ModifierKeys::leftButtonModifier,
                                0.0f,
                                0.0f,
                                0.0f,
@@ -211,7 +211,8 @@ TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
                                1,
                                false};
   arrangement.mouseDown(press);
-  EXPECT_TRUE(Items("Edit").endsWith("Duplicate clip, Unlink clip (off), Delete clip"));
+  EXPECT_TRUE(
+      Items("Edit").endsWith("Duplicate clip, Unlink clip (off), Delete clip, Delete point (off)"));
   Press('d');
   EXPECT_EQ(session.song().tracks[0].places.size(), 2u);
   Press(juce::KeyPress::backspaceKey, 0);
@@ -221,6 +222,16 @@ TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
   arrangement.mouseDown(press);
   Press(juce::KeyPress::deleteKey, 0);  // PC keyboards have both.
   EXPECT_EQ(session.song().tracks[0].places.size(), 1u);
+  dynamic_cast<juce::Button&>(
+      *arrangement.findChildWithID("heads")->getChildComponent(0)->findChildWithID("automation"))
+      .onClick();
+  auto& lane = dynamic_cast<Lane&>(*arrangement.findChildWithID("lanes")->getChildComponent(0));
+  lane.mouseDown(press.withNewPosition(lane.PlaceOf({0, 0.0f})));
+  lane.mouseUp(press);
+  EXPECT_EQ(session.song().tracks[0].curves.volume.size(), 1u);
+  EXPECT_TRUE(Items("Edit").endsWith("Delete clip (off), Delete point"));
+  Press(juce::KeyPress::backspaceKey, 0);
+  EXPECT_TRUE(session.song().tracks[0].curves.volume.empty());
   session.on_change = [] {};
 }
 
@@ -242,7 +253,8 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
   EXPECT_EQ(Items("Notes"),
             "Piano roll (on), Choose all notes, Quantize notes, Delete notes (off)");
   EXPECT_EQ(Items("Edit"),
-            "Undo a clip, Redo (off), Duplicate clip (off), Unlink clip, Delete clip (off)");
+            "Undo a clip, Redo (off), Duplicate clip (off), Unlink clip, Delete clip (off), "
+            "Delete point (off)");
   Press(juce::KeyPress::backspaceKey, 0);  // Not the clip.
   EXPECT_EQ(session.undoes(), "a clip");
   Press('u');
@@ -269,16 +281,19 @@ TEST_F(CommandsTest, UndoSaysWhatItTakesBack) {
   const auto items = [&] { return Items("Edit"); };
   const auto name = [&] { return session.song().tracks[0].name; };
   EXPECT_EQ(items(),
-            "Undo (off), Redo (off), Duplicate clip (off), Unlink clip (off), Delete clip (off)");
+            "Undo (off), Redo (off), Duplicate clip (off), Unlink clip (off), Delete clip (off), "
+            "Delete point (off)");
   session.Edit("renaming", [](auto& song) { song.tracks[0].name = "Lead"; });
   EXPECT_EQ(
       items(),
-      "Undo renaming, Redo (off), Duplicate clip (off), Unlink clip (off), Delete clip (off)");
+      "Undo renaming, Redo (off), Duplicate clip (off), Unlink clip (off), Delete clip (off), "
+      "Delete point (off)");
   Press('z');
   EXPECT_EQ(name(), "Track 1");
   EXPECT_EQ(
       items(),
-      "Undo (off), Redo renaming, Duplicate clip (off), Unlink clip (off), Delete clip (off)");
+      "Undo (off), Redo renaming, Duplicate clip (off), Unlink clip (off), Delete clip (off), "
+      "Delete point (off)");
   Press('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
   EXPECT_EQ(name(), "Lead");
 }

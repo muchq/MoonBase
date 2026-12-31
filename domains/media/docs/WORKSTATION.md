@@ -155,6 +155,8 @@ mix as it is before its own effects and volume, which act on all of it at once.
 - **It is in time with the sound.** An effect behind a late one is turned as the sound of that place
   comes to it, and a volume the same.
 - **Only a plug-in whose own parameters move** is asked for its sound in shorter parts.
+- **Drawn under its track**, one curve at a time, with points on the beat. Curves are part of the
+  song, and which ones show is not. Another instrument starts without the curves of the last.
 
 ## The engine
 

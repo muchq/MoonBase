@@ -94,6 +94,18 @@ TEST_F(DeskTest, ShowsTheInstrumentAndHowItIsDoing) {
   EXPECT_TRUE(Until([&] { return desk.status() == "Playing through Speakers"; })) << desk.status();
 }
 
+TEST_F(DeskTest, AFaderMovesAlongItsCurveAsTheSongPlays) {
+  Install();
+  session.Edit("a curve", [](auto& song) {
+    song.tracks[0].curves.pan = {{0, 0.0f}, {960, 0.5f}, {960'000, 1.0f}};
+  });
+  const auto* const head = desk.arrangement().heads().getChildComponent(0);
+  auto& pan = dynamic_cast<juce::Slider&>(*head->findChildWithID("pan"));
+  EXPECT_EQ(pan.getValue(), 0.0);
+  transport.Play();
+  EXPECT_TRUE(Until([&] { return pan.getValue() >= 0.5; }));
+}
+
 TEST_F(DeskTest, GivesTheRoomOfABiggerWindowToTheSong) {
   auto& song = desk.arrangement();
   const auto before = song.getBounds();

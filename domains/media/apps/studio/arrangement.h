@@ -6,8 +6,10 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "domains/media/apps/studio/heads.h"
+#include "domains/media/apps/studio/lane.h"
 #include "domains/media/apps/studio/roll.h"
 #include "domains/media/apps/studio/ruler.h"
 #include "domains/media/apps/studio/session.h"
@@ -16,7 +18,7 @@
 
 namespace studio {
 
-// The tracks one below another, with their clips along the song.
+// The tracks one below another, with their clips and their curves along the song.
 class Arrangement final : public juce::Component {
  public:
   static constexpr int kRuler = Ruler::kHeight;
@@ -46,6 +48,10 @@ class Arrangement final : public juce::Component {
   void UnlinkClip();
   bool linked() const;  // Whether it is in other places.
 
+  // Whether one of a curve is chosen, which no clip is at the same time.
+  bool point() const;
+  void DeletePoint();
+
   // The time that the player selected, on every track. It isn't part of the song.
   const std::optional<engine::Loop>& selection() const { return selection_; }
 
@@ -72,6 +78,9 @@ class Arrangement final : public juce::Component {
   void Stray() { strayed_ = !InSight(transport_.position()); }
   void Look(double left, int down);  // From here, as far as there is anything to see.
   bool InSight(double tick) const { return XOf(tick) >= kHeads && XOf(tick) < getWidth(); }
+  // Of each track that has one open, where it is.
+  void PlaceLanes();
+  void Choose(const std::optional<Chosen>& clip);  // And no point.
   // The track at this height, counted from the top. Below them all, there may be no such one.
   size_t RowAt(int y) const;
   std::optional<Chosen> ClipAt(juce::Point<int> at) const;
@@ -95,7 +104,10 @@ class Arrangement final : public juce::Component {
   // Whether a drag would select, and whether one does.
   bool selects_ = false, selecting_ = false;
   int song_ = 0;  // The one that was last shown, by Session::songs.
+  Rows rows_;
   std::unique_ptr<Canvas> canvas_;
+  juce::Component strip_;  // Where the lanes are, below the ruler.
+  std::vector<std::unique_ptr<Lane>> lanes_;
   Heads heads_;
   Line line_;
   Roll roll_;

@@ -236,11 +236,40 @@ cc_test(
 )
 
 cc_library(
+    name = "lane",
+    srcs = ["lane.cc"],
+    hdrs = ["lane.h"],
+    linkstatic = True,
+    deps = [
+        ":ruler",
+        ":session",
+        "//domains/media/libs/audio/ui",
+        "//domains/media/libs/engine:curve",
+        "//domains/media/libs/engine:mix",
+        "//domains/media/libs/project",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "lane_test",
+    size = "small",
+    srcs = ["lane_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":lane",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "heads",
     srcs = ["heads.cc"],
     hdrs = ["heads.h"],
     linkstatic = True,
     deps = [
+        ":lane",
         ":meter",
         ":session",
         "//domains/media/libs/audio/ui",
@@ -320,6 +349,7 @@ cc_library(
     linkstatic = True,
     deps = [
         ":heads",
+        ":lane",
         ":roll",
         ":ruler",
         ":session",
