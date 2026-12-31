@@ -85,8 +85,8 @@ They add up to the sample, but for the end. A song's file and its tracks' are se
 each ends once what it writes has fallen silent. So one can go on after the other, close to silence.
 What still rings after 30 seconds is faded in each file by itself, so there they are a rounding apart.
 
-A file is for each thing that goes straight into the mix, a track or a bus. Those files add up to the mix as it is before its own effects and
-volume, which act on all of it at once.
+A file is for each thing that goes straight into the mix, a track or a bus. Those files add up to the
+mix as it is before its own effects and volume, which act on all of it at once.
 
 - The tap is after the track's own effects, volume, pan and automation, and after delay
   compensation, so that the files line up.
@@ -97,6 +97,9 @@ volume, which act on all of it at once.
   is there twice.
 - A track that is muted gets no file. An export plays a muted one that a sidechain listens to, as when
   a kick that nobody hears ducks the bass.
+- An export over an earlier one takes away the file that a track had outside the folders if it goes to
+  a bus now. It leaves the other files that it doesn't write, as they may not be its own. So after a
+  bus is deleted, or a track leaves one, only a new folder adds up.
 
 ## Mixing
 
@@ -105,8 +108,9 @@ volume, which act on all of it at once.
 - **Mute is part of the song, and solo is not.** Mute is saved, can be undone and is in an export. Solo
   is for listening, and goes when another song opens. While anything is soloed, only the sound that
   goes through it on its way to the mix is heard. So a soloed track is heard with its buses, a soloed
-  group with all of its tracks, and a soloed return with only what is sent there. The window says so
-  when either silences the chosen track.
+  group with all of its tracks, and a soloed return with only what is sent there. With two soloed, one
+  before a bus and one after it, all that goes to that bus is heard, as each way has one level. The
+  window says so when either silences the chosen track.
 - **A track that is muted plays on unheard**, so it comes back in the middle of its notes. An export
   doesn't play it unless something listens to it, so a plug-in that crashes can be muted to get the
   rest.
@@ -118,10 +122,10 @@ volume, which act on all of it at once.
 - **A track's effects come before its volume, pan and mute**, and the mix's after all of the tracks. The
   metronome goes past them all, so a limiter doesn't duck for it.
 - **What is late holds up the rest.** Wherever sound meets, in a bus, the mix or a sidechain, it waits
-  for the latest, up to a second, so it stays lined up. One that is bypassed is as late as before, so bypassing it moves nothing. An
-  export leaves out the silence that this puts at its start, by how late they are as it begins. A key
-  played by hand waits as long, and is recorded where it was heard. The playhead doesn't wait, so it
-  is ahead by as much.
+  for the latest, up to a second, so it stays lined up. One that is bypassed is as late as before, so
+  bypassing it moves nothing. An export leaves out the silence that this puts at its start, by how
+  late they are as it begins. A key played by hand waits as long, and is recorded where it was heard.
+  The playhead doesn't wait, so it is ahead by as much.
 - **Adding, removing, moving and bypassing one fades** and is a step to undo. One that comes back has the
   sound that it had.
 
@@ -133,7 +137,8 @@ volume, which act on all of it at once.
 - **A send comes after the volume, pan and mute**, so an echo fades with its track.
 - **A sidechain hears a track or a bus after its effects and before its volume, pan and mute**, so
   muting a kick doesn't stop it from ducking the bass. Solo doesn't either. A plug-in with nothing
-  chosen has no sidechain, and hears itself if it wants one.
+  chosen has no sidechain, and hears itself if it wants one. Turning it on or off means getting the
+  plug-in ready again. What it is on is silent meanwhile, as what it holds down could be loud.
 - **Nothing can hear itself.** The menus leave out what would, and a song that has it is refused.
 - **Deleting a bus** sends its tracks to the mix.
 
@@ -175,6 +180,7 @@ selection or each track. The first version that can make a song.
   can't take it. In [`apps/studio`](../apps/studio).
 - **2d. Export and a piano roll.** The song, its loop, a selection or each track to WAV files,
   and drawing and quantizing notes.
+- **2e. A loop that can be moved**, by its middle or its ends, on the ruler. ([#2152](https://github.com/muchq/MoonBase/issues/2152))
 
 **3. Mix.** Effects, sends, returns, groups, meters, automation and delay compensation. Audio Units on
 macOS, if anyone needs one by then. JUCE's ID for one is weaker than for a VST3, so the project saves
@@ -186,12 +192,15 @@ its three codes as well.
   sidechains.
 - **3d. Automation.** Of the mixer and of any parameter that a plug-in offers.
 
-**Then stop and make a song with it.** What got in the way decides whether 4 and 5 are next, or
+**Then stop and make a song with it.** What got in the way decides whether 4 to 6 are next, or
 something not listed here.
 
 **4. Audio.** Recording, audio clips and bounce in place.
 
 **5. Clip view.**
+
+**6. A score view**, for those who write for an orchestra. The notes of the roll on staves, to read
+first and then to edit. ([#2153](https://github.com/muchq/MoonBase/issues/2153))
 
 ## Performance
 
