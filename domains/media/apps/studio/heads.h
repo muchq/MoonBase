@@ -3,6 +3,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -26,6 +27,9 @@ class Heads final : public juce::Component {
   // Which must outlive this.
   explicit Heads(Session& session);
   ~Heads() override;
+
+  // Before a click on one chooses it, or adds one.
+  std::function<void()> on_choose = [] {};
 
   // After a change in it.
   void Refresh();

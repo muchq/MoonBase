@@ -137,6 +137,10 @@ Arrangement::Arrangement(Session& session, Transport& transport)
   addAndMakeVisible(*canvas_);
   canvas_->setComponentID("canvas");
   addAndMakeVisible(heads_);
+  heads_.on_choose = [this] {
+    chosen_ = {};
+    canvas_->repaint();
+  };
   addChildComponent(line_);
   addChildComponent(roll_);
   Refresh();

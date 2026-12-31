@@ -128,19 +128,19 @@ TEST_F(ExporterTest, WritesEachTrackInAFolderThatItMakes) {
   EXPECT_EQ(inside.getNumberOfChildFiles(juce::File::findFilesAndDirectories), 2);
 }
 
-TEST_F(ExporterTest, LeavesWhatWasThereOfATrackThatAddsNothing) {
+TEST_F(ExporterTest, TakesAwayWhatWasThereOfATrackThatAddsNothing) {
   const auto file = [&](int i) { return folder.getChildFile(juce::String(i) + ".wav"); };
-  for (const int i : {1, 2, 3}) ASSERT_TRUE(file(i).replaceWithText("The last one"));
+  for (const int i : {1, 2, 3, 5, 6}) ASSERT_TRUE(file(i).replaceWithText("The last one"));
   auto quiet = Track();
   quiet.notes.clear();
   Start({.tracks = {quiet, Track(), quiet},
          .outputs = {{file(1), 1}, {file(2), 2}, {file(3), 3}, {file(4), 1}},
+         .gone = {file(5), file(7)},
          .to = kBeat});
   EXPECT_EQ(Ends(), "");
   EXPECT_NEAR(LevelAt(file(2), 12000), 0.5f, 1e-4f);
-  EXPECT_EQ(file(1).loadFileAsString(), "The last one");
-  EXPECT_EQ(file(3).loadFileAsString(), "The last one");
-  EXPECT_EQ(Files(), 3);
+  EXPECT_EQ(file(6).loadFileAsString(), "The last one");  // Which isn't one of them.
+  EXPECT_EQ(Files(), 2);
 }
 
 class ExporterFaultTest : public ExporterTest,
@@ -228,10 +228,13 @@ TEST_F(ExporterTest, ReplacesAllOfThemOrNone) {
   ASSERT_TRUE(file(3).getChildFile("In the way").create().wasOk());
   Job job{.to = kBeat};
   for (int i = 1; i <= 4; ++i) job.outputs.push_back({file(i)});
+  ASSERT_TRUE(file(5).replaceWithText("The last one"));
+  job.gone = {file(5)};
   Start(job);
   EXPECT_TRUE(Ends().contains(file(3).getFullPathName())) << Ends();
   EXPECT_EQ(file(1).loadFileAsString(), "The last one");
-  EXPECT_EQ(Files(), 2);
+  EXPECT_EQ(file(5).loadFileAsString(), "The last one");
+  EXPECT_EQ(Files(), 3);
   ASSERT_TRUE(file(3).deleteRecursively());
   Start(job);
   EXPECT_EQ(Ends(), "");

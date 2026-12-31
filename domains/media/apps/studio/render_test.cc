@@ -361,6 +361,10 @@ TEST_F(RenderTest, SaysWhatIsWrongWithWhatItIsGiven) {
     EXPECT_EQ(run.code, 1);
     EXPECT_EQ(run.said, "There is nothing to render.");
   }
+  auto muted = Song();
+  for (auto& track : muted.tracks) track.mix.mute = true;
+  Save(muted);
+  EXPECT_EQ(Renders().said, "There is nothing to render, as every track is muted.");
 
   Save(Song());
   const auto folder = home.getChildFile("empty");

@@ -81,7 +81,7 @@ void Desk::Tick() {
   if (juce::Component::getCurrentlyModalComponent() != nullptr) keys_.LetGo();
   bar_.Tick();
   arrangement_.Tick();
-  if (meter_.Take(session_.engine().TakePeak())) repaint(level_);
+  if (meter_.Take(session_.engine().TakePeak())) repaint(gauge_);
 }
 
 void Desk::handleNoteOn(juce::MidiKeyboardState*, int channel, int note, float velocity) {
@@ -98,10 +98,10 @@ void Desk::paint(juce::Graphics& g) {
   g.setFont(look::Type());
   audio::DrawText(g, theme, status_, theme.ink, words_, juce::Justification::centredLeft);
   g.setColour(theme.track);
-  g.fillRoundedRectangle(level_.toFloat(), 3.0f);
+  g.fillRoundedRectangle(gauge_.toFloat(), 3.0f);
   g.setColour(level() >= 1.0f ? theme.caps[0] : theme.blue);
   g.fillRoundedRectangle(
-      level_.toFloat().withWidth(static_cast<float>(level_.getWidth()) * level()), 3.0f);
+      gauge_.toFloat().withWidth(static_cast<float>(gauge_.getWidth()) * level()), 3.0f);
 }
 
 void Desk::resized() {
@@ -115,7 +115,7 @@ void Desk::resized() {
   arrangement_.setBounds(song);
   card_ = area.reduced(2 * kGrid).withTrimmedBottom(-kGrid);
   auto inside = card_.reduced(2 * kGrid, kGrid);
-  level_ = inside.removeFromBottom(kGrid);
+  gauge_ = inside.removeFromBottom(kGrid);
   auto row = inside.withSizeKeepingCentre(inside.getWidth(), kKeyHeight);
   choose_.setBounds(row.removeFromLeft(24 * kGrid));
   row.removeFromLeft(kGrid);

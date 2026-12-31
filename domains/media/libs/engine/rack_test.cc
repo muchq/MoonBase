@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <thread>
@@ -310,10 +311,13 @@ TEST_F(RackTest, NothingAllocatesWhilePlayingEvenWhenItIsFull) {
   Tone one(0.25f), many(0.5f, 6);
   rack.Add(1, one);
   rack.Add(2, many);
+  rack.SetMix(2, {.volume = kHalf, .pan = 0.5});  // It is on its way there.
   for (int i = 0; i < 5000; ++i) Press(2);
-  std::array<std::array<float, kBlock>, 2> audio;
+  std::array<std::array<float, kBlock>, 4> audio;
   const std::array out{audio[0].data(), audio[1].data()};
-  EXPECT_EQ(audio::testing::AllocationsIn([&] { rack.Play(out.data(), 2, kBlock, 0.0); }), 0);
+  const std::array own{audio[2].data(), audio[3].data()};
+  const std::array taps{Rack::Tap{2, own.data()}};
+  EXPECT_EQ(audio::testing::AllocationsIn([&] { rack.Play(out.data(), 2, kBlock, 0.0, taps); }), 0);
 }
 
 // The rest is for the thread sanitizer.
@@ -400,6 +404,35 @@ TEST_F(RackTest, EachTracksMeterShowsWhatItAddsToTheMix) {
   EXPECT_FLOAT_EQ(board.PeakOf(2).exchange(0.0f), 0.25f);  // It is the loudest until it is taken.
   Hear();
   EXPECT_EQ(board.PeakOf(2), 0.0f);
+  rack.SetMix(1, {.pan = -0.5});  // The louder side, whichever it is.
+  for (int i = 0; i < 20; ++i) Hear();
+  board.PeakOf(1) = 0.0f;
+  Hear();
+  EXPECT_FLOAT_EQ(board.PeakOf(1), 0.25f);
+}
+
+TEST_F(RackTest, APluginThatGoesWrongCanBeMuted) {
+  Tone good(0.25f), bad(std::numeric_limits<float>::infinity());
+  rack.SetMix(2, {.mute = true});
+  rack.Add(1, good);
+  rack.Add(2, bad);
+  Press(1);
+  Press(2);
+  EXPECT_EQ(Hear(), (Sides{0.25f, 0.25f}));
+}
+
+TEST_F(RackTest, PanLosesNothingOnOneOutput) {
+  for (const double pan : {-1.0, 0.0, 1.0}) {
+    Tone tone(0.25f);
+    rack.SetMix(1, {.pan = pan});
+    rack.Add(1, tone);
+    Press(1);
+    std::array<float, kBlock> only;
+    const std::array out{only.data()};
+    for (int i = 0; i < 20; ++i) rack.Play(out.data(), 1, kBlock, 0.0);
+    EXPECT_EQ(only.back(), 0.25f) << pan;
+    rack.Remove(1);
+  }
 }
 
 TEST_F(RackTest, NothingClicksAsTheMixChanges) {
@@ -433,7 +466,8 @@ TEST_F(RackTest, NothingClicksAsTheMixChanges) {
 // A jump in the sound is heard as a click.
 TEST_F(RackTest, NothingClicksAsTracksComeAndGoAndTheSongStartsAndStops) {
   Tone held(0.25f), other(0.5f);
-  rack.Prepare(48000, 48000);  // Or Remove gives up on a machine that is slow.
+  rack.Prepare(48000, 48000);    // Or Remove gives up on a machine that is slow.
+  rack.SetMix(1, {.pan = 1.0});  // As the left is at rest by then, only the right can click.
   rack.Add(1, held);
   Press(1);
   Hear();
@@ -446,7 +480,7 @@ TEST_F(RackTest, NothingClicksAsTracksComeAndGoAndTheSongStartsAndStops) {
     while (!done) {
       rack.Play(out.data(), 2, kBlock, 0.0);
       if (sound.size() + kBlock <= sound.capacity())
-        sound.insert(sound.end(), left.begin(), left.end());
+        sound.insert(sound.end(), right.begin(), right.end());
       std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
   });

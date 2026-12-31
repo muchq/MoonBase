@@ -67,7 +67,7 @@ class ArrangementTest : public ::testing::Test {
   }
   void ClickHead(int row) {
     auto& heads = *view.findChildWithID("heads");
-    const juce::Point at{10, row * Heads::kRow + 5};
+    const auto at = heads.getLocalPoint(&view, juce::Point(10, At(static_cast<size_t>(row), 0).y));
     heads.mouseDown(Event(at, at));
   }
   void DoubleClick(juce::Point<int> at) {
@@ -109,6 +109,25 @@ TEST_F(ArrangementTest, AClickChoosesATrackAndItsClip) {
   Click(At(0, 3 * kBar));
   EXPECT_FALSE(view.chosen());
   EXPECT_EQ(session.undoes(), "two tracks");  // Neither is an edit.
+}
+
+TEST_F(ArrangementTest, EachHeadIsBesideItsClips) {
+  auto& heads = *view.findChildWithID("heads");
+  for (const int row : {0, 1}) {
+    const auto* const head = heads.findChildWithID("track " + juce::String(row + 1));
+    EXPECT_EQ(view.getLocalPoint(head, juce::Point<int>()),
+              juce::Point(0, Arrangement::kRuler + row * Arrangement::kRow));
+  }
+}
+
+// Or Delete would take a clip of a track that the player has left.
+TEST_F(ArrangementTest, ChoosingATrackByItsHeadOrAddingOneChoosesNoClip) {
+  for (const int row : {0, 1, 2}) {
+    Click(At(0, 1.5 * kBar));
+    EXPECT_TRUE(view.chosen());
+    ClickHead(row);
+    EXPECT_FALSE(view.chosen()) << row;
+  }
 }
 
 TEST_F(ArrangementTest, UnderTheTracksIsAnother) {

@@ -397,6 +397,7 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
   };
   clear(out);
   for (const auto& tap : taps) clear(tap.out);
+  const float most = static_cast<float>(samples / (kFade * rate_));
   for (const auto& [unit, cues, edit, gains] : plan.parts) {
     juce::AudioBuffer<float> audio(unit->audio.getArrayOfWritePointers(),
                                    unit->audio.getNumChannels(), samples);
@@ -415,14 +416,17 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
       unit->plugin.processBlock(audio, unit->now);
     }
     const bool leaves = unit->leaves;
-    const float most = static_cast<float>(samples / (kFade * rate_));
     const int sides = std::min(2, unit->plugin.getTotalNumOutputChannels());
     float peak = 0.0f;
     for (int c = 0; c < 2; ++c) {
       float& gain = unit->gains[static_cast<size_t>(c)];
-      const float last = gain, wanted = leaves ? 0.0f : gains[static_cast<size_t>(c)];
+      // One output has the louder, so that pan loses nothing there.
+      const float full =
+          channels == 1 ? std::max(gains[0], gains[1]) : gains[static_cast<size_t>(c)];
+      const float last = gain, wanted = leaves ? 0.0f : full;
       gain = std::clamp(wanted, last - most, last + most);
       if (sides == 0 || c >= channels) continue;
+      if (last == 0.0f && gain == 0.0f) continue;  // As nothing times infinity isn't nothing.
       const int side = std::min(c, sides - 1);
       peak = std::max(peak, std::max(last, gain) * audio.getMagnitude(side, 0, samples));
       const float* const from = audio.getReadPointer(side);
@@ -439,7 +443,7 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
         if (tap.number == unit->number) add(tap.out);
     }
     Raise(board_.PeakOf(unit->number), peak);
-    unit->gone = leaves && unit->gains == std::array<float, 2>();
+    if (leaves && unit->gains == std::array<float, 2>()) unit->gone = true;
   }
   cut_ = false;
   if (runs) jumped_ = false;

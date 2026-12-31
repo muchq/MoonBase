@@ -1060,6 +1060,7 @@ TEST_F(SessionTest, ATrackIsAsLoudAsTheSongSays) {
   EXPECT_TRUE(Hears(0.0025f));
   EXPECT_EQ(session->song().tracks[0].mix.volume, -20.0);
   volume(-40.0);
+  session->StopTrying();
   EXPECT_TRUE(Hears(0.0025f));
   session->Undo();
   EXPECT_TRUE(Hears(0.025f));
@@ -1070,6 +1071,45 @@ TEST_F(SessionTest, ATrackIsAsLoudAsTheSongSays) {
   ASSERT_TRUE(Playing());
   Hold();
   EXPECT_TRUE(Hears(0.498816f));
+}
+
+// As each note does that is recorded meanwhile.
+TEST_F(SessionTest, ADragIsHeardWhateverElseChanges) {
+  Begin();
+  AddATrack();
+  session->Select(1);
+  Hold();
+  EXPECT_TRUE(Hears(0.25f));
+  session->TryMix(1, {.volume = -20.0});
+  EXPECT_TRUE(Hears(0.025f));
+  session->Edit("slower", [](auto& song) { song.tempo = {{0, 100}}; });
+  session->Solo(1, true);
+  EXPECT_FALSE(Until([&] { return session->engine().TakePeak() > 0.03f; }, 1));
+  session->StopTrying();
+  EXPECT_TRUE(Hears(0.25f));
+}
+
+TEST_F(SessionTest, AMutedTrackIsSilentAndComesBackInTheMiddleOfItsNote) {
+  Begin();
+  Hold();
+  EXPECT_TRUE(Hears(0.25f));
+  session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
+  EXPECT_TRUE(FallsSilent());
+  session->Undo();
+  EXPECT_TRUE(Hears(0.25f));
+}
+
+TEST_F(SessionTest, SaysWhyTheChosenTrackCannotBeHeard) {
+  Begin();
+  AddATrack();
+  session->Edit("naming", [](auto& song) { song.tracks[0].name = "Bass"; });
+  EXPECT_EQ(session->Status(), "");
+  session->Solo(1, true);
+  EXPECT_EQ(session->Status(), "Track 2 can't be heard, as another track is soloed");
+  session->Select(1);
+  EXPECT_EQ(session->Status(), "");
+  session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
+  EXPECT_EQ(session->Status(), "Bass is muted");
 }
 
 TEST_F(SessionTest, OnlyWhatIsSoloedIsHeardAndThatIsNoPartOfTheSong) {
@@ -1087,10 +1127,11 @@ TEST_F(SessionTest, OnlyWhatIsSoloedIsHeardAndThatIsNoPartOfTheSong) {
   EXPECT_TRUE(Hears(0.25f));
   session->TryMix(1, {.volume = -20.0});
   EXPECT_TRUE(Hears(0.025f));
-  session->TryMix(1, {});
+  session->StopTrying();
   session->Solo(1, false);
   session->TryMix(1, {.volume = -20.0});  // Which it isn't heard by.
   EXPECT_TRUE(FallsSilent());
+  session->StopTrying();
   EXPECT_EQ(session->song(), before);
   EXPECT_EQ(session->undoes(), "adding a track");
   session->Select(2);
@@ -1102,7 +1143,7 @@ TEST_F(SessionTest, OnlyWhatIsSoloedIsHeardAndThatIsNoPartOfTheSong) {
   session->Edit("muting", [](auto& song) { song.tracks[1].mix.mute = true; });
   EXPECT_FALSE(session->heard(2));
   session->New();
-  EXPECT_TRUE(session->heard(1));
+  EXPECT_FALSE(session->soloed(2));  // Which is another track now.
 }
 
 // A sampler's settings can be tens of megabytes.

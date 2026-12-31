@@ -229,6 +229,15 @@ TEST_F(ExportTest, SaysSoWhenNoInstrumentPlaysAnEmptySelection) {
   dialogs.waiting(0);
 }
 
+TEST_F(ExportTest, SaysSoWhenEveryTrackIsMuted) {
+  Write(0);
+  session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
+  files->Export(Part::kSong, {});
+  ASSERT_TRUE(Until([&] { return !dialogs.asked.isEmpty(); }));
+  EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as every track is muted.");
+  dialogs.waiting(0);
+}
+
 TEST_F(ExportTest, WritesEachTrackThatMakesASound) {
   Write(0);
   session->AddTrack();
@@ -414,7 +423,7 @@ TEST_F(ExportTest, SaysWhenItIsTooLoud) {
   ASSERT_EQ(dialogs.asked.size(), 1);
   EXPECT_EQ(dialogs.asked[0],
             "It is exported, but it is 3.5 dB too loud, so most players will distort it. Turn the "
-            "instruments down and export it again.");
+            "tracks down and export it again.");
   EXPECT_NEAR(At(Read(wav), 0), 1.5f, 1e-4f);
 }
 

@@ -218,6 +218,18 @@ cc_library(
     deps = ["@rules_juce//juce:processors"],
 )
 
+cc_test(
+    name = "meter_test",
+    size = "small",
+    srcs = ["meter_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":meter",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "heads",
     srcs = ["heads.cc"],

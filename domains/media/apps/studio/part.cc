@@ -1,5 +1,6 @@
 #include "domains/media/apps/studio/part.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "domains/media/libs/engine/sequencer.h"
@@ -36,7 +37,15 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
   int number = 0;
   for (const auto& track : song.tracks) {
     ++number;
-    if (track.mix.mute) continue;
+    const auto own = [&] {
+      const auto name =
+          juce::String(number).paddedLeft('0', digits) + " " + track.instrument->name + ".wav";
+      return where.getChildFile(juce::File::createLegalFileName(name));
+    };
+    if (track.mix.mute) {
+      if (part == Part::kEachTrack && track.instrument) job.gone.push_back(own());
+      continue;
+    }
     auto notes = project::NotesOf(track);
     const bool has_any = engine::AnySound(notes, tempo, rate, range);
     const auto found = track.instrument ? look(track) : Found();
@@ -45,15 +54,16 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
       continue;
     }
     job.tracks.push_back({*found.plugin, *track.instrument->settings, std::move(notes), track.mix});
-    if (part == Part::kEachTrack) {
-      const auto name =
-          juce::String(number).paddedLeft('0', digits) + " " + track.instrument->name + ".wav";
-      job.outputs.push_back({where.getChildFile(juce::File::createLegalFileName(name)),
-                             static_cast<int>(job.tracks.size())});
-    }
+    if (part == Part::kEachTrack)
+      job.outputs.push_back({own(), static_cast<int>(job.tracks.size())});
   }
   if (part != Part::kEachTrack && !job.tracks.empty()) job.outputs.push_back({where});
   return order;
+}
+
+bool AllMuted(const project::Project& song) {
+  return !song.tracks.empty() &&
+         std::ranges::all_of(song.tracks, [](const auto& track) { return track.mix.mute; });
 }
 
 juce::String TooLoud(float peak) {

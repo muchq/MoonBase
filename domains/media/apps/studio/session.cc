@@ -66,6 +66,7 @@ void Session::Replace(project::Project song, std::optional<juce::File> folder, b
   redo_.clear();
   gone_.clear();
   soloed_.clear();
+  tried_ = {};
   last_id_ = 0;
   const auto last = place();
   const bool drop = changed_ && ours_;
@@ -252,9 +253,18 @@ void Session::DeleteTrack() {
 }
 
 void Session::TryMix(int track, const engine::Mix& mix) {
-  auto heard_as = mix;
-  heard_as.mute |= Silenced(track);
-  engine_.SetMix(track, heard_as);
+  tried_ = {track, mix};
+  TellMix(track, mix);
+}
+
+void Session::StopTrying() {
+  tried_ = {};
+  TellMixes();
+}
+
+void Session::TellMix(int track, engine::Mix mix) {
+  mix.mute |= Silenced(track);
+  engine_.SetMix(track, mix);
 }
 
 void Session::Solo(int track, bool on) {
@@ -276,7 +286,8 @@ bool Session::heard(int id) const {
 }
 
 void Session::TellMixes() {
-  for (const auto& track : song_.tracks) TryMix(track.id, track.mix);
+  for (const auto& track : song_.tracks)
+    TellMix(track.id, tried_ && tried_->first == track.id ? tried_->second : track.mix);
 }
 
 void Session::SetMetronome(bool on) {
@@ -500,8 +511,11 @@ juce::String Session::Status() const {
       loaded == engine_.tracks().end() || loaded->second.state == State::kLoading)
     return (looked_ ? "Loading " : "Looking for ") + plugin->name;
   if (refusal_.isNotEmpty()) return refusal_;
-  return trouble_.isEmpty() ? juce::String()
-                            : "This song can't be kept safe until it is saved: " + trouble_;
+  if (trouble_.isNotEmpty()) return "This song can't be kept safe until it is saved: " + trouble_;
+  if (heard(track_)) return {};
+  const auto& track = *project::Find(song_, track_);
+  return track.name +
+         (track.mix.mute ? " is muted" : " can't be heard, as another track is soloed");
 }
 
 juce::String Session::Trouble(int id) const {

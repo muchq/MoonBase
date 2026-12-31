@@ -70,8 +70,9 @@ loud can still be turned down.
 
 **A track's file has what the track adds to the mix.** The whole song plays in one mix, whichever
 files are asked for, and each file taps it. So a track sounds as it does in the song, even if another
-one changes it, and the files add up to the mix. One that adds nothing gets no file, and one whose
-instrument plays without notes gets one.
+one changes it, and the files add up to the mix. One whose instrument plays without notes gets a file.
+One that adds nothing gets none, and loses the one that it had if an earlier export to the same folder
+is replaced.
 
 They add up to the sample, but for the end. A song's file and its tracks' are separate exports, and
 each ends once what it writes has fallen silent. So one can go on after the other, close to silence.
@@ -95,7 +96,8 @@ volume, which act on all of it at once.
 - **Pan is a balance.** To a side, the other side gets quieter. So a stereo synth stays stereo, a track
   in the middle has the samples that its plug-in made, and panning never makes anything louder.
 - **Mute is part of the song, and solo is not.** Mute is saved, can be undone and is in an export. Solo
-  is for listening, and goes when another song opens.
+  is for listening, and goes when another song opens. The window says so when either silences the
+  chosen track.
 - **A track that is muted plays on unheard**, so it comes back in the middle of its notes. An export
   leaves it out, so a plug-in that crashes can be muted to get the rest.
 - **A drag is heard as it moves, and is one step to undo.** Any change takes up to 20 ms, so that nothing

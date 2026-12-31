@@ -4,6 +4,7 @@
 #include <cmath>
 #include <functional>
 #include <initializer_list>
+#include <optional>
 #include <utility>
 
 #include "domains/media/apps/studio/meter.h"
@@ -68,7 +69,8 @@ class Fader final : public juce::Slider {
     textFromValueFunction = text;
   }
 
-  bool dragged() const { return dragged_; }
+  bool dragged() const { return from_.has_value(); }
+  std::function<void()> on_moved = [] {};  // After a drag, unless it ends where it began.
   // Up to here, on its own scale.
   void Light(double to) {
     const int light = XOf(to);
@@ -77,8 +79,10 @@ class Fader final : public juce::Slider {
 
  private:
   int XOf(double value) const { return juce::roundToInt(getPositionOfValue(value)); }
-  void startedDragging() override { dragged_ = true; }
-  void stoppedDragging() override { dragged_ = false; }
+  void startedDragging() override { from_ = getValue(); }
+  void stoppedDragging() override {
+    if (*std::exchange(from_, {}) != getValue()) on_moved();
+  }
   void paint(juce::Graphics& g) override {
     const auto& theme = look::ThemeOf(*this);
     const auto area = getLocalBounds().reduced(0, 5);
@@ -93,7 +97,7 @@ class Fader final : public juce::Slider {
                            2.0f);
   }
 
-  bool dragged_ = false;
+  std::optional<double> from_;  // Where a drag began.
   int light_ = 0;
 };
 
@@ -117,6 +121,7 @@ class Heads::Head final : public juce::Component {
         pan_("pan", "Pan", {-1.0, 1.0}, 0.01, PanText, all) {
     setComponentID("track " + juce::String(track));
     setInterceptsMouseClicks(false, true);
+    setFocusContainerType(FocusContainerType::focusContainer);
     volume_.setSkewFactorFromMidPoint(-12.0);
     for (juce::Component* const each :
          std::initializer_list<juce::Component*>{&mute_, &solo_, &volume_, &pan_})
@@ -136,6 +141,7 @@ class Heads::Head final : public juce::Component {
                       session_.heard(track_),
                       row};
     if (std::exchange(shown_, shown) != shown) repaint();
+    setTitle(track.name);
     mute_.setToggleState(track.mix.mute, juce::dontSendNotification);
     solo_.setToggleState(session_.soloed(track_), juce::dontSendNotification);
     if (!volume_.dragged()) volume_.setValue(track.mix.volume, juce::dontSendNotification);
@@ -156,20 +162,22 @@ class Heads::Head final : public juce::Component {
   };
 
   void Connect(Fader& fader, double Mix::*part, const juce::String& what) {
-    const auto keep = [this, &fader, part, what] {
+    fader.on_moved = [this, &fader, part, what] {
       session_.Edit("changing " + what, [id = track_, part, to = fader.getValue()](auto& song) {
         if (auto* const each = project::Find(song, id)) each->mix.*part = to;
       });
     };
-    fader.onValueChange = [this, &fader, part, keep] {
-      if (!fader.dragged()) return keep();
+    fader.onValueChange = [this, &fader, part] {
       auto mix = project::Find(session_.song(), track_)->mix;
       mix.*part = fader.getValue();
       session_.TryMix(track_, mix);
     };
-    fader.onDragEnd = keep;
+    fader.onDragEnd = [this] { session_.StopTrying(); };
   }
 
+  std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override {
+    return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::group);
+  }
   void paint(juce::Graphics& g) override {
     const auto& theme = look::ThemeOf(*this);
     auto area = getLocalBounds().withTrimmedBottom(1);
@@ -219,7 +227,7 @@ Heads::~Heads() = default;
 
 void Heads::Refresh() {
   auto last = std::exchange(heads_, {});
-  if (std::exchange(song_, session_.songs()) != song_) last.clear();
+  if (const int song = session_.songs(); std::exchange(song_, song) != song) last.clear();
   for (const auto& track : session_.song().tracks) {
     const auto there = std::ranges::find_if(
         last, [&](const auto& head) { return head != nullptr && head->track() == track.id; });
@@ -251,8 +259,10 @@ float Heads::level(int track) const {
 
 void Heads::mouseDown(const juce::MouseEvent& event) {
   const auto row = static_cast<size_t>((event.y + down_) / kRow);
+  if (row > heads_.size()) return;
+  on_choose();
   if (row < heads_.size()) return session_.Select(heads_[row]->track());
-  if (row == heads_.size()) session_.AddTrack();
+  session_.AddTrack();
 }
 
 void Heads::paint(juce::Graphics& g) {

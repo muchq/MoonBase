@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <stdexcept>
 
 #include "domains/media/libs/audio/testing/repaints.h"
@@ -35,11 +36,12 @@ class HeadsTest : public ::testing::Test {
   void Click(int track, const char* id) { Of<juce::Button>(track, id).onClick(); }
 
   static juce::MouseEvent Event(juce::Component& on, juce::Point<int> at, juce::Point<int> from,
-                                int clicks = 1) {
+                                int clicks = 1,
+                                int button = juce::ModifierKeys::leftButtonModifier) {
     const auto now = juce::Time::getCurrentTime();
     return {juce::Desktop::getInstance().getMainMouseSource(),
             at.toFloat(),
-            juce::ModifierKeys::leftButtonModifier,
+            juce::ModifierKeys(button),
             0.0f,
             0.0f,
             0.0f,
@@ -108,6 +110,44 @@ TEST_F(HeadsTest, ADragIsOneEditOnceItEnds) {
   }
 }
 
+// The last digits are lost in the file, and then the fader rounds what is left.
+TEST_F(HeadsTest, APressThatMovesNothingIsNoEdit) {
+  session.Edit("mixing", [](auto& song) {
+    song.tracks[1].mix = {std::nextafter(-3.9, 0.0), std::nextafter(0.3, 1.0)};
+  });
+  for (const char* const id : {"volume", "pan"}) {
+    auto& slider = Slider(7, id);
+    slider.mouseDown(Event(slider, {20, 5}, {20, 5}));
+    slider.mouseUp(Event(slider, {20, 5}, {20, 5}));
+    EXPECT_EQ(session.undoes(), "mixing") << id;
+  }
+}
+
+TEST_F(HeadsTest, TheWheelIsForTheTracks) {
+  auto& slider = Slider(7, "volume");
+  slider.mouseWheelMove(Event(slider, {20, 5}, {20, 5}, 0, 0), {0.0f, 1.0f, false, false, false});
+  EXPECT_EQ(slider.getValue(), 0.0);
+  EXPECT_EQ(session.undoes(), "two tracks");
+}
+
+TEST_F(HeadsTest, ANameIsNoControl) {
+  heads.setVisible(true);
+  EXPECT_EQ(heads.getComponentAt(20, 5), &heads);
+  auto& mute = Of<juce::Button>(7, "mute");
+  EXPECT_EQ(heads.getComponentAt(heads.getLocalPoint(&mute, mute.getLocalBounds().getCentre())),
+            &mute);
+}
+
+TEST_F(HeadsTest, AScreenReaderSaysWhichTrackTheyAreOf) {
+  auto& head = *heads.findChildWithID("track 7");
+  EXPECT_EQ(head.getTitle(), "Bass");
+  EXPECT_TRUE(head.isFocusContainer());
+  const auto handler = head.createAccessibilityHandler();
+  EXPECT_EQ(handler->getRole(), juce::AccessibilityRole::group);
+  session.Edit("naming", [](auto& song) { song.tracks[1].name = "Lead"; });
+  EXPECT_EQ(head.getTitle(), "Lead");
+}
+
 TEST_F(HeadsTest, ADoubleClickPutsItBack) {
   session.Edit("mixing", [](auto& song) { song.tracks[1].mix = {-20.0, 0.5, true}; });
   for (const char* const id : {"volume", "pan"}) {
@@ -153,7 +193,10 @@ TEST_F(HeadsTest, EachHeadGoesWithItsTrack) {
   EXPECT_EQ(heads.findChildWithID("track 1"), nullptr);
   EXPECT_EQ(heads.findChildWithID("track 7")->getY(), 0);
   EXPECT_EQ(&Slider(7, "volume"), &bass);
-  bass.setValue(-12.0, juce::sendNotificationSync);  // As by a screen reader.
+  {
+    const juce::Slider::ScopedDragNotification drag(bass);  // As a screen reader does.
+    bass.setValue(-12.0, juce::sendNotificationSync);
+  }
   EXPECT_EQ(Mix(0).volume, -12.0);
 }
 

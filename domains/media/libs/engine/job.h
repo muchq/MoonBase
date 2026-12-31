@@ -25,6 +25,8 @@ struct Job {
   };
   std::vector<Track> tracks = {};
   std::vector<Output> outputs = {};
+  // What tracks that aren't in it have from the last time. These go as the others come.
+  std::vector<juce::File> gone = {};
   Timeline timeline = {};  // Without its loop and its clicks.
   Tick from = 0, to = 0;
   bool rings = false;  // Goes on after the end until nothing sounds any more.

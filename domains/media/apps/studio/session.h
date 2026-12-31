@@ -94,8 +94,10 @@ class Session final : private juce::Timer {
   void AddTrack();
   void DeleteTrack();
 
-  // Heard at once, until the song next changes. An Edit makes it part of that.
+  // Heard at once in place of what the song says, whatever changes in that, until StopTrying. An
+  // Edit makes it part of the song.
   void TryMix(int track, const engine::Mix& mix);
+  void StopTrying();
   // While any track is soloed, only those that are can be heard. It isn't part of the song.
   void Solo(int track, bool on);
   bool soloed(int track) const { return soloed_.contains(track); }
@@ -166,6 +168,7 @@ class Session final : private juce::Timer {
   void Become(project::Project next);
   void CarrySettings(project::Project& next) const;
   void Tell(const project::Project& last);  // Tells the engine what has changed since.
+  void TellMix(int track, engine::Mix mix);
   void TellMixes();
   bool Silenced(int track) const;  // By others that are soloed.
   void Kept(const juce::Result& how);
@@ -192,7 +195,8 @@ class Session final : private juce::Timer {
   engine::Timeline timeline_;          // As the engine has it.
   int track_ = 1;
   std::set<int> soloed_;
-  std::map<std::pair<int, int>, int> held_;  // The track of each key, by channel and key.
+  std::optional<std::pair<int, engine::Mix>> tried_;  // For a track.
+  std::map<std::pair<int, int>, int> held_;           // The track of each key, by channel and key.
   int fetches_ = 0;
   std::set<int> asked_;   // The tracks that those are of.
   bool slow_ = false;     // As one of them is.

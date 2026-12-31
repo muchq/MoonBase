@@ -4,7 +4,6 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <algorithm>
-#include <utility>
 
 namespace studio {
 
@@ -12,11 +11,14 @@ namespace studio {
 class Meter {
  public:
   static constexpr float kQuietest = -60.0f;  // Decibels, at its foot.
+  static constexpr float kLoudest = 12.0f;    // It falls from there whatever a plug-in made.
 
   // The loudest sample since the last frame. Whether there is something else to show.
   bool Take(float peak) {
-    const float now = std::max(juce::Decibels::gainToDecibels(peak, kQuietest), decibels_ - kFall);
-    return std::exchange(decibels_, std::max(now, kQuietest)) != decibels_;
+    const float last = decibels_;
+    const float now = std::min(juce::Decibels::gainToDecibels(peak, kQuietest), kLoudest);
+    decibels_ = std::max(now, last - kFall);
+    return decibels_ != last;
   }
   float decibels() const { return decibels_; }
 

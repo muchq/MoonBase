@@ -64,7 +64,7 @@ class Desk final : public juce::Component,
   Bar bar_;
   Arrangement arrangement_;
   audio::Keys keys_;
-  juce::Rectangle<int> card_, song_, words_, level_;
+  juce::Rectangle<int> card_, song_, words_, gauge_;
 };
 
 // Where it plays, how quickly, and what plays it.

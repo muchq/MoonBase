@@ -16,8 +16,8 @@ class Process;
 class Watchdog;
 
 // Writes a song to files in a process of its own, with its own copies of the plug-ins, so the
-// engine plays on whatever happens there. A track that adds nothing to the mix gets no file. For
-// the message thread.
+// engine plays on whatever happens there. A track that adds nothing to the mix gets no file, and
+// what was there of it goes. For the message thread.
 class Exporter final : private juce::Timer {
  public:
   struct End {
@@ -45,6 +45,7 @@ class Exporter final : private juce::Timer {
 
   std::vector<juce::File> folders_;  // That it made, each before the one that it is in.
   std::vector<std::unique_ptr<juce::TemporaryFile>> files_;
+  std::vector<juce::File> gone_;
   juce::StringArray names_;  // Of the plug-ins, in order.
   std::function<void(const End&)> done_;
   const double from_, to_;

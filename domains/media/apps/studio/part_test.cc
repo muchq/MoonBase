@@ -96,7 +96,12 @@ TEST_F(PartTest, MixesEachTrackAsTheSongDoesAndLeavesOutThoseThatAreMuted) {
     EXPECT_EQ(job.tracks[1].mix, song.tracks[3].mix);
     EXPECT_TRUE(silent.empty());  // It wouldn't be heard anyway.
   }
-  const auto files = Place(Part::kEachTrack).job.outputs;
+  EXPECT_TRUE(Place(Part::kSong).job.gone.empty());
+  const auto [job, silent, loading] = Place(Part::kEachTrack);
+  // What they had when they weren't.
+  EXPECT_EQ(job.gone,
+            (std::vector{file.getChildFile("1 Muted.wav"), file.getChildFile("2 Gone.wav")}));
+  const auto& files = job.outputs;
   ASSERT_EQ(files.size(), 2u);
   EXPECT_EQ(files[1].file, file.getChildFile("4 Lead.wav"));
   EXPECT_EQ(files[1].track, 2);
