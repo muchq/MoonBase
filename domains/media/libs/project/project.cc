@@ -13,7 +13,7 @@ namespace project {
 namespace {
 
 // Goes up with any change to what is in the file, as an older app would lose what it can't read.
-constexpr int kVersion = 4;
+constexpr int kVersion = 5;
 
 constexpr char kBend[] = "bend", kPressure[] = "pressure";
 
@@ -72,7 +72,15 @@ juce::var ToJson(const Effect& effect) {
   auto json = std::make_unique<juce::DynamicObject>();
   json->setProperty("id", effect.id);
   json->setProperty("on", effect.on);
+  json->setProperty("hears", effect.hears);
   json->setProperty("plugin", ToJson(effect.plugin));
+  return json.release();
+}
+
+juce::var ToJson(const Send& send) {
+  auto json = std::make_unique<juce::DynamicObject>();
+  json->setProperty("to", send.to);
+  json->setProperty("level", send.level);
   return json.release();
 }
 
@@ -162,6 +170,9 @@ juce::var ToJson(const Track& track) {
   if (track.instrument) json->setProperty("instrument", ToJson(*track.instrument));
   json->setProperty("mix", ToJson(track.mix));
   json->setProperty("effects", ToJson(track.effects));
+  json->setProperty("bus", track.bus);
+  json->setProperty("out", track.out);
+  json->setProperty("sends", ToJson(track.sends));
   json->setProperty("clips", ToJson(track.clips));
   json->setProperty("places", ToJson(track.places));
   return json.release();
@@ -219,6 +230,10 @@ bool Read(const juce::var& json, bool& on) {
 bool Read(const juce::var& json, Effect& effect) {
   return Read(json["id"], effect.id) && Read(json["on"], effect.on) &&
          Read(json["plugin"], effect.plugin);
+}
+
+bool Read(const juce::var& json, Send& send) {
+  return Read(json["to"], send.to) && Read(json["level"], send.level);
 }
 
 bool Read(const juce::var& json, engine::Tempo& tempo) {
@@ -299,6 +314,12 @@ bool Read(const juce::var& json, Track& track) {
          (!json.hasProperty("instrument") || Read(json["instrument"], track.instrument.emplace()));
 }
 
+bool ReadHears(const juce::var& json, std::vector<Effect>& effects) {
+  for (size_t i = 0; i < effects.size(); ++i)
+    if (!Read(json[static_cast<int>(i)]["hears"], effects[i].hears)) return false;
+  return true;
+}
+
 bool Read(const juce::var& json, int version, Project& project) {
   if (!Read(json["tracks"], project.tracks)) return false;
   for (size_t i = 0; i < project.tracks.size(); ++i) {
@@ -309,11 +330,15 @@ bool Read(const juce::var& json, int version, Project& project) {
     else if (!Read(entry["id"], track.id) || !Read(entry["clips"], track.clips) ||
              !Read(entry["places"], track.places) ||
              (version > 2 && !Read(entry["mix"], track.mix)) ||
-             (version > 3 && !Read(entry["effects"], track.effects)))
+             (version > 3 && !Read(entry["effects"], track.effects)) ||
+             (version > 4 &&
+              (!Read(entry["bus"], track.bus) || !Read(entry["out"], track.out) ||
+               !Read(entry["sends"], track.sends) || !ReadHears(entry["effects"], track.effects))))
       return false;
   }
   if (version == 1) return true;
   if (version > 3 && !Read(json["effects"], project.effects)) return false;
+  if (version > 4 && !ReadHears(json["effects"], project.effects)) return false;
   bool named = true;
   ForEachPlugin(project, [&](int, const Plugin& plugin) {
     named &= plugin.settings.name().isEmpty() || IsName(plugin.settings.name());
@@ -353,12 +378,16 @@ bool Valid(const Clip& clip) {
          std::ranges::all_of(*clip.controls, valid);
 }
 
+bool ValidVolume(double decibels) {
+  return decibels >= engine::Mix::kQuietest && decibels <= engine::Mix::kLoudest;
+}
+
 bool Valid(const engine::Mix& mix) {
-  return mix.volume >= engine::Mix::kQuietest && mix.volume <= engine::Mix::kLoudest &&
-         mix.pan >= -1.0 && mix.pan <= 1.0;
+  return ValidVolume(mix.volume) && mix.pan >= -1.0 && mix.pan <= 1.0;
 }
 
 bool Valid(const Track& track) {
+  if (track.bus && (track.instrument || !track.clips.empty())) return false;
   std::map<int, engine::Tick> lengths;
   for (const auto& clip : track.clips)
     if (!Valid(clip) || !lengths.emplace(clip.id, clip.length).second) return false;
@@ -516,6 +545,54 @@ juce::Result WriteUnsaved(const Project& project, const juce::File& folder) {
   return Write(text.toRawUTF8(), text.getNumBytesAsUTF8(), Unsaved(folder));
 }
 
+// What has the sound of each track: the buses that it goes to, and the tracks with an effect whose
+// sidechain hears it.
+std::map<int, std::set<int>> Routes(const Project& project) {
+  std::map<int, std::set<int>> to;
+  for (const auto& track : project.tracks) {
+    if (track.out != 0) to[track.id].insert(track.out);
+    for (const auto& send : track.sends) to[track.id].insert(send.to);
+    for (const auto& effect : track.effects)
+      if (effect.hears != 0) to[effect.hears].insert(track.id);
+  }
+  return to;
+}
+
+// Whether each goes to buses that are there, once each, and nothing hears itself.
+bool RoutesAreValid(const Project& project) {
+  const auto there = [&](const std::vector<Effect>& effects) {
+    return std::ranges::all_of(effects, [&](const auto& effect) {
+      return effect.hears == 0 || Find(project, effect.hears) != nullptr;
+    });
+  };
+  if (!there(project.effects)) return false;
+  for (const auto& track : project.tracks) {
+    std::set<int> targets;
+    const auto goes = [&](int to) {
+      const auto* const bus = Find(project, to);
+      return bus != nullptr && bus->bus && targets.insert(to).second;
+    };
+    if (!there(track.effects) || (track.out != 0 && !goes(track.out))) return false;
+    for (const auto& send : track.sends)
+      if (!goes(send.to) || !ValidVolume(send.level)) return false;
+  }
+  // Takes those that nothing which is left goes to, until none is.
+  auto to = Routes(project);
+  std::map<int, int> sources;
+  for (const auto& [from, targets] : to)
+    for (const int target : targets) ++sources[target];
+  std::vector<int> next;
+  for (const auto& track : project.tracks)
+    if (!sources.contains(track.id)) next.push_back(track.id);
+  size_t taken = 0;
+  for (; taken < next.size(); ++taken) {
+    const int from = next[taken];
+    for (const int target : to[from])
+      if (--sources[target] == 0) next.push_back(target);
+  }
+  return taken == project.tracks.size();
+}
+
 }  // namespace
 
 juce::Result Check(const Project& project) {
@@ -533,7 +610,8 @@ juce::Result Check(const Project& project) {
     notes += CountNotes(track);
   }
   const auto& loop = project.loop;
-  if (!std::ranges::all_of(project.tempo, valid) || !std::ranges::all_of(project.meters, valid) ||
+  if (!RoutesAreValid(project) || !std::ranges::all_of(project.tempo, valid) ||
+      !std::ranges::all_of(project.meters, valid) ||
       (loop && (!Valid(loop->start) || !Valid(loop->end) ||
                 loop->end - loop->start < engine::kShortestLoop)))
     return damaged;
@@ -550,6 +628,35 @@ const Track* Find(const Project& project, int track) {
 
 Track* Find(Project& project, int track) {
   return const_cast<Track*>(Find(std::as_const(project), track));
+}
+
+void Remove(Project& project, int gone) {
+  const auto deafen = [&](std::vector<Effect>& effects) {
+    for (auto& effect : effects)
+      if (effect.hears == gone) effect.hears = 0;
+  };
+  std::erase_if(project.tracks, [&](const auto& track) { return track.id == gone; });
+  deafen(project.effects);
+  for (auto& track : project.tracks) {
+    deafen(track.effects);
+    if (track.out == gone) track.out = 0;
+    std::erase_if(track.sends, [&](const auto& send) { return send.to == gone; });
+  }
+}
+
+bool Reaches(const Project& project, int from, int to) {
+  const auto routes = Routes(project);
+  std::set<int> seen{from};
+  std::vector<int> next{from};
+  while (!next.empty()) {
+    const int at = next.back();
+    next.pop_back();
+    if (at == to) return true;
+    if (const auto found = routes.find(at); found != routes.end())
+      for (const int each : found->second)
+        if (seen.insert(each).second) next.push_back(each);
+  }
+  return false;
 }
 
 const std::vector<Effect>* EffectsOf(const Project& project, int track) {

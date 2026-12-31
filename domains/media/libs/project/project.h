@@ -65,10 +65,20 @@ struct Effect {
   int id = 0;  // From 1. It never changes, and no other effect or track has it.
   Plugin plugin;
   bool on = true;  // Or the sound goes past it.
+  int hears = 0;   // The track whose sound its sidechain has, or 0 for none.
 
   bool operator==(const Effect&) const = default;
 };
 
+// Some of a track's sound, that goes to a bus besides where all of it goes.
+struct Send {
+  int to = 0;          // By ID.
+  double level = 0.0;  // In decibels, as a volume is.
+
+  bool operator==(const Send&) const = default;
+};
+
+// Or a bus, which has the sound that others send it in place of an instrument and clips.
 struct Track {
   juce::String name;
   std::optional<Plugin> instrument;
@@ -77,6 +87,9 @@ struct Track {
   std::vector<Place> places = {};
   engine::Mix mix = {};
   std::vector<Effect> effects = {};  // In order, before the mix.
+  bool bus = false;
+  int out = 0;                   // The bus that it goes to, by ID, or 0 for the mix.
+  std::vector<Send> sends = {};  // Each to another bus.
 
   bool operator==(const Track&) const = default;
 };
@@ -108,6 +121,12 @@ inline bool Valid(const Project& project) { return Check(project).wasOk(); }
 
 const Track* Find(const Project& project, int track);
 Track* Find(Project& project, int track);
+
+// With all that others sent it or heard of it.
+void Remove(Project& project, int track);
+
+// Whether the sound of a track gets to another, or is that one's. What a sidechain hears does too.
+bool Reaches(const Project& project, int from, int to);
 
 // The effects of a track, or of all of them together for engine::kMix, if there is such a track.
 const std::vector<Effect>* EffectsOf(const Project& project, int track);

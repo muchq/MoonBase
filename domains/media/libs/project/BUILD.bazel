@@ -23,6 +23,8 @@ cc_test(
     size = "small",
     srcs = ["project_test.cc"],
     data = [
+        "testdata/fifth/project.json",
+        "testdata/fifth/settings/dd770ed7c75f4918aaa9144f6a79e8ed.bin",
         "testdata/fourth/project.json",
         "testdata/fourth/settings/3b0c5d1e8f7a4c62905be1d47a6f2c83.bin",
         "testdata/fourth/settings/9e41c7a25d8b4f0fb6320a7d5ce81f94.bin",
@@ -33,6 +35,7 @@ cc_test(
         "testdata/third/settings/dd770ed7c75f4918aaa9144f6a79e8ed.bin",
     ],
     env = {
+        "FIFTH": "$(rootpath testdata/fifth/project.json)",
         "FOURTH": "$(rootpath testdata/fourth/project.json)",
         "SECOND": "$(rootpath testdata/second/project.json)",
         "THIRD": "$(rootpath testdata/third/project.json)",
