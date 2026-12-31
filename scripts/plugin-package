@@ -162,7 +162,7 @@ component_package() { # IDENTIFIER VERSION ROOT OUT: one that leaves a newer ver
 
 make_offline() { # MODE VERSION PACKAGES OUT
   local package file name lower version identifier folder bundle format root about minimum=0
-  local lines='' choices='' title="MuchQ-Plug-Ins-$2"
+  local instruments='' effects='' line lines='' choices='' title="MuchQ-Plug-Ins-$2"
   if [ "$1" = release-offline ]; then
     : "${NOTARY_KEY:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER:?}"
     one_identity "Developer ID Installer"
@@ -178,7 +178,6 @@ make_offline() { # MODE VERSION PACKAGES OUT
     identifier=com.muchq.$lower
     pkgutil --expand-full "$package" "$WORK/from/$name"
     about=$(jq -r '.about | @html' "$REPO/domains/media/apps/$lower/docs/poster.json" || true)
-    lines+="<line choice=\"$name\"/>"
     choices+="<choice id=\"$name\" title=\"$name $version\" description=\"$about A newer version you already have is kept.\">"
     # A version check goes by bundle ID, which the two formats share, so each has a package.
     for format in vst3 component; do
@@ -196,6 +195,9 @@ make_offline() { # MODE VERSION PACKAGES OUT
       choices+="<pkg-ref id=\"$identifier.$format.pkg\"/>"
     done
     choices+="</choice>"
+    line="<line choice=\"$name\"/>"
+    # $bundle is now the Audio Unit, which says which it is.
+    if [ "$(plist "$bundle" AudioComponents.0.type)" = aumu ]; then instruments+=$line; else effects+=$line; fi
     for format in vst3 component; do
       choices+="<pkg-ref id=\"$identifier.$format.pkg\" version=\"$version\">$name.$format.pkg</pkg-ref>"
     done
@@ -204,6 +206,15 @@ make_offline() { # MODE VERSION PACKAGES OUT
     minimum=$({ echo "$minimum"; sed -n 's/.*os-version min="\([0-9.]*\)".*/\1/p' "$WORK/from/$name/Distribution"; } |
       sort -t. -k1,1n -k2,2n | tail -1)
   done
+
+  if [ -n "$effects" ]; then
+    lines="<line choice=\"Effects\">$effects</line>"
+    choices="<choice id=\"Effects\" title=\"Effects\" description=\"To put a sound through.\"/>"$'\n'$choices
+  fi
+  if [ -n "$instruments" ]; then
+    lines="<line choice=\"Instruments\">$instruments</line>$lines"
+    choices="<choice id=\"Instruments\" title=\"Instruments\" description=\"To play.\"/>"$'\n'$choices
+  fi
 
   cat > "$WORK/distribution.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>

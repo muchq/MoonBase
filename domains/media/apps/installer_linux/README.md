@@ -27,7 +27,7 @@ plug-in and this script, which then installs from the files beside it.
 
 - **The list is GitHub Releases,** as for [MuchQ Installer](../installer_mac/README.md): each release
   with a Linux file and its checksum. A new plug-in is listed without a change here,
-  but `ABOUT` needs a line to say what it is.
+  but `ABOUT` needs a line to say what it is. It is an instrument if its newest release has an app.
 - **Plug-ins go in `~/.vst3`,** for you alone. A failed or interrupted update leaves the old one.
 - **It touches only what it installed,** which it knows by a version and a digest it leaves in each bundle. Another
   maker's plug-in with the same name is left alone, and so is one of ours that was unpacked by hand, even over one it

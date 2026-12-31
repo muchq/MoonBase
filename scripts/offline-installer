@@ -32,7 +32,9 @@ plan() {
         | select(($package.name | ascii_downcase) == $id)
         | "\($package.name)-\($version)" as $file
         | select(["\($file).pkg", "\($file)\($linux)" | ., "\(.).sha256"] - $files == [])
-        | {name: $package.name, version: $version, tag: .tag_name, page: .html_url}]
+        # Only a synth has an app. The Linux list needs it to say which are instruments.
+        | {name: $package.name, version: $version, tag: .tag_name, page: .html_url,
+           app: ([.assets[] | select(.name == "\($file)-app.zip") | {name, browser_download_url}] | first)}]
     | group_by(.name) | map(max_by(.version | order))
     | if . == [] then error("no plug-in has a stable release") else . end
     | {version: $today, plugins: ., notes: map("- [\(.name) \(.version)](\(.page))")}
@@ -65,10 +67,10 @@ linux() { # PLAN FILES OUT
     cp "$2/$file$LINUX" "$2/$file$LINUX.sha256" "$folder/"
   done < <(each_plugin "$1")
   cp "$REPO/domains/media/apps/installer_linux/muchq-plugins" "$folder/"
-  # GitHub's list, cut down to these files.
+  # GitHub's list, cut down to these files, and any app where it is online.
   jq --arg linux "$LINUX" '[.plugins[] | "\(.name)-\(.version)\($linux)" as $file
     | {tag_name: .tag, prerelease: false, html_url: .page,
-       assets: [$file, "\($file).sha256" | {name: ., browser_download_url: .}]}]' \
+       assets: ([$file, "\($file).sha256" | {name: ., browser_download_url: .}] + [.app // empty])}]' \
     "$1" > "$folder/muchq-releases.json"
   cat > "$folder/README.txt" <<TEXT
 MuchQ plug-ins $(jq -r .version "$1"), to install with no connection.

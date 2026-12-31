@@ -4,7 +4,13 @@ import Observation
 /// What the window shows, and what its buttons do.
 @MainActor @Observable
 public final class Library {
+    /// Instruments, then effects.
     public private(set) var plugins: [Plugin] = []
+    /// The same, under headings.
+    public var sections: [(title: String, plugins: [Plugin])] {
+        [("Instruments", plugins.filter(\.isInstrument)), ("Effects", plugins.filter { !$0.isInstrument })]
+            .filter { !$0.1.isEmpty }
+    }
     public private(set) var channel = Channel.stable
     /// What to install of each plug-in, where it comes in them. Never empty.
     public private(set) var formats = Format.plugIns

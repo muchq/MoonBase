@@ -109,14 +109,18 @@ def finished_releases():
 
 
 def newest(beta):
-    """The newest version of each plug-in on a channel, and any newer beta that the channel leaves out."""
-    offered, betas = {}, {}
+    """The newest version of each plug-in on a channel, any newer beta that the channel leaves out, and which are
+    instruments."""
+    offered, betas, latest = {}, {}, {}
     for name, version, release in finished_releases():
-        found = betas if release["prerelease"] and not beta else offered
-        if name not in found or numbers(version) > numbers(found[name][0]):
-            found[name] = (version, release)
-    return offered, {name: version for name, (version, _) in betas.items()
-                     if name not in offered or numbers(version) > numbers(offered[name][0])}
+        for found in (latest, betas if release["prerelease"] and not beta else offered):
+            if name not in found or numbers(version) > numbers(found[name][0]):
+                found[name] = (version, release)
+    betas = {name: version for name, (version, _) in betas.items()
+             if name not in offered or numbers(version) > numbers(offered[name][0])}
+    # Only a synth has an app. The first few versions had none, so go by the newest of all.
+    instruments = {name for name, (version, release) in latest.items() if f"{name}-{version}-app.zip" in release["files"]}
+    return offered, betas, instruments
 
 
 def is_newer(version, than):
@@ -226,7 +230,7 @@ def remove(wanted):
 def bring_up_to_date(wanted, beta, everything=False):
     if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
         raise Refused("This is for Linux on x86_64. For a Mac, get MuchQ Installer.")
-    offered, betas = newest(beta)
+    offered, betas, _ = newest(beta)
     here = installed()
 
     def one(wanted):
@@ -269,28 +273,38 @@ def bring_up_to_date(wanted, beta, everything=False):
 
 
 def show(beta):
-    offered, betas = newest(beta)
+    offered, betas, instruments = newest(beta)
     here = installed()
-    names = sorted({*offered, *betas, *here})
-    for name in names:
-        latest, beta = offered.get(name, [None])[0], betas.get(name)
-        if name in here:
-            state = here[name]
-            if is_newer(latest, here[name]):
-                state += f", and {latest} is out"
-            elif is_newer(beta, here[name]):
-                state += f", and {beta} is out as a beta"
-        elif is_someone_elses(name, here):
-            state = "left alone, as muchq-plugins didn't install this copy"
-        elif latest:
-            state = f"not installed ({latest})"
-        else:
-            state = f"not installed ({beta}, a beta)"
-        width = max(map(len, names)) + 4
-        print(f"{name:{width}}{state}")
-        if name.lower() in ABOUT:
-            columns = shutil.get_terminal_size().columns
-            print(textwrap.fill(ABOUT[name.lower()], columns, initial_indent="    ", subsequent_indent="    "))
+    released = {*offered, *betas}
+    width = max(map(len, {*released, *here}), default=0) + 4
+    sections = {"INSTRUMENTS": instruments, "EFFECTS": released - instruments, "OTHERS": {*here} - released}
+    between = ""
+    for title, names in sections.items():
+        if names:
+            print(between + title)
+            between = "\n"
+        for name in sorted(names):
+            describe(name, width, offered, betas, here)
+
+
+def describe(name, width, offered, betas, here):
+    latest, beta = offered.get(name, [None])[0], betas.get(name)
+    if name in here:
+        state = here[name]
+        if is_newer(latest, here[name]):
+            state += f", and {latest} is out"
+        elif is_newer(beta, here[name]):
+            state += f", and {beta} is out as a beta"
+    elif is_someone_elses(name, here):
+        state = "left alone, as muchq-plugins didn't install this copy"
+    elif latest:
+        state = f"not installed ({latest})"
+    else:
+        state = f"not installed ({beta}, a beta)"
+    print(f"{name:{width}}{state}")
+    if name.lower() in ABOUT:
+        columns = shutil.get_terminal_size().columns
+        print(textwrap.fill(ABOUT[name.lower()], columns, initial_indent="    ", subsequent_indent="    "))
 
 
 def each(names, action):
