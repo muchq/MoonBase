@@ -51,6 +51,43 @@ final class LibraryTests: MacTestCase {
         XCTAssertNil(library.problem)
     }
 
+    @MainActor func testListsInstrumentsApartFromEffects() async throws {
+        // Only a synth's release has an app.
+        try GitHub.publish([
+            GitHub.release("Zither", "1.0.0"), GitHub.release("Airy", "1.0.0", isEffect: true),
+            GitHub.release("Gong", "1.0.0", beta: true), GitHub.release("Chorus", "1.0.0", beta: true, isEffect: true),
+        ])
+        let library = library()
+        await library.refresh()
+        for channel in Channel.allCases {
+            library.choose(channel)
+            XCTAssertEqual(library.sections.map(\.title), ["Instruments", "Effects"])
+            XCTAssertEqual(library.sections.map { $0.plugins.map(\.name) }, [["Gong", "Zither"], ["Airy", "Chorus"]])
+            // So that Install All and the first page follow the list.
+            XCTAssertEqual(library.plugins, library.sections.flatMap(\.plugins))
+        }
+    }
+
+    @MainActor func testShowsNoEmptySection() async throws {
+        try GitHub.publish([GitHub.release("Quokka", "1.0.0", isEffect: true)])
+        let library = library()
+        XCTAssertEqual(library.sections.map(\.title), [])
+        await library.refresh()
+        XCTAssertEqual(library.sections.map(\.title), ["Effects"])
+    }
+
+    @MainActor func testASynthGoesByItsNewestVersionOfAll() async throws {
+        // Those from before synths had apps.
+        try GitHub.publish([
+            GitHub.release("Moono", "1.9.0", isEffect: true), GitHub.release("Moono", "1.10.0", beta: true),
+            GitHub.release("Moono", "1.0.0", isEffect: true),
+        ])
+        try putInPlace("Moono", "1.0.0")
+        let library = library()
+        await library.refresh()
+        XCTAssertEqual(library.sections.map(\.title), ["Instruments"])
+    }
+
     @MainActor func testTheChannelIsStableUntilChosenAndThenRemembered() async throws {
         try GitHub.publish([GitHub.release("Moono", "1.0.0", beta: true)])
         let library = library()

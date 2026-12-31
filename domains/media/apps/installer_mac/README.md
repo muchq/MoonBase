@@ -8,8 +8,8 @@ A Mac app that installs, updates and removes MuchQ plug-ins
 ![An installed synth, with its app](docs/app.png)
 ![An update for the installer itself](docs/update.png)
 
-[Download MuchQ Installer 1.3.0](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.3.0)
-(`MuchQ-Installer-1.3.0.zip` under **Assets**), for macOS 26 or later on Apple silicon. Unzip it, move
+[Download MuchQ Installer 1.4.0](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.4.0)
+(`MuchQ-Installer-1.4.0.zip` under **Assets**), for macOS 26 or later on Apple silicon. Unzip it, move
 MuchQ Installer to your Applications folder, and open it. It offers its own updates from then on.
 
 For a Mac that is never online, one [offline package](https://github.com/muchq/MoonBase/releases?q=offline&expanded=true) has every plug-in.
@@ -20,6 +20,8 @@ For a Mac that is never online, one [offline package](https://github.com/muchq/M
   stable or beta channel offers. A new plug-in is listed without a change here, on a plain page until the
   next release of this app has its poster.
   GitHub limits anonymous requests by address, so on a shared one, like CI's, set `GITHUB_TOKEN`.
+- **It is an instrument if its newest version has an app,** on either channel, and an effect if not.
+  `scripts/publish-plugin` holds every release to that.
 - **Each plug-in's page is its About.** `copy-posters` takes the picture, words and colours from its
   `docs/poster.*`, which `poster_checks.cc` keeps up to date and readable. `about` there says what the plug-in is
   and does, and is written by hand.

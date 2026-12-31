@@ -7,6 +7,7 @@
 set -euo pipefail
 
 PACKAGE=$(cd "$(dirname "$0")" && pwd)/plugin-package
+APPS=$(cd "$(dirname "$0")/../domains/media/apps" && pwd)
 FOLDER=$HOME/Library/Audio/Plug-Ins
 REPORT=$(mktemp)
 trap 'rm -f "$REPORT"' EXIT
@@ -17,6 +18,31 @@ stop() { echo "::error::$1"; exit 1; }
 cat "$REPORT"
 [ "$(sed -n 's/^FAIL  //p' "$REPORT" | paste -sd, -)" = "package: Gatekeeper,package: stapled" ] ||
   stop "verify should refuse only the package, and not what is in it"
+
+# As Apple's installer reads them, and as our own builds say they are.
+expected() { # KIND TITLE: those in the package
+  local name
+  for name in $held; do
+    ! grep -q "^$1_plugin($" "$APPS/$name/BUILD.bazel" || echo "$name $2"
+  done
+}
+held=$(xar -tf "$1" | sed -n 's/^\([A-Za-z0-9]*\)\.vst3\.pkg$/\1/p' | tr '[:upper:]' '[:lower:]' | sort)
+installer -showChoicesXML -pkg "$1" -target CurrentUserHomeDirectory > "$REPORT"
+offered=$(python3 -I - "$REPORT" <<'PYTHON'
+import plistlib, re, sys
+
+def plugins(choices):
+    for choice in choices:
+        kind = re.search(r" \((instrument|effect)\)$", choice.get("choiceTitle", ""))
+        if kind:
+            print(choice["choiceIdentifier"].lower(), kind[1])
+        plugins(choice.get("childItems", []))
+
+plugins(plistlib.load(open(sys.argv[1], "rb")))
+PYTHON
+)
+echo "$offered"
+[ "$offered" = "$(expected synth instrument; expected effect effect)" ] || { cat "$REPORT"; stop "it should offer instruments, then effects"; }
 
 "$PACKAGE" try "$1"
 

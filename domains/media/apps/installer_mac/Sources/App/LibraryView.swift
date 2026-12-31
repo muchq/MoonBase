@@ -96,30 +96,15 @@ private struct Sidebar: View {
         // Not bars over the list, whose rows would show through under the window's buttons.
         VStack(spacing: 0) {
             Color.clear.frame(height: 36)
-            List(library.plugins, id: \.name, selection: $selection) { plugin in
-                let isWorking = library.working == plugin.name
-                HStack(spacing: 10) {
-                    PosterView.Thumbnail(plugin: plugin.name)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(plugin.name).fontWeight(.semibold)
-                        Text(isWorking ? library.step?.title ?? plugin.summary : plugin.summary)
-                            .monospacedDigit()
-                            .font(.callout)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .foregroundStyle(plugin.installed != nil && plugin.action != nil ? .primary : .secondary)
+            List(selection: $selection) {
+                ForEach(library.sections, id: \.title) { title, plugins in
+                    Section {
+                        ForEach(plugins, id: \.name) { plugin in row(plugin) }
+                    } header: {
+                        Text(title).accessibilityAddTraits(.isHeader)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if isWorking {
-                        ProgressView(value: library.step?.fraction)
-                            .progressViewStyle(.circular)
-                            .controlSize(.small)
-                            .accessibilityHidden(true)
-                    } else if plugin.installed != nil {
-                        Image(systemName: "checkmark.circle.fill").accessibilityLabel("\(plugin.name) installed")
-                    }
+                    .collapsible(false)
                 }
-                .padding(.vertical, 4)
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
@@ -229,6 +214,32 @@ private struct Sidebar: View {
             .padding(14)
         }
         .background(.background.secondary)
+    }
+
+    @ViewBuilder private func row(_ plugin: Plugin) -> some View {
+        let isWorking = library.working == plugin.name
+        HStack(spacing: 10) {
+            PosterView.Thumbnail(plugin: plugin.name)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(plugin.name).fontWeight(.semibold)
+                Text(isWorking ? library.step?.title ?? plugin.summary : plugin.summary)
+                    .monospacedDigit()
+                    .font(.callout)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .foregroundStyle(plugin.installed != nil && plugin.action != nil ? .primary : .secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if isWorking {
+                ProgressView(value: library.step?.fraction)
+                    .progressViewStyle(.circular)
+                    .controlSize(.small)
+                    .accessibilityHidden(true)
+            } else if plugin.installed != nil {
+                Image(systemName: "checkmark.circle.fill").accessibilityLabel("\(plugin.name) installed")
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     private let installAll = "Install All"

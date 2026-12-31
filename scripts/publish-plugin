@@ -31,6 +31,7 @@ files() { # TAG PACKAGE: what a release needs, each with a .sha256
   echo "$2"
   [[ "$2" = *.pkg ]] || return 0
   echo "${2%.pkg}-linux-x86_64.tar.gz"
+  # The installers take whatever has an app for an instrument, and anything else for an effect.
   ! is_synth "$1" || printf '%s\n' "${2%.pkg}-app.zip" "${2%.pkg}-app-linux-x86_64.tar.gz"
 }
 

@@ -107,7 +107,7 @@ else:
     tone = 0.5 * numpy.sin(2 * numpy.pi * 220 * numpy.arange(48000) / 48000)
     sound = plugin(numpy.float32([tone, tone]), 48000)
 peak = float(abs(sound).max())
-print(f"{plugin.name} {plugin.version} peaks at {peak:.2f}")
+print(f"{'INSTRUMENTS' if plugin.is_instrument else 'EFFECTS'} {plugin.name} {plugin.version} peaks at {peak:.2f}")
 sys.exit(not 0.01 < peak < 2)
 PYTHON
 
@@ -126,8 +126,10 @@ cd "$HOME"/MuchQ-Plug-Ins-*/
 $(grep -o 'python3 muchq-plugins install --all' README.txt) || stop "isn't installed by its README's command"
 [ "$(ls ~/.vst3 | wc -l)" = "$(ls ./*-linux-x86_64.tar.gz | wc -l)" ] || stop "doesn't install everything"
 for bundle in ~/.vst3/*.vst3; do
-  timeout 60 python3 /work/play.py "$bundle" || stop "has $bundle, which makes no sound, or too much"
+  timeout 60 python3 /work/play.py "$bundle" | tee -a /tmp/played || stop "has $bundle, which makes no sound, or too much"
 done
+python3 muchq-plugins list | awk '/^[A-Z]+$/ { kind = $0; next } /^[^ ]/ { print kind, $1 }' | sort > /tmp/listed
+awk '{ print $1, $2 }' /tmp/played | sort | diff - /tmp/listed || stop "lists something as what a host says it isn't"
 INSIDE
   container=$(docker create --network host -v "$WORK:/work:ro" ubuntu:22.04 bash /work/prepare)
   image=muchq-offline-$$
