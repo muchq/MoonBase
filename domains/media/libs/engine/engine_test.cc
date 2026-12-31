@@ -588,8 +588,11 @@ TEST_F(WindowTest, ClosesAndOpensAgainOrGoesWithThePlugin) {
   for (int i = 0; i < 2; ++i) {
     engine->Show(1);
     EXPECT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
-    screen.Close("Faulty");
-    EXPECT_TRUE(Until([&] { return !screen.Shows("Faulty"); }));
+    // More than once, as one that is still being made doesn't notice.
+    EXPECT_TRUE(Until([&] {
+      screen.Close("Faulty");
+      return !screen.Shows("Faulty");
+    }));
   }
   engine->Show(1);
   EXPECT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
@@ -968,12 +971,13 @@ TEST_F(EngineTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
   ASSERT_TRUE(Until([&] { return StateOf(10) == State::kCrashed; }));
   ASSERT_TRUE(Playing(1) && Playing(2));
   EXPECT_TRUE(Sounds(2, 0.5f));
+  EXPECT_TRUE(Until([&] { return Silent(); }));  // So that what is heard next is the other's.
   Press(1);
   EXPECT_TRUE(Silent());
   engine->SetEffects(1, {{10, false}});
   EXPECT_TRUE(Sounds(1, 0.95f));
   engine->SetEffects(1, {{10}});
-  EXPECT_TRUE(Silent());  // As it is on its way.
+  EXPECT_TRUE(Until([&] { return Silent(); }));  // What it is told is on its way.
   Press(1);
   EXPECT_TRUE(Silent());
   engine->Set(1, plugin, Saved(0.5f));
