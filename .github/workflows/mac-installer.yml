@@ -83,6 +83,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           swiftc domains/media/apps/installer_mac/window.swift -o out/window
+          # Every plug-in that is out, under a heading for whether our own build says it is a synth.
+          tags=$(git ls-remote --tags origin)
+          for heading in Instruments Effects; do
+            echo "$heading"
+            for build in domains/media/apps/*/BUILD.bazel; do
+              folder=$(basename "$(dirname "$build")")
+              grep -q "refs/tags/$folder-v" <<<"$tags" || continue
+              kind=$(sed -nE 's/^(synth|effect)_plugin\($/\1/p' "$build")
+              [ "$heading $kind" != "Instruments synth" ] && [ "$heading $kind" != "Effects effect" ] ||
+                echo "$folder"
+            done
+          done > out/expected
           for channel in Stable Beta; do
             open -n --env GITHUB_TOKEN="$GITHUB_TOKEN" "out/MuchQ Installer.app" --args -channel "$(tr '[:upper:]' '[:lower:]' <<<"$channel")"
             for _ in {1..30}; do
@@ -101,17 +113,6 @@ jobs:
             pkill -x MuchQInstaller
             echo "$text"
             grep -q Moono <<<"$text"
-            # Every plug-in that is out, under a heading for whether our own build says it is a synth.
-            for heading in Instruments Effects; do
-              echo "$heading"
-              for build in domains/media/apps/*/BUILD.bazel; do
-                folder=$(basename "$(dirname "$build")")
-                [ -n "$(git ls-remote --tags origin "refs/tags/$folder-v*")" ] || continue
-                kind=$(sed -nE 's/^(synth|effect)_plugin\($/\1/p' "$build")
-                [ "$heading $kind" != "Instruments synth" ] && [ "$heading $kind" != "Effects effect" ] ||
-                  echo "$folder"
-              done
-            done > out/expected
             sed -nE '/^AXOutline/,/^AXColumn/s/^AX(StaticText|Heading)\|.*\|([A-Z][A-Za-z]+)\|?$/\2/p' <<<"$text" > out/listed
             diff -i out/expected out/listed
             [ "$(grep -cE '^AXHeading\|.*\|(Instruments|Effects)\|?$' <<<"$text")" = 2 ]

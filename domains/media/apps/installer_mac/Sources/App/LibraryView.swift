@@ -103,6 +103,7 @@ private struct Sidebar: View {
                     } header: {
                         Text(title).accessibilityAddTraits(.isHeader)
                     }
+                    .collapsible(false)
                 }
             }
             .listStyle(.sidebar)

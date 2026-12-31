@@ -96,14 +96,18 @@ jobs:
           for page in 1 2 3 4; do
             sleep 5
             screencapture -x "screenshots/$page.png"
-            osascript <<'SCRIPT'
+            more=$(osascript <<'SCRIPT'
           tell application "System Events"
             tell process "Installer"
               log (get entire contents of window 1)
+              if not (exists button "Continue" of window 1) then return false
               click button "Continue" of window 1
+              return true
             end tell
           end tell
           SCRIPT
+            )
+            [ "$more" = true ] || break
           done
       - uses: actions/upload-artifact@v7
         if: always()
