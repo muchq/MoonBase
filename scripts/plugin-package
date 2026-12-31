@@ -80,6 +80,15 @@ make_app() { # MODE BUNDLES OUT
   ls "$3/${zip%.zip}".*
 }
 
+unless_busy() { # COMMAND...: tries for a while, since macOS can still be reading a disk image
+  local try
+  for try in 1 2 3 4 5; do
+    "$@" && return
+    sleep $((try * 3))
+  done
+  "$@"
+}
+
 make_image() { # MODE APP DMG: opens as a window to drag the app to Applications in
   local dir=$WORK/image layout=$REPO/domains/media/apps/installer_mac/disk-image
   mkdir "$dir"
@@ -88,7 +97,7 @@ make_image() { # MODE APP DMG: opens as a window to drag the app to Applications
   cp "$layout/DS_Store" "$dir/.DS_Store"
   cp "$layout/background.tiff" "$dir/.background.tiff"
   # The layout finds its picture by the volume's name.
-  hdiutil create -volname "MuchQ Installer" -srcfolder "$dir" -fs HFS+ -format UDZO "$3"
+  unless_busy hdiutil create -ov -volname "MuchQ Installer" -srcfolder "$dir" -fs HFS+ -format UDZO "$3"
   [ "$1" = release ] || return 0
   codesign --timestamp --sign "Developer ID Application" "$3"
   notarize "$3"
@@ -242,8 +251,9 @@ XML
 }
 
 gatekeeper() { # TYPE FILE
-  local answer
-  answer=$(spctl --assess --type "$1" --context context:primary-signature -vv "$2" 2>&1) || { echo "$answer"; return 1; }
+  local answer how=(--type "$1")
+  if [ "$1" = open ]; then how+=(--context context:primary-signature); fi
+  answer=$(spctl --assess "${how[@]}" -vv "$2" 2>&1) || { echo "$answer"; return 1; }
   echo "$answer"
   # With Gatekeeper off it accepts anything, and doesn't name a source.
   grep -q '^source=Notarized Developer ID$' <<<"$answer"
@@ -309,7 +319,7 @@ with_image() { # DMG COMMAND...: runs it while $WORK/mounted has what is in the 
   hdiutil attach -nobrowse -readonly -mountpoint "$WORK/mounted" "$1"
   shift
   "$@" || result=$?
-  hdiutil detach "$WORK/mounted"
+  unless_busy hdiutil detach "$WORK/mounted"
   return "$result"
 }
 

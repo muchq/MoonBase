@@ -279,8 +279,8 @@ each_file() { # VERB STEP: that step does it to the package, the app and the dis
     [ "$(cat did)" = "$1 out/Moono-1.2.0.pkg"$'\n'"$1 out/Moono-1.2.0-app.zip"$'\n'"$1 out/Image-1.2.0.dmg" ] &&
     ! REFUSED=out/Moono-1.2.0.pkg bash -eo pipefail -c "$run")
 }
-check "verifies the package and the app" each_file verify "Verify"
-check "and tries both" each_file try "Install and validate the Audio Unit, and open the app"
+check "verifies each file" each_file verify "Verify"
+check "and tries each" each_file try "Install and validate the Audio Unit, and open the app"
 ungated() { # steps that would still run for a version that is already out
   awk '/^      - /{ if (step != "" && !gated) print step; step = $0; gated = 0 }
     /if: steps.tag.outputs.needed == .true.$/ { gated = 1 }
@@ -462,9 +462,13 @@ while [ $# -gt 0 ]; do
   last=$1
   shift
 done
+if [ "$verb" = "${BUSY%% *}" ] && [ "$(grep -c "hdiutil $verb" "$CALLS")" -le "${BUSY##* }" ]; then
+  echo "hdiutil: $verb failed - Resource busy" >&2
+  exit 16
+fi
 case "$verb" in
   create) folder=$(mktemp -d "$IMAGES/XXXXXX") && cp -R "$source/." "$folder/" && echo "$folder" > "$last" ;;
-  attach) cp -R "$(cat "$last")/." "$mount/" ;;
+  attach) folder=$(cat "$last") && [ -d "$folder" ] && cp -R "$folder/." "$mount/" ;;
   detach) chmod -R u+w "$last" && find "$last" -mindepth 1 -delete ;;
 esac
 STUB
@@ -540,6 +544,12 @@ echo "auval $*" >> "$CALLS"
 exit "${AUVAL_EXIT:-0}"
 STUB
 stub spctl <<'STUB'
+echo "spctl $*" >> "$CALLS"
+# An image is judged by its own signature only when asked, and nothing else is asked that way.
+case "$*" in
+  *"--type open --context context:primary-signature "*.dmg) ;;
+  *"--type open"* | *--context* | *.dmg) echo "asked wrongly: $*"; exit 2 ;;
+esac
 echo "${SPCTL_SAYS:-source=Notarized Developer ID}"
 [ "${*: -1}" != "${REJECT_GATEKEEPER:-}" ] || exit 3
 exit "${SPCTL_EXIT:-0}"
@@ -751,14 +761,23 @@ check "holds the app that is in the zip" diff -r "$WORK/same/MuchQ Installer.app
 check "a way to Applications" [ "$(readlink "$IN_IMAGE/Applications")" = /Applications ]
 check "and what lays them out" [ "$(cd "$IN_IMAGE" && echo .[!.]*)" = ".DS_Store .background.tiff" ]
 # .DS_Store finds the picture by it.
-check "is named as its layout expects" called 'hdiutil create .*-volname MuchQ Installer '
+VOLUME=$(sed -n 's/^VOLUME = "\(.*\)".*/\1/p' "$REPO/domains/media/apps/installer_mac/disk-image/lay-out")
+check "is named as its layout expects" called "hdiutil create .*-volname ${VOLUME:-none} -srcfolder"
 check "is signed" called 'codesign .*--timestamp --sign Developer ID Application .*MuchQ-Installer-1.0.0.dmg'
 check "notarized" called 'notarytool submit .*MuchQ-Installer-1.0.0.dmg'
 check "and stapled" called 'stapler staple .*MuchQ-Installer-1.0.0.dmg'
-check "one refused leaves none" [ ! -e "$WORK/app-refused/MuchQ-Installer-1.0.0.dmg" ]
+check "an app that is refused leaves none" [ ! -e "$WORK/app-refused/MuchQ-Installer-1.0.0.dmg" ]
 check "nor does a synth's app have one" fails compgen -G "$WORK/*/Moono*.dmg"
 check "verify accepts it" package verify "$IMAGE"
 check "and leaves nothing attached" [ "$(grep -c 'hdiutil attach' "$CALLS")" = "$(grep -c 'hdiutil detach' "$CALLS")" ]
+# What macOS does behind it can hold a disk image for a moment.
+: > "$CALLS"
+BUSY="create 2" check "waits when it can't make one yet" package release "$APP" "$WORK/image-busy"
+: > "$CALLS"
+BUSY="create 99" check "but not for ever" fails package release "$APP" "$WORK/image-stuck"
+: > "$CALLS"
+BUSY="detach 2" check "and when it can't let go of one yet" package verify "$IMAGE"
+: > "$CALLS"
 REJECT_GATEKEEPER=$IMAGE check "refuses one Gatekeeper refuses" refuses "image: Gatekeeper" "$IMAGE"
 REJECT_STAPLE=.dmg check "or with no ticket" refuses "image: stapled" "$IMAGE"
 REJECT_CODESIGN=1 check "or whose app has a bad signature" refuses "app: signature" "$IMAGE"
@@ -770,13 +789,14 @@ altered() { # EXPECTED COMMAND...: verify refuses it once the command has run in
   echo "$dir" > "$WORK/altered.dmg"
   refuses "$expected" "$WORK/altered.dmg"
 }
+check "and leaves none of those attached" [ "$(grep -c 'hdiutil attach' "$CALLS")" = "$(grep -c 'hdiutil detach' "$CALLS")" ]
 check "or that leads elsewhere" altered "image: leads to Applications" ln -sfn /tmp Applications
 check "or with no layout" altered "image: laid out" rm .DS_Store
 check "or no picture" altered "image: laid out" rm .background.tiff
 : > "$CALLS"
 echo "$MINE" > "$RUNNING"
 check "try copies the app out and opens it" package try "$IMAGE"
-check "from outside the image" bash -c 'grep "^open " "$1" | grep -q "MuchQ Installer.app" && ! grep "^open " "$1" | grep -q /image' _ "$CALLS"
+check "once the image is gone" bash -c 'grep -oE "^(hdiutil (attach|detach)|open)" "$1" | paste -sd, - | grep -qx "hdiutil attach,hdiutil detach,open"' _ "$CALLS"
 check "and closes only that one" [ "$(cat "$RUNNING")" = "$MINE" ]
 
 # The offline installer, from the released packages.

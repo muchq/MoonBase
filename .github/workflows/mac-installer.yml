@@ -90,7 +90,11 @@ jobs:
             open out/image/*.dmg
             sleep 8
             screencapture -x "screenshots/Disk image $style.png"
-            hdiutil detach "/Volumes/MuchQ Installer"
+            for try in {1..5}; do
+              ! hdiutil detach "/Volumes/MuchQ Installer" || break
+              [ "$try" != 5 ]
+              sleep 3
+            done
           done
           defaults delete -g AppleInterfaceStyle
           killall Finder

@@ -234,7 +234,8 @@ revoked](https://developer.apple.com/support/certificates/).
   notarized, the package and both bundles are stapled, both signatures are valid, and the only place it can
   install to is the player's own plug-in folder. The package is
   then installed on the runner, and `auval` has to pass. An app has to be notarized,
-  stapled and validly signed, and then open.
+  stapled and validly signed, and then open. So does MuchQ Installer's disk image, which also has to hold the
+  app, lead to Applications and have its layout.
 - `scripts/try-linux-plugin` runs each README's command, and so `muchq-plugins`, on a bare Ubuntu 22.04, the oldest distro
   they name. It fails if a plug-in needs a newer glibc or a library its README doesn't list, or if
   one host gets no sound from it or another can't open its window. An app has to open its window and
@@ -242,8 +243,8 @@ revoked](https://developer.apple.com/support/certificates/).
   older distros may work, but nothing checks that.
 - A pull request that touches packaging or a plug-in's `BUILD.bazel` rehearses all of them on a
   Mac without certificates. It shows that `verify` refuses unsigned and ad-hoc signed builds, then
-  installs each one, runs `auval` and opens the apps. A change to MuchQ Installer's version or
-  `build-app` does the same.
+  installs each one, runs `auval` and opens the apps. A change to MuchQ Installer's version,
+  `build-app` or `disk-image` does the same.
 - The offline installer's package gets the same checks, for every plug-in in it. Its Linux file is installed on
   Ubuntu 22.04 with no connection, and a host has to get sound out of each. A pull request that touches either
   rehearses both, with the plug-ins that are out, and shows that a newer version stays and an older one is replaced.
@@ -255,7 +256,7 @@ To try a package from your own build:
 ```sh
 bazel build --remote_download_outputs=toplevel //domains/media/apps/moono:Moono_macos
 scripts/plugin-package build bazel-bin/domains/media/apps/moono/Moono_macos /tmp/out
-scripts/plugin-package try /tmp/out/Moono-*.pkg   # or the app's .zip
+scripts/plugin-package try /tmp/out/Moono-*.pkg   # or the app's .zip or .dmg
 ```
 
 Or on Linux, with Docker:
