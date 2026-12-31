@@ -8,6 +8,7 @@
 #include "domains/media/apps/studio/desk.h"
 #include "domains/media/apps/studio/dialogs.h"
 #include "domains/media/apps/studio/files.h"
+#include "domains/media/apps/studio/render.h"
 #include "domains/media/apps/studio/search.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/transport.h"
@@ -24,6 +25,9 @@ juce::File Home() {
 #endif
   return folder.getChildFile("MuchQ/Studio");
 }
+
+// Even if it was started by its name alone, from PATH.
+juce::File Program() { return juce::File::getSpecialLocation(juce::File::hostApplicationPath); }
 
 juce::PropertiesFile::Options Kept() {
   juce::PropertiesFile::Options options;
@@ -133,10 +137,6 @@ class Studio final {
   void ToFront() { window_.toFront(true); }
 
  private:
-  static juce::File Program() {
-    return juce::File::getSpecialLocation(juce::File::currentExecutableFile);
-  }
-
   void Refresh() {
     desk_.Refresh();
     commands_.menuItemsChanged();
@@ -194,6 +194,10 @@ juce::JUCEApplicationBase* Make() { return new App(); }
 
 int main(int argc, char** argv) {
   if (const auto code = engine::Help(argc, argv)) return *code;
+  // It keeps its own list, as a plug-in that it has to skip could need only a screen.
+  if (const auto code = studio::Render(argc, argv, studio::Program(),
+                                       studio::Home().getChildFile("Plug-ins to render.xml")))
+    return *code;
   juce::JUCEApplicationBase::createInstance = &studio::Make;
   return juce::JUCEApplicationBase::main(argc, const_cast<const char**>(argv));
 }

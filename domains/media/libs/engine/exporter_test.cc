@@ -140,7 +140,8 @@ TEST_P(ExporterFaultTest, SaysWhichPluginEndedItAndLeavesWhatWasThere) {
   const auto& [note, why] = GetParam();
   ASSERT_TRUE(song.replaceWithText("The last one"));
   auto job = One(Track());
-  job.outputs.push_back({folder.getChildFile("New/Song.wav"), {Track(note)}});
+  for (const auto* const deep : {"New/today/Song.wav", "New/tomorrow/Song.wav"})
+    job.outputs.push_back({folder.getChildFile(deep), {Track(note)}});
   Start(job, juce::RelativeTime::seconds(2));
   EXPECT_EQ(Ends(), why);
   EXPECT_EQ(song.loadFileAsString(), "The last one");
@@ -186,6 +187,14 @@ TEST_F(ExporterTest, SaysWhenItCannotWriteOrStart) {
   job.outputs[0].file = juce::File("/dev/null/Song.wav");
   Start(job);
   EXPECT_TRUE(Ends().contains("/dev/null/Song.wav")) << Ends();
+  // It made none of these, so it takes none away.
+  const auto link = folder.getChildFile("Unplugged");
+  ASSERT_TRUE(folder.getChildFile("Nowhere").createSymbolicLink(link, false));
+  job.outputs[0].file = link.getChildFile("Song.wav");
+  Start(job);
+  EXPECT_TRUE(Ends().contains("Unplugged")) << Ends();
+  EXPECT_TRUE(link.isSymbolicLink());
+  ASSERT_TRUE(link.deleteFile());
   ASSERT_TRUE(song.createDirectory().wasOk());
   ASSERT_TRUE(song.getChildFile("In the way").create().wasOk());
   Start(One(Track()));

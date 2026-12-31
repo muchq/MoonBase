@@ -32,6 +32,9 @@ class Dialogs {
   virtual void EndProgress() = 0;
 };
 
+// As Place, for the song that is open, and at the rate that it plays.
+Order Place(Session& session, Part part, const juce::File& where, engine::Loop selection = {});
+
 // The File menu. No work is lost here unless the player says so.
 class Files final {
  public:

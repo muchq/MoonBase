@@ -24,7 +24,12 @@ Exporter::Exporter(const juce::File& program, Job job, std::function<void(const 
   watchdog_ = std::make_unique<Watchdog>(*process_, ticks, ticks);
   for (auto& output : job.outputs) {
     const auto folder = output.file.getParentDirectory();
-    if (!folder.exists() && folder.createDirectory().wasOk()) folders_.push_back(folder);
+    std::vector<juce::File> made;
+    for (auto each = folder; !each.exists(); each = each.getParentDirectory()) made.push_back(each);
+    folder.createDirectory();
+    // As one could be a link to nowhere.
+    std::erase_if(made, [](const auto& each) { return !each.isDirectory(); });
+    folders_.insert(folders_.begin(), made.begin(), made.end());
     files_.push_back(std::make_unique<juce::TemporaryFile>(output.file));
     output.file = files_.back()->getFile();
     for (const auto& track : output.tracks) names_.add(track.plugin.name);

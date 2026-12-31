@@ -42,7 +42,7 @@ class Exporter final : private juce::Timer {
   juce::Result Keep();
   void timerCallback() override { Tick(); }
 
-  std::vector<juce::File> folders_;  // That it made.
+  std::vector<juce::File> folders_;  // That it made, each before the one that it is in.
   std::vector<std::unique_ptr<juce::TemporaryFile>> files_;
   juce::StringArray names_;  // Of the plug-ins, in order.
   std::function<void(const End&)> done_;

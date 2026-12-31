@@ -7,13 +7,17 @@
 
 namespace studio {
 
+// Every plug-in on this computer. `program` as for engine::Scanner, and `remembered` as for
+// engine::FindPlugins.
+juce::Array<juce::PluginDescription> Installed(const juce::File& program,
+                                               const juce::File& remembered);
+
 // Looks for the plug-ins on this computer, on a thread of its own.
 class Search final : private juce::ThreadPoolJob {
  public:
   using Done = std::function<void(const juce::Array<juce::PluginDescription>&)>;
 
-  // `program` as for engine::Scanner, and `remembered` as for engine::FindPlugins. `done` is called
-  // on the message thread, unless this has gone by then.
+  // As Installed. `done` is called on the message thread, unless this has gone by then.
   Search(juce::File program, juce::File remembered, Done done);
   ~Search() override;
 

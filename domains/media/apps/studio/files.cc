@@ -4,6 +4,30 @@
 #include "domains/media/libs/project/project.h"
 
 namespace studio {
+namespace {
+
+juce::String Names(const project::Project& song, const std::vector<int>& tracks) {
+  juce::StringArray names;
+  for (const int track : tracks) names.add(project::Find(song, track)->name);
+  return names.joinIntoString(", ");
+}
+
+}  // namespace
+
+Order Place(Session& session, Part part, const juce::File& where, engine::Loop selection) {
+  auto& engine = session.engine();
+  const auto look = [&](const project::Track& track) -> Found {
+    using State = engine::Engine::State;
+    const auto loaded = engine.tracks().find(track.id);
+    if (loaded == engine.tracks().end()) return {};
+    const auto& [id, instrument] = *loaded;
+    if (instrument.state != State::kPlaying)
+      return {.loading = instrument.state == State::kLoading};
+    return {.plugin = instrument.plugin};
+  };
+  const double rate = engine.devices().rate;
+  return Place(session.song(), look, rate > 0 ? rate : engine::Job().rate, part, where, selection);
+}
 
 void Files::Tell(const juce::String& what) {
   dialogs_.Ask(what, {"OK"}, 0, [this](int) { End(); });
@@ -146,7 +170,7 @@ void Files::SaveIn(const juce::File& folder, Then then) {
 }
 
 void Files::Export(Part part, engine::Loop selection) {
-  if (!Has(session_, part, selection) || !Begin()) return;
+  if (!Has(session_.song(), part, selection) || !Begin()) return;
   const bool folder = part == Part::kEachTrack;
   const auto in = exports_ == juce::File() ? last_ : exports_;
   const auto [title, ending] = [part]() -> std::pair<const char*, const char*> {
@@ -186,17 +210,17 @@ void Files::Export(Part part, engine::Loop selection) {
 void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection) {
   session_.Fetch([this, part, selection, where] {
     auto [job, silent, loading] = Place(session_, part, where, selection);
-    if (!loading.isEmpty())
-      return Tell("Still loading: " + loading.joinIntoString(", ") + ". Export again in a moment.");
+    const auto left_out = Names(session_.song(), silent);
+    if (!loading.empty())
+      return Tell("Still loading: " + Names(session_.song(), loading) +
+                  ". Export again in a moment.");
     if (job.outputs.empty())
       return Tell("There is nothing to export, as " +
-                  (silent.isEmpty()
-                       ? juce::String("no instrument is playing.")
-                       : "the instrument isn't playing: " + silent.joinIntoString(", ") + "."));
+                  (silent.empty() ? juce::String("no instrument is playing.")
+                                  : "the instrument isn't playing: " + left_out + "."));
     const auto name = where.getFileNameWithoutExtension();
-    if (silent.isEmpty()) return Render(std::move(job), name);
-    dialogs_.Ask("Left out, as the instrument isn't playing: " + silent.joinIntoString(", ") +
-                     ". Export anyway?",
+    if (silent.empty()) return Render(std::move(job), name);
+    dialogs_.Ask("Left out, as the instrument isn't playing: " + left_out + ". Export anyway?",
                  {"Export", "Cancel"}, 1, [this, job = std::move(job), name](int button) {
                    button == 0 ? Render(job, name) : End();
                  });
@@ -217,10 +241,10 @@ void Files::Exported(const engine::Exporter::End& end) {
   dialogs_.EndProgress();
   exporter_.reset();
   if (end.how.failed()) return Tell("The export failed: " + end.how.getErrorMessage());
-  const auto over = juce::Decibels::gainToDecibels(end.peak);
-  if (over < 0.1f) return End();
-  Tell("It is exported, but it is " + juce::String(over, 1) +
-       " dB too loud, so most players will distort it. Turn the instruments down and export it "
+  const auto too_loud = TooLoud(end.peak);
+  if (too_loud.isEmpty()) return End();
+  Tell("It is exported, but it is " + too_loud +
+       ", so most players will distort it. Turn the instruments down and export it "
        "again.");
 }
 

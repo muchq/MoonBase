@@ -134,9 +134,9 @@ TEST_F(ExportTest, WritesTheSongWithItsLatestSound) {
 
 TEST_F(ExportTest, WritesTheLoopAsLongAsItIs) {
   Write(kBeat);
-  EXPECT_FALSE(Has(*session, Part::kLoop));
+  EXPECT_FALSE(Has(session->song(), Part::kLoop));
   session->Edit("looping", [](auto& song) { song.loop = engine::Loop{kBeat, 2 * kBeat}; });
-  EXPECT_TRUE(Has(*session, Part::kLoop));
+  EXPECT_TRUE(Has(session->song(), Part::kLoop));
   ASSERT_TRUE(Playing());
   AddBareTrack("Later");  // Nothing of it would be missing.
   Write(2 * kBeat);
@@ -152,9 +152,9 @@ TEST_F(ExportTest, WritesASelectionAsLongAsItIsAndLeavesTheLoop) {
   Write(kBeat);
   constexpr engine::Loop kLoop{0, 8 * kBeat};
   session->Edit("looping", [&](auto& song) { song.loop = kLoop; });
-  EXPECT_FALSE(Has(*session, Part::kSelection));
+  EXPECT_FALSE(Has(session->song(), Part::kSelection));
   constexpr engine::Loop kSelection{kBeat / 2, 5 * kBeat};  // The song ends before that.
-  EXPECT_TRUE(Has(*session, Part::kSelection, kSelection));
+  EXPECT_TRUE(Has(session->song(), Part::kSelection, kSelection));
   ASSERT_TRUE(Playing());
   Export(Part::kSelection, kSelection);
   EXPECT_TRUE(dialogs.asked.isEmpty()) << dialogs.asked[0];
@@ -295,12 +295,12 @@ TEST_F(ExportTest, HasTheRateOfTheOutput) {
 
 TEST_F(ExportTest, ThereIsNothingOfAnEmptySong) {
   for (const auto part : {Part::kSong, Part::kLoop, Part::kSelection, Part::kEachTrack}) {
-    EXPECT_FALSE(Has(*session, part));
+    EXPECT_FALSE(Has(session->song(), part));
     files->Export(part);
   }
   Write(0);
-  EXPECT_TRUE(Has(*session, Part::kSong));
-  EXPECT_TRUE(Has(*session, Part::kEachTrack));
+  EXPECT_TRUE(Has(session->song(), Part::kSong));
+  EXPECT_TRUE(Has(session->song(), Part::kEachTrack));
 }
 
 TEST_F(ExportTest, AsksBeforeItReplacesAnything) {
