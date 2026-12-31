@@ -251,6 +251,40 @@ TEST_F(ModulationTest, AVolumeFollowsAnEnvelopeWithinAMillisecond) {
   EXPECT_LT(Jump(), 0.5f / 480 + 0.0001f);  // That is one, though.
 }
 
+// Only the envelope is quick, not what is done by hand.
+TEST_F(ModulationTest, AnUnmuteAndAFaderAreAsGentleAsWithoutAnEnvelope) {
+  bool up = true;
+  Envelope envelope([&](int) { return up ? 1.0f : 0.0f; });
+  Tone tone(0.5f);
+  rack.SetChains({{1, {.signals = true}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, -6.0f / 66.0f}}});
+  Press(1);
+  Press(2);
+  Hear(100);
+  const auto is_gentle = [&](const char* what) {
+    heard = {};
+    Hear(20);
+    EXPECT_GT(Jump(), 0.0f) << what;
+    EXPECT_LT(Jump(), 0.5f / 480 + 0.0001f) << what;
+  };
+  rack.SetMix(2, {.mute = true});
+  is_gentle("mute");
+  rack.SetMix(2, {});
+  is_gentle("unmute");
+  rack.SetMix(2, {.volume = -30.0});
+  is_gentle("volume");
+  rack.SetMix(2, {.pan = 1.0});
+  is_gentle("pan");
+  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, -60.0f / 66.0f}}});
+  is_gentle("signal");
+  up = false;  // And after that it is quick again.
+  heard = {};
+  Hear(20);
+  EXPECT_GT(Jump(), 0.5f / 100);
+}
+
 TEST_F(ModulationTest, APanFollowsAsQuickly) {
   Envelope envelope(Always);
   Tone tone(0.5f);

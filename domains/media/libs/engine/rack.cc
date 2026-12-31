@@ -87,6 +87,9 @@ struct Rack::Way : Fading {
   // The same of the volume and pan of what it is out of, once it has played.
   std::optional<std::array<float, 2>> sides = {};
   std::unique_ptr<Delay> line = {};
+  // What people had set as it last played, and whether that is still on its way.
+  std::tuple<Mix, bool, const Moves*> set = {};
+  bool turns = false;
 };
 
 // The Curves of a part or an effect.
@@ -1103,9 +1106,11 @@ void Rack::PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route
   const float* const louder = add_up(route.volume, 0);
   const float* const across = add_up(route.pan, 1);
   const bool pulled = louder != nullptr || across != nullptr;
-  // An envelope is as gentle as it means to be.
-  const bool quick = pulled && !silent && !part.mix.mute;
-  const auto most = static_cast<float>(1 / ((quick ? kQuickFade : kFade) * rate_));
+  // An envelope is as gentle as it means to be, but not what is done by hand.
+  const auto most = static_cast<float>(1 / (kFade * rate_)),
+             quick = static_cast<float>(1 / (kQuickFade * rate_));
+  const std::tuple set{part.mix, silent, part.moves.get()};
+  way.turns |= !pulled || std::exchange(way.set, set) != set;
   EachPlace(
       plan, part.late + route.wait, samples,
       [&](int start, int length, std::int64_t first, const Samples& by, bool played) {
@@ -1125,16 +1130,20 @@ void Rack::PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route
           const bool moves = played && (volume.first != volume.last || pan.first != pan.last);
           const auto until = played ? std::min(end, first + length) : first + length;
           const auto follow = [&](std::int64_t i, const std::array<float, 2>& wanted) {
+            const float step = way.turns ? most : quick;
+            bool there = true;
             for (size_t c = 0; c < 2; ++c) {
               const float in = from[c][start + i - first];
               auto& gain = sides[c];
               // Where there is no sound, nothing can click.
               gain = in == 0.0f || (jumps && start == 0 && i == first)
                          ? wanted[c]
-                         : std::clamp(wanted[c], gain - most, gain + most);
+                         : std::clamp(wanted[c], gain - step, gain + step);
+              there &= gain == wanted[c];
               // As that may be infinite.
               to[c][start + i - first] = gain == 0.0f ? 0.0f : in * gain;
             }
+            if (there && pulled) way.turns = false;
           };
           if (pulled) {
             constexpr auto kRange = static_cast<float>(Mix::kLoudest - Mix::kQuietest);
