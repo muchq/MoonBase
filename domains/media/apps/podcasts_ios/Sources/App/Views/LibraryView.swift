@@ -157,8 +157,11 @@ private struct LibraryShelf: View {
         let shelf = model.shelf
         let layout = model.libraryLayout
         let searching = SearchInput(query) != nil
-        Group {
-            if layout == .grid && !searching {
+        // The shelf stays under the results: swapping it out on the first
+        // letter can lose the next one typed.
+        ZStack {
+            Group {
+            if layout == .grid {
                 ScrollView {
                     ShelfGrid(rows: shelf.rows, move: { if let order = model.shelf.moving($0, onto: $1) { model.reorder(order) } }, rename: { folder in
                         folderToRename = folder
@@ -169,9 +172,6 @@ private struct LibraryShelf: View {
                 }
             } else {
                 List {
-                    if searching {
-                        SearchResults(query: query, current: current)
-                    } else {
                         // One ForEach: a List fires only the first of several onMoves.
                         ForEach(shelf.rows) { row in
                             switch row {
@@ -201,9 +201,15 @@ private struct LibraryShelf: View {
                         }
                         .onMove { model.reorder(shelf.moving($0, to: $1)) }
                         .rowsOverBackground()
-                    }
                 }
                 .listStyle(.plain)
+            }
+            }
+            .opacity(searching ? 0 : 1)
+            .allowsHitTesting(!searching)
+            .accessibilityHidden(searching)
+            if searching {
+                List { SearchResults(query: query, current: current) }.listStyle(.plain)
             }
         }
         .refreshable { await model.refreshAll() }
