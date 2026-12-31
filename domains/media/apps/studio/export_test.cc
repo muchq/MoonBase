@@ -35,6 +35,9 @@ class ExportTest : public ::testing::Test {
     juce::OwnedArray<juce::PluginDescription> found;
     format.findAllTypesForFile(found, Runfile("FAULTY").getFullPathName());
     faulty = *found[0];
+    found.clear();
+    format.findAllTypesForFile(found, Runfile("FAULTY_EFFECT").getFullPathName());
+    effect = *found[0];
     dialogs.folder = wav;
     Open();
   }
@@ -50,7 +53,7 @@ class ExportTest : public ::testing::Test {
     session =
         std::make_unique<Session>(Runfile("SILENT_ENGINE"), home.getChildFile("Untitled.mqstudio"));
     files = std::make_unique<Files>(*session, dialogs);
-    session->SetInstalled({faulty});
+    session->SetInstalled({faulty, effect});
   }
   // Has no instrument, and is chosen.
   void AddBareTrack(const juce::String& name) {
@@ -107,7 +110,7 @@ class ExportTest : public ::testing::Test {
   const juce::ScopedJuceInitialiser_GUI juce_;
   const juce::File home = juce::File(::testing::TempDir()).getChildFile("home");
   const juce::File wav = home.getChildFile("Song.wav");
-  juce::PluginDescription faulty;
+  juce::PluginDescription faulty, effect;
   Answers dialogs;
   std::unique_ptr<Session> session;
   std::unique_ptr<Files> files;
@@ -179,7 +182,7 @@ TEST_F(ExportTest, HasWhatIsHeldWhereItBegins) {
   constexpr engine::Loop kSelection{kBeat / 2, 2 * kBeat};
   files->Export(Part::kSelection, kSelection);
   ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
-  EXPECT_EQ(dialogs.asked[0], "Left out, as the instrument isn't playing: Bare. Export anyway?");
+  EXPECT_EQ(dialogs.asked[0], "Bare can't play and will be left out. Export anyway?");
   session->Undo();
   session->Undo();
   Export(Part::kSelection, kSelection);
@@ -202,7 +205,7 @@ TEST_F(ExportTest, HasNothingOfANoteThatEndsWhereItBegins) {
   dialogs.answers = {"Cancel"};
   files->Export(Part::kSelection, kSelection);
   ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
-  EXPECT_EQ(dialogs.asked[0], "Left out, as the instrument isn't playing: Bare. Export anyway?");
+  EXPECT_EQ(dialogs.asked[0], "Bare can't play and will be left out. Export anyway?");
 }
 
 TEST_F(ExportTest, MissesNothingOfAKeyThatHasEndedSince) {
@@ -356,7 +359,7 @@ TEST_F(ExportTest, SaysWhichTracksWouldBeMissing) {
   dialogs.answers = {"Cancel"};
   files->Export(Part::kSong);
   ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
-  EXPECT_EQ(dialogs.asked[0], "Left out, as the instrument isn't playing: Track 2. Export anyway?");
+  EXPECT_EQ(dialogs.asked[0], "Track 2 can't play and will be left out. Export anyway?");
   EXPECT_FALSE(wav.exists());
   dialogs.answers = {"Export"};
   Export(Part::kSong);
@@ -373,11 +376,74 @@ TEST_F(ExportTest, SaysWhenNothingPlays) {
     dialogs.answers = {"OK"};
     files->Export(part);
     ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
-    EXPECT_EQ(dialogs.asked[0],
-              "There is nothing to export, as the instrument isn't playing: Track 1.");
+    EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as Track 1 can't play.");
   }
   EXPECT_FALSE(wav.exists());
 }
+
+TEST_F(ExportTest, HasTheEffectsAsTheyAre) {
+  Write(0);
+  session->AddEffect(1, effect);
+  session->AddEffect(engine::kMix, effect);
+  ASSERT_TRUE(Playing());
+  ASSERT_TRUE(Until([&] { return session->Status().isEmpty(); }));
+  Export(Part::kSong);
+  EXPECT_NEAR(At(Read(wav), 0), 0.0625f, 1e-4f);
+  dialogs.folder = home.getChildFile("Tracks");
+  Export(Part::kEachTrack);
+  EXPECT_NEAR(At(Read(dialogs.folder.getChildFile("1 Faulty.wav")), 0), 0.125f, 1e-4f);
+  EXPECT_TRUE(dialogs.asked.isEmpty());
+}
+
+TEST_F(ExportTest, SaysWhichEffectsAreNotHere) {
+  session->SetInstalled({faulty});
+  Write(0);
+  session->AddEffect(1, effect);
+  ASSERT_TRUE(Playing());
+  dialogs.answers = {"Export"};
+  Export(Part::kSong);
+  EXPECT_EQ(dialogs.asked[0],
+            effect.name + " can't be loaded, so the sound will go past. Export anyway?");
+  EXPECT_NEAR(At(Read(wav), 0), 0.25f, 1e-4f);
+}
+
+// Whether it crashed or hung.
+class OffTest : public ExportTest, public ::testing::WithParamInterface<float> {};
+
+TEST_P(OffTest, HasNothingWhileAnEffectOnTheMixIsOff) {
+  Write(0);
+  session->Edit("louder", [](auto& song) { song.tracks[0].mix.volume = 6.0; });
+  ASSERT_TRUE(Playing());
+  // Until it is as loud as the effect can't stand.
+  for (int i = 0; i < 3; ++i)
+    session->Play(juce::MidiMessage::noteOn(1, faults::kTurnsUp, juce::uint8{100}));
+  juce::VST3PluginFormatHeadless format;
+  juce::String error;
+  const auto made = format.createInstanceFromDescription(effect, 48000, 480, error);
+  ASSERT_NE(made, nullptr) << error;
+  made->getParameters()[0]->setValue(GetParam());
+  juce::AudioBuffer<float> audio(2, 480);
+  juce::MidiBuffer midi;
+  made->prepareToPlay(48000, 480);
+  made->processBlock(audio, midi);
+  juce::MemoryBlock settings;
+  made->getStateInformation(settings);
+  session->Edit("an effect", [&](auto& song) {
+    song.effects.push_back({50, project::Describe(effect)});
+    song.effects[0].plugin.settings = settings;
+  });
+  ASSERT_TRUE(Until([&] { return session->playing(50); }));
+  session->Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  ASSERT_TRUE(Playing());
+  dialogs.answers = {"OK"};
+  files->Export(Part::kSong);
+  ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
+  EXPECT_EQ(dialogs.asked[0],
+            "There is nothing to export, as " + effect.name + " on the mix is off.");
+}
+
+INSTANTIATE_TEST_SUITE_P(Each, OffTest, ::testing::Values(0.5f, faults::kHangingLevel));
 
 TEST_F(ExportTest, SaysWhenAnInstrumentIsStillLoading) {
   Write(0);

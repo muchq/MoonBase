@@ -11,6 +11,11 @@ class Instrument : public juce::AudioProcessor {
   explicit Instrument(int channels = 2)
       : AudioProcessor(BusesProperties().withOutput(
             "Out", juce::AudioChannelSet::canonicalChannelSet(channels))) {}
+  // One that works on sound.
+  Instrument(int in, int out)
+      : AudioProcessor(BusesProperties()
+                           .withInput("In", juce::AudioChannelSet::canonicalChannelSet(in))
+                           .withOutput("Out", juce::AudioChannelSet::canonicalChannelSet(out))) {}
 
   void prepareToPlay(double, int) override {}
   void releaseResources() override {}

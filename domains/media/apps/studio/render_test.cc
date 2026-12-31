@@ -46,7 +46,9 @@ class RenderTest : public ::testing::Test {
     setenv("KEYBOARD", "/dev/null", 1);
     unsetenv("XDG_CONFIG_HOME");
     setenv("DISPLAY", "none", 1);  // JUCE opens :0 without it.
-    for (const auto& [variable, name] : {std::pair("EXAMPLE", "Example"), {"FAULTY", "Faulty"}}) {
+    for (const auto& [variable, name] : {std::pair("EXAMPLE", "Example"),
+                                         {"FAULTY", "Faulty"},
+                                         {"FAULTY_EFFECT", "FaultyEffect"}}) {
       const auto bundle = home.getChildFile(".vst3").getChildFile(name).withFileExtension(".vst3");
       ASSERT_TRUE(Runfile(variable).copyDirectoryTo(bundle));
       juce::OwnedArray<juce::PluginDescription> found;
@@ -203,6 +205,21 @@ TEST_F(RenderTest, NamesAPluginThatIsMissing) {
   project.tracks[1].places.clear();  // As then there is nothing to miss.
   Save(project);
   EXPECT_EQ(Renders().code, 0);
+}
+
+TEST_F(RenderTest, NamesAnEffectThatIsMissing) {
+  auto project = Song();
+  project.tracks[1].effects = {{7, project::Describe(installed[2])}};
+  Save(project);
+  EXPECT_EQ(Renders().code, 0);
+  project.tracks[1].effects[0].plugin.name = "Gone";
+  project.tracks[1].effects[0].plugin.id = 1;
+  Save(project);
+  ASSERT_TRUE(wav.deleteFile());
+  const auto run = Renders();
+  EXPECT_EQ(run.code, 1);
+  EXPECT_EQ(run.said, "Gone isn't installed.");
+  EXPECT_FALSE(wav.exists());
 }
 
 TEST_F(RenderTest, NamesAPluginThatCrashesAndLeavesWhatWasThere) {

@@ -26,6 +26,8 @@ Desk::Desk(Session& session, Transport& transport)
       edit_("editor", "Open editor", audio::Words("Open editor"),
             [this] { session_.ShowEditor(); }),
       turn_on_("turn on", "Turn on", audio::Words("Turn on"), [this] { session_.TurnOn(); }),
+      track_effects_(session, Effects::Of::kTrack),
+      mix_effects_(session, Effects::Of::kMix),
       bar_(session, transport),
       arrangement_(session, transport),
       keys_(held_, backdrop_, [this] {
@@ -34,8 +36,9 @@ Desk::Desk(Session& session, Transport& transport)
                 keys_.findChildWithID("app settings")));
       }) {
   setLookAndFeel(&look_);
-  for (juce::Component* const each : std::initializer_list<juce::Component*>{
-           &choose_, &edit_, &turn_on_, &bar_, &arrangement_, &keys_})
+  for (juce::Component* const each :
+       std::initializer_list<juce::Component*>{&choose_, &edit_, &turn_on_, &track_effects_,
+                                               &mix_effects_, &bar_, &arrangement_, &keys_})
     addAndMakeVisible(*each);
   held_.addListener(this);
   setSize(kWidth, kTop + kSong + audio::Keys::kHeight);
@@ -58,6 +61,8 @@ void Desk::Refresh() {
   }
   edit_.setEnabled(session_.playing());
   turn_on_.setVisible(session_.off());
+  track_effects_.Refresh();
+  mix_effects_.Refresh();
   bar_.Refresh();
   arrangement_.Refresh();
   // Not all of it, as each note that is recorded comes here.
@@ -116,7 +121,11 @@ void Desk::resized() {
   card_ = area.reduced(2 * kGrid).withTrimmedBottom(-kGrid);
   auto inside = card_.reduced(2 * kGrid, kGrid);
   gauge_ = inside.removeFromBottom(kGrid);
-  auto row = inside.withSizeKeepingCentre(inside.getWidth(), kKeyHeight);
+  inside = inside.withSizeKeepingCentre(inside.getWidth(), 2 * kKeyHeight + kGrid);
+  auto row = inside.removeFromTop(kKeyHeight);
+  auto effects = inside.removeFromBottom(kKeyHeight);
+  track_effects_.setBounds(effects.removeFromLeft(effects.getWidth() / 2).withTrimmedRight(kGrid));
+  mix_effects_.setBounds(effects.withTrimmedLeft(kGrid));
   choose_.setBounds(row.removeFromLeft(24 * kGrid));
   row.removeFromLeft(kGrid);
   edit_.setBounds(row.removeFromLeft(14 * kGrid));

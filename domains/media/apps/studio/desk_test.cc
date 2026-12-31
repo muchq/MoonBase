@@ -10,6 +10,9 @@
 
 #include "domains/media/libs/audio/testing/repaints.h"
 #include "domains/media/libs/engine/testing/faults.h"
+#include "domains/media/libs/engine/testing/screen.h"
+
+#undef KeyPress  // X's, and not JUCE's.
 
 namespace studio {
 namespace {
@@ -42,11 +45,11 @@ class DeskTest : public ::testing::Test {
     session.on_change = transport.on_change = [this] { desk.Refresh(); };
 
     juce::VST3PluginFormatHeadless format;
-    for (const char* const each : {"FAULTY", "EXAMPLE"})
+    for (const char* const each : {"FAULTY", "EXAMPLE", "FAULTY_EFFECT"})
       format.findAllTypesForFile(found, Runfile(each).getFullPathName());
   }
   void Install() {
-    session.SetInstalled({*found[0], *found[1]});
+    session.SetInstalled({*found[0], *found[1], *found[2]});
     ASSERT_TRUE(Until([&] { return session.playing(); }));
   }
   [[nodiscard]] bool Until(const std::function<bool()>& so, int seconds = 30) {
@@ -284,6 +287,47 @@ TEST_F(DeskTest, TurnsOnAPluginThatCrashed) {
   KeyOf("turn on").onClick();
   EXPECT_TRUE(Until([&] { return session.playing(); }));
   EXPECT_FALSE(KeyOf("turn on").isVisible());
+}
+
+TEST_F(DeskTest, AddsAnEffectAndTurnsItOnAfterACrash) {
+  Install();
+  session.SetInstrument(*found[0]);
+  ASSERT_TRUE(Until([&] { return desk.instrument() == "Faulty" && session.playing(); }));
+  auto& effects = dynamic_cast<Effects&>(*desk.findChildWithID("mix effects"));
+  Choose(effects.Adds(), found[2]->name);
+  const int id = session.song().effects.at(0).id;
+  ASSERT_TRUE(Until([&] { return session.playing(id); }));
+  EXPECT_TRUE(Items(effects.MenuOf(id))[0].enabled);  // Its editor.
+  session.Edit("louder", [](auto& song) { song.tracks[0].mix.volume = 6.0; });
+  session.Play(juce::MidiMessage::noteOn(1, engine::testing::kTurnsUp, juce::uint8{100}));
+  session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+  ASSERT_TRUE(Until([&] { return KeyOf("turn on").isVisible(); }));
+  EXPECT_EQ(desk.status(), found[2]->name + " crashed, so nothing can be heard");
+  EXPECT_TRUE(effects.findChildWithID("effect " + juce::String(id))
+                  ->getTitle()
+                  .endsWith("which has a problem"));
+  KeyOf("turn on").onClick();
+  EXPECT_TRUE(Until([&] { return session.playing(id); }));
+  EXPECT_FALSE(KeyOf("turn on").isVisible());
+}
+
+// Before the engine starts, which gets it too.
+struct HasAScreen {
+  engine::testing::Screen screen;
+};
+class WindowTest : public HasAScreen, public DeskTest {};
+
+TEST_F(WindowTest, OpensTheEditorOfATracksEffect) {
+  Install();
+  session.SetInstrument(*found[0]);
+  ASSERT_TRUE(Until([&] { return desk.instrument() == "Faulty" && session.playing(); }));
+  auto& effects = dynamic_cast<Effects&>(*desk.findChildWithID("track effects"));
+  Choose(effects.Adds(), found[2]->name);
+  const int id = session.song().tracks[0].effects.at(0).id;
+  EXPECT_NE(effects.findChildWithID("effect " + juce::String(id)), nullptr);
+  ASSERT_TRUE(Until([&] { return session.playing(id); }));
+  Choose(effects.MenuOf(id), "Open editor");
+  EXPECT_TRUE(Until([&] { return screen.Shows(found[2]->name.toStdString()); }));
 }
 
 TEST_F(DeskTest, TheSoundMenuChoosesWhereAndHowQuickly) {

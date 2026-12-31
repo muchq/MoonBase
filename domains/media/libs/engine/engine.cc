@@ -48,8 +48,16 @@ void Engine::Launch() {
   if (process_ != nullptr) watchdog_.emplace(*process_, kLongestBlock, patience_);
   SendChoice();
   SendTimeline();
-  for (const auto& [track, state] : tracks_)
-    if (!Off(state.state)) Load(track);
+  // Effects first, so that nothing is heard without them.
+  std::set<int> loaded;
+  const auto load = [&](int track) {
+    const auto found = tracks_.find(track);
+    if (found != tracks_.end() && !Off(found->second.state) && loaded.insert(track).second)
+      Load(track);
+  };
+  for (const auto& [track, effects] : effects_)
+    for (const auto& effect : effects) load(effect.number);
+  for (const auto& [track, state] : tracks_) load(track);
 }
 
 void Engine::SendChoice() {
@@ -76,6 +84,7 @@ void Engine::Load(int track) {
   // First, so that once it plays it has the keyboards.
   if (track == listening_) SendListening();
   SendMix(track);  // And is as loud as it should be.
+  SendChains();    // And in its place, if it is an effect.
   process_->channel().Send(Pack({Kind::kLoad, number, out.getMemoryBlock()}));
   SendNotes(track);
 }
@@ -98,6 +107,7 @@ void Engine::Remove(int track) {
   tracks_.erase(track);
   notes_.erase(track);
   mixes_.erase(track);
+  effects_.erase(track);
   heard_.erase(track);
 }
 
@@ -137,6 +147,27 @@ void Engine::SendMix(int track) {
   const auto mix = mixes_.find(track);
   if (process_ == nullptr || number == numbers_.end() || mix == mixes_.end()) return;
   process_->channel().Send(Pack({Kind::kMix, number->second, Write(mix->second)}));
+}
+
+void Engine::SetEffects(int track, std::vector<Link> effects) {
+  if (std::exchange(effects_[track], effects) != effects) SendChains();
+}
+
+void Engine::SendChains() {
+  if (process_ == nullptr) return;
+  Chains chains;
+  for (const auto& [track, effects] : effects_) {
+    const auto owner = numbers_.find(track);
+    // Without an instrument it has a number that nothing plays, as its effects may be there first.
+    auto& chain = chains[track == kMix ? kMix : owner == numbers_.end() ? -track : owner->second];
+    for (const auto& effect : effects) {
+      const auto number = numbers_.find(effect.number);
+      if (number == numbers_.end()) continue;
+      chain.links.push_back({number->second, effect.on});
+      chain.silent |= effect.on && tracks_.at(effect.number).lost;
+    }
+  }
+  process_->channel().Send(Pack({Kind::kChains, 0, Write(chains)}));
 }
 
 void Engine::SetTimeline(const Timeline& timeline) {
@@ -266,6 +297,7 @@ void Engine::Tick() {
       if (!Off(state.state)) state.state = State::kLoading;
     if (const auto blamed = TrackOf(death->plugin); blamed != tracks_.end()) {
       blamed->second.state = death->hung ? State::kHung : State::kCrashed;
+      blamed->second.lost = true;
       unexplained_ = 0;
     } else {
       unexplained_ = played_ > kSoon ? 1 : unexplained_ + 1;
@@ -295,7 +327,10 @@ void Engine::Hear(const juce::MemoryBlock& packed) {
   const auto found = TrackOf(message.plugin);
   if (found == tracks_.end()) return;
   auto& track = found->second;
-  if (message.kind == Kind::kPlaying) track.state = State::kPlaying;
+  if (message.kind == Kind::kPlaying) {
+    track.state = State::kPlaying;
+    if (std::exchange(track.lost, false)) SendChains();
+  }
   if (message.kind == Kind::kFailed) {
     track.state = State::kFailed;
     track.error = message.rest.toString();

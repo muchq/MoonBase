@@ -60,6 +60,31 @@ class Tone final : public testing::Instrument {
   int at_ = 0, key_ = 0;
 };
 
+// Halves, late.
+class Late final : public testing::Instrument {
+ public:
+  explicit Late(int late) : Instrument(2, 2), late_(late) {
+    setLatencySamples(late);
+    prepareToPlay(0, 0);
+  }
+  void prepareToPlay(double, int) override {
+    for (auto& kept : kept_) kept.assign(1 << 17, 0.0f);
+  }
+  void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
+    for (int i = 0; i < audio.getNumSamples(); ++i, ++at_)
+      for (int c = 0; c < 2; ++c) {
+        auto& kept = kept_[static_cast<size_t>(c)];
+        kept[at_ % kept.size()] = audio.getSample(c, i) / 2;
+        audio.setSample(c, i, kept[(at_ + kept.size() - static_cast<size_t>(late_)) % kept.size()]);
+      }
+  }
+
+ private:
+  const int late_;
+  std::array<std::vector<float>, 2> kept_;
+  size_t at_ = 0;
+};
+
 class RenderTest : public ::testing::Test {
  protected:
   RenderTest() { folder.createDirectory(); }
@@ -130,6 +155,95 @@ TEST_F(RenderTest, HasTheSamplesOfPlayingItLive) {
     Tone c(0.999), d(0.99);
     ExpectSame(rendered, Live(job, {&c, &d}, rendered.getNumSamples(), block));
   }
+}
+
+// Or a song would begin with silence, and lose its end.
+TEST_F(RenderTest, BeginsAndEndsInTimeHoweverLateItsEffectsAre) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, 2 * kBeat, 67, 100}}}),
+          .outputs = {{song}},
+          .to = 2 * kBeat};
+  Tone a, b;
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  auto plain = Read(song);
+  ASSERT_EQ(plain.getNumSamples(), 2 * kBeatSamples);
+  plain.applyGain(0.25f);
+  Late first(700), second(0), mix(33);
+  job.tracks[0].effects = {{}};
+  job.tracks[1].effects = {{}};
+  job.effects = {{}};
+  for (const auto part : {Loop{0, 2 * kBeat}, Loop{kBeat, 2 * kBeat}}) {
+    job.from = part.start;
+    ASSERT_TRUE(Render(job, {&a, &b, &first, &second, &mix}, board).wasOk());
+    const auto late = Read(song);
+    if (part.start == 0) ExpectSame(late, plain);
+    EXPECT_EQ(late.getNumSamples(), (part.end - part.start) / kBeat * kBeatSamples);
+  }
+}
+
+// Which is more than the rest wait for.
+TEST_F(RenderTest, LosesNothingOfTheRestIfOneIsLaterThanASecond) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {}}), .outputs = {{song}}, .to = 2 * kBeat};
+  Tone a, b;
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  const auto plain = Read(song);
+  job.tracks[1].effects = {{}};
+  Late late(60000);
+  ASSERT_TRUE(Render(job, {&a, &b, &late}, board).wasOk());
+  ExpectSame(Read(song), plain);
+}
+
+// But for the silence at its start.
+TEST_F(RenderTest, HasTheSamplesOfPlayingLateEffectsLive) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{500, kBeat, 67, 100}}}),
+          .outputs = {{song}},
+          .to = 2 * kBeat};
+  job.tracks[0].effects = job.effects = {{}};
+  Tone a(0.99), b(0.99);
+  Late track(700), mix(33);
+  ASSERT_TRUE(Render(job, {&a, &b, &track, &mix}, board).wasOk());
+  const auto rendered = Read(song);
+  Tone c(0.99), d(0.99);
+  Late live_track(700), live_mix(33);
+  Rack rack(board);
+  rack.Prepare(kRate, 64);
+  rack.SetChains({{1, {{{3}}}}, {kMix, {{{4}}}}});
+  int number = 0;
+  for (auto* const plugin :
+       std::initializer_list<juce::AudioProcessor*>{&c, &d, &live_track, &live_mix})
+    rack.Add(++number, *plugin);
+  for (const int track_number : {1, 2})
+    rack.SetNotes(track_number, job.tracks[static_cast<size_t>(track_number - 1)].notes);
+  rack.PlaySong(0);
+  juce::AudioBuffer<float> live(2, rendered.getNumSamples() + 733);
+  for (int at = 0; at < live.getNumSamples(); at += 64) {
+    const std::array out{live.getWritePointer(0, at), live.getWritePointer(1, at)};
+    rack.Play(out.data(), 2, std::min(64, live.getNumSamples() - at), at / kRate);
+  }
+  EXPECT_EQ(live.getMagnitude(0, 733), 0.0f);
+  juce::AudioBuffer<float> heard(2, rendered.getNumSamples());
+  for (int side = 0; side < 2; ++side)
+    heard.copyFrom(side, 0, live, side, 733, heard.getNumSamples());
+  EXPECT_GT(rendered.getMagnitude(0, rendered.getNumSamples()), 0.1f);
+  ExpectSame(rendered, heard);
+}
+
+// The mix's own effects act on all of them at once, so those are in none of these files.
+TEST_F(RenderTest, TheFilesOfTracksWithEffectsLineUpWithTheSong) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 67, 100}}}),
+          .outputs = {{song}, {one, 1}, {two, 2}},
+          .to = 2 * kBeat};
+  job.tracks[0].effects = {{}};
+  job.effects = {{}};
+  Tone a, b;
+  Late track(700), mix(33);
+  ASSERT_TRUE(Render(job, {&a, &b, &track, &mix}, board).wasOk());
+  auto sum = Read(one);
+  const auto other = Read(two), all = Read(song);
+  EXPECT_NE(sum.getSample(0, 0), 0.0f);
+  ASSERT_EQ(sum.getNumSamples(), 2 * kBeatSamples);
+  for (int c = 0; c < 2; ++c) sum.addFrom(c, 0, other, c, 0, sum.getNumSamples());
+  sum.applyGain(0.5f);
+  ExpectSame(sum, all);
 }
 
 TEST_F(RenderTest, HasThemAtAnotherRateToo) {

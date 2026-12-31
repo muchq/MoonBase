@@ -19,17 +19,23 @@ enum class Part { kSong, kLoop, kSelection, kEachTrack };
 // If there is any of it. `selection` is for that part only, here and below.
 bool Has(const project::Project& song, Part part, engine::Loop selection = {});
 
-// What a track would play with.
+// What there is of a plug-in of the song.
 struct Found {
-  std::optional<juce::PluginDescription> plugin = {};  // If it can.
+  std::optional<juce::PluginDescription> plugin = {};  // If it can play.
   bool loading = false;                                // Or not yet.
+  bool off = false;                                    // Or not again, as it crashed.
 };
-using Look = std::function<Found(const project::Track&)>;
+// By the ID that project::ForEachPlugin has for it.
+using Look = std::function<Found(int id, const project::Plugin&)>;
 
 struct Order {
   engine::Job job;  // Without outputs if nothing plays.
-  // The tracks, by ID, that should be in it, but that can't play, or not yet.
+  // The tracks, by ID, that should be in it, but that can't play, or not yet. An effect that is off
+  // silences its track.
   std::vector<int> silent, loading;
+  // Effects that would be heard, by ID, but aren't here, so that the sound goes past them.
+  std::vector<int> missing = {};
+  std::optional<int> stops = {};  // The one on the mix that is off, and so silences it all.
 };
 // To the file `where`, or in that folder for each track. With the settings that `song` has.
 Order Place(const project::Project& song, const Look& look, double rate, Part part,

@@ -150,6 +150,20 @@ TEST_F(HeadsTest, AScreenReaderSaysWhichTrackTheyAreOf) {
   EXPECT_EQ(head.getTitle(), "Lead");
 }
 
+TEST_F(HeadsTest, NamesThePluginThatHasTrouble) {
+  juce::PluginDescription gone;
+  gone.name = "Gone";
+  session.SetInstalled({});
+  session.Edit("an effect", [&](auto& song) {
+    song.tracks[1].effects.push_back({99, project::Describe(gone)});
+  });
+  EXPECT_EQ(session.Trouble(7), 99);
+  session.Edit("an instrument",
+               [&](auto& song) { song.tracks[1].instrument = project::Describe(gone); });
+  EXPECT_EQ(session.Trouble(7), 7);
+  EXPECT_EQ(session.Trouble(1), std::nullopt);
+}
+
 TEST_F(HeadsTest, ADoubleClickPutsItBack) {
   session.Edit("mixing", [](auto& song) { song.tracks[1].mix = {-20.0, 0.5, true}; });
   for (const char* const id : {"volume", "pan"}) {

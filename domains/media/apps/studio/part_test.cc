@@ -30,12 +30,21 @@ class PartTest : public ::testing::Test {
             .places = {{1, at, kBeat}}};
   }
   // As if each were here, but for those with these names.
-  static Found LookFor(const project::Track& track) {
-    if (track.instrument->name == "Gone") return {};
-    if (track.instrument->name == "Slow") return {.loading = true};
+  static Found LookFor(int, const project::Plugin& wanted) {
+    if (wanted.name == "Gone") return {};
+    if (wanted.name == "Slow") return {.loading = true};
+    if (wanted.name == "Off") return {.off = true};
     juce::PluginDescription plugin;
-    plugin.name = track.instrument->name;
+    plugin.name = wanted.name;
     return {.plugin = plugin};
+  }
+  static project::Effect Effect(int id, const juce::String& plugin, bool on = true) {
+    return {id, *Track(id, plugin, 0).instrument, on};
+  }
+  static std::vector<juce::String> Names(const std::vector<engine::Job::Effect>& effects) {
+    std::vector<juce::String> names;
+    for (const auto& effect : effects) names.push_back(effect.plugin.name);
+    return names;
   }
   Order Place(Part part, engine::Loop selection = {}) const {
     return studio::Place(song, LookFor, 44100, part, file, selection);
@@ -49,7 +58,7 @@ class PartTest : public ::testing::Test {
 };
 
 TEST_F(PartTest, HasAllThatTheSongIs) {
-  const auto [job, silent, loading] = Place(Part::kSong);
+  const auto [job, silent, loading, missing, stops] = Place(Part::kSong);
   EXPECT_EQ(job.timeline, (engine::Timeline{.tempo = song.tempo, .meters = song.meters}));
   EXPECT_EQ(job.rate, 44100);
   EXPECT_EQ(job.from, 0);
@@ -91,14 +100,14 @@ TEST_F(PartTest, MixesEachTrackAsTheSongDoesAndLeavesOutThoseThatAreMuted) {
   song.tracks[0].mix.mute = song.tracks[1].mix.mute = true;
   song.tracks.push_back({.name = "Bare", .instrument = {}, .id = 8, .mix = {.mute = true}});
   for (const auto part : {Part::kSong, Part::kEachTrack}) {
-    const auto [job, silent, loading] = Place(part);
+    const auto [job, silent, loading, missing, stops] = Place(part);
     ASSERT_EQ(job.tracks.size(), 2u);
     EXPECT_EQ(job.tracks[0].mix, engine::Mix());
     EXPECT_EQ(job.tracks[1].mix, song.tracks[3].mix);
     EXPECT_TRUE(silent.empty());  // It wouldn't be heard anyway.
   }
   EXPECT_TRUE(Place(Part::kSong).job.gone.empty());
-  const auto [job, silent, loading] = Place(Part::kEachTrack);
+  const auto [job, silent, loading, missing, stops] = Place(Part::kEachTrack);
   // What they had when they weren't.
   EXPECT_EQ(job.gone,
             (std::vector{file.getChildFile("1 Muted.wav"), file.getChildFile("2 Gone.wav")}));
@@ -106,6 +115,53 @@ TEST_F(PartTest, MixesEachTrackAsTheSongDoesAndLeavesOutThoseThatAreMuted) {
   ASSERT_EQ(files.size(), 2u);
   EXPECT_EQ(files[1].file, file.getChildFile("4 Lead.wav"));
   EXPECT_EQ(files[1].track, 2);
+}
+
+TEST_F(PartTest, GoesThroughTheEffectsThatAreOn) {
+  song.tracks[1].effects = {Effect(11, "One"), Effect(12, "Bypassed", false), Effect(13, "Two")};
+  song.effects = {Effect(14, "Three"), Effect(15, "Off", false)};
+  for (const auto part : {Part::kSong, Part::kLoop, Part::kEachTrack}) {
+    const auto order = Place(part);
+    const auto& job = order.job;
+    EXPECT_TRUE(job.tracks[0].effects.empty());
+    EXPECT_EQ(Names(job.tracks[1].effects), (std::vector<juce::String>{"One", "Two"}));
+    EXPECT_EQ(job.tracks[1].effects[1].settings.toString(), "Two");
+    // Which acts on all of them at once, so no track's file could have it.
+    EXPECT_EQ(Names(job.effects), part == Part::kEachTrack ? std::vector<juce::String>{}
+                                                           : std::vector<juce::String>{"Three"});
+    EXPECT_TRUE(order.missing.empty() && order.silent.empty() && !order.stops);
+  }
+}
+
+TEST_F(PartTest, SaysWhichEffectsAreNotHere) {
+  song.tracks[0].effects = {Effect(11, "Gone"), Effect(12, "One")};
+  song.tracks[1].effects = {Effect(13, "Slow")};
+  song.effects = {Effect(14, "Gone"), Effect(15, "Slow")};
+  const auto order = Place(Part::kSong);
+  EXPECT_EQ(order.missing, (std::vector{11, 14}));
+  EXPECT_EQ(order.loading, (std::vector{13, 15}));
+  EXPECT_EQ(Names(order.job.tracks[0].effects), std::vector<juce::String>{"One"});
+  EXPECT_EQ(Place(Part::kEachTrack).missing, std::vector{11});
+  // A track is in it without a note there, as some instruments sound without one.
+  EXPECT_EQ(Place(Part::kLoop).missing, (std::vector{11, 14}));
+  song.tracks[0].mix.mute = true;
+  EXPECT_EQ(Place(Part::kSong).missing, std::vector{14});
+}
+
+// As in the app, where nothing comes out of it.
+TEST_F(PartTest, AnEffectThatIsOffSilencesWhatItIsOn) {
+  song.tracks[1].effects = {Effect(11, "Gone"), Effect(12, "Off")};
+  const auto order = Place(Part::kSong);
+  EXPECT_EQ(order.silent, std::vector{4});
+  EXPECT_TRUE(order.missing.empty());
+  EXPECT_EQ(order.job.tracks.size(), 1u);
+  EXPECT_FALSE(order.stops);
+  EXPECT_TRUE(Place(Part::kLoop).silent.empty());
+  song.effects = {Effect(13, "Off")};
+  EXPECT_EQ(Place(Part::kSong).stops, 13);
+  EXPECT_TRUE(Place(Part::kSong).job.outputs.empty());
+  EXPECT_FALSE(Place(Part::kEachTrack).stops);
+  EXPECT_EQ(Place(Part::kEachTrack).job.outputs.size(), 1u);
 }
 
 TEST_F(PartTest, OfTheLoopOrASelectionOnlyThat) {

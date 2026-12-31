@@ -64,6 +64,10 @@ class EngineTest : public ::testing::Test {
     format.findAllTypesForFile(found, Runfile("FAULTY").getFullPathName());
     ASSERT_EQ(found.size(), 1);
     plugin = *found[0];
+    found.clear();
+    format.findAllTypesForFile(found, Runfile("FAULTY_EFFECT").getFullPathName());
+    ASSERT_EQ(found.size(), 1);
+    effect = *found[0];
     const auto pipe = ::testing::TempDir() + "keyboard" + std::to_string(getpid());
     setenv("KEYBOARD", pipe.c_str(), 1);
     unlink(pipe.c_str());
@@ -140,12 +144,16 @@ class EngineTest : public ::testing::Test {
     return settled && Until([&] { return engine->TakePeak() == 0.0f; });
   }
   // Settings for a level, as the plug-in saves them.
-  juce::MemoryBlock Saved(float level) {
+  juce::MemoryBlock Saved(float level) { return Saved(plugin, level); }
+  juce::MemoryBlock Half() { return Saved(effect, 0.5f); }  // Of an effect.
+  static juce::MemoryBlock Saved(const juce::PluginDescription& of, float level,
+                                 float late = 0.0f) {
     juce::VST3PluginFormatHeadless format;
     juce::String error;
-    const auto made = format.createInstanceFromDescription(plugin, 48000, 480, error);
+    const auto made = format.createInstanceFromDescription(of, 48000, 480, error);
     EXPECT_NE(made, nullptr) << error;
     made->getParameters()[0]->setValue(level);
+    if (late > 0) made->getParameters()[1]->setValue(late);
     juce::AudioBuffer<float> audio(2, 480);
     juce::MidiBuffer midi;
     made->prepareToPlay(48000, 480);
@@ -162,7 +170,7 @@ class EngineTest : public ::testing::Test {
 
   const juce::ScopedJuceInitialiser_GUI juce_;
   int keyboard = -1;
-  juce::PluginDescription plugin;
+  juce::PluginDescription plugin, effect;
   std::unique_ptr<Engine> engine;
 };
 
@@ -920,6 +928,162 @@ TEST_F(EngineTest, EachTrackHasAMeter) {
   EXPECT_EQ(engine->TakePeak(3), 0.0f);  // Which isn't there.
   LetGo(2);
   EXPECT_TRUE(Until([&] { return engine->TakePeak(2) == 0.0f; }));
+}
+
+TEST_F(EngineTest, ATrackAndTheMixGoThroughTheirEffects) {
+  engine->SetEffects(1, {{10}, {11}});
+  engine->SetEffects(kMix, {{12}});
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->Set(2, plugin, Saved(0.5f));
+  engine->Set(10, effect, Half());
+  engine->Set(11, effect, Half());
+  ASSERT_TRUE(Playing(1) && Playing(2) && Playing(10) && Playing(11));
+  EXPECT_TRUE(Sounds(1, 0.125f));
+  engine->Set(12, effect, Half());
+  ASSERT_TRUE(Playing(12));
+  EXPECT_TRUE(Sounds(1, 0.0625f));
+  EXPECT_TRUE(Sounds(2, 0.25f));
+  engine->SetEffects(1, {{11}, {10, false}});
+  EXPECT_TRUE(Sounds(1, 0.125f));
+  engine->Remove(11);
+  engine->SetEffects(1, {{10, false}});
+  EXPECT_TRUE(Sounds(1, 0.25f));
+  engine->SetEffects(1, {{10}});
+  engine->Set(1, plugin, Saved(0.2f));  // Which goes through the same.
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.05f));
+  engine->Remove(1);  // And its effects with it.
+  engine->Set(1, plugin, Saved(0.2f));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.1f));
+}
+
+TEST_F(EngineTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
+  engine->SetEffects(1, {{10}});
+  engine->Set(1, plugin, Saved(0.95f));
+  engine->Set(2, plugin, Saved(0.5f));
+  engine->Set(10, effect, Half());
+  ASSERT_TRUE(Playing(1) && Playing(2) && Playing(10));
+  Press(1);
+  ASSERT_TRUE(Until([&] { return StateOf(10) == State::kCrashed; }));
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  EXPECT_TRUE(Sounds(2, 0.5f));
+  Press(1);
+  EXPECT_TRUE(Silent());
+  engine->SetEffects(1, {{10, false}});
+  EXPECT_TRUE(Sounds(1, 0.95f));
+  engine->SetEffects(1, {{10}});
+  EXPECT_TRUE(Silent());  // As it is on its way.
+  Press(1);
+  EXPECT_TRUE(Silent());
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->TurnOn(10);
+  ASSERT_TRUE(Playing(1) && Playing(10));
+  EXPECT_TRUE(Sounds(1, 0.25f));
+}
+
+TEST_F(EngineTest, NothingIsHeardWhileAnEffectOnTheMixHasCrashed) {
+  engine->SetEffects(kMix, {{10}});
+  engine->Set(1, plugin, Saved(0.95f));
+  engine->Set(2, plugin, Saved(0.5f));
+  engine->Set(10, effect, Half());
+  ASSERT_TRUE(Playing(1) && Playing(2) && Playing(10));
+  Press(1);
+  ASSERT_TRUE(Until([&] { return StateOf(10) == State::kCrashed; }));
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  Press(2);
+  EXPECT_TRUE(Silent());
+  engine->Remove(10);
+  engine->SetEffects(kMix, {});
+  EXPECT_TRUE(Hears(0.5f));
+}
+
+TEST_F(EngineTest, AnEffectThatCannotBeLoadedIsPassedBy) {
+  auto missing = effect;
+  missing.fileOrIdentifier = "/nowhere.vst3";
+  engine->SetEffects(1, {{10}});
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->Set(10, missing, {});
+  ASSERT_TRUE(Playing(1));
+  ASSERT_TRUE(Until([&] { return StateOf(10) == State::kFailed; }));
+  EXPECT_TRUE(Sounds(1, 0.5f));
+}
+
+// It could be what keeps the sound from being too loud.
+TEST_F(EngineTest, NothingIsHeardWithoutAnEffectThatIsOnItsWayBack) {
+  engine->SetEffects(kMix, {{10}});
+  engine->Set(1, plugin, Saved(0.95f));
+  engine->Set(2, plugin, Saved(0.5f));
+  engine->Set(3, plugin, Saved(0.5f));
+  engine->Set(10, effect, Saved(effect, testing::kSlowLevel));
+  ASSERT_TRUE(Playing(1) && Playing(2) && Playing(3) && Playing(10));
+  const auto loudest_until_back = [&] {
+    float loudest = 0.0f;
+    EXPECT_TRUE(Until([&] {
+      Press(2);
+      loudest = std::max(loudest, engine->TakePeak());
+      return StateOf(10) == State::kPlaying;
+    }));
+    return loudest;
+  };
+  Press(3, testing::kAborts);  // Not its fault.
+  ASSERT_TRUE(Until([&] { return StateOf(3) == State::kCrashed; }));
+  EXPECT_LT(loudest_until_back(), 0.41f);
+  Press(1);
+  ASSERT_TRUE(Until([&] { return StateOf(10) == State::kCrashed; }));
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  engine->TurnOn(10);
+  EXPECT_LT(loudest_until_back(), 0.41f);
+  EXPECT_TRUE(Hears(0.4f));
+}
+
+TEST_F(EngineTest, NothingIsHeardWithoutAnEffectThatDoesNotComeBack) {
+  const auto bundle = juce::File(::testing::TempDir())
+                          .getChildFile("going")
+                          .getChildFile(Runfile("FAULTY_EFFECT").getFileName());
+  ASSERT_TRUE(Runfile("FAULTY_EFFECT").copyDirectoryTo(bundle));
+  auto going = effect;
+  going.fileOrIdentifier = bundle.getFullPathName();
+  engine->SetEffects(kMix, {{10}});
+  engine->Set(1, plugin, Saved(0.95f));
+  engine->Set(10, going, Half());
+  ASSERT_TRUE(Playing(1) && Playing(10));
+  Press(1);
+  ASSERT_TRUE(Until([&] { return StateOf(10) == State::kCrashed; }));
+  ASSERT_TRUE(Playing(1));
+  ASSERT_TRUE(bundle.deleteRecursively());
+  engine->TurnOn(10);
+  ASSERT_TRUE(Until([&] { return StateOf(10) == State::kFailed; }));
+  Press(1);
+  EXPECT_TRUE(Silent());
+  engine->SetEffects(kMix, {{10, false}});
+  EXPECT_TRUE(Sounds(1, 0.95f));
+}
+
+// Late by a block, it would hear only silence if it also played by itself.
+TEST_F(EngineTest, AnEffectCanBeThereBeforeWhatItIsOn) {
+  ASSERT_TRUE(Until([&] { return engine->devices().buffer > 0; }));
+  const auto late = static_cast<float>(engine->devices().buffer) / 24000.0f;
+  engine->SetEffects(1, {{10}});
+  engine->Set(10, effect, Saved(effect, 0.5f, late));
+  ASSERT_TRUE(Playing(10));
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.25f));
+}
+
+TEST_F(EngineTest, TracksStayInTimeWithOneThatBecomesLate) {
+  engine->SetTimeline({.tempo = {{0, 120}}, .loop = Loop{0, 4 * kTicksPerBeat}});
+  engine->SetEffects(2, {{10}});
+  engine->Set(1, plugin, Saved(0.25f));
+  engine->Set(2, plugin, Saved(0.5f));
+  engine->Set(10, effect, Saved(effect, testing::kLateLaterLevel, 0.5f));
+  ASSERT_TRUE(Playing(1) && Playing(2) && Playing(10));
+  for (const int track : {1, 2}) engine->SetNotes(track, {{0, kTicksPerBeat / 4, kNote, 100}});
+  engine->PlaySong(0);
+  EXPECT_FALSE(Until([] { return false; }, 3));  // The first time round is as it was.
+  engine->TakePeak();
+  EXPECT_TRUE(Hears(0.45f, 5));  // Both at once.
 }
 
 TEST_F(EngineTest, TheSongGoesOnFromWhereAPluginCrashedOnceTheRestAreThere) {

@@ -38,19 +38,22 @@ class Renderer final : private juce::Timer {
   // It renders on another thread, as a plug-in may need this one meanwhile.
   void Do(Job job) {
     std::vector<juce::AudioProcessor*> plugins;
-    int number = 0;
-    for (auto& track : job.tracks) {
-      const Running running(board_.message, ++number);
+    bool failed = false;
+    ForEachPlugin(job, [&](auto& each, int number) {
+      if (failed) return;
+      const Running running(board_.message, number);
       suspects_.push_back(
-          std::make_unique<Suspect>(number, track.plugin.fileOrIdentifier.toStdString()));
+          std::make_unique<Suspect>(number, each.plugin.fileOrIdentifier.toStdString()));
       juce::String error;
-      auto plugin = Load(formats_, track.plugin, track.settings, job.rate, kRenderBlock, error,
-                         Pace::kOffline);
-      if (plugin == nullptr) return Say(Kind::kFailed, number, error);
-      track.settings.reset();  // Which can be large.
+      auto plugin =
+          Load(formats_, each.plugin, each.settings, job.rate, kRenderBlock, error, Pace::kOffline);
+      failed = plugin == nullptr;
+      if (failed) return Say(Kind::kFailed, number, error);
+      each.settings.reset();  // Which can be large.
       plugins.push_back(plugin.get());
       plugins_.push_back(std::move(plugin));
-    }
+    });
+    if (failed) return;
     std::thread([this, job = std::move(job), plugins] {
       Say(Kind::kRendered, 0, Render(job, plugins, board_).getErrorMessage());
     }).detach();

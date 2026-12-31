@@ -13,17 +13,23 @@ namespace engine {
 // Part of a song, to be written to files that all begin and end together. All of its tracks play in
 // one mix, whichever files there are.
 struct Job {
+  struct Effect {
+    juce::PluginDescription plugin;
+    juce::MemoryBlock settings;
+  };
   struct Track {
     juce::PluginDescription plugin;
     juce::MemoryBlock settings;
     std::vector<Note> notes;
     Mix mix = {};
+    std::vector<Effect> effects = {};  // In order.
   };
   struct Output {
     juce::File file;
     int track = 0;  // The one whose part of the mix it has, by its place from 1. Of 0, the mix.
   };
   std::vector<Track> tracks = {};
+  std::vector<Effect> effects = {};  // Of the mix.
   std::vector<Output> outputs = {};
   // What tracks that aren't in it have from the last time. These go as the others come.
   std::vector<juce::File> gone = {};
@@ -32,6 +38,17 @@ struct Job {
   bool rings = false;  // Goes on after the end until nothing sounds any more.
   double rate = 48000;
 };
+
+// Calls `with` with every plug-in of a job, a track or an effect, and its number. The tracks come
+// first, so each has its place from 1.
+template <typename AJob, typename With>
+void ForEachPlugin(AJob& job, With with) {
+  int number = 0;
+  for (auto& track : job.tracks) with(track, ++number);
+  for (auto& track : job.tracks)
+    for (auto& effect : track.effects) with(effect, ++number);
+  for (auto& effect : job.effects) with(effect, ++number);
+}
 
 }  // namespace engine
 

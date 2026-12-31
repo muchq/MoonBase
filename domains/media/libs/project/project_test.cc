@@ -27,17 +27,27 @@ Project Full(const juce::String& name = "Lead") {
                   .notes = std::vector<engine::Note>{{0, 480, 60, 100}, {480, 0, 127, 1}},
                   .controls = std::vector<Control>{
                       {0, 1, 127}, {5, Control::kBend, 16383}, {6, Control::kPressure, 0}}};
-  return {{{name,
-            Plugin{"VST3", "Moono", "MuchQ", -5, juce::MemoryBlock(settings, sizeof(settings))},
-            7,
-            {clip, {.id = 11, .name = "", .length = 960}},
-            {{9, 3840, 7680, 480}, {9, kLongest - 1, 1, 0}},
-            {-7.3, 0.25, true}},
-           {juce::CharPointer_UTF8("Bläser \"2\"\n"), {}, 3}},
-          {{0, 97.3}, {960, 1000.0 / 7}},
-          {{0, 7, 8}, {3360, 4, 4}},
-          engine::Loop{960, 4800},
-          false};
+  return {
+      {{name,
+        Plugin{"VST3", "Moono", "MuchQ", -5, juce::MemoryBlock(settings, sizeof(settings))},
+        7,
+        {clip, {.id = 11, .name = "", .length = 960}},
+        {{9, 3840, 7680, 480}, {9, kLongest - 1, 1, 0}},
+        {-7.3, 0.25, true},
+        {{4, {"VST3", "Toasty", "MuchQ", 6, {}}, false}, {2, {"VST3", "Panini", "MuchQ", 8, {}}}}},
+       {juce::CharPointer_UTF8("Bläser \"2\"\n"), {}, 3}},
+      {{0, 97.3}, {960, 1000.0 / 7}},
+      {{0, 7, 8}, {3360, 4, 4}},
+      engine::Loop{960, 4800},
+      false,
+      {{5, {"VST3", "Quokka", "MuchQ", 9, {}}}}};
+}
+// As versions that had no effects knew it.
+Project Plain() {
+  auto song = Full();
+  song.effects.clear();
+  for (auto& track : song.tracks) track.effects.clear();
+  return song;
 }
 
 juce::PluginDescription Installed(const char* name, int id, const char* file = "/a/A.vst3") {
@@ -95,7 +105,7 @@ TEST_F(ProjectTest, OpensWhatTheSecondVersionSaved) {
                                .getParentDirectory(),
                            opened);
   ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
-  auto saved = Full();
+  auto saved = Plain();
   saved.tracks[0].mix = {};  // It had none.
   EXPECT_EQ(opened, saved);
 }
@@ -107,7 +117,20 @@ TEST_F(ProjectTest, OpensWhatTheThirdVersionSaved) {
                                .getParentDirectory(),
                            opened);
   ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
-  EXPECT_EQ(opened, Full());
+  EXPECT_EQ(opened, Plain());
+}
+
+TEST_F(ProjectTest, OpensWhatTheFourthVersionSaved) {
+  Project opened;
+  const auto result = Open(juce::File::getCurrentWorkingDirectory()
+                               .getChildFile(std::getenv("FOURTH"))
+                               .getParentDirectory(),
+                           opened);
+  ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
+  auto saved = Full();
+  saved.tracks[0].effects[1].plugin.settings = juce::MemoryBlock("eq", 2);
+  saved.effects[0].plugin.settings = juce::MemoryBlock("limit", 5);
+  EXPECT_EQ(opened, saved);
 }
 
 // One line for each, so that git can show what changed.
@@ -130,6 +153,10 @@ TEST_F(ProjectTest, KnowsWhatItCouldNotOpenAgain) {
   EXPECT_FALSE(valid([](auto& song) { song.tracks[1].id = 7; }));
   EXPECT_FALSE(valid([](auto& song) { song.tracks[1].id = 0; }));
   EXPECT_FALSE(valid([](auto& song) { song.tracks[1].id = kHighestId + 1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].effects[0].id = 0; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].effects[0].id = 3; }));  // A track's.
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].effects[0].id = 5; }));  // The mix's.
+  EXPECT_FALSE(valid([](auto& song) { song.effects[0].id = kHighestId + 1; }));
   EXPECT_FALSE(valid([](auto& song) { song.tempo[0].bpm = std::nan(""); }));
   EXPECT_FALSE(valid([](auto& song) { song.tempo[0].bpm = 9; }));
   EXPECT_FALSE(valid([](auto& song) { song.tracks[1].mix.volume = 6.1; }));
@@ -398,7 +425,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            juce::String("null"),
                            juce::String("{}"),
                            good.dropLastCharacters(good.length() / 2),
-                           without("\"version\": 3", "\"version\": \"3\""),
+                           without("\"version\": 4", "\"version\": \"4\""),
                            without("\"tracks\"", "\"trucks\""),
                            without("\"Lead\"", "7"),
                            without("\"format\"", "\"farmat\""),
@@ -412,6 +439,11 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            without("\"id\": 7", "\"id\": 0"),
                            without("\"clips\"", "\"clops\""),
                            without("\"mix\"", "\"max\""),
+                           without("\"effects\"", "\"defects\""),
+                           without("\"on\": false", "\"on\": 0"),
+                           without("\"plugin\"", "\"plugout\""),
+                           without("\"id\": 4", "\"id\": 7"),
+                           without("\"id\": 5", "\"id\": \"5\""),
                            without("\"mute\": true", "\"mute\": 1"),
                            without("\"pan\": 0.25", "\"pan\": 2.5"),
                            without("\"volume\"", "\"volumes\""),
@@ -457,7 +489,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
 
 // Reading what it knows and saving that would lose the rest.
 TEST_F(ProjectTest, RefusesOneFromANewerVersion) {
-  Write(R"({"version": 4, "tracks": "whatever these become"})");
+  Write(R"({"version": 5, "tracks": "whatever these become"})");
   Project opened;
   const auto result = Open(folder, opened);
   EXPECT_TRUE(result.getErrorMessage().contains("newer version")) << result.getErrorMessage();
@@ -529,6 +561,35 @@ TEST_F(ProjectTest, WritesSettingsOnlyOnce) {
   ASSERT_TRUE(Autosave(opened, folder).wasOk());
   EXPECT_EQ(SettingsIn(folder), files);
   EXPECT_EQ(files[0].getLastModificationTime(), then);
+}
+
+TEST_F(ProjectTest, EffectsHaveTheirSettingsToo) {
+  auto song = Full();
+  const auto block = [](const char* text) { return juce::MemoryBlock(text, std::strlen(text)); };
+  song.tracks[0].effects[1].plugin.settings = block("one");
+  song.effects[0].plugin.settings = block("two");
+  ASSERT_TRUE(Save(song, folder).wasOk());
+  EXPECT_EQ(SettingsIn(folder).size(), 3u);
+  Project opened;
+  ASSERT_TRUE(Open(folder, opened).wasOk());
+  EXPECT_EQ(*opened.effects[0].plugin.settings, block("two"));
+  EXPECT_EQ(opened, song);
+  // Or a project from somebody else could read any file here.
+  const auto text = saved.loadFileAsString();
+  Write(text.replace(song.effects[0].plugin.settings.name(), "../other"));
+  EXPECT_TRUE(Open(folder, opened).getErrorMessage().contains("damaged"));
+}
+
+TEST(PluginOfTest, FindsEachByItsId) {
+  auto song = Full();
+  EXPECT_EQ(PluginOf(song, 7)->name, "Moono");
+  EXPECT_EQ(PluginOf(song, 2)->name, "Panini");
+  EXPECT_EQ(PluginOf(song, 5)->name, "Quokka");
+  EXPECT_EQ(PluginOf(song, 3), nullptr);  // That track has none.
+  EXPECT_EQ(PluginOf(song, 1), nullptr);
+  EXPECT_EQ(EffectsOf(song, 7), &song.tracks[0].effects);
+  EXPECT_EQ(EffectsOf(song, engine::kMix), &song.effects);
+  EXPECT_EQ(EffectsOf(song, 1), nullptr);
 }
 
 TEST_F(ProjectTest, KeepsOnlyTheSettingsThatSomethingNeeds) {

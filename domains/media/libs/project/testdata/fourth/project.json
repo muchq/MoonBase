@@ -1,0 +1,134 @@
+{
+  "version": 4,
+  "tempo": [
+    {
+      "at": 0,
+      "bpm": 97.3
+    },
+    {
+      "at": 960,
+      "bpm": 142.85714285714286
+    }
+  ],
+  "meters": [
+    {
+      "at": 0,
+      "beats": 7,
+      "unit": 8
+    },
+    {
+      "at": 3360,
+      "beats": 4,
+      "unit": 4
+    }
+  ],
+  "loop": {
+    "start": 960,
+    "end": 4800
+  },
+  "loops": false,
+  "tracks": [
+    {
+      "id": 7,
+      "name": "Lead",
+      "instrument": {
+        "format": "VST3",
+        "name": "Moono",
+        "manufacturer": "MuchQ",
+        "id": "fffffffb",
+        "settings": "dd770ed7c75f4918aaa9144f6a79e8ed"
+      },
+      "mix": {
+        "volume": -7.3,
+        "pan": 0.25,
+        "mute": true
+      },
+      "effects": [
+        {
+          "id": 4,
+          "on": false,
+          "plugin": {
+            "format": "VST3",
+            "name": "Toasty",
+            "manufacturer": "MuchQ",
+            "id": "6",
+            "settings": ""
+          }
+        },
+        {
+          "id": 2,
+          "on": true,
+          "plugin": {
+            "format": "VST3",
+            "name": "Panini",
+            "manufacturer": "MuchQ",
+            "id": "8",
+            "settings": "3b0c5d1e8f7a4c62905be1d47a6f2c83"
+          }
+        }
+      ],
+      "clips": [
+        {
+          "id": 9,
+          "name": "Verse",
+          "length": 1920,
+          "notes": [
+            "0 480 60 100",
+            "480 0 127 1"
+          ],
+          "controls": [
+            "0 1 127",
+            "5 bend 16383",
+            "6 pressure 0"
+          ]
+        },
+        {
+          "id": 11,
+          "name": "",
+          "length": 960,
+          "notes": [],
+          "controls": []
+        }
+      ],
+      "places": [
+        {
+          "clip": 9,
+          "start": 3840,
+          "length": 7680,
+          "offset": 480
+        },
+        {
+          "clip": 9,
+          "start": 1073741823,
+          "length": 1,
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Bläser \"2\"\n",
+      "mix": {
+        "volume": 0.0,
+        "pan": 0.0,
+        "mute": false
+      },
+      "effects": [],
+      "clips": [],
+      "places": []
+    }
+  ],
+  "effects": [
+    {
+      "id": 5,
+      "on": true,
+      "plugin": {
+        "format": "VST3",
+        "name": "Quokka",
+        "manufacturer": "MuchQ",
+        "id": "9",
+        "settings": "9e41c7a25d8b4f0fb6320a7d5ce81f94"
+      }
+    }
+  ]
+}

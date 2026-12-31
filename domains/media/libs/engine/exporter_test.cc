@@ -34,6 +34,10 @@ class ExporterTest : public ::testing::Test {
     format.findAllTypesForFile(found, Runfile("FAULTY").getFullPathName());
     ASSERT_EQ(found.size(), 1);
     plugin = *found[0];
+    found.clear();
+    format.findAllTypesForFile(found, Runfile("FAULTY_EFFECT").getFullPathName());
+    ASSERT_EQ(found.size(), 1);
+    effect = *found[0];
   }
   void TearDown() override {
     exporter.reset();
@@ -41,12 +45,15 @@ class ExporterTest : public ::testing::Test {
   }
 
   // The settings that it saves at this level.
-  juce::MemoryBlock Saved(float level) const {
+  juce::MemoryBlock Saved(float level) const { return Saved(plugin, level); }
+  static juce::MemoryBlock Saved(const juce::PluginDescription& of, float level,
+                                 float late = 0.0f) {
     juce::VST3PluginFormatHeadless format;
     juce::String error;
-    const auto made = format.createInstanceFromDescription(plugin, 48000, 480, error);
+    const auto made = format.createInstanceFromDescription(of, 48000, 480, error);
     EXPECT_NE(made, nullptr) << error;
     made->getParameters()[0]->setValue(level);
+    if (late > 0) made->getParameters()[1]->setValue(late);
     juce::AudioBuffer<float> audio(2, 480);
     juce::MidiBuffer midi;
     made->prepareToPlay(48000, 480);
@@ -100,7 +107,7 @@ class ExporterTest : public ::testing::Test {
   const juce::ScopedJuceInitialiser_GUI juce_;
   const juce::File folder = juce::File(::testing::TempDir()).getChildFile("exporter");
   const juce::File song = folder.getChildFile("Song.wav");
-  juce::PluginDescription plugin;
+  juce::PluginDescription plugin, effect;
   std::unique_ptr<Exporter> exporter;
   std::optional<Exporter::End> end;
 };
@@ -126,6 +133,38 @@ TEST_F(ExporterTest, WritesEachTrackInAFolderThatItMakes) {
   EXPECT_NEAR(LevelAt(inside.getChildFile("1.wav"), 12000), 0.5f, 1e-4f);
   EXPECT_NEAR(LevelAt(inside.getChildFile("2.wav"), 12000), 0.75f, 1e-4f);
   EXPECT_EQ(inside.getNumberOfChildFiles(juce::File::findFilesAndDirectories), 2);
+}
+
+TEST_F(ExporterTest, WritesWhatComesOutOfTheEffects) {
+  auto job = One(Track(60, 0.5f));
+  job.tracks.push_back(Track(60, 0.75f));
+  job.tracks[1].effects = {{effect, {}}};
+  job.effects = {{effect, {}}};
+  Start(job);
+  EXPECT_EQ(Ends(), "");
+  EXPECT_NEAR(LevelAt(song, 12000), (0.5f + 0.375f) / 2, 1e-4f);
+}
+
+TEST_F(ExporterTest, BeginsInTimeWithAnEffectThatIsLate) {
+  auto job = One(Track(60, 0.5f));
+  job.effects = {{effect, Saved(effect, 0.5f, 0.5f)}};
+  Start(job);
+  EXPECT_EQ(Ends(), "");
+  EXPECT_NEAR(LevelAt(song, 0), 0.25f, 1e-4f);
+  EXPECT_NEAR(LevelAt(song, 23000), 0.25f, 1e-4f);
+  EXPECT_EQ(LevelAt(song, 25000), 0.0f);
+}
+
+TEST_F(ExporterTest, SaysWhichEffectEndedIt) {
+  auto job = One(Track(60, 0.95f));
+  job.tracks.push_back(Track(60, 0.0f));
+  job.effects = {{effect, {}}};
+  Start(job);
+  EXPECT_EQ(Ends(), effect.name + " crashed");
+  effect.fileOrIdentifier = "/nowhere.vst3";
+  job.tracks[0].effects = {{effect, {}}};
+  Start(job);
+  EXPECT_TRUE(Ends().startsWith(effect.name + " can't be loaded: "));
 }
 
 TEST_F(ExporterTest, TakesAwayWhatWasThereOfATrackThatAddsNothing) {

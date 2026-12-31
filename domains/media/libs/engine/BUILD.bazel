@@ -64,6 +64,12 @@ cc_test(
 )
 
 cc_library(
+    name = "chain",
+    hdrs = ["chain.h"],
+    visibility = ["//domains/media:__subpackages__"],
+)
+
+cc_library(
     name = "channel",
     srcs = ["channel.cc"],
     hdrs = ["channel.h"],
@@ -95,6 +101,23 @@ cc_library(
 )
 
 cc_library(
+    name = "delay",
+    hdrs = ["delay.h"],
+    deps = ["@rules_juce//juce:processors"],
+)
+
+cc_test(
+    name = "delay_test",
+    size = "small",
+    srcs = ["delay_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":delay",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "devices",
     hdrs = ["devices.h"],
     visibility = ["//domains/media:__subpackages__"],
@@ -118,6 +141,7 @@ cc_test(
     ],
     linkstatic = True,
     deps = [
+        ":chain",
         ":devices",
         ":job",
         ":mix",
@@ -178,6 +202,7 @@ cc_library(
     linkstatic = True,
     deps = [
         ":board",
+        ":chain",
         ":channel",
         ":devices",
         ":job",
@@ -216,11 +241,13 @@ cc_test(
     timeout = "moderate",
     srcs = ["exporter_test.cc"],
     data = [
+        "//domains/media/libs/engine/testing:FaultyEffect_vst3",
         "//domains/media/libs/engine/testing:Faulty_vst3",
         "//domains/media/libs/engine/testing:helper",
     ],
     env = {
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "FAULTY_EFFECT": "$(rootpath //domains/media/libs/engine/testing:FaultyEffect_vst3)",
         "HELPER": "$(rootpath //domains/media/libs/engine/testing:helper)",
         # Overwrites what is freed, so that using it shows.
         "MALLOC_PERTURB_": "85",
@@ -249,6 +276,8 @@ cc_library(
     linkstatic = True,
     deps = [
         ":board",
+        ":chain",
+        ":delay",
         ":job",
         ":rack",
         "@rules_juce//juce:app",
@@ -280,6 +309,7 @@ cc_library(
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
     deps = [
+        ":chain",
         ":devices",
         ":mix",
         ":process",
@@ -295,12 +325,14 @@ cc_test(
     timeout = "moderate",
     srcs = ["engine_test.cc"],
     data = [
+        "//domains/media/libs/engine/testing:FaultyEffect_vst3",
         "//domains/media/libs/engine/testing:Faulty_vst3",
         "//domains/media/libs/engine/testing:helper",
         "//domains/media/libs/engine/testing:silent_engine",
     ],
     env = {
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "FAULTY_EFFECT": "$(rootpath //domains/media/libs/engine/testing:FaultyEffect_vst3)",
         # Overwrites what is freed, so that using it shows.
         "MALLOC_PERTURB_": "85",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
@@ -330,11 +362,34 @@ cc_library(
     linkstatic = True,
     deps = [
         ":board",
+        ":chain",
+        ":delay",
         ":loader",
         ":mix",
         ":sequencer",
         ":timeline",
         "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "effects_test",
+    size = "small",
+    srcs = ["effects_test.cc"],
+    # Counts allocations: see plugin.bzl.
+    linkopts = [
+        "-Wl,--wrap=malloc",
+        "-Wl,--wrap=calloc",
+        "-Wl,--wrap=realloc",
+    ],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":chain",
+        ":rack",
+        "//domains/media/libs/audio/testing:allocations",
+        "//domains/media/libs/engine/testing:instrument",
+        "@googletest//:gtest_main",
     ],
 )
 

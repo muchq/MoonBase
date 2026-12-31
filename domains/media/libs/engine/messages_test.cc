@@ -39,6 +39,12 @@ TEST(MessagesTest, AMixArrivesAsItIs) {
     EXPECT_EQ(ReadMix(Write(mix)), mix);
 }
 
+TEST(MessagesTest, ChainsArriveAsTheyAre) {
+  for (const auto& chains :
+       {Chains{}, Chains{{kMix, {{}, true}}}, Chains{{1, {{{4}, {3, false}}}}, {2, {{{7}}, true}}}})
+    EXPECT_EQ(ReadChains(Write(chains)), chains);
+}
+
 TEST(MessagesTest, AJobArrivesAsItIs) {
   Job job{.timeline = {.tempo = {{0, 97.3}}, .meters = {{0, 3, 4}}},
           .from = 960,
@@ -51,6 +57,10 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   const juce::MemoryBlock settings("\0\xff", 2);
   job.tracks = {{plugin, settings, {{0, 960, 60, 1}, {960, 960, 61, 2}}, {-3.5, 0.5}},
                 {plugin, {}, {}}};
+  auto other = plugin;
+  other.name = "Other";
+  job.tracks[1].effects = {{plugin, settings}, {other, {}}};
+  job.effects = {{other, settings}};
   job.outputs = {{juce::File("/a/Song.wav")}, {juce::File("/a/Two.wav"), 2}};
   const auto read = ReadJob(Write(job));
   EXPECT_EQ(read.timeline, job.timeline);
@@ -71,6 +81,13 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   EXPECT_EQ(track.notes, job.tracks[0].notes);
   EXPECT_EQ(track.mix, job.tracks[0].mix);
   EXPECT_TRUE(read.tracks[1].notes.empty());
+  EXPECT_TRUE(track.effects.empty());
+  ASSERT_EQ(read.tracks[1].effects.size(), 2u);
+  EXPECT_EQ(read.tracks[1].effects[0].settings, settings);
+  EXPECT_EQ(read.tracks[1].effects[1].plugin.name, "Other");
+  ASSERT_EQ(read.effects.size(), 1u);
+  EXPECT_EQ(read.effects[0].plugin.name, "Other");
+  EXPECT_EQ(read.effects[0].settings, settings);
 }
 
 }  // namespace
