@@ -55,7 +55,7 @@ void Effects::Refresh() {
     resized();
   }
   for (size_t i = 0; i < now.size(); ++i) {
-    const auto& [id, plugin, on, hears] = now[i];
+    const auto& [id, plugin, on, hears, curves] = now[i];
     auto& [same, text, key] = *all_[i];
     const bool trouble = on && session_.TroubleWith(id).isNotEmpty();
     const auto shown = (trouble ? "! " : "") + plugin.name;

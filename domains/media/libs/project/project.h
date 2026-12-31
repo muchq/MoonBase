@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "domains/media/libs/engine/chain.h"
+#include "domains/media/libs/engine/curve.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/timeline.h"
 #include "domains/media/libs/project/shared.h"
@@ -66,8 +67,9 @@ struct Place {
 struct Effect {
   int id = 0;  // From 1. It never changes, and no other effect or track has it.
   Plugin plugin;
-  bool on = true;  // Or the sound goes past it.
-  int hears = 0;   // The track whose sound its sidechain has, or 0 for none.
+  bool on = true;                       // Or the sound goes past it.
+  int hears = 0;                        // The track whose sound its sidechain has, or 0 for none.
+  engine::ParameterCurves curves = {};  // None of them is empty.
 
   bool operator==(const Effect&) const = default;
 };
@@ -92,6 +94,7 @@ struct Track {
   bool bus = false;
   int out = 0;                   // The bus that it goes to, by ID, or 0 for the mix.
   std::vector<Send> sends = {};  // Each to another bus.
+  engine::Curves curves = {};    // With the instrument's parameters, as an effect has them.
 
   bool operator==(const Track&) const = default;
 };

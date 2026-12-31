@@ -153,10 +153,8 @@ void Rack::Add(int number, juce::AudioProcessor& plugin) {
   unit->MakeRoom(block_);
   plugin.setPlayHead(&place_);
   unit->late = plugin.getLatencySamples();
-  for (auto* const parameter : plugin.getParameters())
-    if (const auto* const known = dynamic_cast<juce::HostedAudioProcessorParameter*>(parameter);
-        known != nullptr && parameter->isAutomatable())
-      unit->parameters[known->getParameterID().toStdString()] = parameter;
+  for (auto* const parameter : Automatable(plugin))
+    unit->parameters[parameter->getParameterID().toStdString()] = parameter;
   std::vector<Unit*> waiting;
   {
     const std::scoped_lock lock(changing_);

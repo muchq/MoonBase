@@ -1143,6 +1143,10 @@ TEST_F(EngineTest, ASidechainIsThereOnlyWhileItHearsSomething) {
   ASSERT_TRUE(Playing(1) && Playing(2) && Playing(10));
   EXPECT_TRUE(engine->tracks().at(10).sidechain);
   EXPECT_FALSE(engine->tracks().at(1).sidechain);
+  // Its own and the one that JUCE adds, but none for a MIDI controller.
+  std::vector<std::string> names;
+  for (const auto& each : engine->tracks().at(1).parameters) names.push_back(each.name);
+  EXPECT_EQ(names, (std::vector<std::string>{"Level", "Bypass"}));
   Press(1);
   EXPECT_TRUE(Sounds(2, 0.3f));
   Press(2);

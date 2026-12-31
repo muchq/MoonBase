@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
+#include <vector>
 
 namespace engine {
 
@@ -30,6 +31,10 @@ std::unique_ptr<juce::AudioPluginInstance> Load(const juce::AudioPluginFormatMan
 bool HasSidechain(const juce::AudioProcessor& plugin);
 // Gets it ready again if that changes anything, so nothing may be playing it.
 void SetSidechain(juce::AudioProcessor& plugin, bool on, double rate, int block);
+
+// Those of its parameters that a curve can move. The others can be thousands that no one is meant
+// to see, as JUCE makes one of each MIDI controller.
+std::vector<juce::HostedAudioProcessorParameter*> Automatable(const juce::AudioProcessor& plugin);
 
 // Gets one ready again, for another rate or a longer block.
 void Prepare(juce::AudioProcessor& plugin, double rate, int block);

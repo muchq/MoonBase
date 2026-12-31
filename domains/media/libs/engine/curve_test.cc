@@ -93,6 +93,13 @@ TEST(TimedCurveTest, CountsFromAnyPlace) {
   EXPECT_NEAR(all[kBeatSamples / 2], 0.75f, 1e-5f);
 }
 
+TEST(ValueAtTest, IsWhereTheLineIs) {
+  const Curve curve{{100, 1.0f}, {200, 3.0f}, {200, -1.0f}, {300, 0.0f}};
+  for (const auto& [tick, value] : std::vector<std::pair<double, float>>{
+           {0, 1.0f}, {100, 1.0f}, {150.5, 2.01f}, {200, -1.0f}, {250, -0.5f}, {301, 0.0f}})
+    EXPECT_NEAR(ValueAt(curve, tick), value, 1e-6f) << tick;
+}
+
 // The steps of a slope are at the same places of the song, wherever it began.
 TEST(TimedCurveTest, CountsItsStepsFromTheStartOfTheSong) {
   const TimedCurve line({{0, 0.0f}, {4 * kBeat, 1.0f}}, TempoMap());

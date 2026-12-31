@@ -20,12 +20,23 @@ struct Point {
 // Goes in a straight line from each point to the next, and stays as it is before the first and
 // after the last. Of two at once the second counts from there on, so they make a step.
 using Curve = std::vector<Point>;
+// Where one that has a point is at a tick. Its points are in order.
+float ValueAt(const Curve& curve, double tick);
+
+// By a plug-in's own ID for each of its parameters, from 0 to 1.
+using ParameterCurves = std::map<std::string, Curve>;
+
+// One that a plug-in lets a curve move.
+struct Parameter {
+  std::string id, name;
+
+  bool operator==(const Parameter&) const = default;
+};
 
 // What changes by itself as the song plays. An empty one leaves alone what it is for.
 struct Curves {
   Curve volume = {}, pan = {};  // As Mix has them, of a track or a bus.
-  // Of a plug-in, by its own ID for each, from 0 to 1.
-  std::map<std::string, Curve> parameters = {};
+  ParameterCurves parameters = {};
 
   bool operator==(const Curves&) const = default;
 };

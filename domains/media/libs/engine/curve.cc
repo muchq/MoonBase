@@ -49,4 +49,14 @@ TimedCurve::Piece TimedCurve::At(std::int64_t sample, const Samples& samples) co
   return piece;
 }
 
+float ValueAt(const Curve& curve, double tick) {
+  const auto next = std::ranges::upper_bound(
+      curve, tick, {}, [](const Point& point) { return static_cast<double>(point.at); });
+  if (next == curve.begin()) return next->value;
+  const auto& last = *std::prev(next);
+  if (next == curve.end()) return last.value;
+  const auto from = static_cast<double>(last.at), to = static_cast<double>(next->at);
+  return last.value + (next->value - last.value) * static_cast<float>((tick - from) / (to - from));
+}
+
 }  // namespace engine

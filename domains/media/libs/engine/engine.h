@@ -37,8 +37,9 @@ class Engine final : private juce::Timer {
     juce::MemoryBlock settings;  // As the plug-in last sent them, soon after each change.
     State state = State::kLoading;
     juce::String error = {};
-    bool lost = false;       // It crashed or hung, and hasn't played since.
-    bool sidechain = false;  // It has one, which is known once it has played.
+    bool lost = false;                       // It crashed or hung, and hasn't played since.
+    bool sidechain = false;                  // It has one, which is known once it has played.
+    std::vector<Parameter> parameters = {};  // That can have curves. So are these.
   };
 
   // `program` calls Help. A plug-in may take `patience` to load or to hand over its settings.

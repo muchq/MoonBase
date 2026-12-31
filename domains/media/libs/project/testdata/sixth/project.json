@@ -1,0 +1,235 @@
+{
+  "version": 6,
+  "tempo": [
+    {
+      "at": 0,
+      "bpm": 97.299999999999997
+    },
+    {
+      "at": 960,
+      "bpm": 142.857142857142861
+    }
+  ],
+  "meters": [
+    {
+      "at": 0,
+      "beats": 7,
+      "unit": 8
+    },
+    {
+      "at": 3360,
+      "beats": 4,
+      "unit": 4
+    }
+  ],
+  "loop": {
+    "start": 960,
+    "end": 4800
+  },
+  "loops": false,
+  "tracks": [
+    {
+      "id": 7,
+      "name": "Lead",
+      "instrument": {
+        "format": "VST3",
+        "name": "Moono",
+        "manufacturer": "MuchQ",
+        "id": "fffffffb",
+        "settings": "9a681ff9046f4179a60b5e4215368a62"
+      },
+      "mix": {
+        "volume": -7.3,
+        "pan": 0.25,
+        "mute": true
+      },
+      "effects": [
+        {
+          "id": 4,
+          "on": false,
+          "hears": 0,
+          "plugin": {
+            "format": "VST3",
+            "name": "Toasty",
+            "manufacturer": "MuchQ",
+            "id": "6",
+            "settings": ""
+          },
+          "curves": []
+        },
+        {
+          "id": 2,
+          "on": true,
+          "hears": 3,
+          "plugin": {
+            "format": "VST3",
+            "name": "Panini",
+            "manufacturer": "MuchQ",
+            "id": "8",
+            "settings": ""
+          },
+          "curves": [
+            {
+              "parameter": "8",
+              "points": [
+                "1920 0.5"
+              ]
+            }
+          ]
+        }
+      ],
+      "bus": false,
+      "out": 12,
+      "sends": [
+        {
+          "to": 13,
+          "level": -7.25
+        }
+      ],
+      "curves": {
+        "volume": [
+          "0 -60",
+          "960 0.1",
+          "960 0.33333334"
+        ],
+        "pan": [
+          "5 -1"
+        ],
+        "parameters": [
+          {
+            "parameter": "7",
+            "points": [
+              "0 0",
+              "1073741824 1"
+            ]
+          },
+          {
+            "parameter": "a \"b\"\n",
+            "points": [
+              "0 1e-09"
+            ]
+          }
+        ]
+      },
+      "clips": [
+        {
+          "id": 9,
+          "name": "Verse",
+          "length": 1920,
+          "notes": [
+            "0 480 60 100",
+            "480 0 127 1"
+          ],
+          "controls": [
+            "0 1 127",
+            "5 bend 16383",
+            "6 pressure 0"
+          ]
+        },
+        {
+          "id": 11,
+          "name": "",
+          "length": 960,
+          "notes": [],
+          "controls": []
+        }
+      ],
+      "places": [
+        {
+          "clip": 9,
+          "start": 3840,
+          "length": 7680,
+          "offset": 480
+        },
+        {
+          "clip": 9,
+          "start": 1073741823,
+          "length": 1,
+          "offset": 0
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Bläser \"2\"\n",
+      "mix": {
+        "volume": 0.0,
+        "pan": 0.0,
+        "mute": false
+      },
+      "effects": [],
+      "bus": false,
+      "out": 0,
+      "sends": [],
+      "curves": {
+        "volume": [],
+        "pan": [],
+        "parameters": []
+      },
+      "clips": [],
+      "places": []
+    },
+    {
+      "id": 12,
+      "name": "Drums",
+      "mix": {
+        "volume": 0.0,
+        "pan": 0.0,
+        "mute": false
+      },
+      "effects": [],
+      "bus": true,
+      "out": 0,
+      "sends": [],
+      "curves": {
+        "volume": [],
+        "pan": [],
+        "parameters": []
+      },
+      "clips": [],
+      "places": []
+    },
+    {
+      "id": 13,
+      "name": "Echo",
+      "mix": {
+        "volume": 0.0,
+        "pan": 0.0,
+        "mute": false
+      },
+      "effects": [],
+      "bus": true,
+      "out": 12,
+      "sends": [],
+      "curves": {
+        "volume": [],
+        "pan": [],
+        "parameters": []
+      },
+      "clips": [],
+      "places": []
+    }
+  ],
+  "effects": [
+    {
+      "id": 5,
+      "on": true,
+      "hears": 13,
+      "plugin": {
+        "format": "VST3",
+        "name": "Quokka",
+        "manufacturer": "MuchQ",
+        "id": "9",
+        "settings": ""
+      },
+      "curves": [
+        {
+          "parameter": "9",
+          "points": [
+            "0 0.75"
+          ]
+        }
+      ]
+    }
+  ]
+}

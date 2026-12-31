@@ -290,8 +290,12 @@ class Server final : private juce::Timer {
           Pack({Kind::kFailed, number, {error.toRawUTF8(), error.getNumBytesAsUTF8()}}));
     rack_.Add(number, loaded->plugin());
     loaded_[number] = std::move(loaded);
-    const bool sidechain = HasSidechain(loaded_[number]->plugin());
-    channel_.Send(Pack({Kind::kPlaying, number, {&sidechain, sizeof sidechain}}));
+    const auto& plugin = loaded_[number]->plugin();
+    Offers offers{.sidechain = HasSidechain(plugin)};
+    for (const auto* const each : Automatable(plugin))
+      offers.parameters.push_back(
+          {each->getParameterID().toStdString(), each->getName(64).toStdString()});
+    channel_.Send(Pack({Kind::kPlaying, number, Write(offers)}));
   }
 
   void timerCallback() override {

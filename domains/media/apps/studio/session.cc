@@ -487,7 +487,10 @@ void Session::Choose(int id, const juce::PluginDescription& plugin) {
       });
   }
   Change("choosing " + plugin.name, [id, plugin](auto& song) {
-    if (auto* const track = project::Find(song, id)) track->instrument = project::Describe(plugin);
+    if (auto* const track = project::Find(song, id)) {
+      track->instrument = project::Describe(plugin);
+      track->curves.parameters.clear();  // Those were the other's.
+    }
   });
 }
 
@@ -637,6 +640,7 @@ void Session::Tell(const project::Project& last) {
   project::ForEachPlugin(last, [&](int id, const auto&) {
     if (project::Find(last, id) == nullptr && !Stays(last, id, song_)) engine_.Remove(id);
   });
+  TellCurves();
   Load();
   project::ForEachPlugin(song_, [&](int id, const auto&) { last_id_ = std::max(last_id_, id); });
   for (const auto& track : song_.tracks) {
@@ -651,6 +655,17 @@ void Session::Tell(const project::Project& last) {
                                   timeline_.metronome};
   if (std::exchange(timeline_, timeline) != timeline) engine_.SetTimeline(timeline);
   engine_.Listen(track_);
+}
+
+void Session::TellCurves() {
+  const auto tell = [&](const std::vector<project::Effect>& effects) {
+    for (const auto& effect : effects) engine_.SetCurves(effect.id, {.parameters = effect.curves});
+  };
+  tell(song_.effects);
+  for (const auto& track : song_.tracks) {
+    engine_.SetCurves(track.id, track.curves);
+    tell(track.effects);
+  }
 }
 
 void Session::TellChains() {

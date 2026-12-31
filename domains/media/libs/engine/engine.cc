@@ -361,7 +361,9 @@ void Engine::Hear(const juce::MemoryBlock& packed) {
   auto& track = found->second;
   if (message.kind == Kind::kPlaying) {
     track.state = State::kPlaying;
-    track.sidechain = !message.rest.isEmpty() && message.rest[0] != 0;
+    auto offers = ReadOffers(message.rest);
+    track.sidechain = offers.sidechain;
+    track.parameters = std::move(offers.parameters);
     if (std::exchange(track.lost, false)) SendChains();
   }
   if (message.kind == Kind::kFailed) {

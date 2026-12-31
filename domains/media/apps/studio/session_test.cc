@@ -128,16 +128,17 @@ class SessionTest : public ::testing::Test {
     return settings;
   }
   // As Begin, with a key held, but as loud as an effect here can't stand.
-  void BeginLoud() {
+  void BeginLoud() { BeginAt(0.95f); }
+  void BeginAt(float level) {
     session->SetInstalled({faulty, example, effect});
     session->Edit("a loud one", [&](auto& song) {
       song.tracks[0].instrument = project::Describe(faulty);
-      song.tracks[0].instrument->settings = Saved(faulty, 0.95f);
+      song.tracks[0].instrument->settings = Saved(faulty, level);
       song.tracks[0].id = 5;
     });
     ASSERT_TRUE(Playing());
     Hold();
-    ASSERT_TRUE(Hears(0.95f));
+    ASSERT_TRUE(Hears(level));
   }
   [[nodiscard]] bool Loaded(int plugin) {
     return Until([&] {
@@ -1114,6 +1115,41 @@ TEST_F(SessionTest, ATrackIsAsLoudAsTheSongSays) {
   ASSERT_TRUE(Playing());
   Hold();
   EXPECT_TRUE(Hears(0.498816f));
+}
+
+// A volume holds while the song stands still, and a knob only follows as it plays.
+TEST_F(SessionTest, CurvesAreHeardAndTakenBack) {
+  BeginAt(0.6f);
+  const auto parameter = session->engine().tracks().at(5).parameters.at(0).id;
+  session->AddEffect(5, effect);
+  session->AddEffect(engine::kMix, effect);
+  const int own = session->song().tracks[0].effects[0].id, all = session->song().effects[0].id;
+  ASSERT_TRUE(Loaded(own) && Loaded(all));
+  const auto of_effect = session->engine().tracks().at(own).parameters.at(0).id;
+  session->Edit("curves", [&](auto& song) {
+    song.tracks[0].curves = {.volume = {{0, -20.0f}}, .parameters = {{parameter, {{0, 0.8f}}}}};
+    song.tracks[0].effects[0].curves = {{of_effect, {{0, 0.25f}}}};
+    song.effects[0].curves = {{of_effect, {{0, 0.75f}}}};
+  });
+  EXPECT_TRUE(Hears(0.6f * 0.5f * 0.1f * 0.5f));
+  session->engine().PlaySong(0);
+  EXPECT_TRUE(Hears(0.8f * 0.25f * 0.1f * 0.75f));
+  session->Undo();
+  EXPECT_TRUE(Hears(0.8f * 0.25f * 0.75f));  // The knobs stay where they were turned to.
+}
+
+TEST_F(SessionTest, AnotherInstrumentHasNoneOfTheLastOnesCurves) {
+  Begin();
+  session->Edit("curves", [&](auto& song) {
+    song.tracks[0].curves = {.volume = {{0, -20.0f}}, .parameters = {{"1", {{0, 0.8f}}}}};
+  });
+  const auto before = session->song().tracks[0].curves;
+  Switch(example);
+  EXPECT_EQ(session->song().tracks[0].curves, (engine::Curves{.volume = before.volume}));
+  ASSERT_TRUE(Playing());
+  session->Undo();
+  ASSERT_TRUE(Until([&] { return session->instrument()->name == faulty.name; }));
+  EXPECT_EQ(session->song().tracks[0].curves, before);
 }
 
 // As each note does that is recorded meanwhile.
