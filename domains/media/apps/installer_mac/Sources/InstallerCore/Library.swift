@@ -165,7 +165,7 @@ public final class Library {
                     } else {
                         problems.append((reason, [plugin.name]))
                     }
-                    // Without a connection each of the rest would fail too, and could take a minute to.
+                    // Without a connection each of the rest would fail too.
                     if (error as? URLError)?.isLostConnection == true { untried = plugins.count - index - 1 }
                 }
                 self.copies[plugin.name] = self.installer.copy(of: plugin.name)
@@ -216,8 +216,8 @@ extension URLError {
     /// Rather than something wrong with one download.
     fileprivate var isLostConnection: Bool {
         [
-            .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost,
-            .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
+            .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+            .dataNotAllowed, .internationalRoamingOff,
         ].contains(code)
     }
 }
