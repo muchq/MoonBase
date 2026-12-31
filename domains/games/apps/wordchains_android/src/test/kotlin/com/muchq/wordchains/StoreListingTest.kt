@@ -23,5 +23,6 @@ class StoreListingTest {
         assertThat(text("full-description")).isNotEmpty().hasSizeLessThanOrEqualTo(4000)
         assertThat(size("icon")).isEqualTo(512 to 512)
         assertThat(size("feature-graphic")).isEqualTo(1024 to 500)
+        assertThat(BitmapFactory.decodeFile("store/feature-graphic.png").hasAlpha()).isFalse()
     }
 }

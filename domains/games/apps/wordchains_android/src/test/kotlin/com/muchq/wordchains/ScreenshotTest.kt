@@ -1,6 +1,7 @@
 package com.muchq.wordchains
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -12,6 +13,7 @@ import java.io.File
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,8 +34,11 @@ class ScreenshotTest(private val look: String, private val qualifiers: String, p
     private fun capture(name: String) {
         val file = File("build/screenshots/$look/$name.png")
         file.parentFile!!.mkdirs()
-        val image = screen.onRoot().captureToImage().asAndroidBitmap()
+        val image = screen.onRoot().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, true)
+        image.setHasAlpha(false)
         file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // Google Play takes no transparency in a screenshot.
+        assertThat(BitmapFactory.decodeFile(file.path).hasAlpha()).isFalse()
     }
 
     @Test

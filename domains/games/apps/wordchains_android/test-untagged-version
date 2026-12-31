@@ -18,6 +18,11 @@ expect() {
   got=$(./untagged-version 2>/dev/null) || got="failed"
   if [ "$got" = "$want" ]; then echo "  ok    $what"; else echo "  FAIL  $what: got '$got'"; failed=1; fi
 }
+# The version as it stands, so that one it can't read fails here, not on main.
+case $(./untagged-version || true) in
+  wordchains-android-v*) echo "  ok    reads the real version" ;;
+  *) echo "  FAIL  reads the real version"; failed=1 ;;
+esac
 sed -i.bak 's/versionName = ".*"/versionName = "2.3.4"/' build.gradle.kts
 expect "names an untagged version's tag" wordchains-android-v2.3.4
 git tag wordchains-android-v2.3.40 && git push -q origin --tags
