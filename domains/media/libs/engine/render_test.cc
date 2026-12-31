@@ -188,6 +188,47 @@ TEST_F(RenderTest, HasTheSamplesOfPlayingWhatMovesLive) {
   }
 }
 
+// Halves what it hears, unless it is turned.
+class Turned final : public testing::Instrument {
+ public:
+  Turned() : Instrument(2, 2) {
+    addParameter(level_ = new juce::AudioParameterFloat({"level", 1}, "Level", 0.0f, 1.0f, 0.5f));
+  }
+  void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
+    audio.applyGain(level_->get());
+  }
+
+ private:
+  juce::AudioParameterFloat* level_;
+};
+
+TEST_F(RenderTest, MovesEffectsAndBusesToo) {
+  const auto moves = [](Curves curves) { return Job::Effect{{}, {}, 0, std::move(curves)}; };
+  const Curves full{.parameters = {{"level", {{0, 1.0f}}}}};
+  Job job{.tracks = Tracks({{{0, 4 * kBeat, 0, 100}}}), .outputs = {{song}}, .to = kBeat};
+  job.tracks[0].effects = {{}, {}};
+  job.tracks[0].out = {-1};
+  job.buses = {{.effects = {{}}}};
+  job.effects = {{}};
+  const auto loudest = [&] {
+    Tone tone;
+    std::array<Turned, 4> turned;
+    EXPECT_TRUE(
+        Render(job, {&tone, &turned[0], &turned[1], &turned[2], &turned[3]}, board).wasOk());
+    const auto audio = Read(song);
+    return audio.getMagnitude(0, 0, audio.getNumSamples());
+  };
+  EXPECT_EQ(loudest(), 0.25f / 16);
+  job.tracks[0].effects[1] = moves(full);
+  EXPECT_EQ(loudest(), 0.25f / 8);
+  job.buses[0].effects[0] = moves(full);
+  EXPECT_EQ(loudest(), 0.25f / 4);
+  job.effects[0] = moves(full);
+  EXPECT_EQ(loudest(), 0.25f / 2);
+  job.buses[0].curves.pan = {{0, 1.0f}};
+  EXPECT_EQ(loudest(), 0.0f);
+}
+
 // Or a song would begin with silence, and lose its end.
 TEST_F(RenderTest, BeginsAndEndsInTimeHoweverLateItsEffectsAre) {
   Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, 2 * kBeat, 67, 100}}}),

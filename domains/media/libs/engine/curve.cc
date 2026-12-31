@@ -1,11 +1,12 @@
 #include "domains/media/libs/engine/curve.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 
 namespace engine {
 
-Line::Line(const Curve& curve, const TempoMap& tempo) {
+TimedCurve::TimedCurve(const Curve& curve, const TempoMap& tempo) {
   auto points = curve;
   std::ranges::stable_sort(points, {}, &Point::at);
   const auto& stretches = tempo.stretches();
@@ -25,7 +26,7 @@ Line::Line(const Curve& curve, const TempoMap& tempo) {
   }
 }
 
-Line::Piece Line::At(std::int64_t sample, const Samples& samples) const {
+TimedCurve::Piece TimedCurve::At(std::int64_t sample, const Samples& samples) const {
   Piece piece;
   const auto next = std::ranges::partition_point(
       corners_, [&](const auto& corner) { return samples.Of(corner.seconds) <= sample; });
@@ -39,7 +40,8 @@ Line::Piece Line::At(std::int64_t sample, const Samples& samples) const {
   piece.first = piece.last = last->value;
   if (next == corners_.end() || next->value == last->value) return piece;
   const Piece whole{piece.begin, piece.end, last->value, next->value};
-  const auto step = sample - ((sample % kStep) + kStep) % kStep;
+  const auto place = sample + std::llround(samples.origin * samples.rate);
+  const std::int64_t step = sample - ((place % kStep) + kStep) % kStep;
   piece.begin = std::max(whole.begin, step);
   piece.end = std::min(whole.end, step + kStep);
   piece.first = whole.At(piece.begin);

@@ -254,7 +254,7 @@ class Server final : private juce::Timer {
     if (!changing.empty()) rack_.SetChains(meanwhile);
     for (const int number : changing) {
       auto& plugin = loaded_.at(number)->plugin();
-      rack_.Remove(number, true);
+      rack_.TakeOut(number);
       const Running running(board_.message, number);
       SetSidechain(plugin, hear_.contains(number), rack_.rate(), rack_.block());
       rack_.Add(number, plugin);

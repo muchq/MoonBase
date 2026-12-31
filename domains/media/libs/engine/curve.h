@@ -31,14 +31,14 @@ struct Curves {
 };
 
 // A curve at one tempo after another, for the audio thread.
-class Line {
+class TimedCurve {
  public:
-  // Values are worked out this often at most, by the samples of the song. So they don't depend on
-  // the blocks that it plays in.
+  // Between points, values are worked out this often, by the samples of the song. So they don't
+  // depend on the blocks that it plays in, or on where it began.
   static constexpr int kStep = 64;
 
   // In any order, but of two at once the second is the later. It has at least one.
-  Line(const Curve& curve, const TempoMap& tempo);
+  TimedCurve(const Curve& curve, const TempoMap& tempo);
 
   // From one sample to another, without a corner or a step in between.
   struct Piece {

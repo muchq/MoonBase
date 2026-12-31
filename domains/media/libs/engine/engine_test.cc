@@ -1210,6 +1210,35 @@ TEST_F(EngineTest, ASidechainIsOffUnlessItHearsSomething) {
   EXPECT_TRUE(Hears(off));
 }
 
+TEST_F(EngineTest, ABusHasNoCurvesOfOneThatHadItsNumber) {
+  SetChain(1, {.out = {5}});
+  engine->SetCurves(5, {.volume = {{0, Mix::kQuietest}}});
+  SetChain(5, {.bus = true});  // After those.
+  engine->Set(1, plugin, Saved(0.4f));
+  ASSERT_TRUE(Playing(1));
+  Press(1);
+  EXPECT_TRUE(Silent());
+  LetGo(1);
+  engine->Remove(5);
+  chains.erase(5);
+  SetChain(1, {});
+  EXPECT_TRUE(Sounds(1, 0.4f));
+  chains[1] = {.out = {5}};
+  SetChain(5, {.bus = true});
+  engine->SetCurves(5, {});
+  Press(1);
+  EXPECT_TRUE(Until([&] { return engine->TakePeak(5) > 0.39f; }));
+}
+
+TEST_F(EngineTest, ATrackHasNoCurvesOfOneThatHadItsNumber) {
+  SetChain(1, {});
+  engine->SetCurves(1, {.volume = {{0, Mix::kQuietest}}});
+  engine->Remove(1);
+  engine->Set(1, plugin, Saved(0.4f));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.4f));
+}
+
 TEST_F(EngineTest, CurvesMoveTheMixAndThePluginsAndOutliveACrash) {
   juce::VST3PluginFormatHeadless format;
   juce::String error;
@@ -1218,11 +1247,13 @@ TEST_F(EngineTest, CurvesMoveTheMixAndThePluginsAndOutliveACrash) {
     return made->getHostedParameter(0)->getParameterID().toStdString();
   };
   const auto stays = [](float value) { return Curve{{0, value}}; };
+  constexpr Tick kLater = 100'000;
   SetChain(1, {.links = {{10}}, .out = {3}});
   SetChain(3, {.bus = true});
   engine->SetCurves(3, {.volume = stays(-6.0205999f)});
   engine->SetCurves(1, {.parameters = {{id_of(plugin), stays(0.8f)}}});
-  engine->SetCurves(10, {.parameters = {{id_of(effect), stays(0.25f)}}});
+  engine->SetCurves(
+      10, {.parameters = {{id_of(effect), {{0, 0.25f}, {kLater, 0.25f}, {kLater, 0.5f}}}}});
   engine->Set(1, plugin, Saved(0.1f));
   engine->Set(2, plugin, Saved(0.1f));
   engine->Set(10, effect, Half());
@@ -1234,12 +1265,14 @@ TEST_F(EngineTest, CurvesMoveTheMixAndThePluginsAndOutliveACrash) {
   ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
   ASSERT_TRUE(Playing(1) && Playing(10));
   EXPECT_TRUE(Sounds(1, 0.1f));
-  // Which loads it again for another engine number, and takes the effect out for a moment.
+  // Which loads it again for another engine number, and takes the effect out for a moment. Its
+  // curve goes on.
   SetChain(1, {.links = {{10, true, 3}}, .out = {}});
   engine->SetCurves(1, {});
   engine->Set(1, plugin, Saved(0.4f));
   ASSERT_TRUE(Playing(1));
-  EXPECT_TRUE(Sounds(1, 0.1f));
+  engine->PlaySong(kLater);
+  EXPECT_TRUE(Sounds(1, 0.2f));
 }
 
 // Each song counts its tracks from 1.

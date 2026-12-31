@@ -158,9 +158,9 @@ bool Engine::There(int track) const {
 }
 
 void Engine::SetCurves(int track, Curves curves) {
-  auto& last = curves_[track];
-  if (last == curves) return;
-  last = std::move(curves);
+  const auto [last, first] = curves_.try_emplace(track);
+  if (last->second == curves && !first) return;
+  last->second = std::move(curves);
   SendCurves(track);
 }
 

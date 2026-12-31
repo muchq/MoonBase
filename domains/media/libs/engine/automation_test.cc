@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #include "domains/media/libs/audio/testing/allocations.h"
@@ -134,7 +136,7 @@ TEST_F(AutomationTest, OneOutputHasTheLouderSide) {
 TEST_F(AutomationTest, ATrackFadesInOutAndGoesWithoutAClick) {
   Tone tone(0.5f);
   rack.Add(1, tone);
-  rack.SetCurves(1, {.volume = {{0, 0.0f}, {8 * kBeat, -6.0f}}});
+  rack.SetCurves(1, {.volume = {{0, 0.0f}, {900 * kBeat, -6.0f}}});
   Press(1);
   rack.PlaySong(0);
   Hear(100);
@@ -309,6 +311,184 @@ TEST_F(AutomationTest, NothingMovesPastWhereTheSongStopped) {
   EXPECT_EQ(Settles()[0], 0.5f);
 }
 
+// What waits for a later track is still to be made as loud as it should be.
+TEST_F(AutomationTest, ACurveComesAndGoesWithoutAClickOnATrackThatWaits) {
+  Tone tone(0.5f), other(0.0f);
+  Effect late(1.0f, 0.0f, 1000);
+  rack.SetChains({{2, {{{10}}}}});
+  rack.Add(1, tone);
+  rack.Add(2, other);
+  rack.Add(10, late);
+  rack.SetMix(1, {.volume = -20.0});
+  Press(1);
+  Hear(100);
+  EXPECT_NEAR(heard[0].back(), 0.05f, 1e-6f);
+  for (auto& side : heard) side.clear();
+  for (const Curve& curve : {Curve{{0, -20.0f}}, Curve()}) {
+    rack.SetCurves(1, {.volume = curve});
+    Hear(100);
+    EXPECT_NEAR(std::ranges::min(heard[0]), 0.05f, 1e-6f);
+    EXPECT_NEAR(std::ranges::max(heard[0]), 0.05f, 1e-6f);
+  }
+  rack.SetCurves(1, {.volume = {{0, 0.0f}}});
+  Hear(100);
+  EXPECT_EQ(heard[0].back(), 0.5f);
+  While([&] { rack.Remove(1); });
+  EXPECT_EQ(heard[0].back(), 0.0f);
+  EXPECT_LT(Jump(), 0.5f / 480 + 0.0001f);
+}
+
+// Of a bus or a track that sends to several, each may wait for something else.
+TEST_F(AutomationTest, EachWayOutChangesTheSoundOfItsPlace) {
+  Tone tone(0.5f), other(0.0f);
+  Effect late(1.0f, 0.0f, 1000);
+  rack.SetChains(
+      {{1, {.sends = {{kBus}}}}, {2, {.links = {{10}}, .out = {kBus}}}, {kBus, {.bus = true}}});
+  rack.SetCurves(1, {.volume = {{kBeat, 0.0f}, {kBeat, Mix::kQuietest}}});
+  rack.Add(1, tone);
+  rack.Add(2, other);
+  rack.Add(10, late);
+  Press(1);
+  rack.PlaySong(0);
+  const auto left = Play(rack, 2 * kBeatSamples);
+  EXPECT_EQ(left[kBeatSamples + 999], 1.0f);
+  EXPECT_LT(left[kBeatSamples + 1000], 1.0f);
+  EXPECT_EQ(left.back(), 0.0f);
+}
+
+TEST_F(AutomationTest, ATrackThatComesAsTheSongPlaysIsAsLoudAsItsCurveSays) {
+  Tone tone(0.5f), other(0.0f);
+  rack.Add(2, other);
+  rack.PlaySong(0);
+  for (const auto& [volume, level] :
+       {std::pair{static_cast<float>(Mix::kQuietest), 0.0f}, {0.0f, 0.5f}}) {
+    Hear(10);
+    heard[0].clear();
+    rack.SetCurves(1, {.volume = {{0, volume}}});
+    rack.Add(1, tone);
+    Press(1);
+    Hear(10);
+    EXPECT_EQ(std::ranges::minmax(heard[0]).min, level);
+    EXPECT_EQ(std::ranges::minmax(heard[0]).max, level);
+    While([&] { rack.Remove(1); });
+  }
+}
+
+// As a fade does that is still on its way as the song stops.
+TEST_F(AutomationTest, VolumeStaysWhereTheSongStoppedAtAnyTempo) {
+  Tone tone(0.5f);
+  rack.Add(1, tone);
+  rack.SetCurves(
+      1, {.volume = {
+              {0, 0.0f}, {4 * kBeat, -20.0f}, {5 * kBeat, -20.0f}, {5 * kBeat, Mix::kQuietest}}});
+  Press(1);
+  rack.PlaySong(0);
+  HearSamples(3 * kBeatSamples);
+  rack.StopSong();
+  const float stopped = 0.5f * std::pow(10.0f, -15.0f / 20);
+  Press(1);
+  EXPECT_NEAR(Settles()[0], stopped, 1e-5f);
+  for (const double bpm : {30.0, 960.0}) {
+    rack.SetTimeline({.tempo = {{0, bpm}}});
+    EXPECT_NEAR(Settles()[0], stopped, 1e-5f) << bpm;
+  }
+}
+
+TEST_F(AutomationTest, WhatIsLateKeepsItsPlaceAsTheTempoChanges) {
+  Tone tone(0.0f);
+  Effect late(1.0f, 0.0f, 3000);
+  Knob knob(2);
+  rack.SetChains({{1, {{{10}, {11}}}}});
+  rack.SetCurves(11, {.parameters = {{"value", {{kBeat, 0.0f}, {kBeat, 1.0f}}}}});
+  rack.Add(1, tone);
+  rack.Add(10, late);
+  rack.Add(11, knob);
+  rack.PlaySong(2 * kBeat);
+  HearSamples(2 * kBeatSamples);
+  EXPECT_EQ(heard[0].back(), 1.0f);
+  for (auto& side : heard) side.clear();
+  rack.SetTimeline({.tempo = {{0, 30}}});
+  HearSamples(5000);
+  EXPECT_EQ(std::ranges::min(heard[0]), 1.0f);
+}
+
+// A song that ended with a fade begins again with all of its first note.
+TEST_F(AutomationTest, WhereThereIsNoSoundItNeedNotChangeGently) {
+  Tone tone(0.5f);
+  rack.Add(1, tone);
+  rack.SetNotes(1, {{8, kBeat}});  // In the block that begins with sample 192.
+  rack.SetCurves(1, {.volume = {{4 * kBeat, 0.0f}, {4 * kBeat, Mix::kQuietest}}});
+  rack.PlaySong(5 * kBeat);
+  Hear(10);
+  rack.PlaySong(0);
+  const auto left = Play(rack, 640);
+  EXPECT_EQ(left[191], 0.0f);
+  EXPECT_EQ(left[192], 0.5f);
+}
+
+TEST_F(AutomationTest, AnotherOutputBeginsAsLoudAsItShouldBe) {
+  Tone tone(0.5f);
+  rack.Add(1, tone);
+  for (const bool moves : {false, true}) {
+    SCOPED_TRACE(moves);
+    rack.SetMix(1, {});
+    rack.SetCurves(1, {});
+    Press(1);
+    EXPECT_EQ(Settles()[0], 0.5f);
+    if (moves)
+      rack.SetCurves(1, {.volume = {{0, static_cast<float>(kHalf)}}});
+    else
+      rack.SetMix(1, {.volume = kHalf});
+    rack.Prepare(44100, kBlock);
+    Press(1);
+    EXPECT_NEAR(Play(rack, kBlock).front(), 0.25f, 1e-6f);
+  }
+}
+
+// So an export of the whole song has the samples of playing from anywhere in it.
+TEST_F(AutomationTest, IsTheSameWhereverTheSongBegins) {
+  constexpr Tick kFrom = 7;
+  constexpr int kBefore = 175;  // Samples.
+  const Curve ramp{{0, 0.0f}, {4 * kBeat, 1.0f}};
+  const auto play = [&](double from, int samples) {
+    Board other_board{};
+    Rack other(other_board);
+    other.Prepare(48000, kBlock);
+    Tone tone(0.5f);
+    Knob knob(2);
+    other.SetChains({{1, {{{10}}}}});
+    other.SetCurves(1, {.volume = {{0, 0.0f}, {4 * kBeat, -20.0f}}});
+    other.SetCurves(10, {.parameters = {{"value", ramp}}});
+    other.Add(1, tone);
+    other.Add(10, knob);
+    other.Send(1, juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+    other.PlaySong(from);
+    return Play(other, samples);
+  };
+  const auto all = play(0, kBeatSamples), some = play(kFrom, kBeatSamples - kBefore);
+  for (size_t i = 0; i < some.size(); ++i) ASSERT_EQ(some[i], all[i + kBefore]) << i;
+}
+
+// Both limits on how late something is at once, in short blocks.
+TEST_F(AutomationTest, KnowsThePlaceOfTheLatestSound) {
+  constexpr int kShort = 16, kLate = 40000;
+  rack.Prepare(48000, kShort);
+  Tone tone(0.0f);
+  Effect first(1.0f), second(1.0f);
+  Knob knob(2);
+  first.setLatencySamples(kLate);
+  second.setLatencySamples(kLate);
+  rack.SetChains({{1, {{{10}}}}, {kMix, {{{11}, {12}}}}});
+  rack.SetCurves(12, {.parameters = {{"value", {{0, 0.0f}, {1, 0.0f}, {1, 0.5f}}}}});
+  rack.Add(1, tone);
+  rack.Add(10, first);
+  rack.Add(11, second);
+  rack.Add(12, knob);
+  rack.PlaySong(0);
+  Hear((2 * kLate + 1000) / kBlock);
+  EXPECT_EQ(heard[0].back(), 0.5f);
+}
+
 TEST_F(AutomationTest, KeepsItsPlaceInTheSongAtAnotherTempo) {
   Knob knob;
   rack.Add(1, knob);
@@ -347,7 +527,7 @@ TEST_F(AutomationTest, KeepsItsCurvesOnlyIfItReturns) {
   rack.PlaySong(0);
   EXPECT_EQ(Settles()[0], 0.25f);
   for (const bool returns : {true, false}) {
-    While([&] { rack.Remove(1, returns); });
+    While([&] { returns ? rack.TakeOut(1) : rack.Remove(1); });
     *knob.value = 0.75f;
     rack.Add(1, knob);
     EXPECT_EQ(Settles()[0], returns ? 0.25f : 0.75f);
