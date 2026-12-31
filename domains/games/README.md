@@ -21,6 +21,7 @@ Game engines, services, and libraries.
 - [**1d4 Web**](apps/1d4_web): Lightweight web UI for the one_d4 chess game indexer — browse indexed games (with username search), enqueue index requests, run ChessQL queries. Vanilla HTML/JS/CSS; deployed at [1d4.net](https://1d4.net).
 - [**Wordchains**](apps/wordchains): Interactive solver for Lewis Carroll's "Doublets" (Word Ladder) game. Supports graph generation, shortest path finding, and exploring all paths between words.
 - [**Wordchains iOS**](apps/wordchains_ios): SwiftUI iOS app for the Word Chains puzzle game. Quick Play, Daily Challenge, and Time Attack modes. Reuses the same word graph and algorithms as the CLI.
+- [**Wordchains Android**](apps/wordchains_android): Jetpack Compose app with the same three solo modes. Built with Gradle; not yet on Google Play.
 
 ## Libraries
 

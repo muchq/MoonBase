@@ -1,0 +1,6 @@
+<resources>
+    <color name="background">#111318</color>
+    <style name="WordChains" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>

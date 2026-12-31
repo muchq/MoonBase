@@ -15,6 +15,8 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   played.
 - **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, and the row of
   keys above them is **`bar`**.
+- **`roll`**: the notes of one clip, to draw, move, stretch and quantize. A double-click on a clip
+  opens it, and one where there is none makes a new clip.
 - **`main`**: the app, which starts itself again as the engine, to export and as the scanner.
 
 It keeps its settings, and a song that was never saved, in `~/.config/MuchQ/Studio` on Linux and in
