@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -44,10 +43,10 @@ class Clock {
   std::int64_t played() const { return played_; }
   double tick() const { return tick_; }
   double seconds() const { return origin_ + static_cast<double>(played_) / rate_; }
+  // What it counts by. What has played by the time that it counts from is before 0.
+  Samples samples() const { return {origin_, rate_}; }
   std::int64_t SampleOf(double seconds) const {
-    constexpr double kNever = 1e15;  // Notes can be further away than samples can be counted.
-    return std::max<std::int64_t>(0, static_cast<std::int64_t>(std::floor(
-                                         std::min((seconds - origin_) * rate_, kNever) + kHalf)));
+    return std::max<std::int64_t>(0, samples().Of(seconds));
   }
   bool IsPast(const Cue& cue) const { return IsPast(cue.at, cue.start); }
   bool IsPast(Tick at, double start) const {
@@ -55,10 +54,6 @@ class Clock {
   }
 
  private:
-  // What is this far before a sample still lands on it. A bit more than half, so that what is
-  // halfway between two always lands on the second, whatever is lost in the sums.
-  static constexpr double kHalf = 0.5 + 1e-6;
-
   double rate_;
   double origin_ = 0.0;  // In seconds of the song, at sample 0.
   double from_ = 0.0;    // The first tick that hadn't played by then.

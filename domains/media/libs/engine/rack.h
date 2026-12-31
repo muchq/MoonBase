@@ -19,6 +19,7 @@
 
 #include "domains/media/libs/engine/board.h"
 #include "domains/media/libs/engine/chain.h"
+#include "domains/media/libs/engine/curve.h"
 #include "domains/media/libs/engine/delay.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/sequencer.h"
@@ -42,7 +43,10 @@ class Rack {
   int block() const { return block_; }
   // `plugin` is ready to play, and outlives its place here.
   void Add(int number, juce::AudioProcessor& plugin);
-  // Fades it out first, if anything plays. Once this returns, nothing plays it.
+  // Fades it out first, if anything plays. Once this returns, nothing plays it. If it is added
+  // again it has the notes, mix and curves that it had.
+  void TakeOut(int number);
+  // Forgets those too.
   void Remove(int number);
   // What each track, each bus and the mix goes through, and where that goes. A plug-in is an effect
   // if a chain has it as it is added, and it is passed by until then. What goes to a bus that isn't
@@ -61,7 +65,7 @@ class Rack {
   // to.
   int Arrives(int number);
 
-  // The next five are for any thread but the audio thread. They wait for nothing, so they work even
+  // The next six are for any thread but the audio thread. They wait for nothing, so they work even
   // while a plug-in hangs.
 
   // What `number` plays of the song. There need be no such plug-in yet. One that sounds goes on if
@@ -70,6 +74,10 @@ class Rack {
   void SetNotes(int number, std::vector<Note> notes);
   // The same goes for how it, or a bus, is mixed. One that sounds gets there without a click.
   void SetMix(int number, const Mix& mix);
+  // What of that, and of the plug-in, changes by itself as the song plays. It is where it would be
+  // in the song for the sound that it changes, however late that is. While the song stands still,
+  // volume and pan stay where they were, and a plug-in can be turned by hand.
+  void SetCurves(int number, const Curves& curves);
   // A new tempo keeps the place in the song.
   void SetTimeline(const Timeline& timeline);
   // In ticks. Neither touches what is played by hand, unless the song sounds that key too.
@@ -100,6 +108,7 @@ class Rack {
   struct Unit;
   struct Strip;
   struct Way;
+  struct Moves;
   // All that the audio thread plays from. It never changes: another takes its place.
   struct Plan {
     struct Effect {
@@ -107,6 +116,8 @@ class Rack {
       bool on;
       int late;
       Delay* line;  // For the sound that goes past it, if it is late.
+      std::shared_ptr<const Moves> moves;
+      int after = 0;  // How late what comes to it is.
     };
     // Into another part, the mix or a sidechain.
     struct Route {
@@ -122,7 +133,9 @@ class Rack {
       Unit* unit;  // Unless it is a bus.
       std::shared_ptr<const Cues> cues;
       int edit;  // Another for each new `cues`.
-      std::array<float, 2> gains;
+      Mix mix = {};
+      std::array<float, 2> gains = {};          // Of that.
+      std::shared_ptr<const Moves> moves = {};  // Of that and the instrument, if any.
       Strip* strip = nullptr;
       bool silent = false;
       std::vector<Effect> effects = {};
@@ -159,6 +172,8 @@ class Rack {
   // With `changing_` held.
   void Change(const std::function<void(Plan&)>& change);
   void Compile(Plan::Part& part, const TempoMap& tempo);
+  // What `number` has in `moves_`.
+  void CompileMoves(int number, const TempoMap& tempo);
   void Route(Plan& plan);
   // Puts each part after those that it has sound from.
   void Sort(Plan& plan);
@@ -185,6 +200,9 @@ class Rack {
     int length;
     double tick, end;
     int pass, told;
+    std::int64_t played;  // As the song counts them.
+    Samples samples;
+    int tempo_edit;  // Of the tempo that those are by.
   };
   // A key that comes this many seconds before the song begins was meant for its start.
   static constexpr double kEarly = 0.1;
@@ -203,15 +221,38 @@ class Rack {
   // The tempo, and how many samples it lasts.
   std::pair<double, std::int64_t> TempoNow(const Plan& plan) const;
   void GoRound(const Plan& plan);
+  // Where in the song the next `samples` were, for sound that is `late`. Calls `with` for each part
+  // of them that is in one go: where it begins and how long it is, its first sample as the song
+  // counts them, by what that counts, and whether the song played. If not, it is where it stood.
+  template <typename With>
+  void EachPlace(const Plan& plan, int late, int samples, With with) const;
+  // As the song is so many samples further.
+  void SetPlace(const Plan& plan, int further);
+  // Asks for `audio` in as many parts as it takes to turn the plug-in on time.
+  void Run(const Plan& plan, Unit& unit, const Moves* moves, int late,
+           juce::AudioBuffer<float>& audio);
+  // Volume and pan, for a part that has either moving, as `route` has its sound. Puts `from` in
+  // `to`, which may be the same.
+  void PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route& route, bool silent,
+                 const std::array<const float*, 2>& from, float* const* to, int channels,
+                 int samples);
   void PlayBlock(const Plan& plan, float* const* out, int channels, int start, int samples,
                  std::span<const Tap> taps);
+  // Where one of the ways out of a part goes, as loud as that is and `silent` lets it be. Returns
+  // the peak.
+  float PlayOut(const Plan& plan, const Plan::Part& part, const Plan::Route& route, bool silent,
+                const std::array<const float*, 2>& own, float* const* out, int channels, int start,
+                int samples, const Tap* tap);
+  // The same sound, in time with the rest where `route` goes. It may be in `past_`.
+  std::array<const float*, 2> Wait(const Plan::Route& route,
+                                   const std::array<const float*, 2>& from, int samples);
   // Adds two sides of sound to where `route` goes, as loud as `last` at first and `now` at last.
   void PlayRoute(const Plan& plan, const Plan::Route& route,
                  const std::array<const float*, 2>& from, const std::array<float, 2>& last,
                  const std::array<float, 2>& now, float* const* out, int channels, int start,
                  int samples, const Tap* tap);
   // Works on two sides.
-  void PlayEffect(const Plan::Effect& effect, float* const* both, int samples);
+  void PlayEffect(const Plan& plan, const Plan::Effect& effect, float* const* both, int samples);
   void PlayMix(const Plan& plan, float* const* out, int channels, int start, int samples);
 
   Board& board_;
@@ -222,12 +263,14 @@ class Rack {
   std::unique_ptr<const Plan> owned_;             // What `plan_` points to.
   std::vector<std::unique_ptr<const Plan>> old_;  // Those that the audio thread may still be in.
   std::atomic<const Plan*> plan_ = nullptr;
-  std::atomic<const Plan*> in_use_ = nullptr;     // By the audio thread.
-  std::map<int, std::vector<Note>> notes_;        // As they were set, for another tempo.
-  std::map<int, Mix> mixes_;                      // For those that have yet to come.
-  Chains chains_;                                 // So are these.
-  std::map<int, Unit*> here_;                     // All that aren't gone.
-  std::map<int, std::unique_ptr<Strip>> strips_;  // By the number of their part.
+  std::atomic<const Plan*> in_use_ = nullptr;          // By the audio thread.
+  std::map<int, std::vector<Note>> notes_;             // As they were set, for another tempo.
+  std::map<int, Mix> mixes_;                           // For those that have yet to come.
+  std::map<int, Curves> curves_;                       // So are these.
+  Chains chains_;                                      // And these.
+  std::map<int, std::shared_ptr<const Moves>> moves_;  // The curves of those here, at this tempo.
+  std::map<int, Unit*> here_;                          // All that aren't gone.
+  std::map<int, std::unique_ptr<Strip>> strips_;       // By the number of their part.
   std::map<std::tuple<int, int, bool>, std::unique_ptr<Way>> ways_;
   std::unique_ptr<Delay> clicks_;
   Timeline timeline_;
@@ -248,8 +291,9 @@ class Rack {
   int delay_ = 0;
   std::int64_t asked_ = 0, last_asked_ = 0;  // Samples before what plays now, and before `last_`.
   int pass_ = 0;
-  // The latest, for longer than any output's delay: half a second of blocks of 32 at 192 kHz.
-  std::array<Stretch, 4096> kept_{};
+  // The latest, for longer than any sound is late: more than two seconds of blocks of 16 at 192
+  // kHz.
+  std::vector<Stretch> kept_{size_t{1} << 15};
   std::int64_t keeps_ = 0;
   // Where the song begins, in samples as `asked_`, and how long the count before that is.
   std::int64_t begins_ = 0, count_ = 0;

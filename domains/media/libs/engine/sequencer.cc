@@ -31,7 +31,7 @@ void Clock::Start(const TempoMap& tempo, double tick) {
   origin_ = tempo.SecondsAt(tick);
   tick_ = tick;
   // It may have stopped here, just past a cue that lands on this sample.
-  from_ = next_ = tempo.TickAt(origin_ - kHalf / rate_);
+  from_ = next_ = tempo.TickAt(origin_ - Samples::kHalf / rate_);
   played_ = 0;
 }
 
@@ -52,7 +52,7 @@ void Clock::Advance(const TempoMap& tempo, int samples) {
   played_ += samples;
   tick_ = tempo.TickAt(seconds());
   // A cue lands on the nearest sample, so what comes next begins up to half of one before it.
-  next_ = std::max(from_, tempo.TickAt(seconds() - kHalf / rate_));
+  next_ = std::max(from_, tempo.TickAt(seconds() - Samples::kHalf / rate_));
 }
 
 void NotePlayer::Play(const Cues& cues, const Clock& clock, int samples, juce::MidiBuffer& out) {

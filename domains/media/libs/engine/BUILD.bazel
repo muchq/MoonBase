@@ -95,9 +95,30 @@ cc_library(
     hdrs = ["job.h"],
     visibility = ["//domains/media:__subpackages__"],
     deps = [
+        ":curve",
         ":mix",
         ":timeline",
         "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "curve",
+    srcs = ["curve.cc"],
+    hdrs = ["curve.h"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [":timeline"],
+)
+
+cc_test(
+    name = "curve_test",
+    size = "small",
+    srcs = ["curve_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":curve",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -143,6 +164,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":chain",
+        ":curve",
         ":devices",
         ":job",
         ":mix",
@@ -205,6 +227,7 @@ cc_library(
         ":board",
         ":chain",
         ":channel",
+        ":curve",
         ":devices",
         ":job",
         ":timeline",
@@ -311,6 +334,7 @@ cc_library(
     visibility = ["//domains/media:__subpackages__"],
     deps = [
         ":chain",
+        ":curve",
         ":devices",
         ":mix",
         ":process",
@@ -365,6 +389,7 @@ cc_library(
     deps = [
         ":board",
         ":chain",
+        ":curve",
         ":delay",
         ":loader",
         ":mix",
@@ -410,6 +435,29 @@ cc_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":chain",
+        ":rack",
+        "//domains/media/libs/audio/testing:allocations",
+        "//domains/media/libs/engine/testing:instrument",
+        "//domains/media/libs/engine/testing:rack_test",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "automation_test",
+    size = "small",
+    srcs = ["automation_test.cc"],
+    # Counts allocations: see plugin.bzl.
+    linkopts = [
+        "-Wl,--wrap=malloc",
+        "-Wl,--wrap=calloc",
+        "-Wl,--wrap=realloc",
+    ],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":chain",
+        ":curve",
         ":rack",
         "//domains/media/libs/audio/testing:allocations",
         "//domains/media/libs/engine/testing:instrument",

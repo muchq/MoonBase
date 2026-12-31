@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "domains/media/libs/engine/chain.h"
+#include "domains/media/libs/engine/curve.h"
 #include "domains/media/libs/engine/devices.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/timeline.h"
@@ -90,6 +91,8 @@ class Engine final : private juce::Timer {
   void SetNotes(int track, std::vector<Note> notes);
   // How it goes into the mix, in the same way.
   void SetMix(int track, const Mix& mix);
+  // What of that, and of the plug-in, changes by itself as the song plays.
+  void SetCurves(int track, Curves curves);
   // The effects that each track, each bus and kMix goes through, and where it goes after them. All
   // of the numbers are ours, and those of effects and buses are no track's. An effect is Set like a
   // track, once it is here. While one that isn't off here is lost, nothing comes out of what it is
@@ -137,6 +140,9 @@ class Engine final : private juce::Timer {
   void SendChoice();
   void SendNotes(int track);
   void SendMix(int track);
+  void SendCurves(int track);
+  // Whether the engine knows it, as a plug-in or a bus.
+  bool There(int track) const;
   void SendChains();
   // The engine's number for the plug-in of a track, or for a bus. A track without one has a number
   // that nothing plays.
@@ -164,6 +170,7 @@ class Engine final : private juce::Timer {
   std::optional<Watchdog> watchdog_;  // Of that.
   std::map<int, std::vector<Note>> notes_;
   std::map<int, Mix> mixes_;
+  std::map<int, Curves> curves_;
   Chains chains_;
   Timeline timeline_;
   bool playing_ = false;

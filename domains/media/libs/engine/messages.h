@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "domains/media/libs/engine/chain.h"
+#include "domains/media/libs/engine/curve.h"
 #include "domains/media/libs/engine/devices.h"
 #include "domains/media/libs/engine/job.h"
 #include "domains/media/libs/engine/mix.h"
@@ -30,6 +31,7 @@ enum class Kind : std::uint8_t {
   kFetch,   // The latest settings of these plug-ins, or of all if it names none, then kFetched.
   kNotes,   // All that it plays of the song.
   kMix,     // Of a plug-in or, below 0, a bus.
+  kCurves,  // The same.
   kChains,  // All of them, by the plug-ins' numbers.
   kTimeline,
   kPlaySong,  // From where, in ticks.
@@ -173,6 +175,45 @@ inline Mix ReadMix(const juce::MemoryBlock& written) {
   return mix;
 }
 
+inline void Write(const Curve& curve, juce::OutputStream& out) {
+  out.writeInt(static_cast<int>(curve.size()));
+  for (const auto& point : curve) {
+    out.writeInt64(point.at);
+    out.writeFloat(point.value);
+  }
+}
+
+inline void Read(juce::InputStream& in, Curve& curve) {
+  curve.resize(static_cast<size_t>(in.readInt()));
+  for (auto& point : curve) {
+    point.at = in.readInt64();
+    point.value = in.readFloat();
+  }
+}
+
+inline juce::MemoryBlock Write(const Curves& curves) {
+  juce::MemoryOutputStream out;
+  Write(curves.volume, out);
+  Write(curves.pan, out);
+  for (const auto& [id, curve] : curves.parameters) {
+    out.writeString(juce::String::fromUTF8(id.c_str()));
+    Write(curve, out);
+  }
+  return out.getMemoryBlock();
+}
+
+inline Curves ReadCurves(const juce::MemoryBlock& written) {
+  juce::MemoryInputStream in(written, false);
+  Curves curves;
+  Read(in, curves.volume);
+  Read(in, curves.pan);
+  while (!in.isExhausted()) {
+    const auto id = in.readString().toStdString();
+    Read(in, curves.parameters[id]);
+  }
+  return curves;
+}
+
 inline void Write(const Send& send, juce::OutputStream& out) {
   out.writeInt(send.to);
   out.writeFloat(send.gain);
@@ -312,6 +353,7 @@ inline void Write(const std::vector<Job::Effect>& effects, juce::OutputStream& o
   for (const auto& effect : effects) {
     WritePlugin(effect, out);
     out.writeInt(effect.hears);
+    Write(Write(effect.curves), out);
   }
 }
 
@@ -320,6 +362,7 @@ inline std::vector<Job::Effect> ReadEffects(juce::InputStream& in) {
   for (auto& effect : effects) {
     ReadPlugin(in, effect);
     effect.hears = in.readInt();
+    effect.curves = ReadCurves(ReadBlock(in));
   }
   return effects;
 }
@@ -338,12 +381,14 @@ inline juce::MemoryBlock Write(const Job& job) {
     Write(Write(track.mix), out);
     Write(track.effects, out);
     WriteRoutes(track, out);
+    Write(Write(track.curves), out);
   }
   out.writeInt(static_cast<int>(job.buses.size()));
   for (const auto& bus : job.buses) {
     Write(Write(bus.mix), out);
     Write(bus.effects, out);
     WriteRoutes(bus, out);
+    Write(Write(bus.curves), out);
   }
   Write(job.effects, out);
   for (const auto& output : job.outputs) {
@@ -368,12 +413,14 @@ inline Job ReadJob(const juce::MemoryBlock& written) {
     track.mix = ReadMix(ReadBlock(in));
     track.effects = ReadEffects(in);
     ReadRoutes(in, track);
+    track.curves = ReadCurves(ReadBlock(in));
   }
   job.buses.resize(static_cast<size_t>(in.readInt()));
   for (auto& bus : job.buses) {
     bus.mix = ReadMix(ReadBlock(in));
     bus.effects = ReadEffects(in);
     ReadRoutes(in, bus);
+    bus.curves = ReadCurves(ReadBlock(in));
   }
   job.effects = ReadEffects(in);
   while (!in.isExhausted()) {

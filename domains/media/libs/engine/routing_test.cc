@@ -56,6 +56,18 @@ class Minus final : public testing::Instrument {
 
 class RoutingTest : public testing::RackTest {};
 
+TEST_F(RoutingTest, ASidechainHearsWhatIsBeforeAMovingVolumeToo) {
+  Tone one(0.5f), two(0.25f);
+  Minus minus;
+  rack.SetChains({{2, {{{10, true, 1}}}}});
+  rack.SetCurves(1, {.volume = {{0, Mix::kQuietest}}});
+  rack.Add(1, one);
+  rack.Add(2, two);
+  rack.Add(10, minus);
+  for (const int track : {1, 2}) Press(track);
+  EXPECT_EQ(Settles()[0], -0.25f);
+}
+
 TEST_F(RoutingTest, WhatGoesIntoABusGoesThroughItsEffectsAndItsVolume) {
   Tone one(0.25f), two(0.125f), three(0.5f);
   Effect plus(1.0f, 0.125f);

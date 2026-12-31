@@ -79,7 +79,7 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
     if (behind_) std::this_thread::sleep_for(std::chrono::milliseconds(15));
     // Out of tune is as bad as silent.
     const bool sounds =
-        held_ && getSampleRate() == 48000 && getBlockSize() == audio.getNumSamples();
+        held_ && getSampleRate() == 48000 && getBlockSize() >= audio.getNumSamples();
     for (int c = 0; c < audio.getNumChannels(); ++c)
       juce::FloatVectorOperations::fill(audio.getWritePointer(c), sounds ? level_->get() : 0.0f,
                                         audio.getNumSamples());

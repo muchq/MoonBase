@@ -82,13 +82,17 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
   Chains chains;
   int last = static_cast<int>(job.tracks.size());
   const auto add = [&](Chain& chain, const auto& effects) {
-    for (const auto& effect : effects) chain.links.push_back({++last, true, effect.hears});
+    for (const auto& effect : effects) {
+      chain.links.push_back({++last, true, effect.hears});
+      rack.SetCurves(last, effect.curves);
+    }
   };
   const auto route = [&](int owner, const auto& of) {
     add(chains[owner], of.effects);
     chains[owner].out = of.out;
     chains[owner].sends = of.sends;
     rack.SetMix(owner, of.mix);
+    rack.SetCurves(owner, of.curves);
   };
   for (size_t i = 0; i < job.tracks.size(); ++i) {
     const int number = static_cast<int>(i) + 1;

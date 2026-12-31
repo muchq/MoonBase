@@ -138,6 +138,8 @@ class Server final : private juce::Timer {
           rack_.SetNotes(message.plugin, ReadNotes(message.rest));
         } else if (message.kind == Kind::kMix) {
           rack_.SetMix(message.plugin, ReadMix(message.rest));
+        } else if (message.kind == Kind::kCurves) {
+          rack_.SetCurves(message.plugin, ReadCurves(message.rest));
         } else if (message.kind == Kind::kTimeline) {
           rack_.SetTimeline(ReadTimeline(message.rest));
         } else if (message.kind == Kind::kPlaySong || message.kind == Kind::kCountIn) {
@@ -252,7 +254,7 @@ class Server final : private juce::Timer {
     if (!changing.empty()) rack_.SetChains(meanwhile);
     for (const int number : changing) {
       auto& plugin = loaded_.at(number)->plugin();
-      rack_.Remove(number);
+      rack_.TakeOut(number);
       const Running running(board_.message, number);
       SetSidechain(plugin, hear_.contains(number), rack_.rate(), rack_.block());
       rack_.Add(number, plugin);

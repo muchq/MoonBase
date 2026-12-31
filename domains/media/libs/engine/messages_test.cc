@@ -39,6 +39,13 @@ TEST(MessagesTest, AMixArrivesAsItIs) {
     EXPECT_EQ(ReadMix(Write(mix)), mix);
 }
 
+TEST(MessagesTest, CurvesArriveAsTheyAre) {
+  const Curves all{.volume = {{0, -6.5f}, {Tick{1} << 30, 1.0f}},
+                   .pan = {{960, -1.0f}},
+                   .parameters = {{"12", {{0, 0.25f}, {0, 1.0f}}}, {"Two\nlines", {}}}};
+  for (const auto& curves : {Curves{}, all}) EXPECT_EQ(ReadCurves(Write(curves)), curves);
+}
+
 TEST(MessagesTest, ChainsArriveAsTheyAre) {
   for (const auto& chains :
        {Chains{}, Chains{{kMix, {{}, true}}}, Chains{{1, {{{4}, {3, false}}}}, {2, {{{7}}, true}}},
@@ -66,6 +73,9 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   job.tracks[1].out = {-1, 0.5f};
   job.tracks[1].sends = {{-2, 0.25f}, {-1}};
   job.buses = {{{.volume = -3.0}, {{plugin, settings, 2}}, {-2}, {{kMix}}}, {}};
+  job.tracks[1].curves.volume = {{0, 1.0f}};
+  job.tracks[1].effects[1].curves.parameters = {{"7", {{0, 0.5f}}}};
+  job.buses[1].curves.pan = {{0, 0.5f}};
   job.outputs = {{juce::File("/a/Song.wav")}, {juce::File("/a/Two.wav"), 2}};
   const auto read = ReadJob(Write(job));
   EXPECT_EQ(read.timeline, job.timeline);
@@ -74,6 +84,9 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   EXPECT_TRUE(read.rings);
   EXPECT_EQ(read.rate, job.rate);
   ASSERT_EQ(read.outputs.size(), 2u);
+  EXPECT_EQ(read.tracks.at(1).curves, job.tracks[1].curves);
+  EXPECT_EQ(read.tracks[1].effects.at(1).curves, job.tracks[1].effects[1].curves);
+  EXPECT_EQ(read.buses.at(1).curves, job.buses[1].curves);
   for (size_t i = 0; i < 2; ++i) {
     EXPECT_EQ(read.outputs[i].file, job.outputs[i].file);
     EXPECT_EQ(read.outputs[i].track, job.outputs[i].track);

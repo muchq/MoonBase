@@ -142,6 +142,20 @@ mix as it is before its own effects and volume, which act on all of it at once.
 - **Nothing can hear itself.** The menus leave out what would, and a song that has it is refused.
 - **Deleting a bus** sends its tracks to the mix.
 
+## Automation
+
+- **Volume, pan and any parameter that a plug-in offers** can follow a curve: points on the timeline
+  with straight lines between them. Two points in one place are a step. A volume is straight in
+  decibels.
+- **A curve wins** over the fader or the knob that it moves, but mute still silences. While the song
+  stands still, volume and pan stay where they were, and a plug-in's knob can be turned by hand.
+- **It lands on its sample.** What moves is worked out at each point and every 64 samples between
+  them, counted along the song and not by blocks, so an export has the samples that were heard. A step
+  in volume or pan takes as long as any other change to the mix, so it doesn't click.
+- **It is in time with the sound.** An effect behind a late one is turned as the sound of that place
+  comes to it, and a volume the same.
+- **Only a plug-in whose own parameters move** is asked for its sound in shorter parts.
+
 ## The engine
 
 [`libs/engine`](../libs/engine) is for any project that plays plug-ins. It depends on JUCE and on
@@ -167,6 +181,11 @@ Each is useful alone. Phase 1 is several PRs, and the rest get an issue each whe
   one that was never saved too, and offers that back after a crash. One program is the app, the engine
   and the scanner. In [`apps/studio`](../apps/studio). CI opens it on a Mac.
 
+- **1e. Settings and About.** Which folders to look for plug-ins in, what a scan skipped, and sound
+  and keyboards in one place. ([#2154](https://github.com/muchq/MoonBase/issues/2154))
+- **1f. Plug-ins from other makers**, tried and then kept working by CI.
+  ([#2155](https://github.com/muchq/MoonBase/issues/2155))
+
 **2. Sequence.** MIDI tracks, recorded or drawn, on a timeline with a piano roll. Tempo, time
 signature, loop, metronome, quantize and undo. Offline render of the song, its loop, a
 selection or each track. The first version that can make a song.
@@ -190,7 +209,10 @@ its three codes as well.
 - **3b. Effects.** A chain of them on each track and on the mix, with delay compensation.
 - **3c. Sends, returns and groups.** With files of their own in an export. All of them are buses. And
   sidechains.
-- **3d. Automation.** Of the mixer and of any parameter that a plug-in offers.
+- **3d. Automation.** Of the mixer and of any parameter that a plug-in offers. First the engine plays
+  curves, live and in an export. Then the song keeps them, and they are drawn under each track.
+- **3e. Plug-ins that move others.** An LFO or an envelope of ours that moves parameters of other
+  plug-ins, on any track. ([#2158](https://github.com/muchq/MoonBase/issues/2158))
 
 **Then stop and make a song with it.** What got in the way decides whether 4 to 6 are next, or
 something not listed here.
@@ -218,6 +240,8 @@ possible measures it.
 | 32 empty tracks, each with its gain and meter | 5% of a block | 2.5 µs, 0.2%. With 10,000 notes on each, 3.7 µs, 0.3% | 2a, then 3a, 3b and 3c |
 | The same with an effect on each, apart from its own time | 5% of a block | 6 µs, 0.4%. If one is late and the rest wait for it, 18 µs, 1.3% | 3b, then 3c |
 | And with each in one of 4 groups, and sending to 2 returns | 5% of a block | 8 µs, 0.6%. If one is late, 30 µs, 2.3% | 3c |
+| 32 tracks with an effect each, and all of their volumes and pans moving | 5% of a block | 13 µs, 1.0%. If one is late, 16 µs, 1.2% | 3d |
+| The same with a parameter of each effect moving instead, apart from its own time | 5% of a block | 7 µs, 0.5% | 3d |
 | Autosave after an edit | Off the message thread. All of the notes, but only the settings that changed | 9 ms for 10,000 notes beside 80 MB of settings, 0.3 s for 320,000 | 2b |
 | Writing a recorded note into the song | 10 ms of the message thread | 0.4 ms on a track of 10,000 notes, 5 ms on one of 100,000 | 2c |
 | Offline render | No sleeping and no real-time clock | 8 times as fast as it plays, for 8 of our synths with 8 notes a second each | 2d |
@@ -255,7 +279,7 @@ plug-in together. No test looks for locks, so that is for review.
 | Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2a |
 | An offline render matches live | A file of a song, compared sample by sample with the engine playing it in blocks of several sizes | 2d |
 | The files of the tracks add up to the mix | Each sample of their sum, compared with the song's file, with nothing on the mix itself. The same of what goes into a bus | 2d, then 3c |
-| Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |
+| Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3d |
 | Starting, stopping, adding a track, loading a plug-in, mixing, changing its effects or where it goes never clicks | Do each while a held tone plays, and look for a jump | 2c, then 3a to 3c |
 | Tracks stay lined up | A plug-in that is late by a known amount, on a track, a bus or the mix, live and in an export. For a sidechain, that what it hears cancels the same sound | 3b, then 3c |
 | A bounced track leaves the mix the same | Render before and after | 4 |

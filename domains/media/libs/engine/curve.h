@@ -1,0 +1,68 @@
+#ifndef DOMAINS_MEDIA_LIBS_ENGINE_CURVE_H
+#define DOMAINS_MEDIA_LIBS_ENGINE_CURVE_H
+
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "domains/media/libs/engine/timeline.h"
+
+namespace engine {
+
+struct Point {
+  Tick at = 0;
+  float value = 0.0f;
+
+  bool operator==(const Point&) const = default;
+};
+// Goes in a straight line from each point to the next, and stays as it is before the first and
+// after the last. Of two at once the second counts from there on, so they make a step.
+using Curve = std::vector<Point>;
+
+// What changes by itself as the song plays. An empty one leaves alone what it is for.
+struct Curves {
+  Curve volume = {}, pan = {};  // As Mix has them, of a track or a bus.
+  // Of a plug-in, by its own ID for each, from 0 to 1.
+  std::map<std::string, Curve> parameters = {};
+
+  bool operator==(const Curves&) const = default;
+};
+
+// A curve at one tempo after another, for the audio thread.
+class TimedCurve {
+ public:
+  // Between points, values are worked out this often, by the samples of the song. So they don't
+  // depend on the blocks that it plays in, or on where it began.
+  static constexpr int kStep = 64;
+
+  // In any order, but of two at once the second is the later. It has at least one.
+  TimedCurve(const Curve& curve, const TempoMap& tempo);
+
+  // From one sample to another, without a corner or a step in between.
+  struct Piece {
+    std::int64_t begin = std::numeric_limits<std::int64_t>::min();
+    std::int64_t end = std::numeric_limits<std::int64_t>::max();
+    float first = 0.0f, last = 0.0f;  // At `begin`, and as it comes to `end`.
+
+    float At(std::int64_t sample) const {
+      if (first == last) return first;
+      return first +
+             (last - first) * static_cast<float>(sample - begin) / static_cast<float>(end - begin);
+    }
+  };
+  // The one that has `sample`.
+  Piece At(std::int64_t sample, const Samples& samples) const;
+
+ private:
+  struct Corner {
+    double seconds;
+    float value;
+  };
+  std::vector<Corner> corners_;
+};
+
+}  // namespace engine
+
+#endif

@@ -49,7 +49,7 @@ void Engine::Launch() {
   SendChoice();
   SendTimeline();
   for (const auto& [track, chain] : chains_)
-    if (chain.bus) SendMix(track);
+    if (chain.bus) SendMix(track), SendCurves(track);
   // Effects first, so that nothing is heard without them.
   std::set<int> loaded;
   const auto load = [&](int track) {
@@ -86,7 +86,8 @@ void Engine::Load(int track) {
   // First, so that once it plays it has the keyboards.
   if (track == listening_) SendListening();
   SendMix(track);  // And is as loud as it should be.
-  SendChains();    // And in its place, if it is an effect.
+  SendCurves(track);
+  SendChains();  // And in its place, if it is an effect.
   process_->channel().Send(Pack({Kind::kLoad, number, out.getMemoryBlock()}));
   SendNotes(track);
 }
@@ -109,6 +110,7 @@ void Engine::Remove(int track) {
   tracks_.erase(track);
   notes_.erase(track);
   mixes_.erase(track);
+  curves_.erase(track);
   heard_.erase(track);
 }
 
@@ -146,10 +148,26 @@ void Engine::SetMix(int track, const Mix& mix) {
 
 void Engine::SendMix(int track) {
   const auto mix = mixes_.find(track);
-  const auto chain = chains_.find(track);
-  const bool there = numbers_.contains(track) || (chain != chains_.end() && chain->second.bus);
-  if (process_ == nullptr || !there || mix == mixes_.end()) return;
+  if (process_ == nullptr || !There(track) || mix == mixes_.end()) return;
   process_->channel().Send(Pack({Kind::kMix, NumberOf(track), Write(mix->second)}));
+}
+
+bool Engine::There(int track) const {
+  const auto chain = chains_.find(track);
+  return numbers_.contains(track) || (chain != chains_.end() && chain->second.bus);
+}
+
+void Engine::SetCurves(int track, Curves curves) {
+  const auto [last, first] = curves_.try_emplace(track);
+  if (last->second == curves && !first) return;
+  last->second = std::move(curves);
+  SendCurves(track);
+}
+
+void Engine::SendCurves(int track) {
+  const auto curves = curves_.find(track);
+  if (process_ == nullptr || !There(track) || curves == curves_.end()) return;
+  process_->channel().Send(Pack({Kind::kCurves, NumberOf(track), Write(curves->second)}));
 }
 
 void Engine::SetChains(Chains chains) {
@@ -158,7 +176,7 @@ void Engine::SetChains(Chains chains) {
   // First, so that none is too loud as it comes.
   for (const auto& [number, chain] : chains_) {
     const auto was = before.find(number);
-    if (chain.bus && (was == before.end() || !was->second.bus)) SendMix(number);
+    if (chain.bus && (was == before.end() || !was->second.bus)) SendMix(number), SendCurves(number);
   }
   SendChains();
 }
