@@ -237,7 +237,7 @@ TEST_F(ExportTest, SaysSoWhenEveryTrackIsMuted) {
   session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
   files->Export(Part::kSong, {});
   ASSERT_TRUE(Until([&] { return !dialogs.asked.isEmpty(); }));
-  EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as every track is muted.");
+  EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as everything is muted.");
   dialogs.waiting(0);
 }
 
@@ -258,6 +258,56 @@ TEST_F(ExportTest, WritesEachTrackThatMakesASound) {
   EXPECT_EQ(one.getNumSamples(), three.getNumSamples());
   EXPECT_GT(one.getNumSamples(), 4 * kBeatSamples);
   EXPECT_EQ(dialogs.folder.getNumberOfChildFiles(juce::File::findFilesAndDirectories), 2);
+}
+
+TEST_F(ExportTest, TheFilesOutsideTheFoldersAddUpToTheMix) {
+  Write(0);
+  session->AddTrack();
+  Write(kBeat);
+  session->SetSend(0, 0.0);  // There is no such bus.
+  session->Select(1);
+  session->AddBus(Session::Feed::kOut);
+  const int group = session->track();
+  session->AddEffect(group, effect);
+  session->Select(1);
+  session->AddBus(Session::Feed::kSend);
+  session->Select(1);
+  session->SetSend(session->song().tracks[3].id, 0.0);
+  ASSERT_TRUE(Playing());
+  ASSERT_TRUE(Until(
+      [&] { return session->playing(project::EffectsOf(session->song(), group)->at(0).id); }));
+  Export(Part::kSong);
+  const auto song = Read(wav);
+  dialogs.folder = home.getChildFile("Song tracks");
+  Export(Part::kEachTrack);
+  const auto& folder = dialogs.folder;
+  const auto level = [&](const char* name, int sample) {
+    return At(Read(folder.getChildFile(name)), sample);
+  };
+  EXPECT_NEAR(level("3 Bus 1/1 Faulty.wav", 1000), 0.25f, 1e-4f);
+  EXPECT_NEAR(level("3 Bus 1.wav", 1000), 0.125f, 1e-4f);
+  EXPECT_NEAR(level("4 Bus 2.wav", 1000), 0.25f, 1e-4f);
+  EXPECT_NEAR(level("2 Faulty.wav", kBeatSamples + 1000), 0.25f, 1e-4f);
+  EXPECT_NEAR(At(song, 1000), 0.375f, 1e-4f);
+  EXPECT_EQ(folder.getNumberOfChildFiles(juce::File::findFiles), 3);
+}
+
+TEST_F(ExportTest, ASidechainHearsAMutedTrack) {
+  Write(0);
+  session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
+  session->AddTrack();
+  const int track = session->track();
+  Write(0);
+  Write(2 * kBeat);
+  session->AddEffect(track, effect);
+  const int id = project::EffectsOf(session->song(), track)->at(0).id;
+  session->SetHears(id, 1);
+  ASSERT_TRUE(Playing());
+  ASSERT_TRUE(Until([&] { return session->playing(id); }));
+  Export(Part::kSong);
+  const auto song = Read(wav);
+  EXPECT_NEAR(At(song, 1000), 0.0f, 1e-4f);  // As it takes away the same.
+  EXPECT_NEAR(At(song, 2 * kBeatSamples + 1000), 0.125f, 1e-4f);
 }
 
 TEST_F(ExportTest, NamesTracksSoThatTheyStayInOrder) {

@@ -135,6 +135,7 @@ cc_library(
         ":bar",
         ":effects",
         ":meter",
+        ":routes",
         ":session",
         ":transport",
         "//domains/media/libs/audio/app:keys",
@@ -283,6 +284,31 @@ cc_test(
     deps = [
         ":effects",
         "//domains/media/libs/audio/testing:repaints",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "routes",
+    srcs = ["routes.cc"],
+    hdrs = ["routes.h"],
+    linkstatic = True,
+    deps = [
+        ":session",
+        "//domains/media/libs/engine:mix",
+        "//domains/media/libs/project",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "routes_test",
+    size = "small",
+    srcs = ["routes_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":routes",
         "@googletest//:gtest_main",
     ],
 )

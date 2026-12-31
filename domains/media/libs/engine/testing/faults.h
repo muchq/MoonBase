@@ -47,6 +47,10 @@ constexpr float kLoudEnoughToAbort = 0.9f;
 constexpr float kLateLaterLevel = 0.4f;
 // And with this one it hangs, where it would abort.
 constexpr float kHangingLevel = 0.3f;
+// With this one it takes no sidechain.
+constexpr float kNoSidechainLevel = 0.2f;
+// With this one it adds as much while its sidechain is on, even if that is silent. It is at first.
+constexpr float kShowsSidechainLevel = 0.35f, kSidechainShows = 0.05f;
 // It takes as long as Faulty does with kSlowLevel.
 
 }  // namespace engine::testing

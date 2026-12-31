@@ -94,15 +94,33 @@ class Session final : private juce::Timer {
   // With the instrument that a new song would start with. Each is an edit.
   void AddTrack();
   void DeleteTrack();
+  // A bus is a track without an instrument, which has what others send it. The new one has all of
+  // the chosen track, or with kSend some of it, unless that is kNone.
+  enum class Feed { kNone, kOut, kSend };
+  void AddBus(Feed feed = Feed::kNone);
+  // Those that a track could go to without hearing itself, by ID.
+  std::vector<int> BusesFor(int track) const;
+  // Where the chosen track goes: one of those, or 0 for the mix. Whatever it sent there it no
+  // longer does, as all of it goes there. An edit, as are the next two.
+  void SetOut(int bus);
+  // What it sends to another, in decibels, or nothing.
+  void SetSend(int bus, std::optional<double> level);
+  // The track that an effect's sidechain has the sound of, or 0 for none.
+  void SetHears(int effect, int track);
+  // Those that it could be, whichever effect on that track, or on kMix, it is for.
+  std::vector<int> HeardFrom(int track) const;
+  static constexpr double kFirstSend = -12.0;
 
   // Heard at once in place of what the song says, whatever changes in that, until StopTrying
   // or the track goes. An Edit makes it part of the song.
   void TryMix(int track, const engine::Mix& mix);
   void StopTrying();
-  // While any track is soloed, only those that are can be heard. It isn't part of the song.
+  // While any track is soloed, only the sound that goes through one of those can be heard. It isn't
+  // part of the song.
   void Solo(int track, bool on);
   bool soloed(int track) const { return soloed_.contains(track); }
-  // Whether it isn't muted, nor silenced by another that is soloed.
+  // Whether neither it nor every way from it to the mix is muted, or silenced by another that is
+  // soloed.
   bool heard(int track) const;
 
   // Clicks on every beat while the song plays. It isn't part of the song.
@@ -119,6 +137,11 @@ class Session final : private juce::Timer {
   // An edit, unless it is of another copy of the one that is there. If the player chooses again
   // while the last choice still waits, only this one counts.
   void SetInstrument(const juce::PluginDescription& plugin);
+  // Whether the chosen track is one, which has none.
+  bool on_bus() const {
+    const auto* const track = project::Find(song_, track_);
+    return track != nullptr && track->bus;
+  }
   // The one that plays, or that would.
   const project::Plugin* instrument() const;
 
@@ -186,10 +209,16 @@ class Session final : private juce::Timer {
   void Become(project::Project next);
   void CarrySettings(project::Project& next) const;
   void Tell(const project::Project& last);  // Tells the engine what has changed since.
-  using ChangeEffect =
-      std::function<void(std::vector<project::Effect>&, std::vector<project::Effect>::iterator)>;
-  void EditEffect(const juce::String& what, int effect, const ChangeEffect& change);
-  void TellEffects(int track, const std::vector<project::Effect>& effects);
+  using ChangeEffect = std::function<void(project::Project&, std::vector<project::Effect>&,
+                                          std::vector<project::Effect>::iterator)>;
+  void EditEffect(const juce::String& what, int effect, const ChangeEffect& change,
+                  const juce::String& after = {});
+  void TellChains();
+  // Whether sound that goes from one track to a bus, or 0 for the mix, goes through a soloed one.
+  bool Passes(int from, int to) const;
+  // Whether it goes there, to be heard or for a sidechain that hears where it goes.
+  bool Opens(int from, int to) const;
+  void Follow();  // Which are soloed.
   // The plug-ins that the chosen track is heard through.
   std::vector<int> Through() const;
   bool IsOff(int plugin) const;
@@ -197,7 +226,7 @@ class Session final : private juce::Timer {
   juce::Array<juce::PluginDescription> Those(bool (*wanted)(const juce::PluginDescription&)) const;
   void TellMix(int track, engine::Mix mix);
   void TellMixes();
-  bool Silenced(int track) const;  // By others that are soloed.
+  bool Silenced(const project::Track& track) const;  // By others that are soloed.
   void Kept(const juce::Result& how);
   void Take(int plugin);  // The settings that the engine has heard.
   void timerCallback() override { Tick(); }
@@ -222,6 +251,12 @@ class Session final : private juce::Timer {
   engine::Timeline timeline_;          // As the engine has it.
   int track_ = 1;
   std::set<int> soloed_;
+  // Unless none of the song's is: the tracks that have sound from one, and those that one has sound
+  // from. A soloed one is both. And the buses that aren't heard, but by a sidechain.
+  struct Solos {
+    std::set<int> after, before, listened;
+  };
+  std::optional<Solos> solos_;
   std::optional<std::pair<int, engine::Mix>> tried_;  // For a track.
   std::map<std::pair<int, int>, int> held_;           // The track of each key, by channel and key.
   int fetches_ = 0;

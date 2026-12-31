@@ -36,7 +36,8 @@ class Engine final : private juce::Timer {
     juce::MemoryBlock settings;  // As the plug-in last sent them, soon after each change.
     State state = State::kLoading;
     juce::String error = {};
-    bool lost = false;  // It crashed or hung, and hasn't played since.
+    bool lost = false;       // It crashed or hung, and hasn't played since.
+    bool sidechain = false;  // It has one, which is known once it has played.
   };
 
   // `program` calls Help. A plug-in may take `patience` to load or to hand over its settings.
@@ -89,10 +90,11 @@ class Engine final : private juce::Timer {
   void SetNotes(int track, std::vector<Note> notes);
   // How it goes into the mix, in the same way.
   void SetMix(int track, const Mix& mix);
-  // The effects that a track, or kMix, goes through, by numbers of their own that no track has.
-  // Each is Set like a track, once it is here. While one that isn't off here is lost, nothing comes
-  // out of what it is on. Any other that doesn't play is passed by.
-  void SetEffects(int track, std::vector<Link> effects);
+  // The effects that each track, each bus and kMix goes through, and where it goes after them. All
+  // of the numbers are ours, and those of effects and buses are no track's. An effect is Set like a
+  // track, once it is here. While one that isn't off here is lost, nothing comes out of what it is
+  // on. Any other that doesn't play is passed by.
+  void SetChains(Chains chains);
   void SetTimeline(const Timeline& timeline);
   // From here on, in ticks, after a bar of clicks if it counts in. If a plug-in crashes it goes on
   // from there once the rest have loaded.
@@ -116,7 +118,7 @@ class Engine final : private juce::Timer {
 
   // The loudest sample since the last call.
   float TakePeak();
-  // The same of what this track adds to the mix.
+  // The same of what this track, or bus, adds to where it goes.
   float TakePeak(int track);
 
   // It can't run, or died soon after it began to play three times in a row with no plug-in to
@@ -136,6 +138,9 @@ class Engine final : private juce::Timer {
   void SendNotes(int track);
   void SendMix(int track);
   void SendChains();
+  // The engine's number for the plug-in of a track, or for a bus. A track without one has a number
+  // that nothing plays.
+  int NumberOf(int track) const;
   void SendTimeline();
   void SendListening();
   // Or the end, if it is of a plug-in that has gone.
@@ -159,7 +164,7 @@ class Engine final : private juce::Timer {
   std::optional<Watchdog> watchdog_;  // Of that.
   std::map<int, std::vector<Note>> notes_;
   std::map<int, Mix> mixes_;
-  std::map<int, std::vector<Link>> effects_;
+  Chains chains_;
   Timeline timeline_;
   bool playing_ = false;
   bool resuming_ = false;  // Once all have loaded.

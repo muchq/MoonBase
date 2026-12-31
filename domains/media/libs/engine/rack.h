@@ -13,6 +13,7 @@
 #include <mutex>
 #include <optional>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -43,18 +44,22 @@ class Rack {
   void Add(int number, juce::AudioProcessor& plugin);
   // Fades it out first, if anything plays. Once this returns, nothing plays it.
   void Remove(int number);
-  // What each track, and the mix, goes through. A plug-in is an effect if a chain has it as it is
-  // added, and it is passed by until then. Nothing clicks as the chains change, so it may wait for
-  // what leaves its place to fade out.
+  // What each track, each bus and the mix goes through, and where that goes. A plug-in is an effect
+  // if a chain has it as it is added, and it is passed by until then. What goes to a bus that isn't
+  // there goes into the mix, unless it is sent there too. Nothing clicks as the chains change, so
+  // it may wait for what leaves its place to fade out.
   void SetChains(const Chains& chains);
   // Hears of any plug-in that has become later or earlier.
   void FollowLatency();
-  // How many samples late the tracks are, so that all of them are in time, and how many more the
-  // mix is.
+  // How many samples late all that goes into the mix is, so that it is in time, and how many more
+  // the mix is.
   struct Latency {
     int tracks = 0, mix = 0;
   };
   Latency latency();
+  // How late the sound of a track or a bus, by its number, is in the bus or the mix that it goes
+  // to.
+  int Arrives(int number);
 
   // The next five are for any thread but the audio thread. They wait for nothing, so they work even
   // while a plug-in hangs.
@@ -63,7 +68,7 @@ class Rack {
   // it is still among them, though it may end elsewhere. Any other that would have begun already
   // waits for the next time round.
   void SetNotes(int number, std::vector<Note> notes);
-  // The same goes for how it is mixed. One that sounds gets there without a click.
+  // The same goes for how it, or a bus, is mixed. One that sounds gets there without a click.
   void SetMix(int number, const Mix& mix);
   // A new tempo keeps the place in the song.
   void SetTimeline(const Timeline& timeline);
@@ -76,8 +81,8 @@ class Rack {
   // its time was into the last one, so every note is equally late and rhythm survives long blocks.
   void Send(int number, const juce::MidiMessage& message);
 
-  // Gets what a track adds to the mix, or silence if there is none with that number, on as many
-  // channels as the mix has.
+  // Gets what a track or a bus adds to where it goes, but not what it sends besides, or silence if
+  // there is none with that number, on as many channels as the mix has.
   struct Tap {
     int number;
     float* const* out;
@@ -88,7 +93,13 @@ class Rack {
             std::span<const Tap> taps = {});
 
  private:
+  // What may have to fade out before it goes.
+  struct Fading {
+    std::atomic<bool> leaves = false, gone = false;
+  };
   struct Unit;
+  struct Strip;
+  struct Way;
   // All that the audio thread plays from. It never changes: another takes its place.
   struct Plan {
     struct Effect {
@@ -97,17 +108,32 @@ class Rack {
       int late;
       Delay* line;  // For the sound that goes past it, if it is late.
     };
+    // Into another part, the mix or a sidechain.
+    struct Route {
+      Way* way;
+      int to = -1;          // By its place among the parts, or the mix.
+      Unit* ear = nullptr;  // Or the effect that hears it.
+      float gain = 1.0f;
+      int wait = 0;           // So that it comes in time with the rest there.
+      Delay* line = nullptr;  // For that, once it ever had to.
+    };
     struct Part {
-      Unit* unit;
+      int number;
+      Unit* unit;  // Unless it is a bus.
       std::shared_ptr<const Cues> cues;
       int edit;  // Another for each new `cues`.
       std::array<float, 2> gains;
+      Strip* strip = nullptr;
       bool silent = false;
       std::vector<Effect> effects = {};
-      int late = 0;           // With all of those.
-      Delay* line = nullptr;  // To wait for the latest, once it ever had to.
+      int head = 0;                  // How long an instrument waits before those.
+      Delay* line = nullptr;         // For that, once it ever had to.
+      int late = 0;                  // After them.
+      int arrives = 0;               // Where it goes out to.
+      std::vector<Route> outs = {};  // The first is that. The rest are what it sends.
+      std::vector<Route> ears = {};  // Those that hear it, before its volume.
     };
-    std::vector<Part> parts;
+    std::vector<Part> parts;      // Each after all that it has sound from.
     std::vector<Effect> effects;  // Of the mix.
     bool silent = false;          // It is.
     Latency latency;
@@ -134,6 +160,14 @@ class Rack {
   void Change(const std::function<void(Plan&)>& change);
   void Compile(Plan::Part& part, const TempoMap& tempo);
   void Route(Plan& plan);
+  // Puts each part after those that it has sound from.
+  void Sort(Plan& plan);
+  // What `from` has to `to`, a part or an effect. A new one has this gain.
+  Way& WayOf(int from, int to, bool ear, float gain);
+  // What is heard now and wouldn't be with `chains`. With `changing_` held.
+  std::vector<Fading*> Closing(const Chains& chains);
+  // Once LeaveOld has returned.
+  void DropUnused();
   // Those of `chain` that are there, and how late they are together.
   std::pair<std::vector<Plan::Effect>, int> Find(const Chain& chain);
   int Latest() const;
@@ -141,7 +175,7 @@ class Rack {
   bool Routed(const Unit& unit) const;
 
   // Until none of them sounds, if anything plays.
-  void FadeOut(const std::vector<Unit*>& units);
+  void FadeOut(const std::vector<Fading*>& all);
   // Until the audio thread has left every plan but the latest.
   void LeaveOld() const;
 
@@ -171,8 +205,13 @@ class Rack {
   void GoRound(const Plan& plan);
   void PlayBlock(const Plan& plan, float* const* out, int channels, int start, int samples,
                  std::span<const Tap> taps);
-  // Work on `bus_`.
-  void PlayEffect(const Plan::Effect& effect, int samples);
+  // Adds two sides of sound to where `route` goes, as loud as `last` at first and `now` at last.
+  void PlayRoute(const Plan& plan, const Plan::Route& route,
+                 const std::array<const float*, 2>& from, const std::array<float, 2>& last,
+                 const std::array<float, 2>& now, float* const* out, int channels, int start,
+                 int samples, const Tap* tap);
+  // Works on two sides.
+  void PlayEffect(const Plan::Effect& effect, float* const* both, int samples);
   void PlayMix(const Plan& plan, float* const* out, int channels, int start, int samples);
 
   Board& board_;
@@ -183,11 +222,13 @@ class Rack {
   std::unique_ptr<const Plan> owned_;             // What `plan_` points to.
   std::vector<std::unique_ptr<const Plan>> old_;  // Those that the audio thread may still be in.
   std::atomic<const Plan*> plan_ = nullptr;
-  std::atomic<const Plan*> in_use_ = nullptr;  // By the audio thread.
-  std::map<int, std::vector<Note>> notes_;     // As they were set, for another tempo.
-  std::map<int, Mix> mixes_;                   // For those that have yet to come.
-  Chains chains_;                              // So are these.
-  std::map<int, Unit*> here_;                  // All that aren't gone.
+  std::atomic<const Plan*> in_use_ = nullptr;     // By the audio thread.
+  std::map<int, std::vector<Note>> notes_;        // As they were set, for another tempo.
+  std::map<int, Mix> mixes_;                      // For those that have yet to come.
+  Chains chains_;                                 // So are these.
+  std::map<int, Unit*> here_;                     // All that aren't gone.
+  std::map<int, std::unique_ptr<Strip>> strips_;  // By the number of their part.
+  std::map<std::tuple<int, int, bool>, std::unique_ptr<Way>> ways_;
   std::unique_ptr<Delay> clicks_;
   Timeline timeline_;
   int edits_ = 0;
@@ -199,8 +240,9 @@ class Rack {
   bool jumped_ = false;  // And what is held where it is now has yet to sound.
   Place place_;
   bool fresh_ = true;      // Nothing has played yet, so nothing has to change gently.
+  Fading mix_;             // All of it.
   float mix_gain_ = 1.0f;  // As it is now, on its way to 0 if the mix is silent, or to 1.
-  juce::AudioBuffer<float> bus_{2, block_}, past_{2, block_};
+  juce::AudioBuffer<float> both_{2, block_}, past_{2, block_};
 
   std::optional<double> last_;  // When the last block played, if one has.
   int delay_ = 0;

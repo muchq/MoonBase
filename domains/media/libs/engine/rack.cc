@@ -7,6 +7,7 @@
 #include <iterator>
 #include <limits>
 #include <numbers>
+#include <set>
 #include <thread>
 #include <tuple>
 #include <utility>
@@ -37,29 +38,44 @@ double InBeats(double ticks) { return ticks / static_cast<double>(kTicksPerBeat)
 
 }  // namespace
 
-struct Rack::Unit {
-  int number;
+struct Rack::Unit : Fading {
+  Unit(int its, juce::AudioProcessor& of) : number(its), plugin(of) {}
+
+  const int number;
   juce::AudioProcessor& plugin;
   juce::AudioBuffer<float> audio = {};
   // What came from outside for all of what is asked for at once, and all for the part that plays
   // now.
   juce::MidiBuffer midi = {}, now = {};
   NotePlayer player = {};
-  int edit = 0;                     // The last that `player` followed.
-  std::array<float, 2> gains = {};  // As it sounds now, on its way to those of its Part.
-  std::atomic<bool> leaves = false, gone = false;
+  int edit = 0;  // The last that `player` followed.
   // Whoever changes the plan has these.
   bool is_effect = false;
   int late = 0;
   std::unique_ptr<Delay> line = {};
   float wet = 0.0f;  // How much of an effect is heard, and not what goes past it.
+  // Of an effect: what its sidechain hears, and whether there is any for now.
+  juce::AudioBuffer<float> side = {};
+  bool hears = false;
 
   void MakeRoom(int block) {
+    if (plugin.getBusCount(true) > 1) side.setSize(2, block);
     audio.setSize(std::max(plugin.getTotalNumInputChannels(), plugin.getTotalNumOutputChannels()),
                   block);
     midi.ensureSize(NotePlayer::kRoom);
     now.ensureSize(NotePlayer::kRoom);
   }
+};
+
+// What a part keeps from one plan to the next.
+struct Rack::Strip : Fading {
+  std::array<float, 2> gains = {};    // As it sounds now, on its way to those of its Part.
+  juce::AudioBuffer<float> bus = {};  // What a bus has from the others.
+};
+
+struct Rack::Way : Fading {
+  float gain = 0.0f;  // As it is now, on its way to that of its Route.
+  std::unique_ptr<Delay> line = {};
 };
 
 Rack::Rack(Board& board) : board_(board) {
@@ -87,7 +103,7 @@ void Rack::Prepare(double rate, int block, int delay) {
   block_ = block;
   delay_ = delay;
   fresh_ = true;
-  bus_.setSize(2, block);
+  both_.setSize(2, block);
   past_.setSize(2, block);
   {
     const std::scoped_lock lock(sending_);
@@ -111,6 +127,9 @@ void Rack::Prepare(double rate, int block, int delay) {
   }
   const std::scoped_lock lock(changing_);
   clicks_.reset();
+  for (const auto& [key, way] : ways_) way->line.reset();
+  for (const auto& [number, strip] : strips_)
+    if (strip->bus.getNumChannels() > 0) strip->bus.setSize(2, block);
   for (const auto& [number, unit] : all_) {
     unit->line.reset();
     unit->late = unit->plugin.getLatencySamples();
@@ -119,17 +138,18 @@ void Rack::Prepare(double rate, int block, int delay) {
 }
 
 void Rack::Add(int number, juce::AudioProcessor& plugin) {
-  auto unit = std::unique_ptr<Unit>(new Unit{.number = number, .plugin = plugin});
+  auto unit = std::make_unique<Unit>(number, plugin);
   unit->MakeRoom(block_);
   plugin.setPlayHead(&place_);
   unit->late = plugin.getLatencySamples();
   std::vector<Unit*> waiting;
   {
     const std::scoped_lock lock(changing_);
-    unit->is_effect = std::ranges::any_of(chains_, [&](const auto& chain) {
-      return std::ranges::find(chain.second.links, number, &Link::number) !=
-             chain.second.links.end();
-    });
+    for (const auto& [owner, chain] : chains_) {
+      if (std::ranges::count(chain.links, number, &Link::number) == 0) continue;
+      unit->is_effect = true;
+      if (chain.silent) unit->wet = 1.0f;  // So that once it isn't, nothing goes past the effect.
+    }
     if (const auto chain = chains_.find(number); chain != chains_.end())
       for (const auto& link : chain->second.links)
         if (const auto effect = here_.find(link.number);
@@ -146,24 +166,24 @@ void Rack::Add(int number, juce::AudioProcessor& plugin) {
   here_[number] = unit.get();
   Change([&](Plan& plan) {
     if (unit->is_effect) return;
-    unit->gains = mixes_[number].Gains();
-    Compile(plan.parts.emplace_back(unit.get(), nullptr, 0, unit->gains), *plan.tempo);
+    Compile(plan.parts.emplace_back(number, unit.get(), nullptr, 0, mixes_[number].Gains()),
+            *plan.tempo);
   });
   all_[number] = std::move(unit);
 }
 
-void Rack::FadeOut(const std::vector<Unit*>& units) {
-  for (auto* const unit : units) {
-    unit->gone = false;
-    unit->leaves = true;
+void Rack::FadeOut(const std::vector<Fading*>& all) {
+  for (auto* const each : all) {
+    each->gone = false;
+    each->leaves = true;
   }
-  if (units.empty() || !plays_) return;
+  if (all.empty() || !plays_) return;
   // Two blocks, the fade, and an effect's way back to no delay, unless a plug-in is slow. If the
   // output has stopped asking, only the first to go waits for it.
   const auto end = std::chrono::steady_clock::now() +
                    std::chrono::duration<double>(4 * kFade + 0.05 + 4 * block_ / rate_);
   plays_ = false;
-  while (!std::ranges::all_of(units, [](const auto* unit) { return unit->gone.load(); }) &&
+  while (!std::ranges::all_of(all, [](const auto* each) { return each->gone.load(); }) &&
          std::chrono::steady_clock::now() < end)
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
@@ -185,12 +205,15 @@ bool Rack::Routed(const Unit& unit) const {
 
 void Rack::Remove(int number) {
   const auto unit = all_.find(number);
-  bool routed = false;
+  std::vector<Fading*> leaving;
   if (unit != all_.end()) {
     const std::scoped_lock lock(changing_);
-    routed = Routed(*unit->second);
+    if (Routed(*unit->second)) leaving.push_back(unit->second.get());
+    for (const auto& part : owned_->parts)
+      if (part.unit == unit->second.get())
+        for (const auto& route : part.ears) leaving.push_back(route.way);
   }
-  if (routed) FadeOut({unit->second.get()});
+  FadeOut(leaving);
   {
     const std::scoped_lock lock(changing_);
     notes_.erase(number);
@@ -202,6 +225,7 @@ void Rack::Remove(int number) {
     });
   }
   LeaveOld();
+  DropUnused();
   unit->second->plugin.setPlayHead(nullptr);
   all_.erase(unit);
 }
@@ -211,7 +235,7 @@ void Rack::SetNotes(int number, std::vector<Note> notes) {
   notes_[number] = std::move(notes);
   Change([&](Plan& plan) {
     for (auto& part : plan.parts)
-      if (part.unit->number == number) Compile(part, *plan.tempo);
+      if (part.unit != nullptr && part.number == number) Compile(part, *plan.tempo);
   });
 }
 
@@ -220,14 +244,15 @@ void Rack::SetMix(int number, const Mix& mix) {
   mixes_[number] = mix;
   Change([&](Plan& plan) {
     for (auto& part : plan.parts)
-      if (part.unit->number == number) part.gains = mix.Gains();
+      if (part.number == number) part.gains = mix.Gains();
   });
 }
 
 void Rack::SetChains(const Chains& chains) {
-  std::vector<Unit*> moving;
+  std::vector<Fading*> moving;
   {
     const std::scoped_lock lock(changing_);
+    moving = Closing(chains);
     for (const auto& [owner, chain] : chains_) {
       std::vector<int> last, next;
       for (const auto& link : chain.links) last.push_back(link.number);
@@ -253,7 +278,44 @@ void Rack::SetChains(const Chains& chains) {
   }
   if (moving.empty()) return;
   LeaveOld();
-  for (auto* const unit : moving) unit->leaves = unit->gone = false;
+  for (auto* const each : moving) each->leaves = each->gone = false;
+  DropUnused();
+}
+
+std::vector<Rack::Fading*> Rack::Closing(const Chains& chains) {
+  const auto last = std::exchange(chains_, chains);
+  auto next = *owned_;
+  Route(next);
+  chains_ = last;
+  std::set<const Way*> stay;
+  std::map<int, bool> silent;
+  for (const auto& part : next.parts) {
+    silent[part.number] = part.silent;
+    for (const auto* const routes : {&part.outs, &part.ears})
+      for (const auto& route : *routes) stay.insert(route.way);
+  }
+  std::vector<Fading*> closing;
+  if (next.silent && !owned_->silent) closing.push_back(&mix_);
+  for (const auto& part : owned_->parts) {
+    for (const auto* const routes : {&part.outs, &part.ears})
+      for (const auto& route : *routes)
+        if (!stay.contains(route.way)) closing.push_back(route.way);
+    if (!part.silent && silent[part.number]) closing.push_back(part.strip);
+  }
+  return closing;
+}
+
+void Rack::DropUnused() {
+  const std::scoped_lock lock(changing_);
+  std::set<const Way*> ways;
+  std::set<const Strip*> strips;
+  for (const auto& part : owned_->parts) {
+    strips.insert(part.strip);
+    for (const auto* const routes : {&part.outs, &part.ears})
+      for (const auto& route : *routes) ways.insert(route.way);
+  }
+  std::erase_if(ways_, [&](const auto& way) { return !ways.contains(way.second.get()); });
+  std::erase_if(strips_, [&](const auto& strip) { return !strips.contains(strip.second.get()); });
 }
 
 void Rack::FollowLatency() {
@@ -269,6 +331,12 @@ void Rack::FollowLatency() {
 Rack::Latency Rack::latency() {
   const std::scoped_lock lock(changing_);
   return owned_->latency;
+}
+
+int Rack::Arrives(int number) {
+  const std::scoped_lock lock(changing_);
+  const auto part = std::ranges::find(owned_->parts, number, &Plan::Part::number);
+  return part == owned_->parts.end() ? 0 : part->arrives;
 }
 
 int Rack::Latest() const { return static_cast<int>(kLatest * rate_); }
@@ -291,29 +359,154 @@ std::pair<std::vector<Rack::Plan::Effect>, int> Rack::Find(const Chain& chain) {
   return {std::move(effects), late};
 }
 
-void Rack::Route(Plan& plan) {
-  const auto chain_of = [&](int owner) {
-    const auto found = chains_.find(owner);
-    return found == chains_.end() ? Chain() : found->second;
+Rack::Way& Rack::WayOf(int from, int to, bool ear, float gain) {
+  auto& way = ways_[{from, to, ear}];
+  if (way == nullptr) {
+    way = std::make_unique<Way>();
+    way->gain = gain;
+  }
+  return *way;
+}
+
+void Rack::Sort(Plan& plan) {
+  std::map<int, size_t> places;
+  for (size_t i = 0; i < plan.parts.size(); ++i) places[plan.parts[i].number] = i;
+  std::vector<std::vector<size_t>> sources(plan.parts.size());
+  const auto add = [&](int from, int to) {
+    const auto source = places.find(from), target = places.find(to);
+    if (source != places.end() && target != places.end())
+      sources[target->second].push_back(source->second);
   };
-  const auto mix = chain_of(kMix);
+  for (const auto& [number, chain] : chains_) {
+    add(number, chain.out.to);
+    for (const auto& send : chain.sends) add(number, send.to);
+    for (const auto& link : chain.links) add(link.hears, number);
+  }
+  std::vector<Plan::Part> sorted;
+  std::vector<bool> seen(plan.parts.size());
+  const std::function<void(size_t)> visit = [&](size_t place) {
+    if (seen[place]) return;
+    seen[place] = true;
+    for (const size_t source : sources[place]) visit(source);
+    sorted.push_back(std::move(plan.parts[place]));
+  };
+  for (size_t i = 0; i < plan.parts.size(); ++i) visit(i);
+  plan.parts = std::move(sorted);
+}
+
+void Rack::Route(Plan& plan) {
+  static const Chain kNone;
+  const auto chain_of = [&](int owner) -> const Chain& {
+    const auto found = chains_.find(owner);
+    return found == chains_.end() ? kNone : found->second;
+  };
+  std::erase_if(plan.parts, [&](const auto& part) {
+    return part.unit == nullptr && !chain_of(part.number).bus;
+  });
+  for (const auto& [number, chain] : chains_)
+    if (chain.bus && std::ranges::find(plan.parts, number, &Plan::Part::number) == plan.parts.end())
+      plan.parts.emplace_back(number, nullptr, nullptr, 0, mixes_[number].Gains());
+  Sort(plan);
+  std::map<int, int> places;
+  for (int i = 0; i < std::ssize(plan.parts); ++i)
+    places[plan.parts[static_cast<size_t>(i)].number] = i;
+
+  // What each has sound from is before it, so by its turn it is known how late that all is.
+  struct Heard {
+    int owner;   // The place of the part that has the effect, or that of the mix.
+    int before;  // How late the effect is by those before it.
+    Unit* effect;
+  };
+  std::multimap<int, Heard> heard;  // By who is.
+  const auto listen = [&](int owner, const Chain& chain, const std::vector<Plan::Effect>& effects) {
+    int before = 0;
+    for (const auto& effect : effects) {
+      const auto link = std::ranges::find(chain.links, effect.unit->number, &Link::number);
+      const auto source = places.find(link->hears);
+      if (source != places.end() && effect.unit->side.getNumChannels() > 0 &&
+          (owner < 0 || source->second < owner))
+        heard.emplace(link->hears, Heard{owner, before, effect.unit});
+      before += effect.late;
+    }
+  };
+  const auto& mix = chain_of(kMix);
   std::tie(plan.effects, plan.latency.mix) = Find(mix);
   plan.latency.mix = std::min(plan.latency.mix, Latest());
   plan.silent = mix.silent;
-  plan.latency.tracks = 0;
-  for (auto& part : plan.parts) {
-    const auto chain = chain_of(part.unit->number);
-    std::tie(part.effects, part.late) = Find(chain);
+  listen(-1, mix, plan.effects);
+  std::vector<int> own;  // How late the effects of each part are together.
+  for (int i = 0; i < std::ssize(plan.parts); ++i) {
+    auto& part = plan.parts[static_cast<size_t>(i)];
+    const auto& chain = chain_of(part.number);
+    std::tie(part.effects, own.emplace_back()) = Find(chain);
     part.silent = chain.silent;
-    part.late += part.unit->late;
-    plan.latency.tracks = std::max(plan.latency.tracks, part.late);
+    listen(i, chain, part.effects);
+  }
+
+  // How late the sound is as it comes to the effects of each, and of the mix.
+  std::vector<int> starts(plan.parts.size());
+  plan.latency.tracks = 0;
+  const auto start_of = [&](int place) -> int& {
+    return place < 0 ? plan.latency.tracks : starts[static_cast<size_t>(place)];
+  };
+  for (int i = 0; i < std::ssize(plan.parts); ++i) {
+    auto& part = plan.parts[static_cast<size_t>(i)];
+    const auto& chain = chain_of(part.number);
+    const auto last = std::exchange(part.strip, nullptr);
+    auto& strip = strips_[part.number];
+    if (strip == nullptr) {
+      strip = std::make_unique<Strip>();
+      strip->gains = part.gains;
+      if (part.unit == nullptr) strip->bus.setSize(2, block_);
+    }
+    part.strip = strip.get();
+    const int first = part.unit == nullptr ? 0 : part.unit->late;
+    auto& start = starts[static_cast<size_t>(i)];
+    start = std::min(std::max(start, first), Latest());
+    part.head = start - std::min(first, start);
+    part.late = std::min(start + own[static_cast<size_t>(i)], Latest());
+    part.outs.clear();
+    part.ears.clear();
+    const auto go = [&](const engine::Send& send, bool out) {
+      const auto found = places.find(send.to);
+      const bool there = found != places.end() && found->second > i &&
+                         plan.parts[static_cast<size_t>(found->second)].unit == nullptr;
+      if (!there && !out) return;
+      const int to = there ? found->second : -1;
+      if (std::ranges::count(part.outs, to, &Plan::Route::to) > 0) return;
+      part.outs.push_back(
+          {&WayOf(part.number, there ? send.to : kMix, false, last ? 0.0f : send.gain), to, nullptr,
+           send.gain});
+      start_of(to) = std::max(start_of(to), part.late);
+    };
+    go(chain.out, true);
+    for (const auto& send : chain.sends) go(send, false);
+    const auto [begin, end] = heard.equal_range(part.number);
+    for (auto each = begin; each != end; ++each) {
+      const auto& [owner, before, effect] = each->second;
+      const float gain = part.silent ? 0.0f : 1.0f;
+      part.ears.push_back({&WayOf(part.number, effect->number, true, last ? 0.0f : gain), owner,
+                           effect, gain, before});
+      start_of(owner) = std::max(start_of(owner), part.late - before);
+    }
   }
   plan.latency.tracks = std::min(plan.latency.tracks, Latest());
+
+  const auto wait = [&](Plan::Route& route, int by) {
+    route.wait = std::clamp(by, 0, Latest());
+    if (route.wait > 0 && !route.way->line) route.way->line = MakeDelay(Latest());
+    route.line = route.way->line.get();
+  };
   for (auto& part : plan.parts) {
-    part.late = std::min(part.late, plan.latency.tracks);
-    auto& line = part.unit->line;
-    if (part.late < plan.latency.tracks && !line) line = MakeDelay(Latest());
-    part.line = line.get();
+    if (part.unit != nullptr) {
+      auto& line = part.unit->line;
+      if (part.head > 0 && !line) line = MakeDelay(Latest());
+      part.line = line.get();
+    }
+    for (auto& route : part.outs) wait(route, start_of(route.to) - part.late);
+    part.arrives = start_of(part.outs[0].to);
+    // Its wait is that of the effect until now, for those before it.
+    for (auto& route : part.ears) wait(route, start_of(route.to) + route.wait - part.late);
   }
   if (plan.latency.tracks + plan.latency.mix > 0 && !clicks_) clicks_ = MakeDelay(2 * Latest());
   plan.clicks = clicks_.get();
@@ -325,7 +518,8 @@ void Rack::SetTimeline(const Timeline& timeline) {
     if (timeline.tempo != timeline_.tempo) {
       plan.tempo = std::make_shared<const TempoMap>(timeline.tempo);
       ++plan.tempo_edit;
-      for (auto& part : plan.parts) Compile(part, *plan.tempo);
+      for (auto& part : plan.parts)
+        if (part.unit != nullptr) Compile(part, *plan.tempo);
     }
     if (timeline.meters != timeline_.meters)
       plan.meters = std::make_shared<const MeterMap>(timeline.meters);
@@ -360,7 +554,7 @@ void Rack::StopSong() {
 }
 
 void Rack::Compile(Plan::Part& part, const TempoMap& tempo) {
-  part.cues = std::make_shared<const Cues>(engine::Compile(notes_[part.unit->number], tempo));
+  part.cues = std::make_shared<const Cues>(engine::Compile(notes_[part.number], tempo));
   part.edit = ++edits_;
 }
 
@@ -403,7 +597,7 @@ void Rack::Play(float* const* out, int channels, int samples, double now,
       at = static_cast<int>(std::clamp((event.time - *last_) * rate_, static_cast<double>(at),
                                        std::max(0.0, samples - 1.0)));
     for (const auto& part : plan->parts)
-      if (part.unit->number == event.number)
+      if (part.unit != nullptr && part.number == event.number)
         part.unit->midi.addEvent(event.data.data(), event.size, at);
   });
   last_ = now;
@@ -424,8 +618,8 @@ void Rack::Play(float* const* out, int channels, int samples, double now,
     if (plan->clicks == nullptr) {
       PlayClicks(*plan, out, channels, start, length);
     } else {  // As late as what they go with.
-      bus_.clear();
-      auto* const* const both = bus_.getArrayOfWritePointers();
+      both_.clear();
+      auto* const* const both = both_.getArrayOfWritePointers();
       PlayClicks(*plan, both, 2, 0, length);
       plan->clicks->Play(both, both, length, plan->latency.tracks + plan->latency.mix, fresh_);
       for (int c = 0; c < std::min(channels, 2); ++c)
@@ -448,7 +642,8 @@ void Rack::Play(float* const* out, int channels, int samples, double now,
   board_.count = left > 0 ? static_cast<int>((left * count_beats_ + count_ - 1) / count_) : 0;
   // After that, as the app takes the position for an answer once it has been told.
   board_.told = plan->told;
-  for (const auto& part : plan->parts) part.unit->midi.clear();
+  for (const auto& part : plan->parts)
+    if (part.unit != nullptr) part.unit->midi.clear();
   in_use_ = nullptr;
 
   float peak = 0.0f;
@@ -576,75 +771,132 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
   clear(out);
   for (const auto& tap : taps) clear(tap.out);
   const float most = static_cast<float>(samples / (kFade * rate_));
+  for (const auto& part : plan.parts)
+    if (part.unit == nullptr) part.strip->bus.clear(0, samples);
   for (const auto& part : plan.parts) {
-    const auto& [unit, cues, edit, gains, silent, effects, late, line] = part;
-    juce::AudioBuffer<float> audio(unit->audio.getArrayOfWritePointers(),
-                                   unit->audio.getNumChannels(), samples);
-    audio.clear();
-    unit->now.clear();
-    unit->now.ensureSize(NotePlayer::kRoom);  // JUCE may have given it to the plug-in for another.
-    const bool edited = std::exchange(unit->edit, edit) != edit;
-    if (cut_) unit->player.LetGo(unit->now);
-    if (runs && edited) unit->player.Follow(*cues, clock_, unit->now);
-    // After what those end, so that a key that is pressed now sounds.
-    unit->now.addEvents(unit->midi, start, samples, -start);
-    if (runs && jumped_) unit->player.Hold(*cues, clock_, unit->now);
-    if (runs) unit->player.Play(*cues, clock_, samples, unit->now);
-    {
-      const Running running(board_.audio, unit->number);
-      unit->plugin.processBlock(audio, unit->now);
+    auto* const unit = part.unit;
+    auto& strip = *part.strip;
+    // Both sides of what it has so far, and where that may change.
+    std::array<const float*, 2> own{};
+    float* const* both = both_.getArrayOfWritePointers();
+    bool leaves = false;
+    if (unit == nullptr) {
+      both = strip.bus.getArrayOfWritePointers();
+      own = {both[0], both[1]};
+    } else {
+      juce::AudioBuffer<float> audio(unit->audio.getArrayOfWritePointers(),
+                                     unit->audio.getNumChannels(), samples);
+      audio.clear();
+      unit->now.clear();
+      unit->now.ensureSize(
+          NotePlayer::kRoom);  // JUCE may have given it to the plug-in for another.
+      const bool edited = std::exchange(unit->edit, part.edit) != part.edit;
+      if (cut_) unit->player.LetGo(unit->now);
+      if (runs && edited) unit->player.Follow(*part.cues, clock_, unit->now);
+      // After what those end, so that a key that is pressed now sounds.
+      unit->now.addEvents(unit->midi, start, samples, -start);
+      if (runs && jumped_) unit->player.Hold(*part.cues, clock_, unit->now);
+      if (runs) unit->player.Play(*part.cues, clock_, samples, unit->now);
+      {
+        const Running running(board_.audio, unit->number);
+        unit->plugin.processBlock(audio, unit->now);
+      }
+      leaves = unit->leaves;
+      const int sides = std::min(2, unit->plugin.getTotalNumOutputChannels());
+      if (sides > 0) own = {audio.getReadPointer(0), audio.getReadPointer(sides - 1)};
+      if (!part.effects.empty() || part.line != nullptr) {
+        for (size_t c = 0; c < 2; ++c)
+          if (sides > 0)
+            juce::FloatVectorOperations::copy(both[c], own[c], samples);
+          else
+            juce::FloatVectorOperations::clear(both[c], samples);
+        own = {both[0], both[1]};
+        if (part.line != nullptr) part.line->Play(both, both, samples, part.head, fresh_);
+      }
     }
-    const bool leaves = unit->leaves;
-    int sides = std::min(2, unit->plugin.getTotalNumOutputChannels());
-    const float* const* own = audio.getArrayOfReadPointers();
-    if (!effects.empty() || line != nullptr) {
-      auto* const* const both = bus_.getArrayOfWritePointers();
-      for (int c = 0; c < 2; ++c)
-        if (sides > 0)
-          juce::FloatVectorOperations::copy(both[c], own[std::min(c, sides - 1)], samples);
-        else
-          juce::FloatVectorOperations::clear(both[c], samples);
-      for (const auto& effect : effects) PlayEffect(effect, samples);
-      if (line != nullptr) line->Play(both, both, samples, plan.latency.tracks - late, fresh_);
-      own = both;
-      sides = 2;
-    }
-    float peak = 0.0f;
-    for (int c = 0; c < 2; ++c) {
-      float& gain = unit->gains[static_cast<size_t>(c)];
+    for (const auto& effect : part.effects) PlayEffect(effect, both, samples);
+
+    const auto last = strip.gains;
+    for (size_t c = 0; c < 2; ++c) {
       // One output has the louder, so that pan loses nothing there.
-      const float full =
-          channels == 1 ? std::max(gains[0], gains[1]) : gains[static_cast<size_t>(c)];
-      const float last = gain, wanted = leaves || silent ? 0.0f : full;
-      gain = std::clamp(wanted, last - most, last + most);
-      if (sides == 0 || c >= channels) continue;
-      if (last == 0.0f && gain == 0.0f) continue;  // As nothing times infinity isn't nothing.
-      const int side = std::min(c, sides - 1);
-      peak = std::max(peak, std::max(last, gain) * Loudest(own[side], samples));
-      const float* const from = own[side];
-      const float each = (gain - last) / static_cast<float>(samples);
-      const auto add = [&](float* const* to) {
-        float* const into = to[c] + start;
-        if (gain == last)
-          return juce::FloatVectorOperations::addWithMultiply(into, from, gain, samples);
-        for (int i = 0; i < samples; ++i)
-          into[i] += from[i] * (last + each * static_cast<float>(i));
-      };
-      add(out);
-      for (const auto& tap : taps)
-        if (tap.number == unit->number) add(tap.out);
+      const float full = channels == 1 ? std::max(part.gains[0], part.gains[1]) : part.gains[c];
+      const float wanted = leaves || part.silent || strip.leaves ? 0.0f : full;
+      strip.gains[c] = std::clamp(wanted, last[c] - most, last[c] + most);
     }
-    Raise(board_.PeakOf(unit->number), peak);
-    if (leaves && unit->gains == std::array<float, 2>()) unit->gone = true;
+    const bool any = own[0] != nullptr;
+    float peak = 0.0f;
+    for (size_t c = 0; any && c < static_cast<size_t>(std::min(channels, 2)); ++c)
+      if (const float gain = std::max(last[c], strip.gains[c]); gain > 0.0f)
+        peak = std::max(peak, gain * Loudest(own[c], samples));
+    Raise(board_.PeakOf(part.number), peak);
+    // Before those that come out, as those may take up its place in `both`.
+    for (const auto& route : part.ears)
+      if (any)
+        PlayRoute(plan, route, own, {1.0f, 1.0f}, {1.0f, 1.0f}, out, 2, 0, samples, nullptr);
+      else if (route.way->leaves)
+        route.way->gone = true;
+    for (const auto& route : part.outs) {
+      const Tap* its = nullptr;
+      for (const auto& tap : taps)
+        if (tap.number == part.number && &route == part.outs.data()) its = &tap;
+      if (any)
+        PlayRoute(plan, route, own, last, strip.gains, out, channels, start, samples, its);
+      else if (route.way->leaves)
+        route.way->gone = true;
+    }
+    if (strip.gains == std::array<float, 2>()) {
+      if (leaves) unit->gone = true;
+      if (strip.leaves) strip.gone = true;
+    }
   }
   PlayMix(plan, out, channels, start, samples);
   cut_ = false;
   if (runs) jumped_ = false;
 }
 
-void Rack::PlayEffect(const Plan::Effect& effect, int samples) {
+void Rack::PlayRoute(const Plan& plan, const Plan::Route& route,
+                     const std::array<const float*, 2>& from, const std::array<float, 2>& last,
+                     const std::array<float, 2>& now, float* const* out, int channels, int start,
+                     int samples, const Tap* tap) {
+  auto& way = *route.way;
+  const float most = static_cast<float>(samples / (kFade * rate_));
+  const bool leaves = way.leaves;
+  const float wanted = leaves ? 0.0f : route.gain;
+  const float before = fresh_ ? wanted : way.gain;
+  way.gain = std::clamp(wanted, before - most, before + most);
+  if (leaves && way.gain == 0.0f) way.gone = true;
+  auto sound = from;
+  if (route.line != nullptr) {
+    auto* const* const late = past_.getArrayOfWritePointers();
+    route.line->Play(from.data(), late, samples, route.wait, fresh_);
+    sound = {late[0], late[1]};
+  }
+  float* const* to = out;
+  if (route.ear != nullptr) {
+    to = route.ear->side.getArrayOfWritePointers();
+    route.ear->hears = true;
+    for (int c = 0; c < 2; ++c) juce::FloatVectorOperations::clear(to[c], samples);
+  } else if (route.to >= 0) {
+    to = plan.parts[static_cast<size_t>(route.to)].strip->bus.getArrayOfWritePointers();
+  }
+  const bool mixes = to == out;
+  for (size_t c = 0; c < static_cast<size_t>(mixes ? std::min(channels, 2) : 2); ++c) {
+    const float first = last[c] * before, end = now[c] * way.gain;
+    if (first == 0.0f && end == 0.0f) continue;  // As nothing times infinity isn't nothing.
+    const float each = (end - first) / static_cast<float>(samples);
+    const auto add = [&](float* into) {
+      if (first == end)
+        return juce::FloatVectorOperations::addWithMultiply(into, sound[c], end, samples);
+      for (int i = 0; i < samples; ++i)
+        into[i] += sound[c][i] * (first + each * static_cast<float>(i));
+    };
+    add(to[c] + (mixes ? start : 0));
+    if (tap != nullptr && c < static_cast<size_t>(channels)) add(tap->out[c] + start);
+  }
+}
+
+void Rack::PlayEffect(const Plan::Effect& effect, float* const* both, int samples) {
   auto& [unit, on, late, line] = effect;
-  auto* const* const both = bus_.getArrayOfWritePointers();
   juce::AudioBuffer<float> audio(unit->audio.getArrayOfWritePointers(),
                                  unit->audio.getNumChannels(), samples);
   audio.clear();
@@ -653,6 +905,15 @@ void Rack::PlayEffect(const Plan::Effect& effect, int samples) {
   if (in == 1) {
     audio.applyGain(0, 0, samples, 0.5f);
     audio.addFrom(0, 0, both[1], samples, 0.5f);
+  }
+  if (std::exchange(unit->hears, false)) {
+    const int first = unit->plugin.getChannelIndexInProcessBlockBuffer(true, 1, 0);
+    const int sides = std::min(2, unit->plugin.getChannelCountOfBus(true, 1));
+    for (int c = 0; c < sides; ++c) audio.copyFrom(first + c, 0, unit->side, c, 0, samples);
+    if (sides == 1) {
+      audio.applyGain(first, 0, samples, 0.5f);
+      audio.addFrom(first, 0, unit->side, 1, 0, samples, 0.5f);
+    }
   }
   unit->now.clear();
   {
@@ -696,10 +957,10 @@ void Rack::PlayEffect(const Plan::Effect& effect, int samples) {
 void Rack::PlayMix(const Plan& plan, float* const* out, int channels, int start, int samples) {
   const int sides = std::min(channels, 2);
   if (!plan.effects.empty() && sides > 0) {
-    auto* const* const both = bus_.getArrayOfWritePointers();
+    auto* const* const both = both_.getArrayOfWritePointers();
     for (int c = 0; c < 2; ++c)
       juce::FloatVectorOperations::copy(both[c], out[std::min(c, sides - 1)] + start, samples);
-    for (const auto& effect : plan.effects) PlayEffect(effect, samples);
+    for (const auto& effect : plan.effects) PlayEffect(effect, both, samples);
     if (sides == 1) {
       juce::FloatVectorOperations::add(both[0], both[1], samples);
       juce::FloatVectorOperations::multiply(both[0], 0.5f, samples);
@@ -708,9 +969,10 @@ void Rack::PlayMix(const Plan& plan, float* const* out, int channels, int start,
       juce::FloatVectorOperations::copy(out[c] + start, both[c], samples);
   }
   const float most = static_cast<float>(samples / (kFade * rate_));
-  const float target = plan.silent ? 0.0f : 1.0f;
+  const float target = plan.silent || mix_.leaves ? 0.0f : 1.0f;
   const float last = fresh_ ? target : mix_gain_;
   mix_gain_ = std::clamp(target, last - most, last + most);
+  if (mix_.leaves && mix_gain_ == 0.0f) mix_.gone = true;
   if (last == 1.0f && mix_gain_ == 1.0f) return;
   juce::AudioBuffer<float> audio(out, sides, start, samples);
   if (last == 0.0f && mix_gain_ == 0.0f) return audio.clear();

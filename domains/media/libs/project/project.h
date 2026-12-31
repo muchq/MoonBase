@@ -4,7 +4,9 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <set>
 #include <vector>
 
 #include "domains/media/libs/engine/chain.h"
@@ -65,10 +67,20 @@ struct Effect {
   int id = 0;  // From 1. It never changes, and no other effect or track has it.
   Plugin plugin;
   bool on = true;  // Or the sound goes past it.
+  int hears = 0;   // The track whose sound its sidechain has, or 0 for none.
 
   bool operator==(const Effect&) const = default;
 };
 
+// Some of a track's sound, that goes to a bus besides where all of it goes.
+struct Send {
+  int to = 0;          // By ID.
+  double level = 0.0;  // In decibels, as a volume is.
+
+  bool operator==(const Send&) const = default;
+};
+
+// Or a bus, which has the sound that others send it in place of an instrument and clips.
 struct Track {
   juce::String name;
   std::optional<Plugin> instrument;
@@ -77,6 +89,9 @@ struct Track {
   std::vector<Place> places = {};
   engine::Mix mix = {};
   std::vector<Effect> effects = {};  // In order, before the mix.
+  bool bus = false;
+  int out = 0;                   // The bus that it goes to, by ID, or 0 for the mix.
+  std::vector<Send> sends = {};  // Each to another bus.
 
   bool operator==(const Track&) const = default;
 };
@@ -108,6 +123,23 @@ inline bool Valid(const Project& project) { return Check(project).wasOk(); }
 
 const Track* Find(const Project& project, int track);
 Track* Find(Project& project, int track);
+
+// What a send is multiplied by.
+inline float GainOf(const Send& send) { return engine::Mix{.volume = send.level}.Gains()[0]; }
+
+// With all that others sent it or heard of it.
+void Remove(Project& project, int track);
+
+// Those that the sound of these gets to, themselves among them. With `ears`, by a sidechain too.
+std::set<int> ReachedFrom(const Project& project, std::set<int> from, bool ears = true);
+inline bool Reaches(const Project& project, int from, int to, bool ears = true) {
+  return ReachedFrom(project, {from}, ears).contains(to);
+}
+
+// Whether its sound gets to the mix, only by tracks that aren't muted and by the routes that pass.
+bool IsHeard(
+    const Project& project, int track,
+    const std::function<bool(int from, int to)>& passes = [](int, int) { return true; });
 
 // The effects of a track, or of all of them together for engine::kMix, if there is such a track.
 const std::vector<Effect>* EffectsOf(const Project& project, int track);

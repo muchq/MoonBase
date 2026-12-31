@@ -1,6 +1,8 @@
 #include "domains/media/apps/studio/part.h"
 
 #include <algorithm>
+#include <map>
+#include <set>
 #include <utility>
 
 #include "domains/media/libs/engine/sequencer.h"
@@ -12,6 +14,40 @@ engine::Loop RangeOf(const project::Project& song, Part part, engine::Loop selec
   if (part == Part::kLoop) return project::LoopOf(song).value_or(engine::Loop());
   if (part == Part::kSelection) return selection;
   return {0, project::EndOf(song)};
+}
+
+// In the folder of the bus that it goes to, if it goes to one.
+juce::File FileOf(const project::Project& song, const project::Track& track,
+                  const juce::File& folder) {
+  const auto name_of = [&](const project::Track& each) {
+    const auto digits = juce::String(song.tracks.size()).length();
+    return juce::File::createLegalFileName(
+        juce::String(&each - song.tracks.data() + 1).paddedLeft('0', digits) + " " +
+        (each.instrument ? each.instrument->name : each.name));
+  };
+  auto path = name_of(track) + ".wav";
+  for (const auto* bus = project::Find(song, track.out); bus; bus = project::Find(song, bus->out))
+    path = name_of(*bus) + "/" + path;
+  return folder.getChildFile(path);
+}
+
+// The tracks that aren't muted, and those that a sidechain on one of these or on the mix hears.
+std::set<int> Heard(const project::Project& song, Part part) {
+  std::set<int> heard;
+  std::vector<int> next;
+  const auto listen = [&](const std::vector<project::Effect>& effects) {
+    for (const auto& effect : effects)
+      if (effect.on && effect.hears != 0) next.push_back(effect.hears);
+  };
+  for (const auto& track : song.tracks)
+    if (!track.mix.mute) next.push_back(track.id);
+  if (part != Part::kEachTrack) listen(song.effects);
+  while (!next.empty()) {
+    const int id = next.back();
+    next.pop_back();
+    if (heard.insert(id).second) listen(project::Find(song, id)->effects);
+  }
+  return heard;
 }
 
 }  // namespace
@@ -32,8 +68,9 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
   job.rings = part == Part::kSong || part == Part::kEachTrack;
   job.rate = rate;
 
-  const auto digits = juce::String(song.tracks.size()).length();
   const engine::TempoMap tempo(song.tempo);
+  const auto heard = Heard(song, part);
+  std::map<int, int> numbers;  // Of the tracks in the job, by ID.
   // What there is of the effects that are on, or nothing if one is off, which is `stops`.
   const auto chain = [&](const std::vector<project::Effect>& effects, std::optional<int>& stops) {
     for (const auto& effect : effects)
@@ -44,51 +81,109 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
       if (!effect.on) continue;
       const auto found = look(effect.id, effect.plugin);
       if (found.plugin)
-        all.push_back({*found.plugin, *effect.plugin.settings});
+        all.push_back({*found.plugin, *effect.plugin.settings, effect.hears});
       else
         (found.loading ? order.loading : order.missing).push_back(effect.id);
     }
     return all;
   };
-  int number = 0;
+  const auto has_any = [&](const project::Track& track) {
+    return heard.contains(track.id) &&
+           engine::AnySound(project::NotesOf(track), tempo, rate, range);
+  };
   for (const auto& track : song.tracks) {
-    ++number;
-    const auto own = [&] {
-      const auto name =
-          juce::String(number).paddedLeft('0', digits) + " " + track.instrument->name + ".wav";
-      return where.getChildFile(juce::File::createLegalFileName(name));
+    const auto file = FileOf(song, track, where);
+    // Where it was before it went to a bus, it would be in the mix twice.
+    const auto lose_old = [&] {
+      if (track.out != 0) job.gone.push_back(where.getChildFile(file.getFileName()));
     };
-    if (track.mix.mute) {
-      if (part == Part::kEachTrack && track.instrument) job.gone.push_back(own());
-      continue;
+    if (track.mix.mute && part == Part::kEachTrack && (track.instrument || track.bus)) {
+      job.gone.push_back(file);
+      lose_old();
     }
-    auto notes = project::NotesOf(track);
-    const bool has_any = engine::AnySound(notes, tempo, rate, range);
-    const auto found = track.instrument ? look(track.id, *track.instrument) : Found();
-    if (!found.plugin) {
-      if (has_any) (found.loading ? order.loading : order.silent).push_back(track.id);
-      continue;
-    }
+    if (!track.bus && !heard.contains(track.id)) continue;
     std::optional<int> stops;
-    auto effects = chain(track.effects, stops);
-    if (stops) {
-      if (has_any) order.silent.push_back(track.id);
-      continue;
+    if (track.bus) {
+      auto& bus = job.buses.emplace_back(track.mix);
+      if (heard.contains(track.id)) bus.effects = chain(track.effects, stops);
+      numbers[track.id] = -static_cast<int>(job.buses.size());
+      // It is still there, or what goes to it would go past it.
+      if (stops) {
+        bus.mix.mute = true;
+        if (std::ranges::any_of(song.tracks, [&](const auto& each) {
+              return has_any(each) && project::Reaches(song, each.id, track.id, false);
+            }))
+          order.silent.push_back(track.id);
+      }
+    } else {
+      const auto found = track.instrument ? look(track.id, *track.instrument) : Found();
+      if (!found.plugin) {
+        if (has_any(track)) (found.loading ? order.loading : order.silent).push_back(track.id);
+        continue;
+      }
+      auto effects = chain(track.effects, stops);
+      if (stops) {
+        if (has_any(track)) order.silent.push_back(track.id);
+        continue;
+      }
+      job.tracks.push_back({*found.plugin, *track.instrument->settings, project::NotesOf(track),
+                            track.mix, std::move(effects)});
+      numbers[track.id] = static_cast<int>(job.tracks.size());
     }
-    job.tracks.push_back({*found.plugin, *track.instrument->settings, std::move(notes), track.mix,
-                          std::move(effects)});
-    if (part == Part::kEachTrack)
-      job.outputs.push_back({own(), static_cast<int>(job.tracks.size())});
+    if (part == Part::kEachTrack && !track.mix.mute && !stops) {
+      job.outputs.push_back({file, numbers[track.id]});
+      lose_old();
+    }
   }
-  if (part == Part::kEachTrack) return order;
-  job.effects = chain(song.effects, order.stops);
-  if (!job.tracks.empty() && !order.stops) job.outputs.push_back({where});
+  // Of the buses, only those that something plays into.
+  for (const auto& bus : song.tracks) {
+    if (part != Part::kEachTrack || !bus.bus || bus.mix.mute) continue;
+    std::vector<int> into;
+    for (const auto& track : song.tracks)
+      if (!track.bus && !track.mix.mute && project::Reaches(song, track.id, bus.id, false))
+        into.push_back(track.id);
+    if (std::ranges::any_of(into, [&](int id) { return numbers.contains(id); })) continue;
+    std::erase_if(job.outputs, [&](const auto& each) { return each.track == numbers[bus.id]; });
+    if (into.empty()) job.gone.push_back(FileOf(song, bus, where));
+  }
+  if (part != Part::kEachTrack) {
+    job.effects = chain(song.effects, order.stops);
+    if (!job.tracks.empty() && !order.stops && !AllMuted(song)) job.outputs.push_back({where});
+  }
+
+  // By the numbers that they have there.
+  const auto number = [&](int id) {
+    const auto found = numbers.find(id);
+    return found == numbers.end() ? 0 : found->second;
+  };
+  const auto listen = [&](std::vector<engine::Job::Effect>& effects) {
+    for (auto& effect : effects) {
+      if (effect.hears == 0) continue;
+      effect.hears = number(effect.hears);
+      // One that nothing has, for silence. With none it would hear itself.
+      if (effect.hears == 0) effect.hears = -static_cast<int>(job.buses.size()) - 1;
+    }
+  };
+  listen(job.effects);
+  for (const auto& track : song.tracks) {
+    const int own = number(track.id);
+    const auto go = [&](auto& to) {
+      listen(to.effects);
+      if (track.out != 0) to.out.to = number(track.out);
+      for (const auto& send : track.sends)
+        to.sends.push_back({number(send.to), project::GainOf(send)});
+    };
+    if (own > 0) go(job.tracks[static_cast<size_t>(own) - 1]);
+    if (own < 0) go(job.buses[static_cast<size_t>(-own) - 1]);
+  }
   return order;
 }
 
 bool AllMuted(const project::Project& song) {
-  return !song.tracks.empty() &&
-         std::ranges::all_of(song.tracks, [](const auto& track) { return track.mix.mute; });
+  return std::ranges::any_of(song.tracks, [](const auto& track) { return !track.bus; }) &&
+         std::ranges::none_of(song.tracks, [&](const auto& track) {
+           return !track.bus && project::IsHeard(song, track.id);
+         });
 }
 
 juce::String TooLoud(float peak) {

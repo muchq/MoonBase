@@ -177,13 +177,13 @@ TEST_F(CommandsTest, AKeyThatIsHeldTogglesOnce) {
 }
 
 TEST_F(CommandsTest, AddsAndDeletesTracks) {
-  EXPECT_EQ(Items("Track"), "Add track, Delete track");
+  EXPECT_EQ(Items("Track"), "Add track, Add bus, Delete track");
   Press('t');
   EXPECT_EQ(session.song().tracks.size(), 2u);
   Press(juce::KeyPress::backspaceKey);
   Press(juce::KeyPress::backspaceKey);
   EXPECT_TRUE(session.song().tracks.empty());
-  EXPECT_EQ(Items("Track"), "Add track, Delete track (off)");
+  EXPECT_EQ(Items("Track"), "Add track, Add bus, Delete track (off)");
 }
 
 TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {

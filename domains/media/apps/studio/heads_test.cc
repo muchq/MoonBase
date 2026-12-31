@@ -203,6 +203,19 @@ TEST_F(HeadsTest, MutingIsAnEditAndSoloingIsNot) {
   EXPECT_EQ(session.undoes(), "unmuting Bass");
 }
 
+TEST_F(HeadsTest, ABusHasAHeadLikeATrack) {
+  session.AddBus();
+  const int bus = session.track();
+  Click(bus, "mute");
+  EXPECT_TRUE(Mix(2).mute);
+  Slider(bus, "volume").setValue(-6.0);
+  session.StopTrying();
+  ClickAt(5);
+  EXPECT_EQ(session.track(), 1);
+  ClickAt(2 * Heads::kRow + 5);
+  EXPECT_EQ(session.track(), bus);
+}
+
 TEST_F(HeadsTest, EachHeadGoesWithItsTrack) {
   auto& bass = Slider(7, "volume");
   session.Edit("deleting", [](auto& song) { song.tracks.erase(song.tracks.begin()); });

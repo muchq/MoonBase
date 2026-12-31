@@ -27,24 +27,37 @@ Project Full(const juce::String& name = "Lead") {
                   .notes = std::vector<engine::Note>{{0, 480, 60, 100}, {480, 0, 127, 1}},
                   .controls = std::vector<Control>{
                       {0, 1, 127}, {5, Control::kBend, 16383}, {6, Control::kPressure, 0}}};
-  return {
-      {{name,
-        Plugin{"VST3", "Moono", "MuchQ", -5, juce::MemoryBlock(settings, sizeof(settings))},
-        7,
-        {clip, {.id = 11, .name = "", .length = 960}},
-        {{9, 3840, 7680, 480}, {9, kLongest - 1, 1, 0}},
-        {-7.3, 0.25, true},
-        {{4, {"VST3", "Toasty", "MuchQ", 6, {}}, false}, {2, {"VST3", "Panini", "MuchQ", 8, {}}}}},
-       {juce::CharPointer_UTF8("Bläser \"2\"\n"), {}, 3}},
-      {{0, 97.3}, {960, 1000.0 / 7}},
-      {{0, 7, 8}, {3360, 4, 4}},
-      engine::Loop{960, 4800},
-      false,
-      {{5, {"VST3", "Quokka", "MuchQ", 9, {}}}}};
+  return {{{name,
+            Plugin{"VST3", "Moono", "MuchQ", -5, juce::MemoryBlock(settings, sizeof(settings))},
+            7,
+            {clip, {.id = 11, .name = "", .length = 960}},
+            {{9, 3840, 7680, 480}, {9, kLongest - 1, 1, 0}},
+            {-7.3, 0.25, true},
+            {{4, {"VST3", "Toasty", "MuchQ", 6, {}}, false},
+             {2, {"VST3", "Panini", "MuchQ", 8, {}}, true, 3}},
+            false,
+            12,
+            {{13, -7.25}}},
+           {juce::CharPointer_UTF8("Bläser \"2\"\n"), {}, 3},
+           {.name = "Drums", .instrument = {}, .id = 12, .bus = true},
+           {.name = "Echo", .instrument = {}, .id = 13, .bus = true, .out = 12}},
+          {{0, 97.3}, {960, 1000.0 / 7}},
+          {{0, 7, 8}, {3360, 4, 4}},
+          engine::Loop{960, 4800},
+          false,
+          {{5, {"VST3", "Quokka", "MuchQ", 9, {}}, true, 13}}};
 }
-// As versions that had no effects knew it.
-Project Plain() {
+// As versions that had no buses knew it.
+Project Unrouted() {
   auto song = Full();
+  Remove(song, 12);
+  Remove(song, 13);
+  song.tracks[0].effects[1].hears = 0;
+  return song;
+}
+// And no effects.
+Project Plain() {
+  auto song = Unrouted();
   song.effects.clear();
   for (auto& track : song.tracks) track.effects.clear();
   return song;
@@ -127,10 +140,49 @@ TEST_F(ProjectTest, OpensWhatTheFourthVersionSaved) {
                                .getParentDirectory(),
                            opened);
   ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
-  auto saved = Full();
+  auto saved = Unrouted();
   saved.tracks[0].effects[1].plugin.settings = juce::MemoryBlock("eq", 2);
   saved.effects[0].plugin.settings = juce::MemoryBlock("limit", 5);
   EXPECT_EQ(opened, saved);
+}
+
+TEST_F(ProjectTest, OpensWhatTheFifthVersionSaved) {
+  Project opened;
+  const auto result = Open(juce::File::getCurrentWorkingDirectory()
+                               .getChildFile(std::getenv("FIFTH"))
+                               .getParentDirectory(),
+                           opened);
+  ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
+  EXPECT_EQ(opened, Full());
+}
+
+TEST(RemoveTest, NothingGoesToWhatHasGoneOrHearsIt) {
+  auto song = Full();
+  Remove(song, 13);
+  ASSERT_EQ(song.tracks.size(), 3u);
+  EXPECT_TRUE(song.tracks[0].sends.empty());
+  EXPECT_EQ(song.tracks[0].out, 12);
+  EXPECT_EQ(song.effects[0].hears, 0);
+  Remove(song, 12);
+  EXPECT_EQ(song.tracks[0].out, 0);
+  EXPECT_EQ(song.tracks[0].effects[1].hears, 3);
+  Remove(song, 3);
+  EXPECT_EQ(song.tracks[0].effects[1].hears, 0);
+  EXPECT_TRUE(Valid(song));
+}
+
+TEST(ReachesTest, WhateverWayTheSoundTakes) {
+  const auto song = Full();
+  EXPECT_TRUE(Reaches(song, 7, 12));
+  EXPECT_TRUE(Reaches(song, 7, 13));
+  EXPECT_TRUE(Reaches(song, 3, 7));   // By a sidechain.
+  EXPECT_TRUE(Reaches(song, 3, 12));  // And from there.
+  EXPECT_TRUE(Reaches(song, 13, 12));
+  EXPECT_TRUE(Reaches(song, 13, 13));
+  EXPECT_FALSE(Reaches(song, 3, 7, false));
+  EXPECT_FALSE(Reaches(song, 12, 13));
+  EXPECT_FALSE(Reaches(song, 12, 7));
+  EXPECT_FALSE(Reaches(song, 7, 3));
 }
 
 // One line for each, so that git can show what changed.
@@ -157,6 +209,24 @@ TEST_F(ProjectTest, KnowsWhatItCouldNotOpenAgain) {
   EXPECT_FALSE(valid([](auto& song) { song.tracks[0].effects[0].id = 3; }));  // A track's.
   EXPECT_FALSE(valid([](auto& song) { song.tracks[0].effects[0].id = 5; }));  // The mix's.
   EXPECT_FALSE(valid([](auto& song) { song.effects[0].id = kHighestId + 1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].out = 3; }));  // It isn't a bus.
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].out = 99; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].out = 13; }));  // As it sends there too.
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].sends[0].to = 3; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].sends.push_back({13}); }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].sends[0].level = 6.1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].sends[0].level = std::nan(""); }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].effects[0].hears = 99; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].effects[0].hears = 4; }));  // An effect.
+  EXPECT_FALSE(valid([](auto& song) { song.effects[0].hears = 99; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[2].clips = song.tracks[0].clips; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[2].instrument = song.tracks[0].instrument; }));
+  // What would hear itself.
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[2].out = 12; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[2].out = 13; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[2].sends = {{13}}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].effects[0].hears = 7; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].effects[0].hears = 12; }));
   EXPECT_FALSE(valid([](auto& song) { song.tempo[0].bpm = std::nan(""); }));
   EXPECT_FALSE(valid([](auto& song) { song.tempo[0].bpm = 9; }));
   EXPECT_FALSE(valid([](auto& song) { song.tracks[1].mix.volume = 6.1; }));
@@ -425,7 +495,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            juce::String("null"),
                            juce::String("{}"),
                            good.dropLastCharacters(good.length() / 2),
-                           without("\"version\": 4", "\"version\": \"4\""),
+                           without("\"version\": 5", "\"version\": \"5\""),
                            without("\"tracks\"", "\"trucks\""),
                            without("\"Lead\"", "7"),
                            without("\"format\"", "\"farmat\""),
@@ -441,6 +511,15 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            without("\"mix\"", "\"max\""),
                            without("\"effects\"", "\"defects\""),
                            without("\"on\": false", "\"on\": 0"),
+                           without("\"hears\"", "\"heard\""),
+                           without("\"hears\": 3", "\"hears\": 7"),
+                           without("\"bus\"", "\"buzz\""),
+                           without("\"bus\": true", "\"bus\": false"),
+                           without("\"out\"", "\"in\""),
+                           without("\"out\": 12", "\"out\": 3"),
+                           without("\"sends\"", "\"spends\""),
+                           without("\"to\": 13", "\"to\": 14"),
+                           without("\"level\": -7.25", "\"level\": -72.5"),
                            without("\"plugin\"", "\"plugout\""),
                            without("\"id\": 4", "\"id\": 7"),
                            without("\"id\": 5", "\"id\": \"5\""),
@@ -489,7 +568,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
 
 // Reading what it knows and saving that would lose the rest.
 TEST_F(ProjectTest, RefusesOneFromANewerVersion) {
-  Write(R"({"version": 5, "tracks": "whatever these become"})");
+  Write(R"({"version": 6, "tracks": "whatever these become"})");
   Project opened;
   const auto result = Open(folder, opened);
   EXPECT_TRUE(result.getErrorMessage().contains("newer version")) << result.getErrorMessage();

@@ -365,7 +365,7 @@ void Arrangement::mouseDoubleClick(const juce::MouseEvent& event) {
   const auto at = event.getPosition();
   const auto& tracks = session_.song().tracks;
   const auto row = RowAt(at.y);
-  if (at.x < kHeads || at.y < kRuler || row >= tracks.size()) return;
+  if (at.x < kHeads || at.y < kRuler || row >= tracks.size() || tracks[row].bus) return;
   chosen_ = ClipAt(at);
   if (!chosen_) {
     // As much of the bar as is free.

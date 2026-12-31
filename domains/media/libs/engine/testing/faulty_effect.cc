@@ -13,11 +13,13 @@ namespace engine::testing {
 namespace {
 
 // Multiplies by its level, as late as its settings say, and aborts if what it hears is too loud.
+// Takes away what is in its sidechain first, if it has one.
 class FaultyEffect final : public juce::AudioProcessor, private juce::Timer {
  public:
   FaultyEffect()
       : AudioProcessor(BusesProperties()
                            .withInput("In", juce::AudioChannelSet::stereo())
+                           .withInput("Sidechain", juce::AudioChannelSet::stereo())
                            .withOutput("Out", juce::AudioChannelSet::stereo())),
         level_(new juce::AudioParameterFloat({"level", 1}, "Level", 0.0f, 1.0f, 0.5f)),
         lateness_(new juce::AudioParameterFloat({"late", 1}, "Late", 0.0f, 1.0f, 0.0f)) {
@@ -34,13 +36,17 @@ class FaultyEffect final : public juce::AudioProcessor, private juce::Timer {
       while (Has(kHangingLevel)) juce::Thread::sleep(100);
       std::abort();
     }
+    const bool hears = getChannelCountOfBus(true, 1) == 2;
+    const float shows = hears && Has(kShowsSidechainLevel) ? kSidechainShows : 0.0f;
     for (int i = 0; i < audio.getNumSamples(); ++i, ++at_)
       for (int c = 0; c < std::min(2, audio.getNumChannels()); ++c) {
         auto& last = last_[static_cast<size_t>(c)];
-        last[at_ % last.size()] = audio.getSample(c, i);
+        last[at_ % last.size()] =
+            audio.getSample(c, i) - (hears ? audio.getSample(c + 2, i) : 0.0f);
         audio.setSample(
             c, i,
-            last[(at_ + last.size() - static_cast<size_t>(late_)) % last.size()] * level_->get());
+            last[(at_ + last.size() - static_cast<size_t>(late_)) % last.size()] * level_->get() +
+                shows);
       }
   }
 
@@ -67,6 +73,10 @@ class FaultyEffect final : public juce::AudioProcessor, private juce::Timer {
     setLatencySamples(late_);
   }
 
+  bool isBusesLayoutSupported(const BusesLayout& layout) const override {
+    return AudioProcessor::isBusesLayoutSupported(layout) &&
+           !(Has(kNoSidechainLevel) && layout.getNumChannels(true, 1) > 0);
+  }
   const juce::String getName() const override { return JucePlugin_Name; }
   void prepareToPlay(double, int) override {
     for (auto& side : last_) std::ranges::fill(side, 0.0f);

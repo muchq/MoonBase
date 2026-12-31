@@ -157,7 +157,7 @@ class Server final : private juce::Timer {
     if (message.kind == Kind::kChoose) Choose(ReadChoice(message.rest));
     if (message.kind == Kind::kLoad) Load(message);
     if (message.kind == Kind::kRemove) Remove(message.plugin);
-    if (message.kind == Kind::kChains) rack_.SetChains(ReadChains(message.rest));
+    if (message.kind == Kind::kChains) SetChains(ReadChains(message.rest));
     if (message.kind == Kind::kShow) Show(message.plugin);
     if (message.kind == Kind::kFetch) Fetch(message.plugin, message.rest);
   }
@@ -234,6 +234,32 @@ class Server final : private juce::Timer {
       channel_.Send(Pack({Kind::kSettings, number, settings}));
   }
 
+  void SetChains(const Chains& chains) {
+    const auto last = std::exchange(hear_, {});
+    auto meanwhile = chains;
+    std::vector<int> changing;
+    for (const auto& [owner, chain] : chains)
+      for (const auto& link : chain.links) {
+        if (link.hears != 0) hear_.insert(link.number);
+        // Whether or not it did as it was told, as one that refuses would again.
+        const auto loaded = loaded_.find(link.number);
+        if (loaded == loaded_.end() || !HasSidechain(loaded->second->plugin()) ||
+            last.contains(link.number) == (link.hears != 0))
+          continue;
+        changing.push_back(link.number);
+        meanwhile[owner].silent = true;  // Or it would be heard without the effect.
+      }
+    if (!changing.empty()) rack_.SetChains(meanwhile);
+    for (const int number : changing) {
+      auto& plugin = loaded_.at(number)->plugin();
+      rack_.Remove(number);
+      const Running running(board_.message, number);
+      SetSidechain(plugin, hear_.contains(number), rack_.rate(), rack_.block());
+      rack_.Add(number, plugin);
+    }
+    rack_.SetChains(chains);
+  }
+
   void Load(const Message& message) {
     const int number = message.plugin;
     juce::MemoryInputStream in(message.rest, false);
@@ -253,6 +279,7 @@ class Server final : private juce::Timer {
           settings.reset();
           plugin->getStateInformation(settings);  // It may save the same otherwise.
         }
+        SetSidechain(*plugin, hear_.contains(number), rack_.rate(), rack_.block());
         loaded = std::make_unique<Loaded>(std::move(suspect), std::move(plugin), settings);
       }
     }
@@ -261,7 +288,8 @@ class Server final : private juce::Timer {
           Pack({Kind::kFailed, number, {error.toRawUTF8(), error.getNumBytesAsUTF8()}}));
     rack_.Add(number, loaded->plugin());
     loaded_[number] = std::move(loaded);
-    channel_.Send(Pack({Kind::kPlaying, number}));
+    const bool sidechain = HasSidechain(loaded_[number]->plugin());
+    channel_.Send(Pack({Kind::kPlaying, number, {&sidechain, sizeof sidechain}}));
   }
 
   void timerCallback() override {
@@ -289,6 +317,7 @@ class Server final : private juce::Timer {
   int ticks_ = 0;
   OneAtATime tasks_;
   std::map<int, std::unique_ptr<Loaded>> loaded_;
+  std::set<int> hear_;  // Those whose sidechain has something.
 };
 
 }  // namespace

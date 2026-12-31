@@ -726,6 +726,17 @@ TEST_F(ArrangementTest, ADoubleClickOpensTheNotesOfAClip) {
   EXPECT_EQ(view.roll().spot(), (Spot{2, {9, kBar, kBar}}));
 }
 
+TEST_F(ArrangementTest, ABusGetsNoClip) {
+  session.AddBus();
+  const auto before = session.song();
+  const int id = session.NewId();
+  DoubleClick(At(before.tracks.size() - 1, kBeat));
+  EXPECT_EQ(session.song(), before);
+  EXPECT_FALSE(view.chosen());
+  EXPECT_FALSE(view.roll().spot());
+  EXPECT_EQ(session.NewId(), id + 1);  // Nor was one made, only to be refused.
+}
+
 TEST_F(ArrangementTest, ADoubleClickOnNothingMakesAClipOfABar) {
   session.Edit("3/4", [](auto& song) { song.meters = {{0, 3, 4}}; });
   DoubleClick(At(1, 10 * kBeat));

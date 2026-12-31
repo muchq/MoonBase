@@ -50,6 +50,8 @@ class Renderer final : private juce::Timer {
       failed = plugin == nullptr;
       if (failed) return Say(Kind::kFailed, number, error);
       each.settings.reset();  // Which can be large.
+      if constexpr (requires { each.hears; })
+        SetSidechain(*plugin, each.hears != 0, job.rate, kRenderBlock);
       plugins.push_back(plugin.get());
       plugins_.push_back(std::move(plugin));
     });

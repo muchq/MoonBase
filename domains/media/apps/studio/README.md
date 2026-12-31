@@ -1,6 +1,6 @@
 # MuchQ Studio
 
-![Three tracks, with effects on one of them and on the mix](docs/studio.png)
+![Three tracks and two buses, with effects on them and on the mix](docs/studio.png)
 
 Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md). It has no release yet.
@@ -20,7 +20,8 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`transport`**: plays the song, and records onto it with **`take`**, which makes clips of what is
   played.
 - **`effects`**: the row of a track's effects, or of the mix's. Each has a menu that opens its editor,
-  bypasses, moves or removes it.
+  bypasses, moves or removes it, and chooses what its sidechain hears.
+- **`routes`**: the menu of where a track goes, the mix or a bus, and what it sends to other buses.
 - **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, their names and
   mixer at the left are **`heads`**, and the row of keys above them is **`bar`**. A drag along the tracks selects time where there
   is no clip, and with Shift over a clip or the ruler too.

@@ -29,7 +29,7 @@ enum class Kind : std::uint8_t {
   kShow,    // Its window.
   kFetch,   // The latest settings of these plug-ins, or of all if it names none, then kFetched.
   kNotes,   // All that it plays of the song.
-  kMix,
+  kMix,     // Of a plug-in or, below 0, a bus.
   kChains,  // All of them, by the plug-ins' numbers.
   kTimeline,
   kPlaySong,  // From where, in ticks.
@@ -37,7 +37,7 @@ enum class Kind : std::uint8_t {
   kStopSong,
   kRender,  // A job. The first and only one, to a process that does nothing else.
   // To the app:
-  kPlaying,
+  kPlaying,   // Whether it has a sidechain.
   kFailed,    // Why.
   kSettings,  // All of them.
   kDevices,
@@ -173,15 +173,41 @@ inline Mix ReadMix(const juce::MemoryBlock& written) {
   return mix;
 }
 
+inline void Write(const Send& send, juce::OutputStream& out) {
+  out.writeInt(send.to);
+  out.writeFloat(send.gain);
+}
+
+inline void Read(juce::InputStream& in, Send& send) {
+  send.to = in.readInt();
+  send.gain = in.readFloat();
+}
+
+// Where a chain, or what a job has for one, goes.
+void WriteRoutes(const auto& of, juce::OutputStream& out) {
+  Write(of.out, out);
+  out.writeInt(static_cast<int>(of.sends.size()));
+  for (const auto& send : of.sends) Write(send, out);
+}
+
+void ReadRoutes(juce::InputStream& in, auto& of) {
+  Read(in, of.out);
+  of.sends.resize(static_cast<size_t>(in.readInt()));
+  for (auto& send : of.sends) Read(in, send);
+}
+
 inline juce::MemoryBlock Write(const Chains& chains) {
   juce::MemoryOutputStream out;
   for (const auto& [owner, chain] : chains) {
     out.writeInt(owner);
     out.writeBool(chain.silent);
+    out.writeBool(chain.bus);
+    WriteRoutes(chain, out);
     out.writeInt(static_cast<int>(chain.links.size()));
     for (const auto& link : chain.links) {
       out.writeInt(link.number);
       out.writeBool(link.on);
+      out.writeInt(link.hears);
     }
   }
   return out.getMemoryBlock();
@@ -193,10 +219,13 @@ inline Chains ReadChains(const juce::MemoryBlock& written) {
   while (!in.isExhausted()) {
     auto& chain = chains[in.readInt()];
     chain.silent = in.readBool();
+    chain.bus = in.readBool();
+    ReadRoutes(in, chain);
     chain.links.resize(static_cast<size_t>(in.readInt()));
     for (auto& link : chain.links) {
       link.number = in.readInt();
       link.on = in.readBool();
+      link.hears = in.readInt();
     }
   }
   return chains;
@@ -280,12 +309,18 @@ void ReadPlugin(juce::InputStream& in, auto& of) {
 
 inline void Write(const std::vector<Job::Effect>& effects, juce::OutputStream& out) {
   out.writeInt(static_cast<int>(effects.size()));
-  for (const auto& effect : effects) WritePlugin(effect, out);
+  for (const auto& effect : effects) {
+    WritePlugin(effect, out);
+    out.writeInt(effect.hears);
+  }
 }
 
 inline std::vector<Job::Effect> ReadEffects(juce::InputStream& in) {
   std::vector<Job::Effect> effects(static_cast<size_t>(in.readInt()));
-  for (auto& effect : effects) ReadPlugin(in, effect);
+  for (auto& effect : effects) {
+    ReadPlugin(in, effect);
+    effect.hears = in.readInt();
+  }
   return effects;
 }
 
@@ -302,6 +337,13 @@ inline juce::MemoryBlock Write(const Job& job) {
     Write(Write(track.notes), out);
     Write(Write(track.mix), out);
     Write(track.effects, out);
+    WriteRoutes(track, out);
+  }
+  out.writeInt(static_cast<int>(job.buses.size()));
+  for (const auto& bus : job.buses) {
+    Write(Write(bus.mix), out);
+    Write(bus.effects, out);
+    WriteRoutes(bus, out);
   }
   Write(job.effects, out);
   for (const auto& output : job.outputs) {
@@ -325,6 +367,13 @@ inline Job ReadJob(const juce::MemoryBlock& written) {
     track.notes = ReadNotes(ReadBlock(in));
     track.mix = ReadMix(ReadBlock(in));
     track.effects = ReadEffects(in);
+    ReadRoutes(in, track);
+  }
+  job.buses.resize(static_cast<size_t>(in.readInt()));
+  for (auto& bus : job.buses) {
+    bus.mix = ReadMix(ReadBlock(in));
+    bus.effects = ReadEffects(in);
+    ReadRoutes(in, bus);
   }
   job.effects = ReadEffects(in);
   while (!in.isExhausted()) {

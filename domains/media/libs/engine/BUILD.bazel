@@ -31,6 +31,7 @@ cc_library(
     srcs = ["board.cc"],
     hdrs = ["board.h"],
     linkstatic = True,
+    visibility = ["//domains/media/libs/engine:__subpackages__"],
 )
 
 cc_test(
@@ -360,6 +361,7 @@ cc_library(
     hdrs = ["rack.h"],
     copts = ["-fvisibility=hidden"],
     linkstatic = True,
+    visibility = ["//domains/media/libs/engine:__subpackages__"],
     deps = [
         ":board",
         ":chain",
@@ -389,6 +391,29 @@ cc_test(
         ":rack",
         "//domains/media/libs/audio/testing:allocations",
         "//domains/media/libs/engine/testing:instrument",
+        "//domains/media/libs/engine/testing:rack_test",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "routing_test",
+    size = "small",
+    srcs = ["routing_test.cc"],
+    # Counts allocations: see plugin.bzl.
+    linkopts = [
+        "-Wl,--wrap=malloc",
+        "-Wl,--wrap=calloc",
+        "-Wl,--wrap=realloc",
+    ],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":chain",
+        ":rack",
+        "//domains/media/libs/audio/testing:allocations",
+        "//domains/media/libs/engine/testing:instrument",
+        "//domains/media/libs/engine/testing:rack_test",
         "@googletest//:gtest_main",
     ],
 )
@@ -619,6 +644,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":loader",
+        "//domains/media/libs/engine/testing:instrument",
         "@googletest//:gtest_main",
     ],
 )

@@ -85,26 +85,32 @@ They add up to the sample, but for the end. A song's file and its tracks' are se
 each ends once what it writes has fallen silent. So one can go on after the other, close to silence.
 What still rings after 30 seconds is faded in each file by itself, so there they are a rounding apart.
 
-In phase 3 that settles where the taps are. A file is for each thing that goes straight into the mix:
-a track, a group or a return. Those files add up to the mix as it is before its own effects and
-volume, which act on all of it at once.
+A file is for each thing that goes straight into the mix, a track or a bus. Those files add up to the
+mix as it is before its own effects and volume, which act on all of it at once.
 
 - The tap is after the track's own effects, volume, pan and automation, and after delay
   compensation, so that the files line up.
-- What a track sends is in the return's file and not in its own, as an echo is of several at once.
-- The tracks in a group also get files, in a folder with its name. They add up to what goes into the
-  group, before its effects and volume, so they are for mixing it again and don't replace its file.
-  Only the files outside those folders add up to the mix. With both, the group is there twice.
-- A track that is muted gets no file. Once a track can listen to another, an export plays a muted one
-  that is listened to, as when a kick that nobody hears ducks the bass.
+- What a track sends is in the bus's file and not in its own, as an echo is of several at once.
+- The tracks that go to a bus also get files, in a folder with its name. With what is sent there, they
+  add up to what goes into the bus, before its effects and volume, so they are for mixing it again and
+  don't replace its file. Only the files outside those folders add up to the mix. With both, the bus
+  is there twice.
+- A track that is muted gets no file. An export plays a muted one that a sidechain listens to, as when
+  a kick that nobody hears ducks the bass.
+- An export over an earlier one takes away the file that a track had outside the folders if it goes to
+  a bus now. It leaves the other files that it doesn't write, as they may not be its own. So after a
+  bus is deleted, or a track leaves one, only a new folder adds up.
 
 ## Mixing
 
 - **Pan is a balance.** To a side, the other side gets quieter. So a stereo synth stays stereo, a track
   in the middle has the samples that its plug-in made, and panning never makes anything louder.
 - **Mute is part of the song, and solo is not.** Mute is saved, can be undone and is in an export. Solo
-  is for listening, and goes when another song opens. The window says so when either silences the
-  chosen track.
+  is for listening, and goes when another song opens. While anything is soloed, only the sound that
+  goes through it on its way to the mix is heard. So a soloed track is heard with its buses, a soloed
+  group with all of its tracks, and a soloed return with only what is sent there. With two soloed, one
+  before a bus and one after it, all that goes to that bus is heard, as each way has one level. The
+  window says so when either silences the chosen track.
 - **A track that is muted plays on unheard**, so it comes back in the middle of its notes. An export
   doesn't play it unless something listens to it, so a plug-in that crashes can be muted to get the
   rest.
@@ -115,14 +121,26 @@ volume, which act on all of it at once.
 
 - **A track's effects come before its volume, pan and mute**, and the mix's after all of the tracks. The
   metronome goes past them all, so a limiter doesn't duck for it.
-- **What is late holds up the rest.** Every track waits for the latest one, up to a second, so they
-  stay lined up. One that is bypassed is as late as before, so bypassing it moves nothing. An
-  export leaves out the silence that this puts at its start, by how late they are as it begins. A key
-  played by hand waits as long, and is recorded where it was heard. The playhead doesn't wait, so it
-  is ahead by as much.
+- **What is late holds up the rest.** Wherever sound meets, in a bus, the mix or a sidechain, it waits
+  for the latest, up to a second, so it stays lined up. One that is bypassed is as late as before, so
+  bypassing it moves nothing. An export leaves out the silence that this puts at its start, by how
+  late they are as it begins. A key played by hand waits as long, and is recorded where it was heard.
+  The playhead doesn't wait, so it is ahead by as much.
 - **Adding, removing, moving and bypassing one fades** and is a step to undo. One that comes back has the
   sound that it had.
-- **A sidechain hears nothing** until 3c has sends.
+
+## Buses
+
+- **A group and a return are the same thing**, a bus. It is a track without an instrument, with the
+  sound that others send it, and its own effects, volume, pan, mute and solo. All of a track goes to
+  one bus or to the mix, and some of it can go to others besides. A bus can go to another.
+- **A send comes after the volume, pan and mute**, so an echo fades with its track.
+- **A sidechain hears a track or a bus after its effects and before its volume, pan and mute**, so
+  muting a kick doesn't stop it from ducking the bass. Solo doesn't either. A plug-in with nothing
+  chosen has no sidechain, and hears itself if it wants one. Turning it on or off means getting the
+  plug-in ready again. What it is on is silent meanwhile, as what it holds down could be loud.
+- **Nothing can hear itself.** The menus leave out what would, and a song that has it is refused.
+- **Deleting a bus** sends its tracks to the mix.
 
 ## The engine
 
@@ -162,6 +180,7 @@ selection or each track. The first version that can make a song.
   can't take it. In [`apps/studio`](../apps/studio).
 - **2d. Export and a piano roll.** The song, its loop, a selection or each track to WAV files,
   and drawing and quantizing notes.
+- **2e. A loop that can be moved**, by its middle or its ends, on the ruler. ([#2152](https://github.com/muchq/MoonBase/issues/2152))
 
 **3. Mix.** Effects, sends, returns, groups, meters, automation and delay compensation. Audio Units on
 macOS, if anyone needs one by then. JUCE's ID for one is weaker than for a VST3, so the project saves
@@ -169,15 +188,19 @@ its three codes as well.
 
 - **3a. A mixer.** Volume, pan, mute, solo and a meter for each track, beside its clips.
 - **3b. Effects.** A chain of them on each track and on the mix, with delay compensation.
-- **3c. Sends, returns and groups.** With files of their own in an export.
+- **3c. Sends, returns and groups.** With files of their own in an export. All of them are buses. And
+  sidechains.
 - **3d. Automation.** Of the mixer and of any parameter that a plug-in offers.
 
-**Then stop and make a song with it.** What got in the way decides whether 4 and 5 are next, or
+**Then stop and make a song with it.** What got in the way decides whether 4 to 6 are next, or
 something not listed here.
 
 **4. Audio.** Recording, audio clips and bounce in place.
 
 **5. Clip view.**
+
+**6. A score view**, for those who write for an orchestra. The notes of the roll on staves, to read
+first and then to edit. ([#2153](https://github.com/muchq/MoonBase/issues/2153))
 
 ## Performance
 
@@ -192,8 +215,9 @@ possible measures it.
 | Allocations while playing, from the first note | None | None, in a test | 1a |
 | Opening the app with nothing new to scan | No plug-in opened | None, in a test | 1b |
 | From a crash to sound again, with 8 of our synths | 1 s | 0.2 s, without a sound card to open | 1c |
-| 32 empty tracks, each with its gain and meter | 5% of a block | 2.1 µs, 0.2%. With 10,000 notes on each, 3.4 µs, 0.3% | 2a, then 3a and 3b |
-| The same with an effect on each, apart from its own time | 5% of a block | 5 µs, 0.4%. If one is late and the rest wait for it, 14 µs, 1% | 3b |
+| 32 empty tracks, each with its gain and meter | 5% of a block | 2.5 µs, 0.2%. With 10,000 notes on each, 3.7 µs, 0.3% | 2a, then 3a, 3b and 3c |
+| The same with an effect on each, apart from its own time | 5% of a block | 6 µs, 0.4%. If one is late and the rest wait for it, 18 µs, 1.3% | 3b, then 3c |
+| And with each in one of 4 groups, and sending to 2 returns | 5% of a block | 8 µs, 0.6%. If one is late, 30 µs, 2.3% | 3c |
 | Autosave after an edit | Off the message thread. All of the notes, but only the settings that changed | 9 ms for 10,000 notes beside 80 MB of settings, 0.3 s for 320,000 | 2b |
 | Writing a recorded note into the song | 10 ms of the message thread | 0.4 ms on a track of 10,000 notes, 5 ms on one of 100,000 | 2c |
 | Offline render | No sleeping and no real-time clock | 8 times as fast as it plays, for 8 of our synths with 8 notes a second each | 2d |
@@ -230,8 +254,8 @@ plug-in together. No test looks for locks, so that is for review.
 | Undo never loses a sound | A knob turned between an edit and its undo, and a deleted track brought back | 2b |
 | Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2a |
 | An offline render matches live | A file of a song, compared sample by sample with the engine playing it in blocks of several sizes | 2d |
-| The files of the tracks add up to the mix | Each sample of their sum, compared with the song's file, with nothing on the mix itself | 2d, then 3 with groups and returns |
+| The files of the tracks add up to the mix | Each sample of their sum, compared with the song's file, with nothing on the mix itself. The same of what goes into a bus | 2d, then 3c |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |
-| Starting, stopping, adding a track, loading a plug-in, mixing or changing its effects never clicks | Do each while a held tone plays, and look for a jump | 2c, then 3a and 3b |
-| Tracks stay lined up | A plug-in that is late by a known amount, on a track or the mix, live and in an export | 3b, then 3c with sends and returns |
+| Starting, stopping, adding a track, loading a plug-in, mixing, changing its effects or where it goes never clicks | Do each while a held tone plays, and look for a jump | 2c, then 3a to 3c |
+| Tracks stay lined up | A plug-in that is late by a known amount, on a track, a bus or the mix, live and in an export. For a sidechain, that what it hears cancels the same sound | 3b, then 3c |
 | A bounced track leaves the mix the same | Render before and after | 4 |

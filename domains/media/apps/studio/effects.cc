@@ -55,7 +55,7 @@ void Effects::Refresh() {
     resized();
   }
   for (size_t i = 0; i < now.size(); ++i) {
-    const auto& [id, plugin, on] = now[i];
+    const auto& [id, plugin, on, hears] = now[i];
     auto& [same, text, key] = *all_[i];
     const bool trouble = on && session_.TroubleWith(id).isNotEmpty();
     const auto shown = (trouble ? "! " : "") + plugin.name;
@@ -75,6 +75,20 @@ juce::PopupMenu Effects::MenuOf(int id) {
   menu.addItem("Open editor", session_.playing(id), false, [this, id] { session_.ShowEditor(id); });
   menu.addItem("Bypass", true, !effect->on,
                [this, id, on = !effect->on] { session_.TurnEffect(id, on); });
+  const auto loaded = session_.engine().tracks().find(id);
+  if (effect->hears != 0 ||
+      (loaded != session_.engine().tracks().end() && loaded->second.sidechain)) {
+    juce::PopupMenu heard;
+    const auto add = [&](const juce::String& name, int track) {
+      heard.addItem(name, true, effect->hears == track,
+                    [this, id, track] { session_.SetHears(id, track); });
+    };
+    add("Nothing", 0);
+    for (const int each : session_.HeardFrom(track()))
+      add(project::Find(session_.song(), each)->name, each);
+    const auto* const now = project::Find(session_.song(), effect->hears);
+    menu.addSubMenu("Sidechain hears " + (now ? now->name : juce::String("nothing")), heard);
+  }
   menu.addSeparator();
   menu.addItem("Move left", effect != effects->begin(), false,
                [this, id] { session_.MoveEffect(id, -1); });

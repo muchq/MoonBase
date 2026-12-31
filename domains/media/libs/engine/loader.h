@@ -25,6 +25,12 @@ std::unique_ptr<juce::AudioPluginInstance> Load(const juce::AudioPluginFormatMan
                                                 int block, juce::String& error,
                                                 Pace pace = Pace::kLive);
 
+// Its second input, which hears what may be anything else. Without it a plug-in that wants one
+// hears itself. Some have it on as they load.
+bool HasSidechain(const juce::AudioProcessor& plugin);
+// Gets it ready again if that changes anything, so nothing may be playing it.
+void SetSidechain(juce::AudioProcessor& plugin, bool on, double rate, int block);
+
 // Gets one ready again, for another rate or a longer block.
 void Prepare(juce::AudioProcessor& plugin, double rate, int block);
 

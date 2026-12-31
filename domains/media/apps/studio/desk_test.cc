@@ -311,6 +311,39 @@ TEST_F(DeskTest, AddsAnEffectAndTurnsItOnAfterACrash) {
   EXPECT_FALSE(KeyOf("turn on").isVisible());
 }
 
+TEST_F(DeskTest, OffersASidechainAndABusToWhatHasAUseForThem) {
+  Install();
+  session.SetInstrument(*found[0]);
+  ASSERT_TRUE(Until([&] { return desk.instrument() == "Faulty" && session.playing(); }));
+  session.AddBus();
+  EXPECT_EQ(desk.instrument(), "Bus");
+  EXPECT_FALSE(KeyOf("instrument").isEnabled());
+  session.DeleteTrack();
+  session.DeleteTrack();
+  ASSERT_TRUE(Until([&] { return session.song().tracks.empty(); }));
+  EXPECT_FALSE(KeyOf("routes").isEnabled());
+  EXPECT_EQ(KeyOf("routes").getTitle(), "Goes to");
+  session.AddTrack();
+  EXPECT_TRUE(KeyOf("instrument").isEnabled());
+  EXPECT_EQ(KeyOf("routes").getTitle(), "Goes to the mix");
+  auto& effects = dynamic_cast<Effects&>(*desk.findChildWithID("track effects"));
+  Choose(effects.Adds(), found[2]->name);
+  const int id = session.song().tracks.at(0).effects.at(0).id;
+  ASSERT_TRUE(Until([&] { return session.playing(id); }));
+  bool offered = false;
+  const auto menu = effects.MenuOf(id);
+  for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
+    offered |= each.getItem().text == "Sidechain hears nothing" && each.getItem().isEnabled;
+  EXPECT_TRUE(offered);
+  // This one has none.
+  session.AddEffect(session.track(), *found[0]);
+  const int none = session.song().tracks.at(0).effects.at(1).id;
+  ASSERT_TRUE(Until([&] { return session.playing(none); }));
+  const auto without = effects.MenuOf(none);
+  for (juce::PopupMenu::MenuItemIterator each(without); each.next();)
+    EXPECT_FALSE(each.getItem().text.startsWith("Sidechain"));
+}
+
 // Before the engine starts, which gets it too.
 struct HasAScreen {
   engine::testing::Screen screen;
