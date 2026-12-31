@@ -241,7 +241,6 @@ void Rack::SetCurves(int number, const Curves& curves) {
   };
   for (const auto& [id, curve] : last.parameters)
     if (!curve.empty() && has(last, id) && !has(curves, id)) left[id] = {++edits_, curve};
-  std::erase_if(left, [&](const auto& each) { return has(curves, each.first); });
   last = curves;
   Change([&](Plan& plan) { CompileMoves(number, *plan.tempo); });
 }
@@ -285,7 +284,6 @@ void Rack::Remove(int number) {
   notes_.erase(number);
   mixes_.erase(number);
   curves_.erase(number);
-  left_.erase(number);
 }
 
 void Rack::TakeOut(int number) {
@@ -986,7 +984,6 @@ void Rack::AddUp(const Plan& plan, const Plan::Sum& sum, int samples) {
   std::fill_n(by.begin(), samples, 0.0f);
   for (const auto& pull : sum.pulls) {
     const auto& unit = *plan.parts[static_cast<size_t>(pull.part)].unit;
-    if (unit.leaves) continue;
     const float* from = unit.audio.getReadPointer(pull.channel);
     if (pull.line != nullptr) {
       float* const to = pulled_.getWritePointer(0);
@@ -1054,7 +1051,7 @@ void Rack::Run(const Plan& plan, Unit& unit, const Moves* moves,
                                               : asked_ + start + i;
                   const auto into = (counted % kStep + kStep) % kStep;
                   next = std::min<std::int64_t>(next, i + kStep - into);
-                  const bool begins = start + i == 0 && (fresh_ || jumped_);
+                  const bool begins = start + i == 0 && jumped_;
                   for (const auto& [place, sum] : pulled) {
                     const auto& [parameter, line, signals] = moves->parameters[place];
                     const auto piece = line.At(at, samples);

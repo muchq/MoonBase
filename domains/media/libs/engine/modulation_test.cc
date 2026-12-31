@@ -67,6 +67,8 @@ class Knob final : public testing::Instrument {
         value(new juce::AudioParameterFloat({"value", 1}, "Value",
                                             juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f)) {
     addParameter(value);
+    addParameter(new juce::AudioParameterFloat({"other", 1}, "Other",
+                                               juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f));
   }
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
     for (int c = 0; c < 2; ++c)
@@ -290,6 +292,43 @@ TEST_F(ModulationTest, WhatItMovesWaitsForALateOne) {
   EXPECT_EQ(std::ranges::max(std::span(left).subspan(kLate + 48)), 0.25f);
 }
 
+TEST_F(ModulationTest, WaitsNoLongerThanItHasTo) {
+  constexpr int kLate = 1000;
+  Envelope envelope(Always, kLate);
+  Tone tone(0.5f);
+  Effect late(1.0f, 0.0f, kLate);
+  Knob after(2);
+  rack.SetChains({{1, {.signals = true}}, {2, {{{10}, {11}}}}});
+  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, -1.0f}}});
+  rack.SetCurves(11, Moved(0.0f, {ToValue(1)}));
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.Add(10, late);
+  rack.Add(11, after);
+  EXPECT_EQ(rack.latency().tracks, kLate);
+}
+
+TEST_F(ModulationTest, HasRoomToWaitAtAnotherRate) {
+  constexpr int kLate = 60000;  // More than a second at first, and less after that.
+  Envelope envelope(Always);
+  Tone tone(0.0f);
+  Effect late(1.0f);
+  late.setLatencySamples(1000);
+  Knob knob(2);
+  rack.SetChains({{1, {.signals = true}}, {2, {{{10}, {11}}}}});
+  rack.SetCurves(11, Moved(0.0f, {ToValue(1, 0.5f)}));
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.Add(10, late);
+  rack.Add(11, knob);
+  Hear();
+  late.setLatencySamples(kLate);
+  rack.Prepare(96000, kBlock);
+  Press(1);
+  const auto left = Play(rack, kLate + 640);
+  EXPECT_NEAR(static_cast<double>(std::ranges::find(left, 0.5f) - left.begin()), kLate, kStep);
+}
+
 TEST_F(ModulationTest, WithoutThePluginThatMovesItItIsWhereItWas) {
   Envelope envelope(Always);
   Knob knob;
@@ -318,8 +357,31 @@ TEST_F(ModulationTest, OnceNothingMovesAKnobItGoesBackAndIsFree) {
   rack.SetCurves(2, {.volume = {{0, 0.0f}}});  // Before the audio thread has seen that.
   EXPECT_EQ(Settles()[0], 0.25f);
   *knob.value = 0.5f;
+  // Nor does it go back again as another does.
+  rack.SetCurves(
+      2, {.parameters = {{"other", {{0, 0.0f}}}}, .signals = {{1, 1, kParameter, "other", 1.0f}}});
+  EXPECT_EQ(Settles()[0], 0.5f);
   rack.SetCurves(2, {});
   EXPECT_EQ(Settles()[0], 0.5f);
+  EXPECT_EQ(knob.getParameters()[1]->getValue(), 0.0f);
+  While([&] { rack.TakeOut(2); });
+  *knob.value = 0.75f;
+  rack.Add(2, knob);
+  EXPECT_EQ(Settles()[0], 0.75f);
+}
+
+TEST_F(ModulationTest, IsWhereItShouldBeFromTheFirstSample) {
+  Envelope envelope(Always);
+  Knob knob;
+  rack.SetChains({{1, {.signals = true}}});
+  rack.SetCurves(2, {.parameters = {{"value", {{0, 0.0f}, {4 * kBeat, 1.0f}}}},
+                     .signals = {ToValue(1, 0.25f)}});
+  rack.Add(1, envelope);
+  rack.Add(2, knob);
+  Press(1);
+  EXPECT_EQ(Settles()[0], 0.25f);
+  rack.PlaySong(2 * kBeat + 1);  // Between two steps.
+  EXPECT_NEAR(Play(rack, kBlock)[0], 0.75f, 0.01f);
 }
 
 TEST_F(ModulationTest, NeedsACurveToAddTo) {
