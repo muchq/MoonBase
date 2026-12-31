@@ -77,6 +77,8 @@ public final class Library {
         }
     }
 
+    public var updateAllTitle: String { "Update All" }
+
     public func updateAll() async { await install(updates) }
 
     /// One format, or all that are installed.
@@ -122,6 +124,9 @@ public final class Library {
         await body()
         isBusy = false
     }
+
+    /// What to restart, if anything open may still have what was there before.
+    public var notice: String? { needsRestart ? "Restart your DAW to load the changes." : nil }
 
     private func show() { plugins = installer.plugins(from: releases, on: channel, as: formats, copies: copies) }
 }

@@ -233,13 +233,17 @@ final class InstallTests: MacTestCase {
     }
 
     func testInstallsOnlyTheFormatsAskedForAndDownloadsNoMore() async throws {
-        let release = try await offerSynth("Moono", "1.0.0")
+        let releases = [try await offerSynth("Moono", "1.0.0"), try await offerSynth("Moono", "1.1.0")]
         let names: [Format: String] = [.vst3: "VST3", .audioUnit: "Audio Unit", .app: "App"]
         for formats: Set<Format> in [[.vst3], [.audioUnit], [.app], [.vst3, .app], Set(Format.allCases)] {
-            GitHub.authorizations = []
-            try await installer().install(release, as: formats)
-            XCTAssertEqual(installed(), Dictionary(uniqueKeysWithValues: formats.map { (names[$0]!, "1.0.0") }))
-            XCTAssertEqual(GitHub.authorizations.count, release.downloads(for: formats).count, formats.titles)
+            for release in releases {
+                GitHub.authorizations = []
+                try await installer().install(release, as: formats)
+                XCTAssertEqual(
+                    installed(),
+                    Dictionary(uniqueKeysWithValues: formats.map { (names[$0]!, release.version.description) }))
+                XCTAssertEqual(GitHub.authorizations.count, release.downloads(for: formats).count, formats.titles)
+            }
             try installer().remove("Moono")
             XCTAssertEqual(installed(), [:])
         }
@@ -258,10 +262,37 @@ final class InstallTests: MacTestCase {
         }
         try execute("/bin/chmod", "u+w", applications.path)
 
-        for only in [Format.vst3, .audioUnit] {
-            GitHub.answers[release.package.url]?.dropsHalfway = true
-            try await assertChangesNothing { try await self.installer().install(release, as: [only, .app]) }
+        for url in [release.package.url, appURL("Moono", "1.1.0")] { GitHub.answers[url]?.dropsHalfway = true }
+        for formats: Set<Format> in [[.vst3], [.audioUnit], [.app], [.vst3, .app], [.audioUnit, .app]] {
+            try await assertChangesNothing { try await self.installer().install(release, as: formats) }
         }
+    }
+
+    func testAnAppThePlayerCannotChangeDoesNotHoldUpTheRest() async throws {
+        try makeBundle(at: sharedApplications.appending(path: "Moono.app"), "Moono", "1.0.0")
+        try putInPlace("Moono", "1.0.0")
+        let release = try await offerSynth("Moono", "1.1.0")
+        for locked in [sharedApplications, sharedApplications.appending(path: "Moono.app")] {
+            try execute("/bin/chmod", "a-w", locked.path)
+            XCTAssertEqual(installer().copy(of: "Moono").versions.count, 2)
+            try await installer().install(release, as: Set(Format.allCases))
+            XCTAssertEqual(
+                installed(), ["VST3": "1.1.0", "Audio Unit": "1.1.0", "App": "1.1.0", "Shared app": "1.0.0"])
+            try installer().remove("Moono")
+            XCTAssertEqual(installed(), ["Shared app": "1.0.0"])
+            try execute("/bin/chmod", "u+w", locked.path)
+        }
+    }
+
+    func testTheNameInADownloadsAddressDoesNotMatter() async throws {
+        let release = try await offer("Moono", "1.0.0")
+        let elsewhere = URL(string: "https://github.test/assets/1")!
+        GitHub.answers[elsewhere] = GitHub.answers[release.package.url]
+        try await installer().install(
+            Release(
+                plugin: "Moono", version: release.version, isBeta: false, changes: [],
+                package: Download(url: elsewhere, size: 0), app: nil))
+        XCTAssertEqual(installed(), ["VST3": "1.0.0", "Audio Unit": "1.0.0"])
     }
 
     func testABadAppChangesNothing() async throws {
