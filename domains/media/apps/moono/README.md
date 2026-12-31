@@ -13,7 +13,7 @@ checked in Ableton Live yet; its predecessor, Monosynth, passed. Built on JUCE 9
 ![About: click the moon to pluck its ring](docs/about.png)
 ![The app: the same editor over a piano](docs/app.png)
 
-**On a Mac:** [download Moono 1.2.0](https://github.com/muchq/MoonBase/releases/tag/moono-v1.2.0)
+**On a Mac:** [download Moono 1.2.1](https://github.com/muchq/MoonBase/releases/tag/moono-v1.2.1)
 (the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
 Audio Unit for you alone, without a password. Restart your DAW to load it.
 
@@ -52,8 +52,8 @@ separate plug-in, so it won't open Monosynth's instances or their automation.
 
 Moono is an app of its own too, on the same release, with the same presets.
 
-- **On a Mac:** unzip `Moono-1.2.0-app.zip`, move Moono to your Applications folder and open it.
-- **On Linux:** unpack `Moono-1.2.0-app-linux-x86_64.tar.gz` and run `Moono`. It needs ALSA as well,
+- **On a Mac:** unzip `Moono-1.2.1-app.zip`, move Moono to your Applications folder and open it.
+- **On Linux:** unpack `Moono-1.2.1-app-linux-x86_64.tar.gz` and run `Moono`. It needs ALSA as well,
   which desktops already have.
 
 It plays every MIDI keyboard you plug in, with nothing to set up. Without one, click the piano or use
