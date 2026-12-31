@@ -18,6 +18,28 @@ cat "$REPORT"
 [ "$(sed -n 's/^FAIL  //p' "$REPORT" | paste -sd, -)" = "package: Gatekeeper,package: stapled" ] ||
   stop "verify should refuse only the package, and not what is in it"
 
+# As Apple's installer reads them, and as our own builds say they are.
+expected() { # HEADING KIND
+  (cd "$(dirname "$0")/../domains/media/apps" && grep -l "^$2_plugin($" ./*/BUILD.bazel | cut -d/ -f2 | paste -sd' ' - | sed "s/^/$1: /")
+}
+installer -showChoicesXML -pkg "$1" -target CurrentUserHomeDirectory > "$REPORT"
+offered=$(python3 -I - "$REPORT" <<'PYTHON'
+import plistlib, sys
+
+def headings(choices):
+    for choice in choices:
+        inside = choice.get("childItems", [])
+        if choice["choiceIdentifier"] in ("Instruments", "Effects"):
+            print(f"{choice['choiceIdentifier']}:", *(item["choiceIdentifier"].lower() for item in inside))
+        else:
+            headings(inside)
+
+headings(plistlib.load(open(sys.argv[1], "rb")))
+PYTHON
+)
+echo "$offered"
+[ "$offered" = "$(expected Instruments synth; expected Effects effect)" ] || { cat "$REPORT"; stop "it should offer instruments, then effects"; }
+
 "$PACKAGE" try "$1"
 
 is_at() { # BUNDLE VERSION

@@ -65,11 +65,13 @@ class GitHub(http.server.ThreadingHTTPServer):
     def page(self, start, end):
         return (json.dumps(self.releases[start:end]) if self.raw is None else self.raw).encode()
 
-    def release(self, name, version, beta=False, data=None, checksum=None, linux=True):
+    def release(self, name, version, beta=False, data=None, checksum=None, linux=True, synth=False):
         file = f"{name}-{version}-linux-x86_64.tar.gz"
         data = data or archive(name, f"MuchQ {name} {version}".encode())
         checksum = checksum or f"{hashlib.sha256(data).hexdigest()}  {file}\n"
         assets = {f"{name}-{version}.pkg": b"mac"}
+        if synth:
+            assets[f"{name}-{version}-app.zip"] = b"app"
         if linux:
             assets.update({file: data, f"{file}.sha256": checksum.encode()})
         tag = f"{name.lower()}-v{version}"
@@ -260,7 +262,7 @@ class PluginsTest(unittest.TestCase):
         self.github.release("Moono", "1.0.0")
         self.github.release("Moono", "1.1.0", beta=True)
         self.succeeds("install", "moono", "--beta")
-        self.assertEqual(self.succeeds("list").split()[:2], ["Moono", "1.1.0"])
+        self.assertEqual(self.succeeds("list").split()[1:3], ["Moono", "1.1.0"])
         for args in (["update"], ["install", "moono"]):
             self.succeeds(*args)
             self.holds("Moono", "MuchQ Moono 1.1.0")
@@ -565,8 +567,9 @@ class PluginsTest(unittest.TestCase):
         self.github.release("Panini", "1.0.0", beta=True)
         self.succeeds("install", "moono", "quokka")
         self.github.release("Moono", "1.0.1")
-        lines = [line for line in self.succeeds().splitlines() if not line.startswith(" ")]
+        lines = [line for line in self.succeeds().splitlines() if line and not line.startswith(" ")]
         self.assertEqual([line.split(None, 1) for line in lines], [
+            ["EFFECTS"],
             ["Moono", "1.0.0, and 1.0.1 is out"],
             ["Panini", "not installed (1.0.0, a beta)"],
             ["Quokka", "1.0.0"],
@@ -575,6 +578,43 @@ class PluginsTest(unittest.TestCase):
         self.assertEqual(self.succeeds(), self.succeeds("list"))
         for args in (["list", "--beta"], ["--beta"]):
             self.assertIn("Panini    not installed (1.0.0)", self.succeeds(*args))
+
+    def sections(self, output):
+        """The plug-ins under each heading, in order."""
+        found = {}
+        for line in output.splitlines():
+            if line.isupper():
+                names = found.setdefault(line, [])
+            elif line and not line.startswith(" "):
+                names.append(line.split()[0])
+        return found
+
+    def test_lists_instruments_apart_from_effects(self):
+        # Neither is known to the script, and only a synth's release has an app.
+        self.github.release("Zither", "1.0.0", synth=True)
+        self.github.release("Airy", "1.0.0")
+        self.github.release("Gong", "1.0.0", beta=True, synth=True)
+        self.github.release("Chorus", "1.0.0", beta=True)
+        expected = {"INSTRUMENTS": ["Gong", "Zither"], "EFFECTS": ["Airy", "Chorus"]}
+        for channel in ([], ["--beta"]):
+            output = self.succeeds("list", *channel)
+            self.assertEqual(self.sections(output), expected)
+            self.assertEqual(list(self.sections(output)), ["INSTRUMENTS", "EFFECTS"])
+            self.assertIn("\n\nEFFECTS\n", output)
+
+    def test_a_synth_goes_by_its_newest_version_of_all(self):
+        self.github.release("Moono", "1.0.0")  # From before synths had apps.
+        self.succeeds("install", "moono")
+        self.github.release("Moono", "1.10.0", beta=True, synth=True)
+        self.github.release("Moono", "1.9.0")
+        self.assertEqual(self.sections(self.succeeds("list")), {"INSTRUMENTS": ["Moono"]})
+
+    def test_lists_what_is_installed_and_no_longer_released(self):
+        self.github.release("Moono", "1.0.0", synth=True)
+        self.github.release("Quokka", "1.0.0")
+        self.succeeds("install", "quokka")
+        del self.github.releases[0]
+        self.assertEqual(self.sections(self.succeeds("list")), {"INSTRUMENTS": ["Moono"], "OTHERS": ["Quokka"]})
 
     def test_says_what_each_is_as_the_mac_installer_does(self):
         apps = SCRIPT.parent.parent
@@ -586,6 +626,8 @@ class PluginsTest(unittest.TestCase):
         listed = {}
         for line in self.succeeds("list").splitlines():
             self.assertLessEqual(len(line), 80)
+            if not line or line.isupper():
+                continue
             if line.startswith(" "):
                 listed[name] = f"{listed[name]} {line.strip()}".strip()
             else:
