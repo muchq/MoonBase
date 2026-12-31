@@ -255,14 +255,17 @@ test('an optimal daily offers no best path', async (t) => {
 
 for (const size of Object.keys(SIZES)) {
   test(`${size}: tapping a finished chain's word shows what it means, on screen`, async (t) => {
-    const page = await open(size, t);
+    // A fixed day deals a fixed daily: bra to cab, which fills a phone's row.
+    const page = await open(size, t, { at: new Date('2026-12-07T12:00:00') });
+    await page.click('[data-mode=dailyChallenge]');
     await page.click('[data-letters="3"]');
     await page.click('#play');
     await page.locator('.word-input').waitFor();
     await solve(page);
-    await page.locator('#again').waitFor();
+    await page.locator('#share').waitFor();
     const words = await page.locator('.chain-word').allTextContents();
     const known = words.find((w) => definitions[w]);
+    assert.ok(known, `no word in ${words} has a definition`);
     await page.click(`.chain-word >> text="${known}"`);
     const card = page.locator('.definition');
     assert.equal(await card.locator('.definition-text').textContent(), definitions[known][1]);
@@ -287,6 +290,10 @@ for (const size of Object.keys(SIZES)) {
     assert.equal(await card.count(), 0);
     // The last word sits at the right of its row: the card stays on screen there too.
     await page.click(`.chain-word >> text="${words.at(-1)}"`);
+    if (size === 'phone') {
+      const [word, box] = await Promise.all([page.locator('.chain-word').last().boundingBox(), card.boundingBox()]);
+      assert.ok(word.x + word.width / 2 + box.width / 2 > SIZES.phone.viewport.width, 'centered, the card would overflow');
+    }
     assert.ok(await card.evaluate((el) => el.getBoundingClientRect().right <= innerWidth));
   });
 }
