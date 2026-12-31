@@ -334,8 +334,10 @@ TEST_F(ExportTest, AsksBeforeItReplacesAnything) {
   dialogs.folder = folder;
   dialogs.answers = {"Replace"};
   Export(Part::kEachTrack);
-  EXPECT_EQ(dialogs.asked[3],
-            "There is already a Tracks. Replace the tracks in it? Any other files there stay.");
+  EXPECT_EQ(
+      dialogs.asked[3],
+      "There is already a Tracks. Replace the tracks in it? Those that are muted or silent now "
+      "lose their files. Any other files there stay.");
   EXPECT_TRUE(folder.getChildFile("1 Faulty.wav").existsAsFile());
   EXPECT_TRUE(folder.getChildFile("Notes.txt").existsAsFile());
 }

@@ -198,12 +198,15 @@ void Files::Export(Part part, engine::Loop selection) {
                                ? chosen
                                : chosen.getSiblingFile(chosen.getFileName() + ".wav");
         if (!where.exists()) return ExportTo(part, where, selection);
-        dialogs_.Ask("There is already a " + where.getFileName() +
-                         (folder ? ". Replace the tracks in it? Any other files there stay."
-                                 : ". Replace it?"),
-                     {"Replace", "Cancel"}, 1, [this, part, selection, where](int button) {
-                       button == 0 ? ExportTo(part, where, selection) : End();
-                     });
+        dialogs_.Ask(
+            "There is already a " + where.getFileName() +
+                (folder
+                     ? ". Replace the tracks in it? Those that are muted or silent now lose their "
+                       "files. Any other files there stay."
+                     : ". Replace it?"),
+            {"Replace", "Cancel"}, 1, [this, part, selection, where](int button) {
+              button == 0 ? ExportTo(part, where, selection) : End();
+            });
       });
 }
 

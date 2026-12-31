@@ -71,8 +71,9 @@ loud can still be turned down.
 **A track's file has what the track adds to the mix.** The whole song plays in one mix, whichever
 files are asked for, and each file taps it. So a track sounds as it does in the song, even if another
 one changes it, and the files add up to the mix. One whose instrument plays without notes gets a file.
-One that adds nothing gets none, and loses the one that it had if an earlier export to the same folder
-is replaced.
+One that adds nothing gets none. If an earlier export to the same folder is replaced, it loses the one
+that it had there, and so does one that is muted, even if its instrument can't play now. One that isn't
+muted keeps its old file if its instrument can't play, and the player is told that it is left out.
 
 They add up to the sample, but for the end. A song's file and its tracks' are separate exports, and
 each ends once what it writes has fallen silent. So one can go on after the other, close to silence.
@@ -88,8 +89,8 @@ volume, which act on all of it at once.
 - The tracks in a group also get files, in a folder with its name. They add up to what goes into the
   group, before its effects and volume, so they are for mixing it again and don't replace its file.
   Only the files outside those folders add up to the mix. With both, the group is there twice.
-- A track that is muted throughout adds nothing, so it gets no file. It still plays if anything
-  listens to it, as when a kick that nobody hears ducks the bass.
+- A track that is muted gets no file. Once a track can listen to another, an export plays a muted one
+  that is listened to, as when a kick that nobody hears ducks the bass.
 
 ## Mixing
 
@@ -99,7 +100,8 @@ volume, which act on all of it at once.
   is for listening, and goes when another song opens. The window says so when either silences the
   chosen track.
 - **A track that is muted plays on unheard**, so it comes back in the middle of its notes. An export
-  leaves it out, so a plug-in that crashes can be muted to get the rest.
+  doesn't play it unless something listens to it, so a plug-in that crashes can be muted to get the
+  rest.
 - **A drag is heard as it moves, and is one step to undo.** Any change takes up to 20 ms, so that nothing
   clicks.
 

@@ -1066,6 +1066,7 @@ TEST_F(SessionTest, ATrackIsAsLoudAsTheSongSays) {
   EXPECT_TRUE(Hears(0.025f));
   volume(engine::Mix::kLoudest);
   ASSERT_TRUE(Save(song).wasOk());
+  session->TryMix(1, {.volume = -40.0});  // Which ends with the song.
   session->New();
   ASSERT_TRUE(session->Open(song).wasOk());
   ASSERT_TRUE(Playing());
@@ -1086,6 +1087,18 @@ TEST_F(SessionTest, ADragIsHeardWhateverElseChanges) {
   session->Solo(1, true);
   EXPECT_FALSE(Until([&] { return session->engine().TakePeak() > 0.03f; }, 1));
   session->StopTrying();
+  EXPECT_TRUE(Hears(0.25f));
+}
+
+// By a key, with the mouse still down.
+TEST_F(SessionTest, ADragEndsWithItsTrack) {
+  Begin();
+  session->TryMix(1, {.volume = -20.0});
+  session->DeleteTrack();
+  ASSERT_TRUE(Until([&] { return session->song().tracks.empty(); }));
+  session->Undo();
+  ASSERT_TRUE(Playing());
+  Hold();
   EXPECT_TRUE(Hears(0.25f));
 }
 

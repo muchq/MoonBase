@@ -98,7 +98,9 @@ TEST_F(HeadsTest, ADragIsOneEditOnceItEnds) {
       slider.mouseDrag(Event(slider, from.translated(x, 0), from));
       heads.Refresh();  // As anything may change meanwhile.
     }
-    EXPECT_LT(slider.getValue(), start);
+    // The thumb stays under the mouse.
+    EXPECT_NEAR(slider.getPositionOfValue(start) - slider.getPositionOfValue(slider.getValue()), 12,
+                1);
     EXPECT_EQ(Mix(1), before);
     slider.mouseUp(Event(slider, from.translated(-12, 0), from));
     EXPECT_EQ(juce::String(id) == "pan" ? Mix(1).pan : Mix(1).volume, slider.getValue());

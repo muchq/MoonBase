@@ -494,6 +494,7 @@ TEST_F(SongTest, IsToldWhatToPlayWhileAPluginHangs) {
   std::atomic<bool> told = false;
   std::thread telling([&] {
     rack.SetNotes(1, {{0, 1}});
+    rack.SetMix(1, {.volume = -20.0});
     rack.SetTimeline({.tempo = {{0, 60}}});
     rack.PlaySong(0);
     rack.StopSong();

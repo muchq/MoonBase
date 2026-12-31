@@ -910,6 +910,7 @@ TEST_F(EngineTest, ATrackKeepsItsMixWhateverItsPluginDoes) {
 
 TEST_F(EngineTest, EachTrackHasAMeter) {
   engine->Set(1, plugin, {});
+  engine->Set(1, plugin, Saved(0.5f));  // So the second track isn't the engine's second plug-in.
   engine->Set(2, plugin, Saved(0.5f));
   EXPECT_EQ(engine->TakePeak(1), 0.0f);
   ASSERT_TRUE(Playing(1) && Playing(2));
@@ -917,6 +918,8 @@ TEST_F(EngineTest, EachTrackHasAMeter) {
   EXPECT_TRUE(Until([&] { return std::abs(engine->TakePeak(2) - 0.5f) < 1e-4f; }));
   EXPECT_EQ(engine->TakePeak(1), 0.0f);
   EXPECT_EQ(engine->TakePeak(3), 0.0f);  // Which isn't there.
+  LetGo(2);
+  EXPECT_TRUE(Until([&] { return engine->TakePeak(2) == 0.0f; }));
 }
 
 TEST_F(EngineTest, TheSongGoesOnFromWhereAPluginCrashedOnceTheRestAreThere) {

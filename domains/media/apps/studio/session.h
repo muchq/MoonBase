@@ -94,8 +94,8 @@ class Session final : private juce::Timer {
   void AddTrack();
   void DeleteTrack();
 
-  // Heard at once in place of what the song says, whatever changes in that, until StopTrying. An
-  // Edit makes it part of the song.
+  // Heard at once in place of what the song says, whatever changes in that, until StopTrying
+  // or the track goes. An Edit makes it part of the song.
   void TryMix(int track, const engine::Mix& mix);
   void StopTrying();
   // While any track is soloed, only those that are can be heard. It isn't part of the song.

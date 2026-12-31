@@ -281,7 +281,6 @@ cc_test(
     linkstatic = True,
     deps = [
         ":arrangement",
-        ":heads",
         "//domains/media/libs/audio/testing:repaints",
         "@googletest//:gtest_main",
     ],

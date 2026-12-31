@@ -320,7 +320,7 @@ TEST_F(RackTest, NothingAllocatesWhilePlayingEvenWhenItIsFull) {
   EXPECT_EQ(audio::testing::AllocationsIn([&] { rack.Play(out.data(), 2, kBlock, 0.0, taps); }), 0);
 }
 
-// The rest is for the thread sanitizer.
+// For the thread sanitizer.
 TEST_F(RackTest, NothingPlaysOneThatWasRemovedWhileItPlayed) {
   std::atomic<bool> done = false, entered = false;
   std::thread audio([&] {
@@ -338,6 +338,7 @@ TEST_F(RackTest, NothingPlaysOneThatWasRemovedWhileItPlayed) {
     rack.Add(1, tone);
     Press(1);
     while (!entered) std::this_thread::yield();
+    rack.SetMix(1, {.volume = -0.1 * i});
     rack.Remove(1);
     removed = true;
     std::this_thread::yield();

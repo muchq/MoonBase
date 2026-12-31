@@ -459,6 +459,7 @@ void Session::CarrySettings(project::Project& next) const {
 void Session::Tell(const project::Project& last) {
   for (const auto& track : last.tracks)
     if (!Stays(track, song_)) engine_.Remove(track.id);
+  if (tried_ && project::Find(song_, tried_->first) == nullptr) tried_ = {};
   TellMixes();  // First, so that none is too loud as it comes.
   Load();
   for (const auto& track : song_.tracks) {

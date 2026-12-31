@@ -83,6 +83,11 @@ class Fader final : public juce::Slider {
   void stoppedDragging() override {
     if (*std::exchange(from_, {}) != getValue()) on_moved();
   }
+  void resized() override {
+    Slider::resized();
+    // So that the thumb stays under the mouse.
+    setMouseDragSensitivity(std::max(1, XOf(getMaximum()) - XOf(getMinimum())));
+  }
   void paint(juce::Graphics& g) override {
     const auto& theme = look::ThemeOf(*this);
     const auto area = getLocalBounds().reduced(0, 5);

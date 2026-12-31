@@ -89,6 +89,7 @@ TEST_F(PartTest, MixesEachTrackAsTheSongDoesAndLeavesOutThoseThatAreMuted) {
   song.tracks[1].mix = {-3.5, 0.5};
   song.tracks.insert(song.tracks.begin(), {Track(9, "Muted", 0), Track(2, "Gone", 0)});
   song.tracks[0].mix.mute = song.tracks[1].mix.mute = true;
+  song.tracks.push_back({.name = "Bare", .instrument = {}, .id = 8, .mix = {.mute = true}});
   for (const auto part : {Part::kSong, Part::kEachTrack}) {
     const auto [job, silent, loading] = Place(part);
     ASSERT_EQ(job.tracks.size(), 2u);
