@@ -1,0 +1,132 @@
+#!/bin/bash
+# The required test-mac-installer check passes without testing when
+# mac-installer-needed says false, so a wrong false lets a broken installer in.
+# Tests that, and that the check reports on everything and passes only when it should.
+set -euo pipefail
+
+SCRIPTS=$(cd "$(dirname "$0")" && pwd)
+NEEDED=$SCRIPTS/mac-installer-needed
+WORKFLOW=$SCRIPTS/../.github/workflows/mac-installer.yml
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+cd "$WORK"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
+export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+git init -q -b main
+FAILURES=0
+
+commit() { # commit <path>...: a change to each
+  local path
+  for path; do
+    mkdir -p "$(dirname "$path")"
+    echo "$RANDOM$RANDOM" >> "$path"
+  done
+  git add -A
+  git commit -qm change
+}
+expect() { # expect <answer> <path>...: for a branch that changes them
+  local answer
+  git checkout -q -B branch main
+  commit "${@:2}"
+  answer=$("$NEEDED" main) || answer="exit $?"
+  if [ "$answer" = "$1" ]; then
+    echo "  ok    $1: ${*:2}"
+  else
+    echo "  FAIL  $answer, not $1: ${*:2}"
+    FAILURES=1
+  fi
+}
+
+APPS=domains/media/apps
+commit README.md "$APPS/installer_mac/Old.swift"
+expect true "$APPS/installer_mac/Sources/App/InstallerApp.swift"
+expect true "$APPS/moono/docs/poster.json"
+expect true "$APPS/moono/docs/poster.jpg"
+expect true .github/workflows/mac-installer.yml
+expect true README.md "$APPS/installer_mac/Info.plist"
+expect false README.md
+expect false "$APPS/installer_linux/muchq-plugins"
+expect false "$APPS/moono/moono.cc" "$APPS/moono/docs/RELEASE.md"
+
+git checkout -q -B branch main
+git mv "$APPS/installer_mac/Old.swift" elsewhere.swift
+git commit -qm move
+if [ "$("$NEEDED" main)" = true ]; then echo "  ok    true: a file moved out"; else
+  echo "  FAIL  a file moved out"
+  FAILURES=1
+fi
+
+# Someone else's change, landed since, isn't this one's.
+git checkout -q -B branch main
+commit README.md
+git checkout -q -B ahead main
+commit "$APPS/installer_mac/Info.plist"
+git checkout -q branch
+if [ "$("$NEEDED" ahead)" = false ]; then echo "  ok    false: another branch's change"; else
+  echo "  FAIL  another branch's change"
+  FAILURES=1
+fi
+
+git checkout -q ahead
+mkdir -p "$APPS"
+if [ "$(cd "$APPS" && "$NEEDED" main)" = true ]; then echo "  ok    true: from another folder"; else
+  echo "  FAIL  from another folder"
+  FAILURES=1
+fi
+
+if "$NEEDED" missing > /dev/null 2>&1; then
+  echo "  FAIL  answers without a base"
+  FAILURES=1
+else
+  echo "  ok    fails without a base"
+fi
+
+section() { # section <heading>: what is under it in the workflow
+  awk -v heading="$1" '$0 == heading {on=1; next} on && /[^ ]/ && match($0, /[^ ]/) <= match(heading, /[^ ]/) {exit} on' "$WORKFLOW"
+}
+says() { # says <what> <heading> <line>: the workflow has that line there
+  if grep -qxF -- "$3" <<< "$(section "$2")"; then echo "  ok    $1"; else
+    echo "  FAIL  $1"
+    FAILURES=1
+  fi
+}
+says "runs for pull requests" on: "  pull_request:"
+says "runs in the merge queue" on: "  merge_group:"
+says "tests only when needed" "  mac-installer:" "    if: needs.changes.outputs.needed == 'true'"
+says "reports whatever the others did" "  test-mac-installer:" "    if: always()"
+says "waits for the tests, not the live run" "  test-mac-installer:" "    needs: [changes, mac-installer]"
+says "reads the filter's result" "  test-mac-installer:" '          CHANGES: ${{ needs.changes.result }}'
+says "reads the filter's answer" "  test-mac-installer:" '          NEEDED: ${{ needs.changes.outputs.needed }}'
+says "reads the tests' result" "  test-mac-installer:" '          TESTS: ${{ needs.mac-installer.result }}'
+says "passes the filter's answer on" "  changes:" '      needed: ${{ steps.filter.outputs.needed }}'
+# A path filter would leave every other pull request waiting for it.
+if grep -q paths <<< "$(section on:)"; then
+  echo "  FAIL  filters by path"
+  FAILURES=1
+fi
+
+# With it, failing tests count as a success.
+if grep -q continue-on-error "$WORKFLOW"; then
+  echo "  FAIL  continues after a failure"
+  FAILURES=1
+fi
+
+section "  test-mac-installer:" | sed '1,/run: |/d; s/^          //' > gate
+for changes in success failure cancelled skipped; do
+  for needed in true false ''; do
+    for tests in success failure cancelled skipped; do
+      case "$changes:$needed:$tests" in
+        success:true:success | success:false:skipped) expected=0 ;;
+        *) expected=1 ;;
+      esac
+      actual=0
+      CHANGES=$changes NEEDED=$needed TESTS=$tests bash -eo pipefail gate > /dev/null 2>&1 || actual=1
+      if [ "$actual" != "$expected" ]; then
+        echo "  FAIL  the check exits $actual for changes=$changes needed=$needed tests=$tests"
+        FAILURES=1
+      fi
+    done
+  done
+done
+exit "$FAILURES"
