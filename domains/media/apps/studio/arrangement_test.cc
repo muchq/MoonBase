@@ -63,6 +63,11 @@ class ArrangementTest : public ::testing::Test {
     Press(at);
     view.mouseUp(Event(at, at));
   }
+  void DoubleClick(juce::Point<int> at) {
+    Click(at);
+    Click(at);
+    view.mouseDoubleClick(Event(at, at));
+  }
   // The middle of a track, at a tick.
   juce::Point<int> At(size_t row, double tick) const {
     return {view.XOf(tick), Arrangement::kRuler + static_cast<int>(row) * Arrangement::kRow +
@@ -561,6 +566,143 @@ TEST_F(ArrangementTest, TheGridHasTheBeatsOfTheTimeSignature) {
   EXPECT_FALSE(lined(kBeat / 2));
   session.Edit("6/8", [](auto& song) { song.meters = {{0, 6, 8}}; });
   EXPECT_TRUE(lined(kBeat / 2));
+}
+
+TEST_F(ArrangementTest, ADoubleClickOpensTheNotesOfAClip) {
+  EXPECT_FALSE(view.roll().isVisible());
+  DoubleClick(At(1, 1.5 * kBar));
+  EXPECT_TRUE(view.roll().isVisible());
+  EXPECT_EQ(view.roll().getBounds(), view.getLocalBounds());
+  EXPECT_EQ(view.roll().spot(), (Spot{2, {9, kBar, kBar}}));
+  EXPECT_EQ(session.undoes(), "two tracks");
+  view.ShowNotes(false);
+  EXPECT_FALSE(view.roll().isVisible());
+  view.ShowNotes(true);  // Of the clip that is chosen still.
+  EXPECT_EQ(view.roll().spot(), (Spot{2, {9, kBar, kBar}}));
+}
+
+TEST_F(ArrangementTest, ADoubleClickOnNothingMakesAClipOfABar) {
+  session.Edit("3/4", [](auto& song) { song.meters = {{0, 3, 4}}; });
+  DoubleClick(At(1, 10 * kBeat));
+  EXPECT_EQ(session.undoes(), "adding a clip");
+  const auto& track = session.song().tracks[1];
+  ASSERT_EQ(track.clips.size(), 2u);
+  EXPECT_EQ(track.clips[1].length, 3 * kBeat);
+  EXPECT_EQ(track.places[1], (Place{track.clips[1].id, 9 * kBeat, 3 * kBeat}));
+  EXPECT_EQ(view.roll().spot(), (Spot{2, track.places[1]}));
+  session.Undo();
+  EXPECT_FALSE(view.roll().isVisible());
+}
+
+TEST_F(ArrangementTest, ANewClipIsNoShorterThanOneCanBe) {
+  session.Edit("1/64", [](auto& song) { song.meters = {{0, 1, 64}}; });
+  DoubleClick(At(0, 0));
+  EXPECT_EQ(session.undoes(), "adding a clip");
+}
+
+TEST_F(ArrangementTest, ANewClipFillsOnlyTheRoomBetweenOthers) {
+  session.Edit("short ones",
+               [](auto& song) { song.tracks[0].places = {{9, 0, kBeat}, {9, 3 * kBeat, kBeat}}; });
+  DoubleClick(At(0, 2 * kBeat));
+  ASSERT_EQ(Places().size(), 3u);
+  EXPECT_EQ(Places()[2].start, kBeat);
+  EXPECT_EQ(Places()[2].length, 2 * kBeat);
+  session.Undo();
+  EXPECT_FALSE(view.roll().isVisible());
+}
+
+TEST_F(ArrangementTest, ButNotOnTheRulerOrANameOrUnderTheTracks) {
+  for (const auto at : {Ruler(3 * kBar), juce::Point<int>(10, At(0, 0).y), At(3, 3 * kBar)}) {
+    DoubleClick(at);
+    EXPECT_FALSE(view.roll().isVisible());
+  }
+  EXPECT_EQ(session.undoes(), "two tracks");
+}
+
+TEST_F(ArrangementTest, AClipThatGrewInTheRollIsStillChosen) {
+  DoubleClick(At(0, 1.5 * kBar));
+  session.Edit("growing", [](auto& song) { song.tracks[0].places[0].length = 2 * kBar; });
+  view.ShowNotes(false);
+  EXPECT_EQ(view.chosen(), (Arrangement::Chosen{1, {9, kBar, 2 * kBar}}));
+}
+
+TEST_F(ArrangementTest, UnlinksAClipFromItsOtherPlaces) {
+  Click(At(0, 1.5 * kBar));
+  EXPECT_FALSE(view.linked());
+  view.UnlinkClip();
+  EXPECT_EQ(session.undoes(), "two tracks");
+  view.DuplicateClip();
+  EXPECT_TRUE(view.linked());
+  view.UnlinkClip();
+  EXPECT_EQ(session.undoes(), "unlinking a clip");
+  EXPECT_FALSE(view.linked());
+  const auto& track = session.song().tracks[0];
+  ASSERT_EQ(track.clips.size(), 2u);
+  const int id = track.clips[1].id;
+  EXPECT_NE(id, 9);
+  EXPECT_EQ(*track.clips[1].notes, *track.clips[0].notes);
+  EXPECT_EQ(Places(), (std::vector<Place>{{9, kBar, kBar}, {id, 2 * kBar, kBar}}));
+  EXPECT_EQ(view.chosen()->place, Places()[1]);
+}
+
+TEST_F(ArrangementTest, UnlinksTheClipThatIsOpen) {
+  Click(At(0, 1.5 * kBar));
+  view.DuplicateClip();
+  view.ShowNotes(true);
+  view.UnlinkClip();
+  EXPECT_NE(Places()[1].clip, 9);
+  EXPECT_EQ(view.roll().spot(), (Spot{1, Places()[1]}));
+}
+
+TEST_F(ArrangementTest, UnlinkingAndBackStaysAtThePlaceThatIsOpen) {
+  session.Edit("more", [](auto& song) {
+    song.tracks[0].clips.push_back({.id = 10, .name = "", .length = kBar});
+    song.tracks[0].places = {{10, 0, kBar}, {9, 0, kBar}, {9, 2 * kBar, kBar}};
+  });
+  Click(At(0, kBeat));
+  view.ShowNotes(true);
+  ASSERT_EQ(view.roll().spot()->place.clip, 9);
+  view.UnlinkClip();
+  EXPECT_EQ(view.roll().spot()->place, Places()[1]);
+  session.Undo();
+  EXPECT_EQ(view.roll().spot()->place, (Place{9, 0, kBar}));
+  session.Redo();
+  EXPECT_EQ(view.roll().spot()->place, Places()[1]);
+}
+
+TEST_F(ArrangementTest, ABarsNumberSlidesUnderTheHeads) {
+  const auto near = [&] {
+    const auto shot = Shot(view);
+    for (int y = 0; y < Arrangement::kRuler; ++y)
+      for (int x = Arrangement::kHeads; x < Arrangement::kHeads + 8; ++x)
+        if (shot.getPixelAt(x, y) != shot.getPixelAt(Arrangement::kHeads + 40, 1)) return true;
+    return false;
+  };
+  view.mouseWheelMove(Event({}, {}), {-2.0f / 256, 0.0f, false, true, false});
+  EXPECT_TRUE(near());
+  view.mouseWheelMove(Event({}, {}), {-28.0f / 256, 0.0f, false, true, false});
+  EXPECT_FALSE(near());
+}
+
+TEST_F(ArrangementTest, SlowScrollingIsNotRounded) {
+  for (int i = 0; i < 40; ++i)
+    view.mouseWheelMove(Event({}, {}), {-0.4f / 256, 0.0f, false, true, false});
+  EXPECT_NEAR(view.TickAt(Arrangement::kHeads), kBeat, 1);
+}
+
+TEST_F(ArrangementTest, ZoomsTheNotesWhileTheyAreOpen) {
+  DoubleClick(At(0, 1.5 * kBar));
+  const int song = view.XOf(kBar), notes = view.roll().XOf(kBeat) - view.roll().XOf(0);
+  view.Zoom(0.5);
+  EXPECT_EQ(view.XOf(kBar), song);
+  EXPECT_LT(view.roll().XOf(kBeat) - view.roll().XOf(0), notes);
+}
+
+TEST_F(ArrangementTest, TheLineOfTheNotesMovesToo) {
+  DoubleClick(At(0, 1.5 * kBar));
+  transport.GoTo(kBar + kBeat);
+  view.Tick();
+  EXPECT_EQ(view.roll().findChildWithID("line")->getX(), view.roll().XOf(kBeat));
 }
 
 }  // namespace

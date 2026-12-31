@@ -9,16 +9,10 @@ namespace {
 namespace look = audio::look;
 using look::kGrid;
 
-constexpr double kWheel = 256;            // Pixels, for all of one turn.
-constexpr int kShake = 4;                 // Pixels that a click may move.
-constexpr int kFewestPixels = 5 * kGrid;  // From one number on the ruler to the next.
-
 // So that neighbours differ.
 juce::Colour ColourOf(const look::Theme& theme, size_t row) {
   return theme.caps[row % theme.caps.size()];
 }
-
-double PixelsPerTick(double zoom) { return zoom / static_cast<double>(engine::kTicksPerBeat); }
 
 }  // namespace
 
@@ -37,6 +31,7 @@ class Arrangement::Canvas final : public juce::Component {
     g.fillAll(theme.well);
     g.setFont(look::Type());
     const auto& song = view_.session_.song();
+    const auto meters = view_.Meters();
     const auto body = getLocalBounds().withTrimmedLeft(kHeads);
     {
       const juce::Graphics::ScopedSaveState saved(g);
@@ -46,7 +41,7 @@ class Arrangement::Canvas final : public juce::Component {
           g.setColour(theme.card.withAlpha(0.5f));
           g.fillRect(RowOf(i));
         }
-      DrawGrid(g, theme, song, false);
+      DrawGrid(g, theme, meters, view_.ruler_, body);
       for (size_t i = 0; i < song.tracks.size(); ++i)
         DrawClips(g, theme, song.tracks[i], ColourOf(theme, i), RowOf(i));
     }
@@ -54,7 +49,7 @@ class Arrangement::Canvas final : public juce::Component {
       const juce::Graphics::ScopedSaveState saved(g);
       g.reduceClipRegion(body.withHeight(kRuler));
       DrawLoop(g, theme, song, body.withHeight(kRuler));
-      DrawGrid(g, theme, song, true);
+      DrawNumbers(g, theme, meters, view_.ruler_, body.withHeight(kRuler));
     }
     const juce::Graphics::ScopedSaveState saved(g);
     g.reduceClipRegion(getLocalBounds().withTrimmedTop(kRuler).withWidth(kHeads));
@@ -68,33 +63,6 @@ class Arrangement::Canvas final : public juce::Component {
   juce::Rectangle<int> RowOf(size_t index) const {
     return {kHeads, kRuler + static_cast<int>(index) * kRow - view_.down_, getWidth() - kHeads,
             kRow};
-  }
-
-  void DrawGrid(juce::Graphics& g, const look::Theme& theme, const project::Project& song,
-                bool numbers) {
-    const engine::MeterMap meters(song.meters);
-    const double last = view_.TickAt(getWidth());
-    int drawn = -kFewestPixels;  // Where the last one is.
-    for (auto bar = meters.BarAt(static_cast<engine::Tick>(view_.left_));
-         static_cast<double>(bar.start) < last; bar = meters.BarAt(bar.end)) {
-      const int x = view_.XOf(bar.start);
-      const engine::Tick beat = engine::MeterMap::TicksPerBeat(meters.At(bar.start));
-      if (numbers) {
-        if (x < drawn + kFewestPixels) continue;
-        drawn = x;
-        g.setColour(theme.muted);
-        g.drawText(juce::String(bar.number), x + 3, 0, kFewestPixels, kRuler,
-                   juce::Justification::centredLeft, false);
-        g.fillRect(x, kRuler / 2, 1, kRuler / 2);
-        continue;
-      }
-      g.setColour(theme.muted.withAlpha(0.35f));
-      if (x >= drawn + kGrid) g.fillRect(drawn = x, 0, 1, getHeight());
-      g.setColour(theme.muted.withAlpha(0.12f));
-      if (PixelsPerTick(view_.zoom_) * static_cast<double>(beat) < kGrid) continue;
-      for (engine::Tick at = bar.start + beat; at < bar.end; at += beat)
-        g.fillRect(view_.XOf(at), 0, 1, getHeight());
-    }
   }
 
   void DrawLoop(juce::Graphics& g, const look::Theme& theme, const project::Project& song,
@@ -181,33 +149,16 @@ class Arrangement::Canvas final : public juce::Component {
   Arrangement& view_;
 };
 
-class Arrangement::Line final : public juce::Component {
- public:
-  static constexpr int kWidth = 2;
-
-  Line() { setInterceptsMouseClicks(false, false); }
-  void Record(bool on) {
-    if (std::exchange(records_, on) != on) repaint();
-  }
-
- private:
-  void paint(juce::Graphics& g) override {
-    const auto& theme = look::ThemeOf(*this);
-    g.fillAll(records_ ? theme.caps[0] : theme.ink);
-  }
-
-  bool records_ = false;
-};
-
 Arrangement::Arrangement(Session& session, Transport& transport)
     : session_(session),
       transport_(transport),
       canvas_(std::make_unique<Canvas>(*this)),
-      line_(std::make_unique<Line>()) {
+      roll_(session, transport) {
   setComponentID("arrangement");
   setTitle("Song");
   addAndMakeVisible(*canvas_);
-  addChildComponent(*line_);
+  addChildComponent(line_);
+  addChildComponent(roll_);
   Refresh();
 }
 
@@ -215,11 +166,14 @@ Arrangement::~Arrangement() = default;
 
 void Arrangement::resized() {
   canvas_->setBounds(getLocalBounds());
-  Look(left_, down_);
+  roll_.setBounds(getLocalBounds());
+  Look(ruler_.left, down_);
 }
 
 void Arrangement::Refresh() {
   const auto& song = session_.song();
+  roll_.Refresh();
+  if (roll_.spot()) chosen_ = roll_.spot();  // Which may have moved it, or made it longer.
   if (chosen_) {
     const auto* const track = project::Find(song, chosen_->track);
     if (track == nullptr || std::ranges::count(track->places, chosen_->place) == 0) chosen_ = {};
@@ -231,55 +185,41 @@ void Arrangement::Refresh() {
     const int row = static_cast<int>(found - song.tracks.begin()) * kRow;
     down = std::clamp(down, std::min(row, row + kRow + kRuler - getHeight()), row);
   }
-  Look(left_, down);
-  line_->Record(transport_.recording());
+  Look(ruler_.left, down);
+  line_.Record(transport_.recording());
 }
 
 void Arrangement::Tick() {
+  roll_.Tick();
   const double at = transport_.position();
   if (!transport_.playing() || InSight(at)) strayed_ = false;
   if (transport_.playing() && !InSight(at) && !strayed_ && !dragged_ && !loop_) {
-    const engine::MeterMap meters(session_.song().meters);
+    const auto meters = Meters();
     Look(static_cast<double>(meters.BarAt(static_cast<engine::Tick>(at)).start), down_);
     if (!InSight(at)) Look(at, down_);  // As the bar is longer than the view.
   }
-  line_->setVisible(InSight(at));
-  line_->setBounds(XOf(at), 0, Line::kWidth, getHeight());
-}
-
-int Arrangement::XOf(double tick) const {
-  // Far away it is only somewhere out of sight.
-  constexpr double kFar = 1e6;
-  return kHeads + static_cast<int>(
-                      std::lround(std::clamp((tick - left_) * PixelsPerTick(zoom_), -kFar, kFar)));
-}
-
-double Arrangement::TickAt(int x) const {
-  return left_ + static_cast<double>(x - kHeads) / PixelsPerTick(zoom_);
+  line_.setVisible(InSight(at));
+  line_.setBounds(XOf(at), 0, Line::kWidth, getHeight());
 }
 
 void Arrangement::Look(double left, int down) {
-  left_ = std::clamp(left, 0.0, static_cast<double>(project::kLongest));
+  ruler_.left = std::clamp(left, 0.0, static_cast<double>(project::kLongest));
   const int rows = static_cast<int>(session_.song().tracks.size()) + 1;
   down_ = std::clamp(down, 0, std::max(0, kRuler + rows * kRow - getHeight()));
   canvas_->repaint();
 }
 
-void Arrangement::Zoom(double by) { ZoomAround(kHeads + (getWidth() - kHeads) / 2, by); }
+void Arrangement::Zoom(double by) {
+  if (roll_.spot()) return roll_.Zoom(by);
+  ZoomAround(kHeads + (getWidth() - kHeads) / 2, by);
+}
 
 void Arrangement::ZoomAround(int x, double by) {
-  const double tick = TickAt(x);
-  zoom_ = std::clamp(zoom_ * by, kFarthest, kNearest);
-  Look(left_ + tick - TickAt(x), down_);
+  ruler_.ZoomAround(x, by, kFarthest, kNearest);
+  Look(ruler_.left, down_);
 }
 
-engine::Tick Arrangement::Snap(double tick) const {
-  const engine::MeterMap meters(session_.song().meters);
-  const auto at = std::max(static_cast<engine::Tick>(tick), engine::Tick{0});
-  const auto bar = meters.BarAt(at);
-  const auto beat = engine::MeterMap::TicksPerBeat(meters.At(at));
-  return std::min(bar.start + (at - bar.start + beat / 2) / beat * beat, bar.end);
-}
+engine::Tick Arrangement::Beat(double tick) const { return Snap(Meters(), std::max(tick, 0.0)); }
 
 size_t Arrangement::RowAt(int y) const {
   return static_cast<size_t>(std::max(0, (y - kRuler + down_) / kRow));
@@ -318,7 +258,7 @@ void Arrangement::mouseDrag(const juce::MouseEvent& event) {
   const double tick = TickAt(event.x);
   const auto snap = [&](double to) {
     return event.mods.isAltDown() ? std::max(engine::Tick{std::llround(to)}, engine::Tick{0})
-                                  : Snap(to);
+                                  : Beat(to);
   };
   if (from.y < kRuler) {
     if (from.x < kHeads) return;
@@ -352,7 +292,7 @@ void Arrangement::mouseUp(const juce::MouseEvent& event) {
       song.loops = true;
     });
   } else if (from.y < kRuler && from.x >= kHeads) {
-    transport_.GoTo(Snap(TickAt(event.x)));
+    transport_.GoTo(Beat(TickAt(event.x)));
     Tick();
   } else if (dragged) {
     Change(stretches_ ? "stretching a clip" : "moving a clip", dragged);
@@ -393,10 +333,66 @@ void Arrangement::DuplicateClip() {
   });
 }
 
+bool Arrangement::linked() const {
+  const auto* const track = chosen_ ? project::Find(session_.song(), chosen_->track) : nullptr;
+  return track && std::ranges::count(track->places, chosen_->place.clip, &project::Place::clip) > 1;
+}
+
+void Arrangement::UnlinkClip() {
+  if (!linked()) return;
+  const auto from = *chosen_;
+  chosen_->place.clip = session_.NewId();
+  session_.Edit("unlinking a clip", [from, id = chosen_->place.clip](auto& song) {
+    auto* const track = project::Find(song, from.track);
+    if (track == nullptr) return;
+    const auto place = std::ranges::find(track->places, from.place);
+    const auto clip = std::ranges::find(track->clips, from.place.clip, &project::Clip::id);
+    if (place == track->places.end() || clip == track->clips.end()) return;
+    auto copy = *clip;
+    place->clip = copy.id = id;
+    track->clips.push_back(std::move(copy));
+  });
+}
+
+void Arrangement::ShowNotes(bool show) {
+  if (show && chosen_)
+    roll_.Open(*chosen_);
+  else
+    roll_.Close();
+}
+
+void Arrangement::mouseDoubleClick(const juce::MouseEvent& event) {
+  const auto at = event.getPosition();
+  const auto& tracks = session_.song().tracks;
+  const auto row = RowAt(at.y);
+  if (at.x < kHeads || at.y < kRuler || row >= tracks.size()) return;
+  chosen_ = ClipAt(at);
+  if (!chosen_) {
+    // As much of the bar as is free.
+    const auto tick = static_cast<engine::Tick>(TickAt(at.x));
+    auto [start, end, number] = Meters().BarAt(tick);
+    for (const auto& each : tracks[row].places) {
+      if (each.start <= tick)
+        start = std::max(start, each.start + each.length);
+      else
+        end = std::min(end, each.start);
+    }
+    const project::Place place{session_.NewId(), start,
+                               std::max(end - start, project::kShortestClip)};
+    chosen_ = {tracks[row].id, place};
+    session_.Edit("adding a clip", [to = *chosen_](auto& song) {
+      auto* const track = project::Find(song, to.track);
+      if (track == nullptr) return;
+      track->clips.push_back({.id = to.place.clip, .name = track->name, .length = to.place.length});
+      track->places.push_back(to.place);
+    });
+  }
+  ShowNotes(true);
+}
+
 bool Arrangement::OnEdge(const std::optional<Chosen>& clip, int x) const {
-  if (!clip) return false;
-  const int start = XOf(clip->place.start), end = XOf(clip->place.start + clip->place.length);
-  return x >= end - std::min(kEdge, (end - start) / 3);  // Or a short one couldn't be moved.
+  return clip &&
+         studio::OnEdge(x, XOf(clip->place.start), XOf(clip->place.start + clip->place.length));
 }
 
 void Arrangement::mouseMove(const juce::MouseEvent& event) {
@@ -407,14 +403,9 @@ void Arrangement::mouseMove(const juce::MouseEvent& event) {
 
 void Arrangement::mouseWheelMove(const juce::MouseEvent& event,
                                  const juce::MouseWheelDetails& wheel) {
-  if (event.mods.isCommandDown()) {
-    ZoomAround(event.x, std::exp2(wheel.deltaY));
-    return Stray();
-  }
-  const bool turned = event.mods.isShiftDown() && wheel.deltaX == 0.0f;
-  const double along = turned ? wheel.deltaY : wheel.deltaX;
-  Look(left_ - along * kWheel / PixelsPerTick(zoom_),
-       turned ? down_ : down_ - static_cast<int>(std::lround(wheel.deltaY * kWheel)));
+  const auto turn = TurnOf(event, wheel);
+  ruler_.ZoomAround(event.x, turn.zoom, kFarthest, kNearest);
+  Look(ruler_.left + turn.along / ruler_.PerTick(), down_ + turn.down);
   Stray();
 }
 

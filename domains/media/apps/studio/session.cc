@@ -71,6 +71,7 @@ void Session::Replace(project::Project song, std::optional<juce::File> folder, b
   engine_.StopSong();
   for (const auto& track : song_.tracks) engine_.Remove(track.id);
   song_ = std::move(song);
+  ++songs_;
   track_ = song_.tracks.empty() ? 0 : song_.tracks[0].id;
   folder_ = std::move(folder);
   changed_ = changed;

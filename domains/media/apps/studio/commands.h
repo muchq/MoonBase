@@ -28,7 +28,7 @@ class Commands final : public juce::MenuBarModel,
   };
 
   juce::StringArray getMenuBarNames() override {
-    return {"File", "Edit", "Track", "Play", "Sound"};
+    return {"File", "Edit", "Track", "Notes", "Play", "Sound"};
   }
   juce::PopupMenu getMenuForIndex(int index, const juce::String&) override;
   void menuItemSelected(int, int) override {}

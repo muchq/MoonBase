@@ -7,6 +7,8 @@
 #include <optional>
 #include <utility>
 
+#include "domains/media/apps/studio/roll.h"
+#include "domains/media/apps/studio/ruler.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/transport.h"
 #include "domains/media/libs/audio/ui/look.h"
@@ -16,10 +18,9 @@ namespace studio {
 // The tracks one below another, with their clips along the song.
 class Arrangement final : public juce::Component {
  public:
-  static constexpr int kRuler = 3 * audio::look::kGrid;
+  static constexpr int kRuler = Ruler::kHeight;
   static constexpr int kRow = 5 * audio::look::kGrid;
   static constexpr int kHeads = 18 * audio::look::kGrid;  // The names of the tracks, at the left.
-  static constexpr int kEdge = audio::look::kGrid;        // Of a clip, to stretch it by.
   static constexpr double kNearest = 128, kFarthest = 2;  // Pixels to a beat.
 
   // Both must outlive this.
@@ -30,33 +31,38 @@ class Arrangement final : public juce::Component {
   void Refresh();
   // Moves the line that shows where the song is, and follows it.
   void Tick();
-  void Zoom(double by);  // Around the middle.
+  void Zoom(double by);  // What shows, around the middle.
 
-  int XOf(double tick) const;
-  double TickAt(int x) const;
+  int XOf(double tick) const { return ruler_.XOf(tick); }
+  double TickAt(int x) const { return ruler_.TickAt(x); }
 
   // The clip that the player clicked last, while it is still there.
-  struct Chosen {
-    int track;
-    project::Place place;
-    bool operator==(const Chosen&) const = default;
-  };
+  using Chosen = Spot;
   const std::optional<Chosen>& chosen() const { return chosen_; }
   void DeleteClip();
   void DuplicateClip();  // Right after itself.
+  // So that what is written in it is only in this place.
+  void UnlinkClip();
+  bool linked() const;  // Whether it is in other places.
+
+  // Instead of the tracks, those of the clip that is chosen.
+  void ShowNotes(bool show);
+  Roll& roll() { return roll_; }
 
   void mouseDown(const juce::MouseEvent& event) override;
   void mouseDrag(const juce::MouseEvent& event) override;
   void mouseUp(const juce::MouseEvent& event) override;
+  // Opens a clip, or a new one where there is none.
+  void mouseDoubleClick(const juce::MouseEvent& event) override;
   void mouseMove(const juce::MouseEvent& event) override;
   void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
   void mouseMagnify(const juce::MouseEvent& event, float by) override;
 
  private:
   class Canvas;
-  class Line;
 
-  engine::Tick Snap(double tick) const;  // To the nearest beat.
+  engine::Tick Beat(double tick) const;  // The nearest.
+  engine::MeterMap Meters() const { return engine::MeterMap(session_.song().meters); }
   void ZoomAround(int x, double by);
   void Stray() { strayed_ = !InSight(transport_.position()); }
   void Look(double left, int down);  // From here, as far as there is anything to see.
@@ -70,10 +76,10 @@ class Arrangement final : public juce::Component {
 
   Session& session_;
   Transport& transport_;
-  double zoom_ = 16, left_ = 0;  // The tick at the left.
-  int down_ = 0;                 // How many pixels of the tracks are above the top.
-  int shown_ = 0;                // The track that was last brought into sight.
-  bool strayed_ = false;         // The player looks elsewhere than where the song is.
+  Ruler ruler_{kHeads};
+  int down_ = 0;          // How many pixels of the tracks are above the top.
+  int shown_ = 0;         // The track that was last brought into sight.
+  bool strayed_ = false;  // The player looks elsewhere than where the song is.
   std::optional<Chosen> chosen_;
   // Where the mouse went down, and whether that was on the edge of the clip.
   double pressed_ = 0;
@@ -81,7 +87,8 @@ class Arrangement final : public juce::Component {
   std::optional<project::Place> dragged_;  // What the clip that moves or stretches would be.
   std::optional<engine::Loop> loop_;       // What the loop would be.
   std::unique_ptr<Canvas> canvas_;
-  std::unique_ptr<Line> line_;
+  Line line_;
+  Roll roll_;
 };
 
 }  // namespace studio
