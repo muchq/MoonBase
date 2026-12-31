@@ -639,8 +639,8 @@ juce::String Session::TroubleWith(int id) const {
   return {};
 }
 
-bool Session::playing() const {
-  const auto loaded = engine_.tracks().find(track());
+bool Session::playing(int plugin) const {
+  const auto loaded = engine_.tracks().find(plugin);
   return loaded != engine_.tracks().end() && loaded->second.state == State::kPlaying;
 }
 

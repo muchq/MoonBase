@@ -133,6 +133,7 @@ cc_library(
     deps = [
         ":arrangement",
         ":bar",
+        ":effects",
         ":meter",
         ":session",
         ":transport",
@@ -254,6 +255,32 @@ cc_test(
     linkstatic = True,
     deps = [
         ":heads",
+        "//domains/media/libs/audio/testing:repaints",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "effects",
+    srcs = ["effects.cc"],
+    hdrs = ["effects.h"],
+    linkstatic = True,
+    deps = [
+        ":session",
+        "//domains/media/libs/audio/ui",
+        "//domains/media/libs/engine:chain",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "effects_test",
+    size = "small",
+    srcs = ["effects_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":effects",
         "//domains/media/libs/audio/testing:repaints",
         "@googletest//:gtest_main",
     ],

@@ -138,8 +138,9 @@ class Session final : private juce::Timer {
   juce::String Trouble(int track) const;
   // The same of one plug-in, by the ID that project::ForEachPlugin has for it.
   juce::String TroubleWith(int plugin) const;
-  // Whether the instrument has an editor to open.
-  bool playing() const;
+  // Whether it, or a plug-in as above, has an editor to open.
+  bool playing() const { return playing(track()); }
+  bool playing(int plugin) const;
   // Whether it, an effect that it goes through, or all of the sound, is off until TurnOn. An effect
   // that crashed silences what it is on, as it could be there to keep that from being too loud.
   bool off() const;

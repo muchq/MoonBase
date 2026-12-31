@@ -7,6 +7,7 @@
 
 #include "domains/media/apps/studio/arrangement.h"
 #include "domains/media/apps/studio/bar.h"
+#include "domains/media/apps/studio/effects.h"
 #include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/transport.h"
@@ -16,14 +17,14 @@
 
 namespace studio {
 
-// What the window shows: the instrument, how it is doing, how loud it is, the song, and keys to
-// play it.
+// What the window shows: the instrument, how it is doing, how loud it is, the effects, the song,
+// and keys to play it.
 class Desk final : public juce::Component,
                    private juce::MidiKeyboardState::Listener,
                    private juce::Timer {
  public:
   static constexpr int kWidth = 120 * audio::look::kGrid;
-  static constexpr int kTop = 14 * audio::look::kGrid;
+  static constexpr int kTop = 20 * audio::look::kGrid;
   // At first, and the least that everything has room in. More is for the song.
   static constexpr int kSong = 50 * audio::look::kGrid;
 
@@ -61,6 +62,7 @@ class Desk final : public juce::Component,
   juce::String instrument_, status_;  // As shown.
   Meter meter_;
   audio::Key choose_, edit_, turn_on_;
+  Effects track_effects_, mix_effects_;
   Bar bar_;
   Arrangement arrangement_;
   audio::Keys keys_;

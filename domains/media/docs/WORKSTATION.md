@@ -39,6 +39,9 @@ card, every plug-in and the plug-ins' own windows.
 - **It costs no latency.** Sound never crosses between them, only edits, meters and saved settings.
 - **When a plug-in crashes**, the app starts the engine again from the song and the last settings it
   was sent. The plug-in to blame stays off until the player turns it back on.
+- **An effect that is off silences what it is on**, its track or the whole mix, until the player turns
+  it on, bypasses or removes it. It may be a limiter, and what it held back could hurt. One that isn't
+  installed or can't be loaded was never heard, so the sound goes past it, and the window says so.
 - **Knowing which one:** before running a plug-in, the engine writes its number to memory both
   processes share, which outlives it. If it stays in one call for a second while playing, or 30
   while loading, that plug-in has hung.
@@ -73,7 +76,8 @@ files are asked for, and each file taps it. So a track sounds as it does in the 
 one changes it, and the files add up to the mix. One whose instrument plays without notes gets a file.
 One that adds nothing gets none. If an earlier export to the same folder is replaced, it loses the one
 that it had there, and so does one that is muted, even if its instrument can't play now. One that isn't
-muted keeps its old file if its instrument can't play, and the player is told that it is left out.
+muted keeps its old file if its instrument can't play, and the player is told that it is left out. The
+same goes for one with an effect that is off. If that is on the mix, there is nothing to export.
 
 They add up to the sample, but for the end. A song's file and its tracks' are separate exports, and
 each ends once what it writes has fallen silent. So one can go on after the other, close to silence.
@@ -104,6 +108,17 @@ volume, which act on all of it at once.
   rest.
 - **A drag is heard as it moves, and is one step to undo.** Any change takes up to 20 ms, rounded up
   to whole blocks, so that nothing clicks.
+
+## Effects
+
+- **A track's effects come before its volume, pan and mute**, and the mix's after all of the tracks. The
+  metronome goes past them all, so a limiter doesn't duck for it.
+- **What is late holds up the rest.** Every track waits for the latest one, up to a second, so they
+  stay lined up. One that is bypassed is as late as before, so turning it off and on moves nothing. An
+  export leaves out the silence that this puts at its start.
+- **Adding, removing, moving and bypassing one fades** and is a step to undo. One that comes back has the
+  sound that it had.
+- **A sidechain hears nothing** until 3c has sends.
 
 ## The engine
 
@@ -173,7 +188,8 @@ possible measures it.
 | Allocations while playing, from the first note | None | None, in a test | 1a |
 | Opening the app with nothing new to scan | No plug-in opened | None, in a test | 1b |
 | From a crash to sound again, with 8 of our synths | 1 s | 0.2 s, without a sound card to open | 1c |
-| 32 empty tracks, each with its gain and meter | 5% of a block | 1.7 µs, 0.1%. With 10,000 notes on each, 3 µs, 0.2% | 2a, then 3a |
+| 32 empty tracks, each with its gain and meter | 5% of a block | 2.1 µs, 0.2%. With 10,000 notes on each, 3.4 µs, 0.3% | 2a, then 3a and 3b |
+| The same with an effect on each, apart from its own time | 5% of a block | 5 µs, 0.4%. If one is late and the rest wait for it, 14 µs, 1% | 3b |
 | Autosave after an edit | Off the message thread. All of the notes, but only the settings that changed | 9 ms for 10,000 notes beside 80 MB of settings, 0.3 s for 320,000 | 2b |
 | Writing a recorded note into the song | 10 ms of the message thread | 0.4 ms on a track of 10,000 notes, 5 ms on one of 100,000 | 2c |
 | Offline render | No sleeping and no real-time clock | 8 times as fast as it plays, for 8 of our synths with 8 notes a second each | 2d |
@@ -212,6 +228,6 @@ plug-in together. No test looks for locks, so that is for review.
 | An offline render matches live | A file of a song, compared sample by sample with the engine playing it in blocks of several sizes | 2d |
 | The files of the tracks add up to the mix | Each sample of their sum, compared with the song's file, with nothing on the mix itself | 2d, then 3 with groups and returns |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |
-| Starting, stopping, adding a track, loading a plug-in or mixing never clicks | Do each while a held tone plays, and look for a jump | 2c, then 3a |
-| Tracks stay lined up | A plug-in that is late by a known amount, on a track, a send and a return | 3 |
+| Starting, stopping, adding a track, loading a plug-in, mixing or changing its effects never clicks | Do each while a held tone plays, and look for a jump | 2c, then 3a and 3b |
+| Tracks stay lined up | A plug-in that is late by a known amount, on a track or the mix, live and in an export | 3b, then 3c with sends and returns |
 | A bounced track leaves the mix the same | Render before and after | 4 |
