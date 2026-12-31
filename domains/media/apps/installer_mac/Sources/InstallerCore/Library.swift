@@ -6,14 +6,16 @@ import Observation
 public final class Library {
     public private(set) var plugins: [Plugin] = []
     public private(set) var channel = Channel.stable
+    /// What to install of each plug-in, where it comes in them. Never empty.
+    public private(set) var formats = Format.plugIns
     /// Only one thing happens at a time.
     public private(set) var isBusy = false
     /// The plug-in being changed.
     public private(set) var working: String?
     /// How far installing it has got.
     public private(set) var step: Step?
-    /// Whether anything has changed since the app opened, which a DAW that is open won't have noticed.
-    public private(set) var needsRestart = false
+    /// The formats changed since the app opened that something open may have loaded before.
+    private var stale: Set<Format> = []
     /// Goes up with each change that worked.
     public private(set) var completed = 0
     public var problem: String?
@@ -25,6 +27,7 @@ public final class Library {
     private let installer: Installer
     private let defaults: UserDefaults
     private static let channelKey = "channel"
+    private static let formatsKey = "formats"
 
     public convenience init() { self.init(installer: Installer(), defaults: .standard) }
 
@@ -32,12 +35,23 @@ public final class Library {
         self.installer = installer
         self.defaults = defaults
         channel = defaults.string(forKey: Self.channelKey).flatMap(Channel.init(rawValue:)) ?? .stable
+        let remembered = (defaults.stringArray(forKey: Self.formatsKey) ?? []).compactMap(Format.init(rawValue:))
+        if !remembered.isEmpty { formats = Set(remembered) }
     }
 
     public func choose(_ channel: Channel) {
         guard !isBusy else { return }
         self.channel = channel
         defaults.set(channel.rawValue, forKey: Self.channelKey)
+        show()
+    }
+
+    /// Changes nothing that is installed.
+    public func choose(_ format: Format, _ isChosen: Bool) {
+        let formats = isChosen ? formats.union([format]) : formats.subtracting([format])
+        guard !isBusy, !formats.isEmpty else { return }
+        self.formats = formats
+        defaults.set(formats.inOrder.map(\.rawValue), forKey: Self.formatsKey)
         show()
     }
 
@@ -54,18 +68,26 @@ public final class Library {
     /// Installs or updates each. One that fails doesn't stop the rest.
     public func install(_ plugins: [Plugin]) async {
         await change(plugins) { plugin in
-            guard let offered = plugin.offered else { return }
+            guard let offered = plugin.offered else { return [] }
             self.step = .downloading(0)
-            try await self.installer.install(offered) { step in
+            try await self.installer.install(offered, as: plugin.changes) { step in
                 Task { @MainActor in self.reach(step, of: plugin.name) }
             }
+            return plugin.app == nil ? plugin.changes.subtracting([.app]) : plugin.changes
         }
     }
 
+    public var updateAllTitle: String { updates.allSatisfy { $0.action == .add } ? "Add All" : "Update All" }
+
     public func updateAll() async { await install(updates) }
 
-    public func remove(_ plugin: Plugin) async {
-        await change([plugin]) { try self.installer.remove($0.name) }
+    /// One format, or all that are installed.
+    public func remove(_ plugin: Plugin, _ format: Format? = nil) async {
+        await change([plugin]) { plugin in
+            let formats: Set<Format> = format.map { [$0] } ?? plugin.formats
+            try self.installer.remove(plugin.name, formats)
+            return formats.subtracting([.app])
+        }
     }
 
     /// Reports can arrive out of order, or once it is done.
@@ -74,15 +96,15 @@ public final class Library {
         self.step = step
     }
 
-    private func change(_ plugins: [Plugin], _ body: @MainActor (Plugin) async throws -> Void) async {
+    /// `body` returns the formats it changed that may be open.
+    private func change(_ plugins: [Plugin], _ body: @MainActor (Plugin) async throws -> Set<Format>) async {
         await perform {
             var problems: [String] = []
             for plugin in plugins {
                 self.working = plugin.name
                 self.step = nil
                 do {
-                    try await body(plugin)
-                    self.needsRestart = true
+                    self.stale.formUnion(try await body(plugin))
                 } catch {
                     problems.append("\(plugin.name): \(error.localizedDescription)")
                 }
@@ -103,7 +125,17 @@ public final class Library {
         isBusy = false
     }
 
-    private func show() { plugins = installer.plugins(from: releases, on: channel, copies: copies) }
+    /// What to restart, if anything open may still have what was there before.
+    public var notice: String? {
+        switch (stale.isDisjoint(with: Format.plugIns), stale.contains(.app)) {
+        case (true, false): nil
+        case (false, false): "Restart your DAW to load the changes."
+        case (true, true): "Restart any app you updated to load the changes."
+        case (false, true): "Restart your DAW, and any app you updated, to load the changes."
+        }
+    }
+
+    private func show() { plugins = installer.plugins(from: releases, on: channel, as: formats, copies: copies) }
 }
 
 extension Step {
@@ -120,51 +152,51 @@ extension Plugin {
     public enum Action: String, Sendable {
         case install = "Install"
         case update = "Update"
-        case repair = "Repair"
+        case add = "Add"
     }
 
     /// What installing the offered version would do, or nil if nothing.
     public var action: Action? {
         guard canInstall else { return nil }
         guard let installed else { return .install }
-        return installed == offered?.version ? .repair : .update
+        return installed == offered?.version ? .add : .update
     }
 
     /// What changed in the version offered, unless a newer one is installed.
     public var news: [String] {
-        guard let offered, versions.allSatisfy({ $0 <= offered.version }) else { return [] }
+        guard let offered, versions.values.allSatisfy({ $0 <= offered.version }) else { return [] }
         return offered.changes
     }
 
     /// In a word or two, for the list.
     public var summary: String {
+        if isUnwanted { return "No app" }
         let version = offered.map { "\($0.version)\($0.isBeta ? " beta" : "")" }
         guard installed != nil else { return version ?? "Only in beta" }
         if action == .update, let version { return "Update to \(version)" }
-        if vst3 == nil { return "VST3 missing" }
-        return audioUnit == nil ? "Audio Unit missing" : "Installed"
+        if missing.count > 1 { return "\(missing.count) formats missing" }
+        return missing.isEmpty ? "Installed" : "\(missing.titles) missing"
     }
 
     /// What it takes up, and what the action would download.
     public var size: String {
         [
-            installed != nil ? "\(onDisk.formatted(.byteCount(style: .file))) on disk" : nil,
-            action != nil ? offered.map { "\($0.size.formatted(.byteCount(style: .file))) to download" } : nil,
+            installed != nil ? "\(formats.titles), \(onDisk.formatted(.byteCount(style: .file))) on disk" : nil,
+            action != nil ? "\(toDownload.formatted(.byteCount(style: .file))) to download" : nil,
         ].compactMap(\.self).joined(separator: ", ")
     }
 
+    private var toDownload: Int64 { (offered?.downloads(for: changes) ?? []).map(\.size).reduce(0, +) }
+
     public var status: String {
+        if isUnwanted { return "No app: choose VST3 or Audio Unit to get it" }
         let available = offered.map { "\($0.version)\($0.isBeta ? " beta" : "") available" }
         guard let installed else { return available ?? "Only in beta: choose Beta to get it" }
-        let present =
-            if let vst3, let audioUnit, vst3 != audioUnit {
-                "VST3 \(vst3) and Audio Unit \(audioUnit) installed"
-            } else {
-                "\(installed) installed"
-            }
+        let differ = Set(versions.values).count > 1
+        let each = formats.inOrder.map { "\($0.title) \(versions[$0]!)" }.joined(separator: ", ")
+        let present = "\(differ ? each : installed.description) installed"
         if action == .update, let available { return "\(present), \(available)" }
-        if vst3 == nil { return "\(present), VST3 missing" }
-        if audioUnit == nil { return "\(present), Audio Unit missing" }
-        return versions.allSatisfy { $0 == offered?.version } ? "\(present), up to date" : present
+        if !missing.isEmpty { return "\(present), \(missing.titles) missing" }
+        return versions.values.allSatisfy { $0 == offered?.version } ? "\(present), up to date" : present
     }
 }

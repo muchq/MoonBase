@@ -22,7 +22,8 @@ Add `--beta` to the first three for betas. Without it, an installed beta stays u
 Rescan in your DAW after a change.
 
 - **The list is GitHub Releases,** as for [MuchQ Installer](../installer_mac/README.md): each release
-  with a Linux file and its checksum. A new plug-in is listed without a change here.
+  with a Linux file and its checksum. A new plug-in is listed without a change here,
+  but `ABOUT` needs a line to say what it is.
 - **Plug-ins go in `~/.vst3`,** for you alone. A failed or interrupted update leaves the old one.
 - **It touches only what it installed,** which it knows by a version and a digest it leaves in each bundle. Another
   maker's plug-in with the same name is left alone, and so is one of ours that was unpacked by hand, even over one it

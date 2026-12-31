@@ -3,6 +3,8 @@ import Foundation
 /// A plug-in's About, as its docs/poster.jpg and docs/poster.json have it.
 public struct Poster: Decodable, Equatable, Sendable {
     public let line: String
+    /// What the plug-in is and does.
+    public let about: String
     public let ink: Colour
     public let quiet: Colour
     public let accent: Colour
@@ -10,7 +12,7 @@ public struct Poster: Decodable, Equatable, Sendable {
 
     /// For a plug-in newer than this app.
     public static let plain = Poster(
-        line: "", ink: .init(0xF1EEFF), quiet: .init(0xD5D0EE), accent: .init(0x8F7BFF), onAccent: .init(0x120B2C))
+        line: "", about: "", ink: .init(0xF1EEFF), quiet: .init(0xD5D0EE), accent: .init(0x8F7BFF), onAccent: .init(0x120B2C))
 
     public struct Colour: Decodable, Equatable, Sendable {
         public let red, green, blue: Double

@@ -21,6 +21,38 @@ public enum Channel: String, CaseIterable, Sendable {
     case stable, beta
 }
 
+/// A way to play one. Every plug-in comes as the first two, and a synth as all three.
+public enum Format: String, CaseIterable, Sendable {
+    case vst3, audioUnit, app
+
+    static let plugIns: Set<Format> = [.vst3, .audioUnit]
+
+    public var title: String {
+        switch self {
+        case .vst3: "VST3"
+        case .audioUnit: "Audio Unit"
+        case .app: "App"
+        }
+    }
+}
+
+extension Set<Format> {
+    var inOrder: [Format] { Format.allCases.filter(contains) }
+
+    /// As in "VST3, Audio Unit and App".
+    public var titles: String {
+        let titles = inOrder.map(\.title)
+        guard titles.count > 1 else { return titles.first ?? "" }
+        return "\(titles.dropLast().joined(separator: ", ")) and \(titles.last!)"
+    }
+}
+
+struct Download: Equatable, Sendable {
+    let url: URL
+    /// In bytes.
+    let size: Int64
+}
+
 /// One version of one plug-in.
 public struct Release: Equatable, Sendable {
     public let plugin: String
@@ -28,9 +60,18 @@ public struct Release: Equatable, Sendable {
     public let isBeta: Bool
     /// Each in Markdown. Empty if the release doesn't say.
     public let changes: [String]
-    let package: URL
-    /// In bytes.
-    let size: Int64
+    /// Holds both plug-in formats.
+    let package: Download
+    /// Nil unless it is a synth from a version that had one.
+    let app: Download?
+
+    var formats: Set<Format> { app == nil ? Format.plugIns : Set(Format.allCases) }
+
+    /// Those that hold the formats.
+    func downloads(for formats: Set<Format>) -> [Download] {
+        [formats.isDisjoint(with: Format.plugIns) ? nil : package, formats.contains(.app) ? app : nil]
+            .compactMap(\.self)
+    }
 }
 
 struct GitHubRelease: Decodable {
@@ -56,10 +97,12 @@ extension Release {
         else { return nil }
 
         let ending = "-\(version).pkg"
-        let file = release.tagName[..<separator.lowerBound] + ending
-        guard let asset = release.assets.first(where: { $0.name.lowercased() == file }) else { return nil }
+        func asset(_ ending: String) -> GitHubRelease.Asset? {
+            release.assets.first { $0.name.lowercased() == release.tagName[..<separator.lowerBound] + ending }
+        }
+        guard let package = asset(ending) else { return nil }
         // It becomes part of a path.
-        let plugin = String(asset.name.dropLast(ending.count))
+        let plugin = String(package.name.dropLast(ending.count))
         guard plugin.wholeMatch(of: /[A-Za-z0-9]+/) != nil else { return nil }
 
         // scripts/publish-plugin puts what changed above a line.
@@ -70,8 +113,8 @@ extension Release {
             version: version,
             isBeta: release.prerelease,
             changes: line.map { items(in: notes[..<$0.lowerBound]) } ?? [],
-            package: asset.browserDownloadUrl,
-            size: asset.size)
+            package: Download(url: package.browserDownloadUrl, size: package.size),
+            app: asset("-\(version)-app.zip").map { Download(url: $0.browserDownloadUrl, size: $0.size) })
     }
 }
 

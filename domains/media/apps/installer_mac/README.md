@@ -3,8 +3,11 @@
 A Mac app that installs, updates and removes MuchQ plug-ins
 ([#2039](https://github.com/muchq/MoonBase/issues/2039)).
 
-[Download MuchQ Installer 1.0.3](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.0.3)
-(`MuchQ-Installer-1.0.3.zip` under **Assets**), for macOS 26 or later on Apple silicon. Unzip it, move
+![Choosing what to install](docs/formats.png)
+![An installed synth, with its app](docs/app.png)
+
+[Download MuchQ Installer 1.1.0](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.1.0)
+(`MuchQ-Installer-1.1.0.zip` under **Assets**), for macOS 26 or later on Apple silicon. Unzip it, move
 MuchQ Installer to your Applications folder, and open it. To update the app itself, download it again.
 
 [RELEASE.md](../../libs/audio/docs/RELEASE.md) says how it is released.
@@ -13,11 +16,16 @@ MuchQ Installer to your Applications folder, and open it. To update the app itse
   stable or beta channel offers. A new plug-in is listed without a change here, on a plain page until the
   next release of this app has its poster.
   GitHub limits anonymous requests by address, so on a shared one, like CI's, set `GITHUB_TOKEN`.
-- **Each plug-in's page is its About.** `copy-posters` takes the picture, line and colours from its
-  `docs/poster.*`, which `poster_checks.cc` keeps up to date and readable.
-- **It installs from the released `.pkg`,** into the same folder the package uses.
+- **Each plug-in's page is its About.** `copy-posters` takes the picture, words and colours from its
+  `docs/poster.*`, which `poster_checks.cc` keeps up to date and readable. `about` there says what the plug-in is
+  and does, and is written by hand.
+- **One choice covers every plug-in:** VST3, Audio Unit, app, or any of them together. It starts as the first
+  two. Changing it changes nothing that is installed, and an update keeps to the formats that are there or chosen.
+- **It installs from the released files:** the plug-ins from the `.pkg`, into the same folder the package uses, and
+  the app from its `.zip`, into `~/Applications`. An app of ours already in `/Applications` is updated there, if
+  the player can change it.
 - **Nothing is replaced until the new bundles are checked:** signed by our team, notarized, and the plug-in
-  and version they were offered as. The two formats are then swapped in together, or neither is.
+  and version they were offered as. The formats are then swapped in together, or none is.
 - **Someone else's bundle is left alone,** even if it has the name of one of our plug-ins. Its bundle ID
   decides, so our own unreleased builds can be updated.
 - **The list itself isn't signed.** Someone who could change it could hide an update, or offer a first-time

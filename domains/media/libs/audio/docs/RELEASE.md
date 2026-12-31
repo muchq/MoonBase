@@ -31,15 +31,17 @@ A synth's README names its apps, and it needs a `docs/icon.icns`. `<Name>_app_te
 where to copy it from.
 
 It also needs `docs/poster.jpg` and `docs/poster.json`, which are its About without the words, for
-MuchQ Installer to show. `<Name>_poster_test` draws them, and says where to copy them from.
+MuchQ Installer to show. `<Name>_poster_test` draws them, and says where to copy them from. Write
+`about` in the `.json` yourself, to say what the plug-in is and does, and put the same in `ABOUT` in
+`muchq-plugins`.
 Later versions need new ones only if the poster changes. Players see them from the next release of
 MuchQ Installer, so raise its version too if that matters now.
 
 The package installs the VST3 and the Audio Unit in the player's own
 `~/Library/Audio/Plug-Ins`, which needs no password. The Linux file holds the VST3, for
 `muchq-plugins` to unpack into `~/.vst3`. The Mac app is a notarized `.zip`, and the Linux one is a
-single file to run. Nothing for Linux is signed. MuchQ Installer and `muchq-plugins` offer only the
-plug-ins.
+single file to run. Nothing for Linux is signed. MuchQ Installer offers the plug-ins and the apps, and
+`muchq-plugins` only the plug-ins.
 
 ## MuchQ Installer
 

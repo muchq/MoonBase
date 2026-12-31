@@ -257,7 +257,7 @@ class PluginsTest(unittest.TestCase):
         self.github.release("Moono", "1.0.0")
         self.github.release("Moono", "1.1.0", beta=True)
         self.succeeds("install", "moono", "--beta")
-        self.assertEqual(self.succeeds("list").split(), ["Moono", "1.1.0"])
+        self.assertEqual(self.succeeds("list").split()[:2], ["Moono", "1.1.0"])
         for args in (["update"], ["install", "moono"]):
             self.succeeds(*args)
             self.holds("Moono", "MuchQ Moono 1.1.0")
@@ -456,7 +456,8 @@ class PluginsTest(unittest.TestCase):
         self.github.release("Panini", "1.0.0", beta=True)
         self.succeeds("install", "moono", "quokka")
         self.github.release("Moono", "1.0.1")
-        self.assertEqual([line.split(None, 1) for line in self.succeeds().splitlines()], [
+        lines = [line for line in self.succeeds().splitlines() if not line.startswith(" ")]
+        self.assertEqual([line.split(None, 1) for line in lines], [
             ["Moono", "1.0.0, and 1.0.1 is out"],
             ["Panini", "not installed (1.0.0, a beta)"],
             ["Quokka", "1.0.0"],
@@ -465,6 +466,23 @@ class PluginsTest(unittest.TestCase):
         self.assertEqual(self.succeeds(), self.succeeds("list"))
         for args in (["list", "--beta"], ["--beta"]):
             self.assertIn("Panini    not installed (1.0.0)", self.succeeds(*args))
+
+    def test_says_what_each_is_as_the_mac_installer_does(self):
+        apps = SCRIPT.parent.parent
+        about = {path.parts[-3]: json.loads(path.read_text())["about"] for path in apps.glob("*/docs/poster.json")}
+        self.assertGreater(len(about), 10)
+        for name in about:
+            self.github.release(name.capitalize(), "1.0.0")
+        self.github.release("Newer", "1.0.0")  # Than the script, so there is nothing to say of it.
+        listed = {}
+        for line in self.succeeds("list").splitlines():
+            self.assertLessEqual(len(line), 80)
+            if line.startswith(" "):
+                listed[name] = f"{listed[name]} {line.strip()}".strip()
+            else:
+                name = line.split()[0].lower()
+                listed[name] = ""
+        self.assertEqual(listed, {**about, "newer": ""}, "ABOUT in muchq-plugins should say what docs/poster.json does")
 
     def test_refuses_other_systems(self):
         self.github.release("Moono", "1.0.0")

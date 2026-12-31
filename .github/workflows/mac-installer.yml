@@ -46,11 +46,21 @@ jobs:
               ! grep -q Moono <<<"$text" || break
             done
             screencapture -x "screenshots/$channel.png"
+            for end in 0 1; do
+              window=$(out/window --scroll $end)
+              sleep 2
+              screencapture -x -t bmp -R "$window,220,36" "out/buttons$end.bmp"
+              screencapture -x -t bmp -R "$window,220,300" "out/list$end.bmp"
+            done
+            screencapture -x "screenshots/$channel scrolled.png"
             pkill -x MuchQInstaller
             echo "$text"
             grep -q Moono <<<"$text"
             # A poster and the list, with nothing round them.
             grep -qE '^AXWindow\|.*\|1100x560$' <<<"$text"
+            # Its rows scroll, but not under the window's buttons.
+            [ "$(cmp -s out/list0.bmp out/list1.bmp; echo $?)" = 1 ]
+            cmp out/buttons0.bmp out/buttons1.bmp
             grep -qE "^AXRadioButton\|.*$channel.*\|1$" <<<"$text"
           done
       # The real Moono, through the real buttons. Twice, since a dialog that
@@ -81,6 +91,7 @@ jobs:
             # Its line shows only when the app has read its poster.
             folder=$(tr '[:upper:]' '[:lower:]' <<<"$plugin")
             out/window | grep -F "|$(plutil -extract line raw "domains/media/apps/$folder/docs/poster.json")"
+            out/window | grep -F "|$(plutil -extract about raw "domains/media/apps/$folder/docs/poster.json")"
           done
           # The list of what is new has something in it.
           out/window | sed -n '/^AXHeading.* new in /,$p' | grep '^AXStaticText'
@@ -95,6 +106,25 @@ jobs:
             press "Remove"
           done
           for _ in {1..10}; do [ -d "$moono" ] || break; sleep 1; done
+          [ ! -d "$moono" ]
+
+          # The same with its app, which opens from its page.
+          app=~/Applications/Moono.app
+          press "Install as"
+          sleep 1
+          screencapture -x screenshots/Formats.png
+          press "App"
+          press "Install as"
+          press "Install Moono"
+          press "Open Moono"
+          screencapture -x screenshots/App.png
+          for _ in {1..30}; do ! pgrep -f "$app/Contents/MacOS/Moono" || break; sleep 1; done
+          pkill -f "$app/Contents/MacOS/Moono"
+          [ -d "$moono" ]
+          press "Remove Moono"
+          press "Remove"
+          for _ in {1..10}; do [ -d "$app" ] || break; sleep 1; done
+          [ ! -d "$app" ]
           [ ! -d "$moono" ]
           pkill -x MuchQInstaller
       - uses: actions/upload-artifact@v7

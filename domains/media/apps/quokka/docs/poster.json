@@ -1,5 +1,6 @@
 {
   "line": "It only wants to be louder.",
+  "about": "A true-peak lookahead limiter for the end of a mix. Pull the threshold down for loudness, set the ceiling, and leave the release on auto or set your own.",
   "ink": "#2B1D12",
   "quiet": "#453325",
   "accent": "#00707F",

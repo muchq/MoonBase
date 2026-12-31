@@ -1,5 +1,14 @@
 # MuchQ Installer
 
+## 1.1.0
+
+- Each page says what the plug-in is and does.
+- Choose what to install: the VST3, the Audio Unit, the app, or any of them together. The app plays a
+  synth without a DAW.
+- An installed app has an **Open** button. It goes in the Applications folder in your home folder,
+  unless you already have it in the main one.
+- The list no longer slides under the window's buttons.
+
 ## 1.0.3
 
 - Magpie, the new sampler, and Belfry, the new reverb, have their own pages.
