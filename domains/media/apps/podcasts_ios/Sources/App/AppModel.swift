@@ -137,8 +137,8 @@ final class AppModel {
         }
         selectedTab = library.lastTab()
         photoFraming = (try? library.photoFraming()) ?? PhotoFraming()
-        queuedSound = QueuedSound(library: library, output: AVSoundOutput())
-        sound = SoundMachine(mix: SoundMix(), output: AVSoundOutput())
+        queuedSound = QueuedSound(library: library, output: LazySoundOutput { AVSoundOutput() })
+        sound = SoundMachine(mix: SoundMix(), output: LazySoundOutput { AVSoundOutput() })
         // Episodes can be downloaded again; they don't belong in a backup.
         var values = URLResourceValues()
         values.isExcludedFromBackup = true

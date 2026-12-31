@@ -146,6 +146,11 @@ check "a reload doesn't redraw the library's menu" not reads_reload LibraryView 
 check "a reload doesn't redraw the tab bar" not reads_reload AppTabs "$APP/Views/AppTabs.swift"
 check "settings don't follow the library's revision" not grep -q '_ = revision' "$APP/AppModel.swift"
 
+# LazySoundOutputTests covers the wrapper; this, that the app uses it. Audio
+# made at launch kills the app if iOS's audio service doesn't answer.
+bare=$(grep -rnE 'AVSoundOutput\(\)' "$APP" | grep -cvE 'LazySoundOutput \{ AVSoundOutput\(\) \}')
+check "no audio is made at launch" test "$bare" -eq 0
+
 if [ "$FAILURES" -ne 0 ]; then
   echo "$FAILURES failure(s)"
   exit 1

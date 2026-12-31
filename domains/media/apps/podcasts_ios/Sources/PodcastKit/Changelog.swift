@@ -7,6 +7,9 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: "1.0.17", notes: [
+            "TippyCasts opens even when iOS's audio is slow to wake.",
+        ]),
         Release(version: "1.0.16", notes: [
             "Adding podcasts to a folder has a splash of color.",
             "Buttons at the top of a screen have room for the underline Button Shapes gives them.",
