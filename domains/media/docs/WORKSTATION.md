@@ -150,8 +150,8 @@ mix as it is before its own effects and volume, which act on all of it at once.
 - **A curve wins** over the fader or the knob that it moves, but mute still silences. While the song
   stands still, volume and pan stay where they were, and a plug-in's knob can be turned by hand.
 - **It lands on its sample.** What moves is worked out at each point and every 64 samples between
-  them, counted along the song and not by blocks, so an export has the samples that were heard. A step in volume or pan takes as long
-  as any other change to the mix, so it doesn't click.
+  them, counted along the song and not by blocks, so an export has the samples that were heard. A step
+  in volume or pan takes as long as any other change to the mix, so it doesn't click.
 - **It is in time with the sound.** An effect behind a late one is turned as the sound of that place
   comes to it, and a volume the same.
 - **Only a plug-in whose own parameters move** is asked for its sound in shorter parts.
