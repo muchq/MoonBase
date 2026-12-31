@@ -20,31 +20,29 @@ cat "$REPORT"
   stop "verify should refuse only the package, and not what is in it"
 
 # As Apple's installer reads them, and as our own builds say they are.
-expected() { # HEADING KIND: those in the package
-  local name found=$1:
+expected() { # KIND TITLE: those in the package
+  local name
   for name in $held; do
-    ! grep -q "^$2_plugin($" "$APPS/$name/BUILD.bazel" || found+=" $name"
+    ! grep -q "^$1_plugin($" "$APPS/$name/BUILD.bazel" || echo "$name $2"
   done
-  echo "$found"
 }
 held=$(xar -tf "$1" | sed -n 's/^\([A-Za-z0-9]*\)\.vst3\.pkg$/\1/p' | tr '[:upper:]' '[:lower:]' | sort)
 installer -showChoicesXML -pkg "$1" -target CurrentUserHomeDirectory > "$REPORT"
 offered=$(python3 -I - "$REPORT" <<'PYTHON'
-import plistlib, sys
+import plistlib, re, sys
 
-def headings(choices):
+def plugins(choices):
     for choice in choices:
-        inside = choice.get("childItems", [])
-        if choice["choiceIdentifier"] in ("Instruments", "Effects"):
-            print(f"{choice['choiceIdentifier']}:", *(item["choiceIdentifier"].lower() for item in inside))
-        else:
-            headings(inside)
+        kind = re.search(r" \((instrument|effect)\)$", choice.get("choiceTitle", ""))
+        if kind:
+            print(choice["choiceIdentifier"].lower(), kind[1])
+        plugins(choice.get("childItems", []))
 
-headings(plistlib.load(open(sys.argv[1], "rb")))
+plugins(plistlib.load(open(sys.argv[1], "rb")))
 PYTHON
 )
 echo "$offered"
-[ "$offered" = "$(expected Instruments synth; expected Effects effect)" ] || { cat "$REPORT"; stop "it should offer instruments, then effects"; }
+[ "$offered" = "$(expected synth instrument; expected effect effect)" ] || { cat "$REPORT"; stop "it should offer instruments, then effects"; }
 
 "$PACKAGE" try "$1"
 

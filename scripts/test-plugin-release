@@ -729,20 +729,8 @@ mkdir "$WORK/offline-opened" && tar -xf "$OFFLINE" -C "$WORK/offline-opened"
 DISTRIBUTION=$WORK/offline-opened/Distribution
 check "well formed" python3 -c 'import sys; from xml.etree import ElementTree; ElementTree.parse(sys.argv[1])' "$DISTRIBUTION"
 check "with a checkbox for each, and its version" [ "$(grep -o '<choice id="[^"]*" title="[^"]*"' "$DISTRIBUTION")" = \
-  '<choice id="Instruments" title="Instruments"
-<choice id="Effects" title="Effects"
-<choice id="Moono" title="Moono 1.2.0"
-<choice id="Quokka" title="Quokka 1.0.1"' ]
-check "instruments apart from effects" grep -qF '<choices-outline><line choice="Instruments"><line choice="Moono"/></line><line choice="Effects"><line choice="Quokka"/></line></choices-outline>' "$DISTRIBUTION"
-alone() { # HEADING PLUGIN: a package of that one has no other heading
-  local dir=$WORK/only-$2
-  mkdir -p "$dir/from" "$dir/opened" && cp "$PACKAGES/$2-"*.pkg "$dir/from/"
-  package build-offline 2027.01.15 "$dir/from" "$dir" && tar -xf "$dir/MuchQ-Plug-Ins-2027.01.15.pkg" -C "$dir/opened" &&
-    [ "$(grep -oE '<choices-outline>.*|id="(Instruments|Effects)"' "$dir/opened/Distribution")" = \
-      "<choices-outline><line choice=\"$1\"><line choice=\"$2\"/></line></choices-outline>"$'\n'"id=\"$1\"" ]
-}
-check "with no instruments, no heading for them" alone Effects Quokka
-check "nor for effects" alone Instruments Moono
+  '<choice id="Moono" title="Moono 1.2.0 (instrument)"
+<choice id="Quokka" title="Quokka 1.0.1 (effect)"' ]
 check "that says what it is" grep -qF "description=\"$(jq -r .about "$REPO/domains/media/apps/moono/docs/poster.json") " "$DISTRIBUTION"
 check "and that a newer one is kept" [ "$(grep -o 'A newer version you already have is kept."' "$DISTRIBUTION" | wc -l)" -eq 2 ]
 check "needs the newest macOS that any of them does" grep -qF '<os-version min="26.0"/>' "$DISTRIBUTION"
@@ -756,6 +744,22 @@ check "always" fails called "BundleIsVersionChecked -bool NO"
 check "and doesn't follow a copy elsewhere" called "-replace 0.BundleIsRelocatable -bool NO"
 check "nor is a bundle signed again" diff -r "$WORK/released/Moono.pkg/Payload/VST3" \
   "$WORK/offline-opened/Moono.vst3.pkg/Payload/VST3"
+BELFRY_BUNDLES=$WORK/Belfry_macos
+mkdir "$BELFRY_BUNDLES" "$WORK/ordered"
+for format in vst3 component; do
+  cp -R "$QUOKKA_BUNDLES/Quokka.$format" "$BELFRY_BUNDLES/Belfry.$format"
+  chmod -R u+w "$BELFRY_BUNDLES"
+  mv "$BELFRY_BUNDLES/Belfry.$format/Contents/MacOS/"{Quokka,Belfry}
+  sed -i.bak 's/quokka/belfry/; s/Quok</Belf</' "$BELFRY_BUNDLES/Belfry.$format/Contents/Info.plist"
+  rm "$BELFRY_BUNDLES/Belfry.$format/Contents/Info.plist.bak"
+done
+ordered() {
+  package release "$BELFRY_BUNDLES" "$WORK/ordered" && cp "$PACKAGES"/*.pkg "$WORK/ordered/" &&
+    package build-offline 2027.01.15 "$WORK/ordered" "$WORK/ordered-out" &&
+    tar -xOf "$WORK/ordered-out/MuchQ-Plug-Ins-2027.01.15.pkg" Distribution |
+    grep -qF '<choices-outline><line choice="Moono"/><line choice="Belfry"/><line choice="Quokka"/></choices-outline>'
+}
+check "instruments first" ordered
 : > "$CALLS"
 check "releases one" package release-offline 2027.01.15 "$PACKAGES" "$WORK/offline-signed"
 OFFLINE=$WORK/offline-signed/MuchQ-Plug-Ins-2027.01.15.pkg
