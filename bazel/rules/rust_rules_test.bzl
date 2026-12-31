@@ -59,6 +59,7 @@ def _quiet_unused_link_args_impl(ctx):
         return analysistest.end(env)
 
     link_args = _link_args(argv)
+    asserts.true(env, link_args != [], "no linker argument parsed for {}, so nothing here was checked".format(triple))
 
     silencers = [flag for flag in argv for prefix in _LINT_SILENCERS if flag.startswith(prefix)]
     asserts.equals(
