@@ -12,6 +12,7 @@ import com.muchq.games.wordchains.InputResult
 import com.muchq.games.wordchains.PuzzleGenerator
 import com.muchq.games.wordchains.PuzzleResult
 import com.muchq.games.wordchains.SoloStats
+import java.io.IOException
 import java.time.LocalDate
 import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
@@ -102,6 +103,7 @@ class WordChains(
 
     /** Leaves a game unfinished: a sprint left part way is not recorded. */
     fun menu() {
+        refreshDay()
         screen = Screen.Menu
     }
 
@@ -149,6 +151,12 @@ class WordChains(
         if (game.stats == stats) return
         val changed = game.stats
         stats = changed
-        scope.launch { store.updateData { changed } }
+        scope.launch {
+            try {
+                store.updateData { changed }
+            } catch (_: IOException) {
+                // A full phone, say. The next save has these stats too.
+            }
+        }
     }
 }

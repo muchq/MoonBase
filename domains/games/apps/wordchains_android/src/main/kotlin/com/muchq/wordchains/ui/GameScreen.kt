@@ -6,7 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +45,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -52,10 +56,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muchq.games.wordchains.GameState
@@ -96,7 +102,7 @@ fun GameScreen(app: WordChains) {
 /** Whether this has been on screen for [duration]. */
 @Composable
 private fun elapsed(duration: Duration): Boolean {
-    var elapsed by remember { mutableStateOf(false) }
+    var elapsed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(duration)
         elapsed = true
@@ -106,21 +112,30 @@ private fun elapsed(duration: Duration): Boolean {
 
 @Composable
 private fun Board(app: WordChains, game: GameState) {
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding()) {
+        // With large text or in landscape, the keyboard leaves no room for a fixed header.
+        val isShort = maxHeight < 300.dp * LocalDensity.current.fontScale
+        Column { BoardRows(app, game, isShort) }
+    }
+}
+
+@Composable
+private fun ColumnScope.BoardRows(app: WordChains, game: GameState, isShort: Boolean) {
+    if (!isShort) {
         Header(app, game)
         HorizontalDivider()
-        Box(
-            Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.background),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Chain(game)
-            if (game.sprint != null && game.isSolved) SolvedBadge(game, Modifier.align(Alignment.Center))
-        }
-        HorizontalDivider()
-        game.sprint?.let { SprintBar(it) }
-        // It stays through a sprint's solves, so the keyboard does too.
-        if (game.sprint != null || !game.isSolved) WordEditor(app, game)
     }
+    Box(
+        Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Chain(game) { if (isShort) Header(app, game) }
+        if (game.sprint != null && game.isSolved) SolvedBadge(game, Modifier.align(Alignment.Center))
+    }
+    HorizontalDivider()
+    game.sprint?.let { SprintBar(it) }
+    // It stays through a sprint's solves, so the keyboard does too.
+    if (game.sprint != null || !game.isSolved) WordEditor(app, game)
 }
 
 @Composable
@@ -151,13 +166,14 @@ private fun Header(app: WordChains, game: GameState) {
 }
 
 @Composable
-private fun Chain(game: GameState) {
+private fun Chain(game: GameState, above: @Composable () -> Unit) {
     val scroll = rememberScrollState()
     LaunchedEffect(game.chain, scroll.maxValue) { scroll.animateScrollTo(scroll.maxValue) }
     Column(
         Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        above()
         game.chain.forEachIndexed { index, word ->
             if (index > 0) Link()
             val border = when {
@@ -279,7 +295,11 @@ private fun WordEditor(app: WordChains, game: GameState) {
         // Always there, so the field doesn't move when a message comes or goes.
         Text(
             game.feedback,
-            Modifier.padding(horizontal = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            Modifier.padding(horizontal = 12.dp).semantics {
+                liveRegion = LiveRegionMode.Polite
+                // Read out in place of a message: the word just accepted, or gone back to.
+                if (game.feedback.isEmpty() && game.chain.size > 1) contentDescription = game.chain.last()
+            },
             color = if (game.lastResult == InputResult.SKIPPED) palette.warning else MaterialTheme.colorScheme.error,
             fontWeight = FontWeight.Medium,
         )
@@ -300,9 +320,15 @@ private fun WordEditor(app: WordChains, game: GameState) {
 private fun WordField(app: WordChains, submit: () -> Unit, modifier: Modifier) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    var field by remember { mutableStateOf(TextFieldValue(app.word, TextRange(app.word.length))) }
+    // A hint fills the field and a submit empties it; the cursor goes to the end.
+    if (field.text != app.word) field = TextFieldValue(app.word, TextRange(app.word.length))
     OutlinedTextField(
-        app.word,
-        app::type,
+        field,
+        {
+            field = it
+            app.type(it.text)
+        },
         modifier.focusRequester(focus).testTag("word"),
         placeholder = { Text("Enter a word", maxLines = 1) },
         singleLine = true,

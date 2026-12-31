@@ -38,11 +38,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muchq.games.wordchains.Difficulty
@@ -77,7 +79,10 @@ fun WordChainsTheme(content: @Composable () -> Unit) {
     } else {
         Palette(start = Color(0xFF146747), warning = Color(0xFF89500C), hint = Color(0xFF215FAC))
     }
-    CompositionLocalProvider(LocalPalette provides palette) { MaterialTheme(colors, content = content) }
+    // The app is in English, and its words read left to right, whatever the phone's language.
+    CompositionLocalProvider(LocalPalette provides palette, LocalLayoutDirection provides LayoutDirection.Ltr) {
+        MaterialTheme(colors, content = content)
+    }
 }
 
 val Difficulty.color: Color

@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import com.muchq.games.wordchains.PuzzleGenerator
 import com.muchq.games.wordchains.SoloStats
 import com.muchq.games.wordchains.WordGraph
+import java.io.IOException
 import java.time.LocalDate
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -14,9 +15,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** Stats kept in memory, as if on the phone. */
 class FakeStore(saved: SoloStats = SoloStats()) : DataStore<SoloStats> {
     override val data = MutableStateFlow(saved)
+    var isFull = false
 
-    override suspend fun updateData(transform: suspend (t: SoloStats) -> SoloStats): SoloStats =
-        transform(data.value).also { data.value = it }
+    override suspend fun updateData(transform: suspend (t: SoloStats) -> SoloStats): SoloStats {
+        if (isFull) throw IOException("no space left")
+        return transform(data.value).also { data.value = it }
+    }
 }
 
 /** Picks the first of two words, then the second, so a random puzzle always starts at the first. */

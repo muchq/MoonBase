@@ -118,6 +118,15 @@ class WordChainsAppTest {
     }
 
     @Test
+    fun `turning the phone on a result stays on it`() {
+        play("Quick Play")
+        solve()
+        screen.waitUntil(5_000) { screen.onAllNodes(hasText("Optimal!")).fetchSemanticsNodes().isNotEmpty() }
+        screen.activityRule.scenario.recreate()
+        screen.onNodeWithText("Optimal!").assertExists()
+    }
+
+    @Test
     fun `back leaves a game, then the app`() {
         play("Quick Play")
         pressBack()

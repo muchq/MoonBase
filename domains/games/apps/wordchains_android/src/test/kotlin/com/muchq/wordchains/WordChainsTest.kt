@@ -147,6 +147,27 @@ class WordChainsTest {
     }
 
     @Test
+    fun `going back to the menu after midnight brings a new daily`() {
+        play(Mode.DAILY)
+        phone.solve()
+        phone.today = phone.today.plusDays(1)
+        app.menu()
+        assertThat(app.solvedToday).isNull()
+    }
+
+    @Test
+    fun `a solve that can't be saved still counts, and the next save has it`() {
+        phone.store.isFull = true
+        play(Mode.QUICK_PLAY)
+        phone.solve()
+        assertThat(app.stats.puzzlesSolved).isEqualTo(1)
+        phone.store.isFull = false
+        app.play()
+        phone.solve()
+        assertThat(phone.store.data.value.puzzlesSolved).isEqualTo(2)
+    }
+
+    @Test
     fun `playing just after midnight plays the new day, though the menu hasn't noticed`() {
         play(Mode.DAILY)
         phone.solve()

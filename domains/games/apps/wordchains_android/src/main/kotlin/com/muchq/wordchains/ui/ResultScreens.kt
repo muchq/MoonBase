@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -101,7 +102,11 @@ fun SprintScreen(app: WordChains, difficulty: Difficulty, sprint: Sprint) = Card
 }
 
 @Composable
-private fun Title(icon: Int, title: String, detail: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Title(icon: Int, title: String, detail: String) = Column(
+    // Replacing the board, it is announced like a new screen.
+    Modifier.semantics { paneTitle = title },
+    horizontalAlignment = Alignment.CenterHorizontally,
+) {
     Icon(painterResource(icon), contentDescription = null, Modifier.size(64.dp), tint = palette.warning)
     Text(
         title,

@@ -3,7 +3,21 @@ package com.muchq.wordchains
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher.Companion.expectValue
+import androidx.compose.ui.test.SemanticsMatcher.Companion.keyIsDefined
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,7 +29,9 @@ import com.muchq.games.wordchains.DailyChallenge
 import com.muchq.games.wordchains.Difficulty
 import com.muchq.games.wordchains.PuzzleResult
 import com.muchq.games.wordchains.SoloStats
+import com.muchq.wordchains.ui.HelpScreen
 import com.muchq.wordchains.ui.WordChainsApp
+import com.muchq.wordchains.ui.WordChainsTheme
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -27,18 +43,23 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
-/** The game screen on a [Phone], whose every medium puzzle is the same one. */
+/** The game screen, its text at its real size, on a [Phone], whose every medium puzzle is the same one. */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = android.app.Application::class, qualifiers = "w360dp-h720dp-xxhdpi")
 class GameScreenTest {
     @get:Rule
     val screen = createAndroidComposeRule<ComponentActivity>()
     private lateinit var phone: Phone
 
-    private fun open(saved: SoloStats = SoloStats()) {
+    private fun open(saved: SoloStats = SoloStats(), fontScale: Float = 1f) {
         phone = Phone(CoroutineScope(Dispatchers.Unconfined), FakeStore(saved))
-        screen.setContent { WordChainsApp(phone.app) }
+        screen.setContent {
+            val density = Density(LocalDensity.current.density, fontScale)
+            CompositionLocalProvider(LocalDensity provides density) { WordChainsApp(phone.app) }
+        }
     }
 
     private fun tap(label: String) = screen.onNodeWithContentDescription(label).performClick()
@@ -195,5 +216,57 @@ class GameScreenTest {
         phone.today = phone.today.plusDays(1)
         screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         screen.onNodeWithText("View Result").assertDoesNotExist()
+    }
+
+    @Test
+    fun `typing carries on after a hint's last letter`() {
+        open()
+        play(Mode.QUICK_PLAY)
+        tap("Hint")
+        screen.onNodeWithTag("word").assert(expectValue(SemanticsProperties.TextSelectionRange, TextRange(4)))
+    }
+
+    @Test
+    fun `a screen reader hears each accepted word and how a game ends`() {
+        open()
+        play(Mode.QUICK_PLAY)
+        screen.runOnUiThread { phone.enter("cord") }
+        screen.onNode(hasContentDescription("cord") and keyIsDefined(SemanticsProperties.LiveRegion)).assertExists()
+        screen.runOnUiThread { phone.enter("card", "ward", "warm") }
+        screen.waitForIdle()
+        screen.mainClock.advanceTimeBy(600)
+        screen.onNode(expectValue(SemanticsProperties.PaneTitle, "Optimal!")).assertExists()
+    }
+
+    /** As with the keyboard up at the largest text size. */
+    @Test
+    @Config(qualifiers = "w320dp-h300dp-xhdpi")
+    fun `a short screen still shows the chain and the whole field`() {
+        open(fontScale = 2f)
+        play(Mode.QUICK_PLAY)
+        screen.waitForIdle()
+        screen.mainClock.advanceTimeBy(1_000)
+        screen.onNodeWithTag("word").assertIsDisplayed().assertHeightIsAtLeast(56.dp)
+        screen.onNodeWithContentDescription("Target: warm").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w360dp-h720dp-xxhdpi")
+    fun `words read left to right in every locale`() {
+        open()
+        play(Mode.QUICK_PLAY)
+        val undo = screen.onNodeWithContentDescription("Undo").fetchSemanticsNode().boundsInRoot
+        val submit = screen.onNodeWithContentDescription("Submit").fetchSemanticsNode().boundsInRoot
+        assertThat(undo.left).isLessThan(submit.left)
+    }
+
+    @Test
+    fun `a phone with no browser can still tap the privacy policy`() {
+        val noBrowser = object : UriHandler {
+            override fun openUri(uri: String) = throw IllegalArgumentException("Can't open $uri.")
+        }
+        screen.setContent { CompositionLocalProvider(LocalUriHandler provides noBrowser) { WordChainsTheme { HelpScreen {} } } }
+        tapText("Privacy policy")
+        screen.onNodeWithText("Privacy policy").assertExists()
     }
 }

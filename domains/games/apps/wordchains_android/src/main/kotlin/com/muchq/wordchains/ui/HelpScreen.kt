@@ -54,7 +54,14 @@ fun HelpScreen(onBack: () -> Unit) = CardScreen {
                 "zero, and a sprint has ${Sprint.SKIP_LIMIT}.",
         )
     }
-    TextButton({ links.openUri("https://wordchains.uk/privacy") }) { Text("Privacy policy") }
+    val openPolicy = {
+        try {
+            links.openUri("https://wordchains.uk/privacy")
+        } catch (_: IllegalArgumentException) {
+            // Nothing on the phone opens web pages.
+        }
+    }
+    TextButton(openPolicy) { Text("Privacy policy") }
     Text(
         "Version ${BuildConfig.VERSION_NAME}",
         color = MaterialTheme.colorScheme.onSurfaceVariant,

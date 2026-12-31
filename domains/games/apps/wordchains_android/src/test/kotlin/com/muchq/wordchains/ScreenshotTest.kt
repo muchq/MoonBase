@@ -89,6 +89,7 @@ class ScreenshotTest(private val look: String, private val qualifiers: String, p
             arrayOf<Any>("phone", "w360dp-h720dp-xxhdpi", 1f),
             arrayOf<Any>("dark", "w360dp-h720dp-night-xxhdpi", 1f),
             arrayOf<Any>("small-large-text", "w320dp-h568dp-xhdpi", 2f),
+            arrayOf<Any>("large-text-and-keyboard", "w320dp-h300dp-xhdpi", 2f),
             arrayOf<Any>("tablet", "w1280dp-h800dp-land-mdpi", 1f),
         )
     }
