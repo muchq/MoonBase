@@ -59,14 +59,14 @@ class Rack {
   // its time was into the last one, so every note is equally late and rhythm survives long blocks.
   void Send(int number, const juce::MidiMessage& message);
 
-  // For the audio thread. Fills all of `out`. `now` is on the clock of the messages' times. What
-  // was sent while the song was heard goes on the board too, with its place.
-  // Each of `taps` gets what its track adds to the mix, and silence if there is none with its
-  // number, for as many channels as `out` has.
+  // Gets what a track adds to the mix, or silence if there is none with that number, on as many
+  // channels as the mix has.
   struct Tap {
     int number;
     float* const* out;
   };
+  // For the audio thread. Fills all of `out`, and `taps`. `now` is on the clock of the messages'
+  // times. What was sent while the song was heard goes on the board too, with its place.
   void Play(float* const* out, int channels, int samples, double now,
             std::span<const Tap> taps = {});
 

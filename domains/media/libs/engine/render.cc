@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <memory>
 #include <utility>
 
@@ -110,22 +109,22 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
     };
     rack.Play(mix.getArrayOfWritePointers(), kChannels, samples, static_cast<double>(at) / job.rate,
               taps);
-    float loudest = 0.0f;
+    float block_peak = 0.0f;
     for (const auto& output : outputs) {
       auto& audio = output->audio;
       if (output->track == 0)
         for (int c = 0; c < kChannels; ++c) audio.copyFrom(c, 0, mix, c, 0, samples);
-      loudest = std::max(loudest, audio.getMagnitude(0, samples));
+      block_peak = std::max(block_peak, audio.getMagnitude(0, samples));
       if (at >= length) audio.applyGainRamp(0, samples, gain(at), gain(at + samples));
       if (!output->wav.Write(audio, samples)) return failed(*output);
     }
-    peak = std::max(peak, loudest);
+    peak = std::max(peak, block_peak);
     at += samples;
-    quiet = at > length && loudest < kQuiet ? quiet + samples : 0;
+    quiet = at > length && block_peak < kQuiet ? quiet + samples : 0;
   }
   for (const auto& output : outputs)
     if (!output->wav.Finish()) return failed(*output);
-  board.peak = peak;
+  board.peak = peak;  // The rack's is of the mix, which may be in none of them.
   return juce::Result::ok();
 }
 

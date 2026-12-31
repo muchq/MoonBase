@@ -216,18 +216,46 @@ TEST_F(RenderTest, OneThatNeverFallsSilentFadesOut) {
 
 TEST_F(RenderTest, TheFilesOfItsTracksAddUpToTheSong) {
   const Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{kBeat, kBeat, 67, 100}}}),
-                .outputs = {{song}, {one, 1}, {two, 2}},
+                .outputs = {{song}},
                 .to = 2 * kBeat,
                 .rings = true};
   Tone a(0.9999), b(0.99);
   ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  const auto of_all = Read(song);
+  // As the app asks for them, apart.
+  auto tracks = job;
+  tracks.outputs = {{one, 1}, {two, 2}};
+  Tone c(0.9999), d(0.99);
+  ASSERT_TRUE(Render(tracks, {&c, &d}, board).wasOk());
   auto sum = Read(one);
   const auto theirs = Read(two);
   EXPECT_GT(sum.getMagnitude(0, kBeatSamples), 0.2f);
   EXPECT_EQ(theirs.getMagnitude(0, kBeatSamples), 0.0f);
   ASSERT_EQ(sum.getNumSamples(), theirs.getNumSamples());
-  for (int c = 0; c < 2; ++c) sum.addFrom(c, 0, theirs, c, 0, sum.getNumSamples());
-  ExpectSame(sum, Read(song));
+  for (int side = 0; side < 2; ++side) sum.addFrom(side, 0, theirs, side, 0, sum.getNumSamples());
+  ExpectSame(sum, of_all);
+}
+
+TEST_F(RenderTest, ATrackFadesOutAsTheSongDoes) {
+  const Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}}),
+                .outputs = {{song}, {one, 1}},
+                .to = kBeat,
+                .rings = true};
+  Tone tone(1.0);
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
+  const auto rendered = Read(one);
+  EXPECT_LT(rendered.getMagnitude(rendered.getNumSamples() - 100, 100), 0.001f);
+  ExpectSame(rendered, Read(song));
+}
+
+TEST_F(RenderTest, DoesNotWaitForWhatIsInNoFile) {
+  const Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 67, 100}}}),
+                .outputs = {{two, 2}},
+                .to = kBeat,
+                .rings = true};
+  Tone endless(1.0), tone(0.99);
+  ASSERT_TRUE(Render(job, {&endless, &tone}, board).wasOk());
+  EXPECT_LT(Read(two).getNumSamples(), kBeatSamples + 3 * static_cast<int>(kRate));
 }
 
 // As others can hear it in the mix.
