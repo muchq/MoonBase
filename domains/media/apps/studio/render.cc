@@ -31,15 +31,18 @@ juce::File FileAt(const char* path) {
 
 // The signal that stops it, once one has come.
 volatile std::sig_atomic_t stopped = 0;
+constexpr int kStopped = -1;
 
-int RenderSong(const juce::File& folder, const juce::File& to, const juce::File& program,
+int RenderSong(const juce::File& folder, juce::File to, const juce::File& program,
                const juce::File& remembered) {
   const juce::ScopedJuceInitialiser_GUI juce;
   // Another takes its place, so it can't be a device.
   std::error_code none;
   const auto there = std::filesystem::status(to.getFullPathName().toStdString(), none);
-  if (std::filesystem::exists(there) && !std::filesystem::is_regular_file(there))
+  if (there.type() != std::filesystem::file_type::regular &&
+      there.type() != std::filesystem::file_type::not_found)
     return Fail(to.getFullPathName() + " isn't a file.");
+  while (to.isSymbolicLink()) to = to.getLinkedTarget();
   project::Project song;
   if (const auto opened = project::Open(folder, song); opened.failed())
     return Fail(opened.getErrorMessage());
@@ -65,7 +68,8 @@ int RenderSong(const juce::File& folder, const juce::File& to, const juce::File&
   if (job.outputs.empty()) return Fail(kNothing);
 
   for (const int signal : {SIGHUP, SIGINT, SIGTERM})
-    std::signal(signal, [](int which) { stopped = which; });
+    if (std::signal(signal, SIG_IGN) != SIG_IGN)
+      std::signal(signal, [](int which) { stopped = which; });
   std::optional<engine::Exporter::End> end;
   // As it goes, so does what it hasn't finished.
   engine::Exporter exporter(program, std::move(job), [&](const auto& how) { end = how; });
@@ -73,7 +77,7 @@ int RenderSong(const juce::File& folder, const juce::File& to, const juce::File&
     exporter.Tick();
     std::this_thread::sleep_for(std::chrono::milliseconds(engine::Exporter::kTickMs));
   }
-  if (stopped != 0) return 128 + stopped;
+  if (!end) return kStopped;
   if (end->how.failed()) return Fail(end->how.getErrorMessage() + ".");
   if (const auto too_loud = TooLoud(end->peak); too_loud.isNotEmpty())
     std::cerr << "It is " << too_loud << ", so most players will distort it.\n";
@@ -85,8 +89,16 @@ int RenderSong(const juce::File& folder, const juce::File& to, const juce::File&
 std::optional<int> Render(int argc, char** argv, const juce::File& program,
                           const juce::File& remembered) {
   if (argc < 2 || std::string_view(argv[1]) != "render") return std::nullopt;
-  if (argc == 5 && std::string_view(argv[3]) == "-o")
-    return RenderSong(FileAt(argv[2]), FileAt(argv[4]).getLinkedTarget(), program, remembered);
+  if (argc == 5 && std::string_view(argv[3]) == "-o") {
+    const int code = RenderSong(FileAt(argv[2]), FileAt(argv[4]), program, remembered);
+    // A shell goes on to the next unless the signal itself ends it.
+    if (code == kStopped) {
+      const int signal = stopped;
+      std::signal(signal, SIG_DFL);
+      std::raise(signal);
+    }
+    return code;
+  }
   std::cerr << "Usage: " << argv[0] << " render SONG.mqstudio -o FILE.wav\n";
   return 2;
 }

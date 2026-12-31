@@ -1,12 +1,13 @@
 #include <gtest/gtest.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <signal.h>
 #include <spawn.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 #include <chrono>
+#include <csignal>
 #include <cstdlib>
 #include <functional>
 #include <memory>
@@ -92,6 +93,28 @@ class RenderTest : public ::testing::Test {
   }
   Run Renders() const {
     return Runs({"render", song.getFullPathName(), "-o", wav.getFullPathName()});
+  }
+  // The same in a group of its own, as a shell starts it.
+  pid_t Spawn() const {
+    std::string words[] = {Runfile("STUDIO").getFullPathName().toStdString(), "render",
+                           song.getFullPathName().toStdString(), "-o",
+                           wav.getFullPathName().toStdString()};
+    std::vector<char*> arguments;
+    for (auto& word : words) arguments.push_back(word.data());
+    arguments.push_back(nullptr);
+    posix_spawnattr_t group;
+    posix_spawnattr_init(&group);
+    posix_spawnattr_setflags(&group, POSIX_SPAWN_SETPGROUP);
+    pid_t running = 0;
+    EXPECT_EQ(posix_spawn(&running, words[0].c_str(), nullptr, &group, arguments.data(), environ),
+              0);
+    posix_spawnattr_destroy(&group);
+    return running;
+  }
+  static int Wait(pid_t running) {
+    int status = -1;
+    waitpid(running, &status, 0);
+    return status;
   }
   static bool Until(const std::function<bool()>& so) {
     const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(30);
@@ -203,22 +226,48 @@ TEST_F(RenderTest, WarnsOfWorkThatIsNotSaved) {
   EXPECT_EQ(run.said, "Song has changes that aren't saved, and they are left out.");
 }
 
+// A shell ends a loop of them only if the signal is what ended this one.
 TEST_F(RenderTest, CleansUpWhenItIsStopped) {
   Save(Song(engine::testing::kHangs));
-  auto program = Runfile("STUDIO").getFullPathName().toStdString();
-  auto from = song.getFullPathName().toStdString(), to = wav.getFullPathName().toStdString();
-  std::string render = "render", o = "-o";
-  char* const arguments[] = {program.data(), render.data(), from.data(),
-                             o.data(),       to.data(),     nullptr};
-  pid_t running = 0;
-  ASSERT_EQ(posix_spawn(&running, program.c_str(), nullptr, nullptr, arguments, environ), 0);
+  const auto running = Spawn();
+  ASSERT_GT(running, 0);
   EXPECT_TRUE(Until([&] { return Beside() > 0; }));
-  kill(running, SIGTERM);
-  int status = -1;
-  waitpid(running, &status, 0);
-  EXPECT_TRUE(WIFEXITED(status));
-  EXPECT_EQ(WEXITSTATUS(status), 128 + SIGTERM);
+  kill(-running, SIGTERM);
+  const int status = Wait(running);
+  EXPECT_TRUE(WIFSIGNALED(status));
+  EXPECT_EQ(WTERMSIG(status), SIGTERM);
   EXPECT_FALSE(wav.getParentDirectory().exists());
+}
+
+TEST_F(RenderTest, GoesOnThroughASignalThatNohupHasItIgnore) {
+  Save(Song(engine::testing::kHangs));
+  std::signal(SIGHUP, SIG_IGN);
+  const auto running = Spawn();
+  ASSERT_GT(running, 0);
+  std::signal(SIGHUP, SIG_DFL);
+  EXPECT_TRUE(Until([&] { return Beside() > 0; }));
+  kill(-running, SIGHUP);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  EXPECT_EQ(waitpid(running, nullptr, WNOHANG), 0);
+  EXPECT_GT(Beside(), 0);
+  kill(-running, SIGTERM);
+  const int status = Wait(running);
+  EXPECT_TRUE(WIFSIGNALED(status));
+  EXPECT_EQ(WTERMSIG(status), SIGTERM);
+}
+
+TEST_F(RenderTest, HasFinishedOnceTheFileIsThere) {
+  Save(Song());
+  const auto running = Spawn();
+  ASSERT_GT(running, 0);
+  const auto path = wav.getFullPathName().toStdString();
+  const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+  while (access(path.c_str(), F_OK) != 0 && std::chrono::steady_clock::now() < end)
+    std::this_thread::sleep_for(std::chrono::microseconds(100));
+  kill(running, SIGTERM);
+  const int status = Wait(running);
+  EXPECT_TRUE(WIFEXITED(status));
+  EXPECT_EQ(WEXITSTATUS(status), 0);
 }
 
 TEST_F(RenderTest, WritesOverNothingButAFile) {
@@ -236,10 +285,17 @@ TEST_F(RenderTest, WritesOverNothingButAFile) {
   ASSERT_TRUE(wav.deleteFile());
   const auto real = home.getChildFile("real.wav");
   ASSERT_TRUE(real.replaceWithText("The last one"));
-  ASSERT_TRUE(real.createSymbolicLink(wav, false));
+  const auto latest = home.getChildFile("latest.wav");
+  ASSERT_TRUE(real.createSymbolicLink(latest, false));
+  ASSERT_TRUE(latest.createSymbolicLink(wav, false));
   EXPECT_EQ(Renders().code, 0);
   EXPECT_TRUE(wav.isSymbolicLink());
+  EXPECT_TRUE(latest.isSymbolicLink());
   EXPECT_GT(Read(real).getNumSamples(), 0);
+
+  ASSERT_TRUE(wav.createSymbolicLink(latest, true));
+  EXPECT_EQ(Renders().said, wav.getFullPathName() + " isn't a file.");
+  EXPECT_TRUE(wav.isSymbolicLink());
 }
 
 TEST_F(RenderTest, StartsByItsNameWithPathsFromWhereItIs) {
