@@ -173,7 +173,7 @@ possible measures it.
 | Allocations while playing, from the first note | None | None, in a test | 1a |
 | Opening the app with nothing new to scan | No plug-in opened | None, in a test | 1b |
 | From a crash to sound again, with 8 of our synths | 1 s | 0.2 s, without a sound card to open | 1c |
-| 32 empty tracks, each with its gain and meter | 5% of a block | 1.9 µs, 0.1%. With 10,000 notes on each, 3 µs, 0.2% | 2a, then 3a |
+| 32 empty tracks, each with its gain and meter | 5% of a block | 1.7 µs, 0.1%. With 10,000 notes on each, 3 µs, 0.2% | 2a, then 3a |
 | Autosave after an edit | Off the message thread. All of the notes, but only the settings that changed | 9 ms for 10,000 notes beside 80 MB of settings, 0.3 s for 320,000 | 2b |
 | Writing a recorded note into the song | 10 ms of the message thread | 0.4 ms on a track of 10,000 notes, 5 ms on one of 100,000 | 2c |
 | Offline render | No sleeping and no real-time clock | 8 times as fast as it plays, for 8 of our synths with 8 notes a second each | 2d |

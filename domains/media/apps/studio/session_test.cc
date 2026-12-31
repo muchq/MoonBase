@@ -1067,6 +1067,7 @@ TEST_F(SessionTest, ATrackIsAsLoudAsTheSongSays) {
   volume(engine::Mix::kLoudest);
   ASSERT_TRUE(Save(song).wasOk());
   session->TryMix(1, {.volume = -40.0});  // Which ends with the song.
+  EXPECT_TRUE(Hears(0.0025f));
   session->New();
   ASSERT_TRUE(session->Open(song).wasOk());
   ASSERT_TRUE(Playing());
