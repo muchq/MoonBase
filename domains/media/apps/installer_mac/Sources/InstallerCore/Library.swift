@@ -14,8 +14,8 @@ public final class Library {
     public private(set) var working: String?
     /// How far installing it has got.
     public private(set) var step: Step?
-    /// Whether a plug-in has changed since the app opened, which a DAW that is open won't have noticed.
-    public private(set) var needsRestart = false
+    /// The formats changed since the app opened that something open may have loaded before.
+    private var stale: Set<Format> = []
     /// Goes up with each change that worked.
     public private(set) var completed = 0
     public var problem: String?
@@ -73,11 +73,11 @@ public final class Library {
             try await self.installer.install(offered, as: plugin.changes) { step in
                 Task { @MainActor in self.reach(step, of: plugin.name) }
             }
-            return plugin.changes
+            return plugin.app == nil ? plugin.changes.subtracting([.app]) : plugin.changes
         }
     }
 
-    public var updateAllTitle: String { "Update All" }
+    public var updateAllTitle: String { updates.allSatisfy { $0.action == .add } ? "Add All" : "Update All" }
 
     public func updateAll() async { await install(updates) }
 
@@ -86,7 +86,7 @@ public final class Library {
         await change([plugin]) { plugin in
             let formats: Set<Format> = format.map { [$0] } ?? plugin.formats
             try self.installer.remove(plugin.name, formats)
-            return formats
+            return formats.subtracting([.app])
         }
     }
 
@@ -96,7 +96,7 @@ public final class Library {
         self.step = step
     }
 
-    /// `body` returns the formats it changed.
+    /// `body` returns the formats it changed that may be open.
     private func change(_ plugins: [Plugin], _ body: @MainActor (Plugin) async throws -> Set<Format>) async {
         await perform {
             var problems: [String] = []
@@ -104,7 +104,7 @@ public final class Library {
                 self.working = plugin.name
                 self.step = nil
                 do {
-                    if try await !body(plugin).isDisjoint(with: Format.plugIns) { self.needsRestart = true }
+                    self.stale.formUnion(try await body(plugin))
                 } catch {
                     problems.append("\(plugin.name): \(error.localizedDescription)")
                 }
@@ -126,7 +126,14 @@ public final class Library {
     }
 
     /// What to restart, if anything open may still have what was there before.
-    public var notice: String? { needsRestart ? "Restart your DAW to load the changes." : nil }
+    public var notice: String? {
+        switch (stale.isDisjoint(with: Format.plugIns), stale.contains(.app)) {
+        case (true, false): nil
+        case (false, false): "Restart your DAW to load the changes."
+        case (true, true): "Restart any app you updated to load the changes."
+        case (false, true): "Restart your DAW, and any app you updated, to load the changes."
+        }
+    }
 
     private func show() { plugins = installer.plugins(from: releases, on: channel, as: formats, copies: copies) }
 }
@@ -167,6 +174,7 @@ extension Plugin {
         let version = offered.map { "\($0.version)\($0.isBeta ? " beta" : "")" }
         guard installed != nil else { return version ?? "Only in beta" }
         if action == .update, let version { return "Update to \(version)" }
+        if missing.count > 1 { return "\(missing.count) formats missing" }
         return missing.isEmpty ? "Installed" : "\(missing.titles) missing"
     }
 

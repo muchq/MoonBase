@@ -270,9 +270,9 @@ final class InstallTests: MacTestCase {
 
     func testAnAppThePlayerCannotChangeDoesNotHoldUpTheRest() async throws {
         try makeBundle(at: sharedApplications.appending(path: "Moono.app"), "Moono", "1.0.0")
-        try putInPlace("Moono", "1.0.0")
         let release = try await offerSynth("Moono", "1.1.0")
         for locked in [sharedApplications, sharedApplications.appending(path: "Moono.app")] {
+            try putInPlace("Moono", "1.0.0")
             try execute("/bin/chmod", "a-w", locked.path)
             XCTAssertEqual(installer().copy(of: "Moono").versions.count, 2)
             try await installer().install(release, as: Set(Format.allCases))

@@ -7,6 +7,7 @@
   synth without a DAW.
 - An installed app has an **Open** button. It goes in the Applications folder in your home folder,
   unless you already have it in the main one.
+- The list no longer slides under the window's buttons.
 
 ## 1.0.3
 

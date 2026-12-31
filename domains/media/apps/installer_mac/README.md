@@ -19,7 +19,8 @@ MuchQ Installer to your Applications folder, and open it. To update the app itse
 - **One choice covers every plug-in:** VST3, Audio Unit, app, or any of them together. It starts as the first
   two. Changing it changes nothing that is installed, and an update keeps to the formats that are there or chosen.
 - **It installs from the released files:** the plug-ins from the `.pkg`, into the same folder the package uses, and
-  the app from its `.zip`, into `~/Applications`. An app of ours already in `/Applications` is updated there.
+  the app from its `.zip`, into `~/Applications`. An app of ours already in `/Applications` is updated there, if
+  the player can change it.
 - **Nothing is replaced until the new bundles are checked:** signed by our team, notarized, and the plug-in
   and version they were offered as. The formats are then swapped in together, or none is.
 - **Someone else's bundle is left alone,** even if it has the name of one of our plug-ins. Its bundle ID

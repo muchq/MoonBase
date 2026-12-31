@@ -36,7 +36,8 @@ struct LibraryView: View {
         .frame(height: PosterView.size.height - titleBar)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { titleBar = $0 }
         .onChange(of: library.completed) {
-            AccessibilityNotification.Announcement(library.needsRestart ? "Done. \(PluginPage.restart)" : "Done.").post()
+            let words = ["Done.", library.notice].compactMap(\.self).joined(separator: " ")
+            AccessibilityNotification.Announcement(words).post()
         }
         // Not on the page's button. That goes once the plug-in is removed, and
         // the dialog would never be told it had closed.
@@ -82,41 +83,41 @@ private struct Sidebar: View {
     @State private var isChoosing = false
 
     var body: some View {
-        List(library.plugins, id: \.name, selection: $selection) { plugin in
-            let isWorking = library.working == plugin.name
-            HStack(spacing: 10) {
-                PosterView.Thumbnail(plugin: plugin.name)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(plugin.name).fontWeight(.semibold)
-                    Text(isWorking ? library.step?.title ?? plugin.summary : plugin.summary)
-                        .monospacedDigit()
-                        .font(.callout)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .foregroundStyle(plugin.installed != nil && plugin.action != nil ? .primary : .secondary)
+        // Not bars over the list, whose rows would show through under the window's buttons.
+        VStack(spacing: 0) {
+            Color.clear.frame(height: 36)
+            List(library.plugins, id: \.name, selection: $selection) { plugin in
+                let isWorking = library.working == plugin.name
+                HStack(spacing: 10) {
+                    PosterView.Thumbnail(plugin: plugin.name)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(plugin.name).fontWeight(.semibold)
+                        Text(isWorking ? library.step?.title ?? plugin.summary : plugin.summary)
+                            .monospacedDigit()
+                            .font(.callout)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .foregroundStyle(plugin.installed != nil && plugin.action != nil ? .primary : .secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if isWorking {
+                        ProgressView(value: library.step?.fraction)
+                            .progressViewStyle(.circular)
+                            .controlSize(.small)
+                            .accessibilityHidden(true)
+                    } else if plugin.installed != nil {
+                        Image(systemName: "checkmark.circle.fill").accessibilityLabel("\(plugin.name) installed")
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if isWorking {
-                    ProgressView(value: library.step?.fraction)
-                        .progressViewStyle(.circular)
-                        .controlSize(.small)
-                        .accessibilityHidden(true)
-                } else if plugin.installed != nil {
-                    Image(systemName: "checkmark.circle.fill").accessibilityLabel("\(plugin.name) installed")
-                }
+                .padding(.vertical, 4)
             }
-            .padding(.vertical, 4)
-        }
-        .listStyle(.sidebar)
-        // Below the window's buttons.
-        .safeAreaBar(edge: .top, spacing: 0) { Color.clear.frame(height: 36) }
-        .safeAreaBar(edge: .bottom) {
+            .listStyle(.sidebar)
             VStack(spacing: 12) {
                 if !library.updates.isEmpty {
                     Button {
                         Task { await library.updateAll() }
                     } label: {
-                        Text("Update All").frame(maxWidth: .infinity)
+                        Text(library.updateAllTitle).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
@@ -126,7 +127,10 @@ private struct Sidebar: View {
                     isChoosing.toggle()
                 } label: {
                     HStack {
-                        Text(library.formats.titles).lineLimit(1).minimumScaleFactor(0.8)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Install as").font(.callout).foregroundStyle(.secondary)
+                            Text(library.formats.titles).lineLimit(1).minimumScaleFactor(0.8)
+                        }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                     }
@@ -182,7 +186,7 @@ private struct FormatChoice: View {
                 // Something has to be chosen.
                 .disabled(library.isBusy || (isChosen && library.formats.count == 1))
             }
-            Text("This changes nothing you have installed. Each plug-in’s page can add or remove one.")
+            Text("What you have installed stays as it is until you press Add, Update or Remove.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -201,8 +205,6 @@ private struct FormatChoice: View {
 }
 
 private struct PluginPage: View {
-    static let restart = "Restart your DAW to load the changes."
-
     let plugin: Plugin
     let library: Library
     let remove: () -> Void
@@ -264,8 +266,8 @@ private struct PluginPage: View {
                 .padding(.top, 8)
             }
             Spacer(minLength: 0)
-            if library.needsRestart {
-                Label(Self.restart, systemImage: "arrow.clockwise").fontWeight(.medium).padding(.top, 12)
+            if let notice = library.notice {
+                Label(notice, systemImage: "arrow.clockwise").fontWeight(.medium).padding(.top, 12)
             }
         }
         .foregroundStyle(Color(poster.ink))

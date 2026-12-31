@@ -71,7 +71,7 @@ final class LibraryTests: MacTestCase {
         _ = try await offer("Moono", "1.0.0")
         let library = library()
         await library.refresh()
-        XCTAssertFalse(library.needsRestart)
+        XCTAssertNil(library.notice)
 
         await library.install(library.plugins)
 
@@ -80,7 +80,7 @@ final class LibraryTests: MacTestCase {
         XCTAssertNil(library.working)
         XCTAssertFalse(library.isBusy)
         await library.refresh()
-        XCTAssertTrue(library.needsRestart)
+        XCTAssertNotNil(library.notice)
     }
 
     @MainActor func testShowsHowFarAnInstallHasGot() async throws {
@@ -196,7 +196,7 @@ final class LibraryTests: MacTestCase {
         XCTAssertEqual(library.problem, "Moono: \(InstallerError.refused(status: 404).localizedDescription)")
         XCTAssertEqual(
             library.plugins.map(\.status), ["1.0.0 installed, 1.1.0 available", "1.1.0 installed, up to date"])
-        XCTAssertTrue(library.needsRestart)
+        XCTAssertNotNil(library.notice)
     }
 
     @MainActor func testAFailureAloneNeedsNoRestart() async throws {
@@ -205,7 +205,7 @@ final class LibraryTests: MacTestCase {
         await library.refresh()
         await library.install(library.plugins)
         XCTAssertNotNil(library.problem)
-        XCTAssertFalse(library.needsRestart)
+        XCTAssertNil(library.notice)
     }
 
     @MainActor func testRemoves() async throws {
@@ -218,7 +218,7 @@ final class LibraryTests: MacTestCase {
 
         XCTAssertNil(library.problem)
         XCTAssertEqual(library.plugins.map(\.status), ["1.0.0 available"])
-        XCTAssertTrue(library.needsRestart)
+        XCTAssertNotNil(library.notice)
     }
 
     @MainActor func testAFailedRefreshKeepsTheListAndTheNextClearsTheProblem() async throws {
@@ -433,6 +433,7 @@ final class LibraryTests: MacTestCase {
         await library.refresh()
         XCTAssertEqual(library.updates.count, 2)
         XCTAssertEqual(library.updateAllTitle, "Add All")
+        try FileManager.default.removeItem(at: plugIns)
         try putInPlace("Trucks", "1.0.0")
         await library.refresh()
         XCTAssertEqual(library.updateAllTitle, "Update All")

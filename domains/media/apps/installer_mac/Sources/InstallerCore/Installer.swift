@@ -29,8 +29,8 @@ public struct Plugin: Equatable, Sendable {
     /// What the player wants of those it comes in.
     private var wanted: Set<Format> { chosen.intersection(offered?.formats ?? Format.plugIns) }
 
-    /// The formats that aren't there, of one that is installed.
-    var missing: Set<Format> { installed == nil ? [] : wanted.subtracting(formats) }
+    /// The formats that would be added to one that is installed.
+    var missing: Set<Format> { installed == nil ? [] : changes.subtracting(formats) }
 
     /// Whether it comes in none of the formats chosen.
     var isUnwanted: Bool { offered != nil && installed == nil && wanted.isEmpty }
@@ -180,7 +180,7 @@ struct Installer: Sendable {
         var files: [URL] = []
         for download in downloads {
             let start = arrived
-            let file = stage.appending(path: download.url.lastPathComponent)
+            let file = stage.appending(path: download == release.app ? "download.zip" : "download.pkg")
             try await fetch(download.url, to: file) { fraction in
                 report(.downloading(total > 0 ? (start + fraction * Double(download.size)) / total : fraction))
             }
@@ -243,7 +243,10 @@ struct Installer: Sendable {
         if let path = format.path(plugin) { return plugIns.appending(path: path) }
         let own = applications.appending(path: "\(plugin).app")
         let shared = sharedApplications.appending(path: "\(plugin).app")
-        return !exists(own) && Identity(of: shared)?.identifier == format.identifier(of: plugin) ? shared : own
+        // One the player can't change would hold up the plug-ins that go in with it.
+        let canChange = [shared, sharedApplications].allSatisfy { FileManager.default.isWritableFile(atPath: $0.path) }
+        let isOurs = Identity(of: shared)?.identifier == format.identifier(of: plugin)
+        return !exists(own) && isOurs && canChange ? shared : own
     }
 
     /// Nil if it isn't there. Throws if what is there isn't ours.
