@@ -1040,6 +1040,7 @@ TEST_F(EngineTest, NothingIsHeardWithoutAnEffectThatIsOnItsWayBack) {
   Press(3, testing::kAborts);  // Not its fault.
   ASSERT_TRUE(Until([&] { return StateOf(3) == State::kCrashed; }));
   EXPECT_LT(loudest_until_back(), 0.41f);
+  ASSERT_TRUE(Playing(1));  // It may be back later than the effect.
   Press(1);
   ASSERT_TRUE(Until([&] { return StateOf(10) == State::kCrashed; }));
   ASSERT_TRUE(Playing(1) && Playing(2));
