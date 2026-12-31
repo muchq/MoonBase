@@ -114,7 +114,7 @@ extension Release {
             isBeta: release.prerelease,
             changes: line.map { items(in: notes[..<$0.lowerBound]) } ?? [],
             package: Download(url: package.browserDownloadUrl, size: package.size),
-            app: nil)
+            app: asset("-\(version)-app.zip").map { Download(url: $0.browserDownloadUrl, size: $0.size) })
     }
 }
 

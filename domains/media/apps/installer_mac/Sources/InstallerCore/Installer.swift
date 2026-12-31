@@ -94,6 +94,8 @@ struct Installer: Sendable {
     private let plugIns: URL
     /// The player's own, which needs no password.
     private let applications: URL
+    /// Everyone's, where a player may have put an app by hand.
+    private let sharedApplications: URL
     private let session: URLSession
     private let trust: @Sendable (URL) throws -> Void
 
@@ -112,6 +114,7 @@ struct Installer: Sendable {
         self.token = token
         self.plugIns = home.appending(path: Self.folder)
         self.applications = home.appending(path: "Applications")
+        self.sharedApplications = sharedApplications
         self.session = session
         self.trust = trust
     }
@@ -171,7 +174,6 @@ struct Installer: Sendable {
         let stage = try makeStage()
         defer { try? FileManager.default.removeItem(at: stage) }
 
-        let formats = Format.plugIns
         let downloads = release.downloads(for: formats)
         let total = Double(downloads.map(\.size).reduce(0, +))
         var arrived = 0.0
@@ -224,7 +226,6 @@ struct Installer: Sendable {
 
     /// Removes each format that is there, or changes nothing. Presets stay.
     func remove(_ plugin: String, _ formats: Set<Format> = Set(Format.allCases)) throws {
-        let formats = Set(Format.allCases)
         let present = try formats.inOrder.filter { try installedVersion(of: plugin, as: $0) != nil }
         let stage = try makeStage()
         defer { try? FileManager.default.removeItem(at: stage) }
@@ -241,7 +242,8 @@ struct Installer: Sendable {
     private func place(of plugin: String, as format: Format) -> URL {
         if let path = format.path(plugin) { return plugIns.appending(path: path) }
         let own = applications.appending(path: "\(plugin).app")
-        return own
+        let shared = sharedApplications.appending(path: "\(plugin).app")
+        return !exists(own) && Identity(of: shared)?.identifier == format.identifier(of: plugin) ? shared : own
     }
 
     /// Nil if it isn't there. Throws if what is there isn't ours.

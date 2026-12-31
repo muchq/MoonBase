@@ -27,6 +27,7 @@ public final class Library {
     private let installer: Installer
     private let defaults: UserDefaults
     private static let channelKey = "channel"
+    private static let formatsKey = "formats"
 
     public convenience init() { self.init(installer: Installer(), defaults: .standard) }
 
@@ -34,6 +35,8 @@ public final class Library {
         self.installer = installer
         self.defaults = defaults
         channel = defaults.string(forKey: Self.channelKey).flatMap(Channel.init(rawValue:)) ?? .stable
+        let remembered = (defaults.stringArray(forKey: Self.formatsKey) ?? []).compactMap(Format.init(rawValue:))
+        if !remembered.isEmpty { formats = Set(remembered) }
     }
 
     public func choose(_ channel: Channel) {
@@ -44,7 +47,13 @@ public final class Library {
     }
 
     /// Changes nothing that is installed.
-    public func choose(_ format: Format, _ isChosen: Bool) {}
+    public func choose(_ format: Format, _ isChosen: Bool) {
+        let formats = isChosen ? formats.union([format]) : formats.subtracting([format])
+        guard !isBusy, !formats.isEmpty else { return }
+        self.formats = formats
+        defaults.set(formats.inOrder.map(\.rawValue), forKey: Self.formatsKey)
+        show()
+    }
 
     public func refresh() async {
         await perform {
