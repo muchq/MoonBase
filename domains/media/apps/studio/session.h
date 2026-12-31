@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "domains/media/libs/engine/chain.h"
 #include "domains/media/libs/engine/engine.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/project/project.h"
@@ -111,6 +112,7 @@ class Session final : private juce::Timer {
   // Every plug-in that there is. The song's are loaded once they are among them.
   void SetInstalled(const juce::Array<juce::PluginDescription>& plugins);
   juce::Array<juce::PluginDescription> Instruments() const;
+  juce::Array<juce::PluginDescription> Effects() const;
   // By its createIdentifierString, what a new song starts with if it is installed: the last that
   // the player chose.
   juce::String favourite;
@@ -120,16 +122,30 @@ class Session final : private juce::Timer {
   // The one that plays, or that would.
   const project::Plugin* instrument() const;
 
-  // How the instrument is doing, in words, or nothing if all is well.
+  // On a track, or on all of them together for engine::kMix, the last that the sound goes through.
+  // Each of these is an edit, and does nothing if there is no such track or effect.
+  void AddEffect(int track, const juce::PluginDescription& plugin);
+  void RemoveEffect(int effect);
+  // Past as many of those with it, later or earlier, as there are.
+  void MoveEffect(int effect, int by);
+  // If it is off, the sound goes past it.
+  void TurnEffect(int effect, bool on);
+
+  // How the instrument is doing, and the effects that it goes through, in words, or nothing if all
+  // is well.
   juce::String Status() const;
-  // What is wrong with the instrument of a track, or nothing.
+  // What is wrong with any of a track's plug-ins, or nothing.
   juce::String Trouble(int track) const;
-  // Whether it has an editor to open.
+  // The same of one plug-in, by the ID that project::ForEachPlugin has for it.
+  juce::String TroubleWith(int plugin) const;
+  // Whether the instrument has an editor to open.
   bool playing() const;
-  // Whether it, or all of the sound, is off until TurnOn.
+  // Whether it, an effect that it goes through, or all of the sound, is off until TurnOn. An effect
+  // that crashed silences what it is on, as it could be there to keep that from being too loud.
   bool off() const;
   void TurnOn();
   void ShowEditor() { engine_.Show(track()); }
+  void ShowEditor(int effect) { engine_.Show(effect); }
   // On the chosen track. A key ends on the one that it began on.
   void Play(const juce::MidiMessage& message);
 
@@ -160,19 +176,27 @@ class Session final : private juce::Timer {
   void Change(const juce::String& what, const std::function<void(project::Project&)>& change,
               int group = 0);
   void Move(std::vector<Step>& from, std::vector<Step>& to);
-  std::set<int> Leaving(const project::Project& next) const;  // The tracks whose plug-ins go.
-  // Calls `apply` once the plug-ins of `tracks` have handed over their settings.
-  void Wait(const std::set<int>& tracks, std::function<void()> apply);
+  std::set<int> Leaving(const project::Project& next) const;  // The plug-ins that go.
+  // Calls `apply` once `plugins` have handed over their settings.
+  void Wait(const std::set<int>& plugins, std::function<void()> apply);
   void StopWaiting();
   void Ask(std::function<void()> done, const std::set<int>& only);
   void Become(project::Project next);
   void CarrySettings(project::Project& next) const;
   void Tell(const project::Project& last);  // Tells the engine what has changed since.
+  using ChangeEffect =
+      std::function<void(std::vector<project::Effect>&, std::vector<project::Effect>::iterator)>;
+  void EditEffect(const juce::String& what, int effect, const ChangeEffect& change);
+  void TellEffects(int track, const std::vector<project::Effect>& effects);
+  // The plug-ins that the chosen track is heard through.
+  std::vector<int> Through() const;
+  bool IsOff(int plugin) const;
+  juce::Array<juce::PluginDescription> Those(bool (*wanted)(const juce::PluginDescription&)) const;
   void TellMix(int track, engine::Mix mix);
   void TellMixes();
   bool Silenced(int track) const;  // By others that are soloed.
   void Kept(const juce::Result& how);
-  void Take(int track);  // The settings that the engine has heard.
+  void Take(int plugin);  // The settings that the engine has heard.
   void timerCallback() override { Tick(); }
 
   const juce::File untitled_;
@@ -184,7 +208,7 @@ class Session final : private juce::Timer {
   bool ours_ = false;              // What is kept, if anything.
   std::vector<Step> undo_, redo_;  // The next is last.
   int last_id_ = 0;
-  // The last settings of each plug-in that has gone from a track, in case it comes back.
+  // The last settings of each plug-in that has gone, in case it comes back.
   std::vector<std::pair<int, project::Plugin>> gone_;
   juce::String refusal_;
   bool waits_ = false;                 // A change does, for a plug-in to hand over.
@@ -198,7 +222,7 @@ class Session final : private juce::Timer {
   std::optional<std::pair<int, engine::Mix>> tried_;  // For a track.
   std::map<std::pair<int, int>, int> held_;           // The track of each key, by channel and key.
   int fetches_ = 0;
-  std::set<int> asked_;   // The tracks that those are of.
+  std::set<int> asked_;   // The plug-ins that those are of.
   bool slow_ = false;     // As one of them is.
   juce::String trouble_;  // Why it can't be.
   bool looked_ = false;   // For the plug-ins.

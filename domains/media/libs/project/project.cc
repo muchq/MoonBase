@@ -13,7 +13,7 @@ namespace project {
 namespace {
 
 // Goes up with any change to what is in the file, as an older app would lose what it can't read.
-constexpr int kVersion = 3;
+constexpr int kVersion = 4;
 
 constexpr char kBend[] = "bend", kPressure[] = "pressure";
 
@@ -44,19 +44,18 @@ juce::Result Write(const void* data, size_t size, const juce::File& target) {
 }
 
 juce::Result WriteSettings(const Project& project, const juce::File& folder) {
-  for (const auto& track : project.tracks) {
-    if (!track.instrument || track.instrument->settings.name().isEmpty()) continue;
-    const auto& settings = track.instrument->settings;
+  auto how = juce::Result::ok();
+  ForEachPlugin(project, [&](int, const Plugin& plugin) {
+    const auto& settings = plugin.settings;
+    if (how.failed() || settings.name().isEmpty()) return;
     const auto file = FileOf(settings, folder);
     // Of another size, it was cut short by something else.
     if (file.existsAsFile() && file.getSize() == static_cast<juce::int64>(settings->getSize()))
-      continue;
-    if (const auto made = file.getParentDirectory().createDirectory(); made.failed()) return made;
-    if (const auto written = Write(settings->getData(), settings->getSize(), file);
-        written.failed())
-      return written;
-  }
-  return juce::Result::ok();
+      return;
+    how = file.getParentDirectory().createDirectory();
+    if (how.wasOk()) how = Write(settings->getData(), settings->getSize(), file);
+  });
+  return how;
 }
 
 juce::var ToJson(const Plugin& plugin) {
@@ -66,6 +65,14 @@ juce::var ToJson(const Plugin& plugin) {
   json->setProperty("manufacturer", plugin.manufacturer);
   json->setProperty("id", juce::String::toHexString(plugin.id));
   json->setProperty("settings", plugin.settings.name());
+  return json.release();
+}
+
+juce::var ToJson(const Effect& effect) {
+  auto json = std::make_unique<juce::DynamicObject>();
+  json->setProperty("id", effect.id);
+  json->setProperty("on", effect.on);
+  json->setProperty("plugin", ToJson(effect.plugin));
   return json.release();
 }
 
@@ -154,6 +161,7 @@ juce::var ToJson(const Track& track) {
   json->setProperty("name", track.name);
   if (track.instrument) json->setProperty("instrument", ToJson(*track.instrument));
   json->setProperty("mix", ToJson(track.mix));
+  json->setProperty("effects", ToJson(track.effects));
   json->setProperty("clips", ToJson(track.clips));
   json->setProperty("places", ToJson(track.places));
   return json.release();
@@ -167,6 +175,7 @@ juce::var ToJson(const Project& project) {
   if (project.loop) json->setProperty("loop", ToJson(*project.loop));
   json->setProperty("loops", project.loops);
   json->setProperty("tracks", ToJson(project.tracks));
+  json->setProperty("effects", ToJson(project.effects));
   return json.release();
 }
 
@@ -205,6 +214,11 @@ bool Read(const juce::var& json, double& number) {
 bool Read(const juce::var& json, bool& on) {
   on = json;
   return json.isBool();
+}
+
+bool Read(const juce::var& json, Effect& effect) {
+  return Read(json["id"], effect.id) && Read(json["on"], effect.on) &&
+         Read(json["plugin"], effect.plugin);
 }
 
 bool Read(const juce::var& json, engine::Tempo& tempo) {
@@ -294,15 +308,17 @@ bool Read(const juce::var& json, int version, Project& project) {
       track.id = static_cast<int>(i) + 1;
     else if (!Read(entry["id"], track.id) || !Read(entry["clips"], track.clips) ||
              !Read(entry["places"], track.places) ||
-             (version > 2 && !Read(entry["mix"], track.mix)))
+             (version > 2 && !Read(entry["mix"], track.mix)) ||
+             (version > 3 && !Read(entry["effects"], track.effects)))
       return false;
   }
   if (version == 1) return true;
-  for (const auto& track : project.tracks)
-    if (track.instrument && track.instrument->settings.name().isNotEmpty() &&
-        !IsName(track.instrument->settings.name()))
-      return false;
-  return Read(json["tempo"], project.tempo) && Read(json["meters"], project.meters) &&
+  if (version > 3 && !Read(json["effects"], project.effects)) return false;
+  bool named = true;
+  ForEachPlugin(project, [&](int, const Plugin& plugin) {
+    named &= plugin.settings.name().isEmpty() || IsName(plugin.settings.name());
+  });
+  return named && Read(json["tempo"], project.tempo) && Read(json["meters"], project.meters) &&
          (!json.hasProperty("loop") || Read(json["loop"], project.loop.emplace())) &&
          Read(json["loops"], project.loops);
 }
@@ -346,8 +362,7 @@ bool Valid(const Track& track) {
   std::map<int, engine::Tick> lengths;
   for (const auto& clip : track.clips)
     if (!Valid(clip) || !lengths.emplace(clip.id, clip.length).second) return false;
-  return track.id >= 1 && track.id <= kHighestId && Valid(track.mix) &&
-         std::ranges::all_of(track.places, [&](const Place& place) {
+  return Valid(track.mix) && std::ranges::all_of(track.places, [&](const Place& place) {
            const auto length = lengths.find(place.clip);
            return length != lengths.end() && Valid(place.start) && Valid(place.length) &&
                   place.length > 0 && Valid(place.start + place.length) && place.offset >= 0 &&
@@ -423,16 +438,18 @@ bool ReadFirstSettings(Project& project) {
 }
 
 juce::Result ReadSettings(Project& project, const juce::File& folder) {
-  for (auto& track : project.tracks) {
-    if (!track.instrument || track.instrument->settings.name().isEmpty()) continue;
-    auto& settings = track.instrument->settings;
+  auto how = juce::Result::ok();
+  ForEachPlugin(project, [&](int, Plugin& plugin) {
+    auto& settings = plugin.settings;
+    if (how.failed() || settings.name().isEmpty()) return;
     const auto file = FileOf(settings, folder);
     juce::MemoryBlock bytes;
-    if (!file.loadFileAsData(bytes))
-      return juce::Result::fail("Can't read " + file.getFullPathName());
-    settings = {std::move(bytes), settings.name()};
-  }
-  return juce::Result::ok();
+    if (file.loadFileAsData(bytes))
+      settings = {std::move(bytes), settings.name()};
+    else
+      how = juce::Result::fail("Can't read " + file.getFullPathName());
+  });
+  return how;
 }
 
 juce::Result Load(const juce::File& file, Project& project) {
@@ -505,9 +522,14 @@ juce::Result Check(const Project& project) {
   const auto valid = [](const auto& each) { return Valid(each); };
   const auto damaged = juce::Result::fail("This song is damaged");
   std::set<int> ids;
+  const auto fresh = [&](const auto& each) {
+    return each.id >= 1 && each.id <= kHighestId && ids.insert(each.id).second;
+  };
   juce::int64 notes = 0;
+  if (!std::ranges::all_of(project.effects, fresh)) return damaged;
   for (const auto& track : project.tracks) {
-    if (!Valid(track) || !ids.insert(track.id).second) return damaged;
+    if (!Valid(track) || !fresh(track) || !std::ranges::all_of(track.effects, fresh))
+      return damaged;
     notes += CountNotes(track);
   }
   const auto& loop = project.loop;
@@ -528,6 +550,28 @@ const Track* Find(const Project& project, int track) {
 
 Track* Find(Project& project, int track) {
   return const_cast<Track*>(Find(std::as_const(project), track));
+}
+
+const std::vector<Effect>* EffectsOf(const Project& project, int track) {
+  if (track == engine::kMix) return &project.effects;
+  const auto* const found = Find(project, track);
+  return found == nullptr ? nullptr : &found->effects;
+}
+
+std::vector<Effect>* EffectsOf(Project& project, int track) {
+  return const_cast<std::vector<Effect>*>(EffectsOf(std::as_const(project), track));
+}
+
+const Plugin* PluginOf(const Project& project, int id) {
+  const Plugin* found = nullptr;
+  ForEachPlugin(project, [&](int each, const Plugin& plugin) {
+    if (each == id) found = &plugin;
+  });
+  return found;
+}
+
+Plugin* PluginOf(Project& project, int id) {
+  return const_cast<Plugin*>(PluginOf(std::as_const(project), id));
 }
 
 std::vector<engine::Note> NotesOf(const Track& track) {

@@ -34,6 +34,26 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
 
   const auto digits = juce::String(song.tracks.size()).length();
   const engine::TempoMap tempo(song.tempo);
+  // What there is of the effects that are on, or nothing if one is off, which is `stops`.
+  const auto chain = [&](const std::vector<project::Effect>& effects, bool heard,
+                         std::optional<int>& stops) {
+    std::vector<engine::Job::Effect> all;
+    std::vector<int> loading, missing;
+    for (const auto& effect : effects) {
+      if (!effect.on) continue;
+      const auto found = look(effect.id, effect.plugin);
+      if (found.off) return stops = effect.id, std::vector<engine::Job::Effect>();
+      if (found.plugin)
+        all.push_back({*found.plugin, *effect.plugin.settings});
+      else
+        (found.loading ? loading : missing).push_back(effect.id);
+    }
+    if (heard) {
+      order.loading.insert(order.loading.end(), loading.begin(), loading.end());
+      order.missing.insert(order.missing.end(), missing.begin(), missing.end());
+    }
+    return all;
+  };
   int number = 0;
   for (const auto& track : song.tracks) {
     ++number;
@@ -48,16 +68,25 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
     }
     auto notes = project::NotesOf(track);
     const bool has_any = engine::AnySound(notes, tempo, rate, range);
-    const auto found = track.instrument ? look(track) : Found();
+    const auto found = track.instrument ? look(track.id, *track.instrument) : Found();
     if (!found.plugin) {
       if (has_any) (found.loading ? order.loading : order.silent).push_back(track.id);
       continue;
     }
-    job.tracks.push_back({*found.plugin, *track.instrument->settings, std::move(notes), track.mix});
+    std::optional<int> stops;
+    auto effects = chain(track.effects, has_any, stops);
+    if (stops) {
+      if (has_any) order.silent.push_back(track.id);
+      continue;
+    }
+    job.tracks.push_back({*found.plugin, *track.instrument->settings, std::move(notes), track.mix,
+                          std::move(effects)});
     if (part == Part::kEachTrack)
       job.outputs.push_back({own(), static_cast<int>(job.tracks.size())});
   }
-  if (part != Part::kEachTrack && !job.tracks.empty()) job.outputs.push_back({where});
+  if (part == Part::kEachTrack) return order;
+  job.effects = chain(song.effects, true, order.stops);
+  if (!job.tracks.empty() && !order.stops) job.outputs.push_back({where});
   return order;
 }
 

@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+#include "domains/media/libs/engine/chain.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/timeline.h"
 #include "domains/media/libs/project/shared.h"
@@ -60,13 +61,22 @@ struct Place {
   bool operator==(const Place&) const = default;
 };
 
+struct Effect {
+  int id = 0;  // From 1. It never changes, and no other effect or track has it.
+  Plugin plugin;
+  bool on = true;  // Or the sound goes past it.
+
+  bool operator==(const Effect&) const = default;
+};
+
 struct Track {
   juce::String name;
   std::optional<Plugin> instrument;
-  int id = 1;  // From 1. It never changes, and no other track has it.
+  int id = 1;  // From 1. It never changes, and no other track or effect has it.
   std::vector<Clip> clips = {};
   std::vector<Place> places = {};
   engine::Mix mix = {};
+  std::vector<Effect> effects = {};  // In order, before the mix.
 
   bool operator==(const Track&) const = default;
 };
@@ -76,7 +86,8 @@ struct Project {
   std::vector<engine::Tempo> tempo = {};   // 120 if there is none.
   std::vector<engine::Meter> meters = {};  // 4/4 if there is none.
   std::optional<engine::Loop> loop = {};
-  bool loops = true;  // Or the loop is off, and only kept.
+  bool loops = true;                 // Or the loop is off, and only kept.
+  std::vector<Effect> effects = {};  // That all of the tracks go through together.
 
   bool operator==(const Project&) const = default;
 };
@@ -97,6 +108,26 @@ inline bool Valid(const Project& project) { return Check(project).wasOk(); }
 
 const Track* Find(const Project& project, int track);
 Track* Find(Project& project, int track);
+
+// The effects of a track, or of all of them together for engine::kMix, if there is such a track.
+const std::vector<Effect>* EffectsOf(const Project& project, int track);
+std::vector<Effect>* EffectsOf(Project& project, int track);
+
+// Calls `with` with each plug-in, and the ID that it goes by: its effect's, or its track's if it is
+// the instrument.
+template <typename AProject, typename With>
+void ForEachPlugin(AProject& project, With with) {
+  const auto each = [&](auto& effects) {
+    for (auto& effect : effects) with(effect.id, effect.plugin);
+  };
+  for (auto& track : project.tracks) {
+    if (track.instrument) with(track.id, *track.instrument);
+    each(track.effects);
+  }
+  each(project.effects);
+}
+const Plugin* PluginOf(const Project& project, int id);
+Plugin* PluginOf(Project& project, int id);
 
 // All that `track`, a valid one, plays, from the start of the song. A note ends with its clip and
 // with its place, and one that began before its place isn't played.

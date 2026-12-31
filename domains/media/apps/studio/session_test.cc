@@ -34,6 +34,7 @@ class SessionTest : public ::testing::Test {
     home.deleteRecursively();
     faulty = Describe("FAULTY");
     example = Describe("EXAMPLE");
+    effect = Describe("FAULTY_EFFECT");
     session = Start();
   }
   void TearDown() override {
@@ -111,6 +112,46 @@ class SessionTest : public ::testing::Test {
       return track.state == engine::Engine::State::kPlaying && !track.settings.isEmpty();
     }));
   }
+  // Either of the faulty ones, this loud.
+  static juce::MemoryBlock Saved(const juce::PluginDescription& of, float level) {
+    juce::VST3PluginFormatHeadless format;
+    juce::String error;
+    const auto made = format.createInstanceFromDescription(of, 48000, 480, error);
+    EXPECT_NE(made, nullptr) << error;
+    made->getParameters()[0]->setValue(level);
+    juce::AudioBuffer<float> audio(2, 480);
+    juce::MidiBuffer midi;
+    made->prepareToPlay(48000, 480);
+    made->processBlock(audio, midi);
+    juce::MemoryBlock settings;
+    made->getStateInformation(settings);
+    return settings;
+  }
+  // As Begin, with a key held, but as loud as an effect here can't stand.
+  void BeginLoud() {
+    session->SetInstalled({faulty, example, effect});
+    session->Edit("a loud one", [&](auto& song) {
+      song.tracks[0].instrument = project::Describe(faulty);
+      song.tracks[0].instrument->settings = Saved(faulty, 0.95f);
+      song.tracks[0].id = 5;
+    });
+    ASSERT_TRUE(Playing());
+    Hold();
+    ASSERT_TRUE(Hears(0.95f));
+  }
+  [[nodiscard]] bool Loaded(int plugin) {
+    return Until([&] {
+      const auto& all = session->engine().tracks();
+      return all.contains(plugin) && all.at(plugin).state == engine::Engine::State::kPlaying &&
+             !all.at(plugin).settings.isEmpty();
+    });
+  }
+  // On this track, in the order that it goes through them.
+  std::vector<int> Chain(int track) const {
+    std::vector<int> ids;
+    for (const auto& each : *project::EffectsOf(session->song(), track)) ids.push_back(each.id);
+    return ids;
+  }
   static void DeleteTheFirst(project::Project& song) { song.tracks.erase(song.tracks.begin()); }
   void Wait(double seconds) { std::this_thread::sleep_for(std::chrono::duration<double>(seconds)); }
   // The player turns a knob.
@@ -124,7 +165,7 @@ class SessionTest : public ::testing::Test {
   const juce::File home = juce::File(::testing::TempDir()).getChildFile("home");
   const juce::File untitled = home.getChildFile("Untitled.mqstudio");
   const juce::File song = home.getChildFile("Song.mqstudio");
-  juce::PluginDescription faulty, example;
+  juce::PluginDescription faulty, example, effect;
   std::unique_ptr<Session> session;
 };
 
@@ -1269,6 +1310,186 @@ TEST_F(SessionTest, DeletingTheLastOfThreeLeavesTheOneBeforeIt) {
   session->AddTrack();
   session->DeleteTrack();
   EXPECT_EQ(session->track(), 2);
+}
+
+TEST_F(SessionTest, OffersInstrumentsAndEffectsApart) {
+  auto maker = example;  // Of noise, from nothing.
+  maker.name = "Maker";
+  maker.isInstrument = false;
+  maker.numInputChannels = 0;
+  maker.fileOrIdentifier = "/maker";
+  session->SetInstalled({effect, maker, example});
+  ASSERT_EQ(session->Effects().size(), 1);
+  EXPECT_EQ(session->Effects()[0].name, effect.name);
+  ASSERT_EQ(session->Instruments().size(), 1);
+}
+
+TEST_F(SessionTest, AnEffectIsHeardAndCanBeTurnedOffAndRemoved) {
+  Begin();
+  session->SetInstalled({faulty, example, effect});
+  Hold();
+  session->AddEffect(1, effect);
+  EXPECT_EQ(session->undoes(), "adding " + effect.name);
+  EXPECT_TRUE(Hears(0.125f));
+  session->AddEffect(engine::kMix, effect);
+  EXPECT_TRUE(Hears(0.0625f));
+  const int first = Chain(1).at(0), mix = Chain(engine::kMix).at(0);
+  session->TurnEffect(first, false);
+  EXPECT_EQ(session->undoes(), "turning off " + effect.name);
+  EXPECT_TRUE(Hears(0.125f));
+  session->RemoveEffect(mix);
+  ASSERT_TRUE(Until([&] { return session->undoes() == "removing " + effect.name; }));
+  EXPECT_TRUE(Hears(0.25f));
+  session->TurnEffect(first, true);
+  EXPECT_EQ(session->undoes(), "turning on " + effect.name);
+  EXPECT_TRUE(Hears(0.125f));
+  session->Undo();
+  session->Undo();
+  EXPECT_EQ(Chain(engine::kMix), std::vector{mix});
+  EXPECT_TRUE(Hears(0.125f));
+  EXPECT_EQ(session->Status(), "");
+}
+
+TEST_F(SessionTest, AnEffectMovesAsFarAsThereIsRoom) {
+  session->SetInstalled({example, effect});
+  for (int i = 0; i < 3; ++i) session->AddEffect(1, effect);
+  const auto all = Chain(1);
+  ASSERT_EQ(all.size(), 3u);
+  session->MoveEffect(all[0], 1);
+  EXPECT_EQ(session->undoes(), "moving " + effect.name);
+  EXPECT_EQ(Chain(1), (std::vector{all[1], all[0], all[2]}));
+  session->MoveEffect(all[2], -5);
+  EXPECT_EQ(Chain(1), (std::vector{all[2], all[1], all[0]}));
+  session->Undo();
+  session->MoveEffect(all[2], 1);  // It is the last.
+  session->MoveEffect(77, 1);
+  session->RemoveEffect(77);
+  session->TurnEffect(77, false);
+  session->AddEffect(77, effect);
+  EXPECT_EQ(Chain(1), (std::vector{all[1], all[0], all[2]}));
+  EXPECT_FALSE(session->redoes().isEmpty());  // None of those was an edit.
+}
+
+TEST_F(SessionTest, AnEffectComesBackWithItsSound) {
+  Begin();
+  session->SetInstalled({faulty, example, effect});
+  Hold();
+  const auto quiet = Saved(effect, 0.25f);
+  session->Edit("adding", [&](auto& song) {
+    project::Effect one{.id = 20, .plugin = project::Describe(effect)};
+    one.plugin.settings = quiet;
+    song.tracks[0].effects.push_back(one);
+  });
+  EXPECT_TRUE(Hears(0.0625f));
+  ASSERT_TRUE(Loaded(20));
+  session->RemoveEffect(20);
+  EXPECT_TRUE(Hears(0.25f));
+  session->Undo();
+  EXPECT_TRUE(Hears(0.0625f));
+  EXPECT_EQ(*session->song().tracks[0].effects.at(0).plugin.settings, quiet);
+  ASSERT_TRUE(Loaded(20));
+  session->DeleteTrack();
+  ASSERT_TRUE(Until([&] { return session->song().tracks.empty(); }));
+  EXPECT_TRUE(session->engine().tracks().empty());
+  session->Undo();
+  ASSERT_TRUE(Playing() && Loaded(20));
+  Hold();
+  EXPECT_TRUE(Hears(0.0625f));
+  EXPECT_GT(session->NewId(), 20);
+}
+
+TEST_F(SessionTest, AnotherInstrumentGoesThroughTheSameEffects) {
+  Begin();
+  session->SetInstalled({faulty, example, effect});
+  session->AddEffect(1, effect);
+  const int id = Chain(1).at(0);
+  ASSERT_TRUE(Loaded(id));
+  Switch(example);
+  ASSERT_TRUE(Playing());
+  Switch(faulty);
+  ASSERT_TRUE(Playing());
+  Hold();
+  EXPECT_TRUE(Hears(0.125f));
+}
+
+TEST_F(SessionTest, EffectsAreSavedWithTheSongAndNotInTheNext) {
+  Begin();
+  session->SetInstalled({faulty, example, effect});
+  session->AddEffect(1, effect);
+  session->AddEffect(engine::kMix, effect);
+  ASSERT_TRUE(Loaded(Chain(1).at(0)) && Loaded(Chain(engine::kMix).at(0)));
+  ASSERT_TRUE(Save(song).wasOk());
+  const auto saved = session->song();
+  session->New();
+  ASSERT_TRUE(Playing());
+  Hold();
+  EXPECT_TRUE(Hears(0.25f));
+  ASSERT_TRUE(session->Open(song).wasOk());
+  EXPECT_EQ(session->song(), saved);
+  ASSERT_TRUE(Playing());
+  Hold();
+  EXPECT_TRUE(Hears(0.0625f));
+}
+
+// It could be there to keep a track from being too loud.
+TEST_F(SessionTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
+  BeginLoud();
+  const auto& name = effect.name;
+  session->AddEffect(5, effect);
+  const int id = Chain(5).at(0);
+  EXPECT_EQ(session->Status(), "Loading " + name);
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  const auto said = name + " crashed, so Track 1 is silent";
+  EXPECT_EQ(session->Status(), said);
+  EXPECT_EQ(session->Trouble(5), said);
+  EXPECT_EQ(session->TroubleWith(id), said);
+  ASSERT_TRUE(Playing());
+  Hold();
+  EXPECT_TRUE(FallsSilent());
+  session->TurnEffect(id, false);
+  EXPECT_FALSE(session->off());
+  EXPECT_EQ(session->Status(), "");
+  EXPECT_TRUE(Hears(0.95f));
+  session->Undo();
+  EXPECT_EQ(session->Status(), said);
+  session->Play(juce::MidiMessage::noteOff(1, 60));
+  session->TurnOn();
+  EXPECT_FALSE(session->off());
+  ASSERT_TRUE(Loaded(id));
+  EXPECT_EQ(session->Status(), "");
+}
+
+TEST_F(SessionTest, NothingIsHeardWhileAnEffectOnTheMixHasCrashed) {
+  BeginLoud();
+  session->AddEffect(engine::kMix, effect);
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  EXPECT_EQ(session->Status(), effect.name + " crashed, so nothing can be heard");
+  EXPECT_EQ(session->Trouble(5), "");
+  ASSERT_TRUE(Playing());
+  Hold();
+  EXPECT_TRUE(FallsSilent());
+  session->RemoveEffect(Chain(engine::kMix).at(0));
+  EXPECT_FALSE(session->off());
+  EXPECT_TRUE(Hears(0.95f));
+}
+
+TEST_F(SessionTest, TheSoundGoesPastAnEffectThatIsNotHere) {
+  Begin();
+  session->AddEffect(1, effect);
+  Hold();
+  EXPECT_EQ(session->Status(), effect.name +
+                                   " isn't installed, so the sound goes past it. The "
+                                   "song keeps its settings.");
+  EXPECT_FALSE(session->off());
+  EXPECT_TRUE(Hears(0.25f));
+  auto gone = effect;
+  gone.fileOrIdentifier = "/nonexistent.vst3";
+  session->SetInstalled({faulty, example, gone});
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  EXPECT_TRUE(
+      session->Status().startsWith(effect.name + " can't be loaded, so the sound goes past it: "))
+      << session->Status();
+  EXPECT_TRUE(Hears(0.25f));
 }
 
 }  // namespace

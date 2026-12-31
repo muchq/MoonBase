@@ -149,12 +149,14 @@ cc_test(
     srcs = ["desk_test.cc"],
     data = [
         "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:FaultyEffect_vst3",
         "//domains/media/libs/engine/testing:Faulty_vst3",
         "//domains/media/libs/engine/testing:silent_engine",
     ],
     env = {
         "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "FAULTY_EFFECT": "$(rootpath //domains/media/libs/engine/testing:FaultyEffect_vst3)",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
     },
     linkopts = ALSA_LINKOPTS,
@@ -346,6 +348,7 @@ cc_library(
     deps = [
         ":part",
         ":session",
+        "//domains/media/libs/engine:chain",
         "//domains/media/libs/engine:exporter",
         "//domains/media/libs/engine:job",
         "//domains/media/libs/engine:sequencer",
@@ -387,11 +390,13 @@ cc_test(
     timeout = "moderate",
     srcs = ["export_test.cc"],
     data = [
+        "//domains/media/libs/engine/testing:FaultyEffect_vst3",
         "//domains/media/libs/engine/testing:Faulty_vst3",
         "//domains/media/libs/engine/testing:silent_engine",
     ],
     env = {
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "FAULTY_EFFECT": "$(rootpath //domains/media/libs/engine/testing:FaultyEffect_vst3)",
         # Overwrites what is freed, so that using it shows.
         "MALLOC_PERTURB_": "85",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
@@ -423,12 +428,14 @@ cc_test(
     data = [
         ":MuchQ-Studio",
         "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:FaultyEffect_vst3",
         "//domains/media/libs/engine/testing:Faulty_vst3",
         "//domains/media/libs/engine/testing:silent_engine",
     ],
     env = {
         "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "FAULTY_EFFECT": "$(rootpath //domains/media/libs/engine/testing:FaultyEffect_vst3)",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
         "STUDIO": "$(rootpath :MuchQ-Studio)",
     },
@@ -548,6 +555,7 @@ cc_library(
     linkstatic = True,
     deps = [
         "//domains/media/libs/engine",
+        "//domains/media/libs/engine:chain",
         "//domains/media/libs/engine:mix",
         "//domains/media/libs/project",
         "@rules_juce//juce:processors",
@@ -561,12 +569,14 @@ cc_test(
     srcs = ["session_test.cc"],
     data = [
         "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:FaultyEffect_vst3",
         "//domains/media/libs/engine/testing:Faulty_vst3",
         "//domains/media/libs/engine/testing:silent_engine",
     ],
     env = {
         "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "FAULTY_EFFECT": "$(rootpath //domains/media/libs/engine/testing:FaultyEffect_vst3)",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
     },
     linkopts = ALSA_LINKOPTS,

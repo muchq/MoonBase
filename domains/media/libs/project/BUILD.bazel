@@ -11,6 +11,7 @@ cc_library(
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
     deps = [
+        "//domains/media/libs/engine:chain",
         "//domains/media/libs/engine:mix",
         "//domains/media/libs/engine:timeline",
         "@rules_juce//juce:processors",
@@ -22,12 +23,15 @@ cc_test(
     size = "small",
     srcs = ["project_test.cc"],
     data = [
+        "testdata/fourth/project.json",
+        "testdata/fourth/settings/dd770ed7c75f4918aaa9144f6a79e8ed.bin",
         "testdata/second/project.json",
         "testdata/second/settings/dd770ed7c75f4918aaa9144f6a79e8ed.bin",
         "testdata/third/project.json",
         "testdata/third/settings/dd770ed7c75f4918aaa9144f6a79e8ed.bin",
     ],
     env = {
+        "FOURTH": "$(rootpath testdata/fourth/project.json)",
         "SECOND": "$(rootpath testdata/second/project.json)",
         "THIRD": "$(rootpath testdata/third/project.json)",
     },
