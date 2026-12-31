@@ -216,7 +216,7 @@ void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection)
                   ". Export again in a moment.");
     if (job.outputs.empty())
       return Tell("There is nothing to export, as " +
-                  (silent.empty() ? juce::String("no instrument is playing.")
+                  (silent.empty() ? juce::String("no track is playing.")
                                   : "the instrument isn't playing: " + left_out + "."));
     const auto name = where.getFileNameWithoutExtension();
     if (silent.empty()) return Render(std::move(job), name);

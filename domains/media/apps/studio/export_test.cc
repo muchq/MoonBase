@@ -225,7 +225,7 @@ TEST_F(ExportTest, SaysSoWhenNoInstrumentPlaysAnEmptySelection) {
   session->Edit("bare", [](auto& song) { song.tracks[0].instrument = {}; });
   files->Export(Part::kSelection, {0, kBeat});
   ASSERT_TRUE(Until([&] { return !dialogs.asked.isEmpty(); }));
-  EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as no instrument is playing.");
+  EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as no track is playing.");
   dialogs.waiting(0);
 }
 

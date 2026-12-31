@@ -36,6 +36,7 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
   int number = 0;
   for (const auto& track : song.tracks) {
     ++number;
+    if (track.mix.mute) continue;
     auto notes = project::NotesOf(track);
     const bool has_any = engine::AnySound(notes, tempo, rate, range);
     const auto found = track.instrument ? look(track) : Found();
@@ -43,7 +44,7 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
       if (has_any) (found.loading ? order.loading : order.silent).push_back(track.id);
       continue;
     }
-    job.tracks.push_back({*found.plugin, *track.instrument->settings, std::move(notes)});
+    job.tracks.push_back({*found.plugin, *track.instrument->settings, std::move(notes), track.mix});
     if (part == Part::kEachTrack) {
       const auto name =
           juce::String(number).paddedLeft('0', digits) + " " + track.instrument->name + ".wav";

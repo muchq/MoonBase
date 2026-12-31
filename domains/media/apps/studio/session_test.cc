@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <functional>
 #include <future>
@@ -94,6 +95,11 @@ class SessionTest : public ::testing::Test {
     EXPECT_FALSE(Until([] { return false; }, 1));
     session->engine().TakePeak();
     return !Until([&] { return session->engine().TakePeak() > 0.0f; }, 1);
+  }
+  void Hold() { Press(60); }
+  // The loudest sample there is now, whatever sounded before.
+  [[nodiscard]] bool Hears(float level) {
+    return Until([&] { return std::abs(session->engine().TakePeak() - level) < 1e-5f; }, 10);
   }
   // A second track that plays the faulty one.
   void AddATrack() {
@@ -1040,6 +1046,63 @@ TEST_F(SessionTest, TheMetronomeClicksAndIsNoPartOfTheSong) {
   EXPECT_TRUE(session->metronome());
   session->engine().TakePeak();
   EXPECT_TRUE(Sounds());  // An edit leaves it on.
+}
+
+TEST_F(SessionTest, ATrackIsAsLoudAsTheSongSays) {
+  Begin();
+  Hold();
+  const auto volume = [&](double decibels) {
+    session->Edit("volume", [=](auto& song) { song.tracks[0].mix.volume = decibels; });
+  };
+  volume(-20.0);
+  EXPECT_TRUE(Hears(0.025f));
+  session->TryMix(1, {.volume = -40.0});
+  EXPECT_TRUE(Hears(0.0025f));
+  EXPECT_EQ(session->song().tracks[0].mix.volume, -20.0);
+  volume(-40.0);
+  EXPECT_TRUE(Hears(0.0025f));
+  session->Undo();
+  EXPECT_TRUE(Hears(0.025f));
+  volume(engine::Mix::kLoudest);
+  ASSERT_TRUE(Save(song).wasOk());
+  session->New();
+  ASSERT_TRUE(session->Open(song).wasOk());
+  ASSERT_TRUE(Playing());
+  Hold();
+  EXPECT_TRUE(Hears(0.498816f));
+}
+
+TEST_F(SessionTest, OnlyWhatIsSoloedIsHeardAndThatIsNoPartOfTheSong) {
+  Begin();
+  AddATrack();
+  const auto before = session->song();
+  EXPECT_TRUE(session->heard(1) && session->heard(2));
+  session->Solo(2, true);
+  EXPECT_TRUE(session->soloed(2) && session->heard(2));
+  EXPECT_FALSE(session->soloed(1) || session->heard(1));
+  session->Select(1);
+  Hold();
+  EXPECT_TRUE(FallsSilent());
+  session->Solo(1, true);  // Both are.
+  EXPECT_TRUE(Hears(0.25f));
+  session->TryMix(1, {.volume = -20.0});
+  EXPECT_TRUE(Hears(0.025f));
+  session->TryMix(1, {});
+  session->Solo(1, false);
+  session->TryMix(1, {.volume = -20.0});  // Which it isn't heard by.
+  EXPECT_TRUE(FallsSilent());
+  EXPECT_EQ(session->song(), before);
+  EXPECT_EQ(session->undoes(), "adding a track");
+  session->Select(2);
+  session->DeleteTrack();  // The only one that is.
+  EXPECT_TRUE(Until([&] { return session->heard(1); }));
+  EXPECT_TRUE(Hears(0.25f));
+  session->Undo();
+  EXPECT_FALSE(session->heard(1));
+  session->Edit("muting", [](auto& song) { song.tracks[1].mix.mute = true; });
+  EXPECT_FALSE(session->heard(2));
+  session->New();
+  EXPECT_TRUE(session->heard(1));
 }
 
 // A sampler's settings can be tens of megabytes.

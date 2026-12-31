@@ -13,7 +13,7 @@ namespace project {
 namespace {
 
 // Goes up with any change to what is in the file, as an older app would lose what it can't read.
-constexpr int kVersion = 2;
+constexpr int kVersion = 3;
 
 constexpr char kBend[] = "bend", kPressure[] = "pressure";
 
@@ -140,11 +140,20 @@ juce::var ToJson(const Place& place) {
   return json.release();
 }
 
+juce::var ToJson(const engine::Mix& mix) {
+  auto json = std::make_unique<juce::DynamicObject>();
+  json->setProperty("volume", mix.volume);
+  json->setProperty("pan", mix.pan);
+  json->setProperty("mute", mix.mute);
+  return json.release();
+}
+
 juce::var ToJson(const Track& track) {
   auto json = std::make_unique<juce::DynamicObject>();
   json->setProperty("id", track.id);
   json->setProperty("name", track.name);
   if (track.instrument) json->setProperty("instrument", ToJson(*track.instrument));
+  json->setProperty("mix", ToJson(track.mix));
   json->setProperty("clips", ToJson(track.clips));
   json->setProperty("places", ToJson(track.places));
   return json.release();
@@ -266,6 +275,11 @@ bool Read(const juce::var& json, Place& place) {
          Read(json["length"], place.length) && Read(json["offset"], place.offset);
 }
 
+bool Read(const juce::var& json, engine::Mix& mix) {
+  return Read(json["volume"], mix.volume) && Read(json["pan"], mix.pan) &&
+         Read(json["mute"], mix.mute);
+}
+
 bool Read(const juce::var& json, Track& track) {
   return Read(json["name"], track.name) &&
          (!json.hasProperty("instrument") || Read(json["instrument"], track.instrument.emplace()));
@@ -279,7 +293,8 @@ bool Read(const juce::var& json, int version, Project& project) {
     if (version == 1)
       track.id = static_cast<int>(i) + 1;
     else if (!Read(entry["id"], track.id) || !Read(entry["clips"], track.clips) ||
-             !Read(entry["places"], track.places))
+             !Read(entry["places"], track.places) ||
+             (version > 2 && !Read(entry["mix"], track.mix)))
       return false;
   }
   if (version == 1) return true;
@@ -322,11 +337,16 @@ bool Valid(const Clip& clip) {
          std::ranges::all_of(*clip.controls, valid);
 }
 
+bool Valid(const engine::Mix& mix) {
+  return mix.volume >= engine::Mix::kQuietest && mix.volume <= engine::Mix::kLoudest &&
+         mix.pan >= -1.0 && mix.pan <= 1.0;
+}
+
 bool Valid(const Track& track) {
   std::map<int, engine::Tick> lengths;
   for (const auto& clip : track.clips)
     if (!Valid(clip) || !lengths.emplace(clip.id, clip.length).second) return false;
-  return track.id >= 1 && track.id <= kHighestId &&
+  return track.id >= 1 && track.id <= kHighestId && Valid(track.mix) &&
          std::ranges::all_of(track.places, [&](const Place& place) {
            const auto length = lengths.find(place.clip);
            return length != lengths.end() && Valid(place.start) && Valid(place.length) &&

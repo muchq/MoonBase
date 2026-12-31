@@ -284,6 +284,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":part",
+        "//domains/media/libs/engine:mix",
         "//domains/media/libs/engine:timeline",
         "//domains/media/libs/project",
         "@googletest//:gtest_main",
@@ -500,6 +501,7 @@ cc_library(
     linkstatic = True,
     deps = [
         "//domains/media/libs/engine",
+        "//domains/media/libs/engine:mix",
         "//domains/media/libs/project",
         "@rules_juce//juce:processors",
     ],

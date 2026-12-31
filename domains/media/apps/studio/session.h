@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "domains/media/libs/engine/engine.h"
+#include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/project/project.h"
 
 namespace studio {
@@ -93,6 +94,14 @@ class Session final : private juce::Timer {
   void AddTrack();
   void DeleteTrack();
 
+  // Heard at once, until the song next changes. An Edit makes it part of that.
+  void TryMix(int track, const engine::Mix& mix);
+  // While any track is soloed, only those that are can be heard. It isn't part of the song.
+  void Solo(int track, bool on);
+  bool soloed(int track) const { return soloed_.contains(track); }
+  // Whether it isn't muted, nor silenced by another that is soloed.
+  bool heard(int track) const;
+
   // Clicks on every beat while the song plays. It isn't part of the song.
   void SetMetronome(bool on);
   bool metronome() const { return timeline_.metronome; }
@@ -157,6 +166,8 @@ class Session final : private juce::Timer {
   void Become(project::Project next);
   void CarrySettings(project::Project& next) const;
   void Tell(const project::Project& last);  // Tells the engine what has changed since.
+  void TellMixes();
+  bool Silenced(int track) const;  // By others that are soloed.
   void Kept(const juce::Result& how);
   void Take(int track);  // The settings that the engine has heard.
   void timerCallback() override { Tick(); }
@@ -180,6 +191,7 @@ class Session final : private juce::Timer {
   std::future<juce::Result> keeping_;  // The autosave that is under way.
   engine::Timeline timeline_;          // As the engine has it.
   int track_ = 1;
+  std::set<int> soloed_;
   std::map<std::pair<int, int>, int> held_;  // The track of each key, by channel and key.
   int fetches_ = 0;
   std::set<int> asked_;   // The tracks that those are of.
