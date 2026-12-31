@@ -123,6 +123,11 @@ with nothing happening on it waits for its owner, not for a timer.
 scope corrections — back into the issue so it stays the source of truth. File
 follow-ups for what you deliberately left out rather than leaving it implicit.
 
+**Show UI changes in the PR body.** A PR that changes how a page, an app or a
+plug-in's window looks has screenshots of it in the description, with the old
+look beside the new where there was one. A web page is shown on a desktop and
+on a phone. Update them when a later push changes the look.
+
 **What goes in commit messages, comments and PR bodies is one set of rules**,
 and they live under "Writing it down" below.
 
