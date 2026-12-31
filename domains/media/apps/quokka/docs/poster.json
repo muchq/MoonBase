@@ -1,5 +1,6 @@
 {
   "line": "It only wants to be louder.",
+  "about": "A limiter for the end of a mix. It makes the mix louder without going over the ceiling.",
   "ink": "#2B1D12",
   "quiet": "#453325",
   "accent": "#00707F",

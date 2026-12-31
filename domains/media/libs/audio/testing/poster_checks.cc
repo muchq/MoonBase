@@ -42,10 +42,20 @@ class PosterTest : public EditorTest {
     on_accent = Contrast(accent, dark) > Contrast(accent, light) ? dark : light;
   }
 
+  static juce::File Docs() {
+    return juce::File::getCurrentWorkingDirectory().getChildFile(std::getenv("DOCS"));
+  }
+
+  /// What the plug-in is, in words that only docs/poster.json has.
+  static juce::String Description() {
+    return juce::JSON::parse(Docs().getChildFile("poster.json"))["about"].toString();
+  }
+
   juce::String Facts() const {
     const auto hex = [](juce::Colour colour) { return "#" + colour.toDisplayString(false); };
     auto facts = std::make_unique<juce::DynamicObject>();
     facts->setProperty("line", about->line());
+    facts->setProperty("about", Description());
     facts->setProperty("ink", hex(Theme().ink));
     facts->setProperty("quiet", hex(Brand::Quiet(Theme())));
     facts->setProperty("accent", hex(accent));
@@ -73,6 +83,14 @@ TEST_F(PosterTest, WordsRead) {
   EXPECT_GE(LeastContrast(washed, words, Theme().ink), 4.5f);
 }
 
+TEST_F(PosterTest, SaysWhatThePluginIs) {
+  const auto description = Description();
+  EXPECT_TRUE(description.endsWithChar('.'))
+      << "Say what it is and does under \"about\" in docs/poster.json: \"" << description << '"';
+  // Three lines or so in the installer, above what is new.
+  EXPECT_LE(description.length(), 120);
+}
+
 TEST_F(PosterTest, TheInstallersIsUpToDate) {
   if (const char* const dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
     juce::FileOutputStream jpeg(juce::File(dir).getChildFile("poster.jpg"));
@@ -81,7 +99,7 @@ TEST_F(PosterTest, TheInstallersIsUpToDate) {
     EXPECT_TRUE(format.writeImageToStream(picture, jpeg));
     juce::File(dir).getChildFile("poster.json").replaceWithText(Facts(), false, false, "\n");
   }
-  const auto docs = juce::File::getCurrentWorkingDirectory().getChildFile(std::getenv("DOCS"));
+  const auto docs = Docs();
   const juce::String advice = "Copy poster.jpg and poster.json from test.outputs to docs/";
   EXPECT_EQ(docs.getChildFile("poster.json").loadFileAsString(), Facts()) << advice;
   const auto kept = juce::ImageFileFormat::loadFrom(docs.getChildFile("poster.jpg"));

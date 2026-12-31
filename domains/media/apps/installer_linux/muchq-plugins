@@ -23,6 +23,21 @@ FOLDER = pathlib.Path.home() / ".vst3"
 # matches is ever replaced or removed, as another copy can be unpacked over it.
 RECORD = "Contents/Resources/muchq-version"
 ENDING = "-linux-x86_64.tar.gz"
+# As each one's docs/poster.json says. One newer than this script is listed without.
+ABOUT = {
+    "belfry": "A reverb the size of a bell tower, small or huge. Its tail can climb in octaves as it fades.",
+    "billionaire": "An FM synth for electric pianos, bells, plucks and basses. It plays eight notes at once.",
+    "hopscotch": "A delay whose echoes keep time with your song, straight on or from side to side.",
+    "magpie": "A sampler. Drop a recording on it and play it across the keyboard, eight notes at once.",
+    "moono": "A synth that plays one note at a time, for basses and leads.",
+    "moonquake": "A synth for kick drums. It draws each kick as you shape it.",
+    "panini": "An equalizer with four bands. Drag points on a curve to cut or lift parts of a sound.",
+    "polymoon": "A synth that plays eight notes at once, for chords and pads.",
+    "quokka": "A limiter for the end of a mix. It makes the mix louder without going over the ceiling.",
+    "squish": "A compressor. It evens out how loud a sound is, or ducks one track under another.",
+    "toasty": "A saturator, from a little warmth to heavy distortion.",
+    "trucks": "A drum synth for hats, cymbals, claps, booms and rattles.",
+}
 STOPS = {signal.SIGTERM, signal.SIGHUP, signal.SIGINT}
 
 
@@ -239,7 +254,10 @@ def show(beta):
             state = f"not installed ({latest})"
         else:
             state = f"not installed ({beta}, a beta)"
-        print(f"{name:{max(map(len, names)) + 4}}{state}")
+        width = max(map(len, names)) + 4
+        print(f"{name:{width}}{state}")
+        if name.lower() in ABOUT:
+            print(" " * width + ABOUT[name.lower()])
 
 
 def each(names, action):
