@@ -135,6 +135,8 @@ jobs:
         run: ./scripts/test-mac-installer-needed
       - name: Test plug-in release scripts
         run: ./scripts/test-plugin-release
+      - name: Test offline-installer
+        run: ./scripts/test-offline-installer
       - name: Test the Linux plug-in installer
         run: ./domains/media/apps/installer_linux/test_muchq_plugins.py
 
