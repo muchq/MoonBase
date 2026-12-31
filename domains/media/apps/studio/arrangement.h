@@ -92,7 +92,7 @@ class Arrangement final : public juce::Component {
   std::optional<engine::Loop> selection_;
   // Whether a drag would select, and whether one does.
   bool selects_ = false, selecting_ = false;
-  int songs_ = 0;  // The one that was last shown.
+  int song_ = 0;  // The one that was last shown, by Session::songs.
   std::unique_ptr<Canvas> canvas_;
   Line line_;
   Roll roll_;

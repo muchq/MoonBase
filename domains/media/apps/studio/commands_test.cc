@@ -91,6 +91,10 @@ TEST_F(CommandsTest, ExportsWhatThereIs) {
 
 TEST_F(CommandsTest, ExportsWhatIsSelected) {
   arrangement.setSize(800, 200);
+  session.Edit("a clip", [](auto& song) {
+    song.tracks[0].clips = {{.id = 1, .name = "", .length = 3840}};
+    song.tracks[0].places = {{1, 3840, 3840}};
+  });
   const auto now = juce::Time::getCurrentTime();
   const auto event = [&](double tick) {
     const auto y = Arrangement::kRuler + 5;
@@ -117,6 +121,8 @@ TEST_F(CommandsTest, ExportsWhatIsSelected) {
   EXPECT_TRUE(Items("File").contains("Export selection..., "));
   Choose("File", "Export selection...");
   EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled selection.wav");
+  arrangement.roll().Open({1, {1, 3840, 3840}});  // Over what is selected.
+  EXPECT_TRUE(Items("File").contains("Export selection... (off), "));
 }
 
 TEST_F(CommandsTest, PlaysAndRecords) {

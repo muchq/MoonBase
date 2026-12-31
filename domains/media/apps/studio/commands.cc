@@ -42,7 +42,7 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
            [&] {
              files.Export(Part::kSelection, arrangement.selection().value_or(engine::Loop()));
            },
-           [&] { return arrangement.selection().has_value(); }},
+           [&] { return arrangement.selection() && !arrangement.roll().spot(); }},
           {"File", "Export each track...", kNone, kPlain, [&] { files.Export(Part::kEachTrack); },
            [&] { return Has(session, Part::kEachTrack); }},
           {"Edit",

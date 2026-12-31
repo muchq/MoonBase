@@ -276,11 +276,13 @@ TEST_F(ArrangementTest, WithShiftItDoesOverAClipAndTheRuler) {
   Drag(At(0, 1.5 * kBar), At(0, 3 * kBar), kShift);
   EXPECT_EQ(view.selection(), (Loop{3 * kBar / 2, 3 * kBar}));
   EXPECT_FALSE(view.chosen());
+  Click(At(0, 1.5 * kBar));
   Drag(Ruler(kBar), Ruler(2 * kBar), kShift);
   EXPECT_EQ(view.selection(), (Loop{kBar, 2 * kBar}));
+  EXPECT_FALSE(view.chosen());  // So that Delete isn't about a clip any more.
   EXPECT_EQ(transport.position(), 0);
   Drag({10, At(0, 0).y}, At(0, 2 * kBar), kShift);  // But not from a name.
-  EXPECT_FALSE(view.selection());
+  EXPECT_EQ(view.selection(), (Loop{kBar, 2 * kBar}));
   EXPECT_EQ(session.undoes(), "two tracks");
 }
 
@@ -292,13 +294,16 @@ TEST_F(ArrangementTest, AClickOnATrackSelectsNothing) {
   select();
   Click(Ruler(kBar));  // To hear it from there.
   Drag(Ruler(kBar), Ruler(2 * kBar));
+  Click({10, At(1, 0).y});  // Nor does choosing a track, or adding one.
+  Click({10, At(2, 0).y});
   EXPECT_EQ(view.selection(), (Loop{3 * kBar, 5 * kBar}));
   Click(At(0, 4 * kBar));
   EXPECT_FALSE(view.selection());
   select();
   Click(At(0, 1.5 * kBar));
   EXPECT_FALSE(view.selection());
-  Drag(At(0, 3 * kBar), At(0, 3 * kBar).translated(3, 0));
+  // A shaky one, though it is over the middle of a beat.
+  Drag(At(0, 3 * kBar).translated(7, 0), At(0, 3 * kBar).translated(10, 0));
   EXPECT_FALSE(view.selection());
   Drag(At(0, 3 * kBar), At(0, 3 * kBar).translated(5, 0));  // Which is no beat long.
   EXPECT_FALSE(view.selection());

@@ -189,8 +189,10 @@ void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection)
     if (!loading.isEmpty())
       return Tell("Still loading: " + loading.joinIntoString(", ") + ". Export again in a moment.");
     if (job.outputs.empty())
-      return Tell("There is nothing to export, as the instrument isn't playing: " +
-                  silent.joinIntoString(", ") + ".");
+      return Tell("There is nothing to export, as " +
+                  (silent.isEmpty()
+                       ? juce::String("no instrument is playing.")
+                       : "the instrument isn't playing: " + silent.joinIntoString(", ") + "."));
     const auto name = where.getFileNameWithoutExtension();
     if (silent.isEmpty()) return Render(std::move(job), name);
     dialogs_.Ask("Left out, as the instrument isn't playing: " + silent.joinIntoString(", ") +

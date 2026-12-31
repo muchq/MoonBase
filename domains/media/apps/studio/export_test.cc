@@ -153,18 +153,30 @@ TEST_F(ExportTest, WritesASelectionAsLongAsItIsAndLeavesTheLoop) {
   constexpr engine::Loop kLoop{0, 8 * kBeat};
   session->Edit("looping", [&](auto& song) { song.loop = kLoop; });
   EXPECT_FALSE(Has(*session, Part::kSelection));
-  constexpr engine::Loop kSelection{kBeat / 2, 3 * kBeat};
+  constexpr engine::Loop kSelection{kBeat / 2, 5 * kBeat};  // The song ends before that.
   EXPECT_TRUE(Has(*session, Part::kSelection, kSelection));
   ASSERT_TRUE(Playing());
   Export(Part::kSelection, kSelection);
   EXPECT_TRUE(dialogs.asked.isEmpty()) << dialogs.asked[0];
   EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled selection.wav");
   const auto audio = Read(wav);
-  EXPECT_EQ(audio.getNumSamples(), 5 * kBeatSamples / 2);
+  EXPECT_EQ(audio.getNumSamples(), 9 * kBeatSamples / 2);
   EXPECT_EQ(At(audio, kBeatSamples / 2 - kBlock), 0.0f);
   EXPECT_NEAR(At(audio, kBeatSamples / 2), 0.25f, 1e-4f);
   EXPECT_EQ(session->song().loop, kLoop);
   EXPECT_EQ(session->undoes(), "looping");
+  dialogs.answers = {"Replace"};
+  Export(Part::kSelection, {kBeat, 2 * kBeat});
+  EXPECT_EQ(Read(wav).getNumSamples(), kBeatSamples);
+}
+
+TEST_F(ExportTest, SaysSoWhenNoInstrumentPlaysAnEmptySelection) {
+  session->SetInstalled({});
+  session->Edit("bare", [](auto& song) { song.tracks[0].instrument = {}; });
+  files->Export(Part::kSelection, {0, kBeat});
+  ASSERT_TRUE(Until([&] { return !dialogs.asked.isEmpty(); }));
+  EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as no instrument is playing.");
+  dialogs.waiting(0);
 }
 
 TEST_F(ExportTest, WritesEachTrackThatHasNotes) {

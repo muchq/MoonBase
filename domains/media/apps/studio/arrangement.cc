@@ -176,7 +176,8 @@ void Arrangement::resized() {
 
 void Arrangement::Refresh() {
   const auto& song = session_.song();
-  if (const int before = std::exchange(songs_, session_.songs()); before != songs_) selection_ = {};
+  if (song_ != session_.songs()) selection_ = {};
+  song_ = session_.songs();
   roll_.Refresh();
   if (roll_.spot()) chosen_ = roll_.spot();  // Which may have moved it, or made it longer.
   if (chosen_) {
@@ -247,11 +248,12 @@ void Arrangement::mouseDown(const juce::MouseEvent& event) {
   loop_ = {};
   const auto at = event.getPosition();
   pressed_ = TickAt(at.x);
-  const bool ruler = at.y < kRuler, shift = event.mods.isShiftDown();
-  selects_ = shift || (!ruler && !ClipAt(at));
+  const bool ruler = at.y < kRuler;
+  const auto clip = ClipAt(at);
+  selects_ = event.mods.isShiftDown() || (!ruler && !clip);
   if (ruler) return;
-  selection_ = {};
-  chosen_ = shift ? std::nullopt : ClipAt(at);
+  if (at.x >= kHeads) selection_ = {};
+  chosen_ = clip;
   stretches_ = OnEdge(chosen_, at.x);
   canvas_->repaint();
   const auto& tracks = session_.song().tracks;
@@ -272,6 +274,7 @@ void Arrangement::mouseDrag(const juce::MouseEvent& event) {
     if (from.x < kHeads) return;
     const auto [start, end] = std::minmax({snap(pressed_), snap(tick)});
     selecting_ = selects_;
+    if (selecting_) chosen_ = {};
     (selects_ ? selection_ : loop_) = end - start < engine::kShortestLoop
                                           ? std::nullopt
                                           : std::optional(engine::Loop{start, end});
