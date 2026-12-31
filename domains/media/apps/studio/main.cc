@@ -1,5 +1,6 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include <functional>
 #include <memory>
 #include <utility>
 
@@ -30,12 +31,11 @@ juce::PropertiesFile::Options Kept() {
   return options;
 }
 
-class Window final : public juce::DocumentWindow {
+class Window final : public juce::DocumentWindow, private juce::Timer {
  public:
-  Window(Desk& desk, Commands& commands)
-      : DocumentWindow({}, juce::Colours::black, minimiseButton | closeButton),
-        desk_(desk),
-        commands_(commands) {
+  // With the state that another had, or none.
+  Window(Desk& desk, Commands& commands, const juce::String& state)
+      : DocumentWindow({}, juce::Colours::black, allButtons), desk_(desk), commands_(commands) {
     setUsingNativeTitleBar(true);
 #if JUCE_MAC
     juce::MenuBarModel::setMacMainMenu(&commands_);
@@ -43,11 +43,23 @@ class Window final : public juce::DocumentWindow {
     setMenuBar(&commands_);
 #endif
     setContentNonOwned(&desk_, true);
-    setResizable(false, false);
+    setResizable(true, false);
+    // Of what the system draws round it, if that is known yet.
+    juce::BorderSize<int> frame;
+    if (const auto known = getPeer()->getFrameSizeIfPresent()) frame = *known;
+    setResizeLimits(getWidth() + frame.getLeftAndRight(), getHeight() + frame.getTopAndBottom(),
+                    kMost, kMost);
     addKeyListener(&commands_.keys());
     addKeyListener(&desk_.keys());
     centreWithSize(getWidth(), getHeight());
+    // Before a window manager gives it a frame, which would be taken off its size. But only what is
+    // on a screen can fill it.
+    const bool full = state.startsWith("fs ");
+    restoreWindowStateFromString(full ? state.substring(3) : state);
+    const auto screens = juce::Desktop::getInstance().getDisplays().getTotalBounds(true);
+    setBounds(getBounds().constrainedWithin(frame.subtractedFrom(screens)));
     setVisible(true);
+    if (full) setFullScreen(true);
   }
   ~Window() override {
     removeKeyListener(&desk_.keys());
@@ -60,7 +72,25 @@ class Window final : public juce::DocumentWindow {
 #endif
   }
 
+  // Once it has been somewhere else, or of another size, for a moment.
+  std::function<void()> on_settled = [] {};
+
  private:
+  static constexpr int kMost = 1 << 14, kSettlesMs = 500;
+
+  void moved() override {
+    DocumentWindow::moved();
+    startTimer(kSettlesMs);
+  }
+  void resized() override {
+    DocumentWindow::resized();
+    startTimer(kSettlesMs);
+  }
+  void timerCallback() override {
+    stopTimer();
+    on_settled();
+  }
+
   void closeButtonPressed() override {
     juce::JUCEApplicationBase::getInstance()->systemRequestedQuit();
   }
@@ -87,10 +117,12 @@ class Studio final {
     session_.SetMetronome(settings_.getBoolValue("metronome"));
     transport_.SetCountsIn(settings_.getBoolValue("count in", true));
     session_.on_change = transport_.on_change = [this] { Refresh(); };
+    window_.on_settled = [this] { KeepWindow(); };
     Refresh();
     files_.Start(juce::File::createFileWithoutCheckingPath(last_));
   }
   ~Studio() {
+    KeepWindow();
     session_.on_change = transport_.on_change = [] {};
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
   }
@@ -120,6 +152,7 @@ class Studio final {
     settings_.setValue("metronome", session_.metronome());
     settings_.setValue("count in", transport_.counts_in());
   }
+  void KeepWindow() { settings_.setValue("window", window_.getWindowStateAsString()); }
 
   juce::PropertiesFile settings_{Home().getChildFile("Studio.settings"), Kept()};
   const juce::String last_ = settings_.getValue("song");  // Before this one takes its place.
@@ -131,7 +164,7 @@ class Studio final {
   ScreenDialogs dialogs_;
   Files files_{session_, dialogs_};
   Commands commands_{session_, files_, transport_, desk_.arrangement()};
-  Window window_{desk_, commands_};
+  Window window_{desk_, commands_, settings_.getValue("window")};
   Search search_{Program(), Home().getChildFile("Plug-ins.xml"),
                  [this](const auto& found) { session_.SetInstalled(found); }};
 };

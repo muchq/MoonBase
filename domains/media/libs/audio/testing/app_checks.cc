@@ -14,6 +14,7 @@
 #include "domains/media/libs/audio/app/icon.h"
 #include "domains/media/libs/audio/testing/app_test.h"
 #include "domains/media/libs/audio/testing/contrast.h"
+#include "domains/media/libs/audio/testing/repaints.h"
 #include "domains/media/libs/audio/ui/about.h"
 #include "domains/media/libs/audio/ui/brand.h"
 
@@ -587,6 +588,13 @@ TEST_F(FaceTest, TheIconIsUpToDate) {
     out << pictures.getMemoryBlock();
     juce::FileOutputStream png(juce::File(dir).getChildFile("icon.png"));
     juce::PNGImageFormat().writeImageToStream(IconOf(face->editor(), 512), png);
+    {
+      audio::testing::Repaints repaints(face->keys());
+      juce::Image none(juce::Image::RGB, 1, 1, true);
+      juce::Graphics g(none);
+      static_cast<juce::Component&>(face->keys()).paint(g);
+      EXPECT_TRUE(repaints.Come());
+    }
     juce::FileOutputStream window(juce::File(dir).getChildFile("app.png"));
     juce::PNGImageFormat().writeImageToStream(
         face->createComponentSnapshot(face->getLocalBounds(), true, 2.0f), window);

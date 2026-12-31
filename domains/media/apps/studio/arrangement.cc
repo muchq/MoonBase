@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
+#include <utility>
 
 namespace studio {
 namespace {
@@ -161,6 +163,7 @@ Arrangement::Arrangement(Session& session, Transport& transport)
   setComponentID("arrangement");
   setTitle("Song");
   addAndMakeVisible(*canvas_);
+  canvas_->setComponentID("canvas");
   addChildComponent(line_);
   addChildComponent(roll_);
   Refresh();
@@ -264,6 +267,8 @@ void Arrangement::mouseDown(const juce::MouseEvent& event) {
 
 void Arrangement::mouseDrag(const juce::MouseEvent& event) {
   if (!dragged_ && !loop_ && !selecting_ && event.getDistanceFromDragStart() < kShake) return;
+  const auto shown = [this] { return std::tuple(chosen_, dragged_, loop_, selection_); };
+  const auto before = shown();
   const auto from = event.getMouseDownPosition();
   const double tick = TickAt(event.x);
   const auto snap = [&](double to) {
@@ -292,7 +297,7 @@ void Arrangement::mouseDrag(const juce::MouseEvent& event) {
     else
       dragged_->start = moved(place.start);
   }
-  canvas_->repaint();
+  if (shown() != before) canvas_->repaint();
 }
 
 void Arrangement::mouseUp(const juce::MouseEvent& event) {
