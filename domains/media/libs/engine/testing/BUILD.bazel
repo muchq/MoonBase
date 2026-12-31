@@ -28,6 +28,17 @@ cc_library(
 )
 
 cc_library(
+    name = "rack_test",
+    hdrs = ["rack_test.h"],
+    deps = [
+        ":instrument",
+        "//domains/media/libs/engine:board",
+        "//domains/media/libs/engine:rack",
+        "@googletest//:gtest",
+    ],
+)
+
+cc_library(
     name = "screen",
     hdrs = ["screen.h"],
     deps = ["@rules_juce//juce:processors"],

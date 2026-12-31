@@ -5,30 +5,42 @@
 
 #include <vector>
 
+#include "domains/media/libs/engine/chain.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/timeline.h"
 
 namespace engine {
 
 // Part of a song, to be written to files that all begin and end together. All of its tracks play in
-// one mix, whichever files there are.
+// one mix, whichever files there are. A track goes by its place from 1, and a bus by its own from
+// -1 down.
 struct Job {
   struct Effect {
     juce::PluginDescription plugin;
     juce::MemoryBlock settings;
+    int hears = 0;  // As Link has it.
+  };
+  struct Bus {
+    Mix mix = {};
+    std::vector<Effect> effects = {};  // In order.
+    Send out = {};
+    std::vector<Send> sends = {};
   };
   struct Track {
     juce::PluginDescription plugin;
     juce::MemoryBlock settings;
     std::vector<Note> notes;
     Mix mix = {};
-    std::vector<Effect> effects = {};  // In order.
+    std::vector<Effect> effects = {};
+    Send out = {};
+    std::vector<Send> sends = {};
   };
   struct Output {
     juce::File file;
-    int track = 0;  // The one whose part of the mix it has, by its place from 1. Of 0, the mix.
+    int track = 0;  // Or the bus, whose part of what it goes to it has. Of 0, the mix.
   };
   std::vector<Track> tracks = {};
+  std::vector<Bus> buses = {};
   std::vector<Effect> effects = {};  // Of the mix.
   std::vector<Output> outputs = {};
   // What tracks that aren't in it have from the last time. These go as the others come.
@@ -47,6 +59,8 @@ void ForEachPlugin(AJob& job, With with) {
   for (auto& track : job.tracks) with(track, ++number);
   for (auto& track : job.tracks)
     for (auto& effect : track.effects) with(effect, ++number);
+  for (auto& bus : job.buses)
+    for (auto& effect : bus.effects) with(effect, ++number);
   for (auto& effect : job.effects) with(effect, ++number);
 }
 

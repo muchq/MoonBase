@@ -1,5 +1,7 @@
 #include "domains/media/libs/engine/loader.h"
 
+#include <vector>
+
 namespace engine {
 
 void Prepare(juce::AudioProcessor& plugin, double rate, int block) {
@@ -19,6 +21,23 @@ void Prepare(juce::AudioProcessor& plugin, double rate, int block) {
   // Started again, so that the settings it is given next are the first it plays.
   plugin.releaseResources();
   plugin.prepareToPlay(rate, block);
+}
+
+bool HasSidechain(const juce::AudioProcessor& plugin) {
+  return plugin.getBusCount(true) > 1 && plugin.getChannelCountOfBus(true, 0) > 0;
+}
+
+void SetSidechain(juce::AudioProcessor& plugin, bool on, double rate, int block) {
+  if (!HasSidechain(plugin) || (plugin.getChannelCountOfBus(true, 1) > 0) == on) return;
+  plugin.releaseResources();
+  auto layout = plugin.getBusesLayout();
+  auto& sidechain = layout.inputBuses.getReference(1);
+  using Set = juce::AudioChannelSet;
+  for (const auto& each : on ? std::vector{Set::stereo(), Set::mono()} : std::vector{Set()}) {
+    sidechain = each;
+    if (plugin.setBusesLayout(layout)) break;
+  }
+  Prepare(plugin, rate, block);
 }
 
 std::unique_ptr<juce::AudioPluginInstance> Load(juce::AudioPluginFormat& format,

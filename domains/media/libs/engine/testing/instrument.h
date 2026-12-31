@@ -17,6 +17,8 @@ class Instrument : public juce::AudioProcessor {
                            .withInput("In", juce::AudioChannelSet::canonicalChannelSet(in))
                            .withOutput("Out", juce::AudioChannelSet::canonicalChannelSet(out))) {}
 
+  explicit Instrument(const BusesProperties& buses) : AudioProcessor(buses) {}
+
   void prepareToPlay(double, int) override {}
   void releaseResources() override {}
   const juce::String getName() const override { return "Instrument"; }

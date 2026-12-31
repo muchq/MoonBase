@@ -385,6 +385,67 @@ TEST_F(RenderTest, TracksThatRingTogetherAddUpToAllButTheEndOfTheSong) {
   EXPECT_LT(rest.getMagnitude(shared, whole - shared), 1e-4f);
 }
 
+// Each as late as its way there makes it.
+TEST_F(RenderTest, TheFilesOfTracksAndBusesAddUpToWhereTheyGo) {
+  const auto file = [&](const char* name) { return folder.getChildFile(name); };
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 67, 100}}, {{0, kBeat, 72, 100}}}),
+          .outputs = {{song}},
+          .to = 2 * kBeat};
+  job.tracks[0].out = {-1};
+  job.tracks[0].effects = {{}};
+  job.tracks[1].out = {-1};
+  job.tracks[1].sends = {{-2, 0.5f}};
+  job.tracks[2].sends = {{-2}};
+  job.buses = {{.mix = {.volume = -3.0, .pan = 0.2}, .effects = {{}}}, {.effects = {{}}}};
+  Tone a(0.999), b(0.999), c(0.999);
+  Late first(100), of_group(3000), of_return(500);
+  const std::vector<juce::AudioProcessor*> plugins{&a, &b, &c, &first, &of_group, &of_return};
+  ASSERT_TRUE(Render(job, plugins, board).wasOk());
+  auto outside = job, inside = job;
+  outside.outputs = {{file("3"), 3}, {file("group"), -1}, {file("return"), -2}};
+  inside.outputs = {{file("1"), 1}, {file("2"), 2}};
+  ASSERT_TRUE(Render(outside, plugins, board).wasOk());
+  ASSERT_TRUE(Render(inside, plugins, board).wasOk());
+  const auto expect_sum = [&](juce::AudioBuffer<float> whole, const std::vector<juce::File>& of,
+                              std::array<float, 2> gains) {
+    ASSERT_EQ(whole.getNumSamples(), 2 * kBeatSamples);
+    ASSERT_GT(whole.getMagnitude(0, 100), 0.05f);  // It begins in time.
+    for (int c = 0; c < 2; ++c) {
+      whole.applyGain(c, 0, whole.getNumSamples(), 1.0f / gains[static_cast<size_t>(c)]);
+      for (const auto& each : of) whole.addFrom(c, 0, Read(each), c, 0, whole.getNumSamples(), -1);
+    }
+    EXPECT_LT(whole.getMagnitude(0, whole.getNumSamples()), 1e-6f);
+  };
+  expect_sum(Read(song), {file("3"), file("group"), file("return")}, {1.0f, 1.0f});
+  auto gains = job.buses[0].mix.Gains();
+  for (auto& gain : gains) gain /= 2;  // By its effect.
+  expect_sum(Read(file("group")), {file("1"), file("2")}, gains);
+}
+
+TEST_F(RenderTest, AMutedTrackIsHeardByASidechain) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, 2 * kBeat, 60, 100}}}),
+          .outputs = {{song}},
+          .to = 2 * kBeat};
+  job.tracks[0].mix.mute = true;
+  job.tracks[1].effects = {{{}, {}, 1}};
+  class Minus final : public testing::Instrument {
+   public:
+    Minus()
+        : Instrument(BusesProperties()
+                         .withInput("In", juce::AudioChannelSet::stereo())
+                         .withInput("Sidechain", juce::AudioChannelSet::stereo())
+                         .withOutput("Out", juce::AudioChannelSet::stereo())) {}
+    void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
+      for (int c = 0; c < 2; ++c) audio.addFrom(c, 0, audio, c + 2, 0, audio.getNumSamples(), -1);
+    }
+  } minus;
+  Tone kick, bass;
+  ASSERT_TRUE(Render(job, {&kick, &bass, &minus}, board).wasOk());
+  const auto audio = Read(song);
+  EXPECT_EQ(audio.getMagnitude(0, kBeatSamples), 0.0f);
+  EXPECT_GT(audio.getMagnitude(kBeatSamples, kBeatSamples), 0.2f);
+}
+
 TEST_F(RenderTest, TracksFadeOutAsTheSongDoes) {
   const Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 67, 100}}}),
                 .outputs = {{song}, {one, 1}, {two, 2}},

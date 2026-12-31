@@ -60,7 +60,10 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   auto other = plugin;
   other.name = "Other";
   job.tracks[1].effects = {{plugin, settings}, {other, {}}};
-  job.effects = {{other, settings}};
+  job.effects = {{other, settings, -1}};
+  job.tracks[1].out = {-1, 0.5f};
+  job.tracks[1].sends = {{-2, 0.25f}, {-1}};
+  job.buses = {{{.volume = -3.0}, {{plugin, settings, 2}}, {-2}, {{kMix}}}, {}};
   job.outputs = {{juce::File("/a/Song.wav")}, {juce::File("/a/Two.wav"), 2}};
   const auto read = ReadJob(Write(job));
   EXPECT_EQ(read.timeline, job.timeline);
@@ -85,6 +88,16 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   ASSERT_EQ(read.tracks[1].effects.size(), 2u);
   EXPECT_EQ(read.tracks[1].effects[0].settings, settings);
   EXPECT_EQ(read.tracks[1].effects[1].plugin.name, "Other");
+  EXPECT_EQ(read.tracks[1].out, job.tracks[1].out);
+  EXPECT_EQ(read.tracks[1].sends, job.tracks[1].sends);
+  ASSERT_EQ(read.buses.size(), 2u);
+  EXPECT_EQ(read.buses[0].mix, job.buses[0].mix);
+  ASSERT_EQ(read.buses[0].effects.size(), 1u);
+  EXPECT_EQ(read.buses[0].effects[0].hears, 2);
+  EXPECT_EQ(read.buses[0].out, job.buses[0].out);
+  EXPECT_EQ(read.buses[0].sends, job.buses[0].sends);
+  EXPECT_TRUE(read.buses[1].effects.empty());
+  EXPECT_EQ(read.effects[0].hears, -1);
   ASSERT_EQ(read.effects.size(), 1u);
   EXPECT_EQ(read.effects[0].plugin.name, "Other");
   EXPECT_EQ(read.effects[0].settings, settings);

@@ -11,22 +11,36 @@ namespace engine {
 struct Link {
   int number = 0;
   bool on = true;  // Or the sound goes past it.
+  int hears = 0;   // The chain that its sidechain has the sound of, or 0 for silence.
 
   bool operator==(const Link&) const = default;
 };
 
-// The effects that a track, or the mix, goes through in order.
+inline constexpr int kMix = std::numeric_limits<int>::min();
+
+// Where the sound of a chain goes: into the mix or a bus.
+struct Send {
+  int to = kMix;
+  float gain = 1.0f;
+
+  bool operator==(const Send&) const = default;
+};
+
+// The effects that a track, a bus or the mix goes through in order, and where it goes after that.
 struct Chain {
   std::vector<Link> links = {};
   bool silent = false;  // Nothing comes out of it.
+  bool bus = false;     // Instead of an instrument it has what others send it.
+  // After its volume, pan and mute, and so are the rest. Of the mix, neither counts.
+  Send out = {};
+  std::vector<Send> sends = {};  // Besides that, each to another bus.
 
   bool operator==(const Chain&) const = default;
 };
 
-// By the number of the instrument, or kMix for all of them together. Any other below 0 is of a
-// track without one.
+// By the number of the instrument, or kMix for all that goes there. Any other below 0 is of a bus,
+// or of a track without an instrument. No sound can come back to where it has been.
 using Chains = std::map<int, Chain>;
-inline constexpr int kMix = std::numeric_limits<int>::min();
 
 }  // namespace engine
 

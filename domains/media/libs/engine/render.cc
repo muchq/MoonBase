@@ -67,7 +67,8 @@ struct Output {
 juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& plugins,
                     Board& board) {
   for (const auto& output : job.outputs)
-    if (output.track < 0 || output.track > static_cast<int>(job.tracks.size()))
+    if (output.track < -static_cast<int>(job.buses.size()) ||
+        output.track > static_cast<int>(job.tracks.size()))
       return juce::Result::fail("There is no track " + juce::String(output.track));
   auto timeline = job.timeline;
   timeline.loop = {};
@@ -80,16 +81,26 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
   rack.SetTimeline(timeline);
   Chains chains;
   int last = static_cast<int>(job.tracks.size());
-  const auto chain = [&](int owner, const auto& effects) {
-    for (size_t i = 0; i < effects.size(); ++i) chains[owner].links.push_back({++last});
+  const auto add = [&](Chain& chain, const auto& effects) {
+    for (const auto& effect : effects) chain.links.push_back({++last, true, effect.hears});
+  };
+  const auto route = [&](int owner, const auto& of) {
+    add(chains[owner], of.effects);
+    chains[owner].out = of.out;
+    chains[owner].sends = of.sends;
+    rack.SetMix(owner, of.mix);
   };
   for (size_t i = 0; i < job.tracks.size(); ++i) {
     const int number = static_cast<int>(i) + 1;
-    chain(number, job.tracks[i].effects);
-    rack.SetMix(number, job.tracks[i].mix);
+    route(number, job.tracks[i]);
     rack.SetNotes(number, job.tracks[i].notes);
   }
-  chain(kMix, job.effects);
+  for (size_t i = 0; i < job.buses.size(); ++i) {
+    const int number = -static_cast<int>(i) - 1;
+    chains[number].bus = true;
+    route(number, job.buses[i]);
+  }
+  add(chains[kMix], job.effects);
   rack.SetChains(chains);
   for (size_t i = 0; i < plugins.size(); ++i) rack.Add(static_cast<int>(i) + 1, *plugins[i]);
   rack.PlaySong(static_cast<double>(job.from));
@@ -99,7 +110,7 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
   std::vector<Rack::Tap> taps;
   for (const auto& output : job.outputs) {
     outputs.push_back(std::make_unique<Output>(output, job.rate));
-    if (output.track > 0)
+    if (output.track != 0)
       taps.push_back({output.track, outputs.back()->audio.getArrayOfWritePointers()});
   }
   const auto failed = [](const Output& output) {
@@ -112,17 +123,19 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
   };
   const auto length = in_samples(tempo.SecondsAt(static_cast<double>(job.to)) -
                                  tempo.SecondsAt(static_cast<double>(job.from)));
-  // The mix is later than the tracks, so theirs wait for it.
+  // The mix is later than what goes into it, so theirs wait for it.
   const auto late = rack.latency();
-  std::vector<std::unique_ptr<Delay>> waits;
-  for (size_t i = 0; late.mix > 0 && i < taps.size(); ++i)
-    waits.push_back(std::make_unique<Delay>(late.mix, 1));
+  std::vector<std::pair<int, std::unique_ptr<Delay>>> waits;
+  for (const auto& tap : taps) {
+    const int wait = late.tracks + late.mix - rack.Arrives(tap.number);
+    waits.emplace_back(wait, std::make_unique<Delay>(wait, 1));
+  }
   juce::int64 asked = 0;
   const auto play = [&](int samples) {
     rack.Play(mix.getArrayOfWritePointers(), kChannels, samples,
               static_cast<double>(asked) / job.rate, taps);
-    for (size_t i = 0; i < waits.size(); ++i)
-      waits[i]->Play(taps[i].out, taps[i].out, samples, late.mix, asked == 0);
+    for (size_t i = 0; i < taps.size(); ++i)
+      waits[i].second->Play(taps[i].out, taps[i].out, samples, waits[i].first, asked == 0);
     asked += samples;
   };
   // Until the song's first sample has come through.
@@ -157,7 +170,7 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
   bool any = false;
   for (const auto& output : outputs) {
     if (!output->wav.Finish()) return failed(*output);
-    const bool silent = output->track > 0 && output->peak == 0.0f;
+    const bool silent = output->track != 0 && output->peak == 0.0f;
     if (silent && !output->file.deleteFile()) return failed(*output);
     any |= !silent;
     peak = std::max(peak, output->peak);
