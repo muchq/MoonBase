@@ -40,7 +40,7 @@ class RenderTest : public ::testing::Test {
     setenv("HOME", home.getFullPathName().toRawUTF8(), 1);
     setenv("KEYBOARD", "/dev/null", 1);
     unsetenv("XDG_CONFIG_HOME");
-    unsetenv("DISPLAY");
+    setenv("DISPLAY", "none", 1);  // JUCE opens :0 without it.
     for (const auto& [variable, name] : {std::pair("EXAMPLE", "Example"), {"FAULTY", "Faulty"}}) {
       const auto bundle = home.getChildFile(".vst3").getChildFile(name).withFileExtension(".vst3");
       ASSERT_TRUE(Runfile(variable).copyDirectoryTo(bundle));
@@ -104,6 +104,7 @@ class RenderTest : public ::testing::Test {
   }
 
   static juce::AudioBuffer<float> Read(const juce::File& file) {
+    if (!file.existsAsFile()) return {2, 0};
     juce::WavAudioFormat format;
     const std::unique_ptr<juce::AudioFormatReader> reader(
         format.createReaderFor(file.createInputStream().release(), true));
