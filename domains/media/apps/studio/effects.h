@@ -22,6 +22,8 @@ class Effects final : public juce::Component {
   Effects(Session& session, Of of);
   ~Effects() override;
 
+  std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
   // After a change in it.
   void Refresh();
 

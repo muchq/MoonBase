@@ -27,7 +27,7 @@ Order Place(Session& session, Part part, const juce::File& where, engine::Loop s
     const auto& [id, now] = *loaded;
     if (now.state == State::kPlaying) return {.plugin = now.plugin};
     return {.loading = now.state == State::kLoading,
-            .off = now.state == State::kCrashed || now.state == State::kHung};
+            .off = now.lost && now.state != State::kLoading};
   };
   const double rate = engine.devices().rate;
   return Place(session.song(), look, rate > 0 ? rate : engine::Job().rate, part, where, selection);

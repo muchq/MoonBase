@@ -1009,6 +1009,69 @@ TEST_F(EngineTest, AnEffectThatCannotBeLoadedIsPassedBy) {
   EXPECT_TRUE(Sounds(1, 0.5f));
 }
 
+// It could be what keeps the sound from being too loud.
+TEST_F(EngineTest, NothingIsHeardWithoutAnEffectThatIsOnItsWayBack) {
+  engine->SetEffects(kMix, {{10}});
+  engine->Set(1, plugin, Saved(0.95f));
+  engine->Set(2, plugin, Saved(0.5f));
+  engine->Set(3, plugin, Saved(0.5f));
+  engine->Set(10, effect, Saved(effect, testing::kSlowLevel));
+  ASSERT_TRUE(Playing(1) && Playing(2) && Playing(3) && Playing(10));
+  const auto loudest_until_back = [&] {
+    float loudest = 0.0f;
+    EXPECT_TRUE(Until([&] {
+      Press(2);
+      loudest = std::max(loudest, engine->TakePeak());
+      return StateOf(10) == State::kPlaying;
+    }));
+    return loudest;
+  };
+  Press(3, testing::kAborts);  // Not its fault.
+  ASSERT_TRUE(Until([&] { return StateOf(3) == State::kCrashed; }));
+  EXPECT_LT(loudest_until_back(), 0.41f);
+  Press(1);
+  ASSERT_TRUE(Until([&] { return StateOf(10) == State::kCrashed; }));
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  engine->TurnOn(10);
+  EXPECT_LT(loudest_until_back(), 0.41f);
+  EXPECT_TRUE(Hears(0.4f));
+}
+
+TEST_F(EngineTest, NothingIsHeardWithoutAnEffectThatDoesNotComeBack) {
+  const auto bundle = juce::File(::testing::TempDir())
+                          .getChildFile("going")
+                          .getChildFile(Runfile("FAULTY_EFFECT").getFileName());
+  ASSERT_TRUE(Runfile("FAULTY_EFFECT").copyDirectoryTo(bundle));
+  auto going = effect;
+  going.fileOrIdentifier = bundle.getFullPathName();
+  engine->SetEffects(kMix, {{10}});
+  engine->Set(1, plugin, Saved(0.95f));
+  engine->Set(10, going, Half());
+  ASSERT_TRUE(Playing(1) && Playing(10));
+  Press(1);
+  ASSERT_TRUE(Until([&] { return StateOf(10) == State::kCrashed; }));
+  ASSERT_TRUE(Playing(1));
+  ASSERT_TRUE(bundle.deleteRecursively());
+  engine->TurnOn(10);
+  ASSERT_TRUE(Until([&] { return StateOf(10) == State::kFailed; }));
+  Press(1);
+  EXPECT_TRUE(Silent());
+  engine->SetEffects(kMix, {{10, false}});
+  EXPECT_TRUE(Sounds(1, 0.95f));
+}
+
+// Late by a block, it would hear only silence if it also played by itself.
+TEST_F(EngineTest, AnEffectCanBeThereBeforeWhatItIsOn) {
+  ASSERT_TRUE(Until([&] { return engine->devices().buffer > 0; }));
+  const auto late = static_cast<float>(engine->devices().buffer) / 24000.0f;
+  engine->SetEffects(1, {{10}});
+  engine->Set(10, effect, Saved(effect, 0.5f, late));
+  ASSERT_TRUE(Playing(10));
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.25f));
+}
+
 TEST_F(EngineTest, TracksStayInTimeWithOneThatBecomesLate) {
   engine->SetTimeline({.tempo = {{0, 120}}, .loop = Loop{0, 4 * kTicksPerBeat}});
   engine->SetEffects(2, {{10}});

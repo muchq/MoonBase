@@ -114,17 +114,17 @@ const std::vector<Effect>* EffectsOf(const Project& project, int track);
 std::vector<Effect>* EffectsOf(Project& project, int track);
 
 // Calls `with` with each plug-in, and the ID that it goes by: its effect's, or its track's if it is
-// the instrument.
+// the instrument. First come those that the rest go through.
 template <typename AProject, typename With>
 void ForEachPlugin(AProject& project, With with) {
   const auto each = [&](auto& effects) {
     for (auto& effect : effects) with(effect.id, effect.plugin);
   };
-  for (auto& track : project.tracks) {
-    if (track.instrument) with(track.id, *track.instrument);
-    each(track.effects);
-  }
   each(project.effects);
+  for (auto& track : project.tracks) {
+    each(track.effects);
+    if (track.instrument) with(track.id, *track.instrument);
+  }
 }
 const Plugin* PluginOf(const Project& project, int id);
 Plugin* PluginOf(Project& project, int id);

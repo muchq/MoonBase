@@ -40,8 +40,9 @@ card, every plug-in and the plug-ins' own windows.
 - **When a plug-in crashes**, the app starts the engine again from the song and the last settings it
   was sent. The plug-in to blame stays off until the player turns it back on.
 - **An effect that is off silences what it is on**, its track or the whole mix, until the player turns
-  it on, bypasses or removes it. It may be a limiter, and what it held back could hurt. One that isn't
-  installed or can't be loaded was never heard, so the sound goes past it, and the window says so.
+  it on and it has loaded, or they bypass or remove it. It may be a limiter, and what it held back could
+  hurt. The sound goes past one that was never there, as it isn't installed or can't be loaded, and the
+  window says so.
 - **Knowing which one:** before running a plug-in, the engine writes its number to memory both
   processes share, which outlives it. If it stays in one call for a second while playing, or 30
   while loading, that plug-in has hung.
@@ -77,7 +78,8 @@ one changes it, and the files add up to the mix. One whose instrument plays with
 One that adds nothing gets none. If an earlier export to the same folder is replaced, it loses the one
 that it had there, and so does one that is muted, even if its instrument can't play now. One that isn't
 muted keeps its old file if its instrument can't play, and the player is told that it is left out. The
-same goes for one with an effect that is off. If that is on the mix, there is nothing to export.
+same goes for one with an effect that is off. While one on the mix is, only the tracks' own files can be
+exported.
 
 They add up to the sample, but for the end. A song's file and its tracks' are separate exports, and
 each ends once what it writes has fallen silent. So one can go on after the other, close to silence.

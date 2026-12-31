@@ -173,6 +173,7 @@ cc_test(
         ":desk",
         "//domains/media/libs/audio/testing:repaints",
         "//domains/media/libs/engine/testing:faults",
+        "//domains/media/libs/engine/testing:screen",
         "@googletest//:gtest_main",
     ],
 )

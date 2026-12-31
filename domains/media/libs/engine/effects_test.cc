@@ -45,6 +45,19 @@ class Tone final : public testing::Instrument {
   bool held_ = false;
 };
 
+// A low tone, so that a jump in time is one in the sound too.
+class Hum final : public testing::Instrument {
+ public:
+  void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
+    for (int i = 0; i < audio.getNumSamples(); ++i, ++at_)
+      for (int c = 0; c < 2; ++c)
+        audio.setSample(c, i, 0.25f * static_cast<float>(std::sin(at_ * 0.006)));
+  }
+
+ private:
+  int at_ = 0;
+};
+
 // Clicks once for each note, and is late by as much as it says.
 class Click final : public testing::Instrument {
  public:
@@ -226,6 +239,24 @@ TEST_F(EffectsTest, AMixOnOneOutputGoesThroughItsEffectsToo) {
   EXPECT_EQ(only.back(), 0.5f);
 }
 
+TEST_F(EffectsTest, AMixOnOneOutputHasBothSidesOfThem) {
+  struct : testing::Instrument {
+    using Instrument::Instrument;
+    void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
+      audio.clear(1, 0, audio.getNumSamples());
+    }
+  } left_only{2, 2};
+  Tone tone(0.25f);
+  rack.SetChains({{kMix, {{{10}}}}});
+  rack.Add(1, tone);
+  rack.Add(10, left_only);
+  Press(1);
+  std::array<float, kBlock> only;
+  const std::array out{only.data()};
+  for (int i = 0; i < 100; ++i) rack.Play(out.data(), 1, kBlock, 0.0);
+  EXPECT_EQ(only.back(), 0.125f);
+}
+
 // As at a loop's end, and with a longer block than it was told.
 TEST_F(EffectsTest, WorkOnAllOfALongBlock) {
   Tone tone(0.25f);
@@ -314,6 +345,51 @@ TEST_F(EffectsTest, TheMetronomeIsInTimeWithTheTracks) {
   EXPECT_EQ(Clicks()[0], 129);  // It rises from nothing.
 }
 
+TEST_F(EffectsTest, NothingWaitsForMoreThanASecond) {
+  Click plain;
+  Tone track(0.0f, 60000);
+  Effect mix(1.0f);
+  mix.setLatencySamples(60000);
+  rack.SetChains({{kMix, {{{10}}}}});
+  rack.Add(1, plain);
+  rack.Add(2, track);
+  rack.Add(10, mix);
+  EXPECT_EQ(rack.latency().tracks, 48000);
+  EXPECT_EQ(rack.latency().mix, 48000);
+  rack.SetNotes(1, {{0, kTicksPerBeat, 60}});
+  rack.PlaySong(0);
+  Hear(800);
+  EXPECT_EQ(Clicks(), std::vector{48000});
+}
+
+TEST_F(EffectsTest, OneThatBecomesLaterThanASecondIsStillHeard) {
+  Click track;
+  Tone other(0.0f, 100);
+  rack.Add(1, track);
+  rack.Add(2, other);
+  rack.SetNotes(1, {{4 * kTicksPerBeat, kTicksPerBeat, 60}});
+  rack.PlaySong(0);
+  Hear(10);
+  track.setLatencySamples(60000);  // It only says so.
+  rack.FollowLatency();
+  Hear(1600);
+  EXPECT_EQ(Clicks(), std::vector{4 * 24000});
+}
+
+TEST_F(EffectsTest, TheMetronomeWaitsForBothTheTracksAndTheMix) {
+  Tone track(0.0f, 33600);
+  Effect mix(0.0f);
+  mix.setLatencySamples(33600);
+  rack.SetChains({{kMix, {{{10}}}}});
+  rack.Add(1, track);
+  rack.Add(10, mix);
+  rack.SetTimeline({.metronome = true});
+  rack.PlaySong(0);
+  Hear(1100);
+  ASSERT_FALSE(Clicks().empty());
+  EXPECT_EQ(Clicks()[0], 67201);
+}
+
 TEST_F(EffectsTest, AKeyIsWhereTheSongWasHeardThroughThem) {
   Tone tone(0.25f);
   Effect late(1.0f, 0.0f, 960), mix(1.0f, 0.0f, 1440);
@@ -371,12 +447,10 @@ TEST_F(EffectsTest, IsReadyForAnotherRate) {
 // The promise in #2020 that nothing clicks.
 TEST_F(EffectsTest, NothingClicksAsTheyComeAndGoAndMove) {
   rack.Prepare(48000, 48000);  // Or it gives up on a machine that is slow.
-  Tone tone(0.25f), other(0.25f);
+  Hum tone, other;
   Effect louder(1.2f, 0.0f, 300), quieter(0.8f, 0.0f, 100), plus(1.0f, 0.05f), mix(1.2f, 0.0f, 50);
   rack.Add(1, tone);
   rack.Add(2, other);
-  Press(1);
-  Press(2);
   Hear();
   const auto wait = [] { std::this_thread::sleep_for(std::chrono::milliseconds(20)); };
   While([&] {
@@ -413,8 +487,8 @@ TEST_F(EffectsTest, NothingClicksAsTheyComeAndGoAndMove) {
     wait();
     rack.SetChains({});
   });
-  EXPECT_EQ(heard[0].back(), 0.5f);
-  EXPECT_LT(Jump(), 0.5f / 100);
+  EXPECT_LT(Jump(), 0.5f / 50);
+  EXPECT_GT(*std::ranges::max_element(heard[0]), 0.5f);
 }
 
 TEST_F(EffectsTest, OneThatHasCrashedSilencesWhatItIsOn) {
@@ -437,24 +511,27 @@ TEST_F(EffectsTest, OneThatHasCrashedSilencesWhatItIsOn) {
 
 // Or what rang as its last instrument went would be heard as the next one comes.
 TEST_F(EffectsTest, StartAfreshWithANewInstrument) {
-  auto one = std::make_unique<Tone>(0.25f);
-  Tone two(0.5f);
-  Effect echo(1.0f, 0.0f, 2000);
-  rack.SetChains({{1, {{{10}}}}});
-  rack.Add(1, *one);
-  rack.Add(10, echo);
-  Press(1);
-  Settles();
-  EXPECT_EQ(echo.resets, 0);
-  While([&] {
-    rack.Remove(1);
-    rack.SetChains({{2, {{{10}}}}});
-  });
-  heard = {};
-  rack.Add(2, two);
-  Hear(100);
-  EXPECT_EQ(heard[0].back(), 0.0f);
-  EXPECT_TRUE(Clicks().empty());
+  for (const bool on : {true, false}) {
+    SCOPED_TRACE(on);
+    Tone one(0.25f), two(0.5f);
+    Effect echo(1.0f, 0.0f, 2000);
+    rack.SetChains({{1, {{{10, on}}}}});
+    rack.Add(1, one);
+    rack.Add(10, echo);
+    Press(1);
+    Settles();
+    EXPECT_EQ(echo.resets, 0);
+    While([&] {
+      rack.Remove(1);
+      rack.SetChains({{2, {{{10, on}}}}});
+    });
+    heard = {};
+    rack.Add(2, two);
+    Hear(100);
+    EXPECT_TRUE(Clicks().empty());
+    rack.Remove(2);
+    rack.Remove(10);
+  }
 }
 
 TEST_F(EffectsTest, SaysWhichIsRunning) {

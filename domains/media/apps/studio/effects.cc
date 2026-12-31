@@ -43,6 +43,7 @@ void Effects::Refresh() {
   const auto* const chosen = project::Find(session_.song(), session_.track());
   const juce::String name = of_ == Of::kMix ? "Mix" : chosen ? chosen->name : juce::String();
   if (std::exchange(name_, name) != name) repaint();
+  setTitle("Effects on " + (of_ == Of::kMix ? "the mix" : name));
   const auto* const effects = project::EffectsOf(session_.song(), track());
   add_.setEnabled(effects != nullptr);
   static const std::vector<project::Effect> kNone;
@@ -89,6 +90,10 @@ juce::PopupMenu Effects::Adds() {
     menu.addItem(plugin.name, [this, plugin] { session_.AddEffect(track(), plugin); });
   if (menu.getNumItems() == 0) menu.addItem("No effects are installed", false, false, nullptr);
   return menu;
+}
+
+std::unique_ptr<juce::AccessibilityHandler> Effects::createAccessibilityHandler() {
+  return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::group);
 }
 
 void Effects::paint(juce::Graphics& g) {

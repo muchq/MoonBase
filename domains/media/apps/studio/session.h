@@ -134,15 +134,16 @@ class Session final : private juce::Timer {
   // How the instrument is doing, and the effects that it goes through, in words, or nothing if all
   // is well.
   juce::String Status() const;
-  // What is wrong with any of a track's plug-ins, or nothing.
-  juce::String Trouble(int track) const;
-  // The same of one plug-in, by the ID that project::ForEachPlugin has for it.
+  // The first of a track's plug-ins that has something wrong, by the ID that project::ForEachPlugin
+  // has for it.
+  std::optional<int> Trouble(int track) const;
+  // What that is, or nothing.
   juce::String TroubleWith(int plugin) const;
   // Whether it, or a plug-in as above, has an editor to open.
   bool playing() const { return playing(track()); }
   bool playing(int plugin) const;
   // Whether it, an effect that it goes through, or all of the sound, is off until TurnOn. An effect
-  // that crashed silences what it is on, as it could be there to keep that from being too loud.
+  // that crashed silences what it is on.
   bool off() const;
   void TurnOn();
   void ShowEditor() { engine_.Show(track()); }
@@ -192,6 +193,7 @@ class Session final : private juce::Timer {
   // The plug-ins that the chosen track is heard through.
   std::vector<int> Through() const;
   bool IsOff(int plugin) const;
+  bool Lost(int plugin) const;  // And it isn't on its way back.
   juce::Array<juce::PluginDescription> Those(bool (*wanted)(const juce::PluginDescription&)) const;
   void TellMix(int track, engine::Mix mix);
   void TellMixes();

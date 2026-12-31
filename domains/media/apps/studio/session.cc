@@ -563,6 +563,9 @@ void Session::Take(int id) {
 juce::String Session::Status() const {
   const auto* const plugin = instrument();
   if (engine_.stopped()) return "The sound engine has stopped";
+  const auto heard_through = Through();
+  for (const int id : heard_through)
+    if (Lost(id)) return TroubleWith(id);
   if (!plugin) {
     if (!looked_) return "Looking for plug-ins";
     return Instruments().isEmpty() ? "No instruments are installed" : "Choose an instrument";
@@ -574,38 +577,42 @@ juce::String Session::Status() const {
     return slow ? "Waiting for " + slow->name + "'s settings"
                 : "Waiting for the plug-ins' settings";
   }
-  const auto heard_through = Through();
-  for (const int id : heard_through)
-    if (const auto trouble = TroubleWith(id); trouble.isNotEmpty()) return trouble;
+  // What stops the sound or could lose the work comes before an effect that the sound goes past.
+  if (const auto trouble = TroubleWith(track_); trouble.isNotEmpty()) return trouble;
   for (const int id : heard_through)
     if (const auto loaded = engine_.tracks().find(id);
-        loaded == engine_.tracks().end() || loaded->second.state == State::kLoading)
+        loaded == engine_.tracks().end() ? !looked_ : loaded->second.state == State::kLoading)
       return (looked_ ? "Loading " : "Looking for ") + project::PluginOf(song_, id)->name;
   if (refusal_.isNotEmpty()) return refusal_;
   if (trouble_.isNotEmpty()) return "This song can't be kept safe until it is saved: " + trouble_;
-  if (heard(track_)) return {};
-  const auto& track = *project::Find(song_, track_);
-  return track.name +
-         (track.mix.mute ? " is muted" : " can't be heard, as another track is soloed");
+  if (!heard(track_)) {
+    const auto& track = *project::Find(song_, track_);
+    return track.name +
+           (track.mix.mute ? " is muted" : " can't be heard, as another track is soloed");
+  }
+  for (const int id : heard_through)
+    if (const auto trouble = TroubleWith(id); trouble.isNotEmpty()) return trouble;
+  return {};
 }
 
 std::vector<int> Session::Through() const {
   const auto* const track = project::Find(song_, track_);
-  if (track == nullptr || !track->instrument) return {};
-  std::vector<int> all{track_};
+  if (track == nullptr) return {};
+  std::vector<int> all;
+  if (track->instrument) all.push_back(track_);
   for (const auto* const effects : {&track->effects, &song_.effects})
     for (const auto& effect : *effects)
       if (effect.on) all.push_back(effect.id);
   return all;
 }
 
-juce::String Session::Trouble(int id) const {
+std::optional<int> Session::Trouble(int id) const {
   const auto* const track = project::Find(song_, id);
   if (track == nullptr) return {};
-  auto trouble = TroubleWith(id);
+  if (TroubleWith(id).isNotEmpty()) return id;
   for (const auto& effect : track->effects)
-    if (trouble.isEmpty() && effect.on) trouble = TroubleWith(effect.id);
-  return trouble;
+    if (effect.on && TroubleWith(effect.id).isNotEmpty()) return effect.id;
+  return {};
 }
 
 juce::String Session::TroubleWith(int id) const {
@@ -627,7 +634,8 @@ juce::String Session::TroubleWith(int id) const {
                    : juce::String();
   switch (loaded->second.state) {
     case State::kFailed:
-      return name + " can't be loaded" + past + ": " + loaded->second.error;
+      return name + " can't be loaded" + (is_effect && loaded->second.lost ? off() : past) + ": " +
+             loaded->second.error;
     case State::kCrashed:
       return name + " crashed" + off();
     case State::kHung:
@@ -646,6 +654,12 @@ bool Session::playing(int plugin) const {
 
 bool Session::off() const {
   return engine_.stopped() || std::ranges::any_of(Through(), [&](int id) { return IsOff(id); });
+}
+
+bool Session::Lost(int id) const {
+  const auto loaded = engine_.tracks().find(id);
+  return loaded != engine_.tracks().end() && loaded->second.lost &&
+         loaded->second.state != State::kLoading;
 }
 
 bool Session::IsOff(int id) const {

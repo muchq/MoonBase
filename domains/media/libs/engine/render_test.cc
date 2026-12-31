@@ -63,8 +63,13 @@ class Tone final : public testing::Instrument {
 // Halves, late.
 class Late final : public testing::Instrument {
  public:
-  explicit Late(int late) : Instrument(2, 2), late_(late) { setLatencySamples(late); }
-  void prepareToPlay(double, int) override { kept_ = {}; }
+  explicit Late(int late) : Instrument(2, 2), late_(late) {
+    setLatencySamples(late);
+    prepareToPlay(0, 0);
+  }
+  void prepareToPlay(double, int) override {
+    for (auto& kept : kept_) kept.assign(1 << 17, 0.0f);
+  }
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
     for (int i = 0; i < audio.getNumSamples(); ++i, ++at_)
       for (int c = 0; c < 2; ++c) {
@@ -76,7 +81,7 @@ class Late final : public testing::Instrument {
 
  private:
   const int late_;
-  std::array<std::array<float, 4096>, 2> kept_{};
+  std::array<std::vector<float>, 2> kept_;
   size_t at_ = 0;
 };
 
@@ -173,6 +178,18 @@ TEST_F(RenderTest, BeginsAndEndsInTimeHoweverLateItsEffectsAre) {
     if (part.start == 0) ExpectSame(late, plain);
     EXPECT_EQ(late.getNumSamples(), (part.end - part.start) / kBeat * kBeatSamples);
   }
+}
+
+// Which is more than the rest wait for.
+TEST_F(RenderTest, LosesNothingOfTheRestIfOneIsLaterThanASecond) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {}}), .outputs = {{song}}, .to = 2 * kBeat};
+  Tone a, b;
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  const auto plain = Read(song);
+  job.tracks[1].effects = {{}};
+  Late late(60000);
+  ASSERT_TRUE(Render(job, {&a, &b, &late}, board).wasOk());
+  ExpectSame(Read(song), plain);
 }
 
 // The mix's own effects act on all of them at once, so those are in none of these files.

@@ -1022,12 +1022,12 @@ TEST_F(SessionTest, KeysAndTheInstrumentGoToTheTrackThatIsChosen) {
   Press(Fault::kAborts);  // Which only that one minds.
   ASSERT_TRUE(Until([&] { return session->off(); }));
   EXPECT_EQ(session->Status(), "Faulty crashed, so it is off");
-  EXPECT_EQ(session->Trouble(1), "Faulty crashed, so it is off");
+  EXPECT_EQ(session->Trouble(1), 1);
   session->Select(2);
   EXPECT_FALSE(session->off());
   EXPECT_TRUE(Playing());
   EXPECT_EQ(session->Status(), "");
-  EXPECT_EQ(session->Trouble(2), "");
+  EXPECT_EQ(session->Trouble(2), std::nullopt);
 }
 
 TEST_F(SessionTest, AChoiceIsForTheTrackThatWasChosenThen) {
@@ -1420,6 +1420,8 @@ TEST_F(SessionTest, EffectsAreSavedWithTheSongAndNotInTheNext) {
   ASSERT_TRUE(Loaded(Chain(1).at(0)) && Loaded(Chain(engine::kMix).at(0)));
   ASSERT_TRUE(Save(song).wasOk());
   const auto saved = session->song();
+  EXPECT_FALSE(saved.tracks[0].effects[0].plugin.settings->isEmpty());
+  EXPECT_FALSE(saved.effects[0].plugin.settings->isEmpty());
   session->New();
   ASSERT_TRUE(Playing());
   Hold();
@@ -1441,7 +1443,7 @@ TEST_F(SessionTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
   ASSERT_TRUE(Until([&] { return session->off(); }));
   const auto said = name + " crashed, so Track 1 is silent";
   EXPECT_EQ(session->Status(), said);
-  EXPECT_EQ(session->Trouble(5), said);
+  EXPECT_EQ(session->Trouble(5), id);
   EXPECT_EQ(session->TroubleWith(id), said);
   ASSERT_TRUE(Playing());
   Hold();
@@ -1464,13 +1466,37 @@ TEST_F(SessionTest, NothingIsHeardWhileAnEffectOnTheMixHasCrashed) {
   session->AddEffect(engine::kMix, effect);
   ASSERT_TRUE(Until([&] { return session->off(); }));
   EXPECT_EQ(session->Status(), effect.name + " crashed, so nothing can be heard");
-  EXPECT_EQ(session->Trouble(5), "");
+  EXPECT_EQ(session->Trouble(5), std::nullopt);
   ASSERT_TRUE(Playing());
   Hold();
   EXPECT_TRUE(FallsSilent());
   session->RemoveEffect(Chain(engine::kMix).at(0));
   EXPECT_FALSE(session->off());
   EXPECT_TRUE(Hears(0.95f));
+}
+
+TEST_F(SessionTest, WhatIsOffCanBeTurnedOnFromATrackWithoutAnInstrument) {
+  BeginLoud();
+  session->AddEffect(engine::kMix, effect);
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  session->Edit("another", [](auto& song) {
+    song.tracks.push_back({.name = "Two", .instrument = {}, .id = 9});
+  });
+  session->Select(9);
+  EXPECT_EQ(session->Status(), effect.name + " crashed, so nothing can be heard");
+  EXPECT_TRUE(session->off());
+}
+
+// As it would be for as long as the effect is gone.
+TEST_F(SessionTest, AMissingEffectHidesNothingWorse) {
+  Begin();
+  session->AddEffect(engine::kMix, effect);
+  EXPECT_TRUE(session->Status().contains("isn't installed"));
+  session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
+  EXPECT_EQ(session->Status(), "Track 1 is muted");
+  session->keep = [](const auto&, const auto&) { return juce::Result::fail("No room"); };
+  Keep();
+  EXPECT_EQ(session->Status(), "This song can't be kept safe until it is saved: No room");
 }
 
 TEST_F(SessionTest, TheSoundGoesPastAnEffectThatIsNotHere) {

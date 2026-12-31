@@ -142,8 +142,8 @@ TEST_F(PartTest, SaysWhichEffectsAreNotHere) {
   EXPECT_EQ(order.loading, (std::vector{13, 15}));
   EXPECT_EQ(Names(order.job.tracks[0].effects), std::vector<juce::String>{"One"});
   EXPECT_EQ(Place(Part::kEachTrack).missing, std::vector{11});
-  // Neither track plays there, so there is nothing to miss.
-  EXPECT_EQ(Place(Part::kLoop).missing, std::vector{14});
+  // A track is in it without a note there, as some instruments sound without one.
+  EXPECT_EQ(Place(Part::kLoop).missing, (std::vector{11, 14}));
   song.tracks[0].mix.mute = true;
   EXPECT_EQ(Place(Part::kSong).missing, std::vector{14});
 }

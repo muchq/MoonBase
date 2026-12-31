@@ -18,7 +18,7 @@ namespace {
 
 // In seconds. A gain takes the first to change by 1, and none is above 2.
 constexpr double kFade = 0.01, kClick = 0.03;
-// Nothing waits for a plug-in that is later than this.
+// Neither the tracks nor the mix wait for longer.
 constexpr double kLatest = 1.0;
 
 // The app may take the last one at any moment.
@@ -80,7 +80,10 @@ void Rack::Prepare(double rate, int block, int delay) {
     begins_ = asked_ + std::llround(static_cast<double>(left) * rate / rate_);
     count_ = std::llround(static_cast<double>(count_) * rate / rate_);
   }
-  rate_ = rate;
+  {
+    const std::scoped_lock lock(changing_);
+    rate_ = rate;
+  }
   block_ = block;
   delay_ = delay;
   fresh_ = true;
@@ -139,6 +142,7 @@ void Rack::Add(int number, juce::AudioProcessor& plugin) {
     effect->plugin.reset();
   }
   const std::scoped_lock lock(changing_);
+  for (auto* const effect : waiting) effect->line.reset();
   here_[number] = unit.get();
   Change([&](Plan& plan) {
     if (unit->is_effect) return;
@@ -149,7 +153,10 @@ void Rack::Add(int number, juce::AudioProcessor& plugin) {
 }
 
 void Rack::FadeOut(const std::vector<Unit*>& units) {
-  for (auto* const unit : units) unit->leaves = true;
+  for (auto* const unit : units) {
+    unit->gone = false;
+    unit->leaves = true;
+  }
   if (units.empty() || !plays_) return;
   // Two blocks, the fade, and an effect's way back to no delay, unless a plug-in is slow. If the
   // output has stopped asking, only the first to go waits for it.
@@ -252,8 +259,10 @@ void Rack::SetChains(const Chains& chains) {
 void Rack::FollowLatency() {
   const std::scoped_lock lock(changing_);
   bool changed = false;
-  for (const auto& [number, unit] : here_)
-    changed |= std::exchange(unit->late, unit->plugin.getLatencySamples()) != unit->late;
+  for (const auto& [number, unit] : here_) {
+    const int late = unit->plugin.getLatencySamples();
+    changed |= std::exchange(unit->late, late) != late;
+  }
   if (changed) Change([](Plan&) {});
 }
 
@@ -262,9 +271,10 @@ Rack::Latency Rack::latency() {
   return owned_->latency;
 }
 
-std::unique_ptr<Delay> Rack::MakeDelay() const {
-  return std::make_unique<Delay>(static_cast<int>(kLatest * rate_),
-                                 static_cast<int>(kFade * rate_));
+int Rack::Latest() const { return static_cast<int>(kLatest * rate_); }
+
+std::unique_ptr<Delay> Rack::MakeDelay(int most) const {
+  return std::make_unique<Delay>(most, static_cast<int>(kFade * rate_));
 }
 
 std::pair<std::vector<Rack::Plan::Effect>, int> Rack::Find(const Chain& chain) {
@@ -274,7 +284,7 @@ std::pair<std::vector<Rack::Plan::Effect>, int> Rack::Find(const Chain& chain) {
     const auto found = here_.find(link.number);
     if (found == here_.end()) continue;
     auto& unit = *found->second;
-    if (unit.late > 0 && !unit.line) unit.line = MakeDelay();
+    if (unit.late > 0 && !unit.line) unit.line = MakeDelay(Latest());
     effects.push_back({&unit, link.on, unit.late, unit.line.get()});
     late += unit.late;
   }
@@ -288,6 +298,7 @@ void Rack::Route(Plan& plan) {
   };
   const auto mix = chain_of(kMix);
   std::tie(plan.effects, plan.latency.mix) = Find(mix);
+  plan.latency.mix = std::min(plan.latency.mix, Latest());
   plan.silent = mix.silent;
   plan.latency.tracks = 0;
   for (auto& part : plan.parts) {
@@ -297,12 +308,14 @@ void Rack::Route(Plan& plan) {
     part.late += part.unit->late;
     plan.latency.tracks = std::max(plan.latency.tracks, part.late);
   }
+  plan.latency.tracks = std::min(plan.latency.tracks, Latest());
   for (auto& part : plan.parts) {
+    part.late = std::min(part.late, plan.latency.tracks);
     auto& line = part.unit->line;
-    if (part.late < plan.latency.tracks && !line) line = MakeDelay();
+    if (part.late < plan.latency.tracks && !line) line = MakeDelay(Latest());
     part.line = line.get();
   }
-  if (plan.latency.tracks + plan.latency.mix > 0 && !clicks_) clicks_ = MakeDelay();
+  if (plan.latency.tracks + plan.latency.mix > 0 && !clicks_) clicks_ = MakeDelay(2 * Latest());
   plan.clicks = clicks_.get();
 }
 

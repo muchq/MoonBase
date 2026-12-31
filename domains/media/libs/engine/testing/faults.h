@@ -45,6 +45,9 @@ constexpr float kSeenLevel = 0.6f;
 constexpr float kLoudEnoughToAbort = 0.9f;
 // With this level it is late only half a second after it has its settings.
 constexpr float kLateLaterLevel = 0.4f;
+// And with this one it hangs, where it would abort.
+constexpr float kHangingLevel = 0.3f;
+// It takes as long as Faulty does with kSlowLevel.
 
 }  // namespace engine::testing
 

@@ -30,7 +30,10 @@ class FaultyEffect final : public juce::AudioProcessor, private juce::Timer {
 
  private:
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
-    if (audio.getMagnitude(0, audio.getNumSamples()) > kLoudEnoughToAbort) std::abort();
+    if (audio.getMagnitude(0, audio.getNumSamples()) > kLoudEnoughToAbort) {
+      while (Has(kHangingLevel)) juce::Thread::sleep(100);
+      std::abort();
+    }
     for (int i = 0; i < audio.getNumSamples(); ++i, ++at_)
       for (int c = 0; c < std::min(2, audio.getNumChannels()); ++c) {
         auto& last = last_[static_cast<size_t>(c)];
@@ -50,13 +53,15 @@ class FaultyEffect final : public juce::AudioProcessor, private juce::Timer {
     juce::MemoryInputStream in(data, static_cast<size_t>(size), false);
     level_->setValueNotifyingHost(in.readFloat());
     lateness_->setValueNotifyingHost(in.readFloat());
-    if (std::abs(level_->get() - kLateLaterLevel) < 1e-3f) return startTimer(500);
+    if (Has(kSlowLevel)) juce::Thread::sleep(2000);
+    if (Has(kLateLaterLevel)) return startTimer(500);
     BeLate();
   }
   void timerCallback() override {
     stopTimer();
     BeLate();
   }
+  bool Has(float level) const { return std::abs(level_->get() - level) < 1e-3f; }
   void BeLate() {
     late_ = juce::roundToInt(lateness_->get() * 24000);
     setLatencySamples(late_);
@@ -75,8 +80,10 @@ class FaultyEffect final : public juce::AudioProcessor, private juce::Timer {
   void setCurrentProgram(int) override {}
   const juce::String getProgramName(int) override { return {}; }
   void changeProgramName(int, const juce::String&) override {}
-  bool hasEditor() const override { return false; }
-  juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+  bool hasEditor() const override { return true; }
+  juce::AudioProcessorEditor* createEditor() override {
+    return new juce::GenericAudioProcessorEditor(*this);
+  }
 
   juce::AudioParameterFloat *const level_, *const lateness_;  // Of half a second.
   std::array<std::vector<float>, 2> last_;

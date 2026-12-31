@@ -36,6 +36,7 @@ class Engine final : private juce::Timer {
     juce::MemoryBlock settings;  // As the plug-in last sent them, soon after each change.
     State state = State::kLoading;
     juce::String error = {};
+    bool lost = false;  // It crashed or hung, and hasn't played since.
   };
 
   // `program` calls Help. A plug-in may take `patience` to load or to hand over its settings.
@@ -89,9 +90,8 @@ class Engine final : private juce::Timer {
   // How it goes into the mix, in the same way.
   void SetMix(int track, const Mix& mix);
   // The effects that a track, or kMix, goes through, by numbers of their own that no track has.
-  // Each is Set like a track, once it is here. While one that isn't off here has crashed or hung,
-  // nothing comes out of what it is on, as it could be there to keep that from being too loud. One
-  // that couldn't be loaded is passed by.
+  // Each is Set like a track, once it is here. While one that isn't off here is lost, nothing comes
+  // out of what it is on. Any other that doesn't play is passed by.
   void SetEffects(int track, std::vector<Link> effects);
   void SetTimeline(const Timeline& timeline);
   // From here on, in ticks, after a bar of clicks if it counts in. If a plug-in crashes it goes on

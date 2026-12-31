@@ -10,6 +10,9 @@
 
 #include "domains/media/libs/audio/testing/repaints.h"
 #include "domains/media/libs/engine/testing/faults.h"
+#include "domains/media/libs/engine/testing/screen.h"
+
+#undef KeyPress  // X's, and not JUCE's.
 
 namespace studio {
 namespace {
@@ -306,6 +309,25 @@ TEST_F(DeskTest, AddsAnEffectAndTurnsItOnAfterACrash) {
   KeyOf("turn on").onClick();
   EXPECT_TRUE(Until([&] { return session.playing(id); }));
   EXPECT_FALSE(KeyOf("turn on").isVisible());
+}
+
+// Before the engine starts, which gets it too.
+struct HasAScreen {
+  engine::testing::Screen screen;
+};
+class WindowTest : public HasAScreen, public DeskTest {};
+
+TEST_F(WindowTest, OpensTheEditorOfATracksEffect) {
+  Install();
+  session.SetInstrument(*found[0]);
+  ASSERT_TRUE(Until([&] { return desk.instrument() == "Faulty" && session.playing(); }));
+  auto& effects = dynamic_cast<Effects&>(*desk.findChildWithID("track effects"));
+  Choose(effects.Adds(), found[2]->name);
+  const int id = session.song().tracks[0].effects.at(0).id;
+  EXPECT_NE(effects.findChildWithID("effect " + juce::String(id)), nullptr);
+  ASSERT_TRUE(Until([&] { return session.playing(id); }));
+  Choose(effects.MenuOf(id), "Open editor");
+  EXPECT_TRUE(Until([&] { return screen.Shows(found[2]->name.toStdString()); }));
 }
 
 TEST_F(DeskTest, TheSoundMenuChoosesWhereAndHowQuickly) {

@@ -137,6 +137,12 @@ TEST_F(EffectsTest, MarksOneThatHasTrouble) {
   EXPECT_EQ(KeyOf(track, 99).getTitle(), "Gone");
 }
 
+TEST_F(EffectsTest, AScreenReaderSaysWhatTheyAreOn) {
+  EXPECT_EQ(mix.getTitle(), "Effects on the mix");
+  EXPECT_EQ(track.getTitle(), "Effects on Track 1");
+  EXPECT_EQ(mix.createAccessibilityHandler()->getRole(), juce::AccessibilityRole::group);
+}
+
 TEST_F(EffectsTest, HasRoomForMany) {
   session.SetInstalled({Plugin("Toasty")});
   for (int i = 0; i < 8; ++i) {

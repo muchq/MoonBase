@@ -407,14 +407,32 @@ TEST_F(ExportTest, SaysWhichEffectsAreNotHere) {
   EXPECT_NEAR(At(Read(wav), 0), 0.25f, 1e-4f);
 }
 
-TEST_F(ExportTest, HasNothingWhileAnEffectOnTheMixIsOff) {
+// Whether it crashed or hung.
+class OffTest : public ExportTest, public ::testing::WithParamInterface<float> {};
+
+TEST_P(OffTest, HasNothingWhileAnEffectOnTheMixIsOff) {
   Write(0);
   session->Edit("louder", [](auto& song) { song.tracks[0].mix.volume = 6.0; });
   ASSERT_TRUE(Playing());
   // Until it is as loud as the effect can't stand.
   for (int i = 0; i < 3; ++i)
     session->Play(juce::MidiMessage::noteOn(1, faults::kTurnsUp, juce::uint8{100}));
-  session->AddEffect(engine::kMix, effect);
+  juce::VST3PluginFormatHeadless format;
+  juce::String error;
+  const auto made = format.createInstanceFromDescription(effect, 48000, 480, error);
+  ASSERT_NE(made, nullptr) << error;
+  made->getParameters()[0]->setValue(GetParam());
+  juce::AudioBuffer<float> audio(2, 480);
+  juce::MidiBuffer midi;
+  made->prepareToPlay(48000, 480);
+  made->processBlock(audio, midi);
+  juce::MemoryBlock settings;
+  made->getStateInformation(settings);
+  session->Edit("an effect", [&](auto& song) {
+    song.effects.push_back({50, project::Describe(effect)});
+    song.effects[0].plugin.settings = settings;
+  });
+  ASSERT_TRUE(Until([&] { return session->playing(50); }));
   session->Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
   ASSERT_TRUE(Until([&] { return session->off(); }));
   ASSERT_TRUE(Playing());
@@ -424,6 +442,8 @@ TEST_F(ExportTest, HasNothingWhileAnEffectOnTheMixIsOff) {
   EXPECT_EQ(dialogs.asked[0],
             "There is nothing to export, as " + effect.name + " on the mix is off.");
 }
+
+INSTANTIATE_TEST_SUITE_P(Each, OffTest, ::testing::Values(0.5f, faults::kHangingLevel));
 
 TEST_F(ExportTest, SaysWhenAnInstrumentIsStillLoading) {
   Write(0);

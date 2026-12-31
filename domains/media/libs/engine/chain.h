@@ -22,7 +22,8 @@ struct Chain {
   bool operator==(const Chain&) const = default;
 };
 
-// By the number of the instrument, or kMix for all of them together.
+// By the number of the instrument, or kMix for all of them together. A number below that is of a
+// track without one.
 using Chains = std::map<int, Chain>;
 inline constexpr int kMix = 0;
 

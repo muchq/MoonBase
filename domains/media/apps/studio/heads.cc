@@ -139,9 +139,12 @@ class Heads::Head final : public juce::Component {
   float level() const { return meter_.decibels(); }
 
   void Refresh(const project::Track& track, size_t row) {
+    const auto trouble = session_.Trouble(track_);
     const Shown shown{track.name,
-                      track.instrument ? track.instrument->name : juce::String("No instrument"),
-                      session_.Trouble(track_).isNotEmpty(),
+                      trouble ? project::PluginOf(session_.song(), *trouble)->name + " is off"
+                      : track.instrument ? track.instrument->name
+                                         : juce::String("No instrument"),
+                      trouble.has_value(),
                       track_ == session_.track(),
                       session_.heard(track_),
                       row};
@@ -160,7 +163,7 @@ class Heads::Head final : public juce::Component {
 
  private:
   struct Shown {
-    juce::String name, instrument;
+    juce::String name, plugin;
     bool off = false, chosen = false, heard = false;
     size_t row = 0;
     bool operator==(const Shown&) const = default;
@@ -196,8 +199,7 @@ class Heads::Head final : public juce::Component {
                                 : theme.muted);
     g.drawText(shown_.name, name_, juce::Justification::centredLeft, true);
     g.setColour(shown_.off ? theme.caps[0].brighter(0.5f) : theme.muted);
-    g.drawText(shown_.off ? shown_.instrument + " is off" : shown_.instrument, instrument_,
-               juce::Justification::centredLeft, true);
+    g.drawText(shown_.plugin, instrument_, juce::Justification::centredLeft, true);
   }
 
   void resized() override {

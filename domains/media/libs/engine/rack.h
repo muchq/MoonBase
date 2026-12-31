@@ -136,7 +136,8 @@ class Rack {
   void Route(Plan& plan);
   // Those of `chain` that are there, and how late they are together.
   std::pair<std::vector<Plan::Effect>, int> Find(const Chain& chain);
-  std::unique_ptr<Delay> MakeDelay() const;
+  int Latest() const;
+  std::unique_ptr<Delay> MakeDelay(int most) const;
   bool Routed(const Unit& unit) const;
 
   // Until none of them sounds, if anything plays.
