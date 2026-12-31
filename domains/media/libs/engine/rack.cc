@@ -578,6 +578,7 @@ void Rack::Route(Plan& plan) {
     const auto& chain = chain_of(part.number);
     std::tie(part.effects, own.emplace_back()) = Find(chain);
     part.silent = chain.silent;
+    part.follows = chain.follows;
     part.mix = mixes_[part.number];
     part.gains = part.mix.Gains();
     part.moves = moves_[part.number];
@@ -797,7 +798,8 @@ void Rack::Play(float* const* out, int channels, int samples, double now,
       at = static_cast<int>(std::clamp((event.time - *last_) * rate_, static_cast<double>(at),
                                        std::max(0.0, samples - 1.0)));
     for (const auto& part : plan->parts)
-      if (part.unit != nullptr && part.number == event.number)
+      if (part.unit != nullptr &&
+          (part.number == event.number || std::ranges::count(part.follows, event.number) > 0))
         part.unit->midi.addEvent(event.data.data(), event.size, at);
   });
   last_ = now;

@@ -43,6 +43,7 @@ enum class Kind : std::uint8_t {
   kFailed,    // Why.
   kSettings,  // All of them, as they have changed.
   kDrifted,   // The same, but it said nothing, and a curve has moved it.
+  kOffers,    // Before those, if they have changed.
   kDevices,
   kFetched,
   kRendered,  // Why it couldn't be, or nothing.
@@ -234,15 +235,19 @@ inline Curves ReadCurves(const juce::MemoryBlock& written) {
 struct Offers {
   bool sidechain = false;
   std::vector<Parameter> parameters = {};
+  std::vector<std::string> outputs = {};  // The name of each channel.
 
   bool operator==(const Offers&) const = default;
 };
 inline juce::MemoryBlock Write(const Offers& offers) {
   juce::MemoryOutputStream out;
   out.writeBool(offers.sidechain);
-  for (const auto& [id, name] : offers.parameters) {
+  out.writeInt(static_cast<int>(offers.outputs.size()));
+  for (const auto& output : offers.outputs) out.writeString(juce::String::fromUTF8(output.c_str()));
+  for (const auto& [id, name, value] : offers.parameters) {
     out.writeString(juce::String::fromUTF8(id.c_str()));
     out.writeString(juce::String::fromUTF8(name.c_str()));
+    out.writeFloat(value);
   }
   return out.getMemoryBlock();
 }
@@ -251,10 +256,13 @@ inline Offers ReadOffers(const juce::MemoryBlock& written) {
   juce::MemoryInputStream in(written, false);
   Offers offers;
   offers.sidechain = in.readBool();
+  offers.outputs.resize(static_cast<size_t>(in.readInt()));
+  for (auto& output : offers.outputs) output = in.readString().toStdString();
   while (!in.isExhausted()) {
-    auto& [id, name] = offers.parameters.emplace_back();
+    auto& [id, name, value] = offers.parameters.emplace_back();
     id = in.readString().toStdString();
     name = in.readString().toStdString();
+    value = in.readFloat();
   }
   return offers;
 }
@@ -289,6 +297,8 @@ inline juce::MemoryBlock Write(const Chains& chains) {
     out.writeBool(chain.silent);
     out.writeBool(chain.bus);
     out.writeBool(chain.signals);
+    out.writeInt(static_cast<int>(chain.follows.size()));
+    for (const int each : chain.follows) out.writeInt(each);
     WriteRoutes(chain, out);
     out.writeInt(static_cast<int>(chain.links.size()));
     for (const auto& link : chain.links) {
@@ -308,6 +318,8 @@ inline Chains ReadChains(const juce::MemoryBlock& written) {
     chain.silent = in.readBool();
     chain.bus = in.readBool();
     chain.signals = in.readBool();
+    chain.follows.resize(static_cast<size_t>(in.readInt()));
+    for (int& each : chain.follows) each = in.readInt();
     ReadRoutes(in, chain);
     chain.links.resize(static_cast<size_t>(in.readInt()));
     for (auto& link : chain.links) {

@@ -39,6 +39,8 @@ struct Chain {
   // It goes nowhere, but its outputs move others, as Curves have it. It is an instrument, and only
   // a sidechain can hear it.
   bool signals = false;
+  // Those whose keys it has too as they are played by hand.
+  std::vector<int> follows = {};
 
   bool operator==(const Chain&) const = default;
 };

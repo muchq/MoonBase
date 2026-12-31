@@ -149,6 +149,27 @@ TEST_F(ModulationTest, IsHeardAsKeysArePressedWhileTheSongStandsStill) {
   EXPECT_EQ(Settles()[0], 0.0f);
 }
 
+// As the synth that it shapes is the one that is played. The keys are still that one's alone to
+// record.
+TEST_F(ModulationTest, HasTheKeysOfThoseThatItFollows) {
+  Envelope envelope(Always);
+  Tone tone(0.5f), other(0.25f);
+  rack.SetChains({{1, {.signals = true, .follows = {2}}}});
+  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, -1.0f}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.Add(3, other);
+  Press(3);
+  EXPECT_EQ(Settles()[0], 0.25f);
+  rack.PlaySong(0);
+  Hear();
+  Press(2);
+  EXPECT_EQ(Settles()[0], 0.25f);  // Which it silences.
+  std::vector<int> played;
+  board.played.Take([&](const Played& each) { played.push_back(each.plugin); });
+  EXPECT_EQ(played, std::vector{2});
+}
+
 TEST_F(ModulationTest, SeveralAddUpAndStopAtTheEnds) {
   Envelope one(Always), two(Always);
   Knob knob;

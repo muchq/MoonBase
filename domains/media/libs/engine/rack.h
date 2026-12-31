@@ -165,6 +165,7 @@ class Rack {
       std::vector<Route> outs = {};  // The first is that. The rest are what it sends.
       std::vector<Route> ears = {};  // Those that hear it, before its volume.
       std::vector<Pulled> pulled = {};
+      std::vector<int> follows = {};          // As its Chain has them.
       std::shared_ptr<History> history = {};  // If others have signals from it.
     };
     std::vector<Part> parts;      // Each after all that it has sound from.
