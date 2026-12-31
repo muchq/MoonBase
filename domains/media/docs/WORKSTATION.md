@@ -65,12 +65,17 @@ moment. A plug-in that crashes there ends the export and nothing else, and files
 stay as they were.
 
 The files are 32-bit floating point, at the rate of the output that plays. So they have the samples
-that the player hears, and one that is too loud can still be turned down.
+that the player hears, except that solo changes no export, as it is for listening. One that is too
+loud can still be turned down.
 
 **A track's file has what the track adds to the mix.** The whole song plays in one mix, whichever
 files are asked for, and each file taps it. So a track sounds as it does in the song, even if another
-one changes it, and the files add up to the mix. A track without notes gets none, so what an
-instrument plays by itself there is only in the song's file.
+one changes it, and the files add up to the mix. One that adds nothing gets no file, and one whose
+instrument plays without notes gets one.
+
+They add up to the sample, but for the end. A song's file and its tracks' are separate exports, and
+each ends once what it writes has fallen silent. So one can go on after the other, close to silence.
+What still rings after 30 seconds is faded in each file by itself, so there they are a rounding apart.
 
 In phase 3 that settles where the taps are. A file is for each thing that goes straight into the mix:
 a track, a group or a return. Those files add up to the mix as it is before its own effects and
@@ -79,11 +84,11 @@ volume, which act on all of it at once.
 - The tap is after the track's own effects, volume, pan and automation, and after delay
   compensation, so that the files line up.
 - What a track sends is in the return's file and not in its own, as an echo is of several at once.
-- The tracks in a group also get files, in a folder with its name, from before the group's effects and
-  volume. They are instead of the group's file, not to be added to it.
-- A track that is muted throughout gets no file. It still plays if anything listens to it, as when a
-  kick that nobody hears ducks the bass.
-- Solo is for listening, so it changes no export.
+- The tracks in a group also get files, in a folder with its name. They add up to what goes into the
+  group, before its effects and volume, so they are for mixing it again and don't replace its file.
+  Only the files outside those folders add up to the mix. With both, the group is there twice.
+- A track that is muted throughout adds nothing, so it gets no file. It still plays if anything
+  listens to it, as when a kick that nobody hears ducks the bass.
 
 ## The engine
 
@@ -185,7 +190,7 @@ plug-in together. No test looks for locks, so that is for review.
 | Undo never loses a sound | A knob turned between an edit and its undo, and a deleted track brought back | 2b |
 | Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2a |
 | An offline render matches live | A file of a song, compared sample by sample with the engine playing it in blocks of several sizes | 2d |
-| The files of the tracks add up to the mix | Each sample of their sum, compared with the song's file | 2d, then 3 with groups and returns |
+| The files of the tracks add up to the mix | Each sample of their sum, compared with the song's file, with nothing on the mix itself | 2d, then 3 with groups and returns |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |
 | Starting, stopping, adding a track or loading a plug-in never clicks | Do each while a held tone plays, and look for a jump |2c |
 | Tracks stay lined up | A plug-in that is late by a known amount, on a track, a send and a return | 3 |

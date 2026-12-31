@@ -44,7 +44,7 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
       continue;
     }
     job.tracks.push_back({*found.plugin, *track.instrument->settings, std::move(notes)});
-    if (part == Part::kEachTrack && has_any) {
+    if (part == Part::kEachTrack) {
       const auto name =
           juce::String(number).paddedLeft('0', digits) + " " + track.instrument->name + ".wav";
       job.outputs.push_back({where.getChildFile(juce::File::createLegalFileName(name)),

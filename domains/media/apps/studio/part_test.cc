@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <vector>
 
 #include "domains/media/libs/engine/timeline.h"
@@ -74,11 +75,13 @@ TEST_F(PartTest, TheSamePlaysForTheSongAsForEachTrack) {
     EXPECT_EQ(each.tracks[i].plugin.name, all.tracks[i].plugin.name);
     EXPECT_EQ(each.tracks[i].notes, all.tracks[i].notes);
   }
-  ASSERT_EQ(each.outputs.size(), 2u);
-  EXPECT_EQ(each.outputs[0].file, file.getChildFile("1 Bass.wav"));
-  EXPECT_EQ(each.outputs[0].track, 1);
-  EXPECT_EQ(each.outputs[1].file, file.getChildFile("4 Lead.wav"));
-  EXPECT_EQ(each.outputs[1].track, 3);
+  // One without notes too, as its instrument may play by itself.
+  const std::array names{"1 Bass.wav", "3 Quiet.wav", "4 Lead.wav"};
+  ASSERT_EQ(each.outputs.size(), names.size());
+  for (size_t i = 0; i < names.size(); ++i) {
+    EXPECT_EQ(each.outputs[i].file, file.getChildFile(names[i]));
+    EXPECT_EQ(each.outputs[i].track, static_cast<int>(i) + 1);
+  }
 }
 
 TEST_F(PartTest, OfTheLoopOrASelectionOnlyThat) {

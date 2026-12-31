@@ -236,16 +236,66 @@ TEST_F(RenderTest, TheFilesOfItsTracksAddUpToTheSong) {
   ExpectSame(sum, of_all);
 }
 
-TEST_F(RenderTest, ATrackFadesOutAsTheSongDoes) {
-  const Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}}),
-                .outputs = {{song}, {one, 1}},
+// Each export ends once what it writes has fallen silent, and two are louder than one.
+TEST_F(RenderTest, TracksThatRingTogetherAddUpToAllButTheEndOfTheSong) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 60, 100}}}),
+          .outputs = {{song}},
+          .to = kBeat,
+          .rings = true};
+  Tone a(0.9999), b(0.9999);
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  job.outputs = {{one, 1}, {two, 2}};
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  auto rest = Read(song);
+  const int whole = rest.getNumSamples(), shared = Read(one).getNumSamples();
+  ASSERT_GT(whole, shared);
+  for (const auto& file : {one, two})
+    for (int side = 0; side < 2; ++side) rest.addFrom(side, 0, Read(file), side, 0, shared, -1.0f);
+  EXPECT_EQ(rest.getMagnitude(0, shared), 0.0f);
+  EXPECT_LT(rest.getMagnitude(shared, whole - shared), 1e-4f);
+}
+
+TEST_F(RenderTest, TracksFadeOutAsTheSongDoes) {
+  const Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 67, 100}}}),
+                .outputs = {{song}, {one, 1}, {two, 2}},
                 .to = kBeat,
                 .rings = true};
-  Tone tone(1.0);
-  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
-  const auto rendered = Read(one);
-  EXPECT_LT(rendered.getMagnitude(rendered.getNumSamples() - 100, 100), 0.001f);
-  ExpectSame(rendered, Read(song));
+  Tone a(1.0), b(1.0);
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  auto rest = Read(song);
+  const int whole = rest.getNumSamples();
+  for (const auto& file : {one, two}) {
+    const auto track = Read(file);
+    EXPECT_LT(track.getMagnitude(whole - 100, 100), 0.001f);
+    for (int side = 0; side < 2; ++side) rest.addFrom(side, 0, track, side, 0, whole, -1.0f);
+  }
+  EXPECT_LT(rest.getMagnitude(0, whole), 1e-6f);  // As each is rounded by itself.
+}
+
+TEST_F(RenderTest, ATrackThatAddsNothingGetsNoFile) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 60, 100}}}),
+          .outputs = {{song}, {one, 1}, {two, 2}},
+          .to = kBeat};
+  Tone a, b;
+  b.level = 0;
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  EXPECT_TRUE(one.exists());
+  EXPECT_FALSE(two.exists());
+  a.level = 0;
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  EXPECT_TRUE(song.exists());  // The song is what was asked for, even so.
+  job.outputs = {{one, 1}, {two, 2}};
+  EXPECT_EQ(Render(job, {&a, &b}, board).getErrorMessage(), "No track makes a sound");
+}
+
+TEST_F(RenderTest, ThereIsNoFileOfATrackThatIsNotThere) {
+  for (const int track : {-1, 2}) {
+    const Job job{.tracks = Tracks({{}}), .outputs = {{song}, {one, track}}, .to = kBeat};
+    Tone tone;
+    EXPECT_EQ(Render(job, {&tone}, board).getErrorMessage(),
+              "There is no track " + juce::String(track));
+    EXPECT_FALSE(song.exists());
+  }
 }
 
 TEST_F(RenderTest, DoesNotWaitForWhatIsInNoFile) {

@@ -128,6 +128,21 @@ TEST_F(ExporterTest, WritesEachTrackInAFolderThatItMakes) {
   EXPECT_EQ(inside.getNumberOfChildFiles(juce::File::findFilesAndDirectories), 2);
 }
 
+TEST_F(ExporterTest, LeavesWhatWasThereOfATrackThatAddsNothing) {
+  const auto file = [&](int i) { return folder.getChildFile(juce::String(i) + ".wav"); };
+  for (const int i : {1, 2, 3}) ASSERT_TRUE(file(i).replaceWithText("The last one"));
+  auto quiet = Track();
+  quiet.notes.clear();
+  Start({.tracks = {quiet, Track(), quiet},
+         .outputs = {{file(1), 1}, {file(2), 2}, {file(3), 3}, {file(4), 1}},
+         .to = kBeat});
+  EXPECT_EQ(Ends(), "");
+  EXPECT_NEAR(LevelAt(file(2), 12000), 0.5f, 1e-4f);
+  EXPECT_EQ(file(1).loadFileAsString(), "The last one");
+  EXPECT_EQ(file(3).loadFileAsString(), "The last one");
+  EXPECT_EQ(Files(), 3);
+}
+
 class ExporterFaultTest : public ExporterTest,
                           public ::testing::WithParamInterface<std::pair<int, const char*>> {};
 INSTANTIATE_TEST_SUITE_P(Notes, ExporterFaultTest,

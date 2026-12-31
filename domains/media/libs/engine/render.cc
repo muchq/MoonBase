@@ -57,12 +57,16 @@ struct Output {
   const int track;
   Wav wav;
   juce::AudioBuffer<float> audio{kChannels, kRenderBlock};
+  float peak = 0.0f;
 };
 
 }  // namespace
 
 juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& plugins,
                     Board& board) {
+  for (const auto& output : job.outputs)
+    if (output.track < 0 || output.track > static_cast<int>(plugins.size()))
+      return juce::Result::fail("There is no track " + juce::String(output.track));
   auto timeline = job.timeline;
   timeline.loop = {};
   timeline.metronome = false;
@@ -100,7 +104,6 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
   const auto longest = length + (job.rings ? in_samples(kLongestRing) : 0);
   const auto fades = in_samples(1.0);
   juce::int64 at = 0, quiet = 0;
-  float peak = 0.0f;
   while (at < longest && quiet < in_samples(kQuietFor)) {
     const int samples = static_cast<int>(std::min<juce::int64>(kRenderBlock, longest - at));
     const auto gain = [&](juce::int64 sample) {
@@ -114,16 +117,25 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
       auto& audio = output->audio;
       if (output->track == 0)
         for (int c = 0; c < kChannels; ++c) audio.copyFrom(c, 0, mix, c, 0, samples);
-      block_peak = std::max(block_peak, audio.getMagnitude(0, samples));
+      const float loudest = audio.getMagnitude(0, samples);
+      output->peak = std::max(output->peak, loudest);
+      block_peak = std::max(block_peak, loudest);
       if (at >= length) audio.applyGainRamp(0, samples, gain(at), gain(at + samples));
       if (!output->wav.Write(audio, samples)) return failed(*output);
     }
-    peak = std::max(peak, block_peak);
     at += samples;
     quiet = at > length && block_peak < kQuiet ? quiet + samples : 0;
   }
-  for (const auto& output : outputs)
+  float peak = 0.0f;
+  bool any = false;
+  for (const auto& output : outputs) {
     if (!output->wav.Finish()) return failed(*output);
+    const bool silent = output->track > 0 && output->peak == 0.0f;
+    if (silent && !output->file.deleteFile()) return failed(*output);
+    any |= !silent;
+    peak = std::max(peak, output->peak);
+  }
+  if (!any) return juce::Result::fail("No track makes a sound");
   board.peak = peak;  // The rack's is of the mix, which may be in none of them.
   return juce::Result::ok();
 }
