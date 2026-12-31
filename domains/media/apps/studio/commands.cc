@@ -38,6 +38,11 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
            [&] { return Has(session, Part::kSong); }},
           {"File", "Export loop...", 'e', kWithShift, [&] { files.Export(Part::kLoop); },
            [&] { return Has(session, Part::kLoop); }},
+          {"File", "Export selection...", kNone, kPlain,
+           [&] {
+             files.Export(Part::kSelection, arrangement.selection().value_or(engine::Loop()));
+           },
+           [&] { return arrangement.selection() && !arrangement.roll().spot(); }},
           {"File", "Export each track...", kNone, kPlain, [&] { files.Export(Part::kEachTrack); },
            [&] { return Has(session, Part::kEachTrack); }},
           {"Edit",

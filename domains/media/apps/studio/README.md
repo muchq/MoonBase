@@ -10,11 +10,12 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`session`**: the song, undo, and the [engine](../../libs/engine) that plays it. `Edit` is the way
   to change a song.
 - **`files`**: the File menu, and what it asks before it lets go of work.
-- **`part`**: what an export writes, of the song, its loop or each track.
+- **`part`**: what an export writes, of the song, its loop, a selection or each track.
 - **`transport`**: plays the song, and records onto it with **`take`**, which makes clips of what is
   played.
 - **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, and the row of
-  keys above them is **`bar`**.
+  keys above them is **`bar`**. A drag along the tracks selects time where there
+  is no clip, and with Shift over a clip or the ruler too.
 - **`roll`**: the notes of one clip, to draw, move, stretch and quantize. A double-click on a clip
   opens it, and one where there is none makes a new clip.
 - **`main`**: the app, which starts itself again as the engine, to export and as the scanner.

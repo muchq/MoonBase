@@ -67,7 +67,7 @@ TEST_F(CommandsTest, EachKeyDoesWhatItSays) {
 TEST_F(CommandsTest, TheMenuHasThemAll) {
   EXPECT_EQ(Items("File"),
             "New, Open..., Save, Save as..., Export song... (off), Export loop... (off), "
-            "Export each track... (off), Quit");
+            "Export selection... (off), Export each track... (off), Quit");
 }
 
 TEST_F(CommandsTest, ExportsWhatThereIs) {
@@ -76,15 +76,53 @@ TEST_F(CommandsTest, ExportsWhatThereIs) {
     song.tracks[0].places = {{1, 0, 960}};
   });
   EXPECT_TRUE(
-      Items("File").contains("Export song..., Export loop... (off), Export each track..., Quit"));
+      Items("File").contains("Export song..., Export loop... (off), Export selection... (off), "
+                             "Export each track..., Quit"));
   Press('l');
-  EXPECT_TRUE(Items("File").contains("Export song..., Export loop..., Export each track..., Quit"));
+  EXPECT_TRUE(
+      Items("File").contains("Export song..., Export loop..., Export selection... (off), "));
   Press('e');
   EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled.wav");
   Press('e', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
   EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled loop.wav");
   Choose("File", "Export each track...");
   EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled tracks");
+}
+
+TEST_F(CommandsTest, ExportsWhatIsSelected) {
+  arrangement.setSize(800, 200);
+  session.Edit("a clip", [](auto& song) {
+    song.tracks[0].clips = {{.id = 1, .name = "", .length = 3840}};
+    song.tracks[0].places = {{1, 3840, 3840}};
+  });
+  const auto now = juce::Time::getCurrentTime();
+  const auto event = [&](double tick) {
+    const auto y = Arrangement::kRuler + 5;
+    const juce::Point<int> from(arrangement.XOf(960), y), at(arrangement.XOf(tick), y);
+    return juce::MouseEvent{juce::Desktop::getInstance().getMainMouseSource(),
+                            at.toFloat(),
+                            {},
+                            0.0f,
+                            0.0f,
+                            0.0f,
+                            0.0f,
+                            0.0f,
+                            &arrangement,
+                            &arrangement,
+                            now,
+                            from.toFloat(),
+                            now,
+                            1,
+                            true};
+  };
+  arrangement.mouseDown(event(960));
+  arrangement.mouseDrag(event(3840));
+  arrangement.mouseUp(event(3840));
+  EXPECT_TRUE(Items("File").contains("Export selection..., "));
+  Choose("File", "Export selection...");
+  EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled selection.wav");
+  arrangement.roll().Open({1, {1, 3840, 3840}});  // Over what is selected.
+  EXPECT_TRUE(Items("File").contains("Export selection... (off), "));
 }
 
 TEST_F(CommandsTest, PlaysAndRecords) {
