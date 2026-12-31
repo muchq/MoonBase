@@ -19,7 +19,7 @@ class FaultyEffect final : public juce::AudioProcessor, private juce::Timer {
   FaultyEffect()
       : AudioProcessor(BusesProperties()
                            .withInput("In", juce::AudioChannelSet::stereo())
-                           .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)
+                           .withInput("Sidechain", juce::AudioChannelSet::stereo())
                            .withOutput("Out", juce::AudioChannelSet::stereo())),
         level_(new juce::AudioParameterFloat({"level", 1}, "Level", 0.0f, 1.0f, 0.5f)),
         lateness_(new juce::AudioParameterFloat({"late", 1}, "Late", 0.0f, 1.0f, 0.0f)) {
@@ -37,6 +37,7 @@ class FaultyEffect final : public juce::AudioProcessor, private juce::Timer {
       std::abort();
     }
     const bool hears = getChannelCountOfBus(true, 1) == 2;
+    const float shows = hears && Has(kShowsSidechainLevel) ? kSidechainShows : 0.0f;
     for (int i = 0; i < audio.getNumSamples(); ++i, ++at_)
       for (int c = 0; c < std::min(2, audio.getNumChannels()); ++c) {
         auto& last = last_[static_cast<size_t>(c)];
@@ -44,7 +45,8 @@ class FaultyEffect final : public juce::AudioProcessor, private juce::Timer {
             audio.getSample(c, i) - (hears ? audio.getSample(c + 2, i) : 0.0f);
         audio.setSample(
             c, i,
-            last[(at_ + last.size() - static_cast<size_t>(late_)) % last.size()] * level_->get());
+            last[(at_ + last.size() - static_cast<size_t>(late_)) % last.size()] * level_->get() +
+                shows);
       }
   }
 

@@ -41,7 +41,9 @@ TEST(MessagesTest, AMixArrivesAsItIs) {
 
 TEST(MessagesTest, ChainsArriveAsTheyAre) {
   for (const auto& chains :
-       {Chains{}, Chains{{kMix, {{}, true}}}, Chains{{1, {{{4}, {3, false}}}}, {2, {{{7}}, true}}}})
+       {Chains{}, Chains{{kMix, {{}, true}}}, Chains{{1, {{{4}, {3, false}}}}, {2, {{{7}}, true}}},
+        Chains{{1, {.links = {{4, true, -3}}, .out = {-3, 0.5f}, .sends = {{-4, 0.25f}, {-5}}}},
+               {-3, {.bus = true, .out = {-4}}}}})
     EXPECT_EQ(ReadChains(Write(chains)), chains);
 }
 

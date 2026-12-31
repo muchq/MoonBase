@@ -235,21 +235,29 @@ class Server final : private juce::Timer {
   }
 
   void SetChains(const Chains& chains) {
-    rack_.SetChains(chains);
     const auto last = std::exchange(hear_, {});
+    auto meanwhile = chains;
+    std::vector<int> changing;
     for (const auto& [owner, chain] : chains)
-      for (const auto& link : chain.links)
+      for (const auto& link : chain.links) {
         if (link.hears != 0) hear_.insert(link.number);
-    for (const auto& [number, loaded] : loaded_) {
-      auto& plugin = loaded->plugin();
-      const bool hears = hear_.contains(number);
-      // Whether or not it did as it was told, as one that refuses would again.
-      if (!HasSidechain(plugin) || last.contains(number) == hears) continue;
-      rack_.Remove(number);  // It is passed by meanwhile.
+        // Whether or not it did as it was told, as one that refuses would again.
+        const auto loaded = loaded_.find(link.number);
+        if (loaded == loaded_.end() || !HasSidechain(loaded->second->plugin()) ||
+            last.contains(link.number) == (link.hears != 0))
+          continue;
+        changing.push_back(link.number);
+        meanwhile[owner].silent = true;  // Or it would be heard without the effect.
+      }
+    if (!changing.empty()) rack_.SetChains(meanwhile);
+    for (const int number : changing) {
+      auto& plugin = loaded_.at(number)->plugin();
+      rack_.Remove(number);
       const Running running(board_.message, number);
-      SetSidechain(plugin, hears, rack_.rate(), rack_.block());
+      SetSidechain(plugin, hear_.contains(number), rack_.rate(), rack_.block());
       rack_.Add(number, plugin);
     }
+    rack_.SetChains(chains);
   }
 
   void Load(const Message& message) {

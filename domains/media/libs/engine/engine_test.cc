@@ -1172,6 +1172,43 @@ TEST_F(EngineTest, AnEffectThatRefusesItsSidechainStaysAsOtherChainsChange) {
   EXPECT_FALSE(Until([&] { return engine->TakePeak() > 0.2f; }, 1));
 }
 
+// What it holds down could be loud.
+TEST_F(EngineTest, NothingGoesPastAnEffectAsItsSidechainIsChosen) {
+  engine->SetMix(1, {.mute = true});
+  engine->Set(1, plugin, Saved(0.1f));
+  engine->Set(2, plugin, Saved(0.6f));
+  engine->Set(10, effect, Half());
+  ASSERT_TRUE(Playing(1) && Playing(2) && Playing(10));
+  for (const int owner : {2, kMix}) {
+    SetChain(owner == 2 ? kMix : 2, {});
+    SetChain(owner, {{{10}}});
+    Press(2);
+    ASSERT_TRUE(Hears(0.3f));
+    engine->TakePeak();
+    for (const int hears : {1, 0}) {
+      SetChain(owner, {{{10, true, hears}}});
+      EXPECT_FALSE(Until([&] { return engine->TakePeak() > 0.31f; }, 1)) << owner;
+      EXPECT_TRUE(Hears(0.3f)) << owner;
+    }
+  }
+}
+
+TEST_F(EngineTest, ASidechainIsOffUnlessItHearsSomething) {
+  SetChain(1, {});
+  SetChain(2, {{{10}}});
+  engine->Set(1, plugin, Saved(0.1f));
+  engine->Set(2, plugin, Saved(0.4f));
+  engine->Set(10, effect, Saved(effect, testing::kShowsSidechainLevel));
+  ASSERT_TRUE(Playing(1) && Playing(2) && Playing(10));
+  const float off = 0.4f * testing::kShowsSidechainLevel;
+  EXPECT_TRUE(Sounds(2, off));
+  Press(2);
+  SetChain(2, {{{10, true, 1}}});
+  EXPECT_TRUE(Hears(off + testing::kSidechainShows));
+  SetChain(2, {{{10}}});
+  EXPECT_TRUE(Hears(off));
+}
+
 // Each song counts its tracks from 1.
 TEST_F(EngineTest, ABusHasItsMixFromTheFirstEvenIfATrackHadItsNumber) {
   SetChain(1, {});

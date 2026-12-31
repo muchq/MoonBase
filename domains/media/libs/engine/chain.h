@@ -11,7 +11,9 @@ namespace engine {
 struct Link {
   int number = 0;
   bool on = true;  // Or the sound goes past it.
-  int hears = 0;   // The chain that its sidechain has the sound of, or 0 for silence.
+  // The chain that its sidechain has the sound of, or 0 for none, so that it hears itself. One that
+  // isn't there is silent.
+  int hears = 0;
 
   bool operator==(const Link&) const = default;
 };

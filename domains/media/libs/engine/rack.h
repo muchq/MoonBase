@@ -162,10 +162,10 @@ class Rack {
   void Route(Plan& plan);
   // Puts each part after those that it has sound from.
   void Sort(Plan& plan);
-  // What `from` has to `to`, a part or an effect.
-  Way& WayOf(int from, int to, bool ear, bool at_once);
-  // Those of `plan` that `chains` hasn't.
-  std::vector<Fading*> Closing(const Plan& plan, const Chains& chains) const;
+  // What `from` has to `to`, a part or an effect. A new one has this gain.
+  Way& WayOf(int from, int to, bool ear, float gain);
+  // What is heard now and wouldn't be with `chains`. With `changing_` held.
+  std::vector<Fading*> Closing(const Chains& chains);
   // Once LeaveOld has returned.
   void DropUnused();
   // Those of `chain` that are there, and how late they are together.
@@ -240,6 +240,7 @@ class Rack {
   bool jumped_ = false;  // And what is held where it is now has yet to sound.
   Place place_;
   bool fresh_ = true;      // Nothing has played yet, so nothing has to change gently.
+  Fading mix_;             // All of it.
   float mix_gain_ = 1.0f;  // As it is now, on its way to 0 if the mix is silent, or to 1.
   juce::AudioBuffer<float> both_{2, block_}, past_{2, block_};
 

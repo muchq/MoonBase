@@ -68,7 +68,7 @@ struct Rack::Unit : Fading {
 };
 
 // What a part keeps from one plan to the next.
-struct Rack::Strip {
+struct Rack::Strip : Fading {
   std::array<float, 2> gains = {};    // As it sounds now, on its way to those of its Part.
   juce::AudioBuffer<float> bus = {};  // What a bus has from the others.
 };
@@ -145,10 +145,11 @@ void Rack::Add(int number, juce::AudioProcessor& plugin) {
   std::vector<Unit*> waiting;
   {
     const std::scoped_lock lock(changing_);
-    unit->is_effect = std::ranges::any_of(chains_, [&](const auto& chain) {
-      return std::ranges::find(chain.second.links, number, &Link::number) !=
-             chain.second.links.end();
-    });
+    for (const auto& [owner, chain] : chains_) {
+      if (std::ranges::count(chain.links, number, &Link::number) == 0) continue;
+      unit->is_effect = true;
+      if (chain.silent) unit->wet = 1.0f;  // So that once it isn't, nothing goes past the effect.
+    }
     if (const auto chain = chains_.find(number); chain != chains_.end())
       for (const auto& link : chain->second.links)
         if (const auto effect = here_.find(link.number);
@@ -251,7 +252,7 @@ void Rack::SetChains(const Chains& chains) {
   std::vector<Fading*> moving;
   {
     const std::scoped_lock lock(changing_);
-    moving = Closing(*owned_, chains);
+    moving = Closing(chains);
     for (const auto& [owner, chain] : chains_) {
       std::vector<int> last, next;
       for (const auto& link : chain.links) last.push_back(link.number);
@@ -281,38 +282,25 @@ void Rack::SetChains(const Chains& chains) {
   DropUnused();
 }
 
-std::vector<Rack::Fading*> Rack::Closing(const Plan& plan, const Chains& chains) const {
-  const auto chain_of = [&](int number) {
-    const auto found = chains.find(number);
-    return found == chains.end() ? nullptr : &found->second;
-  };
-  const auto is_bus = [&](int number) {
-    const auto* const chain = chain_of(number);
-    return chain != nullptr && chain->bus;
-  };
-  const auto hears = [&](int effect, int number) {
-    return std::ranges::any_of(chains, [&](const auto& chain) {
-      return std::ranges::any_of(chain.second.links, [&](const Link& link) {
-        return link.number == effect && link.hears == number;
-      });
-    });
-  };
+std::vector<Rack::Fading*> Rack::Closing(const Chains& chains) {
+  const auto last = std::exchange(chains_, chains);
+  auto next = *owned_;
+  Route(next);
+  chains_ = last;
+  std::set<const Way*> stay;
+  std::map<int, bool> silent;
+  for (const auto& part : next.parts) {
+    silent[part.number] = part.silent;
+    for (const auto* const routes : {&part.outs, &part.ears})
+      for (const auto& route : *routes) stay.insert(route.way);
+  }
   std::vector<Fading*> closing;
-  for (const auto& part : plan.parts) {
-    const auto* const chain = chain_of(part.number);
-    const bool stays = part.unit != nullptr || is_bus(part.number);
-    const int out = chain != nullptr && is_bus(chain->out.to) ? chain->out.to : kMix;
-    for (size_t i = 0; i < part.outs.size(); ++i) {
-      const auto& route = part.outs[i];
-      const int to = route.to < 0 ? kMix : plan.parts[static_cast<size_t>(route.to)].number;
-      const bool goes_on =
-          stays && (i == 0 ? to == out
-                           : chain != nullptr && is_bus(to) &&
-                                 std::ranges::count(chain->sends, to, &engine::Send::to) > 0);
-      if (!goes_on) closing.push_back(route.way);
-    }
-    for (const auto& route : part.ears)
-      if (!stays || !hears(route.ear->number, part.number)) closing.push_back(route.way);
+  if (next.silent && !owned_->silent) closing.push_back(&mix_);
+  for (const auto& part : owned_->parts) {
+    for (const auto* const routes : {&part.outs, &part.ears})
+      for (const auto& route : *routes)
+        if (!stay.contains(route.way)) closing.push_back(route.way);
+    if (!part.silent && silent[part.number]) closing.push_back(part.strip);
   }
   return closing;
 }
@@ -371,11 +359,11 @@ std::pair<std::vector<Rack::Plan::Effect>, int> Rack::Find(const Chain& chain) {
   return {std::move(effects), late};
 }
 
-Rack::Way& Rack::WayOf(int from, int to, bool ear, bool at_once) {
+Rack::Way& Rack::WayOf(int from, int to, bool ear, float gain) {
   auto& way = ways_[{from, to, ear}];
   if (way == nullptr) {
     way = std::make_unique<Way>();
-    if (at_once) way->gain = 1.0f;
+    way->gain = gain;
   }
   return *way;
 }
@@ -486,8 +474,9 @@ void Rack::Route(Plan& plan) {
       if (!there && !out) return;
       const int to = there ? found->second : -1;
       if (std::ranges::count(part.outs, to, &Plan::Route::to) > 0) return;
-      part.outs.push_back({&WayOf(part.number, there ? send.to : kMix, false, last == nullptr), to,
-                           nullptr, send.gain});
+      part.outs.push_back(
+          {&WayOf(part.number, there ? send.to : kMix, false, last ? 0.0f : send.gain), to, nullptr,
+           send.gain});
       start_of(to) = std::max(start_of(to), part.late);
     };
     go(chain.out, true);
@@ -495,8 +484,9 @@ void Rack::Route(Plan& plan) {
     const auto [begin, end] = heard.equal_range(part.number);
     for (auto each = begin; each != end; ++each) {
       const auto& [owner, before, effect] = each->second;
-      part.ears.push_back({&WayOf(part.number, effect->number, true, last == nullptr), owner,
-                           effect, 1.0f, before});
+      const float gain = part.silent ? 0.0f : 1.0f;
+      part.ears.push_back({&WayOf(part.number, effect->number, true, last ? 0.0f : gain), owner,
+                           effect, gain, before});
       start_of(owner) = std::max(start_of(owner), part.late - before);
     }
   }
@@ -830,7 +820,7 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
     for (size_t c = 0; c < 2; ++c) {
       // One output has the louder, so that pan loses nothing there.
       const float full = channels == 1 ? std::max(part.gains[0], part.gains[1]) : part.gains[c];
-      const float wanted = leaves || part.silent ? 0.0f : full;
+      const float wanted = leaves || part.silent || strip.leaves ? 0.0f : full;
       strip.gains[c] = std::clamp(wanted, last[c] - most, last[c] + most);
     }
     const bool any = own[0] != nullptr;
@@ -840,10 +830,11 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
         peak = std::max(peak, gain * Loudest(own[c], samples));
     Raise(board_.PeakOf(part.number), peak);
     // Before those that come out, as those may take up its place in `both`.
-    for (const auto& route : part.ears) {
-      const float now = part.silent ? 0.0f : 1.0f;
-      if (any) PlayRoute(plan, route, own, {now, now}, {now, now}, out, 2, 0, samples, nullptr);
-    }
+    for (const auto& route : part.ears)
+      if (any)
+        PlayRoute(plan, route, own, {1.0f, 1.0f}, {1.0f, 1.0f}, out, 2, 0, samples, nullptr);
+      else if (route.way->leaves)
+        route.way->gone = true;
     for (const auto& route : part.outs) {
       const Tap* its = nullptr;
       for (const auto& tap : taps)
@@ -853,7 +844,10 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
       else if (route.way->leaves)
         route.way->gone = true;
     }
-    if (leaves && strip.gains == std::array<float, 2>()) unit->gone = true;
+    if (strip.gains == std::array<float, 2>()) {
+      if (leaves) unit->gone = true;
+      if (strip.leaves) strip.gone = true;
+    }
   }
   PlayMix(plan, out, channels, start, samples);
   cut_ = false;
@@ -975,9 +969,10 @@ void Rack::PlayMix(const Plan& plan, float* const* out, int channels, int start,
       juce::FloatVectorOperations::copy(out[c] + start, both[c], samples);
   }
   const float most = static_cast<float>(samples / (kFade * rate_));
-  const float target = plan.silent ? 0.0f : 1.0f;
+  const float target = plan.silent || mix_.leaves ? 0.0f : 1.0f;
   const float last = fresh_ ? target : mix_gain_;
   mix_gain_ = std::clamp(target, last - most, last + most);
+  if (mix_.leaves && mix_gain_ == 0.0f) mix_.gone = true;
   if (last == 1.0f && mix_gain_ == 1.0f) return;
   juce::AudioBuffer<float> audio(out, sides, start, samples);
   if (last == 0.0f && mix_gain_ == 0.0f) return audio.clear();

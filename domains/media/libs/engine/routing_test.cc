@@ -160,6 +160,17 @@ TEST_F(RoutingTest, ANewTrackIsThereFromItsFirstSample) {
   EXPECT_EQ(heard[0][0], 0.25f);
 }
 
+TEST_F(RoutingTest, ANewTrackIsNeverLouderThanItsRoutes) {
+  Tone tone(0.25f);
+  rack.SetChains({{1, {.out = {kMix, 0.0f}, .sends = {{kBus, 0.5f}}}}, {kBus, {.bus = true}}});
+  Hear(10);
+  rack.Add(1, tone);
+  Press(1);
+  heard = {};
+  Hear(100);
+  EXPECT_EQ(*std::ranges::max_element(heard[0]), 0.125f);
+}
+
 TEST_F(RoutingTest, ASidechainHearsATrackBeforeItsVolumeAndMute) {
   Tone kick(0.25f), bass(0.5f);
   Minus minus;
@@ -318,7 +329,9 @@ TEST_F(RoutingTest, NothingClicksAsWhatASidechainHearsChangesOrGoes) {
     While([&] { hears(1); });
     While([&] { rack.Remove(1); });
     EXPECT_LT(Jump(), 0.25f * 2 / 480 + 0.001f) << mute;
-    for (const int number : {2, 3, 10}) rack.Remove(number);
+    While([&] {
+      for (const int number : {2, 3, 10}) rack.Remove(number);
+    });
   }
 }
 
@@ -356,19 +369,84 @@ TEST_F(RoutingTest, ATrackCanLoseItsChainWhileItsBusStays) {
   EXPECT_EQ(Settles()[0], 0.25f);
 }
 
+// The track waits for the late one on its way there.
 TEST_F(RoutingTest, ABusThatHasGoneAndComesBackHoldsNothing) {
-  Tone tone(0.25f);
-  const Chains with{{1, {.out = {kBus}}}, {kBus, {.bus = true}}};
+  rack.Prepare(48000, 48000);
+  Tone tone(0.25f), other(0.25f);
+  Effect late(1.0f, 0.0f, 500);
+  const Chains with{
+      {1, {.out = {kBus}}}, {2, {.links = {{10}}, .out = {kBus}}}, {kBus, {.bus = true}}};
   rack.SetChains(with);
   rack.Add(1, tone);
+  rack.Add(2, other);
+  rack.Add(10, late);
   Press(1);
   EXPECT_EQ(Settles()[0], 0.25f);
-  While([&] { rack.SetChains({}); });
+  While([&] { rack.SetChains({{2, {{{10}}}}}); });
   LetGo(1);
   EXPECT_EQ(Settles()[0], 0.0f);
   heard = {};
   While([&] { rack.SetChains(with); });
   EXPECT_EQ(*std::ranges::max_element(heard[0]), 0.0f);
+}
+
+TEST_F(RoutingTest, NothingClicksAsAChainThatIsHeardFallsSilentAndComesBack) {
+  rack.Prepare(48000, 48000);
+  Tone kick(0.25f), bass(0.5f);
+  Minus minus;
+  const auto silence = [&](bool one, bool all) {
+    rack.SetChains({{kMix, {.silent = all}},
+                    {1, {.silent = one, .out = {kMix, 0.0f}}},
+                    {2, {{{10, true, 1}}}}});
+  };
+  silence(false, false);
+  rack.Add(1, kick);
+  rack.Add(2, bass);
+  rack.Add(10, minus);
+  Press(1);
+  Press(2);
+  Hear(100);
+  heard = {};
+  Hear();
+  While([&] { silence(true, false); });
+  EXPECT_EQ(heard[0].back(), 0.5f);
+  While([&] { silence(false, false); });
+  EXPECT_EQ(heard[0].back(), 0.25f);
+  While([&] { silence(false, true); });
+  EXPECT_EQ(heard[0].back(), 0.0f);
+  While([&] { silence(false, false); });
+  EXPECT_LT(Jump(), 0.5f / 480 + 0.001f);
+}
+
+// So that what is on it can be taken away unheard.
+TEST_F(RoutingTest, AChainIsSilentOnceItWasToldToBe) {
+  for (const int owner : {1, kBus, kMix}) {
+    rack.Prepare(48000, 48000);
+    Tone tone(0.25f);
+    Effect quieter(0.125f);
+    Chains chains{{1, {.out = {kBus}}}, {kBus, {.bus = true}}};
+    chains[owner].links = {{10}};
+    rack.SetChains(chains);
+    rack.Add(1, tone);
+    rack.Add(10, quieter);
+    Press(1);
+    EXPECT_EQ(Settles()[0], 0.03125f);
+    heard = {};
+    While([&] {
+      auto silent = chains;
+      silent[owner].silent = true;
+      rack.SetChains(silent);
+      rack.Remove(10);
+      rack.Add(10, quieter);
+      rack.SetChains(chains);
+    });
+    EXPECT_LE(*std::ranges::max_element(heard[0]), 0.03125f) << owner;
+    EXPECT_EQ(heard[0].back(), 0.03125f) << owner;
+    While([&] {
+      rack.Remove(1);
+      rack.Remove(10);
+    });
+  }
 }
 
 TEST_F(RoutingTest, ABusWithACrashedEffectIsSilent) {

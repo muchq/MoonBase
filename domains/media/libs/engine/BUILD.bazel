@@ -644,6 +644,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":loader",
+        "//domains/media/libs/engine/testing:instrument",
         "@googletest//:gtest_main",
     ],
 )
