@@ -65,18 +65,20 @@ extension Sequence where Element: Published {
     }
 }
 
-/// One version of this app.
+/// One version of this app. Those already out look for these names, and for the tag and files in `init`, so changing
+/// one leaves them unable to update.
 public struct OwnRelease: Published, Equatable, Sendable {
     static let name = "MuchQ Installer"
     static let identifier = "com.muchq.installer"
 
     public let version: Version
     public let isBeta: Bool
-    /// Each in Markdown.
-    public let changes: [String]
     let zip: Download
 
-    public var page: URL { zip.url }
+    /// Says what changed, and has the download.
+    public var page: URL {
+        URL(string: "https://github.com/muchq/MoonBase/releases/tag/installer_mac-v\(version)")!
+    }
 }
 
 /// Everything released that this app can install.
@@ -144,7 +146,7 @@ extension OwnRelease {
         guard let (name, version) = release.tagged, name == "installer_mac",
             let zip = release.assets.first(where: { $0.name == "MuchQ-Installer-\(version).zip" })
         else { return nil }
-        self.init(version: version, isBeta: release.prerelease, changes: release.changes, zip: Download(zip))
+        self.init(version: version, isBeta: release.prerelease, zip: Download(zip))
     }
 }
 

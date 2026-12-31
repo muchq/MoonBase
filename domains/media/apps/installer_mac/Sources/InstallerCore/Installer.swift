@@ -84,7 +84,7 @@ enum InstallerError: LocalizedError, Equatable {
         case .cannotChange(let reason):
             "The installed copy can't be changed (\(reason)). Check that you can write to ~/Library/Audio/Plug-Ins and your Applications folder, and that they are on one disk."
         case .cannotReplaceItself(let reason):
-            "MuchQ Installer can't be replaced where it is (\(reason)). Move it to your Applications folder, or another you can change, and open it there."
+            "MuchQ Installer can't be replaced where it is (\(reason)). Quit it and move it to your Applications folder or, if it is there already, to one named Applications in your home folder. Then open it there."
         case .needsNewerSystem(let system): "The new version needs macOS \(system) or later."
         }
     }
@@ -222,10 +222,11 @@ struct Installer: Sendable {
                 } else {
                     stage.appending(path: "app/\(release.plugin).app")
                 }
-            do { try trust(bundle) } catch { throw InstallerError.untrusted(release.plugin) }
-            guard let found = Identity(of: bundle), found.identifier == format.identifier(of: release.plugin),
-                found.version == release.version, found.isAudioUnit == (format == .audioUnit)
-            else { throw InstallerError.notAsOffered(release.plugin) }
+            let found = try check(
+                bundle, of: release.plugin, is: format.identifier(of: release.plugin), release.version)
+            guard found.isAudioUnit == (format == .audioUnit) else {
+                throw InstallerError.notAsOffered(release.plugin)
+            }
             moves.append((bundle, place(of: release.plugin, as: format)))
         }
         for format in formats.inOrder {
@@ -270,10 +271,7 @@ struct Installer: Sendable {
         }
 
         let bundle = unpacked.appending(path: "\(OwnRelease.name).app")
-        do { try trust(bundle) } catch { throw InstallerError.untrusted(OwnRelease.name) }
-        guard let found = Identity(of: bundle), found.identifier == OwnRelease.identifier,
-            found.version == release.version
-        else { throw InstallerError.notAsOffered(OwnRelease.name) }
+        let found = try check(bundle, of: OwnRelease.name, is: OwnRelease.identifier, release.version)
         // One that can't open here couldn't put itself right.
         let system = ProcessInfo.processInfo.operatingSystemVersion
         let current = "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
@@ -286,6 +284,17 @@ struct Installer: Sendable {
             throw InstallerError.cannotReplaceItself(reason: reason)
         }
         return itself
+    }
+
+    /// Throws unless we released it, and it is what it was offered as.
+    private func check(
+        _ bundle: URL, of name: String, is identifier: String, _ version: Version
+    ) throws -> Identity {
+        do { try trust(bundle) } catch { throw InstallerError.untrusted(name) }
+        guard let found = Identity(of: bundle), found.identifier == identifier, found.version == version else {
+            throw InstallerError.notAsOffered(name)
+        }
+        return found
     }
 
     private func fetch(_ url: URL, to file: URL, report: @escaping @Sendable (Double) -> Void) async throws {

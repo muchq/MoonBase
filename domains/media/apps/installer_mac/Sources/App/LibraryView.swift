@@ -125,7 +125,13 @@ private struct Sidebar: View {
                 } else if let update = library.ownUpdate {
                     VStack(alignment: .leading, spacing: 6) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("MuchQ Installer").fontWeight(.semibold)
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("MuchQ Installer").fontWeight(.semibold)
+                                Spacer(minLength: 0)
+                                Link("What’s New", destination: update.page)
+                                    .font(.callout)
+                                    .accessibilityLabel("What’s New in MuchQ Installer")
+                            }
                             Text("Update to \(update.version.description)\(update.isBeta ? " beta" : "")").font(.callout)
                         }
                         Button {
@@ -133,11 +139,10 @@ private struct Sidebar: View {
                         } label: {
                             Text("Update and Reopen").frame(maxWidth: .infinity)
                         }
-                        .accessibilityLabel("Update MuchQ Installer and reopen it")
+                        .accessibilityLabel("Update and Reopen MuchQ Installer")
                         .controlSize(.large)
                         .disabled(library.isBusy)
                     }
-                    .help(update.changes.joined(separator: "\n"))
                 }
                 if !library.updates.isEmpty {
                     Button {

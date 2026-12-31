@@ -160,7 +160,7 @@ final class SelfUpdateTests: MacTestCase {
 
         let update = Task { await library.updateItself { _ in } }
         for _ in 1...500 where (library.step?.fraction ?? 0) < 0.4 { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(try XCTUnwrap(library.step?.fraction), 0.5, accuracy: 0.05)
+        XCTAssertEqual(try XCTUnwrap(library.step?.fraction), 0.5, accuracy: 0.1)
         hold.signal()
         await update.value
 

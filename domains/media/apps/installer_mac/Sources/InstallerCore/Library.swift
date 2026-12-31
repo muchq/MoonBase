@@ -10,7 +10,7 @@ public final class Library {
     public private(set) var formats = Format.plugIns
     /// Only one thing happens at a time.
     public private(set) var isBusy = false
-    /// The plug-in being changed.
+    /// What is being changed: a plug-in, or this app.
     public private(set) var working: String?
     /// How far installing it has got.
     public private(set) var step: Step?
@@ -107,8 +107,14 @@ public final class Library {
                 do { try await reopen(app) } catch {
                     self.problem = "MuchQ Installer is updated. Quit and open it again to use the new version."
                 }
+            } catch InstallerError.needsNewerSystem(let system) {
+                self.problem = InstallerError.needsNewerSystem(system).localizedDescription
+                // Until the next check, offer the newest that might open.
+                self.catalog.own.removeAll { $0 == offered }
+                self.show()
             } catch {
-                self.problem = error.localizedDescription
+                self.problem =
+                    "\(error.localizedDescription)\n\nIf this keeps happening, download it yourself from What’s New."
             }
             self.working = nil
             self.step = nil

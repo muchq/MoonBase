@@ -141,11 +141,11 @@ jobs:
           open -n --env GITHUB_TOKEN="$GITHUB_TOKEN" "$app" --args -channel beta
           for _ in {1..60}; do
             sleep 1
-            ! out/window | grep "Update MuchQ Installer" || break
+            ! out/window | grep "Update and Reopen MuchQ Installer" || break
           done
           screencapture -x "screenshots/Update.png"
           old=$(pgrep -x MuchQInstaller)
-          out/window "Update MuchQ Installer and reopen it"
+          out/window "Update and Reopen MuchQ Installer"
           sleep 1
           screencapture -x "screenshots/Updating.png"
           # Only the new one is left running.
@@ -154,7 +154,7 @@ jobs:
             new=$(pgrep -x MuchQInstaller) || continue
             [ "$new" = "$old" ] || [ "$(wc -l <<<"$new")" -gt 1 ] || break
           done
-          sleep 3
+          for _ in {1..30}; do ! out/window | grep '^AXWindow' || break; sleep 1; done
           screencapture -x "screenshots/Updated.png"
           echo "$old became $new, now $(version)"
           [ "$new" != "$old" ]
