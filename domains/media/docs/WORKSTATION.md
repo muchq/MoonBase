@@ -167,6 +167,11 @@ Each is useful alone. Phase 1 is several PRs, and the rest get an issue each whe
   one that was never saved too, and offers that back after a crash. One program is the app, the engine
   and the scanner. In [`apps/studio`](../apps/studio). CI opens it on a Mac.
 
+- **1e. Settings and About.** Which folders to look for plug-ins in, what a scan skipped, and sound
+  and keyboards in one place. ([#2154](https://github.com/muchq/MoonBase/issues/2154))
+- **1f. Plug-ins from other makers**, tried and then kept working by CI.
+  ([#2155](https://github.com/muchq/MoonBase/issues/2155))
+
 **2. Sequence.** MIDI tracks, recorded or drawn, on a timeline with a piano roll. Tempo, time
 signature, loop, metronome, quantize and undo. Offline render of the song, its loop, a
 selection or each track. The first version that can make a song.
