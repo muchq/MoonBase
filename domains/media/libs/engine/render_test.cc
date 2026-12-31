@@ -42,7 +42,8 @@ class Tone final : public testing::Instrument {
         if (message.isNoteOnOrOff()) held_ = message.isNoteOn();
         if (message.isNoteOn()) at_ = 0, gain_ = level, key_ = message.getNoteNumber();
       }
-      const auto sample = static_cast<float>(gain_ * std::cos(at_ * key_ * bpm_ * 1e-5));
+      const auto sample = static_cast<float>(gain_ * (turned ? turned->get() : 1.0f) *
+                                             std::cos(at_ * key_ * bpm_ * 1e-5));
       audio.setSample(0, i, sample);
       audio.setSample(1, i, -sample / 2);
       if (!held_) gain_ *= keeps_;
@@ -50,6 +51,7 @@ class Tone final : public testing::Instrument {
   }
 
   double level = 0.25;
+  juce::AudioParameterFloat* turned = nullptr;  // Multiplies it too, if there is one.
   bool offline = false;
   int played = 0;  // Samples.
 
@@ -116,6 +118,7 @@ class RenderTest : public ::testing::Test {
     for (size_t i = 0; i < plugins.size(); ++i) {
       rack.Add(static_cast<int>(i) + 1, *plugins[i]);
       rack.SetNotes(static_cast<int>(i) + 1, job.tracks[i].notes);
+      rack.SetCurves(static_cast<int>(i) + 1, job.tracks[i].curves);
     }
     rack.PlaySong(static_cast<double>(job.from));
     juce::AudioBuffer<float> audio(2, samples);
@@ -154,6 +157,34 @@ TEST_F(RenderTest, HasTheSamplesOfPlayingItLive) {
     SCOPED_TRACE(block);
     Tone c(0.999), d(0.99);
     ExpectSame(rendered, Live(job, {&c, &d}, rendered.getNumSamples(), block));
+  }
+}
+
+// The same is true of what moves, though the plug-ins are asked for other parts.
+TEST_F(RenderTest, HasTheSamplesOfPlayingWhatMovesLive) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}, {kBeat + 7, 333, 64, 100}}}),
+          .outputs = {{song}},
+          .timeline = {.tempo = {{0, 120}, {kBeat + 100, 97.3}}},
+          .to = 3 * kBeat};
+  job.tracks[0].curves = {
+      .volume = {{0, 0.0f}, {kBeat, -20.0f}, {kBeat, 0.0f}, {2 * kBeat, -9.0f}},
+      .pan = {{100, -1.0f}, {2 * kBeat, 1.0f}},
+      .parameters = {{"level", {{0, 1.0f}, {kBeat + 50, 0.1f}, {2 * kBeat, 1}}}}};
+  Tone a(0.999);
+  a.addParameter(a.turned = new juce::AudioParameterFloat({"level", 1}, "Level", 0.0f, 1.0f, 1.0f));
+  ASSERT_TRUE(Render(job, {&a}, board).wasOk());
+  const auto rendered = Read(song);
+  EXPECT_GT(rendered.getMagnitude(0, rendered.getNumSamples()), 0.1f);
+  auto still = job;
+  still.tracks[0].curves = {};
+  Tone b(0.999);
+  EXPECT_NE(Live(still, {&b}, 4000, 64).getSample(0, 3999), rendered.getSample(0, 3999));
+  for (const int block : {64, 480, 1024, 37}) {
+    SCOPED_TRACE(block);
+    Tone c(0.999);
+    c.addParameter(c.turned =
+                       new juce::AudioParameterFloat({"level", 1}, "Level", 0.0f, 1.0f, 1.0f));
+    ExpectSame(rendered, Live(job, {&c}, rendered.getNumSamples(), block));
   }
 }
 

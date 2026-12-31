@@ -1,6 +1,8 @@
 #ifndef DOMAINS_MEDIA_LIBS_ENGINE_TIMELINE_H
 #define DOMAINS_MEDIA_LIBS_ENGINE_TIMELINE_H
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -72,6 +74,22 @@ class TempoMap {
 
  private:
   std::vector<Stretch> stretches_;
+};
+
+// Counts the samples of a song from a place in it.
+struct Samples {
+  double origin = 0.0;  // In seconds, where the first one is.
+  double rate = 48000;
+
+  // The one that this lands on, which is before 0 if it is before that place.
+  std::int64_t Of(double seconds) const {
+    constexpr double kNever = 1e15;  // Notes can be further away than samples can be counted.
+    return static_cast<std::int64_t>(
+        std::floor(std::clamp((seconds - origin) * rate, -kNever, kNever) + kHalf));
+  }
+  // What is this far before a sample still lands on it. A bit more than half, so that what is
+  // halfway between two always lands on the second, whatever is lost in the sums.
+  static constexpr double kHalf = 0.5 + 1e-6;
 };
 
 // Where the beats of each bar are, as its time signature counts them.

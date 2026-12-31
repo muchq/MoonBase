@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "domains/media/libs/engine/chain.h"
+#include "domains/media/libs/engine/curve.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/timeline.h"
 
@@ -19,12 +20,14 @@ struct Job {
     juce::PluginDescription plugin;
     juce::MemoryBlock settings;
     int hears = 0;  // As Link has it.
+    Curves curves = {};
   };
   struct Bus {
     Mix mix = {};
     std::vector<Effect> effects = {};  // In order.
     Send out = {};
     std::vector<Send> sends = {};
+    Curves curves = {};
   };
   struct Track {
     juce::PluginDescription plugin;
@@ -34,6 +37,7 @@ struct Job {
     std::vector<Effect> effects = {};
     Send out = {};
     std::vector<Send> sends = {};
+    Curves curves = {};
   };
   struct Output {
     juce::File file;

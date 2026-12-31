@@ -412,8 +412,9 @@ TEST_F(EngineTest, OneThatIsSlowHasNotHung) {
 
 TEST_F(EngineTest, NothingToDoIsNotHanging) {
   engine = Make(juce::RelativeTime::seconds(1));
+  ASSERT_TRUE(Until([] { return Engines().size() == 1; }));  // It takes a moment to be there.
   const auto before = Engines();
-  ASSERT_EQ(before.size(), 1);
+  ASSERT_EQ(before.size(), 1u);
   EXPECT_FALSE(Until([&] { return Engines() != before; }, 3));
 }
 
@@ -1207,6 +1208,38 @@ TEST_F(EngineTest, ASidechainIsOffUnlessItHearsSomething) {
   EXPECT_TRUE(Hears(off + testing::kSidechainShows));
   SetChain(2, {{{10}}});
   EXPECT_TRUE(Hears(off));
+}
+
+TEST_F(EngineTest, CurvesMoveTheMixAndThePluginsAndOutliveACrash) {
+  juce::VST3PluginFormatHeadless format;
+  juce::String error;
+  const auto id_of = [&](const auto& of) {
+    const auto made = format.createInstanceFromDescription(of, 48000, 480, error);
+    return made->getHostedParameter(0)->getParameterID().toStdString();
+  };
+  const auto stays = [](float value) { return Curve{{0, value}}; };
+  SetChain(1, {.links = {{10}}, .out = {3}});
+  SetChain(3, {.bus = true});
+  engine->SetCurves(3, {.volume = stays(-6.0205999f)});
+  engine->SetCurves(1, {.parameters = {{id_of(plugin), stays(0.8f)}}});
+  engine->SetCurves(10, {.parameters = {{id_of(effect), stays(0.25f)}}});
+  engine->Set(1, plugin, Saved(0.1f));
+  engine->Set(2, plugin, Saved(0.1f));
+  engine->Set(10, effect, Half());
+  ASSERT_TRUE(Playing(1) && Playing(2) && Playing(10));
+  EXPECT_TRUE(Sounds(1, 0.025f));  // Only the bus follows before the song plays.
+  engine->PlaySong(0);
+  EXPECT_TRUE(Sounds(1, 0.1f));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  ASSERT_TRUE(Playing(1) && Playing(10));
+  EXPECT_TRUE(Sounds(1, 0.1f));
+  // Which loads it again for another engine number, and takes the effect out for a moment.
+  SetChain(1, {.links = {{10, true, 3}}, .out = {}});
+  engine->SetCurves(1, {});
+  engine->Set(1, plugin, Saved(0.4f));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.1f));
 }
 
 // Each song counts its tracks from 1.
