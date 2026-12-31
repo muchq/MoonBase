@@ -1,5 +1,9 @@
 # MuchQ Installer
 
+## 1.4.1
+
+- New downloads come as a disk image. Open it and drag MuchQ Installer to Applications.
+
 ## 1.4.0
 
 - The list has two sections, **Instruments** and **Effects**.

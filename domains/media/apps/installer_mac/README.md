@@ -8,9 +8,11 @@ A Mac app that installs, updates and removes MuchQ plug-ins
 ![An installed synth, with its app](docs/app.png)
 ![An update for the installer itself](docs/update.png)
 
-[Download MuchQ Installer 1.4.0](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.4.0)
-(`MuchQ-Installer-1.4.0.zip` under **Assets**), for macOS 26 or later on Apple silicon. Unzip it, move
-MuchQ Installer to your Applications folder, and open it. It offers its own updates from then on.
+[Download MuchQ Installer 1.4.1](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.4.1)
+(`MuchQ-Installer-1.4.1.dmg` under **Assets**), for macOS 26 or later on Apple silicon. Open it, drag
+MuchQ Installer to Applications, and open it from there. It offers its own updates from then on.
+
+![The disk image, open](docs/disk-image.png)
 
 For a Mac that is never online, one [offline package](https://github.com/muchq/MoonBase/releases?q=offline&expanded=true) has every plug-in.
 
@@ -35,6 +37,8 @@ For a Mac that is never online, one [offline package](https://github.com/muchq/M
 - **It updates itself the same way,** from its own releases on the chosen channel, then opens the new version and
   quits. It also refuses one that this macOS is too old for, which couldn't open to put itself right. macOS makes
   an app opened from Downloads read-only, so it asks to be moved first.
+- **Players get a disk image,** and the app updates itself from a `.zip` of the same app. `disk-image/lay-out`
+  makes what the image's window looks like, and `scripts/plugin-package` puts the image together.
 - **Someone else's bundle is left alone,** even if it has the name of one of our plug-ins. Its bundle ID
   decides, so our own unreleased builds can be updated.
 - **The list itself isn't signed.** Someone who could change it could hide an update, or offer a first-time

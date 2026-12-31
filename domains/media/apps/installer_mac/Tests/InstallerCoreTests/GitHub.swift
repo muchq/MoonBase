@@ -165,7 +165,10 @@ class MacTestCase: XCTestCase {
         return [
             "tag_name": "installer_mac-v\(version)", "prerelease": beta, "draft": false,
             "body": "- Better.\n\n---\n\nFor macOS.",
-            "assets": ["\(Self.ownURL(version).lastPathComponent).sha256", Self.ownURL(version).lastPathComponent].map {
+            "assets": [
+                "MuchQ-Installer-\(version).dmg", "MuchQ-Installer-\(version).dmg.sha256",
+                "\(Self.ownURL(version).lastPathComponent).sha256", Self.ownURL(version).lastPathComponent,
+            ].map {
                 ["name": $0, "browser_download_url": "https://github.test/\($0)", "size": 2_000_000]
             },
         ]

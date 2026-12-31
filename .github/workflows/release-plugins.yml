@@ -24,6 +24,7 @@ on:
       - domains/media/apps/installer_linux/muchq-plugins
       - domains/media/apps/installer_mac/Info.plist
       - domains/media/apps/installer_mac/build-app
+      - domains/media/apps/installer_mac/disk-image/**
       - '!domains/media/apps/podcasts_ios/**'
       - domains/media/libs/audio/*.bzl
       - domains/media/libs/audio/app/**
@@ -224,13 +225,13 @@ jobs:
         if: steps.tag.outputs.needed == 'true'
         run: |
           shopt -s nullglob
-          for file in out/*.pkg out/*.zip; do scripts/plugin-package verify "$file"; done
+          for file in out/*.pkg out/*.zip out/*.dmg; do scripts/plugin-package verify "$file"; done
 
       - name: Install and validate the Audio Unit, and open the app
         if: steps.tag.outputs.needed == 'true'
         run: |
           shopt -s nullglob
-          for file in out/*.pkg out/*.zip; do scripts/plugin-package try "$file"; done
+          for file in out/*.pkg out/*.zip out/*.dmg; do scripts/plugin-package try "$file"; done
 
       # RELEASE.md says how a beta becomes stable.
       - name: Publish to beta

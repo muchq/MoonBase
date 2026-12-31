@@ -7,7 +7,7 @@
 #
 # A tag is the folder in domains/media/apps, then -v and the version. A plug-in's
 # PACKAGE is its .pkg. Its Linux file goes in the same release, from the same folder, and so
-# do a synth's apps.
+# do a synth's apps. MuchQ Installer's is its .zip, which it updates itself from, and its disk image goes too.
 #
 # The first two exit 1 if the tag exists without a finished release, since gh would
 # release whatever the tag points at, and 3 if GitHub couldn't be asked.
@@ -29,6 +29,8 @@ is_synth() { # TAG
 
 files() { # TAG PACKAGE: what a release needs, each with a .sha256
   echo "$2"
+  # Which plugin-package makes for it alone.
+  [[ "$(basename "$2")" != MuchQ-Installer-*.zip ]] || echo "${2%.zip}.dmg"
   [[ "$2" = *.pkg ]] || return 0
   echo "${2%.pkg}-linux-x86_64.tar.gz"
   # The installers take whatever has an app for an instrument, and anything else for an effect.
@@ -71,7 +73,7 @@ notes() { # NAME TAG
     return 1
   fi
   if [ "$1" = "MuchQ Installer" ]; then
-    install="Unzip \`MuchQ-Installer-$version.zip\`, move MuchQ Installer to your Applications folder, and open it."
+    install="Open \`MuchQ-Installer-$version.dmg\`, drag MuchQ Installer to Applications, and open it from there."
   else
     install="Installs the VST3 and the Audio Unit for you alone, without a password. Restart your DAW to load it."
     linux="For Linux on x86_64, from Ubuntu 22.04 or Debian 12 on. Install it with [\`muchq-plugins\`](https://github.com/muchq/MoonBase/tree/main/domains/media/apps/installer_linux), or unpack \`$1-$version-linux-x86_64.tar.gz\` into \`~/.vst3\`, and rescan in your DAW."

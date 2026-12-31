@@ -41,6 +41,17 @@ for bundles in "$1"/*_macos; do
     reports "FAIL  app: stapled"
     "$PACKAGE" try "$adhoc"
   fi
+  if [ "$name" = "MuchQ Installer" ]; then
+    image=${adhoc%.zip}.dmg
+    refused "$image"
+    for what in "image: leads to Applications" "image: laid out" "app: present" "app: signature"; do
+      reports "ok    $what"
+    done
+    for what in "image: Gatekeeper" "image: stapled" "app: Gatekeeper" "app: stapled"; do
+      reports "FAIL  $what"
+    done
+    "$PACKAGE" try "$image"
+  fi
   if [ ! -d "$bundles/$name.component" ]; then
     echo "::endgroup::"
     continue

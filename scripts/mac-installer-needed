@@ -6,5 +6,6 @@ set -euo pipefail
 CHANGED=$(git diff --name-only --no-renames "${1:?usage: mac-installer-needed <base-revision>}"...HEAD -- \
   :/.github/workflows/mac-installer.yml \
   :/domains/media/apps/installer_mac/ \
+  :/scripts/plugin-package \
   ':/domains/media/apps/*/docs/poster.*')
 if [ -n "$CHANGED" ]; then echo true; else echo false; fi

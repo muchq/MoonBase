@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Draws background.tiff from background.svg, and writes DS_Store, which tells Finder how to show the disk image.
+
+Run it after changing either, and commit both. It needs the font Inter, Chromium, and:
+
+    pip install ds_store==1.3.4 mac_alias==2.2.4 pillow
+
+    CHROMIUM=/path/to/chromium ./lay-out
+
+The mac-installer-live job takes pictures of the result.
+"""
+
+import datetime
+import os
+import pathlib
+import subprocess
+import tempfile
+
+from ds_store import DSStore
+from mac_alias import Alias
+from mac_alias.alias import ALIAS_FIXED_DISK, ALIAS_KIND_FILE, TargetInfo, VolumeInfo
+from PIL import Image
+
+HERE = pathlib.Path(__file__).parent
+SIZE = (640, 400)
+TITLE_BAR = 32
+VOLUME = "MuchQ Installer"  # As scripts/plugin-package names it.
+PICTURE = ".background.tiff"
+PLACES = {"MuchQ Installer.app": (160, 200), "Applications": (480, 200)}
+
+
+def draw():
+    pictures = []
+    with tempfile.TemporaryDirectory() as work:
+        page = pathlib.Path(work, "page.html")
+        svg = (HERE / "background.svg").read_text()
+        page.write_text(f"<style>body{{margin:0;overflow:hidden}}svg{{display:block}}</style>{svg}")
+        for scale in (1, 2):
+            shot = pathlib.Path(work, f"{scale}.png")
+            subprocess.run([os.environ.get("CHROMIUM", "chromium"), "--headless", "--no-sandbox", "--hide-scrollbars",
+                            f"--window-size={SIZE[0]},{SIZE[1]}", f"--force-device-scale-factor={scale}",
+                            f"--screenshot={shot}", page.as_uri()], check=True, capture_output=True)
+            pictures.append(Image.open(shot).convert("RGB"))
+            assert pictures[-1].size == (SIZE[0] * scale, SIZE[1] * scale)
+    # Finder picks the one for the screen, by its resolution.
+    pictures[1].encoderinfo = {"dpi": (144, 144)}
+    pictures[0].save(HERE / "background.tiff", save_all=True, append_images=pictures[1:], compression="tiff_lzw",
+                     dpi=(72, 72))
+
+
+def lay_out():
+    # Finder finds the picture by the names here. The rest would only match one image.
+    made = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+    picture = Alias(
+        volume=VolumeInfo(VOLUME, made, b"H+", ALIAS_FIXED_DISK, 0, b"\0\0", posix_path=f"/Volumes/{VOLUME}"),
+        target=TargetInfo(ALIAS_KIND_FILE, PICTURE, 2, 0, made, b"\0\0\0\0", b"\0\0\0\0", folder_name=VOLUME,
+                          carbon_path=f"{VOLUME}:{PICTURE}", posix_path=f"/{PICTURE}"))
+    path = HERE / "DS_Store"
+    path.unlink(missing_ok=True)
+    with DSStore.open(str(path), "w+") as store:
+        store["."]["vSrn"] = ("long", 1)
+        store["."]["bwsp"] = {
+            "WindowBounds": f"{{{{200, 200}}, {{{SIZE[0]}, {SIZE[1] + TITLE_BAR}}}}}",
+            "ShowSidebar": False, "ContainerShowSidebar": False, "ShowToolbar": False, "ShowStatusBar": False,
+            "ShowPathbar": False, "ShowTabView": False, "PreviewPaneVisibility": False, "SidebarWidth": 180,
+        }
+        store["."]["icvp"] = {
+            "viewOptionsVersion": 1, "arrangeBy": "none", "iconSize": 128.0, "textSize": 13.0, "labelOnBottom": True,
+            "showIconPreview": False, "showItemInfo": False, "gridOffsetX": 0.0, "gridOffsetY": 0.0,
+            "gridSpacing": 100.0, "scrollPositionX": 0.0, "scrollPositionY": 0.0,
+            "backgroundType": 2, "backgroundImageAlias": picture.to_bytes(),
+            "backgroundColorRed": 1.0, "backgroundColorGreen": 1.0, "backgroundColorBlue": 1.0,
+        }
+        store["."]["icvl"] = ("type", b"icnv")
+        for name, place in PLACES.items():
+            store[name]["Iloc"] = place
+
+
+draw()
+lay_out()

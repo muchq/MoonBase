@@ -45,6 +45,7 @@ expect true "$APPS/moono/docs/poster.json"
 expect true "$APPS/moono/docs/poster.jpg"
 expect true .github/workflows/mac-installer.yml
 expect true README.md "$APPS/installer_mac/Info.plist"
+expect true scripts/plugin-package
 expect false README.md
 expect false "$APPS/installer_linux/muchq-plugins"
 expect false "$APPS/moono/moono.cc" "$APPS/moono/docs/RELEASE.md"
