@@ -36,6 +36,9 @@ struct Chain {
   // After its volume, pan and mute, and so are the rest. Of the mix, neither counts.
   Send out = {};
   std::vector<Send> sends = {};  // Besides that, each to another bus.
+  // Nothing hears it or its effects, but its outputs move others, as Curves have it. It is an
+  // instrument.
+  bool signals = false;
 
   bool operator==(const Chain&) const = default;
 };

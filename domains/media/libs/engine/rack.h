@@ -13,6 +13,7 @@
 #include <mutex>
 #include <optional>
 #include <span>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -113,6 +114,23 @@ class Rack {
   struct Moves;
   // All that the audio thread plays from. It never changes: another takes its place.
   struct Plan {
+    // What a Signal comes to: some of what the instrument of an earlier part plays.
+    struct Pull {
+      int part, channel;
+      float depth;
+      int wait;  // So that it comes in time with the sound that it changes.
+      std::shared_ptr<Delay> line;
+    };
+    // All of those to one thing, and what they add up to for the block that plays now.
+    struct Sum {
+      std::vector<Pull> pulls = {};
+      std::shared_ptr<std::vector<float>> by = {};
+    };
+    // A parameter that has them, by its place among those of its Moves.
+    struct Pulled {
+      size_t place;
+      Sum sum;
+    };
     struct Effect {
       Unit* unit;
       bool on;
@@ -120,6 +138,7 @@ class Rack {
       Delay* line;  // For the sound that goes past it, if it is late.
       std::shared_ptr<const Moves> moves;
       int after = 0;  // How late what comes to it is.
+      std::vector<Pulled> pulled = {};
     };
     // Into another part, the mix or a sidechain.
     struct Route {
@@ -129,6 +148,7 @@ class Rack {
       float gain = 1.0f;
       int wait = 0;           // So that it comes in time with the rest there.
       Delay* line = nullptr;  // For that, once it ever had to.
+      Sum volume = {}, pan = {};
     };
     struct Part {
       int number;
@@ -147,6 +167,7 @@ class Rack {
       int arrives = 0;               // Where it goes out to.
       std::vector<Route> outs = {};  // The first is that. The rest are what it sends.
       std::vector<Route> ears = {};  // Those that hear it, before its volume.
+      std::vector<Pulled> pulled = {};
     };
     std::vector<Part> parts;      // Each after all that it has sound from.
     std::vector<Effect> effects;  // Of the mix.
@@ -231,8 +252,9 @@ class Rack {
   // As the song is so many samples further.
   void SetPlace(const Plan& plan, int further);
   // Asks for `audio` in as many parts as it takes to turn the plug-in on time.
-  void Run(const Plan& plan, Unit& unit, const Moves* moves, int late,
-           juce::AudioBuffer<float>& audio);
+  void Run(const Plan& plan, Unit& unit, const Moves* moves,
+           const std::vector<Plan::Pulled>& pulled, int late, juce::AudioBuffer<float>& audio);
+  void AddUp(const Plan& plan, const Plan::Sum& sum, int samples);
   // Volume and pan, for a part that has either moving, as `route` has its sound. Puts `from` in
   // `to`, which may be the same.
   void PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route& route, bool silent,
@@ -265,11 +287,16 @@ class Rack {
   std::unique_ptr<const Plan> owned_;             // What `plan_` points to.
   std::vector<std::unique_ptr<const Plan>> old_;  // Those that the audio thread may still be in.
   std::atomic<const Plan*> plan_ = nullptr;
-  std::atomic<const Plan*> in_use_ = nullptr;          // By the audio thread.
-  std::map<int, std::vector<Note>> notes_;             // As they were set, for another tempo.
-  std::map<int, Mix> mixes_;                           // For those that have yet to come.
-  std::map<int, Curves> curves_;                       // So are these.
-  Chains chains_;                                      // And these.
+  std::atomic<const Plan*> in_use_ = nullptr;  // By the audio thread.
+  std::map<int, std::vector<Note>> notes_;     // As they were set, for another tempo.
+  std::map<int, Mix> mixes_;                   // For those that have yet to come.
+  std::map<int, Curves> curves_;               // So are these.
+  Chains chains_;                              // And these.
+  // Parameters that signals moved until this edit, and the curves that those added to.
+  std::map<int, std::map<std::string, std::pair<int, Curve>>> left_;
+  // The lines of Pulls, by where from, which channel, what of which number and the place it goes
+  // to.
+  std::map<std::tuple<int, int, int, Signal::To, std::string, int>, std::shared_ptr<Delay>> lines_;
   std::map<int, std::shared_ptr<const Moves>> moves_;  // The curves of those here, at this tempo.
   std::map<int, Unit*> here_;                          // All that aren't gone.
   std::map<int, std::unique_ptr<Strip>> strips_;       // By the number of their part.
@@ -287,7 +314,7 @@ class Rack {
   bool fresh_ = true;      // Nothing has played yet, so nothing has to change gently.
   Fading mix_;             // All of it.
   float mix_gain_ = 1.0f;  // As it is now, on its way to 0 if the mix is silent, or to 1.
-  juce::AudioBuffer<float> both_{2, block_}, past_{2, block_};
+  juce::AudioBuffer<float> both_{2, block_}, past_{2, block_}, pulled_{1, block_};
 
   std::optional<double> last_;  // When the last block played, if one has.
   int delay_ = 0;

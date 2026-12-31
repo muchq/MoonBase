@@ -196,6 +196,14 @@ inline juce::MemoryBlock Write(const Curves& curves) {
   juce::MemoryOutputStream out;
   Write(curves.volume, out);
   Write(curves.pan, out);
+  out.writeInt(static_cast<int>(curves.signals.size()));
+  for (const auto& signal : curves.signals) {
+    out.writeInt(signal.from);
+    out.writeInt(signal.channel);
+    out.writeByte(static_cast<char>(signal.to));
+    out.writeString(juce::String::fromUTF8(signal.parameter.c_str()));
+    out.writeFloat(signal.depth);
+  }
   for (const auto& [id, curve] : curves.parameters) {
     out.writeString(juce::String::fromUTF8(id.c_str()));
     Write(curve, out);
@@ -208,6 +216,14 @@ inline Curves ReadCurves(const juce::MemoryBlock& written) {
   Curves curves;
   Read(in, curves.volume);
   Read(in, curves.pan);
+  curves.signals.resize(static_cast<size_t>(in.readInt()));
+  for (auto& signal : curves.signals) {
+    signal.from = in.readInt();
+    signal.channel = in.readInt();
+    signal.to = static_cast<Signal::To>(in.readByte());
+    signal.parameter = in.readString().toStdString();
+    signal.depth = in.readFloat();
+  }
   while (!in.isExhausted()) {
     const auto id = in.readString().toStdString();
     Read(in, curves.parameters[id]);
@@ -272,6 +288,7 @@ inline juce::MemoryBlock Write(const Chains& chains) {
     out.writeInt(owner);
     out.writeBool(chain.silent);
     out.writeBool(chain.bus);
+    out.writeBool(chain.signals);
     WriteRoutes(chain, out);
     out.writeInt(static_cast<int>(chain.links.size()));
     for (const auto& link : chain.links) {
@@ -290,6 +307,7 @@ inline Chains ReadChains(const juce::MemoryBlock& written) {
     auto& chain = chains[in.readInt()];
     chain.silent = in.readBool();
     chain.bus = in.readBool();
+    chain.signals = in.readBool();
     ReadRoutes(in, chain);
     chain.links.resize(static_cast<size_t>(in.readInt()));
     for (auto& link : chain.links) {
@@ -411,6 +429,7 @@ inline juce::MemoryBlock Write(const Job& job) {
     Write(track.effects, out);
     WriteRoutes(track, out);
     Write(Write(track.curves), out);
+    out.writeBool(track.signals);
   }
   out.writeInt(static_cast<int>(job.buses.size()));
   for (const auto& bus : job.buses) {
@@ -443,6 +462,7 @@ inline Job ReadJob(const juce::MemoryBlock& written) {
     track.effects = ReadEffects(in);
     ReadRoutes(in, track);
     track.curves = ReadCurves(ReadBlock(in));
+    track.signals = in.readBool();
   }
   job.buses.resize(static_cast<size_t>(in.readInt()));
   for (auto& bus : job.buses) {
