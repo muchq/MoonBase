@@ -913,6 +913,19 @@ TEST_F(EngineTest, TheSongGoesOnFromWhereAPluginCrashedOnceTheRestAreThere) {
   EXPECT_GT(engine->pass(), before);
 }
 
+TEST_F(EngineTest, ANoteThatIsHeldAsAPluginCrashesSoundsAgain) {
+  engine->SetNotes(1, {{0, 1000 * kTicksPerBeat}});
+  engine->Set(1, plugin, {});
+  engine->Set(2, plugin, {});
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  engine->PlaySong(0);
+  ASSERT_TRUE(Hears(0.25f));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Hears(0.25f));
+}
+
 TEST_F(EngineTest, StoppingAfterACrashKeepsThePlace) {
   engine->SetNotes(1, Quarters());
   engine->Set(1, plugin, {});

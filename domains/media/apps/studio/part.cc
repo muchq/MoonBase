@@ -38,8 +38,9 @@ Order Place(Session& session, Part part, const juce::File& where, engine::Loop s
   for (const auto& track : song.tracks) {
     ++number;
     auto notes = project::NotesOf(track);
-    const bool has_any = std::ranges::any_of(
-        notes, [&](const auto& note) { return note.start >= from && note.start < to; });
+    const bool has_any = std::ranges::any_of(notes, [&](const auto& note) {
+      return note.start < to && (note.start >= from || note.start + note.length > from);
+    });
     const auto loaded = session.engine().tracks().find(track.id);
     using State = engine::Engine::State;
     const auto state = loaded == session.engine().tracks().end() || !track.instrument

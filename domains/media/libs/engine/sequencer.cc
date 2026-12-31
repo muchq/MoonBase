@@ -60,18 +60,37 @@ void NotePlayer::Play(const Cues& cues, const Clock& clock, int samples, juce::M
   for (auto cue = next; cue != cues.all.end(); ++cue) {
     const auto start = clock.SampleOf(cue->start);
     if (start >= end) break;
-    // Whatever sounds has to have room to end.
-    if (out.data.size() + (2 + static_cast<int>(ends_.size())) * kEventSize > kRoom) break;
-    EndBy(start, now, out);
-    auto& ends = ends_[cue->key];
-    if (ends != kSilent) End(cue->key, start - now, out);
-    const std::array<juce::uint8, 3> on{0x90, cue->key, cue->velocity};
-    out.addEvent(on.data(), static_cast<int>(on.size()), static_cast<int>(start - now));
-    ends = std::max(clock.SampleOf(cue->end), start + 1);
-    began_[cue->key] = cue->at;
-    soonest_ = sounding_++ == 0 ? ends : std::min(soonest_, ends);
+    if (!Begin(*cue, start, clock, out)) break;
   }
   EndBy(end - 1, now, out);
+}
+
+void NotePlayer::Hold(const Cues& cues, const Clock& clock, juce::MidiBuffer& out) {
+  for (size_t key = 0; key < ends_.size(); ++key) {
+    const auto same = std::ranges::equal_range(cues.by_key, key, {}, &Cue::key);
+    const auto next =
+        std::ranges::partition_point(same, [&](const Cue& cue) { return clock.IsPast(cue); });
+    if (next == same.begin()) continue;
+    // Each has ended those before it.
+    const auto& last = *std::prev(next);
+    if (clock.SampleOf(last.end) > clock.played() && !Begin(last, clock.played(), clock, out))
+      return;
+  }
+}
+
+bool NotePlayer::Begin(const Cue& cue, std::int64_t start, const Clock& clock,
+                       juce::MidiBuffer& out) {
+  if (out.data.size() + (2 + static_cast<int>(ends_.size())) * kEventSize > kRoom) return false;
+  const auto now = clock.played();
+  EndBy(start, now, out);
+  auto& ends = ends_[cue.key];
+  if (ends != kSilent) End(cue.key, start - now, out);
+  const std::array<juce::uint8, 3> on{0x90, cue.key, cue.velocity};
+  out.addEvent(on.data(), static_cast<int>(on.size()), static_cast<int>(start - now));
+  ends = std::max(clock.SampleOf(cue.end), start + 1);
+  began_[cue.key] = cue.at;
+  soonest_ = sounding_++ == 0 ? ends : std::min(soonest_, ends);
+  return true;
 }
 
 void NotePlayer::EndBy(std::int64_t last, std::int64_t now, juce::MidiBuffer& out) {

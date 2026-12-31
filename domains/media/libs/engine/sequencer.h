@@ -74,6 +74,9 @@ class NotePlayer {
 
   NotePlayer() { Forget(); }
 
+  // As the song has just jumped to where the clock is: what is held there, as if it had played up
+  // to it.
+  void Hold(const Cues& cues, const Clock& clock, juce::MidiBuffer& out);
   // What falls in the next `samples`.
   void Play(const Cues& cues, const Clock& clock, int samples, juce::MidiBuffer& out);
   // Once `cues` or the clock have changed: ends what isn't among them any more.
@@ -84,6 +87,8 @@ class NotePlayer {
 
  private:
   static constexpr std::int64_t kSilent = -1;
+  // Whether there was room for it. Whatever sounds has to have room to end.
+  bool Begin(const Cue& cue, std::int64_t start, const Clock& clock, juce::MidiBuffer& out);
   void End(size_t key, std::int64_t at, juce::MidiBuffer& out);
   // Those that end by `last`.
   void EndBy(std::int64_t last, std::int64_t now, juce::MidiBuffer& out);
