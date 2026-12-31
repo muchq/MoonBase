@@ -15,6 +15,12 @@
         "azul-zulu"
       ],
       "allowedVersions": "/^(25|29|33|37)$/"
+    },
+    {
+      "description": "curl 8.23.0 does not compile against BoringSSL (duplicate ASN1_STRING_get_length).",
+      "matchManagers": ["bazel-module"],
+      "matchPackageNames": ["curl"],
+      "allowedVersions": "!/^8\\.23\\.0$/"
     }
   ]
 }
