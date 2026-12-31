@@ -267,7 +267,7 @@ possible measures it.
 | 32 tracks with an effect each, and all of their volumes and pans moving | 5% of a block | 13 µs, 1.0%. If one is late, 16 µs, 1.2% | 3d |
 | The same with a parameter of each effect moving instead, apart from its own time | 5% of a block | 7 µs, 0.5% | 3d |
 | One envelope moving the volumes of all 32 | 5% of a block | 21 µs, 1.6% | 3e |
-| The same, each going to a bus and two sends | 5% of a block | 55 µs, 4.2% | 3e |
+| The same, each going to a bus and two sends | 5% of a block | 58 µs, 4.3% | 3e |
 | The same with a parameter of each effect, apart from its own time | 5% of a block | 7 µs, 0.5% | 3e |
 | Autosave after an edit | Off the message thread. All of the notes, but only the settings that changed | 9 ms for 10,000 notes beside 80 MB of settings, 0.3 s for 320,000 | 2b |
 | Writing a recorded note into the song | 10 ms of the message thread | 0.4 ms on a track of 10,000 notes, 5 ms on one of 100,000 | 2c |
