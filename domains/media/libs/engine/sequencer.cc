@@ -1,6 +1,7 @@
 #include "domains/media/libs/engine/sequencer.h"
 
 #include <limits>
+#include <span>
 
 namespace engine {
 namespace {
@@ -20,6 +21,7 @@ Cues Compile(const std::vector<Note>& notes, const TempoMap& tempo) {
                         note.key, note.velocity});
   }
   std::ranges::stable_sort(cues.all, {}, &Cue::at);
+  for (int order = 0; auto& cue : cues.all) cue.order = order++;
   cues.by_key = cues.all;
   std::ranges::stable_sort(cues.by_key, {}, &Cue::key);
   return cues;
@@ -66,16 +68,23 @@ void NotePlayer::Play(const Cues& cues, const Clock& clock, int samples, juce::M
 }
 
 void NotePlayer::Hold(const Cues& cues, const Clock& clock, juce::MidiBuffer& out) {
-  for (size_t key = 0; key < ends_.size(); ++key) {
-    const auto same = std::ranges::equal_range(cues.by_key, key, {}, &Cue::key);
-    const auto next =
-        std::ranges::partition_point(same, [&](const Cue& cue) { return clock.IsPast(cue); });
-    if (next == same.begin()) continue;
-    // Each has ended those before it.
-    const auto& last = *std::prev(next);
-    if (clock.SampleOf(last.end) > clock.played() && !Begin(last, clock.played(), clock, out))
-      return;
+  std::array<const Cue*, 128> held;
+  size_t count = 0;
+  for (std::uint8_t key = 0; key < held.size(); ++key) {
+    const auto next = std::ranges::partition_point(cues.by_key, [&](const Cue& cue) {
+      return cue.key < key || (cue.key == key && clock.IsPast(cue));
+    });
+    // Each ends those before it, as does one that starts right here.
+    if (next == cues.by_key.begin() || std::prev(next)->key != key) continue;
+    if (next != cues.by_key.end() && next->key == key &&
+        clock.SampleOf(next->start) <= clock.played())
+      continue;
+    if (clock.SampleOf(std::prev(next)->end) > clock.played()) held[count++] = &*std::prev(next);
   }
+  const auto all = std::span(held).first(count);
+  std::ranges::sort(all, {}, &Cue::order);
+  for (const auto* cue : all)
+    if (!Begin(*cue, clock.played(), clock, out)) return;
 }
 
 bool NotePlayer::Begin(const Cue& cue, std::int64_t start, const Clock& clock,

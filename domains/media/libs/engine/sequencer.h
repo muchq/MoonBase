@@ -18,6 +18,7 @@ struct Cue {
   Tick at;
   double start, end;
   std::uint8_t key, velocity;
+  int order = 0;  // Among all.
 };
 struct Cues {
   std::vector<Cue> all;     // In the order that they start.
@@ -74,8 +75,8 @@ class NotePlayer {
 
   NotePlayer() { Forget(); }
 
-  // As the song has just jumped to where the clock is: what is held there, as if it had played up
-  // to it.
+  // As the song has just jumped to where the clock is: what is held there, in the order that it
+  // began, as if it had played up to it.
   void Hold(const Cues& cues, const Clock& clock, juce::MidiBuffer& out);
   // What falls in the next `samples`.
   void Play(const Cues& cues, const Clock& clock, int samples, juce::MidiBuffer& out);
