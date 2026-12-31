@@ -50,8 +50,7 @@ card, every plug-in and the plug-ins' own windows.
 
 What it doesn't do:
 
-- All sound stops until the plug-ins have loaded again. The song goes on from there, but a note that
-  was sounding is silent until the next.
+- All sound stops until the plug-ins have loaded again. The song goes on from there.
 - A plug-in can still damage another's memory, so the wrong one can get the blame.
 - Knob turns made in a plug-in's window since its settings were last sent are lost.
 - An Audio Unit doesn't say where its code is, so outside those calls nobody is to blame for it.

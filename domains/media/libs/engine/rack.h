@@ -136,7 +136,8 @@ class Rack {
   // The audio thread's.
   Clock clock_{rate_};
   int tempo_edit_ = 0, start_ = 0, told_ = 0;  // The last that it followed.
-  bool cut_ = false;  // The song has jumped or stopped, so what sounds has to end.
+  bool cut_ = false;     // The song has jumped or stopped, so what sounds has to end.
+  bool jumped_ = false;  // And what is held where it is now has yet to sound.
   Place place_;
 
   std::optional<double> last_;  // When the last block played, if one has.

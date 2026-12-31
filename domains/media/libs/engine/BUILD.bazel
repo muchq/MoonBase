@@ -354,6 +354,7 @@ cc_library(
     hdrs = ["sequencer.h"],
     copts = ["-fvisibility=hidden"],
     linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
     deps = [
         ":timeline",
         "@rules_juce//juce:processors",

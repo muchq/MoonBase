@@ -13,9 +13,9 @@ Plays plug-ins, for any app that wants to. The first is the
   plug-ins' own windows too.
 - **`timeline`**: what a song is made of, for the engine: notes, tempo changes, time signatures and
   a loop. The engine plays them on their exact sample, with a metronome and a count-in if asked, and
-  goes on from the same place after a crash. A note that was sounding then stays silent, as does one
-  that begins before wherever the song is started. It tells the app what was played by hand
-  meanwhile, and where in the song that was heard.
+  goes on from the same place after a crash. Wherever it is started, and each time that it goes
+  round, it plays the notes that are held there too, from there on. It tells the app what was played
+  by hand meanwhile, and where in the song that was heard.
 - **`exporter`**: writes a song to WAV files, in another process with its own copies of the plug-ins.
   The sound that plays goes on meanwhile, whatever happens there. **`render`** is what it does, with
   the same code that plays live, so the samples are the same.
