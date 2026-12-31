@@ -217,7 +217,10 @@ TEST_F(PartTest, BusesHaveFilesAndAFolderForWhatGoesThere) {
                                                               {"5 Echo.wav", -3}}));
   EXPECT_TRUE(silent.empty() && missing.empty());
   song.tracks[2].mix.mute = true;
-  EXPECT_EQ(Place(Part::kEachTrack).job.gone, std::vector{file.getChildFile("4 All/3 Drums.wav")});
+  // Outside the folders, those of an earlier export would be in the mix twice.
+  EXPECT_EQ(Place(Part::kEachTrack).job.gone,
+            (std::vector{file.getChildFile("1 Bass.wav"), file.getChildFile("4 All/3 Drums.wav"),
+                         file.getChildFile("3 Drums.wav")}));
   EXPECT_EQ(Place(Part::kEachTrack).job.outputs.size(), 4u);
   EXPECT_TRUE(Place(Part::kSong).job.buses[0].mix.mute);
 }
@@ -243,7 +246,8 @@ TEST_F(PartTest, AMutedTrackIsThereOnlyIfItIsListenedTo) {
   EXPECT_EQ(Place(Part::kEachTrack).job.tracks.size(), 1u);  // Which have nothing of the mix.
   song.tracks[0].instrument->name = "Gone";
   EXPECT_EQ(Place(Part::kSong).silent, std::vector{7});
-  EXPECT_EQ(Place(Part::kSong).job.effects.at(0).hears, 0);
+  // Silence, as when it plays. With 0 it would hear itself.
+  EXPECT_LT(Place(Part::kSong).job.effects.at(0).hears, 0);
 }
 
 // One that ducks a track which nobody hears ducks nothing.
@@ -267,6 +271,34 @@ TEST_F(PartTest, NothingComesOutOfABusWithAnEffectThatIsOff) {
   EXPECT_EQ(order.silent, std::vector{20});
   EXPECT_EQ(order.job.tracks[0].out.to, -1);  // And not past it to the mix.
   EXPECT_TRUE(order.job.buses[0].mix.mute);
+}
+
+TEST_F(PartTest, AMutedBusRunsNoEffectsUnlessItIsListenedTo) {
+  song.tracks.push_back(
+      {.name = "Echo", .instrument = {}, .id = 20, .mix = {.mute = true}, .bus = true});
+  song.tracks[0].sends = {{20, 0.0}};
+  for (const char* const name : {"Hall", "Gone", "Slow", "Off"}) {
+    song.tracks[2].effects = {Effect(30, name)};
+    const auto order = Place(Part::kSong);
+    EXPECT_TRUE(order.job.buses.at(0).effects.empty()) << name;
+    EXPECT_TRUE(order.missing.empty() && order.loading.empty() && order.silent.empty()) << name;
+  }
+  song.tracks[2].effects = {Effect(30, "Hall")};
+  song.tracks[1].effects = {Effect(11, "Squish")};
+  song.tracks[1].effects[0].hears = 20;
+  EXPECT_EQ(Place(Part::kSong).job.buses.at(0).effects.size(), 1u);
+}
+
+TEST_F(PartTest, ThereIsNothingInTheMixIfEveryWayToItIsMuted) {
+  song.tracks.push_back(
+      {.name = "All", .instrument = {}, .id = 20, .mix = {.mute = true}, .bus = true});
+  song.tracks[0].out = song.tracks[1].out = 20;
+  EXPECT_TRUE(AllMuted(song));
+  EXPECT_TRUE(Place(Part::kSong).job.outputs.empty());
+  EXPECT_EQ(Place(Part::kEachTrack).job.outputs.size(), 2u);
+  song.tracks.push_back({.name = "Echo", .instrument = {}, .id = 21, .bus = true});
+  song.tracks[0].sends = {{21, 0.0}};
+  EXPECT_FALSE(AllMuted(song));
 }
 
 TEST_F(PartTest, ABusIsNoTrackThatCouldBeHeard) {

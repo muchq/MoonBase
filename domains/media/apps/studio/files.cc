@@ -223,7 +223,7 @@ void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection)
     const auto cant = Names(session_.song(), silent) + " can't play";
     if (job.outputs.empty())
       return Tell("There is nothing to export, as " +
-                  (AllMuted(session_.song()) ? juce::String("every track is muted.")
+                  (AllMuted(session_.song()) ? juce::String("everything is muted.")
                    : stops          ? Names(session_.song(), {*stops}) + " on the mix is off."
                    : silent.empty() ? juce::String("no track is playing.")
                                     : cant + "."));

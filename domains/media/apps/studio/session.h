@@ -209,13 +209,15 @@ class Session final : private juce::Timer {
   void Become(project::Project next);
   void CarrySettings(project::Project& next) const;
   void Tell(const project::Project& last);  // Tells the engine what has changed since.
-  using ChangeEffect =
-      std::function<void(std::vector<project::Effect>&, std::vector<project::Effect>::iterator)>;
+  using ChangeEffect = std::function<void(project::Project&, std::vector<project::Effect>&,
+                                          std::vector<project::Effect>::iterator)>;
   void EditEffect(const juce::String& what, int effect, const ChangeEffect& change,
                   const juce::String& after = {});
   void TellChains();
   // Whether sound that goes from one track to a bus, or 0 for the mix, goes through a soloed one.
   bool Passes(int from, int to) const;
+  // Whether it goes there, to be heard or for a sidechain that hears where it goes.
+  bool Opens(int from, int to) const;
   void Follow();  // Which are soloed.
   // The plug-ins that the chosen track is heard through.
   std::vector<int> Through() const;
@@ -250,9 +252,9 @@ class Session final : private juce::Timer {
   int track_ = 1;
   std::set<int> soloed_;
   // Unless none of the song's is: the tracks that have sound from one, and those that one has sound
-  // from. A soloed one is both.
+  // from. A soloed one is both. And the buses that aren't heard, but by a sidechain.
   struct Solos {
-    std::set<int> after, before;
+    std::set<int> after, before, listened;
   };
   std::optional<Solos> solos_;
   std::optional<std::pair<int, engine::Mix>> tried_;  // For a track.

@@ -146,7 +146,6 @@ TEST_F(ProjectTest, OpensWhatTheFourthVersionSaved) {
   EXPECT_EQ(opened, saved);
 }
 
-// One line for each, so that git can show what changed.
 TEST_F(ProjectTest, OpensWhatTheFifthVersionSaved) {
   Project opened;
   const auto result = Open(juce::File::getCurrentWorkingDirectory()
@@ -186,6 +185,7 @@ TEST(ReachesTest, WhateverWayTheSoundTakes) {
   EXPECT_FALSE(Reaches(song, 7, 3));
 }
 
+// One line for each, so that git can show what changed.
 TEST_F(ProjectTest, ANoteIsALine) {
   ASSERT_TRUE(Save(Full(), folder).wasOk());
   EXPECT_TRUE(juce::StringArray::fromLines(saved.loadFileAsString())

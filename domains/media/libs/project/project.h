@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <set>
 #include <vector>
@@ -134,6 +135,11 @@ std::set<int> ReachedFrom(const Project& project, std::set<int> from, bool ears 
 inline bool Reaches(const Project& project, int from, int to, bool ears = true) {
   return ReachedFrom(project, {from}, ears).contains(to);
 }
+
+// Whether its sound gets to the mix, only by tracks that aren't muted and by the routes that pass.
+bool IsHeard(
+    const Project& project, int track,
+    const std::function<bool(int from, int to)>& passes = [](int, int) { return true; });
 
 // The effects of a track, or of all of them together for engine::kMix, if there is such a track.
 const std::vector<Effect>* EffectsOf(const Project& project, int track);

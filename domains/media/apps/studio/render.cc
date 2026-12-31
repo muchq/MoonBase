@@ -67,7 +67,7 @@ int RenderSong(const juce::File& folder, juce::File to, const juce::File& progra
   }
   for (const int id : missing) Fail(project::PluginOf(song, id)->name + " isn't installed.");
   if (!silent.empty() || !missing.empty()) return 1;
-  if (AllMuted(song)) return Fail("There is nothing to render, as every track is muted.");
+  if (AllMuted(song)) return Fail("There is nothing to render, as everything is muted.");
   if (job.outputs.empty()) return Fail(kNothing);
 
   for (const int signal : {SIGHUP, SIGINT, SIGTERM})

@@ -247,6 +247,6 @@ plug-in together. No test looks for locks, so that is for review.
 | An offline render matches live | A file of a song, compared sample by sample with the engine playing it in blocks of several sizes | 2d |
 | The files of the tracks add up to the mix | Each sample of their sum, compared with the song's file, with nothing on the mix itself. The same of what goes into a bus | 2d, then 3c |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |
-| Starting, stopping, adding a track, loading a plug-in, mixing changing its effects or where it goes never clicks | Do each while a held tone plays, and look for a jump | 2c, then 3a to 3c |
+| Starting, stopping, adding a track, loading a plug-in, mixing, changing its effects or where it goes never clicks | Do each while a held tone plays, and look for a jump | 2c, then 3a to 3c |
 | Tracks stay lined up | A plug-in that is late by a known amount, on a track, a bus or the mix, live and in an export. For a sidechain, that what it hears cancels the same sound | 3b, then 3c |
 | A bounced track leaves the mix the same | Render before and after | 4 |

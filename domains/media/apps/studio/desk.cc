@@ -64,7 +64,7 @@ void Desk::Refresh() {
   choose_.setEnabled(!session_.on_bus());
   routes_ = RoutesOf(session_);
   route_.setEnabled(routes_.isNotEmpty());
-  route_.setTitle("Goes t" + routes_.substring(1));
+  route_.setTitle(routes_.isEmpty() ? juce::String("Goes to") : "Goes t" + routes_.substring(1));
   status_ = session_.Status();
   if (status_.isEmpty()) {
     const auto& playing = session_.engine().devices().playing;

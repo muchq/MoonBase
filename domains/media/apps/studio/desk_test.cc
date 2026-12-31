@@ -318,12 +318,17 @@ TEST_F(DeskTest, OffersASidechainAndABusToWhatHasAUseForThem) {
   session.AddBus();
   EXPECT_EQ(desk.instrument(), "Bus");
   EXPECT_FALSE(KeyOf("instrument").isEnabled());
+  session.DeleteTrack();
+  session.DeleteTrack();
+  ASSERT_TRUE(Until([&] { return session.song().tracks.empty(); }));
+  EXPECT_FALSE(KeyOf("routes").isEnabled());
+  EXPECT_EQ(KeyOf("routes").getTitle(), "Goes to");
   session.AddTrack();
   EXPECT_TRUE(KeyOf("instrument").isEnabled());
   EXPECT_EQ(KeyOf("routes").getTitle(), "Goes to the mix");
   auto& effects = dynamic_cast<Effects&>(*desk.findChildWithID("track effects"));
   Choose(effects.Adds(), found[2]->name);
-  const int id = session.song().tracks.at(2).effects.at(0).id;
+  const int id = session.song().tracks.at(0).effects.at(0).id;
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
   bool offered = false;
   const auto menu = effects.MenuOf(id);

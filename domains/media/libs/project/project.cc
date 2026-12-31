@@ -657,6 +657,23 @@ std::set<int> ReachedFrom(const Project& project, std::set<int> from, bool ears)
   return from;
 }
 
+bool IsHeard(const Project& project, int track, const std::function<bool(int, int)>& passes) {
+  std::set<int> seen{track};
+  std::vector<int> next{track};
+  while (!next.empty()) {
+    const auto* const from = Find(project, next.back());
+    next.pop_back();
+    if (from == nullptr || from->mix.mute) continue;
+    if (from->out == 0 && passes(from->id, 0)) return true;
+    const auto go = [&](int to) {
+      if (to != 0 && passes(from->id, to) && seen.insert(to).second) next.push_back(to);
+    };
+    go(from->out);
+    for (const auto& send : from->sends) go(send.to);
+  }
+  return false;
+}
+
 const std::vector<Effect>* EffectsOf(const Project& project, int track) {
   if (track == engine::kMix) return &project.effects;
   const auto* const found = Find(project, track);

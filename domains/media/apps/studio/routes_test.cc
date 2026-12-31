@@ -19,7 +19,7 @@ class RoutesTest : public ::testing::Test {
     session.Select(1);
   }
 
-  // A line for each, with what is under it in brackets. What can't be chosen is after a dash.
+  // Headers are in brackets, and what is ticked has a star.
   static std::vector<juce::String> Lines(const juce::PopupMenu& menu) {
     std::vector<juce::String> lines;
     for (juce::PopupMenu::MenuItemIterator each(menu); each.next();) {

@@ -41,7 +41,7 @@ struct Order {
 Order Place(const project::Project& song, const Look& look, double rate, Part part,
             const juce::File& where, engine::Loop selection = {});
 
-// Which leaves nothing to export.
+// Whether no track gets to the mix, which leaves nothing to export of it.
 bool AllMuted(const project::Project& song);
 
 // How far a peak is above what most players can play without distorting it, or nothing.
