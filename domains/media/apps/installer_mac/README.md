@@ -4,6 +4,7 @@ A Mac app that installs, updates and removes MuchQ plug-ins
 ([#2039](https://github.com/muchq/MoonBase/issues/2039)).
 
 ![Choosing what to install](docs/formats.png)
+![Installing everything](docs/all.png)
 ![An installed synth, with its app](docs/app.png)
 ![An update for the installer itself](docs/update.png)
 
