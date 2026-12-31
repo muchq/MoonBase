@@ -500,9 +500,10 @@ TEST_F(ModulationTest, WaitsNoLongerThanItHasTo) {
   EXPECT_EQ(rack.latency().tracks, kLate);
 }
 
+// And nothing of what it played before.
 TEST_F(ModulationTest, HasRoomToWaitAtAnotherRate) {
   constexpr int kLate = 60000;  // More than a second at first, and less after that.
-  Envelope envelope(Always);
+  Envelope envelope(Pulse);
   Tone tone(0.0f);
   Effect late(1.0f);
   late.setLatencySamples(1000);
@@ -513,7 +514,8 @@ TEST_F(ModulationTest, HasRoomToWaitAtAnotherRate) {
   rack.Add(2, tone);
   rack.Add(10, late);
   rack.Add(11, knob);
-  Hear();
+  Press(1);
+  Hear(100);
   late.setLatencySamples(kLate);
   rack.Prepare(96000, kBlock);
   Press(1);
@@ -571,8 +573,12 @@ TEST_F(ModulationTest, AKnobGoesBackEvenIfItsCurveGoesFirst) {
   rack.Add(2, knob);
   Press(1);
   EXPECT_EQ(Settles()[0], 0.75f);
+  rack.SetCurves(2, Moved(0.5f, {ToValue(1, 0.5f)}));
+  EXPECT_EQ(Settles()[0], 1.0f);
+  rack.SetCurves(2, Moved(0.125f, {ToValue(1, 0.5f)}));  // Where it goes is the last of these.
+  EXPECT_EQ(Settles()[0], 0.625f);
   rack.SetCurves(2, {.signals = {ToValue(1, 0.5f)}});
-  EXPECT_EQ(Settles()[0], 0.25f);
+  EXPECT_EQ(Settles()[0], 0.125f);
 }
 
 // Or the two would change places again and again.
