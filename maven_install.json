@@ -185,9 +185,9 @@
 
     ["io.projectreactor:reactor-core:3.7.12","474f94cabe5fda8877147521f37c791c95ef6b4a9dd59e589a6ddcc21b0d8e39",1592230404],
 
-    ["io.sentry:sentry-logback:8.63.0","340b5493b89a3a178943375fe0edf1b66dcd1c1395e09d50c6e137b10ea457d8",-1022804953,{"requests":[{}]}],
+    ["io.sentry:sentry-logback:8.69.1","de3b3ee078bfa08d9477e3a6d135a100400cf9bb343d385d1a7b56b1b6bb9461",1442147203,{"requests":[{}]}],
 
-    ["io.sentry:sentry:8.63.0","5b70b1fec9ca67a85005f1b428595dfdffae02fa6c52d722488f4d9c7b9e1845",-907428628],
+    ["io.sentry:sentry:8.69.1","6b50f82a8c13aa36ccae5f515a5f84d3c3254b3b83ca2796069dfc337ec561fa",2124106728],
 
     ["jakarta.annotation:jakarta.annotation-api:3.0.0","b01f55552284cfb149411e64eabca75e942d26d2e1786b32914250e4330afaa2",1196007454,{"requests":[{}]}],
 
@@ -239,7 +239,7 @@
 
     ["org.eclipse.jetty:jetty-xml:11.0.26","16fa7061a52d6052f4e1ed64dd1d61601d210bddc9ed6dbde8621b0edb7beb1f",1927389113],
 
-    ["org.jdbi:jdbi3-core:3.55.0","6101be0886145b60be2d773b935017ecc2b0ce8d657c981a43d5cf2c19ddddf3",1681989201,{"requests":[{}]}],
+    ["org.jdbi:jdbi3-core:3.56.0","fa47ee0e973ff0310591a18ed3ec08556be662c93d8fa0c2a6533f1ee7179536",639880004,{"requests":[{}]}],
 
     ["org.jspecify:jspecify:1.0.1","070d75f261fe4c5b8202508366715f7f2d4660f88c8ef7e6d3575e48c9683b66",-1531948427,{"requests":[{}]}],
 
