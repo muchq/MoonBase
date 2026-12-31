@@ -85,9 +85,9 @@ class ExportTest : public ::testing::Test {
     return Until([&] { return session->playing() && session->engine().devices().rate > 0; });
   }
   // Until it has ended, one way or another.
-  void Export(Part part) {
+  void Export(Part part, engine::Loop selection = {}) {
     const int before = dialogs.exports;
-    files->Export(part);
+    files->Export(part, selection);
     ASSERT_TRUE(Until([&] { return dialogs.exports > before; }));
     ASSERT_TRUE(Until([&] { return dialogs.progress == nullptr; }));
   }
@@ -146,6 +146,25 @@ TEST_F(ExportTest, WritesTheLoopAsLongAsItIs) {
   const auto audio = Read(wav);
   EXPECT_EQ(audio.getNumSamples(), kBeatSamples);
   EXPECT_NEAR(At(audio, 0), 0.25f, 1e-4f);
+}
+
+TEST_F(ExportTest, WritesASelectionAsLongAsItIsAndLeavesTheLoop) {
+  Write(kBeat);
+  constexpr engine::Loop kLoop{0, 8 * kBeat};
+  session->Edit("looping", [&](auto& song) { song.loop = kLoop; });
+  EXPECT_FALSE(Has(*session, Part::kSelection));
+  constexpr engine::Loop kSelection{kBeat / 2, 3 * kBeat};
+  EXPECT_TRUE(Has(*session, Part::kSelection, kSelection));
+  ASSERT_TRUE(Playing());
+  Export(Part::kSelection, kSelection);
+  EXPECT_TRUE(dialogs.asked.isEmpty()) << dialogs.asked[0];
+  EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled selection.wav");
+  const auto audio = Read(wav);
+  EXPECT_EQ(audio.getNumSamples(), 5 * kBeatSamples / 2);
+  EXPECT_EQ(At(audio, kBeatSamples / 2 - kBlock), 0.0f);
+  EXPECT_NEAR(At(audio, kBeatSamples / 2), 0.25f, 1e-4f);
+  EXPECT_EQ(session->song().loop, kLoop);
+  EXPECT_EQ(session->undoes(), "looping");
 }
 
 TEST_F(ExportTest, WritesEachTrackThatHasNotes) {
@@ -213,7 +232,7 @@ TEST_F(ExportTest, HasTheRateOfTheOutput) {
 }
 
 TEST_F(ExportTest, ThereIsNothingOfAnEmptySong) {
-  for (const auto part : {Part::kSong, Part::kLoop, Part::kEachTrack}) {
+  for (const auto part : {Part::kSong, Part::kLoop, Part::kSelection, Part::kEachTrack}) {
     EXPECT_FALSE(Has(*session, part));
     files->Export(part);
   }

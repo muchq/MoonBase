@@ -45,6 +45,9 @@ class Arrangement final : public juce::Component {
   void UnlinkClip();
   bool linked() const;  // Whether it is in other places.
 
+  // The time that the player selected, on every track. It isn't part of the song.
+  const std::optional<engine::Loop>& selection() const { return selection_; }
+
   // Instead of the tracks, those of the clip that is chosen.
   void ShowNotes(bool show);
   Roll& roll() { return roll_; }
@@ -86,6 +89,10 @@ class Arrangement final : public juce::Component {
   bool stretches_ = false;
   std::optional<project::Place> dragged_;  // What the clip that moves or stretches would be.
   std::optional<engine::Loop> loop_;       // What the loop would be.
+  std::optional<engine::Loop> selection_;
+  // Whether a drag would select, and whether one does.
+  bool selects_ = false, selecting_ = false;
+  int songs_ = 0;  // The one that was last shown.
   std::unique_ptr<Canvas> canvas_;
   Line line_;
   Roll roll_;

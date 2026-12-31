@@ -145,38 +145,47 @@ void Files::SaveIn(const juce::File& folder, Then then) {
   });
 }
 
-void Files::Export(Part part) {
-  if (!Has(session_, part) || !Begin()) return;
+void Files::Export(Part part, engine::Loop selection) {
+  if (!Has(session_, part, selection) || !Begin()) return;
   const bool folder = part == Part::kEachTrack;
   const auto in = exports_ == juce::File() ? last_ : exports_;
-  const auto name = session_.name() + (part == Part::kSong   ? ".wav"
-                                       : part == Part::kLoop ? " loop.wav"
-                                                             : " tracks");
+  const auto [title, ending] = [part]() -> std::pair<const char*, const char*> {
+    switch (part) {
+      case Part::kSong:
+        return {"Export the song", ".wav"};
+      case Part::kLoop:
+        return {"Export the loop", " loop.wav"};
+      case Part::kSelection:
+        return {"Export the selection", " selection.wav"};
+      case Part::kEachTrack:
+        return {"Export each track to a folder", " tracks"};
+    }
+    return {};
+  }();
+  const auto name = session_.name() + ending;
   dialogs_.ChooseToSave(
-      part == Part::kSong   ? "Export the song"
-      : part == Part::kLoop ? "Export the loop"
-                            : "Export each track to a folder",
+      title,
       // A folder that is there already would open, and the tracks would go inside it.
       folder ? in.getNonexistentChildFile(name, "") : in.getChildFile(name),
-      [this, part, folder](const juce::File& chosen) {
+      [this, part, selection, folder](const juce::File& chosen) {
         if (chosen == juce::File()) return End();
         exports_ = chosen.getParentDirectory();
         const auto where = folder || chosen.hasFileExtension("wav")
                                ? chosen
                                : chosen.getSiblingFile(chosen.getFileName() + ".wav");
-        if (!where.exists()) return ExportTo(part, where);
+        if (!where.exists()) return ExportTo(part, where, selection);
         dialogs_.Ask("There is already a " + where.getFileName() +
                          (folder ? ". Replace the tracks in it? Any other files there stay."
                                  : ". Replace it?"),
-                     {"Replace", "Cancel"}, 1, [this, part, where](int button) {
-                       button == 0 ? ExportTo(part, where) : End();
+                     {"Replace", "Cancel"}, 1, [this, part, selection, where](int button) {
+                       button == 0 ? ExportTo(part, where, selection) : End();
                      });
       });
 }
 
-void Files::ExportTo(Part part, const juce::File& where) {
-  session_.Fetch([this, part, where] {
-    auto [job, silent, loading] = Place(session_, part, where);
+void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection) {
+  session_.Fetch([this, part, selection, where] {
+    auto [job, silent, loading] = Place(session_, part, where, selection);
     if (!loading.isEmpty())
       return Tell("Still loading: " + loading.joinIntoString(", ") + ". Export again in a moment.");
     if (job.outputs.empty())
