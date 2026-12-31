@@ -47,9 +47,9 @@ common --@postgres//:with_ssl=boringssl
 
 build:debug -c dbg
 
-# Tests link libraries as archives. A library built with -fvisibility=hidden
-# exports nothing from a shared object, so its tests could not link one.
-build --dynamic_mode=off
+# Libraries build as archives only. One built with -fvisibility=hidden exports
+# nothing from a shared object, so its tests could not link one.
+build --features=-supports_dynamic_linker
 
 build --compilation_mode=opt
 test --compilation_mode=opt
