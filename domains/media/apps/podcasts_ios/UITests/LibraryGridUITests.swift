@@ -112,6 +112,10 @@ final class LibraryGridUITests: XCTestCase {
         XCTAssertTrue(rowNight.appears(timeout: 5))
         XCTAssertLessThan(rowNight.frame.minY, rowSlow.frame.minY, "the list keeps the grid's order")
         capture("33-grid-reordered")
+
+        app.buttons["library-menu"].tap()
+        app.buttons["View as Grid"].tap()
+        XCTAssertTrue(app.buttons["News, folder, 3 podcasts"].appears(timeout: 5), "back to tiles")
     }
 
     /// #1887: a podcast held over a folder a moment, then let go, goes in.
