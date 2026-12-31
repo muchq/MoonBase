@@ -51,6 +51,8 @@ jobs:
             grep -q Moono <<<"$text"
             # A poster and the list, with nothing round them.
             grep -qE '^AXWindow\|.*\|1100x560$' <<<"$text"
+            # Its rows don't scroll under the window's buttons.
+            grep -q "^The list .* is clear of the close button" <<<"$text"
             grep -qE "^AXRadioButton\|.*$channel.*\|1$" <<<"$text"
           done
       # The real Moono, through the real buttons. Twice, since a dialog that
