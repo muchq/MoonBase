@@ -174,11 +174,24 @@ cc_test(
 )
 
 cc_library(
+    name = "ruler",
+    srcs = ["ruler.cc"],
+    hdrs = ["ruler.h"],
+    linkstatic = True,
+    deps = [
+        "//domains/media/libs/audio/ui",
+        "//domains/media/libs/engine:timeline",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_library(
     name = "arrangement",
     srcs = ["arrangement.cc"],
     hdrs = ["arrangement.h"],
     linkstatic = True,
     deps = [
+        ":ruler",
         ":session",
         ":transport",
         "//domains/media/libs/audio/ui",
