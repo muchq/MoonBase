@@ -89,6 +89,19 @@ TEST_F(DeskTest, ShowsTheInstrumentAndHowItIsDoing) {
   EXPECT_TRUE(Until([&] { return desk.status() == "Playing through Speakers"; })) << desk.status();
 }
 
+TEST_F(DeskTest, GivesTheRoomOfABiggerWindowToTheSong) {
+  auto& song = desk.arrangement();
+  const auto before = song.getBounds();
+  const auto keys = desk.keys().getHeight();
+  desk.setSize(desk.getWidth() + 640, desk.getHeight() + 400);
+  EXPECT_EQ(song.getBounds(),
+            before.withWidth(before.getWidth() + 640).withHeight(before.getHeight() + 400));
+  EXPECT_EQ(song.roll().getBounds(), song.getLocalBounds());
+  EXPECT_EQ(desk.keys().getHeight(), keys);
+  EXPECT_EQ(desk.keys().getBottom(), desk.getHeight());
+  EXPECT_EQ(desk.keys().getWidth(), desk.getWidth());
+}
+
 TEST_F(DeskTest, HasRoomForEverything) {
   for (const auto* const each : desk.getChildren()) {
     EXPECT_GE(each->getWidth(), 12 * audio::look::kGrid) << each->getComponentID();

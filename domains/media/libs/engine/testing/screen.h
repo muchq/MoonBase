@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace engine::testing {
@@ -39,6 +40,25 @@ class Screen {
     return titles;
   }
   bool Shows(const std::string& title) { return std::ranges::count(Titles(), title) > 0; }
+  // How big the one with this title is, or 0 by 0.
+  std::pair<int, int> SizeOf(const std::string& title) {
+    std::pair<int, int> size;
+    ForEach([&](Display* display, Window window, const std::string& its) {
+      XWindowAttributes attributes;
+      if (its == title && X11<decltype(XGetWindowAttributes)>("XGetWindowAttributes")(
+                              display, window, &attributes) != 0)
+        size = {attributes.width, attributes.height};
+    });
+    return size;
+  }
+  // As if the player had dragged a corner of it.
+  void Resize(const std::string& title, int width, int height) {
+    ForEach([&](Display* display, Window window, const std::string& its) {
+      if (its == title)
+        X11<decltype(XResizeWindow)>("XResizeWindow")(display, window, static_cast<unsigned>(width),
+                                                      static_cast<unsigned>(height));
+    });
+  }
   // Presses the button that a window manager would draw, on the one with this title.
   void Close(const std::string& title) {
     ForEach([&](Display* display, Window window, const std::string& its) {

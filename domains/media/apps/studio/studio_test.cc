@@ -109,6 +109,32 @@ TEST_F(StudioTest, OpensReadyToPlayAndCloses) {
   EXPECT_FALSE(project::HasAutosave(kept.getChildFile("Untitled.mqstudio")));
 }
 
+TEST_F(StudioTest, IsAsBigAsThePlayerLeftIt) {
+  const char* const title = "Untitled - MuchQ Studio";
+  constexpr std::pair kBig(1300, 900);
+  Open();
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
+  const auto first = screen.SizeOf(title);
+  EXPECT_TRUE(Until([&] {
+    screen.Resize(title, kBig.first, kBig.second);
+    return screen.SizeOf(title) == kBig;
+  }));
+  EXPECT_FALSE(Until([&] { return screen.SizeOf(title) != kBig; }, 1));
+  screen.Close(title);
+  EXPECT_EQ(Ends(), 0);
+  Open();
+  EXPECT_TRUE(Until([&] { return screen.SizeOf(title) == kBig; }));
+  // But no smaller than everything has room in.
+  EXPECT_TRUE(Until([&] {
+    screen.Resize(title, 300, 200);
+    return screen.SizeOf(title) != kBig;
+  }));
+  screen.Close(title);
+  EXPECT_EQ(Ends(), 0);
+  Open();
+  EXPECT_TRUE(Until([&] { return screen.SizeOf(title) == first; }));
+}
+
 TEST_F(StudioTest, AClickUnderTheTracksAddsAnother) {
   Open();
   EXPECT_TRUE(Until([&] {

@@ -100,8 +100,7 @@ void Desk::handleNoteOff(juce::MidiKeyboardState*, int channel, int note, float 
 
 void Desk::paint(juce::Graphics& g) {
   const auto& theme = backdrop_.theme();
-  look::Place(g, backdrop_.PageFor({getLocalBounds(), {}, {card_, song_}, {}}).panel,
-              getLocalBounds());
+  look::Place(g, panel_.For({getLocalBounds(), {}, {card_, song_}, {}}), getLocalBounds());
   g.setFont(look::Type());
   audio::DrawText(g, theme, status_, theme.ink, words_, juce::Justification::centredLeft);
   g.setColour(theme.track);
@@ -114,7 +113,8 @@ void Desk::paint(juce::Graphics& g) {
 void Desk::resized() {
   auto area = getLocalBounds();
   keys_.setBounds(area.removeFromBottom(audio::Keys::kHeight));
-  song_ = area.removeFromBottom(kSong).reduced(2 * kGrid, kGrid);
+  song_ = area.withTrimmedTop(kTop).reduced(2 * kGrid, kGrid);
+  area = area.withHeight(kTop);
   auto song = song_.reduced(2 * kGrid, kGrid);
   bar_.setBounds(song.removeFromTop(kKeyHeight));
   song.removeFromTop(kGrid);

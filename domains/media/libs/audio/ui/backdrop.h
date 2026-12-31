@@ -1,7 +1,7 @@
 #ifndef DOMAINS_MEDIA_LIBS_AUDIO_UI_BACKDROP_H
 #define DOMAINS_MEDIA_LIBS_AUDIO_UI_BACKDROP_H
 
-#include <juce_graphics/juce_graphics.h>
+#include <juce_gui_basics/juce_gui_basics.h>
 
 #include <functional>
 #include <utility>
@@ -43,6 +43,10 @@ class Backdrop {
     juce::Image glass;
   };
   Page PageFor(const Layout& layout);
+  // One that isn't.
+  Page Draw(const Layout& layout) const;
+
+  bool pictured() const { return picture_ != nullptr; }
 
  private:
   // Each draws the panel up to its cards, and returns what is behind the window.
@@ -55,6 +59,30 @@ class Backdrop {
   juce::Image panel_;
   juce::Image glass_;
   std::vector<std::pair<Layout, Page>> pages_;
+};
+
+// The page of something that can change its size. As drawing one is slow, the last is stretched
+// until the size has stayed as it is for a moment. Only that one is kept.
+class Panel final : private juce::Timer {
+ public:
+  static constexpr int kSettlesMs = 150;
+
+  // Both must outlive this. `on` is repainted once there is a new one.
+  Panel(const Backdrop& backdrop, juce::Component& on) : backdrop_(backdrop), on_(on) {}
+
+  const juce::Image& For(const Backdrop::Layout& layout);
+  void Tick();  // Now and then, by itself, from when that changes until it has settled.
+
+  std::function<juce::uint32()> now = &juce::Time::getMillisecondCounter;
+
+ private:
+  void timerCallback() override { Tick(); }
+
+  const Backdrop& backdrop_;
+  juce::Component& on_;
+  Backdrop::Layout drawn_, wanted_;
+  juce::uint32 changed_ = 0;  // When the second did.
+  juce::Image picture_;
 };
 
 }  // namespace audio::look

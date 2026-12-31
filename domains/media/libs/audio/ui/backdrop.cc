@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "domains/media/libs/audio/ui/surface.h"
 
@@ -56,8 +57,9 @@ juce::Image Backdrop::DrawGlass() {
   const auto [wide, high] = smaller(96);
   paint(panel_, picture.rescaled(w, h, juce::Graphics::highResamplingQuality)
                     .rescaled(wide, high, juce::Graphics::highResamplingQuality));
-  Draw(panel_,
-       {.area = layout_.editor.toFloat(), .corner = 0.0f, .bevel = 3.0f, .face = theme_.panel});
+  look::Draw(
+      panel_,
+      {.area = layout_.editor.toFloat(), .corner = 0.0f, .bevel = 3.0f, .face = theme_.panel});
   for (const auto& area : layout_.cards)
     DrawTall(panel_, Whole(area, 2.0f * kGrid, theme_.card), 2.0f, 0.4f);
   return sky;
@@ -76,14 +78,14 @@ juce::Image Backdrop::DrawMetal() {
     const bool hidden = covers(layout_.window) || std::ranges::any_of(layout_.cards, covers);
     return hidden ? theme_.card : Rust(at + middle - juce::Point(middle.x, steady));
   };
-  Draw(panel_, sheet);
+  look::Draw(panel_, sheet);
   // Stripes from the presets to the corner.
   const int left = layout_.bar.getRight() + 3 * kGrid;
   auto stripes = Whole({left, 0, layout_.editor.getWidth() - left, layout_.window.getY() - kGrid},
                        0.0f, theme_.card);
   stripes.bevel = 0.1f;
   stripes.texture = Warning;
-  Draw(panel_, stripes);
+  look::Draw(panel_, stripes);
   for (const auto& area : layout_.cards) {
     auto plate = Whole(area, 5.0f, theme_.card);
     plate.texture = [paint = theme_.card,
@@ -100,13 +102,17 @@ juce::Image Backdrop::DrawMetal() {
   auto screen = Whole(layout_.window, 0.0f, theme_.card);
   screen.texture = [size = juce::Point<float>(screen.area.getWidth(), screen.area.getHeight())](
                        juce::Point<float> at) { return Phosphor(at, size); };
-  Draw(behind, screen);
+  look::Draw(behind, screen);
   return behind;
 }
 
 Backdrop::Page Backdrop::PageFor(const Layout& layout) {
   for (const auto& [drawn, page] : pages_)
     if (drawn == layout) return page;
+  return pages_.emplace_back(layout, Draw(layout)).second;
+}
+
+Backdrop::Page Backdrop::Draw(const Layout& layout) const {
   Backdrop other(theme_, picture_);
   // Its edges can let a little through, and a page must not.
   const auto size = layout.editor * kScale;
@@ -115,7 +121,7 @@ Backdrop::Page Backdrop::PageFor(const Layout& layout) {
   g.fillAll(theme_.menu.withAlpha(1.0f));
   g.drawImageAt(other.Panel(layout), 0, 0);
   page.glass = other.Glass();
-  return pages_.emplace_back(layout, page).second;
+  return page;
 }
 
 const juce::Image& Backdrop::Panel(const Layout& layout) {
@@ -157,6 +163,26 @@ const juce::Image& Backdrop::Panel(const Layout& layout) {
     }
   }
   return panel_;
+}
+
+const juce::Image& Panel::For(const Backdrop::Layout& layout) {
+  if (picture_.isNull()) {
+    picture_ = backdrop_.Draw(layout).panel;
+    drawn_ = wanted_ = layout;
+  }
+  if (std::exchange(wanted_, layout) != layout) {
+    changed_ = now();
+    startTimer(kSettlesMs / 3);
+  }
+  return picture_;
+}
+
+void Panel::Tick() {
+  if (now() - changed_ < kSettlesMs) return;
+  stopTimer();
+  if (std::exchange(drawn_, wanted_) == wanted_) return;
+  picture_ = backdrop_.Draw(wanted_).panel;
+  on_.repaint();
 }
 
 }  // namespace audio::look

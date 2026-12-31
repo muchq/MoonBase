@@ -33,9 +33,7 @@ juce::PropertiesFile::Options Kept() {
 class Window final : public juce::DocumentWindow {
  public:
   Window(Desk& desk, Commands& commands)
-      : DocumentWindow({}, juce::Colours::black, minimiseButton | closeButton),
-        desk_(desk),
-        commands_(commands) {
+      : DocumentWindow({}, juce::Colours::black, allButtons), desk_(desk), commands_(commands) {
     setUsingNativeTitleBar(true);
 #if JUCE_MAC
     juce::MenuBarModel::setMacMainMenu(&commands_);
@@ -43,7 +41,8 @@ class Window final : public juce::DocumentWindow {
     setMenuBar(&commands_);
 #endif
     setContentNonOwned(&desk_, true);
-    setResizable(false, false);
+    setResizable(true, false);
+    setResizeLimits(getWidth(), getHeight(), kMost, kMost);
     addKeyListener(&commands_.keys());
     addKeyListener(&desk_.keys());
     centreWithSize(getWidth(), getHeight());
@@ -61,6 +60,8 @@ class Window final : public juce::DocumentWindow {
   }
 
  private:
+  static constexpr int kMost = 1 << 14;
+
   void closeButtonPressed() override {
     juce::JUCEApplicationBase::getInstance()->systemRequestedQuit();
   }
@@ -87,10 +88,12 @@ class Studio final {
     session_.SetMetronome(settings_.getBoolValue("metronome"));
     transport_.SetCountsIn(settings_.getBoolValue("count in", true));
     session_.on_change = transport_.on_change = [this] { Refresh(); };
+    window_.restoreWindowStateFromString(settings_.getValue("window"));
     Refresh();
     files_.Start(juce::File::createFileWithoutCheckingPath(last_));
   }
   ~Studio() {
+    settings_.setValue("window", window_.getWindowStateAsString());
     session_.on_change = transport_.on_change = [] {};
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
   }

@@ -71,6 +71,7 @@ class Keys final : public juce::Component, public juce::KeyListener {
 
   juce::MidiKeyboardState& held_;
   look::Backdrop& backdrop_;
+  look::Panel panel_;
   look::LookAndFeel look_;
   std::unique_ptr<Piano> piano_;
   Key lower_, higher_, settings_;

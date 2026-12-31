@@ -82,6 +82,7 @@ class Keys::Piano final : public juce::MidiKeyboardComponent {
 Keys::Keys(juce::MidiKeyboardState& held, look::Backdrop& backdrop, std::function<void()> settings)
     : held_(held),
       backdrop_(backdrop),
+      panel_(backdrop, *this),
       look_(backdrop.theme()),
       piano_(std::make_unique<Piano>(*this)),
       lower_("octave down", "Octave down", Turned(0.25f), [this] { SetOctave(octave_ - 12); }),
@@ -165,10 +166,12 @@ void Keys::resized() {
 
 void Keys::paint(juce::Graphics& g) {
   // The foot of something as tall as an editor, or the picture would not reach the sides.
-  const int above = getWidth() * 2 / 3 / kGrid * kGrid - getHeight();
+  // Of rust, that is only its upper edge.
+  const int above =
+      backdrop_.pictured() ? getWidth() * 2 / 3 / kGrid * kGrid - getHeight() : 2 * kGrid;
   const auto whole = getLocalBounds().withHeight(above + getHeight());
   const auto well = piano_->getBounds().expanded(kGrid).translated(0, above);
-  look::Place(g, backdrop_.PageFor({whole, well, {}, {}}).panel, whole.translated(0, -above));
+  look::Place(g, panel_.For({whole, well, {}, {}}), whole.translated(0, -above));
 }
 
 }  // namespace audio
