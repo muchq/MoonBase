@@ -1,9 +1,8 @@
 """Guards the linker-warning suppression in bazel/rust.MODULE.bazel.
 
-Three things per triple, because the flag alone is not the property worth
-keeping: the suppression reaches rustc, the linker_messages lint is not allowed
-instead, and the toolchain flags it compensates for still arrive — so it goes
-red rather than outliving its reason.
+Two things per triple: the suppression reaches rustc exactly when the toolchain
+flags it compensates for do, so it goes red rather than outliving its reason,
+and the linker_messages lint is not allowed instead.
 
 Exec-config links are out of reach here; analysistest only transitions the
 target platform.
@@ -61,15 +60,6 @@ def _quiet_unused_link_args_impl(ctx):
 
     link_args = _link_args(argv)
 
-    asserts.true(
-        env,
-        _QUIET_UNUSED_LINK_ARGS in link_args,
-        "rustc is not passed {} for {}, so every Rust link built for it warns. ".format(
-            _QUIET_UNUSED_LINK_ARGS,
-            triple,
-        ) + "Add the triple to `extra_rustc_flags` in bazel/rust.MODULE.bazel.",
-    )
-
     silencers = [flag for flag in argv for prefix in _LINT_SILENCERS if flag.startswith(prefix)]
     asserts.equals(
         env,
@@ -80,13 +70,14 @@ def _quiet_unused_link_args_impl(ctx):
     )
 
     earned = [arg for arg in link_args for prefix in _UNCONSUMED_LINK_ARGS if arg.startswith(prefix)]
-    asserts.true(
+    asserts.equals(
         env,
         earned != [],
-        "no {} reaches rustc for {} any more, so the suppression hides clang's ".format(
-            " or ".join(_UNCONSUMED_LINK_ARGS),
+        _QUIET_UNUSED_LINK_ARGS in link_args,
+        "{} belongs on {} exactly when the toolchain passes a flag clang does not ".format(
+            _QUIET_UNUSED_LINK_ARGS,
             triple,
-        ) + "only diagnostic for a misapplied runtime flag and buys nothing. Drop both.",
+        ) + "consume there, and it passes {}. Fix QUIET_LINK_FLAGS in bazel/rust.MODULE.bazel.".format(earned),
     )
     return analysistest.end(env)
 

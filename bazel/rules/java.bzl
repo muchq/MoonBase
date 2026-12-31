@@ -136,7 +136,7 @@ def java_test_suite(runner = "junit5", runtime_deps = [], plugins = None, javaco
         runtime_deps = runtime_deps + _JUNIT_RUNTIME_DEPS,
         plugins = plugins,
         javacopts = javacopts,
-        **kwargs
+        **kwargs,
     )
 
 def java_library(
@@ -167,7 +167,7 @@ def java_library(
         deps = deps if deps else None,
         plugins = plugins if plugins else None,
         javacopts = javacopts if javacopts else None,
-        **kwargs
+        **kwargs,
     )
 
 def java_binary(
@@ -198,7 +198,7 @@ def java_binary(
         deps = deps if deps else None,
         plugins = plugins if plugins else None,
         javacopts = javacopts if javacopts else None,
-        **kwargs
+        **kwargs,
     )
 
 def java_test(
@@ -229,5 +229,5 @@ def java_test(
         deps = deps if deps else None,
         plugins = plugins if plugins else None,
         javacopts = javacopts if javacopts else None,
-        **kwargs
+        **kwargs,
     )

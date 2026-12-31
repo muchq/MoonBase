@@ -1,4 +1,4 @@
-bazel_dep(name = "rules_rs", version = "0.2.1")
+bazel_dep(name = "rules_rs", version = "0.2.7")
 
 # One list: crates resolved for a triple rustc is not configured for, or the
 # reverse, covers a different set of targets than it looks like.
@@ -11,16 +11,21 @@ TARGET_TRIPLES = [
 # rustc links with -nodefaultlibs, under which clang consumes neither the
 # toolchain's -rtlib= nor its --unwindlib= and warns about both; the
 # linker_messages lint reprints that on every Rust link (#1564). Narrower than
-# allowing the lint, which would cover every other linker diagnostic too.
+# allowing the lint, which would cover every other linker diagnostic too. Linux
+# only, because the toolchain passes neither flag on macOS.
 # Guarded by //bazel/rules:rust_rules_test.
-QUIET_UNUSED_LINK_ARGS = ["-Clink-arg=-Wno-unused-command-line-argument"]
+QUIET_LINK_FLAGS = {
+    triple: ["-Clink-arg=-Wno-unused-command-line-argument"]
+    for triple in TARGET_TRIPLES
+    if triple.endswith("-linux-gnu")
+}
 
 toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
 toolchains.toolchain(
     edition = "2024",
     # rules_rust reads one list or the other, never both.
-    extra_exec_rustc_flags = {triple: QUIET_UNUSED_LINK_ARGS for triple in TARGET_TRIPLES},
-    extra_rustc_flags = {triple: QUIET_UNUSED_LINK_ARGS for triple in TARGET_TRIPLES},
+    extra_exec_rustc_flags = QUIET_LINK_FLAGS,
+    extra_rustc_flags = QUIET_LINK_FLAGS,
     version = "1.97.1",
 )
 use_repo(toolchains, "default_rust_toolchains")

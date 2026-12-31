@@ -1,7 +1,7 @@
-bazel_dep(name = "rules_java", version = "9.9.0")
-bazel_dep(name = "rules_jvm_external", version = "7.2")
-bazel_dep(name = "contrib_rules_jvm", version = "0.34.0")
-bazel_dep(name = "rules_kotlin", version = "2.4.0")
+bazel_dep(name = "rules_java", version = "10.0.0")
+bazel_dep(name = "rules_jvm_external", version = "7.3")
+bazel_dep(name = "contrib_rules_jvm", version = "0.35.0")
+bazel_dep(name = "rules_kotlin", version = "2.5.0")
 
 single_version_override(
     module_name = "rules_android",
@@ -36,7 +36,7 @@ maven.install(
         "com.uber.nullaway:nullaway:%s" % NULLAWAY_VERSION,
         "com.zaxxer:HikariCP:7.1.0",
         "org.jdbi:jdbi3-core:3.55.0",
-        "org.postgresql:postgresql:42.7.14",
+        "org.postgresql:postgresql:42.7.15",
         "com.fasterxml.jackson.datatype:jackson-datatype-guava",
         "com.fasterxml.jackson.datatype:jackson-datatype-jdk8",
         "com.fasterxml.jackson.datatype:jackson-datatype-jsr310",
