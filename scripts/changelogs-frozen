@@ -11,7 +11,7 @@ section() { # REVISION FILE VERSION
   git show "$1:$2" | awk -v heading="## $3" '/^## / { inside = $0 == heading } inside && NF'
 }
 
-CHANGED=$(git diff --name-only --no-renames --diff-filter=M "$BASE" HEAD -- ':/domains/media/apps/*/CHANGELOG.md')
+CHANGED=$(git diff --name-only --diff-filter=M "$BASE" HEAD -- ':/domains/media/apps/*/CHANGELOG.md')
 STATUS=0
 for file in $CHANGED; do
   versions=$(git show "$BASE:$file" | sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p')
