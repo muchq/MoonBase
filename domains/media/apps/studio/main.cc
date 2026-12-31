@@ -1,5 +1,6 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include <functional>
 #include <memory>
 #include <utility>
 
@@ -30,7 +31,7 @@ juce::PropertiesFile::Options Kept() {
   return options;
 }
 
-class Window final : public juce::DocumentWindow {
+class Window final : public juce::DocumentWindow, private juce::Timer {
  public:
   // With the state that another had, or none.
   Window(Desk& desk, Commands& commands, const juce::String& state)
@@ -71,8 +72,24 @@ class Window final : public juce::DocumentWindow {
 #endif
   }
 
+  // Once it has been somewhere else, or of another size, for a moment.
+  std::function<void()> on_settled = [] {};
+
  private:
-  static constexpr int kMost = 1 << 14;
+  static constexpr int kMost = 1 << 14, kSettlesMs = 500;
+
+  void moved() override {
+    DocumentWindow::moved();
+    startTimer(kSettlesMs);
+  }
+  void resized() override {
+    DocumentWindow::resized();
+    startTimer(kSettlesMs);
+  }
+  void timerCallback() override {
+    stopTimer();
+    on_settled();
+  }
 
   void closeButtonPressed() override {
     juce::JUCEApplicationBase::getInstance()->systemRequestedQuit();
@@ -100,6 +117,7 @@ class Studio final {
     session_.SetMetronome(settings_.getBoolValue("metronome"));
     transport_.SetCountsIn(settings_.getBoolValue("count in", true));
     session_.on_change = transport_.on_change = [this] { Refresh(); };
+    window_.on_settled = [this] { KeepWindow(); };
     Refresh();
     files_.Start(juce::File::createFileWithoutCheckingPath(last_));
   }
@@ -133,7 +151,6 @@ class Studio final {
     settings_.setValue("instrument", session_.favourite);
     settings_.setValue("metronome", session_.metronome());
     settings_.setValue("count in", transport_.counts_in());
-    KeepWindow();
   }
   void KeepWindow() { settings_.setValue("window", window_.getWindowStateAsString()); }
 

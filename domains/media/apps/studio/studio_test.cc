@@ -131,16 +131,16 @@ TEST_F(StudioTest, IsAsBigAsThePlayerLeftIt) {
 }
 
 TEST_F(StudioTest, KeepsTheSizeWhenItCrashes) {
+  const char* const title = "Untitled - MuchQ Studio";
   Open();
-  ASSERT_TRUE(Until([&] { return screen.Shows("Untitled - MuchQ Studio"); }));
-  EXPECT_TRUE(Until([&] {
-    screen.Resize("Untitled - MuchQ Studio", 1300, 900);
-    return screen.SizeOf("Untitled - MuchQ Studio") == std::pair(1300, 900);
+  // It has nothing left to do by itself once it has its instrument.
+  ASSERT_TRUE(Until([&] {
+    screen.Click(title, 290, 80);
+    return screen.Shows("Example");
   }));
-  EXPECT_TRUE(Until([&] {
-    screen.Click("Untitled - MuchQ Studio", 80, 277);
-    return Settings().contains("1300 900");
-  }));
+  std::this_thread::sleep_for(std::chrono::seconds(1));
+  screen.Resize(title, 1300, 900);
+  EXPECT_TRUE(Until([&] { return Settings().contains("1300 900"); }, 10));
 }
 
 // As when the big screen that it was on has gone. This one is 1600 by 1200.

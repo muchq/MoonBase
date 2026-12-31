@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <future>
+#include <system_error>
 #include <thread>
 #include <utility>
 
@@ -144,6 +145,18 @@ TEST_F(PanelTest, NothingWaitsWhileItIsDrawn) {
   EXPECT_EQ(started, 2);  // That size, but none that it only passed.
   Wait();
   EXPECT_EQ(repaints.count(), 1);
+}
+
+TEST_F(PanelTest, TriesAgainIfThereIsNoThread) {
+  int tries = 0;
+  const auto start = panel.start;
+  panel.start = [&](auto draw) {
+    if (++tries < 3)
+      throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+    return start(std::move(draw));
+  };
+  EXPECT_TRUE(Same(Drawn(Of(400)), backdrop.PageFor(Of(400)).panel));
+  EXPECT_EQ(tries, 3);
 }
 
 TEST(BackdropTest, LeavesOutWhatIsCovered) {

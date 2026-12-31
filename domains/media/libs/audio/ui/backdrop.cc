@@ -4,6 +4,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <system_error>
 #include <utility>
 
 #include "domains/media/libs/audio/ui/surface.h"
@@ -209,10 +210,12 @@ void Panel::timerCallback() {
   }
   if (drawn_ == wanted_) return;
   being_drawn_ = wanted_;
-  // Later and by this thread if there isn't another to be had.
-  drawing_ = std::async(std::launch::async | std::launch::deferred,
-                        [this, layout = wanted_] { return backdrop_.NewPage(layout).panel; });
-  startTimer(kLooksMs);
+  try {
+    drawing_ = start([this, layout = wanted_] { return backdrop_.NewPage(layout).panel; });
+    startTimer(kLooksMs);
+  } catch (const std::system_error&) {
+    startTimer(kSettlesMs);  // To try again.
+  }
 }
 
 }  // namespace audio::look

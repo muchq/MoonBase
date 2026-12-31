@@ -77,6 +77,12 @@ class Panel final : private juce::Timer {
 
   void Place(juce::Graphics& g, const Backdrop::Layout& layout);
 
+  // Has another thread do it, or throws std::system_error if there is none to be had.
+  std::function<std::future<juce::Image>(std::function<juce::Image()>)> start =
+      [](std::function<juce::Image()> draw) {
+        return std::async(std::launch::async, std::move(draw));
+      };
+
  private:
   void timerCallback() override;
 
