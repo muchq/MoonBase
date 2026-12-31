@@ -1,7 +1,5 @@
 #include "domains/media/libs/engine/server.h"
 
-#include <sys/mman.h>
-
 #include <atomic>
 #include <cstdlib>
 #include <functional>
@@ -13,6 +11,7 @@
 #include <thread>
 #include <utility>
 
+#include "domains/media/libs/engine/attach.h"
 #include "domains/media/libs/engine/audio_out.h"
 #include "domains/media/libs/engine/channel.h"
 #include "domains/media/libs/engine/loader.h"
@@ -20,13 +19,6 @@
 #include "domains/media/libs/engine/midi_in.h"
 #include "domains/media/libs/engine/one_at_a_time.h"
 #include "domains/media/libs/engine/rack_player.h"
-
-#if JUCE_MAC
-// JUCE calls it from an app's `main`, and has it in no header.
-namespace juce {
-void initialiseNSApplication();
-}
-#endif
 
 namespace engine {
 namespace {
@@ -247,22 +239,18 @@ class Server final : private juce::Timer {
     juce::MemoryBlock settings;
     in.readIntoMemoryBlock(settings);
 
-    juce::String error = "There is nothing here that plays " + description.pluginFormatName;
+    juce::String error;
     std::unique_ptr<Loaded> loaded;
     {
       const Running running(board_.message, number);
       auto suspect = std::make_unique<Suspect>(number, description.fileOrIdentifier.toStdString());
-      for (auto* const format : formats_.getFormats()) {
-        if (format->getName() != description.pluginFormatName) continue;
-        auto plugin = engine::Load(*format, description, rack_.rate(), rack_.block(), error);
-        if (plugin == nullptr) continue;
+      if (auto plugin =
+              engine::Load(formats_, description, settings, rack_.rate(), rack_.block(), error)) {
         if (!settings.isEmpty()) {
-          plugin->setStateInformation(settings.getData(), static_cast<int>(settings.getSize()));
           settings.reset();
           plugin->getStateInformation(settings);  // It may save the same otherwise.
         }
         loaded = std::make_unique<Loaded>(std::move(suspect), std::move(plugin), settings);
-        break;
       }
     }
     if (loaded == nullptr)
@@ -303,23 +291,9 @@ class Server final : private juce::Timer {
 
 int Serve(const std::function<std::unique_ptr<juce::AudioIODeviceType>()>& outputs,
           const std::function<std::unique_ptr<MidiPorts>()>& ports) {
-  void* const shared =
-      mmap(nullptr, sizeof(Board), PROT_READ | PROT_WRITE, MAP_SHARED, kBoardFile, 0);
-  if (shared == MAP_FAILED) return 1;
-  auto& board = *static_cast<Board*>(shared);
-  RecordCrashes(board);
-  // As far as JUCE knows this is an app, or a mistake that a plug-in makes with X would end it.
-  juce::JUCEApplicationBase::createInstance = []() -> juce::JUCEApplicationBase* {
-    return nullptr;
-  };
-#if JUCE_MAC
-  juce::initialiseNSApplication();  // Or there is no message loop to run.
-#endif
-  const juce::ScopedJuceInitialiser_GUI juce;
-#if JUCE_MAC
-  juce::Process::setDockIconVisible(false);  // The app has the only one.
-#endif
-  Server server(board, kChannelFile, outputs ? outputs() : nullptr,
+  auto* const board = Attach();
+  if (board == nullptr) return 1;
+  Server server(*board, kChannelFile, outputs ? outputs() : nullptr,
                 ports ? ports() : std::make_unique<SystemMidi>());
   std::thread([&] { server.Listen(); }).detach();
   juce::MessageManager::getInstance()->runDispatchLoop();

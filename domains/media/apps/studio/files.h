@@ -4,9 +4,12 @@
 #include <juce_core/juce_core.h>
 
 #include <functional>
+#include <memory>
 #include <utility>
 
+#include "domains/media/apps/studio/part.h"
 #include "domains/media/apps/studio/session.h"
+#include "domains/media/libs/engine/exporter.h"
 
 namespace studio {
 
@@ -20,8 +23,13 @@ class Dialogs {
                    std::function<void(int)> answer) = 0;
   // Answers with a folder, or with File() if the player chose none.
   virtual void ChooseToOpen(const juce::File& start, std::function<void(juce::File)> answer) = 0;
-  virtual void ChooseToSave(const juce::File& suggested,
+  virtual void ChooseToSave(const juce::String& title, const juce::File& suggested,
                             std::function<void(juce::File)> answer) = 0;
+  // Shows how far something is, up to 1, until EndProgress. `cancel` is if the player wants no more
+  // of it.
+  virtual void ShowProgress(const juce::String& what, double& progress,
+                            std::function<void()> cancel) = 0;
+  virtual void EndProgress() = 0;
 };
 
 // The File menu. No work is lost here unless the player says so.
@@ -38,7 +46,14 @@ class Files final {
   void Open();
   void Save();
   void SaveAs();
+  // Writes sound files, with the instruments as they are now.
+  void Export(Part part);
   void Quit(std::function<void()> quit);
+
+  // As Exporter's, if it is at it. It does that by itself.
+  void Tick() {
+    if (exporter_ != nullptr) exporter_->Tick();
+  }
 
  private:
   using Then = std::function<void()>;
@@ -57,9 +72,15 @@ class Files final {
   // Opens it. If it can't be, it stays where nothing is written over it.
   void Recover(const juce::File& folder);
 
+  void ExportTo(Part part, const juce::File& where);
+  void Render(engine::Job job, const juce::String& name);
+  void Exported(const engine::Exporter::End& end);
+
   Session& session_;
   Dialogs& dialogs_;
   bool busy_ = false;
+  juce::File exports_;  // Where the last one went, if any has.
+  std::unique_ptr<engine::Exporter> exporter_;
   // Where the last song was found or put.
   juce::File last_ = juce::File::getSpecialLocation(juce::File::userMusicDirectory);
 };

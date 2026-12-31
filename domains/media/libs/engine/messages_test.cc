@@ -34,5 +34,36 @@ TEST(MessagesTest, ASongArrivesAsItIs) {
     EXPECT_EQ(ReadTimeline(Write(timeline)), timeline);
 }
 
+TEST(MessagesTest, AJobArrivesAsItIs) {
+  Job job{.timeline = {.tempo = {{0, 97.3}}, .meters = {{0, 3, 4}}},
+          .from = 960,
+          .to = Tick{1} << 40,
+          .rings = true,
+          .rate = 44100};
+  juce::PluginDescription plugin;
+  plugin.name = "Two\nlines";
+  plugin.fileOrIdentifier = "/a/A.vst3";
+  const juce::MemoryBlock settings("\0\xff", 2);
+  job.outputs = {{juce::File("/a/One.wav"),
+                  {{plugin, settings, {{0, 960, 60, 1}, {960, 960, 61, 2}}}, {plugin, {}, {}}}},
+                 {juce::File("/a/Two.wav"), {}}};
+  const auto read = ReadJob(Write(job));
+  EXPECT_EQ(read.timeline, job.timeline);
+  EXPECT_EQ(read.from, job.from);
+  EXPECT_EQ(read.to, job.to);
+  EXPECT_TRUE(read.rings);
+  EXPECT_EQ(read.rate, job.rate);
+  ASSERT_EQ(read.outputs.size(), 2u);
+  EXPECT_EQ(read.outputs[1].file, job.outputs[1].file);
+  EXPECT_TRUE(read.outputs[1].tracks.empty());
+  ASSERT_EQ(read.outputs[0].tracks.size(), 2u);
+  const auto& track = read.outputs[0].tracks[0];
+  EXPECT_EQ(track.plugin.name, plugin.name);
+  EXPECT_EQ(track.plugin.fileOrIdentifier, plugin.fileOrIdentifier);
+  EXPECT_EQ(track.settings, settings);
+  EXPECT_EQ(track.notes, job.outputs[0].tracks[0].notes);
+  EXPECT_TRUE(read.outputs[0].tracks[1].notes.empty());
+}
+
 }  // namespace
 }  // namespace engine

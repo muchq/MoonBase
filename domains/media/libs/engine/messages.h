@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "domains/media/libs/engine/devices.h"
+#include "domains/media/libs/engine/job.h"
 #include "domains/media/libs/engine/timeline.h"
 
 namespace engine {
@@ -30,12 +31,14 @@ enum class Kind : std::uint8_t {
   kPlaySong,  // From where, in ticks.
   kCountIn,   // The same, after a bar of clicks.
   kStopSong,
+  kRender,  // A job. The first and only one, to a process that does nothing else.
   // To the app:
   kPlaying,
   kFailed,    // Why.
   kSettings,  // All of them.
   kDevices,
   kFetched,
+  kRendered,  // Why it couldn't be, or nothing.
 };
 
 struct Message {
@@ -200,6 +203,58 @@ inline juce::MemoryBlock Write(double ticks) {
 
 inline double ReadTicks(const juce::MemoryBlock& written) {
   return juce::MemoryInputStream(written, false).readDouble();
+}
+
+inline void Write(const juce::MemoryBlock& block, juce::OutputStream& out) {
+  out.writeInt64(static_cast<juce::int64>(block.getSize()));
+  out << block;
+}
+
+inline juce::MemoryBlock ReadBlock(juce::InputStream& in) {
+  juce::MemoryBlock block;
+  const auto size = in.readInt64();
+  in.readIntoMemoryBlock(block, static_cast<ssize_t>(size));
+  return block;
+}
+
+inline juce::MemoryBlock Write(const Job& job) {
+  juce::MemoryOutputStream out;
+  Write(Write(job.timeline), out);
+  out.writeInt64(job.from);
+  out.writeInt64(job.to);
+  out.writeBool(job.rings);
+  out.writeDouble(job.rate);
+  for (const auto& output : job.outputs) {
+    out.writeString(output.file.getFullPathName());
+    out.writeInt(static_cast<int>(output.tracks.size()));
+    for (const auto& track : output.tracks) {
+      out.writeString(track.plugin.createXml()->toString());
+      Write(track.settings, out);
+      Write(Write(track.notes), out);
+    }
+  }
+  return out.getMemoryBlock();
+}
+
+inline Job ReadJob(const juce::MemoryBlock& written) {
+  juce::MemoryInputStream in(written, false);
+  Job job;
+  job.timeline = ReadTimeline(ReadBlock(in));
+  job.from = in.readInt64();
+  job.to = in.readInt64();
+  job.rings = in.readBool();
+  job.rate = in.readDouble();
+  while (!in.isExhausted()) {
+    auto& output = job.outputs.emplace_back();
+    output.file = juce::File(in.readString());
+    output.tracks.resize(static_cast<size_t>(in.readInt()));
+    for (auto& track : output.tracks) {
+      if (const auto xml = juce::parseXML(in.readString())) track.plugin.loadFromXml(*xml);
+      track.settings = ReadBlock(in);
+      track.notes = ReadNotes(ReadBlock(in));
+    }
+  }
+  return job;
 }
 
 }  // namespace engine

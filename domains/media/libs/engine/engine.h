@@ -12,6 +12,7 @@
 
 #include "domains/media/libs/engine/devices.h"
 #include "domains/media/libs/engine/timeline.h"
+#include "domains/media/libs/engine/watchdog.h"
 
 namespace engine {
 
@@ -68,6 +69,8 @@ class Engine final : private juce::Timer {
   // Tries one that is off, or that couldn't be loaded, again.
   void TurnOn(int track);
 
+  const juce::File& program() const { return program_; }
+
   // Opens the plug-in's own window, or brings it to the front. The player closes it.
   void Show(int track);
 
@@ -115,13 +118,7 @@ class Engine final : private juce::Timer {
   static constexpr int kTickMs = 20;
 
  private:
-  struct Death {
-    int plugin;  // Or 0 if nobody is to blame.
-    State state;
-  };
   void Launch();
-  // If the engine has died, or might as well have.
-  std::optional<Death> FindDeath();
   void Load(int track);
   void Unload(int track);
   void SendChoice();
@@ -146,6 +143,7 @@ class Engine final : private juce::Timer {
   std::map<int, int> numbers_;
   int last_number_ = 0;
   std::unique_ptr<Process> process_;
+  std::optional<Watchdog> watchdog_;  // Of that.
   std::map<int, std::vector<Note>> notes_;
   Timeline timeline_;
   bool playing_ = false;
@@ -158,15 +156,9 @@ class Engine final : private juce::Timer {
   int played_ = 0;       // For how long, once all had loaded, in ticks.
   int unexplained_ = 0;  // Deaths in a row that no plug-in is to blame for.
   bool changed_ = false;
-  std::set<int> heard_;       // The tracks whose settings have.
-  bool interrupted_ = false;  // As it hung somewhere that it hadn't said.
+  std::set<int> heard_;  // The tracks whose settings have.
   std::vector<std::function<void()>> fetching_;
   int asked_ = 0, answered_ = 0;  // The last of them, by number.
-  // How long each thread has been in the same call, in ticks.
-  struct Watch {
-    unsigned turns = 0;
-    int still = 0;
-  } audio_, message_;
 };
 
 }  // namespace engine

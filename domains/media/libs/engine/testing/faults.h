@@ -11,7 +11,8 @@ enum Fault : int {
   kOverflowsTheStack,
   kAbortsOnAThreadOfItsOwn,
   kIsKilled,
-  kFallsBehind,  // Each block takes longer than it lasts, from now on.
+  kSoundsOffline,  // Holds its level only if nobody waits for it, and it gives way to others.
+  kFallsBehind,    // Each block takes longer than it lasts, from now on.
   // On the message thread, a moment later:
   kHangsOnItsTimer,
   kTurnsUp,       // To 0.75.

@@ -23,11 +23,28 @@ void Prepare(juce::AudioProcessor& plugin, double rate, int block) {
 
 std::unique_ptr<juce::AudioPluginInstance> Load(juce::AudioPluginFormat& format,
                                                 const juce::PluginDescription& plugin, double rate,
-                                                int block, juce::String& error) {
+                                                int block, juce::String& error, Pace pace) {
   auto loaded = format.createInstanceFromDescription(plugin, rate, block, error);
   if (loaded == nullptr) return nullptr;
+  loaded->setNonRealtime(pace == Pace::kOffline);
   Prepare(*loaded, rate, block);
   return loaded;
+}
+
+std::unique_ptr<juce::AudioPluginInstance> Load(const juce::AudioPluginFormatManager& formats,
+                                                const juce::PluginDescription& plugin,
+                                                const juce::MemoryBlock& settings, double rate,
+                                                int block, juce::String& error, Pace pace) {
+  error = "There is nothing here that plays " + plugin.pluginFormatName;
+  for (auto* const format : formats.getFormats()) {
+    if (format->getName() != plugin.pluginFormatName) continue;
+    auto loaded = Load(*format, plugin, rate, block, error, pace);
+    if (loaded == nullptr) continue;
+    if (!settings.isEmpty())
+      loaded->setStateInformation(settings.getData(), static_cast<int>(settings.getSize()));
+    return loaded;
+  }
+  return nullptr;
 }
 
 }  // namespace engine

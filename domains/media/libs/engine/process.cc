@@ -13,7 +13,6 @@
 #include <utility>
 
 #include "domains/media/libs/engine/messages.h"
-#include "domains/media/libs/engine/modes.h"
 
 extern char** environ;
 
@@ -51,7 +50,7 @@ int OpenShared() {
 
 }  // namespace
 
-std::unique_ptr<Process> Process::Start(const juce::File& program) {
+std::unique_ptr<Process> Process::Start(const juce::File& program, const char* mode) {
   const File shared(OpenShared());
   if (ftruncate(shared.get(), sizeof(Board)) != 0) return nullptr;
   void* const board =
@@ -68,8 +67,8 @@ std::unique_ptr<Process> Process::Start(const juce::File& program) {
   posix_spawn_file_actions_adddup2(&files, theirs.get(), kChannelFile);
   posix_spawn_file_actions_adddup2(&files, shared.get(), kBoardFile);
   auto path = program.getFullPathName().toStdString();
-  std::string mode = kEngineMode;
-  char* const arguments[] = {path.data(), mode.data(), nullptr};
+  std::string argument = mode;
+  char* const arguments[] = {path.data(), argument.data(), nullptr};
   const int failed = posix_spawn(&process->id_, path.c_str(), &files, nullptr, arguments, environ);
   posix_spawn_file_actions_destroy(&files);
   if (failed != 0) process->id_ = 0;

@@ -7,10 +7,12 @@
 #include <chrono>
 #include <cstdlib>
 #include <memory>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
 
+#include "domains/media/libs/engine/helper.h"
 #include "domains/media/libs/engine/server.h"
 
 namespace {
@@ -24,7 +26,7 @@ class Nowhere final : public juce::AudioIODevice {
 
   juce::StringArray getOutputChannelNames() override { return {"Left", "Right"}; }
   juce::StringArray getInputChannelNames() override { return {}; }
-  juce::Array<double> getAvailableSampleRates() override { return {kRate}; }
+  juce::Array<double> getAvailableSampleRates() override { return {Rate()}; }
   juce::Array<int> getAvailableBufferSizes() override { return {256, 480}; }
   int getDefaultBufferSize() override { return 480; }
   juce::String open(const juce::BigInteger&, const juce::BigInteger& out, double,
@@ -51,7 +53,7 @@ class Nowhere final : public juce::AudioIODevice {
   bool isPlaying() override { return playing_; }
   juce::String getLastError() override { return {}; }
   int getCurrentBufferSizeSamples() override { return samples_; }
-  double getCurrentSampleRate() override { return kRate; }
+  double getCurrentSampleRate() override { return Rate(); }
   int getCurrentBitDepth() override { return 32; }
   juce::BigInteger getActiveOutputChannels() const override { return channels_; }
   juce::BigInteger getActiveInputChannels() const override { return {}; }
@@ -59,7 +61,11 @@ class Nowhere final : public juce::AudioIODevice {
   int getInputLatencyInSamples() override { return 0; }
 
  private:
-  static constexpr double kRate = 48000;
+  // $RATE, if there is one.
+  static double Rate() {
+    const char* const rate = std::getenv("RATE");
+    return rate == nullptr ? 48000 : std::atof(rate);
+  }
 
   void Play() {
     std::vector<float> left(static_cast<size_t>(samples_)), right = left;
@@ -72,7 +78,7 @@ class Nowhere final : public juce::AudioIODevice {
       }
       callback_->audioDeviceIOCallbackWithContext(nullptr, 0, out.data(), 2, samples_, {});
       std::this_thread::sleep_until(
-          next += std::chrono::microseconds(static_cast<int>(1e6 * samples_ / kRate)));
+          next += std::chrono::microseconds(static_cast<int>(1e6 * samples_ / Rate())));
     }
   }
 
@@ -137,7 +143,8 @@ class Pipe final : public engine::MidiPorts {
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc > 1 && std::string_view(argv[1]) == "--render") return *engine::Help(argc, argv);
   return engine::Serve([] { return std::make_unique<NowhereType>(); },
                        [] { return std::make_unique<Pipe>(); });
 }

@@ -100,6 +100,9 @@ Track* Find(Project& project, int track);
 // with its place, and one that began before its place isn't played.
 std::vector<engine::Note> NotesOf(const Track& track);
 
+// Where its last clip ends.
+engine::Tick EndOf(const Project& project);
+
 Plugin Describe(const juce::PluginDescription& plugin);
 
 // The plug-in to load for `plugin`, if it is installed and it's clear which one it is.

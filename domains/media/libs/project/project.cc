@@ -524,6 +524,13 @@ std::vector<engine::Note> NotesOf(const Track& track) {
   return all;
 }
 
+engine::Tick EndOf(const Project& project) {
+  engine::Tick end = 0;
+  for (const auto& track : project.tracks)
+    for (const auto& place : track.places) end = std::max(end, place.start + place.length);
+  return end;
+}
+
 Plugin Describe(const juce::PluginDescription& plugin) {
   return {plugin.pluginFormatName, plugin.name, plugin.manufacturerName, plugin.uniqueId, {}};
 }

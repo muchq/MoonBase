@@ -44,6 +44,22 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "dialogs_test",
+    size = "small",
+    srcs = ["dialogs_test.cc"],
+    # X11 leaks what it knows of the locale when JUCE unloads it.
+    env = {"ASAN_OPTIONS": "detect_leaks=0"},
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":app",
+        "//domains/media/libs/engine/testing:screen",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "version",
     defines = ['STUDIO_VERSION=\\"%s\\"' % _VERSION],
@@ -209,10 +225,55 @@ cc_test(
 
 cc_library(
     name = "files",
-    srcs = ["files.cc"],
-    hdrs = ["files.h"],
+    srcs = [
+        "files.cc",
+        "part.cc",
+    ],
+    hdrs = [
+        "files.h",
+        "part.h",
+    ],
     linkstatic = True,
-    deps = [":session"],
+    deps = [
+        ":session",
+        "//domains/media/libs/engine:exporter",
+        "//domains/media/libs/engine:job",
+        "//domains/media/libs/project",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "export_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["export_test.cc"],
+    data = [
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:silent_engine",
+    ],
+    env = {
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        # Overwrites what is freed, so that using it shows.
+        "MALLOC_PERTURB_": "85",
+        "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+    },
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":answers",
+        ":files",
+        ":session",
+        "//domains/media/libs/engine/testing:faults",
+        "@googletest//:gtest_main",
+        "@rules_juce//juce:app",
+    ],
 )
 
 cc_library(

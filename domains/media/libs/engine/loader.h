@@ -7,11 +7,23 @@
 
 namespace engine {
 
+// Offline, a plug-in may take longer over a block than it lasts, to sound better or to wait for
+// what it reads from a disk.
+enum class Pace { kLive, kOffline };
+
 // Loads a plug-in ready to play, so that its first notes don't allocate. Null, with `error`
 // saying why, if it can't. For the message thread.
 std::unique_ptr<juce::AudioPluginInstance> Load(juce::AudioPluginFormat& format,
                                                 const juce::PluginDescription& plugin, double rate,
-                                                int block, juce::String& error);
+                                                int block, juce::String& error,
+                                                Pace pace = Pace::kLive);
+
+// The same, from whichever of `formats` it is for, and with `settings` unless they are empty.
+std::unique_ptr<juce::AudioPluginInstance> Load(const juce::AudioPluginFormatManager& formats,
+                                                const juce::PluginDescription& plugin,
+                                                const juce::MemoryBlock& settings, double rate,
+                                                int block, juce::String& error,
+                                                Pace pace = Pace::kLive);
 
 // Gets one ready again, for another rate or a longer block.
 void Prepare(juce::AudioProcessor& plugin, double rate, int block);

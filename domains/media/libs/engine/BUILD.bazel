@@ -84,6 +84,16 @@ cc_test(
 )
 
 cc_library(
+    name = "job",
+    hdrs = ["job.h"],
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":timeline",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
     name = "devices",
     hdrs = ["devices.h"],
     visibility = ["//domains/media:__subpackages__"],
@@ -102,6 +112,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":devices",
+        ":job",
         ":timeline",
         "@googletest//:gtest_main",
         "@rules_juce//juce:processors",
@@ -148,23 +159,123 @@ cc_library(
 )
 
 cc_library(
-    name = "engine",
-    srcs = [
-        "engine.cc",
+    name = "process",
+    srcs = ["process.cc"],
+    hdrs = [
         "messages.h",
         "modes.h",
-        "process.cc",
         "process.h",
     ],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = [
+        ":board",
+        ":channel",
+        ":devices",
+        ":job",
+        ":timeline",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "watchdog",
+    srcs = ["watchdog.cc"],
+    hdrs = ["watchdog.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = [":process"],
+)
+
+cc_library(
+    name = "exporter",
+    srcs = ["exporter.cc"],
+    hdrs = ["exporter.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":job",
+        ":process",
+        ":watchdog",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "exporter_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["exporter_test.cc"],
+    data = [
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:helper",
+    ],
+    env = {
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "HELPER": "$(rootpath //domains/media/libs/engine/testing:helper)",
+        # Overwrites what is freed, so that using it shows.
+        "MALLOC_PERTURB_": "85",
+    },
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":exporter",
+        "//domains/media/libs/engine/testing:faults",
+        "@googletest//:gtest_main",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_library(
+    name = "render",
+    srcs = ["render.cc"],
+    hdrs = ["render.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = [
+        ":board",
+        ":job",
+        ":rack",
+        "@rules_juce//juce:app",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "render_test",
+    size = "small",
+    srcs = ["render_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],  # For /dev/full.
+    deps = [
+        ":rack",
+        ":render",
+        "//domains/media/libs/engine/testing:instrument",
+        "@googletest//:gtest_main",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_library(
+    name = "engine",
+    srcs = ["engine.cc"],
     hdrs = ["engine.h"],
     copts = ["-fvisibility=hidden"],
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
     deps = [
-        ":board",
-        ":channel",
         ":devices",
+        ":process",
         ":timeline",
+        ":watchdog",
         "@rules_juce//juce:processors",
     ],
 )
@@ -316,16 +427,44 @@ cc_test(
 )
 
 cc_library(
-    name = "server",
-    srcs = [
-        "messages.h",
-        "server.cc",
+    name = "attach",
+    srcs = ["attach.cc"],
+    hdrs = ["attach.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = [
+        ":board",
+        ":process",
+        "@rules_juce//juce:processors",
     ],
+)
+
+cc_library(
+    name = "renderer",
+    srcs = ["renderer.cc"],
+    hdrs = ["renderer.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = [
+        ":attach",
+        ":board",
+        ":channel",
+        ":loader",
+        ":process",
+        ":render",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "server",
+    srcs = ["server.cc"],
     hdrs = ["server.h"],
     copts = ["-fvisibility=hidden"],
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
     deps = [
+        ":attach",
         ":audio_out",
         ":board",
         ":channel",
@@ -334,6 +473,7 @@ cc_library(
         ":midi_in",
         ":midi_ports",
         ":one_at_a_time",
+        ":process",
         ":rack",
         ":rack_player",
         ":timeline",
@@ -441,6 +581,7 @@ cc_library(
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
     deps = [
+        ":renderer",
         ":scanner",
         ":server",
     ],
@@ -497,13 +638,14 @@ cc_test(
 genquery(
     name = "needs",
     testonly = True,
-    expression = "filter('^//', deps(set(//domains/media/libs/engine:engine //domains/media/libs/engine:finder //domains/media/libs/engine:loader //domains/media/libs/engine:helper //domains/media/libs/engine:scanner //domains/media/libs/engine:server)))",
+    expression = "filter('^//', deps(set(//domains/media/libs/engine:engine //domains/media/libs/engine:exporter //domains/media/libs/engine:finder //domains/media/libs/engine:loader //domains/media/libs/engine:helper //domains/media/libs/engine:scanner //domains/media/libs/engine:server)))",
     opts = [
         "--noimplicit_deps",
         "--notool_deps",
     ],
     scope = [
         ":engine",
+        ":exporter",
         ":finder",
         ":loader",
         "//domains/media/libs/engine/testing:helper",
