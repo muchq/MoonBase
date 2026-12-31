@@ -14,7 +14,8 @@ final class TrustTests: MacTestCase {
 
         // Unless told otherwise, this is what an installer checks.
         let installer = Installer(
-            list: GitHub.list, home: home, sharedApplications: sharedApplications, session: GitHub.session)
+            list: GitHub.list, home: home, sharedApplications: sharedApplications, itself: itself,
+            session: GitHub.session)
         let release = try await offer("Moono", "1.0.0")
         await assertThrows(.untrusted("Moono")) { try await installer.install(release) }
     }
@@ -31,9 +32,10 @@ final class TrustTests: MacTestCase {
         GitHub.answers[packageURL("Moono", "1.0.0")] = GitHub.Answer(body: body)
         try GitHub.publish([GitHub.release("Moono", "1.0.0")])
         let installer = Installer(
-            list: GitHub.list, home: home, sharedApplications: sharedApplications, session: GitHub.session)
+            list: GitHub.list, home: home, sharedApplications: sharedApplications, itself: itself,
+            session: GitHub.session)
 
-        let offered = try await installer.releases()
+        let offered = try await installer.catalog().plugIns
         try await installer.install(try XCTUnwrap(offered.first))
 
         let found = installer.plugins(from: offered, on: .stable, copies: installer.copies(of: offered))

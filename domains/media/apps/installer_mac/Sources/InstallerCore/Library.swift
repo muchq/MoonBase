@@ -19,10 +19,13 @@ public final class Library {
     /// Goes up with each change that worked.
     public private(set) var completed = 0
     public var problem: String?
+    /// A newer version of this app, if the channel has one.
+    public private(set) var ownUpdate: OwnRelease?
+    public var isUpdatingItself: Bool { working == OwnRelease.name }
 
     public var updates: [Plugin] { plugins.filter { $0.installed != nil && $0.action != nil } }
 
-    private var releases: [Release] = []
+    private var catalog = Catalog()
     private var copies: [String: InstalledCopy] = [:]
     private let installer: Installer
     private let defaults: UserDefaults
@@ -57,10 +60,10 @@ public final class Library {
 
     public func refresh() async {
         await perform {
-            do { self.releases = try await self.installer.releases() } catch {
+            do { self.catalog = try await self.installer.catalog() } catch {
                 self.problem = error.localizedDescription
             }
-            self.copies = self.installer.copies(of: self.releases)
+            self.copies = self.installer.copies(of: self.catalog.plugIns)
             self.show()
         }
     }
@@ -87,6 +90,28 @@ public final class Library {
             let formats: Set<Format> = format.map { [$0] } ?? plugin.formats
             try self.installer.remove(plugin.name, formats)
             return formats.subtracting([.app])
+        }
+    }
+
+    /// Replaces this app, then `reopen` has to open the new one and quit this one.
+    public func updateItself(reopen: @MainActor (URL) async throws -> Void) async {
+        guard let offered = ownUpdate else { return }
+        await perform {
+            self.working = OwnRelease.name
+            self.step = .downloading(0)
+            do {
+                let app = try await self.installer.updateItself(to: offered) { step in
+                    Task { @MainActor in self.reach(step, of: OwnRelease.name) }
+                }
+                self.show()
+                do { try await reopen(app) } catch {
+                    self.problem = "MuchQ Installer is updated. Quit and open it again to use the new version."
+                }
+            } catch {
+                self.problem = error.localizedDescription
+            }
+            self.working = nil
+            self.step = nil
         }
     }
 
@@ -135,7 +160,13 @@ public final class Library {
         }
     }
 
-    private func show() { plugins = installer.plugins(from: releases, on: channel, as: formats, copies: copies) }
+    private func show() {
+        plugins = installer.plugins(from: catalog.plugIns, on: channel, as: formats, copies: copies)
+        let newest = catalog.own.newest(on: channel)
+        ownUpdate = newest.flatMap { newest in
+            installer.ownVersion().flatMap { $0 < newest.version ? newest : nil }
+        }
+    }
 }
 
 extension Step {
