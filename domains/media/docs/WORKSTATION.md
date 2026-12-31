@@ -69,14 +69,21 @@ that the player hears, and one that is too loud can still be turned down.
 
 **A track's file has what the track adds to the mix.** The whole song plays in one mix, whichever
 files are asked for, and each file taps it. So a track sounds as it does in the song, even if another
-one changes it, and the files add up to the song. In phase 3 that settles where the tap is:
+one changes it, and the files add up to the mix. A track without notes gets none, so what an
+instrument plays by itself there is only in the song's file.
 
-- After the track's own effects, volume, pan and automation, and after delay compensation, so that
-  the files line up.
-- Before what tracks share. A return gets a file of its own, as its echo is of several tracks at once.
-- Before the effects on the whole mix, as those don't act on each track alone. With any of them, the
-  files add up to what goes into those.
-- A track that is muted adds nothing, so it gets no file.
+In phase 3 that settles where the taps are. A file is for each thing that goes straight into the mix:
+a track, a group or a return. Those files add up to the mix as it is before its own effects and
+volume, which act on all of it at once.
+
+- The tap is after the track's own effects, volume, pan and automation, and after delay
+  compensation, so that the files line up.
+- What a track sends is in the return's file and not in its own, as an echo is of several at once.
+- The tracks in a group also get files, in a folder with its name, from before the group's effects and
+  volume. They are instead of the group's file, not to be added to it.
+- A track that is muted throughout gets no file. It still plays if anything listens to it, as when a
+  kick that nobody hears ducks the bass.
+- Solo is for listening, so it changes no export.
 
 ## The engine
 
@@ -178,7 +185,7 @@ plug-in together. No test looks for locks, so that is for review.
 | Undo never loses a sound | A knob turned between an edit and its undo, and a deleted track brought back | 2b |
 | Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2a |
 | An offline render matches live | A file of a song, compared sample by sample with the engine playing it in blocks of several sizes | 2d |
-| The files of the tracks add up to the song | Each sample of their sum, compared with the song's file | 2d, then 3 with returns |
+| The files of the tracks add up to the mix | Each sample of their sum, compared with the song's file | 2d, then 3 with groups and returns |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |
 | Starting, stopping, adding a track or loading a plug-in never clicks | Do each while a held tone plays, and look for a jump |2c |
 | Tracks stay lined up | A plug-in that is late by a known amount, on a track, a send and a return | 3 |
