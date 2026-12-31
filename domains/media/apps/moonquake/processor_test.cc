@@ -13,6 +13,7 @@
 #include "domains/media/apps/moonquake/kick.h"
 #include "domains/media/apps/moonquake/parameters.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
+#include "domains/media/libs/audio/testing/signal.h"
 
 namespace moonquake {
 namespace {
@@ -28,6 +29,14 @@ class KickPluginTest : public audio::testing::PluginTest {
   void Set(const juce::String& id, float value) {
     auto& parameter = Parameter(id);
     parameter.setValueNotifyingHost(parameter.convertTo0to1(value));
+  }
+  // At full level.
+  void LoadPsyKick() {
+    const auto psy = std::ranges::find(FactorySounds(), juce::String("Psy Kick"),
+                                       [](const auto& sound) { return juce::String(sound.name); });
+    ASSERT_NE(psy, FactorySounds().end());
+    for (const auto& [id, value] : psy->settings) Set(id, value);
+    Set(id::kLevel, 0.0f);
   }
 };
 
@@ -241,11 +250,8 @@ TEST_F(KickPluginTest, PsyKickHasTheWaveOfTheKickItCopies) {
       Peak{21.6f, 0.72f}, Peak{24.4f, 0.99f}, Peak{28.2f, 0.99f}, Peak{32.5f, 0.99f},
       Peak{38.1f, 1.0f},  Peak{44.7f, 1.0f},  Peak{53.3f, 1.0f},  Peak{62.8f, 1.0f},
       Peak{72.5f, 1.0f},  Peak{81.7f, 0.59f}, Peak{89.8f, 0.15f}};
-  const auto psy = std::ranges::find(FactorySounds(), juce::String("Psy Kick"),
-                                     [](const auto& sound) { return juce::String(sound.name); });
-  ASSERT_NE(psy, FactorySounds().end());
-  for (const auto& [id, value] : psy->settings) Set(id, value);
-  Set(id::kLevel, 0.0f);
+  LoadPsyKick();
+  Set(id::kClick, 0.0f);  // Its wave is drawn without one.
   const auto heard = Hear(kRate / 2, At(0, Note(36)));
 
   const auto highest = [&](float from_ms, float to_ms, float sign) {
@@ -263,6 +269,23 @@ TEST_F(KickPluginTest, PsyKickHasTheWaveOfTheKickItCopies) {
   }
   EXPECT_EQ(highest(94.0f, 400.0f, 1.0f), 0.0f);
   EXPECT_EQ(highest(94.0f, 400.0f, -1.0f), 0.0f);
+}
+
+// For the part of its fall that is higher than Drop goes.
+TEST_F(KickPluginTest, PsyKicksClickOnlyBrightensTheFront) {
+  constexpr size_t kFront = kRate * 6 / 1000;
+  LoadPsyKick();
+  const auto clicked = Hear(kRate / 2, At(0, Note(36)));
+  Set(id::kClick, 0.0f);
+  const auto plain = Hear(kRate / 2, At(0, Note(36)));
+
+  const auto bright = [](const std::vector<float>& heard) {
+    return audio::testing::Tone({heard.begin(), heard.begin() + kFront}, 6000.0f, kRate);
+  };
+  EXPECT_GT(bright(clicked), 5.0f * bright(plain));
+  EXPECT_LT(audio::testing::Peak({clicked.begin(), clicked.begin() + kFront}), 0.75f)
+      << "still quieter than what follows";
+  EXPECT_TRUE(std::equal(clicked.begin() + kFront, clicked.end(), plain.begin() + kFront));
 }
 
 TEST_F(KickPluginTest, EveryBuiltInSoundIsLoudAndOver) {
