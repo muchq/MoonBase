@@ -1,6 +1,6 @@
 #!/bin/bash
-# Tests, lints, and builds the bundle as release-wordchains-android.yml does,
-# with a throwaway upload key, then checks what Google Play would get.
+# Tests, lints, builds and signs the bundle as release-wordchains-android.yml
+# does, with a throwaway upload key, then checks what Google Play would get.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -10,9 +10,11 @@ export UPLOAD_KEYSTORE_FILE="$key/upload.p12" UPLOAD_KEYSTORE_PASSWORD=throwaway
 keytool -genkeypair -keystore "$UPLOAD_KEYSTORE_FILE" -storetype PKCS12 -storepass throwaway \
   -alias upload -keyalg RSA -keysize 2048 -validity 1 -dname CN=throwaway 2>/dev/null
 
-./gradlew testDebugUnitTest lintDebug bundleRelease -PversionCode=424242 --continue "$@"
+./gradlew testDebugUnitTest lintDebug bundleRelease -PversionCode=424242 --continue
 
-bundle=build/outputs/bundle/release/wordchains_android-release.aab
+bundle="$key/signed.aab"
+./sign-bundle build/outputs/bundle/release/wordchains_android-release.aab "$bundle"
+
 manifest="$key/manifest"
 unzip -p "$bundle" base/manifest/AndroidManifest.xml > "$manifest"
 failed=0

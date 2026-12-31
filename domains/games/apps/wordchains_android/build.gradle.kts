@@ -38,20 +38,8 @@ android {
 
     buildFeatures.buildConfig = true
 
-    // Without a key the bundle is unsigned, and Google Play refuses it.
-    val uploadKeystore = providers.environmentVariable("UPLOAD_KEYSTORE_FILE").orNull
-    if (uploadKeystore != null) {
-        signingConfigs.create("upload") {
-            storeFile = file(uploadKeystore)
-            storePassword = providers.environmentVariable("UPLOAD_KEYSTORE_PASSWORD").get()
-            keyAlias = "upload"
-            keyPassword = storePassword
-        }
-    }
-
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("upload")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -74,7 +62,10 @@ android {
 
     testOptions.unitTests {
         isIncludeAndroidResources = true
-        all { it.maxHeapSize = "2g" }
+        all {
+            it.maxHeapSize = "2g"
+            it.inputs.dir("store")
+        }
     }
 }
 

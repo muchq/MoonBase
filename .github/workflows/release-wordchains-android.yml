@@ -29,36 +29,71 @@ env:
   FASTLANE_OPT_OUT_USAGE: "1"
 
 jobs:
-  # A workflow_run always counts as main to the environment below, whichever
-  # branch or fork set it off, so this is what keeps others from the upload key.
-  check:
+  # Runs Gradle and its plugins away from the keys.
+  build:
+    # A workflow_run always counts as main to the environment below, whichever
+    # branch or fork set it off, so this is what keeps others from the keys.
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: domains/games/apps/wordchains_android
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+
       - name: Look for an untagged version
         id: version
         run: |
-          tag=$(domains/games/apps/wordchains_android/untagged-version)
+          tag=$(./untagged-version)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/setup-java@v6
+        if: steps.version.outputs.tag
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Renaming this file restarts run_number, and Google Play refuses a
+      # version code that isn't higher than the last.
+      - name: Test and bundle
+        if: steps.version.outputs.tag
+        run: ./gradlew testDebugUnitTest lintDebug bundleRelease -PversionCode="$GITHUB_RUN_NUMBER"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.version.outputs.tag
+        with:
+          name: unsigned
+          path: domains/games/apps/wordchains_android/build/outputs/bundle/release/wordchains_android-release.aab
+          if-no-files-found: error
+          retention-days: 1
+
+      - uses: actions/upload-artifact@v7
+        if: steps.version.outputs.tag
+        with:
+          name: wordchains-android-screenshots
+          path: domains/games/apps/wordchains_android/build/screenshots/phone
+
   release:
-    needs: check
-    if: needs.check.outputs.tag != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    needs: build
+    if: needs.build.outputs.tag != ''
+    # ubuntu-26.04 doesn't come with fastlane.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     # Holds the upload key and Google Play's.
     environment: wordchains-android-release
     permissions:
       contents: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
     steps:
       - name: Look for the upload key
         id: key
@@ -76,47 +111,34 @@ jobs:
         if: steps.key.outputs.found
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
 
-      # An earlier run may have released this version since the check.
-      - name: Look for the tag again
-        id: tag
+      - uses: actions/download-artifact@v8
         if: steps.key.outputs.found
-        run: |
-          tag=$(domains/games/apps/wordchains_android/untagged-version)
-          echo "name=$tag" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-java@v6
-        if: steps.tag.outputs.name
         with:
-          distribution: temurin
-          java-version: '21'
+          name: unsigned
+          path: ${{ runner.temp }}/unsigned
 
-      # Renaming this file restarts run_number, and Google Play refuses a
-      # version code that isn't higher than the last.
-      - name: Test and build the signed bundle
-        if: steps.tag.outputs.name
-        working-directory: domains/games/apps/wordchains_android
+      - name: Sign the bundle
+        if: steps.key.outputs.found
         env:
-          TAG: ${{ steps.tag.outputs.name }}
           UPLOAD_KEYSTORE_FILE: ${{ runner.temp }}/upload.p12
           UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
         run: |
-          ./gradlew testDebugUnitTest lintDebug bundleRelease -PversionCode="$GITHUB_RUN_NUMBER"
-          mv build/outputs/bundle/release/wordchains_android-release.aab "$RUNNER_TEMP/$TAG.aab"
+          domains/games/apps/wordchains_android/sign-bundle \
+            "$RUNNER_TEMP/unsigned/wordchains_android-release.aab" "$RUNNER_TEMP/$TAG.aab"
           rm "$UPLOAD_KEYSTORE_FILE"
 
       - uses: actions/upload-artifact@v7
-        if: steps.tag.outputs.name
+        if: steps.key.outputs.found
         with:
           name: wordchains-android-release
-          path: |
-            ${{ runner.temp }}/${{ steps.tag.outputs.name }}.aab
-            domains/games/apps/wordchains_android/build/screenshots/phone
+          path: ${{ runner.temp }}/${{ env.TAG }}.aab
+          if-no-files-found: error
 
       - name: Upload to Google Play's internal track
-        if: steps.tag.outputs.name
+        if: steps.key.outputs.found
         env:
-          TAG: ${{ steps.tag.outputs.name }}
           SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           if [ -z "$SUPPLY_JSON_KEY_DATA" ]; then
@@ -129,9 +151,8 @@ jobs:
             --skip_upload_images true --skip_upload_screenshots true
 
       - name: Tag the release
-        if: steps.tag.outputs.name
+        if: steps.key.outputs.found
         env:
-          TAG: ${{ steps.tag.outputs.name }}
-        run: |
-          git tag "$TAG"
-          git push origin "refs/tags/$TAG"
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA"
