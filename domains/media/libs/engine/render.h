@@ -18,9 +18,9 @@ inline constexpr float kQuiet = 1e-4f;
 inline constexpr double kQuietFor = 2.0, kLongestRing = 30.0;
 
 // Writes `job` as fast as it can, with the samples that Rack would play live, as floating point so
-// that nothing is clipped. `plugins` are those of its outputs' tracks, ready to play, by their
-// place there. In the messages of `board` they are counted from 1, one output after another.
-juce::Result Render(const Job& job, const std::vector<std::vector<juce::AudioProcessor*>>& plugins,
+// that nothing is clipped. `plugins` are those of its tracks, ready to play. `board` counts them
+// from 1, and has the peak of the files.
+juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& plugins,
                     Board& board);
 
 }  // namespace engine

@@ -58,7 +58,9 @@ class ExporterTest : public ::testing::Test {
   Job::Track Track(int note = 60, float level = 0.5f) const {
     return {plugin, Saved(level), {{0, kBeat, static_cast<std::uint8_t>(note), 100}}};
   }
-  Job One(const Job::Track& track) const { return {.outputs = {{song, {track}}}, .to = 2 * kBeat}; }
+  Job One(const Job::Track& track) const {
+    return {.tracks = {track}, .outputs = {{song}}, .to = 2 * kBeat};
+  }
   void Start(const Job& job, juce::RelativeTime patience = juce::RelativeTime::seconds(30),
              const juce::File& program = Runfile("HELPER")) {
     end.reset();
@@ -106,7 +108,7 @@ class ExporterTest : public ::testing::Test {
 TEST_F(ExporterTest, WritesTheSongWithEachPluginsSettings) {
   ASSERT_TRUE(song.replaceWithText("The last one"));
   auto job = One(Track(60, 0.5f));
-  job.outputs[0].tracks.push_back(Track(60, 0.75f));
+  job.tracks.push_back(Track(60, 0.75f));
   Start(job);
   EXPECT_EQ(Ends(), "");
   EXPECT_NEAR(LevelAt(song, 12000), 1.25f, 1e-4f);
@@ -117,8 +119,8 @@ TEST_F(ExporterTest, WritesTheSongWithEachPluginsSettings) {
 
 TEST_F(ExporterTest, WritesEachTrackInAFolderThatItMakes) {
   const auto inside = folder.getChildFile("Song tracks");
-  Start({.outputs = {{inside.getChildFile("1.wav"), {Track(60, 0.5f)}},
-                     {inside.getChildFile("2.wav"), {Track(60, 0.75f)}}},
+  Start({.tracks = {Track(60, 0.5f), Track(60, 0.75f)},
+         .outputs = {{inside.getChildFile("1.wav"), 1}, {inside.getChildFile("2.wav"), 2}},
          .to = kBeat});
   EXPECT_EQ(Ends(), "");
   EXPECT_NEAR(LevelAt(inside.getChildFile("1.wav"), 12000), 0.5f, 1e-4f);
@@ -140,8 +142,9 @@ TEST_P(ExporterFaultTest, SaysWhichPluginEndedItAndLeavesWhatWasThere) {
   const auto& [note, why] = GetParam();
   ASSERT_TRUE(song.replaceWithText("The last one"));
   auto job = One(Track());
+  job.tracks.push_back(Track(note));
   for (const auto* const deep : {"New/today/Song.wav", "New/tomorrow/Song.wav"})
-    job.outputs.push_back({folder.getChildFile(deep), {Track(note)}});
+    job.outputs.push_back({folder.getChildFile(deep)});
   Start(job, juce::RelativeTime::seconds(2));
   EXPECT_EQ(Ends(), why);
   EXPECT_EQ(song.loadFileAsString(), "The last one");
@@ -153,7 +156,7 @@ TEST_F(ExporterTest, SaysWhichPluginCannotBeLoaded) {
   gone.plugin.name = "Gone";
   gone.plugin.fileOrIdentifier = "/nonexistent/Gone.vst3";
   auto job = One(Track());
-  job.outputs[0].tracks.push_back(gone);
+  job.tracks.push_back(gone);
   Start(job);
   EXPECT_TRUE(Ends().startsWith("Gone can't be loaded: "));
   Start(One(Track(60, testing::kDeadlyLevel)));
@@ -164,7 +167,7 @@ TEST_F(ExporterTest, SaysWhichPluginCannotBeLoaded) {
 // There are two of it, so its code alone is nobody's.
 TEST_F(ExporterTest, BlamesOneThatIsStuckAsItLoads) {
   auto job = One(Track());
-  job.outputs[0].tracks.push_back(Track(60, testing::kSlowLevel));
+  job.tracks.push_back(Track(60, testing::kSlowLevel));
   Start(job, juce::RelativeTime::seconds(1));
   EXPECT_EQ(Ends(), "Faulty stopped answering");
 }
@@ -209,7 +212,7 @@ TEST_F(ExporterTest, ReplacesAllOfThemOrNone) {
   ASSERT_TRUE(file(1).replaceWithText("The last one"));
   ASSERT_TRUE(file(3).getChildFile("In the way").create().wasOk());
   Job job{.to = kBeat};
-  for (int i = 1; i <= 4; ++i) job.outputs.push_back({file(i), {}});
+  for (int i = 1; i <= 4; ++i) job.outputs.push_back({file(i)});
   Start(job);
   EXPECT_TRUE(Ends().contains(file(3).getFullPathName())) << Ends();
   EXPECT_EQ(file(1).loadFileAsString(), "The last one");

@@ -3,7 +3,6 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -53,38 +52,41 @@ class Wav {
 };
 
 struct Output {
-  Output(const juce::File& to, Board& board, double rate) : file(to), rack(board), wav(to, rate) {}
-  ~Output() {
-    for (auto* const plugin : plugins) plugin->setPlayHead(nullptr);  // Which goes with the rack.
-  }
+  Output(const Job::Output& of, double rate) : file(of.file), track(of.track), wav(of.file, rate) {}
 
   const juce::File file;
-  std::vector<juce::AudioProcessor*> plugins;
-  Rack rack;
+  const int track;
   Wav wav;
+  juce::AudioBuffer<float> audio{kChannels, kRenderBlock};
 };
 
 }  // namespace
 
-juce::Result Render(const Job& job, const std::vector<std::vector<juce::AudioProcessor*>>& plugins,
+juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& plugins,
                     Board& board) {
   auto timeline = job.timeline;
   timeline.loop = {};
   timeline.metronome = false;
+  Rack rack(board);
+  const juce::ScopeGuard leave([&] {  // As their play head goes with the rack.
+    for (auto* const plugin : plugins) plugin->setPlayHead(nullptr);
+  });
+  rack.Prepare(job.rate, kRenderBlock);
+  rack.SetTimeline(timeline);
+  for (size_t i = 0; i < plugins.size(); ++i) {
+    const int number = static_cast<int>(i) + 1;
+    rack.Add(number, *plugins[i]);
+    rack.SetNotes(number, job.tracks[i].notes);
+  }
+  rack.PlaySong(static_cast<double>(job.from));
+
+  juce::AudioBuffer<float> mix(kChannels, kRenderBlock);
   std::vector<std::unique_ptr<Output>> outputs;
-  int number = 0;
-  for (size_t i = 0; i < job.outputs.size(); ++i) {
-    const auto& [file, tracks] = job.outputs[i];
-    outputs.push_back(std::make_unique<Output>(file, board, job.rate));
-    outputs.back()->plugins = plugins[i];
-    auto& rack = outputs.back()->rack;
-    rack.Prepare(job.rate, kRenderBlock);
-    rack.SetTimeline(timeline);
-    for (size_t j = 0; j < tracks.size(); ++j) {
-      rack.Add(++number, *plugins[i][j]);
-      rack.SetNotes(number, tracks[j].notes);
-    }
-    rack.PlaySong(static_cast<double>(job.from));
+  std::vector<Rack::Tap> taps;
+  for (const auto& output : job.outputs) {
+    outputs.push_back(std::make_unique<Output>(output, job.rate));
+    if (output.track > 0)
+      taps.push_back({output.track, outputs.back()->audio.getArrayOfWritePointers()});
   }
   const auto failed = [](const Output& output) {
     return juce::Result::fail("Can't write to " + output.file.getFullPathName());
@@ -98,29 +100,32 @@ juce::Result Render(const Job& job, const std::vector<std::vector<juce::AudioPro
                                  tempo.SecondsAt(static_cast<double>(job.from)));
   const auto longest = length + (job.rings ? in_samples(kLongestRing) : 0);
   const auto fades = in_samples(1.0);
-  juce::AudioBuffer<float> audio(kChannels, kRenderBlock);
   juce::int64 at = 0, quiet = 0;
+  float peak = 0.0f;
   while (at < longest && quiet < in_samples(kQuietFor)) {
     const int samples = static_cast<int>(std::min<juce::int64>(kRenderBlock, longest - at));
     const auto gain = [&](juce::int64 sample) {
       const auto left = static_cast<double>(longest - sample) / static_cast<double>(fades);
       return static_cast<float>(std::min(1.0, left));
     };
-    float peak = 0.0f;
+    rack.Play(mix.getArrayOfWritePointers(), kChannels, samples, static_cast<double>(at) / job.rate,
+              taps);
+    float loudest = 0.0f;
     for (const auto& output : outputs) {
-      output->rack.Play(audio.getArrayOfWritePointers(), kChannels, samples,
-                        static_cast<double>(at) / job.rate);
-      if (at >= length) {
-        peak = std::max(peak, audio.getMagnitude(0, samples));
-        audio.applyGainRamp(0, samples, gain(at), gain(at + samples));
-      }
+      auto& audio = output->audio;
+      if (output->track == 0)
+        for (int c = 0; c < kChannels; ++c) audio.copyFrom(c, 0, mix, c, 0, samples);
+      loudest = std::max(loudest, audio.getMagnitude(0, samples));
+      if (at >= length) audio.applyGainRamp(0, samples, gain(at), gain(at + samples));
       if (!output->wav.Write(audio, samples)) return failed(*output);
     }
+    peak = std::max(peak, loudest);
     at += samples;
-    quiet = at > length && peak < kQuiet ? quiet + samples : 0;
+    quiet = at > length && loudest < kQuiet ? quiet + samples : 0;
   }
   for (const auto& output : outputs)
     if (!output->wav.Finish()) return failed(*output);
+  board.peak = peak;
   return juce::Result::ok();
 }
 

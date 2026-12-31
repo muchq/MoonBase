@@ -67,6 +67,17 @@ stay as they were.
 The files are 32-bit floating point, at the rate of the output that plays. So they have the samples
 that the player hears, and one that is too loud can still be turned down.
 
+**A track's file has what the track adds to the mix.** The whole song plays in one mix, whichever
+files are asked for, and each file taps it. So a track sounds as it does in the song, even if another
+one changes it, and the files add up to the song. In phase 3 that settles where the tap is:
+
+- After the track's own effects, volume, pan and automation, and after delay compensation, so that
+  the files line up.
+- Before what tracks share. A return gets a file of its own, as its echo is of several tracks at once.
+- Before the effects on the whole mix, as those don't act on each track alone. With any of them, the
+  files add up to what goes into those.
+- A track that is muted adds nothing, so it gets no file.
+
 ## The engine
 
 [`libs/engine`](../libs/engine) is for any project that plays plug-ins. It depends on JUCE and on
@@ -167,6 +178,7 @@ plug-in together. No test looks for locks, so that is for review.
 | Undo never loses a sound | A knob turned between an edit and its undo, and a deleted track brought back | 2b |
 | Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2a |
 | An offline render matches live | A file of a song, compared sample by sample with the engine playing it in blocks of several sizes | 2d |
+| The files of the tracks add up to the song | Each sample of their sum, compared with the song's file | 2d, then 3 with returns |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3 |
 | Starting, stopping, adding a track or loading a plug-in never clicks | Do each while a held tone plays, and look for a jump |2c |
 | Tracks stay lined up | A plug-in that is late by a known amount, on a track, a send and a return | 3 |

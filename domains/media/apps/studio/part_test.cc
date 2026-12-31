@@ -55,12 +55,30 @@ TEST_F(PartTest, HasAllThatTheSongIs) {
   EXPECT_TRUE(job.rings);
   ASSERT_EQ(job.outputs.size(), 1u);
   EXPECT_EQ(job.outputs[0].file, file);
-  ASSERT_EQ(job.outputs[0].tracks.size(), 2u);
-  const auto& lead = job.outputs[0].tracks[1];
+  EXPECT_EQ(job.outputs[0].track, 0);
+  ASSERT_EQ(job.tracks.size(), 2u);
+  const auto& lead = job.tracks[1];
   EXPECT_EQ(lead.plugin.name, "Lead");
   EXPECT_EQ(lead.settings.toString(), "Lead");
   EXPECT_EQ(lead.notes, (std::vector<engine::Note>{{4 * kBeat, kBeat, 60, 100}}));
   EXPECT_TRUE(silent.empty() && loading.empty());
+}
+
+// So that a track's file has what it adds to the song, whatever the others do to it.
+TEST_F(PartTest, TheSamePlaysForTheSongAsForEachTrack) {
+  song.tracks.insert(song.tracks.begin() + 1, {Track(9, "Gone", 0), Track(2, "Quiet", 0)});
+  song.tracks[2].places.clear();
+  const auto all = Place(Part::kSong).job, each = Place(Part::kEachTrack).job;
+  ASSERT_EQ(each.tracks.size(), 3u);
+  for (size_t i = 0; i < 3; ++i) {
+    EXPECT_EQ(each.tracks[i].plugin.name, all.tracks[i].plugin.name);
+    EXPECT_EQ(each.tracks[i].notes, all.tracks[i].notes);
+  }
+  ASSERT_EQ(each.outputs.size(), 2u);
+  EXPECT_EQ(each.outputs[0].file, file.getChildFile("1 Bass.wav"));
+  EXPECT_EQ(each.outputs[0].track, 1);
+  EXPECT_EQ(each.outputs[1].file, file.getChildFile("4 Lead.wav"));
+  EXPECT_EQ(each.outputs[1].track, 3);
 }
 
 TEST_F(PartTest, OfTheLoopOrASelectionOnlyThat) {

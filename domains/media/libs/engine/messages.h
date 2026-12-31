@@ -224,14 +224,15 @@ inline juce::MemoryBlock Write(const Job& job) {
   out.writeInt64(job.to);
   out.writeBool(job.rings);
   out.writeDouble(job.rate);
+  out.writeInt(static_cast<int>(job.tracks.size()));
+  for (const auto& track : job.tracks) {
+    out.writeString(track.plugin.createXml()->toString());
+    Write(track.settings, out);
+    Write(Write(track.notes), out);
+  }
   for (const auto& output : job.outputs) {
     out.writeString(output.file.getFullPathName());
-    out.writeInt(static_cast<int>(output.tracks.size()));
-    for (const auto& track : output.tracks) {
-      out.writeString(track.plugin.createXml()->toString());
-      Write(track.settings, out);
-      Write(Write(track.notes), out);
-    }
+    out.writeInt(output.track);
   }
   return out.getMemoryBlock();
 }
@@ -244,15 +245,16 @@ inline Job ReadJob(const juce::MemoryBlock& written) {
   job.to = in.readInt64();
   job.rings = in.readBool();
   job.rate = in.readDouble();
+  job.tracks.resize(static_cast<size_t>(in.readInt()));
+  for (auto& track : job.tracks) {
+    if (const auto xml = juce::parseXML(in.readString())) track.plugin.loadFromXml(*xml);
+    track.settings = ReadBlock(in);
+    track.notes = ReadNotes(ReadBlock(in));
+  }
   while (!in.isExhausted()) {
     auto& output = job.outputs.emplace_back();
     output.file = juce::File(in.readString());
-    output.tracks.resize(static_cast<size_t>(in.readInt()));
-    for (auto& track : output.tracks) {
-      if (const auto xml = juce::parseXML(in.readString())) track.plugin.loadFromXml(*xml);
-      track.settings = ReadBlock(in);
-      track.notes = ReadNotes(ReadBlock(in));
-    }
+    output.track = in.readInt();
   }
   return job;
 }
