@@ -15,7 +15,7 @@ std::optional<int> Render(int argc, char** argv, const juce::File& program,
                           const juce::File& remembered);
 
 // Whether it was stopped by `signal`, which is 0 if none came. That also goes to the process with
-// the plug-ins, so it can look as if one had crashed.
+// the plug-ins, so it can look as if the export had failed.
 bool WasStopped(int signal, const std::optional<engine::Exporter::End>& end);
 
 }  // namespace studio
