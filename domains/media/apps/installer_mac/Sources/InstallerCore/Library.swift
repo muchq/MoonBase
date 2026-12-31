@@ -32,6 +32,8 @@ public final class Library {
     public var updates: [Plugin] { plugins.filter { $0.installed != nil && $0.action != nil } }
 
     private var catalog = Catalog()
+    /// Updates to this app that need a newer macOS, which would mean opening it again.
+    private var tooNew: [Download] = []
     private var copies: [String: InstalledCopy] = [:]
     private let installer: Installer
     private let defaults: UserDefaults
@@ -128,8 +130,7 @@ public final class Library {
                 }
             } catch InstallerError.needsNewerSystem(let system) {
                 self.problem = InstallerError.needsNewerSystem(system).localizedDescription
-                // Until the next check, offer the newest that might open.
-                self.catalog.own.removeAll { $0 == offered }
+                self.tooNew.append(offered.zip)
                 self.show()
             } catch {
                 self.problem =
@@ -165,7 +166,7 @@ public final class Library {
                         problems.append((reason, [plugin.name]))
                     }
                     // Without a connection each of the rest would fail too, and could take a minute to.
-                    if error is URLError { untried = plugins.count - index - 1 }
+                    if (error as? URLError)?.isLostConnection == true { untried = plugins.count - index - 1 }
                 }
                 self.copies[plugin.name] = self.installer.copy(of: plugin.name)
                 self.show()
@@ -204,10 +205,20 @@ public final class Library {
 
     private func show() {
         plugins = installer.plugins(from: catalog.plugIns, on: channel, as: formats, copies: copies)
-        let newest = catalog.own.newest(on: channel)
+        let newest = catalog.own.filter { !tooNew.contains($0.zip) }.newest(on: channel)
         ownUpdate = newest.flatMap { newest in
             installer.ownVersion().flatMap { $0 < newest.version ? newest : nil }
         }
+    }
+}
+
+extension URLError {
+    /// Rather than something wrong with one download.
+    fileprivate var isLostConnection: Bool {
+        [
+            .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost,
+            .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
+        ].contains(code)
     }
 }
 
