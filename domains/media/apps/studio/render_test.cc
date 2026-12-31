@@ -1,3 +1,5 @@
+#include "domains/media/apps/studio/render.h"
+
 #include <gtest/gtest.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -11,6 +13,7 @@
 #include <cstdlib>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -19,6 +22,7 @@
 #include "domains/media/apps/studio/answers.h"
 #include "domains/media/apps/studio/files.h"
 #include "domains/media/apps/studio/session.h"
+#include "domains/media/libs/engine/exporter.h"
 #include "domains/media/libs/engine/testing/faults.h"
 #include "domains/media/libs/project/project.h"
 
@@ -254,6 +258,14 @@ TEST_F(RenderTest, GoesOnThroughASignalThatNohupHasItIgnore) {
   const int status = Wait(running);
   EXPECT_TRUE(WIFSIGNALED(status));
   EXPECT_EQ(WTERMSIG(status), SIGTERM);
+}
+
+TEST(WasStoppedTest, IsNotACrash) {
+  const engine::Exporter::End well{juce::Result::ok()}, crashed{juce::Result::fail("It crashed")};
+  EXPECT_TRUE(WasStopped(SIGINT, std::nullopt));
+  EXPECT_TRUE(WasStopped(SIGINT, crashed));
+  EXPECT_FALSE(WasStopped(SIGINT, well));
+  EXPECT_FALSE(WasStopped(0, crashed));
 }
 
 TEST_F(RenderTest, HasFinishedOnceTheFileIsThere) {

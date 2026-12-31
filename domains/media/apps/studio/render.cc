@@ -77,7 +77,7 @@ int RenderSong(const juce::File& folder, juce::File to, const juce::File& progra
     exporter.Tick();
     std::this_thread::sleep_for(std::chrono::milliseconds(engine::Exporter::kTickMs));
   }
-  if (!end) return kStopped;
+  if (WasStopped(stopped, end)) return kStopped;
   if (end->how.failed()) return Fail(end->how.getErrorMessage() + ".");
   if (const auto too_loud = TooLoud(end->peak); too_loud.isNotEmpty())
     std::cerr << "It is " << too_loud << ", so most players will distort it.\n";
@@ -85,6 +85,10 @@ int RenderSong(const juce::File& folder, juce::File to, const juce::File& progra
 }
 
 }  // namespace
+
+bool WasStopped(int signal, const std::optional<engine::Exporter::End>& end) {
+  return signal != 0 && (!end || end->how.failed());
+}
 
 std::optional<int> Render(int argc, char** argv, const juce::File& program,
                           const juce::File& remembered) {

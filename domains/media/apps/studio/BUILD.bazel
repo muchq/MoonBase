@@ -395,7 +395,9 @@ cc_test(
     deps = [
         ":answers",
         ":files",
+        ":render",
         ":session",
+        "//domains/media/libs/engine:exporter",
         "//domains/media/libs/engine/testing:faults",
         "//domains/media/libs/project",
         "@googletest//:gtest_main",
