@@ -388,6 +388,14 @@ TEST_F(RollTest, ClosingItEndsADrag) {
   roll.Close();
   roll.mouseUp(Event(at, at));
   EXPECT_EQ(session.undoes(), "a riff");
+  EXPECT_TRUE(roll.chosen().empty());
+}
+
+TEST_F(RollTest, TheGridBeginsAtEachBar) {
+  session.Edit("7/8", [](auto& song) { song.meters = {{0, 7, 8}}; });
+  Choose("1/4");
+  Click(At(1.1 * kBeat, 50));  // The clip begins half a beat into the second bar.
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{{kBeat / 2, kBeat, 50}}));
 }
 
 TEST_F(RollTest, TheLineIsRedAsItRecords) {

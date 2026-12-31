@@ -42,7 +42,7 @@ Tick LastEnd(const Roll::Notes& notes) {
 
 bool CanGrow(const project::Track& track, const project::Place& place) {
   const auto clip = std::ranges::find(track.clips, place.clip, &project::Clip::id);
-  return clip != track.clips.end() && place.offset == 0 && place.length == clip->length &&
+  return clip != track.clips.end() && place.length == clip->length &&
          std::ranges::none_of(track.places, [&](const auto& each) {
            return each.clip == place.clip && each.offset + each.length > clip->length;
          });
