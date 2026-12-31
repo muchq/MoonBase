@@ -1,6 +1,6 @@
 # Moono
 
-## Unreleased
+## 1.2.1
 
 - Dub Chime plays the pulse it was meant to, less hollow than the square wave it had.
 

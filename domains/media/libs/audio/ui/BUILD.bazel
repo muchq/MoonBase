@@ -138,6 +138,18 @@ cc_test(
 )
 
 cc_test(
+    name = "backdrop_test",
+    size = "small",
+    srcs = ["backdrop_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":ui",
+        "//domains/media/libs/audio/testing:repaints",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "reader_test",
     size = "small",
     srcs = ["reader_test.cc"],

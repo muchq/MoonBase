@@ -61,6 +61,7 @@ def synth_app(name, bundle_id, version, released):
             _APP,
             _TESTING + "app",
             _TESTING + "contrast",
+            _TESTING + "repaints",
             "//domains/media/libs/audio/ui",
             "@googletest//:gtest_main",
         ],

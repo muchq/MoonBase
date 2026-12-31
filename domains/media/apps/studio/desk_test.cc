@@ -8,6 +8,7 @@
 #include <thread>
 #include <vector>
 
+#include "domains/media/libs/audio/testing/repaints.h"
 #include "domains/media/libs/engine/testing/faults.h"
 
 namespace studio {
@@ -58,6 +59,7 @@ class DeskTest : public ::testing::Test {
     }
     return false;
   }
+  void ExpectRoom();
   audio::Key& KeyOf(const char* id) {
     auto* const key = dynamic_cast<audio::Key*>(desk.findChildWithID(id));
     EXPECT_NE(key, nullptr) << id;
@@ -89,7 +91,41 @@ TEST_F(DeskTest, ShowsTheInstrumentAndHowItIsDoing) {
   EXPECT_TRUE(Until([&] { return desk.status() == "Playing through Speakers"; })) << desk.status();
 }
 
-TEST_F(DeskTest, HasRoomForEverything) {
+TEST_F(DeskTest, GivesTheRoomOfABiggerWindowToTheSong) {
+  auto& song = desk.arrangement();
+  const auto before = song.getBounds();
+  const auto keys = desk.keys().getHeight();
+  desk.setSize(desk.getWidth() + 640, desk.getHeight() + 400);
+  EXPECT_EQ(song.getBounds(),
+            before.withWidth(before.getWidth() + 640).withHeight(before.getHeight() + 400));
+  EXPECT_EQ(song.roll().getBounds(), song.getLocalBounds());
+  EXPECT_EQ(desk.keys().getHeight(), keys);
+  EXPECT_EQ(desk.keys().getBottom(), desk.getHeight());
+  EXPECT_EQ(desk.keys().getWidth(), desk.getWidth());
+}
+
+TEST_F(DeskTest, IsDrawnAgainOnceItsSizeHasSettled) {
+  juce::Image image(juce::Image::RGB, 100, 100, true);
+  juce::Graphics g(image);
+  juce::Component& shown = desk;
+  audio::testing::Repaints repaints(desk);
+  shown.paint(g);
+  EXPECT_TRUE(repaints.Come());
+  desk.setSize(desk.getWidth() + 100, desk.getHeight());
+  shown.paint(g);
+  EXPECT_TRUE(repaints.Come());
+}
+
+TEST_F(DeskTest, HasRoomForEverythingAtAnySize) {
+  const auto top = KeyOf("editor").getBounds();
+  for (const int more : {0, 640}) {
+    desk.setSize(desk.getWidth() + more, desk.getHeight() + more);
+    EXPECT_EQ(KeyOf("editor").getBounds(), top);
+    ExpectRoom();
+  }
+}
+
+void DeskTest::ExpectRoom() {
   for (const auto* const each : desk.getChildren()) {
     EXPECT_GE(each->getWidth(), 12 * audio::look::kGrid) << each->getComponentID();
     EXPECT_GE(each->getHeight(), 5 * audio::look::kGrid) << each->getComponentID();

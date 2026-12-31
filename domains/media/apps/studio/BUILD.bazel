@@ -167,6 +167,7 @@ cc_test(
     ],
     deps = [
         ":desk",
+        "//domains/media/libs/audio/testing:repaints",
         "//domains/media/libs/engine/testing:faults",
         "@googletest//:gtest_main",
     ],
@@ -233,6 +234,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":arrangement",
+        "//domains/media/libs/audio/testing:repaints",
         "@googletest//:gtest_main",
     ],
 )
@@ -298,6 +300,7 @@ cc_library(
         ":session",
         "//domains/media/libs/engine:exporter",
         "//domains/media/libs/engine:job",
+        "//domains/media/libs/engine:sequencer",
         "//domains/media/libs/project",
         "@rules_juce//juce:processors",
     ],
