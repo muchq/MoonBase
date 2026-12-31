@@ -1,5 +1,5 @@
 <!-- What the disk image shows behind the app and the way to Applications. ./lay-out draws it. Finder writes their
-     names in black or white, by the player's settings, so the colours behind them suit both. -->
+     names in black, in dark mode too. The colours behind them would suit white as well. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">

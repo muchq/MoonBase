@@ -386,6 +386,9 @@ app_attached() {
 }
 # Those already out update themselves from the zip.
 check "and has both" app_attached
+echo app > "$WORK/built/Other-1.0.0.zip"
+check "no other app has to have one" \
+  publish_plugin publish "MuchQ Installer" installer_mac-v1.0.0 abc123 "$WORK/built/Other-1.0.0.zip"
 : > "$CREATED"
 APP_VERSION=$(sed -n '/CFBundleShortVersionString/{n;s:.*<string>\(.*\)</string>:\1:p;}' \
   "$REPO/domains/media/apps/installer_mac/Info.plist")
@@ -558,7 +561,7 @@ stub xcrun <<'STUB'
 echo "xcrun $*" >> "$CALLS"
 case "$1 $2" in
   "vtool -show-build") echo "    minos ${MINOS:-26.0}" ;;
-  "notarytool submit") echo "{\"id\":\"abc\",\"status\":\"${NOTARY_SAYS:-Accepted}\"}" ;;
+  "notarytool submit") echo "{\"id\":\"abc\",\"status\":\"$(case "$3" in *"${REJECT_NOTARY:-nothing}") echo Invalid ;; *) echo "${NOTARY_SAYS:-Accepted}" ;; esac)\"}" ;;
   "notarytool log") echo "the binary is not signed" ;;
   "stapler staple") [ ! -d "$3" ] || touch "$3/Contents/stapled" ;;
   "stapler validate") case "$3" in *"${REJECT_STAPLE:-nothing}") exit 65 ;; esac ;;
@@ -763,9 +766,33 @@ check "and what lays them out" [ "$(cd "$IN_IMAGE" && echo .[!.]*)" = ".DS_Store
 # .DS_Store finds the picture by it.
 VOLUME=$(sed -n 's/^VOLUME = "\(.*\)".*/\1/p' "$REPO/domains/media/apps/installer_mac/disk-image/lay-out")
 check "is named as its layout expects" called "hdiutil create .*-volname ${VOLUME:-none} -srcfolder"
+laid_out() { # as lay-out says, which someone has to run
+  python3 -I - "$REPO/domains/media/apps/installer_mac/disk-image" <<'PYTHON'
+import ast, pathlib, struct, sys
+
+folder = pathlib.Path(sys.argv[1])
+store = (folder / "DS_Store").read_bytes()
+says = {}
+for line in ast.parse((folder / "lay-out").read_text()).body:
+    if isinstance(line, ast.Assign) and line.targets[0].id in ("SIZE", "TITLE_BAR", "VOLUME", "PICTURE", "PLACES"):
+        says[line.targets[0].id] = ast.literal_eval(line.value)
+wanted = [f"/Volumes/{says['VOLUME']}".encode(), f"{says['VOLUME']}:{says['PICTURE']}".encode()]
+wanted.append(f"{{{says['SIZE'][0]}, {says['SIZE'][1] + says['TITLE_BAR']}}}}}".encode())
+for name, place in says["PLACES"].items():
+    wanted.append(name.encode("utf-16-be") + b"Ilocblob" + struct.pack(">III", 16, *place))
+missing = [each for each in wanted if each not in store]
+sys.exit(f"DS_Store lacks {missing}" if missing else 0)
+PYTHON
+}
+check "whose committed layout is up to date" laid_out
 check "is signed" called 'codesign .*--timestamp --sign Developer ID Application .*MuchQ-Installer-1.0.0.dmg'
-check "notarized" called 'notarytool submit .*MuchQ-Installer-1.0.0.dmg'
-check "and stapled" called 'stapler staple .*MuchQ-Installer-1.0.0.dmg'
+in_order() {
+  [ "$(grep 'MuchQ-Installer-1.0.0.dmg' "$CALLS" | grep -oE '^codesign|notarytool submit|stapler staple' | paste -sd, -)" = \
+    "codesign,notarytool submit,stapler staple" ]
+}
+check "then notarized, then stapled" in_order
+REJECT_NOTARY=.dmg check "a refusal of it by the notary fails the release" fails package release "$APP" "$WORK/image-refused"
+check "and leaves neither file" [ ! -e "$WORK/image-refused" ]
 check "an app that is refused leaves none" [ ! -e "$WORK/app-refused/MuchQ-Installer-1.0.0.dmg" ]
 check "nor does a synth's app have one" fails compgen -G "$WORK/*/Moono*.dmg"
 check "verify accepts it" package verify "$IMAGE"
