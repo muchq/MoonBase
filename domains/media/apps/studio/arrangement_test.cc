@@ -6,6 +6,8 @@
 #include <utility>
 #include <vector>
 
+#include "domains/media/libs/audio/testing/repaints.h"
+
 namespace studio {
 namespace {
 
@@ -128,6 +130,25 @@ TEST_F(ArrangementTest, AClipMovesByBeats) {
 TEST_F(ArrangementTest, OrAnywhereWithAlt) {
   Drag(At(0, 1.5 * kBar), At(0, 1.5 * kBar + 2.25 * kBeat), juce::ModifierKeys::altModifier);
   EXPECT_EQ(Places()[0].start, kBar + 9 * kBeat / 4);
+}
+
+// As drawing all of it is slow, in a big window more so.
+TEST_F(ArrangementTest, IsOnlyDrawnAgainForAnotherBeat) {
+  audio::testing::Repaints repaints(*view.findChildWithID("canvas"));
+  const auto edge = At(0, 2 * kBar).translated(-3, 0);
+  for (const auto from : {At(0, 1.5 * kBar), edge, Ruler(4 * kBar)}) {
+    Press(from);
+    const auto drag = [&](int x) {
+      const int before = repaints.count();
+      view.mouseDrag(Event(from.translated(x, 0), from));
+      return repaints.count() - before;
+    };
+    drag(32);  // Two beats, of 16 pixels.
+    for (const int x : {33, 35, 31, 32}) EXPECT_EQ(drag(x), 0) << from.x << " " << x;
+    EXPECT_EQ(drag(48), 1) << from.x;
+    view.mouseUp(Event(from.translated(48, 0), from));
+    session.Undo();
+  }
 }
 
 TEST_F(ArrangementTest, StretchingAClipRepeatsIt) {
