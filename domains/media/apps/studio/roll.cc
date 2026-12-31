@@ -374,7 +374,10 @@ void Roll::mouseDown(const juce::MouseEvent& event) {
     drag_ = Drag::kAround;
   } else {
     chosen_.clear();
-    const auto start = std::max(SnapBack(Meters(), pressed_, grid_) - First(), engine::Tick{0});
+    const auto start =
+        event.mods.isAltDown()
+            ? SnapTo(pressed_, event)
+            : std::max(SnapBack(Meters(), pressed_, grid_) - First(), engine::Tick{0});
     if (start < End()) {
       note_ = {start, std::min(grid_, End() - start), static_cast<std::uint8_t>(pressed_key_)};
       drag_ = Drag::kDraw;

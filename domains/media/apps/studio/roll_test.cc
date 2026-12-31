@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <string>
 #include <utility>
@@ -468,6 +469,36 @@ TEST_F(RollTest, ClosingItEndsADrag) {
   roll.mouseUp(Event(at, at));
   EXPECT_EQ(session.undoes(), "a riff");
   EXPECT_TRUE(roll.chosen().empty());
+}
+
+TEST_F(RollTest, TheLastLineOfABarCanBeNearerThanAStep) {
+  session.Edit("7/8", [](auto& song) {
+    song.meters = {{0, 7, 8}};
+    song.tracks[0].places[0] = {9, 0, 2 * kBar};
+    song.tracks[0].clips[0].length = 2 * kBar;
+  });
+  Choose("1/4");
+  // From the last beat of each bar to the next bar is half a beat.
+  constexpr engine::Tick kLine = 3 * kBeat, kNext = 7 * kBeat / 2, kMiddle = (kLine + kNext) / 2;
+  for (const engine::Tick bar : {engine::Tick{0}, kNext}) {
+    Write({{bar + kMiddle - 1, 100, 60}, {bar + kMiddle, 100, 62}, {bar + kNext - 60, 100, 64}});
+    roll.Quantize();
+    EXPECT_EQ(Written(),
+              (std::vector<Note>{
+                  {bar + kLine, 100, 60}, {bar + kNext, 100, 62}, {bar + kNext, 100, 64}}));
+  }
+}
+
+TEST_F(RollTest, AltDrawsFromWhereTheMouseIs) {
+  const auto at = At(2 * kBeat + kStep / 2, 50);
+  const auto start = std::llround(roll.TickAt(at.x));
+  ASSERT_NE(start % kStep, 0);
+  Click(at, kAlt);
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{{start, kStep, 50}}));
+  session.Undo();
+  const auto to = at.translated(50, 0);
+  Drag(at, to, kAlt);
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{{start, std::llround(roll.TickAt(to.x)) - start, 50}}));
 }
 
 TEST_F(RollTest, TheGridBeginsAtEachBar) {

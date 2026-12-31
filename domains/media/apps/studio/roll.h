@@ -53,6 +53,7 @@ class Roll final : public juce::Component {
 
   // By where the clip starts in the song, whatever the place has of it.
   int XOf(engine::Tick tick) const { return ruler_.XOf(static_cast<double>(First() + tick)); }
+  double TickAt(int x) const { return ruler_.TickAt(x) - static_cast<double>(First()); }
   int YOf(int key) const { return kTop + (127 - key) * kKey - down_; }
 
   using Less = decltype([](const engine::Note& a, const engine::Note& b) {

@@ -41,10 +41,9 @@ void Ruler::ZoomAround(int at, double by, double farthest, double nearest) {
 
 engine::Tick Snap(const engine::MeterMap& meters, double tick, engine::Tick grid) {
   const auto at = static_cast<engine::Tick>(std::floor(tick));
-  const auto step = StepOf(meters, at, grid);
-  if (at < 0) return SnapBack(meters, static_cast<double>(at + step / 2), grid);
-  const auto bar = meters.BarAt(at);
-  return std::min(bar.start + (at - bar.start + step / 2) / step * step, bar.end);
+  const auto last = SnapBack(meters, tick, grid);
+  const auto next = std::min(last + StepOf(meters, at, grid), meters.BarAt(at).end);
+  return at - last < next - at ? last : next;
 }
 
 engine::Tick SnapBack(const engine::MeterMap& meters, double tick, engine::Tick grid) {
