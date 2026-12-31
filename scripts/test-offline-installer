@@ -48,14 +48,16 @@ offline() { PATH="$WORK/bin:$PATH" "$OFFLINE" "$@" 2> "$WORK/said"; }
 echo '[]' > "$RELEASES"
 release() { # NAME VERSION [stable|beta|draft] [WITHOUT]: adds one, newest first
   local name=$1 version=$2 kind=${3:-stable} without=${4:-nothing} file
-  for file in "$name-$version".pkg "$name-$version"-linux-x86_64.tar.gz; do
+  for file in "$name-$version".pkg "$name-$version"-linux-x86_64.tar.gz "$name-$version"-app.zip; do
+    # Quokka is an effect.
+    [[ "$file" != Quokka*-app.zip ]] || continue
     echo "$file" > "$ASSETS/$file"
     (cd "$ASSETS" && shasum -a 256 "$file" > "$file.sha256")
     echo "$file"
     echo "$file.sha256"
   done | grep -v -- "$without" | jq -Rn --arg tag "${name,,}-v$version" --arg kind "$kind" --slurpfile all "$RELEASES" '
     [{tag_name: $tag, draft: ($kind == "draft"), prerelease: ($kind == "beta"), body: "- Something.",
-      html_url: "https://notes/\($tag)", assets: [inputs | {name: .}]}] + $all[0]' > "$WORK/next"
+      html_url: "https://notes/\($tag)", assets: [inputs | {name: ., browser_download_url: "https://files/\(.)"}]}] + $all[0]' > "$WORK/next"
   mv "$WORK/next" "$RELEASES"
 }
 change() { jq "$1" "$RELEASES" > "$WORK/next" && mv "$WORK/next" "$RELEASES"; } # FILTER
@@ -126,10 +128,10 @@ tar -xzf "$WORK/out/MuchQ-Plug-Ins-2027.01.15-linux-x86_64.tar.gz" -C "$WORK/hom
 FOLDER="$WORK/home/Down loads/MuchQ-Plug-Ins-2027.01.15"
 # Not ./muchq-plugins, which a FAT USB stick won't run.
 check "says what to run" grep -qF 'python3 muchq-plugins install --all' "$FOLDER/README.txt"
-listed() { [ "$(HOME=$WORK/home "$FOLDER/muchq-plugins" list | grep -v '^ ' | tr -s ' ')" = "$1" ]; }
-check "its installer lists what it holds" listed $'Moono not installed (1.10.0)\nQuokka not installed (1.1.0)'
+listed() { [ "$(HOME=$WORK/home "$FOLDER/muchq-plugins" list | grep -v '^ ' | tr -s ' \n')" = "$1" ]; }
+check "its installer lists what it holds" listed $'INSTRUMENTS\nMoono not installed (1.10.0)\nEFFECTS\nQuokka not installed (1.1.0)'
 check "has each file and its checksum" bash -c 'cd "$1" && shasum -a 256 -c ./*.sha256 > /dev/null' _ "$FOLDER"
-check "and no Mac ones" bash -c '! ls "$1" | grep -q pkg' _ "$FOLDER"
+check "and no Mac ones" bash -c '! ls "$1" | grep -q "pkg\|zip"' _ "$FOLDER"
 
 echo "making it again"
 # What GitHub then has. It gives back notes edited in a browser with other line ends.

@@ -11,6 +11,8 @@ struct InstalledCopy: Equatable, Sendable {
 /// What the window shows for one plug-in.
 public struct Plugin: Equatable, Sendable {
     public let name: String
+    /// Rather than an effect.
+    let isInstrument: Bool
     let copy: InstalledCopy
     /// The newest version on the channel, which may be older than the one installed.
     public let offered: Release?
@@ -156,9 +158,10 @@ struct Installer: Sendable {
     ) -> [Plugin] {
         Dictionary(grouping: releases, by: \.plugin).map { name, releases in
             Plugin(
-                name: name, copy: copies[name] ?? InstalledCopy(), offered: releases.newest(on: channel),
-                chosen: formats)
-        }.sorted { $0.name < $1.name }
+                // Only a synth has an app. The first few versions had none, so go by the newest of all.
+                name: name, isInstrument: releases.newest(on: .beta)?.app != nil,
+                copy: copies[name] ?? InstalledCopy(), offered: releases.newest(on: channel), chosen: formats)
+        }.sorted { ($0.isInstrument ? 0 : 1, $0.name) < ($1.isInstrument ? 0 : 1, $1.name) }
     }
 
     /// Reads all of its files, to measure them.

@@ -16,6 +16,7 @@ a beta. A plug-in that declares no version is never released,
 and its builds say 0.0.1, so no release can.
 
 Each release has a package for Mac and a `.tar.gz` for Linux. A synth's also has its app for each.
+An effect's never has one: installers, including those already out, list whatever has an app as an instrument.
 It isn't finished without all of them, so one that fails holds back the rest. They share a version,
 and a promotion covers them all.
 

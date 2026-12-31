@@ -1,5 +1,9 @@
 # MuchQ Installer
 
+## 1.4.0
+
+- The list has two sections, **Instruments** and **Effects**.
+
 ## 1.3.0
 
 - **Install All** gets every plug-in you don't have, in the formats you chose. It is the big button when
