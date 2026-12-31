@@ -4,6 +4,8 @@
 #
 #   try-linux-plugin FILE     <name>-<version>[-app]-linux-x86_64.tar.gz
 #
+# Or the offline installer, MuchQ-Plug-Ins-<version>-linux-x86_64.tar.gz, without a connection.
+#
 # Fails if it needs a newer glibc, or other libraries than its README says. A plug-in
 # also fails if the README's command doesn't install it, or if a host can't get sound out
 # of it or open its window, and an app if a key of the computer's doesn't play it or
@@ -92,23 +94,6 @@ INSIDE
   exit
 fi
 
-FILE=$(basename "$1")
-VERSION=${FILE#*-}
-VERSION=${VERSION%%-*}
-cp "$REPO/domains/media/apps/installer_linux/muchq-plugins" "$REPO/scripts/run-pluginval" "$WORK/"
-(cd "$WORK" && sha256sum "$FILE" > "$FILE.sha256")
-# GitHub's list, with only the file being tried.
-jq -n --arg tag "${NAME,,}-v$VERSION" --arg file "$FILE" '[{tag_name: $tag, prerelease: false, html_url: $tag,
-  assets: [$file, $file + ".sha256" | {name: ., size: 0, browser_download_url: "file:///work/\(.)"}]}]' \
-  > "$WORK/releases?per_page=100&page=1"
-awk '/^[*][*]On Linux:/ { linux = 1 } linux && /^```$/ { exit } on; linux && /^```sh$/ { on = 1 }' \
-  "$REPO/domains/media/apps/${NAME,,}/README.md" > "$WORK/install"
-
-curl -fsSL --retry 3 -o "$WORK/pluginval.zip" \
-  https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
-echo "c01c49d8063965c4c2dea8324468336768f5c9139e0b1caebde14c2400b55352  $WORK/pluginval.zip" | sha256sum -c --quiet -
-unzip -q "$WORK/pluginval.zip" -d "$WORK"
-
 cat > "$WORK/play.py" <<'PYTHON'
 import sys
 
@@ -125,6 +110,50 @@ peak = float(abs(sound).max())
 print(f"{plugin.name} {plugin.version} peaks at {peak:.2f}")
 sys.exit(not 0.01 < peak < 2)
 PYTHON
+
+if [[ "$1" = */MuchQ-Plug-Ins-* ]]; then
+  # The plug-ins themselves have each been through the rest of this.
+  cat > "$WORK/prepare" <<'PREPARE'
+. /work/common
+install python3 libfontconfig1 libfreetype6 libasound2 libatomic1 python3-pip
+pip3 install -q pedalboard==0.9.26
+PREPARE
+  cat > "$WORK/inside" <<'INSIDE'
+. /work/common
+! timeout 5 bash -c '< /dev/tcp/1.1.1.1/443' 2> /dev/null || stop "is being tried with a connection"
+tar -xzf /work/MuchQ-Plug-Ins-*.tar.gz -C "$HOME"
+cd "$HOME"/MuchQ-Plug-Ins-*/
+$(grep -o '[.]/muchq-plugins install --all' README.txt) || stop "isn't installed by its README's command"
+[ "$(ls ~/.vst3 | wc -l)" = "$(ls ./*-linux-x86_64.tar.gz | wc -l)" ] || stop "doesn't install everything"
+for bundle in ~/.vst3/*.vst3; do
+  timeout 60 python3 /work/play.py "$bundle" || stop "has $bundle, which makes no sound, or too much"
+done
+INSIDE
+  container=$(docker create --network host -v "$WORK:/work:ro" ubuntu:22.04 bash /work/prepare)
+  image=muchq-offline-$$
+  trap 'docker rm -f "$container" > /dev/null; docker rmi -f "$image" > /dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
+  docker start -a "$container"
+  docker commit "$container" "$image" > /dev/null
+  docker run --rm --network none -e NAME="$NAME" -v "$WORK:/work:ro" "$image" bash /work/inside
+  exit
+fi
+
+FILE=$(basename "$1")
+VERSION=${FILE#*-}
+VERSION=${VERSION%%-*}
+cp "$REPO/domains/media/apps/installer_linux/muchq-plugins" "$REPO/scripts/run-pluginval" "$WORK/"
+(cd "$WORK" && sha256sum "$FILE" > "$FILE.sha256")
+# GitHub's list, with only the file being tried.
+jq -n --arg tag "${NAME,,}-v$VERSION" --arg file "$FILE" '[{tag_name: $tag, prerelease: false, html_url: $tag,
+  assets: [$file, $file + ".sha256" | {name: ., size: 0, browser_download_url: "file:///work/\(.)"}]}]' \
+  > "$WORK/releases"
+awk '/^[*][*]On Linux:/ { linux = 1 } linux && /^```$/ { exit } on; linux && /^```sh$/ { on = 1 }' \
+  "$REPO/domains/media/apps/${NAME,,}/README.md" > "$WORK/install"
+
+curl -fsSL --retry 3 -o "$WORK/pluginval.zip" \
+  https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
+echo "c01c49d8063965c4c2dea8324468336768f5c9139e0b1caebde14c2400b55352  $WORK/pluginval.zip" | sha256sum -c --quiet -
+unzip -q "$WORK/pluginval.zip" -d "$WORK"
 
 cat > "$WORK/inside" <<'INSIDE'
 . /work/common

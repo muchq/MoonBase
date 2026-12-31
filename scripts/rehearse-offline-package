@@ -1,0 +1,44 @@
+#!/bin/bash
+# On a Mac, with Apple's real tools and no certificate: shows that verify refuses an unsigned
+# offline package for that alone, then installs it, and again over a newer and an older
+# version. Leaves the plug-ins installed.
+#
+#   rehearse-offline-package PKG     holds Moono, among others
+set -euo pipefail
+
+PACKAGE=$(cd "$(dirname "$0")" && pwd)/plugin-package
+FOLDER=$HOME/Library/Audio/Plug-Ins
+REPORT=$(mktemp)
+trap 'rm -f "$REPORT"' EXIT
+
+stop() { echo "::error::$1"; exit 1; }
+
+! "$PACKAGE" verify "$1" > "$REPORT" 2>&1 || stop "verify accepted an unsigned package"
+cat "$REPORT"
+[ "$(sed -n 's/^FAIL  //p' "$REPORT" | paste -sd, -)" = "package: Gatekeeper,package: stapled" ] ||
+  stop "verify should refuse only the package, and not what is in it"
+
+"$PACKAGE" try "$1"
+
+is_at() { # BUNDLE VERSION
+  local version
+  version=$(plutil -extract CFBundleShortVersionString raw -o - "$FOLDER/$1/Contents/Info.plist")
+  echo "$1 is at $version"
+  [ "$version" = "$2" ]
+}
+make() { # BUNDLE VERSION: passes it off as another
+  local key
+  for key in CFBundleShortVersionString CFBundleVersion; do
+    plutil -replace "$key" -string "$2" "$FOLDER/$1/Contents/Info.plist"
+  done
+  is_at "$1" "$2"
+}
+released=$(plutil -extract CFBundleShortVersionString raw -o - "$FOLDER/VST3/Moono.vst3/Contents/Info.plist")
+for newer in VST3/Moono.vst3 Components/Moono.component; do
+  older=$([ "$newer" = VST3/Moono.vst3 ] && echo Components/Moono.component || echo VST3/Moono.vst3)
+  make "$newer" 99.0.0
+  make "$older" 0.0.1
+  installer -pkg "$1" -target CurrentUserHomeDirectory
+  is_at "$newer" 99.0.0 || stop "it replaced a newer version"
+  is_at "$older" "$released" || stop "it left an older version"
+done

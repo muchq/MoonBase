@@ -1,0 +1,129 @@
+#!/bin/bash
+# Says what the offline installer should hold, makes its Linux file, and publishes it.
+# scripts/plugin-package makes its Mac package.
+#
+#   offline-installer plan                  prints what it would hold as JSON, and whether that is needed
+#   offline-installer fetch PLAN FILES      downloads those releases' files, and checks them
+#   offline-installer linux PLAN FILES OUT  makes the Linux file
+#   offline-installer publish PLAN SHA OUT  makes the release, from both files
+#
+# PLAN is a file with what `plan` printed. See domains/media/libs/audio/docs/RELEASE.md.
+set -euo pipefail
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+LINUX=-linux-x86_64.tar.gz
+
+plan() {
+  local today
+  today=$(date -u +%Y.%m.%d)
+  gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' > "$WORK/releases"
+  jq -s --arg today "$today" --arg linux "$LINUX" '
+    def held: gsub("\r"; "") | split("\n") | map(select(startswith("- ")));
+    def order: split(".") | map(tonumber);
+    add | map(select(.draft | not))
+    | (map(select(.tag_name | startswith("offline-v"))) | max_by(.tag_name)) as $last
+    | [.[] | select(.prerelease | not)
+        | (.tag_name | capture("^(?<id>[a-z0-9]+)-v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$")) as {$id, $version}
+        | [.assets[].name] as $files
+        | ($files[] | capture("^(?<name>[A-Za-z0-9]+)-(?<version>[0-9.]+)\\.pkg$")) as $package
+        | select($package.version == $version and ($package.name | ascii_downcase) == $id)
+        | "\($package.name)-\($version)" as $file
+        | select(["\($file).pkg", "\($file)\($linux)" | ., "\(.).sha256"] - $files == [])
+        | {name: $package.name, version: $version, tag: .tag_name, page: .html_url}]
+    | group_by(.name) | map(max_by(.version | order))
+    | if . == [] then error("no plug-in has a stable release") else . end
+    | {version: $today, plugins: ., notes: map("- [\(.name) \(.version)](\(.page))")}
+    | .changed = (.notes != ($last.body // "" | held))
+    | .needed = (.changed and $last.tag_name != "offline-v\($today)")
+  ' "$WORK/releases" > "$WORK/plan"
+  if [ "$(jq -r '.changed and (.needed | not)' "$WORK/plan")" = true ]; then
+    echo "::notice::There is already one from today, so the next is made tomorrow." >&2
+  fi
+  jq -c 'del(.changed)' "$WORK/plan"
+}
+
+each_plugin() { jq -r '.plugins[] | "\(.tag) \(.name)-\(.version)"' "$1"; } # PLAN
+
+fetch() { # PLAN FILES
+  local tag file
+  while read -r tag file; do
+    gh release download "$tag" --dir "$2" --pattern "$file.pkg" --pattern "$file.pkg.sha256" \
+      --pattern "$file$LINUX" --pattern "$file$LINUX.sha256" < /dev/null
+    (cd "$2" && shasum -a 256 -c "$file.pkg.sha256" "$file$LINUX.sha256")
+  done < <(each_plugin "$1")
+}
+
+linux() { # PLAN FILES OUT
+  local name folder file
+  name=MuchQ-Plug-Ins-$(jq -r .version "$1")
+  folder=$WORK/$name
+  mkdir "$folder"
+  while read -r _ file; do
+    cp "$2/$file$LINUX" "$2/$file$LINUX.sha256" "$folder/"
+  done < <(each_plugin "$1")
+  cp "$REPO/domains/media/apps/installer_linux/muchq-plugins" "$folder/"
+  # GitHub's list, cut down to these files.
+  jq --arg linux "$LINUX" '[.plugins[] | "\(.name)-\(.version)\($linux)" as $file
+    | {tag_name: .tag, prerelease: false, html_url: .page,
+       assets: [$file, "\($file).sha256" | {name: ., browser_download_url: .}]}]' \
+    "$1" > "$folder/muchq-releases.json"
+  cat > "$folder/README.txt" <<TEXT
+MuchQ plug-ins $(jq -r .version "$1"), to install with no connection.
+
+They need Linux on x86_64, from Ubuntu 22.04 or Debian 12 on, and Python 3.10.
+In a terminal, in this folder:
+
+    ./muchq-plugins                      what is here, and what is installed
+    ./muchq-plugins install --all
+    ./muchq-plugins install moono trucks
+    ./muchq-plugins remove moono         but not its presets
+
+They go in ~/.vst3, for you alone. Rescan plug-ins in your DAW afterwards.
+A newer version that you already have is left alone.
+
+This copy of muchq-plugins installs only what is in this folder. To update online, get it from
+https://github.com/muchq/MoonBase/tree/main/domains/media/apps/installer_linux
+TEXT
+  mkdir -p "$3"
+  tar -czf "$3/$name$LINUX" -C "$WORK" "$name"
+  echo "$3/$name$LINUX"
+}
+
+publish() { # PLAN SHA OUT
+  local version name file attached=()
+  version=$(jq -r .version "$1")
+  name=MuchQ-Plug-Ins-$version
+  for file in "$name.pkg" "$name$LINUX"; do
+    [ -f "$3/$file" ] || { echo "::error::There is no $file to publish" >&2; return 1; }
+    (cd "$3" && shasum -a 256 "$file" > "$file.sha256")
+    attached+=("$3/$file" "$3/$file.sha256")
+  done
+  {
+    jq -r '.notes[]' "$1"
+    cat <<NOTES
+
+---
+
+Every MuchQ plug-in in one download, to install with no connection. A newer version that you already have is left alone, and so are your presets.
+
+For macOS 26 or later on Apple silicon: open \`$name.pkg\` and choose which to install. It installs the VST3 and the Audio Unit of each for you alone, without a password. Restart your DAW to load them.
+
+For Linux on x86_64, from Ubuntu 22.04 or Debian 12 on: unpack \`$name$LINUX\`, and run \`./muchq-plugins install --all\` in its folder. Rescan in your DAW.
+NOTES
+  } | gh release create "offline-v$version" --latest=false --target "$2" \
+    --title "MuchQ plug-ins, offline installer $version" --notes-file - "${attached[@]}"
+}
+
+case "${1:-} $#" in
+  "plan 1") plan ;;
+  "fetch 3") fetch "$2" "$3" ;;
+  "linux 4") linux "$2" "$3" "$4" ;;
+  "publish 4") publish "$2" "$3" "$4" ;;
+  *)
+    sed -n '5,8s/^# *//p' "$0" >&2
+    exit 2
+    ;;
+esac
