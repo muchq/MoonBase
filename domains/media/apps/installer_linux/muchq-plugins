@@ -10,10 +10,12 @@ import os
 import pathlib
 import platform
 import re
+import shutil
 import signal
 import sys
 import tarfile
 import tempfile
+import textwrap
 import urllib.error
 import urllib.request
 
@@ -257,7 +259,8 @@ def show(beta):
         width = max(map(len, names)) + 4
         print(f"{name:{width}}{state}")
         if name.lower() in ABOUT:
-            print(" " * width + ABOUT[name.lower()])
+            columns = shutil.get_terminal_size().columns
+            print(textwrap.fill(ABOUT[name.lower()], columns, initial_indent="    ", subsequent_indent="    "))
 
 
 def each(names, action):

@@ -474,11 +474,15 @@ class PluginsTest(unittest.TestCase):
         for name in about:
             self.github.release(name.capitalize(), "1.0.0")
         self.github.release("Newer", "1.0.0")  # Than the script, so there is nothing to say of it.
-        listed = self.succeeds("list").splitlines()
-        for name, description in about.items():
-            line = next(i for i, text in enumerate(listed) if text.startswith(name.capitalize() + " "))
-            self.assertEqual(listed[line + 1].strip(), description)
-        self.assertEqual(len(listed), 2 * len(about) + 1)
+        listed = {}
+        for line in self.succeeds("list").splitlines():
+            self.assertLessEqual(len(line), 80)
+            if line.startswith(" "):
+                listed[name] = f"{listed[name]} {line.strip()}".strip()
+            else:
+                name = line.split()[0].lower()
+                listed[name] = ""
+        self.assertEqual(listed, {**about, "newer": ""}, "ABOUT in muchq-plugins should say what docs/poster.json does")
 
     def test_refuses_other_systems(self):
         self.github.release("Moono", "1.0.0")

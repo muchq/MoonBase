@@ -32,7 +32,8 @@ where to copy it from.
 
 It also needs `docs/poster.jpg` and `docs/poster.json`, which are its About without the words, for
 MuchQ Installer to show. `<Name>_poster_test` draws them, and says where to copy them from. Write
-`about` in the `.json` yourself, to say what the plug-in is and does.
+`about` in the `.json` yourself, to say what the plug-in is and does, and put the same in `ABOUT` in
+`muchq-plugins`.
 Later versions need new ones only if the poster changes. Players see them from the next release of
 MuchQ Installer, so raise its version too if that matters now.
 
