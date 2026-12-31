@@ -2,7 +2,8 @@
 // window's own value is its size.
 // Given a label, presses the button or checkbox that has it instead, or selects the row that says it, or fails
 // if there is neither enabled.
-// Given --scroll and a number from 0 to 1, scrolls the list that far, and prints where the window is: x,y.
+// Given --scroll and a number from 0 to 1, scrolls the list that far, and prints where the window is: x,y. Fails
+// if 1 doesn't show all of the last row.
 // In Swift because AppleScript can't read SwiftUI's button labels.
 import AppKit
 import ApplicationServices
@@ -58,15 +59,31 @@ func first(_ role: String, in element: AXUIElement) -> AXUIElement? {
     return (attribute("AXChildren", of: element) as? [AXUIElement] ?? []).lazy.compactMap { first(role, in: $0) }.first
 }
 
+func frame(of element: AXUIElement) -> CGRect {
+    var frame = CGRect.zero
+    if let position = attribute("AXPosition", of: element), let size = attribute("AXSize", of: element) {
+        AXValueGetValue(position as! AXValue, .cgPoint, &frame.origin)
+        AXValueGetValue(size as! AXValue, .cgSize, &frame.size)
+    }
+    return frame
+}
+
 func scroll(to value: Double, in window: AXUIElement) -> Bool {
-    guard let list = first("AXScrollArea", in: window), let position = attribute("AXPosition", of: window),
-        let bar = attribute("AXVerticalScrollBar", of: list),
-        AXUIElementSetAttributeValue(bar as! AXUIElement, kAXValueAttribute as CFString, value as CFNumber) == .success
+    guard let list = first("AXScrollArea", in: window), let bar = attribute("AXVerticalScrollBar", of: list),
+        let outline = first("AXOutline", in: list)
     else { return false }
-    var origin = CGPoint.zero
-    AXValueGetValue(position as! AXValue, .cgPoint, &origin)
+    // The list guesses how tall its rows are until it has shown them, so the end can move.
+    for _ in 1...10 {
+        AXUIElementSetAttributeValue(bar as! AXUIElement, kAXValueAttribute as CFString, value as CFNumber)
+        usleep(200_000)
+    }
+    let origin = frame(of: window).origin
     print("\(Int(origin.x)),\(Int(origin.y))")
-    return true
+    guard value == 1 else { return true }
+    guard let last = (attribute("AXRows", of: outline) as? [AXUIElement])?.last else { return false }
+    let (row, area) = (frame(of: last), frame(of: list))
+    FileHandle.standardError.write(Data("The last row is at \(row), in \(area)\n".utf8))
+    return row.height > 0 && row.maxY <= area.maxY
 }
 
 let windows = NSRunningApplication.runningApplications(withBundleIdentifier: "com.muchq.installer").flatMap {

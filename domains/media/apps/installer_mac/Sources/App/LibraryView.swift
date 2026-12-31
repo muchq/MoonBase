@@ -112,6 +112,7 @@ private struct Sidebar: View {
                 .padding(.vertical, 4)
             }
             .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
             VStack(spacing: 12) {
                 if !library.updates.isEmpty {
                     Button {
@@ -128,8 +129,11 @@ private struct Sidebar: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Install as").font(.callout).foregroundStyle(.secondary)
-                            Text(library.formats.titles).lineLimit(1).minimumScaleFactor(0.8)
+                            Text("Install as").font(.callout).foregroundStyle(Color.secondary)
+                            Text(library.formats.titles)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .foregroundStyle(Color.primary)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.up.chevron.down").imageScale(.small)
