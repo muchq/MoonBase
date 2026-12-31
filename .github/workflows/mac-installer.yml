@@ -77,6 +77,23 @@ jobs:
       - run: |
           mkdir screenshots
           sips -s format png "out/MuchQ Installer.app/Contents/Resources/AppIcon.icns" --out screenshots/Icon.png
+      # What a player sees first, in light and dark.
+      - name: Open the disk image
+        run: |
+          scripts/plugin-package build out out/image
+          for style in Light Dark; do
+            if [ "$style" = Dark ]; then
+              defaults write -g AppleInterfaceStyle Dark
+              killall Finder
+              sleep 5
+            fi
+            open out/image/*.dmg
+            sleep 8
+            screencapture -x "screenshots/Disk image $style.png"
+            hdiutil detach "/Volumes/MuchQ Installer"
+          done
+          defaults delete -g AppleInterfaceStyle
+          killall Finder
       # What a player sees on each channel, from the real list.
       - name: Open the app
         env:

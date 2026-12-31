@@ -140,7 +140,7 @@ declare_app 1.0
 check "its version has to be three numbers too" refuses_to_list
 declare_app 1.0.0
 git -C "$WORK/tree" push -q origin HEAD:refs/tags/installer_mac-v1.0.0 2>/dev/null
-RELEASES=$(release_json installer_mac-v1.0.0 false MuchQ-Installer-1.0.0.zip MuchQ-Installer-1.0.0.zip.sha256) \
+RELEASES=$(release_json installer_mac-v1.0.0 false MuchQ-Installer-1.0.0.{zip,dmg}{,.sha256}) \
   check "it has no Linux file to wait for" lists "[$MOONO,$QUOKKA]"
 declare_app ""
 check "and has to be there" refuses_to_list
@@ -268,15 +268,15 @@ handed_over() { [ "$(tar -tzf "$WORK/ci/bundles.tar.gz" | grep -oE '[A-Z][a-z]+-
 check "and hands over all but one that fails, to stop only its own release" handed_over "Moono- Moono-"
 refused() { [ -n "$(step "Fail if one was refused")" ] && ! run_step "Fail if one was refused"; }
 check "then fails, for a pull request to notice" refused
-each_file() { # VERB STEP: that step does it to the package and the app
-  mkdir -p "$WORK/ci/out" && touch "$WORK/ci/out/"{Moono-1.2.0.pkg,Moono-1.2.0-app.zip,Moono-1.2.0-linux-x86_64.tar.gz}
+each_file() { # VERB STEP: that step does it to the package, the app and the disk image
+  mkdir -p "$WORK/ci/out" && touch "$WORK/ci/out/"{Moono-1.2.0.pkg,Moono-1.2.0-app.zip,Moono-1.2.0-linux-x86_64.tar.gz,Image-1.2.0.dmg}
   printf '#!/bin/bash\necho "$@" >> did\n[ "$2" != "${REFUSED:-}" ]\n' > "$WORK/ci/scripts/plugin-package"
   chmod +x "$WORK/ci/scripts/plugin-package"
   local run
   run=$(step "$2" "$RELEASE_JOB")
   [ -n "$run" ] || return
   (cd "$WORK/ci" && rm -f did && bash -eo pipefail -c "$run" &&
-    [ "$(cat did)" = "$1 out/Moono-1.2.0.pkg"$'\n'"$1 out/Moono-1.2.0-app.zip" ] &&
+    [ "$(cat did)" = "$1 out/Moono-1.2.0.pkg"$'\n'"$1 out/Moono-1.2.0-app.zip"$'\n'"$1 out/Image-1.2.0.dmg" ] &&
     ! REFUSED=out/Moono-1.2.0.pkg bash -eo pipefail -c "$run")
 }
 check "verifies the package and the app" each_file verify "Verify"
@@ -369,13 +369,28 @@ printf '%s\n' '## 1.0.0' '' '- The first version.' > "$WORK/tree/domains/media/a
 app_notes() { publish_plugin notes "MuchQ Installer" installer_mac-v1.0.0; }
 check "MuchQ Installer has notes too" app_notes
 check "saying what changed" grep -qx -- '- The first version.' "$WORK/said"
-check "and how to install an app" grep -q 'Applications folder' "$WORK/said"
+check "and how to install an app" grep -q 'to Applications' "$WORK/said"
 # GitHub lists a zip of the source beside it.
-check "from which file" grep -qF 'MuchQ-Installer-1.0.0.zip' "$WORK/said"
+check "the disk image" grep -qF 'MuchQ-Installer-1.0.0.dmg' "$WORK/said"
+echo app > "$WORK/built/MuchQ-Installer-1.0.0.zip"
+publish_app() { publish_plugin publish "MuchQ Installer" installer_mac-v1.0.0 abc123 "$WORK/built/MuchQ-Installer-1.0.0.zip"; }
+EXPECT="no MuchQ-Installer-1.0.0.dmg"
+check "it isn't published without one" stops publish_app
+echo image > "$WORK/built/MuchQ-Installer-1.0.0.dmg"
+app_attached() {
+  local file
+  publish_app || return
+  for file in MuchQ-Installer-1.0.0.{zip,dmg}{,.sha256}; do
+    tail -1 "$CREATED" | tr ' ' '\n' | grep -xF "$WORK/built/$file" > /dev/null || return
+  done
+}
+# Those already out update themselves from the zip.
+check "and has both" app_attached
+: > "$CREATED"
 APP_VERSION=$(sed -n '/CFBundleShortVersionString/{n;s:.*<string>\(.*\)</string>:\1:p;}' \
   "$REPO/domains/media/apps/installer_mac/Info.plist")
 check "as its README says too" \
-  grep -qF "MuchQ-Installer-$APP_VERSION.zip" "$REPO/domains/media/apps/installer_mac/README.md"
+  grep -qF "MuchQ-Installer-$APP_VERSION.dmg" "$REPO/domains/media/apps/installer_mac/README.md"
 check "not a plug-in" bash -c '! grep -qE "Audio Unit|Linux" "$1"' _ "$WORK/said"
 unnoted() { # released plug-ins with no release notes
   while read -r tag name; do
@@ -432,7 +447,25 @@ stub codesign <<'STUB'
 bundle=${*: -1}
 case " $* " in
   *" --verify "*) [ -z "${REJECT_CODESIGN:-}" ] && [ -f "$bundle/Contents/signed" ] ;;
-  *) echo "$*" > "$bundle/Contents/signed" ;;
+  *) if [ -d "$bundle" ]; then echo "$*" > "$bundle/Contents/signed"; else echo "codesign $*" >> "$CALLS"; fi ;;
+esac
+STUB
+# A disk image is a file that says which folder has what is in it.
+stub hdiutil <<'STUB'
+echo "hdiutil $*" >> "$CALLS"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    create | attach | detach) verb=$1 ;;
+    -srcfolder) source=$2 ;;
+    -mountpoint) mount=$2 ;;
+  esac
+  last=$1
+  shift
+done
+case "$verb" in
+  create) folder=$(mktemp -d "$IMAGES/XXXXXX") && cp -R "$source/." "$folder/" && echo "$folder" > "$last" ;;
+  attach) cp -R "$(cat "$last")/." "$mount/" ;;
+  detach) chmod -R u+w "$last" && find "$last" -mindepth 1 -delete ;;
 esac
 STUB
 stub ditto <<'STUB'
@@ -508,6 +541,7 @@ exit "${AUVAL_EXIT:-0}"
 STUB
 stub spctl <<'STUB'
 echo "${SPCTL_SAYS:-source=Notarized Developer ID}"
+[ "${*: -1}" != "${REJECT_GATEKEEPER:-}" ] || exit 3
 exit "${SPCTL_EXIT:-0}"
 STUB
 stub xcrun <<'STUB'
@@ -544,7 +578,8 @@ PLIST
 chmod -R a-w "$BUNDLES"
 trap 'chmod -R u+w "$WORK"; rm -rf "$WORK"' EXIT
 
-export CALLS=$WORK/calls RUNNING=$WORK/running
+export CALLS=$WORK/calls RUNNING=$WORK/running IMAGES=$WORK/images
+mkdir "$IMAGES"
 package() { PATH="$STUBS:$PATH" "$PACKAGE" "$@" > "$WORK/output" 2>&1; }
 said() { grep -q -- "$1" "$WORK/output"; }
 called() { grep -q -- "$1" "$CALLS"; }
@@ -705,6 +740,44 @@ check "the app it unzipped" called 'open .*MuchQ Installer.app'
 check "and closes only that one" [ "$(cat "$RUNNING")" = "$MINE" ]
 echo "$MINE" > "$RUNNING"
 APP_DIED=1 check "fails when it doesn't stay open" fails package try "$ZIP"
+
+echo "plugin-package, the disk image"
+: > "$CALLS"
+check "releases one" package release "$APP" "$WORK/image-out"
+IMAGE=$WORK/image-out/MuchQ-Installer-1.0.0.dmg
+IN_IMAGE=$(cat "$IMAGE")
+mkdir "$WORK/same" && tar -xf "$WORK/image-out/MuchQ-Installer-1.0.0.zip" -C "$WORK/same"
+check "holds the app that is in the zip" diff -r "$WORK/same/MuchQ Installer.app" "$IN_IMAGE/MuchQ Installer.app"
+check "a way to Applications" [ "$(readlink "$IN_IMAGE/Applications")" = /Applications ]
+check "and what lays them out" [ "$(cd "$IN_IMAGE" && echo .[!.]*)" = ".DS_Store .background.tiff" ]
+# .DS_Store finds the picture by it.
+check "is named as its layout expects" called 'hdiutil create .*-volname MuchQ Installer '
+check "is signed" called 'codesign .*--timestamp --sign Developer ID Application .*MuchQ-Installer-1.0.0.dmg'
+check "notarized" called 'notarytool submit .*MuchQ-Installer-1.0.0.dmg'
+check "and stapled" called 'stapler staple .*MuchQ-Installer-1.0.0.dmg'
+check "one refused leaves none" [ ! -e "$WORK/app-refused/MuchQ-Installer-1.0.0.dmg" ]
+check "nor does a synth's app have one" fails compgen -G "$WORK/*/Moono*.dmg"
+check "verify accepts it" package verify "$IMAGE"
+check "and leaves nothing attached" [ "$(grep -c 'hdiutil attach' "$CALLS")" = "$(grep -c 'hdiutil detach' "$CALLS")" ]
+REJECT_GATEKEEPER=$IMAGE check "refuses one Gatekeeper refuses" refuses "image: Gatekeeper" "$IMAGE"
+REJECT_STAPLE=.dmg check "or with no ticket" refuses "image: stapled" "$IMAGE"
+REJECT_CODESIGN=1 check "or whose app has a bad signature" refuses "app: signature" "$IMAGE"
+REJECT_STAPLE=.app check "or no ticket" refuses "app: stapled" "$IMAGE"
+altered() { # EXPECTED COMMAND...: verify refuses it once the command has run in it
+  local expected=$1 dir=$WORK/altered
+  shift
+  rm -rf "$dir" && cp -R "$IN_IMAGE" "$dir" && chmod -R u+w "$dir" && (cd "$dir" && "$@") || return
+  echo "$dir" > "$WORK/altered.dmg"
+  refuses "$expected" "$WORK/altered.dmg"
+}
+check "or that leads elsewhere" altered "image: leads to Applications" ln -sfn /tmp Applications
+check "or with no layout" altered "image: laid out" rm .DS_Store
+check "or no picture" altered "image: laid out" rm .background.tiff
+: > "$CALLS"
+echo "$MINE" > "$RUNNING"
+check "try copies the app out and opens it" package try "$IMAGE"
+check "from outside the image" bash -c 'grep "^open " "$1" | grep -q "MuchQ Installer.app" && ! grep "^open " "$1" | grep -q /image' _ "$CALLS"
+check "and closes only that one" [ "$(cat "$RUNNING")" = "$MINE" ]
 
 # The offline installer, from the released packages.
 echo "plugin-package, offline"
