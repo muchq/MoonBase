@@ -64,8 +64,8 @@ jobs:
             *) exit 1 ;;
           esac
 
-  # The real app with the real releases. Not required, as GitHub or a bad release
-  # can break it without a change here.
+  # The real app with the newest releases. Not required, as a bad release can
+  # break it without a change here.
   mac-installer-live:
     needs: changes
     if: needs.changes.outputs.needed == 'true' && github.event_name == 'pull_request'

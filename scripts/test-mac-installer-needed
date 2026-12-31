@@ -10,6 +10,7 @@ WORKFLOW=$SCRIPTS/../.github/workflows/mac-installer.yml
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 cd "$WORK"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 git init -q -b main
@@ -67,6 +68,13 @@ if [ "$("$NEEDED" ahead)" = false ]; then echo "  ok    false: another branch's 
   FAILURES=1
 fi
 
+git checkout -q ahead
+mkdir -p "$APPS"
+if [ "$(cd "$APPS" && "$NEEDED" main)" = true ]; then echo "  ok    true: from another folder"; else
+  echo "  FAIL  from another folder"
+  FAILURES=1
+fi
+
 if "$NEEDED" missing > /dev/null 2>&1; then
   echo "  FAIL  answers without a base"
   FAILURES=1
@@ -88,9 +96,19 @@ says "runs in the merge queue" on: "  merge_group:"
 says "tests only when needed" "  mac-installer:" "    if: needs.changes.outputs.needed == 'true'"
 says "reports whatever the others did" "  test-mac-installer:" "    if: always()"
 says "waits for the tests, not the live run" "  test-mac-installer:" "    needs: [changes, mac-installer]"
+says "reads the filter's result" "  test-mac-installer:" '          CHANGES: ${{ needs.changes.result }}'
+says "reads the filter's answer" "  test-mac-installer:" '          NEEDED: ${{ needs.changes.outputs.needed }}'
+says "reads the tests' result" "  test-mac-installer:" '          TESTS: ${{ needs.mac-installer.result }}'
+says "passes the filter's answer on" "  changes:" '      needed: ${{ steps.filter.outputs.needed }}'
 # A path filter would leave every other pull request waiting for it.
 if grep -q paths <<< "$(section on:)"; then
   echo "  FAIL  filters by path"
+  FAILURES=1
+fi
+
+# With it, failing tests count as a success.
+if grep -q continue-on-error "$WORKFLOW"; then
+  echo "  FAIL  continues after a failure"
   FAILURES=1
 fi
 
