@@ -1,5 +1,9 @@
 # Moono
 
+## Unreleased
+
+- Dub Chime plays the pulse it was meant to, less hollow than the square wave it had.
+
 ## 1.2.0
 
 - An FX row at the bottom of the window, with a delay and a reverb. Click its bar to open it. Both

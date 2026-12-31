@@ -68,6 +68,7 @@ class Presets {
   // That folder, or the nearest above it that exists: where a save that fails was stopped.
   juce::File NearestFolder() const;
 
+  const std::vector<FactorySound>& factory() const { return factory_; }
   // The built-in ones, then the player's by name, as the folder is now.
   std::vector<Preset> All() const;
 
