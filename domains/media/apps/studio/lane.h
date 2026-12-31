@@ -110,9 +110,10 @@ class Lane final : public juce::Component {
     bool adds, moves;   // Moves once the hand has done more than shake.
   };
 
-  // Takes `was` out of the curve that the song has by then, and puts `now` there.
+  // Takes `was` out of the curve that the song has by then, and puts `now` there. A new one goes in
+  // at `from`, where it was pressed, and moves from there, so that it stays before the next.
   void Change(const juce::String& what, const std::optional<engine::Point>& was,
-              const std::optional<engine::Point>& now);
+              const std::optional<engine::Point>& now, engine::Tick from = 0);
   engine::Tick TickOf(double tick, const juce::MouseEvent& event) const;
   int YOf(double value) const;
   void paint(juce::Graphics& g) override;

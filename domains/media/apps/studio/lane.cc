@@ -204,10 +204,10 @@ void Lane::Delete() {
 }
 
 void Lane::Change(const juce::String& what, const std::optional<Point>& was,
-                  const std::optional<Point>& now) {
+                  const std::optional<Point>& now, Tick from) {
   // What the song has by then may have changed, and even be another instrument's.
   const auto* const found = project::PluginOf(session_.song(), target_.plugin);
-  session_.Edit(what, [id = track_, target = target_, was, now,
+  session_.Edit(what, [id = track_, target = target_, was, now, from,
                        plugin = found ? *found : project::Plugin()](auto& song) {
     if (target.kind == Kind::kParameter) {
       const auto* const there = project::PluginOf(song, target.plugin);
@@ -215,7 +215,7 @@ void Lane::Change(const juce::String& what, const std::optional<Point>& was,
     }
     auto curve = CurveOf(song, id, target);
     const auto at = was ? std::ranges::find(curve, *was)
-                        : std::ranges::upper_bound(curve, now->at, {}, &Point::at);
+                        : std::ranges::upper_bound(curve, from, {}, &Point::at);
     if (was && at == curve.end()) return;
     if (!was)
       curve.insert(at, *now);
@@ -302,7 +302,7 @@ void Lane::mouseUp(const juce::MouseEvent&) {
   if (drag && drag->curve != curve_) {
     const auto was = drag->adds ? std::nullopt : std::optional(curve_[*chosen_]);
     curve_ = std::move(drag->curve);  // So that the point stays chosen.
-    Change(was ? "moving a point" : "adding a point", was, curve_[*chosen_]);
+    Change(was ? "moving a point" : "adding a point", was, curve_[*chosen_], drag->from);
   }
   repaint();
 }

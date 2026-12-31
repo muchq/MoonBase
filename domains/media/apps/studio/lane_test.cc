@@ -219,6 +219,17 @@ TEST_F(LaneTest, StraightUpItKeepsItsTime) {
   EXPECT_GT(Track().curves.volume[0].value, -20.0f);
 }
 
+TEST_F(LaneTest, ANewPointDraggedToTheNextOnesBeatStaysBeforeIt) {
+  Draw({}, {{0, 0.0f}, {4 * kBeat, 0.0f}});
+  Drag(At(3, -20.0f), At(6, -20.0f));
+  const auto& curve = Track().curves.volume;
+  ASSERT_EQ(curve.size(), 3u);
+  EXPECT_EQ(curve[1].at, 4 * kBeat);
+  EXPECT_NEAR(curve[1].value, -20.0f, 1.0f);
+  EXPECT_EQ(curve[2], (Point{4 * kBeat, 0.0f}));
+  EXPECT_EQ(lane.chosen(), 1u);
+}
+
 TEST_F(LaneTest, ASecondPointOnABeatMakesAStep) {
   Draw({}, {{2 * kBeat, 0.0f}});
   Drag(At(2.3, -40.0f), At(2.3, -40.0f));
