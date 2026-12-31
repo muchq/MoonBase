@@ -29,9 +29,6 @@ defaults:
   run:
     shell: bash
 
-env:
-  GH_TOKEN: ${{ github.token }}
-
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -42,6 +39,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: See what is stable, and what the last one held
         id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           plan=$(scripts/offline-installer plan)
           jq . <<<"$plan"
@@ -56,6 +55,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Make the Linux file
         env:
+          GH_TOKEN: ${{ github.token }}
           PLAN: ${{ needs.plan.outputs.plan }}
         run: |
           mkdir files
@@ -78,6 +78,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Make the package
         env:
+          GH_TOKEN: ${{ github.token }}
           PLAN: ${{ needs.plan.outputs.plan }}
         run: |
           mkdir files
@@ -107,6 +108,7 @@ jobs:
           path: out
       - name: Fetch the released packages
         env:
+          GH_TOKEN: ${{ github.token }}
           PLAN: ${{ needs.plan.outputs.plan }}
         run: |
           mkdir files
@@ -139,5 +141,6 @@ jobs:
 
       - name: Publish
         env:
+          GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
         run: scripts/offline-installer publish plan.json "$SHA" out

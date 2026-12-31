@@ -66,8 +66,9 @@ for Linux, and is tagged like `offline-v2027.01.15`.
 
 - **It is made by itself.** `release-offline.yml` looks once a day, and makes another if the newest stable
   version of any plug-in isn't what the last one held. To have it sooner, run it by hand:
-  `gh workflow run release-offline.yml`. It makes one a day at most.
-- **It is never a beta.** It holds only stable releases, just as they were published, after checking that they are ours.
+  `gh workflow run release-offline.yml`. It makes one a day at most. If one fails, do the same rather than re-run it.
+- **It is never a beta.** It holds only stable releases, just as they were published. Mac ones have to be
+  signed by us and notarized, and Linux ones only match their checksums.
 - **It leaves a newer version alone,** and presets too. Moving a machine back to an older version means removing the
   newer one first.
 - **Its notes list what it holds,** which is how the next run knows. Editing that list makes another.
@@ -226,10 +227,6 @@ revoked](https://developer.apple.com/support/certificates/).
 
 ## What is checked
 
-- The offline installer's package gets the same checks, for every plug-in in it. Its Linux file is installed on
-  Ubuntu 22.04 with no connection, and a host has to get sound out of each. A pull request that touches either
-  rehearses both, with the plug-ins that are out, and shows that a newer version stays and an older one is replaced.
-
 - A release fails unless `scripts/plugin-package verify` passes: Gatekeeper accepts the package as
   notarized, the package and both bundles are stapled, both signatures are valid, and the only place it can
   install to is the player's own plug-in folder. The package is
@@ -244,6 +241,9 @@ revoked](https://developer.apple.com/support/certificates/).
   Mac without certificates. It shows that `verify` refuses unsigned and ad-hoc signed builds, then
   installs each one, runs `auval` and opens the apps. A change to MuchQ Installer's version or
   `build-app` does the same.
+- The offline installer's package gets the same checks, for every plug-in in it. Its Linux file is installed on
+  Ubuntu 22.04 with no connection, and a host has to get sound out of each. A pull request that touches either
+  rehearses both, with the plug-ins that are out, and shows that a newer version stays and an older one is replaced.
 - Nothing checks a real sound card or MIDI keyboard. `<Name>_app_test` has stand-ins for both.
 - `scripts/test-plugin-release` covers the scripts on Linux, with stand-ins for Apple's tools.
 

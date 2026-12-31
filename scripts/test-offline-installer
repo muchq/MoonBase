@@ -89,12 +89,26 @@ mkdir "$WORK/files" "$WORK/out"
 check "fetches the files" offline fetch "$WORK/plan" "$WORK/files"
 check "those in the plan and no others" [ "$(cd "$WORK/files" && echo *.pkg *.gz)" = \
   "Moono-1.10.0.pkg Quokka-1.1.0.pkg Moono-1.10.0-linux-x86_64.tar.gz Quokka-1.1.0-linux-x86_64.tar.gz" ]
-echo damaged > "$ASSETS/Moono-1.10.0.pkg"
-mkdir "$WORK/damaged"
-check "refuses one that doesn't match its checksum" fails offline fetch "$WORK/plan" "$WORK/damaged"
+for file in Moono-1.10.0.pkg Moono-1.10.0-linux-x86_64.tar.gz; do
+  mv "$ASSETS/$file" "$WORK/whole"
+  echo damaged > "$ASSETS/$file"
+  mkdir "$WORK/damaged-$file"
+  check "refuses $file if it doesn't match its checksum" fails offline fetch "$WORK/plan" "$WORK/damaged-$file"
+  mv "$WORK/whole" "$ASSETS/$file"
+done
 : > "$CREATED"
 check "isn't published without the Mac package" fails offline publish "$WORK/plan" abc123 "$WORK/out"
 check "at all" [ ! -s "$CREATED" ]
+# "Re-run failed jobs" reuses the old plan.
+cp "$RELEASES" "$WORK/planned"
+touch "$WORK/out/MuchQ-Plug-Ins-2027.01.15"{.pkg,-linux-x86_64.tar.gz}
+release Moono 1.11.1
+check "nor once something else is stable" fails offline publish "$WORK/plan" abc123 "$WORK/out"
+check "and says so" grep -q "::error::.*run the workflow again" "$WORK/said"
+cp "$WORK/planned" "$RELEASES"
+GH_DOWN=1 check "nor without asking" fails offline publish "$WORK/plan" abc123 "$WORK/out"
+check "still not at all" [ ! -s "$CREATED" ]
+rm "$WORK/out/"*
 check "makes the Linux file" offline linux "$WORK/plan" "$WORK/files" "$WORK/out"
 echo package > "$WORK/out/MuchQ-Plug-Ins-2027.01.15.pkg"
 check "publishes both" offline publish "$WORK/plan" abc123 "$WORK/out"
@@ -104,13 +118,14 @@ done
 check "from the commit that made it" grep -q -- '^release create offline-v2027.01.15 .*--target abc123 ' "$CREATED"
 check "without becoming the repository's latest" grep -q -- '--latest=false' "$CREATED"
 check "saying which versions it holds" grep -qxF -- '- [Moono 1.10.0](https://notes/moono-v1.10.0)' "$CREATED.notes"
-check "and how to install it on each" bash -c 'grep -q "\.pkg" "$1" && grep -q "install --all" "$1"' _ "$CREATED.notes"
+check "and how to install it on each" bash -c 'grep -q "\.pkg" "$1" && grep -q "python3 muchq-plugins install --all" "$1"' _ "$CREATED.notes"
 
 echo "the Linux file"
 mkdir -p "$WORK/home/Down loads"
 tar -xzf "$WORK/out/MuchQ-Plug-Ins-2027.01.15-linux-x86_64.tar.gz" -C "$WORK/home/Down loads"
 FOLDER="$WORK/home/Down loads/MuchQ-Plug-Ins-2027.01.15"
-check "says what to run" grep -qF './muchq-plugins install --all' "$FOLDER/README.txt"
+# Not ./muchq-plugins, which a FAT USB stick won't run.
+check "says what to run" grep -qF 'python3 muchq-plugins install --all' "$FOLDER/README.txt"
 listed() { [ "$(HOME=$WORK/home "$FOLDER/muchq-plugins" list | grep -v '^ ' | tr -s ' ')" = "$1" ]; }
 check "its installer lists what it holds" listed $'Moono not installed (1.10.0)\nQuokka not installed (1.1.0)'
 check "has each file and its checksum" bash -c 'cd "$1" && shasum -a 256 -c ./*.sha256 > /dev/null' _ "$FOLDER"
@@ -119,10 +134,12 @@ check "and no Mac ones" bash -c '! ls "$1" | grep -q pkg' _ "$FOLDER"
 echo "making it again"
 # What GitHub then has. It gives back notes edited in a browser with other line ends.
 jq -Rs --slurpfile all "$RELEASES" '[{tag_name: "offline-v2027.01.15", draft: false, prerelease: false,
-  body: gsub("\n"; "\r\n"), html_url: "x", assets: [{name: "MuchQ-Plug-Ins-2027.01.15.pkg"}]}] + $all[0]' \
+  body: gsub("\n"; "\r\n"), html_url: "x", assets: [{name: "MuchQ-Plug-Ins-2027.01.15.pkg"}]},
+  {tag_name: "offline-v2026.12.20", draft: false, prerelease: false, body: "- Older.", html_url: "x", assets: []}] + $all[0]' \
   "$CREATED.notes" > "$WORK/next" && mv "$WORK/next" "$RELEASES"
 export TODAY=2027.02.01
 check "isn't needed while nothing has changed" needed false
+check "nor published" fails offline publish "$WORK/plan" abc123 "$WORK/out"
 check "nor is it one of its own plug-ins" holds "Moono 1.10.0, Quokka 1.1.0"
 release Moono 1.12.0 beta
 check "nor for a beta" needed false
@@ -149,9 +166,15 @@ in_order() { # TEXT...: the release job has them all, in this order
   done
 }
 check "looks every day for what was promoted" grep -q '^    - cron: ' "$WORKFLOW"
-check "releases only from main" grep -qF "github.ref == 'refs/heads/main'" <<<"$RELEASE_JOB"
-check "and only when needed" grep -qF "fromJSON(needs.plan.outputs.plan).needed" <<<"$RELEASE_JOB"
-check "after trying the Linux file" grep -qE 'needs: .*linux' <<<"$RELEASE_JOB"
+LINUX_JOB=$(sed -n '/^  linux:/,/^  rehearse:/p' "$WORKFLOW")
+check "releases only from main, and only when needed" [ "$(sed -n '/^    if: >-$/,/^    runs-on/p' <<<"$RELEASE_JOB" |
+  sed '1d;$d' | tr -s ' \n' ' ')" = " github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&\
+ fromJSON(needs.plan.outputs.plan).needed " ]
+check "after the Linux job" grep -qE '^    needs: .*linux' <<<"$RELEASE_JOB"
+check "which tries its file" grep -qE '^        run: scripts/try-linux-plugin out/' <<<"$LINUX_JOB"
+check "and always removes the certificates" [ "$(grep -B1 'developer-id remove' <<<"$RELEASE_JOB" | head -1)" = "        if: always()" ]
+# Checkout's own token can't be kept from what follows, but this one can.
+check "GitHub's token goes only to steps that ask it" [ "$(grep -c 'GH_TOKEN' "$WORKFLOW")" = "$(grep -c 'offline-installer \(plan\|fetch\|publish\)' "$WORKFLOW")" ]
 check "and checking and installing the package" in_order 'secrets.DEVELOPER_ID' \
   'developer-id import' 'plugin-package release-offline' 'developer-id remove' 'plugin-package verify' 'plugin-package try' 'offline-installer publish'
 

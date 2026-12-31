@@ -29,7 +29,7 @@ plan() {
         | (.tag_name | capture("^(?<id>[a-z0-9]+)-v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$")) as {$id, $version}
         | [.assets[].name] as $files
         | ($files[] | capture("^(?<name>[A-Za-z0-9]+)-(?<version>[0-9.]+)\\.pkg$")) as $package
-        | select($package.version == $version and ($package.name | ascii_downcase) == $id)
+        | select(($package.name | ascii_downcase) == $id)
         | "\($package.name)-\($version)" as $file
         | select(["\($file).pkg", "\($file)\($linux)" | ., "\(.).sha256"] - $files == [])
         | {name: $package.name, version: $version, tag: .tag_name, page: .html_url}]
@@ -73,13 +73,13 @@ linux() { # PLAN FILES OUT
   cat > "$folder/README.txt" <<TEXT
 MuchQ plug-ins $(jq -r .version "$1"), to install with no connection.
 
-They need Linux on x86_64, from Ubuntu 22.04 or Debian 12 on, and Python 3.10.
+They need Linux on x86_64, from Ubuntu 22.04 or Debian 12 on, and Python 3.10 or newer.
 In a terminal, in this folder:
 
-    ./muchq-plugins                      what is here, and what is installed
-    ./muchq-plugins install --all
-    ./muchq-plugins install moono trucks
-    ./muchq-plugins remove moono         but not its presets
+    python3 muchq-plugins                      what is here, and what is installed
+    python3 muchq-plugins install --all
+    python3 muchq-plugins install moono trucks
+    python3 muchq-plugins remove moono         but not its presets
 
 They go in ~/.vst3, for you alone. Rescan plug-ins in your DAW afterwards.
 A newer version that you already have is left alone.
@@ -93,7 +93,7 @@ TEXT
 }
 
 publish() { # PLAN SHA OUT
-  local version name file attached=()
+  local version name file now attached=()
   version=$(jq -r .version "$1")
   name=MuchQ-Plug-Ins-$version
   for file in "$name.pkg" "$name$LINUX"; do
@@ -101,6 +101,12 @@ publish() { # PLAN SHA OUT
     (cd "$3" && shasum -a 256 "$file" > "$file.sha256")
     attached+=("$3/$file" "$3/$file.sha256")
   done
+  # "Re-run failed jobs" reuses the old plan.
+  now=$(plan)
+  if ! jq -e --slurpfile then "$1" '.needed and .plugins == $then[0].plugins' <<<"$now" > /dev/null; then
+    echo "::error::What is stable has changed, or is already out, since this was planned. If one is still needed, run the workflow again." >&2
+    return 1
+  fi
   {
     jq -r '.notes[]' "$1"
     cat <<NOTES
@@ -111,7 +117,7 @@ Every MuchQ plug-in in one download, to install with no connection. A newer vers
 
 For macOS 26 or later on Apple silicon: open \`$name.pkg\` and choose which to install. It installs the VST3 and the Audio Unit of each for you alone, without a password. Restart your DAW to load them.
 
-For Linux on x86_64, from Ubuntu 22.04 or Debian 12 on: unpack \`$name$LINUX\`, and run \`./muchq-plugins install --all\` in its folder. Rescan in your DAW.
+For Linux on x86_64, from Ubuntu 22.04 or Debian 12 on: unpack \`$name$LINUX\`, and run \`python3 muchq-plugins install --all\` in its folder. Rescan in your DAW.
 NOTES
   } | gh release create "offline-v$version" --latest=false --target "$2" \
     --title "MuchQ plug-ins, offline installer $version" --notes-file - "${attached[@]}"

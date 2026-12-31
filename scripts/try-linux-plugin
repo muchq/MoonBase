@@ -111,7 +111,7 @@ print(f"{plugin.name} {plugin.version} peaks at {peak:.2f}")
 sys.exit(not 0.01 < peak < 2)
 PYTHON
 
-if [[ "$1" = */MuchQ-Plug-Ins-* ]]; then
+if [[ "$(basename "$1")" = MuchQ-Plug-Ins-* ]]; then
   # The plug-ins themselves have each been through the rest of this.
   cat > "$WORK/prepare" <<'PREPARE'
 . /work/common
@@ -123,7 +123,7 @@ PREPARE
 ! timeout 5 bash -c '< /dev/tcp/1.1.1.1/443' 2> /dev/null || stop "is being tried with a connection"
 tar -xzf /work/MuchQ-Plug-Ins-*.tar.gz -C "$HOME"
 cd "$HOME"/MuchQ-Plug-Ins-*/
-$(grep -o '[.]/muchq-plugins install --all' README.txt) || stop "isn't installed by its README's command"
+$(grep -o 'python3 muchq-plugins install --all' README.txt) || stop "isn't installed by its README's command"
 [ "$(ls ~/.vst3 | wc -l)" = "$(ls ./*-linux-x86_64.tar.gz | wc -l)" ] || stop "doesn't install everything"
 for bundle in ~/.vst3/*.vst3; do
   timeout 60 python3 /work/play.py "$bundle" || stop "has $bundle, which makes no sound, or too much"
@@ -145,7 +145,7 @@ cp "$REPO/domains/media/apps/installer_linux/muchq-plugins" "$REPO/scripts/run-p
 (cd "$WORK" && sha256sum "$FILE" > "$FILE.sha256")
 # GitHub's list, with only the file being tried.
 jq -n --arg tag "${NAME,,}-v$VERSION" --arg file "$FILE" '[{tag_name: $tag, prerelease: false, html_url: $tag,
-  assets: [$file, $file + ".sha256" | {name: ., size: 0, browser_download_url: "file:///work/\(.)"}]}]' \
+  assets: [$file, $file + ".sha256" | {name: ., browser_download_url: "file:///work/\(.)"}]}]' \
   > "$WORK/releases"
 awk '/^[*][*]On Linux:/ { linux = 1 } linux && /^```$/ { exit } on; linux && /^```sh$/ { on = 1 }' \
   "$REPO/domains/media/apps/${NAME,,}/README.md" > "$WORK/install"

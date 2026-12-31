@@ -179,7 +179,7 @@ make_offline() { # MODE VERSION PACKAGES OUT
     pkgutil --expand-full "$package" "$WORK/from/$name"
     about=$(jq -r '.about | @html' "$REPO/domains/media/apps/$lower/docs/poster.json" || true)
     lines+="<line choice=\"$name\"/>"
-    choices+="<choice id=\"$name\" title=\"$name $version\" description=\"$about\">"
+    choices+="<choice id=\"$name\" title=\"$name $version\" description=\"$about A newer version you already have is kept.\">"
     # A version check goes by bundle ID, which the two formats share, so each has a package.
     for format in vst3 component; do
       folder=$([ "$format" = vst3 ] && echo VST3 || echo Components)
@@ -226,8 +226,8 @@ gatekeeper() { # TYPE FILE
   grep -q '^source=Notarized Developer ID$' <<<"$answer"
 }
 
-destination() { # EXPANDED: the player's own plug-in folder, and nowhere else
-  python3 -I - "$1" "/$FOLDER" <<'PYTHON'
+destination() { # EXPANDED SINGLE: the player's own plug-in folder, and nowhere else
+  python3 -I - "$1" "/$FOLDER" "$2" <<'PYTHON'
 import pathlib, sys
 from xml.etree import ElementTree
 
@@ -235,8 +235,8 @@ root, folder = pathlib.Path(sys.argv[1]), sys.argv[2]
 wrong = []
 
 infos = [*root.glob("PackageInfo"), *root.glob("*.pkg/PackageInfo")]
-if not infos:
-    wrong.append("has no component package")
+if not infos or (sys.argv[3] == "true" and len(infos) != 1):
+    wrong.append(f"found {len(infos)} component packages")
 for path in infos:
     info = ElementTree.parse(path).getroot()
     if info.get("install-location") != folder:
@@ -304,21 +304,23 @@ every() { # EXTENSION COMMAND...: the command accepts each of those bundles, and
   while read -r bundle; do "$@" "$bundle" < /dev/null || return; done <<<"$list"
 }
 
-in_both_formats() { # EXTENSION: every plug-in has this one
+in_both_formats() { # EXTENSION SINGLE: every plug-in has this one, and there is only one if SINGLE
   local names
   names() { bundles "$@" | sed 's:.*/::; s:\.[^.]*$::' | sort -u; }
   names=$(names "$1")
+  [ "$2" = false ] || [ "$(bundles "$1" | wc -l)" -le 1 ] || return
   [ -n "$names" ] && [ "$names" = "$(names vst3 component)" ]
 }
 
 verify() { # PKG
-  local extension
+  local extension single=true
+  [[ "$(basename "$1")" != MuchQ-Plug-Ins-* ]] || single=false
   check "package: Gatekeeper" gatekeeper install "$1"
   check "package: stapled" xcrun stapler validate "$1"
   pkgutil --expand-full "$1" "$WORK/expanded"
-  check "package: installs where it says" destination "$WORK/expanded"
+  check "package: installs where it says" destination "$WORK/expanded" "$single"
   for extension in vst3 component; do
-    check "$extension: present" in_both_formats "$extension"
+    check "$extension: present" in_both_formats "$extension" "$single"
     check "$extension: signature" every "$extension" codesign --verify --strict --verbose=2
     check "$extension: stapled" every "$extension" xcrun stapler validate
   done

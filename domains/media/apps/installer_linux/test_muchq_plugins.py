@@ -18,6 +18,9 @@ import urllib.parse
 
 SCRIPT = pathlib.Path(__file__).with_name("muchq-plugins")
 
+# Its own choice of list, with the real GitHub out of reach.
+NO_CONNECTION = {"MUCHQ_RELEASES": "", "https_proxy": "http://127.0.0.1:1", "HTTPS_PROXY": "http://127.0.0.1:1"}
+
 # Runs the script with something going wrong as the new bundle is put in place.
 SABOTAGE = """
 import importlib.machinery, os, pathlib, signal, sys
@@ -362,11 +365,11 @@ class PluginsTest(unittest.TestCase):
             for asset in assets:
                 (folder / asset["name"]).write_bytes(self.github.files[f"/{release['tag_name']}/{asset['name']}"])
         (folder / "muchq-releases.json").write_text(json.dumps(listed))
-        self.github.releases, self.github.status = [], 500  # So asking GitHub would fail.
+        self.github.releases = []
         return shutil.copy(SCRIPT, folder)
 
     def runs_offline(self, script, *args):
-        result = self.run_script(command=[sys.executable, script, *args], MUCHQ_RELEASES="")
+        result = self.run_script(command=[sys.executable, script, *args], **NO_CONNECTION)
         self.assertNotIn("Traceback", result.stderr)
         return result
 
@@ -377,6 +380,21 @@ class PluginsTest(unittest.TestCase):
         self.assertNotIn("Downloading", result.stdout)
         self.holds("Moono", "MuchQ Moono 1.2.0")
         self.holds("Quokka", "MuchQ Quokka 1.0.0")
+
+    def test_asks_github_when_piped_beside_an_offline_list(self):
+        folder = pathlib.Path(self.offline(("Moono", "1.2.0"))).parent
+        for flags in (["-I", "-"], ["-"]):
+            said = self.fails(command=[sys.executable, *flags, "install", "moono"],
+                              stdin=SCRIPT.read_text(), cwd=folder, **NO_CONNECTION)
+            self.assertIn("Couldn't download from GitHub", said)
+
+    def test_runs_piped_from_a_folder_that_is_gone(self):
+        self.github.release("Moono", "1.0.0")
+        gone = self.home / "gone"
+        gone.mkdir()
+        result = self.run_script(command=["sh", "-c", 'rmdir "$PWD" && exec "$0" -I - list', sys.executable],
+                                 stdin=SCRIPT.read_text(), cwd=gone)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
 
     def test_offline_leaves_a_newer_version(self):
         self.installed("Moono", "MuchQ Moono 1.10.0", "1.10.0")
@@ -402,6 +420,23 @@ class PluginsTest(unittest.TestCase):
         self.assertIn(file.name, result.stderr)
         self.assertNotIn("GitHub", result.stderr)
         self.holds("Quokka", "MuchQ Quokka 1.0.0")
+
+    def test_says_to_unpack_a_damaged_folder_again(self):
+        script = pathlib.Path(self.offline(("Moono", "1.2.0")))
+        archive_file = script.with_name("Moono-1.2.0-linux-x86_64.tar.gz")
+        archive_file.write_bytes(archive_file.read_bytes()[:-1])
+        self.assertIn("Unpack it again", self.runs_offline(script, "install", "moono").stderr)
+        script.with_name("muchq-releases.json").write_text("[{")
+        result = self.runs_offline(script, "list")
+        self.assertIn("Unpack it again", result.stderr)
+        self.assertNotIn("GitHub", result.stderr)
+
+    def test_offline_speaks_only_for_its_folder(self):
+        self.installed("Panini", "MuchQ Panini 1.0.0", "1.0.0")
+        script = self.offline(("Moono", "1.2.0"))
+        self.assertIn("Panini 1.0.0 stays, as there is nothing newer in this folder",
+                      self.runs_offline(script, "update").stdout)
+        self.assertIn("in this folder", self.runs_offline(script, "install", "quokka").stderr)
 
     def test_install_all_goes_by_the_channel(self):
         self.github.release("Moono", "1.0.0")

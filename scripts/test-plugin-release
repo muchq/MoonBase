@@ -503,7 +503,7 @@ STUB
 stub xcrun <<'STUB'
 echo "xcrun $*" >> "$CALLS"
 case "$1 $2" in
-  "vtool -show-build") echo "    minos 26.0" ;;
+  "vtool -show-build") echo "    minos ${MINOS:-26.0}" ;;
   "notarytool submit") echo "{\"id\":\"abc\",\"status\":\"${NOTARY_SAYS:-Accepted}\"}" ;;
   "notarytool log") echo "the binary is not signed" ;;
   "stapler staple") [ ! -d "$3" ] || touch "$3/Contents/stapled" ;;
@@ -709,7 +709,7 @@ for format in vst3 component; do
   sed -i.bak 's/moono/quokka/; s/1\.2\.0/1.0.1/; s/aumu/aufx/; s/Moon</Quok</' "$QUOKKA_BUNDLES/Quokka.$format/Contents/Info.plist"
   rm "$QUOKKA_BUNDLES/Quokka.$format/Contents/Info.plist.bak"
 done
-package release "$QUOKKA_BUNDLES" "$PACKAGES"
+MINOS=15.0 package release "$QUOKKA_BUNDLES" "$PACKAGES"
 : > "$CALLS"
 check "builds one unsigned" package build-offline 2027.01.15 "$PACKAGES" "$WORK/offline"
 OFFLINE=$WORK/offline/MuchQ-Plug-Ins-2027.01.15.pkg
@@ -721,7 +721,9 @@ check "well formed" python3 -c 'import sys; from xml.etree import ElementTree; E
 check "with a checkbox for each, and its version" [ "$(grep -o '<choice id="[^"]*" title="[^"]*"' "$DISTRIBUTION")" = \
   '<choice id="Moono" title="Moono 1.2.0"
 <choice id="Quokka" title="Quokka 1.0.1"' ]
-check "that says what it is" grep -qF "description=\"$(jq -r .about "$REPO/domains/media/apps/moono/docs/poster.json")\"" "$DISTRIBUTION"
+check "that says what it is" grep -qF "description=\"$(jq -r .about "$REPO/domains/media/apps/moono/docs/poster.json") " "$DISTRIBUTION"
+check "and that a newer one is kept" [ "$(grep -o 'A newer version you already have is kept."' "$DISTRIBUTION" | wc -l)" -eq 2 ]
+check "needs the newest macOS that any of them does" grep -qF '<os-version min="26.0"/>' "$DISTRIBUTION"
 check "shown first" grep -q 'customize="always"' "$DISTRIBUTION"
 # Both formats have one bundle ID, and a package's version check goes by ID.
 check "each format is a package of its own" [ "$(cd "$WORK/offline-opened" && echo *.pkg)" = \
@@ -738,11 +740,16 @@ OFFLINE=$WORK/offline-signed/MuchQ-Plug-Ins-2027.01.15.pkg
 check "signed for the installer" called 'productbuild .*--sign Developer ID Installer'
 check "and stapled" called 'stapler staple .*MuchQ-Plug-Ins-2027.01.15.pkg'
 check "which verify accepts" package verify "$OFFLINE"
-REJECT_STAPLE=Quokka.component check "unless one inside has no ticket" refuses "component: stapled" "$OFFLINE"
+for name in Moono Quokka; do
+  REJECT_STAPLE=$name.component check "unless $name has no ticket" refuses "component: stapled" "$OFFLINE"
+done
+cp "$OFFLINE" "$WORK/two.pkg"
+check "or one that should hold a single plug-in holds two" \
+  refuses "package: installs where it says,vst3: present,component: present" "$WORK/two.pkg"
 mkdir "$WORK/lopsided" && tar -xf "$OFFLINE" -C "$WORK/lopsided"
 chmod -R u+w "$WORK/lopsided" && rm -r "$WORK/lopsided/Quokka.vst3.pkg"
-tar -cf "$WORK/lopsided.pkg" -C "$WORK/lopsided" .
-check "or one lacks a format" refuses "vst3: present" "$WORK/lopsided.pkg"
+tar -cf "$WORK/MuchQ-Plug-Ins-lopsided.pkg" -C "$WORK/lopsided" .
+check "or one lacks a format" refuses "vst3: present" "$WORK/MuchQ-Plug-Ins-lopsided.pkg"
 : > "$CALLS"
 new_home 4
 check "try installs all of them" package try "$OFFLINE"

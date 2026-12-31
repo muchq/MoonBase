@@ -42,3 +42,6 @@ for newer in VST3/Moono.vst3 Components/Moono.component; do
   is_at "$newer" 99.0.0 || stop "it replaced a newer version"
   is_at "$older" "$released" || stop "it left an older version"
 done
+# Neither is what it says it is any more.
+rm -r "$FOLDER/VST3/Moono.vst3" "$FOLDER/Components/Moono.component"
+installer -pkg "$1" -target CurrentUserHomeDirectory
