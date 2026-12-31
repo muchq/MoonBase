@@ -20,7 +20,7 @@ bool Has(const project::Project& song, Part part, engine::Loop selection) {
   return range.end > range.start;
 }
 
-Order Place(const project::Project& song, const Find& find, double rate, Part part,
+Order Place(const project::Project& song, const Look& look, double rate, Part part,
             const juce::File& where, engine::Loop selection) {
   const auto range = RangeOf(song, part, selection);
   Order order;
@@ -39,7 +39,7 @@ Order Place(const project::Project& song, const Find& find, double rate, Part pa
     ++number;
     auto notes = project::NotesOf(track);
     const bool has_any = engine::AnySound(notes, tempo, rate, range);
-    const auto found = track.instrument ? find(track) : Found();
+    const auto found = track.instrument ? look(track) : Found();
     if (!found.plugin) {
       if (has_any) (found.loading ? order.loading : order.silent).push_back(track.id);
       continue;

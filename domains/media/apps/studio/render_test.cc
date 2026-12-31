@@ -1,11 +1,16 @@
 #include <gtest/gtest.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 
 #include <chrono>
 #include <cstdlib>
 #include <functional>
 #include <memory>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -15,6 +20,8 @@
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/libs/engine/testing/faults.h"
 #include "domains/media/libs/project/project.h"
+
+extern char** environ;
 
 namespace studio {
 namespace {
@@ -69,17 +76,28 @@ class RenderTest : public ::testing::Test {
     int code;
     juce::String said;
   };
-  Run Runs(const juce::StringArray& arguments) const {
-    juce::StringArray command{"timeout", "60", Runfile("STUDIO").getFullPathName()};
-    command.addArray(arguments);
+  static Run Start(const juce::StringArray& program) {
+    juce::StringArray command{"timeout", "60"};
+    command.addArray(program);
     juce::ChildProcess process;
     if (!process.start(command)) return {-1, "It never started"};
     const auto said = process.readAllProcessOutput().trim();
     return {process.waitForProcessToFinish(30000) ? static_cast<int>(process.getExitCode()) : -1,
             said};
   }
+  static Run Runs(const juce::StringArray& arguments) {
+    juce::StringArray program{Runfile("STUDIO").getFullPathName()};
+    program.addArray(arguments);
+    return Start(program);
+  }
   Run Renders() const {
     return Runs({"render", song.getFullPathName(), "-o", wav.getFullPathName()});
+  }
+  static bool Until(const std::function<bool()>& so) {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (!so() && std::chrono::steady_clock::now() < end)
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    return so();
   }
   int Beside() const {
     return wav.getParentDirectory().getNumberOfChildFiles(juce::File::findFilesAndDirectories);
@@ -117,13 +135,11 @@ TEST_F(RenderTest, WritesTheSamplesThatTheAppExports) {
   session.SetInstalled(installed);
   ASSERT_TRUE(session.Open(song).wasOk());
   const auto until = [&](const std::function<bool()>& so) {
-    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-    while (!so() && std::chrono::steady_clock::now() < end) {
+    return Until([&] {
       session.engine().Tick();
       files.Tick();
-      std::this_thread::sleep_for(std::chrono::milliseconds(engine::Engine::kTickMs));
-    }
-    return so();
+      return so();
+    });
   };
   ASSERT_TRUE(until([&] {
     session.Select(1);
@@ -150,9 +166,11 @@ TEST_F(RenderTest, NamesAPluginThatIsMissing) {
   EXPECT_EQ(run.said, "Track 2 can't play: Gone isn't installed.");
   EXPECT_FALSE(wav.getParentDirectory().exists());
 
-  project.tracks[1].instrument = {};
+  project.tracks[0].instrument = {};
   Save(project);
-  EXPECT_EQ(Renders().said, "Track 2 can't play: it has no instrument.");
+  EXPECT_EQ(Renders().said,
+            "Track 1 can't play: it has no instrument.\nTrack 2 can't play: Gone isn't installed.");
+  project.tracks[0] = Song().tracks[0];
 
   project.tracks[1].places.clear();  // As then there is nothing to miss.
   Save(project);
@@ -167,6 +185,78 @@ TEST_F(RenderTest, NamesAPluginThatCrashesAndLeavesWhatWasThere) {
   EXPECT_EQ(run.said, "Faulty crashed.");
   EXPECT_EQ(wav.loadFileAsString(), "The last one");
   EXPECT_EQ(Beside(), 1);
+}
+
+// One could crash only for want of a screen, and the app would skip it from then on.
+TEST_F(RenderTest, LeavesWhatTheAppKnowsOfPluginsAlone) {
+  Save(Song());
+  EXPECT_EQ(Renders().code, 0);
+  EXPECT_FALSE(home.getChildFile(".config/MuchQ/Studio/Plug-ins.xml").exists());
+}
+
+TEST_F(RenderTest, WarnsOfWorkThatIsNotSaved) {
+  Save(Song());
+  ASSERT_TRUE(project::Autosave(Song(62), song).wasOk());
+  const auto run = Renders();
+  EXPECT_EQ(run.code, 0);
+  EXPECT_EQ(run.said, "Song has changes that aren't saved, and they are left out.");
+}
+
+TEST_F(RenderTest, CleansUpWhenItIsStopped) {
+  Save(Song(engine::testing::kHangs));
+  auto program = Runfile("STUDIO").getFullPathName().toStdString();
+  auto from = song.getFullPathName().toStdString(), to = wav.getFullPathName().toStdString();
+  std::string render = "render", o = "-o";
+  char* const arguments[] = {program.data(), render.data(), from.data(),
+                             o.data(),       to.data(),     nullptr};
+  pid_t running = 0;
+  ASSERT_EQ(posix_spawn(&running, program.c_str(), nullptr, nullptr, arguments, environ), 0);
+  EXPECT_TRUE(Until([&] { return Beside() > 0; }));
+  kill(running, SIGTERM);
+  int status = -1;
+  waitpid(running, &status, 0);
+  EXPECT_TRUE(WIFEXITED(status));
+  EXPECT_EQ(WEXITSTATUS(status), 128 + SIGTERM);
+  EXPECT_FALSE(wav.getParentDirectory().exists());
+}
+
+TEST_F(RenderTest, WritesOverNothingButAFile) {
+  Save(Song());
+  ASSERT_TRUE(wav.getParentDirectory().createDirectory().wasOk());
+  // As /dev/null would be, which root could replace.
+  ASSERT_EQ(mkfifo(wav.getFullPathName().toRawUTF8(), 0600), 0);
+  const auto run = Renders();
+  EXPECT_EQ(run.code, 1);
+  EXPECT_EQ(run.said, wav.getFullPathName() + " isn't a file.");
+  struct stat is = {};
+  EXPECT_EQ(stat(wav.getFullPathName().toRawUTF8(), &is), 0);
+  EXPECT_TRUE(S_ISFIFO(is.st_mode));
+
+  ASSERT_TRUE(wav.deleteFile());
+  const auto real = home.getChildFile("real.wav");
+  ASSERT_TRUE(real.replaceWithText("The last one"));
+  ASSERT_TRUE(real.createSymbolicLink(wav, false));
+  EXPECT_EQ(Renders().code, 0);
+  EXPECT_TRUE(wav.isSymbolicLink());
+  EXPECT_GT(Read(real).getNumSamples(), 0);
+}
+
+TEST_F(RenderTest, StartsByItsNameWithPathsFromWhereItIs) {
+  Save(Song());
+  const auto named = home.getChildFile(juce::String::fromUTF8("Übung.mqstudio"));
+  ASSERT_TRUE(song.moveFileTo(named));
+  const auto studio = Runfile("STUDIO");
+  const auto before = juce::File::getCurrentWorkingDirectory();
+  const std::string path = std::getenv("PATH");
+  setenv("PATH", (studio.getParentDirectory().getFullPathName().toStdString() + ":" + path).c_str(),
+         1);
+  ASSERT_TRUE(home.setAsCurrentWorkingDirectory());
+  const auto run = Start({studio.getFileName(), "render", named.getFileName(), "-o", "out.wav"});
+  ASSERT_TRUE(before.setAsCurrentWorkingDirectory());
+  setenv("PATH", path.c_str(), 1);
+  EXPECT_EQ(run.said, "");
+  EXPECT_EQ(run.code, 0);
+  EXPECT_GT(Read(home.getChildFile("out.wav")).getNumSamples(), 0);
 }
 
 TEST_F(RenderTest, WarnsOfWhatIsTooLoud) {
@@ -187,18 +277,27 @@ TEST_F(RenderTest, SaysWhatIsWrongWithWhatItIsGiven) {
   EXPECT_EQ(usage.code, 2);
   EXPECT_TRUE(usage.said.startsWith("Usage:")) << usage.said;
   EXPECT_EQ(Runs({"render", song.getFullPathName(), wav.getFullPathName()}).code, 2);
+  EXPECT_EQ(Runs({"render", "-o", wav.getFullPathName(), song.getFullPathName()}).code, 2);
 
   EXPECT_EQ(Renders().code, 1);  // There is no song.
   EXPECT_TRUE(Renders().said.contains("Song.mqstudio")) << Renders().said;
 
-  Save({.tracks = {}});
-  EXPECT_EQ(Renders().code, 1);
-  EXPECT_EQ(Renders().said, "There is nothing to render.");
+  auto nothing_placed = Song();
+  for (auto& track : nothing_placed.tracks) track.places.clear();
+  auto no_notes = Song();
+  for (auto& track : no_notes.tracks) track.instrument = {}, track.clips[0].notes = {};
+  for (const auto& empty : {nothing_placed, no_notes}) {
+    Save(empty);
+    const auto run = Renders();
+    EXPECT_EQ(run.code, 1);
+    EXPECT_EQ(run.said, "There is nothing to render.");
+  }
 
   Save(Song());
   const auto folder = home.getChildFile("empty");
   ASSERT_TRUE(folder.createDirectory().wasOk());
-  EXPECT_EQ(Runs({"render", song.getFullPathName(), "-o", folder.getFullPathName()}).code, 1);
+  EXPECT_EQ(Runs({"render", song.getFullPathName(), "-o", folder.getFullPathName()}).said,
+            folder.getFullPathName() + " isn't a file.");
   EXPECT_TRUE(folder.isDirectory());
 }
 

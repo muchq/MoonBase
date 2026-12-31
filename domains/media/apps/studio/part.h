@@ -24,7 +24,7 @@ struct Found {
   std::optional<juce::PluginDescription> plugin = {};  // If it can.
   bool loading = false;                                // Or not yet.
 };
-using Find = std::function<Found(const project::Track&)>;
+using Look = std::function<Found(const project::Track&)>;
 
 struct Order {
   engine::Job job;  // Without outputs if nothing plays.
@@ -32,7 +32,7 @@ struct Order {
   std::vector<int> silent, loading;
 };
 // To the file `where`, or in that folder for each track. With the settings that `song` has.
-Order Place(const project::Project& song, const Find& find, double rate, Part part,
+Order Place(const project::Project& song, const Look& look, double rate, Part part,
             const juce::File& where, engine::Loop selection = {});
 
 // How far a peak is above what most players can play without distorting it, or nothing.

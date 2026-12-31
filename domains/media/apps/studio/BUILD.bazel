@@ -21,7 +21,6 @@ cc_library(
         ":desk",
         ":files",
         ":part",
-        ":search",
         ":session",
         ":transport",
         "@rules_juce//juce:app",

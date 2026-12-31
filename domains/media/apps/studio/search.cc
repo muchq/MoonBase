@@ -28,11 +28,12 @@ Search::Search(juce::File program, juce::File remembered, Done done)
 Search::~Search() { pool_.removeAllJobs(true, -1); }
 
 juce::ThreadPoolJob::JobStatus Search::runJob() {
-  const auto installed = Installed(program_, remembered_);
+  auto installed = Installed(program_, remembered_);
   if (!shouldExit())
-    juce::MessageManager::callAsync([self = juce::WeakReference<Search>(this), found = installed] {
-      if (self != nullptr) self->done_(found);
-    });
+    juce::MessageManager::callAsync(
+        [self = juce::WeakReference<Search>(this), found = std::move(installed)] {
+          if (self != nullptr) self->done_(found);
+        });
   return jobHasFinished;
 }
 

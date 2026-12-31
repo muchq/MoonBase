@@ -16,16 +16,17 @@ juce::String Names(const project::Project& song, const std::vector<int>& tracks)
 
 Order Place(Session& session, Part part, const juce::File& where, engine::Loop selection) {
   auto& engine = session.engine();
-  const auto find = [&](const project::Track& track) -> Found {
+  const auto look = [&](const project::Track& track) -> Found {
     using State = engine::Engine::State;
     const auto loaded = engine.tracks().find(track.id);
     if (loaded == engine.tracks().end()) return {};
-    const auto& [state, plugin] = std::pair(loaded->second.state, loaded->second.plugin);
-    if (state != State::kPlaying) return {.loading = state == State::kLoading};
-    return {.plugin = plugin};
+    const auto& [id, instrument] = *loaded;
+    if (instrument.state != State::kPlaying)
+      return {.loading = instrument.state == State::kLoading};
+    return {.plugin = instrument.plugin};
   };
   const double rate = engine.devices().rate;
-  return Place(session.song(), find, rate > 0 ? rate : engine::Job().rate, part, where, selection);
+  return Place(session.song(), look, rate > 0 ? rate : engine::Job().rate, part, where, selection);
 }
 
 void Files::Tell(const juce::String& what) {

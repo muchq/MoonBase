@@ -25,9 +25,8 @@ juce::File Home() {
   return folder.getChildFile("MuchQ/Studio");
 }
 
-juce::File Program() { return juce::File::getSpecialLocation(juce::File::currentExecutableFile); }
-// What it knows of those on this computer.
-juce::File Plugins() { return Home().getChildFile("Plug-ins.xml"); }
+// Even if it was started by its name alone, from PATH.
+juce::File Program() { return juce::File::getSpecialLocation(juce::File::hostApplicationPath); }
 
 juce::PropertiesFile::Options Kept() {
   juce::PropertiesFile::Options options;
@@ -133,7 +132,8 @@ class Studio final {
   Files files_{session_, dialogs_};
   Commands commands_{session_, files_, transport_, desk_.arrangement()};
   Window window_{desk_, commands_};
-  Search search_{Program(), Plugins(), [this](const auto& found) { session_.SetInstalled(found); }};
+  Search search_{Program(), Home().getChildFile("Plug-ins.xml"),
+                 [this](const auto& found) { session_.SetInstalled(found); }};
 };
 
 class App final : public juce::JUCEApplication {
@@ -161,7 +161,9 @@ juce::JUCEApplicationBase* Make() { return new App(); }
 
 int main(int argc, char** argv) {
   if (const auto code = engine::Help(argc, argv)) return *code;
-  if (const auto code = studio::Render(argc, argv, studio::Program(), studio::Plugins()))
+  // It keeps its own list, as a plug-in that it has to skip could need only a screen.
+  if (const auto code = studio::Render(argc, argv, studio::Program(),
+                                       studio::Home().getChildFile("Plug-ins to render.xml")))
     return *code;
   juce::JUCEApplicationBase::createInstance = &studio::Make;
   return juce::JUCEApplicationBase::main(argc, const_cast<const char**>(argv));

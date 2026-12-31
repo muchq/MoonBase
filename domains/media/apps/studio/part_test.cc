@@ -4,6 +4,9 @@
 
 #include <vector>
 
+#include "domains/media/libs/engine/timeline.h"
+#include "domains/media/libs/project/project.h"
+
 namespace studio {
 namespace {
 
@@ -25,7 +28,7 @@ class PartTest : public ::testing::Test {
             .places = {{1, at, kBeat}}};
   }
   // As if each were here, but for those with these names.
-  static Found Look(const project::Track& track) {
+  static Found LookFor(const project::Track& track) {
     if (track.instrument->name == "Gone") return {};
     if (track.instrument->name == "Slow") return {.loading = true};
     juce::PluginDescription plugin;
@@ -33,7 +36,7 @@ class PartTest : public ::testing::Test {
     return {.plugin = plugin};
   }
   Order Place(Part part, engine::Loop selection = {}) const {
-    return studio::Place(song, Look, 44100, part, file, selection);
+    return studio::Place(song, LookFor, 44100, part, file, selection);
   }
 
   const juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile("Song.wav");
@@ -85,6 +88,8 @@ TEST_F(PartTest, SaysWhichTracksCantPlayIfTheyWouldBeHeard) {
 TEST_F(PartTest, IsTooLoudOnceItIsDistorted) {
   EXPECT_EQ(TooLoud(0.0f), "");
   EXPECT_EQ(TooLoud(1.0f), "");
+  EXPECT_EQ(TooLoud(1.01f), "");
+  EXPECT_EQ(TooLoud(1.02f), "0.2 dB too loud");
   EXPECT_EQ(TooLoud(2.0f), "6.0 dB too loud");
 }
 

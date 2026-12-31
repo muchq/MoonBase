@@ -1,14 +1,19 @@
 #include "domains/media/apps/studio/render.h"
 
 #include <chrono>
+#include <csignal>
+#include <filesystem>
 #include <iostream>
 #include <optional>
 #include <string_view>
+#include <system_error>
 #include <thread>
+#include <utility>
 
 #include "domains/media/apps/studio/part.h"
 #include "domains/media/apps/studio/search.h"
 #include "domains/media/libs/engine/exporter.h"
+#include "domains/media/libs/engine/job.h"
 #include "domains/media/libs/project/project.h"
 
 namespace studio {
@@ -24,19 +29,32 @@ juce::File FileAt(const char* path) {
   return juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(path));
 }
 
-int Render(const juce::File& folder, const juce::File& to, const juce::File& program,
-           const juce::File& remembered) {
+// The signal that stops it, once one has come.
+volatile std::sig_atomic_t stopped = 0;
+
+int RenderSong(const juce::File& folder, const juce::File& to, const juce::File& program,
+               const juce::File& remembered) {
   const juce::ScopedJuceInitialiser_GUI juce;
-  if (to.isDirectory()) return Fail(to.getFullPathName() + " is a folder.");
+  // Another takes its place, so it can't be a device.
+  std::error_code none;
+  const auto there = std::filesystem::status(to.getFullPathName().toStdString(), none);
+  if (std::filesystem::exists(there) && !std::filesystem::is_regular_file(there))
+    return Fail(to.getFullPathName() + " isn't a file.");
   project::Project song;
   if (const auto opened = project::Open(folder, song); opened.failed())
     return Fail(opened.getErrorMessage());
+  if (project::HasAutosave(folder))
+    std::cerr << folder.getFileNameWithoutExtension()
+              << " has changes that aren't saved, and they are left out.\n";
+  constexpr char kNothing[] = "There is nothing to render.";
+  if (!Has(song, Part::kSong)) return Fail(kNothing);
+
   juce::KnownPluginList installed;
   for (const auto& plugin : Installed(program, remembered)) installed.addType(plugin);
-  const auto find = [&](const project::Track& track) -> Found {
+  const auto look = [&](const project::Track& track) -> Found {
     return {.plugin = project::Find(*track.instrument, installed)};
   };
-  const auto [job, silent, loading] = Place(song, find, engine::Job().rate, Part::kSong, to);
+  auto [job, silent, loading] = Place(song, look, engine::Job().rate, Part::kSong, to);
   for (const int id : silent) {
     const auto& track = *project::Find(song, id);
     Fail(track.name + " can't play: " +
@@ -44,14 +62,18 @@ int Render(const juce::File& folder, const juce::File& to, const juce::File& pro
                            : juce::String("it has no instrument.")));
   }
   if (!silent.empty()) return 1;
-  if (job.outputs.empty() || !Has(song, Part::kSong)) return Fail("There is nothing to render.");
+  if (job.outputs.empty()) return Fail(kNothing);
 
+  for (const int signal : {SIGHUP, SIGINT, SIGTERM})
+    std::signal(signal, [](int which) { stopped = which; });
   std::optional<engine::Exporter::End> end;
-  engine::Exporter exporter(program, job, [&](const auto& how) { end = how; });
-  while (!end) {
+  // As it goes, so does what it hasn't finished.
+  engine::Exporter exporter(program, std::move(job), [&](const auto& how) { end = how; });
+  while (!end && stopped == 0) {
     exporter.Tick();
     std::this_thread::sleep_for(std::chrono::milliseconds(engine::Exporter::kTickMs));
   }
+  if (stopped != 0) return 128 + stopped;
   if (end->how.failed()) return Fail(end->how.getErrorMessage() + ".");
   if (const auto too_loud = TooLoud(end->peak); too_loud.isNotEmpty())
     std::cerr << "It is " << too_loud << ", so most players will distort it.\n";
@@ -64,7 +86,7 @@ std::optional<int> Render(int argc, char** argv, const juce::File& program,
                           const juce::File& remembered) {
   if (argc < 2 || std::string_view(argv[1]) != "render") return std::nullopt;
   if (argc == 5 && std::string_view(argv[3]) == "-o")
-    return Render(FileAt(argv[2]), FileAt(argv[4]), program, remembered);
+    return RenderSong(FileAt(argv[2]), FileAt(argv[4]).getLinkedTarget(), program, remembered);
   std::cerr << "Usage: " << argv[0] << " render SONG.mqstudio -o FILE.wav\n";
   return 2;
 }
