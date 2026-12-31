@@ -8,6 +8,7 @@ struct LibraryView: View {
     @AppStorage("plugin") private var selected = ""
     @State private var removing: Plugin?
     @State private var isRemoving = false
+    @State private var isRemovingAll = false
     /// The height of the title bar, which the window adds to the height we ask for.
     @State private var titleBar: CGFloat = 0
 
@@ -17,7 +18,10 @@ struct LibraryView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Sidebar(library: library, selection: Binding(get: { shown?.name }, set: { selected = $0 ?? selected }))
+            Sidebar(
+                library: library, selection: Binding(get: { shown?.name }, set: { selected = $0 ?? selected }),
+                removeAll: { isRemovingAll = true }
+            )
                 .frame(width: 220)
             Group {
                 if let shown {
@@ -52,6 +56,11 @@ struct LibraryView: View {
         } message: { _ in
             Text("Your presets stay.")
         }
+        .confirmationDialog("Remove everything that is installed?", isPresented: $isRemovingAll) {
+            Button("Remove All", role: .destructive) { Task { await library.removeAll() } }
+        } message: {
+            Text("This removes \(library.installed.map(\.name).formatted()). Your presets stay.")
+        }
         .alert("There was a problem", isPresented: hasProblem) {
         } message: {
             Text(library.problem ?? "")
@@ -80,6 +89,7 @@ struct LibraryView: View {
 private struct Sidebar: View {
     let library: Library
     @Binding var selection: String?
+    let removeAll: () -> Void
     @State private var isChoosing = false
 
     var body: some View {
@@ -144,15 +154,16 @@ private struct Sidebar: View {
                         .disabled(library.isBusy)
                     }
                 }
-                if !library.updates.isEmpty {
-                    Button {
-                        Task { await library.updateAll() }
-                    } label: {
-                        Text(library.updateAllTitle).frame(maxWidth: .infinity)
+                if let position = library.position {
+                    // The one being changed may be scrolled out of sight.
+                    Text("\(library.working ?? ""), \(position)").fontWeight(.medium).monospacedDigit()
+                } else if !library.updates.isEmpty {
+                    everything(library.updateAllTitle) { await library.updateAll() }
+                } else if library.installed.isEmpty, !library.installs.isEmpty {
+                    VStack(spacing: 6) {
+                        everything("Install All") { await library.installAll() }
+                        Text(library.installAllSize).font(.callout).foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(library.isBusy)
                 }
                 Button {
                     isChoosing.toggle()
@@ -187,6 +198,16 @@ private struct Sidebar: View {
                     .pickerStyle(.segmented)
                     .help("Betas come out first, and are less tested.")
                     Spacer()
+                    Menu("More", systemImage: "ellipsis.circle") {
+                        Button("Install All") { Task { await library.installAll() } }
+                            .disabled(library.installs.isEmpty)
+                        Button("Remove All…", action: removeAll).disabled(library.installed.isEmpty)
+                    }
+                    .labelStyle(.iconOnly)
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Install or remove everything")
                     Button("Check for Updates", systemImage: "arrow.clockwise") {
                         Task { await library.refresh() }
                     }
@@ -200,6 +221,17 @@ private struct Sidebar: View {
             .padding(14)
         }
         .background(.background.secondary)
+    }
+
+    private func everything(_ title: String, _ action: @escaping @MainActor () async -> Void) -> some View {
+        Button {
+            Task { await action() }
+        } label: {
+            Text(title).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .disabled(library.isBusy)
     }
 }
 

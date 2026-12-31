@@ -1,5 +1,11 @@
 # MuchQ Installer
 
+## 1.3.0
+
+- **Install All** gets everything at once. It is the big button when you have nothing installed, and in
+  the menu beside Check for Updates after that.
+- **Remove All** is in that menu too, and asks first. Your presets stay.
+
 ## 1.2.0
 
 - MuchQ Installer updates itself: when there is a new version, press **Update and Reopen**. Versions

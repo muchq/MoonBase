@@ -28,7 +28,7 @@ public final class Library {
 
     public var installed: [Plugin] { plugins.filter { $0.installed != nil } }
     /// What isn't installed, and comes in what is chosen.
-    public var installs: [Plugin] { [] }
+    public var installs: [Plugin] { plugins.filter { $0.action == .install } }
     public var updates: [Plugin] { plugins.filter { $0.installed != nil && $0.action != nil } }
 
     private var catalog = Catalog()
@@ -99,7 +99,7 @@ public final class Library {
         return "\(installs.count) plug-ins, \(bytes.formatted(.byteCount(style: .file)))"
     }
 
-    public func removeAll() async {}
+    public func removeAll() async { await remove(installed) }
 
     /// One format, or all that are installed.
     public func remove(_ plugin: Plugin, _ format: Format? = nil) async { await remove([plugin], format) }
@@ -152,7 +152,7 @@ public final class Library {
             var problems: [String] = []
             for (index, plugin) in plugins.enumerated() {
                 self.working = plugin.name
-                _ = index
+                self.position = plugins.count > 1 ? "\(index + 1) of \(plugins.count)" : nil
                 self.step = nil
                 do {
                     self.stale.formUnion(try await body(plugin))
