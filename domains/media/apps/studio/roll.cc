@@ -101,7 +101,8 @@ class Roll::Canvas final : public juce::Component {
     g.setColour(theme.name);
     for (int key = 0; key < 128; key += 12)  // Last, as they are taller than a key.
       g.drawText(juce::MidiMessage::getMidiNoteName(key, true, true, 4),
-                 RowOf(key, keys).expanded(0, 3), juce::Justification::centred, false);
+                 RowOf(key, keys).expanded(0, 3).translated(0, -1), juce::Justification::centred,
+                 false);
   }
 
   void DrawNotes(juce::Graphics& g, const look::Theme& theme, const project::Clip& clip) {
@@ -177,6 +178,7 @@ Tick Roll::LastStep() const {
 void Roll::Open(const Spot& spot) {
   Close();
   spot_ = spot;
+  song_ = session_.songs();
   session_.Select(spot.track);
   Refresh();
   const auto* const clip = ClipOf();
@@ -209,7 +211,8 @@ void Roll::Close() {
 
 void Roll::Refresh() {
   const auto was = First();
-  if (const auto* const track = TrackOf(); track && track->id == session_.track()) {
+  if (const auto* const track = TrackOf();
+      track && track->id == session_.track() && song_ == session_.songs()) {
     const auto& places = track->places;
     auto& place = spot_->place;
     // Where it was, unless it has moved.
@@ -230,8 +233,10 @@ void Roll::Refresh() {
   const auto* const clip = ClipOf();
   if (clip == nullptr) return;
   setVisible(true);
-  const Notes written(clip->notes->begin(), clip->notes->end());
-  std::erase_if(chosen_, [&](const auto& note) { return !written.contains(note); });
+  if (!chosen_.empty()) {
+    const Notes written(clip->notes->begin(), clip->notes->end());
+    std::erase_if(chosen_, [&](const auto& note) { return !written.contains(note); });
+  }
   if ((drag_ == Drag::kMove || drag_ == Drag::kStretch) && !chosen_.contains(note_))
     drag_ = Drag::kNone;
   const auto& track = *TrackOf();

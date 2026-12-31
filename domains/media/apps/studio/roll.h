@@ -109,6 +109,7 @@ class Roll final : public juce::Component {
   Session& session_;
   Transport& transport_;
   std::optional<Spot> spot_;
+  int song_ = 0;  // The one that it is in, by Session::songs.
   Ruler ruler_{kPiano};
   int down_ = 0;  // How many pixels of the keys are above the top.
   engine::Tick grid_ = engine::kTicksPerBeat / 4;

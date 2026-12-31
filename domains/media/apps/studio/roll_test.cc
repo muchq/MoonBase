@@ -247,6 +247,7 @@ TEST_F(RollTest, QuantizesWhatIsChosenOrAll) {
   roll.Delete();
   roll.Quantize();
   EXPECT_EQ(Written(), (std::vector<Note>{{kBeat, 300, 62}}));
+  EXPECT_TRUE(roll.chosen().empty());
 }
 
 TEST_F(RollTest, QuantizesToTheGridThatIsChosen) {
@@ -323,9 +324,80 @@ TEST_F(RollTest, ButNotWhereItIsRepeated) {
   EXPECT_EQ(Written().size(), 2u);
   Drag(At(1.5 * kBeat, 64), At(kBar + 3 * kBeat, 64));
   EXPECT_EQ(Written().back().start, kBar - kStep);
+  const auto last = At(kBar - kStep + kBeat, 64).translated(-4, 0);
+  Drag(last, last.translated(200, 0));
+  EXPECT_EQ(Written().back(), (Note{kBar - kStep, kStep, 64}));
   Drag(At(2 * kBeat, 50), At(kBar + 3 * kBeat, 50));
   EXPECT_EQ(Written()[1], (Note{2 * kBeat, 2 * kBeat, 50}));
   EXPECT_EQ(Track().clips[0].length, kBar);
+}
+
+TEST_F(RollTest, NorWhereOnlyAPartOfItPlays) {
+  const auto draws = [&](const std::vector<Place>& places) {
+    session.Edit("places", [&](auto& song) { song.tracks[0].places = places; });
+    roll.Open({1, places[0]});
+    const auto before = Written().size();
+    Click(At(kBar + kBeat, 60));
+    return Written().size() > before;
+  };
+  EXPECT_FALSE(draws({{9, kBar, 2 * kBeat}}));
+  EXPECT_FALSE(draws({{9, kBar, 2 * kBeat, kBeat}}));
+  EXPECT_FALSE(draws({{9, kBar, kBar}, {9, 3 * kBar, kBar, kBeat}}));  // Which goes round.
+  EXPECT_TRUE(draws({{9, kBar, kBar}, {9, 3 * kBar, 2 * kBeat, kBeat}}));
+}
+
+TEST_F(RollTest, NothingReachesPastAnEndThatIsOffTheGrid) {
+  session.Edit("an odd end", [](auto& song) {
+    song.tracks[0].clips[0].length = kBar - 100;
+    song.tracks[0].places[0].length = 2 * kBar;
+  });
+  Click(At(kBar - kStep + 10, 50));
+  EXPECT_EQ(Written().back(), (Note{kBar - kStep, kStep - 100, 50}));
+}
+
+TEST_F(RollTest, LeavesNotesThatAreNeverHeard) {
+  const Note hidden{kBar + kBeat, kBeat, 60};
+  Write({low, hidden});
+  Drag(At(2 * kBeat, 50), At(kBar + 1.5 * kBeat, 70), kShift);
+  EXPECT_TRUE(roll.chosen().empty());
+  roll.ChooseAll();
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{low}));
+  Click(At(kBar + 1.1 * kBeat, 60), kShift);
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{low}));
+  roll.Delete();
+  EXPECT_TRUE(roll.empty());
+}
+
+TEST_F(RollTest, OfTwoPlacesThatBeginTogetherItStaysAtItsOwn) {
+  session.Edit("two",
+               [](auto& song) { song.tracks[0].places = {{9, kBar, kBeat}, {9, kBar, kBar}}; });
+  EXPECT_EQ(roll.spot()->place.length, kBar);
+}
+
+TEST_F(RollTest, AnotherSongClosesIt) {
+  const auto file = juce::File(::testing::TempDir()).getChildFile("Same.mqstudio");
+  ASSERT_TRUE(project::Save(session.song(), file));
+  ASSERT_TRUE(session.Open(file));
+  EXPECT_FALSE(roll.isVisible());
+  file.deleteRecursively();
+}
+
+TEST_F(RollTest, ClosingItEndsADrag) {
+  const auto at = At(2 * kBeat, 50);
+  roll.mouseDown(Event(at, at));
+  roll.Close();
+  roll.mouseUp(Event(at, at));
+  EXPECT_EQ(session.undoes(), "a riff");
+}
+
+TEST_F(RollTest, TheLineIsRedAsItRecords) {
+  transport.on_change = [this] { roll.Refresh(); };
+  auto& line = *roll.findChildWithID("line");
+  line.setSize(2, 10);
+  const auto shot = [&] { return line.createComponentSnapshot(line.getLocalBounds()); };
+  const auto before = shot();
+  transport.Record();
+  EXPECT_FALSE(Changed(before, shot()).isEmpty());
 }
 
 TEST_F(RollTest, SaysWhatElseItChanges) {
@@ -375,6 +447,13 @@ TEST_F(RollTest, ANoteThatGoesAsItIsDraggedStaysGone) {
   roll.mouseDrag(Event(to, from));
   roll.mouseUp(Event(to, from));
   EXPECT_EQ(Written(), (std::vector<Note>{high}));
+  Write({low, high});
+  roll.ChooseAll();
+  roll.mouseDown(Event(from, from));
+  Write({high});
+  roll.mouseDrag(Event(to, from));
+  roll.mouseUp(Event(to, from));
+  EXPECT_EQ(Written(), (std::vector<Note>{high}));  // Nor does another move instead.
 }
 
 TEST_F(RollTest, AClickOnTheRulerGoesThere) {

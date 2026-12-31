@@ -31,6 +31,8 @@ class Session final : private juce::Timer {
   std::function<void()> on_leave = [] {};
 
   const project::Project& song() const { return song_; }
+  // How many there have been, as another can have tracks and clips with the same IDs.
+  int songs() const { return songs_; }
   // Where it is saved, if it ever was.
   const std::optional<juce::File>& folder() const { return folder_; }
   // The same, or where it is kept until then.
@@ -161,6 +163,7 @@ class Session final : private juce::Timer {
 
   const juce::File untitled_;
   project::Project song_;
+  int songs_ = 1;
   std::optional<juce::File> folder_;
   bool changed_ = false;
   bool kept_ = true;               // Or being kept. If not, it has changed since.
