@@ -18,6 +18,8 @@ Plays plug-ins, for any app that wants to. The first is the
   by hand meanwhile, and where in the song that was heard.
 - **`mix`**: how each track goes into the mix. It can change while the song plays without a click, and
   each track has a meter.
+- **`curve`**: how volume, pan and a plug-in's parameters change by themselves as the song plays, on
+  their sample whatever the block.
 - **`chain`**: the effects that a track, a bus or the whole mix goes through, what their sidechains
   hear, and where the sound goes next. All of it can change while the song plays without a click, and
   what is late stays in time with the rest, by a **`delay`**.
