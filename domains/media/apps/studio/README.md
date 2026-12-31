@@ -1,5 +1,7 @@
 # MuchQ Studio
 
+![Three tracks, with one soloed and one muted](docs/studio.png)
+
 Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md). It has no release yet.
 
