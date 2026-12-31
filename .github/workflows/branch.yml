@@ -47,7 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # changelogs-frozen reads the base
+          fetch-depth: 2 # changelogs-frozen reads the parent
 
       - name: Configure git safe directory
         run: git config --global --add safe.directory /__w/MoonBase/MoonBase

@@ -420,7 +420,11 @@ write_notes() { # BRANCH LINE...: on a new branch from the released commit
   printf '%s\n' "${@:2}" > "$HISTORY/$NOTES"
   in_history commit -qam "$1"
 }
-frozen() { (cd "$HISTORY" && "$REPO/scripts/changelogs-frozen" "${1:-released}") > "$WORK/said" 2>&1; }
+# Without diff.renames, as someone's own Git may be set.
+frozen() {
+  (cd "$HISTORY" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.renames GIT_CONFIG_VALUE_0=false \
+    "$REPO/scripts/changelogs-frozen" "${1:-released}") > "$WORK/said" 2>&1
+}
 thaws_since() { ! frozen "$1" && grep -q "::error file=$NOTES::$2 .*Unreleased" "$WORK/said"; }
 thaws() { thaws_since released "$1"; }
 
@@ -459,6 +463,11 @@ in_history commit -qam late
 NOTES=domains/media/apps/installer_mac/CHANGELOG.md check "nor can MuchQ Installer's" thaws_since installer~1 1.0.0
 write_notes respaced '# Moono' '' '## 1.1.0' '- Louder.' '' '## 1.0.0' '' '- The first.'
 check "only blank lines can" frozen
+unreadable() { ! frozen && grep -qF "::error file=$NOTES::\"$1\"" "$WORK/said"; }
+for heading in "## 1.2.0-beta.1" "## 1.2.0 (May 1)" "## Unreleased "; do
+  write_notes heading '# Moono' '' "$heading" '' '- Late.' '' '## 1.1.0' '' '- Louder.' '' '## 1.0.0' '' '- The first.'
+  check "a heading it couldn't freeze is refused: '$heading'" unreadable "$heading"
+done
 in_history checkout -q -B moved unreleased
 in_history mv domains/media/apps/moono domains/media/apps/moonu
 in_history commit -qm moved
@@ -471,11 +480,11 @@ in_history checkout -q -B retired released
 in_history rm -q "$NOTES" && in_history commit -qm retired
 check "a plug-in can be removed, changelog and all" frozen
 check "a base that isn't there fails" fails frozen missing
-# Its base is the commit just ahead, which a checkout of one commit doesn't have.
+# Its base is HEAD's parent, which a checkout of one commit doesn't have.
 TEST_JOB=$(sed -n '/^  test-deploy:/,/^  actionlint:/p' "$REPO/.github/workflows/branch.yml")
 check "pull requests and the merge queue run it" \
   grep -qF 'run: ./scripts/changelogs-frozen "$BASE_REVISION"' <<<"$TEST_JOB"
-check "with the history to" grep -qF 'fetch-depth: 0' <<<"$TEST_JOB"
+check "with the history to" grep -qF 'fetch-depth: 2' <<<"$TEST_JOB"
 
 # ---------------------------------------------------------------- the package
 
