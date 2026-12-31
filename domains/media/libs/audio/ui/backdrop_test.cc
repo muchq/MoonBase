@@ -2,8 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
+#include <future>
 #include <thread>
+#include <utility>
 
 #include "domains/media/libs/audio/testing/repaints.h"
 
@@ -23,6 +26,16 @@ class PanelTest : public ::testing::Test {
     g.addTransform(juce::AffineTransform::scale(kScale));
     panel.Place(g, layout);
     return image;
+  }
+  // As it is once it has been drawn.
+  juce::Image Drawn(const Backdrop::Layout& layout) {
+    Shown(layout);
+    EXPECT_TRUE(repaints.Come());
+    return Shown(layout);
+  }
+  static void Wait() {
+    std::this_thread::sleep_for(std::chrono::milliseconds(2 * Panel::kSettlesMs));
+    juce::Timer::callPendingTimersSynchronously();
   }
   // Within the edge that nothing covers, from this corner of each.
   static bool SameCorner(const juce::Image& one, const juce::Image& other, bool right, bool foot) {
@@ -50,12 +63,16 @@ class PanelTest : public ::testing::Test {
   Panel panel{backdrop, face};
 };
 
-TEST_F(PanelTest, IsThereAtOnce) {
+TEST_F(PanelTest, IsPlainUntilItIsDrawn) {
+  const auto plain = Shown(Of(400));
+  EXPECT_EQ(plain.getPixelAt(5, 5), kRust.card);
+  EXPECT_EQ(plain.getPixelAt(799, 599), kRust.card);
+  EXPECT_TRUE(repaints.Come());
   EXPECT_TRUE(Same(Shown(Of(400)), backdrop.PageFor(Of(400)).panel));
 }
 
 TEST_F(PanelTest, KeepsItsEdgesAsTheyAreWhileTheSizeChanges) {
-  const auto before = Shown(Of(400));
+  const auto before = Drawn(Of(400));
   for (const auto& layout : {Of(500, 420), Of(300, 200)}) {
     const auto during = Shown(layout);
     for (const bool right : {false, true})
@@ -65,35 +82,68 @@ TEST_F(PanelTest, KeepsItsEdgesAsTheyAreWhileTheSizeChanges) {
 }
 
 TEST_F(PanelTest, IsDrawnAgainOnceTheSizeHasSettled) {
-  Shown(Of(400));
-  Shown(Of(500));
-  EXPECT_TRUE(repaints.Come());
-  EXPECT_TRUE(Same(Shown(Of(500)), backdrop.PageFor(Of(500)).panel));
+  Drawn(Of(400));
+  EXPECT_TRUE(Same(Drawn(Of(500)), backdrop.PageFor(Of(500)).panel));
 }
 
 TEST_F(PanelTest, NotWhileItStillChanges) {
-  Shown(Of(400));
+  std::atomic<int> drawings = 0;
+  Backdrop counts(kRust, [&] {
+    ++drawings;
+    return juce::Image(juce::Image::RGB, 40, 90, true);
+  });
+  Panel its(counts, face);
+  juce::Image image(juce::Image::RGB, 100, 100, true);
+  juce::Graphics g(image);
+  its.Place(g, Of(400));
+  EXPECT_TRUE(repaints.Come());
   auto last = juce::Time::getMillisecondCounter();
   for (int width = 410; width < 500; width += 10) {
-    Shown(Of(width));
+    its.Place(g, Of(width));
     std::this_thread::sleep_for(std::chrono::milliseconds(Panel::kSettlesMs / 4));
     juce::Timer::callPendingTimersSynchronously();
     // On a busy machine that may have been long enough.
-    if (juce::Time::getMillisecondCounter() -
-            std::exchange(last, juce::Time::getMillisecondCounter()) >=
-        Panel::kSettlesMs)
-      return;
-    EXPECT_EQ(repaints.count(), 0);
+    const auto now = juce::Time::getMillisecondCounter();
+    if (now - std::exchange(last, now) >= Panel::kSettlesMs) return;
+    EXPECT_EQ(drawings, 1);
   }
 }
 
 TEST_F(PanelTest, NorIfItComesBack) {
-  Shown(Of(400));
+  Drawn(Of(400));
+  const int before = repaints.count();
   Shown(Of(500));
   Shown(Of(400));
-  std::this_thread::sleep_for(std::chrono::milliseconds(2 * Panel::kSettlesMs));
-  juce::Timer::callPendingTimersSynchronously();
+  Wait();
+  EXPECT_EQ(repaints.count(), before);
+}
+
+// As a big one takes a second or more, and the player may want to stop the song.
+TEST_F(PanelTest, NothingWaitsWhileItIsDrawn) {
+  std::promise<void> go;
+  std::atomic<int> started = 0;
+  std::atomic<bool> waited_for = false;
+  Backdrop slow(kRust, [&, may = go.get_future().share()] {
+    ++started;
+    if (may.wait_for(std::chrono::seconds(5)) == std::future_status::timeout) waited_for = true;
+    return juce::Image(juce::Image::RGB, 40, 90, true);
+  });
+  Panel its(slow, face);
+  juce::Image image(juce::Image::RGB, 100, 100, true);
+  juce::Graphics g(image);
+  its.Place(g, Of(400));
+  its.Place(g, Of(500));
+  Wait();
+  its.Place(g, Of(600));
+  Wait();
+  EXPECT_FALSE(waited_for);
+  EXPECT_LE(started, 1);  // One at a time.
   EXPECT_EQ(repaints.count(), 0);
+  go.set_value();
+  EXPECT_TRUE(repaints.Come());
+  EXPECT_EQ(started, 2);  // That size, but none that it only passed.
+  Wait();
+  EXPECT_EQ(repaints.count(), 1);
 }
 
 TEST(BackdropTest, LeavesOutWhatIsCovered) {

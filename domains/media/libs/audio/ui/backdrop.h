@@ -4,6 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <functional>
+#include <future>
 #include <utility>
 #include <vector>
 
@@ -18,7 +19,7 @@ namespace audio::look {
 class Backdrop {
  public:
   // `picture` is upright, for a phone, and gets laid on its side. It is only
-  // loaded to draw with.
+  // loaded to draw with, by any thread, and by two at once.
   Backdrop(const Theme& theme, std::function<juce::Image()> picture = nullptr)
       : theme_(theme), picture_(std::move(picture)) {}
 
@@ -45,7 +46,7 @@ class Backdrop {
     juce::Image glass;
   };
   Page PageFor(const Layout& layout);
-  // Draws one without keeping it.
+  // Draws one without keeping it, on any thread.
   Page NewPage(const Layout& layout) const;
 
   bool pictured() const { return picture_ != nullptr; }
@@ -65,7 +66,8 @@ class Backdrop {
 
 // The page of something that can change its size. As drawing one is slow, the last is used until
 // the size has stayed as it is for a moment, with what is covered of it stretched. Only that one is
-// kept.
+// kept. Another thread draws, so that nothing waits for it, and until the first is there it is
+// plain.
 class Panel final : private juce::Timer {
  public:
   static constexpr int kSettlesMs = 150;
@@ -80,8 +82,9 @@ class Panel final : private juce::Timer {
 
   const Backdrop& backdrop_;
   juce::Component& on_;
-  Backdrop::Layout drawn_, wanted_;
+  Backdrop::Layout drawn_, being_drawn_, wanted_;
   juce::Image picture_;
+  std::future<juce::Image> drawing_;  // Which this waits for when it goes.
 };
 
 }  // namespace audio::look

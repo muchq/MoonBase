@@ -105,11 +105,14 @@ TEST_F(DeskTest, GivesTheRoomOfABiggerWindowToTheSong) {
 }
 
 TEST_F(DeskTest, IsDrawnAgainOnceItsSizeHasSettled) {
-  const auto draw = [&] { (void)desk.createComponentSnapshot(desk.getLocalBounds()); };
-  draw();
-  desk.setSize(desk.getWidth() + 100, desk.getHeight());
-  draw();
+  juce::Image image(juce::Image::RGB, 100, 100, true);
+  juce::Graphics g(image);
+  juce::Component& shown = desk;
   audio::testing::Repaints repaints(desk);
+  shown.paint(g);
+  EXPECT_TRUE(repaints.Come());
+  desk.setSize(desk.getWidth() + 100, desk.getHeight());
+  shown.paint(g);
   EXPECT_TRUE(repaints.Come());
 }
 

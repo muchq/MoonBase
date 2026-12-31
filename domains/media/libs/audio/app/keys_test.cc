@@ -14,8 +14,13 @@ juce::Image Picture() {
   return image;
 }
 
-juce::Image Shown(juce::Component& component) {
-  return component.createComponentSnapshot(component.getLocalBounds(), true, look::kScale);
+juce::Image Paint(juce::Component& component) {
+  juce::Image image(juce::Image::RGB, component.getWidth() * look::kScale,
+                    component.getHeight() * look::kScale, true);
+  juce::Graphics g(image);
+  g.addTransform(juce::AffineTransform::scale(look::kScale));
+  component.paint(g);
+  return image;
 }
 
 struct KeysTest : ::testing::Test {
@@ -28,13 +33,16 @@ TEST_F(KeysTest, HasTheFootOfThePicture) {
   look::Backdrop backdrop(look::kRust, Picture);
   Keys keys(held, backdrop, [] {});
   keys.setSize(900, Keys::kHeight);
-  const auto shown = Shown(keys);
+  audio::testing::Repaints repaints(keys);
+  Paint(keys);
+  EXPECT_TRUE(repaints.Come());
+  const auto shown = Paint(keys);
   const juce::Rectangle<int> all(900, 600);
   const auto whole = backdrop.PageFor({all, all.reduced(200), {}, {}}).panel;
   // At its left, where there is only that.
   for (int y = 8; y < shown.getHeight() - 8; ++y)
     ASSERT_EQ(shown.getPixelAt(8, y),
-              whole.getPixelAt(8, whole.getHeight() - shown.getHeight() + y).withAlpha(1.0f))
+              whole.getPixelAt(8, whole.getHeight() - shown.getHeight() + y))
         << y;
 }
 
@@ -42,10 +50,11 @@ TEST_F(KeysTest, IsDrawnAgainForAnotherWidth) {
   look::Backdrop backdrop(look::kRust);
   Keys keys(held, backdrop, [] {});
   keys.setSize(900, Keys::kHeight);
-  Shown(keys);
-  keys.setSize(1000, Keys::kHeight);
-  Shown(keys);
   audio::testing::Repaints repaints(keys);
+  Paint(keys);
+  EXPECT_TRUE(repaints.Come());
+  keys.setSize(1000, Keys::kHeight);
+  Paint(keys);
   EXPECT_TRUE(repaints.Come());
 }
 

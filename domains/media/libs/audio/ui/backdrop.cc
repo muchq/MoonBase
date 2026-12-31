@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <utility>
 
@@ -171,11 +172,11 @@ const juce::Image& Backdrop::Panel(const Layout& layout) {
 }
 
 void Panel::Place(juce::Graphics& g, const Backdrop::Layout& layout) {
+  if (std::exchange(wanted_, layout) != layout) startTimer(picture_.isNull() ? 1 : kSettlesMs);
   if (picture_.isNull()) {
-    picture_ = backdrop_.NewPage(layout).panel;
-    drawn_ = wanted_ = layout;
+    g.fillAll(backdrop_.theme().menu.withAlpha(1.0f));
+    return g.fillAll(backdrop_.theme().card);
   }
-  if (std::exchange(wanted_, layout) != layout) startTimer(kSettlesMs);
   // What is covered, and what is on each side of it.
   const auto across = [](const Backdrop::Layout& of) {
     return std::array{0, of.covered.getX(), of.covered.getRight(), of.editor.getWidth()};
@@ -194,10 +195,24 @@ void Panel::Place(juce::Graphics& g, const Backdrop::Layout& layout) {
 }
 
 void Panel::timerCallback() {
+  constexpr int kLooksMs = 20;
   stopTimer();
-  if (std::exchange(drawn_, wanted_) == wanted_) return;
-  picture_ = backdrop_.NewPage(wanted_).panel;
-  on_.repaint();
+  if (drawing_.valid()) {
+    if (drawing_.wait_for(std::chrono::seconds(0)) == std::future_status::timeout)
+      return startTimer(kLooksMs);
+    auto picture = drawing_.get();
+    if (being_drawn_ == wanted_) {
+      picture_ = std::move(picture);
+      drawn_ = wanted_;
+      on_.repaint();
+    }
+  }
+  if (drawn_ == wanted_) return;
+  being_drawn_ = wanted_;
+  // Later and by this thread if there isn't another to be had.
+  drawing_ = std::async(std::launch::async | std::launch::deferred,
+                        [this, layout = wanted_] { return backdrop_.NewPage(layout).panel; });
+  startTimer(kLooksMs);
 }
 
 }  // namespace audio::look
