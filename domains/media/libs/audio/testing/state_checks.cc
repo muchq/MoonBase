@@ -4,6 +4,7 @@
 #include <cmath>
 #include <memory>
 
+#include "domains/media/libs/audio/plugin/plugin.h"
 #include "domains/media/libs/audio/testing/plugin_test.h"
 
 // What every plug-in has to do with its parameters.
@@ -61,6 +62,19 @@ TEST_F(PluginTest, WhatAValueReadsAsCanBeTypedBackIn) {
     for (float value : {0.0f, 0.2f, 0.5f, 0.8f, 1.0f}) {
       const auto text = parameter->getText(value, 0);
       EXPECT_EQ(parameter->getText(parameter->getValueForText(text), 0), text);
+    }
+  }
+}
+
+// Loading one clamps what is out of range, and skips what isn't a parameter, without a word.
+TEST_F(PluginTest, BuiltInSoundsAskOnlyForWhatTheKnobsCanReach) {
+  auto& ours = dynamic_cast<Plugin&>(*plugin);
+  for (const auto& sound : ours.presets().factory()) {
+    for (const auto& [id, value] : sound.settings) {
+      SCOPED_TRACE(juce::String(sound.name) + ": " + id);
+      const auto& range = Parameter(id).getNormalisableRange();
+      EXPECT_GE(value, range.start);
+      EXPECT_LE(value, range.end);
     }
   }
 }
