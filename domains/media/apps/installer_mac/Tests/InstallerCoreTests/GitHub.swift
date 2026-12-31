@@ -41,12 +41,11 @@ final class GitHub: URLProtocol {
 
     static func release(
         _ plugin: String, _ version: String, beta: Bool = false, draft: Bool = false, tag: String? = nil,
-        body: Any = "- Something.\n\n---\n\nFor macOS."
+        body: Any = "- Something.\n\n---\n\nFor macOS.", isEffect: Bool = false
     ) -> [String: Any] {
-        // As a synth's are, with its apps first.
-        let names = ["-app.zip", "-app-linux-x86_64.tar.gz", "-linux-x86_64.tar.gz", ".pkg"].map {
-            "\(plugin)-\(version)\($0)"
-        }
+        // A synth has apps too, which come first.
+        let apps = isEffect ? [] : ["-app.zip", "-app-linux-x86_64.tar.gz"]
+        let names = (apps + ["-linux-x86_64.tar.gz", ".pkg"]).map { "\(plugin)-\(version)\($0)" }
         return [
             "tag_name": tag ?? "\(plugin.lowercased())-v\(version)", "prerelease": beta, "draft": draft, "body": body,
             "assets": names.flatMap { [$0 + ".sha256", $0] }.map {
@@ -91,6 +90,8 @@ class MacTestCase: XCTestCase {
     var root: URL!
     var home: URL { root.appending(path: "home") }
     var plugIns: URL { home.appending(path: "Library/Audio/Plug-Ins") }
+    var applications: URL { home.appending(path: "Applications") }
+    var sharedApplications: URL { root.appending(path: "shared") }
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -108,7 +109,7 @@ class MacTestCase: XCTestCase {
     func installer(
         token: String? = nil, trust: @escaping @Sendable (URL) throws -> Void = { _ in }
     ) -> Installer {
-        Installer(list: GitHub.list, token: token, home: home, session: GitHub.session, trust: trust)
+        Installer(list: GitHub.list, token: token, home: home, sharedApplications: sharedApplications, session: GitHub.session, trust: trust)
     }
 
     static func paths(_ plugin: String) -> [String] {
@@ -122,9 +123,9 @@ class MacTestCase: XCTestCase {
         try files.copyItem(
             at: URL(filePath: "/usr/bin/true"), to: bundle.appending(path: "Contents/MacOS/\(plugin)"))
         var plist: [String: Any] = [
-            "CFBundleIdentifier": identifier ?? "com.muchq.\(plugin.lowercased())",
+            "CFBundleIdentifier": identifier ?? "com.muchq.\(plugin.lowercased())\(bundle.pathExtension == "app" ? ".app" : "")",
             "CFBundleShortVersionString": version, "CFBundleVersion": version, "CFBundleExecutable": plugin,
-            "CFBundlePackageType": "BNDL", "CFBundleName": plugin,
+            "CFBundlePackageType": bundle.pathExtension == "app" ? "APPL" : "BNDL", "CFBundleName": plugin,
         ]
         if bundle.pathExtension == "component" { plist["AudioComponents"] = [["name": plugin]] }
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
@@ -160,8 +161,26 @@ class MacTestCase: XCTestCase {
         try execute("/usr/bin/productbuild", "--package", component.path, package.path)
         GitHub.answers[packageURL(plugin, version)] = GitHub.Answer(body: try Data(contentsOf: package))
         return Release(
-            plugin: plugin, version: Version(version)!, isBeta: false, changes: [], package: packageURL(plugin, version),
-            size: 0)
+            plugin: plugin, version: Version(version)!, isBeta: false, changes: [],
+            package: Download(url: packageURL(plugin, version), size: 5_000_000), app: nil)
+    }
+
+    /// The same with an app, zipped as scripts/plugin-package does.
+    func offerSynth(_ plugin: String, _ version: String, identifier: String? = nil) async throws -> Release {
+        let release = try await offer(plugin, version)
+        let work = root.appending(path: UUID().uuidString)
+        let app = work.appending(path: "\(plugin).app")
+        try makeBundle(at: app, plugin, version, identifier: identifier)
+        let zip = work.appending(path: "app.zip")
+        try execute("/usr/bin/ditto", "-c", "-k", "--keepParent", app.path, zip.path)
+        GitHub.answers[appURL(plugin, version)] = GitHub.Answer(body: try Data(contentsOf: zip))
+        return Release(
+            plugin: plugin, version: release.version, isBeta: false, changes: [], package: release.package,
+            app: Download(url: appURL(plugin, version), size: 5_000_000))
+    }
+
+    func appURL(_ plugin: String, _ version: String) -> URL {
+        URL(string: "https://github.test/\(plugin)-\(version)-app.zip")!
     }
 
     func packageURL(_ plugin: String, _ version: String) -> URL {

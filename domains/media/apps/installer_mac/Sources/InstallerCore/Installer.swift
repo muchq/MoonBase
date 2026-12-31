@@ -2,10 +2,10 @@ import Foundation
 
 /// What is on this Mac of one plug-in.
 struct InstalledCopy: Equatable, Sendable {
-    var vst3: Version?
-    var audioUnit: Version?
-    /// Of both formats, in bytes.
+    var versions: [Format: Version] = [:]
+    /// Of every format, in bytes.
     var size: Int64 = 0
+    var app: URL?
 }
 
 /// What the window shows for one plug-in.
@@ -14,22 +14,43 @@ public struct Plugin: Equatable, Sendable {
     let copy: InstalledCopy
     /// The newest version on the channel, which may be older than the one installed.
     public let offered: Release?
+    /// The formats the player wants of every plug-in.
+    let chosen: Set<Format>
 
-    var vst3: Version? { copy.vst3 }
-    var audioUnit: Version? { copy.audioUnit }
+    var versions: [Format: Version] { copy.versions }
+    var formats: Set<Format> { Set(versions.keys) }
     var onDisk: Int64 { copy.size }
+    /// Where its app is, if it is installed.
+    public var app: URL? { copy.app }
 
-    /// The older of its two formats, if they differ.
-    public var installed: Version? { versions.min() }
+    /// The oldest of its formats, if they differ.
+    public var installed: Version? { versions.values.min() }
 
-    /// Whether installing the offered version would change anything, and take neither format back.
-    var canInstall: Bool {
-        guard let offered else { return false }
-        return versions.allSatisfy { $0 <= offered.version }
-            && (versions.count < Format.allCases.count || versions.contains { $0 < offered.version })
+    /// What the player wants of those it comes in.
+    private var wanted: Set<Format> { chosen.intersection(offered?.formats ?? Format.plugIns) }
+
+    /// The formats that aren't there, of one that is installed.
+    var missing: Set<Format> { installed == nil ? [] : wanted.subtracting(formats) }
+
+    /// Whether it comes in none of the formats chosen.
+    var isUnwanted: Bool { offered != nil && installed == nil && wanted.isEmpty }
+
+    /// Installed, but not chosen, beside others that stay if it goes.
+    public var extra: [Format] {
+        let extra = formats.subtracting(chosen)
+        return extra == formats ? [] : extra.inOrder
     }
 
-    var versions: [Version] { [vst3, audioUnit].compactMap(\.self) }
+    /// What installing the offered version would add or update. One that is installed is kept up to date even if it
+    /// isn't chosen, and nothing changes if that would take any of them back.
+    var changes: Set<Format> {
+        guard let offered, versions.values.allSatisfy({ $0 <= offered.version }) else { return [] }
+        return formats.union(wanted).intersection(offered.formats).filter { format in
+            versions[format].map { $0 < offered.version } ?? true
+        }
+    }
+
+    var canInstall: Bool { !changes.isEmpty }
 }
 
 /// Where an install has got to, in order.
@@ -57,9 +78,9 @@ enum InstallerError: LocalizedError, Equatable {
             "The download of \(name) isn't signed by MuchQ and notarized by Apple, so it wasn't installed."
         case .notAsOffered(let name): "The download isn't the version of \(name) it was offered as."
         case .older(let name): "A newer version of \(name) is already installed."
-        case .notOurs(let path): "\(path) doesn't look like a MuchQ plug-in, so it was left alone. To install ours, move it out of that folder first."
+        case .notOurs(let path): "\(path) doesn't look like MuchQ's, so it was left alone. To install ours, move it out of that folder first."
         case .cannotChange(let reason):
-            "The plug-in folder can't be changed (\(reason)). Check that you can write to ~/Library/Audio/Plug-Ins, and that all of it is on one disk."
+            "The installed copy can't be changed (\(reason)). Check that you can write to ~/Library/Audio/Plug-Ins and your Applications folder, and that they are on one disk."
         }
     }
 }
@@ -71,6 +92,8 @@ struct Installer: Sendable {
     private let list: URL
     private let token: String?
     private let plugIns: URL
+    /// The player's own, which needs no password.
+    private let applications: URL
     private let session: URLSession
     private let trust: @Sendable (URL) throws -> Void
 
@@ -78,16 +101,17 @@ struct Installer: Sendable {
         self.init(
             list: URL(string: "https://api.github.com/repos/muchq/MoonBase/releases")!,
             token: ProcessInfo.processInfo.environment["GITHUB_TOKEN"],
-            home: .homeDirectory, session: .shared)
+            home: .homeDirectory, sharedApplications: URL(filePath: "/Applications"), session: .shared)
     }
 
     init(
-        list: URL, token: String? = nil, home: URL, session: URLSession,
+        list: URL, token: String? = nil, home: URL, sharedApplications: URL, session: URLSession,
         trust: @escaping @Sendable (URL) throws -> Void = { try Trust.check($0) }
     ) {
         self.list = list
         self.token = token
         self.plugIns = home.appending(path: Self.folder)
+        self.applications = home.appending(path: "Applications")
         self.session = session
         self.trust = trust
     }
@@ -112,20 +136,26 @@ struct Installer: Sendable {
         return found
     }
 
-    func plugins(from releases: [Release], on channel: Channel, copies: [String: InstalledCopy]) -> [Plugin] {
+    func plugins(
+        from releases: [Release], on channel: Channel, as formats: Set<Format> = Format.plugIns,
+        copies: [String: InstalledCopy]
+    ) -> [Plugin] {
         Dictionary(grouping: releases, by: \.plugin).map { name, releases in
             let offered = releases.filter { channel == .beta || !$0.isBeta }.max { $0.version < $1.version }
-            return Plugin(name: name, copy: copies[name] ?? InstalledCopy(), offered: offered)
+            return Plugin(name: name, copy: copies[name] ?? InstalledCopy(), offered: offered, chosen: formats)
         }.sorted { $0.name < $1.name }
     }
 
     /// Reads all of its files, to measure them.
     func copy(of plugin: String) -> InstalledCopy {
         // Someone else's bundle counts as not installed. Installing says why it can't.
-        let installed = (try? installedVersions(of: plugin)) ?? [:]
-        return InstalledCopy(
-            vst3: installed[.vst3], audioUnit: installed[.component],
-            size: installed.keys.map { sizeOnDisk(plugIns.appending(path: $0.path(plugin))) }.reduce(0, +))
+        Format.allCases.reduce(into: InstalledCopy()) { copy, format in
+            guard let version = try? installedVersion(of: plugin, as: format) else { return }
+            let place = place(of: plugin, as: format)
+            copy.versions[format] = version
+            copy.size += sizeOnDisk(place)
+            if format == .app { copy.app = place }
+        }
     }
 
     /// One for each plug-in in the releases.
@@ -133,66 +163,95 @@ struct Installer: Sendable {
         Dictionary(uniqueKeysWithValues: Set(releases.map(\.plugin)).map { ($0, copy(of: $0)) })
     }
 
-    /// Installs or updates both formats, or changes nothing. Reports each step from any thread.
-    func install(_ release: Release, report: @escaping @Sendable (Step) -> Void = { _ in }) async throws {
+    /// Installs or updates each format, or changes nothing. Reports each step from any thread.
+    func install(
+        _ release: Release, as formats: Set<Format> = Format.plugIns,
+        report: @escaping @Sendable (Step) -> Void = { _ in }
+    ) async throws {
         let stage = try makeStage()
         defer { try? FileManager.default.removeItem(at: stage) }
 
-        let (download, response) = try await session.download(
-            from: release.package, delegate: DownloadWatcher { report(.downloading($0)) })
+        let formats = Format.plugIns
+        let downloads = release.downloads(for: formats)
+        let total = Double(downloads.map(\.size).reduce(0, +))
+        var arrived = 0.0
+        var files: [URL] = []
+        for download in downloads {
+            let start = arrived
+            let file = stage.appending(path: download.url.lastPathComponent)
+            try await fetch(download.url, to: file) { fraction in
+                report(.downloading(total > 0 ? (start + fraction * Double(download.size)) / total : fraction))
+            }
+            arrived += Double(download.size)
+            files.append(file)
+        }
         report(.installing)
-        let package = stage.appending(path: "download.pkg")
-        try FileManager.default.moveItem(at: download, to: package)
-        _ = try accepted(response)
-        let expanded = stage.appending(path: "expanded")
+
+        let unpacked = stage.appending(path: "unpacked")
         do {
-            try execute("/usr/sbin/pkgutil", "--expand-full", package.path, expanded.path)
+            for file in files {
+                if file.pathExtension == "pkg" {
+                    try execute("/usr/sbin/pkgutil", "--expand-full", file.path, unpacked.path)
+                } else {
+                    try execute("/usr/bin/ditto", "-x", "-k", file.path, stage.appending(path: "app").path)
+                }
+            }
         } catch {
             throw InstallerError.unpackable(release.plugin)
         }
 
-        let payload = expanded.appending(path: "\(release.plugin).pkg/Payload")
-        for format in Format.allCases {
-            let bundle = payload.appending(path: format.path(release.plugin))
+        var moves: [(from: URL, to: URL)] = []
+        for format in formats.inOrder {
+            let bundle =
+                if let path = format.path(release.plugin) {
+                    unpacked.appending(path: "\(release.plugin).pkg/Payload/\(path)")
+                } else {
+                    stage.appending(path: "app/\(release.plugin).app")
+                }
             do { try trust(bundle) } catch { throw InstallerError.untrusted(release.plugin) }
-            guard let found = Identity(of: bundle), found.identifier == identifier(of: release.plugin),
-                found.version == release.version, found.isAudioUnit == (format == .component)
+            guard let found = Identity(of: bundle), found.identifier == format.identifier(of: release.plugin),
+                found.version == release.version, found.isAudioUnit == (format == .audioUnit)
             else { throw InstallerError.notAsOffered(release.plugin) }
+            moves.append((bundle, place(of: release.plugin, as: format)))
         }
-        guard try installedVersions(of: release.plugin).values.allSatisfy({ $0 <= release.version }) else {
-            throw InstallerError.older(release.plugin)
+        for format in formats.inOrder {
+            if let installed = try installedVersion(of: release.plugin, as: format), installed > release.version {
+                throw InstallerError.older(release.plugin)
+            }
         }
-        try move(
-            Format.allCases.map { format in
-                let path = format.path(release.plugin)
-                return (payload.appending(path: path), plugIns.appending(path: path))
-            })
+        try move(moves)
     }
 
-    /// Removes both formats, or changes nothing. Presets stay.
-    func remove(_ plugin: String) throws {
-        _ = try installedVersions(of: plugin)
+    /// Removes each format that is there, or changes nothing. Presets stay.
+    func remove(_ plugin: String, _ formats: Set<Format> = Set(Format.allCases)) throws {
+        let formats = Set(Format.allCases)
+        let present = try formats.inOrder.filter { try installedVersion(of: plugin, as: $0) != nil }
         let stage = try makeStage()
         defer { try? FileManager.default.removeItem(at: stage) }
-        try move(
-            Format.allCases.map { format in
-                let path = format.path(plugin)
-                return (plugIns.appending(path: path), stage.appending(path: path))
-            }.filter { exists($0.0) })
+        try move(present.map { (place(of: plugin, as: $0), stage.appending(path: $0.rawValue)) })
     }
 
-    /// One for each format present. Throws if one of them isn't ours.
-    private func installedVersions(of plugin: String) throws -> [Format: Version] {
-        var versions: [Format: Version] = [:]
-        for format in Format.allCases {
-            let bundle = plugIns.appending(path: format.path(plugin))
-            guard exists(bundle) else { continue }
-            guard let found = Identity(of: bundle), found.identifier == identifier(of: plugin) else {
-                throw InstallerError.notOurs(bundle.path)
-            }
-            versions[format] = found.version
+    private func fetch(_ url: URL, to file: URL, report: @escaping @Sendable (Double) -> Void) async throws {
+        let (download, response) = try await session.download(from: url, delegate: DownloadWatcher(report: report))
+        try FileManager.default.moveItem(at: download, to: file)
+        _ = try accepted(response)
+    }
+
+    /// Where a format is, or would go.
+    private func place(of plugin: String, as format: Format) -> URL {
+        if let path = format.path(plugin) { return plugIns.appending(path: path) }
+        let own = applications.appending(path: "\(plugin).app")
+        return own
+    }
+
+    /// Nil if it isn't there. Throws if what is there isn't ours.
+    private func installedVersion(of plugin: String, as format: Format) throws -> Version? {
+        let bundle = place(of: plugin, as: format)
+        guard exists(bundle) else { return nil }
+        guard let found = Identity(of: bundle), found.identifier == format.identifier(of: plugin) else {
+            throw InstallerError.notOurs(bundle.path)
         }
-        return versions
+        return found.version
     }
 
     /// On the same disk as the plug-in folder, so that moving between them is a rename.
@@ -203,21 +262,25 @@ struct Installer: Sendable {
     }
 }
 
-private enum Format: CaseIterable {
-    case vst3, component
-
-    func path(_ plugin: String) -> String {
+extension Format {
+    /// In the plug-in folder, and in the package. Nil for the app, which goes in neither.
+    fileprivate func path(_ plugin: String) -> String? {
         switch self {
         case .vst3: "VST3/\(plugin).vst3"
-        case .component: "Components/\(plugin).component"
+        case .audioUnit: "Components/\(plugin).component"
+        case .app: nil
         }
+    }
+
+    fileprivate func identifier(of plugin: String) -> String {
+        "com.muchq.\(plugin.lowercased())\(self == .app ? ".app" : "")"
     }
 }
 
 private struct Identity {
     let identifier: String
     let version: Version
-    /// The formats share an identifier, but only this one lists its audio components.
+    /// The plug-in formats share an identifier, but only this one lists its audio components.
     let isAudioUnit: Bool
 
     /// Nil for a link too, which could point at anything by the time it is loaded.
@@ -234,8 +297,6 @@ private struct Identity {
         self.isAudioUnit = plist["AudioComponents"] != nil
     }
 }
-
-private func identifier(of plugin: String) -> String { "com.muchq.\(plugin.lowercased())" }
 
 private func sizeOnDisk(_ bundle: URL) -> Int64 {
     let files = FileManager.default.enumerator(at: bundle, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])

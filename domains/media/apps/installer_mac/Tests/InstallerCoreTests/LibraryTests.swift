@@ -40,7 +40,7 @@ final class LibraryTests: MacTestCase {
                 "Moono: 1.0.0 installed, 1.1.0 available; Update",
                 "Moonquake: 1.0.0 installed, up to date; -",
                 "Polymoon: 1.1.0 installed; -",
-                "Quokka: 1.0.0 installed, Audio Unit missing; Repair",
+                "Quokka: 1.0.0 installed, Audio Unit missing; Add",
                 "Trucks: 1.0.0 available; Install",
             ])
         XCTAssertEqual(
@@ -90,7 +90,7 @@ final class LibraryTests: MacTestCase {
         let release = try await offer("Quokka", "1.0.0")
         let half = DispatchSemaphore(value: 0)
         let checked = DispatchSemaphore(value: 0)
-        GitHub.answers[release.package]?.hold = half
+        GitHub.answers[release.package.url]?.hold = half
         let library = library(trust: { if $0.lastPathComponent == "Quokka.vst3" { checked.wait() } })
         await library.refresh()
         XCTAssertNil(library.step)
@@ -126,8 +126,15 @@ final class LibraryTests: MacTestCase {
         // Both formats, and a little for the rest of each bundle.
         XCTAssertEqual(Double(library.plugins[0].onDisk), 100_000_000, accuracy: 2_000_000)
         XCTAssertEqual(
-            library.plugins.map { $0.size.replacing(#/^[0-9.]+ [kM]B on disk/#, with: "Some on disk") },
-            ["Some on disk, 5 MB to download", "Some on disk", "5 MB to download"])
+            library.plugins.map { $0.size.replacing(#/[0-9.]+ [kM]B on disk/#, with: "some on disk") },
+            [
+                "VST3 and Audio Unit, some on disk, 5 MB to download", "VST3 and Audio Unit, some on disk",
+                "5 MB to download",
+            ])
+        library.choose(.app, true)
+        XCTAssertEqual(
+            library.plugins.map { $0.size.replacing(#/^.* on disk, /#, with: "") },
+            ["10 MB to download", "5 MB to download", "10 MB to download"])
     }
 
     @MainActor func testOnlyARefreshLooksAtEveryPluginOnDisk() async throws {
@@ -265,13 +272,13 @@ final class LibraryTests: MacTestCase {
         try makeBundle(at: plugIns.appending(path: "Components/Moono.component"), "Moono", "1.1.0")
         let library = library()
         await library.refresh()
-        XCTAssertEqual(library.plugins.map(\.status), ["VST3 1.0.0 and Audio Unit 1.1.0 installed"])
+        XCTAssertEqual(library.plugins.map(\.status), ["VST3 1.0.0, Audio Unit 1.1.0 installed"])
         XCTAssertEqual(library.plugins.map(\.action), [nil])
         XCTAssertEqual(library.plugins.map(\.news), [[]])
 
         library.choose(.beta)
         XCTAssertEqual(
-            library.plugins.map(\.status), ["VST3 1.0.0 and Audio Unit 1.1.0 installed, 1.1.0 beta available"])
+            library.plugins.map(\.status), ["VST3 1.0.0, Audio Unit 1.1.0 installed, 1.1.0 beta available"])
         XCTAssertEqual(library.plugins.map(\.summary), ["Update to 1.1.0 beta"])
         await library.updateAll()
 
@@ -294,5 +301,118 @@ final class LibraryTests: MacTestCase {
         await library.install([library.plugins[2]])
         XCTAssertNotNil(library.problem)
         XCTAssertEqual(library.completed, 2)
+    }
+
+    // MARK: Choosing the formats
+
+    @MainActor func testStartsWithBothPluginFormatsAndRemembersAnotherChoice() {
+        let library = library()
+        XCTAssertEqual(library.formats, [.vst3, .audioUnit])
+        library.choose(.audioUnit, false)
+        library.choose(.app, true)
+        XCTAssertEqual(library.formats, [.vst3, .app])
+        XCTAssertEqual(self.library().formats, [.vst3, .app])
+
+        library.choose(.vst3, false)
+        library.choose(.app, false)
+        XCTAssertEqual(library.formats, [.app], "Something has to be chosen.")
+        XCTAssertEqual(self.library().formats, [.app])
+    }
+
+    @MainActor func testOneWithTheChosenFormatsIsUpToDate() async throws {
+        try GitHub.publish([GitHub.release("Moono", "1.0.0"), GitHub.release("Quokka", "1.0.0", isEffect: true)])
+        for plugin in ["Moono", "Quokka"] {
+            try makeBundle(at: plugIns.appending(path: "VST3/\(plugin).vst3"), plugin, "1.0.0")
+        }
+        let library = library()
+        library.choose(.audioUnit, false)
+        await library.refresh()
+        XCTAssertEqual(library.plugins.map(\.status), ["1.0.0 installed, up to date", "1.0.0 installed, up to date"])
+        XCTAssertEqual(library.updates.map(\.name), [])
+
+        // Only a synth has one to miss.
+        library.choose(.app, true)
+        XCTAssertEqual(
+            library.plugins.map(\.status), ["1.0.0 installed, App missing", "1.0.0 installed, up to date"])
+        XCTAssertEqual(library.plugins.map(\.action), [.add, nil])
+    }
+
+    @MainActor func testAnUpdateKeepsToTheFormatsThereOrChosen() async throws {
+        try GitHub.publish([GitHub.release("Moono", "1.1.0")])
+        _ = try await offerSynth("Moono", "1.1.0")
+        try putInPlace("Moono", "1.0.0")
+        let library = library()
+        // The Audio Unit is no longer chosen, but an old one left behind would be worse than a new one.
+        library.choose(.audioUnit, false)
+        await library.refresh()
+        await library.updateAll()
+        XCTAssertNil(library.problem)
+        XCTAssertEqual(library.plugins.map(\.versions), [[.vst3: Version("1.1.0")!, .audioUnit: Version("1.1.0")!]])
+
+        try FileManager.default.removeItem(at: plugIns)
+        try makeBundle(at: plugIns.appending(path: "VST3/Moono.vst3"), "Moono", "1.0.0")
+        await library.refresh()
+        await library.updateAll()
+        XCTAssertEqual(library.plugins.map(\.versions), [[.vst3: Version("1.1.0")!]])
+    }
+
+    @MainActor func testChangingTheChoiceDeletesNothingUntilAsked() async throws {
+        try GitHub.publish([GitHub.release("Moono", "1.0.0")])
+        try putInPlace("Moono", "1.0.0")
+        let before = try everything()
+        let library = library()
+        await library.refresh()
+        XCTAssertEqual(library.plugins.map(\.extra), [[]])
+        library.choose(.audioUnit, false)
+        await library.refresh()
+        await library.updateAll()
+        XCTAssertEqual(try everything(), before)
+        XCTAssertEqual(library.plugins.map(\.extra), [[.audioUnit]])
+
+        await library.remove(library.plugins[0], .audioUnit)
+        XCTAssertNil(library.problem)
+        XCTAssertEqual(library.plugins.map(\.versions), [[.vst3: Version("1.0.0")!]])
+        XCTAssertEqual(library.plugins.map(\.extra), [[]])
+    }
+
+    @MainActor func testAnAppAloneCanBeOpenedAndNeedsNoRestart() async throws {
+        try GitHub.publish([GitHub.release("Moono", "1.0.0"), GitHub.release("Quokka", "1.0.0", isEffect: true)])
+        _ = try await offerSynth("Moono", "1.0.0")
+        let library = library()
+        library.choose(.app, true)
+        library.choose(.vst3, false)
+        library.choose(.audioUnit, false)
+        await library.refresh()
+        XCTAssertEqual(
+            library.plugins.map(\.status), ["1.0.0 available", "No app: choose VST3 or Audio Unit to get it"])
+        XCTAssertEqual(library.plugins.map(\.summary), ["1.0.0", "No app"])
+        XCTAssertEqual(library.plugins.map(\.action), [.install, nil])
+        XCTAssertEqual(library.plugins.map(\.app), [nil, nil])
+
+        await library.install([library.plugins[0]])
+
+        XCTAssertNil(library.problem)
+        XCTAssertEqual(library.plugins[0].app?.path, applications.appending(path: "Moono.app").path)
+        XCTAssertFalse(library.needsRestart)
+        await library.remove(library.plugins[0])
+        XCTAssertNil(library.problem)
+        XCTAssertFalse(library.needsRestart)
+        XCTAssertNil(library.plugins[0].app)
+    }
+
+    @MainActor func testShowsHowFarBothDownloadsHaveGot() async throws {
+        try GitHub.publish([GitHub.release("Moono", "1.0.0")])
+        let release = try await offerSynth("Moono", "1.0.0")
+        let half = DispatchSemaphore(value: 0)
+        GitHub.answers[try XCTUnwrap(release.app).url]?.hold = half
+        let library = library()
+        library.choose(.app, true)
+        await library.refresh()
+        let installing = Task { await library.install(library.plugins) }
+        for _ in 0..<250 where library.step?.fraction ?? 0 < 0.7 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(library.step?.fraction ?? 0, 0.75, accuracy: 0.05)
+        half.signal()
+        await installing.value
+        XCTAssertNil(library.problem)
     }
 }

@@ -14,13 +14,14 @@ final class PosterTests: MacTestCase {
         let copied = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".jpg") }
         XCTAssertEqual(posters.count, copied.count)
         for (name, (_, picture)) in posters { XCTAssertNotNil(NSImage(data: picture), name) }
+        XCTAssertEqual(posters["moonquake"]?.poster.about.hasPrefix("A synth for kick drums."), true)
         XCTAssertEqual(posters["moonquake"]?.poster.isDark, true)
         XCTAssertEqual(posters["quokka"]?.poster.isDark, false)
     }
 
     func testLeavesOutOneItCannotRead() throws {
         let good = """
-            {"line": "", "ink": "#FF8000", "quiet": "#000000", "accent": "#000000", "onAccent": "#000000"}
+            {"line": "", "about": "", "ink": "#FF8000", "quiet": "#000000", "accent": "#000000", "onAccent": "#000000"}
             """
         for (name, facts) in [
             ("good", good), ("colour", good.replacing("#FF8000", with: "orange")), ("missing", "{}"), ("bare", good),

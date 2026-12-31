@@ -1,6 +1,6 @@
 // Prints what is in the app's window, a line for each element: role|title|description|value. The
 // window's own value is its size.
-// Given a label, presses the button that has it instead, or selects the row that says it, or fails
+// Given a label, presses the button or checkbox that has it instead, or selects the row that says it, or fails
 // if there is neither enabled.
 // In Swift because AppleScript can't read SwiftUI's button labels.
 import AppKit
@@ -30,7 +30,7 @@ func show(_ element: AXUIElement) {
 }
 
 func press(_ label: String, in element: AXUIElement) -> Bool {
-    if attribute("AXRole", of: element) as? String == "AXButton",
+    if let role = attribute("AXRole", of: element) as? String, ["AXButton", "AXCheckBox"].contains(role),
         ["AXTitle", "AXDescription"].contains(where: { attribute($0, of: element) as? String == label }),
         attribute("AXEnabled", of: element) as? Bool == true
     {

@@ -81,6 +81,7 @@ jobs:
             # Its line shows only when the app has read its poster.
             folder=$(tr '[:upper:]' '[:lower:]' <<<"$plugin")
             out/window | grep -F "|$(plutil -extract line raw "domains/media/apps/$folder/docs/poster.json")"
+            out/window | grep -F "|$(plutil -extract about raw "domains/media/apps/$folder/docs/poster.json")"
           done
           # The list of what is new has something in it.
           out/window | sed -n '/^AXHeading.* new in /,$p' | grep '^AXStaticText'
@@ -95,6 +96,25 @@ jobs:
             press "Remove"
           done
           for _ in {1..10}; do [ -d "$moono" ] || break; sleep 1; done
+          [ ! -d "$moono" ]
+
+          # The same with its app, which opens from its page.
+          app=~/Applications/Moono.app
+          press "Install as"
+          sleep 1
+          screencapture -x screenshots/Formats.png
+          press "App"
+          press "Install as"
+          press "Install Moono"
+          press "Open Moono"
+          screencapture -x screenshots/App.png
+          for _ in {1..30}; do ! pgrep -f "$app/Contents/MacOS/Moono" || break; sleep 1; done
+          pkill -f "$app/Contents/MacOS/Moono"
+          [ -d "$moono" ]
+          press "Remove Moono"
+          press "Remove"
+          for _ in {1..10}; do [ -d "$app" ] || break; sleep 1; done
+          [ ! -d "$app" ]
           [ ! -d "$moono" ]
           pkill -x MuchQInstaller
       - uses: actions/upload-artifact@v7

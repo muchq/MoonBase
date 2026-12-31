@@ -36,7 +36,7 @@ struct LibraryView: View {
         .frame(height: PosterView.size.height - titleBar)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { titleBar = $0 }
         .onChange(of: library.completed) {
-            AccessibilityNotification.Announcement("Done. \(PluginPage.restart)").post()
+            AccessibilityNotification.Announcement(library.needsRestart ? "Done. \(PluginPage.restart)" : "Done.").post()
         }
         // Not on the page's button. That goes once the plug-in is removed, and
         // the dialog would never be told it had closed.
@@ -44,6 +44,10 @@ struct LibraryView: View {
             "Remove \(removing?.name ?? "")?", isPresented: $isRemoving, presenting: removing
         ) { plugin in
             Button("Remove", role: .destructive) { Task { await library.remove(plugin) } }
+            // Those left over from an earlier choice.
+            ForEach(plugin.extra, id: \.self) { format in
+                Button("Remove Only the \(format.title)") { Task { await library.remove(plugin, format) } }
+            }
         } message: { _ in
             Text("Your presets stay.")
         }
@@ -75,6 +79,7 @@ struct LibraryView: View {
 private struct Sidebar: View {
     let library: Library
     @Binding var selection: String?
+    @State private var isChoosing = false
 
     var body: some View {
         List(library.plugins, id: \.name, selection: $selection) { plugin in
@@ -117,6 +122,22 @@ private struct Sidebar: View {
                     .controlSize(.large)
                     .disabled(library.isBusy)
                 }
+                Button {
+                    isChoosing.toggle()
+                } label: {
+                    HStack {
+                        Text(library.formats.titles).lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Install as")
+                .accessibilityValue(library.formats.titles)
+                .help("Choose what to install of each plug-in")
+                .popover(isPresented: $isChoosing, arrowEdge: .trailing) { FormatChoice(library: library) }
+                .disabled(library.isBusy)
                 HStack {
                     Picker(
                         "Channel", selection: Binding(get: { library.channel }, set: { library.choose($0) })
@@ -144,6 +165,41 @@ private struct Sidebar: View {
     }
 }
 
+private struct FormatChoice: View {
+    let library: Library
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Install as").font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(Format.allCases, id: \.self) { format in
+                let isChosen = library.formats.contains(format)
+                Toggle(isOn: Binding(get: { isChosen }, set: { library.choose(format, $0) })) {
+                    Text(format.title)
+                    Text(use(of: format))
+                }
+                .accessibilityLabel(format.title)
+                .accessibilityHint(use(of: format))
+                // Something has to be chosen.
+                .disabled(library.isBusy || (isChosen && library.formats.count == 1))
+            }
+            Text("This changes nothing you have installed. Each plug-in’s page can add or remove one.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(width: 270, alignment: .leading)
+    }
+
+    private func use(of format: Format) -> String {
+        switch format {
+        case .vst3: "For most DAWs"
+        case .audioUnit: "For Logic and GarageBand"
+        case .app: "Plays without a DAW. Synths only."
+        }
+    }
+}
+
 private struct PluginPage: View {
     static let restart = "Restart your DAW to load the changes."
 
@@ -162,13 +218,16 @@ private struct PluginPage: View {
                 .minimumScaleFactor(0.5)
                 .accessibilityAddTraits(.isHeader)
             if !poster.line.isEmpty { Text(poster.line).font(.title3.weight(.medium)).padding(.top, 2) }
+            if !poster.about.isEmpty {
+                Text(poster.about).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(plugin.status)
                 if !plugin.size.isEmpty { Text(plugin.size) }
             }
             .foregroundStyle(Color(contrast == .increased ? poster.ink : poster.quiet))
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 6)
+            .padding(.top, 10)
             HStack(spacing: 8) {
                 if library.working == plugin.name {
                     VStack(alignment: .leading, spacing: 6) {
@@ -222,6 +281,11 @@ private struct PluginPage: View {
             Button(action.rawValue) { Task { await library.install([plugin]) } }
                 .accessibilityLabel("\(action.rawValue) \(plugin.name)")
                 .buttonStyle(PosterButton(text: Color(poster.onAccent), fill: Color(poster.accent)))
+        }
+        if let app = plugin.app {
+            Button("Open") { NSWorkspace.shared.open(app) }
+                .accessibilityLabel("Open \(plugin.name)")
+                .buttonStyle(PosterButton(text: Color(poster.ink), fill: Color(poster.ink).opacity(0.14)))
         }
         if plugin.installed != nil {
             Button("Remove", action: remove)
