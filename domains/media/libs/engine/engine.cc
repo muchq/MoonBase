@@ -337,7 +337,7 @@ void Engine::Tick() {
     if (unexplained_ < kMostUnexplained) Launch();
     if (stopped()) playing_ = false;
   }
-  for (const auto& [track, said] : std::exchange(heard_, {})) on_settings(track, said);
+  for (const auto& [track, drifted] : std::exchange(heard_, {})) on_settings(track, drifted);
   if (std::exchange(changed_, false)) on_change();
   // One that hasn't played yet has nothing new to save.
   const bool none = std::ranges::none_of(
@@ -372,7 +372,8 @@ void Engine::Hear(const juce::MemoryBlock& packed) {
   }
   if (message.kind == Kind::kSettings || message.kind == Kind::kDrifted) {
     track.settings = message.rest;
-    heard_[found->first] |= message.kind == Kind::kSettings;
+    const bool drifted = message.kind == Kind::kDrifted;
+    heard_.try_emplace(found->first, drifted).first->second &= drifted;
     return;
   }
   changed_ = true;

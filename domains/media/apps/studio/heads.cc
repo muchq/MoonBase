@@ -117,7 +117,8 @@ class Fader final : public juce::Slider {
   int XOf(double value) const { return juce::roundToInt(getPositionOfValue(value)); }
   void startedDragging() override { from_ = getValue(); }
   void stoppedDragging() override {
-    if (*std::exchange(from_, {}) != getValue()) on_moved();
+    const auto from = std::exchange(from_, {});
+    if (isEnabled() && from != getValue()) on_moved();  // Or a curve has it now.
   }
   void resized() override {
     Slider::resized();
@@ -155,7 +156,7 @@ class Heads::Head final : public juce::Component {
                       if (rows_.open(track_))
                         rows_.Close(track_);
                       else
-                        rows_.Open(track_);
+                        rows_.Open(session_.song(), track_);
                     }),
         mute_("mute", "Mute",
               [this] {
@@ -201,7 +202,7 @@ class Heads::Head final : public juce::Component {
     solo_.setToggleState(session_.soloed(track_), juce::dontSendNotification);
     automation_.setToggleState(rows_.open(track_), juce::dontSendNotification);
     lane_.setVisible(rows_.open(track_));
-    lane_.Show(NameOf(session_, rows_.Shown(session_, track)));
+    lane_.Show(NameOf(session_, rows_.Shown(session_.song(), track_)));
     Follow(track);
   }
 
@@ -233,6 +234,7 @@ class Heads::Head final : public juce::Component {
       });
     };
     fader.onValueChange = [this, &fader, part] {
+      if (!fader.isEnabled()) return;  // As a screen reader can move it all the same.
       auto mix = project::Find(session_.song(), track_)->mix;
       mix.*part = fader.getValue();
       session_.TryMix(track_, mix);

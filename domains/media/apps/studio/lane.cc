@@ -15,6 +15,7 @@ namespace look = audio::look;
 using engine::Curve;
 using engine::Mix;
 using engine::Point;
+using engine::Tick;
 using look::kGrid;
 using Kind = Target::Kind;
 
@@ -44,17 +45,11 @@ Scale ScaleOf(const Target& target) {
 }
 
 // What the plug-in lets a curve move, if it is loaded.
-std::vector<engine::Parameter> OfferedBy(const Session& session, int plugin) {
+const std::vector<engine::Parameter>& OfferedBy(const Session& session, int plugin) {
+  static const std::vector<engine::Parameter> kNone;
   const auto& all = session.engine().tracks();
   const auto found = all.find(plugin);
-  return found == all.end() ? std::vector<engine::Parameter>() : found->second.parameters;
-}
-
-// Of a track or anything on it, by the ID of a plug-in there.
-const engine::ParameterCurves* CurvesOf(const project::Track& track, int plugin) {
-  if (track.instrument && plugin == track.id) return &track.curves.parameters;
-  const auto effect = std::ranges::find(track.effects, plugin, &project::Effect::id);
-  return effect == track.effects.end() ? nullptr : &effect->curves;
+  return found == all.end() ? kNone : found->second.parameters;
 }
 
 }  // namespace
@@ -70,42 +65,45 @@ juce::String PanText(double pan) {
   return juce::String(percent) + (pan < 0 ? "% left" : "% right");
 }
 
-const Curve& CurveOf(const project::Track& track, const Target& target) {
+const Curve& CurveOf(const project::Project& song, int track, const Target& target) {
   static const Curve kNone;
-  if (target.kind == Kind::kVolume) return track.curves.volume;
-  if (target.kind == Kind::kPan) return track.curves.pan;
-  const auto* const curves = CurvesOf(track, target.plugin);
-  if (curves == nullptr) return kNone;
-  const auto found = curves->find(target.parameter);
-  return found == curves->end() ? kNone : found->second;
+  if (target.kind == Kind::kParameter) {
+    const auto* const plugin = project::PluginOf(song, target.plugin);
+    if (plugin == nullptr) return kNone;
+    const auto found = plugin->curves.find(target.parameter);
+    return found == plugin->curves.end() ? kNone : found->second;
+  }
+  const auto* const found = project::Find(song, track);
+  if (found == nullptr) return kNone;
+  return target.kind == Kind::kVolume ? found->curves.volume : found->curves.pan;
 }
 
-void SetCurve(project::Track& track, const Target& target, Curve curve) {
-  if (target.kind == Kind::kVolume) {
-    track.curves.volume = std::move(curve);
-  } else if (target.kind == Kind::kPan) {
-    track.curves.pan = std::move(curve);
-  } else if (auto* const curves =
-                 const_cast<engine::ParameterCurves*>(CurvesOf(track, target.plugin))) {
+void SetCurve(project::Project& song, int track, const Target& target, Curve curve) {
+  if (target.kind == Kind::kParameter) {
+    auto* const plugin = project::PluginOf(song, target.plugin);
+    if (plugin == nullptr) return;
     if (curve.empty())
-      curves->erase(target.parameter);
+      plugin->curves.erase(target.parameter);
     else
-      (*curves)[target.parameter] = std::move(curve);
+      plugin->curves[target.parameter] = std::move(curve);
+  } else if (auto* const found = project::Find(song, track)) {
+    (target.kind == Kind::kVolume ? found->curves.volume : found->curves.pan) = std::move(curve);
   }
 }
 
 Name NameOf(const Session& session, const Target& target) {
   if (target.kind == Kind::kVolume) return {"Volume", {}};
   if (target.kind == Kind::kPan) return {"Pan", {}};
-  const auto offered = OfferedBy(session, target.plugin);
+  const auto& offered = OfferedBy(session, target.plugin);
   const auto found = std::ranges::find(offered, target.parameter, &engine::Parameter::id);
   const auto* const plugin = project::PluginOf(session.song(), target.plugin);
   return {juce::String(found == offered.end() ? target.parameter : found->name),
           plugin ? plugin->name : juce::String()};
 }
 
-void Rows::Open(int track, const Target& target) {
-  lanes_[track] = target;
+void Rows::Open(const project::Project& song, int track, const Target& target) {
+  const auto* const plugin = project::PluginOf(song, target.plugin);
+  lanes_[track] = {target, plugin ? *plugin : project::Plugin()};
   on_change();
 }
 
@@ -114,16 +112,13 @@ void Rows::Close(int track) {
   on_change();
 }
 
-Target Rows::Shown(const Session& session, const project::Track& track) const {
-  const auto found = lanes_.find(track.id);
+Target Rows::Shown(const project::Project& song, int track) const {
+  const auto found = lanes_.find(track);
   if (found == lanes_.end()) return {};
-  const auto& target = found->second;
-  if (target.kind != Kind::kParameter || !CurveOf(track, target).empty()) return target;
-  const auto offered = OfferedBy(session, target.plugin);
-  const bool there =
-      CurvesOf(track, target.plugin) != nullptr &&
-      std::ranges::find(offered, target.parameter, &engine::Parameter::id) != offered.end();
-  return there ? target : Target();
+  const auto& [target, plugin] = found->second;
+  if (target.kind != Kind::kParameter) return target;
+  const auto* const now = project::PluginOf(song, target.plugin);
+  return now && now->SameAs(plugin) ? target : Target();
 }
 
 int Rows::TopOf(const project::Project& song, size_t row) const {
@@ -146,33 +141,33 @@ juce::PopupMenu LaneMenu(Session& session, Rows& rows, int id) {
   juce::PopupMenu menu;
   const auto* const track = project::Find(session.song(), id);
   if (track == nullptr) return menu;
-  const auto shown = rows.Shown(session, *track);
+  const auto shown = rows.Shown(session.song(), id);
   const auto add = [&](juce::PopupMenu& to, const Target& target, const juce::String& name) {
     const auto dot = " " + juce::String::charToString(0x2022);
-    to.addItem(name + (CurveOf(*track, target).empty() ? juce::String() : dot), true,
-               target == shown, [&rows, id, target] { rows.Open(id, target); });
+    to.addItem(name + (CurveOf(session.song(), id, target).empty() ? juce::String() : dot), true,
+               target == shown,
+               [&session, &rows, id, target] { rows.Open(session.song(), id, target); });
   };
   add(menu, {Kind::kVolume}, "Volume");
   add(menu, {Kind::kPan}, "Pan");
-  const auto add_plugin = [&](int plugin, const juce::String& name) {
-    auto offered = OfferedBy(session, plugin);
-    for (const auto& [parameter, curve] : *CurvesOf(*track, plugin))
+  const auto add_plugin = [&](int its, const project::Plugin& plugin) {
+    auto offered = OfferedBy(session, its);
+    for (const auto& [parameter, curve] : plugin.curves)
       if (std::ranges::find(offered, parameter, &engine::Parameter::id) == offered.end())
         offered.push_back({parameter, parameter});
     if (offered.empty()) return;
     juce::PopupMenu parameters;
-    for (const auto& each : offered)
-      add(parameters, {Kind::kParameter, plugin, each.id}, each.name);
-    menu.addSubMenu(name, parameters, true, nullptr, shown.plugin == plugin);
+    for (const auto& each : offered) add(parameters, {Kind::kParameter, its, each.id}, each.name);
+    menu.addSubMenu(plugin.name, parameters, true, nullptr, shown.plugin == its);
   };
-  if (track->instrument) add_plugin(id, track->instrument->name);
-  for (const auto& effect : track->effects) add_plugin(effect.id, effect.plugin.name);
+  if (track->instrument) add_plugin(id, *track->instrument);
+  for (const auto& effect : track->effects) add_plugin(effect.id, effect.plugin);
   menu.addSeparator();
-  menu.addItem("Remove its curve", !CurveOf(*track, shown).empty(), false, [&session, id, shown] {
-    session.Edit("removing the curve of " + NameOf(session, shown).name, [id, shown](auto& song) {
-      if (auto* const each = project::Find(song, id)) SetCurve(*each, shown, {});
-    });
-  });
+  menu.addItem("Remove its curve", !CurveOf(session.song(), id, shown).empty(), false,
+               [&session, id, shown] {
+                 session.Edit("removing the curve of " + NameOf(session, shown).name,
+                              [id, shown](auto& song) { SetCurve(song, id, shown, {}); });
+               });
   return menu;
 }
 
@@ -184,8 +179,8 @@ Lane::Lane(Session& session, const Rows& rows, const Ruler& ruler, int track)
 void Lane::Refresh() {
   const auto* const track = project::Find(session_.song(), track_);
   if (track == nullptr) return;
-  const auto target = rows_.Shown(session_, *track);
-  const auto& curve = CurveOf(*track, target);
+  const auto target = rows_.Shown(session_.song(), track_);
+  const auto& curve = CurveOf(session_.song(), track_, target);
   if (target != target_ || curve != curve_) {
     target_ = target;
     curve_ = curve;
@@ -201,18 +196,42 @@ void Lane::Unchoose() {
 }
 
 void Lane::Delete() {
-  const auto point = std::exchange(chosen_, {});
-  if (!point) return;
-  auto curve = curve_;
-  curve.erase(curve.begin() + static_cast<std::ptrdiff_t>(*point));
-  Change("deleting a point", std::move(curve));
+  if (!chosen_ || drag_) return;
+  const auto point = curve_.begin() + static_cast<std::ptrdiff_t>(*std::exchange(chosen_, {}));
+  const auto was = *point;
+  curve_.erase(point);
+  Change("deleting a point", was, {});
 }
 
-void Lane::Change(const juce::String& what, Curve to) {
-  curve_ = to;  // So that the point stays chosen.
-  session_.Edit(what, [id = track_, target = target_, to = std::move(to)](auto& song) {
-    if (auto* const track = project::Find(song, id)) SetCurve(*track, target, to);
+void Lane::Change(const juce::String& what, const std::optional<Point>& was,
+                  const std::optional<Point>& now) {
+  // What the song has by then may have changed, and even be another instrument's.
+  const auto* const found = project::PluginOf(session_.song(), target_.plugin);
+  session_.Edit(what, [id = track_, target = target_, was, now,
+                       plugin = found ? *found : project::Plugin()](auto& song) {
+    if (target.kind == Kind::kParameter) {
+      const auto* const there = project::PluginOf(song, target.plugin);
+      if (there == nullptr || !there->SameAs(plugin)) return;
+    }
+    auto curve = CurveOf(song, id, target);
+    const auto at = was ? std::ranges::find(curve, *was)
+                        : std::ranges::upper_bound(curve, now->at, {}, &Point::at);
+    if (was && at == curve.end()) return;
+    if (!was)
+      curve.insert(at, *now);
+    else if (now)
+      *at = *now;
+    else
+      curve.erase(at);
+    std::ranges::stable_sort(curve, {}, &Point::at);  // If others have come between.
+    SetCurve(song, id, target, std::move(curve));
   });
+}
+
+Tick Lane::TickOf(double tick, const juce::MouseEvent& event) const {
+  tick = std::max(0.0, tick);
+  return event.mods.isAltDown() ? Tick{std::llround(tick)}
+                                : Snap(engine::MeterMap(session_.song().meters), tick);
 }
 
 int Lane::YOf(double value) const {
@@ -228,9 +247,10 @@ juce::Point<int> Lane::PlaceOf(const Point& point) const {
 void Lane::mouseDown(const juce::MouseEvent& event) {
   drag_ = {};
   if (!event.mods.isLeftButtonDown() || event.mods.isPopupMenu()) return;
-  on_choose();
-  session_.Select(track_);
   const auto at = event.getPosition();
+  const int y = event.getScreenY();
+  on_choose();
+  session_.Select(track_);  // Which may scroll it.
   std::optional<size_t> nearest;
   int distance = kReach + 1;
   for (size_t i = 0; i < curve_.size(); ++i)
@@ -239,20 +259,17 @@ void Lane::mouseDown(const juce::MouseEvent& event) {
   auto curve = curve_;
   if (nearest) {
     const auto& point = curve[*nearest];
-    drag_ = Drag{curve, point.at, point.value, at.y, false, false};
+    drag_ = Drag{curve, point.at, point.value, y, false, false};
   } else {
-    const double tick = std::max(0.0, ruler_.TickAt(at.x + ruler_.x));
-    const auto snapped = event.mods.isAltDown()
-                             ? engine::Tick{std::llround(tick)}
-                             : Snap(engine::MeterMap(session_.song().meters), tick);
+    const auto tick = TickOf(ruler_.TickAt(at.x + ruler_.x), event);
     const auto scale = ScaleOf(target_);
     const double value = scale.least + (scale.most - scale.least) * (getHeight() - kEdge - at.y) /
                                            (getHeight() - 2 * kEdge);
-    const Point point{std::min(snapped, project::kLongest), scale.Round(value)};
+    const Point point{std::min(tick, project::kLongest), scale.Round(value)};
     const auto after = std::ranges::upper_bound(curve, point.at, {}, &Point::at);
     nearest = static_cast<size_t>(after - curve.begin());
     curve.insert(after, point);
-    drag_ = Drag{std::move(curve), point.at, value, at.y, true, true};
+    drag_ = Drag{std::move(curve), point.at, value, y, true, true};
   }
   chosen_ = nearest;
   repaint();
@@ -263,28 +280,30 @@ void Lane::mouseDrag(const juce::MouseEvent& event) {
   auto& drag = *drag_;
   if (!drag.moves && event.getDistanceFromDragStart() < kShake) return;
   drag.moves = true;
+  const int y = event.getScreenY();
   const auto scale = ScaleOf(target_);
-  const double by = (scale.most - scale.least) * (std::exchange(drag.y, event.y) - event.y) /
-                    (getHeight() - 2 * kEdge);
+  const double by =
+      (scale.most - scale.least) * (std::exchange(drag.y, y) - y) / (getHeight() - 2 * kEdge);
   drag.value += event.mods.isShiftDown() ? by / 10 : by;
   auto& point = drag.curve[*chosen_];
   point.value = scale.Round(drag.value);
-  const double tick = std::max(
-      0.0, static_cast<double>(drag.from) + event.getOffsetFromDragStart().x / ruler_.PerTick());
-  const auto snapped = event.getOffsetFromDragStart().x == 0 ? drag.from
-                       : event.mods.isAltDown()
-                           ? engine::Tick{std::llround(tick)}
-                           : Snap(engine::MeterMap(session_.song().meters), tick);
+  const int along = event.getOffsetFromDragStart().x;
+  const auto tick = along == 0
+                        ? drag.from
+                        : TickOf(static_cast<double>(drag.from) + along / ruler_.PerTick(), event);
   point.at = std::clamp(
-      snapped, *chosen_ == 0 ? engine::Tick{0} : drag.curve[*chosen_ - 1].at,
+      tick, *chosen_ == 0 ? Tick{0} : drag.curve[*chosen_ - 1].at,
       *chosen_ + 1 == drag.curve.size() ? project::kLongest : drag.curve[*chosen_ + 1].at);
   repaint();
 }
 
 void Lane::mouseUp(const juce::MouseEvent&) {
   auto drag = std::exchange(drag_, {});
-  if (drag && drag->curve != curve_)
-    Change(drag->adds ? "adding a point" : "moving a point", std::move(drag->curve));
+  if (drag && drag->curve != curve_) {
+    const auto was = drag->adds ? std::nullopt : std::optional(curve_[*chosen_]);
+    curve_ = std::move(drag->curve);  // So that the point stays chosen.
+    Change(was ? "moving a point" : "adding a point", was, curve_[*chosen_]);
+  }
   repaint();
 }
 

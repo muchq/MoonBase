@@ -36,7 +36,22 @@
         "name": "Moono",
         "manufacturer": "MuchQ",
         "id": "fffffffb",
-        "settings": "9a681ff9046f4179a60b5e4215368a62"
+        "settings": "9a681ff9046f4179a60b5e4215368a62",
+        "curves": [
+          {
+            "parameter": "7",
+            "points": [
+              "0 0",
+              "1073741824 1"
+            ]
+          },
+          {
+            "parameter": "a \"b\"\n",
+            "points": [
+              "0 1e-09"
+            ]
+          }
+        ]
       },
       "mix": {
         "volume": -7.3,
@@ -53,9 +68,9 @@
             "name": "Toasty",
             "manufacturer": "MuchQ",
             "id": "6",
-            "settings": ""
-          },
-          "curves": []
+            "settings": "",
+            "curves": []
+          }
         },
         {
           "id": 2,
@@ -66,16 +81,16 @@
             "name": "Panini",
             "manufacturer": "MuchQ",
             "id": "8",
-            "settings": ""
-          },
-          "curves": [
-            {
-              "parameter": "8",
-              "points": [
-                "1920 0.5"
-              ]
-            }
-          ]
+            "settings": "",
+            "curves": [
+              {
+                "parameter": "8",
+                "points": [
+                  "1920 0.5"
+                ]
+              }
+            ]
+          }
         }
       ],
       "bus": false,
@@ -94,21 +109,6 @@
         ],
         "pan": [
           "5 -1"
-        ],
-        "parameters": [
-          {
-            "parameter": "7",
-            "points": [
-              "0 0",
-              "1073741824 1"
-            ]
-          },
-          {
-            "parameter": "a \"b\"\n",
-            "points": [
-              "0 1e-09"
-            ]
-          }
         ]
       },
       "clips": [
@@ -163,8 +163,7 @@
       "sends": [],
       "curves": {
         "volume": [],
-        "pan": [],
-        "parameters": []
+        "pan": []
       },
       "clips": [],
       "places": []
@@ -183,8 +182,7 @@
       "sends": [],
       "curves": {
         "volume": [],
-        "pan": [],
-        "parameters": []
+        "pan": []
       },
       "clips": [],
       "places": []
@@ -203,8 +201,7 @@
       "sends": [],
       "curves": {
         "volume": [],
-        "pan": [],
-        "parameters": []
+        "pan": []
       },
       "clips": [],
       "places": []
@@ -220,16 +217,16 @@
         "name": "Quokka",
         "manufacturer": "MuchQ",
         "id": "9",
-        "settings": ""
-      },
-      "curves": [
-        {
-          "parameter": "9",
-          "points": [
-            "0 0.75"
-          ]
-        }
-      ]
+        "settings": "",
+        "curves": [
+          {
+            "parameter": "9",
+            "points": [
+              "0 0.75"
+            ]
+          }
+        ]
+      }
     }
   ]
 }

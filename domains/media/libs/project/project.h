@@ -23,8 +23,9 @@ struct Plugin {
   juce::String format, name, manufacturer;
   int id = 0;
   Settings settings;
+  engine::ParameterCurves curves = {};  // None of them is empty.
 
-  // Whatever their settings.
+  // Whatever their settings and curves.
   bool SameAs(const Plugin& other) const {
     return format == other.format && name == other.name && manufacturer == other.manufacturer &&
            id == other.id;
@@ -67,9 +68,8 @@ struct Place {
 struct Effect {
   int id = 0;  // From 1. It never changes, and no other effect or track has it.
   Plugin plugin;
-  bool on = true;                       // Or the sound goes past it.
-  int hears = 0;                        // The track whose sound its sidechain has, or 0 for none.
-  engine::ParameterCurves curves = {};  // None of them is empty.
+  bool on = true;  // Or the sound goes past it.
+  int hears = 0;   // The track whose sound its sidechain has, or 0 for none.
 
   bool operator==(const Effect&) const = default;
 };
@@ -80,6 +80,13 @@ struct Send {
   double level = 0.0;  // In decibels, as a volume is.
 
   bool operator==(const Send&) const = default;
+};
+
+// How a track's own part of the mix changes along the song.
+struct MixCurves {
+  engine::Curve volume, pan;
+
+  bool operator==(const MixCurves&) const = default;
 };
 
 // Or a bus, which has the sound that others send it in place of an instrument and clips.
@@ -94,7 +101,7 @@ struct Track {
   bool bus = false;
   int out = 0;                   // The bus that it goes to, by ID, or 0 for the mix.
   std::vector<Send> sends = {};  // Each to another bus.
-  engine::Curves curves = {};    // With the instrument's parameters, as an effect has them.
+  MixCurves curves = {};
 
   bool operator==(const Track&) const = default;
 };
@@ -164,8 +171,8 @@ void ForEachPlugin(AProject& project, With with) {
 const Plugin* PluginOf(const Project& project, int id);
 Plugin* PluginOf(Project& project, int id);
 
-// Whether a curve moves any of this plug-in's parameters.
-bool HasCurve(const Project& project, int plugin);
+// With those of its instrument.
+engine::Curves CurvesOf(const Track& track);
 
 // All that `track`, a valid one, plays, from the start of the song. A note ends with its clip and
 // with its place, and one that began before its place isn't played.

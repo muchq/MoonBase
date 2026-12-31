@@ -60,6 +60,7 @@ struct Rack::Unit : Fading {
   bool hears = false;
   // By their own IDs, those that can be automated.
   std::map<std::string, juce::AudioProcessorParameter*> parameters = {};
+  std::atomic<bool> moved = false;  // Any of them, by a curve.
 
   void MakeRoom(int block) {
     if (plugin.getBusCount(true) > 1) side.setSize(2, block);
@@ -356,6 +357,12 @@ void Rack::DropUnused() {
   }
   std::erase_if(ways_, [&](const auto& way) { return !ways.contains(way.second.get()); });
   std::erase_if(strips_, [&](const auto& strip) { return !strips.contains(strip.second.get()); });
+}
+
+bool Rack::TakeMoved(int number) {
+  const std::scoped_lock lock(changing_);
+  const auto unit = here_.find(number);
+  return unit != here_.end() && unit->second->moved.exchange(false);
 }
 
 void Rack::FollowLatency() {
@@ -879,6 +886,7 @@ void Rack::Run(const Plan& plan, Unit& unit, const Moves* moves, int late,
                   next = std::min(next, piece.end);
                   if (parameter->getValue() == piece.first) continue;
                   play(start + static_cast<int>(at - first));
+                  unit.moved = true;  // First, as its settings may be taken now.
                   parameter->setValue(piece.first);
                 }
                 at = next;

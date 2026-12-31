@@ -567,6 +567,53 @@ TEST_F(ArrangementTest, APointAndAClipAreNotBothChosen) {
   EXPECT_EQ(session.song().tracks[1].curves.volume.size(), 1u);
 }
 
+TEST_F(ArrangementTest, SelectingTimeUnchoosesAPoint) {
+  OpenLane(1);
+  auto& lane = *LaneOf(1);
+  const auto event = Event(At(0, 0), At(0, 0)).getEventRelativeTo(&lane);
+  lane.mouseDown(event);
+  lane.mouseUp(event);
+  ASSERT_TRUE(view.point());
+  Drag(Ruler(kBar), Ruler(2 * kBar), juce::ModifierKeys::shiftModifier);
+  ASSERT_TRUE(view.selection());
+  EXPECT_FALSE(view.point());
+}
+
+// The click that takes hold of it chooses its track, which may scroll.
+TEST_F(ArrangementTest, APointStaysAsLoudWhenItsTrackScrollsIntoSight) {
+  for (int i = 0; i < 6; ++i) session.AddTrack();
+  OpenLane(1);
+  session.Edit("a curve", [](auto& song) { song.tracks[0].curves.volume = {{kBar, -30.0f}}; });
+  auto& lane = *LaneOf(1);
+  view.mouseWheelMove(Event(At(0, 0), At(0, 0)),
+                      {0.0f, -static_cast<float>(Arrangement::kRow) / 256, false, true, false});
+  const int top = lane.getY();
+  ASSERT_LT(top, Arrangement::kRow);
+  const auto on = lane.PlaceOf({kBar, -30.0f});
+  const auto event = Event(At(0, 0), At(0, 0)).getEventRelativeTo(&lane);
+  lane.mouseDown(event.withNewPosition(on));
+  const int by = lane.getY() - top;
+  ASSERT_GT(by, 0);
+  const auto still = on.translated(0, -by);
+  const juce::MouseEvent moved{event.source,
+                               still.toFloat(),
+                               event.mods,
+                               0.0f,
+                               0.0f,
+                               0.0f,
+                               0.0f,
+                               0.0f,
+                               &lane,
+                               &lane,
+                               event.eventTime,
+                               still.translated(-10, 0).toFloat(),
+                               event.eventTime,
+                               1,
+                               true};
+  lane.mouseDrag(moved);
+  EXPECT_EQ(lane.curve()[0].value, -30.0f);
+}
+
 TEST_F(ArrangementTest, ALaneGoesWithItsTrackAndItsSong) {
   OpenLane(1);
   session.Select(1);

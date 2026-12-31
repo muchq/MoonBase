@@ -28,9 +28,9 @@ struct Target {
 
   bool operator==(const Target&) const = default;
 };
-// The one that `track` has for it, which is empty if there is none.
-const engine::Curve& CurveOf(const project::Track& track, const Target& target);
-void SetCurve(project::Track& track, const Target& target, engine::Curve curve);
+// The one that the song has for it, which is empty if there is none.
+const engine::Curve& CurveOf(const project::Project& song, int track, const Target& target);
+void SetCurve(project::Project& song, int track, const Target& target, engine::Curve curve);
 // Its name, and that of the plug-in that has it, if one does.
 struct Name {
   juce::String name, plugin;
@@ -48,12 +48,12 @@ class Rows {
   std::function<void()> on_change = [] {};
 
   bool open(int track) const { return lanes_.contains(track); }
-  void Open(int track, const Target& target = {});
+  void Open(const project::Project& song, int track, const Target& target = {});
   void Close(int track);
   void CloseAll() { lanes_.clear(); }  // Says nothing, for as another song opens.
-  // What the lane of `track` shows, which is its volume if there is no longer what it was opened
-  // for.
-  Target Shown(const Session& session, const project::Track& track) const;
+  // What the lane of `track` shows, which is its volume while the plug-in that it was opened for
+  // isn't there.
+  Target Shown(const project::Project& song, int track) const;
 
   int HeightOf(int track) const { return open(track) ? 2 * kHeight : kHeight; }
   // The top of a track, or for the number of them the bottom of the last.
@@ -62,7 +62,11 @@ class Rows {
   size_t At(const project::Project& song, int y) const;
 
  private:
-  std::map<int, Target> lanes_;  // By track.
+  struct Lane {
+    Target target;
+    project::Plugin plugin;  // That has it, as another can take its place.
+  };
+  std::map<int, Lane> lanes_;  // By track.
 };
 
 // Chooses what the lane of a track shows, or clears its curve. Those that have one have a dot.
@@ -86,8 +90,9 @@ class Lane final : public juce::Component {
   int track() const { return track_; }
   // The point that was clicked last, while it is still there.
   const std::optional<size_t>& chosen() const { return chosen_; }
+  bool dragged() const { return drag_.has_value(); }
   void Unchoose();
-  void Delete();
+  void Delete();  // Unless it is still held.
   // What it shows, with what a drag has made of it so far.
   const engine::Curve& curve() const { return drag_ ? drag_->curve : curve_; }
   juce::Point<int> PlaceOf(const engine::Point& point) const;
@@ -101,11 +106,14 @@ class Lane final : public juce::Component {
     engine::Curve curve;
     engine::Tick from;  // Where the point was.
     double value;       // Of the point, before it is rounded.
-    int y;              // Of the mouse, the last time.
+    int y;              // Of the mouse on the screen, the last time. The lane itself may scroll.
     bool adds, moves;   // Moves once the hand has done more than shake.
   };
 
-  void Change(const juce::String& what, engine::Curve to);
+  // Takes `was` out of the curve that the song has by then, and puts `now` there.
+  void Change(const juce::String& what, const std::optional<engine::Point>& was,
+              const std::optional<engine::Point>& now);
+  engine::Tick TickOf(double tick, const juce::MouseEvent& event) const;
   int YOf(double value) const;
   void paint(juce::Graphics& g) override;
 

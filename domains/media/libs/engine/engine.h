@@ -49,8 +49,8 @@ class Engine final : private juce::Timer {
 
   // A track, a device or the engine has changed, other than settings.
   std::function<void()> on_change = [] {};
-  // The settings of this track have, and whether its plug-in said so. A curve moves it unsaid.
-  std::function<void(int track, bool said)> on_settings = [](int, bool) {};
+  // The settings of this track have, or have `drifted`, if that is likely to be only its curves.
+  std::function<void(int track, bool drifted)> on_settings = [](int, bool) {};
 
   // Something that was played by hand while the song was heard, and where that was. A key that is
   // held as the song stops isn't heard to end.
@@ -184,7 +184,7 @@ class Engine final : private juce::Timer {
   int played_ = 0;       // For how long, once all had loaded, in ticks.
   int unexplained_ = 0;  // Deaths in a row that no plug-in is to blame for.
   bool changed_ = false;
-  std::map<int, bool> heard_;  // Whose settings have, and whether their plug-ins said so.
+  std::map<int, bool> heard_;  // Whose settings have, and whether they only drifted.
   std::vector<std::function<void()>> fetching_;
   int asked_ = 0, answered_ = 0;  // The last of them, by number.
 };

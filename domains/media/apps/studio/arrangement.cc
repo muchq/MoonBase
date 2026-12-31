@@ -201,7 +201,9 @@ void Arrangement::Tick() {
   heads_.Tick(!roll_.isVisible());
   const double at = transport_.position();
   if (!transport_.playing() || InSight(at)) strayed_ = false;
-  if (transport_.playing() && !InSight(at) && !strayed_ && !dragged_ && !loop_ && !selecting_) {
+  const bool held = dragged_ || loop_ || selecting_ ||
+                    std::ranges::any_of(lanes_, [](const auto& lane) { return lane->dragged(); });
+  if (transport_.playing() && !InSight(at) && !strayed_ && !held) {
     const auto meters = Meters();
     Look(static_cast<double>(meters.BarAt(static_cast<engine::Tick>(at)).start), down_);
     if (!InSight(at)) Look(at, down_);  // As the bar is longer than the view.
@@ -302,7 +304,10 @@ void Arrangement::mouseDrag(const juce::MouseEvent& event) {
     if (from.x < kHeads) return;
     const auto [start, end] = std::minmax({snap(pressed_), snap(tick)});
     selecting_ = selects_;
-    if (selecting_) chosen_ = {};
+    if (selecting_) {
+      chosen_ = {};
+      for (const auto& lane : lanes_) lane->Unchoose();
+    }
     (selects_ ? selection_ : loop_) = end - start < engine::kShortestLoop
                                           ? std::nullopt
                                           : std::optional(engine::Loop{start, end});

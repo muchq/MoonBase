@@ -60,16 +60,6 @@ juce::Result WriteSettings(const Project& project, const juce::File& folder) {
   return how;
 }
 
-juce::var ToJson(const Plugin& plugin) {
-  auto json = std::make_unique<juce::DynamicObject>();
-  json->setProperty("format", plugin.format);
-  json->setProperty("name", plugin.name);
-  json->setProperty("manufacturer", plugin.manufacturer);
-  json->setProperty("id", juce::String::toHexString(plugin.id));
-  json->setProperty("settings", plugin.settings.name());
-  return json.release();
-}
-
 juce::var ToJson(const engine::Curve& curve) {
   juce::Array<juce::var> json;
   for (const auto& point : curve) {
@@ -92,11 +82,21 @@ juce::var ToJson(const engine::ParameterCurves& curves) {
   return json;
 }
 
-juce::var ToJson(const engine::Curves& curves) {
+juce::var ToJson(const Plugin& plugin) {
+  auto json = std::make_unique<juce::DynamicObject>();
+  json->setProperty("format", plugin.format);
+  json->setProperty("name", plugin.name);
+  json->setProperty("manufacturer", plugin.manufacturer);
+  json->setProperty("id", juce::String::toHexString(plugin.id));
+  json->setProperty("settings", plugin.settings.name());
+  json->setProperty("curves", ToJson(plugin.curves));
+  return json.release();
+}
+
+juce::var ToJson(const MixCurves& curves) {
   auto json = std::make_unique<juce::DynamicObject>();
   json->setProperty("volume", ToJson(curves.volume));
   json->setProperty("pan", ToJson(curves.pan));
-  json->setProperty("parameters", ToJson(curves.parameters));
   return json.release();
 }
 
@@ -106,7 +106,6 @@ juce::var ToJson(const Effect& effect) {
   json->setProperty("on", effect.on);
   json->setProperty("hears", effect.hears);
   json->setProperty("plugin", ToJson(effect.plugin));
-  json->setProperty("curves", ToJson(effect.curves));
   return json.release();
 }
 
@@ -300,8 +299,11 @@ bool Read(const juce::var& json, engine::Note& note) {
 bool Read(const juce::var& json, engine::Point& point) {
   const auto words = juce::StringArray::fromTokens(json.toString(), " ", "");
   if (!json.isString() || words.size() != 2 || !Read(words[0], point.at)) return false;
-  point.value = static_cast<float>(words[1].getDoubleValue());
-  return words[1].containsOnly("0123456789.+-e") && words[1].containsAnyOf("0123456789");
+  auto end = words[1].getCharPointer();
+  point.value = static_cast<float>(juce::CharacterFunctions::readDoubleValue(end));
+  // All of it, and nothing that JUCE has names for, as infinity.
+  return end.isEmpty() && words[1].containsOnly("0123456789.+-e") &&
+         juce::CharacterFunctions::isDigit(words[1].getLastCharacter());
 }
 
 bool Read(const juce::var& json, Control& control) {
@@ -368,9 +370,8 @@ bool Read(const juce::var& json, engine::ParameterCurves& curves) {
   return true;
 }
 
-bool Read(const juce::var& json, engine::Curves& curves) {
-  return Read(json["volume"], curves.volume) && Read(json["pan"], curves.pan) &&
-         Read(json["parameters"], curves.parameters);
+bool Read(const juce::var& json, MixCurves& curves) {
+  return Read(json["volume"], curves.volume) && Read(json["pan"], curves.pan);
 }
 
 // What later versions added to each.
@@ -378,7 +379,7 @@ bool ReadRest(const juce::var& json, int version, std::vector<Effect>& effects) 
   for (size_t i = 0; i < effects.size(); ++i) {
     const auto& entry = json[static_cast<int>(i)];
     if ((version > 4 && !Read(entry["hears"], effects[i].hears)) ||
-        (version > 5 && !Read(entry["curves"], effects[i].curves)))
+        (version > 5 && !Read(entry["plugin"]["curves"], effects[i].plugin.curves)))
       return false;
   }
   return true;
@@ -397,7 +398,9 @@ bool Read(const juce::var& json, int version, Project& project) {
              (version > 3 && !Read(entry["effects"], track.effects)) ||
              (version > 4 && (!Read(entry["bus"], track.bus) || !Read(entry["out"], track.out) ||
                               !Read(entry["sends"], track.sends))) ||
-             (version > 5 && !Read(entry["curves"], track.curves)) ||
+             (version > 5 && (!Read(entry["curves"], track.curves) ||
+                              (track.instrument &&
+                               !Read(entry["instrument"]["curves"], track.instrument->curves)))) ||
              !ReadRest(entry["effects"], version, track.effects))
       return false;
   }
@@ -463,14 +466,13 @@ bool Valid(const engine::ParameterCurves& curves) {
       curves, [](const auto& each) { return !each.second.empty() && Valid(each.second, 0, 1); });
 }
 
-bool Valid(const engine::Curves& curves) {
+bool Valid(const MixCurves& curves) {
   return Valid(curves.volume, engine::Mix::kQuietest, engine::Mix::kLoudest) &&
-         Valid(curves.pan, -1, 1) && Valid(curves.parameters);
+         Valid(curves.pan, -1, 1);
 }
 
 bool Valid(const Track& track) {
-  if (!track.instrument && !track.curves.parameters.empty()) return false;
-  if (!Valid(track.curves)) return false;
+  if (!Valid(track.curves) || (track.instrument && !Valid(track.instrument->curves))) return false;
   if (track.bus && (track.instrument || !track.clips.empty())) return false;
   std::map<int, engine::Tick> lengths;
   for (const auto& clip : track.clips)
@@ -686,7 +688,9 @@ juce::Result Check(const Project& project) {
   const auto fresh = [&](const auto& each) {
     return each.id >= 1 && each.id <= kHighestId && ids.insert(each.id).second;
   };
-  const auto fine = [&](const Effect& effect) { return fresh(effect) && Valid(effect.curves); };
+  const auto fine = [&](const Effect& effect) {
+    return fresh(effect) && Valid(effect.plugin.curves);
+  };
   juce::int64 notes = 0;
   if (!std::ranges::all_of(project.effects, fine)) return damaged;
   for (const auto& track : project.tracks) {
@@ -780,14 +784,9 @@ Plugin* PluginOf(Project& project, int id) {
   return const_cast<Plugin*>(PluginOf(std::as_const(project), id));
 }
 
-bool HasCurve(const Project& project, int plugin) {
-  const auto among = [&](const std::vector<Effect>& effects) {
-    return std::ranges::any_of(
-        effects, [&](const auto& each) { return each.id == plugin && !each.curves.empty(); });
-  };
-  return among(project.effects) || std::ranges::any_of(project.tracks, [&](const auto& track) {
-           return (track.id == plugin && !track.curves.parameters.empty()) || among(track.effects);
-         });
+engine::Curves CurvesOf(const Track& track) {
+  return {track.curves.volume, track.curves.pan,
+          track.instrument ? track.instrument->curves : engine::ParameterCurves()};
 }
 
 std::vector<engine::Note> NotesOf(const Track& track) {

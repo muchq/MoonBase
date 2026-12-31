@@ -1,6 +1,6 @@
 # MuchQ Studio
 
-![Three tracks and two buses, with effects on them and on the mix](docs/studio.png)
+![Three tracks and two buses, with effects on them and on the mix, and curves under two of the tracks](docs/studio.png)
 
 Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md). It has no release yet.

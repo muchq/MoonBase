@@ -36,7 +36,7 @@ class LaneTest : public ::testing::Test {
 
   const project::Track& Track() const { return session.song().tracks[0]; }
   void Draw(const Target& target, const Curve& curve) {
-    session.Edit("a curve", [&](auto& song) { SetCurve(song.tracks[0], target, curve); });
+    session.Edit("a curve", [&](auto& song) { SetCurve(song, 1, target, curve); });
   }
 
   juce::MouseEvent Event(juce::Point<int> at, juce::Point<int> from, int modifiers = 0) {
@@ -105,24 +105,25 @@ class LaneTest : public ::testing::Test {
 };
 
 TEST_F(LaneTest, EachCurveIsWhereTheSongKeepsIt) {
-  auto track = Track();
+  auto song = session.song();
+  const auto& track = song.tracks[0];
   const Curve curve{{0, 0.5f}};
   for (const auto& target : {Target(), kPan, kCutoff, kDecay}) {
-    EXPECT_TRUE(CurveOf(track, target).empty());
-    SetCurve(track, target, curve);
-    EXPECT_EQ(CurveOf(track, target), curve);
+    EXPECT_TRUE(CurveOf(song, 1, target).empty());
+    SetCurve(song, 1, target, curve);
+    EXPECT_EQ(CurveOf(song, 1, target), curve);
   }
-  EXPECT_EQ(track.curves, (engine::Curves{curve, curve, {{"cutoff", curve}}}));
-  EXPECT_EQ(track.effects[0].curves, (engine::ParameterCurves{{"decay", curve}}));
+  EXPECT_EQ(project::CurvesOf(track), (engine::Curves{curve, curve, {{"cutoff", curve}}}));
+  EXPECT_EQ(track.effects[0].plugin.curves, (engine::ParameterCurves{{"decay", curve}}));
   // An empty one couldn't be saved.
-  for (const auto& target : {Target(), kPan, kCutoff, kDecay}) SetCurve(track, target, {});
+  for (const auto& target : {Target(), kPan, kCutoff, kDecay}) SetCurve(song, 1, target, {});
   EXPECT_EQ(track, Track());
 }
 
 TEST_F(LaneTest, ALaneMakesRoomUnderItsTrack) {
   const auto& song = session.song();
   EXPECT_EQ(rows.TopOf(song, 1), Rows::kHeight);
-  rows.Open(1);
+  rows.Open(session.song(), 1);
   EXPECT_TRUE(rows.open(1));
   EXPECT_EQ(rows.HeightOf(1), 2 * Rows::kHeight);
   EXPECT_EQ(rows.TopOf(song, 0), 0);
@@ -139,14 +140,12 @@ TEST_F(LaneTest, ALaneMakesRoomUnderItsTrack) {
 }
 
 TEST_F(LaneTest, ShowsTheVolumeOnceWhatItWasForHasGone) {
-  rows.Open(1, kDecay);
-  EXPECT_EQ(rows.Shown(session, Track()), Target());  // As no such plug-in is there to offer it.
-  Draw(kDecay, {{0, 0.5f}});
-  EXPECT_EQ(rows.Shown(session, Track()), kDecay);
+  rows.Open(session.song(), 1, kDecay);
+  EXPECT_EQ(rows.Shown(session.song(), 1), kDecay);
   session.RemoveEffect(9);
-  EXPECT_EQ(rows.Shown(session, Track()), Target());
+  EXPECT_EQ(rows.Shown(session.song(), 1), Target());
   session.Undo();
-  EXPECT_EQ(rows.Shown(session, Track()), kDecay);
+  EXPECT_EQ(rows.Shown(session.song(), 1), kDecay);
 }
 
 TEST_F(LaneTest, TheMenuHasWhatCanMove) {
@@ -158,12 +157,12 @@ TEST_F(LaneTest, TheMenuHasWhatCanMove) {
   const auto dot = juce::String::charToString(0x2022);
   // By their IDs, as no plug-in is loaded that has names for them.
   Choose("decay " + dot);
-  EXPECT_EQ(rows.Shown(session, Track()), kDecay);
+  EXPECT_EQ(rows.Shown(session.song(), 1), kDecay);
   EXPECT_EQ(Lines(LaneMenu(session, rows, 1)),
             (std::vector<juce::String>{"Volume", "Pan " + dot, "Moono", "  cutoff " + dot, "Echo *",
                                        "  decay " + dot + " *", "Remove its curve"}));
   Choose("Remove its curve");
-  EXPECT_TRUE(Track().effects[0].curves.empty());
+  EXPECT_TRUE(Track().effects[0].plugin.curves.empty());
   EXPECT_FALSE(Track().curves.pan.empty());
   EXPECT_EQ(session.undoes(), "removing the curve of decay");
 }
@@ -268,6 +267,33 @@ TEST_F(LaneTest, ADragEndsIfTheCurveChangesUnderIt) {
   EXPECT_FALSE(lane.chosen());
 }
 
+TEST_F(LaneTest, APointCannotBeDeletedWhileItIsHeld) {
+  const auto at = At(4, 0.0f);
+  Press(at);  // Which would be the first.
+  lane.Delete();
+  LetGo(at, at);
+  EXPECT_EQ(Track().curves.volume.size(), 1u);
+  EXPECT_EQ(lane.chosen(), 0u);
+
+  const Curve before{{0, -30.0f}, {8 * kBeat, -30.0f}};
+  Draw({}, before);
+  Press(at);  // Between the two.
+  lane.Delete();
+  LetGo(at, at);
+  EXPECT_EQ(Track().curves.volume.size(), 3u);
+  session.Undo();
+  EXPECT_EQ(Track().curves.volume, before);
+
+  Press(At(8, -30.0f));
+  Move(at, At(8, -30.0f));
+  lane.Delete();
+  LetGo(at, At(8, -30.0f));
+  EXPECT_EQ(Track().curves.volume.size(), 2u);
+  EXPECT_EQ(Track().curves.volume[1].at, 4 * kBeat);
+  lane.Delete();
+  EXPECT_EQ(Track().curves.volume.size(), 1u);
+}
+
 TEST_F(LaneTest, ChoosesItsTrackAndLeavesTheOtherButtonAlone) {
   session.Select(2);
   Press(At(4, 0.0f), juce::ModifierKeys::rightButtonModifier);
@@ -285,11 +311,11 @@ TEST_F(LaneTest, EachHasItsOwnScale) {
   EXPECT_LT(top, Rows::kHeight / 5);
   EXPECT_GT(bottom, Rows::kHeight * 4 / 5);
   Draw(kPan, {{0, 0.0f}});
-  rows.Open(1, kPan);
+  rows.Open(session.song(), 1, kPan);
   EXPECT_EQ(At(0, 1.0f).y, top);  // To the right is up.
   EXPECT_EQ(At(0, -1.0f).y, bottom);
   Draw(kDecay, {{0, 0.0f}});
-  rows.Open(1, kDecay);
+  rows.Open(session.song(), 1, kDecay);
   EXPECT_EQ(At(0, 1.0f).y, top);
   EXPECT_EQ(At(0, 0.0f).y, bottom);
 }
@@ -304,6 +330,38 @@ TEST_F(LaneTest, DrawsTheCurve) {
   EXPECT_GT(colour(20, 0.0f).getAlpha(), colour(20, -25.0f).getAlpha() + 40);
   ruler.left = 6 * kBeat;  // Between its points.
   EXPECT_GT(colour(7, -6.25f).getAlpha(), colour(7, 5.0f).getAlpha());
+}
+
+TEST_F(LaneTest, WithoutACurveItShowsWhereTheFaderIs) {
+  session.Edit("mixing", [](auto& song) { song.tracks[0].mix.volume = -20.0; });
+  const auto image = lane.createComponentSnapshot(lane.getLocalBounds(), true, 1.0f);
+  const auto at = At(30, -20.0f);
+  EXPECT_GT(image.getPixelAt(at.x, at.y).getAlpha(), image.getPixelAt(at.x, at.y - 3).getAlpha());
+}
+
+TEST_F(LaneTest, SaysTheValueBesideThePointWhereThereIsRoom) {
+  const auto painted = [&](juce::Rectangle<int> area) {
+    const auto image = lane.createComponentSnapshot(area, true, 1.0f);
+    const auto well = image.getPixelAt(0, 0);
+    int count = 0;
+    for (int x = 0; x < image.getWidth(); ++x)
+      for (int y = 0; y < image.getHeight(); ++y) count += image.getPixelAt(x, y) != well;
+    return count;
+  };
+  // Not where the curve is, which goes straight across from the point.
+  const auto left = [](juce::Point<int> at) { return juce::Rectangle(at.x - 60, at.y - 7, 50, 5); };
+  const auto right = [](juce::Point<int> at) {
+    return juce::Rectangle(at.x + 10, at.y - 7, 50, 5);
+  };
+  for (const double beat : {10.0, 39.0}) {
+    const auto at = At(beat, -30.0f);
+    Press(at);
+    EXPECT_EQ(painted(left(at)) > 0, beat == 39.0);
+    if (beat == 10.0) EXPECT_GT(painted(right(at)), 0);
+    LetGo(at, at);
+    EXPECT_EQ(painted(left(at)), 0);
+    session.Undo();
+  }
 }
 
 TEST(TextTest, SaysHowLoudAndWhere) {

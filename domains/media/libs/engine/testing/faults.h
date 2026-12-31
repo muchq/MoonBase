@@ -19,6 +19,7 @@ enum Fault : int {
   kTurnsUpLate,   // The same, but its settings say so only the second time they are asked for.
   kTurnsQuietly,  // To 0.75, and doesn't say so.
   kFidgets,       // Says over and over that something has changed, when nothing has.
+  kMeters,        // Has a meter that moves from now on, and says so, as a compressor does.
   // The next time that:
   kAbortsWhenAsked,  // For its settings.
   kExitsWhenAsked,

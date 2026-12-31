@@ -187,9 +187,9 @@ TEST_F(HeadsTest, ALaneOpensUnderItsTrack) {
 }
 
 TEST_F(HeadsTest, SaysWhatTheLaneShows) {
-  rows.Open(7);
+  rows.Open(session.song(), 7);
   EXPECT_EQ(Of<juce::Button>(7, "lane").getTitle(), "Lane: Volume");
-  rows.Open(7, {Target::Kind::kPan});
+  rows.Open(session.song(), 7, {Target::Kind::kPan});
   EXPECT_EQ(Of<juce::Button>(7, "lane").getTitle(), "Lane: Pan");
 }
 
@@ -207,6 +207,27 @@ TEST_F(HeadsTest, AFaderFollowsItsCurveAndCannotBeMoved) {
   session.Edit("no curves", [](auto& song) { song.tracks[1].curves = {}; });
   EXPECT_TRUE(volume.isEnabled());
   EXPECT_NEAR(volume.getValue(), -3.0, 0.05);
+}
+
+TEST_F(HeadsTest, NothingElseMovesAFaderThatHasACurve) {
+  session.Edit("a curve", [](auto& song) { song.tracks[1].curves.volume = {{0, -30.0f}}; });
+  auto& volume = Slider(7, "volume");
+  {
+    const juce::Slider::ScopedDragNotification drag(volume);  // As a screen reader does.
+    volume.setValue(-12.0, juce::sendNotificationSync);
+  }
+  EXPECT_EQ(Mix(1), engine::Mix());
+  EXPECT_EQ(session.undoes(), "a curve");
+}
+
+TEST_F(HeadsTest, ACurveThatComesDuringADragEndsIt) {
+  auto& volume = Slider(7, "volume");
+  volume.mouseDown(Event(volume, {50, 5}, {50, 5}));
+  volume.mouseDrag(Event(volume, {30, 5}, {50, 5}));
+  session.Edit("a curve", [](auto& song) { song.tracks[1].curves.volume = {{0, -30.0f}}; });
+  volume.mouseUp(Event(volume, {30, 5}, {50, 5}));
+  EXPECT_EQ(Mix(1), engine::Mix());
+  EXPECT_EQ(session.undoes(), "a curve");
 }
 
 TEST_F(HeadsTest, ADoubleClickPutsItBack) {
@@ -286,7 +307,7 @@ TEST_F(HeadsTest, IsNotDrawnAgainForWhatItDoesNotShow) {
 }
 
 TEST_F(HeadsTest, HasRoomForAllOfIt) {
-  rows.Open(7);
+  rows.Open(session.song(), 7);
   const auto* const head = heads.findChildWithID("track 7");
   EXPECT_EQ(head->getBounds(), juce::Rectangle(0, Heads::kRow, Heads::kWidth, 2 * Heads::kRow));
   for (const auto* const each : head->getChildren()) {

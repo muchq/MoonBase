@@ -59,6 +59,7 @@ class Arrangement final : public juce::Component {
   void ShowNotes(bool show);
   Roll& roll() { return roll_; }
   const Heads& heads() const { return heads_; }
+  Rows& rows() { return rows_; }
 
   void mouseDown(const juce::MouseEvent& event) override;
   void mouseDrag(const juce::MouseEvent& event) override;

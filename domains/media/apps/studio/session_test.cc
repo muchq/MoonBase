@@ -1137,9 +1137,10 @@ TEST_F(SessionTest, CurvesAreHeardAndTakenBack) {
   ASSERT_TRUE(Loaded(own) && Loaded(all));
   const auto of_effect = session->engine().tracks().at(own).parameters.at(0).id;
   session->Edit("curves", [&](auto& song) {
-    song.tracks[0].curves = {.volume = {{0, -20.0f}}, .parameters = {{parameter, {{0, 0.8f}}}}};
-    song.tracks[0].effects[0].curves = {{of_effect, {{0, 0.25f}}}};
-    song.effects[0].curves = {{of_effect, {{0, 0.75f}}}};
+    song.tracks[0].curves.volume = {{0, -20.0f}};
+    song.tracks[0].instrument->curves = {{parameter, {{0, 0.8f}}}};
+    song.tracks[0].effects[0].plugin.curves = {{of_effect, {{0, 0.25f}}}};
+    song.effects[0].plugin.curves = {{of_effect, {{0, 0.75f}}}};
   });
   EXPECT_TRUE(Hears(0.6f * 0.5f * 0.1f * 0.5f));
   session->engine().PlaySong(0);
@@ -1151,8 +1152,9 @@ TEST_F(SessionTest, CurvesAreHeardAndTakenBack) {
 TEST_F(SessionTest, AKnobThatACurveTurnedIsNoChange) {
   BeginAt(0.6f);
   const auto parameter = session->engine().tracks().at(5).parameters.at(0).id;
-  session->Edit("curves",
-                [&](auto& song) { song.tracks[0].curves.parameters = {{parameter, {{0, 0.8f}}}}; });
+  session->Edit("curves", [&](auto& song) {
+    song.tracks[0].instrument->curves = {{parameter, {{0, 0.8f}}}};
+  });
   ASSERT_TRUE(Save(song).wasOk());
   ASSERT_FALSE(session->changed());
   const auto before = Settings();
@@ -1169,18 +1171,51 @@ TEST_F(SessionTest, AKnobThatACurveTurnedIsNoChange) {
   EXPECT_TRUE(session->changed());
 }
 
+TEST_F(SessionTest, AQuietKnobIsAChangeIfNoCurveHasMovedThePlugin) {
+  BeginAt(0.6f);
+  const auto parameter = session->engine().tracks().at(5).parameters.at(0).id;
+  session->Edit("curves", [&](auto& song) {
+    song.tracks[0].instrument->curves = {{parameter, {{0, 0.8f}}}};
+  });
+  ASSERT_TRUE(Save(song).wasOk());
+  Press(Fault::kTurnsQuietly);  // The song never played.
+  EXPECT_TRUE(Until([&] {
+    session->Fetch([] {});
+    return session->changed();
+  }));
+}
+
+TEST_F(SessionTest, AMeterThatMovesWithACurveIsNoChange) {
+  BeginAt(0.6f);
+  const auto parameter = session->engine().tracks().at(5).parameters.at(0).id;
+  session->Edit("curves", [&](auto& song) {
+    song.tracks[0].instrument->curves = {{parameter, {{0, 0.8f}}}};
+  });
+  Press(Fault::kMeters);
+  ASSERT_TRUE(Save(song).wasOk());
+  const auto before = Settings();
+  session->engine().PlaySong(0);
+  ASSERT_TRUE(Until([&] {
+    session->Fetch([] {});
+    return Settings() != before;
+  }));
+  EXPECT_FALSE(session->changed());
+}
+
 TEST_F(SessionTest, AnotherInstrumentHasNoneOfTheLastOnesCurves) {
   Begin();
   session->Edit("curves", [&](auto& song) {
-    song.tracks[0].curves = {.volume = {{0, -20.0f}}, .parameters = {{"1", {{0, 0.8f}}}}};
+    song.tracks[0].curves.volume = {{0, -20.0f}};
+    song.tracks[0].instrument->curves = {{"1", {{0, 0.8f}}}};
   });
-  const auto before = session->song().tracks[0].curves;
+  const auto before = project::CurvesOf(session->song().tracks[0]);
   Switch(example);
-  EXPECT_EQ(session->song().tracks[0].curves, (engine::Curves{.volume = before.volume}));
+  EXPECT_EQ(project::CurvesOf(session->song().tracks[0]),
+            (engine::Curves{.volume = before.volume}));
   ASSERT_TRUE(Playing());
   session->Undo();
   ASSERT_TRUE(Until([&] { return session->instrument()->name == faulty.name; }));
-  EXPECT_EQ(session->song().tracks[0].curves, before);
+  EXPECT_EQ(project::CurvesOf(session->song().tracks[0]), before);
 }
 
 // As each note does that is recorded meanwhile.

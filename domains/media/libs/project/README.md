@@ -32,4 +32,4 @@ ones. An app refuses a newer version, as saving it again would lose what it coul
 - **3**: the volume, pan and mute of each track. Solo isn't saved, as it is for listening.
 - **4**: the effects of each track and of the mix.
 - **5**: buses, what goes to them, and what each sidechain hears.
-- **6**: the curves of each track and effect.
+- **6**: the curves of each track and plug-in.

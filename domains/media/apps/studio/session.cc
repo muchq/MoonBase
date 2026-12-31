@@ -43,7 +43,7 @@ project::Project WithoutSettings(project::Project song) {
 Session::Session(const juce::File& program, juce::File untitled, const engine::Choice& choice)
     : untitled_(std::move(untitled)), song_(Blank()), engine_(program, choice) {
   engine_.on_change = [this] { on_change(); };
-  engine_.on_settings = [this](int track, bool said) { Take(track, said); };
+  engine_.on_settings = [this](int track, bool drifted) { Take(track, drifted); };
   Tell({});
   startTimer(kTickMs);
 }
@@ -487,10 +487,7 @@ void Session::Choose(int id, const juce::PluginDescription& plugin) {
       });
   }
   Change("choosing " + plugin.name, [id, plugin](auto& song) {
-    if (auto* const track = project::Find(song, id)) {
-      track->instrument = project::Describe(plugin);
-      track->curves.parameters.clear();  // Those were the other's.
-    }
+    if (auto* const track = project::Find(song, id)) track->instrument = project::Describe(plugin);
   });
 }
 
@@ -659,11 +656,12 @@ void Session::Tell(const project::Project& last) {
 
 void Session::TellCurves() {
   const auto tell = [&](const std::vector<project::Effect>& effects) {
-    for (const auto& effect : effects) engine_.SetCurves(effect.id, {.parameters = effect.curves});
+    for (const auto& effect : effects)
+      engine_.SetCurves(effect.id, {.parameters = effect.plugin.curves});
   };
   tell(song_.effects);
   for (const auto& track : song_.tracks) {
-    engine_.SetCurves(track.id, track.curves);
+    engine_.SetCurves(track.id, project::CurvesOf(track));
     tell(track.effects);
   }
 }
@@ -692,7 +690,7 @@ const project::Plugin* Session::instrument() const {
   return track == nullptr || !track->instrument ? nullptr : &*track->instrument;
 }
 
-void Session::Take(int id, bool said) {
+void Session::Take(int id, bool drifted) {
   auto* const plugin = project::PluginOf(song_, id);
   if (plugin == nullptr) return;
   const auto& settings = engine_.tracks().at(id).settings;
@@ -703,7 +701,7 @@ void Session::Take(int id, bool said) {
   now = settings;
   if (first && !changed_) return;
   // They are saved with the song, but a knob that only followed its curve is no reason to ask.
-  if (!said && project::HasCurve(song_, id)) return;
+  if (drifted) return;
   kept_ = false;
   if (!std::exchange(changed_, true)) on_change();
 }
