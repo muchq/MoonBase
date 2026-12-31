@@ -269,6 +269,27 @@ TEST_F(RackTest, IgnoresAMessageThatIsTooLong) {
   EXPECT_EQ(tone.events, 1);
 }
 
+TEST_F(RackTest, ATapHasWhatItsTrackAddsToTheMix) {
+  Tone one(0.25f), two(0.5f, 1);
+  rack.Add(1, one);
+  rack.Add(2, two);
+  Press(1);
+  Press(2);
+  constexpr int kLong = 3 * kBlock + 5;
+  std::vector<std::vector<float>> audio(8, std::vector<float>(kLong, 9.0f));
+  const auto sides = [&](size_t i) {
+    return std::array{audio[2 * i].data(), audio[2 * i + 1].data()};
+  };
+  const auto mix = sides(0), first = sides(1), second = sides(2), nobody = sides(3);
+  const std::array taps{Rack::Tap{2, second.data()}, Rack::Tap{1, first.data()},
+                        Rack::Tap{3, nobody.data()}};
+  rack.Play(mix.data(), 2, kLong, 0.0, taps);
+  const std::array levels{0.75f, 0.25f, 0.5f, 0.0f};
+  for (size_t i = 0; i < audio.size(); ++i)
+    EXPECT_EQ(audio[i], std::vector<float>(kLong, levels[i / 2])) << i;
+  EXPECT_EQ(one.events, 1);
+}
+
 TEST_F(RackTest, PlaysToAnyNumberOfOutputs) {
   Tone tone(0.25f);
   rack.Add(1, tone);

@@ -12,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -58,9 +59,16 @@ class Rack {
   // its time was into the last one, so every note is equally late and rhythm survives long blocks.
   void Send(int number, const juce::MidiMessage& message);
 
-  // For the audio thread. Fills all of `out`. `now` is on the clock of the messages' times. What
-  // was sent while the song was heard goes on the board too, with its place.
-  void Play(float* const* out, int channels, int samples, double now);
+  // Gets what a track adds to the mix, or silence if there is none with that number, on as many
+  // channels as the mix has.
+  struct Tap {
+    int number;
+    float* const* out;
+  };
+  // For the audio thread. Fills all of `out`, and `taps`. `now` is on the clock of the messages'
+  // times. What was sent while the song was heard goes on the board too, with its place.
+  void Play(float* const* out, int channels, int samples, double now,
+            std::span<const Tap> taps = {});
 
  private:
   struct Unit;
@@ -118,7 +126,8 @@ class Rack {
   // The tempo, and how many samples it lasts.
   std::pair<double, std::int64_t> TempoNow(const Plan& plan) const;
   void GoRound(const Plan& plan);
-  void PlayBlock(const Plan& plan, float* const* out, int channels, int start, int samples);
+  void PlayBlock(const Plan& plan, float* const* out, int channels, int start, int samples,
+                 std::span<const Tap> taps);
 
   Board& board_;
   double rate_ = 48000;

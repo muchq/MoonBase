@@ -193,7 +193,8 @@ void Rack::Send(int number, const juce::MidiMessage& message) {
   waiting_.write(1).forEach([&](int i) { events_[static_cast<size_t>(i)] = event; });
 }
 
-void Rack::Play(float* const* out, int channels, int samples, double now) {
+void Rack::Play(float* const* out, int channels, int samples, double now,
+                std::span<const Tap> taps) {
   const juce::ScopedNoDenormals no_denormals;
   // Said to be in use before it is known to be the latest, so Change can't miss it.
   const Plan* plan;
@@ -228,7 +229,7 @@ void Rack::Play(float* const* out, int channels, int samples, double now) {
     const int length = static_cast<int>(std::min(
         {std::int64_t{block_}, std::int64_t{samples - start}, lasts, count, left.value_or(lasts)}));
     place_.info.setBpm(bpm);
-    PlayBlock(*plan, out, channels, start, length);
+    PlayBlock(*plan, out, channels, start, length, taps);
     PlayClicks(*plan, out, channels, start, length);
     if (runs) {
       const double tick = clock_.tick();
@@ -361,7 +362,8 @@ void Rack::GoRound(const Plan& plan) {
   ++pass_;
 }
 
-void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int start, int samples) {
+void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int start, int samples,
+                     std::span<const Tap> taps) {
   const bool runs = Runs(plan);
   place_.info.setIsPlaying(runs);
   place_.info.setIsLooping(plan.loop.has_value());
@@ -373,7 +375,11 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
   place_.info.setTimeInSeconds(clock_.seconds());
   place_.info.setTimeInSamples(std::llround(clock_.seconds() * rate_));
 
-  for (int c = 0; c < channels; ++c) juce::FloatVectorOperations::clear(out[c] + start, samples);
+  const auto clear = [&](float* const* to) {
+    for (int c = 0; c < channels; ++c) juce::FloatVectorOperations::clear(to[c] + start, samples);
+  };
+  clear(out);
+  for (const auto& tap : taps) clear(tap.out);
   for (const auto& [unit, cues, edit] : plan.parts) {
     juce::AudioBuffer<float> audio(unit->audio.getArrayOfWritePointers(),
                                    unit->audio.getNumChannels(), samples);
@@ -398,9 +404,14 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
       unit->gain = gain;
     }
     const int sides = std::min(2, unit->plugin.getTotalNumOutputChannels());
-    for (int c = 0; sides > 0 && c < std::min(channels, 2); ++c)
-      juce::FloatVectorOperations::add(out[c] + start, audio.getReadPointer(std::min(c, sides - 1)),
-                                       samples);
+    const auto add = [&](float* const* to) {
+      for (int c = 0; sides > 0 && c < std::min(channels, 2); ++c)
+        juce::FloatVectorOperations::add(to[c] + start,
+                                         audio.getReadPointer(std::min(c, sides - 1)), samples);
+    };
+    add(out);
+    for (const auto& tap : taps)
+      if (tap.number == unit->number) add(tap.out);
   }
   cut_ = false;
   if (runs) jumped_ = false;

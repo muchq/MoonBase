@@ -16,7 +16,8 @@ class Process;
 class Watchdog;
 
 // Writes a song to files in a process of its own, with its own copies of the plug-ins, so the
-// engine plays on whatever happens there. For the message thread.
+// engine plays on whatever happens there. A track that adds nothing to the mix gets no file. For
+// the message thread.
 class Exporter final : private juce::Timer {
  public:
   struct End {

@@ -34,6 +34,7 @@ class Tone final : public testing::Instrument {
     const auto place = getPlayHead()->getPosition();
     if (place) bpm_ = place->getBpm().orFallback(0);
     offline = isNonRealtime();
+    played += audio.getNumSamples();
     auto event = midi.begin();
     for (int i = 0; i < audio.getNumSamples(); ++i, ++at_) {
       for (; event != midi.end() && (*event).samplePosition == i; ++event) {
@@ -50,6 +51,7 @@ class Tone final : public testing::Instrument {
 
   double level = 0.25;
   bool offline = false;
+  int played = 0;  // Samples.
 
  private:
   const double keeps_;
@@ -63,10 +65,10 @@ class RenderTest : public ::testing::Test {
   RenderTest() { folder.createDirectory(); }
   ~RenderTest() override { folder.deleteRecursively(); }
 
-  static Job::Output Output(const juce::File& file, std::vector<std::vector<Note>> tracks) {
-    Job::Output output{file, {}};
-    for (auto& notes : tracks) output.tracks.push_back({{}, {}, std::move(notes)});
-    return output;
+  static std::vector<Job::Track> Tracks(std::vector<std::vector<Note>> all) {
+    std::vector<Job::Track> tracks;
+    for (auto& notes : all) tracks.push_back({{}, {}, std::move(notes)});
+    return tracks;
   }
   static juce::AudioBuffer<float> Read(const juce::File& file, double rate = kRate) {
     juce::WavAudioFormat wav;
@@ -80,7 +82,7 @@ class RenderTest : public ::testing::Test {
     reader->read(&audio, 0, audio.getNumSamples(), 0, true, true);
     return audio;
   }
-  // As the engine plays the first of its outputs, in blocks of this many.
+  // As the engine plays it, in blocks of this many.
   juce::AudioBuffer<float> Live(const Job& job, const std::vector<juce::AudioProcessor*>& plugins,
                                 int samples, int block) {
     Rack rack(board);
@@ -88,7 +90,7 @@ class RenderTest : public ::testing::Test {
     rack.SetTimeline(job.timeline);
     for (size_t i = 0; i < plugins.size(); ++i) {
       rack.Add(static_cast<int>(i) + 1, *plugins[i]);
-      rack.SetNotes(static_cast<int>(i) + 1, job.outputs[0].tracks[i].notes);
+      rack.SetNotes(static_cast<int>(i) + 1, job.tracks[i].notes);
     }
     rack.PlaySong(static_cast<double>(job.from));
     juce::AudioBuffer<float> audio(2, samples);
@@ -106,19 +108,21 @@ class RenderTest : public ::testing::Test {
   }
 
   const juce::File folder = juce::File(::testing::TempDir()).getChildFile("render");
-  const juce::File song = folder.getChildFile("Song.wav"), other = folder.getChildFile("Other.wav");
+  const juce::File song = folder.getChildFile("Song.wav"), one = folder.getChildFile("One.wav"),
+                   two = folder.getChildFile("Two.wav");
   std::unique_ptr<Board> shared = std::make_unique<Board>();
   Board& board = *shared;
 };
 
 // The promise in #2109: an export has the samples that playing it does.
 TEST_F(RenderTest, HasTheSamplesOfPlayingItLive) {
-  const Job job{.outputs = {Output(song, {{{0, kBeat, 60, 100}, {kBeat + 7, 333, 64, 100}},
-                                          {{500, 2 * kBeat, 67, 100}}})},
+  const Job job{.tracks = Tracks({{{0, kBeat, 60, 100}, {kBeat + 7, 333, 64, 100}},
+                                  {{500, 2 * kBeat, 67, 100}}}),
+                .outputs = {{song}},
                 .timeline = {.tempo = {{0, 120}, {kBeat + 100, 97.3}, {2 * kBeat, 180}}},
                 .to = 4 * kBeat};
   Tone a(0.999), b(0.99);
-  ASSERT_TRUE(Render(job, {{&a, &b}}, board).wasOk());
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
   const auto rendered = Read(song);
   EXPECT_GT(rendered.getMagnitude(0, rendered.getNumSamples()), 0.25f);
   for (const int block : {64, 480, 1024}) {
@@ -129,70 +133,76 @@ TEST_F(RenderTest, HasTheSamplesOfPlayingItLive) {
 }
 
 TEST_F(RenderTest, HasThemAtAnotherRateToo) {
-  const Job job{.outputs = {Output(song, {{{0, kBeat, 60, 100}, {kBeat + 7, 333, 64, 100}}})},
+  const Job job{.tracks = Tracks({{{0, kBeat, 60, 100}, {kBeat + 7, 333, 64, 100}}}),
+                .outputs = {{song}},
                 .to = 2 * kBeat,
                 .rate = 44100};
   Tone tone(0.999), live(0.999);
-  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
   const auto rendered = Read(song, 44100);
   EXPECT_EQ(rendered.getNumSamples(), 44100);
   ExpectSame(rendered, Live(job, {&live}, 44100, 64));
 }
 
 TEST_F(RenderTest, APartHasTheTempoThatItHasThere) {
-  const Job job{.outputs = {Output(song, {{}})},
+  const Job job{.tracks = Tracks({{}}),
+                .outputs = {{song}},
                 .timeline = {.tempo = {{0, 120}, {kBeat, 60}}},
                 .from = kBeat,
                 .to = 2 * kBeat};
   Tone tone;
-  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
   EXPECT_EQ(Read(song).getNumSamples(), 2 * kBeatSamples);
 }
 
 TEST_F(RenderTest, APartIsAsLongAsItIs) {
-  const Job job{
-      .outputs = {Output(
-          song, {{{0, 960, 50, 100}, {kBeat, 8 * kBeat, 60, 100}, {3 * kBeat, 960, 70, 100}}})},
-      .from = kBeat,
-      .to = 3 * kBeat};
+  const Job job{.tracks = Tracks(
+                    {{{0, 960, 50, 100}, {kBeat, 8 * kBeat, 60, 100}, {3 * kBeat, 960, 70, 100}}}),
+                .outputs = {{song}},
+                .from = kBeat,
+                .to = 3 * kBeat};
   Tone tone(0.999), live(0.999);
-  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
   const auto rendered = Read(song);
   EXPECT_EQ(rendered.getNumSamples(), 2 * kBeatSamples);
   ExpectSame(rendered, Live(job, {&live}, 2 * kBeatSamples, 64));
 }
 
 TEST_F(RenderTest, SilenceBeforeTheEndIsPartOfIt) {
-  const Job job{
-      .outputs = {Output(song, {{{12 * kBeat, kBeat, 60, 100}}})}, .to = 13 * kBeat, .rings = true};
+  const Job job{.tracks = Tracks({{{12 * kBeat, kBeat, 60, 100}}}),
+                .outputs = {{song}},
+                .to = 13 * kBeat,
+                .rings = true};
   Tone tone;
-  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
   EXPECT_FLOAT_EQ(Read(song).getMagnitude(12 * kBeatSamples, 1), 0.25f);
 }
 
 TEST_F(RenderTest, NothingIsLeftOfALongerFileInItsPlace) {
   Tone tone;
-  Job job{.outputs = {Output(song, {{}})}, .to = 4 * kBeat};
-  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  Job job{.tracks = Tracks({{}}), .outputs = {{song}}, .to = 4 * kBeat};
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
   const auto before = song.getSize();
   job.to = kBeat;
-  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
   EXPECT_LT(song.getSize(), before / 3);
 }
 
 TEST_F(RenderTest, RingsOutAndThenEnds) {
-  const Job job{.outputs = {Output(song, {{{0, kBeat, 60, 100}}})}, .to = kBeat, .rings = true};
+  const Job job{
+      .tracks = Tracks({{{0, kBeat, 60, 100}}}), .outputs = {{song}}, .to = kBeat, .rings = true};
   Tone tone(0.9999);  // Quiet after 78,000 samples.
-  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
   const auto rendered = Read(song);
   const int ends = kBeatSamples + static_cast<int>(std::log(kQuiet / 0.25) / std::log(0.9999));
   EXPECT_NEAR(rendered.getNumSamples(), ends + kQuietFor * kRate, 2 * kRenderBlock);
 }
 
 TEST_F(RenderTest, OneThatNeverFallsSilentFadesOut) {
-  const Job job{.outputs = {Output(song, {{{0, kBeat, 60, 100}}})}, .to = kBeat, .rings = true};
+  const Job job{
+      .tracks = Tracks({{{0, kBeat, 60, 100}}}), .outputs = {{song}}, .to = kBeat, .rings = true};
   Tone tone(1.0), live(1.0);
-  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
   const auto rendered = Read(song);
   const int length = kBeatSamples + 30 * static_cast<int>(kRate);
   ASSERT_EQ(rendered.getNumSamples(), length);
@@ -204,29 +214,133 @@ TEST_F(RenderTest, OneThatNeverFallsSilentFadesOut) {
   EXPECT_LT(rendered.getMagnitude(length - 100, 100), 0.001f);
 }
 
-TEST_F(RenderTest, EachOutputHasItsOwnTracksAndTheSameLength) {
-  const std::vector<Note> first{{0, kBeat, 60, 100}}, second{{kBeat, kBeat, 67, 100}};
-  Job job{.outputs = {Output(song, {first, second})}, .to = 2 * kBeat, .rings = true};
+TEST_F(RenderTest, TheFilesOfItsTracksAddUpToTheSong) {
+  const Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{kBeat, kBeat, 67, 100}}}),
+                .outputs = {{song}},
+                .to = 2 * kBeat,
+                .rings = true};
   Tone a(0.9999), b(0.99);
-  ASSERT_TRUE(Render(job, {{&a, &b}}, board).wasOk());
-  const auto mix = Read(song);
-  job.outputs = {Output(song, {first}), Output(other, {second})};
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  const auto of_all = Read(song);
+  // As the app asks for them, apart.
+  auto tracks = job;
+  tracks.outputs = {{one, 1}, {two, 2}};
   Tone c(0.9999), d(0.99);
-  ASSERT_TRUE(Render(job, {{&c}, {&d}}, board).wasOk());
-  auto sum = Read(song);
-  const auto theirs = Read(other);
+  ASSERT_TRUE(Render(tracks, {&c, &d}, board).wasOk());
+  auto sum = Read(one);
+  const auto theirs = Read(two);
+  EXPECT_GT(sum.getMagnitude(0, kBeatSamples), 0.2f);
   EXPECT_EQ(theirs.getMagnitude(0, kBeatSamples), 0.0f);
   ASSERT_EQ(sum.getNumSamples(), theirs.getNumSamples());
-  for (int c = 0; c < 2; ++c) sum.addFrom(c, 0, theirs, c, 0, sum.getNumSamples());
-  ExpectSame(sum, mix);
+  for (int side = 0; side < 2; ++side) sum.addFrom(side, 0, theirs, side, 0, sum.getNumSamples());
+  ExpectSame(sum, of_all);
+}
+
+// Each export ends once what it writes has fallen silent, and two are louder than one.
+TEST_F(RenderTest, TracksThatRingTogetherAddUpToAllButTheEndOfTheSong) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 60, 100}}}),
+          .outputs = {{song}},
+          .to = kBeat,
+          .rings = true};
+  Tone a(0.9999), b(0.9999);
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  job.outputs = {{one, 1}, {two, 2}};
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  auto rest = Read(song);
+  const int whole = rest.getNumSamples(), shared = Read(one).getNumSamples();
+  ASSERT_GT(whole, shared);
+  for (const auto& file : {one, two})
+    for (int side = 0; side < 2; ++side) rest.addFrom(side, 0, Read(file), side, 0, shared, -1.0f);
+  EXPECT_EQ(rest.getMagnitude(0, shared), 0.0f);
+  EXPECT_LT(rest.getMagnitude(shared, whole - shared), 1e-4f);
+}
+
+TEST_F(RenderTest, TracksFadeOutAsTheSongDoes) {
+  const Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 67, 100}}}),
+                .outputs = {{song}, {one, 1}, {two, 2}},
+                .to = kBeat,
+                .rings = true};
+  Tone a(1.0), b(1.0);
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  auto rest = Read(song);
+  const int whole = rest.getNumSamples();
+  for (const auto& file : {one, two}) {
+    const auto track = Read(file);
+    EXPECT_LT(track.getMagnitude(whole - 100, 100), 0.001f);
+    for (int side = 0; side < 2; ++side) rest.addFrom(side, 0, track, side, 0, whole, -1.0f);
+  }
+  EXPECT_LT(rest.getMagnitude(0, whole), 1e-6f);  // As each is rounded by itself.
+}
+
+TEST_F(RenderTest, ATrackThatAddsNothingGetsNoFile) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 60, 100}}}),
+          .outputs = {{song}, {one, 1}, {two, 2}},
+          .to = kBeat};
+  Tone a, b;
+  b.level = 0;
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  EXPECT_TRUE(one.exists());
+  EXPECT_FALSE(two.exists());
+  a.level = 0;
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  EXPECT_TRUE(song.exists());  // The song is what was asked for, even so.
+  job.outputs = {{one, 1}, {two, 2}};
+  EXPECT_EQ(Render(job, {&a, &b}, board).getErrorMessage(), "No track makes a sound");
+}
+
+TEST_F(RenderTest, ThereIsNoFileOfATrackThatIsNotThere) {
+  for (const int track : {-1, 2}) {
+    const Job job{.tracks = Tracks({{}}), .outputs = {{song}, {one, track}}, .to = kBeat};
+    Tone tone;
+    EXPECT_EQ(Render(job, {&tone}, board).getErrorMessage(),
+              "There is no track " + juce::String(track));
+    EXPECT_FALSE(song.exists());
+  }
+}
+
+TEST_F(RenderTest, DoesNotWaitForWhatIsInNoFile) {
+  const Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 67, 100}}}),
+                .outputs = {{two, 2}},
+                .to = kBeat,
+                .rings = true};
+  Tone endless(1.0), tone(0.99);
+  ASSERT_TRUE(Render(job, {&endless, &tone}, board).wasOk());
+  EXPECT_LT(Read(two).getNumSamples(), kBeatSamples + 3 * static_cast<int>(kRate));
+}
+
+// As others can hear it in the mix.
+TEST_F(RenderTest, ATrackPlaysOnceWhicheverFilesThereAre) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 67, 100}}}), .to = 2 * kBeat};
+  for (const auto& outputs :
+       {std::vector<Job::Output>{{song}}, {{one, 1}}, {{song}, {one, 1}, {two, 2}}}) {
+    job.outputs = outputs;
+    Tone a, b;
+    ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+    EXPECT_EQ(a.played, 2 * kBeatSamples);
+    EXPECT_EQ(b.played, 2 * kBeatSamples);
+  }
+}
+
+TEST_F(RenderTest, OnlyWhatIsWrittenCanBeTooLoud) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 60, 100}}}),
+          .outputs = {{one, 1}, {two, 2}},
+          .to = kBeat};
+  Tone a, b;
+  a.level = 0.75, b.level = 0.5;
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  EXPECT_FLOAT_EQ(board.peak, 0.75f);
+  job.outputs.push_back({song});
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  EXPECT_FLOAT_EQ(board.peak, 1.25f);
 }
 
 TEST_F(RenderTest, NeitherLoopsNorClicks) {
-  const Job job{.outputs = {Output(song, {{}})},
+  const Job job{.tracks = Tracks({{}}),
+                .outputs = {{song}},
                 .timeline = {.loop = Loop{0, kBeat}, .metronome = true},
                 .to = 4 * kBeat};
   Tone tone;
-  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
   const auto rendered = Read(song);
   EXPECT_EQ(rendered.getNumSamples(), 4 * kBeatSamples);
   EXPECT_EQ(rendered.getMagnitude(0, rendered.getNumSamples()), 0.0f);
@@ -234,10 +348,10 @@ TEST_F(RenderTest, NeitherLoopsNorClicks) {
 }
 
 TEST_F(RenderTest, KeepsWhatIsTooLoudAndSaysSo) {
-  const Job job{.outputs = {Output(song, {{{0, kBeat, 60, 100}}})}, .to = kBeat};
+  const Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}}), .outputs = {{song}}, .to = kBeat};
   Tone tone;
   tone.level = 3.0;
-  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
   EXPECT_FLOAT_EQ(Read(song).getMagnitude(0, kBeatSamples), 3.0f);
   EXPECT_FLOAT_EQ(board.peak, 3.0f);
 }
@@ -245,32 +359,32 @@ TEST_F(RenderTest, KeepsWhatIsTooLoudAndSaysSo) {
 // As one may ask on a timer of its own.
 TEST_F(RenderTest, NoPluginAsksWhereASongIsThatHasGone) {
   Tone tone;
-  Job job{.outputs = {Output(song, {{}})}, .to = kBeat};
-  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  Job job{.tracks = Tracks({{}}), .outputs = {{song}}, .to = kBeat};
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
   EXPECT_EQ(tone.getPlayHead(), nullptr);
 }
 
 TEST_F(RenderTest, SaysWhenItCannotWrite) {
   Tone tone;
-  Job job{.outputs = {Output(juce::File("/nonexistent/Song.wav"), {{}})}, .to = kBeat};
-  EXPECT_TRUE(Render(job, {{&tone}}, board).getErrorMessage().contains("/nonexistent/Song.wav"));
+  Job job{.tracks = Tracks({{}}), .outputs = {{juce::File("/nonexistent/Song.wav")}}, .to = kBeat};
+  EXPECT_TRUE(Render(job, {&tone}, board).getErrorMessage().contains("/nonexistent/Song.wav"));
   job.outputs[0].file = juce::File("/dev/full");
-  EXPECT_TRUE(Render(job, {{&tone}}, board).failed());
+  EXPECT_TRUE(Render(job, {&tone}, board).failed());
   job.to = 1;  // Which fits in what waits to be written.
-  EXPECT_TRUE(Render(job, {{&tone}}, board).failed());
+  EXPECT_TRUE(Render(job, {&tone}, board).failed());
 }
 
 // Then the last write is cut short, and nothing after it goes wrong.
 TEST_F(RenderTest, SaysWhenOnlyItsVeryEndHasNoRoom) {
   Tone tone;
-  const Job job{.outputs = {Output(song, {{}})}, .to = kBeat};
-  ASSERT_TRUE(Render(job, {{&tone}}, board).wasOk());
+  const Job job{.tracks = Tracks({{}}), .outputs = {{song}}, .to = kBeat};
+  ASSERT_TRUE(Render(job, {&tone}, board).wasOk());
   rlimit before;
   getrlimit(RLIMIT_FSIZE, &before);
   const auto handler = std::signal(SIGXFSZ, SIG_IGN);
   const rlimit less{static_cast<rlim_t>(song.getSize() - 100), before.rlim_max};
   setrlimit(RLIMIT_FSIZE, &less);
-  const auto how = Render(job, {{&tone}}, board);
+  const auto how = Render(job, {&tone}, board);
   setrlimit(RLIMIT_FSIZE, &before);
   std::signal(SIGXFSZ, handler);
   EXPECT_TRUE(how.failed());

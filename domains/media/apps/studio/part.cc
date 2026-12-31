@@ -30,7 +30,6 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
   job.to = range.end;
   job.rings = part == Part::kSong || part == Part::kEachTrack;
   job.rate = rate;
-  if (part != Part::kEachTrack) job.outputs.push_back({where, {}});
 
   const auto digits = juce::String(song.tracks.size()).length();
   const engine::TempoMap tempo(song.tempo);
@@ -44,16 +43,15 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
       if (has_any) (found.loading ? order.loading : order.silent).push_back(track.id);
       continue;
     }
+    job.tracks.push_back({*found.plugin, *track.instrument->settings, std::move(notes)});
     if (part == Part::kEachTrack) {
-      if (!has_any) continue;
       const auto name =
           juce::String(number).paddedLeft('0', digits) + " " + track.instrument->name + ".wav";
-      job.outputs.push_back({where.getChildFile(juce::File::createLegalFileName(name)), {}});
+      job.outputs.push_back({where.getChildFile(juce::File::createLegalFileName(name)),
+                             static_cast<int>(job.tracks.size())});
     }
-    job.outputs.back().tracks.push_back(
-        {*found.plugin, *track.instrument->settings, std::move(notes)});
   }
-  if (!job.outputs.empty() && job.outputs[0].tracks.empty()) job.outputs.clear();
+  if (part != Part::kEachTrack && !job.tracks.empty()) job.outputs.push_back({where});
   return order;
 }
 

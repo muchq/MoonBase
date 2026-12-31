@@ -44,9 +44,8 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   plugin.name = "Two\nlines";
   plugin.fileOrIdentifier = "/a/A.vst3";
   const juce::MemoryBlock settings("\0\xff", 2);
-  job.outputs = {{juce::File("/a/One.wav"),
-                  {{plugin, settings, {{0, 960, 60, 1}, {960, 960, 61, 2}}}, {plugin, {}, {}}}},
-                 {juce::File("/a/Two.wav"), {}}};
+  job.tracks = {{plugin, settings, {{0, 960, 60, 1}, {960, 960, 61, 2}}}, {plugin, {}, {}}};
+  job.outputs = {{juce::File("/a/Song.wav")}, {juce::File("/a/Two.wav"), 2}};
   const auto read = ReadJob(Write(job));
   EXPECT_EQ(read.timeline, job.timeline);
   EXPECT_EQ(read.from, job.from);
@@ -54,15 +53,17 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   EXPECT_TRUE(read.rings);
   EXPECT_EQ(read.rate, job.rate);
   ASSERT_EQ(read.outputs.size(), 2u);
-  EXPECT_EQ(read.outputs[1].file, job.outputs[1].file);
-  EXPECT_TRUE(read.outputs[1].tracks.empty());
-  ASSERT_EQ(read.outputs[0].tracks.size(), 2u);
-  const auto& track = read.outputs[0].tracks[0];
+  for (size_t i = 0; i < 2; ++i) {
+    EXPECT_EQ(read.outputs[i].file, job.outputs[i].file);
+    EXPECT_EQ(read.outputs[i].track, job.outputs[i].track);
+  }
+  ASSERT_EQ(read.tracks.size(), 2u);
+  const auto& track = read.tracks[0];
   EXPECT_EQ(track.plugin.name, plugin.name);
   EXPECT_EQ(track.plugin.fileOrIdentifier, plugin.fileOrIdentifier);
   EXPECT_EQ(track.settings, settings);
-  EXPECT_EQ(track.notes, job.outputs[0].tracks[0].notes);
-  EXPECT_TRUE(read.outputs[0].tracks[1].notes.empty());
+  EXPECT_EQ(track.notes, job.tracks[0].notes);
+  EXPECT_TRUE(read.tracks[1].notes.empty());
 }
 
 }  // namespace

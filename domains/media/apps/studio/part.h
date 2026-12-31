@@ -13,7 +13,7 @@
 namespace studio {
 
 // What to export: the song until it has rung out, its loop or what the player selected of it
-// exactly as long as that is, or the song with a file for each track.
+// exactly as long as that is, or the song with a file for each track that adds to it.
 enum class Part { kSong, kLoop, kSelection, kEachTrack };
 
 // If there is any of it. `selection` is for that part only, here and below.

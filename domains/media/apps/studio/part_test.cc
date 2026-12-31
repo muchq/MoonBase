@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <vector>
 
 #include "domains/media/libs/engine/timeline.h"
@@ -55,12 +56,32 @@ TEST_F(PartTest, HasAllThatTheSongIs) {
   EXPECT_TRUE(job.rings);
   ASSERT_EQ(job.outputs.size(), 1u);
   EXPECT_EQ(job.outputs[0].file, file);
-  ASSERT_EQ(job.outputs[0].tracks.size(), 2u);
-  const auto& lead = job.outputs[0].tracks[1];
+  EXPECT_EQ(job.outputs[0].track, 0);
+  ASSERT_EQ(job.tracks.size(), 2u);
+  const auto& lead = job.tracks[1];
   EXPECT_EQ(lead.plugin.name, "Lead");
   EXPECT_EQ(lead.settings.toString(), "Lead");
   EXPECT_EQ(lead.notes, (std::vector<engine::Note>{{4 * kBeat, kBeat, 60, 100}}));
   EXPECT_TRUE(silent.empty() && loading.empty());
+}
+
+// So that a track's file has what it adds to the song, whatever the others do to it.
+TEST_F(PartTest, TheSamePlaysForTheSongAsForEachTrack) {
+  song.tracks.insert(song.tracks.begin() + 1, {Track(9, "Gone", 0), Track(2, "Quiet", 0)});
+  song.tracks[2].places.clear();
+  const auto all = Place(Part::kSong).job, each = Place(Part::kEachTrack).job;
+  ASSERT_EQ(each.tracks.size(), 3u);
+  for (size_t i = 0; i < 3; ++i) {
+    EXPECT_EQ(each.tracks[i].plugin.name, all.tracks[i].plugin.name);
+    EXPECT_EQ(each.tracks[i].notes, all.tracks[i].notes);
+  }
+  // One without notes too, as its instrument may play by itself.
+  const std::array names{"1 Bass.wav", "3 Quiet.wav", "4 Lead.wav"};
+  ASSERT_EQ(each.outputs.size(), names.size());
+  for (size_t i = 0; i < names.size(); ++i) {
+    EXPECT_EQ(each.outputs[i].file, file.getChildFile(names[i]));
+    EXPECT_EQ(each.outputs[i].track, static_cast<int>(i) + 1);
+  }
 }
 
 TEST_F(PartTest, OfTheLoopOrASelectionOnlyThat) {

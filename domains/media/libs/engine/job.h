@@ -9,7 +9,8 @@
 
 namespace engine {
 
-// Part of a song, to be written to files that all begin and end together.
+// Part of a song, to be written to files that all begin and end together. All of its tracks play in
+// one mix, whichever files there are.
 struct Job {
   struct Track {
     juce::PluginDescription plugin;
@@ -18,8 +19,9 @@ struct Job {
   };
   struct Output {
     juce::File file;
-    std::vector<Track> tracks;
+    int track = 0;  // The one whose part of the mix it has, by its place from 1. Of 0, the mix.
   };
+  std::vector<Track> tracks = {};
   std::vector<Output> outputs = {};
   Timeline timeline = {};  // Without its loop and its clicks.
   Tick from = 0, to = 0;

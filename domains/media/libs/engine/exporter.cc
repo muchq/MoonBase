@@ -32,8 +32,8 @@ Exporter::Exporter(const juce::File& program, Job job, std::function<void(const 
     folders_.insert(folders_.begin(), made.begin(), made.end());
     files_.push_back(std::make_unique<juce::TemporaryFile>(output.file));
     output.file = files_.back()->getFile();
-    for (const auto& track : output.tracks) names_.add(track.plugin.name);
   }
+  for (const auto& track : job.tracks) names_.add(track.plugin.name);
   // The settings can be large, and the message thread has a window to draw. So nobody waits for
   // this thread, not even one that cancels.
   std::packaged_task<juce::MemoryBlock()> pack(
@@ -78,6 +78,8 @@ juce::Result Exporter::Keep() {
   struct Kept {
     juce::File target, before;  // What was there, if anything.
   };
+  // A track that adds nothing has none.
+  std::erase_if(files_, [](const auto& file) { return !file->getFile().existsAsFile(); });
   std::vector<Kept> kept;
   for (const auto& file : files_) {
     const auto target = file->getTargetFile();

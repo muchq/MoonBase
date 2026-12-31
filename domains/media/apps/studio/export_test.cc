@@ -229,7 +229,7 @@ TEST_F(ExportTest, SaysSoWhenNoInstrumentPlaysAnEmptySelection) {
   dialogs.waiting(0);
 }
 
-TEST_F(ExportTest, WritesEachTrackThatHasNotes) {
+TEST_F(ExportTest, WritesEachTrackThatMakesASound) {
   Write(0);
   session->AddTrack();
   session->AddTrack();
