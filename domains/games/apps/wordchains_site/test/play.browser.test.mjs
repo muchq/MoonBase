@@ -58,9 +58,20 @@ const SCOWL_TYPE = 'text/plain';
 
 const SIZES = { phone: devices['iPhone 13'], desktop: { viewport: { width: 1280, height: 800 } } };
 
-async function open(size, t, { at } = {}) {
+// A seed makes Math.random, and so every random puzzle the page deals, the same on each run.
+async function open(size, t, { at, seed } = {}) {
   const context = await browser.newContext(SIZES[size]);
   if (at) await context.clock.setFixedTime(at);
+  if (seed !== undefined) {
+    await context.addInitScript((a) => {
+      Math.random = () => {
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }, seed);
+  }
   t.after(() => context.close());
   const page = await context.newPage();
   const errors = [];
@@ -255,7 +266,7 @@ test('an optimal daily offers no best path', async (t) => {
 
 for (const size of Object.keys(SIZES)) {
   test(`${size}: tapping a finished chain's word shows what it means, on screen`, async (t) => {
-    const page = await open(size, t);
+    const page = await open(size, t, { seed: 1 });
     await page.click('[data-letters="3"]');
     await page.click('#play');
     await page.locator('.word-input').waitFor();
@@ -263,6 +274,7 @@ for (const size of Object.keys(SIZES)) {
     await page.locator('#again').waitFor();
     const words = await page.locator('.chain-word').allTextContents();
     const known = words.find((w) => definitions[w]);
+    assert.ok(known, `no word in ${words} has a definition`);
     await page.click(`.chain-word >> text="${known}"`);
     const card = page.locator('.definition');
     assert.equal(await card.locator('.definition-text').textContent(), definitions[known][1]);
