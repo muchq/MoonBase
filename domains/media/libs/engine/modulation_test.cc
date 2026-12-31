@@ -22,7 +22,6 @@ namespace engine {
 namespace {
 
 using testing::Effect;
-using testing::Hum;
 using testing::kBlock;
 using testing::Tone;
 using enum Signal::To;
@@ -78,7 +77,23 @@ class Knob final : public testing::Instrument {
   juce::AudioParameterFloat* const value;
 };
 
+// Whether its sidechain has any sound.
+class Listens final : public testing::Instrument {
+ public:
+  Listens()
+      : Instrument(BusesProperties()
+                       .withInput("In", juce::AudioChannelSet::stereo())
+                       .withInput("Side", juce::AudioChannelSet::stereo())
+                       .withOutput("Out", juce::AudioChannelSet::stereo())) {}
+  void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
+    heard = audio.getMagnitude(2, 0, audio.getNumSamples()) > 0.0f;
+  }
+
+  bool heard = false;
+};
+
 float Always(int) { return 1.0f; }
+float Pulse(int at) { return at < 4096 ? 1.0f : 0.0f; }
 float Rises(int at) { return std::min(1.0f, static_cast<float>(at) / 4096); }
 
 Curves Moved(float base, std::vector<Signal> signals) {
@@ -115,8 +130,9 @@ TEST_F(ModulationTest, OneEnvelopeMovesPluginsOnSeveralTracks) {
   rack.PlaySong(0);
   const auto left = Play(rack, 2 * kBeatSamples);
   EXPECT_EQ(left[kBeatSamples], 0.25f);  // And nothing of the envelope itself.
-  for (int i = 0; i < 4096; i += kStep)
-    ASSERT_EQ(left[static_cast<size_t>(kBeatSamples + i)], 0.25f + 0.75f * Rises(i)) << i;
+  for (int i = 0; i < 4096; ++i)  // Not on each sample, as the plug-ins play in parts for it.
+    ASSERT_EQ(left[static_cast<size_t>(kBeatSamples + i)], 0.25f + 0.75f * Rises(i / kStep * kStep))
+        << i;
   EXPECT_EQ(left.back(), 1.0f);
 }
 
@@ -186,8 +202,31 @@ TEST_F(ModulationTest, MovesVolumeAndPan) {
   rack.SetCurves(kBus, {.pan = {{0, 0.5f}}, .signals = {{1, 1, kPan, {}, -0.5f}}});
   EXPECT_NEAR(Settles()[0], 0.5f, 1e-5f);
   EXPECT_NEAR(Settles()[1], 0.125f, 1e-5f);
+  // And no further than either goes.
+  rack.SetCurves(kBus, {.pan = {{0, 0.5f}}, .signals = {{1, 1, kPan, {}, 1.0f}}});
+  EXPECT_EQ(Settles()[0], 0.0f);
+  EXPECT_NEAR(Settles()[1], 0.25f, 1e-5f);
+  rack.SetCurves(kBus, {});
+  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, 1.0f}, {1, 0, kVolume, {}, 1.0f}}});
+  EXPECT_NEAR(Settles()[0], 0.5f * std::pow(10.0f, 6.0f / 20), 1e-5f);
   rack.SetMix(2, {.volume = Mix::kQuietest, .mute = true});
   EXPECT_EQ(Settles()[0], 0.0f);
+}
+
+TEST_F(ModulationTest, AVolumeStaysWhereTheSongStopped) {
+  Envelope envelope([](int) { return 0.0f; });
+  Tone tone(0.5f);
+  rack.SetChains({{1, {.signals = true}}});
+  rack.SetCurves(2,
+                 {.volume = {{0, 0.0f}, {kBeat, -40.0f}}, .signals = {{1, 1, kVolume, {}, 1.0f}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  Press(2);
+  rack.PlaySong(0);
+  const float last = Play(rack, kBeatSamples / 2).back();
+  EXPECT_NEAR(last, 0.05f, 0.001f);
+  rack.StopSong();
+  EXPECT_NEAR(Settles()[0], last, 0.001f);
 }
 
 // A pluck would lose its attack in the time that a fader takes.
@@ -212,34 +251,61 @@ TEST_F(ModulationTest, AVolumeFollowsAnEnvelopeWithinAMillisecond) {
   EXPECT_LT(Jump(), 0.5f / 480 + 0.0001f);  // That is one, though.
 }
 
+TEST_F(ModulationTest, APanFollowsAsQuickly) {
+  Envelope envelope(Always);
+  Tone tone(0.5f);
+  rack.SetChains({{1, {.signals = true}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.SetCurves(2, {.signals = {{1, 1, kPan, {}, 1.0f}}});
+  Press(2);
+  Hear();
+  Press(1);
+  heard[0].clear();
+  Hear();
+  EXPECT_GT(heard[0][40], 0.0f);
+  EXPECT_NEAR(heard[0][48], 0.0f, 1e-4f);
+}
+
+// But a sidechain may listen, to duck by its shape.
 TEST_F(ModulationTest, IsHeardNowhereItself) {
   Envelope envelope(Always);
-  rack.SetChains({{1, {.signals = true}}});
+  rack.SetChains({{1, {.sends = {{kBus}}, .signals = true}}, {kBus, {.bus = true}}});
   rack.Add(1, envelope);
   Press(1);
   EXPECT_EQ(Settles()[0], 0.0f);
   EXPECT_EQ(board.PeakOf(1), 0.0f);
+  Tone tone(0.0f);
+  Listens listens;
+  rack.SetChains({{1, {.signals = true}}, {2, {{{10, true, 1}}}}});
+  rack.Add(2, tone);
+  rack.Add(10, listens);
+  EXPECT_EQ(Settles()[0], 0.0f);
+  EXPECT_TRUE(listens.heard);
 }
 
 // The block, and where the song begins, change nothing. So an export is what was heard.
-TEST_F(ModulationTest, IsTheSameInAnyBlocks) {
-  const auto play = [](int most, int block) {
+TEST_F(ModulationTest, IsTheSameInAnyBlocksFromAnywhere) {
+  constexpr Tick kFrom = 7;
+  constexpr int kBefore = 175;  // Samples.
+  const auto play = [](int most, int block, Tick from = 0) {
     Board other_board{};
     Rack other(other_board);
     other.Prepare(48000, most);
     Envelope envelope(Rises);
     Knob knob(2);
-    Hum hum;
+    Tone tone(0.25f);
     other.SetChains({{1, {.signals = true}}, {2, {{{10}}}}});
     other.SetCurves(2, {.volume = {{0, 0.0f}, {kBeat, -6.0f}},
                         .signals = {{1, 1, kVolume, {}, -0.1f}, {1, 1, kPan, {}, 0.5f}}});
     other.SetCurves(10, {.parameters = {{"value", {{0, 0.0f}, {kBeat, 0.5f}}}},
                          .signals = {ToValue(1, 0.25f)}});
     other.Add(1, envelope);
-    other.Add(2, hum);
+    other.Add(2, tone);
+    other.Send(2, juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
     other.Add(10, knob);
-    other.SetNotes(1, {{7, kBeat}, {301, kBeat, 62}});
-    other.PlaySong(0);
+    other.SetNotes(1, {{17, kBeat}, {301, kBeat, 62}});
+    other.PlaySong(static_cast<double>(from));
     return Play(other, kBeatSamples, block);
   };
   const auto left = play(512, 512);
@@ -248,6 +314,130 @@ TEST_F(ModulationTest, IsTheSameInAnyBlocks) {
     const auto other = play(most, block);
     for (size_t i = 0; i < left.size(); ++i) ASSERT_EQ(other[i], left[i]) << block << " " << i;
   }
+  const auto some = play(512, 512, kFrom);
+  for (size_t i = 0; i + kBefore < left.size(); ++i) ASSERT_EQ(some[i], left[i + kBefore]) << i;
+}
+
+TEST_F(ModulationTest, AVolumeAndAPanAreAsLateAsTheirSound) {
+  constexpr int kLate = 1000;
+  Envelope envelope(Pulse);
+  Tone tone(0.5f);
+  Effect late(1.0f, 0.0f, kLate);
+  rack.SetChains({{1, {.signals = true}}, {2, {{{10}}}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.Add(10, late);
+  rack.SetNotes(1, {{kBeat, kBeat}});
+  Press(2);
+  Hear(100);
+  for (const auto to : {kVolume, kPan}) {
+    rack.SetCurves(2, {.signals = {{1, 1, to, {}, to == kPan ? 1.0f : -1.0f}}});
+    rack.StopSong();
+    Hear(100);
+    rack.PlaySong(0);
+    const auto left = Play(rack, 2 * kBeatSamples);
+    EXPECT_EQ(left[kBeatSamples + kLate - 1], 0.5f);
+    EXPECT_LT(left[kBeatSamples + kLate], 0.5f);
+    EXPECT_EQ(left[kBeatSamples + kLate + 48], 0.0f);
+  }
+}
+
+TEST_F(ModulationTest, EachWayOutChangesTheSoundOfItsPlace) {
+  constexpr int kLate = 1000;
+  Envelope envelope(Always);
+  Tone tone(0.5f), other(0.0f);
+  Effect late(1.0f, 0.0f, kLate);
+  rack.SetChains({{1, {.signals = true}},
+                  {2, {.sends = {{kBus}}}},
+                  {3, {.links = {{10}}, .out = {kBus}}},
+                  {kBus, {.bus = true}},
+                  {kMix, {}}});
+  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, -1.0f}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.Add(3, other);
+  rack.Add(10, late);
+  rack.SetNotes(1, {{kBeat, kBeat}});
+  Press(2);
+  rack.PlaySong(0);
+  const auto left = Play(rack, 2 * kBeatSamples);
+  EXPECT_EQ(left[kBeatSamples + kLate - 1], 1.0f);
+  EXPECT_LT(left[kBeatSamples + kLate], 1.0f);
+  EXPECT_EQ(left.back(), 0.0f);
+}
+
+// Which has another place among them all once one more track goes there.
+TEST_F(ModulationTest, StaysInTimeAsAnotherTrackComesToItsBus) {
+  const auto play = [](bool comes) {
+    Board other_board{};
+    Rack other(other_board);
+    other.Prepare(48000, kBlock);
+    Envelope envelope(Rises);
+    Tone tone(0.5f), silence(0.0f);
+    Effect late(1.0f, 0.0f, 1000);
+    other.SetChains({{1, {.signals = true}},
+                     {2, {.links = {{10}}, .out = {kBus}}},
+                     {3, {.out = {kBus}}},
+                     {kBus, {.bus = true}}});
+    other.SetCurves(2, {.signals = {{1, 1, kVolume, {}, -0.5f}}});
+    other.Add(1, envelope);
+    other.Add(2, tone);
+    other.Add(10, late);
+    for (const int number : {1, 2})
+      other.Send(number, juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+    auto left = Play(other, 2048);
+    if (comes) other.Add(3, silence);
+    const auto rest = Play(other, 4096);
+    left.insert(left.end(), rest.begin(), rest.end());
+    return left;
+  };
+  const auto with = play(true), without = play(false);
+  for (size_t i = 0; i < with.size(); ++i) ASSERT_EQ(with[i], without[i]) << i;
+}
+
+TEST_F(ModulationTest, TwoFromOneOutputAddUpHoweverLate) {
+  const auto play = [](std::vector<Signal> signals) {
+    Board other_board{};
+    Rack other(other_board);
+    other.Prepare(48000, 512);
+    Envelope envelope(Rises);
+    Tone silence(0.0f);
+    Effect late(1.0f, 0.0f, 1000);
+    Knob knob(2);
+    other.SetChains({{1, {.signals = true}}, {2, {{{10}, {11}}}}});
+    other.SetCurves(11, Moved(0.0f, std::move(signals)));
+    other.Add(1, envelope);
+    other.Add(2, silence);
+    other.Add(10, late);
+    other.Add(11, knob);
+    other.Send(1, juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+    return Play(other, 6000, 512);
+  };
+  const auto two = play({ToValue(1, 0.25f), ToValue(1, 0.25f)}), one = play({ToValue(1, 0.5f)});
+  EXPECT_EQ(one.back(), 0.5f);
+  for (size_t i = 0; i < one.size(); ++i) ASSERT_EQ(two[i], one[i]) << i;
+}
+
+// Of the sound that comes to a late plug-in, which goes round later than the song does.
+TEST_F(ModulationTest, IsInPlaceAsSoonAsTheLoopGoesRound) {
+  constexpr int kLate = 1000, kStart = 25;  // A tick is that many samples.
+  Envelope envelope([](int) { return 0.0f; });
+  Tone tone(0.0f);
+  Effect late(1.0f, 0.0f, kLate);
+  Knob knob(2);
+  rack.SetChains({{1, {.signals = true}}, {2, {{{10}, {11}}}}});
+  rack.SetCurves(11, {.parameters = {{"value", {{0, 0.0f}, {kBeat / 2, 0.0f}, {kBeat / 2, 1.0f}}}},
+                      .signals = {ToValue(1)}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.Add(10, late);
+  rack.Add(11, knob);
+  rack.SetTimeline({.loop = Loop{1, kBeat}});
+  rack.PlaySong(1);
+  const auto left = Play(rack, 2 * kBeatSamples);
+  const auto round = static_cast<size_t>(kBeatSamples - kStart + kLate);
+  EXPECT_EQ(left[round - 1], 1.0f);
+  EXPECT_EQ(left[round], 0.0f);
 }
 
 // What a late plug-in makes of a note is moved by what the envelope made of the same one.
@@ -290,6 +480,8 @@ TEST_F(ModulationTest, WhatItMovesWaitsForALateOne) {
   EXPECT_GT(left[kLate], 0.7f);
   EXPECT_EQ(left[kLate + 48], 0.25f);  // Only the plain one, a millisecond after it began.
   EXPECT_EQ(std::ranges::max(std::span(left).subspan(kLate + 48)), 0.25f);
+  rack.SetCurves(2, {.signals = {{1, 1, kPan, {}, 1.0f}}});
+  EXPECT_EQ(rack.latency().tracks, kLate);
 }
 
 TEST_F(ModulationTest, WaitsNoLongerThanItHasTo) {
@@ -370,6 +562,39 @@ TEST_F(ModulationTest, OnceNothingMovesAKnobItGoesBackAndIsFree) {
   EXPECT_EQ(Settles()[0], 0.75f);
 }
 
+TEST_F(ModulationTest, AKnobGoesBackEvenIfItsCurveGoesFirst) {
+  Envelope envelope(Always);
+  Knob knob;
+  rack.SetChains({{1, {.signals = true}}});
+  rack.SetCurves(2, Moved(0.25f, {ToValue(1, 0.5f)}));
+  rack.Add(1, envelope);
+  rack.Add(2, knob);
+  Press(1);
+  EXPECT_EQ(Settles()[0], 0.75f);
+  rack.SetCurves(2, {.signals = {ToValue(1, 0.5f)}});
+  EXPECT_EQ(Settles()[0], 0.25f);
+}
+
+// Or the two would change places again and again.
+TEST_F(ModulationTest, OneThatNoLongerMovesOthersMayHearThem) {
+  Envelope envelope(Always);
+  Tone tone(0.5f);
+  Listens listens;
+  rack.SetChains({{1, {.links = {{10, true, 2}}}}, {2, {}}});
+  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, -0.1f}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.Add(10, listens);
+  Press(2);
+  const float now = Settles()[0];
+  EXPECT_TRUE(listens.heard);
+  for (int i = 0; i < 4; ++i) {
+    rack.SetMix(3, {.volume = -1.0 * i});
+    EXPECT_EQ(Settles()[0], now);
+    EXPECT_TRUE(listens.heard);
+  }
+}
+
 TEST_F(ModulationTest, IsWhereItShouldBeFromTheFirstSample) {
   Envelope envelope(Always);
   Knob knob;
@@ -439,6 +664,27 @@ TEST_F(ModulationTest, MovesTheEffectsOfTheMix) {
   rack.Add(10, knob);
   Press(1);
   EXPECT_EQ(Settles()[0], 0.5f);
+}
+
+// More than any one plug-in can be, as the tracks and the mix each are.
+TEST_F(ModulationTest, IsAsLateAsTheMix) {
+  constexpr int kLate = 40000;
+  Envelope envelope(Always);
+  Tone tone(0.0f);
+  Effect late(1.0f), later(1.0f);
+  late.setLatencySamples(kLate);
+  later.setLatencySamples(kLate);
+  Knob knob(2);
+  rack.SetChains({{1, {.signals = true}}, {2, {{{10}}}}, {kMix, {{{11}, {12}}}}});
+  rack.SetCurves(12, Moved(0.0f, {ToValue(1, 0.5f)}));
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.Add(10, late);
+  rack.Add(11, later);
+  rack.Add(12, knob);
+  Press(1);
+  const auto left = Play(rack, 2 * kLate + 640);
+  EXPECT_NEAR(static_cast<double>(std::ranges::find(left, 0.5f) - left.begin()), 2 * kLate, kStep);
 }
 
 TEST_F(ModulationTest, NothingAllocatesAsItMoves) {

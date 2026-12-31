@@ -1,6 +1,7 @@
 #include "domains/media/libs/engine/rack.h"
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -62,7 +63,9 @@ struct Rack::Unit : Fading {
   // By their own IDs, those that can be automated.
   std::map<std::string, juce::AudioProcessorParameter*> parameters = {};
   std::atomic<bool> moved = false;  // Any of them, by a curve or a signal.
-  int settled = 0;                  // The last edit whose `left` it has gone back from.
+  // Those that signals move, and where they would be without.
+  std::vector<std::pair<juce::AudioProcessorParameter*, float>> bases = {};
+  std::int64_t expects = -1;  // Where in the song its next sample is if that goes on.
 
   void MakeRoom(int block) {
     if (plugin.getBusCount(true) > 1) side.setSize(2, block);
@@ -96,9 +99,42 @@ struct Rack::Moves {
   };
   std::vector<Parameter> parameters = {};
   std::vector<Signal> volume_signals = {}, pan_signals = {};
-  // Those that signals no longer move, and since which edit. Each goes back to its curve, once.
-  std::vector<std::pair<int, Parameter>> left = {};
-  int last_left = 0;
+};
+
+// The latest that an instrument played.
+struct Rack::History {
+  History(int channels, int most)
+      : kept(channels, static_cast<int>(std::bit_ceil(static_cast<unsigned>(most)))) {
+    kept.clear();
+  }
+
+  void Write(const juce::AudioBuffer<float>& audio, int samples) {
+    for (int i = 0; i < samples;) {
+      const int to = Place(written + i), some = std::min(samples - i, kept.getNumSamples() - to);
+      for (int c = 0; c < kept.getNumChannels(); ++c) kept.copyFrom(c, to, audio, c, i, some);
+      i += some;
+    }
+    written += samples;
+  }
+  // `back` samples before the last.
+  float At(int channel, int back) const {
+    return kept.getSample(channel, Place(written - 1 - back));
+  }
+  // Adds `samples` of them, the last of which is that far back.
+  void AddTo(float* to, int channel, float depth, int samples, int back) const {
+    for (int i = 0; i < samples;) {
+      const int from = Place(written - samples - back + i),
+                some = std::min(samples - i, kept.getNumSamples() - from);
+      juce::FloatVectorOperations::addWithMultiply(to + i, kept.getReadPointer(channel, from),
+                                                   depth, some);
+      i += some;
+    }
+  }
+
+  int Place(std::int64_t at) const { return static_cast<int>(at & (kept.getNumSamples() - 1)); }
+
+  juce::AudioBuffer<float> kept;
+  std::int64_t written = 0;
 };
 
 Rack::Rack(Board& board) : board_(board) {
@@ -128,7 +164,7 @@ void Rack::Prepare(double rate, int block, int delay) {
   fresh_ = true;
   both_.setSize(2, block);
   past_.setSize(2, block);
-  pulled_.setSize(1, block);
+  pulled_.setSize(2, block);
   {
     const std::scoped_lock lock(sending_);
     waiting_.reset();
@@ -152,7 +188,7 @@ void Rack::Prepare(double rate, int block, int delay) {
   const std::scoped_lock lock(changing_);
   clicks_.reset();
   for (const auto& [key, way] : ways_) way->line.reset();
-  lines_.clear();
+  histories_.clear();
   for (const auto& [number, strip] : strips_)
     if (strip->bus.getNumChannels() > 0) strip->bus.setSize(2, block);
   for (const auto& [number, unit] : all_) {
@@ -169,6 +205,7 @@ void Rack::Add(int number, juce::AudioProcessor& plugin) {
   unit->late = plugin.getLatencySamples();
   for (auto* const parameter : Automatable(plugin))
     unit->parameters[parameter->getParameterID().toStdString()] = parameter;
+  unit->bases.reserve(unit->parameters.size());
   std::vector<Unit*> waiting;
   {
     const std::scoped_lock lock(changing_);
@@ -232,16 +269,7 @@ bool Rack::Routed(const Unit& unit) const {
 
 void Rack::SetCurves(int number, const Curves& curves) {
   const std::scoped_lock lock(changing_);
-  auto& last = curves_[number];
-  auto& left = left_[number];
-  const auto has = [](const Curves& all, const std::string& parameter) {
-    return std::ranges::any_of(all.signals, [&](const Signal& signal) {
-      return signal.to == Signal::To::kParameter && signal.parameter == parameter;
-    });
-  };
-  for (const auto& [id, curve] : last.parameters)
-    if (!curve.empty() && has(last, id) && !has(curves, id)) left[id] = {++edits_, curve};
-  last = curves;
+  curves_[number] = curves;
   Change([&](Plan& plan) { CompileMoves(number, *plan.tempo); });
 }
 
@@ -266,15 +294,7 @@ void Rack::CompileMoves(int number, const TempoMap& tempo) {
     if (signal.to == Signal::To::kVolume) moves.volume_signals.push_back(signal);
     if (signal.to == Signal::To::kPan) moves.pan_signals.push_back(signal);
   }
-  if (const auto unit = here_.find(number); unit != here_.end())
-    for (const auto& [id, left] : left_[number])
-      if (const auto found = unit->second->parameters.find(id);
-          found != unit->second->parameters.end()) {
-        moves.left.push_back({left.first, {found->second, TimedCurve(left.second, tempo)}});
-        moves.last_left = std::max(moves.last_left, left.first);
-      }
-  if (moves.volume || moves.pan || !moves.parameters.empty() || !signals.empty() ||
-      !moves.left.empty())
+  if (moves.volume || moves.pan || !moves.parameters.empty() || !signals.empty())
     moves_[number] = std::make_shared<const Moves>(std::move(moves));
 }
 
@@ -300,7 +320,6 @@ void Rack::TakeOut(int number) {
   {
     const std::scoped_lock lock(changing_);
     moves_.erase(number);
-    left_.erase(number);
     if (unit == all_.end()) return;
     here_.erase(number);
     Change([&](Plan& plan) {
@@ -465,7 +484,10 @@ void Rack::Sort(Plan& plan) {
   };
   const auto add_signals = [&](int of, int owner) {
     if (const auto curves = curves_.find(of); curves != curves_.end())
-      for (const auto& signal : curves->second.signals) add(signal.from, owner);
+      for (const auto& signal : curves->second.signals)
+        if (const auto from = chains_.find(signal.from);
+            from != chains_.end() && from->second.signals)
+          add(signal.from, owner);
   };
   for (const auto& [number, chain] : chains_) {
     add(number, chain.out.to);
@@ -529,7 +551,7 @@ void Rack::Route(Plan& plan) {
     if (source == places.end() || (owner >= 0 && source->second >= owner)) return -1;
     const auto* const unit = plan.parts[static_cast<size_t>(source->second)].unit;
     const bool there = unit != nullptr && chain_of(signal.from).signals && signal.channel >= 0 &&
-                       signal.channel < unit->audio.getNumChannels();
+                       signal.channel < unit->plugin.getTotalNumOutputChannels();
     return there ? source->second : -1;
   };
   const auto note = [&](const std::vector<Signal>& signals, int owner, int before) {
@@ -599,6 +621,13 @@ void Rack::Route(Plan& plan) {
            send.gain});
       start_of(to) = std::max(start_of(to), part.late);
     };
+    if (part.history = nullptr; chain.signals && part.unit != nullptr) {
+      auto& history = histories_[part.number];
+      const int outputs = part.unit->plugin.getTotalNumOutputChannels();
+      if (history == nullptr || history->kept.getNumChannels() != outputs)
+        history = std::make_shared<History>(outputs, 2 * Latest() + block_);
+      part.history = history;
+    }
     if (chain.signals) {
       const auto [begin, end] = moved.equal_range(part.number);
       for (auto each = begin; each != end; ++each)
@@ -638,44 +667,43 @@ void Rack::Route(Plan& plan) {
     for (auto& route : part.ears) wait(route, start_of(route.to) + route.wait - part.late);
   }
 
-  const auto sum_of = [&](const std::vector<Signal>& signals, int owner, int number, int late,
-                          int to) {
-    Plan::Sum sum;
+  const auto pulls_of = [&](const std::vector<Signal>& signals, int owner, int late) {
+    std::vector<Plan::Pull> pulls;
     for (const auto& signal : signals) {
       const int place = source_of(signal, owner);
       if (place < 0) continue;
-      const int first = plan.parts[static_cast<size_t>(place)].unit->late;
-      const int by = std::clamp(late - first, 0, Latest());
-      auto& line = lines_[{signal.from, signal.channel, number, signal.to, signal.parameter, to}];
-      if (by > 0 && !line) line = MakeDelay(Latest());
-      sum.pulls.push_back({place, signal.channel, signal.depth, by, line});
+      const auto& from = plan.parts[static_cast<size_t>(place)];
+      pulls.push_back({from.history, signal.channel, signal.depth,
+                       std::clamp(late - from.unit->late, 0, 2 * Latest())});
     }
-    if (!sum.pulls.empty())
-      sum.by = std::make_shared<std::vector<float>>(static_cast<size_t>(block_));
-    return sum;
+    return pulls;
   };
-  const auto pulled_of = [&](const Moves* moves, int owner, int number, int late) {
+  const auto pulled_of = [&](const Moves* moves, int owner, int late) {
     std::vector<Plan::Pulled> pulled;
     if (moves == nullptr) return pulled;
     for (size_t i = 0; i < moves->parameters.size(); ++i)
       if (const auto& signals = moves->parameters[i].signals; !signals.empty())
-        pulled.push_back({i, sum_of(signals, owner, number, late, 0)});
+        pulled.push_back({i, pulls_of(signals, owner, late)});
     return pulled;
   };
   for (int i = 0; i < std::ssize(plan.parts); ++i) {
     auto& part = plan.parts[static_cast<size_t>(i)];
-    part.pulled = pulled_of(part.moves.get(), i, part.number, 0);
+    part.pulled = pulled_of(part.moves.get(), i, 0);
     for (auto& effect : part.effects)
-      effect.pulled = pulled_of(effect.moves.get(), i, effect.unit->number, effect.after);
+      effect.pulled = pulled_of(effect.moves.get(), i, effect.after);
     if (part.moves == nullptr) continue;
     for (auto& route : part.outs) {
       const int late = part.late + route.wait;
-      route.volume = sum_of(part.moves->volume_signals, i, part.number, late, route.to);
-      route.pan = sum_of(part.moves->pan_signals, i, part.number, late, route.to);
+      route.volume = pulls_of(part.moves->volume_signals, i, late);
+      route.pan = pulls_of(part.moves->pan_signals, i, late);
     }
   }
-  for (auto& effect : plan.effects)
-    effect.pulled = pulled_of(effect.moves.get(), -1, effect.unit->number, effect.after);
+  for (auto& effect : plan.effects) effect.pulled = pulled_of(effect.moves.get(), -1, effect.after);
+  std::erase_if(histories_, [&](const auto& each) {
+    const auto place = places.find(each.first);
+    return place == places.end() ||
+           plan.parts[static_cast<size_t>(place->second)].history == nullptr;
+  });
   if (plan.latency.tracks + plan.latency.mix > 0 && !clicks_) clicks_ = MakeDelay(2 * Latest());
   plan.clicks = clicks_.get();
 }
@@ -735,7 +763,6 @@ void Rack::Change(const std::function<void(Plan&)>& change) {
   if (owned_ != nullptr) old_.push_back(std::move(owned_));
   owned_ = std::move(plan);
   std::erase_if(old_, [&](const auto& old) { return in_use_ != old.get(); });
-  std::erase_if(lines_, [](const auto& line) { return line.second.use_count() <= 1; });
 }
 
 void Rack::Send(int number, const juce::MidiMessage& message) {
@@ -978,30 +1005,20 @@ void Rack::SetPlace(const Plan& plan, int further) {
   place_.info.setTimeInSamples(std::llround(clock.seconds() * rate_));
 }
 
-void Rack::AddUp(const Plan& plan, const Plan::Sum& sum, int samples) {
-  if (sum.pulls.empty()) return;
-  auto& by = *sum.by;
-  std::fill_n(by.begin(), samples, 0.0f);
-  for (const auto& pull : sum.pulls) {
-    const auto& unit = *plan.parts[static_cast<size_t>(pull.part)].unit;
-    const float* from = unit.audio.getReadPointer(pull.channel);
-    if (pull.line != nullptr) {
-      float* const to = pulled_.getWritePointer(0);
-      const std::array in{from, from};
-      const std::array out{to, to};  // One of the two is enough.
-      pull.line->Play(in.data(), out.data(), samples, pull.wait, fresh_);
-      from = to;
-    }
-    juce::FloatVectorOperations::addWithMultiply(by.data(), from, pull.depth, samples);
-  }
-  for (int i = 0; i < samples; ++i)
-    if (auto& each = by[static_cast<size_t>(i)]; !std::isfinite(each)) each = 0.0f;
-}
-
 void Rack::Run(const Plan& plan, Unit& unit, const Moves* moves,
                const std::vector<Plan::Pulled>& pulled, int late, juce::AudioBuffer<float>& audio) {
   const Running running(board_.audio, unit.number);
-  if (moves == nullptr || (moves->parameters.empty() && moves->last_left <= unit.settled))
+  std::erase_if(unit.bases, [&](const auto& each) {
+    const auto& [parameter, base] = each;
+    if (std::ranges::any_of(pulled, [&](const auto& other) {
+          return moves->parameters[other.place].parameter == parameter;
+        }))
+      return false;
+    unit.moved = true;
+    parameter->setValue(base);
+    return true;
+  });
+  if (moves == nullptr || moves->parameters.empty())
     return unit.plugin.processBlock(audio, unit.now);
   int done = 0;
   const auto play = [&](int end) {
@@ -1021,18 +1038,8 @@ void Rack::Run(const Plan& plan, Unit& unit, const Moves* moves,
     unit.moved = true;  // First, as its settings may be taken now.
     parameter.setValue(to);
   };
-  const auto is_pulled = [&](size_t place) {
-    return std::ranges::count(pulled, place, &Plan::Pulled::place) > 0;
-  };
-  for (const auto& each : pulled) AddUp(plan, each.sum, audio.getNumSamples());
   EachPlace(plan, late, audio.getNumSamples(),
             [&](int start, int length, std::int64_t first, const Samples& samples, bool played) {
-              if (start == 0 && moves->last_left > unit.settled) {
-                for (const auto& [edit, left] : moves->left)
-                  if (edit > unit.settled)
-                    set(*left.parameter, left.curve.At(first, samples).first, 0);
-                unit.settled = moves->last_left;
-              }
               if (!played && pulled.empty()) return;
               for (int i = 0; i < length;) {
                 const auto at = first + (played ? i : 0);
@@ -1042,22 +1049,33 @@ void Rack::Run(const Plan& plan, Unit& unit, const Moves* moves,
                     const auto& [parameter, line, signals] = moves->parameters[place];
                     const auto piece = line.At(at, samples);
                     if (piece.end < first + length) next = std::min(next, piece.end - first);
-                    if (!is_pulled(place)) set(*parameter, piece.first, start + i);
+                    if (signals.empty()) set(*parameter, piece.first, start + i);
                   }
                 if (!pulled.empty()) {
                   // As often as curves, and by the song too, so that blocks make no difference.
                   constexpr std::int64_t kStep = TimedCurve::kStep;
-                  const auto counted = played ? at + std::llround(samples.origin * samples.rate)
-                                              : asked_ + start + i;
+                  const auto place_now = at + std::llround(samples.origin * samples.rate);
+                  const auto counted = played ? place_now : asked_ + start + i;
                   const auto into = (counted % kStep + kStep) % kStep;
                   next = std::min<std::int64_t>(next, i + kStep - into);
-                  const bool begins = start + i == 0 && jumped_;
-                  for (const auto& [place, sum] : pulled) {
+                  // A late one goes round with a loop after the song has.
+                  const bool begins = i == 0 && place_now != unit.expects;
+                  unit.expects = place_now + (played ? next - i : 0);
+                  for (const auto& [place, pulls] : pulled) {
                     const auto& [parameter, line, signals] = moves->parameters[place];
                     const auto piece = line.At(at, samples);
                     if (into != 0 && !begins && !(played && piece.begin == at)) continue;
-                    const float by =
-                        sum.pulls.empty() ? 0.0f : (*sum.by)[static_cast<size_t>(start + i)];
+                    float by = 0.0f;
+                    for (const auto& pull : pulls)
+                      by += pull.depth * pull.of->At(pull.channel, audio.getNumSamples() - 1 -
+                                                                       start - i + pull.wait);
+                    if (!std::isfinite(by)) by = 0.0f;
+                    const auto base = std::ranges::find(unit.bases, parameter,
+                                                        &decltype(unit.bases)::value_type::first);
+                    if (base == unit.bases.end())
+                      unit.bases.emplace_back(parameter, piece.first);
+                    else
+                      base->second = piece.first;
                     set(*parameter, std::clamp(piece.first + by, 0.0f, 1.0f), start + i);
                   }
                 }
@@ -1074,12 +1092,16 @@ void Rack::PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route
   auto& way = *route.way;
   const bool jumps = fresh_ || !way.sides;
   auto& sides = way.sides ? *way.sides : way.sides.emplace();
-  const float *louder = nullptr, *across = nullptr;
-  for (const auto& [sum, by] : {std::pair{&route.volume, &louder}, {&route.pan, &across}})
-    if (!sum->pulls.empty()) {
-      AddUp(plan, *sum, samples);
-      *by = sum->by->data();
-    }
+  const auto add_up = [&](const std::vector<Plan::Pull>& pulls, int channel) -> const float* {
+    if (pulls.empty()) return nullptr;
+    float* const by = pulled_.getWritePointer(channel);
+    std::fill_n(by, samples, 0.0f);
+    for (const auto& pull : pulls) pull.of->AddTo(by, pull.channel, pull.depth, samples, pull.wait);
+    std::replace_if(by, by + samples, [](float each) { return !std::isfinite(each); }, 0.0f);
+    return by;
+  };
+  const float* const louder = add_up(route.volume, 0);
+  const float* const across = add_up(route.pan, 1);
   const bool pulled = louder != nullptr || across != nullptr;
   // An envelope is as gentle as it means to be.
   const bool quick = pulled && !silent && !part.mix.mute;
@@ -1115,18 +1137,24 @@ void Rack::PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route
             }
           };
           if (pulled) {
-            std::pair<double, double> last{};
-            std::array<float, 2> wanted{};
+            constexpr auto kRange = static_cast<float>(Mix::kLoudest - Mix::kQuietest);
+            constexpr auto kQuietest = static_cast<float>(Mix::kQuietest),
+                           kLoudest = static_cast<float>(Mix::kLoudest);
+            // As Mix::Gains has it, in the time that there is for each sample.
+            const float per_decibel = std::log2(10.0f) / 20;
+            float loud = kQuietest - 1, gain = 0.0f;
             for (auto i = at; i < until; ++i) {
               const auto place = start + i - first;
-              const std::pair now{
-                  std::clamp(volume.At(played ? i : at) +
-                                 (louder ? louder[place] * (Mix::kLoudest - Mix::kQuietest) : 0.0),
-                             Mix::kQuietest, Mix::kLoudest),
-                  std::clamp(pan.At(played ? i : at) + (across ? across[place] * 2.0 : 0.0), -1.0,
-                             1.0)};
-              if (i == at || now != last) wanted = gains(now.first, now.second);
-              last = now;
+              float now = volume.At(played ? i : at), side = pan.At(played ? i : at);
+              if (louder) now += louder[place] * kRange;
+              if (across) side += across[place] * 2;
+              now = std::clamp(now, kQuietest, kLoudest);
+              side = std::clamp(side, -1.0f, 1.0f);
+              if (std::exchange(loud, now) != now)
+                gain = silent || part.mix.mute || now == kQuietest ? 0.0f
+                                                                   : std::exp2(now * per_decibel);
+              std::array wanted{gain * std::min(1.0f, 1 - side), gain * std::min(1.0f, 1 + side)};
+              if (channels == 1) wanted.fill(std::max(wanted[0], wanted[1]));
               follow(i, wanted);
             }
           } else {
@@ -1189,6 +1217,7 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
       if (runs && jumped_) unit->player.Hold(*part.cues, clock_, unit->now);
       if (runs) unit->player.Play(*part.cues, clock_, samples, unit->now);
       Run(plan, *unit, part.moves.get(), part.pulled, 0, audio);
+      if (part.history != nullptr) part.history->Write(unit->audio, samples);
       leaves = unit->leaves;
       const int sides = std::min(2, unit->plugin.getTotalNumOutputChannels());
       if (sides > 0) own = {audio.getReadPointer(0), audio.getReadPointer(sides - 1)};
@@ -1258,8 +1287,8 @@ float Rack::PlayOut(const Plan& plan, const Plan::Part& part, const Plan::Route&
   };
   constexpr std::array kFull{1.0f, 1.0f};
   auto sound = Wait(route, own, samples);
-  if (part.moves != nullptr && (part.moves->volume || part.moves->pan ||
-                                !route.volume.pulls.empty() || !route.pan.pulls.empty())) {
+  if (part.moves != nullptr &&
+      (part.moves->volume || part.moves->pan || !route.volume.empty() || !route.pan.empty())) {
     auto* const* const moved = past_.getArrayOfWritePointers();
     PlayMoves(plan, part, route, silent, sound, moved, channels, samples);
     sound = {moved[0], moved[1]};
