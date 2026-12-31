@@ -37,9 +37,9 @@ class Delay {
     while (now_ == wanted && next_ == wanted && written_ >= wanted && i < samples) {
       const auto to = written_ & mask, from = (written_ - wanted) & mask;
       // Before it comes round to what it has yet to read, or to the end of either.
-      const int some = static_cast<int>(
-          std::min({std::int64_t{samples - i}, mask + 1 - to, mask + 1 - from,
-                    std::max(std::int64_t{wanted}, std::int64_t{1}), mask + 1 - wanted}));
+      const int some =
+          static_cast<int>(std::min({std::int64_t{samples - i}, mask + 1 - to, mask + 1 - from,
+                                     std::int64_t{wanted}, mask + 1 - wanted}));
       for (int c = 0; c < 2; ++c) {
         float* const last = last_.getWritePointer(c);
         juce::FloatVectorOperations::copy(last + to, in[c] + i, some);
@@ -64,6 +64,7 @@ class Delay {
       }
       if (next_ != now_ && static_cast<float>(faded_) >= fade_) now_ = next_;
     }
+    if (Is(0) && wanted == 0) written_ = 0;  // Forgets it, as something else may come next.
   }
   // Whether it has got there.
   bool Is(int wanted) const { return now_ == next_ && now_ == std::min(wanted, most_); }

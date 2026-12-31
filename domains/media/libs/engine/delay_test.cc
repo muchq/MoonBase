@@ -79,5 +79,22 @@ TEST_F(DelayTest, IsNeverMoreThanItHasRoomFor) {
   EXPECT_TRUE(delay.Is(1000));
 }
 
+// As it may be of another track next.
+TEST_F(DelayTest, ForgetsWhatItHeardOnceItIsAtRest) {
+  Delay line(1000, 10);
+  std::array<std::vector<float>, 2> audio;
+  const auto play = [&](float level, int samples, int wanted) {
+    for (auto& side : audio) side.assign(static_cast<size_t>(samples), level);
+    const std::array both{audio[0].data(), audio[1].data()};
+    line.Play(both.data(), both.data(), samples, wanted, false);
+  };
+  play(1.0f, 500, 100);
+  play(1.0f, 500, 0);
+  ASSERT_TRUE(line.Is(0));
+  play(0.25f, 500, 100);
+  EXPECT_EQ(*std::ranges::max_element(audio[0]), 0.25f);
+  EXPECT_TRUE(line.Is(100));
+}
+
 }  // namespace
 }  // namespace engine
