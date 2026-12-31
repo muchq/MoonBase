@@ -199,6 +199,91 @@ final class LibraryTests: MacTestCase {
         XCTAssertNotNil(library.notice)
     }
 
+    @MainActor func testInstallAllInstallsWhatIsMissingAndUpdatesNothing() async throws {
+        try GitHub.publish([
+            GitHub.release("Magpie", "1.0.0", beta: true), GitHub.release("Moono", "1.1.0"),
+            GitHub.release("Quokka", "1.0.0"), GitHub.release("Toasty", "1.0.0"), GitHub.release("Trucks", "1.0.0"),
+        ])
+        for plugin in ["Quokka", "Trucks"] { _ = try await offer(plugin, "1.0.0") }
+        try putInPlace("Moono", "1.0.0")
+        let library = library()
+        await library.refresh()
+        XCTAssertEqual(library.installs.map(\.name), ["Quokka", "Toasty", "Trucks"])
+        XCTAssertEqual(library.installAllSize, "3 plug-ins, 15 MB")
+
+        await library.installAll()
+
+        XCTAssertEqual(
+            library.plugins.map { "\($0.name): \($0.summary)" },
+            [
+                "Magpie: Only in beta", "Moono: Update to 1.1.0", "Quokka: Installed", "Toasty: 1.0.0",
+                "Trucks: Installed",
+            ])
+        // One that fails doesn't stop the rest.
+        XCTAssertEqual(library.problem, "Toasty: \(InstallerError.refused(status: 404).localizedDescription)")
+    }
+
+    @MainActor func testInstallAllLeavesOutWhatHasNoneOfTheChosenFormats() async throws {
+        try GitHub.publish([GitHub.release("Moono", "1.0.0"), GitHub.release("Quokka", "1.0.0", isEffect: true)])
+        let library = library()
+        library.choose(.app, true)
+        library.choose(.vst3, false)
+        library.choose(.audioUnit, false)
+        await library.refresh()
+        XCTAssertEqual(library.installs.map(\.name), ["Moono"])
+    }
+
+    @MainActor func testSaysWhichOfSeveralItIsOn() async throws {
+        try GitHub.publish(["Moono", "Quokka"].map { GitHub.release($0, "1.0.0") })
+        _ = try await offer("Moono", "1.0.0")
+        let release = try await offer("Quokka", "1.0.0")
+        let half = DispatchSemaphore(value: 0)
+        GitHub.answers[release.package.url]?.hold = half
+        let library = library()
+        await library.refresh()
+
+        let installing = Task { await library.installAll() }
+        for _ in 0..<500 where library.working != "Quokka" { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(library.position, "2 of 2")
+        half.signal()
+        await installing.value
+        XCTAssertNil(library.position)
+
+        // There is nothing to count with one.
+        GitHub.answers[release.package.url]?.hold = half
+        await library.remove(library.plugins[1])
+        let alone = Task { await library.installAll() }
+        for _ in 0..<500 where library.working != "Quokka" { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(library.position)
+        half.signal()
+        await alone.value
+    }
+
+    @MainActor func testRemoveAllRemovesEveryFormatAndLeavesTheRest() async throws {
+        try GitHub.publish(["Moono", "Quokka", "Trucks"].map { GitHub.release($0, "1.0.0") })
+        try putInPlace("Moono", "1.0.0")
+        try makeBundle(at: applications.appending(path: "Moono.app"), "Moono", "1.0.0")
+        try putInPlace("Quokka", "1.0.0")
+        try putInPlace("Trucks", "1.0.0", identifier: "com.someone.trucks")
+        let preset = home.appending(path: "Library/Audio/Presets/MuchQ/Moono/Mine.aupreset")
+        try FileManager.default.createDirectory(
+            at: preset.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: preset)
+        let library = library()
+        await library.refresh()
+        XCTAssertEqual(library.installed.map(\.name), ["Moono", "Quokka"])
+
+        await library.removeAll()
+
+        XCTAssertNil(library.problem)
+        XCTAssertEqual(library.installed, [])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: applications.path), [])
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: plugIns.appending(path: "VST3").path), ["Trucks.vst3"])
+        XCTAssertEqual(try Data(contentsOf: preset), Data("mine".utf8))
+        XCTAssertNotNil(library.notice)
+    }
+
     @MainActor func testAFailureAloneNeedsNoRestart() async throws {
         try GitHub.publish([GitHub.release("Moono", "1.0.0")])
         let library = library()

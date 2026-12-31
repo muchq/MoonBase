@@ -23,6 +23,12 @@ public final class Library {
     public private(set) var ownUpdate: OwnRelease?
     public var isUpdatingItself: Bool { working == OwnRelease.name }
 
+    /// Which one it is of several, as in "3 of 12".
+    public private(set) var position: String?
+
+    public var installed: [Plugin] { plugins.filter { $0.installed != nil } }
+    /// What isn't installed, and comes in what is chosen.
+    public var installs: [Plugin] { [] }
     public var updates: [Plugin] { plugins.filter { $0.installed != nil && $0.action != nil } }
 
     private var catalog = Catalog()
@@ -84,9 +90,22 @@ public final class Library {
 
     public func updateAll() async { await install(updates) }
 
+    /// Only what isn't installed. Updates are apart, so a player can add plug-ins without changing any in use.
+    public func installAll() async { await install(installs) }
+
+    /// How many, and how much there is to download.
+    public var installAllSize: String {
+        let bytes = installs.map(\.toDownload).reduce(0, +)
+        return "\(installs.count) plug-ins, \(bytes.formatted(.byteCount(style: .file)))"
+    }
+
+    public func removeAll() async {}
+
     /// One format, or all that are installed.
-    public func remove(_ plugin: Plugin, _ format: Format? = nil) async {
-        await change([plugin]) { plugin in
+    public func remove(_ plugin: Plugin, _ format: Format? = nil) async { await remove([plugin], format) }
+
+    private func remove(_ plugins: [Plugin], _ format: Format? = nil) async {
+        await change(plugins) { plugin in
             let formats: Set<Format> = format.map { [$0] } ?? plugin.formats
             try self.installer.remove(plugin.name, formats)
             return formats.subtracting([.app])
@@ -131,8 +150,9 @@ public final class Library {
     private func change(_ plugins: [Plugin], _ body: @MainActor (Plugin) async throws -> Set<Format>) async {
         await perform {
             var problems: [String] = []
-            for plugin in plugins {
+            for (index, plugin) in plugins.enumerated() {
                 self.working = plugin.name
+                _ = index
                 self.step = nil
                 do {
                     self.stale.formUnion(try await body(plugin))
@@ -143,6 +163,7 @@ public final class Library {
                 self.show()
             }
             self.working = nil
+            self.position = nil
             self.step = nil
             if problems.isEmpty { self.completed += 1 } else { self.problem = problems.joined(separator: "\n") }
         }
@@ -223,7 +244,7 @@ extension Plugin {
         ].compactMap(\.self).joined(separator: ", ")
     }
 
-    private var toDownload: Int64 { (offered?.downloads(for: changes) ?? []).map(\.size).reduce(0, +) }
+    fileprivate var toDownload: Int64 { (offered?.downloads(for: changes) ?? []).map(\.size).reduce(0, +) }
 
     public var status: String {
         if isUnwanted { return "No app: choose VST3 or Audio Unit to get it" }

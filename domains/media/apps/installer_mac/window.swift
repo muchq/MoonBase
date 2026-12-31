@@ -1,6 +1,6 @@
 // Prints what is in the app's window, a line for each element: role|title|description|value. The
 // window's own value is its size.
-// Given a label, presses the button or checkbox that has it instead, or selects the row that says it, or fails
+// Given a label, presses the button, checkbox or menu item that has it instead, or selects the row that says it, or fails
 // if there is neither enabled.
 // Given --scroll and a number from 0 to 1, scrolls the list that far, and prints where the window is: x,y. Fails
 // if 1 doesn't show all of the last row.
@@ -32,7 +32,7 @@ func show(_ element: AXUIElement) {
 }
 
 func press(_ label: String, in element: AXUIElement) -> Bool {
-    if let role = attribute("AXRole", of: element) as? String, ["AXButton", "AXCheckBox"].contains(role),
+    if let role = attribute("AXRole", of: element) as? String, ["AXButton", "AXCheckBox", "AXMenuButton", "AXMenuItem"].contains(role),
         ["AXTitle", "AXDescription"].contains(where: { attribute($0, of: element) as? String == label }),
         attribute("AXEnabled", of: element) as? Bool == true
     {
