@@ -602,6 +602,17 @@ class PluginsTest(unittest.TestCase):
             self.assertEqual(list(self.sections(output)), ["INSTRUMENTS", "EFFECTS"])
             self.assertIn("\n\nEFFECTS\n", output)
 
+    def test_lists_each_of_ours_as_what_it_is_built_as(self):
+        built = {"INSTRUMENTS": [], "EFFECTS": []}
+        for build in sorted(SCRIPT.parent.parent.glob("*/BUILD.bazel")):
+            name, rules = build.parent.name.capitalize(), build.read_text().splitlines()
+            if "synth_plugin(" in rules or "effect_plugin(" in rules:
+                self.github.release(name, "1.0.0", synth="synth_plugin(" in rules)
+                built["INSTRUMENTS" if "synth_plugin(" in rules else "EFFECTS"].append(name)
+        self.assertGreater(min(map(len, built.values())), 5)
+        for channel in ([], ["--beta"]):
+            self.assertEqual(self.sections(self.succeeds("list", *channel)), built)
+
     def test_a_synth_goes_by_its_newest_version_of_all(self):
         self.github.release("Moono", "1.0.0")  # From before synths had apps.
         self.succeeds("install", "moono")

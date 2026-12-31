@@ -7,6 +7,7 @@
 set -euo pipefail
 
 PACKAGE=$(cd "$(dirname "$0")" && pwd)/plugin-package
+APPS=$(cd "$(dirname "$0")/../domains/media/apps" && pwd)
 FOLDER=$HOME/Library/Audio/Plug-Ins
 REPORT=$(mktemp)
 trap 'rm -f "$REPORT"' EXIT
@@ -19,9 +20,14 @@ cat "$REPORT"
   stop "verify should refuse only the package, and not what is in it"
 
 # As Apple's installer reads them, and as our own builds say they are.
-expected() { # HEADING KIND
-  (cd "$(dirname "$0")/../domains/media/apps" && grep -l "^$2_plugin($" ./*/BUILD.bazel | cut -d/ -f2 | paste -sd' ' - | sed "s/^/$1: /")
+expected() { # HEADING KIND: those in the package
+  local name found=$1:
+  for name in $held; do
+    ! grep -q "^$2_plugin($" "$APPS/$name/BUILD.bazel" || found+=" $name"
+  done
+  echo "$found"
 }
+held=$(xar -tf "$1" | sed -n 's/^\([A-Za-z0-9]*\)\.vst3\.pkg$/\1/p' | tr '[:upper:]' '[:lower:]' | sort)
 installer -showChoicesXML -pkg "$1" -target CurrentUserHomeDirectory > "$REPORT"
 offered=$(python3 -I - "$REPORT" <<'PYTHON'
 import plistlib, sys

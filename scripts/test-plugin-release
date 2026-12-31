@@ -734,10 +734,15 @@ check "with a checkbox for each, and its version" [ "$(grep -o '<choice id="[^"]
 <choice id="Moono" title="Moono 1.2.0"
 <choice id="Quokka" title="Quokka 1.0.1"' ]
 check "instruments apart from effects" grep -qF '<choices-outline><line choice="Instruments"><line choice="Moono"/></line><line choice="Effects"><line choice="Quokka"/></line></choices-outline>' "$DISTRIBUTION"
-mkdir "$WORK/effects" && cp "$PACKAGES/Quokka-1.0.1.pkg" "$WORK/effects/"
-package build-offline 2027.01.15 "$WORK/effects" "$WORK/effects-out"
-check "and neither with nothing in it" bash -c 'tar -xOf "$1" ./Distribution | grep -c Instruments | grep -qx 0' _ \
-  "$WORK/effects-out/MuchQ-Plug-Ins-2027.01.15.pkg"
+alone() { # HEADING PLUGIN: a package of that one has no other heading
+  local dir=$WORK/only-$2
+  mkdir -p "$dir/from" "$dir/opened" && cp "$PACKAGES/$2-"*.pkg "$dir/from/"
+  package build-offline 2027.01.15 "$dir/from" "$dir" && tar -xf "$dir/MuchQ-Plug-Ins-2027.01.15.pkg" -C "$dir/opened" &&
+    [ "$(grep -oE '<choices-outline>.*|id="(Instruments|Effects)"' "$dir/opened/Distribution")" = \
+      "<choices-outline><line choice=\"$1\"><line choice=\"$2\"/></line></choices-outline>"$'\n'"id=\"$1\"" ]
+}
+check "with no instruments, no heading for them" alone Effects Quokka
+check "nor for effects" alone Instruments Moono
 check "that says what it is" grep -qF "description=\"$(jq -r .about "$REPO/domains/media/apps/moono/docs/poster.json") " "$DISTRIBUTION"
 check "and that a newer one is kept" [ "$(grep -o 'A newer version you already have is kept."' "$DISTRIBUTION" | wc -l)" -eq 2 ]
 check "needs the newest macOS that any of them does" grep -qF '<os-version min="26.0"/>' "$DISTRIBUTION"

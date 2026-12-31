@@ -87,6 +87,29 @@ jobs:
           scripts/plugin-package build-offline "$(jq -r .version plan.json)" files out
       - name: Refuse, install and validate it
         run: scripts/rehearse-offline-package out/*.pkg
+      # What a player sees, which nothing else shows. Apple's window can change, so this fails nothing.
+      - name: Open it in Apple's installer
+        continue-on-error: true
+        run: |
+          mkdir screenshots
+          open out/*.pkg
+          for page in 1 2 3 4; do
+            sleep 5
+            screencapture -x "screenshots/$page.png"
+            osascript <<'SCRIPT'
+          tell application "System Events"
+            tell process "Installer"
+              log (get entire contents of window 1)
+              click button "Continue" of window 1
+            end tell
+          end tell
+          SCRIPT
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: offline-installer-screenshots
+          path: screenshots
 
   release:
     needs: [plan, linux]

@@ -101,13 +101,15 @@ jobs:
             pkill -x MuchQInstaller
             echo "$text"
             grep -q Moono <<<"$text"
-            # Every real plug-in, under a heading for whether our own build says it is a synth.
+            # Every plug-in that is out, under a heading for whether our own build says it is a synth.
             for heading in Instruments Effects; do
               echo "$heading"
               for build in domains/media/apps/*/BUILD.bazel; do
+                folder=$(basename "$(dirname "$build")")
+                [ -n "$(git ls-remote --tags origin "refs/tags/$folder-v*")" ] || continue
                 kind=$(sed -nE 's/^(synth|effect)_plugin\($/\1/p' "$build")
                 [ "$heading $kind" != "Instruments synth" ] && [ "$heading $kind" != "Effects effect" ] ||
-                  basename "$(dirname "$build")"
+                  echo "$folder"
               done
             done > out/expected
             sed -nE '/^AXOutline/,/^AXColumn/s/^AX(StaticText|Heading)\|.*\|([A-Z][A-Za-z]+)\|?$/\2/p' <<<"$text" > out/listed

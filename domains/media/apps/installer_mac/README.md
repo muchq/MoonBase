@@ -19,9 +19,9 @@ For a Mac that is never online, one [offline package](https://github.com/muchq/M
 - **The list is GitHub Releases.** `Installer.catalog()` reads it, and `plugins(from:on:copies:)` picks what the
   stable or beta channel offers. A new plug-in is listed without a change here, on a plain page until the
   next release of this app has its poster.
+  GitHub limits anonymous requests by address, so on a shared one, like CI's, set `GITHUB_TOKEN`.
 - **It is an instrument if its newest version has an app,** on either channel, and an effect if not.
   `scripts/publish-plugin` holds every release to that.
-  GitHub limits anonymous requests by address, so on a shared one, like CI's, set `GITHUB_TOKEN`.
 - **Each plug-in's page is its About.** `copy-posters` takes the picture, words and colours from its
   `docs/poster.*`, which `poster_checks.cc` keeps up to date and readable. `about` there says what the plug-in is
   and does, and is written by hand.
