@@ -1,0 +1,36 @@
+#!/bin/bash
+# Fails if HEAD changes what a plug-in's changelog, or MuchQ Installer's, says under a
+# version that <base-revision> already has. Git merges an item written under Unreleased
+# into the version that heading has since become, without a conflict.
+# See domains/media/libs/audio/docs/RELEASE.md.
+set -euo pipefail
+
+BASE=${1:?usage: changelogs-frozen <base-revision>}
+CHANGELOGS=':/domains/media/apps/*/CHANGELOG.md'
+STATUS=0
+
+section() { # REVISION FILE VERSION
+  git show "$1:$2" | awk -v heading="## $3" '/^## / { inside = $0 == heading } inside && NF'
+}
+
+while IFS=: read -r _ file heading; do
+  echo "::error file=$file::\"$heading\" has to be ## Unreleased, or ## and three numbers, for its section to be kept as it is."
+  STATUS=1
+done < <(git grep -E -e '^## ' --and --not -e '^## (Unreleased|[0-9]+\.[0-9]+\.[0-9]+)$' HEAD -- "$CHANGELOGS")
+
+# A renamed plug-in's line has its old path, then its new one.
+CHANGED=$(git diff --name-status -M --diff-filter=MR "$BASE" HEAD -- "$CHANGELOGS")
+while read -r _ old new; do
+  [ -n "$old" ] || continue
+  new=${new:-$old}
+  versions=$(git show "$BASE:$old" | sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p')
+  for version in $versions; do
+    before=$(section "$BASE" "$old" "$version")
+    after=$(section HEAD "$new" "$version")
+    [ "$before" != "$after" ] || continue
+    echo "::error file=$new::$version is already on main, so what it says can't change. Put new items under Unreleased, or a higher version."
+    diff <(echo "$before") <(echo "$after") || true
+    STATUS=1
+  done
+done <<<"$CHANGED"
+exit "$STATUS"

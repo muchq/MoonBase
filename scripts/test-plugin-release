@@ -1,6 +1,7 @@
 #!/bin/bash
 # Pins scripts/plugins-to-release, scripts/plugin-package and
-# scripts/publish-plugin, which decide what release-plugins.yml publishes. Apple's tools are fakes here, so this runs on
+# scripts/publish-plugin, which decide what release-plugins.yml publishes, and
+# scripts/changelogs-frozen, which keeps what they said. Apple's tools are fakes here, so this runs on
 # Linux; the workflow's rehearse job runs the real ones on a Mac.
 set -uo pipefail
 
@@ -21,6 +22,7 @@ check() {
   shift
   if "$@"; then pass "$desc"; else fail "$desc"; fi
 }
+fails() { ! "$@"; }
 
 # ---------------------------------------------------------------- which plug-ins
 
@@ -433,6 +435,85 @@ check "an unreachable origin stops rather than signing" stops needed true
 check "or publishing" stops publish
 check "still without publishing anything" created 0
 
+# ---------------------------------------------------------------- the changelogs
+
+echo "changelogs-frozen"
+
+HISTORY=$WORK/history
+NOTES=domains/media/apps/moono/CHANGELOG.md
+git init -q -b main "$HISTORY"
+in_history() { git -C "$HISTORY" -c user.name=t -c user.email=t@example.com "$@"; }
+write_notes() { # BRANCH LINE...: on a new branch from the released commit
+  in_history checkout -q -B "$1" released
+  printf '%s\n' "${@:2}" > "$HISTORY/$NOTES"
+  in_history commit -qam "$1"
+}
+# Without diff.renames, as someone's own Git may be set.
+frozen() {
+  (cd "$HISTORY" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.renames GIT_CONFIG_VALUE_0=false \
+    "$REPO/scripts/changelogs-frozen" "${1:-released}") > "$WORK/said" 2>&1
+}
+thaws_since() { ! frozen "$1" && grep -q "::error file=$NOTES::$2 .*Unreleased" "$WORK/said"; }
+thaws() { thaws_since released "$1"; }
+
+mkdir -p "$HISTORY/${NOTES%/*}"
+printf '%s\n' '# Moono' '' '## Unreleased' '' '- Louder.' '' '## 1.0.0' '' '- The first.' > "$HISTORY/$NOTES"
+in_history add . && in_history commit -qm unreleased && in_history branch unreleased
+in_history checkout -q -b item
+sed -i.bak 's/^- Louder.$/&\n- Late./' "$HISTORY/$NOTES" && rm "$HISTORY/$NOTES.bak"
+in_history commit -qam item
+check "an item under Unreleased is fine" frozen unreleased
+in_history checkout -q main
+sed -i.bak 's/^## Unreleased$/## 1.1.0/' "$HISTORY/$NOTES" && rm "$HISTORY/$NOTES.bak"
+in_history commit -qam release && in_history tag released
+check "so is releasing it" frozen unreleased
+merges() { in_history merge -q --no-edit "$1" >/dev/null; }
+check "an item merges cleanly after its heading was released" merges item
+check "and lands under that version" [ "$(sed -n '3p;6p' "$HISTORY/$NOTES" | paste -sd' ' -)" = "## 1.1.0 - Late." ]
+check "which is refused" thaws 1.1.0
+
+write_notes next '# Moono' '' '## Unreleased' '' '- Late.' '' '## 1.1.0' '' '- Louder.' '' '## 1.0.0' '' '- The first.'
+check "moved to Unreleased, it is fine" frozen
+write_notes bump '# Moono' '' '## 1.2.0' '' '- Late.' '' '## 1.1.0' '' '- Louder.' '' '## 1.0.0' '' '- The first.'
+check "or to a version of its own" frozen
+write_notes older '# Moono' '' '## 1.1.0' '' '- Louder.' '' '## 1.0.0' '' '- The very first.'
+check "an older version can't change either" thaws 1.0.0
+write_notes renamed '# Moono' '' '## 1.2.0' '' '- Louder.' '' '## 1.0.0' '' '- The first.'
+check "nor can a version be renamed" thaws 1.1.0
+write_notes reverted '# Moono' '' '## Unreleased' '' '- Louder.' '' '## 1.0.0' '' '- The first.'
+check "nor can it go back to Unreleased, as a revert would have it" thaws 1.1.0
+in_history checkout -q -B installer released
+mkdir -p "$HISTORY/domains/media/apps/installer_mac"
+printf '%s\n' '## 1.0.0' '' '- The first.' > "$HISTORY/domains/media/apps/installer_mac/CHANGELOG.md"
+in_history add . && in_history commit -qm installer
+echo '- Late.' >> "$HISTORY/domains/media/apps/installer_mac/CHANGELOG.md"
+in_history commit -qam late
+NOTES=domains/media/apps/installer_mac/CHANGELOG.md check "nor can MuchQ Installer's" thaws_since installer~1 1.0.0
+write_notes respaced '# Moono' '' '## 1.1.0' '- Louder.' '' '## 1.0.0' '' '- The first.'
+check "only blank lines can" frozen
+unreadable() { ! frozen && grep -qF "::error file=$NOTES::\"$1\"" "$WORK/said"; }
+for heading in "## 1.2.0-beta.1" "## 1.2.0 (May 1)" "## Unreleased "; do
+  write_notes heading '# Moono' '' "$heading" '' '- Late.' '' '## 1.1.0' '' '- Louder.' '' '## 1.0.0' '' '- The first.'
+  check "a heading it couldn't freeze is refused: '$heading'" unreadable "$heading"
+done
+in_history checkout -q -B moved unreleased
+in_history mv domains/media/apps/moono domains/media/apps/moonu
+in_history commit -qm moved
+sed -i.bak 's/^- Louder.$/&\n- Late./' "$HISTORY/${NOTES/moono/moonu}" && rm "$HISTORY/${NOTES/moono/moonu}.bak"
+in_history commit -qam late
+check "a plug-in can be renamed, changelog and all" frozen unreleased
+check "a release merges cleanly into a branch that renamed it" merges released
+NOTES=${NOTES/moono/moonu} check "which is refused if an item landed under it" thaws 1.1.0
+in_history checkout -q -B retired released
+in_history rm -q "$NOTES" && in_history commit -qm retired
+check "a plug-in can be removed, changelog and all" frozen
+check "a base that isn't there fails" fails frozen missing
+# Its base is HEAD's parent, which a checkout of one commit doesn't have.
+TEST_JOB=$(sed -n '/^  test-deploy:/,/^  actionlint:/p' "$REPO/.github/workflows/branch.yml")
+check "pull requests and the merge queue run it" \
+  grep -qF 'run: ./scripts/changelogs-frozen "$BASE_REVISION"' <<<"$TEST_JOB"
+check "with the history to" grep -qF 'fetch-depth: 2' <<<"$TEST_JOB"
+
 # ---------------------------------------------------------------- the package
 
 echo "plugin-package"
@@ -596,7 +677,6 @@ mkdir "$IMAGES"
 package() { PATH="$STUBS:$PATH" "$PACKAGE" "$@" > "$WORK/output" 2>&1; }
 said() { grep -q -- "$1" "$WORK/output"; }
 called() { grep -q -- "$1" "$CALLS"; }
-fails() { ! "$@"; }
 refuses() { # EXPECTED PKG: verify fails on these checks and no others
   ! package verify "$2" && [ "$(sed -n 's/^FAIL  //p' "$WORK/output" | paste -sd, -)" = "$1" ]
 }

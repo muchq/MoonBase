@@ -25,8 +25,14 @@ The same pull request points the download link in the plug-in's README at that v
 [`muchq-plugins`](../../../apps/installer_linux/README.md), which reads GitHub's list of releases.
 Players read it under **About**, beside the version, and on the release itself.
 `<Name>_about_test` fails without it.
-Until that release is finished, add new items under its version too. A later commit may be what
-gets released, and its players would read `Unreleased`.
+
+Once a version is on `main`, what its changelog says can't change, even before its release is
+finished. `scripts/changelogs-frozen` fails in `test-deploy` if it does. That is usually a merge: Git
+puts an item written under `Unreleased` into the version that heading became. Move it to a new
+`Unreleased` above that version, or to a higher version if you are releasing one.
+If you revert a pull request that raised a version, keep its section, and raise the version again.
+To correct a mistake in one, such as a wrong link, an admin has to merge past the failing check. The
+release's own notes need `gh release edit` too.
 
 A synth's README names its apps, and it needs a `docs/icon.icns`. `<Name>_app_test` draws it, and says
 where to copy it from.
@@ -87,7 +93,8 @@ The tag comes last, so a failed release leaves none. Fix the cause, then either:
 - **Re-run the failed jobs**, if the cause was outside the code, such as a secret or Apple being down.
   That builds the same commit again. If a later run has released the version since, it
   does nothing and passes.
-- **Let the next green `main` try**, if the fix was a commit. A re-run wouldn't have it.
+- **Let the next green `main` try**, if the fix was a commit. A re-run wouldn't have it. If players
+  should read about the fix, raise the version and put it under that.
 
 "Couldn't ask GitHub" says nothing about the release itself. Re-run the failed jobs, and delete nothing.
 

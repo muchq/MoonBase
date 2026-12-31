@@ -46,6 +46,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # changelogs-frozen reads the parent
 
       - name: Configure git safe directory
         run: git config --global --add safe.directory /__w/MoonBase/MoonBase
@@ -135,6 +137,8 @@ jobs:
         run: ./scripts/test-mac-installer-needed
       - name: Test plug-in release scripts
         run: ./scripts/test-plugin-release
+      - name: Refuse changes to a released version's changelog
+        run: ./scripts/changelogs-frozen "$BASE_REVISION"
       - name: Test offline-installer
         run: ./scripts/test-offline-installer
       - name: Test the Linux plug-in installer
