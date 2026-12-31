@@ -5,14 +5,15 @@ A Mac app that installs, updates and removes MuchQ plug-ins
 
 ![Choosing what to install](docs/formats.png)
 ![An installed synth, with its app](docs/app.png)
+![An update for the installer itself](docs/update.png)
 
-[Download MuchQ Installer 1.1.0](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.1.0)
-(`MuchQ-Installer-1.1.0.zip` under **Assets**), for macOS 26 or later on Apple silicon. Unzip it, move
-MuchQ Installer to your Applications folder, and open it. To update the app itself, download it again.
+[Download MuchQ Installer 1.2.0](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.2.0)
+(`MuchQ-Installer-1.2.0.zip` under **Assets**), for macOS 26 or later on Apple silicon. Unzip it, move
+MuchQ Installer to your Applications folder, and open it. It offers its own updates from then on.
 
 [RELEASE.md](../../libs/audio/docs/RELEASE.md) says how it is released.
 
-- **The list is GitHub Releases.** `Installer.releases()` reads it, and `plugins(from:on:copies:)` picks what the
+- **The list is GitHub Releases.** `Installer.catalog()` reads it, and `plugins(from:on:copies:)` picks what the
   stable or beta channel offers. A new plug-in is listed without a change here, on a plain page until the
   next release of this app has its poster.
   GitHub limits anonymous requests by address, so on a shared one, like CI's, set `GITHUB_TOKEN`.
@@ -26,6 +27,9 @@ MuchQ Installer to your Applications folder, and open it. To update the app itse
   the player can change it.
 - **Nothing is replaced until the new bundles are checked:** signed by our team, notarized, and the plug-in
   and version they were offered as. The formats are then swapped in together, or none is.
+- **It updates itself the same way,** from its own releases on the chosen channel, then opens the new version and
+  quits. It also refuses one that this macOS is too old for, which couldn't open to put itself right. macOS makes
+  an app opened from Downloads read-only, so it asks to be moved first.
 - **Someone else's bundle is left alone,** even if it has the name of one of our plug-ins. Its bundle ID
   decides, so our own unreleased builds can be updated.
 - **The list itself isn't signed.** Someone who could change it could hide an update, or offer a first-time

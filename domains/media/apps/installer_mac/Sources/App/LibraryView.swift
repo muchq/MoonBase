@@ -114,6 +114,36 @@ private struct Sidebar: View {
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
             VStack(spacing: 12) {
+                if library.isUpdatingItself {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Updating MuchQ Installer").fontWeight(.medium)
+                        Text(library.step?.title ?? "").monospacedDigit().font(.callout)
+                        ProgressView(value: library.step?.fraction)
+                            .progressViewStyle(.linear)
+                            .accessibilityHidden(true)
+                    }
+                } else if let update = library.ownUpdate {
+                    VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("MuchQ Installer").fontWeight(.semibold)
+                                Spacer(minLength: 0)
+                                Link("What’s New", destination: update.page)
+                                    .font(.callout)
+                                    .accessibilityLabel("What’s New in MuchQ Installer")
+                            }
+                            Text("Update to \(update.version.description)\(update.isBeta ? " beta" : "")").font(.callout)
+                        }
+                        Button {
+                            Task { await library.updateItself(reopen: reopen) }
+                        } label: {
+                            Text("Update and Reopen").frame(maxWidth: .infinity)
+                        }
+                        .accessibilityLabel("Update and Reopen MuchQ Installer")
+                        .controlSize(.large)
+                        .disabled(library.isBusy)
+                    }
+                }
                 if !library.updates.isEmpty {
                     Button {
                         Task { await library.updateAll() }
@@ -171,6 +201,14 @@ private struct Sidebar: View {
         }
         .background(.background.secondary)
     }
+}
+
+/// This one is still running from the version that was replaced.
+@MainActor private func reopen(_ app: URL) async throws {
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.createsNewApplicationInstance = true
+    _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+    NSApplication.shared.terminate(nil)
 }
 
 private struct FormatChoice: View {

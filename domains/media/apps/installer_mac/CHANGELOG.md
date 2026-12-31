@@ -1,5 +1,10 @@
 # MuchQ Installer
 
+## 1.2.0
+
+- MuchQ Installer updates itself: when there is a new version, press **Update and Reopen**. Versions
+  before this one can't, so download this one yourself.
+
 ## 1.1.0
 
 - Each page says what the plug-in is and does.

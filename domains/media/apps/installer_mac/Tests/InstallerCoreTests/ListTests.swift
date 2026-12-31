@@ -6,7 +6,7 @@ import XCTest
 final class ListTests: MacTestCase {
     func plugins(_ channel: Channel) async throws -> [Plugin] {
         let installer = installer()
-        let releases = try await installer.releases()
+        let releases = try await installer.catalog().plugIns
         return installer.plugins(from: releases, on: channel, copies: installer.copies(of: releases))
     }
 
@@ -67,7 +67,7 @@ final class ListTests: MacTestCase {
         let release = try await offer("Moono", "1.0.0")
         try GitHub.publish([GitHub.release("Moono", "1.0.0")])
         for installer in [installer(), installer(token: "secret")] {
-            _ = try await installer.releases()
+            _ = try await installer.catalog()
             try await installer.install(release)
         }
         XCTAssertEqual(GitHub.authorizations, [nil, nil, "Bearer secret", nil])

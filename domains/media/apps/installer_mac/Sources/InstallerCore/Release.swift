@@ -53,8 +53,42 @@ struct Download: Equatable, Sendable {
     let size: Int64
 }
 
+/// Something with a beta and a stable channel.
+protocol Published {
+    var version: Version { get }
+    var isBeta: Bool { get }
+}
+
+extension Sequence where Element: Published {
+    func newest(on channel: Channel) -> Element? {
+        filter { channel == .beta || !$0.isBeta }.max { $0.version < $1.version }
+    }
+}
+
+/// One version of this app. Those already out look for these names, and for the tag and files in `init`, so changing
+/// one leaves them unable to update.
+public struct OwnRelease: Published, Equatable, Sendable {
+    static let name = "MuchQ Installer"
+    static let identifier = "com.muchq.installer"
+
+    public let version: Version
+    public let isBeta: Bool
+    let zip: Download
+
+    /// Says what changed, and has the download.
+    public var page: URL {
+        URL(string: "https://github.com/muchq/MoonBase/releases/tag/installer_mac-v\(version)")!
+    }
+}
+
+/// Everything released that this app can install.
+struct Catalog: Sendable {
+    var plugIns: [Release] = []
+    var own: [OwnRelease] = []
+}
+
 /// One version of one plug-in.
-public struct Release: Equatable, Sendable {
+public struct Release: Published, Equatable, Sendable {
     public let plugin: String
     public let version: Version
     public let isBeta: Bool
@@ -86,35 +120,57 @@ struct GitHubRelease: Decodable {
     let prerelease: Bool
     let body: String?
     let assets: [Asset]
+
+    /// Nil for a draft, or a tag that isn't like `moono-v1.0.0`.
+    fileprivate var tagged: (name: Substring, version: Version)? {
+        guard !draft, let separator = tagName.range(of: "-v", options: .backwards),
+            let version = Version(tagName[separator.upperBound...])
+        else { return nil }
+        return (tagName[..<separator.lowerBound], version)
+    }
+
+    /// scripts/publish-plugin puts what changed above a line.
+    fileprivate var changes: [String] {
+        let notes = (body ?? "").replacingOccurrences(of: "\r\n", with: "\n")
+        return notes.range(of: "\n---\n").map { items(in: notes[..<$0.lowerBound]) } ?? []
+    }
+}
+
+extension Download {
+    fileprivate init(_ asset: GitHubRelease.Asset) { self.init(url: asset.browserDownloadUrl, size: asset.size) }
+}
+
+extension OwnRelease {
+    /// Nil for anything but this app.
+    init?(_ release: GitHubRelease) {
+        guard let (name, version) = release.tagged, name == "installer_mac",
+            let zip = release.assets.first(where: { $0.name == "MuchQ-Installer-\(version).zip" })
+        else { return nil }
+        self.init(version: version, isBeta: release.prerelease, zip: Download(zip))
+    }
 }
 
 extension Release {
     /// Nil for anything but a plug-in: the repository releases other things too.
     init?(_ release: GitHubRelease) {
-        guard !release.draft,
-            let separator = release.tagName.range(of: "-v", options: .backwards),
-            let version = Version(release.tagName[separator.upperBound...])
-        else { return nil }
+        guard let (name, version) = release.tagged else { return nil }
 
         let ending = "-\(version).pkg"
         func asset(_ ending: String) -> GitHubRelease.Asset? {
-            release.assets.first { $0.name.lowercased() == release.tagName[..<separator.lowerBound] + ending }
+            release.assets.first { $0.name.lowercased() == name + ending }
         }
         guard let package = asset(ending) else { return nil }
         // It becomes part of a path.
         let plugin = String(package.name.dropLast(ending.count))
         guard plugin.wholeMatch(of: /[A-Za-z0-9]+/) != nil else { return nil }
 
-        // scripts/publish-plugin puts what changed above a line.
-        let notes = (release.body ?? "").replacingOccurrences(of: "\r\n", with: "\n")
-        let line = notes.range(of: "\n---\n")
         self.init(
             plugin: plugin,
             version: version,
             isBeta: release.prerelease,
-            changes: line.map { items(in: notes[..<$0.lowerBound]) } ?? [],
-            package: Download(url: package.browserDownloadUrl, size: package.size),
-            app: asset("-\(version)-app.zip").map { Download(url: $0.browserDownloadUrl, size: $0.size) })
+            changes: release.changes,
+            package: Download(package),
+            app: asset("-\(version)-app.zip").map(Download.init))
     }
 }
 
