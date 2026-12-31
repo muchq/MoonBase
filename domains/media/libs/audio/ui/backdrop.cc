@@ -1,7 +1,11 @@
 #include "domains/media/libs/audio/ui/backdrop.h"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
+#include <system_error>
+#include <utility>
 
 #include "domains/media/libs/audio/ui/surface.h"
 
@@ -86,9 +90,11 @@ juce::Image Backdrop::DrawMetal() {
   Draw(panel_, stripes);
   for (const auto& area : layout_.cards) {
     auto plate = Whole(area, 5.0f, theme_.card);
-    plate.texture = [paint = theme_.card,
-                     size = juce::Point<float>(plate.area.getWidth(), plate.area.getHeight())](
-                        juce::Point<float> at) { return Chipped(paint, at, size); };
+    plate.texture = [&, size = juce::Point<float>(plate.area.getWidth(), plate.area.getHeight()),
+                     centre = plate.area.getCentre()](juce::Point<float> at) {
+      return layout_.covered.toFloat().contains(at + centre) ? theme_.card
+                                                             : Chipped(theme_.card, at, size);
+    };
     DrawTall(panel_, plate, 3.0f, 0.7f);
     // Three, as the title has the other corner.
     const auto corners = plate.area.reduced(7.0f);
@@ -96,6 +102,7 @@ juce::Image Backdrop::DrawMetal() {
          {corners.getTopRight(), corners.getBottomLeft(), corners.getBottomRight()})
       DrawScrew(panel_, at);
   }
+  if (layout_.window.isEmpty()) return {};
   auto behind = Canvas(layout_.editor.getWidth(), layout_.editor.getHeight());
   auto screen = Whole(layout_.window, 0.0f, theme_.card);
   screen.texture = [size = juce::Point<float>(screen.area.getWidth(), screen.area.getHeight())](
@@ -107,6 +114,10 @@ juce::Image Backdrop::DrawMetal() {
 Backdrop::Page Backdrop::PageFor(const Layout& layout) {
   for (const auto& [drawn, page] : pages_)
     if (drawn == layout) return page;
+  return pages_.emplace_back(layout, NewPage(layout)).second;
+}
+
+Backdrop::Page Backdrop::NewPage(const Layout& layout) const {
   Backdrop other(theme_, picture_);
   // Its edges can let a little through, and a page must not.
   const auto size = layout.editor * kScale;
@@ -115,7 +126,7 @@ Backdrop::Page Backdrop::PageFor(const Layout& layout) {
   g.fillAll(theme_.menu.withAlpha(1.0f));
   g.drawImageAt(other.Panel(layout), 0, 0);
   page.glass = other.Glass();
-  return pages_.emplace_back(layout, page).second;
+  return page;
 }
 
 const juce::Image& Backdrop::Panel(const Layout& layout) {
@@ -123,6 +134,8 @@ const juce::Image& Backdrop::Panel(const Layout& layout) {
   layout_ = layout;
   panel_ = Canvas(layout.editor.getWidth(), layout.editor.getHeight());
   auto sky = picture_ == nullptr ? DrawMetal() : DrawGlass();
+  glass_ = {};
+  if (layout.window.isEmpty()) return panel_;
   const Block window{.area = layout.window.toFloat(), .corner = 2.0f * kGrid};
   const Block frame{.area = window.area.expanded(5.0f),
                     .corner = window.corner + 5.0f,
@@ -157,6 +170,52 @@ const juce::Image& Backdrop::Panel(const Layout& layout) {
     }
   }
   return panel_;
+}
+
+void Panel::Place(juce::Graphics& g, const Backdrop::Layout& layout) {
+  if (std::exchange(wanted_, layout) != layout) startTimer(picture_.isNull() ? 1 : kSettlesMs);
+  if (picture_.isNull()) {
+    g.fillAll(backdrop_.theme().menu.withAlpha(1.0f));
+    return g.fillAll(backdrop_.theme().card);
+  }
+  // What is covered, and what is on each side of it.
+  const auto across = [](const Backdrop::Layout& of) {
+    return std::array{0, of.covered.getX(), of.covered.getRight(), of.editor.getWidth()};
+  };
+  const auto down = [](const Backdrop::Layout& of) {
+    return std::array{0, of.covered.getY(), of.covered.getBottom(), of.editor.getHeight()};
+  };
+  const auto from_x = across(drawn_), from_y = down(drawn_);
+  const auto to_x = across(layout), to_y = down(layout);
+  g.setOpacity(1.0f);
+  for (size_t y = 0; y < 3; ++y)
+    for (size_t x = 0; x < 3; ++x)
+      g.drawImage(picture_, to_x[x], to_y[y], to_x[x + 1] - to_x[x], to_y[y + 1] - to_y[y],
+                  from_x[x] * kScale, from_y[y] * kScale, (from_x[x + 1] - from_x[x]) * kScale,
+                  (from_y[y + 1] - from_y[y]) * kScale);
+}
+
+void Panel::timerCallback() {
+  constexpr int kLooksMs = 20;
+  stopTimer();
+  if (drawing_.valid()) {
+    if (drawing_.wait_for(std::chrono::seconds(0)) == std::future_status::timeout)
+      return startTimer(kLooksMs);
+    auto picture = drawing_.get();
+    if (being_drawn_ == wanted_) {
+      picture_ = std::move(picture);
+      drawn_ = wanted_;
+      on_.repaint();
+    }
+  }
+  if (drawn_ == wanted_) return;
+  being_drawn_ = wanted_;
+  try {
+    drawing_ = start([this, layout = wanted_] { return backdrop_.NewPage(layout).panel; });
+    startTimer(kLooksMs);
+  } catch (const std::system_error&) {
+    startTimer(kSettlesMs);  // To try again.
+  }
 }
 
 }  // namespace audio::look

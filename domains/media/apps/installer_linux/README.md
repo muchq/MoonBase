@@ -14,12 +14,16 @@ If your terminal can't find it, log out and in again. To update it, download it 
 ```sh
 muchq-plugins                        # every plug-in, and what is installed
 muchq-plugins install moono trucks
+muchq-plugins install --all
 muchq-plugins update                 # everything installed
 muchq-plugins remove moono           # but not its presets
 ```
 
-Add `--beta` to the first three for betas. Without it, an installed beta stays until a stable version catches up.
+Add `--beta` to any but the last for betas. Without it, an installed beta stays until a stable version catches up.
 Rescan in your DAW after a change.
+
+For a machine that is never online, one [offline download](https://github.com/muchq/MoonBase/releases?q=offline&expanded=true) has every
+plug-in and this script, which then installs from the files beside it.
 
 - **The list is GitHub Releases,** as for [MuchQ Installer](../installer_mac/README.md): each release
   with a Linux file and its checksum. A new plug-in is listed without a change here,

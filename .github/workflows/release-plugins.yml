@@ -205,27 +205,7 @@ jobs:
           CERTS_P12: ${{ secrets.DEVELOPER_ID_CERTS_P12 }}
           CERTS_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTS_PASSWORD }}
           NOTARY_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
-        run: |
-          for secret in CERTS_P12 CERTS_PASSWORD NOTARY_KEY; do
-            if [ -z "${!secret}" ]; then
-              echo "::error::The secret for $secret is not set. See domains/media/libs/audio/docs/RELEASE.md."
-              exit 1
-            fi
-          done
-          umask 077
-          echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
-          echo "$CERTS_P12" | base64 --decode > "$RUNNER_TEMP/certs.p12"
-
-          KEYCHAIN="$RUNNER_TEMP/plugins.keychain-db"
-          KEYCHAIN_PASSWORD=$(uuidgen)
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 7200 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security import "$RUNNER_TEMP/certs.p12" -k "$KEYCHAIN" -P "$CERTS_PASSWORD" \
-            -T /usr/bin/codesign -T /usr/bin/productbuild
-          security set-key-partition-list -S apple-tool:,apple: \
-            -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
-          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+        run: scripts/developer-id import
 
       - name: Sign, notarize and package
         if: steps.tag.outputs.needed == 'true'
@@ -238,9 +218,7 @@ jobs:
 
       - name: Remove the certificates
         if: always()
-        run: |
-          security delete-keychain "$RUNNER_TEMP/plugins.keychain-db" || true
-          rm -f "$RUNNER_TEMP/certs.p12" "$RUNNER_TEMP/notary.p8"
+        run: scripts/developer-id remove
 
       - name: Verify
         if: steps.tag.outputs.needed == 'true'

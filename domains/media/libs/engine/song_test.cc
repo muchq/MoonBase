@@ -132,11 +132,93 @@ TEST_F(SongTest, EachNoteStartsAndEndsOnItsSample) {
                                            {48000, 60, false}}));
 }
 
-TEST_F(SongTest, PlaysFromTheMiddleWithoutWhatBeganBefore) {
-  rack.SetNotes(1, {{0, 4 * kBeat, 60}, {kBeat, kBeat, 62}, {2 * kBeat, kBeat, 64}});
+TEST_F(SongTest, FromTheMiddleItHoldsWhatIsHeldThere) {
+  rack.SetNotes(1,
+                {{0, 4 * kBeat, 60}, {0, kBeat, 61}, {kBeat, kBeat, 62}, {2 * kBeat, kBeat, 64}});
   rack.PlaySong(static_cast<double>(kBeat));
-  Play(kBeatSamples + 1);
-  EXPECT_EQ(one.heard, (std::vector<Heard>{{0, 62, true}, {24000, 62, false}, {24000, 64, true}}));
+  Play(3 * kBeatSamples + 1);
+  EXPECT_EQ(one.heard, (std::vector<Heard>{{0, 60, true},
+                                           {0, 62, true},
+                                           {24000, 62, false},
+                                           {24000, 64, true},
+                                           {48000, 64, false},
+                                           {72000, 60, false}}));
+}
+
+// As if it had played up to there.
+TEST_F(SongTest, HoldsOfEachKeyOnlyTheLast) {
+  rack.SetNotes(
+      1, {{0, 8 * kBeat, 60}, {kBeat, kBeat / 2, 60}, {0, 8 * kBeat, 62}, {kBeat, 2 * kBeat, 62}});
+  rack.PlaySong(static_cast<double>(2 * kBeat));
+  Play(8 * kBeatSamples);
+  EXPECT_EQ(one.heard, (std::vector<Heard>{{0, 62, true}, {24000, 62, false}}));
+}
+
+// A synth that plays one note at a time plays the last.
+TEST_F(SongTest, HoldsInTheOrderThatTheyBegan) {
+  rack.SetNotes(1, {{0, 8 * kBeat, 67}, {kBeat, 8 * kBeat, 62}, {kBeat, 8 * kBeat, 60}});
+  rack.PlaySong(static_cast<double>(2 * kBeat));
+  Play(kBlock);
+  EXPECT_EQ(one.heard, (std::vector<Heard>{{0, 67, true}, {0, 62, true}, {0, 60, true}}));
+}
+
+TEST_F(SongTest, HoldsNoKeyThatIsPlayedAgainJustThere) {
+  rack.SetNotes(1,
+                {{0, 4 * kBeat, 60}, {kBeat, kBeat, 60}, {0, 4 * kBeat, 62}, {kBeat + 7, 1, 62}});
+  rack.PlaySong(static_cast<double>(kBeat));
+  Play(kBlock);
+  EXPECT_EQ(one.heard, (std::vector<Heard>{{0, 62, true}, {0, 60, true}}));
+}
+
+TEST_F(SongTest, ALoopHoldsWhatIsHeldAtItsStartEachTime) {
+  rack.SetTimeline({.tempo = {}, .loop = Loop{kBeat, 2 * kBeat}});
+  rack.SetNotes(1, {{0, 3 * kBeat / 2, 60}, {0, 4 * kBeat, 62}});
+  rack.PlaySong(static_cast<double>(kBeat));
+  Play(2 * kBeatSamples);
+  EXPECT_EQ(one.heard, (std::vector<Heard>{{0, 60, true},
+                                           {0, 62, true},
+                                           {12000, 60, false},
+                                           {24000, 62, false},
+                                           {24000, 60, true},
+                                           {24000, 62, true},
+                                           {36000, 60, false}}));
+}
+
+TEST_F(SongTest, HoldsNothingUntilItHasCountedIn) {
+  rack.SetNotes(1, {{0, 8 * kBeat, 60}});
+  rack.PlaySong(static_cast<double>(4 * kBeat), true);
+  Play(4 * kBeatSamples + kBlock);
+  EXPECT_EQ(one.heard, (std::vector<Heard>{{4 * kBeatSamples, 60, true}}));
+}
+
+TEST_F(SongTest, HoldsEveryKeyAtOnceWithoutAllocatingAndNoneStick) {
+  std::vector<Note> notes;
+  for (int key = 0; key < 128; ++key)
+    notes.push_back({0, 8 * kBeat, static_cast<std::uint8_t>(key)});
+  rack.SetNotes(1, notes);
+  rack.SetTimeline({.tempo = {}, .loop = Loop{kBeat, kBeat + 64}});
+  rack.PlaySong(static_cast<double>(kBeat));
+  std::array<std::array<float, kBlock>, 2> audio;
+  const std::array out{audio[0].data(), audio[1].data()};
+  const auto play = [&](int blocks) {
+    return audio::testing::AllocationsIn([&] {
+      for (int i = 0; i < blocks; ++i) rack.Play(out.data(), 2, kBlock, 0.0);
+    });
+  };
+  EXPECT_EQ(play(1), 0);
+  EXPECT_EQ(one.Starts().size(), 128u);
+  // And however much comes from outside just as it goes round.
+  for (int i = 0; i < 100; ++i) {
+    for (int each = 0; each < 5000; ++each)
+      rack.Send(1, juce::MidiMessage::controllerEvent(1, 1, each % 128));
+    EXPECT_EQ(play(1), 0);
+  }
+  EXPECT_LE(one.fullest, NotePlayer::kRoom);
+  rack.StopSong();
+  play(1);
+  std::array<bool, 128> held{};
+  for (const auto& each : one.heard) held[static_cast<size_t>(each.key)] = each.on;
+  EXPECT_TRUE(std::ranges::none_of(held, std::identity()));
 }
 
 TEST_F(SongTest, LandsOnItsSampleAcrossTempoChanges) {
@@ -335,7 +417,7 @@ TEST_F(SongTest, GoesOnFromWhereItStoppedWithoutLosingANote) {
   for (Tick at = 1; at < 200; ++at) {
     const auto sample = std::llround(static_cast<double>(at) / (2 * kBeat) * kOddRate);
     one.heard.clear();
-    rack.SetNotes(1, {{at, 1}});
+    rack.SetNotes(1, {{at, 0}});
     rack.PlaySong(0);
     Play(static_cast<int>(sample));
     EXPECT_TRUE(one.Starts().empty());
@@ -425,8 +507,16 @@ TEST_F(SongTest, IsToldWhatToPlayWhileAPluginHangs) {
   rack.Remove(2);
 }
 
-// All tracks do so in one block when the tempo changes.
-TEST_F(SongTest, AnEditTakesNoLongerFarIntoALongSong) {
+TEST_F(SongTest, AKeyLetGoAsTheSongStartsEndsNothingThatIsHeldThere) {
+  rack.SetNotes(1, {{0, 4 * kBeat, 60}});
+  rack.Send(1, juce::MidiMessage::noteOff(1, 60));
+  rack.PlaySong(static_cast<double>(kBeat));
+  Play(kBlock);
+  EXPECT_EQ(one.heard, (std::vector<Heard>{{0, 60, false}, {0, 60, true}}));
+}
+
+// All tracks do so in one block when the tempo changes, or the song jumps.
+TEST_F(SongTest, AnEditOrAJumpTakesNoLongerFarIntoALongSong) {
   std::vector<Note> notes;
   for (int i = 0; i < 2'000'000; ++i) notes.push_back({i, 1, static_cast<std::uint8_t>(i % 100)});
   notes.push_back({0, 4'000'000, 120});
@@ -444,6 +534,17 @@ TEST_F(SongTest, AnEditTakesNoLongerFarIntoALongSong) {
     const auto start = std::chrono::steady_clock::now();
     player.Follow(cues, clock, out);
     quickest = std::min(quickest, std::chrono::steady_clock::now() - start);
+  }
+  EXPECT_LT(quickest, std::chrono::microseconds(500));
+
+  quickest = std::chrono::steady_clock::duration::max();
+  for (int i = 0; i < 10; ++i) {
+    player.LetGo(out);
+    out.clear();
+    const auto start = std::chrono::steady_clock::now();
+    player.Hold(cues, clock, out);
+    quickest = std::min(quickest, std::chrono::steady_clock::now() - start);
+    EXPECT_FALSE(out.isEmpty());
   }
   EXPECT_LT(quickest, std::chrono::microseconds(500));
 }

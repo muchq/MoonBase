@@ -21,6 +21,7 @@ class Desk final : public juce::Component,
  public:
   static constexpr int kWidth = 120 * audio::look::kGrid;
   static constexpr int kTop = 14 * audio::look::kGrid;
+  // At first, and the least that everything has room in. More is for the song.
   static constexpr int kSong = 50 * audio::look::kGrid;
 
   // Both must outlive this.
@@ -50,6 +51,7 @@ class Desk final : public juce::Component,
 
   Session& session_;
   audio::look::Backdrop backdrop_{audio::look::kRust};
+  audio::look::Panel panel_{backdrop_, *this};
   audio::look::LookAndFeel look_{backdrop_.theme()};
   juce::MidiKeyboardState held_;
   juce::String instrument_, status_;  // As shown.

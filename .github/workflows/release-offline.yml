@@ -1,0 +1,146 @@
+name: Release offline installer
+
+# Every plug-in in one download, made again on the day after one becomes stable. Daily, because
+# promoting a release runs workflows from its tag, which the certificates' environment refuses.
+# See domains/media/libs/audio/docs/RELEASE.md.
+on:
+  schedule:
+    - cron: '23 14 * * *'
+  workflow_dispatch:
+  # A rehearsal: everything but the certificates and publishing.
+  pull_request:
+    paths:
+      - .github/workflows/release-offline.yml
+      - scripts/offline-installer
+      - scripts/plugin-package
+      - scripts/rehearse-offline-package
+      - scripts/try-linux-plugin
+      - domains/media/apps/installer_linux/muchq-plugins
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-offline-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Every workflow declares its shell; see branch.yml.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: See what is stable, and what the last one held
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          plan=$(scripts/offline-installer plan)
+          jq . <<<"$plan"
+          echo "plan=$plan" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: plan
+    if: github.event_name == 'pull_request' || fromJSON(needs.plan.outputs.plan).needed
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Make the Linux file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+        run: |
+          mkdir files
+          echo "$PLAN" > plan.json
+          scripts/offline-installer fetch plan.json files
+          scripts/offline-installer linux plan.json files out
+      - name: Install and play it with no connection
+        run: scripts/try-linux-plugin out/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: out
+
+  rehearse:
+    needs: plan
+    if: github.event_name == 'pull_request'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Make the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+        run: |
+          mkdir files
+          echo "$PLAN" > plan.json
+          scripts/offline-installer fetch plan.json files
+          scripts/plugin-package build-offline "$(jq -r .version plan.json)" files out
+      - name: Refuse, install and validate it
+        run: scripts/rehearse-offline-package out/*.pkg
+
+  release:
+    needs: [plan, linux]
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      fromJSON(needs.plan.outputs.plan).needed
+    runs-on: xcode-27
+    timeout-minutes: 90
+    # Holds the certificates.
+    environment: plugin-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
+          path: out
+      - name: Fetch the released packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+        run: |
+          mkdir files
+          echo "$PLAN" > plan.json
+          scripts/offline-installer fetch plan.json files
+
+      - name: Import the certificates and the notary's key
+        env:
+          CERTS_P12: ${{ secrets.DEVELOPER_ID_CERTS_P12 }}
+          CERTS_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTS_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+        run: scripts/developer-id import
+
+      - name: Package, sign and notarize
+        env:
+          NOTARY_KEY: ${{ runner.temp }}/notary.p8
+          NOTARY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: scripts/plugin-package release-offline "$(jq -r .version plan.json)" files out
+
+      - name: Remove the certificates
+        if: always()
+        run: scripts/developer-id remove
+
+      - name: Verify
+        run: scripts/plugin-package verify out/*.pkg
+
+      - name: Install it and validate the Audio Units
+        run: scripts/plugin-package try out/*.pkg
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: scripts/offline-installer publish plan.json "$SHA" out

@@ -109,6 +109,50 @@ TEST_F(StudioTest, OpensReadyToPlayAndCloses) {
   EXPECT_FALSE(project::HasAutosave(kept.getChildFile("Untitled.mqstudio")));
 }
 
+TEST_F(StudioTest, IsAsBigAsThePlayerLeftIt) {
+  const char* const title = "Untitled - MuchQ Studio";
+  constexpr std::pair kBig(1300, 900);
+  Open();
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
+  const auto first = screen.SizeOf(title);
+  // Any bigger, but no smaller than everything has room in.
+  const auto [least, most] = screen.LimitsOf(title);
+  EXPECT_EQ(least, first);
+  EXPECT_GT(most.first, 10'000);
+  EXPECT_GT(most.second, 10'000);
+  EXPECT_TRUE(Until([&] {
+    screen.Resize(title, kBig.first, kBig.second);
+    return screen.SizeOf(title) == kBig;
+  }));
+  screen.Close(title);
+  EXPECT_EQ(Ends(), 0);
+  Open();
+  EXPECT_TRUE(Until([&] { return screen.SizeOf(title) == kBig; }));
+}
+
+TEST_F(StudioTest, KeepsTheSizeWhenItCrashes) {
+  const char* const title = "Untitled - MuchQ Studio";
+  Open();
+  // It has nothing left to do by itself once it has its instrument.
+  ASSERT_TRUE(Until([&] {
+    screen.Click(title, 290, 80);
+    return screen.Shows("Example");
+  }));
+  std::this_thread::sleep_for(std::chrono::seconds(1));
+  screen.Resize(title, 1300, 900);
+  EXPECT_TRUE(Until([&] { return Settings().contains("1300 900"); }, 10));
+}
+
+// As when the big screen that it was on has gone. This one is 1600 by 1200.
+TEST_F(StudioTest, FitsOnTheScreenThereIs) {
+  ASSERT_TRUE(kept.getChildFile("Studio.settings").replaceWithText(R"(<?xml version="1.0"?>
+<PROPERTIES><VALUE name="window" val="100 100 2500 1400"/></PROPERTIES>)"));
+  const char* const title = "Untitled - MuchQ Studio";
+  Open();
+  EXPECT_TRUE(Until([&] { return screen.SizeOf(title) == std::pair(1600, 1200); }))
+      << screen.SizeOf(title).first << " by " << screen.SizeOf(title).second;
+}
+
 TEST_F(StudioTest, AClickUnderTheTracksAddsAnother) {
   Open();
   EXPECT_TRUE(Until([&] {

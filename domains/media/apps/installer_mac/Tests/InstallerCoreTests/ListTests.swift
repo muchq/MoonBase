@@ -40,6 +40,7 @@ final class ListTests: MacTestCase {
         try GitHub.publish([
             noPackage,
             GitHub.release("TippyCasts", "1.0.0", tag: "podcasts-ios-v1.0.0"),
+            GitHub.release("MuchQ-Plug-Ins", "2027.01.15", tag: "offline-v2027.01.15"),
             GitHub.release("Trucks", "1.0.0", draft: true),
             GitHub.release("../Moono", "1.0.0"),
             GitHub.release("Moono", "1.0", tag: "moono-v1.0"),

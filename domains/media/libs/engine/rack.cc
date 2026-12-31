@@ -264,6 +264,7 @@ void Rack::Follow(const Plan& plan) {
   if (std::exchange(told_, plan.told) != plan.told) cut_ = true;
   if (std::exchange(start_, plan.start) != plan.start) {
     clock_.Start(*plan.tempo, plan.from);
+    jumped_ = true;
     pass_ = 0;
     begins_ = asked_;
     if (plan.count_in) {
@@ -356,7 +357,7 @@ std::pair<double, std::int64_t> Rack::TempoNow(const Plan& plan) const {
 
 void Rack::GoRound(const Plan& plan) {
   clock_.Wrap(plan.loop_end, plan.loop_start, plan.loop->start);
-  cut_ = true;
+  cut_ = jumped_ = true;
   ++pass_;
 }
 
@@ -384,6 +385,7 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
     if (runs && edited) unit->player.Follow(*cues, clock_, unit->now);
     // After what those end, so that a key that is pressed now sounds.
     unit->now.addEvents(unit->midi, start, samples, -start);
+    if (runs && jumped_) unit->player.Hold(*cues, clock_, unit->now);
     if (runs) unit->player.Play(*cues, clock_, samples, unit->now);
     {
       const Running running(board_.audio, unit->number);
@@ -401,6 +403,7 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
                                        samples);
   }
   cut_ = false;
+  if (runs) jumped_ = false;
 }
 
 }  // namespace engine

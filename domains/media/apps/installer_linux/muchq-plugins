@@ -17,9 +17,15 @@ import tarfile
 import tempfile
 import textwrap
 import urllib.error
+import urllib.parse
 import urllib.request
 
-RELEASES = os.environ.get("MUCHQ_RELEASES", "https://api.github.com/repos/muchq/MoonBase/releases")
+# The offline installer's own list, beside this script. Piped into Python, this is beside nothing, and the
+# folder the player is in has no say.
+BESIDE = None if sys.argv[0] == "-" else pathlib.Path(__file__).resolve().with_name("muchq-releases.json")
+RELEASES = os.environ.get("MUCHQ_RELEASES") or (
+    BESIDE.as_uri() if BESIDE and BESIDE.exists() else "https://api.github.com/repos/muchq/MoonBase/releases")
+OFFLINE = RELEASES.startswith("file:")
 FOLDER = pathlib.Path.home() / ".vst3"
 # Written into each bundle on installing: its version, and a digest of its library. Only a bundle that still
 # matches is ever replaced or removed, as another copy can be unpacked over it.
@@ -52,6 +58,8 @@ ABOUT = {
     "trucks": "A percussion synth for hats, cymbals, claps and rattles. Noise, 808 and 606-style metal and a sine "
     "boom go through filters, a resonant shell and a drive.",
 }
+HERE = " in this folder" if OFFLINE else ""
+AGAIN = " Unpack it again from the file you downloaded." if OFFLINE else ""
 STOPS = {signal.SIGTERM, signal.SIGHUP, signal.SIGINT}
 
 
@@ -61,13 +69,16 @@ class Refused(Exception):
 
 def download(url):
     try:
-        with urllib.request.urlopen(url, timeout=30) as reply:
+        # The offline list names files beside it.
+        with urllib.request.urlopen(urllib.parse.urljoin(RELEASES, url), timeout=30) as reply:
             return reply.read()
     except urllib.error.HTTPError as error:
         if error.code in (403, 429):
             raise Refused("GitHub has had too many requests from your network. Try again in an hour.") from error
         raise Refused(f"GitHub answered with an error ({error.code}). Try again later.") from error
     except (OSError, http.client.HTTPException) as error:
+        if OFFLINE:
+            raise Refused(f"Couldn't read {url}: {error}") from error
         raise Refused(f"Couldn't download from GitHub: {error}") from error
 
 
@@ -80,9 +91,11 @@ def finished_releases():
     page = 1
     while True:
         try:
-            releases = json.loads(download(f"{RELEASES}?per_page=100&page={page}"))
+            releases = json.loads(download(RELEASES if OFFLINE else f"{RELEASES}?per_page=100&page={page}"))
             listed = [(release, {asset["name"]: asset for asset in release["assets"]}) for release in releases]
         except (ValueError, TypeError, KeyError) as error:
+            if OFFLINE:
+                raise Refused(f"The list in this folder is damaged.{AGAIN}") from error
             raise Refused("GitHub's list of releases can't be read. Try again later.") from error
         for release, files in listed:
             for file in files:
@@ -168,10 +181,11 @@ def install(name, before, version, release):
     """Puts a version in place of the one before, or where there was none."""
     file = f"{name}-{version}{ENDING}"
     asset, checksum = release["files"][file], release["files"][file + ".sha256"]
-    print(f"Downloading {name} {version} ({asset['size'] / 1e6:.1f} MB)", flush=True)
+    print(f"Unpacking {name} {version}" if OFFLINE else
+          f"Downloading {name} {version} ({asset['size'] / 1e6:.1f} MB)", flush=True)
     data = download(asset["browser_download_url"])
     if download(checksum["browser_download_url"]).split()[:1] != [hashlib.sha256(data).hexdigest().encode()]:
-        raise Refused(f"The download of {name} is damaged, so it wasn't installed.")
+        raise Refused(f"The download of {name} is damaged, so it wasn't installed.{AGAIN}")
     FOLDER.mkdir(exist_ok=True)
     with staging() as folder:
         stage = pathlib.Path(folder)
@@ -209,7 +223,7 @@ def remove(wanted):
     print(f"Removed {name}. Your presets are still there.")
 
 
-def bring_up_to_date(wanted, beta):
+def bring_up_to_date(wanted, beta, everything=False):
     if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
         raise Refused("This is for Linux on x86_64. For a Mac, get MuchQ Installer.")
     offered, betas = newest(beta)
@@ -218,7 +232,8 @@ def bring_up_to_date(wanted, beta):
     def one(wanted):
         name = named(wanted, {**here, **offered, **betas})
         if not name:
-            raise Refused(f"There is no plug-in called {wanted}. There are: {', '.join(sorted({**offered, **betas}))}.")
+            names = ", ".join(sorted({**offered, **betas}))
+            raise Refused(f"There is no plug-in called {wanted}{HERE}. There are: {names}.")
         if is_someone_elses(name, here):
             raise Refused(left_alone(name))
         before = here.get(name)
@@ -229,7 +244,8 @@ def bring_up_to_date(wanted, beta):
             print(f"{f'Updated {name} from {before} to' if before else f'Installed {name}'} {version}. "
                   f"What's new: {release['html_url']}")
             return True
-        message = f"{name} {before} is up to date." if before else f"{name} has no stable version yet."
+        up_to_date = "stays, as there is nothing newer in this folder" if OFFLINE else "is up to date"
+        message = f"{name} {before} {up_to_date}." if before else f"{name} has no stable version yet."
         if is_newer(betas.get(name), before):
             message += f" {betas[name]} is out as a beta. Add --beta to get it."
         if name not in here:
@@ -237,7 +253,9 @@ def bring_up_to_date(wanted, beta):
         print(message)
         return False
 
-    if wanted is None:
+    if everything:
+        wanted = sorted(offered)
+    elif wanted is None:
         wanted = list(here)
         if not wanted:
             print("There is nothing here for muchq-plugins to update.")
@@ -296,9 +314,12 @@ def main(arguments):
     installing = commands.add_parser("install", parents=[channel], help="install plug-ins, or update them")
     commands.add_parser("update", parents=[channel], help="update every plug-in that is installed")
     removing = commands.add_parser("remove", help="remove plug-ins, but not their presets")
-    for command in (installing, removing):
-        command.add_argument("names", nargs="+", metavar="NAME")
+    installing.add_argument("names", nargs="*", metavar="NAME")
+    installing.add_argument("--all", action="store_true", help="install every plug-in")
+    removing.add_argument("names", nargs="+", metavar="NAME")
     options = parser.parse_args(["list", *arguments] if arguments in ([], ["--beta"]) else arguments)
+    if options.command == "install" and options.all == bool(options.names):
+        installing.error("say which plug-ins, or --all")
 
     # So that being stopped cleans up.
     for stop in STOPS:
@@ -309,7 +330,8 @@ def main(arguments):
             return 0
         if options.command == "remove":
             return 0 if each(options.names, remove)[1] else 1
-        return 0 if bring_up_to_date(getattr(options, "names", None), options.beta) else 1
+        names, everything = getattr(options, "names", None), getattr(options, "all", False)
+        return 0 if bring_up_to_date(names, options.beta, everything) else 1
     except Refused as error:
         return str(error)
 

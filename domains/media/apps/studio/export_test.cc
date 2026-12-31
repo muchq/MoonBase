@@ -170,6 +170,56 @@ TEST_F(ExportTest, WritesASelectionAsLongAsItIsAndLeavesTheLoop) {
   EXPECT_EQ(Read(wav).getNumSamples(), kBeatSamples);
 }
 
+TEST_F(ExportTest, HasWhatIsHeldWhereItBegins) {
+  Write(0);
+  ASSERT_TRUE(Playing());
+  AddBareTrack("Bare");
+  Write(0);
+  dialogs.answers = {"Cancel"};
+  constexpr engine::Loop kSelection{kBeat / 2, 2 * kBeat};
+  files->Export(Part::kSelection, kSelection);
+  ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
+  EXPECT_EQ(dialogs.asked[0], "Left out, as the instrument isn't playing: Bare. Export anyway?");
+  session->Undo();
+  session->Undo();
+  Export(Part::kSelection, kSelection);
+  EXPECT_NEAR(At(Read(wav), 0), 0.25f, 1e-4f);
+}
+
+TEST_F(ExportTest, HasNothingOfANoteThatEndsWhereItBegins) {
+  Write(kBeat);
+  ASSERT_TRUE(Playing());
+  AddBareTrack("Bare");
+  Write(0);
+  constexpr engine::Loop kSelection{kBeat, 2 * kBeat};
+  Export(Part::kSelection, kSelection);
+  EXPECT_TRUE(dialogs.asked.isEmpty()) << dialogs.asked[0];
+  wav.deleteFile();
+  // Even one of no length is heard.
+  session->Edit("shortening", [](auto& song) {
+    song.tracks[1].clips[0].notes = std::vector<engine::Note>{{kBeat, 0, 60, 100}};
+  });
+  dialogs.answers = {"Cancel"};
+  files->Export(Part::kSelection, kSelection);
+  ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
+  EXPECT_EQ(dialogs.asked[0], "Left out, as the instrument isn't playing: Bare. Export anyway?");
+}
+
+TEST_F(ExportTest, MissesNothingOfAKeyThatHasEndedSince) {
+  Write(4 * kBeat);
+  ASSERT_TRUE(Playing());
+  AddBareTrack("Bare");
+  Write(0);
+  session->Edit("overlapping", [](auto& song) {
+    auto& track = song.tracks[1];
+    track.clips[0].length = track.places[0].length = 8 * kBeat;
+    track.clips[0].notes =
+        std::vector<engine::Note>{{0, 8 * kBeat, 60, 100}, {kBeat, kBeat / 2, 60, 100}};
+  });
+  Export(Part::kSelection, {2 * kBeat, 5 * kBeat});
+  EXPECT_TRUE(dialogs.asked.isEmpty()) << dialogs.asked[0];
+}
+
 TEST_F(ExportTest, SaysSoWhenNoInstrumentPlaysAnEmptySelection) {
   session->SetInstalled({});
   session->Edit("bare", [](auto& song) { song.tracks[0].instrument = {}; });
