@@ -39,9 +39,10 @@ enum class Kind : std::uint8_t {
   kStopSong,
   kRender,  // A job. The first and only one, to a process that does nothing else.
   // To the app:
-  kPlaying,   // Whether it has a sidechain.
+  kPlaying,   // With what it Offers.
   kFailed,    // Why.
-  kSettings,  // All of them.
+  kSettings,  // All of them, as they have changed.
+  kDrifted,   // The same, but it said nothing, and a curve has moved it.
   kDevices,
   kFetched,
   kRendered,  // Why it couldn't be, or nothing.
@@ -212,6 +213,34 @@ inline Curves ReadCurves(const juce::MemoryBlock& written) {
     Read(in, curves.parameters[id]);
   }
   return curves;
+}
+
+struct Offers {
+  bool sidechain = false;
+  std::vector<Parameter> parameters = {};
+
+  bool operator==(const Offers&) const = default;
+};
+inline juce::MemoryBlock Write(const Offers& offers) {
+  juce::MemoryOutputStream out;
+  out.writeBool(offers.sidechain);
+  for (const auto& [id, name] : offers.parameters) {
+    out.writeString(juce::String::fromUTF8(id.c_str()));
+    out.writeString(juce::String::fromUTF8(name.c_str()));
+  }
+  return out.getMemoryBlock();
+}
+
+inline Offers ReadOffers(const juce::MemoryBlock& written) {
+  juce::MemoryInputStream in(written, false);
+  Offers offers;
+  offers.sidechain = in.readBool();
+  while (!in.isExhausted()) {
+    auto& [id, name] = offers.parameters.emplace_back();
+    id = in.readString().toStdString();
+    name = in.readString().toStdString();
+  }
+  return offers;
 }
 
 inline void Write(const Send& send, juce::OutputStream& out) {

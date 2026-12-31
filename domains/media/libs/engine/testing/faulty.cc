@@ -59,8 +59,12 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
 
   Faulty()
       : AudioProcessor(BusesProperties().withOutput("Out", juce::AudioChannelSet::stereo())),
-        level_(new juce::AudioParameterFloat({"level", 1}, "Level", 0.0f, 1.0f, 0.25f)) {
+        level_(new juce::AudioParameterFloat({"level", 1}, "Level", 0.0f, 1.0f, 0.25f)),
+        meter_(new juce::AudioParameterFloat(
+            {"meter", 1}, "Meter", juce::NormalisableRange<float>(0.0f, 1.0f), 0.0f,
+            juce::AudioParameterFloatAttributes().withAutomatable(false))) {
     addParameter(level_);
+    addParameter(meter_);
     startTimer(10);
   }
   ~Faulty() override {
@@ -126,7 +130,8 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
     if (fault == kTurnsQuietly)
       static_cast<juce::AudioProcessorParameter*>(level_)->setValue(0.75f);
     if (fault > kTurnsUp) later_ = fault;
-    if ((fault > kTurnsUp && fault != kTurnsQuietly) || later_ == kFidgets)
+    if (later_ == kMeters) meter_->setValueNotifyingHost(meter_->get() > 0.5f ? 0.25f : 0.75f);
+    if ((fault > kTurnsUp && fault != kTurnsQuietly && fault != kMeters) || later_ == kFidgets)
       updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
   }
 
@@ -169,7 +174,7 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
   bool hasEditor() const override { return true; }
   juce::AudioProcessorEditor* createEditor() override { return new Window(*this); }
 
-  juce::AudioParameterFloat* const level_;
+  juce::AudioParameterFloat *const level_, *const meter_;
   bool held_ = false, behind_ = false, rewrites_ = false;
   std::atomic<int> fault_ = 0, in_window_ = 0;
   int later_ = 0;

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "domains/media/libs/engine/chain.h"
+#include "domains/media/libs/engine/curve.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/timeline.h"
 #include "domains/media/libs/project/shared.h"
@@ -22,8 +23,9 @@ struct Plugin {
   juce::String format, name, manufacturer;
   int id = 0;
   Settings settings;
+  engine::ParameterCurves curves = {};  // None of them is empty.
 
-  // Whatever their settings.
+  // Whatever their settings and curves.
   bool SameAs(const Plugin& other) const {
     return format == other.format && name == other.name && manufacturer == other.manufacturer &&
            id == other.id;
@@ -80,6 +82,13 @@ struct Send {
   bool operator==(const Send&) const = default;
 };
 
+// How a track's own part of the mix changes along the song.
+struct MixCurves {
+  engine::Curve volume, pan;
+
+  bool operator==(const MixCurves&) const = default;
+};
+
 // Or a bus, which has the sound that others send it in place of an instrument and clips.
 struct Track {
   juce::String name;
@@ -92,6 +101,7 @@ struct Track {
   bool bus = false;
   int out = 0;                   // The bus that it goes to, by ID, or 0 for the mix.
   std::vector<Send> sends = {};  // Each to another bus.
+  MixCurves curves = {};
 
   bool operator==(const Track&) const = default;
 };
@@ -160,6 +170,9 @@ void ForEachPlugin(AProject& project, With with) {
 }
 const Plugin* PluginOf(const Project& project, int id);
 Plugin* PluginOf(Project& project, int id);
+
+// With those of its instrument.
+engine::Curves CurvesOf(const Track& track);
 
 // All that `track`, a valid one, plays, from the start of the song. A note ends with its clip and
 // with its place, and one that began before its place isn't played.

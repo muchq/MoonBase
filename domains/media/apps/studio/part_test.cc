@@ -75,6 +75,25 @@ TEST_F(PartTest, HasAllThatTheSongIs) {
   EXPECT_TRUE(silent.empty() && loading.empty());
 }
 
+TEST_F(PartTest, MovesWhatTheSongDoes) {
+  const engine::Curve a{{0, 0.25f}}, b{{0, 0.5f}}, c{{0, 0.75f}};
+  song.tracks[0].out = 3;
+  song.tracks[0].curves.volume = a;
+  song.tracks[0].instrument->curves = {{"x", b}};
+  song.tracks[0].effects = {Effect(11, "Echo")};
+  song.tracks[0].effects[0].plugin.curves = {{"y", c}};
+  song.effects = {Effect(12, "Limit")};
+  song.effects[0].plugin.curves = {{"z", a}};
+  song.tracks.push_back({.name = "Bus", .instrument = {}, .id = 3, .bus = true});
+  song.tracks[2].curves.pan = b;
+  const auto job = Place(Part::kSong).job;
+  EXPECT_EQ(job.tracks[0].curves, (engine::Curves{.volume = a, .parameters = {{"x", b}}}));
+  EXPECT_EQ(job.tracks[1].curves, engine::Curves());
+  EXPECT_EQ(job.tracks[0].effects[0].curves, (engine::Curves{.parameters = {{"y", c}}}));
+  EXPECT_EQ(job.effects[0].curves, (engine::Curves{.parameters = {{"z", a}}}));
+  EXPECT_EQ(job.buses[0].curves, (engine::Curves{.pan = b}));
+}
+
 // So that a track's file has what it adds to the song, whatever the others do to it.
 TEST_F(PartTest, TheSamePlaysForTheSongAsForEachTrack) {
   song.tracks.insert(song.tracks.begin() + 1, {Track(9, "Gone", 0), Track(2, "Quiet", 0)});

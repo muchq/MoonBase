@@ -39,13 +39,14 @@ class Loaded final : private juce::AudioProcessorListener {
 
   juce::AudioPluginInstance& plugin() { return *plugin_; }
 
-  // If they aren't what the app has.
-  bool TakeSettings(juce::MemoryBlock& settings, bool said_nothing = false) {
-    int fetches = fetches_;
-    if (fetches == 0 && !said_nothing) return false;
-    if (fetches > 0)
-      fetches_.compare_exchange_strong(fetches, fetches - 1);  // Unless they have changed again.
+  // Whether its settings may have changed since they were taken.
+  bool due() const { return fetches_ > 0; }
+  // If they aren't what the app has, and whether the plug-in said so, even as they were taken.
+  bool TakeSettings(juce::MemoryBlock& settings, bool& said) {
+    Count(fetches_);
     plugin_->getStateInformation(settings);
+    said = says_ > 0;
+    Count(says_);
     if (settings == settings_) return false;
     settings_ = settings;
     return true;
@@ -96,16 +97,29 @@ class Loaded final : private juce::AudioProcessorListener {
     const std::function<void()> on_close_;
   };
 
+  // Down, unless it has been set again meanwhile.
+  static void Count(std::atomic<int>& left) {
+    if (int now = left; now > 0) left.compare_exchange_strong(now, now - 1);
+  }
   // Twice, as a plug-in can say so before the part of it that is saved has changed.
-  void Changed() { fetches_ = 2; }
-  void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override { Changed(); }
-  void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override { Changed(); }
+  void Changed(bool said) {
+    if (said) says_ = 2;
+    fetches_ = 2;
+  }
+  // A meter is a parameter too, but not one that a player turns.
+  void audioProcessorParameterChanged(juce::AudioProcessor* plugin, int index, float) override {
+    const auto* const parameter = plugin->getParameters()[index];
+    Changed(parameter == nullptr || parameter->isAutomatable());
+  }
+  void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails& what) override {
+    Changed(what.nonParameterStateChanged || what.programChanged || what.parameterInfoChanged);
+  }
 
   const std::unique_ptr<Suspect> suspect_;  // Until all of its code has run.
   const std::unique_ptr<juce::AudioPluginInstance> plugin_;
   std::unique_ptr<Window> window_;
   juce::MemoryBlock settings_;
-  std::atomic<int> fetches_;
+  std::atomic<int> fetches_, says_ = 0;
 };
 
 class Server final : private juce::Timer {
@@ -229,11 +243,14 @@ class Server final : private juce::Timer {
     channel_.Send(Pack({Kind::kFetched, request}));
   }
 
-  void SendSettings(int number, Loaded& loaded, bool said_nothing) {
+  void SendSettings(int number, Loaded& loaded, bool asked) {
+    if (!asked && !loaded.due()) return;
     juce::MemoryBlock settings;
     const Running running(board_.message, number);
-    if (loaded.TakeSettings(settings, said_nothing))
-      channel_.Send(Pack({Kind::kSettings, number, settings}));
+    bool said = false;
+    if (!loaded.TakeSettings(settings, said)) return;
+    const bool drifted = rack_.TakeMoved(number) && !said;
+    channel_.Send(Pack({drifted ? Kind::kDrifted : Kind::kSettings, number, settings}));
   }
 
   void SetChains(const Chains& chains) {
@@ -290,8 +307,12 @@ class Server final : private juce::Timer {
           Pack({Kind::kFailed, number, {error.toRawUTF8(), error.getNumBytesAsUTF8()}}));
     rack_.Add(number, loaded->plugin());
     loaded_[number] = std::move(loaded);
-    const bool sidechain = HasSidechain(loaded_[number]->plugin());
-    channel_.Send(Pack({Kind::kPlaying, number, {&sidechain, sizeof sidechain}}));
+    const auto& plugin = loaded_[number]->plugin();
+    Offers offers{.sidechain = HasSidechain(plugin)};
+    for (const auto* const each : Automatable(plugin))
+      offers.parameters.push_back(
+          {each->getParameterID().toStdString(), each->getName(64).toStdString()});
+    channel_.Send(Pack({Kind::kPlaying, number, Write(offers)}));
   }
 
   void timerCallback() override {

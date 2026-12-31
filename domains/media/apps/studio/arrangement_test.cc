@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "domains/media/apps/studio/lane.h"
 #include "domains/media/libs/audio/testing/repaints.h"
 
 namespace studio {
@@ -69,6 +70,15 @@ class ArrangementTest : public ::testing::Test {
     auto& heads = *view.findChildWithID("heads");
     const auto at = heads.getLocalPoint(&view, juce::Point(10, At(static_cast<size_t>(row), 0).y));
     heads.mouseDown(Event(at, at));
+  }
+  void OpenLane(int track) {
+    auto* const head =
+        view.findChildWithID("heads")->findChildWithID("track " + juce::String(track));
+    dynamic_cast<juce::Button&>(*head->findChildWithID("automation")).onClick();
+  }
+  Lane* LaneOf(int track) {
+    return dynamic_cast<Lane*>(
+        view.findChildWithID("lanes")->findChildWithID("lane " + juce::String(track)));
   }
   void DoubleClick(juce::Point<int> at) {
     Click(at);
@@ -486,6 +496,144 @@ TEST_F(ArrangementTest, TheWheelScrollsAlongAndDown) {
   view.mouseWheelMove(Event({}, {}), down);  // 8 tracks and the place for another, 5 at a time.
   ClickHead(3);
   EXPECT_EQ(session.track(), session.song().tracks[7].id);
+}
+
+TEST_F(ArrangementTest, ALaneIsBetweenItsTrackAndTheNext) {
+  EXPECT_EQ(LaneOf(1), nullptr);
+  OpenLane(1);
+  auto* const lane = LaneOf(1);
+  ASSERT_NE(lane, nullptr);
+  EXPECT_EQ(view.getLocalArea(lane, lane->getLocalBounds()),
+            juce::Rectangle(Arrangement::kHeads, Arrangement::kRuler + Arrangement::kRow, 640,
+                            Arrangement::kRow));
+  view.setVisible(true);
+  EXPECT_EQ(view.getComponentAt(At(1, kBar)), lane);
+  EXPECT_EQ(view.getComponentAt(At(0, kBar)), &view);
+  EXPECT_EQ(view.getComponentAt(At(2, kBar)), &view);
+  Click(At(2, 1.5 * kBar));  // The second track is a row further down.
+  EXPECT_EQ(view.chosen(), (Arrangement::Chosen{2, {9, kBar, kBar}}));
+  // The line through beat 5 of the arrangement is there in the lane.
+  EXPECT_EQ(view.getLocalPoint(lane, lane->PlaceOf({5 * kBeat, 0.0f})).x, view.XOf(5 * kBeat));
+  OpenLane(1);  // Which closes it.
+  EXPECT_EQ(LaneOf(1), nullptr);
+  Click(At(1, 1.5 * kBar));
+  EXPECT_EQ(view.chosen()->track, 2);
+}
+
+TEST_F(ArrangementTest, ALaneScrollsWithItsTrack) {
+  OpenLane(1);
+  auto& lane = *LaneOf(1);
+  const auto event = [&] { return Event({}, {}).getEventRelativeTo(&lane); };
+  lane.mouseWheelMove(event(), {-0.25f, 0.0f, false, true, false});
+  EXPECT_GT(view.TickAt(Arrangement::kHeads), 0);
+  EXPECT_EQ(view.getLocalPoint(&lane, lane.PlaceOf({9 * kBeat, 0.0f})).x, view.XOf(9 * kBeat));
+  for (int i = 0; i < 2; ++i) session.AddTrack();
+  // 4 tracks, a lane and the place for another track, 5 at a time.
+  lane.mouseWheelMove(event(), {0.0f, -10.0f, false, true, false});
+  EXPECT_EQ(view.getLocalPoint(&lane, juce::Point<int>()).y, Arrangement::kRuler);
+  lane.mouseMagnify(event(), 2.0f);
+  EXPECT_EQ(view.XOf(kBeat) - view.XOf(0), 32);
+}
+
+// Or Delete would take the one that the player isn't looking at.
+TEST_F(ArrangementTest, APointAndAClipAreNotBothChosen) {
+  OpenLane(1);
+  OpenLane(2);
+  const auto press = [&](int track) {
+    auto& lane = *LaneOf(track);
+    const auto event = Event(At(0, 0), At(0, 0)).getEventRelativeTo(&lane);
+    const auto at = lane.PlaceOf({8 * kBeat, 0.0f}).toFloat();
+    lane.mouseDown(event.withNewPosition(at));
+    lane.mouseUp(event.withNewPosition(at));
+  };
+  Click(At(0, 1.5 * kBar));
+  EXPECT_FALSE(view.point());
+  press(1);
+  EXPECT_TRUE(view.point());
+  EXPECT_FALSE(view.chosen());
+  press(2);
+  EXPECT_FALSE(LaneOf(1)->chosen());
+  EXPECT_TRUE(LaneOf(2)->chosen());
+  Click(At(0, 1.5 * kBar));
+  EXPECT_FALSE(view.point());
+  press(1);
+  ClickHead(2);
+  EXPECT_FALSE(view.point());
+  press(1);
+  EXPECT_EQ(session.song().tracks[0].curves.volume.size(), 1u);
+  view.DeletePoint();
+  EXPECT_FALSE(view.point());
+  EXPECT_TRUE(session.song().tracks[0].curves.volume.empty());
+  EXPECT_EQ(session.song().tracks[1].curves.volume.size(), 1u);
+}
+
+TEST_F(ArrangementTest, SelectingTimeUnchoosesAPoint) {
+  OpenLane(1);
+  auto& lane = *LaneOf(1);
+  const auto event = Event(At(0, 0), At(0, 0)).getEventRelativeTo(&lane);
+  lane.mouseDown(event);
+  lane.mouseUp(event);
+  ASSERT_TRUE(view.point());
+  Drag(Ruler(kBar), Ruler(2 * kBar), juce::ModifierKeys::shiftModifier);
+  ASSERT_TRUE(view.selection());
+  EXPECT_FALSE(view.point());
+}
+
+// The click that takes hold of it chooses its track, which may scroll.
+TEST_F(ArrangementTest, APointStaysAsLoudWhenItsTrackScrollsIntoSight) {
+  for (int i = 0; i < 6; ++i) session.AddTrack();
+  OpenLane(1);
+  session.Edit("a curve", [](auto& song) { song.tracks[0].curves.volume = {{kBar, -30.0f}}; });
+  auto& lane = *LaneOf(1);
+  view.mouseWheelMove(Event(At(0, 0), At(0, 0)),
+                      {0.0f, -static_cast<float>(Arrangement::kRow) / 256, false, true, false});
+  const int top = lane.getY();
+  ASSERT_LT(top, Arrangement::kRow);
+  const auto on = lane.PlaceOf({kBar, -30.0f});
+  const auto event = Event(At(0, 0), At(0, 0)).getEventRelativeTo(&lane);
+  lane.mouseDown(event.withNewPosition(on));
+  const int by = lane.getY() - top;
+  ASSERT_GT(by, 0);
+  const auto still = on.translated(0, -by);
+  const juce::MouseEvent moved{event.source,
+                               still.toFloat(),
+                               event.mods,
+                               0.0f,
+                               0.0f,
+                               0.0f,
+                               0.0f,
+                               0.0f,
+                               &lane,
+                               &lane,
+                               event.eventTime,
+                               still.translated(-10, 0).toFloat(),
+                               event.eventTime,
+                               1,
+                               true};
+  lane.mouseDrag(moved);
+  EXPECT_EQ(lane.curve()[0].value, -30.0f);
+}
+
+TEST_F(ArrangementTest, ALaneGoesWithItsTrackAndItsSong) {
+  OpenLane(1);
+  session.Select(1);
+  session.DeleteTrack();
+  EXPECT_EQ(LaneOf(1), nullptr);
+  session.Undo();
+  EXPECT_NE(LaneOf(1), nullptr);
+  session.New();
+  ASSERT_EQ(session.song().tracks[0].id, 1);
+  EXPECT_EQ(LaneOf(1), nullptr);
+}
+
+TEST_F(ArrangementTest, ATrackThatComesOrIsChosenIsInSightWithItsLane) {
+  for (int i = 0; i < 4; ++i) session.AddTrack();
+  const int last = session.track();
+  session.Select(1);
+  OpenLane(last);
+  session.Select(last);
+  EXPECT_EQ(view.getLocalPoint(LaneOf(last), juce::Point<int>()).y,
+            Arrangement::kRuler + 4 * Arrangement::kRow);
 }
 
 TEST_F(ArrangementTest, ATrackThatComesOrIsChosenIsInSight) {

@@ -175,6 +175,7 @@ class Session final : private juce::Timer {
   void Play(const juce::MidiMessage& message);
 
   engine::Engine& engine() { return engine_; }
+  const engine::Engine& engine() const { return engine_; }
 
  private:
   struct Step {
@@ -214,6 +215,7 @@ class Session final : private juce::Timer {
   void EditEffect(const juce::String& what, int effect, const ChangeEffect& change,
                   const juce::String& after = {});
   void TellChains();
+  void TellCurves();
   // Whether sound that goes from one track to a bus, or 0 for the mix, goes through a soloed one.
   bool Passes(int from, int to) const;
   // Whether it goes there, to be heard or for a sidechain that hears where it goes.
@@ -228,7 +230,7 @@ class Session final : private juce::Timer {
   void TellMixes();
   bool Silenced(const project::Track& track) const;  // By others that are soloed.
   void Kept(const juce::Result& how);
-  void Take(int plugin);  // The settings that the engine has heard.
+  void Take(int plugin, bool drifted);  // The settings that the engine has heard.
   void timerCallback() override { Tick(); }
 
   const juce::File untitled_;

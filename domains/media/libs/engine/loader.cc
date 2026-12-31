@@ -27,6 +27,15 @@ bool HasSidechain(const juce::AudioProcessor& plugin) {
   return plugin.getBusCount(true) > 1 && plugin.getChannelCountOfBus(true, 0) > 0;
 }
 
+std::vector<juce::HostedAudioProcessorParameter*> Automatable(const juce::AudioProcessor& plugin) {
+  std::vector<juce::HostedAudioProcessorParameter*> all;
+  for (auto* const each : plugin.getParameters())
+    if (auto* const parameter = dynamic_cast<juce::HostedAudioProcessorParameter*>(each);
+        parameter != nullptr && parameter->isAutomatable())
+      all.push_back(parameter);
+  return all;
+}
+
 void SetSidechain(juce::AudioProcessor& plugin, bool on, double rate, int block) {
   if (!HasSidechain(plugin) || (plugin.getChannelCountOfBus(true, 1) > 0) == on) return;
   plugin.releaseResources();

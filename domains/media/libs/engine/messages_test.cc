@@ -46,6 +46,15 @@ TEST(MessagesTest, CurvesArriveAsTheyAre) {
   for (const auto& curves : {Curves{}, all}) EXPECT_EQ(ReadCurves(Write(curves)), curves);
 }
 
+TEST(MessagesTest, WhatAPluginOffersArrivesAsItIs) {
+  for (const Offers& offers : {Offers{}, Offers{true,
+                                                {{"1886548852", "Cutoff"},
+                                                 {"7",
+                                                  "Gr\xc3\xb6\xc3\x9f"
+                                                  "e"}}}})
+    EXPECT_EQ(ReadOffers(Write(offers)), offers);
+}
+
 TEST(MessagesTest, ChainsArriveAsTheyAre) {
   for (const auto& chains :
        {Chains{}, Chains{{kMix, {{}, true}}}, Chains{{1, {{{4}, {3, false}}}}, {2, {{{7}}, true}}},

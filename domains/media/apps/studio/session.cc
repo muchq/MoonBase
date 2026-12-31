@@ -43,7 +43,7 @@ project::Project WithoutSettings(project::Project song) {
 Session::Session(const juce::File& program, juce::File untitled, const engine::Choice& choice)
     : untitled_(std::move(untitled)), song_(Blank()), engine_(program, choice) {
   engine_.on_change = [this] { on_change(); };
-  engine_.on_settings = [this](int track) { Take(track); };
+  engine_.on_settings = [this](int track, bool drifted) { Take(track, drifted); };
   Tell({});
   startTimer(kTickMs);
 }
@@ -637,6 +637,7 @@ void Session::Tell(const project::Project& last) {
   project::ForEachPlugin(last, [&](int id, const auto&) {
     if (project::Find(last, id) == nullptr && !Stays(last, id, song_)) engine_.Remove(id);
   });
+  TellCurves();
   Load();
   project::ForEachPlugin(song_, [&](int id, const auto&) { last_id_ = std::max(last_id_, id); });
   for (const auto& track : song_.tracks) {
@@ -651,6 +652,18 @@ void Session::Tell(const project::Project& last) {
                                   timeline_.metronome};
   if (std::exchange(timeline_, timeline) != timeline) engine_.SetTimeline(timeline);
   engine_.Listen(track_);
+}
+
+void Session::TellCurves() {
+  const auto tell = [&](const std::vector<project::Effect>& effects) {
+    for (const auto& effect : effects)
+      engine_.SetCurves(effect.id, {.parameters = effect.plugin.curves});
+  };
+  tell(song_.effects);
+  for (const auto& track : song_.tracks) {
+    engine_.SetCurves(track.id, project::CurvesOf(track));
+    tell(track.effects);
+  }
 }
 
 void Session::TellChains() {
@@ -677,7 +690,7 @@ const project::Plugin* Session::instrument() const {
   return track == nullptr || !track->instrument ? nullptr : &*track->instrument;
 }
 
-void Session::Take(int id) {
+void Session::Take(int id, bool drifted) {
   auto* const plugin = project::PluginOf(song_, id);
   if (plugin == nullptr) return;
   const auto& settings = engine_.tracks().at(id).settings;
@@ -687,6 +700,8 @@ void Session::Take(int id) {
   const bool first = now->isEmpty();
   now = settings;
   if (first && !changed_) return;
+  // They are saved with the song, but a knob that only followed its curve is no reason to ask.
+  if (drifted) return;
   kept_ = false;
   if (!std::exchange(changed_, true)) on_change();
 }

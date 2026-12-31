@@ -81,7 +81,10 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
       if (!effect.on) continue;
       const auto found = look(effect.id, effect.plugin);
       if (found.plugin)
-        all.push_back({*found.plugin, *effect.plugin.settings, effect.hears});
+        all.push_back({*found.plugin,
+                       *effect.plugin.settings,
+                       effect.hears,
+                       {.parameters = effect.plugin.curves}});
       else
         (found.loading ? order.loading : order.missing).push_back(effect.id);
     }
@@ -105,6 +108,7 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
     std::optional<int> stops;
     if (track.bus) {
       auto& bus = job.buses.emplace_back(track.mix);
+      bus.curves = project::CurvesOf(track);
       if (heard.contains(track.id)) bus.effects = chain(track.effects, stops);
       numbers[track.id] = -static_cast<int>(job.buses.size());
       // It is still there, or what goes to it would go past it.
@@ -128,6 +132,7 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
       }
       job.tracks.push_back({*found.plugin, *track.instrument->settings, project::NotesOf(track),
                             track.mix, std::move(effects)});
+      job.tracks.back().curves = project::CurvesOf(track);
       numbers[track.id] = static_cast<int>(job.tracks.size());
     }
     if (part == Part::kEachTrack && !track.mix.mute && !stops) {

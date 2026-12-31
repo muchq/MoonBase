@@ -68,6 +68,44 @@ class DeskTest : public ::testing::Test {
     EXPECT_NE(key, nullptr) << id;
     return *key;
   }
+  // Of the first track, with the faulty plug-in on it.
+  Lane& OpenLane() {
+    session.SetInstrument(*found[0]);
+    EXPECT_TRUE(Until([&] { return session.instrument()->name == "Faulty" && session.playing(); }));
+    auto* const head = desk.arrangement().heads().getChildComponent(0);
+    dynamic_cast<juce::Button&>(*head->findChildWithID("automation")).onClick();
+    return dynamic_cast<Lane&>(*desk.arrangement().findChildWithID("lanes")->getChildComponent(0));
+  }
+  static juce::MouseEvent Event(Lane& lane, juce::Point<int> at, juce::Point<int> from) {
+    const auto now = juce::Time::getCurrentTime();
+    return {juce::Desktop::getInstance().getMainMouseSource(),
+            at.toFloat(),
+            juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier),
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            &lane,
+            &lane,
+            now,
+            from.toFloat(),
+            now,
+            1,
+            at != from};
+  }
+  static void Click(Lane& lane, double beat) {
+    const auto at = lane.PlaceOf({static_cast<engine::Tick>(beat * engine::kTicksPerBeat), 0.5f});
+    lane.mouseDown(Event(lane, at, at));
+    lane.mouseUp(Event(lane, at, at));
+  }
+  // Until the plug-in has handed over its settings, which takes a while.
+  void Replace() {
+    session.Play(juce::MidiMessage::noteOn(1, engine::testing::kSlowWhenAsked, juce::uint8{100}));
+    EXPECT_FALSE(Until([] { return false; }, 1));
+    session.SetInstrument(*found[1]);
+    ASSERT_EQ(session.instrument()->name, "Faulty");
+  }
   void Choose(const juce::PopupMenu& menu, const juce::String& text) {
     for (const auto& item : Items(menu))
       if (item.text == text) return item.action();
@@ -92,6 +130,101 @@ TEST_F(DeskTest, ShowsTheInstrumentAndHowItIsDoing) {
   EXPECT_TRUE(KeyOf("editor").isEnabled());
   EXPECT_FALSE(KeyOf("turn on").isVisible());
   EXPECT_TRUE(Until([&] { return desk.status() == "Playing through Speakers"; })) << desk.status();
+}
+
+TEST_F(DeskTest, AFaderMovesAlongItsCurveAsTheSongPlays) {
+  Install();
+  session.Edit("a curve", [](auto& song) {
+    song.tracks[0].curves.pan = {{0, 0.0f}, {960, 0.5f}, {960'000, 1.0f}};
+  });
+  const auto* const head = desk.arrangement().heads().getChildComponent(0);
+  auto& pan = dynamic_cast<juce::Slider&>(*head->findChildWithID("pan"));
+  EXPECT_EQ(pan.getValue(), 0.0);
+  transport.Play();
+  EXPECT_TRUE(Until([&] { return pan.getValue() >= 0.5; }));
+}
+
+TEST_F(DeskTest, AFaderStaysWhereTheSoundIsOnceTheSongStops) {
+  Install();
+  session.Edit("a curve", [](auto& song) {
+    song.tracks[0].curves.pan = {{0, 0.0f}, {960, 0.5f}, {960'000, 0.5f}};
+  });
+  const auto* const head = desk.arrangement().heads().getChildComponent(0);
+  auto& pan = dynamic_cast<juce::Slider&>(*head->findChildWithID("pan"));
+  transport.Play();
+  ASSERT_TRUE(Until([&] { return pan.getValue() == 0.5; }));
+  transport.Stop();
+  transport.GoTo(0);
+  EXPECT_FALSE(Until([&] { return pan.getValue() != 0.5; }, 1));
+}
+
+TEST_F(DeskTest, ALaneIsForAnyParameterThatThePluginOffers) {
+  Install();
+  auto& lane = OpenLane();
+  const auto* const head = desk.arrangement().heads().getChildComponent(0);
+  auto& chooser = dynamic_cast<juce::Button&>(*head->findChildWithID("lane"));
+  auto& rows = desk.arrangement().rows();
+  EXPECT_EQ(chooser.getTitle(), "Lane: Volume");
+  Choose(LaneMenu(session, rows, 1), "Faulty/Level");
+  const auto target = rows.Shown(session.song(), 1);
+  EXPECT_EQ(NameOf(session, target), (Name{"Level", "Faulty"}));
+  EXPECT_EQ(chooser.getTitle(), "Lane: Faulty Level");
+  Click(lane, 4);
+  ASSERT_EQ(session.instrument()->curves.size(), 1u);
+  EXPECT_EQ(session.instrument()->curves.begin()->first, target.parameter);
+}
+
+TEST_F(DeskTest, ALaneKeepsItsParameterWhileItsPluginLoads) {
+  Install();
+  OpenLane();
+  const auto& rows = desk.arrangement().rows();
+  Choose(LaneMenu(session, desk.arrangement().rows(), 1), "Faulty/Level");
+  const auto target = rows.Shown(session.song(), 1);
+  ASSERT_EQ(target.kind, Target::Kind::kParameter);
+  session.SetInstrument(*found[1]);
+  ASSERT_TRUE(Until([&] { return session.instrument()->name == "Example"; }));
+  EXPECT_EQ(rows.Shown(session.song(), 1), Target());  // Even if it has the same ID for another.
+  session.Undo();
+  ASSERT_TRUE(Until([&] { return session.instrument()->name == "Faulty"; }));
+  ASSERT_FALSE(session.playing());
+  EXPECT_EQ(rows.Shown(session.song(), 1), target);
+}
+
+TEST_F(DeskTest, APointDrawnAsAnotherInstrumentComesIsNotForThatOne) {
+  Install();
+  auto& lane = OpenLane();
+  Choose(LaneMenu(session, desk.arrangement().rows(), 1), "Faulty/Level");
+  Click(lane, 4);
+  Replace();
+  Click(lane, 8);
+  ASSERT_TRUE(Until([&] { return session.instrument()->name == "Example"; }));
+  EXPECT_TRUE(session.instrument()->curves.empty());
+}
+
+TEST_F(DeskTest, PointsDrawnAsAnotherInstrumentComesAreAllKept) {
+  Install();
+  auto& lane = OpenLane();
+  Replace();
+  Click(lane, 4);
+  desk.Refresh();
+  Click(lane, 8);
+  ASSERT_TRUE(Until([&] { return session.instrument()->name == "Example"; }));
+  EXPECT_EQ(session.song().tracks[0].curves.volume.size(), 2u);
+}
+
+TEST_F(DeskTest, TheViewStaysWhileAPointIsDragged) {
+  Install();
+  auto& lane = OpenLane();
+  session.Edit("faster", [](auto& song) { song.tempo = {{0, 999.0}}; });
+  auto& view = desk.arrangement();
+  const double left = view.TickAt(Arrangement::kHeads);
+  const auto at = lane.PlaceOf({engine::kTicksPerBeat, 0.0f});
+  lane.mouseDown(Event(lane, at, at));
+  transport.Play();
+  ASSERT_TRUE(Until([&] { return view.XOf(transport.position()) > view.getWidth() + 100; }));
+  EXPECT_EQ(view.TickAt(Arrangement::kHeads), left);
+  lane.mouseUp(Event(lane, at, at));
+  EXPECT_TRUE(Until([&] { return view.TickAt(Arrangement::kHeads) > left; }));
 }
 
 TEST_F(DeskTest, GivesTheRoomOfABiggerWindowToTheSong) {

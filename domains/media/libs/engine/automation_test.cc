@@ -194,6 +194,27 @@ TEST_F(AutomationTest, AParameterFollowsTheLoop) {
 }
 
 // Only a plug-in that moves is asked for less at once, and its notes and its place are right then.
+TEST_F(AutomationTest, SaysOnceThatACurveHasMovedAPlugin) {
+  Knob knob, other;
+  rack.Prepare(48000, 512);
+  rack.Add(1, knob);
+  rack.Add(2, other);
+  rack.SetCurves(1, {.parameters = {{"value", {{0, 0.9f}}}}});
+  rack.SetCurves(2, {.volume = {{0, 0.0f}}});
+  std::vector<float> left(512), right(512);
+  float* const out[] = {left.data(), right.data()};
+  const auto play = [&] { rack.Play(out, 2, 512, 0.0); };
+  play();
+  EXPECT_FALSE(rack.TakeMoved(1));  // Not while the song stands still.
+  rack.PlaySong(0);
+  play();
+  EXPECT_TRUE(rack.TakeMoved(1));
+  EXPECT_FALSE(rack.TakeMoved(2));
+  play();
+  EXPECT_FALSE(rack.TakeMoved(1));  // It is there already.
+  EXPECT_FALSE(rack.TakeMoved(3));
+}
+
 TEST_F(AutomationTest, OnlyWhatMovesPlaysInParts) {
   Knob moves, stays;
   rack.Prepare(48000, 512);

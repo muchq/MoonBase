@@ -28,16 +28,22 @@ Project Full(const juce::String& name = "Lead") {
                   .controls = std::vector<Control>{
                       {0, 1, 127}, {5, Control::kBend, 16383}, {6, Control::kPressure, 0}}};
   return {{{name,
-            Plugin{"VST3", "Moono", "MuchQ", -5, juce::MemoryBlock(settings, sizeof(settings))},
+            Plugin{"VST3",
+                   "Moono",
+                   "MuchQ",
+                   -5,
+                   juce::MemoryBlock(settings, sizeof(settings)),
+                   {{"a \"b\"\n", {{0, 1e-9f}}}, {"7", {{0, 0.0f}, {kLongest, 1.0f}}}}},
             7,
             {clip, {.id = 11, .name = "", .length = 960}},
             {{9, 3840, 7680, 480}, {9, kLongest - 1, 1, 0}},
             {-7.3, 0.25, true},
             {{4, {"VST3", "Toasty", "MuchQ", 6, {}}, false},
-             {2, {"VST3", "Panini", "MuchQ", 8, {}}, true, 3}},
+             {2, {"VST3", "Panini", "MuchQ", 8, {}, {{"8", {{1920, 0.5f}}}}}, true, 3}},
             false,
             12,
-            {{13, -7.25}}},
+            {{13, -7.25}},
+            {.volume = {{0, -60.0f}, {960, 0.1f}, {960, 1.0f / 3}}, .pan = {{5, -1.0f}}}},
            {juce::CharPointer_UTF8("Bläser \"2\"\n"), {}, 3},
            {.name = "Drums", .instrument = {}, .id = 12, .bus = true},
            {.name = "Echo", .instrument = {}, .id = 13, .bus = true, .out = 12}},
@@ -45,11 +51,18 @@ Project Full(const juce::String& name = "Lead") {
           {{0, 7, 8}, {3360, 4, 4}},
           engine::Loop{960, 4800},
           false,
-          {{5, {"VST3", "Quokka", "MuchQ", 9, {}}, true, 13}}};
+          {{5, {"VST3", "Quokka", "MuchQ", 9, {}, {{"9", {{0, 0.75f}}}}}, true, 13}}};
 }
-// As versions that had no buses knew it.
-Project Unrouted() {
+// As versions that had no curves knew it.
+Project Still() {
   auto song = Full();
+  for (auto& track : song.tracks) track.curves = {};
+  ForEachPlugin(song, [](int, Plugin& plugin) { plugin.curves.clear(); });
+  return song;
+}
+// And no buses.
+Project Unrouted() {
+  auto song = Still();
   Remove(song, 12);
   Remove(song, 13);
   song.tracks[0].effects[1].hears = 0;
@@ -153,6 +166,16 @@ TEST_F(ProjectTest, OpensWhatTheFifthVersionSaved) {
                                .getParentDirectory(),
                            opened);
   ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
+  EXPECT_EQ(opened, Still());
+}
+
+TEST_F(ProjectTest, OpensWhatTheSixthVersionSaved) {
+  Project opened;
+  const auto result = Open(juce::File::getCurrentWorkingDirectory()
+                               .getChildFile(std::getenv("SIXTH"))
+                               .getParentDirectory(),
+                           opened);
+  ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
   EXPECT_EQ(opened, Full());
 }
 
@@ -235,6 +258,19 @@ TEST_F(ProjectTest, KnowsWhatItCouldNotOpenAgain) {
   EXPECT_FALSE(valid([](auto& song) { song.tracks[1].mix.pan = -1.1; }));
   EXPECT_FALSE(valid([](auto& song) { song.tracks[1].mix.pan = 1.1; }));
   EXPECT_FALSE(valid([](auto& song) { song.tempo[1].at = -1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].curves.volume = {{0, 6.1f}}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].curves.volume = {{0, -60.1f}}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].curves.volume = {{0, std::nanf("")}}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].curves.pan = {{0, 1.1f}}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].curves.pan = {{-1, 0.0f}}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].curves.pan = {{kLongest + 1, 0.0f}}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].curves.pan = {{9, 0.0f}, {8, 0.0f}}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].instrument->curves["7"] = {}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].instrument->curves["7"] = {{0, -0.1f}}; }));
+  EXPECT_FALSE(
+      valid([](auto& song) { song.tracks[0].effects[1].plugin.curves["8"] = {{0, 1.1f}}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.effects[0].plugin.curves["9"] = {}; }));
+  EXPECT_TRUE(valid([](auto& song) { song.tracks[2].curves.volume = {{0, 0.5f}}; }));
   EXPECT_FALSE(valid([](auto& song) { song.meters[0].unit = 3; }));
   EXPECT_FALSE(valid([](auto& song) { song.meters[0].unit = 0; }));
   EXPECT_FALSE(valid([](auto& song) { song.meters[0].beats = 65; }));
@@ -495,7 +531,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            juce::String("null"),
                            juce::String("{}"),
                            good.dropLastCharacters(good.length() / 2),
-                           without("\"version\": 5", "\"version\": \"5\""),
+                           without("\"version\": 6", "\"version\": \"6\""),
                            without("\"tracks\"", "\"trucks\""),
                            without("\"Lead\"", "7"),
                            without("\"format\"", "\"farmat\""),
@@ -555,7 +591,20 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            without("5 bend 16383", "5 band 1"),
                            without("5 bend 16383", "5 128 1"),
                            without("0 480 60 100", "0 480 60 18446744073709551716"),
-                           without("0 1 127", "0 1 128")}) {
+                           without("0 1 127", "0 1 128"),
+                           without("\"curves\"", "\"carves\""),
+                           without("\"1920 0.5\"", "\"1920\""),
+                           without("\"1920 0.5\"", "\"1920 0.5 1\""),
+                           without("\"1920 0.5\"", "\"1920 half\""),
+                           without("\"1920 0.5\"", "\"1920 0.5.5\""),
+                           without("\"1920 0.5\"", "\"1920 0.5-3\""),
+                           without("\"1920 0.5\"", "\"1920 0.5e\""),
+                           without("\"1920 0.5\"", "\"1920 e\""),
+                           without("\"1920 0.5\"", "\"1920 -\""),
+                           without("\"1920 0.5\"", "\"1920 .\""),
+                           without("\"1920 0.5\"", "\"1920 \""),
+                           without("\"1920 0.5\"", "\"1920 5.0\""),
+                           without("\"1920 0.5\"", "\"-1 0.5\"")}) {
     Write(text);
     if (text.isEmpty()) EXPECT_TRUE(saved.create().wasOk());
     auto opened = Full("Before");
@@ -568,7 +617,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
 
 // Reading what it knows and saving that would lose the rest.
 TEST_F(ProjectTest, RefusesOneFromANewerVersion) {
-  Write(R"({"version": 6, "tracks": "whatever these become"})");
+  Write(R"({"version": 7, "tracks": "whatever these become"})");
   Project opened;
   const auto result = Open(folder, opened);
   EXPECT_TRUE(result.getErrorMessage().contains("newer version")) << result.getErrorMessage();
@@ -657,6 +706,14 @@ TEST_F(ProjectTest, EffectsHaveTheirSettingsToo) {
   const auto text = saved.loadFileAsString();
   Write(text.replace(song.effects[0].plugin.settings.name(), "../other"));
   EXPECT_TRUE(Open(folder, opened).getErrorMessage().contains("damaged"));
+}
+
+TEST(CurvesOfTest, HasThoseOfTheInstrument) {
+  const auto song = Full();
+  const auto& track = song.tracks[0];
+  EXPECT_EQ(CurvesOf(track),
+            (engine::Curves{track.curves.volume, track.curves.pan, track.instrument->curves}));
+  EXPECT_EQ(CurvesOf(song.tracks[1]), engine::Curves());
 }
 
 TEST(PluginOfTest, FindsEachByItsId) {

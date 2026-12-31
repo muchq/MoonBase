@@ -55,6 +55,8 @@ class Rack {
   void SetChains(const Chains& chains);
   // Hears of any plug-in that has become later or earlier.
   void FollowLatency();
+  // Whether a curve has moved a parameter of a plug-in since this was last asked.
+  bool TakeMoved(int number);
   // How many samples late all that goes into the mix is, so that it is in time, and how many more
   // the mix is.
   struct Latency {
