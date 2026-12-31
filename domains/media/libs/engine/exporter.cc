@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <utility>
 
 #include "domains/media/libs/engine/messages.h"
@@ -28,9 +29,12 @@ Exporter::Exporter(const juce::File& program, Job job, std::function<void(const 
     output.file = files_.back()->getFile();
     for (const auto& track : output.tracks) names_.add(track.plugin.name);
   }
-  // The settings can be large, and the message thread has a window to draw.
-  packed_ = std::async(std::launch::async,
-                       [job = std::move(job)] { return Pack({Kind::kRender, 0, Write(job)}); });
+  // The settings can be large, and the message thread has a window to draw. So nobody waits for
+  // this thread, not even one that cancels.
+  std::packaged_task<juce::MemoryBlock()> pack(
+      [job = std::move(job)] { return Pack({Kind::kRender, 0, Write(job)}); });
+  packed_ = pack.get_future();
+  std::thread(std::move(pack)).detach();
 }
 
 Exporter::~Exporter() {

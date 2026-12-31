@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <functional>
@@ -11,6 +12,7 @@
 #include <thread>
 #include <utility>
 
+#include "domains/media/libs/engine/messages.h"
 #include "domains/media/libs/engine/testing/faults.h"
 
 namespace engine {
@@ -208,6 +210,30 @@ TEST_F(ExporterTest, ReplacesAllOfThemOrNone) {
   EXPECT_EQ(Ends(), "");
   EXPECT_EQ(LevelAt(file(1), 0), 0.0f);
   EXPECT_EQ(Files(), 4);
+}
+
+// As settings can be large, and the message thread has a window to draw.
+TEST_F(ExporterTest, NeitherStartingNorCancellingWaitsForAllOfTheSettings) {
+  using Clock = std::chrono::steady_clock;
+  auto starts = Clock::duration::max(), cancels = starts, packs = starts;
+  auto large = Track();
+  large.settings.setSize(std::size_t{80} << 20, true);
+  const auto job = One(large);
+  for (int i = 0; i < 5; ++i) {
+    auto own = job;
+    const auto start = Clock::now();
+    auto cancelled =
+        std::make_unique<Exporter>(Runfile("HELPER"), std::move(own), [](const Exporter::End&) {});
+    const auto started = Clock::now();
+    cancelled.reset();
+    const auto ended = Clock::now();
+    EXPECT_GT(Pack({Kind::kRender, 0, Write(job)}).getSize(), large.settings.getSize());
+    starts = std::min(starts, started - start);
+    cancels = std::min(cancels, ended - started);
+    packs = std::min(packs, Clock::now() - ended);
+  }
+  EXPECT_LT(starts, packs / 3);
+  EXPECT_LT(cancels, packs / 3);
 }
 
 TEST_F(ExporterTest, MayTakeLongerThanAnyOfItsSteps) {
