@@ -110,7 +110,7 @@ TEST_F(RoutesTest, NothingIsOfferedThatWouldHearItself) {
 TEST_F(RoutesTest, ANewBusHasTheTrackOrSomeOfIt) {
   Choose("New bus");
   const int bus = session.track();
-  EXPECT_EQ(Track(bus).name, "Bus 3");
+  EXPECT_EQ(Track(bus).name, "Bus 1");
   EXPECT_TRUE(Track(bus).bus);
   EXPECT_EQ(Track(1).out, bus);
   EXPECT_EQ(session.undoes(), "adding a bus");

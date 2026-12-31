@@ -335,6 +335,13 @@ TEST_F(DeskTest, OffersASidechainAndABusToWhatHasAUseForThem) {
   for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
     offered |= each.getItem().text == "Sidechain hears nothing" && each.getItem().isEnabled;
   EXPECT_TRUE(offered);
+  // This one has none.
+  session.AddEffect(session.track(), *found[0]);
+  const int none = session.song().tracks.at(0).effects.at(1).id;
+  ASSERT_TRUE(Until([&] { return session.playing(none); }));
+  const auto without = effects.MenuOf(none);
+  for (juce::PopupMenu::MenuItemIterator each(without); each.next();)
+    EXPECT_FALSE(each.getItem().text.startsWith("Sidechain"));
 }
 
 // Before the engine starts, which gets it too.

@@ -1229,6 +1229,22 @@ TEST_F(SessionTest, ABusHasWhatIsSentToItAndIsMixedAsATrackIs) {
   EXPECT_EQ(session->undoes(), "changing a send");
 }
 
+TEST_F(SessionTest, NoTwoHaveTheSameName) {
+  const auto names = [&] {
+    juce::StringArray all;
+    for (const auto& track : session->song().tracks) all.add(track.name);
+    return all.joinIntoString(", ");
+  };
+  session->AddBus();
+  session->AddTrack();
+  session->AddBus();
+  EXPECT_EQ(names(), "Track 1, Bus 1, Track 2, Bus 2");
+  session->Select(session->song().tracks[1].id);
+  session->DeleteTrack();
+  session->AddBus();
+  EXPECT_EQ(names(), "Track 1, Track 2, Bus 2, Bus 1");
+}
+
 TEST_F(SessionTest, ABusGetsNoInstrumentWhenThePluginsAreFound) {
   session->AddBus();
   session->SetInstalled({faulty});
@@ -1701,6 +1717,36 @@ TEST_F(SessionTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
   EXPECT_FALSE(session->off());
   ASSERT_TRUE(Loaded(id));
   EXPECT_EQ(session->Status(), "");
+}
+
+TEST_F(SessionTest, SoloGoesThroughABusIntoAnother) {
+  session->Edit("buses", [](auto& song) {
+    song.tracks[0].out = 2;
+    song.tracks.push_back({.name = "In", .instrument = {}, .id = 2, .bus = true, .out = 3});
+    song.tracks.push_back({.name = "Out", .instrument = {}, .id = 3, .bus = true});
+    song.tracks.push_back({.name = "Other", .instrument = {}, .id = 4, .out = 3});
+  });
+  session->Solo(1, true);
+  EXPECT_TRUE(session->heard(1) && session->heard(2) && session->heard(3));
+  EXPECT_FALSE(session->heard(4));
+  session->Solo(1, false);
+  session->Solo(3, true);
+  EXPECT_TRUE(session->heard(1) && session->heard(2) && session->heard(3) && session->heard(4));
+}
+
+// One level for each way can't tell whose sound goes there.
+TEST_F(SessionTest, TwoSolosOnTheWaysOfABusLetAllOfItThrough) {
+  session->Edit("buses", [](auto& song) {
+    song.tracks[0].out = 3;
+    song.tracks.push_back({.name = "Snare", .instrument = {}, .id = 2, .out = 3});
+    song.tracks.push_back(
+        {.name = "Drums", .instrument = {}, .id = 3, .bus = true, .sends = {{4, 0.0}}});
+    song.tracks.push_back({.name = "Reverb", .instrument = {}, .id = 4, .bus = true});
+  });
+  session->Solo(1, true);
+  EXPECT_FALSE(session->heard(2));
+  session->Solo(4, true);
+  EXPECT_TRUE(session->heard(2));
 }
 
 TEST_F(SessionTest, ACrashOnTheBusOfATrackSilencesItToo) {

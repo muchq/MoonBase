@@ -18,6 +18,13 @@ bool Stays(const project::Project& song, int id, const project::Project& next) {
   return now && then ? now->SameAs(*then) : now == then;
 }
 
+juce::String NewName(const project::Project& song, const juce::String& kind) {
+  for (int number = 1;; ++number)
+    if (const auto name = kind + " " + juce::String(number);
+        std::ranges::count(song.tracks, name, &project::Track::name) == 0)
+      return name;
+}
+
 // To a bus that is there and doesn't come back.
 bool CanGo(const project::Project& song, int track, int to) {
   const auto* const bus = project::Find(song, to);
@@ -256,7 +263,7 @@ void Session::AddTrack() {
   const auto plugin = First();
   Edit("adding a track", [id = NewId(), plugin](auto& song) {
     song.tracks.push_back(
-        {.name = "Track " + juce::String(song.tracks.size() + 1),
+        {.name = NewName(song, "Track"),
          .instrument = plugin ? std::optional(project::Describe(*plugin)) : std::nullopt,
          .id = id});
   });
@@ -269,14 +276,12 @@ void Session::DeleteTrack() {
 }
 
 void Session::AddBus(Feed feed) {
-  const auto buses = std::ranges::count_if(song_.tracks, &project::Track::bus);
-  Edit("adding a bus", [id = NewId(), from = track_, feed, number = buses + 1](auto& song) {
+  Edit("adding a bus", [id = NewId(), from = track_, feed](auto& song) {
     if (auto* const track = project::Find(song, from)) {
       if (feed == Feed::kOut) track->out = id;
       if (feed == Feed::kSend) track->sends.push_back({id, kFirstSend});
     }
-    song.tracks.push_back(
-        {.name = "Bus " + juce::String(number), .instrument = {}, .id = id, .bus = true});
+    song.tracks.push_back({.name = NewName(song, "Bus"), .instrument = {}, .id = id, .bus = true});
   });
 }
 

@@ -135,6 +135,17 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
       lose_old();
     }
   }
+  // Of the buses, only those that something plays into.
+  for (const auto& bus : song.tracks) {
+    if (part != Part::kEachTrack || !bus.bus || bus.mix.mute) continue;
+    std::vector<int> into;
+    for (const auto& track : song.tracks)
+      if (!track.bus && !track.mix.mute && project::Reaches(song, track.id, bus.id, false))
+        into.push_back(track.id);
+    if (std::ranges::any_of(into, [&](int id) { return numbers.contains(id); })) continue;
+    std::erase_if(job.outputs, [&](const auto& each) { return each.track == numbers[bus.id]; });
+    if (into.empty()) job.gone.push_back(FileOf(song, bus, where));
+  }
   if (part != Part::kEachTrack) {
     job.effects = chain(song.effects, order.stops);
     if (!job.tracks.empty() && !order.stops && !AllMuted(song)) job.outputs.push_back({where});
