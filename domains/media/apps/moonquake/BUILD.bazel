@@ -44,7 +44,7 @@ synth_plugin(
         "scope.h",
     ],
     plugin_code = "Mnqk",
-    version = "1.2.0",
+    version = "1.2.1",
     deps = [
         ":kick",
         "//domains/media/libs/audio/plugin",
@@ -64,6 +64,7 @@ cc_test(
         ":Moonquake_processor",
         ":kick",
         "//domains/media/libs/audio/testing:plugin",
+        "//domains/media/libs/audio/testing:signal",
         "@googletest//:gtest_main",
     ],
 )

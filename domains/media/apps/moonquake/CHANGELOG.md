@@ -1,5 +1,9 @@
 # Moonquake
 
+## 1.2.1
+
+- Psy Kick is a new sound: it snaps, dips, then comes back, all in under a tenth of a second.
+
 ## 1.2.0
 
 - Dip: the kick starts with a click, goes quiet, then comes back louder. Turn up Dip Time, or drag
