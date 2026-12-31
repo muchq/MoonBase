@@ -1185,6 +1185,23 @@ TEST_F(SessionTest, AQuietKnobIsAChangeIfNoCurveHasMovedThePlugin) {
   }));
 }
 
+// The curve leaves the plug-in as it was, so its settings only change with the turn.
+TEST_F(SessionTest, ATurnThatThePluginSaysTooEarlyIsAChangeWithACurveToo) {
+  BeginAt(0.6f);
+  const auto parameter = session->engine().tracks().at(5).parameters.at(0).id;
+  session->Edit("curves", [&](auto& song) {
+    song.tracks[0].instrument->curves = {{parameter, {{0, 0.75f}, {960, 0.75f}, {960, 0.6f}}}};
+  });
+  ASSERT_TRUE(Save(song).wasOk());
+  session->engine().PlaySong(0);
+  Hold();
+  ASSERT_TRUE(Hears(0.75f));
+  ASSERT_TRUE(Hears(0.6f));
+  session->engine().StopSong();
+  Press(Fault::kTurnsUpLate);
+  EXPECT_TRUE(Until([&] { return session->changed(); }));
+}
+
 TEST_F(SessionTest, AMeterThatMovesWithACurveIsNoChange) {
   BeginAt(0.6f);
   const auto parameter = session->engine().tracks().at(5).parameters.at(0).id;

@@ -602,6 +602,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            without("\"1920 0.5\"", "\"1920 e\""),
                            without("\"1920 0.5\"", "\"1920 -\""),
                            without("\"1920 0.5\"", "\"1920 .\""),
+                           without("\"1920 0.5\"", "\"1920 \""),
                            without("\"1920 0.5\"", "\"1920 5.0\""),
                            without("\"1920 0.5\"", "\"-1 0.5\"")}) {
     Write(text);

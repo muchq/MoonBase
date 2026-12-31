@@ -234,7 +234,6 @@ class Heads::Head final : public juce::Component {
       });
     };
     fader.onValueChange = [this, &fader, part] {
-      if (!fader.isEnabled()) return;  // As a screen reader can move it all the same.
       auto mix = project::Find(session_.song(), track_)->mix;
       mix.*part = fader.getValue();
       session_.TryMix(track_, mix);

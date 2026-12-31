@@ -41,13 +41,12 @@ class Loaded final : private juce::AudioProcessorListener {
 
   // Whether its settings may have changed since they were taken.
   bool due() const { return fetches_ > 0; }
-  // Whether it said so itself.
-  bool said() const { return says_ > 0; }
-  // If they aren't what the app has.
-  bool TakeSettings(juce::MemoryBlock& settings) {
+  // If they aren't what the app has, and whether the plug-in said so, even as they were taken.
+  bool TakeSettings(juce::MemoryBlock& settings, bool& said) {
     Count(fetches_);
-    Count(says_);
     plugin_->getStateInformation(settings);
+    said = says_ > 0;
+    Count(says_);
     if (settings == settings_) return false;
     settings_ = settings;
     return true;
@@ -248,10 +247,9 @@ class Server final : private juce::Timer {
     if (!asked && !loaded.due()) return;
     juce::MemoryBlock settings;
     const Running running(board_.message, number);
-    const bool said = loaded.said();
-    if (!loaded.TakeSettings(settings)) return;
-    // It may have said so only as they were taken.
-    const bool drifted = rack_.TakeMoved(number) && !said && !loaded.said();
+    bool said = false;
+    if (!loaded.TakeSettings(settings, said)) return;
+    const bool drifted = rack_.TakeMoved(number) && !said;
     channel_.Send(Pack({drifted ? Kind::kDrifted : Kind::kSettings, number, settings}));
   }
 
