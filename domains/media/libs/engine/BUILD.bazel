@@ -88,6 +88,7 @@ cc_library(
     hdrs = ["job.h"],
     visibility = ["//domains/media:__subpackages__"],
     deps = [
+        ":mix",
         ":timeline",
         "@rules_juce//juce:processors",
     ],
@@ -102,6 +103,12 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "mix",
+    hdrs = ["mix.h"],
+    visibility = ["//domains/media:__subpackages__"],
+)
+
 cc_test(
     name = "messages_test",
     size = "small",
@@ -113,6 +120,7 @@ cc_test(
     deps = [
         ":devices",
         ":job",
+        ":mix",
         ":timeline",
         "@googletest//:gtest_main",
         "@rules_juce//juce:processors",
@@ -273,6 +281,7 @@ cc_library(
     visibility = ["//domains/media:__subpackages__"],
     deps = [
         ":devices",
+        ":mix",
         ":process",
         ":timeline",
         ":watchdog",
@@ -322,6 +331,7 @@ cc_library(
     deps = [
         ":board",
         ":loader",
+        ":mix",
         ":sequencer",
         ":timeline",
         "@rules_juce//juce:processors",

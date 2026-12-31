@@ -56,6 +56,11 @@ struct Board {
   static constexpr int kNobody = -1;
   std::atomic<int> crashed;  // The plug-in, or kNobody if it was none that we ran.
   std::atomic<float> peak;   // The loudest since the app last took it.
+  // The same of what each plug-in adds to the mix.
+  static constexpr int kPeaks = 1024;
+  std::array<std::atomic<float>, kPeaks> peaks;
+  // Shared by numbers that are that far apart, of which all but one have long gone.
+  std::atomic<float>& PeakOf(int plugin) { return peaks[static_cast<unsigned>(plugin) % kPeaks]; }
   // Where the song is, in ticks, since it was last told to play or stop. `told` counts those.
   std::atomic<double> position;
   std::atomic<int> told;

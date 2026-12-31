@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/timeline.h"
 
 namespace engine {
@@ -16,6 +17,7 @@ struct Job {
     juce::PluginDescription plugin;
     juce::MemoryBlock settings;
     std::vector<Note> notes;
+    Mix mix = {};
   };
   struct Output {
     juce::File file;

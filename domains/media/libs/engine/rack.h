@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "domains/media/libs/engine/board.h"
+#include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/sequencer.h"
 #include "domains/media/libs/engine/timeline.h"
 
@@ -41,13 +42,15 @@ class Rack {
   // Fades it out first, if anything plays. Once this returns, nothing plays it.
   void Remove(int number);
 
-  // The next four are for any thread but the audio thread. They wait for nothing, so they work even
+  // The next five are for any thread but the audio thread. They wait for nothing, so they work even
   // while a plug-in hangs.
 
   // What `number` plays of the song. There need be no such plug-in yet. One that sounds goes on if
   // it is still among them, though it may end elsewhere. Any other that would have begun already
   // waits for the next time round.
   void SetNotes(int number, std::vector<Note> notes);
+  // The same goes for how it is mixed. One that sounds gets there without a click.
+  void SetMix(int number, const Mix& mix);
   // A new tempo keeps the place in the song.
   void SetTimeline(const Timeline& timeline);
   // In ticks. Neither touches what is played by hand, unless the song sounds that key too.
@@ -78,6 +81,7 @@ class Rack {
       Unit* unit;
       std::shared_ptr<const Cues> cues;
       int edit;  // Another for each new `cues`.
+      std::array<float, 2> gains;
     };
     std::vector<Part> parts;
     std::shared_ptr<const TempoMap> tempo;
@@ -139,6 +143,7 @@ class Rack {
   std::atomic<const Plan*> plan_ = nullptr;
   std::atomic<const Plan*> in_use_ = nullptr;  // By the audio thread.
   std::map<int, std::vector<Note>> notes_;     // As they were set, for another tempo.
+  std::map<int, Mix> mixes_;                   // For those that have yet to come.
   Timeline timeline_;
   int edits_ = 0;
 

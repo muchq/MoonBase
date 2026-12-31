@@ -886,6 +886,39 @@ TEST_F(EngineTest, AnotherInstrumentPlaysTheSameNotesAndARemovedTrackNone) {
   EXPECT_TRUE(Silent());
 }
 
+TEST_F(EngineTest, ATrackKeepsItsMixWhateverItsPluginDoes) {
+  constexpr double kHalf = -6.020599913279624;  // Decibels.
+  engine->SetMix(1, {.volume = kHalf});         // Before there is one.
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->Set(2, plugin, {});
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  EXPECT_TRUE(Sounds(1, 0.25f));
+  engine->SetMix(1, {.volume = 2 * kHalf});
+  EXPECT_TRUE(Sounds(1, 0.125f));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.125f));
+  engine->Set(1, plugin, Saved(0.2f));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.05f));
+  engine->Remove(1);
+  engine->Set(1, plugin, Saved(0.2f));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.2f));
+}
+
+TEST_F(EngineTest, EachTrackHasAMeter) {
+  engine->Set(1, plugin, {});
+  engine->Set(2, plugin, Saved(0.5f));
+  EXPECT_EQ(engine->TakePeak(1), 0.0f);
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  Press(2);
+  EXPECT_TRUE(Until([&] { return std::abs(engine->TakePeak(2) - 0.5f) < 1e-4f; }));
+  EXPECT_EQ(engine->TakePeak(1), 0.0f);
+  EXPECT_EQ(engine->TakePeak(3), 0.0f);  // Which isn't there.
+}
+
 TEST_F(EngineTest, TheSongGoesOnFromWhereAPluginCrashedOnceTheRestAreThere) {
   engine->SetTimeline({.tempo = {{0, 60}}, .loop = Loop{100 * kTicksPerBeat, 101 * kTicksPerBeat}});
   engine->SetNotes(1, Quarters());
