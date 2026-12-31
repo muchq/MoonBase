@@ -1,0 +1,37 @@
+#!/bin/bash
+# Checks untagged-version against a repo and origin made for it.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+git init -q --bare "$work/origin"
+git init -q "$work/repo"
+cp "$here/untagged-version" "$here/build.gradle.kts" "$work/repo"
+cd "$work/repo"
+git -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
+git remote add origin "$work/origin"
+
+failed=0
+expect() {
+  local what=$1 want=$2 got
+  got=$(./untagged-version 2>/dev/null) || got="failed"
+  if [ "$got" = "$want" ]; then echo "  ok    $what"; else echo "  FAIL  $what: got '$got'"; failed=1; fi
+}
+# The version as it stands, so that one it can't read fails here, not on main.
+case $(./untagged-version || true) in
+  wordchains-android-v*) echo "  ok    reads the real version" ;;
+  *) echo "  FAIL  reads the real version"; failed=1 ;;
+esac
+sed -i.bak 's/versionName = ".*"/versionName = "2.3.4"/' build.gradle.kts
+expect "names an untagged version's tag" wordchains-android-v2.3.4
+git tag wordchains-android-v2.3.40 && git push -q origin --tags
+expect "isn't fooled by a longer version" wordchains-android-v2.3.4
+git tag wordchains-android-v2.3.4 && git push -q origin --tags
+expect "prints nothing once it is tagged" ""
+git remote set-url origin "$work/missing"
+expect "fails when it can't ask origin" failed
+git remote set-url origin "$work/origin"
+sed -i.bak '/versionName/d' build.gradle.kts
+expect "fails when there is no version" failed
+exit "$failed"

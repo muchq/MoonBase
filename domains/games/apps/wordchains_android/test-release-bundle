@@ -1,0 +1,44 @@
+#!/bin/bash
+# Tests, lints, builds and signs the bundle as release-wordchains-android.yml
+# does, with a throwaway upload key, then checks what Google Play would get.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+key=$(mktemp -d)
+trap 'rm -rf "$key"' EXIT
+export UPLOAD_KEYSTORE_FILE="$key/upload.p12" UPLOAD_KEYSTORE_PASSWORD=throwaway
+keytool -genkeypair -keystore "$UPLOAD_KEYSTORE_FILE" -storetype PKCS12 -storepass throwaway \
+  -alias upload -keyalg RSA -keysize 2048 -validity 1 -dname CN=throwaway 2>/dev/null
+
+./gradlew testDebugUnitTest lintDebug bundleRelease -PversionCode=424242 --continue
+
+bundle="$key/signed.aab"
+./sign-bundle build/outputs/bundle/release/wordchains_android-release.aab "$bundle"
+
+manifest="$key/manifest"
+unzip -p "$bundle" base/manifest/AndroidManifest.xml > "$manifest"
+failed=0
+check() {
+  local what=$1
+  shift
+  if "$@"; then echo "  ok    $what"; else echo "  FAIL  $what"; failed=1; fi
+}
+fingerprint() { keytool -printcert "$@" 2>/dev/null | sed -n 's/.*SHA256: //p'; }
+signed_by_key() {
+  keytool -exportcert -keystore "$UPLOAD_KEYSTORE_FILE" -storepass throwaway -alias upload -file "$key/cert" 2>/dev/null
+  local want
+  want=$(fingerprint -file "$key/cert")
+  [ -n "$want" ] && [ "$(fingerprint -jarfile "$bundle")" = "$want" ]
+}
+# The privacy policy and Play's data safety form say it never uses the network.
+# DUMP isn't asked for: it is what a caller of androidx's profile installer needs.
+no_permissions() {
+  local named
+  named=$(grep -ao 'android\.permission\.[A-Z_]*' "$manifest" | grep -v '\.DUMP$' || true)
+  [ -z "$named" ] || { echo "$named"; return 1; }
+}
+
+check "is signed with the upload key" signed_by_key
+check "has the version code it was given" grep -aq 424242 "$manifest"
+check "asks for no Android permissions" no_permissions
+exit "$failed"

@@ -1,0 +1,19 @@
+Turn COLD into WARM by changing one letter at a time. Every step must be a real word:
+
+COLD → CORD → CARD → WARD → WARM
+
+Lewis Carroll said he invented this game on Christmas Day 1877. Today it is better known as a word ladder.
+
+THREE WAYS TO PLAY
+
+• Quick Play: a new puzzle whenever you want one, with hints when you are stuck.
+• Daily Challenge: one puzzle a day at each difficulty, the same for everyone. Share your result without giving away the words.
+• Time Attack: solve as many as you can before the clock runs out, then beat your best.
+
+THREE DIFFICULTIES
+
+Play with 3, 4 or 5 letters. Find a shortest path for a perfect score, or take the long way round. Undo is free, so try things.
+
+YOURS TO KEEP
+
+No ads, no sign-in, no tracking. The game works entirely offline and never connects to the internet. Your results stay on your phone, and in its backup if you use one.

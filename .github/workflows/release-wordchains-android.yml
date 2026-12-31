@@ -1,0 +1,158 @@
+name: Release wordchains-android
+
+# After each green main build, releases the versionName in build.gradle.kts if
+# it has no wordchains-android-v<version> tag. The tag is made last, so a release
+# that failed is tried again after the next one. See
+# domains/games/apps/wordchains_android/docs/RELEASE.md.
+on:
+  workflow_run:
+    workflows: ["Test and Publish"]
+    types:
+      - completed
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Only one run can wait in a group, so main builds that failed get their own:
+# in this one they would push out a release that is waiting.
+concurrency:
+  group: release-wordchains-android-${{ github.event.workflow_run.conclusion }}
+  cancel-in-progress: false
+
+# Every workflow declares its shell; see branch.yml.
+defaults:
+  run:
+    shell: bash
+
+env:
+  FASTLANE_OPT_OUT_USAGE: "1"
+
+jobs:
+  # Runs Gradle and its plugins away from the keys.
+  build:
+    # A workflow_run always counts as main to the environment below, whichever
+    # branch or fork set it off, so this is what keeps others from the keys.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: domains/games/apps/wordchains_android
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Look for an untagged version
+        id: version
+        run: |
+          tag=$(./untagged-version)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v6
+        if: steps.version.outputs.tag
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Renaming this file restarts run_number, and Google Play refuses a
+      # version code that isn't higher than the last.
+      - name: Test and bundle
+        if: steps.version.outputs.tag
+        run: ./gradlew testDebugUnitTest lintDebug bundleRelease -PversionCode="$GITHUB_RUN_NUMBER"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.version.outputs.tag
+        with:
+          name: unsigned
+          path: domains/games/apps/wordchains_android/build/outputs/bundle/release/wordchains_android-release.aab
+          if-no-files-found: error
+          retention-days: 1
+
+      - uses: actions/upload-artifact@v7
+        if: steps.version.outputs.tag
+        with:
+          name: wordchains-android-screenshots
+          path: domains/games/apps/wordchains_android/build/screenshots/phone
+
+  release:
+    needs: build
+    if: needs.build.outputs.tag != ''
+    # ubuntu-26.04 doesn't come with fastlane.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Holds the upload key and Google Play's.
+    environment: wordchains-android-release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - name: Look for the upload key
+        id: key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::ANDROID_UPLOAD_KEYSTORE is not set, so nothing is released. See domains/games/apps/wordchains_android/docs/RELEASE.md."
+            exit 0
+          fi
+          base64 --decode <<< "$KEYSTORE" > "$RUNNER_TEMP/upload.p12"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.key.outputs.found
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        if: steps.key.outputs.found
+        with:
+          name: unsigned
+          path: ${{ runner.temp }}/unsigned
+
+      - name: Sign the bundle
+        if: steps.key.outputs.found
+        env:
+          UPLOAD_KEYSTORE_FILE: ${{ runner.temp }}/upload.p12
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          domains/games/apps/wordchains_android/sign-bundle \
+            "$RUNNER_TEMP/unsigned/wordchains_android-release.aab" "$RUNNER_TEMP/$TAG.aab"
+          rm "$UPLOAD_KEYSTORE_FILE"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.key.outputs.found
+        with:
+          name: wordchains-android-release
+          path: ${{ runner.temp }}/${{ env.TAG }}.aab
+          if-no-files-found: error
+
+      - name: Upload to Google Play's internal track
+        if: steps.key.outputs.found
+        env:
+          SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$SUPPLY_JSON_KEY_DATA" ]; then
+            echo "::warning::PLAY_SERVICE_ACCOUNT_JSON is not set. Upload this run's bundle in the Play Console."
+            exit 0
+          fi
+          fastlane supply --package_name com.muchq.wordchains --track internal \
+            --aab "$RUNNER_TEMP/$TAG.aab" \
+            --skip_upload_metadata true --skip_upload_changelogs true \
+            --skip_upload_images true --skip_upload_screenshots true
+
+      - name: Tag the release
+        if: steps.key.outputs.found
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA"

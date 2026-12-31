@@ -1,0 +1,7 @@
+#!/bin/bash
+# sign-bundle <unsigned.aab> <signed.aab>: signs with the upload key in
+# $UPLOAD_KEYSTORE_FILE. Kept out of Gradle, so no build plugin can reach the key.
+set -euo pipefail
+: "${UPLOAD_KEYSTORE_PASSWORD:?}"
+jarsigner -keystore "$UPLOAD_KEYSTORE_FILE" -storepass:env UPLOAD_KEYSTORE_PASSWORD \
+  -signedjar "$2" "$1" upload > /dev/null
