@@ -47,7 +47,7 @@ class Files final {
   void Save();
   void SaveAs();
   // Writes sound files, with the instruments as they are now.
-  void Export(Part part);
+  void Export(Part part, engine::Loop selection = {});
   void Quit(std::function<void()> quit);
 
   // As Exporter's, if it is at it. It does that by itself.
@@ -72,7 +72,7 @@ class Files final {
   // Opens it. If it can't be, it stays where nothing is written over it.
   void Recover(const juce::File& folder);
 
-  void ExportTo(Part part, const juce::File& where);
+  void ExportTo(Part part, const juce::File& where, engine::Loop selection);
   void Render(engine::Job job, const juce::String& name);
   void Exported(const engine::Exporter::End& end);
 

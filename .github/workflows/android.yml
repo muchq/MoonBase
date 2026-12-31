@@ -1,0 +1,71 @@
+name: Android
+
+# Its own workflow, so editing branch.yml builds no Android app.
+on:
+  pull_request:
+    branches: [ "main" ]
+  merge_group:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Every workflow declares its shell; see branch.yml.
+defaults:
+  run:
+    shell: bash
+
+env:
+  # See branch.yml.
+  BASE_REVISION: ${{ github.event.merge_group.base_sha || format('{0}^1', github.sha) }}
+
+jobs:
+  test-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The app, and what its build.gradle.kts reads from elsewhere.
+      - name: Check for Android changes
+        id: filter
+        run: |
+          CHANGED=$(git diff --name-only --no-renames "$BASE_REVISION"...HEAD -- \
+            .github/workflows/android.yml \
+            domains/games/apps/wordchains_android/ \
+            domains/games/libs/wordchains_kt/src/main/ \
+            domains/games/apps/wordchains_site/public/play/words.txt \
+            domains/games/apps/wordchains_site/public/play/common_words.txt \
+            domains/games/apps/wordchains_site/public/play/SCOWL_COPYRIGHT.txt)
+          if [ -n "$CHANGED" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The API 37 that the tests run on needs Java 21.
+      - uses: actions/setup-java@v6
+        if: steps.filter.outputs.changed == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # The bundle is unsigned; building it is what runs R8.
+      - name: Test, lint and bundle
+        if: steps.filter.outputs.changed == 'true'
+        working-directory: domains/games/apps/wordchains_android
+        run: ./gradlew testDebugUnitTest lintDebug bundleRelease --continue
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.filter.outputs.changed == 'true' }}
+        with:
+          name: wordchains-android
+          path: |
+            domains/games/apps/wordchains_android/build/reports
+            domains/games/apps/wordchains_android/build/screenshots
+            domains/games/apps/wordchains_android/build/outputs/bundle

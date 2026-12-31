@@ -1,0 +1,9 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/icon_background" />
+    <foreground>
+        <bitmap android:gravity="fill" android:src="@drawable/icon_tiles" />
+    </foreground>
+    <monochrome>
+        <bitmap android:gravity="fill" android:src="@drawable/icon_tiles_mono" />
+    </monochrome>
+</adaptive-icon>

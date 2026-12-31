@@ -68,6 +68,8 @@ enum InstallerError: LocalizedError, Equatable {
     case older(String)
     case notOurs(String)
     case cannotChange(reason: String)
+    case cannotReplaceItself(reason: String)
+    case needsNewerSystem(String)
 
     public var errorDescription: String? {
         switch self {
@@ -81,6 +83,9 @@ enum InstallerError: LocalizedError, Equatable {
         case .notOurs(let path): "\(path) doesn't look like MuchQ's, so it was left alone. To install ours, move it out of that folder first."
         case .cannotChange(let reason):
             "The installed copy can't be changed (\(reason)). Check that you can write to ~/Library/Audio/Plug-Ins and your Applications folder, and that they are on one disk."
+        case .cannotReplaceItself(let reason):
+            "MuchQ Installer can't be replaced where it is (\(reason)). Quit it and move it to your Applications folder or, if it is there already, to one named Applications in your home folder. Then open it there."
+        case .needsNewerSystem(let system): "The new version needs macOS \(system) or later."
         }
     }
 }
@@ -96,6 +101,8 @@ struct Installer: Sendable {
     private let applications: URL
     /// Everyone's, where a player may have put an app by hand.
     private let sharedApplications: URL
+    /// This app, wherever it was opened from.
+    private let itself: URL
     private let session: URLSession
     private let trust: @Sendable (URL) throws -> Void
 
@@ -103,11 +110,12 @@ struct Installer: Sendable {
         self.init(
             list: URL(string: "https://api.github.com/repos/muchq/MoonBase/releases")!,
             token: ProcessInfo.processInfo.environment["GITHUB_TOKEN"],
-            home: .homeDirectory, sharedApplications: URL(filePath: "/Applications"), session: .shared)
+            home: .homeDirectory, sharedApplications: URL(filePath: "/Applications"),
+            itself: Bundle.main.bundleURL, session: .shared)
     }
 
     init(
-        list: URL, token: String? = nil, home: URL, sharedApplications: URL, session: URLSession,
+        list: URL, token: String? = nil, home: URL, sharedApplications: URL, itself: URL, session: URLSession,
         trust: @escaping @Sendable (URL) throws -> Void = { try Trust.check($0) }
     ) {
         self.list = list
@@ -115,15 +123,16 @@ struct Installer: Sendable {
         self.plugIns = home.appending(path: Self.folder)
         self.applications = home.appending(path: "Applications")
         self.sharedApplications = sharedApplications
+        self.itself = itself
         self.session = session
         self.trust = trust
     }
 
-    /// Every version of every plug-in.
-    func releases() async throws -> [Release] {
+    /// Every version of every plug-in, and of this app.
+    func catalog() async throws -> Catalog {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        var found: [Release] = []
+        var found = Catalog()
         // Most releases in the repository are other apps', so ours can be on any page.
         for page in 1... {
             let url = list.appending(queryItems: [
@@ -133,7 +142,9 @@ struct Installer: Sendable {
             if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
             let (data, response) = try await session.data(for: request)
             let answer = try accepted(response)
-            found += try decoder.decode([GitHubRelease].self, from: data).compactMap(Release.init)
+            let releases = try decoder.decode([GitHubRelease].self, from: data)
+            found.plugIns += releases.compactMap(Release.init)
+            found.own += releases.compactMap(OwnRelease.init)
             guard answer.value(forHTTPHeaderField: "Link")?.contains("rel=\"next\"") == true else { break }
         }
         return found
@@ -144,8 +155,9 @@ struct Installer: Sendable {
         copies: [String: InstalledCopy]
     ) -> [Plugin] {
         Dictionary(grouping: releases, by: \.plugin).map { name, releases in
-            let offered = releases.filter { channel == .beta || !$0.isBeta }.max { $0.version < $1.version }
-            return Plugin(name: name, copy: copies[name] ?? InstalledCopy(), offered: offered, chosen: formats)
+            Plugin(
+                name: name, copy: copies[name] ?? InstalledCopy(), offered: releases.newest(on: channel),
+                chosen: formats)
         }.sorted { $0.name < $1.name }
     }
 
@@ -171,7 +183,7 @@ struct Installer: Sendable {
         _ release: Release, as formats: Set<Format> = Format.plugIns,
         report: @escaping @Sendable (Step) -> Void = { _ in }
     ) async throws {
-        let stage = try makeStage()
+        let stage = try makeStage(beside: plugIns)
         defer { try? FileManager.default.removeItem(at: stage) }
 
         let downloads = release.downloads(for: formats)
@@ -210,10 +222,11 @@ struct Installer: Sendable {
                 } else {
                     stage.appending(path: "app/\(release.plugin).app")
                 }
-            do { try trust(bundle) } catch { throw InstallerError.untrusted(release.plugin) }
-            guard let found = Identity(of: bundle), found.identifier == format.identifier(of: release.plugin),
-                found.version == release.version, found.isAudioUnit == (format == .audioUnit)
-            else { throw InstallerError.notAsOffered(release.plugin) }
+            let found = try check(
+                bundle, of: release.plugin, is: format.identifier(of: release.plugin), release.version)
+            guard found.isAudioUnit == (format == .audioUnit) else {
+                throw InstallerError.notAsOffered(release.plugin)
+            }
             moves.append((bundle, place(of: release.plugin, as: format)))
         }
         for format in formats.inOrder {
@@ -227,9 +240,66 @@ struct Installer: Sendable {
     /// Removes each format that is there, or changes nothing. Presets stay.
     func remove(_ plugin: String, _ formats: Set<Format> = Set(Format.allCases)) throws {
         let present = try formats.inOrder.filter { try installedVersion(of: plugin, as: $0) != nil }
-        let stage = try makeStage()
+        var bundles = present.map { place(of: plugin, as: $0) }
+        // There can be an app in each Applications folder.
+        if present.contains(.app), let shared = sharedApp(of: plugin), !bundles.contains(shared) {
+            bundles.append(shared)
+        }
+        let stage = try makeStage(beside: plugIns)
         defer { try? FileManager.default.removeItem(at: stage) }
-        try move(present.map { (place(of: plugin, as: $0), stage.appending(path: $0.rawValue)) })
+        try move(bundles.enumerated().map { ($1, stage.appending(path: "\($0)")) })
+    }
+
+    /// The version of this app that is on disk, which stays the new one after an update until it is opened again.
+    /// Nil if it isn't running from an app.
+    func ownVersion() -> Version? {
+        Identity(of: itself).flatMap { $0.identifier == OwnRelease.identifier ? $0.version : nil }
+    }
+
+    /// Replaces this app while it runs, or changes nothing. Returns where to open the new one from.
+    func updateItself(
+        to release: OwnRelease, report: @escaping @Sendable (Step) -> Void = { _ in }
+    ) async throws -> URL {
+        // macOS runs one that was never moved out of Downloads from a read-only place.
+        guard [itself, itself.deletingLastPathComponent()].allSatisfy({ access($0.path, W_OK) == 0 }) else {
+            throw InstallerError.cannotReplaceItself(reason: String(cString: strerror(errno)))
+        }
+        let stage = try makeStage(beside: itself)
+        defer { try? FileManager.default.removeItem(at: stage) }
+
+        let zip = stage.appending(path: "download.zip")
+        try await fetch(release.zip.url, to: zip) { report(.downloading($0)) }
+        report(.installing)
+        let unpacked = stage.appending(path: "app")
+        do { try execute("/usr/bin/ditto", "-x", "-k", zip.path, unpacked.path) } catch {
+            throw InstallerError.unpackable(OwnRelease.name)
+        }
+
+        let bundle = unpacked.appending(path: "\(OwnRelease.name).app")
+        let found = try check(bundle, of: OwnRelease.name, is: OwnRelease.identifier, release.version)
+        // One that can't open here couldn't put itself right.
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        let current = "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
+        if let minimum = found.minimumSystem, minimum.compare(current, options: .numeric) == .orderedDescending {
+            throw InstallerError.needsNewerSystem(minimum)
+        }
+        guard let installed = ownVersion() else { throw InstallerError.notOurs(itself.path) }
+        guard installed <= release.version else { throw InstallerError.older(OwnRelease.name) }
+        do { try move([(bundle, itself)]) } catch InstallerError.cannotChange(let reason) {
+            throw InstallerError.cannotReplaceItself(reason: reason)
+        }
+        return itself
+    }
+
+    /// Throws unless we released it, and it is what it was offered as.
+    private func check(
+        _ bundle: URL, of name: String, is identifier: String, _ version: Version
+    ) throws -> Identity {
+        do { try trust(bundle) } catch { throw InstallerError.untrusted(name) }
+        guard let found = Identity(of: bundle), found.identifier == identifier, found.version == version else {
+            throw InstallerError.notAsOffered(name)
+        }
+        return found
     }
 
     private func fetch(_ url: URL, to file: URL, report: @escaping @Sendable (Double) -> Void) async throws {
@@ -242,11 +312,15 @@ struct Installer: Sendable {
     private func place(of plugin: String, as format: Format) -> URL {
         if let path = format.path(plugin) { return plugIns.appending(path: path) }
         let own = applications.appending(path: "\(plugin).app")
+        return exists(own) ? own : sharedApp(of: plugin) ?? own
+    }
+
+    /// Ours, in the main Applications folder. Nil if the player can't change it, as it would hold up the plug-ins
+    /// that go in with it.
+    private func sharedApp(of plugin: String) -> URL? {
         let shared = sharedApplications.appending(path: "\(plugin).app")
-        // One the player can't change would hold up the plug-ins that go in with it.
         let canChange = [shared, sharedApplications].allSatisfy { FileManager.default.isWritableFile(atPath: $0.path) }
-        let isOurs = Identity(of: shared)?.identifier == format.identifier(of: plugin)
-        return !exists(own) && isOurs && canChange ? shared : own
+        return canChange && Identity(of: shared)?.identifier == Format.app.identifier(of: plugin) ? shared : nil
     }
 
     /// Nil if it isn't there. Throws if what is there isn't ours.
@@ -259,11 +333,11 @@ struct Installer: Sendable {
         return found.version
     }
 
-    /// On the same disk as the plug-in folder, so that moving between them is a rename.
-    private func makeStage() throws -> URL {
-        try FileManager.default.createDirectory(at: plugIns, withIntermediateDirectories: true)
+    /// On the same disk as what it is beside, so that moving between them is a rename.
+    private func makeStage(beside place: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
         return try FileManager.default.url(
-            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: plugIns, create: true)
+            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: place, create: true)
     }
 }
 
@@ -287,6 +361,7 @@ private struct Identity {
     let version: Version
     /// The plug-in formats share an identifier, but only this one lists its audio components.
     let isAudioUnit: Bool
+    let minimumSystem: String?
 
     /// Nil for a link too, which could point at anything by the time it is loaded.
     /// Not `Bundle`, which remembers what was at a path before.
@@ -300,6 +375,7 @@ private struct Identity {
         self.identifier = identifier
         self.version = version
         self.isAudioUnit = plist["AudioComponents"] != nil
+        self.minimumSystem = plist["LSMinimumSystemVersion"] as? String
     }
 }
 

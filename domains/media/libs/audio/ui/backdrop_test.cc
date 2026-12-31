@@ -134,11 +134,14 @@ TEST_F(PanelTest, NothingWaitsWhileItIsDrawn) {
   juce::Graphics g(image);
   its.Place(g, Of(400));
   its.Place(g, Of(500));
-  Wait();
+  for (int i = 0; i < 1000 && started == 0; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    juce::Timer::callPendingTimersSynchronously();
+  }
   its.Place(g, Of(600));
   Wait();
   EXPECT_FALSE(waited_for);
-  EXPECT_LE(started, 1);  // One at a time.
+  EXPECT_EQ(started, 1);  // One at a time.
   EXPECT_EQ(repaints.count(), 0);
   go.set_value();
   EXPECT_TRUE(repaints.Come());

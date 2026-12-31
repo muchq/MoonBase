@@ -55,9 +55,9 @@ class ArrangementTest : public ::testing::Test {
             1,
             at != from};
   }
-  void Press(juce::Point<int> at) { view.mouseDown(Event(at, at)); }
+  void Press(juce::Point<int> at, int modifiers = 0) { view.mouseDown(Event(at, at, modifiers)); }
   void Drag(juce::Point<int> from, juce::Point<int> to, int modifiers = 0) {
-    Press(from);
+    Press(from, modifiers);
     view.mouseDrag(Event(to, from, modifiers));
     view.mouseUp(Event(to, from, modifiers));
   }
@@ -136,7 +136,7 @@ TEST_F(ArrangementTest, OrAnywhereWithAlt) {
 TEST_F(ArrangementTest, IsOnlyDrawnAgainForAnotherBeat) {
   audio::testing::Repaints repaints(*view.findChildWithID("canvas"));
   const auto edge = At(0, 2 * kBar).translated(-3, 0);
-  for (const auto from : {At(0, 1.5 * kBar), edge, Ruler(4 * kBar)}) {
+  for (const auto from : {At(0, 1.5 * kBar), edge, Ruler(4 * kBar), At(0, 4 * kBar)}) {
     Press(from);
     const auto drag = [&](int x) {
       const int before = repaints.count();
@@ -147,8 +147,19 @@ TEST_F(ArrangementTest, IsOnlyDrawnAgainForAnotherBeat) {
     for (const int x : {33, 35, 31, 32}) EXPECT_EQ(drag(x), 0) << from.x << " " << x;
     EXPECT_EQ(drag(48), 1) << from.x;
     view.mouseUp(Event(from.translated(48, 0), from));
-    session.Undo();
+    if (!view.selection()) session.Undo();
   }
+}
+
+TEST_F(ArrangementTest, SelectingLetsGoOfTheClipAtOnce) {
+  const auto from = At(0, 1.5 * kBar);
+  Press(from, juce::ModifierKeys::shiftModifier);
+  ASSERT_TRUE(view.chosen());
+  audio::testing::Repaints repaints(*view.findChildWithID("canvas"));
+  view.mouseDrag(Event(from.translated(5, 0), from, juce::ModifierKeys::shiftModifier));
+  EXPECT_FALSE(view.chosen());
+  EXPECT_FALSE(view.selection());  // Not a beat yet.
+  EXPECT_EQ(repaints.count(), 1);
 }
 
 TEST_F(ArrangementTest, StretchingAClipRepeatsIt) {
@@ -279,6 +290,85 @@ TEST_F(ArrangementTest, ADragAlongTheRulerIsTheLoop) {
   Drag(Ruler(kBar), Ruler(kBar + 0.3 * kBeat));  // Which is no beat long.
   EXPECT_EQ(session.song().loop, (Loop{2 * kBar, 4 * kBar}));
   EXPECT_EQ(transport.position(), kBar);
+}
+
+TEST_F(ArrangementTest, ADragWhereThereIsNoClipSelectsTime) {
+  Drag(At(0, 5 * kBar), At(1, 3 * kBar + 0.2 * kBeat));  // Either way.
+  EXPECT_EQ(view.selection(), (Loop{3 * kBar, 5 * kBar}));
+  Drag(At(4, kBar), At(4, 2 * kBar));  // Under the tracks too.
+  EXPECT_EQ(view.selection(), (Loop{kBar, 2 * kBar}));
+  Drag(At(0, 3 * kBar), At(0, 3 * kBar + 2.25 * kBeat), juce::ModifierKeys::altModifier);
+  EXPECT_EQ(view.selection(), (Loop{3 * kBar, 3 * kBar + 9 * kBeat / 4}));
+  EXPECT_EQ(session.undoes(), "two tracks");  // None is an edit.
+  EXPECT_FALSE(session.song().loop);
+}
+
+TEST_F(ArrangementTest, WithShiftItDoesOverAClipAndTheRuler) {
+  constexpr int kShift = juce::ModifierKeys::shiftModifier;
+  Drag(At(0, 1.5 * kBar), At(0, 3 * kBar), kShift);
+  EXPECT_EQ(view.selection(), (Loop{3 * kBar / 2, 3 * kBar}));
+  EXPECT_FALSE(view.chosen());
+  Click(At(0, 1.5 * kBar));
+  Drag(Ruler(kBar), Ruler(2 * kBar), kShift);
+  EXPECT_EQ(view.selection(), (Loop{kBar, 2 * kBar}));
+  EXPECT_FALSE(view.chosen());  // So that Delete isn't about a clip any more.
+  EXPECT_EQ(transport.position(), 0);
+  Drag({10, At(0, 0).y}, At(0, 2 * kBar), kShift);  // But not from a name.
+  EXPECT_EQ(view.selection(), (Loop{kBar, 2 * kBar}));
+  EXPECT_EQ(session.undoes(), "two tracks");
+}
+
+TEST_F(ArrangementTest, AClickOnATrackSelectsNothing) {
+  const auto select = [&] {
+    Drag(At(0, 3 * kBar), At(0, 5 * kBar));
+    ASSERT_TRUE(view.selection());
+  };
+  select();
+  Click(Ruler(kBar));  // To hear it from there.
+  Drag(Ruler(kBar), Ruler(2 * kBar));
+  Click({10, At(1, 0).y});  // Nor does choosing a track, or adding one.
+  Click({10, At(2, 0).y});
+  EXPECT_EQ(view.selection(), (Loop{3 * kBar, 5 * kBar}));
+  Click(At(0, 4 * kBar));
+  EXPECT_FALSE(view.selection());
+  select();
+  Click(At(0, 1.5 * kBar));
+  EXPECT_FALSE(view.selection());
+  // A shaky one, though it is over the middle of a beat.
+  Drag(At(0, 3 * kBar).translated(7, 0), At(0, 3 * kBar).translated(10, 0));
+  EXPECT_FALSE(view.selection());
+  Drag(At(0, 3 * kBar), At(0, 3 * kBar).translated(5, 0));  // Which is no beat long.
+  EXPECT_FALSE(view.selection());
+}
+
+TEST_F(ArrangementTest, ADragBackToWhereItBeganSelectsNothing) {
+  const auto from = At(0, 3 * kBar);
+  Press(from);
+  view.mouseDrag(Event(At(0, 5 * kBar), from));
+  EXPECT_TRUE(view.selection());
+  view.mouseDrag(Event(from, from));
+  EXPECT_FALSE(view.selection());
+}
+
+TEST_F(ArrangementTest, ASelectionGoesWithItsSongButNotWithAnEdit) {
+  Drag(At(0, 3 * kBar), At(0, 5 * kBar));
+  session.Edit("naming", [](auto& song) { song.tracks[0].name = "Bass"; });
+  EXPECT_TRUE(view.selection());
+  session.New();
+  EXPECT_FALSE(view.selection());
+}
+
+TEST_F(ArrangementTest, StaysWhileTimeIsSelected) {
+  transport.Play();
+  const auto from = At(0, 3 * kBar), to = At(0, 5 * kBar);
+  Press(from);
+  view.mouseDrag(Event(to, from));
+  transport.GoTo(100 * kBar);
+  view.Tick();
+  EXPECT_EQ(view.TickAt(Arrangement::kHeads), 0);
+  view.mouseUp(Event(to, from));
+  view.Tick();
+  EXPECT_EQ(view.TickAt(Arrangement::kHeads), 100 * kBar);
 }
 
 TEST_F(ArrangementTest, SnapsToTheBeatsOfTheTimeSignature) {
@@ -494,6 +584,18 @@ TEST_F(ArrangementTest, ShowsAClipAndALoopWhereTheyWouldBeAsTheyAreDragged) {
     EXPECT_FALSE(Changed(before, during).isEmpty());
     EXPECT_TRUE(Changed(during, Shot(view)).isEmpty());
   }
+}
+
+TEST_F(ArrangementTest, ShowsWhatIsSelectedOnEveryTrack) {
+  const auto from = At(0, 3 * kBar), to = At(0, 5 * kBar);
+  Press(from);
+  const auto before = Shot(view);
+  view.mouseDrag(Event(to, from));
+  const auto during = Shot(view);
+  const auto body = view.getLocalBounds().withTrimmedTop(Arrangement::kRuler);
+  EXPECT_EQ(Changed(before, during), body.withX(from.x).withRight(to.x));
+  view.mouseUp(Event(to, from));
+  EXPECT_TRUE(Changed(during, Shot(view)).isEmpty());
 }
 
 TEST_F(ArrangementTest, ShowsTheNotesOfEachRepeatAndHigherOnesHigher) {

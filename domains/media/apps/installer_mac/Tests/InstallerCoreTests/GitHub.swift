@@ -10,6 +10,7 @@ final class GitHub: URLProtocol {
         var headers: [String: String] = [:]
         var body = Data()
         var dropsHalfway = false
+        var failure = URLError.networkConnectionLost
         /// The second half waits for this.
         var hold: DispatchSemaphore?
     }
@@ -18,6 +19,7 @@ final class GitHub: URLProtocol {
     static var answers: [URL: Answer] = [:]
     /// Who each request said it was from, in order.
     static var authorizations: [String?] = []
+    static var requests: [URL?] = []
 
     static var session: URLSession {
         let configuration = URLSessionConfiguration.ephemeral
@@ -60,6 +62,7 @@ final class GitHub: URLProtocol {
 
     override func startLoading() {
         Self.authorizations.append(request.value(forHTTPHeaderField: "Authorization"))
+        Self.requests.append(request.url)
         let answer = Self.answers[request.url!] ?? Answer(status: 404)
         var headers = answer.headers
         headers["Content-Length"] = "\(answer.body.count)"
@@ -68,7 +71,7 @@ final class GitHub: URLProtocol {
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         guard !answer.dropsHalfway else {
             client?.urlProtocol(self, didLoad: answer.body.prefix(answer.body.count / 2))
-            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            client?.urlProtocol(self, didFailWithError: URLError(answer.failure))
             return
         }
         if let hold = answer.hold {
@@ -92,12 +95,15 @@ class MacTestCase: XCTestCase {
     var plugIns: URL { home.appending(path: "Library/Audio/Plug-Ins") }
     var applications: URL { home.appending(path: "Applications") }
     var sharedApplications: URL { root.appending(path: "shared") }
+    /// This app, where it is running from.
+    var itself: URL { applications.appending(path: "MuchQ Installer.app") }
 
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         GitHub.answers = [:]
         GitHub.authorizations = []
+        GitHub.requests = []
     }
 
     override func tearDownWithError() throws {
@@ -109,7 +115,9 @@ class MacTestCase: XCTestCase {
     func installer(
         token: String? = nil, trust: @escaping @Sendable (URL) throws -> Void = { _ in }
     ) -> Installer {
-        Installer(list: GitHub.list, token: token, home: home, sharedApplications: sharedApplications, session: GitHub.session, trust: trust)
+        Installer(
+            list: GitHub.list, token: token, home: home, sharedApplications: sharedApplications, itself: itself,
+            session: GitHub.session, trust: trust)
     }
 
     static func paths(_ plugin: String) -> [String] {
@@ -117,7 +125,7 @@ class MacTestCase: XCTestCase {
     }
 
     /// Ad-hoc signed, as a build that nobody released is.
-    func makeBundle(at bundle: URL, _ plugin: String, _ version: String, identifier: String? = nil) throws {
+    func makeBundle(at bundle: URL, _ plugin: String, _ version: String, identifier: String? = nil, system: String = "26.0") throws {
         let files = FileManager.default
         try files.createDirectory(at: bundle.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
         try files.copyItem(
@@ -126,6 +134,7 @@ class MacTestCase: XCTestCase {
             "CFBundleIdentifier": identifier ?? "com.muchq.\(plugin.lowercased())\(bundle.pathExtension == "app" ? ".app" : "")",
             "CFBundleShortVersionString": version, "CFBundleVersion": version, "CFBundleExecutable": plugin,
             "CFBundlePackageType": bundle.pathExtension == "app" ? "APPL" : "BNDL", "CFBundleName": plugin,
+            "LSMinimumSystemVersion": system,
         ]
         if bundle.pathExtension == "component" { plist["AudioComponents"] = [["name": plugin]] }
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
@@ -138,6 +147,28 @@ class MacTestCase: XCTestCase {
         for path in Self.paths(plugin) {
             try makeBundle(at: plugIns.appending(path: path), plugin, version, identifier: identifier)
         }
+    }
+
+    static func ownURL(_ version: String) -> URL { URL(string: "https://github.test/MuchQ-Installer-\(version).zip")! }
+
+    /// This app, as scripts/plugin-package zips it. Returns its place in GitHub's list.
+    func offerItself(
+        _ version: String, beta: Bool = false, saying: String? = nil, identifier: String = "com.muchq.installer",
+        system: String = "26.0"
+    ) throws -> [String: Any] {
+        let work = root.appending(path: UUID().uuidString)
+        let app = work.appending(path: "MuchQ Installer.app")
+        try makeBundle(at: app, "MuchQInstaller", saying ?? version, identifier: identifier, system: system)
+        let zip = work.appending(path: "app.zip")
+        try execute("/usr/bin/ditto", "-c", "-k", "--keepParent", app.path, zip.path)
+        GitHub.answers[Self.ownURL(version)] = GitHub.Answer(body: try Data(contentsOf: zip))
+        return [
+            "tag_name": "installer_mac-v\(version)", "prerelease": beta, "draft": false,
+            "body": "- Better.\n\n---\n\nFor macOS.",
+            "assets": ["\(Self.ownURL(version).lastPathComponent).sha256", Self.ownURL(version).lastPathComponent].map {
+                ["name": $0, "browser_download_url": "https://github.test/\($0)", "size": 2_000_000]
+            },
+        ]
     }
 
     /// Offers a package made as scripts/plugin-package does. `contents` changes what goes in it.

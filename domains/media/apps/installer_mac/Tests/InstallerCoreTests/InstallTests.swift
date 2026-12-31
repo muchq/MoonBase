@@ -268,6 +268,20 @@ final class InstallTests: MacTestCase {
         }
     }
 
+    func testRemovesBothAppsOrNothing() async throws {
+        try putInPlace("Moono", "1.0.0")
+        let shared = sharedApplications.appending(path: "Moono.app")
+        for app in [applications.appending(path: "Moono.app"), shared] { try makeBundle(at: app, "Moono", "1.0.0") }
+        // Writable, but can't be moved.
+        try execute("/bin/chmod", "+a", "everyone deny delete", shared.path)
+        defer { try? execute("/bin/chmod", "-N", shared.path) }
+
+        try await assertChangesNothing(.cannotChange(reason: "Permission denied")) {
+            try self.installer().remove("Moono")
+        }
+        XCTAssertEqual(installed()["Shared app"], "1.0.0")
+    }
+
     func testAnAppThePlayerCannotChangeDoesNotHoldUpTheRest() async throws {
         try makeBundle(at: sharedApplications.appending(path: "Moono.app"), "Moono", "1.0.0")
         let release = try await offerSynth("Moono", "1.1.0")

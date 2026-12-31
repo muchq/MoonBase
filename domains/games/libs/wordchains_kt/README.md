@@ -1,6 +1,6 @@
 # Word Chains core for Android
 
-The rules of Word Chains in plain Kotlin, ported from `wordchains_ios/Sources/Models` for the Android app ([#1811](https://github.com/muchq/MoonBase/issues/1811)). It has no Android dependency, so it builds and tests in Bazel with everything else. It uses `java.time`, so the app needs `minSdk` 26 or core library desugaring; nothing here checks that.
+The rules of Word Chains in plain Kotlin, ported from `wordchains_ios/Sources/Models` for the Android app ([#1811](https://github.com/muchq/MoonBase/issues/1811)). It has no Android dependency, so it builds and tests in Bazel with everything else. It uses `java.time`, so the app needs `minSdk` 26; [the app](../../apps/wordchains_android)'s lint checks that.
 
 It covers solo play: the word graph, puzzles, Quick Play, the Daily Challenge, Time Attack, scoring, stats, and share text. Races are not ported.
 

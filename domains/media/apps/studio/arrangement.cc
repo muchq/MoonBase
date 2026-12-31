@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <utility>
 
 namespace studio {
@@ -45,6 +46,10 @@ class Arrangement::Canvas final : public juce::Component {
       DrawGrid(g, theme, meters, view_.ruler_, body);
       for (size_t i = 0; i < song.tracks.size(); ++i)
         DrawClips(g, theme, song.tracks[i], ColourOf(theme, i), RowOf(i));
+      if (const auto& selection = view_.selection_) {
+        g.setColour(theme.ink.withAlpha(0.2f));
+        g.fillRect(body.withX(view_.XOf(selection->start)).withRight(view_.XOf(selection->end)));
+      }
     }
     {
       const juce::Graphics::ScopedSaveState saved(g);
@@ -174,6 +179,8 @@ void Arrangement::resized() {
 
 void Arrangement::Refresh() {
   const auto& song = session_.song();
+  if (song_ != session_.songs()) selection_ = {};
+  song_ = session_.songs();
   roll_.Refresh();
   if (roll_.spot()) chosen_ = roll_.spot();  // Which may have moved it, or made it longer.
   if (chosen_) {
@@ -195,7 +202,7 @@ void Arrangement::Tick() {
   roll_.Tick();
   const double at = transport_.position();
   if (!transport_.playing() || InSight(at)) strayed_ = false;
-  if (transport_.playing() && !InSight(at) && !strayed_ && !dragged_ && !loop_) {
+  if (transport_.playing() && !InSight(at) && !strayed_ && !dragged_ && !loop_ && !selecting_) {
     const auto meters = Meters();
     Look(static_cast<double>(meters.BarAt(static_cast<engine::Tick>(at)).start), down_);
     if (!InSight(at)) Look(at, down_);  // As the bar is longer than the view.
@@ -244,8 +251,12 @@ void Arrangement::mouseDown(const juce::MouseEvent& event) {
   loop_ = {};
   const auto at = event.getPosition();
   pressed_ = TickAt(at.x);
-  if (at.y < kRuler) return;
-  chosen_ = ClipAt(at);
+  const bool ruler = at.y < kRuler;
+  const auto clip = ClipAt(at);
+  selects_ = event.mods.isShiftDown() || (!ruler && !clip);
+  if (ruler) return;
+  if (at.x >= kHeads) selection_ = {};
+  chosen_ = clip;
   stretches_ = OnEdge(chosen_, at.x);
   canvas_->repaint();
   const auto& tracks = session_.song().tracks;
@@ -255,19 +266,23 @@ void Arrangement::mouseDown(const juce::MouseEvent& event) {
 }
 
 void Arrangement::mouseDrag(const juce::MouseEvent& event) {
-  if (!dragged_ && !loop_ && event.getDistanceFromDragStart() < kShake) return;
-  const auto shown = std::pair(dragged_, loop_);
+  if (!dragged_ && !loop_ && !selecting_ && event.getDistanceFromDragStart() < kShake) return;
+  const auto shown = [this] { return std::tuple(chosen_, dragged_, loop_, selection_); };
+  const auto before = shown();
   const auto from = event.getMouseDownPosition();
   const double tick = TickAt(event.x);
   const auto snap = [&](double to) {
     return event.mods.isAltDown() ? std::max(engine::Tick{std::llround(to)}, engine::Tick{0})
                                   : Beat(to);
   };
-  if (from.y < kRuler) {
+  if (selects_ || from.y < kRuler) {
     if (from.x < kHeads) return;
     const auto [start, end] = std::minmax({snap(pressed_), snap(tick)});
-    loop_ = end - start < engine::kShortestLoop ? std::nullopt
-                                                : std::optional(engine::Loop{start, end});
+    selecting_ = selects_;
+    if (selecting_) chosen_ = {};
+    (selects_ ? selection_ : loop_) = end - start < engine::kShortestLoop
+                                          ? std::nullopt
+                                          : std::optional(engine::Loop{start, end});
   } else if (!chosen_) {
     dragged_ = {};
   } else {
@@ -282,14 +297,16 @@ void Arrangement::mouseDrag(const juce::MouseEvent& event) {
     else
       dragged_->start = moved(place.start);
   }
-  if (shown != std::pair(dragged_, loop_)) canvas_->repaint();
+  if (shown() != before) canvas_->repaint();
 }
 
 void Arrangement::mouseUp(const juce::MouseEvent& event) {
   const auto dragged = std::exchange(dragged_, std::nullopt);
   const auto loop = std::exchange(loop_, std::nullopt);
   const auto from = event.getMouseDownPosition();
-  if (loop) {
+  if (std::exchange(selecting_, false)) {
+    // It is selected already.
+  } else if (loop) {
     session_.Edit("looping", [loop](auto& song) {
       song.loop = loop;
       song.loops = true;

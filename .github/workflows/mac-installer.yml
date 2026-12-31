@@ -127,6 +127,100 @@ jobs:
           [ ! -d "$app" ]
           [ ! -d "$moono" ]
           pkill -x MuchQInstaller
+      # Every real plug-in at once. The step before left none, and chose every format.
+      - name: Install and remove everything
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          press() {
+            for _ in {1..60}; do
+              if out/window "$1"; then echo "Pressed $1"; return; fi
+              sleep 1
+            done
+            screencapture -x "screenshots/No $1.png"
+            out/window
+            echo "::error::There was no \"$1\" to press"
+            return 1
+          }
+          count() { find ~/Library/Audio/Plug-Ins ~/Applications -maxdepth 2 -name "$1" | wc -l | tr -d ' '; }
+          [ "$(count '*.vst3')" = 0 ]
+          open -n --env GITHUB_TOKEN="$GITHUB_TOKEN" "out/MuchQ Installer.app" --args -channel beta
+          for _ in {1..60}; do
+            offered=$(out/window | sed -nE 's/^AXStaticText.*\|([0-9]+) plug-ins, .*/\1/p') || true
+            [ -z "$offered" ] || break
+            sleep 1
+          done
+          screencapture -x "screenshots/Install all.png"
+          [ -n "$offered" ] || { out/window; echo "::error::Install All didn't say how many"; exit 1; }
+          press "Install All"
+          for _ in {1..60}; do
+            progress=$(out/window | grep -oE "[A-Z][a-z]+, [0-9]+ of $offered") || true
+            [ -z "$progress" ] || break
+            sleep 0.2
+          done
+          sleep 2
+          screencapture -x "screenshots/Installing all.png"
+          echo "Said: $progress"
+          [ -n "$progress" ]
+          for _ in {1..300}; do
+            [ "$(count '*.vst3')" -lt "$offered" ] || break
+            sleep 1
+          done
+          press "More"
+          sleep 1
+          screencapture -x "screenshots/Installed all.png"
+          out/window
+          echo "$offered offered: $(count '*.vst3') VST3s, $(count '*.component') Audio Units, $(count '*.app') apps"
+          [ "$(count '*.vst3')" = "$offered" ]
+          [ "$(count '*.component')" = "$offered" ]
+          [ "$(count '*.app')" -gt 1 ]
+          press "Remove All…"
+          sleep 1
+          screencapture -x "screenshots/Remove all.png"
+          press "Remove All"
+          for _ in {1..60}; do
+            [ "$(count '*.vst3')$(count '*.component')$(count '*.app')" != 000 ] || break
+            sleep 1
+          done
+          [ "$(count '*.vst3')$(count '*.component')$(count '*.app')" = 000 ]
+          pkill -x MuchQInstaller
+      # An old build, replaced by the newest real release.
+      - name: Update the app itself
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out/old
+          app="$PWD/out/old/MuchQ Installer.app"
+          version() { plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"; }
+          cp -R "out/MuchQ Installer.app" "$app"
+          plutil -replace CFBundleShortVersionString -string 0.0.1 "$app/Contents/Info.plist"
+          codesign --force --options runtime --sign - "$app"
+          open -n --env GITHUB_TOKEN="$GITHUB_TOKEN" "$app" --args -channel beta
+          for _ in {1..60}; do
+            sleep 1
+            ! out/window | grep "Update and Reopen MuchQ Installer" || break
+          done
+          screencapture -x "screenshots/Update.png"
+          old=$(pgrep -x MuchQInstaller)
+          out/window "Update and Reopen MuchQ Installer"
+          sleep 1
+          screencapture -x "screenshots/Updating.png"
+          # Only the new one is left running.
+          for _ in {1..60}; do
+            sleep 1
+            new=$(pgrep -x MuchQInstaller) || continue
+            [ "$new" = "$old" ] || [ "$(wc -l <<<"$new")" -gt 1 ] || break
+          done
+          for _ in {1..30}; do ! out/window | grep '^AXWindow' || break; sleep 1; done
+          screencapture -x "screenshots/Updated.png"
+          echo "$old became $new, now $(version)"
+          [ "$new" != "$old" ]
+          [ "$(pgrep -x MuchQInstaller)" = "$new" ]
+          [ "$(version)" != 0.0.1 ]
+          codesign --verify --strict -R="notarized" "$app"
+          [ "$(ps -o comm= -p "$new")" = "$app/Contents/MacOS/MuchQInstaller" ]
+          out/window | grep '^AXWindow'
+          pkill -x MuchQInstaller
       - uses: actions/upload-artifact@v7
         if: always()
         with:

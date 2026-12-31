@@ -94,8 +94,8 @@ Each is useful alone. Phase 1 is several PRs, and the rest get an issue each whe
   and the scanner. In [`apps/studio`](../apps/studio). CI opens it on a Mac.
 
 **2. Sequence.** MIDI tracks, recorded or drawn, on a timeline with a piano roll. Tempo, time
-signature, loop, metronome, quantize and undo. Offline render of the song, its loop or each
-track. The first version that can make a song.
+signature, loop, metronome, quantize and undo. Offline render of the song, its loop, a
+selection or each track. The first version that can make a song.
 
 - **2a. The engine keeps time.** Notes on any number of tracks, tempo changes, a loop, start and
   stop. No window, so CI covers it. In [`libs/engine`](../libs/engine).
@@ -104,8 +104,8 @@ track. The first version that can make a song.
 - **2c. A timeline.** Several tracks, recording from a keyboard, the loop and a metronome. Each note
   is in the song as soon as it ends, so a loop plays it the next time round and a plug-in's crash
   can't take it. In [`apps/studio`](../apps/studio).
-- **2d. Export and a piano roll.** The song, its loop or each track to WAV files, then drawing and
-  quantizing notes.
+- **2d. Export and a piano roll.** The song, its loop, a selection or each track to WAV files,
+  and drawing and quantizing notes.
 
 **3. Mix.** Effects, sends, returns, groups, meters, automation and delay compensation. Audio Units on
 macOS, if anyone needs one by then. JUCE's ID for one is weaker than for a VST3, so the project saves
