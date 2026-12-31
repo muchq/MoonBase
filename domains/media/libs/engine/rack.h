@@ -292,8 +292,9 @@ class Rack {
   Chains chains_;                                      // And these.
   std::map<int, std::shared_ptr<History>> histories_;  // Of those that others have signals from.
   std::map<int, std::shared_ptr<const Moves>> moves_;  // The curves of those here, at this tempo.
-  std::map<int, Unit*> here_;                          // All that aren't gone.
-  std::map<int, std::unique_ptr<Strip>> strips_;       // By the number of their part.
+  int last_moves_ = 0;
+  std::map<int, Unit*> here_;                     // All that aren't gone.
+  std::map<int, std::unique_ptr<Strip>> strips_;  // By the number of their part.
   std::map<std::tuple<int, int, bool>, std::unique_ptr<Way>> ways_;
   std::unique_ptr<Delay> clicks_;
   Timeline timeline_;
