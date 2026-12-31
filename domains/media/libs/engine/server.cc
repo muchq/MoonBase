@@ -40,6 +40,9 @@ class Loaded final : private juce::AudioProcessorListener {
   juce::AudioPluginInstance& plugin() { return *plugin_; }
 
   // If they aren't what the app has.
+  // That its settings changed, and they weren't taken since.
+  [[nodiscard]] bool said() const { return fetches_ > 0; }
+
   bool TakeSettings(juce::MemoryBlock& settings, bool said_nothing = false) {
     int fetches = fetches_;
     if (fetches == 0 && !said_nothing) return false;
@@ -232,8 +235,8 @@ class Server final : private juce::Timer {
   void SendSettings(int number, Loaded& loaded, bool said_nothing) {
     juce::MemoryBlock settings;
     const Running running(board_.message, number);
-    if (loaded.TakeSettings(settings, said_nothing))
-      channel_.Send(Pack({Kind::kSettings, number, settings}));
+    const auto kind = loaded.said() ? Kind::kSettings : Kind::kDrifted;
+    if (loaded.TakeSettings(settings, said_nothing)) channel_.Send(Pack({kind, number, settings}));
   }
 
   void SetChains(const Chains& chains) {

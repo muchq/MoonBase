@@ -780,6 +780,16 @@ Plugin* PluginOf(Project& project, int id) {
   return const_cast<Plugin*>(PluginOf(std::as_const(project), id));
 }
 
+bool HasCurve(const Project& project, int plugin) {
+  const auto among = [&](const std::vector<Effect>& effects) {
+    return std::ranges::any_of(
+        effects, [&](const auto& each) { return each.id == plugin && !each.curves.empty(); });
+  };
+  return among(project.effects) || std::ranges::any_of(project.tracks, [&](const auto& track) {
+           return (track.id == plugin && !track.curves.parameters.empty()) || among(track.effects);
+         });
+}
+
 std::vector<engine::Note> NotesOf(const Track& track) {
   std::vector<engine::Note> all;
   ForEachPlace(track,

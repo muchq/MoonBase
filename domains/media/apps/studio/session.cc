@@ -43,7 +43,7 @@ project::Project WithoutSettings(project::Project song) {
 Session::Session(const juce::File& program, juce::File untitled, const engine::Choice& choice)
     : untitled_(std::move(untitled)), song_(Blank()), engine_(program, choice) {
   engine_.on_change = [this] { on_change(); };
-  engine_.on_settings = [this](int track) { Take(track); };
+  engine_.on_settings = [this](int track, bool said) { Take(track, said); };
   Tell({});
   startTimer(kTickMs);
 }
@@ -692,7 +692,7 @@ const project::Plugin* Session::instrument() const {
   return track == nullptr || !track->instrument ? nullptr : &*track->instrument;
 }
 
-void Session::Take(int id) {
+void Session::Take(int id, bool said) {
   auto* const plugin = project::PluginOf(song_, id);
   if (plugin == nullptr) return;
   const auto& settings = engine_.tracks().at(id).settings;
@@ -702,6 +702,8 @@ void Session::Take(int id) {
   const bool first = now->isEmpty();
   now = settings;
   if (first && !changed_) return;
+  // They are saved with the song, but a knob that only followed its curve is no reason to ask.
+  if (!said && project::HasCurve(song_, id)) return;
   kept_ = false;
   if (!std::exchange(changed_, true)) on_change();
 }

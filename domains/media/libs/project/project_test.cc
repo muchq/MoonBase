@@ -701,6 +701,25 @@ TEST_F(ProjectTest, EffectsHaveTheirSettingsToo) {
   EXPECT_TRUE(Open(folder, opened).getErrorMessage().contains("damaged"));
 }
 
+TEST(HasCurveTest, IsAboutThePluginsOwnParameters) {
+  const engine::ParameterCurves curves = {{"1", {{0, 0.5f}}}};
+  auto song = Still();
+  song.tracks[0].curves.volume = {{0, 0.0f}};
+  for (const int plugin : {7, 2, 5}) EXPECT_FALSE(HasCurve(song, plugin));
+  song.tracks[0].curves.parameters = curves;
+  EXPECT_TRUE(HasCurve(song, 7));
+  for (const int plugin : {2, 5}) EXPECT_FALSE(HasCurve(song, plugin));
+  song = Still();
+  for (auto& effect : song.tracks[0].effects)
+    if (effect.id == 2) effect.curves = curves;
+  EXPECT_TRUE(HasCurve(song, 2));
+  for (const int plugin : {7, 5}) EXPECT_FALSE(HasCurve(song, plugin));
+  song = Still();
+  song.effects[0].curves = curves;
+  EXPECT_TRUE(HasCurve(song, 5));
+  for (const int plugin : {7, 2}) EXPECT_FALSE(HasCurve(song, plugin));
+}
+
 TEST(PluginOfTest, FindsEachByItsId) {
   auto song = Full();
   EXPECT_EQ(PluginOf(song, 7)->name, "Moono");

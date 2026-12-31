@@ -41,7 +41,8 @@ enum class Kind : std::uint8_t {
   // To the app:
   kPlaying,   // With what it Offers.
   kFailed,    // Why.
-  kSettings,  // All of them.
+  kSettings,  // All of them, as the plug-in said that they changed.
+  kDrifted,   // The same, but it said nothing.
   kDevices,
   kFetched,
   kRendered,  // Why it couldn't be, or nothing.

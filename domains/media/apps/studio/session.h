@@ -230,7 +230,7 @@ class Session final : private juce::Timer {
   void TellMixes();
   bool Silenced(const project::Track& track) const;  // By others that are soloed.
   void Kept(const juce::Result& how);
-  void Take(int plugin);  // The settings that the engine has heard.
+  void Take(int plugin, bool said);  // The settings that the engine has heard.
   void timerCallback() override { Tick(); }
 
   const juce::File untitled_;

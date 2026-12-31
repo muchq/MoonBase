@@ -256,6 +256,16 @@ TEST_F(SessionTest, TurningAKnobIsAChange) {
   EXPECT_TRUE(session->changed());
 }
 
+TEST_F(SessionTest, SoIsOneThatThePluginSaysNothingOf) {
+  Begin();
+  ASSERT_TRUE(Save(song).wasOk());
+  Press(Fault::kTurnsQuietly);
+  ASSERT_TRUE(Until([&] {
+    session->Fetch([] {});
+    return session->changed();
+  }));
+}
+
 TEST_F(SessionTest, KeepsTheSettingsOfAPluginThatIsNotHere) {
   Begin();
   ASSERT_TRUE(Save(song).wasOk());
@@ -1136,6 +1146,27 @@ TEST_F(SessionTest, CurvesAreHeardAndTakenBack) {
   EXPECT_TRUE(Hears(0.8f * 0.25f * 0.1f * 0.75f));
   session->Undo();
   EXPECT_TRUE(Hears(0.8f * 0.25f * 0.75f));  // The knobs stay where they were turned to.
+}
+
+TEST_F(SessionTest, AKnobThatACurveTurnedIsNoChange) {
+  BeginAt(0.6f);
+  const auto parameter = session->engine().tracks().at(5).parameters.at(0).id;
+  session->Edit("curves",
+                [&](auto& song) { song.tracks[0].curves.parameters = {{parameter, {{0, 0.8f}}}}; });
+  ASSERT_TRUE(Save(song).wasOk());
+  ASSERT_FALSE(session->changed());
+  const auto before = Settings();
+  session->engine().PlaySong(0);
+  Hold();
+  ASSERT_TRUE(Hears(0.8f));
+  bool fetched = false;
+  session->Fetch([&] { fetched = true; });
+  ASSERT_TRUE(Until([&] { return fetched; }));
+  EXPECT_NE(Settings(), before);  // They are kept, in case it was the player after all.
+  EXPECT_FALSE(session->changed());
+  session->engine().StopSong();
+  Turn();  // The player does, and the plug-in says so.
+  EXPECT_TRUE(session->changed());
 }
 
 TEST_F(SessionTest, AnotherInstrumentHasNoneOfTheLastOnesCurves) {

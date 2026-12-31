@@ -524,7 +524,7 @@ TEST_F(EngineTest, SaysWhoseSettingsChangedAndNothingElse) {
   ASSERT_TRUE(Playing(1) && Playing(2));
   int changes = 0, heard = 0;
   engine->on_change = [&] { ++changes; };
-  engine->on_settings = [&](int track) { heard = track; };
+  engine->on_settings = [&](int track, bool) { heard = track; };
   Press(2, testing::kTurnsUp);
   EXPECT_TRUE(Until([&] { return heard != 0; }));
   EXPECT_EQ(heard, 2);

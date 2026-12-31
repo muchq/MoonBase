@@ -164,6 +164,9 @@ void ForEachPlugin(AProject& project, With with) {
 const Plugin* PluginOf(const Project& project, int id);
 Plugin* PluginOf(Project& project, int id);
 
+// Whether a curve moves any of this plug-in's parameters.
+bool HasCurve(const Project& project, int plugin);
+
 // All that `track`, a valid one, plays, from the start of the song. A note ends with its clip and
 // with its place, and one that began before its place isn't played.
 std::vector<engine::Note> NotesOf(const Track& track);
