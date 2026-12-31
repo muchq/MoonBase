@@ -54,8 +54,8 @@ class GameScreenTest {
     val screen = createAndroidComposeRule<ComponentActivity>()
     private lateinit var phone: Phone
 
-    private fun open(saved: SoloStats = SoloStats(), fontScale: Float = 1f) {
-        phone = Phone(CoroutineScope(Dispatchers.Unconfined), FakeStore(saved))
+    private fun open(store: FakeStore = FakeStore(), fontScale: Float = 1f) {
+        phone = Phone(CoroutineScope(Dispatchers.Unconfined), store)
         screen.setContent {
             val density = Density(LocalDensity.current.density, fontScale)
             CompositionLocalProvider(LocalDensity provides density) { WordChainsApp(phone.app) }
@@ -69,7 +69,7 @@ class GameScreenTest {
     /** Opens on a saved daily that took [chain], when the shortest took four steps. */
     private fun openSolved(vararg chain: String) {
         val daily = DailyChallenge(LocalDate.of(2027, 1, 9), Difficulty.MEDIUM)
-        open(SoloStats(dailyResults = mapOf(daily to PuzzleResult(chain.toList(), 4, 100, daily))))
+        open(FakeStore(SoloStats(dailyResults = mapOf(daily to PuzzleResult(chain.toList(), 4, 100, daily)))))
         tapText("Daily Challenge")
         tapText("View Result")
     }
@@ -138,6 +138,20 @@ class GameScreenTest {
         assertThat(phone.app.state!!.chain).containsExactly("cold", "cord")
         tap("Undo")
         assertThat(phone.app.state!!.chain).containsExactly("cold")
+    }
+
+    @Test
+    fun `stats that can't be read are offered again, not replaced`() {
+        val saved = SoloStats(puzzlesSolved = 7)
+        val store = FakeStore(saved, isUnreadable = true)
+        open(store)
+        tapText("Try again")
+        screen.onNodeWithText("Try again").assertExists()
+        assertThat(store.saved.value).isEqualTo(saved)
+        store.isUnreadable = false
+        tapText("Try again")
+        assertThat(phone.app.screen).isEqualTo(Screen.Menu)
+        assertThat(phone.app.stats).isEqualTo(saved)
     }
 
     @Test

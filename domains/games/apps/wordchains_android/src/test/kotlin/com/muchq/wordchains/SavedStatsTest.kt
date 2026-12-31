@@ -5,6 +5,7 @@ import androidx.datastore.dataStoreFile
 import androidx.test.core.app.ApplicationProvider
 import com.muchq.games.wordchains.Difficulty
 import com.muchq.games.wordchains.SoloStats
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
@@ -24,6 +25,9 @@ class SavedStatsTest {
         file.writeBytes(bytes)
     }
 
+    private fun savedBytes() =
+        ByteArrayOutputStream().also { runBlocking { StatsSerializer.writeTo(saved, it) } }.toByteArray()
+
     private fun waitFor(what: String, done: () -> Boolean) {
         val deadline = System.nanoTime() + 30_000_000_000
         while (!done()) {
@@ -37,7 +41,7 @@ class SavedStatsTest {
 
     @Test
     fun `saved stats are there when the app opens`() {
-        save(java.io.ByteArrayOutputStream().also { runBlocking { StatsSerializer.writeTo(saved, it) } }.toByteArray())
+        save(savedBytes())
         assertThat(open().stats).isEqualTo(saved)
     }
 
@@ -45,6 +49,18 @@ class SavedStatsTest {
     fun `a file that can't be read starts the stats over`() {
         save("{".toByteArray())
         assertThat(open().stats).isEqualTo(SoloStats())
+    }
+
+    @Test
+    fun `a disk error keeps the file, and trying again reads it`() {
+        file.mkdirs() // Opening a folder as a file fails as a bad disk does.
+        val app = phone.wordChains
+        waitFor("error") { app.screen == Screen.Unreadable }
+        file.delete()
+        save(savedBytes())
+        app.load()
+        waitFor("menu") { app.screen == Screen.Menu }
+        assertThat(app.stats).isEqualTo(saved)
     }
 
     @Test

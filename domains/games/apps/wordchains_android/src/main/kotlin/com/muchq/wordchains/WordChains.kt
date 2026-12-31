@@ -27,6 +27,9 @@ enum class Mode(val label: String) {
 
 sealed interface Screen {
     data object Loading : Screen
+
+    /** The saved stats can't be read; [WordChains.load] tries again. */
+    data object Unreadable : Screen
     data object Menu : Screen
     data object Playing : Screen
     data object Help : Screen
@@ -43,9 +46,9 @@ sealed interface Screen {
 class WordChains(
     private val scope: CoroutineScope,
     private val store: DataStore<SoloStats>,
-    elapsed: () -> Duration,
+    private val elapsed: () -> Duration,
     private val now: () -> LocalDate = LocalDate::now,
-    loadPuzzles: suspend () -> PuzzleGenerator,
+    private val loadPuzzles: suspend () -> PuzzleGenerator,
 ) {
     var screen: Screen by mutableStateOf(Screen.Loading)
         private set
@@ -63,8 +66,19 @@ class WordChains(
     private lateinit var game: Game
 
     init {
+        load()
+    }
+
+    /** Reads the saved stats and opens the menu. */
+    fun load() {
+        screen = Screen.Loading
         scope.launch {
-            stats = store.data.first()
+            stats = try {
+                store.data.first()
+            } catch (_: IOException) {
+                screen = Screen.Unreadable
+                return@launch
+            }
             game = Game(loadPuzzles(), stats, elapsed)
             screen = Screen.Menu
         }

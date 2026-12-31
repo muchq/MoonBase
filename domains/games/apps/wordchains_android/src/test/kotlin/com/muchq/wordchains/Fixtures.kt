@@ -11,15 +11,21 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 
 /** Stats kept in memory, as if on the phone. */
-class FakeStore(saved: SoloStats = SoloStats()) : DataStore<SoloStats> {
-    override val data = MutableStateFlow(saved)
+class FakeStore(saved: SoloStats = SoloStats(), var isUnreadable: Boolean = false) : DataStore<SoloStats> {
+    val saved = MutableStateFlow(saved)
+    override val data = flow {
+        if (isUnreadable) throw IOException("read failed")
+        emitAll(this@FakeStore.saved)
+    }
     var isFull = false
 
     override suspend fun updateData(transform: suspend (t: SoloStats) -> SoloStats): SoloStats {
         if (isFull) throw IOException("no space left")
-        return transform(data.value).also { data.value = it }
+        return transform(saved.value).also { saved.value = it }
     }
 }
 

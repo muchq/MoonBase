@@ -89,7 +89,7 @@ class WordChainsTest {
         phone.solve()
         assertThat(app.state!!.isSolved).isTrue()
         assertThat(app.stats.puzzlesSolved).isEqualTo(1)
-        assertThat(phone.store.data.value).isEqualTo(app.stats)
+        assertThat(phone.store.saved.value).isEqualTo(app.stats)
     }
 
     @Test
@@ -164,7 +164,7 @@ class WordChainsTest {
         phone.store.isFull = false
         app.play()
         phone.solve()
-        assertThat(phone.store.data.value.puzzlesSolved).isEqualTo(2)
+        assertThat(phone.store.saved.value.puzzlesSolved).isEqualTo(2)
     }
 
     @Test
@@ -192,7 +192,7 @@ class WordChainsTest {
         phone.elapsed += 149.seconds
         app.tick()
         assertThat(app.state!!.sprint!!.summary!!.isNewBest).isTrue()
-        assertThat(phone.store.data.value.bestSprint(MEDIUM)).isEqualTo(150)
+        assertThat(phone.store.saved.value.bestSprint(MEDIUM)).isEqualTo(150)
     }
 
     @Test
