@@ -4,6 +4,8 @@
 #include <initializer_list>
 #include <utility>
 
+#include "domains/media/apps/studio/routes.h"
+
 namespace studio {
 namespace {
 
@@ -25,6 +27,11 @@ Desk::Desk(Session& session, Transport& transport)
               }),
       edit_("editor", "Open editor", audio::Words("Open editor"),
             [this] { session_.ShowEditor(); }),
+      route_("routes", "Goes to", audio::Showing(routes_),
+             [this] {
+               RoutesMenu(session_).showMenuAsync(
+                   juce::PopupMenu::Options().withTargetComponent(route_));
+             }),
       turn_on_("turn on", "Turn on", audio::Words("Turn on"), [this] { session_.TurnOn(); }),
       track_effects_(session, Effects::Of::kTrack),
       mix_effects_(session, Effects::Of::kMix),
@@ -36,9 +43,9 @@ Desk::Desk(Session& session, Transport& transport)
                 keys_.findChildWithID("app settings")));
       }) {
   setLookAndFeel(&look_);
-  for (juce::Component* const each :
-       std::initializer_list<juce::Component*>{&choose_, &edit_, &turn_on_, &track_effects_,
-                                               &mix_effects_, &bar_, &arrangement_, &keys_})
+  for (juce::Component* const each : std::initializer_list<juce::Component*>{
+           &choose_, &edit_, &route_, &turn_on_, &track_effects_, &mix_effects_, &bar_,
+           &arrangement_, &keys_})
     addAndMakeVisible(*each);
   held_.addListener(this);
   setSize(kWidth, kTop + kSong + audio::Keys::kHeight);
@@ -53,7 +60,11 @@ Desk::~Desk() {
 
 void Desk::Refresh() {
   const auto* const instrument = session_.instrument();
-  instrument_ = instrument ? instrument->name : "No instrument";
+  instrument_ = session_.on_bus() ? "Bus" : instrument ? instrument->name : "No instrument";
+  choose_.setEnabled(!session_.on_bus());
+  routes_ = RoutesOf(session_);
+  route_.setEnabled(routes_.isNotEmpty());
+  route_.setTitle("Goes t" + routes_.substring(1));
   status_ = session_.Status();
   if (status_.isEmpty()) {
     const auto& playing = session_.engine().devices().playing;
@@ -67,6 +78,7 @@ void Desk::Refresh() {
   arrangement_.Refresh();
   // Not all of it, as each note that is recorded comes here.
   choose_.repaint();
+  route_.repaint();
   repaint(words_);
 }
 
@@ -129,6 +141,8 @@ void Desk::resized() {
   choose_.setBounds(row.removeFromLeft(24 * kGrid));
   row.removeFromLeft(kGrid);
   edit_.setBounds(row.removeFromLeft(14 * kGrid));
+  row.removeFromLeft(kGrid);
+  route_.setBounds(row.removeFromLeft(20 * kGrid));
   row.removeFromLeft(2 * kGrid);
   turn_on_.setBounds(row.removeFromRight(12 * kGrid));
   words_ = row;

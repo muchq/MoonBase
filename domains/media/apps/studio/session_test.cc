@@ -1201,6 +1201,102 @@ TEST_F(SessionTest, OnlyWhatIsSoloedIsHeardAndThatIsNoPartOfTheSong) {
   EXPECT_FALSE(session->soloed(2));  // Which is another track now.
 }
 
+TEST_F(SessionTest, ABusHasWhatIsSentToItAndIsMixedAsATrackIs) {
+  session->SetInstalled({faulty, effect});
+  ASSERT_TRUE(Playing());
+  session->AddBus(Session::Feed::kOut);
+  const int bus = session->track();
+  EXPECT_FALSE(project::Find(session->song(), bus)->instrument);
+  EXPECT_EQ(session->Status(), "");
+  session->AddEffect(bus, effect);
+  ASSERT_TRUE(Loaded(Chain(bus).at(0)));
+  session->Select(1);
+  Hold();
+  EXPECT_TRUE(Hears(0.125f));
+  session->TryMix(bus, {.volume = -20.0});
+  EXPECT_TRUE(Hears(0.0125f));
+  session->StopTrying();
+  session->SetOut(0);
+  EXPECT_TRUE(Hears(0.25f));
+  session->SetSend(bus, -20.0);
+  EXPECT_TRUE(Hears(0.2625f));
+  session->SetSend(bus, engine::Mix::kQuietest);
+  EXPECT_TRUE(Hears(0.25f));
+  session->Select(bus);
+  session->SetInstrument(faulty);  // It has no use for one.
+  EXPECT_FALSE(project::Find(session->song(), bus)->instrument);
+  EXPECT_EQ(session->undoes(), "changing a send");
+}
+
+TEST_F(SessionTest, ABusGetsNoInstrumentWhenThePluginsAreFound) {
+  session->AddBus();
+  session->SetInstalled({faulty});
+  EXPECT_TRUE(session->song().tracks[0].instrument);
+  EXPECT_FALSE(session->song().tracks[1].instrument);
+}
+
+TEST_F(SessionTest, ASidechainHearsATrackThatIsMutedOrNotSoloed) {
+  Begin();
+  AddATrack();
+  session->SetInstalled({faulty, example, effect});
+  session->AddEffect(2, effect);
+  const int id = Chain(2).at(0);
+  ASSERT_TRUE(Loaded(id));
+  session->Solo(2, true);
+  Hold();
+  session->Select(1);
+  Hold();
+  EXPECT_TRUE(Hears(0.125f));
+  session->SetHears(id, 1);
+  EXPECT_EQ(session->undoes(), "changing what " + effect.name + " hears");
+  EXPECT_TRUE(FallsSilent());  // As it takes away the same.
+  session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
+  EXPECT_TRUE(FallsSilent());
+  session->SetHears(id, 0);
+  EXPECT_TRUE(Hears(0.125f));
+}
+
+// Song: 1 goes to the bus 3 and sends to the bus 4, and 2 goes to 3.
+TEST_F(SessionTest, SoloingIsAboutTheWaysToTheMix) {
+  Begin();
+  AddATrack();
+  session->Edit("buses", [](auto& song) {
+    song.tracks.push_back({.name = "Group", .instrument = {}, .id = 3, .bus = true});
+    song.tracks.push_back({.name = "Return", .instrument = {}, .id = 4, .bus = true});
+    song.tracks[0].out = song.tracks[1].out = 3;
+    song.tracks[0].sends = {{4, 20 * std::log10(0.5)}};
+  });
+  session->Select(2);
+  Hold();
+  session->Select(1);
+  Hold();
+  EXPECT_TRUE(Hears(0.625f));
+  const auto heard = [&] {
+    std::vector<int> ids;
+    for (const int id : {1, 2, 3, 4})
+      if (session->heard(id)) ids.push_back(id);
+    return ids;
+  };
+  session->Solo(1, true);  // By both of its ways.
+  EXPECT_EQ(heard(), (std::vector{1, 3, 4}));
+  EXPECT_TRUE(Hears(0.375f));
+  session->Solo(1, false);
+  session->Solo(3, true);  // All that goes there, and not what 1 sends elsewhere.
+  EXPECT_EQ(heard(), (std::vector{1, 2, 3}));
+  EXPECT_TRUE(Hears(0.5f));
+  session->Solo(3, false);
+  session->Solo(4, true);  // Only what is sent.
+  EXPECT_EQ(heard(), (std::vector{1, 4}));
+  EXPECT_TRUE(Hears(0.125f));
+  session->Select(2);
+  EXPECT_EQ(session->Status(), "Track 2 can't be heard, as another track is soloed");
+  session->Solo(4, false);
+  session->Edit("muting", [](auto& song) { song.tracks[2].mix.mute = true; });
+  EXPECT_EQ(heard(), (std::vector{1, 4}));
+  EXPECT_EQ(session->Status(), "Track 2 can't be heard, as Group is muted");
+  EXPECT_TRUE(Hears(0.125f));
+}
+
 // A sampler's settings can be tens of megabytes.
 TEST_F(SessionTest, AutosavingNeverHoldsUpTheWindow) {
   Begin();
@@ -1499,6 +1595,18 @@ TEST_F(SessionTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
   EXPECT_FALSE(session->off());
   ASSERT_TRUE(Loaded(id));
   EXPECT_EQ(session->Status(), "");
+}
+
+TEST_F(SessionTest, ACrashOnTheBusOfATrackSilencesItToo) {
+  BeginLoud();
+  session->AddBus(Session::Feed::kOut);
+  const int bus = session->track();
+  session->AddEffect(bus, effect);
+  session->Select(5);
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  EXPECT_EQ(session->Status(), effect.name + " crashed, so Bus 1 is silent");
+  EXPECT_EQ(session->Trouble(bus), Chain(bus).at(0));
+  EXPECT_FALSE(session->Trouble(5));
 }
 
 TEST_F(SessionTest, NothingIsHeardWhileAnEffectOnTheMixHasCrashed) {

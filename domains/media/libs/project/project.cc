@@ -545,15 +545,15 @@ juce::Result WriteUnsaved(const Project& project, const juce::File& folder) {
   return Write(text.toRawUTF8(), text.getNumBytesAsUTF8(), Unsaved(folder));
 }
 
-// What has the sound of each track: the buses that it goes to, and the tracks with an effect whose
-// sidechain hears it.
-std::map<int, std::set<int>> Routes(const Project& project) {
+// What has the sound of each track: the buses that it goes to, and with `ears` the tracks with an
+// effect whose sidechain hears it.
+std::map<int, std::set<int>> Routes(const Project& project, bool ears = true) {
   std::map<int, std::set<int>> to;
   for (const auto& track : project.tracks) {
     if (track.out != 0) to[track.id].insert(track.out);
     for (const auto& send : track.sends) to[track.id].insert(send.to);
     for (const auto& effect : track.effects)
-      if (effect.hears != 0) to[effect.hears].insert(track.id);
+      if (ears && effect.hears != 0) to[effect.hears].insert(track.id);
   }
   return to;
 }
@@ -644,19 +644,17 @@ void Remove(Project& project, int gone) {
   }
 }
 
-bool Reaches(const Project& project, int from, int to) {
-  const auto routes = Routes(project);
-  std::set<int> seen{from};
-  std::vector<int> next{from};
+std::set<int> ReachedFrom(const Project& project, std::set<int> from, bool ears) {
+  const auto routes = Routes(project, ears);
+  std::vector<int> next(from.begin(), from.end());
   while (!next.empty()) {
-    const int at = next.back();
+    const auto found = routes.find(next.back());
     next.pop_back();
-    if (at == to) return true;
-    if (const auto found = routes.find(at); found != routes.end())
-      for (const int each : found->second)
-        if (seen.insert(each).second) next.push_back(each);
+    if (found == routes.end()) continue;
+    for (const int each : found->second)
+      if (from.insert(each).second) next.push_back(each);
   }
-  return false;
+  return from;
 }
 
 const std::vector<Effect>* EffectsOf(const Project& project, int track) {

@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <vector>
 
 #include "domains/media/libs/engine/chain.h"
@@ -122,11 +123,17 @@ inline bool Valid(const Project& project) { return Check(project).wasOk(); }
 const Track* Find(const Project& project, int track);
 Track* Find(Project& project, int track);
 
+// What a send is multiplied by.
+inline float GainOf(const Send& send) { return engine::Mix{.volume = send.level}.Gains()[0]; }
+
 // With all that others sent it or heard of it.
 void Remove(Project& project, int track);
 
-// Whether the sound of a track gets to another, or is that one's. What a sidechain hears does too.
-bool Reaches(const Project& project, int from, int to);
+// Those that the sound of these gets to, themselves among them. With `ears`, by a sidechain too.
+std::set<int> ReachedFrom(const Project& project, std::set<int> from, bool ears = true);
+inline bool Reaches(const Project& project, int from, int to, bool ears = true) {
+  return ReachedFrom(project, {from}, ears).contains(to);
+}
 
 // The effects of a track, or of all of them together for engine::kMix, if there is such a track.
 const std::vector<Effect>* EffectsOf(const Project& project, int track);

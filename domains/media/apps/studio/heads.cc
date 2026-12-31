@@ -141,7 +141,8 @@ class Heads::Head final : public juce::Component {
   void Refresh(const project::Track& track, size_t row) {
     const auto trouble = session_.Trouble(track_);
     const Shown shown{track.name,
-                      trouble ? project::PluginOf(session_.song(), *trouble)->name + " is off"
+                      trouble     ? project::PluginOf(session_.song(), *trouble)->name + " is off"
+                      : track.bus ? juce::String("Bus")
                       : track.instrument ? track.instrument->name
                                          : juce::String("No instrument"),
                       trouble.has_value(),

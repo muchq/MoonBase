@@ -130,6 +130,27 @@ TEST_F(EffectsTest, EachCanBeBypassedMovedAndRemoved) {
   EXPECT_EQ(track.MenuOf(toasty).getNumItems(), 0);
 }
 
+TEST_F(EffectsTest, ASidechainThatIsNotHereKeepsWhatItHears) {
+  session.SetInstalled({Plugin("Squish")});
+  session.AddTrack();
+  Choose(track.Adds(), "Squish");
+  const int squish = session.song().tracks[1].effects[0].id;
+  session.SetHears(squish, 1);
+  bool found = false;
+  const auto menu = track.MenuOf(squish);
+  for (juce::PopupMenu::MenuItemIterator each(menu); each.next();) {
+    if (!each.getItem().text.startsWith("Sidechain")) continue;
+    found = true;
+    EXPECT_EQ(each.getItem().text, "Sidechain hears Track 1");
+    ASSERT_NE(each.getItem().subMenu, nullptr);
+    EXPECT_EQ(ItemsOf(*each.getItem().subMenu),
+              (Items{{"Nothing", true}, {"Track 1 (ticked)", true}}));
+    Choose(*each.getItem().subMenu, "Nothing");
+  }
+  EXPECT_TRUE(found);
+  EXPECT_EQ(session.song().tracks[1].effects[0].hears, 0);
+}
+
 TEST_F(EffectsTest, MarksOneThatHasTrouble) {
   session.SetInstalled({Plugin("Toasty")});
   Choose(track.Adds(), "Toasty");

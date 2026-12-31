@@ -260,6 +260,38 @@ TEST_F(ExportTest, WritesEachTrackThatMakesASound) {
   EXPECT_EQ(dialogs.folder.getNumberOfChildFiles(juce::File::findFilesAndDirectories), 2);
 }
 
+TEST_F(ExportTest, TheFilesOutsideTheFoldersAddUpToTheMix) {
+  Write(0);
+  session->AddTrack();
+  Write(kBeat);
+  session->SetSend(0, 0.0);  // There is no such bus.
+  session->Select(1);
+  session->AddBus(Session::Feed::kOut);
+  const int group = session->track();
+  session->AddEffect(group, effect);
+  session->Select(1);
+  session->AddBus(Session::Feed::kSend);
+  session->Select(1);
+  session->SetSend(session->song().tracks[3].id, 0.0);
+  ASSERT_TRUE(Playing());
+  ASSERT_TRUE(Until(
+      [&] { return session->playing(project::EffectsOf(session->song(), group)->at(0).id); }));
+  Export(Part::kSong);
+  const auto song = Read(wav);
+  dialogs.folder = home.getChildFile("Song tracks");
+  Export(Part::kEachTrack);
+  const auto& folder = dialogs.folder;
+  const auto level = [&](const char* name, int sample) {
+    return At(Read(folder.getChildFile(name)), sample);
+  };
+  EXPECT_NEAR(level("3 Bus 1/1 Faulty.wav", 1000), 0.25f, 1e-4f);
+  EXPECT_NEAR(level("3 Bus 1.wav", 1000), 0.125f, 1e-4f);
+  EXPECT_NEAR(level("4 Bus 2.wav", 1000), 0.25f, 1e-4f);
+  EXPECT_NEAR(level("2 Faulty.wav", kBeatSamples + 1000), 0.25f, 1e-4f);
+  EXPECT_NEAR(At(song, 1000), 0.375f, 1e-4f);
+  EXPECT_EQ(folder.getNumberOfChildFiles(juce::File::findFiles), 3);
+}
+
 TEST_F(ExportTest, NamesTracksSoThatTheyStayInOrder) {
   Write(0);
   for (int i = 1; i < 10; ++i) AddBareTrack("Bare");

@@ -59,9 +59,9 @@ class Desk final : public juce::Component,
   audio::look::Panel panel_{backdrop_, *this};
   audio::look::LookAndFeel look_{backdrop_.theme()};
   juce::MidiKeyboardState held_;
-  juce::String instrument_, status_;  // As shown.
+  juce::String instrument_, status_, routes_;  // As shown.
   Meter meter_;
-  audio::Key choose_, edit_, turn_on_;
+  audio::Key choose_, edit_, route_, turn_on_;
   Effects track_effects_, mix_effects_;
   Bar bar_;
   Arrangement arrangement_;

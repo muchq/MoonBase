@@ -311,6 +311,27 @@ TEST_F(DeskTest, AddsAnEffectAndTurnsItOnAfterACrash) {
   EXPECT_FALSE(KeyOf("turn on").isVisible());
 }
 
+TEST_F(DeskTest, OffersASidechainAndABusToWhatHasAUseForThem) {
+  Install();
+  session.SetInstrument(*found[0]);
+  ASSERT_TRUE(Until([&] { return desk.instrument() == "Faulty" && session.playing(); }));
+  session.AddBus();
+  EXPECT_EQ(desk.instrument(), "Bus");
+  EXPECT_FALSE(KeyOf("instrument").isEnabled());
+  session.AddTrack();
+  EXPECT_TRUE(KeyOf("instrument").isEnabled());
+  EXPECT_EQ(KeyOf("routes").getTitle(), "Goes to the mix");
+  auto& effects = dynamic_cast<Effects&>(*desk.findChildWithID("track effects"));
+  Choose(effects.Adds(), found[2]->name);
+  const int id = session.song().tracks.at(2).effects.at(0).id;
+  ASSERT_TRUE(Until([&] { return session.playing(id); }));
+  bool offered = false;
+  const auto menu = effects.MenuOf(id);
+  for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
+    offered |= each.getItem().text == "Sidechain hears nothing" && each.getItem().isEnabled;
+  EXPECT_TRUE(offered);
+}
+
 // Before the engine starts, which gets it too.
 struct HasAScreen {
   engine::testing::Screen screen;

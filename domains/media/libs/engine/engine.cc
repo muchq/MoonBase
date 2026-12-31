@@ -109,7 +109,6 @@ void Engine::Remove(int track) {
   tracks_.erase(track);
   notes_.erase(track);
   mixes_.erase(track);
-  if (chains_.erase(track) > 0) SendChains();
   heard_.erase(track);
 }
 
@@ -141,7 +140,8 @@ void Engine::SendNotes(int track) {
 }
 
 void Engine::SetMix(int track, const Mix& mix) {
-  if (std::exchange(mixes_[track], mix) != mix) SendMix(track);
+  const auto [last, first] = mixes_.try_emplace(track, mix);
+  if (std::exchange(last->second, mix) != mix || first) SendMix(track);
 }
 
 void Engine::SendMix(int track) {
@@ -152,10 +152,12 @@ void Engine::SendMix(int track) {
   process_->channel().Send(Pack({Kind::kMix, NumberOf(track), Write(mix->second)}));
 }
 
-void Engine::SetChain(int track, Chain chain) {
-  const bool bus = chain.bus && !chains_[track].bus;
-  if (std::exchange(chains_[track], chain) == chain) return;
-  if (bus) SendMix(track);  // First, so that it isn't too loud as it comes.
+void Engine::SetChains(Chains chains) {
+  const auto before = std::exchange(chains_, std::move(chains));
+  if (before == chains_) return;
+  // First, so that none is too loud as it comes.
+  for (const auto& [number, chain] : chains_)
+    if (chain.bus && !before.contains(number)) SendMix(number);
   SendChains();
 }
 

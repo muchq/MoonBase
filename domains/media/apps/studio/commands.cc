@@ -69,6 +69,7 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
            [&] { arrangement.DeleteClip(); },
            [&] { return arrangement.chosen() && !arrangement.roll().spot(); }},
           {"Track", "Add track", 't', kCommand, [&] { session.AddTrack(); }},
+          {"Track", "Add bus", kNone, kPlain, [&] { session.AddBus(); }},
           {"Track", "Delete track", juce::KeyPress::backspaceKey, kCommand,
            [&] { session.DeleteTrack(); }, [&] { return session.track() != 0; }},
           {"Notes", "Piano roll", 'p', kCommand,

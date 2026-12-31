@@ -124,6 +124,10 @@ class EngineTest : public ::testing::Test {
     }
     return false;
   }
+  void SetChain(int track, const Chain& chain) {
+    chains[track] = chain;
+    engine->SetChains(chains);
+  }
   State StateOf(int track) const { return engine->tracks().at(track).state; }
   [[nodiscard]] bool Playing(int track) {
     return Until([&] { return StateOf(track) == State::kPlaying; });
@@ -172,6 +176,7 @@ class EngineTest : public ::testing::Test {
   int keyboard = -1;
   juce::PluginDescription plugin, effect;
   std::unique_ptr<Engine> engine;
+  Chains chains;
 };
 
 TEST_F(EngineTest, PlaysAPluginWithItsSettings) {
@@ -934,8 +939,8 @@ TEST_F(EngineTest, EachTrackHasAMeter) {
 }
 
 TEST_F(EngineTest, ATrackAndTheMixGoThroughTheirEffects) {
-  engine->SetChain(1, {{{10}, {11}}});
-  engine->SetChain(kMix, {{{12}}});
+  SetChain(1, {{{10}, {11}}});
+  SetChain(kMix, {{{12}}});
   engine->Set(1, plugin, Saved(0.5f));
   engine->Set(2, plugin, Saved(0.5f));
   engine->Set(10, effect, Half());
@@ -946,23 +951,24 @@ TEST_F(EngineTest, ATrackAndTheMixGoThroughTheirEffects) {
   ASSERT_TRUE(Playing(12));
   EXPECT_TRUE(Sounds(1, 0.0625f));
   EXPECT_TRUE(Sounds(2, 0.25f));
-  engine->SetChain(1, {{{11}, {10, false}}});
+  SetChain(1, {{{11}, {10, false}}});
   EXPECT_TRUE(Sounds(1, 0.125f));
   engine->Remove(11);
-  engine->SetChain(1, {{{10, false}}});
+  SetChain(1, {{{10, false}}});
   EXPECT_TRUE(Sounds(1, 0.25f));
-  engine->SetChain(1, {{{10}}});
+  SetChain(1, {{{10}}});
   engine->Set(1, plugin, Saved(0.2f));  // Which goes through the same.
   ASSERT_TRUE(Playing(1));
   EXPECT_TRUE(Sounds(1, 0.05f));
-  engine->Remove(1);  // And its effects with it.
+  engine->Remove(1);
+  SetChain(1, {});
   engine->Set(1, plugin, Saved(0.2f));
   ASSERT_TRUE(Playing(1));
   EXPECT_TRUE(Sounds(1, 0.1f));
 }
 
 TEST_F(EngineTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
-  engine->SetChain(1, {{{10}}});
+  SetChain(1, {{{10}}});
   engine->Set(1, plugin, Saved(0.95f));
   engine->Set(2, plugin, Saved(0.5f));
   engine->Set(10, effect, Half());
@@ -974,9 +980,9 @@ TEST_F(EngineTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
   EXPECT_TRUE(Until([&] { return Silent(); }));  // So that what is heard next is the other's.
   Press(1);
   EXPECT_TRUE(Silent());
-  engine->SetChain(1, {{{10, false}}});
+  SetChain(1, {{{10, false}}});
   EXPECT_TRUE(Sounds(1, 0.95f));
-  engine->SetChain(1, {{{10}}});
+  SetChain(1, {{{10}}});
   EXPECT_TRUE(Until([&] { return Silent(); }));  // What it is told is on its way.
   Press(1);
   EXPECT_TRUE(Silent());
@@ -987,7 +993,7 @@ TEST_F(EngineTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
 }
 
 TEST_F(EngineTest, NothingIsHeardWhileAnEffectOnTheMixHasCrashed) {
-  engine->SetChain(kMix, {{{10}}});
+  SetChain(kMix, {{{10}}});
   engine->Set(1, plugin, Saved(0.95f));
   engine->Set(2, plugin, Saved(0.5f));
   engine->Set(10, effect, Half());
@@ -998,14 +1004,14 @@ TEST_F(EngineTest, NothingIsHeardWhileAnEffectOnTheMixHasCrashed) {
   Press(2);
   EXPECT_TRUE(Silent());
   engine->Remove(10);
-  engine->SetChain(kMix, {});
+  SetChain(kMix, {});
   EXPECT_TRUE(Hears(0.5f));
 }
 
 TEST_F(EngineTest, AnEffectThatCannotBeLoadedIsPassedBy) {
   auto missing = effect;
   missing.fileOrIdentifier = "/nowhere.vst3";
-  engine->SetChain(1, {{{10}}});
+  SetChain(1, {{{10}}});
   engine->Set(1, plugin, Saved(0.5f));
   engine->Set(10, missing, {});
   ASSERT_TRUE(Playing(1));
@@ -1015,7 +1021,7 @@ TEST_F(EngineTest, AnEffectThatCannotBeLoadedIsPassedBy) {
 
 // It could be what keeps the sound from being too loud.
 TEST_F(EngineTest, NothingIsHeardWithoutAnEffectThatIsOnItsWayBack) {
-  engine->SetChain(kMix, {{{10}}});
+  SetChain(kMix, {{{10}}});
   engine->Set(1, plugin, Saved(0.95f));
   engine->Set(2, plugin, Saved(0.5f));
   engine->Set(3, plugin, Saved(0.5f));
@@ -1048,7 +1054,7 @@ TEST_F(EngineTest, NothingIsHeardWithoutAnEffectThatDoesNotComeBack) {
   ASSERT_TRUE(Runfile("FAULTY_EFFECT").copyDirectoryTo(bundle));
   auto going = effect;
   going.fileOrIdentifier = bundle.getFullPathName();
-  engine->SetChain(kMix, {{{10}}});
+  SetChain(kMix, {{{10}}});
   engine->Set(1, plugin, Saved(0.95f));
   engine->Set(10, going, Half());
   ASSERT_TRUE(Playing(1) && Playing(10));
@@ -1060,15 +1066,15 @@ TEST_F(EngineTest, NothingIsHeardWithoutAnEffectThatDoesNotComeBack) {
   ASSERT_TRUE(Until([&] { return StateOf(10) == State::kFailed; }));
   Press(1);
   EXPECT_TRUE(Silent());
-  engine->SetChain(kMix, {{{10, false}}});
+  SetChain(kMix, {{{10, false}}});
   EXPECT_TRUE(Sounds(1, 0.95f));
 }
 
 TEST_F(EngineTest, BusesAreMixedAndHaveEffectsAndMetersAsTracksDo) {
-  engine->SetChain(5, {.links = {{10}}, .bus = true});
+  SetChain(5, {.links = {{10}}, .bus = true});
   engine->SetMix(5, {.pan = -1.0});
-  engine->SetChain(1, {.out = {5}});
-  engine->SetChain(2, {.out = {kMix, 0.0f}, .sends = {{5, 0.5f}}});
+  SetChain(1, {.out = {5}});
+  SetChain(2, {.out = {kMix, 0.0f}, .sends = {{5, 0.5f}}});
   engine->Set(1, plugin, Saved(0.4f));
   engine->Set(2, plugin, Saved(0.4f));
   engine->Set(10, effect, Half());
@@ -1082,16 +1088,22 @@ TEST_F(EngineTest, BusesAreMixedAndHaveEffectsAndMetersAsTracksDo) {
   EXPECT_TRUE(Until([&] { return Silent(); }));
   engine->SetMix(5, {});
   EXPECT_TRUE(Hears(0.3f));
-  engine->Remove(5);  // So it goes straight to the mix.
+  // Another with the same number is mixed as if there had been none.
+  engine->SetMix(5, {.mute = true});
+  engine->Remove(5);
+  engine->SetMix(5, {});
+  EXPECT_TRUE(Hears(0.3f));
+  chains.erase(5);
+  engine->SetChains(chains);  // So it goes straight to the mix.
   EXPECT_TRUE(Hears(0.4f));
 }
 
 // All of it is told again to the next process.
 TEST_F(EngineTest, BusesComeBackAfterACrash) {
-  engine->SetChain(5, {.links = {{10}}, .bus = true});
+  SetChain(5, {.links = {{10}}, .bus = true});
   engine->SetMix(5, {.volume = Mix::kQuietest});
-  engine->SetChain(1, {.out = {5}});
-  engine->SetChain(2, {.out = {5}});
+  SetChain(1, {.out = {5}});
+  SetChain(2, {.out = {5}});
   engine->Set(1, plugin, Saved(0.4f));
   engine->Set(2, plugin, Saved(0.4f));
   engine->Set(10, effect, Half());
@@ -1106,8 +1118,8 @@ TEST_F(EngineTest, BusesComeBackAfterACrash) {
 }
 
 TEST_F(EngineTest, ABusIsSilentWhileAnEffectOnItHasCrashed) {
-  engine->SetChain(5, {.links = {{10}}, .bus = true});
-  engine->SetChain(1, {.out = {5}});
+  SetChain(5, {.links = {{10}}, .bus = true});
+  SetChain(1, {.out = {5}});
   engine->Set(1, plugin, Saved(0.95f));
   engine->Set(2, plugin, Saved(0.5f));
   engine->Set(10, effect, Half());
@@ -1122,7 +1134,7 @@ TEST_F(EngineTest, ABusIsSilentWhileAnEffectOnItHasCrashed) {
 
 TEST_F(EngineTest, ASidechainIsThereOnlyWhileItHearsSomething) {
   engine->SetMix(1, {.mute = true});
-  engine->SetChain(2, {{{10}}});
+  SetChain(2, {{{10}}});
   engine->Set(1, plugin, Saved(0.1f));
   engine->Set(2, plugin, Saved(0.6f));
   engine->Set(10, effect, Half());
@@ -1132,7 +1144,7 @@ TEST_F(EngineTest, ASidechainIsThereOnlyWhileItHearsSomething) {
   Press(1);
   EXPECT_TRUE(Sounds(2, 0.3f));
   Press(2);
-  engine->SetChain(2, {{{10, true, 1}}});
+  SetChain(2, {{{10, true, 1}}});
   EXPECT_TRUE(Hears(0.25f));
   engine->Set(1, plugin, Saved(0.2f));  // Another number.
   ASSERT_TRUE(Playing(1));
@@ -1141,7 +1153,7 @@ TEST_F(EngineTest, ASidechainIsThereOnlyWhileItHearsSomething) {
   engine->Set(10, effect, Half());  // And it has one from the first.
   ASSERT_TRUE(Playing(10));
   EXPECT_TRUE(Hears(0.2f));
-  engine->SetChain(2, {{{10}}});
+  SetChain(2, {{{10}}});
   EXPECT_TRUE(Hears(0.3f));
 }
 
@@ -1149,7 +1161,7 @@ TEST_F(EngineTest, ASidechainIsThereOnlyWhileItHearsSomething) {
 TEST_F(EngineTest, AnEffectCanBeThereBeforeWhatItIsOn) {
   ASSERT_TRUE(Until([&] { return engine->devices().buffer > 0; }));
   const auto late = static_cast<float>(engine->devices().buffer) / 24000.0f;
-  engine->SetChain(1, {{{10}}});
+  SetChain(1, {{{10}}});
   engine->Set(10, effect, Saved(effect, 0.5f, late));
   ASSERT_TRUE(Playing(10));
   engine->Set(1, plugin, Saved(0.5f));
@@ -1159,7 +1171,7 @@ TEST_F(EngineTest, AnEffectCanBeThereBeforeWhatItIsOn) {
 
 TEST_F(EngineTest, TracksStayInTimeWithOneThatBecomesLate) {
   engine->SetTimeline({.tempo = {{0, 120}}, .loop = Loop{0, 4 * kTicksPerBeat}});
-  engine->SetChain(2, {{{10}}});
+  SetChain(2, {{{10}}});
   engine->Set(1, plugin, Saved(0.25f));
   engine->Set(2, plugin, Saved(0.5f));
   engine->Set(10, effect, Saved(effect, testing::kLateLaterLevel, 0.5f));

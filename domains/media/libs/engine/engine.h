@@ -90,12 +90,11 @@ class Engine final : private juce::Timer {
   void SetNotes(int track, std::vector<Note> notes);
   // How it goes into the mix, in the same way.
   void SetMix(int track, const Mix& mix);
-  // The effects that a track, a bus or kMix goes through, by numbers of their own that no track
-  // has, and where it goes after them. All of the numbers here are ours. Each effect is Set like a
+  // The effects that each track, each bus and kMix goes through, and where it goes after them. All
+  // of the numbers are ours, and those of effects and buses are no track's. An effect is Set like a
   // track, once it is here. While one that isn't off here is lost, nothing comes out of what it is
-  // on. Any other that doesn't play is passed by. A bus has a number as a track does, and is there
-  // from its SetChain to its Remove.
-  void SetChain(int track, Chain chain);
+  // on. Any other that doesn't play is passed by.
+  void SetChains(Chains chains);
   void SetTimeline(const Timeline& timeline);
   // From here on, in ticks, after a bar of clicks if it counts in. If a plug-in crashes it goes on
   // from there once the rest have loaded.
@@ -165,7 +164,7 @@ class Engine final : private juce::Timer {
   std::optional<Watchdog> watchdog_;  // Of that.
   std::map<int, std::vector<Note>> notes_;
   std::map<int, Mix> mixes_;
-  std::map<int, Chain> chains_;
+  Chains chains_;
   Timeline timeline_;
   bool playing_ = false;
   bool resuming_ = false;  // Once all have loaded.

@@ -180,6 +180,7 @@ TEST(ReachesTest, WhateverWayTheSoundTakes) {
   EXPECT_TRUE(Reaches(song, 3, 12));  // And from there.
   EXPECT_TRUE(Reaches(song, 13, 12));
   EXPECT_TRUE(Reaches(song, 13, 13));
+  EXPECT_FALSE(Reaches(song, 3, 7, false));
   EXPECT_FALSE(Reaches(song, 12, 13));
   EXPECT_FALSE(Reaches(song, 12, 7));
   EXPECT_FALSE(Reaches(song, 7, 3));
