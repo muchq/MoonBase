@@ -59,7 +59,7 @@ jobs:
             # A poster and the list, with nothing round them.
             grep -qE '^AXWindow\|.*\|1100x560$' <<<"$text"
             # Its rows scroll, but not under the window's buttons.
-            ! cmp out/list0.bmp out/list1.bmp
+            [ "$(cmp -s out/list0.bmp out/list1.bmp; echo $?)" = 1 ]
             cmp out/buttons0.bmp out/buttons1.bmp
             grep -qE "^AXRadioButton\|.*$channel.*\|1$" <<<"$text"
           done
