@@ -32,7 +32,23 @@ class Delay {
       return;
     }
     const auto mask = static_cast<std::int64_t>(last_.getNumSamples()) - 1;
-    for (int i = 0; i < samples; ++i, ++written_) {
+    // Most often nothing changes, and as much as there is can go at once.
+    int i = 0;
+    while (now_ == wanted && next_ == wanted && written_ >= wanted && i < samples) {
+      const auto to = written_ & mask, from = (written_ - wanted) & mask;
+      // Before it comes round to what it has yet to read, or to the end of either.
+      const int some = static_cast<int>(
+          std::min({std::int64_t{samples - i}, mask + 1 - to, mask + 1 - from,
+                    std::max(std::int64_t{wanted}, std::int64_t{1}), mask + 1 - wanted}));
+      for (int c = 0; c < 2; ++c) {
+        float* const last = last_.getWritePointer(c);
+        juce::FloatVectorOperations::copy(last + to, in[c] + i, some);
+        juce::FloatVectorOperations::copy(out[c] + i, last + from, some);
+      }
+      i += some;
+      written_ += some;
+    }
+    for (; i < samples; ++i, ++written_) {
       if (next_ == now_ && wanted != now_ && written_ >= wanted) {
         next_ = wanted;
         faded_ = 0;

@@ -58,6 +58,22 @@ TEST_F(DelayTest, GetsThereAndBackWithoutAJump) {
     ASSERT_LE(std::abs(all[i] - all[i - 1]), 1.0f + 100.0f / kFade + 0.01f) << i;
 }
 
+// It keeps no more than it has to, and goes round that in steps of any size.
+TEST_F(DelayTest, IsExactWhateverTheBlock) {
+  for (const int wanted : {1, 33, 64, 99, 100}) {
+    at = 1;
+    Play(200, wanted, true);
+    for (const int samples : {1, 7, 64, 99, 100, 127, 128, 129, 500})
+      for (int turn = 0; turn < 3; ++turn) {
+        const int first = at;
+        const auto all = Play(samples, wanted);
+        for (int i = 0; i < samples; ++i)
+          ASSERT_EQ(all[static_cast<size_t>(i)], static_cast<float>(first + i - wanted))
+              << wanted << " late, " << samples << " at once";
+      }
+  }
+}
+
 TEST_F(DelayTest, IsNeverMoreThanItHasRoomFor) {
   EXPECT_EQ(Play(300, 1000, true).back(), 300.0f - kMost);
   EXPECT_TRUE(delay.Is(1000));
