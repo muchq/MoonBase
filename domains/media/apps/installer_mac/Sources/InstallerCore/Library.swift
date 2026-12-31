@@ -86,11 +86,11 @@ public final class Library {
         }
     }
 
-    public var updateAllTitle: String { updates.allSatisfy { $0.action == .add } ? "Add All" : "Update All" }
+    public var updateAllTitle: String { updates.allSatisfy { $0.action == .add } ? "Add Missing Formats" : "Update All" }
 
     public func updateAll() async { await install(updates) }
 
-    /// Only what isn't installed. Updates are apart, so a player can add plug-ins without changing any in use.
+    /// Only what isn't installed. Updates are apart, so a player can install more without changing any in use.
     public func installAll() async { await install(installs) }
 
     /// How many, and how much there is to download.
@@ -149,23 +149,38 @@ public final class Library {
     /// `body` returns the formats it changed that may be open.
     private func change(_ plugins: [Plugin], _ body: @MainActor (Plugin) async throws -> Set<Format>) async {
         await perform {
-            var problems: [String] = []
+            var problems: [(reason: String, plugins: [String])] = []
+            var untried = 0
             for (index, plugin) in plugins.enumerated() {
                 self.working = plugin.name
-                self.progress = plugins.count > 1 ? "\(index + 1) of \(plugins.count)" : nil
+                self.progress = plugins.count > 1 ? "\(plugin.name), \(index + 1) of \(plugins.count)" : nil
                 self.step = nil
                 do {
                     self.stale.formUnion(try await body(plugin))
                 } catch {
-                    problems.append("\(plugin.name): \(error.localizedDescription)")
+                    let reason = error.localizedDescription
+                    if let known = problems.firstIndex(where: { $0.reason == reason }) {
+                        problems[known].plugins.append(plugin.name)
+                    } else {
+                        problems.append((reason, [plugin.name]))
+                    }
+                    // Without a connection each of the rest would fail too, and could take a minute to.
+                    if error is URLError { untried = plugins.count - index - 1 }
                 }
                 self.copies[plugin.name] = self.installer.copy(of: plugin.name)
                 self.show()
+                if untried > 0 { break }
             }
             self.working = nil
             self.progress = nil
             self.step = nil
-            if problems.isEmpty { self.completed += 1 } else { self.problem = problems.joined(separator: "\n") }
+            guard !problems.isEmpty else {
+                self.completed += 1
+                return
+            }
+            var lines = problems.map { "\($0.plugins.formatted()): \($0.reason)" }
+            if untried > 0 { lines.append("The other \(untried) weren’t tried.") }
+            self.problem = lines.joined(separator: "\n")
         }
     }
 

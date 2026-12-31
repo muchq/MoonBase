@@ -243,6 +243,8 @@ struct Installer: Sendable {
         let stage = try makeStage(beside: plugIns)
         defer { try? FileManager.default.removeItem(at: stage) }
         try move(present.map { (place(of: plugin, as: $0), stage.appending(path: $0.rawValue)) })
+        // There can be one in each Applications folder.
+        if present.contains(.app) { try remove(plugin, [.app]) }
     }
 
     /// The version of this app that is on disk, which stays the new one after an update until it is opened again.
