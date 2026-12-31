@@ -7,6 +7,7 @@
 #include "domains/media/apps/studio/desk.h"
 #include "domains/media/apps/studio/dialogs.h"
 #include "domains/media/apps/studio/files.h"
+#include "domains/media/apps/studio/render.h"
 #include "domains/media/apps/studio/search.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/transport.h"
@@ -23,6 +24,10 @@ juce::File Home() {
 #endif
   return folder.getChildFile("MuchQ/Studio");
 }
+
+juce::File Program() { return juce::File::getSpecialLocation(juce::File::currentExecutableFile); }
+// What it knows of those on this computer.
+juce::File Plugins() { return Home().getChildFile("Plug-ins.xml"); }
 
 juce::PropertiesFile::Options Kept() {
   juce::PropertiesFile::Options options;
@@ -101,10 +106,6 @@ class Studio final {
   void ToFront() { window_.toFront(true); }
 
  private:
-  static juce::File Program() {
-    return juce::File::getSpecialLocation(juce::File::currentExecutableFile);
-  }
-
   void Refresh() {
     desk_.Refresh();
     commands_.menuItemsChanged();
@@ -132,8 +133,7 @@ class Studio final {
   Files files_{session_, dialogs_};
   Commands commands_{session_, files_, transport_, desk_.arrangement()};
   Window window_{desk_, commands_};
-  Search search_{Program(), Home().getChildFile("Plug-ins.xml"),
-                 [this](const auto& found) { session_.SetInstalled(found); }};
+  Search search_{Program(), Plugins(), [this](const auto& found) { session_.SetInstalled(found); }};
 };
 
 class App final : public juce::JUCEApplication {
@@ -161,6 +161,8 @@ juce::JUCEApplicationBase* Make() { return new App(); }
 
 int main(int argc, char** argv) {
   if (const auto code = engine::Help(argc, argv)) return *code;
+  if (const auto code = studio::Render(argc, argv, studio::Program(), studio::Plugins()))
+    return *code;
   juce::JUCEApplicationBase::createInstance = &studio::Make;
   return juce::JUCEApplicationBase::main(argc, const_cast<const char**>(argv));
 }

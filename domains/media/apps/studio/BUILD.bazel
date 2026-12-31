@@ -10,22 +10,20 @@ cc_library(
     srcs = [
         "commands.cc",
         "dialogs.cc",
-        "search.cc",
     ],
     hdrs = [
         "commands.h",
         "dialogs.h",
-        "search.h",
     ],
     linkstatic = True,
     deps = [
         ":arrangement",
         ":desk",
         ":files",
+        ":part",
+        ":search",
         ":session",
         ":transport",
-        "//domains/media/libs/engine:finder",
-        "//domains/media/libs/engine:scanner",
         "@rules_juce//juce:app",
         "@rules_juce//juce:processors",
     ],
@@ -78,6 +76,8 @@ juce_app(
         ":app",
         ":desk",
         ":files",
+        ":render",
+        ":search",
         ":session",
         ":transport",
         ":version",
@@ -264,22 +264,69 @@ cc_test(
 )
 
 cc_library(
-    name = "files",
-    srcs = [
-        "files.cc",
-        "part.cc",
-    ],
-    hdrs = [
-        "files.h",
-        "part.h",
-    ],
+    name = "part",
+    srcs = ["part.cc"],
+    hdrs = ["part.h"],
     linkstatic = True,
     deps = [
-        ":session",
-        "//domains/media/libs/engine:exporter",
         "//domains/media/libs/engine:job",
         "//domains/media/libs/engine:sequencer",
         "//domains/media/libs/project",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "part_test",
+    size = "small",
+    srcs = ["part_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":part",
+        "//domains/media/libs/engine:timeline",
+        "//domains/media/libs/project",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "files",
+    srcs = ["files.cc"],
+    hdrs = ["files.h"],
+    linkstatic = True,
+    deps = [
+        ":part",
+        ":session",
+        "//domains/media/libs/engine:exporter",
+        "//domains/media/libs/engine:job",
+        "//domains/media/libs/project",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "render",
+    srcs = ["render.cc"],
+    hdrs = ["render.h"],
+    linkstatic = True,
+    deps = [
+        ":part",
+        ":search",
+        "//domains/media/libs/engine:exporter",
+        "//domains/media/libs/engine:job",
+        "//domains/media/libs/project",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "search",
+    srcs = ["search.cc"],
+    hdrs = ["search.h"],
+    linkstatic = True,
+    deps = [
+        "//domains/media/libs/engine:finder",
+        "//domains/media/libs/engine:scanner",
         "@rules_juce//juce:processors",
     ],
 )
@@ -310,8 +357,45 @@ cc_test(
     deps = [
         ":answers",
         ":files",
+        ":part",
         ":session",
         "//domains/media/libs/engine/testing:faults",
+        "@googletest//:gtest_main",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "render_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["render_test.cc"],
+    data = [
+        ":MuchQ-Studio",
+        "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:silent_engine",
+    ],
+    env = {
+        "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+        "STUDIO": "$(rootpath :MuchQ-Studio)",
+    },
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":answers",
+        ":files",
+        ":session",
+        "//domains/media/libs/engine/testing:faults",
+        "//domains/media/libs/project",
         "@googletest//:gtest_main",
         "@rules_juce//juce:app",
     ],

@@ -3,7 +3,6 @@
 #include <utility>
 
 #include "domains/media/libs/engine/sequencer.h"
-#include "domains/media/libs/project/project.h"
 
 namespace studio {
 namespace {
@@ -16,21 +15,21 @@ engine::Loop RangeOf(const project::Project& song, Part part, engine::Loop selec
 
 }  // namespace
 
-bool Has(const Session& session, Part part, engine::Loop selection) {
-  const auto range = RangeOf(session.song(), part, selection);
+bool Has(const project::Project& song, Part part, engine::Loop selection) {
+  const auto range = RangeOf(song, part, selection);
   return range.end > range.start;
 }
 
-Order Place(Session& session, Part part, const juce::File& where, engine::Loop selection) {
-  const auto& song = session.song();
-  const auto [from, to] = RangeOf(song, part, selection);
+Order Place(const project::Project& song, const Find& find, double rate, Part part,
+            const juce::File& where, engine::Loop selection) {
+  const auto range = RangeOf(song, part, selection);
   Order order;
   auto& job = order.job;
   job.timeline = {.tempo = song.tempo, .meters = song.meters};
-  job.from = from;
-  job.to = to;
+  job.from = range.start;
+  job.to = range.end;
   job.rings = part == Part::kSong || part == Part::kEachTrack;
-  if (const double rate = session.engine().devices().rate; rate > 0) job.rate = rate;
+  job.rate = rate;
   if (part != Part::kEachTrack) job.outputs.push_back({where, {}});
 
   const auto digits = juce::String(song.tracks.size()).length();
@@ -39,14 +38,10 @@ Order Place(Session& session, Part part, const juce::File& where, engine::Loop s
   for (const auto& track : song.tracks) {
     ++number;
     auto notes = project::NotesOf(track);
-    const bool has_any = engine::AnySound(notes, tempo, job.rate, {from, to});
-    const auto loaded = session.engine().tracks().find(track.id);
-    using State = engine::Engine::State;
-    const auto state = loaded == session.engine().tracks().end() || !track.instrument
-                           ? State::kFailed
-                           : loaded->second.state;
-    if (state != State::kPlaying) {
-      if (has_any) (state == State::kLoading ? order.loading : order.silent).add(track.name);
+    const bool has_any = engine::AnySound(notes, tempo, rate, range);
+    const auto found = track.instrument ? find(track) : Found();
+    if (!found.plugin) {
+      if (has_any) (found.loading ? order.loading : order.silent).push_back(track.id);
       continue;
     }
     if (part == Part::kEachTrack) {
@@ -56,10 +51,15 @@ Order Place(Session& session, Part part, const juce::File& where, engine::Loop s
       job.outputs.push_back({where.getChildFile(juce::File::createLegalFileName(name)), {}});
     }
     job.outputs.back().tracks.push_back(
-        {loaded->second.plugin, *track.instrument->settings, std::move(notes)});
+        {*found.plugin, *track.instrument->settings, std::move(notes)});
   }
   if (!job.outputs.empty() && job.outputs[0].tracks.empty()) job.outputs.clear();
   return order;
+}
+
+juce::String TooLoud(float peak) {
+  const auto over = juce::Decibels::gainToDecibels(peak);
+  return over < 0.1f ? juce::String() : juce::String(over, 1) + " dB too loud";
 }
 
 }  // namespace studio
