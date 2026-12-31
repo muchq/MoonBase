@@ -347,6 +347,80 @@ class PluginsTest(unittest.TestCase):
         self.github.server_close()
         self.assertIn("GitHub", self.fails("list"))
 
+    # With no connection
+
+    def offline(self, *plugins):
+        """Unpacks an offline installer, as scripts/offline-installer makes it, and returns its script."""
+        folder = self.home / "Sound & Music 100%" / "MuchQ-Plug-Ins-2027.01.15"
+        folder.mkdir(parents=True)
+        for name, version in plugins:
+            self.github.release(name, version)
+        listed = []
+        for release in self.github.releases:
+            assets = [{"name": asset["name"], "browser_download_url": asset["name"]} for asset in release["assets"]]
+            listed.append({**release, "assets": assets})
+            for asset in assets:
+                (folder / asset["name"]).write_bytes(self.github.files[f"/{release['tag_name']}/{asset['name']}"])
+        (folder / "muchq-releases.json").write_text(json.dumps(listed))
+        self.github.releases, self.github.status = [], 500  # So asking GitHub would fail.
+        return shutil.copy(SCRIPT, folder)
+
+    def runs_offline(self, script, *args):
+        result = self.run_script(command=[sys.executable, script, *args], MUCHQ_RELEASES="")
+        self.assertNotIn("Traceback", result.stderr)
+        return result
+
+    def test_installs_everything_from_the_files_beside_it(self):
+        script = self.offline(("Moono", "1.2.0"), ("Quokka", "1.0.0"))
+        result = self.runs_offline(script, "install", "--all")
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertNotIn("Downloading", result.stdout)
+        self.holds("Moono", "MuchQ Moono 1.2.0")
+        self.holds("Quokka", "MuchQ Quokka 1.0.0")
+
+    def test_offline_leaves_a_newer_version(self):
+        self.installed("Moono", "MuchQ Moono 1.10.0", "1.10.0")
+        self.installed("Quokka", "MuchQ Quokka 0.9.0", "0.9.0")
+        script = self.offline(("Moono", "1.2.0"), ("Quokka", "1.0.0"))
+        self.assertEqual(self.runs_offline(script, "install", "--all").returncode, 0)
+        self.holds("Moono", "MuchQ Moono 1.10.0")
+        self.holds("Quokka", "MuchQ Quokka 1.0.0")
+
+    def test_updates_online_what_was_installed_offline(self):
+        self.runs_offline(self.offline(("Moono", "1.2.0")), "install", "moono")
+        self.github.status = 200
+        self.github.release("Moono", "1.3.0")
+        self.succeeds("update")
+        self.holds("Moono", "MuchQ Moono 1.3.0")
+
+    def test_says_which_file_is_missing_offline(self):
+        script = self.offline(("Moono", "1.2.0"), ("Quokka", "1.0.0"))
+        file = pathlib.Path(script).with_name("Moono-1.2.0-linux-x86_64.tar.gz")
+        file.unlink()
+        result = self.runs_offline(script, "install", "--all")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(file.name, result.stderr)
+        self.assertNotIn("GitHub", result.stderr)
+        self.holds("Quokka", "MuchQ Quokka 1.0.0")
+
+    def test_install_all_goes_by_the_channel(self):
+        self.github.release("Moono", "1.0.0")
+        self.github.release("Panini", "1.0.0", beta=True)
+        self.succeeds("install", "--all")
+        self.assertEqual([p.name for p in self.folder.iterdir()], ["Moono.vst3"])
+        self.succeeds("install", "--all", "--beta")
+        self.holds("Panini", "MuchQ Panini 1.0.0")
+
+    def test_install_needs_names_or_all_and_not_both(self):
+        self.github.release("Moono", "1.0.0")
+        for names in ([], ["--all", "moono"]):
+            self.assertIn("usage", self.fails("install", *names))
+        self.assertFalse(self.folder.exists())
+
+    def test_doesnt_take_the_offline_installer_for_a_plugin(self):
+        self.github.release("MuchQ-Plug-Ins", "2027.01.15")
+        self.assertEqual(self.succeeds("list"), "")
+
     # What it didn't install
 
     def test_leaves_alone_what_it_didnt_install(self):

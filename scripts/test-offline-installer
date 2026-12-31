@@ -1,0 +1,161 @@
+#!/bin/bash
+# Pins scripts/offline-installer, which decides what the offline installer holds and when it is made
+# again, and the workflow that runs it. GitHub is a fake here. test-plugin-release covers the Mac package.
+set -uo pipefail
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+OFFLINE=$REPO/scripts/offline-installer
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+FAILURES=0
+check() { # DESCRIPTION COMMAND...
+  local desc=$1
+  shift
+  if "$@"; then echo "  ok    $desc"; else
+    echo "  FAIL  $desc"
+    FAILURES=$((FAILURES + 1))
+  fi
+}
+fails() { ! "$@"; }
+
+mkdir "$WORK/bin" "$WORK/assets"
+export RELEASES=$WORK/releases.json ASSETS=$WORK/assets CREATED=$WORK/created
+cat > "$WORK/bin/gh" <<'STUB'
+#!/bin/bash
+case "$*" in
+  "api --paginate "*/releases[?]*)
+    [ -z "${GH_DOWN:-}" ] || { echo "gh: HTTP 503" >&2; exit 1; }
+    # Each page is an array of its own.
+    jq -c '.[:2], .[2:]' "$RELEASES"
+    ;;
+  "release download "*)
+    while [ $# -gt 0 ]; do
+      [ "$1" != --pattern ] || files+=("$ASSETS/$2")
+      [ "$1" != --dir ] || dir=$2
+      shift
+    done
+    cp "${files[@]}" "$dir/"
+    ;;
+  "release create "*) echo "$*" >> "$CREATED"; cat > "$CREATED.notes" ;;
+  *) echo "unexpected: gh $*" >&2; exit 1 ;;
+esac
+STUB
+printf '#!/bin/bash\necho "${TODAY:-2027.01.15}"\n' > "$WORK/bin/date"
+chmod +x "$WORK/bin/"*
+offline() { PATH="$WORK/bin:$PATH" "$OFFLINE" "$@" 2> "$WORK/said"; }
+
+echo '[]' > "$RELEASES"
+release() { # NAME VERSION [stable|beta|draft] [WITHOUT]: adds one, newest first
+  local name=$1 version=$2 kind=${3:-stable} without=${4:-nothing} file
+  for file in "$name-$version".pkg "$name-$version"-linux-x86_64.tar.gz; do
+    echo "$file" > "$ASSETS/$file"
+    (cd "$ASSETS" && shasum -a 256 "$file" > "$file.sha256")
+    echo "$file"
+    echo "$file.sha256"
+  done | grep -v -- "$without" | jq -Rn --arg tag "${name,,}-v$version" --arg kind "$kind" --slurpfile all "$RELEASES" '
+    [{tag_name: $tag, draft: ($kind == "draft"), prerelease: ($kind == "beta"), body: "- Something.",
+      html_url: "https://notes/\($tag)", assets: [inputs | {name: .}]}] + $all[0]' > "$WORK/next"
+  mv "$WORK/next" "$RELEASES"
+}
+change() { jq "$1" "$RELEASES" > "$WORK/next" && mv "$WORK/next" "$RELEASES"; } # FILTER
+holds() { [ "$(offline plan | jq -r '[.plugins[] | "\(.name) \(.version)"] | join(", ")')" = "$1" ]; }
+needed() { [ "$(offline plan | jq -r .needed)" = "$1" ]; }
+
+echo "plan"
+check "nothing stable is a failure, not an empty installer" fails offline plan
+release Quokka 1.1.0
+release Moono 1.9.0
+release Moono 1.10.0
+release Moono 1.2.0
+check "holds the newest stable version of each, wherever it is in the list" holds "Moono 1.10.0, Quokka 1.1.0"
+release Moono 2.0.0 beta
+release Panini 1.0.0 beta
+release Quokka 1.2.0 draft
+check "and no betas or drafts" holds "Moono 1.10.0, Quokka 1.1.0"
+release Podcasts 9.0.0 stable '\.pkg'
+release Moono 1.11.0 stable '\.tar\.gz'
+release Quokka 1.3.0 stable '\.pkg\.sha256'
+check "nor anything without every file" holds "Moono 1.10.0, Quokka 1.1.0"
+change 'map(if .tag_name == "moono-v2.0.0" then .assets[].name |= sub("2.0.0"; "3.0.0") | .prerelease = false else . end)'
+check "nor files that aren't the release's own version" holds "Moono 1.10.0, Quokka 1.1.0"
+check "is versioned by the date" [ "$(offline plan | jq -r .version)" = 2027.01.15 ]
+check "is needed when there is none" needed true
+GH_DOWN=1 check "not being able to ask GitHub is a failure" fails offline plan
+
+echo "publish"
+offline plan > "$WORK/plan"
+mkdir "$WORK/files" "$WORK/out"
+check "fetches the files" offline fetch "$WORK/plan" "$WORK/files"
+check "those in the plan and no others" [ "$(cd "$WORK/files" && echo *.pkg *.gz)" = \
+  "Moono-1.10.0.pkg Quokka-1.1.0.pkg Moono-1.10.0-linux-x86_64.tar.gz Quokka-1.1.0-linux-x86_64.tar.gz" ]
+echo damaged > "$ASSETS/Moono-1.10.0.pkg"
+mkdir "$WORK/damaged"
+check "refuses one that doesn't match its checksum" fails offline fetch "$WORK/plan" "$WORK/damaged"
+: > "$CREATED"
+check "isn't published without the Mac package" fails offline publish "$WORK/plan" abc123 "$WORK/out"
+check "at all" [ ! -s "$CREATED" ]
+check "makes the Linux file" offline linux "$WORK/plan" "$WORK/files" "$WORK/out"
+echo package > "$WORK/out/MuchQ-Plug-Ins-2027.01.15.pkg"
+check "publishes both" offline publish "$WORK/plan" abc123 "$WORK/out"
+for file in .pkg .pkg.sha256 -linux-x86_64.tar.gz -linux-x86_64.tar.gz.sha256; do
+  check "with its $file" grep -qF "/MuchQ-Plug-Ins-2027.01.15$file" "$CREATED"
+done
+check "from the commit that made it" grep -q -- '^release create offline-v2027.01.15 .*--target abc123 ' "$CREATED"
+check "without becoming the repository's latest" grep -q -- '--latest=false' "$CREATED"
+check "saying which versions it holds" grep -qxF -- '- [Moono 1.10.0](https://notes/moono-v1.10.0)' "$CREATED.notes"
+check "and how to install it on each" bash -c 'grep -q "\.pkg" "$1" && grep -q "install --all" "$1"' _ "$CREATED.notes"
+
+echo "the Linux file"
+mkdir -p "$WORK/home/Down loads"
+tar -xzf "$WORK/out/MuchQ-Plug-Ins-2027.01.15-linux-x86_64.tar.gz" -C "$WORK/home/Down loads"
+FOLDER="$WORK/home/Down loads/MuchQ-Plug-Ins-2027.01.15"
+check "says what to run" grep -qF './muchq-plugins install --all' "$FOLDER/README.txt"
+listed() { [ "$(HOME=$WORK/home "$FOLDER/muchq-plugins" list | grep -v '^ ' | tr -s ' ')" = "$1" ]; }
+check "its installer lists what it holds" listed $'Moono not installed (1.10.0)\nQuokka not installed (1.1.0)'
+check "has each file and its checksum" bash -c 'cd "$1" && shasum -a 256 -c ./*.sha256 > /dev/null' _ "$FOLDER"
+check "and no Mac ones" bash -c '! ls "$1" | grep -q pkg' _ "$FOLDER"
+
+echo "making it again"
+# What GitHub then has. It gives back notes edited in a browser with other line ends.
+jq -Rs --slurpfile all "$RELEASES" '[{tag_name: "offline-v2027.01.15", draft: false, prerelease: false,
+  body: gsub("\n"; "\r\n"), html_url: "x", assets: [{name: "MuchQ-Plug-Ins-2027.01.15.pkg"}]}] + $all[0]' \
+  "$CREATED.notes" > "$WORK/next" && mv "$WORK/next" "$RELEASES"
+export TODAY=2027.02.01
+check "isn't needed while nothing has changed" needed false
+check "nor is it one of its own plug-ins" holds "Moono 1.10.0, Quokka 1.1.0"
+release Moono 1.12.0 beta
+check "nor for a beta" needed false
+change 'map(if .tag_name == "moono-v1.12.0" then .prerelease = false else . end)'
+check "but is once that is promoted" needed true
+check "with it in" holds "Moono 1.12.0, Quokka 1.1.0"
+TODAY=2027.01.15 check "though not twice in a day" needed false
+check "and says so" grep -q "tomorrow" "$WORK/said"
+change 'map(select(.tag_name != "moono-v1.12.0"))'
+release Panini 1.0.1
+check "or once a new plug-in is stable" needed true
+change 'map(select(.tag_name != "panini-v1.0.1")) | map(select(.tag_name != "quokka-v1.1.0"))'
+check "or one is withdrawn" needed true
+
+echo "the workflow"
+WORKFLOW=$REPO/.github/workflows/release-offline.yml
+RELEASE_JOB=$(sed -n '/^  release:/,$p' "$WORKFLOW")
+in_order() { # TEXT...: the release job has them all, in this order
+  local text line last=0
+  for text in "$@"; do
+    line=$(grep -nF -- "$text" <<<"$RELEASE_JOB" | head -1 | cut -d: -f1)
+    [ -n "$line" ] && [ "$line" -gt "$last" ] || return 1
+    last=$line
+  done
+}
+check "looks every day for what was promoted" grep -q '^    - cron: ' "$WORKFLOW"
+check "releases only from main" grep -qF "github.ref == 'refs/heads/main'" <<<"$RELEASE_JOB"
+check "and only when needed" grep -qF "fromJSON(needs.plan.outputs.plan).needed" <<<"$RELEASE_JOB"
+check "after trying the Linux file" grep -qE 'needs: .*linux' <<<"$RELEASE_JOB"
+check "and checking and installing the package" in_order 'secrets.DEVELOPER_ID' \
+  'developer-id import' 'plugin-package release-offline' 'developer-id remove' 'plugin-package verify' 'plugin-package try' 'offline-installer publish'
+
+if [ "$FAILURES" -ne 0 ]; then
+  echo "$FAILURES failure(s)"
+  exit 1
+fi
