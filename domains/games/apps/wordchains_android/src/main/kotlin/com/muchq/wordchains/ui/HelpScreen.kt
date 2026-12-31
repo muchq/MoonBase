@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muchq.games.wordchains.Sprint
 import com.muchq.wordchains.BuildConfig
 import com.muchq.wordchains.R
 
@@ -49,7 +50,8 @@ fun HelpScreen(onBack: () -> Unit) = CardScreen {
         Control(
             R.drawable.ic_skip,
             "Skip",
-            "In Time Attack, pass over a puzzle for the next one. It costs 50 points, even below zero, and a sprint has two.",
+            "In Time Attack, pass over a puzzle for the next one. It costs ${Sprint.SKIP_PENALTY} points, even below " +
+                "zero, and a sprint has ${Sprint.SKIP_LIMIT}.",
         )
     }
     TextButton({ links.openUri("https://wordchains.uk/privacy") }) { Text("Privacy policy") }

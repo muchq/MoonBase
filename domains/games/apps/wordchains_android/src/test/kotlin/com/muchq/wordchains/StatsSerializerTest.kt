@@ -59,7 +59,7 @@ class StatsSerializerTest {
     }
 
     @Test
-    fun `an unreadable file is corrupt, not a crash`() {
+    fun `an unreadable file is corrupt`() {
         listOf("", "{", "{}", saved.replace("2027-01-09", "someday"), saved.replace("-09.3", "-09.9")).forEach {
             assertThatThrownBy { read(it) }.describedAs(it).isInstanceOf(CorruptionException::class.java)
         }

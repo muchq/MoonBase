@@ -196,13 +196,13 @@ class WordChainsTest {
     fun `a daily solved the long way has a best path`() {
         app.difficulty = MEDIUM
         play(Mode.DAILY)
-        // Both of the day's possible starts can take a detour through WORD and WORM.
-        phone.enter(*(if (app.state!!.puzzle.start == "cold") arrayOf("cord", "word", "ward", "warm") else arrayOf("ward", "word", "cord", "cold")))
+        val detour = listOf("cold", "cord", "card", "ward", "word", "worm", "warm")
+        val chain = if (app.state!!.puzzle.start == "cold") detour else detour.reversed()
+        phone.enter(*chain.drop(1).toTypedArray())
         val result = app.state!!.result!!
-        assertThat(result.isOptimal).isTrue()
-        assertThat(app.bestPath(result)).isNull()
-        val long = result.copy(chain = listOf("cold", "cord", "card", "ward", "word", "worm", "warm"))
-        assertThat(app.bestPath(long)).hasSize(5)
+        assertThat(result.chain).isEqualTo(chain)
+        val best = app.bestPath(result)!!
+        assertThat(best).hasSize(5).startsWith(chain.first()).endsWith(chain.last())
     }
 
     @Test

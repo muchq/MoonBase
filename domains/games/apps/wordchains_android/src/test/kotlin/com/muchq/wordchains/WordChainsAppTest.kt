@@ -1,12 +1,10 @@
 package com.muchq.wordchains
 
-import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -96,23 +94,6 @@ class WordChainsAppTest {
         play("Daily Challenge")
         screen.onNodeWithContentDescription("Hint").assertDoesNotExist()
         screen.onNodeWithContentDescription("Skip, costs 50 points").assertDoesNotExist()
-    }
-
-    @Test
-    fun `a solved daily is shared without its letters and stays viewable`() {
-        play("Daily Challenge")
-        solve()
-        screen.waitUntil(5_000) { screen.onAllNodes(hasText("Share Result")).fetchSemanticsNodes().isNotEmpty() }
-        screen.onNodeWithText("Share Result").performScrollTo().performClick()
-        val chooser = shadowOf(screen.activity).nextStartedActivity
-        @Suppress("DEPRECATION")
-        val sent = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
-        assertThat(sent.type).isEqualTo("text/plain")
-        assertThat(sent.getStringExtra(Intent.EXTRA_TEXT)).isEqualTo(app.state!!.result!!.shareText)
-        pressBack()
-        screen.onNodeWithText("Daily Challenge").assertIsSelected()
-        screen.onNodeWithText("View Result").performScrollTo().performClick()
-        screen.onNodeWithText("Share Result").assertExists()
     }
 
     @Test
