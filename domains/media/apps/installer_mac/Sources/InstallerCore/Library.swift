@@ -23,9 +23,17 @@ public final class Library {
     public private(set) var ownUpdate: OwnRelease?
     public var isUpdatingItself: Bool { working == OwnRelease.name }
 
+    /// Which one it is of several, as in "Moono, 3 of 12".
+    public private(set) var progress: String?
+
+    public var installed: [Plugin] { plugins.filter { $0.installed != nil } }
+    /// What isn't installed, and comes in what is chosen.
+    public var installs: [Plugin] { plugins.filter { $0.action == .install } }
     public var updates: [Plugin] { plugins.filter { $0.installed != nil && $0.action != nil } }
 
     private var catalog = Catalog()
+    /// Updates to this app that need a newer macOS, which would mean opening it again.
+    private var tooNew: [Download] = []
     private var copies: [String: InstalledCopy] = [:]
     private let installer: Installer
     private let defaults: UserDefaults
@@ -80,13 +88,26 @@ public final class Library {
         }
     }
 
-    public var updateAllTitle: String { updates.allSatisfy { $0.action == .add } ? "Add All" : "Update All" }
+    public var updateAllTitle: String { updates.allSatisfy { $0.action == .add } ? "Add Missing Formats" : "Update All" }
 
     public func updateAll() async { await install(updates) }
 
+    /// Only what isn't installed. Updates are apart, so a player can install more without changing any in use.
+    public func installAll() async { await install(installs) }
+
+    /// How many, and how much there is to download.
+    public var installAllSize: String {
+        let bytes = installs.map(\.toDownload).reduce(0, +)
+        return "\(installs.count) plug-ins, \(bytes.formatted(.byteCount(style: .file)))"
+    }
+
+    public func removeAll() async { await remove(installed) }
+
     /// One format, or all that are installed.
-    public func remove(_ plugin: Plugin, _ format: Format? = nil) async {
-        await change([plugin]) { plugin in
+    public func remove(_ plugin: Plugin, _ format: Format? = nil) async { await remove([plugin], format) }
+
+    private func remove(_ plugins: [Plugin], _ format: Format? = nil) async {
+        await change(plugins) { plugin in
             let formats: Set<Format> = format.map { [$0] } ?? plugin.formats
             try self.installer.remove(plugin.name, formats)
             return formats.subtracting([.app])
@@ -109,8 +130,7 @@ public final class Library {
                 }
             } catch InstallerError.needsNewerSystem(let system) {
                 self.problem = InstallerError.needsNewerSystem(system).localizedDescription
-                // Until the next check, offer the newest that might open.
-                self.catalog.own.removeAll { $0 == offered }
+                self.tooNew.append(offered.zip)
                 self.show()
             } catch {
                 self.problem =
@@ -130,21 +150,38 @@ public final class Library {
     /// `body` returns the formats it changed that may be open.
     private func change(_ plugins: [Plugin], _ body: @MainActor (Plugin) async throws -> Set<Format>) async {
         await perform {
-            var problems: [String] = []
-            for plugin in plugins {
+            var problems: [(reason: String, plugins: [String])] = []
+            var untried = 0
+            for (index, plugin) in plugins.enumerated() {
                 self.working = plugin.name
+                self.progress = plugins.count > 1 ? "\(plugin.name), \(index + 1) of \(plugins.count)" : nil
                 self.step = nil
                 do {
                     self.stale.formUnion(try await body(plugin))
                 } catch {
-                    problems.append("\(plugin.name): \(error.localizedDescription)")
+                    let reason = error.localizedDescription
+                    if let known = problems.firstIndex(where: { $0.reason == reason }) {
+                        problems[known].plugins.append(plugin.name)
+                    } else {
+                        problems.append((reason, [plugin.name]))
+                    }
+                    // Without a connection each of the rest would fail too.
+                    if (error as? URLError)?.isLostConnection == true { untried = plugins.count - index - 1 }
                 }
                 self.copies[plugin.name] = self.installer.copy(of: plugin.name)
                 self.show()
+                if untried > 0 { break }
             }
             self.working = nil
+            self.progress = nil
             self.step = nil
-            if problems.isEmpty { self.completed += 1 } else { self.problem = problems.joined(separator: "\n") }
+            guard !problems.isEmpty else {
+                self.completed += 1
+                return
+            }
+            var lines = problems.map { "\($0.plugins.formatted()): \($0.reason)" }
+            if untried > 0 { lines.append("The other \(untried) weren’t tried.") }
+            self.problem = lines.joined(separator: "\n")
         }
     }
 
@@ -168,10 +205,20 @@ public final class Library {
 
     private func show() {
         plugins = installer.plugins(from: catalog.plugIns, on: channel, as: formats, copies: copies)
-        let newest = catalog.own.newest(on: channel)
+        let newest = catalog.own.filter { !tooNew.contains($0.zip) }.newest(on: channel)
         ownUpdate = newest.flatMap { newest in
             installer.ownVersion().flatMap { $0 < newest.version ? newest : nil }
         }
+    }
+}
+
+extension URLError {
+    /// Rather than something wrong with one download.
+    fileprivate var isLostConnection: Bool {
+        [
+            .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+            .dataNotAllowed, .internationalRoamingOff,
+        ].contains(code)
     }
 }
 
@@ -223,7 +270,7 @@ extension Plugin {
         ].compactMap(\.self).joined(separator: ", ")
     }
 
-    private var toDownload: Int64 { (offered?.downloads(for: changes) ?? []).map(\.size).reduce(0, +) }
+    fileprivate var toDownload: Int64 { (offered?.downloads(for: changes) ?? []).map(\.size).reduce(0, +) }
 
     public var status: String {
         if isUnwanted { return "No app: choose VST3 or Audio Unit to get it" }

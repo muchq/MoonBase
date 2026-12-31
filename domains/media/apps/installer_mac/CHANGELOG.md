@@ -1,5 +1,14 @@
 # MuchQ Installer
 
+## 1.3.0
+
+- **Install All** gets every plug-in you don't have, in the formats you chose. It is the big button when
+  you have none, and always in the new menu beside Check for Updates.
+- **Remove All** is in that menu too, and asks first. Your presets stay.
+- **Add All** is now called **Add Missing Formats**, which is what it does.
+- If your connection drops, it stops there instead of trying the rest.
+- Removing an app takes both copies, if you have one in each Applications folder.
+
 ## 1.2.0
 
 - MuchQ Installer updates itself: when there is a new version, press **Update and Reopen**. Versions

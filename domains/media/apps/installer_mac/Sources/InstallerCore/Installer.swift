@@ -240,9 +240,14 @@ struct Installer: Sendable {
     /// Removes each format that is there, or changes nothing. Presets stay.
     func remove(_ plugin: String, _ formats: Set<Format> = Set(Format.allCases)) throws {
         let present = try formats.inOrder.filter { try installedVersion(of: plugin, as: $0) != nil }
+        var bundles = present.map { place(of: plugin, as: $0) }
+        // There can be an app in each Applications folder.
+        if present.contains(.app), let shared = sharedApp(of: plugin), !bundles.contains(shared) {
+            bundles.append(shared)
+        }
         let stage = try makeStage(beside: plugIns)
         defer { try? FileManager.default.removeItem(at: stage) }
-        try move(present.map { (place(of: plugin, as: $0), stage.appending(path: $0.rawValue)) })
+        try move(bundles.enumerated().map { ($1, stage.appending(path: "\($0)")) })
     }
 
     /// The version of this app that is on disk, which stays the new one after an update until it is opened again.
@@ -307,11 +312,15 @@ struct Installer: Sendable {
     private func place(of plugin: String, as format: Format) -> URL {
         if let path = format.path(plugin) { return plugIns.appending(path: path) }
         let own = applications.appending(path: "\(plugin).app")
+        return exists(own) ? own : sharedApp(of: plugin) ?? own
+    }
+
+    /// Ours, in the main Applications folder. Nil if the player can't change it, as it would hold up the plug-ins
+    /// that go in with it.
+    private func sharedApp(of plugin: String) -> URL? {
         let shared = sharedApplications.appending(path: "\(plugin).app")
-        // One the player can't change would hold up the plug-ins that go in with it.
         let canChange = [shared, sharedApplications].allSatisfy { FileManager.default.isWritableFile(atPath: $0.path) }
-        let isOurs = Identity(of: shared)?.identifier == format.identifier(of: plugin)
-        return !exists(own) && isOurs && canChange ? shared : own
+        return canChange && Identity(of: shared)?.identifier == Format.app.identifier(of: plugin) ? shared : nil
     }
 
     /// Nil if it isn't there. Throws if what is there isn't ours.

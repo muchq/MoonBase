@@ -8,6 +8,7 @@ struct LibraryView: View {
     @AppStorage("plugin") private var selected = ""
     @State private var removing: Plugin?
     @State private var isRemoving = false
+    @State private var isRemovingAll = false
     /// The height of the title bar, which the window adds to the height we ask for.
     @State private var titleBar: CGFloat = 0
 
@@ -17,7 +18,10 @@ struct LibraryView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Sidebar(library: library, selection: Binding(get: { shown?.name }, set: { selected = $0 ?? selected }))
+            Sidebar(
+                library: library, selection: Binding(get: { shown?.name }, set: { selected = $0 ?? selected }),
+                removeAll: { isRemovingAll = true }
+            )
                 .frame(width: 220)
             Group {
                 if let shown {
@@ -52,6 +56,11 @@ struct LibraryView: View {
         } message: { _ in
             Text("Your presets stay.")
         }
+        .confirmationDialog("Remove everything that is installed?", isPresented: $isRemovingAll) {
+            Button("Remove All", role: .destructive) { Task { await library.removeAll() } }
+        } message: {
+            Text("This removes \(library.installed.map(\.name).formatted()). Your presets stay.")
+        }
         .alert("There was a problem", isPresented: hasProblem) {
         } message: {
             Text(library.problem ?? "")
@@ -80,6 +89,7 @@ struct LibraryView: View {
 private struct Sidebar: View {
     let library: Library
     @Binding var selection: String?
+    let removeAll: () -> Void
     @State private var isChoosing = false
 
     var body: some View {
@@ -144,15 +154,21 @@ private struct Sidebar: View {
                         .disabled(library.isBusy)
                     }
                 }
-                if !library.updates.isEmpty {
-                    Button {
-                        Task { await library.updateAll() }
-                    } label: {
-                        Text(library.updateAllTitle).frame(maxWidth: .infinity)
+                if let title = library.progress ?? titleForAll {
+                    VStack(spacing: 6) {
+                        Button {
+                            Task { await library.updates.isEmpty ? library.installAll() : library.updateAll() }
+                        } label: {
+                            // Says which it is on, whose row may be scrolled out of sight.
+                            Text(title).monospacedDigit().frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(library.isBusy)
+                        if titleForAll == installAll {
+                            Text(library.installAllSize).font(.callout).foregroundStyle(.secondary)
+                        }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(library.isBusy)
                 }
                 Button {
                     isChoosing.toggle()
@@ -187,6 +203,19 @@ private struct Sidebar: View {
                     .pickerStyle(.segmented)
                     .help("Betas come out first, and are less tested.")
                     Spacer()
+                    Menu("More", systemImage: "ellipsis.circle") {
+                        Button(library.installs.isEmpty ? installAll : "\(installAll) (\(library.installAllSize))") {
+                            Task { await library.installAll() }
+                        }
+                        .disabled(library.installs.isEmpty)
+                        Divider()
+                        Button("Remove All…", action: removeAll).disabled(library.installed.isEmpty)
+                    }
+                    .labelStyle(.iconOnly)
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Install or remove everything")
                     Button("Check for Updates", systemImage: "arrow.clockwise") {
                         Task { await library.refresh() }
                     }
@@ -200,6 +229,14 @@ private struct Sidebar: View {
             .padding(14)
         }
         .background(.background.secondary)
+    }
+
+    private let installAll = "Install All"
+
+    /// Nil when there is nothing out of date, and the player has chosen some and not others.
+    private var titleForAll: String? {
+        if !library.updates.isEmpty { return library.updateAllTitle }
+        return library.installed.isEmpty && !library.installs.isEmpty ? installAll : nil
     }
 }
 
