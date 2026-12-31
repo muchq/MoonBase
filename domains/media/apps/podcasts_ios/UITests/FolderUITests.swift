@@ -258,10 +258,8 @@ final class FolderUITests: XCTestCase {
     }
 
     func testAScrolledGridMenuStaysScrolled() {
-        let app = launch(["-demoFolders", "12", "-artworkDelay"])
+        let app = launch(["-demoFolders", "12", "-artworkDelay"], grid: true)
         XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
-        app.buttons["library-menu"].tap()
-        app.buttons["View as Grid"].tap()
         openNews(app)
         assertScrolledMenuHolds(app)
     }
@@ -269,19 +267,15 @@ final class FolderUITests: XCTestCase {
     /// A phone redraws the shelf as covers load and episodes download; an open
     /// menu stays put through it.
     func testAScrolledGridMenuStaysScrolledWhileTheShelfRedraws() {
-        let app = launch(["-demoFolders", "12", "-demoRedraw"])
+        let app = launch(["-demoFolders", "12", "-demoRedraw"], grid: true)
         XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
-        app.buttons["library-menu"].tap()
-        app.buttons["View as Grid"].tap()
         assertScrolledMenuHolds(app, on: "Slow Cooking")
     }
 
     /// The mini-player ticks once a second while an episode is loaded, playing or not.
     func testAScrolledGridMenuStaysScrolledUnderTheMiniPlayer() {
-        let app = launch(["-demoFolders", "12", "-artworkDelay"])
+        let app = launch(["-demoFolders", "12", "-artworkDelay"], grid: true)
         XCTAssertTrue(app.buttons["library-menu"].appears(timeout: 10))
-        app.buttons["library-menu"].tap()
-        app.buttons["View as Grid"].tap()
         for _ in 0..<4 where stillOnScreen("Night Sky", in: app) == nil { app.swipeUp() }
         guard let show = stillOnScreen("Night Sky", in: app) else { return XCTFail("no Night Sky on screen") }
         show.tap()
@@ -416,9 +410,9 @@ final class FolderUITests: XCTestCase {
     }
 
     /// The seeded demo library, animations off.
-    private func launch(_ extra: [String] = []) -> XCUIApplication {
+    private func launch(_ extra: [String] = [], grid: Bool = false) -> XCUIApplication {
         let app = XCUIApplication(bundleIdentifier: "com.muchq.podcasts")
-        app.launchArguments = ["-demo", "-demoList", "-noAnimations"] + extra
+        app.launchArguments = ["-demo", "-noAnimations"] + (grid ? [] : ["-demoList"]) + extra
         logRedraws(of: app)
         app.launch()
         return app
