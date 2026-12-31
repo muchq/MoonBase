@@ -1490,6 +1490,13 @@ TEST_F(SessionTest, TheSoundGoesPastAnEffectThatIsNotHere) {
       session->Status().startsWith(effect.name + " can't be loaded, so the sound goes past it: "))
       << session->Status();
   EXPECT_TRUE(Hears(0.25f));
+  session->AddEffect(engine::kMix, gone);
+  const auto failed = [&](int id) {
+    return session->engine().tracks().at(id).state == engine::Engine::State::kFailed;
+  };
+  ASSERT_TRUE(Until([&] { return failed(Chain(1)[0]) && failed(Chain(engine::kMix)[0]); }));
+  session->TurnOn();  // All that it goes through.
+  EXPECT_FALSE(session->off());
 }
 
 }  // namespace

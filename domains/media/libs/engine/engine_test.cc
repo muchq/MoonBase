@@ -952,6 +952,10 @@ TEST_F(EngineTest, ATrackAndTheMixGoThroughTheirEffects) {
   engine->Set(1, plugin, Saved(0.2f));  // Which goes through the same.
   ASSERT_TRUE(Playing(1));
   EXPECT_TRUE(Sounds(1, 0.05f));
+  engine->Remove(1);  // And its effects with it.
+  engine->Set(1, plugin, Saved(0.2f));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.1f));
 }
 
 TEST_F(EngineTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
