@@ -81,7 +81,7 @@ jobs:
       # newest that matches both.
       - name: Save the cache
         if: ${{ !cancelled() && steps.test.outputs.added == 'true' }}
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: ${{ steps.disk.outputs.path }}
           key: setup-bazel-1-linux-x64-disk-sanitize-${{ matrix.sanitizer }}-${{ github.run_id }}-${{ github.run_attempt }}

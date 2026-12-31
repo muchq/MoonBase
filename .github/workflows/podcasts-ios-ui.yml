@@ -94,7 +94,7 @@ jobs:
             echo "path=$(bazel info execution_root)/bazel-out/*/bin/_swift_module_cache"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: actions/cache/restore@v5
+      - uses: actions/cache/restore@v6
         id: swift-cache
         with:
           path: ${{ steps.swift-modules.outputs.path }}
@@ -151,7 +151,7 @@ jobs:
 
       # Saved even when tests fail: the first run is the one most likely to,
       # and clang writes each module atomically.
-      - uses: actions/cache/save@v5
+      - uses: actions/cache/save@v6
         if: ${{ !cancelled() && steps.swift-cache.outputs.cache-hit != 'true' }}
         with:
           path: ${{ steps.swift-modules.outputs.path }}

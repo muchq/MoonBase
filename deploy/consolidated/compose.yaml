@@ -17,7 +17,7 @@ x-default-logging: &default-logging
 # DB_NAME that names a superuser or the role it runs as: that would hand the
 # service's password to the role that administers every database.
 x-db-init: &db-init
-  image: postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
+  image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
   restart: "no"
   logging: *default-logging
   entrypoint: ["/bin/bash", "-ec"]
@@ -493,7 +493,7 @@ services:
   # wrote them on first boot. POSTGRES_* is ignored on an initialized cluster,
   # so changing them here does nothing — that needs a migration.
   shared_postgres:
-    image: postgres:18.7@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
+    image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
     labels:
       com.muchq.description: "Shared PostgreSQL for MoonBase services"
     restart: always
