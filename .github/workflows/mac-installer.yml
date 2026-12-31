@@ -1,8 +1,6 @@
 name: Mac installer
 
 on:
-  push:
-    branches: [claude/inspiring-faraday-irmaym]
   pull_request:
     paths:
       - .github/workflows/mac-installer.yml

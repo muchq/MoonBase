@@ -124,8 +124,10 @@ private struct Sidebar: View {
                     }
                 } else if let update = library.ownUpdate {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("MuchQ Installer \(update.version.description)\(update.isBeta ? " beta" : "")")
-                            .fontWeight(.medium)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("MuchQ Installer").fontWeight(.semibold)
+                            Text("Update to \(update.version.description)\(update.isBeta ? " beta" : "")").font(.callout)
+                        }
                         Button {
                             Task { await library.updateItself(reopen: reopen) }
                         } label: {
