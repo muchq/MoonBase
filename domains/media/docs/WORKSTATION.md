@@ -149,8 +149,8 @@ mix as it is before its own effects and volume, which act on all of it at once.
   decibels.
 - **A curve wins** over the fader or the knob that it moves, but mute still silences. While the song
   stands still, volume and pan stay where they were, and a plug-in's knob can be turned by hand.
-- **It lands on its sample.** What moves is worked out every 64 samples, counted along the song and not
-  by blocks, so an export has the samples that were heard. A step in volume or pan takes as long
+- **It lands on its sample.** What moves is worked out at each point and every 64 samples between
+  them, counted along the song and not by blocks, so an export has the samples that were heard. A step in volume or pan takes as long
   as any other change to the mix, so it doesn't click.
 - **It is in time with the sound.** An effect behind a late one is turned as the sound of that place
   comes to it, and a volume the same.
@@ -211,6 +211,8 @@ its three codes as well.
   sidechains.
 - **3d. Automation.** Of the mixer and of any parameter that a plug-in offers. First the engine plays
   curves, live and in an export. Then the song keeps them, and they are drawn under each track.
+- **3e. Plug-ins that move others.** An LFO or an envelope of ours that moves parameters of other
+  plug-ins, on any track. ([#2158](https://github.com/muchq/MoonBase/issues/2158))
 
 **Then stop and make a song with it.** What got in the way decides whether 4 to 6 are next, or
 something not listed here.
@@ -238,7 +240,7 @@ possible measures it.
 | 32 empty tracks, each with its gain and meter | 5% of a block | 2.5 µs, 0.2%. With 10,000 notes on each, 3.7 µs, 0.3% | 2a, then 3a, 3b and 3c |
 | The same with an effect on each, apart from its own time | 5% of a block | 6 µs, 0.4%. If one is late and the rest wait for it, 18 µs, 1.3% | 3b, then 3c |
 | And with each in one of 4 groups, and sending to 2 returns | 5% of a block | 8 µs, 0.6%. If one is late, 30 µs, 2.3% | 3c |
-| 32 tracks with an effect each, and all of their volumes and pans moving | 5% of a block | 20 µs, 1.5%. If one is late, 34 µs, 2.5% | 3d |
+| 32 tracks with an effect each, and all of their volumes and pans moving | 5% of a block | 13 µs, 1.0%. If one is late, 16 µs, 1.2% | 3d |
 | The same with a parameter of each effect moving instead, apart from its own time | 5% of a block | 7 µs, 0.5% | 3d |
 | Autosave after an edit | Off the message thread. All of the notes, but only the settings that changed | 9 ms for 10,000 notes beside 80 MB of settings, 0.3 s for 320,000 | 2b |
 | Writing a recorded note into the song | 10 ms of the message thread | 0.4 ms on a track of 10,000 notes, 5 ms on one of 100,000 | 2c |
