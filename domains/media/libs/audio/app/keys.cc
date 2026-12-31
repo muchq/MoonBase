@@ -170,8 +170,9 @@ void Keys::paint(juce::Graphics& g) {
   const int above =
       backdrop_.pictured() ? getWidth() * 2 / 3 / kGrid * kGrid - getHeight() : 2 * kGrid;
   const auto whole = getLocalBounds().withHeight(above + getHeight());
-  const auto well = piano_->getBounds().expanded(kGrid).translated(0, above);
-  look::Place(g, panel_.For({whole, well, {}, {}}), whole.translated(0, -above));
+  const auto piano = piano_->getBounds().translated(0, above);
+  g.setOrigin(0, -above);
+  panel_.Place(g, {whole, piano.expanded(kGrid), {}, {}, 0, piano});
 }
 
 }  // namespace audio

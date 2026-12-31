@@ -1,4 +1,5 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/engine:alsa.bzl", "ALSA_LINKOPTS")
 load("//domains/media/libs/audio:architecture.bzl", "page_sources")
 
 # Each synth compiles it, as it opens the synth it is linked with: see app.bzl.
@@ -46,6 +47,19 @@ cc_library(
         "//domains/media/libs/audio/ui",
         "@rules_juce//juce:app",
         "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "keys_test",
+    size = "small",
+    srcs = ["keys_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":keys",
+        "//domains/media/libs/audio/testing:repaints",
+        "@googletest//:gtest_main",
     ],
 )
 

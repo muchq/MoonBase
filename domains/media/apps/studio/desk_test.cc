@@ -8,6 +8,7 @@
 #include <thread>
 #include <vector>
 
+#include "domains/media/libs/audio/testing/repaints.h"
 #include "domains/media/libs/engine/testing/faults.h"
 
 namespace studio {
@@ -58,6 +59,7 @@ class DeskTest : public ::testing::Test {
     }
     return false;
   }
+  void ExpectRoom();
   audio::Key& KeyOf(const char* id) {
     auto* const key = dynamic_cast<audio::Key*>(desk.findChildWithID(id));
     EXPECT_NE(key, nullptr) << id;
@@ -102,7 +104,25 @@ TEST_F(DeskTest, GivesTheRoomOfABiggerWindowToTheSong) {
   EXPECT_EQ(desk.keys().getWidth(), desk.getWidth());
 }
 
-TEST_F(DeskTest, HasRoomForEverything) {
+TEST_F(DeskTest, IsDrawnAgainOnceItsSizeHasSettled) {
+  const auto draw = [&] { (void)desk.createComponentSnapshot(desk.getLocalBounds()); };
+  draw();
+  desk.setSize(desk.getWidth() + 100, desk.getHeight());
+  draw();
+  audio::testing::Repaints repaints(desk);
+  EXPECT_TRUE(repaints.Come());
+}
+
+TEST_F(DeskTest, HasRoomForEverythingAtAnySize) {
+  const auto top = KeyOf("editor").getBounds();
+  for (const int more : {0, 640}) {
+    desk.setSize(desk.getWidth() + more, desk.getHeight() + more);
+    EXPECT_EQ(KeyOf("editor").getBounds(), top);
+    ExpectRoom();
+  }
+}
+
+void DeskTest::ExpectRoom() {
   for (const auto* const each : desk.getChildren()) {
     EXPECT_GE(each->getWidth(), 12 * audio::look::kGrid) << each->getComponentID();
     EXPECT_GE(each->getHeight(), 5 * audio::look::kGrid) << each->getComponentID();

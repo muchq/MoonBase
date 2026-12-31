@@ -51,6 +51,18 @@ class Screen {
     });
     return size;
   }
+  // The least and the most that a window manager lets the player make it.
+  std::pair<std::pair<int, int>, std::pair<int, int>> LimitsOf(const std::string& title) {
+    std::pair<std::pair<int, int>, std::pair<int, int>> limits;
+    ForEach([&](Display* display, Window window, const std::string& its) {
+      XSizeHints hints{};
+      long given = 0;
+      if (its == title && X11<decltype(XGetWMNormalHints)>("XGetWMNormalHints")(
+                              display, window, &hints, &given) != 0)
+        limits = {{hints.min_width, hints.min_height}, {hints.max_width, hints.max_height}};
+    });
+    return limits;
+  }
   // As if the player had dragged a corner of it.
   void Resize(const std::string& title, int width, int height) {
     ForEach([&](Display* display, Window window, const std::string& its) {

@@ -30,6 +30,8 @@ class Backdrop {
     std::vector<juce::Rectangle<int>> cards;
     juce::Rectangle<int> bar;  // The name and the presets, over the window.
     int tallest = 0;  // If the editor can grow, so that its sky or its rust stays where it is.
+    // By something opaque, so that it needn't be drawn, and can be stretched.
+    juce::Rectangle<int> covered = {};
     bool operator==(const Layout&) const = default;
   };
   const juce::Image& Panel(const Layout& layout);
@@ -43,8 +45,8 @@ class Backdrop {
     juce::Image glass;
   };
   Page PageFor(const Layout& layout);
-  // One that isn't.
-  Page Draw(const Layout& layout) const;
+  // Draws one without keeping it.
+  Page NewPage(const Layout& layout) const;
 
   bool pictured() const { return picture_ != nullptr; }
 
@@ -61,8 +63,9 @@ class Backdrop {
   std::vector<std::pair<Layout, Page>> pages_;
 };
 
-// The page of something that can change its size. As drawing one is slow, the last is stretched
-// until the size has stayed as it is for a moment. Only that one is kept.
+// The page of something that can change its size. As drawing one is slow, the last is used until
+// the size has stayed as it is for a moment, with what is covered of it stretched. Only that one is
+// kept.
 class Panel final : private juce::Timer {
  public:
   static constexpr int kSettlesMs = 150;
@@ -70,18 +73,14 @@ class Panel final : private juce::Timer {
   // Both must outlive this. `on` is repainted once there is a new one.
   Panel(const Backdrop& backdrop, juce::Component& on) : backdrop_(backdrop), on_(on) {}
 
-  const juce::Image& For(const Backdrop::Layout& layout);
-  void Tick();  // Now and then, by itself, from when that changes until it has settled.
-
-  std::function<juce::uint32()> now = &juce::Time::getMillisecondCounter;
+  void Place(juce::Graphics& g, const Backdrop::Layout& layout);
 
  private:
-  void timerCallback() override { Tick(); }
+  void timerCallback() override;
 
   const Backdrop& backdrop_;
   juce::Component& on_;
   Backdrop::Layout drawn_, wanted_;
-  juce::uint32 changed_ = 0;  // When the second did.
   juce::Image picture_;
 };
 

@@ -144,6 +144,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":ui",
+        "//domains/media/libs/audio/testing:repaints",
         "@googletest//:gtest_main",
     ],
 )

@@ -32,7 +32,8 @@ juce::PropertiesFile::Options Kept() {
 
 class Window final : public juce::DocumentWindow {
  public:
-  Window(Desk& desk, Commands& commands)
+  // With the state that another had, or none.
+  Window(Desk& desk, Commands& commands, const juce::String& state)
       : DocumentWindow({}, juce::Colours::black, allButtons), desk_(desk), commands_(commands) {
     setUsingNativeTitleBar(true);
 #if JUCE_MAC
@@ -42,11 +43,22 @@ class Window final : public juce::DocumentWindow {
 #endif
     setContentNonOwned(&desk_, true);
     setResizable(true, false);
-    setResizeLimits(getWidth(), getHeight(), kMost, kMost);
+    // Of what the system draws round it, if that is known yet.
+    juce::BorderSize<int> frame;
+    if (const auto known = getPeer()->getFrameSizeIfPresent()) frame = *known;
+    setResizeLimits(getWidth() + frame.getLeftAndRight(), getHeight() + frame.getTopAndBottom(),
+                    kMost, kMost);
     addKeyListener(&commands_.keys());
     addKeyListener(&desk_.keys());
     centreWithSize(getWidth(), getHeight());
+    // Before a window manager gives it a frame, which would be taken off its size. But only what is
+    // on a screen can fill it.
+    const bool full = state.startsWith("fs ");
+    restoreWindowStateFromString(full ? state.substring(3) : state);
+    const auto screens = juce::Desktop::getInstance().getDisplays().getTotalBounds(true);
+    setBounds(getBounds().constrainedWithin(frame.subtractedFrom(screens)));
     setVisible(true);
+    if (full) setFullScreen(true);
   }
   ~Window() override {
     removeKeyListener(&desk_.keys());
@@ -88,12 +100,11 @@ class Studio final {
     session_.SetMetronome(settings_.getBoolValue("metronome"));
     transport_.SetCountsIn(settings_.getBoolValue("count in", true));
     session_.on_change = transport_.on_change = [this] { Refresh(); };
-    window_.restoreWindowStateFromString(settings_.getValue("window"));
     Refresh();
     files_.Start(juce::File::createFileWithoutCheckingPath(last_));
   }
   ~Studio() {
-    settings_.setValue("window", window_.getWindowStateAsString());
+    KeepWindow();
     session_.on_change = transport_.on_change = [] {};
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
   }
@@ -122,7 +133,9 @@ class Studio final {
     settings_.setValue("instrument", session_.favourite);
     settings_.setValue("metronome", session_.metronome());
     settings_.setValue("count in", transport_.counts_in());
+    KeepWindow();
   }
+  void KeepWindow() { settings_.setValue("window", window_.getWindowStateAsString()); }
 
   juce::PropertiesFile settings_{Home().getChildFile("Studio.settings"), Kept()};
   const juce::String last_ = settings_.getValue("song");  // Before this one takes its place.
@@ -134,7 +147,7 @@ class Studio final {
   ScreenDialogs dialogs_;
   Files files_{session_, dialogs_};
   Commands commands_{session_, files_, transport_, desk_.arrangement()};
-  Window window_{desk_, commands_};
+  Window window_{desk_, commands_, settings_.getValue("window")};
   Search search_{Program(), Home().getChildFile("Plug-ins.xml"),
                  [this](const auto& found) { session_.SetInstalled(found); }};
 };

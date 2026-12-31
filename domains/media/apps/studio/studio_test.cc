@@ -115,24 +115,42 @@ TEST_F(StudioTest, IsAsBigAsThePlayerLeftIt) {
   Open();
   ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
   const auto first = screen.SizeOf(title);
+  // Any bigger, but no smaller than everything has room in.
+  const auto [least, most] = screen.LimitsOf(title);
+  EXPECT_EQ(least, first);
+  EXPECT_GT(most.first, 10'000);
+  EXPECT_GT(most.second, 10'000);
   EXPECT_TRUE(Until([&] {
     screen.Resize(title, kBig.first, kBig.second);
     return screen.SizeOf(title) == kBig;
   }));
-  EXPECT_FALSE(Until([&] { return screen.SizeOf(title) != kBig; }, 1));
   screen.Close(title);
   EXPECT_EQ(Ends(), 0);
   Open();
   EXPECT_TRUE(Until([&] { return screen.SizeOf(title) == kBig; }));
-  // But no smaller than everything has room in.
-  EXPECT_TRUE(Until([&] {
-    screen.Resize(title, 300, 200);
-    return screen.SizeOf(title) != kBig;
-  }));
-  screen.Close(title);
-  EXPECT_EQ(Ends(), 0);
+}
+
+TEST_F(StudioTest, KeepsTheSizeWhenItCrashes) {
   Open();
-  EXPECT_TRUE(Until([&] { return screen.SizeOf(title) == first; }));
+  ASSERT_TRUE(Until([&] { return screen.Shows("Untitled - MuchQ Studio"); }));
+  EXPECT_TRUE(Until([&] {
+    screen.Resize("Untitled - MuchQ Studio", 1300, 900);
+    return screen.SizeOf("Untitled - MuchQ Studio") == std::pair(1300, 900);
+  }));
+  EXPECT_TRUE(Until([&] {
+    screen.Click("Untitled - MuchQ Studio", 80, 277);
+    return Settings().contains("1300 900");
+  }));
+}
+
+// As when the big screen that it was on has gone. This one is 1600 by 1200.
+TEST_F(StudioTest, FitsOnTheScreenThereIs) {
+  ASSERT_TRUE(kept.getChildFile("Studio.settings").replaceWithText(R"(<?xml version="1.0"?>
+<PROPERTIES><VALUE name="window" val="100 100 2500 1400"/></PROPERTIES>)"));
+  const char* const title = "Untitled - MuchQ Studio";
+  Open();
+  EXPECT_TRUE(Until([&] { return screen.SizeOf(title) == std::pair(1600, 1200); }))
+      << screen.SizeOf(title).first << " by " << screen.SizeOf(title).second;
 }
 
 TEST_F(StudioTest, AClickUnderTheTracksAddsAnother) {
