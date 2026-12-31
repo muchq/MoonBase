@@ -75,6 +75,7 @@ void Engine::Load(int track) {
   out << loading.settings;
   // First, so that once it plays it has the keyboards.
   if (track == listening_) SendListening();
+  SendMix(track);  // And is as loud as it should be.
   process_->channel().Send(Pack({Kind::kLoad, number, out.getMemoryBlock()}));
   SendNotes(track);
 }
@@ -96,6 +97,7 @@ void Engine::Remove(int track) {
   Unload(track);
   tracks_.erase(track);
   notes_.erase(track);
+  mixes_.erase(track);
   heard_.erase(track);
 }
 
@@ -124,6 +126,17 @@ void Engine::SendNotes(int track) {
   const auto notes = notes_.find(track);
   if (process_ == nullptr || number == numbers_.end() || notes == notes_.end()) return;
   process_->channel().Send(Pack({Kind::kNotes, number->second, Write(notes->second)}));
+}
+
+void Engine::SetMix(int track, const Mix& mix) {
+  if (std::exchange(mixes_[track], mix) != mix) SendMix(track);
+}
+
+void Engine::SendMix(int track) {
+  const auto number = numbers_.find(track);
+  const auto mix = mixes_.find(track);
+  if (process_ == nullptr || number == numbers_.end() || mix == mixes_.end()) return;
+  process_->channel().Send(Pack({Kind::kMix, number->second, Write(mix->second)}));
 }
 
 void Engine::SetTimeline(const Timeline& timeline) {
@@ -215,6 +228,12 @@ std::map<int, Engine::Track>::iterator Engine::TrackOf(int plugin) {
 
 float Engine::TakePeak() {
   return process_ == nullptr ? 0.0f : process_->board().peak.exchange(0.0f);
+}
+
+float Engine::TakePeak(int track) {
+  const auto number = numbers_.find(track);
+  if (process_ == nullptr || number == numbers_.end()) return 0.0f;
+  return process_->board().PeakOf(number->second).exchange(0.0f);
 }
 
 void Engine::Tick() {

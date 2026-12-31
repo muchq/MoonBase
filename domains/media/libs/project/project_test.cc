@@ -31,7 +31,8 @@ Project Full(const juce::String& name = "Lead") {
             Plugin{"VST3", "Moono", "MuchQ", -5, juce::MemoryBlock(settings, sizeof(settings))},
             7,
             {clip, {.id = 11, .name = "", .length = 960}},
-            {{9, 3840, 7680, 480}, {9, kLongest - 1, 1, 0}}},
+            {{9, 3840, 7680, 480}, {9, kLongest - 1, 1, 0}},
+            {-7.3, 0.25, true}},
            {juce::CharPointer_UTF8("Bläser \"2\"\n"), {}, 3}},
           {{0, 97.3}, {960, 1000.0 / 7}},
           {{0, 7, 8}, {3360, 4, 4}},
@@ -94,6 +95,18 @@ TEST_F(ProjectTest, OpensWhatTheSecondVersionSaved) {
                                .getParentDirectory(),
                            opened);
   ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
+  auto saved = Full();
+  saved.tracks[0].mix = {};  // It had none.
+  EXPECT_EQ(opened, saved);
+}
+
+TEST_F(ProjectTest, OpensWhatTheThirdVersionSaved) {
+  Project opened;
+  const auto result = Open(juce::File::getCurrentWorkingDirectory()
+                               .getChildFile(std::getenv("THIRD"))
+                               .getParentDirectory(),
+                           opened);
+  ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
   EXPECT_EQ(opened, Full());
 }
 
@@ -119,6 +132,11 @@ TEST_F(ProjectTest, KnowsWhatItCouldNotOpenAgain) {
   EXPECT_FALSE(valid([](auto& song) { song.tracks[1].id = kHighestId + 1; }));
   EXPECT_FALSE(valid([](auto& song) { song.tempo[0].bpm = std::nan(""); }));
   EXPECT_FALSE(valid([](auto& song) { song.tempo[0].bpm = 9; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[1].mix.volume = 6.1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[1].mix.volume = -60.1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[1].mix.volume = std::nan(""); }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[1].mix.pan = -1.1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[1].mix.pan = 1.1; }));
   EXPECT_FALSE(valid([](auto& song) { song.tempo[1].at = -1; }));
   EXPECT_FALSE(valid([](auto& song) { song.meters[0].unit = 3; }));
   EXPECT_FALSE(valid([](auto& song) { song.meters[0].unit = 0; }));
@@ -380,7 +398,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            juce::String("null"),
                            juce::String("{}"),
                            good.dropLastCharacters(good.length() / 2),
-                           without("\"version\": 2", "\"version\": \"2\""),
+                           without("\"version\": 3", "\"version\": \"3\""),
                            without("\"tracks\"", "\"trucks\""),
                            without("\"Lead\"", "7"),
                            without("\"format\"", "\"farmat\""),
@@ -393,6 +411,10 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            without("\"id\": 7", "\"id\": 3"),
                            without("\"id\": 7", "\"id\": 0"),
                            without("\"clips\"", "\"clops\""),
+                           without("\"mix\"", "\"max\""),
+                           without("\"mute\": true", "\"mute\": 1"),
+                           without("\"pan\": 0.25", "\"pan\": 2.5"),
+                           without("\"volume\"", "\"volumes\""),
                            without("\"tempo\"", "\"temper\""),
                            without("\"meters\"", "\"metres\""),
                            without("97.299999999999997", "1097.3"),
@@ -435,7 +457,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
 
 // Reading what it knows and saving that would lose the rest.
 TEST_F(ProjectTest, RefusesOneFromANewerVersion) {
-  Write(R"({"version": 3, "tracks": "whatever these become"})");
+  Write(R"({"version": 4, "tracks": "whatever these become"})");
   Project opened;
   const auto result = Open(folder, opened);
   EXPECT_TRUE(result.getErrorMessage().contains("newer version")) << result.getErrorMessage();

@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+#include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/timeline.h"
 #include "domains/media/libs/project/shared.h"
 
@@ -65,6 +66,7 @@ struct Track {
   int id = 1;  // From 1. It never changes, and no other track has it.
   std::vector<Clip> clips = {};
   std::vector<Place> places = {};
+  engine::Mix mix = {};
 
   bool operator==(const Track&) const = default;
 };

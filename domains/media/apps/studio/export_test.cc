@@ -225,7 +225,16 @@ TEST_F(ExportTest, SaysSoWhenNoInstrumentPlaysAnEmptySelection) {
   session->Edit("bare", [](auto& song) { song.tracks[0].instrument = {}; });
   files->Export(Part::kSelection, {0, kBeat});
   ASSERT_TRUE(Until([&] { return !dialogs.asked.isEmpty(); }));
-  EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as no instrument is playing.");
+  EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as no track is playing.");
+  dialogs.waiting(0);
+}
+
+TEST_F(ExportTest, SaysSoWhenEveryTrackIsMuted) {
+  Write(0);
+  session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
+  files->Export(Part::kSong, {});
+  ASSERT_TRUE(Until([&] { return !dialogs.asked.isEmpty(); }));
+  EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as every track is muted.");
   dialogs.waiting(0);
 }
 
@@ -325,8 +334,10 @@ TEST_F(ExportTest, AsksBeforeItReplacesAnything) {
   dialogs.folder = folder;
   dialogs.answers = {"Replace"};
   Export(Part::kEachTrack);
-  EXPECT_EQ(dialogs.asked[3],
-            "There is already a Tracks. Replace the tracks in it? Any other files there stay.");
+  EXPECT_EQ(
+      dialogs.asked[3],
+      "There is already a Tracks. Replace the tracks in it? Those that are muted or silent now "
+      "lose their files. Any other files there stay.");
   EXPECT_TRUE(folder.getChildFile("1 Faulty.wav").existsAsFile());
   EXPECT_TRUE(folder.getChildFile("Notes.txt").existsAsFile());
 }
@@ -414,7 +425,7 @@ TEST_F(ExportTest, SaysWhenItIsTooLoud) {
   ASSERT_EQ(dialogs.asked.size(), 1);
   EXPECT_EQ(dialogs.asked[0],
             "It is exported, but it is 3.5 dB too loud, so most players will distort it. Turn the "
-            "instruments down and export it again.");
+            "tracks down and export it again.");
   EXPECT_NEAR(At(Read(wav), 0), 1.5f, 1e-4f);
 }
 

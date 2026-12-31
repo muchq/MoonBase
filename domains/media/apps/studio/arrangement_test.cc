@@ -65,6 +65,11 @@ class ArrangementTest : public ::testing::Test {
     Press(at);
     view.mouseUp(Event(at, at));
   }
+  void ClickHead(int row) {
+    auto& heads = *view.findChildWithID("heads");
+    const auto at = heads.getLocalPoint(&view, juce::Point(10, At(static_cast<size_t>(row), 0).y));
+    heads.mouseDown(Event(at, at));
+  }
   void DoubleClick(juce::Point<int> at) {
     Click(at);
     Click(at);
@@ -95,7 +100,7 @@ TEST_F(ArrangementTest, EachPixelIsATick) {
 }
 
 TEST_F(ArrangementTest, AClickChoosesATrackAndItsClip) {
-  Click({10, At(1, 0).y});
+  ClickHead(1);
   EXPECT_EQ(session.track(), 2);
   EXPECT_FALSE(view.chosen());
   Click(At(0, 1.5 * kBar));
@@ -106,12 +111,31 @@ TEST_F(ArrangementTest, AClickChoosesATrackAndItsClip) {
   EXPECT_EQ(session.undoes(), "two tracks");  // Neither is an edit.
 }
 
+TEST_F(ArrangementTest, EachHeadIsBesideItsClips) {
+  auto& heads = *view.findChildWithID("heads");
+  for (const int row : {0, 1}) {
+    const auto* const head = heads.findChildWithID("track " + juce::String(row + 1));
+    EXPECT_EQ(view.getLocalPoint(head, juce::Point<int>()),
+              juce::Point(0, Arrangement::kRuler + row * Arrangement::kRow));
+  }
+}
+
+// Or Delete would take a clip of a track that the player has left.
+TEST_F(ArrangementTest, ChoosingATrackByItsHeadOrAddingOneChoosesNoClip) {
+  for (const int row : {0, 1, 2}) {
+    Click(At(0, 1.5 * kBar));
+    EXPECT_TRUE(view.chosen());
+    ClickHead(row);
+    EXPECT_FALSE(view.chosen()) << row;
+  }
+}
+
 TEST_F(ArrangementTest, UnderTheTracksIsAnother) {
-  Click({10, At(2, 0).y});
+  ClickHead(2);
   EXPECT_EQ(session.song().tracks.size(), 3u);
   EXPECT_EQ(session.track(), session.song().tracks[2].id);
   Click(At(3, kBar));  // But not where the clips would be.
-  Click({10, At(4, 0).y});
+  ClickHead(4);
   EXPECT_EQ(session.song().tracks.size(), 3u);
 }
 
@@ -313,8 +337,6 @@ TEST_F(ArrangementTest, WithShiftItDoesOverAClipAndTheRuler) {
   EXPECT_EQ(view.selection(), (Loop{kBar, 2 * kBar}));
   EXPECT_FALSE(view.chosen());  // So that Delete isn't about a clip any more.
   EXPECT_EQ(transport.position(), 0);
-  Drag({10, At(0, 0).y}, At(0, 2 * kBar), kShift);  // But not from a name.
-  EXPECT_EQ(view.selection(), (Loop{kBar, 2 * kBar}));
   EXPECT_EQ(session.undoes(), "two tracks");
 }
 
@@ -326,8 +348,8 @@ TEST_F(ArrangementTest, AClickOnATrackSelectsNothing) {
   select();
   Click(Ruler(kBar));  // To hear it from there.
   Drag(Ruler(kBar), Ruler(2 * kBar));
-  Click({10, At(1, 0).y});  // Nor does choosing a track, or adding one.
-  Click({10, At(2, 0).y});
+  ClickHead(1);  // Nor does choosing a track, or adding one.
+  ClickHead(2);
   EXPECT_EQ(view.selection(), (Loop{3 * kBar, 5 * kBar}));
   Click(At(0, 4 * kBar));
   EXPECT_FALSE(view.selection());
@@ -458,20 +480,20 @@ TEST_F(ArrangementTest, TheWheelScrollsAlongAndDown) {
   view.mouseWheelMove(Event({}, {}), along);
   EXPECT_GT(view.TickAt(Arrangement::kHeads), 0);
   view.mouseWheelMove(Event({}, {}), down);  // As there is room for all of the tracks.
-  Click({10, At(1, 0).y});
+  ClickHead(1);
   EXPECT_EQ(session.track(), 2);
   for (int i = 0; i < 6; ++i) session.AddTrack();
   view.mouseWheelMove(Event({}, {}), down);  // 8 tracks and the place for another, 5 at a time.
-  Click({10, At(3, 0).y});
+  ClickHead(3);
   EXPECT_EQ(session.track(), session.song().tracks[7].id);
 }
 
 TEST_F(ArrangementTest, ATrackThatComesOrIsChosenIsInSight) {
   for (int i = 0; i < 6; ++i) session.AddTrack();
-  Click({10, At(4, 0).y});  // The last one that shows.
+  ClickHead(4);  // The last one that shows.
   EXPECT_EQ(session.track(), session.song().tracks[7].id);
   session.Select(2);
-  Click({10, At(0, 0).y});
+  ClickHead(0);
   EXPECT_EQ(session.track(), 2);
 }
 
@@ -551,7 +573,7 @@ TEST_F(ArrangementTest, AnEditDoesNotScrollBackToTheTrack) {
   session.Select(1);
   view.mouseWheelMove(Event({}, {}), {0.0f, -10.0f, false, true, false});
   session.Edit("renaming", [](auto& song) { song.tracks[0].name = "Lead"; });
-  Click({10, At(3, 0).y});
+  ClickHead(3);
   EXPECT_EQ(session.track(), session.song().tracks[7].id);
 }
 
@@ -653,7 +675,7 @@ TEST_F(ArrangementTest, ThePointerSaysWhereAClipStretches) {
 
 TEST_F(ArrangementTest, TheLineIsWhereTheSongIsAndRedAsItRecords) {
   transport.on_change = [this] { view.Refresh(); };
-  auto& line = *view.getChildComponent(1);
+  auto& line = *view.findChildWithID("line");
   transport.GoTo(2 * kBar);
   view.Tick();
   EXPECT_TRUE(line.isVisible());

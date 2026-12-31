@@ -156,7 +156,7 @@ TEST_F(StudioTest, FitsOnTheScreenThereIs) {
 TEST_F(StudioTest, AClickUnderTheTracksAddsAnother) {
   Open();
   EXPECT_TRUE(Until([&] {
-    screen.Click("Untitled - MuchQ Studio", 80, 277);
+    screen.Click("Untitled - MuchQ Studio", 80, 305);
     return screen.Shows("Untitled (not saved) - MuchQ Studio");
   }));
   project::Project song;

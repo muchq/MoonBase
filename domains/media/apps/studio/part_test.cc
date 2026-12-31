@@ -5,6 +5,7 @@
 #include <array>
 #include <vector>
 
+#include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/timeline.h"
 #include "domains/media/libs/project/project.h"
 
@@ -82,6 +83,29 @@ TEST_F(PartTest, TheSamePlaysForTheSongAsForEachTrack) {
     EXPECT_EQ(each.outputs[i].file, file.getChildFile(names[i]));
     EXPECT_EQ(each.outputs[i].track, static_cast<int>(i) + 1);
   }
+}
+
+TEST_F(PartTest, MixesEachTrackAsTheSongDoesAndLeavesOutThoseThatAreMuted) {
+  song.tracks[1].mix = {-3.5, 0.5};
+  song.tracks.insert(song.tracks.begin(), {Track(9, "Muted", 0), Track(2, "Gone", 0)});
+  song.tracks[0].mix.mute = song.tracks[1].mix.mute = true;
+  song.tracks.push_back({.name = "Bare", .instrument = {}, .id = 8, .mix = {.mute = true}});
+  for (const auto part : {Part::kSong, Part::kEachTrack}) {
+    const auto [job, silent, loading] = Place(part);
+    ASSERT_EQ(job.tracks.size(), 2u);
+    EXPECT_EQ(job.tracks[0].mix, engine::Mix());
+    EXPECT_EQ(job.tracks[1].mix, song.tracks[3].mix);
+    EXPECT_TRUE(silent.empty());  // It wouldn't be heard anyway.
+  }
+  EXPECT_TRUE(Place(Part::kSong).job.gone.empty());
+  const auto [job, silent, loading] = Place(Part::kEachTrack);
+  // What they had when they weren't.
+  EXPECT_EQ(job.gone,
+            (std::vector{file.getChildFile("1 Muted.wav"), file.getChildFile("2 Gone.wav")}));
+  const auto& files = job.outputs;
+  ASSERT_EQ(files.size(), 2u);
+  EXPECT_EQ(files[1].file, file.getChildFile("4 Lead.wav"));
+  EXPECT_EQ(files[1].track, 2);
 }
 
 TEST_F(PartTest, OfTheLoopOrASelectionOnlyThat) {

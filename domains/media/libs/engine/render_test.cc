@@ -188,6 +188,22 @@ TEST_F(RenderTest, NothingIsLeftOfALongerFileInItsPlace) {
   EXPECT_LT(song.getSize(), before / 3);
 }
 
+TEST_F(RenderTest, EachTrackIsMixedAsItIsInTheSong) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}, {{0, kBeat, 64, 100}}}),
+          .outputs = {{song}, {one, 1}, {two, 2}},
+          .to = kBeat};
+  job.tracks[0].mix = {.volume = -6.0, .pan = -1.0};
+  job.tracks[1].mix = {.volume = 6.0};
+  Tone a, b, c, d;
+  ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
+  EXPECT_NEAR(Read(one).getMagnitude(0, 0, kBeatSamples), 0.1253f, 1e-4f);
+  EXPECT_EQ(Read(one).getMagnitude(1, 0, kBeatSamples), 0.0f);
+  EXPECT_NEAR(Read(two).getMagnitude(0, 0, kBeatSamples), 0.4988f, 1e-4f);
+  job.tracks[1].mix.mute = true;
+  ASSERT_TRUE(Render(job, {&c, &d}, board).wasOk());
+  ExpectSame(Read(song), Read(one));
+}
+
 TEST_F(RenderTest, RingsOutAndThenEnds) {
   const Job job{
       .tracks = Tracks({{{0, kBeat, 60, 100}}}), .outputs = {{song}}, .to = kBeat, .rings = true};

@@ -8,6 +8,7 @@
 
 #include "domains/media/libs/engine/devices.h"
 #include "domains/media/libs/engine/job.h"
+#include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/timeline.h"
 
 namespace engine {
@@ -27,6 +28,7 @@ enum class Kind : std::uint8_t {
   kShow,    // Its window.
   kFetch,   // The latest settings of these plug-ins, or of all if it names none, then kFetched.
   kNotes,   // All that it plays of the song.
+  kMix,
   kTimeline,
   kPlaySong,  // From where, in ticks.
   kCountIn,   // The same, after a bar of clicks.
@@ -152,6 +154,23 @@ inline std::vector<Note> ReadNotes(const juce::MemoryBlock& written) {
   return notes;
 }
 
+inline juce::MemoryBlock Write(const Mix& mix) {
+  juce::MemoryOutputStream out;
+  out.writeDouble(mix.volume);
+  out.writeDouble(mix.pan);
+  out.writeBool(mix.mute);
+  return out.getMemoryBlock();
+}
+
+inline Mix ReadMix(const juce::MemoryBlock& written) {
+  juce::MemoryInputStream in(written, false);
+  Mix mix;
+  mix.volume = in.readDouble();
+  mix.pan = in.readDouble();
+  mix.mute = in.readBool();
+  return mix;
+}
+
 inline juce::MemoryBlock Write(const Timeline& timeline) {
   juce::MemoryOutputStream out;
   const auto loop = timeline.loop.value_or(Loop());
@@ -229,6 +248,7 @@ inline juce::MemoryBlock Write(const Job& job) {
     out.writeString(track.plugin.createXml()->toString());
     Write(track.settings, out);
     Write(Write(track.notes), out);
+    Write(Write(track.mix), out);
   }
   for (const auto& output : job.outputs) {
     out.writeString(output.file.getFullPathName());
@@ -250,6 +270,7 @@ inline Job ReadJob(const juce::MemoryBlock& written) {
     if (const auto xml = juce::parseXML(in.readString())) track.plugin.loadFromXml(*xml);
     track.settings = ReadBlock(in);
     track.notes = ReadNotes(ReadBlock(in));
+    track.mix = ReadMix(ReadBlock(in));
   }
   while (!in.isExhausted()) {
     auto& output = job.outputs.emplace_back();

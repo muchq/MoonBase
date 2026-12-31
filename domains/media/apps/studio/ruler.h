@@ -38,7 +38,10 @@ class Line final : public juce::Component {
  public:
   static constexpr int kWidth = 2;
 
-  Line() { setInterceptsMouseClicks(false, false); }
+  Line() {
+    setComponentID("line");
+    setInterceptsMouseClicks(false, false);
+  }
   void Record(bool on);
 
  private:

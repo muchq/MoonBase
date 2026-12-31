@@ -65,6 +65,7 @@ int RenderSong(const juce::File& folder, juce::File to, const juce::File& progra
                            : juce::String("it has no instrument.")));
   }
   if (!silent.empty()) return 1;
+  if (AllMuted(song)) return Fail("There is nothing to render, as every track is muted.");
   if (job.outputs.empty()) return Fail(kNothing);
 
   for (const int signal : {SIGHUP, SIGINT, SIGTERM})

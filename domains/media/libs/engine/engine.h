@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "domains/media/libs/engine/devices.h"
+#include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/timeline.h"
 #include "domains/media/libs/engine/watchdog.h"
 
@@ -84,6 +85,8 @@ class Engine final : private juce::Timer {
 
   // What a track plays of the song, whichever plug-in it has. There need be none on it yet.
   void SetNotes(int track, std::vector<Note> notes);
+  // How it goes into the mix, in the same way.
+  void SetMix(int track, const Mix& mix);
   void SetTimeline(const Timeline& timeline);
   // From here on, in ticks, after a bar of clicks if it counts in. If a plug-in crashes it goes on
   // from there once the rest have loaded.
@@ -107,6 +110,8 @@ class Engine final : private juce::Timer {
 
   // The loudest sample since the last call.
   float TakePeak();
+  // The same of what this track adds to the mix.
+  float TakePeak(int track);
 
   // It can't run, or died soon after it began to play three times in a row with no plug-in to
   // blame. Nothing plays until Start.
@@ -123,6 +128,7 @@ class Engine final : private juce::Timer {
   void Unload(int track);
   void SendChoice();
   void SendNotes(int track);
+  void SendMix(int track);
   void SendTimeline();
   void SendListening();
   // Or the end, if it is of a plug-in that has gone.
@@ -145,6 +151,7 @@ class Engine final : private juce::Timer {
   std::unique_ptr<Process> process_;
   std::optional<Watchdog> watchdog_;  // Of that.
   std::map<int, std::vector<Note>> notes_;
+  std::map<int, Mix> mixes_;
   Timeline timeline_;
   bool playing_ = false;
   bool resuming_ = false;  // Once all have loaded.

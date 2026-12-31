@@ -1,5 +1,7 @@
 # MuchQ Studio
 
+![Three tracks, with one soloed and one muted](docs/studio.png)
+
 Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md). It has no release yet.
 
@@ -17,8 +19,8 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   wrong, and its exit code is then not 0. The first time takes longer, as it opens every plug-in.
 - **`transport`**: plays the song, and records onto it with **`take`**, which makes clips of what is
   played.
-- **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, and the row of
-  keys above them is **`bar`**. A drag along the tracks selects time where there
+- **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, their names and
+  mixer at the left are **`heads`**, and the row of keys above them is **`bar`**. A drag along the tracks selects time where there
   is no clip, and with Shift over a clip or the ruler too.
 - **`roll`**: the notes of one clip, to draw, move, stretch and quantize. A double-click on a clip
   opens it, and one where there is none makes a new clip.

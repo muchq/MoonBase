@@ -16,6 +16,8 @@ Plays plug-ins, for any app that wants to. The first is the
   goes on from the same place after a crash. Wherever it is started, and each time that it goes
   round, it plays the notes that are held there too, from there on. It tells the app what was played
   by hand meanwhile, and where in the song that was heard.
+- **`mix`**: how each track goes into the mix. It can change while the song plays without a click, and
+  each track has a meter.
 - **`exporter`**: writes a song to WAV files, in another process with its own copies of the plug-ins.
   The sound that plays goes on meanwhile, whatever happens there. **`render`** is what it does, with
   the same code that plays live, so the samples are the same.

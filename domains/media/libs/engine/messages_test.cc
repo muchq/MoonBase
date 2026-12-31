@@ -34,6 +34,11 @@ TEST(MessagesTest, ASongArrivesAsItIs) {
     EXPECT_EQ(ReadTimeline(Write(timeline)), timeline);
 }
 
+TEST(MessagesTest, AMixArrivesAsItIs) {
+  for (const auto& mix : {Mix{}, Mix{-12.3, -0.25, false}, Mix{6.0, 1.0, true}})
+    EXPECT_EQ(ReadMix(Write(mix)), mix);
+}
+
 TEST(MessagesTest, AJobArrivesAsItIs) {
   Job job{.timeline = {.tempo = {{0, 97.3}}, .meters = {{0, 3, 4}}},
           .from = 960,
@@ -44,7 +49,8 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   plugin.name = "Two\nlines";
   plugin.fileOrIdentifier = "/a/A.vst3";
   const juce::MemoryBlock settings("\0\xff", 2);
-  job.tracks = {{plugin, settings, {{0, 960, 60, 1}, {960, 960, 61, 2}}}, {plugin, {}, {}}};
+  job.tracks = {{plugin, settings, {{0, 960, 60, 1}, {960, 960, 61, 2}}, {-3.5, 0.5}},
+                {plugin, {}, {}}};
   job.outputs = {{juce::File("/a/Song.wav")}, {juce::File("/a/Two.wav"), 2}};
   const auto read = ReadJob(Write(job));
   EXPECT_EQ(read.timeline, job.timeline);
@@ -63,6 +69,7 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   EXPECT_EQ(track.plugin.fileOrIdentifier, plugin.fileOrIdentifier);
   EXPECT_EQ(track.settings, settings);
   EXPECT_EQ(track.notes, job.tracks[0].notes);
+  EXPECT_EQ(track.mix, job.tracks[0].mix);
   EXPECT_TRUE(read.tracks[1].notes.empty());
 }
 

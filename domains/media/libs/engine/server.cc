@@ -136,6 +136,8 @@ class Server final : private juce::Timer {
           Listen(message.plugin);  // These here, as the message thread may be busy with loading.
         } else if (message.kind == Kind::kNotes) {
           rack_.SetNotes(message.plugin, ReadNotes(message.rest));
+        } else if (message.kind == Kind::kMix) {
+          rack_.SetMix(message.plugin, ReadMix(message.rest));
         } else if (message.kind == Kind::kTimeline) {
           rack_.SetTimeline(ReadTimeline(message.rest));
         } else if (message.kind == Kind::kPlaySong || message.kind == Kind::kCountIn) {

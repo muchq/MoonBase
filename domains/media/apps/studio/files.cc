@@ -198,12 +198,15 @@ void Files::Export(Part part, engine::Loop selection) {
                                ? chosen
                                : chosen.getSiblingFile(chosen.getFileName() + ".wav");
         if (!where.exists()) return ExportTo(part, where, selection);
-        dialogs_.Ask("There is already a " + where.getFileName() +
-                         (folder ? ". Replace the tracks in it? Any other files there stay."
-                                 : ". Replace it?"),
-                     {"Replace", "Cancel"}, 1, [this, part, selection, where](int button) {
-                       button == 0 ? ExportTo(part, where, selection) : End();
-                     });
+        dialogs_.Ask(
+            "There is already a " + where.getFileName() +
+                (folder
+                     ? ". Replace the tracks in it? Those that are muted or silent now lose their "
+                       "files. Any other files there stay."
+                     : ". Replace it?"),
+            {"Replace", "Cancel"}, 1, [this, part, selection, where](int button) {
+              button == 0 ? ExportTo(part, where, selection) : End();
+            });
       });
 }
 
@@ -216,8 +219,9 @@ void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection)
                   ". Export again in a moment.");
     if (job.outputs.empty())
       return Tell("There is nothing to export, as " +
-                  (silent.empty() ? juce::String("no instrument is playing.")
-                                  : "the instrument isn't playing: " + left_out + "."));
+                  (AllMuted(session_.song()) ? juce::String("every track is muted.")
+                   : silent.empty()          ? juce::String("no track is playing.")
+                                             : "the instrument isn't playing: " + left_out + "."));
     const auto name = where.getFileNameWithoutExtension();
     if (silent.empty()) return Render(std::move(job), name);
     dialogs_.Ask("Left out, as the instrument isn't playing: " + left_out + ". Export anyway?",
@@ -244,7 +248,7 @@ void Files::Exported(const engine::Exporter::End& end) {
   const auto too_loud = TooLoud(end.peak);
   if (too_loud.isEmpty()) return End();
   Tell("It is exported, but it is " + too_loud +
-       ", so most players will distort it. Turn the instruments down and export it "
+       ", so most players will distort it. Turn the tracks down and export it "
        "again.");
 }
 

@@ -14,7 +14,8 @@ namespace engine {
 
 Exporter::Exporter(const juce::File& program, Job job, std::function<void(const End&)> done,
                    juce::RelativeTime patience)
-    : done_(std::move(done)),
+    : gone_(std::move(job.gone)),
+      done_(std::move(done)),
       from_(static_cast<double>(job.from)),
       to_(static_cast<double>(job.to)),
       process_(Process::Start(program, kRenderMode)) {
@@ -79,23 +80,34 @@ juce::Result Exporter::Keep() {
     juce::File target, before;  // What was there, if anything.
   };
   // A track that adds nothing has none.
-  std::erase_if(files_, [](const auto& file) { return !file->getFile().existsAsFile(); });
+  std::erase_if(files_, [&](const auto& file) {
+    if (file->getFile().existsAsFile()) return false;
+    gone_.push_back(file->getTargetFile());
+    return true;
+  });
   std::vector<Kept> kept;
-  for (const auto& file : files_) {
-    const auto target = file->getTargetFile();
+  const auto keep = [&](const juce::File& target, juce::TemporaryFile* file) {
     const auto before =
         target.getSiblingFile("." + target.getFileName() + ".before").getNonexistentSibling();
     // The last needs none, as nothing can go wrong after it.
-    const bool aside = file == files_.back() || !target.existsAsFile() || target.moveFileTo(before);
-    if (aside && file->overwriteTargetFileWithTemporary()) {
+    const bool aside = (file && file == files_.back().get()) || !target.existsAsFile() ||
+                       target.moveFileTo(before);
+    if (aside && (!file || file->overwriteTargetFileWithTemporary())) {
       kept.push_back({target, before});
-      continue;
+      return true;
     }
     if (before.exists()) before.moveFileTo(target);
     for (const auto& each : kept)
       each.before.exists() ? each.before.replaceFileIn(each.target) : each.target.deleteFile();
+    return false;
+  };
+  const auto fail = [](const juce::File& target) {
     return juce::Result::fail("Can't write to " + target.getFullPathName());
-  }
+  };
+  for (const auto& target : gone_)
+    if (!keep(target, nullptr)) return fail(target);
+  for (const auto& file : files_)
+    if (!keep(file->getTargetFile(), file.get())) return fail(file->getTargetFile());
   for (const auto& each : kept) each.before.deleteFile();
   return juce::Result::ok();
 }

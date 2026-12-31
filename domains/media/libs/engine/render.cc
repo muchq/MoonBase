@@ -78,6 +78,7 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
   rack.SetTimeline(timeline);
   for (size_t i = 0; i < plugins.size(); ++i) {
     const int number = static_cast<int>(i) + 1;
+    rack.SetMix(number, job.tracks[i].mix);
     rack.Add(number, *plugins[i]);
     rack.SetNotes(number, job.tracks[i].notes);
   }

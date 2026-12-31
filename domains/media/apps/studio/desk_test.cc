@@ -180,6 +180,53 @@ TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
   EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
 }
 
+TEST_F(DeskTest, EachTrackHasAMeterThatFollowsItsVolume) {
+  Install();
+  const auto& heads = desk.arrangement().heads();
+  const int track = session.track();
+  session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+  EXPECT_TRUE(Until([&] { return heads.level(track) > -20.0f; }));
+  auto* const volume =
+      dynamic_cast<juce::Slider*>(desk.arrangement()
+                                      .findChildWithID("heads")
+                                      ->findChildWithID("track " + juce::String(track))
+                                      ->findChildWithID("volume"));
+  // As a drag does, which is heard before it is an edit.
+  volume->startedDragging();
+  volume->setValue(-40.0, juce::sendNotificationSync);
+  EXPECT_TRUE(Until([&] { return heads.level(track) < -40.0f && desk.level() < 1.0f / 3; }));
+  EXPECT_GT(heads.level(track), Meter::kQuietest);
+  EXPECT_EQ(session.undoes(), "");
+  volume->stoppedDragging();
+  volume->onDragEnd();
+  EXPECT_EQ(session.undoes(), "changing the volume");
+  session.Undo();  // Which is heard, as the drag is over.
+  EXPECT_TRUE(Until([&] { return heads.level(track) > -20.0f; }));
+  // It is drawn as it moves, unless the notes are in front of it.
+  session.Edit("a clip", [](auto& song) {
+    song.tracks[0].clips = {{.id = 9, .name = "", .length = 3840}};
+    song.tracks[0].places = {{9, 0, 3840}};
+  });
+  audio::testing::Repaints repaints(*volume);
+  auto& roll = desk.arrangement().roll();
+  roll.Open({track, {9, 0, 3840}});
+  ASSERT_TRUE(roll.isVisible());
+  const auto moves = [&](double to, const auto& there) {
+    session.TryMix(track, {.volume = to});
+    EXPECT_TRUE(Until([&] { return there(heads.level(track)); }));
+  };
+  const int before = repaints.count();
+  moves(-40.0, [](float level) { return level < -40.0f; });
+  EXPECT_EQ(repaints.count(), before);
+  roll.Close();
+  ASSERT_FALSE(roll.isVisible());
+  moves(0.0, [](float level) { return level > -20.0f; });
+  EXPECT_GT(repaints.count(), before);
+  session.AddTrack();
+  session.Solo(session.track(), true);
+  EXPECT_TRUE(Until([&] { return heads.level(track) == Meter::kQuietest; }));
+}
+
 TEST_F(DeskTest, ANoteIsHeardWhileTheMouseIsDownOnIt) {
   Install();
   session.Edit("a clip", [](auto& song) {
@@ -289,7 +336,7 @@ TEST_F(DeskTest, LetsGoOfTypedNotesUnderAMenu) {
 TEST_F(DeskTest, CountsInAndThenShowsWhereTheSongIs) {
   Install();
   const auto& bar = dynamic_cast<Bar&>(*desk.findChildWithID("bar"));
-  const auto& line = *desk.arrangement().getChildComponent(1);
+  const auto& line = *desk.arrangement().findChildWithID("line");
   transport.Record();
   EXPECT_TRUE(Until([&] { return bar.place().startsWith("-"); }));
   EXPECT_TRUE(Until([&] { return bar.place() == "1.2"; }));
