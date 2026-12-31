@@ -236,14 +236,15 @@ class Server final : private juce::Timer {
 
   void SetChains(const Chains& chains) {
     rack_.SetChains(chains);
-    hear_.clear();
+    const auto last = std::exchange(hear_, {});
     for (const auto& [owner, chain] : chains)
       for (const auto& link : chain.links)
         if (link.hears != 0) hear_.insert(link.number);
     for (const auto& [number, loaded] : loaded_) {
       auto& plugin = loaded->plugin();
       const bool hears = hear_.contains(number);
-      if (!HasSidechain(plugin) || (plugin.getChannelCountOfBus(true, 1) > 0) == hears) continue;
+      // Whether or not it did as it was told, as one that refuses would again.
+      if (!HasSidechain(plugin) || last.contains(number) == hears) continue;
       rack_.Remove(number);  // It is passed by meanwhile.
       const Running running(board_.message, number);
       SetSidechain(plugin, hears, rack_.rate(), rack_.block());

@@ -204,12 +204,15 @@ bool Rack::Routed(const Unit& unit) const {
 
 void Rack::Remove(int number) {
   const auto unit = all_.find(number);
-  bool routed = false;
+  std::vector<Fading*> leaving;
   if (unit != all_.end()) {
     const std::scoped_lock lock(changing_);
-    routed = Routed(*unit->second);
+    if (Routed(*unit->second)) leaving.push_back(unit->second.get());
+    for (const auto& part : owned_->parts)
+      if (part.unit == unit->second.get())
+        for (const auto& route : part.ears) leaving.push_back(route.way);
   }
-  if (routed) FadeOut({unit->second.get()});
+  FadeOut(leaving);
   {
     const std::scoped_lock lock(changing_);
     notes_.erase(number);
@@ -304,8 +307,8 @@ std::vector<Rack::Fading*> Rack::Closing(const Plan& plan, const Chains& chains)
       const int to = route.to < 0 ? kMix : plan.parts[static_cast<size_t>(route.to)].number;
       const bool goes_on =
           stays && (i == 0 ? to == out
-                           : is_bus(to) && std::ranges::find(chain->sends, to, &engine::Send::to) !=
-                                               chain->sends.end());
+                           : chain != nullptr && is_bus(to) &&
+                                 std::ranges::count(chain->sends, to, &engine::Send::to) > 0);
       if (!goes_on) closing.push_back(route.way);
     }
     for (const auto& route : part.ears)
@@ -492,8 +495,8 @@ void Rack::Route(Plan& plan) {
     const auto [begin, end] = heard.equal_range(part.number);
     for (auto each = begin; each != end; ++each) {
       const auto& [owner, before, effect] = each->second;
-      part.ears.push_back(
-          {&WayOf(part.number, effect->number, true, last == nullptr), owner, effect});
+      part.ears.push_back({&WayOf(part.number, effect->number, true, last == nullptr), owner,
+                           effect, 1.0f, before});
       start_of(owner) = std::max(start_of(owner), part.late - before);
     }
   }
@@ -512,12 +515,8 @@ void Rack::Route(Plan& plan) {
     }
     for (auto& route : part.outs) wait(route, start_of(route.to) - part.late);
     part.arrives = start_of(part.outs[0].to);
-    for (auto& route : part.ears) {
-      const auto [begin, end] = heard.equal_range(part.number);
-      const auto each = std::ranges::find_if(
-          begin, end, [&](const auto& one) { return one.second.effect == route.ear; });
-      wait(route, start_of(route.to) + each->second.before - part.late);
-    }
+    // Its wait is that of the effect until now, for those before it.
+    for (auto& route : part.ears) wait(route, start_of(route.to) + route.wait - part.late);
   }
   if (plan.latency.tracks + plan.latency.mix > 0 && !clicks_) clicks_ = MakeDelay(2 * Latest());
   plan.clicks = clicks_.get();
@@ -842,7 +841,7 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
     Raise(board_.PeakOf(part.number), peak);
     // Before those that come out, as those may take up its place in `both`.
     for (const auto& route : part.ears) {
-      const float now = leaves || part.silent ? 0.0f : 1.0f;
+      const float now = part.silent ? 0.0f : 1.0f;
       if (any) PlayRoute(plan, route, own, {now, now}, {now, now}, out, 2, 0, samples, nullptr);
     }
     for (const auto& route : part.outs) {

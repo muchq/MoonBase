@@ -30,10 +30,10 @@ constexpr int kBus = -20, kOther = -21;
 // Takes what its sidechain hears away from what goes through it, late.
 class Minus final : public testing::Instrument {
  public:
-  explicit Minus(int late = 0)
+  explicit Minus(int late = 0, const juce::AudioChannelSet& side = juce::AudioChannelSet::stereo())
       : Instrument(BusesProperties()
                        .withInput("In", juce::AudioChannelSet::stereo())
-                       .withInput("Sidechain", juce::AudioChannelSet::stereo())
+                       .withInput("Sidechain", side)
                        .withOutput("Out", juce::AudioChannelSet::stereo())),
         late_(late) {
     setLatencySamples(late);
@@ -42,7 +42,8 @@ class Minus final : public testing::Instrument {
     for (int i = 0; i < audio.getNumSamples(); ++i, ++at_)
       for (int c = 0; c < 2; ++c) {
         auto& kept = kept_[static_cast<size_t>(c)];
-        kept[at_ % kept.size()] = audio.getSample(c, i) - audio.getSample(c + 2, i);
+        kept[at_ % kept.size()] =
+            audio.getSample(c, i) - audio.getSample(std::min(c + 2, audio.getNumChannels() - 1), i);
         audio.setSample(c, i, kept[(at_ + kept.size() - late_) % kept.size()]);
       }
   }
@@ -126,7 +127,7 @@ TEST_F(RoutingTest, SoundThatWouldComeBackIsLeftOut) {
                   {kOther, {.bus = true, .sends = {{kBus}, {kOther}}}}});
   rack.Add(1, tone);
   Press(1);
-  EXPECT_LE(Settles()[0], 0.25f);
+  EXPECT_EQ(Settles()[0], 0.25f);
 }
 
 TEST_F(RoutingTest, WhatHasNoBusToGoToGoesIntoTheMix) {
@@ -272,8 +273,9 @@ TEST_F(RoutingTest, ASidechainIsInTimeWithWhatItActsOn) {
 }
 
 TEST_F(RoutingTest, NothingClicksAsRoutesComeAndGo) {
-  Hum hum, second;
-  Effect late(1.0f, 0.0f, 500), half(0.5f);
+  rack.Prepare(48000, 48000);  // Or it gives up on a machine that is slow.
+  Hum hum;
+  Effect late(1.0f, 0.0f, 500);
   const Chain bus{.bus = true};
   rack.SetChains({{1, {}}, {kBus, bus}});
   rack.Add(1, hum);
@@ -291,6 +293,67 @@ TEST_F(RoutingTest, NothingClicksAsRoutesComeAndGo) {
   change({{1, {}}});
   // The whole of it comes or goes in 10 ms, twice over at most, and the tone moves by little.
   EXPECT_LT(Jump(), 0.25f * 2 / 480 + 0.25f * 0.012f);
+}
+
+TEST_F(RoutingTest, NothingClicksAsWhatASidechainHearsChangesOrGoes) {
+  for (const bool mute : {false, true}) {  // Muted, its own fade is over at once.
+    rack.Prepare(48000, 48000);
+    Tone kick(0.25f), snare(0.125f), bass(0.5f);
+    Minus minus;
+    rack.SetMix(1, {.mute = mute});
+    const auto hears = [&](int number) {
+      rack.SetChains(
+          {{1, {.out = {kMix, 0.0f}}}, {3, {.out = {kMix, 0.0f}}}, {2, {{{10, true, number}}}}});
+    };
+    hears(1);
+    rack.Add(1, kick);
+    rack.Add(2, bass);
+    rack.Add(3, snare);
+    rack.Add(10, minus);
+    for (const int number : {1, 2, 3}) Press(number);
+    Hear(100);
+    heard = {};
+    Hear();
+    While([&] { hears(3); });
+    While([&] { hears(1); });
+    While([&] { rack.Remove(1); });
+    EXPECT_LT(Jump(), 0.25f * 2 / 480 + 0.001f) << mute;
+    for (const int number : {2, 3, 10}) rack.Remove(number);
+  }
+}
+
+TEST_F(RoutingTest, ASidechainOfOneChannelHearsBothSides) {
+  Tone kick(0.25f), bass(0.5f);
+  Minus minus(0, juce::AudioChannelSet::mono());
+  rack.SetChains({{1, {.out = {kMix, 0.0f}}}, {2, {{{10, true, 1}}}}});
+  rack.Add(1, kick);
+  rack.Add(2, bass);
+  rack.Add(10, minus);
+  Press(1);
+  Press(2);
+  EXPECT_EQ(Settles()[0], 0.5f - 0.1875f);
+}
+
+TEST_F(RoutingTest, ASidechainHearsNothingOfATrackWithACrashedEffect) {
+  Tone kick(0.25f), bass(0.5f);
+  Minus minus;
+  rack.SetChains({{1, {.silent = true}}, {2, {{{10, true, 1}}}}});
+  rack.Add(1, kick);
+  rack.Add(2, bass);
+  rack.Add(10, minus);
+  Press(1);
+  Press(2);
+  EXPECT_EQ(Settles()[0], 0.5f);
+}
+
+TEST_F(RoutingTest, ATrackCanLoseItsChainWhileItsBusStays) {
+  Tone tone(0.25f);
+  rack.SetChains({{1, {.sends = {{kBus}}}}, {kBus, {.bus = true}}});
+  rack.Add(1, tone);
+  Press(1);
+  EXPECT_EQ(Settles()[0], 0.5f);
+  rack.SetChains({{kBus, {.bus = true}}});
+  EXPECT_EQ(Settles()[0], 0.25f);
 }
 
 TEST_F(RoutingTest, ABusThatHasGoneAndComesBackHoldsNothing) {

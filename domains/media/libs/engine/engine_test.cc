@@ -1157,6 +1157,36 @@ TEST_F(EngineTest, ASidechainIsThereOnlyWhileItHearsSomething) {
   EXPECT_TRUE(Hears(0.3f));
 }
 
+// It would be passed by meanwhile, and lose its tail.
+TEST_F(EngineTest, AnEffectThatRefusesItsSidechainStaysAsOtherChainsChange) {
+  engine->SetMix(1, {.mute = true});
+  SetChain(2, {{{10, true, 1}}});
+  engine->Set(1, plugin, Saved(0.1f));
+  engine->Set(2, plugin, Saved(0.6f));
+  engine->Set(10, effect, Saved(effect, testing::kNoSidechainLevel));
+  ASSERT_TRUE(Playing(1) && Playing(2) && Playing(10));
+  Press(2);
+  ASSERT_TRUE(Hears(0.6f * testing::kNoSidechainLevel));
+  engine->TakePeak();
+  SetChain(1, {.out = {kMix, 0.5f}});
+  EXPECT_FALSE(Until([&] { return engine->TakePeak() > 0.2f; }, 1));
+}
+
+// Each song counts its tracks from 1.
+TEST_F(EngineTest, ABusHasItsMixFromTheFirstEvenIfATrackHadItsNumber) {
+  SetChain(1, {});
+  SetChain(5, {});
+  engine->Set(1, plugin, Saved(0.4f));
+  engine->Set(5, plugin, Saved(0.4f));
+  ASSERT_TRUE(Playing(1) && Playing(5));
+  engine->Remove(5);
+  engine->SetMix(5, {.volume = -20.0});
+  chains[5] = {.bus = true};
+  chains[1] = {.out = {5}};
+  engine->SetChains(chains);
+  EXPECT_TRUE(Sounds(1, 0.04f));
+}
+
 // Late by a block, it would hear only silence if it also played by itself.
 TEST_F(EngineTest, AnEffectCanBeThereBeforeWhatItIsOn) {
   ASSERT_TRUE(Until([&] { return engine->devices().buffer > 0; }));

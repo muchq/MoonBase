@@ -156,8 +156,10 @@ void Engine::SetChains(Chains chains) {
   const auto before = std::exchange(chains_, std::move(chains));
   if (before == chains_) return;
   // First, so that none is too loud as it comes.
-  for (const auto& [number, chain] : chains_)
-    if (chain.bus && !before.contains(number)) SendMix(number);
+  for (const auto& [number, chain] : chains_) {
+    const auto was = before.find(number);
+    if (chain.bus && (was == before.end() || !was->second.bus)) SendMix(number);
+  }
   SendChains();
 }
 

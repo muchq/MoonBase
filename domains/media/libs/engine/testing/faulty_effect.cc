@@ -71,6 +71,10 @@ class FaultyEffect final : public juce::AudioProcessor, private juce::Timer {
     setLatencySamples(late_);
   }
 
+  bool isBusesLayoutSupported(const BusesLayout& layout) const override {
+    return AudioProcessor::isBusesLayoutSupported(layout) &&
+           !(Has(kNoSidechainLevel) && layout.getNumChannels(true, 1) > 0);
+  }
   const juce::String getName() const override { return JucePlugin_Name; }
   void prepareToPlay(double, int) override {
     for (auto& side : last_) std::ranges::fill(side, 0.0f);

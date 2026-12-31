@@ -160,7 +160,7 @@ class Rack {
   void Change(const std::function<void(Plan&)>& change);
   void Compile(Plan::Part& part, const TempoMap& tempo);
   void Route(Plan& plan);
-  // Puts each part after those that it has sound from, and leaves out what would come back.
+  // Puts each part after those that it has sound from.
   void Sort(Plan& plan);
   // What `from` has to `to`, a part or an effect.
   Way& WayOf(int from, int to, bool ear, bool at_once);
