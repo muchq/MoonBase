@@ -150,6 +150,8 @@ final class SelfUpdateTests: MacTestCase {
         XCTAssertEqual(try everything(), before)
         // It goes on to the newest one that might open.
         XCTAssertEqual(library.ownUpdate?.version, Version("1.1.0"))
+        await library.refresh()
+        XCTAssertEqual(library.ownUpdate?.version, Version("1.1.0"))
     }
 
     @MainActor func testShowsHowFarItHasGot() async throws {

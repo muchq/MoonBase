@@ -10,6 +10,7 @@ final class GitHub: URLProtocol {
         var headers: [String: String] = [:]
         var body = Data()
         var dropsHalfway = false
+        var failure = URLError.networkConnectionLost
         /// The second half waits for this.
         var hold: DispatchSemaphore?
     }
@@ -70,7 +71,7 @@ final class GitHub: URLProtocol {
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         guard !answer.dropsHalfway else {
             client?.urlProtocol(self, didLoad: answer.body.prefix(answer.body.count / 2))
-            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            client?.urlProtocol(self, didFailWithError: URLError(answer.failure))
             return
         }
         if let hold = answer.hold {

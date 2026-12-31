@@ -288,6 +288,21 @@ final class LibraryTests: MacTestCase {
         XCTAssertNil(library.progress)
     }
 
+    @MainActor func testOneBadDownloadDoesNotStopTheRest() async throws {
+        try GitHub.publish(["Moono", "Quokka"].map { GitHub.release($0, "1.0.0") })
+        for plugin in ["Moono", "Quokka"] { _ = try await offer(plugin, "1.0.0") }
+        GitHub.answers[packageURL("Moono", "1.0.0")]?.dropsHalfway = true
+        GitHub.answers[packageURL("Moono", "1.0.0")]?.failure = .httpTooManyRedirects
+        let library = library()
+        await library.refresh()
+
+        await library.installAll()
+
+        XCTAssertEqual(library.installed.map(\.name), ["Quokka"])
+        XCTAssertEqual(library.problem?.hasPrefix("Moono: "), true)
+        XCTAssertEqual(library.problem?.contains("tried"), false)
+    }
+
     @MainActor func testRemovesAnAppFromBothApplicationsFolders() async throws {
         try GitHub.publish([GitHub.release("Moono", "1.0.0")])
         for folder in [applications, sharedApplications] {
