@@ -48,6 +48,20 @@ juce_plugin(
     deps = [":faults"],
 )
 
+# An effect that is late, or crashes.
+juce_plugin(
+    name = "FaultyEffect",
+    srcs = ["faulty_effect.cc"],
+    bundle_id = "com.muchq.faultyeffect",
+    formats = ["vst3"],
+    is_synth = False,
+    manufacturer = "MuchQ",
+    manufacturer_code = "MchQ",
+    plugin_code = "FltE",
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [":faults"],
+)
+
 # The engine without a sound card or a keyboard: it plays to nowhere, and from a pipe.
 cc_binary(
     name = "silent_engine",

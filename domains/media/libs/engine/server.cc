@@ -157,6 +157,7 @@ class Server final : private juce::Timer {
     if (message.kind == Kind::kChoose) Choose(ReadChoice(message.rest));
     if (message.kind == Kind::kLoad) Load(message);
     if (message.kind == Kind::kRemove) Remove(message.plugin);
+    if (message.kind == Kind::kChains) rack_.SetChains(ReadChains(message.rest));
     if (message.kind == Kind::kShow) Show(message.plugin);
     if (message.kind == Kind::kFetch) Fetch(message.plugin, message.rest);
   }
@@ -268,6 +269,7 @@ class Server final : private juce::Timer {
     ++board_.message.turns;  // A plug-in can hang this thread in a timer of its own too.
     if (tasks_.busy()) return;
     tasks_.Run([this] {
+      rack_.FollowLatency();
       for (const auto& [number, loaded] : loaded_) SendSettings(number, *loaded, false);
     });
   }

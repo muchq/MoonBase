@@ -41,6 +41,11 @@ constexpr float kRewritesLevel = 0.7f;                   // Saves the same other
 // Its level once its window has been on the screen, and it doesn't say so.
 constexpr float kSeenLevel = 0.6f;
 
+// FaultyEffect aborts once it hears anything louder. At first it halves what it hears.
+constexpr float kLoudEnoughToAbort = 0.9f;
+// With this level it is late only half a second after it has its settings.
+constexpr float kLateLaterLevel = 0.4f;
+
 }  // namespace engine::testing
 
 #endif

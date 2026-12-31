@@ -1,0 +1,67 @@
+#include "domains/media/libs/engine/delay.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <vector>
+
+namespace engine {
+namespace {
+
+constexpr int kMost = 100, kFade = 50;
+
+class DelayTest : public ::testing::Test {
+ protected:
+  // Plays on, a rising line on the left and a falling one on the right, in place.
+  std::vector<float> Play(int samples, int wanted, bool at_once = false) {
+    std::vector<float> left, right;
+    for (int i = 0; i < samples; ++i, ++at) {
+      left.push_back(static_cast<float>(at));
+      right.push_back(static_cast<float>(-at));
+    }
+    const std::array both{left.data(), right.data()};
+    delay.Play(both.data(), both.data(), samples, wanted, at_once);
+    for (size_t i = 0; i < left.size(); ++i) EXPECT_EQ(left[i], -right[i]);
+    return left;
+  }
+
+  Delay delay{kMost, kFade};
+  int at = 1;
+};
+
+TEST_F(DelayTest, IsNoneAtFirst) {
+  EXPECT_EQ(Play(3, 0), (std::vector{1.0f, 2.0f, 3.0f}));
+  EXPECT_TRUE(delay.Is(0));
+}
+
+TEST_F(DelayTest, AtOnceItIsSilentUntilTheSoundComes) {
+  EXPECT_EQ(Play(5, 2, true), (std::vector{0.0f, 0.0f, 1.0f, 2.0f, 3.0f}));
+  EXPECT_TRUE(delay.Is(2));
+  EXPECT_EQ(Play(2, 2), (std::vector{4.0f, 5.0f}));
+}
+
+TEST_F(DelayTest, GetsThereAndBackWithoutAJump) {
+  Play(10, 0);
+  auto all = Play(400, 80);
+  EXPECT_TRUE(delay.Is(80));
+  EXPECT_EQ(all.back(), static_cast<float>(at - 1 - 80));
+  for (const int wanted : {20, 100, 0}) {
+    const auto more = Play(400, wanted);
+    all.insert(all.end(), more.begin(), more.end());
+    EXPECT_TRUE(delay.Is(wanted));
+    EXPECT_EQ(all.back(), static_cast<float>(at - 1 - wanted));
+  }
+  // By 1 for the line itself, and by all of the way over the fade.
+  for (size_t i = 1; i < all.size(); ++i)
+    ASSERT_LE(std::abs(all[i] - all[i - 1]), 1.0f + 100.0f / kFade + 0.01f) << i;
+}
+
+TEST_F(DelayTest, IsNeverMoreThanItHasRoomFor) {
+  EXPECT_EQ(Play(300, 1000, true).back(), 300.0f - kMost);
+  EXPECT_TRUE(delay.Is(1000));
+}
+
+}  // namespace
+}  // namespace engine

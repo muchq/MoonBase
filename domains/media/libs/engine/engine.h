@@ -10,6 +10,7 @@
 #include <set>
 #include <vector>
 
+#include "domains/media/libs/engine/chain.h"
 #include "domains/media/libs/engine/devices.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/timeline.h"
@@ -62,7 +63,7 @@ class Engine final : private juce::Timer {
   // heard to end.
   std::function<void(int track)> on_cut = [](int) {};
 
-  // By number, from 1.
+  // By number, from 1. The effects are among them.
   const std::map<int, Track>& tracks() const { return tracks_; }
   // Loads a plug-in, in place of any that the track has.
   void Set(int track, const juce::PluginDescription& plugin, const juce::MemoryBlock& settings);
@@ -87,6 +88,11 @@ class Engine final : private juce::Timer {
   void SetNotes(int track, std::vector<Note> notes);
   // How it goes into the mix, in the same way.
   void SetMix(int track, const Mix& mix);
+  // The effects that a track, or kMix, goes through, by numbers of their own that no track has.
+  // Each is Set like a track, once it is here. While one that isn't off here has crashed or hung,
+  // nothing comes out of what it is on, as it could be there to keep that from being too loud. One
+  // that couldn't be loaded is passed by.
+  void SetEffects(int track, std::vector<Link> effects);
   void SetTimeline(const Timeline& timeline);
   // From here on, in ticks, after a bar of clicks if it counts in. If a plug-in crashes it goes on
   // from there once the rest have loaded.
@@ -129,6 +135,7 @@ class Engine final : private juce::Timer {
   void SendChoice();
   void SendNotes(int track);
   void SendMix(int track);
+  void SendChains();
   void SendTimeline();
   void SendListening();
   // Or the end, if it is of a plug-in that has gone.
@@ -152,6 +159,7 @@ class Engine final : private juce::Timer {
   std::optional<Watchdog> watchdog_;  // Of that.
   std::map<int, std::vector<Note>> notes_;
   std::map<int, Mix> mixes_;
+  std::map<int, std::vector<Link>> effects_;
   Timeline timeline_;
   bool playing_ = false;
   bool resuming_ = false;  // Once all have loaded.

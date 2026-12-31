@@ -7,6 +7,8 @@
 #include <memory>
 #include <utility>
 
+#include "domains/media/libs/engine/chain.h"
+#include "domains/media/libs/engine/delay.h"
 #include "domains/media/libs/engine/rack.h"
 
 namespace engine {
@@ -65,7 +67,7 @@ struct Output {
 juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& plugins,
                     Board& board) {
   for (const auto& output : job.outputs)
-    if (output.track < 0 || output.track > static_cast<int>(plugins.size()))
+    if (output.track < 0 || output.track > static_cast<int>(job.tracks.size()))
       return juce::Result::fail("There is no track " + juce::String(output.track));
   auto timeline = job.timeline;
   timeline.loop = {};
@@ -76,12 +78,20 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
   });
   rack.Prepare(job.rate, kRenderBlock);
   rack.SetTimeline(timeline);
-  for (size_t i = 0; i < plugins.size(); ++i) {
+  Chains chains;
+  int last = static_cast<int>(job.tracks.size());
+  const auto chain = [&](int owner, const auto& effects) {
+    for (size_t i = 0; i < effects.size(); ++i) chains[owner].links.push_back({++last});
+  };
+  for (size_t i = 0; i < job.tracks.size(); ++i) {
     const int number = static_cast<int>(i) + 1;
+    chain(number, job.tracks[i].effects);
     rack.SetMix(number, job.tracks[i].mix);
-    rack.Add(number, *plugins[i]);
     rack.SetNotes(number, job.tracks[i].notes);
   }
+  chain(kMix, job.effects);
+  rack.SetChains(chains);
+  for (size_t i = 0; i < plugins.size(); ++i) rack.Add(static_cast<int>(i) + 1, *plugins[i]);
   rack.PlaySong(static_cast<double>(job.from));
 
   juce::AudioBuffer<float> mix(kChannels, kRenderBlock);
@@ -102,6 +112,23 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
   };
   const auto length = in_samples(tempo.SecondsAt(static_cast<double>(job.to)) -
                                  tempo.SecondsAt(static_cast<double>(job.from)));
+  // The mix is later than the tracks, so theirs wait for it.
+  const auto late = rack.latency();
+  std::vector<std::unique_ptr<Delay>> waits;
+  for (size_t i = 0; late.mix > 0 && i < taps.size(); ++i)
+    waits.push_back(std::make_unique<Delay>(late.mix, 1));
+  juce::int64 asked = 0;
+  const auto play = [&](int samples) {
+    rack.Play(mix.getArrayOfWritePointers(), kChannels, samples,
+              static_cast<double>(asked) / job.rate, taps);
+    for (size_t i = 0; i < waits.size(); ++i)
+      waits[i]->Play(taps[i].out, taps[i].out, samples, late.mix, asked == 0);
+    asked += samples;
+  };
+  // Until the song's first sample has come through.
+  for (int left = late.tracks + late.mix; left > 0; left -= kRenderBlock)
+    play(std::min(left, kRenderBlock));
+
   const auto longest = length + (job.rings ? in_samples(kLongestRing) : 0);
   const auto fades = in_samples(1.0);
   juce::int64 at = 0, quiet = 0;
@@ -111,8 +138,7 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
       const auto left = static_cast<double>(longest - sample) / static_cast<double>(fades);
       return static_cast<float>(std::min(1.0, left));
     };
-    rack.Play(mix.getArrayOfWritePointers(), kChannels, samples, static_cast<double>(at) / job.rate,
-              taps);
+    play(samples);
     float block_peak = 0.0f;
     for (const auto& output : outputs) {
       auto& audio = output->audio;

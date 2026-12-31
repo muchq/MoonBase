@@ -76,6 +76,7 @@ void Engine::Load(int track) {
   // First, so that once it plays it has the keyboards.
   if (track == listening_) SendListening();
   SendMix(track);  // And is as loud as it should be.
+  SendChains();    // And in its place, if it is an effect.
   process_->channel().Send(Pack({Kind::kLoad, number, out.getMemoryBlock()}));
   SendNotes(track);
 }
@@ -98,6 +99,7 @@ void Engine::Remove(int track) {
   tracks_.erase(track);
   notes_.erase(track);
   mixes_.erase(track);
+  effects_.erase(track);
   heard_.erase(track);
 }
 
@@ -137,6 +139,27 @@ void Engine::SendMix(int track) {
   const auto mix = mixes_.find(track);
   if (process_ == nullptr || number == numbers_.end() || mix == mixes_.end()) return;
   process_->channel().Send(Pack({Kind::kMix, number->second, Write(mix->second)}));
+}
+
+void Engine::SetEffects(int track, std::vector<Link> effects) {
+  if (std::exchange(effects_[track], effects) != effects) SendChains();
+}
+
+void Engine::SendChains() {
+  if (process_ == nullptr) return;
+  Chains chains;
+  for (const auto& [track, effects] : effects_) {
+    const auto owner = numbers_.find(track);
+    if (track != kMix && owner == numbers_.end()) continue;
+    auto& chain = chains[track == kMix ? kMix : owner->second];
+    for (const auto& effect : effects) {
+      const auto number = numbers_.find(effect.number);
+      if (number == numbers_.end()) continue;
+      chain.links.push_back({number->second, effect.on});
+      chain.silent |= effect.on && Off(tracks_.at(effect.number).state);
+    }
+  }
+  process_->channel().Send(Pack({Kind::kChains, 0, Write(chains)}));
 }
 
 void Engine::SetTimeline(const Timeline& timeline) {

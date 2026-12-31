@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "domains/media/libs/engine/chain.h"
 #include "domains/media/libs/engine/devices.h"
 #include "domains/media/libs/engine/job.h"
 #include "domains/media/libs/engine/mix.h"
@@ -29,6 +30,7 @@ enum class Kind : std::uint8_t {
   kFetch,   // The latest settings of these plug-ins, or of all if it names none, then kFetched.
   kNotes,   // All that it plays of the song.
   kMix,
+  kChains,  // All of them, by the plug-ins' numbers.
   kTimeline,
   kPlaySong,  // From where, in ticks.
   kCountIn,   // The same, after a bar of clicks.
@@ -171,6 +173,35 @@ inline Mix ReadMix(const juce::MemoryBlock& written) {
   return mix;
 }
 
+inline juce::MemoryBlock Write(const Chains& chains) {
+  juce::MemoryOutputStream out;
+  for (const auto& [owner, chain] : chains) {
+    out.writeInt(owner);
+    out.writeBool(chain.silent);
+    out.writeInt(static_cast<int>(chain.links.size()));
+    for (const auto& link : chain.links) {
+      out.writeInt(link.number);
+      out.writeBool(link.on);
+    }
+  }
+  return out.getMemoryBlock();
+}
+
+inline Chains ReadChains(const juce::MemoryBlock& written) {
+  juce::MemoryInputStream in(written, false);
+  Chains chains;
+  while (!in.isExhausted()) {
+    auto& chain = chains[in.readInt()];
+    chain.silent = in.readBool();
+    chain.links.resize(static_cast<size_t>(in.readInt()));
+    for (auto& link : chain.links) {
+      link.number = in.readInt();
+      link.on = in.readBool();
+    }
+  }
+  return chains;
+}
+
 inline juce::MemoryBlock Write(const Timeline& timeline) {
   juce::MemoryOutputStream out;
   const auto loop = timeline.loop.value_or(Loop());
@@ -236,6 +267,28 @@ inline juce::MemoryBlock ReadBlock(juce::InputStream& in) {
   return block;
 }
 
+// Of a track or an effect.
+void WritePlugin(const auto& of, juce::OutputStream& out) {
+  out.writeString(of.plugin.createXml()->toString());
+  Write(of.settings, out);
+}
+
+void ReadPlugin(juce::InputStream& in, auto& of) {
+  if (const auto xml = juce::parseXML(in.readString())) of.plugin.loadFromXml(*xml);
+  of.settings = ReadBlock(in);
+}
+
+inline void Write(const std::vector<Job::Effect>& effects, juce::OutputStream& out) {
+  out.writeInt(static_cast<int>(effects.size()));
+  for (const auto& effect : effects) WritePlugin(effect, out);
+}
+
+inline std::vector<Job::Effect> ReadEffects(juce::InputStream& in) {
+  std::vector<Job::Effect> effects(static_cast<size_t>(in.readInt()));
+  for (auto& effect : effects) ReadPlugin(in, effect);
+  return effects;
+}
+
 inline juce::MemoryBlock Write(const Job& job) {
   juce::MemoryOutputStream out;
   Write(Write(job.timeline), out);
@@ -245,11 +298,12 @@ inline juce::MemoryBlock Write(const Job& job) {
   out.writeDouble(job.rate);
   out.writeInt(static_cast<int>(job.tracks.size()));
   for (const auto& track : job.tracks) {
-    out.writeString(track.plugin.createXml()->toString());
-    Write(track.settings, out);
+    WritePlugin(track, out);
     Write(Write(track.notes), out);
     Write(Write(track.mix), out);
+    Write(track.effects, out);
   }
+  Write(job.effects, out);
   for (const auto& output : job.outputs) {
     out.writeString(output.file.getFullPathName());
     out.writeInt(output.track);
@@ -267,11 +321,12 @@ inline Job ReadJob(const juce::MemoryBlock& written) {
   job.rate = in.readDouble();
   job.tracks.resize(static_cast<size_t>(in.readInt()));
   for (auto& track : job.tracks) {
-    if (const auto xml = juce::parseXML(in.readString())) track.plugin.loadFromXml(*xml);
-    track.settings = ReadBlock(in);
+    ReadPlugin(in, track);
     track.notes = ReadNotes(ReadBlock(in));
     track.mix = ReadMix(ReadBlock(in));
+    track.effects = ReadEffects(in);
   }
+  job.effects = ReadEffects(in);
   while (!in.isExhausted()) {
     auto& output = job.outputs.emplace_back();
     output.file = juce::File(in.readString());
