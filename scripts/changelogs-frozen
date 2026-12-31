@@ -1,0 +1,27 @@
+#!/bin/bash
+# Fails if HEAD changes what a plug-in's changelog, or MuchQ Installer's, says under a
+# version that <base-revision> already has. Git merges an item written under Unreleased
+# into the version that heading has since become, without a conflict.
+# See domains/media/libs/audio/docs/RELEASE.md.
+set -euo pipefail
+
+BASE=${1:?usage: changelogs-frozen <base-revision>}
+
+section() { # REVISION FILE VERSION
+  git show "$1:$2" | awk -v heading="## $3" '/^## / { inside = $0 == heading } inside && NF'
+}
+
+CHANGED=$(git diff --name-only --no-renames --diff-filter=M "$BASE" HEAD -- ':/domains/media/apps/*/CHANGELOG.md')
+STATUS=0
+for file in $CHANGED; do
+  versions=$(git show "$BASE:$file" | sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p')
+  for version in $versions; do
+    before=$(section "$BASE" "$file" "$version")
+    after=$(section HEAD "$file" "$version")
+    [ "$before" != "$after" ] || continue
+    echo "::error file=$file::$version is already on main, so what it says can't change. Put new items under Unreleased, or a higher version."
+    diff <(echo "$before") <(echo "$after") || true
+    STATUS=1
+  done
+done
+exit "$STATUS"
