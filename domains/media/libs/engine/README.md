@@ -18,8 +18,9 @@ Plays plug-ins, for any app that wants to. The first is the
   by hand meanwhile, and where in the song that was heard.
 - **`mix`**: how each track goes into the mix. It can change while the song plays without a click, and
   each track has a meter.
-- **`chain`**: the effects that a track or the whole mix goes through. They can change while the song
-  plays without a click, and tracks that are late stay in time with the rest, by a **`delay`**.
+- **`chain`**: the effects that a track, a bus or the whole mix goes through, what their sidechains
+  hear, and where the sound goes next. All of it can change while the song plays without a click, and
+  what is late stays in time with the rest, by a **`delay`**.
 - **`exporter`**: writes a song to WAV files, in another process with its own copies of the plug-ins.
   The sound that plays goes on meanwhile, whatever happens there. **`render`** is what it does, with
   the same code that plays live, so the samples are the same.

@@ -1224,6 +1224,7 @@ TEST_F(SessionTest, ABusHasWhatIsSentToItAndIsMixedAsATrackIs) {
   EXPECT_TRUE(Hears(0.25f));
   session->Select(bus);
   session->SetInstrument(faulty);  // It has no use for one.
+  EXPECT_EQ(session->Status(), "");
   EXPECT_FALSE(project::Find(session->song(), bus)->instrument);
   EXPECT_EQ(session->undoes(), "changing a send");
 }

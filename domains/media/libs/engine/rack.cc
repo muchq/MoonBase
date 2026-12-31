@@ -482,7 +482,7 @@ void Rack::Route(Plan& plan) {
                          plan.parts[static_cast<size_t>(found->second)].unit == nullptr;
       if (!there && !out) return;
       const int to = there ? found->second : -1;
-      if (!out && to == part.outs[0].to) return;
+      if (std::ranges::count(part.outs, to, &Plan::Route::to) > 0) return;
       part.outs.push_back({&WayOf(part.number, there ? send.to : kMix, false, last == nullptr), to,
                            nullptr, send.gain});
       start_of(to) = std::max(start_of(to), part.late);

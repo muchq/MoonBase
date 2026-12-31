@@ -137,6 +137,28 @@ TEST_F(RoutingTest, WhatHasNoBusToGoToGoesIntoTheMix) {
   EXPECT_EQ(Settles()[0], 0.25f);
 }
 
+TEST_F(RoutingTest, ABusHasATrackOnce) {
+  Tone tone(0.25f);
+  rack.SetChains({{1, {.out = {kBus}, .sends = {{kBus}, {kOther}, {kOther}}}},
+                  {kBus, {.bus = true}},
+                  {kOther, {.bus = true}}});
+  rack.Add(1, tone);
+  Press(1);
+  EXPECT_EQ(Settles()[0], 0.5f);
+}
+
+// Its first note isn't faded in.
+TEST_F(RoutingTest, ANewTrackIsThereFromItsFirstSample) {
+  Tone tone(0.25f);
+  Hear(10);
+  rack.SetChains({{1, {.out = {kBus}}}, {kBus, {.bus = true}}});
+  rack.Add(1, tone);
+  Press(1);
+  heard = {};
+  Hear();
+  EXPECT_EQ(heard[0][0], 0.25f);
+}
+
 TEST_F(RoutingTest, ASidechainHearsATrackBeforeItsVolumeAndMute) {
   Tone kick(0.25f), bass(0.5f);
   Minus minus;
