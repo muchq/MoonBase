@@ -1357,10 +1357,32 @@ TEST_F(EngineTest, AnyModulatorMovesOthers) {
   Press(2);
   // A quarter of the way down.
   EXPECT_TRUE(Hears(0.5f * juce::Decibels::decibelsToGain(-16.5f)));
-  engine->Set(3, modulator, {});
   SetChain(3, {.signals = true});
+  engine->Set(3, modulator, {});
   ASSERT_TRUE(Playing(3));
-  EXPECT_TRUE(Until([&] { return engine->tracks().at(3).outputs == all; }));
+  EXPECT_EQ(engine->tracks().at(3).outputs, all);
+  // As others may be where its sound is once it is heard again.
+  SetChain(1, {});
+  EXPECT_TRUE(Until([&] { return outputs.size() == 2; }));
+}
+
+TEST_F(EngineTest, AModulatorIsInterruptedOnlyAsItBeginsToMoveOthers) {
+  SetChain(1, {.signals = true});
+  SetChain(2, {});
+  engine->Set(1, modulator, Saved(1.0f));  // So its outputs stay off, whoever asks.
+  engine->Set(2, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  ASSERT_EQ(engine->tracks().at(1).outputs.size(), 2u);
+  const auto prepared = [&] {
+    bool fetched = false;
+    engine->Fetch([&] { fetched = true; });
+    EXPECT_TRUE(Until([&] { return fetched; }));
+    return engine->tracks().at(1).settings;
+  };
+  const auto last = prepared();
+  SetChain(2, {.out = {kMix, 0.5f}});
+  SetChain(1, {.signals = true, .follows = {2}});
+  EXPECT_EQ(prepared(), last);
 }
 
 // Each song counts its tracks from 1.

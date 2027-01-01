@@ -281,13 +281,11 @@ class Server final : private juce::Timer {
     auto meanwhile = chains;
     std::vector<int> changing;
     for (const auto& [owner, chain] : chains) {
-      if (chain.signals) {
-        move_.insert(owner);
-        if (const auto loaded = loaded_.find(owner); loaded != loaded_.end() &&
-                                                     !moved.contains(owner) &&
-                                                     HasMoreOutputs(loaded->second->plugin()))
-          changing.push_back(owner);
-      }
+      if (chain.signals) move_.insert(owner);
+      if (const auto loaded = loaded_.find(owner);
+          loaded != loaded_.end() && moved.contains(owner) != chain.signals &&
+          HasOutputsToSet(loaded->second->plugin(), chain.signals))
+        changing.push_back(owner);
       for (const auto& link : chain.links) {
         if (link.hears != 0) hear_.insert(link.number);
         // Whether or not it did as it was told, as one that refuses would again.
@@ -306,7 +304,7 @@ class Server final : private juce::Timer {
       const Running running(board_.message, number);
       SetBuses(number, plugin);
       rack_.Add(number, plugin);
-      if (move_.contains(number)) SendPlaying(number);
+      if (chains.contains(number)) SendPlaying(number);  // With the names of its outputs.
     }
     rack_.SetChains(chains);
   }
@@ -344,7 +342,7 @@ class Server final : private juce::Timer {
 
   void SetBuses(int number, juce::AudioProcessor& plugin) {
     SetSidechain(plugin, hear_.contains(number), rack_.rate(), rack_.block());
-    if (move_.contains(number)) TurnOnOutputs(plugin, rack_.rate(), rack_.block());
+    SetOutputs(plugin, move_.contains(number), rack_.rate(), rack_.block());
   }
 
   void SendPlaying(int number) {

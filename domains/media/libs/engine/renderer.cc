@@ -53,7 +53,7 @@ class Renderer final : private juce::Timer {
       if constexpr (requires { each.hears; })
         SetSidechain(*plugin, each.hears != 0, job.rate, kRenderBlock);
       if constexpr (requires { each.signals; })
-        if (each.signals) TurnOnOutputs(*plugin, job.rate, kRenderBlock);
+        SetOutputs(*plugin, each.signals, job.rate, kRenderBlock);
       plugins.push_back(plugin.get());
       plugins_.push_back(std::move(plugin));
     });

@@ -49,17 +49,23 @@ void SetSidechain(juce::AudioProcessor& plugin, bool on, double rate, int block)
   Prepare(plugin, rate, block);
 }
 
-bool HasMoreOutputs(const juce::AudioProcessor& plugin) {
-  for (int bus = 0; bus < plugin.getBusCount(false); ++bus)
-    if (!plugin.getBus(false, bus)->isEnabled()) return true;
+bool HasOutputsToSet(const juce::AudioProcessor& plugin, bool all) {
+  for (int number = 0; number < plugin.getBusCount(false); ++number)
+    if (const auto* const bus = plugin.getBus(false, number);
+        bus->isEnabled() != (all || bus->isEnabledByDefault()))
+      return true;
   return false;
 }
-void TurnOnOutputs(juce::AudioProcessor& plugin, double rate, int block) {
-  if (!HasMoreOutputs(plugin)) return;
+
+void SetOutputs(juce::AudioProcessor& plugin, bool all, double rate, int block) {
+  if (!HasOutputsToSet(plugin, all)) return;
   plugin.releaseResources();
   for (int number = 0; number < plugin.getBusCount(false); ++number) {
     auto layout = plugin.getBusesLayout();
-    layout.outputBuses.getReference(number) = plugin.getBus(false, number)->getLastEnabledLayout();
+    const auto* const bus = plugin.getBus(false, number);
+    layout.outputBuses.getReference(number) = all || bus->isEnabledByDefault()
+                                                  ? bus->getLastEnabledLayout()
+                                                  : juce::AudioChannelSet::disabled();
     plugin.setBusesLayout(layout);
   }
   Prepare(plugin, rate, block);
