@@ -75,6 +75,8 @@ private struct SoloStats: Codable {
     var bestStreak = 0
     var totalScore = 0
     var dailyResults: [String: PuzzleResult] = [:]
+    /// Unfinished dailies' chains, by `DailyChallenge.storageKey`.
+    var dailyProgress: [String: [String]] = [:]
 
     init() {}
 
@@ -85,6 +87,7 @@ private struct SoloStats: Codable {
         bestStreak = try fields.decodeIfPresent(Int.self, forKey: .bestStreak) ?? 0
         totalScore = try fields.decodeIfPresent(Int.self, forKey: .totalScore) ?? 0
         dailyResults = try fields.decodeIfPresent([String: PuzzleResult].self, forKey: .dailyResults) ?? [:]
+        dailyProgress = try fields.decodeIfPresent([String: [String]].self, forKey: .dailyProgress) ?? [:]
     }
 
     mutating func recordSolve(score: Int, isOptimal: Bool, sessionStreak: Int) {
@@ -171,6 +174,24 @@ final class GameState {
         return soloStats.dailyResults[challenge.storageKey]
     }
 
+    /// Whether that day's daily has moves played and is not yet solved.
+    func dailyInProgress(difficulty: Difficulty, date: Date = .now, calendar: Calendar = .current) -> Bool {
+        let challenge = DailyChallenge(date: date, difficulty: difficulty, calendar: calendar)
+        return soloStats.dailyProgress[challenge.storageKey] != nil
+    }
+
+    /// For a daily still open after its day has ended: that it still counts
+    /// for the day it was started. Nil otherwise.
+    func dayChangeNote(now: Date = .now, calendar: Calendar = .current, locale: Locale = .current) -> String? {
+        guard currentMode == .dailyChallenge, !isComplete, let challenge = activeDailyChallenge,
+              DailyChallenge(date: now, difficulty: challenge.difficulty, calendar: calendar).day != challenge.day,
+              let started = try? Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day().parse(challenge.day)
+        else { return nil }
+        var style = Date.FormatStyle(locale: locale, timeZone: .gmt).month(.abbreviated).day()
+        style.calendar = Calendar(identifier: .gregorian)
+        return "A new Daily is ready. Finish this one here to count it for \(started.formatted(style))."
+    }
+
     @discardableResult
     func startNewGame(
         mode: GameMode, difficulty: Difficulty, now: ContinuousClock.Instant = .now,
@@ -202,6 +223,15 @@ final class GameState {
 
         self.currentPuzzle = puzzle
         self.chain = [puzzle.start]
+        if let challenge, let saved = soloStats.dailyProgress[challenge.storageKey] {
+            if let graph, Self.canResume(saved, on: puzzle, in: graph) {
+                self.chain = saved
+            } else {
+                // The day's puzzle or words changed under it, as a new word list can.
+                soloStats.dailyProgress[challenge.storageKey] = nil
+                saveStats()
+            }
+        }
 
         if mode == .timeAttack {
             timeAttack = TimeAttack(startingAt: now, difficulty: difficulty)
@@ -253,6 +283,7 @@ final class GameState {
             return .reachedTarget
         }
 
+        saveDailyProgress()
         lastResult = .valid
         return .valid
     }
@@ -287,6 +318,22 @@ final class GameState {
         chain.removeLast()
         lastResult = nil
         showInvalidShake = false
+        saveDailyProgress()
+    }
+
+    /// Keeps an unfinished daily's chain, so a kill mid-play loses nothing,
+    /// and drops other days' progress, which can no longer be resumed.
+    private func saveDailyProgress() {
+        guard let challenge = activeDailyChallenge, !isComplete else { return }
+        soloStats.dailyProgress = soloStats.dailyProgress.filter { $0.key.hasPrefix(challenge.day + ".") }
+        soloStats.dailyProgress[challenge.storageKey] = chain.count > 1 ? chain : nil
+        saveStats()
+    }
+
+    private func saveStats() {
+        if let data = try? PropertyListEncoder().encode(soloStats) {
+            defaults.set(data, forKey: Self.soloStatsKey)
+        }
     }
 
     private func completeRound(now: ContinuousClock.Instant) {
@@ -310,10 +357,9 @@ final class GameState {
         soloStats.recordSolve(score: score, isOptimal: isOptimal, sessionStreak: streak)
         if let challenge = activeDailyChallenge {
             soloStats.dailyResults[challenge.storageKey] = puzzleResult
+            soloStats.dailyProgress[challenge.storageKey] = nil
         }
-        if let data = try? PropertyListEncoder().encode(soloStats) {
-            defaults.set(data, forKey: Self.soloStatsKey)
-        }
+        saveStats()
 
         timeAttack?.solve(chain: chain, points: score, at: now)
     }
@@ -377,6 +423,17 @@ final class GameState {
         isComplete = true
         lastResult = .timeUp
         timeAttackSummary = bests.record(solved: sprint.solved, score: sprint.score, for: difficulty)
+    }
+
+    /// Whether a saved chain is still a legal unfinished ladder for the puzzle:
+    /// from its start, every word in the graph and one letter from the last,
+    /// and the target not yet reached.
+    static func canResume(_ chain: [String], on puzzle: Puzzle, in graph: WordGraph) -> Bool {
+        chain.first == puzzle.start
+            && !chain.contains(puzzle.target)
+            && Set(chain).count == chain.count
+            && chain.allSatisfy { graph.contains($0) }
+            && zip(chain, chain.dropFirst()).allSatisfy { isOneLetterAway($0, $1) }
     }
 
     static func isOneLetterAway(_ a: String, _ b: String) -> Bool {

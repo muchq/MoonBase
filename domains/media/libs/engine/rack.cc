@@ -26,13 +26,6 @@ constexpr double kQuickFade = 0.001;  // The same, of a volume that signals move
 // Neither the tracks nor the mix wait for longer.
 constexpr double kLatest = 1.0;
 
-// The app may take the last one at any moment.
-void Raise(std::atomic<float>& peak, float to) {
-  float last = peak;
-  while (to > last && !peak.compare_exchange_weak(last, to)) {
-  }
-}
-
 float Loudest(const float* audio, int samples) {
   const auto range = juce::FloatVectorOperations::findMinAndMax(audio, samples);
   return std::max(-range.getStart(), range.getEnd());

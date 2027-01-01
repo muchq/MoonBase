@@ -278,7 +278,7 @@ class Server final : private juce::Timer {
       : board_(board),
         channel_(socket),
         rack_(board),
-        player_(rack_),
+        player_(rack_, board_.load),
         outputs_(std::move(outputs)),
         ports_(std::move(ports)) {
     juce::addDefaultFormatsToManager(formats_);
@@ -333,7 +333,7 @@ class Server final : private juce::Timer {
       out_.emplace(player_, choice.output, choice.buffer, std::move(outputs_));
       {
         const std::scoped_lock lock(listening_lock_);
-        in_.emplace(*ports_, choice.off, To(listening_));
+        in_.emplace(*ports_, choice.off, To(listening_), &board_.received);
       }
       out_->on_change = in_->on_change = [this] { SayDevices(); };
       return SayDevices();

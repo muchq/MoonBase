@@ -131,6 +131,23 @@ TEST_F(HeadsTest, TheMixIsUnderTheTracksAndHasFadersToo) {
   EXPECT_EQ(head->getHeight(), 2 * Heads::kRow);
 }
 
+// And the keys still play the last one, which is lit less.
+TEST_F(HeadsTest, AClickOnTheMainTrackChoosesIt) {
+  heads.Refresh();
+  const auto lit = [&](const char* id) {
+    auto& head = *heads.findChildWithID(id);
+    return head.createComponentSnapshot({4, 0, 1, 4}, false, 1.0f).getPixelAt(0, 1).getBrightness();
+  };
+  const float chosen = lit("track 1"), other = lit("mix");
+  ASSERT_GT(chosen, other);
+  ClickAt(2 * Heads::kRow + 5);
+  heads.Refresh();
+  EXPECT_EQ(session.shown(), engine::kMix);
+  EXPECT_GT(lit("track 1"), other);
+  EXPECT_LT(lit("track 1"), chosen);
+  EXPECT_EQ(lit("mix"), chosen);
+}
+
 TEST_F(HeadsTest, AClickIsOnWhatHasBeenScrolledThere) {
   heads.Scroll(Heads::kRow);
   ClickAt(5);

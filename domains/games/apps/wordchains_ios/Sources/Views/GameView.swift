@@ -4,10 +4,9 @@ struct GameView: View {
     @Bindable var game: GameState
     @Environment(\.dismiss) private var dismiss
     @State private var showResults = false
+    @State private var now = Date.now
     @Environment(\.gameFeedback) private var feedback
-    #if targetEnvironment(simulator)
     @Environment(\.scenePhase) private var scenePhase
-    #endif
 
     private var isTimeAttack: Bool { game.currentMode == .timeAttack }
     private var reduceMotion: Bool { feedback.reduceMotion }
@@ -76,6 +75,11 @@ struct GameView: View {
                 try? await Task.sleep(for: .milliseconds(200))
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { now = .now }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in now = .now }
         #if targetEnvironment(simulator)
         .onChange(of: scenePhase) { _, phase in
             // Let the UI test reach the normal deadline when it sends the app to the background.
@@ -108,6 +112,18 @@ struct GameView: View {
                          difficulty: game.difficulty, mode: game.currentMode.rawValue, steps: game.stepsTaken,
                          backIdentifier: "game-menu", onBack: { dismiss() })
             Divider()
+            if let note = game.dayChangeNote(now: now) {
+                Text(note)
+                    .font(Theme.captionFont)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, Theme.cardPadding)
+                    .background(Theme.cardBackground)
+                    .accessibilityIdentifier("day-change-note")
+                Divider()
+            }
             chainSection
             Divider()
             if isTimeAttack {

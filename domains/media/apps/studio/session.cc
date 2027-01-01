@@ -97,6 +97,7 @@ void Session::Replace(project::Project song, std::optional<juce::File> folder, b
   song_ = std::move(song);
   ++songs_;
   track_ = song_.tracks.empty() ? 0 : song_.tracks[0].id;
+  main_ = false;
   folder_ = std::move(folder);
   changed_ = changed;
   kept_ = true;  // Either it is saved, or this is what was kept.
@@ -258,9 +259,9 @@ std::optional<juce::PluginDescription> Session::Which(const project::Plugin& plu
 }
 
 void Session::Select(int track) {
-  if (track == track_ || project::Find(song_, track) == nullptr) return;
-  track_ = track;
-  engine_.Listen(track);
+  if (track == shown() || (track != engine::kMix && project::Find(song_, track) == nullptr)) return;
+  main_ = track == engine::kMix;
+  if (!main_ && std::exchange(track_, track) != track) engine_.Listen(track);
   on_change();
 }
 
@@ -627,6 +628,7 @@ void Session::Become(project::Project next) {
       song_.tracks, [&](const auto& track) { return project::Find(last, track.id) == nullptr; });
   if (came != song_.tracks.end()) {
     track_ = came->id;
+    main_ = false;
   } else if (project::Find(song_, track_) == nullptr) {  // The one in its place, or the last.
     const auto place = std::ranges::find(last.tracks, track_, &project::Track::id);
     const auto at = static_cast<size_t>(place - last.tracks.begin());
@@ -746,13 +748,19 @@ void Session::Take(int id, bool drifted) {
   if (!std::exchange(changed_, true)) on_change();
 }
 
-juce::String Session::Status() const {
-  const auto* const plugin = instrument();
+juce::String Session::Alert() const {
   if (engine_.stopped()) return "Audio engine stopped";
+  if (refusal_.isNotEmpty()) return refusal_;
+  if (trouble_.isNotEmpty()) return "Autosave failed: " + trouble_;
+  return {};
+}
+
+juce::String Session::Status() const {
+  if (engine_.stopped()) return {};  // Alert says so.
   const auto heard_through = Through();
   for (const int id : heard_through)
     if (Lost(id)) return TroubleWith(id);
-  if (!plugin && !on_bus()) {
+  if (!main_ && instrument() == nullptr && !on_bus()) {
     if (!looked_) return "Scanning plug-ins";
     return Instruments().isEmpty() ? NoInstruments() : "Choose an instrument";
   }
@@ -762,15 +770,13 @@ juce::String Session::Status() const {
         asked_.size() == 1 ? project::PluginOf(song_, *asked_.begin()) : nullptr;
     return slow ? "Waiting for " + slow->name : "Waiting for plug-ins";
   }
-  // What stops the sound or could lose the work comes before an effect that the sound goes past.
-  if (const auto trouble = TroubleWith(track_); trouble.isNotEmpty()) return trouble;
+  // What stops the sound comes before an effect that the sound goes past.
+  if (const auto trouble = TroubleWith(shown()); trouble.isNotEmpty()) return trouble;
   for (const int id : heard_through)
     if (const auto loaded = engine_.tracks().find(id);
         loaded == engine_.tracks().end() ? !looked_ : loaded->second.state == State::kLoading)
       return (looked_ ? "Loading " : "Scanning for ") + project::PluginOf(song_, id)->name;
-  if (refusal_.isNotEmpty()) return refusal_;
-  if (trouble_.isNotEmpty()) return "Autosave failed: " + trouble_;
-  if (!heard(track_)) {
+  if (!main_ && !heard(track_)) {
     const auto& track = *project::Find(song_, track_);
     if (track.mix.mute) return track.name + " is muted";
     const auto after = project::ReachedFrom(song_, {track_}, false);
@@ -786,12 +792,13 @@ juce::String Session::Status() const {
 }
 
 std::vector<int> Session::Through() const {
-  if (project::Find(song_, track_) == nullptr) return {};
+  if (!main_ && project::Find(song_, track_) == nullptr) return {};
   std::vector<int> all;
   const auto add = [&](const std::vector<project::Effect>& effects) {
     for (const auto& effect : effects)
       if (effect.on) all.push_back(effect.id);
   };
+  if (main_) return add(song_.effects), all;
   if (instrument() != nullptr) all.push_back(track_);
   if (project::Find(song_, track_)->mover) return all;
   for (const auto* at = project::Find(song_, track_); at != nullptr;

@@ -4,6 +4,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <array>
+#include <atomic>
 #include <bitset>
 #include <cstdint>
 #include <functional>
@@ -24,8 +25,9 @@ class MidiIn final : private juce::MidiKeyboardState::Listener {
   // Gets what to play, on channel 1 with the time it came. On any thread, one at a time.
   using Send = std::function<void(const juce::MidiMessage&)>;
 
-  // `ports` must outlive this. `off` has the names of those that the player turned off.
-  MidiIn(MidiPorts& ports, juce::StringArray off, Send send);
+  // `ports` must outlive this. `off` has the names of those that the player turned off. `received`
+  // is set whenever anything comes from an input, but for what one sends by itself.
+  MidiIn(MidiPorts& ports, juce::StringArray off, Send send, std::atomic<bool>* received = nullptr);
   ~MidiIn() override;
 
   // An input has changed, or what there are of them.
@@ -74,6 +76,8 @@ class MidiIn final : private juce::MidiKeyboardState::Listener {
   std::mutex controls_lock_;                         // Never held while a port closes.
   std::array<Controls, kLastInput + 1> controls_{};  // By channel.
   uint64_t moves_ = 0;
+
+  std::atomic<bool>* const received_;
 
   std::mutex send_lock_;  // The last to be taken.
   Send send_;

@@ -1,5 +1,15 @@
 # MuchQ Studio
 
+## 0.3.0
+
+- One bar at the top, as in other editors: tempo, tap tempo, time signature, transport, the place in
+  bars and in minutes, the loop's start and length, CPU use, and the main level. Type the numbers or
+  drag them.
+- The chosen track's instrument, effects and output are in a row under the tracks. Click a plug-in to
+  open its editor, or its arrow for more. Click the main track for its effects.
+- Switch off the computer's keys, so that letters play no notes.
+- A light shows when a MIDI keyboard sends something.
+
 ## 0.2.0
 
 - Right-click a track or a clip for a menu: rename, group, duplicate, delete, or add a clip or a track.

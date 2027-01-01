@@ -565,6 +565,44 @@ final class WordEditorUITests: XCTestCase {
         capture("01-menu")
     }
 
+    /// Medium: the other daily tests solve Easy and Hard.
+    func testAnUnfinishedDailyKeepsItsChainAcrossRelaunch() throws {
+        let app = startPuzzle(mode: "Daily Challenge")
+        let field = wordInput(app)
+        XCTAssertTrue(app.keyboards.firstMatch.appears(timeout: 5))
+        let start = app.staticTexts["puzzle-start"].label.lowercased()
+        let target = app.staticTexts["puzzle-target"].label.lowercased()
+        let graphURL = try XCTUnwrap(Bundle(for: WordEditorUITests.self).url(forResource: "word_graph", withExtension: "json"))
+        let graph = try JSONDecoder().decode(TestWordGraph.self, from: Data(contentsOf: graphURL))
+        let next = try graph.path(from: start, to: target)[1]
+        field.typeText(next + "\n")
+        let played = app.descendants(matching: .any)["chain-word-1"]
+        XCTAssertTrue(played.appears(timeout: 5))
+        XCTAssertEqual(played.label, next.uppercased())
+
+        app.terminate()
+        app.launch()
+        let daily = app.buttons["Daily Challenge"]
+        XCTAssertTrue(daily.appears(timeout: 30))
+        daily.tap()
+        XCTAssertEqual(daily.value as? String, "In progress")
+        capture("28-daily-in-progress-menu")
+        let easy = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Easy")).firstMatch
+        let medium = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Medium")).firstMatch
+        for _ in 0..<4 where !easy.isHittable { app.swipeUp() }
+        easy.tap()
+        XCTAssertNotEqual(daily.value as? String, "In progress", "only Medium was played")
+        medium.tap()
+        XCTAssertEqual(daily.value as? String, "In progress")
+        let play = app.buttons["Play"]
+        for _ in 0..<4 where !play.isHittable { app.swipeUp() }
+        play.tap()
+        XCTAssertTrue(played.appears(timeout: 5))
+        XCTAssertEqual(played.label, next.uppercased())
+        XCTAssertEqual(app.staticTexts["puzzle-start"].label.lowercased(), start)
+        capture("29-daily-resumed")
+    }
+
     func testFinishedDailyShowsItsSavedChainAndShareSheetAfterRelaunch() throws {
         let app = startPuzzle(
             mode: "Daily Challenge", difficulty: "Easy",

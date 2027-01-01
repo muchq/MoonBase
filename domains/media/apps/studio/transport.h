@@ -40,6 +40,7 @@ class Transport final : private juce::Timer {
   void SetLooping(bool on);
   bool looping() const { return Loop().has_value(); }
   static constexpr int kLoopBars = 4;
+  engine::Loop Around() const;  // Those bars.
 
   // Whether Record does, when it starts the song.
   void SetCountsIn(bool on);

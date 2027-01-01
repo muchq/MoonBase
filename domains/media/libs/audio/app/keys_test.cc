@@ -58,5 +58,68 @@ TEST_F(KeysTest, IsDrawnAgainForAnotherWidth) {
   EXPECT_TRUE(repaints.Come());
 }
 
+TEST_F(KeysTest, TheLettersAreFreeOnceTheyPlayNothing) {
+  look::Backdrop backdrop(look::kRust);
+  Keys keys(held, backdrop, [] {});
+  keys.setSize(900, Keys::kHeight);
+  const auto before = Paint(*keys.findChildWithID("piano"));
+  keys.is_down = [](const juce::KeyPress& key) { return key.getKeyCode() == 'a'; };
+  keys.keyStateChanged(true, nullptr);
+  ASSERT_TRUE(held.isNoteOn(Keys::kTypedChannel, keys.octave()));
+  keys.Type(false);
+  EXPECT_FALSE(keys.holding());
+  EXPECT_FALSE(keys.keyPressed({'a', 0, 0}, nullptr));
+  EXPECT_FALSE(keys.keyStateChanged(true, nullptr));
+  EXPECT_FALSE(keys.holding());
+  // Their names are gone from the piano.
+  const auto after = Paint(*keys.findChildWithID("piano"));
+  bool same = true;
+  for (int y = 0; y < before.getHeight(); ++y)
+    for (int x = 0; x < before.getWidth(); ++x)
+      same = same && before.getPixelAt(x, y) == after.getPixelAt(x, y);
+  EXPECT_FALSE(same);
+  keys.Type(true);
+  EXPECT_FALSE(keys.keyStateChanged(true, nullptr));
+  EXPECT_FALSE(keys.holding());  // As it was down already.
+  EXPECT_TRUE(keys.keyPressed({'a', 0, 0}, nullptr));
+}
+
+TEST_F(KeysTest, AnOctaveKeyThatCameUpMeanwhileWorksAtOnce) {
+  look::Backdrop backdrop(look::kRust);
+  Keys keys(held, backdrop, [] {});
+  const int octave = keys.octave();
+  bool down = true;
+  keys.is_down = [&](const juce::KeyPress& key) { return down && key.getKeyCode() == 'x'; };
+  keys.keyStateChanged(true, nullptr);
+  EXPECT_EQ(keys.octave(), octave + 12);
+  keys.Type(false);
+  down = false;
+  keys.keyStateChanged(false, nullptr);
+  keys.Type(true);
+  down = true;
+  keys.keyStateChanged(true, nullptr);
+  EXPECT_EQ(keys.octave(), octave + 24);
+}
+
+// Or a z held meanwhile would change the octave late.
+TEST_F(KeysTest, AKeyHeldAsTheyPlayAgainIsNotPressedThen) {
+  look::Backdrop backdrop(look::kRust);
+  Keys keys(held, backdrop, [] {});
+  const int octave = keys.octave();
+  keys.Type(false);
+  bool down = true;
+  keys.is_down = [&](const juce::KeyPress& key) { return down && key.getKeyCode() == 'x'; };
+  keys.keyStateChanged(true, nullptr);
+  EXPECT_EQ(keys.octave(), octave);
+  keys.Type(true);
+  keys.keyStateChanged(true, nullptr);
+  EXPECT_EQ(keys.octave(), octave);
+  down = false;
+  keys.keyStateChanged(false, nullptr);
+  down = true;
+  keys.keyStateChanged(true, nullptr);
+  EXPECT_EQ(keys.octave(), octave + 12);
+}
+
 }  // namespace
 }  // namespace audio

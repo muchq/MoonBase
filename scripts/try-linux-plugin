@@ -82,10 +82,10 @@ if [ "$NAME" = MuchQ-Studio ]; then
   studio=$HOME/.config/MuchQ/Studio
   soon grep -qs Moono "$studio/Plug-ins.xml" || stop "finds no plug-in"
   TITLE=".* - MuchQ Studio"
-  # From the menu of instruments, which is the first key.
+  # From the menu of instruments, whose key studio_test.cc clicks at the same place.
   chosen() {
     grep -qs Moono "$studio/Studio.settings" && return
-    focused && xdotool mousemove --window "$(xdotool getwindowfocus)" 130 80 click 1 sleep 1 key Down sleep 0.2 key Return
+    focused && xdotool mousemove --window "$(xdotool getwindowfocus)" 100 548 click 1 sleep 1 key Down sleep 0.2 key Return
     sleep 1
     grep -qs Moono "$studio/Studio.settings"
   }
