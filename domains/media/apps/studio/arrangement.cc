@@ -129,16 +129,75 @@ class Arrangement::Canvas final : public juce::Component {
   Arrangement& view_;
 };
 
+// Between the tracks and the mixer, which a drag makes higher or lower.
+class Arrangement::Divider final : public juce::Component {
+ public:
+  explicit Divider(Arrangement& view) : view_(view) {
+    setComponentID("divider");
+    setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
+    setRepaintsOnMouseActivity(true);
+  }
+
+ private:
+  void mouseDown(const juce::MouseEvent&) override { from_ = view_.mixer_.getHeight(); }
+  void mouseDrag(const juce::MouseEvent& event) override {
+    if (view_.layout_ != Layout::kBoth) return;  // As a key can change that meanwhile.
+    view_.height_ = from_ - event.getDistanceFromDragStartY();
+    view_.resized();
+    view_.height_ = view_.mixer_.getHeight();  // Which may have stopped earlier.
+  }
+  void mouseUp(const juce::MouseEvent&) override { view_.on_layout(); }
+
+  void paint(juce::Graphics& g) override {
+    const auto& theme = look::ThemeOf(*this);
+    g.fillAll(theme.card);
+    g.setColour(isMouseOverOrDragging() ? theme.ink : theme.muted);
+    g.fillRoundedRectangle(getLocalBounds().withSizeKeepingCentre(4 * kGrid, kGrid / 4).toFloat(),
+                           1.0f);
+  }
+
+  Arrangement& view_;
+  int from_ = 0;  // How high the mixer was as the drag began.
+};
+
+// An arrow the way that the top of the mixer would go.
+class Arrangement::Expand final : public LeftOnly<juce::Button> {
+ public:
+  explicit Expand(Arrangement& view) : LeftOnly("Full-Height Mixer") {
+    setComponentID("expand mixer");
+    setTooltip(getButtonText());
+    setToggleable(true);
+    setWantsKeyboardFocus(false);
+    onClick = [&view] { view.ExpandMixer(); };
+  }
+
+ private:
+  void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override {
+    const auto& theme = look::ThemeOf(*this);
+    g.setColour(pressed ? theme.key_down : theme.key);
+    g.fillRoundedRectangle(getLocalBounds().toFloat(), 3.0f);
+    const auto at = getLocalBounds().toFloat().withSizeKeepingCentre(10.0f, 5.0f);
+    juce::Path arrow;
+    arrow.startNewSubPath(at.getBottomLeft());
+    arrow.lineTo(at.getCentreX(), at.getY());
+    arrow.lineTo(at.getBottomRight());
+    if (getToggleState())
+      arrow.applyTransform(juce::AffineTransform::verticalFlip(static_cast<float>(getHeight())));
+    g.setColour(highlighted ? theme.ink : theme.muted);
+    g.strokePath(arrow, juce::PathStrokeType(2.0f));
+  }
+};
+
 Arrangement::Arrangement(Session& session, Transport& transport)
     : session_(session),
       transport_(transport),
       canvas_(std::make_unique<Canvas>(*this)),
       heads_(session, rows_),
       mixer_(session, [this](int track) { return heads_.level(track); }),
-      tracks_key_(
-          "show tracks", "Tracks", [this] { ShowMixer(false); }, true),
+      divider_(std::make_unique<Divider>(*this)),
+      expand_(std::make_unique<Expand>(*this)),
       mixer_key_(
-          "show mixer", "Mixer", [this] { ShowMixer(true); }, true),
+          "show mixer", "Mixer", [this] { ToggleMixer(); }, true),
       roll_(session, transport) {
   setComponentID("arrangement");
   setTitle("Arrangement");
@@ -156,10 +215,11 @@ Arrangement::Arrangement(Session& session, Transport& transport)
   };
   addChildComponent(line_);
   addChildComponent(mixer_);
-  addAndMakeVisible(tracks_key_);
+  mixer_.on_choose = [this] { Choose({}); };
+  addChildComponent(*divider_);
   addAndMakeVisible(mixer_key_);
+  addChildComponent(*expand_);
   addChildComponent(roll_);
-  tracks_key_.setToggleState(true, juce::dontSendNotification);
   Refresh();
 }
 
@@ -167,15 +227,27 @@ Arrangement::~Arrangement() {
   session_.on_touched = [](int, const std::string&) {};
 }
 
+juce::Rectangle<int> Arrangement::Top() const {
+  if (layout_ != Layout::kBoth) return getLocalBounds();
+  const int most = std::max(Mixer::kLeast, getHeight() - kLeast);
+  return getLocalBounds().withTrimmedBottom(std::clamp(height_, Mixer::kLeast, most));
+}
+
 void Arrangement::resized() {
-  canvas_->setBounds(getLocalBounds());
-  heads_.setBounds(getLocalBounds().withTrimmedTop(kRuler).withWidth(kHeads));
-  strip_.setBounds(getLocalBounds().withTrimmedTop(kRuler).withTrimmedLeft(kHeads));
+  const auto top = Top();
+  canvas_->setBounds(top);
+  heads_.setBounds(top.withTrimmedTop(kRuler).withWidth(kHeads));
+  strip_.setBounds(top.withTrimmedTop(kRuler).withTrimmedLeft(kHeads));
   roll_.setBounds(getLocalBounds());
-  mixer_.setBounds(getLocalBounds());
+  const bool both = layout_ == Layout::kBoth;
+  const auto rest = both ? getLocalBounds().withTop(top.getBottom()) : getLocalBounds();
+  mixer_.SetTop(both ? Mixer::kDivider : Mixer::kTop);
+  mixer_.setBounds(rest);
+  divider_->setBounds(rest.withHeight(Mixer::kDivider));
   auto corner = getLocalBounds().withSize(kHeads, kRuler).reduced(kGrid / 2, kGrid / 2);
-  tracks_key_.setBounds(corner.removeFromLeft(corner.getWidth() / 2).withTrimmedRight(kGrid / 2));
-  mixer_key_.setBounds(corner);
+  mixer_key_.setBounds(corner.removeFromLeft(8 * kGrid));
+  corner.removeFromLeft(kGrid / 2);
+  expand_->setBounds(corner.removeFromLeft(3 * kGrid));
   Look(ruler_.left, down_);
 }
 
@@ -189,7 +261,7 @@ void Arrangement::Refresh() {
   song_ = session_.songs();
   roll_.Refresh();
   heads_.Refresh();
-  if (mixing()) mixer_.Refresh();
+  if (mixer_.isVisible()) mixer_.Refresh();
   std::erase_if(lanes_, [&](const auto& lane) {
     return !rows_.open(lane->track()) || project::MixOf(song, lane->track()) == nullptr;
   });
@@ -219,21 +291,23 @@ void Arrangement::Refresh() {
 void Arrangement::LookAtTrack() {
   const int row = rows_.TopOfTrack(session_.song(), session_.track());
   const int bottom = row + rows_.HeightOf(session_.track());
-  Look(ruler_.left, std::clamp(down_, std::min(row, bottom + kRuler - getHeight()), row));
+  Look(ruler_.left, std::clamp(down_, std::min(row, bottom + kRuler - canvas_->getHeight()), row));
 }
 
 void Arrangement::RenameTrack() {
   const auto* const track = project::Find(session_.song(), session_.track());
-  if (mixing() && track && track->mover) ShowMixer(false);  // As that has no strip.
-  if (mixing()) return mixer_.Rename(session_.track());
+  if (layout_ == Layout::kMixer && track && track->mover)
+    Show(Layout::kTracks);  // As that has no strip.
+  if (layout_ == Layout::kMixer) return mixer_.Rename(session_.track());
   LookAtTrack();
   heads_.Rename(session_.track());
 }
 
 void Arrangement::Tick() {
   roll_.Tick();
-  heads_.Tick(!roll_.isVisible() && !mixing());
-  if (mixing()) mixer_.Tick();
+  const bool under = roll_.isVisible();  // As that is over all of it.
+  heads_.Tick(!under && heads_.isVisible());
+  if (!under && mixer_.isVisible()) mixer_.Tick();
   const double at = transport_.position();
   if (!transport_.playing() || InSight(at)) strayed_ = false;
   const bool lane_held =
@@ -248,15 +322,15 @@ void Arrangement::Tick() {
     Look(static_cast<double>(meters.BarAt(static_cast<engine::Tick>(at)).start), down_);
     if (!InSight(at)) Look(at, down_);  // As the bar is longer than the view.
   }
-  line_.setVisible(InSight(at) && !mixing());
-  line_.setBounds(XOf(at), 0, Line::kWidth, getHeight());
+  line_.setVisible(InSight(at) && canvas_->isVisible());
+  line_.setBounds(XOf(at), 0, Line::kWidth, canvas_->getHeight());
 }
 
 void Arrangement::Look(double left, int down) {
   ruler_.left = std::clamp(left, 0.0, static_cast<double>(project::kLongest));
   const auto& song = session_.song();
   const int all = rows_.TopOf(song, song.tracks.size() + 1) + kRow;
-  down_ = std::clamp(down, 0, std::max(0, kRuler + all - getHeight()));
+  down_ = std::clamp(down, 0, std::max(0, kRuler + all - canvas_->getHeight()));
   heads_.Scroll(down_);
   PlaceLanes();
   canvas_->repaint();
@@ -500,17 +574,49 @@ juce::PopupMenu Arrangement::MenuAt(juce::Point<int> at) {
   return menu;
 }
 
-void Arrangement::ShowMixer(bool show) {
-  roll_.Close();
-  Choose({});
-  mixer_.setVisible(show);
-  heads_.setVisible(!show);
-  strip_.setVisible(!show);
-  canvas_->setVisible(!show);  // Or what moves there would have the mixer drawn again.
-  line_.setVisible(false);     // Until the next Tick.
-  tracks_key_.setToggleState(!show, juce::dontSendNotification);
-  mixer_key_.setToggleState(show, juce::dontSendNotification);
-  if (show) mixer_.Refresh();
+void Arrangement::Show(Layout layout) {
+  const bool changed = std::exchange(layout_, layout) != layout;
+  const bool tracks = layout != Layout::kMixer, mixer = layout != Layout::kTracks;
+  roll_.Close();  // Or it would cover what was asked for.
+  if (!tracks) Choose({});
+  mixer_.setVisible(mixer);
+  heads_.setVisible(tracks);
+  strip_.setVisible(tracks);
+  // Or what moves there would have the mixer that is over it drawn again.
+  canvas_->setVisible(tracks);
+  line_.setVisible(false);  // Until the next Tick.
+  divider_->setVisible(tracks && mixer);
+  if (mixer) full_ = !tracks;
+  mixer_key_.setToggleState(mixer, juce::dontSendNotification);
+  expand_->setVisible(mixer);
+  expand_->setToggleState(!tracks, juce::dontSendNotification);
+  resized();
+  if (changed && tracks && mixer) LookAtTrack();  // As they have less room.
+  if (mixer) mixer_.Refresh();
+  on_layout();
+}
+
+void Arrangement::ToggleMixer() {
+  Show(mixing() ? Layout::kTracks : full_ ? Layout::kMixer : Layout::kBoth);
+}
+
+void Arrangement::ExpandMixer() {
+  Show(layout_ == Layout::kMixer ? Layout::kBoth : Layout::kMixer);
+}
+
+juce::String Arrangement::Kept() const {
+  const char* const name = layout_ == Layout::kTracks ? "tracks"
+                           : layout_ == Layout::kBoth ? "both"
+                                                      : "mixer";
+  return juce::String(name) + " " + juce::String(height_);
+}
+
+void Arrangement::Restore(const juce::String& kept) {
+  if (const int height = kept.fromFirstOccurrenceOf(" ", false, false).getIntValue(); height > 0)
+    height_ = height;
+  Show(kept.startsWith("both")    ? Layout::kBoth
+       : kept.startsWith("mixer") ? Layout::kMixer
+                                  : Layout::kTracks);
 }
 
 void Arrangement::ShowNotes(bool show) {

@@ -168,12 +168,15 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
           {"Transport", "Count-In", 'k', kWithShift,
            [&] { transport.SetCountsIn(!transport.counts_in()); }, Always,
            [&] { return transport.counts_in(); }},
-          {"View", "Mixer", 'm', kWithShift, [&] { arrangement.ShowMixer(!arrangement.mixing()); },
-           Always, [&] { return arrangement.mixing(); }},
+          {"View", "Mixer", 'm', kWithShift, [&] { arrangement.ToggleMixer(); }, Always,
+           [&] { return arrangement.mixing(); }},
+          {"View", "Full-Height Mixer", kNone, kPlain, [&] { arrangement.ExpandMixer(); },
+           [&] { return arrangement.mixing(); },
+           [&] { return arrangement.layout() == Layout::kMixer; }},
           {"View", "Zoom In", '=', kCommand, [&] { arrangement.Zoom(2); },
-           [&] { return !arrangement.mixing(); }},
+           [&] { return arrangement.layout() != Layout::kMixer; }},
           {"View", "Zoom Out", '-', kCommand, [&] { arrangement.Zoom(0.5); },
-           [&] { return !arrangement.mixing(); }},
+           [&] { return arrangement.layout() != Layout::kMixer; }},
       } {
   manager_.registerAllCommandsForTarget(this);
   manager_.setFirstCommandTarget(this);

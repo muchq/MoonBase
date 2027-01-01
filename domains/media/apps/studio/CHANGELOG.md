@@ -1,5 +1,12 @@
 # MuchQ Studio
 
+## 0.9.0
+
+- **The mixer opens under the arrangement.** One key at the top left opens and closes it, as does
+  Shift-Cmd-M, or Shift-Ctrl-M on Linux. The arrow beside it gives the mixer the whole height, as
+  before.
+- Drag the line between them to make either higher. Studio remembers that, and whether it was open.
+
 ## 0.8.0
 
 - **The first scan for plug-ins is faster**: it opens up to eight at once.

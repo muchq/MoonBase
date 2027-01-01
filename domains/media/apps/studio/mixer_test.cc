@@ -643,5 +643,24 @@ TEST_F(MixerTest, IsNotDrawnAgainForWhatItDoesNotShow) {
   EXPECT_EQ(repaints.count(), 2);
 }
 
+// As it is under the tracks in the smallest window.
+TEST_F(MixerTest, HasARowOfEachAtItsLeast) {
+  session.Edit("effects", [](auto& song) {
+    for (int id = 20; id < 24; ++id)
+      song.tracks[0].effects.push_back({id, project::Describe(Plugin("Echo", false))});
+  });
+  mixer.SetTop(Mixer::kDivider);
+  mixer.setSize(10 * Mixer::kStrip, Mixer::kLeast);
+  for (const char* const pane : {"effects", "sends"}) {
+    const auto& it = Of<juce::Component>(1, pane);
+    const auto first = it.getChildren();
+    EXPECT_TRUE(std::ranges::any_of(first, [&](const auto* each) {
+      return each->getY() == 0 && it.getLocalBounds().contains(each->getBounds());
+    })) << pane;
+  }
+  EXPECT_GE(Of(1, "volume").getHeight(), 9 * kGrid);
+  EXPECT_EQ(StripOf(1).getY(), Mixer::kDivider);
+}
+
 }  // namespace
 }  // namespace studio

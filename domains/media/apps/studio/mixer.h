@@ -21,9 +21,13 @@ namespace studio {
 class Mixer final : public Tracks {
  public:
   static constexpr int kTop = 3 * audio::look::kGrid;  // Of which the rest is below.
+  static constexpr int kDivider = audio::look::kGrid;  // The same, under the tracks.
   static constexpr int kStrip = 12 * audio::look::kGrid;
   static constexpr int kSend = 3 * audio::look::kGrid;
   static constexpr int kSlot = 5 * audio::look::kGrid / 2;
+  // With one and a half of its effects and of its sends.
+  static constexpr int kLeast =
+      kDivider + 53 * audio::look::kGrid / 2 + 3 * kSlot / 2 + 3 * kSend / 2;
 
   // `level` is how loud a track, or engine::kMix, is now, in decibels. `session` must outlive this.
   Mixer(Session& session, std::function<float(int)> level);
@@ -33,6 +37,10 @@ class Mixer final : public Tracks {
   void Refresh();
   // Moves the meters, and the faders that follow a curve.
   void Tick();
+  // How much is above the strips, from when it is next placed.
+  void SetTop(int top) { top_ = top; }
+  // Before the player chooses a track, or adds one.
+  std::function<void()> on_choose = [] {};
   // Opens the name of a track to type another, where it can be seen.
   void Rename(int track);
 
@@ -45,6 +53,7 @@ class Mixer final : public Tracks {
   void mouseDoubleClick(const juce::MouseEvent& event) override;
   // Along the strips, or through the effects and sends if it is over more than there is room for.
   void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
+  void mouseMagnify(const juce::MouseEvent&, float) override {}  // Or the tracks would have it.
 
  private:
   class Strip;
@@ -53,6 +62,7 @@ class Mixer final : public Tracks {
   void paint(juce::Graphics& g) override;
   void resized() override;
   void Place();
+  void Choose(int track);
   void LookAt(int track);
   Strip* At(juce::Point<int> at) const;
   // Where a track is added, after the last of them.
@@ -66,6 +76,7 @@ class Mixer final : public Tracks {
 
   Session& session_;
   const std::function<float(int)> level_;
+  int top_ = kTop;
   std::vector<std::unique_ptr<Strip>> strips_;  // The last is the main one.
   juce::Rectangle<int> add_;                    // Where that was last.
   int left_ = 0;                                // How far along the strips.

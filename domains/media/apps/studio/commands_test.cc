@@ -401,12 +401,15 @@ TEST_F(CommandsTest, HasItsMenusInOrder) {
 }
 
 TEST_F(CommandsTest, TheViewMenuShowsTheMixer) {
-  EXPECT_EQ(Items("View"), "Mixer, Zoom In, Zoom Out");
+  EXPECT_EQ(Items("View"), "Mixer, Full-Height Mixer (off), Zoom In, Zoom Out");
   Press('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
-  EXPECT_TRUE(arrangement.mixing());
-  EXPECT_EQ(Items("View"), "Mixer (on), Zoom In (off), Zoom Out (off)");
+  EXPECT_EQ(arrangement.layout(), Layout::kBoth);
+  EXPECT_EQ(Items("View"), "Mixer (on), Full-Height Mixer, Zoom In, Zoom Out");
+  Choose("View", "Full-Height Mixer");
+  EXPECT_EQ(arrangement.layout(), Layout::kMixer);
+  EXPECT_EQ(Items("View"), "Mixer (on), Full-Height Mixer (on), Zoom In (off), Zoom Out (off)");
   Choose("View", "Mixer");
-  EXPECT_FALSE(arrangement.mixing());
+  EXPECT_EQ(arrangement.layout(), Layout::kTracks);
 }
 
 // As in the other menus of a Mac.

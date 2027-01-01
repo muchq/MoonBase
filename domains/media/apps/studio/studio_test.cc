@@ -302,6 +302,15 @@ TEST_F(StudioTest, KeepsWhetherTheComputersKeysPlay) {
   EXPECT_TRUE(Until([&] { return says("0"); }, 10));
 }
 
+TEST_F(StudioTest, KeepsTheLayout) {
+  const char* const title = "Untitled - MuchQ Studio";
+  Set({{"layout", "both 300"}});
+  Open();
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
+  screen.Click(title, 116, 131);  // The arrow beside Mixer.
+  EXPECT_TRUE(Until([&] { return Settings().contains("\"layout\" val=\"mixer 300\""); }, 10));
+}
+
 TEST_F(StudioTest, FindsThePluginsInThePlayersFolders) {
   const auto disk = home.getChildFile("disk");
   ASSERT_TRUE(Runfile("FAULTY").copyDirectoryTo(disk.getChildFile("Faulty.vst3")));

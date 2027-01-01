@@ -23,12 +23,16 @@
 
 namespace studio {
 
-// The tracks one below another, with their clips and their curves along the song.
+enum class Layout { kTracks, kBoth, kMixer };
+
+// The tracks one below another, with their clips and their curves along the song, and the mixer
+// under them or in their place.
 class Arrangement final : public juce::Component {
  public:
   static constexpr int kRuler = Ruler::kHeight;
   static constexpr int kRow = Heads::kRow;
   static constexpr int kHeads = Heads::kWidth;            // At the left.
+  static constexpr int kLeast = kRuler + 2 * kRow;        // Of the tracks over the mixer.
   static constexpr double kNearest = 128, kFarthest = 2;  // Pixels to a beat.
 
   // Both must outlive this.
@@ -70,10 +74,19 @@ class Arrangement final : public juce::Component {
   // Instead of the tracks, those of the clip that is chosen.
   void RenameTrack();  // The chosen one, where it can be seen.
   void ShowNotes(bool show);
-  // Instead of either, a strip of each track to mix on. No clip or point is chosen by then, as the
-  // keys that change one would do that out of sight.
-  void ShowMixer(bool show);
-  bool mixing() const { return mixer_.isVisible(); }
+  // With only the mixer, no clip or point is chosen, as the keys that change one would do that out
+  // of sight.
+  void Show(Layout layout);
+  Layout layout() const { return layout_; }
+  // Whether the mixer can be seen, which the roll covers.
+  bool mixing() const { return layout_ != Layout::kTracks && !roll_.spot(); }
+  void ToggleMixer();  // As high as it was last.
+  void ExpandMixer();  // Over the tracks, or back under them.
+  // That, and how high the mixer is under the tracks, for the next time.
+  juce::String Kept() const;
+  void Restore(const juce::String& kept);
+  // Once the player has changed either.
+  std::function<void()> on_layout = [] {};
   Mixer& mixer() { return mixer_; }
   Roll& roll() { return roll_; }
   const Heads& heads() const { return heads_; }
@@ -91,6 +104,8 @@ class Arrangement final : public juce::Component {
 
  private:
   class Canvas;
+  class Divider;
+  class Expand;
 
   void AddClip(int track, double tick);  // As much of its bar as is free, and chooses it.
   engine::Tick Beat(double tick) const;  // The nearest.
@@ -102,6 +117,8 @@ class Arrangement final : public juce::Component {
   bool InSight(double tick) const { return XOf(tick) >= kHeads && XOf(tick) < getWidth(); }
   // Of each track that has one open, where it is.
   void PlaceLanes();
+  // The part of this that has the tracks.
+  juce::Rectangle<int> Top() const;
   void Choose(const std::optional<Chosen>& clip);  // And no point.
   // The track at this height, counted from the top. Below them all, there may be no such one.
   size_t RowAt(int y) const;
@@ -139,7 +156,12 @@ class Arrangement final : public juce::Component {
   Heads heads_;
   Line line_;
   Mixer mixer_;
-  Switch tracks_key_, mixer_key_;  // In the corner over the heads.
+  std::unique_ptr<Divider> divider_;
+  std::unique_ptr<Expand> expand_;
+  Layout layout_ = Layout::kTracks;
+  int height_ = 45 * audio::look::kGrid;  // Of the mixer under the tracks, if it has the room.
+  bool full_ = false;                     // Whether it was over the tracks last.
+  Switch mixer_key_;                      // In the corner over the heads.
   Roll roll_;
 };
 
