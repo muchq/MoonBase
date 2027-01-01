@@ -56,7 +56,7 @@ class Loaded final : private juce::AudioProcessorListener {
 
   // As they are now, and as they were taken last.
   const Offers& TakeOffers() {
-    offers_ = {.sidechain = HasSidechain(*plugin_)};
+    offers_ = {.sidechain = HasSidechain(*plugin_), .main = plugin_->getMainBusNumOutputChannels()};
     for (const auto* const each : Automatable(*plugin_))
       offers_.parameters.push_back({each->getParameterID().toStdString(),
                                     each->getName(64).toStdString(), each->getValue()});
@@ -140,7 +140,15 @@ class Loaded final : private juce::AudioProcessorListener {
   void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor* plugin, int index) override {
     const auto* const parameter =
         dynamic_cast<juce::HostedAudioProcessorParameter*>(plugin->getParameters()[index]);
-    if (parameter && parameter->isAutomatable()) on_touched_(parameter->getParameterID());
+    if (parameter && parameter->isAutomatable() && !IsProgram(*parameter))
+      on_touched_(parameter->getParameterID());
+  }
+  // JUCE has no other way to tell. A plug-in made with it takes hold of this one by itself.
+  bool IsProgram(const juce::AudioProcessorParameter& parameter) const {
+    const int programs = plugin_->getNumPrograms();
+    return programs > 1 && parameter.getNumSteps() == programs &&
+           parameter.getText(parameter.getValue(), 128) ==
+               plugin_->getProgramName(plugin_->getCurrentProgram()).substring(0, 128);
   }
 
   const std::function<void(const juce::String&)> on_touched_;

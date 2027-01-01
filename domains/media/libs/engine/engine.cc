@@ -373,6 +373,7 @@ void Engine::Hear(const juce::MemoryBlock& packed) {
     track.sidechain = offers.sidechain;
     track.parameters = std::move(offers.parameters);
     track.outputs = std::move(offers.outputs);
+    track.main = offers.main;
     if (message.kind == Kind::kOffers) return;
     track.state = State::kPlaying;
     if (std::exchange(track.lost, false)) SendChains();

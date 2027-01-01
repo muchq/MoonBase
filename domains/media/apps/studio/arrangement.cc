@@ -143,7 +143,7 @@ Arrangement::Arrangement(Session& session, Transport& transport)
   heads_.on_choose = [this] { Choose({}); };
   rows_.on_change = [this] { Refresh(); };
   session_.on_touched = [this](int plugin, const std::string& parameter) {
-    rows_.Touch(session_.song(), plugin, parameter);
+    touched_.emplace(plugin, parameter);
   };
   addChildComponent(line_);
   addChildComponent(roll_);
@@ -207,8 +207,13 @@ void Arrangement::Tick() {
   heads_.Tick(!roll_.isVisible());
   const double at = transport_.position();
   if (!transport_.playing() || InSight(at)) strayed_ = false;
-  const bool held = dragged_ || loop_ || selecting_ ||
-                    std::ranges::any_of(lanes_, [](const auto& lane) { return lane->dragged(); });
+  const bool lane_held =
+      std::ranges::any_of(lanes_, [](const auto& lane) { return lane->dragged(); });
+  const auto touched = std::exchange(touched_, {});
+  // Several at once are a preset's.
+  if (touched.size() == 1 && !lane_held)
+    rows_.Touch(session_.song(), touched.begin()->first, touched.begin()->second);
+  const bool held = dragged_ || loop_ || selecting_ || lane_held;
   if (transport_.playing() && !InSight(at) && !strayed_ && !held) {
     const auto meters = Meters();
     Look(static_cast<double>(meters.BarAt(static_cast<engine::Tick>(at)).start), down_);

@@ -148,9 +148,8 @@ mix as it is before its own effects and volume, which act on all of it at once.
 ## Automation
 
 - **Volume, pan, the level of a send and any parameter that a plug-in offers** can follow a curve, on
-  a track, a bus or the mix: points on the timeline
-  with straight lines between them. Two points in one place are a step. A volume is straight in
-  decibels.
+  a track or a bus. So can all of these but sends on the mix. A curve is points on the timeline with
+  straight lines between them. Two points in one place are a step. A volume is straight in decibels.
 - **A curve wins** over the fader or the knob that it moves, but mute still silences. While the song
   stands still, volume and pan stay where they were, and a plug-in's knob can be turned by hand, unless
   another plug-in moves it.
@@ -161,7 +160,8 @@ mix as it is before its own effects and volume, which act on all of it at once.
   comes to it, and a volume the same.
 - **Only a plug-in whose own parameters move** is asked for its sound in shorter parts.
 - **Taking hold of a knob** in a plug-in's own window has the lane of its track show that one, if the
-  lane is open. That is no edit.
+  lane is open and no point in it is held. That is no edit. Several at once are a preset's, and
+  change no lane.
 - **A send's curve takes the place of its level**, and follows the volume, as the level does. Nothing
   else can move it yet.
 - **Drawn under its track**, one curve at a time, with points on the beat. Curves are part of the

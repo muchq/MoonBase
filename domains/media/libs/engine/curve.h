@@ -50,7 +50,7 @@ struct Signal {
 
 // What changes by itself as the song plays. An empty one leaves alone what it is for.
 struct Curves {
-  Curve volume = {}, pan = {};  // As Mix has them, of a track or a bus.
+  Curve volume = {}, pan = {};  // As Mix has them, of a track, a bus or all of kMix.
   ParameterCurves parameters = {};
   // These go on while the song stands still. Several to one add up, as far as its range goes.
   std::vector<Signal> signals = {};

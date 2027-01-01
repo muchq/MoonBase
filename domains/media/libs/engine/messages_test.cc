@@ -54,7 +54,8 @@ TEST(MessagesTest, WhatAPluginOffersArrivesAsItIs) {
                                                  {"7",
                                                   "Gr\xc3\xb6\xc3\x9f"
                                                   "e"}},
-                                                {"Left", "Envelope 2"}}})
+                                                {"Left", "Envelope 2"},
+                                                1}})
     EXPECT_EQ(ReadOffers(Write(offers)), offers);
 }
 

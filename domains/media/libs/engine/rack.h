@@ -75,7 +75,8 @@ class Rack {
   // it is still among them, though it may end elsewhere. Any other that would have begun already
   // waits for the next time round.
   void SetNotes(int number, std::vector<Note> notes);
-  // The same goes for how it, or a bus, is mixed. One that sounds gets there without a click.
+  // The same goes for how it, a bus or all of kMix is mixed. One that sounds gets there without a
+  // click.
   void SetMix(int number, const Mix& mix);
   // What of that, and of the plug-in, changes by itself as the song plays. It is where it would be
   // in the song for the sound that it changes, however late that is. While the song stands still,
@@ -113,6 +114,7 @@ class Rack {
   struct Strip;
   struct Way;
   struct Moves;
+  struct Level;
   struct History;
   // All that the audio thread plays from. It never changes: another takes its place.
   struct Plan {
@@ -146,7 +148,7 @@ class Rack {
       int wait = 0;           // So that it comes in time with the rest there.
       Delay* line = nullptr;  // For that, once it ever had to.
       std::vector<Pull> volume = {}, pan = {};
-      std::shared_ptr<const TimedCurve> level = {};  // On top of `gain`, for a send.
+      std::shared_ptr<const Level> level = {};  // On top of `gain`, for a send.
     };
     struct Part {
       int number;
@@ -197,7 +199,7 @@ class Rack {
   void Compile(Plan::Part& part, const TempoMap& tempo);
   // What `number` has in `moves_`.
   void CompileMoves(int number, const TempoMap& tempo);
-  // All of `sends_`.
+  // Those of `sends_` that aren't as `chains_` has them.
   void CompileSends(const TempoMap& tempo);
   void Route(Plan& plan);
   // Puts each part after those that it has sound from.
@@ -296,7 +298,7 @@ class Rack {
   std::map<int, std::shared_ptr<History>> histories_;  // Of those that others have signals from.
   std::map<int, std::shared_ptr<const Moves>> moves_;  // The curves of those here, at this tempo.
   // The curves of the sends, by who sends and where to, at this tempo.
-  std::map<std::pair<int, int>, std::shared_ptr<const TimedCurve>> sends_;
+  std::map<std::pair<int, int>, std::shared_ptr<const Level>> sends_;
   int last_moves_ = 0;
   std::map<int, int> lets_go_;                    // How often each has had to end every key.
   std::map<int, Unit*> here_;                     // All that aren't gone.

@@ -26,7 +26,8 @@ inline constexpr int kMix = std::numeric_limits<int>::min();
 struct Send {
   int to = kMix;
   float gain = 1.0f;
-  Curve curve = {};  // Of decibels, as a volume is, on top of that.
+  // Of decibels, as a volume is, on top of that. Only for one of `sends`, not for `out`.
+  Curve curve = {};
 
   bool operator==(const Send&) const = default;
 };

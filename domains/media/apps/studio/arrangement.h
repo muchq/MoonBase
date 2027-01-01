@@ -5,6 +5,8 @@
 
 #include <memory>
 #include <optional>
+#include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -110,6 +112,8 @@ class Arrangement final : public juce::Component {
   bool selects_ = false, selecting_ = false;
   int song_ = 0;  // The one that was last shown, by Session::songs.
   Rows rows_;
+  // The knobs that the player took hold of since the last Tick, by plug-in.
+  std::set<std::pair<int, std::string>> touched_;
   std::unique_ptr<Canvas> canvas_;
   juce::Component strip_;  // Where the lanes are, below the ruler.
   std::vector<std::unique_ptr<Lane>> lanes_;

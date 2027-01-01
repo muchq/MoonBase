@@ -237,12 +237,14 @@ struct Offers {
   bool sidechain = false;
   std::vector<Parameter> parameters = {};
   std::vector<std::string> outputs = {};  // The name of each channel.
+  int main = 0;                           // How many of those, from the first, its main bus has.
 
   bool operator==(const Offers&) const = default;
 };
 inline juce::MemoryBlock Write(const Offers& offers) {
   juce::MemoryOutputStream out;
   out.writeBool(offers.sidechain);
+  out.writeInt(offers.main);
   out.writeInt(static_cast<int>(offers.outputs.size()));
   for (const auto& output : offers.outputs) out.writeString(juce::String::fromUTF8(output.c_str()));
   for (const auto& [id, name, value] : offers.parameters) {
@@ -257,6 +259,7 @@ inline Offers ReadOffers(const juce::MemoryBlock& written) {
   juce::MemoryInputStream in(written, false);
   Offers offers;
   offers.sidechain = in.readBool();
+  offers.main = in.readInt();
   offers.outputs.resize(static_cast<size_t>(in.readInt()));
   for (auto& output : offers.outputs) output = in.readString().toStdString();
   while (!in.isExhausted()) {

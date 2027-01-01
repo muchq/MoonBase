@@ -167,8 +167,8 @@ class Session final : private juce::Timer {
   // How the instrument is doing, and the effects that it goes through, in words, or nothing if all
   // is well.
   juce::String Status() const;
-  // The first of a track's plug-ins that has something wrong, by the ID that project::ForEachPlugin
-  // has for it.
+  // The first plug-in of a track, or of the mix for kMix, that has something wrong, by the ID that
+  // project::ForEachPlugin has for it.
   std::optional<int> Trouble(int track) const;
   // What that is, or nothing.
   juce::String TroubleWith(int plugin) const;

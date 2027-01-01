@@ -1369,6 +1369,7 @@ TEST_F(EngineTest, AnyModulatorMovesOthers) {
   SetChain(1, {.signals = true});
   engine->SetCurves(2, {.signals = {{1, 3, Signal::To::kVolume, {}, -1.0f}}});
   ASSERT_TRUE(Until([&] { return outputs == all; }));
+  EXPECT_EQ(engine->tracks().at(1).main, 2);
   Press(2);
   // A quarter of the way down.
   EXPECT_TRUE(Hears(0.5f * juce::Decibels::decibelsToGain(-16.5f)));

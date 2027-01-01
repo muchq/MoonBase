@@ -25,11 +25,11 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   what it moves, if it does that instead, and whose notes it has.
 - **`target`**: what a curve, or an output of another track's plug-in, can move, in words and menus.
 - **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, their names and
-  mixer at the left are **`heads`**, and the row of keys above them is **`bar`**. A drag along the tracks selects time where there
-  is no clip, and with Shift over a clip or the ruler too.
-- **`lane`**: the curve of a track's volume or pan, of a send, or of a parameter of a plug-in on it, or
-  of the whole mix's. The A beside
-  its name opens it under the track. A click adds a point, on the beat unless Alt is down, a drag
+  mixer at the left are **`heads`**, and the row of keys above them is **`bar`**. A drag along the
+  tracks selects time where there is no clip, and with Shift over a clip or the ruler too. On the
+  ruler it draws the loop, moves it by its middle or stretches it by either end.
+- **`lane`**: a curve of a track or of the whole mix: its volume, its pan, a parameter of a plug-in on
+  it or the level of a send. The A beside its name opens it under the track. A click adds a point, on the beat unless Alt is down, a drag
   moves one, finely with Shift, and Delete removes the last one clicked.
 - **`roll`**: the notes of one clip, to draw, move, stretch and quantize. A double-click on a clip
   opens it, and one where there is none makes a new clip.

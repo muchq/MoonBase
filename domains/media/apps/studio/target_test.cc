@@ -97,6 +97,13 @@ TEST_F(TargetTest, AnOutputMovesItAsFarAsIsChosen) {
                                        "Pulse 1, 100% left *"}));
 }
 
+TEST(OutputsInOrderTest, ThoseOfAModulatorComeBeforeWhatItSoundsLike) {
+  EXPECT_EQ(OutputsInOrder(5, 2), (std::vector{2, 3, 4, 0, 1}));
+  EXPECT_EQ(OutputsInOrder(2, 2), (std::vector{0, 1}));
+  EXPECT_EQ(OutputsInOrder(1, 2), std::vector{0});
+  EXPECT_EQ(OutputsInOrder(3, 0), (std::vector{0, 1, 2}));
+}
+
 TEST_F(TargetTest, KeepsTheCurveOfAParameter) {
   Choose(kCutoff, "Sweep 1", "+50%");
   const auto moono = [&]() -> auto& { return *Bass().instrument; };

@@ -52,6 +52,9 @@ juce::String MovedBy(const Session& session, int track, const Target& target);
 void SetMovedBy(Session& session, int track, const Target& target, int from, int channel,
                 float depth);
 // Chooses that. `session` must outlive it, here and below.
+// The channels of a plug-in as the menu has them. The first `main` are what it sounds like, if
+// anything, so those of its own for this come first.
+std::vector<int> OutputsInOrder(int channels, int main);
 juce::PopupMenu MovedByMenu(Session& session, int track, const Target& target);
 
 // Something that an output of a track moves.

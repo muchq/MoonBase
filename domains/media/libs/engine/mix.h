@@ -7,7 +7,7 @@
 
 namespace engine {
 
-// How a track goes into the mix.
+// How a track goes into the mix, or how all of that is heard.
 struct Mix {
   static constexpr double kQuietest = -60.0, kLoudest = 6.0;
 

@@ -46,8 +46,8 @@ struct Job {
   };
   std::vector<Track> tracks = {};
   std::vector<Bus> buses = {};
-  std::vector<Effect> effects =
-      {};  // Of the mix, and its volume and so on. Only its file has them.
+  // Of the mix. Only its file has these.
+  std::vector<Effect> effects = {};
   Mix mix = {};
   Curves curves = {};
   std::vector<Output> outputs = {};

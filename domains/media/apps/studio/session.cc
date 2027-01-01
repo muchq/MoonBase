@@ -806,11 +806,13 @@ std::vector<int> Session::Through() const {
 }
 
 std::optional<int> Session::Trouble(int id) const {
+  const auto* const effects = project::EffectsOf(song_, id);
+  if (effects == nullptr) return {};
   const auto* const track = project::Find(song_, id);
-  if (track == nullptr) return {};
-  if (TroubleWith(id).isNotEmpty()) return id;
-  if (track->mover) return {};  // What it moves is the same without its effects.
-  for (const auto& effect : track->effects)
+  if (track != nullptr && TroubleWith(id).isNotEmpty()) return id;
+  // What it moves is the same without its effects.
+  if (track != nullptr && track->mover) return {};
+  for (const auto& effect : *effects)
     if (effect.on && TroubleWith(effect.id).isNotEmpty()) return effect.id;
   return {};
 }

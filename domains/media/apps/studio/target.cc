@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <numeric>
 #include <utility>
 
 #include "domains/media/libs/engine/mix.h"
@@ -190,6 +191,13 @@ void SetMovedBy(Session& session, int track, const Target& target, int from, int
   set();
 }
 
+std::vector<int> OutputsInOrder(int channels, int main) {
+  std::vector<int> order(static_cast<size_t>(channels));
+  std::iota(order.begin(), order.end(), 0);
+  std::rotate(order.begin(), order.begin() + std::clamp(main, 0, channels), order.end());
+  return order;
+}
+
 juce::PopupMenu MovedByMenu(Session& session, int track, const Target& target) {
   juce::PopupMenu menu;
   if (!CanMove(session, track, target)) {
@@ -204,7 +212,8 @@ juce::PopupMenu MovedByMenu(Session& session, int track, const Target& target) {
         loaded == session.engine().tracks().end() ? 1 : std::ssize(loaded->second.outputs);
     for (const auto& signal : now)
       if (signal.from == from) channels = std::max(channels, signal.channel + 1);
-    for (int channel = 0; channel < channels; ++channel) {
+    const int main = loaded == session.engine().tracks().end() ? 0 : loaded->second.main;
+    for (const int channel : OutputsInOrder(channels, main)) {
       const auto there = std::ranges::find_if(now, [&](const auto& signal) {
         return signal.from == from && signal.channel == channel;
       });

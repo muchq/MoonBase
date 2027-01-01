@@ -41,6 +41,7 @@ class Engine final : private juce::Timer {
     bool sidechain = false;                  // It has one, which is known once it has played.
     std::vector<Parameter> parameters = {};  // That can have curves. So are these.
     std::vector<std::string> outputs = {};   // What it plays, channel by channel. And these.
+    int main = 0;                            // As many of them, from the first, are what is heard.
   };
 
   // `program` calls Help. A plug-in may take `patience` to load or to hand over its settings.
@@ -96,7 +97,7 @@ class Engine final : private juce::Timer {
 
   // What a track plays of the song, whichever plug-in it has. There need be none on it yet.
   void SetNotes(int track, std::vector<Note> notes);
-  // How it goes into the mix, in the same way.
+  // How it goes into the mix, in the same way. Or how all of it does, for kMix.
   void SetMix(int track, const Mix& mix);
   // What of that, and of the plug-in, changes by itself as the song plays.
   void SetCurves(int track, Curves curves);
