@@ -1,0 +1,48 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+cc_library(
+    name = "modulators",
+    srcs = [
+        "bank.cc",
+        "chaos.cc",
+        "envelope.cc",
+        "lfo.cc",
+        "shape.cc",
+    ],
+    hdrs = [
+        "bank.h",
+        "chaos.h",
+        "envelope.h",
+        "lfo.h",
+        "shape.h",
+    ],
+    # Plug-ins share a host, and one must never use another's copy of this.
+    copts = ["-fvisibility=hidden"],
+    deps = [
+        "//domains/media/libs/audio/dsp:lfo",
+        "//domains/media/libs/audio/dsp:smoothing",
+        "//domains/media/libs/audio/dsp:song",
+    ],
+)
+
+[
+    cc_test(
+        name = name,
+        size = "small",
+        srcs = [name + ".cc"],
+        deps = [
+            ":modulators",
+            "//domains/media/libs/audio/dsp:lfo",
+            "//domains/media/libs/audio/dsp:smoothing",
+            "//domains/media/libs/audio/dsp:song",
+            "@googletest//:gtest_main",
+        ],
+    )
+    for name in [
+        "bank_test",
+        "chaos_test",
+        "envelope_test",
+        "lfo_test",
+        "shape_test",
+    ]
+]
