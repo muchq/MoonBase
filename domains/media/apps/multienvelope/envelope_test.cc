@@ -40,7 +40,7 @@ TEST(EnvelopeTest, RestsWhereTheShapeEnds) {
 
 TEST(EnvelopeTest, ANoteFollowsTheShapeFromItsSample) {
   Envelope envelope;
-  envelope.Strike(kHeld, kRate);
+  envelope.Strike(kHeld);
   const auto out = Play(envelope, kHeld, 300);
   EXPECT_EQ(out[0], 0.0f);
   EXPECT_NEAR(out[50], 0.5f, 1e-4f);
@@ -50,7 +50,7 @@ TEST(EnvelopeTest, ANoteFollowsTheShapeFromItsSample) {
 
 TEST(EnvelopeTest, HoldsWhileAKeyIsDownAndPlaysTheRestOnceItIsUp) {
   Envelope envelope;
-  envelope.Strike(kHeld, kRate);
+  envelope.Strike(kHeld);
   const auto held = Play(envelope, kHeld, 1000);
   EXPECT_NEAR(held[300], 0.5f, 1e-4f);
   EXPECT_EQ(held[999], held[400]);
@@ -65,15 +65,15 @@ TEST(EnvelopeTest, HoldsWhileAKeyIsDownAndPlaysTheRestOnceItIsUp) {
 
 TEST(EnvelopeTest, SaysHowFarAlongItIs) {
   Envelope envelope;
-  envelope.Strike(kHeld, kRate);
+  envelope.Strike(kHeld);
   Play(envelope, kHeld, 150);  // Half way from the top to the hold.
   EXPECT_NEAR(envelope.place(), 1.25f, 1e-3f);
 }
 
 TEST(EnvelopeTest, OneThatHoldsNowherePlaysThroughWhateverTheKeysDo) {
   Envelope held, let_go;
-  held.Strike(kRamp, kRate);
-  let_go.Strike(kRamp, kRate);
+  held.Strike(kRamp);
+  let_go.Strike(kRamp);
   let_go.Release(kRamp, kRate);
   const auto expected = Play(held, kRamp, 150);
   EXPECT_EQ(Play(let_go, kRamp, 150), expected);
@@ -83,7 +83,7 @@ TEST(EnvelopeTest, OneThatHoldsNowherePlaysThroughWhateverTheKeysDo) {
 
 TEST(EnvelopeTest, AKeyLetGoEarlyStartsTheRestFromWhereItIs) {
   Envelope envelope;
-  envelope.Strike(kHeld, kRate);
+  envelope.Strike(kHeld);
   const auto up = Play(envelope, kHeld, 80);  // At 0.8, on the way up.
   envelope.Release(kHeld, kRate);
   const auto down = Play(envelope, kHeld, 250);
@@ -96,11 +96,11 @@ TEST(EnvelopeTest, AKeyLetGoEarlyStartsTheRestFromWhereItIs) {
 
 TEST(EnvelopeTest, ASecondNoteCarriesOnUpFromWhereItIs) {
   Envelope envelope;
-  envelope.Strike(kHeld, kRate);
+  envelope.Strike(kHeld);
   Play(envelope, kHeld, 1000);
   envelope.Release(kHeld, kRate);
   const auto falling = Play(envelope, kHeld, 100);  // To a quarter.
-  envelope.Strike(kHeld, kRate);
+  envelope.Strike(kHeld);
   const auto again = Play(envelope, kHeld, 100);
   EXPECT_NEAR(again[0], falling.back(), 0.02f);
   EXPECT_LT(LargestStep(again, falling.back()), 0.02f);
@@ -111,11 +111,11 @@ TEST(EnvelopeTest, ASecondNoteCarriesOnUpFromWhereItIs) {
 // Skipping to the level it is at would skip all of a shape that ends there.
 TEST(EnvelopeTest, AShapeThatStartsAwayFromItsRestAlwaysStartsAtItsStart) {
   Envelope envelope;
-  envelope.Strike(kPluck, kRate);
+  envelope.Strike(kPluck);
   const auto first = Play(envelope, kPluck, 60);
   EXPECT_EQ(first[0], 1.0f);
   EXPECT_NEAR(first[50], 0.5f, 1e-4f);
-  envelope.Strike(kPluck, kRate);
+  envelope.Strike(kPluck);
   const auto again = Play(envelope, kPluck, 60);
   EXPECT_EQ(again[0], 1.0f);
   EXPECT_NEAR(again[50], 0.5f, 1e-4f);
@@ -126,12 +126,12 @@ TEST(EnvelopeTest, ASecondNoteCarriesOnDownADipFromWhereItIs) {
   const Timed dip{Shape{{0.0f, 1.0f}, {0.2f, 0.0f}, {1.0f, 1.0f}}, 0.5f};
   Envelope envelope;
   EXPECT_EQ(envelope.Next(dip, kRate), 1.0f);
-  envelope.Strike(dip, kRate);
+  envelope.Strike(dip);
   const auto first = Play(envelope, dip, 300);  // Half way back up.
   EXPECT_EQ(first[0], 1.0f);
   EXPECT_NEAR(first[100], 0.0f, 1e-4f);
   EXPECT_NEAR(first.back(), 0.5f, 0.01f);
-  envelope.Strike(dip, kRate);
+  envelope.Strike(dip);
   const auto again = Play(envelope, dip, 60);
   EXPECT_LT(LargestStep(again, first.back()), 0.02f);
   EXPECT_NEAR(again[50], 0.0f, 0.02f);
@@ -142,9 +142,9 @@ TEST(EnvelopeTest, ALevelTheShapeNeverPassesStartsItAtItsStart) {
   // the hold.
   const Timed low{Shape({{0.0f, 0.0f}, {0.5f, 0.2f}, {1.0f, 0.0f}}, 1), 0.1f};
   Envelope envelope;
-  envelope.Strike(kRamp, kRate);
+  envelope.Strike(kRamp);
   Play(envelope, kRamp, 200);  // Resting at 1.
-  envelope.Strike(low, kRate);
+  envelope.Strike(low);
   EXPECT_EQ(envelope.Next(low, kRate), 0.0f);
 }
 
@@ -152,7 +152,7 @@ TEST(EnvelopeTest, AStretchOfNoLengthIsAStep) {
   const Timed gate{Shape({{0.0f, 0.0f}, {0.0f, 1.0f}, {0.5f, 1.0f}, {0.5f, 0.0f}, {1.0f, 0.0f}}),
                    0.1f};
   Envelope envelope;
-  envelope.Strike(gate, kRate);
+  envelope.Strike(gate);
   const auto out = Play(envelope, gate, 100);
   EXPECT_EQ(out[0], 1.0f);
   EXPECT_EQ(out[49], 1.0f);
@@ -161,7 +161,7 @@ TEST(EnvelopeTest, AStretchOfNoLengthIsAStep) {
 
 TEST(EnvelopeTest, AResetPutsItAtRestAtOnce) {
   Envelope envelope;
-  envelope.Strike(kHeld, kRate);
+  envelope.Strike(kHeld);
   Play(envelope, kHeld, 100);
   envelope.Reset();
   EXPECT_EQ(envelope.Next(kHeld, kRate), 0.0f);
@@ -170,7 +170,7 @@ TEST(EnvelopeTest, AResetPutsItAtRestAtOnce) {
 
 TEST(EnvelopeTest, AShapeThatChangesUnderItIsStillPlayed) {
   Envelope envelope;
-  envelope.Strike(kHeld, kRate);
+  envelope.Strike(kHeld);
   Play(envelope, kHeld, 1000);
   // Holding at a point that is no longer there.
   for (const float sample : Play(envelope, kRamp, 200)) {
@@ -179,7 +179,7 @@ TEST(EnvelopeTest, AShapeThatChangesUnderItIsStillPlayed) {
   }
   EXPECT_LT(envelope.place(), 0.0f);
   // And at one that has moved along.
-  envelope.Strike(kHeld, kRate);
+  envelope.Strike(kHeld);
   Play(envelope, kHeld, 1000);
   Timed longer = kHeld;
   longer.shape.Add(0.1f, 0.5f);
@@ -190,7 +190,7 @@ TEST(EnvelopeTest, AShapeThatChangesUnderItIsStillPlayed) {
 TEST(EnvelopeTest, NoLengthAtAllIsOverAtOnce) {
   const Timed none{kHeld.shape, 0.0f};
   Envelope envelope;
-  envelope.Strike(none, kRate);
+  envelope.Strike(none);
   EXPECT_EQ(Play(envelope, none, 4).back(), 0.5f);  // Holding.
   envelope.Release(none, kRate);
   const auto out = Play(envelope, none, 4);
@@ -226,7 +226,7 @@ TEST(AdsrTest, PlaysEachStageForAsLongAsItSays) {
                               .decay_bend = 0.0f,
                               .release_bend = 0.0f});
   Envelope envelope;
-  envelope.Strike(timed, kRate);
+  envelope.Strike(timed);
   const auto held = Play(envelope, timed, 400);
   EXPECT_NEAR(held[25], 0.5f, 1e-3f);
   EXPECT_NEAR(held[50], 1.0f, 1e-3f);
@@ -242,7 +242,7 @@ TEST(AdsrTest, NoTimeAtAllIsStillAShape) {
   const auto timed =
       ShapeOf({.attack_s = 0.0f, .decay_s = 0.0f, .sustain = 0.5f, .release_s = 0.0f});
   Envelope envelope;
-  envelope.Strike(timed, kRate);
+  envelope.Strike(timed);
   EXPECT_EQ(envelope.Next(timed, kRate), 0.5f);
   envelope.Release(timed, kRate);
   EXPECT_EQ(Play(envelope, timed, 3).back(), 0.0f);

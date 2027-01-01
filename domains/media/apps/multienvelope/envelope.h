@@ -39,7 +39,7 @@ class Envelope {
   // At rest, at once.
   void Reset();
   // A key goes down.
-  void Strike(const Timed& timed, float sample_rate);
+  void Strike(const Timed& timed);
   // The last key comes up.
   void Release(const Timed& timed, float sample_rate);
   float Next(const Timed& timed, float sample_rate);

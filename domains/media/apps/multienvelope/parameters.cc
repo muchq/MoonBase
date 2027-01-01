@@ -138,49 +138,66 @@ const std::vector<audio::FactorySound>& FactorySounds() {
 PatchReader::PatchReader(const juce::AudioProcessorValueTreeState& state) {
   const auto value = [&](const char* id) { return state.getRawParameterValue(id); };
   for (size_t i = 0; i < kEnvelopes; ++i) {
-    const auto& [shape, attack, decay, sustain, release, attack_bend, decay_bend, release_bend,
-                 length, notes, amount, way, cc] = id::kEnvelope[i];
-    envelopes_[i] = {value(shape),   value(attack),      value(decay),      value(sustain),
-                     value(release), value(attack_bend), value(decay_bend), value(release_bend),
-                     value(length),  value(notes),       value(amount),     value(way),
-                     value(cc)};
+    const auto& ids = id::kEnvelope[i];
+    envelopes_[i] = {.shape = value(ids.shape),
+                     .attack = value(ids.attack),
+                     .decay = value(ids.decay),
+                     .sustain = value(ids.sustain),
+                     .release = value(ids.release),
+                     .attack_bend = value(ids.attack_bend),
+                     .decay_bend = value(ids.decay_bend),
+                     .release_bend = value(ids.release_bend),
+                     .length = value(ids.length),
+                     .notes = value(ids.notes),
+                     .amount = value(ids.amount),
+                     .way = value(ids.way),
+                     .cc = value(ids.cc)};
   }
   for (size_t i = 0; i < kLfos; ++i) {
-    const auto& [shape, sync, rate, run, polarity, amount, cc] = id::kLfo[i];
-    lfos_[i] = {value(shape),    value(sync),   value(rate), value(run),
-                value(polarity), value(amount), value(cc)};
+    const auto& ids = id::kLfo[i];
+    lfos_[i] = {.shape = value(ids.shape),
+                .sync = value(ids.sync),
+                .rate = value(ids.rate),
+                .run = value(ids.run),
+                .polarity = value(ids.polarity),
+                .amount = value(ids.amount),
+                .cc = value(ids.cc)};
   }
 }
 
 Patch PatchReader::Read() const {
   Patch patch;
   for (size_t i = 0; i < kEnvelopes; ++i) {
-    const auto& [shape, attack, decay, sustain, release, attack_bend, decay_bend, release_bend,
-                 length, notes, amount, way, cc] = envelopes_[i];
-    patch.envelopes[i] = {.custom = Whole(shape) != 0,
-                          .adsr = {attack->load(), decay->load(), sustain->load(), release->load(),
-                                   attack_bend->load(), decay_bend->load(), release_bend->load()},
-                          .length_s = length->load(),
-                          .every_note = Whole(notes) == 0,
-                          .amount = amount->load(),
-                          .upside_down = Whole(way) != 0};
+    const auto& at = envelopes_[i];
+    patch.envelopes[i] = {.custom = Whole(at.shape) != 0,
+                          .adsr = {.attack_s = at.attack->load(),
+                                   .decay_s = at.decay->load(),
+                                   .sustain = at.sustain->load(),
+                                   .release_s = at.release->load(),
+                                   .attack_bend = at.attack_bend->load(),
+                                   .decay_bend = at.decay_bend->load(),
+                                   .release_bend = at.release_bend->load()},
+                          .length_s = at.length->load(),
+                          .every_note = Whole(at.notes) == 0,
+                          .amount = at.amount->load(),
+                          .upside_down = Whole(at.way) != 0};
   }
   for (size_t i = 0; i < kLfos; ++i) {
-    const auto& [shape, sync, rate, run, polarity, amount, cc] = lfos_[i];
-    patch.lfos[i] = {.wave = static_cast<Wave>(Whole(shape)),
-                     .hz = rate->load(),
-                     .sync = Whole(sync),
-                     .run = static_cast<audio::LfoRun>(Whole(run)),
-                     .one_way = Whole(polarity) != 0,
-                     .amount = amount->load()};
+    const auto& at = lfos_[i];
+    patch.lfos[i] = {.wave = static_cast<Wave>(Whole(at.shape)),
+                     .hz = at.rate->load(),
+                     .sync = Whole(at.sync),
+                     .run = static_cast<audio::LfoRun>(Whole(at.run)),
+                     .one_way = Whole(at.polarity) != 0,
+                     .amount = at.amount->load()};
   }
   return patch;
 }
 
 std::array<int, kOutputs> PatchReader::Controllers() const {
   std::array<int, kOutputs> controllers;
-  for (size_t i = 0; i < kEnvelopes; ++i) controllers[i] = Whole(envelopes_[i].back());
-  for (size_t i = 0; i < kLfos; ++i) controllers[kEnvelopes + i] = Whole(lfos_[i].back());
+  for (size_t i = 0; i < kEnvelopes; ++i) controllers[i] = Whole(envelopes_[i].cc);
+  for (size_t i = 0; i < kLfos; ++i) controllers[kEnvelopes + i] = Whole(lfos_[i].cc);
   return controllers;
 }
 

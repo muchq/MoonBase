@@ -63,7 +63,7 @@ void Bank::NoteOn(int note) {
   const bool first = keys_.none();
   keys_.set(static_cast<size_t>(note) % keys_.size());
   for (size_t i = 0; i < kEnvelopes; ++i)
-    if (first || patch_->envelopes[i].every_note) envelopes_[i].Strike(timed_[i], sample_rate_);
+    if (first || patch_->envelopes[i].every_note) envelopes_[i].Strike(timed_[i]);
   for (size_t i = 0; i < kLfos; ++i)
     if (patch_->lfos[i].run != audio::LfoRun::kFree) lfos_[i].Restart();
 }

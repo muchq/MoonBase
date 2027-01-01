@@ -15,13 +15,18 @@ namespace multienvelope {
 // Never change one: projects and presets are saved by them.
 namespace id {
 
-struct Envelope {
-  const char *shape, *attack, *decay, *sustain, *release, *attack_bend, *decay_bend, *release_bend,
-      *length, *notes, *amount, *way, *cc;
+// One of something for each parameter of an envelope or an LFO: its ID, or where its value is.
+template <typename T>
+struct EnvelopeOf {
+  T shape, attack, decay, sustain, release, attack_bend, decay_bend, release_bend, length, notes,
+      amount, way, cc;
 };
-struct Lfo {
-  const char *shape, *sync, *rate, *run, *polarity, *amount, *cc;
+template <typename T>
+struct LfoOf {
+  T shape, sync, rate, run, polarity, amount, cc;
 };
+using Envelope = EnvelopeOf<const char*>;
+using Lfo = LfoOf<const char*>;
 
 #define MULTIENVELOPE_ENVELOPE(n)                                                            \
   Envelope {                                                                                 \
@@ -67,8 +72,8 @@ class PatchReader {
 
  private:
   using Value = const std::atomic<float>*;
-  std::array<std::array<Value, 13>, kEnvelopes> envelopes_;  // In the order of id::Envelope.
-  std::array<std::array<Value, 7>, kLfos> lfos_;             // And of id::Lfo.
+  std::array<id::EnvelopeOf<Value>, kEnvelopes> envelopes_;
+  std::array<id::LfoOf<Value>, kLfos> lfos_;
 };
 
 }  // namespace multienvelope

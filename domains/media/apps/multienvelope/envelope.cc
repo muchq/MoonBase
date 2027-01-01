@@ -30,7 +30,7 @@ Timed ShapeOf(const Adsr& adsr) {
 
 void Envelope::Reset() { *this = Envelope(); }
 
-void Envelope::Strike(const Timed& timed, float) {
+void Envelope::Strike(const Timed& timed) {
   const auto& shape = timed.shape;
   const float rest = Last(shape);
   const float from = level_ < 0.0f ? rest : level_;
