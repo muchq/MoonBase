@@ -28,6 +28,8 @@ Settings.
 [What changed](CHANGELOG.md) is in **About** too, with a key that copies what to paste into
 [a report of a problem](https://github.com/muchq/MoonBase/issues/new).
 
+![A bass and its bounce on a new track right below it: the same sound as audio, and the old one muted](docs/bounce.png)
+
 ![The mixer under the arrangement: a strip for each, with its instrument, effects, sends, output, pan and fader](docs/mixer.png)
 
 ![The mixer at its full height](docs/mixer-full.png)
