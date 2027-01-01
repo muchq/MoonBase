@@ -195,12 +195,15 @@ public final class Library {
                 self.completed += 1
                 return
             }
-            if problems.count == 1, untried == 0, problems[0].reason == InstallerError.isOpen.localizedDescription {
+            let isOpen = InstallerError.isOpen.localizedDescription
+            if problems.map(\.reason) == [isOpen], untried == 0 {
                 self.problemTitle = "\(problems[0].plugins.formatted()) is open"
-                self.problem = problems[0].reason
+                self.problem = isOpen
                 return
             }
-            var lines = problems.map { "\($0.plugins.formatted()): \($0.reason)" }
+            var lines = problems.map { problem in
+                "\(problem.plugins.formatted())\(problem.reason == isOpen ? " is open" : ""): \(problem.reason)"
+            }
             if untried > 0 { lines.append("The other \(untried) weren’t tried.") }
             self.problem = lines.joined(separator: "\n")
         }

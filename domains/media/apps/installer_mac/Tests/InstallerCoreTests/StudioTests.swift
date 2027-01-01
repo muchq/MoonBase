@@ -129,7 +129,7 @@ final class StudioTests: MacTestCase {
         XCTAssertEqual(
             library.problem,
             """
-            MuchQ Studio: Save your song and quit it, then try again.
+            MuchQ Studio is open: Save your song and quit it, then try again.
             Moono: \(InstallerError.refused(status: 404).localizedDescription)
             """)
 
