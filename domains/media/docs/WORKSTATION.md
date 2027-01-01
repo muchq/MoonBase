@@ -278,12 +278,13 @@ its three codes as well.
   ([#2168](https://github.com/muchq/MoonBase/issues/2168)). Undo for what is done in a plug-in's window
   ([#2182](https://github.com/muchq/MoonBase/issues/2182)). Instruments and effects on the tracks and the
   strips, and no panel for those of the chosen one. Then a first look for plug-ins that is quicker and
-  says how far it is, and the mixer under the tracks too, with a choice of what is where.
+  says how far it is, and the mixer under the tracks or in their place.
 
 **4. Audio.** The next one, as songs need samples.
 
-- **4a. Audio clips.** Tracks that play WAV, AIFF and FLAC files, dragged in, moved, cut and looped.
-  The song keeps copies of its files beside it.
+- **4a. Audio clips.** Tracks that play WAV and AIFF files, dragged in, moved, cut and looped. The song
+  keeps copies of its files beside it. They are held in memory, up to an hour each, so files that are
+  read as they play come once longer ones are needed. FLAC comes once rules_juce builds it.
 - **4b. Bounce.** A clip or a track as audio, in place or on a new track, and back again.
 - **4c. Recording** from an input.
 
@@ -309,6 +310,7 @@ possible measures it.
 | 32 empty tracks, each with its gain and meter | 5% of a block | 2.5 µs, 0.2%. With 10,000 notes on each, 3.7 µs, 0.3% | 2a, then 3a, 3b and 3c |
 | The same with an effect on each, apart from its own time | 5% of a block | 6 µs, 0.4%. If one is late and the rest wait for it, 18 µs, 1.3% | 3b, then 3c |
 | And with each in one of 4 groups, and sending to 2 returns | 5% of a block | 8 µs, 0.6%. If one is late, 30 µs, 2.3% | 3c |
+| 32 tracks that each play one of 1,000 pieces of a sound file | 5% of a block | 13 µs, 1.0% | 4a |
 | 32 tracks with an effect each, and all of their volumes and pans moving | 5% of a block | 13 µs, 1.0%. If one is late, 16 µs, 1.2% | 3d |
 | The same with a parameter of each effect moving instead, apart from its own time | 5% of a block | 7 µs, 0.5% | 3d |
 | One envelope moving the volumes of all 32 | 5% of a block | 21 µs, 1.6% | 3e |
@@ -353,6 +355,7 @@ plug-in together. No test looks for locks, so that is for review.
 | Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2a |
 | An offline render matches live | A file of a song, compared sample by sample with the engine playing it in blocks of several sizes | 2d |
 | The files of the tracks add up to the mix | Each sample of their sum, compared with the song's file, with nothing on the mix itself. The same of what goes into a bus | 2d, then 3c |
+| Sounds land on their sample across tempo changes and loops, and nothing clicks where they are cut | Files whose samples say which they are, and the greatest step between two samples | 4a |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3d |
 | An envelope on one track moves what is on others, in time | One whose output is known, across tracks, behind late plug-ins, in blocks of several sizes and in an export | 3e |
 | Starting, stopping, adding a track, loading a plug-in, mixing, changing its effects or where it goes never clicks | Do each while a held tone plays, and look for a jump | 2c, then 3a to 3c |

@@ -8,6 +8,7 @@
 #include "domains/media/libs/engine/chain.h"
 #include "domains/media/libs/engine/curve.h"
 #include "domains/media/libs/engine/mix.h"
+#include "domains/media/libs/engine/sound.h"
 #include "domains/media/libs/engine/timeline.h"
 
 namespace engine {
@@ -22,12 +23,14 @@ struct Job {
     int hears = 0;  // As Link has it.
     Curves curves = {};
   };
+  // Or a track without an instrument.
   struct Bus {
     Mix mix = {};
     std::vector<Effect> effects = {};  // In order.
     Send out = {};
     std::vector<Send> sends = {};
     Curves curves = {};
+    std::vector<Sound> sounds = {};
   };
   struct Track {
     juce::PluginDescription plugin;

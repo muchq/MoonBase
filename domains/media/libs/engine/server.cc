@@ -23,6 +23,7 @@
 #include "domains/media/libs/engine/midi_in.h"
 #include "domains/media/libs/engine/one_at_a_time.h"
 #include "domains/media/libs/engine/rack_player.h"
+#include "domains/media/libs/engine/sound_loader.h"
 #include "domains/media/libs/engine/turns.h"
 #include "domains/media/libs/engine/undo_keys.h"
 
@@ -366,6 +367,8 @@ class Server final : private juce::Timer {
           Listen(message.plugin);  // These here, as the message thread may be busy with loading.
         } else if (message.kind == Kind::kNotes) {
           rack_.SetNotes(message.plugin, ReadNotes(message.rest));
+        } else if (message.kind == Kind::kSounds) {
+          sounds_.Load(message.plugin, ReadSounds(message.rest));
         } else if (message.kind == Kind::kMix) {
           rack_.SetMix(message.plugin, ReadMix(message.rest));
         } else if (message.kind == Kind::kCurves) {
@@ -416,6 +419,7 @@ class Server final : private juce::Timer {
   }
 
   void SayDevices() {
+    sounds_.SetRate(rack_.rate());
     const Devices devices{out_->Outputs(),    out_->Playing(),     out_->SampleRate(),
                           out_->BufferSize(), out_->BufferSizes(), in_->Inputs()};
     if (devices == said_) return;
@@ -571,6 +575,7 @@ class Server final : private juce::Timer {
 
   void timerCallback() override {
     if (out_ && ++ticks_ % (AudioOut::kTickMs / getTimerInterval()) == 0) out_->Tick();
+    if (out_) sounds_.SetRate(rack_.rate());
     ++board_.message.turns;  // A plug-in can hang this thread in a timer of its own too.
     if (tasks_.busy()) return;
     tasks_.Run([this] {
@@ -584,6 +589,7 @@ class Server final : private juce::Timer {
   juce::AudioPluginFormatManager formats_;
   Rack rack_;
   RackPlayer player_;
+  SoundLoader sounds_{[this](int number, auto sounds) { rack_.SetSounds(number, sounds); }};
   std::unique_ptr<juce::AudioIODeviceType> outputs_;  // Until it has begun.
   const std::unique_ptr<MidiPorts> ports_;
   std::optional<AudioOut> out_;

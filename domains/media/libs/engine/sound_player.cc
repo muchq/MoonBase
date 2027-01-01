@@ -1,0 +1,117 @@
+#include "domains/media/libs/engine/sound_player.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace engine {
+namespace {
+
+// How fast what was cut dies away, in seconds: to a third in each of these.
+constexpr double kDies = 0.0015;
+constexpr float kInaudible = 1e-6f;
+
+// Where a sound is in the song, in samples.
+struct Span {
+  Span(const TimedSounds::Each& of, const Samples& by)
+      : audio(of.recording->audio),
+        begin(by.Of(of.start)),
+        // By where its file would begin, so that the parts of one that is cut meet.
+        into(begin - by.Of(of.start - std::clamp(of.from, 0.0, kLongestRecording))) {
+    // At another rate it would be too fast or too slow.
+    const std::int64_t all = of.recording->rate == by.rate ? audio.getNumSamples() : 0;
+    end = std::min(by.Of(of.end), begin + std::max<std::int64_t>(0, all - into));
+  }
+
+  float At(std::int64_t sample, size_t side) const {
+    const auto place = into + sample - begin;
+    return place < audio.getNumSamples() ? *From(sample, side) : 0.0f;
+  }
+  const float* From(std::int64_t sample, size_t side) const {
+    return audio.getReadPointer(std::min(static_cast<int>(side), audio.getNumChannels() - 1),
+                                static_cast<int>(into + sample - begin));
+  }
+
+  const juce::AudioBuffer<float>& audio;
+  std::int64_t begin, into, end;
+};
+
+}  // namespace
+
+TimedSounds::TimedSounds(std::vector<PlacedSound> sounds, const TempoMap& tempo) {
+  for (auto& [recording, at, length, from] : sounds)
+    all.push_back({std::move(recording), tempo.SecondsAt(static_cast<double>(at)),
+                   tempo.SecondsAt(static_cast<double>(at + length)), from});
+  std::ranges::stable_sort(all, {}, &Each::start);
+  for (const auto& each : all)
+    ends.push_back(ends.empty() ? each.end : std::max(ends.back(), each.end));
+}
+
+void SoundPlayer::Play(const TimedSounds& sounds, int edit, std::int64_t first, const Samples& by,
+                       bool plays, float* const* to, int samples) {
+  const bool goes_on =
+      plays == plays_ && (!plays || (edit == edit_ && first == next_ && by == by_));
+  if (!goes_on)
+    for (size_t c = 0; c < 2; ++c) left_[c] += ahead_[c];
+  const std::int64_t last = first + samples;
+  plays_ = plays;
+  edit_ = edit;
+  by_ = by;
+  next_ = last;
+  ahead_ = {};
+
+  // Calls `with` for each that touches what is from `begin` to `end`, both included.
+  const auto each = [&](std::int64_t begin, std::int64_t end, const auto& with) {
+    if (!plays) return;
+    const auto skipped = std::ranges::partition_point(
+        sounds.ends, [&](double latest) { return by.Of(latest) < begin; });
+    // In seconds, as there can be many that are over under a long one.
+    const double over = by.origin + static_cast<double>(begin - 1) / by.rate;
+    for (auto i = static_cast<size_t>(skipped - sounds.ends.begin()); i < sounds.all.size(); ++i) {
+      if (sounds.all[i].end < over) continue;
+      if (by.Of(sounds.all[i].start) > end) return;
+      const Span span(sounds.all[i], by);
+      if (span.begin < span.end && span.end >= begin) with(span);
+    }
+  };
+  const float keeps = static_cast<float>(std::exp(-1.0 / (kDies * by.rate)));
+  for (auto at = first; at < last;) {
+    // All of it from here to `next` is in one piece.
+    auto next = last;
+    Sides cut{};
+    each(at, last, [&](const Span& span) {
+      for (const auto edge : {span.begin, span.end})
+        if (edge > at) next = std::min(next, edge);
+      const bool jumps = at == first && !goes_on;  // What ended there is in `left_` already.
+      const bool ends = !jumps && span.end == at;
+      // One from the middle of its file, or where the song begins, comes up as the rest dies away.
+      const bool begins =
+          span.begin == at ? span.into > 0 : jumps && span.begin < at && span.end > at;
+      if (ends || begins)
+        for (size_t c = 0; c < 2; ++c) cut[c] += ends ? span.At(at, c) : -span.At(at, c);
+    });
+    const int length = static_cast<int>(next - at);
+    each(at, at, [&](const Span& span) {
+      if (span.end == at) return;
+      for (size_t c = 0; c < 2; ++c)
+        juce::FloatVectorOperations::add(to[c] + (at - first), span.From(at, c), length);
+    });
+    for (size_t c = 0; c < 2; ++c) {
+      float& left = left_[c];
+      left += cut[c];
+      for (float* sample = to[c] + (at - first); left != 0.0f && sample < to[c] + (next - first);
+           ++sample) {
+        *sample += left;
+        left *= keeps;
+        if (std::abs(left) < kInaudible) left = 0.0f;
+      }
+    }
+    at = next;
+  }
+  each(last, last, [&](const Span& span) {
+    if (span.begin < last)
+      for (size_t c = 0; c < 2; ++c) ahead_[c] += span.At(last, c);
+  });
+}
+
+}  // namespace engine

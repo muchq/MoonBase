@@ -25,6 +25,7 @@
 #include "domains/media/libs/engine/delay.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/engine/sequencer.h"
+#include "domains/media/libs/engine/sound_player.h"
 #include "domains/media/libs/engine/timeline.h"
 
 namespace engine {
@@ -71,13 +72,16 @@ class Rack {
   // to.
   int Arrives(int number);
 
-  // The next six are for any thread but the audio thread. They wait for nothing, so they work even
-  // while a plug-in hangs.
+  // The next seven are for any thread but the audio thread. They wait for nothing, so they work
+  // even while a plug-in hangs.
 
   // What `number` plays of the song. There need be no such plug-in yet. One that sounds goes on if
   // it is still among them, though it may end elsewhere. Any other that would have begun already
   // waits for the next time round.
   void SetNotes(int number, std::vector<Note> notes);
+  // What a bus plays of the song, besides what comes to it. Each is heard as the song gets to it,
+  // however late that is, and only if it is at the rate that this plays at.
+  void SetSounds(int number, std::vector<PlacedSound> sounds);
   // The same goes for how it, a bus or all of kMix is mixed. One that sounds gets there without a
   // click.
   void SetMix(int number, const Mix& mix);
@@ -119,6 +123,7 @@ class Rack {
   struct Moves;
   struct Level;
   struct History;
+  struct Sounds;
   // All that the audio thread plays from. It never changes: another takes its place.
   struct Plan {
     // What a Signal comes to: some of what the instrument of an earlier part played.
@@ -164,16 +169,17 @@ class Rack {
       Strip* strip = nullptr;
       bool silent = false;
       std::vector<Effect> effects = {};
-      int head = 0;                  // How long an instrument waits before those.
+      int head = 0;                  // How long its own sound waits before those.
       Delay* line = nullptr;         // For that, once it ever had to.
       int late = 0;                  // After them.
       int arrives = 0;               // Where it goes out to.
       std::vector<Route> outs = {};  // The first is that. The rest are what it sends.
       std::vector<Route> ears = {};  // Those that hear it, before its volume.
       std::vector<Pulled> pulled = {};
-      std::vector<int> follows = {};          // As its Chain has them.
-      int lets_go = 0;                        // Every key ends as this changes.
-      std::shared_ptr<History> history = {};  // If others have signals from it.
+      std::vector<int> follows = {};              // As its Chain has them.
+      int lets_go = 0;                            // Every key ends as this changes.
+      std::shared_ptr<History> history = {};      // If others have signals from it.
+      std::shared_ptr<const Sounds> sounds = {};  // Of a bus, if it ever had any.
     };
     std::vector<Part> parts;  // Each after all that it has sound from.
     Part mix{kMix, nullptr, nullptr, 0};
@@ -200,6 +206,8 @@ class Rack {
   // With `changing_` held.
   void Change(const std::function<void(Plan&)>& change);
   void Compile(Plan::Part& part, const TempoMap& tempo);
+  // What `number` has in `timed_`.
+  void CompileSounds(int number, const TempoMap& tempo);
   // What `number` has in `moves_`.
   void CompileMoves(int number, const TempoMap& tempo);
   // Those of `sends_` that aren't as `chains_` has them.
@@ -293,13 +301,15 @@ class Rack {
   std::unique_ptr<const Plan> owned_;             // What `plan_` points to.
   std::vector<std::unique_ptr<const Plan>> old_;  // Those that the audio thread may still be in.
   std::atomic<const Plan*> plan_ = nullptr;
-  std::atomic<const Plan*> in_use_ = nullptr;          // By the audio thread.
-  std::map<int, std::vector<Note>> notes_;             // As they were set, for another tempo.
-  std::map<int, Mix> mixes_;                           // For those that have yet to come.
-  std::map<int, Curves> curves_;                       // So are these.
-  Chains chains_;                                      // And these.
-  std::map<int, std::shared_ptr<History>> histories_;  // Of those that others have signals from.
-  std::map<int, std::shared_ptr<const Moves>> moves_;  // The curves of those here, at this tempo.
+  std::atomic<const Plan*> in_use_ = nullptr;           // By the audio thread.
+  std::map<int, std::vector<Note>> notes_;              // As they were set, for another tempo.
+  std::map<int, std::vector<PlacedSound>> sounds_;      // So are these.
+  std::map<int, std::shared_ptr<const Sounds>> timed_;  // The same, at this tempo.
+  std::map<int, Mix> mixes_;                            // For those that have yet to come.
+  std::map<int, Curves> curves_;                        // So are these.
+  Chains chains_;                                       // And these.
+  std::map<int, std::shared_ptr<History>> histories_;   // Of those that others have signals from.
+  std::map<int, std::shared_ptr<const Moves>> moves_;   // The curves of those here, at this tempo.
   // The curves of the sends, by who sends and where to, at this tempo.
   std::map<std::pair<int, int>, std::shared_ptr<const Level>> sends_;
   int last_moves_ = 0;

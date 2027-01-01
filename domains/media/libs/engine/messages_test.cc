@@ -39,6 +39,12 @@ TEST(MessagesTest, AMixArrivesAsItIs) {
     EXPECT_EQ(ReadMix(Write(mix)), mix);
 }
 
+TEST(MessagesTest, SoundsArriveAsTheyAre) {
+  const std::vector<Sound> sounds{{juce::File("/a/\xc3\xa9 b.wav"), Tick{1} << 40, 960, 1.0 / 3},
+                                  {juce::File("/c.aif"), 0, 1}};
+  EXPECT_EQ(ReadSounds(Write(sounds)), sounds);
+}
+
 TEST(MessagesTest, CurvesArriveAsTheyAre) {
   const Curves all{.volume = {{0, -6.5f}, {Tick{1} << 30, 1.0f}},
                    .pan = {{960, -1.0f}},
@@ -96,6 +102,7 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   job.tracks[1].signals = true;
   job.tracks[1].effects[1].curves.parameters = {{"7", {{0, 0.5f}}}};
   job.buses[1].curves.pan = {{0, 0.5f}};
+  job.buses[1].sounds = {{juce::File("/a/One.wav"), 960, 960, 0.5}};
   job.outputs = {{juce::File("/a/Song.wav")}, {juce::File("/a/Two.wav"), 2}};
   const auto read = ReadJob(Write(job));
   EXPECT_EQ(read.timeline, job.timeline);
@@ -111,6 +118,7 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   EXPECT_TRUE(read.tracks[1].signals);
   EXPECT_EQ(read.tracks[1].effects.at(1).curves, job.tracks[1].effects[1].curves);
   EXPECT_EQ(read.buses.at(1).curves, job.buses[1].curves);
+  EXPECT_EQ(read.buses[1].sounds, job.buses[1].sounds);
   for (size_t i = 0; i < 2; ++i) {
     EXPECT_EQ(read.outputs[i].file, job.outputs[i].file);
     EXPECT_EQ(read.outputs[i].track, job.outputs[i].track);
