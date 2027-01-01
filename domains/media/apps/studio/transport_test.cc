@@ -163,7 +163,7 @@ TEST_F(TransportTest, RecordsWhatIsPlayedAfterTheCountAsOneStep) {
   EXPECT_NEAR(notes[0].length, kBeat * 0.4, kBeat * 0.2);
   transport.Stop();
   EXPECT_FALSE(transport.recording());
-  EXPECT_EQ(session.undoes(), "recording");
+  EXPECT_EQ(session.undoes(), "Record");
   session.Undo();
   EXPECT_TRUE(Notes().empty());
   EXPECT_EQ(session.undoes(), "a quick song");
@@ -433,11 +433,11 @@ TEST_F(TransportTest, TheLoopIsTheBarsFromHereUntilThereIsAnother) {
   transport.SetLooping(true);
   EXPECT_TRUE(transport.looping());
   EXPECT_EQ(session.song().loop, (Loop{5 * kBar, 9 * kBar}));
-  EXPECT_EQ(session.undoes(), "looping");
+  EXPECT_EQ(session.undoes(), "Turn On Loop");
   transport.SetLooping(false);
   EXPECT_FALSE(transport.looping());
   EXPECT_EQ(session.song().loop, (Loop{5 * kBar, 9 * kBar}));
-  EXPECT_EQ(session.undoes(), "turning the loop off");
+  EXPECT_EQ(session.undoes(), "Turn Off Loop");
   transport.GoTo(0);
   transport.SetLooping(true);
   EXPECT_EQ(session.song().loop, (Loop{5 * kBar, 9 * kBar}));

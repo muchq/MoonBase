@@ -57,33 +57,33 @@ class RoutesTest : public ::testing::Test {
 };
 
 TEST_F(RoutesTest, ATrackGoesToTheMixOrABus) {
-  EXPECT_EQ(RoutesOf(session), "To the mix");
+  EXPECT_EQ(RoutesOf(session), "Out: Master");
   EXPECT_EQ(Lines(RoutesMenu(session)),
-            (std::vector<juce::String>{"[Kick goes to]", "The mix *", "Drums", "Echo", "New bus",
-                                       "[It also sends to]", "Drums", "Echo", "New bus for it"}));
+            (std::vector<juce::String>{"[Output]", "Master *", "Drums", "Echo", "New Bus",
+                                       "[Sends]", "Drums", "Echo", "Send to New Bus"}));
   Choose("Drums");
   EXPECT_EQ(Track(1).out, 3);
-  EXPECT_EQ(session.undoes(), "sending Kick to Drums");
-  EXPECT_EQ(RoutesOf(session), "To Drums");
+  EXPECT_EQ(session.undoes(), "Route Kick to Drums");
+  EXPECT_EQ(RoutesOf(session), "Out: Drums");
   // All of it goes there, so there is no more to send.
   EXPECT_EQ(Lines(RoutesMenu(session)),
-            (std::vector<juce::String>{"[Kick goes to]", "The mix", "Drums *", "Echo", "New bus",
-                                       "[It also sends to]", "Echo", "New bus for it"}));
-  Choose("The mix");
+            (std::vector<juce::String>{"[Output]", "Master", "Drums *", "Echo", "New Bus",
+                                       "[Sends]", "Echo", "Send to New Bus"}));
+  Choose("Master");
   EXPECT_EQ(Track(1).out, 0);
-  EXPECT_EQ(session.undoes(), "sending Kick to the mix");
+  EXPECT_EQ(session.undoes(), "Route Kick to Master");
 }
 
 TEST_F(RoutesTest, SendsAreAsLoudAsIsChosen) {
   EXPECT_TRUE(Track(1).sends.empty());
   session.SetSend(4, -6.0);
   EXPECT_EQ(Track(1).sends, (std::vector<project::Send>{{4, -6.0}}));
-  EXPECT_EQ(session.undoes(), "changing a send");
-  EXPECT_EQ(RoutesOf(session), "To the mix, 1 send");
+  EXPECT_EQ(session.undoes(), "Change Send");
+  EXPECT_EQ(RoutesOf(session), "Out: Master, 1 send");
   Choose("Echo, -6 dB", "-12 dB");
   EXPECT_EQ(Track(1).sends, (std::vector<project::Send>{{4, -12.0}}));
   session.SetSend(3, 0.0);
-  EXPECT_EQ(RoutesOf(session), "To the mix, 2 sends");
+  EXPECT_EQ(RoutesOf(session), "Out: Master, 2 sends");
   Choose("Drums, 0 dB", "Off");
   EXPECT_EQ(Track(1).sends, (std::vector<project::Send>{{4, -12.0}}));
   Choose("Echo");  // Going there takes the place of the send.
@@ -96,7 +96,7 @@ TEST_F(RoutesTest, SendsAreAsLoudAsIsChosen) {
 TEST_F(RoutesTest, ASendWithACurveIsAsLoudAsThatSays) {
   session.SetSend(4, -6.0);
   session.Edit("a curve", [](auto& song) { song.tracks[0].sends[0].curve = {{0, -12.0f}}; });
-  const auto* const item = Find(RoutesMenu(session), "Echo, as its lane has it");
+  const auto* const item = Find(RoutesMenu(session), "Echo, automated");
   ASSERT_NE(item, nullptr);
   const juce::PopupMenu levels = *item->subMenu;
   for (juce::PopupMenu::MenuItemIterator each(levels); each.next();) {
@@ -122,14 +122,14 @@ TEST_F(RoutesTest, NothingIsOfferedThatWouldHearItself) {
 }
 
 TEST_F(RoutesTest, ANewBusHasTheTrackOrSomeOfIt) {
-  Choose("New bus");
+  Choose("New Bus");
   const int bus = session.track();
   EXPECT_EQ(Track(bus).name, "Bus 1");
   EXPECT_TRUE(Track(bus).bus);
   EXPECT_EQ(Track(1).out, bus);
-  EXPECT_EQ(session.undoes(), "adding a bus");
+  EXPECT_EQ(session.undoes(), "Add Bus");
   session.Select(1);
-  Choose("New bus for it");
+  Choose("Send to New Bus");
   EXPECT_EQ(Track(1).out, bus);
   EXPECT_EQ(Track(1).sends, (std::vector<project::Send>{{session.track(), Session::kFirstSend}}));
   session.AddBus();
@@ -155,31 +155,29 @@ TEST_F(RoutesTest, ATrackCanMoveOthersInsteadOfBeingHeard) {
     for (int i : {0, 1}) song.tracks[static_cast<size_t>(i)].instrument = project::Plugin();
   });
   session.SetSend(4, 0.0);
-  Choose("Move others instead of being heard");
+  Choose("Use as Modulator");
   EXPECT_TRUE(Track(1).mover && Track(1).sends.empty());
-  EXPECT_EQ(session.undoes(), "having Kick move others");
-  EXPECT_EQ(RoutesOf(session), "Moves nothing yet");
+  EXPECT_EQ(session.undoes(), "Use Kick as Modulator");
+  EXPECT_EQ(RoutesOf(session), "No targets");
   EXPECT_EQ(Lines(RoutesMenu(session)),
-            (std::vector<juce::String>{
-                "[Kick moves]", "Nothing yet. Choose it under \"Moved by\" in a lane",
-                "[It has the notes and keys of]", "Bass", "Be heard instead of moving others"}));
+            (std::vector<juce::String>{"[Targets]", "None (assign in a lane's Modulation menu)",
+                                       "[MIDI From]", "Bass", "Use as Instrument"}));
   SetMovedBy(session, 2, {Target::Kind::kVolume}, 1, 0, -0.5f);
-  EXPECT_EQ(RoutesOf(session), "Moves 1 thing");
+  EXPECT_EQ(RoutesOf(session), "1 target");
   SetMovedBy(session, 3, {Target::Kind::kPan}, 1, 0, 0.5f);
-  EXPECT_EQ(RoutesOf(session), "Moves 2 things");
+  EXPECT_EQ(RoutesOf(session), "2 targets");
   Choose("1 to Bass Volume, -33.0 dB", "Off");
   Choose("1 to Drums Pan, 100% right", "50% left");
   Choose("Bass");
   EXPECT_EQ(Track(1).follows, std::vector{2});
-  EXPECT_EQ(session.undoes(), "changing whose notes Kick has");
+  EXPECT_EQ(session.undoes(), "Change Kick MIDI Input");
   EXPECT_EQ(Lines(RoutesMenu(session)),
-            (std::vector<juce::String>{"[Kick moves]", "1 to Drums Pan, 50% left",
-                                       "[It has the notes and keys of]", "Bass *",
-                                       "Be heard instead of moving others"}));
+            (std::vector<juce::String>{"[Targets]", "1 to Drums Pan, 50% left", "[MIDI From]",
+                                       "Bass *", "Use as Instrument"}));
   Choose("Bass");
   EXPECT_TRUE(Track(1).follows.empty());
-  Choose("Be heard instead of moving others");
-  EXPECT_EQ(session.undoes(), "having Kick heard");
+  Choose("Use as Instrument");
+  EXPECT_EQ(session.undoes(), "Use Kick as Instrument");
   EXPECT_FALSE(Track(1).mover);
   EXPECT_TRUE(Track(3).curves.signals.empty());
 }
@@ -187,8 +185,7 @@ TEST_F(RoutesTest, ATrackCanMoveOthersInsteadOfBeingHeard) {
 // As a plug-in has to play what moves them.
 TEST_F(RoutesTest, ABusMovesNothing) {
   session.Select(3);
-  for (const auto& line : Lines(RoutesMenu(session)))
-    EXPECT_NE(line, "Move others instead of being heard");
+  for (const auto& line : Lines(RoutesMenu(session))) EXPECT_NE(line, "Use as Modulator");
   session.SetMover(true);
   EXPECT_FALSE(Track(3).mover);
 }

@@ -21,18 +21,18 @@ TEST(DetailsTest, SaysWhatIsHereButNotWhere) {
       Details({{}, "Speakers", 44100, 128, {128}, {{"Keys", true, 1, 1}}}, Found(), false);
   for (const char* const each :
        {"MuchQ Studio 0.", "Speakers, 44.1 kHz, 128 samples", "Keys", "- Moono 1.2.0, MuchQ, VST3",
-        "- Bad.vst3 crashed or hung", "- Empty.vst3 has nothing in it"})
+        "- Bad.vst3 crashed or hung", "- Empty.vst3 contains no plug-ins"})
     EXPECT_TRUE(text.contains(each)) << each << " in " << text;
   EXPECT_TRUE(text.contains(juce::SystemStats::getOperatingSystemName()));
   EXPECT_FALSE(text.contains("player")) << text;
-  EXPECT_TRUE(Details({}, {}, false).contains("No sound output"));
+  EXPECT_TRUE(Details({}, {}, false).contains("No audio output"));
 }
 
 TEST(DetailsTest, SaysThatItIsStillLooking) {
   const juce::ScopedJuceInitialiser_GUI juce;
   EXPECT_TRUE(Details({}, {}, false).contains("None"));
   const auto text = Details({}, {}, true);
-  EXPECT_TRUE(text.contains("Still looking")) << text;
+  EXPECT_TRUE(text.contains("Scanning")) << text;
   EXPECT_FALSE(text.contains("None")) << text;
 }
 

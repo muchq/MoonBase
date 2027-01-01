@@ -114,7 +114,7 @@ class SessionTest : public ::testing::Test {
   }
   // A second track that plays the faulty one.
   void AddATrack() {
-    session->Edit("adding a track", [&](auto& song) {
+    session->Edit("Add Track", [&](auto& song) {
       song.tracks.push_back({"Track 2", project::Describe(faulty), 2});
     });
     ASSERT_TRUE(Until([&] {
@@ -182,7 +182,7 @@ class SessionTest : public ::testing::Test {
 
 TEST_F(SessionTest, ATrackHasNoInstrumentUntilThePlayerChooses) {
   EXPECT_EQ(session->name(), "Untitled");
-  EXPECT_EQ(session->Status(), "Looking for plug-ins");
+  EXPECT_EQ(session->Status(), "Scanning plug-ins");
   const auto bare = [&] {
     return std::ranges::none_of(session->song().tracks,
                                 [](const auto& track) { return track.instrument.has_value(); });
@@ -216,7 +216,7 @@ TEST_F(SessionTest, OffersOurInstrumentsFirst) {
 
 TEST_F(SessionTest, SaysWhenThereIsNothingToPlay) {
   session->SetInstalled({});
-  EXPECT_EQ(session->Status(), "No instruments are installed");
+  EXPECT_EQ(session->Status(), "No instruments found");
   session->SetInstalled({example});  // Later.
   EXPECT_EQ(session->Status(), "Choose an instrument");
 }
@@ -238,7 +238,7 @@ TEST_F(SessionTest, SavesAndOpensWithThePluginsLatestSettings) {
   ASSERT_TRUE(session->Open(song).wasOk());
   EXPECT_EQ(session->song(), saved);
   EXPECT_EQ(session->name(), "Song");
-  EXPECT_EQ(session->Status(), "Looking for Faulty");
+  EXPECT_EQ(session->Status(), "Scanning for Faulty");
   session->SetInstalled({faulty, example});
   ASSERT_TRUE(Playing());
   EXPECT_FALSE(Until([&] { return session->changed(); }, 1));  // It is as it was.
@@ -269,7 +269,7 @@ TEST_F(SessionTest, KeepsTheSettingsOfAPluginThatIsNotHere) {
   session = Start();
   session->SetInstalled({example});
   ASSERT_TRUE(session->Open(song).wasOk());
-  EXPECT_EQ(session->Status(), "Faulty isn't installed. The song keeps its settings.");
+  EXPECT_EQ(session->Status(), "Faulty isn't installed. Its settings are kept.");
   EXPECT_FALSE(session->playing());
   const auto copy = home.getChildFile("Copy.mqstudio");
   ASSERT_TRUE(Save(copy).wasOk());
@@ -334,7 +334,7 @@ TEST_F(SessionTest, SaysWhenItCannotKeepTheWork) {
   ASSERT_TRUE(untitled.create().wasOk());  // A file is in the way.
   Begin();
   Keep();
-  EXPECT_TRUE(session->Status().startsWith("This song can't be kept safe until it is saved: "));
+  EXPECT_TRUE(session->Status().startsWith("Autosave failed: "));
   ASSERT_TRUE(untitled.deleteFile());
   Keep();
   EXPECT_EQ(session->Status(), "");
@@ -347,7 +347,7 @@ TEST_F(SessionTest, KeepsTheWorkAgainOnceItCan) {
   ASSERT_TRUE(autosave.deleteFile() && autosave.getChildFile("in the way").createDirectory());
   Turn();
   Keep();
-  EXPECT_TRUE(session->Status().startsWith("This song can't be kept safe"));
+  EXPECT_TRUE(session->Status().startsWith("Autosave failed"));
   ASSERT_TRUE(autosave.deleteRecursively() && autosave.replaceWithText("old"));
   Keep();
   project::Project kept;
@@ -425,7 +425,7 @@ TEST_F(SessionTest, APluginThatCrashesIsNamedAndCanBeTurnedOn) {
   Begin();
   Press(Fault::kAborts);
   ASSERT_TRUE(Until([&] { return session->off(); }));
-  EXPECT_EQ(session->Status(), "Faulty crashed, so it is off");
+  EXPECT_EQ(session->Status(), "Faulty crashed");
   session->TurnOn();
   EXPECT_EQ(session->Status(), "Loading Faulty");
   EXPECT_FALSE(session->off());
@@ -439,7 +439,7 @@ TEST_F(SessionTest, SaysWhenAPluginCannotBeLoaded) {
   session->SetInstalled({gone});
   session->SetInstrument(gone);
   ASSERT_TRUE(Until([&] { return session->off(); }));
-  EXPECT_TRUE(session->Status().startsWith("Faulty can't be loaded: ")) << session->Status();
+  EXPECT_TRUE(session->Status().startsWith("Faulty failed to load: ")) << session->Status();
   session->TurnOn();  // Which tries again.
   EXPECT_EQ(session->Status(), "Loading Faulty");
 }
@@ -449,7 +449,7 @@ TEST_F(SessionTest, SaysWhenTheEngineCannotRun) {
   session->SetInstalled({faulty});
   session->SetInstrument(faulty);
   EXPECT_TRUE(Until([&] { return session->off(); }));
-  EXPECT_EQ(session->Status(), "The sound engine has stopped");
+  EXPECT_EQ(session->Status(), "Audio engine stopped");
 }
 
 TEST_F(SessionTest, ChoosingAnotherInstrumentStartsItAfresh) {
@@ -537,7 +537,7 @@ TEST_F(SessionTest, WaitsForAPluginThatIsSlowToSave) {
   session->Save(song, [&](const juce::Result& how) { saved = how; });
   EXPECT_EQ(session->Status(), "");
   session->Tick();
-  EXPECT_EQ(session->Status(), "Waiting for Faulty's settings");
+  EXPECT_EQ(session->Status(), "Waiting for Faulty");
   ASSERT_TRUE(Until([&] { return saved.has_value(); }));
   EXPECT_TRUE(saved->wasOk());
   EXPECT_NE(Settings(), before);
@@ -557,25 +557,25 @@ TEST_F(SessionTest, AnEditIsHeardAndCanBeTakenBackAndDoneAgain) {
   EXPECT_FALSE(session->engine().playing());
   const auto before = session->song();
   session->engine().PlaySong(0);
-  session->Edit("drawing a note", [](auto& song) {
+  session->Edit("Draw Note", [](auto& song) {
     song.tempo = {{0, 240}};
     Play(song, {{0, 240, 60}, {480, 240, 60}});
   });
   const auto after = session->song();
   EXPECT_NE(after, before);
   EXPECT_TRUE(session->changed());
-  EXPECT_EQ(session->undoes(), "drawing a note");
+  EXPECT_EQ(session->undoes(), "Draw Note");
   EXPECT_EQ(session->redoes(), "");
   EXPECT_TRUE(Sounds());
 
   session->Undo();
   EXPECT_EQ(session->song(), before);
   EXPECT_EQ(session->undoes(), "choosing Faulty");
-  EXPECT_EQ(session->redoes(), "drawing a note");
+  EXPECT_EQ(session->redoes(), "Draw Note");
   EXPECT_TRUE(FallsSilent());
   session->Redo();
   EXPECT_EQ(session->song(), after);
-  EXPECT_EQ(session->undoes(), "drawing a note");
+  EXPECT_EQ(session->undoes(), "Draw Note");
   EXPECT_EQ(session->redoes(), "");
   EXPECT_TRUE(Sounds());
 }
@@ -666,7 +666,7 @@ TEST_F(SessionTest, EachTrackPlaysItsOwn) {
   Begin();
   const int id = session->NewId();
   EXPECT_EQ(id, 2);
-  session->Edit("adding a track", [&](auto& song) {
+  session->Edit("Add Track", [&](auto& song) {
     song.tracks.push_back({"Track 2", project::Describe(example), id});
     song.tracks.push_back({"Track 3", {}, session->NewId()});
   });
@@ -817,7 +817,7 @@ TEST_F(SessionTest, AnIdIsNeverUsedAgain) {
   Begin();
   const auto add = [&] {
     const int id = session->NewId();
-    session->Edit("adding a track",
+    session->Edit("Add Track",
                   [&](auto& song) { song.tracks.push_back({"", project::Describe(faulty), id}); });
     return id;
   };
@@ -932,8 +932,8 @@ TEST_F(SessionTest, EditsOfAGroupAreOneStep) {
     const auto& clips = session->song().tracks[0].clips;
     return clips.empty() ? 0 : std::ssize(*clips[0].notes);
   };
-  for (int i = 0; i < 3; ++i) session->Edit("recording", AddNote, 7);
-  session->Edit("recording", AddNote, 8);
+  for (int i = 0; i < 3; ++i) session->Edit("Record", AddNote, 7);
+  session->Edit("Record", AddNote, 8);
   EXPECT_EQ(notes(), 4);
   session->Undo();
   EXPECT_EQ(notes(), 3);
@@ -946,18 +946,18 @@ TEST_F(SessionTest, EditsOfAGroupAreOneStep) {
 
 TEST_F(SessionTest, AGroupIsBrokenByWhatComesBetween) {
   const auto rename = [](auto& song) { song.tracks[0].name = "Lead"; };
-  session->Edit("recording", AddNote, 7);
+  session->Edit("Record", AddNote, 7);
   session->Edit("renaming", rename);
-  session->Edit("recording", AddNote, 7);
+  session->Edit("Record", AddNote, 7);
   session->Undo();
   EXPECT_EQ(session->undoes(), "renaming");
   session->Undo();
-  EXPECT_EQ(session->undoes(), "recording");
+  EXPECT_EQ(session->undoes(), "Record");
   // What was taken back is gone, but not what was before it.
-  session->Edit("recording", AddNote, 7);
+  session->Edit("Record", AddNote, 7);
   EXPECT_EQ(session->redoes(), "");
   session->Undo();
-  EXPECT_EQ(session->undoes(), "recording");
+  EXPECT_EQ(session->undoes(), "Record");
 }
 
 TEST_F(SessionTest, ATrackThatComesIsTheOneToPlay) {
@@ -967,7 +967,7 @@ TEST_F(SessionTest, ATrackThatComesIsTheOneToPlay) {
   ASSERT_EQ(session->song().tracks.size(), 2u);
   EXPECT_EQ(session->track(), 2);
   EXPECT_EQ(session->song().tracks[1].name, "Track 2");
-  EXPECT_EQ(session->undoes(), "adding a track");
+  EXPECT_EQ(session->undoes(), "Add Track");
   int changes = 0;
   session->on_change = [&] { ++changes; };
   session->Select(1);
@@ -1026,7 +1026,7 @@ TEST_F(SessionTest, KeysAndTheInstrumentGoToTheTrackThatIsChosen) {
   EXPECT_EQ(session->instrument()->name, "Faulty");
   Press(Fault::kAborts);  // Which only that one minds.
   ASSERT_TRUE(Until([&] { return session->off(); }));
-  EXPECT_EQ(session->Status(), "Faulty crashed, so it is off");
+  EXPECT_EQ(session->Status(), "Faulty crashed");
   EXPECT_EQ(session->Trouble(1), 1);
   session->Select(2);
   EXPECT_FALSE(session->off());
@@ -1062,7 +1062,7 @@ TEST_F(SessionTest, NamesThePluginThatIsSlowOnAnotherTrack) {
   session->DeleteTrack();
   session->Select(2);
   session->Tick();
-  EXPECT_EQ(session->Status(), "Waiting for Faulty's settings");
+  EXPECT_EQ(session->Status(), "Waiting for Faulty");
   ASSERT_TRUE(Until([&] { return session->song().tracks.size() == 1; }));
   EXPECT_EQ(session->Status(), "");
 }
@@ -1519,7 +1519,7 @@ TEST_F(SessionTest, SaysWhyTheChosenTrackCannotBeHeard) {
   session->Edit("naming", [](auto& song) { song.tracks[0].name = "Bass"; });
   EXPECT_EQ(session->Status(), "");
   session->Solo(1, true);
-  EXPECT_EQ(session->Status(), "Track 2 can't be heard, as another track is soloed");
+  EXPECT_EQ(session->Status(), "Track 2 is silent: another track is soloed");
   session->Select(1);
   EXPECT_EQ(session->Status(), "");
   session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
@@ -1547,7 +1547,7 @@ TEST_F(SessionTest, OnlyWhatIsSoloedIsHeardAndThatIsNoPartOfTheSong) {
   EXPECT_TRUE(FallsSilent());
   session->StopTrying();
   EXPECT_EQ(session->song(), before);
-  EXPECT_EQ(session->undoes(), "adding a track");
+  EXPECT_EQ(session->undoes(), "Add Track");
   session->Select(2);
   session->DeleteTrack();  // The only one that is.
   EXPECT_TRUE(Until([&] { return session->heard(1); }));
@@ -1586,7 +1586,7 @@ TEST_F(SessionTest, ABusHasWhatIsSentToItAndIsMixedAsATrackIs) {
   session->SetInstrument(faulty);  // It has no use for one.
   EXPECT_EQ(session->Status(), "");
   EXPECT_FALSE(project::Find(session->song(), bus)->instrument);
-  EXPECT_EQ(session->undoes(), "changing a send");
+  EXPECT_EQ(session->undoes(), "Change Send");
 }
 
 TEST_F(SessionTest, NoTwoHaveTheSameName) {
@@ -1643,7 +1643,7 @@ TEST_F(SessionTest, ASidechainHearsABusWhateverIsSoloed) {
   Hold();
   EXPECT_TRUE(Hears(0.125f));  // What the effect takes away from nothing, halved.
   EXPECT_FALSE(session->heard(1) || session->heard(3));
-  EXPECT_EQ(session->Status(), "Track 1 can't be heard, as another track is soloed");
+  EXPECT_EQ(session->Status(), "Track 1 is silent: another track is soloed");
   session->Select(2);
   Hold();
   EXPECT_TRUE(FallsSilent());  // As it takes away the same.
@@ -1765,11 +1765,11 @@ TEST_F(SessionTest, SoloingIsAboutTheWaysToTheMix) {
   EXPECT_EQ(heard(), (std::vector{1, 4}));
   EXPECT_TRUE(Hears(0.125f));
   session->Select(2);
-  EXPECT_EQ(session->Status(), "Track 2 can't be heard, as another track is soloed");
+  EXPECT_EQ(session->Status(), "Track 2 is silent: another track is soloed");
   session->Solo(4, false);
   session->Edit("muting", [](auto& song) { song.tracks[2].mix.mute = true; });
   EXPECT_EQ(heard(), (std::vector{1, 4}));
-  EXPECT_EQ(session->Status(), "Track 2 can't be heard, as Group is muted");
+  EXPECT_EQ(session->Status(), "Track 2 is silent: Group is muted");
   EXPECT_TRUE(Hears(0.125f));
 }
 
@@ -1846,10 +1846,10 @@ TEST_F(SessionTest, SaysOnceThatASavedSongHasChanged) {
 }
 
 TEST_F(SessionTest, AGroupGoesOnAfterItIsDoneAgain) {
-  for (int i = 0; i < 2; ++i) session->Edit("recording", AddNote, 7);
+  for (int i = 0; i < 2; ++i) session->Edit("Record", AddNote, 7);
   session->Undo();
   session->Redo();
-  session->Edit("recording", AddNote, 7);
+  session->Edit("Record", AddNote, 7);
   session->Undo();
   EXPECT_EQ(session->undoes(), "");
 }
@@ -1863,7 +1863,7 @@ TEST_F(SessionTest, BlamesNoPluginWhileItWaitsForMoreThanOne) {
   bool done = false;
   session->Fetch([&] { done = true; });
   session->Tick();
-  EXPECT_EQ(session->Status(), "Waiting for the plug-ins' settings");
+  EXPECT_EQ(session->Status(), "Waiting for plug-ins");
   ASSERT_TRUE(Until([&] { return done; }));
 }
 
@@ -1956,7 +1956,7 @@ TEST_F(SessionTest, AnEffectIsHeardAndCanBeBypassedAndRemoved) {
   ASSERT_TRUE(Until([&] { return session->undoes() == "removing " + effect.name; }));
   EXPECT_TRUE(Hears(0.25f));
   session->TurnEffect(first, true);
-  EXPECT_EQ(session->undoes(), "no longer bypassing " + effect.name);
+  EXPECT_EQ(session->undoes(), "Enable " + effect.name);
   EXPECT_TRUE(Hears(0.125f));
   session->Undo();
   session->Undo();
@@ -2078,7 +2078,7 @@ TEST_F(SessionTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
   const int id = Chain(5).at(0);
   EXPECT_EQ(session->Status(), "Loading " + name);
   ASSERT_TRUE(Until([&] { return session->off(); }));
-  const auto said = name + " crashed, so Track 1 is silent";
+  const auto said = name + " crashed. Track 1 is silent";
   EXPECT_EQ(session->Status(), said);
   EXPECT_EQ(session->Trouble(5), id);
   EXPECT_EQ(session->TroubleWith(id), said);
@@ -2135,7 +2135,7 @@ TEST_F(SessionTest, ACrashOnTheBusOfATrackSilencesItToo) {
   session->AddEffect(bus, effect);
   session->Select(5);
   ASSERT_TRUE(Until([&] { return session->off(); }));
-  EXPECT_EQ(session->Status(), effect.name + " crashed, so Bus 1 is silent");
+  EXPECT_EQ(session->Status(), effect.name + " crashed. Bus 1 is silent");
   EXPECT_EQ(session->Trouble(bus), Chain(bus).at(0));
   EXPECT_FALSE(session->Trouble(5));
 }
@@ -2144,7 +2144,7 @@ TEST_F(SessionTest, NothingIsHeardWhileAnEffectOnTheMixHasCrashed) {
   BeginLoud();
   session->AddEffect(engine::kMix, effect);
   ASSERT_TRUE(Until([&] { return session->off(); }));
-  EXPECT_EQ(session->Status(), effect.name + " crashed, so nothing can be heard");
+  EXPECT_EQ(session->Status(), effect.name + " crashed. Master is silent");
   EXPECT_EQ(session->Trouble(5), std::nullopt);
   ASSERT_TRUE(Playing());
   Hold();
@@ -2162,7 +2162,7 @@ TEST_F(SessionTest, WhatIsOffCanBeTurnedOnFromATrackWithoutAnInstrument) {
     song.tracks.push_back({.name = "Two", .instrument = {}, .id = 9});
   });
   session->Select(9);
-  EXPECT_EQ(session->Status(), effect.name + " crashed, so nothing can be heard");
+  EXPECT_EQ(session->Status(), effect.name + " crashed. Master is silent");
   EXPECT_TRUE(session->off());
 }
 
@@ -2175,7 +2175,7 @@ TEST_F(SessionTest, AMissingEffectHidesNothingWorse) {
   EXPECT_EQ(session->Status(), "Track 1 is muted");
   session->keep = [](const auto&, const auto&) { return juce::Result::fail("No room"); };
   Keep();
-  EXPECT_EQ(session->Status(), "This song can't be kept safe until it is saved: No room");
+  EXPECT_EQ(session->Status(), "Autosave failed: No room");
 }
 
 TEST_F(SessionTest, TheSoundGoesPastAnEffectThatIsNotHere) {
@@ -2191,8 +2191,7 @@ TEST_F(SessionTest, TheSoundGoesPastAnEffectThatIsNotHere) {
   gone.fileOrIdentifier = "/nonexistent.vst3";
   session->SetInstalled({faulty, example, gone});
   ASSERT_TRUE(Until([&] { return session->off(); }));
-  EXPECT_TRUE(
-      session->Status().startsWith(effect.name + " can't be loaded, so the sound goes past it: "))
+  EXPECT_TRUE(session->Status().startsWith(effect.name + " failed to load (bypassed): "))
       << session->Status();
   EXPECT_TRUE(Hears(0.25f));
   session->AddEffect(engine::kMix, gone);
@@ -2231,12 +2230,12 @@ TEST_F(SessionTest, AHiddenPluginIsOnlyInTheSongsThatHaveIt) {
 
 TEST_F(SessionTest, SaysWhyThereIsNoInstrument) {
   session->SetInstalled({});
-  EXPECT_EQ(session->Status(), "No instruments are installed");
+  EXPECT_EQ(session->Status(), "No instruments found");
   session->SetInstalled({effect});
-  EXPECT_EQ(session->NoInstruments(), "No instruments are installed");
+  EXPECT_EQ(session->NoInstruments(), "No instruments found");
   session->hidden = {example.createIdentifierString()};
   session->SetInstalled({example});
-  EXPECT_EQ(session->Status(), "Every instrument is hidden");
+  EXPECT_EQ(session->Status(), "All instruments are hidden");
   session->Hide(example, false);
   EXPECT_EQ(session->Status(), "Choose an instrument");
 }

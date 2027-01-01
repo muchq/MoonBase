@@ -124,7 +124,7 @@ TEST_F(RollTest, AClickDrawsANoteOfOneStep) {
   Click(At(2 * kBeat + 1.6 * kStep, 67));  // In the step that it is on, not the nearest.
   const Note drawn{2 * kBeat + kStep, kStep, 67};
   EXPECT_EQ(Written(), (std::vector<Note>{low, high, drawn}));
-  EXPECT_EQ(session.undoes(), "drawing a note");
+  EXPECT_EQ(session.undoes(), "Draw Note");
   EXPECT_EQ(roll.chosen(), (Roll::Notes{drawn}));
   session.Undo();
   EXPECT_EQ(Written(), (std::vector<Note>{low, high}));
@@ -146,7 +146,7 @@ TEST_F(RollTest, NotesStayInOrder) {
 TEST_F(RollTest, ADragMovesANoteInTimeAndPitch) {
   Drag(At(1.5 * kBeat, 64), At(2.5 * kBeat + 0.3 * kStep, 60));
   EXPECT_EQ(Written(), (std::vector<Note>{low, {2 * kBeat, kBeat, 60}}));
-  EXPECT_EQ(session.undoes(), "moving notes");
+  EXPECT_EQ(session.undoes(), "Move Notes");
   Drag(At(2.5 * kBeat, 60), At(-9 * kBeat, 200));
   EXPECT_EQ(Written()[0], low);
   EXPECT_EQ(Written()[1], (Note{0, kBeat, 127}));
@@ -183,7 +183,7 @@ TEST_F(RollTest, TheEndOfANoteStretchesIt) {
   const auto end = At(kBeat, 60).translated(-4, 0);
   Drag(end, end.translated(roll.XOf(2 * kStep) - roll.XOf(0), 30));
   EXPECT_EQ(Written()[0], (Note{0, kBeat + 2 * kStep, 60, 90}));
-  EXPECT_EQ(session.undoes(), "stretching notes");
+  EXPECT_EQ(session.undoes(), "Resize Notes");
   const auto now = At(kBeat + 2 * kStep, 60).translated(-4, 0);
   Drag(now, now.translated(-900, 0));
   EXPECT_EQ(Written()[0].length, kStep);
@@ -231,7 +231,7 @@ TEST_F(RollTest, DeletesWhatIsChosen) {
   Click(At(10, 60));
   roll.Delete();
   EXPECT_EQ(Written(), (std::vector<Note>{high}));
-  EXPECT_EQ(session.undoes(), "deleting notes");
+  EXPECT_EQ(session.undoes(), "Delete Notes");
   EXPECT_TRUE(roll.chosen().empty());
 }
 
@@ -281,7 +281,7 @@ TEST_F(RollTest, ANoteNearestToTheEndGoesRoundOrStays) {
   Write({last});
   roll.Quantize();
   EXPECT_EQ(Written()[0], last);
-  session.Edit("looping", [](auto& song) { song.loop = engine::Loop{kBar, 2 * kBar}; });
+  session.Edit("Turn On Loop", [](auto& song) { song.loop = engine::Loop{kBar, 2 * kBar}; });
   roll.Quantize();
   EXPECT_EQ(Written()[0].start, 0);
   Write({last});

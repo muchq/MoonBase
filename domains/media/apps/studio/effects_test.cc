@@ -77,7 +77,7 @@ class EffectsTest : public ::testing::Test {
 };
 
 TEST_F(EffectsTest, OffersWhatIsInstalled) {
-  EXPECT_EQ(ItemsOf(track.Adds()), (Items{{"No effects are installed", false}}));
+  EXPECT_EQ(ItemsOf(track.Adds()), (Items{{"No effects found", false}}));
   session.SetInstalled({Plugin("Toasty"), Plugin("Moono", true), Plugin("Belfry")});
   EXPECT_EQ(ItemsOf(track.Adds()), (Items{{"Belfry", true}, {"Toasty", true}}));
 }
@@ -86,7 +86,7 @@ TEST_F(EffectsTest, OffersWhatIsInstalled) {
 TEST_F(EffectsTest, AddsNoneToWhatMovesOthers) {
   session.SetInstalled({Plugin("Toasty")});
   session.SetMover(true);
-  EXPECT_EQ(ItemsOf(track.Adds()), (Items{{"Effects don't change what it moves", false}}));
+  EXPECT_EQ(ItemsOf(track.Adds()), (Items{{"Not available on modulator tracks", false}}));
   EXPECT_EQ(ItemsOf(mix.Adds()), (Items{{"Toasty", true}}));
 }
 
@@ -113,10 +113,10 @@ TEST_F(EffectsTest, EachCanBeBypassedMovedAndRemoved) {
   const int toasty = session.song().tracks[0].effects[0].id;
   EXPECT_TRUE(KeyOf(track, toasty).getToggleState());
   // Its editor opens once it plays, which it can't here.
-  EXPECT_EQ(ItemsOf(track.MenuOf(toasty)), (Items{{"Open editor", false},
+  EXPECT_EQ(ItemsOf(track.MenuOf(toasty)), (Items{{"Open Editor", false},
                                                   {"Bypass", true},
-                                                  {"Move left", false},
-                                                  {"Move right", true},
+                                                  {"Move Left", false},
+                                                  {"Move Right", true},
                                                   {"Remove", true}}));
   const auto menu = track.MenuOf(toasty);
   juce::PopupMenu::MenuItemIterator first(menu);
@@ -124,14 +124,14 @@ TEST_F(EffectsTest, EachCanBeBypassedMovedAndRemoved) {
   EXPECT_EQ(first.getItem().text, "Toasty");  // As there may be no room for all of it on its key.
   Choose(track.MenuOf(toasty), "Bypass");
   EXPECT_FALSE(KeyOf(track, toasty).getToggleState());
-  Choose(track.MenuOf(toasty), "Move right");
+  Choose(track.MenuOf(toasty), "Move Right");
   EXPECT_EQ(Titles(track), (std::vector<juce::String>{"Belfry", "Toasty"}));
-  EXPECT_EQ(ItemsOf(track.MenuOf(toasty)), (Items{{"Open editor", false},
+  EXPECT_EQ(ItemsOf(track.MenuOf(toasty)), (Items{{"Open Editor", false},
                                                   {"Bypass (ticked)", true},
-                                                  {"Move left", true},
-                                                  {"Move right", false},
+                                                  {"Move Left", true},
+                                                  {"Move Right", false},
                                                   {"Remove", true}}));
-  Choose(track.MenuOf(toasty), "Move left");
+  Choose(track.MenuOf(toasty), "Move Left");
   EXPECT_EQ(Titles(track), (std::vector<juce::String>{"Toasty", "Belfry"}));
   Choose(track.MenuOf(toasty), "Remove");
   EXPECT_EQ(Titles(track), std::vector<juce::String>{"Belfry"});
@@ -149,11 +149,11 @@ TEST_F(EffectsTest, ASidechainThatIsNotHereKeepsWhatItHears) {
   for (juce::PopupMenu::MenuItemIterator each(menu); each.next();) {
     if (!each.getItem().text.startsWith("Sidechain")) continue;
     found = true;
-    EXPECT_EQ(each.getItem().text, "Sidechain hears Track 1");
+    EXPECT_EQ(each.getItem().text, "Sidechain: Track 1");
     ASSERT_NE(each.getItem().subMenu, nullptr);
     EXPECT_EQ(ItemsOf(*each.getItem().subMenu),
-              (Items{{"Nothing", true}, {"Track 1 (ticked)", true}}));
-    Choose(*each.getItem().subMenu, "Nothing");
+              (Items{{"None", true}, {"Track 1 (ticked)", true}}));
+    Choose(*each.getItem().subMenu, "None");
   }
   EXPECT_TRUE(found);
   EXPECT_EQ(session.song().tracks[1].effects[0].hears, 0);
@@ -165,14 +165,14 @@ TEST_F(EffectsTest, MarksOneThatHasTrouble) {
   session.Edit("one that isn't here", [&](auto& song) {
     song.tracks[0].effects.push_back({99, project::Describe(Plugin("Gone"))});
   });
-  EXPECT_EQ(KeyOf(track, 99).getTitle(), "Gone, which has a problem");
+  EXPECT_EQ(KeyOf(track, 99).getTitle(), "Gone, error");
   session.TurnEffect(99, false);
   EXPECT_EQ(KeyOf(track, 99).getTitle(), "Gone");
 }
 
 TEST_F(EffectsTest, AScreenReaderSaysWhatTheyAreOn) {
-  EXPECT_EQ(mix.getTitle(), "Effects on the mix");
-  EXPECT_EQ(track.getTitle(), "Effects on Track 1");
+  EXPECT_EQ(mix.getTitle(), "Master Effects");
+  EXPECT_EQ(track.getTitle(), "Track 1 Effects");
   EXPECT_EQ(mix.createAccessibilityHandler()->getRole(), juce::AccessibilityRole::group);
 }
 

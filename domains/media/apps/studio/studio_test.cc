@@ -155,7 +155,7 @@ TEST_F(StudioTest, AClickUnderTheTracksAddsAnother) {
   Open();
   EXPECT_TRUE(Until([&] {
     screen.Click("Untitled - MuchQ Studio", 80, 409);
-    return screen.Shows("Untitled (not saved) - MuchQ Studio");
+    return screen.Shows("Untitled (unsaved) - MuchQ Studio");
   }));
   project::Project song;
   EXPECT_TRUE(Until([&] {
@@ -174,12 +174,12 @@ TEST_P(WorkTest, IsNotLostWithoutAsking) {
   // What it kept is offered over the window.
   ASSERT_TRUE(Until([&] { return screen.Shows("MuchQ Studio"); }));
   screen.Press("MuchQ Studio", GetParam());
-  EXPECT_TRUE(Until([&] { return screen.Shows("Untitled (not saved) - MuchQ Studio"); }));
-  screen.Close("Untitled (not saved) - MuchQ Studio");
+  EXPECT_TRUE(Until([&] { return screen.Shows("Untitled (unsaved) - MuchQ Studio"); }));
+  screen.Close("Untitled (unsaved) - MuchQ Studio");
   ASSERT_TRUE(Until([&] { return screen.Shows("MuchQ Studio"); }));
   screen.Press("MuchQ Studio", "Escape");  // To cancel.
   EXPECT_TRUE(Until([&] { return !screen.Shows("MuchQ Studio"); }));
-  EXPECT_TRUE(screen.Shows("Untitled (not saved) - MuchQ Studio"));
+  EXPECT_TRUE(screen.Shows("Untitled (unsaved) - MuchQ Studio"));
   EXPECT_TRUE(project::HasAutosave(kept.getChildFile("Untitled.mqstudio")));
 }
 
@@ -191,13 +191,13 @@ TEST_F(StudioTest, KeepsWorkByItselfAndOffersItAfterACrash) {
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     screen.Press("Untitled - MuchQ Studio", "Down");
     screen.Press("Untitled - MuchQ Studio", "Return");
-    return screen.Shows("Untitled (not saved) - MuchQ Studio");
+    return screen.Shows("Untitled (unsaved) - MuchQ Studio");
   }));
   EXPECT_TRUE(Until([&] { return project::HasAutosave(kept.getChildFile("Untitled.mqstudio")); }));
   EXPECT_TRUE(Settings().contains("VST3-Example"));
   // Which the engine shows the editor of.
   EXPECT_TRUE(Until([&] {
-    screen.Click("Untitled (not saved) - MuchQ Studio", 290, 80);
+    screen.Click("Untitled (unsaved) - MuchQ Studio", 290, 80);
     return screen.Shows("Example");
   }));
   Crash();
@@ -218,7 +218,7 @@ TEST_F(StudioTest, OffersTheLastSongsWorkUntilItIsAnswered) {
   Open();
   EXPECT_TRUE(Until([&] { return screen.Shows("MuchQ Studio"); }));
   screen.Press("MuchQ Studio", "Return");
-  EXPECT_TRUE(Until([&] { return screen.Shows("Song (not saved) - MuchQ Studio"); }));
+  EXPECT_TRUE(Until([&] { return screen.Shows("Song (unsaved) - MuchQ Studio"); }));
 }
 
 TEST_F(StudioTest, RemembersTheChoicesOfTheLastTime) {

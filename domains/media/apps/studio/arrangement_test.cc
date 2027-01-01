@@ -153,7 +153,7 @@ TEST_F(ArrangementTest, AClipMovesByBeats) {
   Drag(At(0, 1.5 * kBar), At(0, 1.5 * kBar + 2.3 * kBeat));
   EXPECT_EQ(Places(), (std::vector<Place>{{9, kBar + 2 * kBeat, kBar}}));
   EXPECT_EQ(Places(1), (std::vector<Place>{{9, kBar, kBar}}));
-  EXPECT_EQ(session.undoes(), "moving a clip");
+  EXPECT_EQ(session.undoes(), "Move Clip");
   EXPECT_EQ(view.chosen()->place, Places()[0]);
   Drag(At(0, 2 * kBar), At(0, -10 * kBar));
   EXPECT_EQ(Places()[0].start, 0);
@@ -200,7 +200,7 @@ TEST_F(ArrangementTest, StretchingAClipRepeatsIt) {
   const auto edge = At(0, 2 * kBar).translated(-3, 0);
   Drag(edge, At(0, 5 * kBar));
   EXPECT_EQ(Places(), (std::vector<Place>{{9, kBar, 4 * kBar}}));
-  EXPECT_EQ(session.undoes(), "stretching a clip");
+  EXPECT_EQ(session.undoes(), "Resize Clip");
   EXPECT_EQ(project::NotesOf(session.song().tracks[0]).size(), 4u);
   Drag(At(0, 5 * kBar).translated(-3, 0), At(0, 0));
   EXPECT_EQ(Places()[0].length, kBeat);  // The least.
@@ -282,12 +282,12 @@ TEST_F(ArrangementTest, DeletesAClipAndWhatOnlyItPlayed) {
   view.DuplicateClip();
   EXPECT_EQ(Places(), (std::vector<Place>{{9, kBar, kBar}, {9, 2 * kBar, kBar}}));
   EXPECT_EQ(view.chosen()->place.start, 2 * kBar);
-  EXPECT_EQ(session.undoes(), "duplicating a clip");
+  EXPECT_EQ(session.undoes(), "Duplicate Clip");
   view.DeleteClip();
   EXPECT_EQ(Places(), (std::vector<Place>{{9, kBar, kBar}}));
   EXPECT_FALSE(view.chosen());
   EXPECT_EQ(session.song().tracks[0].clips.size(), 1u);
-  EXPECT_EQ(session.undoes(), "deleting a clip");
+  EXPECT_EQ(session.undoes(), "Delete Clip");
   Click(At(0, 1.5 * kBar));
   view.DeleteClip();
   EXPECT_TRUE(Places().empty());
@@ -319,7 +319,7 @@ TEST_F(ArrangementTest, ADragAlongTheRulerIsTheLoop) {
   Drag(Ruler(4 * kBar), Ruler(2 * kBar + 0.2 * kBeat));  // Either way.
   EXPECT_EQ(session.song().loop, (Loop{2 * kBar, 4 * kBar}));
   EXPECT_TRUE(transport.looping());
-  EXPECT_EQ(session.undoes(), "looping");
+  EXPECT_EQ(session.undoes(), "Turn On Loop");
   EXPECT_EQ(transport.position(), 0);
   Drag(Ruler(kBar), Ruler(kBar + 0.3 * kBeat));  // Which is no beat long.
   EXPECT_EQ(session.song().loop, (Loop{2 * kBar, 4 * kBar}));
@@ -331,7 +331,7 @@ TEST_F(ArrangementTest, TheLoopMovesByItsMiddle) {
   transport.Play();
   Drag(Ruler(3 * kBar), Ruler(5 * kBar + 0.2 * kBeat));
   EXPECT_EQ(session.song().loop, (Loop{4 * kBar, 6 * kBar}));
-  EXPECT_EQ(session.undoes(), "moving the loop");
+  EXPECT_EQ(session.undoes(), "Move Loop");
   EXPECT_TRUE(transport.playing());
   Drag(Ruler(5 * kBar), Ruler(0));  // No further than the start, and as long as it was.
   EXPECT_EQ(session.song().loop, (Loop{0, 2 * kBar}));
@@ -349,7 +349,7 @@ TEST_F(ArrangementTest, TheLoopStretchesByEitherEnd) {
   const auto end = [&] { return Ruler(session.song().loop->end).translated(-3, 0); };
   Drag(end(), Ruler(6 * kBar));
   EXPECT_EQ(session.song().loop, (Loop{2 * kBar, 6 * kBar}));
-  EXPECT_EQ(session.undoes(), "resizing the loop");
+  EXPECT_EQ(session.undoes(), "Resize Loop");
   Drag(start(), Ruler(kBar));
   EXPECT_EQ(session.song().loop, (Loop{kBar, 6 * kBar}));
   // Neither goes past the other.
@@ -366,7 +366,7 @@ TEST_F(ArrangementTest, OutsideTheLoopADragDrawsAnotherAndAClickInItGoesThere) {
   Drag(Ruler(2 * kBar), Ruler(4 * kBar));
   Click(Ruler(3 * kBar));
   EXPECT_EQ(transport.position(), 3 * kBar);
-  EXPECT_EQ(session.undoes(), "looping");
+  EXPECT_EQ(session.undoes(), "Turn On Loop");
   Drag(Ruler(4 * kBar), Ruler(5 * kBar));  // Right after its end.
   EXPECT_EQ(session.song().loop, (Loop{4 * kBar, 5 * kBar}));
   Drag(Ruler(4.5 * kBar), Ruler(7 * kBar), juce::ModifierKeys::shiftModifier);
@@ -1030,7 +1030,7 @@ TEST_F(ArrangementTest, ABusGetsNoClip) {
 TEST_F(ArrangementTest, ADoubleClickOnNothingMakesAClipOfABar) {
   session.Edit("3/4", [](auto& song) { song.meters = {{0, 3, 4}}; });
   DoubleClick(At(1, 10 * kBeat));
-  EXPECT_EQ(session.undoes(), "adding a clip");
+  EXPECT_EQ(session.undoes(), "Add Clip");
   const auto& track = session.song().tracks[1];
   ASSERT_EQ(track.clips.size(), 2u);
   EXPECT_EQ(track.clips[1].length, 3 * kBeat);
@@ -1043,7 +1043,7 @@ TEST_F(ArrangementTest, ADoubleClickOnNothingMakesAClipOfABar) {
 TEST_F(ArrangementTest, ANewClipIsNoShorterThanOneCanBe) {
   session.Edit("1/64", [](auto& song) { song.meters = {{0, 1, 64}}; });
   DoubleClick(At(0, 0));
-  EXPECT_EQ(session.undoes(), "adding a clip");
+  EXPECT_EQ(session.undoes(), "Add Clip");
 }
 
 TEST_F(ArrangementTest, ANewClipFillsOnlyTheRoomBetweenOthers) {
@@ -1080,7 +1080,7 @@ TEST_F(ArrangementTest, UnlinksAClipFromItsOtherPlaces) {
   view.DuplicateClip();
   EXPECT_TRUE(view.linked());
   view.UnlinkClip();
-  EXPECT_EQ(session.undoes(), "unlinking a clip");
+  EXPECT_EQ(session.undoes(), "Make Clip Unique");
   EXPECT_FALSE(view.linked());
   const auto& track = session.song().tracks[0];
   ASSERT_EQ(track.clips.size(), 2u);

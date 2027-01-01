@@ -79,7 +79,7 @@ TEST_F(HeadsTest, ATrackThatMovesOthersHasNoFaders) {
   session.SetMover(true);
   EXPECT_EQ(shows(7), 0);
   const auto& head = *Of<juce::Component>(7, "automation").getParentComponent();
-  EXPECT_EQ(head.getDescription(), "Moves others");
+  EXPECT_EQ(head.getDescription(), "Modulator");
   EXPECT_TRUE(Of<juce::Component>(7, "automation").isVisible());
   EXPECT_EQ(shows(1), 4);
   session.Undo();
@@ -107,7 +107,7 @@ TEST_F(HeadsTest, TheMixIsUnderTheTracksAndHasFadersToo) {
   auto* const head = heads.findChildWithID("mix");
   ASSERT_NE(head, nullptr);
   EXPECT_EQ(head->getY(), 2 * Heads::kRow);
-  EXPECT_EQ(head->getTitle(), "Mix");
+  EXPECT_EQ(head->getTitle(), "Master");
   const auto part = [&](const char* id) { return head->findChildWithID(id); };
   EXPECT_FALSE(part("mute")->isVisible() || part("solo")->isVisible());
   for (const char* const id : {"volume", "pan"}) {
@@ -300,8 +300,8 @@ TEST_F(HeadsTest, ADoubleClickPutsItBack) {
 TEST_F(HeadsTest, SaysWhatTheyAreSetTo) {
   EXPECT_EQ(Slider(1, "volume").getTextFromValue(-3.28), "-3.3 dB");
   EXPECT_EQ(Slider(1, "volume").getTextFromValue(6.0), "+6.0 dB");
-  EXPECT_EQ(Slider(1, "volume").getTextFromValue(engine::Mix::kQuietest), "Silent");
-  EXPECT_EQ(Slider(1, "pan").getTextFromValue(0.0), "Centre");
+  EXPECT_EQ(Slider(1, "volume").getTextFromValue(engine::Mix::kQuietest), "-inf dB");
+  EXPECT_EQ(Slider(1, "pan").getTextFromValue(0.0), "Center");
   EXPECT_EQ(Slider(1, "pan").getTextFromValue(-0.3), "30% left");
   EXPECT_EQ(Slider(1, "pan").getTextFromValue(1.0), "100% right");
   EXPECT_EQ(Slider(1, "volume").getTitle(), "Volume");
