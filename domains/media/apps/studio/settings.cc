@@ -5,8 +5,6 @@
 #include <tuple>
 #include <utility>
 
-#include "domains/media/apps/studio/choices.h"
-
 namespace studio {
 namespace {
 
@@ -109,10 +107,9 @@ Settings::Settings(Session& session, Library& library, Dialogs& dialogs)
       dialogs_(dialogs),
       output_("output", "Output", [this] { return Outputs(); }),
       buffer_("buffer", "Buffer", [this] { return Buffers(); }),
-      keyboards_("keyboards", "Keyboards", [this] { return Keyboards(); }),
-      instrument_("new tracks", "Instrument on new tracks", [this] { return Instruments(); }) {
+      keyboards_("keyboards", "Keyboards", [this] { return Keyboards(); }) {
   setLookAndFeel(&look_);
-  for (auto* const each : {&output_, &buffer_, &keyboards_, &instrument_}) {
+  for (auto* const each : {&output_, &buffer_, &keyboards_}) {
     TakeKeys(each->key);
     addAndMakeVisible(each->key);
     each->key.setExplicitFocusOrder(getNumChildComponents());  // The list is last.
@@ -150,11 +147,6 @@ void Settings::Refresh() {
   show(keyboards_, devices.inputs.empty() ? juce::String("None connected")
                    : on.isEmpty()         ? juce::String("All off")
                                           : on.joinIntoString(", "));
-  const auto wanted = session_.StartsWith();
-  show(instrument_, wanted                           ? wanted->name
-                    : session_.starts_with.isEmpty() ? juce::String("None")
-                    : library_.looking()             ? juce::String("Looking for plug-ins")
-                                                     : juce::String("One that isn't installed"));
   rows_ = Rows();
   list_.updateContent();
   // That only brings those to light that it had none for.
@@ -200,18 +192,6 @@ juce::PopupMenu Settings::Keyboards() {
                    if (input.on) choice.off.add(input.name);
                  }));
   if (engine.devices().inputs.empty()) menu.addItem("None connected", false, false, nullptr);
-  return menu;
-}
-
-juce::PopupMenu Settings::Instruments() {
-  const auto& now = session_.starts_with;
-  juce::PopupMenu menu;
-  menu.addItem("None", true, now.isEmpty(), [this] { session_.StartWith({}); });
-  menu.addSeparator();
-  AddPlugins(
-      menu, session_.Instruments(),
-      [&](const auto& plugin) { return plugin.createIdentifierString() == now; },
-      [this](const auto& plugin) { session_.StartWith(plugin.createIdentifierString()); });
   return menu;
 }
 
@@ -292,7 +272,7 @@ void Settings::paint(juce::Graphics& g) {
   const auto& theme = backdrop_.theme();
   panel_.Place(g, {getLocalBounds(), {}, {left_, right_}, {}, 0, {}});
   g.setFont(look::Type());
-  for (const auto* const each : {&output_, &buffer_, &keyboards_, &instrument_})
+  for (const auto* const each : {&output_, &buffer_, &keyboards_})
     audio::DrawText(g, theme, each->key.getName(), theme.ink, each->name,
                     juce::Justification::centredLeft);
 }
@@ -303,7 +283,7 @@ void Settings::resized() {
   area.removeFromLeft(2 * kGrid);
   right_ = area;
   auto left = left_.reduced(2 * kGrid);
-  for (auto* const each : {&output_, &buffer_, &keyboards_, &instrument_}) {
+  for (auto* const each : {&output_, &buffer_, &keyboards_}) {
     each->name = left.removeFromTop(3 * kGrid);
     each->key.setBounds(left.removeFromTop(kKeyHeight));
     left.removeFromTop(2 * kGrid);

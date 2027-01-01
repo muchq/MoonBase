@@ -145,7 +145,6 @@ class Studio final {
                  {settings_.getValue("output"), settings_.getIntValue("buffer"),
                   juce::StringArray::fromLines(settings_.getValue("keyboards off"))}) {
     session_.favourite = settings_.getValue("instrument");
-    session_.starts_with = settings_.getValue("starts with");
     session_.hidden = juce::StringArray::fromLines(settings_.getValue("hidden"));
     // For the menus and the questions.
     look_.setDefaultSansSerifTypeface(inter_->typeface);
@@ -199,7 +198,6 @@ class Studio final {
     // That one's work is offered back until another is open.
     if (session_.folder()) settings_.setValue("song", session_.folder()->getFullPathName());
     settings_.setValue("instrument", session_.favourite);
-    settings_.setValue("starts with", session_.starts_with);
     settings_.setValue("hidden", session_.hidden.joinIntoString("\n"));
     settings_.setValue("metronome", session_.metronome());
     settings_.setValue("count in", transport_.counts_in());

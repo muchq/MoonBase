@@ -44,12 +44,6 @@ class StudioTest : public ::testing::Test {
     unsetenv("XDG_CONFIG_HOME");
     ASSERT_TRUE(Runfile("EXAMPLE").copyDirectoryTo(home.getChildFile(".vst3/Example.vst3")));
     ASSERT_TRUE(kept.createDirectory().wasOk());
-    // And who starts each track with it.
-    juce::VST3PluginFormatHeadless format;
-    juce::OwnedArray<juce::PluginDescription> found;
-    format.findAllTypesForFile(found, home.getChildFile(".vst3/Example.vst3").getFullPathName());
-    ASSERT_EQ(found.size(), 1);
-    Set({{"starts with", found[0]->createIdentifierString()}});
   }
   void TearDown() override {
     if (app != 0) Crash();
@@ -107,15 +101,10 @@ class StudioTest : public ::testing::Test {
   pid_t app = 0;
 };
 
-TEST_F(StudioTest, OpensReadyToPlayAndCloses) {
+TEST_F(StudioTest, OpensAndCloses) {
   Open();
   EXPECT_TRUE(Until([&] { return screen.Shows("Untitled - MuchQ Studio"); }));
   EXPECT_EQ(Running("--engine").size(), 1u);
-  // It finds the plug-in and puts it on the song, and the engine shows its editor.
-  EXPECT_TRUE(Until([&] {
-    screen.Click("Untitled - MuchQ Studio", 290, 80);
-    return screen.Shows("Example");
-  }));
   screen.Close("Untitled - MuchQ Studio");
   EXPECT_EQ(Ends(), 0);
   EXPECT_TRUE(Until([&] { return Running("--engine").empty(); }));
@@ -146,11 +135,8 @@ TEST_F(StudioTest, IsAsBigAsThePlayerLeftIt) {
 TEST_F(StudioTest, KeepsTheSizeWhenItCrashes) {
   const char* const title = "Untitled - MuchQ Studio";
   Open();
-  // It has nothing left to do by itself once it has its instrument.
-  ASSERT_TRUE(Until([&] {
-    screen.Click(title, 290, 80);
-    return screen.Shows("Example");
-  }));
+  // It has nothing left to do by itself once it has looked for plug-ins.
+  ASSERT_TRUE(Until([&] { return kept.getChildFile("Plug-ins.xml").existsAsFile(); }));
   std::this_thread::sleep_for(std::chrono::seconds(1));
   screen.Resize(title, 1300, 900);
   EXPECT_TRUE(Until([&] { return Settings().contains("1300 900"); }, 10));
@@ -198,18 +184,22 @@ TEST_P(WorkTest, IsNotLostWithoutAsking) {
 }
 
 TEST_F(StudioTest, KeepsWorkByItselfAndOffersItAfterACrash) {
-  ASSERT_TRUE(Runfile("FAULTY").copyDirectoryTo(home.getChildFile(".vst3/Faulty.vst3")));
   Open();
-  // The other instrument, from the menu.
+  // An instrument, from the menu.
   EXPECT_TRUE(Until([&] {
     screen.Click("Untitled - MuchQ Studio", 130, 80);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    screen.Press("Untitled - MuchQ Studio", "Up");
+    screen.Press("Untitled - MuchQ Studio", "Down");
     screen.Press("Untitled - MuchQ Studio", "Return");
     return screen.Shows("Untitled (not saved) - MuchQ Studio");
   }));
   EXPECT_TRUE(Until([&] { return project::HasAutosave(kept.getChildFile("Untitled.mqstudio")); }));
-  EXPECT_TRUE(Settings().contains("VST3-Faulty"));  // What the next song starts with.
+  EXPECT_TRUE(Settings().contains("VST3-Example"));
+  // Which the engine shows the editor of.
+  EXPECT_TRUE(Until([&] {
+    screen.Click("Untitled (not saved) - MuchQ Studio", 290, 80);
+    return screen.Shows("Example");
+  }));
   Crash();
   EXPECT_TRUE(Until([&] { return Running("--engine").empty(); }));
   Open();
@@ -233,9 +223,9 @@ TEST_F(StudioTest, OffersTheLastSongsWorkUntilItIsAnswered) {
 
 TEST_F(StudioTest, RemembersTheChoicesOfTheLastTime) {
   const std::vector<std::pair<juce::String, juce::String>> choices{
-      {"output", "Gone"},        {"buffer", "96"},           {"keyboards off", "Broken"},
-      {"instrument", "Unknown"}, {"starts with", "Unknown"}, {"hidden", "Another"},
-      {"folders", "/nowhere"},   {"metronome", "1"},         {"count in", "0"}};
+      {"output", "Gone"},        {"buffer", "96"},      {"keyboards off", "Broken"},
+      {"instrument", "Unknown"}, {"hidden", "Another"}, {"folders", "/nowhere"},
+      {"metronome", "1"},        {"count in", "0"}};
   Set(choices);
   Open();
   EXPECT_TRUE(Until([&] { return screen.Shows("Untitled - MuchQ Studio"); }));
@@ -285,7 +275,7 @@ TEST_F(StudioTest, KeepsWhatIsChosenInTheSettings) {
   juce::OwnedArray<juce::PluginDescription> found;
   format.findAllTypesForFile(found, home.getChildFile(".vst3/Example.vst3").getFullPathName());
   const auto example = found[0]->createIdentifierString();
-  Set({{"starts with", example}, {"folders", "/nowhere"}});
+  Set({{"folders", "/nowhere"}});
   Open();
   ASSERT_TRUE(Until([&] { return kept.getChildFile("Plug-ins.xml").existsAsFile(); }));
   ASSERT_TRUE(Until([&] {
@@ -301,11 +291,8 @@ TEST_F(StudioTest, KeepsWhatIsChosenInTheSettings) {
       std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
   };
-  // The fourth choice, where None is over the instruments.
-  press({"Tab", "Tab", "Tab", "Tab", "Return", "Down", "Return"});
-  EXPECT_TRUE(Until([&] { return Settings().contains("\"starts with\" val=\"\""); })) << Settings();
-  // Past the key that adds a folder to the one that takes this one out.
-  press({"Tab", "Tab", "Return"});
+  // Past the three choices, and the key that adds a folder, to the one that takes this one out.
+  press({"Tab", "Tab", "Tab", "Tab", "Tab", "Return"});
   EXPECT_TRUE(Until([&] { return !Settings().contains("/nowhere"); })) << Settings();
   // What was left out is where that was, and the last plug-in two further.
   press({"Tab", "Tab", "Return"});

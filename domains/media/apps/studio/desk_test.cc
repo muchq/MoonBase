@@ -47,10 +47,10 @@ class DeskTest : public ::testing::Test {
     juce::VST3PluginFormatHeadless format;
     for (const char* const each : {"FAULTY", "EXAMPLE", "FAULTY_EFFECT"})
       format.findAllTypesForFile(found, Runfile(each).getFullPathName());
-    session.starts_with = found[1]->createIdentifierString();
   }
   void Install() {
     session.SetInstalled({*found[0], *found[1], *found[2]});
+    session.SetInstrument(*found[1]);
     ASSERT_TRUE(Until([&] { return session.playing(); }));
   }
   [[nodiscard]] bool Until(const std::function<bool()>& so, int seconds = 30) {
@@ -352,7 +352,7 @@ TEST_F(DeskTest, EachTrackHasAMeterThatFollowsItsVolume) {
   volume->setValue(-40.0, juce::sendNotificationSync);
   EXPECT_TRUE(Until([&] { return heads.level(track) < -40.0f && desk.level() < 1.0f / 3; }));
   EXPECT_GT(heads.level(track), Meter::kQuietest);
-  EXPECT_EQ(session.undoes(), "");
+  EXPECT_EQ(session.undoes(), "choosing Example");
   volume->stoppedDragging();
   volume->onDragEnd();
   EXPECT_EQ(session.undoes(), "changing the volume");

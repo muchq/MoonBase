@@ -15,8 +15,8 @@
 
 namespace studio {
 
-// What is the same for every song: the sound, the keyboards, what a new track has on it, and the
-// plug-ins with the folders they are in. Each choice counts at once.
+// What is the same for every song: the sound, the keyboards, and the plug-ins with the
+// folders they are in. Each choice counts at once.
 class Settings final : public juce::Component, private juce::ListBoxModel, private juce::Timer {
  public:
   static constexpr int kWidth = 120 * audio::look::kGrid, kHeight = 76 * audio::look::kGrid;
@@ -31,7 +31,6 @@ class Settings final : public juce::Component, private juce::ListBoxModel, priva
   juce::PopupMenu Outputs();
   juce::PopupMenu Buffers();
   juce::PopupMenu Keyboards();
-  juce::PopupMenu Instruments();
 
   // Of the list of plug-ins. What there is to do with one is on a key at its end.
   struct Row {
@@ -69,7 +68,7 @@ class Settings final : public juce::Component, private juce::ListBoxModel, priva
   audio::look::Backdrop backdrop_{audio::look::kRust};
   audio::look::Panel panel_{backdrop_, *this};
   audio::look::LookAndFeel look_{backdrop_.theme()};
-  Choice output_, buffer_, keyboards_, instrument_;
+  Choice output_, buffer_, keyboards_;
   std::vector<Row> rows_;
   juce::ListBox list_{"Plug-ins", this};
   juce::Rectangle<int> left_, right_;

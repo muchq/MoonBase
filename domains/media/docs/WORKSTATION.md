@@ -259,10 +259,15 @@ its three codes as well.
   ([#2158](https://github.com/muchq/MoonBase/issues/2158))
 - **3f. The whole mix.** Its volume and pan, and lanes for those and its effects. And a curve for a send.
 
-- **3g. What got in the way of making a song.** Menus on a right-click, of a track and of the empty
+- **3g. A beta.** Studio comes from MuchQ Installer and the website, to testers first
+  ([#2169](https://github.com/muchq/MoonBase/issues/2169)).
+- **3h. What got in the way of making a song.** Menus on a right-click, of a track and of the empty
   part of a lane: rename, group, add a clip, add a track of each kind. Strips side by side to mix
   on, each with its sends as knobs and a meter, the mix's too. Typed notes play while a plug-in's
-  window is in front. Words on whatever has only a letter.
+  window is in front. Words on whatever has only a letter. One bar at the top with what every editor
+  has there, and the chosen track's devices at the bottom
+  ([#2171](https://github.com/muchq/MoonBase/issues/2171)). Notes picked, copied and doubled in the
+  roll ([#2168](https://github.com/muchq/MoonBase/issues/2168)).
 
 **4. Audio.** The next one, as songs need samples.
 

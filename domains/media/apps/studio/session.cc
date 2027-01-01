@@ -54,7 +54,6 @@ Session::Session(const juce::File& program, juce::File untitled, const engine::C
   engine_.on_touched = [this](int track, const std::string& parameter) {
     on_touched(track, parameter);
   };
-  for (const auto& track : song_.tracks) early_.insert(track.id);
   Tell({});
   startTimer(kTickMs);
 }
@@ -98,9 +97,6 @@ void Session::Replace(project::Project song, std::optional<juce::File> folder, b
   song_ = std::move(song);
   ++songs_;
   track_ = song_.tracks.empty() ? 0 : song_.tracks[0].id;
-  early_.clear();
-  if (!looked_ && !folder && !changed)
-    for (const auto& track : song_.tracks) early_.insert(track.id);
   folder_ = std::move(folder);
   changed_ = changed;
   kept_ = true;  // Either it is saved, or this is what was kept.
@@ -199,14 +195,7 @@ void Session::Kept(const juce::Result& how) {
 void Session::SetInstalled(const juce::Array<juce::PluginDescription>& plugins) {
   installed_.clear();
   for (const auto& plugin : plugins) installed_.addType(plugin);
-  // The tracks that were added before there were any.
-  if (!std::exchange(looked_, true) && changed_) {
-    GiveInstruments(song_);
-    for (auto* const steps : {&undo_, &redo_})
-      for (auto& step : *steps) GiveInstruments(step.song);
-    kept_ = false;
-  }
-  early_.clear();
+  looked_ = true;
   Load();
   on_change();
 }
@@ -215,11 +204,6 @@ void Session::Hide(const juce::PluginDescription& plugin, bool hide) {
   const auto which = plugin.createIdentifierString();
   hidden.removeString(which);
   if (hide) hidden.add(which);
-  on_change();
-}
-
-void Session::StartWith(const juce::String& identifier) {
-  starts_with = identifier;
   on_change();
 }
 
@@ -260,18 +244,10 @@ juce::Array<juce::PluginDescription> Session::Those(
 }
 
 void Session::Load() {
-  if (!folder_ && !changed_) GiveInstruments(song_);
   project::ForEachPlugin(song_, [&](int id, const project::Plugin& wanted) {
     if (engine_.tracks().contains(id)) return;
     if (const auto plugin = Which(wanted)) engine_.Set(id, *plugin, *wanted.settings);
   });
-}
-
-void Session::GiveInstruments(project::Project& song) const {
-  if (const auto plugin = StartsWith())
-    for (auto& track : song.tracks)
-      if (!track.instrument && !track.bus && (!changed_ || early_.contains(track.id)))
-        track.instrument = project::Describe(*plugin);
 }
 
 std::optional<juce::PluginDescription> Session::Which(const project::Plugin& plugin) const {
@@ -281,13 +257,6 @@ std::optional<juce::PluginDescription> Session::Which(const project::Plugin& plu
   return project::Find(plugin, installed_);
 }
 
-std::optional<juce::PluginDescription> Session::StartsWith() const {
-  if (starts_with.isEmpty()) return {};
-  for (const auto& each : installed_.getTypes())
-    if (each.isInstrument && each.createIdentifierString() == starts_with) return each;
-  return {};
-}
-
 void Session::Select(int track) {
   if (track == track_ || project::Find(song_, track) == nullptr) return;
   track_ = track;
@@ -295,15 +264,11 @@ void Session::Select(int track) {
   on_change();
 }
 
-void Session::AddTrack() {
-  const auto plugin = StartsWith();
-  const int id = NewId();
-  if (!looked_) early_.insert(id);
-  Edit("adding a track", [id, plugin](auto& song) {
-    song.tracks.push_back(
-        {.name = NewName(song, "Track"),
-         .instrument = plugin ? std::optional(project::Describe(*plugin)) : std::nullopt,
-         .id = id});
+void Session::AddTrack() { AddTrackWith({}); }
+
+void Session::AddTrackWith(const std::optional<project::Plugin>& instrument) {
+  Edit("adding a track", [id = NewId(), instrument](auto& song) {
+    song.tracks.push_back({.name = NewName(song, "Track"), .instrument = instrument, .id = id});
   });
 }
 
@@ -527,7 +492,7 @@ void Session::SetInstrument(const juce::PluginDescription& plugin) {
   if (on_bus()) return;
   const auto* const chosen = project::Find(song_, track_);
   if (chosen == nullptr || !chosen->mover) favourite = plugin.createIdentifierString();
-  if (track_ == 0) return AddTrack();
+  if (track_ == 0) return AddTrackWith(project::Describe(plugin));
   const int track = track_;
   if (choosing_ == track && next_.empty()) return Choose(track, plugin);
   if (!next_.empty() && next_.back().choice == track) next_.pop_back();

@@ -94,7 +94,7 @@ class Session final : private juce::Timer {
   int track() const { return track_; }
   // If there is such a track. It isn't an edit.
   void Select(int track);
-  // With what it starts with. Each is an edit.
+  // Without an instrument, which the player chooses. Each is an edit.
   void AddTrack();
   void DeleteTrack();
   // A bus is a track without an instrument, which has what others send it. The new one has all of
@@ -145,14 +145,9 @@ class Session final : private juce::Timer {
   // By its createIdentifierString, the last that the player chose for a track that is heard. Of two
   // copies that a song could have, it is the one to load.
   juce::String favourite;
-  // The same of what a new track has, or nothing if it has none until the player chooses.
-  juce::String starts_with;
   // Of these, the plug-ins that are in none of the three above. A song that has one still plays it.
   juce::StringArray hidden;
   void Hide(const juce::PluginDescription& plugin, bool hide);
-  void StartWith(const juce::String& identifier);
-  // That plug-in, if it is installed.
-  std::optional<juce::PluginDescription> StartsWith() const;
   // Why there is no instrument to choose, if there is none.
   juce::String NoInstruments() const;
   // An edit, unless it is of another copy of the one that is there. If the player chooses again
@@ -206,10 +201,8 @@ class Session final : private juce::Timer {
   };
 
   void Replace(project::Project song, std::optional<juce::File> folder, bool changed);
+  void AddTrackWith(const std::optional<project::Plugin>& instrument);
   void Load();  // What isn't in the engine yet.
-  // What they start with, to its tracks that have none. Of a song that has been changed, only to
-  // the early ones: the player left the others so.
-  void GiveInstruments(project::Project& song) const;
 
   struct Next {
     std::function<void()> change;
@@ -286,7 +279,6 @@ class Session final : private juce::Timer {
   bool slow_ = false;     // As one of them is.
   juce::String trouble_;  // Why it can't be.
   bool looked_ = false;   // For the plug-ins.
-  std::set<int> early_;   // The tracks that were added before that.
   juce::KnownPluginList installed_;
   engine::Engine engine_;
 };

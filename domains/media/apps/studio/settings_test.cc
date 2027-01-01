@@ -140,21 +140,6 @@ TEST_F(SettingsTest, AnOutputThatHasGoneStaysChosen) {
   EXPECT_TRUE(last.ticked);
 }
 
-TEST_F(SettingsTest, NewTracksHaveWhatThePlayerChooses) {
-  Look();
-  EXPECT_EQ(Shows("new tracks"), "Instrument on new tracks: None");
-  Choose(settings.Instruments(), "Example");
-  settings.Refresh();
-  EXPECT_EQ(Shows("new tracks"), "Instrument on new tracks: Example");
-  EXPECT_TRUE(Items(settings.Instruments()).at(1).ticked);
-  session.AddTrack();
-  ASSERT_NE(session.instrument(), nullptr);
-  EXPECT_EQ(session.instrument()->name, "Example");
-  Choose(settings.Instruments(), "None");
-  session.AddTrack();
-  EXPECT_EQ(session.instrument(), nullptr);
-}
-
 TEST_F(SettingsTest, AddsAFolderAndRemovesIt) {
   Look();
   EXPECT_EQ(Under("Plug-ins").joinIntoString(", "), "Example");
@@ -252,15 +237,6 @@ TEST_F(SettingsTest, SaysWhichFoldersAreNotThereAsOfWhenItLooked) {
   EXPECT_EQ(RowOf("~/disk").detail, "");
   Look();
   EXPECT_EQ(RowOf("~/disk").detail, "Not there now");
-}
-
-TEST_F(SettingsTest, SaysOfAnInstrumentThatItIsGoneOnlyOnceItHasLooked) {
-  session.starts_with = "another";
-  library.Look();
-  settings.Refresh();
-  EXPECT_EQ(Shows("new tracks"), "Instrument on new tracks: Looking for plug-ins");
-  Looked();
-  EXPECT_EQ(Shows("new tracks"), "Instrument on new tracks: One that isn't installed");
 }
 
 // Without anything here having it look at what has changed.

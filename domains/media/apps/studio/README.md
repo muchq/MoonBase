@@ -9,7 +9,7 @@ Synths on tracks, to record and loop, in a song that is never lost. What it beco
 bazel run //domains/media/apps/studio:MuchQ-Studio
 ```
 
-![Settings: the sound, the keyboards and what new tracks have, beside the folders and the plug-ins in them](docs/settings.png)
+![Settings: the sound and the keyboards, beside the folders and the plug-ins in them](docs/settings.png)
 
 - **`session`**: the song, undo, and the [engine](../../libs/engine) that plays it. `Edit` is the way
   to change a song.
@@ -31,9 +31,8 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   tracks selects time where there is no clip, and with Shift over a clip or the ruler too. On the
   ruler it draws the loop, moves it by its middle or stretches it by either end.
 - **`settings`**: the folders of plug-ins, which of those to hide from the menus, which were left out
-  and why, what a new track has on it, and the sound and keyboards. The plug-ins come from
-  **`library`**, which looks for them without holding the app up, and go in the menus by **`choices`**,
-  by maker once there are many.
+  and why, and the sound and keyboards. The plug-ins come from **`library`**, which looks for them
+  without holding the app up, and go in the menus by **`choices`**, by maker once there are many.
 - **`about`**: as in every plug-in, with what to copy into a report of a problem.
 - **`lane`**: a curve of a track or of the whole mix: its volume, its pan, a parameter of a plug-in on
   it or the level of a send. The A beside its name opens it under the track. A click adds a point, on
@@ -53,8 +52,8 @@ saved, opened again and exported, on Linux. None has been tried on a Mac yet.
 
 | | Version | |
 |---|---|---|
-| Dexed | 0.9.8 | In CI, from [here](testing/plugins) |
-| Dragonfly Reverb | 3.2.10 | All four. The plate is in CI, from there too |
+| Dexed | 0.9.8 | In CI |
+| Dragonfly Reverb | 3.2.10 | All four. The plate is in CI |
 | Surge XT, and its effects | 1.3.4 | Two exports differ, as its oscillators run free |
 | Zam Plugins | 4.2 | ZamEQ2 puts out no sound as it starts, only numbers that aren't any, which Studio mutes |
 | DPF Plugins | 1.7 | |
