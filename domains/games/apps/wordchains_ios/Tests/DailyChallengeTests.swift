@@ -184,6 +184,37 @@ final class DailyChallengeTests: XCTestCase {
         XCTAssertEqual(relaunched.chain.count, 1)
     }
 
+    func testADailyOpenPastMidnightSaysItStillCountsForItsDay() throws {
+        let game = makeGame(defaults: isolatedDefaults())
+        let english = Locale(identifier: "en_US")
+        _ = try playFirstMove(game)
+        XCTAssertNil(game.dayChangeNote(now: today, calendar: utc, locale: english))
+
+        let tomorrow = today.addingTimeInterval(86_400)
+        XCTAssertEqual(game.dayChangeNote(now: tomorrow, calendar: utc, locale: english),
+                       "A new Daily is ready. This one still counts for Nov 14.")
+        let puzzle = try XCTUnwrap(game.currentPuzzle)
+        let rest = try XCTUnwrap(game.graph?.shortestPath(from: game.chain.last!, to: puzzle.target))
+        for word in rest.dropFirst() { _ = game.submitWord(word) }
+        XCTAssertTrue(game.isComplete)
+        XCTAssertNil(game.dayChangeNote(now: tomorrow, calendar: utc, locale: english))
+        XCTAssertNotNil(game.dailyResult(difficulty: .easy, date: today, calendar: utc))
+        XCTAssertNil(game.dailyResult(difficulty: .easy, date: tomorrow, calendar: utc))
+    }
+
+    func testOnlyAPlayedUnsolvedDailyIsInProgress() throws {
+        let game = makeGame(defaults: isolatedDefaults())
+        XCTAssertTrue(game.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
+        XCTAssertFalse(game.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
+        let puzzle = try XCTUnwrap(game.currentPuzzle)
+        let path = try XCTUnwrap(game.graph?.shortestPath(from: puzzle.start, to: puzzle.target))
+        XCTAssertEqual(game.submitWord(path[1]), .valid)
+        XCTAssertTrue(game.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
+        XCTAssertFalse(game.dailyInProgress(difficulty: .medium, date: today, calendar: utc))
+        for word in path.dropFirst(2) { _ = game.submitWord(word) }
+        XCTAssertFalse(game.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
+    }
+
     func testStorageDateUsesTheSameLocalDayAsTheDailyPuzzle() {
         var pacific = utc
         pacific.timeZone = TimeZone(identifier: "America/Los_Angeles")!
