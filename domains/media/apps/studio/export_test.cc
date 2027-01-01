@@ -471,7 +471,14 @@ class BounceTest : public ExportTest {
     Write(kBeat);
     Write(5 * kBeat);
     bass = session->track();
-    session->AddEffect(bass, effect);
+    auto late = project::Describe(effect);  // By 2,400 samples.
+    juce::MemoryBlock settings;
+    juce::MemoryOutputStream(settings, false).writeFloat(0.5f);
+    juce::MemoryOutputStream(settings, true).writeFloat(0.1f);
+    late.settings = settings;
+    session->Edit("an effect", [&, id = session->NewId()](auto& song) {
+      project::Find(song, bass)->effects.push_back({.id = id, .plugin = late});
+    });
     session->AddBus(Session::Feed::kSend);
     session->AddEffect(session->track(), effect);
     session->Select(bass);
