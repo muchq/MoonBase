@@ -261,6 +261,18 @@ TEST_F(AutomationTest, TheCurveOfASendComesAndGoesAndNothingIsHeardOfIt) {
   EXPECT_LT(Jump(), 2 * 0.5f / 480 + 0.0001f);
 }
 
+TEST_F(AutomationTest, AClosedSendStaysSilentAsItsCurveComesAndGoes) {
+  Tone tone(0.5f);
+  rack.Add(1, tone);
+  Press(1);
+  for (const Curve& curve : {Curve(), Curve{{0, 0.0f}}, Curve()}) {
+    rack.SetChains(
+        {{1, {.out = {kMix, 0.0f}, .sends = {{kBus, 0.0f, curve}}}}, {kBus, {.bus = true}}});
+    Hear(100);
+    EXPECT_EQ(std::ranges::max(heard[0]), 0.0f);
+  }
+}
+
 TEST_F(AutomationTest, ASendIsSoonAsQuietAsItWasBeforeItsCurve) {
   Tone tone(0.5f);
   const auto sends = [&](const Send& send, bool silent) {
