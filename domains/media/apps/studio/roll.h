@@ -149,7 +149,9 @@ class Roll final : public juce::Component {
   int down_ = 0;  // How many pixels of the keys are above the top.
   engine::Tick grid_ = engine::kTicksPerBeat / 4;
   Notes chosen_;
-  Notes moved_;  // What were chosen before they were replaced, to choose again after Undo.
+  // What the chosen ones were before the last move, to choose again after Undo, and what they
+  // became.
+  Notes were_, became_;
   // The last nudge: the notes after it, and those of them that it put others like them on.
   struct {
     std::vector<engine::Note> notes;

@@ -280,6 +280,16 @@ TEST_F(RollTest, UndoingAMoveChoosesWhatWasMoved) {
   Drag(At(10, 60), At(10 + 2 * kBeat, 60));
   session.Undo();
   EXPECT_EQ(roll.chosen(), (Roll::Notes{low}));
+  const Note a{0, kStep, 60}, b{kStep, kStep, 60};  // Where one goes, the other was.
+  Write({a, b});
+  roll.ChooseAll();
+  roll.Nudge(1, 0);
+  session.Undo();
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{a, b}));
+  roll.Nudge(1, 0);
+  Click(At(kStep + 10, 60));  // Only one of them, which is there after Undo too.
+  session.Undo();
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{b}));
 }
 
 TEST_F(RollTest, ChoosesNothingAgain) {

@@ -239,7 +239,8 @@ void Roll::Close() {
   Sound({});
   drag_ = Drag::kNone;
   chosen_.clear();
-  moved_.clear();
+  were_.clear();
+  became_.clear();
   nudged_ = {};
   spot_ = {};
   setVisible(false);
@@ -267,7 +268,7 @@ void Roll::Refresh() {
   if (!chosen_.empty()) {
     const Notes written(clip->notes->begin(), clip->notes->end());
     const auto gone = [&](const auto& note) { return !written.contains(note); };
-    if (std::ranges::all_of(chosen_, gone)) chosen_ = moved_;
+    if (chosen_ == became_ && std::ranges::any_of(chosen_, gone)) chosen_ = were_;
     std::erase_if(chosen_, gone);
   }
   if ((drag_ == Drag::kMove || drag_ == Drag::kStretch) && !chosen_.contains(note_))
@@ -526,8 +527,8 @@ void Roll::Replace(const juce::String& what, const Notes& gone, const Notes& com
                    engine::Tick reach, int group) {
   if (gone == come || session_.waits()) return;  // The notes may be about to change.
   const auto spot = *spot_;
-  if (group == 0 || group != nudged_.group) moved_ = gone;
-  chosen_ = come;
+  if (group == 0 || group != nudged_.group) were_ = gone;
+  chosen_ = became_ = come;
   session_.Edit(
       what,
       [spot, gone, come, reach](auto& song) {
@@ -640,7 +641,7 @@ void Roll::Nudge(int steps, int keys) {
   all.insert(nudged_.under.begin(), nudged_.under.end());
   const int group = again ? nudged_.group : session_.NewGroup();
   Replace("Move Notes", Notes(chosen_), all, LastStart(come) + 1, group);
-  chosen_ = come;
+  chosen_ = became_ = come;
   std::erase_if(others, [&](const auto& note) { return !come.contains(note); });
   nudged_ = {*ClipOf()->notes, come, others, group};
   LookAtChosen();
