@@ -144,7 +144,7 @@ TEST_F(ExportTest, WritesTheSongWithItsLatestSound) {
 TEST_F(ExportTest, WritesTheLoopAsLongAsItIs) {
   Write(kBeat);
   EXPECT_FALSE(Has(session->song(), Part::kLoop));
-  session->Edit("looping", [](auto& song) { song.loop = engine::Loop{kBeat, 2 * kBeat}; });
+  session->Edit("Turn On Loop", [](auto& song) { song.loop = engine::Loop{kBeat, 2 * kBeat}; });
   EXPECT_TRUE(Has(session->song(), Part::kLoop));
   ASSERT_TRUE(Playing());
   AddBareTrack("Later");  // Nothing of it would be missing.
@@ -160,7 +160,7 @@ TEST_F(ExportTest, WritesTheLoopAsLongAsItIs) {
 TEST_F(ExportTest, WritesASelectionAsLongAsItIsAndLeavesTheLoop) {
   Write(kBeat);
   constexpr engine::Loop kLoop{0, 8 * kBeat};
-  session->Edit("looping", [&](auto& song) { song.loop = kLoop; });
+  session->Edit("Turn On Loop", [&](auto& song) { song.loop = kLoop; });
   EXPECT_FALSE(Has(session->song(), Part::kSelection));
   constexpr engine::Loop kSelection{kBeat / 2, 5 * kBeat};  // The song ends before that.
   EXPECT_TRUE(Has(session->song(), Part::kSelection, kSelection));
@@ -173,7 +173,7 @@ TEST_F(ExportTest, WritesASelectionAsLongAsItIsAndLeavesTheLoop) {
   EXPECT_EQ(At(audio, kBeatSamples / 2 - kBlock), 0.0f);
   EXPECT_NEAR(At(audio, kBeatSamples / 2), 0.25f, 1e-4f);
   EXPECT_EQ(session->song().loop, kLoop);
-  EXPECT_EQ(session->undoes(), "looping");
+  EXPECT_EQ(session->undoes(), "Turn On Loop");
   dialogs.answers = {"Replace"};
   Export(Part::kSelection, {kBeat, 2 * kBeat});
   EXPECT_EQ(Read(wav).getNumSamples(), kBeatSamples);
@@ -188,7 +188,7 @@ TEST_F(ExportTest, HasWhatIsHeldWhereItBegins) {
   constexpr engine::Loop kSelection{kBeat / 2, 2 * kBeat};
   files->Export(Part::kSelection, kSelection);
   ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
-  EXPECT_EQ(dialogs.asked[0], "Bare can't play and will be left out. Export anyway?");
+  EXPECT_EQ(dialogs.asked[0], "Bare can't play and will be skipped. Export anyway?");
   session->Undo();
   session->Undo();
   Export(Part::kSelection, kSelection);
@@ -211,7 +211,7 @@ TEST_F(ExportTest, HasNothingOfANoteThatEndsWhereItBegins) {
   dialogs.answers = {"Cancel"};
   files->Export(Part::kSelection, kSelection);
   ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
-  EXPECT_EQ(dialogs.asked[0], "Bare can't play and will be left out. Export anyway?");
+  EXPECT_EQ(dialogs.asked[0], "Bare can't play and will be skipped. Export anyway?");
 }
 
 TEST_F(ExportTest, MissesNothingOfAKeyThatHasEndedSince) {
@@ -234,7 +234,7 @@ TEST_F(ExportTest, SaysSoWhenNoInstrumentPlaysAnEmptySelection) {
   session->Edit("bare", [](auto& song) { song.tracks[0].instrument = {}; });
   files->Export(Part::kSelection, {0, kBeat});
   ASSERT_TRUE(Until([&] { return !dialogs.asked.isEmpty(); }));
-  EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as no track is playing.");
+  EXPECT_EQ(dialogs.asked[0], "Nothing to export: no audible tracks.");
   dialogs.waiting(0);
 }
 
@@ -243,7 +243,7 @@ TEST_F(ExportTest, SaysSoWhenEveryTrackIsMuted) {
   session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
   files->Export(Part::kSong, {});
   ASSERT_TRUE(Until([&] { return !dialogs.asked.isEmpty(); }));
-  EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as everything is muted.");
+  EXPECT_EQ(dialogs.asked[0], "Nothing to export: all tracks are muted.");
   dialogs.waiting(0);
 }
 
@@ -377,7 +377,7 @@ TEST_F(ExportTest, AsksBeforeItReplacesAnything) {
   ASSERT_TRUE(wav.replaceWithText("The last one"));
   dialogs.answers = {"Cancel"};
   files->Export(Part::kSong);
-  EXPECT_EQ(dialogs.asked[0], "There is already a Song.wav. Replace it?");
+  EXPECT_EQ(dialogs.asked[0], "Song.wav already exists. Replace it?");
   EXPECT_EQ(wav.loadFileAsString(), "The last one");
   dialogs.answers = {"Replace"};
   Export(Part::kSong);
@@ -386,17 +386,16 @@ TEST_F(ExportTest, AsksBeforeItReplacesAnything) {
   dialogs.folder = home.getChildFile("Song");
   dialogs.answers = {"Cancel"};
   files->Export(Part::kSong);
-  EXPECT_EQ(dialogs.asked[2], "There is already a Song.wav. Replace it?");
+  EXPECT_EQ(dialogs.asked[2], "Song.wav already exists. Replace it?");
 
   const auto folder = home.getChildFile("Tracks");
   ASSERT_TRUE(folder.getChildFile("Notes.txt").create().wasOk());
   dialogs.folder = folder;
   dialogs.answers = {"Replace"};
   Export(Part::kEachTrack);
-  EXPECT_EQ(
-      dialogs.asked[3],
-      "There is already a Tracks. Replace the tracks in it? Those that are muted or silent now "
-      "lose their files. Any other files there stay.");
+  EXPECT_EQ(dialogs.asked[3],
+            "Tracks already exists. Replace its tracks? Files for muted or silent tracks will be "
+            "deleted. Other files are kept.");
   EXPECT_TRUE(folder.getChildFile("1 Faulty.wav").existsAsFile());
   EXPECT_TRUE(folder.getChildFile("Notes.txt").existsAsFile());
 }
@@ -415,7 +414,7 @@ TEST_F(ExportTest, SaysWhichTracksWouldBeMissing) {
   dialogs.answers = {"Cancel"};
   files->Export(Part::kSong);
   ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
-  EXPECT_EQ(dialogs.asked[0], "Track 2 can't play and will be left out. Export anyway?");
+  EXPECT_EQ(dialogs.asked[0], "Track 2 can't play and will be skipped. Export anyway?");
   EXPECT_FALSE(wav.exists());
   dialogs.answers = {"Export"};
   Export(Part::kSong);
@@ -432,7 +431,7 @@ TEST_F(ExportTest, SaysWhenNothingPlays) {
     dialogs.answers = {"OK"};
     files->Export(part);
     ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
-    EXPECT_EQ(dialogs.asked[0], "There is nothing to export, as Track 1 can't play.");
+    EXPECT_EQ(dialogs.asked[0], "Nothing to export: Track 1 can't play.");
   }
   EXPECT_FALSE(wav.exists());
 }
@@ -459,7 +458,7 @@ TEST_F(ExportTest, SaysWhichEffectsAreNotHere) {
   dialogs.answers = {"Export"};
   Export(Part::kSong);
   EXPECT_EQ(dialogs.asked[0],
-            effect.name + " can't be loaded, so the sound will go past. Export anyway?");
+            effect.name + " can't be loaded and will be bypassed. Export anyway?");
   EXPECT_NEAR(At(Read(wav), 0), 0.25f, 1e-4f);
 }
 
@@ -495,8 +494,7 @@ TEST_P(OffTest, HasNothingWhileAnEffectOnTheMixIsOff) {
   dialogs.answers = {"OK"};
   files->Export(Part::kSong);
   ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
-  EXPECT_EQ(dialogs.asked[0],
-            "There is nothing to export, as " + effect.name + " on the mix is off.");
+  EXPECT_EQ(dialogs.asked[0], "Nothing to export: " + effect.name + " on the master has stopped.");
 }
 
 INSTANTIATE_TEST_SUITE_P(Each, OffTest, ::testing::Values(0.5f, faults::kHangingLevel));
@@ -506,7 +504,7 @@ TEST_F(ExportTest, SaysWhenAnInstrumentIsStillLoading) {
   dialogs.answers = {"OK"};
   files->Export(Part::kSong);
   ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
-  EXPECT_EQ(dialogs.asked[0], "Still loading: Track 1. Export again in a moment.");
+  EXPECT_EQ(dialogs.asked[0], "Still loading: Track 1. Try again in a moment.");
   ASSERT_TRUE(Playing());
   Export(Part::kSong);
   EXPECT_TRUE(wav.exists());
@@ -546,8 +544,8 @@ TEST_F(ExportTest, SaysWhenItIsTooLoud) {
   Export(Part::kSong);
   ASSERT_EQ(dialogs.asked.size(), 1);
   EXPECT_EQ(dialogs.asked[0],
-            "It is exported, but it is 3.5 dB too loud, so most players will distort it. Turn the "
-            "tracks down and export it again.");
+            "Exported, but the peak is 3.5 dB over full scale and will clip. Lower the "
+            "master volume and export again.");
   EXPECT_NEAR(At(Read(wav), 0), 1.5f, 1e-4f);
 }
 
@@ -576,7 +574,7 @@ TEST_F(ExportTest, APluginThatCrashesThereLeavesTheSongPlaying) {
   ASSERT_TRUE(Playing());
   dialogs.answers = {"OK"};
   Export(Part::kSong);
-  EXPECT_EQ(dialogs.asked[0], "The export failed: Faulty crashed");
+  EXPECT_EQ(dialogs.asked[0], "Export failed: Faulty crashed");
   EXPECT_FALSE(wav.exists());
   EXPECT_TRUE(session->playing());
 }

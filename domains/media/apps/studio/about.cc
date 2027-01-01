@@ -48,7 +48,7 @@ juce::String Details(const engine::Devices& devices, const Finds& finds, bool lo
                           juce::SystemStats::getOperatingSystemName(),
                           juce::SystemStats::getDeviceDescription()};
   lines.add(devices.playing.isEmpty()
-                ? juce::String("No sound output")
+                ? juce::String("No audio output")
                 : devices.playing + ", " + juce::String(devices.rate / 1000.0) + " kHz, " +
                       juce::String(devices.buffer) + " samples");
   for (const auto& input : devices.inputs) lines.add(input.name + (input.on ? "" : " (off)"));
@@ -60,9 +60,9 @@ juce::String Details(const engine::Devices& devices, const Finds& finds, bool lo
          << plugin.pluginFormatName << "\n";
   for (const auto& [file, broke] : finds.skipped)
     text << "- " << juce::File::createFileWithoutCheckingPath(file).getFileName()
-         << (broke ? " crashed or hung" : " has nothing in it") << "\n";
+         << (broke ? " crashed or hung" : " contains no plug-ins") << "\n";
   if (looking)
-    text << "Still looking\n";
+    text << "Scanning\n";
   else if (finds.plugins.isEmpty() && finds.skipped.empty())
     text << "None\n";
   return text;

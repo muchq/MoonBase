@@ -158,9 +158,9 @@ TEST_F(LaneTest, ShowsTheVolumeOnceWhatItWasForHasGone) {
 
 TEST_F(LaneTest, TheMenuHasWhatCanMove) {
   EXPECT_EQ(Lines(LaneMenu(session, rows, 1)),
-            (std::vector<juce::String>{"Volume *", "Pan", "Moved by",
-                                       "  (First have a track move others, in its \"To\" menu)",
-                                       "(Remove its curve)"}));
+            (std::vector<juce::String>{"Volume *", "Pan", "Modulation",
+                                       "  (No modulator tracks. Set one in its Output menu)",
+                                       "(Clear Automation)"}));
   Draw(kPan, {{0, 0.5f}});
   Draw(kCutoff, {{0, 0.5f}});
   Draw(kDecay, {{0, 0.5f}});
@@ -170,13 +170,13 @@ TEST_F(LaneTest, TheMenuHasWhatCanMove) {
   EXPECT_EQ(rows.Shown(session.song(), 1), kDecay);
   EXPECT_EQ(Lines(LaneMenu(session, rows, 1)),
             (std::vector<juce::String>{"Volume", "Pan " + dot, "Moono", "  cutoff " + dot, "Echo *",
-                                       "  decay " + dot + " *", "Moved by",
-                                       "  (First have a track move others, in its \"To\" menu)",
-                                       "Remove its curve"}));
-  Choose("Remove its curve");
+                                       "  decay " + dot + " *", "Modulation",
+                                       "  (No modulator tracks. Set one in its Output menu)",
+                                       "Clear Automation"}));
+  Choose("Clear Automation");
   EXPECT_TRUE(Track().effects[0].plugin.curves.empty());
   EXPECT_FALSE(Track().curves.pan.empty());
-  EXPECT_EQ(session.undoes(), "removing the curve of decay");
+  EXPECT_EQ(session.undoes(), "Clear decay Automation");
 }
 
 TEST_F(LaneTest, TheMenuOfTheMixHasItsEffects) {
@@ -185,9 +185,9 @@ TEST_F(LaneTest, TheMenuOfTheMixHasItsEffects) {
   });
   const auto dot = juce::String::charToString(0x2022);
   EXPECT_EQ(Lines(LaneMenu(session, rows, engine::kMix)),
-            (std::vector<juce::String>{"Volume *", "Pan", "Limit", "  most " + dot, "Moved by",
-                                       "  (First have a track move others, in its \"To\" menu)",
-                                       "(Remove its curve)"}));
+            (std::vector<juce::String>{"Volume *", "Pan", "Limit", "  most " + dot, "Modulation",
+                                       "  (No modulator tracks. Set one in its Output menu)",
+                                       "(Clear Automation)"}));
 }
 
 // It can go only where the send itself goes.
@@ -201,13 +201,13 @@ TEST_F(LaneTest, ASendHasALevelToDraw) {
   EXPECT_EQ(rows.Shown(session.song(), 1), to);
   // Nothing moves a send but its curve.
   EXPECT_EQ(Lines(LaneMenu(session, rows, 1)),
-            (std::vector<juce::String>{"Volume", "Pan", "Send to Hall *", "(Remove its curve)"}));
+            (std::vector<juce::String>{"Volume", "Pan", "Send to Hall *", "(Clear Automation)"}));
   Drag(At(2, -6.0f), At(2, -6.0f));
   const auto& send = session.song().tracks[0].sends[0];
   ASSERT_EQ(send.curve.size(), 1u);
   EXPECT_NEAR(send.curve[0].value, -6.0f, 1.5f);
   EXPECT_EQ(send.level, -12.0);
-  Choose("Remove its curve");
+  Choose("Clear Automation");
   EXPECT_TRUE(session.song().tracks[0].sends[0].curve.empty());
   session.Edit("no send", [](auto& song) { song.tracks[0].sends.clear(); });
   EXPECT_EQ(rows.Shown(session.song(), 1), Target());
@@ -229,12 +229,12 @@ TEST_F(LaneTest, TheMenuHasWhatMovesIt) {
   EXPECT_EQ(line("  cutoff " + dot), 1);
   rows.Open(session.song(), 1, kCutoff);
   EXPECT_EQ(line("  Sweep 1, +50% *"), 1);
-  Choose("Remove its curve and what moves it");
+  Choose("Clear Automation and Modulation");
   EXPECT_TRUE(Track().instrument->signals.empty());
   SetMovedBy(session, 1, kPan, 3, 0, 0.5f);
   EXPECT_EQ(line("Pan " + dot), 1);
   rows.Open(session.song(), 1, kPan);
-  EXPECT_EQ(line("(Remove its curve)"), 1);  // It has none, and does without.
+  EXPECT_EQ(line("(Clear Automation)"), 1);  // It has none, and does without.
 }
 
 TEST_F(LaneTest, SaysWhatMovesIt) {
@@ -250,7 +250,7 @@ TEST_F(LaneTest, SaysWhatMovesIt) {
   const auto before = picture();
   SetMovedBy(session, 1, {Kind::kVolume}, 3, 0, 0.5f);
   EXPECT_NE(picture(), before);
-  EXPECT_EQ(lane.getDescription(), "Moved by Sweep 1 +33.0 dB");
+  EXPECT_EQ(lane.getDescription(), "Modulated by Sweep 1 +33.0 dB");
 }
 
 TEST_F(LaneTest, AClickAddsAPointOnTheBeat) {
@@ -259,7 +259,7 @@ TEST_F(LaneTest, AClickAddsAPointOnTheBeat) {
   EXPECT_EQ(Track().curves.volume[0].at, 2 * kBeat);
   EXPECT_NEAR(Track().curves.volume[0].value, -20.0f, 1.0f);
   EXPECT_EQ(lane.chosen(), 0u);
-  EXPECT_EQ(session.undoes(), "adding a point");
+  EXPECT_EQ(session.undoes(), "Add Point");
   Drag(At(0.6, -30.0f), At(0.6, -30.0f), juce::ModifierKeys::altModifier);
   EXPECT_NEAR(static_cast<double>(Track().curves.volume[0].at), 0.6 * kBeat, 60);
   EXPECT_EQ(lane.chosen(), 0u);
@@ -282,7 +282,7 @@ TEST_F(LaneTest, ADragIsOneEditAndMovesNoPointPastAnother) {
   LetGo(At(5, -20.0f), from);
   EXPECT_EQ(Track().curves.volume, (Curve{{0, 0.0f}, {0, 6.0f}, {8 * kBeat, 0.0f}}));
   EXPECT_EQ(lane.chosen(), 1u);
-  EXPECT_EQ(session.undoes(), "moving a point");
+  EXPECT_EQ(session.undoes(), "Move Point");
   session.Undo();
   EXPECT_EQ(Track().curves.volume, before);
   EXPECT_FALSE(lane.chosen());
@@ -378,7 +378,7 @@ TEST_F(LaneTest, AMoverHasNoVolumeOrPan) {
   session.SetMover(true);
   EXPECT_EQ(rows.Shown(session.song(), 1), Target{Kind::kNothing});
   EXPECT_TRUE(Lines(LaneMenu(session, rows, 1)).empty());
-  EXPECT_EQ(lane.getTitle(), "Choose a knob of Bass");
+  EXPECT_EQ(lane.getTitle(), "Bass: Choose a Parameter");
   const auto before = session.song();
   Drag(At(1, 0.5f), At(2, 0.5f));
   lane.Delete();
@@ -491,7 +491,7 @@ TEST_F(LaneTest, ThatOfASendAndOfTheMixShowWhereTheFaderIsToo) {
   mix.setLookAndFeel(&look);
   mix.setBounds(lane.getBounds());
   mix.Refresh();
-  EXPECT_EQ(mix.getTitle(), "Volume of the mix");
+  EXPECT_EQ(mix.getTitle(), "Master: Volume");
   for (auto* const each : {&lane, &mix}) {
     const auto image = each->createComponentSnapshot(each->getLocalBounds(), true, 1.0f);
     const auto at = At(30, -20.0f);
@@ -526,9 +526,9 @@ TEST_F(LaneTest, SaysTheValueBesideThePointWhereThereIsRoom) {
 }
 
 TEST(TextTest, SaysHowLoudAndWhere) {
-  EXPECT_EQ(VolumeText(-60), "Silent");
+  EXPECT_EQ(VolumeText(-60), "-inf dB");
   EXPECT_EQ(VolumeText(1.5), "+1.5 dB");
-  EXPECT_EQ(PanText(0), "Centre");
+  EXPECT_EQ(PanText(0), "Center");
   EXPECT_EQ(PanText(-0.5), "50% left");
 }
 

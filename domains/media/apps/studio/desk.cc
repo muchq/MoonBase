@@ -26,14 +26,14 @@ Desk::Desk(Session& session, Transport& transport)
                     juce::PopupMenu::Options().withTargetComponent(choose_).withMinimumWidth(
                         choose_.getWidth()));
               }),
-      edit_("editor", "Open editor", audio::Words("Open editor"),
+      edit_("editor", "Open Editor", audio::Words("Open Editor"),
             [this] { session_.ShowEditor(); }),
-      route_("routes", "Goes to", audio::Showing(routes_),
+      route_("routes", "Output", audio::Showing(routes_),
              [this] {
                RoutesMenu(session_).showMenuAsync(
                    juce::PopupMenu::Options().withTargetComponent(route_));
              }),
-      turn_on_("turn on", "Turn on", audio::Words("Turn on"), [this] { session_.TurnOn(); }),
+      turn_on_("turn on", "Restart", audio::Words("Restart"), [this] { session_.TurnOn(); }),
       track_effects_(session, Effects::Of::kTrack),
       mix_effects_(session, Effects::Of::kMix),
       bar_(session, transport),
@@ -57,17 +57,15 @@ Desk::~Desk() {
 
 void Desk::Refresh() {
   const auto* const instrument = session_.instrument();
-  instrument_ = session_.on_bus() ? "Bus" : instrument ? instrument->name : "No instrument";
+  instrument_ = session_.on_bus() ? "Bus" : instrument ? instrument->name : "No Instrument";
   choose_.setEnabled(!session_.on_bus());
   routes_ = RoutesOf(session_);
   route_.setEnabled(routes_.isNotEmpty());
-  route_.setTitle(routes_.isEmpty()           ? juce::String("Goes to")
-                  : routes_.startsWith("To ") ? "Goes t" + routes_.substring(1)
-                                              : routes_);
+  route_.setTitle(routes_.isEmpty() ? "Output" : routes_);
   status_ = session_.Status();
   if (status_.isEmpty()) {
     const auto& playing = session_.engine().devices().playing;
-    status_ = playing.isEmpty() ? "No sound output" : "Playing through " + playing;
+    status_ = playing.isEmpty() ? "No audio output" : "Output: " + playing;
   }
   edit_.setEnabled(session_.playing());
   turn_on_.setVisible(session_.off());

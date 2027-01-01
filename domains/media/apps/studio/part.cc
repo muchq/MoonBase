@@ -228,7 +228,7 @@ bool AllMuted(const project::Project& song) {
 
 juce::String TooLoud(float peak) {
   const auto over = juce::Decibels::gainToDecibels(peak);
-  return over < 0.1f ? juce::String() : juce::String(over, 1) + " dB too loud";
+  return over < 0.1f ? juce::String() : juce::String(over, 1) + " dB over full scale";
 }
 
 }  // namespace studio

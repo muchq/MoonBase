@@ -94,7 +94,7 @@ TEST_F(FilesTest, SavingOverAnotherSongAsksFirst) {
   files.Save();
   Wait();
   EXPECT_EQ(Saved(song), "One");
-  EXPECT_EQ(dialogs.asked[1], "There is already a Song. Replace it?");
+  EXPECT_EQ(dialogs.asked[1], "Song already exists. Replace it?");
   files.SaveAs();  // Where it is.
   Wait();
   EXPECT_EQ(dialogs.asked.size(), 2);
@@ -132,7 +132,7 @@ TEST_F(FilesTest, WorkIsSavedBeforeTheNextSong) {
   dialogs.answers = {"Save"};
   files.New();
   Wait();
-  EXPECT_EQ(dialogs.asked[0], "Save the changes to Untitled?");
+  EXPECT_EQ(dialogs.asked[0], "Save changes to Untitled?");
   EXPECT_EQ(Saved(song), "One");
   EXPECT_EQ(session.name(), "Untitled");
   EXPECT_FALSE(session.changed());
@@ -141,7 +141,7 @@ TEST_F(FilesTest, WorkIsSavedBeforeTheNextSong) {
 TEST_F(FilesTest, WorkThatIsNotWantedGoes) {
   Change("One");
   Keep();
-  dialogs.answers = {"Don't save"};
+  dialogs.answers = {"Don't Save"};
   files.Quit([&] { ++quits; });
   Wait();
   EXPECT_EQ(quits, 1);
@@ -180,7 +180,7 @@ TEST_F(FilesTest, WorkDoneWhileChoosingASongIsAskedAbout) {
   ASSERT_TRUE(dialogs.choosing != nullptr);
   dialogs.choosing(song);
   Wait();
-  EXPECT_EQ(dialogs.asked[0], "Save the changes to Untitled?");
+  EXPECT_EQ(dialogs.asked[0], "Save changes to Untitled?");
   EXPECT_EQ(Instrument(), "One");
 }
 
@@ -195,7 +195,7 @@ TEST_F(FilesTest, WorkDoneWhileAskedAboutKeptWorkIsAskedAboutToo) {
   ASSERT_TRUE(dialogs.waiting != nullptr);
   dialogs.waiting(0);  // Delete it.
   Wait();
-  EXPECT_EQ(dialogs.asked[1], "Save the changes to Untitled?");
+  EXPECT_EQ(dialogs.asked[1], "Save changes to Untitled?");
   EXPECT_EQ(Instrument(), "One");
   EXPECT_TRUE(project::HasAutosave(song));  // As it was never opened.
 }
@@ -211,20 +211,21 @@ TEST_F(FilesTest, SaysWhyASongCannotBeOpened) {
 TEST_F(FilesTest, OffersWhatWasKeptOfTheLastSong) {
   ASSERT_TRUE(project::Save(Song("Saved"), song).wasOk());
   ASSERT_TRUE(project::Autosave(Song("Kept"), song).wasOk());
-  dialogs.answers = {"Open it"};
+  dialogs.answers = {"Recover"};
   files.Start(song);
   Wait();
-  EXPECT_EQ(dialogs.asked[0], "MuchQ Studio closed before Song was saved. It kept the work.");
+  EXPECT_EQ(dialogs.asked[0], "MuchQ Studio quit unexpectedly. Recover unsaved changes to Song?");
   EXPECT_EQ(Instrument(), "Kept");
   EXPECT_TRUE(session.changed());
 }
 
 TEST_F(FilesTest, OffersWhatWasKeptOfASongThatWasNeverSaved) {
   ASSERT_TRUE(project::Autosave(Song("Kept"), untitled).wasOk());
-  dialogs.answers = {"Open it"};
+  dialogs.answers = {"Recover"};
   files.Start({});
   Wait();
-  EXPECT_EQ(dialogs.asked[0], "MuchQ Studio closed before Untitled was saved. It kept the work.");
+  EXPECT_EQ(dialogs.asked[0],
+            "MuchQ Studio quit unexpectedly. Recover unsaved changes to Untitled?");
   EXPECT_EQ(Instrument(), "Kept");
 }
 
@@ -242,7 +243,7 @@ TEST_F(FilesTest, OffersBothWhenBothWereKept) {
   ASSERT_TRUE(project::Save(Song("Saved"), song).wasOk());
   ASSERT_TRUE(project::Autosave(Song("Kept"), song).wasOk());
   ASSERT_TRUE(project::Autosave(Song("New"), untitled).wasOk());
-  dialogs.answers = {"Delete it", "Open it"};
+  dialogs.answers = {"Discard", "Recover"};
   files.Start(song);
   Wait();
   EXPECT_EQ(Instrument(), "Kept");
@@ -252,7 +253,7 @@ TEST_F(FilesTest, OpeningASongOffersWhatWasKeptOfIt) {
   ASSERT_TRUE(project::Save(Song("Saved"), song).wasOk());
   ASSERT_TRUE(project::Autosave(Song("Kept"), song).wasOk());
   dialogs.folder = song;
-  dialogs.answers = {"Delete it"};
+  dialogs.answers = {"Discard"};
   files.Open();
   Wait();
   EXPECT_EQ(Instrument(), "Saved");
@@ -266,7 +267,7 @@ TEST_F(FilesTest, OpeningTheSameSongAgainOffersNothing) {
   Wait();
   Change("Two");
   Keep();
-  dialogs.answers = {"Don't save"};
+  dialogs.answers = {"Don't Save"};
   files.Open();
   Wait();
   EXPECT_EQ(Instrument(), "Saved");
@@ -290,7 +291,7 @@ TEST_F(FilesTest, KeptWorkThatCannotBeOpenedStays) {
   ASSERT_TRUE(project::Autosave(Song("Kept"), untitled).wasOk());
   const auto kept = untitled.findChildFiles(juce::File::findFiles, false)[0];
   ASSERT_TRUE(kept.replaceWithText(R"({"version": 1000})"));
-  dialogs.answers = {"Open it", "OK"};
+  dialogs.answers = {"Recover", "OK"};
   files.Start({});
   Change("One");
   Keep();
@@ -312,11 +313,11 @@ TEST_F(FilesTest, KeptWorkWhoseSettingsAreNotHereYetIsOfferedAgain) {
   ASSERT_TRUE(project::Autosave(kept, song).wasOk());
   const auto settings = song.getChildFile("settings"), away = home.getChildFile("away");
   ASSERT_TRUE(settings.moveFileTo(away));
-  dialogs.answers = {"Open it", "OK"};
+  dialogs.answers = {"Recover", "OK"};
   files.Start(song);
   EXPECT_TRUE(dialogs.asked[1].contains("autosave.json")) << dialogs.asked[1];
   ASSERT_TRUE(away.moveFileTo(settings));
-  dialogs.answers = {"Open it"};
+  dialogs.answers = {"Recover"};
   files.Start(song);
   EXPECT_EQ(session.song(), kept);
 }
@@ -343,7 +344,8 @@ TEST_F(FilesTest, ASongDoesNotGoInsideAnother) {
   Wait();
   EXPECT_FALSE(session.folder());
   EXPECT_FALSE(song.getChildFile("Mine.mqstudio").exists());
-  EXPECT_EQ(dialogs.asked[0], "That is inside another song, Song. Choose another folder.");
+  EXPECT_EQ(dialogs.asked[0],
+            "That folder is inside another song, Song. Choose a different location.");
 }
 
 TEST_F(FilesTest, OneQuestionAtATime) {
@@ -355,7 +357,7 @@ TEST_F(FilesTest, OneQuestionAtATime) {
   Wait();
   EXPECT_EQ(dialogs.asked.size(), 1);
   dialogs.waiting(2);  // Cancel.
-  dialogs.answers = {"Don't save"};
+  dialogs.answers = {"Don't Save"};
   files.Quit([&] { ++quits; });
   Wait();
   EXPECT_EQ(quits, 1);

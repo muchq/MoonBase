@@ -53,7 +53,7 @@ class Choice final : public juce::Button {
   }
 
   void Show(const Name& name) {
-    setTitle("Lane: " + (name.plugin.isEmpty() ? "" : name.plugin + " ") + name.name);
+    setTitle("Automation: " + (name.plugin.isEmpty() ? "" : name.plugin + " ") + name.name);
     if (std::exchange(shown_, name) != name) repaint();
   }
 
@@ -161,7 +161,7 @@ class Heads::Head final : public juce::Component {
         mute_("mute", "Mute",
               [this] {
                 const auto* const now = project::Find(session_.song(), track_);
-                session_.Edit((now->mix.mute ? "unmuting " : "muting ") + now->name,
+                session_.Edit((now->mix.mute ? "Unmute " : "Mute ") + now->name,
                               [id = track_, on = !now->mix.mute](auto& song) {
                                 if (auto* const each = project::Find(song, id)) each->mix.mute = on;
                               });
@@ -178,8 +178,8 @@ class Heads::Head final : public juce::Component {
          std::initializer_list<juce::Component*>{&automation_, &mute_, &solo_, &volume_, &pan_})
       addAndMakeVisible(*each);
     addChildComponent(lane_);
-    Connect(volume_, &Mix::volume, "the volume");
-    Connect(pan_, &Mix::pan, "the pan");
+    Connect(volume_, &Mix::volume, "Volume");
+    Connect(pan_, &Mix::pan, "Pan");
   }
 
   int track() const { return track_; }
@@ -187,15 +187,15 @@ class Heads::Head final : public juce::Component {
 
   // Without a track, it is of all of them together.
   void Refresh(const project::Track* of, size_t row) {
-    static const project::Track kAll{.name = "Mix", .instrument = {}, .id = engine::kMix};
+    static const project::Track kAll{.name = "Master", .instrument = {}, .id = engine::kMix};
     const auto& track = of == nullptr ? kAll : *of;
     const auto trouble = session_.Trouble(track_);
     const Shown shown{track.name,
-                      trouble     ? project::PluginOf(session_.song(), *trouble)->name + " is off"
-                      : track.bus ? juce::String("Bus")
-                      : !of       ? juce::String("All of it")
+                      trouble ? project::PluginOf(session_.song(), *trouble)->name + " unavailable"
+                      : track.bus        ? juce::String("Bus")
+                      : !of              ? juce::String("Stereo Out")
                       : track.instrument ? track.instrument->name
-                                         : juce::String("No instrument"),
+                                         : juce::String("No Instrument"),
                       trouble.has_value(),
                       track_ == session_.track(),
                       !of || session_.heard(track_),
@@ -203,7 +203,7 @@ class Heads::Head final : public juce::Component {
                       row};
     if (std::exchange(shown_, shown) != shown) repaint();
     setTitle(track.name);
-    setDescription(track.mover ? "Moves others" : "");
+    setDescription(track.mover ? "Modulator" : "");
     for (juce::Component* const each :
          std::initializer_list<juce::Component*>{&mute_, &solo_, &volume_, &pan_})
       each->setVisible(!track.mover && (of || (each != &mute_ && each != &solo_)));
@@ -242,7 +242,7 @@ class Heads::Head final : public juce::Component {
 
   void Connect(Fader& fader, double Mix::*part, const juce::String& what) {
     fader.on_moved = [this, &fader, part, what] {
-      session_.Edit("changing " + what, [id = track_, part, to = fader.getValue()](auto& song) {
+      session_.Edit("Change " + what, [id = track_, part, to = fader.getValue()](auto& song) {
         if (auto* const mix = project::MixOf(song, id)) mix->*part = to;
       });
     };
@@ -363,7 +363,7 @@ void Heads::paint(juce::Graphics& g) {
   g.fillAll(theme.well);
   g.setFont(look::Type());
   g.setColour(theme.muted);
-  g.drawText("+ Add a track", juce::Rectangle(0, bottom_, getWidth(), kRow).reduced(kGrid),
+  g.drawText("+ Add Track", juce::Rectangle(0, bottom_, getWidth(), kRow).reduced(kGrid),
              juce::Justification::centredLeft, true);
 }
 

@@ -468,8 +468,8 @@ TEST_F(PartTest, IsTooLoudOnceItIsDistorted) {
   EXPECT_EQ(TooLoud(0.0f), "");
   EXPECT_EQ(TooLoud(1.0f), "");
   EXPECT_EQ(TooLoud(1.01f), "");
-  EXPECT_EQ(TooLoud(1.02f), "0.2 dB too loud");
-  EXPECT_EQ(TooLoud(2.0f), "6.0 dB too loud");
+  EXPECT_EQ(TooLoud(1.02f), "0.2 dB over full scale");
+  EXPECT_EQ(TooLoud(2.0f), "6.0 dB over full scale");
 }
 
 }  // namespace

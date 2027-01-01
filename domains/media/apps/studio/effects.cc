@@ -32,8 +32,8 @@ struct Effects::Each {
 Effects::Effects(Session& session, Of of)
     : session_(session),
       of_(of),
-      add_("add", of == Of::kMix ? "Add an effect to the mix" : "Add an effect to the track",
-           audio::Words("Add effect"), [this] { Open(Adds(), add_); }) {
+      add_("add", of == Of::kMix ? "Add Effect to Master" : "Add Effect to Track",
+           audio::Words("Add Effect"), [this] { Open(Adds(), add_); }) {
   setComponentID(of == Of::kMix ? "mix effects" : "track effects");
   setFocusContainerType(FocusContainerType::focusContainer);
   addAndMakeVisible(add_);
@@ -43,9 +43,9 @@ Effects::~Effects() = default;
 
 void Effects::Refresh() {
   const auto* const chosen = project::Find(session_.song(), session_.track());
-  const juce::String name = of_ == Of::kMix ? "Mix" : chosen ? chosen->name : juce::String();
+  const juce::String name = of_ == Of::kMix ? "Master" : chosen ? chosen->name : juce::String();
   if (std::exchange(name_, name) != name) repaint();
-  setTitle("Effects on " + (of_ == Of::kMix ? "the mix" : name));
+  setTitle(name + " Effects");
   const auto* const effects = project::EffectsOf(session_.song(), track());
   add_.setEnabled(effects != nullptr);
   static const std::vector<project::Effect> kNone;
@@ -62,7 +62,7 @@ void Effects::Refresh() {
     const bool trouble = on && session_.TroubleWith(id).isNotEmpty();
     const auto shown = (trouble ? "! " : "") + plugin.name;
     if (std::exchange(text, shown) != shown) key.repaint();
-    key.setTitle(plugin.name + (trouble ? ", which has a problem" : ""));
+    key.setTitle(plugin.name + (trouble ? ", error" : ""));
     key.setToggleState(on, juce::dontSendNotification);
   }
 }
@@ -74,7 +74,7 @@ juce::PopupMenu Effects::MenuOf(int id) {
   const auto effect = std::ranges::find(*effects, id, &project::Effect::id);
   if (effect == effects->end()) return menu;
   menu.addSectionHeader(effect->plugin.name);
-  menu.addItem("Open editor", session_.playing(id), false, [this, id] { session_.ShowEditor(id); });
+  menu.addItem("Open Editor", session_.playing(id), false, [this, id] { session_.ShowEditor(id); });
   menu.addItem("Bypass", true, !effect->on,
                [this, id, on = !effect->on] { session_.TurnEffect(id, on); });
   const auto loaded = session_.engine().tracks().find(id);
@@ -85,16 +85,16 @@ juce::PopupMenu Effects::MenuOf(int id) {
       heard.addItem(name, true, effect->hears == track,
                     [this, id, track] { session_.SetHears(id, track); });
     };
-    add("Nothing", 0);
+    add("None", 0);
     for (const int each : session_.HeardFrom(track()))
       add(project::Find(session_.song(), each)->name, each);
     const auto* const now = project::Find(session_.song(), effect->hears);
-    menu.addSubMenu("Sidechain hears " + (now ? now->name : juce::String("nothing")), heard);
+    menu.addSubMenu("Sidechain: " + (now ? now->name : juce::String("None")), heard);
   }
   menu.addSeparator();
-  menu.addItem("Move left", effect != effects->begin(), false,
+  menu.addItem("Move Left", effect != effects->begin(), false,
                [this, id] { session_.MoveEffect(id, -1); });
-  menu.addItem("Move right", effect + 1 != effects->end(), false,
+  menu.addItem("Move Right", effect + 1 != effects->end(), false,
                [this, id] { session_.MoveEffect(id, 1); });
   menu.addSeparator();
   menu.addItem("Remove", [this, id] { session_.RemoveEffect(id); });
@@ -104,13 +104,13 @@ juce::PopupMenu Effects::MenuOf(int id) {
 juce::PopupMenu Effects::Adds() {
   juce::PopupMenu menu;
   if (const auto* const its = project::Find(session_.song(), track()); its && its->mover) {
-    menu.addItem("Effects don't change what it moves", false, false, nullptr);
+    menu.addItem("Not available on modulator tracks", false, false, nullptr);
     return menu;
   }
   AddPlugins(
       menu, session_.Effects(), [](const auto&) { return false; },
       [this](const auto& plugin) { session_.AddEffect(track(), plugin); });
-  if (menu.getNumItems() == 0) menu.addItem("No effects are installed", false, false, nullptr);
+  if (menu.getNumItems() == 0) menu.addItem("No effects found", false, false, nullptr);
   return menu;
 }
 
