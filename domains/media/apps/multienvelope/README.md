@@ -6,7 +6,26 @@ own: what it makes goes out to whatever you point it at, as signals and as MIDI 
 ![An ADSR, with the last four seconds of all eight outputs under it](docs/envelope.png)
 ![An LFO drawn by hand](docs/lfo.png)
 
-It isn't released yet. To build it:
+**On a Mac:** [download MultiEnvelope 1.0.0](https://github.com/muchq/MoonBase/releases/tag/multienvelope-v1.0.0)
+(the `.pkg` under **Assets**), for macOS 26 or later on Apple silicon. It installs the VST3 and the
+Audio Unit for you alone, without a password. Restart your DAW to load it.
+
+To remove it, press ⇧⌘G in Finder and paste `~/Library/Audio/Plug-Ins`. Delete
+`VST3/MultiEnvelope.vst3` and `Components/MultiEnvelope.component`, then restart your DAW. Your
+presets stay.
+
+**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs MultiEnvelope, or updates
+it, with [`muchq-plugins`](../installer_linux/README.md). Add `--beta` at the end for a beta. Rescan
+in your DAW to load it.
+
+```sh
+wget -nv -O - https://raw.githubusercontent.com/muchq/MoonBase/main/domains/media/apps/installer_linux/muchq-plugins | python3 -I - install multienvelope
+```
+
+It needs X11 or XWayland, FreeType, Fontconfig and Python, which desktops already have. To remove it,
+delete `~/.vst3/MultiEnvelope.vst3`. Your presets stay.
+
+To build it instead:
 
 ```sh
 bazel test //domains/media/apps/multienvelope/...
@@ -70,7 +89,7 @@ An LFO swings between -1 and 1, or with **Polarity** at **Unipolar**, between 0 
 - **Sync** ties a cycle to a note length of the song. It is then at the same place at the same
   bar whenever you play from there. Chaos can only start again where playback does.
 - **Run**: **Free** never stops, **Note** starts a cycle with each note, and **Once** plays one
-  cycle for a note and stops.
+  cycle for a note and stops. Before its first note it waits where a cycle ends.
 
 ## The window
 
@@ -89,7 +108,7 @@ set here too.
 - **Its mark** is a moon on the peak of an envelope.
 
 Drawn shapes are saved with the project and in your own presets. The built-in sounds leave them
-as they are, and so does a preset of yours saved before anything was drawn.
+as they are.
 
 ## Code
 

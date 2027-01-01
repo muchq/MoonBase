@@ -86,6 +86,8 @@ class Editor final : private HoldsArt, public audio::Editor {
             .sources = {},
             .routes = {},
             .mark = MoonOnAPeak(),
+            .poster = audio::MarkPoster(MoonOnAPeak(), space_->nebula.theme().ink,
+                                        "Eight spare hands for your knobs."),
         }),
         state_(state),
         picked_(picked),

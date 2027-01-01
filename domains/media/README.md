@@ -58,7 +58,7 @@ reverb.
 ## [MultiEnvelope](apps/multienvelope/README.md)
 
 Four envelopes and four LFOs that move other plug-ins, as signals and as MIDI controllers. Their
-shapes can be drawn by hand. Not released yet.
+shapes can be drawn by hand. In the same formats.
 
 ## [Quokka](apps/quokka/README.md)
 

@@ -67,6 +67,7 @@ modulator_plugin(
         "scene.h",
     ],
     plugin_code = "MEnv",
+    version = "1.0.0",
     deps = [
         ":modulators",
         "//domains/media/libs/audio/dsp:lfo",

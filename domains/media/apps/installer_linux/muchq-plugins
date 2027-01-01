@@ -45,6 +45,8 @@ ABOUT = {
     "multimode filter with drive, with two envelopes and an LFO to route.",
     "moonquake": "A kick drum synth: a sine with a pitch envelope, harmonics from a triangle, square or saw, a click, "
     "and drive that clips or folds. It draws each kick as you shape it.",
+    "multienvelope": "Four envelopes and four LFOs that move other plug-ins, as MIDI controllers and as signals on "
+    "eight outputs. Draw a shape by hand, or pick a wave, noise or chaos.",
     "panini": "A four-band parametric EQ with bells, shelves and cuts of up to 48 dB an octave. Any band can work "
     "on just the mid or side, and bells and shelves can be dynamic.",
     "polymoon": "An eight-voice subtractive synth. Each voice has two oscillators with unison for supersaws, noise, "
