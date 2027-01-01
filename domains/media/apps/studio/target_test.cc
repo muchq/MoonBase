@@ -65,8 +65,8 @@ class TargetTest : public ::testing::Test {
 TEST_F(TargetTest, SaysHowFarInItsOwnTerms) {
   EXPECT_EQ(DepthText(Kind::kVolume, 12 / kDecibels), "+12.0 dB");
   EXPECT_EQ(DepthText(Kind::kVolume, -60 / kDecibels), "-60.0 dB");
-  EXPECT_EQ(DepthText(Kind::kPan, 0.25f), "50% right");
-  EXPECT_EQ(DepthText(Kind::kPan, -0.5f), "100% left");
+  EXPECT_EQ(DepthText(Kind::kPan, 0.25f), "50R");
+  EXPECT_EQ(DepthText(Kind::kPan, -0.5f), "100L");
   EXPECT_EQ(DepthText(Kind::kParameter, 0.5f), "+50%");
   EXPECT_EQ(DepthText(Kind::kParameter, -0.25f), "-25%");
 }
@@ -88,13 +88,13 @@ TEST_F(TargetTest, AnOutputMovesItAsFarAsIsChosen) {
   EXPECT_EQ(MovedBy(session, 1, kVolume), "Sweep 1 -12.0 dB, Pulse 1 +6.0 dB");
   Choose(kVolume, "Sweep 1, -12.0 dB", "Off");
   EXPECT_EQ(MovedBy(session, 1, kVolume), "Pulse 1 +6.0 dB");
-  Choose(kPan, "Pulse 1", "100% left");
+  Choose(kPan, "Pulse 1", "100L");
   EXPECT_EQ(Bass().curves.signals.back(), (Signal{4, 0, To::kPan, {}, -0.5f}));
   // An output that its plug-in no longer has, say, can still be let go of.
   SetMovedBy(session, 1, kPan, 3, 2, 0.5f);
-  EXPECT_EQ(Lines(MovedByMenu(session, 1, kPan)),
-            (std::vector<juce::String>{"Sweep 1", "Sweep 2", "Sweep 3, 100% right *",
-                                       "Pulse 1, 100% left *"}));
+  EXPECT_EQ(
+      Lines(MovedByMenu(session, 1, kPan)),
+      (std::vector<juce::String>{"Sweep 1", "Sweep 2", "Sweep 3, 100R *", "Pulse 1, 100L *"}));
 }
 
 TEST(OutputsInOrderTest, ThoseOfAModulatorComeBeforeWhatItSoundsLike) {
@@ -156,7 +156,7 @@ TEST_F(TargetTest, OffersOnlyWhatIsNotMovedByIt) {
     project::SetMover(song, 4, false);
   });
   EXPECT_EQ(Lines(MovedByMenu(session, 1, kVolume)),
-            (std::vector<juce::String>{"(No modulator tracks. Set one in its Output menu)"}));
+            (std::vector<juce::String>{"(No modulator tracks (Out menu > Use as Modulator))"}));
 }
 
 TEST_F(TargetTest, KnowsAllThatATrackMoves) {

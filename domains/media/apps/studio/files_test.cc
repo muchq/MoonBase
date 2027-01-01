@@ -205,7 +205,7 @@ TEST_F(FilesTest, SaysWhyASongCannotBeOpened) {
   dialogs.answers = {"OK"};
   files.Open();
   Wait();
-  EXPECT_TRUE(dialogs.asked[0].startsWith("There is no project in ")) << dialogs.asked[0];
+  EXPECT_TRUE(dialogs.asked[0].startsWith("No song found in ")) << dialogs.asked[0];
 }
 
 TEST_F(FilesTest, OffersWhatWasKeptOfTheLastSong) {

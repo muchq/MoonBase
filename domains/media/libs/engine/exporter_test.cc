@@ -203,7 +203,7 @@ INSTANTIATE_TEST_SUITE_P(Notes, ExporterFaultTest,
                                            std::pair(testing::kOverflowsTheStack, "Faulty crashed"),
                                            std::pair(testing::kHangs, "Faulty stopped responding"),
                                            std::pair(testing::kIsKilled,
-                                                     "The export stopped unexpectedly")));
+                                                     "The renderer quit unexpectedly")));
 
 TEST_P(ExporterFaultTest, SaysWhichPluginEndedItAndLeavesWhatWasThere) {
   const auto& [note, why] = GetParam();
@@ -271,7 +271,7 @@ TEST_F(ExporterTest, SaysWhenItCannotWriteOrStart) {
   EXPECT_TRUE(Ends().contains(song.getFullPathName())) << Ends();
   EXPECT_EQ(Files(), 1);
   Start(One(Track()), juce::RelativeTime::seconds(30), juce::File("/nonexistent/helper"));
-  EXPECT_EQ(Ends(), "Couldn't start the export");
+  EXPECT_EQ(Ends(), "The renderer couldn't start");
 }
 
 TEST_F(ExporterTest, ReplacesAllOfThemOrNone) {

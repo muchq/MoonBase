@@ -86,7 +86,7 @@ TEST_F(AboutPageTest, HasTheDetailsAsTheyAreNow) {
   juce::Timer::callAfterDelay(2000,
                               [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
   juce::MessageManager::getInstance()->runDispatchLoop();
-  EXPECT_EQ(text.getTitle(), "Others");
+  EXPECT_EQ(text.getTitle(), "Other");
 }
 
 TEST_F(AboutPageTest, ComesBackFromTheLicensesAndThenCloses) {

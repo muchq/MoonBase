@@ -254,7 +254,7 @@ TEST_F(RollTest, QuantizesWhatIsChosenOrAll) {
   roll.Quantize();
   EXPECT_EQ(Written(), (std::vector<Note>{{kStep, 200, 60}, late}));
   EXPECT_EQ(roll.chosen(), (Roll::Notes{{kStep, 200, 60}}));
-  EXPECT_EQ(session.undoes(), "quantizing");
+  EXPECT_EQ(session.undoes(), "Quantize Notes");
   roll.Delete();
   roll.Quantize();
   EXPECT_EQ(Written(), (std::vector<Note>{{kBeat, 300, 62}}));
@@ -262,7 +262,7 @@ TEST_F(RollTest, QuantizesWhatIsChosenOrAll) {
 }
 
 TEST_F(RollTest, QuantizesToTheGridThatIsChosen) {
-  Choose("1/8 triplet");
+  Choose("1/8T");
   EXPECT_EQ(roll.grid(), kBeat / 3);
   Write({{kBeat / 2 + 10, 100, 60}});
   roll.Quantize();

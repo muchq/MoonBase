@@ -269,7 +269,7 @@ TEST_F(SessionTest, KeepsTheSettingsOfAPluginThatIsNotHere) {
   session = Start();
   session->SetInstalled({example});
   ASSERT_TRUE(session->Open(song).wasOk());
-  EXPECT_EQ(session->Status(), "Faulty isn't installed. Its settings are kept.");
+  EXPECT_EQ(session->Status(), "Faulty isn't installed");
   EXPECT_FALSE(session->playing());
   const auto copy = home.getChildFile("Copy.mqstudio");
   ASSERT_TRUE(Save(copy).wasOk());
@@ -2200,7 +2200,7 @@ TEST_F(SessionTest, TheSoundGoesPastAnEffectThatIsNotHere) {
   Begin();
   session->AddEffect(1, effect);
   Hold();
-  EXPECT_EQ(session->Status(), effect.name + " isn't installed (bypassed). Its settings are kept.");
+  EXPECT_EQ(session->Status(), effect.name + " isn't installed (bypassed)");
   EXPECT_FALSE(session->off());
   EXPECT_TRUE(Hears(0.25f));
   auto gone = effect;

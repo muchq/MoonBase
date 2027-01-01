@@ -160,20 +160,20 @@ TEST_F(RoutesTest, ATrackCanMoveOthersInsteadOfBeingHeard) {
   EXPECT_EQ(session.undoes(), "Use Kick as Modulator");
   EXPECT_EQ(RoutesOf(session), "No targets");
   EXPECT_EQ(Lines(RoutesMenu(session)),
-            (std::vector<juce::String>{"[Targets]", "None (assign in a lane's Modulation menu)",
+            (std::vector<juce::String>{"[Targets]", "No targets. Assign from an automation lane.",
                                        "[MIDI From]", "Bass", "Use as Instrument"}));
   SetMovedBy(session, 2, {Target::Kind::kVolume}, 1, 0, -0.5f);
   EXPECT_EQ(RoutesOf(session), "1 target");
   SetMovedBy(session, 3, {Target::Kind::kPan}, 1, 0, 0.5f);
   EXPECT_EQ(RoutesOf(session), "2 targets");
   Choose("1 to Bass Volume, -33.0 dB", "Off");
-  Choose("1 to Drums Pan, 100% right", "50% left");
+  Choose("1 to Drums Pan, 100R", "50L");
   Choose("Bass");
   EXPECT_EQ(Track(1).follows, std::vector{2});
   EXPECT_EQ(session.undoes(), "Change Kick MIDI Input");
   EXPECT_EQ(Lines(RoutesMenu(session)),
-            (std::vector<juce::String>{"[Targets]", "1 to Drums Pan, 50% left", "[MIDI From]",
-                                       "Bass *", "Use as Instrument"}));
+            (std::vector<juce::String>{"[Targets]", "1 to Drums Pan, 50L", "[MIDI From]", "Bass *",
+                                       "Use as Instrument"}));
   Choose("Bass");
   EXPECT_TRUE(Track(1).follows.empty());
   Choose("Use as Instrument");
