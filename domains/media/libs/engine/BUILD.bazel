@@ -624,6 +624,15 @@ cc_library(
 )
 
 cc_library(
+    name = "undo_keys",
+    srcs = ["undo_keys.cc"],
+    hdrs = ["undo_keys.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = ["@rules_juce//juce:app"],
+)
+
+cc_library(
     name = "server",
     srcs = ["server.cc"],
     hdrs = ["server.h"],
@@ -645,6 +654,7 @@ cc_library(
         ":rack_player",
         ":timeline",
         ":turns",
+        ":undo_keys",
         "@rules_juce//juce:app",
         "@rules_juce//juce:processors",
     ],

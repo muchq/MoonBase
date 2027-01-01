@@ -131,11 +131,12 @@ mix as it is before its own effects and volume, which act on all of it at once.
   late they are as it begins. A key played by hand waits as long, and is recorded where it was heard.
   The playhead doesn't wait, so it is ahead by as much.
 - **What the player does in a plug-in's window is a step to undo.** That is a change while they hold a
-  knob, or one that the plug-in says it had while its window is open. What a curve moves isn't, nor
-  what a plug-in says in the half second after it is restored or its window opens. One that says
-  nothing of a change has no step for it. Changes less than half a second apart are one step. A step
-  keeps the settings of that plug-in alone, and the song's own steps keep none. They go back into the
-  plug-in as it plays, so it isn't loaded again.
+  knob, or one that the plug-in says it had while its window is open. What a curve moves isn't, nor what
+  a plug-in says in the half second after it is restored or its window opens. One that says nothing of a
+  change has no step for it. Changes less than half a second apart are one step. A step keeps the
+  settings of that plug-in alone, and the song's own steps keep none. They go back into the plug-in as it
+  plays, so it isn't loaded again. The keys for Undo and Redo work there too. On a Mac the plug-in is
+  asked first, and X11 has no way to ask.
 - **Adding, removing, moving and bypassing one fades** and is a step to undo. One that comes back has the
   sound that it had.
 
@@ -270,14 +271,14 @@ its three codes as well.
   ([#2169](https://github.com/muchq/MoonBase/issues/2169)).
 - **3h. What got in the way of making a song.** First menus on a right-click, names to type over, the
   last songs in the File menu, words on whatever has only a letter, and notes that are typed while a
-  plug-in's window is in front. On Linux those stop once the player clicks in a plug-in, as it has
-  the keys from then on. Then strips side by side to mix on, each with its sends as knobs and a
-  meter. One bar at the top with what every editor has there
-  ([#2171](https://github.com/muchq/MoonBase/issues/2171)). Notes picked, copied and doubled in the
-  roll ([#2168](https://github.com/muchq/MoonBase/issues/2168)). Undo for what is done in a plug-in's
-  window ([#2182](https://github.com/muchq/MoonBase/issues/2182)). Instruments and effects on
-  the tracks and the strips, and no panel for those of the chosen one. Then a first look for plug-ins that is quicker and says how far it is, and
-  the mixer under the tracks too, with a choice of what is where.
+  plug-in's window is in front. On Linux those stop once the player clicks in a plug-in, as it has the
+  keys from then on. Then strips side by side to mix on, each with its sends as knobs and a meter. One
+  bar at the top with what every editor has there
+  ([#2171](https://github.com/muchq/MoonBase/issues/2171)). Notes picked, copied and doubled in the roll
+  ([#2168](https://github.com/muchq/MoonBase/issues/2168)). Undo for what is done in a plug-in's window
+  ([#2182](https://github.com/muchq/MoonBase/issues/2182)). Instruments and effects on the tracks and the
+  strips, and no panel for those of the chosen one. Then a first look for plug-ins that is quicker and
+  says how far it is, and the mixer under the tracks too, with a choice of what is where.
 
 **4. Audio.** The next one, as songs need samples.
 

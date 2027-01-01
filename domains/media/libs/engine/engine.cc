@@ -366,6 +366,7 @@ void Engine::Tick() {
   }
   for (const auto& [track, change] : std::exchange(heard_, {}))
     on_settings(track, change.drifted, change.turn);
+  for (const bool again : std::exchange(undos_, {})) on_undo(again);
   if (std::exchange(changed_, false)) on_change();
   // One that hasn't played yet has nothing new to save.
   const bool none = std::ranges::none_of(
@@ -385,6 +386,7 @@ void Engine::Hear(const juce::MemoryBlock& packed) {
     return;
   }
   if (message.kind == Kind::kKeys) return on_keys(message.rest.toString());
+  if (message.kind == Kind::kUndo) return undos_.push_back(!message.rest.isEmpty());
   const auto found = TrackOf(message.plugin);
   if (found == tracks_.end()) return;
   auto& track = found->second;
