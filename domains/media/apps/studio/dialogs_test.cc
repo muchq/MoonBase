@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
 #include <functional>
+#include <string>
 #include <utility>
 
 #include "domains/media/libs/engine/testing/screen.h"
@@ -74,6 +76,30 @@ TEST_F(DialogsTest, WhatHasEndedIsNotCancelled) {
   });
   EXPECT_FALSE(Shows());
   EXPECT_EQ(cancelled, 0);
+}
+
+// The app's own windows go on behind this system's, so another can be asked for.
+TEST_F(DialogsTest, AChooserThatAnotherReplacesAnswersWithNothing) {
+  const auto programs = juce::File(::testing::TempDir()).getChildFile("programs");
+  ASSERT_TRUE(programs.createDirectory().wasOk());
+  const auto zenity = programs.getChildFile("zenity");
+  ASSERT_TRUE(zenity.replaceWithText("#!/bin/sh\n[ \"$1\" = --version ] || exec sleep 60\n", false,
+                                     false, "\n"));
+  ASSERT_TRUE(zenity.setExecutePermission(true));
+  const std::string before = std::getenv("PATH");
+  setenv("PATH", (programs.getFullPathName().toStdString() + ":" + before).c_str(), 1);
+  int first = 0, second = 0;
+  juce::File chosen = programs;
+  dialogs.ChooseToOpen("One", programs, [&](const auto& file) {
+    ++first;
+    chosen = file;
+  });
+  EXPECT_EQ(first, 0);
+  dialogs.ChooseToOpen("Another", programs, [&](const auto&) { ++second; });
+  EXPECT_EQ(first, 1);
+  EXPECT_EQ(chosen, juce::File());
+  EXPECT_EQ(second, 0);
+  setenv("PATH", before.c_str(), 1);
 }
 
 }  // namespace

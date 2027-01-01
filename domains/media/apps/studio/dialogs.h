@@ -27,6 +27,7 @@ class ScreenDialogs final : public Dialogs {
               std::function<void(juce::File)> answer);
 
   std::unique_ptr<juce::FileChooser> chooser_;
+  std::function<void(juce::File)> answer_;  // Until it has.
   std::unique_ptr<juce::AlertWindow> progress_;
 };
 
